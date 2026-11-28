@@ -1515,7 +1515,9 @@ local F = A.Frontline <- {
                 try { foeInit = foe.getInitiative(); } catch (e) {}
                 if (foeInit > myInit) actsBeforeNext = true;
             }
-            if (!actsBeforeNext) continue;
+            // Gen 45: Even if an enemy already acted in Phase 1 and has lower Initiative (e.g. Phase-2 Duelist stepping into ZoC),
+            // stepping adjacent still incurs next-round retaliation at 0.65x weight instead of registering 0.0 risk!
+            local turnWeight = actsBeforeNext ? 1.0 : 0.65;
 
             local hitMe = this.enemyEffectiveHitOn(foe, _actor, _tile);
             local attrMe = hitMe + (1.0 - myHP) * 25.0 + (myArm <= 50 ? 18.0 : 0.0) + myShield;
@@ -1571,7 +1573,7 @@ local F = A.Frontline <- {
             } catch (e) {}
             if (foe.getSkills().hasSkill("racial.champion")) avgDmg *= 1.15;
             local swings = (atkAP <= 4 && !st.IsExhausted && (!st.CanActThisRound || st.AP >= 8)) ? 2.0 : (st.IsExhausted ? 0.65 : 1.0);
-            res.ExpectedDmg += pTgt * swings * avgDmg * (hitMe / 100.0) * mitMult;
+            res.ExpectedDmg += turnWeight * pTgt * swings * avgDmg * (hitMe / 100.0) * mitMult;
         }
         return res;
     },
@@ -4126,15 +4128,25 @@ local F = A.Frontline <- {
             local exp = this.evaluateTileExposure(_actor, dest, _info);
             if (!isShield)
             {
+                // Gen 45: safe_approach is a staging/flank-unblock fallback — NEVER walk unshielded melee into ZoC on R1-R2
+                // or into 2+ enemy ZoC on any round (prevents R1 2H Mace suicide dives into dZoc=2)!
+                if (::Time.getRound() <= 2 && dZoc > 0) continue;
+                if (dZoc >= 2) continue;
                 local effAP = null;
                 if (atk != null)
                     effAP = this.previewSkillCostsAfterMove(_actor, atk, cost).AP;
                 if (this.isSuicidalDiveV2(_actor, dest, _info, apLeft, effAP)) continue;
                 if (this.isGivingMeleeFirstStrike(_actor, dest, _info, apLeft, effAP)) continue;
-                if (dZoc >= 2 && (effAP == null || apLeft < effAP)) continue;
+                if (dZoc == 1)
+                {
+                    local apprAggro = this.estimateTileAggroRisk(_actor, dest, _info, -1);
+                    if (apprAggro.ExpectedDmg >= _actor.getHitpoints() * 0.45) continue;
+                }
             }
             else
             {
+                if (::Time.getRound() <= 2 && dZoc >= 2) continue;
+                if (::Time.getRound() <= 2 && dZoc == 1 && apLeft < swAP) continue;
                 if (exp.AdjEnemies >= 3 && (exp.AdjAllies == 0 || apLeft < swAP)) continue;
                 if (exp.AdjEnemies >= 2 && exp.AdjAllies == 0 && exp.NearAllies2 == 0) continue;
             }
@@ -4784,14 +4796,15 @@ local F = A.Frontline <- {
                     score += 10.0;
 
                 // Cohesion, anti-surround, enemy-aggro-selection EV, and terrain/elevation scoring.
-                // Gen 42 & Gen 44: Account for enemy target selection at dest: penalize tiles that pull high expected damage
-                // off a tank onto this unshielded DPS, and hard-reject R1-R2 / fragile tiles where enemy focus-fire deals >= 48% HP!
+                // Gen 42, 44 & 45: Account for enemy target selection at dest: penalize tiles that pull high expected damage
+                // off a tank onto this unshielded DPS, and hard-reject R1-R2 convergence traps (PotentialSurround >= 3 on < 120 HP bros)
+                // or fragile tiles where enemy focus-fire deals >= 48% HP!
                 local aggroRisk = this.estimateTileAggroRisk(_actor, dest, _info, isLethalStrike ? foe.getID() : -1);
                 if (!fleeing && !isLethalStrike && !urgentMentorPeel)
                 {
                     if ((::Time.getRound() <= 2 || isFragile) && aggroRisk.ExpectedDmg >= _actor.getHitpoints() * 0.48)
                         continue;
-                    if (isFragile && ::Time.getRound() <= 2 && exp.PotentialSurround >= 3)
+                    if (::Time.getRound() <= 2 && (isFragile || _actor.getHitpointsMax() < 120) && exp.PotentialSurround >= 3)
                         continue;
                 }
                 score -= aggroRisk.ExpectedDmg * (isFragile ? 0.36 : 0.18);
@@ -8675,7 +8688,8 @@ local F = A.Frontline <- {
     };
 });
 
-// Prevent shieldbearers with Reforged Line Breaker from breaking Phalanx cohesion or diving into surrounds.
+// Prevent shieldbearers with Reforged Line Breaker from breaking Phalanx cohesion or diving into surrounds,
+// and stop wounded / unshielded 2H brothers from using actives.rf_pummel to push forward into lethal surrounds!
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_line_breaker", function(q) {
     q.onEvaluate = @(__original) function( _entity ) {
         local score = __original(_entity);
@@ -8693,6 +8707,32 @@ local F = A.Frontline <- {
                     return ::Const.AI.Behavior.Score.Zero;
             }
         }
+        else if (this.m.TargetTile != null)
+        {
+            // Gen 45: Unshielded 2H Hammer/Mace (actives.rf_pummel) steps into TargetTile on hit!
+            // Never push forward when wounded (< 65% HP) or into 2+ enemy ZoC when hurt / 3+ enemy ZoC at all (use normal Smite instead!).
+            local hpPct = _entity.getHitpointsPct();
+            local destZones = this.m.TargetTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+            if (hpPct < 0.65 || destZones >= 3 || (destZones >= 2 && hpPct < 0.85))
+                return ::Const.AI.Behavior.Score.Zero;
+            local info = F.assessBattle(_entity, this.getAgent());
+            local skAP = (this.m.Skill != null) ? this.m.Skill.getActionPointCost() : 6;
+            if (F.isSuicidalDiveV2(_entity, this.m.TargetTile, info, ::Math.max(0, _entity.getActionPoints() - skAP)))
+                return ::Const.AI.Behavior.Score.Zero;
+        }
+        return score;
+    };
+});
+
+// Gen 45: Prevent Reforged ai_distract from casting actives.rf_shield_bash on Autopilot Shieldbearers
+// bypassing BGP_Frontline's fatigue headroom check (which otherwise stamina-locks tanks at 0 Fatigue for R3-R7!).
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_distract", function(q) {
+    q.onEvaluate = @(__original) function( _entity ) {
+        local score = __original(_entity);
+        if (score <= 0 || !::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
+            return score;
+        if (::BGP.hasShield(_entity) && this.m.Skill != null && this.m.Skill.getID() == "actives.rf_shield_bash")
+            return ::Const.AI.Behavior.Score.Zero;
         return score;
     };
 });
