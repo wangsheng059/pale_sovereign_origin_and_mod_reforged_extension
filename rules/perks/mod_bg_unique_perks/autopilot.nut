@@ -494,7 +494,8 @@ local F = A.Frontline <- {
             LastOffenseRound = 0,
             LastCurseRound = -99,
             StallBroken = false,
-            MeleeJoined = false
+            MeleeJoined = false,
+            AssessCache = null
         };
     },
 
@@ -739,6 +740,20 @@ local F = A.Frontline <- {
     function assessBattle( _actor, _agent )
     {
         local state = this.battleState();
+        local round = ::Time.getRound();
+        // Gen 36 per-action O(1) cache: avoids recomputing full Brothers x Enemies scans 10-15x during one actor's evaluation!
+        local cKey = null;
+        if (state.Round == round && _actor != null && !::MSU.isNull(_actor) && _actor.isPlacedOnMap())
+        {
+            local cTile = _actor.getTile();
+            local hCnt = 0;
+            local pCnt = 0;
+            try { hCnt = ::Tactical.Entities.getHostilesNum(); } catch (e) {}
+            try { pCnt = ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player).len(); } catch (e) {}
+            cKey = round + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + cTile.ID + ":" + hCnt + ":" + pCnt + ":" + (_agent != null ? 1 : 0);
+            if (state.AssessCache != null && state.AssessCache.Key == cKey)
+                return state.AssessCache.Info;
+        }
         local enemies = this.collectEnemies(_actor, _agent);
         local brothers = [];
         local allAllies = [];
@@ -894,7 +909,7 @@ local F = A.Frontline <- {
         local lightMeleeVolleyRush = (enemyProjectileRanged >= 10.0 && enemyStrongMelee <= 4);
         local hybridRangedHeavyMelee = (enemyProjectileRanged >= 5.0 && enemyStrongMelee >= 5);
 
-        return {
+        local resInfo = {
             Enemies = enemies,
             Brothers = brothers,
             ActiveEnemies = activeEnemies,
@@ -915,6 +930,9 @@ local F = A.Frontline <- {
             StallBroken = state.StallBroken,
             HillCampStall = state.HillCampStall
         };
+        if (cKey != null)
+            state.AssessCache = { Key = cKey, Info = resInfo };
+        return resInfo;
     },
 
     function nearestActiveEnemyDist( _actor, _enemies )
@@ -3976,7 +3994,7 @@ local F = A.Frontline <- {
             if (isSquireWithLiveKnight)
                 mult *= 0.42;
             else if (tSkills.hasSkill("actives.raise_undead"))
-                mult *= _skill.isRanged() ? 2.75 : 2.15;
+                mult *= _skill.isRanged() ? 3.15 : 2.60;
             else if (isPriestOrNecro)
                 mult *= _skill.isRanged() ? 2.30 : 1.75;
             else if (isGhostOrBanshee)
@@ -4002,6 +4020,9 @@ local F = A.Frontline <- {
                 local w = _target.getMainhandItem();
                 if (w != null && w.isItemType(::Const.Items.ItemType.TwoHanded) && w.isItemType(::Const.Items.ItemType.MeleeWeapon))
                     mult *= _target.isArmedWithShield() ? 1.22 : 1.34;
+                // Deprioritize basic low-tier Zombies when higher-threat undead / Necromancers exist so melee pushes through to the Necromancer!
+                else if (_target.ClassName == "zombie" && !isLethal && !tSkills.hasSkill("racial.champion"))
+                    mult *= 0.80;
             }
 
             // Against Ancient Dead: deprioritize shielded high-armor skeletons for ranged weapons and prioritize unshielded 2-tile Ancient Polearms!
@@ -4162,6 +4183,23 @@ local F = A.Frontline <- {
                 else
                 {
                     mult *= 0.25;
+                }
+            }
+        }
+
+        // 5b. Gen 36 Slot-Denial / Crippled-Blocker Preservation:
+        // When a pressured frontline actor is surrounded (zoc >= 2) and considering finishing a weak/crippled adjacent blocker
+        // whose tile would immediately be filled by a much stronger fresh enemy behind it, softly shift focus onto the healthy adjacent threat!
+        if (!_skill.isRanged() && !fleeing && (isLethal || hpPct <= 0.42))
+        {
+            local myT = _actor.getTile();
+            if (myT.getDistanceTo(_target.getTile()) == 1 && myT.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) >= 2)
+            {
+                local repPen = this.computeReplacementThreatPenalty(_actor, _target, null);
+                if (repPen >= 10.0)
+                {
+                    local damp = ::Math.maxf(0.58, 1.0 - repPen * 0.011);
+                    mult *= damp;
                 }
             }
         }
@@ -4349,26 +4387,29 @@ local F = A.Frontline <- {
             } catch (e) {}
         }
 
-        // Case 1: Currently holding Crossbow/Bow/Firearm -> consider free swap to loaded Throwing weapon.
+        // Case 1: Currently holding Crossbow/Bow/Firearm -> consider swap to loaded Throwing weapon.
         if (!isHoldingThrow)
         {
             if (bestThrow == null)
                 return null;
+            local curHasAmmo = this.hasUsableRangedAmmo(_actor, curMain);
             local bestThrowIsAxe = false;
             try { bestThrowIsAxe = bestThrow.isWeaponType(::Const.Items.WeaponType.Axe); } catch (e) {}
-            // Never swap to piercing Javelins when only Ancient Skeletons (heavy pierce resistance) are in range!
+            // Never swap to piercing Javelins when only Ancient Skeletons (heavy pierce resistance) are in range
+            // UNLESS our Crossbow/Bow is completely out of ammo (otherwise the brother stands Idle at 9 AP forever!).
             local validThrowClose = bestThrowIsAxe ? closeLive : closeNonSkel;
-            if (validThrowClose == 0)
+            if (curHasAmmo && validThrowClose == 0)
+                return null;
+            if (!curHasAmmo && anyLive == 0 && closeLive == 0)
                 return null;
             local swapList = [curMain, bestThrow];
             if (!items.isActionAffordable(swapList))
                 return null;
             local swapAP = items.getActionCost(swapList);
-            local curHasAmmo = this.hasUsableRangedAmmo(_actor, curMain);
             // Require 0-AP free swap (perk.rf_hybridization / perk.quick_hands) unless current ranged weapon is completely out of ammo.
             if (swapAP > 0 && curHasAmmo)
                 return null;
-            if (ap - swapAP < minThrowAP)
+            if (curHasAmmo && ap - swapAP < minThrowAP)
                 return null;
             if (curHasAmmo && (_actor.getFatigueMax() - _actor.getFatigue()) < 12)
                 return null;
@@ -4397,7 +4438,7 @@ local F = A.Frontline <- {
                     shouldSwap = true;
             }
             if (shouldSwap)
-                return { Weapon = bestThrow, Score = 685.0, EmptyBundle = false };
+                return { Weapon = bestThrow, Score = curHasAmmo ? 685.0 : 715.0, EmptyBundle = !curHasAmmo };
             return null;
         }
 
@@ -4901,11 +4942,44 @@ local F = A.Frontline <- {
         local minAtkAP = _effMinAtkAP != null ? _effMinAtkAP : (atk != null ? atk.getActionPointCost() : 4);
         local hpPct = _actor.getHitpointsPct();
 
-        if (exp.AdjEnemies >= 4)
+        local rawZoc = _destTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+        local effAdj = ::Math.max(exp.AdjEnemies, rawZoc);
+
+        if (effAdj >= 4)
             return true;
-        // No unshielded bro without Indomitable should walk into 3+ adjacent enemies unless high-MDef Underdog with attack AP left!
-        if (exp.AdjEnemies >= 3 && (exp.AdjAllies == 0 || mdef < 35 || isFragile || !hasUnderdog || _apAfter < minAtkAP))
+        // No unshielded bro without Indomitable should walk into 3+ adjacent enemies (including raw ZoC!) unless high-MDef Underdog with attack AP left!
+        if (effAdj >= 3 && (exp.AdjAllies == 0 || mdef < 35 || isFragile || !hasUnderdog || _apAfter < minAtkAP))
             return true;
+        // Gen 36 2-tile Polearm/Reach Guard: reach-2 unshielded backliners must NEVER spend leftover AP walking into enemy melee ZoC,
+        // and must never walk into 2+ enemy ZoC unless only fleeing enemies remain!
+        if (_actor.getIdealRange() >= 2 && _info.ActiveEnemies > 0)
+        {
+            if (rawZoc >= 2)
+                return true;
+            if (rawZoc >= 1 && _apAfter < minAtkAP)
+            {
+                // Allow stepping adjacent with leftover AP ONLY to lock down an unengaged enemy Caster/Archer (no dangerous melee adjacent).
+                if (exp.AdjEnemies >= 1)
+                    return true;
+            }
+        }
+        // Gen 36 Post-Attack Leftover-AP Dive Guard: an unshielded bro currently free of ZoC who already spent their attack AP
+        // (starting move with < minAtkAP, cannot attack this turn) must never casually step into 2+ enemy ZoC!
+        if (_actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0
+            && _actor.getActionPoints() < minAtkAP && rawZoc >= 2 && _info.ActiveEnemies > 0)
+        {
+            local peelingMentor = false;
+            foreach (bro in _info.Brothers)
+            {
+                if (this.isCasterRole(bro) && _destTile.getDistanceTo(bro.getTile()) <= 2)
+                {
+                    peelingMentor = true;
+                    break;
+                }
+            }
+            if (!peelingMentor)
+                return true;
+        }
         // Stop isolated solo flank leaps (zero allies even within 2 tiles, zero attack AP left) into enemy convergence
         // (allow BF frontliners to rush pure light-melee archer swarms like Goblin24, NOT Nomad Executioner/Desert Devil hybrids!).
         if (exp.AdjAllies == 0 && exp.NearAllies2 == 0 && _apAfter < minAtkAP
@@ -5502,6 +5576,109 @@ local F = A.Frontline <- {
     // Equivalent tactical damage value of actually killing _foe this swing:
     // accounts for board/action removal, living-army Morale Cascade checks on nearby enemies,
     // unacted-turn denial, Berserk / Killing Frenzy tempo, and Mentor-breach / high-priority threat removal.
+    // Gen 36 Slot-Denial / Crippled-Blocker Preservation:
+    // Estimate the net defensive penalty of killing an adjacent weakened/crippled enemy _foe whose vacated tile
+    // can immediately be stepped into by a much stronger mobile enemy behind it ("releasing a tiger into the slot").
+    // Continuous penalty (never an absolute veto): strongest vs morale-immune Undead & unacted heavy replacements;
+    // offset by Berserk tempo, living morale cascades, or high-priority targets (casters/champions/berserkers/Mentor breachers).
+    function computeReplacementThreatPenalty( _actor, _foe, _info = null )
+    {
+        if (_actor == null || _foe == null || ::MSU.isNull(_actor) || ::MSU.isNull(_foe))
+            return 0.0;
+        local myTile = _actor.getTile();
+        local ft = _foe.getTile();
+        if (myTile == null || ft == null || myTile.getDistanceTo(ft) != 1 || ::Math.abs(myTile.Level - ft.Level) > 1)
+            return 0.0;
+
+        // Only applies when our actor is under real frontline pressure (surrounded, tanking, or damaged armor/HP).
+        local myZoc = myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+        local myArmMax = _actor.getArmorMax(::Const.BodyPart.Body);
+        local myDamaged = _actor.getHitpointsPct() <= 0.72 || (myArmMax >= 60 && _actor.getArmor(::Const.BodyPart.Body) <= myArmMax * 0.50);
+        if (myZoc < 2 && !myDamaged && !::BGP.hasShield(_actor))
+            return 0.0;
+
+        // Never protect priority enemy casters, Berserkers, Champions, or anyone threatening Mentor!
+        local fs = _foe.getSkills();
+        if (fs.hasSkill("racial.champion") || fs.hasSkill("actives.raise_undead")
+            || fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma")
+            || fs.hasSkill("effects.berserker_rage") || _foe.ClassName == "orc_berserker")
+            return 0.0;
+        local enemies = (_info != null && "Enemies" in _info) ? _info.Enemies : this.collectEnemies(_actor, null);
+        if (enemies.len() <= 2)
+            return 0.0;
+
+        // Compute current offensive threat of the occupying enemy _foe (heavily discounted by injuries, Dazed, exhaustion, or already having acted!).
+        local stFoe = this.enemyLiveStats(_foe);
+        local foeHit = this.enemyEffectiveHitOn(_foe, _actor);
+        local foeDmgMult = 1.0;
+        try { foeDmgMult = _foe.getCurrentProperties().DamageTotalMult; } catch (e) { foeDmgMult = 1.0; }
+        local injCount = 0;
+        try {
+            foreach (sk in fs.m.Skills)
+                if (sk != null && sk.isType(::Const.SkillType.TemporaryInjury)) ++injCount;
+        } catch (e) {}
+        local foeThreat = foeHit * foeDmgMult;
+        local foeWep = _foe.getMainhandItem();
+        if (foeWep != null && foeWep.isItemType(::Const.Items.ItemType.TwoHanded) && foeWep.isItemType(::Const.Items.ItemType.MeleeWeapon))
+            foeThreat *= 1.28;
+        if (fs.hasSkill("effects.dazed") || fs.hasSkill("effects.overwhelmed"))
+            foeThreat *= 0.65;
+        if (injCount >= 2) foeThreat *= 0.58;
+        else if (injCount == 1) foeThreat *= 0.76;
+        if (stFoe.IsExhausted) foeThreat *= 0.78;
+        if (stFoe.TurnDone) foeThreat *= 0.58; // Already acted this round -> keeping alive costs 0 attacks this round!
+        if (_foe.getMoraleState() == ::Const.MoraleState.Breaking) foeThreat *= 0.65;
+
+        // Scan mobile/unengaged enemies within 1-2 tiles of _foe's tile who can step into ft if _foe dies!
+        local bestRepThreat = 0.0;
+        local bestRepUnacted = false;
+        foreach (y in enemies)
+        {
+            if (y == null || ::MSU.isNull(y) || y.getID() == _foe.getID()) continue;
+            if (!this.isDangerousMeleeEnemy(y)) continue;
+            local yt = y.getTile();
+            if (yt == null) continue;
+            // Skip enemies already adjacent to _actor (they are already hitting us!).
+            if (myTile.getDistanceTo(yt) <= 1) continue;
+            local dToSlot = ft.getDistanceTo(yt);
+            if (dToSlot > 2 || ::Math.abs(yt.Level - ft.Level) > 1) continue;
+            // Replacement must be free of ZoC to step cleanly into ft.
+            if (yt.getZoneOfControlCountOtherThan(y.getAlliedFactions()) > 0) continue;
+            local stY = this.enemyLiveStats(y);
+            local yHit = this.enemyEffectiveHitOn(y, _actor, ft);
+            local yDmgMult = 1.0;
+            try { yDmgMult = y.getCurrentProperties().DamageTotalMult; } catch (e) { yDmgMult = 1.0; }
+            local yThreat = yHit * yDmgMult;
+            local yWep = y.getMainhandItem();
+            if (yWep != null && yWep.isItemType(::Const.Items.ItemType.TwoHanded) && yWep.isItemType(::Const.Items.ItemType.MeleeWeapon))
+                yThreat *= 1.32;
+            local ys = y.getSkills();
+            if (ys.hasSkill("racial.champion")) yThreat *= 1.35;
+            if (ys.hasSkill("effects.berserker_rage") || y.ClassName == "orc_berserker") yThreat *= 1.40;
+            if (stY.CanActThisRound) yThreat *= 1.25;
+            if (yThreat > bestRepThreat)
+            {
+                bestRepThreat = yThreat;
+                bestRepUnacted = stY.CanActThisRound;
+            }
+        }
+
+        if (bestRepThreat < foeThreat * 1.55 || (bestRepThreat - foeThreat) < 22.0)
+            return 0.0;
+
+        local delta = bestRepThreat - foeThreat;
+        local pen = ::Math.minf(36.0, delta * 0.42);
+        if (bestRepUnacted && stFoe.TurnDone)
+            pen *= 1.30; // Killing an already-acted cripple hands an unacted heavy hitter a FREE swing THIS round!
+        // Against morale-immune Undead, killing the blocker gives 0 morale cascade; against living enemies, scale down slightly to respect morale checks.
+        if (!_foe.getFlags().has("undead"))
+            pen *= 0.58;
+        // Berserk killers can turn a kill into +4 AP for shield/retreat/counter-swing.
+        if (_actor.getSkills().hasSkill("perk.berserk"))
+            pen *= 0.45;
+        return ::Math.minf(42.0, pen);
+    },
+
     function computeKillEquivalentValue( _actor, _foe, _info = null )
     {
         if (_foe == null || ::MSU.isNull(_foe) || _foe.getMoraleState() == ::Const.MoraleState.Fleeing)
@@ -5555,7 +5732,9 @@ local F = A.Frontline <- {
             }
         }
         if (isHigh) val *= 1.45;
-        return val;
+        // Subtract continuous Slot-Denial replacement penalty if killing a weak/crippled blocker invites a stronger killer into the hex!
+        val -= this.computeReplacementThreatPenalty(_actor, _foe, _info);
+        return ::Math.maxf(-8.0, val);
     },
 
     // Evaluate one concrete AoE strike from _originTile aiming at _targetTile.
@@ -6485,6 +6664,76 @@ local F = A.Frontline <- {
             F.battleState().LastOffenseRound = ::Time.getRound();
         }
         return ret;
+    };
+});
+
+// Gen 36 Smart Defend.KnockBack discipline (covers BOTH Autopilot players & PlayerAnimals like Lich King!):
+// Prevent healthy high-DPS units (e.g. 16-AP Lich King) from wasting 4 AP shoving enemies out of allied surrounds
+// only to spend 2-4 more AP chasing them! Keep Knock Back strictly for breaking Shieldwall/Spearwall/Riposte,
+// peeling enemies off Mentor / ranged / critically wounded allies, or emergency self-survival when low HP.
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_defend_knock_back", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        local done = __original(_entity);
+        if (done && this.m.Score > 0 && ::Autopilot.conf("bgpSmartFrontline"))
+        {
+            local isFriendly = ::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals;
+            if (isFriendly)
+            {
+                local foe = null;
+                try { if (this.m.TargetTile != null && this.m.TargetTile.IsOccupiedByActor) foe = this.m.TargetTile.getEntity(); } catch (e) {}
+                try { if (foe == null && this.m.TargetActor != null) foe = this.m.TargetActor; } catch (e) {}
+                if (foe != null && !::MSU.isNull(foe) && foe.isAlive() && !foe.isAlliedWith(_entity))
+                {
+                    local fs = foe.getSkills();
+                    local breaksStance = fs.hasSkill("effects.shieldwall") || fs.hasSkill("effects.spearwall") || fs.hasSkill("effects.riposte");
+                    local peelsFragile = false;
+                    local adjAllies = 0;
+                    local ft = foe.getTile();
+                    for (local d = 0; d < 6; ++d)
+                    {
+                        if (!ft.hasNextTile(d)) continue;
+                        local nt = ft.getNextTile(d);
+                        if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - ft.Level) > 1) continue;
+                        local a = nt.getEntity();
+                        if (a != null && !::MSU.isNull(a) && a.isAlive() && a.isAlliedWith(_entity))
+                        {
+                            ++adjAllies;
+                            if (a.getID() != _entity.getID()
+                                && (F.isCasterRole(a) || F.isRangedRole(a) || a.getHitpointsPct() <= 0.45))
+                                peelsFragile = true;
+                        }
+                    }
+                    local myTile = _entity.getTile();
+                    local myZoc = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                    local myHpPct = _entity.getHitpointsPct();
+                    local emergencySelf = (myHpPct <= 0.40) || (myZoc >= 3 && myHpPct <= 0.62);
+                    local isHighDpsKiller = (_entity.getFaction() == ::Const.Faction.PlayerAnimals && _entity.getActionPoints() >= 4)
+                        || (_entity.getActionPoints() >= 4 && !::BGP.hasShield(_entity));
+                    local vetoKB = false;
+                    if (!breaksStance && !peelsFragile && !emergencySelf)
+                    {
+                        if (adjAllies >= 2 || isHighDpsKiller || myHpPct >= 0.55)
+                            vetoKB = true;
+                    }
+                    else if (breaksStance && adjAllies >= 2 && _entity.getFaction() == ::Const.Faction.PlayerAnimals && myHpPct >= 0.60)
+                    {
+                        local atk = F.cheapestMeleeSkill(_entity);
+                        local hit = 60;
+                        if (atk != null) { try { hit = atk.getHitchance(foe); } catch (e) {} }
+                        if (hit >= 48)
+                            vetoKB = true;
+                    }
+                    if (vetoKB)
+                    {
+                        try { this.m.TargetTile = null; } catch (e) {}
+                        try { this.m.TargetActor = null; } catch (e) {}
+                        try { this.m.Skill = null; } catch (e) {}
+                        this.m.Score = 0;
+                    }
+                }
+            }
+        }
+        return done;
     };
 });
 

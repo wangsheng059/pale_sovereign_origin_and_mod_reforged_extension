@@ -902,6 +902,21 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             this.m.HybridSwapCount = 0;
                         }
                         ++this.m.HybridSwapCount;
+                        // Gen 36: when swapping off an empty Crossbow/Bow to loaded Throwing weapons, ensure EngageRanged can walk into 4-tile throw range
+                        // (keep _autopilot.throwing unchanged so isRangedRole stays true for empty-bundle replacement & out_of_ammo_melee!).
+                        local swappedToThrow = false;
+                        try { swappedToThrow = w.isWeaponType(::Const.Items.WeaponType.Throwing); } catch (e) {}
+                        if (swappedToThrow && curMain != null && !::BGP.Autopilot.Frontline.hasUsableRangedAmmo(_entity, curMain))
+                        {
+                            local wMult = "autopilot_mults" in ag ? ag.autopilot_mults : ag.m.Properties.BehaviorMult;
+                            if (::Const.AI.Behavior.ID.EngageRanged < wMult.len())
+                                wMult[::Const.AI.Behavior.ID.EngageRanged] = 1.0;
+                            if (ag.getBehavior(::Const.AI.Behavior.ID.EngageRanged) == null)
+                            {
+                                ag.addBehavior(::new("scripts/ai/tactical/behaviors/ai_engage_ranged"));
+                                ag.finalizeBehaviors();
+                            }
+                        }
                     }
                 }
             }
