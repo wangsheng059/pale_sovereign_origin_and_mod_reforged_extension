@@ -232,7 +232,7 @@ S.onVictory <- function( _loot )
         // Raised corpses still count toward the post-battle tally (tracked in hooks.nut).
         local total = corpses.len() + this.Battle.RaisedHarvest;
         local before = this.get("Reserve");
-        // Scourge: 1 per 2 (2 per 3 with embalmer); Champion/pre-oath: 2 per 5 (1 per 2 with embalmer), floor.
+        // Scourge: 1 per 2 (2 per 3 with embalmer); Champion/pre-oath: 1 per 3 (1 per 2 with embalmer), floor.
         local rate = this.harvestRate();
         local harvestYield = (total * rate[0] / rate[1]).tointeger();
         if (harvestYield > 0 || total > 0)
@@ -285,7 +285,7 @@ S.harvestRate <- function()
     local embalmer = this.followerRank("embalmer") > 0;
     if (this.oath() == this.Oath.Scourge)
         return embalmer ? [2, 3] : [1, 2];
-    return embalmer ? [1, 2] : [2, 5];
+    return embalmer ? [1, 2] : [1, 3];
 };
 
 // 后勤：盗墓贼 / 掘墓人每名 +1 点，最多 +2（见 living_bond.nut）
