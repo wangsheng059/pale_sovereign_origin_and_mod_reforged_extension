@@ -287,10 +287,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local threat = F.assessBacklineThreat(_entity, info);
                     local curArch = F.nearestEnemyArcherDist(myTile, info.Enemies);
                     local isGoblinPoisoned = _entity.getSkills().hasSkill("effects.goblin_poison");
-                    local lowHpSniper = (_entity.getHitpointsPct() < 0.55 || (isGoblinPoisoned && _entity.getHitpointsPct() < 0.78))
+                    local lowHpSniper = (_entity.getHitpointsPct() < 0.72 || (isGoblinPoisoned && _entity.getHitpointsPct() < 0.82))
                         && info.EnemyProjectileRanged >= 2.0
                         && curArch <= (info.EnemyProjectileRanged >= 5.0 ? 9 : 7);
                     local deepVolleyZone = (info.EnemyProjectileRanged >= 10.0 && curArch <= 6)
+                        || (info.EnemyProjectileRanged >= 4.0 && curArch <= 5)
                         || (info.EnemyProjectileRanged >= 5.0 && curArch <= 7 && !F.hasRangedCoverAt(myTile, _entity, info.Enemies, 8));
                     // Threat-tiered Mentor kiting priority:
                     // - Urgent high melee threat (dist <= 2, swarm, or fragile/hurt) OR Mentor HP < 55% (or goblin-poisoned < 78%) inside sniper range:
@@ -843,10 +844,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return 430.0;
         }
 
-        // 5c. Cohesive R1-R2 advance against hybrid heavy-ranged + strong-melee armies (Nomads/Nobles/Southern armies):
-        // Gen 40: Restrict to PRESSURE underdog fights or extreme ranged swarms (>= 8.0) so EVEN/CRUSHING human mirrors don't burn 5 AP Idle on R1-R2!
+        // 5c. Cohesive R1 advance against hybrid heavy-ranged + strong-melee armies (Nomads/Nobles/Southern armies):
+        // Gen 46: Restrict to Round 1 ONLY so Round 2 charges full speed into Nomad Archers / Crossbows instead of crawling at 4-5 AP Idle!
         if (!inZoC && !isRanged && !isCaster && !_entity.getCurrentProperties().IsRooted
-            && ::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && !info.HoldLine && !info.IsCrushing
+            && ::Time.getRound() == 1 && info.HybridRangedHeavyMelee && !info.HoldLine && !info.IsCrushing
             && (info.IsPressure || info.EnemyProjectileRanged >= 8.0)
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")

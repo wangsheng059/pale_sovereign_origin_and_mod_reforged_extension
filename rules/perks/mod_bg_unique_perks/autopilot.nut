@@ -128,7 +128,7 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
                 }
                 if (isChampPet && u.getHitpointsPct() <= 0.55) {
                     local needP = canPossess && !u.getSkills().hasSkill("effects.possessed_undead");
-                    local needI = canInfuse && (!u.getSkills().hasSkill("effects.bgp_necro_infusion") || u.getHitpointsPct() <= 0.50)
+                    local needI = canInfuse && !u.getSkills().hasSkill("effects.bgp_necro_infusion")
                         && c.Origin.getDistanceTo(at) <= iSk.getMaxRange();
                     if (needP || needI) {
                         score = ::Math.minf(score, 12.6);
@@ -353,12 +353,12 @@ A.add("bgp_necro_infusion", "Allies", function(c, s, t) {
         // Keep ALL Infusion scores <= 13.1 (*130 = 1703) so Mentor ALWAYS executes deepVolleyZone backline_kite (1750) first!
         if (isGuard || isMainPet) {
             if (hasInf) {
-                // Never spam Infusion every round just for fatigue; only refresh on already-infused Lich King for genuine low-HP emergency heal (<= 50% HP)!
-                if (wound < 0.50) return 0;
-                return ::Math.minf(13.1, 11.4 + 3.2 * wound);
+                // Gen 46 (User Doctrine): Never repeat Infusion on Lich King while the buff is still active just to heal HP
+                // (Lich King auto-revives next turn if killed; save Mentor's AP/Fatigue for Raise Dead & unbuffed undead allies!).
+                return 0;
             }
             if (dist > 6 && ::Time.getRound() < 2) return 0;
-            // Revived or wounded Lich King (<= 60% HP) gets immediate emergency Infusion (heal + 16 AP) above capped Raise Dead (12.6)!
+            // Revived or wounded Lich King (<= 60% HP) missing Infusion gets immediate priority above capped Raise Dead (12.6)!
             if (wound >= 0.40)
                 return 13.1;
             // Opening R2-3 spike: always get Lich King to 16 AP first instead of throttling behind a single corpse!
@@ -372,8 +372,8 @@ A.add("bgp_necro_infusion", "Allies", function(c, s, t) {
         if (isPermUndeadBro) {
             local isShield = ::BGP.hasShield(unit);
             if (hasInf) {
-                // Only emergency-heal already-infused permanent undead brothers below 45% HP.
-                if (wound < 0.55) return 0;
+                // Gen 46: Avoid repeating Infusion while active on permanent undead bros unless critically near death (<= 30% HP).
+                if (wound < 0.70) return 0;
                 return ::Math.minf(12.2, 10.5 + 3.0 * wound);
             }
             // Wait until our undead meatshield line is healthy (>= 5, or >= 6 vs enemy Necromancer stealing corpses) before infusing permanent undead bros!
@@ -4150,7 +4150,8 @@ local F = A.Frontline <- {
                 if (exp.AdjEnemies >= 3 && (exp.AdjAllies == 0 || apLeft < swAP)) continue;
                 if (exp.AdjEnemies >= 2 && exp.AdjAllies == 0 && exp.NearAllies2 == 0) continue;
             }
-            if (exp.AdjAllies == 0 && exp.NearAllies2 == 0 && _info.Brothers.len() >= 3) continue;
+            // Gen 46: Never block a non-ZoC (dZoc == 0) flanker/Champion from walking across open ground to rejoin the fight!
+            if (dZoc > 0 && exp.AdjAllies == 0 && exp.NearAllies2 == 0 && _info.Brothers.len() >= 3) continue;
 
             local sc = 10.0;
             if (closerMain) sc += (curMinDist - newMinDist) * 12.0;
@@ -5530,14 +5531,15 @@ local F = A.Frontline <- {
                 && myTile.Level > oPlanR.SquadBaseLvl + 0.25 && _targetTile.Level < myTile.Level)
                 return true;
             local hasShotHere = this.hasRangedShotAvailable(_actor, decision.Info.Enemies);
-            if (hasShotHere)
+            if (hasShotHere && myTile.Level >= 1 && !myTile.IsBadTerrain)
             {
-                if (myTile.Level >= 1 && !myTile.IsBadTerrain && _targetTile.Level < myTile.Level)
+                if (_targetTile.Level < myTile.Level)
                     return true;
-                if (_skill != null)
+                local cheapAP = this.findCheapestUsableRangedAP(_actor, decision.Info);
+                if (cheapAP != null)
                 {
                     local minStepAP = myTile.getDistanceTo(_targetTile) * 2;
-                    if (_actor.getActionPoints() - minStepAP < _skill.getActionPointCost())
+                    if (_actor.getActionPoints() - minStepAP < cheapAP)
                         return true;
                 }
             }
@@ -6463,13 +6465,13 @@ local F = A.Frontline <- {
             : (curMeleeDist <= 2);
         local curArcherDist = isCaster ? this.nearestEnemyArcherDist(myTile, _info.Enemies) : 99;
         local isGoblinPoisoned = isCaster && _actor.getSkills().hasSkill("effects.goblin_poison");
-        local lowHpMentor = isCaster && (_actor.getHitpointsPct() < 0.55 || (isGoblinPoisoned && _actor.getHitpointsPct() < 0.78));
+        // Gen 46: Raise Mentor sniper-retreat HP threshold (0.55 -> 0.72) and treat close-range enemy shooters (<= 5 tiles, e.g. Take Aim Crossbows)
+        // as cover-saturated so Mentor kites out of point-blank sniper focus before dropping to lethal HP!
+        local lowHpMentor = isCaster && (_actor.getHitpointsPct() < 0.72 || (isGoblinPoisoned && _actor.getHitpointsPct() < 0.82));
         local sniperRange = _info.EnemyProjectileRanged >= 5.0 ? (lowHpMentor ? 9 : 8) : 7;
         local hasCoverNow = isCaster ? this.hasRangedCoverAt(myTile, _actor, _info.Enemies, sniperRange) : true;
-        // Against extreme sniper swarms (5+ dedicated shooters like Goblin24, EnemyProjectileRanged >= 10),
-        // +50% adjacent soft cover is saturated within 7 tiles; step back to dist >= 8 even while healthy.
-        local coverSaturated = isCaster && _info.EnemyProjectileRanged >= 10.0 && curArcherDist <= 7;
-        // Stay put and keep casting when frontline allies block enemy ranged line of fire, unless Mentor HP < 55% (or goblin-poisoned < 78%) or cover is saturated.
+        local coverSaturated = isCaster && ((_info.EnemyProjectileRanged >= 10.0 && curArcherDist <= 7)
+            || (_info.EnemyProjectileRanged >= 4.0 && curArcherDist <= 5));
         local sniperDanger = isCaster && _info.EnemyProjectileRanged >= 2.0 && curArcherDist <= sniperRange && (!hasCoverNow || lowHpMentor || coverSaturated);
 
         if (!meleeDanger && !sniperDanger)
@@ -8709,13 +8711,16 @@ local F = A.Frontline <- {
         }
         else if (this.m.TargetTile != null)
         {
-            // Gen 45: Unshielded 2H Hammer/Mace (actives.rf_pummel) steps into TargetTile on hit!
-            // Never push forward when wounded (< 65% HP) or into 2+ enemy ZoC when hurt / 3+ enemy ZoC at all (use normal Smite instead!).
+            // Gen 45 & 46: Unshielded 2H Hammer/Mace (actives.rf_pummel) steps into TargetTile on hit!
+            // Never push forward when wounded (< 65% HP), into 2+ enemy ZoC, or onto an isolated dAllies == 0 flank tile (use normal Smite instead!).
             local hpPct = _entity.getHitpointsPct();
             local destZones = this.m.TargetTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
-            if (hpPct < 0.65 || destZones >= 3 || (destZones >= 2 && hpPct < 0.85))
+            if (hpPct < 0.65 || destZones >= 2)
                 return ::Const.AI.Behavior.Score.Zero;
             local info = F.assessBattle(_entity, this.getAgent());
+            local expLB = F.evaluateTileExposure(_entity, this.m.TargetTile, info);
+            if (expLB.AdjAllies == 0)
+                return ::Const.AI.Behavior.Score.Zero;
             local skAP = (this.m.Skill != null) ? this.m.Skill.getActionPointCost() : 6;
             if (F.isSuicidalDiveV2(_entity, this.m.TargetTile, info, ::Math.max(0, _entity.getActionPoints() - skAP)))
                 return ::Const.AI.Behavior.Score.Zero;

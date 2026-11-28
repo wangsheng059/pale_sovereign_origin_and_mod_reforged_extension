@@ -112,18 +112,26 @@ local function summon(c, s, t) {
             local totalFree = totalFreeSummonsLeft(c.Actor);
             local crisis = mentorSummonCrisis(c);
             local rnd = ::Time.getRound();
+            local skelSkill = c.Actor.getSkills().getSkillByID("actives.pale_summon_skeleton");
+            local zombSkill = c.Actor.getSkills().getSkillByID("actives.pale_summon_zombie");
+            local skelFree = (skelSkill != null && "getFreeUses" in skelSkill) ? ::Math.max(0, skelSkill.getFreeUses() - skelSkill.m.FreeUsed) : 0;
+            local zombFree = (zombSkill != null && "getFreeUses" in zombSkill) ? ::Math.max(0, zombSkill.getFreeUses() - zombSkill.m.FreeUsed) : 0;
             // Always reserve the LAST free summon charge for a Mentor crisis (melee breach, ranged exposure, or line collapse).
+            // Gen 46: Keep the reserved crisis/arrow-shield charge specifically on pale_summon_skeleton (racial.skeleton arrow resist + tower shield)!
             if (freeLeft && totalFree <= 1) {
                 if (crisis.AnyCrisis)
                     return value + 20.0;
                 return 0;
             }
+            if (freeLeft && !crisis.AnyCrisis && s.getID() == "actives.pale_summon_skeleton" && skelFree <= 1 && zombFree >= 1)
+                return 0;
             // Round 2 pacing:
             // - Scourge: after Mentor's first 4-AP summon leaves 5 AP, yield to 5-AP Curse of Ages (up to 16.5) or 3-AP Possess (13.2).
             // - Champion (4-AP base / 3-AP Mastery 2-3 turn Possess + 3-AP Infusion): on R2 when Lich King is deployed,
             //   yield whenever casting this summon would starve remaining AP needed for Possess + Infusion (cap 11.5 < 13.0),
             //   reliably chaining Possess (3 AP) -> Infusion (3 AP) for an immediate R2-R4 16-AP Lich King!
-            local bonus = s.getID() == "actives.pale_summon_skeleton" ? 18.0 : 17.0;
+            // Gen 46: Prioritize zombie summons first (+18) to build melee pressure while holding the last skeleton (+17) for arrow cover.
+            local bonus = s.getID() == "actives.pale_summon_zombie" ? 18.0 : 17.0;
             if (freeLeft && rnd == 2 && !crisis.AnyCrisis) {
                 local curAP = c.Actor.getActionPoints();
                 if (curAP <= 5)
