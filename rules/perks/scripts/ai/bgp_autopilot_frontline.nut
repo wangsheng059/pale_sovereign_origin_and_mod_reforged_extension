@@ -535,8 +535,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 4. Shieldbearer Shieldwall under melee pressure or rooted ranged fire
-        // (skipped when peeling an enemy currently engaged in melee with Mentor so the shieldbearer attacks immediately!).
+        // 4. Gen 42 Expected-Damage Shieldwall (accounts for enemy target selection toward lowest-MDef allies in reach,
+        // 5% hit-chance floor, weapon expected damage, and opportunity cost of skipping attacks!).
+        // Skipped when peeling an enemy currently engaged in melee with Mentor so the shieldbearer attacks immediately.
         if (isShield && !_entity.getSkills().hasSkill("effects.shieldwall") && !F.isPeelingMentorMelee(_entity, info))
         {
             local sw = _entity.getSkills().getSkillByID("actives.shieldwall");
@@ -546,35 +547,86 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local meleeWithin2 = F.countDangerousMeleeWithin(_entity, info.Enemies, 2);
                 local zone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
                 local lowHP = _entity.getHitpointsPct() <= 0.45;
+                local lowArm = _entity.getArmor(::Const.BodyPart.Body) <= 45;
                 local justIntercepted = this.m.MovedTileID != -1;
                 local rootedUnderFire = _entity.getCurrentProperties().IsRooted && meleeAdj == 0 && info.EnemyProjectileRanged >= 4.0 && _entity.getActionPoints() <= 5;
-                local eliteAdj = false;
-                foreach (foe in info.Enemies)
+                local isHeavyShieldBruiser = (_entity.getHitpointsMax() >= 150);
+                local uphillBaitSW = (zone == 0 && uphillBaitPlan != null && uphillBaitPlan.HoldHere && uphillBaitPlan.NeedsShieldwall);
+
+                local swEV = F.evaluateShieldwallEV(_entity, sw, info);
+                local atkSW = F.cheapestMeleeSkill(_entity);
+                local canAtkNow = (atkSW != null && F.hasAdjacentTarget(_entity, atkSW, info.Enemies));
+                local availFatSW = _entity.getFatigueMax() - _entity.getFatigue();
+                local canComboSW = canAtkNow
+                    && _entity.getActionPoints() >= atkSW.getActionPointCost() + sw.getActionPointCost()
+                    && availFatSW >= atkSW.getFatigueCost() + sw.getFatigueCost();
+
+                local needSW = false;
+                if (rootedUnderFire || uphillBaitSW)
                 {
-                    if (myTile.getDistanceTo(foe.getTile()) == 1 && ::Math.abs(myTile.Level - foe.getTile().Level) <= 1
-                        && F.enemyEliteScore(foe, info) >= 1.5)
+                    needSW = (swEV.DmgSaved >= 6.0 || info.EnemyProjectileRanged >= 4.0);
+                }
+                else if (zone == 0)
+                {
+                    // Pre-contact Shieldwall ONLY when meaningful incoming damage is actually expected on THIS shieldbearer
+                    // (and never let 8-AP heavy Orc bruisers spam 0-ZoC Shieldwall on approach!).
+                    if (!isHeavyShieldBruiser)
                     {
-                        eliteAdj = true;
-                        break;
+                        local preContactTrigger = (info.HoldLine && meleeWithin2 >= 2)
+                            || (::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && (justIntercepted || _entity.getActionPoints() <= 5));
+                        if (preContactTrigger && (swEV.DmgSaved >= 9.0 || swEV.RangedDmgSaved >= 6.0 || meleeWithin2 >= 2))
+                            needSW = true;
+                    }
+                    else if (meleeWithin2 >= 2 && swEV.DmgSaved >= 16.0)
+                    {
+                        needSW = true;
                     }
                 }
-                local uphillBaitSW = (zone == 0 && uphillBaitPlan != null && uphillBaitPlan.HoldHere && uphillBaitPlan.NeedsShieldwall);
-                local needSW = (meleeAdj >= 2)
-                    || (meleeAdj == 1 && (lowHP || (::Time.getRound() <= 2 && meleeWithin2 >= 2)
-                        || (eliteAdj && (justIntercepted || _entity.getCurrentProperties().getMeleeDefense() < 35))))
-                    || (zone == 0 && info.HoldLine && meleeWithin2 >= 2)
-                    || (zone == 0 && ::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && (justIntercepted || _entity.getActionPoints() <= 5))
-                    || uphillBaitSW
-                    || rootedUnderFire;
-                // Skip pointless Shieldwall when engaged but ZERO adjacent/reach foes can attack before our next turn,
-                // OR in CRUSHING blitz mode when healthy (>= 65% HP) facing <= 1 melee enemy!
+                else if (meleeAdj > 0)
+                {
+                    // Engaged in melee: decide strictly by Expected Damage Saved (accounting for enemy aggro diversion
+                    // onto lower-MDef allies and the 5% hit-chance floor!).
+                    local curHP = ::Math.maxf(1.0, _entity.getHitpoints().tofloat());
+                    local lethalRisk = (swEV.DmgNoSW >= curHP * 0.42) || ((lowHP || lowArm) && swEV.DmgSaved >= 10.0);
+                    if (lethalRisk && swEV.DmgSaved >= 8.0)
+                    {
+                        needSW = true;
+                    }
+                    else if (isHeavyShieldBruiser)
+                    {
+                        // Heavy-HP offensive shield bruiser (e.g. Orc Warrior): only Shieldwall when enemies are actually focused on us
+                        // and Shieldwall saves high expected damage (higher bar when fatigued and sacrificing our ONLY attack!).
+                        local bar = canComboSW ? 24.0 : 34.0;
+                        if (swEV.DmgSaved >= bar || (swEV.FocusedThreats >= 2 && swEV.DmgSaved >= 18.0))
+                            needSW = true;
+                    }
+                    else
+                    {
+                        // Standard shield tank: require genuine expected damage saved (if adjacent enemies will hit a softer ally
+                        // or our MDef already floors them at 5%, DmgSaved drops below threshold -> swing twice instead!).
+                        local bar = canComboSW ? 13.0 : 19.0;
+                        if (info.IsPressure) bar *= 0.85;
+                        if (swEV.DmgSaved >= bar || (swEV.FocusedThreats >= 2 && swEV.DmgSaved >= 10.0))
+                            needSW = true;
+                    }
+                }
+
+                // Skip Shieldwall in CRUSHING blitz mode when healthy facing <= 1 enemy,
+                // or in a 1v1 last-enemy duel (breaks Knight vs Knight 40R Shieldwall stalemates!).
                 if (needSW && info.IsCrushing && _entity.getHitpointsPct() >= 0.65 && meleeAdj <= 1)
                     needSW = false;
-                if (needSW && inZoC && !(info.EnemyProjectileRanged >= 4.0 && _entity.getHitpointsPct() <= 0.65))
+                if (needSW && inZoC && info.ActiveEnemies == 1 && meleeAdj == 1
+                    && _entity.getHitpointsPct() >= 0.45 && _entity.getArmor(::Const.BodyPart.Body) >= 40)
+                    needSW = false;
+                if (needSW && inZoC && !canComboSW && meleeAdj <= 2 && !lowHP && ::Time.getRound() >= 8)
                 {
-                    if (F.hasThreatBeforeNextTurn(_entity, info.Enemies).Count == 0)
+                    local unshieldedAllies = 0;
+                    foreach (bro in info.Brothers)
+                        if (bro.getID() != _entity.getID() && !::BGP.hasShield(bro)) ++unshieldedAllies;
+                    if (unshieldedAllies <= 1 && swEV.DmgSaved < 28.0)
                         needSW = false;
                 }
+
                 if (needSW)
                 {
                     local attackFirst = meleeAdj > 0 && !lowHP && F.shouldShieldbearerAttackFirst(_entity, sw, info.Enemies, meleeAdj);

@@ -791,6 +791,7 @@ local F = A.Frontline <- {
 
         local frontlineMinDist = 99;
         local engagedBrothers = 0;
+        local maxBroZoc = 0;
         local activeEnemies = 0;
         local enemyChargers = 0;
         local enemyUrgentCasters = 0;
@@ -824,8 +825,12 @@ local F = A.Frontline <- {
         foreach (bro in brothers)
         {
             local bt = bro.getTile();
-            if (bt.getZoneOfControlCountOtherThan(bro.getAlliedFactions()) > 0)
+            local bZoc = bt.getZoneOfControlCountOtherThan(bro.getAlliedFactions());
+            if (bZoc > 0)
+            {
                 ++engagedBrothers;
+                if (bZoc > maxBroZoc) maxBroZoc = bZoc;
+            }
             foreach (foe in enemies)
             {
                 if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
@@ -838,8 +843,12 @@ local F = A.Frontline <- {
 
         // Hold-line is an early-battle opener only: once real melee has joined or enemies are routing,
         // never re-enter hold mode so brothers aggressively finish routing foes and backline casters.
+        // Gen 41.2: On Round 2 with ranged advantage (no Miasma/Orc rush), a single light 1v1 contact (maxBroZoc <= 1)
+        // does NOT break company-wide Hold-line so unengaged high-ground & recessed wing brothers don't rush off the hill!
         local round = ::Time.getRound();
-        if (engagedBrothers >= 2 || (engagedBrothers >= 1 && round >= 2)
+        local rangedAdvPre = (enemyRanged <= 0.01 || enemyRanged < playerRanged) && enemyMiasmaPriests == 0 && enemyChargers < 3;
+        if (engagedBrothers >= 2
+            || (engagedBrothers >= 1 && (round >= 3 || maxBroZoc >= 2 || !rangedAdvPre))
             || ::Tactical.Entities.isEnemyRetreating()
             || (enemies.len() > 0 && activeEnemies == 0))
         {
@@ -1251,6 +1260,315 @@ local F = A.Frontline <- {
     },
 
     // Check whether an engaged shieldbearer should strike before raising Shieldwall.
+    // Gen 42: Mathematical Expected-Damage-Saved evaluator for actives.shieldwall.
+    // Accounts for:
+    //   1) Enemy target selection: enemies attack the lowest-MDef / softest ally in their weapon reach (so if a lower-MDef ally
+    //      or Skeleton/OrcYoung stands inside an adjacent enemy's reach, pTarget on our high-MDef shieldbearer drops sharply!).
+    //   2) True 5%-95% hit-chance floor/ceiling: if enemy hit chance is ALREADY 5% without Shieldwall, Shieldwall saves 0 damage!
+    //   3) Expected swings (AP/fatigue/1H vs 2H/incoming 1-step melee/ranged shooters) x weapon average damage.
+    function evaluateShieldwallEV( _actor, _sw, _info )
+    {
+        local empty = { DmgNoSW = 0.0, DmgSaved = 0.0, FocusedThreats = 0, RangedDmgSaved = 0.0 };
+        if (_actor == null || _sw == null || _info == null || _info.Enemies.len() == 0)
+            return empty;
+
+        local myTile = _actor.getTile();
+        local myID = _actor.getID();
+        local myInit = 0;
+        try { myInit = _actor.getInitiative(); } catch (e) {}
+        local myArm = _actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head) * 0.5;
+        local myHP = _actor.getHitpointsPct();
+
+        // Compute true Shieldwall MDef/RDef bonus (base 15, Shield Expert ~19, +5 per adjacent allied Shieldwall).
+        local adjSW = 0;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!myTile.hasNextTile(d)) continue;
+            local nt = myTile.getNextTile(d);
+            if (!nt.IsOccupiedByActor) continue;
+            local occ = nt.getEntity();
+            if (occ != null && occ.getID() != myID && occ.isAlive() && occ.isAlliedWith(_actor)
+                && occ.getSkills().hasSkill("effects.shieldwall"))
+                ++adjSW;
+        }
+        local swBonus = (_actor.getSkills().hasSkill("perk.shield_expert") ? 19 : 15) + adjSW * 5;
+
+        // Collect all live allied units (Player + PlayerAnimals summons) for enemy target-preference comparison.
+        local allAllies = [];
+        foreach (fac in [::Const.Faction.Player, ::Const.Faction.PlayerAnimals])
+        {
+            foreach (a in ::Tactical.Entities.getInstancesOfFaction(fac))
+            {
+                if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap())
+                    allAllies.push(a);
+            }
+        }
+        local unshieldedAllies = 0;
+        foreach (a in allAllies)
+            if (a.getID() != myID && !::BGP.hasShield(a)) ++unshieldedAllies;
+
+        // Effective damage mitigation multiplier on _actor (Battle Forged heavy armor / Nimble reduce effective threat slightly).
+        local mitMult = 1.0;
+        if (_actor.getSkills().hasSkill("perk.battle_forged") && _actor.getArmor(::Const.BodyPart.Body) >= 150)
+            mitMult = 0.78;
+        else if (_actor.getSkills().hasSkill("perk.nimble") && _actor.getHitpointsPct() > 0.50)
+            mitMult = 0.72;
+
+        local dmgNoSW = 0.0;
+        local dmgSaved = 0.0;
+        local rangedSaved = 0.0;
+        local focusedThreats = 0;
+
+        foreach (foe in _info.Enemies)
+        {
+            if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying() || !foe.isPlacedOnMap())
+                continue;
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned)
+                continue;
+
+            local st = this.enemyLiveStats(foe);
+            local actsBeforeNext = st.CanActThisRound;
+            if (!actsBeforeNext)
+            {
+                local foeInit = 0;
+                try { foeInit = foe.getInitiative(); } catch (e) {}
+                if (foeInit > myInit)
+                    actsBeforeNext = true;
+            }
+            if (!actsBeforeNext)
+                continue;
+
+            local ft = foe.getTile();
+            local dist = myTile.getDistanceTo(ft);
+            local isRangedFoe = foe.isArmedWithRangedWeapon();
+            local foeZoc = ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions());
+
+            // Estimate foe's weapon average damage & expected swings.
+            local avgDmg = 45.0;
+            local is2H = false;
+            local atkAP = 4;
+            try {
+                local w = foe.getMainhandItem();
+                if (w != null)
+                {
+                    if ("getDamageMin" in w && "getDamageMax" in w)
+                        avgDmg = (w.getDamageMin() + w.getDamageMax()) * 0.5;
+                    is2H = w.isItemType(::Const.Items.ItemType.TwoHanded);
+                    if (is2H) atkAP = 6;
+                    if (!is2H && !isRangedFoe && foe.getOffhandItem() == null)
+                        avgDmg *= 1.25; // Double Grip!
+                }
+            } catch (e) {}
+            if (foe.getSkills().hasSkill("racial.champion"))
+                avgDmg *= 1.15;
+
+            if (isRangedFoe)
+            {
+                if (foeZoc > 0 || dist > 8) continue;
+                local hitNoSW = this.enemyEffectiveHitOn(foe, _actor);
+                local hitWithSW = ::Math.max(5, hitNoSW - swBonus);
+                local deltaHit = (hitNoSW - hitWithSW) / 100.0;
+                if (deltaHit <= 0.0) continue;
+                local pTgt = (unshieldedAllies >= 2) ? 0.14 : (unshieldedAllies == 1 ? 0.30 : 0.65);
+                if (_actor.getCurrentProperties().IsRooted || dist <= 4) pTgt = ::Math.minf(0.80, pTgt + 0.18);
+                local shots = is2H ? 1.0 : 1.25;
+                local raw = pTgt * shots * avgDmg * mitMult;
+                dmgNoSW += raw * (hitNoSW / 100.0);
+                local sv = raw * deltaHit;
+                dmgSaved += sv;
+                rangedSaved += sv;
+                continue;
+            }
+
+            if (!this.isDangerousMeleeEnemy(foe))
+                continue;
+
+            local foeReach = ::Math.max(1, foe.getIdealRange());
+            if (dist > foeReach + 1) continue;
+            if (dist == foeReach + 1 && foeZoc > 0) continue; // Pinned enemy 1 step away cannot step to us.
+            if (dist <= foeReach && ::Math.abs(ft.Level - myTile.Level) > 1) continue;
+
+            local hitNoSW = this.enemyEffectiveHitOn(foe, _actor);
+            local hitWithSW = ::Math.max(5, hitNoSW - swBonus);
+            local deltaHit = (hitNoSW - hitWithSW) / 100.0;
+
+            // Compare attractiveness of _actor vs all OTHER allied units inside foe's immediate reach!
+            // Battle Brothers enemy AI strongly prefers attacking the lowest-MDef / softest target in range.
+            local attrMe = hitNoSW + (1.0 - myHP) * 25.0 + (myArm <= 50 ? 18.0 : 0.0) - 10.0;
+            local bestOtherAttr = -999.0;
+            local comparableOthers = 0;
+            local checkReach = (dist <= foeReach) ? foeReach : (foeReach + 1);
+            foreach (ally in allAllies)
+            {
+                if (ally.getID() == myID) continue;
+                local at = ally.getTile();
+                local ad = ft.getDistanceTo(at);
+                if (ad > checkReach || ::Math.abs(ft.Level - at.Level) > 1) continue;
+                // An enemy already adjacent to another ally strongly prefers standing still (2 swings) over stepping to us (1 swing)!
+                local reachBonus = (dist > foeReach && ad <= foeReach) ? 22.0 : 0.0;
+                local oHit = this.enemyEffectiveHitOn(foe, ally);
+                local oArm = ally.getArmor(::Const.BodyPart.Body) + ally.getArmor(::Const.BodyPart.Head) * 0.5;
+                local oSoft = (this.isCasterRole(ally) || this.isRangedRole(ally)) ? 15.0 : 0.0;
+                local oShield = ::BGP.hasShield(ally) ? -10.0 : 0.0;
+                local oAttr = oHit + (1.0 - ally.getHitpointsPct()) * 25.0 + (oArm <= 50 ? 18.0 : 0.0) + oSoft + oShield + reachBonus;
+                if (oAttr > bestOtherAttr) bestOtherAttr = oAttr;
+                if (oAttr >= attrMe - 8.0) ++comparableOthers;
+            }
+
+            local pTgt = 1.0;
+            if (bestOtherAttr > -900.0)
+            {
+                local diff = bestOtherAttr - attrMe;
+                if (diff >= 28.0) pTgt = 0.12;
+                else if (diff >= 14.0) pTgt = 0.28;
+                else if (diff >= -8.0) pTgt = 1.0 / (1.0 + comparableOthers);
+                else pTgt = 0.85;
+            }
+
+            local swings = 1.0;
+            if (dist <= foeReach)
+            {
+                if (atkAP <= 4 && !st.IsExhausted && (!st.CanActThisRound || st.AP >= 8))
+                    swings = 2.0;
+                else if (st.IsExhausted)
+                    swings = 0.65;
+            }
+            else
+            {
+                // Incoming unengaged enemy 1 step away can only step + swing once (and may pick another tile).
+                swings = st.IsExhausted ? 0.45 : 0.85;
+                pTgt *= 0.75;
+            }
+
+            local raw = pTgt * swings * avgDmg * mitMult;
+            dmgNoSW += raw * (hitNoSW / 100.0);
+            local sv = raw * deltaHit;
+            dmgSaved += sv;
+            if (dist <= foeReach && pTgt >= 0.45 && deltaHit >= 0.08)
+                ++focusedThreats;
+        }
+
+        return {
+            DmgNoSW = dmgNoSW,
+            DmgSaved = dmgSaved,
+            FocusedThreats = focusedThreats,
+            RangedDmgSaved = rangedSaved
+        };
+    },
+
+    // Gen 42: Estimate expected incoming melee/polearm damage at candidate tile _tile for an unshielded frontliner _actor,
+    // explicitly modeling Battle Brothers enemy target selection (lowest-MDef / softest ally in each enemy's reach):
+    //   - AggroPullCount: enemies currently hitting a higher-MDef tank whose aggro would jump onto _actor (pTarget >= 0.70)!
+    //   - SafeDecoyCount: enemies already locked onto a much softer summon/ally (pTarget <= 0.20) -> safe free surround!
+    function estimateTileAggroRisk( _actor, _tile, _info, _ignoreFoeID = -1 )
+    {
+        local res = { ExpectedDmg = 0.0, AggroPullCount = 0, SafeDecoyCount = 0 };
+        if (_actor == null || _tile == null || _info == null || _info.Enemies.len() == 0)
+            return res;
+
+        local myID = _actor.getID();
+        local myInit = 0;
+        try { myInit = _actor.getInitiative(); } catch (e) {}
+        local myArm = _actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head) * 0.5;
+        local myHP = _actor.getHitpointsPct();
+        local myShield = ::BGP.hasShield(_actor) ? -10.0 : 0.0;
+
+        local allAllies = [];
+        foreach (fac in [::Const.Faction.Player, ::Const.Faction.PlayerAnimals])
+        {
+            foreach (a in ::Tactical.Entities.getInstancesOfFaction(fac))
+            {
+                if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap() && a.getID() != myID)
+                    allAllies.push(a);
+            }
+        }
+
+        local mitMult = 1.0;
+        if (_actor.getSkills().hasSkill("perk.battle_forged") && _actor.getArmor(::Const.BodyPart.Body) >= 150)
+            mitMult = 0.78;
+        else if (_actor.getSkills().hasSkill("perk.nimble") && myHP > 0.50)
+            mitMult = 0.72;
+
+        foreach (foe in _info.Enemies)
+        {
+            if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying() || !foe.isPlacedOnMap()) continue;
+            if (foe.getID() == _ignoreFoeID) continue;
+            if (!this.isDangerousMeleeEnemy(foe)) continue;
+
+            local ft = foe.getTile();
+            local foeReach = ::Math.max(1, foe.getIdealRange());
+            local dist = _tile.getDistanceTo(ft);
+            if (dist > foeReach || ::Math.abs(ft.Level - _tile.Level) > 1) continue;
+
+            local st = this.enemyLiveStats(foe);
+            local actsBeforeNext = st.CanActThisRound;
+            if (!actsBeforeNext)
+            {
+                local foeInit = 0;
+                try { foeInit = foe.getInitiative(); } catch (e) {}
+                if (foeInit > myInit) actsBeforeNext = true;
+            }
+            if (!actsBeforeNext) continue;
+
+            local hitMe = this.enemyEffectiveHitOn(foe, _actor, _tile);
+            local attrMe = hitMe + (1.0 - myHP) * 25.0 + (myArm <= 50 ? 18.0 : 0.0) + myShield;
+
+            local bestOtherAttr = -999.0;
+            local comparableOthers = 0;
+            local hasTankInReach = false;
+            foreach (ally in allAllies)
+            {
+                local at = ally.getTile();
+                if (ft.getDistanceTo(at) > foeReach || ::Math.abs(ft.Level - at.Level) > 1) continue;
+                local oHit = this.enemyEffectiveHitOn(foe, ally);
+                local oArm = ally.getArmor(::Const.BodyPart.Body) + ally.getArmor(::Const.BodyPart.Head) * 0.5;
+                local oSoft = (this.isCasterRole(ally) || this.isRangedRole(ally)) ? 15.0 : 0.0;
+                local oIsShield = ::BGP.hasShield(ally);
+                if (oIsShield) hasTankInReach = true;
+                local oAttr = oHit + (1.0 - ally.getHitpointsPct()) * 25.0 + (oArm <= 50 ? 18.0 : 0.0) + oSoft + (oIsShield ? -10.0 : 0.0);
+                if (oAttr > bestOtherAttr) bestOtherAttr = oAttr;
+                if (oAttr >= attrMe - 8.0) ++comparableOthers;
+            }
+
+            local pTgt = 1.0;
+            if (bestOtherAttr > -900.0)
+            {
+                local diff = bestOtherAttr - attrMe;
+                if (diff >= 24.0)
+                {
+                    pTgt = 0.14;
+                    ++res.SafeDecoyCount;
+                }
+                else if (diff >= 12.0)
+                    pTgt = 0.30;
+                else if (diff >= -8.0)
+                    pTgt = 1.0 / (1.0 + comparableOthers);
+                else
+                {
+                    pTgt = 0.85;
+                    if (hasTankInReach) ++res.AggroPullCount;
+                }
+            }
+
+            local avgDmg = 45.0;
+            local atkAP = 4;
+            try {
+                local w = foe.getMainhandItem();
+                if (w != null)
+                {
+                    if ("getDamageMin" in w && "getDamageMax" in w)
+                        avgDmg = (w.getDamageMin() + w.getDamageMax()) * 0.5;
+                    if (w.isItemType(::Const.Items.ItemType.TwoHanded)) atkAP = 6;
+                    else if (foe.getOffhandItem() == null) avgDmg *= 1.25;
+                }
+            } catch (e) {}
+            if (foe.getSkills().hasSkill("racial.champion")) avgDmg *= 1.15;
+            local swings = (atkAP <= 4 && !st.IsExhausted && (!st.CanActThisRound || st.AP >= 8)) ? 2.0 : (st.IsExhausted ? 0.65 : 1.0);
+            res.ExpectedDmg += pTgt * swings * avgDmg * (hitMe / 100.0) * mitMult;
+        }
+        return res;
+    },
+
     function shouldShieldbearerAttackFirst( _actor, _sw, _enemies, _zone )
     {
         if (_zone < 1 || _actor.getHitpointsPct() < 0.48)
@@ -1503,8 +1821,10 @@ local F = A.Frontline <- {
         {
             // Per-brother first-strike check: only break Hold for brothers who can ACTUALLY strike this turn (or shieldbearers raising Spearwall),
             // instead of globally releasing the whole squad to charge into Zombies when one enemy touches dist 2!
+            // Gen 41.2: Never break Hold on R1-R2 for a flat-ground wing lunge that protrudes ahead of our high-ground anchor,
+            // or for walking DOWN off high ground against an unengaged non-lethal enemy!
             local plan = this.findSameTurnStrikePlan(_actor, info.Enemies);
-            if (plan != null)
+            if (plan != null && !this.isBadOpeningProtrusionOrDescent(_actor, plan.Tile, plan.Enemy, info))
                 return { Hold = false, Info = info, StrikePlan = plan };
             if (::BGP.hasShield(_actor) && !_actor.getSkills().hasSkill("effects.spearwall"))
             {
@@ -1576,6 +1896,9 @@ local F = A.Frontline <- {
         if (::BGP.hasShield(_actor))
             return false;
         local skills = _actor.getSkills();
+        // High-HP bruisers / Berserker Rage units (e.g. 250-HP Orc Berserkers) are NOT fragile low-HP glass cannons while healthy.
+        if (_actor.getHitpointsPct() > 0.45 && (_actor.getHitpointsMax() >= 150 || skills.hasSkill("effects.berserker_rage")))
+            return false;
         local hasDefPerk = skills.hasSkill("perk.battle_forged") || skills.hasSkill("perk.nimble");
         local mdef = _actor.getCurrentProperties().getMeleeDefense();
         local bodyArm = _actor.getArmor(::Const.BodyPart.Body);
@@ -1798,8 +2121,11 @@ local F = A.Frontline <- {
             return emptyRes;
         if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
             return emptyRes;
-        // Anti-stall & endgame overrides: push hills if enemies camped for >=2 rounds, stall broke, or cleaning up <=3 holdouts.
+        // Anti-stall & endgame overrides: push hills if enemies camped for >=2 rounds, stall broke, enemy out-shoots us
+        // (enemies with ranged superiority on a hill will NEVER walk down — standing at the foot with 8 AP eats free volleys!),
+        // or cleaning up <=3 holdouts.
         if (_info.HillCampStall || _info.StallBroken || ::Time.getRound() >= 10
+            || _info.EnemyProjectileRanged > _info.PlayerRanged + 2.0
             || _info.ActiveEnemies <= 3 || ::Tactical.Entities.isEnemyRetreating())
             return emptyRes;
 
@@ -2036,6 +2362,7 @@ local F = A.Frontline <- {
     function findUphillBaitTile( _behavior, _actor, _info )
     {
         if (_info == null || _info.HillCampStall || _info.StallBroken || ::Time.getRound() >= 10
+            || _info.EnemyProjectileRanged > _info.PlayerRanged + 2.0
             || _info.ActiveEnemies <= 3 || ::Tactical.Entities.isEnemyRetreating())
             return null;
         if (this.isRangedRole(_actor) || this.isCasterRole(_actor) || _actor.getCurrentProperties().IsRooted)
@@ -2885,11 +3212,13 @@ local F = A.Frontline <- {
             SquadBaseLvl = 0.0,
             SquadAvgDist = 99.0,
             FrontAvgDist = 99.0,
+            FwdMinAvgDist = 99.0,
             TargetLvl = 0,
             MaxFallbackSteps = 0,
             RearAnchorDist = 99.0,
             FwdCount = 0,
             RearCount = 0,
+            FwdTiles = [],
             FwdTileIDs = {},
             RearTileIDs = {}
         };
@@ -2925,6 +3254,7 @@ local F = A.Frontline <- {
 
         // Collect deduplicated candidate empty tiles within 1-2 hexes of any brother.
         local seenTiles = {};
+        local fwdTiles = [];
         local fwdTileIDs = {};
         local rearTileIDs = {};
         local fwdScore = 0.0;
@@ -2935,6 +3265,7 @@ local F = A.Frontline <- {
         local rearArcherCount = 0;
         local fwdMaxLvl = 0;
         local rearMaxLvl = 0;
+        local fwdMinAvgDist = 99.0;
         local rearDistSum = 0.0;
 
         foreach (bm in broMetrics)
@@ -2979,9 +3310,11 @@ local F = A.Frontline <- {
                 // Forward high ground: 1-2 hexes toward the enemy, reachable before enemies already sit on it.
                 if (deltaFwd > 0.35 && tm.MinMelee >= 3 && tm.Min >= minBroDist + 1)
                 {
+                    fwdTiles.push(t);
                     fwdTileIDs[t.ID] <- t.Level;
                     ++fwdCount;
                     if (t.Level > fwdMaxLvl) fwdMaxLvl = t.Level;
+                    if (tm.Avg < fwdMinAvgDist) fwdMinAvgDist = tm.Avg;
                     local contestW = (tm.Min <= 8) ? 1.30 : 1.05;
                     local stepW = (minBroDist == 1) ? 1.15 : 0.90;
                     fwdScore += elevGain * contestW * stepW;
@@ -3040,14 +3373,146 @@ local F = A.Frontline <- {
             SquadBaseLvl = squadBaseLvl,
             SquadAvgDist = squadAvgDist,
             FrontAvgDist = frontAvgDist,
+            FwdMinAvgDist = fwdMinAvgDist < 99.0 ? fwdMinAvgDist : (frontAvgDist - 1.0),
             TargetLvl = chosenMode == "SEIZE_FORWARD" ? fwdMaxLvl : rearMaxLvl,
             MaxFallbackSteps = canFallbackFull ? 2 : 1,
             RearAnchorDist = rearCount > 0 ? (rearDistSum / rearCount) : (squadAvgDist + 1.5),
             FwdCount = fwdCount,
             RearCount = rearCount,
+            FwdTiles = fwdTiles,
             FwdTileIDs = fwdTileIDs,
             RearTileIDs = rearTileIDs
         };
+    },
+
+    // Gen 41.2: Summarize our current high-ground frontline anchor (brothers holding elevated ground or claimed R1 FwdTiles).
+    function getHighGroundAnchorInfo( _info )
+    {
+        local res = { HasAnchor = false, AnchorLvl = 0, BaseLvl = 0, FrontAvgDist = 99.0, AnchorTiles = [] };
+        if (_info == null || _info.Brothers.len() == 0 || _info.Enemies.len() == 0)
+            return res;
+        local minBroLvl = 99;
+        local maxMeleeLvl = -99;
+        foreach (bro in _info.Brothers)
+        {
+            local bt = bro.getTile();
+            if (bt.Level < minBroLvl) minBroLvl = bt.Level;
+            if (!this.isRangedRole(bro) && !this.isCasterRole(bro) && bt.Level > maxMeleeLvl)
+                maxMeleeLvl = bt.Level;
+        }
+        res.BaseLvl = minBroLvl < 99 ? minBroLvl : 0;
+        local plan = _info.OpeningPlan;
+        local refBase = (plan != null && plan.Mode == "SEIZE_FORWARD") ? plan.SquadBaseLvl : res.BaseLvl.tofloat();
+        if (maxMeleeLvl > refBase + 0.25)
+        {
+            res.HasAnchor = true;
+            res.AnchorLvl = maxMeleeLvl;
+            foreach (bro in _info.Brothers)
+            {
+                if (this.isRangedRole(bro) || this.isCasterRole(bro)) continue;
+                local bt = bro.getTile();
+                if (bt.Level > refBase + 0.25)
+                {
+                    res.AnchorTiles.push(bt);
+                    local m = this.enemyDistMetricsAt(bt, _info.Enemies);
+                    if (m.Avg < res.FrontAvgDist) res.FrontAvgDist = m.Avg;
+                }
+            }
+        }
+        if (plan != null && plan.Mode == "SEIZE_FORWARD" && ::Time.getRound() <= 2 && plan.FwdTiles.len() > 0)
+        {
+            res.HasAnchor = true;
+            if (plan.TargetLvl > res.AnchorLvl) res.AnchorLvl = plan.TargetLvl;
+            foreach (ft in plan.FwdTiles)
+            {
+                res.AnchorTiles.push(ft);
+                local m = this.enemyDistMetricsAt(ft, _info.Enemies);
+                if (m.Avg < res.FrontAvgDist) res.FrontAvgDist = m.Avg;
+            }
+        }
+        return res;
+    },
+
+    // Gen 41.2: Enforce High-Ground Point & Refused-Flank discipline on Rounds 1-2 while HoldLine is active
+    // (strictly gated by _info.HoldLine so it NEVER blocks Orc charger brawls, Noble mirrors, or active melee once joined!):
+    //   1) Forbid elevated brothers from walking DOWN off high ground to chase unengaged non-lethal enemies while holding line.
+    //   2) Forbid flat-ground wing brothers from lunging forward to protrude ahead of/equal to our high-ground anchor
+    //      against unengaged enemies (which otherwise pulls enemy aggro off our high ground onto flat ground!).
+    function isBadOpeningProtrusionOrDescent( _actor, _destTile, _targetFoe, _info )
+    {
+        if (_actor == null || _destTile == null || _info == null)
+            return false;
+        local rnd = ::Time.getRound();
+        if (rnd > 2)
+            return false;
+        if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return false;
+        // Strict HoldLine gate: guarantees RangedAdvantage && EnemyChargers < 3 && EnemyMiasmaPriests == 0 && !MeleeJoined && !StallBroken && !IsCrushing!
+        if (!_info.HoldLine)
+            return false;
+        if (_info.ActiveEnemies <= 2 || ::Tactical.Entities.isEnemyRetreating() || this.hasBacklineBreach(_info))
+            return false;
+
+        local myTile = _actor.getTile();
+        if (_destTile.ID == myTile.ID || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return false;
+
+        // Always allow chasing fleeing enemies, executing dying enemies (<= 25 HP), killing enemy casters,
+        // or rescuing an adjacent wounded (<= 50% HP) / surrounded (zoc >= 2) ally!
+        local foeEngaged = false;
+        if (_targetFoe != null && !::MSU.isNull(_targetFoe) && _targetFoe.isAlive() && _targetFoe.isPlacedOnMap())
+        {
+            if (_targetFoe.getMoraleState() == ::Const.MoraleState.Fleeing || _targetFoe.getHitpoints() <= 25)
+                return false;
+            local fs = _targetFoe.getSkills();
+            if (fs.hasSkill("actives.raise_undead") || fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma")
+                || fs.hasSkill("actives.hex") || fs.hasSkill("actives.root"))
+                return false;
+            local ft = _targetFoe.getTile();
+            foeEngaged = ft.getZoneOfControlCountOtherThan(_targetFoe.getAlliedFactions()) > 0;
+            for (local d = 0; d < 6; ++d)
+            {
+                if (!ft.hasNextTile(d)) continue;
+                local nt = ft.getNextTile(d);
+                if (!nt.IsOccupiedByActor) continue;
+                local occ = nt.getEntity();
+                if (occ != null && occ.isAlive() && occ.isAlliedWith(_actor) && occ.getID() != _actor.getID())
+                {
+                    if (occ.getHitpointsPct() <= 0.50 || nt.getZoneOfControlCountOtherThan(occ.getAlliedFactions()) >= 2)
+                        return false;
+                }
+            }
+        }
+
+        // Case 1 (Rounds 1-2 HoldLine): Do not step DOWN off high ground we currently hold while enemy walks into us!
+        if (_destTile.Level < myTile.Level && !foeEngaged)
+        {
+            local minEnemyLvl = 99;
+            foreach (foe in _info.Enemies)
+            {
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local ft = foe.getTile();
+                if (myTile.getDistanceTo(ft) <= 6 && ft.Level < minEnemyLvl)
+                    minEnemyLvl = ft.Level;
+            }
+            if (minEnemyLvl < myTile.Level)
+                return true;
+        }
+
+        // Case 2 (Rounds 1-2 HoldLine): Do not protrude a flat-ground wing brother ahead of / level with our high-ground anchor
+        // to engage an unengaged enemy on flat ground (let enemies collide with our high-ground brothers first!).
+        if (!foeEngaged)
+        {
+            local anchor = this.getHighGroundAnchorInfo(_info);
+            if (anchor.HasAnchor && myTile.Level < anchor.AnchorLvl && _destTile.Level < anchor.AnchorLvl)
+            {
+                local dm = this.enemyDistMetricsAt(_destTile, _info.Enemies);
+                local cm = this.enemyDistMetricsAt(myTile, _info.Enemies);
+                if (dm.Avg < cm.Avg - 0.15 && dm.Avg < anchor.FrontAvgDist + 0.75)
+                    return true;
+            }
+        }
+        return false;
     },
 
     // Gen 41: Per-brother execution of the Round 1-2 Opening Terrain Plan ("SEIZE_FORWARD" or "FALLBACK_REAR").
@@ -3362,6 +3827,74 @@ local F = A.Frontline <- {
         if (bestTile != null)
             return { Tile = bestTile, WaitForRear = false, Climbs = bestClimbs, Score = bestClimbs ? 680.0 : 590.0 };
 
+        // Gen 41.2: Refused-Flank Wing Tuck during SEIZE_FORWARD (strictly when HoldLine is active — no enemy ranged superiority or Orc charger rush!):
+        // If this brother is a flat-ground front-row wing brother NOT directly adjacent to the forward high-ground shoulder
+        // (or protruding as close to the enemy as the hill), tuck 1 tile back/inward behind our high-ground point so enemies
+        // funnel straight uphill into our high-ground brothers instead of swarming an exposed flat wing!
+        if (mode == "SEIZE_FORWARD" && ::Time.getRound() == 1
+            && _info.HoldLine
+            && !isRanged && !isCaster && !isPolearm
+            && myTile.Level <= plan.SquadBaseLvl + 0.25
+            && curMetrics.Avg <= plan.FrontAvgDist + 0.55)
+        {
+            local minDistToHill = 99;
+            foreach (ht in plan.FwdTiles)
+            {
+                local hd = myTile.getDistanceTo(ht);
+                if (hd < minDistToHill) minDistToHill = hd;
+            }
+            if (minDistToHill >= 2 || curMetrics.Avg <= plan.FwdMinAvgDist + 0.45)
+            {
+                local tuckCands = this.tilesInRange(myTile, 1, 1);
+                local bestTuck = null;
+                local bestTuckScore = 0.0;
+                foreach (dest in tuckCands)
+                {
+                    if (!dest.IsEmpty || dest.ID == myTile.ID || dest.IsBadTerrain) continue;
+                    if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+                    if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+                    if (dest.Level < myTile.Level) continue;
+                    local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
+                    if (dm.Avg <= curMetrics.Avg + 0.35 || dm.Min < curMetrics.Min) continue;
+                    if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+                    local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+                    if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles != 1 || cost.ActionPointsRequired > maxMoveAP)
+                        continue;
+                    if (isShield && reserveFat > 0 && (availFat - cost.FatigueRequired) < reserveFat)
+                        continue;
+
+                    local adjA = 0;
+                    for (local d = 0; d < 6; ++d)
+                    {
+                        if (!dest.hasNextTile(d)) continue;
+                        local nt = dest.getNextTile(d);
+                        if (nt.IsOccupiedByActor && ::Math.abs(nt.Level - dest.Level) <= 1)
+                        {
+                            local occ = nt.getEntity();
+                            if (occ.getID() != _actor.getID() && occ.isAlive() && occ.isAlliedWith(_actor))
+                                ++adjA;
+                        }
+                    }
+                    if (broCount > 2 && adjA == 0) continue;
+                    local destDistToHill = 99;
+                    foreach (ht in plan.FwdTiles)
+                    {
+                        local hd = dest.getDistanceTo(ht);
+                        if (hd < destDistToHill) destDistToHill = hd;
+                    }
+                    local inwardGain = (minDistToHill < 99 && destDistToHill < 99) ? (minDistToHill - destDistToHill) : 0;
+                    local sc = 12.0 + (dm.Avg - curMetrics.Avg) * 6.0
+                        + inwardGain * 14.0
+                        + ::Math.min(3, adjA) * 8.0
+                        + (dest.Level - myTile.Level) * 20.0
+                        - cost.ActionPointsRequired * 0.8;
+                    if (sc > bestTuckScore) { bestTuckScore = sc; bestTuck = dest; }
+                }
+                if (bestTuck != null)
+                    return { Tile = bestTuck, WaitForRear = false, Climbs = false, Score = 585.0 };
+            }
+        }
+
         // In FALLBACK_REAR, if a fast Row-1 melee bro is temporarily blocked by an unacted Row-2 ally behind them,
         // wait in Phase 1 so Row 2 vacates onto the rear hill first, then step back cleanly in Phase 2!
         if (mode == "FALLBACK_REAR" && !isRanged && !isCaster && _canWait && ap >= 4
@@ -3541,6 +4074,16 @@ local F = A.Frontline <- {
         local myTile = _actor.getTile();
         local ap = _actor.getActionPoints();
         local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        // Gen 42: High-HP offensive shield bruisers (e.g. 8-AP Orc Warriors) with no fragile backline to screen
+        // should NOT crawl 2 tiles/turn reserving 4 AP for 0-ZoC Shieldwall when enemies are >= 4 tiles away!
+        local hasFragileBackline = false;
+        foreach (bro in _info.Brothers)
+        {
+            if (bro.getID() == _actor.getID()) continue;
+            if (this.isCasterRole(bro) || this.isRangedRole(bro)) { hasFragileBackline = true; break; }
+        }
+        if (_actor.getHitpointsMax() >= 150 && !hasFragileBackline && this.nearestDangerousMeleeDist(_actor, _info.Enemies) >= 4)
+            return null;
         local sw = _actor.getSkills().getSkillByID("actives.shieldwall");
         local reserveAP = (sw != null && !sw.isHidden() && sw.isUsable()) ? sw.getActionPointCost() : 0;
         local reserveFat = (sw != null && !sw.isHidden() && sw.isUsable()) ? sw.getFatigueCost() : 0;
@@ -3612,9 +4155,12 @@ local F = A.Frontline <- {
                 local adjEnemies = 0;
                 local unengagedEnemies = 0;
                 local unengagedEliteSum = 0.0;
+                local alreadyOnSoftAlly = 0;
                 local pinsChiefThreat = false;
                 local adjAllies = 0;
                 local adjShieldAllies = 0;
+                local myMDefTank = _actor.getCurrentProperties().getMeleeDefense();
+                local hasBashOrRot = _actor.getSkills().hasSkill("actives.rf_shield_bash") || _actor.getSkills().hasSkill("actives.rotation");
                 for (local d2 = 0; d2 < 6; ++d2)
                 {
                     if (!dest.hasNextTile(d2))
@@ -3633,6 +4179,24 @@ local F = A.Frontline <- {
                         {
                             ++unengagedEnemies;
                             unengagedEliteSum += this.enemyEliteScore(occ, _info);
+                        }
+                        else if (!hasBashOrRot)
+                        {
+                            // Gen 42: Check if this enemy is ALREADY adjacent to a lower-MDef ally — hugging them as a high-MDef tank
+                            // will NOT pull enemy aggro away from that softer ally!
+                            for (local d3 = 0; d3 < 6; ++d3)
+                            {
+                                if (!adj.hasNextTile(d3)) continue;
+                                local a3 = adj.getNextTile(d3);
+                                if (!a3.IsOccupiedByActor || ::Math.abs(a3.Level - adj.Level) > 1) continue;
+                                local o3 = a3.getEntity();
+                                if (o3 != null && o3.getID() != _actor.getID() && o3.isAlive() && o3.isAlliedWith(_actor)
+                                    && o3.getCurrentProperties().getMeleeDefense() + 12 < myMDefTank)
+                                {
+                                    ++alreadyOnSoftAlly;
+                                    break;
+                                }
+                            }
                         }
                         if (chiefTile != null && adj.getDistanceTo(chiefTile) <= 3
                             && (adj.getDistanceTo(chiefTile) <= 2 || dest.getDistanceTo(chiefTile) < adj.getDistanceTo(chiefTile)))
@@ -3679,7 +4243,11 @@ local F = A.Frontline <- {
                         continue;
                 }
 
-                local score = 8.0 + ::Math.min(2, unengagedEnemies) * 5.0 + unengagedEliteSum * 8.5;
+                // Gen 42: Strongly reward pinning UNENGAGED enemies BEFORE they reach softer allies (forces pTarget=1.0 onto Tank!),
+                // and discount hugging enemies already locked onto a lower-MDef ally (unless peeling Mentor or holding Bash/Rotation).
+                local score = 8.0 + ::Math.min(2, unengagedEnemies) * 8.5 + unengagedEliteSum * 9.5;
+                if (!pinsChiefThreat && alreadyOnSoftAlly > 0 && unengagedEnemies == 0)
+                    score -= ::Math.min(2, alreadyOnSoftAlly) * 7.5;
                 if (pinsChiefThreat)
                     score += foeBreachChief ? 28.0 : 18.0;
                 if (foeBreachChief && chiefTile != null)
@@ -3867,6 +4435,7 @@ local F = A.Frontline <- {
                 if (::Math.abs(dest.Level - ft.Level) > 1) continue;
                 if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
                 if (!atk.isUsableOn(ft, dest)) continue;
+                if (this.isBadOpeningProtrusionOrDescent(_actor, dest, foe, _info)) continue;
                 if (!navigator.findPath(myTile, dest, settings, 0)) continue;
                 local cost = navigator.getCostForPath(_actor, settings, ap, availFat);
                 if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID) continue;
@@ -3949,7 +4518,15 @@ local F = A.Frontline <- {
                     && !foe.getSkills().hasSkill("effects.net") && !foe.getCurrentProperties().IsRooted)
                     score += 10.0;
 
-                // Cohesion, anti-surround, and terrain/elevation scoring.
+                // Cohesion, anti-surround, enemy-aggro-selection EV, and terrain/elevation scoring.
+                // Gen 42: Account for enemy target selection at dest: penalize tiles that pull high expected damage off a tank
+                // onto this unshielded DPS, and reward flanking enemies whose aggro is already absorbed by a softer decoy/summon!
+                local aggroRisk = this.estimateTileAggroRisk(_actor, dest, _info, isLethalStrike ? foe.getID() : -1);
+                score -= aggroRisk.ExpectedDmg * (isFragile ? 0.36 : 0.18);
+                if (aggroRisk.AggroPullCount > 0 && !isLethalStrike && !urgentMentorPeel)
+                    score -= aggroRisk.AggroPullCount * (isFragile ? 11.0 : 5.5);
+                if (aggroRisk.SafeDecoyCount > 0)
+                    score += ::Math.min(2, aggroRisk.SafeDecoyCount) * 7.5;
                 score += ::Math.min(2, exp.AdjAllies) * 10.0 + ::Math.min(2, exp.AdjShieldAllies) * 8.0 + ::Math.min(2, exp.NearAllies2) * 3.0;
                 if (exp.PotentialSurround >= 3)
                     score -= (exp.PotentialSurround - 2) * 14.0;
@@ -7980,6 +8557,12 @@ local F = A.Frontline <- {
             {
                 veto = true;
             }
+            // Gen 41.2: High-ground point & refused-flank discipline on Rounds 1-3 (keep elevated bros on the hill
+            // and stop flat-ground wings from lunging out ahead of our high-ground anchor on R1-R2!).
+            if (!veto && F.isBadOpeningProtrusionOrDescent(_entity, this.m.TargetTile, this.m.TargetActor, info))
+            {
+                veto = true;
+            }
             // Prevent living brothers from walking straight into Miasma / Fire / negative tile hazards unless finishing a dying target or peeling Mentor!
             if (!veto && this.m.TargetTile.ID != myTile.ID && this.hasNegativeTileEffect(this.m.TargetTile, _entity))
             {
@@ -8016,13 +8599,17 @@ local F = A.Frontline <- {
             {
                 veto = true;
             }
-            // Also block fragile 1-tile DPS from stepping adjacent to ANY Elite already pinned by our Shieldbearer/undead tank while weaker foes live.
+            // Also block fragile low-HP 1-tile DPS from stepping adjacent to ANY Elite already pinned by our Shieldbearer/undead tank while weaker foes live
+            // (never paralyze high-HP brutes like 250-HP Orc Berserkers or 2+ ally flank surrounds!).
             if (!veto && !::BGP.hasShield(_entity) && !F.isRangedRole(_entity) && !F.isCasterRole(_entity)
+                && _entity.getHitpointsMax() < 140 && !_entity.getSkills().hasSkill("effects.berserker_rage")
                 && _entity.getCurrentProperties().getMeleeDefense() < 18
                 && ((this.m.TargetActor != null && !::MSU.isNull(this.m.TargetActor) && F.isElitePinnedByTank(_entity, this.m.TargetActor, info))
                     || F.hasAdjacentPinnedElite(_entity, this.m.TargetTile, info)))
             {
-                veto = true;
+                local expPin = F.evaluateTileExposure(_entity, this.m.TargetTile, info);
+                if (expPin.AdjAllies < 2)
+                    veto = true;
             }
             // Universal high-ground discipline (applies to BOTH Shieldbearers and unshielded melee, even when enemy has stronger ranged!):
             // Never walk below an uphill melee enemy (locking them on high ground with +10% elevation bonus) or into uphill polearm reach (dist <= 2),
@@ -8207,6 +8794,30 @@ local F = A.Frontline <- {
             // Gen 40 CRUSHING blitz: healthy Shieldbearers facing <= 1 melee enemy skip passive Shieldwall and attack immediately!
             if (info.IsCrushing && _entity.getHitpointsPct() >= 0.65 && F.countDangerousMeleeAdjacent(_entity, info.Enemies) <= 1)
                 return ::Const.AI.Behavior.Score.Zero;
+            // Gen 42 Expected-Damage Shieldwall consistency: never let vanilla Defend.Shieldwall override BGP_Frontline
+            // when expected damage saved is negligible (adjacent enemies targeting softer allies or 5% hit-chance floor!).
+            local swSk = _entity.getSkills().getSkillByID("actives.shieldwall");
+            if (swSk != null)
+            {
+                local swEV = F.evaluateShieldwallEV(_entity, swSk, info);
+                local isHeavyBruiser = (_entity.getHitpointsMax() >= 150);
+                local curHP = ::Math.maxf(1.0, _entity.getHitpoints().tofloat());
+                local lowHP = _entity.getHitpointsPct() <= 0.45 || _entity.getArmor(::Const.BodyPart.Body) <= 45;
+                local lethalRisk = (swEV.DmgNoSW >= curHP * 0.42) || (lowHP && swEV.DmgSaved >= 10.0);
+                if (inZoC && !lethalRisk)
+                {
+                    if (info.ActiveEnemies == 1 && F.countDangerousMeleeAdjacent(_entity, info.Enemies) == 1
+                        && _entity.getHitpointsPct() >= 0.45 && _entity.getArmor(::Const.BodyPart.Body) >= 40)
+                        return ::Const.AI.Behavior.Score.Zero;
+                    local minSave = isHeavyBruiser ? 22.0 : 11.0;
+                    if (swEV.DmgSaved < minSave)
+                        return ::Const.AI.Behavior.Score.Zero;
+                }
+                else if (!inZoC && isHeavyBruiser && swEV.DmgSaved < 16.0)
+                {
+                    return ::Const.AI.Behavior.Score.Zero;
+                }
+            }
         }
         return __original(_entity);
     };
