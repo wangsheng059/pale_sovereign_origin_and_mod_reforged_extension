@@ -15,6 +15,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         UphillBaitRound = -1,
         KitedRound = -1,
         CasterReposRound = -1,
+        PolearmMovedRound = -1,
         HybridSwapRound = -1,
         HybridSwapCount = 0
     },
@@ -109,10 +110,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return 500.0;
         }
 
-        // 2b. Player brother Rotation rescue: pull Mentor, fragile backliners, or critically wounded unshielded frontliners out of danger.
+        // 2b. Player brother Rotation rescue (Gen 39 Regime-aware):
+        //   - PRESSURE: Shieldbearers willingly sacrifice-swap even down to 25% HP to pull Mentor or core unshielded DPS out of lethal danger!
+        //   - FAVORABLE / EVEN: healthy frontliners (>= 70% HP) also swap-rescue wounded Shieldbearers (<= 42% HP in 2+ ZoC) to minimize casualties!
         local rot = _entity.getSkills().getSkillByID("actives.rotation");
+        local minRotHP = (isShield && info.IsPressure) ? 0.25 : 0.40;
         if (rot != null && !rot.isHidden() && rot.isUsable() && rot.isAffordable()
-            && _entity.getHitpointsPct() >= 0.40 && !_entity.getCurrentProperties().IsRooted)
+            && _entity.getHitpointsPct() >= minRotHP && !_entity.getCurrentProperties().IsRooted)
         {
             local myZone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
             local bestRotTile = null;
@@ -129,10 +133,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local allyHP = ally.getHitpointsPct();
                 local isMentor = F.isCasterRole(ally);
                 local fragile = isMentor || F.isRangedRole(ally);
-                local tankSwapDying = isShield && _entity.getHitpointsPct() >= 0.65 && myZone <= 1
-                    && !::BGP.hasShield(ally) && allyZone >= 1 && allyZone >= myZone && allyHP <= 0.45;
-                if (allyZone <= myZone && !tankSwapDying) continue;
-                if (isMentor || tankSwapDying || (_entity.getHitpointsPct() >= 0.55 && (fragile || allyHP <= 0.55)))
+                local tankSwapDying = isShield && _entity.getHitpointsPct() >= (info.IsPressure ? 0.30 : 0.65) && myZone <= 1
+                    && !::BGP.hasShield(ally) && allyZone >= 1 && allyZone >= myZone && allyHP <= (info.IsPressure ? 0.55 : 0.45);
+                local favSaveTank = !info.IsPressure && ::BGP.hasShield(ally) && allyHP <= 0.42 && allyZone >= 2
+                    && _entity.getHitpointsPct() >= 0.72 && myZone <= 1;
+                if (allyZone <= myZone && !tankSwapDying && !favSaveTank) continue;
+                if (isMentor || tankSwapDying || favSaveTank || (_entity.getHitpointsPct() >= 0.55 && (fragile || allyHP <= (info.IsFavorable ? 0.62 : 0.55))))
                 {
                     local s = (isMentor ? 1250.0 : (fragile ? 960.0 : 900.0)) + (1.0 - allyHP) * 180.0;
                     if (s > bestRotScore) { bestRotScore = s; bestRotTile = nt; }
@@ -377,7 +383,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 3a. Early Spearwall opener against approaching non-charger melee enemies when no urgent elite/Mentor intercept is needed.
-        if (isShield && !inZoC && !_entity.getSkills().hasSkill("effects.spearwall") && !_entity.getSkills().hasSkill("effects.shieldwall")
+        if (isShield && !inZoC && !info.IsCrushing && !_entity.getSkills().hasSkill("effects.spearwall") && !_entity.getSkills().hasSkill("effects.shieldwall")
             && info.EnemyProjectileRanged < 3.0 && info.EnemyChargers < 3 && ::Time.getRound() <= 3)
         {
             local spw = _entity.getSkills().getSkillByID("actives.spearwall");
@@ -406,7 +412,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         //   - If enemy archers already shot in Phase 1 (wait_shield_read), wait first so uphill enemies step down before we commit!
         //   - Otherwise step cleanly to dist 2 from uphill 1-tile melee (dist 3 from uphill 2-tile polearms) retaining Shieldwall AP!
         local uphillBaitPlan = null;
-        if (!inZoC && !isRanged && !isCaster && !_entity.getCurrentProperties().IsRooted
+        if (!inZoC && !isRanged && !isCaster && !info.IsCrushing && !_entity.getCurrentProperties().IsRooted
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
             && this.m.BlockedRound != ::Time.getRound())
@@ -481,10 +487,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 4. Shieldbearer Shieldwall under melee pressure or rooted ranged fire
-        // (skipped when peeling an enemy currently engaged in melee with Mentor so the shieldbearer attacks immediately,
-        // and skipped for 6-AP Zombies whose 4-AP Shieldwall leaves zero AP to attack!).
-        if (isShield && !_entity.getSkills().hasSkill("effects.shieldwall") && !F.isPeelingMentorMelee(_entity, info)
-            && !(_entity.getActionPointsMax() <= 7 && _entity.getFlags().has("zombie")))
+        // (skipped when peeling an enemy currently engaged in melee with Mentor so the shieldbearer attacks immediately!).
+        if (isShield && !_entity.getSkills().hasSkill("effects.shieldwall") && !F.isPeelingMentorMelee(_entity, info))
         {
             local sw = _entity.getSkills().getSkillByID("actives.shieldwall");
             if (sw != null && !sw.isHidden() && sw.isUsable() && sw.isAffordable())
@@ -513,7 +517,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     || (zone == 0 && ::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && (justIntercepted || _entity.getActionPoints() <= 5))
                     || uphillBaitSW
                     || rootedUnderFire;
-                // Skip pointless Shieldwall when engaged but ZERO adjacent/reach foes can attack before our next turn!
+                // Skip pointless Shieldwall when engaged but ZERO adjacent/reach foes can attack before our next turn,
+                // OR in CRUSHING blitz mode when healthy (>= 65% HP) facing <= 1 melee enemy!
+                if (needSW && info.IsCrushing && _entity.getHitpointsPct() >= 0.65 && meleeAdj <= 1)
+                    needSW = false;
                 if (needSW && inZoC && !(info.EnemyProjectileRanged >= 4.0 && _entity.getHitpointsPct() <= 0.65))
                 {
                     if (F.hasThreatBeforeNextTurn(_entity, info.Enemies).Count == 0)
@@ -697,9 +704,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 5c. Cohesive R1-R2 advance against hybrid heavy-ranged + strong-melee armies (Nomads/Nobles/Southern armies):
-        // Shieldbearers advance 1-2 tiles retaining Shieldwall AP; unshielded melee advance 1-2 tiles right behind/beside them with cover!
+        // Gen 40: Restrict to PRESSURE underdog fights or extreme ranged swarms (>= 8.0) so EVEN/CRUSHING human mirrors don't burn 5 AP Idle on R1-R2!
         if (!inZoC && !isRanged && !isCaster && !_entity.getCurrentProperties().IsRooted
-            && ::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && !info.HoldLine
+            && ::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && !info.HoldLine && !info.IsCrushing
+            && (info.IsPressure || info.EnemyProjectileRanged >= 8.0)
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
             && this.m.BlockedRound != ::Time.getRound() && this.m.MovedTileID == -1)
@@ -710,6 +718,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.Mode = "cohesive_advance";
                 this.m.TargetTile = advTile;
                 return 410.0;
+            }
+        }
+
+        // 5c-2. Gen 39 2-Tile Polearm Row-2 Idle-Breaker: score 25 sits strictly BELOW autopilot_step_n_hit / Attack.Default / EngageMelee
+        // and strictly ABOVE ai_idle (1), so it NEVER interrupts attacks while eliminating high-AP Polearm idles!
+        if (!isShield && !isRanged && !isCaster && !inZoC && _entity.getIdealRange() >= 2
+            && !_entity.getCurrentProperties().IsRooted
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.PolearmMovedRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local poleTile = F.findSmartPolearmTile(this, _entity, info);
+            if (poleTile != null && poleTile.ID != myTile.ID)
+            {
+                this.m.Mode = "polearm_row2";
+                this.m.TargetTile = poleTile;
+                return 25.0;
             }
         }
 
@@ -1034,7 +1059,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition")
+        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2")
         {
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
@@ -1075,6 +1100,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.KitedRound = ::Time.getRound();
                 else if (this.m.Mode == "caster_reposition")
                     this.m.CasterReposRound = ::Time.getRound();
+                else if (this.m.Mode == "polearm_row2")
+                    this.m.PolearmMovedRound = ::Time.getRound();
                 this.m.IsMoving = true;
                 return false;
             }
