@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-Current source snapshot: early development release V1.3.0 (2026-11-27), Pale Sovereign 1.7.12 and Background Perks 1.6.17.
+Current source snapshot: early development release V1.4.0 (2026-11-28), Pale Sovereign 1.7.12 and Background Perks 1.6.17.
 
 A Battle Brothers mod collection built around the Pale Sovereign origin and extensions for Reforged. The origin follows a necromancer rebuilding a company with permanent undead, branching progression, original events, skills, artwork, and campaign mechanics.
 
@@ -11,7 +11,8 @@ A Battle Brothers mod collection built around the Pale Sovereign origin and exte
 - Choose between the Champion and Scourge paths, each with its own undead progression and resources. Permanent undead promotion is exclusive to the Champion path.
 - Recruit and develop permanent undead, with dedicated perks, traits, stories, and promotion branches.
 - Explore original events, ambitions, artwork, skills, and campaign mechanics, including an undead stronghold.
-- Use the bundled Autopilot improvements for coordinated combat and Pale Sovereign abilities.
+- Use the bundled Autopilot improvements (through Gen 48) for coordinated combat, opening terrain positioning, and Pale Sovereign abilities.
+- Configure 22 built-in MSU module switches and 4 per-terrain world vision sliders to tune rules, UI helpers, and campaign mechanics.
 
 This repository contains the source and build tooling for four local bundles:
 
@@ -26,11 +27,11 @@ The collection was developed for the GOG release of Battle Brothers 1.5.2.3 with
 
 ## Distribution versions
 
-The separate V1.3.0 prebuilt distribution is described in [Readme.txt](Readme.txt) and has two variants: one uses the bundled launcher and `zdata_cn.zip`; the launcher-free variant uses a customized Chinese localization ZIP and runs the game's native Win32 client. These prebuilt packages and their dependencies are not included in this source repository. Refer to `Readme.txt` for the requirements and installation steps for each variant.
+The separate V1.4.0 prebuilt distribution is described in [Readme.txt](Readme.txt) and has two variants: the recommended launcher edition uses the bundled launcher and `zdata_cn.zip`; the launcher-free variant uses a customized Chinese localization ZIP and runs the game's native Win32 client. These prebuilt packages and their dependencies are not included in this source repository. Refer to `Readme.txt` for the requirements, changelog, and installation steps for each variant.
 
 ## Source layout
 
-- `integration/`, `rules/`, and `interface/`: maintained mod modules and integrations.
+- `integration/`, `rules/`, `campaign/`, and `interface/`: maintained mod modules and integrations.
 - `patches/`: patches applied by the build.
 - `art/`: artwork and reference material.
 - `manifest.json`: source archive names, checksums, conflicts, modules, and output bundles.
