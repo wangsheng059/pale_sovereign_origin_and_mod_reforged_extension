@@ -13,11 +13,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         TerrainMovedRound = -1,
         OpeningMovedRound = -1,
         OpeningSettled = false,
+        RangedBaitSteppedRound = -1,
         CohesiveMovedRound = -1,
         UphillBaitRound = -1,
         KitedRound = -1,
         CasterReposRound = -1,
         PolearmMovedRound = -1,
+        SafeApproachRound = -1,
         HybridSwapRound = -1,
         HybridSwapCount = 0
     },
@@ -91,6 +93,29 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local isCaster = F.isCasterRole(_entity);
         local canWait = ::Tactical.TurnSequenceBar.canEntityWait(_entity);
         local tacticalWait = canWait ? F.evaluateTacticalWait(_entity, info, agent) : null;
+
+        // 0a. Gen 43 R1 Ranged-Bait Doctrine: when enemy ranged firepower clearly outweighs ours and enemies won't charge,
+        // wait in Phase 1 (shieldbearers first step ~2 tiles forward then wait) so enemy shooters fire at long range / shields
+        // before our melee wave charges together at full speed in Phase 2!
+        if (!inZoC && !isRanged && !isCaster && canWait && ::Time.getRound() == 1
+            && F.isRangedBaitPhase1Active(info, _entity))
+        {
+            if (isShield && this.m.RangedBaitSteppedRound != 1
+                && !_entity.getCurrentProperties().IsRooted
+                && _entity.getActionPoints() >= 6
+                && this.m.BlockedRound != 1 && this.m.MovedTileID == -1)
+            {
+                local baitTile = F.findRangedBaitStepTile(this, _entity, info);
+                if (baitTile != null && baitTile.ID != myTile.ID)
+                {
+                    this.m.Mode = "ranged_bait_step";
+                    this.m.TargetTile = baitTile;
+                    return 575.0;
+                }
+            }
+            this.m.Mode = "wait";
+            return 565.0;
+        }
 
         // 0b. Gen 41 Cohesive R1-R2 Opening Terrain Positioning (SEIZE_FORWARD / FALLBACK_REAR)
         // plus high-priority R1-R2 terrain fixes (escaping Swamp / seizing adjacent high ground) BEFORE Hold-line Wait!
@@ -623,7 +648,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local unshieldedAllies = 0;
                     foreach (bro in info.Brothers)
                         if (bro.getID() != _entity.getID() && !::BGP.hasShield(bro)) ++unshieldedAllies;
-                    if (unshieldedAllies <= 1 && swEV.DmgSaved < 28.0)
+                    if ((unshieldedAllies == 0 && swEV.DmgSaved < 42.0) || (unshieldedAllies <= 1 && swEV.DmgSaved < 28.0))
                         needSW = false;
                 }
 
@@ -707,16 +732,29 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 4c. High-priority terrain positioning (climb high ground or leave Swamp/bad terrain) BEFORE waiting/holding (at most once per round).
-        // Disabled against urgent enemy casters (Ancient Priests / Necromancers) and in late-battle cleanup so assaults never stall.
+        // Gen 44: Never hijack an actor who already moved this turn (unless escaping Swamp), never hijack mid-battle R3+ melee out of combat,
+        // and never interrupt a ranged actor needing Reload or already shooting from high ground!
         local terrainPlan = null;
-        if (!inZoC && !_entity.getCurrentProperties().IsRooted
+        local allowTerrainAnchor = !inZoC && !_entity.getCurrentProperties().IsRooted
             && info.EnemyUrgentCasters == 0 && ::Time.getRound() < 10
+            && (_entity.getActionPoints() >= _entity.getActionPointsMax() || myTile.IsBadTerrain)
             && !(::Time.getRound() <= 2 && info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE" && !myTile.IsBadTerrain)
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
             && this.m.BlockedRound != ::Time.getRound()
             && this.m.TerrainMovedRound != ::Time.getRound()
-            && this.m.MovedTileID == -1)
+            && this.m.MovedTileID == -1;
+        if (allowTerrainAnchor && !isRanged && !isCaster && ::Time.getRound() >= 3 && !myTile.IsBadTerrain && !info.HoldLine)
+            allowTerrainAnchor = false;
+        if (allowTerrainAnchor && isRanged && !myTile.IsBadTerrain)
+        {
+            local rw = _entity.getMainhandItem();
+            local unloaded = false;
+            try { if (rw != null && ("isLoaded" in rw) && !rw.isLoaded()) unloaded = true; } catch (e) {}
+            if (unloaded || (myTile.Level >= 1 && F.hasRangedShotAvailable(_entity, info.Enemies)))
+                allowTerrainAnchor = false;
+        }
+        if (allowTerrainAnchor)
         {
             terrainPlan = F.findTacticalTerrainTile(this, _entity, info);
             if (terrainPlan != null && terrainPlan.HighPriority && terrainPlan.Tile.ID != myTile.ID)
@@ -858,12 +896,34 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 6. Lower-priority terrain anchor (chokepoint / flank anchoring ONLY when otherwise idle; score 90 never overrides EngageMelee assaults).
-        if (terrainPlan != null && terrainPlan.Tile.ID != myTile.ID && info.EnemyChargers < 3 && ::Time.getRound() <= 4)
+        // 6. Lower-priority terrain anchor (R1-R2 opening chokepoint / flank anchoring ONLY when otherwise idle; never double-move polearms or hijack ranged).
+        if (terrainPlan != null && terrainPlan.Tile.ID != myTile.ID && info.EnemyChargers < 3 && ::Time.getRound() <= 2
+            && !isRanged && _entity.getActionPoints() >= _entity.getActionPointsMax()
+            && this.m.PolearmMovedRound != ::Time.getRound())
         {
             this.m.Mode = "terrain_anchor";
             this.m.TargetTile = terrainPlan.Tile;
             return 90.0;
+        }
+
+        // 7. Gen 44 Universal Safe Melee Approach Fallback: score 18 sits strictly BELOW all attacks/Waits/EngageMelee/polearm_row2
+        // and strictly ABOVE ai_idle (1), preventing veto-induced 9/9 AP Idle freezes (e.g. Marshal/Footman/Berserker behind frontline)!
+        if (!inZoC && !isRanged && !isCaster && !_entity.getCurrentProperties().IsRooted
+            && _entity.getActionPoints() >= 4
+            && !decision.Hold && !F.shouldWoundedRetreat(_entity, info)
+            && !_entity.getSkills().hasSkill("effects.shieldwall")
+            && !_entity.getSkills().hasSkill("effects.spearwall")
+            && this.m.SafeApproachRound != ::Time.getRound()
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local apprTile = F.findSafeApproachFallbackTile(this, _entity, info);
+            if (apprTile != null && apprTile.ID != myTile.ID)
+            {
+                this.m.Mode = "safe_approach";
+                this.m.TargetTile = apprTile;
+                return 18.0;
+            }
         }
 
         return ::Const.AI.Behavior.Score.Zero;
@@ -1161,7 +1221,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2")
+        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "ranged_bait_step" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2" || this.m.Mode == "safe_approach")
         {
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
@@ -1206,6 +1266,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.CasterReposRound = ::Time.getRound();
                 else if (this.m.Mode == "polearm_row2")
                     this.m.PolearmMovedRound = ::Time.getRound();
+                else if (this.m.Mode == "safe_approach")
+                    this.m.SafeApproachRound = ::Time.getRound();
                 this.m.IsMoving = true;
                 return false;
             }
@@ -1224,6 +1286,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     else if (this.m.Mode == "opening_terrain")
                     {
                         this.m.OpeningSettled = true;
+                    }
+                    else if (this.m.Mode == "ranged_bait_step")
+                    {
+                        this.m.RangedBaitSteppedRound = ::Time.getRound();
                     }
                     this.m.Mode = null;
                     this.m.TargetTile = null;

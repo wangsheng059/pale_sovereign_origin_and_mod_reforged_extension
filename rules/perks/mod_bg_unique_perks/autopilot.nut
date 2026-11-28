@@ -776,8 +776,14 @@ local F = A.Frontline <- {
         }
 
         local playerRanged = 0.0;
+        local playerProjectileRanged = 0.0;
         foreach (ally in allAllies)
-            playerRanged += this.unitRangedScore(ally, false);
+        {
+            local prs = this.unitRangedScore(ally, false);
+            playerRanged += prs;
+            if (ally.isArmedWithRangedWeapon())
+                playerProjectileRanged += prs;
+        }
 
         local enemyRanged = 0.0;
         local enemyProjectileRanged = 0.0;
@@ -988,6 +994,7 @@ local F = A.Frontline <- {
             Brothers = brothers,
             ActiveEnemies = activeEnemies,
             PlayerRanged = playerRanged,
+            PlayerProjectileRanged = playerProjectileRanged,
             EnemyRanged = enemyRanged,
             EnemyProjectileRanged = enemyProjectileRanged,
             EnemyChargers = enemyChargers,
@@ -3905,8 +3912,253 @@ local F = A.Frontline <- {
         return null;
     },
 
+    // Gen 43: Round-1 Phase-1 Ranged-Bait Doctrine.
+    // When enemies won't proactively charge us (EnemyChargers < 3, EngagedBrothers == 0) AND enemy ranged firepower
+    // significantly exceeds ours (EnemyProjectileRanged >= 4.0 && EnemyProjectileRanged > PlayerRanged + 2.0),
+    // unshielded melee wait in Phase 1 (shieldbearers first step ~2 tiles forward then wait) so enemy shooters spend
+    // their Round-1 shots at max distance / onto shields before our melee charges together in Phase 2.
+    function isRangedBaitPhase1Active( _info, _actor )
+    {
+        if (_info == null || _actor == null || ::Time.getRound() != 1)
+            return false;
+        if (_info.HoldLine || _info.IsCrushing || _info.EngagedBrothers > 0 || _info.StallBroken)
+            return false;
+        if (_info.EnemyMiasmaPriests > 0 || _info.EnemyChargers >= 3)
+            return false;
+        if (_info.EnemyProjectileRanged < 4.0 || _info.EnemyProjectileRanged <= _info.PlayerProjectileRanged + 2.0)
+            return false;
+        if (_actor.getActionPoints() < 4 || !::Tactical.TurnSequenceBar.canEntityWait(_actor))
+            return false;
+        local myTile = _actor.getTile();
+        if (myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return false;
+        if (this.nearestDangerousMeleeDistAt(myTile, _info.Enemies) <= 3)
+            return false;
+        if (this.findSameTurnStrikePlan(_actor, _info.Enemies) != null)
+            return false;
+        local tb = this.inspectTurnBar(_actor, _info);
+        return tb.Phase1Shooters > 0;
+    },
+
+    // Controlled ~2-tile forward bait step for Shieldbearers in Round 1 Phase 1 (spending <= 4 AP, keeping >= 4 AP
+    // so after Waiting in Phase 1 they still advance 2 more tiles in Phase 2 with the full-speed melee wave).
+    function findRangedBaitStepTile( _behavior, _actor, _info )
+    {
+        if (!::BGP.hasShield(_actor) || _actor.getCurrentProperties().IsRooted)
+            return null;
+        local myTile = _actor.getTile();
+        local ap = _actor.getActionPoints();
+        local maxMoveAP = ::Math.min(4, ap - 4);
+        if (maxMoveAP < 2)
+            return null;
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        if (curMetrics.MinMelee <= 4)
+            return null;
+
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local candidates = this.tilesInRange(myTile, 1, 2);
+        local bestTile = null;
+        local bestScore = 0.0;
+
+        foreach (dest in candidates)
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID || dest.IsBadTerrain) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            if (dest.Level < myTile.Level) continue;
+            local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
+            if (dm.MinMelee <= 2) continue;
+            if (dm.Avg >= curMetrics.Avg - 0.35 && dest.Level <= myTile.Level) continue;
+            local uphill = this.isUphillMeleeTrap(dest, _actor, _info);
+            if (uphill.IsTrap || uphill.PolearmTrap) continue;
+
+            if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > 2 || cost.ActionPointsRequired > maxMoveAP)
+                continue;
+
+            local exp = this.evaluateTileExposure(_actor, dest, _info);
+            local fwdGain = curMetrics.Avg - dm.Avg;
+            local sc = fwdGain * 14.0
+                + (cost.Tiles == 2 ? 8.0 : 2.0)
+                + (dest.Level - myTile.Level) * 24.0
+                + ::Math.min(2, exp.AdjShieldAllies) * 7.0
+                + ::Math.min(3, exp.NearAllies2) * 3.0
+                + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, "tank") * 0.45
+                - cost.ActionPointsRequired * 0.4;
+            if (sc > bestScore)
+            {
+                bestScore = sc;
+                bestTile = dest;
+            }
+        }
+        return bestTile;
+    },
+
     // Proactive terrain repositioning when holding/waiting (climb high ground within 1-2 tiles, leave Swamp/bad terrain,
     // or anchor beside chokepoints/shieldbearers instead of sitting idle on poor ground).
+    // Gen 44: Check whether a ranged actor currently has ANY valid usable & affordable ranged shot from their current tile.
+    function hasRangedShotAvailable( _actor, _enemies )
+    {
+        if (_actor == null || _enemies == null || _enemies.len() == 0)
+            return false;
+        local myTile = _actor.getTile();
+        foreach (s in _actor.getSkills().m.Skills)
+        {
+            if (!s.isAttack() || !s.isRanged() || s.isHidden() || !s.isUsable() || !s.isAffordable()) continue;
+            local minR = s.getMinRange();
+            local maxR = s.getMaxRange();
+            foreach (foe in _enemies)
+            {
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local ft = foe.getTile();
+                local d = myTile.getDistanceTo(ft);
+                if (d >= minR && d <= maxR && s.isUsableOn(ft, myTile))
+                    return true;
+            }
+        }
+        return false;
+    },
+
+    // Gen 44: Universal safe melee approach / flank-unblock fallback (score 18: strictly below all attacks/Waits/EngageMelee,
+    // strictly above Idle(1)) so melee units whose EngageMelee target was vetoed or who got traffic-jammed behind allies
+    // step 1-2 safe tiles forward or around the flank instead of freezing at 9/9 AP Idle(1)!
+    function findSafeApproachFallbackTile( _behavior, _actor, _info )
+    {
+        if (this.isRangedRole(_actor) || this.isCasterRole(_actor) || _actor.getCurrentProperties().IsRooted)
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        if (ap < 4 || availFat < 6)
+            return null;
+        local atk = this.cheapestMeleeSkill(_actor, true);
+        if (atk != null && atk.isAffordable() && this.hasAdjacentTarget(_actor, atk, _info.Enemies))
+            return null;
+
+        local isShield = ::BGP.hasShield(_actor);
+        local isReach2 = (!isShield && _actor.getIdealRange() >= 2);
+        local swAP = 0;
+        if (isShield)
+        {
+            local sw = _actor.getSkills().getSkillByID("actives.shieldwall");
+            if (sw != null && !sw.isHidden() && sw.isUsable())
+                swAP = sw.getActionPointCost();
+        }
+
+        // Compute current distance to nearest live enemy AND nearest enemy that still has an open adjacent melee slot (flank anchor).
+        local curMinDist = 99;
+        local curOpenDist = 99;
+        local openEnemyTiles = [];
+        local liveEnemyTiles = [];
+        foreach (foe in _info.Enemies)
+        {
+            if (_info.ActiveEnemies > 0 && foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local ft = foe.getTile();
+            liveEnemyTiles.push(ft);
+            local d = myTile.getDistanceTo(ft);
+            if (d < curMinDist) curMinDist = d;
+            local hasOpen = false;
+            for (local dir = 0; dir < 6; ++dir)
+            {
+                if (!ft.hasNextTile(dir)) continue;
+                local nt = ft.getNextTile(dir);
+                if (nt.IsEmpty && ::Math.abs(nt.Level - ft.Level) <= 1)
+                {
+                    hasOpen = true;
+                    break;
+                }
+            }
+            if (hasOpen)
+            {
+                openEnemyTiles.push(ft);
+                if (d < curOpenDist) curOpenDist = d;
+            }
+        }
+        if (liveEnemyTiles.len() == 0)
+            return null;
+
+        local maxMoveAP = ::Math.min(ap, 6);
+        local maxSteps = maxMoveAP >= 4 ? 2 : 1;
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local candidates = this.tilesInRange(myTile, 1, maxSteps);
+        local bestTile = null;
+        local bestScore = 0.0;
+
+        foreach (dest in candidates)
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            local dZoc = dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+            if (isReach2 && dZoc > 0) continue;
+
+            local newMinDist = 99;
+            foreach (ft in liveEnemyTiles)
+            {
+                local d = dest.getDistanceTo(ft);
+                if (d < newMinDist) newMinDist = d;
+            }
+            local newOpenDist = 99;
+            foreach (ft in openEnemyTiles)
+            {
+                local d = dest.getDistanceTo(ft);
+                if (d < newOpenDist) newOpenDist = d;
+            }
+            local closerMain = (newMinDist < curMinDist);
+            local closerFlank = (openEnemyTiles.len() > 0 && newOpenDist < curOpenDist && newMinDist <= curMinDist + 1);
+            if (!closerMain && !closerFlank) continue;
+
+            if (this.isBadOpeningProtrusionOrDescent(_actor, dest, null, _info)) continue;
+            local uphill = this.isUphillMeleeTrap(dest, _actor, _info);
+            if (uphill.IsTrap || (uphill.PolearmTrap && (isShield || dZoc > 0))) continue;
+
+            if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxSteps || cost.ActionPointsRequired > maxMoveAP)
+                continue;
+
+            local apLeft = ap - cost.ActionPointsRequired;
+            local exp = this.evaluateTileExposure(_actor, dest, _info);
+            if (!isShield)
+            {
+                local effAP = null;
+                if (atk != null)
+                    effAP = this.previewSkillCostsAfterMove(_actor, atk, cost).AP;
+                if (this.isSuicidalDiveV2(_actor, dest, _info, apLeft, effAP)) continue;
+                if (this.isGivingMeleeFirstStrike(_actor, dest, _info, apLeft, effAP)) continue;
+                if (dZoc >= 2 && (effAP == null || apLeft < effAP)) continue;
+            }
+            else
+            {
+                if (exp.AdjEnemies >= 3 && (exp.AdjAllies == 0 || apLeft < swAP)) continue;
+                if (exp.AdjEnemies >= 2 && exp.AdjAllies == 0 && exp.NearAllies2 == 0) continue;
+            }
+            if (exp.AdjAllies == 0 && exp.NearAllies2 == 0 && _info.Brothers.len() >= 3) continue;
+
+            local sc = 10.0;
+            if (closerMain) sc += (curMinDist - newMinDist) * 12.0;
+            if (closerFlank) sc += (curOpenDist - newOpenDist) * 14.0;
+            if (dZoc == 0) sc += 6.0;
+            else if (dZoc == 1 && (isShield || (atk != null && apLeft >= atk.getActionPointCost()))) sc += 10.0;
+            else sc -= dZoc * 8.0;
+            sc += ::Math.min(2, exp.AdjAllies) * 5.0 + ::Math.min(2, exp.AdjShieldAllies) * 4.0
+                + (dest.Level - myTile.Level) * 8.0
+                - (dest.IsBadTerrain ? 10.0 : 0.0)
+                - cost.ActionPointsRequired * 0.6;
+            if (sc > bestScore)
+            {
+                bestScore = sc;
+                bestTile = dest;
+            }
+        }
+        return bestTile;
+    },
+
     function findTacticalTerrainTile( _behavior, _actor, _info )
     {
         if (_actor.getCurrentProperties().IsRooted)
@@ -3943,7 +4195,20 @@ local F = A.Frontline <- {
         {
             reserveAP = 4; // Keep enough AP for Mentor summon/weaken/raise after stepping onto high ground.
         }
-        local maxMoveAP = ::Math.min(ap - reserveAP, isCaster ? 3 : 6);
+        else if (isRanged)
+        {
+            // Gen 44: Keep enough AP to actually shoot after stepping onto high ground instead of ping-ponging at 2 AP Idle!
+            local cheapestShot = 99;
+            foreach (s in _actor.getSkills().m.Skills)
+            {
+                if (!s.isAttack() || !s.isRanged() || s.isHidden() || !s.isUsable() || !s.isAffordable()) continue;
+                local sc = s.getActionPointCost();
+                if (sc < cheapestShot) cheapestShot = sc;
+            }
+            if (cheapestShot < 99 && (this.hasRangedShotAvailable(_actor, _info.Enemies) || curDist <= 9))
+                reserveAP = cheapestShot;
+        }
+        local maxMoveAP = ::Math.min(ap - reserveAP, isCaster ? 3 : (isRanged ? 4 : 6));
         if (maxMoveAP < 2)
             return null;
 
@@ -4519,9 +4784,16 @@ local F = A.Frontline <- {
                     score += 10.0;
 
                 // Cohesion, anti-surround, enemy-aggro-selection EV, and terrain/elevation scoring.
-                // Gen 42: Account for enemy target selection at dest: penalize tiles that pull high expected damage off a tank
-                // onto this unshielded DPS, and reward flanking enemies whose aggro is already absorbed by a softer decoy/summon!
+                // Gen 42 & Gen 44: Account for enemy target selection at dest: penalize tiles that pull high expected damage
+                // off a tank onto this unshielded DPS, and hard-reject R1-R2 / fragile tiles where enemy focus-fire deals >= 48% HP!
                 local aggroRisk = this.estimateTileAggroRisk(_actor, dest, _info, isLethalStrike ? foe.getID() : -1);
+                if (!fleeing && !isLethalStrike && !urgentMentorPeel)
+                {
+                    if ((::Time.getRound() <= 2 || isFragile) && aggroRisk.ExpectedDmg >= _actor.getHitpoints() * 0.48)
+                        continue;
+                    if (isFragile && ::Time.getRound() <= 2 && exp.PotentialSurround >= 3)
+                        continue;
+                }
                 score -= aggroRisk.ExpectedDmg * (isFragile ? 0.36 : 0.18);
                 if (aggroRisk.AggroPullCount > 0 && !isLethalStrike && !urgentMentorPeel)
                     score -= aggroRisk.AggroPullCount * (isFragile ? 11.0 : 5.5);
@@ -4581,12 +4853,15 @@ local F = A.Frontline <- {
         }
         if (nearestFoeTile == null)
             return null;
+        // Gen 44: Never burn leftover AP double-moving after EngageMelee already stepped within Row-2 striking vicinity!
+        if (ap < _actor.getActionPointsMax() && curMeleeDist <= 3)
+            return null;
         // Already in ideal Row-2 striking pocket (dist == 2-3 behind allies) and not on bad ground? Keep position if screened.
         local curScreen = this.countScreenBlockersBetween(myTile, _actor, nearestFoeTile);
         if (curMeleeDist == 2 && curScreen.Blockers > 0 && !myTile.IsBadTerrain && !_behavior.hasNegativeTileEffect(myTile, _actor))
             return null;
 
-        local maxMoveAP = ::Math.min(ap, 6);
+        local maxMoveAP = (curMeleeDist == 3 && ap >= 7) ? 3 : ::Math.min(ap, 6);
         local maxRange = maxMoveAP >= 4 ? 2 : 1;
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
@@ -5114,10 +5389,17 @@ local F = A.Frontline <- {
         if (fl != null && (("CohesiveMovedRound" in fl.m) && fl.m.CohesiveMovedRound == curRound
             || ("UphillBaitRound" in fl.m) && fl.m.UphillBaitRound == curRound
             || ("OpeningMovedRound" in fl.m) && fl.m.OpeningMovedRound == curRound
+            || ("PolearmMovedRound" in fl.m) && fl.m.PolearmMovedRound == curRound
             || (curRound <= 2 && ("TerrainMovedRound" in fl.m) && fl.m.TerrainMovedRound == curRound)))
             return true;
         local decision = this.shouldActorHold(_actor, _agent);
         if (decision.Hold)
+            return true;
+        // Gen 43: During Round 1 Phase 1 ranged-bait wait, suppress vanilla EngageMelee sprints so unshielded melee wait
+        // and shieldbearers take a controlled ~2-tile step then wait before charging together in Phase 2.
+        if (curRound == 1 && !this.isRangedRole(_actor) && !this.isCasterRole(_actor)
+            && ::Tactical.TurnSequenceBar.canEntityWait(_actor)
+            && this.isRangedBaitPhase1Active(decision.Info, _actor))
             return true;
         // Hold our claimed Round 1-2 ridge/rear-fallback position until contact or a same-turn strike is available.
         local oPlan = decision.Info.OpeningPlan;
@@ -5223,16 +5505,29 @@ local F = A.Frontline <- {
         }
         else if (this.isRangedRole(_actor) && _targetTile.ID != myTile.ID)
         {
-            // Gen 41: Never let EngageRanged walk an archer back down off a hill they just claimed on Round 1-2!
+            // Gen 41 & Gen 44: Never let EngageRanged undo a same-turn opening/terrain hill move,
+            // walk OFF high ground when a valid shot already exists, or burn all AP moving when already able to shoot!
             local flR = _agent != null ? _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
             local curRoundR = ::Time.getRound();
             if (flR != null && (("OpeningMovedRound" in flR.m) && flR.m.OpeningMovedRound == curRoundR
-                || (curRoundR <= 2 && ("TerrainMovedRound" in flR.m) && flR.m.TerrainMovedRound == curRoundR)))
+                || ("TerrainMovedRound" in flR.m) && flR.m.TerrainMovedRound == curRoundR))
                 return true;
             local oPlanR = decision.Info.OpeningPlan;
             if (curRoundR <= 2 && oPlanR != null && oPlanR.Mode != "NONE"
                 && myTile.Level > oPlanR.SquadBaseLvl + 0.25 && _targetTile.Level < myTile.Level)
                 return true;
+            local hasShotHere = this.hasRangedShotAvailable(_actor, decision.Info.Enemies);
+            if (hasShotHere)
+            {
+                if (myTile.Level >= 1 && !myTile.IsBadTerrain && _targetTile.Level < myTile.Level)
+                    return true;
+                if (_skill != null)
+                {
+                    local minStepAP = myTile.getDistanceTo(_targetTile) * 2;
+                    if (_actor.getActionPoints() - minStepAP < _skill.getActionPointCost())
+                        return true;
+                }
+            }
             // Suppress premature forward stepping when ranged tactical Wait wants slower Phase-1 enemies to step into range first.
             local rWait = this.evaluateTacticalWait(_actor, decision.Info, _agent);
             if (rWait != null && rWait.SuppressMove)
@@ -6677,8 +6972,10 @@ local F = A.Frontline <- {
 
         if (effAdj >= 4)
             return true;
-        // No unshielded bro without Indomitable should walk into 3+ adjacent enemies (including raw ZoC!) unless high-MDef Underdog with attack AP left!
-        if (effAdj >= 3 && (exp.AdjAllies == 0 || mdef < 35 || isFragile || !hasUnderdog || _apAfter < minAtkAP))
+        // No unshielded bro without Indomitable should walk into 3+ adjacent enemies (including raw ZoC!) unless high-MDef Underdog
+        // or a healthy high-HP bruiser (e.g. Marshal/Orc Berserker >= 140 HP) flanked by 2+ allies with attack AP left!
+        local sturdyBruiserGap = (_actor.getHitpointsMax() >= 140 && hpPct >= 0.70 && !isFragile && exp.AdjAllies >= 2 && _apAfter >= minAtkAP);
+        if (effAdj >= 3 && !sturdyBruiserGap && (exp.AdjAllies == 0 || mdef < 35 || isFragile || !hasUnderdog || _apAfter < minAtkAP))
             return true;
         // Gen 36 2-tile Polearm/Reach Guard: reach-2 unshielded backliners must NEVER spend leftover AP walking into enemy melee ZoC,
         // and must never walk into 2+ enemy ZoC unless only fleeing enemies remain!
@@ -6723,7 +7020,8 @@ local F = A.Frontline <- {
         if (::Time.getRound() <= 2 && moveDist >= 3 && _apAfter < minAtkAP
             && !(_info.LightMeleeVolleyRush && !isFragile && exp.AdjEnemies <= 1))
         {
-            if (_info.HybridRangedHeavyMelee && (exp.AdjAllies == 0 || (exp.AdjShieldAllies == 0 && this.nearestDangerousMeleeDistAt(_destTile, _info.Enemies) <= 4)))
+            if (_info.HybridRangedHeavyMelee && exp.AdjShieldAllies == 0
+                && (exp.AdjEnemies >= 1 || (exp.Polearms2 >= 1 && exp.AdjAllies < 2)))
                 return true;
             if (exp.AdjAllies == 0 && exp.AdjShieldAllies == 0)
             {
@@ -8659,7 +8957,7 @@ local F = A.Frontline <- {
                 else if (exp.AdjAllies == 0 && exp.NearAllies2 == 0 && approxApAfter < swAP && exp.AdjEnemies >= 2)
                     veto = true;
                 else if (::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && approxApAfter < swAP
-                    && (myTile.getDistanceTo(this.m.TargetTile) >= 3 || (exp.AdjAllies == 0 && exp.NearAllies2 == 0)))
+                    && exp.AdjEnemies >= 1 && exp.AdjAllies == 0 && exp.NearAllies2 == 0)
                     veto = true;
             }
             if (veto)
@@ -8791,6 +9089,10 @@ local F = A.Frontline <- {
                 if (preThreat.Count == 0)
                     return ::Const.AI.Behavior.Score.Zero;
             }
+            // Gen 43: During R1 Phase-1 ranged-bait wait, shieldbearers step ~2 tiles and Wait (keeping Phase-2 charge AP) instead of locking AP on early Shieldwall.
+            if (!inZoC && ::Time.getRound() == 1 && ::Tactical.TurnSequenceBar.canEntityWait(_entity)
+                && F.isRangedBaitPhase1Active(info, _entity))
+                return ::Const.AI.Behavior.Score.Zero;
             // Gen 40 CRUSHING blitz: healthy Shieldbearers facing <= 1 melee enemy skip passive Shieldwall and attack immediately!
             if (info.IsCrushing && _entity.getHitpointsPct() >= 0.65 && F.countDangerousMeleeAdjacent(_entity, info.Enemies) <= 1)
                 return ::Const.AI.Behavior.Score.Zero;
@@ -8806,9 +9108,24 @@ local F = A.Frontline <- {
                 local lethalRisk = (swEV.DmgNoSW >= curHP * 0.42) || (lowHP && swEV.DmgSaved >= 10.0);
                 if (inZoC && !lethalRisk)
                 {
-                    if (info.ActiveEnemies == 1 && F.countDangerousMeleeAdjacent(_entity, info.Enemies) == 1
+                    local meleeAdjSW = F.countDangerousMeleeAdjacent(_entity, info.Enemies);
+                    if (info.ActiveEnemies == 1 && meleeAdjSW == 1
                         && _entity.getHitpointsPct() >= 0.45 && _entity.getArmor(::Const.BodyPart.Body) >= 40)
                         return ::Const.AI.Behavior.Score.Zero;
+                    // Gen 43: Mirror BGP_Frontline late-game fatigued Shieldwall stalemate breaker so lone shieldbearers swing instead of timing out at R40!
+                    local atkSW = F.cheapestMeleeSkill(_entity);
+                    local availFatSW = _entity.getFatigueMax() - _entity.getFatigue();
+                    local canComboSW = atkSW != null && F.hasAdjacentTarget(_entity, atkSW, info.Enemies)
+                        && _entity.getActionPoints() >= atkSW.getActionPointCost() + swSk.getActionPointCost()
+                        && availFatSW >= atkSW.getFatigueCost() + swSk.getFatigueCost();
+                    if (!canComboSW && meleeAdjSW <= 2 && !lowHP && ::Time.getRound() >= 8)
+                    {
+                        local unshieldedAllies = 0;
+                        foreach (bro in info.Brothers)
+                            if (bro.getID() != _entity.getID() && !::BGP.hasShield(bro)) ++unshieldedAllies;
+                        if ((unshieldedAllies == 0 && swEV.DmgSaved < 42.0) || (unshieldedAllies <= 1 && swEV.DmgSaved < 28.0))
+                            return ::Const.AI.Behavior.Score.Zero;
+                    }
                     local minSave = isHeavyBruiser ? 22.0 : 11.0;
                     if (swEV.DmgSaved < minSave)
                         return ::Const.AI.Behavior.Score.Zero;
@@ -9086,10 +9403,20 @@ local F = A.Frontline <- {
             local opp = op.Actor;
             if (opp == null || ::MSU.isNull(opp) || !opp.isAlive() || opp.isDying() || opp.isNonCombatant()) continue;
             if (opp.getMoraleState() == ::Const.MoraleState.Fleeing || opp.getCurrentProperties().IsStunned) continue;
-            // Enemies already locked in our frontline ZoC cannot walk over to hit a 2-tile polearm bro (unless reach >= 2 or Footwork).
+            // Gen 44: Never let distant enemy archers/crossbows mark every Row-2 tile as "in danger" and paralyze polearm StepNHit!
+            if (opp.isArmedWithRangedWeapon()) continue;
             local ot = opp.getTile();
-            if (ot.getZoneOfControlCountOtherThan(opp.getAlliedFactions()) > 0
-                && opp.getIdealRange() < 2 && !opp.getSkills().hasSkill("actives.footwork"))
+            local oppZoc = ot.getZoneOfControlCountOtherThan(opp.getAlliedFactions());
+            // Enemies already locked in our frontline ZoC cannot walk over to hit a 2-tile polearm bro (unless Footwork).
+            // For enemy reach-2 polearms, allow Row-2 striking whenever screened behind an allied frontliner or pinned in ZoC!
+            if (oppZoc > 0 && !opp.getSkills().hasSkill("actives.footwork"))
+            {
+                if (opp.getIdealRange() < 2) continue;
+                if (ot.getDistanceTo(_tile) >= 2 && F.countScreenBlockersBetween(_tile, _entity, ot).Blockers > 0) continue;
+            }
+            if (opp.getIdealRange() >= 2 && ot.getDistanceTo(_tile) >= 2
+                && _tile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0
+                && F.countScreenBlockersBetween(_tile, _entity, ot).Blockers > 0)
                 continue;
             if (this.queryActorTurnsNearTarget(opp, _tile, _entity).TurnsWithAttack <= 1.0)
                 return true;
