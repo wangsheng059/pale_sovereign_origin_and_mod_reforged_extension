@@ -1,9 +1,9 @@
-亡灵主宰起源和重铸扩展（早期开发版本 V1.3.0）
-2026-11-27　｜　亡灵主宰 1.7.12，背景专属特技 1.6.17，基于 Reforged（重铸）0.9.3
+亡灵主宰起源和重铸扩展（早期开发版本 V1.4.0 · 内置模块开关版）
+2026-11-28　｜　亡灵主宰 1.7.12，背景专属特技 1.6.17，基于 Reforged（重铸）0.9.3
 
-这个包里有亡灵主宰起源、它依赖的全部模组和中文汉化。V1.3.0 分为两个分发版本：
-- 有启动器版：使用 bb-launcher-gog.exe + awesome-battle-brothers + zdata_cn.zip（与 V1.2.0 相同的启动器方式）。
-- 免启动器版：不带启动器，使用定制版 zzz_mod_原版汉化.zip，直接运行游戏目录 win32\BattleBrothers.exe 即可（全量 4 个核心自制/整合模组与有启动器版完全一致）。
+这个包里有亡灵主宰起源、它依赖的全部模组、22 项内置模块 MSU 开关和中文汉化。V1.4.0 分为两个分发版本：
+- 需启动器版：使用 bb-launcher-gog.exe + awesome-battle-brothers + zdata_cn.zip（与旧版启动器方式一致）。
+- 免启动器版：不带启动器，使用定制版 zzz_mod_原版汉化.zip，直接运行游戏目录 win32\BattleBrothers.exe 即可（全量 4 个核心自制/整合模组及 22 项内置模块开关与需启动器版完全一致）。
 
 
 一、使用说明
@@ -183,6 +183,11 @@
 - 北境扩张（野蛮人扩张）营地与合同报错：驱逐野蛮人单挑弹窗在无冠军特质兄弟或遍历候选人时报错；野蛮人营地销毁与派系更新缺少空值/方法检查及返回值遗漏。
 - 达库尔崛起事件与装备报错：修复 `cultist_clashes_with_partymember.nut`（3 处）与 `fear_hate_cultists_event.nut`（1 处）直接对兄弟对象调用 `bro.hasSkill(...)` 而漏写 `.getSkills()` 导致的 `the index 'hasSkill' does not exist` 崩溃；修复饰品「献祭项圈」（`sacrificial_collar_item.nut`）误调用 `getCultists().getFlags()`（应为 `.m.Flags`）导致的悬停报错。
 - 黑色金字塔元素受击钩子加固：`mod_elemental/hooks/actor_on_damage.nut` 增加 `::MSU.isNull(_attacker)` 判空，避免远程延迟投射物落地时攻击者已阵亡的 `WeakTableRef` 空引用异常。
+- V1.4.0 热修与自动战斗 AI 深度迭代（2026-11-28）：
+  - **修复正常伤害击杀被 `isDying()` 短路导致的缚魂锁链与免死失效（关键 Bug 修复）**：原版/Modular Vanilla 在 `actor.onDamageReceived` 判定血量归零后先置 `IsDying = true` 再调用 `actor.kill()`，导致原先在 `q.kill` 内检查 `isDying()` 的 4 处钩子在正常战斗击杀时恒短路——现已移除 `hooks.nut`、`jade_ops.nut`、`necro_hooks.nut` 中 `q.kill` 的 `isDying()` 门控并统一以 `!this.isAlive()` 确认死亡，同步恢复缚魂锁链注魂/吞魂/承誓、敌方冠军 80% 掉魂玉、诡诈之神飞升计数、随从击杀触发、勇士亲手斩杀强化 +1 与魂玉统领回血共鸣。
+  - **免死钩子统一迁移至 `MV_onBeforeDeathConfirmed`**：将「不朽玉壳」「玉魂不灭」与「缚魂镣铐」免死从 `q.kill` 迁至 `MV_onBeforeDeathConfirmed`（`IsDying` 尚为 `false`），并保留「玉魂不灭 + 缚魂镣铐」合并优先触发（50% 生命、减 25 疲劳、2 回合减伤）。
+  - **补强缚魂锁链捕获稳定性**：对死亡不生成地图尸体的强敌（如 50% 不留尸的地狱犬、无尸怪）及周围格全满进入 `UnplacedCorpses` 的叠尸情形，只要头颅完好（非斩首/碎头/昏迷）即兜底锁魂；被锁链锚定的僵尸系精锐（堕落英雄/堕落骑士/僵尸兽人等）若中途自动复活，锁链自动重锚到重新起身的实体上，二次击杀后仍可正常注魂（斩首/碎头仍严格拦截）。
+  - **自动战斗 AI 升级至 Gen 36–40.1**：新增 4 档动态态势（`PRESSURE / EVEN / FAVORABLE / CRUSHING`）、`assessBattle` `O(1)` 缓存、脆皮孤冲防线、导师贴近队友弧线风筝与 `caster_reposition`、远程遮挡人群散射期望收益、2 格长柄多技能 EV 与二线防发呆、旗手/督军/祭司/钩拉时机优化及伤残占位降压。
 - 背景专属特技 1.6.17（内置模块 MSU 开关与技能描述精简）：为 `zz_local_rules`（平地/森林沼泽/丘陵/山地 4 项分地形视野滑块，默认值 1.15/1.15/2.5/3.5 与原包完全一致；大队伍经验、强制剥甲、损坏具名/传奇武盾保留、战旗增强、鹰眼强化）、`zz_local_interface`（营地守军透视、营地红装提示、揭示全部配方、城镇贸易价格与状态详情、著名物品属性范围、BBForge Shift+E 快捷键）及 `zz_local_campaign`（捕奴蒙尘冠军与双冠死斗、达库尔与亡灵主宰全局事件加速独立开关、更多特技树老兵点、遗产信赖之刃加成与排名臂章）新增共 22 项 MSU 模块化开关/滑块；同步将战利品与碎裂红装掉落迁移至 Modern Hooks（修复具名盾牌子类漏挂、`WeakTableRef(null)` 空容器与关闭碎裂红装保护时仍被强制剥甲误掉的问题），修复营地侦察悬停永久改写 `IsShowingDefenders` 标志的问题，并精简 13 个新特技/技能脚本中的冗余描述（保留纯叙事文本）。
 - 背景专属特技 1.6.16 与亡灵主宰 1.7.12（V1.3.0 平衡重构、自动战斗 AI 深度迭代与显存稳定性修复）：
   - **尸爆平衡重调**（`bgp_corpse_explosion_skill.nut`）：基础消耗由 `3 AP / 8 疲劳` 调整为 **`4 AP / 12 疲劳`**（亡灵法术精通后 `3 AP / 9 疲劳`），群体士气检定难度由 `-W/4` 调整为 **`-W/5`**。

@@ -478,12 +478,10 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
 {
     q.kill = @(__original) function( _killer = null, _skill = null, _fatality = ::Const.FatalityType.None, _silent = false )
     {
-        // 不朽玉壳（冠军）与玉魂不灭（锁魂者）：先于死亡判定
-        if (S.Battle != null && this.isAlive() && !this.isDying() && this.isPlacedOnMap() && S.preventPaleDeath(this))
-            return;
-        local wasAlive = this.isAlive() && !this.isDying() && this.isPlacedOnMap() && S.Battle != null;
+        // Do not gate on !isDying(): actor.onDamageReceived sets IsDying = true before calling kill().
+        local wasAlive = S.Battle != null && this.isAlive() && this.isPlacedOnMap();
         local result = __original(_killer, _skill, _fatality, _silent);
-        if (wasAlive && (!this.isAlive() || this.isDying()))
+        if (wasAlive && !this.isAlive())
             foreach (hook in S.KillHooks)
             {
                 try { hook.call(S, _killer, this); } catch (e) { ::logError("[PaleSovereign] kill hook: " + e); }
@@ -521,6 +519,7 @@ S.preventPaleDeath <- function( _actor )
         if (merged)
             shackle.m.Spent = true;
         _actor.setHitpoints(::Math.max(1, ::Math.floor(_actor.getHitpointsMax() * (merged ? 0.5 : 0.35))));
+        try { skills.removeByType(::Const.SkillType.DamageOverTime); } catch (e) {}
         if (merged)
         {
             _actor.setFatigue(::Math.max(0, _actor.getFatigue() - 25));
@@ -534,6 +533,15 @@ S.preventPaleDeath <- function( _actor )
         return true;
     }
     return false;
+};
+
+// Run pale_jade_shell / pale_jade_undying (with shackle merge) before standalone pale_shackle in MV_onBeforeDeathConfirmed.
+local tryPaleCheatDeathBase = S.tryPaleCheatDeath;
+S.tryPaleCheatDeath = function( _actor )
+{
+    if (this.preventPaleDeath(_actor))
+        return true;
+    return tryPaleCheatDeathBase.call(this, _actor);
 };
 
 // 噬生回流：范围内常驻亡灵受到的死灵治疗 +25%

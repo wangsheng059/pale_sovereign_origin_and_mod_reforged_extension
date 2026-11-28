@@ -1,4 +1,4 @@
-// 缚魂镣铐：常驻亡灵生命 +10、疲劳值上限 +10；每场战斗首次被击倒时必定以 30% 生命站起（判定在 soulbound.nut 的 actor.kill 钩子里）
+// 缚魂镣铐：常驻亡灵生命 +10、疲劳值上限 +10；每场战斗首次被击倒时必定以 30% 生命站起（判定在 soulbound.nut 的 MV_onBeforeDeathConfirmed 钩子里）
 this.pale_shackle_effect <- ::inherit("scripts/skills/skill", {
     m = { Spent = false },
     function create()

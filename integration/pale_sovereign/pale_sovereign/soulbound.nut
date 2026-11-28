@@ -609,24 +609,41 @@ S.shacklePanel <- function( _screen )
     this.option(_screen, "翻阅亡者账簿", @() "@camp");
 };
 
+// Cheat-death dispatcher run inside MV_onBeforeDeathConfirmed (while IsDying is still false).
+// jade_ops.nut wraps this so pale_jade_shell / pale_jade_undying (which merges with pale_shackle) run first.
+S.tryPaleCheatDeath <- function( _actor )
+{
+    if (!this.isUndead(_actor))
+        return false;
+    local shackle = _actor.getSkills().getSkillByID("effects.pale_shackle");
+    if (shackle != null && !shackle.m.Spent)
+    {
+        shackle.m.Spent = true;
+        _actor.setHitpoints(::Math.max(1, ::Math.floor(_actor.getHitpointsMax() * 0.3)));
+        try { _actor.getSkills().removeByType(::Const.SkillType.DamageOverTime); } catch (e) {}
+        _actor.setDirty(true);
+        if (!_actor.isHiddenToPlayer())
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + " 身上的镣铐骤然收紧，把它重新拽了起来。");
+        return true;
+    }
+    return false;
+};
+
 S.Mod.hook("scripts/entity/tactical/actor", function(q)
 {
-    q.kill = @(__original) function( _killer = null, _skill = null, _fatality = ::Const.FatalityType.None, _silent = false )
+    q.MV_onBeforeDeathConfirmed = @(__original) function( _attacker, _skill, _hitInfo )
     {
-        if (S.Battle != null && this.isAlive() && !this.isDying() && this.isPlacedOnMap() && S.isUndead(this))
+        __original(_attacker, _skill, _hitInfo);
+        if (this.getHitpoints() > 0 || S.Battle == null || !this.isAlive() || !this.isPlacedOnMap())
+            return;
+        try
         {
-            local shackle = this.getSkills().getSkillByID("effects.pale_shackle");
-            if (shackle != null && !shackle.m.Spent)
-            {
-                shackle.m.Spent = true;
-                this.setHitpoints(::Math.max(1, ::Math.floor(this.getHitpointsMax() * 0.3)));
-                this.setDirty(true);
-                if (!this.isHiddenToPlayer())
-                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(this) + " 身上的镣铐骤然收紧，把它重新拽了起来。");
-                return;
-            }
+            S.tryPaleCheatDeath(this);
         }
-        return __original(_killer, _skill, _fatality, _silent);
+        catch (e)
+        {
+            ::logError("[PaleSovereign] cheat death failed: " + e);
+        }
     };
 });
 

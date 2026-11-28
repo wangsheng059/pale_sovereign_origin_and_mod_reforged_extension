@@ -1,4 +1,4 @@
-// 1.7.0 锁魂者破限·玉魂不灭（判定在 jade_ops.nut 的 kill 钩子）
+// 1.7.0 锁魂者破限·玉魂不灭（判定在 jade_ops.nut 的 MV_onBeforeDeathConfirmed 钩子）
 this.pale_jade_undying_effect <- ::inherit("scripts/skills/skill", {
     m = { Spent = false },
     function create()

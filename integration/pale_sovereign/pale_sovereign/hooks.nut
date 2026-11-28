@@ -566,46 +566,74 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.kill = @(__original) function( _killer = null, _skill = null, _fatality = ::Const.FatalityType.None, _silent = false )
     {
         local battle = S.Battle;
-        if (battle == null || !this.isAlive() || this.isDying() || !this.isPlacedOnMap())
+        // Do not gate on isDying(): actor.onDamageReceived sets IsDying = true before calling kill().
+        if (battle == null || !this.isAlive() || !this.isPlacedOnMap())
             return __original(_killer, _skill, _fatality, _silent);
         local former = battle.Death;
         local chief = S.chief();
-        battle.Death = {
-            Eligible = chief != null && !this.isAlliedWith(chief) && this.getFaction() != ::Const.Faction.PlayerAnimals
-                && !this.getFlags().has("PaleRaised"),
+        local info = ::BGP.Necro.makeDeathInfo(this);
+        local eligible = chief != null && !this.isAlliedWith(chief) && this.getFaction() != ::Const.Faction.PlayerAnimals
+            && !this.getFlags().has("PaleRaised");
+        local death = {
+            Eligible = eligible,
             ID = this.getID(),
             FormationSummon = this.getFlags().has("PaleFormationSummon"),
-            Info = ::BGP.Necro.makeDeathInfo(this),
-            Fatality = _fatality
+            Info = info,
+            Fatality = _fatality,
+            FileName = eligible ? S.scriptBase(info.Script) : "",
+            Champion = eligible && this.getSkills().hasSkill("racial.champion"),
+            Human = eligible && info.IsHuman,
+            SoulCorpseTagged = false,
+            HeadDestroyed = false
         };
-        if (battle.Death.Eligible)
-        {
-            local fileName = S.scriptBase(battle.Death.Info.Script);
-            battle.Death.Champion <- this.getSkills().hasSkill("racial.champion");
-            battle.Death.Human <- battle.Death.Info.IsHuman;
-            if (battle.Death.Champion)
-                ++battle.Champions;
-            if (fileName == "trickster_god")
-                S.markLegend("Hunt");
-        }
+        battle.Death = death;
         try
         {
             local result = __original(_killer, _skill, _fatality, _silent);
-            local governor = battle.Governor;
-            if (governor != null && governor.EntityID == battle.Death.ID && !this.isAlive())
-                governor.Died = true;
-            local eligible = battle.Death.Eligible;
-            local champion = "Champion" in battle.Death && battle.Death.Champion;
-            local human = "Human" in battle.Death && battle.Death.Human;
             battle.Death = former;
-            if (eligible && (!this.isAlive() || this.isDying()))
+            if (!this.isAlive())
             {
-                ++battle.DefenseDead;
-                S.followerOnKill(_killer);
-                if (champion)
-                    S.followerChampionKill(_killer);
-                if (human)
-                    ++battle.HumanKills;
+                local governor = battle.Governor;
+                if (governor != null && governor.EntityID == death.ID)
+                    governor.Died = true;
+                if (death.Eligible)
+                {
+                    if (death.Champion)
+                        ++battle.Champions;
+                    if (death.FileName == "trickster_god")
+                        S.markLegend("Hunt");
+                    ++battle.DefenseDead;
+                    S.followerOnKill(_killer);
+                    if (death.Champion)
+                        S.followerChampionKill(_killer);
+                    if (death.Human)
+                        ++battle.HumanKills;
+                }
+                // Fallback soul capture for no-corpse enemies (e.g. Alp, 50% Hellhound) and stacked-corpse tiles.
+                local mark = battle.Mark;
+                if (mark != null && mark.Target == death.ID)
+                {
+                    local intact = death.Fatality != ::Const.FatalityType.Decapitated
+                        && death.Fatality != ::Const.FatalityType.Smashed
+                        && death.Fatality != ::Const.FatalityType.Unconscious
+                        && !death.HeadDestroyed;
+                    if (intact)
+                    {
+                        if (!death.SoulCorpseTagged)
+                        {
+                            mark.Captured <- true;
+                            ::Tactical.EventLog.log("黑铁缚魂锁链已锁住 " + mark.Name + " 的残魂，战胜即可注魂。");
+                        }
+                        else
+                        {
+                            ::Tactical.EventLog.log("黑铁缚魂锁链已锁住 " + mark.Name + " 的遗骸，保全遗骸并战胜即可注魂。");
+                        }
+                    }
+                    else if (death.Fatality != ::Const.FatalityType.Unconscious)
+                    {
+                        ::Tactical.EventLog.log(mark.Name + " 的头颅已损毁，缚魂锁链未能锁住它的残魂。");
+                    }
+                }
             }
             return result;
         }
@@ -652,10 +680,25 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
     q.onResurrect = @(__original) function( _corpse, _force = false )
     {
         local actor = __original(_corpse, _force);
-        if (actor != null && S.Battle != null) {
+        if (actor != null && S.Battle != null)
+        {
             actor.getFlags().set("PaleRaised", true);
             if (_corpse != null && "PaleFormationSummon" in _corpse && actor.getFaction() == ::Const.Faction.PlayerAnimals)
                 actor.getFlags().set("PaleFormationSummon", true);
+            // If a soul-chained enemy auto-resurrects, keep the chain anchored to the risen actor.
+            local mark = S.Battle.Mark;
+            local chief = S.chief();
+            if (_corpse != null && mark != null && ("PaleSoul" in _corpse) && _corpse.PaleSoul == mark.Target
+                && chief != null && !actor.isAlliedWith(chief))
+            {
+                mark.Target = actor.getID();
+                mark.Captured <- false;
+                if (!actor.getSkills().hasSkill("effects.pale_bound_soul"))
+                    actor.getSkills().add(::new(S.SkillDir + "effects/pale_bound_soul_effect"));
+                if (!actor.getSkills().hasSkill("effects.pale_chain_hold"))
+                    actor.getSkills().add(::new(S.SkillDir + "effects/pale_chain_hold_effect"));
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 挣扎着重新站起，但黑铁缚魂锁链仍死死锚定在它的残魂上。");
+            }
         }
         return actor;
     };

@@ -1,4 +1,4 @@
-// 1.7.0 灵阶突破·不朽玉壳：每场第一次致命伤改为锁定 20% 生命（判定在 jade_ops.nut 的 kill 钩子）
+// 1.7.0 灵阶突破·不朽玉壳：每场第一次致命伤改为锁定 20% 生命（判定在 jade_ops.nut 的 MV_onBeforeDeathConfirmed 钩子）
 this.pale_jade_shell_effect <- ::inherit("scripts/skills/skill", {
     m = { Spent = false },
     function create()

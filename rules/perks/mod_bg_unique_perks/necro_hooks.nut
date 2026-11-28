@@ -68,7 +68,8 @@
 		local tile = null;
 		try
 		{
-			if (this.isAlive() && !this.isDying() && this.isPlacedOnMap())
+			// Do not gate on !isDying(): onDamageReceived sets IsDying = true before calling kill().
+			if (this.isAlive() && this.isPlacedOnMap())
 			{
 				tile = this.getTile();
 				info = ::BGP.Necro.beforeKill(this);
@@ -86,7 +87,14 @@
 
 		if (info != null)
 		{
-			try { ::BGP.Necro.afterKill(this, tile, info); } catch (e) {}
+			if (!this.isAlive())
+			{
+				try { ::BGP.Necro.afterKill(this, tile, info); } catch (e) {}
+			}
+			else
+			{
+				try { delete ::BGP.Necro.DeathStash[this.getID()]; } catch (e) {}
+			}
 		}
 		return ret;
 	}

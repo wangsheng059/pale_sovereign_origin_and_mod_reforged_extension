@@ -112,16 +112,28 @@ S.recordCorpse <- function( _corpse )
     if (_corpse == null || "PaleShot" in _corpse || this.Battle == null || this.Battle.Death == null)
         return;
     local death = this.Battle.Death;
-    if (!death.Eligible || death.Fatality == ::Const.FatalityType.Unconscious)
+    if (death.Fatality == ::Const.FatalityType.Unconscious)
+        return;
+    local mark = this.Battle.Mark;
+    if (mark != null && mark.Target == death.ID)
+    {
+        if (_corpse.IsHeadAttached && death.Fatality != ::Const.FatalityType.Decapitated
+            && death.Fatality != ::Const.FatalityType.Smashed)
+        {
+            _corpse.PaleSoul <- mark.Target;
+            death.SoulCorpseTagged = true;
+        }
+        else
+        {
+            death.HeadDestroyed = true;
+        }
+    }
+    if (!death.Eligible)
         return;
     local info = death.Info;
     ::BGP.Necro.annotate(_corpse, info);
     local script = info.Script;
     _corpse.PaleNative <- info.IsHuman || (script in ::BGP.Necro.RaiseMap && ::BGP.Necro.WrapperCategory[::BGP.Necro.RaiseMap[script]] == "undead");
-    local mark = this.Battle.Mark;
-    if (mark != null && mark.Target == death.ID && _corpse.IsHeadAttached
-        && death.Fatality != ::Const.FatalityType.Decapitated)
-        _corpse.PaleSoul <- mark.Target;
 };
 
 // 地图上所有有尸体的格子
@@ -187,8 +199,8 @@ S.onVictory <- function( _loot )
     // 1.6.15：逐格扫描整张地图（不再依赖 Tactical.Entities.m.Corpses 和击杀瞬间的记录），
     // 合格与否按尸体自身的阵营和生前种类在结算时判断
     local corpses = {};
-    local soulFound = false;
     local mark = this.Battle.Mark;
+    local soulFound = mark != null && ("Captured" in mark) && mark.Captured;
     local stats = { Seen = 0, Faction = 0, Kind = 0, Shot = 0 };
     // 1.6.33 常驻亡灵事件用：上一场胜仗的时间，以及敌方里有没有人类、兽人或亡灵
     this.set("LastVictoryHour", this.worldHours());
@@ -255,7 +267,7 @@ S.onVictory <- function( _loot )
         if (this.get("BannerTrials") == 0 && this.get("BannerSuccess") >= 2)
             this.set("BannerReward", 1);
     }
-    if (soulFound && pet != null && pet.m.PaleID == mark.PetID)
+    if (soulFound && mark != null && pet != null && pet.m.PaleID == mark.PetID)
         this.saveSoul(mark);
     this.followerVictory();
     this.followerLoot(_loot);
