@@ -745,7 +745,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             && this.m.BlockedRound != ::Time.getRound()
             && this.m.TerrainMovedRound != ::Time.getRound()
             && this.m.MovedTileID == -1;
-        if (allowTerrainAnchor && !isRanged && !isCaster && ::Time.getRound() >= 3 && !myTile.IsBadTerrain && !info.HoldLine)
+        if (allowTerrainAnchor && !isRanged && !isCaster && (::Time.getRound() >= 3 || info.EngagedBrothers > 0) && !myTile.IsBadTerrain && !info.HoldLine)
             allowTerrainAnchor = false;
         if (allowTerrainAnchor && isRanged && !myTile.IsBadTerrain)
         {

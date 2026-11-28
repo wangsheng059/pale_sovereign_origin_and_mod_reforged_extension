@@ -254,13 +254,62 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
     }
     if (lethal > 0.0) {
         // Extra priority when we can immediately raise the freshly killed enemy this same turn!
+        local canSameTurnRaise = false;
         local raise = c.Actor.getSkills().getSkillByID("actives.bgp_necro_raise");
         if (raise != null && !raise.isHidden() && raise.isUsable() && !t.IsCorpseSpawned
             && !enemy.getFlags().has("PaleRaised") && c.Origin.getDistanceTo(t) <= raise.getMaxRange()) {
             local apLeft = c.Actor.getActionPoints() - s.getActionPointCost();
             local fatLeft = c.Actor.getFatigueMax() - c.Actor.getFatigue() - s.getFatigueCost();
-            if (apLeft >= raise.getActionPointCost() && fatLeft >= raise.getFatigueCost())
+            if (apLeft >= raise.getActionPointCost() && fatLeft >= raise.getFatigueCost()) {
+                canSameTurnRaise = true;
                 lethal += (hp <= 12 ? 5.0 : 3.0);
+            }
+        }
+        // Gen 48 (User Doctrine): Preserve heavily injured enemies blocking a frontline hex when fresh enemy melee are pushing behind!
+        // Killing a crippled body-blocker without immediately raising it vacates the tile for a full-HP enemy killer to step onto our frontliner!
+        if (!canSameTurnRaise && ::Autopilot.conf("bgpSmartFrontline")) {
+            local eSkills = enemy.getSkills();
+            local injCnt = 0;
+            try { injCnt = eSkills.getAllSkillsOfType(::Const.SkillType.TemporaryInjury).len(); } catch (e) {}
+            local eMorale = enemy.getMoraleState();
+            local crippled = (injCnt >= 2)
+                || (injCnt >= 1 && (eMorale == ::Const.MoraleState.Wavering || eMorale == ::Const.MoraleState.Breaking
+                    || enemy.getCurrentProperties().IsStunned || eSkills.hasSkill("effects.net")));
+            local mustKillThreat = eSkills.hasSkill("racial.champion")
+                || enemy.isArmedWithRangedWeapon()
+                || enemy.ClassName == "ghost" || enemy.ClassName == "rf_banshee"
+                || eSkills.hasSkill("actives.raise_undead") || eSkills.hasSkill("actives.horror")
+                || eSkills.hasSkill("actives.miasma") || c.Origin.getDistanceTo(t) <= 2;
+            if (crippled && !mustKillThreat) {
+                local adjPlayerFront = false;
+                local adjBackliner = false;
+                foreach (at in c.Allies) {
+                    if (at.getDistanceTo(t) > 1) continue;
+                    local ally = at.getEntity();
+                    if (ally == null || ::MSU.isNull(ally)) continue;
+                    if (A.Frontline.isCasterRole(ally) || A.Frontline.isRangedRole(ally))
+                        adjBackliner = true;
+                    else if (ally.getFaction() == ::Const.Faction.Player)
+                        adjPlayerFront = true;
+                }
+                if (adjPlayerFront && !adjBackliner) {
+                    local liveEnemies = 0;
+                    local pushingBehind = 0;
+                    foreach (et in c.Enemies) {
+                        local fe = et.getEntity();
+                        if (fe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        ++liveEnemies;
+                        if (et.ID != t.ID && et.getDistanceTo(t) <= 2 && fe.getHitpointsPct() >= 0.65
+                            && A.Frontline.isDangerousMeleeEnemy(fe)
+                            && et.getZoneOfControlCountOtherThan(fe.getAlliedFactions()) == 0)
+                            ++pushingBehind;
+                    }
+                    if (liveEnemies >= 5 && pushingBehind >= 1) {
+                        lethal = 0.0;
+                        value *= 0.25;
+                    }
+                }
+            }
         }
     } else if (!enemy.getSkills().hasSkill("effects.pale_prey") && enemy.getMoraleState() != ::Const.MoraleState.Fleeing) {
         // When no lethal snipe is available, prioritize marking relatively dangerous or hard-to-hit bosses/elites as Prey (+10 hit / +20% dmg for all undead).

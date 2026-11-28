@@ -5531,6 +5531,22 @@ local F = A.Frontline <- {
                 && myTile.Level > oPlanR.SquadBaseLvl + 0.25 && _targetTile.Level < myTile.Level)
                 return true;
             local hasShotHere = this.hasRangedShotAvailable(_actor, decision.Info.Enemies);
+            // Gen 47: Crossbow/Handgonne reload discipline — if mainhand ranged weapon is UNLOADED and Reload is usable & affordable,
+            // never let Engage.Ranged spend AP walking and leave the weapon unloaded at end of turn!
+            local rwReload = _actor.getMainhandItem();
+            local isUnloadedR = false;
+            try { if (rwReload != null && ("isLoaded" in rwReload) && !rwReload.isLoaded()) isUnloadedR = true; } catch (e) {}
+            if (isUnloadedR)
+            {
+                local relSk = _actor.getSkills().getSkillByID("actives.reload_bolt");
+                if (relSk == null) relSk = _actor.getSkills().getSkillByID("actives.reload_handgonne");
+                if (relSk != null && !relSk.isHidden() && relSk.isUsable() && relSk.isAffordable())
+                {
+                    local minStepAP = myTile.getDistanceTo(_targetTile) * 2;
+                    if (_actor.getActionPoints() - minStepAP < relSk.getActionPointCost())
+                        return true;
+                }
+            }
             if (hasShotHere && myTile.Level >= 1 && !myTile.IsBadTerrain)
             {
                 if (_targetTile.Level < myTile.Level)
@@ -5598,9 +5614,83 @@ local F = A.Frontline <- {
 
         local hp = _target.getHitpoints();
         local hpPct = _target.getHitpointsPct();
-        local fleeing = _target.getMoraleState() == ::Const.MoraleState.Fleeing;
+        local tMorale = _target.getMoraleState();
+        local fleeing = (tMorale == ::Const.MoraleState.Fleeing);
+        local breaking = (tMorale == ::Const.MoraleState.Breaking);
         local bodyArmor = _target.getArmor(::Const.BodyPart.Body);
         local isLethal = !fleeing && expectedHP >= hp && hit >= 40;
+
+        // Gen 48 (User Doctrine): Adjacent multi-enemy morale priority with chain-white ("连锁白") exception!
+        // When a melee actor has BOTH a Fleeing/Breaking enemy AND a higher-morale active enemy adjacent:
+        //   - Prefer striking the higher-morale enemy (Fleeing x0.18, Breaking x0.62) so we suppress active attackers
+        //     and get free ZoC AoO on fleeing foes;
+        //   - EXCEPTION: if this strike is a likely lethal kill (expectedHP >= hp && hit >= 55) with high chain-white
+        //     probability (multiple living morale-vulnerable enemies within 4 tiles already Wavering/Breaking or low Resolve),
+        //     keep lethal priority to detonate a morale cascade!
+        if (!_skill.isRanged() && (fleeing || breaking))
+        {
+            local myT = _actor.getTile();
+            local tgtT = _target.getTile();
+            if (myT.getDistanceTo(tgtT) <= 1)
+            {
+                local hasHigherMoraleAdj = false;
+                for (local d = 0; d < 6; ++d)
+                {
+                    if (!myT.hasNextTile(d)) continue;
+                    local nt = myT.getNextTile(d);
+                    if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - myT.Level) > 1) continue;
+                    local occ = nt.getEntity();
+                    if (occ == null || ::MSU.isNull(occ) || !occ.isAlive() || occ.isDying() || occ.isAlliedWith(_actor)) continue;
+                    if (occ.getID() == _target.getID() || !occ.isAttackable()) continue;
+                    if (occ.getMoraleState() > tMorale)
+                    {
+                        hasHigherMoraleAdj = true;
+                        break;
+                    }
+                }
+                if (hasHigherMoraleAdj)
+                {
+                    local highChainWhite = false;
+                    if (expectedHP >= hp && hit >= 55)
+                    {
+                        local livingNear4 = 0;
+                        local weakMorale4 = 0;
+                        local lowRes4 = 0;
+                        foreach (fi, list in ::Tactical.Entities.getAllInstances())
+                        {
+                            if (list.len() == 0 || fi == _actor.getFaction() || _actor.isAlliedWith(fi)) continue;
+                            foreach (fe in list)
+                            {
+                                if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying() || !fe.isPlacedOnMap()) continue;
+                                if (fe.getID() == _target.getID() || fe.getFlags().has("undead")) continue;
+                                local fm = fe.getMoraleState();
+                                if (fm == ::Const.MoraleState.Fleeing || fm == ::Const.MoraleState.Ignore) continue;
+                                if (tgtT.getDistanceTo(fe.getTile()) > 4) continue;
+                                ++livingNear4;
+                                if (fm == ::Const.MoraleState.Wavering || fm == ::Const.MoraleState.Breaking)
+                                    ++weakMorale4;
+                                local br = 60;
+                                try { br = fe.getCurrentProperties().getBravery(); } catch (e) {}
+                                if (br <= 55) ++lowRes4;
+                            }
+                        }
+                        if (weakMorale4 >= 2 || (livingNear4 >= 3 && (weakMorale4 >= 1 || lowRes4 >= 1)))
+                            highChainWhite = true;
+                    }
+                    if (highChainWhite)
+                    {
+                        if (fleeing) mult *= 1.25;
+                    }
+                    else
+                    {
+                        if (fleeing)
+                            mult *= 0.18;
+                        else if (breaking && !(isLethal && _actor.getSkills().hasSkill("perk.berserk")))
+                            mult *= 0.62;
+                    }
+                }
+            }
+        }
 
         // 1. Strongly prioritize guaranteed / likely kills on active enemies (extra weight for Berserk chaining & denying unacted enemy turns!).
         local stLive = this.enemyLiveStats(_target);
