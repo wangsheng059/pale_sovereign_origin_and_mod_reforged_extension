@@ -1235,9 +1235,9 @@ local F = A.Frontline <- {
                 return true;
             if (!foe.getSkills().hasSkill("effects.riposte"))
             {
-                if (_zone == 1 && hit >= 60 && fatLeft >= 22)
+                if (_zone == 1 && hit >= 48 && fatLeft >= 16)
                     return true;
-                if (_zone <= 2 && hit >= 68 && fatLeft >= 18)
+                if (_zone <= 2 && hit >= 58 && fatLeft >= 14)
                     return true;
             }
         }
@@ -2197,7 +2197,10 @@ local F = A.Frontline <- {
         {
             // 2A: Shieldbearer smart wait — ONLY when all enemy archers already shot in Phase 1 (0 extra arrow risk!)
             // and slower enemy melee (especially on high ground!) haven't committed yet.
-            if (isShield && tb.Phase1Shooters == 0 && (tb.Phase1MeleeUphill > 0 || (tb.Phase1MeleeNear > 0 && _info.EnemyMiasmaPriests == 0)))
+            // Gen 37: on flat ground, restrict to pre-engagement opener (EngagedBrothers == 0 && rnd <= 2) so mid-battle
+            // shieldbearers immediately close into adjacent Shieldwall phalanx instead of waiting while engaged allies get surrounded!
+            local flatOpenerWait = (tb.Phase1MeleeNear > 0 && _info.EnemyMiasmaPriests == 0 && _info.EngagedBrothers == 0 && rnd <= 2);
+            if (isShield && tb.Phase1Shooters == 0 && (tb.Phase1MeleeUphill > 0 || flatOpenerWait))
             {
                 // Skip if an enemy is already adjacent or we want to raise early Spearwall against >=2 close melee.
                 local strikeNow = this.findSameTurnStrikePlan(_actor, _info.Enemies);
@@ -3233,16 +3236,15 @@ local F = A.Frontline <- {
                     continue;
 
                 local exp = this.evaluateTileExposure(_actor, dest, _info);
-                // For sturdy late-game heavy frontliners (!isFragile, e.g. BF 2H / high-MDef Duelists),
-                // only override vanilla EngageMelee for cohesive same-turn strikes beside allies, lethal finishes, or urgent Mentor peels,
-                // so Vigorous Assault never launches them solo ahead of tanks and undead screens on Round 1-2.
-                if (!isFragile && !fleeing)
+                // Gen 37: Enforce cohesive strike & anti-solo-dive discipline on ALL unshielded melee (both sturdy AND fragile!),
+                // so Vigorous Assault / agile Duelists never leap solo (AdjAllies == 0) ahead of tanks & undead screens into early death!
+                if (!fleeing)
                 {
                     if (!canStrike && !urgentMentorPeel)
                         continue;
-                    if (exp.AdjEnemies >= 3 || (exp.PotentialSurround >= 4 && exp.AdjShieldAllies == 0 && !urgentMentorPeel))
+                    if (exp.AdjEnemies >= 3 || (exp.PotentialSurround >= (isFragile ? 3 : 4) && exp.AdjShieldAllies == 0 && !urgentMentorPeel && !isLethalStrike))
                         continue;
-                    if (exp.AdjAllies == 0 && !isLethalStrike && !foeNearChief)
+                    if (exp.AdjAllies == 0 && !isLethalStrike && !foeNearChief && !urgentMentorPeel)
                         continue;
                 }
                 local score = 12.0;
@@ -4123,7 +4125,7 @@ local F = A.Frontline <- {
             if (tSkills.hasSkill("effects.riposte"))
                 mult *= 0.48;
             if (tSkills.hasSkill("effects.shieldwall") && _skill.getID() != "actives.split_shield" && hit < 60)
-                mult *= 0.52;
+                mult *= 0.68;
             // Relative hit-chance targeting via engine getHitchance (already fuses our MSk - foe.MDef + real-time surround bonus + height):
             // low-hit brothers pivot away from turtle walls, while high-MSk/surrounding attackers smash right through!
             local sid = _skill.getID();
@@ -4860,6 +4862,220 @@ local F = A.Frontline <- {
         return bestTile;
     },
 
+    // Gen 37: Safe forward repositioning for healthy casters (Mentor / Necromancer) who got kited far behind the frontline
+    // and would otherwise end their turn Idle out of range of Lich King (Infusion/Reforge), corpses (Raise Dead), or endgame holdouts (Weaken).
+    function findCasterRepositionTile( _behavior, _actor, _info )
+    {
+        if (!this.isCasterRole(_actor) || _actor.getCurrentProperties().IsRooted)
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        if (ap < 2)
+            return null;
+        local hpPct = _actor.getHitpointsPct();
+        local isGoblinPoisoned = _actor.getSkills().hasSkill("effects.goblin_poison");
+        if (hpPct < 0.60 || (isGoblinPoisoned && hpPct < 0.85))
+            return null;
+
+        local threat = this.assessBacklineThreat(_actor, _info);
+        if (threat.UrgentHigh || threat.UnscreenedHigh3 || threat.LowThreatClose || threat.NearestDist <= 3)
+            return null;
+
+        local skills = _actor.getSkills();
+        local hasMentorInfuse = skills.hasSkill("actives.bgp_necro_infusion") || skills.hasSkill("actives.bgp_necro_flesh_reforge");
+        local hasBgpRaise = skills.hasSkill("actives.bgp_necro_raise");
+        local hasVanillaRaise = skills.hasSkill("actives.raise_undead");
+        local hasWeaken = skills.hasSkill("actives.pale_weaken");
+
+        local anchorTile = null;
+        local wantDist = 5;
+
+        // Priority 1: Champion / Scourge Mentor stays within Infusion/Reforge range (<= 6) of Lich King / Eternal Guard.
+        if (hasMentorInfuse)
+        {
+            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+            {
+                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap()) continue;
+                local isChampPet = ::BGP.Champion.isGuard(u);
+                if (!isChampPet)
+                {
+                    try { isChampPet = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isDeployed(::PaleSovereign.mainPet(), u); } catch (e) {}
+                }
+                if (isChampPet)
+                {
+                    local pt = u.getTile();
+                    if (myTile.getDistanceTo(pt) > 6)
+                    {
+                        anchorTile = pt;
+                        wantDist = 5;
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Priority 2: Necromancer / Mentor out of Raise Dead range of ALL corpses steps within raise range of the closest usable corpse.
+        if (anchorTile == null && (hasBgpRaise || hasVanillaRaise))
+        {
+            local raiseRange = hasVanillaRaise ? 9 : 6;
+            local hasCorpseInRange = false;
+            local nearestCorpse = null;
+            local nearestCorpseDist = 17;
+            local mapSize = ::Tactical.getMapSize();
+            for (local x = 0; x < mapSize.X; ++x)
+            {
+                for (local y = 0; y < mapSize.Y; ++y)
+                {
+                    local t = ::Tactical.getTileSquare(x, y);
+                    if (t == null || !t.IsCorpseSpawned || !t.IsEmpty) continue;
+                    local d = myTile.getDistanceTo(t);
+                    if (d <= raiseRange)
+                    {
+                        hasCorpseInRange = true;
+                        break;
+                    }
+                    if (d < nearestCorpseDist)
+                    {
+                        nearestCorpseDist = d;
+                        nearestCorpse = t;
+                    }
+                }
+                if (hasCorpseInRange) break;
+            }
+            if (!hasCorpseInRange && nearestCorpse != null)
+            {
+                anchorTile = nearestCorpse;
+                wantDist = ::Math.max(4, raiseRange - 1);
+            }
+        }
+
+        // Priority 3: Endgame cleanup (Mentor pale_weaken) or following far behind an advancing melee line (> 6 tiles away).
+        if (anchorTile == null)
+        {
+            if (hasWeaken && _info.ActiveEnemies <= 4 && ::Time.getRound() >= 8)
+            {
+                local bestE = null;
+                local bestED = 99;
+                foreach (foe in _info.Enemies)
+                {
+                    if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local d = myTile.getDistanceTo(foe.getTile());
+                    if (d < bestED) { bestED = d; bestE = foe.getTile(); }
+                }
+                if (bestE != null && bestED > 5)
+                {
+                    anchorTile = bestE;
+                    wantDist = 4;
+                }
+            }
+            if (anchorTile == null)
+            {
+                local bestAlly = null;
+                local bestAllyD = 99;
+                foreach (bro in _info.Brothers)
+                {
+                    if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
+                    local d = myTile.getDistanceTo(bro.getTile());
+                    if (d < bestAllyD) { bestAllyD = d; bestAlly = bro.getTile(); }
+                }
+                foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+                {
+                    if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap()) continue;
+                    local d = myTile.getDistanceTo(u.getTile());
+                    if (d < bestAllyD) { bestAllyD = d; bestAlly = u.getTile(); }
+                }
+                if (bestAlly != null && bestAllyD > 6)
+                {
+                    anchorTile = bestAlly;
+                    wantDist = 5;
+                }
+            }
+        }
+
+        if (anchorTile == null)
+            return null;
+        local curAnchorDist = myTile.getDistanceTo(anchorTile);
+        if (curAnchorDist <= wantDist)
+            return null;
+
+        local maxMoveAP = ::Math.min(ap, 4);
+        local sniperRange = _info.EnemyProjectileRanged >= 5.0 ? 8 : 7;
+        local coverSaturated = _info.EnemyProjectileRanged >= 10.0;
+        local minSafeMelee = (_info.ActiveEnemies <= 2 && hpPct >= 0.75) ? 3 : 4;
+
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local candidates = this.tilesInRange(myTile, 1, maxMoveAP >= 4 ? 2 : 1);
+        local bestTile = null;
+        local bestScore = 0.0;
+
+        foreach (dest in candidates)
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            local newAnchorDist = dest.getDistanceTo(anchorTile);
+            if (newAnchorDist >= curAnchorDist) continue;
+
+            local minMeleeDist = 99;
+            local destNearestThreat = null;
+            foreach (foe in _info.Enemies)
+            {
+                if (!this.isLiveBacklineThreat(foe)) continue;
+                local ft = foe.getTile();
+                local d = dest.getDistanceTo(ft);
+                if (d < minMeleeDist) { minMeleeDist = d; destNearestThreat = ft; }
+            }
+            if (minMeleeDist < minSafeMelee)
+                continue;
+
+            local newCover = true;
+            if (_info.EnemyProjectileRanged >= 2.0)
+            {
+                local newArch = this.nearestEnemyArcherDist(dest, _info.Enemies);
+                newCover = this.hasRangedCoverAt(dest, _actor, _info.Enemies, sniperRange);
+                if (newArch <= sniperRange && (!newCover || (coverSaturated && newArch <= 7)))
+                    continue;
+            }
+
+            if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.ActionPointsRequired > maxMoveAP) continue;
+
+            local newScreen = destNearestThreat != null
+                ? this.countScreenBlockersBetween(dest, _actor, destNearestThreat)
+                : { Blockers = 0, Strong = 0 };
+            local nearAllies = 0;
+            foreach (bro in _info.Brothers)
+            {
+                if (bro.getID() != _actor.getID() && !this.isCasterRole(bro) && dest.getDistanceTo(bro.getTile()) <= 2)
+                    ++nearAllies;
+            }
+            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+            {
+                if (u != null && !::MSU.isNull(u) && u.isAlive() && u.isPlacedOnMap() && dest.getDistanceTo(u.getTile()) <= 2)
+                    ++nearAllies;
+            }
+
+            local score = (curAnchorDist - newAnchorDist) * 14.0
+                + (newScreen.Blockers > 0 ? 12.0 : 0.0)
+                + (_info.EnemyProjectileRanged >= 2.0 && newCover ? 8.0 : 0.0)
+                + ::Math.min(3, nearAllies) * 3.5
+                + (dest.Level - myTile.Level) * 3.0
+                - (dest.IsBadTerrain ? 4.0 : 0.0)
+                - cost.ActionPointsRequired * 0.8;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestTile = dest;
+            }
+        }
+        return bestTile;
+    },
+
     // Find the safest adjacent clean tile to step out of Miasma / Fire / negative tile effects (2-3 AP, leaving AP to shoot/cast/strike).
     function findHazardEscapeTile( _behavior, _actor, _info )
     {
@@ -5025,6 +5241,28 @@ local F = A.Frontline <- {
             return true;
         if (isFragile && exp.AdjAllies == 0 && exp.AdjEnemies >= 1 && exp.ThreatDist2 >= 2)
             return true;
+        // Gen 37: Fragile unshielded melee (e.g. light-armor / <20 MDef Duelists with Vigorous Assault)
+        // must never solo-dive (AdjAllies == 0) into enemy convergence (PotentialSurround >= 3 or R1-R2 >= 2-tile leap),
+        // even when Vigorous Assault leaves AP for a single swing!
+        if (isFragile && exp.AdjAllies == 0 && exp.AdjEnemies >= 1 && _info.ActiveEnemies > 2)
+        {
+            local peelingChiefFrag = false;
+            foreach (bro in _info.Brothers)
+            {
+                if (this.isCasterRole(bro) && _destTile.getDistanceTo(bro.getTile()) <= 2)
+                {
+                    peelingChiefFrag = true;
+                    break;
+                }
+            }
+            if (!peelingChiefFrag)
+            {
+                if (exp.PotentialSurround >= 3)
+                    return true;
+                if (::Time.getRound() <= 2 && moveDist >= 2 && !(_info.LightMeleeVolleyRush && exp.PotentialSurround <= 2))
+                    return true;
+            }
+        }
         // Prevent fragile low-MDef or no-BF/no-Nimble 1H unshielded bros from burning AP walking into melee contact with zero AP left to strike
         // against non-ranged/non-caster melee waves (do NOT paralyze 2H 6-AP heavy frontliners who normally move 2 tiles!).
         if (isFragile && (mdef < 18 || !hasDefPerk) && minAtkAP <= 4 && _apAfter < minAtkAP)
@@ -5590,11 +5828,11 @@ local F = A.Frontline <- {
         if (myTile == null || ft == null || myTile.getDistanceTo(ft) != 1 || ::Math.abs(myTile.Level - ft.Level) > 1)
             return 0.0;
 
-        // Only applies when our actor is under real frontline pressure (surrounded, tanking, or damaged armor/HP).
+        // Only applies when our actor is under real frontline pressure (surrounded or damaged armor/HP).
         local myZoc = myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
         local myArmMax = _actor.getArmorMax(::Const.BodyPart.Body);
         local myDamaged = _actor.getHitpointsPct() <= 0.72 || (myArmMax >= 60 && _actor.getArmor(::Const.BodyPart.Body) <= myArmMax * 0.50);
-        if (myZoc < 2 && !myDamaged && !::BGP.hasShield(_actor))
+        if (myZoc < 2 && !myDamaged)
             return 0.0;
 
         // Never protect priority enemy casters, Berserkers, Champions, or anyone threatening Mentor!
@@ -5606,6 +5844,12 @@ local F = A.Frontline <- {
         local enemies = (_info != null && "Enemies" in _info) ? _info.Enemies : this.collectEnemies(_actor, null);
         if (enemies.len() <= 2)
             return 0.0;
+        // Gen 37: Never preserve zombie blockers while an Enemy Necromancer is alive (Necromancer possesses them and stalls our push!).
+        foreach (eChk in enemies)
+        {
+            if (eChk != null && !::MSU.isNull(eChk) && eChk.getSkills().hasSkill("actives.raise_undead"))
+                return 0.0;
+        }
 
         // Compute current offensive threat of the occupying enemy _foe (heavily discounted by injuries, Dazed, exhaustion, or already having acted!).
         local stFoe = this.enemyLiveStats(_foe);
@@ -6995,6 +7239,9 @@ local F = A.Frontline <- {
     q.onEvaluate = @(__original) function( _entity ) {
         if (::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline"))
         {
+            // Gen 37: 6-AP Zombies should never spend 4 AP on Shieldwall (leaving 2 AP = 0 attacks!); they must keep swinging!
+            if (_entity.getActionPointsMax() <= 7 && _entity.getFlags().has("zombie"))
+                return ::Const.AI.Behavior.Score.Zero;
             local myTile = _entity.getTile();
             local inZoC = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0;
             if (_entity.getSkills().hasSkill("effects.spearwall") && !inZoC)

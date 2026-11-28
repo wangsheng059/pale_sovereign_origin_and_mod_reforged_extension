@@ -14,6 +14,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         CohesiveMovedRound = -1,
         UphillBaitRound = -1,
         KitedRound = -1,
+        CasterReposRound = -1,
         HybridSwapRound = -1,
         HybridSwapCount = 0
     },
@@ -480,8 +481,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 4. Shieldbearer Shieldwall under melee pressure or rooted ranged fire
-        // (skipped when peeling an enemy currently engaged in melee with Mentor so the shieldbearer attacks immediately!).
-        if (isShield && !_entity.getSkills().hasSkill("effects.shieldwall") && !F.isPeelingMentorMelee(_entity, info))
+        // (skipped when peeling an enemy currently engaged in melee with Mentor so the shieldbearer attacks immediately,
+        // and skipped for 6-AP Zombies whose 4-AP Shieldwall leaves zero AP to attack!).
+        if (isShield && !_entity.getSkills().hasSkill("effects.shieldwall") && !F.isPeelingMentorMelee(_entity, info)
+            && !(_entity.getActionPointsMax() <= 7 && _entity.getFlags().has("zombie")))
         {
             local sw = _entity.getSkills().getSkillByID("actives.shieldwall");
             if (sw != null && !sw.isHidden() && sw.isUsable() && sw.isAffordable())
@@ -707,6 +710,24 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.Mode = "cohesive_advance";
                 this.m.TargetTile = advTile;
                 return 410.0;
+            }
+        }
+
+        // 5d. Gen 37 Safe Caster Reposition: when a healthy Mentor / Necromancer has no immediate spell in range
+        // and would otherwise Idle far behind Lich King / corpses / frontline, step 1-2 safe tiles closer (>= 4 from melee, covered from archers).
+        // Score 15 sits strictly below ALL spell-casting / raise / possess behaviors and strictly above ai_idle (1).
+        if (isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.KitedRound != ::Time.getRound()
+            && this.m.CasterReposRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local reposTile = F.findCasterRepositionTile(this, _entity, info);
+            if (reposTile != null && reposTile.ID != myTile.ID)
+            {
+                this.m.Mode = "caster_reposition";
+                this.m.TargetTile = reposTile;
+                return 15.0;
             }
         }
 
@@ -1013,7 +1034,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step")
+        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition")
         {
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
@@ -1052,6 +1073,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.UphillBaitRound = ::Time.getRound();
                 else if (this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step")
                     this.m.KitedRound = ::Time.getRound();
+                else if (this.m.Mode == "caster_reposition")
+                    this.m.CasterReposRound = ::Time.getRound();
                 this.m.IsMoving = true;
                 return false;
             }
