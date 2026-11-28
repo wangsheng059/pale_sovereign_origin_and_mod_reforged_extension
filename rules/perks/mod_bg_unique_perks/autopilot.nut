@@ -495,6 +495,7 @@ local F = A.Frontline <- {
             LastCurseRound = -99,
             StallBroken = false,
             MeleeJoined = false,
+            OpeningPlan = null,
             AssessCache = null
         };
     },
@@ -961,6 +962,18 @@ local F = A.Frontline <- {
             noEnemyRanged = false;
         }
 
+        // Gen 41: Compute and cache company-level Round-1 opening terrain plan (SEIZE_FORWARD / FALLBACK_REAR / NONE)
+        // once from initial spawn geometry so the squad acts coherently instead of waiting at the foot of a slope.
+        if (state.OpeningPlan == null && round == 1 && engagedBrothers == 0 && activeEnemies > 0 && brothers.len() > 0)
+        {
+            state.OpeningPlan = this.evaluateOpeningTerrainPlan(
+                brothers, enemies, rangedAdvantage, playerRanged, enemyProjectileRanged,
+                enemyMiasmaPriests, lightMeleeVolleyRush, isCrushing
+            );
+        }
+        local openingPlan = (round <= 2 && !state.MeleeJoined && engagedBrothers == 0 && !state.StallBroken)
+            ? state.OpeningPlan : null;
+
         local resInfo = {
             Enemies = enemies,
             Brothers = brothers,
@@ -985,7 +998,8 @@ local F = A.Frontline <- {
             HoldLine = holdLine,
             NoEnemyRanged = noEnemyRanged,
             StallBroken = state.StallBroken,
-            HillCampStall = state.HillCampStall
+            HillCampStall = state.HillCampStall,
+            OpeningPlan = openingPlan
         };
         if (cKey != null)
             state.AssessCache = { Key = cKey, Info = resInfo };
@@ -2817,6 +2831,547 @@ local F = A.Frontline <- {
         return best;
     },
 
+    // Compute rotation-invariant distance metrics from _tile to all non-fleeing enemies.
+    function enemyDistMetricsAt( _tile, _enemies )
+    {
+        local sum = 0.0;
+        local cnt = 0;
+        local minD = 99;
+        local minMeleeD = 99;
+        local nearestFoeLvl = _tile.Level;
+        foreach (foe in _enemies)
+        {
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local ft = foe.getTile();
+            local d = _tile.getDistanceTo(ft);
+            sum += d;
+            ++cnt;
+            if (d < minD) { minD = d; nearestFoeLvl = ft.Level; }
+            if (this.isDangerousMeleeEnemy(foe) && d < minMeleeD)
+                minMeleeD = d;
+        }
+        return {
+            Avg = cnt > 0 ? (sum / cnt) : 99.0,
+            Min = minD,
+            MinMelee = minMeleeD,
+            NearestLvl = nearestFoeLvl
+        };
+    },
+
+    // Check whether _tile has at least one walkable adjacent tile within 1 level step (not sealed behind sheer cliffs).
+    function isClimbableElevationTile( _tile )
+    {
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!_tile.hasNextTile(d)) continue;
+            local nt = _tile.getNextTile(d);
+            if ((nt.IsEmpty || nt.IsOccupiedByActor) && ::Math.abs(nt.Level - _tile.Level) <= 1)
+                return true;
+        }
+        return false;
+    },
+
+    // Gen 41: Company-level Round-1 opening terrain planner.
+    // Scans 1-2 hexes ahead and 1-2 hexes behind the initial squad formation to choose coherently between:
+    //   - "SEIZE_FORWARD": claim reachable high ground 1-2 tiles ahead before enemies take it;
+    //   - "FALLBACK_REAR": pull the entire company back 1-2 tiles onto rear high ground (prioritizing archers/casters)
+    //                      when enemy ranged is absent/weaker (or 1-tile ridge step in even-ranged mirrors);
+    //   - "NONE": flat ground or we already hold the elevation advantage.
+    function evaluateOpeningTerrainPlan( _brothers, _enemies, _rangedAdvantage, _playerRanged, _enemyProjectileRanged,
+        _enemyMiasmaPriests, _lightMeleeVolleyRush, _isCrushing )
+    {
+        local nonePlan = {
+            Mode = "NONE",
+            SquadBaseLvl = 0.0,
+            SquadAvgDist = 99.0,
+            FrontAvgDist = 99.0,
+            TargetLvl = 0,
+            MaxFallbackSteps = 0,
+            RearAnchorDist = 99.0,
+            FwdCount = 0,
+            RearCount = 0,
+            FwdTileIDs = {},
+            RearTileIDs = {}
+        };
+        if (_brothers.len() == 0 || _enemies.len() == 0)
+            return nonePlan;
+
+        local lvlSum = 0.0;
+        local avgDistSum = 0.0;
+        local frontAvgDist = 99.0;
+        local hasMeleeBro = false;
+        local hasProjectileRanged = false;
+        local broMetrics = [];
+        foreach (bro in _brothers)
+        {
+            local bt = bro.getTile();
+            local m = this.enemyDistMetricsAt(bt, _enemies);
+            local isProjRng = this.isRangedRole(bro);
+            local isRng = isProjRng || this.isCasterRole(bro);
+            if (isProjRng) hasProjectileRanged = true;
+            if (!isRng)
+            {
+                hasMeleeBro = true;
+                if (m.Avg < frontAvgDist) frontAvgDist = m.Avg;
+            }
+            lvlSum += bt.Level;
+            avgDistSum += m.Avg;
+            broMetrics.push({ Bro = bro, Tile = bt, Metrics = m, IsRanged = isRng, IsProjRanged = isProjRng });
+        }
+        local squadBaseLvl = lvlSum / _brothers.len();
+        local squadAvgDist = avgDistSum / _brothers.len();
+        if (!hasMeleeBro)
+            frontAvgDist = squadAvgDist;
+
+        // Collect deduplicated candidate empty tiles within 1-2 hexes of any brother.
+        local seenTiles = {};
+        local fwdTileIDs = {};
+        local rearTileIDs = {};
+        local fwdScore = 0.0;
+        local rearScore = 0.0;
+        local fwdCount = 0;
+        local rearCount = 0;
+        local rearDist1Count = 0;
+        local rearArcherCount = 0;
+        local fwdMaxLvl = 0;
+        local rearMaxLvl = 0;
+        local rearDistSum = 0.0;
+
+        foreach (bm in broMetrics)
+        {
+            local bt = bm.Tile;
+            local nearTiles = this.tilesInRange(bt, 1, 2);
+            foreach (t in nearTiles)
+            {
+                if (t.ID in seenTiles) continue;
+                seenTiles[t.ID] <- true;
+                if (!t.IsEmpty || t.IsBadTerrain) continue;
+                if (t.Level <= squadBaseLvl + 0.25) continue;
+                if (!this.isClimbableElevationTile(t)) continue;
+
+                // Measure closest brother distance (overall, melee, and ranged) & closest climbable brother elevation.
+                local minBroDist = 99;
+                local minRangedDist = 99;
+                local minBroLvl = 99;
+                local bestBroAvg = squadAvgDist;
+                local bestBroMin = 99;
+                foreach (bm2 in broMetrics)
+                {
+                    local d = bm2.Tile.getDistanceTo(t);
+                    if (d < minBroDist)
+                    {
+                        minBroDist = d;
+                        minBroLvl = bm2.Tile.Level;
+                        bestBroAvg = bm2.Metrics.Avg;
+                        bestBroMin = bm2.Metrics.Min;
+                    }
+                    if (bm2.IsProjRanged && d < minRangedDist)
+                        minRangedDist = d;
+                }
+                if (minBroDist > 2) continue;
+                if (t.Level <= minBroLvl) continue; // Only count tiles that actually elevate a nearby brother!
+                if (minBroDist == 1 && ::Math.abs(t.Level - minBroLvl) > 1) continue;
+
+                local tm = this.enemyDistMetricsAt(t, _enemies);
+                local deltaFwd = bestBroAvg - tm.Avg;
+                local elevGain = t.Level - squadBaseLvl;
+
+                // Forward high ground: 1-2 hexes toward the enemy, reachable before enemies already sit on it.
+                if (deltaFwd > 0.35 && tm.MinMelee >= 3 && tm.Min >= minBroDist + 1)
+                {
+                    fwdTileIDs[t.ID] <- t.Level;
+                    ++fwdCount;
+                    if (t.Level > fwdMaxLvl) fwdMaxLvl = t.Level;
+                    local contestW = (tm.Min <= 8) ? 1.30 : 1.05;
+                    local stepW = (minBroDist == 1) ? 1.15 : 0.90;
+                    fwdScore += elevGain * contestW * stepW;
+                }
+                // Rear high ground: 1-2 hexes behind our line (farther from enemies AND not closer to any flanker).
+                else if (deltaFwd < -0.35 && tm.Min >= bestBroMin)
+                {
+                    rearTileIDs[t.ID] <- t.Level;
+                    ++rearCount;
+                    if (minBroDist == 1) ++rearDist1Count;
+                    if (t.Level > rearMaxLvl) rearMaxLvl = t.Level;
+                    rearDistSum += tm.Avg;
+                    local archerBonus = (minRangedDist <= 2) ? 1.35 : 1.0;
+                    if (minRangedDist <= 2) ++rearArcherCount;
+                    local stepW = (minBroDist == 1) ? 1.15 : 0.90;
+                    rearScore += elevGain * archerBonus * stepW;
+                }
+            }
+        }
+
+        // Eligibility for whole-squad rear fallback:
+        //   - Full 1-2 tile rear fallback when enemy has NO ranged or weaker ranged than us (and no Miasma/Horror priests, not crushing blitz).
+        //   - Tight 1-tile rear ridge step in even-ranged mirrors (e.g. Noble20 hills) ONLY when NO forward ridge exists and >=3 elevated tiles sit 1 step behind us.
+        local canFallbackFull = !_isCrushing && _enemyMiasmaPriests == 0 && !_lightMeleeVolleyRush
+            && (_enemyProjectileRanged <= 0.01 || (_rangedAdvantage && _playerRanged > _enemyProjectileRanged + 0.25));
+        local canFallbackStep1 = !canFallbackFull && !_isCrushing && _enemyMiasmaPriests == 0 && !_lightMeleeVolleyRush
+            && _enemyProjectileRanged < 8.0 && _playerRanged >= _enemyProjectileRanged - 0.5
+            && fwdCount == 0 && rearDist1Count >= 3;
+
+        local smallBand = _brothers.len() <= 6;
+        local hasValidFwd = fwdCount >= (smallBand ? 1 : 2) || (fwdCount >= 1 && fwdMaxLvl >= squadBaseLvl + 1.5);
+        // Require a genuine rear ridge (>=2 elevated tiles) OR a rear elevated perch behind an actual projectile archer (never pull a whole melee squad back for 1 stray bump behind Mentor!).
+        local hasValidRear = (canFallbackFull && (rearCount >= 2 || (hasProjectileRanged && rearArcherCount >= 1)))
+            || canFallbackStep1;
+
+        if (!hasValidFwd && !hasValidRear)
+            return nonePlan;
+
+        local chosenMode = "NONE";
+        if (hasValidFwd && !hasValidRear)
+            chosenMode = "SEIZE_FORWARD";
+        else if (!hasValidFwd && hasValidRear)
+            chosenMode = "FALLBACK_REAR";
+        else
+        {
+            // Both forward and rear ridges exist: prefer seizing forward high ground to deny it to the enemy
+            // unless rear ridge is substantially higher/wider (especially behind our archers).
+            if (fwdScore >= rearScore * 0.85 || fwdMaxLvl > rearMaxLvl)
+                chosenMode = "SEIZE_FORWARD";
+            else
+                chosenMode = "FALLBACK_REAR";
+        }
+
+        return {
+            Mode = chosenMode,
+            SquadBaseLvl = squadBaseLvl,
+            SquadAvgDist = squadAvgDist,
+            FrontAvgDist = frontAvgDist,
+            TargetLvl = chosenMode == "SEIZE_FORWARD" ? fwdMaxLvl : rearMaxLvl,
+            MaxFallbackSteps = canFallbackFull ? 2 : 1,
+            RearAnchorDist = rearCount > 0 ? (rearDistSum / rearCount) : (squadAvgDist + 1.5),
+            FwdCount = fwdCount,
+            RearCount = rearCount,
+            FwdTileIDs = fwdTileIDs,
+            RearTileIDs = rearTileIDs
+        };
+    },
+
+    // Gen 41: Per-brother execution of the Round 1-2 Opening Terrain Plan ("SEIZE_FORWARD" or "FALLBACK_REAR").
+    function findOpeningTerrainTile( _behavior, _actor, _info, _canWait )
+    {
+        if (_info == null || _info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE")
+            return null;
+        if (::Time.getRound() > 2 || _info.EngagedBrothers > 0 || _info.StallBroken)
+            return null;
+        if (_actor.getCurrentProperties().IsRooted)
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        if (_behavior.hasNegativeTileEffect(myTile, _actor))
+            return null;
+
+        local plan = _info.OpeningPlan;
+        local mode = plan.Mode;
+        local isShield = ::BGP.hasShield(_actor);
+        local isCaster = this.isCasterRole(_actor);
+        local isRanged = this.isRangedRole(_actor);
+        local isPolearm = (!isShield && !isCaster && !isRanged && _actor.getIdealRange() >= 2);
+        local role = isShield ? "tank" : (isCaster ? "caster" : (isRanged ? "ranged" : "dps"));
+
+        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        if (mode == "SEIZE_FORWARD")
+        {
+            if (curMetrics.MinMelee <= 2)
+                return null;
+            if ((isRanged || isCaster) && curMetrics.MinMelee <= 3)
+                return null;
+            if (!isRanged && !isCaster && this.findSameTurnStrikePlan(_actor, _info.Enemies) != null)
+                return null;
+        }
+        else
+        {
+            // In FALLBACK_REAR, a slow unengaged frontliner (zoc == 0) whose enemies closed to dist 2
+            // MUST still be allowed to step 1-2 tiles BACK to rejoin the retreating squad (instead of charging forward alone!).
+            if (curMetrics.MinMelee <= 1)
+                return null;
+            if ((isRanged || isCaster) && curMetrics.MinMelee <= 2)
+                return null;
+            if (!isRanged && !isCaster && ::Time.getRound() >= 2 && this.findSameTurnStrikePlan(_actor, _info.Enemies) != null)
+                return null;
+        }
+
+        // If already standing on high ground at or above the target elevation, hold it cleanly!
+        if (mode == "SEIZE_FORWARD" && myTile.Level >= plan.TargetLvl && myTile.Level > plan.SquadBaseLvl + 0.25)
+            return null;
+        if (mode == "FALLBACK_REAR" && myTile.Level >= plan.TargetLvl && myTile.Level > plan.SquadBaseLvl + 0.25
+            && curMetrics.Avg >= plan.SquadAvgDist + 0.35)
+            return null;
+
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        local reserveAP = 0;
+        local reserveFat = 0;
+        if (isShield && (_info.EnemyProjectileRanged >= 3.0 || curMetrics.MinMelee <= 5))
+        {
+            local sw = _actor.getSkills().getSkillByID("actives.shieldwall");
+            if (sw != null && !sw.isHidden() && sw.isUsable())
+            {
+                reserveAP = sw.getActionPointCost();
+                reserveFat = sw.getFatigueCost();
+            }
+        }
+        local maxMoveAP = ::Math.min(ap - reserveAP, isCaster ? 5 : 6);
+        // If an archer already has a live shot from myTile, still allow a 1-tile hill climb that keeps enough AP to shoot!
+        if (isRanged && maxMoveAP > 3)
+        {
+            local cheapestShot = 99;
+            foreach (s in _actor.getSkills().m.Skills)
+            {
+                if (!s.isAttack() || !s.isRanged() || s.isHidden() || !s.isUsable() || !s.isAffordable()) continue;
+                local sc = s.getActionPointCost();
+                if (sc < cheapestShot) cheapestShot = sc;
+            }
+            if (cheapestShot < 99 && ap - cheapestShot >= 3)
+                maxMoveAP = ::Math.min(maxMoveAP, ap - cheapestShot);
+        }
+        if (maxMoveAP < 2)
+            return null;
+
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local maxSteps = (mode == "FALLBACK_REAR") ? plan.MaxFallbackSteps : 2;
+        if (maxMoveAP < 4) maxSteps = 1;
+        local candidates = this.tilesInRange(myTile, 1, maxSteps);
+
+        // Precompute whether any brother already climbed onto elevated ground (for frontline bridging in SEIZE_FORWARD)
+        // and whether an unacted 1-tile frontliner stands near the hill (so 2-tile polearms don't steal front-lip tiles).
+        local elevatedAllies = [];
+        local unactedFrontliners = [];
+        local unactedRearAllyBlocking = false;
+        local curAdjElevatedAlly = false;
+        foreach (bro in _info.Brothers)
+        {
+            if (bro.getID() == _actor.getID()) continue;
+            local bt = bro.getTile();
+            local bd = myTile.getDistanceTo(bt);
+            local broRng = this.isRangedRole(bro) || this.isCasterRole(bro);
+            if (bt.Level > plan.SquadBaseLvl + 0.25)
+            {
+                local eaAdj = 0;
+                for (local d = 0; d < 6; ++d)
+                {
+                    if (!bt.hasNextTile(d)) continue;
+                    local nt = bt.getNextTile(d);
+                    if (nt.IsOccupiedByActor && nt.getEntity().isAlive() && nt.getEntity().isAlliedWith(_actor))
+                        ++eaAdj;
+                }
+                elevatedAllies.push({ Bro = bro, Tile = bt, IsRanged = broRng, AdjAllies = eaAdj });
+                if (bd <= 1) curAdjElevatedAlly = true;
+            }
+            if (!broRng && !bro.isTurnDone() && (::BGP.hasShield(bro) || bro.getIdealRange() <= 1))
+                unactedFrontliners.push(bt);
+            if (mode == "FALLBACK_REAR" && !bro.isTurnDone() && bd <= 2)
+            {
+                local bm = this.enemyDistMetricsAt(bt, _info.Enemies);
+                if (bm.Avg > curMetrics.Avg + 0.35)
+                    unactedRearAllyBlocking = true;
+            }
+        }
+
+        // Check if any enemy polearm is within 3 tiles (to prevent unshielded melee stepping into R1-R2 polearm range).
+        local hasEnemyPolearmNear = false;
+        foreach (foe in _info.Enemies)
+        {
+            if (this.isDangerousMeleeEnemy(foe) && foe.getIdealRange() >= 2 && myTile.getDistanceTo(foe.getTile()) <= 5)
+            {
+                hasEnemyPolearmNear = true;
+                break;
+            }
+        }
+
+        local bestTile = null;
+        local bestScore = 0.0;
+        local bestClimbs = false;
+        local broCount = _info.Brothers.len();
+
+        foreach (dest in candidates)
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID || dest.IsBadTerrain) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+
+            local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
+            local deltaFwd = curMetrics.Avg - dm.Avg;
+            local climbs = dest.Level > myTile.Level;
+
+            // Count ALL allied brothers nearby (works for tiny 3-bro early-game bands as well as 20-bro armies!).
+            local nearAny2 = 0;
+            local nearAny3 = 0;
+            local adjAllies = 0;
+            local adjElevated = 0;
+            local adjIsolatedElevated = 0;
+            local adjElevatedBackliner = 0;
+            local openExits = 0;
+            for (local d = 0; d < 6; ++d)
+            {
+                if (!dest.hasNextTile(d)) continue;
+                local nt = dest.getNextTile(d);
+                if (nt.IsEmpty && ::Math.abs(nt.Level - dest.Level) <= 1) ++openExits;
+                if (nt.IsOccupiedByActor && ::Math.abs(nt.Level - dest.Level) <= 1)
+                {
+                    local occ = nt.getEntity();
+                    if (occ.getID() != _actor.getID() && occ.isAlive() && occ.isAlliedWith(_actor))
+                        ++adjAllies;
+                }
+            }
+            foreach (bro in _info.Brothers)
+            {
+                if (bro.getID() == _actor.getID()) continue;
+                local bd = dest.getDistanceTo(bro.getTile());
+                if (bd <= 2) ++nearAny2;
+                if (bd <= 3) ++nearAny3;
+            }
+            foreach (ea in elevatedAllies)
+            {
+                local ed = dest.getDistanceTo(ea.Tile);
+                if (ed <= 1)
+                {
+                    ++adjElevated;
+                    if (ea.AdjAllies == 0) ++adjIsolatedElevated;
+                    if (ea.IsRanged) ++adjElevatedBackliner;
+                }
+            }
+            if ((isRanged || isCaster) && openExits == 0) continue;
+
+            if (mode == "SEIZE_FORWARD")
+            {
+                // Safety: never walk into enemy melee strike range or uphill traps during opening ridge grab.
+                if (isRanged || isCaster)
+                {
+                    if (!climbs) continue;
+                    if (dm.MinMelee < 5) continue;
+                    if (dm.Avg < plan.FrontAvgDist - 0.10) continue; // Archers/Mentor never step AHEAD of our melee line!
+                }
+                else if (isShield)
+                {
+                    if (dm.MinMelee < 3) continue;
+                }
+                else
+                {
+                    local minSafeD = (climbs && dest.Level > dm.NearestLvl && !hasEnemyPolearmNear) ? 3 : 4;
+                    if (dm.MinMelee < minSafeD) continue;
+                    if (isPolearm && dm.Avg < plan.FrontAvgDist - 0.15)
+                    {
+                        // Yield front-lip hill tiles to any unacted 1-tile frontliner within 2 tiles of dest so Row-2 polearms stay behind Row 1!
+                        local frontClaim = false;
+                        foreach (ft in unactedFrontliners)
+                            if (ft.getDistanceTo(dest) <= 2) { frontClaim = true; break; }
+                        if (frontClaim) continue;
+                    }
+                }
+                local upTrap = this.isUphillMeleeTrap(dest, _actor, _info);
+                if (upTrap.IsTrap || upTrap.PolearmTrap) continue;
+
+                // Must either directly climb onto high ground OR (sturdy melee only) bridge up 1 tile to support an ISOLATED elevated climber!
+                local isBridge = (!isRanged && !isCaster && !climbs && !curAdjElevatedAlly
+                    && (isShield || !this.isFragileMelee(_actor))
+                    && dest.Level >= myTile.Level && deltaFwd > 0.35 && adjIsolatedElevated >= 1 && plan.FwdCount >= 2);
+                if (!climbs && !isBridge) continue;
+                if (climbs && deltaFwd < -0.50 && !isRanged && !isCaster) continue; // Don't retreat when plan is SEIZE_FORWARD.
+                if (broCount > 2 && nearAny2 == 0) continue;
+
+                if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+                local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+                if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxSteps || cost.ActionPointsRequired > maxMoveAP)
+                    continue;
+                if (isShield && reserveFat > 0 && (availFat - cost.FatigueRequired) < reserveFat)
+                    continue;
+
+                local sc = 0.0;
+                if (climbs)
+                {
+                    sc = (dest.Level - myTile.Level) * 34.0
+                        + ((dest.ID in plan.FwdTileIDs) ? 16.0 : 4.0)
+                        + ::Math.min(2, adjAllies) * 7.0
+                        + ::Math.min(2, adjElevated) * 6.0
+                        + (deltaFwd > 0.35 ? 8.0 : 0.0)
+                        + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role) * 0.45
+                        - cost.ActionPointsRequired * 0.8;
+                }
+                else
+                {
+                    // Cohesion bridge: step up 1 tile to anchor flank beside an ally who climbed onto the ridge.
+                    sc = 14.0 + ::Math.min(2, adjElevated) * 10.0 + ::Math.min(2, adjAllies) * 6.0
+                        + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role) * 0.35
+                        - cost.ActionPointsRequired * 1.0;
+                }
+                if (sc > bestScore) { bestScore = sc; bestTile = dest; bestClimbs = climbs; }
+            }
+            else if (mode == "FALLBACK_REAR")
+            {
+                // Never step DOWN off high ground or step toward the enemy during rear fallback.
+                if (dest.Level < myTile.Level) continue;
+                if (deltaFwd > -0.30 && !climbs) continue;
+                if (dm.Min < curMetrics.Min) continue; // Never back up into a flanker!
+                // Cap retreat depth to 1-2 tiles behind initial squad line so company never runs to map edge.
+                if (dm.Avg > plan.SquadAvgDist + plan.MaxFallbackSteps + 0.85 && !climbs) continue;
+                if (broCount > 2 && ((isRanged || isCaster) ? (nearAny3 == 0) : (nearAny2 == 0))) continue;
+
+                if (isRanged || isCaster)
+                {
+                    // Archers/Casters strongly prioritize climbing onto the rear ridge (or shifting 1 step back with the squad).
+                    if (!climbs && myTile.Level > plan.SquadBaseLvl + 0.25) continue;
+                }
+                else
+                {
+                    // Melee/Shields step back onto the rear high ground OR onto the cohesive front lip screening elevated archers!
+                    if (curMetrics.Avg >= plan.RearAnchorDist - 0.15 && !climbs) continue;
+                }
+
+                if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+                local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+                if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxSteps || cost.ActionPointsRequired > maxMoveAP)
+                    continue;
+                if (isShield && reserveFat > 0 && (availFat - cost.FatigueRequired) < reserveFat)
+                    continue;
+
+                local sc = 0.0;
+                if (climbs)
+                {
+                    sc = (dest.Level - myTile.Level) * 36.0
+                        + ((dest.ID in plan.RearTileIDs) ? 14.0 : 6.0)
+                        + ::Math.min(2, adjAllies) * 6.0
+                        + ::Math.min(2, adjElevated) * 6.0
+                        + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role) * 0.45
+                        - cost.ActionPointsRequired * 0.7;
+                    if (isRanged || isCaster)
+                        sc += 12.0 + ::Math.min(2, openExits) * 2.5;
+                    else
+                        sc += ::Math.min(2, adjElevatedBackliner) * 8.0;
+                }
+                else
+                {
+                    // Cohesive line shift back to match rear ridge (keeps frontliners screening elevated archers instead of stranded downhill!).
+                    local backDist = dm.Avg - curMetrics.Avg;
+                    sc = 14.0 + ::Math.minf(2.0, backDist) * 7.0
+                        + ::Math.min(2, adjElevatedBackliner) * 12.0
+                        + ::Math.min(2, adjElevated) * 8.0
+                        + ::Math.min(2, adjAllies) * 6.5
+                        + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role) * 0.35
+                        - cost.ActionPointsRequired * 0.9;
+                }
+                if (sc > bestScore) { bestScore = sc; bestTile = dest; bestClimbs = climbs; }
+            }
+        }
+
+        if (bestTile != null)
+            return { Tile = bestTile, WaitForRear = false, Climbs = bestClimbs, Score = bestClimbs ? 680.0 : 590.0 };
+
+        // In FALLBACK_REAR, if a fast Row-1 melee bro is temporarily blocked by an unacted Row-2 ally behind them,
+        // wait in Phase 1 so Row 2 vacates onto the rear hill first, then step back cleanly in Phase 2!
+        if (mode == "FALLBACK_REAR" && !isRanged && !isCaster && _canWait && ap >= 4
+            && unactedRearAllyBlocking && myTile.Level <= plan.SquadBaseLvl + 0.25)
+        {
+            return { Tile = null, WaitForRear = true, Climbs = false, Score = 565.0 };
+        }
+        return null;
+    },
+
     // Proactive terrain repositioning when holding/waiting (climb high ground within 1-2 tiles, leave Swamp/bad terrain,
     // or anchor beside chokepoints/shieldbearers instead of sitting idle on poor ground).
     function findTacticalTerrainTile( _behavior, _actor, _info )
@@ -2831,7 +3386,8 @@ local F = A.Frontline <- {
         local isRanged = this.isRangedRole(_actor);
         local role = isShield ? "tank" : (isCaster ? "caster" : (isRanged ? "ranged" : "dps"));
         local curDist = this.nearestDangerousMeleeDist(_actor, _info.Enemies);
-        if (curDist > 8 || curDist <= 1)
+        local maxCheckDist = ::Time.getRound() <= 2 ? 14 : 8;
+        if (curDist > maxCheckDist || curDist <= 1)
             return null;
         if (isCaster && curDist <= 3)
             return null; // Backline kite handles close threats for Mentor.
@@ -2844,7 +3400,7 @@ local F = A.Frontline <- {
         local ap = _actor.getActionPoints();
         local availFat = _actor.getFatigueMax() - _actor.getFatigue();
         local reserveAP = 0;
-        if (isShield)
+        if (isShield && (_info.EnemyProjectileRanged >= 3.0 || curDist <= 5))
         {
             local sw = _actor.getSkills().getSkillByID("actives.shieldwall");
             if (sw != null && !sw.isHidden() && sw.isUsable())
@@ -2874,6 +3430,7 @@ local F = A.Frontline <- {
         local bestTile = null;
         local bestGain = 10.0; // Require clear meaningful terrain improvement (e.g. +1 elevation or leaving bad terrain).
         local bestHighPriority = false;
+        local broCount = _info.Brothers.len();
 
         foreach (dest in candidates)
         {
@@ -2891,8 +3448,17 @@ local F = A.Frontline <- {
             if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.ActionPointsRequired > maxMoveAP) continue;
 
             local exp = this.evaluateTileExposure(_actor, dest, _info);
-            if (exp.NearAllies2 == 0) continue; // Stay connected to the company line!
-            if (isCaster && exp.NearAllies2 < 2) continue;
+            local nearAny2 = exp.NearAllies2;
+            if (nearAny2 == 0 && broCount > 1)
+            {
+                foreach (bro in _info.Brothers)
+                {
+                    if (bro.getID() != _actor.getID() && dest.getDistanceTo(bro.getTile()) <= 2)
+                        ++nearAny2;
+                }
+            }
+            if (broCount > 2 && nearAny2 == 0) continue; // Stay connected to the company line!
+            if (isCaster && broCount >= 4 && nearAny2 < 2) continue;
             local highPriority = (dest.Level > myTile.Level) || (myTile.IsBadTerrain && !dest.IsBadTerrain);
             if (isCaster && !highPriority) continue;
             local destScore = this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role);
@@ -3964,14 +4530,29 @@ local F = A.Frontline <- {
         // Never walk away and cancel an active Shieldwall or Spearwall raised this turn.
         if (_actor.getSkills().hasSkill("effects.shieldwall") || _actor.getSkills().hasSkill("effects.spearwall"))
             return true;
-        // After executing a cohesive R1-R2 formation step or uphill-bait stand-off step, do not let vanilla EngageMelee spend leftover AP scattering!
+        // After executing a cohesive R1-R2 formation step, uphill-bait stand-off, or opening high-ground move,
+        // do not let vanilla EngageMelee spend leftover AP walking back off the hill or scattering!
         local fl = _agent != null ? _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
-        if (fl != null && (("CohesiveMovedRound" in fl.m) && fl.m.CohesiveMovedRound == ::Time.getRound()
-            || ("UphillBaitRound" in fl.m) && fl.m.UphillBaitRound == ::Time.getRound()))
+        local curRound = ::Time.getRound();
+        if (fl != null && (("CohesiveMovedRound" in fl.m) && fl.m.CohesiveMovedRound == curRound
+            || ("UphillBaitRound" in fl.m) && fl.m.UphillBaitRound == curRound
+            || ("OpeningMovedRound" in fl.m) && fl.m.OpeningMovedRound == curRound
+            || (curRound <= 2 && ("TerrainMovedRound" in fl.m) && fl.m.TerrainMovedRound == curRound)))
             return true;
         local decision = this.shouldActorHold(_actor, _agent);
         if (decision.Hold)
             return true;
+        // Hold our claimed Round 1-2 ridge/rear-fallback position until contact or a same-turn strike is available.
+        local oPlan = decision.Info.OpeningPlan;
+        if (curRound <= 2 && oPlan != null && oPlan.Mode != "NONE"
+            && decision.Info.EngagedBrothers == 0 && !decision.Info.StallBroken
+            && !decision.Info.LightMeleeVolleyRush && decision.Info.EnemyMiasmaPriests == 0
+            && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0
+            && this.findSameTurnStrikePlan(_actor, decision.Info.Enemies) == null)
+        {
+            if (oPlan.Mode == "FALLBACK_REAR" || _actor.getTile().Level > oPlan.SquadBaseLvl + 0.25)
+                return true;
+        }
         // Suppress EngageMelee when Initiative/turn-order tactical Wait wants to hold Phase 1 for surround, first-strike, or uphill lure!
         local waitPlan = this.evaluateTacticalWait(_actor, decision.Info, _agent);
         if (waitPlan != null && waitPlan.SuppressMove)
@@ -4065,6 +4646,16 @@ local F = A.Frontline <- {
         }
         else if (this.isRangedRole(_actor) && _targetTile.ID != myTile.ID)
         {
+            // Gen 41: Never let EngageRanged walk an archer back down off a hill they just claimed on Round 1-2!
+            local flR = _agent != null ? _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
+            local curRoundR = ::Time.getRound();
+            if (flR != null && (("OpeningMovedRound" in flR.m) && flR.m.OpeningMovedRound == curRoundR
+                || (curRoundR <= 2 && ("TerrainMovedRound" in flR.m) && flR.m.TerrainMovedRound == curRoundR)))
+                return true;
+            local oPlanR = decision.Info.OpeningPlan;
+            if (curRoundR <= 2 && oPlanR != null && oPlanR.Mode != "NONE"
+                && myTile.Level > oPlanR.SquadBaseLvl + 0.25 && _targetTile.Level < myTile.Level)
+                return true;
             // Suppress premature forward stepping when ranged tactical Wait wants slower Phase-1 enemies to step into range first.
             local rWait = this.evaluateTacticalWait(_actor, decision.Info, _agent);
             if (rWait != null && rWait.SuppressMove)

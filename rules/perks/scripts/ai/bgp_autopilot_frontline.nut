@@ -11,6 +11,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         BlockedRound = -1,
         BashedRound = -1,
         TerrainMovedRound = -1,
+        OpeningMovedRound = -1,
+        OpeningSettled = false,
         CohesiveMovedRound = -1,
         UphillBaitRound = -1,
         KitedRound = -1,
@@ -89,6 +91,53 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local isCaster = F.isCasterRole(_entity);
         local canWait = ::Tactical.TurnSequenceBar.canEntityWait(_entity);
         local tacticalWait = canWait ? F.evaluateTacticalWait(_entity, info, agent) : null;
+
+        // 0b. Gen 41 Cohesive R1-R2 Opening Terrain Positioning (SEIZE_FORWARD / FALLBACK_REAR)
+        // plus high-priority R1-R2 terrain fixes (escaping Swamp / seizing adjacent high ground) BEFORE Hold-line Wait!
+        if (!inZoC && !_entity.getCurrentProperties().IsRooted
+            && ::Time.getRound() <= 2 && info.EngagedBrothers == 0 && !info.StallBroken
+            && !_entity.getSkills().hasSkill("effects.shieldwall")
+            && !_entity.getSkills().hasSkill("effects.spearwall")
+            && !this.hasNegativeTileEffect(myTile, _entity)
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            if (!this.m.OpeningSettled && this.m.OpeningMovedRound != ::Time.getRound()
+                && info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE")
+            {
+                local openPlan = F.findOpeningTerrainTile(this, _entity, info, canWait);
+                if (openPlan != null)
+                {
+                    if (openPlan.WaitForRear)
+                    {
+                        this.m.Mode = "wait";
+                        return openPlan.Score;
+                    }
+                    if (openPlan.Tile != null && openPlan.Tile.ID != myTile.ID)
+                    {
+                        this.m.Mode = "opening_terrain";
+                        this.m.TargetTile = openPlan.Tile;
+                        return openPlan.Score;
+                    }
+                }
+            }
+            // When OpeningPlan == NONE (e.g. Swamp start or isolated side hill while holding line), or when standing in bad terrain,
+            // allow high-priority R1-R2 terrain fixes BEFORE decision.Hold freezes the brother in place!
+            // Never run generic terrain_anchor when an active OpeningPlan (SEIZE_FORWARD / FALLBACK_REAR) is coordinating the squad.
+            local planActive = (info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE");
+            if (decision.Hold && info.EnemyUrgentCasters == 0 && this.m.TerrainMovedRound != ::Time.getRound()
+                && (!planActive || myTile.IsBadTerrain))
+            {
+                local holdTerrain = F.findTacticalTerrainTile(this, _entity, info);
+                if (holdTerrain != null && holdTerrain.HighPriority && holdTerrain.Tile.ID != myTile.ID
+                    && (!planActive || (myTile.IsBadTerrain && !holdTerrain.Tile.IsBadTerrain)))
+                {
+                    this.m.Mode = "terrain_anchor";
+                    this.m.TargetTile = holdTerrain.Tile;
+                    return 545.0;
+                }
+            }
+        }
 
         // 1. Hold-line phase-1 Wait: hold formation when enemy has no or weaker ranged firepower.
         if (decision.Hold && !inZoC)
@@ -610,6 +659,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local terrainPlan = null;
         if (!inZoC && !_entity.getCurrentProperties().IsRooted
             && info.EnemyUrgentCasters == 0 && ::Time.getRound() < 10
+            && !(::Time.getRound() <= 2 && info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE" && !myTile.IsBadTerrain)
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
             && this.m.BlockedRound != ::Time.getRound()
@@ -1059,7 +1109,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2")
+        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2")
         {
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
@@ -1092,6 +1142,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.MovedTileID = _entity.getTile().ID;
                 if (this.m.Mode == "terrain_anchor")
                     this.m.TerrainMovedRound = ::Time.getRound();
+                else if (this.m.Mode == "opening_terrain")
+                    this.m.OpeningMovedRound = ::Time.getRound();
                 else if (this.m.Mode == "cohesive_advance")
                     this.m.CohesiveMovedRound = ::Time.getRound();
                 else if (this.m.Mode == "uphill_bait")
@@ -1112,7 +1164,15 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 {
                     this.m.IsMoving = false;
                     if (_entity.getTile().ID == this.m.MovedTileID)
+                    {
                         this.m.BlockedRound = ::Time.getRound();
+                        if (this.m.Mode == "opening_terrain")
+                            this.m.OpeningMovedRound = -1;
+                    }
+                    else if (this.m.Mode == "opening_terrain")
+                    {
+                        this.m.OpeningSettled = true;
+                    }
                     this.m.Mode = null;
                     this.m.TargetTile = null;
                     return true;
