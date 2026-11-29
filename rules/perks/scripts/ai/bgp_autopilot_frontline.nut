@@ -71,6 +71,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         local F = ::BGP.Autopilot.Frontline;
         local agent = this.getAgent();
+        local barTag = "" + ::Tactical.TurnSequenceBar;
+        if (!("BGP_ParityBarTag" in _entity.m) || _entity.m.BGP_ParityBarTag != barTag)
+        {
+            _entity.m.BGP_ParityBarTag <- barTag;
+            F.applyRoleAndBagParity(_entity, agent, false);
+        }
         local decision = F.shouldActorHold(_entity, agent);
         local info = decision.Info;
         if (info.Enemies.len() == 0)
@@ -345,6 +351,19 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
+        // 2d-0. Restore primary ranged weapon from bag once out of ZoC and safe (after backline_kite already cleared dist <= 2 threats!),
+        // preventing Vanilla SwitchToRanged (`isOpponentTooClose` + `EngageMelee=0`) from stranding archers with a 1H backup sword!
+        if (isRanged && !inZoC && !_entity.isArmedWithRangedWeapon() && !agent.getIntentions().IsChangingWeapons)
+        {
+            local restoreRng = F.findReequipMainWeapon(_entity, info, true);
+            if (restoreRng != null)
+            {
+                this.m.Mode = "reequip_main";
+                this.m.WeaponToEquip = restoreRng;
+                return 795.0;
+            }
+        }
+
         // 2d-1b. Late-battle Out-of-Ammo Melee Join: when a ranged brother has 0 ranged ammo left anywhere
         // and enemies are wounded/routing/late-battle, swap to backup melee weapon and join the surround!
         if (isRanged && !inZoC && _entity.isArmedWithRangedWeapon() && F.shouldOutOfAmmoJoinMelee(_entity, info))
@@ -398,7 +417,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             local availFat = _entity.getFatigueMax() - _entity.getFatigue();
             if (takeAim != null && shoot != null && !takeAim.isHidden() && takeAim.isUsable() && takeAim.isAffordable()
                 && !shoot.isHidden() && shoot.isUsable() && shoot.isAffordable()
-                && availFat >= takeAim.getFatigueCost() + shoot.getFatigueCost() + 26)
+                && availFat >= takeAim.getFatigueCost() + shoot.getFatigueCost() + 38)
             {
                 local needAim = false;
                 local maxRng = shoot.getMaxRange();
@@ -437,13 +456,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 3. Shieldbearer vanguard intercept (prioritizes pinning enemy elites and screening Mentor/fragiles)
-        // arbitrated cleanly against early Spearwall.
+        // 3. Shieldbearer urgent Mentor/backline peel intercept ONLY (routine frontline engagement uses Vanilla+Reforged `ai_engage_melee`!).
         local interceptPlan = null;
         if (isShield && !inZoC && !_entity.getCurrentProperties().IsRooted
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
-            && this.m.BlockedRound != ::Time.getRound())
+            && this.m.BlockedRound != ::Time.getRound()
+            && F.hasBacklineBreach(info))
         {
             interceptPlan = F.findShieldInterceptTile(this, _entity, info);
         }
@@ -472,13 +491,6 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     return 870.0;
                 }
             }
-        }
-
-        if (interceptPlan != null && interceptPlan.Tile.ID != myTile.ID && interceptPlan.Tile.ID != this.m.MovedTileID)
-        {
-            this.m.Mode = "vanguard_move";
-            this.m.TargetTile = interceptPlan.Tile;
-            return 850.0;
         }
 
         // 3b. Uphill-bait stand-off & Initiative-aware Shieldbearer Wait:
@@ -784,39 +796,27 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 5. Dynamic safe melee routing for unshielded 1-tile DPS: prefer flanking weaker/pinned enemies with allies,
-        // and Wait rather than diving solo into snow/surrounds with zero attacks left.
-        if (!isShield && !isRanged && !isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted)
+        // 5. Urgent Chief Mentor peel & HoldLine same-turn strike (all routine melee/polearm flanking uses Vanilla+Reforged `ai_engage_melee` + `autopilot_step_n_hit`!).
+        if (!isShield && !isRanged && !isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted
+            && this.m.BlockedRound != ::Time.getRound() && this.m.MovedTileID == -1)
         {
-            local chkAtk = F.cheapestMeleeSkill(_entity);
-            if (this.m.BlockedRound != ::Time.getRound() && this.m.MovedTileID == -1)
+            if (F.hasBacklineBreach(info))
             {
                 local smartPlan = F.findSmartDpsMeleeTile(this, _entity, info);
-                if (smartPlan != null && smartPlan.Tile != null && smartPlan.Tile.ID != myTile.ID)
+                if (smartPlan != null && smartPlan.ChiefPeel && smartPlan.Tile != null && smartPlan.Tile.ID != myTile.ID)
                 {
                     this.m.Mode = "dynamic_melee_move";
                     this.m.TargetTile = smartPlan.Tile;
-                    return smartPlan.ChiefPeel ? 780.0 : 520.0;
-                }
-                if (info.HoldLine && decision.StrikePlan != null
-                    && decision.StrikePlan.Tile != null && decision.StrikePlan.Tile.ID != myTile.ID
-                    && !F.isSuicidalDiveV2(_entity, decision.StrikePlan.Tile, info, decision.StrikePlan.APAfter, decision.StrikePlan.EffAP))
-                {
-                    this.m.Mode = "step_attack";
-                    this.m.TargetTile = decision.StrikePlan.Tile;
-                    return 320.0;
+                    return 780.0;
                 }
             }
-            // Only true low-MDef 1H fragile DPS wait when facing non-caster, non-charger, non-ranged melee waves
-            // (never freeze 2H heavy frontliners, polearms, or assaults vs Ancient Priests / Necromancers / charging Orcs!).
-            if (canWait && F.isFragileMelee(_entity) && _entity.getCurrentProperties().getMeleeDefense() < 18
-                && _entity.getActionPoints() >= 4 && ::Time.getRound() < 12
-                && info.EnemyProjectileRanged < 3.0 && info.EnemyUrgentCasters == 0 && info.EnemyChargers < 3
-                && (chkAtk == null || (chkAtk.getMaxRange() <= 1 && chkAtk.getActionPointCost() <= 4 && !F.hasAdjacentTarget(_entity, chkAtk, info.Enemies)))
-                && F.nearestDangerousMeleeDist(_entity, info.Enemies) <= 5)
+            if (info.HoldLine && decision.StrikePlan != null
+                && decision.StrikePlan.Tile != null && decision.StrikePlan.Tile.ID != myTile.ID
+                && !F.isSuicidalDiveV2(_entity, decision.StrikePlan.Tile, info, decision.StrikePlan.APAfter, decision.StrikePlan.EffAP))
             {
-                this.m.Mode = "wait";
-                return 480.0;
+                this.m.Mode = "step_attack";
+                this.m.TargetTile = decision.StrikePlan.Tile;
+                return 320.0;
             }
         }
 
@@ -1070,7 +1070,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (curMain != null) swapList.push(curMain);
                 if (needDropOff) swapList.push(curOff);
                 swapList.push(w);
-                if (items.isActionAffordable(swapList) && (!needDropOff || ::BGP.Autopilot.Frontline.emptyBagSlots(items) > 0))
+                if (items.isActionAffordable(swapList) && (curMain == null || !needDropOff || ::BGP.Autopilot.Frontline.emptyBagSlots(items) > 0))
                 {
                     items.removeFromBag(w);
                     if (curMain != null)

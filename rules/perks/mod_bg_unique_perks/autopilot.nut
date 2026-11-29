@@ -1301,9 +1301,13 @@ local F = A.Frontline <- {
         // Only long-range AoE/CC punishers (Ancient Priests with Miasma/Horror) force immediate Round-1/2 charges;
         // enemy Necromancers behind slow Zombies do NOT force our melee brothers to charge into Zombies and gift first strike!
         local casterPush = (enemyMiasmaPriests > 0);
-        local holdLine = rangedAdvantage && enemyChargers < 3 && !casterPush && !state.StallBroken && !state.MeleeJoined && activeEnemies > 0;
         local noEnemyRanged = (enemyProjectileRanged <= 0.01 && enemyMiasmaPriests == 0 && enemyChargers < 3
             && !state.StallBroken && !::Tactical.Entities.isEnemyRetreating() && activeEnemies > 0);
+        // Gen 52 (Headless-verified): Never freeze our army in multi-round HoldLine when the enemy ALSO fields projectile shooters
+        // (e.g. Noble20 Arbalesters)! HoldLine applies past Round 1 ONLY against pure melee-only camps (`noEnemyRanged`),
+        // or on Round 1 before contact so Phase 1 coordinates cleanly.
+        local holdLine = (noEnemyRanged || (round == 1 && rangedAdvantage))
+            && enemyChargers < 3 && !casterPush && !state.StallBroken && !state.MeleeJoined && activeEnemies > 0;
         // Distinguish pure light-melee archer swarms (e.g. Goblins: rush to silence bows) from hybrid heavy-ranged + elite-melee armies
         // (e.g. Nomads with Executioners/Desert Devils, Noble/Southern armies: advance cohesively behind Shieldwalls instead of scatter-sprinting!).
         local lightMeleeVolleyRush = (enemyProjectileRanged >= 10.0 && enemyStrongMelee <= 4);
@@ -2238,14 +2242,9 @@ local F = A.Frontline <- {
 
     function hasUnactedShieldAlly( _actor, _info )
     {
-        // Yield Round 1 Phase 1 (and Round 2 Phase 1 while frontline hasn't engaged yet or actor is fragile)
-        // to nearby unacted shieldbearers or our unacted summoner Mentor so heavy BF tanks & undead summons take the frontline first!
-        // Note: do NOT filter by ally.getInitiative() >= 40 — heavy Battle Forged shield tanks have Initiative ~15-30 and STILL act
-        // in Phase 1 before any Waiting brother resumes in Phase 2!
-        local rnd = ::Time.getRound();
-        if (rnd > 2)
-            return false;
-        if (_info.EngagedBrothers > 0)
+        // Gen 52: Restrict Phase-1 opener yield strictly to Round 1 when our summoner Mentor still has Round-1 summons/Lich
+        // to deploy first (never freeze Round 2+ Billmen/Greatswords behind unacted shieldbearers!).
+        if (::Time.getRound() != 1 || _info.EngagedBrothers > 0)
             return false;
         local myTile = _actor.getTile();
         foreach (foe in _info.Enemies)
@@ -2255,33 +2254,17 @@ local F = A.Frontline <- {
         }
         foreach (ally in _info.Brothers)
         {
-            if (ally.getID() == _actor.getID())
+            if (ally.getID() == _actor.getID() || ally.isTurnDone() || ally.getActionPoints() < 4)
                 continue;
-            if (ally.isTurnDone() || ally.getActionPoints() < 4)
-                continue;
-            if (ally.getMoraleState() == ::Const.MoraleState.Fleeing || ally.getCurrentProperties().IsStunned
-                || ally.getCurrentProperties().IsRooted)
-                continue;
-            local dist = ally.getTile().getDistanceTo(myTile);
-            if (::BGP.hasShield(ally) && dist <= 6
-                && ally.getTile().getZoneOfControlCountOtherThan(ally.getAlliedFactions()) == 0)
-                return true;
-            // All non-shield melee bros yield Round 1 Phase 1 to our unacted summoner Mentor so Lich King + Skeleton deploy first.
-            if (rnd == 1 && this.isCasterRole(ally) && dist <= 6)
+            if (this.isCasterRole(ally) && ally.getTile().getDistanceTo(myTile) <= 6)
             {
                 local sk = ally.getSkills();
-                local hasOpener = false;
                 foreach (sid in ["actives.unleash_companion", "actives.pale_summon_skeleton", "actives.pale_summon_zombie"])
                 {
                     local s = sk.getSkillByID(sid);
                     if (s != null && !s.isHidden() && s.isUsable() && s.isAffordable())
-                    {
-                        hasOpener = true;
-                        break;
-                    }
+                        return true;
                 }
-                if (hasOpener)
-                    return true;
             }
         }
         return false;
@@ -2943,12 +2926,13 @@ local F = A.Frontline <- {
         local isRanged = this.isRangedRole(_actor);
         local rnd = ::Time.getRound();
 
-        // --- Mode 5: Fast Ranged waiting when NO active enemy is inside weapon firing range yet ---
+        // --- Mode 5: Round 1 Phase 1 Ranged waiting when NO active enemy is inside weapon firing range yet ---
+        // Gen 52 (`ranged_hold_fire_lane = 0.0`, `r1_even_wait = 1.0`): Wait ONLY on Round 1 Phase 1!
+        // From Phase 2 of Round 1 and Round 2+, let Vanilla `ai_engage_ranged` step forward into Crossbow/Bow range and shoot!
         if (isRanged)
         {
-            if (inZoC || tb.Phase1Enemies.len() == 0)
+            if (rnd != 1 || inZoC || tb.Phase1Enemies.len() == 0)
                 return null;
-            // Never delay kiting away from close threats.
             if (this.nearestLiveBacklineThreatDist(_actor, _info.Enemies) <= 3)
                 return null;
             local hasAnyTargetInRange = false;
@@ -2975,28 +2959,23 @@ local F = A.Frontline <- {
             return null;
         }
 
-        // --- Mode 1: Unshielded melee yields opening Phase 1 to unacted Shieldbearers / R1 Mentor summoner ---
-        if (!isShield && !inZoC && rnd <= 3 && tb.Phase1ShieldAllies > 0
-            && (_info.EngagedBrothers == 0 || rnd == 1))
+        // --- Mode 1: Round 1 Phase 1 Coordinated Opener Wait (`r1_even_wait = 1.0`) ---
+        if (!isShield && !inZoC && rnd == 1 && _info.EngagedBrothers == 0 && _info.EnemyMiasmaPriests == 0)
         {
             local enemyDist2 = false;
             foreach (foe in _info.Enemies)
                 if (myTile.getDistanceTo(foe.getTile()) <= 2) { enemyDist2 = true; break; }
-            if (!enemyDist2)
+            if (!enemyDist2 && (_info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE"))
                 return { Reason = "wait_tank_opener", Score = 510.0, SuppressMove = true, SuppressAttack = false };
         }
 
-        // --- Mode 2: Initiative & Uphill Bait Wait (let slower/uphill enemy melee move first -> Phase 2 counter-strike + next-round double turn!) ---
+        // --- Mode 2: Uphill & Pure-Melee First-Strike Bait Wait ---
         if (!inZoC && !_info.HillCampStall && !_info.StallBroken)
         {
-            // 2A: Shieldbearer smart wait — ONLY when all enemy archers already shot in Phase 1 (0 extra arrow risk!)
-            // and slower enemy melee (especially on high ground!) haven't committed yet.
-            // Gen 37: on flat ground, restrict to pre-engagement opener (EngagedBrothers == 0 && rnd <= 2) so mid-battle
-            // shieldbearers immediately close into adjacent Shieldwall phalanx instead of waiting while engaged allies get surrounded!
-            local flatOpenerWait = (tb.Phase1MeleeNear > 0 && _info.EnemyMiasmaPriests == 0 && _info.EngagedBrothers == 0 && rnd <= 2);
+            local flatOpenerWait = (rnd == 1 && _info.EnemyMiasmaPriests == 0 && _info.EngagedBrothers == 0
+                && (_info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE"));
             if (isShield && tb.Phase1Shooters == 0 && (tb.Phase1MeleeUphill > 0 || flatOpenerWait))
             {
-                // Skip if an enemy is already adjacent or we want to raise early Spearwall against >=2 close melee.
                 local strikeNow = this.findSameTurnStrikePlan(_actor, _info.Enemies);
                 local hasPinnedStrike = false;
                 if (strikeNow != null && strikeNow.Enemy != null && strikeNow.Enemy.getTile().getZoneOfControlCountOtherThan(strikeNow.Enemy.getAlliedFactions()) > 0)
@@ -3005,156 +2984,12 @@ local F = A.Frontline <- {
                     return { Reason = "wait_shield_read", Score = 520.0, SuppressMove = true, SuppressAttack = false };
             }
 
-            // 2B: Unshielded melee cannot strike anyone this turn, while slower unacted enemy melee (dist 2-4 or uphill 2-5) haven't moved yet.
-            if (!isShield && (tb.Phase1MeleeUphill > 0 || (tb.Phase1MeleeNear > 0 && _info.EnemyMiasmaPriests == 0)))
+            // Unshielded melee waits past Round 1 ONLY against uphill enemies or pure melee-only camps (`NoEnemyRanged`).
+            if (!isShield && (tb.Phase1MeleeUphill > 0 || (_info.NoEnemyRanged && tb.Phase1MeleeNear > 0)))
             {
                 local exposedToVolley = _info.LightMeleeVolleyRush && !this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8);
                 if (!exposedToVolley && this.findSameTurnStrikePlan(_actor, _info.Enemies) == null)
                     return { Reason = "wait_firststrike_bait", Score = 515.0, SuppressMove = true, SuppressAttack = false };
-            }
-        }
-
-        // --- Mode 4: Wait out an unacted enemy's expiring Shieldwall / Riposte / Spearwall (when safe from being hit first) ---
-        local atk = this.cheapestMeleeSkill(_actor);
-        if (!isShield && atk != null && (!_info.LightMeleeVolleyRush || inZoC))
-        {
-            local isReach2 = atk.getMaxRange() >= 2;
-            local safeToWaitBuff = !inZoC || (tb.Phase1MeleeAdj == 0);
-            if (safeToWaitBuff)
-            {
-                local reachable = 0;
-                local allExpiringBuff = true;
-                foreach (foe in _info.Enemies)
-                {
-                    if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                    local ft = foe.getTile();
-                    local d = myTile.getDistanceTo(ft);
-                    if (d < atk.getMinRange() || d > (inZoC ? atk.getMaxRange() : atk.getMaxRange() + 1)) continue;
-                    if (inZoC && !atk.isUsableOn(ft, myTile)) continue;
-                    ++reachable;
-                    local fs = foe.getSkills();
-                    local hasDefBuff = fs.hasSkill("effects.shieldwall") || fs.hasSkill("effects.riposte") || fs.hasSkill("effects.spearwall");
-                    local actsInP1 = (foe.getID() in tb.Phase1Set);
-                    if (!hasDefBuff || !actsInP1)
-                    {
-                        allExpiringBuff = false;
-                        break;
-                    }
-                }
-                if (reachable > 0 && allExpiringBuff)
-                    return { Reason = "wait_buff_expire", Score = inZoC ? 740.0 : 530.0, SuppressMove = true, SuppressAttack = inZoC };
-            }
-        }
-
-        // --- Mode 3: Coordinated Surround & Armor-Strip Phase-2 Focus-Fire Wait ---
-        // Wait for slower Phase-1 allies (Shieldbearers, Undead summons, 2H Hammer / 2H Mace armor-shredders) to step in,
-        // surround the target (+10-20% hitchance), and strip armor FIRST, so our fast DPS deletes them together in Phase 2!
-        if (!isShield && atk != null && tb.Phase1Allies.len() > 0 && _actor.getHitpointsPct() >= 0.45)
-        {
-            local self = this;
-            // Helper: evaluate combo payoff from unacted Phase-1 allies on a specific target _foe.
-            local function checkComboOnTarget( _foe ) {
-                if (_foe == null || _foe.getMoraleState() == ::Const.MoraleState.Fleeing)
-                    return { Worth = false };
-                // Never wait on unacted high-burst Berserkers, hostile casters, or archers (kill/lock them immediately!).
-                local fs = _foe.getSkills();
-                if (_foe.ClassName == "orc_berserker" || fs.hasSkill("effects.berserker_rage")
-                    || fs.hasSkill("actives.raise_undead") || fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma"))
-                    return { Worth = false };
-                local ft = _foe.getTile();
-                local foeInP1 = (_foe.getID() in tb.Phase1Set);
-                local foePinned = ft.getZoneOfControlCountOtherThan(_foe.getAlliedFactions()) > 0;
-                // Never delay hitting enemy archers/ranged units; when already in ZoC require target already acted/stunned/netted/pinned;
-                // when unengaged (!inZoC), waiting on a non-ranged melee target is safe and lets both allies surround AND unpinned foes step into our kill zone!
-                if (_foe.isArmedWithRangedWeapon())
-                    return { Worth = false };
-                if (inZoC && foeInP1 && !_foe.getCurrentProperties().IsStunned && !fs.hasSkill("effects.net")
-                    && (!foePinned || _foe.getIdealRange() >= 2))
-                    return { Worth = false };
-
-                local curAdjAllies = 0;
-                for (local d = 0; d < 6; ++d)
-                {
-                    if (!ft.hasNextTile(d)) continue;
-                    local nt = ft.getNextTile(d);
-                    if (nt.IsOccupiedByActor && ::Math.abs(nt.Level - ft.Level) <= 1 && nt.getEntity().isAlliedWith(_actor))
-                        ++curAdjAllies;
-                }
-
-                local p1MeleeApproachers = 0;
-                local p1ArmorShredders = 0;
-                local bodyArm = _foe.getArmor(::Const.BodyPart.Body);
-                local iAmFleshBurst = self.isFleshBurstWeapon(_actor);
-
-                foreach (ally in tb.Phase1Allies)
-                {
-                    if (ally.getActionPoints() < 4 || ally.getCurrentProperties().IsRooted) continue;
-                    local at = ally.getTile();
-                    local ad = at.getDistanceTo(ft);
-                    local aIsRanged = self.isRangedRole(ally);
-                    if (aIsRanged)
-                    {
-                        if (iAmFleshBurst && bodyArm >= 90 && self.isArmorShredder(ally) && ad <= 6)
-                            ++p1ArmorShredders;
-                        continue;
-                    }
-                    if (self.isCasterRole(ally))
-                        continue;
-                    local reachMax = ally.getIdealRange() >= 2 ? 4 : 3;
-                    if (ad <= reachMax)
-                    {
-                        if (ad > 1 && ally.getIdealRange() <= 1 && at.getZoneOfControlCountOtherThan(ally.getAlliedFactions()) == 0)
-                            ++p1MeleeApproachers;
-                        else if (ad == 1 && !::BGP.hasShield(ally) && self.isArmorShredder(ally))
-                            ++p1ArmorShredders;
-                        if (iAmFleshBurst && bodyArm >= 90 && self.isArmorShredder(ally)
-                            && (ad <= (ally.getIdealRange() >= 2 ? 3 : 2) || (ad == 1)))
-                            ++p1ArmorShredders;
-                    }
-                }
-
-                local hit = 65;
-                try { hit = atk.getHitchance(_foe); } catch (e) {}
-                local armorStripCombo = (iAmFleshBurst && bodyArm >= 90 && p1ArmorShredders >= 1);
-                local surroundCombo = (p1MeleeApproachers >= 1 && (curAdjAllies <= 1 || hit < 65));
-                return {
-                    Worth = armorStripCombo || surroundCombo,
-                    ArmorStrip = armorStripCombo,
-                    Surround = surroundCombo
-                };
-            };
-
-            if (inZoC)
-            {
-                // IRONCLAD IN-ZOC SAFETY: only wait in melee contact when ZERO adjacent dangerous enemies can swing before Phase 2!
-                if (tb.Phase1MeleeAdj == 0)
-                {
-                    local adjTargets = 0;
-                    local allWorth = true;
-                    foreach (foe in _info.Enemies)
-                    {
-                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                        local ft = foe.getTile();
-                        local d = myTile.getDistanceTo(ft);
-                        if (d < atk.getMinRange() || d > atk.getMaxRange() || !atk.isUsableOn(ft, myTile)) continue;
-                        ++adjTargets;
-                        local res = checkComboOnTarget(foe);
-                        if (!res.Worth) { allWorth = false; break; }
-                    }
-                    if (adjTargets > 0 && allWorth)
-                        return { Reason = "wait_combo_inzoc", Score = 740.0, SuppressMove = true, SuppressAttack = true };
-                }
-            }
-            else
-            {
-                // Unengaged DPS waiting to pile onto an already-safe target once slower tank/hammer/summons surround or strip it!
-                local plan = this.findSameTurnStrikePlan(_actor, _info.Enemies);
-                if (plan != null && plan.Enemy != null)
-                {
-                    local res = checkComboOnTarget(plan.Enemy);
-                    if (res.Worth)
-                        return { Reason = "wait_surround_focus", Score = 525.0, SuppressMove = true, SuppressAttack = false };
-                }
             }
         }
 
@@ -5668,6 +5503,14 @@ local F = A.Frontline <- {
 
         local curMain = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
         local needUnequipMain = (curMain != null && curMain.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+        // Never unequip a loaded 2H Crossbow/Bow to unbag a net when a valid ranged shot is already available this turn!
+        if (needUnequipMain && curMain != null && curMain.isItemType(::Const.Items.ItemType.RangedWeapon))
+        {
+            local loadedOrReady = true;
+            try { if ("isLoaded" in curMain) loadedOrReady = curMain.isLoaded(); } catch (e) {}
+            if (loadedOrReady && this.hasRangedShotAvailable(_actor, _info.Enemies))
+                return null;
+        }
         if (needUnequipMain && curOff != null && this.emptyBagSlots(items) <= 0)
             return null;
         local swapList = needUnequipMain ? [curMain, bestNet] : [bestNet];
@@ -5779,11 +5622,13 @@ local F = A.Frontline <- {
     },
 
     // Automatically re-equip a primary weapon from backpack whenever Mainhand is empty (e.g. right after a 2H backliner
-    // unequipped their Crossbow/Bow/Polearm to throw a backpack Net!).
-    function findReequipMainWeapon( _actor, _info )
+    // unequipped their Crossbow/Bow/Polearm to throw a backpack Net!), OR when a Ranged brother out of ZoC is still holding
+    // a backup melee weapon while usable ranged weapon + ammo remain in backpack (fixing Vanilla SwitchToRanged 17-round deadlock!).
+    function findReequipMainWeapon( _actor, _info, _allowReplaceMelee = false )
     {
         local items = _actor.getItems();
-        if (items.getItemAtSlot(::Const.ItemSlot.Mainhand) != null)
+        local curMain = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (curMain != null && (!_allowReplaceMelee || curMain.isItemType(::Const.Items.ItemType.RangedWeapon)))
             return null;
         // Wait until an equipped Throwing Net has actually been thrown first.
         if (_actor.getSkills().hasSkill("actives.throw_net"))
@@ -5793,6 +5638,8 @@ local F = A.Frontline <- {
             return null;
 
         local inZoC = _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0;
+        if (_allowReplaceMelee && inZoC)
+            return null;
         local isRanged = this.isRangedRole(_actor);
         local curOff = items.getItemAtSlot(::Const.ItemSlot.Offhand);
         local best = null;
@@ -5801,14 +5648,18 @@ local F = A.Frontline <- {
         {
             if (it == null || !it.isItemType(::Const.Items.ItemType.Weapon))
                 continue;
-            local is2H = it.getBlockedSlotType() == ::Const.ItemSlot.Offhand;
-            if (is2H && curOff != null && this.emptyBagSlots(items) <= 0)
+            local isRngWep = it.isItemType(::Const.Items.ItemType.RangedWeapon);
+            if (_allowReplaceMelee && !isRngWep)
                 continue;
-            local swapList = (is2H && curOff != null) ? [curOff, it] : [it];
+            local is2H = it.getBlockedSlotType() == ::Const.ItemSlot.Offhand;
+            if (is2H && curOff != null && curMain != null && this.emptyBagSlots(items) <= 0)
+                continue;
+            local swapList = [];
+            if (curMain != null) swapList.push(curMain);
+            if (is2H && curOff != null) swapList.push(curOff);
+            swapList.push(it);
             if (!items.isActionAffordable(swapList))
                 continue;
-
-            local isRngWep = it.isItemType(::Const.Items.ItemType.RangedWeapon);
             local isThrow = false;
             try { isThrow = it.isWeaponType(::Const.Items.WeaponType.Throwing); } catch (e) {}
             if (isRngWep && !this.hasUsableRangedAmmo(_actor, it))
@@ -6025,9 +5876,12 @@ local F = A.Frontline <- {
             if (newMelee <= 2 && (curMelee > 2 || newMelee < curMelee))
                 return true;
         }
+        // Gen 52 (`ranged_hold_fire_lane = 0.0`): Never block Bow/Crossbow/Throwing units from stepping forward into firing range!
+        if (!this.isCasterRole(_actor))
+            return false;
         if (!decision.Hold)
             return false;
-        // Suppress forward advance while holding; allow retreating or holding tile.
+        // Suppress forward advance for Mentor (caster) while holding; allow retreating or holding tile.
         local curDist = 99;
         local newDist = 99;
         foreach (foe in decision.Info.Enemies)
@@ -6125,14 +5979,14 @@ local F = A.Frontline <- {
                     }
                     if (highChainWhite)
                     {
-                        mult *= 1.25;
+                        mult *= 1.48;
                     }
                     else
                     {
                         if (fleeing)
-                            mult *= 0.18;
+                            mult *= 0.08;
                         else if (breaking && !(isLethal && _actor.getSkills().hasSkill("perk.berserk")))
-                            mult *= 0.62;
+                            mult *= 0.42;
                     }
                     if ("observeAdjacentMorale" in this)
                         this.observeAdjacentMorale(_actor, _target, _skill, highChainWhite, mult);
@@ -6225,7 +6079,7 @@ local F = A.Frontline <- {
                 && (tSkills.hasSkill("effects.berserker_rage")
                     || (tProf.OffenseScore >= ::Math.maxf(85.0, fieldAvg.AvgOff * 1.25) && bodyArmor <= 95));
             if (isSquireWithLiveKnight)
-                mult *= 0.42;
+                mult *= 0.47;
             else if (tSkills.hasSkill("actives.raise_undead"))
                 mult *= _skill.isRanged() ? 3.15 : 2.60;
             else if (isPriestOrNecro)
@@ -6358,9 +6212,9 @@ local F = A.Frontline <- {
             {
                 mult *= 1.0 + ::Math.minf(0.22, 0.07 * adjClusterEnemies);
             }
-            else if (allyLoFBlocker && !fleeing)
+            else if (allyLoFBlocker && !fleeing && !_actor.getSkills().hasSkill("perk.rf_through_the_ranks"))
             {
-                // Shooting through our own brother risks friendly fire; steer toward clear or enemy-clustered targets instead!
+                // Shooting through our own brother WITHOUT Through the Ranks risks friendly fire; steer toward clear or enemy-clustered targets instead!
                 if (hit < 40)
                     mult *= 0.65;
                 else if (hit < 65)
@@ -6369,7 +6223,7 @@ local F = A.Frontline <- {
             local weapon = _actor.getMainhandItem();
             local isBow = weapon != null && weapon.isWeaponType(::Const.Items.WeaponType.Bow);
             if (tSkills.hasSkill("effects.shieldwall"))
-                mult *= strongEnemyScatter ? 0.72 : 0.48;
+                mult *= strongEnemyScatter ? 0.72 : 0.46;
             // Relative hit-chance targeting (already incorporates our RSk - foe.RDef + height + shield + cover):
             // avoid dumping shots into <30% isolated brick walls, while allowing enemy-blocked crowd scatter shots!
             if (hit < 30 && !strongEnemyScatter)
@@ -6406,7 +6260,7 @@ local F = A.Frontline <- {
             if (tSkills.hasSkill("effects.riposte"))
                 mult *= 0.48;
             if (tSkills.hasSkill("effects.shieldwall") && _skill.getID() != "actives.split_shield" && hit < 60)
-                mult *= 0.68;
+                mult *= 0.48;
             // Relative hit-chance targeting via engine getHitchance (already fuses our MSk - foe.MDef + real-time surround bonus + height):
             // low-hit brothers pivot away from turtle walls, while high-MSk/surrounding attackers smash right through!
             local sid = _skill.getID();
@@ -9408,6 +9262,10 @@ local F = A.Frontline <- {
             local ap = _entity.getActionPoints();
             local approxApAfter = ap;
             local effAtkAP = null;
+            // Gen 52 Critical Fix: `this.m.TargetTile` in Vanilla `ai_engage_melee` is the multi-turn GOAL tile next to the enemy!
+            // Always evaluate safety/exposure on `stopTile` (`cost.End` — the actual tile where `_entity` stops THIS TURN!),
+            // never vetoing multi-turn approaches because the distant enemy formation currently surrounds the goal tile!
+            local stopTile = this.m.TargetTile;
             try {
                 local nav = ::Tactical.getNavigator();
                 local st = F.navSettings(_entity, nav);
@@ -9416,6 +9274,8 @@ local F = A.Frontline <- {
                     local cost = nav.getCostForPath(_entity, st, ap, _entity.getFatigueMax() - _entity.getFatigue());
                     if (cost.Tiles > 0)
                     {
+                        if (cost.End != null)
+                            stopTile = cost.End;
                         approxApAfter = ap - cost.ActionPointsRequired;
                         local atk = F.cheapestMeleeSkill(_entity, true);
                         if (atk != null)
@@ -9432,21 +9292,20 @@ local F = A.Frontline <- {
                 local stepCost = this.m.TargetTile.IsBadTerrain ? 3 : 2;
                 approxApAfter = ap - myTile.getDistanceTo(this.m.TargetTile) * stepCost;
             }
-            local veto = F.isSuicidalDiveV2(_entity, this.m.TargetTile, info, approxApAfter, effAtkAP);
-            // Against melee-only enemies with NO ranged weapons (no bows/crossbows/javelins) and NO Miasma/Horror priests,
-            // never walk into enemy melee strike range (dist 1, or dist 2 of an unengaged enemy) without AP left to strike first!
-            if (!veto && F.isGivingMeleeFirstStrike(_entity, this.m.TargetTile, info, approxApAfter, effAtkAP))
+            local veto = F.isSuicidalDiveV2(_entity, stopTile, info, approxApAfter, effAtkAP);
+            // Against melee-only enemies with NO ranged weapons and NO Miasma/Horror priests,
+            // never walk into enemy melee strike range THIS TURN without AP left to strike first!
+            if (!veto && F.isGivingMeleeFirstStrike(_entity, stopTile, info, approxApAfter, effAtkAP))
             {
                 veto = true;
             }
-            // Gen 41.2: High-ground point & refused-flank discipline on Rounds 1-3 (keep elevated bros on the hill
-            // and stop flat-ground wings from lunging out ahead of our high-ground anchor on R1-R2!).
-            if (!veto && F.isBadOpeningProtrusionOrDescent(_entity, this.m.TargetTile, this.m.TargetActor, info))
+            // Gen 41.2: High-ground point & refused-flank discipline on Rounds 1-2 `[hills]`.
+            if (!veto && F.isBadOpeningProtrusionOrDescent(_entity, stopTile, this.m.TargetActor, info))
             {
                 veto = true;
             }
-            // Prevent living brothers from walking straight into Miasma / Fire / negative tile hazards unless finishing a dying target or peeling Mentor!
-            if (!veto && this.m.TargetTile.ID != myTile.ID && this.hasNegativeTileEffect(this.m.TargetTile, _entity))
+            // Prevent living brothers from ending their turn inside Miasma / Fire / negative tile hazards unless finishing a dying target or peeling Mentor!
+            if (!veto && stopTile.ID != myTile.ID && this.hasNegativeTileEffect(stopTile, _entity))
             {
                 local tgt = this.m.TargetActor;
                 local lethalOrFleeing = tgt != null && !::MSU.isNull(tgt)
@@ -9476,34 +9335,20 @@ local F = A.Frontline <- {
             // Keep critically wounded unshielded melee bros (free of ZoC) from undoing wounded_retreat via EngageMelee!
             if (!veto && F.shouldWoundedRetreat(_entity, info)
                 && myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0
-                && this.m.TargetTile.ID != myTile.ID
+                && stopTile.ID != myTile.ID
                 && (this.m.TargetActor == null || ::MSU.isNull(this.m.TargetActor) || this.m.TargetActor.getMoraleState() != ::Const.MoraleState.Fleeing))
             {
                 veto = true;
             }
-            // Also block fragile low-HP 1-tile DPS from stepping adjacent to ANY Elite already pinned by our Shieldbearer/undead tank while weaker foes live
-            // (never paralyze high-HP brutes like 250-HP Orc Berserkers or 2+ ally flank surrounds!).
-            if (!veto && !::BGP.hasShield(_entity) && !F.isRangedRole(_entity) && !F.isCasterRole(_entity)
-                && _entity.getHitpointsMax() < 140 && !_entity.getSkills().hasSkill("effects.berserker_rage")
-                && _entity.getCurrentProperties().getMeleeDefense() < 18
-                && ((this.m.TargetActor != null && !::MSU.isNull(this.m.TargetActor) && F.isElitePinnedByTank(_entity, this.m.TargetActor, info))
-                    || F.hasAdjacentPinnedElite(_entity, this.m.TargetTile, info)))
-            {
-                local expPin = F.evaluateTileExposure(_entity, this.m.TargetTile, info);
-                if (expPin.AdjAllies < 2)
-                    veto = true;
-            }
-            // Universal high-ground discipline (applies to BOTH Shieldbearers and unshielded melee, even when enemy has stronger ranged!):
-            // Never walk below an uphill melee enemy (locking them on high ground with +10% elevation bonus) or into uphill polearm reach (dist <= 2),
-            // unless peeling Mentor, chasing fleeing targets, securing a lethal finish, matching elevation, or HillCampStall lifted the hold!
-            if (!veto && this.m.TargetTile.ID != myTile.ID && !F.isRangedRole(_entity) && !F.isCasterRole(_entity))
+            // High-ground discipline on `stopTile` (never step onto a low tile directly adjacent to an elevated melee enemy!).
+            if (!veto && stopTile.ID != myTile.ID && !F.isRangedRole(_entity) && !F.isCasterRole(_entity))
             {
                 local tgt = this.m.TargetActor;
                 local tgtFleeing = tgt != null && !::MSU.isNull(tgt) && tgt.getMoraleState() == ::Const.MoraleState.Fleeing;
                 local tgtDying = tgt != null && !::MSU.isNull(tgt) && tgt.getHitpoints() <= 24;
                 if (!tgtFleeing && !tgtDying)
                 {
-                    local uphill = F.isUphillMeleeTrap(this.m.TargetTile, _entity, info);
+                    local uphill = F.isUphillMeleeTrap(stopTile, _entity, info);
                     local reqAP = effAtkAP != null ? effAtkAP : 4;
                     if (uphill.IsTrap)
                     {
@@ -9513,40 +9358,21 @@ local F = A.Frontline <- {
                     {
                         veto = true;
                     }
-                    else if (!::BGP.hasShield(_entity) && info.EnemyProjectileRanged < 3.0 && info.EnemyUrgentCasters == 0
-                        && tgt != null && !::MSU.isNull(tgt))
-                    {
-                        local tgtLvl = tgt.getTile().Level;
-                        local destLvl = this.m.TargetTile.Level;
-                        local badJump = this.m.TargetTile.IsBadTerrain && !myTile.IsBadTerrain;
-                        if ((destLvl < tgtLvl || destLvl < myTile.Level || badJump) && F.isFragileMelee(_entity))
-                        {
-                            if (approxApAfter < reqAP)
-                                veto = true;
-                            else
-                                this.m.Score *= 0.45;
-                        }
-                    }
                 }
             }
-            // Also stop shieldbearers from being dragged by vanilla EngageMelee into 3+ surrounds, isolated solo dives,
-            // or R1-R2 3+ tile scatter-sprints without Shieldwall AP against hybrid heavy-ranged + strong-melee armies!
-            if (!veto && ::BGP.hasShield(_entity) && this.m.TargetTile.ID != myTile.ID)
+            // Stop shieldbearers from landing THIS TURN in 3+ isolated enemy surrounds without Shieldwall AP!
+            if (!veto && ::BGP.hasShield(_entity) && stopTile.ID != myTile.ID)
             {
-                local exp = F.evaluateTileExposure(_entity, this.m.TargetTile, info);
+                local exp = F.evaluateTileExposure(_entity, stopTile, info);
                 local sw = _entity.getSkills().getSkillByID("actives.shieldwall");
                 local swAP = (sw != null && !sw.isHidden() && sw.isUsable()) ? sw.getActionPointCost() : 4;
                 if (exp.AdjEnemies >= 3 && (exp.AdjAllies == 0 || (approxApAfter < swAP && _entity.getCurrentProperties().getMeleeDefense() < 40)))
                     veto = true;
                 else if (exp.AdjAllies == 0 && exp.NearAllies2 == 0 && approxApAfter < swAP && exp.AdjEnemies >= 2)
                     veto = true;
-                else if (::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && approxApAfter < swAP
-                    && exp.AdjEnemies >= 1 && exp.AdjAllies == 0 && exp.NearAllies2 == 0)
-                    veto = true;
             }
             if (veto)
             {
-                // Hard veto suicidal solo/3+ surround dives so BGP_Frontline dynamic routing or Wait takes over.
                 this.m.TargetTile = null;
                 this.m.TargetActor = null;
                 this.m.Score = 0;
@@ -10453,6 +10279,104 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
     };
 });
 
+::BGP.Autopilot.Frontline.applyRoleAndBagParity <- function( _actor, _agent, _allowAddBehaviors = false )
+{
+    if (_actor == null || _agent == null || !::Autopilot.conf("bgpSmartFrontline"))
+        return;
+    local skills = _actor.getSkills();
+    local weights = "autopilot_mults" in _agent ? _agent.autopilot_mults : _agent.m.Properties.BehaviorMult;
+    local isRanged = this.isRangedRole(_actor);
+    local isCaster = this.isCasterRole(_actor);
+    local hasShield = ::BGP.hasShield(_actor);
+
+    // 1. Parity Fix: Unshielded 2H / Polearm / Duelist / Fencer DPS must NOT run `ai_protect` (walking backward to bodyguard Banner/Marshal),
+    // and use headless-tuned flanking & formation weights (`flank_dps_mult = 2.25`, `OverallFormationMult = 0.85`).
+    if (!hasShield && !isRanged && !isCaster)
+    {
+        if (::Const.AI.Behavior.ID.Protect < weights.len())
+            weights[::Const.AI.Behavior.ID.Protect] = 0.0;
+        if (::Const.AI.Behavior.ID.Protect < _agent.m.Properties.BehaviorMult.len())
+            _agent.m.Properties.BehaviorMult[::Const.AI.Behavior.ID.Protect] = 0.0;
+        _agent.m.Properties.EngageFlankingMult = 2.25;
+        _agent.m.Properties.OverallFormationMult = 0.85;
+        _agent.m.Properties.EngageTargetMultipleOpponentsMult = 1.25;
+    }
+
+    // 2. Parity Fix: Shooters with `perk.rf_through_the_ranks` halve astray friendly-fire hitchance in Reforged -> lift `-0.8` FF paralysis!
+    if (isRanged)
+    {
+        _agent.m.Properties.TargetPriorityHittingAlliesMult = skills.hasSkill("perk.rf_through_the_ranks") ? 0.05 : -0.15;
+        if (!skills.hasSkill("actives.footwork") && !skills.hasSkill("actives.rf_move_under_cover")
+            && this.findBestBagMeleeWeapon(_actor) != null)
+        {
+            weights[::Const.AI.Behavior.ID.Disengage] = 0.35;
+            if (::Const.AI.Behavior.ID.SwitchToMelee < weights.len())
+                weights[::Const.AI.Behavior.ID.SwitchToMelee] = 3.0;
+        }
+    }
+
+    // 3. Parity Fix: Attach missing Backpack (`ItemSlot.Bag`) weapon behaviors on `enableAIControl()` before behavior sorting!
+    if (_allowAddBehaviors)
+    {
+        local bag = _actor.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag);
+        local hasBagMelee = false, hasBagRanged = false, hasBagBowOrXbow = false, hasBagShield = false;
+        foreach (it in bag)
+        {
+            if (it == null) continue;
+            try {
+                if (it.isItemType(::Const.Items.ItemType.MeleeWeapon)) hasBagMelee = true;
+                if (it.isItemType(::Const.Items.ItemType.RangedWeapon))
+                {
+                    hasBagRanged = true;
+                    if (!it.isItemType(::Const.Items.ItemType.Ammo))
+                        hasBagBowOrXbow = true;
+                }
+                if (it.isItemType(::Const.Items.ItemType.Shield)) hasBagShield = true;
+            } catch (e) {}
+        }
+        local ensureBeh = function( idKey, scriptPath ) {
+            if (!(idKey in ::Const.AI.Behavior.ID)) return;
+            local bid = ::Const.AI.Behavior.ID[idKey];
+            if (_agent.getBehavior(bid) == null)
+            {
+                try { _agent.addBehavior(::new(scriptPath)); } catch (e) {}
+            }
+        };
+        if (hasBagMelee)
+        {
+            ensureBeh("EngageMelee", "scripts/ai/tactical/behaviors/ai_engage_melee");
+            ensureBeh("AttackDefault", "scripts/ai/tactical/behaviors/ai_attack_default");
+            ensureBeh("CrushArmor", "scripts/ai/tactical/behaviors/ai_attack_crush_armor");
+            ensureBeh("Decapitate", "scripts/ai/tactical/behaviors/ai_attack_decapitate");
+            ensureBeh("KnockOut", "scripts/ai/tactical/behaviors/ai_attack_knock_out");
+            ensureBeh("Puncture", "scripts/ai/tactical/behaviors/ai_attack_puncture");
+            ensureBeh("Split", "scripts/ai/tactical/behaviors/ai_attack_split");
+            ensureBeh("SplitShield", "scripts/ai/tactical/behaviors/ai_attack_splitshield");
+            ensureBeh("Swing", "scripts/ai/tactical/behaviors/ai_attack_swing");
+            ensureBeh("Reap", "scripts/ai/tactical/behaviors/ai_attack_reap");
+            ensureBeh("Thresh", "scripts/ai/tactical/behaviors/ai_attack_thresh");
+            ensureBeh("Gash", "scripts/ai/tactical/behaviors/ai_attack_gash");
+            ensureBeh("Lash", "scripts/ai/tactical/behaviors/ai_attack_lash");
+            ensureBeh("Riposte", "scripts/ai/tactical/behaviors/ai_defend_riposte");
+            ensureBeh("Spearwall", "scripts/ai/tactical/behaviors/ai_defend_spearwall");
+        }
+        if (hasBagShield)
+        {
+            ensureBeh("Shieldwall", "scripts/ai/tactical/behaviors/ai_defend_shieldwall");
+            ensureBeh("KnockBack", "scripts/ai/tactical/behaviors/ai_defend_knock_back");
+        }
+        if (hasBagRanged)
+        {
+            if (hasBagBowOrXbow)
+                ensureBeh("EngageRanged", "scripts/ai/tactical/behaviors/ai_engage_ranged");
+            ensureBeh("AttackBow", "scripts/ai/tactical/behaviors/ai_attack_bow");
+            ensureBeh("AttackHandgonne", "scripts/ai/tactical/behaviors/ai_attack_handgonne");
+            ensureBeh("Reload", "scripts/ai/tactical/behaviors/ai_reload");
+            ensureBeh("SwitchToRanged", "scripts/ai/tactical/behaviors/ai_switchto_ranged");
+        }
+    }
+};
+
 ::BGP.HooksMod.hook("scripts/entity/tactical/player", function(q) {
     q.enableAIControl = @(__original) function() {
         __original();
@@ -10461,21 +10385,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
         local skills = this.getSkills();
         local weights = "autopilot_mults" in agent ? agent.autopilot_mults : agent.m.Properties.BehaviorMult;
 
-        // Gen 39: Moderate EngageFlankingMult (5.0 -> 2.5) so 2-tile polearms stay active around the line without isolating like Wolfriders.
-        if (::Autopilot.conf("bgpSmartFrontline") && !F.isRangedRole(this) && !F.isCasterRole(this) && this.getIdealRange() >= 2) {
-            agent.m.Properties.EngageFlankingMult = 2.5;
-        }
-
-        // Ranged brothers: prevent -0.8 friendly-fire paralysis around undead summons, and prefer drawing backup melee weapon over eating ZoC AoO.
-        if (::Autopilot.conf("bgpSmartFrontline") && F.isRangedRole(this)) {
-            agent.m.Properties.TargetPriorityHittingAlliesMult = -0.15;
-            if (!skills.hasSkill("actives.footwork") && !skills.hasSkill("actives.rf_move_under_cover")
-                && F.findBestBagMeleeWeapon(this) != null) {
-                weights[::Const.AI.Behavior.ID.Disengage] = 0.35;
-                if (::Const.AI.Behavior.ID.SwitchToMelee < weights.len())
-                    weights[::Const.AI.Behavior.ID.SwitchToMelee] = 3.0;
-            }
-        }
+        F.applyRoleAndBagParity(this, agent, true);
 
         local eligible = skills.getSkillsByFunction(@(s) s.getID() in A.Actions
             && (s.getID() != "actives.possess_undead" || s.ClassName == "bgp_necro_possess_skill")
