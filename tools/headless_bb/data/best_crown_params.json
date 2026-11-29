@@ -1,0 +1,19 @@
+{
+  "fix_through_the_ranks": 1.0,
+  "fix_remove_dps_protect": 1.0,
+  "fix_bag_hybrid_parity": 1.0,
+  "fix_role_agent_props": 1.0,
+  "zero_ff_aoe": 1.0,
+  "fleeing_mult": 0.0606,
+  "adj_breaking_mult": 0.4,
+  "cascade_kill_bonus": 1.4891,
+  "squire_mult": 0.472,
+  "cap_focus_weight": 0.35,
+  "tank_shieldwall_deprio": 0.4598,
+  "sw_ev_threshold": 1.0525,
+  "r1_even_wait": 1.0,
+  "ranged_hold_fire_lane": 0.0,
+  "polearm_step_hit_bonus": 1.1479,
+  "flank_dps_mult": 2.2503,
+  "dps_max_safe_zoc": 3.0
+}
