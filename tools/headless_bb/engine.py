@@ -645,9 +645,6 @@ class HeadlessBattle:
         self.corpse_pool = int(snap.get("corpsePool") or 0)
         self.corpse_shots_used = 0
         has_pale_mentor = self.kind in ("champ", "scourge") or self.oath in (1, 2)
-        self.zombie_free_left = 2 if has_pale_mentor else 0
-        self.skel_free_left = 2 if has_pale_mentor else 0
-        self.summon_charges_left = self.zombie_free_left + self.skel_free_left
         self.lich_deployed = False
         self.lich_uid = -1
         self.lich_ward_used_round = -1
@@ -662,6 +659,18 @@ class HeadlessBattle:
             self.actors.append(act)
             if 0 <= act.tile < n_tiles:
                 self.occ_actor[act.tile] = act.uid
+
+        chief_init = next((c for c in self.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
+        if chief_init is not None:
+            free_chg = (1 if "perk.bgp_necro_mastery" in chief_init.perks else 0) + (
+                1 if "perk.bgp_necro_summon_mastery" in chief_init.perks else 0
+            )
+            self.zombie_free_left = free_chg
+            self.skel_free_left = free_chg
+        else:
+            self.zombie_free_left = 2 if has_pale_mentor else 0
+            self.skel_free_left = 2 if has_pale_mentor else 0
+        self.summon_charges_left = self.zombie_free_left + self.skel_free_left
 
         self._sync_actor_arrays()
         self.round = 0
@@ -2216,8 +2225,8 @@ class HeadlessBattle:
                 max_morale=MORALE_CONFIDENT if is_hound else MORALE_IGNORE,
                 hp=hp,
                 hp_max=hp,
-                ap=12 if is_hound else 9,
-                ap_max=12 if is_hound else 9,
+                ap=12 if is_hound else (7 if tmpl_key == "zombie" else 9),
+                ap_max=12 if is_hound else (7 if tmpl_key == "zombie" else 9),
                 fat=0,
                 fat_max=100,
                 fat_rec=18 if is_hound else 15,
