@@ -806,7 +806,7 @@ mod.hook("scripts/skills/skill_container", function(q)
     };
 });
 
-// All necromancers receive both summon skills (hidden until Tier 4 perk.bgp_necro_mastery or Tier 7 perk.bgp_necro_summon_mastery is learned).
+// All necromancers receive both summon skills (Mentor unlocks at Tier 4 Mastery or Tier 7 Summon Mastery; non-mentor necromancers unlock only at Tier 7 Summon Mastery).
 local function ensureNecroSummons( _skills )
 {
     if (_skills == null)

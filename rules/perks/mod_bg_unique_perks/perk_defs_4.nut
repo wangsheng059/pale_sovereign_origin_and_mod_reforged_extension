@@ -45,7 +45,7 @@
 		Type = ::UPD.EffectType.Passive,
 		Description = [
 			"亡灵法师的主动技能（复活死者、支配亡灵、冥府活力、尸爆、血肉重铸、岁月诅咒）行动点消耗 " + ::MSU.Text.colorPositive("-1") + "、疲劳消耗 " + ::MSU.Text.colorPositive("-25%") + "。",
-			"解锁「召唤僵尸」（受缚披甲僵尸）与「召唤骷髅」（受缚古代军团士兵），每场战斗各可免费施放 " + ::MSU.Text.colorPositive("1") + " 次。"
+			"亡灵法师导师额外解锁「召唤僵尸」（受缚披甲僵尸）与「召唤骷髅」（受缚古代军团士兵），每场战斗各可免费施放 " + ::MSU.Text.colorPositive("1") + " 次。"
 		]
 	}]
 });
@@ -162,8 +162,8 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"「召唤僵尸」升级为召出受缚堕落英雄，「召唤骷髅」升级为召出受缚古代禁卫军，两者均自带“恐惧之容”（造成生命伤害时目标做士气检定，失败则惊骇）。",
-			"每场战斗「召唤僵尸」与「召唤骷髅」免费施放次数各 " + ::MSU.Text.colorPositive("+1") + "（与「亡灵法术精通」合计各 " + ::MSU.Text.colorPositive("2") + " 次）。"
+			"解锁或升级「召唤僵尸」（受缚堕落英雄）与「召唤骷髅」（受缚古代禁卫军），两者均自带“恐惧之容”（造成生命伤害时目标做士气检定，失败则惊骇）。",
+			"普通亡灵法师学会后解锁并每场战斗各可免费施放 " + ::MSU.Text.colorPositive("1") + " 次；亡灵法师导师免费施放次数各 " + ::MSU.Text.colorPositive("+1") + "（与「亡灵法术精通」合计各 " + ::MSU.Text.colorPositive("2") + " 次）。"
 		]
 	}]
 });

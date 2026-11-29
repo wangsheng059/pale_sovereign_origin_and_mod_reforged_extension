@@ -1,6 +1,7 @@
 // 召唤僵尸 / 召唤骷髅：在相邻空格召出一名临时亡灵仆从（战斗结束后消散）
-// 第 4 阶「亡灵法术精通」解锁并直接召出中档（受缚披甲僵尸 / 受缚古代军团士兵），每场各免费 1 次；
-// 第 7 阶「召唤精通」升至高档（受缚堕落英雄 / 受缚古代禁卫军，自带恐惧之容）并使免费施放次数各 +1（合计各 2 次）。
+// 亡灵法师导师：第 4 阶「亡灵法术精通」解锁并召出中档（受缚披甲僵尸 / 受缚古代军团士兵，每场各免费 1 次），
+//   第 7 阶「召唤精通」升至高档（受缚堕落英雄 / 受缚古代禁卫军，自带恐惧之容）并使免费施放次数各 +1（合计各 2 次）。
+// 普通亡灵法师（非导师）：仅在学会第 7 阶「召唤精通」后解锁，直接召出高档（受缚堕落英雄 / 受缚古代禁卫军），每场各免费 1 次。
 this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
     m = {
         Script = "", MasteryScript = "", EliteScript = "", MinionName = "", MasteryName = "", EliteName = "", ForNecromancers = false,
@@ -58,7 +59,7 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         if (actor == null)
             return 0;
         local skills = actor.getSkills();
-        local baseUses = skills.hasSkill("perk.bgp_necro_mastery") ? 1 : 0;
+        local baseUses = this.isChiefCaster(actor) && skills.hasSkill("perk.bgp_necro_mastery") ? 1 : 0;
         local bonus = skills.hasSkill("perk.bgp_necro_summon_mastery") ? 1 : 0;
         return baseUses + bonus;
     }
@@ -72,19 +73,27 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
     {
         local ret = this.skill.getDefaultUtilityTooltip();
         local rank = this.getRank();
+        local actor = this.getContainer().getActor();
+        local isChief = this.isChiefCaster(actor);
         local names = [this.m.MinionName, this.m.MasteryName, this.m.EliteName];
         ret.push({ id = 10, type = "text", icon = "ui/backgrounds/" + this.m.ArtStem + "_" + rank + ".png",
             text = "在相邻的空格召出一名" + names[rank] + "，自带武器和护甲，由 AI 控制，战斗结束后消散（不可被收入棺椁）" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "学会第 4 阶「亡灵法术精通」后解锁并召出" + this.m.MasteryName + (this.hasMastery() ? "（已生效）" : "")
-            + "；学会第 7 阶「召唤精通」后升级召出" + this.m.EliteName + "且免费次数 +1" + (rank >= 2 ? "（已生效）" : "") });
+        if (isChief)
+        {
+            ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "导师学会第 4 阶「亡灵法术精通」后解锁并召出" + this.m.MasteryName + (this.hasMastery() ? "（已生效）" : "")
+                + "；学会第 7 阶「召唤精通」后升级召出" + this.m.EliteName + "且免费次数 +1" + (rank >= 2 ? "（已生效）" : "") });
+        }
+        else
+        {
+            ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "由第 7 阶「召唤精通」解锁，召出" + this.m.EliteName + (rank >= 2 ? "（已生效）" : "") });
+        }
         if (this.m.FearInsteadOfOverwhelm)
             ret.push({ id = 14, type = "text", icon = "ui/icons/special.png", text = "召出的僵尸用“恐惧”取代“压制”，决心为施法者当前决心的一半，可获得战旗加成" });
         if (this.m.EliteExtraText != "")
             ret.push({ id = 15, type = "text", icon = "ui/icons/special.png", text = this.m.EliteExtraText });
-        local actor = this.getContainer().getActor();
         local freeMax = this.getFreeUses();
         local freeLeft = ::Math.max(0, freeMax - this.m.FreeUsed);
-        local bonusTag = actor.getSkills().hasSkill("perk.bgp_necro_summon_mastery") ? "（召唤精通 +1）" : "";
+        local bonusTag = isChief && actor.getSkills().hasSkill("perk.bgp_necro_summon_mastery") ? "（召唤精通 +1）" : "";
         ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "每场战斗免费施放 " + freeMax + " 次" + bonusTag + (this.m.FreeUsed > 0 ? "，剩余 " + freeLeft + " 次" : "") });
         local s = ::PaleSovereign;
         if (s.isActive() && s.isChief(actor))
@@ -94,6 +103,22 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         return ret;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if (this.isHidden())
+            return;
+        foreach (res in [
+            "gfx/pale_summon_fx.png",
+            "gfx/pale_undead_heads.png",
+            "gfx/pale_undead_details.png",
+            "gfx/pale_undead_bodies.png"
+        ])
+        {
+            ::Tactical.addResource(res);
+        }
+    }
+
     function isHidden()
     {
         local container = this.getContainer();
@@ -101,7 +126,9 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         if (actor == null)
             return true;
         local skills = actor.getSkills();
-        return !skills.hasSkill("perk.bgp_necro_mastery") && !skills.hasSkill("perk.bgp_necro_summon_mastery");
+        if (this.isChiefCaster(actor))
+            return !skills.hasSkill("perk.bgp_necro_mastery") && !skills.hasSkill("perk.bgp_necro_summon_mastery");
+        return !skills.hasSkill("perk.bgp_necro_summon_mastery");
     }
 
     function isUsable()
