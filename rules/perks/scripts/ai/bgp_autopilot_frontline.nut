@@ -421,12 +421,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local isPriest = fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma");
                     // Don't spend 25 fatigue sniping armored regular skeletons that take reduced ranged damage.
                     if (foe.getFlags().has("skeleton") && !isPriest && foe.getArmor(::Const.BodyPart.Body) >= 120) continue;
-                    local isHVT = isPriest || foe.isArmedWithRangedWeapon() || fs.hasSkill("racial.champion")
-                        || fs.hasSkill("actives.raise_undead") || fs.hasSkill("actives.root")
-                        || fs.hasSkill("actives.rally_the_troops") || foe.ClassName == "rf_banshee"
-                        || foe.ClassName == "orc_berserker" || foe.ClassName == "desert_stalker"
-                        || foe.ClassName == "rf_marshal" || foe.ClassName == "rf_skeleton_legatus"
-                        || foe.getHitpointsPct() <= 0.50;
+                    local foeProf = F.getUnitDynamicProfile(foe);
+                    local isHVT = isPriest || foe.isArmedWithRangedWeapon() || foeProf.HasProjectileRanged
+                        || foeProf.IsCaster || foeProf.IsCommandSupport || fs.hasSkill("racial.champion")
+                        || foe.ClassName == "rf_banshee" || foe.ClassName == "ghost"
+                        || F.isFragileHighThreat(foe, info) || foe.getHitpointsPct() <= 0.50;
                     if (isHVT) { needAim = true; break; }
                 }
                 if (needAim)

@@ -67,38 +67,47 @@ S.undeadTargetPriority <- function( _actor, _target, _champion )
                 break;
             }
         }
-        // High-value casters, Banshees/Geists, Orc Berserkers, bannermen/drummers/warlords/officers, ranged shooters, Ancient polearms, and unshielded 2H killers.
+        // Dynamic capability-based target priority (live attributes, equipped + bag weapons, perks, skills, aura, and EHP).
+        local F = ::BGP.Autopilot.Frontline;
+        local prof = F.getUnitDynamicProfile(_target);
+        local avg = F.getEnemyFieldAverages(null);
         if (tSkills.hasSkill("actives.raise_undead") || tSkills.hasSkill("actives.horror") || tSkills.hasSkill("actives.miasma"))
             priority = ::Math.maxf(priority, 1.85);
-        else if (tSkills.hasSkill("actives.root") || tSkills.hasSkill("actives.insect_swarm")
-            || tSkills.hasSkill("actives.hex") || tSkills.hasSkill("actives.sleep")
-            || _target.ClassName == "rf_banshee" || _target.ClassName == "ghost" || tSkills.hasSkill("actives.ghastly_touch"))
+        else if (prof.IsCaster || _target.ClassName == "rf_banshee" || _target.ClassName == "ghost" || tSkills.hasSkill("actives.ghastly_touch"))
             priority = ::Math.maxf(priority, 1.45);
-        else if (tSkills.hasSkill("effects.berserker_rage") || _target.ClassName == "orc_berserker"
-            || _target.ClassName == "desert_stalker" || _target.ClassName == "executioner" || _target.ClassName == "desert_devil")
+        else if (!prof.HasShield && (tSkills.hasSkill("effects.berserker_rage") || prof.OffenseScore >= ::Math.maxf(80.0, avg.AvgOff * 1.20)))
             priority = ::Math.maxf(priority, 1.15);
-        else if (tSkills.hasSkill("actives.rally_the_troops") || tSkills.hasSkill("actives.barbarian_drum")
-            || tSkills.hasSkill("actives.warcry") || _target.ClassName == "rf_skeleton_legatus"
-            || _target.ClassName == "rf_skeleton_centurion" || _target.ClassName == "rf_skeleton_decanus"
-            || _target.ClassName == "rf_marshal")
-            priority = ::Math.maxf(priority, 1.10);
-        else if (_target.getFlags().has("skeleton") && !_target.isArmedWithShield() && _target.getIdealRange() >= 2)
+        else if (prof.IsCommandSupport)
+            priority = ::Math.maxf(priority, 1.12);
+        else if (_target.getFlags().has("skeleton") && !prof.HasShield && prof.MaxMeleeReach >= 2)
             priority = ::Math.maxf(priority, 0.95);
-        else if (_target.isArmedWithRangedWeapon())
-            priority = ::Math.maxf(priority, 0.85);
-        else
-        {
-            local w = _target.getMainhandItem();
-            if (w != null && w.isItemType(::Const.Items.ItemType.TwoHanded) && w.isItemType(::Const.Items.ItemType.MeleeWeapon)
-                && !_target.isArmedWithShield())
-                priority = ::Math.maxf(priority, 0.80);
-        }
-        // Avoid killing RF_Squire before enemy Knight is down (killing Squire buffs the Knight!).
+        else if (_target.isArmedWithRangedWeapon() || prof.HasProjectileRanged)
+            priority = ::Math.maxf(priority, 0.85 + ::Math.minf(0.25, prof.RangedThreatScore * 0.08));
+        else if (!prof.HasShield && (prof.Has2HMelee || prof.MeleeThreat >= 1.15))
+            priority = ::Math.maxf(priority, 0.82);
+
+        // Avoid killing RF_Squire ONLY while an enemy Knight is still alive (discrete Reforged buff mechanic).
         if (_target.ClassName == "rf_squire")
-            priority *= 0.25;
+        {
+            local hasLiveKnight = false;
+            try {
+                foreach (fi, list in ::Tactical.Entities.getAllInstances()) {
+                    if (fi == ::Const.Faction.Player || fi == ::Const.Faction.PlayerAnimals) continue;
+                    foreach (e in list) {
+                        if (e != null && !::MSU.isNull(e) && e.isAlive() && !e.isDying()
+                            && (e.ClassName == "knight" || e.ClassName == "rf_knight_anointed")) {
+                            hasLiveKnight = true; break;
+                        }
+                    }
+                    if (hasLiveKnight) break;
+                }
+            } catch (e) {}
+            if (hasLiveKnight)
+                priority *= 0.25;
+        }
         // Relative squad threat & turn-order awareness: prioritize foes with high hit chance against our squad & unacted threats!
-        local st = ::BGP.Autopilot.Frontline.enemyLiveStats(_target);
-        local sq = ::BGP.Autopilot.Frontline.enemySquadThreat(_target, null);
+        local st = F.enemyLiveStats(_target);
+        local sq = F.enemySquadThreat(_target, null);
         if (sq.MaxHit >= 55 && !st.IsExhausted)
             priority += 0.45;
         if (st.CanActThisRound && st.TurnsUntil <= 3)
@@ -115,7 +124,8 @@ S.undeadTargetPriority <- function( _actor, _target, _champion )
     }
 
     local support = tSkills.hasSkill("actives.raise_undead") || tSkills.hasSkill("actives.barbarian_drum");
-    return ::Math.maxf(priority, support ? 0.65 : (_target.isArmedWithRangedWeapon() ? 0.35 : 0.0));
+    local hasProj = _target.isArmedWithRangedWeapon() || ::BGP.Autopilot.Frontline.getUnitDynamicProfile(_target).HasProjectileRanged;
+    return ::Math.maxf(priority, support ? 0.65 : (hasProj ? 0.35 : 0.0));
 };
 
 S.championAttackScore <- function( _score, _actor, _target, _skill )

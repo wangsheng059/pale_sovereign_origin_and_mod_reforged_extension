@@ -485,7 +485,10 @@ local F = A.Frontline <- {
 
     function resetState()
     {
+        local barTag = "";
+        try { if (::Tactical.TurnSequenceBar != null) barTag = "" + ::Tactical.TurnSequenceBar; } catch (e) {}
         this.State = {
+            TurnBarTag = barTag,
             Round = -1,
             LastMinDist = 99,
             StallRounds = 0,
@@ -496,15 +499,24 @@ local F = A.Frontline <- {
             StallBroken = false,
             MeleeJoined = false,
             OpeningPlan = null,
-            AssessCache = null
+            AssessCache = null,
+            UnitProfileRound = -1,
+            UnitProfileCache = {},
+            EnemyFieldAvg = null,
+            InitialEnemyRef = null
         };
     },
 
     function battleState()
     {
         local round = ::Time.getRound();
-        if (this.State == null || round < this.State.Round || (round == 1 && this.State.Round > 1))
+        local barTag = "";
+        try { if (::Tactical.TurnSequenceBar != null) barTag = "" + ::Tactical.TurnSequenceBar; } catch (e) {}
+        if (this.State == null || round < this.State.Round || (round == 1 && this.State.Round > 1)
+            || (barTag != "" && this.State.TurnBarTag != "" && barTag != this.State.TurnBarTag))
             this.resetState();
+        if (barTag != "" && this.State.TurnBarTag == "")
+            this.State.TurnBarTag = barTag;
         return this.State;
     },
 
@@ -656,6 +668,394 @@ local F = A.Frontline <- {
         return false;
     },
 
+    // Safely extract raw weapon item parameters (including inherited prototype `m` fields on named/modded items).
+    function inspectWeaponRaw( _w )
+    {
+        local res = {
+            IsMelee = false,
+            IsRanged = false,
+            Is2H = false,
+            IsThrowing = false,
+            IsBow = false,
+            IsCrossbowOrGun = false,
+            DmgMin = 0,
+            DmgMax = 0,
+            AvgDmg = 0.0,
+            ArmorMult = 1.0,
+            DirectMult = 0.25,
+            RangeMax = 1,
+            AccBonus = 0
+        };
+        if (_w == null)
+            return res;
+        try { res.IsMelee = _w.isItemType(::Const.Items.ItemType.MeleeWeapon); } catch (e) {}
+        try { res.IsRanged = _w.isItemType(::Const.Items.ItemType.RangedWeapon); } catch (e) {}
+        try { res.Is2H = _w.isItemType(::Const.Items.ItemType.TwoHanded); } catch (e) {}
+        try { res.IsThrowing = _w.isWeaponType(::Const.Items.WeaponType.Throwing) || (res.IsRanged && _w.isItemType(::Const.Items.ItemType.Ammo)); } catch (e) {}
+        try { res.IsBow = _w.isWeaponType(::Const.Items.WeaponType.Bow); } catch (e) {}
+        try { res.IsCrossbowOrGun = _w.isWeaponType(::Const.Items.WeaponType.Crossbow) || _w.isWeaponType(::Const.Items.WeaponType.Firearm); } catch (e) {}
+        try { res.DmgMin = _w.m.RegularDamage; res.DmgMax = _w.m.RegularDamageMax; } catch (e) {}
+        if (res.DmgMax <= 0)
+        {
+            try { res.DmgMin = _w.getDamageMin(); res.DmgMax = _w.getDamageMax(); } catch (e) {}
+        }
+        res.AvgDmg = (res.DmgMin + res.DmgMax) * 0.5;
+        try { res.ArmorMult = _w.m.ArmorDamageMult; } catch (e) {}
+        try { res.DirectMult = _w.m.DirectDamageMult; } catch (e) {}
+        try { res.RangeMax = _w.getRangeMax(); } catch (e) { try { res.RangeMax = _w.m.RangeMax; } catch (e2) {} }
+        try { res.AccBonus = _w.m.AdditionalAccuracy; } catch (e) {}
+        return res;
+    },
+
+    // Build and cache a live, transparent capability profile for any visible unit (friend or foe) from publicly visible
+    // TacticalTooltip information: live Attributes, StatusEffects & TemporaryInjuries, Perks, ActiveSkills, EquippedItems, and BagItems.
+    function getUnitDynamicProfile( _unit )
+    {
+        local emptyProf = {
+            Alive = false,
+            CombatPower = 0.0,
+            EffectiveEHP = 1.0,
+            OffenseScore = 0.0,
+            MeleeThreat = 0.0,
+            RangedThreatScore = 0.0,
+            KitScore = 0.0,
+            BestMeleeHitDmg = 35.0,
+            BestMeleeDirect = 0.25,
+            BestMeleeArmMult = 1.0,
+            BestRangedHitDmg = 35.0,
+            BestRangedDirect = 0.30,
+            BestRangedArmMult = 0.85,
+            PrimaryMeleeAP = 4,
+            MaxMeleeReach = 1,
+            Has2HMelee = false,
+            HasShield = false,
+            HasBagShield = false,
+            HasNet = false,
+            HasTacticalPot = false,
+            HasQuickSwap = false,
+            HasProjectileRanged = false,
+            IsCaster = false,
+            IsCommandSupport = false,
+            InjuryCount = 0
+        };
+        if (_unit == null || ::MSU.isNull(_unit) || !_unit.isAlive() || _unit.isDying() || !_unit.isPlacedOnMap())
+            return emptyProf;
+        local morale = _unit.getMoraleState();
+        if (morale == ::Const.MoraleState.Fleeing)
+            return emptyProf;
+
+        local state = this.battleState();
+        local curRnd = ::Time.getRound();
+        if (!("UnitProfileRound" in state) || state.UnitProfileRound != curRnd)
+        {
+            state.UnitProfileRound <- curRnd;
+            state.UnitProfileCache <- {};
+            state.EnemyFieldAvg <- null;
+        }
+        local items = _unit.getItems();
+        local mh = items != null ? items.getItemAtSlot(::Const.ItemSlot.Mainhand) : null;
+        local oh = items != null ? items.getItemAtSlot(::Const.ItemSlot.Offhand) : null;
+        local hp = _unit.getHitpoints();
+        local bodyArm = _unit.getArmor(::Const.BodyPart.Body);
+        local headArm = _unit.getArmor(::Const.BodyPart.Head);
+        local ap = _unit.getActionPoints();
+        local fat = _unit.getFatigue();
+        local uKey = curRnd + ":" + _unit.getID() + ":" + hp + ":" + bodyArm + ":" + headArm
+            + ":" + ap + ":" + fat + ":" + morale
+            + ":" + (mh != null ? mh.getID() : "-") + ":" + (oh != null ? oh.getID() : "-");
+        if ("UnitProfileCache" in state && (uKey in state.UnitProfileCache))
+            return state.UnitProfileCache[uKey];
+
+        local skills = _unit.getSkills();
+        local cp = _unit.getCurrentProperties();
+        local msk = 50, rsk = 40, mdef = 0, rdef = 0, brav = 45;
+        local dmgTotMult = 1.0, meleeMult = 1.0, rangedMult = 1.0, armDmgMult = 1.0;
+        local dirAdd = 0.0, dirMeleeAdd = 0.0, dirRangedAdd = 0.0, dirMult = 1.0;
+        local recvMult = 1.0;
+        local stunned = false, rooted = false;
+        local propDmgMin = 0, propDmgMax = 0;
+        try {
+            msk = cp.getMeleeSkill();
+            rsk = cp.getRangedSkill();
+            mdef = cp.getMeleeDefense();
+            rdef = cp.getRangedDefense();
+            brav = cp.getBravery();
+            stunned = cp.IsStunned;
+            rooted = cp.IsRooted;
+            dmgTotMult = cp.DamageTotalMult * cp.DamageRegularMult;
+            meleeMult = cp.MeleeDamageMult * dmgTotMult;
+            rangedMult = cp.RangedDamageMult * dmgTotMult;
+            armDmgMult = cp.DamageArmorMult;
+            dirAdd = cp.DamageDirectAdd;
+            try { dirMeleeAdd = cp.DamageDirectMeleeAdd; } catch (e2) {}
+            try { dirRangedAdd = cp.DamageDirectRangedAdd; } catch (e2) {}
+            dirMult = cp.DamageDirectMult;
+            recvMult = ::Math.maxf(0.22, cp.DamageReceivedTotalMult * cp.DamageReceivedRegularMult);
+            propDmgMin = cp.DamageRegularMin;
+            propDmgMax = cp.DamageRegularMax;
+        } catch (e) {}
+
+        local hasQuickSwap = skills.hasSkill("perk.quick_hands") || skills.hasSkill("perk.rf_hybridization");
+        local hasBerserk = skills.hasSkill("perk.berserk");
+        local hasDuelist = skills.hasSkill("perk.duelist");
+        local hasVA = skills.hasSkill("perk.rf_vigorous_assault");
+        local hasBF = skills.hasSkill("perk.battle_forged");
+        local hasUnderdog = skills.hasSkill("perk.underdog");
+        local hasNineLives = skills.hasSkill("perk.nine_lives");
+        local hasShield = ::BGP.hasShield(_unit);
+        local hasBagShield = false;
+        local hasNet = skills.hasSkill("actives.throw_net");
+        local hasTacticalPot = false;
+        local injCnt = 0;
+        try { injCnt = skills.getAllSkillsOfType(::Const.SkillType.TemporaryInjury).len(); } catch (e) {}
+
+        local function isTacticalToolID( _id ) {
+            if (_id == null) return { Net = false, Pot = false };
+            local isN = (_id == "tool.throwing_net" || _id == "tool.reinforced_throwing_net");
+            local isP = (_id.find("bomb") != null || _id.find("flask") != null || _id.find("pot") != null);
+            return { Net = isN, Pot = isP };
+        };
+        if (oh != null)
+        {
+            local tid = null;
+            try { tid = oh.getID(); } catch (e) {}
+            local tc = isTacticalToolID(tid);
+            if (tc.Net) hasNet = true;
+            if (tc.Pot) hasTacticalPot = true;
+        }
+
+        // Evaluate equipped Mainhand + all Backpack items (weapons, throwing bundles, shields, nets, bombs/pots).
+        local mhInfo = this.inspectWeaponRaw(mh);
+        local bestMeleeDmg = 0.0;
+        local bestMeleeDirect = 0.25;
+        local bestMeleeArmMult = 1.0;
+        local primaryMeleeAP = 4;
+        local maxMeleeReach = ::Math.max(1, _unit.getIdealRange());
+        local has2HMelee = false;
+        local meleeFromBagOnly = false;
+
+        if (mh != null && mhInfo.IsMelee)
+        {
+            local eqAvg = (propDmgMax > 0) ? ((propDmgMin + propDmgMax) * 0.5 * meleeMult) : (mhInfo.AvgDmg * meleeMult);
+            if (!mhInfo.Is2H && oh == null && propDmgMax <= mhInfo.DmgMax)
+                eqAvg *= 1.25;
+            bestMeleeDmg = ::Math.maxf(20.0, eqAvg);
+            bestMeleeDirect = ::Math.maxf(0.0, ::Math.minf(1.0, (mhInfo.DirectMult + dirAdd + dirMeleeAdd) * dirMult));
+            bestMeleeArmMult = ::Math.maxf(0.4, mhInfo.ArmorMult * armDmgMult);
+            primaryMeleeAP = mhInfo.Is2H ? 6 : 4;
+            if (mhInfo.RangeMax > maxMeleeReach) maxMeleeReach = mhInfo.RangeMax;
+            if (mhInfo.Is2H) has2HMelee = true;
+        }
+        else if (mh == null)
+        {
+            // Unarmed / natural monster attack (Unhold, Lindwurm, Ghoul, Direwolf, Geist, etc.) reads directly from CurrentProperties!
+            local natAvg = (propDmgMin + propDmgMax) * 0.5 * meleeMult;
+            if (natAvg > 5.0)
+            {
+                bestMeleeDmg = natAvg;
+                bestMeleeDirect = ::Math.maxf(0.15, ::Math.minf(1.0, (0.30 + dirAdd + dirMeleeAdd) * dirMult));
+                bestMeleeArmMult = ::Math.maxf(0.5, armDmgMult);
+                primaryMeleeAP = (_unit.getActionPointsMax() >= 8 && natAvg < 65.0) ? 4 : 6;
+            }
+        }
+
+        local mainRangedScore = 0.0;
+        local bagRangedScore = 0.0;
+        local bestRangedHitDmg = 35.0;
+        local bestRangedDirect = 0.30;
+        local bestRangedArmMult = 0.85;
+        local hasMainProj = false;
+        local hasBagProj = false;
+
+        local self = this;
+        local function scoreRangedWeapon( _rw, _rwInfo, _inBag ) {
+            if (_rw == null || !_rwInfo.IsRanged || !self.hasUsableRangedAmmo(_unit, _rw))
+                return 0.0;
+            local rawAvg = (_inBag || propDmgMax <= 0)
+                ? (_rwInfo.AvgDmg * rangedMult)
+                : ((propDmgMin + propDmgMax) * 0.5 * rangedMult);
+            if (rawAvg <= 1.0) rawAvg = 35.0;
+            local dPen = ::Math.maxf(0.10, ::Math.minf(1.0, (_rwInfo.DirectMult + dirAdd + dirRangedAdd + (_rwInfo.IsThrowing && hasDuelist ? 0.25 : 0.0)) * dirMult));
+            if (!_inBag || rawAvg > bestRangedHitDmg)
+            {
+                bestRangedHitDmg = rawAvg;
+                bestRangedDirect = dPen;
+                bestRangedArmMult = ::Math.maxf(0.4, _rwInfo.ArmorMult * armDmgMult);
+            }
+            local effAcc = rsk + _rwInfo.AccBonus;
+            local accFactor = ::Math.maxf(0.45, ::Math.minf(1.26, (effAcc - 25.0) / 50.0));
+            local dmgFactor = ::Math.maxf(0.55, ::Math.minf(1.28, (rawAvg * (0.65 + 0.55 * dPen)) / 62.0));
+            local baseR = _rwInfo.IsThrowing ? 0.95 : (_rwInfo.IsCrossbowOrGun ? 2.35 : 2.15);
+            if (!_rwInfo.IsThrowing && _rwInfo.IsBow && ap >= 8)
+                baseR += 0.15;
+            local sc = baseR * accFactor * dmgFactor;
+            if (_inBag)
+                sc *= hasQuickSwap ? 0.85 : 0.52;
+            return sc;
+        };
+
+        if (mh != null && mhInfo.IsRanged)
+        {
+            mainRangedScore = scoreRangedWeapon(mh, mhInfo, false);
+            if (mainRangedScore > 0.05) hasMainProj = true;
+        }
+
+        if (items != null)
+        {
+            foreach (bi in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+            {
+                if (bi == null) continue;
+                local bid = null;
+                try { bid = bi.getID(); } catch (e) {}
+                local tc = isTacticalToolID(bid);
+                if (tc.Net) hasNet = true;
+                if (tc.Pot) hasTacticalPot = true;
+                local isSh = false;
+                try { isSh = bi.isItemType(::Const.Items.ItemType.Shield); } catch (e) {}
+                if (isSh) hasBagShield = true;
+
+                local bwInfo = this.inspectWeaponRaw(bi);
+                if (bwInfo.IsMelee)
+                {
+                    local swapMult = hasQuickSwap ? 0.92 : 0.74;
+                    local bDmg = bwInfo.AvgDmg * meleeMult * (!bwInfo.Is2H ? (hasDuelist ? 1.25 : 1.15) : 1.0) * swapMult;
+                    if (bDmg > bestMeleeDmg)
+                    {
+                        bestMeleeDmg = bDmg;
+                        bestMeleeDirect = ::Math.maxf(0.0, ::Math.minf(1.0, (bwInfo.DirectMult + (hasDuelist && !bwInfo.Is2H ? 0.25 : 0.0) + dirAdd + dirMeleeAdd) * dirMult));
+                        bestMeleeArmMult = ::Math.maxf(0.4, bwInfo.ArmorMult * armDmgMult);
+                        primaryMeleeAP = bwInfo.Is2H ? 6 : 4;
+                        meleeFromBagOnly = !(mh != null && mhInfo.IsMelee);
+                    }
+                    if (bwInfo.Is2H && hasQuickSwap) has2HMelee = true;
+                    if (bwInfo.RangeMax > maxMeleeReach && hasQuickSwap) maxMeleeReach = bwInfo.RangeMax;
+                }
+                if (bwInfo.IsRanged)
+                {
+                    local brs = scoreRangedWeapon(bi, bwInfo, true);
+                    if (brs > bagRangedScore) bagRangedScore = brs;
+                    if (brs > 0.05) hasBagProj = true;
+                }
+            }
+        }
+        if (bestMeleeDmg <= 1.0)
+            bestMeleeDmg = 28.0 * meleeMult;
+
+        local rangedThreat = ::Math.maxf(mainRangedScore, bagRangedScore);
+        if (mainRangedScore > 0.5 && bagRangedScore > 0.5 && hasQuickSwap)
+            rangedThreat += 0.25;
+
+        // Status, fatigue, injury, and morale condition multipliers.
+        local maxFat = ::Math.max(1, _unit.getFatigueMax());
+        local remFat = ::Math.max(0, maxFat - fat);
+        local isExhausted = (maxFat >= 50 && fat >= 25 && (remFat <= 18 || fat.tofloat() / maxFat.tofloat() >= 0.85));
+        local condMult = 1.0;
+        if (stunned) condMult *= 0.45;
+        if (rooted || skills.hasSkill("effects.net")) condMult *= 0.78;
+        if (isExhausted) condMult *= 0.80;
+        if (injCnt > 0) condMult *= ::Math.maxf(0.68, 1.0 - 0.09 * injCnt);
+        if (morale == ::Const.MoraleState.Confident) condMult *= 1.08;
+        else if (morale == ::Const.MoraleState.Wavering) condMult *= 0.88;
+        else if (morale == ::Const.MoraleState.Breaking) condMult *= 0.70;
+        if (skills.hasSkill("effects.possessed_undead") || skills.hasSkill("effects.bgp_necro_infusion"))
+            condMult *= 1.22;
+
+        rangedThreat *= condMult;
+
+        // Effective Survivability (live HP + live Head/Body armor with Battle Forged / Nimble / Indomitable / MDef / Nine Lives).
+        local nmbMult = 1.0;
+        local nmb = skills.getSkillByID("perk.nimble");
+        if (nmb != null)
+        {
+            try { nmbMult = ::Math.maxf(0.38, ::Math.minf(1.0, nmb.getChance())); } catch (e) { nmbMult = 0.50; }
+        }
+        local effHP = hp.tofloat() / ::Math.maxf(0.22, recvMult * nmbMult);
+        local bfMit = hasBF ? ::Math.maxf(0.38, 1.0 - 0.0005 * (bodyArm + headArm)) : 1.0;
+        local effArm = (bodyArm * 0.68 + headArm * 0.32) / bfMit;
+        local evadeMult = 1.0 + ::Math.maxf(-0.12, ::Math.minf(0.85, mdef * 0.013))
+            + (hasUnderdog ? 0.08 : 0.0)
+            + (hasNineLives ? 0.12 : 0.0)
+            + (skills.hasSkill("effects.riposte") ? 0.10 : 0.0);
+        local effectiveEHP = ::Math.maxf(25.0, (effHP + effArm * 0.82) * evadeMult * (stunned ? 0.55 : 1.0));
+
+        // Dynamic Offensive & Tactical Kit Score.
+        local swings = (primaryMeleeAP <= 4) ? (isExhausted ? 1.0 : 1.72) : (isExhausted ? 0.72 : 1.05);
+        if (hasBerserk) swings += 0.20;
+        if (hasVA) swings += 0.12;
+        if (ap >= 12) swings += 0.45;
+        local mskFactor = ::Math.maxf(0.28, ::Math.minf(1.45, (msk - 18.0) / 58.0));
+        local penFactor = 0.65 + 0.55 * bestMeleeDirect + 0.18 * ::Math.maxf(-0.25, ::Math.minf(0.60, bestMeleeArmMult - 1.0));
+        local meleeOff = bestMeleeDmg * swings * mskFactor * penFactor * (meleeFromBagOnly ? 0.72 : 1.0) * condMult;
+        local rangedOff = rangedThreat * 30.0;
+
+        local isCaster = false;
+        foreach (sid in this.EnemyCasterSkills)
+        {
+            if (skills.hasSkill(sid)) { isCaster = true; break; }
+        }
+        if (!isCaster && (skills.hasSkill("actives.bgp_necro_raise") || skills.hasSkill("actives.pale_summon_zombie")
+            || skills.hasSkill("actives.pale_summon_skeleton") || skills.hasSkill("actives.bgp_corpse_explosion")))
+            isCaster = true;
+
+        local isCommandSupport = skills.hasSkill("actives.rally_the_troops") || skills.hasSkill("actives.barbarian_drum")
+            || skills.hasSkill("actives.warcry") || skills.hasSkill("actives.rf_command")
+            || skills.hasSkill("actives.rf_hold_steady") || skills.hasSkill("perk.captain")
+            || skills.hasSkill("perk.rf_inspiring_presence") || skills.hasSkill("effects.rf_faction_banner");
+
+        local kitScore = 0.0;
+        if (isCaster) kitScore += 46.0;
+        if (skills.hasSkill("actives.ghastly_touch")) kitScore += 38.0;
+        if (isCommandSupport) kitScore += 22.0;
+        if (hasNet) kitScore += 15.0;
+        if (hasTacticalPot) kitScore += 12.0;
+        if (skills.hasSkill("actives.charge") || skills.hasSkill("actives.line_breaker") || skills.hasSkill("actives.rf_pummel"))
+            kitScore += 14.0;
+        if (skills.hasSkill("actives.hook") || skills.hasSkill("actives.repel") || skills.hasSkill("actives.strike_down") || skills.hasSkill("actives.knock_out"))
+            kitScore += 10.0;
+        if (skills.hasSkill("actives.footwork") || skills.hasSkill("actives.rf_move_under_cover") || skills.hasSkill("actives.rotation"))
+            kitScore += 9.0;
+        if (skills.hasSkill("actives.taunt") || skills.hasSkill("actives.adrenaline"))
+            kitScore += 7.0;
+        if (maxMeleeReach >= 2)
+            kitScore += 10.0;
+        kitScore *= condMult;
+
+        local offenseScore = ::Math.maxf(meleeOff, rangedOff) + kitScore;
+        local meleeThreat = meleeOff / 52.0;
+        local combatPower = ::Math.maxf(0.18, (effectiveEHP / 215.0) * 0.46 + (offenseScore / 78.0) * 0.54);
+
+        local prof = {
+            Alive = true,
+            CombatPower = combatPower,
+            EffectiveEHP = effectiveEHP,
+            OffenseScore = offenseScore,
+            MeleeThreat = meleeThreat,
+            RangedThreatScore = rangedThreat,
+            KitScore = kitScore,
+            BestMeleeHitDmg = bestMeleeDmg,
+            BestMeleeDirect = bestMeleeDirect,
+            BestMeleeArmMult = bestMeleeArmMult,
+            BestRangedHitDmg = bestRangedHitDmg,
+            BestRangedDirect = bestRangedDirect,
+            BestRangedArmMult = bestRangedArmMult,
+            PrimaryMeleeAP = primaryMeleeAP,
+            MaxMeleeReach = maxMeleeReach,
+            Has2HMelee = has2HMelee,
+            HasShield = hasShield,
+            HasBagShield = hasBagShield,
+            HasNet = hasNet,
+            HasTacticalPot = hasTacticalPot,
+            HasQuickSwap = hasQuickSwap,
+            HasProjectileRanged = (hasMainProj || (hasBagProj && hasQuickSwap)),
+            IsCaster = isCaster,
+            IsCommandSupport = isCommandSupport,
+            InjuryCount = injCnt
+        };
+        if ("UnitProfileCache" in state)
+            state.UnitProfileCache[uKey] <- prof;
+        return prof;
+    },
+
     function unitRangedScore( _actor, _isEnemy )
     {
         if (::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying() || !_actor.isPlacedOnMap())
@@ -663,31 +1063,16 @@ local F = A.Frontline <- {
         if (_actor.getMoraleState() == ::Const.MoraleState.Fleeing)
             return 0.0;
         local skills = _actor.getSkills();
+        local prof = this.getUnitDynamicProfile(_actor);
         if (_isEnemy)
         {
             foreach (sid in this.EnemyCasterSkills)
             {
                 if (skills.hasSkill(sid))
-                    return 2.5;
+                    return ::Math.maxf(2.5, prof.RangedThreatScore);
             }
         }
-        local score = 0.0;
-        if (_actor.isArmedWithRangedWeapon())
-        {
-            local weapon = _actor.getMainhandItem();
-            if (weapon != null && this.hasUsableRangedAmmo(_actor, weapon))
-            {
-                local isThrowing = weapon.isItemType(::Const.Items.ItemType.Ammo) || weapon.getRangeMax() <= 4;
-                if (isThrowing)
-                    score = 0.9;
-                else
-                {
-                    score = 2.0;
-                    if (_actor.getCurrentProperties().getRangedSkill() >= 65)
-                        score += 0.5;
-                }
-            }
-        }
+        local score = prof.RangedThreatScore;
         if (!_isEnemy && score < 1.0)
         {
             // Only true ranged spells count; pale_corpse_shot is shared by all Scourge melee bros and must not inflate ranged score.
@@ -779,20 +1164,22 @@ local F = A.Frontline <- {
         local playerProjectileRanged = 0.0;
         foreach (ally in allAllies)
         {
+            local aProf = this.getUnitDynamicProfile(ally);
             local prs = this.unitRangedScore(ally, false);
             playerRanged += prs;
-            if (ally.isArmedWithRangedWeapon())
-                playerProjectileRanged += prs;
+            if (ally.isArmedWithRangedWeapon() || aProf.HasProjectileRanged)
+                playerProjectileRanged += aProf.RangedThreatScore;
         }
 
         local enemyRanged = 0.0;
         local enemyProjectileRanged = 0.0;
         foreach (foe in enemies)
         {
+            local eProf = this.getUnitDynamicProfile(foe);
             local rs = this.unitRangedScore(foe, true);
             enemyRanged += rs;
-            if (foe.isArmedWithRangedWeapon())
-                enemyProjectileRanged += rs;
+            if (foe.isArmedWithRangedWeapon() || eProf.HasProjectileRanged)
+                enemyProjectileRanged += eProf.RangedThreatScore;
         }
 
         local frontlineMinDist = 99;
@@ -817,13 +1204,8 @@ local F = A.Frontline <- {
                     ++enemyMiasmaPriests;
                 if (this.isDangerousMeleeEnemy(foe))
                 {
-                    local w = foe.getMainhandItem();
-                    local is2H = (w != null && w.isItemType(::Const.Items.ItemType.TwoHanded) && w.isItemType(::Const.Items.ItemType.MeleeWeapon));
-                    local msk = 50;
-                    try { msk = foe.getCurrentProperties().getMeleeSkill(); } catch (e) {}
-                    if (foe.getHitpointsMax() >= 100 || foe.getArmorMax(::Const.BodyPart.Body) >= 110
-                        || is2H || msk >= 70
-                        || (fs.hasSkill("racial.champion") && foe.getHitpointsMax() >= 75))
+                    local fProf = this.getUnitDynamicProfile(foe);
+                    if (fProf.MeleeThreat >= 1.10 || fProf.EffectiveEHP >= 190.0 || fProf.Has2HMelee)
                         ++enemyStrongMelee;
                 }
             }
@@ -927,44 +1309,26 @@ local F = A.Frontline <- {
         local lightMeleeVolleyRush = (enemyProjectileRanged >= 10.0 && enemyStrongMelee <= 4);
         local hybridRangedHeavyMelee = (enemyProjectileRanged >= 5.0 && enemyStrongMelee >= 5);
 
-        // Gen 39: Dual-Objective Dynamic Battle Regime (PRESSURE / EVEN / FAVORABLE):
-        //   - PRESSURE (outnumbered / heavy-champion underdog fights): win-first; Shieldbearers willingly sacrifice/plug breaches to protect Mentor & DPS.
-        //   - FAVORABLE (advantage / winning mirror / cleanup): survival-first; raise wounded retreat thresholds, enable Shieldbearer rotation-out, avoid risky trades.
+        // Gen 51: Dynamic Battle Regime (PRESSURE / EVEN / FAVORABLE / CRUSHING) computed from every live unit's
+        // real-time CombatPower (live HP, live Head+Body armor with BF/Nimble/Indomitable, MSk/RSk/MDef/RDef,
+        // equipped + backpack weapons/nets/ammo, perks, active buffs/debuffs, injuries, fatigue, and morale).
         local enemyPower = 0.0;
         foreach (foe in enemies)
         {
             if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-            local w = 1.0;
-            local fs = foe.getSkills();
-            if (fs.hasSkill("racial.champion")) w += 1.20;
-            if (fs.hasSkill("actives.raise_undead") || fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma")) w += 0.45;
-            if (foe.getArmorMax(::Const.BodyPart.Body) >= 150 || foe.getHitpointsMax() >= 140) w += 0.35;
-            enemyPower += w * (0.55 + 0.45 * foe.getHitpointsPct());
+            enemyPower += this.getUnitDynamicProfile(foe).CombatPower;
         }
         local allyPower = 0.0;
+        local activeAllies = 0;
         foreach (ally in allAllies)
         {
             if (ally.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-            local w = 1.0;
-            if (ally.getFaction() == ::Const.Faction.Player)
-            {
-                if (ally.getSkills().hasSkill("racial.champion")) w += 1.20;
-                if (ally.getArmorMax(::Const.BodyPart.Body) >= 180 || ally.getHitpointsMax() >= 120) w += 0.35;
-            }
-            else
-            {
-                local isChampPet = ::BGP.Champion.isGuard(ally);
-                if (!isChampPet)
-                {
-                    try { isChampPet = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isDeployed(::PaleSovereign.mainPet(), ally); } catch (e) {}
-                }
-                w = isChampPet ? 2.0 : 0.45;
-            }
-            allyPower += w * (0.55 + 0.45 * ally.getHitpointsPct());
+            ++activeAllies;
+            allyPower += this.getUnitDynamicProfile(ally).CombatPower;
         }
-        local pressureIndex = enemyPower / ::Math.maxf(1.0, allyPower);
+        local pressureIndex = enemyPower / ::Math.maxf(0.5, allyPower);
         local isPressure = !::Tactical.Entities.isEnemyRetreating()
-            && (pressureIndex >= 1.35 || (activeEnemies >= 8 && activeEnemies >= brothers.len() * 1.7));
+            && (pressureIndex >= 1.35 || (activeEnemies >= 8 && activeEnemies >= activeAllies * 1.65 && pressureIndex >= 1.15));
         // Gen 40: 4th tier CRUSHING (overwhelming advantage or enemy routing) -> full-speed blitz finish while wounded still stay safe!
         local isCrushing = !isPressure
             && (::Tactical.Entities.isEnemyRetreating() || pressureIndex <= 0.48 || (activeEnemies <= 2 && allyPower >= enemyPower * 2.0));
@@ -1273,6 +1637,43 @@ local F = A.Frontline <- {
     //      or Skeleton/OrcYoung stands inside an adjacent enemy's reach, pTarget on our high-MDef shieldbearer drops sharply!).
     //   2) True 5%-95% hit-chance floor/ceiling: if enemy hit chance is ALREADY 5% without Shieldwall, Shieldwall saves 0 damage!
     //   3) Expected swings (AP/fatigue/1H vs 2H/incoming 1-step melee/ranged shooters) x weapon average damage.
+    // Convert raw pre-armor weapon hit damage into armor-aware HP-equivalent threat against _actor's live Head/Body armor,
+    // Battle Forged, Nimble, and Indomitable/damage-received multipliers (prevents full-armor BF brothers from misreading
+    // absorbed armor hits as immediate lethal HP loss while escalating sharply once armor is chipped down!).
+    function estimateHitHPEquivalent( _actor, _rawDmg, _directMult, _armMult )
+    {
+        if (_actor == null || ::MSU.isNull(_actor) || _rawDmg <= 0.0)
+            return 0.0;
+        local bodyArm = _actor.getArmor(::Const.BodyPart.Body);
+        local headArm = _actor.getArmor(::Const.BodyPart.Head);
+        local effArm = bodyArm * 0.72 + headArm * 0.28;
+        local skills = _actor.getSkills();
+        local bfMult = skills.hasSkill("perk.battle_forged")
+            ? ::Math.maxf(0.38, 1.0 - 0.0005 * (bodyArm + headArm))
+            : 1.0;
+        local nmbMult = 1.0;
+        local nmb = skills.getSkillByID("perk.nimble");
+        if (nmb != null)
+        {
+            try { nmbMult = ::Math.maxf(0.38, ::Math.minf(1.0, nmb.getChance())); } catch (e) { nmbMult = 0.50; }
+        }
+        local recvMult = 1.0;
+        try {
+            local cp = _actor.getCurrentProperties();
+            recvMult = ::Math.maxf(0.25, cp.DamageReceivedTotalMult * cp.DamageReceivedRegularMult);
+        } catch (e) {}
+
+        local rawArmImpact = _rawDmg * ::Math.maxf(0.4, _armMult) * bfMult * recvMult;
+        local armHit = ::Math.minf(effArm, rawArmImpact);
+        local remArm = ::Math.maxf(0.0, effArm - armHit);
+        local brokeFrac = (effArm <= 0.0) ? 1.0 : ::Math.maxf(0.0, 1.0 - effArm / ::Math.maxf(1.0, rawArmImpact));
+        local overflowHP = _rawDmg * brokeFrac;
+        local throughHP = (brokeFrac < 1.0) ? ::Math.maxf(0.0, _rawDmg * _directMult - remArm * 0.10) : 0.0;
+        local realHPLoss = ::Math.minf(_rawDmg, throughHP + overflowHP) * nmbMult * recvMult;
+        local armWeight = (effArm >= 140.0) ? 0.22 : (effArm >= 70.0 ? 0.28 : 0.35);
+        return realHPLoss + armHit * armWeight;
+    },
+
     function evaluateShieldwallEV( _actor, _sw, _info )
     {
         local empty = { DmgNoSW = 0.0, DmgSaved = 0.0, FocusedThreats = 0, RangedDmgSaved = 0.0 };
@@ -1350,24 +1751,20 @@ local F = A.Frontline <- {
             local isRangedFoe = foe.isArmedWithRangedWeapon();
             local foeZoc = ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions());
 
-            // Estimate foe's weapon average damage & expected swings.
-            local avgDmg = 45.0;
-            local is2H = false;
-            local atkAP = 4;
-            try {
-                local w = foe.getMainhandItem();
-                if (w != null)
-                {
-                    if ("getDamageMin" in w && "getDamageMax" in w)
-                        avgDmg = (w.getDamageMin() + w.getDamageMax()) * 0.5;
-                    is2H = w.isItemType(::Const.Items.ItemType.TwoHanded);
-                    if (is2H) atkAP = 6;
-                    if (!is2H && !isRangedFoe && foe.getOffhandItem() == null)
-                        avgDmg *= 1.25; // Double Grip!
-                }
-            } catch (e) {}
-            if (foe.getSkills().hasSkill("racial.champion"))
-                avgDmg *= 1.15;
+            // Estimate foe's armor-aware HP-equivalent hit threat & expected swings from live dynamic profile.
+            local foeProf = this.getUnitDynamicProfile(foe);
+            local hitEqDmg = isRangedFoe
+                ? this.estimateHitHPEquivalent(_actor, foeProf.BestRangedHitDmg, foeProf.BestRangedDirect, foeProf.BestRangedArmMult)
+                : this.estimateHitHPEquivalent(_actor, foeProf.BestMeleeHitDmg, foeProf.BestMeleeDirect, foeProf.BestMeleeArmMult);
+            local is2H = foeProf.Has2HMelee || foeProf.PrimaryMeleeAP >= 6;
+            local atkAP = foeProf.PrimaryMeleeAP;
+            if (isRangedFoe)
+            {
+                try {
+                    local rw = foe.getMainhandItem();
+                    is2H = rw != null && (rw.isWeaponType(::Const.Items.WeaponType.Crossbow) || rw.isWeaponType(::Const.Items.WeaponType.Firearm));
+                } catch (e) {}
+            }
 
             if (isRangedFoe)
             {
@@ -1379,7 +1776,7 @@ local F = A.Frontline <- {
                 local pTgt = (unshieldedAllies >= 2) ? 0.14 : (unshieldedAllies == 1 ? 0.30 : 0.65);
                 if (_actor.getCurrentProperties().IsRooted || dist <= 4) pTgt = ::Math.minf(0.80, pTgt + 0.18);
                 local shots = is2H ? 1.0 : 1.25;
-                local raw = pTgt * shots * avgDmg * mitMult;
+                local raw = pTgt * shots * hitEqDmg;
                 dmgNoSW += raw * (hitNoSW / 100.0);
                 local sv = raw * deltaHit;
                 dmgSaved += sv;
@@ -1447,7 +1844,7 @@ local F = A.Frontline <- {
                 pTgt *= 0.75;
             }
 
-            local raw = pTgt * swings * avgDmg * mitMult;
+            local raw = pTgt * swings * hitEqDmg;
             dmgNoSW += raw * (hitNoSW / 100.0);
             local sv = raw * deltaHit;
             dmgSaved += sv;
@@ -1559,21 +1956,11 @@ local F = A.Frontline <- {
                 }
             }
 
-            local avgDmg = 45.0;
-            local atkAP = 4;
-            try {
-                local w = foe.getMainhandItem();
-                if (w != null)
-                {
-                    if ("getDamageMin" in w && "getDamageMax" in w)
-                        avgDmg = (w.getDamageMin() + w.getDamageMax()) * 0.5;
-                    if (w.isItemType(::Const.Items.ItemType.TwoHanded)) atkAP = 6;
-                    else if (foe.getOffhandItem() == null) avgDmg *= 1.25;
-                }
-            } catch (e) {}
-            if (foe.getSkills().hasSkill("racial.champion")) avgDmg *= 1.15;
+            local foeProf = this.getUnitDynamicProfile(foe);
+            local hitEqDmg = this.estimateHitHPEquivalent(_actor, foeProf.BestMeleeHitDmg, foeProf.BestMeleeDirect, foeProf.BestMeleeArmMult);
+            local atkAP = foeProf.PrimaryMeleeAP;
             local swings = (atkAP <= 4 && !st.IsExhausted && (!st.CanActThisRound || st.AP >= 8)) ? 2.0 : (st.IsExhausted ? 0.65 : 1.0);
-            res.ExpectedDmg += turnWeight * pTgt * swings * avgDmg * (hitMe / 100.0) * mitMult;
+            res.ExpectedDmg += turnWeight * pTgt * swings * hitEqDmg * (hitMe / 100.0);
         }
         return res;
     },
@@ -2774,84 +3161,143 @@ local F = A.Frontline <- {
         return null;
     },
 
-    // Continuous enemy elite threat rating (scales across all game stages using relative skill-vs-defense deltas & turn order).
+    // Compute cached per-round live field averages (EffectiveEHP & OffenseScore) across all visible active enemies
+    // so elite / glass-cannon / heavy-melee thresholds adapt dynamically to early, mid, and endgame compositions.
+    function getEnemyFieldAverages( _info = null )
+    {
+        local state = this.battleState();
+        local curRnd = ::Time.getRound();
+        local hCnt = 0;
+        try { hCnt = ::Tactical.Entities.getHostilesNum(); } catch (e) {}
+        if ("EnemyFieldAvg" in state && state.EnemyFieldAvg != null
+            && state.EnemyFieldAvg.Round == curRnd && state.EnemyFieldAvg.Hostiles == hCnt)
+        {
+            return state.EnemyFieldAvg;
+        }
+        local list = null;
+        if (_info != null && "Enemies" in _info)
+        {
+            list = _info.Enemies;
+        }
+        else
+        {
+            list = [];
+            foreach (fi, fList in ::Tactical.Entities.getAllInstances())
+            {
+                if (fList.len() == 0 || fi == ::Const.Faction.Player || fi == ::Const.Faction.PlayerAnimals)
+                    continue;
+                foreach (e in fList)
+                {
+                    if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap()) continue;
+                    if (e.isHiddenToPlayer() || !e.getTile().IsVisibleForPlayer) continue;
+                    list.push(e);
+                }
+            }
+        }
+        local sumEHP = 0.0, sumOff = 0.0, cnt = 0;
+        foreach (e in list)
+        {
+            if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || e.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            local ep = this.getUnitDynamicProfile(e);
+            if (!ep.Alive) continue;
+            sumEHP += ep.EffectiveEHP;
+            sumOff += ep.OffenseScore;
+            ++cnt;
+        }
+        local liveEHP = cnt > 0 ? ::Math.maxf(90.0, sumEHP / cnt) : 220.0;
+        local liveOff = cnt > 0 ? ::Math.maxf(35.0, sumOff / cnt) : 62.0;
+        // Anchor battle reference on the largest observed roster (usually Round 1) so late-round survivor bias
+        // (when weak trash mobs die first leaving only elites) never misclassifies surviving heavy elites as "below average"!
+        if (!("InitialEnemyRef" in state) || state.InitialEnemyRef == null || cnt > state.InitialEnemyRef.Count)
+        {
+            state.InitialEnemyRef <- { Count = cnt, AvgEHP = liveEHP, AvgOff = liveOff };
+        }
+        local ref = state.InitialEnemyRef;
+        local blendEHP = (ref != null && ref.Count > 0) ? (ref.AvgEHP * 0.72 + liveEHP * 0.28) : liveEHP;
+        local blendOff = (ref != null && ref.Count > 0) ? (ref.AvgOff * 0.72 + liveOff * 0.28) : liveOff;
+        local res = {
+            Round = curRnd,
+            Hostiles = hCnt,
+            Count = cnt,
+            AvgEHP = blendEHP,
+            AvgOff = blendOff
+        };
+        state.EnemyFieldAvg <- res;
+        return res;
+    },
+
+    // Continuous enemy elite threat rating computed dynamically from live visible stats, perks, status effects,
+    // equipped + backpack weapons, relative hit/evasion vs our squad, and field-relative survivability/offense.
     function enemyEliteScore( _foe, _info = null )
     {
         if (!this.isDangerousMeleeEnemy(_foe))
             return 0.0;
-        local score = 0.0;
+        local prof = this.getUnitDynamicProfile(_foe);
+        if (!prof.Alive)
+            return 0.0;
+        local avg = this.getEnemyFieldAverages(_info);
         local skills = _foe.getSkills();
         local st = this.enemyLiveStats(_foe);
         local sq = this.enemySquadThreat(_foe, _info);
+
+        local score = 0.0;
         if (skills.hasSkill("racial.champion"))
-            score += 2.5;
-        local w = _foe.getMainhandItem();
-        if (w != null && w.isItemType(::Const.Items.ItemType.TwoHanded) && w.isItemType(::Const.Items.ItemType.MeleeWeapon))
-            score += 1.4;
+            score += 2.2;
+        local offRatio = prof.OffenseScore / avg.AvgOff;
+        if (offRatio >= 1.15)
+            score += ::Math.minf(1.55, (offRatio - 0.90) * 1.35);
+        if (prof.Has2HMelee && prof.MaxMeleeReach <= 1)
+            score += 0.85;
+        else if (prof.Has2HMelee)
+            score += 0.45;
+        if (prof.MeleeThreat >= 1.45)
+            score += ::Math.minf(1.20, (prof.MeleeThreat - 1.15) * 1.10);
         if (skills.hasSkill("actives.charge") || skills.hasSkill("actives.line_breaker")
             || skills.hasSkill("actives.warcry") || skills.hasSkill("actives.adrenaline")
             || skills.hasSkill("effects.berserker_rage"))
-            score += 0.9;
-        local cn = _foe.ClassName;
-        if (cn == "barbarian_marauder" || cn == "barbarian_chosen" || cn == "barbarian_champion"
-            || cn == "orc_warlord" || cn == "orc_warrior" || cn == "orc_berserker"
-            || cn == "knight" || cn == "rf_knight_anointed" || cn == "executioner"
-            || cn == "rf_skeleton_heavy_elite" || cn == "rf_skeleton_legatus"
-            || cn == "rf_zombie_hero" || cn == "zombie_knight"
-            || cn == "swordmaster" || cn == "blade_dancer" || cn == "desert_devil" || cn == "nomad_leader" || cn == "rf_fencer"
-            || cn == "lindwurm" || cn == "unhold" || cn == "schrat")
-            score += 1.25;
+            score += 0.75;
+
         // Relative offensive threat (foe.MSk - ally.MDef + surround) & relative evasiveness (our avg MSk - foe.MDef) + turn order.
-        if (sq.MaxHit >= 65) score += 1.05;
-        else if (sq.MaxHit >= 48) score += 0.55;
+        if (sq.MaxHit >= 65) score += 0.95;
+        else if (sq.MaxHit >= 48) score += 0.50;
         else if (sq.MaxHit <= 22) score -= 0.35;
         if (sq.AvgAllyMSk - st.MDef <= 45) score += 0.45;
-        if (st.CanActThisRound && st.TurnsUntil <= 3) score += 0.35;
+        if (st.CanActThisRound && st.TurnsUntil <= 3) score += 0.30;
         if (st.IsExhausted) score -= 0.45;
-        // Relative durability tier compared to other enemies on the field.
-        local avgHP = 90.0;
-        local avgArm = 70.0;
-        if (_info != null && _info.Enemies.len() > 1)
-        {
-            local sumHP = 0.0, sumArm = 0.0, cnt = 0;
-            foreach (e in _info.Enemies)
-            {
-                if (e.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                sumHP += e.getHitpointsMax();
-                sumArm += e.getArmorMax(::Const.BodyPart.Body);
-                ++cnt;
-            }
-            if (cnt > 0)
-            {
-                avgHP = sumHP / cnt;
-                avgArm = sumArm / cnt;
-            }
-        }
-        if (_foe.getHitpointsMax() >= avgHP * 1.25 || _foe.getHitpointsMax() >= 140)
-            score += 1.1;
-        if (_foe.getArmorMax(::Const.BodyPart.Body) >= 60 && _foe.getArmorMax(::Const.BodyPart.Body) >= avgArm * 1.35)
-            score += 0.6;
+
+        // Continuous effective survivability contribution relative to the active enemy lineup.
+        local ehpRatio = prof.EffectiveEHP / avg.AvgEHP;
+        if (ehpRatio >= 1.22)
+            score += ::Math.minf(1.75, (ehpRatio - 1.0) * 1.35);
+        else if (ehpRatio <= 0.68 && !prof.HasShield)
+            score -= 0.25;
+
         return ::Math.maxf(0.0, score);
     },
 
-    // Identify weaker or fragile high-threat targets that unshielded DPS should focus down first.
+    // Identify fragile high-threat / glass-cannon / vulnerable targets dynamically from live EHP, shield status, and offensive/kit power.
     function isFragileHighThreat( _foe, _info = null )
     {
         if (::MSU.isNull(_foe) || !_foe.isAlive() || _foe.isDying() || _foe.getMoraleState() == ::Const.MoraleState.Fleeing)
             return false;
-        local bodyArm = _foe.getArmor(::Const.BodyPart.Body);
-        local hp = _foe.getHitpoints();
         local skills = _foe.getSkills();
         if (skills.hasSkill("effects.net") || _foe.getCurrentProperties().IsStunned)
             return true;
-        if (skills.hasSkill("effects.berserker_rage") || _foe.ClassName == "orc_berserker"
-            || _foe.ClassName == "desert_stalker" || _foe.ClassName == "rf_banshee" || _foe.ClassName == "ghost")
+        local prof = this.getUnitDynamicProfile(_foe);
+        if (prof.IsCaster || skills.hasSkill("actives.ghastly_touch") || _foe.ClassName == "ghost" || _foe.ClassName == "rf_banshee")
             return true;
-        if (skills.hasSkill("actives.raise_undead") || skills.hasSkill("actives.horror")
-            || skills.hasSkill("actives.miasma") || skills.hasSkill("actives.root") || skills.hasSkill("actives.hex"))
+        if (skills.hasSkill("effects.berserker_rage"))
             return true;
-        if (!_foe.isArmedWithShield() && (bodyArm <= 55 || hp <= 65 || _foe.getHitpointsPct() <= 0.55))
-            return true;
+        local avg = this.getEnemyFieldAverages(_info);
+        if (!prof.HasShield)
+        {
+            if (_foe.getHitpointsPct() <= 0.55 || prof.EffectiveEHP <= 145.0 || _foe.getArmor(::Const.BodyPart.Body) <= 45)
+                return true;
+            if (prof.EffectiveEHP <= avg.AvgEHP * 0.92
+                && (prof.OffenseScore >= avg.AvgOff * 0.82 || prof.HasProjectileRanged || prof.Has2HMelee || prof.IsCommandSupport))
+                return true;
+        }
         return false;
     },
 
@@ -5749,20 +6195,15 @@ local F = A.Frontline <- {
                 mult *= 1.12;
         }
 
-        // 3. Priority targets: hostile casters, Orc Berserkers, archers/crossbowmen, bannermen/drummers/officers, and heavy 2H elites.
+        // 3. Priority targets evaluated dynamically from live unit capability profile (equipped + bag weapons, perks, skills, aura, EHP).
         local tSkills = _target.getSkills();
+        local tProf = this.getUnitDynamicProfile(_target);
+        local fieldAvg = this.getEnemyFieldAverages(null);
         if (!fleeing)
         {
             local isPriestOrNecro = tSkills.hasSkill("actives.raise_undead") || tSkills.hasSkill("actives.horror") || tSkills.hasSkill("actives.miasma");
-            local isCaster = isPriestOrNecro;
-            if (!isCaster)
-            {
-                foreach (sid in this.EnemyCasterSkills)
-                {
-                    if (tSkills.hasSkill(sid)) { isCaster = true; break; }
-                }
-            }
-            // Reforged Noble Squire rule: avoid killing RF_Squire while an enemy Knight is alive (killing Squire buffs the Knight!).
+            local isCaster = isPriestOrNecro || tProf.IsCaster;
+            // Reforged Noble Squire rule (discrete game mechanic): avoid killing RF_Squire while an enemy Knight is alive (killing Squire buffs the Knight!).
             local isSquireWithLiveKnight = false;
             try {
                 if (_target.ClassName == "rf_squire") {
@@ -5780,6 +6221,9 @@ local F = A.Frontline <- {
             } catch (e) {}
 
             local isGhostOrBanshee = _target.ClassName == "ghost" || _target.ClassName == "rf_banshee" || tSkills.hasSkill("actives.ghastly_touch");
+            local isGlassCannonBurst = !tProf.HasShield && !_target.isArmedWithRangedWeapon()
+                && (tSkills.hasSkill("effects.berserker_rage")
+                    || (tProf.OffenseScore >= ::Math.maxf(85.0, fieldAvg.AvgOff * 1.25) && bodyArmor <= 95));
             if (isSquireWithLiveKnight)
                 mult *= 0.42;
             else if (tSkills.hasSkill("actives.raise_undead"))
@@ -5790,34 +6234,33 @@ local F = A.Frontline <- {
                 mult *= _skill.isRanged() ? 1.50 : 1.75;
             else if (isCaster)
                 mult *= _skill.isRanged() ? 1.70 : 1.50;
-            else if (tSkills.hasSkill("effects.berserker_rage") || _target.ClassName == "orc_berserker")
-                // Delete unarmored high-burst Orc Berserkers BEFORE Rage ramps up and one-shots frontliners!
-                mult *= _skill.isRanged() ? 1.70 : 1.55;
-            else if (_target.ClassName == "desert_stalker")
-                mult *= _skill.isRanged() ? 1.70 : 1.55;
-            else if (_target.isArmedWithRangedWeapon())
-                mult *= _skill.isRanged() ? 1.45 : 1.30;
-            else if (tSkills.hasSkill("actives.rally_the_troops") || tSkills.hasSkill("actives.barbarian_drum")
-                || tSkills.hasSkill("actives.warcry") || _target.ClassName == "rf_skeleton_legatus"
-                || _target.ClassName == "rf_skeleton_centurion" || _target.ClassName == "rf_skeleton_decanus"
-                || _target.ClassName == "rf_marshal")
-                mult *= 1.50;
-            else if (_target.ClassName == "executioner" || _target.ClassName == "desert_devil")
-                mult *= 1.45;
-            else
+            else if (isGlassCannonBurst)
+                mult *= _skill.isRanged() ? 1.68 : 1.52;
+            else if (_target.isArmedWithRangedWeapon() || tProf.HasProjectileRanged)
             {
-                local w = _target.getMainhandItem();
-                if (w != null && w.isItemType(::Const.Items.ItemType.TwoHanded) && w.isItemType(::Const.Items.ItemType.MeleeWeapon))
-                    mult *= _target.isArmedWithShield() ? 1.22 : 1.34;
-                // Deprioritize basic low-tier Zombies when higher-threat undead / Necromancers exist so melee pushes through to the Necromancer!
-                else if (_target.ClassName == "zombie" && !isLethal && !tSkills.hasSkill("racial.champion"))
-                    mult *= 0.80;
+                local rBoost = ::Math.minf(0.25, ::Math.maxf(0.0, (tProf.RangedThreatScore - 1.4) * 0.14));
+                mult *= (_skill.isRanged() ? 1.42 : 1.28) + rBoost;
+            }
+            else if (tProf.IsCommandSupport)
+                mult *= 1.48;
+            else if (tProf.Has2HMelee || tProf.MeleeThreat >= 1.35 || tProf.HasNet || tProf.HasTacticalPot)
+            {
+                local threatMult = tProf.HasShield ? 1.18 : 1.30;
+                if (tProf.OffenseScore >= fieldAvg.AvgOff * 1.22)
+                    threatMult += ::Math.minf(0.18, (tProf.OffenseScore / fieldAvg.AvgOff - 1.15) * 0.28);
+                mult *= threatMult;
+            }
+            else if (_target.getFlags().has("undead") && !_target.getFlags().has("skeleton") && !isLethal
+                && !tSkills.hasSkill("racial.champion") && tProf.OffenseScore < fieldAvg.AvgOff * 0.78)
+            {
+                // Deprioritize low-threat fodder undead when higher-threat undead / Necromancers exist on the field.
+                mult *= 0.80;
             }
 
             // Against Ancient Dead: deprioritize shielded high-armor skeletons for ranged weapons and prioritize unshielded 2-tile Ancient Polearms!
             if (_target.getFlags().has("skeleton") && !isPriestOrNecro)
             {
-                if (!_target.isArmedWithShield() && _target.getIdealRange() >= 2)
+                if (!tProf.HasShield && tProf.MaxMeleeReach >= 2)
                 {
                     mult *= 1.38;
                 }
@@ -5827,7 +6270,7 @@ local F = A.Frontline <- {
                     local isBow = weapon != null && weapon.isWeaponType(::Const.Items.WeaponType.Bow);
                     if (isBow)
                         mult *= 0.38;
-                    else if (_target.isArmedWithShield())
+                    else if (tProf.HasShield)
                         mult *= 0.55;
                 }
             }
@@ -5949,7 +6392,8 @@ local F = A.Frontline <- {
             // Extra ranged snipe priority on light-armor high-damage chargers/berserkers & 2-shot kills (Goblins, Berserkers, Arbalesters, Shamans).
             if (bodyArmor <= 80 && !fleeing)
             {
-                if (_target.getHitpointsMax() >= 120 || tSkills.hasSkill("actives.charge") || tSkills.hasSkill("actives.werewolf_bite"))
+                if (tProf.MeleeThreat >= 1.25 || tSkills.hasSkill("actives.charge")
+                    || tSkills.hasSkill("actives.werewolf_bite") || tSkills.hasSkill("effects.berserker_rage"))
                     mult *= 1.32;
                 if (expectedHP > 0.0 && hp <= expectedHP * 1.55 && hit >= 45)
                     mult *= 1.32;
@@ -6008,10 +6452,8 @@ local F = A.Frontline <- {
             {
                 if (!fleeing && !_target.getCurrentProperties().IsImmuneToStun && !_target.getCurrentProperties().IsStunned)
                 {
-                    local w = _target.getMainhandItem();
-                    local heavy = (w != null && w.isItemType(::Const.Items.ItemType.TwoHanded))
-                        || _target.getHitpointsMax() >= 120 || tSkills.hasSkill("racial.champion")
-                        || tSkills.hasSkill("effects.berserker_rage");
+                    local heavy = tProf.Has2HMelee || tProf.MeleeThreat >= 1.30 || tProf.IsCommandSupport
+                        || tSkills.hasSkill("racial.champion") || tSkills.hasSkill("effects.berserker_rage");
                     mult *= heavy ? 1.25 : 0.45;
                     // Turn-order stun discipline: stunning an unacted heavy enemy before they swing denies their entire turn!
                     if (!stLive.CanActThisRound)
@@ -6050,18 +6492,21 @@ local F = A.Frontline <- {
     {
         if (!this.isDangerousMeleeEnemy(_foe))
             return false;
-        local w = _foe.getMainhandItem();
-        if (w != null && w.isItemType(::Const.Items.ItemType.TwoHanded) && w.isItemType(::Const.Items.ItemType.MeleeWeapon))
+        local prof = this.getUnitDynamicProfile(_foe);
+        if (prof.Has2HMelee && prof.MaxMeleeReach <= 1)
             return true;
         local skills = _foe.getSkills();
         if (skills.hasSkill("actives.charge") || skills.hasSkill("actives.line_breaker")
             || skills.hasSkill("racial.champion") || skills.hasSkill("actives.warcry"))
             return true;
+        local avg = this.getEnemyFieldAverages(null);
+        if (prof.MeleeThreat >= 1.35 || (prof.OffenseScore >= avg.AvgOff * 1.18 && prof.EffectiveEHP >= avg.AvgEHP * 1.10))
+            return true;
         local st = this.enemyLiveStats(_foe);
         local relHit = _defender != null ? this.enemyEffectiveHitOn(_foe, _defender) : this.enemySquadThreat(_foe, null).MaxHit;
-        if (relHit >= 58 && !st.IsExhausted)
+        if (relHit >= 58 && !st.IsExhausted && prof.MeleeThreat >= 0.95)
             return true;
-        return _foe.getHitpointsMax() >= 140;
+        return prof.EffectiveEHP >= ::Math.maxf(260.0, avg.AvgEHP * 1.35);
     },
 
     function hasHeavyMeleeAdjacent( _actor, _enemies )
@@ -6372,8 +6817,10 @@ local F = A.Frontline <- {
         if (_foe.getIdealRange() >= 2)
             return true;
         local cn = _foe.ClassName;
-        if (cn == "orc_berserker" || cn == "goblin_wolfrider" || cn == "desert_devil" || cn == "executioner"
-            || cn == "ghost" || cn == "rf_banshee")
+        if (cn == "ghost" || cn == "rf_banshee")
+            return true;
+        local prof = this.getUnitDynamicProfile(_foe);
+        if (prof.MeleeThreat >= 1.15 || prof.Has2HMelee)
             return true;
         local fs = _foe.getSkills();
         return fs.hasSkill("actives.ghastly_touch") || fs.hasSkill("actives.werewolf_bite") || fs.hasSkill("effects.berserker_rage");
