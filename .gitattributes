@@ -1,3 +1,4 @@
 *.nut -text
 *.js -text
 *.css -text
+tools/ai_bench/*.patch text eol=lf

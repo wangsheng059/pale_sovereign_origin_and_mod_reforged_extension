@@ -1542,6 +1542,7 @@
     }
   ],
   "patches": [
+    "patches/autopilot/empty_ranged_targets.json",
     "patches/conquest/hide_blocked_assault.json",
     "patches/conquest/keep_siege_risk.json",
     "patches/conquest/cap_weekly_cleanup.json",
@@ -1573,6 +1574,7 @@
     "patches/pandora/uber_necro_raise_dead.json",
     "patches/pandora/uber_necro_raise_dead_spawn.json",
     "patches/pandora/ethereal_null_skill.json",
+    "patches/pandora/skill_decapitate_null_container.json",
     "patches/pandora/ghastly_touch_wither.json",
     "patches/pandora/necro_ammy_spawn_safety.json",
     "patches/pandora/player_death_null_killer.json",

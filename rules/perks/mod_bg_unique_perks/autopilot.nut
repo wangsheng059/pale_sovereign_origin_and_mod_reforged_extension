@@ -5679,7 +5679,7 @@ local F = A.Frontline <- {
                     }
                     if (highChainWhite)
                     {
-                        if (fleeing) mult *= 1.25;
+                        mult *= 1.25;
                     }
                     else
                     {
@@ -5688,6 +5688,8 @@ local F = A.Frontline <- {
                         else if (breaking && !(isLethal && _actor.getSkills().hasSkill("perk.berserk")))
                             mult *= 0.62;
                     }
+                    if ("observeAdjacentMorale" in this)
+                        this.observeAdjacentMorale(_actor, _target, _skill, highChainWhite, mult);
                 }
             }
         }

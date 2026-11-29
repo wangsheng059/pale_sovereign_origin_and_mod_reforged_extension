@@ -1,0 +1,114 @@
+diff --git a/rules/perks/mod_bg_unique_perks/autopilot.nut b/rules/perks/mod_bg_unique_perks/autopilot.nut
+--- a/rules/perks/mod_bg_unique_perks/autopilot.nut
++++ b/rules/perks/mod_bg_unique_perks/autopilot.nut
+@@ -9408,6 +9410,61 @@ local F = A.Frontline <- {
+ //   3) Upgrade chosen attack skill dynamically across ALL affordable 2-tile single-target skills (e.g. RF_Halberd sunder/demolish_armor vs impale,
+ //      Polehammer demolish_armor vs batter, RF_Voulge gouge vs cleave) using full expected-damage / armor-shred / lethal EV!
+ ::BGP.HooksMod.hook("scripts/ai/autopilot_step_n_hit", function(q) {
++    local function isPoleAlternative( _skill, _current )
++    {
++        if (_skill == null || _skill == _current || !_skill.m.IsActive || !_skill.m.IsAttack
++            || !_skill.m.IsWeaponSkill || !_skill.m.IsTargeted || _skill.m.IsRanged
++            || _skill.isHidden() || !_skill.isUsable() || _skill.getMaxRange() < 2)
++            return false;
++        local id = _skill.getID();
++        return id != "actives.hook" && id != "actives.repel" && id != "actives.reap"
++            && id != "actives.split" && id != "actives.swing";
++    }
++
++    local function poleMoveSkill( _actor, _target, _skill, _tile, _cost, _selected )
++    {
++        local mirror = "AIMirror" in ::getroottable() ? ::AIMirror : null;
++        local trace = mirror != null && "poleEvent" in mirror;
++        local leftAP = _actor.getActionPoints() - _cost.ActionPointsRequired;
++        local leftFat = _actor.getFatigueMax() - _actor.getFatigue() - _cost.FatigueRequired;
++        local need = F.previewSkillCostsAfterMove(_actor, _skill, _cost);
++        local lowAP = leftAP < need.AP;
++        local lowFat = leftFat < need.Fat;
++        if (trace && !_selected) mirror.poleEvent(_actor, "budget_checked", _tile, "");
++        if (!lowAP && !lowFat) return _skill;
++        local enabled = mirror == null || !("P0PoleEnabled" in mirror) || mirror.P0PoleEnabled;
++        local detail = "";
++        if (trace) {
++            local reason = lowAP && lowFat ? "both" : (lowAP ? "ap" : "fat");
++            detail = "reason=" + reason + " skill=" + _skill.getID() + " target=" + _target.getID()
++                + " ap=" + leftAP + " needAP=" + need.AP + " fat=" + leftFat + " needFat=" + need.Fat;
++            mirror.poleEvent(_actor, _selected ? "selected_initial_gap" : "budget_gap", _tile, detail);
++        }
++        // The upstream skill picker sorts before movement. A different strike can still fit on this exact tile.
++        local alternate = null;
++        local alternateAP = 0, alternateFat = 0;
++        local targetTile = _target.getTile();
++        local distance = _tile.getDistanceTo(targetTile);
++        foreach (sk in _actor.getSkills().m.Skills) {
++            if (!isPoleAlternative(sk, _skill)) continue;
++            if (distance < sk.getMinRange() || distance > sk.getMaxRange() || !sk.isUsableOn(targetTile, _tile)) continue;
++            local altNeed = F.previewSkillCostsAfterMove(_actor, sk, _cost);
++            if (leftAP < altNeed.AP || leftFat < altNeed.Fat) continue;
++            if (alternate != null && (altNeed.AP > alternateAP || (altNeed.AP == alternateAP && altNeed.Fat >= alternateFat))) continue;
++            alternate = sk;
++            alternateAP = altNeed.AP;
++            alternateFat = altNeed.Fat;
++        }
++        if (trace && alternate != null)
++            mirror.poleEvent(_actor, _selected ? "selected_alternative" : "budget_alternative", _tile,
++                detail + " alternative=" + alternate.getID() + " altAP=" + alternateAP + " altFat=" + alternateFat);
++        if (trace && alternate == null && !_selected)
++            mirror.poleEvent(_actor, "no_affordable_strike", _tile, detail);
++        if (trace && _selected && (!enabled || alternate == null))
++            mirror.poleEvent(_actor, "selected_gap", _tile, detail);
++        return enabled ? alternate : _skill;
++    }
++
+     q.onEvaluate = @(__original) function( _entity ) {
+         local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
+         local decision = null;
+@@ -9462,13 +9519,9 @@ local F = A.Frontline <- {
+                 local tLiving = !target.getFlags().has("undead");
+                 foreach (sk in _entity.getSkills().m.Skills)
+                 {
+-                    if (sk == null || sk == this.m.Skill || !sk.m.IsActive || !sk.m.IsAttack || !sk.m.IsWeaponSkill || !sk.m.IsTargeted || sk.m.IsRanged)
+-                        continue;
+-                    if (sk.isHidden() || !sk.isUsable() || sk.getMaxRange() < 2)
++                    if (!isPoleAlternative(sk, this.m.Skill))
+                         continue;
+                     local sid = sk.getID();
+-                    if (sid == "actives.hook" || sid == "actives.repel" || sid == "actives.reap" || sid == "actives.split" || sid == "actives.swing")
+-                        continue;
+                     local effAP = sk.getActionPointCost();
+                     local effFat = sk.getFatigueCost();
+                     if (moveCost != null && moveCost.IsComplete)
+@@ -9498,6 +9551,11 @@ local F = A.Frontline <- {
+                         bestSkill = sk;
+                     }
+                 }
++                if (!::BGP.hasShield(_entity) && moveCost != null && moveCost.IsComplete && moveCost.End != null && moveCost.End.ID == destTile.ID)
++                {
++                    bestSkill = poleMoveSkill(_entity, target, bestSkill, destTile, moveCost, true);
++                    if (bestSkill == null) return 0;
++                }
+                 this.m.Skill = bestSkill;
+             } catch (e) {}
+         }
+@@ -9506,6 +9564,21 @@ local F = A.Frontline <- {
+     q.snh_scorePlan = @(__original) function( _entity, _target, _skill, _apCost, _tile ) {
+         if (!::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
+             return __original(_entity, _target, _skill, _apCost, _tile);
++        if (_tile.ID != _entity.getTile().ID && !::BGP.hasShield(_entity))
++        {
++            // StepNHit scores a moving candidate immediately after pricing this exact navigator path.
++            // Read its cost before any target scoring can change the path. Preserve other callers' scores on mismatch.
++            local nav = ::Tactical.getNavigator();
++            local settings = this.snh_buildSettings(_entity, nav);
++            local move = nav.getCostForPath(_entity, settings, _entity.getActionPoints(), _entity.getFatigueMax() - _entity.getFatigue());
++            if (move != null && move.IsComplete && move.End != null && move.End.ID == _tile.ID && move.ActionPointsRequired == _apCost)
++            {
++                _skill = poleMoveSkill(_entity, _target, _skill, _tile, move, false);
++                if (_skill == null) return 0;
++            }
++            else if ("AIMirror" in ::getroottable() && "poleEvent" in ::AIMirror)
++                ::AIMirror.poleEvent(_entity, "path_unobserved", _tile, "");
++        }
+         local v = this.queryTargetValue(_entity, _target, _skill);
+         if (v <= 0) return 0;
+         local targetTile = _target.getTile();

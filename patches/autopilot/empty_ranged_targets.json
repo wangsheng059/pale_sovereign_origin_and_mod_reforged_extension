@@ -1,0 +1,8 @@
+{
+  "source": "mod_autopilot_new_自动战斗+额外快捷键.zip",
+  "member": "autopilot/fixes.nut",
+  "before": "17053b1781f5be44a9da58a684d9000088e388121122b3c83f004da12474aa67",
+  "after": "1c90ac99963b873da2e41924bccbdfcce1c6723b0c94d9e800902101bbeea380",
+  "old": "            cleanup(this);\n            ret = resume gen;",
+  "new": "            cleanup(this);\n            // Targets can leave the map between evaluations. The native selector averages their positions.\n            if (this.m.ValidTargets.len() == 0) {\n                props.TargetPriorityHittingAlliesMult = savedMult;\n                this.m.TargetTile = null;\n                this.m.PotentialDanger = [];\n                return true;\n            }\n            ret = resume gen;"
+}
