@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from datetime import datetime
 
@@ -82,20 +83,25 @@ def deploy(data, snapshot, desired, profile):
             for name in reversed(removed):
                 (retained / name).rename(data / name)
             raise
-    print(f"Deployed {profile}: {len(current)} → {len(target)} ZIPs")
+    print(f"Deployed {profile}: {len(current)} -> {len(target)} ZIPs")
     print(f"Retained replaced files in {retained}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=("original", "repack", "modular"))
+    profiles = ("original", "repack", "modular")
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("profile", nargs="?", choices=profiles)
+    choice.add_argument("--profile", dest="named_profile", choices=profiles)
     parser.add_argument("--group", action="append", help="Deploy only these bundle groups")
     args = parser.parse_args()
+    profile = args.named_profile or args.profile
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     snapshot = ROOT.parent / manifest["snapshot"]
     deploy(ROOT.parent / "data", snapshot,
-           desired_files(manifest, snapshot, args.profile, args.group), args.profile)
+           desired_files(manifest, snapshot, profile, args.group), profile)
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()
