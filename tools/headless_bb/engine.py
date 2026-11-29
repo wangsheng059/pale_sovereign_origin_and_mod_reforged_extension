@@ -699,6 +699,10 @@ class HeadlessBattle:
             "e_split_sh": 0,
             "p_ff": 0,
             "e_ff": 0,
+            "p_aoe_ff": 0,
+            "p_div_ff": 0,
+            "e_aoe_ff": 0,
+            "e_div_ff": 0,
             "p_waits": 0,
             "p_ce": 0,
             "p_curse": 0,
@@ -1546,12 +1550,20 @@ class HeadlessBattle:
             if "perk.reach_advantage" in attacker.perks and attacker.main is not None and attacker.main.is_2h:
                 attacker.reach_adv_stacks = min(5, attacker.reach_adv_stacks + 1)
 
-        # Friendly fire check
+        # Friendly fire check (split active AoE friendly fire vs ranged cover diversion scatter!)
         if attacker.side == target.side:
             if attacker.side == 0:
                 self.stats["p_ff"] += 1
+                if astray:
+                    self.stats["p_div_ff"] += 1
+                else:
+                    self.stats["p_aoe_ff"] += 1
             else:
                 self.stats["e_ff"] += 1
+                if astray:
+                    self.stats["e_div_ff"] += 1
+                else:
+                    self.stats["e_aoe_ff"] += 1
 
         # Compute actual rolled HP & Armor damage
         if sk.id == "actives.pale_weaken":
@@ -2889,7 +2901,7 @@ class HeadlessBattle:
         # Exact BB + Reforged `TurnSequenceBar.entityWaitTurn` FIFO placement: append to the end of `CurrentEntities`!
         self.turn_queue.append(a.uid)
 
-    def run_battle(self, player_policy, enemy_policy, max_rounds: int = 40) -> dict:
+    def run_battle(self, player_policy, enemy_policy, max_rounds: int = 32) -> dict:
         """Execute full headless battle to completion or `max_rounds`."""
         self.player_policy = player_policy
         while self.round < max_rounds:
@@ -2952,11 +2964,31 @@ class HeadlessBattle:
         timed_out = 0 if ended else 1
         won = 1 if (ended and winner == 0) else 0
 
-        p_bros_alive = sum(1 for a in self.actors if a.alive and a.side == 0 and not a.is_summon and not a.is_lich)
-        p_bros_start = sum(1 for a in self.actors if a.side == 0 and not a.is_summon and not a.is_lich)
-        e_alive = sum(1 for a in self.actors if a.alive and a.side == 1)
-        e_start = sum(1 for a in self.actors if a.side == 1)
+        p_init_bros = [a for a in self.actors if a.side == 0 and not a.is_summon and not a.is_lich]
+        e_init_all = [a for a in self.actors if a.side == 1]
+        p_bros_alive = sum(1 for a in p_init_bros if a.alive)
+        p_bros_start = len(p_init_bros)
+        e_alive = sum(1 for a in e_init_all if a.alive)
+        e_start = len(e_init_all)
         chief_alive = 1 if any(a.alive and "isChief" in a.flags for a in self.actors) else 0
+
+        p_hp_start = max(1, sum(a.hp_max for a in p_init_bros))
+        p_hp_rem = sum(a.hp for a in p_init_bros if a.alive)
+        e_hp_start = max(1, sum(a.hp_max for a in e_init_all))
+        e_hp_rem = sum(a.hp for a in e_init_all if a.alive)
+
+        # Structured player loss weight: Chief (2.0) > Living Shield Tank (1.25) > Living DPS/Ranged (1.10) > Undead Coffin Zombie (0.70)
+        core_dead = 0.0
+        for a in p_init_bros:
+            if not a.alive:
+                if "isChief" in a.flags:
+                    core_dead += 2.0
+                elif "undead" in a.flags:
+                    core_dead += 0.70
+                elif a.has_shield:
+                    core_dead += 1.25
+                else:
+                    core_dead += 1.10
 
         return {
             "key": self.snap_key,
@@ -2966,8 +2998,12 @@ class HeadlessBattle:
             "won": won,
             "timed_out": timed_out,
             "rounds": self.round,
+            "win_rounds": self.round if won else None,
             "p_alive": p_bros_alive,
             "p_dead": p_bros_start - p_bros_alive,
+            "core_dead": core_dead,
+            "p_hp_frac": p_hp_rem / float(p_hp_start),
+            "e_hp_frac": e_hp_rem / float(e_hp_start),
             "e_alive": e_alive,
             "e_killed": e_start - e_alive,
             "chief_alive": chief_alive,

@@ -91,11 +91,21 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "w4_safe_stance_expire": 1.0,
     "w5_decisive_r1_nowait": 0.0,
     # Gen 58 Role-Safe Rotation + Proactive Polearm Extraction & Frontline Threat-Hotspot Summon/Raise
-    "fix_rotation_polearm_safe": 0.0,
-    "summon_hotspot_screen": 0.0,
-    "raise_hotspot_prio": 0.0,
+    "fix_rotation_polearm_safe": 1.0,
+    "summon_hotspot_screen": 1.0,
+    "raise_hotspot_prio": 1.0,
     "form_hotspot_pull": 0.0,
     "mentor_pre_summon_step": 0.0,
+    # Gen 59 7-AP Zombie Tactics, Mentor Stamina Reserve, Lich Breakthrough & Two-Sided Morale Regime
+    "lich_rot_breakthrough": 0.0,
+    "zombie_7ap_wait_infuse": 1.0,
+    "mentor_fat_reserve": 0.0,
+    "morale_regime_v2": 1.0,
+    # Gen 60 Endgame Harvesting Speed Acceleration, Anti-Turtle Split Shield, Early Mentor Melt & Minion Smart Focus
+    "eg_routing_exec": 1.0,
+    "eg_anti_turtle_split": 0.0,
+    "eg_mentor_early_melt": 0.0,
+    "minion_smart_focus": 0.0,
 }
 
 
@@ -169,7 +179,16 @@ class VanillaReforgedPolicy:
         score *= target.tgt_attr
         # Tiny deterministic-seeded jitter matching Vanilla `TargetPriorityRandomMult` (isolated on `ai_rng` to preserve CRN combat rolls!)
         score += b.ai_rng.random() * 0.04
-        return max(0.01, score * 100.0)
+        base_out = max(0.01, score * 100.0)
+        if type(self) is VanillaReforgedPolicy and actor.side == 0 and from_tile is None:
+            p_pol = getattr(b, "player_policy", None)
+            if (
+                isinstance(p_pol, CrownJewelsAutopilotPolicy)
+                and p_pol.p.get("minion_smart_focus", 0.0) >= 0.5
+                and b.tile_dist(actor.tile, target.tile) <= max(1, actor.ideal_range)
+            ):
+                return p_pol._apply_crown_focus_multipliers(b, actor, target, sk, from_tile, base_out)
+        return base_out
 
     def _best_primary_attack_skill(self, actor: ActorState) -> Optional[SkillState]:
         best = None
@@ -508,8 +527,16 @@ class VanillaReforgedPolicy:
                     elif not ally_is_summon and (ally_wants_zero_zoc or ally.hp_pct < 0.55) and my_zoc < az and actor.hp_pct >= (0.45 if ally_wants_zero_zoc else ally.hp_pct + 0.10):
                         if not (("effects.shieldwall" in ally.effects or "effects.spearwall" in ally.effects) and ally.hp_pct >= 0.35):
                             prio = (98.0 if ally_wants_zero_zoc else 88.0) + (1.0 - ally.hp_pct) * 26.0 + (az - my_zoc) * 8.0
-                    elif my_zoc == 0 and ally_is_summon and az >= 1 and actor.hp_pct >= 0.45:
-                        prio = 70.0 + min(2, az) * 4.0
+                    elif my_zoc == 0 and az >= 1 and actor.hp_pct >= 0.45 and (
+                        ally_is_summon
+                        or (
+                            p_pol_p.get("lich_rot_breakthrough", 0.0) >= 0.5
+                            and not ally.has_shield
+                            and not ally_wants_zero_zoc
+                            and ("undead" in ally.flags or ((actor.possessed_turns > 0 or actor.infusion_turns > 0) and actor.hp_pct >= ally.hp_pct))
+                        )
+                    ):
+                        prio = (70.0 if ally_is_summon else 64.0) + min(2, az) * 4.0
                 elif actor.faction == 2:
                     # Summoned/animal skeleton with Rotation: only rescue Chief, Ranged, trapped 2-tile Polearm, or critically hurt human bro from `my_zoc == 0`!
                     if my_zoc == 0 and ally.faction == 1 and not ally_is_summon:
@@ -590,6 +617,14 @@ class VanillaReforgedPolicy:
         if "undead" not in actor.flags and actor.fat + fat_c + fat_buf > actor.fat_max and s_dmg < 32:
             return False
 
+        p_pol = getattr(b, "player_policy", None) if actor.side == 0 else None
+        p_pol_p = getattr(p_pol, "p", {}) if isinstance(p_pol, CrownJewelsAutopilotPolicy) else {}
+        anti_turtle_eg = False
+        if actor.side == 0 and p_pol_p.get("eg_anti_turtle_split", 0.0) >= 0.5:
+            act_e_cnt = sum(1 for x in b.actors if x.alive and x.side != actor.side and x.morale != MORALE_FLEEING)
+            reg_ss = p_pol._assess_morale_regime(b)[0] if isinstance(p_pol, CrownJewelsAutopilotPolicy) else "EVEN"
+            anti_turtle_eg = (act_e_cnt <= 4) or (reg_ss == "CRUSHING")
+
         pri_sk = self._best_primary_attack_skill(actor)
         best_e: Optional[ActorState] = None
         best_sc = 0.0
@@ -609,15 +644,20 @@ class VanillaReforgedPolicy:
                 continue
             has_sw = "effects.shieldwall" in e.effects
             if smart_ev:
-                # Reforged shields have 150-300 durability vs 26 shieldDmg: ONLY Split Shield when 1 single hit shatters a cracked shield (`s_dmg >= sh_cond`)!
+                # Reforged shields have 150-300 durability vs 26 shieldDmg: 1-hit shatter normally,
+                # plus Gen 60 (`eg_anti_turtle_split`) 2-3 hit Axe/Hammer crack on endgame Shieldwall turtles (`to_hit <= 46`)!
                 if s_dmg >= sh_cond and (has_sw or to_hit <= 64 or e.hp >= 45):
                     sc = 110.0 + (35.0 if has_sw else 0.0) + max(0, 70 - to_hit) * 0.8
+                elif anti_turtle_eg and has_sw and to_hit <= 46 and s_dmg >= 24 and sh_cond <= s_dmg * 3:
+                    sc = 95.0 + max(0, 55 - to_hit) * 0.9
                 else:
                     continue
             else:
-                # Vanilla baseline: Axe/2H Hammer (`s_dmg >= 24`) against active Shieldwall when normal hit <= 32% and 1-hit shatter
+                # Vanilla baseline (plus `eg_anti_turtle_split` for summoned Axe/Hammer undead in endgame)
                 if s_dmg >= 24 and s_dmg >= sh_cond and has_sw and to_hit <= 32:
                     sc = 75.0
+                elif anti_turtle_eg and has_sw and to_hit <= 44 and s_dmg >= 24 and sh_cond <= s_dmg * 3:
+                    sc = 70.0
                 else:
                     continue
             if sc > best_sc:
@@ -670,7 +710,14 @@ class VanillaReforgedPolicy:
             if ok:
                 use_sw = False
                 if pre_attack:
-                    if my_zoc >= 3 or (my_zoc >= 2 and actor.hp_pct < 0.68) or (my_zoc >= 1 and actor.hp_pct < 0.38):
+                    skip_minion_sw = False
+                    if actor.side == 0 and actor.faction == 2:
+                        p_pol = getattr(b, "player_policy", None)
+                        if isinstance(p_pol, CrownJewelsAutopilotPolicy) and p_pol.p.get("eg_routing_exec", 0.0) >= 0.5:
+                            act_e_sw = sum(1 for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING)
+                            if act_e_sw <= 2 and actor.hp_pct >= 0.55:
+                                skip_minion_sw = True
+                    if not skip_minion_sw and (my_zoc >= 3 or (my_zoc >= 2 and actor.hp_pct < 0.68) or (my_zoc >= 1 and actor.hp_pct < 0.38)):
                         use_sw = True
                 else:
                     enemies_near = sum(1 for e in b.actors if e.alive and e.side != actor.side and b.tile_dist(actor.tile, e.tile) <= 2)
@@ -1212,7 +1259,17 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         base_v = super().query_target_value(b, actor, target, sk=sk, from_tile=from_tile)
         if base_v <= 0.0:
             return base_v
+        return self._apply_crown_focus_multipliers(b, actor, target, sk, from_tile, base_v)
 
+    def _apply_crown_focus_multipliers(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        target: ActorState,
+        sk: Optional[SkillState],
+        from_tile: Optional[int],
+        base_v: float,
+    ) -> float:
         # 1. Dynamic capability threat focus (`cap_focus_weight`)
         w_cap = self.p["cap_focus_weight"]
         if w_cap > 0.0:
@@ -1250,8 +1307,14 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                     for e in b.actors
                 )
             )
+            cleanup_straggler = (
+                self.p.get("eg_routing_exec", 0.0) >= 0.5
+                and not any(e.alive and e.side == target.side and e.morale != MORALE_FLEEING for e in b.actors)
+            )
             if likely_kill and (cascade_enemies >= 2 or berserk_chain):
                 base_v = raw_unpen * self.p["cascade_kill_bonus"]
+            elif cleanup_straggler:
+                base_v = raw_unpen * 0.90
             else:
                 base_v = raw_unpen * self.p["fleeing_mult"]
 
@@ -1402,6 +1465,13 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         # Gen 52 heavy-bruiser guard when sacrificing an attack (`can_still_attack` or `sw_free_leftover_ap == 0`)
         if actor.hp_max >= 150 and inc_hp_saved < 18.0:
             return False
+
+        if self.p.get("morale_regime_v2", 0.0) >= 0.5:
+            reg_sw, _, _, ally_frag_sw = self._assess_morale_regime(b)
+            if reg_sw == "CRUSHING" and actor.hp_pct >= 0.50 and my_zoc <= 2:
+                return False
+            if reg_sw == "PRESSURE" and "undead" not in actor.flags and (ally_frag_sw >= 0.28 or (b.oath == 0 and actor.hp_pct < 0.75)):
+                return (inc_hp_saved * (1.0 + max(0.0, (0.65 - actor.hp_pct) * 2.2))) >= max(6.5, out_hp_ev * self.p["sw_ev_threshold"] * 0.88)
 
         surv_mult = 1.0 + max(0.0, (0.65 - actor.hp_pct) * 2.2)
         return (inc_hp_saved * surv_mult) >= max(7.5, out_hp_ev * self.p["sw_ev_threshold"])
@@ -1893,10 +1963,21 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                         else:
                             sc = min(13.0, 12.1 + (0.0 if u.is_turn_done else 0.7) + 1.5 * wound)
                     elif u.faction == 1:
+                        z7_inf = (
+                            self.p.get("zombie_7ap_wait_infuse", 0.0) >= 0.5
+                            and not u.has_shield
+                            and u.ap_max <= 7
+                            and not u.is_turn_done
+                            and 2 <= ed <= 3
+                            and alive_undead >= 3
+                        )
                         if u.infusion_turns > 0:
                             if wound < 0.70:
                                 continue
                             sc = min(12.2, 10.5 + 3.0 * wound)
+                        elif z7_inf:
+                            # Unlock 7-AP 2H Zombie (`p6`: 7 -> 11 AP + -1 move AP = instant 2-3 tile step + 6-AP 2H Hammer smash!)
+                            sc = min(11.9, 11.4 + 1.5 * wound)
                         elif not u.has_shield and ed <= 3 and (alive_undead >= 5 or not corpse_tiles):
                             sc = min(11.8, 10.2 + (0.0 if u.is_turn_done else 0.8) + 2.0 * wound)
                         elif wound >= 0.45:
@@ -2001,8 +2082,15 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                     sc = base_d + c_val * 1.6 + shutdown_b + screen_b + urg + max(-0.45, min(0.75, hot_b))
                 else:
                     sc = (7.0 if ed <= 2 else (5.9 if ed <= 5 else 3.2)) + c_val * 1.6 + shutdown_b + screen_b + urg
+                early_melt_eg = self.p.get("eg_mentor_early_melt", 0.0) >= 0.5
+                reg_eg_r = self._assess_morale_regime(b)[0] if early_melt_eg else "EVEN"
                 is_endgame_throttle = (
-                    (len(active_enemies) <= 3 or (len(active_enemies) <= 5 and b.round >= 11) or (b.round >= 17 and len(active_enemies) <= 6))
+                    (
+                        (early_melt_eg and (reg_eg_r == "CRUSHING" or len(active_enemies) <= 4 or (len(active_enemies) <= 5 and b.round >= 8) or (len(active_enemies) <= 6 and b.round >= 12)))
+                        or len(active_enemies) <= 3
+                        or (len(active_enemies) <= 5 and b.round >= 11)
+                        or (b.round >= 17 and len(active_enemies) <= 6)
+                    )
                     if endgame_melt_on
                     else (len(active_enemies) <= 2 or (len(active_enemies) <= 3 and b.round >= 14))
                 )
@@ -2016,9 +2104,9 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                     )
                     allow_pause = (
                         not sniper_safe_r
-                        or len(active_enemies) <= 3
-                        or (in_wk_rng and b.round >= 12)
-                        or (melt_v2 and no_aimers and b.round >= 12)
+                        or len(active_enemies) <= (4 if early_melt_eg else 3)
+                        or (in_wk_rng and b.round >= (8 if early_melt_eg else 12))
+                        or ((melt_v2 or early_melt_eg) and no_aimers and b.round >= (8 if early_melt_eg else 12))
                     )
                     if endgame_melt_on and alive_undead >= 6 and shutdown_b == 0.0 and allow_pause:
                         continue
@@ -2080,9 +2168,26 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                         if e.hp_max >= 130 or e.body_armor >= 180 or self._unit_offense_threat(e) >= 1.25:
                             val += 2.2
                     tot_w = val + lethal
+                    if (
+                        self.p.get("mentor_fat_reserve", 0.0) >= 0.5
+                        and lethal <= 0.0
+                        and not (wk.scourge or b.oath == 2)
+                    ):
+                        rem_fat_after_wk = actor.fat_max - actor.fat - wk.fat
+                        if rem_fat_after_wk < 14 and len(corpse_tiles) > 0 and alive_undead < 6:
+                            continue
                     if not (wk.scourge or b.oath == 2):
+                        early_melt_wk = self.p.get("eg_mentor_early_melt", 0.0) >= 0.5
                         is_eg_melt = (
-                            ((len(active_enemies) <= 3 or (len(active_enemies) <= 5 and b.round >= 11) or (b.round >= 17 and len(active_enemies) <= 6)) and alive_undead >= 4)
+                            (
+                                (
+                                    (early_melt_wk and (len(active_enemies) <= 4 or (len(active_enemies) <= 5 and b.round >= 8) or (len(active_enemies) <= 6 and b.round >= 12)))
+                                    or len(active_enemies) <= 3
+                                    or (len(active_enemies) <= 5 and b.round >= 11)
+                                    or (b.round >= 17 and len(active_enemies) <= 6)
+                                )
+                                and alive_undead >= 4
+                            )
                             if endgame_melt_on
                             else ((len(active_enemies) <= 2 or (len(active_enemies) <= 3 and b.round >= 14)) and alive_undead >= 4)
                         )
@@ -2167,9 +2272,10 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                 need_retreat = (min_ed <= 2) or (min_ed <= 3 and actor.hp_pct < 0.72) or sniper_threat
                 # At >= 80% HP, still maintain sweet-spot `dist 4-5` when `min_ed >= 6` (unless `sniper_threat` active!)
                 melt_v2 = self.p.get("endgame_melt_v2", 0.0) >= 0.5
+                early_adv = self.p.get("eg_mentor_early_melt", 0.0) >= 0.5
                 need_advance = (not need_retreat) and min_ed >= 6 and (
                     (actor.hp_pct >= 0.80 and (len(active_enemies) >= 4 or len(enemy_xbow_aimers) == 0))
-                    or (len(active_enemies) <= (5 if (melt_v2 and b.round >= 12) else 3) and len(enemy_xbow_aimers) == 0 and actor.hp_pct >= 0.62)
+                    or (len(active_enemies) <= (5 if ((melt_v2 and b.round >= 12) or (early_adv and b.round >= 8)) else (4 if early_adv else 3)) and len(enemy_xbow_aimers) == 0 and actor.hp_pct >= 0.62)
                 )
                 if need_retreat or need_advance:
                     max_mv_ap = min(actor.ap, 4 if (min_ed <= 2 or actor.hp_pct < 0.60 or need_advance) else 2)
@@ -2415,6 +2521,111 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                     cnt += 1
         return cnt
 
+    def _unit_combat_power_v2(self, u: ActorState) -> float:
+        """Offense-weighted live CombatPower accounting for 7-AP swing cap, active Shieldwall, and Morale state."""
+        pri_ap = 6 if (u.main is not None and u.main.is_2h and not u.main.is_ranged) else 4
+        is_exh = ("undead" not in u.flags) and u.fat_max >= 50 and u.fat >= 25 and ((u.fat_max - u.fat) <= 18 or u.fat >= u.fat_max * 0.85)
+        can_dbl = pri_ap <= 4 and u.ap_max >= pri_ap * 2
+        can_step_hit = u.ap_max >= pri_ap + 2
+        swings = (1.0 if is_exh else 1.72) if can_dbl else (1.0 if pri_ap <= 4 else (0.68 if is_exh else (1.05 if can_step_hit else 0.85)))
+        cond = 1.0
+        if u.is_stunned:
+            cond *= 0.45
+        if u.is_rooted:
+            cond *= 0.78
+        if is_exh:
+            cond *= 0.80
+        if u.injury_count > 0:
+            cond *= max(0.68, 1.0 - 0.09 * u.injury_count)
+        if u.morale == MORALE_CONFIDENT:
+            cond *= 1.12
+        elif u.morale > MORALE_CONFIDENT:  # MORALE_IGNORE (Fearless Undead)
+            cond *= 1.04
+        elif u.morale == MORALE_WAVERING:
+            cond *= 0.78
+        elif u.morale == MORALE_BREAKING:
+            cond *= 0.52
+        if u.possessed_turns > 0 or u.infusion_turns > 0:
+            cond *= 1.22
+        off = self._unit_offense_threat(u) * 52.0 * (swings / 1.45) * cond
+        if "effects.shieldwall" in u.effects and u.has_shield:
+            off *= 0.62
+        if "isChief" in u.flags:
+            off += 46.0 * cond
+        ehp = max(25.0, (u.hp / max(0.38, u.nimble_mult) + (u.body_armor * 0.68 + u.head_armor * 0.32) * (1.28 if "perk.battle_forged" in u.perks else 1.0)) * (1.0 + max(-0.12, min(0.85, u.mdef * 0.013))))
+        return max(0.18, (ehp / 225.0) * 0.38 + (off / 76.0) * 0.62)
+
+    def _assess_morale_regime(self, b: HeadlessBattle) -> Tuple[str, float, float, float]:
+        """Compute Two-Sided Morale & Minion-Calibrated Regime (`PRESSURE`, `EVEN`, `FAVORABLE`, `CRUSHING`)."""
+        e_all = [e for e in b.actors if e.alive and e.side != 0]
+        if not e_all:
+            return "CRUSHING", 0.0, 1.0, 0.0
+        e_active = [e for e in e_all if e.morale != MORALE_FLEEING]
+        if not e_active:
+            return "CRUSHING", 0.0, 1.0, 0.0
+        e_pow = sum(self._unit_combat_power_v2(e) for e in e_active)
+        e_conf = sum(1 for e in e_active if e.morale == MORALE_CONFIDENT)
+        e_wav = sum(1 for e in e_active if e.morale == MORALE_WAVERING)
+        e_brk = sum(1 for e in e_active if e.morale == MORALE_BREAKING)
+        e_flee = len(e_all) - len(e_active)
+        e_collapse = (e_wav * 0.55 + e_brk * 1.0 + e_flee * 0.85) / max(1, len(e_all))
+
+        p_bros = [a for a in b.actors if a.alive and a.side == 0 and a.faction == 1 and not a.is_summon]
+        p_pow = 0.0
+        eff_allies = 0.0
+        for a in b.actors:
+            if not a.alive or a.side != 0 or a.morale == MORALE_FLEEING:
+                continue
+            cp = self._unit_combat_power_v2(a)
+            if a.faction == 1 or a.is_lich:
+                p_pow += cp
+                eff_allies += 1.0
+            else:
+                p_pow += cp * 0.60
+                eff_allies += 0.45
+        if b.round <= 2:
+            p_pow += (b.zombie_free_left + b.skel_free_left) * 0.45 + (1.10 if (not b.lich_deployed and b.oath in (1, 2)) else 0.0)
+        p_conf = sum(1 for a in p_bros if a.morale == MORALE_CONFIDENT)
+        p_fearless = sum(1 for a in p_bros if a.morale > MORALE_CONFIDENT)
+        p_wav = sum(1 for a in p_bros if a.morale == MORALE_WAVERING)
+        p_brk = sum(1 for a in p_bros if a.morale == MORALE_BREAKING)
+        p_flee = sum(1 for a in p_bros if a.morale == MORALE_FLEEING)
+        ally_fragile = (p_wav * 0.60 + p_brk * 1.10 + p_flee * 1.20) / max(1, len(p_bros))
+        ally_conf = (p_conf * 1.0 + p_fearless * 0.35) / max(1, len(p_bros))
+
+        raw_p = e_pow / max(0.5, p_pow)
+        morale_tilt = max(0.58, min(1.45, 1.0 + ally_fragile * 0.35 - e_collapse * 0.38 - ally_conf * 0.08 + (e_conf / max(1, len(e_active))) * 0.10))
+        eff_p = raw_p * morale_tilt
+
+        n_act = len(e_active)
+        is_pres = (
+            eff_p >= 1.28
+            or (n_act >= 7 and n_act >= eff_allies * 1.45 and eff_p >= 1.08)
+            or (ally_fragile >= 0.42 and (p_brk + p_flee) >= 2 and e_collapse < 0.35)
+        )
+        is_crush = (
+            not is_pres
+            and not ((p_brk + p_flee) >= 2 and n_act >= 3)
+            and (
+                eff_p <= 0.56
+                or (e_collapse >= 0.55 and eff_p <= 0.78 and ally_fragile < 0.25)
+                or (n_act <= 4 and eff_p <= 0.70 and eff_allies >= n_act * 1.6)
+                or (n_act <= 3 and eff_allies >= n_act * 1.85)
+            )
+        )
+        is_fav = (
+            not is_pres
+            and not is_crush
+            and not (ally_fragile >= 0.38 and e_collapse < 0.30)
+            and (
+                eff_p <= 0.86
+                or (e_collapse >= 0.40 and eff_p <= 0.98)
+                or (n_act <= 5 and eff_allies >= n_act + 2.2 and eff_p <= 0.96)
+            )
+        )
+        reg = "PRESSURE" if is_pres else ("CRUSHING" if is_crush else ("FAVORABLE" if is_fav else "EVEN"))
+        return reg, eff_p, e_collapse, ally_fragile
+
     def _should_r1_phase1_wait(self, b: HeadlessBattle, actor: ActorState) -> str:
         """Return `'WAIT'` or `''` using exact pre-slot TurnSequenceBar & Next-Round Crossover checks."""
         if actor.wait_spent or actor.is_summon or actor.is_lich:
@@ -2437,6 +2648,10 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         # W1 Guard C / W5: Never wipe `perk.rf_decisive` stacks on Round 2+ (or Round 1+ when `w5` lets Marshal advance without Waiting!)
         if "perk.rf_decisive" in actor.perks and (w5 or (w1 and b.round >= 2)):
             return ""
+        if self.p.get("morale_regime_v2", 0.0) >= 0.5 and b.round >= 2:
+            reg_w, _, _, _ = self._assess_morale_regime(b)
+            if reg_w == "CRUSHING" or (reg_w == "FAVORABLE" and len(enemies) <= 4) or b.round >= 10:
+                return ""
 
         min_ed = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
 
@@ -2473,7 +2688,14 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         ):
             has_rel = "perk.relentless" in actor.perks
             shooters_before = self._count_threatening_shooters_before_slot(b, actor, before_enemies)
-            if not actor.is_armed_ranged and (shooters_before == 0 or actor.has_shield):
+            pri_z7_chk = self._best_primary_attack_skill(actor)
+            allow_z7_cov = (
+                self.p.get("zombie_7ap_wait_infuse", 0.0) >= 0.5
+                and pri_z7_chk is not None
+                and actor.ap_max - pri_z7_chk.ap < 2
+                and (shooters_before <= 1 or actor.body_armor >= 140)
+            )
+            if not actor.is_armed_ranged and (shooters_before == 0 or actor.has_shield or allow_z7_cov):
                 p_rng_c = sum(a.effective_rsk() for a in b.actors if a.alive and a.side == 0 and a.is_armed_ranged)
                 e_rng_c = sum(e.effective_rsk() for e in enemies if e.is_armed_ranged)
                 engaged_allies = sum(1 for a in b.actors if a.alive and a.side == 0 and b.zoc_count_at(a.tile, 0) > 0)
@@ -2506,7 +2728,24 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                         and 3 <= b.tile_dist(actor.tile, me.tile) <= 4
                         for me in before_enemies
                     )
-                    if (has_uphill_p1_melee and crossover_threats == 0) or has_rel_adv:
+                    pri_z7 = self._best_primary_attack_skill(actor)
+                    is_7ap_2h_no_step_strike = (
+                        self.p.get("zombie_7ap_wait_infuse", 0.0) >= 0.5
+                        and not actor.has_shield
+                        and pri_z7 is not None
+                        and actor.ap_max - pri_z7.ap < 2
+                        and actor.ap - pri_z7.ap < 2
+                        and crossover_threats == 0
+                        and any(
+                            not me.wait_spent
+                            and not me.is_armed_ranged
+                            and not me.is_rooted
+                            and b.zoc_count_at(me.tile, me.side) == 0
+                            and 2 <= b.tile_dist(actor.tile, me.tile) <= 3
+                            for me in before_enemies
+                        )
+                    )
+                    if (has_uphill_p1_melee and crossover_threats == 0) or has_rel_adv or is_7ap_2h_no_step_strike:
                         return "WAIT"
 
         if b.round != 1 or min_ed <= 4:
@@ -2889,6 +3128,12 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                 is_unshielded_dps = not actor.has_shield and not actor.is_summon and not actor.is_lich
                 allow_prot = (not is_unshielded_dps) if self.p["fix_remove_dps_protect"] >= 0.5 else True
                 max_zoc = int(round(self.p["dps_max_safe_zoc"])) if (is_unshielded_dps and actor.hp_pct < 0.85) else 6
+                if self.p.get("morale_regime_v2", 0.0) >= 0.5 and is_unshielded_dps:
+                    reg_mv, _, _, _ = self._assess_morale_regime(b)
+                    if actor.morale == MORALE_BREAKING and reg_mv != "CRUSHING":
+                        max_zoc = 1
+                    elif reg_mv == "CRUSHING" and actor.hp_pct >= 0.70:
+                        max_zoc = max(max_zoc, 3)
                 flank_ov = None
                 if self.p["fix_role_agent_props"] >= 0.5 and is_unshielded_dps:
                     flank_ov = max(actor.flank_mult, self.p["flank_dps_mult"])

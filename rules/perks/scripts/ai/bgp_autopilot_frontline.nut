@@ -712,15 +712,18 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         // Standard shield tank: require genuine expected damage saved (if adjacent enemies will hit a softer ally
                         // or our MDef already floors them at 5%, DmgSaved drops below threshold -> swing twice instead!).
                         local bar = canComboSW ? 13.0 : 19.0;
-                        if (info.IsPressure) bar *= 0.85;
+                        if (info.IsPressure && !_entity.getFlags().has("undead")
+                            && (("AllyFragileMorale" in info && info.AllyFragileMorale >= 0.28)
+                                || (!("HasNecroMentor" in info && info.HasNecroMentor) && _entity.getHitpointsPct() < 0.75)))
+                            bar *= 0.85;
                         if (swEV.DmgSaved >= bar || (swEV.FocusedThreats >= 2 && swEV.DmgSaved >= 10.0))
                             needSW = true;
                     }
                 }
 
-                // Skip Shieldwall in CRUSHING blitz mode when healthy facing <= 1 enemy,
-                // or in a 1v1 last-enemy duel (breaks Knight vs Knight 40R Shieldwall stalemates!).
-                if (needSW && info.IsCrushing && _entity.getHitpointsPct() >= 0.65 && meleeAdj <= 1)
+                // Skip Shieldwall in CRUSHING blitz mode when healthy facing <= 2 enemies,
+                // or in a 1v1 last-enemy duel (breaks Knight vs Knight Shieldwall stalemates!).
+                if (needSW && info.IsCrushing && _entity.getHitpointsPct() >= 0.50 && meleeAdj <= 2)
                     needSW = false;
                 if (needSW && inZoC && info.ActiveEnemies == 1 && meleeAdj == 1
                     && _entity.getHitpointsPct() >= 0.45 && _entity.getArmor(::Const.BodyPart.Body) >= 40)

@@ -417,6 +417,10 @@ A.add("bgp_necro_infusion", "Allies", function(c, s, t) {
                 if (wound < 0.70) return 0;
                 return ::Math.minf(12.2, 10.5 + 3.0 * wound);
             }
+            // Gen 59 (`zombie_7ap_wait_infuse`): Unlock 7-AP unshielded 2H permanent zombies (`p6`: 7 -> 11 AP + -1 move AP = instant 2-3 tile step + 6-AP 2H Hammer smash!)
+            if (!isShield && unit.getActionPointsMax() <= 7 && !unit.isTurnDone() && dist >= 2 && dist <= 3 && aliveUndead >= 3) {
+                return ::Math.minf(11.9, 11.4 + 1.5 * wound);
+            }
             // Wait until our undead meatshield line is healthy (>= 5, or >= 6 vs enemy Necromancer stealing corpses) before infusing permanent undead bros!
             local minScreen = enemyHasNecro ? 6 : 5;
             if (!isShield && dist <= 3 && (aliveUndead >= minScreen || corpseCount == 0)) {
@@ -1092,9 +1096,10 @@ local F = A.Frontline <- {
         if (rooted || skills.hasSkill("effects.net")) condMult *= 0.78;
         if (isExhausted) condMult *= 0.80;
         if (injCnt > 0) condMult *= ::Math.maxf(0.68, 1.0 - 0.09 * injCnt);
-        if (morale == ::Const.MoraleState.Confident) condMult *= 1.08;
-        else if (morale == ::Const.MoraleState.Wavering) condMult *= 0.88;
-        else if (morale == ::Const.MoraleState.Breaking) condMult *= 0.70;
+        if (morale == ::Const.MoraleState.Confident) condMult *= 1.12;
+        else if (morale > ::Const.MoraleState.Confident) condMult *= 1.04;
+        else if (morale == ::Const.MoraleState.Wavering) condMult *= 0.78;
+        else if (morale == ::Const.MoraleState.Breaking) condMult *= 0.52;
         if (skills.hasSkill("effects.possessed_undead") || skills.hasSkill("effects.bgp_necro_infusion"))
             condMult *= 1.22;
 
@@ -1116,14 +1121,19 @@ local F = A.Frontline <- {
             + (skills.hasSkill("effects.riposte") ? 0.10 : 0.0);
         local effectiveEHP = ::Math.maxf(25.0, (effHP + effArm * 0.82) * evadeMult * (stunned ? 0.55 : 1.0));
 
-        // Dynamic Offensive & Tactical Kit Score.
-        local swings = (primaryMeleeAP <= 4) ? (isExhausted ? 1.0 : 1.72) : (isExhausted ? 0.72 : 1.05);
+        // Dynamic Offensive & Tactical Kit Score (V1.5.0 7-AP aware swing count + active Shieldwall offense discount).
+        local maxAP = _unit.getActionPointsMax();
+        local canDoubleSwing = (primaryMeleeAP <= 4 && maxAP >= primaryMeleeAP * 2);
+        local canStepAndSwing = (maxAP >= primaryMeleeAP + 2);
+        local swings = canDoubleSwing ? (isExhausted ? 1.0 : 1.72)
+            : (canStepAndSwing ? (isExhausted ? 0.72 : 1.05) : (isExhausted ? 0.62 : 0.85));
         if (hasBerserk) swings += 0.20;
         if (hasVA) swings += 0.12;
         if (ap >= 12) swings += 0.45;
         local mskFactor = ::Math.maxf(0.28, ::Math.minf(1.45, (msk - 18.0) / 58.0));
         local penFactor = 0.65 + 0.55 * bestMeleeDirect + 0.18 * ::Math.maxf(-0.25, ::Math.minf(0.60, bestMeleeArmMult - 1.0));
-        local meleeOff = bestMeleeDmg * swings * mskFactor * penFactor * (meleeFromBagOnly ? 0.72 : 1.0) * condMult;
+        local swOffMult = skills.hasSkill("effects.shieldwall") ? 0.62 : 1.0;
+        local meleeOff = bestMeleeDmg * swings * mskFactor * penFactor * (meleeFromBagOnly ? 0.72 : 1.0) * swOffMult * condMult;
         local rangedOff = rangedThreat * 30.0;
 
         local isCaster = false;
@@ -1160,7 +1170,7 @@ local F = A.Frontline <- {
 
         local offenseScore = ::Math.maxf(meleeOff, rangedOff) + kitScore;
         local meleeThreat = meleeOff / 52.0;
-        local combatPower = ::Math.maxf(0.18, (effectiveEHP / 215.0) * 0.46 + (offenseScore / 78.0) * 0.54);
+        local combatPower = ::Math.maxf(0.18, (effectiveEHP / 215.0) * 0.38 + (offenseScore / 78.0) * 0.62);
 
         local prof = {
             Alive = true,
@@ -1451,31 +1461,95 @@ local F = A.Frontline <- {
         local lightMeleeVolleyRush = (enemyProjectileRanged >= 10.0 && enemyStrongMelee <= 4);
         local hybridRangedHeavyMelee = (enemyProjectileRanged >= 5.0 && enemyStrongMelee >= 5);
 
-        // Gen 51: Dynamic Battle Regime (PRESSURE / EVEN / FAVORABLE / CRUSHING) computed from every live unit's
-        // real-time CombatPower (live HP, live Head+Body armor with BF/Nimble/Indomitable, MSk/RSk/MDef/RDef,
-        // equipped + backpack weapons/nets/ammo, perks, active buffs/debuffs, injuries, fatigue, and morale).
+        // Gen 59 (`morale_regime_v2`): Two-Sided Morale & Weighted Dynamic Battle Regime (PRESSURE / EVEN / FAVORABLE / CRUSHING).
+        // Accounts for both enemy morale collapse (`enemyCollapseRatio`) and player fragile morale (`allyFragileMorale`),
+        // discounts disposable summons (`0.60x` power, `0.45` headcount), and shifts power toward live offensive lethality (`0.38 EHP + 0.62 Offense`).
         local enemyPower = 0.0;
+        local eConf = 0, eWav = 0, eBrk = 0, eFlee = 0;
         foreach (foe in enemies)
         {
-            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local em = foe.getMoraleState();
+            if (em == ::Const.MoraleState.Fleeing)
+            {
+                ++eFlee;
+                continue;
+            }
+            if (em == ::Const.MoraleState.Confident) ++eConf;
+            else if (em == ::Const.MoraleState.Wavering) ++eWav;
+            else if (em == ::Const.MoraleState.Breaking) ++eBrk;
             enemyPower += this.getUnitDynamicProfile(foe).CombatPower;
         }
+        local enemyCollapseRatio = (eWav * 0.55 + eBrk * 1.0 + eFlee * 0.85) / ::Math.max(1, enemies.len()).tofloat();
+
         local allyPower = 0.0;
-        local activeAllies = 0;
+        local effAllies = 0.0;
+        local summonCount = 0;
+        local hasNecroMentor = false;
+        local pConf = 0, pFearless = 0, pWav = 0, pBrk = 0, pFlee = 0;
+        foreach (bro in brothers)
+        {
+            local bm = bro.getMoraleState();
+            if (bm == ::Const.MoraleState.Fleeing) ++pFlee;
+            else if (bm == ::Const.MoraleState.Breaking) ++pBrk;
+            else if (bm == ::Const.MoraleState.Wavering) ++pWav;
+            else if (bm == ::Const.MoraleState.Confident) ++pConf;
+            else if (bm > ::Const.MoraleState.Confident) ++pFearless;
+            if (bro.getSkills().hasSkill("actives.bgp_necro_raise"))
+                hasNecroMentor = true;
+        }
         foreach (ally in allAllies)
         {
             if (ally.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-            ++activeAllies;
-            allyPower += this.getUnitDynamicProfile(ally).CombatPower;
+            local cp = this.getUnitDynamicProfile(ally).CombatPower;
+            local isCore = (ally.getFaction() == ::Const.Faction.Player) || ::BGP.Champion.isGuard(ally);
+            if (!isCore)
+            {
+                try {
+                    isCore = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isDeployed(::PaleSovereign.mainPet(), ally);
+                } catch (e) {}
+            }
+            if (isCore)
+            {
+                allyPower += cp;
+                effAllies += 1.0;
+            }
+            else
+            {
+                ++summonCount;
+                allyPower += cp * 0.60;
+                effAllies += 0.45;
+            }
         }
-        local pressureIndex = enemyPower / ::Math.maxf(0.5, allyPower);
-        local isPressure = !::Tactical.Entities.isEnemyRetreating()
-            && (pressureIndex >= 1.35 || (activeEnemies >= 8 && activeEnemies >= activeAllies * 1.65 && pressureIndex >= 1.15));
-        // Gen 40: 4th tier CRUSHING (overwhelming advantage or enemy routing) -> full-speed blitz finish while wounded still stay safe!
-        local isCrushing = !isPressure
-            && (::Tactical.Entities.isEnemyRetreating() || pressureIndex <= 0.48 || (activeEnemies <= 2 && allyPower >= enemyPower * 2.0));
-        local isFavorable = !isPressure && !isCrushing
-            && (pressureIndex <= 0.85 || (activeEnemies <= 4 && brothers.len() >= activeEnemies + 2));
+        if (round <= 2 && hasNecroMentor && summonCount < 4)
+            allyPower += (4 - summonCount) * 0.45;
+
+        local nBros = ::Math.max(1, brothers.len()).tofloat();
+        local allyFragileMorale = (pWav * 0.60 + pBrk * 1.10 + pFlee * 1.20) / nBros;
+        local allyConfRatio = (pConf * 1.0 + pFearless * 0.35) / nBros;
+        local rawPressure = enemyPower / ::Math.maxf(0.5, allyPower);
+        local moraleTilt = ::Math.maxf(0.58, ::Math.minf(1.45,
+            1.0 + allyFragileMorale * 0.35 - enemyCollapseRatio * 0.38 - allyConfRatio * 0.08
+            + (eConf.tofloat() / ::Math.max(1, activeEnemies).tofloat()) * 0.10));
+        local pressureIndex = rawPressure * moraleTilt;
+
+        local isRetreating = ::Tactical.Entities.isEnemyRetreating();
+        local isPressure = !isRetreating && (
+            pressureIndex >= 1.28
+            || (activeEnemies >= 7 && activeEnemies >= effAllies * 1.45 && pressureIndex >= 1.08)
+            || (allyFragileMorale >= 0.42 && (pBrk + pFlee) >= 2 && enemyCollapseRatio < 0.35)
+        );
+        local isCrushing = !isPressure && !((pBrk + pFlee) >= 2 && activeEnemies >= 3) && (
+            isRetreating
+            || pressureIndex <= 0.56
+            || (enemyCollapseRatio >= 0.55 && pressureIndex <= 0.78 && allyFragileMorale < 0.25)
+            || (activeEnemies <= 4 && pressureIndex <= 0.70 && effAllies >= activeEnemies * 1.60)
+            || (activeEnemies <= 3 && effAllies >= activeEnemies * 1.85)
+        );
+        local isFavorable = !isPressure && !isCrushing && !(allyFragileMorale >= 0.38 && enemyCollapseRatio < 0.30) && (
+            pressureIndex <= 0.86
+            || (enemyCollapseRatio >= 0.40 && pressureIndex <= 0.98)
+            || (activeEnemies <= 5 && effAllies >= activeEnemies + 2.2 && pressureIndex <= 0.96)
+        );
         local regime = isPressure ? "PRESSURE" : (isCrushing ? "CRUSHING" : (isFavorable ? "FAVORABLE" : "EVEN"));
         if (isCrushing)
         {
@@ -1499,6 +1573,10 @@ local F = A.Frontline <- {
             Enemies = enemies,
             Brothers = brothers,
             ActiveEnemies = activeEnemies,
+            EffAllies = effAllies,
+            HasNecroMentor = hasNecroMentor,
+            EnemyCollapseRatio = enemyCollapseRatio,
+            AllyFragileMorale = allyFragileMorale,
             PlayerRanged = playerRanged,
             PlayerProjectileRanged = playerProjectileRanged,
             EnemyRanged = enemyRanged,
@@ -3140,8 +3218,9 @@ local F = A.Frontline <- {
             return null;
         if (::Time.getRound() >= 2 && _actor.getSkills().hasSkill("perk.rf_decisive"))
             return null;
-        // Never delay endgame cleanup, routing chases, CRUSHING blitzes, or urgent backline rescues/wounded retreats.
-        if (::Tactical.Entities.isEnemyRetreating() || _info.IsCrushing || _info.ActiveEnemies <= 2 || ::Time.getRound() >= 12)
+        // Never delay endgame cleanup, routing chases, CRUSHING/FAVORABLE mop-up, or urgent backline rescues/wounded retreats.
+        if (::Tactical.Entities.isEnemyRetreating() || _info.IsCrushing
+            || (_info.IsFavorable && _info.ActiveEnemies <= 4) || _info.ActiveEnemies <= 2 || ::Time.getRound() >= 10)
             return null;
         if (this.hasBacklineBreach(_info) || this.shouldWoundedRetreat(_actor, _info))
             return null;
@@ -3305,12 +3384,19 @@ local F = A.Frontline <- {
                     return { Reason = "wait_shield_read", Score = 520.0, SuppressMove = true, SuppressAttack = false };
             }
 
-            // Unshielded melee waits past Round 1 ONLY against uphill enemies or pure melee-only camps (`NoEnemyRanged`),
-            // and NEVER when `0.75x` Next-Round Initiative penalty hands nearby enemies a dangerous double-turn crossover!
-            if (!isShield && (tb.Phase1MeleeUphill > 0 || (_info.NoEnemyRanged && tb.Phase1MeleeNear > 0)))
+            // Unshielded melee waits past Round 1 against uphill enemies, pure melee-only camps (`NoEnemyRanged`),
+            // or Gen 59 (`zombie_7ap_wait_infuse`) when a 7-AP 2H frontliner (`apMax - atkAP < 2`, e.g. `p6` 2H Hammer Zombie)
+            // has unacted Phase-1 melee enemies 2-3 tiles away who can step into `dist 1` and eat an immediate Phase-2 6-AP smash!
+            local atk7 = !isShield ? this.cheapestMeleeSkill(_actor) : null;
+            local is7APNoStepStrike = !isShield && atk7 != null
+                && (_actor.getActionPointsMax() - atk7.getActionPointCost() < 2)
+                && (_actor.getActionPoints() - atk7.getActionPointCost() < 2)
+                && tb.Phase1MeleeNear > 0
+                && (tb.ShootersBeforeSlot <= 1 || _actor.getArmor(::Const.BodyPart.Body) >= 140);
+            if (!isShield && (tb.Phase1MeleeUphill > 0 || (_info.NoEnemyRanged && tb.Phase1MeleeNear > 0) || is7APNoStepStrike))
             {
                 local crossCnt = (rnd >= 2) ? this.computeWaitCrossoverThreats(_actor, _info) : 0;
-                local safeNextOrder = (crossCnt == 0) || (crossCnt == 1 && _actor.getHitpointsPct() >= 0.72);
+                local safeNextOrder = is7APNoStepStrike ? (crossCnt == 0) : ((crossCnt == 0) || (crossCnt == 1 && _actor.getHitpointsPct() >= 0.72));
                 local exposedToVolley = (_info.LightMeleeVolleyRush || tb.ShootersBeforeSlot >= 2)
                     && !this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8);
                 if (safeNextOrder && !exposedToVolley && this.findSameTurnStrikePlan(_actor, _info.Enemies) == null)
@@ -9918,8 +10004,8 @@ local F = A.Frontline <- {
             if (!inZoC && ::Time.getRound() == 1 && ::Tactical.TurnSequenceBar.canEntityWait(_entity)
                 && F.isRangedBaitPhase1Active(info, _entity))
                 return ::Const.AI.Behavior.Score.Zero;
-            // Gen 40 CRUSHING blitz: healthy Shieldbearers facing <= 1 melee enemy skip passive Shieldwall and attack immediately!
-            if (info.IsCrushing && _entity.getHitpointsPct() >= 0.65 && F.countDangerousMeleeAdjacent(_entity, info.Enemies) <= 1)
+            // Gen 59 CRUSHING blitz: healthy Shieldbearers facing <= 2 melee enemies skip passive Shieldwall and attack immediately!
+            if (info.IsCrushing && _entity.getHitpointsPct() >= 0.50 && F.countDangerousMeleeAdjacent(_entity, info.Enemies) <= 2)
                 return ::Const.AI.Behavior.Score.Zero;
             // Gen 42 Expected-Damage Shieldwall consistency: never let vanilla Defend.Shieldwall override BGP_Frontline
             // when expected damage saved is negligible (adjacent enemies targeting softer allies or 5% hit-chance floor!).
@@ -10219,6 +10305,7 @@ local F = A.Frontline <- {
         local dZoc = _tile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
         if (dZoc > 0) s *= 0.35;
         local info = F.assessBattle(_entity, this.getAgent());
+        if (dZoc >= 2 && _entity.getMoraleState() == ::Const.MoraleState.Breaking && !info.IsCrushing) s *= 0.45;
         local exp = F.evaluateTileExposure(_entity, _tile, info);
         local scr = F.countScreenBlockersBetween(_tile, _entity, targetTile);
         if (scr.Blockers > 0) s *= 1.18;
