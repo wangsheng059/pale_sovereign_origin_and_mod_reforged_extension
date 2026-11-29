@@ -17,6 +17,7 @@ import pathlib
 import random
 import sys
 import time
+import zlib
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -94,6 +95,7 @@ def summarize_results(rows: List[dict], kind_filter: str) -> dict:
         "e_bolt": sum(r["e_bolt"] for r in sub) / n,
         "p_sw": sum(r["p_sw"] for r in sub) / n,
         "e_sw": sum(r["e_sw"] for r in sub) / n,
+        "p_split_sh": sum(r.get("p_split_sh", 0) for r in sub) / n,
         "p_ff": sum(r["p_ff"] for r in sub) / n,
         "e_ff": sum(r["e_ff"] for r in sub) / n,
         "p_ce": sum(r.get("p_ce", 0) for r in sub) / n,
@@ -102,6 +104,7 @@ def summarize_results(rows: List[dict], kind_filter: str) -> dict:
         "p_raise": sum(r.get("p_raise", 0) for r in sub) / n,
         "p_pet_rel": sum(r.get("p_pet_rel", 0) for r in sub) / n,
         "p_reforge": sum(r.get("p_reforge", 0) for r in sub) / n,
+        "p_waits": sum(r.get("p_waits", 0) for r in sub) / n,
     }
 
 
@@ -148,7 +151,7 @@ def build_jobs(
     for k in snap_keys:
         max_r = 40
         for r in range(rollouts):
-            rng_s = abs(hash((k, r, base_seed_offset))) % 1_000_000_007
+            rng_s = zlib.crc32(f"{k}:{r}:{base_seed_offset}".encode("utf-8")) & 0x7FFFFFFF
             jobs.append((k, rng_s, policy_kind, params, max_r))
     return jobs
 
@@ -158,7 +161,7 @@ def print_summary_line(label: str, mir: dict, chp: Optional[dict] = None, scg: O
         f"Mir[{mir['n']}]: W={mir['win_rate']*100:5.1f}% "
         f"Alv={mir['p_alive']:.2f}v{mir['e_alive']:.2f} "
         f"Dmg={mir['p_dmg']:.0f}v{mir['e_dmg']:.0f} "
-        f"SW={mir['p_sw']:.1f} FF={mir['p_ff']:.2f} R={mir['rounds']:.1f}"
+        f"SW={mir['p_sw']:.1f} Wt={mir['p_waits']:.1f} FF={mir['p_ff']:.2f} R={mir['rounds']:.1f}"
     )
     if chp is None or chp["n"] == 0:
         print(f"{label:<26} | {m_str} ({elapsed:.2f}s)")
@@ -166,7 +169,7 @@ def print_summary_line(label: str, mir: dict, chp: Optional[dict] = None, scg: O
     c_str = (
         f"Chp[{chp['n']}]: W={chp['win_rate']*100:5.1f}% (P={chp['plains_win_rate']*100:3.0f}/H={chp['hills_win_rate']*100:3.0f}) "
         f"K={chp['e_killed']:.1f} D={chp['p_dead']:.2f} Chf={chp['chief_rate']*100:3.0f}% "
-        f"SW={chp['p_sw']:.1f} Pet={chp['p_pet_rel']:.1f} Rfg={chp['p_reforge']:.1f} R={chp['rounds']:.1f}"
+        f"SW={chp['p_sw']:.1f} Wt={chp['p_waits']:.1f} Pet={chp['p_pet_rel']:.1f} Rfg={chp['p_reforge']:.1f} R={chp['rounds']:.1f}"
     )
     if scg is None or scg["n"] == 0:
         obj = composite_objective(mir, chp)
@@ -175,7 +178,7 @@ def print_summary_line(label: str, mir: dict, chp: Optional[dict] = None, scg: O
     s_str = (
         f"Scg[{scg['n']}]: W={scg['win_rate']*100:5.1f}% (P={scg['plains_win_rate']*100:3.0f}/H={scg['hills_win_rate']*100:3.0f}) "
         f"K={scg['e_killed']:.1f} D={scg['p_dead']:.2f} Chf={scg['chief_rate']*100:3.0f}% "
-        f"CE={scg['p_ce']:.1f} Cu={scg['p_curse']:.1f} CS={scg['p_cshot']:.1f} Rs={scg['p_raise']:.1f} SW={scg['p_sw']:.1f} Pet={scg['p_pet_rel']:.1f} R={scg['rounds']:.1f}"
+        f"CE={scg['p_ce']:.1f} Cu={scg['p_curse']:.1f} CS={scg['p_cshot']:.1f} Rs={scg['p_raise']:.1f} SW={scg['p_sw']:.1f} Wt={scg['p_waits']:.1f} R={scg['rounds']:.1f}"
     )
     obj = composite_objective(mir, chp, scg)
     print(f"{label:<26} | Obj={obj:6.2f} ({elapsed:.2f}s)\n  {m_str}\n  {c_str}\n  {s_str}")
@@ -270,13 +273,23 @@ def main():
                     time.perf_counter() - t0,
                 )
 
+                g56_1 = {
+                    "outnum_tank_sync": 1.0,
+                    "xbow_take_aim": 1.0,
+                    "ce_high_hits": 4.0,
+                    "champ_endgame_melt": 1.0,
+                    "smart_lash_crush": 1.0,
+                    "split_shield_ev": 1.0,
+                    "ranged_high_ground": 1.0,
+                    "xbow_aim_precision": 1.0,
+                }
                 ablations = [
-                    ("+GEN54_CLEAN", {
-                        "outnum_tank_sync": 1.0,
-                        "xbow_take_aim": 1.0,
-                        "ce_high_hits": 4.0,
-                        "champ_endgame_melt": 1.0,
-                    }),
+                    ("1.G56.1_BASE", g56_1),
+                    ("2.G57+W1_GUARD", {**g56_1, "w1_guard_mid_last": 1.0}),
+                    ("3.G57+W2_UPH_REL", {**g56_1, "w1_guard_mid_last": 1.0, "w2_uphill_relent_bait": 1.0}),
+                    ("4.G57+W3_POLE_SYN", {**g56_1, "w1_guard_mid_last": 1.0, "w3_outnum_polearm_sync": 1.0}),
+                    ("5.G57+W4_STANCE", {**g56_1, "w1_guard_mid_last": 1.0, "w4_safe_stance_expire": 1.0}),
+                    ("6.G57+W5_DECIS_R1", {**g56_1, "w1_guard_mid_last": 1.0, "w5_decisive_r1_nowait": 1.0}),
                 ]
                 for name, override in ablations:
                     t0 = time.perf_counter()

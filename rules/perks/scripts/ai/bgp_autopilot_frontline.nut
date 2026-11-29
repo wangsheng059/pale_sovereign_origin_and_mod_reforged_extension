@@ -97,7 +97,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
         local isRanged = F.isRangedRole(_entity);
         local isCaster = F.isCasterRole(_entity);
-        local canWait = ::Tactical.TurnSequenceBar.canEntityWait(_entity);
+        local canWait = F.canMeaningfullyWait(_entity);
         local tacticalWait = canWait ? F.evaluateTacticalWait(_entity, info, agent) : null;
 
         // 0a. Gen 43 R1 Ranged-Bait Doctrine: when enemy ranged firepower clearly outweighs ours and enemies won't charge,
@@ -408,12 +408,44 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 2e. Gen 54 Sniper-Only Crossbow Take Aim (`2 AP + 3 AP Shoot + 4 AP Reload = 9 AP`, zeroes cover penalty & friendly fire):
-        // Keep `+ 24` stamina headroom so Arbalesters never stam-lock, and reserve strictly for obstructed soft/ranged/banner/wounded HVTs!
+        // 2e. Gen 56.1 Sniper-Only Crossbow Take Aim (`2 AP + 3 AP Shoot + 4 AP Reload = 9 AP`, zeroes cover penalty & friendly fire):
+        // Keep `+ 24` stamina headroom so Arbalesters never stam-lock, skip ONLY when a Hybrid Crossbow+Thrower (`rf_hybridization` / `quick_hands`)
+        // has a non-skeleton target in Reforged's `2..3`-tile Javelin sweet spot (+20%/+5% hit & 1.3x/1.2x Throwing Mastery), and reserve strictly for obstructed HVTs!
         if (isRanged && !inZoC && _entity.getActionPoints() >= 9 && !_entity.getSkills().hasSkill("effects.rf_take_aim")
             && F.nearestLiveBacklineThreatDist(_entity, info.Enemies) > 2)
         {
-            local takeAim = _entity.getSkills().getSkillByID("actives.rf_take_aim");
+            local skipHybridBurst = false;
+            if (_entity.getSkills().hasSkill("perk.rf_hybridization") || _entity.getSkills().hasSkill("perk.quick_hands"))
+            {
+                local hasBagThrow = false;
+                foreach (bi in _entity.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                {
+                    if (bi == null) continue;
+                    try {
+                        if (bi.isWeaponType(::Const.Items.WeaponType.Throwing) && bi.getAmmo() > 0)
+                        {
+                            hasBagThrow = true;
+                            break;
+                        }
+                    } catch (e) {}
+                }
+                if (hasBagThrow)
+                {
+                    local vis = _entity.getCurrentProperties().getVision();
+                    foreach (foe in info.Enemies)
+                    {
+                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getFlags().has("skeleton")) continue;
+                        local ft = foe.getTile();
+                        local d = myTile.getDistanceTo(ft);
+                        if (d >= 2 && d <= 3 && myTile.hasLineOfSightTo(ft, vis))
+                        {
+                            skipHybridBurst = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            local takeAim = skipHybridBurst ? null : _entity.getSkills().getSkillByID("actives.rf_take_aim");
             local shoot = _entity.getSkills().getSkillByID("actives.shoot_bolt");
             local availFat = _entity.getFatigueMax() - _entity.getFatigue();
             if (takeAim != null && shoot != null && !takeAim.isHidden() && takeAim.isUsable() && takeAim.isAffordable()
@@ -428,7 +460,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                     local ft = foe.getTile();
                     local dist = myTile.getDistanceTo(ft);
-                    if (dist < 2 || dist > maxRng || !shoot.isUsableOn(ft, myTile)) continue;
+                    if (dist < 2 || dist > maxRng + ::Math.max(0, myTile.Level - ft.Level) || !shoot.isUsableOn(ft, myTile)) continue;
                     local fs = foe.getSkills();
                     local isPriest = fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma");
                     if (foe.getFlags().has("skeleton") && !isPriest) continue;

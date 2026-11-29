@@ -287,7 +287,7 @@ A.add("bgp_necro_curse_of_ages", "Centers", function(c, s, t) {
     }
     if (smart) {
         if (hits < 2) return 0;
-        local isComboCurse = ceComboReady && hits >= 5;
+        local isComboCurse = ceComboReady && hits >= 4;
         // Keep the 2-round pacing cooldown even for combos (unless almost no enemies remain cursed < 2),
         // preventing consecutive-round Curse+CE spam from starving Raise Dead.
         if (roundsSinceCurse < 2 && !(alreadyCursed < 2 && hits >= 4))
@@ -2568,15 +2568,79 @@ local F = A.Frontline <- {
         };
     },
 
-    // Inspect live TurnSequenceBar.m.CurrentEntities (with safe fallback) to see which enemies and allies still act in Phase 1
-    // BEFORE any Waiting unit resumes in Phase 2.
+    // Reforged `turn_sequence_bar.canEntityWait` returns `!isWaitActionSpent()` even when `_actor` is the LAST entity in `CurrentEntities`
+    // (where Waiting changes zero turn order in the current round while still inflicting `0.75x` Next-Round Initiative and `onWaitTurn()` resets!).
+    // Require at least one other alive, non-done entity after `_actor` in `CurrentEntities`.
+    function canMeaningfullyWait( _actor )
+    {
+        if (_actor == null || !::Tactical.TurnSequenceBar.canEntityWait(_actor))
+            return false;
+        try {
+            local bar = ::Tactical.TurnSequenceBar;
+            if (bar != null && ("m" in bar) && ("CurrentEntities" in bar.m) && bar.m.CurrentEntities != null)
+            {
+                local myID = _actor.getID();
+                local foundMe = false;
+                foreach (e in bar.m.CurrentEntities)
+                {
+                    if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap())
+                        continue;
+                    if (e.getID() == myID)
+                    {
+                        foundMe = true;
+                        continue;
+                    }
+                    if (foundMe && !e.isTurnDone())
+                        return true;
+                }
+                if (foundMe)
+                    return false;
+            }
+        } catch (e) {}
+        return true;
+    },
+
+    // Compute how many nearby (`d <= 4`) dangerous melee enemies `_actor` currently outspeeds in Next Round Phase 1
+    // who would OVERTAKE `_actor` if `_actor` spends Wait (`0.75x` `InitiativeAfterWaitMult`, bypassed by `perk.relentless`).
+    function computeWaitCrossoverThreats( _actor, _info )
+    {
+        if (_actor == null || _info == null || _actor.getSkills().hasSkill("perk.relentless"))
+            return 0;
+        local myInit = 0.0;
+        try { myInit = _actor.getInitiative().tofloat(); } catch (e) { return 0; }
+        local myNextWait = myInit * 0.75;
+        local myTile = _actor.getTile();
+        local crossovers = 0;
+        foreach (foe in _info.Enemies)
+        {
+            if (!this.isDangerousMeleeEnemy(foe) || foe.isArmedWithRangedWeapon())
+                continue;
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned)
+                continue;
+            if (myTile.getDistanceTo(foe.getTile()) > 4)
+                continue;
+            local eInit = 0.0;
+            try { eInit = foe.getInitiative().tofloat(); } catch (e) { continue; }
+            if (foe.isWaitActionSpent() && !foe.getSkills().hasSkill("perk.relentless"))
+                eInit *= 0.75;
+            if (myNextWait < eInit && eInit < myInit)
+                ++crossovers;
+        }
+        return crossovers;
+    },
+
+    // Inspect live TurnSequenceBar.m.CurrentEntities (with safe fallback) to see BOTH:
+    //   1) Phase-1 units (`!isWaitActionSpent()`) whose stances expire before Phase 2, AND
+    //   2) Earlier Phase-2 waiters (`isWaitActionSpent()`) who STILL act BEFORE our post-Wait FIFO slot!
     function inspectTurnBar( _actor, _info )
     {
         local myTile = _actor.getTile();
         local myID = _actor.getID();
         local phase1Enemies = [];
         local phase1Allies = [];
+        local preSlotWaitEnemies = [];
         local phase1Set = {};
+        local totalAfterMe = 0;
         local usedBar = false;
 
         try {
@@ -2594,12 +2658,16 @@ local F = A.Frontline <- {
                         foundMe = true;
                         continue;
                     }
-                    if (!foundMe) continue;
-                    // Phase-1 units are those that have NOT spent their Wait action and are not done.
-                    if (e.isTurnDone() || e.isWaitActionSpent())
-                        continue;
+                    if (!foundMe || e.isTurnDone()) continue;
+                    ++totalAfterMe;
                     if (e.getMoraleState() == ::Const.MoraleState.Fleeing || e.getCurrentProperties().IsStunned)
                         continue;
+                    if (e.isWaitActionSpent())
+                    {
+                        if (!e.isAlliedWith(_actor) && !e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer)
+                            preSlotWaitEnemies.push(e);
+                        continue;
+                    }
                     if (e.isAlliedWith(_actor))
                         phase1Allies.push(e);
                     else if (!e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer)
@@ -2614,14 +2682,22 @@ local F = A.Frontline <- {
         {
             foreach (foe in _info.Enemies)
             {
-                if (foe.isTurnDone() || foe.isWaitActionSpent()) continue;
+                if (foe.isTurnDone()) continue;
+                ++totalAfterMe;
                 if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned) continue;
+                if (foe.isWaitActionSpent())
+                {
+                    preSlotWaitEnemies.push(foe);
+                    continue;
+                }
                 phase1Enemies.push(foe);
                 phase1Set[foe.getID()] <- true;
             }
             foreach (bro in _info.Brothers)
             {
-                if (bro.getID() == myID || bro.isTurnDone() || bro.isWaitActionSpent()) continue;
+                if (bro.getID() == myID || bro.isTurnDone()) continue;
+                ++totalAfterMe;
+                if (bro.isWaitActionSpent()) continue;
                 if (bro.getMoraleState() == ::Const.MoraleState.Fleeing || bro.getCurrentProperties().IsStunned) continue;
                 phase1Allies.push(bro);
                 phase1Set[bro.getID()] <- true;
@@ -2629,6 +2705,7 @@ local F = A.Frontline <- {
         }
 
         local phase1Shooters = 0;
+        local shootersBeforeSlot = 0;
         local phase1MeleeNear = 0;
         local phase1MeleeUphill = 0;
         local phase1MeleeAdj = 0;
@@ -2640,7 +2717,11 @@ local F = A.Frontline <- {
             {
                 local w = foe.getMainhandItem();
                 if (w != null && this.hasUsableRangedAmmo(foe, w))
+                {
                     ++phase1Shooters;
+                    if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+                        ++shootersBeforeSlot;
+                }
             }
             if (this.isDangerousMeleeEnemy(foe))
             {
@@ -2652,6 +2733,16 @@ local F = A.Frontline <- {
                     ++phase1MeleeNear;
                 if (d >= 2 && d <= 5 && ft.Level > myTile.Level && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
                     ++phase1MeleeUphill;
+            }
+        }
+        foreach (foe in preSlotWaitEnemies)
+        {
+            if (foe.isArmedWithRangedWeapon())
+            {
+                local ft = foe.getTile();
+                local w = foe.getMainhandItem();
+                if (w != null && this.hasUsableRangedAmmo(foe, w) && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+                    ++shootersBeforeSlot;
             }
         }
 
@@ -2684,12 +2775,15 @@ local F = A.Frontline <- {
         return {
             Phase1Enemies = phase1Enemies,
             Phase1Allies = phase1Allies,
+            PreSlotWaitEnemies = preSlotWaitEnemies,
             Phase1Set = phase1Set,
             Phase1Shooters = phase1Shooters,
+            ShootersBeforeSlot = shootersBeforeSlot,
             Phase1MeleeNear = phase1MeleeNear,
             Phase1MeleeUphill = phase1MeleeUphill,
             Phase1MeleeAdj = phase1MeleeAdj,
             Phase1ShieldAllies = phase1ShieldAllies,
+            TotalAfterMe = totalAfterMe,
             HasAnyoneLeftInPhase1 = (phase1Enemies.len() + phase1Allies.len()) > 0
         };
     },
@@ -2709,7 +2803,7 @@ local F = A.Frontline <- {
                     if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                     local ft = foe.getTile();
                     local d = myTile.getDistanceTo(ft);
-                    if (d < s.getMinRange() || d > s.getMaxRange() || !s.isUsableOn(ft, myTile)) continue;
+                    if (d < s.getMinRange() || d > s.getMaxRange() + ::Math.max(0, myTile.Level - ft.Level) || !s.isUsableOn(ft, myTile)) continue;
                     try {
                         local hit = s.getHitchance(foe);
                         local dmg = s.getExpectedDamage(foe);
@@ -2902,10 +2996,15 @@ local F = A.Frontline <- {
             return null;
         if (this.isCasterRole(_actor))
             return null;
-        if (!::Tactical.TurnSequenceBar.canEntityWait(_actor))
+        if (!this.canMeaningfullyWait(_actor))
             return null;
-        if (_actor.getActionPoints() < 4 || _actor.getCurrentProperties().IsStunned
+        // Gen 57: Never spend Wait mid-turn after spending AP (preserves Reforged Tempo, Vigorous Assault, Combo, and Reach!),
+        // and never wipe `perk.rf_decisive` stacks once combat starts on Round 2+!
+        if (_actor.getActionPoints() < _actor.getActionPointsMax() || _actor.getActionPoints() < 4
+            || _actor.getCurrentProperties().IsStunned
             || _actor.getMoraleState() == ::Const.MoraleState.Fleeing)
+            return null;
+        if (::Time.getRound() >= 2 && _actor.getSkills().hasSkill("perk.rf_decisive"))
             return null;
         // Never delay endgame cleanup, routing chases, CRUSHING blitzes, or urgent backline rescues/wounded retreats.
         if (::Tactical.Entities.isEnemyRetreating() || _info.IsCrushing || _info.ActiveEnemies <= 2 || ::Time.getRound() >= 12)
@@ -2918,7 +3017,7 @@ local F = A.Frontline <- {
             return null;
 
         local tb = this.inspectTurnBar(_actor, _info);
-        if (!tb.HasAnyoneLeftInPhase1)
+        if (!tb.HasAnyoneLeftInPhase1 || tb.TotalAfterMe <= 0)
             return null;
         // Never pass up a likely immediate lethal kill!
         if (this.canKillActiveTargetNow(_actor, _info))
@@ -2929,6 +3028,48 @@ local F = A.Frontline <- {
         local isShield = ::BGP.hasShield(_actor);
         local isRanged = this.isRangedRole(_actor);
         local rnd = ::Time.getRound();
+
+        // --- Mode 4 (Gen 57): Safe `inZoC == 0` 2-Tile Polearm Stance-Expiry Wait ---
+        // When an unengaged 2-tile Polearm (`!inZoC`) ONLY has `Shieldwall` / `Indomitable` targets within 1-turn reach,
+        // at least one adjacent/2-tile target is pinned in allied ZoC and still in Phase 1 (`tb.Phase1Set`, so its stance expires before Phase 2!),
+        // zero unacted/pre-slot shooters threaten `myTile` without cover, and waiting costs ZERO Next-Round Initiative crossovers (`crossover == 0`):
+        if (!inZoC && !isShield && !isRanged && rnd >= 2 && _actor.getIdealRange() >= 2
+            && (tb.ShootersBeforeSlot == 0 || this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8))
+            && this.computeWaitCrossoverThreats(_actor, _info) == 0
+            && (!_actor.getSkills().hasSkill("actives.reap") || this.findBestReapPlan(null, _actor, _info) == null))
+        {
+            local atkP = this.cheapestMeleeSkill(_actor);
+            if (atkP != null)
+            {
+                local minRP = atkP.getMinRange();
+                local maxRP = atkP.getMaxRange();
+                local hasPinnedExpiring = false;
+                local hasOpenReachable = false;
+                local inReachCnt = 0;
+                foreach (foe in _info.Enemies)
+                {
+                    if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local ft = foe.getTile();
+                    local d = myTile.getDistanceTo(ft);
+                    if (d > maxRP + 1) continue;
+                    local fs = foe.getSkills();
+                    local holdsStance = fs.hasSkill("effects.shieldwall") || fs.hasSkill("effects.indomitable");
+                    if (!holdsStance)
+                    {
+                        hasOpenReachable = true;
+                        break;
+                    }
+                    if (d >= minRP && d <= maxRP && atkP.isUsableOn(ft, myTile))
+                    {
+                        ++inReachCnt;
+                        if ((foe.getID() in tb.Phase1Set) && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0)
+                            hasPinnedExpiring = true;
+                    }
+                }
+                if (inReachCnt > 0 && hasPinnedExpiring && !hasOpenReachable)
+                    return { Reason = "wait_polearm_stance_expire", Score = 535.0, SuppressMove = true, SuppressAttack = true };
+            }
+        }
 
         // --- Mode 5: Round 1 Phase 1 Ranged waiting when NO active enemy is inside weapon firing range yet ---
         // Gen 52 (`ranged_hold_fire_lane = 0.0`, `r1_even_wait = 1.0`): Wait ONLY on Round 1 Phase 1!
@@ -2950,7 +3091,7 @@ local F = A.Frontline <- {
                     if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                     local ft = foe.getTile();
                     local d = myTile.getDistanceTo(ft);
-                    if (d >= minR && d <= maxR && s.isUsableOn(ft, myTile))
+                    if (d >= minR && d <= maxR + ::Math.max(0, myTile.Level - ft.Level) && s.isUsableOn(ft, myTile))
                     {
                         hasAnyTargetInRange = true;
                         break;
@@ -3015,12 +3156,12 @@ local F = A.Frontline <- {
             }
         }
 
-        // --- Mode 2: Uphill & Pure-Melee First-Strike Bait Wait ---
+        // --- Mode 2: Uphill & Pure-Melee First-Strike Bait Wait (with Pre-Slot Shooter & Self Next-Round Crossover Checks!) ---
         if (!inZoC && !_info.HillCampStall && !_info.StallBroken)
         {
             local flatOpenerWait = (rnd == 1 && _info.EnemyMiasmaPriests == 0 && _info.EngagedBrothers == 0
                 && (_info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE"));
-            if (isShield && tb.Phase1Shooters == 0 && (tb.Phase1MeleeUphill > 0 || flatOpenerWait))
+            if (isShield && tb.ShootersBeforeSlot == 0 && (tb.Phase1MeleeUphill > 0 || flatOpenerWait))
             {
                 local strikeNow = this.findSameTurnStrikePlan(_actor, _info.Enemies);
                 local hasPinnedStrike = false;
@@ -3030,11 +3171,15 @@ local F = A.Frontline <- {
                     return { Reason = "wait_shield_read", Score = 520.0, SuppressMove = true, SuppressAttack = false };
             }
 
-            // Unshielded melee waits past Round 1 ONLY against uphill enemies or pure melee-only camps (`NoEnemyRanged`).
+            // Unshielded melee waits past Round 1 ONLY against uphill enemies or pure melee-only camps (`NoEnemyRanged`),
+            // and NEVER when `0.75x` Next-Round Initiative penalty hands nearby enemies a dangerous double-turn crossover!
             if (!isShield && (tb.Phase1MeleeUphill > 0 || (_info.NoEnemyRanged && tb.Phase1MeleeNear > 0)))
             {
-                local exposedToVolley = _info.LightMeleeVolleyRush && !this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8);
-                if (!exposedToVolley && this.findSameTurnStrikePlan(_actor, _info.Enemies) == null)
+                local crossCnt = (rnd >= 2) ? this.computeWaitCrossoverThreats(_actor, _info) : 0;
+                local safeNextOrder = (crossCnt == 0) || (crossCnt == 1 && _actor.getHitpointsPct() >= 0.72);
+                local exposedToVolley = (_info.LightMeleeVolleyRush || tb.ShootersBeforeSlot >= 2)
+                    && !this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8);
+                if (safeNextOrder && !exposedToVolley && this.findSameTurnStrikePlan(_actor, _info.Enemies) == null)
                     return { Reason = "wait_firststrike_bait", Score = 515.0, SuppressMove = true, SuppressAttack = false };
             }
         }
@@ -3238,14 +3383,36 @@ local F = A.Frontline <- {
         }
         local refLvl = enemyCnt > 0 ? (enemyLvlSum / enemyCnt) : nearestLvl.tofloat();
         local dLvl = myLvl - refLvl;
-        if (dLvl > 0.0)
-            score += dLvl * (isRangedOrCaster ? 14.0 : 12.0);
-        else if (dLvl < 0.0)
-            score += dLvl * (isFragile ? 18.0 : (isRangedOrCaster ? 10.0 : 14.0));
-
-        // Penalize stepping DOWN off high ground we already hold (force enemies to climb uphill into us).
-        if (_originTile != null && myLvl < _originTile.Level && nearestDist <= 5)
-            score -= (_originTile.Level - myLvl) * (isRangedOrCaster ? 8.0 : 10.0);
+        if (isRangedOrCaster)
+        {
+            // Gen 56 Asymmetric elevation mechanics: +10% hit (capped) + +1 range/level uphill vs linear -10%/level downhill!
+            if (dLvl > 0.0)
+                score += (_role == "ranged") ? (12.0 + ::Math.minf(3.0, dLvl) * 4.5) : (dLvl * 14.0);
+            else if (dLvl < 0.0)
+                score += dLvl * (_role == "ranged" ? 16.0 : 10.0);
+            if (_originTile != null && myLvl < _originTile.Level && nearestDist <= (_role == "ranged" ? 8 : 5))
+                score -= (_originTile.Level - myLvl) * (_role == "ranged" ? 16.0 : 8.0);
+        }
+        else
+        {
+            // Gen 56 Melee & 2-tile Polearm elevation mechanics: uphill hit bonus caps at +10% (+1 level),
+            // and climbing > MaxLevelDifference (default 1) within strike distance makes melee/polearm unable to attack!
+            local maxMeleeLvlDiff = 1;
+            local mSk = this.cheapestMeleeSkill(_actor);
+            if (mSk != null) { try { maxMeleeLvlDiff = mSk.getMaxLevelDifference(); } catch (e) {} }
+            if (dLvl > 0.0)
+            {
+                score += ::Math.minf(maxMeleeLvlDiff.tofloat(), dLvl) * 13.0;
+                if (nearestDist <= 2 && ::Math.abs(myLvl - nearestLvl) > maxMeleeLvlDiff)
+                    score -= 22.0;
+            }
+            else if (dLvl < 0.0)
+            {
+                score += dLvl * (isFragile ? 18.0 : 14.0);
+            }
+            if (_originTile != null && myLvl < _originTile.Level && nearestDist <= 5)
+                score -= (_originTile.Level - myLvl) * 10.0;
+        }
 
         // 2. Bad terrain (Swamp -25% MAtk/MDef, Deep Snow, etc.) & movement AP cost preference.
         if (_tile.IsBadTerrain)
@@ -5780,7 +5947,7 @@ local F = A.Frontline <- {
         if (waitPlan != null && waitPlan.SuppressMove)
             return true;
         if (!::BGP.hasShield(_actor) && !this.isRangedRole(_actor) && !this.isCasterRole(_actor)
-            && ::Tactical.TurnSequenceBar.canEntityWait(_actor)
+            && this.canMeaningfullyWait(_actor)
             && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0
             && this.hasUnactedShieldAlly(_actor, decision.Info))
             return true;
@@ -6268,7 +6435,8 @@ local F = A.Frontline <- {
             {
                 mult *= 1.0 + ::Math.minf(0.22, 0.07 * adjClusterEnemies);
             }
-            else if (allyLoFBlocker && !fleeing && !_actor.getSkills().hasSkill("perk.rf_through_the_ranks"))
+            else if (allyLoFBlocker && !fleeing && !_actor.getSkills().hasSkill("perk.rf_through_the_ranks")
+                && !_actor.getSkills().hasSkill("effects.rf_take_aim"))
             {
                 // Shooting through our own brother WITHOUT Through the Ranks risks friendly fire; steer toward clear or enemy-clustered targets instead!
                 if (hit < 40)
@@ -6501,8 +6669,8 @@ local F = A.Frontline <- {
         local isHoldingThrow = false;
         try { isHoldingThrow = curMain.isWeaponType(::Const.Items.WeaponType.Throwing); } catch (e) {}
 
-        // Scan enemies in throwing range (2..4 + elevation) with clear Line of Sight, and long ranged range (5..7).
-        local throwMaxRng = 4 + ::Math.max(0, myTile.Level);
+        // Gen 56.1 Hybrid Throwing Range (`2..4` tiles base max range; never inflate by `+ myTile.Level` to 5-7 tiles where Reforged imposes -15%..-45% hit!):
+        local throwMaxRng = 4;
         local vision = _actor.getCurrentProperties().getVision();
         local closeLive = 0;
         local closeNonSkel = 0;
@@ -6533,7 +6701,7 @@ local F = A.Frontline <- {
                         ++closeArmoredOrSkel;
                 }
             }
-            if (d >= 5 && d <= 7 + ::Math.max(0, myTile.Level) && active)
+            if (d >= 5 && d <= 7 + ::Math.max(0, myTile.Level - ft.Level) && active)
                 ++longLive;
         }
 
@@ -6882,7 +7050,7 @@ local F = A.Frontline <- {
             {
                 local ft = foe.getTile();
                 local d = myTile.getDistanceTo(ft);
-                if (d < minR || d > maxR) continue;
+                if (d < minR || d > maxR + ::Math.max(0, myTile.Level - ft.Level)) continue;
                 local ok = false;
                 try { ok = s.isUsableOn(ft, myTile); } catch (e) { ok = false; }
                 if (ok) { hasTarget = true; break; }
@@ -7173,7 +7341,7 @@ local F = A.Frontline <- {
             }
         }
 
-        // Priority 2: Necromancer / Mentor out of Raise Dead range of ALL corpses steps within raise range of the closest usable corpse.
+        // Priority 2: Necromancer / Mentor out of Raise Dead / Corpse Explosion (6) range of ALL corpses steps within range of the closest usable corpse.
         if (anchorTile == null && (hasBgpRaise || hasVanillaRaise))
         {
             local raiseRange = hasVanillaRaise ? 9 : 6;
@@ -9859,9 +10027,17 @@ local F = A.Frontline <- {
                         effAP = eff.AP;
                         effFat = eff.Fat;
                     }
-                    // Gen 40 Fatigue discipline: upgrade to high-fatigue alternate polearm skills (Halberd Sunder / Demolish Armor / Gouge)
-                    // whenever solid stamina headroom (>= effFat + 18) remains!
-                    if (remAP < effAP || remFat < effFat + 18)
+                    // Gen 56 (`smart_lash_crush`) Fatigue, Body-Armor & Steel-Brow discipline on 2-tile Polearm alternates (`demolish_armor`, `rf_lash_pole`, `rf_gouge`):
+                    local bArmTgt = target.getArmor(::Const.BodyPart.Body);
+                    local hArmTgt = target.getArmor(::Const.BodyPart.Head);
+                    local isCrush = (sid == "actives.demolish_armor" || sid == "actives.crush_armor" || sid == "actives.destroy_armor");
+                    local isLash = (sid == "actives.rf_lash_pole" || sid == "actives.lash");
+                    if (remAP < effAP || remFat < effFat + (isCrush ? 22 : 18))
+                        continue;
+                    if (isCrush && (bArmTgt < 175 || target.getHitpoints() <= 55 || baseEV.PKill >= 0.65))
+                        continue;
+                    if (isLash && (target.getSkills().hasSkill("perk.steel_brow") || hArmTgt >= 95 || baseEV.PKill >= 0.80
+                        || (bArmTgt < hArmTgt + 35 && !(hArmTgt == 0 && bArmTgt >= 50))))
                         continue;
                     if (!sk.isUsableOn(targetTile, destTile))
                         continue;
@@ -9869,9 +10045,11 @@ local F = A.Frontline <- {
                     local val = ev.ExpVal + ev.PKill * F.computeKillEquivalentValue(_entity, target, info) - effFat * 0.30;
                     if (ev.PKill < 0.70)
                     {
-                        if ((sid == "actives.demolish_armor" || sid == "actives.crush_armor") && tArm >= 160)
-                            val += 12.0;
-                        else if (sid == "actives.rf_gouge" && tLiving && target.getArmor(::Const.BodyPart.Body) <= 60 && target.getHitpoints() >= 35)
+                        if (isCrush && bArmTgt >= 205 && target.getHitpoints() >= 70)
+                            val += 14.0;
+                        else if (isLash && hArmTgt <= 60 && bArmTgt >= 120)
+                            val += 14.0;
+                        else if (sid == "actives.rf_gouge" && tLiving && bArmTgt <= 60 && target.getHitpoints() >= 35)
                             val += 10.0;
                     }
                     if (val > bestEV)
@@ -10386,6 +10564,157 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
     };
 });
 
+// Gen 55: Crossbow `effects.rf_take_aim` zero-cover/zero-FF evaluation parity, PlayerAnimals VIP Rotation rescue, & Reforged 1-Hit Split Shield discipline!
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_bow", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        if (::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline")
+            && _entity.getSkills().hasSkill("effects.rf_take_aim"))
+        {
+            local w = _entity.getMainhandItem();
+            local isXbow = false;
+            try { isXbow = w != null && w.isWeaponType(::Const.Items.WeaponType.Crossbow); } catch (e) {}
+            if (isXbow)
+            {
+                local props = this.getProperties();
+                local saved = props.TargetPriorityHittingAlliesMult;
+                props.TargetPriorityHittingAlliesMult = 1.0;
+                local done = false;
+                try { done = __original(_entity); }
+                catch (err) { props.TargetPriorityHittingAlliesMult = saved; throw err; }
+                props.TargetPriorityHittingAlliesMult = saved;
+                return done;
+            }
+        }
+        return __original(_entity);
+    };
+});
+
+// Gen 56 (`smart_lash_crush`): Precision Stamina, Body-Armor & Steel-Brow EV Discipline for Crush/Demolish Armor & Flail/Poleflail Lash!
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_crush_armor", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        local done = __original(_entity);
+        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline"))
+            return done;
+        if (!::Autopilot.isUnderAIControl(_entity) && _entity.getFaction() != ::Const.Faction.PlayerAnimals)
+            return done;
+        try {
+            local sk = ("Skill" in this.m) ? this.m.Skill : null;
+            local tt = ("TargetTile" in this.m) ? this.m.TargetTile : null;
+            local foe = (tt != null && tt.IsOccupiedByActor) ? tt.getEntity() : null;
+            if (foe == null && ("BestTarget" in this.m) && this.m.BestTarget != null)
+                foe = (typeof this.m.BestTarget == "table" && ("Target" in this.m.BestTarget)) ? this.m.BestTarget.Target : this.m.BestTarget;
+            if (sk != null && foe != null)
+            {
+                local bArm = foe.getArmor(::Const.BodyPart.Body);
+                local hp = foe.getHitpoints();
+                local availFat = _entity.getFlags().has("undead") ? 999 : (_entity.getFatigueMax() - _entity.getFatigue());
+                local skFat = sk.getFatigueCost();
+                local prim = F.cheapestMeleeSkill(_entity);
+                local primKills = false;
+                if (prim != null)
+                {
+                    try {
+                        local d = prim.getExpectedDamage(foe);
+                        if (d.HitpointDamage + d.DirectDamage >= hp * 0.70) primKills = true;
+                    } catch (e2) {}
+                }
+                if (bArm < 175 || hp <= 55 || availFat < skFat + 22 || primKills)
+                {
+                    try { this.m.TargetTile = null; } catch (e3) {}
+                    try { this.m.Skill = null; } catch (e4) {}
+                    this.m.Score = 0;
+                }
+                else if (bArm >= 205 && hp >= 70)
+                {
+                    this.m.Score *= 1.28;
+                }
+            }
+        } catch (e) {}
+        return done;
+    };
+});
+
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_lash", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        local done = __original(_entity);
+        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline"))
+            return done;
+        if (!::Autopilot.isUnderAIControl(_entity) && _entity.getFaction() != ::Const.Faction.PlayerAnimals)
+            return done;
+        try {
+            local sk = ("Skill" in this.m) ? this.m.Skill : null;
+            local tt = ("TargetTile" in this.m) ? this.m.TargetTile : null;
+            local foe = (tt != null && tt.IsOccupiedByActor) ? tt.getEntity() : null;
+            if (foe == null && ("BestTarget" in this.m) && this.m.BestTarget != null)
+                foe = (typeof this.m.BestTarget == "table" && ("Target" in this.m.BestTarget)) ? this.m.BestTarget.Target : this.m.BestTarget;
+            if (sk != null && foe != null)
+            {
+                local bArm = foe.getArmor(::Const.BodyPart.Body);
+                local hArm = foe.getArmor(::Const.BodyPart.Head);
+                local hp = foe.getHitpoints();
+                local availFat = _entity.getFlags().has("undead") ? 999 : (_entity.getFatigueMax() - _entity.getFatigue());
+                local skFat = sk.getFatigueCost();
+                local prim = F.cheapestMeleeSkill(_entity);
+                local primKills = false;
+                if (prim != null)
+                {
+                    try {
+                        local d = prim.getExpectedDamage(foe);
+                        if (d.HitpointDamage + d.DirectDamage >= hp * 0.85) primKills = true;
+                    } catch (e2) {}
+                }
+                if (foe.getSkills().hasSkill("perk.steel_brow") || hArm >= 95 || availFat < skFat + 18 || primKills
+                    || (bArm < hArm + 35 && !(hArm == 0 && bArm >= 50)))
+                {
+                    try { this.m.TargetTile = null; } catch (e3) {}
+                    try { this.m.Skill = null; } catch (e4) {}
+                    this.m.Score = 0;
+                }
+                else if (hArm <= 60 && bArm >= 120)
+                {
+                    this.m.Score *= 1.38;
+                }
+            }
+        } catch (e) {}
+        return done;
+    };
+});
+
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_splitshield", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        local done = __original(_entity);
+        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline"))
+            return done;
+        if (!::Autopilot.isUnderAIControl(_entity) && _entity.getFaction() != ::Const.Faction.PlayerAnimals)
+            return done;
+        try {
+            local mh = _entity.getMainhandItem();
+            local tt = ("TargetTile" in this.m) ? this.m.TargetTile : null;
+            local foe = (tt != null && tt.IsOccupiedByActor) ? tt.getEntity() : (("TargetActor" in this.m) ? this.m.TargetActor : null);
+            local sh = foe != null ? foe.getOffhandItem() : null;
+            if (mh != null && foe != null && sh != null)
+            {
+                local sDmg = mh.getShieldDamage();
+                local sCond = sh.getCondition();
+                local atk = F.cheapestMeleeSkill(_entity);
+                local hit = 55;
+                if (atk != null) { try { hit = atk.getHitchance(foe); } catch (e2) {} }
+                // Reforged shields have 150-300 durability: strongly boost 1-hit shatters (`sDmg >= sCond`),
+                // and veto multi-turn grinding (`sCond > sDmg * 2`) whenever normal melee hit chance >= 28%!
+                if (sDmg >= sCond)
+                    this.m.Score = ::Math.maxf(this.m.Score * 1.65, 420.0);
+                else if (sCond > sDmg * 2 && hit >= 28)
+                {
+                    try { this.m.TargetTile = null; } catch (e3) {}
+                    try { this.m.Skill = null; } catch (e4) {}
+                    this.m.Score = 0;
+                }
+            }
+        } catch (e) {}
+        return done;
+    };
+});
+
 ::BGP.Autopilot.Frontline.applyRoleAndBagParity <- function( _actor, _agent, _allowAddBehaviors = false )
 {
     if (_actor == null || _agent == null || !::Autopilot.conf("bgpSmartFrontline"))
@@ -10409,11 +10738,11 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
         _agent.m.Properties.EngageTargetMultipleOpponentsMult = 1.25;
     }
 
-    // 2. Gen 54 Parity & Algebra Fix:
-    // Vanilla `ai_attack_bow` / `bad_queryBestRangedTarget` subtracts `(4/6) * (1 - TargetPriorityHittingAlliesMult)` PER adjacent ally!
-    // At `-0.15` (`-0.77` per ally) or `-0.8` (`-1.20` per ally), archers without `rf_through_the_ranks` (e.g. Bullseye bowmen)
-    // and hybrid javelin throwers get `score <= 0` and refuse to shoot ANY enemy engaged with our frontline/zombies!
-    // Calibrate `[0.15 .. 0.45]` so unblocked targets are strongly preferred while engaged targets remain shootable (melee AoEs are still 100% hard-gated at `AlliesHit == 0`).
+    // 2. Gen 55 Ranged Friendly-Fire & Bullseye/TTR Algebra Calibration:
+    // - `perk.rf_through_the_ranks` (0% friendly fire): `0.45`
+    // - `perk.bullseye` (Bowman `p16` reduced cover penalty): `0.40`
+    // - Un-aimed Crossbow / other without TTR/Bullseye: `-0.15` (prevents raw un-aimed Heavy Crossbow friendly fire;
+    //   when `effects.rf_take_aim` is active, `ai_attack_bow` temporarily lifts this to `1.0` since Take Aim has 0% FF!)
     if (isRanged)
     {
         _agent.m.Properties.TargetPriorityHittingAlliesMult = skills.hasSkill("perk.rf_through_the_ranks")

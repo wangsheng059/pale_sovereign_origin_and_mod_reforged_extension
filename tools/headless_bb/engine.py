@@ -118,22 +118,38 @@ class ItemState:
     def from_dict(d: Optional[dict]) -> Optional["ItemState"]:
         if d is None:
             return None
+        wep_types = set(d.get("wepTypes") or [])
+        is_melee = bool(d.get("isMelee", False))
+        is_2h = bool(d.get("is2H", False))
+        script_s = str(d.get("script") or "").lower()
+        sh_dmg = _iv(d.get("shieldDmg"), 0)
+        if sh_dmg <= 0 and is_melee:
+            if "Hammer" in wep_types and is_2h:
+                sh_dmg = 32 if "polehammer" in script_s else 36
+            elif "Axe" in wep_types:
+                sh_dmg = 36 if is_2h else (16 if "hand_axe" in script_s else 24)
+            elif "Mace" in wep_types and is_2h:
+                sh_dmg = 24
+            elif ("Cleaver" in wep_types or "Sword" in wep_types) and is_2h:
+                sh_dmg = 16
+            elif "Cleaver" in wep_types:
+                sh_dmg = 12
         return ItemState(
             id=str(d.get("id") or ""),
             script=str(d.get("script") or ""),
             name=str(d.get("name") or ""),
             slot=_iv(d.get("slot"), -1),
             blocked_slot=_iv(d.get("blockedSlot"), -1),
-            is_melee=bool(d.get("isMelee", False)),
+            is_melee=is_melee,
             is_ranged=bool(d.get("isRanged", False)),
-            is_2h=bool(d.get("is2H", False)),
+            is_2h=is_2h,
             is_shield=bool(d.get("isShield", False)),
             is_tool=bool(d.get("isTool", False)),
             is_throw=bool(d.get("isThrow", False)),
             is_bow=bool(d.get("isBow", False)),
             is_xbow=bool(d.get("isXbow", False)),
             is_firearm=bool(d.get("isFirearm", False)),
-            wep_types=set(d.get("wepTypes") or []),
+            wep_types=wep_types,
             cond=_iv(d.get("cond"), 0),
             cond_max=_iv(d.get("condMax"), 0),
             stam_mod=_iv(d.get("stamMod"), 0),
@@ -143,7 +159,7 @@ class ItemState:
             dir_mult=_fv(d.get("dirMult"), 0.25),
             head_chance=_iv(d.get("headChance"), 0),
             acc_add=_iv(d.get("accAdd"), 0),
-            shield_dmg=_iv(d.get("shieldDmg"), 0),
+            shield_dmg=sh_dmg,
             mdef=_iv(d.get("mdef"), 0),
             rdef=_iv(d.get("rdef"), 0),
             r_min=max(0, _iv(d.get("rMin"), 1)),
@@ -183,8 +199,23 @@ class SkillState:
 
     @staticmethod
     def from_dict(d: dict) -> "SkillState":
+        sid = str(d["id"])
+        hb = _iv(d.get("hitBonus"), 0)
+        hpt = _iv(d.get("hitPerTile"), 0)
+        # Populate exact Reforged ranged `AdditionalAccuracy` & `AdditionalHitChance` when snapshot exported 0
+        if hb == 0 and hpt == 0:
+            if sid == "actives.shoot_bolt":
+                hb, hpt = 15, -3
+            elif sid == "actives.aimed_shot":
+                hb, hpt = 10, -2
+            elif sid == "actives.quick_shot":
+                hb, hpt = 0, -4
+            elif sid == "actives.rf_arrow_to_the_knee":
+                hb, hpt = -10, -4
+            elif sid in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
+                hb, hpt = 20, -15
         return SkillState(
-            id=str(d["id"]),
+            id=sid,
             cls=str(d.get("cls") or ""),
             ap=_iv(d.get("ap"), 4),
             fat=_iv(d.get("fat"), 10),
@@ -197,8 +228,8 @@ class SkillState:
             is_wep=bool(d.get("isWep", False)),
             is_targeted=True if d.get("isTargeted") is None else bool(d.get("isTargeted")),
             dir_mult=_fv(d.get("dirMult"), 0.25),
-            hit_bonus=_iv(d.get("hitBonus"), 0),
-            hit_per_tile=_iv(d.get("hitPerTile"), 0),
+            hit_bonus=hb,
+            hit_per_tile=hpt,
             shield_rel=True if d.get("shieldRel") is None else bool(d.get("shieldRel")),
             sw_rel=True if d.get("swRel") is None else bool(d.get("swRel")),
             spw_rel=True if d.get("spwRel") is None else bool(d.get("spwRel")),
@@ -314,6 +345,9 @@ class ActorState:
     alive: bool = True
     is_turn_done: bool = False
     wait_spent: bool = False
+    waited_last_round: bool = False
+    decisive_stacks: int = 0
+    tempo_init: int = 0
     tiles_moved_this_turn: int = 0
     spear_mastery_spent: bool = False
     berserk_spent_this_turn: bool = False
@@ -408,9 +442,11 @@ class ActorState:
     def effective_initiative(self) -> float:
         if "effects.adrenaline" in self.effects:
             return 2000.0 + self.base_init
-        init = float(self.base_init) - float(self.fat)
+        init = float(self.base_init) - float(self.fat) + float(self.tempo_init)
         if self.curse_turns > 0:
             init -= 50.0
+        if "perk.rf_decisive" in self.perks and self.decisive_stacks >= 1:
+            init *= 1.15
         if self.daze_turns > 0:
             init *= 0.75
         if self.stagger_turns > 0:
@@ -557,6 +593,7 @@ class HeadlessBattle:
         self.terrain = snap.get("terrain", "plains")
         self.seed = int(rng_seed if rng_seed is not None else snap["seed"])
         self.rng = random.Random(self.seed * 1315423911 + 97531)
+        self.ai_rng = random.Random(self.seed * 2654435761 + 12345)
 
         m = snap["map"]
         self.width = int(m["width"])
@@ -649,6 +686,8 @@ class HeadlessBattle:
             "e_bow": 0,
             "p_sw": 0,
             "e_sw": 0,
+            "p_split_sh": 0,
+            "e_split_sh": 0,
             "p_ff": 0,
             "e_ff": 0,
             "p_waits": 0,
@@ -1048,6 +1087,10 @@ class HeadlessBattle:
                 if ap_c > 1:
                     ap_c = ap_c // 2
 
+        # 5. Reforged Decisive (2+ stacks: 0.85x active skill Fatigue cost)
+        if "perk.rf_decisive" in a.perks and a.decisive_stacks >= 2 and fat_c > 0:
+            fat_c = int(round(fat_c * 0.85))
+
         return max(0, ap_c), max(0, fat_c)
 
     def calc_hitchance(self, attacker: ActorState, target: ActorState, sk: SkillState, from_tile: Optional[int] = None) -> int:
@@ -1066,7 +1109,7 @@ class HeadlessBattle:
             atk_val = attacker.effective_rsk() + sk.hit_bonus + (attacker.main.acc_add if attacker.main is not None else 0)
             def_val = target.effective_rdef(adj_sw, adj_sh)
             to_hit = float(atk_val - def_val)
-            to_hit += (dist - sk.min_r) * sk.hit_per_tile
+            to_hit += max(0, dist - max(2, sk.min_r)) * sk.hit_per_tile
         else:
             atk_val = attacker.effective_msk() + sk.hit_bonus + (attacker.main.acc_add if attacker.main is not None else 0)
             # Reforged `rf_reach` calculation (exact formula from rf_reach.nut L161-209)
@@ -1174,6 +1217,8 @@ class HeadlessBattle:
                 raw_avg = 30.0
 
         dmg_mult = (attacker.ranged_mult if sk.is_ranged else attacker.melee_mult) * attacker.dmg_tot_mult
+        if "perk.rf_decisive" in attacker.perks and attacker.decisive_stacks >= 3:
+            dmg_mult *= 1.15
         if attacker.has_echo_aura:
             dmg_mult *= 1.08
         if attacker.curse_turns > 0:
@@ -1209,6 +1254,14 @@ class HeadlessBattle:
         elif sk.id == "actives.split_man":
             dmg_mult *= 1.35
 
+        # Reforged Throwing Mastery (`1.30x` at <= 2 tiles, `1.20x` at 3 tiles, `1.0x` at >= 4 tiles)
+        dist_at = self.tile_dist(attacker.tile, target.tile)
+        if sk.is_ranged and attacker.main is not None and attacker.main.is_throw and "perk.mastery.throwing" in attacker.perks:
+            if dist_at <= 2:
+                dmg_mult *= 1.30
+            elif dist_at == 3:
+                dmg_mult *= 1.20
+
         # Ancient Skeleton pierce resistance
         if "skeleton" in target.flags:
             if sk.is_ranged and attacker.main is not None and (attacker.main.is_bow or (attacker.main.is_throw and "Axe" not in attacker.main.wep_types)):
@@ -1218,15 +1271,18 @@ class HeadlessBattle:
             elif not sk.is_ranged and attacker.main is not None and ("Spear" in attacker.main.wep_types or "Dagger" in attacker.main.wep_types):
                 dmg_mult *= 0.50
 
-        reg_dmg = raw_avg * attacker.dmg_reg_mult * dmg_mult
+        reg_dmg = raw_avg * attacker.dmg_reg_mult * dmg_mult * (1.10 if sk.id == "actives.aimed_shot" else 1.0)
         arm_dmg = raw_avg * arm_mult * dmg_mult
 
         recv_mult = target.recv_tot * (target.recv_ranged if sk.is_ranged else target.recv_melee)
         if "effects.indomitable" in target.effects:
             recv_mult *= 0.50
 
-        # Weighted 75% body / 25% head
-        p_head = 1.0 if sk.id == "actives.lash" else min(0.95, max(0.05, attacker.head_chance / 100.0))
+        # Weighted 75% body / 25% head (+25% head chance with Reforged Iron Sights on Crossbow/Firearm)
+        eff_head_c = attacker.head_chance + (
+            25 if (sk.is_ranged and "perk.rf_iron_sights" in attacker.perks and attacker.main is not None and (attacker.main.is_xbow or attacker.main.is_firearm)) else 0
+        )
+        p_head = 1.0 if sk.id in ("actives.lash", "actives.rf_lash_pole") else min(0.95, max(0.05, eff_head_c / 100.0))
         tot_arm = target.body_armor + target.head_armor
         bf_mult = max(0.38, 1.0 - 0.0005 * tot_arm) if "perk.battle_forged" in target.perks else 1.0
 
@@ -1264,6 +1320,8 @@ class HeadlessBattle:
         if change < 0 and actor.hold_steady_turns > 0:
             return False
         brav = float(actor.brav) - float(actor.fly_swarm_adj * 3)
+        if "perk.rf_decisive" in actor.perks and actor.decisive_stacks >= 1:
+            brav *= 1.15
         if actor.daze_turns > 0:
             brav *= 0.85
         adj_allies = 0
@@ -1390,6 +1448,8 @@ class HeadlessBattle:
 
         # Telemetry count (matching mirror_results.jsonl pActual / pPole / pBolt!)
         if not is_free_aoo:
+            if "perk.rf_tempo" in attacker.perks:
+                attacker.tempo_init += 15
             if attacker.side == 0:
                 self.stats["p_actual"] += 1
                 if attacker.ideal_range >= 2 and not attacker.is_armed_ranged:
@@ -1530,6 +1590,8 @@ class HeadlessBattle:
                 raw_arm *= 1.25
 
             dmg_mult = (attacker.ranged_mult if sk.is_ranged else attacker.melee_mult) * attacker.dmg_tot_mult
+            if "perk.rf_decisive" in attacker.perks and attacker.decisive_stacks >= 3:
+                dmg_mult *= 1.15
             if attacker.has_echo_aura:
                 dmg_mult *= 1.08
             if attacker.curse_turns > 0:
@@ -1567,6 +1629,15 @@ class HeadlessBattle:
             elif sk.id == "actives.split_man":
                 dmg_mult *= 1.35
 
+            dist_hit = self.tile_dist(attacker.tile, target.tile)
+            if sk.is_ranged and attacker.main is not None and attacker.main.is_throw and "perk.mastery.throwing" in attacker.perks:
+                if dist_hit <= 2:
+                    dmg_mult *= 1.30
+                elif dist_hit == 3:
+                    dmg_mult *= 1.20
+            if sk.id == "actives.aimed_shot":
+                dmg_mult *= 1.10
+
             if "skeleton" in target.flags:
                 if sk.is_ranged and attacker.main is not None and (attacker.main.is_bow or (attacker.main.is_throw and "Axe" not in attacker.main.wep_types)):
                     dmg_mult *= 0.25
@@ -1575,7 +1646,10 @@ class HeadlessBattle:
                 elif not sk.is_ranged and attacker.main is not None and ("Spear" in attacker.main.wep_types or "Dagger" in attacker.main.wep_types):
                     dmg_mult *= 0.50
 
-            is_head = (sk.id == "actives.lash") or (self.rng.randint(1, 100) <= attacker.head_chance)
+            eff_hc = attacker.head_chance + (
+                25 if (sk.is_ranged and "perk.rf_iron_sights" in attacker.perks and attacker.main is not None and (attacker.main.is_xbow or attacker.main.is_firearm)) else 0
+            )
+            is_head = (sk.id in ("actives.lash", "actives.rf_lash_pole")) or (self.rng.randint(1, 100) <= eff_hc)
 
             # Curse of Ages armor decay (`bgp_curse_of_ages_effect.onBeforeDamageReceived`): decays hit part armor BEFORE hit!
             arm_slot = target.head if is_head else target.body
@@ -1740,8 +1814,58 @@ class HeadlessBattle:
             self.update_zoc_flag(target)
 
         if actual_hp_loss >= 6 and not target.imm_bleed and "undead" not in target.flags:
-            if sk.id in ("actives.cleave", "actives.rf_great_cleave", "actives.rf_heavy_cleave", "actives.rf_gouge", "actives.gash", "actives.lash"):
+            if sk.id in ("actives.cleave", "actives.rf_great_cleave", "actives.rf_heavy_cleave", "actives.rf_gouge", "actives.gash", "actives.lash", "actives.rf_lash_pole"):
                 target.bleed_stacks.append(2)
+
+        return True
+
+    def execute_split_shield(self, attacker: ActorState, target: ActorState, sk: SkillState) -> bool:
+        """Exact Reforged `split_shield.nut`: 100% guaranteed hit against target's offhand shield."""
+        if not target.alive or not attacker.alive or target.off is None or not target.off.is_shield or target.off.cond <= 0:
+            return False
+        if attacker.main is None or attacker.main.shield_dmg <= 0:
+            return False
+
+        if attacker.fly_swarm_adj > 0 and "undead" not in attacker.flags:
+            attacker.fat = min(attacker.fat_max, attacker.fat + 4)
+
+        if attacker.side == 0:
+            self.stats["p_actual"] += 1
+            self.stats["p_split_sh"] += 1
+            if attacker.ideal_range >= 2 and not attacker.is_armed_ranged:
+                self.stats["p_pole"] += 1
+        else:
+            self.stats["e_actual"] += 1
+            self.stats["e_split_sh"] += 1
+            if attacker.ideal_range >= 2 and not attacker.is_armed_ranged:
+                self.stats["e_pole"] += 1
+
+        if "perk.overwhelm" in attacker.perks and not target.is_turn_done and target.side != attacker.side:
+            target.overwhelm_stacks = min(5, target.overwhelm_stacks + 1)
+
+        pending_thorns = target.graft_bone_pool > 0 and target.side != attacker.side
+        thorns_dmg = target.graft_bone_thorns if pending_thorns else 0
+
+        dmg = max(1, int(attacker.main.shield_dmg))
+        target.off.cond = max(0, target.off.cond - dmg)
+        if target.off.cond <= 0:
+            target.off = None
+            target.effects.discard("effects.shieldwall")
+            target.skills.pop("actives.shieldwall", None)
+            target.skills.pop("actives.knock_back", None)
+            target.skills.pop("actives.rf_shield_bash", None)
+
+        attacker.fast_adapt_stacks = 0
+        attacker.hit_enemies_reach.add(target.uid)
+        if "perk.reach_advantage" in attacker.perks and attacker.main is not None and attacker.main.is_2h:
+            attacker.reach_adv_stacks = min(5, attacker.reach_adv_stacks + 1)
+
+        if "undead" not in target.flags:
+            fat_hit = int(round(4.0 * attacker.fat_dealt_mult))
+            target.fat = min(target.fat_max, target.fat + fat_hit)
+
+        if thorns_dmg > 0 and attacker.alive:
+            self._apply_direct_pierce_thorns(target, attacker, thorns_dmg)
 
         return True
 
@@ -2459,7 +2583,8 @@ class HeadlessBattle:
                 actor.skills["actives.reload_bolt"] = SkillState("actives.reload_bolt", "reload_bolt", 4, 15, 0, 0, 0, False, False, False, False, False, 0.0, 0, 0, False, False, False, False, 0, False)
             elif w.is_throw:
                 sid = "actives.throw_axe" if "Axe" in w.wep_types else "actives.throw_javelin"
-                actor.skills[sid] = SkillState(sid, "throw", 4, 15, 2, 4, 4, True, True, False, True, True, w.dir_mult + (0.25 if "perk.duelist" in actor.perks else 0.0), 30, -10, True, True, False, False, 0, False)
+                th_fat = 10 if "perk.mastery.throwing" in actor.perks else 14
+                actor.skills[sid] = SkillState(sid, "throw", 4, th_fat, 2, 4, 4, True, True, False, True, True, w.dir_mult + (0.25 if "perk.duelist" in actor.perks else 0.0), 20, -15, True, True, False, False, 0, False)
             elif w.is_melee:
                 ap_atk = 6 if w.is_2h else 4
                 if w.r_max >= 2 and "perk.mastery.polearm" in actor.perks:
@@ -2486,7 +2611,7 @@ class HeadlessBattle:
             if actor.off.is_shield and actor.off.cond > 0:
                 actor.skills["actives.shieldwall"] = SkillState("actives.shieldwall", "shieldwall", 4, 20, 0, 0, 0, False, False, False, False, False, 0.0, 0, 0, False, False, False, False, 0, False)
             elif actor.off.id in ("tool.throwing_net", "tool.reinforced_throwing_net"):
-                actor.skills["actives.throw_net"] = SkillState("actives.throw_net", "throw_net", 5, 15, 1, 3, 2, False, True, False, False, True, 0.0, 100, 0, False, False, False, False, 0, False)
+                actor.skills["actives.throw_net"] = SkillState("actives.throw_net", "throw_net", 5, 15, 1, 2, 2, False, True, False, False, True, 0.0, 100, 0, False, False, False, False, 0, False)
 
     def is_battle_over(self) -> Tuple[bool, int]:
         """Return `(ended, winner_side)` where `winner_side == 0` means Player won."""
@@ -2530,8 +2655,16 @@ class HeadlessBattle:
             a.command_buff = False
             order.append(a)
 
-        # Sort descending by effective initiative (with tiny jitter tie-break matching BB TurnSequenceBar)
-        order.sort(key=lambda u: (u.effective_initiative(), self.rng.random()), reverse=True)
+        # Sort descending by BB + Reforged TurnOrderInitiative (`InitiativeAfterWaitMult = 0.75` from LAST round's Wait unless Relentless!)
+        order.sort(
+            key=lambda u: (
+                u.effective_initiative() * (0.75 if (u.waited_last_round and "perk.relentless" not in u.perks) else 1.0),
+                self.rng.random(),
+            ),
+            reverse=True,
+        )
+        for u in order:
+            u.waited_last_round = False
         self.turn_queue = [u.uid for u in order]
 
     def _try_auto_revive_guard(self, chief: ActorState):
@@ -2607,6 +2740,7 @@ class HeadlessBattle:
         a.reach_adv_stacks = 0
         a.hit_enemies_reach.clear()
         a.tiles_moved_this_turn = 0
+        a.tempo_init = 0
         a.spear_mastery_spent = False
         a.berserk_spent_this_turn = False
         a.vanquisher_active = False
@@ -2731,33 +2865,24 @@ class HeadlessBattle:
             self.move_actor_along_path(a, best_t, 2, 4, 1, ignore_zoc_aoo=False)
 
     def wait_actor_turn(self, a: ActorState):
-        """Execute BB + Reforged `entityWaitTurn` (spend wait, re-insert in Phase-2 Initiative order)."""
+        """Execute BB + Reforged `entityWaitTurn` (FIFO end of CurrentEntities; 0.75x Initiative applies on NEXT round; resets Decisive/Tempo)."""
         if a.wait_spent:
             a.is_turn_done = True
             return
         a.wait_spent = True
+        a.waited_last_round = True
+        a.decisive_stacks = 0
+        a.tempo_init = 0
         a.hit_enemies_reach.clear()
         if a.side == 0:
             self.stats["p_waits"] += 1
 
-        # Phase-2 initiative ordering: Relentless preserves full Init; otherwise 0.75x Init penalty in Phase 2
-        w_mult = 1.0 if "perk.relentless" in a.perks else 0.75
-        my_p2_init = a.effective_initiative() * w_mult
-        # Insert after all remaining Phase-1 actors (`!wait_spent`), sorted among Phase-2 waiters by `my_p2_init`
-        insert_pos = len(self.turn_queue)
-        for idx, uid in enumerate(self.turn_queue):
-            other = self.actors[uid]
-            if not other.alive:
-                continue
-            if other.wait_spent:
-                o_mult = 1.0 if "perk.relentless" in other.perks else 0.75
-                if my_p2_init > other.effective_initiative() * o_mult:
-                    insert_pos = idx
-                    break
-        self.turn_queue.insert(insert_pos, a.uid)
+        # Exact BB + Reforged `TurnSequenceBar.entityWaitTurn` FIFO placement: append to the end of `CurrentEntities`!
+        self.turn_queue.append(a.uid)
 
     def run_battle(self, player_policy, enemy_policy, max_rounds: int = 40) -> dict:
         """Execute full headless battle to completion or `max_rounds`."""
+        self.player_policy = player_policy
         while self.round < max_rounds:
             ended, winner = self.is_battle_over()
             if ended:
@@ -2798,6 +2923,8 @@ class HeadlessBattle:
                         break
 
                 if actor.alive and actor.is_turn_done:
+                    if "perk.rf_decisive" in actor.perks and not actor.wait_spent:
+                        actor.decisive_stacks = min(3, actor.decisive_stacks + 1)
                     actor.effects.discard("effects.rf_take_aim")
                     if actor.disarm_turns > 0:
                         actor.disarm_turns -= 1
