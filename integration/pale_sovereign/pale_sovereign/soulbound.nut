@@ -5,7 +5,7 @@ local S = ::PaleSovereign;
 S.SoulboundClasses <- {
     legion = {
         Name = "古帝军团", Skeleton = true, Look = "grave_guard",
-        Description = "古帝国军团的残兵被黑铁锁链重新钉进了队列。它仍记得盾牌该举多高、该与哪位同袍肩并着肩。",
+        Description = "古帝国军团的残兵被黄铜锁链重新钉进了队列。它仍记得盾牌该举多高、该与哪位同袍肩并着肩。",
         Scripts = ["skeleton_heavy", "skeleton_heavy_bodyguard", "skeleton_heavy_polearm", "rf_skeleton_heavy_elite",
             "rf_skeleton_heavy_elite_bodyguard", "rf_skeleton_medium_elite", "rf_skeleton_medium_elite_polearm",
             "rf_skeleton_legatus", "rf_skeleton_centurion", "rf_skeleton_decanus"],
@@ -41,7 +41,7 @@ S.SoulboundClasses <- {
     },
     barrow = {
         Name = "墓穴恶鬼", Skeleton = false, Look = "fallen_hero",
-        Description = "墓冢里爬出的北地亡者，须发上还结着霜。黑铁锁链套在它腕上，把那股蛮横的杀气指往你的敌人。",
+        Description = "墓冢里爬出的北地亡者，须发上还结着霜。黄铜锁链套在它腕上，把那股蛮横的杀气指往你的敌人。",
         Scripts = ["rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard", "rf_draugr_hero"],
         Groups = [["axe", "cleaver"], ["power", "swift"], ["medium_armor", "heavy_armor"], ["vicious", "unstoppable"]],
         Excluded = ["bow", "crossbow", "throwing", "ranged", "dagger"],

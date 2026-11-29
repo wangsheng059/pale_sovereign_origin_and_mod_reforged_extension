@@ -1614,7 +1614,10 @@
     "patches/swordmaster/sb_snow_effect.json",
     "patches/north_expansion/chosen_background_cn_meta.json",
     "patches/north_expansion/chosen_background_cn_desc.json",
-    "patches/bbforge/hotkey_toggle_gate.json"
+    "patches/bbforge/hotkey_toggle_gate.json",
+    "patches/background_bonuses/remove_gambler_levelup_dice.json",
+    "patches/bbfusion/fix_armor_condition_refill.json",
+    "patches/bbfusion/halve_affix_chance.json"
   ],
   "omissions": [
     {

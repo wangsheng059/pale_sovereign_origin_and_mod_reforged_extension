@@ -482,6 +482,8 @@ mod.hook("scripts/states/world_state", function(q)
                 S.repairSoulboundRoster();
             if ("ensureUndeadPerkGroups" in S)
                 S.ensureUndeadPerkGroups();
+            if ("ensureUndeadBaseAP" in S)
+                S.ensureUndeadBaseAP();
         }
         return ret;
     };
@@ -549,6 +551,36 @@ mod.hookTree("scripts/entity/world/location", function(q)
             S.recordLegend(this);
         return __original();
     };
+
+    q.onDropLootForPlayer = @(__original) function( _lootTable )
+    {
+        if (S.isActive() && ::World.Statistics.getFlags().getAsInt("LastCombatResult") == 1)
+            S.recordLegend(this);
+        return __original(_lootTable);
+    };
+});
+
+// Event-driven legendary locations (e.g. Icy Cave, Abandoned Village, Witch Hut, Kraken, Watermill, Sunken Library)
+// often destroy themselves via fadeOutAndDie() in post-event callbacks instead of calling onCombatLost().
+// Hook location directly (not hookTree) so 1-arg overrides on Stronghold settlements are untouched.
+mod.hook("scripts/entity/world/location", function(q)
+{
+    q.fadeOutAndDie = @(__original) function()
+    {
+        try
+        {
+            if (S.isActive() && this.isAlive() && this.isDiscovered() && ::World.State != null && ::World.State.getPlayer() != null)
+            {
+                local player = ::World.State.getPlayer();
+                if (this.getTile() != null && player.getTile() != null && this.getTile().getDistanceTo(player.getTile()) <= 4)
+                    S.recordLegend(this);
+            }
+        }
+        catch (e)
+        {
+        }
+        return __original();
+    };
 });
 
 mod.hook("scripts/entity/world/locations/battlefield_location", function(q)
@@ -602,6 +634,12 @@ mod.hook("scripts/entity/tactical/actor", function(q)
                         ++battle.Champions;
                     if (death.FileName == "trickster_god")
                         S.markLegend("Hunt");
+                    else if (death.FileName == "barbarian_madman")
+                        S.markMinorLegend("IcyCave");
+                    else if (death.FileName == "kraken")
+                        S.markMinorLegend("Kraken");
+                    else if (death.FileName == "skeleton_lich")
+                        S.markMinorLegend("SunkenLibrary");
                     ++battle.DefenseDead;
                     S.followerOnKill(_killer);
                     if (death.Champion)
@@ -622,11 +660,11 @@ mod.hook("scripts/entity/tactical/actor", function(q)
                         if (!death.SoulCorpseTagged)
                         {
                             mark.Captured <- true;
-                            ::Tactical.EventLog.log("黑铁缚魂锁链已锁住 " + mark.Name + " 的残魂，战胜即可注魂。");
+                            ::Tactical.EventLog.log("黄铜缚魂锁链已锁住 " + mark.Name + " 的残魂，战胜即可注魂。");
                         }
                         else
                         {
-                            ::Tactical.EventLog.log("黑铁缚魂锁链已锁住 " + mark.Name + " 的遗骸，保全遗骸并战胜即可注魂。");
+                            ::Tactical.EventLog.log("黄铜缚魂锁链已锁住 " + mark.Name + " 的遗骸，保全遗骸并战胜即可注魂。");
                         }
                     }
                     else if (death.Fatality != ::Const.FatalityType.Unconscious)
@@ -697,7 +735,7 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
                     actor.getSkills().add(::new(S.SkillDir + "effects/pale_bound_soul_effect"));
                 if (!actor.getSkills().hasSkill("effects.pale_chain_hold"))
                     actor.getSkills().add(::new(S.SkillDir + "effects/pale_chain_hold_effect"));
-                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 挣扎着重新站起，但黑铁缚魂锁链仍死死锚定在它的残魂上。");
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 挣扎着重新站起，但黄铜缚魂锁链仍死死锚定在它的残魂上。");
             }
         }
         return actor;
@@ -768,8 +806,8 @@ mod.hook("scripts/skills/skill_container", function(q)
     };
 });
 
-// Ordinary necromancers receive both summon skills (hidden until Tier 7 perk.bgp_necro_grandmaster is learned).
-local function ensureGrandmasterSummons( _skills )
+// All necromancers receive both summon skills (hidden until Tier 4 perk.bgp_necro_mastery or Tier 7 perk.bgp_necro_summon_mastery is learned).
+local function ensureNecroSummons( _skills )
 {
     if (_skills == null)
         return;
@@ -783,24 +821,31 @@ mod.hook("scripts/skills/backgrounds/bgp_necromancer_background", function(q)
     q.onAdded = @(__original) function()
     {
         __original();
-        ensureGrandmasterSummons(this.getContainer());
+        ensureNecroSummons(this.getContainer());
     };
 });
 
-// Ensure existing saves & any brother learning perk.bgp_necro_grandmaster receive both Summon Zombie and Summon Skeleton.
-mod.hook("scripts/skills/perks/perk_bgp_necro_grandmaster", function(q)
+// Ensure existing saves & any brother learning Mastery / Summon Mastery / Grandmaster have both summon skills attached.
+foreach (perkScript in [
+    "scripts/skills/perks/perk_bgp_necro_mastery",
+    "scripts/skills/perks/perk_bgp_necro_summon_mastery",
+    "scripts/skills/perks/perk_bgp_necro_grandmaster"
+])
 {
-    q.onAdded = @(__original) function()
+    mod.hook(perkScript, function(q)
     {
-        __original();
-        ensureGrandmasterSummons(this.getContainer());
-    };
-    q.onCombatStarted = @(__original) function()
-    {
-        ensureGrandmasterSummons(this.getContainer());
-        __original();
-    };
-});
+        q.onAdded = @(__original) function()
+        {
+            __original();
+            ensureNecroSummons(this.getContainer());
+        };
+        q.onCombatStarted = @(__original) function()
+        {
+            ensureNecroSummons(this.getContainer());
+            __original();
+        };
+    });
+}
 
 mod.hook("scripts/skills/actives/bgp_necro_bind_skill", function(q)
 {

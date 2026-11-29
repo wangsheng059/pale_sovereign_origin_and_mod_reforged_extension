@@ -239,6 +239,30 @@ local leftFacingBeastLayers = ["body", "head", "injury", "body_blood", "head_fre
 			_actor.getSprite(layer).setHorizontalFlipping(flip);
 };
 
+// Sync horizontal flipping for raised/allied goblins (vanilla goblin sprites natively face left,
+// like left-facing beasts/orcs; actor.onFactionChanged already flips arms_icon and shield_icon).
+local goblinFacingLayers = [
+	"quiver", "body", "injury_body", "body_blood", "body_detail", "dirt",
+	"armor", "armor_upgrade_back", "armor_upgrade_front",
+	"head", "injury", "helmet", "helmet_damage"
+];
+::BGP.Necro.syncGoblinFacing <- function( _actor )
+{
+	local flip = _actor.isAlliedWithPlayer();
+	foreach (layer in goblinFacingLayers)
+		if (_actor.hasSprite(layer))
+			_actor.getSprite(layer).setHorizontalFlipping(flip);
+};
+
+::BGP.HooksMod.hook("scripts/entity/tactical/goblin", function(q)
+{
+	q.onFactionChanged = @(__original) function()
+	{
+		__original();
+		::BGP.Necro.syncGoblinFacing(this);
+	};
+});
+
 foreach (beastClass in ["ghoul", "direwolf", "hyena", "wolf", "alp", "schrat", "serpent", "spider"])
 {
 	::BGP.HooksMod.hook("scripts/entity/tactical/enemies/" + beastClass, function(q)

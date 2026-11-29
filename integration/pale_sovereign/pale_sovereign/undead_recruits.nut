@@ -334,12 +334,33 @@ S.assignUndeadTitle <- function( _bro )
     flags.remove("PaleTitleTrait");
 };
 
+// One-time migration for pre-v2 saves: reduce permanent undead base AP by 1 (excluding Soulbound).
+S.ensureUndeadBaseAP <- function()
+{
+    foreach (bro in this.undead())
+    {
+        if (bro == null || ::MSU.isNull(bro) || this.isSoulbound(bro))
+            continue;
+        local flags = bro.getFlags();
+        if (flags.has("PaleAPv2"))
+            continue;
+        local props = bro.getBaseProperties();
+        props.ActionPoints = ::Math.max(1, props.ActionPoints - 1);
+        bro.m.ActionPoints = props.ActionPoints;
+        flags.set("PaleAPv2", 1);
+        bro.getSkills().update();
+    }
+};
+
 // 生成一名常驻亡灵：属性按背景范围随机，抽天赋星和特质
 // _purify = false：不受“死灵精通后无负面特质”影响（受缚亡灵）
 S.createUndead <- function( _kind, _roster = null, _purify = true )
 {
     local kind = this.UndeadKinds[this.undeadKindOf(_kind)];
     local bro = this.spawnBrother(kind.Background, kind.Gear, -1, false, _roster);
+    bro.getBaseProperties().ActionPoints = 8;
+    bro.m.ActionPoints = 8;
+    bro.getFlags().set("PaleAPv2", 1);
     bro.getFlags().set("PaleUndeadKind", this.undeadKindOf(_kind));
     bro.getFlags().set("PalePermanentUndead", true);
     bro.getFlags().set("undead", true);

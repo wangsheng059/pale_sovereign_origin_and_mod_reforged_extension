@@ -7,7 +7,7 @@ S.isAncientSite <- function( _location )
         || name.find("undead_crypt") != null || name.find("undead_ruin") != null || name.find("undead_tomb") != null);
 };
 
-// 飞升仪式要求通关的传奇地点（按地点脚本名；狩猎场另外认击杀伊吉罗克）
+// 飞升仪式要求通关的传奇地点（按地点脚本名；狩猎场另外认击杀伊吉罗克），首次通关得 2 枚古代魂玉
 S.LegendSites <- {
     tundra_elk_location = "Hunt",
     goblin_city_location = "Goblin",
@@ -16,21 +16,97 @@ S.LegendSites <- {
     undead_monolith_location = "Monolith"
 };
 
-S.recordLegend <- function( _location )
-{
-    local fileName = this.scriptBase(::IO.scriptFilenameByHash(_location.ClassNameHash));
-    if (fileName in this.LegendSites)
-        this.markLegend(this.LegendSites[fileName]);
+// 其余传奇地点（冰洞/疯子、废弃村庄/血肉村、女巫小屋、水磨坊、沉没图书馆、海妖、黑金字塔、达库尔大祭祀场等），首次通关/完成得 1 枚古代魂玉
+S.MinorLegendSites <- {
+    icy_cave_location = "IcyCave",
+    abandoned_village_location = "AbandonedVillage",
+    witch_hut_location = "WitchHut",
+    waterwheel_location = "Waterwheel",
+    sunken_library_location = "SunkenLibrary",
+    kraken_cult_location = "Kraken",
+    black_pyramid_location = "BlackPyramid",
+    cultist_legendary_location = "CultistCamp",
+    fountain_of_youth_location = "FountainOfYouth",
+    ancient_statue_location = "AncientStatue",
+    ancient_temple_location = "AncientTemple",
+    ancient_watchtower_location = "AncientWatchtower",
+    artifact_reliquary_location = "ArtifactReliquary",
+    land_ship_location = "LandShip",
+    meteorite_location = "Meteorite",
+    oracle_location = "Oracle",
+    unhold_graveyard_location = "UnholdGraveyard",
+    vulcano_location = "Vulcano"
 };
 
-// 1.7.0 每通关一处传奇地点（首次）固定得 2 枚古代魂玉
+S.LegendCombatIDs <- {
+    HuntingGround = ["major", "Hunt"],
+    GoblinCity = ["major", "Goblin"],
+    BlackMonolith = ["major", "Monolith"],
+    IcyCave = ["minor", "IcyCave"],
+    AbandonedVillage = ["minor", "AbandonedVillage"],
+    WitchHut = ["minor", "WitchHut"],
+    Watermill = ["minor", "Waterwheel"],
+    Waterwheel = ["minor", "Waterwheel"],
+    SunkenLibrary = ["minor", "SunkenLibrary"],
+    Kraken = ["minor", "Kraken"],
+    BlackPyramid = ["minor", "BlackPyramid"]
+};
+
+S.recordLegend <- function( _location )
+{
+    if (!this.isActive() || _location == null)
+        return;
+    local script = ::IO.scriptFilenameByHash(_location.ClassNameHash);
+    if (script == null)
+        return;
+    local fileName = this.scriptBase(script);
+    if (fileName in this.LegendSites)
+    {
+        this.markLegend(this.LegendSites[fileName]);
+        return;
+    }
+    if (fileName in this.MinorLegendSites)
+    {
+        this.markMinorLegend(this.MinorLegendSites[fileName]);
+        return;
+    }
+    // Generic fallback for any other legendary/unique non-stronghold location cleared by the player.
+    if (fileName.find("stronghold_") == 0)
+        return;
+    local isLegendary = script.find("locations/legendary/") != null;
+    if (!isLegendary)
+    {
+        try
+        {
+            isLegendary = ("LocationType" in _location.m)
+                && (_location.m.LocationType & ::Const.World.LocationType.Unique) != 0
+                && !("SettlementType" in _location.m);
+        }
+        catch (e)
+        {
+            isLegendary = false;
+        }
+    }
+    if (isLegendary)
+        this.markMinorLegend(fileName);
+};
+
+// 飞升要求的 3 处传奇地点（首次通关）固定得 2 枚古代魂玉
 S.markLegend <- function( _key )
 {
-    if (this.get("Legend." + _key) != 0)
+    if (!this.isActive() || this.get("Legend." + _key) != 0)
         return;
     this.set("Legend." + _key, 1);
-    if (this.oath() != this.Oath.None)
-        this.pendingItem("misc/pale_jade_item", 2);
+    this.pendingItem("misc/pale_jade_item", 2);
+};
+
+// 其余传奇地点（首次通关/完成）固定得 1 枚古代魂玉
+S.markMinorLegend <- function( _key )
+{
+    if (!this.isActive() || this.get("LegendMinor." + _key) != 0)
+        return;
+    this.set("LegendMinor." + _key, 1);
+    this.pendingItem("misc/pale_jade_item", 1);
 };
 
 S.siteKey <- function( _tile )

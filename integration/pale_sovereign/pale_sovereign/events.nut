@@ -409,15 +409,15 @@ S.campPanel <- function( _event, _screen )
                 });
             }
         }
-        if (pet != null && pet.m.PaleID == this.get("StarterID") && this.get("GuardWins") >= S.GuardWinsNeeded && this.petGet(pet, "Promoted") == 0 && jade >= 3)
-            this.option(_screen, "用 3 枚古代魂玉将荒坟守卫晋升为尸妖王", function()
+        if (pet != null && pet.m.PaleID == this.get("StarterID") && this.get("GuardWins") >= S.GuardWinsNeeded && this.petGet(pet, "Promoted") == 0 && jade >= 2)
+            this.option(_screen, "用 2 枚古代魂玉将荒坟守卫晋升为尸妖王", function()
             {
-                if (S.countItems("misc.pale_jade") < 3)
+                if (S.countItems("misc.pale_jade") < 2)
                     return null;
-                for (local i = 0; i < 3; ++i)
+                for (local i = 0; i < 2; ++i)
                     S.removeMaterial("jade");
                 S.promoteGuard(pet);
-                return "导师将三枚魂玉依次推入守卫的胸腔。碧光沿着肋骨爬满全身，它稳稳立起长矛，向你致礼。\n\n（晋升为尸妖王：基础生命 150、决心 150、主动值 150、近战技能 80、近战防御 30，之前的成长保留；获得【号令亡魂】【冢王威压】和换位，在场时导师每回合首次受击生命与护甲伤害各 −20，并免疫爆头额外伤害与击退、抓取）";
+                return "导师将两枚魂玉依次推入守卫的胸腔。碧光沿着肋骨爬满全身，它稳稳立起长矛，向你致礼。\n\n（晋升为尸妖王：基础生命 150、决心 150、主动值 150、近战技能 80、近战防御 30，之前的成长保留；获得【号令亡魂】【冢王威压】和换位，在场时导师每回合首次受击生命与护甲伤害各 −20，并免疫爆头额外伤害与击退、抓取）";
             });
         if (this.get("BannerReward") != 0 && pet != null && pet.m.PaleID == this.get("StarterID"))
             this.option(_screen, "授予荒坟守卫第三面残旗", function()
@@ -622,7 +622,7 @@ S.renderEvent <- function( _event, _screen )
             closing = false;
             local species = this.get("SoulSpecies");
             local soul = species > 0 && species < this.Souls.len() ? this.Souls[species] : null;
-            _screen.Text = "硝烟尚未散尽，" + flags.get("Pale.SoulName") + " 残破的遗骸仍躺在血泊之中，缠绕其上的黑铁锁链正发出急促而尖锐的嗡鸣。马车里的旧棺随之剧烈震颤，" + pet.m.Name + " 仿佛闻到了某种令它渴望已久的古老气息。\n\n趁这缕残魂尚未彻底消散，你握紧法杖，决定如何将其彻底榨干并注入勇士体内。（选定注魂方式后消耗 1 条缚魂锁链）";
+            _screen.Text = "硝烟尚未散尽，" + flags.get("Pale.SoulName") + " 残破的遗骸仍躺在血泊之中，缠绕其上的黄铜锁链正发出急促而尖锐的嗡鸣。马车里的旧棺随之剧烈震颤，" + pet.m.Name + " 仿佛闻到了某种令它渴望已久的古老气息。\n\n趁这缕残魂尚未彻底消散，你握紧法杖，决定如何将其彻底榨干并注入勇士体内。（选定注魂方式后消耗 1 条缚魂锁链）";
             this.option(_screen, "强化躯体 · " + S.soulBodyText(), @() S.resolveSoul("body") ? "勇士的骸骨又紧实了几分。" : "这次注魂未完成。");
             if (soul != null && this.canDevour(pet))
                 this.option(_screen, "吞魂 · 获得【" + soul.Name + "】：" + soul.Desc, @() S.resolveSoul("soul") ? "一缕残魂沉入勇士的躯体。（获得【" + soul.Name + "】）" + S.soulJadeText() : "这次注魂未完成。");
@@ -768,8 +768,8 @@ S.renderEvent <- function( _event, _screen )
             break;
 
         case "smith":
-            title = "黑铁的私活";
-            _screen.Text = "镇上的铁匠蹲在马车旁敲了敲旧棺上的铜箍，浑浊的眼睛里闪过一丝精明。他没有多问车厢里运的究竟是死人还是货物，只是吐了口唾沫，低声说这种老式封魂箍配的锁链如今市面上不好找，但他炉子里正好还有几块掺了墓土的生铁，愿意私下替你打几条。\n\n话音未落，他又瞥了眼你腰间隐约泛着碧光的布袋，显然是个识货的老手。";
+            title = "黄铜的私活";
+            _screen.Text = "镇上的铁匠蹲在马车旁敲了敲旧棺上的铜箍，浑浊的眼睛里闪过一丝精明。他没有多问车厢里运的究竟是死人还是货物，只是吐了口唾沫，低声说这种老式封魂箍配的锁链如今市面上不好找，但他炉子里正好还有几块掺了墓土的黄铜，愿意私下替你铸几条。\n\n话音未落，他又瞥了眼你腰间隐约泛着碧光的布袋，显然是个识货的老手。";
             local price = this.ambitionDone("first_soul_theft") ? 250 : 350;
             if (assets.getMoney() >= price && assets.getArmorParts() >= 10)
                 this.option(_screen, "“" + price + " 金再加 10 点工具，给我打一条结实的。”", function()
@@ -780,7 +780,7 @@ S.renderEvent <- function( _event, _screen )
                     assets.addArmorParts(-10);
                     local cooldownHours = S.smithCooldownHours();
                     S.set("SmithAfter", S.worldHours() + cooldownHours);
-                    return "铁匠拉上铺门，叮叮当当忙活了半宿。天亮时，一条沉重冰冷的黑铁锁链被油布包着塞进了你的马车。\n\n（消耗 " + price + " 金币与 10 点工具，获得 1 条缚魂锁链；墓土生铁用完了，" + (cooldownHours / 24) + " 天内不会再有铁匠接这种活）";
+                    return "铁匠拉上铺门，叮叮当当忙活了半宿。天亮时，一条沉重冰冷的黄铜锁链被油布包着塞进了你的马车。\n\n（消耗 " + price + " 金币与 10 点工具，获得 1 条缚魂锁链；墓土黄铜用完了，" + (cooldownHours / 24) + " 天内不会再有铁匠接这种活）";
                 });
             this.option(_screen, "“太贵了，我还不缺这东西。”", function()
             {
@@ -928,7 +928,7 @@ S.renderEvent <- function( _event, _screen )
 
         case "lantern":
             title = "黑夜里的提灯人";
-            _screen.Text = "夜色浓稠如墨，车队刚拐过一处林间岔口，几杆雪亮的长枪便骤然从道旁的灌木丛里刺了出来，紧接着一盏耀眼的油灯高高举到了马车正前方。一队神色警惕的城镇巡逻兵死死拦住了去路，领头的老队长皱着眉头凑近车厢，用力吸了两口潮湿的夜风，原本还算客气的脸色瞬间阴沉得能滴出水来。\n\n“大半夜不点灯赶路，拉着一口钉满黑铁铜箍的旧棺材，车斗里还飘着死人堆里才有的粗盐与腐肉味……”他缓缓拔出半截长剑，冷冷地盯着你兜帽下的阴影，身后的长枪手也齐刷刷地压低了枪尖，“别装哑巴，掀开油布，让我们瞧瞧里面装的究竟是什么货色。”";
+            _screen.Text = "夜色浓稠如墨，车队刚拐过一处林间岔口，几杆雪亮的长枪便骤然从道旁的灌木丛里刺了出来，紧接着一盏耀眼的油灯高高举到了马车正前方。一队神色警惕的城镇巡逻兵死死拦住了去路，领头的老队长皱着眉头凑近车厢，用力吸了两口潮湿的夜风，原本还算客气的脸色瞬间阴沉得能滴出水来。\n\n“大半夜不点灯赶路，拉着一口钉满黄铜箍的旧棺材，车斗里还飘着死人堆里才有的粗盐与腐肉味……”他缓缓拔出半截长剑，冷冷地盯着你兜帽下的阴影，身后的长枪手也齐刷刷地压低了枪尖，“别装哑巴，掀开油布，让我们瞧瞧里面装的究竟是什么货色。”";
             this.option(_screen, "“熄灭营灯，趁夜色甩开他们。”", function()
             {
                 S.adjustTownRelation(S.nearTown(10000), -2, "夜里绕过了巡逻队");

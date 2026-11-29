@@ -26,7 +26,6 @@
 ::BGP.Necro.addRaise("enemies/goblin_ambusher_low", "bgp_undead_goblin_ambusher", "goblin");
 ::BGP.Necro.addRaise("enemies/goblin_leader", "bgp_undead_goblin_leader", "goblin");
 ::BGP.Necro.addRaise("enemies/goblin_shaman", "bgp_undead_goblin_shaman", "goblin");
-::BGP.Necro.addRaise("enemies/goblin_wolfrider", "bgp_undead_goblin_wolfrider", "goblin");
 ::BGP.Necro.addRaise("enemies/orc_young", "bgp_undead_orc_young", "orc");
 ::BGP.Necro.addRaise("enemies/orc_young_low", "bgp_undead_orc_young", "orc");
 ::BGP.Necro.addRaise("enemies/orc_warrior", "bgp_undead_orc_warrior", "orc");

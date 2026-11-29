@@ -1,7 +1,6 @@
 // 召唤僵尸 / 召唤骷髅：在相邻空格召出一名临时亡灵仆从（战斗结束后消散）
-// 1.6.8：召出的仆从必定有武器和护甲；施法者学会“死灵精通”后召出更强的种类、换上更好的装备；
-// 1.6.9：学会第 7 阶特技（不灭勇士、尸爆或亡灵法术大师）后再升一档；
-//        亡灵法师导师默认每场免费各 1 次，学会亡灵法术大师后各 +1（共 2 次）；普通死灵法师学会亡灵法术大师后解锁各 1 次
+// 第 4 阶「亡灵法术精通」解锁并直接召出中档（受缚披甲僵尸 / 受缚古代军团士兵），每场各免费 1 次；
+// 第 7 阶「召唤精通」升至高档（受缚堕落英雄 / 受缚古代禁卫军，自带恐惧之容）并使免费施放次数各 +1（合计各 2 次）。
 this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
     m = {
         Script = "", MasteryScript = "", EliteScript = "", MinionName = "", MasteryName = "", EliteName = "", ForNecromancers = false,
@@ -35,13 +34,13 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         return this.getContainer().getActor().getSkills().hasSkill("perk.bgp_necro_mastery");
     }
 
-    // 0 = 基础，1 = 死灵精通（第 4 阶），2 = 第 7 阶（不灭勇士 / 尸爆 / 亡灵法术大师）
+    // 1 = 亡灵法术精通（第 4 阶解锁中档），2 = 召唤精通（第 7 阶升至高档）
     function getRank()
     {
         local skills = this.getContainer().getActor().getSkills();
-        if (skills.hasSkill("perk.bgp_necro_undying_champion") || skills.hasSkill("perk.bgp_corpse_explosion") || skills.hasSkill("perk.bgp_necro_grandmaster"))
+        if (skills.hasSkill("perk.bgp_necro_summon_mastery"))
             return 2;
-        return skills.hasSkill("perk.bgp_necro_mastery") ? 1 : 0;
+        return 1;
     }
 
     function isChiefCaster( _actor )
@@ -58,8 +57,9 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         local actor = container == null ? null : container.getActor();
         if (actor == null)
             return 0;
-        local baseUses = this.isChiefCaster(actor) ? 1 : 0;
-        local bonus = actor.getSkills().hasSkill("perk.bgp_necro_grandmaster") ? 1 : 0;
+        local skills = actor.getSkills();
+        local baseUses = skills.hasSkill("perk.bgp_necro_mastery") ? 1 : 0;
+        local bonus = skills.hasSkill("perk.bgp_necro_summon_mastery") ? 1 : 0;
         return baseUses + bonus;
     }
 
@@ -74,19 +74,18 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         local rank = this.getRank();
         local names = [this.m.MinionName, this.m.MasteryName, this.m.EliteName];
         ret.push({ id = 10, type = "text", icon = "ui/backgrounds/" + this.m.ArtStem + "_" + rank + ".png",
-            text = "在相邻的空格召出一名" + names[rank] + "，自带武器和护甲，由 AI 控制，战斗结束后消散" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "学会亡灵法术精通（第 4 阶）后召出" + this.m.MasteryName + (rank >= 1 ? "（已生效）" : "")
-            + "；学会第 7 阶特技（不灭勇士、尸爆或亡灵法术大师）后召出" + this.m.EliteName + (rank >= 2 ? "（已生效）" : "") });
+            text = "在相邻的空格召出一名" + names[rank] + "，自带武器和护甲，由 AI 控制，战斗结束后消散（不可被收入棺椁）" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "学会第 4 阶「亡灵法术精通」后解锁并召出" + this.m.MasteryName + (this.hasMastery() ? "（已生效）" : "")
+            + "；学会第 7 阶「召唤精通」后升级召出" + this.m.EliteName + "且免费次数 +1" + (rank >= 2 ? "（已生效）" : "") });
         if (this.m.FearInsteadOfOverwhelm)
             ret.push({ id = 14, type = "text", icon = "ui/icons/special.png", text = "召出的僵尸用“恐惧”取代“压制”，决心为施法者当前决心的一半，可获得战旗加成" });
         if (this.m.EliteExtraText != "")
             ret.push({ id = 15, type = "text", icon = "ui/icons/special.png", text = this.m.EliteExtraText });
         local actor = this.getContainer().getActor();
-        local isChief = this.isChiefCaster(actor);
         local freeMax = this.getFreeUses();
         local freeLeft = ::Math.max(0, freeMax - this.m.FreeUsed);
-        local grandTag = freeMax > (isChief ? 1 : 0) ? (isChief ? "（亡灵法术大师 +1）" : "（亡灵法术大师解锁）") : "";
-        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "每场战斗免费施放 " + freeMax + " 次" + grandTag + (this.m.FreeUsed > 0 ? "，剩余 " + freeLeft + " 次" : "") });
+        local bonusTag = actor.getSkills().hasSkill("perk.bgp_necro_summon_mastery") ? "（召唤精通 +1）" : "";
+        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "每场战斗免费施放 " + freeMax + " 次" + bonusTag + (this.m.FreeUsed > 0 ? "，剩余 " + freeLeft + " 次" : "") });
         local s = ::PaleSovereign;
         if (s.isActive() && s.isChief(actor))
             ret.push({ id = 16, type = "text", icon = "ui/icons/special.png", text = "耗骸续召：免费次数用完后可再消耗 " + s.ExtraSummonCost + " 点防腐尸骸追加施放，每场共 " + s.extraSummonCap() + " 次（两种召唤共用）；续召仆从所穿戴的头甲、身甲各 +25 临时护甲" });
@@ -101,9 +100,8 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         local actor = container == null ? null : container.getActor();
         if (actor == null)
             return true;
-        if (this.isChiefCaster(actor))
-            return false;
-        return !actor.getSkills().hasSkill("perk.bgp_necro_grandmaster");
+        local skills = actor.getSkills();
+        return !skills.hasSkill("perk.bgp_necro_mastery") && !skills.hasSkill("perk.bgp_necro_summon_mastery");
     }
 
     function isUsable()
@@ -160,6 +158,7 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         if (!extraCast)
             ++this.m.FreeUsed;
         this.m.Used = !this.hasFreeUseLeft();
+        e.getFlags().set("PaleSummoned", true);
         if (extraCast)
             e.getFlags().set("PaleExtraSummon", true);
         try { e.setFaction(::Const.Faction.PlayerAnimals); } catch (err) {}

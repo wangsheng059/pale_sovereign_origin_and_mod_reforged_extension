@@ -15,7 +15,7 @@ this.pale_soul_elite_effect <- ::inherit("scripts/skills/skill", {
     function getDescription()
     {
         local S = ::PaleSovereign;
-        local text = "这名强敌的魂火足够炽烈，可以被黑铁缚魂锁链锚定。等它的生命不高于 " + S.markThreshold()
+        local text = "这名强敌的魂火足够炽烈，可以被黄铜缚魂锁链锚定。等它的生命不高于 " + S.markThreshold()
             + "% 时，让导师对它使用「缚魂锁链」（需已放出勇士并持有锁链，每场限锚定一名）。战胜并保全遗骸（头颅完整）后，可以把它的灵魂注入勇士。";
         local actor = this.getContainer().getActor();
         local species = S.soulSpecies(::IO.scriptFilenameByHash(actor.ClassNameHash));

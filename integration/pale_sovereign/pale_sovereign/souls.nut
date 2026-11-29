@@ -221,7 +221,7 @@ S.markSoul <- function( _target )
         Champion = _target.getSkills().hasSkill("racial.champion")
     };
     _target.getSkills().add(::new("scripts/skills/effects/pale_bound_soul_effect"));
-    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_target) + "已被黑铁缚魂锁链牢牢锚定。");
+    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_target) + "已被黄铜缚魂锁链牢牢锚定。");
     return true;
 };
 

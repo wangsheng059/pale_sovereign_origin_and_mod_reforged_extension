@@ -230,7 +230,7 @@ S.rewardAmbition <- function( _ambition, _key )
         case "first_soul_theft":
             this.pendingItem("misc/pale_chain_item");
             local lead = this.revealAncient(true);
-            this.amReward(_ambition, "返还 1 条缚魂锁链。黑铁的私活此后只收 250 克朗");
+            this.amReward(_ambition, "返还 1 条缚魂锁链。黄铜的私活此后只收 250 克朗");
             if (lead != null)
                 this.amReward(_ambition, "已在地图上标出古代遗址 " + lead);
             break;

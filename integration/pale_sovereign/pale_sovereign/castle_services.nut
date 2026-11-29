@@ -117,7 +117,7 @@ S.castleAnvil <- function( _town )
     local assets = ::World.Assets;
     if (!this.castleHas(_town, "pale_soul_anvil") || this.worldHours() < flags.getAsInt("PaleAnvilAfter")
         || assets.getMoney() < 200 || assets.getArmorParts() < 10 || !this.takeItems("misc.copper_ingots", 1))
-        return "材料不足或铁砧尚在冷却。";
+        return "材料不足或锻台尚在冷却。";
     if (!this.addMaterials("chain", 1))
     {
         assets.getStash().add(::new(this.ItemDir + "trade/copper_ingots_item"));
@@ -158,7 +158,7 @@ S.castlePanel <- function( _screen )
                 this.option(_screen, data.Name, function() { S.EmbalmPage = 0; return "@" + page; });
             }
             if (this.castleHas(town, "pale_soul_anvil"))
-                this.option(_screen, "缚魂铁砧 · 200 金、10 工具、1 块铜锭", @() S.castleAnvil(town));
+                this.option(_screen, "缚魂锻台 · 200 金、10 工具、1 块铜锭", @() S.castleAnvil(town));
             _screen.Text += "\n\n每座古堡使防腐尸骸上限 +30（当前上限 " + this.reserveLimit() + "）。";
             local jadeDay = town.getFlags().getAsInt("PaleJadeDay");
             _screen.Text += "\n\n古堡地窖每 7 天凝出 1 枚古代魂玉" + (jadeDay > 0 ? "，下一枚在战役第 " + jadeDay + " 天。" : "。");

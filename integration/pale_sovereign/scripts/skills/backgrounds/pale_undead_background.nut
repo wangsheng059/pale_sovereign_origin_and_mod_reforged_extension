@@ -56,6 +56,20 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         return tree;
     }
 
+    function ensureReducedBaseAP()
+    {
+        local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+        if (actor == null || ::MSU.isNull(actor))
+            return;
+        local flags = actor.getFlags();
+        if (flags.has("PaleAPv2") || flags.has("PaleSoulbound"))
+            return;
+        local props = actor.getBaseProperties();
+        props.ActionPoints = ::Math.max(1, props.ActionPoints - 1);
+        actor.m.ActionPoints = props.ActionPoints;
+        flags.set("PaleAPv2", 1);
+    }
+
     function onAdded()
     {
         this.character_background.onAdded();
@@ -68,6 +82,7 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
     function onCombatStarted()
     {
         this.character_background.onCombatStarted();
+        this.ensureReducedBaseAP();
         if ("ensureUndeadInjurySupport" in ::PaleSovereign)
             ::PaleSovereign.ensureUndeadInjurySupport(this.getContainer().getActor());
     }

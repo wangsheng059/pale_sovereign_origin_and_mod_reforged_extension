@@ -4,7 +4,7 @@ this.pale_soul_chain <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_soul_chain";
         this.m.Name = "缚魂锁链";
-        this.m.Description = "甩出黑铁锁链缠住垂死的强敌，锁住它不散的魂火。只要战后遗骸尚存，便可把它的力量灌入勇士体内。";
+        this.m.Description = "甩出黄铜锁链缠住垂死的强敌，锁住它不散的魂火。只要战后遗骸尚存，便可把它的力量灌入勇士体内。";
         this.m.Icon = "skills/pale_chain.png";
         this.m.IconDisabled = "skills/pale_chain_sw.png";
         this.m.Type = ::Const.SkillType.Active;

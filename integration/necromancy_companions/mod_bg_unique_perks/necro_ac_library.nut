@@ -62,7 +62,7 @@ C.resolveTameType = function( _entity )
 		local actor = ::BGP.NecroPet.TamingActor;
 		if (actor == null || !actor.getSkills().hasSkill("perk.bgp_necro_grandmaster"))
 			return null;
-		if (!_entity.isAlive())
+		if (!_entity.isAlive() || _entity.getFlags().has("PaleSummoned") || _entity.getFlags().has("PaleFormationSummon"))
 			return null;
 		return ::BGP.NecroPet.getTypeForEntity(_entity, true);
 	}

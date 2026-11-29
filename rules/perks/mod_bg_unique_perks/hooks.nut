@@ -111,6 +111,61 @@
 		}
 		return __original(_xp, _scale);
 	}
+
+	// Restore vanilla Battle Brothers Talent level-up rules for 2-star talents (fixed [Max, Max] instead of Reforged's +/-1 randomization).
+	// Runs in mod_local_rules (after mod_reforged, before pale_sovereign/tier_promotion.nut which halves rolls for Tier 2+ promoted undead).
+	q.fillAttributeLevelUpValues = @(__original) function( _amount, _maxOnly = false, _minOnly = false )
+	{
+		local former = [];
+		foreach (rolls in this.m.Attributes)
+			former.push(rolls.len());
+		local ret = __original(_amount, _maxOnly, _minOnly);
+		if (!_maxOnly && !_minOnly)
+		{
+			for (local i = 0; i < ::Const.Attributes.COUNT && i < this.m.Talents.len() && i < this.m.Attributes.len(); ++i)
+			{
+				if (this.m.Talents[i] != 2)
+					continue;
+				local rolls = this.m.Attributes[i];
+				local added = rolls.len() - (i < former.len() ? former[i] : 0);
+				local maxVal = ::Const.AttributesLevelUp[i].Max;
+				for (local j = 0; j < added; ++j)
+					rolls[j] = maxVal;
+			}
+		}
+		return ret;
+	}
+
+	// Sanitize existing-save pending attribute rolls (fixes legacy Gambler dice +6/+7 rolls and Reforged 2-star +/-1 rolls on load).
+	// Promoted permanent undead (PaleUndeadTier >= 2) retain their halved rolls untouched.
+	q.onDeserialize = @(__original) function( _in )
+	{
+		__original(_in);
+		try
+		{
+			local flags = this.getFlags();
+			if (flags != null && flags.has("PaleUndeadTier") && flags.getAsInt("PaleUndeadTier") >= 2)
+				return;
+			for (local i = 0; i < ::Const.Attributes.COUNT && i < this.m.Talents.len() && i < this.m.Attributes.len(); ++i)
+			{
+				local talent = this.m.Talents[i];
+				local def = ::Const.AttributesLevelUp[i];
+				local maxAllowed = def.Max + (talent == 3 ? 1 : 0);
+				local rolls = this.m.Attributes[i];
+				for (local j = 0; j < rolls.len(); ++j)
+				{
+					// Leave veteran +1 rolls intact; clamp any illegal rolls above vanilla bounds and normalize 2-star rolls to Max.
+					if (talent == 2 && rolls[j] >= 2)
+						rolls[j] = def.Max;
+					else if (rolls[j] > maxAllowed)
+						rolls[j] = maxAllowed;
+				}
+			}
+		}
+		catch (e)
+		{
+		}
+	}
 });
 
 ::BGP.HooksMod.hook("scripts/states/world/asset_manager", function(q)

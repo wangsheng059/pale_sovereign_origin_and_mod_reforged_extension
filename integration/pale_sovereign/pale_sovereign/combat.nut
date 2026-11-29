@@ -182,6 +182,14 @@ S.onVictory <- function( _loot )
         this.set("NightWins", this.get("NightWins") + 1);
     if (this.Battle.UndeadDeployed >= 4)
         this.set("UndeadSquadWins", this.get("UndeadSquadWins") + 1);
+    if (strategic != null && ("CombatID" in strategic) && strategic.CombatID in this.LegendCombatIDs)
+    {
+        local entry = this.LegendCombatIDs[strategic.CombatID];
+        if (entry[0] == "major")
+            this.markLegend(entry[1]);
+        else
+            this.markMinorLegend(entry[1]);
+    }
     if (strategic != null && strategic.CombatID == "PaleLantern" && this.oath() == this.Oath.Champion && ::Math.rand(1, 100) <= 50)
     {
         ::World.Assets.addArmorParts(8);

@@ -14,6 +14,7 @@
 ::BGP.PerkNames.NecroUndyingChampion <- "不灭勇士";
 ::BGP.PerkNames.NecroCurseOfAges <- "岁月诅咒";
 ::BGP.PerkNames.NecroFlySwarm <- "腐毒蝇群";
+::BGP.PerkNames.NecroSummonMastery <- "召唤精通";
 ::BGP.PerkNames.NecroGrandmaster <- "亡灵法术大师";
 
 ::BGP.PerkDescriptions.NecroPossess <- ::UPD.getDescription({
@@ -43,7 +44,8 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"亡灵法师的主动技能（复活死者、支配亡灵、冥府活力、尸爆、血肉重铸、岁月诅咒）行动点消耗 " + ::MSU.Text.colorPositive("-1") + "、疲劳消耗 " + ::MSU.Text.colorPositive("-25%") + "。"
+			"亡灵法师的主动技能（复活死者、支配亡灵、冥府活力、尸爆、血肉重铸、岁月诅咒）行动点消耗 " + ::MSU.Text.colorPositive("-1") + "、疲劳消耗 " + ::MSU.Text.colorPositive("-25%") + "。",
+			"解锁「召唤僵尸」（受缚披甲僵尸）与「召唤骷髅」（受缚古代军团士兵），每场战斗各可免费施放 " + ::MSU.Text.colorPositive("1") + " 次。"
 		]
 	}]
 });
@@ -155,13 +157,23 @@
 	}]
 });
 
+::BGP.PerkDescriptions.NecroSummonMastery <- ::UPD.getDescription({
+	Fluff = "深埋地下的古墓禁卫与披甲悍将，皆应你的号令破土而出。",
+	Effects = [{
+		Type = ::UPD.EffectType.Passive,
+		Description = [
+			"「召唤僵尸」升级为召出受缚堕落英雄，「召唤骷髅」升级为召出受缚古代禁卫军，两者均自带“恐惧之容”（造成生命伤害时目标做士气检定，失败则惊骇）。",
+			"每场战斗「召唤僵尸」与「召唤骷髅」免费施放次数各 " + ::MSU.Text.colorPositive("+1") + "（与「亡灵法术精通」合计各 " + ::MSU.Text.colorPositive("2") + " 次）。"
+		]
+	}]
+});
+
 ::BGP.PerkDescriptions.NecroGrandmaster <- ::UPD.getDescription({
 	Fluff = "生与死的界线，在你指尖早已模糊。",
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"解锁亡灵驯服与「驱役亡灵」（消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳）：「驯服野兽」可额外驯服亡灵；「驱役亡灵」可收服 6 格内亲手复活的友军，或生命不高于 " + ::MSU.Text.colorPositive("5% + ⌊(当前决心 − 20) / 8⌋%") + "（上限 " + ::MSU.Text.colorPositive("30%") + "）的敌方亡灵（导师饰品栏已有亡灵宠物时存入仓库）。",
-			"每场战斗「召唤僵尸」与「召唤骷髅」免费施放次数各 " + ::MSU.Text.colorPositive("+1") + "（导师增至各 " + ::MSU.Text.colorPositive("2") + " 次；普通亡灵法师借此解锁各 " + ::MSU.Text.colorPositive("1") + " 次）。",
+			"解锁亡灵驯服与「驱役亡灵」（消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳）：「驯服野兽」可额外驯服亡灵；「驱役亡灵」可收服 6 格内亲手复活的友军（不含召唤出的僵尸与骷髅），或生命不高于 " + ::MSU.Text.colorPositive("5% + ⌊(当前决心 − 20) / 8⌋%") + "（上限 " + ::MSU.Text.colorPositive("30%") + "）的敌方亡灵（导师饰品栏已有亡灵宠物时存入仓库）。",
 			"你施放的亡灵法术效果（支配亡灵、冥府活力、岁月诅咒、衰弱术、勇士猎物、尸爆「踉跄」、千魂回响「玉骨盾」）持续时间 " + ::MSU.Text.colorPositive("+1") + " 回合。",
 			"每轮首次施放亡灵法术时，" + ::MSU.Text.colorPositive("4") + " 格内所有友方亡灵回复 " + ::MSU.Text.colorPositive("8") + " 点生命，并获得 " + ::MSU.Text.colorPositive("+5") + " 近战技能与远程技能至本轮结束。"
 		]
@@ -182,6 +194,7 @@ foreach (d in [
 	["NecroUndyingChampion", "perk.bgp_necro_undying_champion", "perk_bgp_necro_undying_champion"],
 	["NecroCurseOfAges", "perk.bgp_necro_curse_of_ages", "perk_bgp_necro_curse_of_ages"],
 	["NecroFlySwarm", "perk.bgp_necro_fly_swarm", "perk_bgp_necro_fly_swarm"],
+	["NecroSummonMastery", "perk.bgp_necro_summon_mastery", "perk_bgp_necro_summon_mastery"],
 	["NecroGrandmaster", "perk.bgp_necro_grandmaster", "perk_bgp_necro_grandmaster"]
 ])
 {

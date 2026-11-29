@@ -120,7 +120,7 @@ S.stripSoulPanel <- function( _event, _screen )
             S.petSet(pet, "Species." + index, 0);
             S.petSet(pet, "Devours", ::Math.max(0, S.petGet(pet, "Devours") - 1));
             pet.updateCompanion();
-            return "黑铁锁链从勇士的胸腔里拖出一缕挣扎的残魂，在火光里散成了灰。\n\n（" + pet.m.Name + " 失去【" + soul.Name + "】，吞魂 " + S.petGet(pet, "Devours") + " / " + S.devourCap(pet) + "）";
+            return "黄铜锁链从勇士的胸腔里拖出一缕挣扎的残魂，在火光里散成了灰。\n\n（" + pet.m.Name + " 失去【" + soul.Name + "】，吞魂 " + S.petGet(pet, "Devours") + " / " + S.devourCap(pet) + "）";
         });
     }
 };
@@ -243,7 +243,7 @@ local releaseItemChain = ::BGP.NecroPet.releaseItem;
 S.RecallCost <- { Chain = 1, Reserve = 4 };
 S.RecallFields <- ["Name", "Title", "Background", "Kind", "Level", "XP", "Stats", "Traits", "Talents", "Flags", "Kills", "Soulbound", "ExtraPerks", "ChampionRacial", "LegacyScript"];
 S.RecallStatKeys <- ["Hitpoints", "Stamina", "Bravery", "Initiative", "MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense", "ActionPoints"];
-S.RecallFlagKeys <- ["PaleUndeadKind", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait"];
+S.RecallFlagKeys <- ["PaleUndeadKind", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2"];
 
 S.canRecall <- function( _bro )
 {

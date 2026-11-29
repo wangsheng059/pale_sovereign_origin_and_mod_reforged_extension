@@ -313,6 +313,9 @@
 
 	if (info == null || !(info.Script in ::BGP.Necro.RaiseMap))
 		return null;
+	// Goblin Wolfriders split/double-corpse in vanilla onDeath; raising them is disabled.
+	if (info.Script.find("goblin_wolfrider") != null)
+		return null;
 	if (!::BGP.Necro.canRaiseAll(_user))
 		return null;
 
@@ -407,6 +410,7 @@
 		// 1.5.1 起野兽也调用（装甲巨魔的甲在这里生成；其他野兽父类没有装备，调用不生成东西）
 		try { e.assignRandomEquipment(); } catch (err) {}
 		::BGP.Necro.applyBoundArt(e, true);
+		try { e.onFactionChanged(); } catch (err) {}
 		// 新生成的装备不掉落（死亡时不进战利品，战斗结束时复活类的 onBeforeCombatResult 也不放出来）
 		::BGP.Necro.markGearNoLoot(e);
 		try { e.m.Name = e.m.BGP_MinionName; } catch (err) {}
@@ -1101,6 +1105,8 @@
 				continue;
 			if (!isNecro && !tree.hasPerkGroup("pg.bgp_necro_champion") && !tree.hasPerkGroup("pg.bgp_necro_scourge"))
 				continue;
+			if (!tree.hasPerk("perk.bgp_necro_summon_mastery"))
+				tree.addPerk("perk.bgp_necro_summon_mastery", 7, true);
 			if (!tree.hasPerk("perk.bgp_necro_grandmaster"))
 				tree.addPerk("perk.bgp_necro_grandmaster", 7, true);
 		}
