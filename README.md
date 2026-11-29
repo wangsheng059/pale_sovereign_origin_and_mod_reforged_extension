@@ -11,7 +11,7 @@ A Battle Brothers mod collection built around the Pale Sovereign origin and exte
 - Choose between the Champion and Scourge paths, each with its own undead progression and resources. Permanent undead promotion is exclusive to the Champion path.
 - Recruit and develop permanent undead, with dedicated perks, traits, stories, and promotion branches.
 - Explore original events, ambitions, artwork, skills, and campaign mechanics, including an undead stronghold.
-- Use the bundled Autopilot improvements (through Gen 48) for coordinated combat, opening terrain positioning, and Pale Sovereign abilities.
+- Use the bundled Autopilot improvements (through Gen 52) for dynamic visible-threat assessment, coordinated combat on a Vanilla + Reforged AI backbone, opening terrain positioning, and Pale Sovereign abilities.
 - Configure 22 built-in MSU module switches and 4 per-terrain world vision sliders to tune rules, UI helpers, and campaign mechanics.
 
 This repository contains the source and build tooling for four local bundles:
@@ -34,6 +34,7 @@ The separate V1.4.0 prebuilt distribution is described in [Readme.txt](Readme.tx
 - `integration/`, `rules/`, `campaign/`, and `interface/`: maintained mod modules and integrations.
 - `patches/`: patches applied by the build.
 - `art/`: artwork and reference material.
+- `tools/`: AI benchmark observers and the `headless_bb/` headless Battle Brothers + Reforged tactical simulator.
 - `manifest.json`: source archive names, checksums, conflicts, modules, and output bundles.
 - `build.py` and `deploy.py`: build and local deployment tools.
 
