@@ -273,7 +273,7 @@ def main():
                     time.perf_counter() - t0,
                 )
 
-                g56_1 = {
+                g57_base = {
                     "outnum_tank_sync": 1.0,
                     "xbow_take_aim": 1.0,
                     "ce_high_hits": 4.0,
@@ -282,14 +282,19 @@ def main():
                     "split_shield_ev": 1.0,
                     "ranged_high_ground": 1.0,
                     "xbow_aim_precision": 1.0,
+                    "w1_guard_mid_last": 1.0,
+                    "w2_uphill_relent_bait": 1.0,
+                    "w3_outnum_polearm_sync": 1.0,
+                    "w4_safe_stance_expire": 1.0,
                 }
+                rot_base = {**g57_base, "fix_rotation_polearm_safe": 1.0}
                 ablations = [
-                    ("1.G56.1_BASE", g56_1),
-                    ("2.G57+W1_GUARD", {**g56_1, "w1_guard_mid_last": 1.0}),
-                    ("3.G57+W2_UPH_REL", {**g56_1, "w1_guard_mid_last": 1.0, "w2_uphill_relent_bait": 1.0}),
-                    ("4.G57+W3_POLE_SYN", {**g56_1, "w1_guard_mid_last": 1.0, "w3_outnum_polearm_sync": 1.0}),
-                    ("5.G57+W4_STANCE", {**g56_1, "w1_guard_mid_last": 1.0, "w4_safe_stance_expire": 1.0}),
-                    ("6.G57+W5_DECIS_R1", {**g56_1, "w1_guard_mid_last": 1.0, "w5_decisive_r1_nowait": 1.0}),
+                    ("1.V150_G57_BASE", g57_base),
+                    ("2.+ROT_POLE_SAFE", rot_base),
+                    ("3.+ROT+SUM_TILE", {**rot_base, "summon_hotspot_screen": 1.0}),
+                    ("4.+ROT+RAISE_HOT", {**rot_base, "raise_hotspot_prio": 1.0}),
+                    ("5.+ROT+SUM+RAISE", {**rot_base, "summon_hotspot_screen": 1.0, "raise_hotspot_prio": 1.0}),
+                    ("6.+ROT+SUM+RS+FRM", {**rot_base, "summon_hotspot_screen": 1.0, "raise_hotspot_prio": 1.0, "form_hotspot_pull": 1.0}),
                 ]
                 for name, override in ablations:
                     t0 = time.perf_counter()

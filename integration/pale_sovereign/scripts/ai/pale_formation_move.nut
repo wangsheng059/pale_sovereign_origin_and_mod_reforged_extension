@@ -54,14 +54,20 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
                     ++enemyRanged;
             }
         }
-        // Under heavy enemy archer fire (>= 3 shooters like Goblins/Nobles/Bandits), arrow-resistant Skeletons & Lich King screen AHEAD of our living brothers!
+        // Under enemy pressure, disposable summons screen up to 1-2 hexes ahead of our brothers along the Frontline Threat Hotspot!
         local maxLead = 0;
+        local hotTile = null;
         if (smart) {
             if (isDisposable) maxLead = enemyRanged >= 3 ? 2 : 1;
-            else if (enemyRanged >= 3) maxLead = 1;
+            else maxLead = 1;
+            local eTiles = [];
+            foreach (e in threats) eTiles.push(e.Tile);
+            if (eTiles.len() > 0)
+                hotTile = ::BGP.Autopilot.Frontline.computeFrontlineThreatHotspot(group.Anchor, eTiles, ::PaleSovereign.fieldBrothers()).Tile;
         }
         local lead = ::PaleSovereign.formationLead(origin, threats);
-        if (lead <= maxLead && nearest <= 2 && origin.getDistanceTo(group.Anchor) <= 3 && (!smart || maxLead == 0 || lead >= 1))
+        local nearHot = (hotTile == null || origin.getDistanceTo(hotTile) <= group.Anchor.getDistanceTo(hotTile));
+        if (lead <= maxLead && nearest <= 2 && origin.getDistanceTo(group.Anchor) <= 3 && (!smart || (lead >= 1 && nearHot)))
             return null;
 
         local seen = {}, candidates = [];
@@ -70,9 +76,12 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
             seen[t.ID] <- true;
             local tLead = ::PaleSovereign.formationLead(t, threats);
             if (tLead > maxLead || !::PaleSovereign.isSafeChampionStep(this, actor, t, origin, 0)) continue;
-            // Strongly prefer front-screen tiles ahead of our brothers to absorb arrows & Orc charges.
+            // Strongly prefer front-screen tiles ahead of our brothers toward the Frontline Threat Hotspot!
             local screenPref = (smart && maxLead > 0 && tLead >= 1) ? (-2.2 * tLead) : 0.0;
-            candidates.push({ Tile = t, Cost = origin.getDistanceTo(t) + 0.75 * t.getDistanceTo(group.Anchor) + screenPref });
+            local anchorCost = (smart && hotTile != null)
+                ? (0.45 * t.getDistanceTo(group.Anchor) + 0.45 * t.getDistanceTo(hotTile))
+                : (0.75 * t.getDistanceTo(group.Anchor));
+            candidates.push({ Tile = t, Cost = origin.getDistanceTo(t) + anchorCost + screenPref });
         }
         candidates.sort(@(a, b) a.Cost != b.Cost ? a.Cost <=> b.Cost : a.Tile.ID <=> b.Tile.ID);
         foreach (candidate in candidates) {
@@ -105,6 +114,8 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
                     || fs.hasSkill("actives.miasma") || fs.hasSkill("actives.horror")
                     || fs.hasSkill("actives.root") || fs.hasSkill("actives.rally_the_troops"))
                     hvtDiscount = 3;
+                else if (enemy.Front <= 2 && (fs.hasSkill("racial.champion") || ::BGP.Autopilot.Frontline.foeOffenseThreat(foe) >= 1.30))
+                    hvtDiscount = 2;
             }
             enemy.Cost <- origin.getDistanceTo(enemy.Tile) + (enemy.Front <= 2 ? 0 : 3) - hvtDiscount;
         }

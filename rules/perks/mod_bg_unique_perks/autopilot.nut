@@ -83,6 +83,7 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
     }
     // Prioritize Raise Dead while building/rebuilding the undead frontline, and aggressively deny high-value corpses vs enemy Necromancers!
     local urgencyBonus = 0.0;
+    local hotspotAdj = 0.0;
     if (::Autopilot.conf("bgpSmartFrontline")) {
         if (aliveUndead < 4)
             urgencyBonus = 2.2;
@@ -97,8 +98,44 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
             if (A.corpseValue(t) >= 1.1)
                 urgencyBonus += 1.5;
         }
+        // Gen 58: Zero-sum calibrated Frontline Threat Hotspot corpse ranking — prioritizes corpses pinning elite/Champion threats
+        // or relieving outnumbered/wounded brothers near the frontline hotspot WITHOUT inflating Raise Dead above Reforge/Infusion/CE!
+        if (!("ThreatHotspot" in c.Cache))
+            c.Cache.ThreatHotspot <- A.Frontline.computeFrontlineThreatHotspot(c.Origin, c.Enemies, brothers);
+        local hot = c.Cache.ThreatHotspot;
+        local adjElite = false;
+        foreach (et in c.Enemies) {
+            if (et.getDistanceTo(t) > 1) continue;
+            local foe = et.getEntity();
+            if (foe != null && !::MSU.isNull(foe) && foe.getMoraleState() != ::Const.MoraleState.Fleeing
+                && (foe.getSkills().hasSkill("racial.champion") || A.Frontline.foeOffenseThreat(foe) >= 1.25)) {
+                adjElite = true;
+                break;
+            }
+        }
+        if (adjElite) hotspotAdj += 0.45;
+        local relievesBro = false;
+        foreach (bro in brothers) {
+            if (bro == null || ::MSU.isNull(bro) || !bro.isAlive() || bro.isDying() || !bro.isPlacedOnMap()) continue;
+            if (A.Frontline.isCasterRole(bro) || A.Frontline.isRangedRole(bro)) continue;
+            local bt = bro.getTile();
+            if (bt.getDistanceTo(t) <= 2
+                && (bt.getZoneOfControlCountOtherThan(bro.getAlliedFactions()) >= 2 || bro.getHitpointsPct() <= 0.60)) {
+                relievesBro = true;
+                break;
+            }
+        }
+        if (relievesBro) hotspotAdj += 0.40;
+        if (hot.Tile != null) {
+            local hd = t.getDistanceTo(hot.Tile);
+            hotspotAdj += (hd <= 2 ? 0.30 : (hd <= 4 ? 0.10 : -0.35));
+        }
+        hotspotAdj = ::Math.maxf(-0.45, ::Math.minf(0.75, hotspotAdj));
     }
-    local score = (distance <= 2 ? 7.0 : distance <= 5 ? 5.9 : 3.2) + A.corpseValue(t) * 1.6 + shutdownBonus + backlineScreenBonus + urgencyBonus
+    local baseDistScore = ::Autopilot.conf("bgpSmartFrontline")
+        ? (distance <= 1 ? 7.25 : distance == 2 ? 6.75 : distance <= 5 ? 5.75 : 3.2)
+        : (distance <= 2 ? 7.0 : distance <= 5 ? 5.9 : 3.2);
+    local score = baseDistScore + A.corpseValue(t) * 1.6 + shutdownBonus + backlineScreenBonus + urgencyBonus + hotspotAdj
         + (c.Engaged && c.Origin.getDistanceTo(t) <= 2 ? 0.9 : 0)
         - (pressure > 2 ? 0.65 : 0) - (c.Behavior.hasNegativeTileEffect(t, c.Actor) ? 1.1 : 0);
     // Gen 54.1 Endgame cleanup discipline: when <= 3 active enemies remain (or <= 5 from round 11+, or <= 6 from round 17+), no enemy Necromancer is alive,
@@ -538,6 +575,103 @@ local F = A.Frontline <- {
         s.AlliedFactions = _entity.getAlliedFactions();
         s.Faction = _entity.getFaction();
         return s;
+    },
+
+    // Estimate visible enemy offensive danger (weapons, skills, perks, Shieldwall state) for hotspot targeting.
+    function foeOffenseThreat( _foe )
+    {
+        if (_foe == null || ::MSU.isNull(_foe)) return 0.5;
+        local cp = _foe.getCurrentProperties();
+        local bestDmg = (cp.getRegularDamageAverage() > 0 ? cp.getRegularDamageAverage().tofloat() : 35.0);
+        local mh = _foe.getMainhandItem();
+        local is2H = false;
+        if (mh != null)
+        {
+            try {
+                local avgW = (mh.getDamageMin() + mh.getDamageMax()) * 0.5;
+                if (avgW > bestDmg) bestDmg = avgW;
+                is2H = mh.isItemType(::Const.Items.ItemType.TwoHanded) && !::BGP.hasShield(_foe);
+            } catch (e) {}
+        }
+        local isRanged = _foe.isArmedWithRangedWeapon();
+        local skVal = ::Math.max(cp.getMeleeSkill(), isRanged ? cp.getRangedSkill() : 0);
+        local thr = (bestDmg / 55.0) * (skVal / 68.0);
+        if (is2H) thr *= 1.28;
+        if (isRanged) thr *= 1.24;
+        local fs = _foe.getSkills();
+        if (fs.hasSkill("perk.berserk") || fs.hasSkill("perk.killing_frenzy")) thr *= 1.14;
+        if (fs.hasSkill("effects.shieldwall") && ::BGP.hasShield(_foe)) thr *= 0.58;
+        return ::Math.maxf(0.35, ::Math.minf(2.40, thr));
+    },
+
+    // Gen 58: Identify the frontline's highest-threat enemy hotspot with continuous frontline-distance decay
+    // so distant map-edge enemies never outweigh the active spearhead / frontline breach pressuring our brothers!
+    function computeFrontlineThreatHotspot( _originTile, _enemyTiles, _brothers = null )
+    {
+        local bros = _brothers != null ? _brothers : ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player);
+        local frontBros = [];
+        local vips = [];
+        foreach (b in bros)
+        {
+            if (b == null || ::MSU.isNull(b) || !b.isAlive() || b.isDying() || !b.isPlacedOnMap()) continue;
+            if (this.isCasterRole(b) || this.isRangedRole(b)) vips.push(b);
+            else frontBros.push(b);
+        }
+        local bestTile = null;
+        local bestScore = -1.0;
+        if (_enemyTiles != null)
+        {
+            foreach (et in _enemyTiles)
+            {
+                if (et == null || !et.IsOccupiedByActor) continue;
+                local foe = et.getEntity();
+                if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying()) continue;
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing && bestTile != null) continue;
+                local offThr = this.foeOffenseThreat(foe) + (foe.getSkills().hasSkill("racial.champion") ? 0.75 : 0.0);
+                local clump = 0.0;
+                foreach (et2 in _enemyTiles)
+                {
+                    if (et2 != null && et2.ID != et.ID && et2.getDistanceTo(et) <= 2)
+                        clump += 0.40;
+                }
+                local pressure = 0.0;
+                local minFbDist = 99;
+                foreach (fb in frontBros)
+                {
+                    local bt = fb.getTile();
+                    local d = et.getDistanceTo(bt);
+                    if (d < minFbDist) minFbDist = d;
+                    if (d <= 2)
+                    {
+                        local bz = bt.getZoneOfControlCountOtherThan(fb.getAlliedFactions());
+                        pressure += 1.2 + ::Math.max(0, bz - 1) * 1.25 + (1.0 - fb.getHitpointsPct()) * 2.0;
+                    }
+                }
+                local minVipDist = 99;
+                foreach (vp in vips)
+                {
+                    local d = et.getDistanceTo(vp.getTile());
+                    if (d < minVipDist) minVipDist = d;
+                }
+                if (minVipDist <= 5)
+                    pressure += (6 - minVipDist) * 1.5;
+                local origD = _originTile != null ? _originTile.getDistanceTo(et) : minFbDist;
+                local effD = ::Math.min(minFbDist, ::Math.max(1, origD - 2));
+                local proxMult = 6.0 / (2.5 + effD * 1.05);
+                local sc = (offThr * 1.5 + clump + pressure) * proxMult;
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) sc *= 0.25;
+                if (sc > bestScore)
+                {
+                    bestScore = sc;
+                    bestTile = et;
+                }
+            }
+        }
+        return {
+            Tile = bestTile,
+            Score = bestScore,
+            DistFromOrigin = (_originTile != null && bestTile != null) ? _originTile.getDistanceTo(bestTile) : 99
+        };
     },
 
     function isRangedRole( _actor )
@@ -7341,10 +7475,16 @@ local F = A.Frontline <- {
             }
         }
 
-        // Priority 2: Necromancer / Mentor out of Raise Dead / Corpse Explosion (6) range of ALL corpses steps within range of the closest usable corpse.
+        // Priority 2: Necromancer / Mentor out of Raise Dead / Corpse Explosion range of ALL corpses steps within range of the closest usable corpse.
         if (anchorTile == null && (hasBgpRaise || hasVanillaRaise))
         {
-            local raiseRange = hasVanillaRaise ? 9 : 6;
+            local rSk = hasBgpRaise ? skills.getSkillByID("actives.bgp_necro_raise") : skills.getSkillByID("actives.raise_undead");
+            local raiseRange = rSk != null ? ::Math.min(12, rSk.getMaxRange()) : (hasVanillaRaise ? 9 : 6);
+            if (skills.hasSkill("actives.bgp_corpse_explosion"))
+            {
+                local ceSk = skills.getSkillByID("actives.bgp_corpse_explosion");
+                if (ceSk != null) raiseRange = ::Math.min(raiseRange, ceSk.getMaxRange());
+            }
             local hasCorpseInRange = false;
             local nearestCorpse = null;
             local nearestCorpseDist = 17;
@@ -10712,6 +10852,48 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             }
         } catch (e) {}
         return done;
+    };
+});
+
+// Gen 58 (`fix_rotation_polearm_safe`): Prevent Vanilla `ai_defend_rotation` (generator — MUST hook `evaluate()`) from swapping
+// Row-2 2-tile Polearms / Archers / Mentor into frontline enemy ZoC!
+// - Autopilot player brothers (`Faction.Player`) use `bgp_autopilot_frontline` (`rotate_rescue`) exclusively.
+// - `PlayerAnimals` (summoned skeletons, etc.) may only rotate a `Faction.Player` ally into a strictly safer tile (`myZone < allyZone`)
+//   and NEVER put a 2-tile Polearm, Ranged, or Caster brother into `myZone > 0`!
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_defend_rotation", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        if (::Autopilot.conf("bgpSmartFrontline"))
+        {
+            if (::Autopilot.isUnderAIControl(_entity))
+            {
+                this.m.Thread = null;
+                this.m.TargetTile = null;
+                this.m.Score = 0;
+                return true;
+            }
+            if (_entity.getFaction() == ::Const.Faction.PlayerAnimals)
+            {
+                local done = __original(_entity);
+                if (done && this.m.Score > 0 && this.m.TargetTile != null && this.m.TargetTile.IsOccupiedByActor)
+                {
+                    local ally = this.m.TargetTile.getEntity();
+                    if (ally != null && !::MSU.isNull(ally) && ally.getFaction() == ::Const.Faction.Player)
+                    {
+                        local myZone = _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                        local allyZone = this.m.TargetTile.getZoneOfControlCountOtherThan(ally.getAlliedFactions());
+                        local allyReach2 = !::BGP.hasShield(ally) && ally.getIdealRange() >= 2;
+                        local allyWantsZeroZoC = allyReach2 || F.isRangedRole(ally) || F.isCasterRole(ally);
+                        if (myZone >= allyZone || (allyWantsZeroZoC && myZone > 0 && !(F.isCasterRole(ally) && myZone < allyZone)))
+                        {
+                            this.m.TargetTile = null;
+                            this.m.Score = 0;
+                        }
+                    }
+                }
+                return done;
+            }
+        }
+        return __original(_entity);
     };
 });
 

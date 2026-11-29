@@ -85,11 +85,17 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "pole_unshielded": 0.0,
     "cmd_banner_focus": 0.0,
     # Gen 57 Turn-Order + Enemy-Intent + Post-Wait-Slot switches
-    "w1_guard_mid_last": 0.0,
-    "w2_uphill_relent_bait": 0.0,
-    "w3_outnum_polearm_sync": 0.0,
-    "w4_safe_stance_expire": 0.0,
+    "w1_guard_mid_last": 1.0,
+    "w2_uphill_relent_bait": 1.0,
+    "w3_outnum_polearm_sync": 1.0,
+    "w4_safe_stance_expire": 1.0,
     "w5_decisive_r1_nowait": 0.0,
+    # Gen 58 Role-Safe Rotation + Proactive Polearm Extraction & Frontline Threat-Hotspot Summon/Raise
+    "fix_rotation_polearm_safe": 0.0,
+    "summon_hotspot_screen": 0.0,
+    "raise_hotspot_prio": 0.0,
+    "form_hotspot_pull": 0.0,
+    "mentor_pre_summon_step": 0.0,
 }
 
 
@@ -446,54 +452,118 @@ class VanillaReforgedPolicy:
         return False
 
     def _try_rotation_rescue(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
-        rot = actor.skills.get("actives.rotation")
+        rot = actor.skills.get("actives.rotation") or actor.skills.get("actives.rf_dynamic_duo_shuffle")
         if rot is None or actor.is_rooted:
-            return False
-        p_pol_p = getattr(getattr(b, "player_policy", None), "p", {}) if actor.side == 0 else {}
-        smart_rot = actor.side == 0 and p_pol_p.get("undead_rot_rescue", 0.0) >= 0.5
-        rot_safe = actor.side == 0 and p_pol_p.get("undead_rot_safe", 0.0) >= 0.5
-        is_f2_rot = smart_rot and (actor.faction == 2 if rot_safe else True)
-        min_hp = (0.25 if "undead" in actor.flags else 0.60) if (smart_rot and rot_safe) else (
-            (0.25 if ("undead" in actor.flags or actor.has_shield) else 0.45) if smart_rot else 0.60
-        )
-        if actor.hp_pct < min_hp or my_zoc >= 2:
             return False
         ok, ap_c, fat_c = self._can_afford(b, actor, rot)
         if not ok:
             return False
-        live_foes = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING] if rot_safe else []
-        my_min_ed = min((b.tile_dist(actor.tile, e.tile) for e in live_foes), default=99) if rot_safe else 99
+
+        p_pol = getattr(b, "player_policy", None) if actor.side == 0 else None
+        p_pol_p = getattr(p_pol, "p", {}) if isinstance(p_pol, CrownJewelsAutopilotPolicy) else {}
+        role_safe = actor.side == 0 and p_pol_p.get("fix_rotation_polearm_safe", 0.0) >= 0.5
+
         best_nb = -1
         best_ally: Optional[ActorState] = None
         best_prio = -1.0
-        for d in range(6):
-            nb = b.neighbors[actor.tile, d]
-            if nb < 0 or abs(b.levels[nb] - b.levels[actor.tile]) > 1:
-                continue
-            oid = b.occ_actor[nb]
-            if oid >= 0:
+
+        if role_safe:
+            self_reach2 = (not actor.has_shield) and actor.ideal_range >= 2
+            self_fragile = actor.is_armed_ranged or "isChief" in actor.flags
+            holding_sw = "effects.shieldwall" in actor.effects
+            for d in range(6):
+                nb = b.neighbors[actor.tile, d]
+                if nb < 0 or abs(b.levels[nb] - b.levels[actor.tile]) > 1:
+                    continue
+                oid = b.occ_actor[nb]
+                if oid < 0:
+                    continue
                 ally = b.actors[oid]
-                if ally.alive and ally.side == actor.side and not ally.is_rooted and not ally.imm_kb:
-                    az = b.zoc_count_at(nb, ally.side)
-                    prio = -1.0
-                    if is_f2_rot:
-                        if rot_safe and ("undead" in ally.flags or my_zoc > 0 or my_min_ed < 2):
-                            continue
-                        is_chief = "isChief" in ally.flags
-                        if is_chief and az >= 1 and my_zoc == 0:
-                            prio = 100.0 + az * 10.0
-                        elif not actor.is_lich and ally.faction == 1 and not ally.is_summon and my_zoc == 0:
-                            if ally.is_armed_ranged and az >= 1:
-                                prio = 85.0
-                            elif ally.hp_pct <= 0.32 and az >= 2 and (not rot_safe or my_min_ed >= 3):
-                                prio = 75.0 + (1.0 - ally.hp_pct) * 30.0
-                    else:
-                        if az >= 2 and (ally.hp_pct < 0.38 or (ally.is_armed_ranged and my_zoc == 0)):
-                            prio = 50.0 + (1.0 - ally.hp_pct) * 20.0
-                    if prio > best_prio:
-                        best_prio = prio
-                        best_nb = nb
-                        best_ally = ally
+                if not ally.alive or ally.side != actor.side or ally.is_rooted or ally.imm_kb:
+                    continue
+                az = b.zoc_count_at(nb, ally.side)
+                ally_is_chief = "isChief" in ally.flags
+                ally_reach2 = (not ally.has_shield) and ally.ideal_range >= 2
+                ally_wants_zero_zoc = ally_is_chief or ally.is_armed_ranged or ally_reach2
+                ally_is_summon = ally.is_summon and not ally.is_lich
+
+                # Never cancel our own active Shieldwall unless rescuing Chief from immediate ZoC!
+                if holding_sw and not (ally_is_chief and az >= 1 and my_zoc == 0):
+                    continue
+                # Never rotate a 2-tile Polearm, Ranged, or Chief INTO enemy ZoC (`my_zoc > 0`)!
+                if ally_wants_zero_zoc:
+                    if az == 0:
+                        continue
+                    if my_zoc > 0 and not (ally_is_chief and my_zoc < az):
+                        continue
+                # Self role safety: Ranged/Caster/2-tile Polearm never rotates itself into ZoC except emergency Chief rescue!
+                if (self_fragile or self_reach2) and az > 0:
+                    if not (self_reach2 and ally_is_chief and my_zoc == 0 and actor.hp_pct >= 0.65):
+                        continue
+
+                prio = -1.0
+                if actor.is_lich:
+                    if ally_is_chief and az >= 1 and my_zoc < az:
+                        prio = 155.0 + az * 15.0
+                    elif not ally_is_summon and (ally_wants_zero_zoc or ally.hp_pct < 0.55) and my_zoc < az and actor.hp_pct >= (0.45 if ally_wants_zero_zoc else ally.hp_pct + 0.10):
+                        if not (("effects.shieldwall" in ally.effects or "effects.spearwall" in ally.effects) and ally.hp_pct >= 0.35):
+                            prio = (98.0 if ally_wants_zero_zoc else 88.0) + (1.0 - ally.hp_pct) * 26.0 + (az - my_zoc) * 8.0
+                    elif my_zoc == 0 and ally_is_summon and az >= 1 and actor.hp_pct >= 0.45:
+                        prio = 70.0 + min(2, az) * 4.0
+                elif actor.faction == 2:
+                    # Summoned/animal skeleton with Rotation: only rescue Chief, Ranged, trapped 2-tile Polearm, or critically hurt human bro from `my_zoc == 0`!
+                    if my_zoc == 0 and ally.faction == 1 and not ally_is_summon:
+                        if ally_is_chief and az >= 1:
+                            prio = 140.0 + az * 10.0
+                        elif (ally.is_armed_ranged or ally_reach2) and az >= 1:
+                            prio = 92.0 + az * 5.0
+                        elif ally.hp_pct <= 0.38 and az >= 2:
+                            prio = 78.0 + (1.0 - ally.hp_pct) * 25.0
+                else:
+                    # Player brother (`Faction.Player`) Role-Safe Rotation + Proactive Polearm ZoC Extraction!
+                    if ally.faction != 1 or ally_is_summon or my_zoc >= az:
+                        continue
+                    if ally_is_chief and az >= 1 and actor.hp_pct >= 0.30:
+                        prio = 125.0 + (1.0 - ally.hp_pct) * 18.0
+                    elif actor.has_shield and my_zoc == 0 and actor.hp_pct >= 0.50 and (ally.is_armed_ranged or ally_reach2) and az >= 1:
+                        # Proactive extraction: Shieldbearer steps into frontline while pulling trapped 2-tile Polearm / Archer cleanly to Row 2 (`my_zoc == 0`)!
+                        prio = 95.0 + az * 6.0 + (1.0 - ally.hp_pct) * 18.0
+                    elif actor.has_shield and my_zoc < az and actor.hp_pct >= 0.40 and not ally.has_shield and ally.hp_pct <= 0.50:
+                        prio = 90.0 + (1.0 - ally.hp_pct) * 20.0 + (az - my_zoc) * 5.0
+                    elif actor.hp_pct >= 0.72 and my_zoc == 0 and ally.has_shield and az >= 2 and ally.hp_pct <= 0.38:
+                        prio = 82.0 + (1.0 - ally.hp_pct) * 18.0
+
+                if prio > best_prio:
+                    best_prio = prio
+                    best_nb = nb
+                    best_ally = ally
+        else:
+            # Faithful Vanilla + Reforged `ai_defend_rotation` (both Mode 1 self-save from `my_zoc >= 2` and Mode 2 ally-save):
+            for d in range(6):
+                nb = b.neighbors[actor.tile, d]
+                if nb < 0 or abs(b.levels[nb] - b.levels[actor.tile]) > 1:
+                    continue
+                oid = b.occ_actor[nb]
+                if oid < 0:
+                    continue
+                ally = b.actors[oid]
+                if not ally.alive or ally.side != actor.side or ally.is_rooted or ally.imm_kb:
+                    continue
+                az = b.zoc_count_at(nb, ally.side)
+                prio = -1.0
+                # Mode 1: Wounded frontline unit (`my_zoc >= 2`, `hp_pct < 0.45`) swaps itself out with healthier non-ranged neighbor at `az == 0` (including 2-tile Polearms!)
+                if my_zoc >= 2 and actor.hp_pct < 0.45 and az == 0 and ally.hp_pct >= 0.65 and not ally.is_armed_ranged and "isChief" not in ally.flags:
+                    prio = 55.0 + (1.0 - actor.hp_pct) * 20.0
+                # Mode 2: Healthy unit (`hp_pct >= 0.60`, `my_zoc <= 1`) rescues wounded/ranged neighbor in `az >= 2`
+                elif actor.hp_pct >= 0.60 and my_zoc <= 1 and az >= 2 and (ally.hp_pct < 0.40 or (ally.is_armed_ranged and my_zoc == 0)):
+                    prio = 50.0 + (1.0 - ally.hp_pct) * 20.0
+                elif actor.side == 0 and "isChief" in ally.flags and az >= 1 and my_zoc == 0 and actor.hp_pct >= 0.35:
+                    prio = 100.0 + az * 10.0
+                if prio > best_prio:
+                    best_prio = prio
+                    best_nb = nb
+                    best_ally = ally
+
         if best_nb >= 0 and best_ally is not None:
             t_me = actor.tile
             actor.tile = best_nb
@@ -1039,12 +1109,23 @@ class VanillaReforgedPolicy:
 
         # Phase B: Multi-turn approach (`find_approach_path_dijkstra`) toward highest-value/closest enemy!
         active_enemies = [e for e in enemies if e.morale != MORALE_FLEEING] or enemies
+        p_pol = getattr(b, "player_policy", None) if actor.side == 0 else None
+        use_hot_form = (
+            b.round <= 2
+            and actor.side == 0
+            and (actor.is_summon or actor.is_lich)
+            and isinstance(p_pol, CrownJewelsAutopilotPolicy)
+            and p_pol.p.get("form_hotspot_pull", 0.0) >= 0.5
+        )
+        hot_goal_t = p_pol._compute_frontline_threat_hotspot(b, actor.tile, active_enemies)[0] if use_hot_form else -1
         best_goal_enemy = None
         best_goal_sc = -9999.0
         for e in active_enemies:
             d = b.tile_dist(actor.tile, e.tile)
             tv = self.query_target_value(b, actor, e, pri_sk)
             sc = tv - d * 7.5
+            if hot_goal_t >= 0 and d >= 4:
+                sc -= min(3, b.tile_dist(e.tile, hot_goal_t)) * 1.1
             if sc > best_goal_sc:
                 best_goal_sc = sc
                 best_goal_enemy = e
@@ -1524,6 +1605,67 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
             if self._try_disengage(b, actor):
                 return True
 
+        # Optional Mentor 1-tile safe forward step toward Frontline Threat Hotspot BEFORE summoning (`mentor_pre_summon_step`):
+        # On R1 (9 AP vs 3 AP Unleash + 4 AP Summon = 7 AP -> 2 AP spare!) or R2+ when forward adjacent tiles toward the hotspot are blocked
+        # or Mentor is >= 6 tiles from the hotspot, step 1 safe 0-ZoC tile closer while strictly preserving cast AP!
+        if (
+            is_chief
+            and self.p.get("mentor_pre_summon_step", 0.0) >= 0.5
+            and my_zoc == 0
+            and not actor.is_rooted
+            and actor.tiles_moved_this_turn == 0
+            and actor.hp_pct >= 0.80
+        ):
+            unl_chk = actor.skills.get("actives.unleash_companion")
+            need_unl = unl_chk is not None and not b.lich_deployed
+            has_free_sum = (b.zombie_free_left + b.skel_free_left) > 1
+            if need_unl or (has_free_sum and b.round <= 2):
+                req_cast_ap = (3 if need_unl else 0) + (4 if (has_free_sum and b.round == 1) else (6 if b.round == 2 else 4))
+                if actor.ap - 2 >= req_cast_ap and (actor.fat_max - actor.fat) >= 28:
+                    hot_t, _ = self._compute_frontline_threat_hotspot(b, actor.tile, active_enemies)
+                    if hot_t >= 0:
+                        cur_hd = b.tile_dist(actor.tile, hot_t)
+                        fwd_empty = any(
+                            b.neighbors[actor.tile, d] >= 0
+                            and b.occ_actor[b.neighbors[actor.tile, d]] < 0
+                            and b.static_blocked[b.neighbors[actor.tile, d]] == 0
+                            and abs(b.levels[b.neighbors[actor.tile, d]] - b.levels[actor.tile]) <= 1
+                            and b.tile_dist(b.neighbors[actor.tile, d], hot_t) < cur_hd
+                            for d in range(6)
+                        )
+                        if (not fwd_empty or cur_hd >= 7) and cur_hd >= 5:
+                            best_st = -1
+                            best_st_sc = -999.0
+                            for d in range(6):
+                                nb = b.neighbors[actor.tile, d]
+                                if nb < 0 or b.occ_actor[nb] >= 0 or b.static_blocked[nb] == 1:
+                                    continue
+                                step_ap = int(actor.move_ap_costs()[b.tile_types[nb]]) + max(0, int(b.levels[nb]) - int(b.levels[actor.tile])) * actor.lvl_ap
+                                if step_ap > 2 or actor.ap - step_ap < req_cast_ap or b.zoc_count_at(nb, 0) > 0:
+                                    continue
+                                nb_melee_d = min((b.tile_dist(nb, e.tile) for e in active_enemies if not e.is_armed_ranged), default=99)
+                                if nb_melee_d < 4:
+                                    continue
+                                nb_hd = b.tile_dist(nb, hot_t)
+                                if nb_hd >= cur_hd:
+                                    continue
+                                # Must have at least 2 empty adjacent tiles around `nb` (when `need_unl` + summon) or 1 empty forward tile!
+                                empty_adj = sum(
+                                    1 for d2 in range(6)
+                                    if b.neighbors[nb, d2] >= 0 and b.occ_actor[b.neighbors[nb, d2]] < 0 and b.static_blocked[b.neighbors[nb, d2]] == 0
+                                )
+                                if empty_adj < (2 if need_unl else 1):
+                                    continue
+                                sc_st = (cur_hd - nb_hd) * 10.0 + empty_adj * 2.0 + int(b.levels[nb]) * 2.0
+                                if sc_st > best_st_sc:
+                                    best_st_sc = sc_st
+                                    best_st = nb
+                            if best_st >= 0:
+                                step_ap = int(actor.move_ap_costs()[b.tile_types[best_st]]) + max(0, int(b.levels[best_st]) - int(b.levels[actor.tile])) * actor.lvl_ap
+                                step_fat = int(actor.fat_costs[b.tile_types[best_st]]) + max(0, int(b.levels[best_st]) - int(b.levels[actor.tile])) * actor.lvl_fat
+                                b.move_actor_along_path(actor, best_st, step_ap, step_fat, 1)
+                                return True
+
         # 1. Doctrine 3: Chief Unleashes Lich King (`actives.unleash_companion`) immediately!
         unl = actor.skills.get("actives.unleash_companion")
         if is_chief and unl is not None and not b.lich_deployed:
@@ -1823,6 +1965,8 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
             if not ok:
                 continue
             raise_rng = max(9, r_sk.max_r)
+            use_hot_raise = self.p.get("raise_hotspot_prio", 0.0) >= 0.5
+            hot_r_tile, _ = self._compute_frontline_threat_hotspot(b, actor.tile, active_enemies) if use_hot_raise else (-1, 0.0)
             for ct in corpse_tiles:
                 if ct in lich_graft_corpse_set:
                     continue
@@ -1835,7 +1979,28 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                 if alive_undead < 5 and ce_sk is None:
                     urg += 1.0
                 c_val = min(1.8, b.corpse_max_hp[ct] / 140.0 + b.corpse_armor[ct] / 600.0)
-                sc = (7.0 if ed <= 2 else (5.9 if ed <= 5 else 3.2)) + c_val * 1.6 + shutdown_b + screen_b + urg
+                if use_hot_raise:
+                    # Zero-sum calibrated hotspot ranking: differentiates which corpse to raise FIRST toward the highest-threat frontline hotspot
+                    # WITHOUT inflating Raise Dead above Flesh Reforge (12.4), Infusion (13.0), or 4-man Corpse Explosion!
+                    hot_b = 0.0
+                    if any(
+                        b.tile_dist(ct, e.tile) <= 1 and ("racial.champion" in e.effects or self._unit_offense_threat(e) >= 1.25)
+                        for e in active_enemies
+                    ):
+                        hot_b += 0.45
+                    if any(
+                        u.alive and u.side == 0 and u.faction == 1 and "isChief" not in u.flags and not u.is_armed_ranged
+                        and b.tile_dist(ct, u.tile) <= 2 and (b.zoc_count_at(u.tile, 0) >= 2 or u.hp_pct <= 0.60)
+                        for u in b.actors
+                    ):
+                        hot_b += 0.40
+                    if hot_r_tile >= 0:
+                        hd_c = b.tile_dist(ct, hot_r_tile)
+                        hot_b += 0.30 if hd_c <= 2 else (0.10 if hd_c <= 4 else -0.35)
+                    base_d = 7.25 if ed <= 1 else (6.75 if ed == 2 else (5.75 if ed <= 5 else 3.2))
+                    sc = base_d + c_val * 1.6 + shutdown_b + screen_b + urg + max(-0.45, min(0.75, hot_b))
+                else:
+                    sc = (7.0 if ed <= 2 else (5.9 if ed <= 5 else 3.2)) + c_val * 1.6 + shutdown_b + screen_b + urg
                 is_endgame_throttle = (
                     (len(active_enemies) <= 3 or (len(active_enemies) <= 5 and b.round >= 11) or (b.round >= 17 and len(active_enemies) <= 6))
                     if endgame_melt_on
@@ -2068,10 +2233,52 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
 
         return False
 
+    def _compute_frontline_threat_hotspot(self, b: HeadlessBattle, origin_tile: int, enemies: List[ActorState]) -> Tuple[int, float]:
+        """Identify the frontline's highest-threat enemy tile with continuous frontline-distance decay."""
+        front_bros = [
+            u for u in b.actors
+            if u.alive and u.side == 0 and u.faction == 1 and not u.is_armed_ranged and "isChief" not in u.flags
+        ]
+        vips = [
+            u for u in b.actors
+            if u.alive and u.side == 0 and u.faction == 1 and (u.is_armed_ranged or "isChief" in u.flags)
+        ]
+        best_tile = -1
+        best_score = -1.0
+        for e in enemies:
+            off_thr = self._unit_offense_threat(e) + (0.75 if "racial.champion" in e.effects else 0.0)
+            clump = sum(1 for fe in enemies if fe.uid != e.uid and b.tile_dist(e.tile, fe.tile) <= 2) * 0.40
+            pressure = 0.0
+            min_fb_d = 99
+            for fb in front_bros:
+                d = b.tile_dist(e.tile, fb.tile)
+                if d < min_fb_d:
+                    min_fb_d = d
+                if d <= 2:
+                    bz = b.zoc_count_at(fb.tile, 0)
+                    pressure += 1.2 + max(0, bz - 1) * 1.25 + (1.0 - fb.hp_pct) * 2.0
+            min_vip_d = min((b.tile_dist(e.tile, vp.tile) for vp in vips), default=99)
+            if min_vip_d <= 5:
+                pressure += (6 - min_vip_d) * 1.5
+            d_orig = b.tile_dist(origin_tile, e.tile)
+            eff_d = min(min_fb_d, max(1, d_orig - 2))
+            # Continuous inverse-distance decay so distant map-edge enemies (d=11) never outweigh the active spearhead at d=2..5!
+            prox_mult = 6.0 / (2.5 + eff_d * 1.05)
+            sc = (off_thr * 1.5 + clump + pressure) * prox_mult
+            if sc > best_score:
+                best_score = sc
+                best_tile = e.tile
+        return best_tile, best_score
+
     def _pick_best_summon_tile(self, b: HeadlessBattle, caster: ActorState, enemies: List[ActorState], max_range: int, aggressive: bool) -> int:
         best_t = -1
         best_sc = -9999.0
         c_dist = min(b.tile_dist(caster.tile, e.tile) for e in enemies)
+        use_hot = self.p.get("summon_hotspot_screen", 0.0) >= 0.5
+        hot_tile, _ = self._compute_frontline_threat_hotspot(b, caster.tile, enemies) if use_hot else (-1, 0.0)
+        orig_hot_d = b.tile_dist(caster.tile, hot_tile) if hot_tile >= 0 else c_dist
+        engaged_any = any(u.alive and u.side == 0 and u.faction == 1 and b.zoc_count_at(u.tile, 0) > 0 for u in b.actors)
+
         for t in range(b.n_tiles):
             if b.occ_actor[t] >= 0 or b.static_blocked[t] == 1:
                 continue
@@ -2079,10 +2286,43 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
             if dc < 1 or dc > max_range or abs(b.levels[t] - b.levels[caster.tile]) > 1:
                 continue
             ed = min(b.tile_dist(t, e.tile) for e in enemies)
-            between_bonus = 6.0 if ed < c_dist else 0.0
-            sc = -ed * (12.0 if aggressive else 6.0) + between_bonus + b.levels[t] * 3.0
-            if ed == 1 and aggressive:
-                sc += 18.0
+            zones = b.zoc_count_at(t, 0)
+            if use_hot and hot_tile >= 0:
+                t_hot_d = b.tile_dist(t, hot_tile)
+                hot_gain = orig_hot_d - t_hot_d
+                # Check unblocked forward lane from `t` toward `hot_tile` so `7-AP` Zombie / Lich never spawns boxed in behind brothers!
+                open_fwd = (t_hot_d <= 1) or any(
+                    b.neighbors[t, d2] >= 0
+                    and b.occ_actor[b.neighbors[t, d2]] < 0
+                    and b.static_blocked[b.neighbors[t, d2]] == 0
+                    and abs(b.levels[b.neighbors[t, d2]] - b.levels[t]) <= 1
+                    and b.tile_dist(b.neighbors[t, d2], hot_tile) < t_hot_d
+                    for d2 in range(6)
+                )
+                # Bounded in `[3.4, 6.8]` (matching `A.Actions` calibration!) while strongly ranking forward-toward-hotspot + unblocked lane hexes first!
+                sc = (
+                    4.85
+                    + hot_gain * 1.25
+                    + (0.65 if open_fwd else -0.25)
+                    + (0.55 if ed < c_dist else -0.20)
+                    + (0.85 if (ed == 1 and aggressive and zones <= 2) else 0.0)
+                    + 0.13 * (int(b.levels[t]) - int(b.levels[caster.tile]))
+                    - (0.32 if b.bad_terrain[t] else 0.0)
+                    - 0.45 * max(0, zones - 1)
+                )
+            else:
+                # Gen 57 Squirrel `screen(c,s,t)`: `formationPenalty` before `CompanyContact` + weak `1.4 / ed`
+                form_pen = (1.65 if ed < c_dist else 0.18) if not engaged_any else 0.0
+                cover_b = 1.8 if ed < c_dist else 0.0
+                sc = (
+                    4.7
+                    - form_pen
+                    + cover_b
+                    + (1.4 / max(1.0, float(ed)))
+                    + 0.13 * (int(b.levels[t]) - int(b.levels[caster.tile]))
+                    - (0.32 if b.bad_terrain[t] else 0.0)
+                    - 0.45 * max(0, zones - 1)
+                )
             if sc > best_sc:
                 best_sc = sc
                 best_t = t

@@ -91,15 +91,18 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
 
                 local allyIsFragile = ally.isArmedWithRangedWeapon() || ally.getSkills().hasSkill("actives.bgp_necro_raise")
                     || ally.getSkills().hasSkill("actives.raise_undead");
+                local allyReach2 = !::BGP.hasShield(ally) && ally.getIdealRange() >= 2;
                 local allyIsSummon = ally.getFaction() == ::Const.Faction.PlayerAnimals;
 
-                // Priority 2: Peel for a fragile/ranged or critically wounded brother.
-                if (!allyIsSummon && (allyIsFragile || allyHP < 0.55) && myZone < allyZone && myHP >= allyHP + 0.10)
+                // Priority 2: Peel for a fragile/ranged, 2-tile Polearm (`allyReach2`), or critically wounded brother.
+                if (!allyIsSummon && (allyIsFragile || allyReach2 || allyHP < 0.55)
+                    && (allyReach2 ? myZone == 0 : myZone < allyZone)
+                    && myHP >= ((allyIsFragile || allyReach2) ? 0.45 : allyHP + 0.10))
                 {
-                    score = (allyIsFragile ? 980.0 : 880.0) + (1.0 - allyHP) * 260.0 + (allyZone - myZone) * 80.0;
+                    score = (allyIsFragile ? 980.0 : (allyReach2 ? 940.0 : 880.0)) + (1.0 - allyHP) * 260.0 + (allyZone - myZone) * 80.0;
                 }
-                // Priority 3: Breakthrough past a blocking summon (or non-shield ally) when Lich King is out of melee.
-                else if (myZone == 0 && (allyIsSummon || (!::BGP.hasShield(ally) && myHP >= allyHP)))
+                // Priority 3: Breakthrough past a blocking disposable summon ONLY (never pull healthy 1-tile player DPS out of melee!).
+                else if (myZone == 0 && allyIsSummon)
                 {
                     local preyAdj = false;
                     local hvtAdj = false;

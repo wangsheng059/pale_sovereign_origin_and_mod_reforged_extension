@@ -190,15 +190,22 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return 500.0;
         }
 
-        // 2b. Player brother Rotation rescue (Gen 39 Regime-aware):
-        //   - PRESSURE: Shieldbearers willingly sacrifice-swap even down to 25% HP to pull Mentor or core unshielded DPS out of lethal danger!
-        //   - FAVORABLE / EVEN: healthy frontliners (>= 70% HP) also swap-rescue wounded Shieldbearers (<= 42% HP in 2+ ZoC) to minimize casualties!
+        // 2b. Player brother Role-Safe Rotation & Proactive Polearm Extraction (Gen 58):
+        //   - Supports both `actives.rotation` and Reforged `actives.rf_dynamic_duo_shuffle`.
+        //   - NEVER puts a 2-tile Polearm, Ranged, or Caster into enemy ZoC (`myZone > 0`), and NEVER lets a Reach-2/Ranged/Caster
+        //     rotate itself into ZoC (except healthy Reach-2 emergency rescue of Mentor onto `myZone == 0`).
+        //   - Proactively extracts a 2-tile Polearm or Ranged brother trapped in `allyZone >= 1` onto `myZone == 0` via an adjacent Shieldbearer!
         local rot = _entity.getSkills().getSkillByID("actives.rotation");
+        if (rot == null || rot.isHidden() || !rot.isUsable() || !rot.isAffordable())
+            rot = _entity.getSkills().getSkillByID("actives.rf_dynamic_duo_shuffle");
         local minRotHP = (isShield && info.IsPressure) ? 0.25 : 0.40;
         if (rot != null && !rot.isHidden() && rot.isUsable() && rot.isAffordable()
             && _entity.getHitpointsPct() >= minRotHP && !_entity.getCurrentProperties().IsRooted)
         {
             local myZone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+            local myHP = _entity.getHitpointsPct();
+            local selfReach2 = !isShield && _entity.getIdealRange() >= 2;
+            local myHasSW = _entity.getSkills().hasSkill("effects.shieldwall");
             local bestRotTile = null;
             local bestRotScore = 0.0;
             for (local d = 0; d < 6; ++d)
@@ -206,21 +213,45 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (!myTile.hasNextTile(d)) continue;
                 local nt = myTile.getNextTile(d);
                 if (!nt.IsOccupiedByActor || !rot.isUsableOn(nt)) continue;
+                if (this.hasNegativeTileEffect(nt, _entity)) continue;
                 local ally = nt.getEntity();
                 if (ally == null || ::MSU.isNull(ally) || !ally.isAlive() || ally.isDying() || !ally.isAlliedWith(_entity)) continue;
                 if (ally.getFaction() != ::Const.Faction.Player) continue;
                 local allyZone = nt.getZoneOfControlCountOtherThan(ally.getAlliedFactions());
                 local allyHP = ally.getHitpointsPct();
                 local isMentor = F.isCasterRole(ally);
-                local fragile = isMentor || F.isRangedRole(ally);
-                local tankSwapDying = isShield && _entity.getHitpointsPct() >= (info.IsPressure ? 0.30 : 0.65) && myZone <= 1
-                    && !::BGP.hasShield(ally) && allyZone >= 1 && allyZone >= myZone && allyHP <= (info.IsPressure ? 0.55 : 0.45);
-                local favSaveTank = !info.IsPressure && ::BGP.hasShield(ally) && allyHP <= 0.42 && allyZone >= 2
-                    && _entity.getHitpointsPct() >= 0.72 && myZone <= 1;
-                if (allyZone <= myZone && !tankSwapDying && !favSaveTank) continue;
-                if (isMentor || tankSwapDying || favSaveTank || (_entity.getHitpointsPct() >= 0.55 && (fragile || allyHP <= (info.IsFavorable ? 0.62 : 0.55))))
+                local allyIsRanged = F.isRangedRole(ally);
+                local allyReach2 = !::BGP.hasShield(ally) && ally.getIdealRange() >= 2;
+                local fragile = isMentor || allyIsRanged;
+                local allyWantsZeroZoC = fragile || allyReach2;
+
+                // Never cancel our own active Shieldwall unless rescuing Mentor from immediate ZoC onto 0-ZoC!
+                if (myHasSW && !(isMentor && allyZone >= 1 && myZone == 0))
+                    continue;
+                // Strictly require moving `ally` into a strictly safer tile (`myZone < allyZone`) — never swap 1-ZoC with 1-ZoC or pull Row-2 into ZoC!
+                if (myZone >= allyZone)
+                    continue;
+                // Target Role Safety: NEVER put a 2-tile Polearm, Ranged, or Caster into `myZone > 0` (except emergency Mentor ZoC reduction)!
+                if (allyWantsZeroZoC && myZone > 0 && !isMentor)
+                    continue;
+                // Self Role Safety: Ranged, Caster, and 2-tile Polearms never rotate themselves into `allyZone > 0`
+                // except a healthy Reach-2 brother (`>= 65%` HP) at `myZone == 0` rescuing Mentor!
+                if ((isRanged || isCaster || selfReach2) && !(selfReach2 && isMentor && myZone == 0 && myHP >= 0.65))
+                    continue;
+                // Do not pull an allied Shieldwall/Spearwall anchor out of position unless critically hurt (`< 38%` HP).
+                if ((ally.getSkills().hasSkill("effects.shieldwall") || ally.getSkills().hasSkill("effects.spearwall")) && allyHP >= 0.38)
+                    continue;
+
+                local proactivePoleExtract = isShield && myZone == 0 && myHP >= 0.50 && (allyReach2 || allyIsRanged) && allyZone >= 1;
+                local tankSwapDying = isShield && myHP >= (info.IsPressure ? 0.30 : 0.60) && myZone < allyZone
+                    && !::BGP.hasShield(ally) && allyZone >= 1 && allyHP <= (info.IsPressure ? 0.55 : 0.45);
+                local favSaveTank = !info.IsPressure && ::BGP.hasShield(ally) && allyHP <= 0.40 && allyZone >= 2
+                    && myHP >= 0.72 && myZone == 0;
+
+                if (isMentor || proactivePoleExtract || tankSwapDying || favSaveTank || (myHP >= 0.58 && allyHP <= (info.IsFavorable ? 0.58 : 0.50)))
                 {
-                    local s = (isMentor ? 1250.0 : (fragile ? 960.0 : 900.0)) + (1.0 - allyHP) * 180.0;
+                    local s = (isMentor ? 1250.0 : (fragile ? 980.0 : (proactivePoleExtract ? 945.0 : 900.0)))
+                        + (1.0 - allyHP) * 180.0 + (allyZone - myZone) * 35.0;
                     if (s > bestRotScore) { bestRotScore = s; bestRotTile = nt; }
                 }
             }

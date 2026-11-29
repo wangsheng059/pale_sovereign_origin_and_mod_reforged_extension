@@ -78,8 +78,8 @@ local function screen(c, s, t) {
     local distance = A.nearest(c.Enemies, t);
     if (distance == 99 && ::Time.getRound() > 2 && !S.isChief(c.Actor)) return 0;
     local zones = A.zone(c.Actor, t), formationPenalty = 0.0;
-    local coverBonus = 0.0;
-    if (S.Battle != null && !S.Battle.CompanyContact) {
+    local smartChief = ::Autopilot.conf("bgpSmartFrontline") && S.isChief(c.Actor);
+    if (!smartChief && S.Battle != null && !S.Battle.CompanyContact) {
         if (!("OpeningGroup" in c.Cache)) {
             local group = S.formationGroup(S.fieldBrothers());
             c.Cache.OpeningGroup <- group;
@@ -89,17 +89,49 @@ local function screen(c, s, t) {
             formationPenalty = ::Math.minf(2.5, 0.75 * S.formationLead(t, c.Cache.OpeningThreats)
                 + 0.18 * t.getDistanceTo(c.Cache.OpeningGroup.Anchor));
     }
-    // Prefer spawning summons/Lich directly between Mentor and approaching threats for immediate melee screen & ranged cover.
-    if (::Autopilot.conf("bgpSmartFrontline") && S.isChief(c.Actor) && distance < 99) {
+    // Gen 58: Deploy summons directly toward the Frontline Threat Hotspot (and with an unblocked forward lane!)
+    // while keeping Lich King (`unleash_companion`) screening between Mentor and approaching threats;
+    // bounded cleanly so `A.Actions` skill priority order (`Unleash > Summon > Possess > Infusion > Reforge > Raise`) stays intact!
+    if (smartChief && distance < 99) {
         local originDist = A.nearest(c.Enemies, c.Origin);
-        if (distance < originDist) coverBonus = 1.8;
         local crisis = mentorSummonCrisis(c);
+        if (!("ThreatHotspot" in c.Cache))
+            c.Cache.ThreatHotspot <- A.Frontline.computeFrontlineThreatHotspot(c.Origin, c.Enemies, S.fieldBrothers());
+        local hot = c.Cache.ThreatHotspot;
+        local hotGain = 0;
+        local openFwd = false;
+        if (hot.Tile != null) {
+            local tHotD = t.getDistanceTo(hot.Tile);
+            hotGain = hot.DistFromOrigin - tHotD;
+            if (tHotD <= 1) {
+                openFwd = true;
+            } else {
+                for (local dir = 0; dir < 6; ++dir) {
+                    if (!t.hasNextTile(dir)) continue;
+                    local nt = t.getNextTile(dir);
+                    if (nt.IsEmpty && ::Math.abs(nt.Level - t.Level) <= 1 && nt.getDistanceTo(hot.Tile) < tHotD) {
+                        openFwd = true;
+                        break;
+                    }
+                }
+            }
+        }
+        local isCompanion = (s.getID() == "actives.unleash_companion");
+        local isZombie = (s.getID() == "actives.pale_summon_zombie");
+        local hotBonus = isCompanion
+            ? ((distance < originDist ? 1.55 : -0.25) + hotGain * 0.70 + (openFwd ? 0.45 : -0.15))
+            : (hotGain * 1.25 + (openFwd ? 0.65 : -0.25) + (distance < originDist ? 0.55 : -0.20)
+                + (isZombie && distance == 1 && zones <= 2 ? 0.85 : 0.0));
+        local crisisBonus = 0.0;
         if (crisis.MeleeTile != null && crisis.MeleeDist <= 4 && t.getDistanceTo(crisis.MeleeTile) < crisis.MeleeDist)
-            coverBonus += (crisis.MeleeCrisis ? 7.5 : 4.5);
+            crisisBonus += (crisis.MeleeCrisis ? 7.5 : 4.2);
         if (crisis.RangedNeedCover && crisis.ShooterTile != null && t.getDistanceTo(crisis.ShooterTile) < crisis.ShooterDist)
-            coverBonus += 8.0;
+            crisisBonus += 8.0;
+        local baseVal = ::Math.maxf(3.2, ::Math.minf(6.9, 4.85 + hotBonus
+            + 0.13 * (t.Level - c.Origin.Level) - (t.IsBadTerrain ? 0.32 : 0.0) - 0.45 * ::Math.max(0, zones - 1)));
+        return baseVal + crisisBonus;
     }
-    return 4.7 - formationPenalty + coverBonus + (distance == 99 ? 0 : 1.4 / ::Math.maxf(1.0, distance))
+    return 4.7 - formationPenalty + (distance == 99 ? 0 : 1.4 / ::Math.maxf(1.0, distance))
         + 0.13 * (t.Level - c.Origin.Level) - (t.IsBadTerrain ? 0.32 : 0) - 0.45 * ::Math.max(0, zones - 1);
 }
 local function summon(c, s, t) {
