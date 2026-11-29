@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-Current source snapshot: early development release V1.4.0 (2026-11-28), Pale Sovereign 1.7.12 and Background Perks 1.6.17.
+Current source snapshot: early development release V1.4.0 (2026-11-29), Pale Sovereign 1.7.12 and Background Perks 1.6.17.
 
 A Battle Brothers mod collection built around the Pale Sovereign origin and extensions for Reforged. The origin follows a necromancer rebuilding a company with permanent undead, branching progression, original events, skills, artwork, and campaign mechanics.
 
@@ -11,7 +11,7 @@ A Battle Brothers mod collection built around the Pale Sovereign origin and exte
 - Choose between the Champion and Scourge paths, each with its own undead progression and resources. Permanent undead promotion is exclusive to the Champion path.
 - Recruit and develop permanent undead, with dedicated perks, traits, stories, and promotion branches.
 - Explore original events, ambitions, artwork, skills, and campaign mechanics, including an undead stronghold.
-- Use the bundled Autopilot improvements (through Gen 52) for dynamic visible-threat assessment, coordinated combat on a Vanilla + Reforged AI backbone, opening terrain positioning, and Pale Sovereign abilities.
+- Use the bundled Autopilot improvements (through Gen 57) for dynamic visible-threat assessment, coordinated combat on a Vanilla + Reforged AI backbone, asymmetric elevation & Reforged throwing/ranged physics, counterfactual skill EV, turn-order-aware tactical Wait, opening terrain positioning, and Pale Sovereign abilities.
 - Configure 22 built-in MSU module switches and 4 per-terrain world vision sliders to tune rules, UI helpers, and campaign mechanics.
 
 This repository contains the source and build tooling for four local bundles:
