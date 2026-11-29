@@ -89,11 +89,11 @@ local function screen(c, s, t) {
             formationPenalty = ::Math.minf(2.5, 0.75 * S.formationLead(t, c.Cache.OpeningThreats)
                 + 0.18 * t.getDistanceTo(c.Cache.OpeningGroup.Anchor));
     }
-    // Gen 58: Deploy summons directly toward the Frontline Threat Hotspot (and with an unblocked forward lane!)
-    // while keeping Lich King (`unleash_companion`) screening between Mentor and approaching threats;
-    // bounded cleanly so `A.Actions` skill priority order (`Unleash > Summon > Possess > Infusion > Reforge > Raise`) stays intact!
+    // Gen 60: Strictly rank Front-Row tiles FIRST (no flat ceiling clamp tying front & back-row tiles!)
+    // so Mentor ALWAYS deploys Lich King (`unleash_companion`) and summons into the Front Row toward the Threat Hotspot!
     if (smartChief && distance < 99) {
         local originDist = A.nearest(c.Enemies, c.Origin);
+        local fwdGain = originDist - distance;
         local crisis = mentorSummonCrisis(c);
         if (!("ThreatHotspot" in c.Cache))
             c.Cache.ThreatHotspot <- A.Frontline.computeFrontlineThreatHotspot(c.Origin, c.Enemies, S.fieldBrothers());
@@ -116,19 +116,16 @@ local function screen(c, s, t) {
                 }
             }
         }
-        local isCompanion = (s.getID() == "actives.unleash_companion");
         local isZombie = (s.getID() == "actives.pale_summon_zombie");
-        local hotBonus = isCompanion
-            ? ((distance < originDist ? 1.55 : -0.25) + hotGain * 0.70 + (openFwd ? 0.45 : -0.15))
-            : (hotGain * 1.25 + (openFwd ? 0.65 : -0.25) + (distance < originDist ? 0.55 : -0.20)
-                + (isZombie && distance == 1 && zones <= 2 ? 0.85 : 0.0));
+        local hotBonus = fwdGain * 1.65 + hotGain * 1.10 + (openFwd ? 0.55 : -0.25)
+            + (isZombie && distance == 1 && zones <= 2 ? 0.65 : 0.0);
         local crisisBonus = 0.0;
         if (crisis.MeleeTile != null && crisis.MeleeDist <= 4 && t.getDistanceTo(crisis.MeleeTile) < crisis.MeleeDist)
             crisisBonus += (crisis.MeleeCrisis ? 7.5 : 4.2);
         if (crisis.RangedNeedCover && crisis.ShooterTile != null && t.getDistanceTo(crisis.ShooterTile) < crisis.ShooterDist)
             crisisBonus += 8.0;
-        local baseVal = ::Math.maxf(3.2, ::Math.minf(6.9, 4.85 + hotBonus
-            + 0.13 * (t.Level - c.Origin.Level) - (t.IsBadTerrain ? 0.32 : 0.0) - 0.45 * ::Math.max(0, zones - 1)));
+        local baseVal = ::Math.maxf(2.6, 4.85 + hotBonus
+            + 0.13 * (t.Level - c.Origin.Level) - (t.IsBadTerrain ? 0.32 : 0.0) - 0.45 * ::Math.max(0, zones - 1));
         return baseVal + crisisBonus;
     }
     return 4.7 - formationPenalty + (distance == 99 ? 0 : 1.4 / ::Math.maxf(1.0, distance))

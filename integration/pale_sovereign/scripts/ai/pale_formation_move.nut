@@ -54,12 +54,12 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
                     ++enemyRanged;
             }
         }
-        // Under enemy pressure, disposable summons screen up to 1-2 hexes ahead of our brothers,
-        // while non-disposable Lich King holds Anchor cleanly without burning AP on lateral hotspot shuffling!
+        // Gen 60: Disposable summons screen 1-2 hexes ahead (`maxLead = 1..2`) to absorb arrows & opening swings,
+        // while Lich King (`!isDisposable`) tucks right behind the summon/Shieldbearer screen (`maxLead = 0`) until contact!
         local maxLead = 0;
         if (smart) {
             if (isDisposable) maxLead = enemyRanged >= 3 ? 2 : 1;
-            else maxLead = 1;
+            else maxLead = 0;
         }
         local lead = ::PaleSovereign.formationLead(origin, threats);
         if (lead <= maxLead && nearest <= 2 && origin.getDistanceTo(group.Anchor) <= 3 && (!smart || !isDisposable || lead >= 1))
@@ -71,7 +71,7 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
             seen[t.ID] <- true;
             local tLead = ::PaleSovereign.formationLead(t, threats);
             if (tLead > maxLead || !::PaleSovereign.isSafeChampionStep(this, actor, t, origin, 0)) continue;
-            local screenPref = (smart && isDisposable && maxLead > 0 && tLead >= 1) ? (-2.2 * tLead) : 0.0;
+            local screenPref = (smart && isDisposable && maxLead > 0 && tLead >= 1) ? (-2.4 * tLead) : 0.0;
             candidates.push({ Tile = t, Cost = origin.getDistanceTo(t) + 0.75 * t.getDistanceTo(group.Anchor) + screenPref });
         }
         candidates.sort(@(a, b) a.Cost != b.Cost ? a.Cost <=> b.Cost : a.Tile.ID <=> b.Tile.ID);
@@ -135,6 +135,16 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
             return 0;
         }
         local group = S.formationGroup(brothers), threats = S.formationThreats(this.getAgent(), group);
+        // Gen 60: Once CompanyContact is active and visible enemies are within 6 hexes of Lich King, yield 1-step PaleFormation
+        // to Vanilla `ai_engage_melee` so 12/16-AP Lich King sprints multiple hexes into melee and attacks in the SAME turn!
+        if (S.Battle.CompanyContact && ::Autopilot.conf("bgpSmartFrontline") && S.isChampionAI(actor) && threats.len() > 0) {
+            local minThreatD = 99;
+            foreach (th in threats) minThreatD = ::Math.min(minThreatD, actor.getTile().getDistanceTo(th.Tile));
+            if (minThreatD <= 6) {
+                this.m.Joined = true;
+                return 0;
+            }
+        }
         if (this.m.VisitedRound != ::Time.getRound() || this.m.VisitedTiles == null) {
             this.m.VisitedRound = ::Time.getRound();
             this.m.VisitedTiles = {};

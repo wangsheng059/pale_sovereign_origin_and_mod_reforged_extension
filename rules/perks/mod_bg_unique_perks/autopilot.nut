@@ -2719,7 +2719,8 @@ local F = A.Frontline <- {
         // Anti-stall & endgame overrides: push hills if enemies camped for >=2 rounds, stall broke, enemy out-shoots us
         // (enemies with ranged superiority on a hill will NEVER walk down — standing at the foot with 8 AP eats free volleys!),
         // or cleaning up <=3 holdouts.
-        if (_info.HillCampStall || _info.StallBroken || ::Time.getRound() >= 10
+        if (_info.HillCampStall || _info.StallBroken || _info.IsCrushing
+            || (_info.IsFavorable && _info.ActiveEnemies <= 5) || ::Time.getRound() >= 9
             || _info.EnemyProjectileRanged > _info.PlayerRanged + 2.0
             || _info.ActiveEnemies <= 3 || ::Tactical.Entities.isEnemyRetreating())
             return emptyRes;
@@ -3050,7 +3051,8 @@ local F = A.Frontline <- {
     // retaining Shieldwall AP/Fatigue on Shieldbearers so uphill enemies descend off high ground instead of getting pinned with +10% elevation bonus!
     function findUphillBaitTile( _behavior, _actor, _info )
     {
-        if (_info == null || _info.HillCampStall || _info.StallBroken || ::Time.getRound() >= 10
+        if (_info == null || _info.HillCampStall || _info.StallBroken || _info.IsCrushing
+            || (_info.IsFavorable && _info.ActiveEnemies <= 5) || ::Time.getRound() >= 9
             || _info.EnemyProjectileRanged > _info.PlayerRanged + 2.0
             || _info.ActiveEnemies <= 3 || ::Tactical.Entities.isEnemyRetreating())
             return null;
@@ -5115,9 +5117,10 @@ local F = A.Frontline <- {
             local foeBreachChief = (chiefTile != null && ft.getDistanceTo(chiefTile) <= 2 && this.isDangerousMeleeEnemy(foe));
             // Always preserve Shieldwall AP/Fat in large battles except for emergency Mentor peels;
             // allow early low-tier single-elite intercepts (<10 enemies) to pin Marauders in snow.
-            local allowFullMove = (foeNearChief || (!largeBattle && foeElite >= 1.5)) && _actor.getHitpointsPct() >= (foeBreachChief ? 0.45 : 0.65);
-            local effAP = allowFullMove ? ::Math.max(moveAPBudget, ::Math.min(ap, foeBreachChief ? 7 : 6)) : moveAPBudget;
-            local maxTileCap = foeBreachChief ? 3 : 2;
+            local isCrushMove = (_info != null && ("IsCrushing" in _info) && _info.IsCrushing && _actor.getHitpointsPct() >= 0.50);
+            local allowFullMove = (isCrushMove || foeNearChief || (!largeBattle && foeElite >= 1.5)) && _actor.getHitpointsPct() >= (foeBreachChief ? 0.45 : (isCrushMove ? 0.50 : 0.65));
+            local effAP = allowFullMove ? ::Math.max(moveAPBudget, ::Math.min(ap, (foeBreachChief || isCrushMove) ? 7 : 6)) : moveAPBudget;
+            local maxTileCap = (foeBreachChief || isCrushMove) ? 3 : 2;
             local effSteps = ::Math.min(maxTileCap, ::Math.max(maxSteps, (effAP / 2).tointeger()));
             if (myTile.getDistanceTo(ft) > effSteps + 1)
                 continue;
@@ -5206,12 +5209,13 @@ local F = A.Frontline <- {
                 //   - PRESSURE: Shieldbearers willingly absorb 3-enemy blocks when adjacent to allies or plugging Mentor/squishy breaches!
                 //   - FAVORABLE: survival-first — avoid 3+ surrounds & non-SW dives, double adjacent Shieldwall phalanx synergy!
                 local isPres = (_info != null && ("IsPressure" in _info) && _info.IsPressure);
-                local isFav = (_info != null && ("IsFavorable" in _info) && _info.IsFavorable);
+                local isCrush = (_info != null && ("IsCrushing" in _info) && _info.IsCrushing);
+                local isFav = (_info != null && ("IsFavorable" in _info) && _info.IsFavorable && !isCrush);
                 if (adjEnemies >= 3 && (isFav ? !pinsChiefThreat : (adjAllies == 0 && !pinsChiefThreat)))
                     continue;
-                if (cost.Tiles >= 2 && adjAllies == 0 && adjEnemies >= 2 && !pinsChiefThreat)
+                if (cost.Tiles >= 2 && adjAllies == 0 && adjEnemies >= 2 && !pinsChiefThreat && !isCrush)
                     continue;
-                if (!canSWAfter && (isFav ? (!pinsChiefThreat && adjEnemies >= 1) : (adjEnemies >= 2 || (largeBattle && !pinsChiefThreat))))
+                if (!canSWAfter && !isCrush && (isFav ? (!pinsChiefThreat && adjEnemies >= 1) : (adjEnemies >= 2 || (largeBattle && !pinsChiefThreat))))
                     continue;
                 // High-ground discipline: never pin an uphill melee/polearm enemy from below when we can engage equal-level targets or lure them down!
                 if (!pinsChiefThreat)
@@ -6343,8 +6347,19 @@ local F = A.Frontline <- {
             return _score;
         if (::MSU.isNull(_actor) || ::MSU.isNull(_target) || _target.isAlliedWith(_actor))
             return _score;
-        if (!::Autopilot.isUnderAIControl(_actor) || !::Autopilot.conf("bgpSmartFrontline"))
+        if (!::Autopilot.conf("bgpSmartFrontline"))
             return _score;
+        local isChampPetFocus = false;
+        if (!::Autopilot.isUnderAIControl(_actor))
+        {
+            isChampPetFocus = ::BGP.Champion.isGuard(_actor);
+            if (!isChampPetFocus)
+            {
+                try { isChampPetFocus = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isChampionAI(_actor); } catch (e) {}
+            }
+            if (!isChampPetFocus)
+                return _score;
+        }
 
         local mult = 1.0;
         local hit = 50;
@@ -6427,7 +6442,7 @@ local F = A.Frontline <- {
                     else
                     {
                         if (fleeing)
-                            mult *= 0.08;
+                            mult *= 0.06;
                         else if (breaking && !(isLethal && _actor.getSkills().hasSkill("perk.berserk")))
                             mult *= 0.42;
                     }
@@ -6490,6 +6505,31 @@ local F = A.Frontline <- {
             try { isPhase2 = _actor.isWaitActionSpent(); } catch (e) {}
             if (isPhase2 && (adjAllies >= 2 || hpPct <= 0.65 || (_target.getArmorMax(::Const.BodyPart.Body) > 30 && bodyArmor <= 25)))
                 mult *= 1.12;
+        }
+
+        // 2b. Gen 60: Prey mark focus for Lich King / undead allies (+38%), and pure routing cleanup when 0 active enemies remain!
+        if (!fleeing && _target.getSkills().hasSkill("effects.pale_prey")
+            && (_actor.getFlags().has("undead") || _actor.getFaction() == ::Const.Faction.PlayerAnimals))
+            mult *= 1.38;
+        else if (fleeing)
+        {
+            local anyActiveLeft = false;
+            foreach (fi, list in ::Tactical.Entities.getAllInstances())
+            {
+                if (list.len() == 0 || fi == _actor.getFaction() || _actor.isAlliedWith(fi)) continue;
+                foreach (fe in list)
+                {
+                    if (fe != null && !::MSU.isNull(fe) && fe.isAlive() && !fe.isDying() && fe.isPlacedOnMap()
+                        && fe.getMoraleState() != ::Const.MoraleState.Fleeing)
+                    {
+                        anyActiveLeft = true;
+                        break;
+                    }
+                }
+                if (anyActiveLeft) break;
+            }
+            if (!anyActiveLeft)
+                mult *= 1.45;
         }
 
         // 3. Priority targets evaluated dynamically from live unit capability profile (equipped + bag weapons, perks, skills, aura, EHP).
@@ -6704,7 +6744,7 @@ local F = A.Frontline <- {
             if (tSkills.hasSkill("effects.riposte"))
                 mult *= 0.48;
             if (tSkills.hasSkill("effects.shieldwall") && _skill.getID() != "actives.split_shield" && hit < 60)
-                mult *= 0.48;
+                mult *= 0.46;
             // Relative hit-chance targeting via engine getHitchance (already fuses our MSk - foe.MDef + real-time surround bonus + height):
             // low-hit brothers pivot away from turtle walls, while high-MSk/surrounding attackers smash right through!
             local sid = _skill.getID();
@@ -11002,20 +11042,19 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             weights[::Const.AI.Behavior.ID.Protect] = 0.0;
         if (::Const.AI.Behavior.ID.Protect < _agent.m.Properties.BehaviorMult.len())
             _agent.m.Properties.BehaviorMult[::Const.AI.Behavior.ID.Protect] = 0.0;
-        _agent.m.Properties.EngageFlankingMult = 2.25;
+        _agent.m.Properties.EngageFlankingMult = 1.95;
         _agent.m.Properties.OverallFormationMult = 0.85;
         _agent.m.Properties.EngageTargetMultipleOpponentsMult = 1.25;
     }
 
-    // 2. Gen 55 Ranged Friendly-Fire & Bullseye/TTR Algebra Calibration:
-    // - `perk.rf_through_the_ranks` (0% friendly fire): `0.45`
+    // 2. Gen 55/60 Ranged Friendly-Fire & Bullseye/TTR Algebra Calibration:
+    // - `perk.rf_through_the_ranks` (0% friendly fire): `0.42`
     // - `perk.bullseye` (Bowman `p16` reduced cover penalty): `0.40`
-    // - Un-aimed Crossbow / other without TTR/Bullseye: `-0.15` (prevents raw un-aimed Heavy Crossbow friendly fire;
-    //   when `effects.rf_take_aim` is active, `ai_attack_bow` temporarily lifts this to `1.0` since Take Aim has 0% FF!)
+    // - Un-aimed Crossbow / other without TTR/Bullseye: `0.25`
     if (isRanged)
     {
         _agent.m.Properties.TargetPriorityHittingAlliesMult = skills.hasSkill("perk.rf_through_the_ranks")
-            ? 0.45
+            ? 0.42
             : (skills.hasSkill("perk.bullseye") ? 0.40 : 0.25);
         if (!skills.hasSkill("actives.footwork") && !skills.hasSkill("actives.rf_move_under_cover")
             && this.findBestBagMeleeWeapon(_actor) != null)

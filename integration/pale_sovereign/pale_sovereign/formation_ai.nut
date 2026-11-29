@@ -36,12 +36,22 @@ S.noteFormationContact <- function(actor, tile)
 {
     if (this.Battle == null || this.Battle.CompanyContact || tile == null || !actor.isAlive() || actor.isDying()) return;
     local player = ::Const.Faction.Player;
-    if (actor.getFaction() != player && actor.isAlliedWith(player)) return;
+    local isAlliedSummon = (actor.getFaction() == ::Const.Faction.PlayerAnimals && !this.isChampionAI(actor));
+    if (actor.getFaction() != player && actor.isAlliedWith(player) && !isAlliedSummon) return;
     local brothers = this.fieldBrothers();
-    if (actor.getFaction() == player) {
-        foreach (bro in brothers) if (bro.getID() == actor.getID()) {
-            local contact = this.enemyBesideBrother(bro, tile);
-            if (contact != null) this.markFormationContact(contact);
+    if (actor.getFaction() == player || isAlliedSummon) {
+        if (actor.getFaction() == player) {
+            foreach (bro in brothers) if (bro.getID() == actor.getID()) {
+                local contact = this.enemyBesideBrother(bro, tile);
+                if (contact != null) this.markFormationContact(contact);
+                return;
+            }
+        } else if (brothers.len() > 0) {
+            local group = this.formationGroup(brothers);
+            if (group.Anchor != null && tile.getDistanceTo(group.Anchor) <= 5) {
+                local contact = this.enemyBesideBrother(actor, tile);
+                if (contact != null) this.markFormationContact(contact);
+            }
             return;
         }
     } else if (actor.isAttackable()) {
@@ -50,6 +60,18 @@ S.noteFormationContact <- function(actor, tile)
             if (tile.getDistanceTo(at) == 1 && ::Math.abs(at.Level - tile.Level) <= 1) {
                 this.markFormationContact(tile);
                 return;
+            }
+        }
+        if (brothers.len() > 0) {
+            local group = this.formationGroup(brothers);
+            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
+                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || this.isChampionAI(u)) continue;
+                local ut = u.getTile();
+                if (group.Anchor != null && ut.getDistanceTo(group.Anchor) <= 5
+                    && tile.getDistanceTo(ut) == 1 && ::Math.abs(ut.Level - tile.Level) <= 1) {
+                    this.markFormationContact(tile);
+                    return;
+                }
             }
         }
     }
@@ -144,11 +166,52 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
         local actor = this.getActor();
         if (S.isFormationUndead(actor) && !S.Battle.CompanyContact && actor.isPlacedOnMap()
             && actor.getMoraleState() != ::Const.MoraleState.Fleeing && !::Tactical.State.isAutoRetreat()) {
-            foreach (bro in S.fieldBrothers()) {
+            local brothers = S.fieldBrothers();
+            foreach (bro in brothers) {
                 local contact = S.enemyBesideBrother(bro, bro.getTile());
                 if (contact != null) { S.markFormationContact(contact); break; }
             }
-            if (!S.Battle.CompanyContact && this.getBehavior(::Const.AI.Behavior.ID.PaleFormation) != null) {
+            if (!S.Battle.CompanyContact && brothers.len() > 0) {
+                local group = S.formationGroup(brothers);
+                foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
+                    if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || S.isChampionAI(u)) continue;
+                    if (group.Anchor != null && u.getTile().getDistanceTo(group.Anchor) <= 5) {
+                        local contact = S.enemyBesideBrother(u, u.getTile());
+                        if (contact != null) { S.markFormationContact(contact); break; }
+                    }
+                }
+            }
+            // Gen 60: If Lich King ALREADY has an enemy in same-turn step+strike reach while a weaker summon or Shieldbearer screens within 2 tiles,
+            // unlock Lich King immediately so Lich King attacks instead of standing passively!
+            local allowChampStrikeNow = false;
+            if (!S.Battle.CompanyContact && ::Autopilot.conf("bgpSmartFrontline") && S.isChampionAI(actor)) {
+                local F = ::BGP.Autopilot.Frontline;
+                local enemies = F.collectEnemies(actor, this);
+                local atk = F.cheapestMeleeSkill(actor);
+                if (atk != null) {
+                    local myT = actor.getTile();
+                    local maxStepTiles = ::Math.max(0, ((actor.getActionPoints() - atk.getActionPointCost()) / 2).tointeger());
+                    foreach (foe in enemies) {
+                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        local ft = foe.getTile();
+                        if (myT.getDistanceTo(ft) <= maxStepTiles + atk.getMaxRange()) {
+                            local hasScreen = false;
+                            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
+                                if (u != null && !::MSU.isNull(u) && u.isAlive() && u.isPlacedOnMap() && !S.isChampionAI(u) && u.getTile().getDistanceTo(ft) <= 2) {
+                                    hasScreen = true; break;
+                                }
+                            }
+                            if (!hasScreen) {
+                                foreach (bro in brothers) {
+                                    if (::BGP.hasShield(bro) && bro.getTile().getDistanceTo(ft) <= 2) { hasScreen = true; break; }
+                                }
+                            }
+                            if (hasScreen) { allowChampStrikeNow = true; break; }
+                        }
+                    }
+                }
+            }
+            if (!S.Battle.CompanyContact && !allowChampStrikeNow && this.getBehavior(::Const.AI.Behavior.ID.PaleFormation) != null) {
                 foreach (b in this.m.Behaviors) {
                     if (b.getScore() <= 0) continue;
                     switch (b.ClassName) {
@@ -181,40 +244,34 @@ S.Mod.hook("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q) {
                 return ::Const.AI.Behavior.Score.Zero;
             local hpPct = _entity.getHitpointsPct();
             local isChamp = S.isChampionAI(_entity);
-            local heavyAdj = F.hasHeavyMeleeAdjacent(_entity, enemies);
+            local activeE = 0;
+            foreach (e in enemies) if (e.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeE;
+            // Gen 60: Lich King NEVER raises 0-ZoC Shieldwall (which freezes movement instead of attacking!),
+            // and disposable Shield Skeletons skip Shieldwall in <= 3 enemy endgame cleanup so they swing twice!
             if (meleeAdj == 0) {
+                if (isChamp) return ::Const.AI.Behavior.Score.Zero;
+                if (activeE <= 3 && hpPct >= 0.50) return ::Const.AI.Behavior.Score.Zero;
                 local within2 = F.countDangerousMeleeWithin(_entity, enemies, 2);
                 if (within2 < 2) return ::Const.AI.Behavior.Score.Zero;
             } else {
-                // Turn-order discipline: if ZERO adjacent/reach enemies can attack before our next turn starts
-                // (e.g. they already acted this round and high-Initiative Lich King acts before them next round), skip Shieldwall and attack!
+                // Turn-order discipline: if ZERO adjacent/reach enemies can attack before our next turn starts, skip Shieldwall and attack!
                 if (F.hasThreatBeforeNextTurn(_entity, enemies).Count == 0)
+                    return ::Const.AI.Behavior.Score.Zero;
+                if (!isChamp && activeE <= 3 && hpPct >= 0.50)
+                    return ::Const.AI.Behavior.Score.Zero;
+            }
+            // Gen 60 Offense-First Lich King: while healthy (`>= 42%` HP, or `>= 32%` in endgame) and able to afford an adjacent melee attack,
+            // ALWAYS spend AP attacking enemies FIRST, raising Shieldwall ONLY with leftover AP after attacks are exhausted!
+            if (isChamp && meleeAdj >= 1 && hpPct >= (activeE <= 4 ? 0.32 : 0.42)) {
+                local atk = F.cheapestMeleeSkill(_entity);
+                if (atk != null && F.hasAdjacentTarget(_entity, atk, enemies) && _entity.getActionPoints() >= atk.getActionPointCost())
+                    return ::Const.AI.Behavior.Score.Zero;
+                if (activeE <= 3 && hpPct >= 0.50)
                     return ::Const.AI.Behavior.Score.Zero;
             }
             if (meleeAdj == 1) {
-                // Single melee enemy: keep Shieldwall up if reach-2 polearms threaten Lich King from dist 2, or wounded / heavy boss while hurt; otherwise swing twice!
-                local polearms2 = 0;
-                if (isChamp) {
-                    local mt = _entity.getTile();
-                    foreach (foe in enemies) {
-                        if (!F.isDangerousMeleeEnemy(foe) || foe.getIdealRange() < 2) continue;
-                        local ft = foe.getTile();
-                        if (mt.getDistanceTo(ft) == 2 && ::Math.abs(mt.Level - ft.Level) <= 1)
-                            ++polearms2;
-                    }
-                }
-                local need = isChamp ? (hpPct <= 0.55 || polearms2 >= 2 || (polearms2 >= 1 && hpPct <= 0.70) || (heavyAdj && hpPct <= 0.75)) : (hpPct <= 0.45);
+                local need = isChamp ? (hpPct <= 0.42) : (hpPct <= 0.45);
                 if (!need) return ::Const.AI.Behavior.Score.Zero;
-            } else if (isChamp && hpPct >= 0.65 && _entity.getActionPoints() >= 8) {
-                // Attack-first discipline for healthy 12/16-AP Lich King: swing down to 4-7 AP FIRST to kill threats (often dropping meleeAdj 2->1!),
-                // then raise Shieldwall at the end of the turn with remaining 4 AP if still surrounded!
-                local sw = _entity.getSkills().getSkillByID("actives.shieldwall");
-                local atk = F.cheapestMeleeSkill(_entity);
-                local availFat = _entity.getFatigueMax() - _entity.getFatigue();
-                if (sw != null && atk != null && F.hasAdjacentTarget(_entity, atk, enemies)
-                    && _entity.getActionPoints() >= atk.getActionPointCost() + sw.getActionPointCost()
-                    && availFat >= atk.getFatigueCost() + sw.getFatigueCost() + 10)
-                    return ::Const.AI.Behavior.Score.Zero;
             }
         }
         return __original(_entity);
