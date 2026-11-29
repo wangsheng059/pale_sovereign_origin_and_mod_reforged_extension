@@ -320,13 +320,43 @@
 	return { Mode = "spawn", Script = wrapper, Category = ::BGP.Necro.WrapperCategory[wrapper] };
 }
 
-// 1.6.5 尸体被复活后，取消它排好的自行复活（本 mod 的 resurrect 钩子；亡灵诅咒认 UC_Consumed）
+// 1.6.5 尸体被复活或引爆消耗后，取消它排好的自行复活（本 mod 的 resurrect 钩子；亡灵诅咒认 UC_Consumed）
 ::BGP.Necro.consumeCorpse <- function( _corpse )
 {
-	if (_corpse == null || !::BGP.Necro.isPendingResurrection(_corpse))
+	if (_corpse == null || typeof _corpse != "table")
 		return;
-	try { _corpse.BGP_Consumed <- true; } catch (e) {}
-	try { if ("UC_Consumed" in _corpse) _corpse.UC_Consumed = true; else _corpse.UC_Consumed <- true; } catch (e) {}
+	try { if ("BGP_Consumed" in _corpse) _corpse.BGP_Consumed = true; else _corpse.BGP_Consumed <- true; } catch (e) {}
+	if (::BGP.Necro.isPendingResurrection(_corpse))
+	{
+		try { if ("UC_Consumed" in _corpse) _corpse.UC_Consumed = true; else _corpse.UC_Consumed <- true; } catch (e) {}
+	}
+}
+
+// Defensive guard for `tactical_entity_manager.resurrect` / `onResurrect` (`IsCorpseSpawned` missing key when stacked-corpse `generateCorpse(null)` left `Tile == null` or corpse was overwritten)
+::BGP.Necro.isValidResurrectCorpse <- function( _info, _force = false )
+{
+	if (_info == null || typeof _info != "table")
+		return false;
+	if (("BGP_Consumed" in _info) && _info.BGP_Consumed)
+		return false;
+	if (("UC_Consumed" in _info) && _info.UC_Consumed)
+		return false;
+	if (!("Tile" in _info) || _info.Tile == null || ::MSU.isNull(_info.Tile))
+		return false;
+	try
+	{
+		if (!_info.Tile.IsCorpseSpawned)
+			return false;
+		if (!_info.Tile.Properties.has("Corpse"))
+			return false;
+		if (!_force && _info.Tile.Properties.get("Corpse") != _info)
+			return false;
+	}
+	catch (e)
+	{
+		return false;
+	}
+	return true;
 }
 
 ::BGP.Necro.removeCorpse <- function( _tile )
@@ -355,6 +385,8 @@
 	{
 		if (::BGP.Necro.hasBrokenPlayerCorpseItems(corpse))
 			return null;
+		if (!("Tile" in corpse) || corpse.Tile == null)
+			corpse.Tile = _tile;
 		corpse.Faction = ::Const.Faction.PlayerAnimals;
 		e = ::Tactical.Entities.onResurrect(corpse, true);
 		if (e == null)

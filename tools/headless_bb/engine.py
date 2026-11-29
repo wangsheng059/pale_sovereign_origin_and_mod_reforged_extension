@@ -1135,14 +1135,24 @@ class HeadlessBattle:
             if not sk.sw_rel and "effects.shieldwall" in target.effects:
                 to_hit += sh_b
 
-        # Ranged cover penalty (`RangedAttackBlockedChance = 0.75`, mitigated by Bullseye; note: Through the Ranks acts on astray ally hit!)
+        # Ranged cover penalty (`RangedAttackBlockedChance = 0.75`, mitigated by Bullseye; `effects.rf_take_aim` zeroes cover penalty on Crossbows!)
         if sk.is_ranged and dist > 1 and sk.max_r > 2:
-            blockers = get_ranged_blocked_actors(
-                u_tile, t_tile, attacker.uid, target.uid,
-                self.dist_mat, self.pos_x, self.pos_y, self.levels, self.occ_actor, self.grid_lookup
+            has_take_aim = "effects.rf_take_aim" in attacker.effects and attacker.main is not None and attacker.main.is_xbow
+            blockers = (
+                []
+                if has_take_aim
+                else get_ranged_blocked_actors(
+                    u_tile, t_tile, attacker.uid, target.uid,
+                    self.dist_mat, self.pos_x, self.pos_y, self.levels, self.occ_actor, self.grid_lookup
+                )
             )
+            if "perk.rf_target_practice" in attacker.perks and attacker.main is not None and attacker.main.is_bow:
+                if target.is_armed_ranged or len(blockers) == 0:
+                    to_hit += 10.0
             if len(blockers) > 0:
                 blk_mult = 0.44 if "perk.bullseye" in attacker.perks else 1.0
+                if dist == 2 and "perk.rf_nailed_it" in attacker.perks:
+                    blk_mult *= 0.50
                 block_chance = min(0.75, 0.75 * blk_mult)
                 to_hit = math.floor(to_hit * (1.0 - block_chance))
 
@@ -1397,15 +1407,18 @@ class HeadlessBattle:
                 elif sk.id in ("actives.quick_shot", "actives.aimed_shot"):
                     self.stats["e_bow"] += 1
 
-        # Ranged astray / cover diversion (skill.nut L1293-1303 + perk_rf_through_the_ranks.nut)
+        # Ranged astray / cover diversion (skill.nut L1293-1303 + perk_rf_through_the_ranks.nut + effects.rf_take_aim)
         astray = False
-        if allow_diversion and sk.is_ranged and self.tile_dist(attacker.tile, target.tile) > 1 and sk.max_r > 2:
+        used_take_aim = sk.is_ranged and "effects.rf_take_aim" in attacker.effects and attacker.main is not None and attacker.main.is_xbow
+        if allow_diversion and sk.is_ranged and not used_take_aim and self.tile_dist(attacker.tile, target.tile) > 1 and sk.max_r > 2:
             blockers = get_ranged_blocked_actors(
                 attacker.tile, target.tile, attacker.uid, target.uid,
                 self.dist_mat, self.pos_x, self.pos_y, self.levels, self.occ_actor, self.grid_lookup
             )
             if len(blockers) > 0:
                 blk_mult = 0.44 if "perk.bullseye" in attacker.perks else 1.0
+                if self.tile_dist(attacker.tile, target.tile) == 2 and "perk.rf_nailed_it" in attacker.perks:
+                    blk_mult *= 0.50
                 if self.rng.randint(1, 100) <= int(math.ceil(75.0 * blk_mult)):
                     astray = True
                     b_uid = int(blockers[self.rng.randint(0, len(blockers) - 1)])
@@ -1440,6 +1453,8 @@ class HeadlessBattle:
             is_hit = self.rng.randint(1, 100) <= to_hit
 
         if not is_hit:
+            if used_take_aim:
+                attacker.effects.discard("effects.rf_take_aim")
             if "perk.fast_adaption" in attacker.perks:
                 attacker.fast_adapt_stacks = min(4, attacker.fast_adapt_stacks + 1)
             if thorns_dmg > 0 and attacker.alive:
@@ -1454,6 +1469,8 @@ class HeadlessBattle:
             return False
 
         # Hit landed!
+        if used_take_aim:
+            attacker.effects.discard("effects.rf_take_aim")
         attacker.fast_adapt_stacks = 0
         if not sk.is_ranged:
             attacker.hit_enemies_reach.add(target.uid)
@@ -2781,6 +2798,7 @@ class HeadlessBattle:
                         break
 
                 if actor.alive and actor.is_turn_done:
+                    actor.effects.discard("effects.rf_take_aim")
                     if actor.disarm_turns > 0:
                         actor.disarm_turns -= 1
                     if actor.possessed_turns > 0:

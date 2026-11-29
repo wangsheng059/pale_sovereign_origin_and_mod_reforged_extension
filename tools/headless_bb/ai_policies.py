@@ -51,7 +51,8 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "cap_focus_weight": 0.35,
     "tank_shieldwall_deprio": 0.58,
     "sw_ev_threshold": 1.15,
-    "sw_include_wep_reach": 0.0,
+    "sw_free_leftover_ap": 0.0,
+    "ttr_blocked_mult": 0.90,
     "r1_even_wait": 1.0,
     "ranged_hold_fire_lane": 0.0,
     "polearm_step_hit_bonus": 1.22,
@@ -60,6 +61,11 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     # Outnumbered frontline sync, Pet Unleash, Champion & Scourge EV parameters
     "pet_allow_rear_flank": 0.0,
     "outnum_tank_sync": 0.0,
+    "xbow_take_aim": 0.0,
+    "focus_cracked_armor": 0.0,
+    "bow_bullseye_engaged": 0.0,
+    "champ_reserve_graft_corpse": 0.0,
+    "champ_endgame_melt": 0.0,
     "cshot_limit": 3.0,
     "cshot_min_cluster": 4.0,
     "curse_min_cluster": 4.0,
@@ -553,7 +559,7 @@ class VanillaReforgedPolicy:
                         # Avoid shooting directly into allied back without Through the Ranks if clean targets exist
                         ff_pen = 0.28
                     elif respect_through_ranks and has_ttr:
-                        ff_pen = 0.90
+                        ff_pen = getattr(self, "p", {}).get("ttr_blocked_mult", 0.90)
                     else:
                         ff_pen = 0.55
                 else:
@@ -1006,6 +1012,32 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         if target.prey_turns > 0 and ("undead" in actor.flags or "isChief" in actor.flags):
             base_v *= 1.45
 
+        # 4. Cracked-Armor Concentration, Weapon-to-Armor Matchup & Pre-emptive Turn Denial (`focus_cracked_armor`)
+        if self.p.get("focus_cracked_armor", 0.0) >= 0.5 and target.morale != MORALE_FLEEING:
+            # Concentrate fire on enemies whose body armor is stripped/cracked (`<= 55` from `> 50` max)
+            if target.body_armor_max > 50 and target.body_armor <= 55:
+                base_v *= 1.24
+            # Pre-emptive turn denial: bonus for killing or hitting an enemy BEFORE they act this round!
+            if not target.is_turn_done and target.ap >= 4 and not target.is_stunned:
+                base_v *= 1.22 if likely_kill else 1.08
+            # Weapon-to-armor synergy: Hammers/Maces/Crossbows crack heavy plate; Cleavers/Swords/Bows shred cracked/light armor!
+            if actor.main is not None and not likely_kill:
+                wt = actor.main.wep_types
+                if actor.main.is_bow:
+                    if target.body_armor <= 90:
+                        base_v *= 1.28
+                    elif target.body_armor >= 180:
+                        base_v *= 0.72
+                elif not actor.main.is_ranged:
+                    if "Hammer" in wt or "Mace" in wt:
+                        if target.body_armor >= 150:
+                            base_v *= 1.16
+                    elif "Cleaver" in wt or "Sword" in wt or "Spear" in wt:
+                        if target.body_armor <= 60:
+                            base_v *= 1.20
+                        elif target.body_armor >= 185:
+                            base_v *= 0.85
+
         return base_v
 
     # ------------------------------------------------------------------
@@ -1025,28 +1057,28 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         sw_gain = int(round(actor.off.mdef * (1.25 if actor.spec_shield else 1.0))) + adj_sw * 5
         inc_hp_saved = 0.0
         threat_cnt = 0
-        use_wep_reach = self.p["sw_include_wep_reach"] >= 0.5
+        free_leftover = self.p.get("sw_free_leftover_ap", 0.0) >= 0.5
 
         for e in b.actors:
             if not e.alive or e.side == actor.side or e.morale == MORALE_FLEEING or e.is_stunned:
                 continue
             d = b.tile_dist(actor.tile, e.tile)
             if e.is_armed_ranged:
-                if use_wep_reach and d <= 8 and b.zoc_count_at(e.tile, e.side) == 0:
+                if free_leftover and d <= 8 and b.zoc_count_at(e.tile, e.side) == 0:
                     e_sk = self._best_primary_attack_skill(e)
                     if e_sk is not None:
                         h0_i = b.calc_hitchance(e, actor, e_sk)
                         h1_i = max(5, h0_i - sw_gain)
                         ehp, earm = b.expected_damage_against(e, actor, e_sk)
                         hp_eq = ehp + earm * 0.25
-                        inc_hp_saved += max(0.0, ((h0_i - h1_i) / 100.0) * hp_eq * 0.28)
+                        inc_hp_saved += max(0.0, ((h0_i - h1_i) / 100.0) * hp_eq * 0.25)
                 continue
 
             if d <= max(1, e.ideal_range) + (1 if not e.is_turn_done else 0):
                 threat_cnt += 1
                 e_sk = self._best_primary_attack_skill(e)
                 if e_sk is not None:
-                    if use_wep_reach:
+                    if free_leftover:
                         h0_i = b.calc_hitchance(e, actor, e_sk)
                         h1_i = max(5, h0_i - sw_gain)
                         h0, h1 = h0_i / 100.0, h1_i / 100.0
@@ -1067,10 +1099,6 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         if threat_cnt == 0 and inc_hp_saved < 4.0:
             return False
 
-        # Gen 52 bug parity: when `sw_include_wep_reach == 0`, `hp_max >= 150` (`isHeavyShieldBruiser`, e.g. Lich King) demands huge `inc_hp_saved`!
-        if not use_wep_reach and actor.hp_max >= 150 and inc_hp_saved < 18.0:
-            return False
-
         # Estimate outgoing attack EV sacrificed by spending 4 AP on Shieldwall
         pri_sk = self._best_primary_attack_skill(actor)
         out_hp_ev = 0.0
@@ -1085,12 +1113,17 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                         ehp, earm = b.expected_damage_against(actor, e, pri_sk)
                         out_hp_ev = max(out_hp_ev, th * (ehp + earm * 0.25))
 
+        # Free leftover-AP Shieldwall (`!can_still_attack`, zero attack sacrifice!) for 0-Fatigue Undead / Lich King or ample-stamina tanks!
+        if free_leftover and not can_still_attack and threat_cnt >= 1 and ("undead" in actor.flags or actor.fat + sw.fat + 22 <= actor.fat_max):
+            if inc_hp_saved >= (3.5 if "undead" in actor.flags else 6.5):
+                return True
+
+        # Gen 52 heavy-bruiser guard when sacrificing an attack (`can_still_attack` or `sw_free_leftover_ap == 0`)
+        if actor.hp_max >= 150 and inc_hp_saved < 18.0:
+            return False
+
         surv_mult = 1.0 + max(0.0, (0.65 - actor.hp_pct) * 2.2)
-        if use_wep_reach and actor.ap == 4 and actor.tiles_moved_this_turn > 0 and my_zoc == 0 and threat_cnt >= 2:
-            return True
-        if use_wep_reach and not can_still_attack and threat_cnt >= 1 and ("undead" in actor.flags or actor.fat + sw.fat + 12 <= actor.fat_max):
-            return inc_hp_saved >= 3.0
-        return (inc_hp_saved * surv_mult) >= max(5.0 if use_wep_reach else 7.5, out_hp_ev * self.p["sw_ev_threshold"])
+        return (inc_hp_saved * surv_mult) >= max(7.5, out_hp_ev * self.p["sw_ev_threshold"])
 
     # ------------------------------------------------------------------
     # Smart Companion Pet Unleash & Scourge Corpse Shot
@@ -1119,7 +1152,9 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
             (b.round <= 1 and ((my_zoc >= 3 and (not actor.has_shield or actor.hp_pct <= 0.60)) or (my_zoc >= 1 and actor.hp_pct <= 0.50)))
             or (b.round >= 2 and ((my_zoc >= 3) or (my_zoc >= 2 and (not actor.has_shield or actor.hp_pct <= 0.60)) or (my_zoc >= 1 and actor.hp_pct <= 0.50)))
         )
-        surround_need = (not emergency) and b.round >= 2 and (my_zoc >= 1 or (allow_rear and engaged_bros >= 2 and min(b.tile_dist(actor.tile, e.tile) for e in enemies) <= 2))
+        # Exact parity with `autopilot.nut:7604`: `surround_need` requires owner already in melee (`my_zoc >= 1`) & frontline engaged;
+        # `pet_allow_rear_flank` allows unleashing onto a safe rear/flank empty tile (`adj_foes == 0`, `adj_allies >= 1`) when front tiles are packed!
+        surround_need = (not emergency) and b.round >= 2 and my_zoc >= 1 and engaged_bros >= 1
         safe_cleanup = (fleeing_cnt >= 2 and fleeing_cnt >= len(active_enemies)) or (b.round >= 5 and 0 < len(active_enemies) <= 5 and engaged_bros >= 1)
 
         if not (emergency or surround_need or safe_cleanup):
@@ -1144,7 +1179,7 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                             adj_foes += 1
             if not emergency and adj_foes >= 3:
                 continue
-            if surround_need and not emergency and not allow_rear and adj_foes == 0:
+            if surround_need and not emergency and adj_foes == 0 and not (allow_rear and adj_allies >= 2):
                 continue
             min_ed = min(b.tile_dist(nb, e.tile) for e in enemies)
             sc = 20.0 + min(3, adj_allies) * 6.0 + (28.0 if adj_foes == 1 else (14.0 if adj_foes == 2 else -min_ed * 4.0))
@@ -1562,7 +1597,24 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                         best_score = sc
                         best_act = ("reforge", fr_sk, graft_ct, u)
 
-        # Action G: Raise Undead (`actives.bgp_necro_raise`, 2 AP / 8 Fat, range 6)
+        # Action G: Raise Undead (`actives.bgp_necro_raise`, 2 AP / 8 Fat, range 6..99)
+        reserve_graft = self.p.get("champ_reserve_graft_corpse", 0.0) >= 0.5
+        endgame_melt_on = self.p.get("champ_endgame_melt", 0.0) >= 0.5
+        lich_graft_corpse_set = set()
+        if (
+            reserve_graft
+            and "actives.bgp_necro_flesh_reforge" in actor.skills
+            and b.lich_uid >= 0
+            and b.actors[b.lich_uid].alive
+            and alive_undead >= 2
+        ):
+            lich_u = b.actors[b.lich_uid]
+            lich_needs_graft = ("effects.bgp_graft_bone" not in lich_u.effects) or (not lich_u.graft_tendon and "effects.bgp_graft_tendon" not in lich_u.effects)
+            if lich_needs_graft and b.tile_dist(actor.tile, lich_u.tile) <= 6:
+                adj_lich_corpses = [ct for ct in corpse_tiles if b.tile_dist(lich_u.tile, ct) <= 1]
+                if len(adj_lich_corpses) == 1:
+                    lich_graft_corpse_set.add(adj_lich_corpses[0])
+
         for r_id in ("actives.bgp_necro_raise", "actives.raise_undead"):
             r_sk = actor.skills.get(r_id)
             if r_sk is None or not corpse_tiles:
@@ -1570,8 +1622,10 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
             ok, _, _ = self._can_afford(b, actor, r_sk)
             if not ok:
                 continue
-            raise_rng = 9 if r_id == "actives.raise_undead" else 6
+            raise_rng = max(9, r_sk.max_r)
             for ct in corpse_tiles:
+                if ct in lich_graft_corpse_set:
+                    continue
                 if b.occ_actor[ct] >= 0 or b.static_blocked[ct] == 1 or b.tile_dist(actor.tile, ct) > raise_rng:
                     continue
                 ed = min(b.tile_dist(ct, e.tile) for e in active_enemies)
@@ -1582,12 +1636,21 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                     urg += 1.0
                 c_val = min(1.8, b.corpse_max_hp[ct] / 140.0 + b.corpse_armor[ct] / 600.0)
                 sc = (7.0 if ed <= 2 else (5.9 if ed <= 5 else 3.2)) + c_val * 1.6 + shutdown_b + screen_b + urg
-                if len(active_enemies) <= 2 and alive_undead >= 5 and screen_b == 0.0:
-                    sc *= 0.65
+                is_endgame_throttle = (
+                    (len(active_enemies) <= 3 or (len(active_enemies) <= 5 and b.round >= 11) or (b.round >= 17 and len(active_enemies) <= 6))
+                    if endgame_melt_on
+                    else (len(active_enemies) <= 2 or (len(active_enemies) <= 3 and b.round >= 14))
+                )
+                if is_endgame_throttle and alive_undead >= 4 and screen_b == 0.0:
+                    if endgame_melt_on and alive_undead >= 6 and shutdown_b == 0.0:
+                        continue
+                    sc *= 0.45 if endgame_melt_on else 0.65
                 if ce_sk is None and screen_b == 0.0 and b.lich_uid >= 0 and b.actors[b.lich_uid].alive:
                     lich = b.actors[b.lich_uid]
                     if lich.hp_pct <= 0.55 and (lich.possessed_turns == 0 or lich.infusion_turns == 0):
                         sc = min(sc, 12.6)
+                    elif reserve_graft and ("effects.bgp_graft_bone" not in lich.effects or not lich.graft_tendon) and b.tile_dist(lich.tile, ct) <= 1:
+                        sc = min(sc, 11.2)
                 if sc > best_score:
                     best_score = sc
                     best_act = ("raise", r_sk, ct, None)
@@ -1640,7 +1703,14 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                             val += 2.2
                     tot_w = val + lethal
                     if not (wk.scourge or b.oath == 2):
-                        cap_w = 13.35 if (lethal >= 9.0 and d <= 2) else (12.1 if lethal >= 9.0 else 10.6)
+                        is_eg_melt = (
+                            ((len(active_enemies) <= 3 or (len(active_enemies) <= 5 and b.round >= 11) or (b.round >= 17 and len(active_enemies) <= 6)) and alive_undead >= 4)
+                            if endgame_melt_on
+                            else ((len(active_enemies) <= 2 or (len(active_enemies) <= 3 and b.round >= 14)) and alive_undead >= 4)
+                        )
+                        if is_eg_melt:
+                            tot_w += 4.2 if endgame_melt_on else 3.5
+                        cap_w = 13.35 if (lethal >= 9.0 and d <= 2) else (13.05 if is_eg_melt else (12.1 if lethal >= 9.0 else 10.6))
                         tot_w = min(cap_w, tot_w)
                     else:
                         tot_w = min(13.4, tot_w)
@@ -1884,6 +1954,56 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                 actor.effects.add("effects.shieldwall")
                 b.stats["p_sw"] += 1
                 return True
+
+        # 8b. Crossbow `Take Aim` (`actives.rf_take_aim`: 2 AP + 3 AP Shoot + 4 AP Reload = 9 AP, zeroes cover penalty & friendly fire!)
+        if (
+            self.p.get("xbow_take_aim", 0.0) >= 0.5
+            and my_zoc == 0
+            and actor.ap >= 9
+            and actor.main is not None
+            and actor.main.is_xbow
+            and actor.main.is_loaded
+            and "actives.rf_take_aim" in actor.skills
+            and "effects.rf_take_aim" not in actor.effects
+        ):
+            ta_sk = actor.skills["actives.rf_take_aim"]
+            sh_sk = actor.skills.get("actives.shoot_bolt")
+            if sh_sk is not None and actor.fat + ta_sk.fat + sh_sk.fat + 24 <= actor.fat_max:
+                min_melee_near = min(
+                    (b.tile_dist(actor.tile, e.tile) for e in b.actors if e.alive and e.side != actor.side and not e.is_armed_ranged and e.morale != MORALE_FLEEING),
+                    default=99,
+                )
+                if min_melee_near > 2:
+                    has_clean_hvt = False
+                    has_blocked_hvt = False
+                    for e in b.actors:
+                        if not e.alive or e.side == actor.side or e.morale == MORALE_FLEEING:
+                            continue
+                        dist = b.tile_dist(actor.tile, e.tile)
+                        lvl_adv = max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile]))
+                        max_r = sh_sk.max_r + (1 if lvl_adv >= 1 else 0)
+                        if dist < 2 or dist > max_r:
+                            continue
+                        if not has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                            continue
+                        # Sniper discipline: only spend 25 Fat Take Aim on soft/ranged/banner/wounded HVTs (never full-plate >=170 armor tanks!)
+                        is_sniper_hvt = (
+                            e.is_armed_ranged
+                            or e.hp_pct <= 0.50
+                            or e.cls in ("standard_bearer", "rf_marshal")
+                            or (e.body_armor <= 145 and e.main is not None and e.main.is_2h and not e.has_shield)
+                        )
+                        if not is_sniper_hvt:
+                            continue
+                        blks = get_ranged_blocked_actors(actor.tile, e.tile, actor.uid, e.uid, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.occ_actor, b.grid_lookup)
+                        if len(blks) == 0:
+                            has_clean_hvt = True
+                        else:
+                            has_blocked_hvt = True
+                    if has_blocked_hvt and not has_clean_hvt:
+                        self._consume_skill_cost_and_ammo(b, actor, ta_sk)
+                        actor.effects.add("effects.rf_take_aim")
+                        return True
 
         # 9. Immediate Ranged or Melee Attack from current tile!
         if actor.is_armed_ranged:

@@ -258,54 +258,51 @@ def main():
         elif args.mode == "ablate":
             base_p = dict(DEFAULT_CROWN_PARAMS)
 
-            t0 = time.perf_counter()
-            base_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", base_p), chunksize=4))
-            print_summary_line(
-                "Gen52 Baseline (Train)",
-                summarize_results(base_rows, "mirror"),
-                summarize_results(base_rows, "champ"),
-                summarize_results(base_rows, "scourge"),
-                time.perf_counter() - t0,
-            )
-
-            ablations = [
-                ("+ON_sw_wep_reach", {"sw_include_wep_reach": 1.0}),
-                ("+ON_pet_rear_flank", {"pet_allow_rear_flank": 1.0}),
-                ("+ON_outnum_tank_sync", {"outnum_tank_sync": 1.0}),
-                ("+ON_ALL_3_ROUND1_FIXES", {"sw_include_wep_reach": 1.0, "pet_allow_rear_flank": 1.0, "outnum_tank_sync": 1.0}),
-                ("+cshot_clump_3", {"cshot_min_cluster": 3.0}),
-                ("+ce_high_4", {"ce_high_hits": 4.0}),
-                ("NO_r1_even_wait", {"r1_even_wait": 0.0}),
-                ("NO_zero_ff_aoe", {"zero_ff_aoe": 0.0}),
-                ("NO_remove_dps_protect", {"fix_remove_dps_protect": 0.0}),
-                ("NO_through_the_ranks", {"fix_through_the_ranks": 0.0}),
-                ("NO_bag_hybrid_parity", {"fix_bag_hybrid_parity": 0.0}),
-                ("NO_role_agent_props", {"fix_role_agent_props": 0.0}),
-                ("ON_ranged_hold_lane", {"ranged_hold_fire_lane": 1.0}),
-                ("Pure Vanilla Backbone", None),
-            ]
-            for name, override in ablations:
+            for split_lbl, split_keys in [("TRAIN (606..1010)", train_keys), ("HOLDOUT (101..505)", test_keys)]:
+                print(f"\n=== {split_lbl} ===", flush=True)
                 t0 = time.perf_counter()
-                if override is None:
-                    jobs = build_jobs(train_keys, args.rollouts, "vanilla", None)
-                else:
-                    p_mod = dict(base_p)
-                    p_mod.update(override)
-                    jobs = build_jobs(train_keys, args.rollouts, "crown", p_mod)
-                rows = list(pool.map(_run_single_job, jobs, chunksize=4))
+                base_rows = list(pool.map(_run_single_job, build_jobs(split_keys, args.rollouts, "crown", base_p), chunksize=4))
                 print_summary_line(
-                    name,
-                    summarize_results(rows, "mirror"),
-                    summarize_results(rows, "champ"),
-                    summarize_results(rows, "scourge"),
+                    "Gen52 Baseline",
+                    summarize_results(base_rows, "mirror"),
+                    summarize_results(base_rows, "champ"),
+                    summarize_results(base_rows, "scourge"),
                     time.perf_counter() - t0,
                 )
+
+                ablations = [
+                    ("+GEN54_CLEAN", {
+                        "outnum_tank_sync": 1.0,
+                        "xbow_take_aim": 1.0,
+                        "ce_high_hits": 4.0,
+                        "champ_endgame_melt": 1.0,
+                    }),
+                ]
+                for name, override in ablations:
+                    t0 = time.perf_counter()
+                    p_mod = dict(base_p)
+                    p_mod.update(override)
+                    jobs = build_jobs(split_keys, args.rollouts, "crown", p_mod)
+                    rows = list(pool.map(_run_single_job, jobs, chunksize=4))
+                    print_summary_line(
+                        name,
+                        summarize_results(rows, "mirror"),
+                        summarize_results(rows, "champ"),
+                        summarize_results(rows, "scourge"),
+                        time.perf_counter() - t0,
+                    )
 
         elif args.mode == "optimize":
             rng = random.Random(20261129)
             init_p = dict(DEFAULT_CROWN_PARAMS)
             best_p = dict(DEFAULT_CROWN_PARAMS)
-            best_p.update({"sw_include_wep_reach": 1.0, "pet_allow_rear_flank": 1.0, "outnum_tank_sync": 1.0})
+            best_p.update({
+                "sw_free_leftover_ap": 1.0,
+                "pet_allow_rear_flank": 1.0,
+                "outnum_tank_sync": 1.0,
+                "ttr_blocked_mult": 0.58,
+                "ce_high_hits": 4.0,
+            })
 
             t0 = time.perf_counter()
             init_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", init_p), chunksize=4))
@@ -320,7 +317,7 @@ def main():
             best_tr_chp = summarize_results(tr_rows, "champ")
             best_tr_scg = summarize_results(tr_rows, "scourge")
             best_obj = composite_objective(best_tr_mir, best_tr_chp, best_tr_scg)
-            print_summary_line("Iter 00 [R1Fix Train]", best_tr_mir, best_tr_chp, best_tr_scg, time.perf_counter() - t0)
+            print_summary_line("Iter 00 [Gen53Seed Tr]", best_tr_mir, best_tr_chp, best_tr_scg, time.perf_counter() - t0)
             if best_obj < composite_objective(init_mir, init_chp, init_scg):
                 best_p = dict(init_p)
                 best_tr_mir, best_tr_chp, best_tr_scg = init_mir, init_chp, init_scg
@@ -333,28 +330,23 @@ def main():
                 "squire_mult": (0.25, 0.60),
                 "cap_focus_weight": (0.15, 0.65),
                 "tank_shieldwall_deprio": (0.40, 0.80),
-                "sw_ev_threshold": (0.75, 1.45),
-                "sw_include_wep_reach": (0.0, 1.0),
+                "sw_ev_threshold": (0.85, 1.45),
+                "ttr_blocked_mult": (0.48, 0.80),
                 "pet_allow_rear_flank": (0.0, 1.0),
                 "outnum_tank_sync": (0.0, 1.0),
-                "r1_even_wait": (0.0, 1.0),
-                "ranged_hold_fire_lane": (0.0, 1.0),
                 "polearm_step_hit_bonus": (1.05, 1.45),
-                "flank_dps_mult": (1.20, 2.30),
+                "flank_dps_mult": (1.40, 2.40),
                 "dps_max_safe_zoc": (2.0, 3.0),
-                "cshot_min_cluster": (3.0, 5.0),
-                "curse_min_cluster": (3.0, 5.0),
+                "cshot_min_cluster": (3.0, 4.0),
+                "curse_min_cluster": (3.0, 4.0),
                 "ce_high_hits": (4.0, 5.0),
             }
 
             binary_keys = {
-                "sw_include_wep_reach",
                 "pet_allow_rear_flank",
                 "outnum_tank_sync",
-                "r1_even_wait",
-                "ranged_hold_fire_lane",
             }
-            int_keys = {"dps_max_safe_zoc": [2, 3], "cshot_min_cluster": [3, 4, 5], "curse_min_cluster": [3, 4, 5], "ce_high_hits": [4, 5]}
+            int_keys = {"dps_max_safe_zoc": [2, 3], "cshot_min_cluster": [3, 4], "curse_min_cluster": [3, 4], "ce_high_hits": [4, 5]}
 
             for it in range(1, args.iters + 1):
                 cand_p = dict(best_p)

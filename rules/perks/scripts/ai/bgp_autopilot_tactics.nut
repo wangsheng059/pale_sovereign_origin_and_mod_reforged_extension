@@ -90,6 +90,22 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
             foreach (tile in this.targets(c, action.Targets)) {
                 if (!this.validTarget(skill, tile)) continue;
                 local value = action.Score(c, skill, tile);
+                // Gen 54 Champion endgame Shield-Turtle melt: when <= 3 active enemies remain (or <= 5 from round 11+, or <= 6 from round 17+)
+                // and 4+ undead already pin them, lift non-Scourge `pale_weaken` above throttled Raise Dead so Mentor melts Shieldwall holdouts!
+                if (value > 0.0 && skill.getID() == "actives.pale_weaken" && ::Autopilot.conf("bgpSmartFrontline") && !("Scourge" in skill.m && skill.m.Scourge))
+                {
+                    local liveEn = 0;
+                    foreach (et in c.Enemies)
+                        if (et.getEntity().getMoraleState() != ::Const.MoraleState.Fleeing) ++liveEn;
+                    local aliveUd = 0;
+                    foreach (at in c.Allies)
+                    {
+                        local u = at.getEntity();
+                        if (u != null && u.getFaction() == ::Const.Faction.PlayerAnimals && u.getFlags().has("undead")) ++aliveUd;
+                    }
+                    if (aliveUd >= 4 && (liveEn <= 3 || (liveEn <= 5 && ::Time.getRound() >= 11) || (liveEn <= 6 && ::Time.getRound() >= 17)))
+                        value = ::Math.minf(13.0, value + 3.8);
+                }
                 if (value > best) {
                     this.m.Skill = skill;
                     this.m.TargetTile = tile;

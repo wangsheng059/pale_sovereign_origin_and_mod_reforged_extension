@@ -5,7 +5,8 @@
 {
 	q.resurrect = @(__original) function( _info, _delay = 0 )
 	{
-		if (_info != null && ("BGP_Consumed" in _info) && _info.BGP_Consumed)
+		// Guard against stacked-corpse `generateCorpse(null)` leaving `_info.Tile == null` or overwritten corpses (`IsCorpseSpawned` missing key at L814)
+		if (!::BGP.Necro.isValidResurrectCorpse(_info, false))
 			return null;
 		return __original(_info, _delay);
 	};
@@ -13,7 +14,7 @@
 	// 1.6.7 我方僵尸倒下后自己又爬起来时（不经过 markMinion），同样换成“恐惧”、决心 60
 	q.onResurrect = @(__original) function( _info, _force = false )
 	{
-		if (_info != null && ("BGP_Consumed" in _info) && _info.BGP_Consumed)
+		if (!::BGP.Necro.isValidResurrectCorpse(_info, _force))
 			return null;
 		local e = __original(_info, _force);
 		try

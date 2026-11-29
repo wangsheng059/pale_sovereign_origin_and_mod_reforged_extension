@@ -101,11 +101,18 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
     local score = (distance <= 2 ? 7.0 : distance <= 5 ? 5.9 : 3.2) + A.corpseValue(t) * 1.6 + shutdownBonus + backlineScreenBonus + urgencyBonus
         + (c.Engaged && c.Origin.getDistanceTo(t) <= 2 ? 0.9 : 0)
         - (pressure > 2 ? 0.65 : 0) - (c.Behavior.hasNegativeTileEffect(t, c.Actor) ? 1.1 : 0);
-    // Endgame cleanup discipline: when <= 2 active enemies remain (or <= 3 from round 14+), no enemy Necromancer is alive,
-    // and 5+ undead already swarm them, throttle redundant Raise Dead so Mentor finishes holdouts with armor-ignoring pale_weaken / buffs!
-    if (::Autopilot.conf("bgpSmartFrontline") && (liveEnemies <= 2 || (liveEnemies <= 3 && ::Time.getRound() >= 14))
-        && !enemyHasNecro && aliveUndead >= 5 && backlineScreenBonus == 0.0)
-        score *= 0.65;
+    // Gen 54.1 Endgame cleanup discipline: when <= 3 active enemies remain (or <= 5 from round 11+, or <= 6 from round 17+), no enemy Necromancer is alive,
+    // and undead already swarm them: once >= 6 undead are on the field (no backline/archer emergency), pause redundant Raise Dead (`return 0`)
+    // so `BGP_Tactics` yields to `EngageRanged` (stepping Mentor from dist 6-7 to dist 5) to melt Shieldwall holdouts with 100%-hit `pale_weaken`!
+    if (::Autopilot.conf("bgpSmartFrontline")
+        && (liveEnemies <= 3 || (liveEnemies <= 5 && ::Time.getRound() >= 11) || (liveEnemies <= 6 && ::Time.getRound() >= 17))
+        && !enemyHasNecro && backlineScreenBonus == 0.0)
+    {
+        if (aliveUndead >= 6 && shutdownBonus == 0.0 && (::Time.getRound() >= 12 || liveEnemies <= 3))
+            return 0;
+        if (aliveUndead >= 4)
+            score *= 0.45;
+    }
     // On Champion route, if Lich King / Eternal Guard is freshly revived or low-HP (<= 55%) and missing Possess or Infusion,
     // yield slightly below Possess (13.2) & emergency Infusion (13.1) so Mentor stabilizes Lich King first, then raises with remaining AP!
     if (::Autopilot.conf("bgpSmartFrontline") && backlineScreenBonus == 0.0
@@ -177,15 +184,15 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
                 ++aliveUndead;
         }
         local totalCorpses = c.Behavior.targets(c, "Corpses").len();
-        // Variant B tiered detonation thresholds:
-        // - >= 5 enemies: HIGH priority detonation (beats Raise Dead when undead screen >= 5 or plentiful corpses).
-        // - 4 enemies: DEMOTED moderate priority (yields to Raise Dead when frontline needs bodies; fires once screen is thick or corpses plentiful).
+        // Gen 53 tiered detonation thresholds (verified on 480-battle Train + Holdout Scourge suite):
+        // - >= 5 enemies OR >= 4 Cursed/armored/thick-screen enemies: HIGH priority detonation (unlocks Plains 4-man Noble clusters!).
+        // - Other 4-enemy clusters: moderate priority once undead frontline >= 6 or corpses plentiful.
         // - <= 3 enemies: HEAVILY DEMOTED (only fires on 2+ instant multi-kill or when nothing else useful is available).
-        local cursedCombo5 = (hits >= 5 && cursedHits >= 2 && (moraleVulnerableHits >= 2 || cursedHits >= 3)
+        local cursedCombo4 = (hits >= 4 && cursedHits >= 2 && (moraleVulnerableHits >= 2 || cursedHits >= 3)
             && (aliveUndead >= 5 || (aliveUndead >= 4 && (totalCorpses >= 4 || lethalCount >= 2))));
-        if (lethalCount == 0 && aliveUndead < 5 && totalCorpses <= 2 && !cursedCombo5)
+        if (lethalCount == 0 && aliveUndead < 5 && totalCorpses <= 2 && !cursedCombo4)
             return 0;
-        if (goblinHits == hits && !cursedCombo5 && (aliveUndead < 6 || (lethalCount < 2 && (hits < 5 || aliveUndead < 7))))
+        if (goblinHits == hits && !cursedCombo4 && (aliveUndead < 6 || (lethalCount < 2 && (hits < 5 || aliveUndead < 7))))
             value *= 0.50;
         if (moraleVulnerableHits == 0) {
             // Against pure-undead armies (Ancient Dead / Zombies), strictly preserve corpses for Raise Dead unless 5+ cursed clump or thick undead screen!
@@ -207,19 +214,16 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
             return 0;
         } else if (c.Engaged && aliveUndead < 6 && lethalCount == 0) {
             value = ::Math.minf(5.0, value * 0.40);
-        } else if (cursedCombo5) {
-            // High-value payoff for >= 5 enemy Cursed cluster detonation!
-            value += 4.8 + 0.60 * ::Math.min(5, cursedHits) + ::Math.minf(2.0, (hits - 5) * 0.85)
+        } else if (cursedCombo4) {
+            // High-value payoff for >= 4 enemy Cursed cluster detonation!
+            value += 4.5 + 0.60 * ::Math.min(5, cursedHits) + ::Math.minf(2.4, (hits - 4) * 0.85)
                 + (armoredHits >= 2 ? 0.9 : 0.0) + (moraleVulnerableHits >= 3 ? 0.8 : 0.0);
-        } else if (hits >= 5 && (aliveUndead >= 5 || totalCorpses >= 5) && (moraleVulnerableHits >= 2 || lethalCount >= 1 || cursedHits >= 2)) {
-            value += 4.0 + ::Math.minf(2.0, (hits - 5) * 0.80) + (armoredHits >= 2 ? 0.9 : 0.0)
+        } else if (hits >= 4 && (aliveUndead >= 5 || totalCorpses >= 4) && (moraleVulnerableHits >= 2 || lethalCount >= 1 || cursedHits >= 2)) {
+            value += 3.6 + ::Math.minf(2.4, (hits - 4) * 0.85) + (armoredHits >= 2 ? 0.9 : 0.0)
                 + (moraleVulnerableHits >= 3 ? 0.8 : 0.0) + (cursedHits >= 2 ? 1.5 : 0.0);
         } else if (hits == 4 && lethalCount < 2) {
-            // Demote 4-enemy non-multi-kill detonations below early Raise Dead (~9.5-12.5); allow when frontline is thick (>= 6) & cursed/plentiful.
-            local cap4 = (cursedHits >= 2 && aliveUndead >= 6 && (moraleVulnerableHits >= 2 || cursedHits >= 3))
-                ? 9.6
-                : (aliveUndead >= 7 && totalCorpses >= 4 ? 8.6 : 7.2);
-            value = ::Math.minf(cap4, value * (cursedHits >= 2 ? 0.78 : 0.65));
+            local cap4 = (aliveUndead >= 6 && totalCorpses >= 3) ? 9.2 : 7.6;
+            value = ::Math.minf(cap4, value * 0.72);
         } else if (hits <= 3 && lethalCount < 2) {
             // Heavily demote 2-3 enemy non-multi-kill detonations strictly below Raise Dead & Weaken!
             local cap3 = (hits == 3 && cursedHits >= 2 && aliveUndead >= 7 && totalCorpses >= 5) ? 5.0 : 3.6;
@@ -2959,7 +2963,7 @@ local F = A.Frontline <- {
             return null;
         }
 
-        // --- Mode 1: Round 1 Phase 1 Coordinated Opener Wait (`r1_even_wait = 1.0`) ---
+        // --- Mode 1: Round 1 Phase 1 Coordinated Opener Wait (`r1_even_wait = 1.0`) & Gen 53 Outnumbered R2 Tank-First Sync ---
         if (!isShield && !inZoC && rnd == 1 && _info.EngagedBrothers == 0 && _info.EnemyMiasmaPriests == 0)
         {
             local enemyDist2 = false;
@@ -2967,6 +2971,48 @@ local F = A.Frontline <- {
                 if (myTile.getDistanceTo(foe.getTile()) <= 2) { enemyDist2 = true; break; }
             if (!enemyDist2 && (_info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE"))
                 return { Reason = "wait_tank_opener", Score = 510.0, SuppressMove = true, SuppressAttack = false };
+        }
+        // Gen 54.1 (`outnum_tank_sync`): When outnumbered (<= 70% enemy headcount, e.g. 9v20) on Round 2 Phase 1 before our human frontline engages,
+        // unshielded 1-tile frontliners without a same-turn strike yield Phase 1 if an unacted Shieldbearer or Lich King stands within 4 tiles!
+        if (!isShield && _actor.getIdealRange() == 1 && !inZoC && rnd == 2 && _info.EngagedBrothers == 0 && _info.EnemyMiasmaPriests == 0
+            && _info.Brothers.len() <= _info.ActiveEnemies * 0.70)
+        {
+            local minFoeD = 99;
+            foreach (foe in _info.Enemies)
+            {
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local d = myTile.getDistanceTo(foe.getTile());
+                if (d < minFoeD) minFoeD = d;
+            }
+            if (minFoeD >= 3 && this.findSameTurnStrikePlan(_actor, _info.Enemies) == null)
+            {
+                local hasUnactedTank = (tb.Phase1ShieldAllies > 0);
+                if (!hasUnactedTank)
+                {
+                    foreach (ally in _info.Brothers)
+                    {
+                        if (ally.getID() != _actor.getID() && !ally.isTurnDone() && ::BGP.hasShield(ally) && myTile.getDistanceTo(ally.getTile()) <= 4)
+                        {
+                            hasUnactedTank = true;
+                            break;
+                        }
+                    }
+                }
+                if (!hasUnactedTank)
+                {
+                    foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+                    {
+                        if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying() && u.isPlacedOnMap() && !u.isTurnDone()
+                            && u.getHitpointsMax() >= 150 && myTile.getDistanceTo(u.getTile()) <= 4)
+                        {
+                            hasUnactedTank = true;
+                            break;
+                        }
+                    }
+                }
+                if (hasUnactedTank)
+                    return { Reason = "wait_outnum_tank_sync", Score = 508.0, SuppressMove = true, SuppressAttack = false };
+            }
         }
 
         // --- Mode 2: Uphill & Pure-Melee First-Strike Bait Wait ---
@@ -5595,7 +5641,13 @@ local F = A.Frontline <- {
                 || foe.ClassName == "rf_man_at_arms" || foe.ClassName == "noble_greatsword"
                 || foe.ClassName == "rf_skeleton_legatus" || foe.ClassName == "rf_skeleton_centurion";
             local isHighThreat = false;
-            if (highCost2H)
+            if (needUnequipMain && this.isRangedRole(_actor))
+            {
+                // Gen 54: Dedicated 2H Bow / Crossbow shooters must NOT drop their primary ranged weapon for 2-3 turns
+                // to throw routine nets at pinned frontline enemies; reserve strictly for personal d==1 ZoC or unengaged Mentor breach!
+                isHighThreat = inMyFace || (nearChief && unengaged);
+            }
+            else if (highCost2H)
             {
                 if (isGoblin)
                     isHighThreat = isChampion || inMyFace || nearChief;
@@ -5753,7 +5805,7 @@ local F = A.Frontline <- {
             local liveCnt = 0;
             foreach (e in decision.Info.Enemies)
                 if (e.getMoraleState() != ::Const.MoraleState.Fleeing) ++liveCnt;
-            local isEndgame = (liveCnt <= 2) || (liveCnt <= 3 && ::Time.getRound() >= 14);
+            local isEndgame = (liveCnt <= 3) || (liveCnt <= 5 && ::Time.getRound() >= 11) || (liveCnt <= 6 && ::Time.getRound() >= 17);
             if (_targetTile.ID != myTile.ID)
             {
                 local fl = _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline);
@@ -5844,14 +5896,18 @@ local F = A.Frontline <- {
                         return true;
                 }
             }
-            if (hasShotHere && myTile.Level >= 1 && !myTile.IsBadTerrain)
+            if (hasShotHere && !myTile.IsBadTerrain)
             {
-                if (_targetTile.Level < myTile.Level)
+                if (myTile.Level >= 1 && _targetTile.Level < myTile.Level)
                     return true;
+                // Gen 53: Preserve firing AP on ALL firm ground (including Level == 0 plains!), preventing Bow/Crossbow units
+                // from burning their entire turn walking sideways with Engage.Ranged when a valid target is already in range!
                 local cheapAP = this.findCheapestUsableRangedAP(_actor, decision.Info);
                 if (cheapAP != null)
                 {
-                    local minStepAP = myTile.getDistanceTo(_targetTile) * 2;
+                    local stepCost = 2;
+                    try { stepCost = ::Math.max(2, _actor.getActionPointCosts()[_targetTile.Type]); } catch (e) {}
+                    local minStepAP = myTile.getDistanceTo(_targetTile) * stepCost;
                     if (_actor.getActionPoints() - minStepAP < cheapAP)
                         return true;
                 }
@@ -6237,7 +6293,7 @@ local F = A.Frontline <- {
                 if (bodyArmor <= 90)
                     mult *= 1.35;
                 else if (bodyArmor >= 170)
-                    mult *= 0.48;
+                    mult *= 0.66;
             }
             else if (bodyArmor >= 220 && _target.isArmedWithShield())
             {
@@ -9340,6 +9396,57 @@ local F = A.Frontline <- {
             {
                 veto = true;
             }
+            // Gen 54.1 (`outnum_tank_sync`): On R1-R2 Phase 1 (`!_entity.isWaitActionSpent()`) when outnumbered and our brothers haven't engaged yet,
+            // prevent unshielded 1-tile melee without post-move attack AP from lunging ahead of our Shieldbearer / Lich King vanguard into <= 4-tile enemy charge range
+            // (never vetoing Phase 2 where slow Ini=4 tanks act AFTER faster melee!).
+            if (!veto && ::Time.getRound() <= 2 && !_entity.isWaitActionSpent() && info.EngagedBrothers == 0 && !::BGP.hasShield(_entity)
+                && !F.isRangedRole(_entity) && !F.isCasterRole(_entity) && _entity.getIdealRange() == 1
+                && stopTile.ID != myTile.ID && info.Brothers.len() <= info.ActiveEnemies * 0.70)
+            {
+                local reqAtkAP = effAtkAP != null ? effAtkAP : 4;
+                if (approxApAfter < reqAtkAP && !F.hasBacklineBreach(info))
+                {
+                    local tankFrontDist = 99;
+                    foreach (bro in info.Brothers)
+                    {
+                        if (!::BGP.hasShield(bro)) continue;
+                        local bt = bro.getTile();
+                        foreach (foe in info.Enemies)
+                        {
+                            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            local d = bt.getDistanceTo(foe.getTile());
+                            if (d < tankFrontDist) tankFrontDist = d;
+                        }
+                    }
+                    foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+                    {
+                        if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || u.getHitpointsMax() < 150) continue;
+                        local ut = u.getTile();
+                        foreach (foe in info.Enemies)
+                        {
+                            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            local d = ut.getDistanceTo(foe.getTile());
+                            if (d < tankFrontDist) tankFrontDist = d;
+                        }
+                    }
+                    if (tankFrontDist < 99)
+                    {
+                        local myCurDist = 99;
+                        local myStopDist = 99;
+                        foreach (foe in info.Enemies)
+                        {
+                            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            local ft = foe.getTile();
+                            local cd = myTile.getDistanceTo(ft);
+                            local sd = stopTile.getDistanceTo(ft);
+                            if (cd < myCurDist) myCurDist = cd;
+                            if (sd < myStopDist) myStopDist = sd;
+                        }
+                        if (myStopDist < myCurDist && myStopDist <= 4 && myStopDist < tankFrontDist)
+                            veto = true;
+                    }
+                }
+            }
             // High-ground discipline on `stopTile` (never step onto a low tile directly adjacent to an elevated melee enemy!).
             if (!veto && stopTile.ID != myTile.ID && !F.isRangedRole(_entity) && !F.isCasterRole(_entity))
             {
@@ -10302,10 +10409,16 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
         _agent.m.Properties.EngageTargetMultipleOpponentsMult = 1.25;
     }
 
-    // 2. Parity Fix: Shooters with `perk.rf_through_the_ranks` halve astray friendly-fire hitchance in Reforged -> lift `-0.8` FF paralysis!
+    // 2. Gen 54 Parity & Algebra Fix:
+    // Vanilla `ai_attack_bow` / `bad_queryBestRangedTarget` subtracts `(4/6) * (1 - TargetPriorityHittingAlliesMult)` PER adjacent ally!
+    // At `-0.15` (`-0.77` per ally) or `-0.8` (`-1.20` per ally), archers without `rf_through_the_ranks` (e.g. Bullseye bowmen)
+    // and hybrid javelin throwers get `score <= 0` and refuse to shoot ANY enemy engaged with our frontline/zombies!
+    // Calibrate `[0.15 .. 0.45]` so unblocked targets are strongly preferred while engaged targets remain shootable (melee AoEs are still 100% hard-gated at `AlliesHit == 0`).
     if (isRanged)
     {
-        _agent.m.Properties.TargetPriorityHittingAlliesMult = skills.hasSkill("perk.rf_through_the_ranks") ? 0.05 : -0.15;
+        _agent.m.Properties.TargetPriorityHittingAlliesMult = skills.hasSkill("perk.rf_through_the_ranks")
+            ? 0.45
+            : (skills.hasSkill("perk.bullseye") ? 0.40 : 0.25);
         if (!skills.hasSkill("actives.footwork") && !skills.hasSkill("actives.rf_move_under_cover")
             && this.findBestBagMeleeWeapon(_actor) != null)
         {

@@ -408,7 +408,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 2e. Crossbow Take Aim when safe to stand still and shoot.
+        // 2e. Gen 54 Sniper-Only Crossbow Take Aim (`2 AP + 3 AP Shoot + 4 AP Reload = 9 AP`, zeroes cover penalty & friendly fire):
+        // Keep `+ 24` stamina headroom so Arbalesters never stam-lock, and reserve strictly for obstructed soft/ranged/banner/wounded HVTs!
         if (isRanged && !inZoC && _entity.getActionPoints() >= 9 && !_entity.getSkills().hasSkill("effects.rf_take_aim")
             && F.nearestLiveBacklineThreatDist(_entity, info.Enemies) > 2)
         {
@@ -417,9 +418,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             local availFat = _entity.getFatigueMax() - _entity.getFatigue();
             if (takeAim != null && shoot != null && !takeAim.isHidden() && takeAim.isUsable() && takeAim.isAffordable()
                 && !shoot.isHidden() && shoot.isUsable() && shoot.isAffordable()
-                && availFat >= takeAim.getFatigueCost() + shoot.getFatigueCost() + 38)
+                && availFat >= takeAim.getFatigueCost() + shoot.getFatigueCost() + 24)
             {
-                local needAim = false;
+                local hasBlockedHVT = false;
+                local hasCleanHVT = false;
                 local maxRng = shoot.getMaxRange();
                 foreach (foe in info.Enemies)
                 {
@@ -427,27 +429,32 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local ft = foe.getTile();
                     local dist = myTile.getDistanceTo(ft);
                     if (dist < 2 || dist > maxRng || !shoot.isUsableOn(ft, myTile)) continue;
-                    // Check if at least one actor stands adjacent to target blocking line of fire (classic zombie-wall cover).
-                    local blocked = false;
-                    for (local d = 0; d < 6; ++d)
-                    {
-                        if (!ft.hasNextTile(d)) continue;
-                        local bt = ft.getNextTile(d);
-                        if (bt.IsOccupiedByActor && bt.getDistanceTo(myTile) < dist) { blocked = true; break; }
-                    }
-                    if (!blocked) continue;
                     local fs = foe.getSkills();
                     local isPriest = fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma");
-                    // Don't spend 25 fatigue sniping armored regular skeletons that take reduced ranged damage.
-                    if (foe.getFlags().has("skeleton") && !isPriest && foe.getArmor(::Const.BodyPart.Body) >= 120) continue;
+                    if (foe.getFlags().has("skeleton") && !isPriest) continue;
                     local foeProf = F.getUnitDynamicProfile(foe);
-                    local isHVT = isPriest || foe.isArmedWithRangedWeapon() || foeProf.HasProjectileRanged
-                        || foeProf.IsCaster || foeProf.IsCommandSupport || fs.hasSkill("racial.champion")
+                    local bArm = foe.getArmor(::Const.BodyPart.Body);
+                    local isSniperHVT = isPriest || foe.isArmedWithRangedWeapon() || foeProf.HasProjectileRanged
+                        || foeProf.IsCaster || foeProf.IsCommandSupport
                         || foe.ClassName == "rf_banshee" || foe.ClassName == "ghost"
-                        || F.isFragileHighThreat(foe, info) || foe.getHitpointsPct() <= 0.50;
-                    if (isHVT) { needAim = true; break; }
+                        || foe.getHitpointsPct() <= 0.50
+                        || (bArm <= 145 && !foe.isArmedWithShield() && (foeProf.Has2HMelee || F.isFragileHighThreat(foe, info)));
+                    if (!isSniperHVT) continue;
+                    local blocked = false;
+                    try {
+                        blocked = ::Const.Tactical.Common.getBlockedTiles(myTile, ft, _entity.getFaction()).len() > 0;
+                    } catch (e) {
+                        for (local d = 0; d < 6; ++d)
+                        {
+                            if (!ft.hasNextTile(d)) continue;
+                            local bt = ft.getNextTile(d);
+                            if (bt.IsOccupiedByActor && bt.getDistanceTo(myTile) < dist) { blocked = true; break; }
+                        }
+                    }
+                    if (blocked) hasBlockedHVT = true;
+                    else hasCleanHVT = true;
                 }
-                if (needAim)
+                if (hasBlockedHVT && !hasCleanHVT)
                 {
                     this.m.Mode = "take_aim";
                     this.m.Skill = takeAim;
