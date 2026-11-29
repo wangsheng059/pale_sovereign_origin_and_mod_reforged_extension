@@ -583,12 +583,30 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         local skc = a.getSkills();
 
         local flags = [];
-        foreach (fl in ["undead", "skeleton", "zombie_minion", "goblin", "orc", "human", "ghoul", "vampire", "ghost", "PaleRaised"]) {
+        foreach (fl in ["undead", "skeleton", "zombie_minion", "goblin", "orc", "human", "ghoul", "vampire", "ghost", "PaleRaised", "bgp_necro_minion", "bgp_eternal_guard", "PaleFormationSummon"]) {
             try { if (a.getFlags().has(fl)) flags.push(fl); } catch (e) {}
         }
         local isChief = false;
-        try { if ("PaleSovereign" in ::getroottable()) isChief = ::PaleSovereign.isChief(a); } catch (e) {}
+        local isPaleUndead = false;
+        local isSoulbound = false;
+        local paleLeader = 0;
+        local paleLimitBreak = 0;
+        try {
+            if ("PaleSovereign" in ::getroottable()) {
+                local S = ::PaleSovereign;
+                isChief = S.isChief(a);
+                isPaleUndead = S.isUndead(a);
+                if ("isSoulbound" in S) isSoulbound = S.isSoulbound(a);
+                if ("leaderAura" in S && isPaleUndead) paleLeader = S.leaderAura(a);
+                if ("limitBreaks" in S && isPaleUndead) paleLimitBreak = S.limitBreaks(a);
+            }
+        } catch (e) {}
         if (isChief) flags.push("isChief");
+        if (isPaleUndead) flags.push("pale_perm_undead");
+        if (isSoulbound) flags.push("pale_soulbound");
+
+        local lvVal = 1;
+        try { lvVal = a.getLevel(); } catch (e) {}
 
         local perks = [];
         local effects = [];
@@ -703,12 +721,17 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             lvlFat = lvlFatVal,
             maxTravLvl = maxTravVal,
             flags = flags,
+            level = lvVal,
+            paleLeader = paleLeader,
+            paleLimitBreak = paleLimitBreak,
             will = willVal,
             nimbleMult = nimbleChance,
             baseProps = {
                 msk = bp.MeleeSkill, rsk = bp.RangedSkill,
                 mdef = bp.MeleeDefense, rdef = bp.RangedDefense,
-                brav = bp.Bravery, init = bp.Initiative
+                brav = bp.Bravery, init = bp.Initiative,
+                headArm = bp.Armor[::Const.BodyPart.Head],
+                bodyArm = bp.Armor[::Const.BodyPart.Body]
             },
             props = {
                 msk = cp.getMeleeSkill(), rsk = cp.getRangedSkill(),
@@ -851,6 +874,33 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                         }
                     }
                 }
+                // Also capture non-Chief companion pets (e.g. armored warhound Drake, dreadwolf Throatripper)
+                foreach (b in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player)) {
+                    if (b == null || ::MSU.isNull(b) || !b.isAlive() || S.isChief(b)) continue;
+                    local unl = b.getSkills().getSkillByID("actives.unleash_companion");
+                    local acc = b.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+                    if (unl == null || acc == null || !testTile.IsEmpty) continue;
+                    local accId = "";
+                    try { accId = acc.getID(); } catch (e) {}
+                    local tKey = (accId.find("wolf") != null) ? "dreadwolf" : "warhound";
+                    if (tKey in templates) continue;
+                    local preIds = {};
+                    foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+                        if (u != null && !::MSU.isNull(u)) preIds[u.getID()] <- true;
+                    local origAP = b.getActionPoints();
+                    local origFat = b.getFatigue();
+                    try { unl.onUse(b, testTile); } catch (eUse) {}
+                    foreach (u in clone ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
+                        if (u != null && !::MSU.isNull(u) && !(u.getID() in preIds)) {
+                            u.getSkills().update();
+                            templates[tKey] <- serializeActor(u, u.getAIAgent() != null ? u.getAIAgent().ClassName : "");
+                            try { u.removeFromMap(); } catch (eRem) { try { u.killSilently(); } catch (eK) {} }
+                        }
+                    }
+                    testTile.clear();
+                    b.setActionPoints(origAP);
+                    b.setFatigue(origFat);
+                }
             }
         } catch (e) {
             logH("TMPL_ERR " + e);
@@ -953,8 +1003,7 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 actors = actors
             });
         } else {
-            // Champion save vs Noble20
-            local tmpl = (spec.Trial == 1) ? serializeTemplatesIfNeeded() : {};
+            // Champion or Scourge save vs Noble20: serialize live actors FIRST before spawning temporary templates!
             local actors = [];
             foreach (fac in [::Const.Faction.Player, ::Const.Faction.PlayerAnimals, ::Const.Faction.Enemy]) {
                 foreach (a in ::Tactical.Entities.getInstancesOfFaction(fac)) {
@@ -964,11 +1013,20 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 }
             }
             local corpsePool = 0;
-            try { if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.Battle != null && "Corpses" in ::PaleSovereign.Battle) corpsePool = ::PaleSovereign.Battle.Corpses; } catch (e) {}
-            local key = "champ_" + spec.Camp + "_s" + spec.Seed + "_" + spec.TerrainLabel;
+            local oathVal = 0;
+            try {
+                if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive()) {
+                    corpsePool = ::PaleSovereign.get("Reserve");
+                    oathVal = ::PaleSovereign.oath();
+                }
+            } catch (e) {}
+            local tmpl = (spec.Trial == 1) ? serializeTemplatesIfNeeded() : {};
+            local key = spec.Kind + "_" + spec.Camp + "_s" + spec.Seed + "_" + spec.TerrainLabel;
             emitJsonRecord(key, {
                 key = key,
-                kind = "champ",
+                kind = spec.Kind,
+                save = H.SaveStem,
+                oath = oathVal,
                 camp = spec.Camp,
                 seed = spec.Seed,
                 trial = spec.Trial,
@@ -1270,7 +1328,7 @@ def _run_chunk(queue_sq_str, save_stem):
     return parse_snapshots_from_log(LOG_PATH.read_text("utf-8", errors="replace"))
 
 
-def export_snapshots(seeds, save_stem="AI_7_Champion", out_file=None):
+def export_snapshots(seeds, champ_save="AI_7_Champion", scourge_save="AI      _7            ", out_file=None):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if out_file is None:
         out_file = OUT_DIR / "snapshots_v1.json"
@@ -1279,20 +1337,31 @@ def export_snapshots(seeds, save_stem="AI_7_Champion", out_file=None):
     orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
     msu_path = SAVE_DIR / "MSU#mod_msu#ModSettings.sav"
     orig_msu = msu_path.read_bytes() if msu_path.exists() else None
+    msu_upd_path = SAVE_DIR / "MSU#mod_msu#StoredModUpdates.sav"
+    orig_msu_upd = msu_upd_path.read_bytes() if msu_upd_path.exists() else None
     kill_game()
     time.sleep(1.0)
 
-    all_items = []
+    champ_items = []
     for idx, s in enumerate(seeds, 1):
-        all_items.append(
+        champ_items.append(
             f'{{ Kind = "mirror", Camp = "Noble20", Trial = {idx}, Seed = {int(s)}, '
             f'Terrain = "tactical.plains", TerrainLabel = "plains" }}'
         )
     for idx, s in enumerate(seeds, 1):
         terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
         lbl = "plains" if (idx % 2 == 1) else "hills"
-        all_items.append(
+        champ_items.append(
             f'{{ Kind = "champ", Camp = "Noble20", Trial = {idx}, Seed = {int(s)}, '
+            f'Terrain = "{terr}", TerrainLabel = "{lbl}" }}'
+        )
+
+    scourge_items = []
+    for idx, s in enumerate(seeds, 1):
+        terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
+        lbl = "plains" if (idx % 2 == 1) else "hills"
+        scourge_items.append(
+            f'{{ Kind = "scourge", Camp = "Noble20", Trial = {idx}, Seed = {int(s)}, '
             f'Terrain = "{terr}", TerrainLabel = "{lbl}" }}'
         )
 
@@ -1305,26 +1374,48 @@ def export_snapshots(seeds, save_stem="AI_7_Champion", out_file=None):
             CONFIG_PATH.write_bytes(patched_cfg)
 
         batch_sz = 10
-        for st in range(0, len(all_items), batch_sz):
-            batch = all_items[st:st + batch_sz]
-            print(f"--- Snapshot batch {st // batch_sz + 1}/{(len(all_items) + batch_sz - 1) // batch_sz} ({len(batch)} seeds) ---", flush=True)
-            sn, sy, er = _run_chunk(", ".join(batch), save_stem)
+        run_plan = []
+        for st in range(0, len(champ_items), batch_sz):
+            run_plan.append((champ_save, champ_items[st:st + batch_sz]))
+        for st in range(0, len(scourge_items), batch_sz):
+            run_plan.append((scourge_save, scourge_items[st:st + batch_sz]))
+
+        for b_idx, (sv_stem, batch) in enumerate(run_plan, 1):
+            print(
+                f"--- Snapshot batch {b_idx}/{len(run_plan)} (save='{sv_stem}', {len(batch)} seeds) ---",
+                flush=True,
+            )
+            sn, sy, er = _run_chunk(", ".join(batch), sv_stem)
             snapshots.update(sn)
             syncs.extend(sy)
             errors.extend(er)
-            time.sleep(2.0)
+            time.sleep(2.5)
     finally:
         kill_game()
         TMP_ZIP.unlink(missing_ok=True)
         restore_bytes(CONFIG_PATH, orig_cfg)
         if orig_msu is not None:
             restore_bytes(msu_path, orig_msu)
+        if orig_msu_upd is not None:
+            restore_bytes(msu_upd_path, orig_msu_upd)
         save_hashes_after = hash_saves()
         assert save_hashes_before == save_hashes_after, "Savegame hash changed!"
 
+    # Propagate Trial-1 templates across all trials of the same kind (`champ` / `scourge`) so every snapshot is self-contained
+    shared_templates = {}
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in ("champ", "scourge") and snap.get("templates"):
+            shared_templates[kd] = snap["templates"]
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in shared_templates and not snap.get("templates"):
+            snap["templates"] = shared_templates[kd]
+
     payload = {
-        "version": "1.0",
-        "save_stem": save_stem,
+        "version": "2.0",
+        "champ_save": champ_save,
+        "scourge_save": scourge_save,
         "seeds": [int(s) for s in seeds],
         "count": len(snapshots),
         "sync_audits": syncs,
@@ -1344,10 +1435,11 @@ def export_snapshots(seeds, save_stem="AI_7_Champion", out_file=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
-    ap.add_argument("--save", default="AI_7_Champion")
+    ap.add_argument("--champ-save", default="AI_7_Champion")
+    ap.add_argument("--scourge-save", default="AI      _7            ")
     args = ap.parse_args()
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
-    export_snapshots(seeds, save_stem=args.save)
+    export_snapshots(seeds, champ_save=args.champ_save, scourge_save=args.scourge_save)
 
 
 if __name__ == "__main__":

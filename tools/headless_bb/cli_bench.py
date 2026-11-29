@@ -68,11 +68,14 @@ def summarize_results(rows: List[dict], kind_filter: str) -> dict:
     sub = [r for r in rows if r["kind"] == kind_filter]
     n = max(1, len(sub))
     hills = [r for r in sub if r["terrain"] == "hills"]
+    plains = [r for r in sub if r["terrain"] == "plains"]
     nh = max(1, len(hills))
+    np_ = max(1, len(plains))
     return {
         "n": len(sub),
         "win_rate": sum(r["won"] for r in sub) / n,
         "hills_win_rate": sum(r["won"] for r in hills) / nh if hills else 0.0,
+        "plains_win_rate": sum(r["won"] for r in plains) / np_ if plains else 0.0,
         "timeout_rate": sum(r["timed_out"] for r in sub) / n,
         "rounds": sum(r["rounds"] for r in sub) / n,
         "p_alive": sum(r["p_alive"] for r in sub) / n,
@@ -93,11 +96,17 @@ def summarize_results(rows: List[dict], kind_filter: str) -> dict:
         "e_sw": sum(r["e_sw"] for r in sub) / n,
         "p_ff": sum(r["p_ff"] for r in sub) / n,
         "e_ff": sum(r["e_ff"] for r in sub) / n,
+        "p_ce": sum(r.get("p_ce", 0) for r in sub) / n,
+        "p_curse": sum(r.get("p_curse", 0) for r in sub) / n,
+        "p_cshot": sum(r.get("p_cshot", 0) for r in sub) / n,
+        "p_raise": sum(r.get("p_raise", 0) for r in sub) / n,
+        "p_pet_rel": sum(r.get("p_pet_rel", 0) for r in sub) / n,
+        "p_reforge": sum(r.get("p_reforge", 0) for r in sub) / n,
     }
 
 
-def composite_objective(mir: dict, chp: dict) -> float:
-    """Balanced multi-objective fitness combining Noble20 Fair Mirror & AI_7_Champion vs Noble20."""
+def composite_objective(mir: dict, chp: dict, scg: Optional[dict] = None) -> float:
+    """Balanced 3-Gate multi-objective fitness: Noble20 Mirror + Champion + Scourge."""
     mir_score = (
         mir["win_rate"] * 100.0
         + (mir["p_alive"] - mir["e_alive"]) * 2.2
@@ -106,14 +115,26 @@ def composite_objective(mir: dict, chp: dict) -> float:
     )
     chp_score = (
         chp["win_rate"] * 100.0
-        + chp["hills_win_rate"] * 20.0
+        + chp["plains_win_rate"] * 15.0
+        + chp["hills_win_rate"] * 15.0
         + chp["e_killed"] * 1.8
-        - chp["p_dead"] * 3.2
+        - chp["p_dead"] * 3.5
         + chp["chief_rate"] * 15.0
         - chp["chief_hits"] * 0.5
         - chp["p_ff"] * 8.0
     )
-    return 0.55 * mir_score + 0.45 * chp_score
+    if scg is None or scg["n"] == 0:
+        return 0.55 * mir_score + 0.45 * chp_score
+    scg_score = (
+        scg["win_rate"] * 100.0
+        + scg["plains_win_rate"] * 15.0
+        + scg["e_killed"] * 1.6
+        - scg["p_dead"] * 4.2
+        + scg["chief_rate"] * 15.0
+        - scg["chief_hits"] * 0.5
+        - scg["p_ff"] * 8.0
+    )
+    return 0.38 * mir_score + 0.32 * chp_score + 0.30 * scg_score
 
 
 def build_jobs(
@@ -125,36 +146,39 @@ def build_jobs(
 ) -> List[Tuple[str, int, str, Optional[Dict[str, float]], int]]:
     jobs = []
     for k in snap_keys:
-        max_r = 40 if k.startswith("mirror_") else 32
+        max_r = 40
         for r in range(rollouts):
             rng_s = abs(hash((k, r, base_seed_offset))) % 1_000_000_007
             jobs.append((k, rng_s, policy_kind, params, max_r))
     return jobs
 
 
-def print_summary_line(label: str, mir: dict, chp: Optional[dict] = None, elapsed: float = 0.0):
+def print_summary_line(label: str, mir: dict, chp: Optional[dict] = None, scg: Optional[dict] = None, elapsed: float = 0.0):
     m_str = (
-        f"Mirror[{mir['n']}]: Win={mir['win_rate']*100:5.1f}% "
+        f"Mir[{mir['n']}]: W={mir['win_rate']*100:5.1f}% "
         f"Alv={mir['p_alive']:.2f}v{mir['e_alive']:.2f} "
         f"Dmg={mir['p_dmg']:.0f}v{mir['e_dmg']:.0f} "
-        f"Act={mir['p_actual']:.1f}v{mir['e_actual']:.1f} "
-        f"Pole={mir['p_pole']:.1f}v{mir['e_pole']:.1f} "
-        f"Bolt={mir['p_bolt']:.1f}v{mir['e_bolt']:.1f} "
-        f"SW={mir['p_sw']:.1f}v{mir['e_sw']:.1f} "
-        f"FF={mir['p_ff']:.2f}v{mir['e_ff']:.2f} "
-        f"R={mir['rounds']:.1f}"
+        f"SW={mir['p_sw']:.1f} FF={mir['p_ff']:.2f} R={mir['rounds']:.1f}"
     )
     if chp is None or chp["n"] == 0:
-        print(f"{label:<28} | {m_str} ({elapsed:.2f}s)")
-    else:
-        c_str = (
-            f"Champ[{chp['n']}]: Win={chp['win_rate']*100:5.1f}% (Hills={chp['hills_win_rate']*100:4.0f}%) "
-            f"eKill={chp['e_killed']:.2f} Dead={chp['p_dead']:.2f} "
-            f"Chf%={chp['chief_rate']*100:4.0f}% ChfH={chp['chief_hits']:.1f} "
-            f"R={chp['rounds']:.1f}"
-        )
+        print(f"{label:<26} | {m_str} ({elapsed:.2f}s)")
+        return
+    c_str = (
+        f"Chp[{chp['n']}]: W={chp['win_rate']*100:5.1f}% (P={chp['plains_win_rate']*100:3.0f}/H={chp['hills_win_rate']*100:3.0f}) "
+        f"K={chp['e_killed']:.1f} D={chp['p_dead']:.2f} Chf={chp['chief_rate']*100:3.0f}% "
+        f"SW={chp['p_sw']:.1f} Pet={chp['p_pet_rel']:.1f} Rfg={chp['p_reforge']:.1f} R={chp['rounds']:.1f}"
+    )
+    if scg is None or scg["n"] == 0:
         obj = composite_objective(mir, chp)
-        print(f"{label:<28} | Obj={obj:6.2f} | {m_str} || {c_str} ({elapsed:.2f}s)")
+        print(f"{label:<26} | Obj={obj:6.2f} | {m_str} || {c_str} ({elapsed:.2f}s)")
+        return
+    s_str = (
+        f"Scg[{scg['n']}]: W={scg['win_rate']*100:5.1f}% (P={scg['plains_win_rate']*100:3.0f}/H={scg['hills_win_rate']*100:3.0f}) "
+        f"K={scg['e_killed']:.1f} D={scg['p_dead']:.2f} Chf={scg['chief_rate']*100:3.0f}% "
+        f"CE={scg['p_ce']:.1f} Cu={scg['p_curse']:.1f} CS={scg['p_cshot']:.1f} Rs={scg['p_raise']:.1f} SW={scg['p_sw']:.1f} Pet={scg['p_pet_rel']:.1f} R={scg['rounds']:.1f}"
+    )
+    obj = composite_objective(mir, chp, scg)
+    print(f"{label:<26} | Obj={obj:6.2f} ({elapsed:.2f}s)\n  {m_str}\n  {c_str}\n  {s_str}")
 
 
 def main():
@@ -203,7 +227,7 @@ def main():
             rows = list(pool.map(_run_single_job, jobs, chunksize=4))
             dt = time.perf_counter() - t0
             mir = summarize_results(rows, "mirror")
-            print_summary_line("Vanilla vs Vanilla", mir, None, dt)
+            print_summary_line("Vanilla vs Vanilla", mir, None, None, dt)
             print(f"Throughput: {len(rows) / max(1e-6, dt):.1f} full 20v20 battles/sec ({dt*1000/len(rows):.2f} ms/battle)")
 
         elif args.mode == "eval":
@@ -212,89 +236,137 @@ def main():
                 params.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
 
             for label, p_kind, p_dict, keys in [
-                ("Baseline Vanilla (Test)", "vanilla", None, test_keys),
-                ("CrownJewels Default (Test)", "crown", DEFAULT_CROWN_PARAMS, test_keys),
-                ("CrownJewels Best (Test)", "crown", params, test_keys),
-                ("Baseline Vanilla (Train)", "vanilla", None, train_keys),
-                ("CrownJewels Best (Train)", "crown", params, train_keys),
+                ("Vanilla Enemy (Holdout)", "vanilla", None, test_keys),
+                ("Gen52 Default (Holdout)", "crown", DEFAULT_CROWN_PARAMS, test_keys),
+                ("Crown Best (Holdout)", "crown", params, test_keys),
+                ("Vanilla Enemy (Train)", "vanilla", None, train_keys),
+                ("Gen52 Default (Train)", "crown", DEFAULT_CROWN_PARAMS, train_keys),
+                ("Crown Best (Train)", "crown", params, train_keys),
             ]:
                 t0 = time.perf_counter()
                 jobs = build_jobs(keys, args.rollouts, p_kind, p_dict)
                 rows = list(pool.map(_run_single_job, jobs, chunksize=4))
                 dt = time.perf_counter() - t0
-                print_summary_line(label, summarize_results(rows, "mirror"), summarize_results(rows, "champ"), dt)
+                print_summary_line(
+                    label,
+                    summarize_results(rows, "mirror"),
+                    summarize_results(rows, "champ"),
+                    summarize_results(rows, "scourge"),
+                    dt,
+                )
 
         elif args.mode == "ablate":
             base_p = dict(DEFAULT_CROWN_PARAMS)
-            if BEST_PARAMS_FILE.exists():
-                base_p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
 
             t0 = time.perf_counter()
-            base_rows = list(pool.map(_run_single_job, build_jobs(all_keys, args.rollouts, "crown", base_p), chunksize=4))
-            print_summary_line("Full CrownJewels (All 20)", summarize_results(base_rows, "mirror"), summarize_results(base_rows, "champ"), time.perf_counter() - t0)
+            base_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", base_p), chunksize=4))
+            print_summary_line(
+                "Gen52 Baseline (Train)",
+                summarize_results(base_rows, "mirror"),
+                summarize_results(base_rows, "champ"),
+                summarize_results(base_rows, "scourge"),
+                time.perf_counter() - t0,
+            )
 
             ablations = [
+                ("+ON_sw_wep_reach", {"sw_include_wep_reach": 1.0}),
+                ("+ON_pet_rear_flank", {"pet_allow_rear_flank": 1.0}),
+                ("+ON_outnum_tank_sync", {"outnum_tank_sync": 1.0}),
+                ("+ON_ALL_3_ROUND1_FIXES", {"sw_include_wep_reach": 1.0, "pet_allow_rear_flank": 1.0, "outnum_tank_sync": 1.0}),
+                ("+cshot_clump_3", {"cshot_min_cluster": 3.0}),
+                ("+ce_high_4", {"ce_high_hits": 4.0}),
                 ("NO_r1_even_wait", {"r1_even_wait": 0.0}),
                 ("NO_zero_ff_aoe", {"zero_ff_aoe": 0.0}),
                 ("NO_remove_dps_protect", {"fix_remove_dps_protect": 0.0}),
                 ("NO_through_the_ranks", {"fix_through_the_ranks": 0.0}),
                 ("NO_bag_hybrid_parity", {"fix_bag_hybrid_parity": 0.0}),
                 ("NO_role_agent_props", {"fix_role_agent_props": 0.0}),
-                ("NO_cap_focus_weight", {"cap_focus_weight": 0.0}),
-                ("NO_squire_deprio", {"squire_mult": 1.0}),
-                ("NO_ranged_hold_lane", {"ranged_hold_fire_lane": 0.0}),
+                ("ON_ranged_hold_lane", {"ranged_hold_fire_lane": 1.0}),
                 ("Pure Vanilla Backbone", None),
             ]
             for name, override in ablations:
                 t0 = time.perf_counter()
                 if override is None:
-                    jobs = build_jobs(all_keys, args.rollouts, "vanilla", None)
+                    jobs = build_jobs(train_keys, args.rollouts, "vanilla", None)
                 else:
                     p_mod = dict(base_p)
                     p_mod.update(override)
-                    jobs = build_jobs(all_keys, args.rollouts, "crown", p_mod)
+                    jobs = build_jobs(train_keys, args.rollouts, "crown", p_mod)
                 rows = list(pool.map(_run_single_job, jobs, chunksize=4))
-                print_summary_line(name, summarize_results(rows, "mirror"), summarize_results(rows, "champ"), time.perf_counter() - t0)
+                print_summary_line(
+                    name,
+                    summarize_results(rows, "mirror"),
+                    summarize_results(rows, "champ"),
+                    summarize_results(rows, "scourge"),
+                    time.perf_counter() - t0,
+                )
 
         elif args.mode == "optimize":
             rng = random.Random(20261129)
+            init_p = dict(DEFAULT_CROWN_PARAMS)
             best_p = dict(DEFAULT_CROWN_PARAMS)
+            best_p.update({"sw_include_wep_reach": 1.0, "pet_allow_rear_flank": 1.0, "outnum_tank_sync": 1.0})
 
-            # Evaluate initial baseline on Train & Test
+            t0 = time.perf_counter()
+            init_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", init_p), chunksize=4))
+            init_mir = summarize_results(init_rows, "mirror")
+            init_chp = summarize_results(init_rows, "champ")
+            init_scg = summarize_results(init_rows, "scourge")
+            print_summary_line("Iter 00 [Gen52 Train]", init_mir, init_chp, init_scg, time.perf_counter() - t0)
+
             t0 = time.perf_counter()
             tr_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", best_p), chunksize=4))
             best_tr_mir = summarize_results(tr_rows, "mirror")
             best_tr_chp = summarize_results(tr_rows, "champ")
-            best_obj = composite_objective(best_tr_mir, best_tr_chp)
-            print_summary_line("Iter 00 [Train Init]", best_tr_mir, best_tr_chp, time.perf_counter() - t0)
+            best_tr_scg = summarize_results(tr_rows, "scourge")
+            best_obj = composite_objective(best_tr_mir, best_tr_chp, best_tr_scg)
+            print_summary_line("Iter 00 [R1Fix Train]", best_tr_mir, best_tr_chp, best_tr_scg, time.perf_counter() - t0)
+            if best_obj < composite_objective(init_mir, init_chp, init_scg):
+                best_p = dict(init_p)
+                best_tr_mir, best_tr_chp, best_tr_scg = init_mir, init_chp, init_scg
+                best_obj = composite_objective(init_mir, init_chp, init_scg)
 
             tunable_bounds = {
-                "fleeing_mult": (0.04, 0.25),
-                "adj_breaking_mult": (0.20, 0.65),
-                "cascade_kill_bonus": (1.15, 1.85),
-                "squire_mult": (0.20, 0.65),
-                "cap_focus_weight": (0.10, 0.70),
-                "tank_shieldwall_deprio": (0.40, 0.85),
-                "sw_ev_threshold": (0.80, 1.65),
+                "fleeing_mult": (0.04, 0.20),
+                "adj_breaking_mult": (0.25, 0.60),
+                "cascade_kill_bonus": (1.20, 1.80),
+                "squire_mult": (0.25, 0.60),
+                "cap_focus_weight": (0.15, 0.65),
+                "tank_shieldwall_deprio": (0.40, 0.80),
+                "sw_ev_threshold": (0.75, 1.45),
+                "sw_include_wep_reach": (0.0, 1.0),
+                "pet_allow_rear_flank": (0.0, 1.0),
+                "outnum_tank_sync": (0.0, 1.0),
                 "r1_even_wait": (0.0, 1.0),
                 "ranged_hold_fire_lane": (0.0, 1.0),
-                "polearm_step_hit_bonus": (1.00, 1.45),
-                "flank_dps_mult": (1.15, 2.40),
-                "dps_max_safe_zoc": (2.0, 4.0),
+                "polearm_step_hit_bonus": (1.05, 1.45),
+                "flank_dps_mult": (1.20, 2.30),
+                "dps_max_safe_zoc": (2.0, 3.0),
+                "cshot_min_cluster": (3.0, 5.0),
+                "curse_min_cluster": (3.0, 5.0),
+                "ce_high_hits": (4.0, 5.0),
             }
+
+            binary_keys = {
+                "sw_include_wep_reach",
+                "pet_allow_rear_flank",
+                "outnum_tank_sync",
+                "r1_even_wait",
+                "ranged_hold_fire_lane",
+            }
+            int_keys = {"dps_max_safe_zoc": [2, 3], "cshot_min_cluster": [3, 4, 5], "curse_min_cluster": [3, 4, 5], "ce_high_hits": [4, 5]}
 
             for it in range(1, args.iters + 1):
                 cand_p = dict(best_p)
-                # Perturb 2-3 parameters per evolutionary step (annealing sigma)
-                sigma = 0.22 * (0.94 ** it)
+                sigma = 0.22 * (0.95 ** it)
                 keys_to_mutate = rng.sample(list(tunable_bounds.keys()), k=rng.randint(2, 4))
                 for mk in keys_to_mutate:
                     lo, hi = tunable_bounds[mk]
-                    if mk in ("r1_even_wait", "ranged_hold_fire_lane"):
+                    if mk in binary_keys:
                         if rng.random() < 0.35:
                             cand_p[mk] = 1.0 - cand_p[mk]
-                    elif mk == "dps_max_safe_zoc":
-                        cand_p[mk] = float(rng.choice([2, 3, 4]))
+                    elif mk in int_keys:
+                        cand_p[mk] = float(rng.choice(int_keys[mk]))
                     else:
                         span = hi - lo
                         cand_p[mk] = round(min(hi, max(lo, cand_p[mk] + rng.gauss(0.0, span * sigma))), 4)
@@ -303,27 +375,42 @@ def main():
                 rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", cand_p), chunksize=4))
                 mir = summarize_results(rows, "mirror")
                 chp = summarize_results(rows, "champ")
-                obj = composite_objective(mir, chp)
+                scg = summarize_results(rows, "scourge")
+                obj = composite_objective(mir, chp, scg)
                 dt = time.perf_counter() - t0
 
-                if obj > best_obj + 0.15:
+                # Strict zero-regression guard across all 3 gates vs initial Gen52 baseline!
+                no_reg = (
+                    mir["win_rate"] >= init_mir["win_rate"]
+                    and chp["win_rate"] >= init_chp["win_rate"]
+                    and scg["win_rate"] >= init_scg["win_rate"]
+                    and scg["p_dead"] <= init_scg["p_dead"] + 0.05
+                )
+
+                if no_reg and obj > best_obj + 0.12:
                     best_obj = obj
                     best_p = cand_p
                     BEST_PARAMS_FILE.write_text(json.dumps(best_p, indent=2), encoding="utf-8")
-                    print_summary_line(f"Iter {it:02d} *NEW BEST*", mir, chp, dt)
+                    print_summary_line(f"Iter {it:02d} *NEW BEST*", mir, chp, scg, dt)
                 elif it % 5 == 0:
-                    print_summary_line(f"Iter {it:02d} (cand)", mir, chp, dt)
+                    print_summary_line(f"Iter {it:02d} (cand)", mir, chp, scg, dt)
 
             BEST_PARAMS_FILE.write_text(json.dumps(best_p, indent=2), encoding="utf-8")
             print("\n=== Final Out-of-Sample Holdout Gate (Seeds 101..505) ===", flush=True)
             for lbl, pk, pd in [
                 ("Vanilla Enemy AI (101..505)", "vanilla", None),
-                ("CrownJewels Init (101..505)", "crown", DEFAULT_CROWN_PARAMS),
+                ("Gen52 Init (101..505)", "crown", DEFAULT_CROWN_PARAMS),
                 ("CrownJewels Tuned (101..505)", "crown", best_p),
             ]:
                 t0 = time.perf_counter()
                 rows = list(pool.map(_run_single_job, build_jobs(test_keys, args.rollouts * 2, pk, pd, base_seed_offset=777), chunksize=4))
-                print_summary_line(lbl, summarize_results(rows, "mirror"), summarize_results(rows, "champ"), time.perf_counter() - t0)
+                print_summary_line(
+                    lbl,
+                    summarize_results(rows, "mirror"),
+                    summarize_results(rows, "champ"),
+                    summarize_results(rows, "scourge"),
+                    time.perf_counter() - t0,
+                )
             print(f"\nSaved tuned parameters to {BEST_PARAMS_FILE}")
 
 

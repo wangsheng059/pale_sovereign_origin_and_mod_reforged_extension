@@ -51,11 +51,20 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "cap_focus_weight": 0.35,
     "tank_shieldwall_deprio": 0.58,
     "sw_ev_threshold": 1.15,
+    "sw_include_wep_reach": 0.0,
     "r1_even_wait": 1.0,
-    "ranged_hold_fire_lane": 1.0,
+    "ranged_hold_fire_lane": 0.0,
     "polearm_step_hit_bonus": 1.22,
     "flank_dps_mult": 1.65,
     "dps_max_safe_zoc": 2.0,
+    # Outnumbered frontline sync, Pet Unleash, Champion & Scourge EV parameters
+    "pet_allow_rear_flank": 0.0,
+    "outnum_tank_sync": 0.0,
+    "cshot_limit": 3.0,
+    "cshot_min_cluster": 4.0,
+    "curse_min_cluster": 4.0,
+    "ce_high_hits": 5.0,
+    "ce_min_undead": 4.0,
 }
 
 
@@ -456,9 +465,9 @@ class VanillaReforgedPolicy:
                 if use_sw:
                     self._consume_skill_cost_and_ammo(b, actor, sw)
                     actor.effects.add("effects.shieldwall")
-                    if actor.side == 0:
+                    if actor.side == 0 and (actor.faction == 1 or actor.is_lich):
                         b.stats["p_sw"] += 1
-                    else:
+                    elif actor.side == 1:
                         b.stats["e_sw"] += 1
                     return True
 
@@ -656,7 +665,7 @@ class VanillaReforgedPolicy:
         avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
-            actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         w = actor.main
@@ -760,7 +769,7 @@ class VanillaReforgedPolicy:
         avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
-            actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
 
@@ -858,7 +867,7 @@ class VanillaReforgedPolicy:
 
         _, path = find_approach_path_dijkstra(
             actor.tile, best_goal_enemy.tile, actor.side,
-            actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 4,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 4,
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
             b.dist_mat,
         )
@@ -993,6 +1002,10 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                     if other_active:
                         base_v *= self.p["adj_breaking_mult"]
 
+        # Prey mark focus for undead allies & Chief (+45% target attraction)
+        if target.prey_turns > 0 and ("undead" in actor.flags or "isChief" in actor.flags):
+            base_v *= 1.45
+
         return base_v
 
     # ------------------------------------------------------------------
@@ -1012,62 +1025,241 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         sw_gain = int(round(actor.off.mdef * (1.25 if actor.spec_shield else 1.0))) + adj_sw * 5
         inc_hp_saved = 0.0
         threat_cnt = 0
+        use_wep_reach = self.p["sw_include_wep_reach"] >= 0.5
 
         for e in b.actors:
             if not e.alive or e.side == actor.side or e.morale == MORALE_FLEEING or e.is_stunned:
                 continue
             d = b.tile_dist(actor.tile, e.tile)
-            if not e.is_armed_ranged and d <= max(1, e.ideal_range) + (1 if not e.is_turn_done else 0):
+            if e.is_armed_ranged:
+                if use_wep_reach and d <= 8 and b.zoc_count_at(e.tile, e.side) == 0:
+                    e_sk = self._best_primary_attack_skill(e)
+                    if e_sk is not None:
+                        h0_i = b.calc_hitchance(e, actor, e_sk)
+                        h1_i = max(5, h0_i - sw_gain)
+                        ehp, earm = b.expected_damage_against(e, actor, e_sk)
+                        hp_eq = ehp + earm * 0.25
+                        inc_hp_saved += max(0.0, ((h0_i - h1_i) / 100.0) * hp_eq * 0.28)
+                continue
+
+            if d <= max(1, e.ideal_range) + (1 if not e.is_turn_done else 0):
                 threat_cnt += 1
                 e_sk = self._best_primary_attack_skill(e)
                 if e_sk is not None:
-                    h0 = max(5, min(95, e.effective_msk() - cur_mdef)) / 100.0
-                    h1 = max(5, min(95, e.effective_msk() - (cur_mdef + sw_gain))) / 100.0
+                    if use_wep_reach:
+                        h0_i = b.calc_hitchance(e, actor, e_sk)
+                        h1_i = max(5, h0_i - sw_gain)
+                        h0, h1 = h0_i / 100.0, h1_i / 100.0
+                    else:
+                        h0 = max(5, min(95, e.effective_msk() - cur_mdef)) / 100.0
+                        h1 = max(5, min(95, e.effective_msk() - (cur_mdef + sw_gain))) / 100.0
                     ehp, earm = b.expected_damage_against(e, actor, e_sk)
                     hp_eq = ehp + earm * (0.18 if (actor.body_armor + actor.head_armor) > 140 else 0.32)
-                    n_swings = 1.6 if d == 1 else 1.0
+                    # Discount by target-sharing among friendly targets within enemy's attack reach (`autopilot.nut:9675`)
+                    adj_allies_in_e_reach = sum(
+                        1 for a in b.actors
+                        if a.alive and a.side == actor.side and b.tile_dist(e.tile, a.tile) <= max(1, e.ideal_range)
+                    )
+                    tgt_share = 1.0 / max(1, adj_allies_in_e_reach)
+                    n_swings = (1.65 if d <= max(1, e.ideal_range) else 0.85) * tgt_share
                     inc_hp_saved += max(0.0, (h0 - h1) * hp_eq * n_swings)
 
-        if threat_cnt == 0:
+        if threat_cnt == 0 and inc_hp_saved < 4.0:
+            return False
+
+        # Gen 52 bug parity: when `sw_include_wep_reach == 0`, `hp_max >= 150` (`isHeavyShieldBruiser`, e.g. Lich King) demands huge `inc_hp_saved`!
+        if not use_wep_reach and actor.hp_max >= 150 and inc_hp_saved < 18.0:
             return False
 
         # Estimate outgoing attack EV sacrificed by spending 4 AP on Shieldwall
-        # Note: if `actor.ap >= 8` (e.g. 1H weapon can attack once AND Shieldwall!), sacrifice is only 1 swing!
         pri_sk = self._best_primary_attack_skill(actor)
         out_hp_ev = 0.0
+        can_still_attack = False
         if pri_sk is not None and my_zoc > 0:
-            for e in b.actors:
-                if e.alive and e.side != actor.side and b.tile_dist(actor.tile, e.tile) <= pri_sk.max_r:
-                    th = b.calc_hitchance(actor, e, pri_sk) / 100.0
-                    ehp, earm = b.expected_damage_against(actor, e, pri_sk)
-                    out_hp_ev = max(out_hp_ev, th * (ehp + earm * 0.25))
+            atk_ap, _ = b.effective_skill_cost(actor, pri_sk)
+            can_still_attack = actor.ap >= atk_ap
+            if can_still_attack:
+                for e in b.actors:
+                    if e.alive and e.side != actor.side and b.tile_dist(actor.tile, e.tile) <= pri_sk.max_r:
+                        th = b.calc_hitchance(actor, e, pri_sk) / 100.0
+                        ehp, earm = b.expected_damage_against(actor, e, pri_sk)
+                        out_hp_ev = max(out_hp_ev, th * (ehp + earm * 0.25))
 
-        # Survival urgency multiplier when HP is low
         surv_mult = 1.0 + max(0.0, (0.65 - actor.hp_pct) * 2.2)
-        if actor.ap == 4 and actor.tiles_moved_this_turn > 0 and my_zoc == 0 and threat_cnt >= 2:
+        if use_wep_reach and actor.ap == 4 and actor.tiles_moved_this_turn > 0 and my_zoc == 0 and threat_cnt >= 2:
             return True
-        return (inc_hp_saved * surv_mult) >= max(6.0, out_hp_ev * self.p["sw_ev_threshold"])
+        if use_wep_reach and not can_still_attack and threat_cnt >= 1 and ("undead" in actor.flags or actor.fat + sw.fat + 12 <= actor.fat_max):
+            return inc_hp_saved >= 3.0
+        return (inc_hp_saved * surv_mult) >= max(5.0 if use_wep_reach else 7.5, out_hp_ev * self.p["sw_ev_threshold"])
 
     # ------------------------------------------------------------------
-    # Pale Sovereign Chief Mentor & Necromancy Turn Logic (Doctrines 2, 3, 4)
+    # Smart Companion Pet Unleash & Scourge Corpse Shot
+    # ------------------------------------------------------------------
+    def _try_smart_pet_unleash(self, b: HeadlessBattle, actor: ActorState) -> bool:
+        if "isChief" in actor.flags or "actives.unleash_companion" not in actor.skills:
+            return False
+        unl_pet = actor.skills["actives.unleash_companion"]
+        ok, _, _ = self._can_afford(b, actor, unl_pet)
+        if not ok:
+            return False
+
+        enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+        if not enemies:
+            return False
+        active_enemies = [e for e in enemies if e.morale != MORALE_FLEEING]
+        fleeing_cnt = len(enemies) - len(active_enemies)
+
+        my_zoc = b.zoc_count_at(actor.tile, actor.side)
+        engaged_bros = sum(
+            1 for a in b.actors if a.alive and a.side == 0 and not a.is_summon and b.zoc_count_at(a.tile, 0) > 0
+        )
+        allow_rear = self.p["pet_allow_rear_flank"] >= 0.5
+
+        emergency = (
+            (b.round <= 1 and ((my_zoc >= 3 and (not actor.has_shield or actor.hp_pct <= 0.60)) or (my_zoc >= 1 and actor.hp_pct <= 0.50)))
+            or (b.round >= 2 and ((my_zoc >= 3) or (my_zoc >= 2 and (not actor.has_shield or actor.hp_pct <= 0.60)) or (my_zoc >= 1 and actor.hp_pct <= 0.50)))
+        )
+        surround_need = (not emergency) and b.round >= 2 and (my_zoc >= 1 or (allow_rear and engaged_bros >= 2 and min(b.tile_dist(actor.tile, e.tile) for e in enemies) <= 2))
+        safe_cleanup = (fleeing_cnt >= 2 and fleeing_cnt >= len(active_enemies)) or (b.round >= 5 and 0 < len(active_enemies) <= 5 and engaged_bros >= 1)
+
+        if not (emergency or surround_need or safe_cleanup):
+            return False
+
+        best_t = -1
+        best_sc = -9999.0
+        for d in range(6):
+            nb = b.neighbors[actor.tile, d]
+            if nb < 0 or b.occ_actor[nb] >= 0 or b.static_blocked[nb] == 1 or abs(b.levels[nb] - b.levels[actor.tile]) > 1:
+                continue
+            adj_foes = 0
+            adj_allies = 0
+            for d2 in range(6):
+                n2 = b.neighbors[nb, d2]
+                if n2 >= 0 and b.occ_actor[n2] >= 0 and abs(b.levels[n2] - b.levels[nb]) <= 1:
+                    occ = b.actors[b.occ_actor[n2]]
+                    if occ.alive:
+                        if occ.side == actor.side:
+                            adj_allies += 1
+                        elif occ.morale != MORALE_FLEEING:
+                            adj_foes += 1
+            if not emergency and adj_foes >= 3:
+                continue
+            if surround_need and not emergency and not allow_rear and adj_foes == 0:
+                continue
+            min_ed = min(b.tile_dist(nb, e.tile) for e in enemies)
+            sc = 20.0 + min(3, adj_allies) * 6.0 + (28.0 if adj_foes == 1 else (14.0 if adj_foes == 2 else -min_ed * 4.0))
+            if sc > best_sc:
+                best_sc = sc
+                best_t = nb
+
+        if best_t < 0:
+            return False
+
+        self._consume_skill_cost_and_ammo(b, actor, unl_pet)
+        actor.skills.pop("actives.unleash_companion", None)
+        pet_kind = "dreadwolf" if (actor.acc is not None and "wolf" in actor.acc.id) else "warhound"
+        b.spawn_unit_from_template(pet_kind, best_t)
+        return True
+
+    def _try_corpse_shot(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
+        cs = actor.skills.get("actives.pale_corpse_shot")
+        if cs is None or b.oath != 2 or b.corpse_pool <= 0:
+            return False
+        max_shots = int(round(self.p["cshot_limit"]))
+        if max_shots <= 0 or b.corpse_shots_used >= max_shots:
+            return False
+        if "isChief" in actor.flags or actor.is_armed_ranged or my_zoc > 0:
+            return False
+        if "undead" not in actor.flags and (actor.fat > actor.fat_max * 0.55 or (actor.fat_max - actor.fat) < cs.fat + 14):
+            return False
+        ok, _, _ = self._can_afford(b, actor, cs)
+        if not ok:
+            return False
+
+        enemies = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+        if len(enemies) < 2:
+            return False
+
+        my_nearest = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
+        if actor.has_shield:
+            if my_nearest < 2:
+                return False
+            if my_nearest == 2 and actor.ap < cs.ap + 4:
+                return False
+        elif actor.ideal_range >= 2:
+            if my_nearest < 2:
+                return False
+        else:
+            if my_nearest <= 2:
+                return False
+
+        chief = next((c for c in b.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
+        ce_range = 6
+        if chief is not None and "actives.bgp_corpse_explosion" in chief.skills:
+            ce_range = max(6, chief.skills["actives.bgp_corpse_explosion"].max_r)
+
+        corpse_tiles = [t for t in range(b.n_tiles) if b.has_usable_corpse(t)]
+        min_clump = int(round(self.p["cshot_min_cluster"]))
+
+        best_e = None
+        best_sc = 0.0
+        for e in enemies:
+            d = b.tile_dist(actor.tile, e.tile)
+            if d < 1 or d > cs.max_r or b.has_usable_corpse(e.tile, allow_guard=True):
+                continue
+            if not has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                continue
+            # Avoid friendly fire splash if ally adjacent to target at d >= 2
+            if d >= 2 and any(
+                b.neighbors[e.tile, dir_i] >= 0
+                and b.occ_actor[b.neighbors[e.tile, dir_i]] >= 0
+                and b.actors[b.occ_actor[b.neighbors[e.tile, dir_i]]].side == actor.side
+                for dir_i in range(6)
+            ):
+                continue
+
+            near_e = sum(1 for fe in enemies if b.tile_dist(e.tile, fe.tile) <= 1)
+            cursed_e = sum(1 for fe in enemies if b.tile_dist(e.tile, fe.tile) <= 1 and fe.curse_turns > 0)
+            if near_e < 2:
+                continue
+
+            # Skip redundant corpse stacking if an adjacent corpse already covers this cluster
+            redundant = False
+            for ct in corpse_tiles:
+                if b.tile_dist(ct, e.tile) <= 1:
+                    c_near = sum(1 for fe in enemies if b.tile_dist(ct, fe.tile) <= 1)
+                    if near_e < c_near + 2:
+                        redundant = True
+                        break
+            if redundant:
+                continue
+
+            in_ce = chief is not None and b.tile_dist(chief.tile, e.tile) <= ce_range
+            sc = 0.0
+            if in_ce and near_e >= max(4, min_clump):
+                sc = 7.5 + near_e * 1.1 + cursed_e * 0.7
+            elif in_ce and near_e >= min_clump and len(corpse_tiles) < 4:
+                sc = 5.2 + near_e * 0.8 + cursed_e * 0.5
+            elif len(corpse_tiles) < 2 and near_e >= 2:
+                sc = 3.2 + near_e * 0.4
+            if sc > best_sc:
+                best_sc = sc
+                best_e = e
+
+        if best_e is not None:
+            self._consume_skill_cost_and_ammo(b, actor, cs)
+            b.cast_corpse_shot(actor, cs, best_e.tile)
+            return True
+        return False
+
+    # ------------------------------------------------------------------
+    # Pale Sovereign Chief Mentor & Necromancy Turn Logic (Doctrines 2, 3, 4 + Scourge)
     # ------------------------------------------------------------------
     def _step_pale_mentor_or_necro(self, b: HeadlessBattle, actor: ActorState) -> Optional[bool]:
         is_chief = "isChief" in actor.flags
 
-        # Human brother with Warhound / Dreadwolf accessory (`actives.unleash_companion` on non-Chief!)
-        if not is_chief and "actives.unleash_companion" in actor.skills:
-            unl_pet = actor.skills["actives.unleash_companion"]
-            enemies_close = [e for e in b.actors if e.alive and e.side != actor.side and b.tile_dist(actor.tile, e.tile) <= 3]
-            if enemies_close and b.round >= 2:
-                ok, _, _ = self._can_afford(b, actor, unl_pet)
-                if ok:
-                    spawn_t = self._pick_best_summon_tile(b, actor, enemies_close, max_range=1, aggressive=True)
-                    if spawn_t >= 0:
-                        self._consume_skill_cost_and_ammo(b, actor, unl_pet)
-                        actor.skills.pop("actives.unleash_companion", None)
-                        pet_kind = "dreadwolf" if (actor.acc is not None and "wolf" in actor.acc.id) else "warhound"
-                        b.spawn_unit_from_template(pet_kind, spawn_t)
-                        return True
+        if not is_chief and self._try_smart_pet_unleash(b, actor):
+            return True
 
         has_necro = any(
             k in actor.skills
@@ -1079,6 +1271,8 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                 "actives.pale_weaken",
                 "actives.bgp_necro_raise",
                 "actives.bgp_necro_flesh_reforge",
+                "actives.bgp_necro_curse_of_ages",
+                "actives.bgp_corpse_explosion",
             )
         )
         if not is_chief and not has_necro:
@@ -1088,8 +1282,9 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         enemies = [e for e in b.actors if e.alive and e.side != actor.side]
         if not enemies:
             return False
+        active_enemies = [e for e in enemies if e.morale != MORALE_FLEEING] or enemies
 
-        # Emergency disengage / rotation if Chief is in enemy ZoC!
+        # Emergency disengage if Chief is in enemy ZoC!
         if is_chief and my_zoc > 0:
             if self._try_disengage(b, actor):
                 return True
@@ -1099,137 +1294,414 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         if is_chief and unl is not None and not b.lich_deployed:
             ok, _, _ = self._can_afford(b, actor, unl)
             if ok:
-                spawn_t = self._pick_best_summon_tile(b, actor, enemies, max_range=max(2, unl.max_r), aggressive=True)
+                spawn_t = self._pick_best_summon_tile(b, actor, active_enemies, max_range=max(1, unl.max_r), aggressive=True)
                 if spawn_t >= 0:
                     self._consume_skill_cost_and_ammo(b, actor, unl)
                     actor.skills.pop("actives.unleash_companion", None)
                     b.spawn_unit_from_template("lich", spawn_t)
                     return True
 
-        # 1b. Doctrine 3: Flesh Reforge heal ONLY when an undead ally (especially Lich King) is <= 30% HP!
-        fr = actor.skills.get("actives.bgp_necro_flesh_reforge")
-        if fr is not None:
-            ok, _, _ = self._can_afford(b, actor, fr)
-            if ok:
-                hurt_ud = [
-                    u for u in b.actors
-                    if u.alive and u.side == actor.side and "undead" in u.flags
-                    and u.hp_pct <= 0.30 and b.tile_dist(actor.tile, u.tile) <= max(5, fr.max_r)
-                ]
-                if hurt_ud:
-                    hurt_ud.sort(key=lambda u: (1 if u.is_lich else 0, 1.0 - u.hp_pct), reverse=True)
-                    tgt_u = hurt_ud[0]
-                    self._consume_skill_cost_and_ammo(b, actor, fr)
-                    tgt_u.hp = min(tgt_u.hp_max, tgt_u.hp + 65)
-                    return True
+        # Gather battlefield undead / corpse context matching `autopilot.nut`
+        alive_undead = sum(
+            1 for u in b.actors if u.alive and u.side == 0 and u.faction == 2 and "undead" in u.flags
+        )
+        corpse_tiles = [t for t in range(b.n_tiles) if b.has_usable_corpse(t)]
+        min_melee_d = min(
+            (b.tile_dist(actor.tile, e.tile) for e in active_enemies if not e.is_armed_ranged),
+            default=99,
+        )
+        shooter_d = min(
+            (b.tile_dist(actor.tile, e.tile) for e in active_enemies if e.is_armed_ranged),
+            default=99,
+        )
+        any_crisis = (
+            my_zoc > 0
+            or min_melee_d <= 2
+            or (actor.hp_pct < 0.65 and (min_melee_d <= 4 or shooter_d <= 8))
+            or (b.round >= 4 and alive_undead <= 3)
+        )
 
-        # 2. Doctrine 2: Chief Summons — Zombie FIRST, reserve last summon charge for Skeleton!
+        # Evaluate competing Necro/Scourge/Champion actions using exact `A.Actions` score scale!
+        best_act = None
+        best_score = 0.0
+
+        # Action A: Free Summons (`pale_summon_zombie` & `pale_summon_skeleton`, Doctrine 2!)
         sum_z = actor.skills.get("actives.pale_summon_zombie")
         sum_s = actor.skills.get("actives.pale_summon_skeleton")
-        free_left = b.summon_charges_left
+        tot_free = b.zombie_free_left + b.skel_free_left
+        if tot_free > 0:
+            for s_sk, free_cnt, tmpl_n, base_b in (
+                (sum_z, b.zombie_free_left, "zombie", 18.0),
+                (sum_s, b.skel_free_left, "skeleton", 17.0),
+            ):
+                if s_sk is None or free_cnt <= 0:
+                    continue
+                ok, _, _ = self._can_afford(b, actor, s_sk)
+                if not ok:
+                    continue
+                # Doctrine 2: Reserve the LAST free summon charge for Skeleton crisis/arrow-shield!
+                if tot_free <= 1 and not any_crisis:
+                    continue
+                if not any_crisis and tmpl_n == "skeleton" and b.skel_free_left <= 1 and b.zombie_free_left >= 1:
+                    continue
+                st = self._pick_best_summon_tile(b, actor, active_enemies, max_range=max(1, s_sk.max_r), aggressive=(tmpl_n == "zombie"))
+                if st < 0:
+                    continue
+                sc = 4.8 + (20.0 if (tot_free <= 1 and any_crisis) else (base_b if b.round <= 3 else 10.0))
+                # Round 2 pacing: yield 2nd summon to 5-AP Curse of Ages (Scourge) or 6-AP Possess+Infusion combo (Champion)!
+                if b.round == 2 and not any_crisis:
+                    if actor.ap <= 5:
+                        sc = min(sc, 11.5)
+                    elif b.lich_uid >= 0 and b.actors[b.lich_uid].alive and "actives.bgp_corpse_explosion" not in actor.skills:
+                        lich = b.actors[b.lich_uid]
+                        need_ap = (3 if lich.possessed_turns == 0 and "actives.possess_undead" in actor.skills else 0) + (
+                            3 if lich.infusion_turns == 0 and "actives.bgp_necro_infusion" in actor.skills else 0
+                        )
+                        if need_ap > 0 and actor.ap >= need_ap and (actor.ap - s_sk.ap) < need_ap:
+                            sc = min(sc, 11.5)
+                if sc > best_score:
+                    best_score = sc
+                    best_act = ("summon", s_sk, st, tmpl_n)
 
-        emergency_skel = my_zoc > 0 or any(
-            a.alive and a.side == 0 and not a.is_summon and a.hp_pct < 0.35 and b.zoc_count_at(a.tile, 0) >= 2
-            for a in b.actors
-        )
-        chosen_sum = None
-        tmpl_name = "zombie"
-        if free_left > 1 and sum_z is not None and not emergency_skel:
-            chosen_sum = sum_z
-            tmpl_name = "zombie"
-        elif free_left == 1 and sum_s is not None:
-            chosen_sum = sum_s
-            tmpl_name = "skeleton"
-        elif emergency_skel and sum_s is not None and free_left >= 1:
-            chosen_sum = sum_s
-            tmpl_name = "skeleton"
-
-        if chosen_sum is not None and free_left >= 1:
-            ok, _, _ = self._can_afford(b, actor, chosen_sum)
+        # Action B: Scourge Curse of Ages (`actives.bgp_necro_curse_of_ages`)
+        cu_sk = actor.skills.get("actives.bgp_necro_curse_of_ages")
+        if cu_sk is not None:
+            ok, _, _ = self._can_afford(b, actor, cu_sk)
             if ok:
-                spawn_t = self._pick_best_summon_tile(b, actor, enemies, max_range=max(2, chosen_sum.max_r), aggressive=(tmpl_name == "zombie"))
-                if spawn_t >= 0:
-                    self._consume_skill_cost_and_ammo(b, actor, chosen_sum)
-                    b.summon_charges_left = max(0, b.summon_charges_left - 1)
-                    b.spawn_unit_from_template(tmpl_name, spawn_t)
-                    return True
+                already_cursed = sum(1 for e in active_enemies if e.curse_turns > 0)
+                rounds_since = b.round - b.last_curse_round
+                ce_sk = actor.skills.get("actives.bgp_corpse_explosion")
+                min_cu_hits = int(round(self.p["curse_min_cluster"]))
+                for t in range(b.n_tiles):
+                    if b.tile_dist(actor.tile, t) > max(7, cu_sk.max_r):
+                        continue
+                    hits = 0
+                    eng_hits = 0
+                    val = 0.0
+                    for e in active_enemies:
+                        if e.curse_turns == 0 and b.tile_dist(t, e.tile) <= 1:
+                            hits += 1
+                            w_e = 1.75 + min(0.9, e.hp_max / 140.0)
+                            if b.zoc_count_at(e.tile, e.side) > 0:
+                                w_e += 0.35
+                                eng_hits += 1
+                            val += w_e
+                    if hits < 2:
+                        continue
+                    if rounds_since < 2 and not (already_cursed < 2 and hits >= min_cu_hits):
+                        continue
+                    combo_ready = (
+                        my_zoc == 0
+                        and alive_undead >= 5
+                        and b.has_usable_corpse(t)
+                        and ce_sk is not None
+                        and b.tile_dist(actor.tile, t) <= max(6, ce_sk.max_r)
+                        and actor.ap >= cu_sk.ap + ce_sk.ap
+                        and (actor.fat_max - actor.fat) >= cu_sk.fat + ce_sk.fat
+                    )
+                    if combo_ready and hits >= max(4, min_cu_hits):
+                        sc = min(17.8, val + 6.5 + min(2.4, max(0, hits - 5) * 0.9) + (0.5 if eng_hits >= 2 else 0.0))
+                    elif hits >= min_cu_hits:
+                        cap = 16.5
+                        if corpse_tiles and ((b.last_curse_round > 0 and alive_undead < 5) or (already_cursed >= 3 and alive_undead < 5)):
+                            cap = 10.5
+                        sc = min(cap, val + 4.2 + min(2.0, (hits - min_cu_hits) * 0.9) + (0.5 if eng_hits >= 2 else 0.0))
+                    else:
+                        sc = min(9.8, val * (0.55 if already_cursed >= 3 else 0.78))
+                    if sc > best_score:
+                        best_score = sc
+                        best_act = ("curse", cu_sk, t, None)
 
-        # 3. Doctrine 3: Raise Undead on fresh battlefield corpses (`bgp_necro_raise` / `raise_undead`)
+        # Action C: Scourge Corpse Explosion (`actives.bgp_corpse_explosion`)
+        ce_sk = actor.skills.get("actives.bgp_corpse_explosion")
+        min_ce_ud = int(round(self.p["ce_min_undead"]))
+        high_ce_hits = int(round(self.p["ce_high_hits"]))
+        if ce_sk is not None and alive_undead >= min_ce_ud and corpse_tiles:
+            ok, _, _ = self._can_afford(b, actor, ce_sk)
+            if ok:
+                w = max(0, actor.will if actor.will > 0 else actor.brav - 20)
+                for ct in corpse_tiles:
+                    if b.tile_dist(actor.tile, ct) > max(6, ce_sk.max_r):
+                        continue
+                    c_hp = max(60, int(b.corpse_max_hp[ct]))
+                    c_arm = max(0, int(b.corpse_armor[ct]))
+                    blunt = math.floor(c_hp * (0.20 + w / 400.0))
+                    cut = math.floor(c_arm * 0.25)
+                    hits = 0
+                    cursed_h = 0
+                    lethal_h = 0
+                    armored_h = 0
+                    morale_h = 0
+                    val = 0.0
+                    for e in active_enemies:
+                        if b.tile_dist(ct, e.tile) <= 1:
+                            hits += 1
+                            if e.curse_turns > 0:
+                                cursed_h += 1
+                            if e.body_armor >= 130:
+                                armored_h += 1
+                            if "undead" not in e.flags:
+                                morale_h += 1
+                            val += 1.1 + min(1.8, (blunt + cut * 0.45) / 35.0)
+                            if e.hp <= blunt * 0.65:
+                                val += 1.6
+                                lethal_h += 1
+                    if hits < 2 and lethal_h == 0:
+                        continue
+                    cursed_combo = hits >= high_ce_hits and cursed_h >= 2 and (alive_undead >= 5 or len(corpse_tiles) >= 4 or lethal_h >= 2)
+                    if lethal_h == 0 and alive_undead < 5 and len(corpse_tiles) <= 2 and not cursed_combo:
+                        continue
+                    if my_zoc > 0 and alive_undead < 6 and lethal_h == 0:
+                        sc = min(5.0, val * 0.40)
+                    elif cursed_combo:
+                        sc = val + 4.8 + 0.60 * min(5, cursed_h) + min(2.0, max(0, hits - high_ce_hits) * 0.85) + (0.9 if armored_h >= 2 else 0.0) + (0.8 if morale_h >= 3 else 0.0)
+                    elif hits >= high_ce_hits and (alive_undead >= 5 or len(corpse_tiles) >= 5):
+                        sc = val + 4.0 + min(2.0, max(0, hits - high_ce_hits) * 0.80) + (1.5 if cursed_h >= 2 else 0.0)
+                    elif hits == high_ce_hits - 1 and lethal_h < 2:
+                        cap4 = 9.6 if (cursed_h >= 2 and alive_undead >= 6) else (8.6 if alive_undead >= 7 and len(corpse_tiles) >= 4 else 7.2)
+                        sc = min(cap4, val * (0.78 if cursed_h >= 2 else 0.65))
+                    elif hits <= 3 and lethal_h < 2:
+                        sc = min(3.8, val * 0.35)
+                    else:
+                        sc = val
+                    if sc > best_score:
+                        best_score = sc
+                        best_act = ("ce", ce_sk, ct, None)
+
+        # Action D: Champion Possess Undead (`actives.possess_undead`, Doctrine 3!)
+        pos_sk = actor.skills.get("actives.possess_undead")
+        any_possessed = any(u.alive and u.side == 0 and u.possessed_turns > 0 for u in b.actors)
+        if pos_sk is not None and not any_possessed:
+            ok, _, _ = self._can_afford(b, actor, pos_sk)
+            if ok:
+                if b.lich_uid >= 0 and b.actors[b.lich_uid].alive:
+                    lich = b.actors[b.lich_uid]
+                    sc = 13.2
+                    if sc > best_score:
+                        best_score = sc
+                        best_act = ("possess", pos_sk, lich.tile, lich)
+                elif b.round > 2:
+                    for u in b.actors:
+                        if u.alive and u.side == 0 and "undead" in u.flags and u.uid != actor.uid and u.possessed_turns == 0:
+                            ed = min(b.tile_dist(u.tile, e.tile) for e in active_enemies)
+                            sc = (6.4 if ed <= 1 else (5.2 if ed <= 3 else 3.3)) + min(1.0, u.effective_msk() / 100.0)
+                            if sc > best_score:
+                                best_score = sc
+                                best_act = ("possess", pos_sk, u.tile, u)
+
+        # Action E: Champion Infusion (`actives.bgp_necro_infusion`, Locked Doctrine 3: NEVER repeat on Lich while active!)
+        inf_sk = actor.skills.get("actives.bgp_necro_infusion")
+        if inf_sk is not None:
+            ok, _, _ = self._can_afford(b, actor, inf_sk)
+            if ok:
+                for u in b.actors:
+                    if not u.alive or u.side != 0 or "undead" not in u.flags or u.uid == actor.uid:
+                        continue
+                    if b.tile_dist(actor.tile, u.tile) > max(8, inf_sk.max_r):
+                        continue
+                    wound = 1.0 - u.hp_pct
+                    ed = min(b.tile_dist(u.tile, e.tile) for e in active_enemies)
+                    sc = 0.0
+                    if u.is_lich:
+                        if u.infusion_turns > 0:
+                            continue  # Locked Doctrine 3: NEVER repeat Infusion on Lich King while active!
+                        if ed > 6 and b.round < 2:
+                            continue
+                        if wound >= 0.40:
+                            sc = 13.1
+                        elif b.round <= 3:
+                            sc = min(13.0, 12.4 + (0.0 if u.is_turn_done else 0.6))
+                        elif alive_undead < 4 and corpse_tiles:
+                            sc = 8.5
+                        else:
+                            sc = min(13.0, 12.1 + (0.0 if u.is_turn_done else 0.7) + 1.5 * wound)
+                    elif u.faction == 1:
+                        if u.infusion_turns > 0:
+                            if wound < 0.70:
+                                continue
+                            sc = min(12.2, 10.5 + 3.0 * wound)
+                        elif not u.has_shield and ed <= 3 and (alive_undead >= 5 or not corpse_tiles):
+                            sc = min(11.8, 10.2 + (0.0 if u.is_turn_done else 0.8) + 2.0 * wound)
+                        elif wound >= 0.45:
+                            sc = min(11.8, 10.4 + 2.8 * wound)
+                    if sc > best_score:
+                        best_score = sc
+                        best_act = ("infuse", inf_sk, u.tile, u)
+
+        # Action F: Champion Flesh Reforge (`actives.bgp_necro_flesh_reforge`: Graft 1 Bone Armor/Thorns + Graft 2 +2 Max AP!)
+        fr_sk = actor.skills.get("actives.bgp_necro_flesh_reforge")
+        if fr_sk is not None and corpse_tiles:
+            ok, _, _ = self._can_afford(b, actor, fr_sk)
+            if ok:
+                for u in b.actors:
+                    if not u.alive or u.side != 0 or u.uid == actor.uid or ("bgp_necro_minion" not in u.flags and not u.is_lich):
+                        continue
+                    if b.tile_dist(actor.tile, u.tile) > max(5, fr_sk.max_r):
+                        continue
+                    has_bone = "effects.bgp_graft_bone" in u.effects
+                    has_tendon = u.graft_tendon or "effects.bgp_graft_tendon" in u.effects
+                    if has_bone and has_tendon:
+                        continue
+                    graft_ct = next((ct for ct in corpse_tiles if b.tile_dist(u.tile, ct) <= 1), -1)
+                    if graft_ct < 0:
+                        continue
+                    ed = min(b.tile_dist(u.tile, e.tile) for e in active_enemies)
+                    sc = 0.0
+                    if u.is_lich:
+                        if alive_undead < 4 and len(corpse_tiles) <= 1:
+                            sc = 6.0
+                        elif not has_bone:
+                            sc = min(13.0, 12.5 + (0.5 if ed <= 3 else 0.0))
+                        elif alive_undead >= 5 or len(corpse_tiles) >= 2:
+                            sc = min(12.4, 11.8 + (0.5 if ed <= 3 else 0.0))
+                        else:
+                            sc = 7.0
+                    elif alive_undead >= 6 and len(corpse_tiles) >= 3 and ed <= 3 and u.hp_max >= 110:
+                        sc = 6.8 + (0.35 if has_bone else 0.0)
+                    if sc > best_score:
+                        best_score = sc
+                        best_act = ("reforge", fr_sk, graft_ct, u)
+
+        # Action G: Raise Undead (`actives.bgp_necro_raise`, 2 AP / 8 Fat, range 6)
         for r_id in ("actives.bgp_necro_raise", "actives.raise_undead"):
             r_sk = actor.skills.get(r_id)
-            if r_sk is None:
+            if r_sk is None or not corpse_tiles:
                 continue
             ok, _, _ = self._can_afford(b, actor, r_sk)
             if not ok:
                 continue
-            best_ct = -1
-            best_cd = 999
-            for t in range(b.n_tiles):
-                if b.corpse_actor[t] >= 0 and b.corpse_used[t] == 0 and b.occ_actor[t] < 0 and b.static_blocked[t] == 0:
-                    d = b.tile_dist(actor.tile, t)
-                    if d <= max(5, r_sk.max_r):
-                        ed = min(b.tile_dist(t, e.tile) for e in enemies)
-                        if ed < best_cd:
-                            best_cd = ed
-                            best_ct = t
-            if best_ct >= 0:
-                src_dead = b.actors[int(b.corpse_actor[best_ct])]
-                b.corpse_used[best_ct] = 1
-                self._consume_skill_cost_and_ammo(b, actor, r_sk)
-                b.spawn_unit_from_template("zombie", best_ct, is_raised_corpse=True, source_dead=src_dead)
-                return True
+            raise_rng = 9 if r_id == "actives.raise_undead" else 6
+            for ct in corpse_tiles:
+                if b.occ_actor[ct] >= 0 or b.static_blocked[ct] == 1 or b.tile_dist(actor.tile, ct) > raise_rng:
+                    continue
+                ed = min(b.tile_dist(ct, e.tile) for e in active_enemies)
+                shutdown_b = 2.4 if any(e.is_armed_ranged and b.tile_dist(ct, e.tile) <= 1 for e in active_enemies) else 0.0
+                screen_b = 2.0 if any(b.tile_dist(ct, e.tile) <= 1 and b.tile_dist(actor.tile, e.tile) <= 3 for e in active_enemies) else 0.0
+                urg = 2.2 if alive_undead < 4 else (1.2 if alive_undead < 6 and b.round >= 2 else 0.0)
+                if alive_undead < 5 and ce_sk is None:
+                    urg += 1.0
+                c_val = min(1.8, b.corpse_max_hp[ct] / 140.0 + b.corpse_armor[ct] / 600.0)
+                sc = (7.0 if ed <= 2 else (5.9 if ed <= 5 else 3.2)) + c_val * 1.6 + shutdown_b + screen_b + urg
+                if len(active_enemies) <= 2 and alive_undead >= 5 and screen_b == 0.0:
+                    sc *= 0.65
+                if ce_sk is None and screen_b == 0.0 and b.lich_uid >= 0 and b.actors[b.lich_uid].alive:
+                    lich = b.actors[b.lich_uid]
+                    if lich.hp_pct <= 0.55 and (lich.possessed_turns == 0 or lich.infusion_turns == 0):
+                        sc = min(sc, 12.6)
+                if sc > best_score:
+                    best_score = sc
+                    best_act = ("raise", r_sk, ct, None)
 
-        # 4. Doctrine 3: Possess / Infusion on unbuffed Undead (prefer Lich King or engaged undead; NEVER duplicate!)
-        for b_id, attr_name in (("actives.possess_undead", "possessed_turns"), ("actives.bgp_necro_infusion", "infusion_turns")):
-            b_sk = actor.skills.get(b_id)
-            if b_sk is None:
-                continue
-            ok, _, _ = self._can_afford(b, actor, b_sk)
-            if not ok:
-                continue
-            cands = [
-                u for u in b.actors
-                if u.alive and u.side == actor.side and "undead" in u.flags and u.uid != actor.uid
-                and u.possessed_turns == 0 and u.infusion_turns == 0
-                and b.tile_dist(actor.tile, u.tile) <= max(6, b_sk.max_r)
-                and min(b.tile_dist(u.tile, e.tile) for e in enemies) <= 3
-            ]
-            if cands:
-                cands.sort(key=lambda u: (1 if u.is_lich else 0, b.zoc_count_at(u.tile, u.side), u.effective_msk()), reverse=True)
-                tgt_u = cands[0]
-                self._consume_skill_cost_and_ammo(b, actor, b_sk)
-                setattr(tgt_u, attr_name, 2)
-                return True
-
-        # 5. Doctrine 4: `pale_weaken` on healthy high-threat frontline enemy (NEVER finish off crippled blocker!)
+        # Action H: Weaken (`actives.pale_weaken`, Locked Doctrine 4: preserve crippled blockers unless same-turn Raise!)
         wk = actor.skills.get("actives.pale_weaken")
-        if wk is not None:
+        if wk is not None and actor.weaken_cast_round != b.round:
             ok, _, _ = self._can_afford(b, actor, wk)
             if ok:
-                best_e = None
-                best_wv = -999.0
+                r_sk = actor.skills.get("actives.bgp_necro_raise")
                 for e in enemies:
-                    if e.morale == MORALE_FLEEING or e.hp <= 24 or e.weaken_turns > 0:
-                        continue
                     d = b.tile_dist(actor.tile, e.tile)
-                    if d <= max(4, wk.max_r):
-                        wv = self._unit_offense_threat(e) * 40.0 + (20.0 if b.zoc_count_at(e.tile, e.side) > 0 else 0.0)
-                        if wv > best_wv:
-                            best_wv = wv
-                            best_e = e
-                if best_e is not None:
-                    self._consume_skill_cost_and_ammo(b, actor, wk)
-                    b.execute_attack_hit(actor, best_e, wk, allow_diversion=False)
-                    return True
+                    if d < wk.min_r or d > max(5, wk.max_r):
+                        continue
+                    val = 2.2 + (0.0 if e.weaken_turns > 0 else 0.8)
+                    if e.morale == MORALE_FLEEING:
+                        val *= 0.6
+                    if wk.scourge or b.oath == 2:
+                        adj_e_cnt = sum(1 for fe in active_enemies if fe.uid != e.uid and b.tile_dist(e.tile, fe.tile) <= 1)
+                        val += 0.85 * adj_e_cnt
+                    lethal = 9.5 if e.hp <= 12 else (6.5 if e.hp <= 16 else (3.0 if e.hp <= 20 else 0.0))
+                    if lethal > 0.0:
+                        can_same_raise = (
+                            r_sk is not None
+                            and not b.has_usable_corpse(e.tile, allow_guard=True)
+                            and d <= 6
+                            and (actor.ap - wk.ap) >= r_sk.ap
+                            and (actor.fat_max - actor.fat - wk.fat) >= r_sk.fat
+                        )
+                        if can_same_raise:
+                            lethal += 5.0 if e.hp <= 12 else 3.0
+                        else:
+                            # Locked Doctrine 4: Preserve crippled non-elite frontline blockers when fresh enemies push behind!
+                            crippled = e.injury_count >= 2 or (e.injury_count >= 1 and (e.morale in (MORALE_WAVERING, MORALE_BREAKING) or e.is_stunned or e.is_rooted))
+                            must_kill = e.is_armed_ranged or d <= 2
+                            if crippled and not must_kill and len(active_enemies) >= 5:
+                                adj_p_front = any(
+                                    a.alive and a.side == 0 and a.faction == 1 and not a.is_armed_ranged and "isChief" not in a.flags and b.tile_dist(a.tile, e.tile) <= 1
+                                    for a in b.actors
+                                )
+                                pushing_behind = any(
+                                    fe.uid != e.uid and b.tile_dist(fe.tile, e.tile) <= 2 and fe.hp_pct >= 0.65 and not fe.is_armed_ranged and b.zoc_count_at(fe.tile, fe.side) == 0
+                                    for fe in active_enemies
+                                )
+                                if adj_p_front and pushing_behind:
+                                    lethal = 0.0
+                                    val *= 0.25
+                    elif e.prey_turns == 0 and e.morale != MORALE_FLEEING:
+                        if e.hp_max >= 130 or e.body_armor >= 180 or self._unit_offense_threat(e) >= 1.25:
+                            val += 2.2
+                    tot_w = val + lethal
+                    if not (wk.scourge or b.oath == 2):
+                        cap_w = 13.35 if (lethal >= 9.0 and d <= 2) else (12.1 if lethal >= 9.0 else 10.6)
+                        tot_w = min(cap_w, tot_w)
+                    else:
+                        tot_w = min(13.4, tot_w)
+                    if tot_w > best_score:
+                        best_score = tot_w
+                        best_act = ("weaken", wk, e.tile, e)
 
-        # 6. Chief Mentor Safe Positioning (stay 3-4 tiles behind summons/frontline, out of enemy reach!)
+        # Execute winning Necro/Scourge/Champion action!
+        if best_act is not None and best_score > 1.5:
+            kind, sk_use, tgt_tile, tgt_ent = best_act
+            self._consume_skill_cost_and_ammo(b, actor, sk_use)
+            w_caster = max(0, actor.will if actor.will > 0 else actor.brav - 20)
+            dur_b = 1 if "perk.bgp_necro_grandmaster" in actor.perks else 0
+            if kind == "summon":
+                if tgt_ent == "zombie":
+                    b.zombie_free_left = max(0, b.zombie_free_left - 1)
+                else:
+                    b.skel_free_left = max(0, b.skel_free_left - 1)
+                b.summon_charges_left = b.zombie_free_left + b.skel_free_left
+                b.stats["p_sum"] += 1
+                b.spawn_unit_from_template(tgt_ent, tgt_tile)
+            elif kind == "curse":
+                b.cast_curse_of_ages(actor, sk_use, tgt_tile)
+            elif kind == "ce":
+                b.cast_corpse_explosion(actor, sk_use, tgt_tile)
+            elif kind == "possess":
+                was_off = tgt_ent.possessed_turns == 0
+                tgt_ent.possessed_turns = 2 + dur_b
+                tgt_ent.possess_will = w_caster
+                if was_off and not tgt_ent.is_turn_done:
+                    tgt_ent.ap += 3 + (2 if tgt_ent.graft_tendon else 0)
+                b.trigger_grandmaster_pulse(actor)
+                b.refresh_auras()
+            elif kind == "infuse":
+                was_off = tgt_ent.infusion_turns == 0
+                tgt_ent.hp = min(tgt_ent.hp_max, tgt_ent.hp + 10 + (w_caster // 4))
+                tgt_ent.infusion_turns = 2 + dur_b
+                if was_off and not tgt_ent.is_turn_done:
+                    tgt_ent.ap += 4
+                b.trigger_grandmaster_pulse(actor)
+                b.refresh_auras()
+            elif kind == "reforge":
+                b.cast_flesh_reforge(actor, sk_use, tgt_ent, tgt_tile)
+            elif kind == "raise":
+                c_uid = int(b.corpse_actor[tgt_tile])
+                src_dead = b.actors[c_uid] if c_uid >= 0 else None
+                b.consume_corpse_at(tgt_tile)
+                b.stats["p_raise"] += 1
+                b.spawn_unit_from_template("zombie", tgt_tile, is_raised_corpse=True, source_dead=src_dead)
+            elif kind == "weaken":
+                b.execute_attack_hit(actor, tgt_ent, sk_use, allow_diversion=False)
+            return True
+
+        # Chief Mentor Safe Positioning (stay 3-5 tiles behind summons/frontline, out of enemy reach!)
         if is_chief and not actor.is_rooted and actor.ap >= 2:
-            min_ed = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
+            min_ed = min(b.tile_dist(actor.tile, e.tile) for e in active_enemies)
             if min_ed <= 2 or min_ed >= 6:
                 avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                     actor.tile, actor.side, actor.ap, avail_fat,
-                    actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
                     b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                 )
                 best_t = -1
@@ -1237,9 +1709,9 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                 for t in range(b.n_tiles):
                     if int(best_ap[t]) > actor.ap or t == actor.tile or b.zoc_count_at(t, 0) > 0:
                         continue
-                    ed = min(b.tile_dist(t, e.tile) for e in enemies)
+                    ed = min(b.tile_dist(t, e.tile) for e in active_enemies)
                     if 3 <= ed <= 5:
-                        screen_allies = sum(1 for u in b.actors if u.alive and u.side == 0 and u.uid != actor.uid and b.tile_dist(u.tile, enemies[0].tile) < ed)
+                        screen_allies = sum(1 for u in b.actors if u.alive and u.side == 0 and u.uid != actor.uid and b.tile_dist(u.tile, active_enemies[0].tile) < ed)
                         sc = -abs(ed - 4) * 8.0 + min(4, screen_allies) * 4.0 + b.levels[t] * 4.0 - int(best_ap[t])
                         if sc > best_sc:
                             best_sc = sc
@@ -1253,14 +1725,16 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
     def _pick_best_summon_tile(self, b: HeadlessBattle, caster: ActorState, enemies: List[ActorState], max_range: int, aggressive: bool) -> int:
         best_t = -1
         best_sc = -9999.0
+        c_dist = min(b.tile_dist(caster.tile, e.tile) for e in enemies)
         for t in range(b.n_tiles):
             if b.occ_actor[t] >= 0 or b.static_blocked[t] == 1:
                 continue
             dc = b.tile_dist(caster.tile, t)
-            if dc < 1 or dc > max_range or abs(b.levels[t] - b.levels[caster.tile]) > 2:
+            if dc < 1 or dc > max_range or abs(b.levels[t] - b.levels[caster.tile]) > 1:
                 continue
             ed = min(b.tile_dist(t, e.tile) for e in enemies)
-            sc = -ed * (12.0 if aggressive else 6.0) + b.levels[t] * 3.0
+            between_bonus = 6.0 if ed < c_dist else 0.0
+            sc = -ed * (12.0 if aggressive else 6.0) + between_bonus + b.levels[t] * 3.0
             if ed == 1 and aggressive:
                 sc += 18.0
             if sc > best_sc:
@@ -1269,16 +1743,39 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         return best_t
 
     # ------------------------------------------------------------------
-    # Round-1 Battle Regime & Ranged-Bait Check (Doctrine 1 + R1 Sync)
+    # Round-1 Battle Regime, Outnumbered Tank-Sync & Ranged-Bait Check
     # ------------------------------------------------------------------
     def _should_r1_phase1_wait(self, b: HeadlessBattle, actor: ActorState) -> bool:
-        if b.round != 1 or actor.wait_spent or actor.is_summon or actor.is_lich:
+        if actor.wait_spent or actor.is_summon or actor.is_lich:
             return False
-        enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+        enemies = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
         if not enemies:
             return False
         min_ed = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
-        if min_ed <= 4:
+
+        # Outnumbered R2 Phase-1 Tank-First Sync (`outnum_tank_sync`):
+        # When outnumbered (e.g. 9v20) and not yet engaged, unshielded 1-tile melee wait in Phase 1
+        # if an unacted friendly Shieldbearer / Lich King stands within 3 tiles so tanks anchor ZoC first!
+        if (
+            b.round == 2
+            and self.p["outnum_tank_sync"] >= 0.5
+            and not actor.has_shield
+            and not actor.is_armed_ranged
+            and "isChief" not in actor.flags
+            and actor.ideal_range == 1
+            and b.zoc_count_at(actor.tile, actor.side) == 0
+        ):
+            p_bros = sum(1 for a in b.actors if a.alive and a.side == 0 and not a.is_summon and not a.is_lich)
+            if p_bros <= len(enemies) * 0.70 and min_ed >= 3:
+                has_unacted_tank = any(
+                    a.alive and a.side == 0 and not a.is_turn_done and (a.has_shield or a.is_lich)
+                    and b.tile_dist(actor.tile, a.tile) <= 3
+                    for a in b.actors
+                )
+                if has_unacted_tank:
+                    return True
+
+        if b.round != 1 or min_ed <= 4:
             return False
 
         p_rng = sum(a.effective_rsk() for a in b.actors if a.alive and a.side == 0 and a.is_armed_ranged)
@@ -1290,7 +1787,6 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
 
         # Even / Symmetric R1 Phase-1 Wait (`r1_even_wait`): let enemy advance first into our Crossbow + Polearm range!
         if self.p["r1_even_wait"] >= 0.5 and min_ed >= 6:
-            # Crossbowmen / Archers also wait in Phase 1 when nobody is in range yet!
             if actor.is_armed_ranged:
                 w_max = actor.main.r_max if actor.main is not None else 6
                 if min_ed > w_max + 2:
@@ -1306,7 +1802,7 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         if not actor.alive or actor.ap < 2:
             return "END"
 
-        # 0. Locked Doctrine 1 & R1 Tactical Sync
+        # 0. Locked Doctrine 1 & R1/R2 Tactical Sync
         if self._should_r1_phase1_wait(b, actor):
             return "WAIT"
 
@@ -1314,7 +1810,7 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         if actor.is_rooted and actor.ap >= 4 and ("undead" in actor.flags or actor.fat + 15 <= actor.fat_max):
             return super().step_turn(b, actor)
 
-        # 2. Pale Sovereign Chief Mentor / Necromancer Crown Jewels (Doctrines 2, 3, 4)
+        # 2. Pale Sovereign Chief Mentor / Necromancer / Pet Unleash (Doctrines 2, 3, 4)
         necro_acted = self._step_pale_mentor_or_necro(b, actor)
         if necro_acted:
             return True
@@ -1332,7 +1828,6 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
             if melee_idx >= 0 and b.swap_bag_weapon(actor, melee_idx):
                 return True
         elif bag_fix and not actor.is_armed_ranged and my_zoc == 0:
-            # Hybrid check: if no melee target in 1-turn strike range, check 0-AP ranged weapon in bag with usable ammo & target in range!
             has_qh = ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks)
             if has_qh:
                 min_ed = min((b.tile_dist(actor.tile, e.tile) for e in b.actors if e.alive and e.side != actor.side), default=99)
@@ -1342,7 +1837,6 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                             if b.swap_bag_weapon(actor, idx):
                                 return True
                 elif min_ed == 2:
-                    # 0-AP swap to 2-tile polearm in bag if standing at dist 2 with AP to strike!
                     for idx, bi in enumerate(actor.bag):
                         if bi.is_melee and bi.r_max >= 2 and (actor.off is None or not bi.is_2h):
                             if actor.ap >= (5 if "perk.mastery.polearm" in actor.perks else 6):
@@ -1378,9 +1872,12 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
         if self._try_throw_net(b, actor, my_zoc, allow_bag_unbag=bag_fix):
             return True
 
+        # 7b. Scourge Corpse Shot (`actives.pale_corpse_shot`) seeding into dense enemy clusters!
+        if self._try_corpse_shot(b, actor, my_zoc):
+            return True
+
         # 8. Armor-Aware Counterfactual Shieldwall EV (pre-attack only if strictly higher EV than attacking!)
         if actor.has_shield and my_zoc >= 2 and self._should_use_shieldwall_ev(b, actor, my_zoc):
-            # Only pre-Shieldwall before attacking if `actor.ap < 8` (cannot both attack & Shieldwall) or critical HP!
             if actor.ap < 8 or actor.hp_pct < 0.42:
                 sw = actor.skills["actives.shieldwall"]
                 self._consume_skill_cost_and_ammo(b, actor, sw)
@@ -1429,11 +1926,10 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                     e_rng = sum(e.effective_rsk() for e in enemies if e.is_armed_ranged)
                     min_ed = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
                     if e_rng > p_rng * 1.10 and min_ed >= 5:
-                        # Seize nearby elevated hill (`Level > cur_level`) if reachable without overextending, else hold line!
                         avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
                         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                             actor.tile, actor.side, actor.ap, avail_fat,
-                            actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
                             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                         )
                         cur_lvl = b.levels[actor.tile]
@@ -1448,7 +1944,29 @@ class CrownJewelsAutopilotPolicy(VanillaReforgedPolicy):
                             return True
                         return "END"
 
-                is_unshielded_dps = not actor.has_shield and not actor.is_summon
+                # Outnumbered R1-R2 Cohesive Line Discipline (`outnum_tank_sync`):
+                # Keep unshielded 1-tile melee from sprinting > 1 tile ahead of our Shieldbearer/Lich line before contact!
+                if (
+                    b.round <= 2
+                    and self.p["outnum_tank_sync"] >= 0.5
+                    and not actor.has_shield
+                    and not actor.is_summon
+                    and not actor.is_lich
+                    and actor.ideal_range == 1
+                    and enemies
+                ):
+                    active_e = [e for e in enemies if e.morale != MORALE_FLEEING] or enemies
+                    p_bros = sum(1 for a in b.actors if a.alive and a.side == 0 and not a.is_summon and not a.is_lich)
+                    engaged_any = any(a.alive and a.side == 0 and b.zoc_count_at(a.tile, 0) > 0 for a in b.actors)
+                    if p_bros <= len(active_e) * 0.70 and not engaged_any:
+                        tanks = [a for a in b.actors if a.alive and a.side == 0 and (a.has_shield or a.is_lich)]
+                        if tanks:
+                            tank_front_d = min(min(b.tile_dist(tk.tile, e.tile) for e in active_e) for tk in tanks)
+                            my_cur_d = min(b.tile_dist(actor.tile, e.tile) for e in active_e)
+                            if my_cur_d <= tank_front_d and my_cur_d <= 4:
+                                return "END"
+
+                is_unshielded_dps = not actor.has_shield and not actor.is_summon and not actor.is_lich
                 allow_prot = (not is_unshielded_dps) if self.p["fix_remove_dps_protect"] >= 0.5 else True
                 max_zoc = int(round(self.p["dps_max_safe_zoc"])) if (is_unshielded_dps and actor.hp_pct < 0.85) else 6
                 flank_ov = None
