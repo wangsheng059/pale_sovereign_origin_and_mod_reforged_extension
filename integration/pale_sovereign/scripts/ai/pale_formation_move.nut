@@ -1,11 +1,18 @@
 this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
-    m = { NextTile = null, Moving = false, Joined = false, BlockedRound = -1 },
+    m = { NextTile = null, Moving = false, Joined = false, BlockedRound = -1, VisitedRound = -1, VisitedTiles = null },
 
     function create()
     {
         this.m.ID = ::Const.AI.Behavior.ID.PaleFormation;
         this.m.Order = ::Const.AI.Behavior.Order.PaleFormation;
+        this.m.VisitedTiles = {};
         this.behavior.create();
+    }
+
+    function onTurnStarted()
+    {
+        this.m.VisitedRound = ::Time.getRound();
+        this.m.VisitedTiles = {};
     }
 
     function settingsFor(actor)
@@ -126,8 +133,16 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
             return 0;
         }
         local group = S.formationGroup(brothers), threats = S.formationThreats(this.getAgent(), group);
-        this.m.NextTile = S.Battle.CompanyContact ? this.reinforce(actor, threats, this.settingsFor(actor))
+        if (this.m.VisitedRound != ::Time.getRound() || this.m.VisitedTiles == null) {
+            this.m.VisitedRound = ::Time.getRound();
+            this.m.VisitedTiles = {};
+        }
+        this.m.VisitedTiles[actor.getTile().ID] <- true;
+        local next = S.Battle.CompanyContact ? this.reinforce(actor, threats, this.settingsFor(actor))
             : this.regroup(actor, group, threats, this.settingsFor(actor));
+        if (next != null && (next.ID in this.m.VisitedTiles))
+            return 0;
+        this.m.NextTile = next;
         return this.m.NextTile == null ? 0 : ::Const.AI.Behavior.Score.Attack * (S.Battle.CompanyContact ? 1.6 : 3.0);
     }
 

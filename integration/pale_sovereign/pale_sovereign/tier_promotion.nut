@@ -255,7 +255,7 @@ S.tierPromote <- function( _bro, _branch )
         props.Initiative = this.rollStat(next.Stats[4], sp.Initiative, 1);
         props.ActionPoints = next.Stats[5];
         _bro.m.ActionPoints = props.ActionPoints;
-        _bro.getFlags().set("PaleAPv2", 1);
+        _bro.getFlags().set("PaleAPv3", 1);
         props.Bravery = this.rollStat(100, sp.Bravery, 1);
         props.Stamina = this.rollTierStamina();
         local rangedBase = "RangedSkill" in next ? next.RangedSkill : (next.Skeleton ? 31 : 29);

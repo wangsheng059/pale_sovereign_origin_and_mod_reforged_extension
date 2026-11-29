@@ -1,0 +1,8 @@
+{
+  "source": "mod_stronghold_要塞.zip",
+  "member": "scripts/contracts/contracts/stronghold_defeat_assailant_contract.nut",
+  "before": "27b133a898a9eebc0a7341a3ae801977106f2c1a04af3c152c13781acc22bbff",
+  "after": "f5f24725114dfb5a71e9786e52eaf0a8680e2ca7541db707ad48dc0a3fe7b47a",
+  "old": "\t\tlocal factionType = ::Stronghold.FactionDefs[closest_faction.m.Type]\r\n\t\tlocal party = ::Stronghold.getHostileFaction().spawnEntity(closest_settlement.getTile(), factionType.Name, false, factionType.Spawnlist, partyDifficulty);",
+  "new": "\t\tlocal factionType = ::Stronghold.FactionDefs[closest_faction.m.Type]\r\n\t\tlocal party = ::Stronghold.getHostileFaction().spawnCompactEliteSiegeParty(closest_settlement.getTile(), factionType.Name, false, factionType.Spawnlist, partyDifficulty, closest_faction.m.Type, 2);"
+}

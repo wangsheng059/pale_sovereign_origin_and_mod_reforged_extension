@@ -1,0 +1,8 @@
+{
+  "source": "mod_stronghold_要塞.zip",
+  "member": "scripts/factions/actions/stronghold_send_attacker_action.nut",
+  "before": "b2043f1558acda6d54174c4a6da3e89da82c00b80bcdf88e2647d9f3d0b37f19",
+  "after": "711050829b7d8f6a209f16b6cd89fcd8faf7edb7dfc3c384ad8e91f486c356b8",
+  "old": "\t\tlocal factionType = ::Stronghold.FactionDefs[closest_faction.m.Type];\r\n\t\tlocal party = ::Stronghold.getHostileFaction().spawnEntity(this.m.EnemyBase.getTile(), factionType.Name, false, factionType.Spawnlist, partyDifficulty);",
+  "new": "\t\tlocal factionType = ::Stronghold.FactionDefs[closest_faction.m.Type];\r\n\t\tlocal party = ::Stronghold.getHostileFaction().spawnCompactEliteSiegeParty(this.m.EnemyBase.getTile(), factionType.Name, false, factionType.Spawnlist, partyDifficulty, closest_faction.m.Type, 2);"
+}

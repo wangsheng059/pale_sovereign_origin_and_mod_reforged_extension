@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_armor_random_stats.nut",
+  "before": "e746d3c4a7e67f9285e3a3054ed11299e39f920aa113481de9d8c9f0877f2a9e",
+  "after": "cf66bd09202aed97ed59c2d930373ae1f3b9b620144c6d6ca4866f2819e53157",
+  "old": "\t\t::BBFusion.Diablo._WriteIntSafe(_out, (\"ARM\"  in s ? s.ARM  : 0));\r\n\t\t::BBFusion.Diablo._WriteIntSafe(_out, (\"HEAD\" in s ? s.HEAD : 0));\r\n\t\t::BBFusion.Diablo._WriteIntSafe(_out, (\"DUR\"  in s ? s.DUR  : 0));\r\n\t\t::BBFusion.Diablo._WriteIntSafe(_out, (\"FAT\"  in s ? s.FAT  : 0));",
+  "new": "\t\tlocal serHead = (_kind == \"shield\") ? (\"SHD\" in s ? s.SHD : 0) : (\"HEAD\" in s ? s.HEAD : 0);\r\n\t\t::BBFusion.Diablo._WriteIntSafe(_out, (\"ARM\"  in s ? s.ARM  : 0));\r\n\t\t::BBFusion.Diablo._WriteIntSafe(_out, serHead);\r\n\t\t::BBFusion.Diablo._WriteIntSafe(_out, (\"DUR\"  in s ? s.DUR  : 0));\r\n\t\t::BBFusion.Diablo._WriteIntSafe(_out, (\"FAT\"  in s ? s.FAT  : 0));"
+}

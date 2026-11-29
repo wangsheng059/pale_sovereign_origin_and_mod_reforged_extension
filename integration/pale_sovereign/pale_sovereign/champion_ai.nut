@@ -322,7 +322,54 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
 {
     q.queryTargetValue = @(__original) function( _entity, _target, _skill = null )
     {
-        return S.championAttackScore(__original(_entity, _target, _skill), _entity, _target, _skill);
+        // Vanilla queryTargetValue subtracts (Bravery * 0.01 * TargetPriorityBraveryMult).
+        // Against MoraleState.Ignore / Bravery=999 enemies (e.g. Ifrits/sand_golem, Kraken, Schrat),
+        // skeleton agents (TargetPriorityBraveryMult=0.25) lose -2.50 score and floor at 0.01,
+        // collapsing ai_attack_default to 10.0 and making Barrow Guard / Lich King pace instead of attacking.
+        local props = null;
+        local savedBrvMult = null;
+        if (_entity != null && _target != null && !::MSU.isNull(_entity) && !::MSU.isNull(_target)
+            && (_entity.getFaction() == ::Const.Faction.PlayerAnimals || ::Autopilot.isUnderAIControl(_entity)))
+        {
+            local ignoreMorale = false;
+            try
+            {
+                ignoreMorale = (_target.getMoraleState() == ::Const.MoraleState.Ignore)
+                    || (_target.getCurrentProperties().getBravery() > 150);
+            }
+            catch (_e) {}
+            if (ignoreMorale)
+            {
+                try
+                {
+                    local ag = this.getAgent();
+                    if (ag != null)
+                    {
+                        props = ag.getProperties();
+                        if (props != null && ("TargetPriorityBraveryMult" in props) && props.TargetPriorityBraveryMult > 0.0)
+                        {
+                            savedBrvMult = props.TargetPriorityBraveryMult;
+                            props.TargetPriorityBraveryMult = 0.0;
+                        }
+                    }
+                }
+                catch (_e) { props = null; savedBrvMult = null; }
+            }
+        }
+        local raw = 0.0;
+        try
+        {
+            raw = __original(_entity, _target, _skill);
+        }
+        catch (_err)
+        {
+            if (props != null && savedBrvMult != null)
+                props.TargetPriorityBraveryMult = savedBrvMult;
+            throw _err;
+        }
+        if (props != null && savedBrvMult != null)
+            props.TargetPriorityBraveryMult = savedBrvMult;
+        return S.championAttackScore(raw, _entity, _target, _skill);
     };
     q.evaluate = @(__original) function( _entity )
     {

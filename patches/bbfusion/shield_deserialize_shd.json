@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_armor_random_stats.nut",
+  "before": "cf66bd09202aed97ed59c2d930373ae1f3b9b620144c6d6ca4866f2819e53157",
+  "after": "cfbf88f42721016ce1578503cf1da193c8c1b7eba7ca86684d40055e37081f18",
+  "old": "\t\tlocal arm  = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\t\tlocal head = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\t\tlocal dur  = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\t\tlocal fat  = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\r\n\t\tlocal s = {\r\n\t\t\tTierID=tierId,\r\n\t\t\tTierName=::BBFusion.Diablo._TierNameByID(tierId),\r\n\t\t\tKind=_kind,\r\n\t\t\tTypeKey=\"Default\",\r\n\t\t\tARM=arm,\r\n\t\t\tHEAD=head,\r\n\t\t\tDUR=dur,\r\n\t\t\tFAT=fat,\r\n\t\t\tAMMO=0,\r\n\t\t\tSHD=0,\r\n\t\t\tRNG=0\r\n\t\t};",
+  "new": "\t\tlocal arm  = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\t\tlocal head = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\t\tlocal dur  = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\t\tlocal fat  = ::BBFusion.Diablo._ReadIntSafe(_in);\r\n\t\tlocal shd  = 0;\r\n\t\tif (_kind == \"shield\")\r\n\t\t{\r\n\t\t\tshd = head;\r\n\t\t\thead = 0;\r\n\t\t}\r\n\r\n\t\tlocal s = {\r\n\t\t\tTierID=tierId,\r\n\t\t\tTierName=::BBFusion.Diablo._TierNameByID(tierId),\r\n\t\t\tKind=_kind,\r\n\t\t\tTypeKey=\"Default\",\r\n\t\t\tARM=arm,\r\n\t\t\tHEAD=head,\r\n\t\t\tDUR=dur,\r\n\t\t\tFAT=fat,\r\n\t\t\tAMMO=0,\r\n\t\t\tSHD=shd,\r\n\t\t\tRNG=0\r\n\t\t};"
+}

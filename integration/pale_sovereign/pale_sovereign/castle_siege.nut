@@ -58,11 +58,15 @@ S.spawnCastleAttackers <- function( _contract )
         faction.copyLooks(source.Faction);
     local wave = 4 - _contract.m.AttacksRemaining;
     local resources = (110 + (_contract.m.TargetLevel - 1) * 65 + (wave - 1) * 20) * _contract.getScaledDifficultyMult();
-    local party = faction.spawnEntity(origin, human ? "古堡讨伐军" : "强盗攻城队", false, template, resources);
+    local fType = source != null ? source.Faction.getType() : (human ? ::Const.FactionType.NobleHouse : ::Const.FactionType.Bandits);
+    local party = ("spawnCompactEliteSiegeParty" in faction)
+        ? faction.spawnCompactEliteSiegeParty(origin, human ? "古堡讨伐军" : "强盗攻城队", false, template, resources, fType, 2)
+        : faction.spawnEntity(origin, human ? "古堡讨伐军" : "强盗攻城队", false, template, resources);
     if (human)
     {
         ::Const.World.Common.addTroop(party, { Type = this.holyTroop("scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran") }, false);
         ::Const.World.Common.addTroop(party, { Type = this.holyTroop("scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer") }, false);
+        party.updateStrength();
     }
     party.setDescription(human ? "猎巫人与随军僧侣带领的讨伐军。" : "企图夺取古堡的强盗。");
     party.setMovementSpeed(70.0);

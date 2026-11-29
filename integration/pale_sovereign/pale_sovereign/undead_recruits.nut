@@ -334,22 +334,62 @@ S.assignUndeadTitle <- function( _bro )
     flags.remove("PaleTitleTrait");
 };
 
-// One-time migration for pre-v2 saves: reduce permanent undead base AP by 1 (excluding Soulbound).
+// Canonical base AP for permanent undead (excluding Soulbound, which stay 9 AP):
+// Skeleton & Ranged branches (T1-T3) = 9 AP; Zombie T1 = 7 AP, T2 = 8 AP, T3 = 9 AP.
+S.canonicalUndeadAP <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || this.isSoulbound(_bro))
+        return 9;
+    local bg = _bro.getBackground();
+    local branch = "";
+    try { if (bg != null && "PaleBranch" in bg.m && bg.m.PaleBranch != "") branch = bg.m.PaleBranch; } catch (e) {}
+    if (branch == "")
+        try { local fb = _bro.getFlags().get("PaleBranch"); if (typeof fb == "string") branch = fb; } catch (e) {}
+    if (branch != "" && ("TierBranches" in this) && (branch in this.TierBranches))
+        return this.TierBranches[branch].Stats[5];
+    local isSkel = false;
+    try
+    {
+        if (bg != null && (("PaleSkeleton" in bg.m && bg.m.PaleSkeleton) || ("PaleRanged" in bg.m && bg.m.PaleRanged)))
+            isSkel = true;
+    }
+    catch (e) {}
+    if (!isSkel)
+    {
+        local kind = "";
+        try { local fk = _bro.getFlags().get("PaleUndeadKind"); if (typeof fk == "string") kind = fk; } catch (e) {}
+        if (kind == "skeleton" || kind == "archer")
+            isSkel = true;
+    }
+    if (isSkel)
+        return 9;
+    local tier = 1;
+    try { if ("getUndeadTier" in this) tier = this.getUndeadTier(_bro); } catch (e) { tier = 1; }
+    if (tier >= 3) return 9;
+    if (tier == 2) return 8;
+    return 7;
+};
+
+S.syncUndeadBaseAP <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || this.isSoulbound(_bro))
+        return;
+    local flags = _bro.getFlags();
+    if (flags.has("PaleAPv3"))
+        return;
+    local targetAP = this.canonicalUndeadAP(_bro);
+    local props = _bro.getBaseProperties();
+    props.ActionPoints = targetAP;
+    _bro.m.ActionPoints = targetAP;
+    flags.set("PaleAPv3", 1);
+    _bro.getSkills().update();
+};
+
+// One-time migration for pre-v3 saves: sync permanent undead base AP to canonical values (excluding Soulbound).
 S.ensureUndeadBaseAP <- function()
 {
     foreach (bro in this.undead())
-    {
-        if (bro == null || ::MSU.isNull(bro) || this.isSoulbound(bro))
-            continue;
-        local flags = bro.getFlags();
-        if (flags.has("PaleAPv2"))
-            continue;
-        local props = bro.getBaseProperties();
-        props.ActionPoints = ::Math.max(1, props.ActionPoints - 1);
-        bro.m.ActionPoints = props.ActionPoints;
-        flags.set("PaleAPv2", 1);
-        bro.getSkills().update();
-    }
+        this.syncUndeadBaseAP(bro);
 };
 
 // 生成一名常驻亡灵：属性按背景范围随机，抽天赋星和特质
@@ -358,9 +398,10 @@ S.createUndead <- function( _kind, _roster = null, _purify = true )
 {
     local kind = this.UndeadKinds[this.undeadKindOf(_kind)];
     local bro = this.spawnBrother(kind.Background, kind.Gear, -1, false, _roster);
-    bro.getBaseProperties().ActionPoints = 8;
-    bro.m.ActionPoints = 8;
-    bro.getFlags().set("PaleAPv2", 1);
+    local baseAP = kind.Skeleton ? 9 : 7;
+    bro.getBaseProperties().ActionPoints = baseAP;
+    bro.m.ActionPoints = baseAP;
+    bro.getFlags().set("PaleAPv3", 1);
     bro.getFlags().set("PaleUndeadKind", this.undeadKindOf(_kind));
     bro.getFlags().set("PalePermanentUndead", true);
     bro.getFlags().set("undead", true);

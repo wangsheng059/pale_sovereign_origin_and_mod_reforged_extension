@@ -1617,7 +1617,16 @@
     "patches/bbforge/hotkey_toggle_gate.json",
     "patches/background_bonuses/remove_gambler_levelup_dice.json",
     "patches/bbfusion/fix_armor_condition_refill.json",
-    "patches/bbfusion/halve_affix_chance.json"
+    "patches/bbfusion/halve_affix_chance.json",
+    "patches/bbfusion/armor_reduce_and_shield_bands.json",
+    "patches/bbfusion/shield_tooltip_skill_fat.json",
+    "patches/bbfusion/shield_random_affix_roll.json",
+    "patches/bbfusion/shield_serialize_shd.json",
+    "patches/bbfusion/shield_deserialize_shd.json",
+    "patches/bbfusion/shield_apply_independent_affixes.json",
+    "patches/stronghold/ensure_min_champions.json",
+    "patches/stronghold/assailant_compact_2x_2champions.json",
+    "patches/stronghold/raid_compact_2x_2champions.json"
   ],
   "omissions": [
     {

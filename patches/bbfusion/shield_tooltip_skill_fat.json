@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_armor_random_stats.nut",
+  "before": "915ff1b9eac2641351f943d0581c3fd6459fd009cc107bcddb0ada52ddd85b6a",
+  "after": "44a01b4a044d1f430517e428b70abb8eb7be7ef9318e449e7e8d9e34a8006204",
+  "old": "\t\tif ((\"SMD\" in _s) && _s.SMD != 0) out.push(\"近战防御 \" + ::BBFusion.Diablo.FormatSigned(_s.SMD, false));\r\n\t\tif ((\"SRD\" in _s) && _s.SRD != 0) out.push(\"远程防御 \" + ::BBFusion.Diablo.FormatSigned(_s.SRD, false));\r\n\r\n\r\n\t\tif (_s.FAT != 0) out.push(\"疲劳值上限 \" + ::BBFusion.Diablo.FormatSigned(_s.FAT, false));\r\n\t}",
+  "new": "\t\tif ((\"SMD\" in _s) && _s.SMD != 0) out.push(\"近战防御 \" + ::BBFusion.Diablo.FormatSigned(_s.SMD, false));\r\n\t\tif ((\"SRD\" in _s) && _s.SRD != 0) out.push(\"远程防御 \" + ::BBFusion.Diablo.FormatSigned(_s.SRD, false));\r\n\t\tif (_s.FAT != 0) out.push(\"疲劳值上限 \" + ::BBFusion.Diablo.FormatSigned(_s.FAT, false));\r\n\t\tif ((\"SHD\" in _s) && _s.SHD != 0) out.push(\"盾牌技能疲劳消耗 \" + ::BBFusion.Diablo.FormatSigned(-_s.SHD, true));\r\n\t}"
+}

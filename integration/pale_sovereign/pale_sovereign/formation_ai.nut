@@ -69,9 +69,11 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q) {
 });
 S.Mod.hook("scripts/skills/skill", function(q) {
     q.MV_onAttackRolled = @(__original) function(info) {
-        if (S.Battle != null && !S.Battle.CompanyContact && this.isAttack() && !this.isRanged()
+        if (S.Battle != null && !S.Battle.CompanyContact && this.isAttack()
             && info.User != null && info.Target != null && info.User.isPlacedOnMap() && info.Target.isPlacedOnMap()
-            && !info.User.isAlliedWith(info.Target) && info.User.getTile().getDistanceTo(info.Target.getTile()) <= 2) {
+            && !info.User.isAlliedWith(info.Target)
+            && ((!this.isRanged() && info.User.getTile().getDistanceTo(info.Target.getTile()) <= 2)
+                || this.getID() == "actives.throw_golem")) {
             local player = info.User.getFaction() == ::Const.Faction.Player ? info.User : info.Target;
             if (player.getFaction() == ::Const.Faction.Player) {
                 foreach (bro in S.fieldBrothers()) if (bro.getID() == player.getID()) { S.markFormationContact(info.Target.getTile()); break; }

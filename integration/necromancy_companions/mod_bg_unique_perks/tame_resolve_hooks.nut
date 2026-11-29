@@ -1,20 +1,39 @@
-// Resolve-scaled taming probability and UI hit-chance visibility for companions_tame.
+// Resolve-anchored taming probability (Plan 1B: 100 Resolve = 50% anchor, living humans only)
+// and UI hit-chance visibility for companions_tame.
 // Keeps Const.Companions.TameChance.Default (30.0) untouched so actor.nut death drops stay 3%.
 ::BGP.Tame <- {};
 
-::BGP.Tame.getResolveMult <- function( _actor )
+::BGP.Tame.AnchorMaxPct <- 50.0;
+::BGP.Tame.DefaultMult <- 15.0;
+::BGP.Tame.BeastmasterMult <- 1.35;
+::BGP.Tame.RootedMult <- 1.20;
+
+::BGP.Tame.isUndeadTamer <- function( _actor )
 {
-	local w = ::BGP.Necro.getWill(_actor);
-	if (w <= 60)
-		return 0.50 + w * 0.01;
-	return 1.10 + (w - 60) * 0.005;
+	if (_actor == null)
+		return true;
+	try
+	{
+		local f = _actor.getFlags();
+		if (f.has("undead") || f.has("PalePermanentUndead") || f.has("PaleSoulbound"))
+			return true;
+	}
+	catch (e)
+	{
+	}
+	return false;
 };
 
-::BGP.Tame.getBasePct <- function( _actor )
+// Resolve anchor: 100 Resolve = 1.00 (capped), linear R/100 down to 0.20 floor (R <= 20).
+::BGP.Tame.getResolveMult <- function( _actor )
 {
-	if (_actor != null && _actor.getSkills().hasSkill("background.companions_beastmaster"))
-		return ::Const.Companions.TameChance.Beastmaster / 10.0;
-	return ::Const.Companions.TameChance.Default / 10.0;
+	local r = ::BGP.Necro.getResolve(_actor);
+	return ::Math.minf(1.0, ::Math.maxf(0.20, r.tofloat() / 100.0));
+};
+
+::BGP.Tame.isBeastmaster <- function( _actor )
+{
+	return _actor != null && _actor.getSkills().hasSkill("background.companions_beastmaster");
 };
 
 ::BGP.Tame.getMult <- function()
@@ -35,19 +54,27 @@
 	catch (e)
 	{
 	}
-	return 1.0;
+	return ::BGP.Tame.DefaultMult;
+};
+
+::BGP.Tame.getAnchorPct <- function( _actor )
+{
+	local anchor = ::BGP.Tame.AnchorMaxPct * (::BGP.Tame.getMult().tofloat() / ::BGP.Tame.DefaultMult);
+	if (::BGP.Tame.isBeastmaster(_actor))
+		anchor *= ::BGP.Tame.BeastmasterMult;
+	return anchor;
 };
 
 ::BGP.Tame.calcChancePct <- function( _actor, _target )
 {
-	if (_actor == null || _target == null)
+	if (_actor == null || _target == null || ::BGP.Tame.isUndeadTamer(_actor))
 		return 0.0;
 	local missing = ::Math.maxf(0.0, 1.0 - _target.getHitpointsPct());
-	local pct = missing * ::BGP.Tame.getBasePct(_actor) * ::BGP.Tame.getMult() * ::BGP.Tame.getResolveMult(_actor);
+	local pct = missing * ::BGP.Tame.getAnchorPct(_actor) * ::BGP.Tame.getResolveMult(_actor);
 	try
 	{
 		if (_target.getCurrentProperties().IsRooted)
-			pct *= 1.25;
+			pct *= ::BGP.Tame.RootedMult;
 	}
 	catch (e)
 	{
@@ -57,10 +84,10 @@
 
 ::BGP.Tame.calcRefPct <- function( _actor, _remainPct )
 {
-	if (_actor == null)
+	if (_actor == null || ::BGP.Tame.isUndeadTamer(_actor))
 		return 0.0;
 	local missing = ::Math.maxf(0.0, 1.0 - _remainPct);
-	local pct = missing * ::BGP.Tame.getBasePct(_actor) * ::BGP.Tame.getMult() * ::BGP.Tame.getResolveMult(_actor);
+	local pct = missing * ::BGP.Tame.getAnchorPct(_actor) * ::BGP.Tame.getResolveMult(_actor);
 	return ::Math.minf(100.0, ::Math.maxf(0.0, pct));
 };
 
@@ -77,6 +104,31 @@ if (::BGP.HasAC)
 		{
 			__original();
 			this.m.IsUsingHitchance = true;
+		};
+
+		// Only living human brothers may tame beasts/undead; permanent undead and soulbound cannot.
+		q.isHidden = @(__original) function()
+		{
+			local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+			if (::BGP.Tame.isUndeadTamer(actor))
+				return true;
+			return __original();
+		};
+
+		q.isUsable = @(__original) function()
+		{
+			local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+			if (::BGP.Tame.isUndeadTamer(actor))
+				return false;
+			return __original();
+		};
+
+		q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+		{
+			local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+			if (::BGP.Tame.isUndeadTamer(actor))
+				return false;
+			return __original(_originTile, _targetTile);
 		};
 
 		q.getTameChancePct <- function( _targetEntity )
@@ -99,12 +151,12 @@ if (::BGP.HasAC)
 			if (target == null || actor == null)
 				return ret;
 
-			local isBM = actor.getSkills().hasSkill("background.companions_beastmaster");
-			local basePct = ::BGP.Tame.getBasePct(actor);
+			local isBM = ::BGP.Tame.isBeastmaster(actor);
 			local mult = ::BGP.Tame.getMult();
+			local anchor = ::BGP.Tame.formatPct(::BGP.Tame.getAnchorPct(actor));
 			ret.push({
 				icon = "ui/tooltips/positive.png",
-				text = (isBM ? "驯兽师专精基础率 " : "基础率 ") + basePct + "% × " + mult + " 倍"
+				text = (isBM ? "驯兽师专精上限 " : "满额锚点上限 ") + anchor + "（当前倍率 " + mult + "×）"
 			});
 
 			local remainPct = ::Math.round(target.getHitpointsPct() * 100.0);
@@ -118,14 +170,14 @@ if (::BGP.HasAC)
 			local rMult = ::BGP.Tame.getResolveMult(actor);
 			local rStr = (::Math.round(rMult * 100.0) / 100.0) + "";
 			ret.push({
-				icon = rMult >= 1.0 ? "ui/tooltips/positive.png" : "ui/tooltips/negative.png",
-				text = "当前决心 " + resolve + "（决心系数 ×" + rStr + "）"
+				icon = rMult >= 0.80 ? "ui/tooltips/positive.png" : "ui/tooltips/negative.png",
+				text = "当前决心 " + resolve + "（以 100 为锚点，决心系数 ×" + rStr + "）"
 			});
 
 			try
 			{
 				if (target.getCurrentProperties().IsRooted)
-					ret.push({ icon = "ui/tooltips/positive.png", text = "目标已被定身（×1.25）" });
+					ret.push({ icon = "ui/tooltips/positive.png", text = "目标已被定身（×1.20）" });
 			}
 			catch (e)
 			{
@@ -140,12 +192,12 @@ if (::BGP.HasAC)
 			local resolve = ::BGP.Necro.getResolve(actor);
 			local rMult = ::BGP.Tame.getResolveMult(actor);
 			local rStr = (::Math.round(rMult * 100.0) / 100.0) + "";
-			local isBM = actor.getSkills().hasSkill("background.companions_beastmaster");
+			local isBM = ::BGP.Tame.isBeastmaster(actor);
 			ret.push({
 				id = 8,
 				type = "text",
 				icon = "ui/icons/bravery.png",
-				text = "当前决心 " + ::MSU.Text.colorPositive(resolve + "") + "（决心系数 ×" + rStr + "）" + (isBM ? "，驯兽师基础率 2×" : "")
+				text = "当前决心 " + ::MSU.Text.colorPositive(resolve + "") + "（以 100 为满额锚点 50%，当前系数 ×" + rStr + "）" + (isBM ? "，驯兽师额外 ×1.35" : "")
 			});
 			ret.push({
 				id = 9,
@@ -162,7 +214,7 @@ if (::BGP.HasAC)
 				id = 11,
 				type = "text",
 				icon = "ui/icons/special.png",
-				text = "目标被定身时额外 ×1.25" + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
+				text = "仅活人兄弟可用；目标被定身时额外 ×1.20" + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
 			});
 			return ret;
 		};
