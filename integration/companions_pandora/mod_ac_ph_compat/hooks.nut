@@ -5,11 +5,15 @@
 	{
 		local target = _targetTile.getEntity();
 		local key = null;
+		local targetName = "";
 
 		try
 		{
 			if (target != null)
+			{
 				key = ::AC_PH_Compat.getChampionKey(target);
+				targetName = target.getName();
+			}
 		}
 		catch (e) { key = null; }
 
@@ -42,6 +46,40 @@
 		catch (e)
 		{
 			::logError("mod_ac_ph_compat: 给驯服的冠军加特质失败: " + e);
+		}
+
+		// Ensure taming a Black Pyramid boss beast also drops its unique trophy card and appraised boss ring onto the tile.
+		if (key.find("bp_") == 0 && _targetTile != null && ("black_pyramid_hasCard" in ::getroottable()))
+		{
+			try
+			{
+				local cardMap = {
+					bp_spider = ["misc.spider_card", "scripts/items/misc/spider_card_item", [25, 60, 15]],
+					bp_direwolf = ["misc.wolf_card", "scripts/items/misc/wolf_card_item", [25, 60, 15]],
+					bp_serpent = ["misc.serpent_card", "scripts/items/misc/serpent_card_item", [20, 55, 25]],
+					bp_lindwurm = ["misc.lindwurm_card", "scripts/items/misc/lindwurm_card_item", [20, 55, 25]],
+					bp_ghoul = ["misc.nachzehrer_card", "scripts/items/misc/nachzehrer_card_item", [25, 60, 15]]
+				};
+				if (key in cardMap)
+				{
+					local info = cardMap[key];
+					local hasCard = ::black_pyramid_hasCard(info[0]) || (key == "bp_ghoul" && ::black_pyramid_hasCard("misc.nachzehrer_old_card"));
+					if (!hasCard)
+					{
+						::black_pyramid_markCardDropped(info[0]);
+						local card = ::new(info[1]);
+						card.m.BossName = targetName;
+						card.drop(_targetTile);
+					}
+					if ("bp_makeBeastRing" in ::getroottable())
+					{
+						local ring = ::bp_makeBeastRing(_user, info[2]);
+						if (ring != null)
+							ring.drop(_targetTile);
+					}
+				}
+			}
+			catch (e) {}
 		}
 
 		return ret;

@@ -1,0 +1,8 @@
+{
+  "source": "north-expansion-mod(野蛮人扩张-汉化版1.0)_改3.zip",
+  "member": "NorthExpansionMod/!config/const.nut",
+  "before": "3042fb4cfe95d4ff3f04fd988a4b56c710c6e238f1d7fd71fb2c2fbfa41e0078",
+  "after": "d8152f186c32f6b0dd16bca815c4ac30b8ec819d6d22c96b50f3416cf81e3b71",
+  "old": "::NorthMod.Const.BarbarianNames.extend([\"Ansgar\",\"Askel\",\"Birger\", \"Bodolf\", \"Brede\", \"Dreng\", \r\n\t\"Eyvind\",\"Gardi\",\"Geirolf\", \"Gorm\", \"Gudmund\", \"Gunnbjorn\",\"Gunnolf\", \"Hafnar\", \"Hrolf\",\"Jolgeir\", \"Jorund\", \"Jostein\",\r\n\t\"Magnor\", \"Modolf\", \"Mord\", \"Njall\", \"Roar\", \"Rune\",\"Rurik\", \"Sten\", \"Skarde\",\"Toke\",\"Trygve\", \"Vegeir\"\r\n]);\r\n\t\r\n::NorthMod.Const.BarbarianTitles.extend([\"The Bear\", \"The Wolf\", \"The Bearclaw\", \"Giantborn\", \"Bonesmasher\", \"Skullsmasher\", \"Frostborn\", \"Iceblood\", \"Ironhead\", \"Thunderhead\", \"Skullsplitter\"]);",
+  "new": "::NorthMod.Const.BarbarianNames.extend([\"安斯加\", \"阿斯克尔\", \"比尔格\", \"博道夫\", \"布雷德\", \"德伦格\",\r\n\t\"艾温德\", \"加尔迪\", \"盖罗夫\", \"戈姆\", \"古德蒙\", \"冈比约恩\", \"冈诺夫\", \"哈夫纳\", \"赫罗夫\", \"约尔盖尔\", \"约伦德\", \"约斯坦\",\r\n\t\"马格诺\", \"莫道夫\", \"莫德\", \"尼亚尔\", \"罗阿尔\", \"鲁恩\", \"留里克\", \"斯滕\", \"斯卡德\", \"托克\", \"特里格维\", \"维盖尔\"\r\n]);\r\n\r\n::NorthMod.Const.BarbarianTitles.extend([\"巨熊\", \"恶狼\", \"熊爪\", \"巨裔\", \"碎骨者\", \"碎颅者\", \"霜裔\", \"冰血\", \"铁头\", \"雷颅\", \"裂颅者\"]);"
+}

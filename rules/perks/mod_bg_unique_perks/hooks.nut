@@ -443,3 +443,97 @@ foreach (entry in [
 		try { ::BGP.orderActiveWeaponSkillsFirst(this); } catch (e) {}
 	}
 });
+
+// Defensive guards for upstream Reforged delayed attack callbacks:
+// 1. perk_rf_flail_spinner: fix null/dead entity/skill dereference on line 62 after 300ms delay,
+//    always release setBusy(false) on early exit, and localize the combat log line.
+::BGP.HooksMod.hook("scripts/skills/perks/perk_rf_flail_spinner", function(q)
+{
+	q.trySpinFlail = @(__original) function( _tag )
+	{
+		local c = null;
+		try { c = this.getContainer(); } catch (e) { c = null; }
+
+		local valid = false;
+		try
+		{
+			if (_tag != null
+				&& !::MSU.isNull(_tag.User) && !::MSU.isNull(_tag.TargetEntity) && !::MSU.isNull(_tag.Skill)
+				&& !::MSU.isNull(_tag.Skill.getContainer())
+				&& _tag.User.isAlive() && !_tag.User.isDying() && _tag.User.isPlacedOnMap()
+				&& _tag.TargetEntity.isAlive() && !_tag.TargetEntity.isDying() && _tag.TargetEntity.isPlacedOnMap()
+				&& _tag.TargetTile != null && _tag.TargetEntity.getTile().isSameTileAs(_tag.TargetTile))
+			{
+				valid = true;
+			}
+		}
+		catch (e)
+		{
+			valid = false;
+		}
+
+		if (!valid)
+		{
+			try { if (!::MSU.isNull(c)) c.setBusy(false); } catch (e) {}
+			return;
+		}
+
+		try
+		{
+			if (_tag.Skill.RF_isExecuting())
+			{
+				::Time.scheduleEvent(::TimeUnit.Virtual, 1, _tag.Callback, _tag);
+				return;
+			}
+			this.doSpinAttack(_tag.Skill, _tag.User, _tag.TargetEntity, _tag.TargetTile);
+		}
+		catch (e)
+		{
+			::logWarning("mod_local_rules: perk_rf_flail_spinner.trySpinFlail guard caught: " + e);
+		}
+
+		try { if (!::MSU.isNull(c)) c.setBusy(false); } catch (e) {}
+	};
+
+	q.doSpinAttack = @(__original) function( _skill, _user, _targetEntity, _targetTile )
+	{
+		::logDebug(format("[%s] is using skill [%s] on target [%s (%i)] due to %s", _user.getName(), _skill.getName(), _targetEntity.getName(), _targetEntity.getID(), this.m.Name));
+		if (!_user.isHiddenToPlayer() && _targetTile != null && _targetTile.IsVisibleForPlayer)
+			::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + "挥舞链枷追击");
+		this.m.__SpinningWithSkill = _skill;
+		::Const.SkillCounter++;
+		_skill.useForFree(_targetTile);
+	};
+});
+
+// 2. rf_follow_up: guard 300ms delayed follow-up procs against null/destroyed skills or actors and knocked-back mid-flight targets.
+::BGP.HooksMod.hook("scripts/skills/special/rf_follow_up_proccer", function(q)
+{
+	q.onTargetHit = @(__original) function( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
+	{
+		if (::MSU.isNull(_targetEntity) || ("IsMoving" in _targetEntity.m && _targetEntity.m.IsMoving))
+			return;
+		return __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
+	};
+});
+
+::BGP.HooksMod.hook("scripts/skills/effects/rf_follow_up_effect", function(q)
+{
+	q.proc = @(__original) function( _targetEntity )
+	{
+		try
+		{
+			if (::MSU.isNull(this.getContainer()) || ::MSU.isNull(this.getContainer().getActor())
+				|| ::MSU.isNull(_targetEntity) || !_targetEntity.isAlive() || _targetEntity.isDying()
+				|| !_targetEntity.isPlacedOnMap() || ("IsMoving" in _targetEntity.m && _targetEntity.m.IsMoving))
+			{
+				return;
+			}
+		}
+		catch (e)
+		{
+			return;
+		}
+		return __original(_targetEntity);
+	};
+});

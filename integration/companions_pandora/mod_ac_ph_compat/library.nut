@@ -208,6 +208,20 @@ foreach (pair in ::AC_PH_Compat.ExtraQuirks)
 	C.SerializeQuirksByID[pair[0]] <- C.SerializeQuirks.len() - 1;
 }
 
+// 1.2.5: Append Black Pyramid boss beast champion quirks strictly after ExtraQuirks so existing save indices never shift.
+if ("BPBossOrder" in ::AC_PH_Compat)
+{
+	foreach (key in ::AC_PH_Compat.BPBossOrder)
+	{
+		local id = ::AC_PH_Compat.getChampionQuirkID(key);
+		if (id in C.SerializeQuirksByID)
+			continue;
+		C.SerializeQuirks.push(id);
+		C.DeserializeQuirks.push(::AC_PH_Compat.getChampionQuirkScript(key));
+		C.SerializeQuirksByID[id] <- C.SerializeQuirks.len() - 1;
+	}
+}
+
 // 通用特质池：所有宠物（和德鲁伊召唤兽）升级时都可能学到
 foreach (script in [
 	"scripts/skills/perks/perk_rf_survival_instinct",

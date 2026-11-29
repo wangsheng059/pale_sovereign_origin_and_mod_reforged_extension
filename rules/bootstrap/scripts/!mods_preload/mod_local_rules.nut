@@ -29,7 +29,7 @@
 
 ::BGP <- {
 	ID = "mod_local_rules",
-	Version = "1.6.17",
+	Version = "1.6.20",
 	Name = "本地玩法规则",
 	HasAC = false,
 	Mod = null

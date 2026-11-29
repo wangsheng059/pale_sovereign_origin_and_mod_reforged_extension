@@ -1,0 +1,8 @@
+{
+  "source": "north-expansion-mod(野蛮人扩张-汉化版1.0)_改3.zip",
+  "member": "scripts/items/weapons/named/longclaw.nut",
+  "before": "664e051a94a2be07d8bcd3e6d80a9575dc63f44e1b1f3e8ce950660e0578f2df",
+  "after": "29c6ea66fa84782dd64c997702b753eb148da41047125bc1928173f5fa8414bd",
+  "old": "\t\tthis.m.Name = \"Long Claw\";\r\n\t\tthis.m.Description = \"A bastard or hand and a half sword made out of dark metal with a wolf's head for a pommel. Sharper and more durable than any normal sword, it can cut through armor with ease.\";",
+  "new": "\t\tthis.m.Name = \"长爪\";\r\n\t\tthis.m.Description = \"一柄以暗色精钢锻造的手半剑，剑首雕成白狼头颅。比寻常刀剑更加锋锐坚韧，足以轻易劈开铁甲。\";"
+}

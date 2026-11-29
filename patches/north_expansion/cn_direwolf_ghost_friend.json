@@ -1,0 +1,8 @@
+{
+  "source": "north-expansion-mod(野蛮人扩张-汉化版1.0)_改3.zip",
+  "member": "scripts/items/accessory/direwolf_item.nut",
+  "before": "a2fb35f42ecc714b26eca63c61ddf9fc8b5a38a6ec84a732e73b1b1613290565",
+  "after": "b75ccb0f1035f8a45140df131fea635f87894bf50c959909e23104bb612712ad",
+  "old": "\t\tthis.m.ID = \"accessory.direwolf\";\r\n\t\tthis.m.Name = \"Ghost\"\r\n\t\tthis.m.Friend = \"Jon The Crow\";\r\n\t\t//TODO: description\r\n\t\tthis.m.Description = \"这只大冰原狼对它的人类朋友很忠诚 \" + this.m.Friend + \", 但其它人谁的话都不听\";",
+  "new": "\t\tthis.m.ID = \"accessory.direwolf\";\r\n\t\tthis.m.Name = \"白灵\";\r\n\t\tthis.m.Friend = \"乌鸦琼恩\";\r\n\t\tthis.m.Description = \"这头巨大的冰原狼对它的人类朋友\" + this.m.Friend + \"忠心耿耿，除此之外谁的话都不听。\";"
+}

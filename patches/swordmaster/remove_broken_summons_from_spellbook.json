@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/!mods_preload/!config/mod_xx_config.nut",
+  "before": "7ae9030455a353aeb5e1a765a09871a19beb5cddc0e72955d3a567328033780b",
+  "after": "2df8084dfcac1009252fe0a43ed9f58588b4cf1b6b7e290b08c49bfab93511ca",
+  "old": "\t\t\"sb_sumfiend_skill\",\r\n\t\t\"sb_sumskel_skill\",\r\n\t\t\"sb_sumwolf_skill\",",
+  "new": "\t\t\"sb_sumwolf_skill\","
+}

@@ -1,7 +1,7 @@
 // Unified MSU ModSettings for standalone UI & helper tools in zz_local_interface.zip.
 ::LocalInterface <- {
 	ID = "mod_local_interface",
-	Version = "1.0.0",
+	Version = "1.0.1",
 	Name = "本地界面工具",
 	Mod = null,
 	Defaults = {
@@ -111,3 +111,46 @@
 		});
 	}
 }, ::Hooks.QueueBucket.VeryLate);
+
+// Sanitize residual unlocalized strings ("Wildmen", "Desert") in ::Const.Strings across both launcher and launcher-free CN packages.
+::LocalInterface.HooksMod.queue(">mod_msu", function()
+{
+	try
+	{
+		if (!("Strings" in ::Const))
+			return;
+		local S = ::Const.Strings;
+		local fixed = 0;
+		local mapExact = {
+			["Wildmen"] = "野人",
+			["Wildman"] = "野人",
+			["Desert"] = "沙漠",
+			["[color=#ff0000]Desert[/color]"] = "[color=#ff0000]沙漠[/color]",
+			["[color=#ff0000]in the Desert[/color]"] = "[color=#ff0000]沙漠里[/color]",
+			["[color=#ff0000]the Desert[/color]"] = "[color=#ff0000]沙漠[/color]"
+		};
+		local patchArray = function( _arr )
+		{
+			if (typeof _arr != "array")
+				return;
+			for (local i = 0; i < _arr.len(); ++i)
+			{
+				if (typeof _arr[i] == "string" && (_arr[i] in mapExact))
+				{
+					_arr[i] = mapExact[_arr[i]];
+					++fixed;
+				}
+			}
+		};
+		foreach (k in ["EntityName", "EntityNamePlural", "Terrain", "TerrainAlternative", "TerrainShort"])
+		{
+			if (k in S)
+				patchArray(S[k]);
+		}
+		if ("Tactical" in S && "TerrainName" in S.Tactical)
+			patchArray(S.Tactical.TerrainName);
+		if (fixed > 0)
+			::logInfo("mod_local_interface: sanitized " + fixed + " residual English ::Const.Strings entries.");
+	}
+	catch (e) {}
+}, ::Hooks.QueueBucket.AfterHooks);

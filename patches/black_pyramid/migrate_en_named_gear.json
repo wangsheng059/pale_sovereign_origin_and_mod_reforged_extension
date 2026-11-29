@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "mod_elemental/hooks/named_gear_randomize.nut",
+  "before": "660b091520efd5e53a0e7c865225bb36a61e7dbc67146ba29491b9d39dc4d68c",
+  "after": "286f41ec6aaa2a99434714e8ffd2c73ce5d90c5ece31496600d33c544db47fd8",
+  "old": "    q.onDeserialize = @(__original) function( _in )\n    {\n        __original(_in);\n        if (\"Elem_PendingMarker\" in this.m) delete this.m.Elem_PendingMarker;\n    };",
+  "new": "    q.onDeserialize = @(__original) function( _in )\n    {\n        __original(_in);\n        if (\"Elem_PendingMarker\" in this.m) delete this.m.Elem_PendingMarker;\n        if (\"migrateLegacyEnglishElementName\" in ::Elemental)\n            ::Elemental.migrateLegacyEnglishElementName(this);\n    };"
+}

@@ -1,0 +1,8 @@
+{
+  "source": "Pandoras_Hobby_汉化_1_2_18.zip",
+  "member": "mod_pandoras_hobby/config/dreadwolf.nut",
+  "before": "8404e53688ae84e653add378f3a3a26bda67bafe7832495f6ff16afb5136e356",
+  "after": "01eaf8a81edb186e830320850fec549e91cb274226bbf028f44a104d8808547d",
+  "old": "::Const.Strings.DreadwolfNames <- [\n\t\"Headcrusher\",\n\t\"Shieldbender\",\n\t\"Crusher\",\n\t\"Skullcracker\",\n\t\"Bonegrinder\",\n\t\"Maimer\",\t\n\t\"Punisher\",\n\t\"Harvester\",\n\t\"Thing\",\n\t\"Beast\",\n\t\"Snap\",\n\t\"Monster\",\n\t\"Biter\",\n\t\"Spirit\",\t\n\t\"Howler\",\n\t\"Throatripper\",\n\t\"Bear\",\n\t\"Man-eater\",\n\t\"小混蛋\",\n\t\"Offal\",\n\t\"Nightmare\",\n\t\"Midnight\",\n\t\"Blacky\",\t\n];",
+  "new": "::Const.Strings.DreadwolfNames <- [\n\t\"碎颅\",\n\t\"折盾\",\n\t\"碾骨\",\n\t\"裂颅\",\n\t\"磨骨\",\n\t\"致残\",\n\t\"惩戒\",\n\t\"收割\",\n\t\"凶物\",\n\t\"凶兽\",\n\t\"急咬\",\n\t\"恶兽\",\n\t\"噬咬\",\n\t\"幽魂\",\n\t\"长嚎\",\n\t\"撕喉\",\n\t\"巨熊\",\n\t\"食人\",\n\t\"小混蛋\",\n\t\"碎肉\",\n\t\"梦魇\",\n\t\"午夜\",\n\t\"黑毛\",\n];"
+}
