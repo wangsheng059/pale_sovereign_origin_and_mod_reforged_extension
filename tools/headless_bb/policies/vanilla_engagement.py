@@ -69,8 +69,8 @@ class VanillaEngagementMixin:
                 if not e.alive or e.side == actor.side:
                     continue
                 dist = b.tile_dist(actor.tile, e.tile)
-                is_xbow_sk = sk.id in ("actives.shoot_bolt", "actives.shoot_stake", "actives.fire_handgonne")
-                lvl_adv = 0 if is_xbow_sk else max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile]))
+                no_elev_sk = sk.id in ("actives.shoot_stake", "actives.fire_handgonne")
+                lvl_adv = 0 if no_elev_sk else max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile]))
                 max_r = sk.max_r + (lvl_adv if sk.max_r >= 4 else 0)
                 if dist < sk.min_r or dist > max_r:
                     continue
@@ -78,6 +78,30 @@ class VanillaEngagementMixin:
                     actor.tile, e.tile, actor.vision,
                     b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup
                 ):
+                    continue
+
+                if sk.id == "actives.fire_handgonne":
+                    # 6-tile cone AoE scoring (`fire_handgonne_skill.nut`): ignores single-ray cover blockers, scores cone targets!
+                    cone_tiles = b.get_aoe_tiles(actor.tile, e.tile, sk.id)
+                    cone_foes = 0
+                    cone_allies = 0
+                    cone_val = 0.0
+                    for ct in cone_tiles:
+                        oid = b.occ_actor[ct]
+                        if oid >= 0 and oid != actor.uid:
+                            oa = b.actors[oid]
+                            if oa.alive:
+                                if oa.side == actor.side:
+                                    cone_allies += 1
+                                else:
+                                    cone_foes += 1
+                                    cone_val += self.query_target_value(b, actor, oa, sk) * 0.90
+                    if not allow_ff and cone_allies > 0:
+                        continue
+                    val = cone_val - cone_allies * 55.0
+                    if cone_foes >= 1 and val > best_score:
+                        best_score = val
+                        best_pair = (sk, e)
                     continue
 
                 blockers = get_ranged_blocked_actors(
@@ -129,7 +153,14 @@ class VanillaEngagementMixin:
         if best_pair is not None and best_score > 3.0:
             sk, tgt = best_pair
             self._consume_skill_cost_and_ammo(b, actor, sk)
-            b.execute_attack_hit(actor, tgt, sk, allow_diversion=True)
+            if sk.id == "actives.fire_handgonne":
+                cone_tiles = b.get_aoe_tiles(actor.tile, tgt.tile, sk.id)
+                for ct in cone_tiles:
+                    oid = b.occ_actor[ct]
+                    if oid >= 0 and oid != actor.uid and b.actors[oid].alive:
+                        b.execute_attack_hit(actor, b.actors[oid], sk, allow_diversion=False)
+            else:
+                b.execute_attack_hit(actor, tgt, sk, allow_diversion=True)
             return True
         return False
 
@@ -342,6 +373,8 @@ class VanillaEngagementMixin:
                         aoe_req_mult = max(aoe_req_mult, (n_prim - n_after) * 1.15)
                 if aoe_sk_c.id in ("actives.thresh", "actives.round_swing"):
                     aoe_req_mult = max(aoe_req_mult, 1.52)
+                elif aoe_sk_c.id in ("actives.split", "actives.swing") and n_hit_e <= 2:
+                    aoe_req_mult = max(aoe_req_mult, 1.58)
 
         if best_aoe is not None and best_aoe_score > max(20.0, best_single_score * aoe_req_mult):
             sk, aim_tile, _ = best_aoe
@@ -391,8 +424,8 @@ class VanillaEngagementMixin:
                 continue
             d = b.tile_dist(from_tile, e.tile)
             for sk in rng_sks:
-                is_xbow_sk = sk.id in ("actives.shoot_bolt", "actives.shoot_stake", "actives.fire_handgonne")
-                lvl_adv = 0 if is_xbow_sk else (max(0, u_lvl - int(b.levels[e.tile])) if sk.max_r >= 4 else 0)
+                no_elev_sk = sk.id in ("actives.shoot_stake", "actives.fire_handgonne")
+                lvl_adv = 0 if no_elev_sk else (max(0, u_lvl - int(b.levels[e.tile])) if sk.max_r >= 4 else 0)
                 if d < sk.min_r or d > sk.max_r + lvl_adv:
                     continue
                 if not has_line_of_sight(from_tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
@@ -407,9 +440,9 @@ class VanillaEngagementMixin:
         if actor.side == 0 and actor.ap <= 2 and w_chk is not None and b.zoc_count_at(actor.tile, actor.side) == 0:
             if use_g63_coord:
                 act_es = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
-                if self._has_meaningful_ranged_shot_from_tile(b, actor, actor.tile, act_es, check_afford=False):
+                if self._has_meaningful_ranged_shot_from_tile(b, actor, actor.tile, act_es, check_afford=True):
                     return False
-            elif any(e.alive and e.side != actor.side and w_chk.r_min <= b.tile_dist(actor.tile, e.tile) <= w_chk.r_max for e in b.actors):
+            elif any(e.alive and e.side != actor.side and w_chk.r_min <= b.tile_dist(actor.tile, e.tile) <= w_chk.r_max and actor.ap >= 3 for e in b.actors):
                 return False
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
@@ -689,6 +722,8 @@ class VanillaEngagementMixin:
                             continue
                         if nsw_here == 0 and self._is_giving_melee_first_strike(b, actor, t, fl_st_mv, actor.ap - ap_c, eff_atk_here):
                             continue
+                        if e.morale != MORALE_FLEEING and e.hp > 24 and self._is_uphill_melee_trap(b, actor, t, fl_st_mv, nsw_here >= 1):
+                            continue
                     tv = self.query_target_value(b, actor, e, pri_sk, from_tile=t)
                     surr = b.surrounded_count(e, actor, t)
                     tv += surr * 8.5 * flank_m
@@ -772,6 +807,21 @@ class VanillaEngagementMixin:
                         best_dest = t_c
 
         if best_dest >= 0:
+            best_dest_nsw = next((c[3] for c in dest_cands if c[1] == best_dest), 1 if (pri_sk is not None and actor.ap - int(best_ap[best_dest]) >= pri_sk.ap) else 0)
+            if (
+                best_dest_nsw == 0
+                and actor.side == 0
+                and not actor.wait_spent
+                and not actor.is_summon
+                and not actor.is_lich
+                and actor.ideal_range == 2
+                and actor.main is not None
+                and actor.main.is_2h
+                and not actor.is_armed_ranged
+                and "perk.rf_decisive" not in actor.perks
+                and any(b.actors[q].alive and not b.actors[q].is_turn_done and not b.actors[q].wait_spent and q != actor.uid for q in b.turn_queue)
+            ):
+                return "WAIT"
             b.move_actor_along_path(
                 actor, best_dest, int(best_ap[best_dest]), int(best_fat[best_dest]), int(best_steps[best_dest])
             )
@@ -803,10 +853,38 @@ class VanillaEngagementMixin:
         if best_goal_enemy is None:
             return False
 
-        # Wait on Round 1 Phase-1 if `prefer_wait` (or Reforged `rf_military_sergeant_agent` R1 PreferWait) and enemy is far (> 5 tiles)
+        # Vanilla `ai_engage_melee` `WaitBeforeMoving`: when `actor.prefer_wait` is true (e.g. `desert_devil`, flankers) and no enemy is reachable
+        # this turn (`Phase B`), wait in Phase 1 if unwaited entities remain; Reforged `sergeant` additionally waits on R1 at `min_d_any >= 6`.
         min_d_any = min(b.tile_dist(actor.tile, e.tile) for e in active_enemies)
-        if not actor.wait_spent and (actor.prefer_wait or "sergeant" in actor.agent_cls) and b.round == 1 and min_d_any >= 6:
-            return "WAIT"
+        is_decisive_bro = actor.side == 0 and "perk.rf_decisive" in actor.perks
+        has_p1_left = any(
+            b.actors[q].alive and not b.actors[q].is_turn_done and not b.actors[q].wait_spent and q != actor.uid
+            for q in b.turn_queue
+        )
+        if not actor.wait_spent and not is_decisive_bro and has_p1_left:
+            if actor.prefer_wait and min_d_any >= actor.ideal_range + 2:
+                return "WAIT"
+            if (
+                actor.side == 0
+                and not actor.is_summon
+                and not actor.is_lich
+                and actor.ideal_range == 2
+                and actor.main is not None
+                and actor.main.is_2h
+                and not actor.is_armed_ranged
+                and min_d_any >= 3
+            ):
+                near_allies_d = [
+                    min(b.tile_dist(al.tile, e.tile) for e in active_enemies)
+                    for al in b.actors
+                    if al.alive and al.side == 0 and al.uid != actor.uid and not al.is_armed_ranged and "isChief" not in al.flags
+                    and b.tile_dist(actor.tile, al.tile) <= 5
+                ]
+                front_melee_d = min(near_allies_d) if near_allies_d else min_d_any
+                if min_d_any <= front_melee_d + 2:
+                    return "WAIT"
+            if "sergeant" in actor.agent_cls and b.round == 1 and min_d_any >= 6:
+                return "WAIT"
 
         _, path = find_approach_path_dijkstra(
             actor.tile, best_goal_enemy.tile, actor.side,
@@ -816,6 +894,15 @@ class VanillaEngagementMixin:
         )
         if len(path) == 0:
             return False
+        cur_gd0 = b.tile_dist(actor.tile, best_goal_enemy.tile)
+        if cur_gd0 <= 4 and len(path) >= cur_gd0 + 3:
+            # Blocked engaged frontline wall: check if reachable step reduces distance; otherwise fall through to `_try_safe_approach_fallback`!
+            first_reach = -1
+            for p_chk in path:
+                if p_chk != best_goal_enemy.tile and int(best_ap[p_chk]) <= actor.ap and b.occ_actor[p_chk] < 0:
+                    first_reach = int(p_chk)
+            if first_reach < 0 or b.tile_dist(first_reach, best_goal_enemy.tile) >= cur_gd0:
+                return False
 
         # Pick farthest reachable step along `path` (for 2-tile polearms, stop 1 step behind shield frontline if enemies within 4 tiles!)
         chosen_step = -1
@@ -835,6 +922,16 @@ class VanillaEngagementMixin:
                         break
                 prev_step = chosen_step
                 chosen_step = int(p_tile)
+
+        if (
+            fl_st_mv is not None
+            and chosen_step >= 0
+            and chosen_step != actor.tile
+            and best_goal_enemy.morale != MORALE_FLEEING
+            and best_goal_enemy.hp > 24
+            and self._is_uphill_melee_trap(b, actor, chosen_step, fl_st_mv, (actor.ap - int(best_ap[chosen_step])) >= req_atk_ap_mv)
+        ):
+            return False
 
         # Gen 63 (#12A): If 0-swing approach stops on an unacted Reach-2 Polearm's `dist == 2, dz == 0` strike window or loaded Crossbow lane,
         # side-step 1 adjacent hex at equal enemy distance if open, or stop 1 step behind!

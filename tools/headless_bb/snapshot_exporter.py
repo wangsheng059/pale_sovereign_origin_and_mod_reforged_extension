@@ -370,6 +370,23 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             addTroops(arr, t.GoblinAmbusher, 3, true);
             addTroops(arr, t.GoblinAmbusher, 6, false);
             addTroops(arr, troop(t, "GoblinWolfrider", "GoblinSkirmisher"), 2, false);
+        } else if (name == "Barbarian16") {
+            addTroops(arr, troop(t, "BarbarianChampion", "BarbarianMarauder"), 2, true);
+            addTroops(arr, troop(t, "BarbarianChampion", "BarbarianMarauder"), 2, false);
+            addTroops(arr, troop(t, "BarbarianDrummer", "BarbarianThrall"), 1, false);
+            addTroops(arr, troop(t, "BarbarianBeastmaster", "BarbarianThrall"), 1, false);
+            addTroops(arr, troop(t, "BarbarianUnholdFrost", "BarbarianUnhold"), 1, false);
+            addTroops(arr, troop(t, "BarbarianMarauder", "BarbarianThrall"), 4, false);
+            addTroops(arr, troop(t, "BarbarianThrall", "BarbarianMarauder"), 5, false);
+        } else if (name == "Southern18") {
+            addTroops(arr, troop(t, "Officer", "Conscript"), 1, true);
+            addTroops(arr, troop(t, "Assassin", "Conscript"), 1, true);
+            addTroops(arr, troop(t, "Assassin", "Conscript"), 1, false);
+            addTroops(arr, troop(t, "Gunner", "NomadArcher"), 3, false);
+            addTroops(arr, troop(t, "Mortar", "Gunner"), 1, false);
+            addTroops(arr, troop(t, "Engineer", "Conscript"), 2, false);
+            addTroops(arr, troop(t, "Conscript", "NomadOutlaw"), 6, false);
+            addTroops(arr, troop(t, "ConscriptPolearm", "Conscript"), 3, false);
         }
         return arr;
     }
@@ -1512,9 +1529,13 @@ def _camp_terrain_spec(camp: str, idx: int):
         terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
         lbl = "plains" if (idx % 2 == 1) else "hills"
         return terr, "", "", lbl
-    if camp in ("Nomad20", "Nomad22", "Nomad24"):
+    if camp in ("Nomad20", "Nomad22", "Nomad24", "Southern18", "Southern20"):
         terr = "tactical.desert" if (idx % 2 == 1) else "tactical.hills_desert"
         lbl = "desert" if (idx % 2 == 1) else "hills_desert"
+        return terr, "", "", lbl
+    if camp == "Barbarian16":
+        terr = "tactical.snow" if (idx % 2 == 1) else "tactical.hills_snow"
+        lbl = "snow" if (idx % 2 == 1) else "hills_snow"
         return terr, "", "", lbl
     if camp in ("Goblin22", "Goblin24"):
         # Rotate plains / mountain_camp / hills / mountain_camp so both Holdout and Train test open + Palisade!
@@ -1541,9 +1562,9 @@ def export_snapshots(
     if out_file is None:
         out_file = OUT_DIR / "snapshots_multi_v2.json"
     if camps is None:
-        camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20"]
+        camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
     if mirror_camps is None:
-        mirror_camps = ["Noble17", "Nomad20"]
+        mirror_camps = ["Noble17", "Nomad20", "Barbarian16"]
 
     save_hashes_before = hash_saves()
     orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
@@ -1657,8 +1678,8 @@ def export_snapshots(
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
-    ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20")
-    ap.add_argument("--mirror-camps", default="Noble17,Nomad20")
+    ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20,Barbarian16,Southern18")
+    ap.add_argument("--mirror-camps", default="Noble17,Nomad20,Barbarian16")
     ap.add_argument("--no-mirror", action="store_true")
     ap.add_argument("--merge-base", default="")
     ap.add_argument("--out", default="")

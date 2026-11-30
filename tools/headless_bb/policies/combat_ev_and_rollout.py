@@ -521,6 +521,26 @@ class CombatEVAndRolloutMixin:
                 if target.body_armor <= 35:
                     base_v *= 1.18
 
+        # 6. Gen 64 Three Targeted Tactical Breakthroughs (Ancient15 Seam Breach, Nomad20 Devil/Exec Lock, Barbarian16 Adrenaline)
+        if target.morale != MORALE_FLEEING:
+            max_reach_Now = sk.max_r if sk is not None else max(1, actor.ideal_range)
+            in_strike_now = from_tile is None and b.tile_dist(actor.tile, target.tile) <= max_reach_Now
+            # Strictly in-range Row-1 Ancient15 unshielded Honor Guard focus (`in_strike_now`, `ideal_range == 1`)!
+            if in_strike_now and self.p.get("g64_ancient_pike_ce_breach", 0.0) >= 0.5 and "skeleton" in target.flags:
+                is_skel_caster = "actives.horror" in target.skills or "actives.miasma" in target.skills
+                if not is_skel_caster and not target.has_shield and target.ideal_range == 1:
+                    base_v *= self.p.get("g64_ancient_unshield_mult", 1.20)
+
+            if self.p.get("g64_nomad_sand_net_lock", 0.0) >= 0.5 and target.cls in ("desert_devil", "executioner"):
+                if target.is_rooted or target.daze_turns > 0 or target.stagger_turns > 0 or b.zoc_count_at(target.tile, target.side) >= 2:
+                    base_v *= 1.24
+
+            if in_strike_now and self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5:
+                if "effects.adrenaline" in target.effects and target.hp_pct <= 0.65:
+                    base_v *= 1.18
+                elif target.cls == "barbarian_champion" and not target.has_shield and not target.is_turn_done and target.hp_pct <= 0.75:
+                    base_v *= 1.12
+
         return base_v
 
     # ------------------------------------------------------------------
@@ -578,6 +598,12 @@ class CombatEVAndRolloutMixin:
                         h1 = max(5, min(95, e.effective_msk() - (cur_mdef + sw_gain))) / 100.0
                     ehp, earm = b.expected_damage_against(e, actor, e_sk)
                     hp_eq = ehp + earm * (0.18 if (actor.body_armor + actor.head_armor) > 140 else 0.32)
+                    if (
+                        self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5
+                        and actor.cls != "barbarian_thrall"
+                        and ("effects.adrenaline" in e.effects or e.cls in ("barbarian_champion", "unhold_frost_armored", "unhold_armored"))
+                    ):
+                        hp_eq *= 1.15
                     # Discount by target-sharing among friendly targets within enemy's attack reach (`autopilot.nut:9675`)
                     adj_allies_in_e_reach = sum(
                         1 for a in b.actors
@@ -635,7 +661,12 @@ class CombatEVAndRolloutMixin:
         if not actor.alive or actor.ap < 2:
             return "END"
 
-        if actor.side == 0 and actor.faction == 2 and self.p.get("pale_formation_parity", 1.0) >= 0.5:
+        is_beast_pet = actor.side == 0 and "undead" not in actor.flags and not actor.is_lich and (
+            actor.faction == 2 or any(w in actor.cls for w in ("warhound", "direwolf", "dreadwolf"))
+        )
+        if is_beast_pet:
+            return super().step_turn(b, actor)
+        if actor.side == 0 and actor.faction == 2 and (actor.is_lich or "undead" in actor.flags) and self.p.get("pale_formation_parity", 1.0) >= 0.5:
             return self.step_pale_animal_or_lich(b, actor)
 
         use_g63_hold = self.p.get("g63_distance_hold_discipline", 0.0) >= 0.5
@@ -658,7 +689,10 @@ class CombatEVAndRolloutMixin:
             # `perk.rf_decisive`: still cast Sergeant buffs (`Hold Steady` / `Command`) if available before ending turn!
             if self._try_sergeant_skills(b, actor):
                 return True
-            return "END"
+            return "HOLD_END"
+
+        if use_g63_hold and b.round <= 2 and self._try_post_wait_terrain_anchor(b, actor):
+            return True
 
         # 1. BreakFree
         if actor.is_rooted and actor.ap >= 4 and ("undead" in actor.flags or actor.fat + 15 <= actor.fat_max):
@@ -689,8 +723,8 @@ class CombatEVAndRolloutMixin:
             if melee_idx >= 0 and b.swap_bag_weapon(actor, melee_idx):
                 return True
         elif bag_fix and actor.is_armed_ranged and my_zoc == 0 and ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks):
-            # Reforged Hybrid Ranged <-> Throwing: swap unloaded Crossbow to Javelin within 2..4 base range (never inflated 5..7 hill range)!
-            throw_max_sweet = 4
+            # Reforged Hybrid Ranged <-> Throwing: swap unloaded Crossbow to Javelin within 2..3 Mastery range (never inflated 4..7 range)!
+            throw_max_sweet = 3
             close_throw_tgt = any(
                 e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
                 and "skeleton" not in e.flags
@@ -733,7 +767,7 @@ class CombatEVAndRolloutMixin:
 
         # 3b. Recover (`actives.recover`) when nearly stamina-locked at 9 AP and out of melee ZoC (`ai_recover`)
         if my_zoc == 0 and actor.ap >= 9 and "actives.recover" in actor.skills and "undead" not in actor.flags:
-            if actor.fat >= max(45, actor.fat_max - 18):
+            if actor.fat >= max(45, actor.fat_max - 24):
                 rec_sk = actor.skills["actives.recover"]
                 if b.trace_actions and b.round <= 4:
                     b.record_trace(actor, "skill", rec_sk.id, actor.tile)
@@ -741,7 +775,7 @@ class CombatEVAndRolloutMixin:
                 actor.fat = int(actor.fat * 0.5)
                 return True
 
-        # 3c. Archer `backline_kite` (`bgp_autopilot_frontline.nut:349`): when `my_zoc == 0` and an active unrooted melee threat is at `dist == 2`,
+        # 3c. Archer `backline_kite` (`bgp_autopilot_frontline.nut:349`): when `my_zoc == 0` and an active live melee threat is at `dist == 2`,
         # step 1 safe tile back to `dist >= 3` BEFORE shooting (leaving 6-7 AP to still shoot this turn!)
         if (
             self.p.get("pale_formation_parity", 1.0) >= 0.5
@@ -756,8 +790,8 @@ class CombatEVAndRolloutMixin:
             close_m2 = [
                 e for e in b.actors
                 if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
-                and not e.is_armed_ranged and not e.is_rooted and not e.is_stunned
-                and b.zoc_count_at(e.tile, e.side) == 0
+                and not e.is_armed_ranged and not e.is_stunned
+                and (e.ideal_range >= 2 or (not e.is_rooted and (b.zoc_count_at(e.tile, e.side) == 0 or "actives.footwork" in e.skills)))
                 and b.tile_dist(actor.tile, e.tile) <= 2
             ]
             if close_m2:
@@ -787,11 +821,15 @@ class CombatEVAndRolloutMixin:
                     b.move_actor_along_path(actor, best_kt, ap_k, fat_k, 1)
                     return True
 
-        # 4. Reload Crossbow when safe
+        # 4. Reload Crossbow / Handgonne when safe
         if actor.main is not None and (actor.main.is_xbow or actor.main.is_firearm) and not actor.main.is_loaded:
-            if my_zoc == 0 and b.has_usable_ammo(actor) and actor.ap >= 4 and actor.fat + 15 <= actor.fat_max:
-                actor.ap -= 4
-                actor.fat = min(actor.fat_max, actor.fat + 15)
+            rl_sk = actor.skills.get("actives.reload_handgonne") if actor.main.is_firearm else actor.skills.get("actives.reload_bolt")
+            rl_ap = rl_sk.ap if rl_sk is not None else (6 if actor.main.is_firearm else 4)
+            rl_fat = rl_sk.fat if rl_sk is not None else (20 if actor.main.is_firearm else 15)
+            rl_id = rl_sk.id if rl_sk is not None else ("actives.reload_handgonne" if actor.main.is_firearm else "actives.reload_bolt")
+            if my_zoc == 0 and b.has_usable_ammo(actor) and actor.ap >= rl_ap and actor.fat + rl_fat <= actor.fat_max:
+                actor.ap -= rl_ap
+                actor.fat = min(actor.fat_max, actor.fat + rl_fat)
                 if actor.ammo is not None and actor.ammo.ammo > 0:
                     actor.ammo.ammo -= 1
                     actor.main.is_loaded = True
@@ -803,11 +841,13 @@ class CombatEVAndRolloutMixin:
                             break
                 if actor.main.is_loaded:
                     if b.trace_actions and b.round <= 4:
-                        b.record_trace(actor, "skill", "actives.reload_bolt", actor.tile)
+                        b.record_trace(actor, "skill", rl_id, actor.tile)
                     return True
 
-        # 5. Sergeant Rally / Hold Steady
+        # 5. Sergeant Rally / Hold Steady & Faction Specials (e.g. Mirror Barbarian Drummer / Unhold / Assassin)
         if self._try_sergeant_skills(b, actor):
+            return True
+        if self._try_mirror_race_specials(b, actor, my_zoc):
             return True
 
         # 6. Rotation rescue (including Lich King / Shield Bros rescuing wounded bros or Chief!)
@@ -822,10 +862,33 @@ class CombatEVAndRolloutMixin:
         if self._try_corpse_shot(b, actor, my_zoc):
             return True
 
-        # 8. Armor-Aware Counterfactual Shieldwall EV (pre-attack only if strictly higher EV than attacking!)
-        if actor.has_shield and my_zoc >= 2 and self._should_use_shieldwall_ev(b, actor, my_zoc):
-            if actor.ap < 8 or actor.hp_pct < 0.42:
-                sw = actor.skills["actives.shieldwall"]
+        # 8. Armor-Aware Counterfactual Shieldwall EV (`bgp_autopilot_frontline.nut:669-743`: pre-attack at `my_zoc >= 2` or `!can_combo_sw`!)
+        prefer_riposte = "actives.riposte" in actor.skills and actor.base_msk >= 60 and actor.hp_pct >= 0.55
+        if prefer_riposte and (my_zoc >= 3 or (my_zoc >= 2 and actor.hp_pct < 0.82)) and "effects.riposte" not in actor.effects:
+            rip_sk = actor.skills["actives.riposte"]
+            ok_rip, _, _ = self._can_afford(b, actor, rip_sk)
+            pri_r_chk = self._best_primary_attack_skill(actor)
+            can_kill_adj_r = pri_r_chk is not None and any(
+                e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and b.tile_dist(actor.tile, e.tile) == 1
+                and b.expected_damage_against(actor, e, pri_r_chk)[0] >= e.hp * 0.85
+                for e in b.actors
+            )
+            if ok_rip and not can_kill_adj_r:
+                if b.trace_actions and b.round <= 4:
+                    b.record_trace(actor, "skill", rip_sk.id, actor.tile)
+                self._consume_skill_cost_and_ammo(b, actor, rip_sk)
+                actor.effects.add("effects.riposte")
+                return True
+        if actor.has_shield and my_zoc >= 1 and "actives.shieldwall" in actor.skills and "effects.shieldwall" not in actor.effects:
+            sw = actor.skills["actives.shieldwall"]
+            pri_sw_chk = self._best_primary_attack_skill(actor)
+            avail_fat_sw = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+            can_combo_sw = (
+                pri_sw_chk is not None
+                and actor.ap >= pri_sw_chk.ap + sw.ap
+                and avail_fat_sw >= pri_sw_chk.fat + sw.fat
+            )
+            if not prefer_riposte and (not can_combo_sw or my_zoc >= 2 or actor.hp_pct < 0.45) and self._should_use_shieldwall_ev(b, actor, my_zoc):
                 if b.trace_actions and b.round <= 4:
                     b.record_trace(actor, "skill", sw.id, actor.tile)
                 self._consume_skill_cost_and_ammo(b, actor, sw)
@@ -964,12 +1027,8 @@ class CombatEVAndRolloutMixin:
             if tot_bef_c > 0:
                 my_init_c = actor.effective_initiative()
                 my_next_c = my_init_c if "perk.relentless" in actor.perks else (my_init_c * 0.75)
-                cross_c = sum(
-                    1 for ce in b.actors
-                    if ce.alive and ce.side != actor.side and ce.morale != MORALE_FLEEING and not ce.is_armed_ranged
-                    and b.tile_dist(actor.tile, ce.tile) <= 4
-                    and my_next_c < (ce.effective_initiative() * (0.75 if (ce.wait_spent and "perk.relentless" not in ce.perks) else 1.0)) < my_init_c
-                )
+                act_foes_c = [ce for ce in b.actors if ce.alive and ce.side != actor.side and ce.morale != MORALE_FLEEING]
+                cross_c = self._count_wait_crossover_threats(b, actor, act_foes_c, my_init_c, my_next_c, "perk.relentless" in actor.perks)
                 if cross_c == 0:
                     pri_c = self._best_primary_attack_skill(actor)
                     adj_foes = [
@@ -1008,12 +1067,8 @@ class CombatEVAndRolloutMixin:
                 if tot_bef_st > 0 and self._count_threatening_shooters_before_slot(b, actor, before_e_st) == 0:
                     my_init_s = actor.effective_initiative()
                     my_next_s = my_init_s if "perk.relentless" in actor.perks else (my_init_s * 0.75)
-                    cross_s = sum(
-                        1 for ce in b.actors
-                        if ce.alive and ce.side != actor.side and ce.morale != MORALE_FLEEING and not ce.is_armed_ranged
-                        and b.tile_dist(actor.tile, ce.tile) <= 4
-                        and my_next_s < (ce.effective_initiative() * (0.75 if (ce.wait_spent and "perk.relentless" not in ce.perks) else 1.0)) < my_init_s
-                    )
+                    act_foes_s = [ce for ce in b.actors if ce.alive and ce.side != actor.side and ce.morale != MORALE_FLEEING]
+                    cross_s = self._count_wait_crossover_threats(b, actor, act_foes_s, my_init_s, my_next_s, "perk.relentless" in actor.perks)
                     if cross_s == 0:
                         before_phase1_uids = {e.uid for e in before_e_st if not e.wait_spent}
                         in_range_foes = [
@@ -1054,7 +1109,8 @@ class CombatEVAndRolloutMixin:
                 return True
 
         # 10. Post-attack Armor-Aware Shieldwall / Riposte / Spearwall / Indomitable!
-        if actor.has_shield and self._should_use_shieldwall_ev(b, actor, my_zoc):
+        prefer_rip_post = "actives.riposte" in actor.skills and actor.base_msk >= 60 and actor.hp_pct >= 0.55 and my_zoc >= 2
+        if actor.has_shield and not prefer_rip_post and self._should_use_shieldwall_ev(b, actor, my_zoc):
             sw = actor.skills["actives.shieldwall"]
             if b.trace_actions and b.round <= 4:
                 b.record_trace(actor, "skill", sw.id, actor.tile)
@@ -1062,7 +1118,9 @@ class CombatEVAndRolloutMixin:
             actor.effects.add("effects.shieldwall")
             b.stats["p_sw"] += 1
             return True
-        if not actor.has_shield and self._try_vanilla_defensive_stance(b, actor, my_zoc, pre_attack=False):
+        if self._try_vanilla_defensive_stance(
+            b, actor, my_zoc, pre_attack=False, skip_shieldwall=actor.has_shield, skip_spearwall=(actor.side == 0)
+        ):
             return True
 
         # 10b. Gen 63 (#1-#6 & Locked Doctrine 1): Pure-melee HoldLine & First-Strike Discipline!
@@ -1123,7 +1181,9 @@ class CombatEVAndRolloutMixin:
                             return "WAIT"
 
         # 11. Movement: Vanilla + Reforged Backbone with Role Parity Fixes!
-        if not actor.is_rooted:
+        if use_g63_hold and b.round <= 2 and my_zoc == 0 and getattr(actor, "_opening_fb_round", -1) == b.round:
+            return "END"
+        if not actor.is_rooted and "actives.drums_of_war" not in actor.skills and "actives.barbarian_drum" not in actor.skills and actor.cls != "mortar":
             if actor.is_armed_ranged:
                 if my_zoc > 0:
                     if self._try_disengage(b, actor):
@@ -1252,7 +1312,77 @@ class CombatEVAndRolloutMixin:
             actor.fat = int(actor.fat * 0.5)
             return "END"
 
+        # 13. End-of-turn Smart `actives.adrenaline` (`hooks_movement_and_stance.nut:577-665` 1:1 parity!)
+        if self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5 and self._try_smart_player_adrenaline(b, actor, my_zoc):
+            return True
+
         return "END"
+
+    def _try_smart_player_adrenaline(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
+        """Exact port of `hooks_movement_and_stance.nut:577-665` (`ai_adrenaline` smart gate for Autopilot units with `actives.adrenaline`)."""
+        adr_sk = actor.skills.get("actives.adrenaline")
+        if adr_sk is None or "effects.adrenaline" in actor.effects or "undead" in actor.flags or actor.is_armed_ranged or "isChief" in actor.flags:
+            return False
+        ok, _, fat_c = self._can_afford(b, actor, adr_sk)
+        if not ok:
+            return False
+        avail_fat = actor.fat_max - actor.fat
+        if avail_fat < fat_c + 24:
+            return False
+        foes = [
+            e for e in b.actors
+            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
+            and not e.is_armed_ranged and not e.is_stunned and e.cls not in ("ghost", "rf_banshee")
+        ]
+        if not foes:
+            return False
+        scan_d = 2 if my_zoc > 0 else 3
+        my_next_ini = actor.stat_initiative() - float(fat_c) + min(float(actor.fat + fat_c), float(actor.fat_rec))
+        melee_adj = 0
+        faster_adj = 0
+        heavy_faster_adj = 0
+        faster_close = 0
+        has_heavy_kill_or_elite = False
+        for e in foes:
+            d = b.tile_dist(actor.tile, e.tile)
+            if d > scan_d:
+                continue
+            is_adj = d == 1 and abs(int(b.levels[actor.tile]) - int(b.levels[e.tile])) <= 1
+            if is_adj:
+                melee_adj += 1
+            e_next_ini = e.stat_initiative() + min(float(e.fat), float(e.fat_rec))
+            foe_faster = (e_next_ini >= my_next_ini - 2.0) or ("effects.adrenaline" in e.effects)
+            if foe_faster:
+                is_heavy = (e.main is not None and e.main.is_2h) or "racial.champion" in e.effects or self._unit_offense_threat(e) >= 1.30
+                faster_close += 1
+                if is_adj or (d == 2 and e.ideal_range >= 2 and abs(int(b.levels[actor.tile]) - int(b.levels[e.tile])) <= 1):
+                    faster_adj += 1
+                    if is_heavy:
+                        heavy_faster_adj += 1
+                if d <= 2 and (is_heavy or (e.hp_pct <= 0.50 and e.hp_max >= 85)):
+                    has_heavy_kill_or_elite = True
+
+        has_temp_inj = actor.injury_count > 0
+        in_danger = my_zoc > 0 and (
+            actor.hp_pct <= 0.55
+            or (actor.body_armor <= 45 and actor.hp_pct <= 0.75)
+            or (melee_adj >= 3 and (actor.hp_pct <= 0.78 or heavy_faster_adj >= 1))
+        )
+        should_cast = False
+        if my_zoc <= 0:
+            return False
+        if faster_adj == 0 and faster_close == 0:
+            should_cast = (in_danger and actor.hp_pct <= 0.50) or has_temp_inj
+        elif faster_adj > 0 and (in_danger or has_temp_inj or (heavy_faster_adj > 0 and (actor.hp_pct <= 0.78 or avail_fat >= fat_c + 22))):
+            should_cast = True
+
+        if not should_cast:
+            return False
+        if b.trace_actions and b.round <= 4:
+            b.record_trace(actor, "skill", adr_sk.id, actor.tile)
+        self._consume_skill_cost_and_ammo(b, actor, adr_sk)
+        actor.effects.add("effects.adrenaline")
+        return True
 
 
 class CrownJewelsAutopilotPolicy(

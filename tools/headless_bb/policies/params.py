@@ -107,4 +107,9 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g63_s4_ancient_breaker": 1.0,
     "g63_s4_nomad_tactics": 1.0,
     "g63_s4_necro_geist": 1.0,
+    # Gen 64 Three Targeted Tactical Breakthroughs (Ancient15 Seam Breach, Nomad20 Sand/Net/Devil Lock, Barbarian16 Anti-Adrenaline)
+    "g64_ancient_pike_ce_breach": 1.0,
+    "g64_ancient_unshield_mult": 1.20,
+    "g64_nomad_sand_net_lock": 1.0,
+    "g64_anti_adrenaline_sync": 1.0,
 }

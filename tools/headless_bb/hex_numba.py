@@ -159,18 +159,29 @@ def compute_reachable_dijkstra(
                 continue
 
         u_lvl = levels[u]
+        u_zoc = count_hostile_zoc_at(u, my_side, neighbors, levels, occ_actor, actor_side, actor_has_zoc)
         for d in range(6):
             v = neighbors[u, d]
             if v < 0 or visited[v]:
                 continue
-            if static_blocked[v] == 1 or occ_actor[v] >= 0:
+            if static_blocked[v] == 1:
                 continue
+            v_occ = occ_actor[v]
+            ally_pass = 0
+            if v_occ >= 0:
+                # BB C++ `TacticalNavigator` (`AllowAllies = true`, `SwitchWithAllyCost = 1`):
+                # Units can traverse THROUGH unengaged allied tiles (+1 AP, +4 Fat) onto empty tiles beyond, never ending on an occupied tile!
+                if actor_side[v_occ] != my_side or u_zoc > 0:
+                    continue
+                if count_hostile_zoc_at(v, my_side, neighbors, levels, occ_actor, actor_side, actor_has_zoc) > 0:
+                    continue
+                ally_pass = 1
             dl = abs(levels[v] - u_lvl)
             if dl > max_trav_lvl:
                 continue
             tt = tile_types[v]
-            step_ap = ap_costs_by_type[tt] + (lvl_ap_cost * dl if dl > 0 else 0)
-            step_fat = fat_costs_by_type[tt] + (lvl_fat_cost * dl if dl > 0 else 0)
+            step_ap = ap_costs_by_type[tt] + (lvl_ap_cost * dl if dl > 0 else 0) + ally_pass
+            step_fat = fat_costs_by_type[tt] + (lvl_fat_cost * dl if dl > 0 else 0) + (4 if ally_pass == 1 else 0)
             new_ap = u_ap + step_ap
             new_fat = u_fat + step_fat
             if new_ap > max_ap or new_fat > avail_fat:
@@ -184,6 +195,13 @@ def compute_reachable_dijkstra(
                 if was_unseen:
                     frontier[f_len] = v
                     f_len += 1
+
+    # Mask occupied tiles so callers only ever select empty destination tiles (`occ_actor[idx] < 0`)
+    for idx in range(n):
+        if idx != start_tile and occ_actor[idx] >= 0:
+            best_ap[idx] = INF
+            best_fat[idx] = INF
+            best_steps[idx] = 999
 
     return best_ap, best_fat, best_steps, parent
 
@@ -254,17 +272,22 @@ def find_approach_path_dijkstra(
                 continue
             if static_blocked[v] == 1:
                 continue
+            ally_pass_ap = 0
             if v != goal_tile and occ_actor[v] >= 0:
-                continue
+                if actor_side[occ_actor[v]] != my_side:
+                    continue
+                if count_hostile_zoc_at(v, my_side, neighbors, levels, occ_actor, actor_side, actor_has_zoc) > 0:
+                    continue
+                ally_pass_ap = 1
             dl = abs(levels[v] - u_lvl)
             if dl > max_trav_lvl:
                 continue
             tt = tile_types[v]
-            step_ap = ap_costs_by_type[tt] + (lvl_ap_cost * dl if dl > 0 else 0)
+            step_ap = ap_costs_by_type[tt] + (lvl_ap_cost * dl if dl > 0 else 0) + ally_pass_ap
             if v != goal_tile:
                 z = count_hostile_zoc_at(v, my_side, neighbors, levels, occ_actor, actor_side, actor_has_zoc)
                 if z > 0:
-                    step_ap += z * zoc_ap_penalty
+                    step_ap += z * zoc_ap_penalty + (3 if ally_pass_ap > 0 else 0)
             ng = u_ap + step_ap
             if ng < g_ap[v]:
                 was_new = g_ap[v] == INF
@@ -327,7 +350,7 @@ def has_line_of_sight(
         if 0 <= ix < w and 0 <= iy < h:
             mid = grid_lookup[ix, iy]
             if mid >= 0 and mid != src_tile and mid != dst_tile:
-                if blocks_los[mid] == 1 and levels[mid] >= l0:
+                if blocks_los[mid] == 1 and levels[mid] + 1 >= max_end_lvl:
                     return False
                 if levels[mid] > max_end_lvl:
                     return False
@@ -347,7 +370,7 @@ def get_ranged_blocked_actors(
     occ_actor: np.ndarray,
     grid_lookup: np.ndarray,
 ) -> np.ndarray:
-    """Return actor IDs standing along the ranged fire line between `src_tile` and `dst_tile`."""
+    """Return actor IDs providing direct BB ranged cover (`Const.Tactical.Common.getBlockedTiles`: adjacent to `dst_tile` toward `src_tile`)."""
     d = int(dist_mat[src_tile, dst_tile])
     if d <= 1:
         return np.empty(0, dtype=np.int32)
@@ -369,7 +392,7 @@ def get_ranged_blocked_actors(
         iy = int(round(y0 + (y1 - y0) * t))
         if 0 <= ix < w and 0 <= iy < h:
             mid = grid_lookup[ix, iy]
-            if mid >= 0 and mid != src_tile and mid != dst_tile:
+            if mid >= 0 and mid != src_tile and mid != dst_tile and int(dist_mat[mid, dst_tile]) == 1:
                 aid = occ_actor[mid]
                 if aid >= 0 and aid != shooter_id and aid != target_id:
                     # Actors on significantly lower ground than both shooter & target don't block overhead arc

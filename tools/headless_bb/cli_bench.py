@@ -1,10 +1,11 @@
-"""Multi-Core Benchmark, Sim-to-Real Calibrator, Ablation, and Policy Optimizer for `headless_bb`.
+"""Multi-Core Benchmark & Gen 64 Zero-Magic-Number 70/20/10 Mixed League Optimizer for `headless_bb`.
 
 Usage examples:
-  python -m tools.headless_bb.cli_bench --mode symmetry --rollouts 20
-  python -m tools.headless_bb.cli_bench --mode eval --rollouts 24
-  python -m tools.headless_bb.cli_bench --mode ablate --rollouts 20
-  python -m tools.headless_bb.cli_bench --mode optimize --iters 25 --rollouts 16
+  python -m tools.headless_bb.cli_bench --mode symmetry --rollouts 10
+  python -m tools.headless_bb.cli_bench --mode eval --rollouts 12
+  python -m tools.headless_bb.cli_bench --mode league --rollouts 8
+  python -m tools.headless_bb.cli_bench --mode ablate --rollouts 8
+  python -m tools.headless_bb.cli_bench --mode optimize --iters 20 --rollouts 8
 """
 
 from __future__ import annotations
@@ -43,7 +44,12 @@ SNAP_FILE = (
     else (MULTI_SNAP_V1_FILE if MULTI_SNAP_V1_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json"))
 )
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
-ALL_6_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20")
+GEN63_ANCHOR_FILE = THIS_DIR / "data" / "gen63_anchor_params.json"
+GEN60_ANCHOR_FILE = THIS_DIR / "data" / "gen60_anchor_params.json"
+
+CORE_6_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20")
+ALL_8_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18")
+MIRROR_3_CAMPS = ("Noble17", "Nomad20", "Barbarian16")
 GEN62_6_CAMPS = ("Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22")
 LEGACY_CAMPS = ("Noble20", "Orc18", "Necro22", "Ancient18", "Goblin24")
 
@@ -55,23 +61,76 @@ def _init_worker(snap_path_str: str):
     global _WORKER_SNAPS
     data = json.loads(pathlib.Path(snap_path_str).read_text("utf-8"))
     _WORKER_SNAPS = data["snapshots"]
-    # Warm up Numba JIT once in worker on first snapshot
     first_snap = next(iter(_WORKER_SNAPS.values()))
     hb = HeadlessBattle(first_snap, rng_seed=12345)
     vp = VanillaReforgedPolicy()
     hb.run_battle(vp, vp, max_rounds=2)
 
 
-def _run_single_job(job: Tuple[str, int, str, Optional[Dict[str, float]], int]) -> dict:
-    snap_key, rng_seed, p_policy_kind, params, max_rounds = job
+def _make_policy(kind: str, params: Optional[Dict[str, float]]):
+    if kind == "vanilla":
+        return VanillaReforgedPolicy()
+    return CrownJewelsAutopilotPolicy(params)
+
+
+def _invert_away_result(raw: dict) -> dict:
+    """Invert a Home battle result (`Opp` on Left vs `Cand` on Right) into `Cand`'s perspective (`Away`)."""
+    won_away = 1.0 - float(raw["won"])
+    out = dict(raw)
+    out["won"] = won_away
+    out["win_rounds"] = raw["rounds"] if won_away >= 0.99 else None
+    for pk, ek in (
+        ("p_alive", "e_alive"),
+        ("p_hp_frac", "e_hp_frac"),
+        ("p_vital_frac", "e_vital_frac"),
+        ("p_dmg", "e_dmg"),
+        ("p_hp_dmg", "e_hp_dmg"),
+        ("p_arm_dmg", "e_arm_dmg"),
+        ("p_actual", "e_actual"),
+        ("p_pole", "e_pole"),
+        ("p_bolt", "e_bolt"),
+        ("p_bow", "e_bow"),
+        ("p_sw", "e_sw"),
+        ("p_split_sh", "e_split_sh"),
+        ("p_ff", "e_ff"),
+        ("p_aoe_ff", "e_aoe_ff"),
+        ("p_div_ff", "e_div_ff"),
+        ("p_waits", "e_waits"),
+    ):
+        if pk in raw and ek in raw:
+            out[pk] = raw[ek]
+            out[ek] = raw[pk]
+    return out
+
+
+JobSpec = Tuple[
+    str,  # snap_key
+    int,  # rng_seed
+    str,  # p_kind
+    Optional[Dict[str, float]],  # p_params
+    str,  # e_kind
+    Optional[Dict[str, float]],  # e_params
+    int,  # max_rounds
+    bool,  # self_play_mode
+    bool,  # away_swap
+    str,  # tag ("pve" | "sp" | "hof")
+]
+
+
+def _run_single_job(job: JobSpec) -> dict:
+    snap_key, rng_seed, p_kind, p_params, e_kind, e_params, max_rounds, self_play_mode, away_swap, tag = job
     snap = _WORKER_SNAPS[snap_key]
     hb = HeadlessBattle(snap, rng_seed=rng_seed)
-    e_pol = VanillaReforgedPolicy()
-    if p_policy_kind == "vanilla":
-        p_pol = VanillaReforgedPolicy()
+    p_pol = _make_policy(p_kind, p_params)
+    e_pol = _make_policy(e_kind, e_params)
+    if away_swap:
+        raw = hb.run_battle(e_pol, p_pol, max_rounds=max_rounds, self_play_mode=self_play_mode)
+        res = _invert_away_result(raw)
     else:
-        p_pol = CrownJewelsAutopilotPolicy(params)
-    return hb.run_battle(p_pol, e_pol, max_rounds=max_rounds)
+        res = hb.run_battle(p_pol, e_pol, max_rounds=max_rounds, self_play_mode=self_play_mode)
+    res["league_tag"] = tag
+    res["away"] = away_swap
+    return res
 
 
 def _primary_noble_camp(rows: List[dict]) -> str:
@@ -84,44 +143,50 @@ def _primary_noble_camp(rows: List[dict]) -> str:
     return "Noble20"
 
 
-def _primary_nomad_camp(rows: List[dict]) -> str:
-    for r in rows:
-        if r.get("camp") == "Nomad20":
-            return "Nomad20"
-    return "Nomad22"
-
-
-def summarize_results(rows: List[dict], kind_filter: str, camp_filter: Optional[str] = None) -> dict:
+def summarize_results(
+    rows: List[dict],
+    kind_filter: Optional[str] = None,
+    camp_filter: Optional[str] = None,
+    camps_subset: Optional[Tuple[str, ...]] = None,
+    tag_filter: Optional[str] = None,
+) -> dict:
     sub = [
         r for r in rows
-        if r["kind"] == kind_filter and (camp_filter is None or r.get("camp", "Noble17") == camp_filter)
+        if (kind_filter is None or r["kind"] == kind_filter)
+        and (camp_filter is None or r.get("camp", "Noble17") == camp_filter)
+        and (camps_subset is None or r.get("camp", "Noble17") in camps_subset)
+        and (tag_filter is None or r.get("league_tag", "pve") == tag_filter)
     ]
     n = max(1, len(sub))
-    hills = [r for r in sub if r["terrain"] in ("hills", "mountain_camp", "hills_desert")]
-    plains = [r for r in sub if r["terrain"] in ("plains", "desert")]
-    wins = [r for r in sub if r["won"] == 1 and r.get("win_rounds") is not None]
+    hills = [r for r in sub if r["terrain"] in ("hills", "mountain_camp", "hills_desert", "hills_snow")]
+    plains = [r for r in sub if r["terrain"] in ("plains", "desert", "snow")]
+    wins = [r for r in sub if r["won"] >= 0.99 and r.get("win_rounds") is not None]
     nh = max(1, len(hills))
     np_ = max(1, len(plains))
-    win_rate = sum(r["won"] for r in sub) / n
+    win_rate = sum(float(r["won"]) for r in sub) / n
     avg_rounds = sum(r["rounds"] for r in sub) / n
     win_rounds = (sum(r["win_rounds"] for r in wins) / len(wins)) if wins else avg_rounds
-    # Blend win_rounds (primary harvest-speed signal) with overall rounds so 0%-win rows still measure survival/stall pace cleanly
     eff_rounds = win_rate * win_rounds + (1.0 - win_rate) * avg_rounds
     return {
         "n": len(sub),
         "win_rate": win_rate,
-        "hills_win_rate": sum(r["won"] for r in hills) / nh if hills else 0.0,
-        "plains_win_rate": sum(r["won"] for r in plains) / np_ if plains else 0.0,
+        "hills_win_rate": sum(float(r["won"]) for r in hills) / nh if hills else 0.0,
+        "plains_win_rate": sum(float(r["won"]) for r in plains) / np_ if plains else 0.0,
         "timeout_rate": sum(r["timed_out"] for r in sub) / n,
         "rounds": avg_rounds,
         "win_rounds": win_rounds,
         "eff_rounds": eff_rounds,
+        "p_time": sum(r.get("p_time", 0.0) for r in sub) / n,
+        "p_standoff": sum(r.get("p_standoff", 0.0) for r in sub) / n,
+        "standoff_k": sum(r.get("standoff_k", 0.0) for r in sub) / n,
         "p_alive": sum(r["p_alive"] for r in sub) / n,
         "e_alive": sum(r["e_alive"] for r in sub) / n,
         "p_dead": sum(r["p_dead"] for r in sub) / n,
         "core_dead": sum(r.get("core_dead", r["p_dead"]) for r in sub) / n,
         "p_hp_frac": sum(r.get("p_hp_frac", 0.0) for r in sub) / n,
         "e_hp_frac": sum(r.get("e_hp_frac", 0.0) for r in sub) / n,
+        "p_vital_frac": sum(r.get("p_vital_frac", r.get("p_hp_frac", 0.0)) for r in sub) / n,
+        "e_vital_frac": sum(r.get("e_vital_frac", r.get("e_hp_frac", 0.0)) for r in sub) / n,
         "e_killed": sum(r["e_killed"] for r in sub) / n,
         "chief_rate": sum(r["chief_alive"] for r in sub) / n,
         "chief_hits": sum(r["chief_hits"] for r in sub) / n,
@@ -151,20 +216,35 @@ def summarize_results(rows: List[dict], kind_filter: str, camp_filter: Optional[
 
 
 def mir_gate_score(mir: dict) -> float:
-    """Mirror gate fitness: win_rate + net survivors + residual HP quality - win_rounds/timeout - split FF."""
+    """Gen 64 zero-magic-number Mirror PvE gate fitness (endogenous `p_time` + `p_standoff`)."""
     return (
         mir["win_rate"] * 100.0
         + (mir["p_alive"] - mir["e_alive"]) * 2.4
-        + (mir["p_hp_frac"] - mir["e_hp_frac"]) * 12.0
-        - 0.35 * max(0.0, mir["win_rounds"] - 12.0)
-        - 15.0 * mir["timeout_rate"]
+        + (mir["p_vital_frac"] - mir["e_vital_frac"]) * 14.0
+        - mir["p_time"]
+        - mir["p_standoff"]
+        - 12.0 * mir["timeout_rate"]
         - 8.0 * mir["p_aoe_ff"]
         - 2.5 * mir["p_div_ff"]
     )
 
 
+def selfplay_gate_score(sp: dict) -> float:
+    """Gen 64 Home+Away Symmetric Self-Play / HoF fitness (zero-sum head-to-head margin + anti-standoff)."""
+    return (
+        sp["win_rate"] * 100.0
+        + (sp["p_alive"] - sp["e_alive"]) * 2.4
+        + (sp["p_vital_frac"] - sp["e_vital_frac"]) * 18.0
+        - 0.25 * sp["p_time"]
+        - sp["p_standoff"]
+        - 8.0 * sp["timeout_rate"]
+        - 8.0 * sp["p_aoe_ff"]
+        - 2.5 * sp["p_div_ff"]
+    )
+
+
 def undead_gate_score(g: dict) -> float:
-    """Symmetric Champion / Scourge gate fitness: win_rate + min(P,H) floor + structured exchange + HP quality + Chief - speed/timeout - split FF."""
+    """Gen 64 Champion / Scourge PvE fitness (endogenous `R0/R_nat` smooth convex `p_time` + `p_standoff`)."""
     return (
         g["win_rate"] * 100.0
         + 10.0 * min(g["plains_win_rate"], g["hills_win_rate"])
@@ -172,200 +252,207 @@ def undead_gate_score(g: dict) -> float:
         + (g["p_hp_frac"] - g["e_hp_frac"]) * 14.0
         + g["chief_rate"] * 14.0
         - g["chief_hits"] * 0.45
-        - 0.35 * max(0.0, g["eff_rounds"] - 12.0)
-        - 15.0 * g["timeout_rate"]
+        - g["p_time"]
+        - g["p_standoff"]
+        - 12.0 * g["timeout_rate"]
         - 8.0 * g["p_aoe_ff"]
         - 2.5 * g["p_div_ff"]
     )
 
 
-def gate_scores(mir: dict, chp: Optional[dict] = None, scg: Optional[dict] = None) -> Tuple[float, float, float]:
-    gm = mir_gate_score(mir)
-    gc = undead_gate_score(chp) if (chp is not None and chp["n"] > 0) else 0.0
-    gs = undead_gate_score(scg) if (scg is not None and scg["n"] > 0) else 0.0
-    return gm, gc, gs
-
-
-def relative_delta_eval(
-    mir: dict,
-    chp: dict,
-    scg: dict,
-    ref_mir: dict,
-    ref_chp: dict,
-    ref_scg: dict,
-) -> Tuple[float, float, float, float, bool]:
-    """Baseline-relative normalized delta + Pareto non-regression check so high-base Mirror never drowns out Undead gates."""
-    gm, gc, gs = gate_scores(mir, chp, scg)
-    rm, rc, rs = gate_scores(ref_mir, ref_chp, ref_scg)
-    dm = gm - rm
-    dc = gc - rc
-    ds = gs - rs
-    # Equalized marginal sensitivity across the 3 gates (up-weighting low-base Champion so +1% Champ/kill progress isn't drowned out)
-    d_norm = 0.30 * dm + 0.38 * dc + 0.32 * ds
-    pareto_ok = (dm >= -0.75) and (dc >= -0.50) and (ds >= -0.75) and (d_norm > 0.0)
-    return dm, dc, ds, d_norm, pareto_ok
-
-
-def composite_objective(mir: dict, chp: dict, scg: Optional[dict] = None) -> float:
-    """Standalone absolute summary scalar (prefer `relative_delta_eval` against reference baseline when comparing candidates!)."""
-    gm, gc, gs = gate_scores(mir, chp, scg)
-    if scg is None or scg["n"] == 0:
-        return 0.50 * gm + 0.50 * gc
-    return (gm + gc + gs) / 3.0
-
-
-def build_jobs(
+def build_pve_jobs(
     snap_keys: List[str],
     rollouts: int,
     policy_kind: str,
     params: Optional[Dict[str, float]],
     base_seed_offset: int = 0,
-) -> List[Tuple[str, int, str, Optional[Dict[str, float]], int]]:
-    jobs = []
+) -> List[JobSpec]:
+    jobs: List[JobSpec] = []
     for k in snap_keys:
         max_r = 40 if k.startswith("mirror_") else 32
         for r in range(rollouts):
             rng_s = zlib.crc32(f"{k}:{r}:{base_seed_offset}".encode("utf-8")) & 0x7FFFFFFF
-            jobs.append((k, rng_s, policy_kind, params, max_r))
+            jobs.append((k, rng_s, policy_kind, params, "vanilla", None, max_r, False, False, "pve"))
     return jobs
 
 
+def build_mixed_league_jobs(
+    split_keys: List[str],
+    rollouts: int,
+    cand_params: Dict[str, float],
+    best_params: Dict[str, float],
+    hof_anchors: List[Tuple[str, str, Optional[Dict[str, float]]]],
+    base_seed_offset: int = 0,
+) -> List[JobSpec]:
+    """Build exact 70% PvE + 20% Home/Away Self-Play vs Best + 10% Home/Away HoF League jobs."""
+    jobs = build_pve_jobs(split_keys, rollouts, "crown", cand_params, base_seed_offset=base_seed_offset)
+    mirror_keys = [k for k in split_keys if k.startswith("mirror_")]
+    sp_rollouts = max(1, rollouts // 2)  # Home + Away doubles game count -> matches rollout budget cleanly!
+    hof_rollouts = max(1, rollouts // 4)
+
+    # 20% Self-Play Layer: exact Home + Away pairs on identical `(Camp, Seed, rng_seed)` vs Current Best!
+    for k in mirror_keys:
+        for r in range(sp_rollouts):
+            rng_s = zlib.crc32(f"sp:{k}:{r}:{base_seed_offset}".encode("utf-8")) & 0x7FFFFFFF
+            jobs.append((k, rng_s, "crown", cand_params, "crown", best_params, 40, True, False, "sp"))
+            jobs.append((k, rng_s, "crown", cand_params, "crown", best_params, 40, True, True, "sp"))
+
+    # 10% Hall-of-Fame Layer: Home + Away pairs vs `{VanillaReforged, Gen60_Anchor, Gen63_Anchor}`!
+    for hof_name, hof_kind, hof_p in hof_anchors:
+        for k in mirror_keys:
+            for r in range(hof_rollouts):
+                rng_s = zlib.crc32(f"hof:{hof_name}:{k}:{r}:{base_seed_offset}".encode("utf-8")) & 0x7FFFFFFF
+                jobs.append((k, rng_s, "crown", cand_params, hof_kind, hof_p, 40, True, False, "hof"))
+                jobs.append((k, rng_s, "crown", cand_params, hof_kind, hof_p, 40, True, True, "hof"))
+    return jobs
+
+
+def load_hof_anchors() -> List[Tuple[str, str, Optional[Dict[str, float]]]]:
+    g60 = dict(DEFAULT_CROWN_PARAMS)
+    if GEN60_ANCHOR_FILE.exists():
+        g60.update(json.loads(GEN60_ANCHOR_FILE.read_text("utf-8")))
+    g63 = dict(DEFAULT_CROWN_PARAMS)
+    if GEN63_ANCHOR_FILE.exists():
+        g63.update(json.loads(GEN63_ANCHOR_FILE.read_text("utf-8")))
+    elif BEST_PARAMS_FILE.exists():
+        g63.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+    return [
+        ("Vanilla", "vanilla", None),
+        ("Gen60", "crown", g60),
+        ("Gen63", "crown", g63),
+    ]
+
+
+def evaluate_league_metrics(rows: List[dict]) -> dict:
+    """Compute PvE (70%), Self-Play Home/Away (20%), HoF Home/Away (10%), and 70/20/10 League Score."""
+    mir_pve = summarize_results(rows, kind_filter="mirror", tag_filter="pve")
+    chp_8c = summarize_results(rows, kind_filter="champ", tag_filter="pve")
+    scg_8c = summarize_results(rows, kind_filter="scourge", tag_filter="pve")
+    chp_6c = summarize_results(rows, kind_filter="champ", camps_subset=CORE_6_CAMPS, tag_filter="pve")
+    scg_6c = summarize_results(rows, kind_filter="scourge", camps_subset=CORE_6_CAMPS, tag_filter="pve")
+    mir_2c = summarize_results(rows, kind_filter="mirror", camps_subset=("Noble17", "Nomad20"), tag_filter="pve")
+
+    gm_pve = mir_gate_score(mir_pve)
+    gc_8c = undead_gate_score(chp_8c)
+    gs_8c = undead_gate_score(scg_8c)
+    gc_6c = undead_gate_score(chp_6c)
+    gs_6c = undead_gate_score(scg_6c)
+
+    pve_score = 0.24 * gm_pve + 0.38 * gc_8c + 0.38 * gs_8c
+    core6_obj = (mir_gate_score(mir_2c) + gc_6c + gs_6c) / 3.0
+
+    sp_sum = summarize_results(rows, kind_filter="mirror", tag_filter="sp")
+    hof_sum = summarize_results(rows, kind_filter="mirror", tag_filter="hof")
+    sp_score = selfplay_gate_score(sp_sum) if sp_sum["n"] > 0 else pve_score
+    hof_score = selfplay_gate_score(hof_sum) if hof_sum["n"] > 0 else pve_score
+
+    league_score = 0.70 * pve_score + 0.20 * sp_score + 0.10 * hof_score
+    return {
+        "league_score": league_score,
+        "pve_score": pve_score,
+        "core6_obj": core6_obj,
+        "sp_score": sp_score,
+        "hof_score": hof_score,
+        "gm_pve": gm_pve,
+        "gc_8c": gc_8c,
+        "gs_8c": gs_8c,
+        "gc_6c": gc_6c,
+        "gs_6c": gs_6c,
+        "mir_pve": mir_pve,
+        "chp_8c": chp_8c,
+        "scg_8c": scg_8c,
+        "chp_6c": chp_6c,
+        "scg_6c": scg_6c,
+        "sp": sp_sum,
+        "hof": hof_sum,
+    }
+
+
+def league_pareto_check(cand_m: dict, ref_m: dict) -> Tuple[float, bool]:
+    """Strict Gen 64 Pareto check across 70% PvE (8-Camp + Core-6C + 3-Mirror), 20% Self-Play (>=50% vs Best), and 10% HoF."""
+    d_league = cand_m["league_score"] - ref_m["league_score"]
+    d_pve = cand_m["pve_score"] - ref_m["pve_score"]
+    dm_pve = cand_m["gm_pve"] - ref_m["gm_pve"]
+    dc_8c = cand_m["gc_8c"] - ref_m["gc_8c"]
+    ds_8c = cand_m["gs_8c"] - ref_m["gs_8c"]
+    dc_6c = cand_m["gc_6c"] - ref_m["gc_6c"]
+    ds_6c = cand_m["gs_6c"] - ref_m["gs_6c"]
+    d_sp = cand_m["sp_score"] - ref_m["sp_score"]
+    d_hof = cand_m["hof_score"] - ref_m["hof_score"]
+    sp_wr_ok = (cand_m["sp"]["n"] == 0) or (cand_m["sp"]["win_rate"] >= 0.500 - 1e-6)
+
+    ok = (
+        d_league > 0.0
+        and d_pve >= -0.20
+        and dm_pve >= -0.80
+        and dc_8c >= -0.50
+        and ds_8c >= -0.50
+        and dc_6c >= -0.60
+        and ds_6c >= -0.60
+        and d_sp >= -0.35
+        and d_hof >= -0.55
+        and sp_wr_ok
+    )
+    return d_league, ok
+
+
 def multi_camp_breakdown_str(rows: List[dict]) -> str:
-    nob_c = _primary_noble_camp(rows)
-    nom_c = _primary_nomad_camp(rows)
-    suite = ALL_6_CAMPS if nob_c == "Noble17" else (GEN62_6_CAMPS if nob_c == "Noble18" else LEGACY_CAMPS)
-    extra_rows = [r for r in rows if r.get("camp", nob_c) != nob_c]
-    if not extra_rows:
-        return ""
+    pve_rows = [r for r in rows if r.get("league_tag", "pve") == "pve"]
     lines = []
-    mir_nom = summarize_results(rows, "mirror", camp_filter=nom_c)
-    if mir_nom["n"] > 0:
-        mir_nob = summarize_results(rows, "mirror", camp_filter=nob_c)
-        lines.append(
-            f"  Mir2C[{mir_nob['n'] + mir_nom['n']}]: "
-            f"Nob={mir_nob['win_rate']*100:5.1f}%(Alv={mir_nob['p_alive']:.2f}v{mir_nob['e_alive']:.2f},WR={mir_nob['win_rounds']:.1f}) | "
-            f"Nom={mir_nom['win_rate']*100:5.1f}%(Alv={mir_nom['p_alive']:.2f}v{mir_nom['e_alive']:.2f},WR={mir_nom['win_rounds']:.1f})"
-        )
-    for k_lbl, k_id in (("Chp6C", "champ"), ("Scg6C", "scourge")):
-        all_g = summarize_results(rows, k_id)
+    m_parts = []
+    for mc in MIRROR_3_CAMPS:
+        mg = summarize_results(pve_rows, kind_filter="mirror", camp_filter=mc)
+        if mg["n"] > 0:
+            m_parts.append(f"{mc[:3]}={mg['win_rate']*100:5.1f}%(Alv={mg['p_alive']:.1f}v{mg['e_alive']:.1f},R={mg['rounds']:.1f})")
+    if m_parts:
+        lines.append("  Mir3C(PvE): " + " | ".join(m_parts))
+
+    for k_lbl, k_id in (("Chp8C", "champ"), ("Scg8C", "scourge")):
+        all_g = summarize_results(pve_rows, kind_filter=k_id)
+        if all_g["n"] == 0:
+            continue
+        c6_g = summarize_results(pve_rows, kind_filter=k_id, camps_subset=CORE_6_CAMPS)
         parts = []
-        for c in suite:
-            cg = summarize_results(rows, k_id, camp_filter=c)
+        for c in ALL_8_CAMPS:
+            cg = summarize_results(pve_rows, kind_filter=k_id, camp_filter=c)
             if cg["n"] > 0:
-                if c in ("Noble17", "Noble18", "Noble20", "Orc16", "Orc18", "Nomad20", "Nomad22", "Nomad24"):
-                    parts.append(
-                        f"{c[:3]}={cg['win_rate']*100:4.0f}%(P{cg['plains_win_rate']*100:2.0f}/H{cg['hills_win_rate']*100:2.0f},K{cg['e_killed']:.1f})"
-                    )
-                else:
-                    parts.append(f"{c[:3]}={cg['win_rate']*100:4.0f}%(K{cg['e_killed']:.1f})")
+                parts.append(f"{c[:3]}={cg['win_rate']*100:4.0f}%(K{cg['e_killed']:.1f})")
         lines.append(
-            f"  {k_lbl}[{all_g['n']}]: W={all_g['win_rate']*100:5.1f}% K={all_g['e_killed']:.1f} D={all_g['p_dead']:.2f}(CD={all_g['core_dead']:.2f}) Chf={all_g['chief_rate']*100:3.0f}% ER={all_g['eff_rounds']:.1f} | "
-            + " ".join(parts)
+            f"  {k_lbl}[{all_g['n']}]: W={all_g['win_rate']*100:5.1f}%(6C={c6_g['win_rate']*100:4.1f}%) "
+            f"K={all_g['e_killed']:.1f} CD={all_g['core_dead']:.2f} Chf={all_g['chief_rate']*100:3.0f}% "
+            f"R={all_g['rounds']:.1f} Pt={all_g['p_time']:.2f} | " + " ".join(parts)
         )
     return "\n".join(lines)
 
 
-def dual_pareto_eval(rows: List[dict], ref_rows: List[dict]) -> Tuple[float, float, float, float, float, float, bool]:
-    """Evaluate BOTH Noble17/18 3-gate Pareto AND Full 6-Camp + Dual-Mirror (`Noble17` + `Nomad20`) Pareto!"""
-    nob_c = _primary_noble_camp(rows)
-    nom_c = _primary_nomad_camp(rows)
-    mir_n = summarize_results(rows, "mirror", nob_c)
-    chp_n = summarize_results(rows, "champ", nob_c)
-    scg_n = summarize_results(rows, "scourge", nob_c)
-    rmir_n = summarize_results(ref_rows, "mirror", nob_c)
-    rchp_n = summarize_results(ref_rows, "champ", nob_c)
-    rscg_n = summarize_results(ref_rows, "scourge", nob_c)
-    dm_nob, dc_n, ds_n, dn_noble, ok_noble = relative_delta_eval(mir_n, chp_n, scg_n, rmir_n, rchp_n, rscg_n)
-
-    has_extra = any(r.get("camp", nob_c) != nob_c for r in rows)
-    if not has_extra:
-        return dm_nob, dc_n, ds_n, dc_n, ds_n, dn_noble, ok_noble
-
-    mir_all = summarize_results(rows, "mirror")
-    chp_all = summarize_results(rows, "champ")
-    scg_all = summarize_results(rows, "scourge")
-    rmir_all = summarize_results(ref_rows, "mirror")
-    rchp_all = summarize_results(ref_rows, "champ")
-    rscg_all = summarize_results(ref_rows, "scourge")
-    dm_all, dc_all, ds_all, dn_all, _ = relative_delta_eval(mir_all, chp_all, scg_all, rmir_all, rchp_all, rscg_all)
-
-    mir_nom = summarize_results(rows, "mirror", nom_c)
-    rmir_nom = summarize_results(ref_rows, "mirror", nom_c)
-    dm_nom = (mir_gate_score(mir_nom) - mir_gate_score(rmir_nom)) if mir_nom["n"] > 0 else 0.0
-
-    d_comb = 0.45 * dn_noble + 0.55 * dn_all
-    both_ok = (
-        (dm_nob >= -0.85)
-        and (dm_nom >= -0.85)
-        and (dm_all >= -0.75)
-        and (dc_n >= -0.60)
-        and (ds_n >= -0.75)
-        and (dc_all >= -0.50)
-        and (ds_all >= -0.65)
-        and (d_comb > 0.0)
+def print_league_summary(label: str, m: dict, elapsed: float = 0.0, ref_m: Optional[dict] = None, rows: Optional[List[dict]] = None):
+    hdr = (
+        f"{label:<24} | League={m['league_score']:6.2f} "
+        f"[PvE70={m['pve_score']:5.1f}(6C={m['core6_obj']:5.1f}) "
+        f"SP20={m['sp_score']:5.1f}(W={m['sp']['win_rate']*100:5.1f}%,k={m['sp']['standoff_k']:.2f}) "
+        f"HoF10={m['hof_score']:5.1f}(W={m['hof']['win_rate']*100:5.1f}%)]"
     )
-    return dm_all, dc_n, ds_n, dc_all, ds_all, d_comb, both_ok
-
-
-def print_summary_line(
-    label: str,
-    mir: dict,
-    chp: Optional[dict] = None,
-    scg: Optional[dict] = None,
-    elapsed: float = 0.0,
-    ref: Optional[Tuple[dict, dict, dict]] = None,
-    rows: Optional[List[dict]] = None,
-    ref_rows: Optional[List[dict]] = None,
-):
-    m_str = (
-        f"Mir[{mir['n']}]: W={mir['win_rate']*100:5.1f}% "
-        f"Alv={mir['p_alive']:.2f}v{mir['e_alive']:.2f} "
-        f"HP={mir['p_hp_frac']*100:4.1f}%v{mir['e_hp_frac']*100:4.1f}% "
-        f"SW={mir['p_sw']:.1f} Wt={mir['p_waits']:.1f} AoE/DivFF={mir['p_aoe_ff']:.2f}/{mir['p_div_ff']:.2f} "
-        f"WR={mir['win_rounds']:.1f} TO={mir['timeout_rate']*100:3.0f}%"
-    )
-    if chp is None or chp["n"] == 0:
-        print(f"{label:<26} | {m_str} ({elapsed:.2f}s)")
-        return
-    c_str = (
-        f"ChpN[{chp['n']}]: W={chp['win_rate']*100:5.1f}% (P={chp['plains_win_rate']*100:3.0f}/H={chp['hills_win_rate']*100:3.0f}) "
-        f"K={chp['e_killed']:.1f} D={chp['p_dead']:.2f}(CD={chp['core_dead']:.2f}) Chf={chp['chief_rate']*100:3.0f}% "
-        f"SW={chp['p_sw']:.1f} Wt={chp['p_waits']:.1f} Pet={chp['p_pet_rel']:.1f} Rfg={chp['p_reforge']:.1f} "
-        f"ER={chp['eff_rounds']:.1f} TO={chp['timeout_rate']*100:3.0f}%"
-    )
-    if scg is None or scg["n"] == 0:
-        obj = composite_objective(mir, chp)
-        print(f"{label:<26} | Obj={obj:6.2f} | {m_str} || {c_str} ({elapsed:.2f}s)")
-        return
-    s_str = (
-        f"ScgN[{scg['n']}]: W={scg['win_rate']*100:5.1f}% (P={scg['plains_win_rate']*100:3.0f}/H={scg['hills_win_rate']*100:3.0f}) "
-        f"K={scg['e_killed']:.1f} D={scg['p_dead']:.2f}(CD={scg['core_dead']:.2f}) Chf={scg['chief_rate']*100:3.0f}% "
-        f"CE={scg['p_ce']:.1f} Cu={scg['p_curse']:.1f} CS={scg['p_cshot']:.1f} Rs={scg['p_raise']:.1f} "
-        f"SW={scg['p_sw']:.1f} Wt={scg['p_waits']:.1f} ER={scg['eff_rounds']:.1f} TO={scg['timeout_rate']*100:3.0f}%"
-    )
-    gm, gc, gs = gate_scores(mir, chp, scg)
-    obj = composite_objective(mir, chp, scg)
-    hdr = f"{label:<26} | ObjN={obj:6.2f} [Gm={gm:5.1f} Gc={gc:5.1f} Gs={gs:5.1f}]"
-    if rows is not None and ref_rows is not None:
-        dm, dc_n, ds_n, dc_all, ds_all, d_comb, pareto_ok = dual_pareto_eval(rows, ref_rows)
-        ptag = "PARETO_OK" if pareto_ok else "PARETO_FAIL"
-        hdr += f" | dComb={d_comb:+5.2f} (N:{dm:+.1f}/{dc_n:+.1f}/{ds_n:+.1f} 5C:{dc_all:+.1f}/{ds_all:+.1f}) {ptag}"
-    elif ref is not None:
-        dm, dc, ds, d_norm, pareto_ok = relative_delta_eval(mir, chp, scg, ref[0], ref[1], ref[2])
-        ptag = "PARETO_OK" if pareto_ok else "PARETO_FAIL"
-        hdr += f" | dNorm={d_norm:+5.2f} (dM={dm:+5.2f} dC={dc:+5.2f} dS={ds:+5.2f}) {ptag}"
-    extra_str = multi_camp_breakdown_str(rows) if rows is not None else ""
-    out_block = f"{hdr} ({elapsed:.2f}s)\n  {m_str}\n  {c_str}\n  {s_str}"
-    if extra_str:
-        out_block += f"\n{extra_str}"
-    print(out_block, flush=True)
+    if ref_m is not None:
+        dl, ok = league_pareto_check(m, ref_m)
+        ptag = "PARETO_OK" if ok else "PARETO_FAIL"
+        hdr += (
+            f" | dL={dl:+5.2f} (dPvE={m['pve_score']-ref_m['pve_score']:+4.2f} "
+            f"dC={m['gc_8c']-ref_m['gc_8c']:+4.2f} dS={m['gs_8c']-ref_m['gs_8c']:+4.2f} "
+            f"dSP={m['sp_score']-ref_m['sp_score']:+4.2f} dHoF={m['hof_score']-ref_m['hof_score']:+4.2f}) {ptag}"
+        )
+    out = f"{hdr} ({elapsed:.2f}s)"
+    if rows is not None:
+        extra = multi_camp_breakdown_str(rows)
+        if extra:
+            out += f"\n{extra}"
+    print(out, flush=True)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["symmetry", "eval", "ablate", "optimize"], default="eval")
-    ap.add_argument("--rollouts", type=int, default=20)
-    ap.add_argument("--iters", type=int, default=24)
+    ap.add_argument("--mode", choices=["symmetry", "eval", "league", "ablate", "optimize"], default="league")
+    ap.add_argument("--rollouts", type=int, default=8)
+    ap.add_argument("--iters", type=int, default=20)
     ap.add_argument("--workers", type=int, default=max(2, min(12, (os.cpu_count() or 8) - 2)))
     ap.add_argument("--snap", default=str(SNAP_FILE))
     args = ap.parse_args()
@@ -385,6 +472,7 @@ def main():
     if not train_keys:
         train_keys = test_keys
 
+    hof_anchors = load_hof_anchors()
     print(
         f"Loaded {len(all_keys)} snapshots (test={len(test_keys)}, train={len(train_keys)}) "
         f"| Launching pool with {args.workers} workers...",
@@ -397,218 +485,217 @@ def main():
         initializer=_init_worker,
         initargs=(str(snap_path),),
     ) as pool:
-        # Touch all workers so JIT warm-up completes before timing
-        list(pool.map(_run_single_job, [(all_keys[0], i + 1, "vanilla", None, 2) for i in range(args.workers)]))
+        list(pool.map(_run_single_job, [(all_keys[0], i + 1, "vanilla", None, "vanilla", None, 2, False, False, "pve") for i in range(args.workers)]))
         print(f"Workers & Numba LLVM JIT warmed up in {time.perf_counter() - t_pool:.2f}s.", flush=True)
 
         if args.mode == "symmetry":
-            t0 = time.perf_counter()
-            jobs = build_jobs(mirror_all, args.rollouts, "vanilla", None)
-            rows = list(pool.map(_run_single_job, jobs, chunksize=4))
-            dt = time.perf_counter() - t0
-            mir = summarize_results(rows, "mirror")
-            print_summary_line("Vanilla vs Vanilla", mir, None, None, dt)
-            print(f"Throughput: {len(rows) / max(1e-6, dt):.1f} full 20v20 battles/sec ({dt*1000/len(rows):.2f} ms/battle)")
-
-        elif args.mode == "eval":
             params = dict(DEFAULT_CROWN_PARAMS)
             if BEST_PARAMS_FILE.exists():
                 params.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
-
-            for label, p_kind, p_dict, keys in [
-                ("Vanilla Enemy (Holdout)", "vanilla", None, test_keys),
-                ("Crown Best (Holdout)", "crown", params, test_keys),
-                ("Vanilla Enemy (Train)", "vanilla", None, train_keys),
-                ("Crown Best (Train)", "crown", params, train_keys),
-            ]:
-                t0 = time.perf_counter()
-                jobs = build_jobs(keys, args.rollouts, p_kind, p_dict)
-                rows = list(pool.map(_run_single_job, jobs, chunksize=4))
-                dt = time.perf_counter() - t0
-                nob_c = _primary_noble_camp(rows)
-                print_summary_line(
-                    label,
-                    summarize_results(rows, "mirror"),
-                    summarize_results(rows, "champ", nob_c),
-                    summarize_results(rows, "scourge", nob_c),
-                    dt,
-                    rows=rows,
+            t0 = time.perf_counter()
+            sp_jobs: List[JobSpec] = []
+            for k in mirror_all:
+                for r in range(args.rollouts):
+                    rng_s = zlib.crc32(f"sym:{k}:{r}".encode("utf-8")) & 0x7FFFFFFF
+                    sp_jobs.append((k, rng_s, "crown", params, "crown", params, 40, True, False, "sp"))
+                    sp_jobs.append((k, rng_s, "crown", params, "crown", params, 40, True, True, "sp"))
+            rows = list(pool.map(_run_single_job, sp_jobs, chunksize=4))
+            dt = time.perf_counter() - t0
+            sp = summarize_results(rows, kind_filter="mirror", tag_filter="sp")
+            print(
+                f"Crown Best vs Crown Best (Home+Away Self-Play, n={sp['n']}) | "
+                f"W={sp['win_rate']*100:6.2f}% Alv={sp['p_alive']:.3f}v{sp['e_alive']:.3f} "
+                f"Vital={sp['p_vital_frac']*100:5.2f}%v{sp['e_vital_frac']*100:5.2f}% "
+                f"R={sp['rounds']:.2f} k_standoff={sp['standoff_k']:.2f} TO={sp['timeout_rate']*100:.1f}% ({dt:.2f}s)"
+            )
+            for mc in MIRROR_3_CAMPS:
+                smc = summarize_results(rows, kind_filter="mirror", camp_filter=mc, tag_filter="sp")
+                print(
+                    f"  [{mc:<11} n={smc['n']:3d}] W={smc['win_rate']*100:6.2f}% "
+                    f"Alv={smc['p_alive']:.2f}v{smc['e_alive']:.2f} R={smc['rounds']:.2f} k={smc['standoff_k']:.2f}"
                 )
+
+        elif args.mode in ("eval", "league"):
+            anchor_p = dict(DEFAULT_CROWN_PARAMS)
+            if GEN63_ANCHOR_FILE.exists():
+                anchor_p.update(json.loads(GEN63_ANCHOR_FILE.read_text("utf-8")))
+            for k64 in ("g64_ancient_pike_ce_breach", "g64_nomad_sand_net_lock", "g64_anti_adrenaline_sync"):
+                anchor_p[k64] = 0.0
+            params = dict(DEFAULT_CROWN_PARAMS)
+            if BEST_PARAMS_FILE.exists():
+                params.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+            params.update(
+                {
+                    "g64_ancient_pike_ce_breach": DEFAULT_CROWN_PARAMS["g64_ancient_pike_ce_breach"],
+                    "g64_ancient_unshield_mult": DEFAULT_CROWN_PARAMS["g64_ancient_unshield_mult"],
+                    "g64_nomad_sand_net_lock": DEFAULT_CROWN_PARAMS["g64_nomad_sand_net_lock"],
+                    "g64_anti_adrenaline_sync": DEFAULT_CROWN_PARAMS["g64_anti_adrenaline_sync"],
+                }
+            )
+            for split_lbl, keys, seed_off in [
+                ("TRAIN (606..1010)", train_keys, 0),
+                ("HOLDOUT (101..505)", test_keys, 777),
+            ]:
+                print(f"\n--- {split_lbl} ---", flush=True)
+                t0 = time.perf_counter()
+                r_anc = list(pool.map(_run_single_job, build_mixed_league_jobs(keys, args.rollouts, anchor_p, anchor_p, hof_anchors, base_seed_offset=seed_off), chunksize=4))
+                m_anc = evaluate_league_metrics(r_anc)
+                print_league_summary("Gen63 Anchor", m_anc, time.perf_counter() - t0, rows=r_anc)
+
+                t0 = time.perf_counter()
+                r_g64 = list(pool.map(_run_single_job, build_mixed_league_jobs(keys, args.rollouts, params, anchor_p, hof_anchors, base_seed_offset=seed_off), chunksize=4))
+                m_g64 = evaluate_league_metrics(r_g64)
+                print_league_summary("Gen64 Champion", m_g64, time.perf_counter() - t0, ref_m=m_anc, rows=r_g64)
 
         elif args.mode == "ablate":
             base_p = dict(DEFAULT_CROWN_PARAMS)
-            if BEST_PARAMS_FILE.exists():
+            if GEN63_ANCHOR_FILE.exists():
+                base_p.update(json.loads(GEN63_ANCHOR_FILE.read_text("utf-8")))
+            elif BEST_PARAMS_FILE.exists():
                 base_p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
-            for k61 in (
-                "g61_lich_unblock",
-                "g61_frontline_2h_infuse",
-                "g61_smart_aoe_skill1",
-                "g61_oath_r23_tempo",
-                "g61_micro_rollout_22ply",
-                "g61_ranged_2shot_safe",
-                "g61_endgame_harvest",
+            for k64 in (
+                "g64_ancient_pike_ce_breach",
+                "g64_nomad_sand_net_lock",
+                "g64_anti_adrenaline_sync",
             ):
-                base_p[k61] = 0.0
+                base_p[k64] = 0.0
 
             for split_lbl, split_keys in [("TRAIN (606..1010)", train_keys), ("HOLDOUT (101..505)", test_keys)]:
-                print(f"\n=== {split_lbl} ===", flush=True)
+                print(f"\n=== MIXED LEAGUE ABLATION: {split_lbl} ===", flush=True)
                 t0 = time.perf_counter()
-                ref_rows = list(pool.map(_run_single_job, build_jobs(split_keys, args.rollouts, "crown", base_p), chunksize=4))
-                nob_c = _primary_noble_camp(ref_rows)
-                ref_mir = summarize_results(ref_rows, "mirror")
-                ref_chp = summarize_results(ref_rows, "champ", nob_c)
-                ref_scg = summarize_results(ref_rows, "scourge", nob_c)
-                ref_tuple = (ref_mir, ref_chp, ref_scg)
-                print_summary_line("1.G61_REF_BASE", ref_mir, ref_chp, ref_scg, time.perf_counter() - t0, rows=ref_rows)
+                ref_jobs = build_mixed_league_jobs(split_keys, args.rollouts, base_p, base_p, hof_anchors)
+                ref_rows = list(pool.map(_run_single_job, ref_jobs, chunksize=4))
+                ref_m = evaluate_league_metrics(ref_rows)
+                print_league_summary("0.Gen63_Anchor", ref_m, time.perf_counter() - t0, rows=ref_rows)
 
-                core_g61 = {
-                    **base_p,
-                    "g61_lich_unblock": 1.0,
-                    "g61_frontline_2h_infuse": 1.0,
-                    "g61_smart_aoe_skill1": 1.0,
-                    "g61_oath_r23_tempo": 1.0,
-                }
                 ablations = [
-                    ("2.ALL_G61_NO_ROLL", core_g61),
-                    ("3.G61+ROLL_g0.48", {**core_g61, "g61_micro_rollout_22ply": 1.0, "rollout_gamma": 0.48}),
-                    ("4.G61+ROLL_g0.52", {**core_g61, "g61_micro_rollout_22ply": 1.0, "rollout_gamma": 0.52}),
-                    ("5.G61+ROLL_g0.56", {**core_g61, "g61_micro_rollout_22ply": 1.0, "rollout_gamma": 0.56}),
+                    ("1.+Ancient_CE_Breach", {**base_p, "g64_ancient_pike_ce_breach": 1.0}),
+                    ("2.+Nomad_Sand_Net", {**base_p, "g64_nomad_sand_net_lock": 1.0}),
+                    ("3.+Anti_Adren_Sync", {**base_p, "g64_anti_adrenaline_sync": 1.0}),
+                    (
+                        "4.ALL_G64_COMBINED",
+                        {
+                            **base_p,
+                            "g64_ancient_pike_ce_breach": 1.0,
+                            "g64_nomad_sand_net_lock": 1.0,
+                            "g64_anti_adrenaline_sync": 1.0,
+                        },
+                    ),
                 ]
                 for name, p_mod in ablations:
                     t0 = time.perf_counter()
-                    jobs = build_jobs(split_keys, args.rollouts, "crown", p_mod)
+                    jobs = build_mixed_league_jobs(split_keys, args.rollouts, p_mod, base_p, hof_anchors)
                     rows = list(pool.map(_run_single_job, jobs, chunksize=4))
-                    print_summary_line(
-                        name,
-                        summarize_results(rows, "mirror"),
-                        summarize_results(rows, "champ", nob_c),
-                        summarize_results(rows, "scourge", nob_c),
-                        time.perf_counter() - t0,
-                        ref=ref_tuple,
-                        rows=rows,
-                        ref_rows=ref_rows,
-                    )
+                    m = evaluate_league_metrics(rows)
+                    print_league_summary(name, m, time.perf_counter() - t0, ref_m=ref_m, rows=rows)
 
         elif args.mode == "optimize":
-            rng = random.Random(20261129)
-            init_p = dict(DEFAULT_CROWN_PARAMS)
+            rng = random.Random(20261130)
+            anchor_p = dict(DEFAULT_CROWN_PARAMS)
+            if GEN63_ANCHOR_FILE.exists():
+                anchor_p.update(json.loads(GEN63_ANCHOR_FILE.read_text("utf-8")))
+            elif BEST_PARAMS_FILE.exists():
+                anchor_p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+            for k64 in ("g64_ancient_pike_ce_breach", "g64_nomad_sand_net_lock", "g64_anti_adrenaline_sync"):
+                anchor_p[k64] = 0.0
+
+            best_p = dict(DEFAULT_CROWN_PARAMS)
             if BEST_PARAMS_FILE.exists():
-                init_p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
-            init_p.update({
-                "zombie_7ap_wait_infuse": 1.0,
-                "morale_regime_v2": 1.0,
-                "eg_routing_exec": 1.0,
-                "g61_lich_unblock": 1.0,
-                "g61_frontline_2h_infuse": 1.0,
-                "g61_smart_aoe_skill1": 1.0,
-                "g61_oath_r23_tempo": 1.0,
+                best_p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+            best_p.update({
+                "g64_ancient_pike_ce_breach": 1.0,
+                "g64_nomad_sand_net_lock": 1.0,
+                "g64_anti_adrenaline_sync": 1.0,
             })
-            best_p = dict(init_p)
+
+            print("\n=== Gen 64 Mixed League Evolution (70% PvE / 20% Self-Play / 10% HoF) ===", flush=True)
+            t0 = time.perf_counter()
+            anc_tr_rows = list(pool.map(_run_single_job, build_mixed_league_jobs(train_keys, args.rollouts, anchor_p, anchor_p, hof_anchors), chunksize=4))
+            anc_tr_m = evaluate_league_metrics(anc_tr_rows)
+            print_league_summary("Gen63 Anchor [Train]", anc_tr_m, time.perf_counter() - t0, rows=anc_tr_rows)
 
             t0 = time.perf_counter()
-            init_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", init_p), chunksize=4))
-            nob_c = _primary_noble_camp(init_rows)
-            init_mir = summarize_results(init_rows, "mirror")
-            init_chp = summarize_results(init_rows, "champ", nob_c)
-            init_scg = summarize_results(init_rows, "scourge", nob_c)
-            ref_tr = (init_mir, init_chp, init_scg)
-            best_tr_rows = init_rows
-            best_d_norm = 0.0
-            print_summary_line("Iter 00 [Ref Base Tr]", init_mir, init_chp, init_scg, time.perf_counter() - t0, rows=init_rows)
+            best_tr_rows = list(pool.map(_run_single_job, build_mixed_league_jobs(train_keys, args.rollouts, best_p, best_p, hof_anchors), chunksize=4))
+            best_tr_m = evaluate_league_metrics(best_tr_rows)
+            # Also evaluate best_p against anchor_p on BOTH Train and Holdout so we see direct head-to-head gain!
+            vs_anc_rows = list(pool.map(_run_single_job, build_mixed_league_jobs(train_keys, args.rollouts, best_p, anchor_p, hof_anchors), chunksize=4))
+            vs_anc_m = evaluate_league_metrics(vs_anc_rows)
+            print_league_summary("Init G64 vs Gen63 [Tr]", vs_anc_m, time.perf_counter() - t0, ref_m=anc_tr_m, rows=vs_anc_rows)
+
+            t0 = time.perf_counter()
+            ho_anc_rows0 = list(pool.map(_run_single_job, build_mixed_league_jobs(test_keys, args.rollouts, anchor_p, anchor_p, hof_anchors, base_seed_offset=777), chunksize=4))
+            ho_anc_m0 = evaluate_league_metrics(ho_anc_rows0)
+            print_league_summary("Gen63 Anchor [Holdout]", ho_anc_m0, time.perf_counter() - t0, rows=ho_anc_rows0)
+            t0 = time.perf_counter()
+            ho_init_rows = list(pool.map(_run_single_job, build_mixed_league_jobs(test_keys, args.rollouts, best_p, anchor_p, hof_anchors, base_seed_offset=777), chunksize=4))
+            ho_init_m = evaluate_league_metrics(ho_init_rows)
+            print_league_summary("Init G64 vs Gen63 [Ho]", ho_init_m, time.perf_counter() - t0, ref_m=ho_anc_m0, rows=ho_init_rows)
 
             tunable_bounds = {
-                "fleeing_mult": (0.04, 0.20),
-                "adj_breaking_mult": (0.25, 0.60),
-                "cascade_kill_bonus": (1.20, 1.80),
-                "squire_mult": (0.25, 0.60),
-                "cap_focus_weight": (0.15, 0.65),
-                "tank_shieldwall_deprio": (0.40, 0.80),
-                "sw_ev_threshold": (0.85, 1.45),
-                "ttr_blocked_mult": (0.48, 0.80),
-                "polearm_step_hit_bonus": (1.05, 1.45),
-                "flank_dps_mult": (1.40, 2.40),
-                "dps_max_safe_zoc": (2.0, 3.0),
-                "cshot_min_cluster": (3.0, 4.0),
-                "curse_min_cluster": (3.0, 4.0),
-                "ce_high_hits": (4.0, 5.0),
+                "tank_shieldwall_deprio": (0.45, 0.72),
+                "sw_ev_threshold": (0.95, 1.35),
+                "polearm_step_hit_bonus": (1.10, 1.38),
+                "flank_dps_mult": (1.50, 2.15),
+                "cap_focus_weight": (0.25, 0.55),
+                "cascade_kill_bonus": (1.30, 1.65),
+                "rollout_gamma": (0.46, 0.58),
+                "squire_mult": (0.30, 0.48),
+                "g64_ancient_unshield_mult": (1.12, 1.34),
             }
-
-            binary_keys: set = set()
-            int_keys = {"dps_max_safe_zoc": [2, 3], "cshot_min_cluster": [3, 4], "curse_min_cluster": [3, 4], "ce_high_hits": [4, 5]}
 
             for it in range(1, args.iters + 1):
                 cand_p = dict(best_p)
-                sigma = 0.20 * (0.95 ** it)
-                keys_to_mutate = rng.sample(list(tunable_bounds.keys()), k=rng.randint(2, 4))
+                sigma = 0.18 * (0.94 ** it)
+                keys_to_mutate = rng.sample(list(tunable_bounds.keys()), k=rng.randint(2, 3))
                 for mk in keys_to_mutate:
                     lo, hi = tunable_bounds[mk]
-                    if mk in binary_keys:
-                        if rng.random() < 0.35:
-                            cand_p[mk] = 1.0 - cand_p[mk]
-                    elif mk in int_keys:
-                        cand_p[mk] = float(rng.choice(int_keys[mk]))
-                    else:
-                        span = hi - lo
-                        cand_p[mk] = round(min(hi, max(lo, cand_p[mk] + rng.gauss(0.0, span * sigma))), 4)
+                    span = hi - lo
+                    base_val = cand_p.get(mk, (lo + hi) * 0.5)
+                    cand_p[mk] = round(min(hi, max(lo, base_val + rng.gauss(0.0, span * sigma))), 4)
 
                 t0 = time.perf_counter()
-                rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", cand_p), chunksize=4))
-                mir = summarize_results(rows, "mirror")
-                chp = summarize_results(rows, "champ", nob_c)
-                scg = summarize_results(rows, "scourge", nob_c)
-                chp_all = summarize_results(rows, "champ")
-                scg_all = summarize_results(rows, "scourge")
-                init_chp_all = summarize_results(init_rows, "champ")
-                init_scg_all = summarize_results(init_rows, "scourge")
+                # Evaluate candidate against CURRENT BEST in the 20% Self-Play layer!
+                cand_vs_best_rows = list(pool.map(_run_single_job, build_mixed_league_jobs(train_keys, args.rollouts, cand_p, best_p, hof_anchors), chunksize=4))
+                cand_m = evaluate_league_metrics(cand_vs_best_rows)
                 dt = time.perf_counter() - t0
 
-                _, _, _, _, _, d_norm, pareto_vs_init = dual_pareto_eval(rows, init_rows)
-                _, _, _, _, _, d_step, pareto_vs_best = dual_pareto_eval(rows, best_tr_rows)
-                no_win_reg = (
-                    mir["win_rate"] >= init_mir["win_rate"] - 1e-6
-                    and chp["win_rate"] >= init_chp["win_rate"] - 1e-6
-                    and scg["win_rate"] >= init_scg["win_rate"] - 1e-6
-                    and chp_all["win_rate"] >= init_chp_all["win_rate"] - 1e-6
-                    and scg_all["win_rate"] >= init_scg_all["win_rate"] - 1e-6
-                )
+                # Reference baseline when Best plays against Best (`sp_win_rate == 50.0%`)
+                dl_step, ok_vs_best = league_pareto_check(cand_m, best_tr_m)
+                _, ok_vs_anc = league_pareto_check(cand_m, anc_tr_m)
 
-                if pareto_vs_init and pareto_vs_best and no_win_reg and d_norm > best_d_norm + 0.08 and d_step > 0.05:
-                    best_d_norm = d_norm
-                    best_p = cand_p
-                    best_tr_rows = rows
-                    BEST_PARAMS_FILE.write_text(json.dumps(best_p, indent=2), encoding="utf-8")
-                    print_summary_line(f"Iter {it:02d} *NEW BEST*", mir, chp, scg, dt, ref=ref_tr, rows=rows, ref_rows=init_rows)
-                elif it % 5 == 0:
-                    print_summary_line(f"Iter {it:02d} (cand)", mir, chp, scg, dt, ref=ref_tr, rows=rows, ref_rows=init_rows)
+                if ok_vs_best and ok_vs_anc and dl_step > 0.10:
+                    # Verify out-of-sample Holdout non-regression before promoting New Best!
+                    ho_cand_rows = list(pool.map(_run_single_job, build_mixed_league_jobs(test_keys, args.rollouts, cand_p, anchor_p, hof_anchors, base_seed_offset=777), chunksize=4))
+                    ho_cand_m = evaluate_league_metrics(ho_cand_rows)
+                    _, ok_ho = league_pareto_check(ho_cand_m, ho_anc_m0)
+                    if ok_ho:
+                        best_p = cand_p
+                        # Re-baseline `best_tr_m` with `best_p` vs `best_p` (`50%` SP baseline for next generation!)
+                        best_tr_rows = list(pool.map(_run_single_job, build_mixed_league_jobs(train_keys, args.rollouts, best_p, best_p, hof_anchors), chunksize=4))
+                        best_tr_m = evaluate_league_metrics(best_tr_rows)
+                        BEST_PARAMS_FILE.write_text(json.dumps(best_p, indent=2), encoding="utf-8")
+                        print_league_summary(f"Iter {it:02d} *PROMOTED*", cand_m, dt, ref_m=anc_tr_m, rows=cand_vs_best_rows)
+                        print_league_summary(f"  -> Holdout Check", ho_cand_m, 0.0, ref_m=ho_anc_m0)
+                        continue
+                if it % 4 == 0:
+                    print_league_summary(f"Iter {it:02d} (cand)", cand_m, dt, ref_m=best_tr_m)
 
             BEST_PARAMS_FILE.write_text(json.dumps(best_p, indent=2), encoding="utf-8")
-            print("\n=== Final Out-of-Sample Holdout Gate (Seeds 101..505) ===", flush=True)
-            t0 = time.perf_counter()
-            ho_init_rows = list(pool.map(_run_single_job, build_jobs(test_keys, args.rollouts * 2, "crown", init_p, base_seed_offset=777), chunksize=4))
-            ho_nob_c = _primary_noble_camp(ho_init_rows)
-            ho_ref = (
-                summarize_results(ho_init_rows, "mirror"),
-                summarize_results(ho_init_rows, "champ", ho_nob_c),
-                summarize_results(ho_init_rows, "scourge", ho_nob_c),
-            )
-            print_summary_line("Ref Base (Holdout)", ho_ref[0], ho_ref[1], ho_ref[2], time.perf_counter() - t0, rows=ho_init_rows)
-            for lbl, pk, pd in [
-                ("Vanilla Enemy AI (101..505)", "vanilla", None),
-                ("CrownJewels Tuned (101..505)", "crown", best_p),
+            print("\n=== Final Dual-Set Gate (Gen 64 Tuned vs Gen 63 Anchor, 2x Rollouts) ===", flush=True)
+            for split_lbl, split_keys, seed_off in [
+                ("TRAIN (606..1010)", train_keys, 0),
+                ("HOLDOUT (101..505)", test_keys, 777),
             ]:
+                print(f"\n--- {split_lbl} ---", flush=True)
                 t0 = time.perf_counter()
-                rows = list(pool.map(_run_single_job, build_jobs(test_keys, args.rollouts * 2, pk, pd, base_seed_offset=777), chunksize=4))
-                print_summary_line(
-                    lbl,
-                    summarize_results(rows, "mirror"),
-                    summarize_results(rows, "champ", ho_nob_c),
-                    summarize_results(rows, "scourge", ho_nob_c),
-                    time.perf_counter() - t0,
-                    ref=ho_ref if pk == "crown" else None,
-                    rows=rows,
-                    ref_rows=ho_init_rows if pk == "crown" else None,
-                )
-            print(f"\nSaved tuned parameters to {BEST_PARAMS_FILE}")
+                r_anc = list(pool.map(_run_single_job, build_mixed_league_jobs(split_keys, args.rollouts * 2, anchor_p, anchor_p, hof_anchors, base_seed_offset=seed_off), chunksize=4))
+                m_anc = evaluate_league_metrics(r_anc)
+                print_league_summary("Gen63 Anchor", m_anc, time.perf_counter() - t0, rows=r_anc)
+
+                t0 = time.perf_counter()
+                r_g64 = list(pool.map(_run_single_job, build_mixed_league_jobs(split_keys, args.rollouts * 2, best_p, anchor_p, hof_anchors, base_seed_offset=seed_off), chunksize=4))
+                m_g64 = evaluate_league_metrics(r_g64)
+                print_league_summary("Gen64 Champion", m_g64, time.perf_counter() - t0, ref_m=m_anc, rows=r_g64)
 
 
 if __name__ == "__main__":

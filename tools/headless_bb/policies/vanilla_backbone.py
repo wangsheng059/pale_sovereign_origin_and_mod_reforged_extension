@@ -210,11 +210,15 @@ class VanillaBackboneMixin:
             if melee_idx >= 0 and b.swap_bag_weapon(actor, melee_idx):
                 return True
 
-        # 3. Reload Crossbow when safe (`my_zoc == 0`)
+        # 3. Reload Crossbow / Handgonne when safe (`my_zoc == 0`)
         if actor.main is not None and (actor.main.is_xbow or actor.main.is_firearm) and not actor.main.is_loaded:
-            if my_zoc == 0 and b.has_usable_ammo(actor) and actor.ap >= 4 and actor.fat + 15 <= actor.fat_max:
-                actor.ap -= 4
-                actor.fat = min(actor.fat_max, actor.fat + 15)
+            rl_sk = actor.skills.get("actives.reload_handgonne") if actor.main.is_firearm else actor.skills.get("actives.reload_bolt")
+            rl_ap = rl_sk.ap if rl_sk is not None else (6 if actor.main.is_firearm else 4)
+            rl_fat = rl_sk.fat if rl_sk is not None else (20 if actor.main.is_firearm else 15)
+            rl_id = rl_sk.id if rl_sk is not None else ("actives.reload_handgonne" if actor.main.is_firearm else "actives.reload_bolt")
+            if my_zoc == 0 and b.has_usable_ammo(actor) and actor.ap >= rl_ap and actor.fat + rl_fat <= actor.fat_max:
+                actor.ap -= rl_ap
+                actor.fat = min(actor.fat_max, actor.fat + rl_fat)
                 if actor.ammo is not None and actor.ammo.ammo > 0:
                     actor.ammo.ammo -= 1
                     actor.main.is_loaded = True
@@ -226,13 +230,15 @@ class VanillaBackboneMixin:
                             break
                 if actor.main.is_loaded:
                     if b.trace_actions and b.round <= 4:
-                        b.record_trace(actor, "skill", "actives.reload_bolt", actor.tile)
+                        b.record_trace(actor, "skill", rl_id, actor.tile)
                     return True
 
-        # 4. Sergeant Rally / Hold Steady / Command & Multi-Camp Enemy Faction Specials
+        # 4. Sergeant Rally / Hold Steady / Command & Multi-Camp Faction Specials
         if self._try_sergeant_skills(b, actor):
             return True
         if actor.side == 1 and self._try_enemy_faction_specials(b, actor, my_zoc):
+            return True
+        if actor.side == 0 and self._try_mirror_race_specials(b, actor, my_zoc):
             return True
 
         # 5. Rotation rescue of critical adjacent ally (`hp_pct < 0.36`, `zoc >= 2`)
@@ -303,7 +309,7 @@ class VanillaBackboneMixin:
             return True
 
         # 10. Movement (`EngageRanged` or `EngageMelee` / `Protect`)
-        if not actor.is_rooted:
+        if not actor.is_rooted and "actives.drums_of_war" not in actor.skills and "actives.barbarian_drum" not in actor.skills and actor.cls != "mortar":
             if actor.is_armed_ranged:
                 if my_zoc > 0:
                     if self._try_disengage(b, actor):
@@ -329,6 +335,10 @@ class VanillaBackboneMixin:
         # 12. Phase-1 `PreferWait` if still unused
         if not actor.wait_spent and actor.prefer_wait and actor.tiles_moved_this_turn == 0:
             return "WAIT"
+
+        # 13. End-of-turn `actives.adrenaline` (`ai_adrenaline`: 1 AP, 20 Fat when engaged or at `d <= 2` vs faster foes!)
+        if self._try_adrenaline_end_turn(b, actor, my_zoc):
+            return True
 
         return "END"
 
@@ -520,7 +530,12 @@ class VanillaBackboneMixin:
                     )
                     drops_h = (int(b.levels[f.tile]) - int(b.levels[pull_t])) >= 1
                     is_hvt = f.is_armed_ranged or "actives.raise_undead" in f.skills or "actives.miasma" in f.skills or "actives.root" in f.skills
-                    if drops_h or (is_hvt and pull_allies >= 1) or (("effects.shieldwall" in f.effects or "effects.spearwall" in f.effects) and pull_allies >= 2):
+                    exp_pri_hp = b.expected_damage_against(actor, f, pri_sk)[0] if pri_sk is not None else 0.0
+                    if actor.side == 0 and not drops_h and (b.zoc_count_at(f.tile, f.side) > 0 or exp_pri_hp >= f.hp * 0.38):
+                        continue
+                    if drops_h or (is_hvt and pull_allies >= 2) or (("effects.shieldwall" in f.effects or "effects.spearwall" in f.effects) and pull_allies >= 3):
+                        if b.trace_actions and b.round <= 4:
+                            b.record_trace(actor, "skill", hk.id, f.tile)
                         self._consume_skill_cost_and_ammo(b, actor, hk)
                         b.execute_attack_hit(actor, f, hk, allow_diversion=False)
                         return True
@@ -569,8 +584,9 @@ class VanillaBackboneMixin:
                             for d2 in range(6)
                         )
                         pri_kb = self._best_primary_attack_skill(actor)
-                        hit_kb = b.calc_hitchance(actor, f, pri_kb) if pri_kb is not None else 55
-                        if not drops_cliff and not (vip_peel and actor.has_shield) and not emerg_self:
+                        exp_kb_hp = b.expected_damage_against(actor, f, pri_kb)[0] if pri_kb is not None else 20.0
+                        emerg_self = actor.hp_pct <= 0.28 and adj_allies <= 1
+                        if not drops_cliff and not (vip_peel and actor.has_shield and exp_kb_hp < f.hp * 0.70 and adj_allies <= 1) and not emerg_self:
                             continue
                     if dist_f >= 2 and not (drops_cliff or peels_fragile):
                         continue
@@ -636,7 +652,12 @@ class VanillaBackboneMixin:
                     return True
 
         hs = actor.skills.get("actives.rf_hold_steady")
-        if hs is not None and actor.hold_steady_turns == 0:
+        if (
+            hs is not None
+            and actor.hold_steady_turns == 0
+            and ("sergeant" in actor.agent_cls or actor.cls in ("rf_marshal", "rf_sergeant", "standard_bearer"))
+            and (actor.side != 0 or b.zoc_count_at(actor.tile, actor.side) == 0)
+        ):
             ok, _, _ = self._can_afford(b, actor, hs)
             if ok:
                 engaged_allies = [
@@ -912,10 +933,172 @@ class VanillaBackboneMixin:
                                             b.refresh_auras()
                                             return True
 
+        return self._try_mirror_race_specials(b, actor, my_zoc)
+
+    def _try_mirror_race_specials(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
+        """Race/troop-specific special behaviors (`barbarian_drum`, `fling_back`, Southern bombs & mortar) shared by Enemy & Mirror Side 0."""
+        foes = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+        if not foes:
+            return False
+
+        # 6. Barbarian Drummer `actives.drums_of_war` (`Barbarian16`: -10 Fatigue to living allies when out of ZoC)
+        drum_sk = actor.skills.get("actives.drums_of_war") or actor.skills.get("actives.barbarian_drum")
+        if drum_sk is not None and my_zoc == 0 and b.round >= 2:
+            ok, _, _ = self._can_afford(b, actor, drum_sk)
+            if ok:
+                fat_allies = [
+                    u for u in b.actors
+                    if u.alive and u.side == actor.side and u.uid != actor.uid and "undead" not in u.flags and u.fat >= 12
+                ]
+                if len(fat_allies) >= 2:
+                    if b.trace_actions and b.round <= 4:
+                        b.record_trace(actor, "skill", drum_sk.id, actor.tile)
+                    self._consume_skill_cost_and_ammo(b, actor, drum_sk)
+                    for u in fat_allies:
+                        u.fat = max(0, u.fat - 10)
+                    return True
+
+        # 7. Unhold `actives.fling_back` (`Barbarian16`: throw adjacent blocker over shoulder when surrounded or blocked by Shieldwall)
+        fl_sk = actor.skills.get("actives.fling_back")
+        if fl_sk is not None and my_zoc >= 1 and not actor.is_rooted:
+            ok, _, _ = self._can_afford(b, actor, fl_sk)
+            if ok:
+                for d in range(6):
+                    nb = b.neighbors[actor.tile, d]
+                    if nb < 0 or b.occ_actor[nb] < 0 or abs(int(b.levels[nb]) - int(b.levels[actor.tile])) > 1:
+                        continue
+                    blk = b.actors[b.occ_actor[nb]]
+                    if not blk.alive or blk.side == actor.side or blk.imm_kb or blk.is_rooted or "effects.indomitable" in blk.effects:
+                        continue
+                    if my_zoc < 2 and "effects.shieldwall" not in blk.effects and "effects.spearwall" not in blk.effects:
+                        continue
+                    opp_d = (d + 3) % 6
+                    dest_b = b.neighbors[actor.tile, opp_d]
+                    if dest_b >= 0 and b.occ_actor[dest_b] < 0 and b.static_blocked[dest_b] == 0 and abs(int(b.levels[dest_b]) - int(b.levels[actor.tile])) <= 1:
+                        if b.trace_actions and b.round <= 4:
+                            b.record_trace(actor, "skill", fl_sk.id, nb)
+                        self._consume_skill_cost_and_ammo(b, actor, fl_sk)
+                        b.occ_actor[nb] = -1
+                        b.occ_actor[dest_b] = blk.uid
+                        blk.tile = dest_b
+                        blk.stagger_turns = max(blk.stagger_turns, 2)
+                        blk.effects.discard("effects.shieldwall")
+                        blk.effects.discard("effects.spearwall")
+                        blk.effects.discard("effects.riposte")
+                        b._apply_direct_spell_hp(actor, blk, b.rng.randint(15, 25))
+                        b.refresh_auras()
+                        return True
+
+        # 8. Southern Assassin Bombs (`actives.throw_daze_bomb` / `actives.throw_fire_bomb`, `Southern18`)
+        for b_id in ("actives.throw_daze_bomb", "actives.throw_fire_bomb"):
+            b_sk = actor.skills.get(b_id)
+            if b_sk is not None and b_sk.rem_uses != 0:
+                ok, _, _ = self._can_afford(b, actor, b_sk)
+                if ok:
+                    best_bt = -1
+                    best_bcnt = 1
+                    for f in foes:
+                        if 1 <= b.tile_dist(actor.tile, f.tile) <= max(3, b_sk.max_r):
+                            ally_hit = any(
+                                u.alive and u.side == actor.side and b.tile_dist(f.tile, u.tile) <= 1
+                                for u in b.actors
+                            )
+                            if ally_hit:
+                                continue
+                            cnt = sum(1 for f2 in foes if b.tile_dist(f.tile, f2.tile) <= 1)
+                            if cnt > best_bcnt:
+                                best_bcnt = cnt
+                                best_bt = f.tile
+                    if best_bt >= 0:
+                        if b.trace_actions and b.round <= 4:
+                            b.record_trace(actor, "skill", b_sk.id, best_bt)
+                        self._consume_skill_cost_and_ammo(b, actor, b_sk)
+                        if b_sk.rem_uses > 0:
+                            b_sk.rem_uses -= 1
+                        else:
+                            actor.skills.pop(b_id, None)
+                        if b_id == "actives.throw_daze_bomb":
+                            for f2 in foes:
+                                if b.tile_dist(best_bt, f2.tile) <= 1:
+                                    f2.daze_turns = max(f2.daze_turns, 2)
+                        else:
+                            b.hazard_turns[best_bt] = max(b.hazard_turns[best_bt], 2)
+                            for d_f in range(6):
+                                nbf = b.neighbors[best_bt, d_f]
+                                if nbf >= 0:
+                                    b.hazard_turns[nbf] = max(b.hazard_turns[nbf], 2)
+                            for f2 in foes:
+                                if b.tile_dist(best_bt, f2.tile) <= 1:
+                                    if f2.body is not None and f2.body.cond > 0:
+                                        f2.body.cond = max(0, f2.body.cond - b.rng.randint(15, 25))
+                                    b._apply_direct_spell_hp(actor, f2, b.rng.randint(8, 15))
+                        return True
+
+        # 9. Southern Mortar (`actives.fire_mortar`, `Southern18`: fires every other round when an Engineer is nearby)
+        mor_sk = actor.skills.get("actives.fire_mortar")
+        if mor_sk is not None and b.round >= 2 and (b.round % 2 == 0):
+            has_eng = any(
+                u.alive and u.side == actor.side and ("engineer" in u.cls or u.uid == actor.uid) and b.tile_dist(actor.tile, u.tile) <= 2
+                for u in b.actors
+            )
+            ok, _, _ = self._can_afford(b, actor, mor_sk)
+            if has_eng and ok:
+                best_mt = -1
+                best_mcnt = 1
+                for f in foes:
+                    if b.tile_dist(actor.tile, f.tile) >= 3:
+                        ally_m = any(u.alive and u.side == actor.side and b.tile_dist(f.tile, u.tile) <= 1 for u in b.actors)
+                        if ally_m:
+                            continue
+                        cnt = sum(1 for f2 in foes if b.tile_dist(f.tile, f2.tile) <= 1)
+                        if cnt > best_mcnt:
+                            best_mcnt = cnt
+                            best_mt = f.tile
+                if best_mt >= 0:
+                    self._consume_skill_cost_and_ammo(b, actor, mor_sk)
+                    for f2 in list(foes):
+                        if f2.alive and b.tile_dist(best_mt, f2.tile) <= 1:
+                            if f2.body is not None and f2.body.cond > 0:
+                                f2.body.cond = max(0, f2.body.cond - b.rng.randint(25, 45))
+                            b._apply_direct_spell_hp(actor, f2, b.rng.randint(18, 32))
+                            f2.daze_turns = max(f2.daze_turns, 2)
+                    return True
+
         return False
 
+    def _try_adrenaline_end_turn(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
+        """Reforged/Vanilla `ai_adrenaline`: cast `actives.adrenaline` (1 AP, 20 Fat) at end of turn to seize next-round Turn 1!"""
+        adr_sk = actor.skills.get("actives.adrenaline")
+        if adr_sk is None or "effects.adrenaline" in actor.effects or "undead" in actor.flags or actor.is_armed_ranged:
+            return False
+        ok, _, fat_c = self._can_afford(b, actor, adr_sk)
+        if not ok:
+            return False
+        # Preserve enough stamina to actually swing next round (`>= 18` after +15 turn-start recovery -> `fat + fat_c <= fat_max - 12`)
+        if actor.fat + fat_c > actor.fat_max - 12:
+            return False
+        foes = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+        if not foes:
+            return False
+        min_d = min(b.tile_dist(actor.tile, e.tile) for e in foes)
+        if my_zoc == 0 and min_d > 2:
+            return False
+        my_next_init = actor.stat_initiative() - float(fat_c) + 15.0
+        faster_threat = any(
+            b.tile_dist(actor.tile, e.tile) <= 3
+            and (e.effective_initiative() > my_next_init + 5.0 or "effects.adrenaline" in e.effects)
+            for e in foes
+        )
+        if not faster_threat:
+            return False
+        if b.trace_actions and b.round <= 4:
+            b.record_trace(actor, "skill", adr_sk.id, actor.tile)
+        self._consume_skill_cost_and_ammo(b, actor, adr_sk)
+        actor.effects.add("effects.adrenaline")
+        return True
+
     def _try_rotation_rescue(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
-        rot = actor.skills.get("actives.rotation") or actor.skills.get("actives.rf_dynamic_duo_shuffle")
+        rot = actor.skills.get("actives.rotation") or actor.skills.get("actives.barbarian_fury") or actor.skills.get("actives.rf_dynamic_duo_shuffle")
         if rot is None or actor.is_rooted:
             return False
         ok, ap_c, fat_c = self._can_afford(b, actor, rot)
@@ -1146,25 +1329,42 @@ class VanillaBackboneMixin:
 
     def _try_throw_net(self, b: HeadlessBattle, actor: ActorState, my_zoc: int, allow_bag_unbag: bool = False) -> bool:
         net_sk = actor.skills.get("actives.throw_net")
-        if net_sk is None and allow_bag_unbag and actor.off is None and not (actor.main is not None and actor.main.is_2h):
+        # Ranged / throwing specialists holding usable ranged ammo do not swap off their active ranged/throwing attack at `my_zoc == 0`
+        # to unbag a net unless peeling an unengaged melee threat right next to Chief!
+        block_ranged_unbag = False
+        is_rng_or_throw = actor.is_armed_ranged or (actor.main is not None and actor.main.is_throw)
+        if actor.side == 0 and is_rng_or_throw and my_zoc == 0 and b.has_usable_ammo(actor):
+            chief_a = next((c for c in b.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
+            mentor_breach = chief_a is not None and any(
+                e.alive and e.side != 0 and not e.is_armed_ranged and not e.is_rooted
+                and b.zoc_count_at(e.tile, e.side) == 0 and b.tile_dist(chief_a.tile, e.tile) <= 2
+                for e in b.actors
+            )
+            if not mentor_breach:
+                block_ranged_unbag = True
+                if actor.main is not None and actor.main.is_throw:
+                    return False
+        if net_sk is None and allow_bag_unbag and not block_ranged_unbag and actor.off is None and not (actor.main is not None and actor.main.is_2h):
             for idx, bi in enumerate(actor.bag):
                 if bi.id in ("tool.throwing_net", "tool.reinforced_throwing_net"):
                     if b.swap_bag_weapon(actor, idx):
                         net_sk = actor.skills.get("actives.throw_net")
                     break
-        if net_sk is None:
-            return False
-        ok, _, _ = self._can_afford(b, actor, net_sk)
-        if not ok:
-            return False
         use_uni_net = actor.side == 0 and getattr(self, "p", {}).get("g62_universal_rollout", 0.0) >= 0.5
         use_nom_net = actor.side == 0 and getattr(self, "p", {}).get("g63_s4_nomad_tactics", 0.0) >= 0.5
-        if net_sk is None and use_nom_net and allow_bag_unbag and actor.main is not None and actor.main.is_2h and not actor.is_armed_ranged and actor.ap >= (5 if "perk.quick_hands" in actor.perks else 9):
-            # Allow 2H frontliners to unbag a net specifically when an unengaged Desert Devil / Executioner / Champion is within 2 hexes!
+        use_nom64 = actor.side == 0 and getattr(self, "p", {}).get("g64_nomad_sand_net_lock", 0.0) >= 0.5
+        use_adr64 = actor.side == 0 and getattr(self, "p", {}).get("g64_anti_adrenaline_sync", 0.0) >= 0.5
+        actor_is_distracted = "effects.distracted" in actor.effects or actor.distracted_turns > 0
+        if net_sk is None and (use_nom_net or use_adr64) and allow_bag_unbag and actor.main is not None and actor.main.is_2h and not actor.is_armed_ranged and actor.ap >= (5 if "perk.quick_hands" in actor.perks else 9):
+            # Allow 2H frontliners to unbag a net specifically when an unengaged Desert Devil / Executioner / Chosen / Champion is within 2 hexes!
             if any(
                 e.alive and e.side != actor.side and not e.is_rooted and not e.imm_root and e.morale != MORALE_FLEEING
                 and b.tile_dist(actor.tile, e.tile) <= 2 and b.zoc_count_at(e.tile, e.side) == 0
-                and (e.cls in ("desert_devil", "executioner") or "racial.champion" in e.effects)
+                and (
+                    e.cls in ("desert_devil", "executioner")
+                    or "racial.champion" in e.effects
+                    or (use_adr64 and (e.cls == "barbarian_champion" or "effects.adrenaline" in e.effects))
+                )
                 for e in b.actors
             ):
                 for idx, bi in enumerate(actor.bag):
@@ -1172,6 +1372,11 @@ class VanillaBackboneMixin:
                         if b.swap_bag_weapon(actor, idx):
                             net_sk = actor.skills.get("actives.throw_net")
                         break
+        if net_sk is None:
+            return False
+        ok, _, _ = self._can_afford(b, actor, net_sk)
+        if not ok:
+            return False
         best_t = None
         best_v = 0.0
         for e in b.actors:
@@ -1181,7 +1386,7 @@ class VanillaBackboneMixin:
             if net_sk.min_r <= dist <= net_sk.max_r and abs(b.levels[e.tile] - b.levels[actor.tile]) <= 2:
                 val = e.effective_mdef() * 1.6 + e.effective_msk() * 0.8 + (25.0 if "racial.champion" in e.effects else 0.0)
                 if use_uni_net:
-                    if "perk.dodge" in e.perks or e.cls in ("desert_devil", "executioner", "swordmaster", "orc_berserker", "rf_knight_anointed"):
+                    if "perk.dodge" in e.perks or e.cls in ("desert_devil", "executioner", "swordmaster", "orc_berserker", "rf_knight_anointed", "barbarian_champion"):
                         val += 22.0
                     if not e.is_turn_done:
                         unacted_ally_near = any(
@@ -1193,6 +1398,11 @@ class VanillaBackboneMixin:
                             val += 14.0
                 if use_nom_net and e.cls in ("desert_devil", "executioner"):
                     val += 14.0
+                if use_nom64 and actor_is_distracted:
+                    # Sand-blinded unit (`-35%` weapon dmg): throwing net is 100%-hit & unaffected by damage penalty!
+                    val += 16.0
+                if use_adr64 and (e.cls == "barbarian_champion" or "effects.adrenaline" in e.effects):
+                    val += 16.0
                 if val > 62.0 and val > best_v:
                     best_v = val
                     best_t = e
@@ -1206,9 +1416,17 @@ class VanillaBackboneMixin:
             return True
         return False
 
-    def _try_vanilla_defensive_stance(self, b: HeadlessBattle, actor: ActorState, my_zoc: int, pre_attack: bool) -> bool:
+    def _try_vanilla_defensive_stance(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        my_zoc: int,
+        pre_attack: bool,
+        skip_shieldwall: bool = False,
+        skip_spearwall: bool = False,
+    ) -> bool:
         # Shieldwall
-        sw = actor.skills.get("actives.shieldwall")
+        sw = None if skip_shieldwall else actor.skills.get("actives.shieldwall")
         if sw is not None and actor.has_shield and "effects.shieldwall" not in actor.effects:
             ok, _, _ = self._can_afford(b, actor, sw)
             if ok:
@@ -1250,7 +1468,7 @@ class VanillaBackboneMixin:
                 return True
 
         # Spearwall
-        spw = actor.skills.get("actives.spearwall")
+        spw = None if skip_spearwall else actor.skills.get("actives.spearwall")
         if spw is not None and "effects.spearwall" not in actor.effects and my_zoc == 0:
             ok, _, _ = self._can_afford(b, actor, spw)
             if ok:

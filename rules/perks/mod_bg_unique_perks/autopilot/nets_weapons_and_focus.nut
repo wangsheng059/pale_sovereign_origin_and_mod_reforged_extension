@@ -89,12 +89,17 @@ foreach (_k, _v in {
                 }
             }
             else if (!nearChief) sc -= 10.0;
-            // Gen 62: High-value anti-Dodge / Nomad Desert Devil / Executioner / Swordmaster / Berserker shutdown!
+            // Gen 62/64: High-value anti-Dodge / Nomad Desert Devil / Executioner / Swordmaster / Chosen / Adrenaline shutdown + Distracted 100%-hit net!
             local fSkills = foe.getSkills();
             local fCls = foe.ClassName;
             if (fSkills.hasSkill("perk.dodge") || fCls == "desert_devil" || fCls == "executioner"
-                || fCls == "swordmaster" || fCls == "orc_berserker" || fCls == "rf_knight_anointed")
+                || fCls == "swordmaster" || fCls == "orc_berserker" || fCls == "rf_knight_anointed"
+                || fCls == "barbarian_champion" || fCls == "barbarian_chosen")
                 sc += 22.0;
+            if (fSkills.hasSkill("effects.adrenaline") || fCls == "barbarian_champion" || fCls == "barbarian_chosen")
+                sc += 16.0;
+            if (_actor.getSkills().hasSkill("effects.distracted"))
+                sc += 16.0;
             if (st.IsExhausted && !nearChief) sc -= 14.0;
             if (foe.getHitpointsPct() >= 0.60) sc += 8.0;
             if (foe.getArmor(::Const.BodyPart.Body) >= 70) sc += 6.0;
@@ -263,8 +268,10 @@ foreach (_k, _v in {
             local isGoblin = foe.getFlags().has("goblin");
             local isChampion = foe.getSkills().hasSkill("racial.champion");
             local isChargerOrApexBoss = foe.getSkills().hasSkill("effects.berserker_rage") || foe.getSkills().hasSkill("actives.charge")
+                || foe.getSkills().hasSkill("effects.adrenaline")
                 || foe.ClassName == "orc_berserker" || foe.ClassName == "orc_warlord"
                 || foe.ClassName == "desert_devil" || foe.ClassName == "executioner"
+                || foe.ClassName == "barbarian_champion" || foe.ClassName == "barbarian_chosen"
                 || foe.ClassName == "knight" || foe.ClassName == "rf_knight_anointed";
             local isApexThreat = isChampion || isChargerOrApexBoss
                 || foe.ClassName == "desert_devil" || foe.ClassName == "executioner"
@@ -294,7 +301,8 @@ foreach (_k, _v in {
                 continue;
 
             local sc = 20.0 + elite * 24.0 + (nearChief ? 28.0 : 0.0) + (inMyFace ? 22.0 : 0.0)
-                + (isApexThreat ? 18.0 : 0.0) + (unengaged ? 10.0 : 0.0) + (foe.getHitpointsPct() >= 0.50 ? 8.0 : 0.0);
+                + (isApexThreat ? 18.0 : 0.0) + (unengaged ? 10.0 : 0.0) + (foe.getHitpointsPct() >= 0.50 ? 8.0 : 0.0)
+                + (_actor.getSkills().hasSkill("effects.distracted") ? 16.0 : 0.0);
             if (sc > bestTargetScore)
                 bestTargetScore = sc;
         }
@@ -866,22 +874,36 @@ foreach (_k, _v in {
                 mult *= 0.80;
             }
 
-            // Against Ancient Dead: deprioritize shielded high-armor skeletons for ranged weapons and prioritize unshielded 2-tile Ancient Polearms!
+            // Gen 64 Ancient15 Seam Breach + Nomad20 Devil/Exec Lock + Barbarian16 Anti-Adrenaline Focus:
+            // Focus in-strike-range Row-1 unshielded Skeleton Honor Guards (`MaxMeleeReach == 1`) without splitting damage onto Row-2 Pikes!
+            local inStrikeNow = _actor.getTile().getDistanceTo(_target.getTile()) <= ::Math.max(1, _skill.getMaxRange());
             if (_target.getFlags().has("skeleton") && !isPriestOrNecro)
             {
-                if (!tProf.HasShield && tProf.MaxMeleeReach >= 2)
+                if (inStrikeNow && !tProf.HasShield && tProf.MaxMeleeReach == 1)
                 {
-                    mult *= 1.38;
+                    mult *= 1.20;
                 }
-                else if (_skill.isRanged() && bodyArmor >= 90 && _skill.getID() != "actives.throw_axe")
+                else if (_skill.isRanged() && bodyArmor >= 110 && tProf.HasShield && _skill.getID() != "actives.throw_axe")
                 {
-                    local weapon = _actor.getMainhandItem();
-                    local isBow = weapon != null && weapon.isWeaponType(::Const.Items.WeaponType.Bow);
-                    if (isBow)
-                        mult *= 0.38;
-                    else if (tProf.HasShield)
-                        mult *= 0.55;
+                    mult *= 0.65;
                 }
+            }
+            if (_target.ClassName == "desert_devil" || _target.ClassName == "executioner")
+            {
+                local tgtZoc = _target.getTile().getZoneOfControlCountOtherThan(_target.getAlliedFactions());
+                if (_target.getCurrentProperties().IsRooted || tSkills.hasSkill("effects.dazed")
+                    || tSkills.hasSkill("effects.staggered") || tgtZoc >= 2)
+                {
+                    mult *= 1.24;
+                }
+            }
+            if (inStrikeNow)
+            {
+                if (tSkills.hasSkill("effects.adrenaline") && hpPct <= 0.65)
+                    mult *= 1.18;
+                else if ((_target.ClassName == "barbarian_champion" || _target.ClassName == "barbarian_chosen")
+                    && !tProf.HasShield && stLive.CanActThisRound && hpPct <= 0.75)
+                    mult *= 1.12;
             }
 
             // 3b. Backline breach protection: prioritize any enemy within 2 tiles of our Mentor (1.85x) or archers (1.45x)!

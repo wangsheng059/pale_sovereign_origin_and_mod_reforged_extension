@@ -595,9 +595,9 @@ local F = A.Frontline;
             if (atk != null && F.hasAdjacentTarget(_entity, atk, info.Enemies))
                 return ::Const.AI.Behavior.Score.Zero;
         }
-        // Keep enough fatigue headroom so Adrenaline never stamina-locks next turn's attack.
+        // Keep enough fatigue headroom (+24 Fat) so Adrenaline never stamina-locks next turn's attack in extended brawls.
         local availFat = _entity.getFatigueMax() - _entity.getFatigue();
-        if (availFat < adr.getFatigueCost() + 12)
+        if (availFat < adr.getFatigueCost() + 24)
             return ::Const.AI.Behavior.Score.Zero;
 
         local myTile = _entity.getTile();

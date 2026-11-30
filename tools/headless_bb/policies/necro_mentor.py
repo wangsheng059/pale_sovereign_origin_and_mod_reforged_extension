@@ -72,6 +72,19 @@ class NecroMentorMixin:
 
         best_t = -1
         best_sc = -9999.0
+        has_adj_foe_open = any(
+            b.neighbors[actor.tile, d] >= 0
+            and b.occ_actor[b.neighbors[actor.tile, d]] < 0
+            and b.static_blocked[b.neighbors[actor.tile, d]] == 0
+            and abs(b.levels[b.neighbors[actor.tile, d]] - b.levels[actor.tile]) <= 1
+            and any(
+                b.neighbors[b.neighbors[actor.tile, d], d2] >= 0
+                and b.occ_actor[b.neighbors[b.neighbors[actor.tile, d], d2]] >= 0
+                and b.actors[b.occ_actor[b.neighbors[b.neighbors[actor.tile, d], d2]]].side != actor.side
+                for d2 in range(6)
+            )
+            for d in range(6)
+        )
         for d in range(6):
             nb = b.neighbors[actor.tile, d]
             if nb < 0 or b.occ_actor[nb] >= 0 or b.static_blocked[nb] == 1 or abs(b.levels[nb] - b.levels[actor.tile]) > 1:
@@ -89,7 +102,7 @@ class NecroMentorMixin:
                             adj_foes += 1
             if not emergency and adj_foes >= 3:
                 continue
-            if surround_need and not emergency and adj_foes == 0 and not (allow_rear and adj_allies >= 2):
+            if surround_need and not emergency and adj_foes == 0 and not (allow_rear and adj_allies >= 1):
                 continue
             min_ed = min(b.tile_dist(nb, e.tile) for e in enemies)
             sc = 20.0 + min(3, adj_allies) * 6.0 + (28.0 if adj_foes == 1 else (14.0 if adj_foes == 2 else -min_ed * 4.0))
@@ -123,7 +136,10 @@ class NecroMentorMixin:
         if not ok:
             return False
 
-        enemies = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+        enemies = [
+            e for e in b.actors
+            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and (b.round > 2 or b.is_visible_to_player(e))
+        ]
         if len(enemies) < 2:
             return False
 
@@ -151,11 +167,15 @@ class NecroMentorMixin:
         corpse_tiles = [t for t in range(b.n_tiles) if b.has_usable_corpse(t)]
         min_clump = int(round(self.p["cshot_min_cluster"]))
         cval_split = self.p.get("g62_corpse_val_split", 0.0) >= 0.5
-        alive_undead_cs = sum(1 for u in b.actors if u.alive and u.side == 0 and u.faction == 2 and "undead" in u.flags) if cval_split else 99
+        anc_breach64 = self.p.get("g64_ancient_pike_ce_breach", 0.0) >= 0.5
+        skel_maj_cs = anc_breach64 and sum(1 for fe in enemies if "skeleton" in fe.flags) * 2 >= len(enemies) and not any("actives.raise_undead" in fe.skills for fe in enemies)
+        alive_undead_cs = sum(1 for u in b.actors if u.alive and u.side == 0 and u.faction == 2 and "undead" in u.flags) if (cval_split or skel_maj_cs) else 99
         pale_shot_cnt = sum(1 for ct in corpse_tiles if int(b.corpse_actor[ct]) == -2) if cval_split else 0
         can_melee_now = (
-            cval_split and not actor.has_shield and actor.ideal_range == 1 and self._has_same_turn_melee_strike(b, actor, enemies)
+            cval_split and not actor.has_shield and self._has_same_turn_melee_strike(b, actor, enemies)
         )
+        if b.round == 1 and actor.has_shield and actor.tiles_moved_this_turn == 0 and not any(b.zoc_count_at(a.tile, 0) > 0 for a in b.actors if a.alive and a.side == 0):
+            can_melee_now = True
 
         best_e = None
         best_sc = 0.0
@@ -176,6 +196,7 @@ class NecroMentorMixin:
 
             near_e = sum(1 for fe in enemies if b.tile_dist(e.tile, fe.tile) <= 1)
             cursed_e = sum(1 for fe in enemies if b.tile_dist(e.tile, fe.tile) <= 1 and fe.curse_turns > 0)
+            skel_sw_near = sum(1 for fe in enemies if b.tile_dist(e.tile, fe.tile) <= 1 and "skeleton" in fe.flags and fe.has_shield) if skel_maj_cs else 0
             is_lethal_shot = cval_split and e.hp <= 20
             is_uneng_melee_seed = (
                 cval_split
@@ -271,6 +292,77 @@ class NecroMentorMixin:
         if is_chief and my_zoc > 0:
             if self._try_disengage(b, actor):
                 return True
+
+        # Mentor `backline_kite` (`bgp_autopilot_frontline.nut:320-351`): on R2+ when Chief is exposed to close melee (`d <= 2`)
+        # or inside `deepVolleyZone` (`curArch <= 5..7` without adjacent allied ranged cover), step 1-2 safe tiles back BEFORE routine casts!
+        if (
+            is_chief
+            and b.round >= 2
+            and my_zoc == 0
+            and not actor.is_rooted
+            and actor.tiles_moved_this_turn == 0
+            and actor.ap >= 6
+            and (b.lich_deployed or b.oath != 1)
+        ):
+            vis_act_e = [e for e in active_enemies if (b.round > 2 or b.is_visible_to_player(e))]
+            e_shooters = [e for e in vis_act_e if e.is_armed_ranged and b.has_usable_ammo(e)]
+            e_proj_m = len(e_shooters) * 2.0
+            cur_arch = min((b.tile_dist(actor.tile, e.tile) for e in e_shooters), default=99)
+            live_back_threats = [
+                e for e in vis_act_e
+                if not e.is_armed_ranged and not e.is_stunned
+                and (e.ideal_range >= 2 or (not e.is_rooted and (b.zoc_count_at(e.tile, e.side) == 0 or "actives.footwork" in e.skills)))
+            ]
+            cur_melee = min((b.tile_dist(actor.tile, e.tile) for e in live_back_threats), default=99)
+            has_adj_cover = any(
+                any(
+                    b.neighbors[actor.tile, dc] >= 0
+                    and b.occ_actor[b.neighbors[actor.tile, dc]] >= 0
+                    and b.actors[b.occ_actor[b.neighbors[actor.tile, dc]]].side == 0
+                    and b.tile_dist(b.neighbors[actor.tile, dc], e_s.tile) < b.tile_dist(actor.tile, e_s.tile)
+                    for dc in range(6)
+                )
+                for e_s in e_shooters[:2]
+            )
+            deep_volley = (
+                (b.oath == 2 or b.round == 2)
+                and (b.zombie_free_left + b.skel_free_left) <= (2 if b.round == 2 else 1)
+                and (
+                    (e_proj_m >= 10.0 and cur_arch <= 8 and b.round <= 3 and not has_adj_cover)
+                    or (e_proj_m >= 5.0 and cur_arch <= 7 and not has_adj_cover and b.round <= 3)
+                )
+            )
+            urgent_melee = cur_melee == 1 or (cur_melee == 2 and (actor.hp_pct <= 0.68 or sum(1 for e in live_back_threats if b.tile_dist(actor.tile, e.tile) <= 2 and b.zoc_count_at(e.tile, e.side) == 0) >= 1))
+            if urgent_melee or deep_volley:
+                avail_fat_k = max(0, actor.fat_max - actor.fat)
+                max_k_ap = min(4, actor.ap - 4)
+                best_ap_k, best_fat_k, best_st_k, _ = compute_reachable_dijkstra(
+                    actor.tile, actor.side, max_k_ap, avail_fat_k,
+                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                    b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+                )
+                best_kt = -1
+                best_ksc = 0.0
+                for tk in range(b.n_tiles):
+                    if tk == actor.tile or int(best_ap_k[tk]) > max_k_ap or int(best_st_k[tk]) > 2 or b.bad_terrain[tk] or b.hazard_turns[tk] > 0:
+                        continue
+                    if b.zoc_count_at(tk, 0) > 0:
+                        continue
+                    new_m = min((b.tile_dist(tk, e.tile) for e in vis_act_e if not e.is_armed_ranged and not e.is_stunned), default=99)
+                    new_a = min((b.tile_dist(tk, e.tile) for e in e_shooters), default=99)
+                    if urgent_melee and new_m <= cur_melee:
+                        continue
+                    if not urgent_melee and new_a <= cur_arch:
+                        continue
+                    if new_m < 3 and cur_melee >= 3:
+                        continue
+                    ksc = (new_m - cur_melee) * 10.0 + (new_a - cur_arch) * 8.0 + int(b.levels[tk]) * 3.0 - int(best_ap_k[tk]) * 0.8
+                    if ksc > best_ksc:
+                        best_ksc = ksc
+                        best_kt = tk
+                if best_kt >= 0:
+                    b.move_actor_along_path(actor, best_kt, int(best_ap_k[best_kt]), int(best_fat_k[best_kt]), int(best_st_k[best_kt]))
+                    return True
 
         # Optional Mentor 1-tile safe forward step toward Frontline Threat Hotspot BEFORE summoning (`mentor_pre_summon_step`):
         # On R1 (9 AP vs 3 AP Unleash + 4 AP Summon = 7 AP -> 2 AP spare!) or R2+ when forward adjacent tiles toward the hotspot are blocked
@@ -463,7 +555,8 @@ class NecroMentorMixin:
                     if rounds_since < 2 and not (already_cursed < 2 and hits >= min_cu_hits):
                         continue
                     skel_maj_ce = sum(1 for e in active_enemies if "skeleton" in e.flags) * 2 >= len(active_enemies)
-                    anc_ce_ok = self.p.get("g63_s4_ancient_breaker", 0.0) >= 0.5 and skel_maj_ce and not enemy_necros_all and alive_undead >= 5
+                    anc_breach64 = self.p.get("g64_ancient_pike_ce_breach", 0.0) >= 0.5 and skel_maj_ce and not enemy_necros_all
+                    anc_ce_ok = (self.p.get("g63_s4_ancient_breaker", 0.0) >= 0.5 or anc_breach64) and skel_maj_ce and not enemy_necros_all and alive_undead >= 5
                     combo_ready = (
                         my_zoc == 0
                         and alive_undead >= 5
@@ -474,8 +567,9 @@ class NecroMentorMixin:
                         and (actor.fat_max - actor.fat) >= cu_sk.fat + ce_sk.fat
                         and (not necro_hills or morale_vuln_c > 0 or anc_ce_ok)
                     )
-                    if combo_ready and hits >= max(4, min_cu_hits):
-                        sc = min(17.8, val + 6.5 + min(2.4, max(0, hits - 5) * 0.9) + (0.5 if eng_hits >= 2 else 0.0))
+                    min_combo_cu = max(4, min_cu_hits)
+                    if combo_ready and hits >= min_combo_cu:
+                        sc = min(17.8, val + 6.5 + min(2.4, max(0, hits - 4) * 0.9) + (0.5 if eng_hits >= 2 else 0.0))
                     elif hits >= min_cu_hits:
                         cap = 16.5
                         if necro_hills and enemy_necros_all and corpse_tiles and morale_vuln_c == 0:
@@ -494,6 +588,8 @@ class NecroMentorMixin:
         ce_sk = actor.skills.get("actives.bgp_corpse_explosion")
         min_ce_ud = int(round(self.p["ce_min_undead"]))
         high_ce_hits = int(round(self.p["ce_high_hits"]))
+        skel_maj_all = sum(1 for e in active_enemies if "skeleton" in e.flags) * 2 >= len(active_enemies) and not enemy_necros_all
+        anc_ce_64 = self.p.get("g64_ancient_pike_ce_breach", 0.0) >= 0.5 and skel_maj_all
         if ce_sk is not None and alive_undead >= min_ce_ud and corpse_tiles:
             ok, _, _ = self._can_afford(b, actor, ce_sk)
             if ok:
@@ -511,6 +607,7 @@ class NecroMentorMixin:
                     lethal_h = 0
                     armored_h = 0
                     morale_h = 0
+                    skel_sw_h = 0
                     val = 0.0
                     for e in active_enemies:
                         if b.tile_dist(ct, e.tile) <= 1:
@@ -521,6 +618,8 @@ class NecroMentorMixin:
                                 armored_h += 1
                             if "undead" not in e.flags:
                                 morale_h += 1
+                            if "skeleton" in e.flags and e.has_shield:
+                                skel_sw_h += 1
                             val += 1.1 + min(1.8, (blunt + cut * 0.45) / 35.0)
                             if e.hp <= blunt * 0.65:
                                 val += 1.6
@@ -530,20 +629,33 @@ class NecroMentorMixin:
                     if necro_hills and morale_h == 0 and enemy_necros_all and alive_undead < 6 and hits < 5 and lethal_h < 2:
                         # Against `Necro18` while our undead screen is still building (<6), raise/steal corpses first!
                         continue
-                    if (
+                    anc_phalanx_blast = (
+                        anc_ce_64
+                        and morale_h == 0
+                        and alive_undead >= 5
+                        and hits >= 4
+                        and cursed_h >= 2
+                        and skel_sw_h >= 2
+                    )
+                    if anc_phalanx_blast:
+                        val += 2.6 + 0.25 * min(3, skel_sw_h)
+                    elif (
                         morale_h == 0
                         and not enemy_necros_all
-                        and sum(1 for e in active_enemies if "skeleton" in e.flags) * 2 >= len(active_enemies)
+                        and skel_maj_all
                         and self.p.get("g63_s4_ancient_breaker", 0.0) >= 0.5
                         and hits >= 4
                         and alive_undead >= 5
                         and (cursed_h >= 2 or len(corpse_tiles) >= 3 or hits >= 5 or lethal_h >= 1)
                     ):
                         val += 2.4 if (hits >= 5 or cursed_h >= 2) else 1.4
-                    cursed_combo = hits >= high_ce_hits and cursed_h >= 2 and (alive_undead >= 5 or len(corpse_tiles) >= 4 or lethal_h >= 2)
+                    cursed_combo = (
+                        anc_phalanx_blast
+                        or (hits >= high_ce_hits and cursed_h >= 2 and (alive_undead >= 5 or len(corpse_tiles) >= 4 or lethal_h >= 2))
+                    )
                     if lethal_h == 0 and alive_undead < 5 and len(corpse_tiles) <= 2 and not cursed_combo:
                         continue
-                    if my_zoc > 0 and alive_undead < 6 and lethal_h == 0:
+                    if my_zoc > 0 and alive_undead < 6 and lethal_h == 0 and not anc_phalanx_blast:
                         sc = min(5.0, val * 0.40)
                     elif cursed_combo:
                         sc = val + 4.8 + 0.60 * min(5, cursed_h) + min(2.0, max(0, hits - high_ce_hits) * 0.85) + (0.9 if armored_h >= 2 else 0.0) + (0.8 if morale_h >= 3 else 0.0)
@@ -558,7 +670,7 @@ class NecroMentorMixin:
                         sc = val
                     if cval_split:
                         if is_pale_shot_c and b.occ_actor[ct] < 0 and alive_undead < 7 and hits < 5 and lethal_h < 2:
-                            # Empty `PaleShot` corpse has 0 shrapnel and raises a 100%-HP + 41/41 Ironclad Zombie!
+                            # Empty `PaleShot` corpse has 0 shrapnel and ALWAYS raises a 100%-HP + 41/41 Ironclad Zombie (even on Ancient15)!
                             sc *= 0.42
                         elif not is_pale_shot_c and c_arm >= 140 and hits >= 4 and armored_h >= 1:
                             sc += min(1.5, cut / 32.0)
@@ -809,7 +921,13 @@ class NecroMentorMixin:
                     sc = base_d + c_val * 1.6 + shutdown_b + necro_deny_b + screen_b + urg + max(-0.45, min(0.75, hot_b))
                 else:
                     sc = (7.0 if ed <= 2 else (5.9 if ed <= 5 else 3.2)) + c_val * 1.6 + shutdown_b + necro_deny_b + screen_b + urg
-                if cval_split and ce_sk is not None and not is_pale_shot_c and b.corpse_armor[ct] >= 135 and alive_undead >= 4 and not enemy_necros and shutdown_b == 0.0 and screen_b == 0.0:
+                if anc_ce_64 and ce_sk is not None and alive_undead >= 5 and not enemy_necros and shutdown_b == 0.0 and screen_b == 0.0 and b.tile_dist(actor.tile, ct) <= 6:
+                    near_skel_e = sum(1 for e in active_enemies if "skeleton" in e.flags and b.tile_dist(ct, e.tile) <= 1)
+                    near_cursed_sk = sum(1 for e in active_enemies if "skeleton" in e.flags and e.curse_turns > 0 and b.tile_dist(ct, e.tile) <= 1)
+                    if near_skel_e >= 3 and near_cursed_sk >= 2:
+                        # Gen 64: Preserve cursed 3+ Ancient15 skeleton phalanx corpse for immediate Corpse Explosion!
+                        sc -= 2.6
+                elif cval_split and ce_sk is not None and not is_pale_shot_c and b.corpse_armor[ct] >= 135 and alive_undead >= 4 and not enemy_necros and shutdown_b == 0.0 and screen_b == 0.0:
                     near_blast_e = sum(1 for e in active_enemies if b.tile_dist(ct, e.tile) <= 1)
                     near_living_e = sum(1 for e in active_enemies if "undead" not in e.flags and b.tile_dist(ct, e.tile) <= 1)
                     if near_blast_e >= 3 and near_living_e >= 2 and b.tile_dist(actor.tile, ct) <= 6:
@@ -935,7 +1053,8 @@ class NecroMentorMixin:
                             val += 3.0
                             is_prio_snipe = True
                         elif e.cls in ("desert_devil", "swordmaster") or (use_nom_wk and e.cls == "executioner"):
-                            val += 3.8 if use_nom_wk else 3.2
+                            nom_lock64 = self.p.get("g64_nomad_sand_net_lock", 0.0) >= 0.5 and (not is_scourge_wk or alive_undead >= 6 or len(corpse_tiles) == 0)
+                            val += 4.5 if nom_lock64 else (3.8 if use_nom_wk else 3.2)
                             is_prio_snipe = True
                     tot_w = val + lethal
                     if (

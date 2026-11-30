@@ -572,10 +572,15 @@ foreach (_k, _v in {
     },
 
     // Compute how many nearby (`d <= 4`) dangerous melee enemies `_actor` currently outspeeds in Next Round Phase 1
-    // who would OVERTAKE `_actor` if `_actor` spends Wait (`0.75x` `InitiativeAfterWaitMult`, bypassed by `perk.relentless`).
+    // who would OVERTAKE `_actor` if `_actor` spends Wait (`0.75x` `InitiativeAfterWaitMult`, bypassed by `perk.relentless`),
+    // plus Gen 64 `effects.adrenaline` preemption (`d <= 3`) which bypasses `perk.relentless` unless `_actor` also has Adrenaline!
     function computeWaitCrossoverThreats( _actor, _info )
     {
-        if (_actor == null || _info == null || _actor.getSkills().hasSkill("perk.relentless"))
+        if (_actor == null || _info == null)
+            return 0;
+        local hasRel = _actor.getSkills().hasSkill("perk.relentless");
+        local iHaveAdr = _actor.getSkills().hasSkill("effects.adrenaline");
+        if (hasRel && iHaveAdr)
             return 0;
         local myInit = 0.0;
         try { myInit = _actor.getInitiative().tofloat(); } catch (e) { return 0; }
@@ -588,14 +593,23 @@ foreach (_k, _v in {
                 continue;
             if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned)
                 continue;
-            if (myTile.getDistanceTo(foe.getTile()) > 4)
+            local dFoe = myTile.getDistanceTo(foe.getTile());
+            if (dFoe > 4)
                 continue;
-            local eInit = 0.0;
-            try { eInit = foe.getInitiative().tofloat(); } catch (e) { continue; }
-            if (foe.isWaitActionSpent() && !foe.getSkills().hasSkill("perk.relentless"))
-                eInit *= 0.75;
-            if (myNextWait < eInit && eInit < myInit)
+            if (!iHaveAdr && dFoe <= 3 && foe.getSkills().hasSkill("effects.adrenaline"))
+            {
                 ++crossovers;
+                continue;
+            }
+            if (!hasRel)
+            {
+                local eInit = 0.0;
+                try { eInit = foe.getInitiative().tofloat(); } catch (e) { continue; }
+                if (foe.isWaitActionSpent() && !foe.getSkills().hasSkill("perk.relentless"))
+                    eInit *= 0.75;
+                if (myNextWait < eInit && eInit < myInit)
+                    ++crossovers;
+            }
         }
         return crossovers;
     },

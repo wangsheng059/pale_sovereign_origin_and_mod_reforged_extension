@@ -79,6 +79,19 @@ UTILITY_ATTACK_IDS = {
     "actives.root",
     "actives.wither",
     "actives.throw_net",
+    "actives.fling_back",
+    "actives.barbarian_drum",
+    "actives.drums_of_war",
+    "actives.barbarian_fury",
+    "actives.crack_the_whip",
+    "actives.sweep_zoc",
+    "actives.unstoppable_charge",
+    "actives.throw_daze_bomb",
+    "actives.throw_fire_bomb",
+    "actives.throw_smoke_bomb",
+    "actives.fire_mortar",
+    "actives.load_mortar",
+    "actives.reload_handgonne",
 }
 
 ZERO_WEAPON_DMG_ATTACK_IDS = {
@@ -513,7 +526,7 @@ class ActorState:
             init *= 0.50
         if self.distracted_turns > 0 or "effects.distracted" in self.effects:
             init *= 0.65
-        if self.injury_count > 0:
+        if self.injury_count > 0 and "effects.adrenaline" not in self.effects:
             init *= max(0.65, 1.0 - 0.08 * self.injury_count)
         if self.possessed_turns > 0:
             init += 50.0
@@ -556,7 +569,7 @@ class ActorState:
             v *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
         if self.daze_turns > 0:
             v *= 0.80
-        if self.injury_count > 0:
+        if self.injury_count > 0 and "effects.adrenaline" not in self.effects:
             v *= max(0.70, 1.0 - 0.08 * self.injury_count)
         if self.insect_swarm_turns > 0:
             v *= 0.65
@@ -580,7 +593,7 @@ class ActorState:
             v *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
         if self.daze_turns > 0:
             v *= 0.80
-        if self.injury_count > 0:
+        if self.injury_count > 0 and "effects.adrenaline" not in self.effects:
             v *= max(0.70, 1.0 - 0.08 * self.injury_count)
         if self.insect_swarm_turns > 0:
             v *= 0.65
@@ -814,6 +827,7 @@ class HeadlessBattle:
             "e_aoe_ff": 0,
             "e_div_ff": 0,
             "p_waits": 0,
+            "e_waits": 0,
             "p_ce": 0,
             "p_curse": 0,
             "p_cshot": 0,
@@ -1164,14 +1178,25 @@ class HeadlessBattle:
 
     def is_visible_to_player(self, foe: ActorState) -> bool:
         """Approximate BB Fog-of-War (`IsVisibleForPlayer && !isHiddenToPlayer()`)."""
-        if foe.side == 0 or self.round >= 2 or foe.init_vis or foe.tiles_moved_this_turn > 0:
+        if foe.side == 0:
             return True
-        if foe.cls == "desert_stalker" and self.round == 1:
+        vis_ov = getattr(foe, "live_vis_override", None)
+        if vis_ov is not None:
+            return bool(vis_ov)
+        if foe.cls == "desert_stalker" and self.round == 1 and foe.tiles_moved_this_turn == 0:
             return any(a.alive and a.side == 0 and self.tile_dist(a.tile, foe.tile) <= 2 for a in self.actors)
-        return any(
-            a.alive and a.side == 0 and self.tile_dist(a.tile, foe.tile) <= max(7, a.vision)
-            for a in self.actors
-        )
+        e_lvl = int(self.levels[foe.tile])
+        for a in self.actors:
+            if not a.alive or a.side != 0:
+                continue
+            eff_vis = max(7, a.vision) + max(0, int(self.levels[a.tile]) - e_lvl)
+            if self.tile_dist(a.tile, foe.tile) <= eff_vis:
+                if has_line_of_sight(
+                    a.tile, foe.tile, eff_vis,
+                    self.dist_mat, self.pos_x, self.pos_y, self.levels, self.blocks_los, self.grid_lookup
+                ):
+                    return True
+        return False
 
     def get_hostiles_num(self) -> int:
         return sum(1 for e in self.actors if e.alive and e.side != 0)
@@ -2802,7 +2827,7 @@ class HeadlessBattle:
                 aim_dir = d
                 break
 
-        if sk_id in ("actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ghost_split"):
+        if sk_id in ("actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ghost_split", "actives.ignite_firelance"):
             out = [aim_tile]
             if aim_dir >= 0:
                 behind = self.neighbors[aim_tile, aim_dir]
@@ -2829,6 +2854,36 @@ class HeadlessBattle:
                     out.append(nb)
                     if len(out) >= 3:
                         break
+            return out
+
+        if sk_id == "actives.fire_handgonne":
+            # Exact BB `fire_handgonne_skill.nut` 6-tile cone (`aim_tile` + forward + left/right fan)
+            fwd = aim_dir
+            if fwd < 0:
+                best_d_step = 999
+                for d in range(6):
+                    nb0 = self.neighbors[origin_tile, d]
+                    if nb0 >= 0:
+                        dd = self.tile_dist(nb0, aim_tile)
+                        if dd < best_d_step:
+                            best_d_step = dd
+                            fwd = d
+            if fwd < 0:
+                return [aim_tile]
+            left_d = (fwd + 5) % 6
+            right_d = (fwd + 1) % 6
+            out = [aim_tile]
+            nb_fwd = self.neighbors[aim_tile, fwd]
+            if nb_fwd >= 0 and nb_fwd != origin_tile:
+                out.append(nb_fwd)
+            for side_d in (left_d, right_d):
+                nb_side = self.neighbors[aim_tile, side_d]
+                if nb_side >= 0 and nb_side != origin_tile:
+                    if nb_side not in out:
+                        out.append(nb_side)
+                    nb_side_fwd = self.neighbors[nb_side, fwd]
+                    if nb_side_fwd >= 0 and nb_side_fwd != origin_tile and nb_side_fwd not in out:
+                        out.append(nb_side_fwd)
             return out
 
         return [aim_tile]
@@ -3368,10 +3423,13 @@ class HeadlessBattle:
             a.command_buff = False
             order.append(a)
 
-        # Sort descending by BB + Reforged TurnOrderInitiative (`InitiativeAfterWaitMult = 0.75` from LAST round's Wait unless Relentless!)
+        # Sort descending by BB + Reforged TurnOrderInitiative (`InitiativeAfterWaitMult = 0.75` from LAST round's Wait unless Relentless; Armored Unhold +40 on R1-R2!)
         order.sort(
             key=lambda u: (
-                u.effective_initiative() * (0.75 if (u.waited_last_round and "perk.relentless" not in u.perks) else 1.0),
+                (
+                    u.effective_initiative()
+                    + (40.0 if (self.round <= 2 and "unhold" in u.cls and ("armored" in u.cls or u.body_armor_max >= 200)) else 0.0)
+                ) * (0.75 if (u.waited_last_round and "perk.relentless" not in u.perks) else 1.0),
                 self.rng.random(),
             ),
             reverse=True,
@@ -3491,6 +3549,13 @@ class HeadlessBattle:
         # Permanent Undead `perk.pale_ud_undying_flesh`: heals 8% Max HP at start of turn
         if "perk.pale_ud_undying_flesh" in a.perks and a.hp < a.hp_max:
             a.hp = min(a.hp_max, a.hp + max(6, int(round(a.hp_max * 0.08))))
+
+        # Reforged Unhold Regeneration (`unhold_racial.nut`): heals 15% Max HP & halves active bleed stacks at start of turn!
+        if "racial.unhold" in a.effects or "unhold" in a.cls:
+            if a.hp < a.hp_max:
+                a.hp = min(a.hp_max, a.hp + max(1, int(math.floor(a.hp_max * 0.15))))
+            if a.bleed_stacks:
+                a.bleed_stacks = a.bleed_stacks[: len(a.bleed_stacks) // 2]
 
         # Permanent Undead `perk.pale_ud_rot_stench`: +5 Fatigue to adjacent living enemies on turn start
         if "perk.pale_ud_rot_stench" in a.perks:
@@ -3617,17 +3682,77 @@ class HeadlessBattle:
         a.exploit_opponents.clear()
         if a.side == 0:
             self.stats["p_waits"] += 1
+        else:
+            self.stats["e_waits"] += 1
 
         # Exact BB + Reforged `TurnSequenceBar.entityWaitTurn` FIFO placement: append to the end of `CurrentEntities`!
         self.turn_queue.append(a.uid)
 
-    def run_battle(self, player_policy, enemy_policy, max_rounds: int = 32) -> dict:
-        """Execute full headless battle to completion or `max_rounds`."""
+    def _flip_mirror_perspective(self, active_policy):
+        """Flip `side (0 <-> 1)` and mirror `p_* <-> e_*` stats in-place so Side-1 `CrownJewelsAutopilotPolicy` runs symmetrically."""
+        for u in self.actors:
+            u.side = 1 - u.side
+            if u.faction in (1, 3):
+                u.faction = 1 if u.side == 0 else 3
+        self.actor_side = 1 - self.actor_side
+        self._active_persp_side = 1 - getattr(self, "_active_persp_side", 0)
+        self.player_policy = active_policy
+        for pk, ek in (
+            ("p_dmg", "e_dmg"),
+            ("p_hp_dmg", "e_hp_dmg"),
+            ("p_arm_dmg", "e_arm_dmg"),
+            ("p_actual", "e_actual"),
+            ("p_pole", "e_pole"),
+            ("p_bolt", "e_bolt"),
+            ("p_bow", "e_bow"),
+            ("p_sw", "e_sw"),
+            ("p_split_sh", "e_split_sh"),
+            ("p_ff", "e_ff"),
+            ("p_aoe_ff", "e_aoe_ff"),
+            ("p_div_ff", "e_div_ff"),
+            ("p_waits", "e_waits"),
+        ):
+            self.stats[pk], self.stats[ek] = self.stats[ek], self.stats[pk]
+
+    def run_battle(
+        self,
+        player_policy,
+        enemy_policy,
+        max_rounds: int = 32,
+        self_play_mode: bool = False,
+    ) -> dict:
+        """Execute full headless battle to completion or `max_rounds` (with Gen 64 endogenous `R0/P_time` & Self-Play vital-pool decay)."""
         self.player_policy = player_policy
+        self._active_persp_side = 0
+
+        # Gen 64 Section 3.3: Endogenous initial closest distance D_0, bad-terrain ratio rho_bad, natural contact R_0 & R_nat
+        init_p = [a for a in self.actors if a.alive and a.side == 0]
+        init_e = [a for a in self.actors if a.alive and a.side == 1]
+        d0 = min((self.tile_dist(u.tile, e.tile) for u in init_p for e in init_e), default=8)
+        rho_bad = float(np.sum(self.bad_terrain)) / float(max(1, self.n_tiles))
+        p_proj0 = sum(1.5 for u in init_p if u.is_armed_ranged and self.has_usable_ammo(u))
+        e_proj0 = sum(1.5 for e in init_e if e.is_armed_ranged and self.has_usable_ammo(e))
+        is_mutual_or_pushed = (self.kind == "mirror") or self_play_mode or (e_proj0 > p_proj0 + 1.5)
+        if is_mutual_or_pushed:
+            v_close = 2.6 if rho_bad >= 0.25 else 3.5
+            r0_contact = int(math.ceil(d0 / v_close)) + 1
+        else:
+            v_close = 1.8 if rho_bad >= 0.25 else 2.2
+            r0_contact = int(math.ceil(d0 / v_close)) + 2
+        n_enemy_init = max(1, len(init_e))
+        r_nat = r0_contact + int(math.ceil(n_enemy_init / 2.5))
+
+        prev_min_dist = d0
+        consec_standoff = 0
+        peak_standoff = 0
+        enemy_is_crown = hasattr(enemy_policy, "_should_r1_phase1_wait")
+
         while self.round < max_rounds:
             ended, winner = self.is_battle_over()
             if ended:
                 break
+            round_start_atks = int(self.stats["p_actual"] + self.stats["e_actual"])
+            round_start_dmg = int(self.stats["p_dmg"] + self.stats["e_dmg"])
             self.start_new_round()
 
             while self.turn_queue:
@@ -3645,29 +3770,50 @@ class HeadlessBattle:
                     if not can_act:
                         continue
 
-                # Authentic BB + Pale Sovereign control routing:
-                # - Player bros (`faction == 1`) use `player_policy` (Autopilot).
-                # - PlayerAnimals (`faction == 2`: Lich King, PaleFormation summons, raised minions, pets) run through
-                #   `player_policy` when `player_policy` implements `step_pale_animal_or_lich` (exact `formation_ai.nut` +
-                #   `pale_formation_move.nut` + `pale_champion_rotation.nut` + `champion_ai.nut` state machine), else `enemy_policy`.
+                # Authentic BB + Pale Sovereign control routing (with symmetric Side-1 perspective when `enemy_policy` is CrownJewels!)
                 has_pale_animal_sm = hasattr(player_policy, "step_pale_animal_or_lich")
-                is_autopilot_unit = actor.side == 0 and (actor.faction == 1 or actor.is_lich or (actor.faction == 2 and has_pale_animal_sm))
+                is_pale_undead_or_lich = actor.is_lich or (actor.faction == 2 and "undead" in actor.flags)
+                is_autopilot_unit = actor.side == 0 and (actor.faction == 1 or (is_pale_undead_or_lich and has_pale_animal_sm))
                 policy = player_policy if is_autopilot_unit else enemy_policy
+                flip_persp = (actor.side == 1) and enemy_is_crown
+                slot_start_ap = actor.ap
+                slot_start_mv = actor.tiles_moved_this_turn
                 safety = 0
-                while actor.alive and not actor.is_turn_done and actor.ap >= 2 and safety < 12:
-                    safety += 1
-                    ended, _ = self.is_battle_over()
-                    if ended:
-                        break
-                    did_wait_or_act = policy.step_turn(self, actor)
-                    if did_wait_or_act == "WAIT":
-                        if self.trace_actions and self.round <= 4:
-                            self.record_trace(actor, "wait", "wait", actor.tile)
-                        self.wait_actor_turn(actor)
-                        break
-                    elif did_wait_or_act == "END" or not did_wait_or_act:
-                        actor.is_turn_done = True
-                        break
+                if flip_persp:
+                    self._flip_mirror_perspective(enemy_policy)
+                try:
+                    while actor.alive and not actor.is_turn_done and actor.ap >= 2 and safety < 12:
+                        safety += 1
+                        ended, _ = self.is_battle_over()
+                        if ended:
+                            break
+                        did_wait_or_act = policy.step_turn(self, actor)
+                        if did_wait_or_act == "WAIT":
+                            if self.trace_actions and self.round <= 4 and not flip_persp:
+                                self.record_trace(actor, "wait", "wait", actor.tile)
+                            self.wait_actor_turn(actor)
+                            break
+                        elif did_wait_or_act == "HOLD_END":
+                            actor.is_turn_done = True
+                            break
+                        elif did_wait_or_act == "END" or not did_wait_or_act:
+                            if (
+                                safety == 1
+                                and not actor.wait_spent
+                                and actor.ap == slot_start_ap
+                                and actor.tiles_moved_this_turn == slot_start_mv
+                                and "perk.rf_decisive" not in actor.perks
+                                and any(self.actors[q].alive and not self.actors[q].is_turn_done for q in self.turn_queue)
+                            ):
+                                if self.trace_actions and self.round <= 4 and not flip_persp:
+                                    self.record_trace(actor, "wait", "wait", actor.tile)
+                                self.wait_actor_turn(actor)
+                            else:
+                                actor.is_turn_done = True
+                            break
+                finally:
+                    if flip_persp:
+                        self._flip_mirror_perspective(player_policy)
 
                 if actor.alive and actor.is_turn_done:
                     if "perk.rf_decisive" in actor.perks and not actor.wait_spent:
@@ -3696,9 +3842,39 @@ class HeadlessBattle:
                     self.update_zoc_flag(actor)
                     self.refresh_auras()
 
+            # End-of-round Gen 64 Section 3.4 terrain-agnostic standoff tracking & Self-Play-ONLY vital-pool decay!
+            ended_r, _ = self.is_battle_over()
+            if not ended_r:
+                round_atks = int(self.stats["p_actual"] + self.stats["e_actual"]) - round_start_atks
+                round_dmg = int(self.stats["p_dmg"] + self.stats["e_dmg"]) - round_start_dmg
+                act_p = [a for a in self.actors if a.alive and a.side == 0 and a.morale != MORALE_FLEEING]
+                act_e = [a for a in self.actors if a.alive and a.side == 1 and a.morale != MORALE_FLEEING]
+                cur_min_dist = min((self.tile_dist(u.tile, e.tile) for u in act_p for e in act_e), default=prev_min_dist)
+                lone_vanilla_kite = (not self_play_mode) and len(act_e) <= 1 and len(act_p) >= 2
+                if round_atks == 0 and round_dmg == 0 and cur_min_dist >= prev_min_dist and not lone_vanilla_kite:
+                    consec_standoff += 1
+                    peak_standoff = max(peak_standoff, consec_standoff)
+                else:
+                    consec_standoff = max(0, consec_standoff - 1)
+                prev_min_dist = cur_min_dist
+
+                if self_play_mode and consec_standoff >= 3:
+                    m_st = consec_standoff - 2
+                    eta = min(0.25, 0.03 * m_st + 0.015 * (m_st * m_st))
+                    keep = 1.0 - eta
+                    for u in self.actors:
+                        if not u.alive:
+                            continue
+                        u.hp = max(1, int(math.floor(keep * u.hp)))
+                        u.base_body_arm = int(math.floor(keep * u.base_body_arm))
+                        if u.body is not None and u.body.cond > 0:
+                            u.body.cond = int(math.floor(keep * u.body.cond))
+                        u.base_head_arm = int(math.floor(keep * u.base_head_arm))
+                        if u.head is not None and u.head.cond > 0:
+                            u.head.cond = int(math.floor(keep * u.head.cond))
+
         ended, winner = self.is_battle_over()
         timed_out = 0 if ended else 1
-        won = 1 if (ended and winner == 0) else 0
 
         p_init_bros = [a for a in self.actors if a.side == 0 and not a.is_summon and not a.is_lich]
         e_init_all = [a for a in self.actors if a.side == 1]
@@ -3712,6 +3888,23 @@ class HeadlessBattle:
         p_hp_rem = sum(a.hp for a in p_init_bros if a.alive)
         e_hp_start = max(1, sum(a.hp_max for a in e_init_all))
         e_hp_rem = sum(a.hp for a in e_init_all if a.alive)
+
+        p_vital_start = max(1, sum(a.hp_max + a.body_armor_max + a.head_armor_max for a in p_init_bros))
+        p_vital_rem = sum(a.hp + a.body_armor + a.head_armor for a in p_init_bros if a.alive)
+        e_vital_start = max(1, sum(a.hp_max + a.body_armor_max + a.head_armor_max for a in e_init_all))
+        e_vital_rem = sum(a.hp + a.body_armor + a.head_armor for a in e_init_all if a.alive)
+
+        if ended:
+            won = 1.0 if winner == 0 else 0.0
+        elif self_play_mode:
+            won = 1.0 if p_vital_rem > e_vital_rem else (0.0 if p_vital_rem < e_vital_rem else 0.5)
+        else:
+            won = 0.0
+
+        over_r = max(0, self.round - r_nat)
+        p_time = 0.35 * over_r + 0.08 * (over_r * over_r)
+        over_k = max(0, peak_standoff - 1)
+        p_standoff = min(45.0, 1.5 * over_k + 2.0 * (over_k * over_k))
 
         # Structured player loss weight: Chief (2.0) > Living Shield Tank (1.25) > Living DPS/Ranged (1.10) > Undead Coffin Zombie (0.70)
         core_dead = 0.0
@@ -3735,12 +3928,19 @@ class HeadlessBattle:
             "won": won,
             "timed_out": timed_out,
             "rounds": self.round,
-            "win_rounds": self.round if won else None,
+            "win_rounds": self.round if won >= 0.99 else None,
+            "r0_contact": r0_contact,
+            "r_nat": r_nat,
+            "p_time": p_time,
+            "standoff_k": peak_standoff,
+            "p_standoff": p_standoff,
             "p_alive": p_bros_alive,
             "p_dead": p_bros_start - p_bros_alive,
             "core_dead": core_dead,
             "p_hp_frac": p_hp_rem / float(p_hp_start),
             "e_hp_frac": e_hp_rem / float(e_hp_start),
+            "p_vital_frac": p_vital_rem / float(p_vital_start),
+            "e_vital_frac": e_vital_rem / float(e_vital_start),
             "e_alive": e_alive,
             "e_killed": e_start - e_alive,
             "chief_alive": chief_alive,

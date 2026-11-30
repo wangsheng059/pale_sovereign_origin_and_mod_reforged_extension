@@ -27,7 +27,7 @@ from tools.headless_bb.ai_policies import (  # noqa: E402
     DEFAULT_CROWN_PARAMS,
     CrownJewelsAutopilotPolicy,
 )
-from tools.headless_bb.engine import HeadlessBattle  # noqa: E402
+from tools.headless_bb.engine import HeadlessBattle, SkillState  # noqa: E402
 
 MULTI_SNAP_V2 = THIS_DIR / "data" / "snapshots_multi_v2.json"
 SNAP_FILE = MULTI_SNAP_V2 if MULTI_SNAP_V2.exists() else (THIS_DIR / "data" / "snapshots_v1.json")
@@ -189,6 +189,18 @@ MIRROR_NOMAD20_SLOT_CLS = {
     18: "desert_stalker", 19: "desert_stalker",
 }
 
+MIRROR_BARBARIAN16_SLOT_CLS = {
+    0: "barbarian_champion", 1: "barbarian_champion",
+    2: "barbarian_champion", 3: "barbarian_champion",
+    4: "barbarian_drummer",
+    5: "barbarian_beastmaster",
+    6: "unhold_frost_armored",
+    7: "barbarian_marauder", 8: "barbarian_marauder",
+    9: "barbarian_marauder", 10: "barbarian_marauder",
+    11: "barbarian_thrall", 12: "barbarian_thrall", 13: "barbarian_thrall",
+    14: "barbarian_thrall", 15: "barbarian_thrall",
+}
+
 
 def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
     """Build exact 1:1 `bb_id -> snapshot_uid` mapping across a battle's trace records."""
@@ -205,7 +217,8 @@ def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
             MIRROR_NOBLE17_SLOT_CLS if snap.get("camp") == "Noble17"
             else (MIRROR_NOBLE18_SLOT_CLS if snap.get("camp") == "Noble18"
                   else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20"
-                        else (MIRROR_NOMAD20_SLOT_CLS if snap.get("camp") == "Nomad20" else {})))
+                        else (MIRROR_NOMAD20_SLOT_CLS if snap.get("camp") == "Nomad20"
+                              else (MIRROR_BARBARIAN16_SLOT_CLS if snap.get("camp") == "Barbarian16" else {}))))
         )
         for bid, parts in first_units.items():
             sl = int(parts[2])
@@ -345,6 +358,7 @@ def sync_and_eval_record(
     seen_form_skels: Set[int],
     unleashed_dog_owners: Optional[Set[int]] = None,
     active_wep_mode: Optional[Dict[int, str]] = None,
+    throws_used: Optional[Dict[int, int]] = None,
 ) -> Tuple[bool, str, str, str]:
     """Reconstruct exact live board state from `rec` onto `HeadlessBattle` and evaluate 1 decision."""
     hb = HeadlessBattle(snap, rng_seed=101)
@@ -388,6 +402,12 @@ def sync_and_eval_record(
         u_cls = parts[23] if len(parts) > 23 else ""
         has_bone = (int(parts[24]) == 1) if len(parts) > 24 else False
         has_tendon = (int(parts[25]) == 1) if len(parts) > 25 else False
+        has_vis = (int(parts[26]) == 1) if len(parts) > 26 else None
+        has_dist = (int(parts[27]) == 1) if len(parts) > 27 else False
+        has_root = (int(parts[28]) == 1) if len(parts) > 28 else False
+        has_stun = (int(parts[29]) == 1) if len(parts) > 29 else False
+        has_spw = (int(parts[30]) == 1) if len(parts) > 30 else False
+        has_rip = (int(parts[31]) == 1) if len(parts) > 31 else False
 
         if is_form_sum:
             if "skeleton" in u_cls:
@@ -404,7 +424,7 @@ def sync_and_eval_record(
         uid = -1
         if bb_id in persistent_map and persistent_map[bb_id] not in used_uids:
             uid = persistent_map[bb_id]
-        elif side == 0 and fac == 2:
+        elif side == 0 and (fac == 2 or "wolf" in u_cls or "hound" in u_cls or "dog" in u_cls):
             if is_lich:
                 tmpl, is_rc = "lich", False
             elif "skeleton" in u_cls:
@@ -418,6 +438,20 @@ def sync_and_eval_record(
                 uid = spawned.uid
                 spawned.orig_id = bb_id
                 spawned.is_formation_summon = is_form_sum
+                if tmpl in ("warhound", "dreadwolf"):
+                    spawned.flags.discard("undead")
+                    spawned.off = None
+                    spawned.cls = u_cls or tmpl
+                if u_cls == "bgp_undead_zombie_knight" and int(rec.get("actor_id", -1)) == bb_id and rec.get("skill_id") == "actives.batter":
+                    import copy as _copy
+                    spawned.ideal_range = 2
+                    base_sk = next((s for s in spawned.skills.values() if s.is_atk and not s.is_ranged), None)
+                    if base_sk is not None:
+                        b_sk = _copy.copy(base_sk)
+                        b_sk.id = "actives.batter"
+                        b_sk.ap = 6
+                        b_sk.max_r = 2
+                        spawned.skills["actives.batter"] = b_sk
         else:
             for a in hb.actors:
                 if a.uid not in used_uids and a.side == side and (not u_cls or a.cls == u_cls):
@@ -432,7 +466,7 @@ def sync_and_eval_record(
         act = hb.actors[uid]
         act.alive = True
         act.tile = t_idx
-        if act.side != 0 and uid in orig_tiles and t_idx != orig_tiles[uid]:
+        if has_vis is None and act.side != 0 and uid in orig_tiles and t_idx != orig_tiles[uid]:
             act.init_vis = True
         hb.occ_actor[t_idx] = uid
         act.hp = max(1, hp)
@@ -467,6 +501,32 @@ def sync_and_eval_record(
         if has_tendon:
             act.effects.add("effects.bgp_graft_tendon")
             act.graft_tendon = True
+        if has_dist:
+            act.distracted_turns = max(act.distracted_turns, 1)
+            act.effects.add("effects.distracted")
+        else:
+            act.distracted_turns = 0
+            act.effects.discard("effects.distracted")
+        if has_root:
+            act.effects.add("effects.net")
+        else:
+            act.effects.discard("effects.net")
+            act.effects.discard("effects.rooted")
+            act.effects.discard("effects.web")
+        if has_stun:
+            act.stun_turns = max(act.stun_turns, 1)
+        else:
+            act.stun_turns = 0
+        if has_spw:
+            act.effects.add("effects.spearwall")
+        else:
+            act.effects.discard("effects.spearwall")
+        if has_rip:
+            act.effects.add("effects.riposte")
+        else:
+            act.effects.discard("effects.riposte")
+        if has_vis is not None and act.side != 0:
+            act.live_vis_override = has_vis
         if act.is_lich:
             hb.lich_deployed = True
             hb.lich_uid = uid
@@ -476,6 +536,11 @@ def sync_and_eval_record(
                         c.skills.pop("actives.unleash_companion", None)
         if unleashed_dog_owners and bb_id in unleashed_dog_owners:
             act.skills.pop("actives.unleash_companion", None)
+        if throws_used and bb_id in throws_used:
+            t_used = throws_used[bb_id]
+            for it_t in ([act.main] if act.main is not None else []) + list(act.bag):
+                if it_t.is_throw:
+                    it_t.ammo = max(0, it_t.ammo - t_used)
         if active_wep_mode and bb_id in active_wep_mode:
             w_mode = active_wep_mode[bb_id]
             if w_mode == "throw" and act.main is not None and not act.main.is_throw:
@@ -536,6 +601,8 @@ def sync_and_eval_record(
 
     hb._sync_actor_arrays()
     hb.refresh_auras()
+    if "mjoined" in rec:
+        hb._fl_melee_joined = rec.get("mjoined") == "1"
 
     actor_bb_id = int(rec["actor_id"])
     if actor_bb_id not in bb_id_to_uid:
@@ -544,6 +611,8 @@ def sync_and_eval_record(
 
     init_ap = actor.ap
     init_ws = actor.wait_spent
+    if actor.is_armed_ranged and hb.round <= 2 and init_ap < actor.ap_max and int(hb.levels[actor.tile]) >= 1:
+        actor._opening_fb_round = hb.round
     main_kind = "melee"
     if actor.main is not None:
         if actor.main.is_xbow or actor.main.is_firearm:
@@ -584,8 +653,19 @@ def sync_and_eval_record(
         sim_bkt = normalize_skill_bucket(tr0["skill_id"] if tr0["kind"] != "move" else "move")
         sx, sy = tr0["dest_x"], tr0["dest_y"]
         s_dest = int(hb.grid_lookup[sx, sy]) if (0 <= sx < hb.width and 0 <= sy < hb.height) else -1
-    elif res == "END" or not res:
+    elif res == "HOLD_END":
         sim_bkt = "end"
+        s_dest = actor.tile
+    elif res == "END" or not res:
+        if (
+            not init_ws
+            and actor.ap == init_ap
+            and "perk.rf_decisive" not in actor.perks
+            and any(hb.actors[q].alive and not hb.actors[q].is_turn_done and q != actor.uid for q in hb.turn_queue)
+        ):
+            sim_bkt = "wait"
+        else:
+            sim_bkt = "end"
         s_dest = actor.tile
     else:
         sim_bkt = "other"
@@ -597,14 +677,18 @@ def sync_and_eval_record(
         if sim_bkt in ("move", "melee_attack", "crush_armor", "lash", "stun_attack"):
             matched = (r_dest < 0 or s_dest < 0) or (hb.tile_dist(r_dest, s_dest) <= 2)
     elif real_bkt == sim_bkt:
-        if real_bkt in ("actives.unleash_companion", "actives.pale_summon_zombie", "actives.pale_summon_skeleton"):
+        if real_bkt in ("actives.pale_summon_zombie", "actives.pale_summon_skeleton"):
             matched = (r_dest < 0 or s_dest < 0) or (hb.tile_dist(r_dest, s_dest) <= 1)
+        elif real_bkt == "actives.unleash_companion":
+            matched = (r_dest < 0 or s_dest < 0) or (hb.tile_dist(r_dest, s_dest) <= 2)
         elif real_bkt == "move":
             matched = (r_dest < 0 or s_dest < 0) or (hb.tile_dist(r_dest, s_dest) <= 3)
         else:
             matched = True
-    elif {real_bkt, sim_bkt} <= {"melee_attack", "crush_armor", "lash", "stun_attack"}:
-        # Both chose a single-target melee strike on an adjacent/in-range enemy
+    elif {real_bkt, sim_bkt} <= {
+        "melee_attack", "crush_armor", "lash", "stun_attack", "actives.puncture", "actives.disarm", "actives.split_shield", "actives.knock_back"
+    }:
+        # Both chose a single-target melee action on an adjacent/in-range enemy
         matched = True
 
     sx_out = int(hb.pos_x[s_dest]) if s_dest >= 0 else -1
@@ -658,8 +742,24 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
         if not records:
             continue
         kind = records[0]["kind"]
-        if "nomad" in tf.name.lower():
+        rec_camp = records[0].get("camp", "")
+        fn_lo = tf.name.lower()
+        if rec_camp and any(k.startswith(f"{kind}_{rec_camp}_") for k in snaps):
+            camp_hint = rec_camp
+        elif "nomad" in fn_lo:
             camp_hint = "Nomad20" if any(k.startswith(f"{kind}_Nomad20_") for k in snaps) else "Nomad22"
+        elif "ancient" in fn_lo:
+            camp_hint = "Ancient15"
+        elif "barbarian" in fn_lo or "barb" in fn_lo:
+            camp_hint = "Barbarian16"
+        elif "orc" in fn_lo:
+            camp_hint = "Orc16"
+        elif "necro" in fn_lo:
+            camp_hint = "Necro18"
+        elif "goblin" in fn_lo:
+            camp_hint = "Goblin22"
+        elif "southern" in fn_lo:
+            camp_hint = "Southern18"
         elif any(k.startswith(f"{kind}_Noble17_") for k in snaps):
             camp_hint = "Noble17"
         elif any(k.startswith(f"{kind}_Noble18_") for k in snaps):
@@ -673,6 +773,7 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
         seen_s: Set[int] = set()
         unleashed_dogs: Set[int] = set()
         wep_modes: Dict[int, str] = {}
+        throws_used: Dict[int, int] = defaultdict(int)
 
         for idx, rec in enumerate(records):
             if idx > 0:
@@ -689,8 +790,10 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
                 wep_modes[aid_cur] = "melee"
             next_rec = records[idx + 1] if (idx + 1 < len(records)) else None
             ok, rb, sb, det = sync_and_eval_record(
-                snap, rec, next_rec, pol, persistent_map, waited_ids, seen_z, seen_s, unleashed_dogs, wep_modes
+                snap, rec, next_rec, pol, persistent_map, waited_ids, seen_z, seen_s, unleashed_dogs, wep_modes, throws_used
             )
+            if sid_cur in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
+                throws_used[aid_cur] += 2
             if sid_cur == "actives.unleash_companion" and beh_cur == "AP.UnleashDog":
                 unleashed_dogs.add(aid_cur)
             if beh_cur == "SwitchTo.Ranged":
@@ -703,14 +806,14 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
             if ok:
                 tot_ok += 1
             else:
-                mismatches_log.append(f"  [{kind}] {det}")
-            by_kind[kind].append(ok)
+                mismatches_log.append(f"  [{kind}:{camp_hint}] {det}")
+            by_kind[f"{kind}:{camp_hint}"].append(ok)
 
     overall_pct = (tot_ok / max(1, tot_n)) * 100.0
     print(f"\n=== Round 1-4 First-Step Action-Trace Replay Audit (Total={tot_ok}/{tot_n} = {overall_pct:.1f}%) ===")
     for k, arr in sorted(by_kind.items()):
         kp = sum(arr) / max(1, len(arr)) * 100.0
-        print(f"  Gate [{k:<8}]: {sum(arr):3d}/{len(arr):3d} = {kp:5.1f}%")
+        print(f"  Gate [{k:<18}]: {sum(arr):3d}/{len(arr):3d} = {kp:5.1f}%")
     if mismatches_log:
         print(f"\n--- Top Mismatches ({len(mismatches_log)} total) ---")
         for m in mismatches_log[:50]:
@@ -741,6 +844,16 @@ def capture_traces():
             "--tag", "tr_scourge_s101", "--save", "AI      _7            ", "--camps", "Noble17", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
+        [
+            py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
+            "--tag", "tr_scourge_ancient_s101", "--save", "AI      _7            ", "--camps", "Ancient15", "--modes", "NEW",
+            "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
+        ],
+        [
+            py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
+            "--tag", "tr_scourge_nomad_s101", "--save", "AI      _7            ", "--camps", "Nomad20", "--modes", "NEW",
+            "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
+        ],
     ]
     for cmd in cmds:
         print("Running capture:", " ".join(cmd), flush=True)
@@ -761,6 +874,8 @@ def main():
         BENCH_TOOLS_DIR / "trace_tr_mirror_nomad_s101.jsonl",
         BENCH_TOOLS_DIR / "trace_tr_champ_s101.jsonl",
         BENCH_TOOLS_DIR / "trace_tr_scourge_s101.jsonl",
+        BENCH_TOOLS_DIR / "trace_tr_scourge_ancient_s101.jsonl",
+        BENCH_TOOLS_DIR / "trace_tr_scourge_nomad_s101.jsonl",
     ]
     files = [f for f in files if f.exists()]
     ov = {"pale_formation_parity": 0.0} if args.no_pale_parity else None

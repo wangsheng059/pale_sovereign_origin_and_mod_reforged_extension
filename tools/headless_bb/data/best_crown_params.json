@@ -86,5 +86,9 @@
   "g63_s4_summon_adapt": 1.0,
   "g63_s4_ancient_breaker": 1.0,
   "g63_s4_nomad_tactics": 1.0,
-  "g63_s4_necro_geist": 1.0
+  "g63_s4_necro_geist": 1.0,
+  "g64_ancient_pike_ce_breach": 1.0,
+  "g64_ancient_unshield_mult": 1.2,
+  "g64_nomad_sand_net_lock": 1.0,
+  "g64_anti_adrenaline_sync": 1.0
 }

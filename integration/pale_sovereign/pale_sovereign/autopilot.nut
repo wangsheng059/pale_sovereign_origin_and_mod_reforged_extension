@@ -405,7 +405,17 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
         value += 3.0;
         isPrioritySnipe = true;
     } else if (enemy.ClassName == "desert_devil" || enemy.ClassName == "swordmaster" || enemy.ClassName == "executioner") {
-        value += 3.8;
+        local allowFullDevilBoost = true;
+        if (s.m.Scourge && ::Autopilot.conf("bgpSmartFrontline")) {
+            local auCnt = 0;
+            foreach (atW in c.Allies) {
+                local uW = atW.getEntity();
+                if (uW != null && uW.getFaction() == ::Const.Faction.PlayerAnimals && uW.getFlags().has("undead")) ++auCnt;
+            }
+            if (auCnt < 6 && c.Behavior.targets(c, "Corpses").len() > 0)
+                allowFullDevilBoost = false;
+        }
+        value += allowFullDevilBoost ? 4.5 : 3.8;
         isPrioritySnipe = true;
     }
     local total = value + lethal;

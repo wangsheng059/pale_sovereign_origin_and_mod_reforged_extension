@@ -262,17 +262,16 @@ class WaitAndTerrainMixin:
 
     def _assess_frontline_state(self, b: HeadlessBattle) -> dict:
         """1:1 Squirrel `assessBattle` state (`HoldLine`, `NoEnemyRanged`, distance-gated `#1/#2`, Fog `#5`, dynamic `#6B`)."""
-        if not hasattr(b, "_fl_round"):
-            b._fl_round = -1
-            b._fl_last_min_dist = 99
-            b._fl_stall_rounds = 0
-            b._fl_stall_broken = False
-            b._fl_melee_joined = False
-            b._fl_cache_key = None
-            b._fl_cache_val = None
-        c_key = (b.round, len(b.turn_queue), sum(a.tile for a in b.actors if a.alive))
-        if b._fl_cache_key == c_key and b._fl_cache_val is not None:
-            return b._fl_cache_val
+        persp_s = getattr(b, "_active_persp_side", 0)
+        if not hasattr(b, "_fl_by_side"):
+            b._fl_by_side = {
+                0: {"round": -1, "last_min_dist": 99, "stall_rounds": 0, "stall_broken": False, "melee_joined": False, "ckey": None, "cval": None},
+                1: {"round": -1, "last_min_dist": 99, "stall_rounds": 0, "stall_broken": False, "melee_joined": False, "ckey": None, "cval": None},
+            }
+        st_s = b._fl_by_side[persp_s]
+        c_key = (b.round, persp_s, len(b.turn_queue), sum(a.tile for a in b.actors if a.alive))
+        if st_s["ckey"] == c_key and st_s["cval"] is not None:
+            return st_s["cval"]
 
         e_raw = [e for e in b.actors if e.alive and e.side != 0]
         vis_e = [e for e in e_raw if (b.round > 2 or b.is_visible_to_player(e))]
@@ -291,16 +290,22 @@ class WaitAndTerrainMixin:
             if "actives.charge" in e.skills and not e.is_stunned and b.zoc_count_at(e.tile, e.side) == 0 and min_bro_d <= 7:
                 chargers += 1
 
-        p_proj = sum(
-            2.0 for a in all_allies
-            if (a.is_armed_ranged and b.has_usable_ammo(a))
-            or any(bi.is_ranged and b.has_usable_ammo(a, bi) for bi in a.bag)
-        )
-        e_proj = sum(
-            2.0 for e in active_e
-            if (e.is_armed_ranged and b.has_usable_ammo(e))
-            or any(bi.is_ranged and b.has_usable_ammo(e, bi) for bi in e.bag)
-        )
+        use_short_gun = self.p.get("g64_nomad_sand_net_lock", 0.0) >= 0.5
+
+        def _proj_weight(u: ActorState) -> float:
+            if u.is_armed_ranged and b.has_usable_ammo(u):
+                if use_short_gun and u.main is not None and u.main.is_firearm:
+                    return 0.70
+                return 2.0
+            for bi in u.bag:
+                if bi.is_ranged and b.has_usable_ammo(u, bi):
+                    if use_short_gun and bi.is_firearm:
+                        return 0.65
+                    return 2.0
+            return 0.0
+
+        p_proj = sum(_proj_weight(a) for a in all_allies)
+        e_proj = sum(_proj_weight(e) for e in active_e)
         p_rng = p_proj + sum(1.0 for a in all_allies if not a.is_armed_ranged and ("actives.pale_weaken" in a.skills or "actives.pale_arrow_rain" in a.skills))
         e_rng = e_proj + sum(
             2.5 for e in active_e
@@ -334,36 +339,37 @@ class WaitAndTerrainMixin:
             or (engaged_bros >= 1 and (b.round >= 3 or max_bro_zoc >= 2 or not ranged_adv_pre))
             or all_fleeing
         ):
-            b._fl_melee_joined = True
+            st_s["melee_joined"] = True
         elif (
-            b._fl_melee_joined
+            st_s["melee_joined"]
             and b.round <= 5
             and engaged_bros == 0
             and not enemy_polearm_in_range
             and front_min_dist >= 4
             and len(active_e) >= 4
-            and not b._fl_stall_broken
+            and not st_s["stall_broken"]
             and not all_fleeing
         ):
             any_ud_eng = any(u.faction == 2 and "undead" in u.flags and b.zoc_count_at(u.tile, 0) > 0 for u in all_allies)
             if not any_ud_eng:
-                b._fl_melee_joined = False
-                b.company_contact = False
+                st_s["melee_joined"] = False
+                if persp_s == 0:
+                    b.company_contact = False
 
-        if b.round > b._fl_round:
-            if b._fl_round >= 1 and len(active_e) > 0 and engaged_bros == 0:
-                if front_min_dist >= b._fl_last_min_dist:
-                    b._fl_stall_rounds += 1
+        if b.round > st_s["round"]:
+            if st_s["round"] >= 1 and len(active_e) > 0 and engaged_bros == 0:
+                if front_min_dist >= st_s["last_min_dist"]:
+                    st_s["stall_rounds"] += 1
                 elif front_min_dist <= 2 and b.round >= 3:
-                    b._fl_stall_rounds += 1
+                    st_s["stall_rounds"] += 1
                 else:
-                    b._fl_stall_rounds = 0
-                if b._fl_stall_rounds >= 2 or (b.round >= 3 and front_min_dist <= 2):
-                    b._fl_stall_broken = True
+                    st_s["stall_rounds"] = 0
+                if st_s["stall_rounds"] >= 2 or (b.round >= 3 and front_min_dist <= 2):
+                    st_s["stall_broken"] = True
             elif engaged_bros > 0:
-                b._fl_stall_rounds = 0
-            b._fl_last_min_dist = front_min_dist
-            b._fl_round = b.round
+                st_s["stall_rounds"] = 0
+            st_s["last_min_dist"] = front_min_dist
+            st_s["round"] = b.round
 
         reg, _, _, _ = self._assess_morale_regime(b)
         is_crushing = reg == "CRUSHING"
@@ -373,7 +379,7 @@ class WaitAndTerrainMixin:
             and e_proj <= 0.01
             and miasma_priests == 0
             and chargers < 3
-            and not b._fl_stall_broken
+            and not st_s["stall_broken"]
             and not all_fleeing
             and not is_crushing
             and has_live_hostiles
@@ -383,8 +389,8 @@ class WaitAndTerrainMixin:
             and not (b.round >= 3 and front_min_dist <= 2)
             and chargers < 3
             and miasma_priests == 0
-            and not b._fl_stall_broken
-            and not b._fl_melee_joined
+            and not st_s["stall_broken"]
+            and not st_s["melee_joined"]
             and not is_crushing
             and has_live_hostiles
         )
@@ -412,9 +418,56 @@ class WaitAndTerrainMixin:
             "heavy_fog_unknown": heavy_fog_unknown,
             "reg": reg,
         }
-        b._fl_cache_key = c_key
-        b._fl_cache_val = res_fl
+        st_s["ckey"] = c_key
+        st_s["cval"] = res_fl
         return res_fl
+
+    def _is_uphill_melee_trap(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        dest_tile: int,
+        fl_st: dict,
+        can_attack_after: bool,
+    ) -> bool:
+        """Exact port of `isUphillMeleeTrap` (`wait_and_hold.nut:470-540` & `hooks_movement_and_stance.nut:363-381`)."""
+        if actor.is_armed_ranged or "isChief" in actor.flags or dest_tile == actor.tile:
+            return False
+        active_e = fl_st["active_e"]
+        if (
+            getattr(b, "_fl_stall_broken", False)
+            or fl_st["reg"] == "CRUSHING"
+            or (fl_st["reg"] == "FAVORABLE" and len(active_e) <= 5)
+            or b.round >= 9
+            or fl_st["e_proj"] > fl_st["p_rng"] + 2.0
+            or len(active_e) <= 3
+        ):
+            return False
+        chief_t = next((br.tile for br in fl_st["bros"] if "isChief" in br.flags), -1)
+        d_lvl = int(b.levels[dest_tile])
+        for d0 in range(6):
+            adj = int(b.neighbors[dest_tile, d0])
+            if adj < 0 or b.occ_actor[adj] < 0:
+                continue
+            a_lvl = int(b.levels[adj])
+            if a_lvl <= d_lvl or abs(a_lvl - d_lvl) > 1:
+                continue
+            occ = b.actors[b.occ_actor[adj]]
+            if not occ.alive or occ.side == actor.side or occ.morale == MORALE_FLEEING or occ.is_stunned or occ.is_armed_ranged:
+                continue
+            if any(sid in occ.skills for sid in ("actives.raise_undead", "actives.horror", "actives.miasma", "actives.hex", "actives.root", "actives.sleep")):
+                continue
+            if (chief_t >= 0 and b.tile_dist(adj, chief_t) <= 2) or occ.hp <= 24:
+                continue
+            return True
+        if not can_attack_after or actor.has_shield:
+            for foe in active_e:
+                if foe.is_armed_ranged or foe.ideal_range < 2 or foe.is_stunned:
+                    continue
+                fl = int(b.levels[foe.tile])
+                if fl > d_lvl and abs(fl - d_lvl) <= 1 and b.zoc_count_at(foe.tile, foe.side) == 0 and b.tile_dist(dest_tile, foe.tile) <= 2:
+                    return True
+        return False
 
     def _is_giving_melee_first_strike(
         self,
@@ -556,6 +609,34 @@ class WaitAndTerrainMixin:
                         return True
         return False
 
+    def _count_wait_crossover_threats(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        enemies: List[ActorState],
+        my_init: float,
+        my_next_wait: float,
+        has_rel: bool,
+    ) -> int:
+        """Count nearby (`d <= 4`) melee enemies who overtake `actor` in R+1 (including Gen 64 `Adrenaline` preemption!)."""
+        anti_adr = self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5
+        crossovers = 0
+        for ce in enemies:
+            if ce.is_armed_ranged:
+                continue
+            d_ce = b.tile_dist(actor.tile, ce.tile)
+            if d_ce > 4:
+                continue
+            if anti_adr and d_ce <= 3 and "effects.adrenaline" not in actor.effects:
+                if "effects.adrenaline" in ce.effects:
+                    crossovers += 1
+                    continue
+            if not has_rel:
+                ce_next = ce.effective_initiative() * (0.75 if (ce.wait_spent and "perk.relentless" not in ce.perks) else 1.0)
+                if my_next_wait < ce_next < my_init:
+                    crossovers += 1
+        return crossovers
+
     def _should_r1_phase1_wait(self, b: HeadlessBattle, actor: ActorState) -> str:
         """Return `'WAIT'` or `''` using exact pre-slot TurnSequenceBar & Next-Round Crossover checks."""
         if actor.wait_spent or actor.is_summon or actor.is_lich:
@@ -572,15 +653,18 @@ class WaitAndTerrainMixin:
         if use_g63_coord and any(b.actors[eid].alive and b.tile_dist(actor.tile, b.actors[eid].tile) == 1 for eid in actor.exploit_opponents):
             return ""
         enemies = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
-        if b.round == 1 and self.p.get("g63_distance_hold_discipline", 0.0) >= 0.5:
-            vis_w = [e for e in enemies if b.is_visible_to_player(e)]
-            if vis_w:
-                enemies = vis_w
-        if not enemies:
+        if b.round <= 2 and self.p.get("g63_distance_hold_discipline", 0.0) >= 0.5:
+            enemies = [e for e in enemies if b.is_visible_to_player(e)]
+        # `wait_and_hold.nut:977`: `_info.ActiveEnemies <= 2` immediately returns `null` (never wait against 0..2 visible scouts or mop-up holdouts!)
+        if len(enemies) <= 2:
             return ""
         before_enemies, before_allies, total_before = self._inspect_pre_slot_turn_queue(b, actor)
-        # W1 Guard B: Reforged `canEntityWait` allows waiting when last in `CurrentEntities` — never pay -25% Next-Round Init for 0 turn-order change!
-        if w1 and total_before == 0:
+        has_phase1_left = any(
+            b.actors[q].alive and not b.actors[q].is_turn_done and not b.actors[q].wait_spent and q != actor.uid
+            for q in b.turn_queue
+        )
+        # W1 Guard B (`wait_and_hold.nut:990`): require `!tb.HasAnyoneLeftInPhase1 || tb.TotalAfterMe <= 0`!
+        if w1 and (total_before == 0 or not has_phase1_left):
             return ""
         # W1 Guard C / W5: Never wipe `perk.rf_decisive` stacks on Round 2+ (or Round 1+ when `w5` lets Marshal advance without Waiting!)
         if "perk.rf_decisive" in actor.perks and (w5 or (w1 and b.round >= 2)):
@@ -640,14 +724,7 @@ class WaitAndTerrainMixin:
                 if not enemy_camping and not self._has_same_turn_melee_strike(b, actor, enemies):
                     my_init = actor.effective_initiative()
                     my_next_wait = my_init if has_rel else (my_init * 0.75)
-                    crossover_threats = 0
-                    if not has_rel:
-                        for ce in enemies:
-                            if ce.is_armed_ranged or b.tile_dist(actor.tile, ce.tile) > 4:
-                                continue
-                            ce_next = ce.effective_initiative() * (0.75 if (ce.wait_spent and "perk.relentless" not in ce.perks) else 1.0)
-                            if my_next_wait < ce_next < my_init:
-                                crossover_threats += 1
+                    crossover_threats = self._count_wait_crossover_threats(b, actor, enemies, my_init, my_next_wait, has_rel)
                     has_uphill_p1_melee = any(
                         not me.wait_spent
                         and not me.is_armed_ranged
@@ -701,12 +778,14 @@ class WaitAndTerrainMixin:
                 min_sk_r = min((sk.min_r for sk in rng_sks), default=w_r.r_min)
                 has_live_shot = any(
                     (not use_g63_coord or (e.cls not in ("ghost", "rf_banshee") and "ghost" not in e.flags))
-                    and min_sk_r <= b.tile_dist(actor.tile, e.tile) <= max_sk_r + (min(1, max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile]))) if w_r.is_xbow else (max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile])) if max_sk_r >= 4 else 0))
+                    and min_sk_r <= b.tile_dist(actor.tile, e.tile) <= max_sk_r + (max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile])) if max_sk_r >= 4 else 0)
                     and has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
                     for e in enemies
                 )
                 if has_live_shot:
                     return ""
+            if total_before > 0 and self._get_opening_terrain_plan(b).get("mode", "NONE") == "NONE":
+                return "WAIT"
 
         # Squirrel `autopilot.nut:2765` (`hasUnactedShieldAlly`): in Gen 52+, yields Phase 1 in Round 1 ONLY when Mentor still has R1 summons/Lich to deploy!
         if (
@@ -730,49 +809,67 @@ class WaitAndTerrainMixin:
             if has_unacted_sh_near or has_unacted_mentor:
                 return "WAIT"
 
-        if min_ed <= 4:
-            return ""
+        fl_st_w = self._assess_frontline_state(b)
+        min_melee_d = min((b.tile_dist(actor.tile, e.tile) for e in enemies if not e.is_armed_ranged), default=99)
 
-        p_rng = sum(a.effective_rsk() for a in b.actors if a.alive and a.side == 0 and a.is_armed_ranged)
-        e_rng = sum(e.effective_rsk() for e in enemies if e.is_armed_ranged)
-
-        # Locked Doctrine 1: Enemy has ranged superiority -> Shieldbearers step ~2 tiles forward (`ranged_bait_step`) when far (`min_ed >= 6`) then WAIT; unshielded/ranged WAIT!
-        if e_rng > p_rng * 1.10:
-            if self.p.get("g63_distance_hold_discipline", 0.0) >= 0.5:
-                if not any(self._can_enemy_shooter_threaten_tile(b, se, actor.tile, extra_steps=5) for se in before_enemies):
-                    return ""
+        # Locked Doctrine 1 (`isRangedBaitPhase1Active`, `opening_terrain.nut:1111`):
+        # Enemy ranged outweighs ours -> Shieldbearers step ~2 tiles forward (`MinMelee >= 5`) then WAIT; unshielded melee WAIT!
+        if (
+            not actor.is_armed_ranged
+            and not fl_st_w["hold_line"]
+            and fl_st_w["reg"] != "CRUSHING"
+            and fl_st_w["engaged_bros"] == 0
+            and fl_st_w["miasma_priests"] == 0
+            and fl_st_w["chargers"] < 3
+            and fl_st_w["e_proj"] >= 4.0
+            and fl_st_w["e_proj"] > fl_st_w["p_proj"] + 2.0
+            and min_melee_d > 3
+            and not self._has_same_turn_melee_strike(b, actor, enemies)
+            and any(not se.wait_spent and se.is_armed_ranged for se in before_enemies)
+        ):
             if (
                 self.p.get("pale_formation_parity", 1.0) >= 0.5
                 and actor.has_shield
                 and not actor.is_rooted
                 and actor.ranged_bait_stepped_round != 1
                 and actor.ap >= 6
-                and min_ed >= 6
+                and min_melee_d >= 5
             ):
                 return "BAIT_STEP_THEN_WAIT"
             return "WAIT"
 
-        if self.p.get("pale_formation_parity", 1.0) < 0.5 and self.p["r1_even_wait"] >= 0.5 and min_ed >= 6:
-            if actor.is_armed_ranged:
-                w_max = actor.main.r_max if actor.main is not None else 6
-                if min_ed > w_max + 2:
-                    return "WAIT"
-            else:
+        # R1 Phase-1 Coordinated Flat Opener Wait (`wait_tank_opener` & `wait_shield_read`, `wait_and_hold.nut:1136-1200`)
+        if (
+            self.p["r1_even_wait"] >= 0.5
+            and fl_st_w["engaged_bros"] == 0
+            and fl_st_w["miasma_priests"] == 0
+            and min_ed > 2
+            and self._get_opening_terrain_plan(b).get("mode", "NONE") == "NONE"
+        ):
+            if not actor.has_shield and not actor.is_armed_ranged:
+                return "WAIT"
+            if (
+                actor.has_shield
+                and not self._has_same_turn_melee_strike(b, actor, enemies)
+                and self._count_threatening_shooters_before_slot(b, actor, before_enemies) == 0
+                and fl_st_w["e_proj"] < 10.0
+            ):
                 return "WAIT"
         return ""
 
     def _get_opening_terrain_plan(self, b: HeadlessBattle) -> dict:
         """1:1 Squirrel `evaluateOpeningTerrainPlan` (`SEIZE_FORWARD` / `FALLBACK_REAR` / `NONE`) for R1-R2 unengaged hills/dunes."""
-        cached = getattr(b, "_opening_plan_cache", None)
-        if cached is not None:
-            return cached
-        plan = {"mode": "NONE", "base_lvl": 0.0, "avg_dist": 99.0, "target_lvl": 0, "fwd_tiles": set(), "rear_tiles": set(), "max_back": 1}
         bros = [a for a in b.actors if a.alive and a.side == 0 and a.faction == 1]
-        enemies = [e for e in b.actors if e.alive and e.side != 0 and e.morale != MORALE_FLEEING]
-        if not bros or not enemies:
-            b._opening_plan_cache = plan
-            return plan
-        if any(b.zoc_count_at(a.tile, 0) > 0 for a in bros):
+        enemies = [
+            e for e in b.actors
+            if e.alive and e.side != 0 and e.morale != MORALE_FLEEING and (b.round > 2 or b.is_visible_to_player(e))
+        ]
+        op_key = (b.round, getattr(b, "_active_persp_side", 0), len(enemies), sum(a.tile for a in bros))
+        if getattr(b, "_opening_plan_cache_key", None) == op_key and getattr(b, "_opening_plan_cache", None) is not None:
+            return b._opening_plan_cache
+        plan = {"mode": "NONE", "base_lvl": 0.0, "avg_dist": 99.0, "target_lvl": 0, "fwd_tiles": set(), "rear_tiles": set(), "max_back": 1}
+        if not bros or not enemies or any(b.zoc_count_at(a.tile, 0) > 0 for a in bros):
+            b._opening_plan_cache_key = op_key
             b._opening_plan_cache = plan
             return plan
 
@@ -836,8 +933,8 @@ class WaitAndTerrainMixin:
         p_proj = sum(1.5 for a in bros if a.is_armed_ranged)
         e_proj = sum(1.5 for e in enemies if e.is_armed_ranged)
         use_g63_op = self.p.get("g63_distance_hold_discipline", 0.0) >= 0.5
-        vis_cnt_op = sum(1 for e in enemies if b.is_visible_to_player(e)) if (use_g63_op and b.round <= 3) else len(enemies)
-        heavy_fog_op = use_g63_op and len(enemies) >= 8 and vis_cnt_op * 100 < len(enemies) * 55
+        total_hostiles_op = max(len(enemies), sum(1 for e in b.actors if e.alive and e.side != 0))
+        heavy_fog_op = use_g63_op and total_hostiles_op >= 8 and len(enemies) * 100 < total_hostiles_op * 55
         miasma_cnt = sum(
             1 for e in enemies
             if ("actives.miasma" in e.skills or "actives.horror" in e.skills)
@@ -870,6 +967,7 @@ class WaitAndTerrainMixin:
             "rear_tiles": rear_tiles,
             "max_back": 2 if can_fb_full else 1,
         }
+        b._opening_plan_cache_key = op_key
         b._opening_plan_cache = plan
         return plan
 
@@ -882,45 +980,35 @@ class WaitAndTerrainMixin:
         if "effects.shieldwall" in actor.effects or "effects.spearwall" in actor.effects:
             return None
         fl_st = self._assess_frontline_state(b)
-        if fl_st["engaged_bros"] > 0 or fl_st["reg"] == "CRUSHING" or fl_st["heavy_fog_unknown"]:
+        if fl_st["engaged_bros"] > 0 or fl_st["reg"] == "CRUSHING" or not fl_st["active_e"]:
             return None
         # Yield to `0a. RangedBaitPhase1Active` (`565-575 > 545`) or even-ranged standoff Wait when enemy has >=2 shooters without player ranged advantage!
-        if (b.round == 1 and fl_st["e_rng"] > fl_st["p_rng"] * 1.10) or (fl_st["e_proj"] >= 3.0 and not fl_st["ranged_adv"] and not bool(b.bad_terrain[actor.tile])):
+        if (b.round == 1 and fl_st["e_proj"] >= 4.0 and fl_st["e_proj"] > fl_st["p_proj"] + 2.0) or (fl_st["e_proj"] >= 3.0 and not fl_st["ranged_adv"] and not bool(b.bad_terrain[actor.tile])):
             return None
-        enemies = fl_st["active_e"] or [e for e in b.actors if e.alive and e.side != 0 and e.morale != MORALE_FLEEING]
-        if not enemies:
-            return None
+        enemies = fl_st["active_e"]
 
         on_bad_terrain = bool(b.bad_terrain[actor.tile])
-        use_g63_coord_op = self.p.get("g63_s11_rng_filter", self.p.get("g63_ally_wait_coord", 0.0)) >= 0.5
-        # Ranged units needing reload or already having a live shot on firm ground act first before terrain moves
         if actor.is_armed_ranged and not on_bad_terrain:
             if actor.main is not None and (actor.main.is_xbow or actor.main.is_firearm) and not actor.main.is_loaded:
                 return None
-            if b.has_usable_ammo(actor) and actor.main is not None:
-                max_sk_r = max((sk.max_r for sk in actor.skills.values() if sk.is_atk and sk.is_ranged), default=actor.main.r_max)
-                min_sk_r = min((sk.min_r for sk in actor.skills.values() if sk.is_atk and sk.is_ranged), default=actor.main.r_min)
-                if any(
-                    (not use_g63_coord_op or (e.cls not in ("ghost", "rf_banshee") and "ghost" not in e.flags))
-                    and min_sk_r <= b.tile_dist(actor.tile, e.tile) <= max_sk_r + max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile]))
-                    and has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
-                    for e in fl_st["active_e"]
-                ):
-                    return None
 
         plan = self._get_opening_terrain_plan(b)
         mode = plan.get("mode", "NONE")
         min_melee = min((b.tile_dist(actor.tile, e.tile) for e in enemies if not e.is_armed_ranged), default=99)
         if min_melee <= (2 if actor.is_armed_ranged else 1):
             return None
-        if not actor.is_armed_ranged and self._has_cohesive_same_turn_strike(b, actor, fl_st):
+        if not actor.is_armed_ranged and (mode != "FALLBACK_REAR" or b.round >= 2) and self._has_cohesive_same_turn_strike(b, actor, fl_st):
             return None
 
         my_lvl = int(b.levels[actor.tile])
         avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
         res_ap = 4 if (actor.has_shield and "actives.shieldwall" in actor.skills and (fl_st["e_proj"] >= 3.0 or min_melee <= 5)) else 0
-        if actor.is_armed_ranged and min_melee <= 9:
-            res_ap = max(res_ap, 3 if (actor.main is not None and actor.main.is_xbow) else 4)
+        if actor.is_armed_ranged:
+            shoot_ap = 3 if (actor.main is not None and actor.main.is_xbow) else 4
+            if actor.ap - shoot_ap >= 3:
+                res_ap = max(res_ap, shoot_ap)
+            elif min_melee <= 9:
+                res_ap = max(res_ap, shoot_ap)
 
         if mode == "FALLBACK_REAR":
             cur_avg = sum(b.tile_dist(actor.tile, e.tile) for e in enemies) / float(len(enemies))
@@ -945,6 +1033,8 @@ class WaitAndTerrainMixin:
                     t_avg = sum(b.tile_dist(t, e.tile) for e in enemies) / float(len(enemies))
                     t_min = min(b.tile_dist(t, e.tile) for e in enemies)
                     climbs = int(b.levels[t]) > my_lvl
+                    if actor.is_armed_ranged and not climbs and my_lvl > plan["base_lvl"] + 0.25:
+                        continue
                     if (cur_avg - t_avg) > -0.30 and not climbs:
                         continue
                     if t_min < cur_min:
@@ -968,6 +1058,7 @@ class WaitAndTerrainMixin:
                 return None
             max_mv_ap = min(actor.ap - res_ap, 4 if actor.is_armed_ranged else 6)
             if max_mv_ap >= 2:
+                cur_avg_sf = sum(b.tile_dist(actor.tile, e.tile) for e in enemies) / float(len(enemies))
                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                     actor.tile, actor.side, max_mv_ap, avail_fat,
                     actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
@@ -979,6 +1070,9 @@ class WaitAndTerrainMixin:
                     if t == actor.tile or int(best_ap[t]) > max_mv_ap or int(best_steps[t]) > 2 or b.bad_terrain[t] or b.hazard_turns[t] > 0:
                         continue
                     if b.zoc_count_at(t, 0) > 0 or int(b.levels[t]) <= my_lvl:
+                        continue
+                    t_avg_sf = sum(b.tile_dist(t, e.tile) for e in enemies) / float(len(enemies))
+                    if t_avg_sf > cur_avg_sf + 0.15:
                         continue
                     t_min_m = min((b.tile_dist(t, e.tile) for e in enemies if not e.is_armed_ranged), default=99)
                     if t_min_m < (5 if actor.is_armed_ranged else (3 if actor.has_shield else 4)):
@@ -1033,12 +1127,94 @@ class WaitAndTerrainMixin:
                     return True
         return None
 
+    def _try_post_wait_terrain_anchor(self, b: HeadlessBattle, actor: ActorState) -> bool:
+        """Exact port of `bgp_autopilot_frontline.nut:844-872` (`4c. terrain_anchor` AFTER `tacticalWait`):
+        On R1-R2 when `OpeningPlan.Mode == 'NONE'` and `engaged_bros == 0`, units at full AP climb adjacent hills or escape Swamp!
+        """
+        if b.round > 2 or actor.is_rooted or "isChief" in actor.flags or actor.faction != 1:
+            return False
+        on_bad = bool(b.bad_terrain[actor.tile])
+        if b.zoc_count_at(actor.tile, 0) > 0 or getattr(actor, "_opening_fb_round", -1) == b.round or actor.tiles_moved_this_turn > 0:
+            return False
+        if (actor.ap < actor.ap_max and not on_bad) or "effects.shieldwall" in actor.effects or "effects.spearwall" in actor.effects:
+            return False
+        fl_st = self._assess_frontline_state(b)
+        if fl_st["engaged_bros"] > 0 or fl_st["reg"] == "CRUSHING" or not fl_st["active_e"]:
+            return False
+        if fl_st["miasma_priests"] > 0 and not on_bad:
+            return False
+        plan = self._get_opening_terrain_plan(b)
+        if plan.get("mode", "NONE") != "NONE" and not on_bad:
+            return False
+        enemies = fl_st["active_e"]
+        my_lvl = int(b.levels[actor.tile])
+        if actor.is_armed_ranged and not on_bad:
+            if actor.main is not None and (actor.main.is_xbow or actor.main.is_firearm) and not actor.main.is_loaded:
+                return False
+            if my_lvl >= 1 and self._has_meaningful_ranged_shot_from_tile(b, actor, actor.tile, enemies, check_afford=True):
+                return False
+        elif not actor.is_armed_ranged and self._has_cohesive_same_turn_strike(b, actor, fl_st):
+            return False
+
+        min_melee = min((b.tile_dist(actor.tile, e.tile) for e in enemies if not e.is_armed_ranged), default=99)
+        if min_melee > 14 or min_melee <= 1:
+            return False
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        res_ap = 4 if (actor.has_shield and "actives.shieldwall" in actor.skills and (fl_st["e_proj"] >= 3.0 or min_melee <= 5)) else 0
+        if actor.is_armed_ranged and self._has_meaningful_ranged_shot_from_tile(b, actor, actor.tile, enemies, check_afford=True):
+            res_ap = max(res_ap, 3 if (actor.main is not None and actor.main.is_xbow) else 4)
+        max_mv_ap = min(actor.ap - res_ap, 4 if actor.is_armed_ranged else 6)
+        if max_mv_ap < 2:
+            return False
+        cur_avg_ta = sum(b.tile_dist(actor.tile, e.tile) for e in enemies) / float(len(enemies))
+        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+            actor.tile, actor.side, max_mv_ap, avail_fat,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+        )
+        best_t = -1
+        best_sc = 0.0
+        for t in range(b.n_tiles):
+            if t == actor.tile or int(best_ap[t]) > max_mv_ap or int(best_steps[t]) > 2 or b.bad_terrain[t] or b.hazard_turns[t] > 0:
+                continue
+            if b.zoc_count_at(t, 0) > 0:
+                continue
+            climbs = int(b.levels[t]) > my_lvl
+            leaves_swamp = on_bad and not b.bad_terrain[t] and int(b.levels[t]) >= my_lvl
+            if not climbs and not leaves_swamp:
+                continue
+            if b.round >= 2 and not fl_st["hold_line"] and not leaves_swamp:
+                t_avg_ta = sum(b.tile_dist(t, e.tile) for e in enemies) / float(len(enemies))
+                if t_avg_ta > cur_avg_ta + 0.50:
+                    continue
+            t_min_m = min((b.tile_dist(t, e.tile) for e in enemies if not e.is_armed_ranged), default=99)
+            if (actor.is_armed_ranged or not actor.has_shield) and t_min_m <= 2:
+                continue
+            if not actor.has_shield and min_melee <= 4 and t_min_m < min_melee:
+                continue
+            near_al2 = sum(1 for br in fl_st["bros"] if br.uid != actor.uid and b.tile_dist(t, br.tile) <= 2)
+            if near_al2 == 0 and len(fl_st["bros"]) > 2:
+                continue
+            adj_al = sum(1 for d in range(6) if b.neighbors[t, d] >= 0 and b.occ_actor[b.neighbors[t, d]] >= 0 and b.actors[b.occ_actor[b.neighbors[t, d]]].side == 0)
+            sc = (int(b.levels[t]) - my_lvl) * 20.0 + (18.0 if leaves_swamp else 0.0) + min(2, adj_al) * 5.0 - int(best_ap[t]) * 0.8
+            if sc > best_sc:
+                best_sc = sc
+                best_t = t
+        if best_t >= 0:
+            actor._opening_fb_round = b.round
+            b.move_actor_along_path(actor, best_t, int(best_ap[best_t]), int(best_fat[best_t]), int(best_steps[best_t]))
+            return True
+        return False
+
     def _try_r1_ranged_bait_step(self, b: HeadlessBattle, actor: ActorState) -> bool:
         """Exact port of `findRangedBaitStepTile` (`autopilot.nut:4663-4716`): Shieldbearer steps <=2 safe hexes (<=4 AP, keeping >=4 AP) before R1 Wait!"""
         max_mv_ap = min(4, actor.ap - 4)
         if max_mv_ap < 2 or actor.is_rooted:
             return False
-        enemies = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+        enemies = [
+            e for e in b.actors
+            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and (b.round > 2 or b.is_visible_to_player(e))
+        ]
         if not enemies:
             return False
         melee_e = [e for e in enemies if not e.is_armed_ranged]

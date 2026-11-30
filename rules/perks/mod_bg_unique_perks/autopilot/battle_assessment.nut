@@ -257,6 +257,7 @@ foreach (_k, _v in {
             Is2H = false,
             IsThrowing = false,
             IsBow = false,
+            IsFirearm = false,
             IsCrossbowOrGun = false,
             DmgMin = 0,
             DmgMax = 0,
@@ -273,7 +274,8 @@ foreach (_k, _v in {
         try { res.Is2H = _w.isItemType(::Const.Items.ItemType.TwoHanded); } catch (e) {}
         try { res.IsThrowing = _w.isWeaponType(::Const.Items.WeaponType.Throwing) || (res.IsRanged && _w.isItemType(::Const.Items.ItemType.Ammo)); } catch (e) {}
         try { res.IsBow = _w.isWeaponType(::Const.Items.WeaponType.Bow); } catch (e) {}
-        try { res.IsCrossbowOrGun = _w.isWeaponType(::Const.Items.WeaponType.Crossbow) || _w.isWeaponType(::Const.Items.WeaponType.Firearm); } catch (e) {}
+        try { res.IsFirearm = _w.isWeaponType(::Const.Items.WeaponType.Firearm); } catch (e) {}
+        try { res.IsCrossbowOrGun = _w.isWeaponType(::Const.Items.WeaponType.Crossbow) || res.IsFirearm; } catch (e) {}
         try { res.DmgMin = _w.m.RegularDamage; res.DmgMax = _w.m.RegularDamageMax; } catch (e) {}
         if (res.DmgMax <= 0)
         {
@@ -465,7 +467,7 @@ foreach (_k, _v in {
             local effAcc = rsk + _rwInfo.AccBonus;
             local accFactor = ::Math.maxf(0.45, ::Math.minf(1.26, (effAcc - 25.0) / 50.0));
             local dmgFactor = ::Math.maxf(0.55, ::Math.minf(1.28, (rawAvg * (0.65 + 0.55 * dPen)) / 62.0));
-            local baseR = _rwInfo.IsThrowing ? 0.95 : (_rwInfo.IsCrossbowOrGun ? 2.35 : 2.15);
+            local baseR = _rwInfo.IsThrowing ? 0.95 : ((_rwInfo.IsFirearm && _rwInfo.RangeMax <= 3) ? 0.70 : (_rwInfo.IsCrossbowOrGun ? 2.35 : 2.15));
             if (!_rwInfo.IsThrowing && _rwInfo.IsBow && ap >= 8)
                 baseR += 0.15;
             local sc = baseR * accFactor * dmgFactor;
@@ -1568,6 +1570,13 @@ foreach (_k, _v in {
             local hitEqDmg = isRangedFoe
                 ? this.estimateHitHPEquivalent(_actor, foeProf.BestRangedHitDmg, foeProf.BestRangedDirect, foeProf.BestRangedArmMult)
                 : this.estimateHitHPEquivalent(_actor, foeProf.BestMeleeHitDmg, foeProf.BestMeleeDirect, foeProf.BestMeleeArmMult);
+            if (!isRangedFoe && _actor.ClassName != "barbarian_thrall"
+                && (foe.getSkills().hasSkill("effects.adrenaline")
+                    || foe.ClassName == "barbarian_champion" || foe.ClassName == "barbarian_chosen"
+                    || foe.ClassName == "unhold_frost_armored" || foe.ClassName == "unhold_armored"))
+            {
+                hitEqDmg *= 1.15;
+            }
             local is2H = foeProf.Has2HMelee || foeProf.PrimaryMeleeAP >= 6;
             local atkAP = foeProf.PrimaryMeleeAP;
             if (isRangedFoe)

@@ -244,21 +244,22 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
                 ++aliveUndead;
         }
         local totalCorpses = c.Behavior.targets(c, "Corpses").len();
-        // Gen 53 tiered detonation thresholds (verified on 480-battle Train + Holdout Scourge suite):
-        // - >= 5 enemies OR >= 4 Cursed/armored/thick-screen enemies: HIGH priority detonation (unlocks Plains 4-man Noble clusters!).
+        local enemyHasNecro = false;
+        foreach (et in c.Enemies) {
+            if (et.getEntity().getSkills().hasSkill("actives.raise_undead")) { enemyHasNecro = true; break; }
+        }
+        local ancPhalanxBlast = (moraleVulnerableHits == 0 && !enemyHasNecro && aliveUndead >= 5 && hits >= 4 && cursedHits >= 2);
+        // Gen 53/64 tiered detonation thresholds:
+        // - >= 5 enemies OR >= 4 Cursed/armored/thick-screen enemies (including pure-skeleton Ancient15 phalanxes!): HIGH priority detonation.
         // - Other 4-enemy clusters: moderate priority once undead frontline >= 6 or corpses plentiful.
         // - <= 3 enemies: HEAVILY DEMOTED (only fires on 2+ instant multi-kill or when nothing else useful is available).
-        local cursedCombo4 = (hits >= 4 && cursedHits >= 2 && (moraleVulnerableHits >= 2 || cursedHits >= 3)
+        local cursedCombo4 = ancPhalanxBlast || (hits >= 4 && cursedHits >= 2 && (moraleVulnerableHits >= 2 || cursedHits >= 3)
             && (aliveUndead >= 5 || (aliveUndead >= 4 && (totalCorpses >= 4 || lethalCount >= 2))));
         if (lethalCount == 0 && aliveUndead < 5 && totalCorpses <= 2 && !cursedCombo4)
             return 0;
         if (goblinHits == hits && !cursedCombo4 && (aliveUndead < 6 || (lethalCount < 2 && (hits < 5 || aliveUndead < 7))))
             value *= 0.50;
         if (moraleVulnerableHits == 0) {
-            local enemyHasNecro = false;
-            foreach (et in c.Enemies) {
-                if (et.getEntity().getSkills().hasSkill("actives.raise_undead")) { enemyHasNecro = true; break; }
-            }
             if (enemyHasNecro) {
                 if (aliveUndead < 6 && hits < 5 && lethalCount < 2)
                     return 0;
@@ -274,12 +275,12 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
                     value *= 0.40;
                 }
             } else {
-                // Gen 63 (`g63_s4_ancient_breaker`): Against pure-skeleton Ancient15 (`!enemyHasNecro`, where 25%-HP raises are weak),
-                // unlock >= 4-skeleton AoE Blunt + Stagger + Curse armor-strip Corpse Explosion once `aliveUndead >= 5`!
+                // Gen 64 (`g64_ancient_pike_ce_breach`): Against pure-skeleton Ancient15 (`!enemyHasNecro`, where 25%-HP skeleton raises are weak),
+                // unlock full >= 4-skeleton AoE Blunt + Stagger + Curse armor-strip Corpse Explosion once `aliveUndead >= 5`!
                 if (hits >= 5 && aliveUndead >= 5)
                     value += 2.6;
                 else if (hits >= 4 && aliveUndead >= 5 && (cursedHits >= 2 || totalCorpses >= 3 || lethalCount >= 1))
-                    value += (cursedHits >= 2 ? 2.4 : 1.4);
+                    value += (cursedHits >= 2 ? 2.6 : 1.4);
                 else if (lethalCount >= 2 && aliveUndead >= 4)
                     value += 1.2;
                 else {
@@ -292,15 +293,16 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
         // Protect our undead frontline: when fewer than 4 undead are alive, NEVER blow up corpses!
         local isPaleShot = ("PaleShot" in corpse) && corpse.PaleShot;
         local heavyCorpse = blast.Cutting >= 40;
+        local ancReady4 = (moraleVulnerableHits == 0 && !enemyHasNecro && aliveUndead >= 5 && (hits >= 5 || totalCorpses >= 3 || lethalCount >= 1));
         if (aliveUndead < 4) {
             return 0;
-        } else if (c.Engaged && aliveUndead < 6 && lethalCount == 0) {
+        } else if (c.Engaged && aliveUndead < 6 && lethalCount == 0 && !ancPhalanxBlast) {
             value = ::Math.minf(5.0, value * 0.40);
         } else if (cursedCombo4) {
             // High-value payoff for >= 4 enemy Cursed cluster detonation!
             value += 4.8 + 0.60 * ::Math.min(5, cursedHits) + ::Math.minf(2.4, (hits - 4) * 0.85)
                 + (armoredHits >= 2 ? 0.9 : 0.0) + (moraleVulnerableHits >= 3 ? 0.8 : 0.0);
-        } else if (hits >= 4 && (aliveUndead >= 5 || totalCorpses >= 4) && (moraleVulnerableHits >= 2 || lethalCount >= 1 || cursedHits >= 2)) {
+        } else if (hits >= 4 && (aliveUndead >= 5 || totalCorpses >= 4) && (moraleVulnerableHits >= 2 || lethalCount >= 1 || cursedHits >= 2 || ancReady4)) {
             value += 4.0 + ::Math.minf(2.4, (hits - 4) * 0.85) + (armoredHits >= 2 ? 0.9 : 0.0)
                 + (moraleVulnerableHits >= 3 ? 0.8 : 0.0) + (cursedHits >= 2 ? 1.5 : 0.0);
         } else if (hits == 4 && lethalCount < 2) {
