@@ -1,4 +1,4 @@
-// 钢铁之躯：复活时护甲恢复 30%；同时有不死再生时每回合再恢复 7%（在死灵仆从效果里处理）
+// 钢铁之躯：复活单位与亡灵宠物获得 20 + W/4 点头/身临时护甲；同时有不死再生时每回合再各恢复 14 点护甲（在死灵仆从效果里处理）
 this.perk_bgp_necro_flesh_of_iron <- ::inherit("scripts/skills/skill", {
 	m = {},
 	function create()

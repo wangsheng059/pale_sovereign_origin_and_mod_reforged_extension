@@ -433,6 +433,7 @@
 	if (plan == null)
 		return null;
 
+	local isPaleShot = ("PaleShot" in corpse) && corpse.PaleShot;
 	local e = null;
 	local isSpawn = plan.Mode != "vanilla";
 	if (!isSpawn)
@@ -469,11 +470,19 @@
 		try { e.getSkills().update(); } catch (err) {}
 	}
 
-	::BGP.Necro.applyRaisedArmorPct(e, isSpawn);
+	if (!isPaleShot)
+		::BGP.Necro.applyRaisedArmorPct(e, isSpawn);
 	::BGP.Necro.copySocket(_user, e);
 	::BGP.Necro.markMinion(_user, e);
 	try { e.getSkills().update(); } catch (err) {}
-	::BGP.Necro.applyRaisedHitpointsPct(e);
+	if (isPaleShot)
+	{
+		try { e.setHitpoints(e.getHitpointsMax()); } catch (err) {}
+	}
+	else
+	{
+		::BGP.Necro.applyRaisedHitpointsPct(e);
+	}
 	try { e.setDirty(true); } catch (err) {}
 	return e;
 }
@@ -737,49 +746,80 @@
 	return restored;
 }
 
-// Flesh of Iron: restore damaged armor on raised units; on undead pets or already-full slots,
-// grant equal temporary natural armor in BaseProperties (absorbed before equipped armor, gone after battle).
-::BGP.Necro.applyFleshOfIron <- function( _actor, _pct, _forceTemp = false )
+// 固定数值护甲恢复（优先恢复临时/基础护甲至上限，剩余点数恢复受损装备护甲至上限）
+::BGP.Necro.restoreFlatArmor <- function( _actor, _amount )
 {
-	local tempAdded = { Head = 0, Body = 0 };
-	local changed = false;
+	if (_actor == null || _amount <= 0)
+		return false;
+	local restored = false;
 	local parts = [
-		{ Slot = ::Const.ItemSlot.Head, BodyPart = ::Const.BodyPart.Head, Key = "Head" },
-		{ Slot = ::Const.ItemSlot.Body, BodyPart = ::Const.BodyPart.Body, Key = "Body" }
+		{ Slot = ::Const.ItemSlot.Head, BodyPart = ::Const.BodyPart.Head },
+		{ Slot = ::Const.ItemSlot.Body, BodyPart = ::Const.BodyPart.Body }
 	];
 	foreach (part in parts)
 	{
 		try
 		{
-			local piece = _actor.getItems().getItemAtSlot(part.Slot);
+			local rem = _amount;
 			local b = _actor.getBaseProperties();
-			local baseCur = b.Armor[part.BodyPart];
-			local baseMax = b.ArmorMax[part.BodyPart];
-			local pieceCur = piece != null ? piece.getArmor() : 0;
-			local pieceMax = piece != null ? piece.getArmorMax() : 0;
-
-			if (!_forceTemp && piece != null && pieceCur < pieceMax)
+			if (b.Armor[part.BodyPart] < b.ArmorMax[part.BodyPart])
 			{
-				piece.setArmor(::Math.min(pieceMax, pieceCur + pieceMax * _pct));
-				changed = true;
-			}
-			else if (!_forceTemp && piece == null && baseCur < baseMax)
-			{
-				b.Armor[part.BodyPart] = ::Math.min(baseMax, baseCur + baseMax * _pct);
-				changed = true;
-			}
-			else
-			{
-				local totalMax = baseMax + pieceMax;
-				local bonus = ::Math.floor(totalMax * _pct);
-				if (bonus > 0)
+				local gain = ::Math.min(rem, b.ArmorMax[part.BodyPart] - b.Armor[part.BodyPart]);
+				if (gain > 0)
 				{
-					b.Armor[part.BodyPart] += bonus;
-					b.ArmorMax[part.BodyPart] += bonus;
-					tempAdded[part.Key] = bonus;
-					changed = true;
+					b.Armor[part.BodyPart] += gain;
+					rem -= gain;
+					restored = true;
 				}
 			}
+			if (rem > 0)
+			{
+				local piece = _actor.getItems().getItemAtSlot(part.Slot);
+				if (piece != null && typeof piece != "integer" && piece.getArmor() < piece.getArmorMax())
+				{
+					local gain = ::Math.min(rem, piece.getArmorMax() - piece.getArmor());
+					if (gain > 0)
+					{
+						piece.setArmor(piece.getArmor() + gain);
+						restored = true;
+					}
+				}
+			}
+		}
+		catch (e)
+		{
+		}
+	}
+	if (restored)
+	{
+		try { _actor.getSkills().update(); } catch (e) {}
+		try { _actor.setDirty(true); } catch (e) {}
+	}
+	return restored;
+}
+
+// Flesh of Iron: grant flat temporary natural armor (20 + floor(W/4)) to both Head and Body on all raised units & undead pets
+// (including 0-armor Corpse Shot zombies; absorbed before equipped armor and cleared after battle).
+::BGP.Necro.applyFleshOfIron <- function( _actor, _flatArmor, _unused = false )
+{
+	local bonus = ::Math.max(0, ::Math.floor(_flatArmor));
+	local tempAdded = { Head = 0, Body = 0 };
+	if (_actor == null || bonus <= 0)
+		return tempAdded;
+	local changed = false;
+	local parts = [
+		{ BodyPart = ::Const.BodyPart.Head, Key = "Head" },
+		{ BodyPart = ::Const.BodyPart.Body, Key = "Body" }
+	];
+	foreach (part in parts)
+	{
+		try
+		{
+			local b = _actor.getBaseProperties();
+			b.Armor[part.BodyPart] += bonus;
+			b.ArmorMax[part.BodyPart] += bonus;
+			tempAdded[part.Key] = bonus;
+			changed = true;
 		}
 		catch (e)
 		{
@@ -965,8 +1005,9 @@
 	RevivePct = function( _w ) { return ::Math.minf(0.5, 0.15 + _w / 500.0); },
 	// 不死再生：每回合 5 + W/5 生命
 	Regen = function( _w ) { return 5 + ::Math.floor(_w / 5.0); },
-	// 钢铁之躯：复活时头甲、身甲各恢复上限的 10% + W/4 %（返回比例；恢复量本身不超过上限）
-	IronPct = function( _w ) { return 0.1 + _w / 400.0; },
+	// 钢铁之躯：复活或放出亡灵宠物时头甲、身甲各获得 20 + W/4 点固定临时护甲；有不死再生时每回合恢复 14 点护甲
+	IronArmor = function( _w ) { return 20 + ::Math.floor(_w / 4.0); },
+	IronRegen = 14,
 	// Curse of Ages: hit body part armor additionally decays by -(10 + W/4) per attack hit (including Corpse Explosion)
 	CurseDecay = function( _w ) { return 10 + ::Math.floor(_w / 4.0); },
 	// 尸爆：钝器伤害 = 生前最大生命 ×(20% + W/4 %)；被炸到的敌人士气检定难度 -W/5

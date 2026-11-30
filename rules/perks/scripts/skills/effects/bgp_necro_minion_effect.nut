@@ -1,6 +1,6 @@
-// 死灵仆从：死灵法师复活的单位身上挂的效果
-// 复活时按主人的特技决定：不死再生（每回合 +5 + W/5 生命）、钢铁之躯（复活时护甲 +10% + W/4 %，有不死再生时每回合再 +7%）、
-// （1.6.2 起 W = 主人决心（1.6.3 起再减 20，见 necro.nut）：不死再生每回合取主人当前值，主人不在场时用复活时记下的；钢铁之躯在复活时取值。原为固定 10 / 30%）
+// Minion effect attached to units raised/unleashed by a Necromancer:
+// Regeneration (+5 + floor(W/5) HP/turn), Flesh of Iron (+(20 + floor(W/4)) flat temporary Head/Body armor; +14 armor/turn with Regeneration),
+// W = max(0, caster Bravery - 20), Blood Sucking (vampire lifesteal), Mind Meld (copies selected defensive perks).
 // 嗜血者（获得吸血）、心灵交融（复制主人的部分被动特技）
 this.bgp_necro_minion_effect <- ::inherit("scripts/skills/skill", {
 	m = {
@@ -65,9 +65,7 @@ this.bgp_necro_minion_effect <- ::inherit("scripts/skills/skill", {
 
 		if (s.hasSkill("perk.bgp_necro_flesh_of_iron") && !this.m.IronApplied)
 		{
-			local isPet = false;
-			try { isPet = actor.m.Item != null; } catch (e) { isPet = false; }
-			local temp = ::BGP.Necro.applyFleshOfIron(actor, ::BGP.Necro.WillScale.IronPct(this.m.Will), isPet);
+			local temp = ::BGP.Necro.applyFleshOfIron(actor, ::BGP.Necro.WillScale.IronArmor(this.m.Will));
 			this.m.TempHeadArmor = temp.Head;
 			this.m.TempBodyArmor = temp.Body;
 			this.m.IronApplied = true;
@@ -121,7 +119,7 @@ this.bgp_necro_minion_effect <- ::inherit("scripts/skills/skill", {
 		if (this.m.HasRegen)
 			ret.push({ id = 12, type = "text", icon = "ui/icons/health.png", text = "每回合开始时回复 " + ::MSU.Text.colorPositive(::BGP.Necro.WillScale.Regen(this.getWill())) + " 点生命（W = 主人决心 − " + ::BGP.Necro.WillOffset + " = " + this.m.Will + "）" });
 		if (this.m.HasArmorRegen)
-			ret.push({ id = 13, type = "text", icon = "ui/icons/armor_body.png", text = "每回合开始时头甲、身甲各回复上限的 " + ::MSU.Text.colorPositive("7%") });
+			ret.push({ id = 13, type = "text", icon = "ui/icons/armor_body.png", text = "每回合开始时头甲、身甲各回复 " + ::MSU.Text.colorPositive(::BGP.Necro.WillScale.IronRegen + "") + " 点护甲" });
 		if (this.m.TempHeadArmor > 0 || this.m.TempBodyArmor > 0)
 			ret.push({ id = 16, type = "text", icon = "ui/icons/armor_body.png", text = "钢铁之躯临时护甲：头甲 " + ::MSU.Text.colorPositive("+" + this.m.TempHeadArmor) + "、身甲 " + ::MSU.Text.colorPositive("+" + this.m.TempBodyArmor) + "（先于装备受损）" });
 		if (this.m.HasBloodSucking)
@@ -188,6 +186,6 @@ this.bgp_necro_minion_effect <- ::inherit("scripts/skills/skill", {
 			}
 		}
 		if (this.m.HasArmorRegen)
-			::BGP.Necro.restoreArmorPct(actor, 0.07);
+			::BGP.Necro.restoreFlatArmor(actor, ::BGP.Necro.WillScale.IronRegen);
 	}
 });

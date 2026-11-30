@@ -31,7 +31,7 @@ this.pale_corpse_shot <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "消耗 1 点防腐尸骸（剩余 " + ::PaleSovereign.get("Reserve") + " 点）。命中时尸体落在受击者脚下，未命中则落在目标格。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "消耗 1 点防腐尸骸（剩余 " + ::PaleSovereign.get("Reserve") + " 点）。命中时尸体落在受击者脚下，未命中则落在目标格；用「复活死者」唤起该尸骸时保持满生命。" });
         return ret;
     }
 
