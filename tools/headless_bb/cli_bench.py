@@ -35,8 +35,10 @@ from tools.headless_bb.ai_policies import (  # noqa: E402
 )
 from tools.headless_bb.engine import HeadlessBattle  # noqa: E402
 
-SNAP_FILE = THIS_DIR / "data" / "snapshots_v1.json"
+MULTI_SNAP_FILE = THIS_DIR / "data" / "snapshots_multi_v1.json"
+SNAP_FILE = MULTI_SNAP_FILE if MULTI_SNAP_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json")
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
+EXTRA_CAMPS = ("Orc18", "Necro22", "Goblin24", "Ancient18")
 
 # Global per-worker cache so large snapshot dicts are loaded once per worker process
 _WORKER_SNAPS: Dict[str, dict] = {}
@@ -65,10 +67,13 @@ def _run_single_job(job: Tuple[str, int, str, Optional[Dict[str, float]], int]) 
     return hb.run_battle(p_pol, e_pol, max_rounds=max_rounds)
 
 
-def summarize_results(rows: List[dict], kind_filter: str) -> dict:
-    sub = [r for r in rows if r["kind"] == kind_filter]
+def summarize_results(rows: List[dict], kind_filter: str, camp_filter: Optional[str] = None) -> dict:
+    sub = [
+        r for r in rows
+        if r["kind"] == kind_filter and (camp_filter is None or r.get("camp", "Noble20") == camp_filter)
+    ]
     n = max(1, len(sub))
-    hills = [r for r in sub if r["terrain"] == "hills"]
+    hills = [r for r in sub if r["terrain"] in ("hills", "mountain_camp")]
     plains = [r for r in sub if r["terrain"] == "plains"]
     wins = [r for r in sub if r["won"] == 1 and r.get("win_rounds") is not None]
     nh = max(1, len(hills))
@@ -201,6 +206,55 @@ def build_jobs(
     return jobs
 
 
+def multi_camp_breakdown_str(rows: List[dict]) -> str:
+    extra_rows = [r for r in rows if r.get("camp", "Noble20") != "Noble20"]
+    if not extra_rows:
+        return ""
+    lines = []
+    for k_lbl, k_id in (("Chp5C", "champ"), ("Scg5C", "scourge")):
+        all_g = summarize_results(rows, k_id)
+        parts = []
+        for c in ("Noble20",) + EXTRA_CAMPS:
+            cg = summarize_results(rows, k_id, camp_filter=c)
+            if cg["n"] > 0:
+                if c == "Orc18":
+                    parts.append(
+                        f"{c[:3]}={cg['win_rate']*100:4.0f}%(P{cg['plains_win_rate']*100:2.0f}/H{cg['hills_win_rate']*100:2.0f},K{cg['e_killed']:.1f})"
+                    )
+                else:
+                    parts.append(f"{c[:3]}={cg['win_rate']*100:4.0f}%(K{cg['e_killed']:.1f})")
+        lines.append(
+            f"  {k_lbl}[{all_g['n']}]: W={all_g['win_rate']*100:5.1f}% K={all_g['e_killed']:.1f} D={all_g['p_dead']:.2f} Chf={all_g['chief_rate']*100:3.0f}% ER={all_g['eff_rounds']:.1f} | "
+            + " ".join(parts)
+        )
+    return "\n".join(lines)
+
+
+def dual_pareto_eval(rows: List[dict], ref_rows: List[dict]) -> Tuple[float, float, float, float, float, float, bool]:
+    """Evaluate BOTH Noble20 3-gate Pareto AND All-5-Camp Pareto so training across 5 camps never regresses Noble20!"""
+    mir_n = summarize_results(rows, "mirror", "Noble20")
+    chp_n = summarize_results(rows, "champ", "Noble20")
+    scg_n = summarize_results(rows, "scourge", "Noble20")
+    rmir_n = summarize_results(ref_rows, "mirror", "Noble20")
+    rchp_n = summarize_results(ref_rows, "champ", "Noble20")
+    rscg_n = summarize_results(ref_rows, "scourge", "Noble20")
+    dm, dc_n, ds_n, dn_noble, ok_noble = relative_delta_eval(mir_n, chp_n, scg_n, rmir_n, rchp_n, rscg_n)
+
+    has_extra = any(r.get("camp", "Noble20") != "Noble20" for r in rows)
+    if not has_extra:
+        return dm, dc_n, ds_n, dc_n, ds_n, dn_noble, ok_noble
+
+    chp_all = summarize_results(rows, "champ")
+    scg_all = summarize_results(rows, "scourge")
+    rchp_all = summarize_results(ref_rows, "champ")
+    rscg_all = summarize_results(ref_rows, "scourge")
+    _, dc_all, ds_all, dn_all, ok_all = relative_delta_eval(mir_n, chp_all, scg_all, rmir_n, rchp_all, rscg_all)
+
+    d_comb = 0.55 * dn_noble + 0.45 * dn_all
+    both_ok = (dm >= -0.75) and (dc_n >= -0.50) and (ds_n >= -0.75) and (dc_all >= -0.50) and (ds_all >= -0.75) and (d_comb > 0.0)
+    return dm, dc_n, ds_n, dc_all, ds_all, d_comb, both_ok
+
+
 def print_summary_line(
     label: str,
     mir: dict,
@@ -208,6 +262,8 @@ def print_summary_line(
     scg: Optional[dict] = None,
     elapsed: float = 0.0,
     ref: Optional[Tuple[dict, dict, dict]] = None,
+    rows: Optional[List[dict]] = None,
+    ref_rows: Optional[List[dict]] = None,
 ):
     m_str = (
         f"Mir[{mir['n']}]: W={mir['win_rate']*100:5.1f}% "
@@ -220,7 +276,7 @@ def print_summary_line(
         print(f"{label:<26} | {m_str} ({elapsed:.2f}s)")
         return
     c_str = (
-        f"Chp[{chp['n']}]: W={chp['win_rate']*100:5.1f}% (P={chp['plains_win_rate']*100:3.0f}/H={chp['hills_win_rate']*100:3.0f}) "
+        f"ChpN[{chp['n']}]: W={chp['win_rate']*100:5.1f}% (P={chp['plains_win_rate']*100:3.0f}/H={chp['hills_win_rate']*100:3.0f}) "
         f"K={chp['e_killed']:.1f} D={chp['p_dead']:.2f}(CD={chp['core_dead']:.2f}) Chf={chp['chief_rate']*100:3.0f}% "
         f"SW={chp['p_sw']:.1f} Wt={chp['p_waits']:.1f} Pet={chp['p_pet_rel']:.1f} Rfg={chp['p_reforge']:.1f} "
         f"ER={chp['eff_rounds']:.1f} TO={chp['timeout_rate']*100:3.0f}%"
@@ -230,19 +286,27 @@ def print_summary_line(
         print(f"{label:<26} | Obj={obj:6.2f} | {m_str} || {c_str} ({elapsed:.2f}s)")
         return
     s_str = (
-        f"Scg[{scg['n']}]: W={scg['win_rate']*100:5.1f}% (P={scg['plains_win_rate']*100:3.0f}/H={scg['hills_win_rate']*100:3.0f}) "
+        f"ScgN[{scg['n']}]: W={scg['win_rate']*100:5.1f}% (P={scg['plains_win_rate']*100:3.0f}/H={scg['hills_win_rate']*100:3.0f}) "
         f"K={scg['e_killed']:.1f} D={scg['p_dead']:.2f}(CD={scg['core_dead']:.2f}) Chf={scg['chief_rate']*100:3.0f}% "
         f"CE={scg['p_ce']:.1f} Cu={scg['p_curse']:.1f} CS={scg['p_cshot']:.1f} Rs={scg['p_raise']:.1f} "
         f"SW={scg['p_sw']:.1f} Wt={scg['p_waits']:.1f} ER={scg['eff_rounds']:.1f} TO={scg['timeout_rate']*100:3.0f}%"
     )
     gm, gc, gs = gate_scores(mir, chp, scg)
     obj = composite_objective(mir, chp, scg)
-    hdr = f"{label:<26} | Obj={obj:6.2f} [Gm={gm:5.1f} Gc={gc:5.1f} Gs={gs:5.1f}]"
-    if ref is not None:
+    hdr = f"{label:<26} | ObjN={obj:6.2f} [Gm={gm:5.1f} Gc={gc:5.1f} Gs={gs:5.1f}]"
+    if rows is not None and ref_rows is not None:
+        dm, dc_n, ds_n, dc_all, ds_all, d_comb, pareto_ok = dual_pareto_eval(rows, ref_rows)
+        ptag = "PARETO_OK" if pareto_ok else "PARETO_FAIL"
+        hdr += f" | dComb={d_comb:+5.2f} (N:{dm:+.1f}/{dc_n:+.1f}/{ds_n:+.1f} 5C:{dc_all:+.1f}/{ds_all:+.1f}) {ptag}"
+    elif ref is not None:
         dm, dc, ds, d_norm, pareto_ok = relative_delta_eval(mir, chp, scg, ref[0], ref[1], ref[2])
         ptag = "PARETO_OK" if pareto_ok else "PARETO_FAIL"
         hdr += f" | dNorm={d_norm:+5.2f} (dM={dm:+5.2f} dC={dc:+5.2f} dS={ds:+5.2f}) {ptag}"
-    print(f"{hdr} ({elapsed:.2f}s)\n  {m_str}\n  {c_str}\n  {s_str}", flush=True)
+    extra_str = multi_camp_breakdown_str(rows) if rows is not None else ""
+    out_block = f"{hdr} ({elapsed:.2f}s)\n  {m_str}\n  {c_str}\n  {s_str}"
+    if extra_str:
+        out_block += f"\n{extra_str}"
+    print(out_block, flush=True)
 
 
 def main():
@@ -301,10 +365,8 @@ def main():
 
             for label, p_kind, p_dict, keys in [
                 ("Vanilla Enemy (Holdout)", "vanilla", None, test_keys),
-                ("Gen52 Default (Holdout)", "crown", DEFAULT_CROWN_PARAMS, test_keys),
                 ("Crown Best (Holdout)", "crown", params, test_keys),
                 ("Vanilla Enemy (Train)", "vanilla", None, train_keys),
-                ("Gen52 Default (Train)", "crown", DEFAULT_CROWN_PARAMS, train_keys),
                 ("Crown Best (Train)", "crown", params, train_keys),
             ]:
                 t0 = time.perf_counter()
@@ -313,89 +375,64 @@ def main():
                 dt = time.perf_counter() - t0
                 print_summary_line(
                     label,
-                    summarize_results(rows, "mirror"),
-                    summarize_results(rows, "champ"),
-                    summarize_results(rows, "scourge"),
+                    summarize_results(rows, "mirror", "Noble20"),
+                    summarize_results(rows, "champ", "Noble20"),
+                    summarize_results(rows, "scourge", "Noble20"),
                     dt,
+                    rows=rows,
                 )
 
         elif args.mode == "ablate":
             base_p = dict(DEFAULT_CROWN_PARAMS)
+            if BEST_PARAMS_FILE.exists():
+                base_p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+            for k61 in (
+                "g61_lich_unblock",
+                "g61_frontline_2h_infuse",
+                "g61_smart_aoe_skill1",
+                "g61_oath_r23_tempo",
+                "g61_micro_rollout_22ply",
+                "g61_ranged_2shot_safe",
+                "g61_endgame_harvest",
+            ):
+                base_p[k61] = 0.0
 
             for split_lbl, split_keys in [("TRAIN (606..1010)", train_keys), ("HOLDOUT (101..505)", test_keys)]:
                 print(f"\n=== {split_lbl} ===", flush=True)
-                g57_base = {
-                    "outnum_tank_sync": 1.0,
-                    "xbow_take_aim": 1.0,
-                    "ce_high_hits": 4.0,
-                    "champ_endgame_melt": 1.0,
-                    "smart_lash_crush": 1.0,
-                    "split_shield_ev": 1.0,
-                    "ranged_high_ground": 1.0,
-                    "xbow_aim_precision": 1.0,
-                    "w1_guard_mid_last": 1.0,
-                    "w2_uphill_relent_bait": 1.0,
-                    "w3_outnum_polearm_sync": 1.0,
-                    "w4_safe_stance_expire": 1.0,
-                    "fix_rotation_polearm_safe": 0.0,
-                    "summon_hotspot_screen": 0.0,
-                    "raise_hotspot_prio": 0.0,
-                    "lich_rot_breakthrough": 0.0,
-                    "zombie_7ap_wait_infuse": 0.0,
-                    "mentor_fat_reserve": 0.0,
-                    "morale_regime_v2": 0.0,
-                }
-                g58_base = {
-                    **g57_base,
-                    "fix_rotation_polearm_safe": 1.0,
-                    "summon_hotspot_screen": 1.0,
-                    "raise_hotspot_prio": 1.0,
-                }
                 t0 = time.perf_counter()
-                p_g57 = dict(base_p)
-                p_g57.update(g57_base)
-                rows_g57 = list(pool.map(_run_single_job, build_jobs(split_keys, args.rollouts, "crown", p_g57), chunksize=4))
-                print_summary_line(
-                    "0.G57_V150_BASE",
-                    summarize_results(rows_g57, "mirror"),
-                    summarize_results(rows_g57, "champ"),
-                    summarize_results(rows_g57, "scourge"),
-                    time.perf_counter() - t0,
-                )
-
-                g59_base = {
-                    **g58_base,
-                    "morale_regime_v2": 1.0,
-                    "zombie_7ap_wait_infuse": 1.0,
-                }
-                t0 = time.perf_counter()
-                p_g59 = dict(base_p)
-                p_g59.update(g59_base)
-                rows_g59 = list(pool.map(_run_single_job, build_jobs(split_keys, args.rollouts, "crown", p_g59), chunksize=4))
-                ref_mir = summarize_results(rows_g59, "mirror")
-                ref_chp = summarize_results(rows_g59, "champ")
-                ref_scg = summarize_results(rows_g59, "scourge")
+                ref_rows = list(pool.map(_run_single_job, build_jobs(split_keys, args.rollouts, "crown", base_p), chunksize=4))
+                ref_mir = summarize_results(ref_rows, "mirror", "Noble20")
+                ref_chp = summarize_results(ref_rows, "champ", "Noble20")
+                ref_scg = summarize_results(ref_rows, "scourge", "Noble20")
                 ref_tuple = (ref_mir, ref_chp, ref_scg)
-                print_summary_line("1.G59_REF_BASE", ref_mir, ref_chp, ref_scg, time.perf_counter() - t0)
+                print_summary_line("1.G60_REF_BASE", ref_mir, ref_chp, ref_scg, time.perf_counter() - t0, rows=ref_rows)
 
+                core_g61 = {
+                    **base_p,
+                    "g61_lich_unblock": 1.0,
+                    "g61_frontline_2h_infuse": 1.0,
+                    "g61_smart_aoe_skill1": 1.0,
+                    "g61_oath_r23_tempo": 1.0,
+                }
                 ablations = [
-                    ("2.+EG_ROUTING_CLEAN", {**g59_base, "eg_routing_exec": 1.0}),
-                    ("3.+MINION_MELEE_FOC", {**g59_base, "minion_smart_focus": 1.0}),
-                    ("4.+BOTH_CLEAN_FOC", {**g59_base, "eg_routing_exec": 1.0, "minion_smart_focus": 1.0}),
+                    ("2.ALL_G61_NO_ROLL", core_g61),
+                    ("3.G61+ROLL_g0.48", {**core_g61, "g61_micro_rollout_22ply": 1.0, "rollout_gamma": 0.48}),
+                    ("4.G61+ROLL_g0.52", {**core_g61, "g61_micro_rollout_22ply": 1.0, "rollout_gamma": 0.52}),
+                    ("5.G61+ROLL_g0.56", {**core_g61, "g61_micro_rollout_22ply": 1.0, "rollout_gamma": 0.56}),
                 ]
-                for name, override in ablations:
+                for name, p_mod in ablations:
                     t0 = time.perf_counter()
-                    p_mod = dict(base_p)
-                    p_mod.update(override)
                     jobs = build_jobs(split_keys, args.rollouts, "crown", p_mod)
                     rows = list(pool.map(_run_single_job, jobs, chunksize=4))
                     print_summary_line(
                         name,
-                        summarize_results(rows, "mirror"),
-                        summarize_results(rows, "champ"),
-                        summarize_results(rows, "scourge"),
+                        summarize_results(rows, "mirror", "Noble20"),
+                        summarize_results(rows, "champ", "Noble20"),
+                        summarize_results(rows, "scourge", "Noble20"),
                         time.perf_counter() - t0,
                         ref=ref_tuple,
+                        rows=rows,
+                        ref_rows=ref_rows,
                     )
 
         elif args.mode == "optimize":
@@ -407,18 +444,22 @@ def main():
                 "zombie_7ap_wait_infuse": 1.0,
                 "morale_regime_v2": 1.0,
                 "eg_routing_exec": 1.0,
+                "g61_lich_unblock": 1.0,
+                "g61_frontline_2h_infuse": 1.0,
+                "g61_smart_aoe_skill1": 1.0,
+                "g61_oath_r23_tempo": 1.0,
             })
             best_p = dict(init_p)
 
             t0 = time.perf_counter()
             init_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", init_p), chunksize=4))
-            init_mir = summarize_results(init_rows, "mirror")
-            init_chp = summarize_results(init_rows, "champ")
-            init_scg = summarize_results(init_rows, "scourge")
+            init_mir = summarize_results(init_rows, "mirror", "Noble20")
+            init_chp = summarize_results(init_rows, "champ", "Noble20")
+            init_scg = summarize_results(init_rows, "scourge", "Noble20")
             ref_tr = (init_mir, init_chp, init_scg)
-            best_tr_mir, best_tr_chp, best_tr_scg = init_mir, init_chp, init_scg
+            best_tr_rows = init_rows
             best_d_norm = 0.0
-            print_summary_line("Iter 00 [Ref Base Tr]", init_mir, init_chp, init_scg, time.perf_counter() - t0)
+            print_summary_line("Iter 00 [Ref Base Tr]", init_mir, init_chp, init_scg, time.perf_counter() - t0, rows=init_rows)
 
             tunable_bounds = {
                 "fleeing_mult": (0.04, 0.20),
@@ -457,38 +498,44 @@ def main():
 
                 t0 = time.perf_counter()
                 rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", cand_p), chunksize=4))
-                mir = summarize_results(rows, "mirror")
-                chp = summarize_results(rows, "champ")
-                scg = summarize_results(rows, "scourge")
+                mir = summarize_results(rows, "mirror", "Noble20")
+                chp = summarize_results(rows, "champ", "Noble20")
+                scg = summarize_results(rows, "scourge", "Noble20")
+                chp_all = summarize_results(rows, "champ")
+                scg_all = summarize_results(rows, "scourge")
+                init_chp_all = summarize_results(init_rows, "champ")
+                init_scg_all = summarize_results(init_rows, "scourge")
                 dt = time.perf_counter() - t0
 
-                _, _, _, d_norm, pareto_vs_init = relative_delta_eval(mir, chp, scg, init_mir, init_chp, init_scg)
-                _, _, _, d_step, pareto_vs_best = relative_delta_eval(mir, chp, scg, best_tr_mir, best_tr_chp, best_tr_scg)
+                _, _, _, _, _, d_norm, pareto_vs_init = dual_pareto_eval(rows, init_rows)
+                _, _, _, _, _, d_step, pareto_vs_best = dual_pareto_eval(rows, best_tr_rows)
                 no_win_reg = (
                     mir["win_rate"] >= init_mir["win_rate"] - 1e-6
                     and chp["win_rate"] >= init_chp["win_rate"] - 1e-6
                     and scg["win_rate"] >= init_scg["win_rate"] - 1e-6
+                    and chp_all["win_rate"] >= init_chp_all["win_rate"] - 1e-6
+                    and scg_all["win_rate"] >= init_scg_all["win_rate"] - 1e-6
                 )
 
                 if pareto_vs_init and pareto_vs_best and no_win_reg and d_norm > best_d_norm + 0.08 and d_step > 0.05:
                     best_d_norm = d_norm
                     best_p = cand_p
-                    best_tr_mir, best_tr_chp, best_tr_scg = mir, chp, scg
+                    best_tr_rows = rows
                     BEST_PARAMS_FILE.write_text(json.dumps(best_p, indent=2), encoding="utf-8")
-                    print_summary_line(f"Iter {it:02d} *NEW BEST*", mir, chp, scg, dt, ref=ref_tr)
+                    print_summary_line(f"Iter {it:02d} *NEW BEST*", mir, chp, scg, dt, ref=ref_tr, rows=rows, ref_rows=init_rows)
                 elif it % 5 == 0:
-                    print_summary_line(f"Iter {it:02d} (cand)", mir, chp, scg, dt, ref=ref_tr)
+                    print_summary_line(f"Iter {it:02d} (cand)", mir, chp, scg, dt, ref=ref_tr, rows=rows, ref_rows=init_rows)
 
             BEST_PARAMS_FILE.write_text(json.dumps(best_p, indent=2), encoding="utf-8")
             print("\n=== Final Out-of-Sample Holdout Gate (Seeds 101..505) ===", flush=True)
             t0 = time.perf_counter()
             ho_init_rows = list(pool.map(_run_single_job, build_jobs(test_keys, args.rollouts * 2, "crown", init_p, base_seed_offset=777), chunksize=4))
             ho_ref = (
-                summarize_results(ho_init_rows, "mirror"),
-                summarize_results(ho_init_rows, "champ"),
-                summarize_results(ho_init_rows, "scourge"),
+                summarize_results(ho_init_rows, "mirror", "Noble20"),
+                summarize_results(ho_init_rows, "champ", "Noble20"),
+                summarize_results(ho_init_rows, "scourge", "Noble20"),
             )
-            print_summary_line("Ref Base (Holdout)", ho_ref[0], ho_ref[1], ho_ref[2], time.perf_counter() - t0)
+            print_summary_line("Ref Base (Holdout)", ho_ref[0], ho_ref[1], ho_ref[2], time.perf_counter() - t0, rows=ho_init_rows)
             for lbl, pk, pd in [
                 ("Vanilla Enemy AI (101..505)", "vanilla", None),
                 ("CrownJewels Tuned (101..505)", "crown", best_p),
@@ -497,11 +544,13 @@ def main():
                 rows = list(pool.map(_run_single_job, build_jobs(test_keys, args.rollouts * 2, pk, pd, base_seed_offset=777), chunksize=4))
                 print_summary_line(
                     lbl,
-                    summarize_results(rows, "mirror"),
-                    summarize_results(rows, "champ"),
-                    summarize_results(rows, "scourge"),
+                    summarize_results(rows, "mirror", "Noble20"),
+                    summarize_results(rows, "champ", "Noble20"),
+                    summarize_results(rows, "scourge", "Noble20"),
                     time.perf_counter() - t0,
                     ref=ho_ref if pk == "crown" else None,
+                    rows=rows,
+                    ref_rows=ho_init_rows if pk == "crown" else None,
                 )
             print(f"\nSaved tuned parameters to {BEST_PARAMS_FILE}")
 

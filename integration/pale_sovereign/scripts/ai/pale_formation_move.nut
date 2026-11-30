@@ -135,15 +135,21 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
             return 0;
         }
         local group = S.formationGroup(brothers), threats = S.formationThreats(this.getAgent(), group);
-        // Gen 60: Once CompanyContact is active and visible enemies are within 6 hexes of Lich King, yield 1-step PaleFormation
-        // to Vanilla `ai_engage_melee` so 12/16-AP Lich King sprints multiple hexes into melee and attacks in the SAME turn!
+        // Gen 61 (`g61_lich_unblock`): Once CompanyContact is active and visible enemies are within 6 hexes of Lich King:
+        // - If already in weapon strike range (`<= idealRange`), mark Joined and yield completely to attack behaviors;
+        // - If at 2..6 hexes, score PaleFormation at a low fallback (`0.35x` Score.Attack) instead of permanently setting `Joined = true`,
+        //   so `ai_engage_melee` (1.0x+) still sprints multiple hexes to attack in the same turn when open, while Lich King NEVER freezes
+        //   in `Idle` behind our own packed frontline on Rounds 2-3 when `ai_engage_melee` returns 0!
+        local champCloseFallback = false;
         if (S.Battle.CompanyContact && ::Autopilot.conf("bgpSmartFrontline") && S.isChampionAI(actor) && threats.len() > 0) {
             local minThreatD = 99;
             foreach (th in threats) minThreatD = ::Math.min(minThreatD, actor.getTile().getDistanceTo(th.Tile));
-            if (minThreatD <= 6) {
+            if (minThreatD <= ::Math.max(1, actor.getIdealRange())) {
                 this.m.Joined = true;
                 return 0;
             }
+            if (minThreatD <= 6)
+                champCloseFallback = true;
         }
         if (this.m.VisitedRound != ::Time.getRound() || this.m.VisitedTiles == null) {
             this.m.VisitedRound = ::Time.getRound();
@@ -155,7 +161,9 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
         if (next != null && (next.ID in this.m.VisitedTiles))
             return 0;
         this.m.NextTile = next;
-        return this.m.NextTile == null ? 0 : ::Const.AI.Behavior.Score.Attack * (S.Battle.CompanyContact ? 1.6 : 3.0);
+        if (this.m.NextTile == null) return 0;
+        local mult = S.Battle.CompanyContact ? (champCloseFallback ? 0.35 : 1.6) : 3.0;
+        return ::Const.AI.Behavior.Score.Attack * mult;
     }
 
     function onExecute(actor)

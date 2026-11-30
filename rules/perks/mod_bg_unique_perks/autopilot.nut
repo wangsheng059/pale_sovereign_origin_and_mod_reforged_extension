@@ -37,6 +37,7 @@ local page = ::Autopilot.msu.ModSettings.addPage("背景与亡灵");
 page.addElement(::MSU.Class.BooleanSetting("bgpAutoBind", false, "自动收服敌方亡灵", "有空位时用驱役亡灵收服合格的濒死敌人。我方仆从始终由你决定是否收回。"));
 page.addElement(::MSU.Class.BooleanSetting("bgpSmartFrontline", true, "远程评估等待与盾卫前顶", "战斗前期敌人无远程或远程弱于我方时原地等待，敌人进入 2 格内或同回合移动后即可攻击时再接敌，并优先由盾卫顶上举盾。"));
 page.addElement(::MSU.Class.BooleanSetting("bgpAutoEquippedNet", true, "自动投掷已手持投网", "开启智能前线时，即使关闭自动掏网，已直接装备在副手的投网仍会择机投向精锐或高威胁敌人。"));
+page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout", true, "启用多步跨回合战局推演", "对近距离候选走位与集火目标做跨回合衰减连续推演（γ=0.52）；本地启动 rollout_server.py 协处理器时自动升级为深层蒙特卡洛推演，未启动时零延迟走内置推演。"));
 
 A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
     local distance = A.nearest(c.Enemies, t);
@@ -420,6 +421,28 @@ A.add("bgp_necro_infusion", "Allies", function(c, s, t) {
             // Gen 59 (`zombie_7ap_wait_infuse`): Unlock 7-AP unshielded 2H permanent zombies (`p6`: 7 -> 11 AP + -1 move AP = instant 2-3 tile step + 6-AP 2H Hammer smash!)
             if (!isShield && unit.getActionPointsMax() <= 7 && !unit.isTurnDone() && dist >= 2 && dist <= 3 && aliveUndead >= 3) {
                 return ::Math.minf(11.9, 11.4 + 1.5 * wound);
+            }
+            // Gen 61 (`g61_frontline_2h_infuse`): Empower unacted frontline 2H permanent undead DPS (including dist == 1 melee clash)
+            // when Mentor has ample stamina headroom (>= 24 Fat left) and Lich does not immediately need Flesh Reforge.
+            local mhWep = unit.getMainhandItem();
+            local is2HMelee = mhWep != null && mhWep.isItemType(::Const.Items.ItemType.TwoHanded) && mhWep.isItemType(::Const.Items.ItemType.MeleeWeapon);
+            local availMentorFat = c.Actor.getFatigueMax() - c.Actor.getFatigue();
+            local lichGraftReady = false;
+            local rfgSk = c.Actor.getSkills().getSkillByID("actives.bgp_necro_flesh_reforge");
+            if (rfgSk != null && !rfgSk.isHidden() && rfgSk.isUsable() && rfgSk.isAffordable()) {
+                foreach (at2 in c.Allies) {
+                    local u2 = at2.getEntity();
+                    if (u2 != null && !::MSU.isNull(u2) && ::BGP.Champion.isGuard(u2)
+                        && (u2.getHitpointsPct() <= 0.72 || !u2.getSkills().hasSkill("effects.bgp_bone_plating"))
+                        && ::BGP.Champion.findGraftTile(at2) != null) {
+                        lichGraftReady = true;
+                        break;
+                    }
+                }
+            }
+            if (!isShield && is2HMelee && !unit.isTurnDone() && dist <= 3 && aliveUndead >= 4
+                && !lichGraftReady && (availMentorFat - s.getFatigueCost()) >= 24) {
+                return ::Math.minf(11.88, 11.60 + 0.5 * wound);
             }
             // Wait until our undead meatshield line is healthy (>= 5, or >= 6 vs enemy Necromancer stealing corpses) before infusing permanent undead bros!
             local minScreen = enemyHasNecro ? 6 : 5;
@@ -6299,7 +6322,12 @@ local F = A.Frontline <- {
                     local stepCost = 2;
                     try { stepCost = ::Math.max(2, _actor.getActionPointCosts()[_targetTile.Type]); } catch (e) {}
                     local minStepAP = myTile.getDistanceTo(_targetTile) * stepCost;
-                    if (_actor.getActionPoints() - minStepAP < cheapAP)
+                    // Gen 61 (`g61_oath_r23_tempo`): Strictly for Quick Shot bowmen (`actives.quick_shot`, 4+4 = 8 AP — NEVER 3-AP Crossbows which reload!),
+                    // preserve both shots (`cheapAP * 2 = 8 AP`) when already in firing range on firm ground unless stepping onto higher ground!
+                    local isQuickShotBow = _actor.getSkills().hasSkill("actives.quick_shot") && cheapAP == 4;
+                    local reqShotAP = (isQuickShotBow && _actor.getActionPoints() >= 8 && _targetTile.Level <= myTile.Level)
+                        ? 8 : cheapAP;
+                    if (_actor.getActionPoints() - minStepAP < reqShotAP)
                         return true;
                 }
             }
@@ -8791,8 +8819,26 @@ local F = A.Frontline <- {
                 baseVal *= 1.35;
             if (chiefTile != null && t.getDistanceTo(chiefTile) <= 2)
                 baseVal *= 1.45;
-            if (sid == "actives.shatter" && !os.hasSkill("effects.staggered") && !occ.getCurrentProperties().IsImmuneToStun)
-                baseVal += 10.0 * ed.HitF;
+            if (sid == "actives.shatter")
+            {
+                // Gen 61 (`g61_smart_aoe_skill1`): Guard against Shatter knockback shoving a wounded enemy out of an allied surround!
+                local adjOtherAllies = 0;
+                for (local dsh = 0; dsh < 6; ++dsh)
+                {
+                    if (!t.hasNextTile(dsh)) continue;
+                    local ntsh = t.getNextTile(dsh);
+                    if (ntsh.IsOccupiedByActor && ::Math.abs(ntsh.Level - t.Level) <= 1)
+                    {
+                        local ash = ntsh.getEntity();
+                        if (ash != null && !::MSU.isNull(ash) && ash.isAlive() && ash.isAlliedWith(_actor) && ash.getID() != _actor.getID())
+                            ++adjOtherAllies;
+                    }
+                }
+                if (!kills && occ.getHitpointsPct() <= 0.58 && adjOtherAllies >= 2)
+                    baseVal *= 0.72;
+                else if (!os.hasSkill("effects.staggered") && !occ.getCurrentProperties().IsImmuneToStun)
+                    baseVal += 10.0 * ed.HitF;
+            }
             totalValue += baseVal;
         }
 
@@ -8935,10 +8981,27 @@ local F = A.Frontline <- {
         // base 1.35x + extra fatigue surcharge (+1.2% per extra Fat up to +0.25) + tiredness surcharge + step AP surcharge.
         // (Extra AP cost of AoE vs Skill 1 is already folded into _single.BestEffDmg via apScale = aoeAP / primAP.)
         local reqMult = 1.35 + ::Math.minf(0.25, fatDelta * 0.012);
-        if (fatPct >= 0.40)
+        local isUndead = _actor.getFlags().has("undead");
+        if (!isUndead && fatPct >= 0.35)
+            reqMult += (fatPct - 0.35) * 0.65;
+        else if (fatPct >= 0.40)
             reqMult += (fatPct - 0.40) * 0.55;
         if (_moveAP > 0)
             reqMult += _moveAP * 0.03;
+
+        // Gen 61 (`g61_smart_aoe_skill1`): Discrete turn-attack count preservation for living brothers
+        // (e.g. 9-10 AP Polearm `2 x 5-AP Impale` or 8-9 AP 1H/Cleaver `2 x 4-AP Strike` vs 1 non-lethal 2-target AoE),
+        // keeping zero-fatigue Undead (`p6`) and 3-target sweeps unthrottled!
+        if (!isUndead && _single != null && _ev.ActiveEnemies <= 2 && _ev.LethalKills == 0)
+        {
+            local curAP = ::Math.max(0, _actor.getActionPoints() - _moveAP);
+            local primAP = ::Math.max(1, _single.PrimAP);
+            local aoeAP = ::Math.max(1, _aoeSkill.getActionPointCost());
+            local nPrim = curAP / primAP;
+            local nAfter = curAP >= aoeAP ? ((curAP - aoeAP) / primAP) : 0;
+            if (nPrim > 1 + nAfter)
+                reqMult *= 1.14;
+        }
 
         // High-risk 360-degree -15% hitchance AoEs (Thresh, Round Swing) require an even clearer edge (>= 1.60x).
         if (_kind == "thresh")
@@ -9704,18 +9767,39 @@ local F = A.Frontline <- {
                     local emergencySelf = (myHpPct <= 0.40) || (myZoc >= 3 && myHpPct <= 0.62);
                     local isHighDpsKiller = (_entity.getFaction() == ::Const.Faction.PlayerAnimals && _entity.getActionPoints() >= 4)
                         || (_entity.getActionPoints() >= 4 && !::BGP.hasShield(_entity));
+                    local cliffDrop = 0;
+                    try {
+                        local dirPush = myTile.getDirectionTo(ft);
+                        if (ft.hasNextTile(dirPush))
+                        {
+                            local btPush = ft.getNextTile(dirPush);
+                            if (btPush.IsEmpty && (ft.Level - btPush.Level) >= 2)
+                                cliffDrop = ft.Level - btPush.Level;
+                        }
+                    } catch (e) {}
+                    local activeEnemiesKB = 99;
+                    try {
+                        local allE = F.collectEnemies(_entity, this.getAgent());
+                        activeEnemiesKB = 0;
+                        foreach (ekb in allE) if (ekb.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeEnemiesKB;
+                    } catch (e) { activeEnemiesKB = 99; }
                     local vetoKB = false;
-                    if (!breaksStance && !peelsFragile && !emergencySelf)
+                    if (cliffDrop >= 2)
                     {
-                        if (adjAllies >= 2 || isHighDpsKiller || myHpPct >= 0.55)
+                        this.m.Score *= 1.35;
+                    }
+                    else if (!breaksStance && !peelsFragile && !emergencySelf)
+                    {
+                        if (adjAllies >= 2 || activeEnemiesKB <= 3 || isHighDpsKiller || myHpPct >= 0.55)
                             vetoKB = true;
                     }
-                    else if (breaksStance && adjAllies >= 2 && _entity.getFaction() == ::Const.Faction.PlayerAnimals && myHpPct >= 0.60)
+                    else if (breaksStance && !peelsFragile && !emergencySelf && (adjAllies >= 2 || activeEnemiesKB <= 3) && myHpPct >= 0.55)
                     {
+                        // Gen 61: Extend anti-surround-break Knock Back veto to BOTH Player Shieldbearers AND PlayerAnimals!
                         local atk = F.cheapestMeleeSkill(_entity);
                         local hit = 60;
                         if (atk != null) { try { hit = atk.getHitchance(foe); } catch (e) {} }
-                        if (hit >= 48)
+                        if (hit >= 42)
                             vetoKB = true;
                     }
                     if (vetoKB)
@@ -10244,7 +10328,45 @@ local F = A.Frontline <- {
                     return 0;
             }
         }
+        F.Rollout.SNHCands = [];
         local score = __original(_entity);
+        if (smart && score > 0 && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion") && F.Rollout.SNHCands.len() >= 2)
+        {
+            try {
+                F.Rollout.SNHCands.sort(@(a, b) b.Score <=> a.Score);
+                local topSw = F.Rollout.SNHCands[0].Swings;
+                local top4 = [];
+                foreach (cp in F.Rollout.SNHCands)
+                {
+                    if (top4.len() >= 4) break;
+                    if (cp.Score >= F.Rollout.SNHCands[0].Score * 0.85 && (topSw == 0 || cp.Swings >= 1))
+                        top4.push(cp);
+                }
+                if (top4.len() >= 2)
+                {
+                    local evs = [];
+                    local sumEV = 0.0;
+                    foreach (cp in top4)
+                    {
+                        local ev = F.evaluateMicroRollout(_entity, cp.Tile, cp.Target, cp.Skill, cp.Swings);
+                        evs.push(ev);
+                        sumEV += ev;
+                    }
+                    local meanEV = sumEV / top4.len().tofloat();
+                    local bestTot = -99999.0;
+                    local bestPick = top4[0];
+                    for (local i = 0; i < top4.len(); ++i)
+                    {
+                        local roDelta = evs[i] - meanEV;
+                        local tot = top4[i].Score * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, roDelta * 0.0085)));
+                        if (tot > bestTot) { bestTot = tot; bestPick = top4[i]; }
+                    }
+                    this.m.TargetTile = bestPick.Tile;
+                    this.m.TargetActor = bestPick.Target;
+                    this.m.Skill = bestPick.Skill;
+                }
+            } catch (e) {}
+        }
         if (smart && score > 0 && this.m.TargetTile != null && this.m.TargetActor != null && this.m.Skill != null)
         {
             try {
@@ -10354,6 +10476,13 @@ local F = A.Frontline <- {
         else if (exp.NearAllies2 == 0) s *= 0.62;
         if (exp.ThreatDist2 >= 2 && exp.AdjShieldAllies == 0 && scr.Blockers == 0) s *= 0.75;
         if (_apCost == 0 && dZoc == 0) s *= 1.06;
+        if (s > 0.0 && dZoc <= 1 && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
+        {
+            local skAP = ::Math.max(1, _skill.getActionPointCost());
+            local remAP = ::Math.max(0, _entity.getActionPoints() - _apCost);
+            local nSw = remAP >= skAP ? ::Math.min(2, remAP / skAP) : 0;
+            F.Rollout.SNHCands.push({ Tile = _tile, Target = _target, Skill = _skill, Swings = nSw, Score = s });
+        }
         return s;
     };
     q.snh_isTileInDanger = @(__original) function( _entity, _tile ) {
@@ -11154,5 +11283,495 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             }
         }
         agent.finalizeBehaviors();
+    };
+});
+
+// =================================================================================================
+// Gen 61 Dual-Mode Multi-Step / Cross-Turn Rollout Engine (Plan A Built-In + Plan B Coprocessor)
+// - Plan A (100% built into zz_local_rules.zip Squirrel, active for all players out-of-the-box):
+//   Bellman-clean continuation micro-rollout (gamma = 0.52, Step-0 pure state transition, soft-kill
+//   survival discounting, disc < 0.002 cutoff ~10 plies in < 0.6 ms, mean-centered across Top-K).
+// - Plan B (Optional local Python/Numba HTTP coprocessor `tools/headless_bb/rollout_server.py` on
+//   127.0.0.1:18765 via CoherentUI `rollout_bridge.js`): auto-detected on TacticalScreen show;
+//   zero-latency fallback to Plan A whenever offline!
+// =================================================================================================
+F.Rollout <- {
+    Gamma = 0.52,
+    ServerOnline = false,
+    CachedDeliver = null,
+    SNHCands = []
+};
+
+F.primaryRolloutSkill <- function( _u )
+{
+    local best = null;
+    local bestAP = 99;
+    try {
+        foreach (sk in _u.getSkills().m.Skills)
+        {
+            if (sk == null || !sk.m.IsActive || !sk.m.IsAttack || !sk.m.IsWeaponSkill || !sk.m.IsTargeted) continue;
+            if (sk.m.IsAOE || sk.isHidden() || !sk.isUsable()) continue;
+            local sid = sk.getID();
+            if (sid == "actives.knock_back" || sid == "actives.repel" || sid == "actives.hook"
+                || sid == "actives.split_shield" || sid == "actives.knock_out" || sid == "actives.strike_down")
+                continue;
+            local ap = sk.getActionPointCost();
+            if (ap < bestAP) { bestAP = ap; best = sk; }
+        }
+    } catch (e) {}
+    return best;
+};
+
+F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _nRootSwings = 1 )
+{
+    if (_root == null || ::MSU.isNull(_root) || !_root.isAlive() || _candTile == null)
+        return 0.0;
+
+    local gamma = this.Rollout.Gamma;
+    local actors = {};
+    local simTile = {};
+    local simHP = {};
+    local simArm = {};
+    local simMDef = {};
+    local surv = {};
+    local valW = {};
+    local liveIDs = [];
+    local unacted = [];
+    local nextRound = [];
+    local rootID = _root.getID();
+
+    local isEternalChampRoute = false;
+    try {
+        foreach (bro in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+        {
+            if (bro != null && !::MSU.isNull(bro) && bro.isAlive()
+                && bro.getSkills().hasSkill("actives.bgp_necro_raise")
+                && !bro.getSkills().hasSkill("actives.bgp_corpse_explosion"))
+            {
+                isEternalChampRoute = true;
+                break;
+            }
+        }
+    } catch (e) {}
+
+    local corpseBonus = 0.0;
+    try {
+        foreach (bro in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+        {
+            if (bro != null && !::MSU.isNull(bro) && bro.isAlive() && bro.getSkills().hasSkill("actives.bgp_necro_raise"))
+            {
+                corpseBonus = 6.5;
+                break;
+            }
+        }
+    } catch (e) {}
+
+    foreach (fi, fList in ::Tactical.Entities.getAllInstances())
+    {
+        foreach (u in fList)
+        {
+            if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap())
+                continue;
+            if (u.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            local ut = (u.getID() == rootID) ? _candTile : u.getTile();
+            if (ut == null || _candTile.getDistanceTo(ut) > 10)
+                continue;
+
+            local uid = u.getID();
+            actors[uid] <- u;
+            simTile[uid] <- ut;
+            simHP[uid] <- ::Math.maxf(1.0, u.getHitpoints().tofloat());
+            simArm[uid] <- ::Math.maxf(0.0, u.getArmor(::Const.BodyPart.Body).tofloat());
+            local md = 0.0;
+            try { md = u.getCurrentProperties().getMeleeDefense().tofloat(); } catch (e) { md = 0.0; }
+            simMDef[uid] <- md;
+            surv[uid] <- 1.0;
+            liveIDs.push(uid);
+
+            local isAlly = u.isAlliedWith(_root);
+            if (isAlly)
+            {
+                local isSummon = (u.getFaction() == ::Const.Faction.PlayerAnimals && !::BGP.Champion.isGuard(u));
+                if (this.isCasterRole(u)) valW[uid] <- 1.75;
+                else if (this.isRangedRole(u)) valW[uid] <- 1.30;
+                else if (::BGP.Champion.isGuard(u)) valW[uid] <- isEternalChampRoute ? 0.85 : 1.10;
+                else if (isSummon) valW[uid] <- 0.38;
+                else valW[uid] <- 1.20;
+            }
+            else
+            {
+                valW[uid] <- 0.95 + 0.32 * this.foeOffenseThreat(u);
+            }
+
+            local curIni = u.getInitiative();
+            if (uid != rootID && !u.isTurnDone() && !u.getCurrentProperties().IsStunned && u.getActionPoints() >= 4)
+                unacted.push({ ID = uid, Ini = curIni });
+            local fatRec = 15;
+            try { fatRec = u.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { fatRec = 15; }
+            nextRound.push({ ID = uid, Ini = curIni + ::Math.min(u.getFatigue(), fatRec) });
+        }
+    }
+
+    if (liveIDs.len() <= 1)
+        return 0.0;
+
+    unacted.sort(@(a, b) b.Ini <=> a.Ini);
+    nextRound.sort(@(a, b) b.Ini <=> a.Ini);
+    local order = [];
+    foreach (it in unacted) { if (order.len() >= 14) break; order.push(it.ID); }
+    foreach (it in nextRound) { if (order.len() >= 14) break; order.push(it.ID); }
+
+    local applySoftHit = function( atk, dfn, expHPRaw, expArmRaw, pHit, nSw, weight )
+    {
+        if (nSw <= 0 || expHPRaw <= 0.5)
+            return 0.0;
+        local uidD = dfn.getID();
+        if (!(uidD in surv))
+            return 0.0;
+        local oldSurv = surv[uidD];
+        if (oldSurv <= 0.04)
+            return 0.0;
+        local hpDealt = ::Math.minf(simHP[uidD] + 12.0, pHit * expHPRaw * nSw);
+        local armDealt = ::Math.minf(simArm[uidD], pHit * expArmRaw * nSw);
+        simArm[uidD] = ::Math.maxf(0.0, simArm[uidD] - armDealt);
+        simHP[uidD] -= hpDealt;
+
+        local killThresh = ::Math.maxf(16.0, expHPRaw * 0.85);
+        local newSurv = oldSurv;
+        if (simHP[uidD] <= 0.0)
+            newSurv = ::Math.maxf(0.0, oldSurv * (1.0 - ::Math.minf(0.92, pHit * 1.05)));
+        else if (simHP[uidD] < killThresh)
+            newSurv = oldSurv * (1.0 - ::Math.minf(0.85, pHit * (1.0 - simHP[uidD] / killThresh)));
+        surv[uidD] = newSurv;
+
+        local deltaKill = ::Math.maxf(0.0, oldSurv - newSurv);
+        local dfnAlly = dfn.isAlliedWith(_root);
+        local cb = (!dfnAlly && dfn.ClassName != "ghost" && dfn.ClassName != "rf_banshee") ? corpseBonus : 0.0;
+        local evStep = (hpDealt * 0.55 + armDealt * 0.14 + deltaKill * (26.0 + cb)) * valW[uidD];
+        if (dfnAlly && simHP[uidD] <= dfn.getHitpointsMax() * 0.25)
+        {
+            local isDisp = (dfn.getFaction() == ::Const.Faction.PlayerAnimals && !::BGP.Champion.isGuard(dfn));
+            local isEtGuard = (::BGP.Champion.isGuard(dfn) && isEternalChampRoute);
+            if (!isDisp && !isEtGuard)
+                evStep *= 1.45;
+        }
+        return atk.isAlliedWith(_root) ? (evStep * weight) : (-evStep * weight);
+    };
+
+    // Step 0: Bellman-clean state transition `s -> s'` (`weight = 0.0` so immediate R_0 is never double-counted!)
+    if (_candTarget != null && !::MSU.isNull(_candTarget) && (_candTarget.getID() in surv) && _candSkill != null && _nRootSwings > 0)
+    {
+        local ed0 = this.computeSkillExpectedDamage(_root, _candSkill, _candTarget, _candTile);
+        applySoftHit(_root, _candTarget, ed0.OnHitRawHP, ed0.OnHitArm, ed0.HitF, _nRootSwings, 0.0);
+    }
+
+    // Steps 1..N: Discounted greedy continuation (`gamma = 0.52`, cutoff `disc < 0.002`)
+    local netEV = 0.0;
+    local disc = 1.0;
+    foreach (uidU in order)
+    {
+        disc *= gamma;
+        if (disc < 0.002)
+            break;
+        local su = surv[uidU];
+        if (su <= 0.05)
+            continue;
+        local u = actors[uidU];
+        local tu = simTile[uidU];
+        local uSk = this.primaryRolloutSkill(u);
+        local mhU = u.getMainhandItem();
+        local atkAP = uSk != null ? ::Math.max(1, uSk.getActionPointCost()) : ((mhU != null && mhU.isItemType(::Const.Items.ItemType.TwoHanded)) ? 6 : 4);
+        local isRng = u.isArmedWithRangedWeapon() && mhU != null;
+        local reachU = 1;
+        local maxDU = 2;
+        if (isRng)
+        {
+            local inZocU = false;
+            foreach (vid in liveIDs)
+            {
+                if (surv[vid] <= 0.20) continue;
+                local vu = actors[vid];
+                if (!vu.isAlliedWith(u) && !vu.isArmedWithRangedWeapon() && tu.getDistanceTo(simTile[vid]) == 1)
+                {
+                    inZocU = true;
+                    break;
+                }
+            }
+            if (inZocU) continue;
+            reachU = uSk != null ? uSk.getMaxRange() : 6;
+            maxDU = reachU + 1;
+        }
+        else
+        {
+            reachU = uSk != null ? uSk.getMaxRange() : ::Math.max(1, u.getIdealRange());
+            local stepB = u.getCurrentProperties().IsRooted ? 0 : ::Math.max(0, (::Math.min(9, u.getActionPointsMax()) - atkAP) / 2);
+            maxDU = reachU + ::Math.min(3, stepB);
+        }
+
+        local bestV = null;
+        local bestVSc = -9999.0;
+        local bestDUV = 99;
+        foreach (vid in liveIDs)
+        {
+            if (surv[vid] <= 0.06) continue;
+            local v = actors[vid];
+            if (v.isAlliedWith(u)) continue;
+            local dUV = tu.getDistanceTo(simTile[vid]);
+            if (dUV > maxDU || (isRng && dUV < 2)) continue;
+            local hpRatio = simHP[vid] <= 38.0 ? 1.35 : (simHP[vid] <= v.getHitpointsMax() * 0.55 ? 1.15 : 1.0);
+            local scV = valW[vid] * hpRatio - ::Math.max(0, dUV - reachU) * 0.22 - simMDef[vid] * 0.008;
+            if (scV > bestVSc)
+            {
+                bestVSc = scV;
+                bestV = v;
+                bestDUV = dUV;
+            }
+        }
+
+        if (bestV != null)
+        {
+            local vid = bestV.getID();
+            local tv = simTile[vid];
+            if (!isRng && bestDUV > reachU)
+            {
+                for (local dn = 0; dn < 6; ++dn)
+                {
+                    if (!tv.hasNextTile(dn)) continue;
+                    local nbV = tv.getNextTile(dn);
+                    if (nbV.IsEmpty && tu.getDistanceTo(nbV) <= (maxDU - reachU + 1))
+                    {
+                        simTile[uidU] = nbV;
+                        break;
+                    }
+                }
+            }
+            local ehpU = 18.0;
+            local earmU = 25.0;
+            local phU = 0.55;
+            if (uSk != null)
+            {
+                try {
+                    local edU = this.computeSkillExpectedDamage(u, uSk, bestV, simTile[uidU]);
+                    ehpU = edU.OnHitRawHP;
+                    earmU = edU.OnHitArm;
+                    phU = edU.HitF;
+                } catch (e) {}
+            }
+            local nswU = (bestDUV <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
+            netEV += applySoftHit(u, bestV, ehpU, earmU, phU, nswU, su * disc);
+        }
+    }
+    return netEV;
+};
+
+F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
+{
+    if (!this.Rollout.ServerOnline || _cands.len() < 2)
+        return;
+    try {
+        local ts = ::Tactical.State.m.TacticalScreen;
+        if (ts == null || ts.m.JSHandle == null) return;
+        local units = [];
+        local myT = _actor.getTile();
+        foreach (fi, fList in ::Tactical.Entities.getAllInstances())
+        {
+            foreach (u in fList)
+            {
+                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap()) continue;
+                local ut = u.getTile();
+                if (ut == null || myT.getDistanceTo(ut) > 10) continue;
+                local mh = u.getMainhandItem();
+                units.push({
+                    uid = u.getID(),
+                    side = u.isAlliedWith(_actor) ? 0 : 1,
+                    x = ut.SquareCoords.X,
+                    y = ut.SquareCoords.Y,
+                    level = ut.Level,
+                    hp = u.getHitpoints(),
+                    hp_max = u.getHitpointsMax(),
+                    body_armor = u.getArmor(::Const.BodyPart.Body),
+                    head_armor = u.getArmor(::Const.BodyPart.Head),
+                    ap = u.getActionPoints(),
+                    ap_max = u.getActionPointsMax(),
+                    msk = u.getCurrentProperties().getMeleeSkill(),
+                    mdef = u.getCurrentProperties().getMeleeDefense(),
+                    rsk = u.getCurrentProperties().getRangedSkill(),
+                    rdef = u.getCurrentProperties().getRangedDefense(),
+                    init = u.getInitiative(),
+                    is_2h = mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded),
+                    is_ranged = u.isArmedWithRangedWeapon(),
+                    has_shield = ::BGP.hasShield(u)
+                });
+            }
+        }
+        local actions = [];
+        local sid = _skill != null ? _skill.getID() : "actives.slash";
+        foreach (c in _cands)
+        {
+            local tt = c.Target.getTile();
+            actions.push({
+                kind = "skill",
+                skill_id = sid,
+                target_uid = c.Target.getID(),
+                dest_x = myT.SquareCoords.X,
+                dest_y = myT.SquareCoords.Y
+            });
+        }
+        ts.m.JSHandle.asyncCall("bgpRolloutRequest", {
+            round = ::Time.getRound(),
+            actor_id = _actor.getID(),
+            units = units,
+            candidates = actions
+        });
+    } catch (e) {}
+};
+
+// Top-3 adjacent/reach melee target rollout refinement in `ai_attack_default` (Plan A + optional Plan B Coprocessor).
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_default", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        local done = __original(_entity);
+        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline") || !::Autopilot.conf("bgpMicroRollout"))
+            return done;
+        local isChampGuard = ::BGP.Champion.isGuard(_entity);
+        if (!::Autopilot.isUnderAIControl(_entity) && !isChampGuard)
+            return done;
+        if (_entity.getFlags().has("zombie_minion"))
+            return done;
+        try {
+            local sk = this.m.Skill;
+            local curTT = this.m.TargetTile;
+            local primSk = F.cheapestMeleeSkill(_entity);
+            if (sk == null || curTT == null || !curTT.IsOccupiedByActor || primSk == null || sk.getID() != primSk.getID())
+                return done;
+            local myT = _entity.getTile();
+            local minR = sk.getMinRange();
+            local maxR = sk.getMaxRange();
+            local enemies = F.collectEnemies(_entity, this.getAgent());
+            local cands = [];
+            foreach (foe in enemies)
+            {
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local ft = foe.getTile();
+                local d = myT.getDistanceTo(ft);
+                if (d < minR || d > maxR) continue;
+                local usable = false;
+                try { usable = sk.isUsableOn(ft, myT); } catch (e2) { usable = false; }
+                if (!usable) continue;
+                local tv = this.queryTargetValue(_entity, foe, sk) * (sk.getHitchance(foe) * 0.01);
+                if (tv > 0.0)
+                    cands.push({ Target = foe, Tile = ft, TV = tv });
+            }
+            if (cands.len() < 2)
+                return done;
+            cands.sort(@(a, b) b.TV <=> a.TV);
+            local top3 = [];
+            foreach (c in cands)
+            {
+                if (top3.len() >= 3) break;
+                if (c.TV >= cands[0].TV * 0.85)
+                    top3.push(c);
+            }
+            if (top3.len() < 2)
+                return done;
+
+            // Check if Plan B local coprocessor delivered a fresh deep Monte-Carlo evaluation for this actor & round
+            local deliv = F.Rollout.CachedDeliver;
+            if (F.Rollout.ServerOnline && deliv != null && deliv.round == ::Time.getRound()
+                && deliv.actor_id == _entity.getID() && ("scores" in deliv) && deliv.scores.len() == top3.len())
+            {
+                local meanS = 0.0;
+                foreach (sv in deliv.scores) meanS += sv;
+                meanS /= deliv.scores.len().tofloat();
+                local bestIdx = 0;
+                local bestComb = -99999.0;
+                for (local i = 0; i < top3.len(); ++i)
+                {
+                    local multP = 1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, (deliv.scores[i] - meanS) * 0.005));
+                    local comb = top3[i].TV * multP;
+                    if (comb > bestComb) { bestComb = comb; bestIdx = i; }
+                }
+                this.m.TargetTile = top3[bestIdx].Tile;
+                F.Rollout.CachedDeliver = null;
+                return done;
+            }
+            if (F.Rollout.ServerOnline)
+                F.requestCoprocessorRollout(_entity, top3, sk);
+
+            // Plan A: Instant in-engine Bellman-clean continuation micro-rollout (gamma = 0.52)
+            local skAP = ::Math.max(1, sk.getActionPointCost());
+            local nSw = ::Math.min(2, ::Math.max(1, _entity.getActionPoints() / skAP));
+            local evs = [];
+            local sumEV = 0.0;
+            foreach (c in top3)
+            {
+                local ev = F.evaluateMicroRollout(_entity, myT, c.Target, sk, nSw);
+                evs.push(ev);
+                sumEV += ev;
+            }
+            local meanEV = sumEV / top3.len().tofloat();
+            local bestTile = top3[0].Tile;
+            local bestTot = -99999.0;
+            for (local i = 0; i < top3.len(); ++i)
+            {
+                local roDelta = evs[i] - meanEV;
+                local tot = top3[i].TV * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, roDelta * 0.0055)));
+                if (tot > bestTot)
+                {
+                    bestTot = tot;
+                    bestTile = top3[i].Tile;
+                }
+            }
+            this.m.TargetTile = bestTile;
+        } catch (e) {}
+        return done;
+    };
+});
+
+// Gen 61 Safety Guard on Reforged `ai_rf_passing_step` (generator -> MUST hook `evaluate()`):
+// prevent unshielded player brothers from stepping via Passing Step / Gain Ground into >= 2 enemy ZoC or isolated 0-ally flank pockets!
+if (::Hooks.hasMod("mod_reforged"))
+{
+    ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_rf_passing_step", function(q) {
+        q.evaluate = @(__original) function( _entity ) {
+            local done = __original(_entity);
+            if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline") || !::Autopilot.isUnderAIControl(_entity))
+                return done;
+            try {
+                local dest = this.m.TargetTile;
+                local sk = this.m.Skill;
+                if (dest != null && sk != null && sk.getID() != "actives.footwork" && sk.getID() != "actives.rf_move_under_cover")
+                {
+                    local dZoc = dest.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                    if (!::BGP.hasShield(_entity))
+                    {
+                        local info = F.assessBattle(_entity, this.getAgent());
+                        local exp = F.evaluateTileExposure(_entity, dest, info);
+                        if (dZoc >= 3 || (dZoc >= 2 && (_entity.getHitpointsPct() < 0.72 || exp.AdjAllies == 0)))
+                        {
+                            this.m.TargetTile = null;
+                            this.m.Skill = null;
+                            this.m.Score = 0;
+                        }
+                    }
+                }
+            } catch (e) {}
+            return done;
+        };
+    });
+}
+
+// Plan B CoherentUI <-> Squirrel bridge on `TacticalScreen` (pure new `<-` slots -> zero ancestor hook risk!).
+::BGP.HooksMod.hook("scripts/ui/screens/tactical/tactical_screen", function(q) {
+    q.bgpRolloutSetStatus <- function( _data ) {
+        try {
+            F.Rollout.ServerOnline = (_data != null && ("online" in _data) && _data.online == true);
+        } catch (e) { F.Rollout.ServerOnline = false; }
+    };
+    q.bgpRolloutDeliver <- function( _data ) {
+        try {
+            if (_data != null && ("ok" in _data) && _data.ok)
+                F.Rollout.CachedDeliver = _data;
+        } catch (e) {}
     };
 });

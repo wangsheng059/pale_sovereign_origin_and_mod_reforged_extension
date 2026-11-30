@@ -37,6 +37,7 @@
 
 ::BGP.HooksMod <- ::Hooks.register(::BGP.ID, ::BGP.Version, ::BGP.Name);
 ::BGP.HooksMod.require("mod_reforged", "mod_dynamic_perks", "mod_msu");
+::Hooks.registerJS("ui/mods/bgp_rollout/rollout_bridge.js");
 
 ::BGP.HooksMod.queue([">mod_reforged", ">mod_dynamic_perks", ">mod_msu", ">mod_AC", ">mod_north_expansion", ">mod_upd", ">mod_modular_vanilla"], function()
 {

@@ -230,6 +230,44 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             addTroops(arr, troop(t, "RF_Marshal", "StandardBearer"), 1, false);
             addTroops(arr, troop(t, "Knight", "Greatsword"), 1, true);
             addTroops(arr, troop(t, "RF_Squire", "Footman"), 1, false);
+        } else if (name == "Ancient18") {
+            addTroops(arr, troop(t, "RF_SkeletonMediumElite", "SkeletonMedium"), 2, false);
+            addTroops(arr, troop(t, "SkeletonMedium", "SkeletonLight"), 2, false);
+            addTroops(arr, troop(t, "SkeletonLight", "SkeletonMedium"), 3, false);
+            addTroops(arr, troop(t, "RF_SkeletonMediumElitePolearm", "SkeletonMediumPolearm"), 1, false);
+            addTroops(arr, troop(t, "SkeletonMediumPolearm", "SkeletonMedium"), 2, false);
+            addTroops(arr, troop(t, "SkeletonHeavy", "SkeletonMedium"), 2, false);
+            addTroops(arr, troop(t, "RF_SkeletonHeavyElite", "SkeletonHeavy"), 1, true);
+            addTroops(arr, troop(t, "RF_SkeletonDecanus", "SkeletonMedium"), 1, false);
+            addTroops(arr, troop(t, "RF_SkeletonLegatus", "RF_SkeletonCenturion"), 1, true);
+            addTroops(arr, troop(t, "SkeletonPriest", "SkeletonMedium"), 1, false);
+            addTroops(arr, troop(t, "RF_SkeletonHeavyEliteBodyguard", "RF_SkeletonHeavyElite"), 2, false);
+        } else if (name == "Necro22") {
+            addTroops(arr, t.Necromancer, 1, true);
+            addTroops(arr, troop(t, "RF_ZombieHeroBodyguard", "RF_ZombieHero"), 1, false);
+            addTroops(arr, troop(t, "ZombieKnightBodyguard", "ZombieKnight"), 1, false);
+            addTroops(arr, troop(t, "RF_ZombieHero", "ZombieKnight"), 1, true);
+            addTroops(arr, troop(t, "RF_ZombieHero", "ZombieKnight"), 2, false);
+            addTroops(arr, troop(t, "ZombieKnight", "ZombieYeoman"), 4, false);
+            addTroops(arr, t.ZombieYeoman, 5, false);
+            addTroops(arr, t.Zombie, 2, false);
+            addTroops(arr, troop(t, "Ghost", "Zombie"), 2, false);
+            addTroops(arr, troop(t, "RF_Hollenhund", "ZombieYeoman"), 2, false);
+            addTroops(arr, troop(t, "RF_Banshee", "Ghost"), 1, true);
+        } else if (name == "Orc18") {
+            addTroops(arr, troop(t, "OrcWarlord", "OrcWarrior"), 1, true);
+            addTroops(arr, t.OrcWarrior, 2, true);
+            addTroops(arr, t.OrcWarrior, 6, false);
+            addTroops(arr, troop(t, "OrcBerserker", "OrcYoung"), 4, false);
+            addTroops(arr, t.OrcYoung, 5, false);
+        } else if (name == "Goblin24") {
+            addTroops(arr, troop(t, "GoblinOverseer", "GoblinAmbusher"), 1, true);
+            addTroops(arr, t.GoblinShaman, 1, true);
+            addTroops(arr, t.GoblinSkirmisher, 4, true);
+            addTroops(arr, t.GoblinSkirmisher, 7, false);
+            addTroops(arr, t.GoblinAmbusher, 3, true);
+            addTroops(arr, t.GoblinAmbusher, 6, false);
+            addTroops(arr, troop(t, "GoblinWolfrider", "GoblinSkirmisher"), 2, false);
         }
         return arr;
     }
@@ -1038,10 +1076,12 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             });
         }
 
-        // Immediately terminate tactical combat cleanly to advance to next seed!
-        foreach (a in clone ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Enemy)) {
-            if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap())
-                a.kill(null, null, ::Const.FatalityType.None, true);
+        // Immediately terminate tactical combat cleanly (multi-pass for Goblin Wolfrider dismounted riders!)
+        for (local pass = 0; pass < 3; ++pass) {
+            foreach (a in clone ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Enemy)) {
+                if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap())
+                    a.kill(null, null, ::Const.FatalityType.None, true);
+            }
         }
     }
 
@@ -1105,11 +1145,22 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             } catch (e) {}
 
             local props = worldState.getLocalCombatProperties(worldState.getPlayer().getPos());
-            props.CombatID = "Snap_Champ_" + spec.Seed;
+            props.CombatID = "Snap_" + spec.Kind + "_" + spec.Camp + "_" + spec.Seed;
             props.IsAutoAssigningBases = false;
-            props.IsAttackingLocation = false;
-            props.LocationTemplate = null;
             props.TerrainTemplate = spec.Terrain;
+            if ("Loc" in spec && spec.Loc != null && spec.Loc != "") {
+                props.IsAttackingLocation = true;
+                props.LocationTemplate = clone ::Const.Tactical.LocationTemplate;
+                props.LocationTemplate.Template[0] = spec.Loc;
+                props.LocationTemplate.Fortification = ("Fort" in spec && spec.Fort == "palisade")
+                    ? ::Const.Tactical.FortificationType.Palisade
+                    : ::Const.Tactical.FortificationType.None;
+                props.LocationTemplate.CutDownTrees = true;
+                props.LocationTemplate.OwnedByFaction = ::Const.Faction.Enemy;
+            } else {
+                props.IsAttackingLocation = false;
+                props.LocationTemplate = null;
+            }
             props.Entities = [];
             ::Math.seedRandom(H.ActiveSeed);
             foreach (item in campTroops(spec.Camp)) {
@@ -1218,6 +1269,11 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             local active = ::Tactical.TurnSequenceBar.getActiveEntity();
             if (!H.Dumped && active != null) {
                 performMirrorSetupAndDump();
+            } else if (H.Dumped) {
+                foreach (a in clone ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Enemy)) {
+                    if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap())
+                        a.kill(null, null, ::Const.FatalityType.None, true);
+                }
             }
         };
         q.onFinish = @(__original) function() {
@@ -1328,10 +1384,36 @@ def _run_chunk(queue_sq_str, save_stem):
     return parse_snapshots_from_log(LOG_PATH.read_text("utf-8", errors="replace"))
 
 
-def export_snapshots(seeds, champ_save="AI_7_Champion", scourge_save="AI      _7            ", out_file=None):
+def _camp_terrain_spec(camp: str, idx: int):
+    if camp in ("Noble20", "Orc18"):
+        terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
+        lbl = "plains" if (idx % 2 == 1) else "hills"
+        return terr, "", "", lbl
+    if camp == "Goblin24":
+        # Rotate plains / mountain_camp / hills / mountain_camp so both Holdout (1,2) and Train (3,4) test open + Palisade!
+        m = ((idx - 1) % 4) + 1
+        if m == 1:
+            return "tactical.plains", "", "", "plains"
+        if m == 3:
+            return "tactical.hills", "", "", "hills"
+        return "tactical.mountain", "tactical.goblin_camp", "palisade", "mountain_camp"
+    return "tactical.plains", "", "", "plains"
+
+
+def export_snapshots(
+    seeds,
+    champ_save="AI_7_Champion",
+    scourge_save="AI      _7            ",
+    out_file=None,
+    camps=None,
+    include_mirror=True,
+    merge_base=None,
+):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if out_file is None:
         out_file = OUT_DIR / "snapshots_v1.json"
+    if camps is None:
+        camps = ["Noble20"]
 
     save_hashes_before = hash_saves()
     orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
@@ -1343,31 +1425,40 @@ def export_snapshots(seeds, champ_save="AI_7_Champion", scourge_save="AI      _7
     time.sleep(1.0)
 
     champ_items = []
-    for idx, s in enumerate(seeds, 1):
-        champ_items.append(
-            f'{{ Kind = "mirror", Camp = "Noble20", Trial = {idx}, Seed = {int(s)}, '
-            f'Terrain = "tactical.plains", TerrainLabel = "plains" }}'
-        )
-    for idx, s in enumerate(seeds, 1):
-        terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
-        lbl = "plains" if (idx % 2 == 1) else "hills"
-        champ_items.append(
-            f'{{ Kind = "champ", Camp = "Noble20", Trial = {idx}, Seed = {int(s)}, '
-            f'Terrain = "{terr}", TerrainLabel = "{lbl}" }}'
-        )
+    if include_mirror and "Noble20" in camps:
+        for idx, s in enumerate(seeds, 1):
+            champ_items.append(
+                f'{{ Kind = "mirror", Camp = "Noble20", Trial = {idx}, Seed = {int(s)}, '
+                f'Terrain = "tactical.plains", TerrainLabel = "plains" }}'
+            )
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            champ_items.append(
+                f'{{ Kind = "champ", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, '
+                f'Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
 
     scourge_items = []
-    for idx, s in enumerate(seeds, 1):
-        terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
-        lbl = "plains" if (idx % 2 == 1) else "hills"
-        scourge_items.append(
-            f'{{ Kind = "scourge", Camp = "Noble20", Trial = {idx}, Seed = {int(s)}, '
-            f'Terrain = "{terr}", TerrainLabel = "{lbl}" }}'
-        )
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            scourge_items.append(
+                f'{{ Kind = "scourge", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, '
+                f'Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
 
     snapshots = {}
     syncs = []
     errors = []
+    if merge_base is not None and pathlib.Path(merge_base).exists():
+        base_json = json.loads(pathlib.Path(merge_base).read_text("utf-8"))
+        snapshots.update(base_json.get("snapshots", {}))
+        syncs.extend(base_json.get("sync_audits", []))
     try:
         patched_cfg = patch_config_low_res(orig_cfg)
         if patched_cfg is not None:
@@ -1435,11 +1526,26 @@ def export_snapshots(seeds, champ_save="AI_7_Champion", scourge_save="AI      _7
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
+    ap.add_argument("--camps", default="Noble20")
+    ap.add_argument("--no-mirror", action="store_true")
+    ap.add_argument("--merge-base", default="")
+    ap.add_argument("--out", default="")
     ap.add_argument("--champ-save", default="AI_7_Champion")
     ap.add_argument("--scourge-save", default="AI      _7            ")
     args = ap.parse_args()
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
-    export_snapshots(seeds, champ_save=args.champ_save, scourge_save=args.scourge_save)
+    camps = [x.strip() for x in args.camps.split(",") if x.strip()]
+    out_f = pathlib.Path(args.out) if args.out else None
+    merge_b = pathlib.Path(args.merge_base) if args.merge_base else None
+    export_snapshots(
+        seeds,
+        champ_save=args.champ_save,
+        scourge_save=args.scourge_save,
+        out_file=out_f,
+        camps=camps,
+        include_mirror=(not args.no_mirror),
+        merge_base=merge_b,
+    )
 
 
 if __name__ == "__main__":

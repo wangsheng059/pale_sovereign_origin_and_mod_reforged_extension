@@ -161,19 +161,27 @@ local function summon(c, s, t) {
             //   reliably chaining Possess (3 AP) -> Infusion (3 AP) for an immediate R2-R4 16-AP Lich King!
             // Gen 46: Prioritize zombie summons first (+18) to build melee pressure while holding the last skeleton (+17) for arrow cover.
             local bonus = s.getID() == "actives.pale_summon_zombie" ? 18.0 : 17.0;
-            if (freeLeft && rnd == 2 && !crisis.AnyCrisis) {
+            if (freeLeft && (rnd == 2 || rnd == 3) && !crisis.AnyCrisis) {
                 local curAP = c.Actor.getActionPoints();
-                if (curAP <= 5)
+                if (rnd == 2 && curAP <= 5)
                     return ::Math.minf(value + 5.0, 11.5);
                 local pet = S.mainPet();
                 if (pet != null && !c.Actor.getSkills().hasSkill("actives.bgp_corpse_explosion")) {
                     local pSk = c.Actor.getSkills().getSkillByID("actives.possess_undead");
                     local iSk = c.Actor.getSkills().getSkillByID("actives.bgp_necro_infusion");
+                    local rSk = c.Actor.getSkills().getSkillByID("actives.bgp_necro_flesh_reforge");
                     local sumAP = s.getActionPointCost();
                     local canP = pSk != null && !pSk.isHidden() && pSk.isUsable() && pSk.isAffordable()
                         && !c.Actor.getSkills().hasSkill("effects.possessing_undead");
-                    local canI = iSk != null && !iSk.isHidden() && iSk.isUsable() && iSk.isAffordable();
-                    if (canP || canI) {
+                    local canI = rnd == 2 && iSk != null && !iSk.isHidden() && iSk.isUsable() && iSk.isAffordable();
+                    local canR = rnd == 3 && rSk != null && !rSk.isHidden() && rSk.isUsable() && rSk.isAffordable();
+                    if (canP || canI || canR) {
+                        local aliveUd = 0;
+                        foreach (at2 in c.Allies) {
+                            local u2 = at2.getEntity();
+                            if (u2 != null && u2.getFaction() == ::Const.Faction.PlayerAnimals && u2.getFlags().has("undead"))
+                                ++aliveUd;
+                        }
                         foreach (at in c.Allies) {
                             local u = at.getEntity();
                             if (!S.isDeployed(pet, u)) continue;
@@ -182,7 +190,16 @@ local function summon(c, s, t) {
                                 && iSk.m.BGPAutoInfuseTargets != null && (u.getID() in iSk.m.BGPAutoInfuseTargets);
                             local needI = canI && !u.getSkills().hasSkill("effects.bgp_necro_infusion")
                                 && !infUsed && c.Origin.getDistanceTo(at) <= iSk.getMaxRange();
-                            local needAP = (needP ? pSk.getActionPointCost() : 0) + (needI ? iSk.getActionPointCost() : 0);
+                            local needR = false;
+                            if (canR && aliveUd >= 4 && !u.getSkills().hasSkill("effects.bgp_graft_bone")
+                                && c.Origin.getDistanceTo(at) <= rSk.getMaxRange()) {
+                                local gTile = ::BGP.Champion.findGraftTile(at);
+                                if (gTile != null && !::BGP.Necro.isGuardCorpse(::BGP.Necro.getCorpse(gTile)))
+                                    needR = true;
+                            }
+                            local needAP = ::Math.min(6, (needP ? pSk.getActionPointCost() : 0)
+                                + (needI ? iSk.getActionPointCost() : 0)
+                                + (needR ? rSk.getActionPointCost() : 0));
                             if (needAP > 0 && curAP >= needAP && (curAP - sumAP) < needAP)
                                 return ::Math.minf(value + 5.0, 11.5);
                             break;

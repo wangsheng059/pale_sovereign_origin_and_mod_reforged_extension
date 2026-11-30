@@ -120,6 +120,13 @@ S.undeadTargetPriority <- function( _actor, _target, _champion )
             priority += (0.55 - hpPct) * 0.95;
         if (_target.getArmorMax(::Const.BodyPart.Body) > 30 && _target.getArmor(::Const.BodyPart.Body) <= 10)
             priority += 0.25;
+        // Gen 61 (`g61_oath_r23_tempo`): Champion Lich without Bone Armor prioritizes finishing adjacent wounded non-ghost foes to spawn its own graft corpse!
+        if (_champion && chief != null && !::MSU.isNull(chief) && !chief.getSkills().hasSkill("actives.bgp_corpse_explosion")
+            && !_actor.getSkills().hasSkill("effects.bgp_graft_bone"))
+        {
+            if (hpPct <= 0.48 && !_target.getFlags().has("ghost") && _actor.getTile().getDistanceTo(tile) <= 1)
+                priority += 0.35;
+        }
         return priority;
     }
 
@@ -245,17 +252,25 @@ S.planChampionEngagement <- function( _behavior, _actor )
 
     local best = null;
     local bestValue = 0.0;
+    local candPlans = [];
     local routes = {};
     local smart = ::Autopilot.conf("bgpSmartFrontline");
     local isChamp = this.isChampionAI(_actor);
-    // Champion uses conservative edge-tanking; disposable summons dive deeper to pin enemies.
-    local maxZones = smart ? (isChamp ? 1 : 3) : 1;
     local master = ::BGP.Necro.getMaster(_actor);
     if (master == null || ::MSU.isNull(master)) master = this.chief();
-    local masterTile = (master != null && !::MSU.isNull(master) && master.isAlive() && master.isPlacedOnMap()) ? master.getTile() : null;
+    local isEternalChamp = isChamp && master != null && !::MSU.isNull(master) && !master.getSkills().hasSkill("actives.bgp_corpse_explosion");
+    local isSpikedEternal = smart && isEternalChamp
+        && _actor.getSkills().hasSkill("effects.possessed_undead")
+        && _actor.getSkills().hasSkill("effects.bgp_necro_infusion");
+    // Gen 61 Oath differentiation: Champion's 16-AP Eternal-Guard Lich unlocks 2-ZoC / 3-tile assault when Possessed+Infused,
+    // while Scourge's mortal 9-AP Coffin Pet stays conservative (`maxZones = 1, maxStepTiles = 2`), and disposable summons dive up to 3 ZoC.
+    local maxZones = smart ? (isChamp ? (isSpikedEternal ? 2 : 1) : 3) : 1;
+    local maxStepTiles = isSpikedEternal ? ::Math.min(3, ::Math.max(2, (ap / 2).tointeger())) : 2;
+    local masterTile = (master != null && !::MSU.isNull(master) && master.isPlacedOnMap() && master.isAlive()) ? master.getTile() : null;
     local guard = masterTile != null
         && (smart ? masterTile.hasZoneOfControlOtherThan(master.getAlliedFactions())
                   : (master.getHitpointsPct() <= 0.5 && origin.getDistanceTo(masterTile) <= 3 && masterTile.hasZoneOfControlOtherThan(master.getAlliedFactions())));
+    local skillAP = ::Math.max(1, skill.getActionPointCost());
     foreach (opponent in _behavior.getAgent().getKnownOpponents())
     {
         if (::MSU.isNull(opponent.Actor))
@@ -265,7 +280,7 @@ S.planChampionEngagement <- function( _behavior, _actor )
             || enemy.isAlliedWith(_actor) || enemy.getMoraleState() == ::Const.MoraleState.Fleeing)
             continue;
         local target = enemy.getTile();
-        if (!target.IsVisibleForEntity || enemy.isHiddenToPlayer() || origin.getDistanceTo(target) > maxRange + 2
+        if (!target.IsVisibleForEntity || enemy.isHiddenToPlayer() || origin.getDistanceTo(target) > maxRange + maxStepTiles
             || skill.getHitchance(enemy) < (smart && !isChamp ? 25 : 35))
             continue;
 
@@ -278,7 +293,7 @@ S.planChampionEngagement <- function( _behavior, _actor )
 
         foreach (tile in _behavior.queryDestinationsInRange(target, minRange, maxRange, height))
         {
-            if (!tile.IsEmpty || origin.getDistanceTo(tile) > 2 || !skill.isUsableOn(target, tile))
+            if (!tile.IsEmpty || origin.getDistanceTo(tile) > maxStepTiles || !skill.isUsableOn(target, tile))
                 continue;
             if (!(tile.ID in routes))
             {
@@ -286,8 +301,8 @@ S.planChampionEngagement <- function( _behavior, _actor )
                 if (this.isSafeChampionStep(_behavior, _actor, tile, origin, maxZones) && nav.findPath(origin, tile, settings, 0))
                 {
                     local path = nav.getCostForPath(_actor, settings, ap, fatigue);
-                    if (path.IsComplete && path.End.ID == tile.ID && path.Tiles <= 2
-                        && (path.Tiles <= 1 || this.isSafeChampionStep(_behavior, _actor, path.First, origin, 0)))
+                    if (path.IsComplete && path.End.ID == tile.ID && path.Tiles <= maxStepTiles
+                        && (path.Tiles <= 1 || this.isSafeChampionStep(_behavior, _actor, path.First, origin, isSpikedEternal ? 1 : 0)))
                         cost = path.ActionPointsRequired;
                 }
                 routes[tile.ID] <- cost;
@@ -308,12 +323,59 @@ S.planChampionEngagement <- function( _behavior, _actor )
             }
             if (guard && masterTile != null && tile.getDistanceTo(masterTile) > origin.getDistanceTo(masterTile))
                 candidate *= 0.55;
+            local swingsLeft = ::Math.max(0, (ap - routes[tile.ID]) / skillAP);
+            if (isChamp && smart)
+                candPlans.push({ Tile = tile, Actor = enemy, Score = candidate, Swings = swingsLeft });
             if (candidate > bestValue)
             {
                 bestValue = candidate;
                 best = { Tile = tile, Actor = enemy };
             }
         }
+    }
+    if (isChamp && smart && candPlans.len() >= 2 && ::Autopilot.conf("bgpMicroRollout"))
+    {
+        try
+        {
+            if ("BGP" in ::getroottable() && "Autopilot" in ::BGP && "Frontline" in ::BGP.Autopilot
+                && "evaluateMicroRollout" in ::BGP.Autopilot.Frontline)
+            {
+                candPlans.sort(@(a, b) b.Score <=> a.Score);
+                local topSw = candPlans[0].Swings;
+                local top4 = [];
+                foreach (cp in candPlans)
+                {
+                    if (top4.len() >= 4) break;
+                    if (cp.Score >= candPlans[0].Score * 0.78 && (topSw == 0 || cp.Swings >= 1))
+                        top4.push(cp);
+                }
+                if (top4.len() >= 2)
+                {
+                    local F = ::BGP.Autopilot.Frontline;
+                    local evs = [];
+                    local sumEV = 0.0;
+                    foreach (cp in top4)
+                    {
+                        local ev = F.evaluateMicroRollout(_actor, cp.Tile, cp.Actor, skill, ::Math.min(2, cp.Swings));
+                        evs.push(ev);
+                        sumEV += ev;
+                    }
+                    local meanEV = sumEV / top4.len().tofloat();
+                    local bestTot = -99999.0;
+                    for (local i = 0; i < top4.len(); ++i)
+                    {
+                        local roDelta = evs[i] - meanEV;
+                        local tot = top4[i].Score * (1.0 + ::Math.maxf(-0.12, ::Math.minf(0.15, roDelta * 0.0085)));
+                        if (tot > bestTot)
+                        {
+                            bestTot = tot;
+                            best = { Tile = top4[i].Tile, Actor = top4[i].Actor };
+                        }
+                    }
+                }
+            }
+        }
+        catch (_e) {}
     }
     return best;
 };
@@ -409,8 +471,14 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
                 if (opp.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                 if (dest.getDistanceTo(opp.getTile()) == 2) ++dist2Enemies;
             }
-            if ((destZones >= 3 && adjAllies == 0)
-                || (dist >= 3 && (destZones >= 2 || (destZones >= 1 && adjAllies <= 1 && dist2Enemies >= 2))))
+            local masterE = ::BGP.Necro.getMaster(_entity);
+            if (masterE == null || ::MSU.isNull(masterE)) masterE = S.chief();
+            local isSpikedEternalE = masterE != null && !::MSU.isNull(masterE) && !masterE.getSkills().hasSkill("actives.bgp_corpse_explosion")
+                && _entity.getSkills().hasSkill("effects.possessed_undead") && _entity.getSkills().hasSkill("effects.bgp_necro_infusion");
+            local dist3Blocked = isSpikedEternalE
+                ? (destZones >= 3 || (destZones >= 2 && adjAllies == 0) || (destZones >= 1 && adjAllies == 0 && dist2Enemies >= 3))
+                : (destZones >= 2 || (destZones >= 1 && adjAllies <= 1 && dist2Enemies >= 2));
+            if ((destZones >= 3 && adjAllies == 0) || (dist >= 3 && dist3Blocked))
             {
                 this.m.TargetTile = null;
                 this.m.TargetActor = null;

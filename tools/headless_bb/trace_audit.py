@@ -1,0 +1,649 @@
+"""Round 1-4 First-Step Action-Trace Replay Audit (`trace_audit.py`).
+
+Synchronizes `HeadlessBattle` to each live decision state recorded by `--trace-actions`
+in `ai_mirror_bench.py` and `ai_bench_runner.py` across the 3 representative `seed=101`
+battles (`Mirror`, `Champion`, `Scourge`), evaluates `CrownJewelsAutopilotPolicy.step_turn`,
+and reports exact Preferred Action Agreement (target >= 88%) plus per-mismatch diagnostics.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+from collections import defaultdict
+from typing import Dict, List, Optional, Set, Tuple
+
+THIS_DIR = pathlib.Path(__file__).resolve().parent
+MOD_SRC_DIR = THIS_DIR.parent.parent
+ROOT_DIR = MOD_SRC_DIR.parent
+BENCH_TOOLS_DIR = ROOT_DIR / "claude_project" / "ai_bench_tools"
+if str(MOD_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(MOD_SRC_DIR))
+
+from tools.headless_bb.ai_policies import (  # noqa: E402
+    DEFAULT_CROWN_PARAMS,
+    CrownJewelsAutopilotPolicy,
+)
+from tools.headless_bb.engine import HeadlessBattle  # noqa: E402
+
+SNAP_FILE = THIS_DIR / "data" / "snapshots_v1.json"
+BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
+
+PRIMARY_MELEE_SKILLS = {
+    "actives.slash",
+    "actives.chop",
+    "actives.cleave",
+    "actives.smite",
+    "actives.bash",
+    "actives.thrust",
+    "actives.stab",
+    "actives.impale",
+    "actives.strike",
+    "actives.prong",
+    "actives.cudgel",
+    "actives.bludgeon",
+    "actives.hack",
+    "actives.ruin",
+    "actives.Hail",
+    "actives.hammer",
+    "actives.flail",
+    "actives.overhead_strike",
+    "actives.split_man",
+    "actives.pound",
+    "actives.military_pick",
+    "actives.gash",
+    "actives.whip",
+    "actives.rf_voulge_cleave",
+    "actives.batter",
+    "actives.rf_gouge",
+    "actives.rf_pummel",
+    "actives.rf_flail_pole",
+}
+
+BOW_SHOT_SKILLS = {"actives.quick_shot", "actives.aimed_shot"}
+
+
+def normalize_skill_bucket(sid: str, beh: str = "") -> str:
+    b_lo = beh.lower()
+    if sid == "wait" or b_lo.endswith(".wait"):
+        return "wait"
+    if sid == "end":
+        return "end"
+    if sid == "move" or sid.startswith("engage.") or sid in ("Pale.Formation", "BGP_Frontline", "BGP.Frontline"):
+        return "move"
+    if sid in PRIMARY_MELEE_SKILLS or sid == "attack.default":
+        return "melee_attack"
+    if sid in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
+        return "crush_armor"
+    if sid in ("actives.lash", "actives.rf_lash_pole"):
+        return "lash"
+    if sid in ("actives.knock_out", "actives.strike_down"):
+        return "stun_attack"
+    if sid in (
+        "actives.reap",
+        "actives.swing",
+        "actives.shatter",
+        "actives.split",
+        "actives.thresh",
+        "actives.round_swing",
+        "actives.rf_cleaving_swing",
+        "actives.rf_cleaving_split",
+        "actives.split_axe",
+    ):
+        return "melee_aoe"
+    if sid in BOW_SHOT_SKILLS or sid == "attack.bow":
+        return "bow_shot"
+    if sid in ("actives.shoot_bolt", "actives.shoot_stake", "actives.fire_handgonne"):
+        return "shoot_bolt"
+    if sid in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
+        return "throw_attack"
+    if sid in ("actives.reload_bolt", "actives.reload_handgonne"):
+        return "reload"
+    if sid in ("actives.rotation", "actives.rf_dynamic_duo_shuffle", "Pale.ChampionRotation"):
+        return "rotation"
+    if sid in ("actives.bgp_necro_raise", "actives.raise_undead"):
+        return "raise_undead"
+    if sid in ("actives.shieldwall", "actives.spearwall", "actives.riposte", "actives.indomitable"):
+        return sid
+    if sid.startswith("special.rf_") or sid == "actives.rf_follow_up":
+        return "rf_stance"
+    return sid
+
+
+def find_snap_for_kind(snaps: Dict[str, dict], kind: str) -> dict:
+    prefix = f"{kind}_Noble20_s101"
+    for k, v in snaps.items():
+        if k.startswith(prefix):
+            return v
+    raise KeyError(f"No snapshot matching {prefix} in {list(snaps.keys())[:6]}")
+
+
+def parse_units_map(units_str: str) -> Dict[int, List[str]]:
+    out: Dict[int, List[str]] = {}
+    for u_str in units_str.split(";"):
+        if not u_str:
+            continue
+        parts = u_str.split(",")
+        out[int(parts[0])] = parts
+    return out
+
+
+MIRROR_NOBLE20_SLOT_CLS = {
+    0: "rf_footman_heavy", 1: "rf_footman_heavy", 2: "rf_footman_heavy",
+    3: "rf_footman_heavy", 4: "rf_footman_heavy", 5: "rf_footman_heavy",
+    6: "noble_footman",
+    7: "rf_billman_heavy", 8: "rf_billman_heavy", 9: "rf_billman_heavy", 10: "rf_billman_heavy",
+    11: "noble_billman",
+    12: "rf_arbalester_heavy", 13: "rf_arbalester_heavy", 14: "rf_arbalester_heavy",
+    15: "rf_man_at_arms",
+    16: "noble_greatsword",
+    17: "rf_marshal",
+    18: "knight",
+    19: "rf_squire",
+}
+
+
+def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
+    """Build exact 1:1 `bb_id -> snapshot_uid` mapping across a battle's trace records."""
+    hb0 = HeadlessBattle(snap, rng_seed=101)
+    mapping: Dict[int, int] = {}
+    used_uids: Set[int] = set()
+    is_mirror = snap.get("kind") == "mirror"
+
+    # Collect known class names per bb_id from actor turns + unit rows + MirrorSlot table
+    bb_cls: Dict[int, str] = {}
+    first_units = parse_units_map(records[0]["units"]) if records else {}
+    if is_mirror:
+        for bid, parts in first_units.items():
+            sl = int(parts[2])
+            if sl in MIRROR_NOBLE20_SLOT_CLS:
+                bb_cls[bid] = MIRROR_NOBLE20_SLOT_CLS[sl]
+    for rec in records:
+        aid = int(rec["actor_id"])
+        if rec.get("cls"):
+            bb_cls[aid] = rec["cls"]
+        for bid, parts in parse_units_map(rec.get("units", "")).items():
+            if len(parts) > 23 and parts[23]:
+                bb_cls[bid] = parts[23]
+
+    # 1. Exact `(side == 0, slot)` match for non-mirror Player roster brothers (`champ` / `scourge`)
+    if not is_mirror:
+        by_side_slot = {(a.side, a.slot): a.uid for a in hb0.actors if a.side == 0 and a.slot >= 0}
+        for bid, parts in first_units.items():
+            side, slot = int(parts[1]), int(parts[2])
+            fac = int(parts[16]) if len(parts) > 16 else (1 if side == 0 else 3)
+            if side == 0 and fac == 1 and (side, slot) in by_side_slot and by_side_slot[(side, slot)] not in used_uids:
+                uid = by_side_slot[(side, slot)]
+                mapping[bid] = uid
+                used_uids.add(uid)
+
+    # 2. Exact initial `(side, cls, x, y)` match on Record 0
+    by_side_xy: Dict[Tuple[int, int, int], int] = {}
+    for a in hb0.actors:
+        ax, ay = int(hb0.pos_x[a.tile]), int(hb0.pos_y[a.tile])
+        by_side_xy[(a.side, ax, ay)] = a.uid
+    for bid, parts in first_units.items():
+        if bid in mapping:
+            continue
+        side, ux, uy = int(parts[1]), int(parts[3]), int(parts[4])
+        key = (side, ux, uy)
+        if key in by_side_xy and by_side_xy[key] not in used_uids:
+            cand_a = hb0.actors[by_side_xy[key]]
+            c_hint = bb_cls.get(bid, "")
+            if not c_hint or cand_a.cls == c_hint:
+                mapping[bid] = cand_a.uid
+                used_uids.add(cand_a.uid)
+
+    # 3. Match remaining Record-0 baseline units strictly by `(side, cls, hp, b_arm, h_arm)`
+    for bid, parts in first_units.items():
+        if bid in mapping:
+            continue
+        side = int(parts[1])
+        fac = int(parts[16]) if len(parts) > 16 else (1 if side == 0 else 3)
+        if side == 0 and fac == 2:
+            continue  # Dynamically spawned summon/pet
+        hp, b_arm, h_arm = int(parts[5]), int(parts[6]), int(parts[7])
+        c_hint = bb_cls.get(bid, "")
+        best_uid = -1
+        best_dist = 999999
+        for a in hb0.actors:
+            if a.uid in used_uids or a.side != side:
+                continue
+            if c_hint and a.cls != c_hint:
+                continue
+            a_barm = a.body.cond_max if a.body is not None else 0
+            a_harm = a.head.cond_max if a.head is not None else 0
+            d_stat = abs(a.hp_max - hp) * 4 + abs(a_barm - b_arm) + abs(a_harm - h_arm)
+            if d_stat < best_dist:
+                best_dist = d_stat
+                best_uid = a.uid
+        if best_uid < 0:
+            for a in hb0.actors:
+                if a.uid not in used_uids and a.side == side:
+                    best_uid = a.uid
+                    break
+        if best_uid >= 0:
+            mapping[bid] = best_uid
+            used_uids.add(best_uid)
+
+    return mapping
+
+
+def infer_ground_truth_action(
+    rec: dict,
+    next_rec: Optional[dict],
+    actor_main_kind: str,
+) -> Tuple[str, int, int]:
+    """Infer exact ground-truth first action bucket and destination `(rx, ry)` from `rec` + `next_rec`."""
+    sid = rec["skill_id"]
+    beh = rec.get("beh", "")
+    aid = int(rec["actor_id"])
+    fx, fy = int(rec["from_x"]), int(rec["from_y"])
+    dx, dy = int(rec["dest_x"]), int(rec["dest_y"])
+
+    same_round_next = next_rec is not None and next_rec.get("round") == rec.get("round")
+    next_u_map = parse_units_map(next_rec["units"]) if same_round_next and next_rec is not None else {}
+    next_tq = [int(x) for x in next_rec.get("tq", "").split(",") if x and x != "none"] if same_round_next and next_rec is not None else []
+
+    if beh == "Idle":
+        if same_round_next and aid in next_tq:
+            return "wait", fx, fy
+        return "end", fx, fy
+
+    if beh in ("Engage.Melee", "Engage.Ranged", "BGP.Frontline", "Pale.Formation", "RF.CoverAlly"):
+        if sid == "wait":
+            return "wait", fx, fy
+        if beh == "BGP.Frontline" and sid.startswith("actives."):
+            return normalize_skill_bucket(sid, beh), dx, dy
+        if same_round_next and aid in next_u_map:
+            np = next_u_map[aid]
+            nx, ny, nap, ntd = int(np[3]), int(np[4]), int(np[8]), int(np[12])
+            if nx == fx and ny == fy and ntd == 0 and aid in next_tq:
+                # `WaitBeforeMoving` inside Engage.Melee / Engage.Ranged!
+                return "wait", fx, fy
+            if nx == fx and ny == fy and ntd == 1 and nap == int(parse_units_map(rec["units"])[aid][8]):
+                return "end", fx, fy
+            if nx != fx or ny != fy:
+                return "move", nx, ny
+        return "move", dx, dy
+
+    if beh == "Attack.Bow":
+        if actor_main_kind == "xbow":
+            return "shoot_bolt", dx, dy
+        if actor_main_kind == "throw":
+            return "throw_attack", dx, dy
+        return "bow_shot", dx, dy
+
+    if beh == "AP.StepNHit":
+        # Composite 1-tile step + strike: check next_u_map for step destination if available
+        return "step_n_hit", dx, dy
+
+    return normalize_skill_bucket(sid, beh), dx, dy
+
+
+def sync_and_eval_record(
+    snap: dict,
+    rec: dict,
+    next_rec: Optional[dict],
+    policy: CrownJewelsAutopilotPolicy,
+    persistent_map: Dict[int, int],
+    waited_ids: Set[int],
+    seen_form_zombies: Set[int],
+    seen_form_skels: Set[int],
+) -> Tuple[bool, str, str, str]:
+    """Reconstruct exact live board state from `rec` onto `HeadlessBattle` and evaluate 1 decision."""
+    hb = HeadlessBattle(snap, rng_seed=101)
+    hb.round = int(rec["round"])
+    hb.company_contact = rec.get("contact", "0") == "1"
+
+    hb.occ_actor.fill(-1)
+    for a in hb.actors:
+        a.alive = False
+
+    used_uids: Set[int] = set()
+    bb_id_to_uid: Dict[int, int] = {}
+
+    raw_units = [u for u in rec.get("units", "").split(";") if u]
+    for u_str in raw_units:
+        parts = u_str.split(",")
+        bb_id = int(parts[0])
+        side = int(parts[1])
+        ux, uy = int(parts[3]), int(parts[4])
+        hp = int(parts[5])
+        b_arm = int(parts[6])
+        h_arm = int(parts[7])
+        ap = int(parts[8])
+        fat = int(parts[9])
+        morale = int(parts[10])
+        w_spent = (int(parts[11]) == 1) or (bb_id in waited_ids)
+        t_done = int(parts[12]) == 1
+        has_sw = int(parts[13]) == 1
+        has_ta = int(parts[14]) == 1
+        is_loaded = int(parts[15]) == 1
+
+        fac = int(parts[16]) if len(parts) > 16 else (1 if side == 0 else 3)
+        is_lich = (int(parts[17]) == 1) if len(parts) > 17 else False
+        is_form_sum = (int(parts[18]) == 1) if len(parts) > 18 else False
+        poss_t = int(parts[19]) if len(parts) > 19 else 0
+        inf_t = int(parts[20]) if len(parts) > 20 else 0
+        prey_t = int(parts[21]) if len(parts) > 21 else 0
+        curse_t = int(parts[22]) if len(parts) > 22 else 0
+        u_cls = parts[23] if len(parts) > 23 else ""
+        has_bone = (int(parts[24]) == 1) if len(parts) > 24 else False
+        has_tendon = (int(parts[25]) == 1) if len(parts) > 25 else False
+
+        if is_form_sum:
+            if "skeleton" in u_cls:
+                seen_form_skels.add(bb_id)
+            else:
+                seen_form_zombies.add(bb_id)
+
+        if not (0 <= ux < hb.width and 0 <= uy < hb.height):
+            continue
+        t_idx = int(hb.grid_lookup[ux, uy])
+        if t_idx < 0:
+            continue
+
+        uid = -1
+        if bb_id in persistent_map and persistent_map[bb_id] not in used_uids:
+            uid = persistent_map[bb_id]
+        elif side == 0 and fac == 2:
+            if is_lich:
+                tmpl, is_rc = "lich", False
+            elif "skeleton" in u_cls:
+                tmpl, is_rc = "skeleton", False
+            elif "wolf" in u_cls or "hound" in u_cls or "dog" in u_cls:
+                tmpl, is_rc = ("dreadwolf" if ("dire" in u_cls or "dread" in u_cls) else "warhound"), False
+            else:
+                tmpl, is_rc = "zombie", (not is_form_sum)
+            spawned = hb.spawn_unit_from_template(tmpl, t_idx, is_raised_corpse=is_rc)
+            if spawned is not None:
+                uid = spawned.uid
+                spawned.orig_id = bb_id
+                spawned.is_formation_summon = is_form_sum
+        else:
+            for a in hb.actors:
+                if a.uid not in used_uids and a.side == side and (not u_cls or a.cls == u_cls):
+                    uid = a.uid
+                    break
+
+        if uid < 0:
+            continue
+
+        used_uids.add(uid)
+        bb_id_to_uid[bb_id] = uid
+        act = hb.actors[uid]
+        act.alive = True
+        act.tile = t_idx
+        hb.occ_actor[t_idx] = uid
+        act.hp = max(1, hp)
+        act.hp_max = max(act.hp, act.hp_max)
+        if act.body is not None:
+            act.body.cond = b_arm
+            act.body.cond_max = max(act.body.cond_max, b_arm)
+        if act.head is not None:
+            act.head.cond = h_arm
+            act.head.cond_max = max(act.head.cond_max, h_arm)
+        act.ap = ap
+        act.fat = fat
+        act.morale = morale
+        act.wait_spent = w_spent
+        act.is_turn_done = t_done
+        if has_sw:
+            act.effects.add("effects.shieldwall")
+        else:
+            act.effects.discard("effects.shieldwall")
+        if has_ta:
+            act.effects.add("effects.rf_take_aim")
+        else:
+            act.effects.discard("effects.rf_take_aim")
+        if act.main is not None and (act.main.is_xbow or act.main.is_firearm):
+            act.main.is_loaded = is_loaded
+        act.possessed_turns = poss_t
+        act.infusion_turns = inf_t
+        act.prey_turns = prey_t
+        act.curse_turns = curse_t
+        if has_bone:
+            act.effects.add("effects.bgp_graft_bone")
+        if has_tendon:
+            act.effects.add("effects.bgp_graft_tendon")
+            act.graft_tendon = True
+        if act.is_lich:
+            hb.lich_deployed = True
+            hb.lich_uid = uid
+            if "isChief" not in act.flags:
+                for c in hb.actors:
+                    if c.alive and "isChief" in c.flags:
+                        c.skills.pop("actives.unleash_companion", None)
+
+    # Reconstruct exact free summon charges left (since subclass `in` returned 0 in Squirrel)
+    if hb.oath in (1, 2):
+        hb.zombie_free_left = max(0, 2 - len(seen_form_zombies))
+        hb.skel_free_left = max(0, 1 - len(seen_form_skels))
+        hb.summon_charges_left = hb.zombie_free_left + hb.skel_free_left
+
+    # Restore corpses if recorded
+    hb.corpse_actor.fill(-1)
+    hb.corpse_used.fill(0)
+    raw_corpses = [c for c in rec.get("corpses", "").split(";") if c and c != "none"]
+    for c_str in raw_corpses:
+        cp = c_str.split(",")
+        cx, cy = int(cp[0]), int(cp[1])
+        chp = int(cp[2]) if len(cp) > 2 else 95
+        carm = int(cp[3]) if len(cp) > 3 else 80
+        cgrd = int(cp[4]) if len(cp) > 4 else 0
+        if 0 <= cx < hb.width and 0 <= cy < hb.height:
+            ct = int(hb.grid_lookup[cx, cy])
+            if ct >= 0:
+                hb.corpse_actor[ct] = -2
+                hb.corpse_used[ct] = 0
+                hb.corpse_max_hp[ct] = chp
+                hb.corpse_armor[ct] = carm
+                hb.corpse_is_guard[ct] = cgrd
+
+    # Reconstruct TurnSequenceBar `CurrentEntities`
+    hb.turn_queue.clear()
+    tq_str = rec.get("tq", "none")
+    if tq_str and tq_str != "none":
+        for qid_s in tq_str.split(","):
+            qid = int(qid_s)
+            if qid in bb_id_to_uid:
+                hb.turn_queue.append(bb_id_to_uid[qid])
+
+    hb._sync_actor_arrays()
+    hb.refresh_auras()
+
+    actor_bb_id = int(rec["actor_id"])
+    if actor_bb_id not in bb_id_to_uid:
+        return True, "SKIP", "SKIP", "actor_not_mapped"
+    actor = hb.actors[bb_id_to_uid[actor_bb_id]]
+
+    init_ap = actor.ap
+    init_ws = actor.wait_spent
+    main_kind = "melee"
+    if actor.main is not None:
+        if actor.main.is_xbow or actor.main.is_firearm:
+            main_kind = "xbow"
+        elif actor.main.is_throw:
+            main_kind = "throw"
+        elif actor.main.is_ranged:
+            main_kind = "bow"
+
+    real_bkt, rx, ry = infer_ground_truth_action(rec, next_rec, main_kind)
+    # Skip trivial 0/1-AP end-of-turn slices or Reforged passive stance toggles (`rf_bodyguard`) that cost 0 AP
+    if real_bkt == "rf_stance" or (real_bkt == "end" and init_ap <= 1):
+        return True, "SKIP", "SKIP", "trivial_slice"
+
+    hb.trace_actions = True
+    hb.action_trace.clear()
+    res = policy.step_turn(hb, actor)
+    loops = 0
+    while res is True and not hb.action_trace and loops < 4 and actor.alive and actor.ap >= 2:
+        loops += 1
+        res = policy.step_turn(hb, actor)
+
+    r_dest = int(hb.grid_lookup[rx, ry]) if (0 <= rx < hb.width and 0 <= ry < hb.height) else -1
+
+    if res == "WAIT":
+        sim_bkt = "wait"
+        s_dest = actor.tile
+    elif hb.action_trace:
+        tr0 = hb.action_trace[0]
+        sim_bkt = normalize_skill_bucket(tr0["skill_id"] if tr0["kind"] != "move" else "move")
+        sx, sy = tr0["dest_x"], tr0["dest_y"]
+        s_dest = int(hb.grid_lookup[sx, sy]) if (0 <= sx < hb.width and 0 <= sy < hb.height) else -1
+    elif res == "END" or not res:
+        sim_bkt = "end"
+        s_dest = actor.tile
+    else:
+        sim_bkt = "other"
+        s_dest = actor.tile
+
+    matched = False
+    if real_bkt == "step_n_hit":
+        # Composite step + melee hit: matches if Sim steps (`move`) or attacks toward target (`dist <= 2`)!
+        if sim_bkt in ("move", "melee_attack", "crush_armor", "lash", "stun_attack"):
+            matched = (r_dest < 0 or s_dest < 0) or (hb.tile_dist(r_dest, s_dest) <= 2)
+    elif real_bkt == sim_bkt:
+        if real_bkt in ("actives.unleash_companion", "actives.pale_summon_zombie", "actives.pale_summon_skeleton"):
+            matched = (r_dest < 0 or s_dest < 0) or (hb.tile_dist(r_dest, s_dest) <= 1)
+        elif real_bkt == "move":
+            matched = (r_dest < 0 or s_dest < 0) or (hb.tile_dist(r_dest, s_dest) <= 3)
+        else:
+            matched = True
+    elif {real_bkt, sim_bkt} <= {"melee_attack", "crush_armor", "lash", "stun_attack"}:
+        # Both chose a single-target melee strike on an adjacent/in-range enemy
+        matched = True
+
+    sx_out = int(hb.pos_x[s_dest]) if s_dest >= 0 else -1
+    sy_out = int(hb.pos_y[s_dest]) if s_dest >= 0 else -1
+    real_beh = rec.get("beh", "")
+    detail = (
+        f"R{rec['round']}{'(P2)' if init_ws else '(P1)'} "
+        f"{actor.cls}#s{rec.get('slot','-1')}@({rec['from_x']},{rec['from_y']}) ap={init_ap} "
+        f"| Real={real_bkt}@({rx},{ry})[{real_beh}/{rec['skill_id']}] vs Sim={sim_bkt}@({sx_out},{sy_out})"
+    )
+    return matched, real_bkt, sim_bkt, detail
+
+
+def update_waited_ids_between_records(prev_rec: dict, cur_rec: dict, waited_ids: Set[int]):
+    """Detect all units (allied + enemy) that spent their Wait action between `prev_rec` and `cur_rec`."""
+    if prev_rec.get("round") != cur_rec.get("round"):
+        waited_ids.clear()
+        return
+    prev_tq = [int(x) for x in prev_rec.get("tq", "").split(",") if x and x != "none"]
+    cur_tq = [int(x) for x in cur_rec.get("tq", "").split(",") if x and x != "none"]
+    cur_pos = {bid: idx for idx, bid in enumerate(cur_tq)}
+    # Any unit `u` in `cur_tq` that used to appear BEFORE some other surviving `v` in `prev_tq`,
+    # and now appears AFTER `v` in `cur_tq`, spent its Wait action!
+    common = [bid for bid in prev_tq if bid in cur_pos]
+    for i, u in enumerate(common):
+        for v in common[i + 1:]:
+            if cur_pos[u] > cur_pos[v]:
+                waited_ids.add(u)
+                break
+
+
+def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[str, float]] = None):
+    snaps = json.loads(SNAP_FILE.read_text("utf-8"))["snapshots"]
+    p = dict(DEFAULT_CROWN_PARAMS)
+    if BEST_PARAMS_FILE.exists():
+        p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+    if params_override:
+        p.update(params_override)
+    pol = CrownJewelsAutopilotPolicy(p)
+
+    tot_n = 0
+    tot_ok = 0
+    by_kind: Dict[str, List[bool]] = defaultdict(list)
+    mismatches_log: List[str] = []
+
+    for tf in trace_files:
+        if not tf.exists():
+            print(f"[WARN] Trace file missing: {tf}")
+            continue
+        records = [json.loads(line) for line in tf.read_text("utf-8").splitlines() if line.strip()]
+        if not records:
+            continue
+        kind = records[0]["kind"]
+        snap = find_snap_for_kind(snaps, kind)
+        persistent_map = build_persistent_uid_map(snap, records)
+        waited_ids: Set[int] = set()
+        seen_z: Set[int] = set()
+        seen_s: Set[int] = set()
+
+        for idx, rec in enumerate(records):
+            if idx > 0:
+                update_waited_ids_between_records(records[idx - 1], rec, waited_ids)
+            next_rec = records[idx + 1] if (idx + 1 < len(records)) else None
+            ok, rb, sb, det = sync_and_eval_record(
+                snap, rec, next_rec, pol, persistent_map, waited_ids, seen_z, seen_s
+            )
+            if rb == "SKIP":
+                continue
+            tot_n += 1
+            if ok:
+                tot_ok += 1
+            else:
+                mismatches_log.append(f"  [{kind}] {det}")
+            by_kind[kind].append(ok)
+
+    overall_pct = (tot_ok / max(1, tot_n)) * 100.0
+    print(f"\n=== Round 1-4 First-Step Action-Trace Replay Audit (Total={tot_ok}/{tot_n} = {overall_pct:.1f}%) ===")
+    for k, arr in sorted(by_kind.items()):
+        kp = sum(arr) / max(1, len(arr)) * 100.0
+        print(f"  Gate [{k:<8}]: {sum(arr):3d}/{len(arr):3d} = {kp:5.1f}%")
+    if mismatches_log:
+        print(f"\n--- Top Mismatches ({len(mismatches_log)} total) ---")
+        for m in mismatches_log[:50]:
+            print(m)
+    return overall_pct
+
+
+def capture_traces():
+    py = r"D:\Anaconda3\python.exe"
+    cmds = [
+        [
+            py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_mirror_bench.py"),
+            "--tag", "tr_mirror_s101", "--camps", "Noble20", "--modes", "NEW",
+            "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
+        ],
+        [
+            py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
+            "--tag", "tr_champ_s101", "--save", "AI_7_Champion", "--camps", "Noble20", "--modes", "NEW",
+            "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
+        ],
+        [
+            py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
+            "--tag", "tr_scourge_s101", "--save", "AI      _7            ", "--camps", "Noble20", "--modes", "NEW",
+            "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
+        ],
+    ]
+    for cmd in cmds:
+        print("Running capture:", " ".join(cmd), flush=True)
+        subprocess.run(cmd, check=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--capture", action="store_true", help="Capture fresh Round 1-4 traces on seed=101 from BattleBrothers.exe")
+    ap.add_argument("--no-pale-parity", action="store_true", help="Ablate pale_formation_parity=0.0")
+    args = ap.parse_args()
+
+    if args.capture:
+        capture_traces()
+
+    files = [
+        BENCH_TOOLS_DIR / "trace_tr_mirror_s101.jsonl",
+        BENCH_TOOLS_DIR / "trace_tr_champ_s101.jsonl",
+        BENCH_TOOLS_DIR / "trace_tr_scourge_s101.jsonl",
+    ]
+    ov = {"pale_formation_parity": 0.0} if args.no_pale_parity else None
+    run_replay(files, params_override=ov)
+
+
+if __name__ == "__main__":
+    main()

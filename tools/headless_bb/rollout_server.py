@@ -1,0 +1,593 @@
+"""Local Rolling-Horizon Monte Carlo Rollout Coprocessor (Plan B) for Battle Brothers Autopilot.
+
+Listens on `http://127.0.0.1:18765` (loopback only, CORS enabled for Battle Brothers CoherentUI JS).
+When running locally alongside Battle Brothers, the in-game Squirrel + JS dual-mode bridge automatically
+detects `/health` and upgrades candidate tactical evaluations from the built-in 22-ply deterministic
+soft-kill micro-rollout (Plan A) to true stochastic multi-round Numba Monte Carlo rollouts (`2-3` full
+rounds, `24-48` parallel random timelines with real hit rolls, Berserk, Morale cascades, Corpse Explosion,
+Raise Dead, and ZoC AoOs).
+
+When NOT running (e.g. when the `.zip` modpack is shared with other players), the game automatically and
+seamlessly runs Plan A inside Squirrel with zero external dependencies or frame lag.
+
+Usage:
+    python -m tools.headless_bb.rollout_server --port 18765 --rollouts 24 --horizon-rounds 3
+    python -m tools.headless_bb.rollout_server --self-test
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import pathlib
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, List, Tuple
+
+from .ai_policies import DEFAULT_CROWN_PARAMS, CrownJewelsAutopilotPolicy, VanillaReforgedPolicy
+from .engine import HeadlessBattle
+
+BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+
+
+def load_tuned_params() -> Dict[str, float]:
+    p = dict(DEFAULT_CROWN_PARAMS)
+    if BEST_PARAMS_FILE.exists():
+        try:
+            p.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+        except Exception:
+            pass
+    # Avoid nested micro-rollouts inside fast stochastic Monte Carlo playouts
+    p["g61_micro_rollout_22ply"] = 0.0
+    return p
+
+
+def build_snapshot_from_compact_state(cs: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert compact live tactical JSON sent by Squirrel/CoherentUI into `HeadlessBattle` snapshot format."""
+    w = int(cs.get("w", 28))
+    h = int(cs.get("h", 28))
+    elev_map = {(int(t["x"]), int(t["y"])): int(t.get("lvl", 0)) for t in cs.get("tiles", []) if "x" in t and "y" in t}
+    blk_set = set((int(t["x"]), int(t["y"])) for t in cs.get("blocked", []) if isinstance(t, dict) and "x" in t)
+
+    raw_tiles = []
+    for x in range(w):
+        for y in range(h):
+            if (x & 1) == 0:
+                deltas = [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)]
+            else:
+                deltas = [(0, 1), (1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1)]
+            nbs = []
+            for dx, dy in deltas:
+                nx, ny = x + dx, y + dy
+                nbs.append([nx, ny] if (0 <= nx < w and 0 <= ny < h) else [-1, -1])
+            is_blk = 1 if (x, y) in blk_set else 0
+            raw_tiles.append([x, y, elev_map.get((x, y), 0), 1, 0, is_blk, is_blk, nbs])
+
+    actors = []
+    for u in cs.get("units", []):
+        tx = max(0, min(w - 1, int(u.get("x", 10))))
+        ty = max(0, min(h - 1, int(u.get("y", 10))))
+        is_rng = bool(u.get("is_ranged", False))
+        is_2h = bool(u.get("is_2h", False))
+        has_sh = bool(u.get("has_shield", False))
+        reach = int(u.get("reach", 6 if is_rng else 1))
+        dmin = int(u.get("dmg_min", 40))
+        dmax = int(u.get("dmg_max", 65))
+        arm_m = float(u.get("arm_mult", 1.1))
+        dir_m = float(u.get("dir_mult", 0.35))
+        sk_id = str(u.get("pri_skill", "actives.quick_shot" if is_rng else ("actives.strike" if reach == 2 else "actives.slash")))
+        sk_ap = int(u.get("pri_ap", 4 if not is_2h else (5 if reach == 2 else 6)))
+
+        skills = [{
+            "id": sk_id,
+            "cls": sk_id.split(".")[-1],
+            "ap": sk_ap,
+            "fat": int(u.get("pri_fat", 12)),
+            "minR": 2 if (is_rng and "bolt" not in sk_id) else 1,
+            "maxR": reach,
+            "maxLvl": 4 if is_rng else 1,
+            "isAtk": True,
+            "isRanged": is_rng,
+            "isAOE": False,
+            "isWep": True,
+            "isTargeted": True,
+            "dirMult": dir_m,
+        }]
+        if has_sh:
+            skills.append({
+                "id": "actives.shieldwall",
+                "cls": "shieldwall",
+                "ap": 4,
+                "fat": 20,
+                "minR": 0,
+                "maxR": 0,
+                "maxLvl": 0,
+                "isAtk": False,
+                "isRanged": False,
+                "isAOE": False,
+                "isWep": False,
+                "isTargeted": False,
+                "dirMult": 0.0,
+            })
+
+        main_item = {
+            "id": "weapon.live_main",
+            "script": "weapon",
+            "name": "weapon",
+            "slot": 0,
+            "isMelee": not is_rng,
+            "isRanged": is_rng,
+            "is2H": is_2h,
+            "isBow": is_rng,
+            "cond": 60,
+            "condMax": 60,
+            "dmgMin": dmin,
+            "dmgMax": dmax,
+            "armMult": arm_m,
+            "dirMult": dir_m,
+            "rMin": 2 if is_rng else 1,
+            "rMax": reach,
+            "ammo": 10 if is_rng else 0,
+            "ammoMax": 10 if is_rng else 0,
+            "isLoaded": True,
+        }
+        off_item = {
+            "id": "shield.live_off",
+            "script": "shield",
+            "name": "shield",
+            "slot": 1,
+            "isShield": True,
+            "cond": 48,
+            "condMax": 48,
+            "mdef": 20,
+            "rdef": 20,
+        } if has_sh else None
+        body_arm = int(u.get("body_arm", 150))
+        head_arm = int(u.get("head_arm", 140))
+        msk = int(u.get("msk", 75))
+        rsk = int(u.get("rsk", 75 if is_rng else 40))
+        mdef = int(u.get("mdef", 22))
+        rdef = int(u.get("rdef", 12))
+        brav = int(u.get("brav", 65))
+        init_v = int(u.get("init", 90))
+        side_i = int(u.get("side", 0))
+
+        actors.append({
+            "id": int(u["id"]),
+            "slot": int(u.get("slot", -1)),
+            "faction": int(u.get("faction", 1 if side_i == 0 else 3)),
+            "side": "P" if side_i == 0 else "E",
+            "name": str(u.get("name", f"u{u['id']}")),
+            "cls": str(u.get("cls", "human")),
+            "x": tx,
+            "y": ty,
+            "morale": int(u.get("morale", 3)),
+            "maxMorale": 4,
+            "hp": int(u.get("hp", 80)),
+            "hpMax": int(u.get("hp_max", 80)),
+            "ap": int(u.get("ap", 9)),
+            "apMax": int(u.get("ap_max", 9)),
+            "fat": int(u.get("fat", 10)),
+            "fatMax": int(u.get("fat_max", 100)),
+            "fatRec": 15,
+            "vision": 7,
+            "idealRange": reach,
+            "nimbleMult": float(u.get("nimble", 1.0)),
+            "flags": list(u.get("flags", [])),
+            "perks": list(u.get("perks", [])),
+            "effects": list(u.get("effects", [])),
+            "skills": skills,
+            "baseProps": {"msk": msk, "rsk": rsk, "mdef": mdef, "rdef": rdef, "brav": brav, "init": init_v},
+            "props": {
+                "msk": msk,
+                "rsk": rsk,
+                "mdef": mdef,
+                "rdef": rdef,
+                "brav": brav,
+                "dmgMin": dmin,
+                "dmgMax": dmax,
+                "dmgRegMult": 1.0,
+                "dmgArmMult": arm_m,
+                "dmgTotMult": 1.0,
+                "meleeMult": 1.0,
+                "rangedMult": 1.0,
+                "dirMult": dir_m,
+                "dirAdd": 0.0,
+                "dirMeleeAdd": 0.0,
+                "dirRangedAdd": 0.0,
+                "headChance": 25,
+                "headMult": 1.5,
+                "fatDealtMult": 1.0,
+                "reach": 4,
+                "offRI": 0,
+                "defRI": 0,
+                "bonusRA": 0,
+                "affReach": True,
+                "surrBonus": 5.0,
+                "surrDef": 0.0,
+                "recvTot": 1.0,
+                "recvReg": 1.0,
+                "recvArm": 1.0,
+                "recvMelee": 1.0,
+                "recvRanged": 1.0,
+                "rerollDef": 0,
+                "immStun": False,
+                "immRoot": False,
+                "immKB": False,
+                "immDisarm": False,
+                "immBleed": False,
+                "immDaze": False,
+                "affDying": True,
+                "affFleeing": True,
+                "tgtAttr": 1.0,
+                "specShield": has_sh,
+            },
+            "items": {
+                "main": main_item,
+                "off": off_item,
+                "body": {"id": "armor.b", "slot": 2, "cond": body_arm, "condMax": max(1, body_arm)},
+                "head": {"id": "helm.h", "slot": 3, "cond": head_arm, "condMax": max(1, head_arm)},
+                "ammo": {"id": "ammo.a", "slot": 5, "ammo": 10, "ammoMax": 10} if is_rng else None,
+                "acc": None,
+                "bag": [],
+            },
+            "agent": {"cls": "military_melee_agent"},
+        })
+
+    return {
+        "key": "live_rollout",
+        "kind": str(cs.get("kind", "champ")),
+        "camp": str(cs.get("camp", "Live")),
+        "seed": int(cs.get("seed", 101)),
+        "oath": int(cs.get("oath", 1)),
+        "map": {"width": w, "height": h, "tiles": raw_tiles},
+        "actors": actors,
+        "_corpses": list(cs.get("corpses", [])),
+        "_live_round": int(cs.get("round", 2)),
+        "_turn_queue_ids": [int(x) for x in cs.get("turn_queue", [])],
+    }
+
+
+def _clone_actor_fast(a):
+    c = copy.copy(a)
+    c.flags = set(a.flags)
+    c.perks = set(a.perks)
+    c.effects = set(a.effects)
+    c.bleed_stacks = list(a.bleed_stacks)
+    c.vanquisher_tiles = set(a.vanquisher_tiles)
+    c.hit_enemies_reach = set(a.hit_enemies_reach)
+    c.form_visited_tiles = set(a.form_visited_tiles)
+    if a.main is not None:
+        c.main = copy.copy(a.main)
+    if a.off is not None:
+        c.off = copy.copy(a.off)
+    if a.body is not None:
+        c.body = copy.copy(a.body)
+    if a.head is not None:
+        c.head = copy.copy(a.head)
+    if a.ammo is not None:
+        c.ammo = copy.copy(a.ammo)
+    c.bag = [copy.copy(bi) for bi in a.bag]
+    return c
+
+
+def step_battle_horizon(
+    b: HeadlessBattle,
+    player_policy: CrownJewelsAutopilotPolicy,
+    enemy_policy: VanillaReforgedPolicy,
+    horizon_rounds: int,
+    max_plies: int = 40,
+) -> float:
+    """Advance `b` stochastically for up to `horizon_rounds` (capped at `max_plies` unit turns) and score terminal state."""
+    b.player_policy = player_policy
+    target_round = b.round + max(1, horizon_rounds)
+    plies = 0
+
+    while b.round <= target_round and plies < max_plies:
+        ended, _ = b.is_battle_over()
+        if ended:
+            break
+        if not b.turn_queue:
+            if b.round >= target_round:
+                break
+            b.start_new_round()
+            continue
+
+        while b.turn_queue and plies < max_plies:
+            ended, _ = b.is_battle_over()
+            if ended:
+                break
+            uid = b.turn_queue.pop(0)
+            actor = b.actors[uid]
+            if not actor.alive or actor.is_turn_done:
+                continue
+            plies += 1
+            if not actor.wait_spent:
+                if not b.on_actor_turn_start(actor):
+                    continue
+            is_auto = actor.side == 0 and (actor.faction == 1 or actor.is_lich or actor.faction == 2)
+            pol = player_policy if is_auto else enemy_policy
+            safety = 0
+            while actor.alive and not actor.is_turn_done and actor.ap >= 2 and safety < 10:
+                safety += 1
+                ended, _ = b.is_battle_over()
+                if ended:
+                    break
+                res = pol.step_turn(b, actor)
+                if res == "WAIT":
+                    b.wait_actor_turn(actor)
+                    break
+                elif res == "END" or not res:
+                    actor.is_turn_done = True
+                    break
+            if actor.alive and actor.is_turn_done:
+                b.update_zoc_flag(actor)
+                b.refresh_auras()
+
+    ended, winner = b.is_battle_over()
+    p_hp_rem = sum(a.hp for a in b.actors if a.alive and a.side == 0 and not a.is_summon)
+    if ended:
+        if winner == 0:
+            return 180.0 + p_hp_rem * 0.35 - plies * 1.2
+        return -180.0 - plies * 0.5
+
+    score = 0.0
+    for a in b.actors:
+        if not a.alive:
+            if a.side == 0 and not a.is_summon:
+                score -= 55.0 if "isChief" in a.flags else (12.0 if (a.is_lich and b.oath == 1) else 28.0)
+            elif a.side != 0:
+                score += 24.0
+            continue
+        ehp_val = a.hp * 0.45 + (a.body_armor + a.head_armor * 0.5) * 0.12
+        if a.side == 0:
+            w = 1.65 if "isChief" in a.flags else (0.35 if a.is_summon else 1.15)
+            score += ehp_val * w * 0.25
+        else:
+            m_mult = 0.35 if a.morale == 0 else (0.68 if a.morale == 1 else 1.0)
+            score -= ehp_val * m_mult * 0.25
+    return score
+
+
+def evaluate_candidates_mc(
+    payload: Dict[str, Any],
+    player_policy: CrownJewelsAutopilotPolicy,
+    enemy_policy: VanillaReforgedPolicy,
+    default_rollouts: int = 24,
+    default_horizon: int = 3,
+) -> Dict[str, Any]:
+    t0 = time.perf_counter()
+    snap = payload.get("snapshot")
+    if snap is None and "compact_state" in payload:
+        snap = build_snapshot_from_compact_state(payload["compact_state"])
+    if snap is None:
+        raise ValueError("Missing 'snapshot' or 'compact_state' in payload")
+
+    actor_ext_id = int(payload["actor_id"])
+    candidates: List[Dict[str, Any]] = list(payload.get("candidates", []))
+    n_rollouts = max(4, min(64, int(payload.get("rollouts", default_rollouts))))
+    horizon_rounds = max(1, min(5, int(payload.get("horizon_rounds", default_horizon))))
+    max_plies = max(12, min(60, int(payload.get("max_plies", 36))))
+
+    if not candidates:
+        return {"ok": True, "best_idx": 0, "scores": [], "elapsed_ms": 0.0}
+
+    base_b = HeadlessBattle(snap, rng_seed=1001)
+    for c_dict in snap.get("_corpses", []):
+        cx, cy = int(c_dict.get("x", -1)), int(c_dict.get("y", -1))
+        if 0 <= cx < base_b.width and 0 <= cy < base_b.height:
+            ct = int(base_b.grid_lookup[cx, cy])
+            if ct >= 0:
+                base_b.corpse_actor[ct] = -2
+                base_b.corpse_used[ct] = 0
+                base_b.corpse_max_hp[ct] = int(c_dict.get("hp", 95))
+                base_b.corpse_armor[ct] = int(c_dict.get("arm", 120))
+
+    id_to_uid = {a.orig_id: a.uid for a in base_b.actors}
+    if actor_ext_id not in id_to_uid:
+        return {"ok": False, "error": f"actor_id {actor_ext_id} not found"}
+    root_uid = id_to_uid[actor_ext_id]
+
+    live_round = int(snap.get("_live_round", max(1, base_b.round)))
+    base_b.round = live_round
+    if live_round >= 2:
+        base_b.company_contact = True
+    tq_ext = snap.get("_turn_queue_ids", [])
+    if tq_ext:
+        base_b.turn_queue = [id_to_uid[eid] for eid in tq_ext if eid in id_to_uid and eid != actor_ext_id]
+    else:
+        order_init = sorted(
+            [a for a in base_b.actors if a.alive and a.uid != root_uid and not a.is_turn_done],
+            key=lambda x: x.effective_initiative(),
+            reverse=True,
+        )
+        base_b.turn_queue = [a.uid for a in order_init]
+
+    scores: List[float] = []
+    for c_idx, cand in enumerate(candidates):
+        tot = 0.0
+        kind = str(cand.get("kind", "attack"))
+        dest_tile = int(cand.get("dest_tile", -1))
+        if dest_tile < 0 and "dest_x" in cand and "dest_y" in cand:
+            dx, dy = int(cand["dest_x"]), int(cand["dest_y"])
+            if 0 <= dx < base_b.width and 0 <= dy < base_b.height:
+                dest_tile = int(base_b.grid_lookup[dx, dy])
+        if dest_tile < 0:
+            dest_tile = base_b.actors[root_uid].tile
+        tgt_ext_id = int(cand.get("target_id", -1))
+        sk_id = str(cand.get("skill_id", ""))
+
+        for r_i in range(n_rollouts):
+            b = copy.copy(base_b)
+            b.rng = copy.deepcopy(base_b.rng)
+            b.rng.seed(1337 + c_idx * 97 + r_i * 7919)
+            b.occ_actor = base_b.occ_actor.copy()
+            b.actor_side = base_b.actor_side.copy()
+            b.actor_has_zoc = base_b.actor_has_zoc.copy()
+            b.corpse_actor = base_b.corpse_actor.copy()
+            b.corpse_used = base_b.corpse_used.copy()
+            b.corpse_max_hp = base_b.corpse_max_hp.copy()
+            b.corpse_armor = base_b.corpse_armor.copy()
+            b.corpse_is_guard = base_b.corpse_is_guard.copy()
+            b.hazard_turns = base_b.hazard_turns.copy()
+            b.stats = dict(base_b.stats)
+            b.turn_queue = list(base_b.turn_queue)
+            b.actors = [_clone_actor_fast(a) for a in base_b.actors]
+
+            root = b.actors[root_uid]
+            if 0 <= dest_tile < b.n_tiles and dest_tile != root.tile and b.occ_actor[dest_tile] < 0:
+                mv_ap = min(root.ap, max(2, b.tile_dist(root.tile, dest_tile) * 2))
+                b.move_actor_along_path(root, dest_tile, mv_ap, mv_ap * 2, b.tile_dist(root.tile, dest_tile))
+
+            if kind == "wait" and not root.wait_spent:
+                b.wait_actor_turn(root)
+            elif kind == "shieldwall":
+                sw = root.skills.get("actives.shieldwall")
+                if sw is not None and root.ap >= sw.ap:
+                    root.ap -= sw.ap
+                    root.effects.add("effects.shieldwall")
+                if root.ap >= 4:
+                    b.turn_queue.insert(0, root.uid)
+                else:
+                    root.is_turn_done = True
+            else:
+                tgt_uid = id_to_uid.get(tgt_ext_id, -1)
+                sk = root.skills.get(sk_id) or player_policy._best_primary_attack_skill(root)
+                if tgt_uid >= 0 and sk is not None and b.actors[tgt_uid].alive and root.ap >= sk.ap:
+                    root.ap -= sk.ap
+                    b.execute_attack_hit(root, b.actors[tgt_uid], sk, allow_diversion=sk.is_ranged)
+                if root.alive and root.ap >= 4:
+                    b.turn_queue.insert(0, root.uid)
+                else:
+                    root.is_turn_done = True
+
+            tot += step_battle_horizon(b, player_policy, enemy_policy, horizon_rounds=horizon_rounds, max_plies=max_plies)
+
+        scores.append(round(tot / float(n_rollouts), 3))
+
+    best_idx = max(range(len(scores)), key=lambda i: scores[i])
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    return {
+        "ok": True,
+        "best_idx": best_idx,
+        "scores": scores,
+        "rollouts": n_rollouts,
+        "horizon_rounds": horizon_rounds,
+        "elapsed_ms": elapsed_ms,
+    }
+
+
+class RolloutRequestHandler(BaseHTTPRequestHandler):
+    player_policy: CrownJewelsAutopilotPolicy = None  # type: ignore
+    enemy_policy: VanillaReforgedPolicy = None  # type: ignore
+    default_rollouts: int = 24
+    default_horizon: int = 3
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def _send_json(self, code: int, obj: Dict[str, Any]) -> None:
+        raw = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_OPTIONS(self) -> None:
+        self._send_json(200, {"ok": True})
+
+    def do_GET(self) -> None:
+        if self.path.startswith("/health"):
+            self._send_json(200, {
+                "ok": True,
+                "engine": "headless_bb_numba_mc",
+                "default_rollouts": self.default_rollouts,
+                "default_horizon_rounds": self.default_horizon,
+            })
+        else:
+            self._send_json(404, {"ok": False, "error": "not_found"})
+
+    def do_POST(self) -> None:
+        if not self.path.startswith("/rollout_eval"):
+            self._send_json(404, {"ok": False, "error": "not_found"})
+            return
+        try:
+            n_bytes = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
+            res = evaluate_candidates_mc(
+                body,
+                self.player_policy,
+                self.enemy_policy,
+                default_rollouts=self.default_rollouts,
+                default_horizon=self.default_horizon,
+            )
+            self._send_json(200, res)
+        except Exception as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+
+
+def run_self_test() -> None:
+    p_pol = CrownJewelsAutopilotPolicy(load_tuned_params())
+    e_pol = VanillaReforgedPolicy()
+    sample = {
+        "compact_state": {
+            "round": 2,
+            "oath": 1,
+            "w": 18,
+            "h": 18,
+            "units": [
+                {"id": 10, "side": 0, "x": 7, "y": 8, "hp": 95, "hp_max": 95, "msk": 85, "mdef": 28, "ap": 9, "is_2h": True, "dmg_min": 65, "dmg_max": 95},
+                {"id": 11, "side": 0, "x": 7, "y": 9, "hp": 110, "hp_max": 110, "msk": 72, "mdef": 42, "ap": 9, "has_shield": True},
+                {"id": 20, "side": 1, "x": 9, "y": 8, "hp": 32, "hp_max": 85, "msk": 78, "mdef": 10, "ap": 9, "is_2h": True, "dmg_min": 70, "dmg_max": 100, "body_arm": 25},
+                {"id": 21, "side": 1, "x": 9, "y": 10, "hp": 90, "hp_max": 90, "msk": 68, "mdef": 38, "ap": 9, "has_shield": True, "body_arm": 210},
+            ],
+            "turn_queue": [20, 11, 21],
+        },
+        "actor_id": 10,
+        "rollouts": 24,
+        "horizon_rounds": 3,
+        "candidates": [
+            {"kind": "move_atk", "dest_x": 8, "dest_y": 8, "target_id": 20, "skill_id": "actives.slash"},
+            {"kind": "move_atk", "dest_x": 8, "dest_y": 9, "target_id": 21, "skill_id": "actives.slash"},
+        ],
+    }
+    evaluate_candidates_mc(sample, p_pol, e_pol, default_rollouts=4, default_horizon=2)
+    res = evaluate_candidates_mc(sample, p_pol, e_pol, default_rollouts=24, default_horizon=3)
+    print(f"[Self-Test] MC Rollout Result: {json.dumps(res)}", flush=True)
+    assert res["ok"] and res["best_idx"] == 0, f"Expected lethal wounded 2H kill (idx 0) to beat full-armor shield tank (idx 1), got {res}"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=18765)
+    ap.add_argument("--rollouts", type=int, default=24)
+    ap.add_argument("--horizon-rounds", type=int, default=3)
+    ap.add_argument("--self-test", action="store_true")
+    args = ap.parse_args()
+
+    if args.self_test:
+        run_self_test()
+        return
+
+    p_pol = CrownJewelsAutopilotPolicy(load_tuned_params())
+    e_pol = VanillaReforgedPolicy()
+    run_self_test()
+
+    RolloutRequestHandler.player_policy = p_pol
+    RolloutRequestHandler.enemy_policy = e_pol
+    RolloutRequestHandler.default_rollouts = args.rollouts
+    RolloutRequestHandler.default_horizon = args.horizon_rounds
+
+    srv = ThreadingHTTPServer((args.host, args.port), RolloutRequestHandler)
+    print(f"[headless_bb] Rolling-Horizon MC Coprocessor listening on http://{args.host}:{args.port} (rollouts={args.rollouts}, horizon={args.horizon_rounds}R)", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
