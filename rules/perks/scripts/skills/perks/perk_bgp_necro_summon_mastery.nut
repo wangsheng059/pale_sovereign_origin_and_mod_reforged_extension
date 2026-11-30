@@ -1,5 +1,5 @@
 // Tier 7 shared necromancy perk: upgrades Summon Zombie and Summon Skeleton to their elite tier
-// (Bound Fallen Hero / Bound Ancient Honor Guard with Terrifying Visage) and grants +1 free use each per battle.
+// (Bound Fallen Knight / Bound Elite Legionnaire [Triarius] with Terrifying Visage) and grants +1 free use each per battle.
 this.perk_bgp_necro_summon_mastery <- ::inherit("scripts/skills/skill", {
 	m = {},
 	function create()

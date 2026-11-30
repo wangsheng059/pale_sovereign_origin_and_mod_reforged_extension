@@ -14,20 +14,19 @@ this.pale_summon_zombie <- ::inherit("pale_sovereign/classes/pale_summon_undead"
         this.m.MinionName = "受缚僵尸";
         this.m.MasteryName = "受缚披甲僵尸";
         this.m.EliteScript = "scripts/entity/tactical/bgp_undead/bgp_undead_zombie_knight";
-        this.m.EliteName = "受缚堕落英雄";
+        this.m.EliteName = "受缚堕落骑士";
         this.m.EliteGear = {
-            ReplaceWeapon = true,
-            Mainhand = ["weapons/winged_mace", "weapons/fighting_axe", "weapons/noble_sword", "weapons/flail",
-                "weapons/greataxe", "weapons/two_handed_flail", "weapons/greatsword"],
-            Offhand = ["shields/kite_shield", "shields/heater_shield"],
-            Body = ["armor/mail_hauberk", "armor/reinforced_mail_hauberk", "armor/scale_armor"],
-            Head = ["helmets/flat_top_helmet", "helmets/kettle_hat_with_mail", "helmets/nasal_helmet_with_mail"]
+            Mainhand = ["weapons/arming_sword", "weapons/flail", "weapons/hand_axe", "weapons/military_pick", "weapons/morning_star",
+                "weapons/rf_battle_axe", "weapons/rf_greatsword", "weapons/rf_two_handed_falchion", "weapons/two_handed_mace", "weapons/warbrand"],
+            Offhand = ["shields/worn_heater_shield", "shields/worn_kite_shield"],
+            Body = ["armor/decayed_reinforced_mail_hauberk", "armor/decayed_coat_of_scales"],
+            Head = ["helmets/decayed_closed_flat_top_with_sack", "helmets/decayed_closed_flat_top_with_mail"]
         };
         this.m.ForNecromancers = true;
         this.m.FearInsteadOfOverwhelm = true;
-        // 恐惧之容（perk.rf_terrifying_visage）：造成生命伤害时目标做一次士气检定，失败则惊骇（effects.horrified）
+        // Terrifying Visage (perk.rf_terrifying_visage): morale check on HP damage dealt, failed check horrifies target
         this.m.EliteExtraSkills = ["scripts/skills/perks/perk_rf_terrifying_visage"];
-        this.m.EliteExtraText = "受缚堕落英雄另有“恐惧之容”：造成生命伤害时目标做士气检定，失败则惊骇（直到下回合都无法行动）";
+        this.m.EliteExtraText = "受缚堕落骑士另有“恐惧之容”：造成生命伤害时目标做士气检定，失败则惊骇（直到下回合都无法行动）";
         this.m.Gear = {
             Mainhand = ["weapons/hatchet", "weapons/militia_spear", "weapons/butchers_cleaver", "weapons/wooden_flail", "weapons/knife"],
             Body = ["armor/leather_tunic", "armor/linen_tunic", "armor/padded_surcoat"],

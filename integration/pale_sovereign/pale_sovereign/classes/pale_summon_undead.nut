@@ -1,7 +1,7 @@
-// 召唤僵尸 / 召唤骷髅：在相邻空格召出一名临时亡灵仆从（战斗结束后消散）
-// 亡灵法师导师：第 4 阶「亡灵法术精通」解锁并召出中档（受缚披甲僵尸 / 受缚古代军团士兵，每场各免费 1 次），
-//   第 7 阶「召唤精通」升至高档（受缚堕落英雄 / 受缚古代禁卫军，自带恐惧之容）并使免费施放次数各 +1（合计各 2 次）。
-// 普通亡灵法师（非导师）：仅在学会第 7 阶「召唤精通」后解锁，直接召出高档（受缚堕落英雄 / 受缚古代禁卫军），每场各免费 1 次。
+// Summon Zombie / Summon Skeleton: spawns a temporary undead minion on an adjacent empty tile (vanishes after battle).
+// Mentor: unlocked at Tier 4 Mastery (mid-tier Bound Armored Zombie / Bound Ancient Legionnaire, 1 free use each per battle);
+//   upgraded at Tier 7 Summon Mastery to elite tier (Bound Fallen Knight / Bound Elite Legionnaire [Triarius] with Terrifying Visage) and +1 free use each (2 total).
+// Ordinary Necromancer (non-mentor): unlocked only upon learning Tier 7 Summon Mastery, summoning elite tier (Bound Fallen Knight / Bound Elite Legionnaire), 1 free use each.
 this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
     m = {
         Script = "", MasteryScript = "", EliteScript = "", MinionName = "", MasteryName = "", EliteName = "", ForNecromancers = false,
@@ -224,7 +224,7 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
                 e.getSkills().add(::new(s.SkillDir + "effects/pale_dominion_effect"));
         }
         // 1.6.12：“压制”换“恐惧”；1.6.15 起改由 BGP.Necro.markMinion 对所有我方僵尸统一处理（决心同时降到 60）
-        // 第 7 阶的额外技能（召唤僵尸：堕落英雄得“恐惧之容”）
+        // Extra skills for Tier 7 elite summons (Terrifying Visage)
         if (rank == 2 && this.m.EliteExtraSkills != null)
             foreach (script in this.m.EliteExtraSkills)
             {

@@ -13,16 +13,15 @@ this.pale_summon_skeleton <- ::inherit("pale_sovereign/classes/pale_summon_undea
         this.m.MasteryScript = "scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium";
         this.m.MinionName = "受缚古代辅兵";
         this.m.MasteryName = "受缚古代军团士兵";
-        this.m.EliteScript = "scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_heavy";
-        this.m.EliteName = "受缚古代禁卫军";
-        this.m.EliteExtraText = "受缚古代禁卫军另有“恐惧之容”：造成生命伤害时目标做士气检定，失败则惊骇（直到下回合都无法行动）";
+        this.m.EliteScript = "scripts/entity/tactical/bgp_undead/bgp_undead_rf_skeleton_medium_elite";
+        this.m.EliteName = "受缚精锐军团兵";
+        this.m.EliteExtraSkills = ["scripts/skills/perks/perk_rf_terrifying_visage"];
+        this.m.EliteExtraText = "受缚精锐军团兵另有“恐惧之容”：造成生命伤害时目标做士气检定，失败则惊骇（直到下回合都无法行动）";
         this.m.EliteGear = {
-            ReplaceWeapon = true,
-            Mainhand = ["weapons/ancient/crypt_cleaver", "weapons/ancient/khopesh", "weapons/ancient/ancient_sword",
-                "weapons/ancient/bladed_pike", "weapons/ancient/rhomphaia", "weapons/ancient/warscythe"],
-            Offhand = ["shields/ancient/tower_shield", "shields/ancient/coffin_shield"],
-            Body = ["armor/ancient/ancient_plate_harness", "armor/ancient/ancient_plated_scale_hauberk", "armor/ancient/ancient_double_layer_mail"],
-            Head = ["helmets/ancient/ancient_honorguard_helmet", "helmets/ancient/ancient_legionary_helmet"]
+            Mainhand = ["weapons/ancient/ancient_sword"],
+            Offhand = ["shields/ancient/tower_shield"],
+            Body = ["armor/ancient/ancient_scale_harness", "armor/ancient/ancient_breastplate"],
+            Head = ["helmets/ancient/ancient_legionary_helmet"]
         };
         this.m.Gear = {
             Mainhand = ["weapons/ancient/ancient_sword", "weapons/ancient/ancient_spear", "weapons/ancient/broken_ancient_sword"],
