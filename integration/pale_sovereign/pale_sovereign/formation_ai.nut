@@ -1,6 +1,7 @@
 local S = ::PaleSovereign;
 ::MSU.AI.addBehavior("PaleFormation", "Pale.Formation", ::Const.AI.Behavior.Order.EngageMelee, ::Const.AI.Behavior.Score.Attack);
-// Run Champion Rotation BEFORE Shieldwall & Attacks so Lich King never cancels a freshly raised Shieldwall by rotating afterwards.
+// Run Phase-1 Undead Wait & Champion Rotation BEFORE Shieldwall & Attacks.
+::MSU.AI.addBehavior("PaleUndeadWait", "Pale.UndeadWait", 18, ::Const.AI.Behavior.Score.Attack);
 ::MSU.AI.addBehavior("PaleChampionRotation", "Pale.ChampionRotation", 20, ::Const.AI.Behavior.Score.Attack);
 
 S.isFormationUndead <- function(actor)
@@ -36,7 +37,8 @@ S.noteFormationContact <- function(actor, tile)
 {
     if (this.Battle == null || this.Battle.CompanyContact || tile == null || !actor.isAlive() || actor.isDying()) return;
     local player = ::Const.Faction.Player;
-    local isAlliedSummon = (actor.getFaction() == ::Const.Faction.PlayerAnimals && !this.isChampionAI(actor));
+    // Gen 63 (#7): Require `undead` flag so unleashed non-undead warhounds never flip `CompanyContact = true` prematurely!
+    local isAlliedSummon = (actor.getFaction() == ::Const.Faction.PlayerAnimals && !this.isChampionAI(actor) && actor.getFlags().has("undead"));
     if (actor.getFaction() != player && actor.isAlliedWith(player) && !isAlliedSummon) return;
     local brothers = this.fieldBrothers();
     if (actor.getFaction() == player || isAlliedSummon) {
@@ -65,7 +67,7 @@ S.noteFormationContact <- function(actor, tile)
         if (brothers.len() > 0) {
             local group = this.formationGroup(brothers);
             foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
-                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || this.isChampionAI(u)) continue;
+                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || this.isChampionAI(u) || !u.getFlags().has("undead")) continue;
                 local ut = u.getTile();
                 if (group.Anchor != null && ut.getDistanceTo(group.Anchor) <= 5
                     && tile.getDistanceTo(ut) == 1 && ::Math.abs(ut.Level - tile.Level) <= 1) {
@@ -154,7 +156,11 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
             this.addBehavior(::new("scripts/ai/pale_formation_move"));
             added = true;
         }
-        if (S.isChampionAI(actor) && actor.getSkills().hasSkill("actives.rotation")
+        if (S.isFormationUndead(actor) && this.getBehavior(::Const.AI.Behavior.ID.PaleUndeadWait) == null) {
+            this.addBehavior(::new("scripts/ai/pale_undead_wait"));
+            added = true;
+        }
+        if ((S.isChampionAI(actor) || S.isFormationUndead(actor)) && actor.getSkills().hasSkill("actives.rotation")
             && this.getBehavior(::Const.AI.Behavior.ID.PaleChampionRotation) == null) {
             this.addBehavior(::new("scripts/ai/pale_champion_rotation"));
             added = true;
@@ -164,6 +170,32 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
     };
     q.sortBehaviors = @(__original) function() {
         local actor = this.getActor();
+        // Gen 63 (#6B): Dynamic scout-clearance reset for `CompanyContact` in Rounds 1-5 when early vanguard hounds die
+        // while the main enemy body (>= 4 active enemies) is still >= 4 hexes from our formation!
+        if (S.isFormationUndead(actor) && S.Battle.CompanyContact && ::Autopilot.conf("bgpSmartFrontline")
+            && ::Time.getRound() <= 5 && !::Tactical.Entities.isEnemyRetreating() && !::Tactical.State.isAutoRetreat()) {
+            local brothers = S.fieldBrothers();
+            if (brothers.len() > 0) {
+                local anyContact = false;
+                foreach (bro in brothers) {
+                    if (S.enemyBesideBrother(bro, bro.getTile()) != null) { anyContact = true; break; }
+                }
+                if (!anyContact) {
+                    foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
+                        if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || !u.getFlags().has("undead")) continue;
+                        if (S.enemyBesideBrother(u, u.getTile()) != null) { anyContact = true; break; }
+                    }
+                }
+                if (!anyContact) {
+                    local group = S.formationGroup(brothers);
+                    local threats = S.formationThreats(this, group);
+                    local minFront = 99;
+                    foreach (th in threats) if (th.Front < minFront) minFront = th.Front;
+                    if (threats.len() >= 4 && minFront >= 4)
+                        S.Battle.CompanyContact = false;
+                }
+            }
+        }
         if (S.isFormationUndead(actor) && !S.Battle.CompanyContact && actor.isPlacedOnMap()
             && actor.getMoraleState() != ::Const.MoraleState.Fleeing && !::Tactical.State.isAutoRetreat()) {
             local brothers = S.fieldBrothers();
@@ -174,7 +206,7 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
             if (!S.Battle.CompanyContact && brothers.len() > 0) {
                 local group = S.formationGroup(brothers);
                 foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
-                    if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || S.isChampionAI(u)) continue;
+                    if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || S.isChampionAI(u) || !u.getFlags().has("undead")) continue;
                     if (group.Anchor != null && u.getTile().getDistanceTo(group.Anchor) <= 5) {
                         local contact = S.enemyBesideBrother(u, u.getTile());
                         if (contact != null) { S.markFormationContact(contact); break; }
@@ -215,7 +247,7 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                 foreach (b in this.m.Behaviors) {
                     if (b.getScore() <= 0) continue;
                     switch (b.ClassName) {
-                        case "pale_formation_move": case "pale_champion_rotation": case "ai_idle": case "ai_break_free": case "ai_recover":
+                        case "pale_formation_move": case "pale_undead_wait": case "pale_champion_rotation": case "ai_idle": case "ai_break_free": case "ai_recover":
                         case "ai_defend_shieldwall": case "ai_defend_spearwall": case "ai_defend_riposte":
                         case "ai_attack_bow": case "ai_attack_crossbow": case "ai_attack_handgonne": continue;
                         case "ai_attack_default":

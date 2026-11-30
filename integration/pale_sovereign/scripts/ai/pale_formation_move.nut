@@ -88,7 +88,10 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
         local origin = actor.getTile(), range = ::Math.max(1, actor.getIdealRange());
         local smart = ::Autopilot.conf("bgpSmartFrontline");
         local isChamp = ::PaleSovereign.isChampionAI(actor);
-        local maxZones = smart ? (isChamp ? 2 : 3) : 1;
+        local chief = ::PaleSovereign.chief();
+        local isEternalChamp = isChamp && chief != null && !::MSU.isNull(chief) && !chief.getSkills().hasSkill("actives.bgp_corpse_explosion");
+        // Gen 63 (#10): Keep Scourge's mortal 9-AP coffin pet at `maxZones = 1` during reinforce while Eternal Champion Lich unlocks `2`.
+        local maxZones = smart ? (isChamp ? (isEternalChamp ? 2 : 1) : 3) : 1;
         // An outlying brother can make contact beyond this unit's personal sight.
         if (threats.len() == 0 && "ContactTile" in ::PaleSovereign.Battle)
             threats.push({ Tile = ::PaleSovereign.Battle.ContactTile, Front = 0 });

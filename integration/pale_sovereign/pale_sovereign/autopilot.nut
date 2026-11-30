@@ -117,8 +117,11 @@ local function screen(c, s, t) {
             }
         }
         local isZombie = (s.getID() == "actives.pale_summon_zombie");
+        local isScourgeSum = c.Actor.getSkills().hasSkill("actives.bgp_corpse_explosion");
+        // Gen 63 (7-AP Bound Fallen Knight): on Scourge attrition army, boost `distance == 1` summon placement (`+1.25`) so Fallen Knight swings immediately on spawn!
+        local zomAdjB = isScourgeSum ? 1.25 : 0.65;
         local hotBonus = fwdGain * 1.65 + hotGain * 1.10 + (openFwd ? 0.55 : -0.25)
-            + (isZombie && distance == 1 && zones <= 2 ? 0.65 : 0.0);
+            + (isZombie && distance == 1 && zones <= 2 ? zomAdjB : 0.0);
         local crisisBonus = 0.0;
         if (crisis.MeleeTile != null && crisis.MeleeDist <= 4 && t.getDistanceTo(crisis.MeleeTile) < crisis.MeleeDist)
             crisisBonus += (crisis.MeleeCrisis ? 7.5 : 4.2);
@@ -390,42 +393,52 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
         if (st.CanActThisRound && st.TurnsUntil <= 3)
             value += 0.8;
     }
-    // Guaranteed-hit direct-HP snipe bonus against ultra-high-MDef Geists/Banshees and Ancient Priests!
+    // Guaranteed-hit direct-HP snipe bonus against ultra-high-MDef Geists/Banshees, Desert Devils, Executioners, and Ancient Priests!
+    local isGhostSnipe = false;
     local isPrioritySnipe = false;
     if (enemy.ClassName == "ghost" || enemy.ClassName == "rf_banshee" || enemy.getSkills().hasSkill("actives.ghastly_touch")) {
-        value += 4.5;
+        value += 5.2;
+        isGhostSnipe = true;
         isPrioritySnipe = true;
     } else if (enemy.getSkills().hasSkill("actives.miasma") || enemy.getSkills().hasSkill("actives.horror")
         || enemy.getSkills().hasSkill("actives.raise_undead")) {
         value += 3.0;
         isPrioritySnipe = true;
-    } else if (enemy.ClassName == "desert_devil" || enemy.ClassName == "swordmaster") {
-        value += 3.2;
+    } else if (enemy.ClassName == "desert_devil" || enemy.ClassName == "swordmaster" || enemy.ClassName == "executioner") {
+        value += 3.8;
         isPrioritySnipe = true;
     }
     local total = value + lethal;
     if (::Autopilot.conf("bgpSmartFrontline")) {
-        // Stay strictly below Goblin24 deepVolleyZone backline_kite (1750 = 13.46 * 130).
-        // On Champion route (!Scourge), keep routine pale_weaken below Lich Possess (13.2), Infusion (13.0), Reforge (13.0), and urgent Raise Dead
-        // unless executing a guaranteed lethal snipe on a Geist/Banshee/Priest/Necromancer/Champion or Mentor-breacher!
+        // Stay strictly below Goblin24 deepVolleyZone backline_kite (1750 = 13.46 * 130) when enemy shooters exist;
+        // against pure-melee Necro18 Geists/Banshees (`enemyShooters == 0`, `aliveUndead >= 3`), allow guaranteed 100%-hit `pale_weaken` (4 AP)
+        // to out-score `necro_deny` Raise Dead (~15.2) so Mentor one-shots a Geist FIRST and STILL casts `2x Raise Dead` (4 AP) in the same turn!
+        local enemyShooters = 0;
+        local liveEnemies = 0;
+        foreach (et in c.Enemies) {
+            local fe = et.getEntity();
+            if (fe.getMoraleState() != ::Const.MoraleState.Fleeing) {
+                ++liveEnemies;
+                if (fe.isArmedWithRangedWeapon()) ++enemyShooters;
+            }
+        }
+        local aliveUndead = 0;
+        foreach (at in c.Allies) {
+            local u = at.getEntity();
+            if (u != null && u.getFaction() == ::Const.Faction.PlayerAnimals && u.getFlags().has("undead")) ++aliveUndead;
+        }
+        local ghostBurstOk = s.m.Scourge && isGhostSnipe && lethal >= 9.0 && aliveUndead >= 3 && enemyShooters <= 1;
         if (!s.m.Scourge) {
             local nearMentor = c.Origin.getDistanceTo(t) <= 2;
-            local liveEnemies = 0;
-            foreach (et in c.Enemies) {
-                if (et.getEntity().getMoraleState() != ::Const.MoraleState.Fleeing) ++liveEnemies;
-            }
-            local aliveUndead = 0;
-            foreach (at in c.Allies) {
-                local u = at.getEntity();
-                if (u != null && u.getFaction() == ::Const.Faction.PlayerAnimals && u.getFlags().has("undead")) ++aliveUndead;
-            }
             local endgameMelt = ((liveEnemies <= 2 || (liveEnemies <= 3 && ::Time.getRound() >= 14)) && aliveUndead >= 4);
             local allowHigh = (lethal >= 9.0 && (isPrioritySnipe || nearMentor || enemy.getSkills().hasSkill("racial.champion")));
-            local cap = allowHigh ? 13.35 : (endgameMelt ? 12.8 : (lethal >= 9.0 ? 12.1 : 10.6));
-            if (endgameMelt) total += 3.5;
+            local cap = ghostBurstOk ? 15.85 : (allowHigh ? 13.35 : (endgameMelt ? 12.8 : (lethal >= 9.0 ? 12.1 : 10.6)));
+            if (ghostBurstOk) total += 2.2;
+            else if (endgameMelt) total += 3.5;
             total = ::Math.minf(cap, total);
         } else {
-            total = ::Math.minf(13.4, total);
+            if (ghostBurstOk) total += 2.2;
+            total = ::Math.minf(ghostBurstOk ? 15.85 : 13.4, total);
         }
     }
     return total;

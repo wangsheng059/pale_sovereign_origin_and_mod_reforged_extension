@@ -710,9 +710,9 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         try { s.swRel = sk.m.IsShieldwallRelevant; } catch (e) {}
         try { s.spwRel = sk.isSpearwallRelevant(); } catch (e) {}
         try { s.ignRip = sk.isIgnoringRiposte(); } catch (e) {}
-        try { if ("getFreeUses" in sk) s.freeUses = sk.getFreeUses() - sk.m.FreeUsed; } catch (e) {}
-        try { if ("RemainingUses" in sk.m) s.remUses = sk.m.RemainingUses; } catch (e) {}
-        try { if ("Scourge" in sk.m) s.scourge = sk.m.Scourge; } catch (e) {}
+        try { s.freeUses = sk.getFreeUses() - sk.m.FreeUsed; } catch (e) {}
+        try { s.remUses = sk.m.RemainingUses; } catch (e) {}
+        try { s.scourge = sk.m.Scourge; } catch (e) {}
         return s;
     }
 
@@ -834,9 +834,12 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
 
         local willVal = 0;
         try { willVal = ::BGP.Necro.getWill(a); } catch (e) {}
+        local isVis = true;
+        try { isVis = (t != null && t.IsVisibleForPlayer && !a.isHiddenToPlayer()); } catch (e) {}
 
         return {
             id = a.getID(),
+            vis = isVis,
             slot = slotIdx,
             faction = a.getFaction(),
             side = a.isAlliedWith(::Const.Faction.Player) ? "P" : "E",
@@ -982,36 +985,50 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 }
                 // Spawn temporary zombie, skeleton, and companion on testTile to snapshot exact runtime stats, then remove silently!
                 foreach (pair in [
-                    ["zombie", "actives.pale_summon_zombie"],
-                    ["skeleton", "actives.pale_summon_skeleton"],
-                    ["lich", "actives.unleash_companion"]
+                    ["zombie", "actives.pale_summon_zombie", 6],
+                    ["skeleton", "actives.pale_summon_skeleton", 2],
+                    ["lich", "actives.unleash_companion", 1]
                 ]) {
                     local sk = chief.getSkills().getSkillByID(pair[1]);
                     if (sk != null && testTile.IsEmpty) {
-                        local preIds = {};
-                        foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
-                            if (u != null && !::MSU.isNull(u)) preIds[u.getID()] <- true;
                         local origAP = chief.getActionPoints();
                         local origFat = chief.getFatigue();
                         local freeUsedBefore = -1;
-                        try { if ("FreeUsed" in sk.m) freeUsedBefore = sk.m.FreeUsed; } catch (e) {}
+                        try { freeUsedBefore = sk.m.FreeUsed; } catch (e) { freeUsedBefore = -1; }
                         local usedBefore = false;
-                        try { if ("Used" in sk.m) usedBefore = sk.m.Used; } catch (e) {}
-                        try {
-                            sk.onUse(chief, testTile);
-                        } catch (eUse) {}
-                        foreach (u in clone ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
-                            if (u != null && !::MSU.isNull(u) && !(u.getID() in preIds)) {
-                                u.getSkills().update();
-                                templates[pair[0]] <- serializeActor(u, u.getAIAgent() != null ? u.getAIAgent().ClassName : "");
-                                try { u.removeFromMap(); } catch (eRem) { try { u.killSilently(); } catch (eK) {} }
+                        try { usedBefore = sk.m.Used; } catch (e) { usedBefore = false; }
+                        local poolArr = [];
+                        local rollCount = pair[2];
+                        for (local rIdx = 0; rIdx < rollCount; ++rIdx) {
+                            if (!testTile.IsEmpty) testTile.clear();
+                            local preIds = {};
+                            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+                                if (u != null && !::MSU.isNull(u)) preIds[u.getID()] <- true;
+                            if (pair[0] != "lich") {
+                                try { sk.m.FreeUsed = 0; } catch (e) {}
+                                try { sk.m.Used = false; } catch (e) {}
                             }
+                            try {
+                                sk.onUse(chief, testTile);
+                            } catch (eUse) {}
+                            foreach (u in clone ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
+                                if (u != null && !::MSU.isNull(u) && !(u.getID() in preIds)) {
+                                    u.getSkills().update();
+                                    local serU = serializeActor(u, u.getAIAgent() != null ? u.getAIAgent().ClassName : "");
+                                    poolArr.push(serU);
+                                    try { u.removeFromMap(); } catch (eRem) { try { u.killSilently(); } catch (eK) {} }
+                                }
+                            }
+                            testTile.clear();
+                            chief.setActionPoints(origAP);
+                            chief.setFatigue(origFat);
                         }
-                        testTile.clear();
-                        chief.setActionPoints(origAP);
-                        chief.setFatigue(origFat);
+                        if (poolArr.len() > 0) {
+                            templates[pair[0]] <- poolArr[0];
+                            if (poolArr.len() > 1) templates[pair[0] + "_pool"] <- poolArr;
+                        }
                         if (freeUsedBefore >= 0) { try { sk.m.FreeUsed = freeUsedBefore; } catch (e) {} }
-                        try { if ("Used" in sk.m) sk.m.Used = usedBefore; } catch (e) {}
+                        try { sk.m.Used = usedBefore; } catch (e) {}
                         if (pair[0] == "lich" && pet != null) {
                             try { if ("Entity" in pet.m) pet.m.Entity = null; } catch (e) {}
                             try { if ("IsDeployed" in pet.m) pet.m.IsDeployed = false; } catch (e) {}

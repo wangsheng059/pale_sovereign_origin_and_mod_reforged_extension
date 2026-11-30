@@ -29,7 +29,10 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.TargetTile = null;
 
         local S = ::PaleSovereign;
-        if (!S.isChampionAI(_entity))
+        local isChamp = S.isChampionAI(_entity);
+        if (!isChamp && !S.isFormationUndead(_entity))
+            return ::Const.AI.Behavior.Score.Zero;
+        if (!isChamp && !::Autopilot.conf("bgpSmartFrontline"))
             return ::Const.AI.Behavior.Score.Zero;
         if (this.m.UsedRound == ::Time.getRound())
             return ::Const.AI.Behavior.Score.Zero;
@@ -49,7 +52,11 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
         local chief = S.chief();
         local chiefID = (chief != null && !::MSU.isNull(chief)) ? chief.getID() : -1;
         local chiefTile = (chief != null && !::MSU.isNull(chief) && chief.isAlive() && chief.isPlacedOnMap()) ? chief.getTile() : null;
+        local isEternalChamp = (chief != null && !::MSU.isNull(chief) && !chief.getSkills().hasSkill("actives.bgp_corpse_explosion"));
         local apAfter = _entity.getActionPoints() - skill.getActionPointCost();
+        local minAtkAP = 4;
+        local expSk = _entity.getSkills().getSkillByID("perk.rf_exploit_opening");
+        local hasActiveExploit = (expSk != null && !expSk.isHidden() && myZone > 0);
 
         local bestTile = null;
         local bestScore = 0.0;
@@ -77,11 +84,13 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
             local score = 0.0;
 
             // Priority 1: Rescue Mentor from enemy ZoC onto a strictly safer tile (especially 0-ZoC full rescue!).
-            if (isChief && allyZone > 0 && myZone < allyZone)
+            if (isChief && allyZone > 0 && (isChamp ? (myZone < allyZone) : (myZone == 0)))
             {
-                score = (myZone == 0 ? 1550.0 : 1380.0) + allyZone * 150.0 + (1.0 - ally.getHitpointsPct()) * 300.0;
+                score = isChamp
+                    ? ((myZone == 0 ? 1550.0 : 1380.0) + allyZone * 150.0 + (1.0 - ally.getHitpointsPct()) * 300.0)
+                    : (1400.0 + allyZone * 100.0 + (1.0 - ally.getHitpointsPct()) * 200.0);
             }
-            else if (allyZone > 0)
+            else if (allyZone > 0 && !hasActiveExploit)
             {
                 // Do not pull a healthy shieldwall/spearwall tank out of position unless critically hurt.
                 local allyHP = ally.getHitpointsPct();
@@ -94,15 +103,27 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
                 local allyReach2 = !::BGP.hasShield(ally) && ally.getIdealRange() >= 2;
                 local allyIsSummon = ally.getFaction() == ::Const.Faction.PlayerAnimals;
 
+                if (!isChamp)
+                {
+                    // Gen 63 (80-Init Bound Triarius `bgp_undead_rf_skeleton_medium_elite`):
+                    // From `myZone == 0`, proactively swap trapped Ranged / Reach-2 Polearm (`allyZone >= 1`) or wounded unshielded human bro (`allyZone >= 2`) to safety!
+                    if (myZone == 0 && !allyIsSummon && ally.getFaction() == ::Const.Faction.Player)
+                    {
+                        if (allyIsFragile || allyReach2)
+                            score = 920.0 + allyZone * 50.0 + (1.0 - allyHP) * 150.0;
+                        else if (!::BGP.hasShield(ally) && !ally.getFlags().has("undead") && allyHP <= 0.45 && allyZone >= 2)
+                            score = 780.0 + (1.0 - allyHP) * 250.0;
+                    }
+                }
                 // Priority 2: Peel for a fragile/ranged, 2-tile Polearm (`allyReach2`), or critically wounded brother.
-                if (!allyIsSummon && (allyIsFragile || allyReach2 || allyHP < 0.55)
+                else if (!allyIsSummon && (allyIsFragile || allyReach2 || allyHP < 0.55)
                     && (allyReach2 ? myZone == 0 : myZone < allyZone)
                     && myHP >= ((allyIsFragile || allyReach2) ? 0.45 : allyHP + 0.10))
                 {
                     score = (allyIsFragile ? 980.0 : (allyReach2 ? 940.0 : 880.0)) + (1.0 - allyHP) * 260.0 + (allyZone - myZone) * 80.0;
                 }
-                // Priority 3: Breakthrough past a blocking disposable summon ONLY (never pull healthy 1-tile player DPS out of melee!).
-                else if (myZone == 0 && allyIsSummon)
+                // Priority 3: Breakthrough past a blocking disposable summon ONLY for Eternal Champion Lich King (never Scourge's mortal coffin pet!).
+                else if (isEternalChamp && myZone == 0 && allyIsSummon)
                 {
                     local preyAdj = false;
                     local hvtAdj = false;
@@ -129,11 +150,11 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
                                 chiefThreatAdj = true;
                         }
                     }
-                    if (adjEnemies > 0 && (chiefThreatAdj || (adjEnemies <= 2 && myHP >= 0.45 && (apAfter >= 4 || preyAdj || hvtAdj || allyIsSummon))))
+                    if (adjEnemies > 0 && (chiefThreatAdj || (adjEnemies <= 2 && myHP >= 0.45)))
                     {
-                        score = (allyIsSummon ? 700.0 : 560.0) + (preyAdj ? 180.0 : 0.0)
+                        score = 700.0 + (preyAdj ? 180.0 : 0.0)
                             + (hvtAdj ? 160.0 : 0.0) + (chiefThreatAdj ? 220.0 : 0.0)
-                            + (apAfter >= 4 ? 120.0 : 0.0) + ::Math.min(2, adjEnemies) * 40.0;
+                            + (apAfter >= minAtkAP ? 120.0 : 0.0) + ::Math.min(2, adjEnemies) * 40.0;
                     }
                 }
             }

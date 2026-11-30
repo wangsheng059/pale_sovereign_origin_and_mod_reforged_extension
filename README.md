@@ -12,7 +12,7 @@ A Battle Brothers mod collection built around the Pale Sovereign origin and exte
 - Recruit and develop permanent undead, with dedicated perks, traits, stories, and promotion branches.
 - Explore original events, ambitions, artwork, skills, and campaign mechanics, including an undead stronghold.
 - Rise of Davkul camps and roaming cultists have separate oil-painted battle entry and return screens for all campaign origins.
-- Use the bundled Autopilot improvements (through Gen 60) for two-sided morale & dynamic combat-power regime assessment, role-safe Rotation & proactive Polearm extraction, frontline threat-hotspot summon/raise & front-row Lich deployment, V1.5.0 7-AP undead counter-wait/infusion, counterfactual skill EV, turn-order-aware tactical Wait, and fast endgame cleanup.
+- Use the bundled Autopilot improvements (through Gen 63) for multi-step cross-round micro-rollout evaluation, distance-gated frontline & Fog-of-War HoldLine discipline, two-sided morale & dynamic combat-power regime assessment, role-safe Rotation (including Bound Triarius rescue & Scourge mortal-pet protection), frontline threat-hotspot summon/raise & 7-AP Bound Fallen Knight placement, counterfactual skill EV, turn-order-aware tactical Wait, and fast endgame cleanup.
 - Configure 22 built-in MSU module switches and 4 per-terrain world vision sliders to tune rules, UI helpers, and campaign mechanics.
 
 This repository contains the source and build tooling for four local bundles:

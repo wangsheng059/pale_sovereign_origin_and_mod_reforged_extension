@@ -315,19 +315,34 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
             foreach (et in c.Enemies) {
                 if (et.getEntity().getSkills().hasSkill("actives.raise_undead")) { enemyHasNecro = true; break; }
             }
-            if (enemyHasNecro && aliveUndead < 6 && hits < 5 && lethalCount < 2)
-                return 0;
-            // Against pure-undead armies (Ancient Dead / Zombies), strictly preserve corpses for Raise Dead unless 5+ cursed clump or thick undead screen!
-            if (hits >= 5 && cursedHits >= 3 && aliveUndead >= 5) {
-                value += 2.6;
-            } else if (lethalCount >= 2 && aliveUndead >= 5) {
-                value += 1.2;
-            } else if (hits >= 5 && aliveUndead >= 7) {
-                value += 1.4;
-            } else {
-                if (totalCorpses <= 4 || aliveUndead < 7)
+            if (enemyHasNecro) {
+                if (aliveUndead < 6 && hits < 5 && lethalCount < 2)
                     return 0;
-                value *= 0.40;
+                if (hits >= 5 && cursedHits >= 3 && aliveUndead >= 5)
+                    value += 2.6;
+                else if (lethalCount >= 2 && aliveUndead >= 5)
+                    value += 1.2;
+                else if (hits >= 5 && aliveUndead >= 7)
+                    value += 1.4;
+                else {
+                    if (totalCorpses <= 4 || aliveUndead < 7)
+                        return 0;
+                    value *= 0.40;
+                }
+            } else {
+                // Gen 63 (`g63_s4_ancient_breaker`): Against pure-skeleton Ancient15 (`!enemyHasNecro`, where 25%-HP raises are weak),
+                // unlock >= 4-skeleton AoE Blunt + Stagger + Curse armor-strip Corpse Explosion once `aliveUndead >= 5`!
+                if (hits >= 5 && aliveUndead >= 5)
+                    value += 2.6;
+                else if (hits >= 4 && aliveUndead >= 5 && (cursedHits >= 2 || totalCorpses >= 3 || lethalCount >= 1))
+                    value += (cursedHits >= 2 ? 2.4 : 1.4);
+                else if (lethalCount >= 2 && aliveUndead >= 4)
+                    value += 1.2;
+                else {
+                    if (totalCorpses <= 4 || aliveUndead < 6)
+                        return 0;
+                    value *= 0.55;
+                }
             }
         }
         // Protect our undead frontline: when fewer than 4 undead are alive, NEVER blow up corpses!
@@ -424,7 +439,12 @@ A.add("bgp_necro_curse_of_ages", "Centers", function(c, s, t) {
     }
     if (smart) {
         if (hits < 2) return 0;
-        local isComboCurse = ceComboReady && hits >= 4 && moraleVulnHits > 0;
+        local skelHits = 0;
+        foreach (etSk in c.Enemies) {
+            if (etSk.getEntity().getFlags().has("skeleton")) ++skelHits;
+        }
+        local skelMajority = skelHits * 2 >= c.Enemies.len();
+        local isComboCurse = ceComboReady && hits >= 4 && (moraleVulnHits > 0 || (skelMajority && !enemyHasNecro && aliveUndead >= 5));
         // Keep the 2-round pacing cooldown even for combos (unless almost no enemies remain cursed < 2),
         // preventing consecutive-round Curse+CE spam from starving Raise Dead.
         if (roundsSinceCurse < 2 && !(alreadyCursed < 2 && hits >= 4))
@@ -1466,18 +1486,56 @@ local F = A.Frontline <- {
         local enemyUrgentCasters = 0;
         local enemyMiasmaPriests = 0;
         local enemyStrongMelee = 0;
+        local allyInHazard = false;
+        foreach (ally in allAllies)
+        {
+            local at = ally.getTile();
+            if (at != null && at.Properties.Effect != null && at.Properties.Effect.IsPositive == false
+                && (ally.getFaction() == ::Const.Faction.Player || ::BGP.Champion.isGuard(ally)))
+            {
+                allyInHazard = true;
+                break;
+            }
+        }
         foreach (foe in enemies)
         {
             if (foe.getMoraleState() != ::Const.MoraleState.Fleeing)
             {
                 ++activeEnemies;
                 local fs = foe.getSkills();
-                if (fs.hasSkill("actives.charge"))
+                local ft = foe.getTile();
+                local minBroDist = 99;
+                foreach (bro in brothers)
+                {
+                    local bd = ft.getDistanceTo(bro.getTile());
+                    if (bd < minBroDist) minBroDist = bd;
+                }
+                local minAllyDist = minBroDist;
+                if (minAllyDist > 7)
+                {
+                    foreach (ally in allAllies)
+                    {
+                        local ad = ft.getDistanceTo(ally.getTile());
+                        if (ad < minAllyDist) minAllyDist = ad;
+                    }
+                }
+                // Gen 63 (#2): Only count unengaged, unstunned chargers within realistic threat proximity (<= 7 hexes of brothers).
+                if (fs.hasSkill("actives.charge")
+                    && !foe.getCurrentProperties().IsStunned
+                    && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0
+                    && minBroDist <= 7)
+                {
                     ++enemyChargers;
+                }
                 if (fs.hasSkill("actives.raise_undead") || fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma"))
                     ++enemyUrgentCasters;
-                if (fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma"))
+                // Gen 63 (#1): Gate Ancient Priest Miasma/Horror push by actual spell reach (<= 7 hexes to any ally or an ally already in hazard)
+                // so a distant Priest at 9-14 hexes never forces a Round-1 sprint into an Ancient Legion Shieldwall + Pike phalanx.
+                if ((fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma"))
+                    && (minAllyDist <= 7 || allyInHazard))
+                {
                     ++enemyMiasmaPriests;
+                }
                 if (this.isDangerousMeleeEnemy(foe))
                 {
                     local fProf = this.getUnitDynamicProfile(foe);
@@ -1486,6 +1544,9 @@ local F = A.Frontline <- {
                 }
             }
         }
+        local engagedBrothers = 0;
+        local maxBroZoc = 0;
+        local enemyPolearmInRange = false;
         foreach (bro in brothers)
         {
             local bt = bro.getTile();
@@ -1499,24 +1560,53 @@ local F = A.Frontline <- {
             {
                 if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
                     continue;
-                local d = bt.getDistanceTo(foe.getTile());
+                local ft = foe.getTile();
+                local d = bt.getDistanceTo(ft);
                 if (d < frontlineMinDist)
                     frontlineMinDist = d;
+                if (d <= 2 && foe.getIdealRange() >= 2 && !foe.isArmedWithRangedWeapon()
+                    && !foe.getCurrentProperties().IsStunned && ::Math.abs(bt.Level - ft.Level) <= 1)
+                    enemyPolearmInRange = true;
             }
         }
 
-        // Hold-line is an early-battle opener only: once real melee has joined or enemies are routing,
-        // never re-enter hold mode so brothers aggressively finish routing foes and backline casters.
-        // Gen 41.2: On Round 2 with ranged advantage (no Miasma/Orc rush), a single light 1v1 contact (maxBroZoc <= 1)
-        // does NOT break company-wide Hold-line so unengaged high-ground & recessed wing brothers don't rush off the hill!
+        // Hold-line is an early-battle opener only: once real melee has joined (including enemy 2-tile Pikes poking our line from dist 2
+        // OR our Lich King / >= 2 undead vanguard blockers actively clashing within 3-4 hexes of our human line against >= 3 close enemies!)
+        // Sticky melee contact latch: once frontline brothers join combat (`engagedBrothers`) or an enemy Reach-2 polearm strikes in range,
+        // never re-enter hold mode (do NOT trigger on disposable summons clashing ahead of our ridge against Ancient/Necro!).
         local round = ::Time.getRound();
         local rangedAdvPre = (enemyRanged <= 0.01 || enemyRanged < playerRanged) && enemyMiasmaPriests == 0 && enemyChargers < 3;
         if (engagedBrothers >= 2
+            || enemyPolearmInRange
             || (engagedBrothers >= 1 && (round >= 3 || maxBroZoc >= 2 || !rangedAdvPre))
             || ::Tactical.Entities.isEnemyRetreating()
             || (enemies.len() > 0 && activeEnemies == 0))
         {
             state.MeleeJoined = true;
+        }
+        // Gen 63 (#6B): Dynamic scout-clearance reset. If 1-2 fast vanguard scouts (e.g. zombie hounds / direwolves) died early (Rounds 1-5)
+        // while the main enemy body (>= 4 active enemies) is still >= 4 hexes away and zero allies remain in ZoC, re-anchor HoldLine & CompanyContact!
+        else if (state.MeleeJoined && round <= 5 && engagedBrothers == 0 && frontlineMinDist >= 4 && activeEnemies >= 4
+            && !state.StallBroken && !::Tactical.Entities.isEnemyRetreating())
+        {
+            local anyUndeadEngaged = false;
+            foreach (ally in allAllies)
+            {
+                if (ally.getFaction() == ::Const.Faction.PlayerAnimals && ally.getFlags().has("undead")
+                    && ally.getTile().getZoneOfControlCountOtherThan(ally.getAlliedFactions()) > 0)
+                {
+                    anyUndeadEngaged = true;
+                    break;
+                }
+            }
+            if (!anyUndeadEngaged)
+            {
+                state.MeleeJoined = false;
+                try {
+                    if (("PaleSovereign" in ::getroottable()) && ::PaleSovereign.Battle != null)
+                        ::PaleSovereign.Battle.CompanyContact = false;
+                } catch (e) {}
+            }
         }
 
         // Stall-breaker: if enemies refuse to close distance for 2 consecutive rounds while no brother is engaged (e.g. lone backline Necromancer), break hold.
@@ -1546,16 +1636,18 @@ local F = A.Frontline <- {
         }
         if (round > state.Round)
         {
-            if (state.Round >= 1 && activeEnemies > 0 && engagedBrothers == 0 && frontlineMinDist > 2)
+            if (state.Round >= 1 && activeEnemies > 0 && engagedBrothers == 0)
             {
                 if (frontlineMinDist >= state.LastMinDist && state.LastOffenseRound < round - 1)
                     ++state.StallRounds;
+                else if (frontlineMinDist <= 2 && round >= 3)
+                    ++state.StallRounds;
                 else
                     state.StallRounds = 0;
-                if (state.StallRounds >= 2)
+                if (state.StallRounds >= 2 || (round >= 3 && frontlineMinDist <= 2))
                     state.StallBroken = true;
             }
-            else if (engagedBrothers > 0 || frontlineMinDist <= 2)
+            else if (engagedBrothers > 0)
             {
                 state.StallRounds = 0;
             }
@@ -1573,16 +1665,19 @@ local F = A.Frontline <- {
             state.Round = round;
         }
 
-        local rangedAdvantage = enemyRanged <= 0.01 || enemyRanged < playerRanged;
-        // Only long-range AoE/CC punishers (Ancient Priests with Miasma/Horror) force immediate Round-1/2 charges;
+        local totalHostilesEarly = enemies.len();
+        try { totalHostilesEarly = ::Math.max(totalHostilesEarly, ::Tactical.Entities.getHostilesNum()); } catch (e) {}
+        local heavyFogUnknown = (round <= 3 && totalHostilesEarly >= 8 && enemies.len() * 100 < totalHostilesEarly * 55);
+        local rangedAdvantage = !heavyFogUnknown && (enemyRanged <= 0.01 || enemyRanged < playerRanged);
+        // Only long-range AoE/CC punishers (Ancient Priests within 7 hexes) force immediate Round-1/2 charges;
         // enemy Necromancers behind slow Zombies do NOT force our melee brothers to charge into Zombies and gift first strike!
         local casterPush = (enemyMiasmaPriests > 0);
-        local noEnemyRanged = (enemyProjectileRanged <= 0.01 && enemyMiasmaPriests == 0 && enemyChargers < 3
+        local noEnemyRanged = (!heavyFogUnknown && enemyProjectileRanged <= 0.01 && enemyMiasmaPriests == 0 && enemyChargers < 3
             && !state.StallBroken && !::Tactical.Entities.isEnemyRetreating() && activeEnemies > 0);
-        // Gen 52 (Headless-verified): Never freeze our army in multi-round HoldLine when the enemy ALSO fields projectile shooters
-        // (e.g. Noble20 Arbalesters)! HoldLine applies past Round 1 ONLY against pure melee-only camps (`noEnemyRanged`),
-        // or on Round 1 before contact so Phase 1 coordinates cleanly.
+        // Gen 52 + Gen 63: HoldLine applies past Round 1 ONLY against confirmed pure melee-only camps (`noEnemyRanged`),
+        // or on Round 1 when we see the enemy line (`!heavyFogUnknown`) and hold ranged advantage.
         local holdLine = (noEnemyRanged || (round == 1 && rangedAdvantage))
+            && !(round >= 3 && frontlineMinDist <= 2)
             && enemyChargers < 3 && !casterPush && !state.StallBroken && !state.MeleeJoined && activeEnemies > 0;
         // Distinguish pure light-melee archer swarms (e.g. Goblins: rush to silence bows) from hybrid heavy-ranged + elite-melee armies
         // (e.g. Nomads with Executioners/Desert Devils, Noble/Southern armies: advance cohesively behind Shieldwalls instead of scatter-sprinting!).
@@ -1661,19 +1756,27 @@ local F = A.Frontline <- {
         local pressureIndex = rawPressure * moraleTilt;
 
         local isRetreating = ::Tactical.Entities.isEnemyRetreating();
+        // Gen 63 (#5): Fog-of-War Concealment Guard in Rounds 1-2.
+        // Compare visible `enemies.len()` against `getHostilesNum()` so seeing only 1-11 vanguard scouts while 6+ main-body enemies
+        // remain hidden in Fog of War never triggers a false-positive `isCrushing` / `isFavorable` Round-1 charge!
+        local totalHostiles = enemies.len();
+        try { totalHostiles = ::Math.max(totalHostiles, ::Tactical.Entities.getHostilesNum()); } catch (e) {}
+        local unseenHostiles = ::Math.max(0, totalHostiles - enemies.len());
+        local fogConcealed = !isRetreating && round <= 2 && totalHostiles >= 6 && unseenHostiles >= 3
+            && enemies.len() < totalHostiles * 0.80;
         local isPressure = !isRetreating && (
             pressureIndex >= 1.28
             || (activeEnemies >= 7 && activeEnemies >= effAllies * 1.45 && pressureIndex >= 1.08)
             || (allyFragileMorale >= 0.42 && (pBrk + pFlee) >= 2 && enemyCollapseRatio < 0.35)
         );
-        local isCrushing = !isPressure && !((pBrk + pFlee) >= 2 && activeEnemies >= 3) && (
+        local isCrushing = !isPressure && !fogConcealed && !((pBrk + pFlee) >= 2 && activeEnemies >= 3) && (
             isRetreating
             || pressureIndex <= 0.56
             || (enemyCollapseRatio >= 0.55 && pressureIndex <= 0.78 && allyFragileMorale < 0.25)
             || (activeEnemies <= 4 && pressureIndex <= 0.70 && effAllies >= activeEnemies * 1.60)
             || (activeEnemies <= 3 && effAllies >= activeEnemies * 1.85)
         );
-        local isFavorable = !isPressure && !isCrushing && !(allyFragileMorale >= 0.38 && enemyCollapseRatio < 0.30) && (
+        local isFavorable = !isPressure && !isCrushing && !fogConcealed && !(allyFragileMorale >= 0.38 && enemyCollapseRatio < 0.30) && (
             pressureIndex <= 0.86
             || (enemyCollapseRatio >= 0.40 && pressureIndex <= 0.98)
             || (activeEnemies <= 5 && effAllies >= activeEnemies + 2.2 && pressureIndex <= 0.96)
@@ -1928,6 +2031,77 @@ local F = A.Frontline <- {
                 ++n;
         }
         return n;
+    },
+
+    // Gen 63 (#2): Local Spearwall helpers so distant Orc Young on the far flank never disable Spearwall against Orc Warriors/Berserkers!
+    function countNonChargerDangerousMeleeWithin( _actor, _enemies, _range )
+    {
+        local origin = _actor.getTile();
+        local n = 0;
+        foreach (foe in _enemies)
+        {
+            if (!this.isDangerousMeleeEnemy(foe) || foe.getSkills().hasSkill("actives.charge"))
+                continue;
+            if (origin.getDistanceTo(foe.getTile()) <= _range)
+                ++n;
+        }
+        return n;
+    },
+
+    function countLocalUnengagedChargers( _actor, _enemies, _range )
+    {
+        local origin = _actor.getTile();
+        local n = 0;
+        foreach (foe in _enemies)
+        {
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned)
+                continue;
+            if (!foe.getSkills().hasSkill("actives.charge"))
+                continue;
+            local ft = foe.getTile();
+            if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0)
+                continue;
+            if (origin.getDistanceTo(ft) <= _range)
+                ++n;
+        }
+        return n;
+    },
+
+    // Gen 63 (#4): Check whether an enemy shooter `_foe` can genuinely reach `_targetTile` on its turn this round
+    // (`maxRange + sameTurnMoveSteps + elevationBonus + _extraSteps`), filtering out distant map-edge crossbows/archers!
+    function canEnemyShooterThreatenTile( _foe, _targetTile, _extraSteps = 0 )
+    {
+        if (_foe == null || _targetTile == null || !_foe.isArmedWithRangedWeapon())
+            return false;
+        if (_foe.getMoraleState() == ::Const.MoraleState.Fleeing || _foe.getCurrentProperties().IsStunned)
+            return false;
+        local ft = _foe.getTile();
+        if (ft == null || ft.getZoneOfControlCountOtherThan(_foe.getAlliedFactions()) > 0)
+            return false;
+        local w = _foe.getMainhandItem();
+        if (w == null || !this.hasUsableRangedAmmo(_foe, w))
+            return false;
+        local wInfo = this.inspectWeaponRaw(w);
+        local maxR = ::Math.max(2, wInfo.RangeMax);
+        local shotAP = 4;
+        local foundSk = false;
+        foreach (s in _foe.getSkills().m.Skills)
+        {
+            if (s != null && s.m.IsActive && s.m.IsAttack && s.m.IsRanged && !s.isHidden())
+            {
+                local sr = s.getMaxRange();
+                if (sr > maxR) maxR = sr;
+                local sap = s.getActionPointCost();
+                if (!foundSk || sap < shotAP) { shotAP = sap; foundSk = true; }
+            }
+        }
+        local unloaded = false;
+        try { if (wInfo.IsCrossbowOrGun && ("isLoaded" in w) && !w.isLoaded()) unloaded = true; } catch (e) {}
+        if (unloaded)
+            shotAP += 4;
+        local moveSteps = _foe.getCurrentProperties().IsRooted ? 0 : ::Math.max(0, ((_foe.getActionPoints() - shotAP) / 2).tointeger());
+        local elevBonus = (maxR >= 4 && !wInfo.IsCrossbowOrGun) ? ::Math.max(0, ft.Level - _targetTile.Level) : 0;
+        return ft.getDistanceTo(_targetTile) <= (maxR + moveSteps + elevBonus + _extraSteps);
     },
 
     function nearestDangerousMeleeDist( _actor, _enemies )
@@ -2502,6 +2676,9 @@ local F = A.Frontline <- {
     {
         if (!_info.NoEnemyRanged || _destTile == null)
             return false;
+        // Gen 63: Strictly an opening pre-clash rule (Rounds 1-3 before melee joins) so 7-AP 2H brothers never stall in mid-game!
+        if (::Time.getRound() > 3 || _info.EngagedBrothers > 0 || this.battleState().MeleeJoined)
+            return false;
         if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
             return false;
         local myTile = _actor.getTile();
@@ -2574,7 +2751,8 @@ local F = A.Frontline <- {
             {
                 local spw = _actor.getSkills().getSkillByID("actives.spearwall");
                 if (spw != null && !spw.isHidden() && spw.isUsable() && spw.isAffordable()
-                    && this.countDangerousMeleeWithin(_actor, info.Enemies, 3) >= 2)
+                    && this.countNonChargerDangerousMeleeWithin(_actor, info.Enemies, 3) >= 2
+                    && this.countLocalUnengagedChargers(_actor, info.Enemies, 5) <= 1)
                     return { Hold = false, Info = info, StrikePlan = null };
             }
             return { Hold = true, Info = info, StrikePlan = null };
@@ -3056,13 +3234,12 @@ local F = A.Frontline <- {
             local d = myTile.getDistanceTo(ft);
             if (foe.isArmedWithRangedWeapon())
             {
-                local w = foe.getMainhandItem();
-                if (w != null && this.hasUsableRangedAmmo(foe, w))
-                {
+                // Gen 63 (#4): Only count ShootersBeforeSlot if the shooter can genuinely reach `myTile` this turn,
+                // while Phase1Shooters allows +5 hexes so R1 Ranged-Bait still holds melee back out of bow/bolt reach!
+                if (this.canEnemyShooterThreatenTile(foe, myTile, 5))
                     ++phase1Shooters;
-                    if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
-                        ++shootersBeforeSlot;
-                }
+                if (this.canEnemyShooterThreatenTile(foe, myTile, 0))
+                    ++shootersBeforeSlot;
             }
             if (this.isDangerousMeleeEnemy(foe))
             {
@@ -3078,13 +3255,8 @@ local F = A.Frontline <- {
         }
         foreach (foe in preSlotWaitEnemies)
         {
-            if (foe.isArmedWithRangedWeapon())
-            {
-                local ft = foe.getTile();
-                local w = foe.getMainhandItem();
-                if (w != null && this.hasUsableRangedAmmo(foe, w) && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
-                    ++shootersBeforeSlot;
-            }
+            if (this.canEnemyShooterThreatenTile(foe, myTile, 0))
+                ++shootersBeforeSlot;
         }
 
         local phase1ShieldAllies = 0;
@@ -3354,9 +3526,12 @@ local F = A.Frontline <- {
             return null;
         if (this.hasBacklineBreach(_info) || this.shouldWoundedRetreat(_actor, _info))
             return null;
-        // Never wait when already holding Shieldwall/Spearwall/Indomitable active!
+        // Never wait when already holding Shieldwall/Spearwall/Indomitable active, or when `perk.rf_exploit_opening` has a live counter-window!
         if (_actor.getSkills().hasSkill("effects.shieldwall") || _actor.getSkills().hasSkill("effects.spearwall")
             || _actor.getSkills().hasSkill("effects.indomitable"))
+            return null;
+        local expOpenSk = _actor.getSkills().getSkillByID("perk.rf_exploit_opening");
+        if (expOpenSk != null && !expOpenSk.isHidden())
             return null;
 
         local tb = this.inspectTurnBar(_actor, _info);
@@ -3367,10 +3542,68 @@ local F = A.Frontline <- {
             return null;
 
         local myTile = _actor.getTile();
-        local inZoC = myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0;
+        local myZocCnt = myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+        local inZoC = myZocCnt > 0;
         local isShield = ::BGP.hasShield(_actor);
         local isRanged = this.isRangedRole(_actor);
         local rnd = ::Time.getRound();
+
+        // --- Mode 3 (Gen 63 #12B): Safe 1v1 In-ZoC Armor-Crack -> Flesh-Cleave Turn-Order Combo Wait ---
+        // Strictly when EVERY enemy in reach has ALREADY acted (`foe.isTurnDone()`), `bodyArmor >= 180`, `hpPct >= 0.75`, `myZocCnt == 1`,
+        // `crossover == 0`, and an unacted Phase-1 allied Hammer/Mace (`#4`/`#6`) is ALREADY in melee range to crack armor first!
+        if (false && myZocCnt == 1 && !isShield && !isRanged && _actor.getHitpointsPct() >= 0.75
+            && this.computeWaitCrossoverThreats(_actor, _info) == 0)
+        {
+            local mhW = _actor.getMainhandItem();
+            local isFleshCarver = mhW != null && (mhW.isWeaponType(::Const.Items.WeaponType.Cleaver)
+                || mhW.isWeaponType(::Const.Items.WeaponType.Sword)
+                || mhW.isWeaponType(::Const.Items.WeaponType.Spear));
+            if (isFleshCarver)
+            {
+                local myReach = _actor.getIdealRange();
+                local reachFoes = [];
+                local allHeavyDone = true;
+                foreach (foe in _info.Enemies)
+                {
+                    if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local ft = foe.getTile();
+                    if (myTile.getDistanceTo(ft) <= myReach && ::Math.abs(myTile.Level - ft.Level) <= 1)
+                    {
+                        reachFoes.push(foe);
+                        if (!foe.isTurnDone() || foe.getArmor(::Const.BodyPart.Body) < 180)
+                        {
+                            allHeavyDone = false;
+                            break;
+                        }
+                    }
+                }
+                if (reachFoes.len() > 0 && allHeavyDone)
+                {
+                    local hasPhase1Cracker = false;
+                    foreach (ally in tb.Phase1Allies)
+                    {
+                        if (ally.getID() == _actor.getID() || ally.getActionPoints() < 6) continue;
+                        local aw = ally.getMainhandItem();
+                        if (aw == null || !(aw.isWeaponType(::Const.Items.WeaponType.Hammer) || aw.isWeaponType(::Const.Items.WeaponType.Mace)))
+                            continue;
+                        local aTile = ally.getTile();
+                        local aReach = ally.getIdealRange();
+                        foreach (rf in reachFoes)
+                        {
+                            local rft = rf.getTile();
+                            if (aTile.getDistanceTo(rft) <= aReach && ::Math.abs(aTile.Level - rft.Level) <= 1)
+                            {
+                                hasPhase1Cracker = true;
+                                break;
+                            }
+                        }
+                        if (hasPhase1Cracker) break;
+                    }
+                    if (hasPhase1Cracker)
+                        return { Reason = "wait_combo_inzoc", Score = 530.0, SuppressMove = true, SuppressAttack = true };
+                }
+            }
+        }
 
         // --- Mode 4 (Gen 57): Safe `inZoC == 0` 2-Tile Polearm Stance-Expiry Wait ---
         // When an unengaged 2-tile Polearm (`!inZoC`) ONLY has `Shieldwall` / `Indomitable` targets within 1-turn reach,
@@ -4189,13 +4422,30 @@ local F = A.Frontline <- {
         }
 
         // Eligibility for whole-squad rear fallback:
-        //   - Full 1-2 tile rear fallback when enemy has NO ranged or weaker ranged than us (and no Miasma/Horror priests, not crushing blitz).
-        //   - Tight 1-tile rear ridge step in even-ranged mirrors (e.g. Noble20 hills) ONLY when NO forward ridge exists and >=3 elevated tiles sit 1 step behind us.
-        local canFallbackFull = !_isCrushing && _enemyMiasmaPriests == 0 && !_lightMeleeVolleyRush
-            && (_enemyProjectileRanged <= 0.01 || (_rangedAdvantage && _playerRanged > _enemyProjectileRanged + 0.25));
-        local canFallbackStep1 = !canFallbackFull && !_isCrushing && _enemyMiasmaPriests == 0 && !_lightMeleeVolleyRush
-            && _enemyProjectileRanged < 8.0 && _playerRanged >= _enemyProjectileRanged - 0.5
-            && fwdCount == 0 && rearDist1Count >= 3;
+        //   - Full 1-2 tile rear fallback ONLY when enemy is visible (`!heavyFogFb`) and genuinely has NO ranged or weaker ranged than us!
+        //   - Never fallback-turtle in even-ranged standoffs or heavy Fog of War where retreating surrenders center map control!
+        local totalHostilesFb = _enemies.len();
+        try { totalHostilesFb = ::Math.max(totalHostilesFb, ::Tactical.Entities.getHostilesNum()); } catch (e) {}
+        local heavyFogFb = (totalHostilesFb >= 8 && _enemies.len() * 100 < totalHostilesFb * 55);
+        local hasEternalChamp = false;
+        foreach (brC in _brothers)
+        {
+            if (brC.getSkills().hasSkill("perk.bgp_pale_champion"))
+            {
+                hasEternalChamp = true;
+                break;
+            }
+        }
+        local skelEnemiesFb = 0;
+        foreach (efFb in _enemies)
+        {
+            if (efFb.getFlags().has("skeleton"))
+                ++skelEnemiesFb;
+        }
+        local champSkelNoFb = hasEternalChamp && skelEnemiesFb * 2 >= _enemies.len();
+        local canFallbackFull = !heavyFogFb && !champSkelNoFb && !_isCrushing && _enemyMiasmaPriests == 0 && !_lightMeleeVolleyRush
+            && (_enemyProjectileRanged <= 0.01 || (_rangedAdvantage && _playerRanged > _enemyProjectileRanged + 1.5));
+        local canFallbackStep1 = false;
 
         local smallBand = _brothers.len() <= 6;
         local hasValidFwd = fwdCount >= (smallBand ? 1 : 2) || (fwdCount >= 1 && fwdMaxLvl >= squadBaseLvl + 1.5);
@@ -4353,7 +4603,8 @@ local F = A.Frontline <- {
         }
 
         // Case 2 (Rounds 1-2 HoldLine): Do not protrude a flat-ground wing brother ahead of / level with our high-ground anchor
-        // to engage an unengaged enemy on flat ground (let enemies collide with our high-ground brothers first!).
+        // to engage an unengaged enemy on flat ground, and Gen 63 (#6A) never lunge forward into an isolated solo StrikePlan
+        // (`adjAllies == 0` or protruding > 1.25 hexes ahead of our unengaged melee line) to chase a single vanguard scout!
         if (!foeEngaged)
         {
             local anchor = this.getHighGroundAnchorInfo(_info);
@@ -4362,6 +4613,31 @@ local F = A.Frontline <- {
                 local dm = this.enemyDistMetricsAt(_destTile, _info.Enemies);
                 local cm = this.enemyDistMetricsAt(myTile, _info.Enemies);
                 if (dm.Avg < cm.Avg - 0.15 && dm.Avg < anchor.FrontAvgDist + 0.75)
+                    return true;
+            }
+            if (_info.EngagedBrothers == 0 && _info.ActiveEnemies >= 4 && _actor.getIdealRange() == 1)
+            {
+                local adjAlliesDest = 0;
+                for (local d0 = 0; d0 < 6; ++d0)
+                {
+                    if (!_destTile.hasNextTile(d0)) continue;
+                    local nt0 = _destTile.getNextTile(d0);
+                    if (!nt0.IsOccupiedByActor || ::Math.abs(nt0.Level - _destTile.Level) > 1) continue;
+                    local occ0 = nt0.getEntity();
+                    if (occ0 != null && occ0.getID() != _actor.getID() && occ0.isAlive() && occ0.isAlliedWith(_actor))
+                        ++adjAlliesDest;
+                }
+                if (adjAlliesDest == 0 && _info.Brothers.len() >= 3)
+                    return true;
+                local frontMeleeAvg = 99.0;
+                foreach (bro in _info.Brothers)
+                {
+                    if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
+                    local bm = this.enemyDistMetricsAt(bro.getTile(), _info.Enemies);
+                    if (bm.Avg < frontMeleeAvg) frontMeleeAvg = bm.Avg;
+                }
+                local dm2 = this.enemyDistMetricsAt(_destTile, _info.Enemies);
+                if (frontMeleeAvg < 90.0 && dm2.Avg < frontMeleeAvg - 1.25)
                     return true;
             }
         }
@@ -4845,7 +5121,8 @@ local F = A.Frontline <- {
 
     // Proactive terrain repositioning when holding/waiting (climb high ground within 1-2 tiles, leave Swamp/bad terrain,
     // or anchor beside chokepoints/shieldbearers instead of sitting idle on poor ground).
-    // Gen 44: Check whether a ranged actor currently has ANY valid usable & affordable ranged shot from their current tile.
+    // Gen 44 + Gen 63 (#11): Check whether a ranged actor currently has ANY worthwhile (>= 20% hit, non-ghost) usable & affordable shot from their current tile,
+    // so 5%-hitchance Geists/Banshees or heavily obstructed Shieldwall skeletons never trap archers/crossbows in place!
     function hasRangedShotAvailable( _actor, _enemies )
     {
         if (_actor == null || _enemies == null || _enemies.len() == 0)
@@ -4859,10 +5136,11 @@ local F = A.Frontline <- {
             foreach (foe in _enemies)
             {
                 if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                if (foe.getFlags().has("ghost") || foe.ClassName == "ghost" || foe.ClassName == "rf_banshee") continue;
                 local ft = foe.getTile();
                 local d = myTile.getDistanceTo(ft);
-                if (d >= minR && d <= maxR && s.isUsableOn(ft, myTile))
-                    return true;
+                if (d < minR || d > maxR || !s.isUsableOn(ft, myTile)) continue;
+                return true;
             }
         }
         return false;
@@ -6344,6 +6622,7 @@ local F = A.Frontline <- {
             local isChampion = foe.getSkills().hasSkill("racial.champion");
             local isChargerOrApexBoss = foe.getSkills().hasSkill("effects.berserker_rage") || foe.getSkills().hasSkill("actives.charge")
                 || foe.ClassName == "orc_berserker" || foe.ClassName == "orc_warlord"
+                || foe.ClassName == "desert_devil" || foe.ClassName == "executioner"
                 || foe.ClassName == "knight" || foe.ClassName == "rf_knight_anointed";
             local isApexThreat = isChampion || isChargerOrApexBoss
                 || foe.ClassName == "desert_devil" || foe.ClassName == "executioner"
@@ -6901,7 +7180,25 @@ local F = A.Frontline <- {
             else if (isPriestOrNecro)
                 mult *= _skill.isRanged() ? 2.30 : 1.75;
             else if (isGhostOrBanshee)
-                mult *= _skill.isRanged() ? 1.50 : 1.75;
+            {
+                // Gen 63: Projectile ranged skills have 999+ RDef (5% hard-floor) vs Geists/Banshees -> deprioritize to 0.15x so Bows/Crossbows snipe Necromancers & Zombies!
+                // For melee, evaluate multi-swing kill probability `1 - (1 - p)^nSwings` (accounting for Banshee's `perk.nine_lives`)!
+                if (_skill.isRanged() && _skill.getID() != "actives.pale_weaken")
+                {
+                    mult *= 0.15;
+                }
+                else if (_actor.getTile().getDistanceTo(_target.getTile()) <= 2)
+                {
+                    local nSwG = ::Math.max(1, _actor.getActionPoints() / ::Math.max(1, _skill.getActionPointCost()));
+                    local p1G = ::Math.maxf(0.05, ::Math.minf(0.95, hit / 100.0));
+                    local pAnyHit = 1.0 - ::Math.pow(1.0 - p1G, nSwG);
+                    local hasUnspentNL = false;
+                    local nlSk = tSkills.getSkillByID("perk.nine_lives");
+                    if (nlSk != null) { try { hasUnspentNL = !nlSk.isSpent(); } catch (eNL) { hasUnspentNL = true; } }
+                    local multiBonus = (hasUnspentNL && nSwG >= 2) ? (0.35 + pAnyHit * 0.45) : (pAnyHit * 0.65 + (nSwG >= 2 ? 0.22 : 0.0));
+                    mult *= 1.30 + multiBonus;
+                }
+            }
             else if (isCaster)
                 mult *= _skill.isRanged() ? 1.70 : 1.50;
             else if (isGlassCannonBurst)
@@ -8469,6 +8766,10 @@ local F = A.Frontline <- {
         local safeCleanup = ::Tactical.Entities.isEnemyRetreating()
             || (fleeingEnemies >= 2 && fleeingEnemies >= activeEnemies)
             || (round >= 5 && activeEnemies > 0 && activeEnemies <= 5 && info.EngagedBrothers >= 1);
+
+        // Gen 63 (#7): Never unleash non-emergency warhounds while squad is in HoldLine or before frontline contact!
+        if (!emergencySurvival && !safeCleanup && (info.HoldLine || (info.EngagedBrothers == 0 && info.FrontlineMinDist > 2)))
+            return { Score = 0.0, Tile = null };
 
         if (!emergencySurvival && !surroundNeed && !safeCleanup)
             return { Score = 0.0, Tile = null };
@@ -10385,7 +10686,45 @@ local F = A.Frontline <- {
                                 else if (nbE.getSkills().hasSkill("effects.spearwall")) spwPen += (::BGP.hasShield(_entity) ? 22.0 : 48.0);
                             }
                             local zocPen = ::Math.max(0, dZoc - 1) * (16.0 / multiM);
-                            local sc = bestTV + dest.Level * 7.5 + adjAllies * 4.5 * formM - zocPen - spwPen - costAp * 1.1 - (dest.IsBadTerrain ? 14.0 : 0.0);
+                            local coordPen = 0.0;
+                            local hasEternalChampD = false;
+                            foreach (broD in info.Brothers)
+                            {
+                                if (broD.getSkills().hasSkill("perk.bgp_pale_champion"))
+                                {
+                                    hasEternalChampD = true;
+                                    break;
+                                }
+                            }
+                            // Gen 63 Anti-`Throw Dirt` (`Nomad20`, non-Champion squads): in Rounds 1-3 before striking (`bestSw == 0`), unshielded 1-tile DPS avoids parking
+                            // within 2 hexes of unengaged Nomads holding `actives.throw_dirt` unless an allied Shieldbearer/Undead already screens!
+                            if (!hasEternalChampD && bestSw == 0 && ::Time.getRound() <= 3 && !::BGP.hasShield(_entity) && _entity.getIdealRange() == 1)
+                            {
+                                local dirtThreats = 0;
+                                local hasShieldScreen = false;
+                                for (local ds = 0; ds < 6; ++ds)
+                                {
+                                    if (!dest.hasNextTile(ds)) continue;
+                                    local nbs = dest.getNextTile(ds);
+                                    if (nbs.IsOccupiedByActor && nbs.getEntity().isAlliedWith(_entity)
+                                        && (::BGP.hasShield(nbs.getEntity()) || nbs.getEntity().getFaction() == ::Const.Faction.PlayerAnimals))
+                                        hasShieldScreen = true;
+                                }
+                                if (!hasShieldScreen)
+                                {
+                                    foreach (ef in info.Enemies)
+                                    {
+                                        if (ef.getMoraleState() == ::Const.MoraleState.Fleeing || ef.getCurrentProperties().IsStunned || ef.getCurrentProperties().IsRooted)
+                                            continue;
+                                        local eft = ef.getTile();
+                                        if (dest.getDistanceTo(eft) <= 2 && eft.getZoneOfControlCountOtherThan(ef.getAlliedFactions()) == 0
+                                            && ef.getSkills().hasSkill("actives.throw_dirt"))
+                                            ++dirtThreats;
+                                    }
+                                    coordPen += ::Math.min(2, dirtThreats) * 20.0;
+                                }
+                            }
+                            local sc = bestTV + dest.Level * 7.5 + adjAllies * 4.5 * formM - zocPen - spwPen - coordPen - costAp * 1.1 - (dest.IsBadTerrain ? 14.0 : 0.0);
                             return { Tile = dest, Target = bestFoe, Swings = bestSw, Score = sc };
                         };
 
@@ -11621,16 +11960,43 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             local sh = foe != null ? foe.getOffhandItem() : null;
             if (mh != null && foe != null && sh != null)
             {
-                local sDmg = mh.getShieldDamage();
+                local rawSDmg = mh.getShieldDamage();
+                if (_entity.getSkills().hasSkill("perk.mastery.axe"))
+                    rawSDmg = ::Math.floor(rawSDmg * 1.5);
+                local effSDmg = foe.getSkills().hasSkill("perk.shield_expert") ? ::Math.max(1, ::Math.floor(rawSDmg * 0.5)) : rawSDmg;
                 local sCond = sh.getCondition();
                 local atk = F.cheapestMeleeSkill(_entity);
                 local hit = 55;
-                if (atk != null) { try { hit = atk.getHitchance(foe); } catch (e2) {} }
-                // Reforged shields have 150-300 durability: strongly boost 1-hit shatters (`sDmg >= sCond`),
-                // and veto multi-turn grinding (`sCond > sDmg * 2`) whenever normal melee hit chance >= 28%!
-                if (sDmg >= sCond)
-                    this.m.Score = ::Math.maxf(this.m.Score * 1.65, 420.0);
-                else if (sCond > sDmg * 2 && hit >= 28)
+                local primKills = false;
+                if (atk != null)
+                {
+                    try {
+                        hit = atk.getHitchance(foe);
+                        local d = atk.getExpectedDamage(foe);
+                        if (hit >= 52 && d.HitpointDamage + d.DirectDamage >= foe.getHitpoints() * 0.85)
+                            primKills = true;
+                    } catch (e2) {}
+                }
+                local hasSW = foe.getSkills().hasSkill("effects.shieldwall");
+                local worthSplit = foe.getFlags().has("skeleton");
+                // Gen 63 (`g63_s4_ancient_breaker`): Exact `effSDmg` accounting for Axe Mastery (`1.5x`) and foe `perk.shield_expert` (`0.5x`)!
+                // - 1-hit shatter (`effSDmg >= sCond`) beats Attack.Default (~1000) on worthSplit or <=45%-hit shields unless a high-hit normal strike already kills `foe`!
+                // - 2-hit shatter (`sCond <= effSDmg * 2`) cracks worthSplit Shieldwall / Skeleton / Heavy-Armor turtles (`<=48%` hit)!
+                if (primKills)
+                {
+                    try { this.m.TargetTile = null; } catch (e3) {}
+                    try { this.m.Skill = null; } catch (e4) {}
+                    this.m.Score = 0;
+                }
+                else if (effSDmg >= sCond && (worthSplit || hit <= 45) && (hasSW || hit <= 64 || foe.getHitpoints() >= 40))
+                {
+                    this.m.Score = ::Math.maxf(this.m.Score * 2.2, 1350.0);
+                }
+                else if (worthSplit && sCond <= effSDmg * 2 && effSDmg >= 16 && (hasSW || hit <= 48) && foe.getHitpoints() >= 35)
+                {
+                    this.m.Score = ::Math.maxf(this.m.Score * 1.75, 1180.0);
+                }
+                else if (sCond > effSDmg * 2 && hit >= 28)
                 {
                     try { this.m.TargetTile = null; } catch (e3) {}
                     try { this.m.Skill = null; } catch (e4) {}
@@ -11660,6 +12026,18 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             }
             if (_entity.getFaction() == ::Const.Faction.PlayerAnimals)
             {
+                // Formation undead (Lich King & Bound Triarius) use `PaleChampionRotation` (`Order = 20`) exclusively;
+                // other raised undead never rotate away an active `perk.rf_exploit_opening` counter-window!
+                local isFormRot = false;
+                try { isFormRot = ("PaleSovereign" in ::getroottable()) && (::PaleSovereign.isChampionAI(_entity) || ::PaleSovereign.isFormationUndead(_entity)); } catch (eFR) {}
+                local expRot = _entity.getSkills().getSkillByID("perk.rf_exploit_opening");
+                if (isFormRot || (expRot != null && !expRot.isHidden()))
+                {
+                    this.m.Thread = null;
+                    this.m.TargetTile = null;
+                    this.m.Score = 0;
+                    return true;
+                }
                 local done = __original(_entity);
                 if (done && this.m.Score > 0 && this.m.TargetTile != null && this.m.TargetTile.IsOccupiedByActor)
                 {

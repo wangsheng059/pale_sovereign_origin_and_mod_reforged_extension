@@ -74,5 +74,17 @@
   "g62_necro_hills_tactics": 1.0,
   "g62_hills_uphill_sw": 0.0,
   "g62_universal_rollout": 1.0,
-  "g62_ranged_rollout": 1.0
+  "g62_ranged_rollout": 1.0,
+  "g63_distance_hold_discipline": 1.0,
+  "g63_ally_wait_coord": 0.0,
+  "g63_s7_pet_hold": 1.0,
+  "g63_s8a_lich_wait": 1.0,
+  "g63_s8b_sum_wait": 0.0,
+  "g63_s10_scourge_rot": 1.0,
+  "g63_s11_rng_filter": 0.0,
+  "g63_s9_12_lanes": 0.0,
+  "g63_s4_summon_adapt": 1.0,
+  "g63_s4_ancient_breaker": 1.0,
+  "g63_s4_nomad_tactics": 1.0,
+  "g63_s4_necro_geist": 1.0
 }

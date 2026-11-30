@@ -134,7 +134,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             && this.m.MovedTileID == -1)
         {
             if (!this.m.OpeningSettled && this.m.OpeningMovedRound != ::Time.getRound()
-                && info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE")
+                && info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE"
+                && !(info.EnemyProjectileRanged >= 3.0 && !info.RangedAdvantage))
             {
                 local openPlan = F.findOpeningTerrainTile(this, _entity, info, canWait);
                 if (openPlan != null)
@@ -155,8 +156,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             // When OpeningPlan == NONE (e.g. Swamp start or isolated side hill while holding line), or when standing in bad terrain,
             // allow high-priority R1-R2 terrain fixes BEFORE decision.Hold freezes the brother in place!
             // Never run generic terrain_anchor when an active OpeningPlan (SEIZE_FORWARD / FALLBACK_REAR) is coordinating the squad.
+            // Gen 63 (#3): Only suppress high-priority R1-R2 terrain fixes when an Ancient Priest is actually within Miasma/Horror range
+            // (and ALWAYS allow stepping out of Swamp / bad terrain even when casters are present!).
             local planActive = (info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE");
-            if (decision.Hold && info.EnemyUrgentCasters == 0 && this.m.TerrainMovedRound != ::Time.getRound()
+            if (decision.Hold && (info.EnemyMiasmaPriests == 0 || myTile.IsBadTerrain) && this.m.TerrainMovedRound != ::Time.getRound()
                 && (!planActive || myTile.IsBadTerrain))
             {
                 local holdTerrain = F.findTacticalTerrainTile(this, _entity, info);
@@ -562,16 +565,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return 885.0;
         }
 
-        // 3a. Early Spearwall opener against approaching non-charger melee enemies when no urgent elite/Mentor intercept is needed.
+        // 3a. Early Spearwall opener against approaching non-charger melee enemies (Gen 63 #2: local charger check so far-flank Orc Young never block Spearwall vs Warriors/Berserkers!).
         if (isShield && !inZoC && !info.IsCrushing && !_entity.getSkills().hasSkill("effects.spearwall") && !_entity.getSkills().hasSkill("effects.shieldwall")
-            && info.EnemyProjectileRanged < 3.0 && info.EnemyChargers < 3 && ::Time.getRound() <= 3)
+            && info.EnemyProjectileRanged < 3.0 && ::Time.getRound() <= 3)
         {
             local spw = _entity.getSkills().getSkillByID("actives.spearwall");
             if (spw != null && !spw.isHidden() && spw.isUsable() && spw.isAffordable())
             {
-                local meleeDist23 = F.countDangerousMeleeWithin(_entity, info.Enemies, 3);
+                local meleeDist23 = F.countNonChargerDangerousMeleeWithin(_entity, info.Enemies, 3);
+                local localChargers = F.countLocalUnengagedChargers(_entity, info.Enemies, 5);
                 local availFat = _entity.getFatigueMax() - _entity.getFatigue();
-                if (meleeDist23 >= 2 && availFat >= spw.getFatigueCost() + 24)
+                if (meleeDist23 >= 2 && localChargers <= 1 && availFat >= spw.getFatigueCost() + 24)
                 {
                     this.m.Mode = "spearwall";
                     this.m.Skill = spw;
@@ -838,7 +842,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         // and never interrupt a ranged actor needing Reload or already shooting from high ground!
         local terrainPlan = null;
         local allowTerrainAnchor = !inZoC && !_entity.getCurrentProperties().IsRooted
-            && info.EnemyUrgentCasters == 0 && ::Time.getRound() < 10
+            && (info.EnemyMiasmaPriests == 0 || myTile.IsBadTerrain) && ::Time.getRound() < 10
             && (_entity.getActionPoints() >= _entity.getActionPointsMax() || myTile.IsBadTerrain)
             && !(::Time.getRound() <= 2 && info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE" && !myTile.IsBadTerrain)
             && !_entity.getSkills().hasSkill("effects.shieldwall")
@@ -987,7 +991,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 6. Lower-priority terrain anchor (R1-R2 opening chokepoint / flank anchoring ONLY when otherwise idle; never double-move polearms or hijack ranged).
-        if (terrainPlan != null && terrainPlan.Tile.ID != myTile.ID && info.EnemyChargers < 3 && ::Time.getRound() <= 2
+        if (terrainPlan != null && terrainPlan.Tile.ID != myTile.ID && F.countLocalUnengagedChargers(_entity, info.Enemies, 6) <= 1 && ::Time.getRound() <= 2
             && !isRanged && _entity.getActionPoints() >= _entity.getActionPointsMax()
             && this.m.PolearmMovedRound != ::Time.getRound())
         {

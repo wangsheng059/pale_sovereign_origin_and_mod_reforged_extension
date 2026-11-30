@@ -315,11 +315,15 @@ S.planChampionEngagement <- function( _behavior, _actor )
                 candidate *= 1.15;
             if (smart && !isChamp)
             {
-                // Disposable summons excel at locking down enemy casters/archers, peeling for Mentor, and absorbing multi-enemy pressure!
+                // Disposable summons excel at locking down enemy casters/archers, peeling for Mentor, and absorbing multi-enemy pressure;
+                // 2-tile Fallen Knights (`polehammer` / `longaxe`, `maxRange >= 2`) instead prefer safe Row-2 `tileZones == 0` pockets!
                 if (isHVT) candidate *= 1.60;
                 if (nearMaster) candidate *= 1.50;
                 local tileZones = tile.getZoneOfControlCountOtherThan(allies);
-                if (tileZones >= 2) candidate *= 1.25;
+                if (maxRange >= 2 && !::BGP.hasShield(_actor))
+                    candidate *= (tileZones == 0 ? 1.35 : 0.55);
+                else if (tileZones >= 2)
+                    candidate *= 1.25;
             }
             if (guard && masterTile != null && tile.getDistanceTo(masterTile) > origin.getDistanceTo(masterTile))
                 candidate *= 0.55;

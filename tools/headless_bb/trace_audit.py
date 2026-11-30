@@ -178,6 +178,17 @@ MIRROR_NOBLE20_SLOT_CLS = {
     19: "rf_squire",
 }
 
+MIRROR_NOMAD20_SLOT_CLS = {
+    0: "nomad_outlaw", 1: "nomad_outlaw", 2: "nomad_outlaw",
+    3: "nomad_outlaw", 4: "nomad_outlaw", 5: "nomad_outlaw", 6: "nomad_outlaw",
+    7: "nomad_archer", 8: "nomad_archer", 9: "nomad_archer",
+    10: "nomad_archer", 11: "nomad_archer", 12: "nomad_archer",
+    13: "nomad_leader",
+    14: "executioner", 15: "executioner",
+    16: "desert_devil", 17: "desert_devil",
+    18: "desert_stalker", 19: "desert_stalker",
+}
+
 
 def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
     """Build exact 1:1 `bb_id -> snapshot_uid` mapping across a battle's trace records."""
@@ -193,7 +204,8 @@ def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
         slot_tbl = (
             MIRROR_NOBLE17_SLOT_CLS if snap.get("camp") == "Noble17"
             else (MIRROR_NOBLE18_SLOT_CLS if snap.get("camp") == "Noble18"
-                  else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20" else {}))
+                  else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20"
+                        else (MIRROR_NOMAD20_SLOT_CLS if snap.get("camp") == "Nomad20" else {})))
         )
         for bid, parts in first_units.items():
             sl = int(parts[2])
@@ -336,8 +348,10 @@ def sync_and_eval_record(
 ) -> Tuple[bool, str, str, str]:
     """Reconstruct exact live board state from `rec` onto `HeadlessBattle` and evaluate 1 decision."""
     hb = HeadlessBattle(snap, rng_seed=101)
+    hb.trace_actions = True
     hb.round = int(rec["round"])
     hb.company_contact = rec.get("contact", "0") == "1"
+    orig_tiles = {a.uid: a.tile for a in hb.actors}
 
     hb.occ_actor.fill(-1)
     for a in hb.actors:
@@ -418,6 +432,8 @@ def sync_and_eval_record(
         act = hb.actors[uid]
         act.alive = True
         act.tile = t_idx
+        if act.side != 0 and uid in orig_tiles and t_idx != orig_tiles[uid]:
+            act.init_vis = True
         hb.occ_actor[t_idx] = uid
         act.hp = max(1, hp)
         act.hp_max = max(act.hp, act.hp_max)
@@ -479,10 +495,15 @@ def sync_and_eval_record(
                         hb.swap_bag_weapon(act, b_i)
                         break
 
-    # Reconstruct exact free summon charges left (since subclass `in` returned 0 in Squirrel)
+    # Reconstruct exact free summon charges left from Chief's perks (2 each with Summon Mastery)
     if hb.oath in (1, 2):
-        hb.zombie_free_left = max(0, 2 - len(seen_form_zombies))
-        hb.skel_free_left = max(0, 1 - len(seen_form_skels))
+        chief_a = next((c for c in hb.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
+        init_free = (
+            (1 if "perk.bgp_necro_mastery" in chief_a.perks else 0)
+            + (1 if "perk.bgp_necro_summon_mastery" in chief_a.perks else 0)
+        ) if chief_a is not None else 2
+        hb.zombie_free_left = max(0, init_free - len(seen_form_zombies))
+        hb.skel_free_left = max(0, init_free - len(seen_form_skels))
         hb.summon_charges_left = hb.zombie_free_left + hb.skel_free_left
 
     # Restore corpses if recorded
@@ -664,6 +685,8 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
                 wep_modes[aid_cur] = "throw"
             elif sid_cur in ("actives.shoot_bolt", "actives.reload_bolt", "actives.quick_shot", "actives.aimed_shot", "actives.rf_take_aim"):
                 wep_modes[aid_cur] = "proj"
+            elif sid_cur in PRIMARY_MELEE_SKILLS:
+                wep_modes[aid_cur] = "melee"
             next_rec = records[idx + 1] if (idx + 1 < len(records)) else None
             ok, rb, sb, det = sync_and_eval_record(
                 snap, rec, next_rec, pol, persistent_map, waited_ids, seen_z, seen_s, unleashed_dogs, wep_modes
