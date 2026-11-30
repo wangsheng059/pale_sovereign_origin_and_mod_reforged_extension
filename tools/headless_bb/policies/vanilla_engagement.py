@@ -1,0 +1,896 @@
+"""Vanilla v1.5.2.2 + Reforged 0.9.3 Ranged/Melee Attack and Dijkstra Engagement Backbone."""
+
+from __future__ import annotations
+
+import math
+from typing import Dict, List, Optional, Set, Tuple
+
+import numpy as np
+
+from ..engine import (
+    MORALE_BREAKING,
+    MORALE_CONFIDENT,
+    MORALE_FLEEING,
+    MORALE_STEADY,
+    MORALE_WAVERING,
+    UTILITY_ATTACK_IDS,
+    ActorState,
+    HeadlessBattle,
+    ItemState,
+    SkillState,
+)
+from ..hex_numba import (
+    compute_reachable_dijkstra,
+    find_approach_path_dijkstra,
+    get_ranged_blocked_actors,
+    has_line_of_sight,
+)
+from . import vanilla_backbone as _vanilla_backbone
+from .vanilla_backbone import VanillaBackboneMixin
+
+# Bound when CrownJewelsAutopilotPolicy is defined (empty tuple safe for isinstance).
+CrownJewelsAutopilotPolicy: object = ()
+
+
+class VanillaEngagementMixin:
+    """Stationary ranged/melee execution and Dijkstra approach pathfinding."""
+
+    def _try_ranged_attack_from_here(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        allow_ff: bool = True,
+        respect_through_ranks: bool = False,
+    ) -> bool:
+        ranged_skills = [sk for sk in actor.skills.values() if sk.is_atk and sk.is_ranged]
+        if not ranged_skills:
+            return False
+
+        best_pair: Optional[Tuple[SkillState, ActorState]] = None
+        best_score = -9999.0
+        use_rng_rollout = (
+            actor.side == 0
+            and not actor.is_summon
+            and hasattr(self, "eval_22ply_micro_rollout")
+            and getattr(self, "p", {}).get("g61_micro_rollout_22ply", 0.0) >= 0.5
+            and getattr(self, "p", {}).get("g62_ranged_rollout", 0.0) >= 0.5
+        )
+        rng_cands: List[Tuple[float, SkillState, ActorState, int]] = []
+
+        for sk in ranged_skills:
+            ok, ap_c, _ = self._can_afford(b, actor, sk)
+            if not ok:
+                continue
+            # Account for 2 QuickShots / 2 Throws (8 AP) vs 1 AimedShot (7 AP)
+            shots_mult = 1.65 if (ap_c <= 4 and actor.ap >= 8 and sk.id == "actives.quick_shot") else 1.0
+            n_shots_est = 2 if (ap_c <= 4 and actor.ap >= 8 and not (actor.main is not None and actor.main.is_xbow)) else 1
+
+            for e in b.actors:
+                if not e.alive or e.side == actor.side:
+                    continue
+                dist = b.tile_dist(actor.tile, e.tile)
+                is_xbow_sk = sk.id in ("actives.shoot_bolt", "actives.shoot_stake", "actives.fire_handgonne")
+                lvl_adv = 0 if is_xbow_sk else max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile]))
+                max_r = sk.max_r + (lvl_adv if sk.max_r >= 4 else 0)
+                if dist < sk.min_r or dist > max_r:
+                    continue
+                if not has_line_of_sight(
+                    actor.tile, e.tile, actor.vision,
+                    b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup
+                ):
+                    continue
+
+                blockers = get_ranged_blocked_actors(
+                    actor.tile, e.tile, actor.uid, e.uid,
+                    b.dist_mat, b.pos_x, b.pos_y, b.levels, b.occ_actor, b.grid_lookup
+                )
+                ally_blockers = sum(1 for bid in blockers if b.actors[int(bid)].side == actor.side)
+                has_aim_eff = "effects.rf_take_aim" in actor.effects and actor.main is not None and actor.main.is_xbow
+                if ally_blockers > 0 and not has_aim_eff:
+                    has_ttr = "perk.rf_through_the_ranks" in actor.perks
+                    if not allow_ff and not has_ttr:
+                        # Avoid shooting directly into allied back without Through the Ranks if clean targets exist
+                        ff_pen = 0.28
+                    elif respect_through_ranks and has_ttr:
+                        ff_pen = getattr(self, "p", {}).get("ttr_blocked_mult", 0.90)
+                    else:
+                        ff_pen = 0.55
+                else:
+                    ff_pen = 1.0
+
+                val = self.query_target_value(b, actor, e, sk) * ff_pen * shots_mult
+                if use_rng_rollout and e.morale != MORALE_FLEEING and val > 3.0:
+                    rng_cands.append((val, sk, e, n_shots_est))
+                if val > best_score:
+                    best_score = val
+                    best_pair = (sk, e)
+
+        if use_rng_rollout and len(rng_cands) >= 2 and best_pair is not None and best_score > 3.0:
+            rng_cands.sort(key=lambda x: x[0], reverse=True)
+            top_by_tgt: Dict[int, Tuple[float, SkillState, ActorState, int]] = {}
+            for vc, skc, ec, nsh in rng_cands:
+                if vc >= best_score * 0.85 and ec.uid not in top_by_tgt:
+                    top_by_tgt[ec.uid] = (vc, skc, ec, nsh)
+                    if len(top_by_tgt) >= 3:
+                        break
+            if len(top_by_tgt) >= 2:
+                c_list = list(top_by_tgt.values())
+                evs_r = [self.eval_22ply_micro_rollout(b, actor, actor.tile, ec, skc, min(2, nsh)) for _, skc, ec, nsh in c_list]
+                mean_ev_r = sum(evs_r) / float(len(evs_r))
+                best_r_comb = -99999.0
+                for (vc, skc, ec, _), ev_i in zip(c_list, evs_r):
+                    ro_delta = ev_i - mean_ev_r
+                    comb_r = vc * (1.0 + max(-0.08, min(0.10, ro_delta * 0.0050)))
+                    if comb_r > best_r_comb:
+                        best_r_comb = comb_r
+                        best_pair = (skc, ec)
+                        best_score = comb_r
+
+        if best_pair is not None and best_score > 3.0:
+            sk, tgt = best_pair
+            self._consume_skill_cost_and_ammo(b, actor, sk)
+            b.execute_attack_hit(actor, tgt, sk, allow_diversion=True)
+            return True
+        return False
+
+    def _try_melee_attack_from_here(self, b: HeadlessBattle, actor: ActorState, zero_ff_aoe: bool = False) -> bool:
+        atk_skills = [sk for sk in actor.skills.values() if sk.is_atk and not sk.is_ranged and sk.id not in UTILITY_ATTACK_IDS]
+        if not atk_skills:
+            return False
+
+        best_single: Optional[Tuple[SkillState, ActorState]] = None
+        best_single_score = -9999.0
+
+        best_aoe: Optional[Tuple[SkillState, int, List[ActorState]]] = None
+        best_aoe_score = -9999.0
+        best_aoe_kills = 0
+
+        smart_lc = getattr(self, "p", {}).get("smart_lash_crush", 0.0) >= 0.5
+        # Living fighters pay 25-30 Fatigue per AoE skill; zero-fatigue undead (`p6:僵尸双手锤`) pay 0 net stamina and keep full 3-target Shatter aggression!
+        smart_aoe_sk1 = (
+            actor.side == 0
+            and "undead" not in actor.flags
+            and getattr(self, "p", {}).get("g61_smart_aoe_skill1", 0.0) >= 0.5
+        )
+        pri_sk = self._best_primary_attack_skill(actor) if (smart_lc or smart_aoe_sk1) else None
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        single_can_kill = False
+        n_live_foes = sum(1 for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING)
+
+        use_rollout_22 = (
+            actor.side == 0
+            and not actor.is_summon
+            and hasattr(self, "eval_22ply_micro_rollout")
+            and getattr(self, "p", {}).get("g61_micro_rollout_22ply", 0.0) >= 0.5
+        )
+        single_cands: List[Tuple[float, SkillState, ActorState, int]] = []
+
+        for sk in atk_skills:
+            ok, ap_c, fat_c = self._can_afford(b, actor, sk)
+            if not ok:
+                continue
+            ap_eff_mult = 1.35 if ap_c <= 4 and actor.ap >= ap_c * 2 else 1.0
+            if smart_aoe_sk1 and not sk.is_aoe and ap_c == 5 and actor.ap >= 10 and n_live_foes <= 14:
+                # 10-AP living Polearm / Berserk (`Strike 5+5 = 2` full attacks vs `Reap 6` stranding `4 AP`!):
+                ap_eff_mult = max(ap_eff_mult, 1.46)
+
+            if sk.is_aoe:
+                # Check candidate aim tiles (all enemy tiles in [min_r, max_r])
+                for e in b.actors:
+                    if not e.alive or e.side == actor.side:
+                        continue
+                    dist = b.tile_dist(actor.tile, e.tile)
+                    if dist < sk.min_r or dist > sk.max_r or abs(b.levels[e.tile] - b.levels[actor.tile]) > sk.max_lvl:
+                        continue
+                    aoe_tiles = b.get_aoe_tiles(actor.tile, e.tile, sk.id)
+                    hit_enemies = []
+                    hit_allies = 0
+                    tot_sc = 0.0
+                    cur_aoe_kills = 0
+                    for at in aoe_tiles:
+                        oid = b.occ_actor[at]
+                        if oid >= 0 and oid != actor.uid:
+                            oa = b.actors[oid]
+                            if oa.alive:
+                                if oa.side == actor.side:
+                                    hit_allies += 1
+                                else:
+                                    hit_enemies.append(oa)
+                                    t_val = self.query_target_value(b, actor, oa, sk) * 0.88
+                                    if smart_aoe_sk1:
+                                        exp_aoe_hp = b.expected_damage_against(actor, oa, sk)[0]
+                                        aoe_kills_oa = exp_aoe_hp >= oa.hp * 0.92 and b.calc_hitchance(actor, oa, sk) >= 45
+                                        if aoe_kills_oa:
+                                            cur_aoe_kills += 1
+                                        elif sk.id == "actives.shatter" and oa.hp_pct <= 0.58:
+                                            # Anti-surround knockback discipline: never shove a wounded focused target out of our >=2 ally surround!
+                                            other_allies_zoc = max(0, b.zoc_count_at(oa.tile, oa.side) - 1)
+                                            if other_allies_zoc >= 2:
+                                                t_val *= 0.72
+                                        if not aoe_kills_oa and "undead" not in actor.flags and oa.body_armor >= 195:
+                                            t_val *= 0.92
+                                    tot_sc += t_val
+                    if zero_ff_aoe and hit_allies > 0:
+                        continue
+                    if len(hit_enemies) >= 2:
+                        if hit_allies > 0:
+                            tot_sc -= hit_allies * 65.0
+                        if tot_sc > best_aoe_score:
+                            best_aoe_score = tot_sc
+                            best_aoe = (sk, e.tile, hit_enemies)
+                            best_aoe_kills = cur_aoe_kills
+            else:
+                for e in b.actors:
+                    if not e.alive or e.side == actor.side:
+                        continue
+                    dist = b.tile_dist(actor.tile, e.tile)
+                    if dist < sk.min_r or dist > sk.max_r or abs(b.levels[e.tile] - b.levels[actor.tile]) > sk.max_lvl:
+                        continue
+                    # Special skill gating matching Vanilla behaviors (`AttackDecapitate`, `AttackCrushArmor`, `AttackLash`, `AttackPuncture`, `AttackKnockOut`)
+                    if sk.id in ("actives.decapitate", "actives.exesword_decapitate") and e.hp_pct > 0.58:
+                        continue
+                    if sk.id in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
+                        if smart_lc:
+                            if sk.id == "actives.demolish_armor" and "actives.smite" in actor.skills:
+                                # 2H Hammer `Smite` already deals 200% armor dmg + full HP/50% direct dmg + Stagger!
+                                continue
+                            pri_hp = b.expected_damage_against(actor, e, pri_sk)[0] if pri_sk is not None else 20.0
+                            if e.body_armor < 185 or e.hp <= 45 or avail_fat < fat_c + 22 or pri_hp >= e.hp * 0.65:
+                                continue
+                        elif (e.body_armor + e.head_armor) < 110:
+                            continue
+                    if sk.id in ("actives.lash", "actives.rf_lash_pole"):
+                        if smart_lc:
+                            pri_hp = b.expected_damage_against(actor, e, pri_sk)[0] if pri_sk is not None else 20.0
+                            if "perk.steel_brow" in e.perks or e.head_armor >= 95 or avail_fat < fat_c + 18 or pri_hp >= e.hp * 0.85:
+                                continue
+                            if e.body_armor < e.head_armor + 35 and not (e.head_armor == 0 and e.body_armor >= 50):
+                                continue
+                        elif e.head_armor > e.body_armor + 40:
+                            continue
+                    if sk.id == "actives.puncture" and ((e.body_armor + e.head_armor) < 130 or b.calc_hitchance(actor, e, sk) < 42):
+                        continue
+                    if sk.id in ("actives.gash", "actives.rf_gouge"):
+                        if "undead" in e.flags or e.injury_count >= 3 or avail_fat < fat_c + 12:
+                            continue
+                        if e.body_armor > 110 and b.expected_damage_against(actor, e, sk)[0] < 9.0:
+                            continue
+                    if sk.id in ("actives.knock_out", "actives.strike_down"):
+                        if e.imm_stun or e.is_stunned or e.morale == MORALE_FLEEING:
+                            continue
+                        if smart_lc:
+                            pri_hp = b.expected_damage_against(actor, e, pri_sk)[0] if pri_sk is not None else 20.0
+                            is_apex = (
+                                "racial.champion" in e.effects
+                                or (e.main is not None and e.main.is_2h and not e.is_armed_ranged)
+                                or e.cls in ("knight", "rf_knight_anointed", "rf_marshal", "orc_warlord", "orc_berserker", "desert_devil", "swordmaster", "rf_skeleton_medium_elite")
+                            )
+                            cancel_st = ("effects.riposte" in e.effects or "effects.spearwall" in e.effects or "effects.shieldwall" in e.effects) and e.hp_pct >= 0.50
+                            if avail_fat < fat_c + 20 or pri_hp >= e.hp * 0.75 or (not is_apex and not cancel_st):
+                                continue
+
+                    val = self.query_target_value(b, actor, e, sk) * ap_eff_mult
+                    if smart_aoe_sk1:
+                        exp_sk_hp = b.expected_damage_against(actor, e, sk)[0]
+                        hit_sk = b.calc_hitchance(actor, e, sk)
+                        if exp_sk_hp >= e.hp * 0.90 and hit_sk >= 48 and e.morale != MORALE_FLEEING:
+                            single_can_kill = True
+                            val *= 1.24 * (1.14 if ("perk.berserk" in actor.perks and not actor.berserk_spent_this_turn) else 1.0)
+                        elif sk.id == "actives.smite" and e.body_armor >= 170:
+                            val *= 1.18
+                    if actor.side == 0 and (getattr(self, "p", {}).get("g61_lich_unblock", 0.0) >= 0.5 or getattr(self, "p", {}).get("g62_necro_hills_tactics", 0.0) >= 0.5) and sk.id in ("actives.decapitate", "actives.exesword_decapitate"):
+                        if "undead" in e.flags and "skeleton" not in e.flags and "ghost" not in e.flags:
+                            has_e_necro = getattr(self, "p", {}).get("g62_necro_hills_tactics", 0.0) >= 0.5 and any(
+                                en.alive and en.side == e.side and "actives.raise_undead" in en.skills for en in b.actors
+                            )
+                            if has_e_necro and b.expected_damage_against(actor, e, sk)[0] >= e.hp * 0.72:
+                                val *= 1.52
+                            elif b.expected_damage_against(actor, e, sk)[0] >= e.hp * 0.85:
+                                val *= 1.35
+                    if sk.id in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
+                        val *= 1.28 if (smart_lc and e.body_armor >= 205) else 1.12
+                    elif sk.id in ("actives.lash", "actives.rf_lash_pole"):
+                        val *= 1.38 if (smart_lc and e.head_armor <= 60 and e.body_armor >= 120) else 1.12
+                    elif sk.id in ("actives.knock_out", "actives.strike_down") and not e.imm_stun and not e.is_stunned:
+                        val *= 1.18
+                    elif sk.id in ("actives.gash", "actives.rf_gouge") and "undead" not in e.flags and e.injury_count == 0 and e.body_armor <= 90:
+                        val *= 1.18
+                    if use_rollout_22 and e.morale != MORALE_FLEEING:
+                        single_cands.append((val, sk, e, max(1, actor.ap // max(1, ap_c))))
+                    if val > best_single_score:
+                        best_single_score = val
+                        best_single = (sk, e)
+
+        if use_rollout_22 and len(single_cands) >= 2 and best_single is not None:
+            # Keep distinct targets among Top-3 competitive melee candidates and run 22-ply cross-turn micro-rollout!
+            single_cands.sort(key=lambda x: x[0], reverse=True)
+            top_by_tgt: Dict[int, Tuple[float, SkillState, ActorState, int]] = {}
+            for vc, skc, ec, nsw in single_cands:
+                if vc >= best_single_score * 0.76 and ec.uid not in top_by_tgt:
+                    top_by_tgt[ec.uid] = (vc, skc, ec, nsw)
+                    if len(top_by_tgt) >= 3:
+                        break
+            if len(top_by_tgt) >= 2:
+                c_list = list(top_by_tgt.values())
+                evs = [self.eval_22ply_micro_rollout(b, actor, actor.tile, ec, skc, min(2, nsw)) for _, skc, ec, nsw in c_list]
+                mean_ev = sum(evs) / float(len(evs))
+                best_comb_sc = -99999.0
+                for (vc, skc, ec, _), ev_i in zip(c_list, evs):
+                    ro_delta = ev_i - mean_ev
+                    comb_sc = vc * (1.0 + max(-0.10, min(0.12, ro_delta * 0.0055)))
+                    if comb_sc > best_comb_sc:
+                        best_comb_sc = comb_sc
+                        best_single = (skc, ec)
+                        best_single_score = comb_sc
+
+        aoe_req_mult = 1.12
+        if smart_aoe_sk1 and best_aoe is not None:
+            aoe_sk_c, _, aoe_hit_list = best_aoe
+            fat_pct = actor.fat / float(max(1, actor.fat_max))
+            n_hit_e = len(aoe_hit_list)
+            # Living fighters skip wasteful non-lethal AoEs in favor of focused Skill-1 (especially when `n_prim > 1 + n_after`),
+            # while preserving 3-target sweeps when heavily outnumbered (`n_live_foes >= 15` & `n_hit_e >= 3`)!
+            if best_aoe_kills == 0 and not (n_hit_e >= 3 and n_live_foes >= 15 and b.oath in (1, 2)):
+                aoe_req_mult = 1.32 + max(0.0, fat_pct - 0.40) * 0.50
+                if single_can_kill:
+                    aoe_req_mult += 0.24
+                if best_single is not None:
+                    p_ap = max(1, best_single[0].ap)
+                    n_prim = actor.ap // p_ap
+                    n_after = max(0, (actor.ap - aoe_sk_c.ap) // p_ap)
+                    if n_prim > 1 + n_after:
+                        aoe_req_mult = max(aoe_req_mult, (n_prim - n_after) * 1.15)
+                if aoe_sk_c.id in ("actives.thresh", "actives.round_swing"):
+                    aoe_req_mult = max(aoe_req_mult, 1.52)
+
+        if best_aoe is not None and best_aoe_score > max(20.0, best_single_score * aoe_req_mult):
+            sk, aim_tile, _ = best_aoe
+            self._consume_skill_cost_and_ammo(b, actor, sk)
+            for at in b.get_aoe_tiles(actor.tile, aim_tile, sk.id):
+                oid = b.occ_actor[at]
+                if oid >= 0 and oid != actor.uid:
+                    oa = b.actors[oid]
+                    if oa.alive:
+                        b.execute_attack_hit(actor, oa, sk, allow_diversion=False)
+            return True
+
+        if best_single is not None and best_single_score > 0.0:
+            sk, tgt = best_single
+            self._consume_skill_cost_and_ammo(b, actor, sk)
+            b.execute_attack_hit(actor, tgt, sk, allow_diversion=False)
+            return True
+
+        return False
+
+    def _has_meaningful_ranged_shot_from_tile(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        from_tile: int,
+        enemies: List[ActorState],
+        check_afford: bool = True,
+    ) -> bool:
+        """Gen 63 (#11): Exact port of `hasRangedShotAvailable` (`autopilot.nut:1388`), filtering <20% scratch shots, Ghosts, & <35% shielded skeletons."""
+        w = actor.main
+        if not actor.is_armed_ranged or w is None or not b.has_usable_ammo(actor):
+            return False
+        if (w.is_xbow or w.is_firearm) and not w.is_loaded:
+            return False
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        rng_sks = [
+            sk for sk in actor.skills.values()
+            if sk.is_atk and sk.is_ranged and (not check_afford or (actor.ap >= sk.ap and avail_fat >= sk.fat))
+        ]
+        if not rng_sks:
+            return False
+        u_lvl = int(b.levels[from_tile])
+        for e in enemies:
+            if not e.alive or e.side == actor.side:
+                continue
+            if e.cls in ("ghost", "rf_banshee") or "ghost" in e.flags:
+                continue
+            d = b.tile_dist(from_tile, e.tile)
+            for sk in rng_sks:
+                is_xbow_sk = sk.id in ("actives.shoot_bolt", "actives.shoot_stake", "actives.fire_handgonne")
+                lvl_adv = 0 if is_xbow_sk else (max(0, u_lvl - int(b.levels[e.tile])) if sk.max_r >= 4 else 0)
+                if d < sk.min_r or d > sk.max_r + lvl_adv:
+                    continue
+                if not has_line_of_sight(from_tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                    continue
+                return True
+        return False
+
+    def _try_engage_ranged(self, b: HeadlessBattle, actor: ActorState, hold_clean_lane: bool = False):
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        use_g63_coord = actor.side == 0 and getattr(self, "p", {}).get("g63_s11_rng_filter", getattr(self, "p", {}).get("g63_ally_wait_coord", 0.0)) >= 0.5
+        w_chk = actor.main
+        if actor.side == 0 and actor.ap <= 2 and w_chk is not None and b.zoc_count_at(actor.tile, actor.side) == 0:
+            if use_g63_coord:
+                act_es = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+                if self._has_meaningful_ranged_shot_from_tile(b, actor, actor.tile, act_es, check_afford=False):
+                    return False
+            elif any(e.alive and e.side != actor.side and w_chk.r_min <= b.tile_dist(actor.tile, e.tile) <= w_chk.r_max for e in b.actors):
+                return False
+        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+            actor.tile, actor.side, actor.ap, avail_fat,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+        )
+        w = actor.main
+        if w is None:
+            return False
+        shoot_ap = 3 if w.is_xbow else 4
+        ideal_r = max(3, w.r_max - 1)
+
+        enemies = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+        if not enemies:
+            enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+        if not enemies:
+            return False
+
+        best_tile = -1
+        best_sc = -9999.0
+        cur_min_ed = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
+        hg_prio = getattr(self, "p", {}).get("ranged_high_ground", 0.0) >= 0.5
+        r2_safe = actor.side == 0 and getattr(self, "p", {}).get("g61_ranged_2shot_safe", 0.0) >= 0.5
+        cur_lvl = int(b.levels[actor.tile])
+        has_shot_here = False
+        if r2_safe and not b.bad_terrain[actor.tile] and b.zoc_count_at(actor.tile, actor.side) == 0 and b.has_usable_ammo(actor) and (not (w.is_xbow or w.is_firearm) or w.is_loaded):
+            if use_g63_coord:
+                has_shot_here = self._has_meaningful_ranged_shot_from_tile(b, actor, actor.tile, enemies, check_afford=False)
+            else:
+                for e in enemies:
+                    d_here = b.tile_dist(actor.tile, e.tile)
+                    eff_rm_here = w.r_max + (max(0, cur_lvl - int(b.levels[e.tile])) if w.r_max >= 4 else 0)
+                    if w.r_min <= d_here <= eff_rm_here and has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                        has_shot_here = True
+                        break
+
+        for t in range(b.n_tiles):
+            ap_c = int(best_ap[t])
+            if ap_c > actor.ap or t == actor.tile:
+                continue
+            if b.zoc_count_at(t, actor.side) > 0:
+                continue
+            min_ed = min(b.tile_dist(t, e.tile) for e in enemies)
+            # Keep safe buffer from melee enemies unless kiting away from close threat
+            if min_ed < 2 and cur_min_ed >= 2:
+                continue
+            if r2_safe:
+                # Preserve Bow 2x Quick Shot (`8 AP`) against unnecessary forward flat-ground steps when an enemy is already in range!
+                if has_shot_here and w.is_bow and min_ed < cur_min_ed and int(b.levels[t]) <= cur_lvl:
+                    if actor.ap >= shoot_ap * 2 and (actor.ap - ap_c) < shoot_ap * 2:
+                        continue
+                # Never walk forward into `dist <= 2` of any melee enemy or `dist <= 3` of an unengaged Reach-2 Billman/Pike!
+                melee_threats = [e for e in enemies if not e.is_armed_ranged]
+                if melee_threats:
+                    cur_md = min(b.tile_dist(actor.tile, e.tile) for e in melee_threats)
+                    new_md = min(b.tile_dist(t, e.tile) for e in melee_threats)
+                    if new_md <= 2 and (cur_md > 2 or new_md < cur_md):
+                        continue
+                    uneng_r2 = [e for e in melee_threats if e.ideal_range >= 2 and b.zoc_count_at(e.tile, e.side) == 0]
+                    if has_shot_here and uneng_r2:
+                        cur_r2d = min(b.tile_dist(actor.tile, e.tile) for e in uneng_r2)
+                        new_r2d = min(b.tile_dist(t, e.tile) for e in uneng_r2)
+                        if new_r2d <= 3 and new_r2d < cur_r2d:
+                            continue
+
+            can_fire_now = (actor.ap - ap_c) >= shoot_ap and (not (w.is_xbow or w.is_firearm) or w.is_loaded) and b.has_usable_ammo(actor)
+            best_shot_here = 0.0
+            has_elev_adv = False
+            if can_fire_now or min_ed <= w.r_max + max(1, int(b.levels[t])):
+                for e in enemies:
+                    if use_g63_coord and (e.cls in ("ghost", "rf_banshee") or "ghost" in e.flags):
+                        continue
+                    d = b.tile_dist(t, e.tile)
+                    lvl_diff_te = int(b.levels[t]) - int(b.levels[e.tile])
+                    eff_r_max = w.r_max + (max(0, lvl_diff_te) if w.r_max >= 4 else 0)
+                    if w.r_min <= d <= eff_r_max:
+                        if has_line_of_sight(t, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                            if lvl_diff_te >= 1:
+                                has_elev_adv = True
+                            blks = get_ranged_blocked_actors(t, e.tile, actor.uid, e.uid, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.occ_actor, b.grid_lookup)
+                            clean_bonus = 28.0 if len(blks) == 0 else (16.0 if "perk.rf_through_the_ranks" in actor.perks else 5.0)
+                            # Asymmetric height hit bonus: +10% capped uphill vs -10%*lvl downhill!
+                            elev_hit_b = (10.0 if lvl_diff_te >= 1 else (lvl_diff_te * 10.0)) if hg_prio else 0.0
+                            best_shot_here = max(best_shot_here, clean_bonus + (20.0 if can_fire_now else 0.0) + elev_hit_b)
+
+            dist_err = abs(min_ed - ideal_r)
+            t_lvl = int(b.levels[t])
+            if best_shot_here == 0.0 and cur_min_ed > w.r_max:
+                if min_ed >= cur_min_ed:
+                    continue
+                # Far outside firing range (e.g. Mirror R1 x=6 vs x=23): reward closing distance toward firing range!
+                sc = (cur_min_ed - min_ed) * 8.5 + t_lvl * (10.0 if hg_prio else 6.0) - ap_c * 1.0
+            else:
+                sc = best_shot_here - dist_err * 6.0 + t_lvl * (10.0 if hg_prio else 6.0) - ap_c * 1.2
+            if hg_prio:
+                if has_elev_adv:
+                    sc += 12.0
+                if t_lvl < cur_lvl and cur_min_ed >= 3:
+                    sc -= (cur_lvl - t_lvl) * 20.0
+            if min_ed == 2 and not w.is_throw:
+                sc -= 18.0
+            if sc > best_sc:
+                best_sc = sc
+                best_tile = t
+
+        if hold_clean_lane and best_sc < 12.0 and cur_min_ed >= 3:
+            return False
+
+        if best_tile >= 0 and best_sc > -18.0:
+            b.move_actor_along_path(actor, best_tile, int(best_ap[best_tile]), int(best_fat[best_tile]), int(best_steps[best_tile]))
+            return True
+        return False
+
+    def _try_engage_melee(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        allow_protect: bool = True,
+        max_safe_zoc: int = 6,
+        polearm_step_bonus: float = 1.0,
+        flank_override: Optional[float] = None,
+    ):
+        my_zoc = b.zoc_count_at(actor.tile, actor.side)
+        if my_zoc > 0:
+            # Already in melee ZoC: do not walk out eating free AoOs!
+            return False
+
+        enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+        if not enemies:
+            return False
+
+        pri_sk_chk = self._best_primary_attack_skill(actor)
+        chk_min_r = pri_sk_chk.min_r if pri_sk_chk is not None else 1
+        chk_max_r = pri_sk_chk.max_r if pri_sk_chk is not None else actor.ideal_range
+        chk_max_lvl = pri_sk_chk.max_lvl if pri_sk_chk is not None else 1
+        # Vanilla `ai_engage_melee`: if an attackable non-fleeing enemy is ALREADY within weapon melee range
+        # (e.g. a 2-tile Polearm at `dist == 2` with 4 leftover AP after striking), do NOT wander away!
+        if any(
+            e.morale != MORALE_FLEEING
+            and chk_min_r <= b.tile_dist(actor.tile, e.tile) <= chk_max_r
+            and abs(int(b.levels[actor.tile]) - int(b.levels[e.tile])) <= chk_max_lvl
+            for e in enemies
+        ):
+            return False
+        # Do not walk away after raising Shieldwall this turn when enemies are within 2 hexes
+        if "effects.shieldwall" in actor.effects and any(b.tile_dist(actor.tile, e.tile) <= 2 for e in enemies):
+            return False
+
+        # Vanilla `Protect`: guard nearby Marshal / Banner / Ranged ally if threatened
+        if allow_protect:
+            vips = [
+                a for a in b.actors
+                if a.alive and a.side == actor.side and a.uid != actor.uid
+                and (a.cls in ("rf_marshal", "standard_bearer") or a.is_armed_ranged or "isChief" in a.flags)
+                and b.tile_dist(actor.tile, a.tile) <= 4
+            ]
+            if vips and actor.has_shield:
+                for vip in vips:
+                    threats = [e for e in enemies if not e.is_armed_ranged and b.tile_dist(vip.tile, e.tile) <= 3]
+                    if threats:
+                        # Step onto empty tile adjacent to both VIP and threat if reachable
+                        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+                        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+                            actor.tile, actor.side, actor.ap, avail_fat,
+                            actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+                        )
+                        for d in range(6):
+                            nb = b.neighbors[vip.tile, d]
+                            if nb >= 0 and nb != actor.tile and int(best_ap[nb]) <= actor.ap:
+                                if min(b.tile_dist(nb, th.tile) for th in threats) <= 2:
+                                    b.move_actor_along_path(actor, nb, int(best_ap[nb]), int(best_fat[nb]), int(best_steps[nb]))
+                                    return True
+
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+            actor.tile, actor.side, actor.ap, avail_fat,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+        )
+
+        pri_sk = self._best_primary_attack_skill(actor)
+        min_r = pri_sk.min_r if pri_sk is not None else 1
+        max_r = pri_sk.max_r if pri_sk is not None else actor.ideal_range
+        max_lvl_melee = pri_sk.max_lvl if pri_sk is not None else 1
+        flank_m = flank_override if flank_override is not None else actor.flank_mult
+
+        # Phase A: Search 1-turn reachable attack destinations (`AP_StepNHit` / 1-turn `EngageMelee`)
+        use_g63_hold = (
+            actor.side == 0
+            and not actor.is_summon
+            and not actor.is_lich
+            and hasattr(self, "_assess_frontline_state")
+            and getattr(self, "p", {}).get("g63_distance_hold_discipline", 0.0) >= 0.5
+        )
+        use_g63_coord_mv = (
+            actor.side == 0
+            and getattr(self, "p", {}).get("g63_s9_12_lanes", getattr(self, "p", {}).get("g63_ally_wait_coord", 0.0)) >= 0.5
+        )
+        unacted_tanks_mv: List[ActorState] = []
+        ally_shooters_mv: List[ActorState] = []
+        ally_polearms_mv: List[ActorState] = []
+        if use_g63_coord_mv:
+            if b.round <= 3 and not actor.has_shield and actor.ideal_range == 1 and not actor.is_summon and not actor.is_lich and "isChief" not in actor.flags:
+                unacted_tanks_mv = [
+                    a for a in b.actors
+                    if a.alive and a.side == 0 and a.faction == 1 and not a.is_summon and a.uid != actor.uid and not a.is_turn_done and a.ap >= 4
+                    and a.has_shield and b.zoc_count_at(a.tile, 0) == 0
+                ]
+            if not actor.has_shield:
+                ally_shooters_mv = [
+                    a for a in b.actors
+                    if a.alive and a.side == 0 and a.uid != actor.uid and a.is_armed_ranged and a.main is not None
+                    and b.zoc_count_at(a.tile, 0) == 0 and "perk.rf_through_the_ranks" not in a.perks
+                ]
+            if actor.ideal_range == 1:
+                ally_polearms_mv = [
+                    a for a in b.actors
+                    if a.alive and a.side == 0 and a.uid != actor.uid and not a.is_armed_ranged and not a.has_shield
+                    and a.ideal_range >= 2 and not a.is_turn_done and a.ap >= 5
+                ]
+        fl_st_mv = self._assess_frontline_state(b) if use_g63_hold else None
+        req_atk_ap_mv = pri_sk.ap if pri_sk is not None else (6 if (actor.main is not None and actor.main.is_2h) else 4)
+        use_rollout_mv = (
+            actor.side == 0
+            and not actor.is_summon
+            and hasattr(self, "eval_22ply_micro_rollout")
+            and getattr(self, "p", {}).get("g61_micro_rollout_22ply", 0.0) >= 0.5
+        )
+        dest_cands: List[Tuple[float, int, Optional[ActorState], int]] = []
+        best_dest = -1
+        best_dest_sc = -9999.0
+        for t in range(b.n_tiles):
+            ap_c = int(best_ap[t])
+            if ap_c > actor.ap or t == actor.tile:
+                continue
+            dz = b.zoc_count_at(t, actor.side)
+            if dz > max_safe_zoc:
+                continue
+            # 2-tile polearms strongly prefer `dz == 0` tiles at `dist == 2`!
+            if actor.ideal_range >= 2 and dz > 0 and max_r >= 2:
+                zoc_pen = 38.0 * dz
+            else:
+                zoc_pen = max(0, dz - 1) * (16.0 / max(0.5, actor.multi_opp_mult))
+
+            # Spearwall hazard check
+            spw_pen = 0.0
+            for d in range(6):
+                nb = b.neighbors[t, d]
+                if nb >= 0 and b.occ_actor[nb] >= 0:
+                    oa = b.actors[b.occ_actor[nb]]
+                    if oa.alive and oa.side != actor.side and "effects.spearwall" in oa.effects:
+                        spw_pen += 22.0 if actor.has_shield else 48.0
+
+            # Allied cohesion
+            adj_allies = 0
+            for d in range(6):
+                nb = b.neighbors[t, d]
+                if nb >= 0 and b.occ_actor[nb] >= 0 and b.actors[b.occ_actor[nb]].side == actor.side:
+                    adj_allies += 1
+
+            best_tgt_here = -9999.0
+            best_e_here: Optional[ActorState] = None
+            best_swings_here = 0
+            for e in enemies:
+                dist = b.tile_dist(t, e.tile)
+                if min_r <= dist <= max_r and abs(b.levels[e.tile] - b.levels[t]) <= max_lvl_melee:
+                    nsw_here = 0
+                    eff_atk_here = req_atk_ap_mv
+                    if pri_sk is not None:
+                        atk_ap, _ = b.effective_skill_cost(actor, pri_sk, add_tiles=int(best_steps[t]), dest_tile=t)
+                        eff_atk_here = atk_ap
+                        if actor.ap - ap_c >= atk_ap:
+                            nsw_here = max(1, (actor.ap - ap_c) // max(1, atk_ap))
+                    if fl_st_mv is not None:
+                        if self._is_bad_opening_protrusion_or_descent(b, actor, t, e, fl_st_mv):
+                            continue
+                        if nsw_here == 0 and self._is_giving_melee_first_strike(b, actor, t, fl_st_mv, actor.ap - ap_c, eff_atk_here):
+                            continue
+                    tv = self.query_target_value(b, actor, e, pri_sk, from_tile=t)
+                    surr = b.surrounded_count(e, actor, t)
+                    tv += surr * 8.5 * flank_m
+                    if nsw_here >= 1:
+                        tv *= 1.42 * (polearm_step_bonus if actor.ideal_range >= 2 else 1.0)
+                    if tv > best_tgt_here:
+                        best_tgt_here = tv
+                        best_e_here = e
+                        best_swings_here = nsw_here
+
+            if best_tgt_here > -9000.0:
+                sc = (
+                    best_tgt_here
+                    + b.levels[t] * 7.5
+                    + adj_allies * 4.5 * actor.form_mult
+                    - zoc_pen
+                    - spw_pen
+                    - ap_c * 1.1
+                )
+                if b.bad_terrain[t]:
+                    sc -= 14.0
+                if use_g63_coord_mv:
+                    # Gen 63 (#9): 0-swing unshielded 1-tile DPS softly yields frontline ZoC slots reachable this turn by an unacted Shieldbearer!
+                    if best_swings_here == 0 and dz >= 1 and unacted_tanks_mv:
+                        if any(b.tile_dist(tk.tile, t) <= min(2, max(1, tk.ap // 2)) for tk in unacted_tanks_mv):
+                            sc -= 18.0
+                    # Gen 63 (#12A): Avoid stepping directly onto the adjacent firing-line hex of a loaded Crossbow / Bow!
+                    if ally_shooters_mv and best_e_here is not None:
+                        for sh in ally_shooters_mv:
+                            if b.tile_dist(sh.tile, t) == 1 and b.tile_dist(t, best_e_here.tile) < b.tile_dist(sh.tile, best_e_here.tile):
+                                sc -= 12.0 if (sh.main is not None and sh.main.is_xbow and sh.main.is_loaded and not sh.is_turn_done) else 5.0
+                if (
+                    actor.side == 0
+                    and b.oath != 1
+                    and best_swings_here == 0
+                    and b.round <= 3
+                    and not actor.has_shield
+                    and actor.ideal_range == 1
+                    and not actor.is_summon
+                    and not actor.is_lich
+                    and getattr(self, "p", {}).get("g63_s4_nomad_tactics", 0.0) >= 0.5
+                ):
+                    has_sh_scr = any(
+                        b.neighbors[t, ds] >= 0 and b.occ_actor[b.neighbors[t, ds]] >= 0
+                        and b.actors[b.occ_actor[b.neighbors[t, ds]]].side == 0
+                        and (b.actors[b.occ_actor[b.neighbors[t, ds]]].has_shield or b.actors[b.occ_actor[b.neighbors[t, ds]]].faction == 2)
+                        for ds in range(6)
+                    )
+                    if not has_sh_scr:
+                        dirt_cnt = sum(
+                            1 for ef in enemies
+                            if ef.morale != MORALE_FLEEING and not ef.is_stunned and not ef.is_rooted
+                            and "actives.throw_dirt" in ef.skills
+                            and b.tile_dist(t, ef.tile) <= 2 and b.zoc_count_at(ef.tile, ef.side) == 0
+                        )
+                        if dirt_cnt > 0:
+                            sc -= min(2, dirt_cnt) * 20.0
+                if use_rollout_mv:
+                    dest_cands.append((sc, t, best_e_here, best_swings_here))
+                if sc > best_dest_sc:
+                    best_dest_sc = sc
+                    best_dest = t
+
+        if use_rollout_mv and len(dest_cands) >= 2:
+            dest_cands.sort(key=lambda x: x[0], reverse=True)
+            best_nsw0 = dest_cands[0][3]
+            # Strictly preserve same-turn strike capability (`c[3] >= 1` when top candidate attacks this turn) so rollout never downgrades an attack into passive pacing!
+            top4 = [
+                c for c in dest_cands[:4]
+                if c[0] >= dest_cands[0][0] - 10.0 and (best_nsw0 == 0 or c[3] >= 1)
+            ]
+            if len(top4) >= 2:
+                evs_m = [self.eval_22ply_micro_rollout(b, actor, t_c, e_c, pri_sk, min(2, nsw_c)) for _, t_c, e_c, nsw_c in top4]
+                mean_ev_m = sum(evs_m) / float(len(evs_m))
+                best_ro_tot = -99999.0
+                for (sc_c, t_c, _, _), ev_i in zip(top4, evs_m):
+                    ro_delta = ev_i - mean_ev_m
+                    tot_c = sc_c + max(-8.0, min(8.0, ro_delta * 0.22))
+                    if tot_c > best_ro_tot:
+                        best_ro_tot = tot_c
+                        best_dest = t_c
+
+        if best_dest >= 0:
+            b.move_actor_along_path(
+                actor, best_dest, int(best_ap[best_dest]), int(best_fat[best_dest]), int(best_steps[best_dest])
+            )
+            return True
+
+        # Phase B: Multi-turn approach (`find_approach_path_dijkstra`) toward highest-value/closest enemy!
+        active_enemies = [e for e in enemies if e.morale != MORALE_FLEEING] or enemies
+        p_pol = getattr(b, "player_policy", None) if actor.side == 0 else None
+        use_hot_form = (
+            b.round <= 2
+            and actor.side == 0
+            and (actor.is_summon or actor.is_lich)
+            and isinstance(p_pol, CrownJewelsAutopilotPolicy)
+            and p_pol.p.get("form_hotspot_pull", 0.0) >= 0.5
+        )
+        hot_goal_t = p_pol._compute_frontline_threat_hotspot(b, actor.tile, active_enemies)[0] if use_hot_form else -1
+        best_goal_enemy = None
+        best_goal_sc = -9999.0
+        for e in active_enemies:
+            d = b.tile_dist(actor.tile, e.tile)
+            tv = self.query_target_value(b, actor, e, pri_sk)
+            sc = tv - d * 7.5
+            if hot_goal_t >= 0 and d >= 4:
+                sc -= min(3, b.tile_dist(e.tile, hot_goal_t)) * 1.1
+            if sc > best_goal_sc:
+                best_goal_sc = sc
+                best_goal_enemy = e
+
+        if best_goal_enemy is None:
+            return False
+
+        # Wait on Round 1 Phase-1 if `prefer_wait` (or Reforged `rf_military_sergeant_agent` R1 PreferWait) and enemy is far (> 5 tiles)
+        min_d_any = min(b.tile_dist(actor.tile, e.tile) for e in active_enemies)
+        if not actor.wait_spent and (actor.prefer_wait or "sergeant" in actor.agent_cls) and b.round == 1 and min_d_any >= 6:
+            return "WAIT"
+
+        _, path = find_approach_path_dijkstra(
+            actor.tile, best_goal_enemy.tile, actor.side,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 4,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+            b.dist_mat,
+        )
+        if len(path) == 0:
+            return False
+
+        # Pick farthest reachable step along `path` (for 2-tile polearms, stop 1 step behind shield frontline if enemies within 4 tiles!)
+        chosen_step = -1
+        prev_step = -1
+        for p_tile in path:
+            if p_tile == best_goal_enemy.tile:
+                break
+            if int(best_ap[p_tile]) <= actor.ap and b.occ_actor[p_tile] < 0:
+                p_zoc = b.zoc_count_at(p_tile, actor.side)
+                if actor.ideal_range >= 2 and p_zoc > 0:
+                    break
+                if fl_st_mv is not None:
+                    ap_left_p = actor.ap - int(best_ap[p_tile])
+                    if self._is_giving_melee_first_strike(b, actor, int(p_tile), fl_st_mv, ap_left_p, req_atk_ap_mv):
+                        break
+                    if self._is_bad_opening_protrusion_or_descent(b, actor, int(p_tile), best_goal_enemy, fl_st_mv):
+                        break
+                prev_step = chosen_step
+                chosen_step = int(p_tile)
+
+        # Gen 63 (#12A): If 0-swing approach stops on an unacted Reach-2 Polearm's `dist == 2, dz == 0` strike window or loaded Crossbow lane,
+        # side-step 1 adjacent hex at equal enemy distance if open, or stop 1 step behind!
+        if use_g63_coord_mv and chosen_step >= 0 and chosen_step != actor.tile and b.zoc_count_at(chosen_step, actor.side) == 0:
+            blocks_pole = bool(
+                ally_polearms_mv
+                and b.tile_dist(chosen_step, best_goal_enemy.tile) == 2
+                and any(b.tile_dist(pl.tile, chosen_step) <= 2 and b.tile_dist(pl.tile, best_goal_enemy.tile) <= 4 for pl in ally_polearms_mv)
+            )
+            blocks_xbow = bool(
+                ally_shooters_mv
+                and any(
+                    sh.main is not None and sh.main.is_xbow and sh.main.is_loaded and not sh.is_turn_done
+                    and b.tile_dist(sh.tile, chosen_step) == 1
+                    and b.tile_dist(chosen_step, best_goal_enemy.tile) < b.tile_dist(sh.tile, best_goal_enemy.tile)
+                    for sh in ally_shooters_mv
+                )
+            )
+            if (blocks_pole or blocks_xbow) and (fl_st_mv is None or not fl_st_mv["hold_line"]):
+                alt_t = -1
+                cur_gd = b.tile_dist(chosen_step, best_goal_enemy.tile)
+                for d_alt in range(6):
+                    nb_a = b.neighbors[chosen_step, d_alt]
+                    if nb_a < 0 or nb_a == actor.tile or b.occ_actor[nb_a] >= 0 or int(best_ap[nb_a]) > actor.ap or b.bad_terrain[nb_a]:
+                        continue
+                    if int(b.levels[nb_a]) < int(b.levels[chosen_step]):
+                        continue
+                    if b.zoc_count_at(nb_a, actor.side) > 0 or b.tile_dist(nb_a, best_goal_enemy.tile) > cur_gd + 1:
+                        continue
+                    if fl_st_mv is not None and (
+                        self._is_giving_melee_first_strike(b, actor, int(nb_a), fl_st_mv, actor.ap - int(best_ap[nb_a]), req_atk_ap_mv)
+                        or self._is_bad_opening_protrusion_or_descent(b, actor, int(nb_a), best_goal_enemy, fl_st_mv)
+                    ):
+                        continue
+                    if ally_polearms_mv and b.tile_dist(nb_a, best_goal_enemy.tile) == 2 and any(b.tile_dist(pl.tile, nb_a) <= 1 for pl in ally_polearms_mv):
+                        continue
+                    alt_t = int(nb_a)
+                    break
+                if alt_t >= 0:
+                    chosen_step = alt_t
+                elif prev_step >= 0 and prev_step != actor.tile:
+                    chosen_step = prev_step
+
+        if chosen_step >= 0 and chosen_step != actor.tile:
+            b.move_actor_along_path(
+                actor, chosen_step, int(best_ap[chosen_step]), int(best_fat[chosen_step]), int(best_steps[chosen_step])
+            )
+            return True
+        return False
+
+
+class VanillaReforgedPolicy(VanillaBackboneMixin, VanillaEngagementMixin):
+    """Faithful port of Vanilla v1.5.2.2 + Reforged 0.9.3 tactical AI."""
+
+    def __init__(self):
+        pass
+
+
+_vanilla_backbone.VanillaReforgedPolicy = VanillaReforgedPolicy

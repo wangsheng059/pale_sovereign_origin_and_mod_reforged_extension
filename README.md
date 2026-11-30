@@ -32,10 +32,10 @@ The prebuilt V1.5.0 distribution packages are published in [GitHub Releases](htt
 
 ## Source layout
 
-- `integration/`, `rules/`, `campaign/`, and `interface/`: maintained mod modules and integrations.
+- `integration/`, `rules/`, `campaign/`, and `interface/`: maintained mod modules and integrations (including modular Autopilot scripts under `rules/perks/mod_bg_unique_perks/autopilot/`).
 - `patches/`: patches applied by the build.
 - `art/`: artwork and reference material.
-- `tools/`: AI benchmark observers and the `headless_bb/` headless Battle Brothers + Reforged tactical simulator.
+- `tools/`: AI benchmark observers and the `headless_bb/` headless Battle Brothers + Reforged tactical simulator (with modular tactical policies under `tools/headless_bb/policies/`).
 - `manifest.json`: source archive names, checksums, conflicts, modules, and output bundles.
 - `build.py` and `deploy.py`: build and local deployment tools.
 

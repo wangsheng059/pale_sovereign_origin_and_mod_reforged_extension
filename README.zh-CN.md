@@ -32,10 +32,10 @@ V1.5.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](htt
 
 ## 源码目录
 
-- `integration/`、`rules/`、`campaign/`、`interface/`：维护中的模组模块与联动。
+- `integration/`、`rules/`、`campaign/`、`interface/`：维护中的模组模块与联动（含 `rules/perks/mod_bg_unique_perks/autopilot/` 下的模块化自动战斗子脚本）。
 - `patches/`：构建时应用的补丁。
 - `art/`：美术素材与参考资料。
-- `tools/`：AI 基准诊断脚本及 `headless_bb/` 无头战术推演引擎。
+- `tools/`：AI 基准诊断脚本及 `headless_bb/` 无头战术推演引擎（含 `tools/headless_bb/policies/` 模块化战术策略层）。
 - `manifest.json`：来源压缩包名称、校验值、文件冲突、模块与输出合集。
 - `build.py`、`deploy.py`：构建和本地部署工具。
 
