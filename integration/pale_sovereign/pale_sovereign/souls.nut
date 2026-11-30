@@ -136,15 +136,34 @@ S.isDeployed <- function( _pet, _actor = null )
 
 S.makeGuard <- function( _starting )
 {
-    // 1.6.7 开局护卫改用古代军团士兵模板，装备在第一次放出时按模板随机生成并记下
-    local type = ::BGP.NecroPet.getTypeForScript("scripts/entity/tactical/enemies/" + (_starting ? "skeleton_medium" : "skeleton_light"), true);
+    // 开局与新唤的荒坟守卫统一采用古代辅兵（skeleton_light）模板与基础属性
+    local type = ::BGP.NecroPet.getTypeForScript("scripts/entity/tactical/enemies/skeleton_light", true);
     local pet = ::new(this.ItemDir + "accessory/wardog_item");
     pet.setType(type);
     pet.m.Name = _starting ? "残破的荒坟守卫" : "荒坟守卫";
-    pet.m.BGP_Gear = _starting ? null : "S:scripts/items/weapons/militia_spear;S:scripts/items/shields/wooden_shield";
+    try
+    {
+        local aux = ::Const.Tactical.Actor.SkeletonLight;
+        local a = pet.m.Attributes;
+        a.Hitpoints = aux.Hitpoints;
+        a.Stamina = 100;
+        a.Bravery = aux.Bravery;
+        a.Initiative = aux.Initiative;
+        a.MeleeSkill = aux.MeleeSkill;
+        a.RangedSkill = aux.RangedSkill;
+        a.MeleeDefense = aux.MeleeDefense;
+        a.RangedDefense = aux.RangedDefense;
+    }
+    catch (e)
+    {
+    }
+    pet.m.BGP_Gear = _starting
+        ? "S:scripts/items/weapons/ancient/ancient_spear;S:scripts/items/shields/ancient/auxiliary_shield;S:scripts/items/armor/ancient/ancient_ripped_cloth;S:scripts/items/helmets/ancient/ancient_household_helmet"
+        : "S:scripts/items/weapons/militia_spear;S:scripts/items/shields/wooden_shield";
     if (_starting)
         pet.m.Wounds = 25;
     this.petID(pet);
+    this.petSet(pet, "AuxBase", 1);
     if (_starting)
         this.set("StarterID", pet.m.PaleID);
     pet.updateCompanion();
@@ -397,13 +416,63 @@ S.LichStats <- { Hitpoints = 150, Bravery = 150, Initiative = 150, MeleeSkill = 
 // 1.6.31 及以前的晋升加成，旧存档补差时扣掉
 S.OldLichBonus <- { Hitpoints = 15, Bravery = 10, Initiative = 0, MeleeSkill = 5, MeleeDefense = 5 };
 
+S.getGuardStartStats <- function( _pet )
+{
+    if (_pet != null && this.petGet(_pet, "AuxBase") != 0)
+    {
+        try
+        {
+            local aux = ::Const.Tactical.Actor.SkeletonLight;
+            return {
+                Hitpoints = aux.Hitpoints,
+                Bravery = aux.Bravery,
+                Initiative = aux.Initiative,
+                MeleeSkill = aux.MeleeSkill,
+                MeleeDefense = aux.MeleeDefense,
+                RangedDefense = aux.RangedDefense
+            };
+        }
+        catch (e)
+        {
+        }
+    }
+    return this.GuardBaseStats;
+};
+
 S.promoteGuard <- function( _pet )
 {
+    local startStats = this.getGuardStartStats(_pet);
+    local isAux = this.petGet(_pet, "AuxBase") != 0;
     this.petSet(_pet, "Promoted", 1);
     this.petSet(_pet, "LichV2", 1);
+    local medType = ::BGP.NecroPet.getTypeForScript("scripts/entity/tactical/enemies/skeleton_medium", true);
+    if (medType != null && _pet.getType() != medType)
+    {
+        local savedAttrs = clone _pet.m.Attributes;
+        local savedName = _pet.m.Name;
+        local savedLevel = _pet.m.Level;
+        local savedXP = _pet.m.XP;
+        local savedWounds = _pet.m.Wounds;
+        local savedQuirks = clone _pet.m.Quirks;
+        local savedGear = _pet.m.BGP_Gear;
+        _pet.setType(medType);
+        _pet.m.Attributes = savedAttrs;
+        _pet.m.Name = savedName;
+        _pet.m.Level = savedLevel;
+        _pet.m.XP = savedXP;
+        _pet.m.Wounds = savedWounds;
+        _pet.m.Quirks = savedQuirks;
+        _pet.m.BGP_Gear = savedGear;
+    }
+    if (isAux && (_pet.m.BGP_Gear == null || _pet.m.BGP_Gear.find("ancient_ripped_cloth") != null || _pet.m.BGP_Gear.find("wooden_shield") != null))
+    {
+        _pet.m.BGP_Gear = "S:scripts/items/weapons/ancient/ancient_spear;S:scripts/items/shields/ancient/coffin_shield;S:scripts/items/armor/ancient/ancient_double_layer_mail;S:scripts/items/helmets/ancient/ancient_legionary_helmet";
+    }
     _pet.m.Name = "尸妖王";
     foreach (key, value in this.LichStats)
-        _pet.m.Attributes[key] += value - this.GuardBaseStats[key];
+        _pet.m.Attributes[key] += value - startStats[key];
+    if (isAux && "RangedDefense" in startStats && _pet.m.Attributes.RangedDefense < 5)
+        _pet.m.Attributes.RangedDefense += 5 - startStats.RangedDefense;
     _pet.updateCompanion();
 };
 

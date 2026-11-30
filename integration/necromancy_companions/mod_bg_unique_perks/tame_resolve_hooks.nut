@@ -209,13 +209,23 @@ if (::BGP.HasAC)
 					+ " / 5% 血 " + ::MSU.Text.colorPositive(::BGP.Tame.formatPct(::BGP.Tame.calcRefPct(actor, 0.05)))
 			});
 			local s = actor.getSkills();
-			local showNecroHint = (s.hasSkill("background.bgp_necromancer") || s.hasSkill("background.pale_necromancer")) && !s.hasSkill("perk.bgp_necro_grandmaster");
+			local hasGrandmaster = s.hasSkill("perk.bgp_necro_grandmaster");
+			local showNecroHint = (s.hasSkill("background.bgp_necromancer") || s.hasSkill("background.pale_necromancer")) && !hasGrandmaster;
 			ret.push({
 				id = 11,
 				type = "text",
 				icon = "ui/icons/special.png",
 				text = "仅活人兄弟可用；目标被定身时额外 ×1.20" + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
 			});
+			if (hasGrandmaster)
+			{
+				ret.push({
+					id = 12,
+					type = "text",
+					icon = "ui/icons/warning.png",
+					text = "成功驯服亡灵后施法者进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "；驯服普通野兽不受影响）"
+				});
+			}
 			return ret;
 		};
 	});

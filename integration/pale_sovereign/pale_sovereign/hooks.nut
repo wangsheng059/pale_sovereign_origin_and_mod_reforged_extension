@@ -987,6 +987,7 @@ mod.hook("scripts/companions/player/companions_tame", function(q)
                 if (elite)
                     S.petSet(item, "Elite", 1);
                 ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + "把" + item.m.Name + "封进棺椁，放进了仓库");
+                ::BGP.NecroPet.applyTamingUndeadDebuff(actor);
             }
             else
                 ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + "驯服了" + item.m.Name + "，放进了仓库");

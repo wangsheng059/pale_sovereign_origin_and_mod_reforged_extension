@@ -124,7 +124,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"永恒禁卫：战斗开始时饰品栏没有亡灵宠物，就在身旁召唤一尊持双手巨斧的“墓穴王禁卫”（古代仪仗兵面板）；饰品栏有亡灵宠物，它放出时直接成为永恒禁卫，全属性 " + ::MSU.Text.colorPositive("+10%") + "。",
+			"永恒禁卫：战斗开始时饰品栏没有亡灵宠物，就在身旁召唤一尊持剑盾的“墓穴王禁卫”（古代军团士兵面板）；饰品栏有亡灵宠物，它放出时直接成为永恒禁卫，全属性 " + ::MSU.Text.colorPositive("+10%") + "。",
 			"不灭复生：你在场存活时，永恒禁卫阵亡后于下一回合自动原地复活（踩住残骸的敌人会被挤开，否则在相邻空格复活），生命和头甲、身甲耐久恢复至 " + ::MSU.Text.colorPositive("15% + W/5 %") + "（上限 " + ::MSU.Text.colorPositive("50%") + "，W = 复活时当前决心 − 20）。",
 			"不死恐怖：永恒禁卫残骸不会被复活死者或敌方吞食消耗；你仍可对其施放尸爆（摧毁后本场不再复活）。",
 			"你在战斗中死亡时，倒下的宠物禁卫随之失去；你活到战斗结束时它保留，伤势记为 50%。"
@@ -173,7 +173,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"解锁亡灵驯服与「驱役亡灵」（消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳）：「驯服野兽」可额外驯服亡灵；「驱役亡灵」可收服 6 格内亲手复活的友军（不含召唤出的僵尸与骷髅），或生命不高于 " + ::MSU.Text.colorPositive("5% + ⌊(当前决心 − 20) / 8⌋%") + "（上限 " + ::MSU.Text.colorPositive("30%") + "）的敌方亡灵（导师饰品栏已有亡灵宠物时存入仓库）。",
+			"解锁亡灵驯服与「驱役亡灵」（消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳）：「驯服野兽」可额外驯服亡灵；「驱役亡灵」可收服 6 格内亲手复活的友军（不含召唤出的僵尸与骷髅），或生命不高于 " + ::MSU.Text.colorPositive("5% + ⌊(当前决心 − 20) / 8⌋%") + "（上限 " + ::MSU.Text.colorPositive("30%") + "）的敌方亡灵（导师饰品栏已有亡灵宠物时存入仓库；收服亡灵后进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态：全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）。",
 			"你施放的亡灵法术效果（支配亡灵、冥府活力、岁月诅咒、衰弱术、勇士猎物、尸爆「踉跄」、千魂回响「玉骨盾」）持续时间 " + ::MSU.Text.colorPositive("+1") + " 回合。",
 			"每轮首次施放亡灵法术时，" + ::MSU.Text.colorPositive("4") + " 格内所有友方亡灵回复 " + ::MSU.Text.colorPositive("8") + " 点生命，并获得 " + ::MSU.Text.colorPositive("+5") + " 近战技能与远程技能至本轮结束。"
 		]

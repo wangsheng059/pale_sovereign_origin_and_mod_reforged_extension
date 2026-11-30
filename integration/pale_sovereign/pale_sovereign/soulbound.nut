@@ -223,6 +223,7 @@ S.bindSoul <- function( _entity, _class, _info )
     {
         try { _entity.makeMiniboss(); } catch (e) {}
     }
+    ::BGP.NecroPet.restoreGear(_entity);
     _entity.getSkills().update();
     _entity.setHitpoints(_entity.getHitpointsMax());
     if (this.Battle != null)

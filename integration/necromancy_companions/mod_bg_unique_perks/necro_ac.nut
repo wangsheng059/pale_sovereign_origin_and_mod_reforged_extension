@@ -577,6 +577,50 @@
 	}
 }
 
+::BGP.NecroPet.TamingUndeadDays <- 3;
+
+::BGP.NecroPet.applyTamingUndeadDebuff <- function( _actor )
+{
+	if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying())
+		return;
+	try
+	{
+		local days = ::BGP.NecroPet.TamingUndeadDays;
+		_actor.getFlags().set("BGP_TamingUndeadDays", days);
+		local skills = _actor.getSkills();
+		local fx = skills.getSkillByID("effects.bgp_taming_undead");
+		if (fx == null)
+		{
+			fx = ::new("scripts/skills/effects_world/bgp_taming_undead_effect");
+			skills.add(fx);
+		}
+		fx.setDays(days);
+		skills.update();
+		if (_actor.getHitpoints() > _actor.getHitpointsMax())
+			_actor.setHitpoints(::Math.max(1, _actor.getHitpointsMax()));
+		try
+		{
+			if (::Tactical.isActive() && _actor.getActionPoints() > _actor.getActionPointsMax())
+				_actor.setActionPoints(::Math.max(0, _actor.getActionPointsMax()));
+		}
+		catch (e2)
+		{
+		}
+		try
+		{
+			if (::Tactical.isActive() && !_actor.isHiddenToPlayer())
+				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + "陷入【驯化亡灵】状态（持续 " + days + " 天）");
+		}
+		catch (e3)
+		{
+		}
+	}
+	catch (e)
+	{
+		::logError("mod_bg_unique_perks: 施加驯化亡灵状态失败: " + e);
+	}
+}
+
 // 把场上的单位直接移出地图（配件兄弟驯服成功时也是这样处理，不走死亡流程、不留尸体）
 ::BGP.NecroPet.removeEntity <- function( _e )
 {

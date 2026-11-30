@@ -2,7 +2,7 @@
 //
 // 永恒禁卫：
 //   战斗开始时死灵法师有“不灭勇士”且饰品栏没有死灵宠物：在身旁召唤“墓穴王禁卫”（本 mod 类 bgp_eternal_guard，
-//   继承复活类“受缚古代仪仗兵”，即重铸 rf_skeleton_heavy_elite 的面板，武器换成双手巨斧）。
+//   继承复活类“受缚古代军团士兵”，即 skeleton_medium 面板，配装古代直剑 + 棺材盾）。
 //   饰品栏是死灵宠物：放出时直接成为永恒禁卫，全属性（8 项基础属性）+10%。
 //   禁卫阵亡时残骸记下主人（尸体表 BGP_Guard），不能被复活死者或敌方吞食消耗（仍可被尸爆/血肉重铸摧毁）；
 //   只要主人在场上存活，下一回合主人行动开始时禁卫自动原地复活（若残骸格被敌人占据则将其挤开，无法挤开或被友军占据则在相邻空格复活），
@@ -14,7 +14,8 @@
 ::BGP.Champion <- {
 	PerkID = "perk.bgp_necro_undying_champion",
 	GuardScript = "scripts/entity/tactical/bgp_undead/bgp_eternal_guard",
-	GuardWeapon = "scripts/items/weapons/greataxe",
+	GuardWeapon = "scripts/items/weapons/ancient/ancient_sword",
+	GuardShield = "scripts/items/shields/ancient/coffin_shield",
 	GuardName = "墓穴王禁卫",
 	PetBonus = 1.1,
 	ReviveHitpointsPct = 0.5,
@@ -181,6 +182,7 @@
 		}
 	}
 	try { items.equip(::new(::BGP.Champion.GuardWeapon)); } catch (e) { ::logError("mod_bg_unique_perks: 永恒禁卫武器生成失败: " + e); }
+	try { items.equip(::new(::BGP.Champion.GuardShield)); } catch (e) { ::logError("mod_bg_unique_perks: 永恒禁卫盾牌生成失败: " + e); }
 }
 
 ::BGP.Champion.setArmorPct <- function( _e, _pct )
@@ -220,6 +222,17 @@
 	{
 		try { _e.assignRandomEquipment(); } catch (err) {}
 		::BGP.Champion.equipGuardWeapon(_e);
+	}
+	try
+	{
+		if ("Reforged" in ::getroottable() && _e.getMainhandItem() != null)
+		{
+			::Reforged.Skills.addPerkGroupOfEquippedWeapon(_e, 4);
+			_e.getSkills().removeByID("perk.rf_bolster");
+		}
+	}
+	catch (err)
+	{
 	}
 	::BGP.Necro.markGearNoLoot(_e);
 	try { _e.m.Name = ::BGP.Champion.GuardName; } catch (err) {}

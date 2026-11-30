@@ -375,6 +375,56 @@
 	try { _e.getSprite("socket").setBrush(_user.getSprite("socket").getBrush().Name); } catch (e) {}
 }
 
+::BGP.Necro.RaisePct <- 0.25;
+
+// Cap/set raised unit armor to RaisePct (25%) before Flesh of Iron runs, and set HP to 25% of MaxHP after minion perks apply.
+::BGP.Necro.applyRaisedArmorPct <- function( _e, _isSpawn )
+{
+	if (_e == null)
+		return;
+	local pct = ::BGP.Necro.RaisePct;
+	local b = null;
+	try { b = _e.getBaseProperties(); } catch (err) { b = null; }
+	foreach (pair in [
+		[::Const.ItemSlot.Head, ::Const.BodyPart.Head],
+		[::Const.ItemSlot.Body, ::Const.BodyPart.Body]
+	])
+	{
+		try
+		{
+			local piece = _e.getItems().getItemAtSlot(pair[0]);
+			if (piece != null && typeof piece != "integer" && piece.getArmorMax() > 0)
+			{
+				local cap = ::Math.max(1, ::Math.floor(piece.getArmorMax() * pct));
+				if (_isSpawn || piece.getArmor() > cap)
+					piece.setArmor(cap);
+			}
+			else if (piece == null && b != null && b.ArmorMax[pair[1]] > 0)
+			{
+				local cap = ::Math.max(1, ::Math.floor(b.ArmorMax[pair[1]] * pct));
+				b.Armor[pair[1]] = _isSpawn ? cap : ::Math.min(b.Armor[pair[1]], cap);
+			}
+		}
+		catch (err)
+		{
+		}
+	}
+}
+
+::BGP.Necro.applyRaisedHitpointsPct <- function( _e )
+{
+	if (_e == null)
+		return;
+	try
+	{
+		local hp = ::Math.max(1, ::Math.floor(_e.getHitpointsMax() * ::BGP.Necro.RaisePct));
+		_e.setHitpoints(hp);
+	}
+	catch (err)
+	{
+	}
+}
+
 // 复活一具尸体，成功返回新单位
 ::BGP.Necro.raise <- function( _user, _tile )
 {
@@ -384,7 +434,8 @@
 		return null;
 
 	local e = null;
-	if (plan.Mode == "vanilla")
+	local isSpawn = plan.Mode != "vanilla";
+	if (!isSpawn)
 	{
 		if (::BGP.Necro.hasBrokenPlayerCorpseItems(corpse))
 			return null;
@@ -418,8 +469,12 @@
 		try { e.getSkills().update(); } catch (err) {}
 	}
 
+	::BGP.Necro.applyRaisedArmorPct(e, isSpawn);
 	::BGP.Necro.copySocket(_user, e);
 	::BGP.Necro.markMinion(_user, e);
+	try { e.getSkills().update(); } catch (err) {}
+	::BGP.Necro.applyRaisedHitpointsPct(e);
+	try { e.setDirty(true); } catch (err) {}
 	return e;
 }
 

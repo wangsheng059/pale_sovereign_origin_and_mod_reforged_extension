@@ -49,7 +49,10 @@ if (::BGP.HasAC)
 			{
 				local acc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
 				if (target != null && !target.isAlive() && acc != null && acc != before && ("getType" in acc) && ::BGP.NecroPet.isOwnType(acc.getType()))
+				{
 					::BGP.NecroPet.fillFromEntity(acc, target);
+					::BGP.NecroPet.applyTamingUndeadDebuff(actor);
+				}
 			}
 			catch (e)
 			{
@@ -178,5 +181,29 @@ if (::BGP.HasAC)
 			}
 			::BGP.NecroPet.IsLoading = prev;
 		}
+	});
+
+	// Restore active 3-day "驯化亡灵" world/tactical debuff from brother flags on save load.
+	::LocalNecroAC.hook("scripts/entity/tactical/player", function(q)
+	{
+		q.onDeserialize = @(__original) function( _in )
+		{
+			__original(_in);
+			try
+			{
+				local days = this.getFlags().getAsInt("BGP_TamingUndeadDays");
+				if (days > 0 && !this.getSkills().hasSkill("effects.bgp_taming_undead"))
+				{
+					local fx = ::new("scripts/skills/effects_world/bgp_taming_undead_effect");
+					this.getSkills().add(fx);
+					fx.setDays(days);
+					this.getSkills().update();
+				}
+			}
+			catch (e)
+			{
+				::logError("mod_bg_unique_perks: 读档恢复驯化亡灵状态失败: " + e);
+			}
+		};
 	});
 }
