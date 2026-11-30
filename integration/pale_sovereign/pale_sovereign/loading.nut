@@ -84,10 +84,11 @@ S.Mod.hook("scripts/states/world_state", function(q)
         if (filename != null)
             return isPaleSave(filename) ? loadingData(false) : __original();
 
-        if (!S.isActive() || (this.m.CombatProperties == null && this.m.EngageCombatPos == null))
+        if (this.m.CombatProperties == null && this.m.EngageCombatPos == null)
             return __original();
 
-        return S.battleLoadingData(true, S.battleLoadingScene(this.m.CombatProperties, this.m.EngageCombatPos));
+        local scene = S.battleLoadingScene(this.m.CombatProperties, this.m.EngageCombatPos, S.isActive());
+        return scene != null ? S.battleLoadingData(true, scene) : __original();
     };
 
     q.onBeforeSerialize = @(__original) function( _out )
@@ -100,19 +101,18 @@ S.Mod.hook("scripts/states/world_state", function(q)
 
 S.Mod.hook("scripts/states/tactical_state", function(q)
 {
-    q.m.PaleBattleLoadingScene <- "Field";
+    q.m.PaleBattleLoadingScene <- null;
 
     q.setStrategicProperties = @(__original) function( _properties )
     {
         local result = __original(_properties);
-        if (S.isActive() && _properties != null)
-            this.m.PaleBattleLoadingScene = S.battleLoadingScene(_properties);
+        this.m.PaleBattleLoadingScene = _properties != null ? S.battleLoadingScene(_properties, null, S.isActive()) : null;
         return result;
     };
 
     q.loading_screen_onQueryData = @(__original) function()
     {
-        return !this.m.IsExitingToMenu && !this.isScenarioMode() && S.isActive()
+        return !this.m.IsExitingToMenu && !this.isScenarioMode() && this.m.PaleBattleLoadingScene != null
             ? S.battleLoadingData(false, this.m.PaleBattleLoadingScene) : __original();
     };
 });

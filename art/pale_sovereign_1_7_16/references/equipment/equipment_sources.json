@@ -1,0 +1,136 @@
+{
+  "ancient_equipment": [
+    [
+      "Legionary coffin shield",
+      "shields/inventory_shield_coffin_01.png"
+    ],
+    [
+      "Coffin shield variant",
+      "shields/inventory_shield_coffin_03.png"
+    ],
+    [
+      "Legionary helmet",
+      "helmets/inventory_helmet_66.png"
+    ],
+    [
+      "Legionary helmet variant",
+      "helmets/inventory_helmet_68.png"
+    ],
+    [
+      "Ancient mail",
+      "armor/inventory_body_armor_64.png"
+    ],
+    [
+      "Ancient spear",
+      "weapons/melee/ancient_spear_01.png"
+    ]
+  ],
+  "fallen_hero_equipment": [
+    [
+      "Decayed flat-top with mail",
+      "helmets/inventory_helmet_55.png"
+    ],
+    [
+      "Decayed coat of scales",
+      "armor/inventory_body_armor_49.png"
+    ],
+    [
+      "Longaxe",
+      "weapons/melee/longaxe_01.png"
+    ]
+  ],
+  "orc_equipment": [
+    [
+      "Orc heavy iron shield",
+      "shields/orc_iron_shield_140x70.png"
+    ],
+    [
+      "Head chopper",
+      "weapons/melee/orc_cleaver.png"
+    ],
+    [
+      "Head splitter",
+      "weapons/melee/orc_axe.png"
+    ],
+    [
+      "Man splitter",
+      "weapons/melee/orc_axe_two_handed.png"
+    ]
+  ],
+  "necrosavant_equipment": [
+    [
+      "Necrosavant khopesh",
+      "weapons/melee/kopesh_01.png"
+    ]
+  ],
+  "spear_equipment": [
+    [
+      "One-handed fighting spear",
+      "weapons/melee/spear_03.png"
+    ],
+    [
+      "Kite shield",
+      "shields/inventory_kite_shield_00.png"
+    ]
+  ],
+  "barbarian_equipment": [
+    [
+      "Heavy rusty axe",
+      "weapons/melee/wildmen_09.png"
+    ],
+    [
+      "Rusty warblade",
+      "weapons/melee/wildmen_08.png"
+    ]
+  ],
+  "human_equipment": [
+    [
+      "Mail hauberk",
+      "armor/inventory_body_armor_28.png"
+    ],
+    [
+      "Nasal helmet",
+      "helmets/inventory_helmet_01.png"
+    ],
+    [
+      "Kettle hat",
+      "helmets/inventory_helmet_08.png"
+    ],
+    [
+      "Wooden round shield",
+      "shields/inventory_shield_round_00.png"
+    ],
+    [
+      "Kite shield",
+      "shields/inventory_kite_shield_00.png"
+    ],
+    [
+      "Heater shield",
+      "shields/inventory_heater_shield_01.png"
+    ],
+    [
+      "Arming sword",
+      "weapons/melee/sword_02.png"
+    ],
+    [
+      "Hunting bow",
+      "weapons/ranged/bow_02.png"
+    ],
+    [
+      "Crossbow",
+      "weapons/ranged/crossbow_02.png"
+    ],
+    [
+      "Fighting spear",
+      "weapons/melee/spear_03.png"
+    ],
+    [
+      "Billhook",
+      "weapons/melee/bill_01.png"
+    ],
+    [
+      "Pike",
+      "weapons/melee/pike_01.png"
+    ]
+  ]
+}

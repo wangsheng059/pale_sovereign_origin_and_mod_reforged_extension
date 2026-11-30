@@ -14,6 +14,26 @@ local enemyScenes = [
 ];
 
 local scenes = {
+    DavkulCamp = [
+        {
+            Covers = ["davkul_camp_in"],
+            Tips = ["祭坛边响起了鼓声。戴兜帽的侍僧抬起头，捕手把长柄捕人叉横在营地入口。"]
+        },
+        {
+            Covers = ["davkul_camp_out"],
+            Tips = ["身后的祭火仍亮着。队尾的人把脚步放慢，等伤员一道走过营地边的木笼。"]
+        }
+    ],
+    DavkulRoam = [
+        {
+            Covers = ["davkul_roam_in"],
+            Tips = ["前方的吟唱声忽然停了。教徒猎手拿起长柄投石索，披着旧皮兜帽的人从道路两侧围上来。"]
+        },
+        {
+            Covers = ["davkul_roam_out"],
+            Tips = ["林间还看得见零星火把。等最后一人跟上，战团才沿来路离开。"]
+        }
+    ],
     Barbarian = [
         {
             Covers = ["barbarian_in", "barbarian_in_2", "barbarian_in_3"],
@@ -73,7 +93,7 @@ local scenes = {
             Covers = ["ancient_in", "ancient_in_2", "ancient_in_3"],
             Tips = [
                 "古代军团从石门后排成盾阵。给导师留出施法的位置，别让两支骨军混在一起。",
-                "柱廊深处的古帝祭司举起了香炉法杖。留心毒瘴与恐惧术，优先清除施法者。",
+                "柱廊深处的古帝祭司提起了香炉。留心毒瘴与恐惧术，优先清除施法者。",
                 "血族死灵自残破穹顶的黑雾中现身。护紧导师与远程后排，谨防闪现突袭。"
             ]
         },
@@ -243,18 +263,52 @@ local function enemyScene( _script )
     return "Field";
 }
 
-local function selectScene( _combatID, _tile, _enemies, _parties )
+local function isDavkulCamp( _location )
 {
+    return (typeof _location == "table" || typeof _location == "instance")
+        && "Template" in _location && typeof _location.Template == "array"
+        && _location.Template.len() != 0 && _location.Template[0] == "tactical.cultist_camp";
+}
+
+local function isBattleEnemy( _properties, _faction )
+{
+    return !::World.FactionManager.isAlliedWithPlayer(_faction)
+        || ("TemporaryEnemies" in _properties && _properties.TemporaryEnemies.find(_faction) != null);
+}
+
+local function hasTroopScript( _troop )
+{
+    return "Script" in _troop && typeof _troop.Script == "string" && _troop.Script != "";
+}
+
+local function selectScene( _combatID, _tile, _enemies, _parties, _atDavkulCamp, _paleOrigin )
+{
+    local cultists = 0;
+    foreach (enemy in _enemies)
+        if (enemy.Script.find("scripts/entity/tactical/cultist/mod_cultist_") == 0)
+            ++cultists;
+    // Defenders may be populated only after the entry screen, by location.onBeforeCombatStarted().
+    local camp = _atDavkulCamp && (cultists != 0 || _enemies.len() == 0);
+    if (!_paleOrigin && !camp && cultists == 0)
+        return null;
+
     if (attackBattles.find(_combatID) != null)
-        return "Assault";
+        return _paleOrigin ? "Assault" : null;
     if (defenseBattles.find(_combatID) != null)
-        return "Defense";
+        return _paleOrigin ? "Defense" : null;
 
     local contract = ::World.Contracts.getActiveContract();
     if (contract != null && contract.getType() == "contract.nem_defend_settlement_nobles")
         foreach (party in _parties)
             if (contract.m.UnitsSpawned.find(party.getID()) != null)
-                return "Defense";
+                return _paleOrigin ? "Defense" : null;
+
+    if (camp)
+        return "DavkulCamp";
+    if (cultists * 2 > _enemies.len())
+        return "DavkulRoam";
+    if (!_paleOrigin)
+        return null;
 
     local counts = {};
     local best = "Field";
@@ -281,31 +335,53 @@ local function selectScene( _combatID, _tile, _enemies, _parties )
     return "Field";
 }
 
-S.battleLoadingScene <- function( _properties, _pos = null )
+S.battleLoadingScene <- function( _properties, _pos = null, _paleOrigin = true )
 {
     if (_properties != null)
     {
-        local opponents = _properties.Entities.filter(@(_, troop) troop.Script != ""
-            && (!("Faction" in troop) || !::World.FactionManager.isAlliedWithPlayer(troop.Faction)));
-        return selectScene(_properties.CombatID, _properties.Tile, opponents, _properties.Parties);
+        local opponents = _properties.Entities.filter(@(_, troop) hasTroopScript(troop)
+            && (!("Faction" in troop) || isBattleEnemy(_properties, troop.Faction)));
+        local location = "LocationTemplate" in _properties ? _properties.LocationTemplate : null;
+        local atCamp = isDavkulCamp(location);
+        if (atCamp)
+        {
+            local owner = "OwnedByFaction" in location ? location.OwnedByFaction : 0;
+            atCamp = (owner == 0 || owner == null)
+                ? (opponents.len() != 0 || _properties.Entities.len() == 0) : isBattleEnemy(_properties, owner);
+        }
+        return selectScene(_properties.CombatID, _properties.Tile, opponents, _properties.Parties, atCamp, _paleOrigin);
     }
 
     local tile = ::World.getTile(::World.worldToTile(_pos));
     local radius = ::Const.World.CombatSettings.CombatPlayerDistance;
     // Read the encounter without calling getLocalCombatProperties, which starts the world combat.
-    local hostile = @(_, party) party.isAlive() && !party.isPlayerControlled()
-        && party.isAttackable() && party.getFaction() != 0 && party.getVisibilityMult() != 0 && !party.isAlliedWithPlayer();
-    local parties = ::World.getAllEntitiesAtPos(_pos, radius).filter(hostile);
-    if (parties.filter(@(_, party) party.isInCombat()).len() != 0)
-        parties = ::World.getAllEntitiesAtPos(_pos, radius * 2.0).filter(hostile);
-
-    local unique = parties.filter(@(_, party) party.isLocation() && party.isLocationType(::Const.World.LocationType.Unique));
-    if (unique.len() != 0)
-        parties = unique;
-    local opponents = [];
+    local eligible = @(_, party) party.isAlive() && !party.isPlayerControlled()
+        && party.isAttackable() && party.getFaction() != 0 && party.getVisibilityMult() != 0;
+    local parties = ::World.getAllEntitiesAtPos(_pos, radius).filter(eligible);
     foreach (party in parties)
-        opponents.extend(party.getTroops().filter(@(_, troop) troop.Script != ""));
-    return selectScene("", tile, opponents, parties);
+    {
+        if (party.isLocation() && party.isLocationType(::Const.World.LocationType.Unique))
+        {
+            parties = parties.filter(@(_, other) other.isLocation() && other.isLocationType(::Const.World.LocationType.Unique));
+            break;
+        }
+        if (party.isInCombat())
+        {
+            parties = ::World.getAllEntitiesAtPos(_pos, radius * 2.0).filter(eligible);
+            break;
+        }
+    }
+    parties = parties.filter(@(_, party) !party.isAlliedWithPlayer());
+    local opponents = [];
+    local atDavkulCamp = false;
+    foreach (party in parties)
+    {
+        if (party.isLocation() && isDavkulCamp(party.getCombatLocation())
+            && (parties.len() == 1 || party.getTile().getDistanceTo(tile) == 0))
+            atDavkulCamp = true;
+        opponents.extend(party.getTroops().filter(@(_, troop) hasTroopScript(troop)));
+    }
+    return selectScene("", tile, opponents, parties, atDavkulCamp, _paleOrigin);
 };
 
 S.battleLoadingData <- function( _entering, _scene )

@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-Current source snapshot: early development release V1.5.0 (2026-11-29), Pale Sovereign 1.7.15, Background Perks 1.6.20, and Companions × Pandora 1.2.5.
+The current source builds on early development release V1.5.0 (2026-11-29) with Pale Sovereign 1.7.16, Background Perks 1.6.20, and Companions × Pandora 1.2.5.
 
 A Battle Brothers mod collection built around the Pale Sovereign origin and extensions for Reforged. The origin follows a necromancer rebuilding a company with permanent undead, branching progression, original events, skills, artwork, and campaign mechanics.
 
@@ -11,6 +11,7 @@ A Battle Brothers mod collection built around the Pale Sovereign origin and exte
 - Choose between the Champion and Scourge paths, each with its own undead progression and resources. Permanent undead promotion is exclusive to the Champion path.
 - Recruit and develop permanent undead, with dedicated perks, traits, stories, and promotion branches.
 - Explore original events, ambitions, artwork, skills, and campaign mechanics, including an undead stronghold.
+- Rise of Davkul camps and roaming cultists have separate oil-painted battle entry and return screens for all campaign origins.
 - Use the bundled Autopilot improvements (through Gen 60) for two-sided morale & dynamic combat-power regime assessment, role-safe Rotation & proactive Polearm extraction, frontline threat-hotspot summon/raise & front-row Lich deployment, V1.5.0 7-AP undead counter-wait/infusion, counterfactual skill EV, turn-order-aware tactical Wait, and fast endgame cleanup.
 - Configure 22 built-in MSU module switches and 4 per-terrain world vision sliders to tune rules, UI helpers, and campaign mechanics.
 

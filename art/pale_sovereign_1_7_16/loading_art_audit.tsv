@@ -1,0 +1,76 @@
+﻿载入图	1.7.16处理	武器护甲及道具核对	生物与角色核对	造型依据及辨识边界	游戏依据
+pale_sovereign_battle_ancient_in.jpg	修正	军团盾墙由圆盾换棺盾、军团盔与锁甲	物种吻合；装备另核	骷髅军团是裸露骨面的盾列，战斗等级不能由此唯一反推。军团盾型与装备由装备核对另行调校。	skeleton_medium.nut，地块分类 Ancient；游戏普通骨架与古代军团装备组
+pale_sovereign_battle_ancient_in_2.jpg	修正	古代祭司的头冠与祭服由角色审校合并	本轮修正	祭司补短羽冠、黄金胸饰与葬布，两侧古代侍卫佩青铜面甲/链面盔。香炉作为施法场景的礼仪道具。	skeleton_priest.nut：ancient_priest_diadem、ancient_priest_attire；护卫 skeleton_heavy_polearm.nut：honorguard_helmet 的73–77，护身69/67；priest_honor.png
+pale_sovereign_battle_ancient_in_3.jpg	修正	血族由双弯刀改游戏单手 khopesh	本轮修正	血族死灵为裸上身、苍白眼、具实体四肢与枯皮的吸血者；每个个体只有一把反曲剑。	vampire.nut 样态03–05 / khopesh；bust_skeleton_body/head_03–05，kopesh_01.png
+pale_sovereign_battle_ancient_out.jpg	保留	落地圆盾、盔与火把混有敌我物资，所有权未标示	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_ancient_out_2.jpg	保留	祭坛散落的青铜盾、骨堆、灯与杖；个别盾牌无归属	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_ancient_out_3.jpg	保留	成捆战利品长兵、盾和剑混合，无法指定每件的原持有者	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_assault_in_2.jpg	保留	木制有顶撞车、车轮与守军：按玩法与构图识别，无对应库存图标	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_assault_in_3.jpg	保留	人类/亡灵守军的盔甲、长柄或盾见战役兵器参照，按可见轮廓核对	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_assault_out_2.jpg	保留	城头战旗	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_assault_out_3.jpg	保留	闸门车队与地上回收装备	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_barbarian_in.jpg	保留	北地毛皮、盾、长兵或雪地行军；远处人影及背负装备无法定变体	物种吻合；装备另核	北地成年活人、胡须、兽皮与沉重兵器。具体武器、甲胄由装备审查。	barbarian_* 兵种，battle_loading.nut 的北地进战提示
+pale_sovereign_battle_barbarian_in_2.jpg	保留	北地毛皮、盾、长兵或雪地行军；远处人影及背负装备无法定变体	物种吻合	两只北地冰霜巨魔的银白肩鬃、长黄牙和前伸头吻已在1.7.15改正，后方一只佩野蛮人铁面甲和铁链。	unhold_frost.nut、unhold_frost_armored.nut；bust_unhold_body/head_01、bust_armored_unhold_body/head_01；原版 loading_screen_06.jpg
+pale_sovereign_battle_barbarian_in_3.jpg	修正	中央天选者重锤改重锈斧	物种吻合；装备另核	北地成年活人、胡须、兽皮与沉重兵器。具体武器、甲胄由装备审查。	barbarian_* 兵种，battle_loading.nut 的北地进战提示
+pale_sovereign_battle_barbarian_out.jpg	保留	北地毛皮、盾、长兵或雪地行军；远处人影及背负装备无法定变体	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_barbarian_out_2.jpg	保留	北地毛皮、盾、长兵或雪地行军；远处人影及背负装备无法定变体	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_barbarian_out_3.jpg	保留	岩檐营火战旗	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_beast_in.jpg	保留	野兽场景的战团兵器、战利品或旅行用品；按可见轮廓核对	物种吻合	远景狼群呈狼科长吻、尖耳和厚鬃，图中没有足够细节判断个别毛色变体。	direwolf.nut；bust_direwolf_01–03
+pale_sovereign_battle_beast_in_2.jpg	修正	持盾双手长戟改格斗矛，与林德蠕龙主体合并	本轮修正	林德蠕龙还原一对前肢、绿色钝吻与尾端粗刺，两名持盾佣兵配单手矛。	lindwurm.nut / lindwurm_tail.nut，bust_lindwurm_body_01、head_01、tail_01；原版 loading_screen_05.jpg
+pale_sovereign_battle_beast_in_3.jpg	修正	无可辨识人类装备，动物与食尸鬼由角色审校	本轮修正	噬尸鬼从长发瘦人形改为灰皮宽肩、宽口、无发小型与有鬃角中型，恐狼按尖耳、厚鬃、长吻修正。	ghoul.nut、direwolf.nut；bust_ghoul_body_01/02、bust_ghoul_head_01、bust_ghoul_02_head_02、bust_direwolf_02
+pale_sovereign_battle_beast_out.jpg	保留	野兽场景的战团兵器、战利品或旅行用品；按可见轮廓核对	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_beast_out_2.jpg	保留	野兽场景的战团兵器、战利品或旅行用品；按可见轮廓核对	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_beast_out_3.jpg	保留	野兽场景的战团兵器、战利品或旅行用品；按可见轮廓核对	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_bridge.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_defend_in.jpg	保留	城外围城器械与城墙、眺望者：远景无单件可辨	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_defend_out.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_defense_in_2.jpg	保留	人类/亡灵守军的盔甲、长柄或盾见战役兵器参照，按可见轮廓核对	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_defense_in_3.jpg	保留	城墙战旗、弩手与亡灵射手	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_defense_out_2.jpg	保留	人类/亡灵守军的盔甲、长柄或盾见战役兵器参照，按可见轮廓核对	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_defense_out_3.jpg	保留	庭院缴获头盔与待修盾牌	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_desert_in_2.jpg	保留	荒漠行军、矛盾与骨杖；战团可用缴获装备，远景不辨单件款式	物种吻合	伊芙利特为沙砾中低矮、锐角、成堆的黄赭岩块，已在1.7.15移除五官与人形四肢。	sand_golem.nut；bust_golem_body_01_small/medium/big；ifrit.png
+pale_sovereign_battle_desert_in_3.jpg	保留	荒漠行军、矛盾与骨杖；战团可用缴获装备，远景不辨单件款式	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_desert_out.jpg	保留	荒漠行军、矛盾与骨杖；战团可用缴获装备，远景不辨单件款式	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_desert_out_2.jpg	保留	南方头巾、弯刀、铜盾与休息队伍，无法确定每位护卫的装备池	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_desert_out_3.jpg	保留	荒漠行军、矛盾与骨杖；战团可用缴获装备，远景不辨单件款式	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_dunes.jpg	保留	荒漠行军、矛盾与骨杖；战团可用缴获装备，远景不辨单件款式	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_embers.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_field_in_4.jpg	保留	行军战旗、骨杖和护卫	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_field_in_5.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_field_out_4.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_field_out_5.jpg	保留	葬石与战旗	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_goblin_in.jpg	修正	地精叶甲、面巾和弓与弓手一并核对	本轮修正	树台上三名伏击手用碎叶兜帽、伪装披肩及面罩，保留木弓和埋伏姿势。	goblin_ambusher.nut、goblin_skirmisher_helmet.nut；bust_goblin_04_helmet_01/02/03、bust_goblin_04_armor_01/02/03
+pale_sovereign_battle_goblin_in_2.jpg	修正	地精射手或骑兵的小型兵器、或战团林间行动场景，按可见轮廓核对	本轮修正	冲锋狼骑的实装坐骑保留狼口、牙与耳朵，并加铁制鼻额甲。	Reforged goblin_wolfrider.nut 的 wolf_armor；bust_wolf_02_armor_01，bust_goblin_01_head_*
+pale_sovereign_battle_goblin_in_3.jpg	修正	萨满冠饰、法杖与其形体一并核对	本轮修正	萨满改用蓝黑羽披肩、骨饰额冠、垂牙短结杖，取消前画的鹿角树冠。	goblin_shaman.nut；bust_goblin_02_head_01、armor_01、helmet_01，goblin_weapon_06.png
+pale_sovereign_battle_goblin_out.jpg	保留	地精射手或骑兵的小型兵器、或战团林间行动场景，按可见轮廓核对	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_goblin_out_2.jpg	保留	战团修盾、拔毒箭，射出箭的具体型号未知	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_goblin_out_3.jpg	保留	地精射手或骑兵的小型兵器、或战团林间行动场景，按可见轮廓核对	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_moon.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_orc_in.jpg	修正	兽人首领与砍刀一同校正	本轮修正	首领及部下长牙由象牙长度收为下颚内紧凑的不对称短獠牙，配宽面斧或兽人砍刀。	orc_warlord.nut、orc_warrior.nut；bust_orc_03/04，orc_cleaver.png、orc_axe.png，原版 loading_screen_04.jpg
+pale_sovereign_battle_orc_in_2.jpg	修正	裂人斧、重链与持盾者砍刀	本轮修正	灰橄榄皮肤与阔下颚；正中双刃裂人斧、侧面粗双手链并去除双手武器使用者的盾。	Reforged orc_berserker.nut；bust_orc_02，orc_axe_two_handed.png、orc_flail_two_handed.png
+pale_sovereign_battle_orc_in_3.jpg	修正	兽人铁片重盾、战士装甲与兽人体型一同校正	本轮修正	重甲兽人改厚颈短獠牙、不同面铠、无骷髅纹的歪斜锻铁重盾，后排首领站在可辨平台。	orc_warrior.nut，orc_heavy_shield.nut；bust_orc_03/04，orc_iron_shield_140x70.png，原版 loading_screen_04.jpg
+pale_sovereign_battle_orc_out.jpg	保留	兽人战后清点场景，武器无法落实到某个死者	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_orc_out_2.jpg	保留	近景有木盾与碎甲，未标示属于人类战团或兽人	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_orc_out_3.jpg	保留	记录战损处战旗	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_repair.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_revenant_in_2.jpg	修正	堕落英雄改腐朽鳞甲、平顶盔与长斧	物种吻合；装备另核	前景重装尸身、后方行尸分别吻合堕落英雄与行尸，重甲/头盔由装备核对另行调校。	zombie_knight.nut、zombie.nut，Reforged 腐朽盔甲装备
+pale_sovereign_battle_revenant_in_3.jpg	保留	墓地战团、甲具或工具；按眼前角色类别和用途核对	物种吻合	敌方死灵法师为活人，周围张口的蓝白半透明恶灵具有游离雾尾，与实体血族死灵可区分。	necromancer.nut、ghost.nut；bust_ghost_01/fog_02
+pale_sovereign_battle_revenant_out_2.jpg	保留	墓地战团、甲具或工具；按眼前角色类别和用途核对	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_revenant_out_3.jpg	保留	墓地战团、甲具或工具；按眼前角色类别和用途核对	友方队员与战后道具	画面主体为撤离/休整的活人、骷髅、驮兽、战具或遗骸。兽皮、牙和收纳货物不足以认定某个特定死亡敌种。	battle_loading.nut 各类退战提示；友方骷髅基础 bust_skeleton_body_01、bust_skeleton_head
+pale_sovereign_battle_salvage.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	通用遭遇、宿营和修骨叙事，前景是活人/友方骨架或器材。远距阵列与车上裹尸无法辨认明确敌种。	battle_loading.nut Field 路由及通用战报；combat.nut 骷髅头身
+pale_sovereign_battle_siege.jpg	保留	城门梯、守军与攻城阵列：按用途识别	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_smoke.jpg	保留	破闸门和建筑残骸，人物为远景	军事场景／普通友方	主体为守军、守垒/破门战团与营内人物，远景敌军只有普通人形或装备剪影；不据此推断具体高阶敌种。	battle_loading.nut 攻守优先路由；友方骷髅验于 combat.nut
+pale_sovereign_battle_snow_in_2.jpg	保留	北地毛皮、盾、长兵或雪地行军；远处人影及背负装备无法定变体	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_snow_in_3.jpg	保留	北地毛皮、盾、长兵或雪地行军；远处人影及背负装备无法定变体	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_snow_out_2.jpg	保留	北地毛皮、盾、长兵或雪地行军；远处人影及背负装备无法定变体	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_snow_out_3.jpg	保留	雪营的盾纹可为随机个人/缴获纹章，非苍白战旗	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_snowbound.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	地域场景／普通友方	沙地、雪原、雪地站岗或行军，前景可辨成人佣兵或本团人形骷髅；雪暴远景持矛盾的人形轮廓不足以细分特定职业。	battle_loading.nut Snow / Desert 地貌路由；combat.nut 骷髅头身
+pale_sovereign_battle_tomb.jpg	保留	人类/常驻亡灵常用盔、盾、长兵或行军场景；按可视装备类别核对	无法据此确定亚型	墓口为小型骨面人形和冷色雾气，既复用于 Revenant 又复用于 Field，不据此宣称是某特定亡灵单位。	battle_loading.nut：Revenant 与 Field 共用 tomb
+pale_sovereign_camp_loading.jpg	修正	账簿旁的缚魂锁链局部校正为实装物品的旧黄铜。	无可归属的特定敌种	营地账册、棺车和补给为中心，人物没有足够信息指认敌种。	pale_sovereign/loading.nut 营地叙事
+pale_sovereign_champion_loading.jpg	保留	矛、木圆盾和残破头部锁甲与开局画面对应；未指定唯一武器变体。	来源明确的场景角色	荒坟守卫为模组专属的亡灵骷髅，蓝魂眼、矛盾及棺木与勇士路线开场一致。	pale_sovereign/loading.nut 的勇士开场；combat.nut 骷髅头身；游戏内专有角色叙事
+pale_sovereign_loading.jpg	修正	初生枯骨法杖用小颅骨、扭曲木柄与颈下青色缠线取代围颅骨环。	来源明确的场景角色	起源导师披斗篷持枯骨法杖，独立叙事角色。	pale_sovereign/loading.nut 起源开局
+pale_sovereign_scourge_loading.jpg	修正	天灾法杖局部还原螺旋杖头、颅骨和青绿魂焰。	来源明确的场景角色	天灾路线导师带领腐尸起身，图中为成人尸身，远景人数与具体尸型不能逐一判定。	pale_sovereign/loading.nut 的天灾开场；战团尸体/骷髅基础分型
+pale_sovereign_battle_davkul_camp_in.jpg	新增	营地接敌，捕手佩锁甲、持开口捕人叉，侍僧用手斧或屠刀。	敌方为扩展的人类信徒。	按达库尔崛起实际地图营地、职业与装备变体参照。	cultist_worldmap.brush，scripts/entity/tactical/cultist，gfx/ui/items，references/davkul/
+pale_sovereign_battle_davkul_camp_out.jpg	新增	营地退战，佣兵扶伤员离开木笼与祭火，桌上留有教徒面罩。	敌方为扩展的人类信徒。	按达库尔崛起实际地图营地、职业与装备变体参照。	cultist_worldmap.brush，scripts/entity/tactical/cultist，gfx/ui/items，references/davkul/
+pale_sovereign_battle_davkul_roam_in.jpg	新增	野外遭遇，猎手持长柄投石索，狂信徒携教团钩刃，侍僧持手斧。	敌方为扩展的人类信徒。	按达库尔崛起实际地图营地、职业与装备变体参照。	cultist_worldmap.brush，scripts/entity/tactical/cultist，gfx/ui/items，references/davkul/
+pale_sovereign_battle_davkul_roam_out.jpg	新增	野外退战，林地路面留有面罩和投石索，队伍离开。	敌方为扩展的人类信徒。	按达库尔崛起实际地图营地、职业与装备变体参照。	cultist_worldmap.brush，scripts/entity/tactical/cultist，gfx/ui/items，references/davkul/
