@@ -1,6 +1,6 @@
 // Summon Zombie / Summon Skeleton: spawns a temporary undead minion on an adjacent empty tile (vanishes after battle).
 // Mentor: unlocked at Tier 4 Mastery (mid-tier Bound Armored Zombie / Bound Ancient Legionnaire, 1 free use each per battle);
-//   upgraded at Tier 7 Summon Mastery to elite tier (Bound Fallen Knight / Bound Elite Legionnaire [Triarius] with Terrifying Visage) and +1 free use each (2 total).
+//   upgraded at Tier 7 Summon Mastery to elite tier (Bound Fallen Knight / Bound Elite Legionnaire [Triarius]) and +1 free use each (2 total).
 // Ordinary Necromancer (non-mentor): unlocked only upon learning Tier 7 Summon Mastery, summoning elite tier (Bound Fallen Knight / Bound Elite Legionnaire), 1 free use each.
 this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
     m = {

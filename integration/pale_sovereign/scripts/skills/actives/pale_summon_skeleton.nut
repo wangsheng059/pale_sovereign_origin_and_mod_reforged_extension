@@ -15,8 +15,6 @@ this.pale_summon_skeleton <- ::inherit("pale_sovereign/classes/pale_summon_undea
         this.m.MasteryName = "受缚古代军团士兵";
         this.m.EliteScript = "scripts/entity/tactical/bgp_undead/bgp_undead_rf_skeleton_medium_elite";
         this.m.EliteName = "受缚精锐军团兵";
-        this.m.EliteExtraSkills = ["scripts/skills/perks/perk_rf_terrifying_visage"];
-        this.m.EliteExtraText = "受缚精锐军团兵另有“恐惧之容”：造成生命伤害时目标做士气检定，失败则惊骇（直到下回合都无法行动）";
         this.m.EliteGear = {
             Mainhand = ["weapons/ancient/ancient_sword"],
             Offhand = ["shields/ancient/tower_shield"],

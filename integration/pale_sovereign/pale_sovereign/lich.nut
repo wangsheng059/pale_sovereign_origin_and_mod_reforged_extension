@@ -30,7 +30,7 @@ S.applyLichSkills <- function( _entity, _chief )
     this.refreshDeadCommand();
 };
 
-// 1.6.32 高阶的复活亡灵（复活死者、召唤、锁魂复生拉起的精锐亡灵）默认带恐惧之容
+// 1.6.32 Raised/pet elite undead receive Terrifying Visage (temporary summoned units are excluded so they match Reforged templates)
 S.EliteRaisedKinds <- {
     zombie_knight = true, rf_zombie_hero = true, rf_zombie_orc_warlord = true,
     skeleton_heavy = true, skeleton_heavy_polearm = true, rf_skeleton_heavy_elite = true,
@@ -58,7 +58,7 @@ local oldMarkMinion = ::BGP.Necro.markMinion;
     oldMarkMinion(_user, _e);
     try
     {
-        if (_user != null && !::MSU.isNull(_user) && _user.isPlayerControlled() && S.isEliteRaised(_e))
+        if (_user != null && !::MSU.isNull(_user) && _user.isPlayerControlled() && !_e.getFlags().has("PaleSummoned") && S.isEliteRaised(_e))
         {
             S.grantVisage(_e, false);
             _e.getSkills().update();
