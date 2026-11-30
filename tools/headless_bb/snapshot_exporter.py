@@ -230,6 +230,18 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             addTroops(arr, troop(t, "RF_Marshal", "StandardBearer"), 1, false);
             addTroops(arr, troop(t, "Knight", "Greatsword"), 1, true);
             addTroops(arr, troop(t, "RF_Squire", "Footman"), 1, false);
+        } else if (name == "Ancient15") {
+            addTroops(arr, troop(t, "RF_SkeletonMediumElite", "SkeletonMedium"), 2, false);
+            addTroops(arr, troop(t, "SkeletonMedium", "SkeletonLight"), 1, false);
+            addTroops(arr, troop(t, "SkeletonLight", "SkeletonMedium"), 1, false);
+            addTroops(arr, troop(t, "RF_SkeletonMediumElitePolearm", "SkeletonMediumPolearm"), 1, false);
+            addTroops(arr, troop(t, "SkeletonMediumPolearm", "SkeletonMedium"), 2, false);
+            addTroops(arr, troop(t, "SkeletonHeavy", "SkeletonMedium"), 2, false);
+            addTroops(arr, troop(t, "RF_SkeletonHeavyElite", "SkeletonHeavy"), 1, false);
+            addTroops(arr, troop(t, "RF_SkeletonDecanus", "SkeletonMedium"), 1, false);
+            addTroops(arr, troop(t, "RF_SkeletonLegatus", "RF_SkeletonCenturion"), 1, true);
+            addTroops(arr, troop(t, "SkeletonPriest", "SkeletonMedium"), 1, false);
+            addTroops(arr, troop(t, "RF_SkeletonHeavyEliteBodyguard", "RF_SkeletonHeavyElite"), 2, false);
         } else if (name == "Ancient16") {
             addTroops(arr, troop(t, "RF_SkeletonMediumElite", "SkeletonMedium"), 2, false);
             addTroops(arr, troop(t, "SkeletonMedium", "SkeletonLight"), 1, false);
@@ -239,7 +251,7 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             addTroops(arr, troop(t, "SkeletonHeavy", "SkeletonMedium"), 2, false);
             addTroops(arr, troop(t, "RF_SkeletonHeavyElite", "SkeletonHeavy"), 1, false);
             addTroops(arr, troop(t, "RF_SkeletonDecanus", "SkeletonMedium"), 1, false);
-            addTroops(arr, troop(t, "RF_SkeletonLegatus", "RF_SkeletonCenturion"), 1, false);
+            addTroops(arr, troop(t, "RF_SkeletonLegatus", "RF_SkeletonCenturion"), 1, true);
             addTroops(arr, troop(t, "SkeletonPriest", "SkeletonMedium"), 1, false);
             addTroops(arr, troop(t, "RF_SkeletonHeavyEliteBodyguard", "RF_SkeletonHeavyElite"), 2, false);
         } else if (name == "Necro18") {
@@ -1512,7 +1524,7 @@ def export_snapshots(
     if out_file is None:
         out_file = OUT_DIR / "snapshots_multi_v2.json"
     if camps is None:
-        camps = ["Noble17", "Orc16", "Necro18", "Ancient16", "Goblin22", "Nomad20"]
+        camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20"]
     if mirror_camps is None:
         mirror_camps = ["Noble17", "Nomad20"]
 
@@ -1628,7 +1640,7 @@ def export_snapshots(
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
-    ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient16,Goblin22,Nomad20")
+    ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20")
     ap.add_argument("--mirror-camps", default="Noble17,Nomad20")
     ap.add_argument("--no-mirror", action="store_true")
     ap.add_argument("--merge-base", default="")

@@ -43,7 +43,7 @@ SNAP_FILE = (
     else (MULTI_SNAP_V1_FILE if MULTI_SNAP_V1_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json"))
 )
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
-ALL_6_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient16", "Goblin22", "Nomad20")
+ALL_6_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20")
 GEN62_6_CAMPS = ("Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22")
 LEGACY_CAMPS = ("Noble20", "Orc18", "Necro22", "Ancient18", "Goblin24")
 
