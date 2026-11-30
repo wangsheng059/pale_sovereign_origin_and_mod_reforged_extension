@@ -221,6 +221,7 @@ class SkillState:
     ign_rip: bool
     free_uses_left: int
     scourge: bool
+    rem_uses: int = -1
 
     @staticmethod
     def from_dict(d: dict) -> "SkillState":
@@ -261,6 +262,7 @@ class SkillState:
             ign_rip=bool(d.get("ignRip", False)),
             free_uses_left=_iv(d.get("freeUses"), 0),
             scourge=bool(d.get("scourge", False)),
+            rem_uses=_iv(d.get("remUses"), -1),
         )
 
 
@@ -431,8 +433,16 @@ class ActorState:
     goblin_poison_turns: int = 0
     insect_swarm_turns: int = 0
     wither_turns: int = 0
+    distracted_turns: int = 0
     wolf_bite_used_this_turn: bool = False
     passing_step_ready: bool = False
+    base_head_arm: int = 0
+    base_head_arm_max: int = 0
+    base_body_arm: int = 0
+    base_body_arm_max: int = 0
+    r1_dodge_bonus: int = 0
+    res_any: bool = False
+    res_phys: bool = False
 
     def dynamic_ap_max(self) -> int:
         base_m = 12 if self.possessed_turns > 0 else self.ap_max
@@ -454,19 +464,19 @@ class ActorState:
 
     @property
     def body_armor(self) -> int:
-        return self.body.cond if self.body is not None else 0
+        return self.base_body_arm + (self.body.cond if self.body is not None else 0)
 
     @property
     def body_armor_max(self) -> int:
-        return self.body.cond_max if self.body is not None else 0
+        return self.base_body_arm_max + (self.body.cond_max if self.body is not None else 0)
 
     @property
     def head_armor(self) -> int:
-        return self.head.cond if self.head is not None else 0
+        return self.base_head_arm + (self.head.cond if self.head is not None else 0)
 
     @property
     def head_armor_max(self) -> int:
-        return self.head.cond_max if self.head is not None else 0
+        return self.base_head_arm_max + (self.head.cond_max if self.head is not None else 0)
 
     @property
     def hp_pct(self) -> float:
@@ -488,9 +498,8 @@ class ActorState:
     def is_stunned(self) -> bool:
         return self.stun_turns > 0 or "effects.stunned" in self.effects
 
-    def effective_initiative(self) -> float:
-        if "effects.adrenaline" in self.effects:
-            return 2000.0 + self.base_init
+    def stat_initiative(self) -> float:
+        """Live combat Initiative used for `Dodge` (`0.15 * Init`), without Adrenaline's turn-order override."""
         init = float(self.base_init) - float(self.fat) + float(self.tempo_init)
         if self.curse_turns > 0:
             init -= 50.0
@@ -500,6 +509,8 @@ class ActorState:
             init *= 0.75
         if self.stagger_turns > 0:
             init *= 0.50
+        if self.distracted_turns > 0 or "effects.distracted" in self.effects:
+            init *= 0.65
         if self.injury_count > 0:
             init *= max(0.65, 1.0 - 0.08 * self.injury_count)
         if self.possessed_turns > 0:
@@ -511,6 +522,11 @@ class ActorState:
         if self.wither_turns > 0 and "undead" not in self.flags:
             init *= 0.75
         return init
+
+    def effective_initiative(self) -> float:
+        if "effects.adrenaline" in self.effects:
+            return 2000.0 + self.base_init
+        return self.stat_initiative()
 
     def effective_msk(self) -> int:
         v = float(self.msk)
@@ -570,6 +586,9 @@ class ActorState:
 
     def effective_mdef(self, adj_sw_allies: int = 0, adj_shield_allies: int = 0, adj_enemies: int = 0) -> int:
         v = float(self.mdef) + float(self.reach_adv_stacks * 5)
+        if "perk.dodge" in self.perks or "effects.dodge" in self.effects:
+            cur_dodge = int(math.floor(max(0.0, self.stat_initiative()) * 0.15))
+            v += float(cur_dodge - self.r1_dodge_bonus)
         if "perk.rf_phalanx" in self.perks and adj_shield_allies > 0:
             v += 2.0 * adj_shield_allies
         if "perk.rf_survival_instinct" in self.perks and adj_enemies >= 2:
@@ -599,6 +618,9 @@ class ActorState:
 
     def effective_rdef(self, adj_sw_allies: int = 0, adj_shield_allies: int = 0) -> int:
         v = float(self.rdef)
+        if "perk.dodge" in self.perks or "effects.dodge" in self.effects:
+            cur_dodge = int(math.floor(max(0.0, self.stat_initiative()) * 0.15))
+            v += float(cur_dodge - self.r1_dodge_bonus)
         if "perk.rf_phalanx" in self.perks and adj_shield_allies > 0:
             v += 2.0 * adj_shield_allies
         if self.is_rooted:
@@ -801,6 +823,16 @@ class HeadlessBattle:
             sk = SkillState.from_dict(sd)
             skills_map[sk.id] = sk
 
+        perks_set = set(d.get("perks", []))
+        effects_set = set(d.get("effects", []))
+        r1_init = _iv(p.get("init"), int(b["init"]) - int(d["fat"]))
+        has_dodge = "perk.dodge" in perks_set or "effects.dodge" in effects_set
+        r1_dodge = int(math.floor(max(0, r1_init) * 0.15)) if has_dodge else 0
+        b_ha = max(0, _iv(b.get("headArm"), 0))
+        b_ba = max(0, _iv(b.get("bodyArm"), 0))
+        b_ham = max(b_ha, _iv(b.get("headArmMax"), b_ha))
+        b_bam = max(b_ba, _iv(b.get("bodyArmMax"), b_ba))
+
         return ActorState(
             uid=uid,
             orig_id=int(d["id"]),
@@ -885,8 +917,8 @@ class HeadlessBattle:
             ammo=ItemState.from_dict(it.get("ammo")),
             acc=ItemState.from_dict(it.get("acc")),
             bag=[ItemState.from_dict(bi) for bi in it.get("bag", []) if bi is not None],
-            perks=set(d.get("perks", [])),
-            effects=set(d.get("effects", [])),
+            perks=perks_set,
+            effects=effects_set,
             skills=skills_map,
             agent_cls=str(ag.get("cls", "military_melee_agent")),
             flank_mult=float(ag.get("flankMult", 1.0)),
@@ -897,6 +929,13 @@ class HeadlessBattle:
             prefer_careful=bool(ag.get("preferCareful", False)),
             ranged_tgt_mult=float(ag.get("rangedTgtMult", 1.0)),
             pale_leader=int(d.get("paleLeader") or 0),
+            base_head_arm=b_ha,
+            base_head_arm_max=b_ham,
+            base_body_arm=b_ba,
+            base_body_arm_max=b_bam,
+            r1_dodge_bonus=r1_dodge,
+            res_any=bool(p.get("resAny", False)),
+            res_phys=bool(p.get("resPhys", False)),
         )
 
     def refresh_auras(self):
@@ -974,7 +1013,7 @@ class HeadlessBattle:
             return
         self.corpse_actor[tile_idx] = -2  # PaleShot corpse sentinel
         self.corpse_used[tile_idx] = 0
-        self.corpse_max_hp[tile_idx] = 95
+        self.corpse_max_hp[tile_idx] = 100
         self.corpse_armor[tile_idx] = 0
         self.corpse_is_guard[tile_idx] = 0
 
@@ -1013,21 +1052,80 @@ class HeadlessBattle:
             for ldr in self.actors
         )
 
-    def apply_flesh_of_iron(self, caster: ActorState, minion: ActorState):
+    def apply_flesh_of_iron(self, caster: ActorState, minion: ActorState, skip_if_present: bool = False):
+        """Grant `20 + floor(W/4)` flat temporary Head & Body armor in `BaseProperties` (absorbed before equipped armor)."""
         if "perk.bgp_necro_flesh_of_iron" not in caster.perks:
             return
+        if skip_if_present and minion.base_body_arm_max > 0:
+            return
         w = max(0, caster.will if caster.will > 0 else caster.brav - 20)
-        pct = 0.10 + w / 400.0
-        for slot_attr in ("head", "body"):
-            it = getattr(minion, slot_attr)
-            if it is not None and it.cond_max > 0:
-                if it.cond < it.cond_max:
-                    it.cond = min(it.cond_max, int(round(it.cond + it.cond_max * pct)))
-                else:
-                    bonus = int(math.floor(it.cond_max * pct))
-                    if bonus > 0:
-                        it.cond += bonus
-                        it.cond_max += bonus
+        bonus = 20 + (w // 4)
+        minion.base_head_arm += bonus
+        minion.base_head_arm_max += bonus
+        minion.base_body_arm += bonus
+        minion.base_body_arm_max += bonus
+
+    def restore_flat_armor(self, actor: ActorState, amount: int = 14):
+        """Restore flat armor on Head & Body (`restoreFlatArmor`): temporary `base_*_arm` up to cap first, overflow into equipped item."""
+        if amount <= 0:
+            return
+        for base_attr, base_max_attr, slot_attr in (
+            ("base_head_arm", "base_head_arm_max", "head"),
+            ("base_body_arm", "base_body_arm_max", "body"),
+        ):
+            rem = amount
+            b_cur = getattr(actor, base_attr)
+            b_max = getattr(actor, base_max_attr)
+            if b_cur < b_max:
+                gain = min(rem, b_max - b_cur)
+                setattr(actor, base_attr, b_cur + gain)
+                rem -= gain
+            if rem > 0:
+                it = getattr(actor, slot_attr)
+                if it is not None and it.cond < it.cond_max:
+                    it.cond = min(it.cond_max, it.cond + rem)
+
+    def _damage_part_armor(self, target: ActorState, is_head: bool, dmg: int) -> int:
+        """Subtract armor damage from `BaseProperties.Armor` (temporary/natural) FIRST, then equipped item (`Condition`)."""
+        if dmg <= 0:
+            return 0
+        rem = dmg
+        dealt = 0
+        if is_head:
+            if target.base_head_arm > 0:
+                b_hit = min(target.base_head_arm, rem)
+                target.base_head_arm -= b_hit
+                rem -= b_hit
+                dealt += b_hit
+            if rem > 0 and target.head is not None and target.head.cond > 0:
+                i_hit = min(target.head.cond, rem)
+                target.head.cond -= i_hit
+                dealt += i_hit
+        else:
+            if target.base_body_arm > 0:
+                b_hit = min(target.base_body_arm, rem)
+                target.base_body_arm -= b_hit
+                rem -= b_hit
+                dealt += b_hit
+            if rem > 0 and target.body is not None and target.body.cond > 0:
+                i_hit = min(target.body.cond, rem)
+                target.body.cond -= i_hit
+                dealt += i_hit
+        return dealt
+
+    def cast_throw_dirt(self, actor: ActorState, sk: SkillState, target: ActorState) -> bool:
+        """Execute `actives.throw_dirt` / `actives.rf_pocket_sand_skill` (`effects.distracted`: 0.65x Dmg & 0.65x Init)."""
+        if not actor.alive or not target.alive or sk.rem_uses == 0:
+            return False
+        if sk.rem_uses > 0:
+            sk.rem_uses -= 1
+        if self.trace_actions and self.round <= 4:
+            self.record_trace(actor, "skill", sk.id, target.tile)
+        resist_c = 50 if target.res_any else (33 if target.res_phys else 0)
+        if resist_c == 0 or self.rng.randint(1, 100) > resist_c:
+            target.distracted_turns = 1
+            target.effects.add("effects.distracted")
+        return True
 
     def _sync_actor_arrays(self):
         m = len(self.actors)
@@ -1505,6 +1603,8 @@ class HeadlessBattle:
             dmg_mult *= 1.15
         if attacker.daze_turns > 0:
             dmg_mult *= 0.75
+        if attacker.distracted_turns > 0 or "effects.distracted" in attacker.effects:
+            dmg_mult *= 0.65
         if attacker.weaken_turns > 0:
             dmg_mult *= 0.80
 
@@ -1779,9 +1879,9 @@ class HeadlessBattle:
                     if not target.alive:
                         return False
 
-        # Overwhelm applies on attack attempt if attacker acts before target this round!
+        # Overwhelm applies on attack attempt if attacker acts before target this round (Reforged max 7 stacks)!
         if "perk.overwhelm" in attacker.perks and not target.is_turn_done and target.side != attacker.side:
-            target.overwhelm_stacks = min(5, target.overwhelm_stacks + 1)
+            target.overwhelm_stacks = min(7, target.overwhelm_stacks + 1)
 
         # Graft 1 Bone Spikes (`bgp_graft_bone`): melee attack attempt (hit or miss!) triggers piercing thorns while pool > 0
         pending_thorns = (
@@ -1931,6 +2031,8 @@ class HeadlessBattle:
                 dmg_mult *= 1.15
             if attacker.daze_turns > 0:
                 dmg_mult *= 0.75
+            if attacker.distracted_turns > 0 or "effects.distracted" in attacker.effects:
+                dmg_mult *= 0.65
             if attacker.weaken_turns > 0:
                 dmg_mult *= 0.80
 
@@ -1976,12 +2078,11 @@ class HeadlessBattle:
             is_head = (sk.id in ("actives.lash", "actives.rf_lash_pole")) or (self.rng.randint(1, 100) <= eff_hc)
 
             # Curse of Ages armor decay (`bgp_curse_of_ages_effect.onBeforeDamageReceived`): decays hit part armor BEFORE hit!
-            arm_slot = target.head if is_head else target.body
+            part_cur_pre = target.head_armor if is_head else target.body_armor
             curse_decay_arm = 0
-            if target.curse_turns > 0 and arm_slot is not None and arm_slot.cond > 0 and attacker.side != target.side:
+            if target.curse_turns > 0 and part_cur_pre > 0 and attacker.side != target.side:
                 decay = 10 + (target.curse_will // 4)
-                curse_decay_arm = min(arm_slot.cond, decay)
-                arm_slot.cond = max(0, arm_slot.cond - curse_decay_arm)
+                curse_decay_arm = self._damage_part_armor(target, is_head, decay)
 
             recv_mult = target.recv_tot * (target.recv_ranged if sk.is_ranged else target.recv_melee)
             if "effects.indomitable" in target.effects:
@@ -2015,15 +2116,14 @@ class HeadlessBattle:
             tot_arm = target.body_armor + target.head_armor
             bf_mult = max(0.38, 1.0 - 0.0005 * tot_arm) if "perk.battle_forged" in target.perks else 1.0
 
-            cur_arm = arm_slot.cond if arm_slot is not None else 0
+            cur_arm = target.head_armor if is_head else target.body_armor
             a_in = raw_arm * arm_mult * dmg_mult * target.recv_arm * recv_mult * bf_mult
             if dir_frac >= 1.0 or cur_arm <= 0:
                 arm_inflicted = curse_decay_arm
                 rem_arm = cur_arm
             else:
-                hit_arm = min(cur_arm, int(round(a_in)))
-                arm_slot.cond = max(0, cur_arm - hit_arm)
-                rem_arm = arm_slot.cond
+                hit_arm = self._damage_part_armor(target, is_head, int(round(a_in)))
+                rem_arm = target.head_armor if is_head else target.body_armor
                 arm_inflicted = curse_decay_arm + hit_arm
 
             r_in = raw_reg * attacker.dmg_reg_mult * dmg_mult * target.recv_reg * recv_mult
@@ -2116,8 +2216,9 @@ class HeadlessBattle:
                 target.stun_turns = max(target.stun_turns, 1)
                 self.update_zoc_flag(target)
 
-        if actual_hp_loss >= target.hp_max * 0.25 and "undead" not in target.flags and target.injury_count < 3:
-            if self.rng.random() < min(0.85, actual_hp_loss / float(max(1, target.hp_max)) * 1.6):
+        inj_thresh = 0.125 if sk.id in ("actives.gash", "actives.rf_gouge") else 0.25
+        if actual_hp_loss >= target.hp_max * inj_thresh and "undead" not in target.flags and target.injury_count < 3:
+            if self.rng.random() < min(0.85, actual_hp_loss / float(max(1, target.hp_max)) * (2.2 if inj_thresh < 0.20 else 1.6)):
                 target.injury_count += 1
 
         # Skill-specific CC (Stun, Daze, Stagger, Bleed, Disarm, Soul Strike, Concussive Strikes)
@@ -2174,7 +2275,9 @@ class HeadlessBattle:
 
         if actual_hp_loss >= 6 and "undead" not in target.flags:
             if not target.imm_bleed and sk.id in ("actives.cleave", "actives.rf_great_cleave", "actives.rf_heavy_cleave", "actives.rf_voulge_cleave", "actives.rf_gouge", "actives.rupture", "actives.gash", "actives.lash", "actives.rf_lash_pole"):
-                target.bleed_stacks.append(2)
+                n_bld = 3 if sk.id == "actives.gash" else 1
+                for _ in range(n_bld):
+                    target.bleed_stacks.append(2)
             if "goblin" in attacker.cls and "effects.goblin_poison" not in target.effects:
                 target.goblin_poison_turns = max(target.goblin_poison_turns, 2)
                 target.effects.add("effects.goblin_poison")
@@ -2282,7 +2385,7 @@ class HeadlessBattle:
                 self.stats["e_pole"] += 1
 
         if "perk.overwhelm" in attacker.perks and not target.is_turn_done and target.side != attacker.side:
-            target.overwhelm_stacks = min(5, target.overwhelm_stacks + 1)
+            target.overwhelm_stacks = min(7, target.overwhelm_stacks + 1)
 
         pending_thorns = target.graft_bone_pool > 0 and target.side != attacker.side
         thorns_dmg = target.graft_bone_thorns if pending_thorns else 0
@@ -2422,24 +2525,22 @@ class HeadlessBattle:
                 if not e.alive or base_dmg <= 0.0:
                     continue
                 is_head = self.rng.randint(1, 100) <= 25
-                arm_slot = e.head if is_head else e.body
+                part_pre = e.head_armor if is_head else e.body_armor
                 curse_decay = 0
-                if not curse_applied and e.curse_turns > 0 and arm_slot is not None and arm_slot.cond > 0:
+                if not curse_applied and e.curse_turns > 0 and part_pre > 0:
                     curse_applied = True
                     decay = 10 + (e.curse_will // 4)
-                    curse_decay = min(arm_slot.cond, decay)
-                    arm_slot.cond = max(0, arm_slot.cond - curse_decay)
+                    curse_decay = self._damage_part_armor(e, is_head, decay)
 
                 tot_arm = e.body_armor + e.head_armor
                 bf_mult = max(0.38, 1.0 - 0.0005 * tot_arm) if "perk.battle_forged" in e.perks else 1.0
-                cur_arm = arm_slot.cond if arm_slot is not None else 0
+                cur_arm = e.head_armor if is_head else e.body_armor
                 raw_d = base_dmg * doom_mult
                 a_in = raw_d * arm_m * e.recv_arm * recv_mult * bf_mult
                 if cur_arm <= 0:
                     hit_arm = 0
                 else:
-                    hit_arm = min(cur_arm, int(round(a_in)))
-                    arm_slot.cond = max(0, cur_arm - hit_arm)
+                    hit_arm = self._damage_part_armor(e, is_head, int(round(a_in)))
                 arm_tot = curse_decay + hit_arm
 
                 r_in = raw_d * e.recv_reg * recv_mult
@@ -2642,6 +2743,7 @@ class HeadlessBattle:
         is_raised_corpse: bool = False,
         source_dead: Optional[ActorState] = None,
         side_override: int = 0,
+        is_pale_shot: bool = False,
     ) -> Optional[ActorState]:
         if tile_idx < 0 or self.occ_actor[tile_idx] >= 0 or self.static_blocked[tile_idx] == 1:
             return None
@@ -2794,19 +2896,50 @@ class HeadlessBattle:
                     ign_rip=False, free_uses_left=0, scourge=False,
                 )
         elif is_raised_corpse:
-            # Authentic `onResurrect` Wiederganger risen from a battlefield corpse (inherits corpse's remaining gear, 7 AP, 50 MSk, NO Fallen Hero plate/Terrifying Visage!)
-            hp_r = max(55, int((source_dead.hp_max if source_dead is not None else 80) * 0.85))
-            r_main = copy.deepcopy(source_dead.main) if (source_dead is not None and source_dead.main is not None and source_dead.main.is_melee) else ItemState(
-                id="weapon.hand_axe", script="", name="Weapon", slot=0, blocked_slot=-1,
-                is_melee=True, is_ranged=False, is_2h=False, is_shield=False, is_tool=False,
-                is_throw=False, is_bow=False, is_xbow=False, is_firearm=False,
-                wep_types={"Axe"}, cond=60, cond_max=60, stam_mod=0,
-                dmg_min=30, dmg_max=45, arm_mult=1.1, dir_mult=0.25, head_chance=0, acc_add=0, shield_dmg=0,
-                mdef=0, rdef=0, r_min=1, r_max=1, ammo=0, ammo_max=0, ammo_type=-1, is_loaded=True, reach=4, val=150,
-            )
-            r_off = copy.deepcopy(source_dead.off) if (source_dead is not None and source_dead.off is not None and source_dead.off.is_shield and source_dead.off.cond > 0) else None
-            r_body = copy.deepcopy(source_dead.body) if (source_dead is not None and source_dead.body is not None) else None
-            r_head = copy.deepcopy(source_dead.head) if (source_dead is not None and source_dead.head is not None) else None
+            # Authentic `BGP.Necro.raise` / `onResurrect`:
+            # - `PaleShot` corpse (`is_pale_shot=True`): 100/100 HP unarmed Zombie (`zombie_bite`), 0 equipped armor (receives Flesh of Iron temp armor!).
+            # - Player ordinary corpse (`side_override == 0`): 25% HP & 25% Armor cap (`applyRaisedArmorPct` + `applyRaisedHitpointsPct`).
+            # - Enemy Necromancer (`side_override == 1`): Vanilla `raise_undead` (`85%` HP, full remaining gear).
+            r_base_ha = 0
+            r_base_ham = 0
+            r_base_ba = 0
+            r_base_bam = 0
+            if is_pale_shot:
+                hp_r = 100
+                r_main = None
+                r_off = None
+                r_body = None
+                r_head = None
+            else:
+                hp_r = (
+                    max(50, source_dead.hp_max if source_dead is not None else 85)
+                    if side_override == 0
+                    else max(55, int((source_dead.hp_max if source_dead is not None else 80) * 0.85))
+                )
+                r_main = copy.deepcopy(source_dead.main) if (source_dead is not None and source_dead.main is not None and source_dead.main.is_melee) else ItemState(
+                    id="weapon.hand_axe", script="", name="Weapon", slot=0, blocked_slot=-1,
+                    is_melee=True, is_ranged=False, is_2h=False, is_shield=False, is_tool=False,
+                    is_throw=False, is_bow=False, is_xbow=False, is_firearm=False,
+                    wep_types={"Axe"}, cond=60, cond_max=60, stam_mod=0,
+                    dmg_min=30, dmg_max=45, arm_mult=1.1, dir_mult=0.25, head_chance=0, acc_add=0, shield_dmg=0,
+                    mdef=0, rdef=0, r_min=1, r_max=1, ammo=0, ammo_max=0, ammo_type=-1, is_loaded=True, reach=4, val=150,
+                )
+                r_off = copy.deepcopy(source_dead.off) if (source_dead is not None and source_dead.off is not None and source_dead.off.is_shield and source_dead.off.cond > 0) else None
+                r_body = copy.deepcopy(source_dead.body) if (source_dead is not None and source_dead.body is not None) else None
+                r_head = copy.deepcopy(source_dead.head) if (source_dead is not None and source_dead.head is not None) else None
+                if side_override == 0:
+                    if r_body is not None and r_body.cond_max > 0:
+                        cap_b = max(1, int(math.floor(r_body.cond_max * 0.25)))
+                        r_body.cond = min(r_body.cond, cap_b)
+                    elif r_body is None and source_dead is not None and source_dead.base_body_arm_max > 0:
+                        r_base_bam = source_dead.base_body_arm_max
+                        r_base_ba = max(1, int(math.floor(r_base_bam * 0.25)))
+                    if r_head is not None and r_head.cond_max > 0:
+                        cap_h = max(1, int(math.floor(r_head.cond_max * 0.25)))
+                        r_head.cond = min(r_head.cond, cap_h)
+                    elif r_head is None and source_dead is not None and source_dead.base_head_arm_max > 0:
+                        r_base_ham = source_dead.base_head_arm_max
+                        r_base_ha = max(1, int(math.floor(r_base_ham * 0.25)))
             act = ActorState(
                 uid=len(self.actors),
                 orig_id=9000 + len(self.actors),
@@ -2821,8 +2954,8 @@ class HeadlessBattle:
                 max_morale=MORALE_IGNORE,
                 hp=hp_r,
                 hp_max=hp_r,
-                ap=7,
-                ap_max=7,
+                ap=6 if is_pale_shot else 7,
+                ap_max=6 if is_pale_shot else 7,
                 fat=0,
                 fat_max=100,
                 fat_rec=15,
@@ -2836,21 +2969,21 @@ class HeadlessBattle:
                 flags={"undead", "PaleRaised"},
                 will=0,
                 nimble_mult=1.0,
-                base_msk=52,
+                base_msk=50 if is_pale_shot else 52,
                 base_rsk=0,
                 base_mdef=5,
                 base_rdef=5,
                 base_brav=60,
                 base_init=35,
-                msk=52,
+                msk=50 if is_pale_shot else 52,
                 rsk=0,
                 mdef=5 + (r_off.mdef if r_off is not None else 0),
                 rdef=5 + (r_off.rdef if r_off is not None else 0),
                 brav=60,
-                dmg_min=r_main.dmg_min if r_main is not None else 25,
-                dmg_max=r_main.dmg_max if r_main is not None else 40,
+                dmg_min=r_main.dmg_min if r_main is not None else 30,
+                dmg_max=r_main.dmg_max if r_main is not None else 45,
                 dmg_reg_mult=1.0,
-                dmg_arm_mult=r_main.arm_mult if r_main is not None else 1.0,
+                dmg_arm_mult=r_main.arm_mult if r_main is not None else 0.70,
                 dmg_tot_mult=1.0,
                 melee_mult=1.0,
                 ranged_mult=1.0,
@@ -2861,7 +2994,7 @@ class HeadlessBattle:
                 head_chance=25,
                 head_mult=1.5,
                 fat_dealt_mult=1.0,
-                reach=r_main.reach if (r_main is not None and r_main.reach > 0) else 4,
+                reach=r_main.reach if (r_main is not None and r_main.reach > 0) else (2 if is_pale_shot else 4),
                 off_ri=0,
                 def_ri=0,
                 bonus_ra=0,
@@ -2897,8 +3030,18 @@ class HeadlessBattle:
                 agent_cls="zombie_agent",
                 is_summon=True,
                 is_lich=False,
+                base_head_arm=r_base_ha,
+                base_head_arm_max=r_base_ham,
+                base_body_arm=r_base_ba,
+                base_body_arm_max=r_base_bam,
             )
             self._rebuild_weapon_skills(act)
+            if r_main is None:
+                act.dmg_min, act.dmg_max = 30, 45
+                act.skills["actives.zombie_bite"] = SkillState(
+                    "actives.zombie_bite", "zombie_bite", 4, 0, 1, 1, 1,
+                    True, False, False, False, True, 0.30, 0, 0, True, True, True, False, 0, False
+                )
         else:
             d_copy = copy.deepcopy(t_dict)
             act = self._build_actor(d_copy, len(self.actors))
@@ -2977,8 +3120,13 @@ class HeadlessBattle:
                     act.perks.discard("perk.overwhelm")
                     act.perks.add("perk.fearsome")
                     act.brav = max(1, chief.brav // 2)
-                # Scourge Flesh of Iron armor restore / temporary armor bonus
-                self.apply_flesh_of_iron(chief, act)
+                # Scourge Flesh of Iron temporary armor bonus (`20 + floor(W/4)`, skip if template already applied it!)
+                self.apply_flesh_of_iron(chief, act, skip_if_present=(t_dict is not None and not is_raised_corpse))
+                if is_raised_corpse:
+                    if is_pale_shot:
+                        act.hp = act.hp_max
+                    else:
+                        act.hp = max(1, int(math.floor(act.hp_max * 0.25)))
                 self.trigger_grandmaster_pulse(chief)
 
         self.actors.append(act)
@@ -3216,16 +3364,14 @@ class HeadlessBattle:
         if "isChief" in a.flags and self.pending_guard_revive_tile >= 0:
             self._try_auto_revive_guard(a)
 
-        # Scourge Undead Regeneration (`perk.bgp_necro_regeneration`): minion/Lich heals 5 + W//5 HP & 7% armor
+        # Scourge Undead Regeneration (`perk.bgp_necro_regeneration`): minion/Lich heals 5 + W//5 HP & +14 flat Head/Body armor (when paired with Flesh of Iron)
         if "bgp_necro_minion" in a.flags or a.is_lich:
             chief = next((c for c in self.actors if c.alive and "isChief" in c.flags and c.side == a.side), None)
             if chief is not None and "perk.bgp_necro_regeneration" in chief.perks:
                 w = max(0, chief.will if chief.will > 0 else chief.brav - 20)
                 a.hp = min(a.hp_max, a.hp + 5 + (w // 5))
-                for slot_attr in ("head", "body"):
-                    it = getattr(a, slot_attr)
-                    if it is not None and it.cond < it.cond_max:
-                        it.cond = min(it.cond_max, int(round(it.cond + it.cond_max * 0.07)))
+                if "perk.bgp_necro_flesh_of_iron" in chief.perks:
+                    self.restore_flat_armor(a, 14)
 
         # Permanent Undead `perk.pale_ud_undying_flesh`: heals 8% Max HP at start of turn
         if "perk.pale_ud_undying_flesh" in a.perks and a.hp < a.hp_max:
@@ -3411,6 +3557,13 @@ class HeadlessBattle:
                     if "perk.rf_decisive" in actor.perks and not actor.wait_spent:
                         actor.decisive_stacks = min(3, actor.decisive_stacks + 1)
                     actor.effects.discard("effects.rf_take_aim")
+                    actor.overwhelm_stacks = 0
+                    if actor.distracted_turns > 0:
+                        actor.distracted_turns -= 1
+                        if actor.distracted_turns <= 0:
+                            actor.effects.discard("effects.distracted")
+                    else:
+                        actor.effects.discard("effects.distracted")
                     if actor.disarm_turns > 0:
                         actor.disarm_turns -= 1
                     if actor.possessed_turns > 0:

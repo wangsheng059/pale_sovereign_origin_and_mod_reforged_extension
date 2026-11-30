@@ -351,6 +351,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
+        // 2c-1. Gen 62 (`mentor_pre_summon_step`): R1-R2 safe 1-tile Mentor step toward the Frontline Threat Hotspot BEFORE summoning
+        // when forward summon hexes are blocked OR on hilly maps (`curHd >= 6 && EnemyChargers < 2`), preserving full Unleash+Summon AP!
+        if (isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted && ::Time.getRound() <= 2
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.KitedRound != ::Time.getRound()
+            && this.m.CasterReposRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local preStepTile = F.findMentorPreSummonStepTile(this, _entity, info);
+            if (preStepTile != null && preStepTile.ID != myTile.ID)
+            {
+                this.m.Mode = "caster_reposition";
+                this.m.TargetTile = preStepTile;
+                return 4800.0;
+            }
+        }
+
         // 2c-2. Critically wounded unshielded melee bro (<= 28% HP, free of ZoC) retreats behind healthy allies to survive!
         if (!inZoC && F.shouldWoundedRetreat(_entity, info)
             && this.m.BlockedRound != ::Time.getRound() && this.m.MovedTileID == -1)

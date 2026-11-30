@@ -300,6 +300,9 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
     }
     if (lethal > 0.0) {
         // Extra priority when we can immediately raise the freshly killed enemy this same turn!
+        // Gen 62 (`g62_champ_corpse_discipline`): ordinary raised corpses now spawn at 25% HP/Armor,
+        // so on Champion route (!Scourge), only override Doctrine-4 crippled-blocker preservation & grant full +5/+3 bonus
+        // when denying an enemy Necromancer, locking down a ranged foe, peeling near Mentor (dist <= 3), or rebuilding thin undead (< 3)!
         local canSameTurnRaise = false;
         local raise = c.Actor.getSkills().getSkillByID("actives.bgp_necro_raise");
         if (raise != null && !raise.isHidden() && raise.isUsable() && !t.IsCorpseSpawned
@@ -307,8 +310,26 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
             local apLeft = c.Actor.getActionPoints() - s.getActionPointCost();
             local fatLeft = c.Actor.getFatigueMax() - c.Actor.getFatigue() - s.getFatigueCost();
             if (apLeft >= raise.getActionPointCost() && fatLeft >= raise.getFatigueCost()) {
-                canSameTurnRaise = true;
-                lethal += (hp <= 12 ? 5.0 : 3.0);
+                if (!s.m.Scourge && ::Autopilot.conf("bgpSmartFrontline")) {
+                    local enemyHasNecro = false;
+                    foreach (et in c.Enemies) {
+                        if (et.getEntity().getSkills().hasSkill("actives.raise_undead")) { enemyHasNecro = true; break; }
+                    }
+                    local aliveUndead = 0;
+                    foreach (at in c.Allies) {
+                        local u = at.getEntity();
+                        if (u != null && u.getFaction() == ::Const.Faction.PlayerAnimals && u.getFlags().has("undead")) ++aliveUndead;
+                    }
+                    if (enemyHasNecro || enemy.isArmedWithRangedWeapon() || c.Origin.getDistanceTo(t) <= 3 || aliveUndead < 3) {
+                        canSameTurnRaise = true;
+                        lethal += (hp <= 12 ? 5.0 : 3.0);
+                    } else {
+                        lethal += 1.0;
+                    }
+                } else {
+                    canSameTurnRaise = true;
+                    lethal += (hp <= 12 ? 5.0 : 3.0);
+                }
             }
         }
         // Gen 48 (User Doctrine): Preserve heavily injured enemies blocking a frontline hex when fresh enemy melee are pushing behind!
@@ -378,6 +399,9 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
         || enemy.getSkills().hasSkill("actives.raise_undead")) {
         value += 3.0;
         isPrioritySnipe = true;
+    } else if (enemy.ClassName == "desert_devil" || enemy.ClassName == "swordmaster") {
+        value += 3.2;
+        isPrioritySnipe = true;
     }
     local total = value + lethal;
     if (::Autopilot.conf("bgpSmartFrontline")) {
@@ -409,18 +433,21 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
 A.add("pale_soul_chain", "Enemies", @(c, s, t) ::Autopilot.conf("paleAutoChain") ? 8.5 + (t.getEntity().getSkills().hasSkill("racial.champion") ? 1 : 0) : 0);
 A.add("pale_soul_bind", "Corpses", @(c, s, t) ::Autopilot.conf("paleAutoChain") ? 8.0 + A.corpseValue(t) : 0);
 A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
-    if (!::Autopilot.conf("paleAutoCorpseShot") || ::BGP.Necro.getCorpse(t) != null || A.countNear(c.Enemies, t) < 2) return 0;
+    if (!::Autopilot.conf("paleAutoCorpseShot") || ::BGP.Necro.getCorpse(t) != null) return 0;
+    local smart = ::Autopilot.conf("bgpSmartFrontline");
+    if (!smart && A.countNear(c.Enemies, t) < 2) return 0;
     local maxShots = 3;
     try { maxShots = ::Autopilot.conf("paleAutoCorpseShotLimit").tointeger(); } catch (e) {}
     local usedShots = (S.Battle != null && "CorpseShots" in S.Battle) ? S.Battle.CorpseShots : 0;
     if (maxShots <= 0 || usedShots >= maxShots) return 0;
-    if (::Autopilot.conf("bgpSmartFrontline")) {
+    if (smart) {
         // Dedicated archers/crossbowmen, Mentor (who must summon/cast Curse & CE), engaged melee units, and fatigued bros stick to their core roles.
         if (c.Actor.isArmedWithRangedWeapon() || S.isChief(c.Actor) || c.Engaged) return 0;
         local availFat = c.Actor.getFatigueMax() - c.Actor.getFatigue();
         if (c.Actor.getFatigue() > c.Actor.getFatigueMax() * 0.55 || availFat < s.getFatigueCost() + 14) return 0;
         if (c.Origin.getDistanceTo(t) >= ::Const.Combat.DiversionMinDist && A.countNear(c.Allies, t) != 0) return 0;
 
+        local enemy = t.getEntity();
         // Inspect enemy cluster density & Curse of Ages status inside the 7-tile blast radius centered on t.
         local enemiesNear = 0;
         local cursedNear = 0;
@@ -433,23 +460,52 @@ A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
             if (foe.getSkills().hasSkill("effects.bgp_curse_of_ages")) ++cursedNear;
             if (!foe.getFlags().has("undead")) ++moraleVulnNear;
         }
-        if (enemiesNear < 2) return 0;
 
-        // Check whether Mentor can follow up with Corpse Explosion (and/or Curse of Ages) on tile t.
+        // Check whether Mentor can follow up with Corpse Explosion, Curse of Ages, or full-HP Raise Dead on tile t.
         local chief = S.chief();
         local inMentorBlastRange = false;
+        local inMentorRaiseRange = false;
         local mentorHasCurse = false;
         if (chief != null && !::MSU.isNull(chief) && chief.isAlive() && !chief.isDying() && chief.isPlacedOnMap()) {
+            local ct = chief.getTile();
             local ce = chief.getSkills().getSkillByID("actives.bgp_corpse_explosion");
-            if (ce != null && !ce.isHidden() && ce.isUsable() && chief.getTile().getDistanceTo(t) <= ce.getMaxRange())
+            if (ce != null && !ce.isHidden() && ce.isUsable() && ct.getDistanceTo(t) <= ce.getMaxRange())
                 inMentorBlastRange = true;
             local cu = chief.getSkills().getSkillByID("actives.bgp_necro_curse_of_ages");
-            if (cu != null && !cu.isHidden() && cu.isUsable() && chief.getTile().getDistanceTo(t) <= cu.getMaxRange())
+            if (cu != null && !cu.isHidden() && cu.isUsable() && ct.getDistanceTo(t) <= cu.getMaxRange())
                 mentorHasCurse = true;
+            local rs = chief.getSkills().getSkillByID("actives.bgp_necro_raise");
+            if (rs != null && !rs.isHidden() && rs.isUsable() && ct.getDistanceTo(t) <= rs.getMaxRange())
+                inMentorRaiseRange = true;
         }
 
-        // Avoid redundant corpse stacking: skip if an existing corpse is adjacent AND already covers this cluster equally well.
+        // Gen 62 (`g62_corpse_val_split`): Scourge `pale_corpse_shot` spawns an embalmed `PaleShot` corpse
+        // that raises at 100% full HP + 41/41 Flesh of Iron temporary armor!
+        // Enable early/mid-game "Corpse Shot + Raise Full-HP Ironclad Zombie" combo on:
+        //   1) Lethal (`<= 20` HP) targets in Mentor raise range (kills immediately -> empty tile -> same-round Raise!);
+        //   2) Unengaged (`zoc == 0`), non-ranged, unrooted, unstunned approaching melee enemies in Rounds 1-7 when undead < 7!
         local corpses = c.Behavior.targets(c, "Corpses");
+        local paleShotCorpses = 0;
+        foreach (ct in corpses) {
+            local cp = ::BGP.Necro.getCorpse(ct);
+            if (cp != null && ("PaleShot" in cp) && cp.PaleShot)
+                ++paleShotCorpses;
+        }
+        local aliveUndead = 0;
+        foreach (at in c.Allies) {
+            local u = at.getEntity();
+            if (u != null && u.getFaction() == ::Const.Faction.PlayerAnimals && u.getFlags().has("undead"))
+                ++aliveUndead;
+        }
+        local isLethalShot = enemy != null && enemy.getHitpoints() <= 20 && inMentorRaiseRange;
+        local isUnengMeleeSeed = enemy != null && ::Time.getRound() <= 7 && aliveUndead < 7 && paleShotCorpses < 2
+            && inMentorRaiseRange && !enemy.isArmedWithRangedWeapon() && !enemy.getFlags().has("skeleton")
+            && !enemy.getCurrentProperties().IsRooted && !enemy.getCurrentProperties().IsStunned
+            && A.zone(enemy, t) == 0;
+        if (enemiesNear < 2 && !isLethalShot && !isUnengMeleeSeed) return 0;
+
+        // Avoid redundant corpse stacking: skip if an existing corpse is adjacent AND already covers this cluster equally well
+        // (except lethal PaleShot when the adjacent corpse is currently blocked by an actor).
         foreach (corpse in corpses) {
             if (corpse.getDistanceTo(t) <= 1) {
                 local cEnemies = 0;
@@ -461,13 +517,13 @@ A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
                     ++cEnemies;
                     if (foe.getSkills().hasSkill("effects.bgp_curse_of_ages")) ++cCursed;
                 }
-                if (enemiesNear < cEnemies + 2 && cursedNear < cCursed + 2)
+                if (enemiesNear < cEnemies + 2 && cursedNear < cCursed + 2 && !(isLethalShot && corpse.IsOccupiedByActor))
                     return 0;
             }
         }
 
-        // Distance & role safety: keep unshielded 1-tile melee from throwing at dist <= 2 (where they should strike or avoid eating zombie first-strike);
-        // shieldbearers (with AP left for Shieldwall) and 2-tile polearms can safely seed combos from dist >= 2.
+        // Distance & role safety: keep unshielded 1-tile melee from throwing at dist <= 2 or when they can already step-and-strike
+        // in melee this turn on <4 clumps; shieldbearers (with AP left for Shieldwall) and 2-tile polearms can safely seed combos from dist >= 2.
         local myNearest = A.nearest(c.Enemies, c.Origin);
         local isShield = ::BGP.hasShield(c.Actor);
         local isPolearm = !isShield && c.Actor.getIdealRange() >= 2;
@@ -479,10 +535,11 @@ A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
             if (myNearest < 2) return 0;
         } else {
             if (myNearest <= 2) return 0;
+            if (myNearest == 3 && c.Actor.getActionPoints() >= 8 && enemiesNear < 4 && !isLethalShot) return 0;
         }
 
         local hit = A.weaponChance(s, t);
-        // Strongly prioritize ultra-dense 5+ enemy clusters (5-7 enemies in the 7-tile blast zone) for Curse + Corpse Explosion combos!
+        // 1. Strongly prioritize ultra-dense 5+ enemy clusters (5-7 enemies in the 7-tile blast zone) for Curse + Corpse Explosion combos!
         if (inMentorBlastRange && enemiesNear >= 5) {
             if (cursedNear >= 2)
                 return 8.0 + 0.90 * ::Math.min(7, enemiesNear) + 0.65 * ::Math.min(5, cursedNear)
@@ -490,24 +547,33 @@ A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
             return 7.3 + 0.90 * ::Math.min(7, enemiesNear) + (mentorHasCurse ? 0.55 : 0.0)
                 + (moraleVulnNear >= 2 ? 0.45 : 0.0) + 0.20 * hit;
         }
-        // Secondary 4-enemy clusters: solid combo setup when no 5+ clump is reachable.
+        // 2. Lethal Corpse Shot in Mentor raise range: kills foe immediately -> empty tile -> Mentor raises 100%-HP Ironclad Zombie!
+        if (isLethalShot) {
+            return 8.4 + 0.60 * ::Math.min(6, enemiesNear) + 0.20 * hit;
+        }
+        // 3. Secondary 4-enemy clusters: solid combo setup when no 5+ clump is reachable.
         if (inMentorBlastRange && enemiesNear == 4) {
             if (cursedNear >= 2)
                 return 6.0 + 0.55 * ::Math.min(4, cursedNear) + (moraleVulnNear >= 2 ? 0.35 : 0.0) + 0.20 * hit;
             if (corpses.len() < 4)
                 return 5.4 + (mentorHasCurse ? 0.45 : 0.0) + (moraleVulnNear >= 2 ? 0.35 : 0.0) + 0.20 * hit;
         }
-        // Low-priority 3-enemy clusters (only when few corpses exist and no 4+ dense clump is in range).
+        // 4. Approaching unengaged melee seed: enemy steps off tile t on its turn -> Mentor raises 100%-HP + 41/41 Ironclad Zombie!
+        if (isUnengMeleeSeed) {
+            return (aliveUndead < 5 ? 6.3 : 4.7) + 0.55 * ::Math.min(3, enemiesNear)
+                + (enemy.isTurnDone() ? 0.0 : 0.60) + 0.20 * hit;
+        }
+        // 5. Low-priority 3-enemy clusters (only when few corpses exist and no 4+ dense clump is in range).
         if (inMentorBlastRange && enemiesNear == 3 && corpses.len() < 3) {
             if (cursedNear >= 2)
                 return 4.1 + 0.35 * cursedNear + 0.20 * hit;
             return 3.8 + (mentorHasCurse ? 0.25 : 0.0) + (moraleVulnNear >= 2 ? 0.20 : 0.0) + 0.20 * hit;
         }
-        // Fallback early corpse-seeding on 2-enemy tiles only when very few corpses (< 2) exist and no dense cluster is reachable.
-        if (corpses.len() < 2) {
+        // 6. Fallback early corpse-seeding on 2-enemy tiles only when very few corpses (< 2) exist; penalize stationary ranged foes!
+        if (corpses.len() < 2 && enemiesNear >= 2) {
             if (isShield && (::Time.getRound() > 3 && myNearest <= 4)) return 0;
-            local isRangedTarget = t.IsOccupiedByActor && t.getEntity().isArmedWithRangedWeapon();
-            return 3.0 + 0.25 * hit + 0.20 * ::Math.min(3, enemiesNear) + (isRangedTarget ? 0.40 : 0.0);
+            local isRangedTarget = enemy != null && enemy.isArmedWithRangedWeapon();
+            return 3.0 + 0.25 * hit + 0.20 * ::Math.min(3, enemiesNear) - (isRangedTarget ? 1.20 : 0.0);
         }
         return 0;
     }

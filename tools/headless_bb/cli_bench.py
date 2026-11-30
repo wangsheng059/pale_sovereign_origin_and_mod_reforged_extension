@@ -35,10 +35,16 @@ from tools.headless_bb.ai_policies import (  # noqa: E402
 )
 from tools.headless_bb.engine import HeadlessBattle  # noqa: E402
 
-MULTI_SNAP_FILE = THIS_DIR / "data" / "snapshots_multi_v1.json"
-SNAP_FILE = MULTI_SNAP_FILE if MULTI_SNAP_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json")
+MULTI_SNAP_V2_FILE = THIS_DIR / "data" / "snapshots_multi_v2.json"
+MULTI_SNAP_V1_FILE = THIS_DIR / "data" / "snapshots_multi_v1.json"
+SNAP_FILE = (
+    MULTI_SNAP_V2_FILE
+    if MULTI_SNAP_V2_FILE.exists()
+    else (MULTI_SNAP_V1_FILE if MULTI_SNAP_V1_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json"))
+)
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
-EXTRA_CAMPS = ("Orc18", "Necro22", "Goblin24", "Ancient18")
+ALL_6_CAMPS = ("Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22")
+LEGACY_CAMPS = ("Noble20", "Orc18", "Necro22", "Ancient18", "Goblin24")
 
 # Global per-worker cache so large snapshot dicts are loaded once per worker process
 _WORKER_SNAPS: Dict[str, dict] = {}
@@ -67,14 +73,21 @@ def _run_single_job(job: Tuple[str, int, str, Optional[Dict[str, float]], int]) 
     return hb.run_battle(p_pol, e_pol, max_rounds=max_rounds)
 
 
+def _primary_noble_camp(rows: List[dict]) -> str:
+    for r in rows:
+        if r.get("camp") == "Noble18":
+            return "Noble18"
+    return "Noble20"
+
+
 def summarize_results(rows: List[dict], kind_filter: str, camp_filter: Optional[str] = None) -> dict:
     sub = [
         r for r in rows
-        if r["kind"] == kind_filter and (camp_filter is None or r.get("camp", "Noble20") == camp_filter)
+        if r["kind"] == kind_filter and (camp_filter is None or r.get("camp", "Noble18") == camp_filter)
     ]
     n = max(1, len(sub))
-    hills = [r for r in sub if r["terrain"] in ("hills", "mountain_camp")]
-    plains = [r for r in sub if r["terrain"] == "plains"]
+    hills = [r for r in sub if r["terrain"] in ("hills", "mountain_camp", "hills_desert")]
+    plains = [r for r in sub if r["terrain"] in ("plains", "desert")]
     wins = [r for r in sub if r["won"] == 1 and r.get("win_rounds") is not None]
     nh = max(1, len(hills))
     np_ = max(1, len(plains))
@@ -199,7 +212,7 @@ def build_jobs(
 ) -> List[Tuple[str, int, str, Optional[Dict[str, float]], int]]:
     jobs = []
     for k in snap_keys:
-        max_r = 32
+        max_r = 40 if k.startswith("mirror_") else 32
         for r in range(rollouts):
             rng_s = zlib.crc32(f"{k}:{r}:{base_seed_offset}".encode("utf-8")) & 0x7FFFFFFF
             jobs.append((k, rng_s, policy_kind, params, max_r))
@@ -207,52 +220,78 @@ def build_jobs(
 
 
 def multi_camp_breakdown_str(rows: List[dict]) -> str:
-    extra_rows = [r for r in rows if r.get("camp", "Noble20") != "Noble20"]
+    nob_c = _primary_noble_camp(rows)
+    suite = ALL_6_CAMPS if nob_c == "Noble18" else LEGACY_CAMPS
+    extra_rows = [r for r in rows if r.get("camp", nob_c) != nob_c]
     if not extra_rows:
         return ""
     lines = []
-    for k_lbl, k_id in (("Chp5C", "champ"), ("Scg5C", "scourge")):
+    mir_nom = summarize_results(rows, "mirror", camp_filter="Nomad22")
+    if mir_nom["n"] > 0:
+        mir_nob = summarize_results(rows, "mirror", camp_filter=nob_c)
+        lines.append(
+            f"  Mir2C[{mir_nob['n'] + mir_nom['n']}]: "
+            f"Nob={mir_nob['win_rate']*100:5.1f}%(Alv={mir_nob['p_alive']:.2f}v{mir_nob['e_alive']:.2f},WR={mir_nob['win_rounds']:.1f}) | "
+            f"Nom={mir_nom['win_rate']*100:5.1f}%(Alv={mir_nom['p_alive']:.2f}v{mir_nom['e_alive']:.2f},WR={mir_nom['win_rounds']:.1f})"
+        )
+    for k_lbl, k_id in (("Chp6C", "champ"), ("Scg6C", "scourge")):
         all_g = summarize_results(rows, k_id)
         parts = []
-        for c in ("Noble20",) + EXTRA_CAMPS:
+        for c in suite:
             cg = summarize_results(rows, k_id, camp_filter=c)
             if cg["n"] > 0:
-                if c == "Orc18":
+                if c in ("Noble18", "Noble20", "Orc16", "Orc18", "Nomad22", "Nomad24"):
                     parts.append(
                         f"{c[:3]}={cg['win_rate']*100:4.0f}%(P{cg['plains_win_rate']*100:2.0f}/H{cg['hills_win_rate']*100:2.0f},K{cg['e_killed']:.1f})"
                     )
                 else:
                     parts.append(f"{c[:3]}={cg['win_rate']*100:4.0f}%(K{cg['e_killed']:.1f})")
         lines.append(
-            f"  {k_lbl}[{all_g['n']}]: W={all_g['win_rate']*100:5.1f}% K={all_g['e_killed']:.1f} D={all_g['p_dead']:.2f} Chf={all_g['chief_rate']*100:3.0f}% ER={all_g['eff_rounds']:.1f} | "
+            f"  {k_lbl}[{all_g['n']}]: W={all_g['win_rate']*100:5.1f}% K={all_g['e_killed']:.1f} D={all_g['p_dead']:.2f}(CD={all_g['core_dead']:.2f}) Chf={all_g['chief_rate']*100:3.0f}% ER={all_g['eff_rounds']:.1f} | "
             + " ".join(parts)
         )
     return "\n".join(lines)
 
 
 def dual_pareto_eval(rows: List[dict], ref_rows: List[dict]) -> Tuple[float, float, float, float, float, float, bool]:
-    """Evaluate BOTH Noble20 3-gate Pareto AND All-5-Camp Pareto so training across 5 camps never regresses Noble20!"""
-    mir_n = summarize_results(rows, "mirror", "Noble20")
-    chp_n = summarize_results(rows, "champ", "Noble20")
-    scg_n = summarize_results(rows, "scourge", "Noble20")
-    rmir_n = summarize_results(ref_rows, "mirror", "Noble20")
-    rchp_n = summarize_results(ref_rows, "champ", "Noble20")
-    rscg_n = summarize_results(ref_rows, "scourge", "Noble20")
-    dm, dc_n, ds_n, dn_noble, ok_noble = relative_delta_eval(mir_n, chp_n, scg_n, rmir_n, rchp_n, rscg_n)
+    """Evaluate BOTH Noble18 3-gate Pareto AND Full 6-Camp + Dual-Mirror (`Noble18` + `Nomad22`) Pareto!"""
+    nob_c = _primary_noble_camp(rows)
+    mir_n = summarize_results(rows, "mirror", nob_c)
+    chp_n = summarize_results(rows, "champ", nob_c)
+    scg_n = summarize_results(rows, "scourge", nob_c)
+    rmir_n = summarize_results(ref_rows, "mirror", nob_c)
+    rchp_n = summarize_results(ref_rows, "champ", nob_c)
+    rscg_n = summarize_results(ref_rows, "scourge", nob_c)
+    dm_nob, dc_n, ds_n, dn_noble, ok_noble = relative_delta_eval(mir_n, chp_n, scg_n, rmir_n, rchp_n, rscg_n)
 
-    has_extra = any(r.get("camp", "Noble20") != "Noble20" for r in rows)
+    has_extra = any(r.get("camp", nob_c) != nob_c for r in rows)
     if not has_extra:
-        return dm, dc_n, ds_n, dc_n, ds_n, dn_noble, ok_noble
+        return dm_nob, dc_n, ds_n, dc_n, ds_n, dn_noble, ok_noble
 
+    mir_all = summarize_results(rows, "mirror")
     chp_all = summarize_results(rows, "champ")
     scg_all = summarize_results(rows, "scourge")
+    rmir_all = summarize_results(ref_rows, "mirror")
     rchp_all = summarize_results(ref_rows, "champ")
     rscg_all = summarize_results(ref_rows, "scourge")
-    _, dc_all, ds_all, dn_all, ok_all = relative_delta_eval(mir_n, chp_all, scg_all, rmir_n, rchp_all, rscg_all)
+    dm_all, dc_all, ds_all, dn_all, _ = relative_delta_eval(mir_all, chp_all, scg_all, rmir_all, rchp_all, rscg_all)
 
-    d_comb = 0.55 * dn_noble + 0.45 * dn_all
-    both_ok = (dm >= -0.75) and (dc_n >= -0.50) and (ds_n >= -0.75) and (dc_all >= -0.50) and (ds_all >= -0.75) and (d_comb > 0.0)
-    return dm, dc_n, ds_n, dc_all, ds_all, d_comb, both_ok
+    mir_nom = summarize_results(rows, "mirror", "Nomad22")
+    rmir_nom = summarize_results(ref_rows, "mirror", "Nomad22")
+    dm_nom = (mir_gate_score(mir_nom) - mir_gate_score(rmir_nom)) if mir_nom["n"] > 0 else 0.0
+
+    d_comb = 0.45 * dn_noble + 0.55 * dn_all
+    both_ok = (
+        (dm_nob >= -0.85)
+        and (dm_nom >= -0.85)
+        and (dm_all >= -0.75)
+        and (dc_n >= -0.60)
+        and (ds_n >= -0.75)
+        and (dc_all >= -0.50)
+        and (ds_all >= -0.65)
+        and (d_comb > 0.0)
+    )
+    return dm_all, dc_n, ds_n, dc_all, ds_all, d_comb, both_ok
 
 
 def print_summary_line(
@@ -373,11 +412,12 @@ def main():
                 jobs = build_jobs(keys, args.rollouts, p_kind, p_dict)
                 rows = list(pool.map(_run_single_job, jobs, chunksize=4))
                 dt = time.perf_counter() - t0
+                nob_c = _primary_noble_camp(rows)
                 print_summary_line(
                     label,
-                    summarize_results(rows, "mirror", "Noble20"),
-                    summarize_results(rows, "champ", "Noble20"),
-                    summarize_results(rows, "scourge", "Noble20"),
+                    summarize_results(rows, "mirror"),
+                    summarize_results(rows, "champ", nob_c),
+                    summarize_results(rows, "scourge", nob_c),
                     dt,
                     rows=rows,
                 )
@@ -401,11 +441,12 @@ def main():
                 print(f"\n=== {split_lbl} ===", flush=True)
                 t0 = time.perf_counter()
                 ref_rows = list(pool.map(_run_single_job, build_jobs(split_keys, args.rollouts, "crown", base_p), chunksize=4))
-                ref_mir = summarize_results(ref_rows, "mirror", "Noble20")
-                ref_chp = summarize_results(ref_rows, "champ", "Noble20")
-                ref_scg = summarize_results(ref_rows, "scourge", "Noble20")
+                nob_c = _primary_noble_camp(ref_rows)
+                ref_mir = summarize_results(ref_rows, "mirror")
+                ref_chp = summarize_results(ref_rows, "champ", nob_c)
+                ref_scg = summarize_results(ref_rows, "scourge", nob_c)
                 ref_tuple = (ref_mir, ref_chp, ref_scg)
-                print_summary_line("1.G60_REF_BASE", ref_mir, ref_chp, ref_scg, time.perf_counter() - t0, rows=ref_rows)
+                print_summary_line("1.G61_REF_BASE", ref_mir, ref_chp, ref_scg, time.perf_counter() - t0, rows=ref_rows)
 
                 core_g61 = {
                     **base_p,
@@ -426,9 +467,9 @@ def main():
                     rows = list(pool.map(_run_single_job, jobs, chunksize=4))
                     print_summary_line(
                         name,
-                        summarize_results(rows, "mirror", "Noble20"),
-                        summarize_results(rows, "champ", "Noble20"),
-                        summarize_results(rows, "scourge", "Noble20"),
+                        summarize_results(rows, "mirror"),
+                        summarize_results(rows, "champ", nob_c),
+                        summarize_results(rows, "scourge", nob_c),
                         time.perf_counter() - t0,
                         ref=ref_tuple,
                         rows=rows,
@@ -453,9 +494,10 @@ def main():
 
             t0 = time.perf_counter()
             init_rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", init_p), chunksize=4))
-            init_mir = summarize_results(init_rows, "mirror", "Noble20")
-            init_chp = summarize_results(init_rows, "champ", "Noble20")
-            init_scg = summarize_results(init_rows, "scourge", "Noble20")
+            nob_c = _primary_noble_camp(init_rows)
+            init_mir = summarize_results(init_rows, "mirror")
+            init_chp = summarize_results(init_rows, "champ", nob_c)
+            init_scg = summarize_results(init_rows, "scourge", nob_c)
             ref_tr = (init_mir, init_chp, init_scg)
             best_tr_rows = init_rows
             best_d_norm = 0.0
@@ -498,9 +540,9 @@ def main():
 
                 t0 = time.perf_counter()
                 rows = list(pool.map(_run_single_job, build_jobs(train_keys, args.rollouts, "crown", cand_p), chunksize=4))
-                mir = summarize_results(rows, "mirror", "Noble20")
-                chp = summarize_results(rows, "champ", "Noble20")
-                scg = summarize_results(rows, "scourge", "Noble20")
+                mir = summarize_results(rows, "mirror")
+                chp = summarize_results(rows, "champ", nob_c)
+                scg = summarize_results(rows, "scourge", nob_c)
                 chp_all = summarize_results(rows, "champ")
                 scg_all = summarize_results(rows, "scourge")
                 init_chp_all = summarize_results(init_rows, "champ")
@@ -530,10 +572,11 @@ def main():
             print("\n=== Final Out-of-Sample Holdout Gate (Seeds 101..505) ===", flush=True)
             t0 = time.perf_counter()
             ho_init_rows = list(pool.map(_run_single_job, build_jobs(test_keys, args.rollouts * 2, "crown", init_p, base_seed_offset=777), chunksize=4))
+            ho_nob_c = _primary_noble_camp(ho_init_rows)
             ho_ref = (
-                summarize_results(ho_init_rows, "mirror", "Noble20"),
-                summarize_results(ho_init_rows, "champ", "Noble20"),
-                summarize_results(ho_init_rows, "scourge", "Noble20"),
+                summarize_results(ho_init_rows, "mirror"),
+                summarize_results(ho_init_rows, "champ", ho_nob_c),
+                summarize_results(ho_init_rows, "scourge", ho_nob_c),
             )
             print_summary_line("Ref Base (Holdout)", ho_ref[0], ho_ref[1], ho_ref[2], time.perf_counter() - t0, rows=ho_init_rows)
             for lbl, pk, pd in [
@@ -544,9 +587,9 @@ def main():
                 rows = list(pool.map(_run_single_job, build_jobs(test_keys, args.rollouts * 2, pk, pd, base_seed_offset=777), chunksize=4))
                 print_summary_line(
                     lbl,
-                    summarize_results(rows, "mirror", "Noble20"),
-                    summarize_results(rows, "champ", "Noble20"),
-                    summarize_results(rows, "scourge", "Noble20"),
+                    summarize_results(rows, "mirror"),
+                    summarize_results(rows, "champ", ho_nob_c),
+                    summarize_results(rows, "scourge", ho_nob_c),
                     time.perf_counter() - t0,
                     ref=ho_ref if pk == "crown" else None,
                     rows=rows,

@@ -25,6 +25,24 @@ local A = ::BGP.Autopilot <- {
         local info = ::BGP.Necro.getInfo(::BGP.Necro.getCorpse(tile));
         return info == null ? 0 : ::Math.minf(1.8, info.MaxHP / 140.0 + info.Armor / 600.0);
     },
+    function isPaleShotCorpse( tile )
+    {
+        local corpse = ::BGP.Necro.getCorpse(tile);
+        return corpse != null && ("PaleShot" in corpse) && corpse.PaleShot;
+    },
+    function raiseCorpseValue( tile, isScourge )
+    {
+        local corpse = ::BGP.Necro.getCorpse(tile);
+        if (corpse == null) return 0.0;
+        if (("PaleShot" in corpse) && corpse.PaleShot)
+            return isScourge ? 2.35 : 1.85;
+        local info = ::BGP.Necro.getInfo(corpse);
+        if (info == null) return 0.0;
+        // Ordinary corpses now raise at 25% HP & 25% Armor cap; Scourge adds 41/41 Flesh of Iron temporary armor.
+        return isScourge
+            ? ::Math.minf(1.30, 0.45 + (info.MaxHP * 0.25) / 50.0 + (info.Armor * 0.25) / 200.0)
+            : ::Math.minf(1.35, 0.35 + (info.MaxHP * 0.25) / 55.0 + (info.Armor * 0.25) / 190.0);
+    },
     function weaponChance( s, t )
     {
         return ::Math.maxf(0.05, s.getHitchance(t.getEntity()) * 0.01);
@@ -83,20 +101,51 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
         if (foe.getSkills().hasSkill("actives.raise_undead")) enemyHasNecro = true;
     }
     // Prioritize Raise Dead while building/rebuilding the undead frontline, and aggressively deny high-value corpses vs enemy Necromancers!
+    local smart = ::Autopilot.conf("bgpSmartFrontline");
+    local isScourge = c.Actor.getSkills().hasSkill("actives.bgp_corpse_explosion");
+    local corpseObj = ::BGP.Necro.getCorpse(t);
+    local cInfo = ::BGP.Necro.getInfo(corpseObj);
+    local isPaleShot = corpseObj != null && ("PaleShot" in corpseObj) && corpseObj.PaleShot;
     local urgencyBonus = 0.0;
     local hotspotAdj = 0.0;
-    if (::Autopilot.conf("bgpSmartFrontline")) {
+    local cVal = smart ? A.raiseCorpseValue(t, isScourge) : A.corpseValue(t);
+    if (smart) {
+        // Gen 62 (`g62_champ_corpse_discipline`): When Lich King is missing Graft-1 Bone Plating + Thorns (`effects.bgp_graft_bone`)
+        // and only ONE non-shutdown corpse sits adjacent to Lich King, reserve it for `bgp_necro_flesh_reforge`!
+        if (!isScourge && c.Actor.getSkills().hasSkill("actives.bgp_necro_flesh_reforge")
+            && aliveUndead >= 3 && !enemyHasNecro && shutdownBonus == 0.0 && backlineScreenBonus == 0.0)
+        {
+            foreach (at in c.Allies) {
+                local u = at.getEntity();
+                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying()) continue;
+                local isChampPet = ::BGP.Champion.isGuard(u);
+                if (!isChampPet) {
+                    try { isChampPet = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isDeployed(::PaleSovereign.mainPet(), u); } catch (e) {}
+                }
+                if (isChampPet && !u.getSkills().hasSkill("effects.bgp_graft_bone")
+                    && c.Origin.getDistanceTo(at) <= 6 && at.getDistanceTo(t) <= 1)
+                {
+                    local adjLichCorpses = 0;
+                    foreach (ct2 in c.Behavior.targets(c, "Corpses")) {
+                        if (at.getDistanceTo(ct2) <= 1) ++adjLichCorpses;
+                    }
+                    if (adjLichCorpses <= 1)
+                        return 0;
+                    break;
+                }
+            }
+        }
         if (aliveUndead < 4)
             urgencyBonus = 2.2;
         else if (aliveUndead < 6 && ::Time.getRound() >= 2)
             urgencyBonus = 1.2;
         // Champion-route casters rely on Raise Dead to maintain meatshields alongside Lich King (no Curse/CE).
-        if (aliveUndead < 5 && !c.Actor.getSkills().hasSkill("actives.bgp_corpse_explosion"))
-            urgencyBonus += 1.0;
+        if (aliveUndead < 5 && !isScourge)
+            urgencyBonus += (shutdownBonus == 0.0 && !enemyHasNecro && backlineScreenBonus == 0.0) ? 0.8 : 1.0;
         if (enemyHasNecro) {
             urgencyBonus += 2.2;
             // Steal Fallen Hero / heavy-armor corpses FIRST before the enemy Necromancer raises them!
-            if (A.corpseValue(t) >= 1.1)
+            if (cInfo != null && (cInfo.MaxHP >= 130 || cInfo.Armor >= 140))
                 urgencyBonus += 1.5;
         }
         // Gen 58: Zero-sum calibrated Frontline Threat Hotspot corpse ranking — prioritizes corpses pinning elite/Champion threats
@@ -133,37 +182,58 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
         }
         hotspotAdj = ::Math.maxf(-0.45, ::Math.minf(0.75, hotspotAdj));
     }
-    local baseDistScore = ::Autopilot.conf("bgpSmartFrontline")
+    local baseDistScore = smart
         ? (distance <= 1 ? 7.25 : distance == 2 ? 6.75 : distance <= 5 ? 5.75 : 3.2)
         : (distance <= 2 ? 7.0 : distance <= 5 ? 5.9 : 3.2);
-    local score = baseDistScore + A.corpseValue(t) * 1.6 + shutdownBonus + backlineScreenBonus + urgencyBonus + hotspotAdj
+    local score = baseDistScore + cVal * 1.6 + shutdownBonus + backlineScreenBonus + urgencyBonus + hotspotAdj
         + (c.Engaged && c.Origin.getDistanceTo(t) <= 2 ? 0.9 : 0)
         - (pressure > 2 ? 0.65 : 0) - (c.Behavior.hasNegativeTileEffect(t, c.Actor) ? 1.1 : 0);
-    // Gen 54.1 Endgame cleanup discipline: when <= 3 active enemies remain (or <= 5 from round 11+, or <= 6 from round 17+), no enemy Necromancer is alive,
-    // and undead already swarm them: once >= 6 undead are on the field (no backline/archer emergency), pause redundant Raise Dead (`return 0`)
-    // so `BGP_Tactics` yields to `EngageRanged` (stepping Mentor from dist 6-7 to dist 5) to melt Shieldwall holdouts with 100%-hit `pale_weaken`!
-    if (::Autopilot.conf("bgpSmartFrontline")
-        && (liveEnemies <= 3 || (liveEnemies <= 5 && ::Time.getRound() >= 11) || (liveEnemies <= 6 && ::Time.getRound() >= 17))
-        && !enemyHasNecro && backlineScreenBonus == 0.0)
-    {
-        if (aliveUndead >= 6 && shutdownBonus == 0.0 && (::Time.getRound() >= 12 || liveEnemies <= 3))
-            return 0;
-        if (aliveUndead >= 4)
-            score *= 0.45;
+    if (smart) {
+        // Scourge: preserve heavy-plate non-PaleShot corpses sitting inside >= 3 active enemies for Curse + Corpse Explosion shrapnel!
+        if (isScourge && !isPaleShot && cInfo != null && cInfo.Armor >= 135 && aliveUndead >= 4
+            && !enemyHasNecro && shutdownBonus == 0.0 && backlineScreenBonus == 0.0 && c.Origin.getDistanceTo(t) <= 6)
+        {
+            local nearBlastE = 0;
+            local nearLivingE = 0;
+            foreach (et in c.Enemies) {
+                local foe = et.getEntity();
+                if (et.getDistanceTo(t) <= 1 && foe.getMoraleState() != ::Const.MoraleState.Fleeing) {
+                    ++nearBlastE;
+                    if (!foe.getFlags().has("undead")) ++nearLivingE;
+                }
+            }
+            if (nearBlastE >= 3 && nearLivingE >= 2)
+                score -= 2.2;
+        }
+        // Champion: scale distant non-urgent 25%-HP raises (`aliveUndead >= 5` & `distance >= 3`) below Lich Reforge (12.95..13.30) & 2H Infusion (11.88)!
+        if (!isScourge && shutdownBonus == 0.0 && !enemyHasNecro && backlineScreenBonus == 0.0
+            && aliveUndead >= 5 && distance >= 3)
+        {
+            score = ::Math.minf(11.4, score - 1.2);
+        }
+        // Endgame cleanup throttle (keep full-HP PaleShot raises & early/mid-late Scourge raises active!):
+        if ((liveEnemies <= 2 || (liveEnemies <= 3 && ::Time.getRound() >= 14))
+            && !enemyHasNecro && aliveUndead >= 4 && backlineScreenBonus == 0.0 && !isPaleShot)
+        {
+            score *= 0.65;
+        }
     }
     // On Champion route, if Lich King / Eternal Guard is freshly revived or low-HP (<= 55%) and missing Possess or Infusion,
-    // yield slightly below Possess (13.2) & emergency Infusion (13.1) so Mentor stabilizes Lich King first, then raises with remaining AP!
-    if (::Autopilot.conf("bgpSmartFrontline") && backlineScreenBonus == 0.0
-        && !c.Actor.getSkills().hasSkill("actives.bgp_corpse_explosion")) {
+    // or missing Bone/Tendon graft with an adjacent corpse ready, yield below Possess (13.2) / Infusion (13.1) / Reforge (12.95)!
+    if (smart && backlineScreenBonus == 0.0 && !isScourge) {
         local canPossess = false;
         local canInfuse = false;
+        local canReforge = false;
         local pSk = c.Actor.getSkills().getSkillByID("actives.possess_undead");
         if (pSk != null && !pSk.isHidden() && pSk.isUsable() && pSk.isAffordable() && !c.Actor.getSkills().hasSkill("effects.possessing_undead"))
             canPossess = true;
         local iSk = c.Actor.getSkills().getSkillByID("actives.bgp_necro_infusion");
         if (iSk != null && !iSk.isHidden() && iSk.isUsable() && iSk.isAffordable())
             canInfuse = true;
-        if (canPossess || canInfuse) {
+        local rSk = c.Actor.getSkills().getSkillByID("actives.bgp_necro_flesh_reforge");
+        if (rSk != null && !rSk.isHidden() && rSk.isUsable() && rSk.isAffordable())
+            canReforge = true;
+        if (canPossess || canInfuse || canReforge) {
             foreach (at in c.Allies) {
                 local u = at.getEntity();
                 if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying()) continue;
@@ -171,12 +241,20 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
                 if (!isChampPet) {
                     try { isChampPet = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isDeployed(::PaleSovereign.mainPet(), u); } catch (e) {}
                 }
-                if (isChampPet && u.getHitpointsPct() <= 0.55) {
-                    local needP = canPossess && !u.getSkills().hasSkill("effects.possessed_undead");
-                    local needI = canInfuse && !u.getSkills().hasSkill("effects.bgp_necro_infusion")
-                        && c.Origin.getDistanceTo(at) <= iSk.getMaxRange();
-                    if (needP || needI) {
-                        score = ::Math.minf(score, 12.6);
+                if (isChampPet) {
+                    if (u.getHitpointsPct() <= 0.55) {
+                        local needP = canPossess && !u.getSkills().hasSkill("effects.possessed_undead");
+                        local needI = canInfuse && !u.getSkills().hasSkill("effects.bgp_necro_infusion")
+                            && c.Origin.getDistanceTo(at) <= iSk.getMaxRange();
+                        if (needP || needI) {
+                            score = ::Math.minf(score, 12.6);
+                            break;
+                        }
+                    }
+                    if (canReforge && at.getDistanceTo(t) <= 1 && c.Origin.getDistanceTo(at) <= rSk.getMaxRange()
+                        && (!u.getSkills().hasSkill("effects.bgp_graft_bone") || !u.getSkills().hasSkill("effects.bgp_graft_tendon")))
+                    {
+                        score = ::Math.minf(score, 11.2);
                         break;
                     }
                 }
@@ -233,6 +311,12 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
         if (goblinHits == hits && !cursedCombo4 && (aliveUndead < 6 || (lethalCount < 2 && (hits < 5 || aliveUndead < 7))))
             value *= 0.50;
         if (moraleVulnerableHits == 0) {
+            local enemyHasNecro = false;
+            foreach (et in c.Enemies) {
+                if (et.getEntity().getSkills().hasSkill("actives.raise_undead")) { enemyHasNecro = true; break; }
+            }
+            if (enemyHasNecro && aliveUndead < 6 && hits < 5 && lethalCount < 2)
+                return 0;
             // Against pure-undead armies (Ancient Dead / Zombies), strictly preserve corpses for Raise Dead unless 5+ cursed clump or thick undead screen!
             if (hits >= 5 && cursedHits >= 3 && aliveUndead >= 5) {
                 value += 2.6;
@@ -247,6 +331,7 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
             }
         }
         // Protect our undead frontline: when fewer than 4 undead are alive, NEVER blow up corpses!
+        local isPaleShot = ("PaleShot" in corpse) && corpse.PaleShot;
         local heavyCorpse = blast.Cutting >= 40;
         if (aliveUndead < 4) {
             return 0;
@@ -254,10 +339,10 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
             value = ::Math.minf(5.0, value * 0.40);
         } else if (cursedCombo4) {
             // High-value payoff for >= 4 enemy Cursed cluster detonation!
-            value += 4.5 + 0.60 * ::Math.min(5, cursedHits) + ::Math.minf(2.4, (hits - 4) * 0.85)
+            value += 4.8 + 0.60 * ::Math.min(5, cursedHits) + ::Math.minf(2.4, (hits - 4) * 0.85)
                 + (armoredHits >= 2 ? 0.9 : 0.0) + (moraleVulnerableHits >= 3 ? 0.8 : 0.0);
         } else if (hits >= 4 && (aliveUndead >= 5 || totalCorpses >= 4) && (moraleVulnerableHits >= 2 || lethalCount >= 1 || cursedHits >= 2)) {
-            value += 3.6 + ::Math.minf(2.4, (hits - 4) * 0.85) + (armoredHits >= 2 ? 0.9 : 0.0)
+            value += 4.0 + ::Math.minf(2.4, (hits - 4) * 0.85) + (armoredHits >= 2 ? 0.9 : 0.0)
                 + (moraleVulnerableHits >= 3 ? 0.8 : 0.0) + (cursedHits >= 2 ? 1.5 : 0.0);
         } else if (hits == 4 && lethalCount < 2) {
             local cap4 = (aliveUndead >= 6 && totalCorpses >= 3) ? 9.2 : 7.6;
@@ -271,6 +356,12 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
             || (heavyCorpse && aliveUndead < 6 && totalCorpses <= 3 && lethalCount < 2)) {
             value = ::Math.minf(5.0, value * 0.42);
         }
+        // Gen 62 (`g62_corpse_val_split`): Empty PaleShot corpses have 0 shrapnel and raise a 100%-HP + 41/41 Ironclad Zombie;
+        // heavy-plate non-PaleShot corpses (>= 140 armor -> Cutting >= 35) gain shrapnel bonus against >= 4 armored clusters!
+        if (isPaleShot && t.IsEmpty && aliveUndead < 7 && hits < 5 && lethalCount < 2)
+            value *= 0.42;
+        else if (!isPaleShot && blast.Cutting >= 35 && hits >= 4 && armoredHits >= 1)
+            value += ::Math.minf(1.5, blast.Cutting / 32.0);
     }
     return value;
 });
@@ -307,11 +398,19 @@ A.add("bgp_necro_curse_of_ages", "Centers", function(c, s, t) {
     local value = 0.0;
     local hits = 0;
     local engagedHits = 0;
+    local moraleVulnHits = 0;
+    local enemyHasNecro = false;
+    if (smart) {
+        foreach (et in c.Enemies) {
+            if (et.getEntity().getSkills().hasSkill("actives.raise_undead")) { enemyHasNecro = true; break; }
+        }
+    }
     foreach (tile in c.Enemies) {
         if (tile.getDistanceTo(t) > 1) continue;
         local enemy = tile.getEntity();
         if (enemy.getMoraleState() == ::Const.MoraleState.Fleeing || enemy.getSkills().hasSkill("effects.bgp_curse_of_ages")) continue;
         ++hits;
+        if (!enemy.getFlags().has("undead")) ++moraleVulnHits;
         local w = 1.75 + ::Math.minf(0.9, enemy.getHitpointsMax() / 140.0);
         if (smart) {
             if (enemy.getSkills().hasSkill("racial.champion"))
@@ -325,7 +424,7 @@ A.add("bgp_necro_curse_of_ages", "Centers", function(c, s, t) {
     }
     if (smart) {
         if (hits < 2) return 0;
-        local isComboCurse = ceComboReady && hits >= 4;
+        local isComboCurse = ceComboReady && hits >= 4 && moraleVulnHits > 0;
         // Keep the 2-round pacing cooldown even for combos (unless almost no enemies remain cursed < 2),
         // preventing consecutive-round Curse+CE spam from starving Raise Dead.
         if (roundsSinceCurse < 2 && !(alreadyCursed < 2 && hits >= 4))
@@ -341,11 +440,14 @@ A.add("bgp_necro_curse_of_ages", "Centers", function(c, s, t) {
         } else if (hits >= 4) {
             value += 4.2 + ::Math.minf(2.0, (hits - 4) * 0.9) + (engagedHits >= 2 ? 0.5 : 0.0);
             cap = 16.5;
-            // After our first Curse of the battle, if corpses are waiting and our undead frontline is thin (< 5),
-            // raise meatshields first so we never wipe with 0-6 Raises while spamming 2nd/3rd Curses!
-            local castBefore = A.Frontline.battleState().LastCurseRound > 0;
-            if (corpseCount > 0 && ((castBefore && aliveUndead < 5) || (alreadyCursed >= 3 && aliveUndead < 5)))
-                cap = 10.5;
+            // Against pure-undead Necro20 when corpses exist, steal Fallen Hero / Zombie Knight corpses FIRST before Enemy Necromancer raises them!
+            if (enemyHasNecro && corpseCount > 0 && moraleVulnHits == 0) {
+                cap = 8.8;
+            } else {
+                local castBefore = A.Frontline.battleState().LastCurseRound > 0;
+                if (corpseCount > 0 && ((castBefore && aliveUndead < 5) || (alreadyCursed >= 3 && aliveUndead < 5)))
+                    cap = 10.5;
+            }
         } else {
             value *= (alreadyCursed >= 3 ? 0.55 : 0.78);
             cap = 9.8;
@@ -433,7 +535,8 @@ A.add("bgp_necro_infusion", "Allies", function(c, s, t) {
                 foreach (at2 in c.Allies) {
                     local u2 = at2.getEntity();
                     if (u2 != null && !::MSU.isNull(u2) && ::BGP.Champion.isGuard(u2)
-                        && (u2.getHitpointsPct() <= 0.72 || !u2.getSkills().hasSkill("effects.bgp_bone_plating"))
+                        && c.Origin.getDistanceTo(at2) <= rfgSk.getMaxRange()
+                        && (!u2.getSkills().hasSkill("effects.bgp_graft_bone") || !u2.getSkills().hasSkill("effects.bgp_graft_tendon"))
                         && ::BGP.Champion.findGraftTile(at2) != null) {
                         lichGraftReady = true;
                         break;
@@ -477,15 +580,17 @@ A.add("bgp_necro_flesh_reforge", "Allies", function(c, s, t) {
         }
         local corpseCount = c.Behavior.targets(c, "Corpses").len();
         local hasBone = unit.getSkills().hasSkill("effects.bgp_graft_bone");
-        // Keep Reforge <= 13.0 (*130 = 1690) so Mentor NEVER overrides deepVolleyZone backline_kite (1750)!
+        local hasTendon = unit.getSkills().hasSkill("effects.bgp_graft_tendon");
+        if (hasBone && hasTendon) return 0;
+        // Keep Reforge <= 13.30 (*130 = 1729 < 1750) so Mentor NEVER overrides deepVolleyZone backline_kite (1750)!
         if (isGuard || isMainPet) {
-            if (aliveUndead < 4 && corpseCount <= 1)
+            if (aliveUndead < 3 && corpseCount <= 1)
                 return 6.0;
             if (!hasBone)
-                return ::Math.minf(13.0, 12.5 + (dist <= 3 ? 0.5 : 0.0));
-            // Graft 2 (+2 Max AP): prioritize once undead screen is stable (>= 5) or corpses are plentiful (>= 2).
-            if (aliveUndead >= 5 || corpseCount >= 2)
-                return ::Math.minf(12.4, 11.8 + (dist <= 3 ? 0.5 : 0.0));
+                return ::Math.minf(13.30, 12.85 + (dist <= 3 ? 0.45 : 0.0));
+            // Graft 2 (+2 Max AP): prioritize once undead screen is stable (>= 4) or corpses are plentiful (>= 2).
+            if (aliveUndead >= 4 || corpseCount >= 2)
+                return ::Math.minf(12.95, 12.45 + (dist <= 3 ? 0.50 : 0.0));
             return 7.0;
         }
         // Only graft onto high-HP elite raised undead when our undead screen is thick (>= 6) and corpses are plentiful (>= 3).
@@ -5086,6 +5191,136 @@ local F = A.Frontline <- {
         };
     },
 
+    // Gen 62 (`mentor_pre_summon_step`): R1-R2 safe 1-tile Mentor step toward the Frontline Threat Hotspot BEFORE summoning
+    // when forward summon hexes are blocked (`!fwdEmpty && curHd >= 4`) OR on hilly maps (`isHillyMap && EnemyChargers < 2 && curHd >= 6`),
+    // strictly preserving full cast AP (`ap - stepAP >= reqCastAP`) and >= 4-tile melee safety!
+    function findMentorPreSummonStepTile( _behavior, _actor, _info )
+    {
+        if (_actor == null || _info == null || ::Time.getRound() > 2 || _actor.getHitpointsPct() < 0.80)
+            return null;
+        if (!("PaleSovereign" in ::getroottable()) || !::PaleSovereign.isChief(_actor))
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+
+        local unlSk = _actor.getSkills().getSkillByID("actives.unleash_companion");
+        local pet = ::PaleSovereign.mainPet();
+        local needUnl = unlSk != null && !unlSk.isHidden() && unlSk.isUsable() && unlSk.isAffordable()
+            && pet != null && ::Autopilot.conf("paleAutoChampion") && !::PaleSovereign.isDeployed(pet);
+        local totalFree = 0;
+        foreach (sid in ["actives.pale_summon_skeleton", "actives.pale_summon_zombie"])
+        {
+            local sk = _actor.getSkills().getSkillByID(sid);
+            if (sk != null && !sk.isHidden())
+            {
+                try { totalFree += ::Math.max(0, sk.getFreeUses() - sk.m.FreeUsed); } catch (e) {}
+            }
+        }
+        local hasFreeSum = totalFree > 1;
+        local rnd = ::Time.getRound();
+        if (!needUnl && !(hasFreeSum && rnd <= 2))
+            return null;
+
+        local reqCastAP = (needUnl ? unlSk.getActionPointCost() : 0)
+            + ((hasFreeSum && rnd == 1) ? 4 : (rnd == 2 ? 6 : 4));
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        if (ap - 2 < reqCastAP || availFat < 28)
+            return null;
+
+        local enemyTiles = [];
+        foreach (foe in _info.Enemies)
+        {
+            if (foe.getMoraleState() != ::Const.MoraleState.Fleeing)
+                enemyTiles.push(foe.getTile());
+        }
+        if (enemyTiles.len() == 0)
+            return null;
+
+        local hot = this.computeFrontlineThreatHotspot(myTile, enemyTiles, _info.Brothers);
+        if (hot == null || hot.Tile == null)
+            return null;
+        local curHd = myTile.getDistanceTo(hot.Tile);
+        local fwdEmpty = false;
+        for (local d0 = 0; d0 < 6; ++d0)
+        {
+            if (!myTile.hasNextTile(d0)) continue;
+            local nt0 = myTile.getNextTile(d0);
+            if (nt0.IsEmpty && ::Math.abs(nt0.Level - myTile.Level) <= 1 && nt0.getDistanceTo(hot.Tile) < curHd)
+            {
+                fwdEmpty = true;
+                break;
+            }
+        }
+
+        local barTag = "" + ::Tactical.TurnSequenceBar;
+        if (!("BGP_MapBarTag" in this) || this.BGP_MapBarTag != barTag)
+        {
+            this.BGP_MapBarTag <- barTag;
+            local hilly = false;
+            local mapSz = ::Tactical.getMapSize();
+            for (local mx = 0; mx < mapSz.X && !hilly; ++mx)
+            {
+                for (local my = 0; my < mapSz.Y; ++my)
+                {
+                    local mt = ::Tactical.getTileSquare(mx, my);
+                    if (mt != null && mt.Level >= 2) { hilly = true; break; }
+                }
+            }
+            this.BGP_IsHillyMap <- hilly;
+        }
+        local isHillyMap = this.BGP_IsHillyMap;
+        local hasOrcChargers = _info.EnemyChargers >= 2;
+        if (!((!fwdEmpty && curHd >= 4) || (isHillyMap && !hasOrcChargers && curHd >= 6)))
+            return null;
+
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local bestTile = null;
+        local bestScore = -999.0;
+        local reqEmptyAdj = needUnl ? 2 : 1;
+
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!myTile.hasNextTile(d)) continue;
+            local nb = myTile.getNextTile(d);
+            if (!nb.IsEmpty || ::Math.abs(nb.Level - myTile.Level) > 1) continue;
+            if (_behavior.hasNegativeTileEffect(nb, _actor)) continue;
+            if (nb.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            local nbHd = nb.getDistanceTo(hot.Tile);
+            if (nbHd >= curHd) continue;
+            local nbMeleeDist = 99;
+            foreach (foe in _info.Enemies)
+            {
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.isArmedWithRangedWeapon()) continue;
+                local fd = nb.getDistanceTo(foe.getTile());
+                if (fd < nbMeleeDist) nbMeleeDist = fd;
+            }
+            if (nbMeleeDist < 4) continue;
+            local emptyAdj = 0;
+            for (local d2 = 0; d2 < 6; ++d2)
+            {
+                if (!nb.hasNextTile(d2)) continue;
+                local nb2 = nb.getNextTile(d2);
+                if (nb2.IsEmpty) ++emptyAdj;
+            }
+            if (emptyAdj < reqEmptyAdj) continue;
+            if (!navigator.findPath(myTile, nb, settings, 0)) continue;
+            local cost = navigator.getCostForPath(_actor, settings, 2, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != nb.ID || cost.Tiles != 1) continue;
+            if (cost.ActionPointsRequired > 2 || ap - cost.ActionPointsRequired < reqCastAP) continue;
+
+            local sc = (curHd - nbHd) * 10.0 + emptyAdj * 2.0 + nb.Level * 2.0;
+            if (sc > bestScore)
+            {
+                bestScore = sc;
+                bestTile = nb;
+            }
+        }
+        return bestTile;
+    },
+
     function findShieldInterceptTile( _behavior, _actor, _info )
     {
         local myTile = _actor.getTile();
@@ -5432,6 +5667,7 @@ local F = A.Frontline <- {
         local bestTile = null;
         local bestScore = 0.0;
         local bestChiefPeel = false;
+        local dpsCands = [];
 
         foreach (foe in _info.Enemies)
         {
@@ -5562,6 +5798,8 @@ local F = A.Frontline <- {
                 score += (dest.Level - ft.Level) * 7.5 + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, "dps") * 0.65
                     - cost.ActionPointsRequired * 0.8;
 
+                local nSwDps = canStrike ? ::Math.min(2, ::Math.max(1, apLeft / ::Math.max(1, eff.AP))) : 0;
+                dpsCands.push({ Tile = dest, Target = foe, Swings = nSwDps, Score = score, ChiefPeel = urgentMentorPeel });
                 if (score > bestScore)
                 {
                     bestScore = score;
@@ -5569,6 +5807,43 @@ local F = A.Frontline <- {
                     bestChiefPeel = urgentMentorPeel;
                 }
             }
+        }
+        if (bestTile != null && ::Autopilot.conf("bgpMicroRollout") && !_actor.getFlags().has("zombie_minion") && dpsCands.len() >= 2)
+        {
+            try {
+                dpsCands.sort(@(a, b) b.Score <=> a.Score);
+                local topSw0 = dpsCands[0].Swings;
+                local top4 = [];
+                foreach (cp in dpsCands)
+                {
+                    if (top4.len() >= 4) break;
+                    if (cp.Score >= dpsCands[0].Score - 10.0 && (topSw0 == 0 || cp.Swings >= 1))
+                        top4.push(cp);
+                }
+                if (top4.len() >= 2)
+                {
+                    local evs = [];
+                    local sumEV = 0.0;
+                    foreach (cp in top4)
+                    {
+                        local ev = this.evaluateMicroRollout(_actor, cp.Tile, cp.Target, atk, cp.Swings);
+                        evs.push(ev);
+                        sumEV += ev;
+                    }
+                    local meanEV = sumEV / top4.len().tofloat();
+                    local bestComb = -99999.0;
+                    for (local i = 0; i < top4.len(); ++i)
+                    {
+                        local comb = top4[i].Score + ::Math.maxf(-8.0, ::Math.minf(10.0, (evs[i] - meanEV) * 0.14));
+                        if (comb > bestComb)
+                        {
+                            bestComb = comb;
+                            bestTile = top4[i].Tile;
+                            bestChiefPeel = top4[i].ChiefPeel;
+                        }
+                    }
+                }
+            } catch (e) {}
         }
         return bestTile != null ? { Tile = bestTile, ChiefPeel = bestChiefPeel } : null;
     },
@@ -5878,8 +6153,28 @@ local F = A.Frontline <- {
             // High relative offensive threat against our threatened brothers.
             if (sq.MaxHit >= 55) sc += 14.0;
             // Turn-order priority: net dangerous enemies BEFORE they move/act this round!
-            if (st.CanActThisRound) sc += (st.TurnsUntil <= 3 ? 14.0 : 8.0);
+            if (st.CanActThisRound)
+            {
+                sc += (st.TurnsUntil <= 3 ? 14.0 : 8.0);
+                // Gen 62: Same-turn focus-fire synergy when an unacted ally can immediately punish the netted target!
+                foreach (bro in _info.Brothers)
+                {
+                    if (bro.getID() == _actor.getID() || bro.isTurnDone() || bro.getCurrentProperties().IsStunned) continue;
+                    local bd = bro.getTile().getDistanceTo(ft);
+                    if ((this.isRangedRole(bro) && bd <= 6) || (!this.isRangedRole(bro) && !this.isCasterRole(bro) && bd <= bro.getIdealRange() + 2))
+                    {
+                        sc += 14.0;
+                        break;
+                    }
+                }
+            }
             else if (!nearChief) sc -= 10.0;
+            // Gen 62: High-value anti-Dodge / Nomad Desert Devil / Executioner / Swordmaster / Berserker shutdown!
+            local fSkills = foe.getSkills();
+            local fCls = foe.ClassName;
+            if (fSkills.hasSkill("perk.dodge") || fCls == "desert_devil" || fCls == "executioner"
+                || fCls == "swordmaster" || fCls == "orc_berserker" || fCls == "rf_knight_anointed")
+                sc += 22.0;
             if (st.IsExhausted && !nearChief) sc -= 14.0;
             if (foe.getHitpointsPct() >= 0.60) sc += 8.0;
             if (foe.getArmor(::Const.BodyPart.Body) >= 70) sc += 6.0;
@@ -6510,9 +6805,19 @@ local F = A.Frontline <- {
                 mult *= 0.88;
         }
 
-        // 2. Focus armor-stripped enemies and heavily surrounded targets so Phase-2 waiting brothers chain-burst the SAME enemy down!
-        if (!fleeing && _target.getArmorMax(::Const.BodyPart.Body) > 30 && bodyArmor <= 10)
+        // 2. Focus armor-cracked/stripped enemies, netted/rooted targets (both Ranged & Melee!), and surrounded targets!
+        if (!fleeing && _target.getArmorMax(::Const.BodyPart.Body) > 50 && bodyArmor <= 55)
+            mult *= 1.24;
+        else if (!fleeing && _target.getArmorMax(::Const.BodyPart.Body) > 30 && bodyArmor <= 10)
             mult *= 1.20;
+        if (!fleeing)
+        {
+            local tSkEarly = _target.getSkills();
+            if (tSkEarly.hasSkill("effects.net") || _target.getCurrentProperties().IsRooted)
+                mult *= stLive.CanActThisRound ? 1.34 : 1.22;
+            else if (_actor.getSkills().hasSkill("perk.overwhelm") && stLive.CanActThisRound && this.foeOffenseThreat(_target) >= 1.25)
+                mult *= 1.12;
+        }
         if (!fleeing)
         {
             local tTile = _target.getTile();
@@ -6792,8 +7097,25 @@ local F = A.Frontline <- {
                 mult *= 1.22;
             else if (bodyArmor >= 200 && _target.isArmedWithShield() && !isArmorBreaker)
                 mult *= 0.72;
-            if (tSkills.hasSkill("effects.net") && !fleeing)
-                mult *= 1.28;
+            // Gen 62 (`focus_cracked_armor` + `g62_necro_hills_tactics`):
+            // Cleaver/Sword/Spear shred cracked/light armor (<= 60); melee units finish adjacent Necromancers (d == 1) & close Geists (d <= 2) cleanly!
+            if (!fleeing && !isLethal)
+            {
+                local mhW = _actor.getMainhandItem();
+                if (mhW != null && bodyArmor <= 60
+                    && (mhW.isWeaponType(::Const.Items.WeaponType.Cleaver) || mhW.isWeaponType(::Const.Items.WeaponType.Sword) || mhW.isWeaponType(::Const.Items.WeaponType.Spear)))
+                {
+                    mult *= 1.16;
+                }
+            }
+            if (!fleeing)
+            {
+                local dMelee = _actor.getTile().getDistanceTo(_target.getTile());
+                if ((tSkills.hasSkill("actives.raise_undead") || tSkills.hasSkill("actives.possess_undead")) && dMelee == 1)
+                    mult *= 1.18;
+                else if ((_target.ClassName == "ghost" || _target.ClassName == "rf_banshee") && dMelee <= 2)
+                    mult *= 1.22;
+            }
             // Avoid wasting -15% hitchance Puncture on low-armor enemies where normal Stab deals more reliable damage.
             if (sid == "actives.puncture" && bodyArmor < 80)
                 mult *= 0.22;
@@ -9374,10 +9696,10 @@ local F = A.Frontline <- {
                 modeMult = 1.65;
             }
             // Mode B: Anti-Resurrection Zombie / Fallen Hero Behead!
-            else if (isZombieRes && dExpHP >= hp * 0.85 && dHit >= 40
+            else if (isZombieRes && dExpHP >= hp * (enemyHasNecro ? 0.72 : 0.85) && dHit >= 38
                 && (availFat >= decapFat + 6 || enemyHasNecro || foe.getHitpointsMax() >= 115))
             {
-                modeMult = (enemyHasNecro || foe.getHitpointsMax() >= 115) ? 1.60 : 1.40;
+                modeMult = (enemyHasNecro || foe.getHitpointsMax() >= 115) ? 1.65 : 1.40;
             }
             // Mode C: Overkill Prevention (never waste +67% fatigue overkilling non-resurrecting low-HP foes Cleave already kills!).
             else if (cleaveCleanKills)
@@ -10002,6 +10324,139 @@ local F = A.Frontline <- {
                 this.m.TargetActor = null;
                 this.m.Score = 0;
             }
+            else if (stopTile.ID != myTile.ID && stopTile.ID == this.m.TargetTile.ID
+                && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion")
+                && !F.isRangedRole(_entity) && !F.isCasterRole(_entity) && _entity.getIdealRange() == 1)
+            {
+                // Gen 62 Universal 1-Tile Melee Engagement Rollout (`g62_universal_rollout`):
+                // When stepping directly into 1-tile melee engagement this turn, compare Top-4 safe reachable engagement tiles
+                // using zero-mean Bellman-clean continuation rollout (Plan A + optional Plan B Coprocessor)!
+                try {
+                    local atkSk = F.cheapestMeleeSkill(_entity, true);
+                    if (atkSk != null && atkSk.getMaxRange() == 1)
+                    {
+                        local nav = ::Tactical.getNavigator();
+                        local st = F.navSettings(_entity, nav);
+                        local availFat = _entity.getFatigueMax() - _entity.getFatigue();
+                        local flankM = this.getProperties().EngageFlankingMult;
+                        local formM = this.getProperties().OverallFormationMult;
+                        local multiM = ::Math.maxf(0.5, this.getProperties().EngageTargetMultipleOpponentsMult);
+                        local seenTiles = {};
+                        local engCands = [];
+
+                        local scoreEngTile = function( beh, dest, costAp, costFat, effAp, effFat ) {
+                            local dZoc = dest.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                            if (!::BGP.hasShield(_entity) && dZoc > 2) return null;
+                            local bestFoe = null;
+                            local bestTV = -9999.0;
+                            local bestSw = 0;
+                            for (local d0 = 0; d0 < 6; ++d0)
+                            {
+                                if (!dest.hasNextTile(d0)) continue;
+                                local nt = dest.getNextTile(d0);
+                                if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - dest.Level) > 1) continue;
+                                local occ = nt.getEntity();
+                                if (occ == null || ::MSU.isNull(occ) || !occ.isAlive() || occ.isDying() || occ.isAlliedWith(_entity)) continue;
+                                if (occ.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                                local tv = beh.queryTargetValue(_entity, occ, atkSk) * 28.0;
+                                local surrCnt = 0;
+                                for (local d1 = 0; d1 < 6; ++d1)
+                                {
+                                    if (!nt.hasNextTile(d1)) continue;
+                                    local aT = nt.getNextTile(d1);
+                                    if (aT.ID == dest.ID || (aT.IsOccupiedByActor && aT.getEntity().isAlliedWith(_entity)))
+                                        ++surrCnt;
+                                }
+                                tv += ::Math.max(0, surrCnt - 1) * 8.5 * flankM;
+                                local nSwHere = (ap - costAp >= effAp && availFat - costFat >= effFat) ? ::Math.min(2, ::Math.max(1, (ap - costAp) / ::Math.max(1, effAp))) : 0;
+                                if (nSwHere >= 1) tv *= 1.42;
+                                if (tv > bestTV) { bestTV = tv; bestFoe = occ; bestSw = nSwHere; }
+                            }
+                            if (bestFoe == null) return null;
+                            local adjAllies = 0;
+                            local spwPen = 0.0;
+                            for (local d2 = 0; d2 < 6; ++d2)
+                            {
+                                if (!dest.hasNextTile(d2)) continue;
+                                local nb = dest.getNextTile(d2);
+                                if (!nb.IsOccupiedByActor) continue;
+                                local nbE = nb.getEntity();
+                                if (nbE.isAlliedWith(_entity)) ++adjAllies;
+                                else if (nbE.getSkills().hasSkill("effects.spearwall")) spwPen += (::BGP.hasShield(_entity) ? 22.0 : 48.0);
+                            }
+                            local zocPen = ::Math.max(0, dZoc - 1) * (16.0 / multiM);
+                            local sc = bestTV + dest.Level * 7.5 + adjAllies * 4.5 * formM - zocPen - spwPen - costAp * 1.1 - (dest.IsBadTerrain ? 14.0 : 0.0);
+                            return { Tile = dest, Target = bestFoe, Swings = bestSw, Score = sc };
+                        };
+
+                        foreach (foe in info.Enemies)
+                        {
+                            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            local ft = foe.getTile();
+                            if (myTile.getDistanceTo(ft) > 4) continue;
+                            for (local dir = 0; dir < 6; ++dir)
+                            {
+                                if (!ft.hasNextTile(dir)) continue;
+                                local dest = ft.getNextTile(dir);
+                                if (!dest.IsEmpty || dest.ID == myTile.ID || (dest.ID in seenTiles)) continue;
+                                seenTiles[dest.ID] <- true;
+                                if (::Math.abs(dest.Level - ft.Level) > 1) continue;
+                                if (this.hasNegativeTileEffect(dest, _entity)) continue;
+                                if (!nav.findPath(myTile, dest, st, 0)) continue;
+                                local cPath = nav.getCostForPath(_entity, st, ap, availFat);
+                                if (!cPath.IsComplete || cPath.End == null || cPath.End.ID != dest.ID) continue;
+                                local dApAfter = ap - cPath.ActionPointsRequired;
+                                local dEff = F.previewSkillCostsAfterMove(_entity, atkSk, cPath);
+                                if (dest.ID != stopTile.ID)
+                                {
+                                    if (F.isSuicidalDiveV2(_entity, dest, info, dApAfter, dEff.AP)) continue;
+                                    if (F.isGivingMeleeFirstStrike(_entity, dest, info, dApAfter, dEff.AP)) continue;
+                                    if (F.isBadOpeningProtrusionOrDescent(_entity, dest, foe, info)) continue;
+                                    if (F.isUphillMeleeTrap(dest, _entity, info).IsTrap) continue;
+                                }
+                                local candObj = scoreEngTile(this, dest, cPath.ActionPointsRequired, cPath.FatigueRequired, dEff.AP, dEff.Fat);
+                                if (candObj != null)
+                                    engCands.push(candObj);
+                            }
+                        }
+                        if (engCands.len() >= 2)
+                        {
+                            engCands.sort(@(a, b) b.Score <=> a.Score);
+                            local topSw = engCands[0].Swings;
+                            local top4 = [];
+                            foreach (cp in engCands)
+                            {
+                                if (top4.len() >= 4) break;
+                                if (cp.Score >= engCands[0].Score - 10.0 && (topSw == 0 || cp.Swings >= 1))
+                                    top4.push(cp);
+                            }
+                            if (top4.len() >= 2)
+                            {
+                                if (F.Rollout.ServerOnline)
+                                    F.requestCoprocessorRollout(_entity, top4, atkSk);
+                                local evs = [];
+                                local sumEV = 0.0;
+                                foreach (cp in top4)
+                                {
+                                    local ev = F.evaluateMicroRollout(_entity, cp.Tile, cp.Target, atkSk, cp.Swings);
+                                    evs.push(ev);
+                                    sumEV += ev;
+                                }
+                                local meanEV = sumEV / top4.len().tofloat();
+                                local bestPick = top4[0];
+                                local bestComb = -99999.0;
+                                for (local i = 0; i < top4.len(); ++i)
+                                {
+                                    local comb = top4[i].Score + ::Math.maxf(-8.0, ::Math.minf(10.0, (evs[i] - meanEV) * 0.14));
+                                    if (comb > bestComb) { bestComb = comb; bestPick = top4[i]; }
+                                }
+                                this.m.TargetTile = bestPick.Tile;
+                                this.m.TargetActor = bestPick.Target;
+                            }
+                        }
+                    }
+                } catch (e) {}
+            }
         }
         return done;
     };
@@ -10422,7 +10877,7 @@ local F = A.Frontline <- {
                     local isLash = (sid == "actives.rf_lash_pole" || sid == "actives.lash");
                     if (remAP < effAP || remFat < effFat + (isCrush ? 22 : 18))
                         continue;
-                    if (isCrush && (bArmTgt < 175 || target.getHitpoints() <= 55 || baseEV.PKill >= 0.65))
+                    if (isCrush && (bArmTgt < 185 || target.getHitpoints() <= 45 || baseEV.PKill >= 0.65))
                         continue;
                     if (isLash && (target.getSkills().hasSkill("perk.steel_brow") || hArmTgt >= 95 || baseEV.PKill >= 0.80
                         || (bArmTgt < hArmTgt + 35 && !(hArmTgt == 0 && bArmTgt >= 50))))
@@ -10960,28 +11415,101 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
     };
 });
 
-// Gen 55: Crossbow `effects.rf_take_aim` zero-cover/zero-FF evaluation parity, PlayerAnimals VIP Rotation rescue, & Reforged 1-Hit Split Shield discipline!
+// Gen 55 + Gen 62: Crossbow `effects.rf_take_aim` zero-cover/zero-FF evaluation parity + Top-3 Ranged Target Rollout (`g62_ranged_rollout`)!
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_bow", function(q) {
     q.evaluate = @(__original) function( _entity ) {
-        if (::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline")
-            && _entity.getSkills().hasSkill("effects.rf_take_aim"))
+        local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
+        local w = _entity.getMainhandItem();
+        local isXbow = false;
+        try { isXbow = w != null && w.isWeaponType(::Const.Items.WeaponType.Crossbow); } catch (e) {}
+        local aimXbow = smart && isXbow && _entity.getSkills().hasSkill("effects.rf_take_aim");
+        local done = false;
+        if (aimXbow)
         {
-            local w = _entity.getMainhandItem();
-            local isXbow = false;
-            try { isXbow = w != null && w.isWeaponType(::Const.Items.WeaponType.Crossbow); } catch (e) {}
-            if (isXbow)
-            {
-                local props = this.getProperties();
-                local saved = props.TargetPriorityHittingAlliesMult;
-                props.TargetPriorityHittingAlliesMult = 1.0;
-                local done = false;
-                try { done = __original(_entity); }
-                catch (err) { props.TargetPriorityHittingAlliesMult = saved; throw err; }
-                props.TargetPriorityHittingAlliesMult = saved;
-                return done;
-            }
+            local props = this.getProperties();
+            local saved = props.TargetPriorityHittingAlliesMult;
+            props.TargetPriorityHittingAlliesMult = 1.0;
+            try { done = __original(_entity); }
+            catch (err) { props.TargetPriorityHittingAlliesMult = saved; throw err; }
+            props.TargetPriorityHittingAlliesMult = saved;
         }
-        return __original(_entity);
+        else
+        {
+            done = __original(_entity);
+        }
+
+        if (done && this.m.Score > 0 && smart && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
+        {
+            try {
+                local sk = this.m.Skill;
+                local curTT = this.m.TargetTile;
+                if (sk != null && curTT != null && curTT.IsOccupiedByActor && sk.isRanged() && !sk.m.IsAOE)
+                {
+                    local myT = _entity.getTile();
+                    local minR = sk.getMinRange();
+                    local maxR = sk.getMaxRange() + myT.Level;
+                    local enemies = F.collectEnemies(_entity, this.getAgent());
+                    local props = this.getProperties();
+                    local saved2 = props.TargetPriorityHittingAlliesMult;
+                    if (aimXbow) props.TargetPriorityHittingAlliesMult = 1.0;
+                    local cands = [];
+                    try {
+                        foreach (foe in enemies)
+                        {
+                            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            local ft = foe.getTile();
+                            local d = myT.getDistanceTo(ft);
+                            if (d < minR || d > maxR) continue;
+                            local usable = false;
+                            try { usable = sk.isUsableOn(ft, myT); } catch (e2) { usable = false; }
+                            if (!usable) continue;
+                            local tv = ("scoreRangedTarget" in this)
+                                ? this.scoreRangedTarget(_entity, foe, sk)
+                                : (this.queryTargetValue(_entity, foe, sk) * (sk.getHitchance(foe) * 0.01));
+                            if (tv > 0.0)
+                                cands.push({ Target = foe, Tile = ft, TV = tv });
+                        }
+                    } catch (e3) {}
+                    if (aimXbow) props.TargetPriorityHittingAlliesMult = saved2;
+
+                    if (cands.len() >= 2)
+                    {
+                        cands.sort(@(a, b) b.TV <=> a.TV);
+                        local top3 = [];
+                        foreach (c in cands)
+                        {
+                            if (top3.len() >= 3) break;
+                            if (c.TV >= cands[0].TV * 0.85)
+                                top3.push(c);
+                        }
+                        if (top3.len() >= 2)
+                        {
+                            if (F.Rollout.ServerOnline)
+                                F.requestCoprocessorRollout(_entity, top3, sk);
+                            local nShots = (sk.getActionPointCost() <= 4 && _entity.getActionPoints() >= 8 && !isXbow) ? 2 : 1;
+                            local evs = [];
+                            local sumEV = 0.0;
+                            foreach (c in top3)
+                            {
+                                local ev = F.evaluateMicroRollout(_entity, myT, c.Target, sk, nShots);
+                                evs.push(ev);
+                                sumEV += ev;
+                            }
+                            local meanEV = sumEV / top3.len().tofloat();
+                            local bestTile = top3[0].Tile;
+                            local bestTot = -99999.0;
+                            for (local i = 0; i < top3.len(); ++i)
+                            {
+                                local tot = top3[i].TV * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, (evs[i] - meanEV) * 0.0055)));
+                                if (tot > bestTot) { bestTot = tot; bestTile = top3[i].Tile; }
+                            }
+                            this.m.TargetTile = bestTile;
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+        return done;
     };
 });
 
@@ -11014,13 +11542,16 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                         if (d.HitpointDamage + d.DirectDamage >= hp * 0.70) primKills = true;
                     } catch (e2) {}
                 }
-                if (bArm < 175 || hp <= 55 || availFat < skFat + 22 || primKills)
+                // Gen 62 Critical Bugfix: 2H Hammer `actives.smite` ALREADY deals 200% armor damage + full HP / 50% direct damage + Stagger,
+                // whereas `actives.demolish_armor` caps HP damage at 10! NEVER waste 6 AP on Demolish Armor when Smite is available!
+                local has2HSmite = (sk.getID() == "actives.demolish_armor" && _entity.getSkills().hasSkill("actives.smite"));
+                if (has2HSmite || bArm < 185 || hp <= 45 || availFat < skFat + 22 || primKills)
                 {
                     try { this.m.TargetTile = null; } catch (e3) {}
                     try { this.m.Skill = null; } catch (e4) {}
                     this.m.Score = 0;
                 }
-                else if (bArm >= 205 && hp >= 70)
+                else if (bArm >= 210 && hp >= 75)
                 {
                     this.m.Score *= 1.28;
                 }
@@ -11333,6 +11864,10 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     local simHP = {};
     local simArm = {};
     local simMDef = {};
+    local simOvw = {};
+    local simDist = {};
+    local simNet = {};
+    local unactedSet = {};
     local surv = {};
     local valW = {};
     local liveIDs = [];
@@ -11341,27 +11876,22 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     local rootID = _root.getID();
 
     local isEternalChampRoute = false;
-    try {
-        foreach (bro in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
-        {
-            if (bro != null && !::MSU.isNull(bro) && bro.isAlive()
-                && bro.getSkills().hasSkill("actives.bgp_necro_raise")
-                && !bro.getSkills().hasSkill("actives.bgp_corpse_explosion"))
-            {
-                isEternalChampRoute = true;
-                break;
-            }
-        }
-    } catch (e) {}
-
     local corpseBonus = 0.0;
     try {
         foreach (bro in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
         {
-            if (bro != null && !::MSU.isNull(bro) && bro.isAlive() && bro.getSkills().hasSkill("actives.bgp_necro_raise"))
+            if (bro != null && !::MSU.isNull(bro) && bro.isAlive())
             {
-                corpseBonus = 6.5;
-                break;
+                if (bro.getSkills().hasSkill("actives.bgp_corpse_explosion"))
+                {
+                    corpseBonus = 9.0;
+                    break;
+                }
+                else if (bro.getSkills().hasSkill("actives.bgp_necro_raise"))
+                {
+                    isEternalChampRoute = true;
+                    corpseBonus = 5.5;
+                }
             }
         }
     } catch (e) {}
@@ -11379,6 +11909,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                 continue;
 
             local uid = u.getID();
+            local uSkSet = u.getSkills();
             actors[uid] <- u;
             simTile[uid] <- ut;
             simHP[uid] <- ::Math.maxf(1.0, u.getHitpoints().tofloat());
@@ -11386,6 +11917,9 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             local md = 0.0;
             try { md = u.getCurrentProperties().getMeleeDefense().tofloat(); } catch (e) { md = 0.0; }
             simMDef[uid] <- md;
+            simOvw[uid] <- uSkSet.hasSkill("effects.overwhelmed") ? 1 : 0;
+            simDist[uid] <- uSkSet.hasSkill("effects.distracted");
+            simNet[uid] <- uSkSet.hasSkill("effects.net") || u.getCurrentProperties().IsRooted;
             surv[uid] <- 1.0;
             liveIDs.push(uid);
 
@@ -11393,20 +11927,36 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             if (isAlly)
             {
                 local isSummon = (u.getFaction() == ::Const.Faction.PlayerAnimals && !::BGP.Champion.isGuard(u));
-                if (this.isCasterRole(u)) valW[uid] <- 1.75;
-                else if (this.isRangedRole(u)) valW[uid] <- 1.30;
-                else if (::BGP.Champion.isGuard(u)) valW[uid] <- isEternalChampRoute ? 0.85 : 1.10;
+                local hasShield = ::BGP.hasShield(u);
+                local isUndead = u.getFlags().has("undead");
+                local isBannerOrCmd = u.ClassName == "standard_bearer" || u.ClassName == "rf_sergeant" || u.ClassName == "rf_marshal"
+                    || uSkSet.hasSkill("actives.rally_the_troops") || uSkSet.hasSkill("actives.rf_command") || uSkSet.hasSkill("actives.rf_hold_steady");
+                local isAvatar = this.isCasterRole(u) || u.getFlags().has("IsPlayerCharacter");
+                if (isAvatar) valW[uid] <- 1.85;
+                else if (isBannerOrCmd) valW[uid] <- 1.52;
+                else if (this.isRangedRole(u)) valW[uid] <- 1.34;
+                else if (::BGP.Champion.isGuard(u)) valW[uid] <- isEternalChampRoute ? 0.85 : 1.12;
                 else if (isSummon) valW[uid] <- 0.38;
-                else valW[uid] <- 1.20;
+                else if (!hasShield && !isUndead && (uSkSet.hasSkill("perk.duelist")
+                    || (uSkSet.hasSkill("perk.nimble") && uSkSet.hasSkill("perk.dodge"))
+                    || u.getHitpointsMax() <= 85 || u.getArmorMax(::Const.BodyPart.Body) <= 115))
+                {
+                    valW[uid] <- 1.44;
+                }
+                else if (!hasShield && !isUndead) valW[uid] <- 1.20;
+                else valW[uid] <- 1.05;
             }
             else
             {
-                valW[uid] <- 0.95 + 0.32 * this.foeOffenseThreat(u);
+                valW[uid] <- 0.95 + 0.34 * this.foeOffenseThreat(u);
             }
 
             local curIni = u.getInitiative();
             if (uid != rootID && !u.isTurnDone() && !u.getCurrentProperties().IsStunned && u.getActionPoints() >= 4)
+            {
                 unacted.push({ ID = uid, Ini = curIni });
+                unactedSet[uid] <- true;
+            }
             local fatRec = 15;
             try { fatRec = u.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { fatRec = 15; }
             nextRound.push({ ID = uid, Ini = curIni + ::Math.min(u.getFatigue(), fatRec) });
@@ -11432,6 +11982,8 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
         local oldSurv = surv[uidD];
         if (oldSurv <= 0.04)
             return 0.0;
+        if ((uidD in unactedSet) && !atk.isAlliedWith(dfn) && atk.getSkills().hasSkill("perk.overwhelm"))
+            simOvw[uidD] = ::Math.min(7, simOvw[uidD] + nSw);
         local hpDealt = ::Math.minf(simHP[uidD] + 12.0, pHit * expHPRaw * nSw);
         local armDealt = ::Math.minf(simArm[uidD], pHit * expArmRaw * nSw);
         simArm[uidD] = ::Math.maxf(0.0, simArm[uidD] - armDealt);
@@ -11483,6 +12035,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
         local mhU = u.getMainhandItem();
         local atkAP = uSk != null ? ::Math.max(1, uSk.getActionPointCost()) : ((mhU != null && mhU.isItemType(::Const.Items.ItemType.TwoHanded)) ? 6 : 4);
         local isRng = u.isArmedWithRangedWeapon() && mhU != null;
+        local uNetted = simNet[uidU];
         local reachU = 1;
         local maxDU = 2;
         if (isRng)
@@ -11498,14 +12051,20 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                     break;
                 }
             }
-            if (inZocU) continue;
+            if (inZocU)
+            {
+                if (uidU in unactedSet) delete unactedSet[uidU];
+                simOvw[uidU] = 0;
+                simDist[uidU] = false;
+                continue;
+            }
             reachU = uSk != null ? uSk.getMaxRange() : 6;
-            maxDU = reachU + 1;
+            maxDU = reachU + (uNetted ? 0 : 1);
         }
         else
         {
             reachU = uSk != null ? uSk.getMaxRange() : ::Math.max(1, u.getIdealRange());
-            local stepB = u.getCurrentProperties().IsRooted ? 0 : ::Math.max(0, (::Math.min(9, u.getActionPointsMax()) - atkAP) / 2);
+            local stepB = uNetted ? 0 : ::Math.max(0, (::Math.min(9, u.getActionPointsMax()) - atkAP) / 2);
             maxDU = reachU + ::Math.min(3, stepB);
         }
 
@@ -11520,7 +12079,8 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             local dUV = tu.getDistanceTo(simTile[vid]);
             if (dUV > maxDU || (isRng && dUV < 2)) continue;
             local hpRatio = simHP[vid] <= 38.0 ? 1.35 : (simHP[vid] <= v.getHitpointsMax() * 0.55 ? 1.15 : 1.0);
-            local scV = valW[vid] * hpRatio - ::Math.max(0, dUV - reachU) * 0.22 - simMDef[vid] * 0.008;
+            local netMult = simNet[vid] ? ((vid in unactedSet) ? 1.30 : 1.16) : 1.0;
+            local scV = valW[vid] * hpRatio * netMult - ::Math.max(0, dUV - reachU) * 0.22 - simMDef[vid] * 0.008;
             if (scV > bestVSc)
             {
                 bestVSc = scV;
@@ -11529,7 +12089,12 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             }
         }
 
-        if (bestV != null)
+        if (bestV == null && uNetted)
+        {
+            // Netted melee unit with 0 targets in reach spends its turn breaking free instead of swinging!
+            simNet[uidU] = false;
+        }
+        else if (bestV != null)
         {
             local vid = bestV.getID();
             local tv = simTile[vid];
@@ -11558,9 +12123,19 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                     phU = edU.HitF;
                 } catch (e) {}
             }
+            if (simOvw[uidU] > 0)
+                phU = ::Math.maxf(0.05, phU * ::Math.maxf(0.30, 1.0 - 0.10 * simOvw[uidU]));
+            if (simDist[uidU])
+            {
+                ehpU *= 0.65;
+                earmU *= 0.65;
+            }
             local nswU = (bestDUV <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
             netEV += applySoftHit(u, bestV, ehpU, earmU, phU, nswU, su * disc);
         }
+        if (uidU in unactedSet) delete unactedSet[uidU];
+        simOvw[uidU] = 0;
+        simDist[uidU] = false;
     }
     return netEV;
 };
@@ -11582,16 +12157,30 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
                 local ut = u.getTile();
                 if (ut == null || myT.getDistanceTo(ut) > 10) continue;
                 local mh = u.getMainhandItem();
+                local uSk = u.getSkills();
+                local pList = [];
+                if (uSk.hasSkill("perk.duelist")) pList.push("perk.duelist");
+                if (uSk.hasSkill("perk.overwhelm")) pList.push("perk.overwhelm");
+                if (uSk.hasSkill("perk.dodge")) pList.push("perk.dodge");
+                local eList = [];
+                if (uSk.hasSkill("effects.net")) eList.push("effects.net");
+                if (uSk.hasSkill("effects.distracted")) eList.push("effects.distracted");
+                if (uSk.hasSkill("effects.shieldwall")) eList.push("effects.shieldwall");
+                local fListOut = [];
+                if (u.getFlags().has("undead")) fListOut.push("undead");
+                if (this.isCasterRole(u)) fListOut.push("isChief");
                 units.push({
+                    id = u.getID(),
                     uid = u.getID(),
                     side = u.isAlliedWith(_actor) ? 0 : 1,
+                    cls = u.ClassName,
                     x = ut.SquareCoords.X,
                     y = ut.SquareCoords.Y,
                     level = ut.Level,
                     hp = u.getHitpoints(),
                     hp_max = u.getHitpointsMax(),
-                    body_armor = u.getArmor(::Const.BodyPart.Body),
-                    head_armor = u.getArmor(::Const.BodyPart.Head),
+                    body_arm = u.getArmor(::Const.BodyPart.Body),
+                    head_arm = u.getArmor(::Const.BodyPart.Head),
                     ap = u.getActionPoints(),
                     ap_max = u.getActionPointsMax(),
                     msk = u.getCurrentProperties().getMeleeSkill(),
@@ -11601,7 +12190,10 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
                     init = u.getInitiative(),
                     is_2h = mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded),
                     is_ranged = u.isArmedWithRangedWeapon(),
-                    has_shield = ::BGP.hasShield(u)
+                    has_shield = ::BGP.hasShield(u),
+                    perks = pList,
+                    effects = eList,
+                    flags = fListOut
                 });
             }
         }
@@ -11609,13 +12201,14 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
         local sid = _skill != null ? _skill.getID() : "actives.slash";
         foreach (c in _cands)
         {
-            local tt = c.Target.getTile();
+            local dTile = ("Swings" in c && "Tile" in c && c.Tile != null) ? c.Tile : myT;
             actions.push({
-                kind = "skill",
-                skill_id = sid,
+                kind = dTile.ID != myT.ID ? "move_atk" : "skill",
+                skill_id = ("Skill" in c && c.Skill != null) ? c.Skill.getID() : sid,
+                target_id = c.Target.getID(),
                 target_uid = c.Target.getID(),
-                dest_x = myT.SquareCoords.X,
-                dest_y = myT.SquareCoords.Y
+                dest_x = dTile.SquareCoords.X,
+                dest_y = dTile.SquareCoords.Y
             });
         }
         ts.m.JSHandle.asyncCall("bgpRolloutRequest", {
@@ -11627,7 +12220,7 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
     } catch (e) {}
 };
 
-// Top-3 adjacent/reach melee target rollout refinement in `ai_attack_default` (Plan A + optional Plan B Coprocessor).
+// Top-3 melee & throwing/sling target rollout refinement in `ai_attack_default` (Plan A + optional Plan B Coprocessor).
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_default", function(q) {
     q.evaluate = @(__original) function( _entity ) {
         local done = __original(_entity);
@@ -11641,12 +12234,15 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
         try {
             local sk = this.m.Skill;
             local curTT = this.m.TargetTile;
-            local primSk = F.cheapestMeleeSkill(_entity);
-            if (sk == null || curTT == null || !curTT.IsOccupiedByActor || primSk == null || sk.getID() != primSk.getID())
+            if (sk == null || curTT == null || !curTT.IsOccupiedByActor || sk.m.IsAOE)
+                return done;
+            local isRngSk = sk.isRanged();
+            local primSk = isRngSk ? sk : F.cheapestMeleeSkill(_entity);
+            if (primSk == null || (!isRngSk && sk.getID() != primSk.getID()))
                 return done;
             local myT = _entity.getTile();
             local minR = sk.getMinRange();
-            local maxR = sk.getMaxRange();
+            local maxR = sk.getMaxRange() + (isRngSk ? myT.Level : 0);
             local enemies = F.collectEnemies(_entity, this.getAgent());
             local cands = [];
             foreach (foe in enemies)
@@ -11658,7 +12254,9 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
                 local usable = false;
                 try { usable = sk.isUsableOn(ft, myT); } catch (e2) { usable = false; }
                 if (!usable) continue;
-                local tv = this.queryTargetValue(_entity, foe, sk) * (sk.getHitchance(foe) * 0.01);
+                local tv = (isRngSk && ("scoreRangedTarget" in this))
+                    ? this.scoreRangedTarget(_entity, foe, sk)
+                    : (this.queryTargetValue(_entity, foe, sk) * (sk.getHitchance(foe) * 0.01));
                 if (tv > 0.0)
                     cands.push({ Target = foe, Tile = ft, TV = tv });
             }

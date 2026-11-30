@@ -66,6 +66,7 @@ def build_snapshot_from_compact_state(cs: Dict[str, Any]) -> Dict[str, Any]:
 
     actors = []
     for u in cs.get("units", []):
+        uid_val = int(u.get("id", u.get("uid", 0)))
         tx = max(0, min(w - 1, int(u.get("x", 10))))
         ty = max(0, min(h - 1, int(u.get("y", 10))))
         is_rng = bool(u.get("is_ranged", False))
@@ -143,8 +144,11 @@ def build_snapshot_from_compact_state(cs: Dict[str, Any]) -> Dict[str, Any]:
             "mdef": 20,
             "rdef": 20,
         } if has_sh else None
-        body_arm = int(u.get("body_arm", 150))
-        head_arm = int(u.get("head_arm", 140))
+        body_arm = int(u.get("body_arm", u.get("body_armor", 150)))
+        head_arm = int(u.get("head_arm", u.get("head_armor", 140)))
+        base_arm = u.get("base_arm", [0, 0])
+        if not isinstance(base_arm, (list, tuple)) or len(base_arm) < 2:
+            base_arm = [0, 0]
         msk = int(u.get("msk", 75))
         rsk = int(u.get("rsk", 75 if is_rng else 40))
         mdef = int(u.get("mdef", 22))
@@ -154,11 +158,11 @@ def build_snapshot_from_compact_state(cs: Dict[str, Any]) -> Dict[str, Any]:
         side_i = int(u.get("side", 0))
 
         actors.append({
-            "id": int(u["id"]),
+            "id": uid_val,
             "slot": int(u.get("slot", -1)),
             "faction": int(u.get("faction", 1 if side_i == 0 else 3)),
             "side": "P" if side_i == 0 else "E",
-            "name": str(u.get("name", f"u{u['id']}")),
+            "name": str(u.get("name", f"u{uid_val}")),
             "cls": str(u.get("cls", "human")),
             "x": tx,
             "y": ty,
@@ -178,7 +182,7 @@ def build_snapshot_from_compact_state(cs: Dict[str, Any]) -> Dict[str, Any]:
             "perks": list(u.get("perks", [])),
             "effects": list(u.get("effects", [])),
             "skills": skills,
-            "baseProps": {"msk": msk, "rsk": rsk, "mdef": mdef, "rdef": rdef, "brav": brav, "init": init_v},
+            "baseProps": {"msk": msk, "rsk": rsk, "mdef": mdef, "rdef": rdef, "brav": brav, "init": init_v, "baseArm": [int(base_arm[0]), int(base_arm[1])]},
             "props": {
                 "msk": msk,
                 "rsk": rsk,
@@ -336,13 +340,30 @@ def step_battle_horizon(
     for a in b.actors:
         if not a.alive:
             if a.side == 0 and not a.is_summon:
-                score -= 55.0 if "isChief" in a.flags else (12.0 if (a.is_lich and b.oath == 1) else 28.0)
+                is_avatar = "isChief" in a.flags or "IsPlayerCharacter" in a.flags
+                is_banner = a.cls in ("standard_bearer", "rf_sergeant", "rf_marshal") or "actives.rally_the_troops" in a.skills
+                score -= 60.0 if is_avatar else (42.0 if is_banner else (12.0 if (a.is_lich and b.oath == 1) else 30.0))
             elif a.side != 0:
-                score += 24.0
+                score += 24.0 + (9.0 if b.oath == 2 else (5.5 if b.oath == 1 else 0.0))
             continue
         ehp_val = a.hp * 0.45 + (a.body_armor + a.head_armor * 0.5) * 0.12
         if a.side == 0:
-            w = 1.65 if "isChief" in a.flags else (0.35 if a.is_summon else 1.15)
+            if "isChief" in a.flags or "IsPlayerCharacter" in a.flags:
+                w = 1.85
+            elif a.cls in ("standard_bearer", "rf_sergeant", "rf_marshal") or "actives.rally_the_troops" in a.skills:
+                w = 1.52
+            elif a.is_armed_ranged:
+                w = 1.34
+            elif a.is_lich:
+                w = 0.85 if b.oath == 1 else 1.12
+            elif a.is_summon:
+                w = 0.38
+            elif not a.has_shield and "undead" not in a.flags and ("perk.duelist" in a.perks or a.hp_max <= 85 or a.body_armor_max <= 115):
+                w = 1.44
+            elif not a.has_shield and "undead" not in a.flags:
+                w = 1.20
+            else:
+                w = 1.05
             score += ehp_val * w * 0.25
         else:
             m_mult = 0.35 if a.morale == 0 else (0.68 if a.morale == 1 else 1.0)
@@ -361,8 +382,10 @@ def evaluate_candidates_mc(
     snap = payload.get("snapshot")
     if snap is None and "compact_state" in payload:
         snap = build_snapshot_from_compact_state(payload["compact_state"])
+    elif snap is None and "units" in payload:
+        snap = build_snapshot_from_compact_state(payload)
     if snap is None:
-        raise ValueError("Missing 'snapshot' or 'compact_state' in payload")
+        raise ValueError("Missing 'snapshot', 'compact_state', or 'units' in payload")
 
     actor_ext_id = int(payload["actor_id"])
     candidates: List[Dict[str, Any]] = list(payload.get("candidates", []))
@@ -379,7 +402,7 @@ def evaluate_candidates_mc(
         if 0 <= cx < base_b.width and 0 <= cy < base_b.height:
             ct = int(base_b.grid_lookup[cx, cy])
             if ct >= 0:
-                base_b.corpse_actor[ct] = -2
+                base_b.corpse_actor[ct] = -2 if bool(c_dict.get("pale_shot", False)) else -1
                 base_b.corpse_used[ct] = 0
                 base_b.corpse_max_hp[ct] = int(c_dict.get("hp", 95))
                 base_b.corpse_armor[ct] = int(c_dict.get("arm", 120))
@@ -415,7 +438,7 @@ def evaluate_candidates_mc(
                 dest_tile = int(base_b.grid_lookup[dx, dy])
         if dest_tile < 0:
             dest_tile = base_b.actors[root_uid].tile
-        tgt_ext_id = int(cand.get("target_id", -1))
+        tgt_ext_id = int(cand.get("target_id", cand.get("target_uid", -1)))
         sk_id = str(cand.get("skill_id", ""))
 
         for r_i in range(n_rollouts):

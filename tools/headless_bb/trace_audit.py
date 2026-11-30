@@ -29,7 +29,8 @@ from tools.headless_bb.ai_policies import (  # noqa: E402
 )
 from tools.headless_bb.engine import HeadlessBattle  # noqa: E402
 
-SNAP_FILE = THIS_DIR / "data" / "snapshots_v1.json"
+MULTI_SNAP_V2 = THIS_DIR / "data" / "snapshots_multi_v2.json"
+SNAP_FILE = MULTI_SNAP_V2 if MULTI_SNAP_V2.exists() else (THIS_DIR / "data" / "snapshots_v1.json")
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
 
 PRIMARY_MELEE_SKILLS = {
@@ -61,6 +62,9 @@ PRIMARY_MELEE_SKILLS = {
     "actives.rf_gouge",
     "actives.rf_pummel",
     "actives.rf_flail_pole",
+    "actives.decapitate",
+    "actives.exesword_decapitate",
+    "actives.rf_shield_bash",
 }
 
 BOW_SHOT_SKILLS = {"actives.quick_shot", "actives.aimed_shot"}
@@ -113,12 +117,14 @@ def normalize_skill_bucket(sid: str, beh: str = "") -> str:
     return sid
 
 
-def find_snap_for_kind(snaps: Dict[str, dict], kind: str) -> dict:
-    prefix = f"{kind}_Noble20_s101"
-    for k, v in snaps.items():
-        if k.startswith(prefix):
-            return v
-    raise KeyError(f"No snapshot matching {prefix} in {list(snaps.keys())[:6]}")
+def find_snap_for_kind(snaps: Dict[str, dict], kind: str, camp_hint: str = "") -> dict:
+    camps_try = [camp_hint] if camp_hint else ["Noble18", "Noble20", "Nomad22"]
+    for ch in camps_try:
+        prefix = f"{kind}_{ch}_s101"
+        for k, v in snaps.items():
+            if k.startswith(prefix):
+                return v
+    raise KeyError(f"No snapshot matching {kind}_{camps_try}_s101 in {list(snaps.keys())[:6]}")
 
 
 def parse_units_map(units_str: str) -> Dict[int, List[str]]:
@@ -130,6 +136,20 @@ def parse_units_map(units_str: str) -> Dict[int, List[str]]:
         out[int(parts[0])] = parts
     return out
 
+
+MIRROR_NOBLE18_SLOT_CLS = {
+    0: "rf_footman_heavy", 1: "rf_footman_heavy", 2: "rf_footman_heavy",
+    3: "rf_footman_heavy", 4: "rf_footman_heavy",
+    5: "noble_footman",
+    6: "rf_billman_heavy", 7: "rf_billman_heavy", 8: "rf_billman_heavy",
+    9: "noble_billman",
+    10: "rf_arbalester_heavy", 11: "rf_arbalester_heavy", 12: "rf_arbalester_heavy",
+    13: "rf_man_at_arms",
+    14: "noble_greatsword",
+    15: "rf_marshal",
+    16: "knight",
+    17: "rf_squire",
+}
 
 MIRROR_NOBLE20_SLOT_CLS = {
     0: "rf_footman_heavy", 1: "rf_footman_heavy", 2: "rf_footman_heavy",
@@ -157,10 +177,11 @@ def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
     bb_cls: Dict[int, str] = {}
     first_units = parse_units_map(records[0]["units"]) if records else {}
     if is_mirror:
+        slot_tbl = MIRROR_NOBLE18_SLOT_CLS if snap.get("camp") == "Noble18" else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20" else {})
         for bid, parts in first_units.items():
             sl = int(parts[2])
-            if sl in MIRROR_NOBLE20_SLOT_CLS:
-                bb_cls[bid] = MIRROR_NOBLE20_SLOT_CLS[sl]
+            if sl in slot_tbl:
+                bb_cls[bid] = slot_tbl[sl]
     for rec in records:
         aid = int(rec["actor_id"])
         if rec.get("cls"):
@@ -293,6 +314,8 @@ def sync_and_eval_record(
     waited_ids: Set[int],
     seen_form_zombies: Set[int],
     seen_form_skels: Set[int],
+    unleashed_dog_owners: Optional[Set[int]] = None,
+    active_wep_mode: Optional[Dict[int, str]] = None,
 ) -> Tuple[bool, str, str, str]:
     """Reconstruct exact live board state from `rec` onto `HeadlessBattle` and evaluate 1 decision."""
     hb = HeadlessBattle(snap, rng_seed=101)
@@ -418,6 +441,26 @@ def sync_and_eval_record(
                 for c in hb.actors:
                     if c.alive and "isChief" in c.flags:
                         c.skills.pop("actives.unleash_companion", None)
+        if unleashed_dog_owners and bb_id in unleashed_dog_owners:
+            act.skills.pop("actives.unleash_companion", None)
+        if active_wep_mode and bb_id in active_wep_mode:
+            w_mode = active_wep_mode[bb_id]
+            if w_mode == "throw" and act.main is not None and not act.main.is_throw:
+                for b_i, bi in enumerate(act.bag):
+                    if bi.is_throw and bi.ammo > 0:
+                        hb.swap_bag_weapon(act, b_i)
+                        break
+            elif w_mode == "proj" and (act.main is None or act.main.is_throw or not act.main.is_ranged):
+                for b_i, bi in enumerate(act.bag):
+                    if bi.is_ranged and not bi.is_throw:
+                        hb.swap_bag_weapon(act, b_i)
+                        act.main.is_loaded = is_loaded
+                        break
+            elif w_mode == "melee" and (act.main is None or act.main.is_ranged):
+                for b_i, bi in enumerate(act.bag):
+                    if bi.is_melee:
+                        hb.swap_bag_weapon(act, b_i)
+                        break
 
     # Reconstruct exact free summon charges left (since subclass `in` returned 0 in Squirrel)
     if hb.oath in (1, 2):
@@ -473,8 +516,16 @@ def sync_and_eval_record(
             main_kind = "bow"
 
     real_bkt, rx, ry = infer_ground_truth_action(rec, next_rec, main_kind)
-    # Skip trivial 0/1-AP end-of-turn slices or Reforged passive stance toggles (`rf_bodyguard`) that cost 0 AP
-    if real_bkt == "rf_stance" or (real_bkt == "end" and init_ap <= 1):
+    # Skip trivial 0/1-AP end-of-turn slices, 0-AP weapon-swap slices, or Reforged passive stance toggles (`rf_bodyguard`)
+    beh_raw = rec.get("beh", "")
+    sid_raw = rec.get("skill_id", "")
+    if (
+        real_bkt == "rf_stance"
+        or (real_bkt == "end" and init_ap <= 1)
+        or beh_raw in ("SwitchTo.Ranged", "SwitchTo.Melee", "Flee")
+        or actor.morale == 0
+        or (beh_raw == "BGP.Frontline" and sid_raw == "BGP.Frontline" and int(rec["from_x"]) == int(rec["dest_x"]) and int(rec["from_y"]) == int(rec["dest_y"]))
+    ):
         return True, "SKIP", "SKIP", "trivial_slice"
 
     hb.trace_actions = True
@@ -569,19 +620,36 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
         if not records:
             continue
         kind = records[0]["kind"]
-        snap = find_snap_for_kind(snaps, kind)
+        camp_hint = "Nomad22" if "nomad" in tf.name.lower() else ("Noble18" if any(k.startswith(f"{kind}_Noble18_") for k in snaps) else "Noble20")
+        snap = find_snap_for_kind(snaps, kind, camp_hint=camp_hint)
         persistent_map = build_persistent_uid_map(snap, records)
         waited_ids: Set[int] = set()
         seen_z: Set[int] = set()
         seen_s: Set[int] = set()
+        unleashed_dogs: Set[int] = set()
+        wep_modes: Dict[int, str] = {}
 
         for idx, rec in enumerate(records):
             if idx > 0:
                 update_waited_ids_between_records(records[idx - 1], rec, waited_ids)
+            aid_cur = int(rec["actor_id"])
+            sid_cur = rec.get("skill_id", "")
+            beh_cur = rec.get("beh", "")
+            # Update current weapon mode BEFORE evaluating `rec` when `rec` directly uses a bag-swapped skill (0-AP Quick Hands swap already happened!)
+            if sid_cur in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
+                wep_modes[aid_cur] = "throw"
+            elif sid_cur in ("actives.shoot_bolt", "actives.reload_bolt", "actives.quick_shot", "actives.aimed_shot", "actives.rf_take_aim"):
+                wep_modes[aid_cur] = "proj"
             next_rec = records[idx + 1] if (idx + 1 < len(records)) else None
             ok, rb, sb, det = sync_and_eval_record(
-                snap, rec, next_rec, pol, persistent_map, waited_ids, seen_z, seen_s
+                snap, rec, next_rec, pol, persistent_map, waited_ids, seen_z, seen_s, unleashed_dogs, wep_modes
             )
+            if sid_cur == "actives.unleash_companion" and beh_cur == "AP.UnleashDog":
+                unleashed_dogs.add(aid_cur)
+            if beh_cur == "SwitchTo.Ranged":
+                wep_modes[aid_cur] = "proj"
+            elif beh_cur == "SwitchTo.Melee":
+                wep_modes[aid_cur] = "melee"
             if rb == "SKIP":
                 continue
             tot_n += 1
@@ -608,17 +676,22 @@ def capture_traces():
     cmds = [
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_mirror_bench.py"),
-            "--tag", "tr_mirror_s101", "--camps", "Noble20", "--modes", "NEW",
+            "--tag", "tr_mirror_s101", "--camps", "Noble18", "--modes", "NEW",
+            "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
+        ],
+        [
+            py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_mirror_bench.py"),
+            "--tag", "tr_mirror_nomad_s101", "--camps", "Nomad22", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
-            "--tag", "tr_champ_s101", "--save", "AI_7_Champion", "--camps", "Noble20", "--modes", "NEW",
+            "--tag", "tr_champ_s101", "--save", "AI_7_Champion", "--camps", "Noble18", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
-            "--tag", "tr_scourge_s101", "--save", "AI      _7            ", "--camps", "Noble20", "--modes", "NEW",
+            "--tag", "tr_scourge_s101", "--save", "AI      _7            ", "--camps", "Noble18", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
     ]
@@ -638,9 +711,11 @@ def main():
 
     files = [
         BENCH_TOOLS_DIR / "trace_tr_mirror_s101.jsonl",
+        BENCH_TOOLS_DIR / "trace_tr_mirror_nomad_s101.jsonl",
         BENCH_TOOLS_DIR / "trace_tr_champ_s101.jsonl",
         BENCH_TOOLS_DIR / "trace_tr_scourge_s101.jsonl",
     ]
+    files = [f for f in files if f.exists()]
     ov = {"pale_formation_parity": 0.0} if args.no_pale_parity else None
     run_replay(files, params_override=ov)
 
