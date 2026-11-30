@@ -43,7 +43,8 @@ SNAP_FILE = (
     else (MULTI_SNAP_V1_FILE if MULTI_SNAP_V1_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json"))
 )
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
-ALL_6_CAMPS = ("Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22")
+ALL_6_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient16", "Goblin22", "Nomad20")
+GEN62_6_CAMPS = ("Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22")
 LEGACY_CAMPS = ("Noble20", "Orc18", "Necro22", "Ancient18", "Goblin24")
 
 # Global per-worker cache so large snapshot dicts are loaded once per worker process
@@ -75,15 +76,25 @@ def _run_single_job(job: Tuple[str, int, str, Optional[Dict[str, float]], int]) 
 
 def _primary_noble_camp(rows: List[dict]) -> str:
     for r in rows:
+        if r.get("camp") == "Noble17":
+            return "Noble17"
+    for r in rows:
         if r.get("camp") == "Noble18":
             return "Noble18"
     return "Noble20"
 
 
+def _primary_nomad_camp(rows: List[dict]) -> str:
+    for r in rows:
+        if r.get("camp") == "Nomad20":
+            return "Nomad20"
+    return "Nomad22"
+
+
 def summarize_results(rows: List[dict], kind_filter: str, camp_filter: Optional[str] = None) -> dict:
     sub = [
         r for r in rows
-        if r["kind"] == kind_filter and (camp_filter is None or r.get("camp", "Noble18") == camp_filter)
+        if r["kind"] == kind_filter and (camp_filter is None or r.get("camp", "Noble17") == camp_filter)
     ]
     n = max(1, len(sub))
     hills = [r for r in sub if r["terrain"] in ("hills", "mountain_camp", "hills_desert")]
@@ -221,12 +232,13 @@ def build_jobs(
 
 def multi_camp_breakdown_str(rows: List[dict]) -> str:
     nob_c = _primary_noble_camp(rows)
-    suite = ALL_6_CAMPS if nob_c == "Noble18" else LEGACY_CAMPS
+    nom_c = _primary_nomad_camp(rows)
+    suite = ALL_6_CAMPS if nob_c == "Noble17" else (GEN62_6_CAMPS if nob_c == "Noble18" else LEGACY_CAMPS)
     extra_rows = [r for r in rows if r.get("camp", nob_c) != nob_c]
     if not extra_rows:
         return ""
     lines = []
-    mir_nom = summarize_results(rows, "mirror", camp_filter="Nomad22")
+    mir_nom = summarize_results(rows, "mirror", camp_filter=nom_c)
     if mir_nom["n"] > 0:
         mir_nob = summarize_results(rows, "mirror", camp_filter=nob_c)
         lines.append(
@@ -240,7 +252,7 @@ def multi_camp_breakdown_str(rows: List[dict]) -> str:
         for c in suite:
             cg = summarize_results(rows, k_id, camp_filter=c)
             if cg["n"] > 0:
-                if c in ("Noble18", "Noble20", "Orc16", "Orc18", "Nomad22", "Nomad24"):
+                if c in ("Noble17", "Noble18", "Noble20", "Orc16", "Orc18", "Nomad20", "Nomad22", "Nomad24"):
                     parts.append(
                         f"{c[:3]}={cg['win_rate']*100:4.0f}%(P{cg['plains_win_rate']*100:2.0f}/H{cg['hills_win_rate']*100:2.0f},K{cg['e_killed']:.1f})"
                     )
@@ -254,8 +266,9 @@ def multi_camp_breakdown_str(rows: List[dict]) -> str:
 
 
 def dual_pareto_eval(rows: List[dict], ref_rows: List[dict]) -> Tuple[float, float, float, float, float, float, bool]:
-    """Evaluate BOTH Noble18 3-gate Pareto AND Full 6-Camp + Dual-Mirror (`Noble18` + `Nomad22`) Pareto!"""
+    """Evaluate BOTH Noble17/18 3-gate Pareto AND Full 6-Camp + Dual-Mirror (`Noble17` + `Nomad20`) Pareto!"""
     nob_c = _primary_noble_camp(rows)
+    nom_c = _primary_nomad_camp(rows)
     mir_n = summarize_results(rows, "mirror", nob_c)
     chp_n = summarize_results(rows, "champ", nob_c)
     scg_n = summarize_results(rows, "scourge", nob_c)
@@ -276,8 +289,8 @@ def dual_pareto_eval(rows: List[dict], ref_rows: List[dict]) -> Tuple[float, flo
     rscg_all = summarize_results(ref_rows, "scourge")
     dm_all, dc_all, ds_all, dn_all, _ = relative_delta_eval(mir_all, chp_all, scg_all, rmir_all, rchp_all, rscg_all)
 
-    mir_nom = summarize_results(rows, "mirror", "Nomad22")
-    rmir_nom = summarize_results(ref_rows, "mirror", "Nomad22")
+    mir_nom = summarize_results(rows, "mirror", nom_c)
+    rmir_nom = summarize_results(ref_rows, "mirror", nom_c)
     dm_nom = (mir_gate_score(mir_nom) - mir_gate_score(rmir_nom)) if mir_nom["n"] > 0 else 0.0
 
     d_comb = 0.45 * dn_noble + 0.55 * dn_all

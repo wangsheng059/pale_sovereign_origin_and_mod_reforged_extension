@@ -219,8 +219,8 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
     local function campTroops(name) {
         local t = ::Const.World.Spawn.Troops;
         local arr = [];
-        if (name == "Noble18") {
-            addTroops(arr, troop(t, "RF_FootmanHeavy", "Footman"), 5, false);
+        if (name == "Noble17") {
+            addTroops(arr, troop(t, "RF_FootmanHeavy", "Footman"), 4, false);
             addTroops(arr, t.Footman, 1, false);
             addTroops(arr, troop(t, "RF_BillmanHeavy", "Billman"), 3, false);
             addTroops(arr, t.Billman, 1, false);
@@ -239,9 +239,41 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             addTroops(arr, troop(t, "SkeletonHeavy", "SkeletonMedium"), 2, false);
             addTroops(arr, troop(t, "RF_SkeletonHeavyElite", "SkeletonHeavy"), 1, false);
             addTroops(arr, troop(t, "RF_SkeletonDecanus", "SkeletonMedium"), 1, false);
-            addTroops(arr, troop(t, "RF_SkeletonLegatus", "RF_SkeletonCenturion"), 1, true);
+            addTroops(arr, troop(t, "RF_SkeletonLegatus", "RF_SkeletonCenturion"), 1, false);
             addTroops(arr, troop(t, "SkeletonPriest", "SkeletonMedium"), 1, false);
             addTroops(arr, troop(t, "RF_SkeletonHeavyEliteBodyguard", "RF_SkeletonHeavyElite"), 2, false);
+        } else if (name == "Necro18") {
+            addTroops(arr, t.Necromancer, 1, true);
+            addTroops(arr, troop(t, "RF_ZombieHeroBodyguard", "RF_ZombieHero"), 1, false);
+            addTroops(arr, troop(t, "ZombieKnightBodyguard", "ZombieKnight"), 1, false);
+            addTroops(arr, troop(t, "RF_ZombieHero", "ZombieKnight"), 2, false);
+            addTroops(arr, troop(t, "ZombieKnight", "ZombieYeoman"), 3, false);
+            addTroops(arr, t.ZombieYeoman, 3, false);
+            addTroops(arr, t.Zombie, 2, false);
+            addTroops(arr, troop(t, "Ghost", "Zombie"), 2, false);
+            addTroops(arr, troop(t, "RF_Hollenhund", "ZombieYeoman"), 2, false);
+            addTroops(arr, troop(t, "RF_Banshee", "Ghost"), 1, true);
+        } else if (name == "Nomad20") {
+            addTroops(arr, troop(t, "NomadOutlaw", "NomadCutthroat"), 7, false);
+            addTroops(arr, troop(t, "NomadArcher", "NomadSlinger"), 6, false);
+            addTroops(arr, troop(t, "NomadLeader", "NomadOutlaw"), 1, true);
+            addTroops(arr, troop(t, "Executioner", "NomadLeader"), 1, true);
+            addTroops(arr, troop(t, "Executioner", "NomadLeader"), 1, false);
+            addTroops(arr, troop(t, "DesertDevil", "NomadLeader"), 1, true);
+            addTroops(arr, troop(t, "DesertDevil", "NomadLeader"), 1, false);
+            addTroops(arr, troop(t, "DesertStalker", "NomadArcher"), 1, true);
+            addTroops(arr, troop(t, "DesertStalker", "NomadArcher"), 1, false);
+        } else if (name == "Noble18") {
+            addTroops(arr, troop(t, "RF_FootmanHeavy", "Footman"), 5, false);
+            addTroops(arr, t.Footman, 1, false);
+            addTroops(arr, troop(t, "RF_BillmanHeavy", "Billman"), 3, false);
+            addTroops(arr, t.Billman, 1, false);
+            addTroops(arr, troop(t, "RF_ArbalesterHeavy", "Arbalester"), 3, false);
+            addTroops(arr, troop(t, "RF_ManAtArms", "Greatsword"), 1, false);
+            addTroops(arr, troop(t, "Greatsword", "Footman"), 1, false);
+            addTroops(arr, troop(t, "RF_Marshal", "StandardBearer"), 1, false);
+            addTroops(arr, troop(t, "Knight", "Greatsword"), 1, true);
+            addTroops(arr, troop(t, "RF_Squire", "Footman"), 1, false);
         } else if (name == "Necro20") {
             addTroops(arr, t.Necromancer, 1, true);
             addTroops(arr, troop(t, "RF_ZombieHeroBodyguard", "RF_ZombieHero"), 1, false);
@@ -1447,11 +1479,11 @@ def _run_chunk(queue_sq_str, save_stem):
 
 
 def _camp_terrain_spec(camp: str, idx: int):
-    if camp in ("Noble18", "Noble20", "Orc16", "Orc18"):
+    if camp in ("Noble17", "Noble18", "Noble20", "Orc16", "Orc18"):
         terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
         lbl = "plains" if (idx % 2 == 1) else "hills"
         return terr, "", "", lbl
-    if camp in ("Nomad22", "Nomad24"):
+    if camp in ("Nomad20", "Nomad22", "Nomad24"):
         terr = "tactical.desert" if (idx % 2 == 1) else "tactical.hills_desert"
         lbl = "desert" if (idx % 2 == 1) else "hills_desert"
         return terr, "", "", lbl
@@ -1480,9 +1512,9 @@ def export_snapshots(
     if out_file is None:
         out_file = OUT_DIR / "snapshots_multi_v2.json"
     if camps is None:
-        camps = ["Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22"]
+        camps = ["Noble17", "Orc16", "Necro18", "Ancient16", "Goblin22", "Nomad20"]
     if mirror_camps is None:
-        mirror_camps = ["Noble18", "Nomad22"]
+        mirror_camps = ["Noble17", "Nomad20"]
 
     save_hashes_before = hash_saves()
     orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
@@ -1596,8 +1628,8 @@ def export_snapshots(
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
-    ap.add_argument("--camps", default="Noble18,Orc16,Necro20,Ancient16,Goblin22,Nomad22")
-    ap.add_argument("--mirror-camps", default="Noble18,Nomad22")
+    ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient16,Goblin22,Nomad20")
+    ap.add_argument("--mirror-camps", default="Noble17,Nomad20")
     ap.add_argument("--no-mirror", action="store_true")
     ap.add_argument("--merge-base", default="")
     ap.add_argument("--out", default="")

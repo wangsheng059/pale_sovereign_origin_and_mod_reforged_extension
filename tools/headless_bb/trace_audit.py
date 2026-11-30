@@ -118,7 +118,7 @@ def normalize_skill_bucket(sid: str, beh: str = "") -> str:
 
 
 def find_snap_for_kind(snaps: Dict[str, dict], kind: str, camp_hint: str = "") -> dict:
-    camps_try = [camp_hint] if camp_hint else ["Noble18", "Noble20", "Nomad22"]
+    camps_try = [camp_hint] if camp_hint else ["Noble17", "Noble18", "Noble20", "Nomad20", "Nomad22"]
     for ch in camps_try:
         prefix = f"{kind}_{ch}_s101"
         for k, v in snaps.items():
@@ -136,6 +136,19 @@ def parse_units_map(units_str: str) -> Dict[int, List[str]]:
         out[int(parts[0])] = parts
     return out
 
+
+MIRROR_NOBLE17_SLOT_CLS = {
+    0: "rf_footman_heavy", 1: "rf_footman_heavy", 2: "rf_footman_heavy", 3: "rf_footman_heavy",
+    4: "noble_footman",
+    5: "rf_billman_heavy", 6: "rf_billman_heavy", 7: "rf_billman_heavy",
+    8: "noble_billman",
+    9: "rf_arbalester_heavy", 10: "rf_arbalester_heavy", 11: "rf_arbalester_heavy",
+    12: "rf_man_at_arms",
+    13: "noble_greatsword",
+    14: "rf_marshal",
+    15: "knight",
+    16: "rf_squire",
+}
 
 MIRROR_NOBLE18_SLOT_CLS = {
     0: "rf_footman_heavy", 1: "rf_footman_heavy", 2: "rf_footman_heavy",
@@ -177,7 +190,11 @@ def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
     bb_cls: Dict[int, str] = {}
     first_units = parse_units_map(records[0]["units"]) if records else {}
     if is_mirror:
-        slot_tbl = MIRROR_NOBLE18_SLOT_CLS if snap.get("camp") == "Noble18" else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20" else {})
+        slot_tbl = (
+            MIRROR_NOBLE17_SLOT_CLS if snap.get("camp") == "Noble17"
+            else (MIRROR_NOBLE18_SLOT_CLS if snap.get("camp") == "Noble18"
+                  else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20" else {}))
+        )
         for bid, parts in first_units.items():
             sl = int(parts[2])
             if sl in slot_tbl:
@@ -620,7 +637,14 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
         if not records:
             continue
         kind = records[0]["kind"]
-        camp_hint = "Nomad22" if "nomad" in tf.name.lower() else ("Noble18" if any(k.startswith(f"{kind}_Noble18_") for k in snaps) else "Noble20")
+        if "nomad" in tf.name.lower():
+            camp_hint = "Nomad20" if any(k.startswith(f"{kind}_Nomad20_") for k in snaps) else "Nomad22"
+        elif any(k.startswith(f"{kind}_Noble17_") for k in snaps):
+            camp_hint = "Noble17"
+        elif any(k.startswith(f"{kind}_Noble18_") for k in snaps):
+            camp_hint = "Noble18"
+        else:
+            camp_hint = "Noble20"
         snap = find_snap_for_kind(snaps, kind, camp_hint=camp_hint)
         persistent_map = build_persistent_uid_map(snap, records)
         waited_ids: Set[int] = set()
@@ -676,22 +700,22 @@ def capture_traces():
     cmds = [
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_mirror_bench.py"),
-            "--tag", "tr_mirror_s101", "--camps", "Noble18", "--modes", "NEW",
+            "--tag", "tr_mirror_s101", "--camps", "Noble17", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_mirror_bench.py"),
-            "--tag", "tr_mirror_nomad_s101", "--camps", "Nomad22", "--modes", "NEW",
+            "--tag", "tr_mirror_nomad_s101", "--camps", "Nomad20", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
-            "--tag", "tr_champ_s101", "--save", "AI_7_Champion", "--camps", "Noble18", "--modes", "NEW",
+            "--tag", "tr_champ_s101", "--save", "AI_7_Champion", "--camps", "Noble17", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
-            "--tag", "tr_scourge_s101", "--save", "AI      _7            ", "--camps", "Noble18", "--modes", "NEW",
+            "--tag", "tr_scourge_s101", "--save", "AI      _7            ", "--camps", "Noble17", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
     ]
