@@ -1115,20 +1115,15 @@ foreach (_k, _v in {
         return null;
     },
 
-    // Gen 43: Round-1 Phase-1 Ranged-Bait Doctrine.
-    // When enemies won't proactively charge us (EnemyChargers < 3, EngagedBrothers == 0) AND enemy ranged firepower
-    // significantly exceeds ours (EnemyProjectileRanged >= 4.0 && EnemyProjectileRanged > PlayerRanged + 2.0),
-    // unshielded melee wait in Phase 1 (shieldbearers first step ~2 tiles forward then wait) so enemy shooters spend
-    // their Round-1 shots at max distance / onto shields before our melee charges together in Phase 2.
+    // Gen 43 + Gen 70 (P1v2): Round-1 Phase-1 Ranged-Bait Doctrine.
+    // Under G70R1ShieldBait, triggers whenever enemy ranged >= 2.0 and >= player ranged (outside FALLBACK_REAR),
+    // counting both Phase-1 and waited Phase-2 enemy shooters; Shieldbearers step 1-2 safe hexes into VIP arrow-screen
+    // lanes then Wait (raising Shieldwall in Phase 2), while unshielded melee Wait when enemy ranged >= 4.0 and not HoldLine.
     function isRangedBaitPhase1Active( _info, _actor )
     {
         if (_info == null || _actor == null || ::Time.getRound() != 1)
             return false;
-        if (_info.HoldLine || _info.IsCrushing || _info.EngagedBrothers > 0 || _info.StallBroken)
-            return false;
-        if (_info.EnemyMiasmaPriests > 0 || _info.EnemyChargers >= 3)
-            return false;
-        if (_info.EnemyProjectileRanged < 4.0 || _info.EnemyProjectileRanged <= _info.PlayerProjectileRanged + 2.0)
+        if (_info.IsCrushing || _info.EngagedBrothers > 0 || _info.StallBroken || _info.EnemyMiasmaPriests > 0)
             return false;
         if (_actor.getActionPoints() < 4 || !::Tactical.TurnSequenceBar.canEntityWait(_actor))
             return false;
@@ -1139,31 +1134,121 @@ foreach (_k, _v in {
             return false;
         if (this.findSameTurnStrikePlan(_actor, _info.Enemies) != null)
             return false;
+
+        if (this.FeatureSwitches.G70R1ShieldBait)
+        {
+            if (_info.OpeningPlan != null && _info.OpeningPlan.Mode == "FALLBACK_REAR")
+                return false;
+            if (_info.EnemyProjectileRanged < 2.0 || _info.EnemyProjectileRanged < _info.PlayerProjectileRanged)
+                return false;
+            local _t0 = ::Time.getExactTime();
+            local closeChg = this.countLocalUnengagedChargers(_actor, _info.Enemies, 6);
+            local tbG70 = this.inspectTurnBar(_actor, _info);
+            local unactedShooters = 0;
+            foreach (foe in tbG70.Phase1Enemies)
+            {
+                if (foe.isArmedWithRangedWeapon() && this.hasUsableRangedAmmo(foe, foe.getMainhandItem()))
+                    ++unactedShooters;
+            }
+            foreach (foe in tbG70.PreSlotWaitEnemies)
+            {
+                if (foe.isArmedWithRangedWeapon() && this.hasUsableRangedAmmo(foe, foe.getMainhandItem()))
+                    ++unactedShooters;
+            }
+            local activeRes = false;
+            if (!_info.HoldLine && closeChg < 3)
+            {
+                if (::BGP.hasShield(_actor))
+                    activeRes = (unactedShooters > 0 || _info.EnemyProjectileRanged >= 4.0);
+                else
+                    activeRes = (unactedShooters > 0 && _info.EnemyProjectileRanged >= 4.0);
+            }
+            else if (_info.HoldLine && closeChg < 2)
+            {
+                if (::BGP.hasShield(_actor))
+                    activeRes = (unactedShooters > 0 || _info.EnemyProjectileRanged >= 4.0);
+            }
+            this.addStepNetElapsed(_actor, _t0);
+            return activeRes;
+        }
+
+        if (_info.HoldLine || _info.EnemyChargers >= 3)
+            return false;
+        if (_info.EnemyProjectileRanged < 4.0 || _info.EnemyProjectileRanged <= _info.PlayerProjectileRanged + 2.0)
+            return false;
         local tb = this.inspectTurnBar(_actor, _info);
         return tb.Phase1Shooters > 0;
     },
 
-    // Controlled ~2-tile forward bait step for Shieldbearers in Round 1 Phase 1 (spending <= 4 AP, keeping >= 4 AP
-    // so after Waiting in Phase 1 they still advance 2 more tiles in Phase 2 with the full-speed melee wave).
+    // Controlled 1-2 tile forward bait step for Shieldbearers in Round 1 Phase 1 (spending <= 4 AP, keeping >= 4 AP
+    // so after Waiting in Phase 1 they can raise Shieldwall or advance with the melee wave in Phase 2).
     function findRangedBaitStepTile( _behavior, _actor, _info )
     {
         if (!::BGP.hasShield(_actor) || _actor.getCurrentProperties().IsRooted)
             return null;
+        local useG70 = this.FeatureSwitches.G70R1ShieldBait;
+        if (useG70 && this.isStepOverBudget65(_actor))
+            return null;
+        local _t0 = useG70 ? ::Time.getExactTime() : 0.0;
         local myTile = _actor.getTile();
         local ap = _actor.getActionPoints();
-        local maxMoveAP = ::Math.min(4, ap - 4);
-        if (maxMoveAP < 2)
-            return null;
-        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
         local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
-        if (curMetrics.MinMelee <= 4)
+        local minAllowCur = useG70 ? 4 : 5;
+        if (curMetrics.MinMelee < minAllowCur)
+        {
+            if (useG70) this.addStepNetElapsed(_actor, _t0);
             return null;
+        }
+        local maxSteps = (useG70 && (_info.HoldLine || curMetrics.MinMelee <= 4)) ? 1 : 2;
+        local maxMoveAP = ::Math.min(maxSteps == 1 ? 2 : 4, ap - 4);
+        if (maxMoveAP < 2)
+        {
+            if (useG70) this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+
+        local nearShTile = null;
+        local screenVips = [];
+        local minSafeMD = 3;
+        if (useG70)
+        {
+            local bestShD = 99;
+            local hasFastChg = false;
+            foreach (foe in _info.Enemies)
+            {
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local ft = foe.getTile();
+                local d = myTile.getDistanceTo(ft);
+                if (foe.isArmedWithRangedWeapon() && this.hasUsableRangedAmmo(foe, foe.getMainhandItem()))
+                {
+                    if (d < bestShD) { bestShD = d; nearShTile = ft; }
+                }
+                else if (d <= 7)
+                {
+                    local isWolf = false;
+                    try { isWolf = foe.ClassName.find("wolfrider") != null; } catch (e) {}
+                    if (isWolf || foe.getSkills().hasSkill("actives.charge"))
+                        hasFastChg = true;
+                }
+            }
+            if (hasFastChg)
+                minSafeMD = 4;
+            if (nearShTile != null)
+            {
+                foreach (bro in _info.Brothers)
+                {
+                    if (bro.getID() == _actor.getID()) continue;
+                    if (this.isCasterRole(bro) || this.isRangedRole(bro) || !::BGP.hasShield(bro))
+                        screenVips.push(bro);
+                }
+            }
+        }
 
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
-        local candidates = this.tilesInRange(myTile, 1, 2);
-        local bestTile = null;
-        local bestScore = 0.0;
+        local candidates = this.tilesInRange(myTile, 1, maxSteps);
+        local scoredCands = [];
 
         foreach (dest in candidates)
         {
@@ -1172,32 +1257,306 @@ foreach (_k, _v in {
             if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
             if (dest.Level < myTile.Level) continue;
             local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
-            if (dm.MinMelee <= 2) continue;
+            if (dm.MinMelee < minSafeMD) continue;
             if (dm.Avg >= curMetrics.Avg - 0.35 && dest.Level <= myTile.Level) continue;
             local uphill = this.isUphillMeleeTrap(dest, _actor, _info);
             if (uphill.IsTrap || uphill.PolearmTrap) continue;
 
-            if (!navigator.findPath(myTile, dest, settings, 0)) continue;
-            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
-            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > 2 || cost.ActionPointsRequired > maxMoveAP)
-                continue;
+            local estSteps = myTile.getDistanceTo(dest);
+            if (estSteps > maxSteps) continue;
+            local estAP = estSteps * 2 + ::Math.max(0, dest.Level - myTile.Level);
+            if (estAP > maxMoveAP) continue;
 
-            local exp = this.evaluateTileExposure(_actor, dest, _info);
-            local fwdGain = curMetrics.Avg - dm.Avg;
-            local sc = fwdGain * 14.0
-                + (cost.Tiles == 2 ? 8.0 : 2.0)
-                + (dest.Level - myTile.Level) * 24.0
-                + ::Math.min(2, exp.AdjShieldAllies) * 7.0
-                + ::Math.min(3, exp.NearAllies2) * 3.0
-                + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, "tank") * 0.45
-                - cost.ActionPointsRequired * 0.4;
-            if (sc > bestScore)
+            local adjSh = 0;
+            for (local dS = 0; dS < 6; ++dS)
             {
-                bestScore = sc;
-                bestTile = dest;
+                if (!dest.hasNextTile(dS)) continue;
+                local ntS = dest.getNextTile(dS);
+                if (ntS.IsOccupiedByActor && ::Math.abs(ntS.Level - dest.Level) <= 1)
+                {
+                    local occS = ntS.getEntity();
+                    if (occS != null && !::MSU.isNull(occS) && occS.getID() != _actor.getID() && occS.isAlive() && occS.isAlliedWith(_actor) && ::BGP.hasShield(occS))
+                        ++adjSh;
+                }
+            }
+            local fwdGain = curMetrics.Avg - dm.Avg;
+            local scrB = 0.0;
+            if (useG70 && nearShTile != null && screenVips.len() > 0)
+            {
+                local dtSh = dest.getDistanceTo(nearShTile);
+                foreach (vp in screenVips)
+                {
+                    local vpt = vp.getTile();
+                    if (dest.getDistanceTo(vpt) <= 3 && dtSh < vpt.getDistanceTo(nearShTile))
+                        scrB += this.isCasterRole(vp) ? 14.0 : 4.0;
+                }
+                if (scrB > 20.0) scrB = 20.0;
+            }
+            local sc = fwdGain * 14.0
+                + (estSteps == 2 ? 8.0 : 2.0)
+                + (dest.Level - myTile.Level) * 24.0
+                + ::Math.min(2, adjSh) * 7.0
+                + (useG70 ? scrB : (this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, "tank") * 0.45))
+                - estAP * 0.4;
+            if (sc > 0.0)
+                scoredCands.push({ Tile = dest, Score = sc });
+        }
+        local bestTile = null;
+        if (scoredCands.len() > 0)
+        {
+            scoredCands.sort(@(a, b) b.Score <=> a.Score);
+            local lim = ::Math.min(3, scoredCands.len());
+            for (local ci = 0; ci < lim; ++ci)
+            {
+                local candT = scoredCands[ci].Tile;
+                if (!navigator.findPath(myTile, candT, settings, 0)) continue;
+                local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+                if (cost.IsComplete && cost.End != null && cost.End.ID == candT.ID && cost.Tiles <= maxSteps && cost.ActionPointsRequired <= maxMoveAP)
+                {
+                    bestTile = candT;
+                    break;
+                }
             }
         }
+        if (useG70)
+            this.addStepNetElapsed(_actor, _t0);
         return bestTile;
+    },
+
+    // Gen 70 (P6v3): Flat-ground Round-1 squad-wide 2-tile retreat kite (pure melee confirmed, !HasUndiscovered, no enemy Necromancer).
+    function isFlatRetreatKiteR1Active( _info )
+    {
+        if (!this.FeatureSwitches.G70FlatRetreatKite || _info == null || ::Time.getRound() != 1)
+            return false;
+        if (_info.EngagedBrothers > 0 || _info.EnemyMiasmaPriests > 0 || _info.EnemyChargers >= 3)
+            return false;
+        if (_info.HeavyFogUnknown || this.hasBacklineBreach(_info) || _info.IsCrushing || _info.ActiveEnemies <= 0)
+            return false;
+        if (_info.OpeningPlan != null && _info.OpeningPlan.Mode != "NONE")
+            return false;
+        if (!_info.NoEnemyRanged || _info.HasUndiscovered)
+            return false;
+        if (_info.Brothers.len() < 3 || _info.FrontlineMinDist <= 2)
+            return false;
+
+        local eXSum = 0.0;
+        local eCnt = 0;
+        foreach (foe in _info.Enemies)
+        {
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            if (foe.getSkills().hasSkill("actives.raise_undead"))
+                return false;
+            eXSum += foe.getTile().SquareCoords.X.tofloat();
+            ++eCnt;
+        }
+        if (eCnt <= 0)
+            return false;
+
+        local bXSum = 0.0;
+        local minBX = 999;
+        local maxBX = -1;
+        foreach (bro in _info.Brothers)
+        {
+            local bx = bro.getTile().SquareCoords.X;
+            bXSum += bx.tofloat();
+            if (bx < minBX) minBX = bx;
+            if (bx > maxBX) maxBX = bx;
+        }
+        local avgEX = eXSum / eCnt.tofloat();
+        local avgBX = bXSum / _info.Brothers.len().tofloat();
+        local mapW = ::Tactical.getMapSize().X;
+        if (avgEX > avgBX)
+        {
+            if (minBX < 3) return false;
+        }
+        else
+        {
+            if (maxBX > mapW - 4) return false;
+        }
+        return true;
+    },
+
+    // Compute R1 flat-ground retreat step (or ShootFirst=true for ranged units with ap >= shootAP + 4).
+    // Mentor preserves Unleash(3) + FreeSummon(4) = 7 AP when both needed (1-tile retreat), else retreats 2 tiles keeping 4 AP Summon!
+    function findFlatRetreatKitePlan( _behavior, _actor, _info )
+    {
+        if (!this.FeatureSwitches.G70FlatRetreatKite || _actor == null || _info == null)
+            return null;
+        if (this.isStepOverBudget65(_actor))
+            return null;
+        if (_actor.getFaction() != ::Const.Faction.Player || _actor.getCurrentProperties().IsRooted)
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        if (!this.isFlatRetreatKiteR1Active(_info))
+            return null;
+
+        local _t0 = ::Time.getExactTime();
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFlags().has("undead") ? 999 : ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
+        local isCaster = this.isCasterRole(_actor);
+        local isRanged = this.isRangedRole(_actor);
+
+        // 1. Ranged unit with enough AP to shoot AND still retreat 2 tiles (`ap >= shootAP + 4`): yield so AttackBow shoots first!
+        if (isRanged && _actor.isArmedWithRangedWeapon())
+        {
+            local mainW = _actor.getMainhandItem();
+            local loadedOk = true;
+            if (mainW != null)
+            {
+                try { if ("isLoaded" in mainW && !mainW.isLoaded()) loadedOk = false; } catch (e) {}
+            }
+            if (loadedOk && mainW != null && this.hasUsableRangedAmmo(_actor, mainW))
+            {
+                local canShootThenRet = false;
+                foreach (sk in _actor.getSkills().m.Skills)
+                {
+                    if (!sk.isAttack() || !sk.isRanged() || sk.isHidden() || !sk.isUsable() || !sk.isAffordable())
+                        continue;
+                    if (ap < sk.getActionPointCost() + 4 || availFat < sk.getFatigueCost() + 8)
+                        continue;
+                    local minR = sk.getMinRange();
+                    local maxR = sk.getMaxRange();
+                    foreach (foe in _info.Enemies)
+                    {
+                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        if (foe.getFlags().has("ghost") || foe.ClassName == "ghost" || foe.ClassName == "rf_banshee") continue;
+                        local ft = foe.getTile();
+                        local dE = myTile.getDistanceTo(ft);
+                        if (dE < minR || dE > maxR + ::Math.max(0, myTile.Level - ft.Level)) continue;
+                        local okUse = false;
+                        try { okUse = sk.isUsableOn(ft, myTile); } catch (e2) { okUse = false; }
+                        if (okUse)
+                        {
+                            canShootThenRet = true;
+                            break;
+                        }
+                    }
+                    if (canShootThenRet) break;
+                }
+                if (canShootThenRet)
+                {
+                    this.addStepNetElapsed(_actor, _t0);
+                    return { ShootFirst = true, Tile = null };
+                }
+            }
+        }
+
+        // 2. Retreat step AP/Fatigue budget (Mentor strictly reserves Unleash + Free Summon AP)
+        local maxMoveAP = ::Math.min(4, ap);
+        local maxSteps = 2;
+        if (isCaster)
+        {
+            local needUnl = false;
+            try {
+                if (("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isChief(_actor))
+                {
+                    local unlSk = _actor.getSkills().getSkillByID("actives.unleash_companion");
+                    local pet = ::PaleSovereign.mainPet();
+                    needUnl = unlSk != null && !unlSk.isHidden() && unlSk.isUsable() && unlSk.isAffordable()
+                        && pet != null && ::Autopilot.conf("paleAutoChampion") && !::PaleSovereign.isDeployed(pet);
+                }
+            } catch (e3) {}
+            local totalFree = 0;
+            foreach (sid in ["actives.pale_summon_skeleton", "actives.pale_summon_zombie"])
+            {
+                local sSk = _actor.getSkills().getSkillByID(sid);
+                if (sSk != null && !sSk.isHidden())
+                {
+                    try { totalFree += ::Math.max(0, sSk.getFreeUses() - sSk.m.FreeUsed); } catch (e4) {}
+                }
+            }
+            local hasFreeSum = totalFree > 0;
+            local reqCastAP = (needUnl ? 3 : 0) + (hasFreeSum ? 4 : 0);
+            maxMoveAP = ::Math.min(4, ap - reqCastAP);
+            maxSteps = maxMoveAP >= 4 ? 2 : 1;
+            local fatRes = hasFreeSum ? 22 : 10;
+            availFat = ::Math.max(0, availFat - fatRes);
+        }
+
+        if (maxMoveAP < 2 || availFat < 4)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        local mapW = ::Tactical.getMapSize().X;
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local candidates = this.tilesInRange(myTile, 1, maxSteps);
+        local scoredCands = [];
+
+        foreach (dest in candidates)
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID || dest.IsBadTerrain) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            if (dest.Level < myTile.Level) continue;
+            local dx = dest.SquareCoords.X;
+            if (dx <= 0 || dx >= mapW - 1) continue;
+            local estSteps = myTile.getDistanceTo(dest);
+            if (estSteps > maxSteps) continue;
+
+            local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
+            local gainD = dm.Avg - curMetrics.Avg;
+            if (gainD < (maxSteps == 1 ? 0.65 : 0.85) || dm.Min < curMetrics.Min)
+                continue;
+
+            if (isCaster)
+            {
+                local emptyAdj = 0;
+                for (local d0 = 0; d0 < 6; ++d0)
+                {
+                    if (!dest.hasNextTile(d0)) continue;
+                    local nt0 = dest.getNextTile(d0);
+                    if (nt0.IsEmpty && ::Math.abs(nt0.Level - dest.Level) <= 1)
+                        ++emptyAdj;
+                }
+                if (emptyAdj < 2) continue;
+            }
+
+            local adjAl = 0;
+            for (local d1 = 0; d1 < 6; ++d1)
+            {
+                if (!dest.hasNextTile(d1)) continue;
+                local nt1 = dest.getNextTile(d1);
+                if (nt1.IsOccupiedByActor)
+                {
+                    local occ = nt1.getEntity();
+                    if (occ != null && !::MSU.isNull(occ) && occ.getID() != _actor.getID() && occ.isAlive() && occ.isAlliedWith(_actor))
+                        ++adjAl;
+                }
+            }
+            local estAP = estSteps * 2 + ::Math.max(0, dest.Level - myTile.Level);
+            local sc = gainD * 18.0
+                + (dest.Level - myTile.Level) * 16.0
+                + ::Math.min(2, adjAl) * 4.0
+                - ::Math.abs(dest.SquareCoords.Y - myTile.SquareCoords.Y) * 1.2
+                - estAP * 0.4;
+            if (sc > 0.0)
+                scoredCands.push({ Tile = dest, Score = sc });
+        }
+        local bestTile = null;
+        if (scoredCands.len() > 0)
+        {
+            scoredCands.sort(@(a, b) b.Score <=> a.Score);
+            local lim = ::Math.min(3, scoredCands.len());
+            for (local ci = 0; ci < lim; ++ci)
+            {
+                local candT = scoredCands[ci].Tile;
+                if (!navigator.findPath(myTile, candT, settings, 0)) continue;
+                local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+                if (cost.IsComplete && cost.End != null && cost.End.ID == candT.ID && cost.Tiles <= maxSteps && cost.ActionPointsRequired <= maxMoveAP)
+                {
+                    bestTile = candT;
+                    break;
+                }
+            }
+        }
+        this.addStepNetElapsed(_actor, _t0);
+        return bestTile != null ? { ShootFirst = false, Tile = bestTile } : null;
     },
 
     // Proactive terrain repositioning when holding/waiting (climb high ground within 1-2 tiles, leave Swamp/bad terrain,

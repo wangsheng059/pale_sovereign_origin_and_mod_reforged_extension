@@ -122,9 +122,16 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g65_asym_tau": 16.0,
     "g65_asym_move_pos": 3.5,
     "g65_asym_move_neg": 5.8,
+    # Gen 70 Promoted Switches (P1v2 + P2v5 + P5v2 + P6v3; P3 & P4 remain 0.0)
+    "g70_r1_shield_bait_screen": 1.0,
+    "g70_ranged_move_then_shoot": 3.0,
+    "g70_mentor_grandmaster_aura_push": 0.0,
+    "g70_first_strike_vs_counter_ev": 0.0,
+    "g70_reach2_safe_pre_surround": 1.0,
+    "g70_flat_retreat_kite": 3.0,
 }
 
-POLICY_SCHEMA_VERSION = "gen65.v1"
+POLICY_SCHEMA_VERSION = "gen70.v1"
 
 # Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
@@ -166,12 +173,19 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     "g65_dual_target_rollout": 0.0,
     "g65_asym_risk_score": 0.0,
     "g65_elite_volley_focus": 0.0,
+    "g70_r1_shield_bait_screen": 0.0,
+    "g70_ranged_move_then_shoot": 0.0,
+    "g70_mentor_grandmaster_aura_push": 0.0,
+    "g70_first_strike_vs_counter_ev": 0.0,
+    "g70_reach2_safe_pre_surround": 0.0,
+    "g70_flat_retreat_kite": 0.0,
 }
 
 _GEN_FORBIDDEN_PREFIXES = {
-    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_"),
-    "gen63": ("g64_", "g65_"),
-    "gen64": ("g65_",),
+    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_"),
+    "gen63": ("g64_", "g65_", "g70_"),
+    "gen64": ("g65_", "g70_"),
+    "gen65": ("g70_",),
 }
 
 

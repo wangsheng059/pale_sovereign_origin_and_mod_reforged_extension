@@ -61,7 +61,7 @@ page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout", true, "启用多�
 // Tactical ranged assessment, hold-line gating, and shieldbearer vanguard helpers for Autopilot.
 local F = A.Frontline <- {
     State = null,
-    // Gen 65 feature switches & continuous risk parameters (synced 1:1 with locked `best_crown_params.json`)
+    // Gen 65 + Gen 70 feature switches & continuous risk parameters (synced 1:1 with locked `best_crown_params.json`)
     FeatureSwitches = {
         FoWParticles = false,
         FoWLocalRollout = false,
@@ -71,7 +71,11 @@ local F = A.Frontline <- {
         EliteVolleyFocus = true,
         AsymTau = 16.0,
         AsymMovePos = 3.5,
-        AsymMoveNeg = 5.8
+        AsymMoveNeg = 5.8,
+        G70R1ShieldBait = true,
+        G70RangedMoveThenShoot = true,
+        G70Reach2PreSurround = true,
+        G70FlatRetreatKite = true
     },
     Perf = {
         StepKey = "",
@@ -82,6 +86,10 @@ local F = A.Frontline <- {
         RolloutCalls = 0,
         DualTriggers = 0,
         SlotMatches = 0,
+        G70P1Triggers = 0,
+        G70P2Triggers = 0,
+        G70P5Triggers = 0,
+        G70P6Triggers = 0,
         StepSamplesMs = [],
         SlotSamplesMs = [],
         WholeStepSamplesMs = []
@@ -101,6 +109,10 @@ local F = A.Frontline <- {
         this.Perf.RolloutCalls = 0;
         this.Perf.DualTriggers = 0;
         this.Perf.SlotMatches = 0;
+        this.Perf.G70P1Triggers = 0;
+        this.Perf.G70P2Triggers = 0;
+        this.Perf.G70P5Triggers = 0;
+        this.Perf.G70P6Triggers = 0;
         this.Perf.StepSamplesMs = [];
         this.Perf.SlotSamplesMs = [];
         this.Perf.WholeStepSamplesMs = [];
@@ -155,6 +167,28 @@ local F = A.Frontline <- {
         if (_x <= -4.5) return -1.0;
         local e2x = ::Math.exp(2.0 * _x);
         return (e2x - 1.0) / (e2x + 1.0);
+    },
+
+    // Pure O(1) 1-tile adjacent movement AP & Fatigue estimate (avoids navigator.findPath during candidate filtering).
+    function stepMoveCostO1( _actor, _fromTile, _toTile )
+    {
+        local cp = _actor.getCurrentProperties();
+        local apCosts = null;
+        local fatCosts = null;
+        try { apCosts = _actor.getActionPointCosts(); } catch (e) {}
+        try { fatCosts = _actor.getFatigueCosts(); } catch (e) {}
+        local lvlAP = 1, lvlFat = 4;
+        try { lvlAP = _actor.getLevelActionPointCost(); } catch (e) {}
+        try { lvlFat = _actor.getLevelFatigueCost(); } catch (e) {}
+        local mvAdd = 0, mvMult = 1.0, mvFatAdd = 0, mvFatMult = 1.0;
+        try { mvAdd = cp.MovementAPCostAdditional; mvMult = cp.MovementAPCostMult; } catch (e) {}
+        try { mvFatAdd = cp.MovementFatigueCostAdditional; mvFatMult = cp.MovementFatigueCostMult; } catch (e) {}
+        local rawAP = (apCosts != null && _toTile.Type < apCosts.len()) ? apCosts[_toTile.Type] : 2;
+        local rawFat = (fatCosts != null && _toTile.Type < fatCosts.len()) ? fatCosts[_toTile.Type] : 4;
+        local dLvl = ::Math.max(0, _toTile.Level - _fromTile.Level);
+        local sAP = ::Math.max(1, ::Math.floor((rawAP + mvAdd) * mvMult).tointeger()) + dLvl * lvlAP;
+        local sFat = ::Math.max(0, ::Math.floor((rawFat + mvFatAdd) * mvFatMult).tointeger()) + dLvl * lvlFat;
+        return { AP = sAP, Fat = sFat };
     },
 
     function resetState()

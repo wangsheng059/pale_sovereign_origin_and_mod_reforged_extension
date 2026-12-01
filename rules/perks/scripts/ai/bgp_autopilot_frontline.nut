@@ -14,6 +14,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         OpeningMovedRound = -1,
         OpeningSettled = false,
         RangedBaitSteppedRound = -1,
+        FlatRetreatDoneRound = -1,
+        RangedPreStepRound = -1,
+        Reach2PreStepRound = -1,
         CohesiveMovedRound = -1,
         UphillBaitRound = -1,
         KitedRound = -1,
@@ -147,9 +150,15 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local canWait = F.canMeaningfullyWait(_entity);
         local tacticalWait = canWait ? F.evaluateTacticalWait(_entity, info, agent) : null;
 
-        // 0a. Gen 43 R1 Ranged-Bait Doctrine: when enemy ranged firepower clearly outweighs ours and enemies won't charge,
-        // wait in Phase 1 (shieldbearers first step ~2 tiles forward then wait) so enemy shooters fire at long range / shields
-        // before our melee wave charges together at full speed in Phase 2!
+        // 0a. Gen 43 + Gen 70 (P1v2) R1 Ranged-Bait Doctrine: when enemy ranged firepower outweighs/matches ours and enemies won't charge,
+        // wait in Phase 1 (shieldbearers first step 1-2 safe tiles forward into VIP arrow-screen lanes then wait) so enemy shooters
+        // fire at long range / shields before our melee wave engages in Phase 2!
+        if (F.FeatureSwitches.G70R1ShieldBait && !inZoC && canWait && ::Time.getRound() == 1
+            && this.m.RangedBaitSteppedRound == 1)
+        {
+            this.m.Mode = "wait";
+            return 565.0;
+        }
         if (!inZoC && !isRanged && !isCaster && canWait && ::Time.getRound() == 1
             && F.isRangedBaitPhase1Active(info, _entity))
         {
@@ -220,6 +229,30 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     return allowPreWaitRngPerch ? 640.0 : 545.0;
                 }
             }
+        }
+
+        // 0b-flat. Gen 70 (P6v3) Flat-ground R1 squad-wide 2-tile retreat kite (pure melee confirmed, !HasUndiscovered, no Necromancer):
+        // ranged units with ap >= shootAP + 4 shoot first then retreat 2 tiles; Mentor retreats keeping Unleash+Summon (or Free Summon) AP!
+        if (F.FeatureSwitches.G70FlatRetreatKite && !inZoC && !_entity.getCurrentProperties().IsRooted
+            && ::Time.getRound() == 1 && this.m.FlatRetreatDoneRound != 1
+            && this.m.BlockedRound != 1 && this.m.MovedTileID == -1
+            && !_entity.getSkills().hasSkill("effects.shieldwall")
+            && !_entity.getSkills().hasSkill("effects.spearwall")
+            && F.isFlatRetreatKiteR1Active(info))
+        {
+            local flatPlan = F.findFlatRetreatKitePlan(this, _entity, info);
+            if (flatPlan != null)
+            {
+                if (flatPlan.ShootFirst)
+                    return ::Const.AI.Behavior.Score.Zero;
+                if (flatPlan.Tile != null && flatPlan.Tile.ID != myTile.ID)
+                {
+                    this.m.Mode = "flat_retreat_kite";
+                    this.m.TargetTile = flatPlan.Tile;
+                    return isCaster ? 4850.0 : 580.0;
+                }
+            }
+            this.m.FlatRetreatDoneRound = 1;
         }
 
         // 1. Hold-line phase-1 Wait: hold formation when enemy has no or weaker ranged firepower.
@@ -595,6 +628,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
+        // 2f. Gen 70 (P2v5): Pure O(1) zero-shot-loss safe 1-tile step before shooting for ranged units
+        // (climb hill +10%, clear cover +18%, outer-range close, or thrower d=4->3 sweet spot), scored strictly above AttackBow (~100-450).
+        if (F.FeatureSwitches.G70RangedMoveThenShoot && isRanged && !isCaster && !inZoC
+            && !_entity.getCurrentProperties().IsRooted
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.RangedPreStepRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local rPreTile = F.findRangedMoveThenShootTile(this, _entity, info);
+            if (rPreTile != null && rPreTile.ID != myTile.ID)
+            {
+                this.m.Mode = "ranged_pre_step";
+                this.m.TargetTile = rPreTile;
+                return 610.0;
+            }
+        }
+
         // 3. Shieldbearer urgent Mentor/backline peel intercept ONLY (routine frontline engagement uses Vanilla+Reforged `ai_engage_melee`!).
         local interceptPlan = null;
         if (isShield && !inZoC && !_entity.getCurrentProperties().IsRooted
@@ -745,9 +795,18 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 }
                 else if (zone == 0)
                 {
+                    // Gen 70 (P1v2): Shieldbearer who stepped forward as R1 arrow-bait raises Shieldwall in Phase 2 to absorb ranged volleys!
+                    if (F.FeatureSwitches.G70R1ShieldBait && ::Time.getRound() == 1
+                        && this.m.RangedBaitSteppedRound == 1 && _entity.isWaitActionSpent()
+                        && availFatSW >= sw.getFatigueCost() + 18
+                        && info.EnemyProjectileRanged >= 2.5
+                        && (info.HoldLine || info.EnemyProjectileRanged >= 4.0 || _entity.getActionPoints() <= 5))
+                    {
+                        needSW = true;
+                    }
                     // Pre-contact Shieldwall ONLY when meaningful incoming damage is actually expected on THIS shieldbearer
                     // (and never let 8-AP heavy Orc bruisers spam 0-ZoC Shieldwall on approach!).
-                    if (!isHeavyShieldBruiser)
+                    else if (!isHeavyShieldBruiser)
                     {
                         local preContactTrigger = (info.HoldLine && meleeWithin2 >= 2)
                             || (::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && (justIntercepted || _entity.getActionPoints() <= 5));
@@ -936,6 +995,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.ReapAimTile = reapPlan.AimTile;
                 this.m.Skill = reapPlan.Skill;
                 return reapPlan.Score;
+            }
+        }
+
+        // 4e. Gen 70 (P5v2): Pure O(1) one-shot-safe 1-tile pre-surround step for 2-tile polearms when net hitchance strictly increases.
+        // Scored at 630.0 (strictly above AttackDefault ~150-550, strictly below emergency Rotate/Net/Kite/Shieldwall ~820+).
+        if (F.FeatureSwitches.G70Reach2PreSurround && !isShield && !isRanged && !isCaster && !inZoC
+            && _entity.getIdealRange() >= 2 && !_entity.getCurrentProperties().IsRooted
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.Reach2PreStepRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local r2PreTile = F.findReach2PreSurroundTile(this, _entity, info);
+            if (r2PreTile != null && r2PreTile.ID != myTile.ID)
+            {
+                this.m.Mode = "reach2_pre_surround";
+                this.m.TargetTile = r2PreTile;
+                return 630.0;
             }
         }
 
@@ -1364,7 +1440,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "ranged_bait_step" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2" || this.m.Mode == "safe_approach")
+        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "ranged_bait_step" || this.m.Mode == "flat_retreat_kite" || this.m.Mode == "ranged_pre_step" || this.m.Mode == "reach2_pre_surround" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2" || this.m.Mode == "safe_approach")
         {
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
@@ -1440,6 +1516,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     else if (this.m.Mode == "ranged_bait_step")
                     {
                         this.m.RangedBaitSteppedRound = ::Time.getRound();
+                        ++::BGP.Autopilot.Frontline.Perf.G70P1Triggers;
+                    }
+                    else if (this.m.Mode == "flat_retreat_kite")
+                    {
+                        this.m.FlatRetreatDoneRound = ::Time.getRound();
+                        this.m.OpeningMovedRound = ::Time.getRound();
+                        ++::BGP.Autopilot.Frontline.Perf.G70P6Triggers;
+                    }
+                    else if (this.m.Mode == "ranged_pre_step")
+                    {
+                        this.m.RangedPreStepRound = ::Time.getRound();
+                        ++::BGP.Autopilot.Frontline.Perf.G70P2Triggers;
+                    }
+                    else if (this.m.Mode == "reach2_pre_surround")
+                    {
+                        this.m.Reach2PreStepRound = ::Time.getRound();
+                        ++::BGP.Autopilot.Frontline.Perf.G70P5Triggers;
                     }
                     this.m.Mode = null;
                     this.m.TargetTile = null;

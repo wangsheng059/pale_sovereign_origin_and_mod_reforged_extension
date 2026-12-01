@@ -1131,6 +1131,10 @@ class NecroMentorMixin:
 
         # Execute winning Necro/Scourge/Champion action!
         if best_act is not None and best_score > 1.5:
+            # Gen 70 (P3): Pre-first-spell safe forward push to maximize 4-tile Grandmaster pulse coverage
+            if self.p.get("g70_mentor_grandmaster_aura_push", 0.0) >= 0.5:
+                if self._try_pre_spell_grandmaster_push(b, actor, best_act, active_enemies, my_zoc, any_crisis):
+                    return True
             kind, sk_use, tgt_tile, tgt_ent = best_act
             if b.trace_actions and b.round <= 4 and kind != "weaken":
                 b.record_trace(actor, "skill", sk_use.id, tgt_tile)
@@ -1282,6 +1286,348 @@ class NecroMentorMixin:
                     b.move_actor_along_path(actor, best_t, int(best_ap[best_t]), int(best_fat[best_t]), int(best_steps[best_t]))
                     return True
 
+        # Gen 70 (P3): Post-cast safe Grandmaster aura centroid follow-up (even at min_ed == 4..5!)
+        if (
+            self.p.get("g70_mentor_grandmaster_aura_push", 0.0) >= 0.5
+            and my_zoc == 0
+            and not actor.is_rooted
+            and actor.tiles_moved_this_turn == 0
+            and actor.ap >= 2
+        ):
+            if self._try_post_spell_grandmaster_repos(b, actor, active_enemies, any_crisis):
+                return True
+
+        return False
+
+    def _score_grandmaster_aura_tile(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        tile_idx: int,
+        friendly_undead: List[ActorState],
+    ) -> Tuple[int, float]:
+        """Pure O(1)-per-unit count and weighted value of friendly undead within 4-tile Grandmaster pulse."""
+        cnt = 0
+        w_sum = 0.0
+        for u in friendly_undead:
+            if b.tile_dist(tile_idx, u.tile) <= 4:
+                cnt += 1
+                w = 1.0
+                if u.faction == 1 or u.is_lich:
+                    w += 0.55
+                if u.hp_pct < 0.88:
+                    w += 0.65
+                if b.zoc_count_at(u.tile, actor.side) > 0:
+                    w += 0.40
+                w_sum += w
+        return cnt, w_sum
+
+    def _is_safe_grandmaster_push_tile(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        dest: int,
+        vis_e: List[ActorState],
+        live_shooters: List[ActorState],
+        e_proj_live: float,
+        all_front_allies: List[ActorState],
+    ) -> bool:
+        """Pure O(1) hard safety check for Mentor/Necromancer Grandmaster forward push."""
+        if b.zoc_count_at(dest, actor.side) > 0 or b.bad_terrain[dest] or b.hazard_turns[dest] > 0:
+            return False
+        min_any_m = 99
+        min_uneng_m = 99
+        nearest_m_tile = -1
+        d2_pinned_foes: List[ActorState] = []
+        d3_uneng_foes: List[ActorState] = []
+        for e in vis_e:
+            d_e = b.tile_dist(dest, e.tile)
+            if "actives.horror" in e.skills or "actives.miasma" in e.skills:
+                if d_e <= 5 and b.zoc_count_at(e.tile, e.side) == 0:
+                    return False
+            if e.is_armed_ranged:
+                if e.main is not None and e.main.is_firearm and d_e <= 4 and b.zoc_count_at(e.tile, e.side) == 0:
+                    return False
+                continue
+            if e.is_stunned:
+                continue
+            if d_e < min_any_m:
+                min_any_m = d_e
+                nearest_m_tile = e.tile
+            e_pinned = b.zoc_count_at(e.tile, e.side) > 0 and "actives.footwork" not in e.skills
+            if d_e <= 2:
+                if not e_pinned or e.ideal_range >= 2 or "actives.charge" in e.skills or "actives.footwork" in e.skills:
+                    return False
+                d2_pinned_foes.append(e)
+            if not e_pinned or e.ideal_range >= 2:
+                if d_e < min_uneng_m:
+                    min_uneng_m = d_e
+                if "actives.charge" in e.skills and not e_pinned and d_e <= 4:
+                    return False
+                if e.ideal_range >= 2 and not e_pinned and d_e <= 3:
+                    return False
+                if d_e == 3 and not e_pinned:
+                    d3_uneng_foes.append(e)
+        if min_uneng_m <= 2 or min_any_m <= 1:
+            return False
+        # Verify every dist==2 pinned foe has a healthy allied wall on a common neighbor between `dest` and `e`
+        if d2_pinned_foes:
+            p3_m_chk = self.p.get("g70_mentor_grandmaster_aura_push", 0.0)
+            if 2.5 <= p3_m_chk < 3.5:
+                return False
+            if actor.hp_pct < 0.78:
+                return False
+            for pe in d2_pinned_foes:
+                walled = any(
+                    b.neighbors[dest, d0] >= 0
+                    and b.tile_dist(b.neighbors[dest, d0], pe.tile) == 1
+                    and b.occ_actor[b.neighbors[dest, d0]] >= 0
+                    and b.actors[b.occ_actor[b.neighbors[dest, d0]]].side == actor.side
+                    and b.actors[b.occ_actor[b.neighbors[dest, d0]]].hp_pct >= 0.45
+                    for d0 in range(6)
+                )
+                if not walled:
+                    return False
+        # Verify any unengaged 1-tile melee enemy at dist==3 is walled off by >= 2 allied blockers closer to it
+        if d3_uneng_foes:
+            for ue in d3_uneng_foes:
+                wall_u = sum(
+                    1 for al in all_front_allies
+                    if al.hp_pct >= 0.40 and b.tile_dist(dest, al.tile) <= 2 and b.tile_dist(al.tile, ue.tile) < 3
+                )
+                if wall_u < 2:
+                    return False
+        # Must remain screened behind at least 1 allied melee/undead relative to nearest melee threat
+        if nearest_m_tile >= 0 and all_front_allies:
+            screen_cnt = sum(1 for al in all_front_allies if b.tile_dist(al.tile, nearest_m_tile) < min_any_m)
+            if screen_cnt < 1:
+                return False
+        # Ranged safety guard against unpinned enemy shooters
+        if live_shooters:
+            cur_arch = min(b.tile_dist(actor.tile, es.tile) for es in live_shooters)
+            new_arch = min(b.tile_dist(dest, es.tile) for es in live_shooters)
+            has_cov = any(self._has_ranged_cover_against(b, dest, actor, es.tile) for es in live_shooters[:3])
+            if new_arch <= 5:
+                return False
+            if e_proj_live >= 4.0 and new_arch < cur_arch and (new_arch <= 7 or not has_cov):
+                return False
+            if e_proj_live >= 2.0 and new_arch <= 6 and not has_cov:
+                return False
+        return True
+
+    def _try_pre_spell_grandmaster_push(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        best_act: tuple,
+        active_enemies: List[ActorState],
+        my_zoc: int,
+        any_crisis: bool,
+    ) -> bool:
+        """Gen 70 (P3): Step 1-2 safe tiles before first Necro spell to maximize 4-tile Grandmaster pulse."""
+        if (
+            actor.side != 0
+            or "perk.bgp_necro_grandmaster" not in actor.perks
+            or b.grandmaster_pulsed_round.get(actor.uid) == b.round
+            or my_zoc > 0
+            or any_crisis
+            or actor.is_rooted
+            or actor.tiles_moved_this_turn > 0
+            or actor.hp_pct < 0.74
+            or actor.goblin_poison_turns > 0
+            or "effects.goblin_poison" in actor.effects
+        ):
+            return False
+
+        p3_mode = self.p.get("g70_mentor_grandmaster_aura_push", 0.0)
+        if p3_mode >= 3.5 and b.round < 4:
+            return False
+        vis_e = [e for e in active_enemies if b.is_visible_to_player(e)]
+        if not vis_e:
+            return False
+        live_shooters = [
+            e for e in vis_e
+            if e.is_armed_ranged and b.has_usable_ammo(e) and not e.is_stunned and b.zoc_count_at(e.tile, e.side) == 0
+        ]
+        e_proj_live = len(live_shooters) * 2.0
+        fl_st = self._assess_frontline_state(b)
+        engaged_bros = fl_st["engaged_bros"]
+        low_ranged_or_midlate = (
+            e_proj_live < 3.0
+            or (b.round >= 4 and engaged_bros >= 2 and e_proj_live < 6.0)
+            or (len(vis_e) <= 4 and e_proj_live < 4.0)
+        )
+        if not low_ranged_or_midlate:
+            return False
+
+        friendly_undead = [
+            u for u in b.actors
+            if u.alive and u.side == actor.side and u.uid != actor.uid and "undead" in u.flags
+        ]
+        if len(friendly_undead) < 3:
+            return False
+        cur_cnt, cur_w = self._score_grandmaster_aura_tile(b, actor, actor.tile, friendly_undead)
+        if cur_cnt >= len(friendly_undead) - 1:
+            return False
+
+        kind, sk_use, tgt_tile, _ = best_act
+        req_ap = sk_use.ap
+        req_fat = sk_use.fat
+        # Preserve critical multi-spell combos (Scourge Curse+CE, Champion R2-3 Lich Possess+Infuse, and P3v2 second-spell AP!)
+        if kind == "curse":
+            ce_sk = actor.skills.get("actives.bgp_corpse_explosion")
+            if ce_sk is not None and actor.ap >= sk_use.ap + ce_sk.ap:
+                req_ap = sk_use.ap + ce_sk.ap
+                req_fat = sk_use.fat + ce_sk.fat
+        elif b.round <= 3 and b.lich_uid >= 0 and b.actors[b.lich_uid].alive:
+            lich_u = b.actors[b.lich_uid]
+            need_p = lich_u.possessed_turns == 0 and "actives.possess_undead" in actor.skills
+            need_i = lich_u.infusion_turns == 0 and "actives.bgp_necro_infusion" in actor.skills
+            if need_p and need_i and actor.ap >= 6:
+                req_ap = max(req_ap, 6)
+                req_fat = max(req_fat, 30)
+        if 1.5 <= p3_mode < 3.5:
+            # P3v2: cap pre-spell push to 1 tile (2 AP) and reserve >= 6 AP whenever multiple casts (Raise/Infuse/Possess) are available
+            if actor.ap >= 8 and (len(b.get_usable_corpse_tiles()) >= 1 or b.round <= 5):
+                req_ap = max(req_ap, 6)
+            max_step_ap = min(2, actor.ap - req_ap)
+        else:
+            max_step_ap = min(4, actor.ap - req_ap)
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        fat_budget = avail_fat - req_fat
+        if max_step_ap < 2 or fat_budget < 4:
+            return False
+
+        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+            actor.tile, actor.side, max_step_ap, fat_budget,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+        )
+        all_front_allies = [
+            u for u in b.actors
+            if u.alive and u.side == actor.side and u.uid != actor.uid and not u.is_armed_ranged and "isChief" not in u.flags
+        ]
+        max_cast_r = max(7, sk_use.max_r) if kind == "curse" else (
+            max(6, sk_use.max_r) if kind == "ce" else (
+                max(8, sk_use.max_r) if kind in ("possess", "infuse") else (
+                    max(5, sk_use.max_r) if kind in ("reforge", "weaken") else (
+                        max(9, sk_use.max_r) if kind == "raise" else 1
+                    )
+                )
+            )
+        )
+
+        best_dest = -1
+        best_sc = 0.0
+        for t in range(b.n_tiles):
+            st = int(best_steps[t])
+            ap_c = int(best_ap[t])
+            if t == actor.tile or st <= 0 or st > 2 or ap_c > max_step_ap:
+                continue
+            if kind == "summon":
+                has_empty_adj = any(
+                    b.neighbors[t, d0] >= 0 and b.occ_actor[b.neighbors[t, d0]] < 0
+                    and b.static_blocked[b.neighbors[t, d0]] == 0 and b.hazard_turns[b.neighbors[t, d0]] == 0
+                    and abs(int(b.levels[b.neighbors[t, d0]]) - int(b.levels[t])) <= 1
+                    for d0 in range(6)
+                )
+                if not has_empty_adj:
+                    continue
+            elif tgt_tile >= 0 and b.tile_dist(t, tgt_tile) > max_cast_r:
+                continue
+            if not self._is_safe_grandmaster_push_tile(b, actor, t, vis_e, live_shooters, e_proj_live, all_front_allies):
+                continue
+            new_cnt, new_w = self._score_grandmaster_aura_tile(b, actor, t, friendly_undead)
+            d_cnt = new_cnt - cur_cnt
+            d_w = new_w - cur_w
+            if not ((d_cnt >= 2 and new_cnt >= 3) or (d_cnt >= 1 and d_w >= 1.85 and new_cnt >= 3)):
+                continue
+            adj_al = sum(
+                1 for d0 in range(6)
+                if b.neighbors[t, d0] >= 0 and b.occ_actor[b.neighbors[t, d0]] >= 0
+                and b.actors[b.occ_actor[b.neighbors[t, d0]]].side == actor.side
+                and b.actors[b.occ_actor[b.neighbors[t, d0]]].uid != actor.uid
+            )
+            sc = d_w * 12.0 + d_cnt * 8.0 + int(b.levels[t]) * 2.5 + min(3, adj_al) * 2.0 - ap_c * 0.8
+            if sc > best_sc:
+                best_sc = sc
+                best_dest = t
+
+        if best_dest >= 0:
+            b.move_actor_along_path(actor, best_dest, int(best_ap[best_dest]), int(best_fat[best_dest]), int(best_steps[best_dest]))
+            return True
+        return False
+
+    def _try_post_spell_grandmaster_repos(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        active_enemies: List[ActorState],
+        any_crisis: bool,
+    ) -> bool:
+        """Gen 70 (P3): Post-cast safe follow-up toward undead cluster when next-round 4-tile coverage is lagging."""
+        if (
+            actor.side != 0
+            or "perk.bgp_necro_grandmaster" not in actor.perks
+            or any_crisis
+            or actor.hp_pct < 0.74
+            or actor.goblin_poison_turns > 0
+            or "effects.goblin_poison" in actor.effects
+        ):
+            return False
+        vis_e = [e for e in active_enemies if b.is_visible_to_player(e)]
+        if not vis_e:
+            return False
+        live_shooters = [
+            e for e in vis_e
+            if e.is_armed_ranged and b.has_usable_ammo(e) and not e.is_stunned and b.zoc_count_at(e.tile, e.side) == 0
+        ]
+        e_proj_live = len(live_shooters) * 2.0
+        fl_st = self._assess_frontline_state(b)
+        if not (e_proj_live < 3.0 or (b.round >= 4 and fl_st["engaged_bros"] >= 2 and e_proj_live < 6.0) or (len(vis_e) <= 4 and e_proj_live < 4.0)):
+            return False
+        friendly_undead = [
+            u for u in b.actors
+            if u.alive and u.side == actor.side and u.uid != actor.uid and "undead" in u.flags
+        ]
+        if len(friendly_undead) < 3:
+            return False
+        cur_cnt, cur_w = self._score_grandmaster_aura_tile(b, actor, actor.tile, friendly_undead)
+        if cur_cnt >= len(friendly_undead) - 1:
+            return False
+
+        max_step_ap = min(4, actor.ap)
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat - 4)
+        if max_step_ap < 2 or avail_fat < 4:
+            return False
+        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+            actor.tile, actor.side, max_step_ap, avail_fat,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+        )
+        all_front_allies = [
+            u for u in b.actors
+            if u.alive and u.side == actor.side and u.uid != actor.uid and not u.is_armed_ranged and "isChief" not in u.flags
+        ]
+        best_dest = -1
+        best_sc = 0.0
+        for t in range(b.n_tiles):
+            st = int(best_steps[t])
+            ap_c = int(best_ap[t])
+            if t == actor.tile or st <= 0 or st > 2 or ap_c > max_step_ap:
+                continue
+            if not self._is_safe_grandmaster_push_tile(b, actor, t, vis_e, live_shooters, e_proj_live, all_front_allies):
+                continue
+            new_cnt, new_w = self._score_grandmaster_aura_tile(b, actor, t, friendly_undead)
+            if new_cnt - cur_cnt < 2 or new_cnt < 3:
+                continue
+            sc = (new_w - cur_w) * 12.0 + (new_cnt - cur_cnt) * 8.0 + int(b.levels[t]) * 2.5 - ap_c * 0.8
+            if sc > best_sc:
+                best_sc = sc
+                best_dest = t
+        if best_dest >= 0:
+            b.move_actor_along_path(actor, best_dest, int(best_ap[best_dest]), int(best_fat[best_dest]), int(best_steps[best_dest]))
+            return True
         return False
 
     def _compute_frontline_threat_hotspot(self, b: HeadlessBattle, origin_tile: int, enemies: List[ActorState]) -> Tuple[int, float]:

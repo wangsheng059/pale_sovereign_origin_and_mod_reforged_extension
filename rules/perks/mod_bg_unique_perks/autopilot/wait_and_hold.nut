@@ -1010,6 +1010,9 @@ foreach (_k, _v in {
             return null;
         if (this.hasBacklineBreach(_info) || this.shouldWoundedRetreat(_actor, _info))
             return null;
+        // Gen 70 (P6v3): Yield R1 tactical Wait while flat-ground retreat kite is active (matches Python execution order).
+        if (this.FeatureSwitches.G70FlatRetreatKite && ::Time.getRound() == 1 && this.isFlatRetreatKiteR1Active(_info))
+            return null;
         // Never wait when already holding Shieldwall/Spearwall/Indomitable active, or when `perk.rf_exploit_opening` has a live counter-window!
         if (_actor.getSkills().hasSkill("effects.shieldwall") || _actor.getSkills().hasSkill("effects.spearwall")
             || _actor.getSkills().hasSkill("effects.indomitable"))

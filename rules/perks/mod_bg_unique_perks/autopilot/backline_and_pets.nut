@@ -1086,5 +1086,415 @@ foreach (_k, _v in {
             finalScore = 460.0;
 
         return { Score = finalScore, Tile = bestTile };
+    },
+
+    // Gen 70 (P2v5): Pure O(1) zero-shot-loss safe 1-tile step before shooting for ranged units
+    // (hill climb +10%, cover clear +18%, outer-range close, and throwing d=4->3 sweet-spot entry).
+    // Strictly zero getHitchance / getExpectedDamage calls and zero getHostilesNum()!
+    function findRangedMoveThenShootTile( _behavior, _actor, _info )
+    {
+        if (!this.FeatureSwitches.G70RangedMoveThenShoot || _actor == null || _info == null)
+            return null;
+        if (this.isStepOverBudget65(_actor))
+            return null;
+        if (_actor.getFaction() != ::Const.Faction.Player || !this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return null;
+        if (!_actor.isArmedWithRangedWeapon() || _actor.getCurrentProperties().IsRooted)
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        local w = _actor.getMainhandItem();
+        if (w == null || !this.hasUsableRangedAmmo(_actor, w))
+            return null;
+
+        local isXbow = false, isFirearm = false, isThrow = false, isBow = false;
+        try { isXbow = w.isWeaponType(::Const.Items.WeaponType.Crossbow); } catch (e) {}
+        try { isFirearm = w.isWeaponType(::Const.Items.WeaponType.Firearm); } catch (e) {}
+        try { isThrow = w.isWeaponType(::Const.Items.WeaponType.Throwing); } catch (e) {}
+        try { isBow = w.isWeaponType(::Const.Items.WeaponType.Bow); } catch (e) {}
+        if (isXbow || isFirearm)
+        {
+            local loaded = true;
+            try { if ("isLoaded" in w) loaded = w.isLoaded(); } catch (e) {}
+            if (!loaded)
+                return null;
+        }
+        // Respect FALLBACK_REAR opening high-ground discipline
+        if (::Time.getRound() <= 2 && _info.OpeningPlan != null && _info.OpeningPlan.Mode == "FALLBACK_REAR")
+            return null;
+
+        local _t0 = ::Time.getExactTime();
+        // Fast AP/skill pre-filter BEFORE scanning enemies!
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFlags().has("undead") ? 999 : ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
+        local rngSks = [];
+        local minSkAPAny = 99;
+        foreach (sk in _actor.getSkills().m.Skills)
+        {
+            if (!sk.isAttack() || !sk.isRanged() || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) continue;
+            if (sk.getID() == "actives.fire_handgonne") continue;
+            local sAP = sk.getActionPointCost();
+            if (ap >= sAP && availFat >= sk.getFatigueCost())
+            {
+                rngSks.push(sk);
+                if (sAP < minSkAPAny) minSkAPAny = sAP;
+            }
+        }
+        if (rngSks.len() == 0 || ap - minSkAPAny < 2)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+        if (isXbow)
+        {
+            local rlChk = _actor.getSkills().getSkillByID("actives.reload_bolt");
+            local rlAPChk = rlChk != null ? rlChk.getActionPointCost() : 4;
+            if (ap >= minSkAPAny + rlAPChk && ap - (minSkAPAny + rlAPChk) < 2)
+            {
+                this.addStepNetElapsed(_actor, _t0);
+                return null;
+            }
+        }
+
+        local shootTargets = [];
+        local meleeFoes = [];
+        local eShooters = [];
+        local allLiveE = [];
+        foreach (foe in _info.Enemies)
+        {
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            allLiveE.push(foe);
+            local isGhost = foe.getFlags().has("ghost") || foe.ClassName == "ghost" || foe.ClassName == "rf_banshee";
+            if (!isGhost)
+                shootTargets.push(foe);
+            if (!foe.isArmedWithRangedWeapon() && !foe.getCurrentProperties().IsStunned)
+                meleeFoes.push(foe);
+            if (foe.isArmedWithRangedWeapon() && this.hasUsableRangedAmmo(foe, foe.getMainhandItem())
+                && foe.getTile().getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+                eShooters.push(foe);
+        }
+        if (shootTargets.len() == 0)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        local myLvl = myTile.Level;
+        local curMinMelee = 99;
+        foreach (mf in meleeFoes)
+        {
+            local d = myTile.getDistanceTo(mf.getTile());
+            if (d < curMinMelee) curMinMelee = d;
+        }
+        if (curMinMelee < 4)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        local cp = _actor.getCurrentProperties();
+        local vision = 7;
+        try { vision = cp.getVision(); } catch (e) {}
+        local hasTtr = _actor.getSkills().hasSkill("perk.rf_through_the_ranks");
+        local hasAimEff = isXbow && _actor.getSkills().hasSkill("effects.rf_take_aim");
+
+        // Pure O(1) 6-neighbor obstruction check around target tile (avoids heavy getBlockedTiles & isUsableOn inside loops)
+        local hereShots = [];
+        local hasQuickHere = false;
+        local minShotAP = 99;
+        local minShotFat = 99;
+        local allHereDist4Plus = true;
+        foreach (foe in shootTargets)
+        {
+            local ft = foe.getTile();
+            local d0 = myTile.getDistanceTo(ft);
+            if (d0 > 10) continue;
+            local matchedSk = null;
+            foreach (sk in rngSks)
+            {
+                local sid = sk.getID();
+                local noElev = (sid == "actives.shoot_stake" || sid == "actives.fire_handgonne");
+                local maxR = sk.getMaxRange();
+                local lvlAdv = noElev ? 0 : (maxR >= 4 ? ::Math.max(0, myLvl - ft.Level) : 0);
+                if (d0 < sk.getMinRange() || d0 > maxR + lvlAdv) continue;
+                if (matchedSk == null || sk.getActionPointCost() < matchedSk.getActionPointCost())
+                    matchedSk = sk;
+            }
+            if (matchedSk == null) continue;
+            if (!myTile.hasLineOfSightTo(ft, ::Math.max(1, vision) + ::Math.max(0, myLvl - ft.Level)))
+                continue;
+            local blkFlag = 0;
+            if (!hasAimEff && !hasTtr)
+            {
+                for (local bd = 0; bd < 6; ++bd)
+                {
+                    if (!ft.hasNextTile(bd)) continue;
+                    local bt = ft.getNextTile(bd);
+                    if (bt.IsOccupiedByActor && bt.getDistanceTo(myTile) < d0) { blkFlag = 1; break; }
+                }
+            }
+            hereShots.push({ Foe = foe, Tile = ft, Skill = matchedSk, Dist = d0, Blk = blkFlag });
+            if (d0 < 4) allHereDist4Plus = false;
+            local skAP = matchedSk.getActionPointCost();
+            local skFat = matchedSk.getFatigueCost();
+            if (skAP <= 4) hasQuickHere = true;
+            if (skAP < minShotAP) minShotAP = skAP;
+            if (skFat < minShotFat) minShotFat = skFat;
+        }
+        if (hereShots.len() == 0)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        // Zero-shot-loss / zero-reload-loss action economy budget (exact P2v5 rules)
+        local reqApAfter = minShotAP;
+        local reqFatAfter = minShotFat;
+        if (isXbow)
+        {
+            local rlSk = _actor.getSkills().getSkillByID("actives.reload_bolt");
+            local rlAP = rlSk != null ? rlSk.getActionPointCost() : 4;
+            local rlFat = rlSk != null ? rlSk.getFatigueCost() : 15;
+            local shAP = minShotAP < 99 ? minShotAP : 3;
+            if (ap >= shAP + rlAP)
+            {
+                reqApAfter = shAP + rlAP;
+                reqFatAfter = minShotFat + rlFat;
+            }
+            else
+            {
+                reqApAfter = shAP;
+                reqFatAfter = minShotFat;
+            }
+        }
+        else if (!isFirearm)
+        {
+            if (hasQuickHere && ap >= minShotAP * 2)
+            {
+                if (isThrow && allHereDist4Plus)
+                {
+                    reqApAfter = minShotAP;
+                    reqFatAfter = minShotFat;
+                }
+                else
+                {
+                    reqApAfter = minShotAP * 2;
+                    reqFatAfter = minShotFat * 2;
+                }
+            }
+        }
+
+        local maxStepAP = ap - reqApAfter;
+        if (maxStepAP < 2)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        local frontAllies = [];
+        local frontMinMelee = 99;
+        foreach (bro in _info.Brothers)
+        {
+            if (bro.getID() == _actor.getID() || this.isRangedRole(bro) || this.isCasterRole(bro)) continue;
+            frontAllies.push(bro);
+            local bt = bro.getTile();
+            foreach (mf in meleeFoes)
+            {
+                local dm = bt.getDistanceTo(mf.getTile());
+                if (dm < frontMinMelee) frontMinMelee = dm;
+            }
+        }
+
+        local curMinArch = 99;
+        foreach (es in eShooters)
+        {
+            local da = myTile.getDistanceTo(es.getTile());
+            if (da < curMinArch) curMinArch = da;
+        }
+        local hasAdjAllyCoverO1 = function( tChk, selfActor, shList )
+        {
+            if (shList.len() == 0) return true;
+            for (local dc = 0; dc < 6; ++dc)
+            {
+                if (!tChk.hasNextTile(dc)) continue;
+                local nt = tChk.getNextTile(dc);
+                if (!nt.IsOccupiedByActor) continue;
+                local oc = nt.getEntity();
+                if (oc == null || ::MSU.isNull(oc) || !oc.isAlive() || oc.getID() == selfActor.getID() || !oc.isAlliedWith(selfActor)) continue;
+                foreach (es in shList)
+                {
+                    local est = es.getTile();
+                    local dT = tChk.getDistanceTo(est);
+                    if (dT <= 9 && nt.getDistanceTo(est) < dT)
+                        return true;
+                }
+            }
+            return false;
+        };
+        local curHasRCov = hasAdjAllyCoverO1(myTile, _actor, eShooters);
+        local perTileVal = isThrow ? 15.0 : (isXbow ? 3.0 : (hasQuickHere ? 4.0 : 2.5));
+        local wMaxR = 6;
+        try { wMaxR = w.getRangeMax(); } catch (e) {}
+        local outerRThresh = isThrow ? 4 : ::Math.max(6, wMaxR);
+        local fatHeadroom = _actor.getFlags().has("undead") ? 0 : 24;
+
+        // Pure O(1) baseline anchor target selection from current tile
+        local bestHereVal = -999.0;
+        local anchorFoe = null;
+        local anchorTile = null;
+        local anchorSk = null;
+        local anchorD0 = 99;
+        local anchorBlk0 = 0;
+        foreach (hs in hereShots)
+        {
+            local kVal = (hs.Blk == 0 ? 0.0 : -18.0) - hs.Dist.tofloat() * perTileVal
+                + (myLvl > hs.Tile.Level ? 10.0 : 0.0)
+                + (hs.Foe.getHitpointsPct() <= 0.50 ? 8.0 : 0.0);
+            if (kVal > bestHereVal)
+            {
+                bestHereVal = kVal;
+                anchorFoe = hs.Foe;
+                anchorTile = hs.Tile;
+                anchorSk = hs.Skill;
+                anchorD0 = hs.Dist;
+                anchorBlk0 = hs.Blk;
+            }
+        }
+        if (anchorFoe == null || anchorSk == null)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        local needRangeClose = (anchorD0 >= outerRThresh) || (isBow && !hasQuickHere && anchorD0 >= 7);
+        local maxTrav = 1;
+        try { maxTrav = _actor.getMaxTraversibleLevels(); } catch (e) {}
+        local anchorSkID = anchorSk.getID();
+        local noElevAnc = (anchorSkID == "actives.shoot_stake" || anchorSkID == "actives.fire_handgonne");
+        local ancMinR = anchorSk.getMinRange();
+        local ancMaxR = anchorSk.getMaxRange();
+        local ancLvl = anchorTile.Level;
+        local eProj = _info.EnemyProjectileRanged;
+
+        local bestDest = null;
+        local bestGain = 0.0;
+        for (local dir = 0; dir < 6; ++dir)
+        {
+            if (!myTile.hasNextTile(dir)) continue;
+            local dest = myTile.getNextTile(dir);
+            if (!dest.IsEmpty || dest.IsBadTerrain || _behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            local dLvl = dest.Level;
+            if (dLvl < myLvl || ::Math.abs(dLvl - myLvl) > maxTrav) continue;
+
+            // Pure O(1) adjacent step cost check (ZERO navigator.findPath calls in loop!)
+            local stCost = this.stepMoveCostO1(_actor, myTile, dest);
+            if (stCost.AP > maxStepAP || stCost.Fat + reqFatAfter + fatHeadroom > availFat) continue;
+
+            // Melee safety distances
+            local newMinMelee = 99;
+            local nearFastThreat = false;
+            foreach (mf in meleeFoes)
+            {
+                local mft = mf.getTile();
+                local dm = dest.getDistanceTo(mft);
+                if (dm < newMinMelee) newMinMelee = dm;
+                if (dm < 5 && (mf.getIdealRange() >= 2 || mf.getSkills().hasSkill("actives.charge"))
+                    && mft.getZoneOfControlCountOtherThan(mf.getAlliedFactions()) == 0)
+                {
+                    nearFastThreat = true;
+                    break;
+                }
+            }
+            if (nearFastThreat || newMinMelee < 4) continue;
+
+            local minAnyE = 99;
+            foreach (ef in allLiveE)
+            {
+                local de = dest.getDistanceTo(ef.getTile());
+                if (de < minAnyE) minAnyE = de;
+            }
+            if (minAnyE < (isThrow ? 2 : 3)) continue;
+            if (frontMinMelee < 99 && newMinMelee < frontMinMelee && dLvl <= myLvl) continue;
+
+            if (frontAllies.len() > 0)
+            {
+                local nearA1 = 0, nearA2 = 0;
+                foreach (al in frontAllies)
+                {
+                    local da = dest.getDistanceTo(al.getTile());
+                    if (da <= 1) ++nearA1;
+                    if (da <= 2) ++nearA2;
+                }
+                if (nearA1 == 0 && nearA2 < 2 && dLvl <= myLvl) continue;
+            }
+            if (::Time.getRound() <= 2 && _info.HoldLine && dLvl <= myLvl && anchorBlk0 == 0) continue;
+
+            // Enemy sniper cover & danger guard (P2v5 thresholds)
+            if (eShooters.len() > 0)
+            {
+                local newMinArch = 99;
+                foreach (es in eShooters)
+                {
+                    local da = dest.getDistanceTo(es.getTile());
+                    if (da < newMinArch) newMinArch = da;
+                }
+                local newHasRCov = hasAdjAllyCoverO1(dest, _actor, eShooters);
+                if (curHasRCov && !newHasRCov && dLvl <= myLvl && newMinArch <= 9) continue;
+                local archDangerR = eProj >= 8.0 ? 9 : 7;
+                if (eProj >= 4.0 && newMinArch < curMinArch && newMinArch <= archDangerR && dLvl <= myLvl)
+                {
+                    if (!(anchorBlk0 > 0 && newHasRCov && eProj < 8.0))
+                        continue;
+                }
+            }
+
+            // Pure O(1) shot improvement vs anchor target
+            local dNew = dest.getDistanceTo(anchorTile);
+            local lvlAdvNew = noElevAnc ? 0 : (ancMaxR >= 4 ? ::Math.max(0, dLvl - ancLvl) : 0);
+            if (dNew < ancMinR || dNew > ancMaxR + lvlAdvNew) continue;
+            if (!dest.hasLineOfSightTo(anchorTile, ::Math.max(1, vision) + ::Math.max(0, dLvl - ancLvl))) continue;
+
+            local blkNew = 0;
+            if (!hasAimEff && !hasTtr)
+            {
+                for (local bd2 = 0; bd2 < 6; ++bd2)
+                {
+                    if (!anchorTile.hasNextTile(bd2)) continue;
+                    local bt2 = anchorTile.getNextTile(bd2);
+                    if (bt2.IsOccupiedByActor && bt2.getDistanceTo(dest) < dNew) { blkNew = 1; break; }
+                }
+            }
+            if (blkNew > anchorBlk0) continue;
+
+            local climbsHill = dLvl > myLvl;
+            local clearsCover = anchorBlk0 > 0 && blkNew == 0;
+            local closesOuter = needRangeClose && dNew < anchorD0;
+            if (isXbow)
+            {
+                if (!(climbsHill || (clearsCover && eProj < 4.0))) continue;
+            }
+            else if (!(climbsHill || clearsCover || closesOuter))
+            {
+                continue;
+            }
+
+            local distGain = (anchorD0 - dNew).tofloat() * perTileVal;
+            local elevGain = climbsHill ? 10.0 : 0.0;
+            local coverGain = clearsCover ? 18.0 : 0.0;
+            local sweetGain = (isThrow && anchorD0 >= 4 && dNew <= 3) ? 12.0 : 0.0;
+            local totGain = distGain + elevGain + coverGain + sweetGain;
+            if (totGain < (isXbow ? 10.0 : 2.5)) continue;
+
+            local sc = totGain + (dLvl - myLvl).tofloat() * 4.0 - stCost.AP.tofloat() * 0.5;
+            if (sc > bestGain)
+            {
+                bestGain = sc;
+                bestDest = dest;
+            }
+        }
+        this.addStepNetElapsed(_actor, _t0);
+        return bestDest;
     }
 }) F[_k] <- _v;

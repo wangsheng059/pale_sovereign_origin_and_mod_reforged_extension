@@ -1312,5 +1312,283 @@ foreach (_k, _v in {
             if (sc > bestScore) { bestScore = sc; bestTile = dest; }
         }
         return bestTile;
+    },
+
+    // Gen 70 (P5v2): Pure O(1) one-shot-safe 1-tile pre-surround step for 2-tile polearms when net hitchance strictly increases.
+    // Strictly zero getHitchance / getExpectedDamage calls and zero getHostilesNum()!
+    function findReach2PreSurroundTile( _behavior, _actor, _info )
+    {
+        if (!this.FeatureSwitches.G70Reach2PreSurround || _actor == null || _info == null)
+            return null;
+        if (this.isStepOverBudget65(_actor))
+            return null;
+        if (_actor.getFaction() != ::Const.Faction.Player || ::BGP.hasShield(_actor)
+            || this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return null;
+        if (_actor.getIdealRange() < 2 || _actor.getCurrentProperties().IsRooted || _actor.getHitpointsPct() < 0.60)
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+
+        local priSk = this.cheapestMeleeSkill(_actor, false);
+        if (priSk == null || priSk.m.IsAOE || priSk.getMinRange() > 1 || priSk.getMaxRange() < 2)
+            return null;
+
+        // Strictly forbid unmastered close-quarters (-15 MSk at dist==1) polearm weapons
+        local pid = priSk.getID();
+        local aSkills = _actor.getSkills();
+        if ((pid == "actives.rf_flail_pole" || pid == "actives.rf_lash_pole") && !aSkills.hasSkill("perk.mastery.flail"))
+            return null;
+        if (pid == "actives.rf_voulge_cleave" && !aSkills.hasSkill("perk.mastery.cleaver"))
+            return null;
+        if ((pid == "actives.impale" || pid == "actives.strike" || pid == "actives.rupture"
+            || pid == "actives.reap" || pid == "actives.rf_gouge") && !aSkills.hasSkill("perk.mastery.polearm"))
+            return null;
+
+        local _t0 = ::Time.getExactTime();
+
+        // Fast dist-2 pre-filter BEFORE doing any skill/Reap checks!
+        local dist2Foes = [];
+        foreach (foe in _info.Enemies)
+            if (myTile.getDistanceTo(foe.getTile()) == 2) dist2Foes.push(foe);
+        if (dist2Foes.len() == 0)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        // Pure O(1) immediate zero-FF multi-target Reap guard from myTile (ZERO pathfinder / ZERO AoE EV calls!)
+        local reapSk = aSkills.getSkillByID("actives.reap");
+        if (reapSk != null && !reapSk.isHidden() && reapSk.isUsable() && reapSk.isAffordable() && dist2Foes.len() >= 2)
+        {
+            local reapMaxLvl = 1;
+            try { reapMaxLvl = reapSk.m.MaxLevelDifference; } catch (e) {}
+            foreach (rf in dist2Foes)
+            {
+                local rft = rf.getTile();
+                if (::Math.abs(myTile.Level - rft.Level) > reapMaxLvl) continue;
+                local hE = 1, hA = 0;
+                for (local dr = 0; dr < 6; ++dr)
+                {
+                    if (!rft.hasNextTile(dr)) continue;
+                    local rnt = rft.getNextTile(dr);
+                    if (rnt.getDistanceTo(myTile) != 2 || !rnt.IsOccupiedByActor) continue;
+                    local ro = rnt.getEntity();
+                    if (ro == null || ::MSU.isNull(ro) || !ro.isAlive() || ro.getID() == _actor.getID()) continue;
+                    if (ro.isAlliedWith(_actor)) ++hA;
+                    else ++hE;
+                }
+                if (hE >= 2 && hA == 0)
+                {
+                    this.addStepNetElapsed(_actor, _t0);
+                    return null;
+                }
+            }
+        }
+
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFlags().has("undead") ? 999 : ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
+        local priAP = priSk.getActionPointCost();
+        local nHere = ap / ::Math.max(1, priAP);
+        if (nHere <= 0)
+        {
+            this.addStepNetElapsed(_actor, _t0);
+            return null;
+        }
+
+        local isEndgameOrCrush = _info.IsCrushing || _info.ActiveEnemies <= 5;
+        local myLvl = myTile.Level;
+        local cp = _actor.getCurrentProperties();
+        local mskEff = cp.getMeleeSkill();
+        local survBuf = _actor.getHitpoints().tofloat() + 0.60 * _actor.getArmor(::Const.BodyPart.Body).tofloat();
+        local myHP = _actor.getHitpoints().tofloat();
+        local maxLvlDiff = 1;
+        try { maxLvlDiff = priSk.m.MaxLevelDifference; } catch (e) {}
+        local maxTrav = 1;
+        try { maxTrav = _actor.getMaxTraversibleLevels(); } catch (e) {}
+
+        local mySurrB = 5.0;
+        local myReach = 2;
+        local myAffReach = true;
+        local myBonusRA = 0;
+        try { mySurrB = cp.SurroundedBonus * cp.SurroundedBonusMult; } catch (e) {}
+        try { myReach = cp.getReach(); } catch (e) {}
+        try { myAffReach = cp.IsAffectedByReach; } catch (e) {}
+        try { myBonusRA = cp.BonusPerReachAdvantage; } catch (e) {}
+
+        local activeE = [];
+        foreach (foe in _info.Enemies)
+            if (foe.getMoraleState() != ::Const.MoraleState.Fleeing) activeE.push(foe);
+
+        local effOneTile = this.previewSkillCostsAfterMove(_actor, priSk, { Tiles = 1 });
+        local bestDest = null;
+        local bestSc = 0.0;
+
+        foreach (foe in dist2Foes)
+        {
+            local ft = foe.getTile();
+            local eLvl = ft.Level;
+            if (::Math.abs(myLvl - eLvl) > maxLvlDiff) continue;
+            local fSkills = foe.getSkills();
+            if (fSkills.hasSkill("effects.spearwall") || fSkills.hasSkill("effects.riposte")) continue;
+
+            local adjAOnE = 0;
+            for (local dE = 0; dE < 6; ++dE)
+            {
+                if (!ft.hasNextTile(dE)) continue;
+                local nbE = ft.getNextTile(dE);
+                if (nbE.IsOccupiedByActor && ::Math.abs(nbE.Level - eLvl) <= 1)
+                {
+                    local oa = nbE.getEntity();
+                    if (oa != null && !::MSU.isNull(oa) && oa.isAlive() && oa.isAlliedWith(_actor) && oa.getID() != _actor.getID())
+                        ++adjAOnE;
+                }
+            }
+            local eCp = foe.getCurrentProperties();
+            local eSurrD = 0.0;
+            try { eSurrD = eCp.SurroundedDefense.tofloat(); } catch (e) {}
+            local surrGain = (adjAOnE >= 1 && !fSkills.hasSkill("perk.underdog"))
+                ? ::Math.max(0, ::Math.round(mySurrB - eSurrD).tointeger())
+                : 0;
+
+            local reachUnlock = 0;
+            local eAffReach = true;
+            try { eAffReach = eCp.IsAffectedByReach; } catch (e) {}
+            if (myAffReach && eAffReach)
+            {
+                local reachBlockedHere = false;
+                for (local dR = 0; dR < 6; ++dR)
+                {
+                    if (!myTile.hasNextTile(dR)) continue;
+                    local nbR = myTile.getNextTile(dR);
+                    if (nbR.getDistanceTo(ft) == 1 && nbR.IsOccupiedByActor)
+                    {
+                        reachBlockedHere = true;
+                        break;
+                    }
+                }
+                if (reachBlockedHere)
+                {
+                    local eReach = 2, eDefRI = 0;
+                    try { eReach = eCp.getReach(); } catch (e) {}
+                    try { eDefRI = eCp.DefensiveReachIgnore; } catch (e) {}
+                    local rdiff = myReach - eReach;
+                    if (rdiff > 0)
+                    {
+                        rdiff = ::Math.max(0, rdiff - eDefRI);
+                        if (rdiff > 0)
+                        {
+                            local rBon = 0;
+                            for (local ir = 0; ir < rdiff; ++ir)
+                                rBon += ::Math.max(1, 5 - ir);
+                            reachUnlock = rBon + rdiff * myBonusRA;
+                        }
+                    }
+                }
+            }
+
+            local lvlHere = myLvl > eLvl ? 10 : (eLvl > myLvl ? -10 * (eLvl - myLvl) : 0);
+            local eMain = foe.getMainhandItem();
+            local eDmgRaw = 45.0;
+            local eIs2H = false;
+            if (eMain != null)
+            {
+                try { eDmgRaw = eMain.getRegularDamageMax().tofloat(); } catch (e) {
+                    try { eDmgRaw = eMain.m.RegularDamageMax.tofloat(); } catch (e2) { eDmgRaw = 45.0; }
+                }
+                try { eIs2H = (eMain.getBlockedSlotType() == ::Const.ItemSlot.Offhand) && !foe.isArmedWithRangedWeapon(); } catch (e) {}
+            }
+            else
+            {
+                try { eDmgRaw = eCp.DamageRegularMax.tofloat(); } catch (e) { eDmgRaw = 45.0; }
+            }
+            local eMaxDmg = eDmgRaw * (eIs2H ? 1.25 : 1.0) * (fSkills.hasSkill("racial.champion") ? 1.20 : 1.0);
+
+            for (local dM = 0; dM < 6; ++dM)
+            {
+                if (!myTile.hasNextTile(dM)) continue;
+                local dest = myTile.getNextTile(dM);
+                if (!dest.IsEmpty || dest.getDistanceTo(ft) != 1 || dest.IsBadTerrain) continue;
+                if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+                local dLvl = dest.Level;
+                if (dLvl < myLvl || ::Math.abs(dLvl - myLvl) > maxTrav || ::Math.abs(dLvl - eLvl) > maxLvlDiff) continue;
+
+                // Pure O(1) 1-tile step AP/Fatigue + post-move attack cost check (ZERO navigator.findPath calls!)
+                local stCost = this.stepMoveCostO1(_actor, myTile, dest);
+                local apLeft = ap - stCost.AP;
+                local fatLeft = availFat - stCost.Fat;
+                if (apLeft < effOneTile.AP || fatLeft < effOneTile.Fat) continue;
+                if ((apLeft / ::Math.max(1, effOneTile.AP)) < nHere) continue;
+
+                local dz = dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+                if (dz > 1) continue;
+                if (dz == 1)
+                {
+                    if (!isEndgameOrCrush || fSkills.hasSkill("actives.throw_dirt")) continue;
+                    // Verify sole ZoC holder is `foe` itself
+                    local onlyEZoC = true;
+                    for (local dZ = 0; dZ < 6; ++dZ)
+                    {
+                        if (!dest.hasNextTile(dZ)) continue;
+                        local nbZ = dest.getNextTile(dZ);
+                        if (nbZ.IsOccupiedByActor && ::Math.abs(nbZ.Level - dLvl) <= 1)
+                        {
+                            local oz = nbZ.getEntity();
+                            if (oz != null && !::MSU.isNull(oz) && oz.isAlive() && !oz.isAlliedWith(_actor) && oz.getID() != foe.getID())
+                            {
+                                local hasZ = false;
+                                try { hasZ = oz.hasZoneOfControl(); } catch (e) { hasZ = !oz.isArmedWithRangedWeapon(); }
+                                if (hasZ) { onlyEZoC = false; break; }
+                            }
+                        }
+                    }
+                    if (!onlyEZoC) continue;
+                    if (survBuf < eMaxDmg * 1.75 || myHP < eMaxDmg * 0.80) continue;
+
+                    local thirdThreat = false;
+                    foreach (oe in activeE)
+                    {
+                        if (oe.getID() == foe.getID() || oe.isArmedWithRangedWeapon() || oe.getCurrentProperties().IsStunned)
+                            continue;
+                        local oet = oe.getTile();
+                        if (oet.getZoneOfControlCountOtherThan(oe.getAlliedFactions()) == 0 && dest.getDistanceTo(oet) <= 2)
+                        {
+                            thirdThreat = true;
+                            break;
+                        }
+                    }
+                    if (thirdThreat) continue;
+                }
+
+                local lvlDest = dLvl > eLvl ? 10 : (eLvl > dLvl ? -10 * (eLvl - dLvl) : 0);
+                local lvlDelta = lvlDest - lvlHere;
+                local adjMalus = dz > 0 ? ::Math.round(mskEff * 0.10).tointeger() : 0;
+                local netHitDelta = lvlDelta + surrGain + reachUnlock - adjMalus;
+                if (netHitDelta <= 0) continue;
+
+                local adjADest = 0;
+                for (local dA = 0; dA < 6; ++dA)
+                {
+                    if (!dest.hasNextTile(dA)) continue;
+                    local nbA = dest.getNextTile(dA);
+                    if (nbA.IsOccupiedByActor)
+                    {
+                        local oa2 = nbA.getEntity();
+                        if (oa2 != null && !::MSU.isNull(oa2) && oa2.isAlive() && oa2.isAlliedWith(_actor) && oa2.getID() != _actor.getID())
+                            ++adjADest;
+                    }
+                }
+                local sc = netHitDelta.tofloat() * 2.0 + (dz == 0 ? 3.0 : 0.0)
+                    + ::Math.min(2, adjADest).tofloat() * 1.5 - stCost.AP.tofloat() * 0.5;
+                if (sc > bestSc)
+                {
+                    bestSc = sc;
+                    bestDest = dest;
+                }
+            }
+        }
+        this.addStepNetElapsed(_actor, _t0);
+        return bestDest;
     }
 }) F[_k] <- _v;

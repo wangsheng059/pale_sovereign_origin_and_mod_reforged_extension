@@ -1767,11 +1767,11 @@ def export_snapshots(
         save_hashes_after = hash_saves()
         assert save_hashes_before == save_hashes_after, "Savegame hash changed!"
 
-    # Propagate Trial-1 templates across all trials of the same kind (`champ` / `scourge`) so every snapshot is self-contained
+    # Propagate Trial-1 templates across all trials of the same kind (`champ` / `scourge` / `player1`) so every snapshot is self-contained
     shared_templates = {}
     for k, snap in snapshots.items():
         kd = snap.get("kind")
-        if kd in ("champ", "scourge") and snap.get("templates"):
+        if kd in ("champ", "scourge", "player1") and snap.get("templates"):
             shared_templates[kd] = snap["templates"]
     for k, snap in snapshots.items():
         kd = snap.get("kind")
@@ -2188,7 +2188,9 @@ def export_blind_gen67(
     if train_snap_file is None:
         train_snap_file = OUT_DIR / "snapshots_multi_v2.json"
     if prev_blind_files is None:
-        prev_blind_files = [OUT_DIR / f"snapshots_blind_gen{g}.json" for g in range(65, gen_num)]
+        prev_blind_files = [OUT_DIR / f"snapshots_blind_gen{g}.json" for g in range(65, gen_num)] + [
+            OUT_DIR / "snapshots_player1_v1.json"
+        ]
 
     camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
     mirror_camps = ["Noble17", "Nomad20"]
@@ -2354,6 +2356,124 @@ def export_blind_gen67(
     return out_file, errors
 
 
+def export_player_snapshots(
+    save_stem: str,
+    seeds,
+    out_file: pathlib.Path,
+    camps=None,
+    kind_label: str = "player1",
+    night_seeds=None,
+):
+    """Export read-only tactical snapshots for a single external player save (with strict SHA-256 save integrity check)."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if camps is None:
+        camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
+
+    save_hashes_before = hash_saves()
+    orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
+    msu_path = SAVE_DIR / "MSU#mod_msu#ModSettings.sav"
+    orig_msu = msu_path.read_bytes() if msu_path.exists() else None
+    msu_upd_path = SAVE_DIR / "MSU#mod_msu#StoredModUpdates.sav"
+    orig_msu_upd = msu_upd_path.read_bytes() if msu_upd_path.exists() else None
+    old_log = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    kill_game()
+    time.sleep(1.0)
+
+    def _mk_map_seed(tag_str: str) -> int:
+        v = int(hashlib.sha256(tag_str.encode("utf-8")).hexdigest()[:8], 16) & 0x7FFFFFFF
+        return max(100003, v)
+
+    items = []
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            ms = _mk_map_seed(f"{kind_label}:{camp}:{s}:{lbl}")
+            items.append(
+                f'{{ Kind = "{kind_label}", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
+    if night_seeds:
+        for ns in night_seeds:
+            for cp_n, tr, lc, ft, lb in [
+                ("Nomad20", "tactical.hills_desert", "", "", "night_hills_desert"),
+                ("Goblin22", "tactical.mountain", "tactical.goblin_camp", "palisade", "night_mountain_camp"),
+            ]:
+                t_counter += 1
+                ms = _mk_map_seed(f"{kind_label}:{cp_n}:{ns}:{lb}")
+                items.append(
+                    f'{{ Kind = "{kind_label}", Camp = "{cp_n}", Trial = {t_counter}, Seed = {int(ns)}, MapSeed = {ms}, '
+                    f'Night = true, Terrain = "{tr}", Loc = "{lc}", Fort = "{ft}", TerrainLabel = "{lb}" }}'
+                )
+
+    snapshots = {}
+    syncs = []
+    errors = []
+    try:
+        patched_cfg = patch_config_low_res(orig_cfg)
+        if patched_cfg is not None:
+            CONFIG_PATH.write_bytes(patched_cfg)
+
+        batch_sz = 10
+        run_plan = [items[st : st + batch_sz] for st in range(0, len(items), batch_sz)]
+        for b_idx, batch in enumerate(run_plan, 1):
+            print(
+                f"--- Player Snapshot batch {b_idx}/{len(run_plan)} (save='{save_stem}', {len(batch)} seeds) ---",
+                flush=True,
+            )
+            sn, sy, er = _run_chunk(", ".join(batch), save_stem)
+            snapshots.update(sn)
+            syncs.extend(sy)
+            errors.extend(er)
+            time.sleep(2.0)
+    finally:
+        kill_game()
+        TMP_ZIP.unlink(missing_ok=True)
+        restore_bytes(LOG_PATH, old_log)
+        restore_bytes(CONFIG_PATH, orig_cfg)
+        if orig_msu is not None:
+            restore_bytes(msu_path, orig_msu)
+        if orig_msu_upd is not None:
+            restore_bytes(msu_upd_path, orig_msu_upd)
+        save_hashes_after = hash_saves()
+        assert save_hashes_before == save_hashes_after, "FATAL: Savegame hash changed during player snapshot export!"
+
+    # Propagate Trial-1 templates across all snapshots of this kind
+    shared_tmpl = None
+    for snap in snapshots.values():
+        if snap.get("templates"):
+            shared_tmpl = snap["templates"]
+            break
+    if shared_tmpl:
+        for snap in snapshots.values():
+            if not snap.get("templates"):
+                snap["templates"] = shared_tmpl
+
+    uniq_md5s = {_map_geometry_md5(s) for s in snapshots.values()}
+    night_cnt = sum(1 for s in snapshots.values() if s.get("map", {}).get("isNight"))
+    payload = {
+        "version": "2.4_player_ext",
+        "player_save": save_stem,
+        "kind": kind_label,
+        "seeds": [int(s) for s in seeds],
+        "night_seeds": [int(s) for s in (night_seeds or [])],
+        "count": len(snapshots),
+        "unique_map_md5_count": len(uniq_md5s),
+        "night_snapshot_count": night_cnt,
+        "sync_audits": syncs,
+        "snapshots": snapshots,
+    }
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    print(f"Exported {len(snapshots)} player snapshots to {out_file} (unique_maps={len(uniq_md5s)}, night={night_cnt}, errors={len(errors)})", flush=True)
+    if errors:
+        for e in errors[:5]:
+            print(f"  ERR: {e}", flush=True)
+    assert len(errors) == 0, f"Script errors during player snapshot export: {errors[:3]}"
+    return out_file, errors
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--blind-gen65", action="store_true", help="Export zero-overlap sealed Gen 65 blind snapshot set")
@@ -2361,6 +2481,10 @@ def main():
     ap.add_argument("--blind-gen67", action="store_true", help="Export zero-overlap sealed Gen 67 blind snapshot set")
     ap.add_argument("--blind-gen68", action="store_true", help="Export zero-overlap sealed Gen 68 blind snapshot set")
     ap.add_argument("--blind-gen69", action="store_true", help="Export zero-overlap sealed Gen 69 blind snapshot set")
+    ap.add_argument("--blind-gen70", action="store_true", help="Export zero-overlap sealed Gen 70 blind snapshot set")
+    ap.add_argument("--player-save", default="", help="Export read-only snapshots for a single external player save stem")
+    ap.add_argument("--player-kind", default="player1", help="Snapshot kind tag for --player-save")
+    ap.add_argument("--night-seeds", default="", help="Optional comma-separated night special seeds for --player-save")
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
     ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20,Barbarian16,Southern18")
     ap.add_argument("--mirror-camps", default="Noble17,Nomad20,Barbarian16")
@@ -2371,6 +2495,13 @@ def main():
     ap.add_argument("--scourge-save", default="AI      _7            ")
     args = ap.parse_args()
     out_f = pathlib.Path(args.out) if args.out else None
+    if args.player_save:
+        seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
+        night_seeds = [int(x.strip()) for x in args.night_seeds.split(",") if x.strip()]
+        camps = [x.strip() for x in args.camps.split(",") if x.strip()]
+        target_out = out_f if out_f is not None else (OUT_DIR / f"snapshots_{args.player_kind}_v1.json")
+        export_player_snapshots(args.player_save, seeds, target_out, camps=camps, kind_label=args.player_kind, night_seeds=night_seeds)
+        return
     if args.blind_gen65:
         export_blind_gen65(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f)
         return
@@ -2385,6 +2516,9 @@ def main():
         return
     if args.blind_gen69:
         export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=69, seed_base=6101)
+        return
+    if args.blind_gen70:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=70, seed_base=7101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]

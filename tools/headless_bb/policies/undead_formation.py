@@ -748,8 +748,13 @@ class UndeadFormationMixin:
 
         # 3. Pre-Contact `PaleFormation` gate (`formation_ai.nut:167-228`)
         if is_form and not b.company_contact:
+            p4_counter_hold_u = (
+                self.p.get("g70_first_strike_vs_counter_ev", 0.0) >= 0.5
+                and hasattr(self, "_assess_frontline_state")
+                and self._assess_frontline_state(b).get("squad_contact_mode") == "COUNTER_HOLD"
+            )
             allow_champ_strike = False
-            if actor.is_lich:
+            if actor.is_lich and not p4_counter_hold_u:
                 atk = self._best_primary_attack_skill(actor)
                 if atk is not None:
                     max_step = max(0, (actor.ap - atk.ap) // 2)
@@ -769,6 +774,8 @@ class UndeadFormationMixin:
                         return True
                     if self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
                         return True
+                    if p4_counter_hold_u and not actor.wait_spent and not has_exploit_ud and actor.ap >= 4 and has_phase1_after_ud:
+                        return "WAIT"
                     if use_g63_udw_sum and not actor.is_lich and not actor.wait_spent and not has_exploit_ud and actor.ap >= 4 and has_phase1_after_ud:
                         return "WAIT"
                     return "END"
