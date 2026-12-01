@@ -607,7 +607,7 @@ def sync_and_eval_record(
 
     actor_bb_id = int(rec["actor_id"])
     if actor_bb_id not in bb_id_to_uid:
-        return True, "SKIP", "SKIP", "actor_not_mapped"
+        return True, True, True, "SKIP", "SKIP", "actor_not_mapped"
     actor = hb.actors[bb_id_to_uid[actor_bb_id]]
 
     init_ap = actor.ap
@@ -634,7 +634,7 @@ def sync_and_eval_record(
         or actor.morale == 0
         or (beh_raw == "BGP.Frontline" and sid_raw == "BGP.Frontline" and int(rec["from_x"]) == int(rec["dest_x"]) and int(rec["from_y"]) == int(rec["dest_y"]))
     ):
-        return True, "SKIP", "SKIP", "trivial_slice"
+        return True, True, True, "SKIP", "SKIP", "trivial_slice"
 
     hb.trace_actions = True
     hb.action_trace.clear()
@@ -648,14 +648,17 @@ def sync_and_eval_record(
 
     if res == "WAIT":
         sim_bkt = "wait"
+        sim_sid = "wait"
         s_dest = actor.tile
     elif hb.action_trace:
         tr0 = hb.action_trace[0]
-        sim_bkt = normalize_skill_bucket(tr0["skill_id"] if tr0["kind"] != "move" else "move")
+        sim_sid = "move" if tr0["kind"] == "move" else str(tr0["skill_id"])
+        sim_bkt = normalize_skill_bucket(sim_sid)
         sx, sy = tr0["dest_x"], tr0["dest_y"]
         s_dest = int(hb.grid_lookup[sx, sy]) if (0 <= sx < hb.width and 0 <= sy < hb.height) else -1
     elif res == "HOLD_END":
         sim_bkt = "end"
+        sim_sid = "end"
         s_dest = actor.tile
     elif res == "END" or not res:
         if (
@@ -665,13 +668,17 @@ def sync_and_eval_record(
             and any(hb.actors[q].alive and not hb.actors[q].is_turn_done and q != actor.uid for q in hb.turn_queue)
         ):
             sim_bkt = "wait"
+            sim_sid = "wait"
         else:
             sim_bkt = "end"
+            sim_sid = "end"
         s_dest = actor.tile
     else:
         sim_bkt = "other"
+        sim_sid = "other"
         s_dest = actor.tile
 
+    # 1. Fixed Gen 64 Criterion Agreement (`matched`, strictly frozen for cross-generation comparison)
     matched = False
     if real_bkt == "step_n_hit":
         # Composite step + melee hit: matches if Sim steps (`move`) or attacks toward target (`dist <= 2`)!
@@ -692,15 +699,55 @@ def sync_and_eval_record(
         # Both chose a single-target melee action on an adjacent/in-range enemy
         matched = True
 
+    # 2. Action Category Agreement (`cat_ok`: coarse tactical action family, ignoring target/tile offset)
+    def _coarse_cat(bkt: str) -> str:
+        if bkt in ("wait", "end", "move", "reload", "rotation"):
+            return bkt
+        if bkt in (
+            "melee_attack", "crush_armor", "lash", "stun_attack", "melee_aoe",
+            "actives.puncture", "actives.disarm", "actives.split_shield", "actives.knock_back",
+        ):
+            return "melee_atk"
+        if bkt in ("bow_shot", "shoot_bolt", "throw_attack"):
+            return "ranged_atk"
+        if bkt in ("actives.shieldwall", "actives.spearwall", "actives.riposte", "actives.indomitable"):
+            return "def_stance"
+        return bkt
+
+    if real_bkt == "step_n_hit":
+        cat_ok = _coarse_cat(sim_bkt) in ("move", "melee_atk")
+    else:
+        cat_ok = _coarse_cat(real_bkt) == _coarse_cat(sim_bkt)
+
+    # 3. Exact `(Skill, Target/DestTile)` Zero-Tolerance Agreement (`exact_ok`: dist == 0 & exact skill/bucket)
+    exact_ok = False
+    same_round_next = next_rec is not None and next_rec.get("round") == rec.get("round")
+    next_u_map = parse_units_map(next_rec["units"]) if same_round_next and next_rec is not None else {}
+    if real_bkt in ("wait", "end"):
+        exact_ok = (sim_bkt == real_bkt) and (s_dest == actor.tile)
+    elif real_bkt == "move":
+        exact_ok = (sim_bkt == "move") and (r_dest >= 0 and s_dest == r_dest)
+    elif real_bkt == "step_n_hit":
+        if sim_bkt == "move" and actor_bb_id in next_u_map:
+            nx_s, ny_s = int(next_u_map[actor_bb_id][3]), int(next_u_map[actor_bb_id][4])
+            step_t = int(hb.grid_lookup[nx_s, ny_s]) if (0 <= nx_s < hb.width and 0 <= ny_s < hb.height) else -1
+            exact_ok = (step_t >= 0 and s_dest == step_t)
+        elif _coarse_cat(sim_bkt) == "melee_atk":
+            exact_ok = (r_dest >= 0 and s_dest == r_dest) and (sim_sid == sid_raw or sim_bkt == normalize_skill_bucket(sid_raw, beh_raw))
+    else:
+        sk_exact = (sim_sid == sid_raw) or (not sid_raw.startswith("actives.") and sim_bkt == real_bkt)
+        tile_exact = (r_dest < 0 and s_dest == actor.tile) or (r_dest >= 0 and s_dest == r_dest)
+        exact_ok = bool(sk_exact and tile_exact)
+
     sx_out = int(hb.pos_x[s_dest]) if s_dest >= 0 else -1
     sy_out = int(hb.pos_y[s_dest]) if s_dest >= 0 else -1
     real_beh = rec.get("beh", "")
     detail = (
         f"R{rec['round']}{'(P2)' if init_ws else '(P1)'} "
         f"{actor.cls}#s{rec.get('slot','-1')}@({rec['from_x']},{rec['from_y']}) ap={init_ap} "
-        f"| Real={real_bkt}@({rx},{ry})[{real_beh}/{rec['skill_id']}] vs Sim={sim_bkt}@({sx_out},{sy_out})"
+        f"| Real={real_bkt}@({rx},{ry})[{real_beh}/{rec['skill_id']}] vs Sim={sim_bkt}@({sx_out},{sy_out})[{sim_sid}]"
     )
-    return matched, real_bkt, sim_bkt, detail
+    return matched, cat_ok, exact_ok, real_bkt, sim_bkt, detail
 
 
 def update_waited_ids_between_records(prev_rec: dict, cur_rec: dict, waited_ids: Set[int]):
@@ -732,7 +779,9 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
 
     tot_n = 0
     tot_ok = 0
-    by_kind: Dict[str, List[bool]] = defaultdict(list)
+    tot_cat_ok = 0
+    tot_exact_ok = 0
+    by_kind: Dict[str, List[Tuple[bool, bool, bool]]] = defaultdict(list)
     mismatches_log: List[str] = []
 
     for tf in trace_files:
@@ -790,7 +839,7 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
             elif sid_cur in PRIMARY_MELEE_SKILLS:
                 wep_modes[aid_cur] = "melee"
             next_rec = records[idx + 1] if (idx + 1 < len(records)) else None
-            ok, rb, sb, det = sync_and_eval_record(
+            ok, cat_ok, exact_ok, rb, sb, det = sync_and_eval_record(
                 snap, rec, next_rec, pol, persistent_map, waited_ids, seen_z, seen_s, unleashed_dogs, wep_modes, throws_used
             )
             if sid_cur in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
@@ -808,18 +857,44 @@ def run_replay(trace_files: List[pathlib.Path], params_override: Optional[Dict[s
                 tot_ok += 1
             else:
                 mismatches_log.append(f"  [{kind}:{camp_hint}] {det}")
-            by_kind[f"{kind}:{camp_hint}"].append(ok)
+            if cat_ok:
+                tot_cat_ok += 1
+            if exact_ok:
+                tot_exact_ok += 1
+            by_kind[f"{kind}:{camp_hint}"].append((ok, cat_ok, exact_ok))
 
     overall_pct = (tot_ok / max(1, tot_n)) * 100.0
-    print(f"\n=== Round 1-4 First-Step Action-Trace Replay Audit (Total={tot_ok}/{tot_n} = {overall_pct:.1f}%) ===")
+    cat_pct = (tot_cat_ok / max(1, tot_n)) * 100.0
+    exact_pct = (tot_exact_ok / max(1, tot_n)) * 100.0
+    print(
+        f"\n=== Round 1-4 First-Step Action-Trace Replay Audit (Fixed N={tot_n}) ===\n"
+        f"  1) Action Category Agreement       (动作大类):       {tot_cat_ok:3d}/{tot_n:3d} = {cat_pct:5.1f}%\n"
+        f"  2) Fixed Gen64 Criterion Agreement (固定判据):       {tot_ok:3d}/{tot_n:3d} = {overall_pct:5.1f}%\n"
+        f"  3) Exact Skill+Target+Tile (d==0)  (精确技能/落点):  {tot_exact_ok:3d}/{tot_n:3d} = {exact_pct:5.1f}%"
+    )
     for k, arr in sorted(by_kind.items()):
-        kp = sum(arr) / max(1, len(arr)) * 100.0
-        print(f"  Gate [{k:<18}]: {sum(arr):3d}/{len(arr):3d} = {kp:5.1f}%")
+        n_k = max(1, len(arr))
+        c_sum = sum(1 for x in arr if x[1])
+        f_sum = sum(1 for x in arr if x[0])
+        e_sum = sum(1 for x in arr if x[2])
+        print(
+            f"  Gate [{k:<18}]: Cat={c_sum:3d}/{len(arr):3d} ({c_sum/n_k*100:5.1f}%) "
+            f"| Fixed={f_sum:3d}/{len(arr):3d} ({f_sum/n_k*100:5.1f}%) "
+            f"| Exact={e_sum:3d}/{len(arr):3d} ({e_sum/n_k*100:5.1f}%)"
+        )
     if mismatches_log:
         print(f"\n--- Top Mismatches ({len(mismatches_log)} total) ---")
         for m in mismatches_log[:50]:
             print(m)
-    return overall_pct
+    return {
+        "n": tot_n,
+        "cat_ok": tot_cat_ok,
+        "cat_pct": round(cat_pct, 2),
+        "fixed_ok": tot_ok,
+        "fixed_pct": round(overall_pct, 2),
+        "exact_ok": tot_exact_ok,
+        "exact_pct": round(exact_pct, 2),
+    }
 
 
 def capture_traces():

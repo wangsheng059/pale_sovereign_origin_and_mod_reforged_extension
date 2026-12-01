@@ -115,7 +115,8 @@ SQUIRREL_EXPORTER = r'''
     LeavingResult = false,
     ReloadReady = false,
     Done = false,
-    PaleWasActive = null
+    PaleWasActive = null,
+    LosProbed = false
 };
 
 local mod = ::Hooks.register("mod_headless_snap_tmp", "1.0.0", "TmpHeadlessSnap");
@@ -564,22 +565,11 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         } catch (err) {}
     }
 
-    local function mirrorPositions(pList, eList) {
+    local function mirrorPositions(pList, eList, authenticGap = false) {
         local mapSize = ::Tactical.getMapSize();
         local nav = ::Tactical.getNavigator();
         local n = ::Math.min(pList.len(), eList.len());
         if (n <= 0) return;
-
-        local eMinX = 999, eMaxX = -1;
-        for (local i = 0; i < n; ++i) {
-            if (eList[i].isPlacedOnMap()) {
-                local ex = eList[i].getTile().SquareCoords.X;
-                if (ex < eMinX) eMinX = ex;
-                if (ex > eMaxX) eMaxX = ex;
-            }
-        }
-        local targetMinX = ::Math.max(19, (mapSize.X / 2) + 3);
-        local shiftX = (eMinX < targetMinX) ? ::Math.min(targetMinX - eMinX, (mapSize.X - 3) - eMaxX) : 0;
 
         local parkTiles = [];
         for (local x = 0; x <= 3 && parkTiles.len() < n; ++x) {
@@ -595,6 +585,81 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 nav.teleport(p, parkTiles[i], null, null, false, 0.0);
             }
         }
+
+        if (authenticGap) {
+            // Compact Enemy occupied columns onto standard Vanilla DeploymentType.Line columns `X = 19, 20, 21...`
+            // and mirror Player onto `32 - X = 13, 12, 11...` for exact 6-hex default frontline distance!
+            local targetFrontX = ::Math.max(19, (mapSize.X / 2) + 3);
+            local colSet = {};
+            local cols = [];
+            local eOrder = [];
+            for (local i = 0; i < n; ++i) {
+                if (eList[i].isPlacedOnMap()) {
+                    local ex = eList[i].getTile().SquareCoords.X;
+                    local ey = eList[i].getTile().SquareCoords.Y;
+                    if (!(ex in colSet)) { colSet[ex] <- true; cols.push(ex); }
+                    eOrder.push({ Idx = i, X = ex, Y = ey });
+                }
+            }
+            cols.sort();
+            local colMap = {};
+            for (local cIdx = 0; cIdx < cols.len(); ++cIdx) {
+                colMap[cols[cIdx]] <- ::Math.min(mapSize.X - 3, targetFrontX + cIdx);
+            }
+            eOrder.sort(function(a, b) { return a.X <=> b.X; });
+            foreach (it in eOrder) {
+                local e = eList[it.Idx];
+                local nx = colMap[it.X];
+                if (nx != it.X) {
+                    local dest = ::Tactical.getTileSquare(nx, it.Y);
+                    if (dest != null && dest.IsEmpty) {
+                        dest.clear();
+                        nav.teleport(e, dest, null, null, false, 0.0);
+                    }
+                }
+            }
+            local mirrorSumAuth = mapSize.X;
+            for (local i = 0; i < n; ++i) {
+                local p = pList[i], e = eList[i];
+                if (!p.isPlacedOnMap() || !e.isPlacedOnMap()) continue;
+                local et = e.getTile();
+                local mx = ::Math.max(2, ::Math.min(mapSize.X - 3, mirrorSumAuth - et.SquareCoords.X));
+                local my = ::Math.max(2, ::Math.min(mapSize.Y - 3, et.SquareCoords.Y));
+                local dest = ::Tactical.getTileSquare(mx, my);
+                if (dest != null && dest.IsEmpty) {
+                    dest.clear();
+                    nav.teleport(p, dest, null, null, false, 0.0);
+                    continue;
+                }
+                local placed = false;
+                for (local rad = 1; rad <= 4 && !placed; ++rad) {
+                    for (local dx = -rad; dx <= rad && !placed; ++dx) {
+                        for (local dy = -rad; dy <= rad && !placed; ++dy) {
+                            local cx = mx + dx, cy = my + dy;
+                            if (cx < 2 || cx >= mapSize.X - 2 || cy < 2 || cy >= mapSize.Y - 2) continue;
+                            local ct = ::Tactical.getTileSquare(cx, cy);
+                            if (ct != null && ct.IsEmpty) {
+                                ct.clear();
+                                nav.teleport(p, ct, null, null, false, 0.0);
+                                placed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            return;
+        }
+
+        local eMinX = 999, eMaxX = -1;
+        for (local i = 0; i < n; ++i) {
+            if (eList[i].isPlacedOnMap()) {
+                local ex = eList[i].getTile().SquareCoords.X;
+                if (ex < eMinX) eMinX = ex;
+                if (ex > eMaxX) eMaxX = ex;
+            }
+        }
+        local targetMinX = ::Math.max(19, (mapSize.X / 2) + 3);
+        local shiftX = (eMinX < targetMinX) ? ::Math.min(targetMinX - eMinX, (mapSize.X - 3) - eMaxX) : 0;
         if (shiftX > 0) {
             local eOrder = [];
             for (local i = 0; i < n; ++i) {
@@ -955,16 +1020,21 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 local blocked = (!t.IsEmpty && !t.IsOccupiedByActor);
                 local blocksLos = false;
                 try { blocksLos = !t.IsTransparent; } catch (e) { blocksLos = blocked && t.Level >= 2; }
+                local hidesEnt = false;
+                try { hidesEnt = t.IsHidingEntity; } catch (e) {}
                 tiles.push([
                     x, y, t.Level, t.Type,
                     t.IsBadTerrain ? 1 : 0,
                     blocked ? 1 : 0,
                     blocksLos ? 1 : 0,
-                    nb
+                    nb,
+                    hidesEnt ? 1 : 0
                 ]);
             }
         }
-        return { width = sz.X, height = sz.Y, tiles = tiles };
+        local nightNow = (H.CurSpec != null && ("Night" in H.CurSpec) && H.CurSpec.Night);
+        try { if (!::World.getTime().IsDaytime) nightNow = true; } catch (e) {}
+        return { width = sz.X, height = sz.Y, isNight = nightNow, tiles = tiles };
     }
 
     local function serializeTemplatesIfNeeded() {
@@ -1121,7 +1191,8 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 }
             }
             local nPair = pList.len();
-            mirrorPositions(pList, eList);
+            local useAuthGap = ("AuthenticGap" in spec) && spec.AuthenticGap;
+            mirrorPositions(pList, eList, useAuthGap);
             for (local i = 0; i < nPair; ++i) syncMirrorActor(pList[i], eList[i]);
             for (local i = 0; i < nPair; ++i) {
                 try { eList[i].m.CurrentProperties = clone eList[i].m.BaseProperties; } catch (err) {}
@@ -1131,6 +1202,8 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 foreach (e in eList) { try { e.getSkills().update(); } catch (err) {} }
                 foreach (p in pList) { try { p.getSkills().update(); } catch (err) {} }
             }
+            foreach (p in pList) { try { p.updateVisibilityForFaction(); } catch (err) {} }
+            foreach (e in eList) { try { e.updateVisibilityForFaction(); } catch (err) {} }
             for (local i = 0; i < nPair; ++i) {
                 try {
                     pList[i].setHitpoints(eList[i].getHitpoints());
@@ -1216,6 +1289,32 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             });
         }
 
+        // One-shot empirical probe of C++ `Tile.hasLineOfSightTo(targetTile, maxDist)` on elevated ground
+        if (!H.LosProbed) {
+            try {
+                local szP = ::Tactical.getMapSize();
+                for (local xh = 4; xh < szP.X - 4 && !H.LosProbed; ++xh) {
+                    for (local yh = 4; yh < szP.Y - 4 && !H.LosProbed; ++yh) {
+                        local th = ::Tactical.getTileSquare(xh, yh);
+                        if (th == null || th.Level < 2 || !th.IsTransparent) continue;
+                        for (local xl = 4; xl < szP.X - 4 && !H.LosProbed; ++xl) {
+                            for (local yl = 4; yl < szP.Y - 4 && !H.LosProbed; ++yl) {
+                                local tl = ::Tactical.getTileSquare(xl, yl);
+                                if (tl == null || tl.Level > 0 || !tl.IsTransparent) continue;
+                                local dP = th.getDistanceTo(tl);
+                                if (dP == 6 && th.hasLineOfSightTo(tl, 6)) {
+                                    H.LosProbed = true;
+                                    logH("LOS_PROBE d=" + dP + " lH=" + th.Level + " lL=" + tl.Level
+                                        + " los_v5=" + th.hasLineOfSightTo(tl, 5)
+                                        + " los_v6=" + th.hasLineOfSightTo(tl, 6));
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (eProbe) {}
+        }
+
         // Immediately terminate tactical combat cleanly (multi-pass for Goblin Wolfrider dismounted riders!)
         for (local pass = 0; pass < 3; ++pass) {
             foreach (a in clone ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Enemy)) {
@@ -1237,6 +1336,8 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         H.Dumped = false;
         H.LeavingResult = false;
         disableBBFusionForBench();
+        local isNightSpec = ("Night" in spec) && spec.Night;
+        try { ::World.getTime().IsDaytime = !isNightSpec; } catch (eTime) {}
 
         if (spec.Kind == "mirror") {
             try {
@@ -1249,6 +1350,9 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
 
             local props = worldState.getLocalCombatProperties(worldState.getPlayer().getPos());
             props.CombatID = "Snap_Mirror_" + spec.Camp + "_" + spec.Seed;
+            if ("MapSeed" in spec && spec.MapSeed != 0) {
+                try { props.MapSeed = spec.MapSeed; } catch (eMS) { props.MapSeed <- spec.MapSeed; }
+            }
             props.IsAutoAssigningBases = false;
             props.IsAttackingLocation = false;
             props.LocationTemplate = null;
@@ -1286,6 +1390,9 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
 
             local props = worldState.getLocalCombatProperties(worldState.getPlayer().getPos());
             props.CombatID = "Snap_" + spec.Kind + "_" + spec.Camp + "_" + spec.Seed;
+            if ("MapSeed" in spec && spec.MapSeed != 0) {
+                try { props.MapSeed = spec.MapSeed; } catch (eMS2) { props.MapSeed <- spec.MapSeed; }
+            }
             props.IsAutoAssigningBases = false;
             props.TerrainTemplate = spec.Terrain;
             if ("Loc" in spec && spec.Loc != null && spec.Loc != "") {
@@ -1392,8 +1499,27 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             return __original();
         };
         q.initMap = @(__original) function() {
-            if (H.CombatActive && H.ActiveSeed != null) ::Math.seedRandom(H.ActiveSeed);
-            __original();
+            local customMS = (H.CombatActive && H.CurSpec != null && ("MapSeed" in H.CurSpec) && H.CurSpec.MapSeed != 0) ? H.CurSpec.MapSeed : 0;
+            local origRfSeed = null;
+            if (customMS != 0) {
+                try { this.m.StrategicProperties.MapSeed = customMS; } catch (eMS) {}
+                try {
+                    if ("Reforged" in ::getroottable() && "Math" in ::Reforged && "seedRandom" in ::Reforged.Math) {
+                        origRfSeed = ::Reforged.Math.seedRandom;
+                        ::Reforged.Math.seedRandom = function(...) { ::Math.seedRandom(customMS); };
+                    }
+                } catch (eRf) {}
+                ::Math.seedRandom(customMS);
+            } else if (H.CombatActive && H.ActiveSeed != null) {
+                ::Math.seedRandom(H.ActiveSeed);
+            }
+            try {
+                __original();
+            } catch (errInit) {
+                if (origRfSeed != null) ::Reforged.Math.seedRandom = origRfSeed;
+                throw errInit;
+            }
+            if (origRfSeed != null) ::Reforged.Math.seedRandom = origRfSeed;
             if (H.CombatActive && H.ActiveSeed != null) ::Math.seedRandom(H.ActiveSeed + 10007);
         };
         q.onUpdate = @(__original) function() {
@@ -1458,6 +1584,9 @@ def parse_snapshots_from_log(raw_html: str):
         m_sync = re.search(r"\[HBSNAP\] MIRROR_SYNC (.*)", plain)
         if m_sync:
             syncs.append(m_sync.group(1).strip())
+        m_probe = re.search(r"\[HBSNAP\] LOS_PROBE (.*)", plain)
+        if m_probe:
+            syncs.append("LOS_PROBE " + m_probe.group(1).strip())
         m_data = re.search(r"\[HBSNAP\] DATA (\S+) (\d+)/(\d+) (.*)", plain)
         if m_data:
             key = m_data.group(1)
@@ -1493,14 +1622,8 @@ def _run_chunk(queue_sq_str, save_stem):
         except OSError:
             pass
 
-    abb_dir = ROOT / "awesome-battle-brothers"
-    abb_exe = abb_dir / "bb-launcher-gog.exe"
-    if abb_exe.exists():
-        launch_cmd = [str(abb_exe), "-kaesetoast", "-nosound"]
-        launch_cwd = str(abb_dir)
-    else:
-        launch_cmd = [str(ROOT / "bb-launcher-gog.exe")]
-        launch_cwd = str(ROOT)
+    launch_cmd = [str(ROOT / "bb-launcher-gog.exe"), "-kaesetoast", "-nosound"]
+    launch_cwd = str(ROOT)
 
     subprocess.Popen(launch_cmd, cwd=launch_cwd)
     t0 = time.time()
@@ -1675,8 +1798,195 @@ def export_snapshots(
     return out_file, errors
 
 
+def _map_geometry_md5(snap: dict) -> str:
+    """Compute canonical MD5 of static terrain elevation + tile types + static obstacles."""
+    tiles = snap["map"]["tiles"]
+    canon = [[int(r[0]), int(r[1]), int(r[2]), int(r[3]), int(r[4]), int(r[5]), int(r[6])] for r in tiles]
+    canon.sort()
+    return hashlib.md5(json.dumps(canon, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def export_blind_gen65(
+    champ_save="AI_7_Champion",
+    scourge_save="AI      _7            ",
+    out_file=None,
+    train_snap_file=None,
+):
+    """Export sealed zero-overlap Gen 65 blind test set (44 snapshots: 8 camps + mirrors + night/hills/palisade)."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if out_file is None:
+        out_file = OUT_DIR / "snapshots_blind_gen65.json"
+    if train_snap_file is None:
+        train_snap_file = OUT_DIR / "snapshots_multi_v2.json"
+
+    camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
+    mirror_camps = ["Noble17", "Nomad20", "Barbarian16"]
+    blind_seeds = [2101, 2202]
+
+    save_hashes_before = hash_saves()
+    orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
+    msu_path = SAVE_DIR / "MSU#mod_msu#ModSettings.sav"
+    orig_msu = msu_path.read_bytes() if msu_path.exists() else None
+    msu_upd_path = SAVE_DIR / "MSU#mod_msu#StoredModUpdates.sav"
+    orig_msu_upd = msu_upd_path.read_bytes() if msu_upd_path.exists() else None
+    kill_game()
+    time.sleep(1.0)
+
+    def _mk_map_seed(tag_str: str) -> int:
+        v = int(hashlib.sha256(tag_str.encode("utf-8")).hexdigest()[:8], 16) & 0x7FFFFFFF
+        return max(100003, v)
+
+    champ_items = []
+    # 1. 3 Mirror camps x 2 seeds (with authentic 6-hex frontline spacing + hills on s2202)
+    for mcamp in mirror_camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            terr = "tactical.plains" if idx == 1 else ("tactical.hills_desert" if mcamp == "Nomad20" else "tactical.hills")
+            lbl = "plains" if idx == 1 else ("hills_desert" if mcamp == "Nomad20" else "hills")
+            ms = _mk_map_seed(f"blind65:mirror:{mcamp}:{s}:{lbl}")
+            champ_items.append(
+                f'{{ Kind = "mirror", Camp = "{mcamp}", Trial = {idx}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'AuthenticGap = true, Night = false, Terrain = "{terr}", TerrainLabel = "{lbl}" }}'
+            )
+
+    # 2. 8 Champion camps x 2 seeds (Trial=1 ensures templates are captured!)
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            ms = _mk_map_seed(f"blind65:champ:{camp}:{s}:{lbl}")
+            champ_items.append(
+                f'{{ Kind = "champ", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
+
+    # 3. Dedicated Night (-2 vision) & Hills-Occlusion specials on Champion / Mirror (seed 2303)
+    for spec_d in [
+        ("champ", "Nomad20", 2303, "tactical.hills_desert", "", "", "night_hills_desert", True, False),
+        ("champ", "Goblin22", 2303, "tactical.mountain", "tactical.goblin_camp", "palisade", "night_mountain_camp", True, False),
+        ("mirror", "Noble17", 2303, "tactical.hills", "", "", "night_hills", True, True),
+        ("mirror", "Nomad20", 2303, "tactical.hills_desert", "", "", "hills_desert_occl", False, True),
+    ]:
+        kd, cp_n, sd, tr, lc, ft, lb, ng, ag = spec_d
+        t_counter += 1
+        ms = _mk_map_seed(f"blind65:{kd}:{cp_n}:{sd}:{lb}")
+        champ_items.append(
+            f'{{ Kind = "{kd}", Camp = "{cp_n}", Trial = {t_counter}, Seed = {sd}, MapSeed = {ms}, '
+            f'AuthenticGap = {"true" if ag else "false"}, Night = {"true" if ng else "false"}, '
+            f'Terrain = "{tr}", Loc = "{lc}", Fort = "{ft}", TerrainLabel = "{lb}" }}'
+        )
+
+    # 4. 8 Scourge camps x 2 seeds + 2 Night Scourge specials (Trial=1 captures Scourge templates!)
+    scourge_items = []
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            ms = _mk_map_seed(f"blind65:scourge:{camp}:{s}:{lbl}")
+            scourge_items.append(
+                f'{{ Kind = "scourge", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
+    for cp_n, tr, lb in [
+        ("Ancient15", "tactical.hills", "night_hills"),
+        ("Necro18", "tactical.forest", "night_forest"),
+    ]:
+        t_counter += 1
+        ms = _mk_map_seed(f"blind65:scourge:{cp_n}:2303:{lb}")
+        scourge_items.append(
+            f'{{ Kind = "scourge", Camp = "{cp_n}", Trial = {t_counter}, Seed = 2303, MapSeed = {ms}, '
+            f'Night = true, Terrain = "{tr}", Loc = "", Fort = "", TerrainLabel = "{lb}" }}'
+        )
+
+    snapshots = {}
+    syncs = []
+    errors = []
+    old_log = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    try:
+        patched_cfg = patch_config_low_res(orig_cfg)
+        if patched_cfg is not None:
+            CONFIG_PATH.write_bytes(patched_cfg)
+
+        batch_sz = 9
+        run_plan = []
+        for st in range(0, len(champ_items), batch_sz):
+            run_plan.append((champ_save, champ_items[st : st + batch_sz]))
+        for st in range(0, len(scourge_items), batch_sz):
+            run_plan.append((scourge_save, scourge_items[st : st + batch_sz]))
+
+        for b_idx, (sv_stem, batch) in enumerate(run_plan, 1):
+            print(f"--- Blind65 Snapshot batch {b_idx}/{len(run_plan)} (save='{sv_stem}', {len(batch)} items) ---", flush=True)
+            sn, sy, er = _run_chunk(", ".join(batch), sv_stem)
+            snapshots.update(sn)
+            syncs.extend(sy)
+            errors.extend(er)
+            time.sleep(2.0)
+    finally:
+        kill_game()
+        TMP_ZIP.unlink(missing_ok=True)
+        restore_bytes(LOG_PATH, old_log)
+        restore_bytes(CONFIG_PATH, orig_cfg)
+        if orig_msu is not None:
+            restore_bytes(msu_path, orig_msu)
+        if orig_msu_upd is not None:
+            restore_bytes(msu_upd_path, orig_msu_upd)
+        save_hashes_after = hash_saves()
+        assert save_hashes_before == save_hashes_after, "Savegame hash changed during blind snapshot export!"
+
+    shared_templates = {}
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in ("champ", "scourge") and snap.get("templates"):
+            shared_templates[kd] = snap["templates"]
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in shared_templates and not snap.get("templates"):
+            snap["templates"] = shared_templates[kd]
+
+    # Mandatory Zero-Overlap Map MD5 Assertion vs Train+Holdout (`snapshots_multi_v2.json`)!
+    train_md5s = set()
+    if pathlib.Path(train_snap_file).exists():
+        tr_data = json.loads(pathlib.Path(train_snap_file).read_text("utf-8"))
+        train_md5s = {_map_geometry_md5(s) for s in tr_data.get("snapshots", {}).values()}
+    blind_md5s = {_map_geometry_md5(s) for s in snapshots.values()}
+    overlap = blind_md5s & train_md5s
+    assert len(overlap) == 0, f"FATAL: Blind map MD5 overlap with Train/Holdout: {overlap}"
+    night_cnt = sum(1 for s in snapshots.values() if s.get("map", {}).get("isNight"))
+    bush_tiles_tot = sum(sum(int(r[8]) for r in s["map"]["tiles"] if len(r) > 8) for s in snapshots.values())
+
+    payload = {
+        "version": "2.1_blind_gen65",
+        "sealed_blind": True,
+        "champ_save": champ_save,
+        "scourge_save": scourge_save,
+        "seeds": [2101, 2202, 2303],
+        "count": len(snapshots),
+        "unique_map_md5_count": len(blind_md5s),
+        "train_overlap_md5_count": len(overlap),
+        "night_snapshot_count": night_cnt,
+        "total_hiding_bush_tiles": bush_tiles_tot,
+        "sync_audits": syncs,
+        "snapshots": snapshots,
+    }
+    out_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    print(
+        f"Exported {len(snapshots)} SEALED BLIND snapshots to {out_file} "
+        f"(unique_maps={len(blind_md5s)}, train_overlap={len(overlap)}, night={night_cnt}, bush_tiles={bush_tiles_tot})"
+    )
+    print(f"Script errors: {len(errors)}; Syncs & Probes: {len(syncs)}")
+    for s in syncs:
+        print(f"  LOG: {s}")
+    if errors:
+        for e in errors[:5]:
+            print(f"  ERR: {e}")
+    assert len(errors) == 0, f"Script errors during blind export: {errors[:3]}"
+    return out_file, errors
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--blind-gen65", action="store_true", help="Export zero-overlap sealed Gen 65 blind snapshot set")
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
     ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20,Barbarian16,Southern18")
     ap.add_argument("--mirror-camps", default="Noble17,Nomad20,Barbarian16")
@@ -1686,10 +1996,13 @@ def main():
     ap.add_argument("--champ-save", default="AI_7_Champion")
     ap.add_argument("--scourge-save", default="AI      _7            ")
     args = ap.parse_args()
+    out_f = pathlib.Path(args.out) if args.out else None
+    if args.blind_gen65:
+        export_blind_gen65(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f)
+        return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]
     mirror_camps = [x.strip() for x in args.mirror_camps.split(",") if x.strip()]
-    out_f = pathlib.Path(args.out) if args.out else None
     merge_b = pathlib.Path(args.merge_base) if args.merge_base else None
     export_snapshots(
         seeds,
