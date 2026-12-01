@@ -759,7 +759,7 @@ class CombatEVAndRolloutMixin:
                 e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
                 and "skeleton" not in e.flags
                 and 2 <= b.tile_dist(actor.tile, e.tile) <= throw_max_sweet
-                and has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
+                and has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
                 for e in b.actors
             )
             if actor.main is not None and not actor.main.is_throw:
@@ -970,7 +970,7 @@ class CombatEVAndRolloutMixin:
                 e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
                 and "skeleton" not in e.flags
                 and 2 <= b.tile_dist(actor.tile, e.tile) <= 3
-                and has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
+                and has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
                 for e in b.actors
             ):
                 skip_for_hybrid_burst = True
@@ -1004,7 +1004,7 @@ class CombatEVAndRolloutMixin:
                         max_r = sh_sk.max_r + lvl_adv
                         if dist < 2 or dist > max_r:
                             continue
-                        if not has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                        if not has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
                             continue
                         is_priest = "actives.horror" in e.skills or "actives.miasma" in e.skills
                         if "skeleton" in e.flags and not is_priest:
@@ -1333,6 +1333,15 @@ class CombatEVAndRolloutMixin:
                 )
                 if mv:
                     return mv
+            if my_zoc == 0 and "isChief" not in actor.flags:
+                rm = self._try_roam(b, actor)
+                if rm:
+                    return rm
+            elif my_zoc == 0 and "isChief" in actor.flags:
+                # Chief stays behind allied brothers when 0 enemies are visible
+                rm_c = self._try_roam(b, actor) if not any(a.alive and a.side == 0 and a.uid != actor.uid for a in b.actors) else False
+                if rm_c:
+                    return rm_c
 
         # 12. Recover
         if "undead" not in actor.flags and actor.ap >= 9 and actor.fat >= actor.fat_max * 0.72:

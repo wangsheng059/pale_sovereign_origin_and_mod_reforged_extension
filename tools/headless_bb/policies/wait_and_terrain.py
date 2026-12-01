@@ -796,7 +796,7 @@ class WaitAndTerrainMixin:
                 has_live_shot = any(
                     (not use_g63_coord or (e.cls not in ("ghost", "rf_banshee") and "ghost" not in e.flags))
                     and min_sk_r <= b.tile_dist(actor.tile, e.tile) <= max_sk_r + (max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile])) if max_sk_r >= 4 else 0)
-                    and has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
+                    and has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
                     for e in enemies
                 )
                 if has_live_shot:

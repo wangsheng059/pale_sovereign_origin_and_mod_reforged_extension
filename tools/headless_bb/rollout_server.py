@@ -406,6 +406,7 @@ def evaluate_candidates_mc(
                 base_b.corpse_used[ct] = 0
                 base_b.corpse_max_hp[ct] = int(c_dict.get("hp", 95))
                 base_b.corpse_armor[ct] = int(c_dict.get("arm", 120))
+    base_b.rebuild_corpse_index()
 
     id_to_uid = {a.orig_id: a.uid for a in base_b.actors}
     if actor_ext_id not in id_to_uid:
@@ -453,6 +454,9 @@ def evaluate_candidates_mc(
             b.corpse_max_hp = base_b.corpse_max_hp.copy()
             b.corpse_armor = base_b.corpse_armor.copy()
             b.corpse_is_guard = base_b.corpse_is_guard.copy()
+            b._non_guard_corpse_set = set(base_b._non_guard_corpse_set)
+            b._any_usable_corpse_set = set(base_b._any_usable_corpse_set)
+            b._sorted_non_guard_corpses = None
             b.hazard_turns = base_b.hazard_turns.copy()
             b.stats = dict(base_b.stats)
             b.turn_queue = list(base_b.turn_queue)

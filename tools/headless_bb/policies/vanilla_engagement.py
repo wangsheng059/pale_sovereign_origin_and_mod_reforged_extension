@@ -75,7 +75,7 @@ class VanillaEngagementMixin:
                 if dist < sk.min_r or dist > max_r:
                     continue
                 if not has_line_of_sight(
-                    actor.tile, e.tile, actor.vision,
+                    actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision),
                     b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup
                 ):
                     continue
@@ -428,7 +428,7 @@ class VanillaEngagementMixin:
                 lvl_adv = 0 if no_elev_sk else (max(0, u_lvl - int(b.levels[e.tile])) if sk.max_r >= 4 else 0)
                 if d < sk.min_r or d > sk.max_r + lvl_adv:
                     continue
-                if not has_line_of_sight(from_tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                if not has_line_of_sight(from_tile, e.tile, b.eff_vision(from_tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
                     continue
                 return True
         return False
@@ -475,7 +475,7 @@ class VanillaEngagementMixin:
                 for e in enemies:
                     d_here = b.tile_dist(actor.tile, e.tile)
                     eff_rm_here = w.r_max + (max(0, cur_lvl - int(b.levels[e.tile])) if w.r_max >= 4 else 0)
-                    if w.r_min <= d_here <= eff_rm_here and has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                    if w.r_min <= d_here <= eff_rm_here and has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
                         has_shot_here = True
                         break
 
@@ -519,7 +519,7 @@ class VanillaEngagementMixin:
                     lvl_diff_te = int(b.levels[t]) - int(b.levels[e.tile])
                     eff_r_max = w.r_max + (max(0, lvl_diff_te) if w.r_max >= 4 else 0)
                     if w.r_min <= d <= eff_r_max:
-                        if has_line_of_sight(t, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                        if has_line_of_sight(t, e.tile, b.eff_vision(t, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
                             if lvl_diff_te >= 1:
                                 has_elev_adv = True
                             blks = get_ranged_blocked_actors(t, e.tile, actor.uid, e.uid, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.occ_actor, b.grid_lookup)
@@ -974,6 +974,90 @@ class VanillaEngagementMixin:
                     chosen_step = alt_t
                 elif prev_step >= 0 and prev_step != actor.tile:
                     chosen_step = prev_step
+
+        if chosen_step >= 0 and chosen_step != actor.tile:
+            b.move_actor_along_path(
+                actor, chosen_step, int(best_ap[chosen_step]), int(best_fat[chosen_step]), int(best_steps[chosen_step])
+            )
+            return True
+        return False
+
+    def _try_roam(self, b: HeadlessBattle, actor: ActorState):
+        """Faithful port of Vanilla `ai_roam.nut` (`Behavior.ID.Roam`) when 0 hostile units are currently visible."""
+        if actor.is_rooted or b.zoc_count_at(actor.tile, actor.side) > 0:
+            return False
+        if any(e.alive and e.side != actor.side for e in b.actors):
+            return False
+        pub = b.get_public_hostile_info()
+        if not pub["has_undiscovered"] and pub["fog_discovered"] <= 0:
+            return False
+
+        is_decisive_bro = actor.side == 0 and "perk.rf_decisive" in actor.perks
+        has_p1_left = any(
+            b.actors[q].alive and not b.actors[q].is_turn_done and not b.actors[q].wait_spent and q != actor.uid
+            for q in b.turn_queue
+        )
+        if actor.prefer_wait and not actor.wait_spent and not is_decisive_bro and has_p1_left:
+            return "WAIT"
+
+        # 1. Investigate nearest uncleared last-seen tile of a previously spotted enemy if any;
+        # 2. Otherwise advance along lane toward the opposite side of the map (`ai_roam`).
+        goal_tile = -1
+        obs_map = pub.get("obs_enemies", {})
+        best_obs_d = 9999
+        for oid in sorted(obs_map.keys()):
+            rec = obs_map[oid]
+            lst = int(rec.get("last_seen_tile", -1))
+            if 0 <= lst < b.n_tiles and not rec.get("cleared_last_tile", False) and b.static_blocked[lst] == 0:
+                d_lst = b.tile_dist(actor.tile, lst)
+                if d_lst > 0 and d_lst < best_obs_d:
+                    best_obs_d = d_lst
+                    goal_tile = lst
+
+        if goal_tile < 0:
+            ally_xs = [int(b.pos_x[a.tile]) for a in b.actors if a.alive and a.side == actor.side]
+            avg_ax = (sum(ally_xs) / float(len(ally_xs))) if ally_xs else float(b.pos_x[actor.tile])
+            east_x = min(b.width - 3, int(round((b.width - 1) * 0.72)))
+            west_x = max(2, (b.width - 1) - east_x)
+            goal_x = east_x if avg_ax < (b.width - 1) * 0.5 else west_x
+            goal_y = max(2, min(b.height - 3, int(round(0.70 * int(b.pos_y[actor.tile]) + 0.30 * ((b.height - 1) * 0.5)))))
+            best_g_err = 999999
+            for t in range(b.n_tiles):
+                if b.static_blocked[t] != 0 or b.occ_actor[t] >= 0 or t == actor.tile:
+                    continue
+                err = abs(int(b.pos_x[t]) - goal_x) * 3 + abs(int(b.pos_y[t]) - goal_y) * 2 + (4 if b.bad_terrain[t] else 0)
+                if err < best_g_err:
+                    best_g_err = err
+                    goal_tile = t
+
+        if goal_tile < 0 or goal_tile == actor.tile:
+            return False
+
+        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+            actor.tile, actor.side, actor.ap, avail_fat,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+        )
+        _, path = find_approach_path_dijkstra(
+            actor.tile, goal_tile, actor.side,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 4,
+            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+            b.dist_mat,
+        )
+        if len(path) == 0:
+            return False
+
+        # Step <= 2 hexes per slice so Reforged `onMovementFinish` agent-state invalidation immediately
+        # switches to normal combat behaviors as soon as movement reveals an enemy!
+        chosen_step = -1
+        for p_tile in path:
+            pt = int(p_tile)
+            if int(best_ap[pt]) <= actor.ap and b.occ_actor[pt] < 0 and int(best_steps[pt]) <= 2:
+                if b.zoc_count_at(pt, actor.side) == 0:
+                    chosen_step = pt
+            elif int(best_steps[pt]) > 2:
+                break
 
         if chosen_step >= 0 and chosen_step != actor.tile:
             b.move_actor_along_path(

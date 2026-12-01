@@ -750,6 +750,9 @@ class HeadlessBattle:
         self.corpse_armor = np.zeros(n_tiles, dtype=np.int32)
         self.corpse_is_guard = np.zeros(n_tiles, dtype=np.uint8)
         self.queued_shots: Dict[int, int] = {}
+        self._non_guard_corpse_set: Set[int] = set()
+        self._any_usable_corpse_set: Set[int] = set()
+        self._sorted_non_guard_corpses: Optional[List[int]] = []
         self.hazard_turns = np.zeros(n_tiles, dtype=np.int32)
 
         self.templates = snap.get("templates", {})
@@ -811,6 +814,8 @@ class HeadlessBattle:
         self.obs_enemies: Dict[int, Dict[int, dict]] = {0: {}, 1: {}}
         self.pub_disc_alive: Dict[int, int] = {0: 0, 1: 0}
         self.pub_has_undisc: Dict[int, bool] = {0: False, 1: False}
+        self._vis_uids_now: Dict[int, Set[int]] = {0: set(), 1: set()}
+        self._track_both_sides_obs: bool = True
         self._fog_mask_depth: int = 0
         self._fog_unmask_suspend: int = 0
         self._fog_masked_records: List[Tuple[ActorState, int, int]] = []
@@ -1060,14 +1065,41 @@ class HeadlessBattle:
                 has_debuff and any(ldr.side != a.side and self.tile_dist(a.tile, ldr.tile) <= 3 for ldr in doom_leaders)
             )
 
-    def has_usable_corpse(self, tile_idx: int, allow_guard: bool = False) -> bool:
+    def _sync_corpse_index_tile(self, tile_idx: int):
         if tile_idx < 0 or tile_idx >= self.n_tiles:
-            return False
-        if self.corpse_used[tile_idx] != 0:
-            return False
-        if not allow_guard and self.corpse_is_guard[tile_idx] != 0:
-            return False
-        return self.corpse_actor[tile_idx] != -1
+            return
+        any_ok = (self.corpse_used[tile_idx] == 0 and self.corpse_actor[tile_idx] != -1)
+        ng_ok = any_ok and (self.corpse_is_guard[tile_idx] == 0)
+        if any_ok:
+            self._any_usable_corpse_set.add(tile_idx)
+        else:
+            self._any_usable_corpse_set.discard(tile_idx)
+        was_ng = tile_idx in self._non_guard_corpse_set
+        if ng_ok != was_ng:
+            if ng_ok:
+                self._non_guard_corpse_set.add(tile_idx)
+            else:
+                self._non_guard_corpse_set.discard(tile_idx)
+            self._sorted_non_guard_corpses = None
+
+    def rebuild_corpse_index(self):
+        self._non_guard_corpse_set.clear()
+        self._any_usable_corpse_set.clear()
+        for t in range(self.n_tiles):
+            if self.corpse_used[t] == 0 and self.corpse_actor[t] != -1:
+                self._any_usable_corpse_set.add(t)
+                if self.corpse_is_guard[t] == 0:
+                    self._non_guard_corpse_set.add(t)
+        self._sorted_non_guard_corpses = sorted(self._non_guard_corpse_set)
+
+    def get_usable_corpse_tiles(self) -> List[int]:
+        """Return ascending tile indices of usable non-guard corpses in O(1) (bit-identical to `0..n_tiles-1` scan)."""
+        if self._sorted_non_guard_corpses is None:
+            self._sorted_non_guard_corpses = sorted(self._non_guard_corpse_set)
+        return self._sorted_non_guard_corpses
+
+    def has_usable_corpse(self, tile_idx: int, allow_guard: bool = False) -> bool:
+        return (tile_idx in self._any_usable_corpse_set) if allow_guard else (tile_idx in self._non_guard_corpse_set)
 
     def place_corpse_shot_at(self, tile_idx: int):
         if tile_idx < 0 or tile_idx >= self.n_tiles:
@@ -1080,6 +1112,7 @@ class HeadlessBattle:
         self.corpse_max_hp[tile_idx] = 100
         self.corpse_armor[tile_idx] = 0
         self.corpse_is_guard[tile_idx] = 0
+        self._sync_corpse_index_tile(tile_idx)
 
     def consume_corpse_at(self, tile_idx: int):
         if tile_idx < 0 or tile_idx >= self.n_tiles:
@@ -1089,6 +1122,7 @@ class HeadlessBattle:
         self.corpse_max_hp[tile_idx] = 0
         self.corpse_armor[tile_idx] = 0
         self.corpse_is_guard[tile_idx] = 0
+        self._sync_corpse_index_tile(tile_idx)
         q = self.queued_shots.get(tile_idx, 0)
         if q > 0:
             if q <= 1:
@@ -1233,11 +1267,6 @@ class HeadlessBattle:
                 a.alive and a.orig_side == orig_viewer_side and self.tile_dist(a.tile, foe.tile) <= 1
                 for a in self.actors
             )
-        if foe.cls == "desert_stalker" and self.round <= 1 and foe.tiles_moved_this_turn == 0 and foe.revealed_in_bush_round != self.round:
-            return any(
-                a.alive and a.orig_side == orig_viewer_side and self.tile_dist(a.tile, foe.tile) <= 2
-                for a in self.actors
-            )
         e_lvl = int(self.levels[foe.tile])
         for a in self.actors:
             if not a.alive or a.orig_side != orig_viewer_side:
@@ -1260,8 +1289,6 @@ class HeadlessBattle:
             return bool(vis_ov)
         if self.hides_entity[foe.tile] != 0 and foe.revealed_in_bush_round != self.round:
             return any(a.alive and a.side == 0 and self.tile_dist(a.tile, foe.tile) <= 1 for a in self.actors)
-        if foe.cls == "desert_stalker" and self.round <= 1 and foe.tiles_moved_this_turn == 0 and foe.revealed_in_bush_round != self.round:
-            return any(a.alive and a.side == 0 and self.tile_dist(a.tile, foe.tile) <= 2 for a in self.actors)
         e_lvl = int(self.levels[foe.tile])
         for a in self.actors:
             if not a.alive or a.side != 0:
@@ -1275,11 +1302,36 @@ class HeadlessBattle:
                     return True
         return False
 
+    def eff_vision(self, src_tile: int, dst_tile: int, base_vision: int) -> int:
+        """Compute effective BB vision including positive high-ground elevation bonus `max(0, L_src - L_dst)`."""
+        return max(1, int(base_vision)) + max(0, int(self.levels[src_tile]) - int(self.levels[dst_tile]))
+
+    def _is_actor_visible_to_viewers(self, foe: ActorState, orig_viewer_side: int, viewers: List[ActorState]) -> bool:
+        vis_ov = getattr(foe, "live_vis_override", None)
+        if vis_ov is not None and orig_viewer_side == 0:
+            return bool(vis_ov)
+        f_tile = foe.tile
+        if self.hides_entity[f_tile] != 0 and foe.revealed_in_bush_round != self.round:
+            return any(self.dist_mat[a.tile, f_tile] <= 1 for a in viewers)
+        e_lvl = int(self.levels[f_tile])
+        for a in viewers:
+            eff_vis = max(1, a.vision) + max(0, int(self.levels[a.tile]) - e_lvl)
+            if self.dist_mat[a.tile, f_tile] <= eff_vis:
+                if has_line_of_sight(
+                    a.tile, f_tile, eff_vis,
+                    self.dist_mat, self.pos_x, self.pos_y, self.levels, self.blocks_los, self.grid_lookup
+                ):
+                    return True
+        return False
+
     def refresh_public_observations(self):
         """Update persistent per-side `discovered_uids` & `obs_enemies` strictly from ground-truth LoS/stealth."""
         if self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0:
             return
-        for orig_v in (0, 1):
+        sides_to_scan = (0, 1) if self._track_both_sides_obs else (0,)
+        cur_r = max(1, self.round)
+        for orig_v in sides_to_scan:
+            viewers = [a for a in self.actors if a.alive and a.orig_side == orig_v]
             disc_set = self.discovered_uids[orig_v]
             obs_map = self.obs_enemies[orig_v]
             vis_now: Set[int] = set()
@@ -1289,26 +1341,34 @@ class HeadlessBattle:
             for e in self.actors:
                 if not e.alive or e.orig_side == orig_v:
                     continue
-                if self._is_actor_visible_to_orig_side(e, orig_v):
+                if self._is_actor_visible_to_viewers(e, orig_v, viewers):
                     vis_now.add(e.uid)
                     disc_set.add(e.uid)
-                    obs_map[e.uid] = {
-                        "uid": e.uid,
-                        "cls": e.cls,
-                        "last_seen_tile": e.tile,
-                        "last_seen_round": max(1, self.round),
-                        "is_ranged": e.is_armed_ranged,
-                        "has_2h": bool(e.main is not None and e.main.is_2h and not e.is_armed_ranged),
-                        "has_shield": e.has_shield,
-                        "is_caster": any(
-                            sid in e.skills
-                            for sid in ("actives.raise_undead", "actives.horror", "actives.miasma", "actives.insect_swarm", "actives.root")
-                        ),
-                        "ideal_range": max(1, e.ideal_range),
-                        "ap_max": e.ap_max,
-                        "move_ap": int(e.ap_costs[0]) if len(e.ap_costs) > 0 else 2,
-                        "cleared_last_tile": False,
-                    }
+                    rec_e = obs_map.get(e.uid)
+                    if rec_e is not None:
+                        rec_e["last_seen_tile"] = e.tile
+                        rec_e["last_seen_round"] = cur_r
+                        rec_e["is_ranged"] = e.is_armed_ranged
+                        rec_e["has_shield"] = e.has_shield
+                        rec_e["cleared_last_tile"] = False
+                    else:
+                        obs_map[e.uid] = {
+                            "uid": e.uid,
+                            "cls": e.cls,
+                            "last_seen_tile": e.tile,
+                            "last_seen_round": cur_r,
+                            "is_ranged": e.is_armed_ranged,
+                            "has_2h": bool(e.main is not None and e.main.is_2h and not e.is_armed_ranged),
+                            "has_shield": e.has_shield,
+                            "is_caster": any(
+                                sid in e.skills
+                                for sid in ("actives.raise_undead", "actives.horror", "actives.miasma", "actives.insect_swarm", "actives.root")
+                            ),
+                            "ideal_range": max(1, e.ideal_range),
+                            "ap_max": e.ap_max,
+                            "move_ap": int(e.ap_costs[0]) if len(e.ap_costs) > 0 else 2,
+                            "cleared_last_tile": False,
+                        }
                 if e.uid in disc_set:
                     disc_alive += 1
                     alive_disc_uids.add(e.uid)
@@ -1318,30 +1378,32 @@ class HeadlessBattle:
             for oid in list(obs_map.keys()):
                 if oid not in alive_disc_uids:
                     obs_map.pop(oid, None)
-                elif oid not in vis_now:
+                elif oid not in vis_now and not obs_map[oid]["cleared_last_tile"]:
                     lst = obs_map[oid]["last_seen_tile"]
                     if 0 <= lst < self.n_tiles and self.hides_entity[lst] == 0:
                         t_lvl = int(self.levels[lst])
                         seen_clear = any(
-                            a.alive
-                            and a.orig_side == orig_v
-                            and self.tile_dist(a.tile, lst) <= max(1, a.vision) + max(0, int(self.levels[a.tile]) - t_lvl)
+                            self.dist_mat[a.tile, lst] <= max(1, a.vision) + max(0, int(self.levels[a.tile]) - t_lvl)
                             and has_line_of_sight(
                                 a.tile, lst, max(1, a.vision) + max(0, int(self.levels[a.tile]) - t_lvl),
                                 self.dist_mat, self.pos_x, self.pos_y, self.levels, self.blocks_los, self.grid_lookup
                             )
-                            for a in self.actors
+                            for a in viewers
                         )
                         if seen_clear:
                             obs_map[oid]["cleared_last_tile"] = True
 
+            self._vis_uids_now[orig_v] = vis_now
             self.pub_disc_alive[orig_v] = disc_alive
             self.pub_has_undisc[orig_v] = has_undisc
 
     def get_public_hostile_info(self) -> dict:
         """Return Reforged-isomorphic public hostile observations for the active perspective side (`0` or `1`)."""
         p_side = getattr(self, "_active_persp_side", 0)
-        vis_e = [e for e in self.actors if e.alive and e.side != 0 and self.is_visible_to_player(e)]
+        if self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0:
+            vis_e = [e for e in self.actors if e.alive and e.side != 0]
+        else:
+            vis_e = [e for e in self.actors if e.alive and e.side != 0 and self.is_visible_to_player(e)]
         disc_alive = max(len(vis_e), int(self.pub_disc_alive.get(p_side, len(vis_e))))
         fog_disc = max(0, disc_alive - len(vis_e))
         return {
@@ -1355,14 +1417,18 @@ class HeadlessBattle:
     def _apply_fog_mask_now(self):
         self._fog_masked_records.clear()
         hidden_uids: Set[int] = set()
+        p_side = getattr(self, "_active_persp_side", 0)
+        vis_set = self._vis_uids_now.get(p_side)
         for e in self.actors:
-            if e.alive and e.side != 0 and not self.is_visible_to_player(e):
-                hidden_uids.add(e.uid)
-                self._fog_masked_records.append((e, e.tile, int(self.actor_has_zoc[e.uid])))
-                e.alive = False
-                if 0 <= e.tile < self.n_tiles and self.occ_actor[e.tile] == e.uid:
-                    self.occ_actor[e.tile] = -1
-                self.actor_has_zoc[e.uid] = 0
+            if e.alive and e.side != 0:
+                is_vis = (e.uid in vis_set) if vis_set is not None else self.is_visible_to_player(e)
+                if not is_vis:
+                    hidden_uids.add(e.uid)
+                    self._fog_masked_records.append((e, e.tile, int(self.actor_has_zoc[e.uid])))
+                    e.alive = False
+                    if 0 <= e.tile < self.n_tiles and self.occ_actor[e.tile] == e.uid:
+                        self.occ_actor[e.tile] = -1
+                    self.actor_has_zoc[e.uid] = 0
         self._fog_saved_tq = list(self.turn_queue)
         if hidden_uids:
             self.turn_queue = [uid for uid in self.turn_queue if uid not in hidden_uids]
@@ -2058,6 +2124,7 @@ class HeadlessBattle:
             self.corpse_is_guard[t] = 1
             self.pending_guard_revive_tile = t
             self.pending_guard_death_round = self.round
+            self._sync_corpse_index_tile(t)
         elif not decapitated and "ghost" not in victim.flags and "PaleRaised" not in victim.flags and not victim.is_summon and not victim.is_pet and 0 <= t < self.n_tiles:
             if self.corpse_actor[t] == -2 and self.corpse_used[t] == 0:
                 self.queued_shots[t] = self.queued_shots.get(t, 0) + 1
@@ -2066,6 +2133,7 @@ class HeadlessBattle:
             self.corpse_max_hp[t] = victim.hp_max
             self.corpse_armor[t] = rem_death_arm
             self.corpse_is_guard[t] = 0
+            self._sync_corpse_index_tile(t)
 
         # If Chief died, clear pending Eternal Guard revive
         if "isChief" in victim.flags:
@@ -3074,6 +3142,7 @@ class HeadlessBattle:
         c_uid = self.corpse_actor[dest_tile]
         if "perk.rf_opportunist" in actor.perks and c_uid >= 0 and self.actors[c_uid].side != actor.side and self.corpse_used[dest_tile] == 0:
             self.corpse_used[dest_tile] = 1
+            self._sync_corpse_index_tile(dest_tile)
             actor.opportunist_primed = True
         if "perk.rf_vanquisher" in actor.perks and not actor.vanquisher_spent and dest_tile in actor.vanquisher_tiles:
             actor.vanquisher_active = True
@@ -4044,6 +4113,9 @@ class HeadlessBattle:
         consec_standoff = 0
         peak_standoff = 0
         enemy_is_crown = hasattr(enemy_policy, "_should_r1_phase1_wait")
+        self._track_both_sides_obs = bool(enemy_is_crown)
+        if enemy_is_crown:
+            self.refresh_public_observations()
 
         while self.round < max_rounds:
             ended, winner = self.is_battle_over()

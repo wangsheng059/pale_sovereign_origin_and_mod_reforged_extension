@@ -326,33 +326,52 @@ def has_line_of_sight(
     blocks_los: np.ndarray,
     grid_lookup: np.ndarray,
 ) -> bool:
-    """3D hex raycast Line-of-Sight check matching BB elevation & obstacle occlusion."""
+    """Exact odd-q cube-coordinate hex raycast Line-of-Sight check matching BB elevation & obstacle occlusion."""
     d = int(dist_mat[src_tile, dst_tile])
     if d > vision:
         return False
     if d <= 1:
         return True
-    x0 = float(pos_x[src_tile])
-    y0 = float(pos_y[src_tile])
-    x1 = float(pos_x[dst_tile])
-    y1 = float(pos_y[dst_tile])
+    x0 = int(pos_x[src_tile])
+    y0 = int(pos_y[src_tile])
+    x1 = int(pos_x[dst_tile])
+    y1 = int(pos_y[dst_tile])
+    q0 = float(x0)
+    r0 = float(y0 - (x0 - (x0 & 1)) // 2)
+    s0 = -q0 - r0
+    q1 = float(x1)
+    r1 = float(y1 - (x1 - (x1 & 1)) // 2)
+    s1 = -q1 - r1
     l0 = levels[src_tile]
     l1 = levels[dst_tile]
     max_end_lvl = l0 if l0 >= l1 else l1
     w = grid_lookup.shape[0]
     h = grid_lookup.shape[1]
 
-    steps = d * 2
-    for s in range(1, steps):
-        t = s / float(steps)
-        ix = int(round(x0 + (x1 - x0) * t))
-        iy = int(round(y0 + (y1 - y0) * t))
+    for step in range(1, d):
+        t = step / float(d)
+        qf = q0 + (q1 - q0) * t + 1e-6
+        rf = r0 + (r1 - r0) * t + 1e-6
+        sf = s0 + (s1 - s0) * t - 2e-6
+        rq = round(qf)
+        rr = round(rf)
+        rs = round(sf)
+        dq = abs(rq - qf)
+        dr = abs(rr - rf)
+        ds = abs(rs - sf)
+        if dq > dr and dq > ds:
+            rq = -rr - rs
+        elif dr > ds:
+            rr = -rq - rs
+        ix = int(rq)
+        iy = int(rr) + (ix - (ix & 1)) // 2
         if 0 <= ix < w and 0 <= iy < h:
             mid = grid_lookup[ix, iy]
             if mid >= 0 and mid != src_tile and mid != dst_tile:
-                if blocks_los[mid] == 1 and levels[mid] + 1 >= max_end_lvl:
+                ml = levels[mid]
+                if ml > max_end_lvl:
                     return False
-                if levels[mid] > max_end_lvl:
+                if blocks_los[mid] == 1 and ml >= max_end_lvl:
                     return False
     return True
 
@@ -374,10 +393,16 @@ def get_ranged_blocked_actors(
     d = int(dist_mat[src_tile, dst_tile])
     if d <= 1:
         return np.empty(0, dtype=np.int32)
-    x0 = float(pos_x[src_tile])
-    y0 = float(pos_y[src_tile])
-    x1 = float(pos_x[dst_tile])
-    y1 = float(pos_y[dst_tile])
+    x0 = int(pos_x[src_tile])
+    y0 = int(pos_y[src_tile])
+    x1 = int(pos_x[dst_tile])
+    y1 = int(pos_y[dst_tile])
+    q0 = float(x0)
+    r0 = float(y0 - (x0 - (x0 & 1)) // 2)
+    s0 = -q0 - r0
+    q1 = float(x1)
+    r1 = float(y1 - (x1 - (x1 & 1)) // 2)
+    s1 = -q1 - r1
     l0 = levels[src_tile]
     l1 = levels[dst_tile]
     w = grid_lookup.shape[0]
@@ -386,10 +411,23 @@ def get_ranged_blocked_actors(
     buf = np.empty(8, dtype=np.int32)
     b_len = 0
     steps = d * 2
-    for s in range(1, steps):
-        t = s / float(steps)
-        ix = int(round(x0 + (x1 - x0) * t))
-        iy = int(round(y0 + (y1 - y0) * t))
+    for step in range(1, steps):
+        t = step / float(steps)
+        qf = q0 + (q1 - q0) * t + 1e-6
+        rf = r0 + (r1 - r0) * t + 1e-6
+        sf = s0 + (s1 - s0) * t - 2e-6
+        rq = round(qf)
+        rr = round(rf)
+        rs = round(sf)
+        dq = abs(rq - qf)
+        dr = abs(rr - rf)
+        ds = abs(rs - sf)
+        if dq > dr and dq > ds:
+            rq = -rr - rs
+        elif dr > ds:
+            rr = -rq - rs
+        ix = int(rq)
+        iy = int(rr) + (ix - (ix & 1)) // 2
         if 0 <= ix < w and 0 <= iy < h:
             mid = grid_lookup[ix, iy]
             if mid >= 0 and mid != src_tile and mid != dst_tile and int(dist_mat[mid, dst_tile]) == 1:

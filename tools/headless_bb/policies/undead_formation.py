@@ -809,5 +809,9 @@ class UndeadFormationMixin:
             if actor.is_lich and b.company_contact and not actor.form_joined and self.p.get("g61_lich_unblock", 0.0) >= 0.5:
                 if self._try_pale_formation_move(b, actor, active_enemies, allow_lich_close_fallback=True):
                     return True
+            if not enemies:
+                rm_u = self._try_roam(b, actor)
+                if rm_u:
+                    return rm_u
 
         return "END"

@@ -1,2 +1,4 @@
 /dist/
 **/__pycache__/
+tools/headless_bb/data/.match_cache_*.sqlite*
+tools/headless_bb/data/candidate_crown_params.json

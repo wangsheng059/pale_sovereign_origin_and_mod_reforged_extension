@@ -164,7 +164,7 @@ class NecroMentorMixin:
         if chief is not None and "actives.bgp_necro_raise" in chief.skills:
             raise_range = max(9, chief.skills["actives.bgp_necro_raise"].max_r)
 
-        corpse_tiles = [t for t in range(b.n_tiles) if b.has_usable_corpse(t)]
+        corpse_tiles = b.get_usable_corpse_tiles()
         min_clump = int(round(self.p["cshot_min_cluster"]))
         cval_split = self.p.get("g62_corpse_val_split", 0.0) >= 0.5
         anc_breach64 = self.p.get("g64_ancient_pike_ce_breach", 0.0) >= 0.5
@@ -183,7 +183,7 @@ class NecroMentorMixin:
             d = b.tile_dist(actor.tile, e.tile)
             if d < 1 or d > cs.max_r or b.has_usable_corpse(e.tile, allow_guard=True):
                 continue
-            if not has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+            if not has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
                 continue
             # Avoid friendly fire splash if ally adjacent to target at d >= 2
             if d >= 2 and any(
@@ -445,7 +445,7 @@ class NecroMentorMixin:
         alive_undead = sum(
             1 for u in b.actors if u.alive and u.side == 0 and u.faction == 2 and "undead" in u.flags
         )
-        corpse_tiles = [t for t in range(b.n_tiles) if b.has_usable_corpse(t)]
+        corpse_tiles = b.get_usable_corpse_tiles()
         min_melee_d = min(
             (b.tile_dist(actor.tile, e.tile) for e in active_enemies if not e.is_armed_ranged),
             default=99,
@@ -533,7 +533,14 @@ class NecroMentorMixin:
                 rounds_since = b.round - b.last_curse_round
                 ce_sk = actor.skills.get("actives.bgp_corpse_explosion")
                 min_cu_hits = int(round(self.p["curse_min_cluster"]))
-                for t in range(b.n_tiles):
+                curse_cand_tiles = sorted(
+                    {
+                        nb
+                        for e in active_enemies
+                        for nb in ([e.tile] + [int(b.neighbors[e.tile, d_nb]) for d_nb in range(6) if b.neighbors[e.tile, d_nb] >= 0])
+                    }
+                )
+                for t in curse_cand_tiles:
                     if b.tile_dist(actor.tile, t) > max(7, cu_sk.max_r):
                         continue
                     hits = 0

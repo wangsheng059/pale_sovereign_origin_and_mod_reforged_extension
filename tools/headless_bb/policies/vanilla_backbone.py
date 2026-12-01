@@ -274,7 +274,7 @@ class VanillaBackboneMixin:
                     dist = b.tile_dist(actor.tile, e.tile)
                     lvl_adv = max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile]))
                     if 2 <= dist <= sh_sk.max_r + lvl_adv:
-                        if has_line_of_sight(actor.tile, e.tile, actor.vision, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
+                        if has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup):
                             blks = get_ranged_blocked_actors(actor.tile, e.tile, actor.uid, e.uid, b.dist_mat, b.pos_x, b.pos_y, b.levels, b.occ_actor, b.grid_lookup)
                             if len(blks) == 0:
                                 has_clean = True
@@ -325,6 +325,10 @@ class VanillaBackboneMixin:
                 mv = self._try_engage_melee(b, actor, allow_protect=True)
                 if mv:
                     return mv
+            if my_zoc == 0:
+                rm = self._try_roam(b, actor)
+                if rm:
+                    return rm
 
         # 11. Recover if high fatigue & 9 AP left
         if "undead" not in actor.flags and actor.ap >= 9 and actor.fat >= actor.fat_max * 0.72:
@@ -688,8 +692,8 @@ class VanillaBackboneMixin:
             if ok:
                 best_ct = -1
                 best_csc = -999.0
-                for t in range(b.n_tiles):
-                    if b.has_usable_corpse(t, allow_guard=False) and b.occ_actor[t] < 0 and b.static_blocked[t] == 0:
+                for t in b.get_usable_corpse_tiles():
+                    if b.occ_actor[t] < 0 and b.static_blocked[t] == 0:
                         if b.tile_dist(actor.tile, t) <= max(8, r_sk.max_r):
                             ed = min(b.tile_dist(t, f.tile) for f in foes)
                             sc = float(b.corpse_max_hp[t]) * 0.25 + float(b.corpse_armor[t]) * 0.08 - ed * 3.0

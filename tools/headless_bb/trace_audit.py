@@ -589,6 +589,7 @@ def sync_and_eval_record(
                 hb.corpse_max_hp[ct] = chp
                 hb.corpse_armor[ct] = carm
                 hb.corpse_is_guard[ct] = cgrd
+    hb.rebuild_corpse_index()
 
     # Reconstruct TurnSequenceBar `CurrentEntities`
     hb.turn_queue.clear()
