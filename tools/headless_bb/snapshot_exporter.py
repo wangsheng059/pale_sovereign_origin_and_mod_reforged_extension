@@ -388,6 +388,56 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             addTroops(arr, troop(t, "Engineer", "Conscript"), 2, false);
             addTroops(arr, troop(t, "Conscript", "NomadOutlaw"), 6, false);
             addTroops(arr, troop(t, "ConscriptPolearm", "Conscript"), 3, false);
+        } else if (name == "Noble19") {
+            // Gen 71 upgraded Noble camp: Noble17 + 1 RF_FootmanHeavy + 1 RF_BillmanHeavy (19 enemies, 1 Champ)
+            addTroops(arr, troop(t, "RF_FootmanHeavy", "Footman"), 5, false);
+            addTroops(arr, t.Footman, 1, false);
+            addTroops(arr, troop(t, "RF_BillmanHeavy", "Billman"), 4, false);
+            addTroops(arr, t.Billman, 1, false);
+            addTroops(arr, troop(t, "RF_ArbalesterHeavy", "Arbalester"), 3, false);
+            addTroops(arr, troop(t, "RF_ManAtArms", "Greatsword"), 1, false);
+            addTroops(arr, troop(t, "Greatsword", "Footman"), 1, false);
+            addTroops(arr, troop(t, "RF_Marshal", "StandardBearer"), 1, false);
+            addTroops(arr, troop(t, "Knight", "Greatsword"), 1, true);
+            addTroops(arr, troop(t, "RF_Squire", "Footman"), 1, false);
+        } else if (name == "Orc17") {
+            // Gen 71 upgraded Orc camp: Orc16 + 1 Champion OrcWarrior (17 enemies, 3 Champs)
+            addTroops(arr, troop(t, "OrcWarlord", "OrcWarrior"), 1, true);
+            addTroops(arr, t.OrcWarrior, 2, true);
+            addTroops(arr, t.OrcWarrior, 5, false);
+            addTroops(arr, troop(t, "OrcBerserker", "OrcYoung"), 4, false);
+            addTroops(arr, t.OrcYoung, 5, false);
+        } else if (name == "Necro19") {
+            // Gen 71 upgraded Necro camp: Necro18 + 1 ZombieKnight (19 enemies, 2 Champs)
+            addTroops(arr, t.Necromancer, 1, true);
+            addTroops(arr, troop(t, "RF_ZombieHeroBodyguard", "RF_ZombieHero"), 1, false);
+            addTroops(arr, troop(t, "ZombieKnightBodyguard", "ZombieKnight"), 1, false);
+            addTroops(arr, troop(t, "RF_ZombieHero", "ZombieKnight"), 2, false);
+            addTroops(arr, troop(t, "ZombieKnight", "ZombieYeoman"), 4, false);
+            addTroops(arr, t.ZombieYeoman, 3, false);
+            addTroops(arr, t.Zombie, 2, false);
+            addTroops(arr, troop(t, "Ghost", "Zombie"), 2, false);
+            addTroops(arr, troop(t, "RF_Hollenhund", "ZombieYeoman"), 2, false);
+            addTroops(arr, troop(t, "RF_Banshee", "Ghost"), 1, true);
+        } else if (name == "Barbarian18") {
+            // Gen 71 upgraded Barbarian camp: Barbarian16 + 2 Champion Chosen (18 enemies, 4 Champs)
+            addTroops(arr, troop(t, "BarbarianChampion", "BarbarianMarauder"), 4, true);
+            addTroops(arr, troop(t, "BarbarianChampion", "BarbarianMarauder"), 2, false);
+            addTroops(arr, troop(t, "BarbarianDrummer", "BarbarianThrall"), 1, false);
+            addTroops(arr, troop(t, "BarbarianBeastmaster", "BarbarianThrall"), 1, false);
+            addTroops(arr, troop(t, "BarbarianUnholdFrost", "BarbarianUnhold"), 1, false);
+            addTroops(arr, troop(t, "BarbarianMarauder", "BarbarianThrall"), 4, false);
+            addTroops(arr, troop(t, "BarbarianThrall", "BarbarianMarauder"), 5, false);
+        } else if (name == "Southern19") {
+            // Gen 71 upgraded Southern camp: Southern18 + 1 Champion Officer (19 enemies, 3 Champs)
+            addTroops(arr, troop(t, "Officer", "Conscript"), 2, true);
+            addTroops(arr, troop(t, "Assassin", "Conscript"), 1, true);
+            addTroops(arr, troop(t, "Assassin", "Conscript"), 1, false);
+            addTroops(arr, troop(t, "Gunner", "NomadArcher"), 3, false);
+            addTroops(arr, troop(t, "Mortar", "Gunner"), 1, false);
+            addTroops(arr, troop(t, "Engineer", "Conscript"), 2, false);
+            addTroops(arr, troop(t, "Conscript", "NomadOutlaw"), 6, false);
+            addTroops(arr, troop(t, "ConscriptPolearm", "Conscript"), 3, false);
         }
         return arr;
     }
@@ -1648,15 +1698,15 @@ def _run_chunk(queue_sq_str, save_stem):
 
 
 def _camp_terrain_spec(camp: str, idx: int):
-    if camp in ("Noble17", "Noble18", "Noble20", "Orc16", "Orc18"):
+    if camp in ("Noble17", "Noble18", "Noble19", "Noble20", "Orc16", "Orc17", "Orc18"):
         terr = "tactical.plains" if (idx % 2 == 1) else "tactical.hills"
         lbl = "plains" if (idx % 2 == 1) else "hills"
         return terr, "", "", lbl
-    if camp in ("Nomad20", "Nomad22", "Nomad24", "Southern18", "Southern20"):
+    if camp in ("Nomad20", "Nomad22", "Nomad24", "Southern18", "Southern19", "Southern20"):
         terr = "tactical.desert" if (idx % 2 == 1) else "tactical.hills_desert"
         lbl = "desert" if (idx % 2 == 1) else "hills_desert"
         return terr, "", "", lbl
-    if camp == "Barbarian16":
+    if camp in ("Barbarian16", "Barbarian18"):
         terr = "tactical.snow" if (idx % 2 == 1) else "tactical.hills_snow"
         lbl = "snow" if (idx % 2 == 1) else "hills_snow"
         return terr, "", "", lbl
@@ -2180,20 +2230,37 @@ def export_blind_gen67(
     prev_blind_files=None,
     gen_num=67,
     seed_base=4101,
+    camps=None,
+    mirror_camps=None,
 ):
-    """Export sealed zero-overlap Gen 67/68 blind test set (42 snapshots: formal 2 mirrors + 8 Champ + 8 Scourge + night/hills/palisade)."""
+    """Export sealed zero-overlap Gen 67+ blind test set (42 snapshots: formal 2 mirrors + 8 Champ + 8 Scourge + night/hills/palisade)."""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if out_file is None:
         out_file = OUT_DIR / f"snapshots_blind_gen{gen_num}.json"
     if train_snap_file is None:
-        train_snap_file = OUT_DIR / "snapshots_multi_v2.json"
+        train_snap_file = OUT_DIR / ("snapshots_multi_v3.json" if gen_num >= 71 else "snapshots_multi_v2.json")
     if prev_blind_files is None:
-        prev_blind_files = [OUT_DIR / f"snapshots_blind_gen{g}.json" for g in range(65, gen_num)] + [
-            OUT_DIR / "snapshots_player1_v1.json"
-        ]
+        prev_blind_files = (
+            [OUT_DIR / f"snapshots_blind_gen{g}.json" for g in range(65, gen_num)]
+            + [OUT_DIR / f"snapshots_blind_gen{g}_player1.json" for g in range(70, gen_num)]
+            + [
+                OUT_DIR / "snapshots_multi_v2.json",
+                OUT_DIR / "snapshots_multi_v3.json",
+                OUT_DIR / "snapshots_player1_v1.json",
+                OUT_DIR / "snapshots_player1_v2.json",
+            ]
+        )
 
-    camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
-    mirror_camps = ["Noble17", "Nomad20"]
+    if camps is None:
+        if gen_num >= 71:
+            camps = ["Noble19", "Orc17", "Necro19", "Ancient16", "Goblin22", "Nomad20", "Barbarian18", "Southern19"]
+        else:
+            camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
+    if mirror_camps is None:
+        mirror_camps = ["Noble19", "Nomad20"] if gen_num >= 71 else ["Noble17", "Nomad20"]
+    noble_c = mirror_camps[0]
+    anc_c = "Ancient16" if "Ancient16" in camps else "Ancient15"
+    nec_c = "Necro19" if "Necro19" in camps else "Necro18"
     s1, s2, s3 = seed_base, seed_base + 101, seed_base + 202
     blind_seeds = [s1, s2]
     tag_p = f"blind{gen_num}"
@@ -2236,7 +2303,7 @@ def export_blind_gen67(
     for spec_d in [
         ("champ", "Nomad20", s3, "tactical.hills_desert", "", "", "night_hills_desert", True, False),
         ("champ", "Goblin22", s3, "tactical.mountain", "tactical.goblin_camp", "palisade", "night_mountain_camp", True, False),
-        ("mirror", "Noble17", s3, "tactical.hills", "", "", "night_hills", True, True),
+        ("mirror", noble_c, s3, "tactical.hills", "", "", "night_hills", True, True),
         ("mirror", "Nomad20", s3, "tactical.hills_desert", "", "", "hills_desert_occl", False, True),
     ]:
         kd, cp_n, sd, tr, lc, ft, lb, ng, ag = spec_d
@@ -2260,8 +2327,8 @@ def export_blind_gen67(
                 f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
             )
     for cp_n, tr, lb in [
-        ("Ancient15", "tactical.hills", "night_hills"),
-        ("Necro18", "tactical.forest", "night_forest"),
+        (anc_c, "tactical.hills", "night_hills"),
+        (nec_c, "tactical.forest", "night_forest"),
     ]:
         t_counter += 1
         ms = _mk_map_seed(f"{tag_p}:scourge:{cp_n}:{s3}:{lb}")
@@ -2482,9 +2549,11 @@ def main():
     ap.add_argument("--blind-gen68", action="store_true", help="Export zero-overlap sealed Gen 68 blind snapshot set")
     ap.add_argument("--blind-gen69", action="store_true", help="Export zero-overlap sealed Gen 69 blind snapshot set")
     ap.add_argument("--blind-gen70", action="store_true", help="Export zero-overlap sealed Gen 70 blind snapshot set")
+    ap.add_argument("--blind-gen71", action="store_true", help="Export zero-overlap sealed Gen 71 blind snapshot set (upgraded 8 camps)")
     ap.add_argument("--player-save", default="", help="Export read-only snapshots for a single external player save stem")
     ap.add_argument("--player-kind", default="player1", help="Snapshot kind tag for --player-save")
     ap.add_argument("--night-seeds", default="", help="Optional comma-separated night special seeds for --player-save")
+    ap.add_argument("--check-overlap", action="store_true", help="Assert zero map MD5 overlap vs all existing datasets in data/ for --player-save")
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
     ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20,Barbarian16,Southern18")
     ap.add_argument("--mirror-camps", default="Noble17,Nomad20,Barbarian16")
@@ -2500,7 +2569,19 @@ def main():
         night_seeds = [int(x.strip()) for x in args.night_seeds.split(",") if x.strip()]
         camps = [x.strip() for x in args.camps.split(",") if x.strip()]
         target_out = out_f if out_f is not None else (OUT_DIR / f"snapshots_{args.player_kind}_v1.json")
-        export_player_snapshots(args.player_save, seeds, target_out, camps=camps, kind_label=args.player_kind, night_seeds=night_seeds)
+        out_p, _ = export_player_snapshots(args.player_save, seeds, target_out, camps=camps, kind_label=args.player_kind, night_seeds=night_seeds)
+        if args.check_overlap:
+            new_d = json.loads(out_p.read_text("utf-8"))
+            new_md5s = {_map_geometry_md5(s) for s in new_d.get("snapshots", {}).values()}
+            prior_md5s = set()
+            for pf in sorted(OUT_DIR.glob("snapshots_*.json")):
+                if pf.resolve() == out_p.resolve():
+                    continue
+                d_p = json.loads(pf.read_text("utf-8"))
+                prior_md5s |= {_map_geometry_md5(s) for s in d_p.get("snapshots", {}).values()}
+            ov = new_md5s & prior_md5s
+            print(f"Player zero-overlap check vs {len(list(OUT_DIR.glob('snapshots_*.json')))-1} prior sets: unique={len(new_md5s)}, overlap={len(ov)}", flush=True)
+            assert len(ov) == 0, f"FATAL: Player blind map MD5 overlap with prior datasets: {ov}"
         return
     if args.blind_gen65:
         export_blind_gen65(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f)
@@ -2519,6 +2600,9 @@ def main():
         return
     if args.blind_gen70:
         export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=70, seed_base=7101)
+        return
+    if args.blind_gen71:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=71, seed_base=8101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]

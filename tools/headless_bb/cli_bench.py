@@ -46,23 +46,29 @@ from tools.headless_bb.policies.params import (  # noqa: E402
     freeze_historical_params,
 )
 
+MULTI_SNAP_V3_FILE = THIS_DIR / "data" / "snapshots_multi_v3.json"
 MULTI_SNAP_V2_FILE = THIS_DIR / "data" / "snapshots_multi_v2.json"
 MULTI_SNAP_V1_FILE = THIS_DIR / "data" / "snapshots_multi_v1.json"
 SNAP_FILE = (
-    MULTI_SNAP_V2_FILE
-    if MULTI_SNAP_V2_FILE.exists()
-    else (MULTI_SNAP_V1_FILE if MULTI_SNAP_V1_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json"))
+    MULTI_SNAP_V3_FILE
+    if MULTI_SNAP_V3_FILE.exists()
+    else (
+        MULTI_SNAP_V2_FILE
+        if MULTI_SNAP_V2_FILE.exists()
+        else (MULTI_SNAP_V1_FILE if MULTI_SNAP_V1_FILE.exists() else (THIS_DIR / "data" / "snapshots_v1.json"))
+    )
 )
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
 CANDIDATE_PARAMS_FILE = THIS_DIR / "data" / "candidate_crown_params.json"
 HOF_FROZEN_FILE = THIS_DIR / "data" / "hof_frozen_anchors.json"
+GEN70_ANCHOR_FILE = THIS_DIR / "data" / "gen70_anchor_params.json"
 GEN65_ANCHOR_FILE = THIS_DIR / "data" / "gen65_anchor_params.json"
 GEN64_ANCHOR_FILE = THIS_DIR / "data" / "gen64_anchor_params.json"
 GEN63_ANCHOR_FILE = THIS_DIR / "data" / "gen63_anchor_params.json"
 GEN60_ANCHOR_FILE = THIS_DIR / "data" / "gen60_anchor_params.json"
 MATCH_CACHE_DB_FILE = THIS_DIR / "data" / ".match_cache_gen65.sqlite"
 ENGINE_OBS_VERSION = "gen65_obs_v2"
-FROZEN_POLICY_VERSIONS = ("gen60", "gen63", "gen64", "gen65")
+FROZEN_POLICY_VERSIONS = ("gen60", "gen63", "gen64", "gen65", "gen70")
 
 
 def _compute_engine_code_digest() -> str:
@@ -231,8 +237,26 @@ CORE_6_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20
 ALL_8_CAMPS = ("Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18")
 FORMAL_MIRROR_CAMPS = ("Noble17", "Nomad20")
 MIRROR_3_CAMPS = ("Noble17", "Nomad20", "Barbarian16")
+GEN71_CORE_6_CAMPS = ("Noble19", "Orc17", "Necro19", "Ancient16", "Goblin22", "Nomad20")
+GEN71_8_CAMPS = ("Noble19", "Orc17", "Necro19", "Ancient16", "Goblin22", "Nomad20", "Barbarian18", "Southern19")
+GEN71_MIRROR_CAMPS = ("Noble19", "Nomad20")
 GEN62_6_CAMPS = ("Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22")
 LEGACY_CAMPS = ("Noble20", "Orc18", "Necro22", "Ancient18", "Goblin24")
+
+
+def detect_schedule_camps(
+    keys: List[str],
+    snapshots: Optional[Dict[str, dict]] = None,
+) -> Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]:
+    """Auto-detect `(pve_8_camps, core_6_camps, mirror_2_camps)` from snapshot keys/metadata."""
+    camps_present = set()
+    for k in keys:
+        _, cp = _snap_kind_camp(k, snapshots)
+        if cp:
+            camps_present.add(cp)
+    if "Noble19" in camps_present or "Barbarian18" in camps_present or "Southern19" in camps_present:
+        return GEN71_8_CAMPS, GEN71_CORE_6_CAMPS, GEN71_MIRROR_CAMPS
+    return ALL_8_CAMPS, CORE_6_CAMPS, FORMAL_MIRROR_CAMPS
 
 
 def _snap_kind_camp(snap_key: str, snapshots: Optional[Dict[str, dict]] = None) -> Tuple[str, str]:
@@ -248,11 +272,16 @@ def _snap_kind_camp(snap_key: str, snapshots: Optional[Dict[str, dict]] = None) 
 def filter_formal_schedule_keys(
     keys: List[str],
     snapshots: Optional[Dict[str, dict]] = None,
-    mirror_camps: Tuple[str, ...] = FORMAL_MIRROR_CAMPS,
-    pve_camps: Tuple[str, ...] = ALL_8_CAMPS,
+    mirror_camps: Optional[Tuple[str, ...]] = None,
+    pve_camps: Optional[Tuple[str, ...]] = None,
     assert_complete: bool = False,
 ) -> List[str]:
     """Select formal schedule keys strictly by kind+camp whitelist (2 Mirrors + 8 Champ + 8 Scourge)."""
+    det_pve, _, det_mir = detect_schedule_camps(keys, snapshots)
+    if mirror_camps is None:
+        mirror_camps = det_mir
+    if pve_camps is None:
+        pve_camps = det_pve
     m_set = set(mirror_camps)
     p_set = set(pve_camps)
     out: List[str] = []
@@ -411,13 +440,11 @@ def _run_single_job(job: tuple) -> dict:
 
 
 def _primary_noble_camp(rows: List[dict]) -> str:
-    for r in rows:
-        if r.get("camp") == "Noble17":
-            return "Noble17"
-    for r in rows:
-        if r.get("camp") == "Noble18":
-            return "Noble18"
-    return "Noble20"
+    for nc in ("Noble19", "Noble17", "Noble18", "Noble20"):
+        for r in rows:
+            if r.get("camp") == nc:
+                return nc
+    return "Noble19"
 
 
 def summarize_results(
@@ -460,6 +487,8 @@ def summarize_results(
         "legacy_hills_win_rate": sum(float(r.get("legacy_won", r["won"])) for r in hills) / nh if hills else 0.0,
         "legacy_plains_win_rate": sum(float(r.get("legacy_won", r["won"])) for r in plains) / np_ if plains else 0.0,
         "timeout_rate": sum(r["timed_out"] for r in sub) / n,
+        "standoff_timeout_rate": sum(1 for r in sub if r["timed_out"] and float(r.get("standoff_k", 0.0)) > 0.0) / n,
+        "active_timeout_rate": sum(1 for r in sub if r["timed_out"] and float(r.get("standoff_k", 0.0)) <= 0.0) / n,
         "rounds": avg_rounds,
         "win_rounds": win_rounds,
         "eff_rounds": eff_rounds,
@@ -611,10 +640,16 @@ def build_pve_jobs(
     base_seed_offset: int = 0,
     policy_version: str = POLICY_SCHEMA_VERSION,
     decay_standoff_vital: bool = False,
-    mirror_camps: Tuple[str, ...] = FORMAL_MIRROR_CAMPS,
+    mirror_camps: Optional[Tuple[str, ...]] = None,
+    pve_camps: Optional[Tuple[str, ...]] = None,
+    bypass_formal_filter: bool = False,
 ) -> List[JobSpec]:
     jobs: List[JobSpec] = []
-    filtered_keys = filter_formal_schedule_keys(snap_keys, mirror_camps=mirror_camps, assert_complete=False)
+    filtered_keys = (
+        list(snap_keys)
+        if bypass_formal_filter
+        else filter_formal_schedule_keys(snap_keys, mirror_camps=mirror_camps, pve_camps=pve_camps, assert_complete=False)
+    )
     for k in filtered_keys:
         kd, _ = _snap_kind_camp(k)
         max_r = 40 if kd == "mirror" else 32
@@ -639,16 +674,20 @@ def build_mixed_league_jobs(
     cand_version: str = POLICY_SCHEMA_VERSION,
     best_version: str = POLICY_SCHEMA_VERSION,
     decay_standoff_vital: bool = False,
-    mirror_camps: Tuple[str, ...] = FORMAL_MIRROR_CAMPS,
+    mirror_camps: Optional[Tuple[str, ...]] = None,
+    pve_camps: Optional[Tuple[str, ...]] = None,
 ) -> List[JobSpec]:
     """Build exact 70% PvE + 20% Home/Away Self-Play vs Best + 10% Home/Away HoF League jobs (whitelist-filtered mirrors)."""
-    formal_keys = filter_formal_schedule_keys(split_keys, mirror_camps=mirror_camps, assert_complete=False)
+    det_pve, _, det_mir = detect_schedule_camps(split_keys)
+    eff_mir = det_mir if mirror_camps is None else mirror_camps
+    eff_pve = det_pve if pve_camps is None else pve_camps
+    formal_keys = filter_formal_schedule_keys(split_keys, mirror_camps=eff_mir, pve_camps=eff_pve, assert_complete=False)
     jobs = build_pve_jobs(
         formal_keys, rollouts, "crown", cand_params,
         base_seed_offset=base_seed_offset, policy_version=cand_version,
-        decay_standoff_vital=decay_standoff_vital, mirror_camps=mirror_camps,
+        decay_standoff_vital=decay_standoff_vital, mirror_camps=eff_mir, pve_camps=eff_pve,
     )
-    m_set = set(mirror_camps)
+    m_set = set(eff_mir)
     mirror_keys = [k for k in formal_keys if _snap_kind_camp(k)[0] == "mirror" and _snap_kind_camp(k)[1] in m_set]
     sp_rollouts = max(1, rollouts // 2)
     hof_rollouts = max(1, rollouts // 4)
@@ -723,7 +762,7 @@ def load_gen64_anchor() -> Dict[str, float]:
 
 
 def load_gen65_anchor() -> Dict[str, float]:
-    """Load strictly frozen Gen 65 (6ccbaba) anchor with all Gen 66 switches neutral/disabled."""
+    """Load strictly frozen Gen 65 (6ccbaba) anchor with all Gen 66+ switches neutral/disabled."""
     if GEN65_ANCHOR_FILE.exists():
         p = freeze_historical_params(json.loads(GEN65_ANCHOR_FILE.read_text("utf-8")), "gen65")
     elif BEST_PARAMS_FILE.exists():
@@ -734,14 +773,34 @@ def load_gen65_anchor() -> Dict[str, float]:
     return p
 
 
+def load_gen70_anchor() -> Dict[str, float]:
+    """Load strictly frozen Gen 70 (d600614) anchor with all Gen 71+ switches neutral/disabled."""
+    if GEN70_ANCHOR_FILE.exists():
+        p = freeze_historical_params(json.loads(GEN70_ANCHOR_FILE.read_text("utf-8")), "gen70")
+    elif BEST_PARAMS_FILE.exists():
+        p = freeze_historical_params(json.loads(BEST_PARAMS_FILE.read_text("utf-8")), "gen70")
+    else:
+        p = freeze_historical_params(DEFAULT_CROWN_PARAMS, "gen70")
+    _assert_frozen_anchor_clean("Gen70", "gen70", p)
+    return p
+
+
+def _rows_schedule_camps(rows: List[dict]) -> Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]:
+    camps_present = {str(r.get("camp", "")) for r in rows}
+    if "Noble19" in camps_present or "Barbarian18" in camps_present or "Southern19" in camps_present:
+        return GEN71_8_CAMPS, GEN71_CORE_6_CAMPS, GEN71_MIRROR_CAMPS
+    return ALL_8_CAMPS, CORE_6_CAMPS, FORMAL_MIRROR_CAMPS
+
+
 def evaluate_league_metrics(rows: List[dict]) -> dict:
-    """Compute Gen 65 League Score + Primary Match Score + Secondary Casualty Score + Legacy Gen 64 Score side-by-side."""
+    """Compute Gen 65/71 League Score + Primary Match Score + Secondary Casualty Score + Legacy Gen 64 Score side-by-side."""
+    _, core6_camps, mir2_camps = _rows_schedule_camps(rows)
     mir_pve = summarize_results(rows, kind_filter="mirror", tag_filter="pve")
     chp_8c = summarize_results(rows, kind_filter="champ", tag_filter="pve")
     scg_8c = summarize_results(rows, kind_filter="scourge", tag_filter="pve")
-    chp_6c = summarize_results(rows, kind_filter="champ", camps_subset=CORE_6_CAMPS, tag_filter="pve")
-    scg_6c = summarize_results(rows, kind_filter="scourge", camps_subset=CORE_6_CAMPS, tag_filter="pve")
-    mir_2c = summarize_results(rows, kind_filter="mirror", camps_subset=("Noble17", "Nomad20"), tag_filter="pve")
+    chp_6c = summarize_results(rows, kind_filter="champ", camps_subset=core6_camps, tag_filter="pve")
+    scg_6c = summarize_results(rows, kind_filter="scourge", camps_subset=core6_camps, tag_filter="pve")
+    mir_2c = summarize_results(rows, kind_filter="mirror", camps_subset=mir2_camps, tag_filter="pve")
 
     gm_pve = mir_gate_score(mir_pve)
     gc_8c = undead_gate_score(chp_8c)
@@ -767,6 +826,8 @@ def evaluate_league_metrics(rows: List[dict]) -> dict:
     casualty_secondary = league_score - match_primary
 
     pve_to = 0.24 * mir_pve["timeout_rate"] + 0.38 * chp_8c["timeout_rate"] + 0.38 * scg_8c["timeout_rate"]
+    pve_st_to = 0.24 * mir_pve["standoff_timeout_rate"] + 0.38 * chp_8c["standoff_timeout_rate"] + 0.38 * scg_8c["standoff_timeout_rate"]
+    pve_act_to = 0.24 * mir_pve["active_timeout_rate"] + 0.38 * chp_8c["active_timeout_rate"] + 0.38 * scg_8c["active_timeout_rate"]
 
     # Side-by-side Legacy Gen 64 Score
     leg_pve = 0.24 * legacy_mir_gate_score(mir_pve) + 0.38 * legacy_undead_gate_score(chp_8c) + 0.38 * legacy_undead_gate_score(scg_8c)
@@ -782,6 +843,8 @@ def evaluate_league_metrics(rows: List[dict]) -> dict:
         "sp_match": sp_match,
         "hof_match": hof_match,
         "pve_timeout_rate": pve_to,
+        "pve_standoff_timeout_rate": pve_st_to,
+        "pve_active_timeout_rate": pve_act_to,
         "legacy_league_score": legacy_league_score,
         "legacy_pve_score": leg_pve,
         "legacy_sp_score": leg_sp,
@@ -878,11 +941,60 @@ def league_strict_release_check(cand_m: dict, ref_m: dict) -> Tuple[float, bool,
     return d_league, (len(fails) == 0), fails
 
 
+def league_gen71_release_check(cand_m: dict, ref_m: dict) -> Tuple[float, bool, List[str]]:
+    """Gen 71 standoff-aware release gate:
+    - Real stalling timeouts (`standoff_k > 0.0`) remain STRICT non-increasing across PvE/SP/HoF.
+    - Active zero-standoff combat timeouts (`standoff_k == 0.0`) allow modest tolerance (+1.5pp PvE, +2.5pp SP/HoF).
+    - Requires positive dG65, positive dM, non-negative dPvE, spW >= 50.0%, and sub-track Pareto floors.
+    """
+    d_league = cand_m["league_score"] - ref_m["league_score"]
+    d_match = cand_m["match_primary"] - ref_m["match_primary"]
+    d_pve_st_to = cand_m["pve_standoff_timeout_rate"] - ref_m["pve_standoff_timeout_rate"]
+    d_pve_act_to = cand_m["pve_active_timeout_rate"] - ref_m["pve_active_timeout_rate"]
+    d_sp_st_to = (cand_m["sp"]["standoff_timeout_rate"] - ref_m["sp"]["standoff_timeout_rate"]) if cand_m["sp"]["n"] > 0 else 0.0
+    d_sp_act_to = (cand_m["sp"]["active_timeout_rate"] - ref_m["sp"]["active_timeout_rate"]) if cand_m["sp"]["n"] > 0 else 0.0
+    d_hof_st_to = (cand_m["hof"]["standoff_timeout_rate"] - ref_m["hof"]["standoff_timeout_rate"]) if cand_m["hof"]["n"] > 0 else 0.0
+    d_hof_act_to = (cand_m["hof"]["active_timeout_rate"] - ref_m["hof"]["active_timeout_rate"]) if cand_m["hof"]["n"] > 0 else 0.0
+    fails: List[str] = []
+    if d_league <= 0.0:
+        fails.append(f"dG65={d_league:+.4f}<=0")
+    if d_match <= 0.0:
+        fails.append(f"dM={d_match:+.4f}<=0")
+    if d_pve_st_to > 1e-6:
+        fails.append(f"dPvEStTO={d_pve_st_to*100:+.2f}pp")
+    if d_sp_st_to > 1e-6:
+        fails.append(f"dSPStTO={d_sp_st_to*100:+.2f}pp")
+    if d_hof_st_to > 1e-6:
+        fails.append(f"dHoFStTO={d_hof_st_to*100:+.2f}pp")
+    if d_pve_act_to > 0.015 + 1e-6:
+        fails.append(f"dPvEActTO={d_pve_act_to*100:+.2f}pp")
+    if d_sp_act_to > 0.025 + 1e-6:
+        fails.append(f"dSPActTO={d_sp_act_to*100:+.2f}pp")
+    if d_hof_act_to > 0.025 + 1e-6:
+        fails.append(f"dHoFActTO={d_hof_act_to*100:+.2f}pp")
+    if cand_m["pve_score"] < ref_m["pve_score"] - 1e-6:
+        fails.append(f"dPvE={cand_m['pve_score']-ref_m['pve_score']:+.2f}<0")
+    if cand_m["gm_pve"] < ref_m["gm_pve"] - 1.00 - 1e-6:
+        fails.append(f"dMir={cand_m['gm_pve']-ref_m['gm_pve']:+.2f}")
+    if cand_m["gc_8c"] < ref_m["gc_8c"] - 0.80 - 1e-6:
+        fails.append(f"dChp={cand_m['gc_8c']-ref_m['gc_8c']:+.2f}")
+    if cand_m["gs_8c"] < ref_m["gs_8c"] - 0.80 - 1e-6:
+        fails.append(f"dScg={cand_m['gs_8c']-ref_m['gs_8c']:+.2f}")
+    if cand_m["sp"]["n"] > 0 and cand_m["sp"]["win_rate"] < 0.500 - 1e-6:
+        fails.append(f"spW={cand_m['sp']['win_rate']*100:.2f}%<50%")
+    if cand_m["sp_score"] < ref_m["sp_score"] - 0.50 - 1e-6:
+        fails.append(f"dSP={cand_m['sp_score']-ref_m['sp_score']:+.2f}")
+    if cand_m["hof_score"] < ref_m["hof_score"] - 0.75 - 1e-6:
+        fails.append(f"dHoF={cand_m['hof_score']-ref_m['hof_score']:+.2f}")
+    return d_league, (len(fails) == 0), fails
+
+
 def multi_camp_breakdown_str(rows: List[dict]) -> str:
     pve_rows = [r for r in rows if r.get("league_tag", "pve") == "pve"]
+    all8_camps, core6_camps, mir2_camps = _rows_schedule_camps(pve_rows)
     lines = []
     m_parts = []
-    seen_m = [mc for mc in FORMAL_MIRROR_CAMPS]
+    seen_m = [mc for mc in mir2_camps]
     for extra_mc in MIRROR_3_CAMPS:
         if extra_mc not in seen_m and any(r["kind"] == "mirror" and r.get("camp") == extra_mc for r in pve_rows):
             seen_m.append(extra_mc)
@@ -897,9 +1009,9 @@ def multi_camp_breakdown_str(rows: List[dict]) -> str:
         all_g = summarize_results(pve_rows, kind_filter=k_id)
         if all_g["n"] == 0:
             continue
-        c6_g = summarize_results(pve_rows, kind_filter=k_id, camps_subset=CORE_6_CAMPS)
+        c6_g = summarize_results(pve_rows, kind_filter=k_id, camps_subset=core6_camps)
         parts = []
-        for c in ALL_8_CAMPS:
+        for c in all8_camps:
             cg = summarize_results(pve_rows, kind_filter=k_id, camp_filter=c)
             if cg["n"] > 0:
                 parts.append(f"{c[:3]}={cg['win_rate']*100:4.0f}%(K{cg['e_killed']:.1f})")
@@ -942,7 +1054,8 @@ def print_league_summary(label: str, m: dict, elapsed: float = 0.0, ref_m: Optio
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["symmetry", "eval", "league", "ablate", "optimize"], default="league")
+    ap.add_argument("--mode", choices=["symmetry", "eval", "league", "player", "ablate", "optimize"], default="league")
+    ap.add_argument("--anchor", choices=["gen70", "gen65"], default="gen70", help="Frozen reference anchor for eval/league/player modes")
     ap.add_argument("--rollouts", type=int, default=8)
     ap.add_argument("--iters", type=int, default=20)
     ap.add_argument("--workers", type=int, default=max(2, min(24, (os.cpu_count() or 8) - 2)))
@@ -959,26 +1072,35 @@ def main():
     meta = json.loads(snap_path.read_text("utf-8"))
     snaps = meta["snapshots"]
     raw_all_keys = sorted(snaps.keys())
-    all_keys = filter_formal_schedule_keys(raw_all_keys, snapshots=snaps, assert_complete=True)
-    mirror_all = [k for k in all_keys if _snap_kind_camp(k, snaps)[0] == "mirror"]
+    det_pve, det_core6, det_mir = detect_schedule_camps(raw_all_keys, snaps)
     test_seeds = {"101", "202", "303", "404", "505"}
     train_seeds = {"606", "707", "808", "909", "1010"}
 
-    raw_test_keys = [k for k in all_keys if any(f"_s{s}_" in k for s in test_seeds)]
-    raw_train_keys = [k for k in all_keys if any(f"_s{s}_" in k for s in train_seeds)]
-    if raw_train_keys and raw_test_keys:
-        train_keys = filter_formal_schedule_keys(raw_train_keys, snapshots=snaps, assert_complete=True)
-        test_keys = filter_formal_schedule_keys(raw_test_keys, snapshots=snaps, assert_complete=True)
+    if args.mode == "player":
+        all_keys = raw_all_keys
+        mirror_all = []
+        raw_test_keys = [k for k in all_keys if any(f"_s{s}_" in k for s in test_seeds)]
+        raw_train_keys = [k for k in all_keys if any(f"_s{s}_" in k for s in train_seeds)]
+        train_keys = raw_train_keys if (raw_train_keys and raw_test_keys) else all_keys
+        test_keys = raw_test_keys if (raw_train_keys and raw_test_keys) else all_keys
     else:
-        train_keys = all_keys
-        test_keys = all_keys
+        all_keys = filter_formal_schedule_keys(raw_all_keys, snapshots=snaps, assert_complete=True)
+        mirror_all = [k for k in all_keys if _snap_kind_camp(k, snaps)[0] == "mirror"]
+        raw_test_keys = [k for k in all_keys if any(f"_s{s}_" in k for s in test_seeds)]
+        raw_train_keys = [k for k in all_keys if any(f"_s{s}_" in k for s in train_seeds)]
+        if raw_train_keys and raw_test_keys:
+            train_keys = filter_formal_schedule_keys(raw_train_keys, snapshots=snaps, assert_complete=True)
+            test_keys = filter_formal_schedule_keys(raw_test_keys, snapshots=snaps, assert_complete=True)
+        else:
+            train_keys = all_keys
+            test_keys = all_keys
 
     hof_anchors = load_hof_anchors()
     decay_flag = bool(args.stress_stall_decay)
     mcache = MatchResultCache(snaps, enabled=(not args.no_cache))
     print(
         f"Loaded {len(raw_all_keys)} raw -> {len(all_keys)} formal snapshots "
-        f"(mirrors={list(FORMAL_MIRROR_CAMPS)}, test={len(test_keys)}, train={len(train_keys)}) "
+        f"(mirrors={list(det_mir)}, pve8={list(det_pve)}, test={len(test_keys)}, train={len(train_keys)}) "
         f"| Launching pool with {args.workers} workers (cache={'ON' if mcache.enabled else 'OFF'}, code={mcache.code_digest[:8]})...",
         flush=True,
     )
@@ -996,6 +1118,11 @@ def main():
             params.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
             return params, BEST_PARAMS_FILE.name
         return params, "DEFAULT_CROWN_PARAMS"
+
+    def _load_anchor() -> Tuple[Dict[str, float], str, str]:
+        if args.anchor == "gen65":
+            return load_gen65_anchor(), "gen65", "Gen65"
+        return load_gen70_anchor(), "gen70", "Gen70"
 
     t_pool = time.perf_counter()
     try:
@@ -1019,34 +1146,75 @@ def main():
                 rows = mcache.execute_jobs(pool, sp_jobs, chunksize=4)
                 dt = time.perf_counter() - t0
                 sp = summarize_results(rows, kind_filter="mirror", tag_filter="sp")
+                pair_ok = 0
+                pair_tot = len(rows) // 2
+                for pi in range(pair_tot):
+                    r_h, r_a = rows[2 * pi], rows[2 * pi + 1]
+                    if abs(float(r_h["won"]) + float(r_a["won"]) - 1.0) < 1e-6 and r_h["p_dmg"] == r_a["e_dmg"] and r_h["e_dmg"] == r_a["p_dmg"]:
+                        pair_ok += 1
                 print(
-                    f"Crown ({src_lbl}) Home+Away Self-Play (n={sp['n']}, cache={mcache.last_hits}H/{mcache.last_misses}M) | "
+                    f"Crown ({src_lbl}) Home+Away Self-Play (n={sp['n']}, pairs_antisym={pair_ok}/{pair_tot}, cache={mcache.last_hits}H/{mcache.last_misses}M) | "
                     f"W={sp['win_rate']*100:6.2f}% (NatW={sp['nat_win_rate']*100:5.2f}%) Alv={sp['p_alive']:.3f}v{sp['e_alive']:.3f} "
-                    f"Vital={sp['p_vital_frac']*100:5.2f}%v{sp['e_vital_frac']*100:5.2f}% "
+                    f"Dmg={sp['p_dmg']:.1f}v{sp['e_dmg']:.1f} Vital={sp['p_vital_frac']*100:5.2f}%v{sp['e_vital_frac']*100:5.2f}% "
                     f"R={sp['rounds']:.2f} k_standoff={sp['standoff_k']:.2f} TO={sp['timeout_rate']*100:.2f}% ({dt:.2f}s)"
                 )
-                for mc in FORMAL_MIRROR_CAMPS:
+                for mc in det_mir:
                     smc = summarize_results(rows, kind_filter="mirror", camp_filter=mc, tag_filter="sp")
                     print(
                         f"  [{mc:<11} n={smc['n']:3d}] W={smc['win_rate']*100:6.2f}% "
-                        f"Alv={smc['p_alive']:.2f}v{smc['e_alive']:.2f} R={smc['rounds']:.2f} TO={smc['timeout_rate']*100:.2f}%"
+                        f"Alv={smc['p_alive']:.2f}v{smc['e_alive']:.2f} Dmg={smc['p_dmg']:.1f}v{smc['e_dmg']:.1f} "
+                        f"R={smc['rounds']:.2f} k_st={smc['standoff_k']:.2f} TO={smc['timeout_rate']*100:.2f}%"
                     )
 
+            elif args.mode == "player":
+                anchor_p, anc_ver, anc_lbl = _load_anchor()
+                params, src_lbl = _load_cand_params()
+                splits = [("PLAYER1 TRAIN (606..1010)", train_keys, 0), ("PLAYER1 HOLDOUT (101..505)", test_keys, 777)] if train_keys != test_keys else [("PLAYER1 BLIND", all_keys, 0)]
+                for split_lbl, keys, seed_off in splits:
+                    print(f"\n--- {split_lbl} (n_snaps={len(keys)}) ---", flush=True)
+                    t0 = time.perf_counter()
+                    r_anc = mcache.execute_jobs(pool, build_pve_jobs(keys, args.rollouts, "crown", anchor_p, base_seed_offset=seed_off, policy_version=anc_ver, decay_standoff_vital=decay_flag, bypass_formal_filter=True), chunksize=4)
+                    g_anc = summarize_results(r_anc)
+                    s_anc = undead_gate_score(g_anc)
+                    print(
+                        f"  {anc_lbl} Anchor[{mcache.last_hits}H/{mcache.last_misses}M]: Score={s_anc:7.3f} "
+                        f"W={g_anc['win_rate']*100:5.2f}% CD={g_anc['core_dead']:.2f} Chf={g_anc['chief_rate']*100:5.1f}% "
+                        f"Vit={g_anc['p_vital_frac']*100:5.1f}% TO={g_anc['timeout_rate']*100:4.2f}% k_st={g_anc['standoff_k']:.2f} R={g_anc['rounds']:.1f} ({time.perf_counter()-t0:.2f}s)",
+                        flush=True,
+                    )
+                    t0 = time.perf_counter()
+                    r_cand = mcache.execute_jobs(pool, build_pve_jobs(keys, args.rollouts, "crown", params, base_seed_offset=seed_off, policy_version=POLICY_SCHEMA_VERSION, decay_standoff_vital=decay_flag, bypass_formal_filter=True), chunksize=4)
+                    g_cand = summarize_results(r_cand)
+                    s_cand = undead_gate_score(g_cand)
+                    print(
+                        f"  Cand({src_lbl})[{mcache.last_hits}H/{mcache.last_misses}M]: Score={s_cand:7.3f} (d={s_cand-s_anc:+6.3f}) "
+                        f"W={g_cand['win_rate']*100:5.2f}% CD={g_cand['core_dead']:.2f} Chf={g_cand['chief_rate']*100:5.1f}% "
+                        f"Vit={g_cand['p_vital_frac']*100:5.1f}% TO={g_cand['timeout_rate']*100:4.2f}% k_st={g_cand['standoff_k']:.2f} R={g_cand['rounds']:.1f} ({time.perf_counter()-t0:.2f}s)",
+                        flush=True,
+                    )
+                    parts = []
+                    for c in det_pve:
+                        cg0 = summarize_results(r_anc, camp_filter=c)
+                        cg1 = summarize_results(r_cand, camp_filter=c)
+                        if cg1["n"] > 0:
+                            parts.append(f"{c[:3]}={cg0['win_rate']*100:3.0f}->{cg1['win_rate']*100:3.0f}%(CD {cg0['core_dead']:.1f}->{cg1['core_dead']:.1f})")
+                    print("  Per-camp: " + " | ".join(parts), flush=True)
+
             elif args.mode in ("eval", "league"):
-                anchor_p = load_gen65_anchor()
+                anchor_p, anc_ver, anc_lbl = _load_anchor()
                 params, src_lbl = _load_cand_params()
                 splits = [("TRAIN (606..1010)", train_keys, 0), ("HOLDOUT (101..505)", test_keys, 777)] if train_keys != test_keys else [("BLIND / CUSTOM", all_keys, 0)]
                 for split_lbl, keys, seed_off in splits:
                     print(f"\n--- {split_lbl} (n_snaps={len(keys)}) ---", flush=True)
                     t0 = time.perf_counter()
-                    r_anc = mcache.execute_jobs(pool, build_mixed_league_jobs(keys, args.rollouts, anchor_p, anchor_p, hof_anchors, base_seed_offset=seed_off, cand_version="gen65", best_version="gen65", decay_standoff_vital=decay_flag), chunksize=4)
+                    r_anc = mcache.execute_jobs(pool, build_mixed_league_jobs(keys, args.rollouts, anchor_p, anchor_p, hof_anchors, base_seed_offset=seed_off, cand_version=anc_ver, best_version=anc_ver, decay_standoff_vital=decay_flag), chunksize=4)
                     m_anc = evaluate_league_metrics(r_anc)
-                    print_league_summary(f"Gen65 Anchor[{mcache.last_hits}H/{mcache.last_misses}M]", m_anc, time.perf_counter() - t0, rows=r_anc)
+                    print_league_summary(f"{anc_lbl} Anchor[{mcache.last_hits}H/{mcache.last_misses}M]", m_anc, time.perf_counter() - t0, rows=r_anc)
 
                     t0 = time.perf_counter()
-                    r_cand = mcache.execute_jobs(pool, build_mixed_league_jobs(keys, args.rollouts, params, anchor_p, hof_anchors, base_seed_offset=seed_off, cand_version=POLICY_SCHEMA_VERSION, best_version="gen65", decay_standoff_vital=decay_flag), chunksize=4)
+                    r_cand = mcache.execute_jobs(pool, build_mixed_league_jobs(keys, args.rollouts, params, anchor_p, hof_anchors, base_seed_offset=seed_off, cand_version=POLICY_SCHEMA_VERSION, best_version=anc_ver, decay_standoff_vital=decay_flag), chunksize=4)
                     m_cand = evaluate_league_metrics(r_cand)
-                    print_league_summary(f"Gen66 Cand[{mcache.last_hits}H/{mcache.last_misses}M]", m_cand, time.perf_counter() - t0, ref_m=m_anc, rows=r_cand)
+                    print_league_summary(f"Cand({src_lbl[:8]})[{mcache.last_hits}H/{mcache.last_misses}M]", m_cand, time.perf_counter() - t0, ref_m=m_anc, rows=r_cand)
 
             elif args.mode == "ablate":
                 base_p = load_gen65_anchor()

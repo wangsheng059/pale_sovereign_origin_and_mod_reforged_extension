@@ -164,6 +164,20 @@ MIRROR_NOBLE18_SLOT_CLS = {
     17: "rf_squire",
 }
 
+MIRROR_NOBLE19_SLOT_CLS = {
+    0: "rf_footman_heavy", 1: "rf_footman_heavy", 2: "rf_footman_heavy",
+    3: "rf_footman_heavy", 4: "rf_footman_heavy",
+    5: "noble_footman",
+    6: "rf_billman_heavy", 7: "rf_billman_heavy", 8: "rf_billman_heavy", 9: "rf_billman_heavy",
+    10: "noble_billman",
+    11: "rf_arbalester_heavy", 12: "rf_arbalester_heavy", 13: "rf_arbalester_heavy",
+    14: "rf_man_at_arms",
+    15: "noble_greatsword",
+    16: "rf_marshal",
+    17: "knight",
+    18: "rf_squire",
+}
+
 MIRROR_NOBLE20_SLOT_CLS = {
     0: "rf_footman_heavy", 1: "rf_footman_heavy", 2: "rf_footman_heavy",
     3: "rf_footman_heavy", 4: "rf_footman_heavy", 5: "rf_footman_heavy",
@@ -216,9 +230,10 @@ def build_persistent_uid_map(snap: dict, records: List[dict]) -> Dict[int, int]:
         slot_tbl = (
             MIRROR_NOBLE17_SLOT_CLS if snap.get("camp") == "Noble17"
             else (MIRROR_NOBLE18_SLOT_CLS if snap.get("camp") == "Noble18"
-                  else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20"
-                        else (MIRROR_NOMAD20_SLOT_CLS if snap.get("camp") == "Nomad20"
-                              else (MIRROR_BARBARIAN16_SLOT_CLS if snap.get("camp") == "Barbarian16" else {}))))
+                  else (MIRROR_NOBLE19_SLOT_CLS if snap.get("camp") == "Noble19"
+                        else (MIRROR_NOBLE20_SLOT_CLS if snap.get("camp") == "Noble20"
+                              else (MIRROR_NOMAD20_SLOT_CLS if snap.get("camp") == "Nomad20"
+                                    else (MIRROR_BARBARIAN16_SLOT_CLS if snap.get("camp") == "Barbarian16" else {})))))
         )
         for bid, parts in first_units.items():
             sl = int(parts[2])
