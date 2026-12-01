@@ -112,4 +112,79 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g64_ancient_unshield_mult": 1.20,
     "g64_nomad_sand_net_lock": 1.0,
     "g64_anti_adrenaline_sync": 1.0,
+    # Gen 65 Candidate Switches (default 0.0 until validated via single-factor ablation & dual-set Pareto gate)
+    "g65_fow_particles": 0.0,
+    "g65_fow_local_rollout": 0.0,
+    "g65_opening_slot_match": 0.0,
+    "g65_dual_target_rollout": 0.0,
+    "g65_asym_risk_score": 0.0,
+    "g65_asym_tau": 16.0,
+    "g65_asym_move_pos": 4.0,
+    "g65_asym_move_neg": 10.0,
 }
+
+POLICY_SCHEMA_VERSION = "gen65.v1"
+
+# Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
+# future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
+NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
+    **DEFAULT_CROWN_PARAMS,
+    "g61_lich_unblock": 0.0,
+    "g61_frontline_2h_infuse": 0.0,
+    "g61_smart_aoe_skill1": 0.0,
+    "g61_oath_r23_tempo": 0.0,
+    "g61_micro_rollout_22ply": 0.0,
+    "g61_ranged_2shot_safe": 0.0,
+    "g61_endgame_harvest": 0.0,
+    "g62_corpse_val_split": 0.0,
+    "g62_champ_corpse_discipline": 0.0,
+    "g62_necro_hills_tactics": 0.0,
+    "g62_hills_uphill_sw": 0.0,
+    "g62_universal_rollout": 0.0,
+    "g62_ranged_rollout": 0.0,
+    "g63_distance_hold_discipline": 0.0,
+    "g63_ally_wait_coord": 0.0,
+    "g63_s7_pet_hold": 0.0,
+    "g63_s8a_lich_wait": 0.0,
+    "g63_s8b_sum_wait": 0.0,
+    "g63_s10_scourge_rot": 0.0,
+    "g63_s11_rng_filter": 0.0,
+    "g63_s9_12_lanes": 0.0,
+    "g63_s4_summon_adapt": 0.0,
+    "g63_s4_ancient_breaker": 0.0,
+    "g63_s4_nomad_tactics": 0.0,
+    "g63_s4_necro_geist": 0.0,
+    "g64_ancient_pike_ce_breach": 0.0,
+    "g64_ancient_unshield_mult": 1.0,
+    "g64_nomad_sand_net_lock": 0.0,
+    "g64_anti_adrenaline_sync": 0.0,
+    "g65_fow_particles": 0.0,
+    "g65_fow_local_rollout": 0.0,
+    "g65_opening_slot_match": 0.0,
+    "g65_dual_target_rollout": 0.0,
+    "g65_asym_risk_score": 0.0,
+}
+
+_GEN_FORBIDDEN_PREFIXES = {
+    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_"),
+    "gen63": ("g64_", "g65_"),
+    "gen64": ("g65_",),
+}
+
+
+def freeze_historical_params(raw: Dict[str, float], policy_version: str) -> Dict[str, float]:
+    """Build a complete, leak-free frozen parameter table for a historical generation."""
+    out = dict(NEUTRAL_CROWN_DEFAULTS)
+    out.update(raw)
+    ver_lo = policy_version.lower()
+    for pfx in _GEN_FORBIDDEN_PREFIXES.get(ver_lo, ()):
+        for k in list(out.keys()):
+            if k.startswith(pfx):
+                if k.endswith("_mult"):
+                    out[k] = 1.0
+                elif k == "g65_asym_tau":
+                    out[k] = 16.0
+                else:
+                    out[k] = 0.0
+    return out
+

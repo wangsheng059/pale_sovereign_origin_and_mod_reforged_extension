@@ -768,6 +768,7 @@ class HeadlessBattle:
             self.actors.append(act)
             if 0 <= act.tile < n_tiles:
                 self.occ_actor[act.tile] = act.uid
+        self.init_actor_count: int = len(self.actors)
 
         # Unbake Round-1 `perk.rf_shield_sergeant` `effects.shieldwall` from snapshotted `mdef`/`rdef`
         # so `effective_mdef`/`effective_rdef` never double-count in R1 or permanently retain Shieldwall after expiry!
@@ -3382,7 +3383,7 @@ class HeadlessBattle:
                 actor.skills["actives.throw_net"] = SkillState("actives.throw_net", "throw_net", 5, 15, 1, 2, 2, False, True, False, False, True, 0.0, 100, 0, False, False, False, False, 0, False)
 
     def is_battle_over(self) -> Tuple[bool, int]:
-        """Return `(ended, winner_side)` where `winner_side == 0` means Player won."""
+        """Return `(ended, winner_side)`: `0` = Player win, `1` = Player loss, `2` = Simultaneous wipe draw, `-1` = ongoing."""
         p_active = 0
         p_alive_bros = 0
         e_active = 0
@@ -3400,9 +3401,13 @@ class HeadlessBattle:
                 if a.morale != MORALE_FLEEING:
                     e_active += 1
 
-        if p_alive_bros == 0 or p_active == 0:
+        p_out = (p_alive_bros == 0 or p_active == 0)
+        e_out = (e_alive == 0 or e_active == 0)
+        if p_out and e_out:
+            return True, 2
+        if p_out:
             return True, 1
-        if e_alive == 0 or e_active == 0:
+        if e_out:
             return True, 0
         return False, -1
 
@@ -3720,8 +3725,9 @@ class HeadlessBattle:
         enemy_policy,
         max_rounds: int = 32,
         self_play_mode: bool = False,
+        decay_standoff_vital: bool = False,
     ) -> dict:
-        """Execute full headless battle to completion or `max_rounds` (with Gen 64 endogenous `R0/P_time` & Self-Play vital-pool decay)."""
+        """Execute full headless battle to completion or `max_rounds` (formal default: authentic BB combat rules, `decay_standoff_vital=False`)."""
         self.player_policy = player_policy
         self._active_persp_side = 0
 
@@ -3858,7 +3864,7 @@ class HeadlessBattle:
                     consec_standoff = max(0, consec_standoff - 1)
                 prev_min_dist = cur_min_dist
 
-                if self_play_mode and consec_standoff >= 3:
+                if self_play_mode and decay_standoff_vital and consec_standoff >= 3:
                     m_st = consec_standoff - 2
                     eta = min(0.25, 0.03 * m_st + 0.015 * (m_st * m_st))
                     keep = 1.0 - eta
@@ -3875,49 +3881,88 @@ class HeadlessBattle:
 
         ended, winner = self.is_battle_over()
         timed_out = 0 if ended else 1
+        nat_win = 1 if (ended and winner == 0) else 0
+        nat_loss = 1 if (ended and winner == 1) else 0
+        draw = 1 if (ended and winner == 2) else 0
 
-        p_init_bros = [a for a in self.actors if a.side == 0 and not a.is_summon and not a.is_lich]
-        e_init_all = [a for a in self.actors if a.side == 1]
+        # Anchor persistent company roster and initial enemy roster strictly to pre-battle snapshot units (`[:init_actor_count]`)
+        init_slice = self.actors[: self.init_actor_count]
+        extra_slice = self.actors[self.init_actor_count :]
+        p_init_bros = [a for a in init_slice if a.side == 0 and not a.is_summon and not a.is_lich]
+        e_init_bros = [a for a in init_slice if a.side == 1 and not a.is_summon and not a.is_lich]
+        p_extra = [a for a in extra_slice if a.side == 0]
+        e_extra = [a for a in extra_slice if a.side == 1]
+
         p_bros_alive = sum(1 for a in p_init_bros if a.alive)
         p_bros_start = len(p_init_bros)
-        e_alive = sum(1 for a in e_init_all if a.alive)
-        e_start = len(e_init_all)
-        chief_alive = 1 if any(a.alive and "isChief" in a.flags for a in self.actors) else 0
+        e_alive = sum(1 for a in e_init_bros if a.alive)
+        e_start = len(e_init_bros)
+        p_extra_spawned = len(p_extra)
+        p_extra_killed = sum(1 for a in p_extra if not a.alive)
+        e_extra_spawned = len(e_extra)
+        e_extra_killed = sum(1 for a in e_extra if not a.alive)
+
+        # Legacy unanchored enemy counts (for side-by-side Gen 64 vs Gen 65 objective audit)
+        e_all = [a for a in self.actors if a.side == 1]
+        e_alive_all = sum(1 for a in e_all if a.alive)
+        e_killed_all = len(e_all) - e_alive_all
+        e_hp_all_start = max(1, sum(a.hp_max for a in e_all))
+        e_hp_all_rem = sum(a.hp for a in e_all if a.alive)
+
+        chief_alive = 1 if any(a.alive and "isChief" in a.flags and a.side == 0 for a in init_slice) else 0
 
         p_hp_start = max(1, sum(a.hp_max for a in p_init_bros))
         p_hp_rem = sum(a.hp for a in p_init_bros if a.alive)
-        e_hp_start = max(1, sum(a.hp_max for a in e_init_all))
-        e_hp_rem = sum(a.hp for a in e_init_all if a.alive)
+        e_hp_start = max(1, sum(a.hp_max for a in e_init_bros))
+        e_hp_rem = sum(a.hp for a in e_init_bros if a.alive)
 
         p_vital_start = max(1, sum(a.hp_max + a.body_armor_max + a.head_armor_max for a in p_init_bros))
         p_vital_rem = sum(a.hp + a.body_armor + a.head_armor for a in p_init_bros if a.alive)
-        e_vital_start = max(1, sum(a.hp_max + a.body_armor_max + a.head_armor_max for a in e_init_all))
-        e_vital_rem = sum(a.hp + a.body_armor + a.head_armor for a in e_init_all if a.alive)
+        e_vital_start = max(1, sum(a.hp_max + a.body_armor_max + a.head_armor_max for a in e_init_bros))
+        e_vital_rem = sum(a.hp + a.body_armor + a.head_armor for a in e_init_bros if a.alive)
 
-        if ended:
-            won = 1.0 if winner == 0 else 0.0
+        # Gen 65 unified outcome settlement:
+        # - Natural win = 1.0, Natural loss = 0.0
+        # - Simultaneous wipe draw = 0.5 in SP/HoF, 0.0 in PvE
+        # - Timeout = 0.5 to both sides in SP/HoF (paired with hard timeout-rate gate); 0.0 (unfinished) in PvE
+        if nat_win:
+            won = 1.0
+            legacy_won = 1.0
+        elif nat_loss:
+            won = 0.0
+            legacy_won = 0.0
+        elif draw:
+            won = 0.5 if self_play_mode else 0.0
+            legacy_won = 0.5 if self_play_mode else 0.0
         elif self_play_mode:
-            won = 1.0 if p_vital_rem > e_vital_rem else (0.0 if p_vital_rem < e_vital_rem else 0.5)
+            won = 0.5
+            legacy_won = 1.0 if p_vital_rem > e_vital_rem else (0.0 if p_vital_rem < e_vital_rem else 0.5)
         else:
             won = 0.0
+            legacy_won = 0.0
 
         over_r = max(0, self.round - r_nat)
         p_time = 0.35 * over_r + 0.08 * (over_r * over_r)
         over_k = max(0, peak_standoff - 1)
         p_standoff = min(45.0, 1.5 * over_k + 2.0 * (over_k * over_k))
 
-        # Structured player loss weight: Chief (2.0) > Living Shield Tank (1.25) > Living DPS/Ranged (1.10) > Undead Coffin Zombie (0.70)
-        core_dead = 0.0
-        for a in p_init_bros:
-            if not a.alive:
-                if "isChief" in a.flags:
-                    core_dead += 2.0
-                elif "undead" in a.flags:
-                    core_dead += 0.70
-                elif a.has_shield:
-                    core_dead += 1.25
-                else:
-                    core_dead += 1.10
+        # Structured persistent loss weight: Chief (2.0) > Living Shield Tank (1.25) > Living DPS/Ranged (1.10) > Undead Coffin Zombie (0.70)
+        def _calc_core_dead(roster: List[ActorState]) -> float:
+            tot = 0.0
+            for a in roster:
+                if not a.alive:
+                    if "isChief" in a.flags:
+                        tot += 2.0
+                    elif "undead" in a.flags:
+                        tot += 0.70
+                    elif a.has_shield:
+                        tot += 1.25
+                    else:
+                        tot += 1.10
+            return tot
+
+        core_dead = _calc_core_dead(p_init_bros)
+        e_core_dead = _calc_core_dead(e_init_bros)
 
         return {
             "key": self.snap_key,
@@ -3926,23 +3971,38 @@ class HeadlessBattle:
             "seed": self.seed,
             "terrain": self.terrain,
             "won": won,
+            "legacy_won": legacy_won,
+            "nat_win": nat_win,
+            "nat_loss": nat_loss,
+            "draw": draw,
             "timed_out": timed_out,
             "rounds": self.round,
-            "win_rounds": self.round if won >= 0.99 else None,
+            "win_rounds": self.round if nat_win == 1 else None,
             "r0_contact": r0_contact,
             "r_nat": r_nat,
+            "over_r": over_r,
             "p_time": p_time,
             "standoff_k": peak_standoff,
             "p_standoff": p_standoff,
+            "p_init_start": p_bros_start,
+            "e_init_start": e_start,
             "p_alive": p_bros_alive,
             "p_dead": p_bros_start - p_bros_alive,
             "core_dead": core_dead,
+            "e_core_dead": e_core_dead,
             "p_hp_frac": p_hp_rem / float(p_hp_start),
             "e_hp_frac": e_hp_rem / float(e_hp_start),
+            "e_hp_frac_all": e_hp_all_rem / float(e_hp_all_start),
             "p_vital_frac": p_vital_rem / float(p_vital_start),
             "e_vital_frac": e_vital_rem / float(e_vital_start),
             "e_alive": e_alive,
             "e_killed": e_start - e_alive,
+            "e_alive_all": e_alive_all,
+            "e_killed_all": e_killed_all,
+            "p_extra_spawned": p_extra_spawned,
+            "p_extra_killed": p_extra_killed,
+            "e_extra_spawned": e_extra_spawned,
+            "e_extra_killed": e_extra_killed,
             "chief_alive": chief_alive,
             **self.stats,
         }

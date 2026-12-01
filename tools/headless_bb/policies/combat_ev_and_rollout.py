@@ -28,7 +28,7 @@ from ..hex_numba import (
 from . import vanilla_backbone as _vanilla_backbone
 from . import vanilla_engagement as _vanilla_engagement
 from .necro_mentor import NecroMentorMixin
-from .params import DEFAULT_CROWN_PARAMS
+from .params import DEFAULT_CROWN_PARAMS, NEUTRAL_CROWN_DEFAULTS, POLICY_SCHEMA_VERSION
 from .undead_formation import UndeadFormationMixin
 from .vanilla_engagement import VanillaReforgedPolicy
 from .wait_and_terrain import WaitAndTerrainMixin
@@ -37,11 +37,19 @@ from .wait_and_terrain import WaitAndTerrainMixin
 class CombatEVAndRolloutMixin:
     """Plan A/B micro-rollout engine, target focus multipliers, Shieldwall EV, and player step_turn dispatch."""
 
-    def __init__(self, params: Optional[Dict[str, float]] = None):
+    def __init__(
+        self,
+        params: Optional[Dict[str, float]] = None,
+        strict_frozen: bool = False,
+        policy_version: str = POLICY_SCHEMA_VERSION,
+    ):
         super().__init__()
-        self.p: Dict[str, float] = dict(DEFAULT_CROWN_PARAMS)
+        base_defaults = NEUTRAL_CROWN_DEFAULTS if strict_frozen else DEFAULT_CROWN_PARAMS
+        self.p: Dict[str, float] = dict(base_defaults)
         if params:
             self.p.update(params)
+        self.strict_frozen: bool = bool(strict_frozen)
+        self.policy_version: str = str(policy_version)
 
     # ------------------------------------------------------------------
     # Plan A: 22-Ply Discounted Soft-Kill Micro-Rollout (`gamma = 0.92`)

@@ -86,5 +86,17 @@
   "g63_s4_summon_adapt": 1.0,
   "g63_s4_ancient_breaker": 1.0,
   "g63_s4_nomad_tactics": 1.0,
-  "g63_s4_necro_geist": 1.0
+  "g63_s4_necro_geist": 1.0,
+  "g64_ancient_pike_ce_breach": 0.0,
+  "g64_ancient_unshield_mult": 1.0,
+  "g64_nomad_sand_net_lock": 0.0,
+  "g64_anti_adrenaline_sync": 0.0,
+  "g65_fow_particles": 0.0,
+  "g65_fow_local_rollout": 0.0,
+  "g65_opening_slot_match": 0.0,
+  "g65_dual_target_rollout": 0.0,
+  "g65_asym_risk_score": 0.0,
+  "g65_asym_tau": 16.0,
+  "g65_asym_move_pos": 0.0,
+  "g65_asym_move_neg": 0.0
 }
