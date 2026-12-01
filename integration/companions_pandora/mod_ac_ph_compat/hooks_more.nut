@@ -452,3 +452,78 @@ foreach (scriptPath in companionScripts)
 		};
 	});
 }
+
+// Recompute CurrentProperties and align m.Hitpoints to true HitpointsMax (accounts for Weakened Heart / Colossus)
+// after applyCompanionScaling on all base companion entity types (frenzied/dreadwolf/ghost inherit direwolf/hyena).
+// Also scale Frost Unhold variant HP bonus (+100 -> +60) so Frost Unholds match -40% vs 600 template HP.
+local scaledCompanionScripts = [
+	"scripts/companions/types/companions_alp",
+	"scripts/companions/types/companions_direwolf",
+	"scripts/companions/types/companions_hyena",
+	"scripts/companions/types/companions_nacho",
+	"scripts/companions/types/companions_noodle",
+	"scripts/companions/types/companions_schrat",
+	"scripts/companions/types/companions_snake",
+	"scripts/companions/types/companions_spider",
+	"scripts/companions/types/companions_unhold",
+	"scripts/companions/types/companions_wardog",
+	"scripts/companions/types/companions_warhound",
+	"scripts/companions/types/companions_warwolf",
+	"scripts/companions/types/companions_rf_hollenhund"
+];
+
+foreach (scriptPath in scaledCompanionScripts)
+{
+	(function( _path )
+	{
+		local isUnhold = (_path == "scripts/companions/types/companions_unhold");
+		::AC_PH_Compat.HooksMod.hook(_path, function(q)
+		{
+			q.applyCompanionScaling = @(__original) function()
+			{
+				__original();
+				if (isUnhold && this.m.Item != null && !::MSU.isNull(this.m.Item))
+				{
+					local v = 0;
+					try { v = this.m.Item.m.Variant; } catch (e) { v = 0; }
+					if (v == 1 || v == 5)
+						this.m.BaseProperties.Hitpoints = ::Math.max(1, this.m.BaseProperties.Hitpoints - 40);
+				}
+				try { this.getSkills().update(); } catch (e) {}
+				try { this.m.Hitpoints = this.getHitpointsMax(); } catch (e) {}
+			};
+		});
+	})(scriptPath);
+}
+
+// Guard human face-decal permanent injuries against non-human actors (beast & undead pets lack permanent_injury_1..4 sprites).
+foreach (pair in [
+	["scripts/skills/injury_permanent/brain_damage_injury", "permanent_injury_1"],
+	["scripts/skills/injury_permanent/missing_ear_injury",  "permanent_injury_2"],
+	["scripts/skills/injury_permanent/missing_nose_injury", "permanent_injury_3"],
+	["scripts/skills/injury_permanent/missing_eye_injury",  "permanent_injury_4"]
+])
+{
+	(function( _script, _sprite )
+	{
+		::AC_PH_Compat.HooksMod.hook(_script, function(q)
+		{
+			q.onApplyAppearance = @(__original) function()
+			{
+				local container = this.getContainer();
+				local actor = container != null ? container.getActor() : null;
+				if (actor == null || !actor.hasSprite(_sprite))
+					return;
+				return __original();
+			};
+			q.PH_removeVisuals = @(__original) function()
+			{
+				local container = this.getContainer();
+				local actor = container != null ? container.getActor() : null;
+				if (actor == null || !actor.hasSprite(_sprite))
+					return;
+				return __original();
+			};
+		});
+	})(pair[0], pair[1]);
+}

@@ -1,11 +1,91 @@
-// ---------- 1. 驯服冠军：给驯服得到的宠物加上对应的冠军特质 ----------
+// ---------- 0. 宠物永久伤辅助（驯服野兽 / 驯服亡灵 / 驱役亡灵共用） ----------
+::AC_PH_Compat.isPermanentInjuryScript <- function( _script )
+{
+	if (_script == null || typeof _script != "string")
+		return false;
+	return _script.find("scripts/skills/injury_permanent/") == 0;
+}
+
+::AC_PH_Compat.hasPermanentInjury <- function( _item )
+{
+	if (_item == null || !("m" in _item) || !("Quirks" in _item.m) || _item.m.Quirks == null)
+		return false;
+	foreach (q in _item.m.Quirks)
+	{
+		if (::AC_PH_Compat.isPermanentInjuryScript(q))
+			return true;
+	}
+	return false;
+}
+
+// Store-bought dogs, alchemically crafted wolves, unique event wolf, and spellbook never receive taming permanent injuries.
+::AC_PH_Compat.isExcludedInjuryPetType <- function( _type )
+{
+	if (_type == null)
+		return true;
+	local TL = ::Const.Companions.TypeList;
+	foreach (key in [
+		"Wardog", "WardogArmor", "WardogArmorHeavy",
+		"Warhound", "WarhoundArmor", "WarhoundArmorHeavy",
+		"Warwolf", "Dreadwolf", "NE_Ghost", "TomeReanimation"
+	])
+	{
+		if ((key in TL) && TL[key] == _type)
+			return true;
+	}
+	return false;
+}
+
+::AC_PH_Compat.grantRandomPermanentInjury <- function( _item )
+{
+	if (_item == null || !("getType" in _item))
+		return null;
+	local t = null;
+	try { t = _item.getType(); } catch (e) { t = null; }
+	if (::AC_PH_Compat.isExcludedInjuryPetType(t) || ::AC_PH_Compat.hasPermanentInjury(_item))
+		return null;
+	local list = ::AC_PH_Compat.PermanentInjuries;
+	if (list == null || list.len() == 0)
+		return null;
+	local pick = list[::Math.rand(0, list.len() - 1)];
+	local script = pick[1];
+	if (_item.m.Quirks.find(script) == null)
+		_item.m.Quirks.push(script);
+	local name = pick[0];
+	try
+	{
+		local inst = ::new(script);
+		if ("getName" in inst)
+			name = inst.getName();
+		else if ("Name" in inst.m)
+			name = inst.m.Name;
+	}
+	catch (e) {}
+	return { ID = pick[0], Script = script, Name = name };
+}
+
+// ---------- 1. 驯服冠军与随机永久伤：给驯服得到的宠物加上冠军特质与 1 处随机永久伤 ----------
 ::AC_PH_Compat.HooksMod.hook("scripts/companions/player/companions_tame", function(q)
 {
 	q.onUse = @(__original) function( _user, _targetTile )
 	{
+		local actor = this.getContainer().getActor();
 		local target = _targetTile.getEntity();
 		local key = null;
 		local targetName = "";
+		local beforeAcc = null;
+		local stashBefore = [];
+
+		try { beforeAcc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory); } catch (e) { beforeAcc = null; }
+		try
+		{
+			foreach (it in ::World.Assets.getStash().getItems())
+			{
+				if (it != null)
+					stashBefore.push(it);
+			}
+		}
+		catch (e) {}
 
 		try
 		{
@@ -19,26 +99,63 @@
 
 		local ret = __original(_user, _targetTile);
 
-		if (key == null)
-			return ret;
-
-		// 驯服成功时配件兄弟会把目标标记为死亡并移出地图，同时把宠物装备到饰品栏。
+		// 驯服成功时配件兄弟会把目标标记为死亡并移出地图，同时把宠物装备到饰品栏（导师仓库模式则放进仓库）。
 		local tamed = false;
-		try { tamed = !target.isAlive(); } catch (e) { tamed = false; }
+		try { tamed = target != null && !target.isAlive(); } catch (e) { tamed = false; }
 
 		if (!tamed)
 			return ret;
 
+		// Locate the newly created companion item (equipped slot first, then stash fallback for Mentor stash mode).
+		local newPet = null;
 		try
 		{
-			local acc = this.getContainer().getActor().getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+			local acc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+			if (acc != null && acc != beforeAcc && ("getType" in acc) && acc.getType() != null)
+				newPet = acc;
+		}
+		catch (e) {}
+		if (newPet == null)
+		{
+			try
+			{
+				foreach (it in ::World.Assets.getStash().getItems())
+				{
+					if (it != null && stashBefore.find(it) == null && ("getType" in it) && it.getType() != null)
+					{
+						newPet = it;
+						break;
+					}
+				}
+			}
+			catch (e) {}
+		}
 
-			if (acc != null && acc.getType() != null)
+		if (newPet != null)
+		{
+			try
+			{
+				local inj = ::AC_PH_Compat.grantRandomPermanentInjury(newPet);
+				if (inj != null && !actor.isHiddenToPlayer())
+					::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 驯服的 " + newPet.m.Name + " 带有永久伤：" + ::MSU.Text.colorNegative(inj.Name));
+			}
+			catch (e)
+			{
+				::logError("mod_ac_ph_compat: 给驯服宠物添加永久伤失败: " + e);
+			}
+		}
+
+		if (key == null)
+			return ret;
+
+		try
+		{
+			if (newPet != null && newPet.getType() != null)
 			{
 				local script = ::AC_PH_Compat.getChampionQuirkScript(key);
 
-				if (acc.m.Quirks.find(script) == null)
-					acc.m.Quirks.push(script);
+				if (newPet.m.Quirks.find(script) == null)
+					newPet.m.Quirks.push(script);
 
 				::logInfo("mod_ac_ph_compat: 驯服冠军 " + key + "，已加上冠军特质");
 			}

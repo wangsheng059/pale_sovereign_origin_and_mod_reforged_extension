@@ -903,7 +903,7 @@ mod.hook("scripts/skills/actives/bgp_necro_bind_skill", function(q)
                 if (!("id" in row))
                     continue;
                 if (row.id == 11)
-                    row.text = "饰品栏空着时收服并直接装备（本场不能再放出）；饰品栏已有亡灵宠物时可继续收服并放进仓库；属性、名字、伤势沿用这个单位";
+                    row.text = "饰品栏空着时收服并直接装备（本场不能再放出）；饰品栏已有亡灵宠物时可继续收服并放进仓库；属性、名字、伤势沿用这个单位，默认生命上限相比模板 " + ::MSU.Text.colorNegative("-40%") + "，并随机获得 " + ::MSU.Text.colorNegative("1") + " 处永久伤";
                 else if (row.id == 20 && stashFull)
                     row.text = ::MSU.Text.colorNegative("仓库已满，无法收进仓库");
             }
@@ -984,9 +984,10 @@ mod.hook("scripts/companions/player/companions_tame", function(q)
             if (::BGP.NecroPet.isOwnItem(item))
             {
                 try { ::BGP.NecroPet.fillFromEntity(item, target); } catch (e) { ::logError("[PaleSovereign] 驯服入库: " + e); }
+                local inj = ::BGP.NecroPet.grantRandomPermanentInjury(item);
                 if (elite)
                     S.petSet(item, "Elite", 1);
-                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + "把" + item.m.Name + "封进棺椁，放进了仓库");
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + "把" + item.m.Name + "封进棺椁，放进了仓库" + (inj != null ? "（永久伤：" + ::MSU.Text.colorNegative(inj.Name) + "）" : ""));
                 ::BGP.NecroPet.applyTamingUndeadDebuff(actor);
             }
             else

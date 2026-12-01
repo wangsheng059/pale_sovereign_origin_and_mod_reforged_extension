@@ -215,7 +215,7 @@ if (::BGP.HasAC)
 				id = 11,
 				type = "text",
 				icon = "ui/icons/special.png",
-				text = "仅活人兄弟可用；目标被定身时额外 ×1.20" + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
+				text = "仅活人兄弟可用；目标被定身时额外 ×1.20；驯服所得宠物默认生命相比模板 " + ::MSU.Text.colorNegative("-40%") + " 并随机带有 " + ::MSU.Text.colorNegative("1") + " 处永久伤" + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
 			});
 			if (hasGrandmaster)
 			{

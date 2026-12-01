@@ -87,7 +87,7 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 		// 灵体啃咬、灵雾、幽灵/骷髅种族由地狱犬本体自带
 		BasicQuirks = ["scripts/skills/perks/perk_fearsome"],
 		BasicAttributes = {
-			Hitpoints = hh.Hitpoints,
+			Hitpoints = ::Math.max(1, ::Math.floor(hh.Hitpoints * ::AC_PH_Compat.PetHpMult)),
 			Stamina = hh.Stamina,
 			Bravery = hh.Bravery,
 			Initiative = hh.Initiative,
@@ -220,6 +220,134 @@ if ("BPBossOrder" in ::AC_PH_Compat)
 		C.DeserializeQuirks.push(::AC_PH_Compat.getChampionQuirkScript(key));
 		C.SerializeQuirksByID[id] <- C.SerializeQuirks.len() - 1;
 	}
+}
+
+// 1.2.6: Append vanilla permanent injuries strictly after BPBossOrder (indices 96..106) so existing save indices never shift.
+// These are never added to AttainableQuirks; they are only rolled on newly tamed/bound pets.
+foreach (pair in ::AC_PH_Compat.PermanentInjuries)
+{
+	if (pair[0] in C.SerializeQuirksByID)
+		continue;
+
+	C.SerializeQuirks.push(pair[0]);
+	C.DeserializeQuirks.push(pair[1]);
+	C.SerializeQuirksByID[pair[0]] <- C.SerializeQuirks.len() - 1;
+}
+
+// 1.2.6: Reduce default HP of wild beast pets by 40% vs template (store dogs, crafted Warwolf/Dreadwolf, and unique NE_Ghost stay unchanged).
+if (!("HpBalanceApplied" in ::AC_PH_Compat))
+{
+	::AC_PH_Compat.HpBalanceApplied <- true;
+	local wildBeastKeys = [
+		"Direwolf",
+		"DirewolfFrenzied",
+		"Hyena",
+		"HyenaFrenzied",
+		"Spider",
+		"Snake",
+		"Nacho",
+		"Alp",
+		"Unhold",
+		"UnholdArmor",
+		"Schrat",
+		"Noodle"
+	];
+	foreach (key in wildBeastKeys)
+	{
+		if (key in C.TypeList)
+		{
+			local t = C.TypeList[key];
+			if (t >= 0 && t < C.Library.len() && "BasicAttributes" in C.Library[t] && "Hitpoints" in C.Library[t].BasicAttributes)
+			{
+				local origHp = C.Library[t].BasicAttributes.Hitpoints;
+				if (origHp > 0)
+					C.Library[t].BasicAttributes.Hitpoints = ::Math.max(1, ::Math.floor(origHp * ::AC_PH_Compat.PetHpMult));
+			}
+		}
+	}
+}
+
+// 1.2.6: Display permanent injuries in a dedicated red row on companion item tooltips instead of mixing them into positive quirks.
+if ("AC" in ::getroottable() && "buildCompanionItemTooltip" in ::AC && !("TooltipInjuryWrapped" in ::AC_PH_Compat))
+{
+	::AC_PH_Compat.TooltipInjuryWrapped <- true;
+	local origBuildTooltip = ::AC.buildCompanionItemTooltip;
+	::AC.buildCompanionItemTooltip = function( _item )
+	{
+		if (_item == null || !("m" in _item) || !("Quirks" in _item.m) || _item.m.Quirks == null || _item.m.Quirks.len() == 0)
+			return origBuildTooltip.call(this, _item);
+
+		local origQuirks = _item.m.Quirks;
+		local normalQuirks = [];
+		local injuryNames = [];
+		foreach (q in origQuirks)
+		{
+			if (::AC_PH_Compat.isPermanentInjuryScript(q))
+			{
+				try
+				{
+					local inst = ::new(q);
+					if ("getName" in inst)
+						injuryNames.push(inst.getName());
+					else if ("Name" in inst.m)
+						injuryNames.push(inst.m.Name);
+				}
+				catch (e) {}
+			}
+			else
+			{
+				normalQuirks.push(q);
+			}
+		}
+
+		if (injuryNames.len() == 0)
+			return origBuildTooltip.call(this, _item);
+
+		_item.m.Quirks = normalQuirks;
+		local ret = null;
+		try
+		{
+			ret = origBuildTooltip.call(this, _item);
+		}
+		catch (e)
+		{
+			_item.m.Quirks = origQuirks;
+			throw e;
+		}
+		_item.m.Quirks = origQuirks;
+
+		if (ret == null)
+			return ret;
+
+		injuryNames.sort();
+		local injStr = "";
+		foreach (i, nm in injuryNames)
+		{
+			if (i > 0)
+				injStr += "、";
+			injStr += nm;
+		}
+
+		local row = {
+			id = 145,
+			type = "text",
+			icon = "ui/icons/days_wounded.png",
+			text = "永久伤势：" + ::MSU.Text.colorNegative(injStr)
+		};
+
+		// Insert right before the bottom item image (id == 15) when present.
+		local insertIdx = ret.len();
+		for (local i = ret.len() - 1; i >= 0; --i)
+		{
+			if ("id" in ret[i] && ret[i].id == 15)
+			{
+				insertIdx = i;
+				break;
+			}
+		}
+		ret.insert(insertIdx, row);
+		return ret;
+	};
 }
 
 // 通用特质池：所有宠物（和德鲁伊召唤兽）升级时都可能学到

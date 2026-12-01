@@ -72,4 +72,14 @@ C.resolveTameType = function( _entity )
 	return null;
 };
 
+// Ensure the 11 permanent injuries are registered at the tail of SerializeQuirks even if mod_ac_ph_compat is absent.
+foreach (pair in ::BGP.NecroPet.PermanentInjuries)
+{
+	if (pair[0] in C.SerializeQuirksByID)
+		continue;
+	C.SerializeQuirks.push(pair[0]);
+	C.DeserializeQuirks.push(pair[1]);
+	C.SerializeQuirksByID[pair[0]] <- C.SerializeQuirks.len() - 1;
+}
+
 ::logInfo("mod_bg_unique_perks: 死灵宠物种类 " + ::BGP.NecroPet.Defs.len() + " 个，编号 " + ::BGP.NecroPet.Types[::BGP.NecroPet.Defs[0].Wrapper] + " 起");

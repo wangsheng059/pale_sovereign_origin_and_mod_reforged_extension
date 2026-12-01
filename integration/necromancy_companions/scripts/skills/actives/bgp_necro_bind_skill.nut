@@ -43,7 +43,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 		local resolve = ::BGP.Necro.getResolve(user);
 		ret.extend([
 			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "目标为 " + ::MSU.Text.colorPositive("6") + " 格内你亲手复活的友军（不含临时召唤的僵尸与骷髅，不限生命），或生命不高于 " + ::MSU.Text.colorPositive(pct + "%") + "（5% + ⌊(当前决心 " + resolve + " − 20) / 8⌋%，上限 30%）的敌方亡灵（须有对应亡灵宠物类型）" },
-			{ id = 11, type = "text", icon = "ui/icons/special.png", text = "只能在饰品栏空着时使用，收服后直接装备（本场不能再放出）；属性、名字、伤势沿用这个单位" },
+			{ id = 11, type = "text", icon = "ui/icons/special.png", text = "只能在饰品栏空着时使用，收服后直接装备（本场不能再放出）；属性、名字、伤势沿用这个单位，默认生命上限相比模板 " + ::MSU.Text.colorNegative("-40%") + "，并随机获得 " + ::MSU.Text.colorNegative("1") + " 处永久伤" },
 			{ id = 12, type = "text", icon = "ui/icons/special.png", text = "之后和其他饰品栏的宠物一样放出、收回、升级，升级时从亡灵特质池抽特质，11 级得到死灵契约" },
 			{ id = 13, type = "text", icon = "ui/icons/special.png", text = "记录目标当前武器和护甲：每次放出均为满耐久同款，不作为战利品掉落" },
 			{ id = 14, type = "text", icon = "ui/icons/warning.png", text = "收服后施法者进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）" }
@@ -123,6 +123,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 			local item = ::new("scripts/items/accessory/wardog_item");
 			item.setType(type);
 			::BGP.NecroPet.fillFromEntity(item, target);
+			local inj = ::BGP.NecroPet.grantRandomPermanentInjury(item);
 
 			local equipped = false;
 			if (_user.getItems().getItemAtSlot(::Const.ItemSlot.Accessory) == null)
@@ -145,7 +146,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 			}
 
 			if (!_user.isHiddenToPlayer())
-				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + "把" + ::Const.UI.getColorizedEntityName(target) + "封进了棺椁" + (equipped ? "" : "（放进仓库）"));
+				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + "把" + ::Const.UI.getColorizedEntityName(target) + "封进了棺椁" + (equipped ? "" : "（放进仓库）") + (inj != null ? "（永久伤：" + ::MSU.Text.colorNegative(inj.Name) + "）" : ""));
 			::BGP.NecroPet.removeEntity(target);
 			::BGP.NecroPet.applyTamingUndeadDebuff(_user);
 		}

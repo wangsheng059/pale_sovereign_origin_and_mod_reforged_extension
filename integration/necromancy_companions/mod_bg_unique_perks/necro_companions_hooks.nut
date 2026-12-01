@@ -51,6 +51,9 @@ if (::BGP.HasAC)
 				if (target != null && !target.isAlive() && acc != null && acc != before && ("getType" in acc) && ::BGP.NecroPet.isOwnType(acc.getType()))
 				{
 					::BGP.NecroPet.fillFromEntity(acc, target);
+					local inj = ::BGP.NecroPet.grantRandomPermanentInjury(acc);
+					if (inj != null && !actor.isHiddenToPlayer())
+						::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 驯服的 " + acc.m.Name + " 带有永久伤：" + ::MSU.Text.colorNegative(inj.Name));
 					::BGP.NecroPet.applyTamingUndeadDebuff(actor);
 				}
 			}

@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-The current source builds on early development release V1.5.0 (2026-11-29) with Pale Sovereign 1.7.16, Background Perks 1.6.20, and Companions × Pandora 1.2.5.
+The current source builds early development release V1.6.0 (2026-12-01) with Pale Sovereign 1.7.16, Background Perks 1.6.20, Necromancy × Companions 1.6.5, and Companions × Pandora 1.2.6.
 
 A Battle Brothers mod collection built around the Pale Sovereign origin and extensions for Reforged. The origin follows a necromancer rebuilding a company with permanent undead, branching progression, original events, skills, artwork, and campaign mechanics.
 
@@ -11,8 +11,9 @@ A Battle Brothers mod collection built around the Pale Sovereign origin and exte
 - Choose between the Champion and Scourge paths, each with its own undead progression and resources. Permanent undead promotion is exclusive to the Champion path.
 - Recruit and develop permanent undead, with dedicated perks, traits, stories, and promotion branches.
 - Explore original events, ambitions, artwork, skills, and campaign mechanics, including an undead stronghold.
-- Rise of Davkul camps and roaming cultists have separate oil-painted battle entry and return screens for all campaign origins.
-- Use the bundled Autopilot improvements (through Gen 64) for multi-step cross-round micro-rollout evaluation, distance-gated frontline & Fog-of-War HoldLine discipline, two-sided morale & dynamic combat-power regime assessment, role-safe Rotation (including Bound Triarius rescue & Scourge mortal-pet protection), frontline threat-hotspot summon/raise & 7-AP Bound Fallen Knight placement, Ancient phalanx seam breach & pure-skeleton Corpse Explosion combo, Nomad sand-blinded 100%-hit net & dodge-elite focus lock, anti-Adrenaline next-round turn-order crossover & stamina discipline, counterfactual skill EV, and fast endgame cleanup.
+- Rise of Davkul camps and roaming cultists have separate oil-painted battle entry and return screens for all campaign origins (75 total 2K loading artworks).
+- Balanced wild beast & undead companions (V1.6.0): default max HP of wild beast and undead pets is reduced by 40% vs their enemy templates, and pets acquired via Tame or Necro Bind roll 1 random permanent injury (rendered on a dedicated tooltip row; store-bought dogs, crafted Warwolf/Dreadwolf, unique wolf Ghost, and chain-acquired units remain unchanged).
+- Use the bundled Autopilot improvements (Gen 70 official release) for strictly public-observation Fog-of-War discipline, multi-step cross-round micro-rollout evaluation (with O(1) dual-target enemy rollout), Round-1 shield-bait screening, O(1) zero-tempo-loss ranged move-then-shoot, Reach-2 safe pre-surround, flat-ground melee 2-hex opening retreat kite, role-safe Rotation, frontline threat-hotspot summon/raise, and faction-specific counter-tactics.
 - Configure 22 built-in MSU module switches and 4 per-terrain world vision sliders to tune rules, UI helpers, and campaign mechanics.
 
 This repository contains the source and build tooling for four local bundles:
@@ -28,7 +29,7 @@ The collection was developed for the GOG release of Battle Brothers 1.5.2.3 with
 
 ## Distribution versions
 
-The prebuilt V1.5.0 distribution packages are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) and documented in [Readme.txt](Readme.txt), with two variants: the recommended launcher edition uses the bundled launcher and `zdata_cn.zip`; the launcher-free variant uses a customized Chinese localization ZIP and runs the game's native Win32 client. These prebuilt packages and their third-party dependencies are not stored in the Git tree itself, but are uploaded to Releases alongside source updates. Refer to `Readme.txt` for the full V1.4.0 → V1.5.0 changelog, requirements, and installation steps for each variant.
+The prebuilt V1.6.0 distribution package is published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project interesting, a GitHub star is much appreciated — 觉得有意思的话，希望大家能点一个 GitHub star) and documented in [Readme.txt](Readme.txt). The recommended launcher edition uses the bundled launcher and `zdata_cn.zip`. These prebuilt packages and their third-party dependencies are not stored in the Git tree itself, but are uploaded to Releases alongside source updates. Refer to `Readme.txt` for the full V1.5.0 → V1.6.0 changelog, requirements, and installation steps.
 
 ## Source layout
 

@@ -20,7 +20,21 @@
 		goblin = 800
 	},
 	MaxPerCompany = 6,
-	PetDir = "scripts/entity/tactical/bgp_pet/"
+	HpMult = 0.60,
+	PetDir = "scripts/entity/tactical/bgp_pet/",
+	PermanentInjuries = [
+		["injury.missing_nose",        "scripts/skills/injury_permanent/missing_nose_injury"],
+		["injury.missing_eye",         "scripts/skills/injury_permanent/missing_eye_injury"],
+		["injury.missing_ear",         "scripts/skills/injury_permanent/missing_ear_injury"],
+		["injury.brain_damage",        "scripts/skills/injury_permanent/brain_damage_injury"],
+		["injury.traumatized",         "scripts/skills/injury_permanent/traumatized_injury"],
+		["injury.broken_knee",         "scripts/skills/injury_permanent/broken_knee_injury"],
+		["injury.weakened_heart",      "scripts/skills/injury_permanent/weakened_heart_injury"],
+		["injury.collapsed_lung_part", "scripts/skills/injury_permanent/collapsed_lung_part_injury"],
+		["injury.missing_finger",      "scripts/skills/injury_permanent/missing_finger_injury"],
+		["injury.maimed_foot",         "scripts/skills/injury_permanent/maimed_foot_injury"],
+		["injury.broken_elbow_joint",  "scripts/skills/injury_permanent/broken_elbow_joint_injury"]
+	]
 };
 
 ::BGP.NecroPet.addDef <- function( _short, _display, _category, _preferred )
@@ -64,14 +78,14 @@
 	return ::BGP.NecroPet.getTypeForScript(script, _undeadOnly);
 }
 
-// 配件的属性、名字、伤势改成这个单位自己的
+// 配件的属性、名字、伤势改成这个单位自己的（亡灵宠物默认生命相比模板降低 40%）
 ::BGP.NecroPet.fillFromEntity <- function( _item, _e )
 {
 	try
 	{
 		local b = _e.m.BaseProperties;
 		local a = _item.m.Attributes;
-		a.Hitpoints = b.Hitpoints;
+		a.Hitpoints = ::Math.max(1, ::Math.floor(b.Hitpoints * ::BGP.NecroPet.HpMult));
 		a.Stamina = b.Stamina;
 		a.Bravery = b.Bravery;
 		a.Initiative = b.Initiative;
@@ -88,6 +102,34 @@
 	try { _item.m.Wounds = ::Math.floor((1.0 - _e.getHitpointsPct()) * 100.0); } catch (e) {}
 	try { _item.m.BGP_Gear = ::BGP.NecroPet.captureGear(_e); } catch (e) { ::logError("mod_bg_unique_perks: 死灵宠物装备记录失败: " + e); }
 	try { _item.updateCompanion(); } catch (e) {}
+}
+
+// Idempotently roll 1 random permanent injury onto newly tamed or necro-bound undead pets.
+::BGP.NecroPet.grantRandomPermanentInjury <- function( _item )
+{
+	if (_item == null)
+		return null;
+	if ("AC_PH_Compat" in ::getroottable() && "grantRandomPermanentInjury" in ::AC_PH_Compat)
+		return ::AC_PH_Compat.grantRandomPermanentInjury(_item);
+	try
+	{
+		foreach (q in _item.m.Quirks)
+		{
+			if (typeof q == "string" && q.find("scripts/skills/injury_permanent/") == 0)
+				return null;
+		}
+		local list = ::BGP.NecroPet.PermanentInjuries;
+		local pick = list[::Math.rand(0, list.len() - 1)];
+		_item.m.Quirks.push(pick[1]);
+		local name = pick[0];
+		try { name = ::new(pick[1]).getName(); } catch (e) {}
+		return { ID = pick[0], Script = pick[1], Name = name };
+	}
+	catch (e)
+	{
+		::logError("mod_bg_unique_perks: 死灵宠物永久伤添加失败: " + e);
+	}
+	return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -818,4 +860,6 @@
 		try { ::BGP.Necro.syncGrandmasterHunger(); } catch (e) {}
 	}
 	try { _e.getSkills().update(); } catch (e) {}
+	// Align m.Hitpoints to true HitpointsMax (accounts for Weakened Heart / Colossus) before unleash wounds scaling.
+	try { _e.m.Hitpoints = _e.getHitpointsMax(); } catch (e) {}
 }

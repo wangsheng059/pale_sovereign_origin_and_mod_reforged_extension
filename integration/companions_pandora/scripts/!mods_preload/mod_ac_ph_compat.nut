@@ -11,8 +11,23 @@
 
 ::AC_PH_Compat <- {
 	ID = "mod_ac_ph_compat",
-	Version = "1.2.5",
-	Name = "配件兄弟×潘多拉兼容补丁"
+	Version = "1.2.6",
+	Name = "配件兄弟×潘多拉兼容补丁",
+	PetHpMult = 0.60,
+	// Fixed order strictly appended after BPBossOrder in Const.Companions.SerializeQuirks (indices 96..106) so existing save indices never shift.
+	PermanentInjuries = [
+		["injury.missing_nose",        "scripts/skills/injury_permanent/missing_nose_injury"],
+		["injury.missing_eye",         "scripts/skills/injury_permanent/missing_eye_injury"],
+		["injury.missing_ear",         "scripts/skills/injury_permanent/missing_ear_injury"],
+		["injury.brain_damage",        "scripts/skills/injury_permanent/brain_damage_injury"],
+		["injury.traumatized",         "scripts/skills/injury_permanent/traumatized_injury"],
+		["injury.broken_knee",         "scripts/skills/injury_permanent/broken_knee_injury"],
+		["injury.weakened_heart",      "scripts/skills/injury_permanent/weakened_heart_injury"],
+		["injury.collapsed_lung_part", "scripts/skills/injury_permanent/collapsed_lung_part_injury"],
+		["injury.missing_finger",      "scripts/skills/injury_permanent/missing_finger_injury"],
+		["injury.maimed_foot",         "scripts/skills/injury_permanent/maimed_foot_injury"],
+		["injury.broken_elbow_joint",  "scripts/skills/injury_permanent/broken_elbow_joint_injury"]
+	]
 };
 
 ::AC_PH_Compat.HooksMod <- ::Hooks.register(::AC_PH_Compat.ID, ::AC_PH_Compat.Version, ::AC_PH_Compat.Name);

@@ -229,7 +229,11 @@
 
 	foreach (stat, value in d.Stats)
 	{
-		try { b[stat] += value; }
+		try
+		{
+			local adj = (stat == "Hitpoints" && value > 0) ? ::Math.floor(value * ::AC_PH_Compat.PetHpMult) : value;
+			b[stat] += adj;
+		}
 		catch (e) { ::logWarning("mod_ac_ph_compat: 冠军属性 " + stat + " 无法设置: " + e); }
 	}
 
@@ -345,5 +349,7 @@
 		catch (e) {}
 	}
 
+	try { _actor.getSkills().update(); } catch (e) {}
+	try { _actor.m.Hitpoints = _actor.getHitpointsMax(); } catch (e) {}
 	try { _actor.setDirty(true); } catch (e) {}
 }
