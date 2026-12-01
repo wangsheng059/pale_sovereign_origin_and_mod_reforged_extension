@@ -1984,9 +1984,382 @@ def export_blind_gen65(
     return out_file, errors
 
 
+def export_blind_gen66(
+    champ_save="AI_7_Champion",
+    scourge_save="AI      _7            ",
+    out_file=None,
+    train_snap_file=None,
+    prev_blind_file=None,
+):
+    """Export sealed zero-overlap Gen 66 blind test set (42 snapshots: formal 2 mirrors + 8 Champ + 8 Scourge + night/hills/palisade)."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if out_file is None:
+        out_file = OUT_DIR / "snapshots_blind_gen66.json"
+    if train_snap_file is None:
+        train_snap_file = OUT_DIR / "snapshots_multi_v2.json"
+    if prev_blind_file is None:
+        prev_blind_file = OUT_DIR / "snapshots_blind_gen65.json"
+
+    camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
+    mirror_camps = ["Noble17", "Nomad20"]
+    blind_seeds = [3101, 3202]
+
+    save_hashes_before = hash_saves()
+    orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
+    msu_path = SAVE_DIR / "MSU#mod_msu#ModSettings.sav"
+    orig_msu = msu_path.read_bytes() if msu_path.exists() else None
+    msu_upd_path = SAVE_DIR / "MSU#mod_msu#StoredModUpdates.sav"
+    orig_msu_upd = msu_upd_path.read_bytes() if msu_upd_path.exists() else None
+    kill_game()
+    time.sleep(1.0)
+
+    def _mk_map_seed(tag_str: str) -> int:
+        v = int(hashlib.sha256(tag_str.encode("utf-8")).hexdigest()[:8], 16) & 0x7FFFFFFF
+        return max(100003, v)
+
+    champ_items = []
+    # 1. Formal 2 Mirror camps (Noble17, Nomad20) x 2 seeds (authentic 6-hex frontline spacing + hills on s3202)
+    for mcamp in mirror_camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            terr = "tactical.plains" if idx == 1 else ("tactical.hills_desert" if mcamp == "Nomad20" else "tactical.hills")
+            lbl = "plains" if idx == 1 else ("hills_desert" if mcamp == "Nomad20" else "hills")
+            ms = _mk_map_seed(f"blind66:mirror:{mcamp}:{s}:{lbl}")
+            champ_items.append(
+                f'{{ Kind = "mirror", Camp = "{mcamp}", Trial = {idx}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'AuthenticGap = true, Night = false, Terrain = "{terr}", TerrainLabel = "{lbl}" }}'
+            )
+
+    # 2. 8 Champion camps x 2 seeds (Trial=1 captures templates!)
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            ms = _mk_map_seed(f"blind66:champ:{camp}:{s}:{lbl}")
+            champ_items.append(
+                f'{{ Kind = "champ", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
+
+    # 3. Dedicated Night (-2 vision) & Hills-Occlusion specials on Champion / Mirror (seed 3303)
+    for spec_d in [
+        ("champ", "Nomad20", 3303, "tactical.hills_desert", "", "", "night_hills_desert", True, False),
+        ("champ", "Goblin22", 3303, "tactical.mountain", "tactical.goblin_camp", "palisade", "night_mountain_camp", True, False),
+        ("mirror", "Noble17", 3303, "tactical.hills", "", "", "night_hills", True, True),
+        ("mirror", "Nomad20", 3303, "tactical.hills_desert", "", "", "hills_desert_occl", False, True),
+    ]:
+        kd, cp_n, sd, tr, lc, ft, lb, ng, ag = spec_d
+        t_counter += 1
+        ms = _mk_map_seed(f"blind66:{kd}:{cp_n}:{sd}:{lb}")
+        champ_items.append(
+            f'{{ Kind = "{kd}", Camp = "{cp_n}", Trial = {t_counter}, Seed = {sd}, MapSeed = {ms}, '
+            f'AuthenticGap = {"true" if ag else "false"}, Night = {"true" if ng else "false"}, '
+            f'Terrain = "{tr}", Loc = "{lc}", Fort = "{ft}", TerrainLabel = "{lb}" }}'
+        )
+
+    # 4. 8 Scourge camps x 2 seeds + 2 Night Scourge specials (Trial=1 captures Scourge templates!)
+    scourge_items = []
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            ms = _mk_map_seed(f"blind66:scourge:{camp}:{s}:{lbl}")
+            scourge_items.append(
+                f'{{ Kind = "scourge", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
+    for cp_n, tr, lb in [
+        ("Ancient15", "tactical.hills", "night_hills"),
+        ("Necro18", "tactical.forest", "night_forest"),
+    ]:
+        t_counter += 1
+        ms = _mk_map_seed(f"blind66:scourge:{cp_n}:3303:{lb}")
+        scourge_items.append(
+            f'{{ Kind = "scourge", Camp = "{cp_n}", Trial = {t_counter}, Seed = 3303, MapSeed = {ms}, '
+            f'Night = true, Terrain = "{tr}", Loc = "", Fort = "", TerrainLabel = "{lb}" }}'
+        )
+
+    snapshots = {}
+    syncs = []
+    errors = []
+    old_log = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    try:
+        patched_cfg = patch_config_low_res(orig_cfg)
+        if patched_cfg is not None:
+            CONFIG_PATH.write_bytes(patched_cfg)
+
+        batch_sz = 9
+        run_plan = []
+        for st in range(0, len(champ_items), batch_sz):
+            run_plan.append((champ_save, champ_items[st : st + batch_sz]))
+        for st in range(0, len(scourge_items), batch_sz):
+            run_plan.append((scourge_save, scourge_items[st : st + batch_sz]))
+
+        for b_idx, (sv_stem, batch) in enumerate(run_plan, 1):
+            print(f"--- Blind66 Snapshot batch {b_idx}/{len(run_plan)} (save='{sv_stem}', {len(batch)} items) ---", flush=True)
+            sn, sy, er = _run_chunk(", ".join(batch), sv_stem)
+            snapshots.update(sn)
+            syncs.extend(sy)
+            errors.extend(er)
+            time.sleep(2.0)
+    finally:
+        kill_game()
+        TMP_ZIP.unlink(missing_ok=True)
+        restore_bytes(LOG_PATH, old_log)
+        restore_bytes(CONFIG_PATH, orig_cfg)
+        if orig_msu is not None:
+            restore_bytes(msu_path, orig_msu)
+        if orig_msu_upd is not None:
+            restore_bytes(msu_upd_path, orig_msu_upd)
+        save_hashes_after = hash_saves()
+        assert save_hashes_before == save_hashes_after, "Savegame hash changed during blind66 snapshot export!"
+
+    shared_templates = {}
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in ("champ", "scourge") and snap.get("templates"):
+            shared_templates[kd] = snap["templates"]
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in shared_templates and not snap.get("templates"):
+            snap["templates"] = shared_templates[kd]
+
+    # Mandatory Zero-Overlap Map MD5 Assertion vs Train+Holdout AND Gen 65 Blind Set!
+    train_md5s = set()
+    if pathlib.Path(train_snap_file).exists():
+        tr_data = json.loads(pathlib.Path(train_snap_file).read_text("utf-8"))
+        train_md5s = {_map_geometry_md5(s) for s in tr_data.get("snapshots", {}).values()}
+    prev_blind_md5s = set()
+    if pathlib.Path(prev_blind_file).exists():
+        pb_data = json.loads(pathlib.Path(prev_blind_file).read_text("utf-8"))
+        prev_blind_md5s = {_map_geometry_md5(s) for s in pb_data.get("snapshots", {}).values()}
+    blind_md5s = {_map_geometry_md5(s) for s in snapshots.values()}
+    overlap_tr = blind_md5s & train_md5s
+    overlap_pb = blind_md5s & prev_blind_md5s
+    assert len(overlap_tr) == 0, f"FATAL: Blind66 map MD5 overlap with Train/Holdout: {overlap_tr}"
+    assert len(overlap_pb) == 0, f"FATAL: Blind66 map MD5 overlap with Blind65: {overlap_pb}"
+    night_cnt = sum(1 for s in snapshots.values() if s.get("map", {}).get("isNight"))
+    bush_tiles_tot = sum(sum(int(r[8]) for r in s["map"]["tiles"] if len(r) > 8) for s in snapshots.values())
+
+    payload = {
+        "version": "2.2_blind_gen66",
+        "sealed_blind": True,
+        "champ_save": champ_save,
+        "scourge_save": scourge_save,
+        "seeds": [3101, 3202, 3303],
+        "count": len(snapshots),
+        "unique_map_md5_count": len(blind_md5s),
+        "train_overlap_md5_count": len(overlap_tr),
+        "blind65_overlap_md5_count": len(overlap_pb),
+        "night_snapshot_count": night_cnt,
+        "total_hiding_bush_tiles": bush_tiles_tot,
+        "sync_audits": syncs,
+        "snapshots": snapshots,
+    }
+    out_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    print(
+        f"Exported {len(snapshots)} SEALED BLIND GEN66 snapshots to {out_file} "
+        f"(unique_maps={len(blind_md5s)}, train_overlap={len(overlap_tr)}, blind65_overlap={len(overlap_pb)}, night={night_cnt}, bush_tiles={bush_tiles_tot})"
+    )
+    print(f"Script errors: {len(errors)}; Syncs & Probes: {len(syncs)}")
+    for s in syncs:
+        print(f"  LOG: {s}")
+    if errors:
+        for e in errors[:5]:
+            print(f"  ERR: {e}")
+    assert len(errors) == 0, f"Script errors during blind66 export: {errors[:3]}"
+    return out_file, errors
+
+
+def export_blind_gen67(
+    champ_save="AI_7_Champion",
+    scourge_save="AI      _7            ",
+    out_file=None,
+    train_snap_file=None,
+    prev_blind_files=None,
+    gen_num=67,
+    seed_base=4101,
+):
+    """Export sealed zero-overlap Gen 67/68 blind test set (42 snapshots: formal 2 mirrors + 8 Champ + 8 Scourge + night/hills/palisade)."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if out_file is None:
+        out_file = OUT_DIR / f"snapshots_blind_gen{gen_num}.json"
+    if train_snap_file is None:
+        train_snap_file = OUT_DIR / "snapshots_multi_v2.json"
+    if prev_blind_files is None:
+        prev_blind_files = [OUT_DIR / f"snapshots_blind_gen{g}.json" for g in range(65, gen_num)]
+
+    camps = ["Noble17", "Orc16", "Necro18", "Ancient15", "Goblin22", "Nomad20", "Barbarian16", "Southern18"]
+    mirror_camps = ["Noble17", "Nomad20"]
+    s1, s2, s3 = seed_base, seed_base + 101, seed_base + 202
+    blind_seeds = [s1, s2]
+    tag_p = f"blind{gen_num}"
+
+    save_hashes_before = hash_saves()
+    orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
+    msu_path = SAVE_DIR / "MSU#mod_msu#ModSettings.sav"
+    orig_msu = msu_path.read_bytes() if msu_path.exists() else None
+    msu_upd_path = SAVE_DIR / "MSU#mod_msu#StoredModUpdates.sav"
+    orig_msu_upd = msu_upd_path.read_bytes() if msu_upd_path.exists() else None
+    kill_game()
+    time.sleep(1.0)
+
+    def _mk_map_seed(tag_str: str) -> int:
+        v = int(hashlib.sha256(tag_str.encode("utf-8")).hexdigest()[:8], 16) & 0x7FFFFFFF
+        return max(100003, v)
+
+    champ_items = []
+    for mcamp in mirror_camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            terr = "tactical.plains" if idx == 1 else ("tactical.hills_desert" if mcamp == "Nomad20" else "tactical.hills")
+            lbl = "plains" if idx == 1 else ("hills_desert" if mcamp == "Nomad20" else "hills")
+            ms = _mk_map_seed(f"{tag_p}:mirror:{mcamp}:{s}:{lbl}")
+            champ_items.append(
+                f'{{ Kind = "mirror", Camp = "{mcamp}", Trial = {idx}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'AuthenticGap = true, Night = false, Terrain = "{terr}", TerrainLabel = "{lbl}" }}'
+            )
+
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            ms = _mk_map_seed(f"{tag_p}:champ:{camp}:{s}:{lbl}")
+            champ_items.append(
+                f'{{ Kind = "champ", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
+
+    for spec_d in [
+        ("champ", "Nomad20", s3, "tactical.hills_desert", "", "", "night_hills_desert", True, False),
+        ("champ", "Goblin22", s3, "tactical.mountain", "tactical.goblin_camp", "palisade", "night_mountain_camp", True, False),
+        ("mirror", "Noble17", s3, "tactical.hills", "", "", "night_hills", True, True),
+        ("mirror", "Nomad20", s3, "tactical.hills_desert", "", "", "hills_desert_occl", False, True),
+    ]:
+        kd, cp_n, sd, tr, lc, ft, lb, ng, ag = spec_d
+        t_counter += 1
+        ms = _mk_map_seed(f"{tag_p}:{kd}:{cp_n}:{sd}:{lb}")
+        champ_items.append(
+            f'{{ Kind = "{kd}", Camp = "{cp_n}", Trial = {t_counter}, Seed = {sd}, MapSeed = {ms}, '
+            f'AuthenticGap = {"true" if ag else "false"}, Night = {"true" if ng else "false"}, '
+            f'Terrain = "{tr}", Loc = "{lc}", Fort = "{ft}", TerrainLabel = "{lb}" }}'
+        )
+
+    scourge_items = []
+    t_counter = 0
+    for camp in camps:
+        for idx, s in enumerate(blind_seeds, 1):
+            t_counter += 1
+            terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+            ms = _mk_map_seed(f"{tag_p}:scourge:{camp}:{s}:{lbl}")
+            scourge_items.append(
+                f'{{ Kind = "scourge", Camp = "{camp}", Trial = {t_counter}, Seed = {int(s)}, MapSeed = {ms}, '
+                f'Night = false, Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+            )
+    for cp_n, tr, lb in [
+        ("Ancient15", "tactical.hills", "night_hills"),
+        ("Necro18", "tactical.forest", "night_forest"),
+    ]:
+        t_counter += 1
+        ms = _mk_map_seed(f"{tag_p}:scourge:{cp_n}:{s3}:{lb}")
+        scourge_items.append(
+            f'{{ Kind = "scourge", Camp = "{cp_n}", Trial = {t_counter}, Seed = {s3}, MapSeed = {ms}, '
+            f'Night = true, Terrain = "{tr}", Loc = "", Fort = "", TerrainLabel = "{lb}" }}'
+        )
+
+    snapshots = {}
+    syncs = []
+    errors = []
+    old_log = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    try:
+        patched_cfg = patch_config_low_res(orig_cfg)
+        if patched_cfg is not None:
+            CONFIG_PATH.write_bytes(patched_cfg)
+
+        batch_sz = 9
+        run_plan = []
+        for st in range(0, len(champ_items), batch_sz):
+            run_plan.append((champ_save, champ_items[st : st + batch_sz]))
+        for st in range(0, len(scourge_items), batch_sz):
+            run_plan.append((scourge_save, scourge_items[st : st + batch_sz]))
+
+        for b_idx, (sv_stem, batch) in enumerate(run_plan, 1):
+            print(f"--- Blind{gen_num} Snapshot batch {b_idx}/{len(run_plan)} (save='{sv_stem}', {len(batch)} items) ---", flush=True)
+            sn, sy, er = _run_chunk(", ".join(batch), sv_stem)
+            snapshots.update(sn)
+            syncs.extend(sy)
+            errors.extend(er)
+            time.sleep(2.0)
+    finally:
+        kill_game()
+        TMP_ZIP.unlink(missing_ok=True)
+        restore_bytes(LOG_PATH, old_log)
+        restore_bytes(CONFIG_PATH, orig_cfg)
+        if orig_msu is not None:
+            restore_bytes(msu_path, orig_msu)
+        if orig_msu_upd is not None:
+            restore_bytes(msu_upd_path, orig_msu_upd)
+        save_hashes_after = hash_saves()
+        assert save_hashes_before == save_hashes_after, "Savegame hash changed during blind67 snapshot export!"
+
+    shared_templates = {}
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in ("champ", "scourge") and snap.get("templates"):
+            shared_templates[kd] = snap["templates"]
+    for k, snap in snapshots.items():
+        kd = snap.get("kind")
+        if kd in shared_templates and not snap.get("templates"):
+            snap["templates"] = shared_templates[kd]
+
+    # Mandatory Zero-Overlap Map MD5 Assertion vs Train+Holdout AND ALL prior blind sets (Blind65 + Blind66)!
+    prior_md5s = set()
+    for pf in [pathlib.Path(train_snap_file)] + [pathlib.Path(x) for x in prev_blind_files]:
+        if pf.exists():
+            d_p = json.loads(pf.read_text("utf-8"))
+            prior_md5s |= {_map_geometry_md5(s) for s in d_p.get("snapshots", {}).values()}
+    blind_md5s = {_map_geometry_md5(s) for s in snapshots.values()}
+    overlap = blind_md5s & prior_md5s
+    assert len(overlap) == 0, f"FATAL: Blind67 map MD5 overlap with prior datasets: {overlap}"
+    night_cnt = sum(1 for s in snapshots.values() if s.get("map", {}).get("isNight"))
+    bush_tiles_tot = sum(sum(int(r[8]) for r in s["map"]["tiles"] if len(r) > 8) for s in snapshots.values())
+
+    payload = {
+        "version": f"2.3_blind_gen{gen_num}",
+        "sealed_blind": True,
+        "champ_save": champ_save,
+        "scourge_save": scourge_save,
+        "seeds": [s1, s2, s3],
+        "count": len(snapshots),
+        "unique_map_md5_count": len(blind_md5s),
+        "prior_overlap_md5_count": len(overlap),
+        "night_snapshot_count": night_cnt,
+        "total_hiding_bush_tiles": bush_tiles_tot,
+        "sync_audits": syncs,
+        "snapshots": snapshots,
+    }
+    out_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    print(
+        f"Exported {len(snapshots)} SEALED BLIND GEN{gen_num} snapshots to {out_file} "
+        f"(unique_maps={len(blind_md5s)}, prior_overlap={len(overlap)}, night={night_cnt}, bush_tiles={bush_tiles_tot})"
+    )
+    print(f"Script errors: {len(errors)}; Syncs & Probes: {len(syncs)}")
+    for s in syncs:
+        print(f"  LOG: {s}")
+    if errors:
+        for e in errors[:5]:
+            print(f"  ERR: {e}")
+    assert len(errors) == 0, f"Script errors during blind{gen_num} export: {errors[:3]}"
+    return out_file, errors
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--blind-gen65", action="store_true", help="Export zero-overlap sealed Gen 65 blind snapshot set")
+    ap.add_argument("--blind-gen66", action="store_true", help="Export zero-overlap sealed Gen 66 blind snapshot set")
+    ap.add_argument("--blind-gen67", action="store_true", help="Export zero-overlap sealed Gen 67 blind snapshot set")
+    ap.add_argument("--blind-gen68", action="store_true", help="Export zero-overlap sealed Gen 68 blind snapshot set")
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
     ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20,Barbarian16,Southern18")
     ap.add_argument("--mirror-camps", default="Noble17,Nomad20,Barbarian16")
@@ -1999,6 +2372,15 @@ def main():
     out_f = pathlib.Path(args.out) if args.out else None
     if args.blind_gen65:
         export_blind_gen65(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f)
+        return
+    if args.blind_gen66:
+        export_blind_gen66(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f)
+        return
+    if args.blind_gen67:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=67, seed_base=4101)
+        return
+    if args.blind_gen68:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=68, seed_base=5101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]
