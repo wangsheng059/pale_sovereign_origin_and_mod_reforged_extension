@@ -1058,6 +1058,7 @@ local F = A.Frontline;
         foreach (op in this.getAgent().getKnownOpponents()) {
             local opp = op.Actor;
             if (opp == null || ::MSU.isNull(opp) || !opp.isAlive() || opp.isDying() || opp.isNonCombatant()) continue;
+            if (opp.isHiddenToPlayer() || !opp.getTile().IsVisibleForPlayer) continue;
             if (opp.getMoraleState() == ::Const.MoraleState.Fleeing || opp.getCurrentProperties().IsStunned) continue;
             // Gen 44: Never let distant enemy archers/crossbows mark every Row-2 tile as "in danger" and paralyze polearm StepNHit!
             if (opp.isArmedWithRangedWeapon()) continue;

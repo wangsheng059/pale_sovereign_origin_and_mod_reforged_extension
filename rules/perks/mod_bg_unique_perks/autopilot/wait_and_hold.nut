@@ -561,11 +561,20 @@ foreach (_k, _v in {
                         foundMe = true;
                         continue;
                     }
-                    if (foundMe && !e.isTurnDone())
+                    if (foundMe && !e.isTurnDone()
+                        && (e.isAlliedWith(_actor) || (!e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer)))
                         return true;
                 }
                 if (foundMe)
+                {
+                    if (::Time.getRound() <= 2)
+                    {
+                        local pubW = this.updateAndGetPublicHostiles(_actor, null);
+                        if (pubW.HasUndiscovered || pubW.FogDiscovered > 0)
+                            return true;
+                    }
                     return false;
+                }
             }
         } catch (e) {}
         return true;
@@ -644,18 +653,20 @@ foreach (_k, _v in {
                         continue;
                     }
                     if (!foundMe || e.isTurnDone()) continue;
+                    local isVisEntity = e.isAlliedWith(_actor) || (!e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer);
+                    if (!isVisEntity) continue;
                     ++totalAfterMe;
                     if (e.getMoraleState() == ::Const.MoraleState.Fleeing || e.getCurrentProperties().IsStunned)
                         continue;
                     if (e.isWaitActionSpent())
                     {
-                        if (!e.isAlliedWith(_actor) && !e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer)
+                        if (!e.isAlliedWith(_actor))
                             preSlotWaitEnemies.push(e);
                         continue;
                     }
                     if (e.isAlliedWith(_actor))
                         phase1Allies.push(e);
-                    else if (!e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer)
+                    else
                         phase1Enemies.push(e);
                     phase1Set[e.getID()] <- true;
                 }
@@ -1242,13 +1253,6 @@ foreach (_k, _v in {
     {
         local state = this.battleState();
         local curRnd = ::Time.getRound();
-        local hCnt = 0;
-        try { hCnt = ::Tactical.Entities.getHostilesNum(); } catch (e) {}
-        if ("EnemyFieldAvg" in state && state.EnemyFieldAvg != null
-            && state.EnemyFieldAvg.Round == curRnd && state.EnemyFieldAvg.Hostiles == hCnt)
-        {
-            return state.EnemyFieldAvg;
-        }
         local list = null;
         if (_info != null && "Enemies" in _info)
         {
@@ -1268,6 +1272,12 @@ foreach (_k, _v in {
                     list.push(e);
                 }
             }
+        }
+        local hCnt = list.len();
+        if ("EnemyFieldAvg" in state && state.EnemyFieldAvg != null
+            && state.EnemyFieldAvg.Round == curRnd && state.EnemyFieldAvg.Hostiles == hCnt)
+        {
+            return state.EnemyFieldAvg;
         }
         local sumEHP = 0.0, sumOff = 0.0, cnt = 0;
         foreach (e in list)

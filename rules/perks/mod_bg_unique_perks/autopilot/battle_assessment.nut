@@ -713,24 +713,122 @@ foreach (_k, _v in {
         return enemies;
     },
 
+    // Gen 65: Maintain per-battle public observation table (`ObsEnemies`) and Reforged-isomorphic topbar counts
+    // (`DiscoveredAlive`, `FogDiscovered`, `HasUndiscovered`) without ever exposing exact undiscovered count or hidden coordinates!
+    function updateAndGetPublicHostiles( _actor, _agent )
+    {
+        local state = this.battleState();
+        local round = ::Time.getRound();
+        local visEnemies = (_actor != null && !::MSU.isNull(_actor)) ? this.collectEnemies(_actor, _agent) : [];
+        local visSet = {};
+        foreach (ve in visEnemies)
+        {
+            local vid = ve.getID();
+            visSet[vid] <- true;
+            local vt = ve.getTile();
+            local vp = this.getUnitDynamicProfile(ve);
+            state.ObsEnemies[vid] <- {
+                ID = vid,
+                Cls = ve.ClassName,
+                LastSeenTileID = vt.ID,
+                LastSeenX = vt.SquareCoords.X,
+                LastSeenY = vt.SquareCoords.Y,
+                LastSeenRound = round,
+                IsRanged = ve.isArmedWithRangedWeapon() || vp.HasProjectileRanged,
+                Has2H = vp.Has2HMelee,
+                HasShield = vp.HasShield,
+                IsCaster = vp.IsCaster,
+                IdealRange = ::Math.max(1, ve.getIdealRange()),
+                APMax = ve.getActionPointsMax(),
+                MeleeThreat = vp.MeleeThreat
+            };
+        }
+
+        local discAlive = 0;
+        local hasUndisc = false;
+        local aliveDiscSet = {};
+        local all = ::Tactical.Entities.getAllInstances();
+        foreach (fi, list in all)
+        {
+            if (list.len() == 0) continue;
+            if (_actor != null && !::MSU.isNull(_actor))
+            {
+                if (fi == _actor.getFaction() || _actor.isAlliedWith(fi)) continue;
+            }
+            else if (fi == ::Const.Faction.Player || fi == ::Const.Faction.PlayerAnimals)
+            {
+                continue;
+            }
+            foreach (e in list)
+            {
+                if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable())
+                    continue;
+                local eid = e.getID();
+                local disc = (eid in visSet) || (eid in state.ObsEnemies);
+                if (!disc)
+                {
+                    try { disc = e.isDiscovered(); } catch (err) { disc = false; }
+                }
+                if (disc)
+                {
+                    ++discAlive;
+                    aliveDiscSet[eid] <- true;
+                }
+                else
+                {
+                    hasUndisc = true;
+                }
+            }
+        }
+
+        // Prune dead discovered units and clear stale last-seen tile markers that are currently inside clear friendly sight
+        local deadKeys = [];
+        foreach (oid, rec in state.ObsEnemies)
+        {
+            if (!(oid in aliveDiscSet))
+                deadKeys.push(oid);
+            else if (!(oid in visSet) && ("LastSeenX" in rec) && rec.LastSeenX >= 0)
+            {
+                try {
+                    local lst = ::Tactical.getTileSquare(rec.LastSeenX, rec.LastSeenY);
+                    if (lst != null && lst.IsVisibleForPlayer && !lst.IsHidingEntity)
+                    {
+                        rec.ClearedLastTile <- true;
+                    }
+                } catch (err2) {}
+            }
+        }
+        foreach (dk in deadKeys)
+            delete state.ObsEnemies[dk];
+
+        local fogDisc = ::Math.max(0, discAlive - visEnemies.len());
+        return {
+            Enemies = visEnemies,
+            DiscoveredAlive = discAlive,
+            FogDiscovered = fogDisc,
+            HasUndiscovered = hasUndisc,
+            ObsEnemies = state.ObsEnemies
+        };
+    },
+
     function assessBattle( _actor, _agent )
     {
         local state = this.battleState();
         local round = ::Time.getRound();
-        // Gen 36 per-action O(1) cache: avoids recomputing full Brothers x Enemies scans 10-15x during one actor's evaluation!
+        local pub = this.updateAndGetPublicHostiles(_actor, _agent);
+        local enemies = pub.Enemies;
+        // Gen 36 + Gen 65 public-only O(1) cache: keyed strictly on public hostile observation header!
         local cKey = null;
         if (state.Round == round && _actor != null && !::MSU.isNull(_actor) && _actor.isPlacedOnMap())
         {
             local cTile = _actor.getTile();
-            local hCnt = 0;
             local pCnt = 0;
-            try { hCnt = ::Tactical.Entities.getHostilesNum(); } catch (e) {}
             try { pCnt = ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player).len(); } catch (e) {}
-            cKey = round + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + cTile.ID + ":" + hCnt + ":" + pCnt + ":" + (_agent != null ? 1 : 0);
+            cKey = round + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + cTile.ID + ":"
+                + enemies.len() + ":" + pub.DiscoveredAlive + ":" + (pub.HasUndiscovered ? 1 : 0) + ":" + pCnt + ":" + (_agent != null ? 1 : 0);
             if (state.AssessCache != null && state.AssessCache.Key == cKey)
                 return state.AssessCache.Info;
         }
-        local enemies = this.collectEnemies(_actor, _agent);
         local brothers = [];
         local allAllies = [];
         local all = ::Tactical.Entities.getAllInstances();
@@ -957,9 +1055,10 @@ foreach (_k, _v in {
             state.Round = round;
         }
 
-        local totalHostilesEarly = enemies.len();
-        try { totalHostilesEarly = ::Math.max(totalHostilesEarly, ::Tactical.Entities.getHostilesNum()); } catch (e) {}
-        local heavyFogUnknown = (round <= 3 && totalHostilesEarly >= 8 && enemies.len() * 100 < totalHostilesEarly * 55);
+        local heavyFogUnknown = (round <= 3 && (
+            (pub.HasUndiscovered && enemies.len() <= ::Math.max(4, (brothers.len() * 55) / 100))
+            || (pub.DiscoveredAlive >= 8 && enemies.len() * 100 < pub.DiscoveredAlive * 55)
+        ));
         local rangedAdvantage = !heavyFogUnknown && (enemyRanged <= 0.01 || enemyRanged < playerRanged);
         // Only long-range AoE/CC punishers (Ancient Priests within 7 hexes) force immediate Round-1/2 charges;
         // enemy Necromancers behind slow Zombies do NOT force our melee brothers to charge into Zombies and gift first strike!
@@ -1048,14 +1147,12 @@ foreach (_k, _v in {
         local pressureIndex = rawPressure * moraleTilt;
 
         local isRetreating = ::Tactical.Entities.isEnemyRetreating();
-        // Gen 63 (#5): Fog-of-War Concealment Guard in Rounds 1-2.
-        // Compare visible `enemies.len()` against `getHostilesNum()` so seeing only 1-11 vanguard scouts while 6+ main-body enemies
-        // remain hidden in Fog of War never triggers a false-positive `isCrushing` / `isFavorable` Round-1 charge!
-        local totalHostiles = enemies.len();
-        try { totalHostiles = ::Math.max(totalHostiles, ::Tactical.Entities.getHostilesNum()); } catch (e) {}
-        local unseenHostiles = ::Math.max(0, totalHostiles - enemies.len());
-        local fogConcealed = !isRetreating && round <= 2 && totalHostiles >= 6 && unseenHostiles >= 3
-            && enemies.len() < totalHostiles * 0.80;
+        // Gen 63 (#5) + Gen 65 Public-Info Fog Concealment Guard in Rounds 1-2:
+        // Strictly uses Reforged topbar public signals (`HasUndiscovered` "??" flag and `DiscoveredAlive` count), NEVER `getHostilesNum()`.
+        local fogConcealed = !isRetreating && round <= 2 && (
+            (pub.HasUndiscovered && enemies.len() < brothers.len())
+            || (pub.DiscoveredAlive >= 6 && pub.FogDiscovered >= 3 && enemies.len() * 100 < pub.DiscoveredAlive * 80)
+        );
         local isPressure = !isRetreating && (
             pressureIndex >= 1.28
             || (activeEnemies >= 7 && activeEnemies >= effAllies * 1.45 && pressureIndex >= 1.08)
@@ -1086,7 +1183,7 @@ foreach (_k, _v in {
         {
             state.OpeningPlan = this.evaluateOpeningTerrainPlan(
                 brothers, enemies, rangedAdvantage, playerRanged, enemyProjectileRanged,
-                enemyMiasmaPriests, lightMeleeVolleyRush, isCrushing
+                enemyMiasmaPriests, lightMeleeVolleyRush, isCrushing, pub
             );
         }
         local openingPlan = (round <= 2 && !state.MeleeJoined && engagedBrothers == 0 && !state.StallBroken)
@@ -1098,6 +1195,10 @@ foreach (_k, _v in {
             ActiveEnemies = activeEnemies,
             EffAllies = effAllies,
             HasNecroMentor = hasNecroMentor,
+            DiscoveredAlive = pub.DiscoveredAlive,
+            FogDiscovered = pub.FogDiscovered,
+            HasUndiscovered = pub.HasUndiscovered,
+            ObsEnemies = pub.ObsEnemies,
             EnemyCollapseRatio = enemyCollapseRatio,
             AllyFragileMorale = allyFragileMorale,
             PlayerRanged = playerRanged,

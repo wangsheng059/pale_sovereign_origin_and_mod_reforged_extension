@@ -86,7 +86,13 @@ local F = A.Frontline <- {
             UnitProfileRound = -1,
             UnitProfileCache = {},
             EnemyFieldAvg = null,
-            InitialEnemyRef = null
+            InitialEnemyRef = null,
+            ObsEnemies = {},
+            BeliefParticles = [],
+            BeliefCacheKey = null,
+            SlotPlanRound = -1,
+            SlotPlan = null,
+            StepStartTime = -1.0
         };
     },
 

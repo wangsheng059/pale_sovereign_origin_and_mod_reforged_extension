@@ -88,8 +88,11 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                 continue;
             if (u.getMoraleState() == ::Const.MoraleState.Fleeing)
                 continue;
+            local isAlly = u.isAlliedWith(_root);
             local ut = (u.getID() == rootID) ? _candTile : u.getTile();
             if (ut == null || _candTile.getDistanceTo(ut) > 10)
+                continue;
+            if (!isAlly && (u.isHiddenToPlayer() || !ut.IsVisibleForPlayer))
                 continue;
 
             local uid = u.getID();
@@ -107,7 +110,6 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             surv[uid] <- 1.0;
             liveIDs.push(uid);
 
-            local isAlly = u.isAlliedWith(_root);
             if (isAlly)
             {
                 local isSummon = (u.getFaction() == ::Const.Faction.PlayerAnimals && !::BGP.Champion.isGuard(u));
@@ -340,6 +342,7 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
                 if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap()) continue;
                 local ut = u.getTile();
                 if (ut == null || myT.getDistanceTo(ut) > 10) continue;
+                if (!u.isAlliedWith(_actor) && (u.isHiddenToPlayer() || !ut.IsVisibleForPlayer)) continue;
                 local mh = u.getMainhandItem();
                 local uSk = u.getSkills();
                 local pList = [];

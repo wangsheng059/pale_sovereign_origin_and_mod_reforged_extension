@@ -177,24 +177,26 @@ class WaitAndTerrainMixin:
         return max(0.18, (ehp / 225.0) * 0.38 + (off / 76.0) * 0.62)
 
     def _assess_morale_regime(self, b: HeadlessBattle) -> Tuple[str, float, float, float]:
-        """Compute Two-Sided Morale & Minion-Calibrated Regime (`PRESSURE`, `EVEN`, `FAVORABLE`, `CRUSHING`)."""
-        e_all_raw = [e for e in b.actors if e.alive and e.side != 0]
-        if not e_all_raw:
-            return "CRUSHING", 0.0, 1.0, 0.0
+        """Compute Two-Sided Morale & Minion-Calibrated Regime (`PRESSURE`, `EVEN`, `FAVORABLE`, `CRUSHING`) using strictly public FoW info."""
+        pub = b.get_public_hostile_info()
+        vis_e = pub["vis_enemies"]
+        has_fog_foes = pub["has_undiscovered"] or pub["fog_discovered"] > 0
+        if not vis_e:
+            return ("EVEN", 1.0, 0.0, 0.0) if has_fog_foes else ("CRUSHING", 0.0, 1.0, 0.0)
+        p_bros = [a for a in b.actors if a.alive and a.side == 0 and a.faction == 1 and not a.is_summon]
         use_g63 = self.p.get("g63_distance_hold_discipline", 0.0) >= 0.5
-        fog_concealed = False
-        e_all = e_all_raw
-        if use_g63 and b.round <= 2:
-            vis_e = [e for e in e_all_raw if b.is_visible_to_player(e)]
-            unseen_n = len(e_all_raw) - len(vis_e)
-            fog_concealed = len(e_all_raw) >= 6 and unseen_n >= 3 and len(vis_e) < len(e_all_raw) * 0.80
-            if vis_e:
-                e_all = vis_e
-            else:
-                return "EVEN", 1.0, 0.0, 0.0
+        fog_concealed = (
+            use_g63
+            and b.round <= 2
+            and (
+                (pub["has_undiscovered"] and len(vis_e) < len(p_bros))
+                or (pub["disc_alive"] >= 6 and pub["fog_discovered"] >= 3 and len(vis_e) * 100 < pub["disc_alive"] * 80)
+            )
+        )
+        e_all = vis_e
         e_active = [e for e in e_all if e.morale != MORALE_FLEEING]
         if not e_active:
-            return ("EVEN", 1.0, 0.0, 0.0) if fog_concealed else ("CRUSHING", 0.0, 1.0, 0.0)
+            return ("EVEN", 1.0, 0.0, 0.0) if (fog_concealed or has_fog_foes) else ("CRUSHING", 0.0, 1.0, 0.0)
         e_pow = sum(self._unit_combat_power_v2(e) for e in e_active)
         e_conf = sum(1 for e in e_active if e.morale == MORALE_CONFIDENT)
         e_wav = sum(1 for e in e_active if e.morale == MORALE_WAVERING)
@@ -202,7 +204,6 @@ class WaitAndTerrainMixin:
         e_flee = len(e_all) - len(e_active)
         e_collapse = (e_wav * 0.55 + e_brk * 1.0 + e_flee * 0.85) / max(1, len(e_all))
 
-        p_bros = [a for a in b.actors if a.alive and a.side == 0 and a.faction == 1 and not a.is_summon]
         p_pow = 0.0
         eff_allies = 0.0
         for a in b.actors:
@@ -269,12 +270,20 @@ class WaitAndTerrainMixin:
                 1: {"round": -1, "last_min_dist": 99, "stall_rounds": 0, "stall_broken": False, "melee_joined": False, "ckey": None, "cval": None},
             }
         st_s = b._fl_by_side[persp_s]
-        c_key = (b.round, persp_s, len(b.turn_queue), sum(a.tile for a in b.actors if a.alive))
+        pub = b.get_public_hostile_info()
+        vis_e = pub["vis_enemies"]
+        c_key = (
+            b.round,
+            persp_s,
+            len(b.turn_queue),
+            len(vis_e),
+            pub["disc_alive"],
+            pub["has_undiscovered"],
+            sum(a.tile for a in b.actors if a.alive),
+        )
         if st_s["ckey"] == c_key and st_s["cval"] is not None:
             return st_s["cval"]
 
-        e_raw = [e for e in b.actors if e.alive and e.side != 0]
-        vis_e = [e for e in e_raw if (b.round > 2 or b.is_visible_to_player(e))]
         active_e = [e for e in vis_e if e.morale != MORALE_FLEEING]
         bros = [a for a in b.actors if a.alive and a.side == 0 and a.faction == 1 and not a.is_summon]
         all_allies = [a for a in b.actors if a.alive and a.side == 0]
@@ -329,10 +338,18 @@ class WaitAndTerrainMixin:
                 if d <= 2 and e.ideal_range >= 2 and not e.is_armed_ranged and not e.is_stunned and abs(int(b.levels[br.tile]) - int(b.levels[e.tile])) <= 1:
                     enemy_polearm_in_range = True
 
-        heavy_fog_unknown = b.round <= 3 and len(e_raw) >= 8 and len(vis_e) * 100 < len(e_raw) * 55
+        heavy_fog_unknown = b.round <= 3 and (
+            (pub["has_undiscovered"] and len(vis_e) <= max(4, (len(bros) * 55) // 100))
+            or (pub["disc_alive"] >= 8 and len(vis_e) * 100 < pub["disc_alive"] * 55)
+        )
         ranged_adv = (not heavy_fog_unknown) and (e_rng <= 0.01 or e_rng < p_rng)
         ranged_adv_pre = ranged_adv and miasma_priests == 0 and chargers < 3
-        all_fleeing = len(e_raw) > 0 and all(e.morale == MORALE_FLEEING for e in e_raw)
+        all_fleeing = (
+            len(vis_e) > 0
+            and not pub["has_undiscovered"]
+            and pub["fog_discovered"] == 0
+            and all(e.morale == MORALE_FLEEING for e in vis_e)
+        )
         if (
             engaged_bros >= 2
             or enemy_polearm_in_range
@@ -860,11 +877,9 @@ class WaitAndTerrainMixin:
     def _get_opening_terrain_plan(self, b: HeadlessBattle) -> dict:
         """1:1 Squirrel `evaluateOpeningTerrainPlan` (`SEIZE_FORWARD` / `FALLBACK_REAR` / `NONE`) for R1-R2 unengaged hills/dunes."""
         bros = [a for a in b.actors if a.alive and a.side == 0 and a.faction == 1]
-        enemies = [
-            e for e in b.actors
-            if e.alive and e.side != 0 and e.morale != MORALE_FLEEING and (b.round > 2 or b.is_visible_to_player(e))
-        ]
-        op_key = (b.round, getattr(b, "_active_persp_side", 0), len(enemies), sum(a.tile for a in bros))
+        pub = b.get_public_hostile_info()
+        enemies = [e for e in pub["vis_enemies"] if e.morale != MORALE_FLEEING]
+        op_key = (b.round, getattr(b, "_active_persp_side", 0), len(enemies), pub["disc_alive"], pub["has_undiscovered"], sum(a.tile for a in bros))
         if getattr(b, "_opening_plan_cache_key", None) == op_key and getattr(b, "_opening_plan_cache", None) is not None:
             return b._opening_plan_cache
         plan = {"mode": "NONE", "base_lvl": 0.0, "avg_dist": 99.0, "target_lvl": 0, "fwd_tiles": set(), "rear_tiles": set(), "max_back": 1}
@@ -933,8 +948,10 @@ class WaitAndTerrainMixin:
         p_proj = sum(1.5 for a in bros if a.is_armed_ranged)
         e_proj = sum(1.5 for e in enemies if e.is_armed_ranged)
         use_g63_op = self.p.get("g63_distance_hold_discipline", 0.0) >= 0.5
-        total_hostiles_op = max(len(enemies), sum(1 for e in b.actors if e.alive and e.side != 0))
-        heavy_fog_op = use_g63_op and total_hostiles_op >= 8 and len(enemies) * 100 < total_hostiles_op * 55
+        heavy_fog_op = use_g63_op and (
+            (pub["has_undiscovered"] and len(enemies) <= max(4, (len(bros) * 55) // 100))
+            or (pub["disc_alive"] >= 8 and len(enemies) * 100 < pub["disc_alive"] * 55)
+        )
         miasma_cnt = sum(
             1 for e in enemies
             if ("actives.miasma" in e.skills or "actives.horror" in e.skills)
@@ -1213,7 +1230,7 @@ class WaitAndTerrainMixin:
             return False
         enemies = [
             e for e in b.actors
-            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and (b.round > 2 or b.is_visible_to_player(e))
+            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)
         ]
         if not enemies:
             return False

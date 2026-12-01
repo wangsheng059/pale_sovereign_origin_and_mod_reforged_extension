@@ -672,6 +672,7 @@ foreach (_k, _v in {
                             foreach (fe in list)
                             {
                                 if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying() || !fe.isPlacedOnMap()) continue;
+                                if (fe.isHiddenToPlayer() || !fe.getTile().IsVisibleForPlayer) continue;
                                 if (fe.getID() == _target.getID() || fe.getFlags().has("undead")) continue;
                                 local fm = fe.getMoraleState();
                                 if (fm == ::Const.MoraleState.Fleeing || fm == ::Const.MoraleState.Ignore) continue;
@@ -775,20 +776,18 @@ foreach (_k, _v in {
             mult *= 1.38;
         else if (fleeing)
         {
-            local anyActiveLeft = false;
-            foreach (fi, list in ::Tactical.Entities.getAllInstances())
+            local pubFlee = this.updateAndGetPublicHostiles(_actor, null);
+            local anyActiveLeft = pubFlee.HasUndiscovered || pubFlee.FogDiscovered > 0;
+            if (!anyActiveLeft)
             {
-                if (list.len() == 0 || fi == _actor.getFaction() || _actor.isAlliedWith(fi)) continue;
-                foreach (fe in list)
+                foreach (fe in pubFlee.Enemies)
                 {
-                    if (fe != null && !::MSU.isNull(fe) && fe.isAlive() && !fe.isDying() && fe.isPlacedOnMap()
-                        && fe.getMoraleState() != ::Const.MoraleState.Fleeing)
+                    if (fe.getMoraleState() != ::Const.MoraleState.Fleeing)
                     {
                         anyActiveLeft = true;
                         break;
                     }
                 }
-                if (anyActiveLeft) break;
             }
             if (!anyActiveLeft)
                 mult *= 1.45;
@@ -806,11 +805,13 @@ foreach (_k, _v in {
             local isSquireWithLiveKnight = false;
             try {
                 if (_target.ClassName == "rf_squire") {
+                    local obsMapSq = this.battleState().ObsEnemies;
                     foreach (fi, list in ::Tactical.Entities.getAllInstances()) {
                         if (fi == ::Const.Faction.Player || fi == ::Const.Faction.PlayerAnimals) continue;
                         foreach (e in list) {
-                            if (e != null && !::MSU.isNull(e) && e.isAlive() && !e.isDying()
-                                && (e.ClassName == "knight" || e.ClassName == "rf_knight_anointed")) {
+                            if (e != null && !::MSU.isNull(e) && e.isAlive() && !e.isDying() && e.isPlacedOnMap()
+                                && (e.ClassName == "knight" || e.ClassName == "rf_knight_anointed")
+                                && ((!e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer) || (e.getID() in obsMapSq))) {
                                 isSquireWithLiveKnight = true; break;
                             }
                         }

@@ -91,11 +91,13 @@ S.undeadTargetPriority <- function( _actor, _target, _champion )
         {
             local hasLiveKnight = false;
             try {
+                local obsMapCh = ::BGP.Autopilot.Frontline.battleState().ObsEnemies;
                 foreach (fi, list in ::Tactical.Entities.getAllInstances()) {
                     if (fi == ::Const.Faction.Player || fi == ::Const.Faction.PlayerAnimals) continue;
                     foreach (e in list) {
-                        if (e != null && !::MSU.isNull(e) && e.isAlive() && !e.isDying()
-                            && (e.ClassName == "knight" || e.ClassName == "rf_knight_anointed")) {
+                        if (e != null && !::MSU.isNull(e) && e.isAlive() && !e.isDying() && e.isPlacedOnMap()
+                            && (e.ClassName == "knight" || e.ClassName == "rf_knight_anointed")
+                            && ((!e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer) || (e.getID() in obsMapCh))) {
                             hasLiveKnight = true; break;
                         }
                     }
@@ -472,6 +474,7 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
             {
                 local opp = op.Actor;
                 if (opp == null || ::MSU.isNull(opp) || !opp.isAlive() || opp.isDying() || !opp.isPlacedOnMap() || opp.isAlliedWith(_entity)) continue;
+                if (opp.isHiddenToPlayer() || !opp.getTile().IsVisibleForPlayer) continue;
                 if (opp.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                 if (dest.getDistanceTo(opp.getTile()) == 2) ++dist2Enemies;
             }

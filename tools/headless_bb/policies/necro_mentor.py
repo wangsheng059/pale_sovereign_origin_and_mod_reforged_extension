@@ -138,7 +138,7 @@ class NecroMentorMixin:
 
         enemies = [
             e for e in b.actors
-            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and (b.round > 2 or b.is_visible_to_player(e))
+            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)
         ]
         if len(enemies) < 2:
             return False
@@ -304,7 +304,7 @@ class NecroMentorMixin:
             and actor.ap >= 6
             and (b.lich_deployed or b.oath != 1)
         ):
-            vis_act_e = [e for e in active_enemies if (b.round > 2 or b.is_visible_to_player(e))]
+            vis_act_e = [e for e in active_enemies if b.is_visible_to_player(e)]
             e_shooters = [e for e in vis_act_e if e.is_armed_ranged and b.has_usable_ammo(e)]
             e_proj_m = len(e_shooters) * 2.0
             cur_arch = min((b.tile_dist(actor.tile, e.tile) for e in e_shooters), default=99)

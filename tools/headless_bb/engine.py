@@ -28,6 +28,7 @@ Implements the complete tactical combat loop in pure in-memory Python + Numba:
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import math
 import random
@@ -457,6 +458,8 @@ class ActorState:
     res_any: bool = False
     res_phys: bool = False
     init_vis: bool = True
+    orig_side: int = 0
+    revealed_in_bush_round: int = -1
     exploit_opponents: Set[int] = field(default_factory=set)
 
     def dynamic_ap_max(self) -> int:
@@ -707,6 +710,7 @@ class HeadlessBattle:
         n_tiles = len(raw_tiles)
         self.n_tiles = n_tiles
 
+        self.is_night: bool = bool(m.get("isNight") or snap.get("isNight", False))
         self.pos_x = np.empty(n_tiles, dtype=np.int32)
         self.pos_y = np.empty(n_tiles, dtype=np.int32)
         self.levels = np.empty(n_tiles, dtype=np.int32)
@@ -714,11 +718,12 @@ class HeadlessBattle:
         self.bad_terrain = np.empty(n_tiles, dtype=np.uint8)
         self.static_blocked = np.empty(n_tiles, dtype=np.uint8)
         self.blocks_los = np.empty(n_tiles, dtype=np.uint8)
+        self.hides_entity = np.zeros(n_tiles, dtype=np.uint8)
         self.neighbors = np.full((n_tiles, 6), -1, dtype=np.int32)
         self.grid_lookup = np.full((self.width, self.height), -1, dtype=np.int32)
 
         for idx, row in enumerate(raw_tiles):
-            x, y, lvl, tt, bad, blk, blos, _ = row
+            x, y, lvl, tt, bad, blk, blos = row[0], row[1], row[2], row[3], row[4], row[5], row[6]
             self.pos_x[idx] = x
             self.pos_y[idx] = y
             self.levels[idx] = lvl
@@ -726,6 +731,8 @@ class HeadlessBattle:
             self.bad_terrain[idx] = bad
             self.static_blocked[idx] = blk
             self.blocks_los[idx] = blos
+            if len(row) >= 9:
+                self.hides_entity[idx] = int(row[8])
             self.grid_lookup[x, y] = idx
 
         for idx, row in enumerate(raw_tiles):
@@ -798,7 +805,18 @@ class HeadlessBattle:
 
         self._sync_actor_arrays()
         self.round = 0
+        self._active_persp_side: int = 0
+        # Per-battle public FoW observation state (strictly owned by HeadlessBattle, NEVER Policy!)
+        self.discovered_uids: Dict[int, Set[int]] = {0: set(), 1: set()}
+        self.obs_enemies: Dict[int, Dict[int, dict]] = {0: {}, 1: {}}
+        self.pub_disc_alive: Dict[int, int] = {0: 0, 1: 0}
+        self.pub_has_undisc: Dict[int, bool] = {0: False, 1: False}
+        self._fog_mask_depth: int = 0
+        self._fog_unmask_suspend: int = 0
+        self._fog_masked_records: List[Tuple[ActorState, int, int]] = []
+        self._fog_saved_tq: Optional[List[int]] = None
         self.refresh_auras()
+        self.refresh_public_observations()
 
         # Telemetry matching mirror_results.jsonl & bench_results.jsonl
         self.turn_queue: List[int] = []
@@ -863,6 +881,11 @@ class HeadlessBattle:
 
         perks_set = set(d.get("perks", []))
         effects_set = set(d.get("effects", []))
+        flags_set = set(d.get("flags", []))
+        raw_vis = int(d.get("vision", 7))
+        if self.is_night and "undead" not in flags_set and "special.night" not in effects_set:
+            effects_set.add("special.night")
+            raw_vis -= 2
         r1_init = _iv(p.get("init"), int(b["init"]) - int(d["fat"]))
         has_dodge = "perk.dodge" in perks_set or "effects.dodge" in effects_set
         r1_dodge = int(math.floor(max(0, r1_init) * 0.15)) if has_dodge else 0
@@ -870,13 +893,14 @@ class HeadlessBattle:
         b_ba = max(0, _iv(b.get("bodyArm"), 0))
         b_ham = max(b_ha, _iv(b.get("headArmMax"), b_ha))
         b_bam = max(b_ba, _iv(b.get("bodyArmMax"), b_ba))
+        s_val = 0 if d["side"] == "P" else 1
 
         return ActorState(
             uid=uid,
             orig_id=int(d["id"]),
             slot=int(d.get("slot", -1)),
             faction=int(d["faction"]),
-            side=0 if d["side"] == "P" else 1,
+            side=s_val,
             name=str(d["name"]),
             cls=str(d["cls"]),
             tile=t_idx,
@@ -890,14 +914,14 @@ class HeadlessBattle:
             fat=int(d["fat"]),
             fat_max=max(1, int(d["fatMax"])),
             fat_rec=max(5, int(d.get("fatRec", 15))),
-            vision=max(4, int(d.get("vision", 7))),
+            vision=max(1, raw_vis),
             ideal_range=max(1, int(d.get("idealRange", 1))),
             ap_costs=ap_arr,
             fat_costs=fat_arr,
             lvl_ap=int(d.get("lvlAP", 1)),
             lvl_fat=int(d.get("lvlFat", 4)),
             max_trav_lvl=max(1, int(d.get("maxTravLvl", 1))),
-            flags=set(d.get("flags", [])),
+            flags=flags_set,
             will=int(d.get("will", 0)),
             nimble_mult=float(d.get("nimbleMult", 1.0)),
             base_msk=int(b["msk"]),
@@ -975,6 +999,7 @@ class HeadlessBattle:
             res_any=bool(p.get("resAny", False)),
             res_phys=bool(p.get("resPhys", False)),
             init_vis=bool(d.get("vis", True)),
+            orig_side=s_val,
         )
 
     def refresh_auras(self):
@@ -1154,17 +1179,19 @@ class HeadlessBattle:
 
     def cast_throw_dirt(self, actor: ActorState, sk: SkillState, target: ActorState) -> bool:
         """Execute `actives.throw_dirt` / `actives.rf_pocket_sand_skill` (`effects.distracted`: 0.65x Dmg & 0.65x Init)."""
-        if not actor.alive or not target.alive or sk.rem_uses == 0:
-            return False
-        if sk.rem_uses > 0:
-            sk.rem_uses -= 1
-        if self.trace_actions and self.round <= 4:
-            self.record_trace(actor, "skill", sk.id, target.tile)
-        resist_c = 50 if target.res_any else (33 if target.res_phys else 0)
-        if resist_c == 0 or self.rng.randint(1, 100) > resist_c:
-            target.distracted_turns = 1
-            target.effects.add("effects.distracted")
-        return True
+        with self._unmasked_ground_truth():
+            if not actor.alive or not target.alive or sk.rem_uses == 0:
+                return False
+            actor.revealed_in_bush_round = self.round
+            if sk.rem_uses > 0:
+                sk.rem_uses -= 1
+            if self.trace_actions and self.round <= 4:
+                self.record_trace(actor, "skill", sk.id, target.tile)
+            resist_c = 50 if target.res_any else (33 if target.res_phys else 0)
+            if resist_c == 0 or self.rng.randint(1, 100) > resist_c:
+                target.distracted_turns = 1
+                target.effects.add("effects.distracted")
+            return True
 
     def _sync_actor_arrays(self):
         m = len(self.actors)
@@ -1177,20 +1204,45 @@ class HeadlessBattle:
     def update_zoc_flag(self, a: ActorState):
         self.actor_has_zoc[a.uid] = 1 if a.has_zoc() else 0
 
-    def is_visible_to_player(self, foe: ActorState) -> bool:
-        """Approximate BB Fog-of-War (`IsVisibleForPlayer && !isHiddenToPlayer()`)."""
-        if foe.side == 0:
+    def is_tile_visible_to_side(self, tile_idx: int, viewer_side: int = 0) -> bool:
+        if tile_idx < 0 or tile_idx >= self.n_tiles:
+            return False
+        t_lvl = int(self.levels[tile_idx])
+        for a in self.actors:
+            if not a.alive or a.side != viewer_side:
+                continue
+            eff_vis = max(1, a.vision) + max(0, int(self.levels[a.tile]) - t_lvl)
+            if self.tile_dist(a.tile, tile_idx) <= eff_vis:
+                if has_line_of_sight(
+                    a.tile, tile_idx, eff_vis,
+                    self.dist_mat, self.pos_x, self.pos_y, self.levels, self.blocks_los, self.grid_lookup
+                ):
+                    return True
+        return False
+
+    def _is_actor_visible_to_orig_side(self, foe: ActorState, orig_viewer_side: int) -> bool:
+        if not foe.alive:
+            return False
+        if foe.orig_side == orig_viewer_side:
             return True
         vis_ov = getattr(foe, "live_vis_override", None)
-        if vis_ov is not None:
+        if vis_ov is not None and orig_viewer_side == 0:
             return bool(vis_ov)
-        if foe.cls == "desert_stalker" and self.round == 1 and foe.tiles_moved_this_turn == 0:
-            return any(a.alive and a.side == 0 and self.tile_dist(a.tile, foe.tile) <= 2 for a in self.actors)
+        if self.hides_entity[foe.tile] != 0 and foe.revealed_in_bush_round != self.round:
+            return any(
+                a.alive and a.orig_side == orig_viewer_side and self.tile_dist(a.tile, foe.tile) <= 1
+                for a in self.actors
+            )
+        if foe.cls == "desert_stalker" and self.round <= 1 and foe.tiles_moved_this_turn == 0 and foe.revealed_in_bush_round != self.round:
+            return any(
+                a.alive and a.orig_side == orig_viewer_side and self.tile_dist(a.tile, foe.tile) <= 2
+                for a in self.actors
+            )
         e_lvl = int(self.levels[foe.tile])
         for a in self.actors:
-            if not a.alive or a.side != 0:
+            if not a.alive or a.orig_side != orig_viewer_side:
                 continue
-            eff_vis = max(7, a.vision) + max(0, int(self.levels[a.tile]) - e_lvl)
+            eff_vis = max(1, a.vision) + max(0, int(self.levels[a.tile]) - e_lvl)
             if self.tile_dist(a.tile, foe.tile) <= eff_vis:
                 if has_line_of_sight(
                     a.tile, foe.tile, eff_vis,
@@ -1199,8 +1251,166 @@ class HeadlessBattle:
                     return True
         return False
 
+    def is_visible_to_player(self, foe: ActorState) -> bool:
+        """Exact BB + Reforged Fog-of-War (`IsVisibleForPlayer && !isHiddenToPlayer()`), including bush stealth & night/helm vision."""
+        if foe.side == 0:
+            return True
+        vis_ov = getattr(foe, "live_vis_override", None)
+        if vis_ov is not None and getattr(self, "_active_persp_side", 0) == 0:
+            return bool(vis_ov)
+        if self.hides_entity[foe.tile] != 0 and foe.revealed_in_bush_round != self.round:
+            return any(a.alive and a.side == 0 and self.tile_dist(a.tile, foe.tile) <= 1 for a in self.actors)
+        if foe.cls == "desert_stalker" and self.round <= 1 and foe.tiles_moved_this_turn == 0 and foe.revealed_in_bush_round != self.round:
+            return any(a.alive and a.side == 0 and self.tile_dist(a.tile, foe.tile) <= 2 for a in self.actors)
+        e_lvl = int(self.levels[foe.tile])
+        for a in self.actors:
+            if not a.alive or a.side != 0:
+                continue
+            eff_vis = max(1, a.vision) + max(0, int(self.levels[a.tile]) - e_lvl)
+            if self.tile_dist(a.tile, foe.tile) <= eff_vis:
+                if has_line_of_sight(
+                    a.tile, foe.tile, eff_vis,
+                    self.dist_mat, self.pos_x, self.pos_y, self.levels, self.blocks_los, self.grid_lookup
+                ):
+                    return True
+        return False
+
+    def refresh_public_observations(self):
+        """Update persistent per-side `discovered_uids` & `obs_enemies` strictly from ground-truth LoS/stealth."""
+        if self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0:
+            return
+        for orig_v in (0, 1):
+            disc_set = self.discovered_uids[orig_v]
+            obs_map = self.obs_enemies[orig_v]
+            vis_now: Set[int] = set()
+            disc_alive = 0
+            has_undisc = False
+            alive_disc_uids: Set[int] = set()
+            for e in self.actors:
+                if not e.alive or e.orig_side == orig_v:
+                    continue
+                if self._is_actor_visible_to_orig_side(e, orig_v):
+                    vis_now.add(e.uid)
+                    disc_set.add(e.uid)
+                    obs_map[e.uid] = {
+                        "uid": e.uid,
+                        "cls": e.cls,
+                        "last_seen_tile": e.tile,
+                        "last_seen_round": max(1, self.round),
+                        "is_ranged": e.is_armed_ranged,
+                        "has_2h": bool(e.main is not None and e.main.is_2h and not e.is_armed_ranged),
+                        "has_shield": e.has_shield,
+                        "is_caster": any(
+                            sid in e.skills
+                            for sid in ("actives.raise_undead", "actives.horror", "actives.miasma", "actives.insect_swarm", "actives.root")
+                        ),
+                        "ideal_range": max(1, e.ideal_range),
+                        "ap_max": e.ap_max,
+                        "move_ap": int(e.ap_costs[0]) if len(e.ap_costs) > 0 else 2,
+                        "cleared_last_tile": False,
+                    }
+                if e.uid in disc_set:
+                    disc_alive += 1
+                    alive_disc_uids.add(e.uid)
+                else:
+                    has_undisc = True
+
+            for oid in list(obs_map.keys()):
+                if oid not in alive_disc_uids:
+                    obs_map.pop(oid, None)
+                elif oid not in vis_now:
+                    lst = obs_map[oid]["last_seen_tile"]
+                    if 0 <= lst < self.n_tiles and self.hides_entity[lst] == 0:
+                        t_lvl = int(self.levels[lst])
+                        seen_clear = any(
+                            a.alive
+                            and a.orig_side == orig_v
+                            and self.tile_dist(a.tile, lst) <= max(1, a.vision) + max(0, int(self.levels[a.tile]) - t_lvl)
+                            and has_line_of_sight(
+                                a.tile, lst, max(1, a.vision) + max(0, int(self.levels[a.tile]) - t_lvl),
+                                self.dist_mat, self.pos_x, self.pos_y, self.levels, self.blocks_los, self.grid_lookup
+                            )
+                            for a in self.actors
+                        )
+                        if seen_clear:
+                            obs_map[oid]["cleared_last_tile"] = True
+
+            self.pub_disc_alive[orig_v] = disc_alive
+            self.pub_has_undisc[orig_v] = has_undisc
+
+    def get_public_hostile_info(self) -> dict:
+        """Return Reforged-isomorphic public hostile observations for the active perspective side (`0` or `1`)."""
+        p_side = getattr(self, "_active_persp_side", 0)
+        vis_e = [e for e in self.actors if e.alive and e.side != 0 and self.is_visible_to_player(e)]
+        disc_alive = max(len(vis_e), int(self.pub_disc_alive.get(p_side, len(vis_e))))
+        fog_disc = max(0, disc_alive - len(vis_e))
+        return {
+            "vis_enemies": vis_e,
+            "disc_alive": disc_alive,
+            "fog_discovered": fog_disc,
+            "has_undiscovered": bool(self.pub_has_undisc.get(p_side, False)),
+            "obs_enemies": self.obs_enemies.get(p_side, {}),
+        }
+
+    def _apply_fog_mask_now(self):
+        self._fog_masked_records.clear()
+        hidden_uids: Set[int] = set()
+        for e in self.actors:
+            if e.alive and e.side != 0 and not self.is_visible_to_player(e):
+                hidden_uids.add(e.uid)
+                self._fog_masked_records.append((e, e.tile, int(self.actor_has_zoc[e.uid])))
+                e.alive = False
+                if 0 <= e.tile < self.n_tiles and self.occ_actor[e.tile] == e.uid:
+                    self.occ_actor[e.tile] = -1
+                self.actor_has_zoc[e.uid] = 0
+        self._fog_saved_tq = list(self.turn_queue)
+        if hidden_uids:
+            self.turn_queue = [uid for uid in self.turn_queue if uid not in hidden_uids]
+
+    def _remove_fog_mask_now(self):
+        if self._fog_saved_tq is not None:
+            self.turn_queue = [uid for uid in self._fog_saved_tq if self.actors[uid].alive or any(r[0].uid == uid for r in self._fog_masked_records)]
+            self._fog_saved_tq = None
+        for e, t_idx, zoc_v in self._fog_masked_records:
+            if e.hp > 0:
+                e.alive = True
+                if 0 <= t_idx < self.n_tiles and self.occ_actor[t_idx] == -1:
+                    self.occ_actor[t_idx] = e.uid
+                self.actor_has_zoc[e.uid] = zoc_v
+        self._fog_masked_records.clear()
+
+    @contextlib.contextmanager
+    def public_decision_mask(self):
+        """Mask all non-visible enemies from `actors`, `occ_actor`, `actor_has_zoc`, and `turn_queue` during AI evaluation."""
+        if self._fog_mask_depth == 0:
+            self.refresh_public_observations()
+            self._apply_fog_mask_now()
+        self._fog_mask_depth += 1
+        try:
+            yield
+        finally:
+            self._fog_mask_depth -= 1
+            if self._fog_mask_depth == 0:
+                self._remove_fog_mask_now()
+
+    @contextlib.contextmanager
+    def _unmasked_ground_truth(self):
+        """Temporarily restore full ground-truth state inside physics execution methods, then refresh observations & re-mask."""
+        need_toggle = (self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0)
+        if need_toggle:
+            self._fog_unmask_suspend += 1
+            self._remove_fog_mask_now()
+        try:
+            yield
+        finally:
+            if need_toggle:
+                self.refresh_public_observations()
+                self._apply_fog_mask_now()
+                self._fog_unmask_suspend -= 1
+
     def get_hostiles_num(self) -> int:
-        return sum(1 for e in self.actors if e.alive and e.side != 0)
+        pub = self.get_public_hostile_info()
+        return int(pub["disc_alive"])
 
     def tile_dist(self, t1: int, t2: int) -> int:
         return int(self.dist_mat[t1, t2])
@@ -1474,6 +1684,8 @@ class HeadlessBattle:
                     dyn_hpt = -4
                 elif sk.id in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_balls", "actives.throw_spear"):
                     dyn_hb, dyn_hpt = 20, -15
+            if "special.night" in attacker.effects and sk.id != "actives.pale_weaken":
+                dyn_hpt -= 10
             atk_val = attacker.effective_rsk() + dyn_hb + (attacker.main.acc_add if attacker.main is not None else 0)
             def_val = target.effective_rdef(adj_sw, adj_sh)
             to_hit = float(atk_val - def_val)
@@ -1907,8 +2119,14 @@ class HeadlessBattle:
                     if killer is not None and killer.uid == a.uid:
                         diff += 15.0
                     self.check_morale(a, 1, diff)
+        self.refresh_public_observations()
 
     def execute_attack_hit(self, attacker: ActorState, target: ActorState, sk: SkillState, allow_diversion: bool = True, is_free_aoo: bool = False) -> bool:
+        with self._unmasked_ground_truth():
+            attacker.revealed_in_bush_round = self.round
+            return self._execute_attack_hit_impl(attacker, target, sk, allow_diversion=allow_diversion, is_free_aoo=is_free_aoo)
+
+    def _execute_attack_hit_impl(self, attacker: ActorState, target: ActorState, sk: SkillState, allow_diversion: bool = True, is_free_aoo: bool = False) -> bool:
         if not target.alive or not attacker.alive:
             return False
 
@@ -2433,6 +2651,7 @@ class HeadlessBattle:
         if lvl_drop >= 2:
             self._apply_direct_spell_hp(pusher, target, 10 * (lvl_drop - 1))
         self.refresh_auras()
+        self.refresh_public_observations()
         return push_t
 
     def pull_target(self, puller: ActorState, target: ActorState) -> int:
@@ -2464,9 +2683,15 @@ class HeadlessBattle:
         if lvl_drop >= 2:
             self._apply_direct_spell_hp(puller, target, 10 * (lvl_drop - 1))
         self.refresh_auras()
+        self.refresh_public_observations()
         return pull_t
 
     def execute_split_shield(self, attacker: ActorState, target: ActorState, sk: SkillState) -> bool:
+        with self._unmasked_ground_truth():
+            attacker.revealed_in_bush_round = self.round
+            return self._execute_split_shield_impl(attacker, target, sk)
+
+    def _execute_split_shield_impl(self, attacker: ActorState, target: ActorState, sk: SkillState) -> bool:
         """Exact Reforged `split_shield.nut`: 100% guaranteed hit against target's offhand shield."""
         if not target.alive or not attacker.alive or target.off is None or not target.off.is_shield or target.off.cond <= 0:
             return False
@@ -2571,22 +2796,29 @@ class HeadlessBattle:
         self._apply_direct_spell_hp(owner, attacker, eff_dmg)
 
     def cast_corpse_shot(self, actor: ActorState, sk: SkillState, target_tile: int) -> bool:
-        if self.corpse_pool <= 0 or target_tile < 0 or target_tile >= self.n_tiles:
-            return False
-        oid = self.occ_actor[target_tile]
-        if oid < 0 or not self.actors[oid].alive or self.actors[oid].side == actor.side:
-            return False
-        self.corpse_pool -= 1
-        self.corpse_shots_used += 1
-        if actor.side == 0:
-            self.stats["p_cshot"] += 1
-        target = self.actors[oid]
-        self.execute_attack_hit(actor, target, sk, allow_diversion=True)
-        self.place_corpse_shot_at(target_tile)
-        self.refresh_auras()
-        return True
+        with self._unmasked_ground_truth():
+            actor.revealed_in_bush_round = self.round
+            if self.corpse_pool <= 0 or target_tile < 0 or target_tile >= self.n_tiles:
+                return False
+            oid = self.occ_actor[target_tile]
+            if oid < 0 or not self.actors[oid].alive or self.actors[oid].side == actor.side:
+                return False
+            self.corpse_pool -= 1
+            self.corpse_shots_used += 1
+            if actor.side == 0:
+                self.stats["p_cshot"] += 1
+            target = self.actors[oid]
+            self.execute_attack_hit(actor, target, sk, allow_diversion=True)
+            self.place_corpse_shot_at(target_tile)
+            self.refresh_auras()
+            return True
 
     def cast_curse_of_ages(self, caster: ActorState, sk: SkillState, center_tile: int) -> bool:
+        with self._unmasked_ground_truth():
+            caster.revealed_in_bush_round = self.round
+            return self._cast_curse_of_ages_impl(caster, sk, center_tile)
+
+    def _cast_curse_of_ages_impl(self, caster: ActorState, sk: SkillState, center_tile: int) -> bool:
         if center_tile < 0 or center_tile >= self.n_tiles:
             return False
         w = max(0, caster.will if caster.will > 0 else caster.brav - 20)
@@ -2611,6 +2843,11 @@ class HeadlessBattle:
         return True
 
     def cast_corpse_explosion(self, caster: ActorState, sk: SkillState, corpse_tile: int) -> bool:
+        with self._unmasked_ground_truth():
+            caster.revealed_in_bush_round = self.round
+            return self._cast_corpse_explosion_impl(caster, sk, corpse_tile)
+
+    def _cast_corpse_explosion_impl(self, caster: ActorState, sk: SkillState, corpse_tile: int) -> bool:
         if not self.has_usable_corpse(corpse_tile, allow_guard=False):
             return False
         c_hp = max(60, int(self.corpse_max_hp[corpse_tile]))
@@ -2702,6 +2939,10 @@ class HeadlessBattle:
         return True
 
     def cast_flesh_reforge(self, caster: ActorState, sk: SkillState, target_unit: ActorState, corpse_tile: int) -> bool:
+        with self._unmasked_ground_truth():
+            return self._cast_flesh_reforge_impl(caster, sk, target_unit, corpse_tile)
+
+    def _cast_flesh_reforge_impl(self, caster: ActorState, sk: SkillState, target_unit: ActorState, corpse_tile: int) -> bool:
         if not target_unit.alive or not self.has_usable_corpse(corpse_tile, allow_guard=False):
             return False
         has_bone = "effects.bgp_graft_bone" in target_unit.effects
@@ -2728,6 +2969,35 @@ class HeadlessBattle:
         return True
 
     def move_actor_along_path(self, actor: ActorState, dest_tile: int, ap_cost: int, fat_cost: int, steps: int, ignore_zoc_aoo: bool = False) -> bool:
+        with self._unmasked_ground_truth():
+            if actor.alive and dest_tile != actor.tile and self.occ_actor[dest_tile] >= 0:
+                # Bush-ambush discovery: if destination tile was occupied by a bush-hidden enemy, stop on closest adjacent empty tile & reveal!
+                amb_uid = int(self.occ_actor[dest_tile])
+                amb = self.actors[amb_uid]
+                if amb.alive and amb.side != actor.side and self.hides_entity[dest_tile] != 0:
+                    amb.revealed_in_bush_round = self.round
+                    stop_t = -1
+                    best_d = 999
+                    for d_nb in range(6):
+                        nb = int(self.neighbors[dest_tile, d_nb])
+                        if nb >= 0 and self.occ_actor[nb] < 0 and self.static_blocked[nb] == 0:
+                            dd = self.tile_dist(actor.tile, nb)
+                            if dd < best_d and abs(int(self.levels[nb]) - int(self.levels[dest_tile])) <= 1:
+                                best_d = dd
+                                stop_t = nb
+                    if stop_t >= 0 and stop_t != actor.tile:
+                        frac = max(1, best_d) / float(max(1, steps))
+                        return self._move_actor_along_path_impl(
+                            actor, stop_t, max(2, int(round(ap_cost * frac))), int(round(fat_cost * frac)), max(1, best_d), ignore_zoc_aoo=ignore_zoc_aoo
+                        )
+                    actor.ap = max(0, actor.ap - 2)
+                    self.refresh_public_observations()
+                    return False
+            res_mv = self._move_actor_along_path_impl(actor, dest_tile, ap_cost, fat_cost, steps, ignore_zoc_aoo=ignore_zoc_aoo)
+            self.refresh_public_observations()
+            return res_mv
+
+    def _move_actor_along_path_impl(self, actor: ActorState, dest_tile: int, ap_cost: int, fat_cost: int, steps: int, ignore_zoc_aoo: bool = False) -> bool:
         """Move `actor` to `dest_tile`, triggering ZoC Attacks of Opportunity and Spearwall checks."""
         if not actor.alive or dest_tile == actor.tile or self.occ_actor[dest_tile] >= 0:
             return False
@@ -2890,6 +3160,20 @@ class HeadlessBattle:
         return [aim_tile]
 
     def spawn_unit_from_template(
+        self,
+        tmpl_key: str,
+        tile_idx: int,
+        is_raised_corpse: bool = False,
+        source_dead: Optional[ActorState] = None,
+        side_override: int = 0,
+        is_pale_shot: bool = False,
+    ) -> Optional[ActorState]:
+        with self._unmasked_ground_truth():
+            return self._spawn_unit_from_template_impl(
+                tmpl_key, tile_idx, is_raised_corpse=is_raised_corpse, source_dead=source_dead, side_override=side_override, is_pale_shot=is_pale_shot
+            )
+
+    def _spawn_unit_from_template_impl(
         self,
         tmpl_key: str,
         tile_idx: int,
@@ -3286,6 +3570,7 @@ class HeadlessBattle:
                         act.hp = max(1, int(math.floor(act.hp_max * 0.25)))
                 self.trigger_grandmaster_pulse(chief)
 
+        act.orig_side = act.side ^ getattr(self, "_active_persp_side", 0)
         self.actors.append(act)
         self.occ_actor[tile_idx] = act.uid
         self._sync_actor_arrays()
@@ -3296,12 +3581,17 @@ class HeadlessBattle:
             if chief_chk is not None:
                 chief_chk.imm_kb = True
         self.refresh_auras()
+        self.refresh_public_observations()
         self.check_and_mark_company_contact()
         # Newly spawned units enter the current round turn queue at the end (matching BB TurnSequenceBar.addEntity)
         self.turn_queue.append(act.uid)
         return act
 
     def swap_bag_weapon(self, actor: ActorState, bag_idx: int) -> bool:
+        with self._unmasked_ground_truth():
+            return self._swap_bag_weapon_impl(actor, bag_idx)
+
+    def _swap_bag_weapon_impl(self, actor: ActorState, bag_idx: int) -> bool:
         if bag_idx < 0 or bag_idx >= len(actor.bag):
             return False
         new_it = actor.bag[bag_idx]
@@ -3384,32 +3674,33 @@ class HeadlessBattle:
 
     def is_battle_over(self) -> Tuple[bool, int]:
         """Return `(ended, winner_side)`: `0` = Player win, `1` = Player loss, `2` = Simultaneous wipe draw, `-1` = ongoing."""
-        p_active = 0
-        p_alive_bros = 0
-        e_active = 0
-        e_alive = 0
-        for a in self.actors:
-            if not a.alive:
-                continue
-            if a.side == 0:
-                if not a.is_summon and not a.is_lich:
-                    p_alive_bros += 1
-                if a.morale != MORALE_FLEEING:
-                    p_active += 1
-            else:
-                e_alive += 1
-                if a.morale != MORALE_FLEEING:
-                    e_active += 1
+        with self._unmasked_ground_truth():
+            p_active = 0
+            p_alive_bros = 0
+            e_active = 0
+            e_alive = 0
+            for a in self.actors:
+                if not a.alive:
+                    continue
+                if a.side == 0:
+                    if not a.is_summon and not a.is_lich:
+                        p_alive_bros += 1
+                    if a.morale != MORALE_FLEEING:
+                        p_active += 1
+                else:
+                    e_alive += 1
+                    if a.morale != MORALE_FLEEING:
+                        e_active += 1
 
-        p_out = (p_alive_bros == 0 or p_active == 0)
-        e_out = (e_alive == 0 or e_active == 0)
-        if p_out and e_out:
-            return True, 2
-        if p_out:
-            return True, 1
-        if e_out:
-            return True, 0
-        return False, -1
+            p_out = (p_alive_bros == 0 or p_active == 0)
+            e_out = (e_alive == 0 or e_active == 0)
+            if p_out and e_out:
+                return True, 2
+            if p_out:
+                return True, 1
+            if e_out:
+                return True, 0
+            return False, -1
 
     def start_new_round(self):
         self.round += 1
@@ -3418,6 +3709,7 @@ class HeadlessBattle:
                 self.hazard_turns[t] -= 1
 
         self.refresh_auras()
+        self.refresh_public_observations()
         order = []
         for a in self.actors:
             if not a.alive:
@@ -3803,13 +4095,21 @@ class HeadlessBattle:
                             actor.is_turn_done = True
                             break
                         elif did_wait_or_act == "END" or not did_wait_or_act:
+                            if is_autopilot_unit or flip_persp:
+                                pub_w = self.get_public_hostile_info()
+                                can_meaningful_wait = any(
+                                    self.actors[q].alive and not self.actors[q].is_turn_done and (self.actors[q].side == 0 or self.is_visible_to_player(self.actors[q]))
+                                    for q in self.turn_queue
+                                ) or (self.round <= 2 and (pub_w["has_undiscovered"] or pub_w["fog_discovered"] > 0))
+                            else:
+                                can_meaningful_wait = any(self.actors[q].alive and not self.actors[q].is_turn_done for q in self.turn_queue)
                             if (
                                 safety == 1
                                 and not actor.wait_spent
                                 and actor.ap == slot_start_ap
                                 and actor.tiles_moved_this_turn == slot_start_mv
                                 and "perk.rf_decisive" not in actor.perks
-                                and any(self.actors[q].alive and not self.actors[q].is_turn_done for q in self.turn_queue)
+                                and can_meaningful_wait
                             ):
                                 if self.trace_actions and self.round <= 4 and not flip_persp:
                                     self.record_trace(actor, "wait", "wait", actor.tile)

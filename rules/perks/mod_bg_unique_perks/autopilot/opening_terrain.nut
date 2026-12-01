@@ -360,7 +360,7 @@ foreach (_k, _v in {
     //                      when enemy ranged is absent/weaker (or 1-tile ridge step in even-ranged mirrors);
     //   - "NONE": flat ground or we already hold the elevation advantage.
     function evaluateOpeningTerrainPlan( _brothers, _enemies, _rangedAdvantage, _playerRanged, _enemyProjectileRanged,
-        _enemyMiasmaPriests, _lightMeleeVolleyRush, _isCrushing )
+        _enemyMiasmaPriests, _lightMeleeVolleyRush, _isCrushing, _pub = null )
     {
         local nonePlan = {
             Mode = "NONE",
@@ -493,9 +493,9 @@ foreach (_k, _v in {
         // Eligibility for whole-squad rear fallback:
         //   - Full 1-2 tile rear fallback ONLY when enemy is visible (`!heavyFogFb`) and genuinely has NO ranged or weaker ranged than us!
         //   - Never fallback-turtle in even-ranged standoffs or heavy Fog of War where retreating surrenders center map control!
-        local totalHostilesFb = _enemies.len();
-        try { totalHostilesFb = ::Math.max(totalHostilesFb, ::Tactical.Entities.getHostilesNum()); } catch (e) {}
-        local heavyFogFb = (totalHostilesFb >= 8 && _enemies.len() * 100 < totalHostilesFb * 55);
+        local pubFb = _pub != null ? _pub : this.updateAndGetPublicHostiles(_brothers.len() > 0 ? _brothers[0] : null, null);
+        local heavyFogFb = (pubFb.HasUndiscovered && _enemies.len() <= ::Math.max(4, (_brothers.len() * 55) / 100))
+            || (pubFb.DiscoveredAlive >= 8 && _enemies.len() * 100 < pubFb.DiscoveredAlive * 55);
         local hasEternalChamp = false;
         foreach (brC in _brothers)
         {

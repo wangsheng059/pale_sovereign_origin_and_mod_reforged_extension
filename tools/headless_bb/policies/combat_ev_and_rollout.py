@@ -64,6 +64,8 @@ class CombatEVAndRolloutMixin:
             u = b.actors[uid]
             if not u.alive or u.is_turn_done or u.morale == MORALE_FLEEING or u.is_stunned:
                 continue
+            if u.side != 0 and not b.is_visible_to_player(u):
+                continue
             seen_q.add(uid)
             order.append(uid)
             if len(order) >= max_plies:
@@ -73,7 +75,7 @@ class CombatEVAndRolloutMixin:
             next_rnd = [
                 (u.effective_initiative() * (0.75 if (u.wait_spent and "perk.relentless" not in u.perks) else 1.0), u.uid)
                 for u in b.actors
-                if u.alive and u.morale != MORALE_FLEEING
+                if u.alive and u.morale != MORALE_FLEEING and (u.side == 0 or b.is_visible_to_player(u))
             ]
             next_rnd.sort(key=lambda x: x[0], reverse=True)
             for _, uid in next_rnd:
@@ -92,7 +94,10 @@ class CombatEVAndRolloutMixin:
         n_root_swings: int,
     ) -> float:
         """Simulate `H <= 22` upcoming unit actions (`gamma = 0.92^step`) with soft-kill survival discounting."""
-        live_uids = [u.uid for u in b.actors if u.alive and u.morale != MORALE_FLEEING]
+        live_uids = [
+            u.uid for u in b.actors
+            if u.alive and u.morale != MORALE_FLEEING and (u.side == 0 or b.is_visible_to_player(u))
+        ]
         if len(live_uids) < 2:
             return 0.0
 
@@ -386,11 +391,15 @@ class CombatEVAndRolloutMixin:
             thr = self._unit_offense_threat(target)
             base_v *= 1.0 + w_cap * (thr - 1.0)
 
-        # 2. Reforged `rf_squire` rule: deprioritize Squire while enemy Knight is alive!
+        # 2. Reforged `rf_squire` rule: deprioritize Squire while enemy Knight is visibly alive or known in `obs_enemies`!
+        pub_fc = b.get_public_hostile_info()
         if target.cls == "rf_squire":
+            obs_map_fc = pub_fc["obs_enemies"]
             knight_alive = any(
-                e.alive and e.side == target.side and e.cls in ("knight", "rf_knight_anointed")
+                e.alive and e.side == target.side and e.cls in ("knight", "rf_knight_anointed") and b.is_visible_to_player(e)
                 for e in b.actors
+            ) or any(
+                rec.get("cls") in ("knight", "rf_knight_anointed") for rec in obs_map_fc.values()
             )
             if knight_alive:
                 base_v *= self.p["squire_mult"]
@@ -405,7 +414,7 @@ class CombatEVAndRolloutMixin:
             raw_unpen = base_v / 0.45
             cascade_enemies = sum(
                 1 for e in b.actors
-                if e.alive and e.side == target.side and e.uid != target.uid
+                if e.alive and e.side == target.side and e.uid != target.uid and b.is_visible_to_player(e)
                 and e.morale in (MORALE_WAVERING, MORALE_BREAKING) and "undead" not in e.flags
                 and b.tile_dist(target.tile, e.tile) <= 4
             )
@@ -413,13 +422,19 @@ class CombatEVAndRolloutMixin:
                 likely_kill and "perk.berserk" in actor.perks and not actor.berserk_spent_this_turn
                 and any(
                     e.alive and e.side == target.side and e.uid != target.uid and e.morale != MORALE_FLEEING
+                    and b.is_visible_to_player(e)
                     and b.tile_dist(actor.tile if from_tile is None else from_tile, e.tile) <= actor.ideal_range
                     for e in b.actors
                 )
             )
             cleanup_straggler = (
                 self.p.get("eg_routing_exec", 0.0) >= 0.5
-                and not any(e.alive and e.side == target.side and e.morale != MORALE_FLEEING for e in b.actors)
+                and not pub_fc["has_undiscovered"]
+                and pub_fc["fog_discovered"] == 0
+                and not any(
+                    e.alive and e.side == target.side and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)
+                    for e in b.actors
+                )
             )
             if likely_kill and (cascade_enemies >= 2 or berserk_chain):
                 base_v = raw_unpen * self.p["cascade_kill_bonus"]
@@ -433,7 +448,7 @@ class CombatEVAndRolloutMixin:
             if b.tile_dist(u_t, target.tile) == 1:
                 cascade_enemies = sum(
                     1 for e in b.actors
-                    if e.alive and e.side == target.side and e.uid != target.uid
+                    if e.alive and e.side == target.side and e.uid != target.uid and b.is_visible_to_player(e)
                     and e.morale in (MORALE_WAVERING, MORALE_BREAKING) and "undead" not in e.flags
                     and b.tile_dist(target.tile, e.tile) <= 4
                 )
@@ -442,6 +457,7 @@ class CombatEVAndRolloutMixin:
                 else:
                     other_active = any(
                         e.alive and e.side == target.side and e.uid != target.uid and e.morale > MORALE_BREAKING
+                        and b.is_visible_to_player(e)
                         and b.tile_dist(u_t, e.tile) <= actor.ideal_range
                         for e in b.actors
                     )
@@ -666,6 +682,12 @@ class CombatEVAndRolloutMixin:
     # Main Turn Step (`CrownJewelsAutopilotPolicy.step_turn`)
     # ------------------------------------------------------------------
     def step_turn(self, b: HeadlessBattle, actor: ActorState):
+        if not actor.alive or actor.ap < 2:
+            return "END"
+        with b.public_decision_mask():
+            return self._step_turn_public(b, actor)
+
+    def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
         if not actor.alive or actor.ap < 2:
             return "END"
 
