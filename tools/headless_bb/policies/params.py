@@ -29,7 +29,7 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "dps_max_safe_zoc": 2.0,
     # Outnumbered frontline sync, Pet Unleash, Champion & Scourge EV parameters
     "pet_allow_rear_flank": 0.0,
-    "outnum_tank_sync": 0.0,
+    "outnum_tank_sync": 1.0,
     "xbow_take_aim": 0.0,
     "focus_cracked_armor": 1.0,
     "bow_bullseye_engaged": 0.0,
@@ -112,15 +112,16 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g64_ancient_unshield_mult": 1.20,
     "g64_nomad_sand_net_lock": 1.0,
     "g64_anti_adrenaline_sync": 1.0,
-    # Gen 65 Candidate Switches (default 0.0 until validated via single-factor ablation & dual-set Pareto gate)
+    # Gen 65 Promoted Switches (validated via single-factor ablation & dual-set Pareto gate)
     "g65_fow_particles": 0.0,
     "g65_fow_local_rollout": 0.0,
-    "g65_opening_slot_match": 0.0,
-    "g65_dual_target_rollout": 0.0,
+    "g65_opening_slot_match": 1.0,
+    "g65_dual_target_rollout": 1.0,
     "g65_asym_risk_score": 0.0,
+    "g65_elite_volley_focus": 1.0,
     "g65_asym_tau": 16.0,
-    "g65_asym_move_pos": 4.0,
-    "g65_asym_move_neg": 10.0,
+    "g65_asym_move_pos": 3.5,
+    "g65_asym_move_neg": 5.8,
 }
 
 POLICY_SCHEMA_VERSION = "gen65.v1"
@@ -129,6 +130,7 @@ POLICY_SCHEMA_VERSION = "gen65.v1"
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
 NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     **DEFAULT_CROWN_PARAMS,
+    "outnum_tank_sync": 0.0,
     "g61_lich_unblock": 0.0,
     "g61_frontline_2h_infuse": 0.0,
     "g61_smart_aoe_skill1": 0.0,
@@ -163,6 +165,7 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     "g65_opening_slot_match": 0.0,
     "g65_dual_target_rollout": 0.0,
     "g65_asym_risk_score": 0.0,
+    "g65_elite_volley_focus": 0.0,
 }
 
 _GEN_FORBIDDEN_PREFIXES = {

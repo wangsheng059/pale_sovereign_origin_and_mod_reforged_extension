@@ -991,7 +991,14 @@ foreach (_k, _v in {
             return null;
         // Gen 57: Never spend Wait mid-turn after spending AP (preserves Reforged Tempo, Vigorous Assault, Combo, and Reach!),
         // and never wipe `perk.rf_decisive` stacks once combat starts on Round 2+!
-        if (_actor.getActionPoints() < _actor.getActionPointsMax() || _actor.getActionPoints() < 4
+        // Gen 65 (`OpeningSlotMatch`): Ranged shooters who just climbed a 1-step opening high-ground perch on Round 1
+        // while keeping full shooting AP MAY still Wait in Phase 1 for charging enemies to close distance!
+        local hasMentor = false;
+        foreach (bro in _info.Brothers)
+            if (this.isCasterRole(bro)) { hasMentor = true; break; }
+        local rngPerchReady = this.FeatureSwitches.OpeningSlotMatch && hasMentor && ::Time.getRound() == 1 && this.isRangedRole(_actor)
+            && ("BGP_PerchRound" in _actor.m) && _actor.m.BGP_PerchRound == 1 && _actor.getActionPoints() >= 4;
+        if ((!rngPerchReady && _actor.getActionPoints() < _actor.getActionPointsMax()) || _actor.getActionPoints() < 3
             || _actor.getCurrentProperties().IsStunned
             || _actor.getMoraleState() == ::Const.MoraleState.Fleeing)
             return null;
@@ -1134,6 +1141,9 @@ foreach (_k, _v in {
             if (this.nearestLiveBacklineThreatDist(_actor, _info.Enemies) <= 3)
                 return null;
             local hasAnyTargetInRange = false;
+            local bestHitNow = 0;
+            local minTargetDist = 99;
+            local canKillNow = false;
             foreach (s in _actor.getSkills().m.Skills)
             {
                 if (!s.isAttack() || !s.isRanged() || s.isHidden() || !s.isUsable() || !s.isAffordable()) continue;
@@ -1147,13 +1157,33 @@ foreach (_k, _v in {
                     if (d >= minR && d <= maxR + ::Math.max(0, myTile.Level - ft.Level) && s.isUsableOn(ft, myTile))
                     {
                         hasAnyTargetInRange = true;
-                        break;
+                        if (d < minTargetDist) minTargetDist = d;
+                        if (this.FeatureSwitches.OpeningSlotMatch)
+                        {
+                            local hc = 0;
+                            try {
+                                hc = s.getHitchance(foe);
+                                if (hc > bestHitNow) bestHitNow = hc;
+                                local dmg = s.getExpectedDamage(foe);
+                                if ((dmg.HitpointDamage + dmg.DirectDamage) * 1.10 >= foe.getHitpoints() && hc >= 35)
+                                    canKillNow = true;
+                            } catch (e) {}
+                        }
                     }
                 }
-                if (hasAnyTargetInRange) break;
             }
             if (!hasAnyTargetInRange)
                 return { Reason = "wait_ranged_range", Score = 460.0, SuppressMove = true, SuppressAttack = false };
+            local nearM = this.nearestDangerousMeleeDistAt(myTile, _info.Enemies);
+            if (this.FeatureSwitches.OpeningSlotMatch && hasMentor && !_actor.getSkills().hasSkill("perk.rf_decisive")
+                && this.enemyWillChargeR1(_info) && nearM >= 4 && nearM <= 10
+                && !canKillNow && bestHitNow < 58 && minTargetDist >= 6)
+            {
+                local mhR = _actor.getMainhandItem();
+                local isBow2Shot = mhR != null && mhR.isWeaponType(::Const.Items.WeaponType.Bow) && _actor.getActionPoints() >= 8 && bestHitNow >= 48;
+                if (!isBow2Shot)
+                    return { Reason = "wait_ranged_charge", Score = 560.0, SuppressMove = true, SuppressAttack = true };
+            }
             return null;
         }
 

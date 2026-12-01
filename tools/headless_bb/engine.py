@@ -158,7 +158,9 @@ class ItemState:
         if d is None:
             return None
         wep_types = set(d.get("wepTypes") or [])
-        is_melee = bool(d.get("isMelee", False))
+        is_musical = "Musical" in wep_types or str(d.get("id") or "") == "weapon.barbarian_drum"
+        is_melee = bool(d.get("isMelee", False)) and not is_musical
+        is_ranged = bool(d.get("isRanged", False)) and not is_musical
         is_2h = bool(d.get("is2H", False))
         script_s = str(d.get("script") or "").lower()
         sh_dmg = _iv(d.get("shieldDmg"), 0)
@@ -180,7 +182,7 @@ class ItemState:
             slot=_iv(d.get("slot"), -1),
             blocked_slot=_iv(d.get("blockedSlot"), -1),
             is_melee=is_melee,
-            is_ranged=bool(d.get("isRanged", False)),
+            is_ranged=is_ranged,
             is_2h=is_2h,
             is_shield=bool(d.get("isShield", False)),
             is_tool=bool(d.get("isTool", False)),
@@ -460,6 +462,7 @@ class ActorState:
     init_vis: bool = True
     orig_side: int = 0
     revealed_in_bush_round: int = -1
+    is_non_combatant: bool = False
     exploit_opponents: Set[int] = field(default_factory=set)
 
     def dynamic_ap_max(self) -> int:
@@ -670,9 +673,9 @@ class ActorState:
         return max(0, r)
 
     def is_able_to_aoo(self) -> bool:
-        if not self.alive or self.morale == MORALE_FLEEING or self.is_stunned or self.disarm_turns > 0:
+        if not self.alive or self.is_non_combatant or self.morale == MORALE_FLEEING or self.is_stunned or self.disarm_turns > 0:
             return False
-        if self.main is not None and self.main.is_ranged:
+        if self.main is not None and (self.main.is_ranged or "Musical" in self.main.wep_types):
             return False
         if self.ideal_range >= 2 and "perk.rf_polearm_mastery" not in self.perks:
             # Standard 2-tile polearms without adjacency AOO still project ZoC if 1-2 range
@@ -680,9 +683,9 @@ class ActorState:
         return True
 
     def has_zoc(self) -> bool:
-        if not self.alive or self.morale == MORALE_FLEEING or self.is_stunned or self.disarm_turns > 0:
+        if not self.alive or self.is_non_combatant or self.morale == MORALE_FLEEING or self.is_stunned or self.disarm_turns > 0:
             return False
-        if self.main is not None and self.main.is_ranged:
+        if self.main is not None and (self.main.is_ranged or "Musical" in self.main.wep_types):
             return False
         # Pure 2-tile-only polearms (`min_r == 2`) do not project 1-tile ZoC in BB!
         for sk in self.skills.values():
@@ -860,6 +863,14 @@ class HeadlessBattle:
             "p_pet_rel": 0,
             "p_reforge": 0,
             "chief_hits": 0,
+            "rollout_calls": 0,
+            "dual_branch_triggers": 0,
+            "slot_matches": 0,
+            "fow_particle_queries": 0,
+            "fow_vanguard_moves": 0,
+            "ranged_charge_waits": 0,
+            "asym_qstay_vetoes": 0,
+            "action_sig": 0,
             "unit_dmg": {},  # uid -> [hp, arm, kills]
         }
 
@@ -1005,6 +1016,10 @@ class HeadlessBattle:
             res_phys=bool(p.get("resPhys", False)),
             init_vis=bool(d.get("vis", True)),
             orig_side=s_val,
+            is_non_combatant=(
+                str(d.get("cls") or "") in ("mortar", "greenskin_catapult")
+                or (float(p["recvTot"]) <= 0.0 and int(d["hpMax"]) >= 5000)
+            ),
         )
 
     def refresh_auras(self):
@@ -1339,7 +1354,7 @@ class HeadlessBattle:
             has_undisc = False
             alive_disc_uids: Set[int] = set()
             for e in self.actors:
-                if not e.alive or e.orig_side == orig_v:
+                if not e.alive or e.is_non_combatant or e.orig_side == orig_v:
                     continue
                 if self._is_actor_visible_to_viewers(e, orig_v, viewers):
                     vis_now.add(e.uid)
@@ -1401,9 +1416,9 @@ class HeadlessBattle:
         """Return Reforged-isomorphic public hostile observations for the active perspective side (`0` or `1`)."""
         p_side = getattr(self, "_active_persp_side", 0)
         if self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0:
-            vis_e = [e for e in self.actors if e.alive and e.side != 0]
+            vis_e = [e for e in self.actors if e.alive and not e.is_non_combatant and e.side != 0]
         else:
-            vis_e = [e for e in self.actors if e.alive and e.side != 0 and self.is_visible_to_player(e)]
+            vis_e = [e for e in self.actors if e.alive and not e.is_non_combatant and e.side != 0 and self.is_visible_to_player(e)]
         disc_alive = max(len(vis_e), int(self.pub_disc_alive.get(p_side, len(vis_e))))
         fog_disc = max(0, disc_alive - len(vis_e))
         return {
@@ -1721,7 +1736,7 @@ class HeadlessBattle:
         return max(0, ap_c), max(0, fat_c)
 
     def calc_hitchance(self, attacker: ActorState, target: ActorState, sk: SkillState, from_tile: Optional[int] = None) -> int:
-        if not target.alive:
+        if not target.alive or target.is_non_combatant:
             return 0
         if sk.id in ("actives.pale_weaken",):
             return 100
@@ -1926,7 +1941,7 @@ class HeadlessBattle:
 
     def expected_damage_against(self, attacker: ActorState, target: ActorState, sk: SkillState) -> Tuple[float, float]:
         """Return `(expected_hp_dmg, expected_armor_dmg)` conditional on a hit."""
-        if sk.id in ZERO_WEAPON_DMG_ATTACK_IDS:
+        if target.is_non_combatant or sk.id in ZERO_WEAPON_DMG_ATTACK_IDS:
             return 0.0, 0.0
         if sk.id == "actives.pale_weaken":
             return 16.0, 0.0
@@ -3749,7 +3764,7 @@ class HeadlessBattle:
             e_active = 0
             e_alive = 0
             for a in self.actors:
-                if not a.alive:
+                if not a.alive or a.is_non_combatant:
                     continue
                 if a.side == 0:
                     if not a.is_summon and not a.is_lich:
@@ -4219,14 +4234,22 @@ class HeadlessBattle:
                         actor.wither_turns -= 1
                     self.update_zoc_flag(actor)
                     self.refresh_auras()
+                    if actor.side == 0 and self.round <= 3:
+                        self.stats["action_sig"] = int(
+                            (
+                                (int(self.stats["action_sig"]) * 1103515245 + 12345)
+                                ^ (int(actor.uid) * 977 + int(actor.tile) * 31 + int(actor.ap) + int(self.stats["p_actual"]) * 7 + int(self.stats["p_waits"]) * 13)
+                            )
+                            & 0x7FFFFFFF
+                        )
 
             # End-of-round Gen 64 Section 3.4 terrain-agnostic standoff tracking & Self-Play-ONLY vital-pool decay!
             ended_r, _ = self.is_battle_over()
             if not ended_r:
                 round_atks = int(self.stats["p_actual"] + self.stats["e_actual"]) - round_start_atks
                 round_dmg = int(self.stats["p_dmg"] + self.stats["e_dmg"]) - round_start_dmg
-                act_p = [a for a in self.actors if a.alive and a.side == 0 and a.morale != MORALE_FLEEING]
-                act_e = [a for a in self.actors if a.alive and a.side == 1 and a.morale != MORALE_FLEEING]
+                act_p = [a for a in self.actors if a.alive and not a.is_non_combatant and a.side == 0 and a.morale != MORALE_FLEEING]
+                act_e = [a for a in self.actors if a.alive and not a.is_non_combatant and a.side == 1 and a.morale != MORALE_FLEEING]
                 cur_min_dist = min((self.tile_dist(u.tile, e.tile) for u in act_p for e in act_e), default=prev_min_dist)
                 lone_vanilla_kite = (not self_play_mode) and len(act_e) <= 1 and len(act_p) >= 2
                 if round_atks == 0 and round_dmg == 0 and cur_min_dist >= prev_min_dist and not lone_vanilla_kite:
@@ -4260,10 +4283,10 @@ class HeadlessBattle:
         # Anchor persistent company roster and initial enemy roster strictly to pre-battle snapshot units (`[:init_actor_count]`)
         init_slice = self.actors[: self.init_actor_count]
         extra_slice = self.actors[self.init_actor_count :]
-        p_init_bros = [a for a in init_slice if a.side == 0 and not a.is_summon and not a.is_lich]
-        e_init_bros = [a for a in init_slice if a.side == 1 and not a.is_summon and not a.is_lich]
-        p_extra = [a for a in extra_slice if a.side == 0]
-        e_extra = [a for a in extra_slice if a.side == 1]
+        p_init_bros = [a for a in init_slice if a.side == 0 and not a.is_summon and not a.is_lich and not a.is_non_combatant]
+        e_init_bros = [a for a in init_slice if a.side == 1 and not a.is_summon and not a.is_lich and not a.is_non_combatant]
+        p_extra = [a for a in extra_slice if a.side == 0 and not a.is_non_combatant]
+        e_extra = [a for a in extra_slice if a.side == 1 and not a.is_non_combatant]
 
         p_bros_alive = sum(1 for a in p_init_bros if a.alive)
         p_bros_start = len(p_init_bros)
@@ -4275,7 +4298,7 @@ class HeadlessBattle:
         e_extra_killed = sum(1 for a in e_extra if not a.alive)
 
         # Legacy unanchored enemy counts (for side-by-side Gen 64 vs Gen 65 objective audit)
-        e_all = [a for a in self.actors if a.side == 1]
+        e_all = [a for a in self.actors if a.side == 1 and not a.is_non_combatant]
         e_alive_all = sum(1 for a in e_all if a.alive)
         e_killed_all = len(e_all) - e_alive_all
         e_hp_all_start = max(1, sum(a.hp_max for a in e_all))

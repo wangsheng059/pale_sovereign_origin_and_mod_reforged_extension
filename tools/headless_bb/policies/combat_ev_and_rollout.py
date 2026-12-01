@@ -62,7 +62,7 @@ class CombatEVAndRolloutMixin:
             if uid in seen_q:
                 continue
             u = b.actors[uid]
-            if not u.alive or u.is_turn_done or u.morale == MORALE_FLEEING or u.is_stunned:
+            if not u.alive or u.is_non_combatant or u.is_turn_done or u.morale == MORALE_FLEEING or u.is_stunned:
                 continue
             if u.side != 0 and not b.is_visible_to_player(u):
                 continue
@@ -75,7 +75,7 @@ class CombatEVAndRolloutMixin:
             next_rnd = [
                 (u.effective_initiative() * (0.75 if (u.wait_spent and "perk.relentless" not in u.perks) else 1.0), u.uid)
                 for u in b.actors
-                if u.alive and u.morale != MORALE_FLEEING and (u.side == 0 or b.is_visible_to_player(u))
+                if u.alive and not u.is_non_combatant and u.morale != MORALE_FLEEING and (u.side == 0 or b.is_visible_to_player(u))
             ]
             next_rnd.sort(key=lambda x: x[0], reverse=True)
             for _, uid in next_rnd:
@@ -96,7 +96,7 @@ class CombatEVAndRolloutMixin:
         """Simulate `H <= 22` upcoming unit actions (`gamma = 0.92^step`) with soft-kill survival discounting."""
         live_uids = [
             u.uid for u in b.actors
-            if u.alive and u.morale != MORALE_FLEEING and (u.side == 0 or b.is_visible_to_player(u))
+            if u.alive and not u.is_non_combatant and u.morale != MORALE_FLEEING and (u.side == 0 or b.is_visible_to_player(u))
         ]
         if len(live_uids) < 2:
             return 0.0
@@ -181,36 +181,51 @@ class CombatEVAndRolloutMixin:
                 else:
                     val_w[uid] = 0.95 + 0.32 * self._unit_offense_threat(u)
 
-        net_ev = 0.0
+        b.stats["rollout_calls"] += 1
+        use_fow_ro = self.p.get("g65_fow_local_rollout", 0.0) >= 0.5
+        use_dual_ro = self.p.get("g65_dual_target_rollout", 0.0) >= 0.5
 
-        def apply_soft_hit(atk: ActorState, dfn: ActorState, exp_hp_raw: float, exp_arm_raw: float, p_hit: float, n_sw: int, weight: float) -> float:
+        def apply_soft_hit_state(
+            atk: ActorState,
+            dfn: ActorState,
+            exp_hp_raw: float,
+            exp_arm_raw: float,
+            p_hit: float,
+            n_sw: int,
+            weight: float,
+            s_hp: Dict[int, float],
+            s_arm: Dict[int, float],
+            s_surv: Dict[int, float],
+            s_ovw: Dict[int, int],
+            s_unact: Set[int],
+        ) -> float:
             if n_sw <= 0 or exp_hp_raw <= 0.5:
                 return 0.0
             uid_d = dfn.uid
-            old_surv = surv[uid_d]
+            old_surv = s_surv[uid_d]
             if old_surv <= 0.04:
                 return 0.0
-            if use_uni_ro and "perk.overwhelm" in atk.perks and atk.side != dfn.side and uid_d in unacted_uids:
-                sim_ovw[uid_d] = min(7, sim_ovw.get(uid_d, 0) + n_sw)
-            hp_dealt = min(sim_hp[uid_d] + 12.0, p_hit * exp_hp_raw * n_sw)
-            arm_dealt = min(sim_arm[uid_d], p_hit * exp_arm_raw * n_sw)
-            sim_arm[uid_d] = max(0.0, sim_arm[uid_d] - arm_dealt)
-            sim_hp[uid_d] -= hp_dealt
+            if use_uni_ro and "perk.overwhelm" in atk.perks and atk.side != dfn.side and uid_d in s_unact:
+                s_ovw[uid_d] = min(7, s_ovw.get(uid_d, 0) + n_sw)
+            hp_dealt = min(s_hp[uid_d] + 12.0, p_hit * exp_hp_raw * n_sw)
+            arm_dealt = min(s_arm[uid_d], p_hit * exp_arm_raw * n_sw)
+            s_arm[uid_d] = max(0.0, s_arm[uid_d] - arm_dealt)
+            s_hp[uid_d] -= hp_dealt
             # Soft-kill transition eliminates the deterministic "fractional-HP zombie" artifact!
             kill_thresh = max(16.0, exp_hp_raw * 0.85)
-            if sim_hp[uid_d] <= 0.0:
+            if s_hp[uid_d] <= 0.0:
                 new_surv = max(0.0, old_surv * (1.0 - min(0.92, p_hit * 1.05)))
-            elif sim_hp[uid_d] < kill_thresh:
-                p_fin = min(0.85, p_hit * (1.0 - sim_hp[uid_d] / kill_thresh))
+            elif s_hp[uid_d] < kill_thresh:
+                p_fin = min(0.85, p_hit * (1.0 - s_hp[uid_d] / kill_thresh))
                 new_surv = old_surv * (1.0 - p_fin)
             else:
                 new_surv = old_surv
-            surv[uid_d] = new_surv
+            s_surv[uid_d] = new_surv
             delta_kill = max(0.0, old_surv - new_surv)
             w_d = val_w[uid_d]
             corpse_b = corpse_val_bonus if (dfn.side != 0 and "ghost" not in dfn.flags) else 0.0
             ev_step = (hp_dealt * 0.55 + arm_dealt * 0.14 + delta_kill * (26.0 + corpse_b)) * w_d
-            if dfn.side == 0 and sim_hp[uid_d] <= dfn.hp_max * 0.25 and not dfn.is_summon and not (dfn.is_lich and b.oath == 1):
+            if dfn.side == 0 and s_hp[uid_d] <= dfn.hp_max * 0.25 and not dfn.is_summon and not (dfn.is_lich and b.oath == 1):
                 ev_step *= 1.45
             return ev_step * weight if atk.side == 0 else -ev_step * weight
 
@@ -219,121 +234,251 @@ class CombatEVAndRolloutMixin:
         if cand_target is not None and cand_target.uid in surv and cand_skill is not None and n_root_swings > 0:
             ehp0, earm0 = b.expected_damage_against(root, cand_target, cand_skill)
             ph0 = b.calc_hitchance(root, cand_target, cand_skill, from_tile=cand_tile) / 100.0
-            apply_soft_hit(root, cand_target, ehp0, earm0, ph0, n_root_swings, 0.0)
+            apply_soft_hit_state(root, cand_target, ehp0, earm0, ph0, n_root_swings, 0.0, sim_hp, sim_arm, surv, sim_ovw, unacted_uids)
 
-        # Steps 1..22: Linear greedy playout across the next 22 turns (`gamma^step` parameterized by `rollout_gamma`)
         gamma = float(self.p.get("rollout_gamma", 0.52))
-        order = self._build_22ply_rollout_order(b, root.uid, max_plies=22)
-        disc = 1.0
-        for uid_u in order:
-            disc *= gamma
-            if disc < 0.002:
-                break
-            su = surv.get(uid_u, 0.0)
-            if su <= 0.05:
-                continue
-            u = b.actors[uid_u]
-            tu = sim_tile[uid_u]
-            u_sk = self._best_primary_attack_skill(u)
-            atk_ap = u_sk.ap if u_sk is not None else (6 if (u.main is not None and u.main.is_2h) else 4)
-            is_rng = u.is_armed_ranged and u.main is not None
-            u_netted = sim_net.get(uid_u, False) if use_uni_ro else u.is_rooted
-            if is_rng:
-                in_zoc_u = any(
-                    surv.get(vid, 0.0) > 0.20 and b.actors[vid].side != u.side and not b.actors[vid].is_armed_ranged
-                    and b.tile_dist(tu, sim_tile[vid]) == 1
-                    for vid in live_uids
-                )
-                if in_zoc_u:
-                    if use_uni_ro:
-                        unacted_uids.discard(uid_u)
-                        sim_ovw[uid_u] = 0
-                        sim_dist[uid_u] = False
+        fow_ambush_ev = 0.0
+        if use_fow_ro and hasattr(self, "_get_belief_particles"):
+            for fp in self._get_belief_particles(b, root):
+                if fp["is_ranged"] or fp["weight"] < 0.45:
                     continue
-                reach_u = u.main.r_max
-                max_d_u = reach_u + (0 if u_netted else 1)
-            else:
-                reach_u = u_sk.max_r if u_sk is not None else max(1, u.ideal_range)
-                step_b = 0 if u_netted else max(0, (min(9, u.ap_max) - atk_ap) // 2)
-                max_d_u = reach_u + min(3, step_b)
-
-            best_v: Optional[ActorState] = None
-            best_v_sc = -9999.0
-            best_d_uv = 99
-            for vid in live_uids:
-                if surv[vid] <= 0.06:
-                    continue
-                v = b.actors[vid]
-                if v.side == u.side:
-                    continue
-                d_uv = b.tile_dist(tu, sim_tile[vid])
-                if d_uv > max_d_u or (is_rng and d_uv < 2):
-                    continue
-                hp_ratio = 1.35 if sim_hp[vid] <= 38.0 else (1.15 if sim_hp[vid] <= v.hp_max * 0.55 else 1.0)
-                net_mult = (1.30 if vid in unacted_uids else 1.16) if (use_uni_ro and sim_net.get(vid, False)) else 1.0
-                sc_v = val_w[vid] * hp_ratio * net_mult - max(0, d_uv - reach_u) * 0.22 - sim_mdef[vid] * 0.008
-                if sc_v > best_v_sc:
-                    best_v_sc = sc_v
-                    best_v = v
-                    best_d_uv = d_uv
-
-            if best_v is None and use_uni_ro and u_netted:
-                # Netted melee unit with 0 targets in reach spends its turn breaking free instead of swinging!
-                sim_net[uid_u] = False
-                sim_mdef[uid_u] = float(max(0, u.mdef))
-                unacted_uids.discard(uid_u)
-                sim_ovw[uid_u] = 0
-                sim_dist[uid_u] = False
-                continue
-
-            if best_v is not None:
-                vid = best_v.uid
-                if not is_rng and best_d_uv > reach_u:
-                    # Advance simulated position toward `best_v` (`1-Beam` positional update)
-                    for dn in range(6):
-                        nb_v = int(b.neighbors[sim_tile[vid], dn])
-                        if nb_v >= 0 and b.static_blocked[nb_v] == 0 and b.tile_dist(tu, nb_v) <= max_d_u - reach_u + 1:
-                            sim_tile[uid_u] = nb_v
-                            break
-                if u_sk is not None:
-                    ehp_u, earm_u = b.expected_damage_against(u, best_v, u_sk)
-                else:
-                    raw_d = (u.dmg_min + u.dmg_max) * 0.5
-                    ehp_u = max(8.0, raw_d * 0.45)
-                    earm_u = raw_d * 0.85
-                if use_uni_ro:
-                    # If `u` already acted once in this rollout (next-round turn), clear round-1 Distracted penalty!
-                    was_dist_live = (u.distracted_turns > 0 or "effects.distracted" in u.effects)
-                    if was_dist_live and not sim_dist.get(uid_u, False):
-                        ehp_u /= 0.65
-                        earm_u /= 0.65
-                surr_v = 0
-                if not is_rng:
-                    surr_v = max(
-                        0,
-                        sum(
-                            1 for aid in live_uids
-                            if surv[aid] > 0.25 and b.actors[aid].side == u.side and b.tile_dist(sim_tile[aid], sim_tile[vid]) == 1
-                        ) - 1,
+                d_fp = b.tile_dist(cand_tile, fp["tile"])
+                if d_fp <= fp["reach"] + 1:
+                    screened_fp = any(
+                        b.neighbors[cand_tile, dn] >= 0
+                        and b.occ_actor[b.neighbors[cand_tile, dn]] >= 0
+                        and b.occ_actor[b.neighbors[cand_tile, dn]] != root.uid
+                        and b.actors[b.occ_actor[b.neighbors[cand_tile, dn]]].side == 0
+                        and (
+                            b.actors[b.occ_actor[b.neighbors[cand_tile, dn]]].has_shield
+                            or b.actors[b.occ_actor[b.neighbors[cand_tile, dn]]].faction == 2
+                        )
+                        and b.tile_dist(b.neighbors[cand_tile, dn], fp["tile"]) <= d_fp
+                        for dn in range(6)
                     )
-                if use_uni_ro:
-                    ovw_st = sim_ovw.get(uid_u, 0)
-                    base_ovw = u.overwhelm_stacks
-                    # Adjust `effective_msk` / `effective_rsk` for dynamic simulated Overwhelm stacks (`sim_ovw` vs live `base_ovw`)
-                    cur_ovw_f = max(0.30, 1.0 - 0.10 * ovw_st) / max(0.30, 1.0 - 0.10 * base_ovw)
-                    eff_rsk_u = int(round(u.effective_rsk() * cur_ovw_f))
-                    eff_msk_u = int(round(u.effective_msk() * cur_ovw_f))
-                    acc_u = eff_rsk_u - best_v.effective_rdef() - best_d_uv * 3 if is_rng else (eff_msk_u - sim_mdef[vid] + surr_v * 5)
-                else:
-                    acc_u = u.effective_rsk() - best_v.effective_rdef() - best_d_uv * 3 if is_rng else (u.effective_msk() - sim_mdef[vid] + surr_v * 5)
-                ph_u = max(0.05, min(0.95, acc_u / 100.0))
-                nsw_u = 2 if (best_d_uv <= reach_u and atk_ap <= 4 and u.ap_max >= 8) else 1
-                net_ev += apply_soft_hit(u, best_v, ehp_u, earm_u, ph_u, nsw_u, su * disc)
-            if use_uni_ro:
-                unacted_uids.discard(uid_u)
-                sim_ovw[uid_u] = 0
-                sim_dist[uid_u] = False
+                    if not screened_fp:
+                        ph_fp = max(0.05, min(0.85, (62.0 - sim_mdef[root.uid]) / 100.0))
+                        ehp_fp = 22.0 * fp["threat"]
+                        earm_fp = 30.0 * fp["threat"]
+                        fow_ambush_ev -= (ph_fp * ehp_fp * 0.55 + ph_fp * min(sim_arm[root.uid], earm_fp) * 0.14) * val_w[root.uid] * gamma * fp["weight"] * 0.65
+                        break
 
+        order = self._build_22ply_rollout_order(b, root.uid, max_plies=22)
+
+        def _estimate_hit_tuple(
+            u: ActorState,
+            tgt: ActorState,
+            d_uv: int,
+            reach_u: int,
+            atk_ap: int,
+            is_rng: bool,
+            u_sk: Optional[SkillState],
+            s_tile: Dict[int, int],
+            s_mdef: Dict[int, float],
+            s_surv: Dict[int, float],
+            s_ovw: Dict[int, int],
+            s_dist: Dict[int, bool],
+        ) -> Tuple[float, float, float, int]:
+            vid = tgt.uid
+            if u_sk is not None:
+                ehp_u, earm_u = b.expected_damage_against(u, tgt, u_sk)
+            else:
+                raw_d = (u.dmg_min + u.dmg_max) * 0.5
+                ehp_u = max(8.0, raw_d * 0.45)
+                earm_u = raw_d * 0.85
+            if use_uni_ro:
+                was_dist_live = (u.distracted_turns > 0 or "effects.distracted" in u.effects)
+                if was_dist_live and not s_dist.get(u.uid, False):
+                    ehp_u /= 0.65
+                    earm_u /= 0.65
+            surr_v = 0
+            if not is_rng:
+                surr_v = max(
+                    0,
+                    sum(
+                        1 for aid in live_uids
+                        if s_surv[aid] > 0.25 and b.actors[aid].side == u.side and b.tile_dist(s_tile[aid], s_tile[vid]) == 1
+                    ) - 1,
+                )
+            if use_uni_ro:
+                ovw_st = s_ovw.get(u.uid, 0)
+                base_ovw = u.overwhelm_stacks
+                cur_ovw_f = max(0.30, 1.0 - 0.10 * ovw_st) / max(0.30, 1.0 - 0.10 * base_ovw)
+                eff_rsk_u = int(round(u.effective_rsk() * cur_ovw_f))
+                eff_msk_u = int(round(u.effective_msk() * cur_ovw_f))
+                acc_u = eff_rsk_u - tgt.effective_rdef() - d_uv * 3 if is_rng else (eff_msk_u - s_mdef[vid] + surr_v * 5)
+            else:
+                acc_u = u.effective_rsk() - tgt.effective_rdef() - d_uv * 3 if is_rng else (u.effective_msk() - s_mdef[vid] + surr_v * 5)
+            ph_u = max(0.05, min(0.95, acc_u / 100.0))
+            nsw_u = 2 if (d_uv <= reach_u and atk_ap <= 4 and u.ap_max >= 8) else 1
+            return ehp_u, earm_u, ph_u, nsw_u
+
+        def _run_continuation(
+            start_idx: int,
+            init_disc: float,
+            s_tile: Dict[int, int],
+            s_hp: Dict[int, float],
+            s_arm: Dict[int, float],
+            s_mdef: Dict[int, float],
+            s_surv: Dict[int, float],
+            s_ovw: Dict[int, int],
+            s_dist: Dict[int, bool],
+            s_net: Dict[int, bool],
+            s_unact: Set[int],
+            allow_enemy_split: bool,
+            forced_first_v: Optional[Tuple[ActorState, int]] = None,
+        ) -> float:
+            ev_acc = 0.0
+            disc = init_disc
+            enemy_split_checked = not allow_enemy_split
+            for ord_i in range(start_idx, len(order)):
+                uid_u = order[ord_i]
+                if forced_first_v is None or ord_i > start_idx:
+                    disc *= gamma
+                if disc < 0.002:
+                    break
+                su = s_surv.get(uid_u, 0.0)
+                if su <= 0.05:
+                    continue
+                u = b.actors[uid_u]
+                tu = s_tile[uid_u]
+                u_sk = self._best_primary_attack_skill(u)
+                atk_ap = u_sk.ap if u_sk is not None else (6 if (u.main is not None and u.main.is_2h) else 4)
+                is_rng = u.is_armed_ranged and u.main is not None
+                u_netted = s_net.get(uid_u, False) if use_uni_ro else u.is_rooted
+                if is_rng:
+                    in_zoc_u = any(
+                        s_surv.get(vid, 0.0) > 0.20 and b.actors[vid].side != u.side and not b.actors[vid].is_armed_ranged
+                        and b.tile_dist(tu, s_tile[vid]) == 1
+                        for vid in live_uids
+                    )
+                    if in_zoc_u:
+                        if use_uni_ro:
+                            s_unact.discard(uid_u)
+                            s_ovw[uid_u] = 0
+                            s_dist[uid_u] = False
+                        continue
+                    reach_u = u.main.r_max
+                    max_d_u = reach_u + (0 if u_netted else 1)
+                else:
+                    reach_u = u_sk.max_r if u_sk is not None else max(1, u.ideal_range)
+                    step_b = 0 if u_netted else max(0, (min(9, u.ap_max) - atk_ap) // 2)
+                    max_d_u = reach_u + min(3, step_b)
+
+                if forced_first_v is not None and ord_i == start_idx:
+                    best_v, best_d_uv = forced_first_v
+                else:
+                    best_v = None
+                    best_v_sc = -9999.0
+                    best_d_uv = 99
+                    sec_v: Optional[ActorState] = None
+                    sec_v_sc = -9999.0
+                    sec_d_uv = 99
+                    is_local_foe = (u.side != root.side) and (
+                        b.tile_dist(tu, cand_tile) <= max_d_u + 1
+                        or (cand_target is not None and u.uid == cand_target.uid)
+                    )
+                    want_split = (not enemy_split_checked) and is_local_foe
+                    if is_local_foe:
+                        enemy_split_checked = True
+                    for vid in live_uids:
+                        if s_surv[vid] <= 0.06:
+                            continue
+                        v = b.actors[vid]
+                        if v.side == u.side:
+                            continue
+                        d_uv = b.tile_dist(tu, s_tile[vid])
+                        if d_uv > max_d_u or (is_rng and d_uv < 2):
+                            continue
+                        hp_ratio = 1.35 if s_hp[vid] <= 38.0 else (1.15 if s_hp[vid] <= v.hp_max * 0.55 else 1.0)
+                        net_mult = (1.30 if vid in s_unact else 1.16) if (use_uni_ro and s_net.get(vid, False)) else 1.0
+                        sc_v = val_w[vid] * hp_ratio * net_mult - max(0, d_uv - reach_u) * 0.22 - s_mdef[vid] * 0.008
+                        if sc_v > best_v_sc:
+                            if want_split and best_v is not None:
+                                sec_v, sec_v_sc, sec_d_uv = best_v, best_v_sc, best_d_uv
+                            best_v_sc = sc_v
+                            best_v = v
+                            best_d_uv = d_uv
+                        elif want_split and sc_v > sec_v_sc:
+                            sec_v_sc = sc_v
+                            sec_v = v
+                            sec_d_uv = d_uv
+
+                    if (
+                        want_split
+                        and best_v is not None
+                        and sec_v is not None
+                        and best_v_sc > 0.05
+                        and sec_v_sc >= best_v_sc * 0.80
+                        and (root.uid in (best_v.uid, sec_v.uid) or (cand_target is not None and u.uid == cand_target.uid))
+                    ):
+                        enemy_split_checked = True
+                        high_risk = False
+                        for cand_vv, cand_dd in ((best_v, best_d_uv), (sec_v, sec_d_uv)):
+                            if "isChief" in cand_vv.flags or cand_vv.is_armed_ranged:
+                                high_risk = True
+                                break
+                            eh_c, _, ph_c, nsw_c = _estimate_hit_tuple(
+                                u, cand_vv, cand_dd, reach_u, atk_ap, is_rng, u_sk, s_tile, s_mdef, s_surv, s_ovw, s_dist
+                            )
+                            if ph_c * eh_c * nsw_c > max(12.0, s_hp[cand_vv.uid] * 0.35):
+                                high_risk = True
+                                break
+                        if high_risk:
+                            b.stats["dual_branch_triggers"] += 1
+                            s1 = max(0.05, best_v_sc)
+                            s2 = max(0.05, sec_v_sc)
+                            w1 = s1 / (s1 + s2)
+                            w2 = 1.0 - w1
+                            t2 = dict(s_tile)
+                            h2 = dict(s_hp)
+                            a2 = dict(s_arm)
+                            m2 = dict(s_mdef)
+                            sv2 = dict(s_surv)
+                            ov2 = dict(s_ovw)
+                            ds2 = dict(s_dist)
+                            nt2 = dict(s_net)
+                            un2 = set(s_unact)
+                            ev_b1 = _run_continuation(
+                                ord_i, disc, s_tile, s_hp, s_arm, s_mdef, s_surv, s_ovw, s_dist, s_net, s_unact,
+                                allow_enemy_split=False, forced_first_v=(best_v, best_d_uv),
+                            )
+                            ev_b2 = _run_continuation(
+                                ord_i, disc, t2, h2, a2, m2, sv2, ov2, ds2, nt2, un2,
+                                allow_enemy_split=False, forced_first_v=(sec_v, sec_d_uv),
+                            )
+                            return ev_acc + w1 * ev_b1 + w2 * ev_b2
+
+                if best_v is None and use_uni_ro and u_netted:
+                    s_net[uid_u] = False
+                    s_mdef[uid_u] = float(max(0, u.mdef))
+                    s_unact.discard(uid_u)
+                    s_ovw[uid_u] = 0
+                    s_dist[uid_u] = False
+                    continue
+
+                if best_v is not None:
+                    vid = best_v.uid
+                    if not is_rng and best_d_uv > reach_u:
+                        for dn in range(6):
+                            nb_v = int(b.neighbors[s_tile[vid], dn])
+                            if nb_v >= 0 and b.static_blocked[nb_v] == 0 and b.tile_dist(tu, nb_v) <= max_d_u - reach_u + 1:
+                                s_tile[uid_u] = nb_v
+                                break
+                    ehp_u, earm_u, ph_u, nsw_u = _estimate_hit_tuple(
+                        u, best_v, best_d_uv, reach_u, atk_ap, is_rng, u_sk, s_tile, s_mdef, s_surv, s_ovw, s_dist
+                    )
+                    ev_acc += apply_soft_hit_state(u, best_v, ehp_u, earm_u, ph_u, nsw_u, su * disc, s_hp, s_arm, s_surv, s_ovw, s_unact)
+                if use_uni_ro:
+                    s_unact.discard(uid_u)
+                    s_ovw[uid_u] = 0
+                    s_dist[uid_u] = False
+            return ev_acc
+
+        net_ev = fow_ambush_ev + _run_continuation(
+            0, 1.0, sim_tile, sim_hp, sim_arm, sim_mdef, surv, sim_ovw, sim_dist, sim_net, unacted_uids,
+            allow_enemy_split=use_dual_ro, forced_first_v=None,
+        )
         return net_ev
 
     # ------------------------------------------------------------------
@@ -359,6 +504,13 @@ class CombatEVAndRolloutMixin:
             thr *= 1.24
         if "perk.berserk" in e.perks or "perk.killing_frenzy" in e.perks:
             thr *= 1.14
+        if self.p.get("g65_elite_volley_focus", 0.0) >= 0.5:
+            if "actives.fire_handgonne" in e.skills or (e.main is not None and e.main.is_firearm):
+                thr *= 1.38
+            elif "actives.throw_daze_bomb" in e.skills or "actives.throw_fire_bomb" in e.skills:
+                thr *= 1.28
+            elif "actives.root" in e.skills or "actives.insect_swarm" in e.skills or "actives.horror" in e.skills or "actives.miasma" in e.skills:
+                thr *= 1.25
         if "effects.shieldwall" in e.effects and e.has_shield:
             thr *= self.p["tank_shieldwall_deprio"]
         return max(0.35, min(2.40, thr))
@@ -565,6 +717,30 @@ class CombatEVAndRolloutMixin:
                 elif target.cls == "barbarian_champion" and not target.has_shield and not target.is_turn_done and target.hp_pct <= 0.75:
                     base_v *= 1.12
 
+            # Gen 65 Historical Synthesis (`g65_elite_volley_focus`: Mentor campaign squad focus, strictly `in_strike_now` so melee pathfinding never scatters formation!):
+            if in_strike_now and self.p.get("g65_elite_volley_focus", 0.0) >= 0.5 and any(a.alive and a.side == 0 and "isChief" in a.flags for a in b.actors):
+                is_rng_atk = use_sk is not None and use_sk.is_ranged
+                if "actives.horror" in target.skills or "actives.miasma" in target.skills or "actives.root" in target.skills or "actives.insect_swarm" in target.skills:
+                    base_v *= 1.38 if is_rng_atk else 1.22
+                elif target.body_armor < 175 and (
+                    target.cls in ("standard_bearer", "rf_sergeant", "rf_marshal")
+                    or "actives.rally_the_troops" in target.skills
+                    or "actives.rf_command" in target.skills
+                    or "actives.rf_hold_steady" in target.skills
+                ):
+                    base_v *= 1.26
+                if target.hp_pct <= 0.55 and self._unit_offense_threat(target) >= 1.15 and "effects.shieldwall" not in target.effects:
+                    base_v *= 1.22
+                breach_m = 1.0
+                for bro in b.actors:
+                    if not bro.alive or bro.side != 0 or bro.faction != 1:
+                        continue
+                    is_ch_b = "isChief" in bro.flags
+                    if is_ch_b or bro.is_armed_ranged:
+                        if b.tile_dist(target.tile, bro.tile) <= 2:
+                            breach_m = max(breach_m, 1.80 if is_ch_b else 1.35)
+                base_v *= breach_m
+
         return base_v
 
     # ------------------------------------------------------------------
@@ -733,14 +909,31 @@ class CombatEVAndRolloutMixin:
         if necro_acted:
             return True
 
+        # 2b. Gen 65 (`g65_fow_particles`): Cohesive shield-first fog contact when 0 enemies are visible
+        if self.p.get("g65_fow_particles", 0.0) >= 0.5 and not b.get_public_hostile_info()["vis_enemies"]:
+            fv_res = self._try_fog_contact_vanguard(b, actor)
+            if fv_res is not None:
+                return fv_res
+
         my_zoc = b.zoc_count_at(actor.tile, actor.side)
         zero_ff = self.p["zero_ff_aoe"] >= 0.5
         ttr_fix = self.p["fix_through_the_ranks"] >= 0.5
         bag_fix = self.p["fix_bag_hybrid_parity"] >= 0.5
 
-        # 3. Bag & Hybrid Weapon Parity (`fix_bag_hybrid_parity`, including Reforged 2..3-tile Javelin sweet-spot!)
+        # 3. Bag & Hybrid Weapon Parity (`fix_bag_hybrid_parity`, including Reforged 2..3-tile Javelin sweet-spot & Musical Drummer endgame swap!)
         aim_prec = self.p.get("xbow_aim_precision", 0.0) >= 0.5
-        if actor.is_armed_ranged and (my_zoc > 0 or not b.has_usable_ammo(actor)):
+        holding_drum_p = actor.main is not None and "Musical" in actor.main.wep_types
+        if holding_drum_p:
+            combat_allies_p = sum(
+                1 for u in b.actors
+                if u.alive and not u.is_non_combatant and u.side == actor.side and u.uid != actor.uid and u.morale != MORALE_FLEEING
+                and not ("Musical" in (u.main.wep_types if u.main is not None else ()))
+            )
+            if my_zoc > 0 or combat_allies_p <= 2:
+                melee_idx = self._find_bag_melee_idx(actor)
+                if melee_idx >= 0 and b.swap_bag_weapon(actor, melee_idx):
+                    return True
+        elif actor.is_armed_ranged and (my_zoc > 0 or not b.has_usable_ammo(actor)):
             if my_zoc > 0 and self._try_disengage(b, actor):
                 return True
             if my_zoc == 0 and actor.main is not None and actor.main.is_throw:
@@ -1212,8 +1405,25 @@ class CombatEVAndRolloutMixin:
 
         # 11. Movement: Vanilla + Reforged Backbone with Role Parity Fixes!
         if use_g63_hold and b.round <= 2 and my_zoc == 0 and getattr(actor, "_opening_fb_round", -1) == b.round:
-            return "END"
-        if not actor.is_rooted and "actives.drums_of_war" not in actor.skills and "actives.barbarian_drum" not in actor.skills and actor.cls != "mortar":
+            allow_p2_rng_adv = (
+                actor.is_armed_ranged
+                and actor.wait_spent
+                and actor.main is not None
+                and self._get_opening_terrain_plan(b).get("mode", "NONE") == "NONE"
+                and not any(
+                    e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING
+                    and b.tile_dist(actor.tile, e.tile) <= actor.main.r_max + max(0, int(b.levels[actor.tile]) - int(b.levels[e.tile])) + 1
+                    for e in b.actors
+                )
+            )
+            if not allow_p2_rng_adv:
+                return "END"
+        still_drumming = (
+            ("actives.drums_of_war" in actor.skills or "actives.barbarian_drum" in actor.skills)
+            and actor.main is not None
+            and "Musical" in actor.main.wep_types
+        )
+        if not actor.is_rooted and not still_drumming and not actor.is_non_combatant:
             if actor.is_armed_ranged:
                 if my_zoc > 0:
                     if self._try_disengage(b, actor):

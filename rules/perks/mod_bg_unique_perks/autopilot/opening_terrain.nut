@@ -963,6 +963,8 @@ foreach (_k, _v in {
                         + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role) * 0.35
                         - cost.ActionPointsRequired * 1.0;
                 }
+                if (this.FeatureSwitches.OpeningSlotMatch)
+                    sc += this.openingSlotBiasAt(_actor, dest, _info);
                 if (sc > bestScore) { bestScore = sc; bestTile = dest; bestClimbs = climbs; }
             }
             else if (mode == "FALLBACK_REAR")
@@ -1018,12 +1020,22 @@ foreach (_k, _v in {
                         + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role) * 0.35
                         - cost.ActionPointsRequired * 0.9;
                 }
+                if (this.FeatureSwitches.OpeningSlotMatch)
+                    sc += this.openingSlotBiasAt(_actor, dest, _info);
                 if (sc > bestScore) { bestScore = sc; bestTile = dest; bestClimbs = climbs; }
             }
         }
 
         if (bestTile != null)
+        {
+            if (this.FeatureSwitches.OpeningSlotMatch)
+            {
+                local sp = this.getOpeningSlotPlan(_info);
+                if ((_actor.getID() in sp.Assigned) && sp.Assigned[_actor.getID()] == bestTile.ID)
+                    ++this.Perf.SlotMatches;
+            }
             return { Tile = bestTile, WaitForRear = false, Climbs = bestClimbs, Score = bestClimbs ? 680.0 : 590.0 };
+        }
 
         // Gen 41.2: Refused-Flank Wing Tuck during SEIZE_FORWARD (strictly when HoldLine is active — no enemy ranged superiority or Orc charger rush!):
         // If this brother is a flat-ground front-row wing brother NOT directly adjacent to the forward high-ground shoulder
@@ -1213,5 +1225,276 @@ foreach (_k, _v in {
             }
         }
         return false;
+    },
+
+    // Gen 65 (#2): Soft-Biased Opening Team Slot Assignment (`<= 16 x 6`, Greedy + 1-pass 2-opt swap + Mentor summon hex reservation).
+    function getOpeningSlotPlan( _info )
+    {
+        local emptyPlan = { Assigned = {}, OwnerOfTile = {}, ReservedSummon = {}, BridgeTiles = {} };
+        if (!this.FeatureSwitches.OpeningSlotMatch || _info == null || ::Time.getRound() > 2)
+            return emptyPlan;
+        if (_info.EngagedBrothers > 0 || _info.Enemies.len() == 0 || _info.Brothers.len() == 0)
+            return emptyPlan;
+        local minOpenED = 99;
+        foreach (bro in _info.Brothers)
+        {
+            local bt0 = bro.getTile();
+            foreach (e0 in _info.Enemies)
+            {
+                if (e0.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local d0 = bt0.getDistanceTo(e0.getTile());
+                if (d0 < minOpenED) minOpenED = d0;
+            }
+        }
+        if (minOpenED > 11)
+            return emptyPlan;
+        local skelCntS = 0;
+        local hasEtChamp = false;
+        foreach (e in _info.Enemies) if (e.getFlags().has("skeleton")) ++skelCntS;
+        foreach (bro in _info.Brothers) if (bro.getSkills().hasSkill("perk.bgp_pale_champion")) { hasEtChamp = true; break; }
+        if (hasEtChamp && skelCntS * 2 >= _info.Enemies.len())
+            return emptyPlan;
+
+        local state = this.battleState();
+        local rnd = ::Time.getRound();
+        local sKey = rnd + ":" + _info.Enemies.len() + ":" + _info.Brothers.len();
+        if (state.SlotPlanRound == rnd && state.SlotPlan != null && ("Key" in state.SlotPlan) && state.SlotPlan.Key == sKey)
+            return state.SlotPlan;
+
+        local t0 = ::Time.getExactTime();
+        local reservedSummon = {};
+        local chief = null;
+        foreach (bro in _info.Brothers)
+            if (this.isCasterRole(bro)) { chief = bro; break; }
+        if (chief == null)
+            return emptyPlan;
+        if (chief != null)
+        {
+            local hotFoe = null;
+            local hotD = 999;
+            local cTile = chief.getTile();
+            foreach (e in _info.Enemies)
+            {
+                if (e.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local d = cTile.getDistanceTo(e.getTile());
+                if (d < hotD) { hotD = d; hotFoe = e; }
+            }
+            if (hotFoe != null)
+            {
+                local cNbs = [];
+                local hTile = hotFoe.getTile();
+                for (local dn = 0; dn < 6; ++dn)
+                {
+                    if (!cTile.hasNextTile(dn)) continue;
+                    local nb = cTile.getNextTile(dn);
+                    if (nb.IsEmpty && ::Math.abs(nb.Level - cTile.Level) <= 1)
+                        cNbs.push({ ID = nb.ID, Sc = nb.getDistanceTo(hTile) - nb.Level * 0.5 });
+                }
+                cNbs.sort(@(a, b) a.Sc <=> b.Sc);
+                for (local k = 0; k < ::Math.min(2, cNbs.len()); ++k)
+                    reservedSummon[cNbs[k].ID] <- true;
+            }
+        }
+
+        local baseLvl = (_info.OpeningPlan != null) ? _info.OpeningPlan.SquadBaseLvl : 0.0;
+        local frontAvg = (_info.OpeningPlan != null && _info.OpeningPlan.FrontAvgDist < 90.0) ? _info.OpeningPlan.FrontAvgDist : 8.0;
+        local mode = (_info.OpeningPlan != null) ? _info.OpeningPlan.Mode : "NONE";
+
+        local nonCasters = [];
+        foreach (bro in _info.Brothers)
+        {
+            if (this.isCasterRole(bro)) continue;
+            local prio = this.isRangedRole(bro) ? 0 : (::BGP.hasShield(bro) ? 1 : (bro.getIdealRange() >= 2 ? 2 : 3));
+            nonCasters.push({ Bro = bro, Prio = prio });
+            if (nonCasters.len() >= 16) break;
+        }
+        nonCasters.sort(@(a, b) a.Prio <=> b.Prio);
+
+        local candMap = {};
+        local utilLookup = {};
+        foreach (entry in nonCasters)
+        {
+            local br = entry.Bro;
+            local bid = br.getID();
+            local bt = br.getTile();
+            local isRng = this.isRangedRole(br);
+            local isSh = ::BGP.hasShield(br);
+            local isPole = !isSh && br.getIdealRange() >= 2;
+
+            local evalU = function( _t, _steps ) {
+                local dm = F.enemyDistMetricsAt(_t, _info.Enemies);
+                local uSc = 0.0;
+                if (_t.IsBadTerrain) uSc -= 18.0;
+                if (_t.ID in reservedSummon) uSc -= 24.0;
+                local lvlGain = ::Math.maxf(0.0, _t.Level - baseLvl);
+                if (isRng)
+                {
+                    uSc += lvlGain * 38.0;
+                    if (dm.MinMelee < 4) uSc -= 25.0;
+                    else if (dm.MinMelee >= 5 && dm.MinMelee <= 8) uSc += 8.0;
+                    if (dm.Avg < frontAvg - 0.15) uSc -= 22.0;
+                }
+                else if (isSh)
+                {
+                    uSc += lvlGain * 26.0;
+                    if (mode == "SEIZE_FORWARD" && _info.OpeningPlan != null && (_t.ID in _info.OpeningPlan.FwdTileIDs)) uSc += 14.0;
+                    else if (mode == "FALLBACK_REAR" && _info.OpeningPlan != null && (_t.ID in _info.OpeningPlan.RearTileIDs)) uSc += 10.0;
+                }
+                else if (isPole)
+                {
+                    uSc += lvlGain * 23.0;
+                    if (dm.Avg < frontAvg - 0.10) uSc -= 14.0;
+                }
+                else
+                {
+                    uSc += lvlGain * 22.0;
+                    if (dm.MinMelee < 3) uSc -= 18.0;
+                }
+                return uSc - _steps * 1.4;
+            };
+
+            local stayU = evalU(bt, 0);
+            utilLookup[bid + ":" + bt.ID] <- stayU;
+            local rawC = [];
+            foreach (ct in this.tilesInRange(bt, 1, isRng ? 1 : 2))
+            {
+                if (!ct.IsEmpty || ct.ID == bt.ID) continue;
+                if (ct.getZoneOfControlCountOtherThan(br.getAlliedFactions()) > 0) continue;
+                local dBt = bt.getDistanceTo(ct);
+                if (dBt == 1 && ::Math.abs(ct.Level - bt.Level) > br.getMaxTraversibleLevels()) continue;
+                local uVal = evalU(ct, dBt);
+                if (uVal > stayU + 3.0)
+                    rawC.push({ Tile = ct, ID = ct.ID, U = uVal });
+            }
+            rawC.sort(@(a, b) b.U <=> a.U);
+            if (rawC.len() > 5) rawC.resize(5);
+            rawC.push({ Tile = bt, ID = bt.ID, U = stayU });
+            foreach (rc in rawC)
+                utilLookup[bid + ":" + rc.ID] <- rc.U;
+            candMap[bid] <- rawC;
+        }
+
+        local assigned = {};
+        local assignedTileObj = {};
+        local taken = {};
+        foreach (entry in nonCasters)
+        {
+            local br = entry.Bro;
+            local bid = br.getID();
+            local bt = br.getTile();
+            local chosenT = bt;
+            foreach (rc in candMap[bid])
+            {
+                if (rc.ID == bt.ID || !(rc.ID in taken))
+                {
+                    chosenT = rc.Tile;
+                    break;
+                }
+            }
+            assigned[bid] <- chosenT.ID;
+            assignedTileObj[bid] <- chosenT;
+            if (chosenT.ID != bt.ID)
+                taken[chosenT.ID] <- true;
+        }
+
+        local nNC = nonCasters.len();
+        for (local i = 0; i < nNC; ++i)
+        {
+            local u1 = nonCasters[i].Bro.getID();
+            local t1 = assigned[u1];
+            for (local j = i + 1; j < nNC; ++j)
+            {
+                local u2 = nonCasters[j].Bro.getID();
+                local t2 = assigned[u2];
+                if (t1 == t2) continue;
+                local k12 = u1 + ":" + t2;
+                local k21 = u2 + ":" + t1;
+                if ((k12 in utilLookup) && (k21 in utilLookup))
+                {
+                    local curS = utilLookup[u1 + ":" + t1] + utilLookup[u2 + ":" + t2];
+                    local swpS = utilLookup[k12] + utilLookup[k21];
+                    if (swpS > curS + 1.0)
+                    {
+                        local tmpObj = assignedTileObj[u1];
+                        assignedTileObj[u1] = assignedTileObj[u2];
+                        assignedTileObj[u2] = tmpObj;
+                        assigned[u1] = t2;
+                        assigned[u2] = t1;
+                        t1 = t2;
+                    }
+                }
+            }
+        }
+
+        local ownerOfTile = {};
+        local bridgeTiles = {};
+        foreach (entry in nonCasters)
+        {
+            local br = entry.Bro;
+            local bid = br.getID();
+            local bt = br.getTile();
+            local dst = assignedTileObj[bid];
+            if (dst.ID != bt.ID)
+            {
+                ownerOfTile[dst.ID] <- br;
+                if (bt.getDistanceTo(dst) == 2)
+                {
+                    local mids = [];
+                    local maxTrav = br.getMaxTraversibleLevels();
+                    for (local d0 = 0; d0 < 6; ++d0)
+                    {
+                        if (!bt.hasNextTile(d0)) continue;
+                        local m = bt.getNextTile(d0);
+                        if (m.IsEmpty && m.getDistanceTo(dst) == 1
+                            && ::Math.abs(m.Level - bt.Level) <= maxTrav && ::Math.abs(dst.Level - m.Level) <= maxTrav)
+                            mids.push(m.ID);
+                    }
+                    if (mids.len() == 1)
+                        bridgeTiles[mids[0]] <- br;
+                }
+            }
+        }
+
+        local outPlan = {
+            Key = sKey,
+            Assigned = assigned,
+            OwnerOfTile = ownerOfTile,
+            ReservedSummon = reservedSummon,
+            BridgeTiles = bridgeTiles
+        };
+        state.SlotPlanRound = rnd;
+        state.SlotPlan = outPlan;
+        this.addStepNetElapsed(nonCasters.len() > 0 ? nonCasters[0].Bro : null, t0, true);
+        return outPlan;
+    },
+
+    function openingSlotBiasAt( _actor, _tile, _info )
+    {
+        if (!this.FeatureSwitches.OpeningSlotMatch || _actor == null || _tile == null || _info == null || ::Time.getRound() > 2)
+            return 0.0;
+        local sp = this.getOpeningSlotPlan(_info);
+        local bias = 0.0;
+        local aid = _actor.getID();
+        local tid = _tile.ID;
+        if (!this.isCasterRole(_actor) && (tid in sp.ReservedSummon))
+            bias -= 18.0;
+        if ((aid in sp.Assigned) && sp.Assigned[aid] == tid && tid != _actor.getTile().ID)
+        {
+            bias += 9.0;
+        }
+        else if (tid in sp.OwnerOfTile)
+        {
+            local ow = sp.OwnerOfTile[tid];
+            if (ow != null && !::MSU.isNull(ow) && ow.getID() != aid && ow.isAlive() && !ow.isTurnDone()
+                && !ow.getCurrentProperties().IsStunned && ow.getMoraleState() != ::Const.MoraleState.Fleeing)
+                bias -= 11.0;
+        }
+        if (tid in sp.BridgeTiles)
+        {
+            local bow = sp.BridgeTiles[tid];
+            if (bow != null && !::MSU.isNull(bow) && bow.getID() != aid && bow.isAlive() && !bow.isTurnDone())
+                bias -= 10.0;
+        }
+        return bias;
     }
 }) F[_k] <- _v;

@@ -61,10 +61,101 @@ page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout", true, "启用多�
 // Tactical ranged assessment, hold-line gating, and shieldbearer vanguard helpers for Autopilot.
 local F = A.Frontline <- {
     State = null,
+    // Gen 65 feature switches & continuous risk parameters (synced 1:1 with locked `best_crown_params.json`)
+    FeatureSwitches = {
+        FoWParticles = false,
+        FoWLocalRollout = false,
+        OpeningSlotMatch = true,
+        DualTargetRollout = true,
+        AsymRiskScore = false,
+        EliteVolleyFocus = true,
+        AsymTau = 16.0,
+        AsymMovePos = 3.5,
+        AsymMoveNeg = 5.8
+    },
+    Perf = {
+        StepKey = "",
+        StepNetMs = 0.0,
+        MaxStepNetMs = 0.0,
+        Over1MsCount = 0,
+        Gate65Triggers = 0,
+        RolloutCalls = 0,
+        DualTriggers = 0,
+        SlotMatches = 0,
+        StepSamplesMs = [],
+        SlotSamplesMs = [],
+        WholeStepSamplesMs = []
+    },
     EnemyCasterSkills = [
         "actives.raise_undead", "actives.horror", "actives.miasma",
         "actives.insect_swarm", "actives.root", "actives.hex", "actives.sleep"
     ],
+
+    function resetPerfStats()
+    {
+        this.Perf.StepKey = "";
+        this.Perf.StepNetMs = 0.0;
+        this.Perf.MaxStepNetMs = 0.0;
+        this.Perf.Over1MsCount = 0;
+        this.Perf.Gate65Triggers = 0;
+        this.Perf.RolloutCalls = 0;
+        this.Perf.DualTriggers = 0;
+        this.Perf.SlotMatches = 0;
+        this.Perf.StepSamplesMs = [];
+        this.Perf.SlotSamplesMs = [];
+        this.Perf.WholeStepSamplesMs = [];
+    },
+
+    function syncStepTimer( _actor )
+    {
+        if (_actor == null || ::MSU.isNull(_actor) || !_actor.isPlacedOnMap())
+            return;
+        local k = ::Time.getRound() + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + _actor.getTile().ID;
+        if (this.Perf.StepKey != k)
+        {
+            if (this.Perf.StepKey != "")
+            {
+                if (this.Perf.StepSamplesMs.len() < 4096)
+                    this.Perf.StepSamplesMs.push(this.Perf.StepNetMs);
+                if (this.Perf.StepNetMs > this.Perf.MaxStepNetMs)
+                    this.Perf.MaxStepNetMs = this.Perf.StepNetMs;
+                if (this.Perf.StepNetMs >= 1.0)
+                    ++this.Perf.Over1MsCount;
+            }
+            this.Perf.StepKey = k;
+            this.Perf.StepNetMs = 0.0;
+        }
+    },
+
+    function addStepNetElapsed( _actor, _tStartF, _isSlot = false )
+    {
+        local dtMs = (::Time.getExactTime() - _tStartF) * 1000.0;
+        if (dtMs < 0.0) dtMs = 0.0;
+        this.syncStepTimer(_actor);
+        this.Perf.StepNetMs += dtMs;
+        if (_isSlot && this.Perf.SlotSamplesMs.len() < 1024)
+            this.Perf.SlotSamplesMs.push(dtMs);
+        return dtMs;
+    },
+
+    function isStepOverBudget65( _actor )
+    {
+        this.syncStepTimer(_actor);
+        if (this.Perf.StepNetMs >= 0.65)
+        {
+            ++this.Perf.Gate65Triggers;
+            return true;
+        }
+        return false;
+    },
+
+    function tanhApprox( _x )
+    {
+        if (_x >= 4.5) return 1.0;
+        if (_x <= -4.5) return -1.0;
+        local e2x = ::Math.exp(2.0 * _x);
+        return (e2x - 1.0) / (e2x + 1.0);
+    },
 
     function resetState()
     {

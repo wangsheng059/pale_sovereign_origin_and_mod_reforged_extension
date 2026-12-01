@@ -495,6 +495,8 @@ local F = A.Frontline;
                                     coordPen += ::Math.min(2, dirtThreats) * 20.0;
                                 }
                             }
+                            if (F.FeatureSwitches.FoWParticles && !::BGP.hasShield(_entity))
+                                coordPen += 10.0 * F.fogMeleeExposureAt(_entity, dest, info);
                             local sc = bestTV + dest.Level * 7.5 + adjAllies * 4.5 * formM - zocPen - spwPen - coordPen - costAp * 1.1 - (dest.IsBadTerrain ? 14.0 : 0.0);
                             return { Tile = dest, Target = bestFoe, Swings = bestSw, Score = sc };
                         };
@@ -533,10 +535,11 @@ local F = A.Frontline;
                         {
                             engCands.sort(@(a, b) b.Score <=> a.Score);
                             local topSw = engCands[0].Swings;
+                            local maxKE = F.isStepOverBudget65(_entity) ? 2 : 4;
                             local top4 = [];
                             foreach (cp in engCands)
                             {
-                                if (top4.len() >= 4) break;
+                                if (top4.len() >= maxKE) break;
                                 if (cp.Score >= engCands[0].Score - 10.0 && (topSw == 0 || cp.Swings >= 1))
                                     top4.push(cp);
                             }
@@ -553,12 +556,76 @@ local F = A.Frontline;
                                     sumEV += ev;
                                 }
                                 local meanEV = sumEV / top4.len().tofloat();
+                                local useAsymM = F.FeatureSwitches.AsymRiskScore;
+                                local tauM = ::Math.maxf(4.0, F.FeatureSwitches.AsymTau);
+                                local wPosM = F.FeatureSwitches.AsymMovePos;
+                                local wNegM = F.FeatureSwitches.AsymMoveNeg;
                                 local bestPick = top4[0];
+                                local bestPickEV = evs[0];
                                 local bestComb = -99999.0;
                                 for (local i = 0; i < top4.len(); ++i)
                                 {
-                                    local comb = top4[i].Score + ::Math.maxf(-8.0, ::Math.minf(10.0, (evs[i] - meanEV) * 0.14));
-                                    if (comb > bestComb) { bestComb = comb; bestPick = top4[i]; }
+                                    local comb = top4[i].Score;
+                                    if (useAsymM)
+                                    {
+                                        local zM = F.tanhApprox((evs[i] - meanEV) / tauM);
+                                        comb = top4[i].Score + wPosM * ::Math.maxf(zM, 0.0) + wNegM * ::Math.minf(zM, 0.0);
+                                    }
+                                    else
+                                    {
+                                        comb = top4[i].Score + ::Math.maxf(-8.0, ::Math.minf(10.0, (evs[i] - meanEV) * 0.14));
+                                    }
+                                    if (comb > bestComb) { bestComb = comb; bestPick = top4[i]; bestPickEV = evs[i]; }
+                                }
+                                // Gen 65 (`AsymRiskScore`): Core-unit `inZoC == 0` proactive ZoC-entry `Q_stay` safety gate
+                                // Strictly inside `< 0.65 ms` budget and ONLY when a `dZoc == 0` tile or `canEntityWait` fallback exists!
+                                if (useAsymM && !info.IsCrushing && !F.isStepOverBudget65(_entity)
+                                    && myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0
+                                    && bestPick.Tile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) >= 1)
+                                {
+                                    local isCoreFragile = F.isCasterRole(_entity) || F.isRangedRole(_entity)
+                                        || _entity.ClassName == "standard_bearer" || _entity.ClassName == "rf_sergeant" || _entity.ClassName == "rf_marshal"
+                                        || (!::BGP.hasShield(_entity) && !_entity.getFlags().has("undead")
+                                            && (_entity.getHitpointsPct() < 0.78 || _entity.getHitpointsMax() <= 85 || _entity.getArmorMax(::Const.BodyPart.Body) <= 115));
+                                    if (isCoreFragile)
+                                    {
+                                        local canKillPick = false;
+                                        if (bestPick.Target != null && atkSk != null)
+                                        {
+                                            try {
+                                                local dP = atkSk.getExpectedDamage(bestPick.Target);
+                                                if ((dP.HitpointDamage + dP.DirectDamage) * 1.10 >= bestPick.Target.getHitpoints())
+                                                    canKillPick = true;
+                                            } catch (eKP) {}
+                                        }
+                                        if (!canKillPick)
+                                        {
+                                            local qStay = F.evaluateMicroRollout(_entity, myTile, null, null, 0);
+                                            if (bestPickEV < qStay - 1.20 * tauM)
+                                            {
+                                                local safeAlt = null;
+                                                for (local si = 0; si < top4.len(); ++si)
+                                                {
+                                                    if (top4[si].Tile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0 && evs[si] >= qStay - 0.80 * tauM)
+                                                    {
+                                                        safeAlt = top4[si];
+                                                        break;
+                                                    }
+                                                }
+                                                if (safeAlt != null)
+                                                {
+                                                    bestPick = safeAlt;
+                                                }
+                                                else if (topSw == 0 && ::Tactical.TurnSequenceBar.canEntityWait(_entity) && !_entity.getSkills().hasSkill("perk.rf_decisive"))
+                                                {
+                                                    this.m.TargetTile = null;
+                                                    this.m.TargetActor = null;
+                                                    this.m.Score = 0;
+                                                    return done;
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 this.m.TargetTile = bestPick.Tile;
                                 this.m.TargetActor = bestPick.Target;
@@ -900,10 +967,11 @@ local F = A.Frontline;
             try {
                 F.Rollout.SNHCands.sort(@(a, b) b.Score <=> a.Score);
                 local topSw = F.Rollout.SNHCands[0].Swings;
+                local maxKS = F.isStepOverBudget65(_entity) ? 2 : 4;
                 local top4 = [];
                 foreach (cp in F.Rollout.SNHCands)
                 {
-                    if (top4.len() >= 4) break;
+                    if (top4.len() >= maxKS) break;
                     if (cp.Score >= F.Rollout.SNHCands[0].Score * 0.85 && (topSw == 0 || cp.Swings >= 1))
                         top4.push(cp);
                 }
@@ -918,12 +986,23 @@ local F = A.Frontline;
                         sumEV += ev;
                     }
                     local meanEV = sumEV / top4.len().tofloat();
+                    local useAsymS = F.FeatureSwitches.AsymRiskScore;
+                    local tauS = ::Math.maxf(4.0, F.FeatureSwitches.AsymTau);
                     local bestTot = -99999.0;
                     local bestPick = top4[0];
                     for (local i = 0; i < top4.len(); ++i)
                     {
                         local roDelta = evs[i] - meanEV;
-                        local tot = top4[i].Score * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, roDelta * 0.0085)));
+                        local tot = top4[i].Score;
+                        if (useAsymS && top4[i].Score > 0.0)
+                        {
+                            local zS = F.tanhApprox(roDelta / tauS);
+                            tot = top4[i].Score * ::Math.exp(0.14 * ::Math.maxf(zS, 0.0) + 0.28 * ::Math.minf(zS, 0.0));
+                        }
+                        else
+                        {
+                            tot = top4[i].Score * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, roDelta * 0.0085)));
+                        }
                         if (tot > bestTot) { bestTot = tot; bestPick = top4[i]; }
                     }
                     this.m.TargetTile = bestPick.Tile;

@@ -515,7 +515,7 @@ foreach (_k, _v in {
                 for (local y = 0; y < mapSize.Y; ++y)
                 {
                     local t = ::Tactical.getTileSquare(x, y);
-                    if (t == null || !t.IsCorpseSpawned || !t.IsEmpty) continue;
+                    if (t == null || !t.IsDiscovered || !t.IsCorpseSpawned || !t.IsEmpty) continue;
                     local d = myTile.getDistanceTo(t);
                     if (d <= raiseRange)
                     {
@@ -605,8 +605,10 @@ foreach (_k, _v in {
 
         local maxMoveAP = ::Math.min(ap, 4);
         local sniperRange = _info.EnemyProjectileRanged >= 5.0 ? 8 : 7;
-        local coverSaturated = _info.EnemyProjectileRanged >= 10.0;
-        local minSafeMelee = (_info.ActiveEnemies <= 2 && hpPct >= 0.75) ? 3 : (_info.EnemyChargers >= 3 ? 5 : 4);
+        local coverSaturated = _info.EnemyProjectileRanged >= (this.FeatureSwitches.EliteVolleyFocus ? 8.0 : 10.0);
+        local minSafeMelee = (_info.ActiveEnemies <= 2 && hpPct >= 0.75)
+            ? 3
+            : ((_info.EnemyChargers >= 3 || (this.FeatureSwitches.EliteVolleyFocus && _info.EnemyProjectileRanged >= 6.0)) ? 5 : 4);
 
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);

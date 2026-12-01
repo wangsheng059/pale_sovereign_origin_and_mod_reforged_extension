@@ -906,6 +906,20 @@ foreach (_k, _v in {
                     && !tProf.HasShield && stLive.CanActThisRound && hpPct <= 0.75)
                     mult *= 1.12;
             }
+            local hasMentorF = false;
+            foreach (broF in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+            {
+                if (!::MSU.isNull(broF) && broF.isAlive() && broF.isPlacedOnMap() && this.isCasterRole(broF)) { hasMentorF = true; break; }
+            }
+            if (inStrikeNow && hasMentorF && this.FeatureSwitches.EliteVolleyFocus)
+            {
+                if (tSkills.hasSkill("actives.fire_handgonne"))
+                    mult *= 1.24;
+                else if (tSkills.hasSkill("actives.throw_daze_bomb") || tSkills.hasSkill("actives.throw_fire_bomb"))
+                    mult *= 1.18;
+                if (hpPct <= 0.55 && !tSkills.hasSkill("effects.shieldwall") && this.foeOffenseThreat(_target) >= 1.15)
+                    mult *= 1.22;
+            }
 
             // 3b. Backline breach protection: prioritize any enemy within 2 tiles of our Mentor (1.85x) or archers (1.45x)!
             local targetTile = _target.getTile();
@@ -1259,7 +1273,7 @@ foreach (_k, _v in {
             if (active) ++anyLive;
             if (d <= throwMaxRng && (active || anyLive == 0))
             {
-                if (!myTile.hasLineOfSightTo(ft, vision)) continue;
+                if (!myTile.hasLineOfSightTo(ft, ::Math.max(1, vision) + ::Math.max(0, myTile.Level - ft.Level))) continue;
                 ++closeLive;
                 if (foe.getFlags().has("skeleton"))
                 {

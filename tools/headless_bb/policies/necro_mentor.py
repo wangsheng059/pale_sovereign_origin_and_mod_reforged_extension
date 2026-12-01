@@ -41,7 +41,7 @@ class NecroMentorMixin:
         if not ok:
             return False
 
-        enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+        enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         if not enemies:
             return False
         active_enemies = [e for e in enemies if e.morale != MORALE_FLEEING]
@@ -138,7 +138,7 @@ class NecroMentorMixin:
 
         enemies = [
             e for e in b.actors
-            if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)
+            if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)
         ]
         if len(enemies) < 2:
             return False
@@ -283,7 +283,7 @@ class NecroMentorMixin:
             return None
 
         my_zoc = b.zoc_count_at(actor.tile, actor.side)
-        enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+        enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         if not enemies:
             return False
         active_enemies = [e for e in enemies if e.morale != MORALE_FLEEING] or enemies
@@ -324,12 +324,32 @@ class NecroMentorMixin:
                 )
                 for e_s in e_shooters[:2]
             )
-            deep_volley = (
-                (b.oath == 2 or b.round == 2)
-                and (b.zombie_free_left + b.skel_free_left) <= (2 if b.round == 2 else 1)
+            use_ev_focus = self.p.get("g65_elite_volley_focus", 0.0) >= 0.5
+            is_gob_poisoned = actor.goblin_poison_turns > 0 or "effects.goblin_poison" in actor.effects
+            low_hp_sniper = (
+                use_ev_focus
+                and (actor.hp_pct < (0.62 if b.oath == 1 else 0.72) or (is_gob_poisoned and actor.hp_pct < 0.82))
+                and e_proj_m >= (6.0 if b.oath == 1 else 2.0)
+                and cur_arch <= (9 if e_proj_m >= 8.0 else 7)
+            )
+            cover_sat_kite = (
+                use_ev_focus
+                and b.oath != 1
                 and (
-                    (e_proj_m >= 10.0 and cur_arch <= 8 and b.round <= 3 and not has_adj_cover)
-                    or (e_proj_m >= 5.0 and cur_arch <= 7 and not has_adj_cover and b.round <= 3)
+                    (e_proj_m >= 10.0 and cur_arch <= 7 and not has_adj_cover)
+                    or (e_proj_m >= 6.0 and cur_arch <= 5)
+                )
+            )
+            deep_volley = (
+                low_hp_sniper
+                or cover_sat_kite
+                or (
+                    (b.oath == 2 or b.round == 2)
+                    and (b.zombie_free_left + b.skel_free_left) <= (2 if b.round == 2 else 1)
+                    and (
+                        (e_proj_m >= 10.0 and cur_arch <= 8 and b.round <= 3 and not has_adj_cover)
+                        or (e_proj_m >= 5.0 and cur_arch <= 7 and not has_adj_cover and b.round <= 3)
+                    )
                 )
             )
             urgent_melee = cur_melee == 1 or (cur_melee == 2 and (actor.hp_pct <= 0.68 or sum(1 for e in live_back_threats if b.tile_dist(actor.tile, e.tile) <= 2 and b.zoc_count_at(e.tile, e.side) == 0) >= 1))
@@ -1225,19 +1245,34 @@ class NecroMentorMixin:
                         b.move_actor_along_path(actor, best_t, int(best_ap[best_t]), int(best_fat[best_t]), int(best_steps[best_t]))
                         return True
             elif min_ed <= 2 or min_ed >= 6:
+                use_ev_repos = self.p.get("g65_elite_volley_focus", 0.0) >= 0.5
+                if use_ev_repos and min_ed >= 6:
+                    is_gob_p = actor.goblin_poison_turns > 0 or "effects.goblin_poison" in actor.effects
+                    if actor.tiles_moved_this_turn > 0 or actor.hp_pct < 0.62 or (is_gob_p and actor.hp_pct < 0.84):
+                        return False
+                e_shooters_rep = [e for e in active_enemies if e.is_armed_ranged and b.has_usable_ammo(e) and b.is_visible_to_player(e)] if use_ev_repos else []
+                e_proj_rep = len(e_shooters_rep) * 2.0
                 avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+                max_rep_ap = min(actor.ap, 4) if (use_ev_repos and min_ed >= 6) else actor.ap
                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
-                    actor.tile, actor.side, actor.ap, avail_fat,
+                    actor.tile, actor.side, max_rep_ap, avail_fat,
                     actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
                     b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                 )
                 best_t = -1
                 best_sc = -999.0
+                min_safe_ed = (5 if (e_proj_rep >= 10.0 and b.oath != 1) else 4) if (use_ev_repos and min_ed >= 6 and len(active_enemies) > 2) else 3
                 for t in range(b.n_tiles):
-                    if int(best_ap[t]) > actor.ap or t == actor.tile or b.zoc_count_at(t, 0) > 0:
+                    if int(best_ap[t]) > max_rep_ap or t == actor.tile or b.zoc_count_at(t, 0) > 0:
                         continue
                     ed = min(b.tile_dist(t, e.tile) for e in active_enemies)
-                    if 3 <= ed <= 5:
+                    if min_safe_ed <= ed <= 5:
+                        if use_ev_repos and e_shooters_rep and min_ed >= 6 and (b.oath != 1 or e_proj_rep >= 10.0):
+                            t_arch_d = min(b.tile_dist(t, es.tile) for es in e_shooters_rep)
+                            sniper_r = 8 if e_proj_rep >= 8.0 else 7
+                            if t_arch_d <= sniper_r:
+                                if e_proj_rep >= 10.0 or not self._has_ranged_cover_against(b, t, actor, e_shooters_rep[0].tile):
+                                    continue
                         screen_allies = sum(1 for u in b.actors if u.alive and u.side == 0 and u.uid != actor.uid and b.tile_dist(u.tile, active_enemies[0].tile) < ed)
                         sc = -abs(ed - 4) * 8.0 + min(4, screen_allies) * 4.0 + b.levels[t] * 4.0 - int(best_ap[t])
                         if sc > best_sc:

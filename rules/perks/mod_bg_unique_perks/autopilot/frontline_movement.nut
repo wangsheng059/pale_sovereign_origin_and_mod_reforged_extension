@@ -252,7 +252,8 @@ foreach (_k, _v in {
             local highPriority = (dest.Level > myTile.Level) || (myTile.IsBadTerrain && !dest.IsBadTerrain);
             if (isCaster && !highPriority) continue;
             local destScore = this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role);
-            local gain = destScore - curScore + ::Math.min(2, exp.AdjAllies) * 2.5 - cost.ActionPointsRequired * 0.8;
+            local slotB = (::Time.getRound() <= 2 && dest.Level > myTile.Level && this.FeatureSwitches.OpeningSlotMatch) ? this.openingSlotBiasAt(_actor, dest, _info) : 0.0;
+            local gain = destScore - curScore + slotB * 0.55 + ::Math.min(2, exp.AdjAllies) * 2.5 - cost.ActionPointsRequired * 0.8;
             if (gain > bestGain)
             {
                 bestGain = gain;
@@ -314,6 +315,12 @@ foreach (_k, _v in {
             if (d <= 2 && !this.isCasterRole(bro) && !this.isRangedRole(bro))
                 ++nearAllies2;
         }
+        if (this.FeatureSwitches.FoWParticles && !::BGP.hasShield(_actor))
+        {
+            local fogR = this.fogMeleeExposureAt(_actor, _tile, _info);
+            if (fogR >= 0.40 && adjShieldAllies == 0)
+                threatDist2 += 1;
+        }
         return {
             AdjEnemies = adjEnemies,
             AdjElites = adjElites,
@@ -324,6 +331,95 @@ foreach (_k, _v in {
             AdjShieldAllies = adjShieldAllies,
             NearAllies2 = nearAllies2
         };
+    },
+
+    // Gen 65 (#1): Cohesive shield-first fog advance when 0 enemies are currently visible (`_info.Enemies.len() == 0`).
+    function findFogContactVanguardTile( _behavior, _actor, _info )
+    {
+        if (!this.FeatureSwitches.FoWParticles || _actor == null || _info == null || _actor.getCurrentProperties().IsRooted)
+            return null;
+        if (_info.Enemies.len() > 0 || (!_info.HasUndiscovered && _info.FogDiscovered <= 0))
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        local parts = this.getBeliefParticles(_actor, _info);
+        if (parts.len() == 0)
+            return null;
+        local goalT = parts[0].Tile;
+        if (goalT == null)
+            return null;
+        local curGD = myTile.getDistanceTo(goalT);
+        local isShield = ::BGP.hasShield(_actor);
+        local isRanged = this.isRangedRole(_actor);
+        local isCaster = this.isCasterRole(_actor);
+        if (isCaster)
+            return null;
+
+        local tankMinGD = 99;
+        local hasTank = false;
+        foreach (bro in _info.Brothers)
+        {
+            if (bro.getID() != _actor.getID() && ::BGP.hasShield(bro))
+            {
+                hasTank = true;
+                local d = bro.getTile().getDistanceTo(goalT);
+                if (d < tankMinGD) tankMinGD = d;
+            }
+        }
+        foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+        {
+            if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying() && u.isPlacedOnMap() && ::BGP.Champion.isGuard(u))
+            {
+                hasTank = true;
+                local d = u.getTile().getDistanceTo(goalT);
+                if (d < tankMinGD) tankMinGD = d;
+            }
+        }
+
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        local resAP = 0;
+        if (isShield && curGD <= 5 && ap >= 6 && _actor.getSkills().hasSkill("actives.shieldwall"))
+            resAP = 4;
+        else if (isRanged)
+            resAP = 4;
+        local mvAP = ::Math.min(ap - resAP, 4);
+        if (mvAP < 2)
+            return null;
+
+        local nav = ::Tactical.getNavigator();
+        local st = this.navSettings(_actor, nav);
+        local bestTile = null;
+        local bestSc = -999.0;
+        foreach (dest in this.tilesInRange(myTile, 1, 2))
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID || dest.IsBadTerrain) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            local newGD = dest.getDistanceTo(goalT);
+            if (newGD >= curGD && dest.Level <= myTile.Level) continue;
+            if (!isShield && hasTank && newGD < tankMinGD) continue;
+            if (isRanged && newGD <= 3) continue;
+            if (!nav.findPath(myTile, dest, st, 0)) continue;
+            local c = nav.getCostForPath(_actor, st, mvAP, availFat);
+            if (!c.IsComplete || c.End == null || c.End.ID != dest.ID || c.Tiles > 2 || c.ActionPointsRequired > mvAP) continue;
+            local adjAl = 0;
+            local adjSh = 0;
+            for (local d0 = 0; d0 < 6; ++d0)
+            {
+                if (!dest.hasNextTile(d0)) continue;
+                local nb = dest.getNextTile(d0);
+                if (nb.IsOccupiedByActor && nb.getEntity().isAlliedWith(_actor))
+                {
+                    ++adjAl;
+                    if (::BGP.hasShield(nb.getEntity())) ++adjSh;
+                }
+            }
+            local sc = (curGD - newGD) * 12.0 + dest.Level * 8.0 + ::Math.min(2, adjSh) * 6.0 + ::Math.min(2, adjAl) * 4.0 - c.ActionPointsRequired * 0.8;
+            if (sc > bestSc) { bestSc = sc; bestTile = dest; }
+        }
+        return bestTile;
     },
 
     // Gen 62 (`mentor_pre_summon_step`): R1-R2 safe 1-tile Mentor step toward the Frontline Threat Hotspot BEFORE summoning

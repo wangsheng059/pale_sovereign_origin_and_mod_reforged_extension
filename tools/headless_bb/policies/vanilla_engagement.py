@@ -141,10 +141,16 @@ class VanillaEngagementMixin:
                 c_list = list(top_by_tgt.values())
                 evs_r = [self.eval_22ply_micro_rollout(b, actor, actor.tile, ec, skc, min(2, nsh)) for _, skc, ec, nsh in c_list]
                 mean_ev_r = sum(evs_r) / float(len(evs_r))
+                use_asym_r = actor.side == 0 and getattr(self, "p", {}).get("g65_asym_risk_score", 0.0) >= 0.5
+                tau_r = max(4.0, float(getattr(self, "p", {}).get("g65_asym_tau", 16.0)))
                 best_r_comb = -99999.0
                 for (vc, skc, ec, _), ev_i in zip(c_list, evs_r):
                     ro_delta = ev_i - mean_ev_r
-                    comb_r = vc * (1.0 + max(-0.08, min(0.10, ro_delta * 0.0050)))
+                    if use_asym_r and vc > 0.0:
+                        z_r = math.tanh(ro_delta / tau_r)
+                        comb_r = vc * math.exp(0.16 * max(z_r, 0.0) + 0.40 * min(z_r, 0.0))
+                    else:
+                        comb_r = vc * (1.0 + max(-0.08, min(0.10, ro_delta * 0.0050)))
                     if comb_r > best_r_comb:
                         best_r_comb = comb_r
                         best_pair = (skc, ec)
@@ -345,10 +351,16 @@ class VanillaEngagementMixin:
                 c_list = list(top_by_tgt.values())
                 evs = [self.eval_22ply_micro_rollout(b, actor, actor.tile, ec, skc, min(2, nsw)) for _, skc, ec, nsw in c_list]
                 mean_ev = sum(evs) / float(len(evs))
+                use_asym_s = actor.side == 0 and getattr(self, "p", {}).get("g65_asym_risk_score", 0.0) >= 0.5
+                tau_s = max(4.0, float(getattr(self, "p", {}).get("g65_asym_tau", 16.0)))
                 best_comb_sc = -99999.0
                 for (vc, skc, ec, _), ev_i in zip(c_list, evs):
                     ro_delta = ev_i - mean_ev
-                    comb_sc = vc * (1.0 + max(-0.10, min(0.12, ro_delta * 0.0055)))
+                    if use_asym_s and vc > 0.0:
+                        z_s = math.tanh(ro_delta / tau_s)
+                        comb_sc = vc * math.exp(0.14 * max(z_s, 0.0) + 0.28 * min(z_s, 0.0))
+                    else:
+                        comb_sc = vc * (1.0 + max(-0.10, min(0.12, ro_delta * 0.0055)))
                     if comb_sc > best_comb_sc:
                         best_comb_sc = comb_sc
                         best_single = (skc, ec)
@@ -455,16 +467,25 @@ class VanillaEngagementMixin:
         shoot_ap = 3 if w.is_xbow else 4
         ideal_r = max(3, w.r_max - 1)
 
-        enemies = [e for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING]
+        enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING]
         if not enemies:
-            enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+            enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         if not enemies:
             return False
 
         best_tile = -1
         best_sc = -9999.0
         cur_min_ed = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
+        use_g65_slot_r = (
+            actor.side == 0
+            and b.round <= 2
+            and getattr(self, "p", {}).get("g65_opening_slot_match", 0.0) >= 0.5
+            and hasattr(self, "_opening_slot_bias_at")
+            and any(a.alive and a.side == 0 and "isChief" in a.flags for a in b.actors)
+        )
+        use_g65_fow_r = actor.side == 0 and getattr(self, "p", {}).get("g65_fow_particles", 0.0) >= 0.5 and hasattr(self, "_fog_melee_exposure_at")
         hg_prio = getattr(self, "p", {}).get("ranged_high_ground", 0.0) >= 0.5
+        slot_plan_r = self._get_opening_slot_plan(b) if (use_g65_slot_r and b.round <= 2) else None
         r2_safe = actor.side == 0 and getattr(self, "p", {}).get("g61_ranged_2shot_safe", 0.0) >= 0.5
         cur_lvl = int(b.levels[actor.tile])
         has_shot_here = False
@@ -528,20 +549,27 @@ class VanillaEngagementMixin:
                             elev_hit_b = (10.0 if lvl_diff_te >= 1 else (lvl_diff_te * 10.0)) if hg_prio else 0.0
                             best_shot_here = max(best_shot_here, clean_bonus + (20.0 if can_fire_now else 0.0) + elev_hit_b)
 
-            dist_err = abs(min_ed - ideal_r)
+            eff_ideal_r = (ideal_r + 1) if (use_g65_slot_r and has_elev_adv and w.r_max >= 7) else ideal_r
+            dist_err = abs(min_ed - eff_ideal_r)
             t_lvl = int(b.levels[t])
             if best_shot_here == 0.0 and cur_min_ed > w.r_max:
                 if min_ed >= cur_min_ed:
                     continue
                 # Far outside firing range (e.g. Mirror R1 x=6 vs x=23): reward closing distance toward firing range!
-                sc = (cur_min_ed - min_ed) * 8.5 + t_lvl * (10.0 if hg_prio else 6.0) - ap_c * 1.0
+                sc = (cur_min_ed - min_ed) * 8.5 + t_lvl * 6.0 - ap_c * 1.0
             else:
                 sc = best_shot_here - dist_err * 6.0 + t_lvl * (10.0 if hg_prio else 6.0) - ap_c * 1.2
             if hg_prio:
-                if has_elev_adv:
+                if has_elev_adv and best_shot_here > 0.0:
                     sc += 12.0
-                if t_lvl < cur_lvl and cur_min_ed >= 3:
+                if t_lvl < cur_lvl and 3 <= cur_min_ed <= w.r_max + 1:
                     sc -= (cur_lvl - t_lvl) * 20.0
+            elif use_g65_slot_r and has_elev_adv and best_shot_here > 0.0:
+                sc += 9.0
+            if slot_plan_r is not None and int(b.levels[t]) > cur_lvl:
+                sc += self._opening_slot_bias_at(b, actor, t, slot_plan_r) * 0.65
+            if use_g65_fow_r:
+                sc -= 10.0 * self._fog_melee_exposure_at(b, actor, t)
             if min_ed == 2 and not w.is_throw:
                 sc -= 18.0
             if sc > best_sc:
@@ -570,7 +598,7 @@ class VanillaEngagementMixin:
             # Already in melee ZoC: do not walk out eating free AoOs!
             return False
 
-        enemies = [e for e in b.actors if e.alive and e.side != actor.side]
+        enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         if not enemies:
             return False
 
@@ -781,6 +809,15 @@ class VanillaEngagementMixin:
                         )
                         if dirt_cnt > 0:
                             sc -= min(2, dirt_cnt) * 20.0
+                if (
+                    actor.side == 0
+                    and not actor.has_shield
+                    and not actor.is_summon
+                    and not actor.is_lich
+                    and getattr(self, "p", {}).get("g65_fow_particles", 0.0) >= 0.5
+                    and hasattr(self, "_fog_melee_exposure_at")
+                ):
+                    sc -= 10.0 * self._fog_melee_exposure_at(b, actor, t)
                 if use_rollout_mv:
                     dest_cands.append((sc, t, best_e_here, best_swings_here))
                 if sc > best_dest_sc:
@@ -798,13 +835,64 @@ class VanillaEngagementMixin:
             if len(top4) >= 2:
                 evs_m = [self.eval_22ply_micro_rollout(b, actor, t_c, e_c, pri_sk, min(2, nsw_c)) for _, t_c, e_c, nsw_c in top4]
                 mean_ev_m = sum(evs_m) / float(len(evs_m))
+                use_asym_m = actor.side == 0 and getattr(self, "p", {}).get("g65_asym_risk_score", 0.0) >= 0.5
+                tau_m = max(4.0, float(getattr(self, "p", {}).get("g65_asym_tau", 16.0)))
+                w_pos_m = float(getattr(self, "p", {}).get("g65_asym_move_pos", 4.0))
+                w_neg_m = float(getattr(self, "p", {}).get("g65_asym_move_neg", 10.0))
                 best_ro_tot = -99999.0
-                for (sc_c, t_c, _, _), ev_i in zip(top4, evs_m):
+                best_ev_m = evs_m[0]
+                best_e_m = top4[0][2]
+                for (sc_c, t_c, ec_c, _), ev_i in zip(top4, evs_m):
                     ro_delta = ev_i - mean_ev_m
-                    tot_c = sc_c + max(-8.0, min(8.0, ro_delta * 0.22))
+                    if use_asym_m:
+                        # Signed additive injection on potentially negative movement tile scores (never sign-flipping multiplicative!)
+                        z_m = math.tanh(ro_delta / tau_m)
+                        tot_c = sc_c + w_pos_m * max(z_m, 0.0) + w_neg_m * min(z_m, 0.0)
+                    else:
+                        tot_c = sc_c + max(-8.0, min(8.0, ro_delta * 0.22))
                     if tot_c > best_ro_tot:
                         best_ro_tot = tot_c
                         best_dest = t_c
+                        best_ev_m = ev_i
+                        best_e_m = ec_c
+
+                # Gen 65 (`g65_asym_risk_score`): Core unit `my_zoc == 0` proactive ZoC-entry `Q_stay` safety gate
+                # Strictly ONLY when a non-Idle fallback (`dz == 0` safe flank or Phase-1 `WAIT`) exists!
+                if use_asym_m and best_dest >= 0 and b.zoc_count_at(best_dest, 0) >= 1:
+                    is_core_fragile = (
+                        "isChief" in actor.flags
+                        or actor.is_armed_ranged
+                        or actor.cls in ("standard_bearer", "rf_sergeant", "rf_marshal")
+                        or (
+                            not actor.has_shield
+                            and "undead" not in actor.flags
+                            and (actor.hp_pct < 0.78 or actor.hp_max <= 85 or actor.body_armor <= 115)
+                        )
+                    )
+                    if is_core_fragile and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING"):
+                        can_kill_dest = (
+                            best_e_m is not None
+                            and pri_sk is not None
+                            and b.expected_damage_against(actor, best_e_m, pri_sk)[0] * 1.10 >= best_e_m.hp
+                        )
+                        if not can_kill_dest:
+                            q_stay = self.eval_22ply_micro_rollout(b, actor, actor.tile, None, None, 0)
+                            if best_ev_m < q_stay - 1.20 * tau_m:
+                                safe_alt = next(
+                                    (t_c for (_, t_c, _, _), ev_i in zip(top4, evs_m) if b.zoc_count_at(t_c, 0) == 0 and ev_i >= q_stay - 0.80 * tau_m),
+                                    -1,
+                                )
+                                if safe_alt >= 0:
+                                    b.stats["asym_qstay_vetoes"] += 1
+                                    best_dest = safe_alt
+                                elif (
+                                    best_nsw0 == 0
+                                    and not actor.wait_spent
+                                    and "perk.rf_decisive" not in actor.perks
+                                    and any(b.actors[q].alive and not b.actors[q].is_turn_done and not b.actors[q].wait_spent and q != actor.uid for q in b.turn_queue)
+                                ):
+                                    b.stats["asym_qstay_vetoes"] += 1
+                                    return "WAIT"
 
         if best_dest >= 0:
             best_dest_nsw = next((c[3] for c in dest_cands if c[1] == best_dest), 1 if (pri_sk is not None and actor.ap - int(best_ap[best_dest]) >= pri_sk.ap) else 0)

@@ -41,6 +41,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
 {
     if (_root == null || ::MSU.isNull(_root) || !_root.isAlive() || _candTile == null)
         return 0.0;
+    ++this.Perf.RolloutCalls;
 
     local gamma = this.Rollout.Gamma;
     local actors = {};
@@ -158,36 +159,36 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     foreach (it in unacted) { if (order.len() >= 14) break; order.push(it.ID); }
     foreach (it in nextRound) { if (order.len() >= 14) break; order.push(it.ID); }
 
-    local applySoftHit = function( atk, dfn, expHPRaw, expArmRaw, pHit, nSw, weight )
+    local applySoftHitState = function( atk, dfn, expHPRaw, expArmRaw, pHit, nSw, weight, sHP, sArm, sSurv, sOvw, sUnact )
     {
         if (nSw <= 0 || expHPRaw <= 0.5)
             return 0.0;
         local uidD = dfn.getID();
-        if (!(uidD in surv))
+        if (!(uidD in sSurv))
             return 0.0;
-        local oldSurv = surv[uidD];
+        local oldSurv = sSurv[uidD];
         if (oldSurv <= 0.04)
             return 0.0;
-        if ((uidD in unactedSet) && !atk.isAlliedWith(dfn) && atk.getSkills().hasSkill("perk.overwhelm"))
-            simOvw[uidD] = ::Math.min(7, simOvw[uidD] + nSw);
-        local hpDealt = ::Math.minf(simHP[uidD] + 12.0, pHit * expHPRaw * nSw);
-        local armDealt = ::Math.minf(simArm[uidD], pHit * expArmRaw * nSw);
-        simArm[uidD] = ::Math.maxf(0.0, simArm[uidD] - armDealt);
-        simHP[uidD] -= hpDealt;
+        if ((uidD in sUnact) && !atk.isAlliedWith(dfn) && atk.getSkills().hasSkill("perk.overwhelm"))
+            sOvw[uidD] = ::Math.min(7, sOvw[uidD] + nSw);
+        local hpDealt = ::Math.minf(sHP[uidD] + 12.0, pHit * expHPRaw * nSw);
+        local armDealt = ::Math.minf(sArm[uidD], pHit * expArmRaw * nSw);
+        sArm[uidD] = ::Math.maxf(0.0, sArm[uidD] - armDealt);
+        sHP[uidD] -= hpDealt;
 
         local killThresh = ::Math.maxf(16.0, expHPRaw * 0.85);
         local newSurv = oldSurv;
-        if (simHP[uidD] <= 0.0)
+        if (sHP[uidD] <= 0.0)
             newSurv = ::Math.maxf(0.0, oldSurv * (1.0 - ::Math.minf(0.92, pHit * 1.05)));
-        else if (simHP[uidD] < killThresh)
-            newSurv = oldSurv * (1.0 - ::Math.minf(0.85, pHit * (1.0 - simHP[uidD] / killThresh)));
-        surv[uidD] = newSurv;
+        else if (sHP[uidD] < killThresh)
+            newSurv = oldSurv * (1.0 - ::Math.minf(0.85, pHit * (1.0 - sHP[uidD] / killThresh)));
+        sSurv[uidD] = newSurv;
 
         local deltaKill = ::Math.maxf(0.0, oldSurv - newSurv);
         local dfnAlly = dfn.isAlliedWith(_root);
         local cb = (!dfnAlly && dfn.ClassName != "ghost" && dfn.ClassName != "rf_banshee") ? corpseBonus : 0.0;
         local evStep = (hpDealt * 0.55 + armDealt * 0.14 + deltaKill * (26.0 + cb)) * valW[uidD];
-        if (dfnAlly && simHP[uidD] <= dfn.getHitpointsMax() * 0.25)
+        if (dfnAlly && sHP[uidD] <= dfn.getHitpointsMax() * 0.25)
         {
             local isDisp = (dfn.getFaction() == ::Const.Faction.PlayerAnimals && !::BGP.Champion.isGuard(dfn));
             local isEtGuard = (::BGP.Champion.isGuard(dfn) && isEternalChampRoute);
@@ -201,128 +202,247 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     if (_candTarget != null && !::MSU.isNull(_candTarget) && (_candTarget.getID() in surv) && _candSkill != null && _nRootSwings > 0)
     {
         local ed0 = this.computeSkillExpectedDamage(_root, _candSkill, _candTarget, _candTile);
-        applySoftHit(_root, _candTarget, ed0.OnHitRawHP, ed0.OnHitArm, ed0.HitF, _nRootSwings, 0.0);
+        applySoftHitState(_root, _candTarget, ed0.OnHitRawHP, ed0.OnHitArm, ed0.HitF, _nRootSwings, 0.0, simHP, simArm, surv, simOvw, unactedSet);
     }
 
-    // Steps 1..N: Discounted greedy continuation (`gamma = 0.52`, cutoff `disc < 0.002`)
-    local netEV = 0.0;
-    local disc = 1.0;
-    foreach (uidU in order)
+    local fowAmbushEV = 0.0;
+    if (this.FeatureSwitches.FoWLocalRollout && this.FeatureSwitches.FoWParticles)
     {
-        disc *= gamma;
-        if (disc < 0.002)
-            break;
-        local su = surv[uidU];
-        if (su <= 0.05)
-            continue;
-        local u = actors[uidU];
-        local tu = simTile[uidU];
-        local uSk = this.primaryRolloutSkill(u);
-        local mhU = u.getMainhandItem();
-        local atkAP = uSk != null ? ::Math.max(1, uSk.getActionPointCost()) : ((mhU != null && mhU.isItemType(::Const.Items.ItemType.TwoHanded)) ? 6 : 4);
-        local isRng = u.isArmedWithRangedWeapon() && mhU != null;
-        local uNetted = simNet[uidU];
-        local reachU = 1;
-        local maxDU = 2;
-        if (isRng)
+        local stateF = this.battleState();
+        if (stateF.BeliefParticles != null)
         {
-            local inZocU = false;
-            foreach (vid in liveIDs)
+            foreach (fp in stateF.BeliefParticles)
             {
-                if (surv[vid] <= 0.20) continue;
-                local vu = actors[vid];
-                if (!vu.isAlliedWith(u) && !vu.isArmedWithRangedWeapon() && tu.getDistanceTo(simTile[vid]) == 1)
+                if (fp.IsRanged || fp.Weight < 0.45) continue;
+                local dFP = _candTile.getDistanceTo(fp.Tile);
+                if (dFP <= fp.Reach + 1)
                 {
-                    inZocU = true;
-                    break;
-                }
-            }
-            if (inZocU)
-            {
-                if (uidU in unactedSet) delete unactedSet[uidU];
-                simOvw[uidU] = 0;
-                simDist[uidU] = false;
-                continue;
-            }
-            reachU = uSk != null ? uSk.getMaxRange() : 6;
-            maxDU = reachU + (uNetted ? 0 : 1);
-        }
-        else
-        {
-            reachU = uSk != null ? uSk.getMaxRange() : ::Math.max(1, u.getIdealRange());
-            local stepB = uNetted ? 0 : ::Math.max(0, (::Math.min(9, u.getActionPointsMax()) - atkAP) / 2);
-            maxDU = reachU + ::Math.min(3, stepB);
-        }
-
-        local bestV = null;
-        local bestVSc = -9999.0;
-        local bestDUV = 99;
-        foreach (vid in liveIDs)
-        {
-            if (surv[vid] <= 0.06) continue;
-            local v = actors[vid];
-            if (v.isAlliedWith(u)) continue;
-            local dUV = tu.getDistanceTo(simTile[vid]);
-            if (dUV > maxDU || (isRng && dUV < 2)) continue;
-            local hpRatio = simHP[vid] <= 38.0 ? 1.35 : (simHP[vid] <= v.getHitpointsMax() * 0.55 ? 1.15 : 1.0);
-            local netMult = simNet[vid] ? ((vid in unactedSet) ? 1.30 : 1.16) : 1.0;
-            local scV = valW[vid] * hpRatio * netMult - ::Math.max(0, dUV - reachU) * 0.22 - simMDef[vid] * 0.008;
-            if (scV > bestVSc)
-            {
-                bestVSc = scV;
-                bestV = v;
-                bestDUV = dUV;
-            }
-        }
-
-        if (bestV == null && uNetted)
-        {
-            // Netted melee unit with 0 targets in reach spends its turn breaking free instead of swinging!
-            simNet[uidU] = false;
-        }
-        else if (bestV != null)
-        {
-            local vid = bestV.getID();
-            local tv = simTile[vid];
-            if (!isRng && bestDUV > reachU)
-            {
-                for (local dn = 0; dn < 6; ++dn)
-                {
-                    if (!tv.hasNextTile(dn)) continue;
-                    local nbV = tv.getNextTile(dn);
-                    if (nbV.IsEmpty && tu.getDistanceTo(nbV) <= (maxDU - reachU + 1))
+                    local scrFP = false;
+                    for (local dn = 0; dn < 6; ++dn)
                     {
-                        simTile[uidU] = nbV;
+                        if (!_candTile.hasNextTile(dn)) continue;
+                        local nbF = _candTile.getNextTile(dn);
+                        if (nbF.IsOccupiedByActor)
+                        {
+                            local occF = nbF.getEntity();
+                            if (occF != null && occF.getID() != rootID && occF.isAlive() && occF.isAlliedWith(_root)
+                                && (::BGP.hasShield(occF) || occF.getFaction() == ::Const.Faction.PlayerAnimals)
+                                && nbF.getDistanceTo(fp.Tile) <= dFP)
+                            {
+                                scrFP = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!scrFP)
+                    {
+                        local phFP = ::Math.maxf(0.05, ::Math.minf(0.85, (62.0 - simMDef[rootID]) * 0.01));
+                        local ehpFP = 22.0 * fp.Threat;
+                        local earmFP = ::Math.minf(simArm[rootID], 30.0 * fp.Threat);
+                        fowAmbushEV -= (phFP * ehpFP * 0.55 + phFP * earmFP * 0.14) * valW[rootID] * gamma * fp.Weight * 0.65;
                         break;
                     }
                 }
             }
-            local ehpU = 18.0;
-            local earmU = 25.0;
-            local phU = 0.55;
-            if (uSk != null)
-            {
-                try {
-                    local edU = this.computeSkillExpectedDamage(u, uSk, bestV, simTile[uidU]);
-                    ehpU = edU.OnHitRawHP;
-                    earmU = edU.OnHitArm;
-                    phU = edU.HitF;
-                } catch (e) {}
-            }
-            if (simOvw[uidU] > 0)
-                phU = ::Math.maxf(0.05, phU * ::Math.maxf(0.30, 1.0 - 0.10 * simOvw[uidU]));
-            if (simDist[uidU])
-            {
-                ehpU *= 0.65;
-                earmU *= 0.65;
-            }
-            local nswU = (bestDUV <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
-            netEV += applySoftHit(u, bestV, ehpU, earmU, phU, nswU, su * disc);
         }
-        if (uidU in unactedSet) delete unactedSet[uidU];
-        simOvw[uidU] = 0;
-        simDist[uidU] = false;
     }
+
+    local selfRef = this;
+    local allowDual = this.FeatureSwitches.DualTargetRollout && !this.isStepOverBudget65(_root);
+
+    local runContinuation = null;
+    runContinuation = function( startIdx, initDisc, sTile, sHP, sArm, sMDef, sSurv, sOvw, sDist, sNet, sUnact, canSplitEnemy, forcedFirstV, forcedFirstD )
+    {
+        local evAcc = 0.0;
+        local disc = initDisc;
+        local splitChecked = !canSplitEnemy;
+        for (local ordI = startIdx; ordI < order.len(); ++ordI)
+        {
+            local uidU = order[ordI];
+            if (forcedFirstV == null || ordI > startIdx)
+                disc *= gamma;
+            if (disc < 0.002)
+                break;
+            local su = sSurv[uidU];
+            if (su <= 0.05)
+                continue;
+            local u = actors[uidU];
+            local tu = sTile[uidU];
+            local uSk = selfRef.primaryRolloutSkill(u);
+            local mhU = u.getMainhandItem();
+            local atkAP = uSk != null ? ::Math.max(1, uSk.getActionPointCost()) : ((mhU != null && mhU.isItemType(::Const.Items.ItemType.TwoHanded)) ? 6 : 4);
+            local isRng = u.isArmedWithRangedWeapon() && mhU != null;
+            local uNetted = sNet[uidU];
+            local reachU = 1;
+            local maxDU = 2;
+            if (isRng)
+            {
+                local inZocU = false;
+                foreach (vid in liveIDs)
+                {
+                    if (sSurv[vid] <= 0.20) continue;
+                    local vu = actors[vid];
+                    if (!vu.isAlliedWith(u) && !vu.isArmedWithRangedWeapon() && tu.getDistanceTo(sTile[vid]) == 1)
+                    {
+                        inZocU = true;
+                        break;
+                    }
+                }
+                if (inZocU)
+                {
+                    if (uidU in sUnact) delete sUnact[uidU];
+                    sOvw[uidU] = 0;
+                    sDist[uidU] = false;
+                    continue;
+                }
+                reachU = uSk != null ? uSk.getMaxRange() : 6;
+                maxDU = reachU + (uNetted ? 0 : 1);
+            }
+            else
+            {
+                reachU = uSk != null ? uSk.getMaxRange() : ::Math.max(1, u.getIdealRange());
+                local stepB = uNetted ? 0 : ::Math.max(0, (::Math.min(9, u.getActionPointsMax()) - atkAP) / 2);
+                maxDU = reachU + ::Math.min(3, stepB);
+            }
+
+            local bestV = null;
+            local bestDUV = 99;
+            local dualW1 = 1.0;
+            if (forcedFirstV != null && ordI == startIdx)
+            {
+                bestV = forcedFirstV;
+                bestDUV = forcedFirstD;
+            }
+            else
+            {
+                local bestVSc = -9999.0;
+                local secV = null;
+                local secVSc = -9999.0;
+                local secDUV = 99;
+                local isEnemyTurn = !u.isAlliedWith(_root);
+                local isLocalFoe = isEnemyTurn && (tu.getDistanceTo(_candTile) <= maxDU + 1 || (_candTarget != null && !::MSU.isNull(_candTarget) && u.getID() == _candTarget.getID()));
+                local wantSplit = !splitChecked && isLocalFoe;
+                if (isLocalFoe) splitChecked = true;
+
+                foreach (vid in liveIDs)
+                {
+                    if (sSurv[vid] <= 0.06) continue;
+                    local v = actors[vid];
+                    if (v.isAlliedWith(u)) continue;
+                    local dUV = tu.getDistanceTo(sTile[vid]);
+                    if (dUV > maxDU || (isRng && dUV < 2)) continue;
+                    local hpRatio = sHP[vid] <= 38.0 ? 1.35 : (sHP[vid] <= v.getHitpointsMax() * 0.55 ? 1.15 : 1.0);
+                    local netMult = sNet[vid] ? ((vid in sUnact) ? 1.30 : 1.16) : 1.0;
+                    local scV = valW[vid] * hpRatio * netMult - ::Math.max(0, dUV - reachU) * 0.22 - sMDef[vid] * 0.008;
+                    if (scV > bestVSc)
+                    {
+                        if (wantSplit && bestV != null) { secV = bestV; secVSc = bestVSc; secDUV = bestDUV; }
+                        bestVSc = scV;
+                        bestV = v;
+                        bestDUV = dUV;
+                    }
+                    else if (wantSplit && scV > secVSc)
+                    {
+                        secVSc = scV;
+                        secV = v;
+                        secDUV = dUV;
+                    }
+                }
+
+                if (wantSplit && bestV != null && secV != null && bestVSc > 0.05 && secVSc >= bestVSc * 0.80
+                    && (bestV.getID() == rootID || secV.getID() == rootID || (_candTarget != null && !::MSU.isNull(_candTarget) && u.getID() == _candTarget.getID()))
+                    && !selfRef.isStepOverBudget65(_root))
+                {
+                    local highRisk = false;
+                    local tDual0 = ::Time.getExactTime();
+                    local uMSk = 65.0;
+                    try { uMSk = (isRng ? u.getCurrentProperties().getRangedSkill() : u.getCurrentProperties().getMeleeSkill()).tofloat(); } catch (eMS) {}
+                    local baseRawHP = 22.0 * valW[uidU];
+                    foreach (pairV in [{ V = bestV, D = bestDUV }, { V = secV, D = secDUV }])
+                    {
+                        local cv = pairV.V;
+                        local cvID = cv.getID();
+                        if (selfRef.isCasterRole(cv) || selfRef.isRangedRole(cv)) { highRisk = true; break; }
+                        local phEst = ::Math.maxf(0.05, ::Math.minf(0.95, (uMSk - sMDef[cvID]) * 0.01));
+                        local nswC = (pairV.D <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
+                        if (phEst * baseRawHP * nswC > ::Math.maxf(12.0, sHP[cvID] * 0.35))
+                        {
+                            highRisk = true;
+                            break;
+                        }
+                    }
+                    if (highRisk)
+                    {
+                        ++selfRef.Perf.DualTriggers;
+                        local s1 = ::Math.maxf(0.05, bestVSc);
+                        local s2 = ::Math.maxf(0.05, secVSc);
+                        dualW1 = s1 / (s1 + s2);
+                        local dualW2 = 1.0 - dualW1;
+                        local secID = secV.getID();
+                        local ph2 = ::Math.maxf(0.05, ::Math.minf(0.95, (uMSk - sMDef[secID]) * 0.01));
+                        if (sOvw[uidU] > 0)
+                            ph2 = ::Math.maxf(0.05, ph2 * ::Math.maxf(0.30, 1.0 - 0.10 * sOvw[uidU]));
+                        local dmgMult2 = sDist[uidU] ? 0.65 : 1.0;
+                        local ehp2 = baseRawHP * dmgMult2 * dualW2;
+                        local earm2 = 28.0 * valW[uidU] * dmgMult2 * dualW2;
+                        local nsw2 = (secDUV <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
+                        evAcc += applySoftHitState(u, secV, ehp2, earm2, ph2, nsw2, su * disc, sHP, sArm, sSurv, sOvw, sUnact);
+                    }
+                    selfRef.addStepNetElapsed(_root, tDual0, false);
+                }
+            }
+
+            if (bestV == null && uNetted)
+            {
+                sNet[uidU] = false;
+            }
+            else if (bestV != null)
+            {
+                local vid = bestV.getID();
+                local tv = sTile[vid];
+                if (!isRng && bestDUV > reachU)
+                {
+                    for (local dn = 0; dn < 6; ++dn)
+                    {
+                        if (!tv.hasNextTile(dn)) continue;
+                        local nbV = tv.getNextTile(dn);
+                        if (nbV.IsEmpty && tu.getDistanceTo(nbV) <= (maxDU - reachU + 1))
+                        {
+                            sTile[uidU] = nbV;
+                            break;
+                        }
+                    }
+                }
+                local ehpU = 18.0;
+                local earmU = 25.0;
+                local phU = 0.55;
+                if (uSk != null)
+                {
+                    try {
+                        local edU = selfRef.computeSkillExpectedDamage(u, uSk, bestV, sTile[uidU]);
+                        ehpU = edU.OnHitRawHP;
+                        earmU = edU.OnHitArm;
+                        phU = edU.HitF;
+                    } catch (e) {}
+                }
+                if (sOvw[uidU] > 0)
+                    phU = ::Math.maxf(0.05, phU * ::Math.maxf(0.30, 1.0 - 0.10 * sOvw[uidU]));
+                if (sDist[uidU])
+                {
+                    ehpU *= 0.65;
+                    earmU *= 0.65;
+                }
+                local nswU = (bestDUV <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
+                evAcc += applySoftHitState(u, bestV, ehpU * dualW1, earmU * dualW1, phU, nswU, su * disc, sHP, sArm, sSurv, sOvw, sUnact);
+            }
+            if (uidU in sUnact) delete sUnact[uidU];
+            sOvw[uidU] = 0;
+            sDist[uidU] = false;
+        }
+        return evAcc;
+    };
+
+    local netEV = fowAmbushEV + runContinuation(0, 1.0, simTile, simHP, simArm, simMDef, surv, simOvw, simDist, simNet, unactedSet, allowDual, null, 99);
     return netEV;
 };
 
@@ -450,10 +570,11 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
             if (cands.len() < 2)
                 return done;
             cands.sort(@(a, b) b.TV <=> a.TV);
+            local maxK = F.isStepOverBudget65(_entity) ? 2 : 3;
             local top3 = [];
             foreach (c in cands)
             {
-                if (top3.len() >= 3) break;
+                if (top3.len() >= maxK) break;
                 if (c.TV >= cands[0].TV * 0.85)
                     top3.push(c);
             }
@@ -495,12 +616,23 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
                 sumEV += ev;
             }
             local meanEV = sumEV / top3.len().tofloat();
+            local useAsym = F.FeatureSwitches.AsymRiskScore;
+            local tauA = ::Math.maxf(4.0, F.FeatureSwitches.AsymTau);
             local bestTile = top3[0].Tile;
             local bestTot = -99999.0;
             for (local i = 0; i < top3.len(); ++i)
             {
                 local roDelta = evs[i] - meanEV;
-                local tot = top3[i].TV * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, roDelta * 0.0055)));
+                local tot = top3[i].TV;
+                if (useAsym && top3[i].TV > 0.0)
+                {
+                    local zA = F.tanhApprox(roDelta / tauA);
+                    tot = top3[i].TV * ::Math.exp(0.14 * ::Math.maxf(zA, 0.0) + 0.28 * ::Math.minf(zA, 0.0));
+                }
+                else
+                {
+                    tot = top3[i].TV * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, roDelta * 0.0055)));
+                }
                 if (tot > bestTot)
                 {
                     bestTot = tot;

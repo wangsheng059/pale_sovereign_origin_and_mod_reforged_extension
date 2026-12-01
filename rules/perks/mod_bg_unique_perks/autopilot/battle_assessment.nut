@@ -42,6 +42,13 @@ foreach (_k, _v in {
         if (isRanged) thr *= 1.24;
         local fs = _foe.getSkills();
         if (fs.hasSkill("perk.berserk") || fs.hasSkill("perk.killing_frenzy")) thr *= 1.14;
+        if (this.FeatureSwitches.EliteVolleyFocus)
+        {
+            if (fs.hasSkill("actives.fire_handgonne")) thr *= 1.38;
+            else if (fs.hasSkill("actives.throw_daze_bomb") || fs.hasSkill("actives.throw_fire_bomb")) thr *= 1.28;
+            else if (fs.hasSkill("actives.root") || fs.hasSkill("actives.insect_swarm")
+                || fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma")) thr *= 1.25;
+        }
         if (fs.hasSkill("effects.shieldwall") && ::BGP.hasShield(_foe)) thr *= 0.58;
         return ::Math.maxf(0.35, ::Math.minf(2.40, thr));
     },
@@ -150,12 +157,15 @@ foreach (_k, _v in {
         try { if ("isLoaded" in _weapon) loaded = _weapon.isLoaded(); } catch (e) {}
         if (loaded)
             return true;
-        local isBow = false, isCrossbow = false, isFirearm = false;
+        local isBow = false, isCrossbow = false, isFirearm = false, isMusical = false;
         try {
             isBow = _weapon.isWeaponType(::Const.Items.WeaponType.Bow);
             isCrossbow = _weapon.isWeaponType(::Const.Items.WeaponType.Crossbow);
             isFirearm = _weapon.isWeaponType(::Const.Items.WeaponType.Firearm);
+            isMusical = _weapon.isWeaponType(::Const.Items.WeaponType.Musical);
         } catch (e) {}
+        if (isMusical)
+            return false;
         // Slings / staves that do not consume ammo quivers have infinite ammo.
         if (!isBow && !isCrossbow && !isFirearm)
             return true;
@@ -586,6 +596,7 @@ foreach (_k, _v in {
             isCaster = true;
 
         local isCommandSupport = skills.hasSkill("actives.rally_the_troops") || skills.hasSkill("actives.barbarian_drum")
+            || skills.hasSkill("actives.drums_of_war")
             || skills.hasSkill("actives.warcry") || skills.hasSkill("actives.rf_command")
             || skills.hasSkill("actives.rf_hold_steady") || skills.hasSkill("perk.captain")
             || skills.hasSkill("perk.rf_inspiring_presence") || skills.hasSkill("effects.rf_faction_banner");
@@ -681,7 +692,7 @@ foreach (_k, _v in {
                 continue;
             foreach (e in list)
             {
-                if (::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable())
+                if (::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable() || e.isNonCombatant())
                     continue;
                 if (e.isHiddenToPlayer() || !e.getTile().IsVisibleForPlayer)
                     continue;
@@ -698,7 +709,7 @@ foreach (_k, _v in {
             foreach (entry in _agent.getKnownOpponents())
             {
                 local e = entry.Actor;
-                if (::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable())
+                if (::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable() || e.isNonCombatant())
                     continue;
                 if (e.isAlliedWith(_actor) || e.isHiddenToPlayer() || !e.getTile().IsVisibleForPlayer)
                     continue;
@@ -761,7 +772,7 @@ foreach (_k, _v in {
             }
             foreach (e in list)
             {
-                if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable())
+                if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable() || e.isNonCombatant())
                     continue;
                 local eid = e.getID();
                 local disc = (eid in visSet) || (eid in state.ObsEnemies);
@@ -1198,6 +1209,7 @@ foreach (_k, _v in {
             DiscoveredAlive = pub.DiscoveredAlive,
             FogDiscovered = pub.FogDiscovered,
             HasUndiscovered = pub.HasUndiscovered,
+            HeavyFogUnknown = heavyFogUnknown,
             ObsEnemies = pub.ObsEnemies,
             EnemyCollapseRatio = enemyCollapseRatio,
             AllyFragileMorale = allyFragileMorale,
@@ -1949,5 +1961,193 @@ foreach (_k, _v in {
             }
         }
         return false;
+    },
+
+    // Gen 65: Predict whether enemy AI will actively charge into our firing zone on Round 1 (Undead, Orcs, Barbarians, or outgunned camps).
+    function enemyWillChargeR1( _info )
+    {
+        if (_info == null || (("HeavyFogUnknown" in _info) && _info.HeavyFogUnknown) || _info.EnemyMiasmaPriests > 0)
+            return false;
+        local hasUndisc = ("HasUndiscovered" in _info) && _info.HasUndiscovered;
+        if (_info.EnemyChargers >= 2 || (_info.NoEnemyRanged && !hasUndisc))
+            return true;
+        if (hasUndisc)
+            return false;
+        return _info.RangedAdvantage && _info.PlayerProjectileRanged > _info.EnemyProjectileRanged + 2.5 && _info.EnemyProjectileRanged <= 4.0;
+    },
+
+    // Gen 65 (#1): Generate 1..3 cached public-info belief particles from `ObsEnemies` + `HasUndiscovered` fog/bush frontier.
+    function getBeliefParticles( _actor, _info )
+    {
+        if (!this.FeatureSwitches.FoWParticles || _actor == null || _info == null)
+            return [];
+        if (!_info.HasUndiscovered && _info.FogDiscovered <= 0)
+            return [];
+        local state = this.battleState();
+        local rnd = ::Time.getRound();
+        local bKey = rnd + ":" + _info.Enemies.len() + ":" + _info.DiscoveredAlive + ":" + (_info.HasUndiscovered ? 1 : 0) + ":" + _info.Brothers.len();
+        if (state.BeliefCacheKey == bKey && state.BeliefParticles != null)
+            return state.BeliefParticles;
+
+        local t0 = ::Time.getExactTime();
+        local visSet = {};
+        foreach (ve in _info.Enemies) visSet[ve.getID()] <- true;
+        local allies = [];
+        foreach (fac in [::Const.Faction.Player, ::Const.Faction.PlayerAnimals])
+        {
+            foreach (a in ::Tactical.Entities.getInstancesOfFaction(fac))
+            {
+                if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap())
+                    allies.push(a);
+            }
+        }
+        if (allies.len() == 0)
+            return [];
+
+        local isFogOrStealth = function( _t ) {
+            if (_t == null || !_t.IsEmpty) return false;
+            if (_t.IsHidingEntity)
+            {
+                foreach (al in allies)
+                    if (al.getTile().getDistanceTo(_t) <= 1) return false;
+                return true;
+            }
+            return !_t.IsVisibleForPlayer;
+        };
+
+        local particles = [];
+        foreach (oid, rec in _info.ObsEnemies)
+        {
+            if (oid in visSet) continue;
+            local lst = null;
+            try { lst = ::Tactical.getTileSquare(rec.LastSeenX, rec.LastSeenY); } catch (e) { lst = null; }
+            if (lst == null) continue;
+            local dt = ::Math.max(1, rnd - rec.LastSeenRound);
+            local rad = ::Math.min(5, dt * 2);
+            local bestFT = null;
+            local bestAD = 999;
+            local cleared = ("ClearedLastTile" in rec) && rec.ClearedLastTile;
+            if (!cleared && isFogOrStealth(lst))
+            {
+                bestFT = lst;
+            }
+            else
+            {
+                foreach (ft in this.tilesInRange(lst, 1, rad))
+                {
+                    if (!isFogOrStealth(ft)) continue;
+                    local dAl = 999;
+                    foreach (al in allies)
+                    {
+                        local da = al.getTile().getDistanceTo(ft);
+                        if (da < dAl) dAl = da;
+                    }
+                    if (dAl < bestAD) { bestAD = dAl; bestFT = ft; }
+                }
+            }
+            if (bestFT != null)
+            {
+                local wP = ::Math.minf(0.72, 0.72 * ::Math.pow(0.82, dt - 1)) * (cleared ? 0.65 : 1.0);
+                if (wP >= 0.22)
+                {
+                    local thrP = rec.Has2H ? 1.30 : (rec.HasShield ? 0.85 : 1.05);
+                    particles.push({ Tile = bestFT, Weight = wP, IsRanged = rec.IsRanged, Reach = rec.IdealRange, Threat = thrP, FromObs = true });
+                }
+            }
+        }
+
+        if (_info.HasUndiscovered && particles.len() < 3)
+        {
+            local mapSz = ::Tactical.getMapSize();
+            local sumX = 0.0, sumY = 0.0;
+            foreach (al in allies)
+            {
+                local sc = al.getTile().SquareCoords;
+                sumX += sc.X;
+                sumY += sc.Y;
+            }
+            local avgX = sumX / allies.len().tofloat();
+            local avgY = sumY / allies.len().tofloat();
+            local enemyEast = avgX < (mapSz.X - 1) * 0.5;
+            local fCands = [];
+            local seenF = {};
+            local probeAllies = [allies[0]];
+            if (allies.len() >= 3) probeAllies.push(allies[allies.len() - 1]);
+            foreach (al in probeAllies)
+            {
+                foreach (ft in this.tilesInRange(al.getTile(), 2, 5))
+                {
+                    if (ft.ID in seenF) continue;
+                    seenF[ft.ID] <- true;
+                    if (!isFogOrStealth(ft)) continue;
+                    local fx = ft.SquareCoords.X;
+                    if (enemyEast && fx < avgX + 1.0) continue;
+                    if (!enemyEast && fx > avgX - 1.0) continue;
+                    local minAD = 99;
+                    foreach (al2 in allies)
+                    {
+                        local d2 = al2.getTile().getDistanceTo(ft);
+                        if (d2 < minAD) minAD = d2;
+                    }
+                    if (minAD < 2 || minAD > 5) continue;
+                    local yErr = ::Math.abs(ft.SquareCoords.Y - avgY);
+                    local fSc = -minAD * 3.0 - yErr * 0.8 + (ft.IsHidingEntity ? 3.5 : 0.0);
+                    fCands.push({ Tile = ft, Sc = fSc });
+                }
+            }
+            fCands.sort(@(a, b) b.Sc <=> a.Sc);
+            local baseFW = (rnd <= 2 && _info.Enemies.len() <= 3) ? 0.50 : 0.38;
+            foreach (fc in fCands)
+            {
+                if (particles.len() >= 3) break;
+                local tooClose = false;
+                foreach (ep in particles)
+                    if (fc.Tile.getDistanceTo(ep.Tile) < 4) { tooClose = true; break; }
+                if (tooClose) continue;
+                local effFW = fc.Tile.IsHidingEntity ? baseFW : (baseFW * 0.75);
+                particles.push({ Tile = fc.Tile, Weight = effFW, IsRanged = false, Reach = 1, Threat = 1.05, FromObs = false });
+            }
+        }
+
+        particles.sort(@(a, b) (b.Weight * b.Threat) <=> (a.Weight * a.Threat));
+        if (particles.len() > 3) particles.resize(3);
+        state.BeliefCacheKey = bKey;
+        state.BeliefParticles = particles;
+        this.addStepNetElapsed(_actor, t0, false);
+        return particles;
+    },
+
+    function fogMeleeExposureAt( _actor, _tile, _info )
+    {
+        if (!this.FeatureSwitches.FoWParticles || _tile == null)
+            return 0.0;
+        local parts = this.getBeliefParticles(_actor, _info);
+        if (parts.len() == 0)
+            return 0.0;
+        local risk = 0.0;
+        foreach (p in parts)
+        {
+            if (p.IsRanged) continue;
+            local d = _tile.getDistanceTo(p.Tile);
+            if (d > p.Reach + 1) continue;
+            local screened = false;
+            for (local dn = 0; dn < 6; ++dn)
+            {
+                if (!_tile.hasNextTile(dn)) continue;
+                local nb = _tile.getNextTile(dn);
+                if (!nb.IsOccupiedByActor) continue;
+                local occ = nb.getEntity();
+                if (occ != null && occ.getID() != _actor.getID() && occ.isAlive() && occ.isAlliedWith(_actor)
+                    && (::BGP.hasShield(occ) || occ.getFaction() == ::Const.Faction.PlayerAnimals)
+                    && nb.getDistanceTo(p.Tile) <= d)
+                {
+                    screened = true;
+                    break;
+                }
+            }
+            if (screened) continue;
+            risk += p.Weight * p.Threat * (d <= p.Reach ? 1.0 : 0.55);
+        }
+        return risk;
     }
 }) F[_k] <- _v;

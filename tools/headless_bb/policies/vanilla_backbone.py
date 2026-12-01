@@ -45,7 +45,7 @@ class VanillaBackboneMixin:
         sk: Optional[SkillState] = None,
         from_tile: Optional[int] = None,
     ) -> float:
-        if not target.alive:
+        if not target.alive or target.is_non_combatant:
             return -9999.0
 
         use_sk = sk
@@ -201,8 +201,19 @@ class VanillaBackboneMixin:
                 actor.effects.discard("effects.rooted")
             return True
 
-        # 2. SwitchToMelee when armed with ranged weapon & stuck in enemy ZoC (or out of ammo)
-        if actor.is_armed_ranged and (my_zoc > 0 or not b.has_usable_ammo(actor)):
+        # 2. SwitchToMelee when armed with ranged weapon & stuck in enemy ZoC (or out of ammo), OR Musical drummer with <=2 combat allies / in ZoC!
+        holding_drum = actor.main is not None and "Musical" in actor.main.wep_types
+        if holding_drum:
+            combat_allies = sum(
+                1 for u in b.actors
+                if u.alive and not u.is_non_combatant and u.side == actor.side and u.uid != actor.uid and u.morale != MORALE_FLEEING
+                and not ("Musical" in (u.main.wep_types if u.main is not None else ()))
+            )
+            if my_zoc > 0 or combat_allies <= 2:
+                melee_idx = self._find_bag_melee_idx(actor)
+                if melee_idx >= 0 and b.swap_bag_weapon(actor, melee_idx):
+                    return True
+        elif actor.is_armed_ranged and (my_zoc > 0 or not b.has_usable_ammo(actor)):
             # Exception: if Footwork is available and affordable, Vanilla ranged agent prefers Disengage first!
             if my_zoc > 0 and self._try_disengage(b, actor):
                 return True
@@ -309,7 +320,12 @@ class VanillaBackboneMixin:
             return True
 
         # 10. Movement (`EngageRanged` or `EngageMelee` / `Protect`)
-        if not actor.is_rooted and "actives.drums_of_war" not in actor.skills and "actives.barbarian_drum" not in actor.skills and actor.cls != "mortar":
+        still_drumming_v = (
+            ("actives.drums_of_war" in actor.skills or "actives.barbarian_drum" in actor.skills)
+            and actor.main is not None
+            and "Musical" in actor.main.wep_types
+        )
+        if not actor.is_rooted and not still_drumming_v and not actor.is_non_combatant:
             if actor.is_armed_ranged:
                 if my_zoc > 0:
                     if self._try_disengage(b, actor):
@@ -945,9 +961,9 @@ class VanillaBackboneMixin:
         if not foes:
             return False
 
-        # 6. Barbarian Drummer `actives.drums_of_war` (`Barbarian16`: -10 Fatigue to living allies when out of ZoC)
+        # 6. Barbarian Drummer `actives.drums_of_war` (`Barbarian16`: -10 Fatigue to living allies when out of ZoC & holding Musical drum)
         drum_sk = actor.skills.get("actives.drums_of_war") or actor.skills.get("actives.barbarian_drum")
-        if drum_sk is not None and my_zoc == 0 and b.round >= 2:
+        if drum_sk is not None and actor.main is not None and "Musical" in actor.main.wep_types and my_zoc == 0 and b.round >= 2:
             ok, _, _ = self._can_afford(b, actor, drum_sk)
             if ok:
                 fat_allies = [
@@ -1038,11 +1054,13 @@ class VanillaBackboneMixin:
                                     b._apply_direct_spell_hp(actor, f2, b.rng.randint(8, 15))
                         return True
 
-        # 9. Southern Mortar (`actives.fire_mortar`, `Southern18`: fires every other round when an Engineer is nearby)
+        # 9. Southern Mortar (`actives.fire_mortar`, `Southern18`: fires every other round ONLY when a living unengaged Engineer is adjacent!)
         mor_sk = actor.skills.get("actives.fire_mortar")
         if mor_sk is not None and b.round >= 2 and (b.round % 2 == 0):
             has_eng = any(
-                u.alive and u.side == actor.side and ("engineer" in u.cls or u.uid == actor.uid) and b.tile_dist(actor.tile, u.tile) <= 2
+                u.alive and u.side == actor.side and "engineer" in u.cls and u.uid != actor.uid
+                and not u.is_stunned and u.morale != MORALE_FLEEING
+                and b.tile_dist(actor.tile, u.tile) <= 1 and b.zoc_count_at(u.tile, u.side) == 0
                 for u in b.actors
             )
             ok, _, _ = self._can_afford(b, actor, mor_sk)

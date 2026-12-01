@@ -450,6 +450,18 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_bow", function(q) {
     q.evaluate = @(__original) function( _entity ) {
         local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
+        if (smart && ::Tactical.TurnSequenceBar.canEntityWait(_entity))
+        {
+            local infoW = F.assessBattle(_entity, this.getAgent());
+            local wPlan = F.evaluateTacticalWait(_entity, infoW, this.getAgent());
+            if (wPlan != null && wPlan.SuppressAttack)
+            {
+                this.m.TargetTile = null;
+                this.m.Skill = null;
+                this.m.Score = 0;
+                return true;
+            }
+        }
         local w = _entity.getMainhandItem();
         local isXbow = false;
         try { isXbow = w != null && w.isWeaponType(::Const.Items.WeaponType.Crossbow); } catch (e) {}
@@ -506,10 +518,11 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                     if (cands.len() >= 2)
                     {
                         cands.sort(@(a, b) b.TV <=> a.TV);
+                        local maxKB = F.isStepOverBudget65(_entity) ? 2 : 3;
                         local top3 = [];
                         foreach (c in cands)
                         {
-                            if (top3.len() >= 3) break;
+                            if (top3.len() >= maxKB) break;
                             if (c.TV >= cands[0].TV * 0.85)
                                 top3.push(c);
                         }
@@ -527,11 +540,23 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                                 sumEV += ev;
                             }
                             local meanEV = sumEV / top3.len().tofloat();
+                            local useAsymB = F.FeatureSwitches.AsymRiskScore;
+                            local tauB = ::Math.maxf(4.0, F.FeatureSwitches.AsymTau);
                             local bestTile = top3[0].Tile;
                             local bestTot = -99999.0;
                             for (local i = 0; i < top3.len(); ++i)
                             {
-                                local tot = top3[i].TV * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, (evs[i] - meanEV) * 0.0055)));
+                                local roDeltaB = evs[i] - meanEV;
+                                local tot = top3[i].TV;
+                                if (useAsymB && top3[i].TV > 0.0)
+                                {
+                                    local zB = F.tanhApprox(roDeltaB / tauB);
+                                    tot = top3[i].TV * ::Math.exp(0.14 * ::Math.maxf(zB, 0.0) + 0.28 * ::Math.minf(zB, 0.0));
+                                }
+                                else
+                                {
+                                    tot = top3[i].TV * (1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, roDeltaB * 0.0055)));
+                                }
                                 if (tot > bestTot) { bestTot = tot; bestTile = top3[i].Tile; }
                             }
                             this.m.TargetTile = bestTile;
@@ -884,5 +909,22 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             }
         }
         agent.finalizeBehaviors();
+    };
+});
+
+// Gen 65 Real-Game Whole-Step & Net-Incremental Latency Profiler (`::Time.getRealTimeF()`, zero overhead when not under Autopilot):
+::BGP.HooksMod.hook("scripts/ai/tactical/agent", function(q) {
+    q.evaluate = @(__original) function( _entity ) {
+        if (_entity != null && !::MSU.isNull(_entity) && ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline"))
+        {
+            F.syncStepTimer(_entity);
+            local tWhole0 = ::Time.getExactTime();
+            local ret = __original(_entity);
+            local dtWholeMs = (::Time.getExactTime() - tWhole0) * 1000.0;
+            if (dtWholeMs >= 0.0 && F.Perf.WholeStepSamplesMs.len() < 4096)
+                F.Perf.WholeStepSamplesMs.push(dtWholeMs);
+            return ret;
+        }
+        return __original(_entity);
     };
 });

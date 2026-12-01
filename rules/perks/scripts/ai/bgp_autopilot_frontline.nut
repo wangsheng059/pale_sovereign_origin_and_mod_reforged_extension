@@ -55,6 +55,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
     function onEvaluate( _entity )
     {
+        if (!::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
+            return ::Const.AI.Behavior.Score.Zero;
+        return this._onEvaluateInner(_entity);
+    }
+
+    function _onEvaluateInner( _entity )
+    {
         this.m.Mode = null;
         this.m.TargetTile = null;
         this.m.ReapAimTile = null;
@@ -62,8 +69,6 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.WeaponToEquip = null;
         this.m.IsMoving = false;
 
-        if (!::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
-            return ::Const.AI.Behavior.Score.Zero;
         if (::Tactical.State.isAutoRetreat() || _entity.getMoraleState() == ::Const.MoraleState.Fleeing)
             return ::Const.AI.Behavior.Score.Zero;
         if (_entity.getCurrentProperties().IsStunned || _entity.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP)
@@ -80,7 +85,49 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local decision = F.shouldActorHold(_entity, agent);
         local info = decision.Info;
         if (info.Enemies.len() == 0)
+        {
+            if (F.FeatureSwitches.FoWParticles && (info.HasUndiscovered || info.FogDiscovered > 0))
+            {
+                local myT0 = _entity.getTile();
+                local parts0 = F.getBeliefParticles(_entity, info);
+                local hasCloseAmbush = false;
+                local hasObsClose2 = false;
+                foreach (p0 in parts0)
+                {
+                    local d0 = myT0 != null ? myT0.getDistanceTo(p0.Tile) : 99;
+                    if ((("FromObs" in p0) && p0.FromObs) || d0 <= 5)
+                        hasCloseAmbush = true;
+                    if (("FromObs" in p0) && p0.FromObs && d0 <= 2)
+                        hasObsClose2 = true;
+                }
+                if (hasCloseAmbush && myT0 != null && myT0.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+                {
+                    local isSh0 = ::BGP.hasShield(_entity);
+                    if (!isSh0 && this.m.MovedTileID == -1 && F.canMeaningfullyWait(_entity) && _entity.getActionPoints() >= 4 && !_entity.getSkills().hasSkill("perk.rf_decisive"))
+                    {
+                        foreach (bro0 in info.Brothers)
+                        {
+                            if (bro0.getID() != _entity.getID() && !bro0.isTurnDone() && ::BGP.hasShield(bro0) && myT0.getDistanceTo(bro0.getTile()) <= 4)
+                            {
+                                this.m.Mode = "wait";
+                                return 505.0;
+                            }
+                        }
+                    }
+                    if (isSh0 && hasObsClose2 && this.m.MovedTileID != -1 && _entity.getActionPoints() <= 5)
+                    {
+                        local sw0 = _entity.getSkills().getSkillByID("actives.shieldwall");
+                        if (sw0 != null && !sw0.isHidden() && sw0.isUsable() && sw0.isAffordable() && !_entity.getSkills().hasSkill("effects.shieldwall"))
+                        {
+                            this.m.Mode = "shieldwall";
+                            this.m.Skill = sw0;
+                            return 850.0;
+                        }
+                    }
+                }
+            }
             return ::Const.AI.Behavior.Score.Zero;
+        }
 
         local myTile = _entity.getTile();
         local inZoC = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0;
@@ -159,7 +206,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             // Gen 63 (#3): Only suppress high-priority R1-R2 terrain fixes when an Ancient Priest is actually within Miasma/Horror range
             // (and ALWAYS allow stepping out of Swamp / bad terrain even when casters are present!).
             local planActive = (info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE");
-            if (decision.Hold && (info.EnemyMiasmaPriests == 0 || myTile.IsBadTerrain) && this.m.TerrainMovedRound != ::Time.getRound()
+            local allowPreWaitRngPerch = (F.FeatureSwitches.OpeningSlotMatch && ::Time.getRound() == 1 && isRanged && !planActive
+                && myTile.Level <= 0 && F.enemyWillChargeR1(info));
+            if ((decision.Hold || allowPreWaitRngPerch) && (info.EnemyMiasmaPriests == 0 || myTile.IsBadTerrain) && this.m.TerrainMovedRound != ::Time.getRound()
                 && (!planActive || myTile.IsBadTerrain))
             {
                 local holdTerrain = F.findTacticalTerrainTile(this, _entity, info);
@@ -168,7 +217,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 {
                     this.m.Mode = "terrain_anchor";
                     this.m.TargetTile = holdTerrain.Tile;
-                    return 545.0;
+                    return allowPreWaitRngPerch ? 640.0 : 545.0;
                 }
             }
         }
@@ -1380,6 +1429,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     else if (this.m.Mode == "opening_terrain")
                     {
                         this.m.OpeningSettled = true;
+                        if (::BGP.Autopilot.Frontline.isRangedRole(_entity) && _entity.getTile().Level >= 1)
+                            _entity.m.BGP_PerchRound <- ::Time.getRound();
+                    }
+                    else if (this.m.Mode == "terrain_anchor")
+                    {
+                        if (::BGP.Autopilot.Frontline.isRangedRole(_entity) && _entity.getTile().Level >= 1)
+                            _entity.m.BGP_PerchRound <- ::Time.getRound();
                     }
                     else if (this.m.Mode == "ranged_bait_step")
                     {
