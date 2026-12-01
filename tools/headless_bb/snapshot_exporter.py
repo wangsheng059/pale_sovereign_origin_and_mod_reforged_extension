@@ -2360,6 +2360,7 @@ def main():
     ap.add_argument("--blind-gen66", action="store_true", help="Export zero-overlap sealed Gen 66 blind snapshot set")
     ap.add_argument("--blind-gen67", action="store_true", help="Export zero-overlap sealed Gen 67 blind snapshot set")
     ap.add_argument("--blind-gen68", action="store_true", help="Export zero-overlap sealed Gen 68 blind snapshot set")
+    ap.add_argument("--blind-gen69", action="store_true", help="Export zero-overlap sealed Gen 69 blind snapshot set")
     ap.add_argument("--seeds", default="101,202,303,404,505,606,707,808,909,1010")
     ap.add_argument("--camps", default="Noble17,Orc16,Necro18,Ancient15,Goblin22,Nomad20,Barbarian16,Southern18")
     ap.add_argument("--mirror-camps", default="Noble17,Nomad20,Barbarian16")
@@ -2381,6 +2382,9 @@ def main():
         return
     if args.blind_gen68:
         export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=68, seed_base=5101)
+        return
+    if args.blind_gen69:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=69, seed_base=6101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]
