@@ -1,0 +1,228 @@
+//! Zero-allocation hex grid geometry: ZoC, Surrounded, LoS raycast, and stack-allocated Dijkstra reachability.
+
+use crate::state::{FlatBattleState, FlatMap, EFF_SHIELDWALL, MAX_TILES, PERK_PATHFINDER};
+
+/// Exact Battle Brothers hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
+#[inline]
+pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
+    if t1 < 0 || t2 < 0 {
+        return false;
+    }
+    if t1 == t2 {
+        return true;
+    }
+    let d = map.tile_dist(t1, t2);
+    if d <= 1 {
+        return true;
+    }
+    let x1 = map.pos_x[t1 as usize] as f32;
+    let y1 = map.pos_y[t1 as usize] as f32;
+    let x2 = map.pos_x[t2 as usize] as f32;
+    let y2 = map.pos_y[t2 as usize] as f32;
+    let l1 = map.levels[t1 as usize] as f32;
+    let l2 = map.levels[t2 as usize] as f32;
+
+    let steps = d.max(2);
+    let w = map.width as i32;
+    let h = map.height as i32;
+    for s in 1..steps {
+        let frac = (s as f32) / (steps as f32);
+        let mx = (x1 + (x2 - x1) * frac).round() as i32;
+        let my = (y1 + (y2 - y1) * frac).round() as i32;
+        if mx < 0 || my < 0 || mx >= w || my >= h {
+            continue;
+        }
+        // Scan small window around midpoint (exact lookup via tile coords)
+        let line_lvl = l1 + (l2 - l1) * frac;
+        let idx = find_tile_approx(map, mx as i16, my as i16, t1, t2);
+        if idx >= 0 && idx != t1 && idx != t2 {
+            let iu = idx as usize;
+            let tl = map.levels[iu] as f32;
+            if tl > line_lvl + 0.5 || (map.blocks_los[iu] != 0 && tl >= line_lvl - 0.1) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+#[inline]
+fn find_tile_approx(map: &FlatMap, x: i16, y: i16, t1: i16, t2: i16) -> i16 {
+    // Fast direct index for row-major / column-major BB maps; fallback neighbor check
+    let cand1 = (x as usize) * map.height + (y as usize);
+    if cand1 < map.n_tiles && map.pos_x[cand1] == x && map.pos_y[cand1] == y {
+        return cand1 as i16;
+    }
+    let cand2 = (y as usize) * map.width + (x as usize);
+    if cand2 < map.n_tiles && map.pos_x[cand2] == x && map.pos_y[cand2] == y {
+        return cand2 as i16;
+    }
+    let _ = (t1, t2);
+    -1
+}
+
+/// Count hostile Zone-of-Control enemies adjacent to `tile` (elevation diff <= 1).
+#[inline]
+pub fn zoc_count_at(b: &FlatBattleState, tile: i16, side: u8) -> i32 {
+    if tile < 0 || (tile as usize) >= b.map.n_tiles {
+        return 0;
+    }
+    let tu = tile as usize;
+    let t_lvl = b.map.levels[tu];
+    let mut cnt = 0i32;
+    for d in 0..6 {
+        let nb = b.map.neighbors[tu][d];
+        if nb < 0 {
+            continue;
+        }
+        let nu = nb as usize;
+        if (b.map.levels[nu] - t_lvl).abs() > 1 {
+            continue;
+        }
+        let oid = b.occ_actor[nu];
+        if oid >= 0 {
+            let oa = &b.actors[oid as usize];
+            if oa.side != side && oa.has_zoc() {
+                cnt += 1;
+            }
+        }
+    }
+    cnt
+}
+
+/// Count adjacent allied units in active Shieldwall (for `+5 MDef/RDef` Shieldwall adjacency bonus).
+#[inline]
+pub fn adj_shieldwall_allies(b: &FlatBattleState, uid: usize) -> i32 {
+    let a = &b.actors[uid];
+    if a.tile < 0 {
+        return 0;
+    }
+    let tu = a.tile as usize;
+    let mut cnt = 0i32;
+    for d in 0..6 {
+        let nb = b.map.neighbors[tu][d];
+        if nb < 0 {
+            continue;
+        }
+        let oid = b.occ_actor[nb as usize];
+        if oid >= 0 && (oid as usize) != uid {
+            let oa = &b.actors[oid as usize];
+            if oa.alive() && oa.side == a.side && (oa.effects & EFF_SHIELDWALL) != 0 && oa.has_shield() {
+                cnt += 1;
+            }
+        }
+    }
+    cnt
+}
+
+/// Count hostile units surrounding `tgt_uid` (for exact BB `+5 * max(0, surr - 1)` hit bonus).
+#[inline]
+pub fn surrounded_count(b: &FlatBattleState, tgt_uid: usize) -> i32 {
+    let t = &b.actors[tgt_uid];
+    if t.tile < 0 {
+        return 0;
+    }
+    let tu = t.tile as usize;
+    let t_lvl = b.map.levels[tu];
+    let mut cnt = 0i32;
+    for d in 0..6 {
+        let nb = b.map.neighbors[tu][d];
+        if nb < 0 || (b.map.levels[nb as usize] - t_lvl).abs() > 1 {
+            continue;
+        }
+        let oid = b.occ_actor[nb as usize];
+        if oid >= 0 {
+            let oa = &b.actors[oid as usize];
+            if oa.alive() && oa.side != t.side && oa.has_zoc() {
+                cnt += 1;
+            }
+        }
+    }
+    cnt
+}
+
+/// Stack-allocated reachability result (zero heap allocations!).
+pub struct ReachGrid {
+    pub best_ap: [i16; MAX_TILES],
+    pub best_fat: [i16; MAX_TILES],
+    pub best_steps: [i8; MAX_TILES],
+    pub reachable: [i16; 128],
+    pub n_reach: usize,
+}
+
+/// Fast zero-allocation BFS/Dijkstra reachability (stops expansion on entering hostile ZoC, respecting elevation & Pathfinder).
+pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachGrid {
+    let mut out = ReachGrid {
+        best_ap: [999; MAX_TILES],
+        best_fat: [999; MAX_TILES],
+        best_steps: [0; MAX_TILES],
+        reachable: [-1; 128],
+        n_reach: 0,
+    };
+    let a = &b.actors[uid];
+    if a.tile < 0 || max_ap < 2 || a.is_rooted() {
+        return out;
+    }
+    let has_pf = (a.perks & PERK_PATHFINDER) != 0;
+    let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
+    let start = a.tile as usize;
+    out.best_ap[start] = 0;
+    out.best_fat[start] = 0;
+
+    // Small bucket queue (AP costs are 0..12)
+    let mut q = [0usize; 256];
+    let mut qh = 0usize;
+    let mut qt = 0usize;
+    q[qt] = start;
+    qt += 1;
+
+    while qh < qt {
+        let u = q[qh];
+        qh += 1;
+        let u_ap = out.best_ap[u];
+        let u_fat = out.best_fat[u];
+        let u_st = out.best_steps[u];
+        // Cannot keep walking through hostile ZoC (except from starting tile if we allow ZoC break? No, standard move stops in ZoC!)
+        if u != start && zoc_count_at(b, u as i16, a.side) > 0 {
+            continue;
+        }
+        let u_lvl = b.map.levels[u];
+        for d in 0..6 {
+            let nb = b.map.neighbors[u][d];
+            if nb < 0 {
+                continue;
+            }
+            let nu = nb as usize;
+            if b.map.static_blocked[nu] != 0 || b.occ_actor[nu] >= 0 {
+                continue;
+            }
+            let dl = (b.map.levels[nu] - u_lvl).abs();
+            if dl > 1 {
+                continue;
+            }
+            let bad = b.map.bad_terrain[nu] != 0;
+            let step_ap: i16 = (if bad { if has_pf { 2 } else { 3 } } else { 2 }) + if dl > 0 && !has_pf { 1 } else { 0 };
+            let step_fat: i16 = (if bad { if has_pf { 4 } else { 6 } } else { 4 }) + if dl > 0 { if has_pf { 1 } else { 2 } } else { 0 };
+            let nap = u_ap + step_ap;
+            let nfat = u_fat + step_fat;
+            if nap > max_ap || nfat > avail_fat {
+                continue;
+            }
+            if nap < out.best_ap[nu] || (nap == out.best_ap[nu] && nfat < out.best_fat[nu]) {
+                let first_visit = out.best_ap[nu] == 999;
+                out.best_ap[nu] = nap;
+                out.best_fat[nu] = nfat;
+                out.best_steps[nu] = u_st + 1;
+                if first_visit && out.n_reach < 128 {
+                    out.reachable[out.n_reach] = nu as i16;
+                    out.n_reach += 1;
+                }
+                if qt < 256 {
+                    q[qt] = nu;
+                    qt += 1;
+                }
+            }
+        }
+    }
+    out
+}

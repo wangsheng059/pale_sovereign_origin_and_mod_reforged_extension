@@ -1,0 +1,1718 @@
+//! Flat, zero-heap-allocation, L1-cache-resident tactical battle state (~12 KB stack memcpy clone).
+//! Encodes all Battle Brothers + Reforged 0.9.3 + Pale Sovereign perks, effects, flags, and skills as `u64` bitmasks.
+
+use serde_json::Value;
+use std::sync::Arc;
+
+pub const MAX_TILES: usize = 1024;
+pub const MAX_ACTORS: usize = 48;
+pub const MAX_TQ: usize = 64;
+
+// ---- Morale states ----
+pub const MORALE_FLEEING: i8 = 0;
+pub const MORALE_BREAKING: i8 = 1;
+pub const MORALE_WAVERING: i8 = 2;
+pub const MORALE_STEADY: i8 = 3;
+pub const MORALE_CONFIDENT: i8 = 4;
+pub const MORALE_IGNORE: i8 = 5;
+
+// ---- Perk bitmasks (u64) ----
+pub const PERK_BATTLE_FORGED: u64 = 1 << 0;
+pub const PERK_NIMBLE: u64 = 1 << 1;
+pub const PERK_DODGE: u64 = 1 << 2;
+pub const PERK_RELENTLESS: u64 = 1 << 3;
+pub const PERK_UNDERDOG: u64 = 1 << 4;
+pub const PERK_BACKSTABBER: u64 = 1 << 5;
+pub const PERK_BERSERK: u64 = 1 << 6;
+pub const PERK_KILLING_FRENZY: u64 = 1 << 7;
+pub const PERK_QUICK_HANDS: u64 = 1 << 8;
+pub const PERK_DUELIST: u64 = 1 << 9;
+pub const PERK_BULLSEYE: u64 = 1 << 10;
+pub const PERK_STEEL_BROW: u64 = 1 << 11;
+pub const PERK_INDOMITABLE: u64 = 1 << 12;
+pub const PERK_ADRENALINE: u64 = 1 << 13;
+pub const PERK_ROTATION: u64 = 1 << 14;
+pub const PERK_RECOVER: u64 = 1 << 15;
+pub const PERK_SHIELD_MASTERY: u64 = 1 << 16;
+pub const PERK_SHIELD_SERGEANT: u64 = 1 << 17;
+pub const PERK_PATHFINDER: u64 = 1 << 18;
+pub const PERK_OVERWHELM: u64 = 1 << 19;
+pub const PERK_FAST_ADAPTION: u64 = 1 << 20;
+pub const PERK_COUP_DE_GRACE: u64 = 1 << 21;
+pub const PERK_REACH_ADV: u64 = 1 << 22;
+pub const PERK_DECISIVE: u64 = 1 << 23;
+pub const PERK_POISE: u64 = 1 << 24;
+pub const PERK_HEAD_HUNTER: u64 = 1 << 25;
+pub const PERK_LONE_WOLF: u64 = 1 << 26;
+pub const PERK_EXECUTIONER: u64 = 1 << 27;
+pub const PERK_MAST_POLEARM: u64 = 1 << 28;
+pub const PERK_MAST_CLEAVER: u64 = 1 << 29;
+pub const PERK_MAST_MACE: u64 = 1 << 30;
+pub const PERK_MAST_HAMMER: u64 = 1 << 31;
+pub const PERK_MAST_SPEAR: u64 = 1 << 32;
+pub const PERK_MAST_SWORD: u64 = 1 << 33;
+pub const PERK_MAST_THROWING: u64 = 1 << 34;
+pub const PERK_MAST_XBOW: u64 = 1 << 35;
+pub const PERK_MAST_BOW: u64 = 1 << 36;
+pub const PERK_HYBRIDIZATION: u64 = 1 << 37;
+pub const PERK_NINE_LIVES: u64 = 1 << 38;
+pub const PERK_CRIPPLING: u64 = 1 << 39;
+pub const PERK_FEARSOME: u64 = 1 << 40;
+pub const PERK_PALE_REGEN: u64 = 1 << 41;
+pub const PERK_ANTICIPATION: u64 = 1 << 42;
+pub const PERK_SWEEPING_STRIKES: u64 = 1 << 43;
+pub const PERK_HOLD_OUT: u64 = 1 << 44;
+pub const PERK_MAN_OF_STEEL: u64 = 1 << 45;
+pub const PERK_SOFTEN_BLOWS: u64 = 1 << 46;
+pub const PERK_TARGET_PRACTICE: u64 = 1 << 47;
+pub const PERK_STEADY_BRACE: u64 = 1 << 48;
+
+// ---- Active status effect bitmasks (u64) ----
+pub const EFF_SHIELDWALL: u64 = 1 << 0;
+pub const EFF_SPEARWALL: u64 = 1 << 1;
+pub const EFF_RIPOSTE: u64 = 1 << 2;
+pub const EFF_INDOMITABLE: u64 = 1 << 3;
+pub const EFF_ADRENALINE: u64 = 1 << 4;
+pub const EFF_NET: u64 = 1 << 5;
+pub const EFF_ROOTED: u64 = 1 << 6;
+pub const EFF_WEB: u64 = 1 << 7;
+pub const EFF_STUNNED: u64 = 1 << 8;
+pub const EFF_DAZED: u64 = 1 << 9;
+pub const EFF_STAGGERED: u64 = 1 << 10;
+pub const EFF_DISTRACTED: u64 = 1 << 11;
+pub const EFF_TAKE_AIM: u64 = 1 << 12;
+pub const EFF_CHAMPION: u64 = 1 << 13;
+pub const EFF_UNHOLD_RACIAL: u64 = 1 << 14;
+pub const EFF_WITHERED: u64 = 1 << 15;
+pub const EFF_POISONED: u64 = 1 << 16;
+pub const EFF_POSSESSED: u64 = 1 << 17;
+pub const EFF_INFUSED: u64 = 1 << 18;
+pub const EFF_CURSED: u64 = 1 << 19;
+pub const EFF_UNYIELDING: u64 = 1 << 20;
+pub const EFF_PALE_DEAD_CMD: u64 = 1 << 21;
+pub const EFF_GHOST_RACIAL: u64 = 1 << 22;
+pub const EFF_SPECIAL_NIGHT: u64 = 1 << 23;
+pub const EFF_SOFTEN_QUIRK: u64 = 1 << 24;
+pub const EFF_PALE_FIRST_STRIKE: u64 = 1 << 25;
+pub const EFF_PALE_FLESH_FRENZY: u64 = 1 << 26;
+pub const EFF_PALE_GRAVE_BLADE: u64 = 1 << 27;
+
+// ---- Actor skill capability bitmasks (u64) ----
+pub const SK_PRIMARY_MELEE: u64 = 1 << 0;
+pub const SK_PRIMARY_RANGED: u64 = 1 << 1;
+pub const SK_AIMED_SHOT: u64 = 1 << 2;
+pub const SK_RELOAD: u64 = 1 << 3;
+pub const SK_STUN: u64 = 1 << 4;         // knock_out / strike_down
+pub const SK_DISARM: u64 = 1 << 5;       // whip disarm (5 AP, r=1..3)
+pub const SK_THROW_NET: u64 = 1 << 6;    // throw_net (5 AP, r=1..2)
+pub const SK_KNOCK_BACK: u64 = 1 << 7;   // knock_back / repel / shield_bash / pummel
+pub const SK_HOOK: u64 = 1 << 8;         // billhook pull
+pub const SK_SHIELDWALL: u64 = 1 << 9;
+pub const SK_SPEARWALL: u64 = 1 << 10;
+pub const SK_INDOMITABLE: u64 = 1 << 11;
+pub const SK_ADRENALINE: u64 = 1 << 12;
+pub const SK_ROTATION: u64 = 1 << 13;
+pub const SK_RECOVER: u64 = 1 << 14;
+pub const SK_TAKE_AIM: u64 = 1 << 15;
+pub const SK_DECAPITATE: u64 = 1 << 16;
+pub const SK_AOE_SWEEP: u64 = 1 << 17;   // shatter / swing / split / sweep
+pub const SK_FLING_BACK: u64 = 1 << 18;
+pub const SK_WEB: u64 = 1 << 19;
+pub const SK_RAISE_UNDEAD: u64 = 1 << 20;
+pub const SK_SUMMON_SKEL: u64 = 1 << 21;
+pub const SK_SUMMON_ZOMBIE: u64 = 1 << 22;
+pub const SK_CORPSE_EXP: u64 = 1 << 23;
+pub const SK_SPIDER_BITE: u64 = 1 << 24;
+pub const SK_HYENA_BITE: u64 = 1 << 25;
+pub const SK_PALE_WEAKEN: u64 = 1 << 26;
+pub const SK_POSSESS: u64 = 1 << 27;
+
+// ---- Actor role / flag bitmasks (u32) ----
+pub const FL_ALIVE: u32 = 1 << 0;
+pub const FL_NON_COMBATANT: u32 = 1 << 1;
+pub const FL_SUMMON: u32 = 1 << 2;
+pub const FL_LICH: u32 = 1 << 3;
+pub const FL_CHIEF: u32 = 1 << 4;
+pub const FL_UNDEAD: u32 = 1 << 5;
+pub const FL_SKELETON: u32 = 1 << 6;
+pub const FL_BEAST: u32 = 1 << 7;
+pub const FL_IS_2H: u32 = 1 << 8;
+pub const FL_IS_RANGED: u32 = 1 << 9;
+pub const FL_IS_BOW: u32 = 1 << 10;
+pub const FL_IS_XBOW: u32 = 1 << 11;
+pub const FL_IS_THROW: u32 = 1 << 12;
+pub const FL_HAS_SHIELD: u32 = 1 << 13;
+pub const FL_IS_LOADED: u32 = 1 << 14;
+pub const FL_IMM_STUN: u32 = 1 << 15;
+pub const FL_IMM_KB: u32 = 1 << 16;
+pub const FL_IMM_ROOT: u32 = 1 << 17;
+pub const FL_IMM_DISARM: u32 = 1 << 18;
+pub const FL_IMM_BLEED: u32 = 1 << 19;
+pub const FL_BAG_NET: u32 = 1 << 20;
+pub const FL_BAG_WHIP: u32 = 1 << 21;
+pub const FL_BAG_POLEARM: u32 = 1 << 22;
+pub const FL_BAG_JAVELIN: u32 = 1 << 23;
+pub const FL_BAG_1H_MELEE: u32 = 1 << 24;
+pub const FL_HVT_CASTER: u32 = 1 << 25;   // Necromancer / Banshee / Ghost / Shaman / Priest
+pub const FL_HVT_ELITE: u32 = 1 << 26;    // Champion / Fallen Hero / Executioner / Desert Devil / Unhold / Knight
+pub const FL_IS_ZOMBIE: u32 = 1 << 27;
+pub const FL_IS_ARMORED_UNHOLD: u32 = 1 << 28;
+pub const FL_IS_GOBLIN: u32 = 1 << 29;
+pub const FL_HAS_POLEARM_WEP: u32 = 1 << 30;
+pub const FL_HAS_CLEAVER_WEP: u32 = 1 << 31;
+
+/// Fast SplitMix64 / Xorshift64* deterministic RNG (64-bit, zero heap, ~1 ns/call).
+#[derive(Copy, Clone, Debug)]
+pub struct FastRng {
+    pub state: u64,
+}
+
+impl FastRng {
+    #[inline]
+    pub fn new(seed: u64) -> Self {
+        Self {
+            state: if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed },
+        }
+    }
+
+    #[inline]
+    pub fn next_u64(&mut self) -> u64 {
+        let mut z = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        self.state = z;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    #[inline]
+    pub fn randint(&mut self, lo: i32, hi: i32) -> i32 {
+        if hi <= lo {
+            return lo;
+        }
+        let span = (hi - lo + 1) as u64;
+        lo + (self.next_u64() % span) as i32
+    }
+
+    #[inline]
+    pub fn next_f32(&mut self) -> f32 {
+        ((self.next_u64() >> 40) as f32) * (1.0 / 16777216.0)
+    }
+}
+
+/// Immutable per-map hex topology shared via `Arc<FlatMap>` (never copied on state clone!).
+#[derive(Clone, Debug)]
+pub struct FlatMap {
+    pub width: usize,
+    pub height: usize,
+    pub n_tiles: usize,
+    pub is_night: bool,
+    pub pos_x: [i16; MAX_TILES],
+    pub pos_y: [i16; MAX_TILES],
+    pub levels: [i8; MAX_TILES],
+    pub tile_types: [u8; MAX_TILES],
+    pub bad_terrain: [u8; MAX_TILES],
+    pub static_blocked: [u8; MAX_TILES],
+    pub blocks_los: [u8; MAX_TILES],
+    pub hides_entity: [u8; MAX_TILES],
+    pub neighbors: [[i16; 6]; MAX_TILES],
+    pub dist_mat: Vec<u8>, // n_tiles * n_tiles flat BFS distances
+}
+
+impl FlatMap {
+    #[inline]
+    pub fn tile_dist(&self, t1: i16, t2: i16) -> i32 {
+        if t1 < 0 || t2 < 0 {
+            return 99;
+        }
+        let i1 = t1 as usize;
+        let i2 = t2 as usize;
+        if i1 >= self.n_tiles || i2 >= self.n_tiles {
+            return 99;
+        }
+        self.dist_mat[i1 * self.n_tiles + i2] as i32
+    }
+
+    pub fn precompute_dist_mat(&mut self) {
+        let n = self.n_tiles;
+        self.dist_mat = vec![99u8; n * n];
+        let mut queue = [0usize; MAX_TILES];
+        for src in 0..n {
+            let row_off = src * n;
+            self.dist_mat[row_off + src] = 0;
+            let mut head = 0usize;
+            let mut tail = 0usize;
+            queue[tail] = src;
+            tail += 1;
+            while head < tail {
+                let u = queue[head];
+                head += 1;
+                let du = self.dist_mat[row_off + u];
+                if du >= 40 {
+                    continue;
+                }
+                let nd = du + 1;
+                for d in 0..6 {
+                    let nb = self.neighbors[u][d];
+                    if nb >= 0 {
+                        let nu = nb as usize;
+                        if self.dist_mat[row_off + nu] == 99 {
+                            self.dist_mat[row_off + nu] = nd;
+                            queue[tail] = nu;
+                            tail += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Compact `Copy` actor state (~216 bytes, zero pointers/heap allocations).
+#[derive(Copy, Clone, Debug)]
+pub struct FlatActor {
+    pub uid: u16,
+    pub side: u8,
+    pub orig_side: u8,
+    pub tile: i16,
+    pub flags: u32,
+    pub perks: u64,
+    pub effects: u64,
+    pub skills: u64,
+
+    // Core combat stats
+    pub hp: i16,
+    pub hp_max: i16,
+    pub fat: i16,
+    pub fat_max: i16,
+    pub fat_rec: i16,
+    pub ap: i16,
+    pub ap_max: i16,
+    pub body_arm: i16,
+    pub body_arm_max: i16,
+    pub head_arm: i16,
+    pub head_arm_max: i16,
+    pub sh_cond: i16,
+    pub sh_mdef: i16,
+    pub sh_rdef: i16,
+
+    pub msk: i16,
+    pub rsk: i16,
+    pub mdef: i16,
+    pub rdef: i16,
+    pub base_mdef: i16,
+    pub base_rdef: i16,
+    pub r1_msk_unbaked: f32,
+    pub r1_rsk_unbaked: f32,
+    pub r1_mdef_unbaked: f32,
+    pub r1_rdef_unbaked: f32,
+    pub r1_dodge_bonus: i16,
+    pub r1_sh_mdef: i16,
+    pub r1_sh_rdef: i16,
+    pub r1_init_base: i16,
+    pub brav: i16,
+    pub init: i16,
+    pub base_init: i16,
+    pub dmg_min: i16,
+    pub dmg_max: i16,
+    pub pri_ap: i8,
+    pub pri_fat: i8,
+    pub pri_min_r: i8,
+    pub pri_max_r: i8,
+    pub pri_hit_b: i8,
+    pub pri_dist_pen: i8,
+    pub pri_use_sh: u8,
+    pub pri_is_wep: u8,
+    pub pri_is_pierce: u8,
+    pub pri_is_overhead: u8,
+    pub pri_is_split_man: u8,
+    pub pri_is_axe_chop: u8,
+    pub acc_add: i8,
+    pub off_ri: i8,
+    pub def_ri: i8,
+    pub bonus_ra: i8,
+    pub aff_reach: u8,
+    pub ammo: i8,
+
+    pub arm_mult: f32,
+    pub dir_mult: f32,
+    pub dmg_reg_mult: f32,
+    pub dmg_tot_mult: f32,
+    pub melee_mult: f32,
+    pub ranged_mult: f32,
+    pub dir_add: f32,
+    pub dir_melee_add: f32,
+    pub dir_ranged_add: f32,
+    pub recv_tot: f32,
+    pub recv_reg: f32,
+    pub recv_arm: f32,
+    pub recv_melee: f32,
+    pub recv_ranged: f32,
+    pub head_chance: i16,
+    pub head_mult: f32,
+    pub nimble_hp: f32,
+    pub nimble_arm: f32,
+    pub poise_hp: f32,
+    pub poise_arm: f32,
+    pub surr_bonus: f32,
+    pub surr_def: f32,
+    pub soften_blows_used: u8,
+    pub turn_started: u8,
+
+    // Dynamic turn/status counters
+    pub morale: i8,
+    pub vision: i8,
+    pub reach: i8,
+    pub ideal_range: i8,
+    pub tiles_moved: i8,
+    pub used_skill: u8,
+    pub wait_spent: u8,
+    pub waited_last_round: u8,
+    pub is_turn_done: u8,
+    pub berserk_spent: u8,
+    pub quick_hands_spent: u8,
+    pub stun_turns: i8,
+    pub disarm_turns: i8,
+    pub distracted_turns: i8,
+    pub daze_turns: i8,
+    pub stagger_turns: i8,
+    pub poison_turns: i8,
+    pub bleed_stacks: i8,
+    pub bleed_turns: i8,
+    pub overwhelm_stacks: i8,
+    pub fa_stacks: i8,
+    pub kf_turns: i8,
+    pub reach_adv_stacks: i8,
+    pub nine_lives_used: u8,
+}
+
+impl Default for FlatActor {
+    fn default() -> Self {
+        Self {
+            uid: 0,
+            side: 0,
+            orig_side: 0,
+            tile: -1,
+            flags: 0,
+            perks: 0,
+            effects: 0,
+            skills: 0,
+            hp: 0,
+            hp_max: 1,
+            fat: 0,
+            fat_max: 100,
+            fat_rec: 15,
+            ap: 9,
+            ap_max: 9,
+            body_arm: 0,
+            body_arm_max: 0,
+            head_arm: 0,
+            head_arm_max: 0,
+            sh_cond: 0,
+            sh_mdef: 0,
+            sh_rdef: 0,
+            msk: 50,
+            rsk: 40,
+            mdef: 5,
+            rdef: 5,
+            base_mdef: 5,
+            base_rdef: 5,
+            r1_msk_unbaked: 50.0,
+            r1_rsk_unbaked: 40.0,
+            r1_mdef_unbaked: 5.0,
+            r1_rdef_unbaked: 5.0,
+            r1_dodge_bonus: 0,
+            r1_sh_mdef: 0,
+            r1_sh_rdef: 0,
+            r1_init_base: 100,
+            brav: 50,
+            init: 100,
+            base_init: 100,
+            dmg_min: 20,
+            dmg_max: 30,
+            pri_ap: 4,
+            pri_fat: 10,
+            pri_min_r: 1,
+            pri_max_r: 1,
+            pri_hit_b: 0,
+            pri_dist_pen: 0,
+            pri_use_sh: 1,
+            pri_is_wep: 1,
+            pri_is_pierce: 0,
+            pri_is_overhead: 0,
+            pri_is_split_man: 0,
+            pri_is_axe_chop: 0,
+            acc_add: 0,
+            off_ri: 0,
+            def_ri: 0,
+            bonus_ra: 0,
+            aff_reach: 1,
+            ammo: 0,
+            arm_mult: 1.0,
+            dir_mult: 0.25,
+            dmg_reg_mult: 1.0,
+            dmg_tot_mult: 1.0,
+            melee_mult: 1.0,
+            ranged_mult: 1.0,
+            dir_add: 0.0,
+            dir_melee_add: 0.0,
+            dir_ranged_add: 0.0,
+            recv_tot: 1.0,
+            recv_reg: 1.0,
+            recv_arm: 1.0,
+            recv_melee: 1.0,
+            recv_ranged: 1.0,
+            head_chance: 25,
+            head_mult: 1.5,
+            nimble_hp: 1.0,
+            nimble_arm: 1.0,
+            poise_hp: 1.0,
+            poise_arm: 1.0,
+            surr_bonus: 5.0,
+            surr_def: 0.0,
+            soften_blows_used: 0,
+            turn_started: 0,
+            morale: MORALE_STEADY,
+            vision: 7,
+            reach: 6,
+            ideal_range: 1,
+            tiles_moved: 0,
+            used_skill: 0,
+            wait_spent: 0,
+            waited_last_round: 0,
+            is_turn_done: 0,
+            berserk_spent: 0,
+            quick_hands_spent: 0,
+            stun_turns: 0,
+            disarm_turns: 0,
+            distracted_turns: 0,
+            daze_turns: 0,
+            stagger_turns: 0,
+            poison_turns: 0,
+            bleed_stacks: 0,
+            bleed_turns: 0,
+            overwhelm_stacks: 0,
+            fa_stacks: 0,
+            kf_turns: 0,
+            reach_adv_stacks: 0,
+            nine_lives_used: 0,
+        }
+    }
+}
+
+impl FlatActor {
+    #[inline]
+    pub fn alive(&self) -> bool {
+        (self.flags & FL_ALIVE) != 0
+    }
+    #[inline]
+    pub fn non_combatant(&self) -> bool {
+        (self.flags & FL_NON_COMBATANT) != 0
+    }
+    #[inline]
+    pub fn is_undead(&self) -> bool {
+        (self.flags & FL_UNDEAD) != 0
+    }
+    #[inline]
+    pub fn is_summon(&self) -> bool {
+        (self.flags & FL_SUMMON) != 0
+    }
+    #[inline]
+    pub fn is_lich(&self) -> bool {
+        (self.flags & FL_LICH) != 0
+    }
+    #[inline]
+    pub fn is_chief(&self) -> bool {
+        (self.flags & FL_CHIEF) != 0
+    }
+    #[inline]
+    pub fn is_ranged(&self) -> bool {
+        (self.flags & FL_IS_RANGED) != 0
+    }
+    #[inline]
+    pub fn is_2h(&self) -> bool {
+        (self.flags & FL_IS_2H) != 0
+    }
+    #[inline]
+    pub fn has_shield(&self) -> bool {
+        (self.flags & FL_HAS_SHIELD) != 0 && self.sh_cond > 0
+    }
+    #[inline]
+    pub fn is_rooted(&self) -> bool {
+        (self.effects & (EFF_NET | EFF_ROOTED | EFF_WEB)) != 0
+    }
+    #[inline]
+    pub fn is_stunned(&self) -> bool {
+        self.stun_turns > 0 || (self.effects & EFF_STUNNED) != 0
+    }
+    #[inline]
+    pub fn uses_fatigue(&self) -> bool {
+        !self.is_undead()
+    }
+    #[inline]
+    pub fn hp_pct(&self) -> f32 {
+        (self.hp.max(0) as f32) / (self.hp_max.max(1) as f32)
+    }
+    #[inline]
+    pub fn has_zoc(&self) -> bool {
+        if !self.alive() || self.non_combatant() || self.morale == MORALE_FLEEING || self.is_stunned() || self.disarm_turns > 0 {
+            return false;
+        }
+        if self.is_ranged() {
+            return false;
+        }
+        true
+    }
+
+    #[inline]
+    pub fn morale_mult(&self) -> f32 {
+        if self.is_undead() || self.morale == MORALE_IGNORE {
+            return 1.0;
+        }
+        match self.morale {
+            MORALE_CONFIDENT => 1.10,
+            MORALE_WAVERING => 0.90,
+            MORALE_BREAKING => 0.80,
+            MORALE_FLEEING => 0.70,
+            _ => 1.0,
+        }
+    }
+
+    #[inline]
+    pub fn champion_def_mult(&self) -> f32 {
+        if (self.effects & EFF_CHAMPION) == 0 {
+            return 1.0;
+        }
+        if self.base_mdef >= 20 || self.base_rdef >= 20 || (self.base_mdef >= 15 && self.base_rdef >= 15) {
+            1.5625
+        } else {
+            1.25
+        }
+    }
+
+    #[inline]
+    pub fn shield_live_def(&self) -> (i32, i32) {
+        if !self.has_shield() {
+            return (0, 0);
+        }
+        let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+        let rf = if (self.effects & EFF_SHIELDWALL) != 0 {
+            1.0
+        } else {
+            let pen = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 0.25 } else { 0.50 };
+            (1.0 - pen * (self.fat as f32) / (self.fat_max.max(1) as f32)).max(0.0)
+        };
+        let md = ((self.sh_mdef as f32 * rf).floor() * sm).floor() as i32;
+        let rd = ((self.sh_rdef as f32 * rf).floor() * sm).floor() as i32;
+        (md, rd)
+    }
+
+    #[inline]
+    pub fn stat_initiative(&self) -> f32 {
+        let mut v = (self.r1_init_base as f32) - (self.fat as f32) * if (self.perks & PERK_RELENTLESS) != 0 { 0.50 } else { 1.0 };
+        if self.daze_turns > 0 { v *= 0.75; }
+        if self.stagger_turns > 0 { v *= 0.50; }
+        if self.is_rooted() { v *= 0.55; }
+        if self.poison_turns > 0 && !self.is_undead() { v -= 30.0; }
+        v
+    }
+
+    #[inline]
+    pub fn effective_initiative(&self) -> f32 {
+        if (self.effects & EFF_ADRENALINE) != 0 {
+            return 2000.0 + (self.base_init as f32);
+        }
+        self.stat_initiative().max(0.0)
+    }
+
+    #[inline]
+    pub fn dodge_bonus(&self) -> i32 {
+        if (self.perks & PERK_DODGE) == 0 || self.morale == MORALE_FLEEING || self.is_stunned() {
+            return 0;
+        }
+        (self.stat_initiative().max(0.0) * 0.15).floor() as i32
+    }
+
+    #[inline]
+    pub fn skill_mult(&self) -> f32 {
+        let mut m = self.morale_mult();
+        if (self.effects & EFF_CHAMPION) != 0 {
+            m *= 1.15;
+        }
+        if self.overwhelm_stacks > 0 {
+            m *= (1.0 - 0.10 * (self.overwhelm_stacks as f32)).max(0.30);
+        }
+        m
+    }
+
+    #[inline]
+    pub fn effective_msk_float(&self) -> f32 {
+        let mut v = self.r1_msk_unbaked;
+        v *= self.skill_mult();
+        if self.daze_turns > 0 {
+            v *= 0.75;
+        }
+        v
+    }
+
+    #[inline]
+    pub fn effective_msk(&self) -> i32 {
+        (self.effective_msk_float() + 1e-6).floor().max(5.0) as i32
+    }
+
+    #[inline]
+    pub fn effective_rsk_float(&self) -> f32 {
+        self.r1_rsk_unbaked * self.skill_mult()
+    }
+
+    #[inline]
+    pub fn effective_rsk(&self) -> i32 {
+        (self.effective_rsk_float() + 1e-6).floor().max(5.0) as i32
+    }
+
+    #[inline]
+    pub fn effective_mdef(&self, adj_sw_allies: i32) -> i32 {
+        let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0;
+        if self.has_shield() {
+            let (live_sm, _) = self.shield_live_def();
+            v += (live_sm - self.r1_sh_mdef as i32) as f32;
+        }
+        if (self.perks & PERK_DODGE) != 0 {
+            v += (self.dodge_bonus() - self.r1_dodge_bonus as i32) as f32;
+        }
+        if self.is_rooted() {
+            let rm = if (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0 {
+                0.75
+            } else {
+                0.55
+            };
+            v *= rm;
+        }
+        if self.is_stunned() {
+            v *= 0.50;
+        }
+        if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
+            let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+            let dm = self.champion_def_mult();
+            let sw_b = (((self.sh_mdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
+            v += sw_b;
+        }
+        v *= self.morale_mult();
+        (v + 1e-6).floor() as i32
+    }
+
+    #[inline]
+    pub fn effective_rdef(&self, adj_sw_allies: i32) -> i32 {
+        let mut v = self.r1_rdef_unbaked;
+        if self.has_shield() {
+            let (_, live_sr) = self.shield_live_def();
+            v += (live_sr - self.r1_sh_rdef as i32) as f32;
+        }
+        if (self.perks & PERK_DODGE) != 0 {
+            v += (self.dodge_bonus() - self.r1_dodge_bonus as i32) as f32;
+        }
+        if self.is_rooted() {
+            let rm = if (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0 {
+                0.75
+            } else {
+                0.55
+            };
+            v *= rm;
+        }
+        if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
+            let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+            let dm = self.champion_def_mult();
+            let sw_b = (((self.sh_rdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
+            v += sw_b;
+        }
+        v *= self.morale_mult();
+        (v + 1e-6).floor() as i32
+    }
+
+    #[inline]
+    pub fn dynamic_ap_max(&self) -> i16 {
+        let mut m = self.ap_max;
+        if self.daze_turns > 0 {
+            m = (m - 2).max(2);
+        }
+        if self.poison_turns > 0 && !self.is_undead() {
+            m = (m - 2).max(2);
+        }
+        m
+    }
+}
+
+/// Complete mutable tactical battle state (~12 KB contiguous stack-copyable struct!).
+#[derive(Clone)]
+pub struct FlatBattleState {
+    pub map: Arc<FlatMap>,
+    pub actors: [FlatActor; MAX_ACTORS],
+    pub n_actors: usize,
+    pub init_actor_count: usize,
+    pub occ_actor: [i16; MAX_TILES],
+    pub corpse_tile: [u8; MAX_TILES],
+    pub turn_queue: [u16; MAX_TQ],
+    pub tq_head: usize,
+    pub tq_tail: usize,
+    pub round: u16,
+    pub oath: u8,
+    pub skel_free: u8,
+    pub zombie_free: u8,
+    pub rng: FastRng,
+    pub p_dmg: i32,
+    pub e_dmg: i32,
+    pub p_kills: i16,
+    pub e_kills: i16,
+}
+
+impl FlatBattleState {
+    /// Zero-heap-allocation `memcpy` state clone (only bumps 1 atomic refcount on `Arc<FlatMap>`!).
+    #[inline]
+    pub fn fast_clone(&self, new_seed: u64) -> Self {
+        let mut c = self.clone();
+        c.rng = FastRng::new(new_seed);
+        c
+    }
+
+    #[inline]
+    pub fn push_tq(&mut self, uid: u16) {
+        if self.tq_tail < MAX_TQ {
+            self.turn_queue[self.tq_tail] = uid;
+            self.tq_tail += 1;
+        }
+    }
+
+    #[inline]
+    pub fn pop_tq(&mut self) -> Option<u16> {
+        if self.tq_head < self.tq_tail {
+            let u = self.turn_queue[self.tq_head];
+            self.tq_head += 1;
+            Some(u)
+        } else {
+            None
+        }
+    }
+
+    /// Flip Side 0 <-> Side 1 in-place for exact mirror perspective symmetry.
+    pub fn flip_perspective(&mut self) {
+        for i in 0..self.n_actors {
+            self.actors[i].side = 1 - self.actors[i].side;
+        }
+        std::mem::swap(&mut self.p_dmg, &mut self.e_dmg);
+        std::mem::swap(&mut self.p_kills, &mut self.e_kills);
+    }
+
+    /// Build a strictly public-observation clone for search rollouts (strips all enemies outside Side-0 vision!).
+    pub fn clone_public_belief(&self, rng_seed: u64, sample_fog_belief: bool) -> Self {
+        let mut c = self.fast_clone(rng_seed);
+        let mut vis_mask = [false; MAX_ACTORS];
+        let mut n_vis_e = 0usize;
+        let mut had_hidden = false;
+
+        for ei in 0..c.n_actors {
+            let e = &c.actors[ei];
+            if !e.alive() || e.non_combatant() || e.side == 0 {
+                continue;
+            }
+            let mut seen = false;
+            for ai in 0..c.n_actors {
+                let a = &c.actors[ai];
+                if !a.alive() || a.side != 0 || a.tile < 0 {
+                    continue;
+                }
+                let d = c.map.tile_dist(a.tile, e.tile);
+                let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[e.tile as usize]).max(0) as i32;
+                let ev = (a.vision as i32).max(1) + lvl_b;
+                if d <= ev && crate::hex::has_los(&c.map, a.tile, e.tile) {
+                    if c.map.hides_entity[e.tile as usize] == 0 || d <= 1 {
+                        seen = true;
+                        break;
+                    }
+                }
+            }
+            if seen {
+                vis_mask[ei] = true;
+                n_vis_e += 1;
+            } else {
+                had_hidden = true;
+            }
+        }
+
+        // Permanently strip every fog-hidden enemy so ZERO hidden data survives
+        for ei in 0..c.n_actors {
+            if c.actors[ei].side != 0 && !vis_mask[ei] && c.actors[ei].alive() {
+                let t = c.actors[ei].tile;
+                if t >= 0 && (t as usize) < c.map.n_tiles && c.occ_actor[t as usize] == ei as i16 {
+                    c.occ_actor[t as usize] = -1;
+                }
+                c.actors[ei] = FlatActor::default();
+                c.actors[ei].uid = ei as u16;
+                c.actors[ei].side = 1;
+                c.actors[ei].flags = FL_NON_COMBATANT;
+            }
+        }
+        // Compact turn queue to living visible actors only
+        let mut ntq = [0u16; MAX_TQ];
+        let mut nt = 0usize;
+        for qi in c.tq_head..c.tq_tail {
+            let u = c.turn_queue[qi] as usize;
+            if u < c.n_actors && c.actors[u].alive() {
+                ntq[nt] = u as u16;
+                nt += 1;
+            }
+        }
+        c.turn_queue = ntq;
+        c.tq_head = 0;
+        c.tq_tail = nt;
+
+        // Public rear-guard belief prior strictly from visible enemies (0 hidden data -> 100% FoW invariant!)
+        if sample_fog_belief && had_hidden && c.round <= 4 && n_vis_e > 0 {
+            let mut my_core = 0usize;
+            let mut vis_e_idxs = [0usize; MAX_ACTORS];
+            let mut nv = 0usize;
+            let mut is_zombie_front = false;
+            let mut has_necro_vis = false;
+            let mut e_cx = 0.0f32;
+            let mut e_cy = 0.0f32;
+            for i in 0..c.n_actors {
+                let a = &c.actors[i];
+                if !a.alive() || a.non_combatant() {
+                    continue;
+                }
+                if a.side == 0 && !a.is_summon() {
+                    my_core += 1;
+                } else if a.side == 1 {
+                    vis_e_idxs[nv] = i;
+                    nv += 1;
+                    if (a.flags & FL_IS_ZOMBIE) != 0 {
+                        is_zombie_front = true;
+                    }
+                    if (a.skills & SK_RAISE_UNDEAD) != 0 {
+                        has_necro_vis = true;
+                    }
+                    e_cx += c.map.pos_x[a.tile as usize] as f32;
+                    e_cy += c.map.pos_y[a.tile as usize] as f32;
+                }
+            }
+            if nv > 0 {
+                e_cx /= nv as f32;
+                e_cy /= nv as f32;
+                let zf = is_zombie_front && !has_necro_vis;
+                let target_tot = ((my_core as f32) * if zf { 2.0 } else { 1.65 }).round() as usize;
+                let n_bel = target_tot.saturating_sub(nv).clamp(2, 7).min(MAX_ACTORS - c.n_actors);
+                let mut fog_ts = [0i16; 64];
+                let mut nf = 0usize;
+                for t in 0..c.map.n_tiles {
+                    if nf >= 64 {
+                        break;
+                    }
+                    if c.occ_actor[t] >= 0 || c.map.static_blocked[t] != 0 {
+                        continue;
+                    }
+                    let mut out_vis = true;
+                    for ai in 0..c.n_actors {
+                        let a = &c.actors[ai];
+                        if a.alive() && a.side == 0 && a.tile >= 0 {
+                            let d = c.map.tile_dist(t as i16, a.tile);
+                            if d <= (a.vision as i32) + 1 {
+                                out_vis = false;
+                                break;
+                            }
+                        }
+                    }
+                    if out_vis {
+                        let dx = (c.map.pos_x[t] as f32) - e_cx;
+                        let dy = (c.map.pos_y[t] as f32) - e_cy;
+                        if dx * dx + dy * dy <= 121.0 {
+                            fog_ts[nf] = t as i16;
+                            nf += 1;
+                        }
+                    }
+                }
+                let mut brng = FastRng::new(rng_seed ^ 0x4B1D_9F33);
+                for b_i in 0..n_bel.min(nf) {
+                    let pick = (brng.next_u64() as usize) % (nf - b_i);
+                    let ft = fog_ts[b_i + pick];
+                    fog_ts.swap(b_i, b_i + pick);
+                    let proto_i = vis_e_idxs[(brng.next_u64() as usize) % nv];
+                    let mut na = c.actors[proto_i];
+                    let nuid = c.n_actors;
+                    na.uid = nuid as u16;
+                    na.tile = ft;
+                    na.fat = 0;
+                    na.is_turn_done = 0;
+                    na.wait_spent = 0;
+                    if zf && b_i == 0 {
+                        na.hp_max = 95;
+                        na.hp = 95;
+                        na.mdef = 15;
+                        na.rdef = 15;
+                        na.skills |= SK_RAISE_UNDEAD;
+                        na.flags |= FL_HVT_CASTER;
+                    } else if zf && b_i <= 4 {
+                        na.hp_max = 180;
+                        na.hp = 180;
+                        na.msk = na.msk.max(75);
+                        na.body_arm_max = 240;
+                        na.body_arm = 240;
+                        na.head_arm_max = 220;
+                        na.head_arm = 220;
+                        na.dmg_min = 75;
+                        na.dmg_max = 100;
+                        na.arm_mult = 1.40;
+                        na.dir_mult = 0.45;
+                        na.pri_ap = 6;
+                        na.flags |= FL_IS_2H | FL_HVT_ELITE;
+                        na.perks |= PERK_BATTLE_FORGED;
+                    } else {
+                        na.hp_max = ((na.hp_max as f32) * 1.25).round() as i16;
+                        na.hp = na.hp_max;
+                        na.msk += 8;
+                        na.mdef += 5;
+                    }
+                    c.actors[nuid] = na;
+                    c.occ_actor[ft as usize] = nuid as i16;
+                    c.push_tq(nuid as u16);
+                    c.n_actors += 1;
+                }
+                c.init_actor_count = c.n_actors;
+            }
+        }
+        c
+    }
+}
+
+fn perk_str_to_bit(s: &str) -> u64 {
+    match s {
+        "perk.battle_forged" => PERK_BATTLE_FORGED,
+        "perk.nimble" => PERK_NIMBLE,
+        "perk.dodge" => PERK_DODGE,
+        "perk.relentless" => PERK_RELENTLESS,
+        "perk.underdog" => PERK_UNDERDOG,
+        "perk.backstabber" => PERK_BACKSTABBER,
+        "perk.berserk" => PERK_BERSERK,
+        "perk.killing_frenzy" => PERK_KILLING_FRENZY,
+        "perk.quick_hands" => PERK_QUICK_HANDS,
+        "perk.rf_hybridization" => PERK_HYBRIDIZATION,
+        "perk.duelist" => PERK_DUELIST,
+        "perk.bullseye" => PERK_BULLSEYE,
+        "perk.steel_brow" => PERK_STEEL_BROW,
+        "perk.indomitable" => PERK_INDOMITABLE,
+        "perk.adrenaline" => PERK_ADRENALINE,
+        "perk.rotation" => PERK_ROTATION,
+        "perk.recover" => PERK_RECOVER,
+        "perk.mastery.shield" => PERK_SHIELD_MASTERY,
+        "perk.rf_shield_sergeant" => PERK_SHIELD_SERGEANT,
+        "perk.pathfinder" => PERK_PATHFINDER,
+        "perk.overwhelm" => PERK_OVERWHELM,
+        "perk.fast_adaption" => PERK_FAST_ADAPTION,
+        "perk.coup_de_grace" => PERK_COUP_DE_GRACE,
+        "perk.reach_advantage" => PERK_REACH_ADV,
+        "perk.rf_decisive" => PERK_DECISIVE,
+        "perk.rf_poise" => PERK_POISE,
+        "perk.head_hunter" => PERK_HEAD_HUNTER,
+        "perk.lone_wolf" => PERK_LONE_WOLF,
+        "perk.executioner" => PERK_EXECUTIONER,
+        "perk.mastery.polearm" => PERK_MAST_POLEARM,
+        "perk.mastery.cleaver" => PERK_MAST_CLEAVER,
+        "perk.mastery.mace" => PERK_MAST_MACE,
+        "perk.mastery.hammer" => PERK_MAST_HAMMER,
+        "perk.mastery.spear" => PERK_MAST_SPEAR,
+        "perk.mastery.sword" => PERK_MAST_SWORD,
+        "perk.mastery.throwing" => PERK_MAST_THROWING,
+        "perk.mastery.crossbow" => PERK_MAST_XBOW,
+        "perk.mastery.bow" => PERK_MAST_BOW,
+        "perk.nine_lives" => PERK_NINE_LIVES,
+        "perk.crippling_strikes" => PERK_CRIPPLING,
+        "perk.fearsome" => PERK_FEARSOME,
+        "perk.pale_ud_regenerative" => PERK_PALE_REGEN,
+        "perk.anticipation" => PERK_ANTICIPATION,
+        "perk.rf_sweeping_strikes" => PERK_SWEEPING_STRIKES,
+        "perk.hold_out" => PERK_HOLD_OUT,
+        "perk.rf_man_of_steel" => PERK_MAN_OF_STEEL,
+        "perk.pale_ud_soften_blows" => PERK_SOFTEN_BLOWS,
+        "perk.rf_target_practice" => PERK_TARGET_PRACTICE,
+        "perk.rf_steady_brace" => PERK_STEADY_BRACE,
+        _ => 0,
+    }
+}
+
+fn eff_str_to_bit(s: &str) -> u64 {
+    match s {
+        "effects.shieldwall" => EFF_SHIELDWALL,
+        "effects.spearwall" => EFF_SPEARWALL,
+        "effects.riposte" => EFF_RIPOSTE,
+        "effects.indomitable" => EFF_INDOMITABLE,
+        "effects.adrenaline" => EFF_ADRENALINE,
+        "effects.net" => EFF_NET,
+        "effects.rooted" => EFF_ROOTED,
+        "effects.web" => EFF_WEB,
+        "effects.stunned" => EFF_STUNNED,
+        "effects.dazed" => EFF_DAZED,
+        "effects.staggered" => EFF_STAGGERED,
+        "effects.distracted" => EFF_DISTRACTED,
+        "effects.rf_take_aim" => EFF_TAKE_AIM,
+        "racial.champion" => EFF_CHAMPION,
+        "racial.unhold" => EFF_UNHOLD_RACIAL,
+        "effects.withered" => EFF_WITHERED,
+        "effects.goblin_poison" => EFF_POISONED,
+        "effects.pale_unyielding" => EFF_UNYIELDING,
+        "effects.pale_dead_command_status" => EFF_PALE_DEAD_CMD,
+        "racial.ghost" => EFF_GHOST_RACIAL,
+        "special.night" => EFF_SPECIAL_NIGHT,
+        "quirk.soften_blows" => EFF_SOFTEN_QUIRK,
+        "effects.pale_first_strike" => EFF_PALE_FIRST_STRIKE,
+        "effects.pale_flesh_frenzy" => EFF_PALE_FLESH_FRENZY,
+        "effects.pale_grave_blade_status" => EFF_PALE_GRAVE_BLADE,
+        _ => 0,
+    }
+}
+
+fn unbake_r1_stat(cur_v: i32, base_v: i32, mult_v: f32) -> f32 {
+    if (mult_v - 1.0).abs() < 1e-6 {
+        return cur_v as f32;
+    }
+    if ((base_v as f32) * mult_v + 1e-6).floor() as i32 == cur_v {
+        return base_v as f32;
+    }
+    let cand = ((cur_v as f32) / mult_v - 1e-6).ceil() as i32;
+    if ((cand as f32) * mult_v + 1e-6).floor() as i32 == cur_v {
+        return cand as f32;
+    }
+    (cur_v as f32) / mult_v
+}
+
+/// Parse a compact live public-state JSON (3-8 KB from Squirrel Plan B client!) into `FlatBattleState`.
+/// Unlike full snapshots, live JSON omits empty flat tiles and only passes `width`, `height`, `round`,
+/// `isNight`, `tiles_sparse` (`[x,y,lvl,bad,blk,blos,hide]`), and visible `actors` (zero hidden FoW data!).
+pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBattleState, usize), String> {
+    let v: Value = serde_json::from_str(json_str).map_err(|e| format!("live JSON error: {e}"))?;
+    // If full snapshot `map.tiles` exists, delegate directly!
+    if v.get("map").and_then(|m| m.get("tiles")).is_some() {
+        let st = parse_snapshot_json(json_str, rng_seed)?;
+        let ruid = v.get("rootUid").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+        return Ok((st, ruid));
+    }
+    let width = v.get("w").or_else(|| v.get("width")).and_then(|x| x.as_u64()).unwrap_or(28).clamp(8, 32) as usize;
+    let height = v.get("h").or_else(|| v.get("height")).and_then(|x| x.as_u64()).unwrap_or(24).clamp(8, 32) as usize;
+    let n_tiles = (width * height).min(MAX_TILES);
+    let is_night = v.get("night").or_else(|| v.get("isNight")).and_then(|x| x.as_bool()).unwrap_or(false);
+
+    let mut fmap = FlatMap {
+        width,
+        height,
+        n_tiles,
+        is_night,
+        pos_x: [0; MAX_TILES],
+        pos_y: [0; MAX_TILES],
+        levels: [0; MAX_TILES],
+        tile_types: [0; MAX_TILES],
+        bad_terrain: [0; MAX_TILES],
+        static_blocked: [0; MAX_TILES],
+        blocks_los: [0; MAX_TILES],
+        hides_entity: [0; MAX_TILES],
+        neighbors: [[-1; 6]; MAX_TILES],
+        dist_mat: Vec::new(),
+    };
+    let even_dirs: [(i32, i32); 6] = [(0, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
+    let odd_dirs: [(i32, i32); 6] = [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 0), (-1, -1)];
+    for x in 0..width {
+        let dirs = if x % 2 == 0 { &even_dirs } else { &odd_dirs };
+        for y in 0..height {
+            let idx = x * height + y;
+            if idx >= n_tiles { continue; }
+            fmap.pos_x[idx] = x as i16;
+            fmap.pos_y[idx] = y as i16;
+            for d in 0..6 {
+                let nx = x as i32 + dirs[d].0;
+                let ny = y as i32 + dirs[d].1;
+                if nx >= 0 && ny >= 0 && (nx as usize) < width && (ny as usize) < height {
+                    fmap.neighbors[idx][d] = ((nx as usize) * height + (ny as usize)) as i16;
+                }
+            }
+        }
+    }
+    if let Some(stiles) = v.get("tiles").and_then(|x| x.as_array()) {
+        for row in stiles {
+            if let Some(arr) = row.as_array() {
+                if arr.len() >= 3 {
+                    let x = arr[0].as_i64().unwrap_or(-1);
+                    let y = arr[1].as_i64().unwrap_or(-1);
+                    if x >= 0 && y >= 0 && (x as usize) < width && (y as usize) < height {
+                        let idx = (x as usize) * height + (y as usize);
+                        if idx < n_tiles {
+                            fmap.levels[idx] = arr[2].as_i64().unwrap_or(0) as i8;
+                            if arr.len() >= 4 { fmap.bad_terrain[idx] = arr[3].as_i64().unwrap_or(0) as u8; }
+                            if arr.len() >= 5 { fmap.static_blocked[idx] = arr[4].as_i64().unwrap_or(0) as u8; }
+                            if arr.len() >= 6 { fmap.blocks_los[idx] = arr[5].as_i64().unwrap_or(0) as u8; }
+                            if arr.len() >= 7 { fmap.hides_entity[idx] = arr[6].as_i64().unwrap_or(0) as u8; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fmap.precompute_dist_mat();
+
+    let mut state = FlatBattleState {
+        map: Arc::new(fmap),
+        actors: [FlatActor::default(); MAX_ACTORS],
+        n_actors: 0,
+        init_actor_count: 0,
+        occ_actor: [-1; MAX_TILES],
+        corpse_tile: [0; MAX_TILES],
+        turn_queue: [0; MAX_TQ],
+        tq_head: 0,
+        tq_tail: 0,
+        round: v.get("round").and_then(|x| x.as_u64()).unwrap_or(1) as u16,
+        oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        skel_free: 0,
+        zombie_free: 0,
+        rng: FastRng::new(rng_seed),
+        p_dmg: 0,
+        e_dmg: 0,
+        p_kills: 0,
+        e_kills: 0,
+    };
+
+    let root_id_match = v.get("rootId").and_then(|x| x.as_i64()).unwrap_or(-1);
+    let mut root_uid = 0usize;
+    if let Some(raw_a) = v.get("actors").and_then(|x| x.as_array()) {
+        for av in raw_a.iter().take(MAX_ACTORS) {
+            let uid = state.n_actors;
+            if root_id_match >= 0 && av.get("id").and_then(|x| x.as_i64()).unwrap_or(-2) == root_id_match {
+                root_uid = uid;
+            }
+            let mut a = FlatActor::default();
+            a.uid = uid as u16;
+            a.side = if av.get("side").and_then(|x| x.as_i64()).unwrap_or(1) == 0 { 0 } else { 1 };
+            a.orig_side = a.side;
+            let ax = av.get("x").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (width - 1) as i64) as usize;
+            let ay = av.get("y").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (height - 1) as i64) as usize;
+            a.tile = (ax * height + ay) as i16;
+            a.flags = FL_ALIVE;
+            a.hp = av.get("hp").and_then(|x| x.as_i64()).unwrap_or(60) as i16;
+            a.hp_max = av.get("hpMax").and_then(|x| x.as_i64()).unwrap_or(a.hp as i64).max(1) as i16;
+            a.body_arm = av.get("bArm").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+            a.body_arm_max = av.get("bArmMax").and_then(|x| x.as_i64()).unwrap_or(a.body_arm as i64).max(1) as i16;
+            a.head_arm = av.get("hArm").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+            a.head_arm_max = av.get("hArmMax").and_then(|x| x.as_i64()).unwrap_or(a.head_arm as i64).max(1) as i16;
+            a.fat = av.get("fat").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+            a.fat_max = av.get("fatMax").and_then(|x| x.as_i64()).unwrap_or(100).max(1) as i16;
+            a.ap = av.get("ap").and_then(|x| x.as_i64()).unwrap_or(9) as i16;
+            a.ap_max = av.get("apMax").and_then(|x| x.as_i64()).unwrap_or(9) as i16;
+            a.msk = av.get("msk").and_then(|x| x.as_i64()).unwrap_or(65) as i16;
+            a.rsk = av.get("rsk").and_then(|x| x.as_i64()).unwrap_or(45) as i16;
+            a.mdef = av.get("mdef").and_then(|x| x.as_i64()).unwrap_or(10) as i16;
+            a.rdef = av.get("rdef").and_then(|x| x.as_i64()).unwrap_or(10) as i16;
+            a.base_mdef = a.mdef;
+            a.base_rdef = a.rdef;
+            a.r1_msk_unbaked = a.msk as f32;
+            a.r1_rsk_unbaked = a.rsk as f32;
+            a.r1_mdef_unbaked = a.mdef as f32;
+            a.r1_rdef_unbaked = a.rdef as f32;
+            a.init = av.get("init").and_then(|x| x.as_i64()).unwrap_or(100) as i16;
+            a.base_init = a.init;
+            a.r1_init_base = a.init;
+            a.dmg_min = av.get("dMin").and_then(|x| x.as_i64()).unwrap_or(35) as i16;
+            a.dmg_max = av.get("dMax").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
+            a.morale = av.get("mor").and_then(|x| x.as_i64()).unwrap_or(3) as i8;
+            a.pri_ap = av.get("pAp").and_then(|x| x.as_i64()).unwrap_or(4) as i8;
+            a.pri_max_r = av.get("pMaxR").and_then(|x| x.as_i64()).unwrap_or(1) as i8;
+            a.ideal_range = a.pri_max_r.max(1);
+            a.tiles_moved = av.get("tm").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            a.used_skill = av.get("us").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.berserk_spent = av.get("bs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.quick_hands_spent = av.get("qhs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.skills = SK_PRIMARY_MELEE;
+            if av.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_2H; }
+            if av.get("isRng").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_RANGED | FL_IS_LOADED; a.ammo = 10; a.skills |= SK_PRIMARY_RANGED; }
+            if av.get("hasSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HAS_SHIELD; a.sh_cond = 32; a.sh_mdef = 15; a.sh_rdef = 15; a.skills |= SK_SHIELDWALL; }
+            if av.get("isUd").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_UNDEAD; }
+            if av.get("isChief").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_CHIEF; }
+            if av.get("isHvt").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HVT_ELITE; }
+            if av.get("canRec").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RECOVER; }
+            if av.get("canInd").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INDOMITABLE; }
+            if av.get("canAdr").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ADRENALINE; }
+            if av.get("canNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_THROW_NET; }
+            if av.get("canStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_STUN; }
+            if av.get("canDis").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_DISARM; }
+            if av.get("hasBF").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BATTLE_FORGED; }
+            if av.get("hasNim").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NIMBLE; a.nimble_hp = 0.52; a.nimble_arm = 0.77; }
+            if av.get("hasQH").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_QUICK_HANDS; }
+            if av.get("isRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_NET; }
+            if av.get("isStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_STUNNED; a.stun_turns = 1; }
+            if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
+            state.actors[uid] = a;
+            state.occ_actor[a.tile as usize] = uid as i16;
+            state.push_tq(uid as u16);
+            state.n_actors += 1;
+        }
+    }
+    state.init_actor_count = state.n_actors;
+    Ok((state, root_uid))
+}
+
+/// Parse a canonical Battle Brothers snapshot JSON (from `snapshots_multi_v3.json`, `track_d`, etc.) into `FlatBattleState`.
+pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleState, String> {
+    let v: Value = serde_json::from_str(json_str).map_err(|e| format!("JSON parse error: {e}"))?;
+    let m = v.get("map").ok_or("missing map")?;
+    let width = m["width"].as_u64().unwrap_or(32) as usize;
+    let height = m["height"].as_u64().unwrap_or(32) as usize;
+    let raw_tiles = m["tiles"].as_array().ok_or("missing map.tiles")?;
+    let n_tiles = raw_tiles.len().min(MAX_TILES);
+
+    let mut fmap = FlatMap {
+        width,
+        height,
+        n_tiles,
+        is_night: m.get("isNight").and_then(|x| x.as_bool()).unwrap_or(false),
+        pos_x: [0; MAX_TILES],
+        pos_y: [0; MAX_TILES],
+        levels: [0; MAX_TILES],
+        tile_types: [0; MAX_TILES],
+        bad_terrain: [0; MAX_TILES],
+        static_blocked: [0; MAX_TILES],
+        blocks_los: [0; MAX_TILES],
+        hides_entity: [0; MAX_TILES],
+        neighbors: [[-1; 6]; MAX_TILES],
+        dist_mat: Vec::new(),
+    };
+
+    let mut grid_lookup = vec![-1i16; width * height];
+    for (idx, row) in raw_tiles.iter().take(n_tiles).enumerate() {
+        let arr = row.as_array().ok_or("tile row not array")?;
+        let x = arr[0].as_i64().unwrap_or(0) as usize;
+        let y = arr[1].as_i64().unwrap_or(0) as usize;
+        fmap.pos_x[idx] = x as i16;
+        fmap.pos_y[idx] = y as i16;
+        fmap.levels[idx] = arr[2].as_i64().unwrap_or(0) as i8;
+        fmap.tile_types[idx] = arr[3].as_i64().unwrap_or(0).clamp(0, 15) as u8;
+        fmap.bad_terrain[idx] = arr[4].as_i64().unwrap_or(0) as u8;
+        fmap.static_blocked[idx] = arr[5].as_i64().unwrap_or(0) as u8;
+        fmap.blocks_los[idx] = arr[6].as_i64().unwrap_or(0) as u8;
+        if arr.len() >= 9 {
+            fmap.hides_entity[idx] = arr[8].as_i64().unwrap_or(0) as u8;
+        }
+        if x < width && y < height {
+            grid_lookup[x * height + y] = idx as i16;
+        }
+    }
+    for (idx, row) in raw_tiles.iter().take(n_tiles).enumerate() {
+        let arr = row.as_array().unwrap();
+        if let Some(nbs) = arr.get(7).and_then(|x| x.as_array()) {
+            for d in 0..6.min(nbs.len()) {
+                if let Some(pair) = nbs[d].as_array() {
+                    let nx = pair[0].as_i64().unwrap_or(-1);
+                    let ny = pair[1].as_i64().unwrap_or(-1);
+                    if nx >= 0 && ny >= 0 && (nx as usize) < width && (ny as usize) < height {
+                        fmap.neighbors[idx][d] = grid_lookup[(nx as usize) * height + (ny as usize)];
+                    }
+                }
+            }
+        }
+    }
+    fmap.precompute_dist_mat();
+
+    let mut state = FlatBattleState {
+        map: Arc::new(fmap),
+        actors: [FlatActor::default(); MAX_ACTORS],
+        n_actors: 0,
+        init_actor_count: 0,
+        occ_actor: [-1; MAX_TILES],
+        corpse_tile: [0; MAX_TILES],
+        turn_queue: [0; MAX_TQ],
+        tq_head: 0,
+        tq_tail: 0,
+        round: 0,
+        oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        skel_free: 0,
+        zombie_free: 0,
+        rng: FastRng::new(rng_seed),
+        p_dmg: 0,
+        e_dmg: 0,
+        p_kills: 0,
+        e_kills: 0,
+    };
+
+    if let Some(raw_actors) = v.get("actors").and_then(|x| x.as_array()) {
+        for a_val in raw_actors.iter().take(MAX_ACTORS) {
+            let uid = state.n_actors;
+            let mut a = FlatActor::default();
+            a.uid = uid as u16;
+            let side_v = a_val.get("side");
+            let side: u8 = match side_v {
+                Some(Value::String(s)) => if s == "P" { 0 } else { 1 },
+                Some(Value::Number(n)) => if n.as_i64().unwrap_or(1) == 0 { 0 } else { 1 },
+                _ => 1,
+            };
+            a.side = side;
+            a.orig_side = side;
+            let ax = a_val["x"].as_i64().unwrap_or(0) as usize;
+            let ay = a_val["y"].as_i64().unwrap_or(0) as usize;
+            let t_idx = if ax < width && ay < height {
+                grid_lookup[ax * height + ay]
+            } else {
+                -1
+            };
+            a.tile = t_idx;
+            a.flags = FL_ALIVE;
+
+            let cls = a_val["cls"].as_str().unwrap_or("");
+            let cls_l = cls.to_lowercase();
+            if cls_l.contains("zombie") {
+                a.flags |= FL_IS_ZOMBIE | FL_UNDEAD;
+            }
+            if cls_l.contains("skeleton") {
+                a.flags |= FL_SKELETON | FL_UNDEAD;
+            }
+            if cls_l.contains("unhold") {
+                a.flags |= FL_BEAST | FL_HVT_ELITE;
+                a.effects |= EFF_UNHOLD_RACIAL;
+                if cls_l.contains("armored") {
+                    a.flags |= FL_IS_ARMORED_UNHOLD;
+                }
+            }
+            if cls_l.contains("goblin") {
+                a.flags |= FL_IS_GOBLIN;
+            }
+            if matches!(cls, "necromancer" | "rf_banshee" | "ghost" | "skeleton_priest" | "goblin_shaman" | "goblin_overseer" | "desert_stalker") {
+                a.flags |= FL_HVT_CASTER;
+            }
+            if matches!(cls, "executioner" | "desert_devil" | "nomad_leader" | "rf_zombie_hero" | "rf_zombie_hero_bodyguard" | "barbarian_champion" | "orc_warlord" | "orc_berserker" | "knight" | "rf_knight_anointed" | "swordmaster" | "hedge_knight") {
+                a.flags |= FL_HVT_ELITE;
+            }
+
+            if let Some(fls) = a_val.get("flags").and_then(|x| x.as_array()) {
+                for f in fls {
+                    match f.as_str().unwrap_or("") {
+                        "isChief" => a.flags |= FL_CHIEF,
+                        "undead" => a.flags |= FL_UNDEAD,
+                        "skeleton" => a.flags |= FL_SKELETON,
+                        "beast" => a.flags |= FL_BEAST,
+                        "bgp_necro_minion" => a.flags |= FL_SUMMON | FL_UNDEAD,
+                        _ => {}
+                    }
+                }
+            }
+            if cls_l.contains("lich") {
+                a.flags |= FL_LICH | FL_UNDEAD;
+            }
+            if let Some(pks) = a_val.get("perks").and_then(|x| x.as_array()) {
+                for pk in pks {
+                    a.perks |= perk_str_to_bit(pk.as_str().unwrap_or(""));
+                }
+            }
+            if let Some(efs) = a_val.get("effects").and_then(|x| x.as_array()) {
+                for ef in efs {
+                    a.effects |= eff_str_to_bit(ef.as_str().unwrap_or(""));
+                }
+            }
+            if (a.effects & EFF_CHAMPION) != 0 {
+                a.flags |= FL_HVT_ELITE;
+            }
+
+            a.hp = a_val["hp"].as_i64().unwrap_or(60) as i16;
+            a.hp_max = a_val["hpMax"].as_i64().unwrap_or(a.hp as i64).max(1) as i16;
+            a.fat = a_val["fat"].as_i64().unwrap_or(0) as i16;
+            a.fat_max = a_val["fatMax"].as_i64().unwrap_or(100).max(1) as i16;
+            a.fat_rec = a_val["fatRec"].as_i64().unwrap_or(15) as i16;
+            a.ap = a_val["ap"].as_i64().unwrap_or(9) as i16;
+            a.ap_max = a_val["apMax"].as_i64().unwrap_or(9) as i16;
+            a.morale = a_val["morale"].as_i64().unwrap_or(MORALE_STEADY as i64) as i8;
+            a.vision = a_val["vision"].as_i64().unwrap_or(7) as i8;
+            a.ideal_range = a_val["idealRange"].as_i64().unwrap_or(1) as i8;
+
+            let props = &a_val["props"];
+            let bprops = &a_val["baseProps"];
+            if state.map.is_night && (a.flags & FL_UNDEAD) == 0 && (a.effects & EFF_SPECIAL_NIGHT) == 0 {
+                a.effects |= EFF_SPECIAL_NIGHT;
+                a.vision = (a.vision - 2).max(1);
+            }
+            let p_msk = props["msk"].as_i64().or_else(|| bprops["msk"].as_i64()).unwrap_or(60) as i32;
+            let p_rsk = props["rsk"].as_i64().or_else(|| bprops["rsk"].as_i64()).unwrap_or(40) as i32;
+            let p_mdef = props["mdef"].as_i64().or_else(|| bprops["mdef"].as_i64()).unwrap_or(5) as i32;
+            let p_rdef = props["rdef"].as_i64().or_else(|| bprops["rdef"].as_i64()).unwrap_or(5) as i32;
+            let b_msk = bprops["msk"].as_i64().unwrap_or(p_msk as i64) as i32;
+            let b_rsk = bprops["rsk"].as_i64().unwrap_or(p_rsk as i64) as i32;
+            let b_mdef = bprops["mdef"].as_i64().unwrap_or(p_mdef as i64) as i32;
+            let b_rdef = bprops["rdef"].as_i64().unwrap_or(p_rdef as i64) as i32;
+
+            a.msk = p_msk as i16;
+            a.rsk = p_rsk as i16;
+            a.mdef = p_mdef as i16;
+            a.rdef = p_rdef as i16;
+            a.base_mdef = b_mdef as i16;
+            a.base_rdef = b_rdef as i16;
+            a.brav = props["brav"].as_i64().unwrap_or(50) as i16;
+            a.base_init = bprops["init"].as_i64().unwrap_or(100) as i16;
+            a.init = props["init"].as_i64().unwrap_or((a.base_init - a.fat) as i64) as i16;
+            a.dmg_min = props["dmgMin"].as_i64().unwrap_or(20) as i16;
+            a.dmg_max = props["dmgMax"].as_i64().unwrap_or(35) as i16;
+            a.arm_mult = props["dmgArmMult"].as_f64().unwrap_or(1.0) as f32;
+            a.dmg_reg_mult = props["dmgRegMult"].as_f64().unwrap_or(1.0) as f32;
+            a.dmg_tot_mult = props["dmgTotMult"].as_f64().unwrap_or(1.0) as f32;
+            a.melee_mult = props["meleeMult"].as_f64().unwrap_or(1.0) as f32;
+            a.ranged_mult = props["rangedMult"].as_f64().unwrap_or(1.0) as f32;
+            a.dir_mult = props["dirMult"].as_f64().unwrap_or(1.0) as f32;
+            a.dir_add = props["dirAdd"].as_f64().unwrap_or(0.0) as f32;
+            a.dir_melee_add = props["dirMeleeAdd"].as_f64().unwrap_or(0.0) as f32;
+            a.dir_ranged_add = props["dirRangedAdd"].as_f64().unwrap_or(0.0) as f32;
+            a.recv_tot = props["recvTot"].as_f64().unwrap_or(1.0) as f32;
+            a.recv_reg = props["recvReg"].as_f64().unwrap_or(1.0) as f32;
+            a.recv_arm = props["recvArm"].as_f64().unwrap_or(1.0) as f32;
+            a.recv_melee = props["recvMelee"].as_f64().unwrap_or(1.0) as f32;
+            a.recv_ranged = props["recvRanged"].as_f64().unwrap_or(1.0) as f32;
+            a.head_chance = props["headChance"].as_i64().unwrap_or(25) as i16;
+            a.head_mult = props["headMult"].as_f64().unwrap_or(1.5) as f32;
+            a.reach = props["reach"].as_i64().unwrap_or(6) as i8;
+            a.off_ri = props["offRI"].as_i64().unwrap_or(0) as i8;
+            a.def_ri = props["defRI"].as_i64().unwrap_or(0) as i8;
+            a.bonus_ra = props["bonusRA"].as_i64().unwrap_or(0) as i8;
+            a.aff_reach = if props["affReach"].as_bool().unwrap_or(true) { 1 } else { 0 };
+            a.surr_bonus = props["surrBonus"].as_f64().unwrap_or(5.0) as f32;
+            a.surr_def = props["surrDef"].as_f64().unwrap_or(0.0) as f32;
+            if props["immStun"].as_bool().unwrap_or(false) { a.flags |= FL_IMM_STUN; }
+            if props["immKB"].as_bool().unwrap_or(false) { a.flags |= FL_IMM_KB; }
+            if props["immRoot"].as_bool().unwrap_or(false) { a.flags |= FL_IMM_ROOT; }
+            if props["immDisarm"].as_bool().unwrap_or(false) { a.flags |= FL_IMM_DISARM; }
+            if props["immBleed"].as_bool().unwrap_or(false) { a.flags |= FL_IMM_BLEED; }
+            if props["specShield"].as_bool().unwrap_or(false) { a.perks |= PERK_SHIELD_MASTERY; }
+
+            // Natural BaseProperties armor (e.g. Unhold / Graft) + equipped armor
+            let nat_body = bprops["bodyArm"].as_i64().unwrap_or(0).max(0) as i16;
+            let nat_head = bprops["headArm"].as_i64().unwrap_or(0).max(0) as i16;
+            let nat_body_max = bprops["bodyArmMax"].as_i64().unwrap_or(nat_body as i64).max(nat_body as i64) as i16;
+            let nat_head_max = bprops["headArmMax"].as_i64().unwrap_or(nat_head as i64).max(nat_head as i64) as i16;
+            a.body_arm = nat_body;
+            a.body_arm_max = nat_body_max;
+            a.head_arm = nat_head;
+            a.head_arm_max = nat_head_max;
+
+            let items = &a_val["items"];
+            let mut arm_stam = 0i32;
+            let mut tot_eq_stam = 0i32;
+            if let Some(bd) = items.get("body").and_then(|x| x.as_object()) {
+                let c = bd.get("cond").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+                let cm = bd.get("condMax").and_then(|x| x.as_i64()).unwrap_or(c as i64) as i16;
+                a.body_arm += c;
+                a.body_arm_max += cm;
+                let sm = bd.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
+                arm_stam += sm;
+                tot_eq_stam += sm;
+            }
+            if let Some(hd) = items.get("head").and_then(|x| x.as_object()) {
+                let c = hd.get("cond").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+                let cm = hd.get("condMax").and_then(|x| x.as_i64()).unwrap_or(c as i64) as i16;
+                a.head_arm += c;
+                a.head_arm_max += cm;
+                let sm = hd.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
+                arm_stam += sm;
+                tot_eq_stam += sm;
+            }
+            if let Some(mn) = items.get("main").and_then(|x| x.as_object()) {
+                tot_eq_stam += mn.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
+                if mn.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_2H; }
+                if mn.get("isRanged").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_RANGED; }
+                if mn.get("isBow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_BOW; }
+                if mn.get("isXbow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_XBOW; }
+                if mn.get("isThrow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_THROW; }
+                if mn.get("isLoaded").and_then(|x| x.as_bool()).unwrap_or(true) { a.flags |= FL_IS_LOADED; }
+                if a.dmg_min <= 1 && a.dmg_max <= 1 {
+                    a.dmg_min = mn.get("dmgMin").and_then(|x| x.as_i64()).unwrap_or(20) as i16;
+                    a.dmg_max = mn.get("dmgMax").and_then(|x| x.as_i64()).unwrap_or(35) as i16;
+                }
+                a.acc_add = mn.get("accAdd").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+                a.ammo = mn.get("ammo").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+                if let Some(wts) = mn.get("wepTypes").and_then(|x| x.as_array()) {
+                    for wt in wts {
+                        match wt.as_str().unwrap_or("") {
+                            "Polearm" => a.flags |= FL_HAS_POLEARM_WEP,
+                            "Cleaver" => a.flags |= FL_HAS_CLEAVER_WEP,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            if let Some(am_o) = items.get("ammo").and_then(|x| x.as_object()) {
+                let q = am_o.get("ammo").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+                if q > a.ammo { a.ammo = q; }
+            }
+            if let Some(of) = items.get("off").and_then(|x| x.as_object()) {
+                tot_eq_stam += of.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
+                if of.get("isShield").and_then(|x| x.as_bool()).unwrap_or(false) {
+                    a.flags |= FL_HAS_SHIELD;
+                    a.sh_cond = of.get("cond").and_then(|x| x.as_i64()).unwrap_or(32) as i16;
+                    a.sh_mdef = of.get("mdef").and_then(|x| x.as_i64()).unwrap_or(15) as i16;
+                    a.sh_rdef = of.get("rdef").and_then(|x| x.as_i64()).unwrap_or(15) as i16;
+                }
+            }
+            if let Some(ac) = items.get("acc").and_then(|x| x.as_object()) {
+                tot_eq_stam += ac.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
+            }
+            let base_s = bprops.get("stam").and_then(|x| x.as_i64()).unwrap_or((a.fat_max as i64) + (tot_eq_stam as i64)) as f32;
+            if (a.perks & PERK_NIMBLE) != 0 {
+                let thr = (0.15 * base_s).max(15.0);
+                let over = ((arm_stam as f32) - thr).max(0.0);
+                a.nimble_hp = (0.50 + over.powf(1.23) * 0.01).min(1.0);
+                a.nimble_arm = (0.75 + over.powf(1.23) * 0.01).min(1.0);
+            }
+            if (a.perks & PERK_POISE) != 0 {
+                let thr = (0.30 * base_s).max(35.0);
+                let over = ((arm_stam as f32) - thr).max(0.0);
+                a.poise_hp = (0.70 + over.powf(1.23) * 0.01).min(1.0);
+                a.poise_arm = (0.80 + over.powf(1.23) * 0.01).min(1.0);
+            }
+
+            // Exact R1 stat unbaking matching `engine.py:1312-1325, 1548-1587`!
+            let stam_init_pen = tot_eq_stam.max((base_s as i32) - (a.fat_max as i32));
+            let r1_init_eff = if (a.init as i32) >= (a.base_init as i32) {
+                ((a.init as i32) - stam_init_pen).max(0)
+            } else {
+                a.init as i32
+            };
+            let fat_init_m = if (a.perks & PERK_RELENTLESS) != 0 { 0.50 } else { 1.0 };
+            a.r1_init_base = (r1_init_eff + ((a.fat as f32) * fat_init_m).round() as i32) as i16;
+            a.r1_dodge_bonus = if (a.perks & PERK_DODGE) != 0 {
+                ((r1_init_eff.max(0) as f32) * 0.15).floor() as i16
+            } else {
+                0
+            };
+            let (sh_m0, sh_r0) = a.shield_live_def();
+            a.r1_sh_mdef = sh_m0 as i16;
+            a.r1_sh_rdef = sh_r0 as i16;
+            let r1_mor = a.morale_mult();
+            let r1_ch = if (a.effects & EFF_CHAMPION) != 0 { 1.15 } else { 1.0 };
+            a.r1_msk_unbaked = unbake_r1_stat(p_msk, b_msk, r1_mor * r1_ch);
+            a.r1_rsk_unbaked = unbake_r1_stat(p_rsk, b_rsk, r1_mor * r1_ch);
+            a.r1_mdef_unbaked = unbake_r1_stat(p_mdef, b_mdef, r1_mor);
+            a.r1_rdef_unbaked = unbake_r1_stat(p_rdef, b_rdef, r1_mor);
+            // Unbake R1 Shield Sergeant auto-shieldwall from `r1_mdef_unbaked`/`r1_rdef_unbaked`
+            if (a.effects & EFF_SHIELDWALL) != 0 && a.has_shield() {
+                let sm = if (a.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+                let dm = a.champion_def_mult();
+                let sub_m = ((a.sh_mdef as f32 * sm).floor() * dm).floor();
+                let sub_r = ((a.sh_rdef as f32 * sm).floor() * dm).floor();
+                a.r1_mdef_unbaked = (a.r1_mdef_unbaked - sub_m).max(a.base_mdef as f32);
+                a.r1_rdef_unbaked = (a.r1_rdef_unbaked - sub_r).max(a.base_rdef as f32);
+            }
+            if let Some(bg) = items.get("bag").and_then(|x| x.as_array()) {
+                for bi in bg {
+                    let bid = bi.get("id").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
+                    if bid.contains("throwing_net") { a.flags |= FL_BAG_NET; }
+                    if bid.contains("whip") { a.flags |= FL_BAG_WHIP; }
+                    if bid.contains("billhook") || bid.contains("pike") || bid.contains("pole") { a.flags |= FL_BAG_POLEARM; }
+                    if bid.contains("javelin") || bid.contains("throwing_axe") { a.flags |= FL_BAG_JAVELIN; }
+                    if bi.get("isMelee").and_then(|x| x.as_bool()).unwrap_or(false) && !bi.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) {
+                        a.flags |= FL_BAG_1H_MELEE;
+                    }
+                }
+            }
+
+            // Skills & primary attack profile
+            let mut set_primary = false;
+            if let Some(sks) = a_val.get("skills").and_then(|x| x.as_array()) {
+                for sk in sks {
+                    let sid = sk["id"].as_str().unwrap_or("");
+                    let is_atk = sk["isAtk"].as_bool().unwrap_or(false);
+                    let is_rng = sk["isRanged"].as_bool().unwrap_or(false);
+                    let is_aoe = sk["isAoE"].as_bool().unwrap_or(false);
+                    match sid {
+                        "actives.aimed_shot" => a.skills |= SK_AIMED_SHOT,
+                        "actives.reload_bolt" | "actives.reload_handgonne" => a.skills |= SK_RELOAD,
+                        "actives.knock_out" | "actives.strike_down" => a.skills |= SK_STUN,
+                        "actives.disarm" => a.skills |= SK_DISARM,
+                        "actives.throw_net" => a.skills |= SK_THROW_NET,
+                        "actives.knock_back" | "actives.repel" | "actives.rf_shield_bash" | "actives.rf_pummel" => a.skills |= SK_KNOCK_BACK,
+                        "actives.hook" => a.skills |= SK_HOOK,
+                        "actives.shieldwall" => a.skills |= SK_SHIELDWALL,
+                        "actives.spearwall" => a.skills |= SK_SPEARWALL,
+                        "actives.indomitable" => a.skills |= SK_INDOMITABLE,
+                        "actives.adrenaline" => a.skills |= SK_ADRENALINE,
+                        "actives.rotation" => a.skills |= SK_ROTATION,
+                        "actives.recover" => a.skills |= SK_RECOVER,
+                        "actives.rf_take_aim" => a.skills |= SK_TAKE_AIM,
+                        "actives.decapitate" => a.skills |= SK_DECAPITATE,
+                        "actives.shatter" | "actives.swing" | "actives.split" | "actives.sweep" | "actives.thresh" => a.skills |= SK_AOE_SWEEP,
+                        "actives.fling_back" => a.skills |= SK_FLING_BACK,
+                        "actives.web" => a.skills |= SK_WEB,
+                        "actives.raise_undead" => a.skills |= SK_RAISE_UNDEAD,
+                        "actives.pale_summon_skeleton" => a.skills |= SK_SUMMON_SKEL,
+                        "actives.pale_summon_zombie" => a.skills |= SK_SUMMON_ZOMBIE,
+                        "actives.bgp_corpse_explosion" => a.skills |= SK_CORPSE_EXP,
+                        "actives.spider_bite" => a.skills |= SK_SPIDER_BITE,
+                        "actives.hyena_bite" => a.skills |= SK_HYENA_BITE,
+                        "actives.pale_weaken" => a.skills |= SK_PALE_WEAKEN,
+                        "actives.possess_undead" => a.skills |= SK_POSSESS,
+                        _ => {}
+                    }
+                    if is_atk && !is_aoe && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield") {
+                        if !set_primary || (a.is_ranged() && is_rng) {
+                            set_primary = true;
+                            if is_rng { a.skills |= SK_PRIMARY_RANGED; } else { a.skills |= SK_PRIMARY_MELEE; }
+                            a.pri_ap = sk["ap"].as_i64().unwrap_or(if a.is_2h() { 6 } else { 4 }) as i8;
+                            a.pri_fat = sk["fat"].as_i64().unwrap_or(10) as i8;
+                            a.pri_min_r = sk["minR"].as_i64().unwrap_or(1) as i8;
+                            a.pri_max_r = sk["maxR"].as_i64().unwrap_or(1) as i8;
+                            let mut hb = sk["hitB"].as_i64().unwrap_or(0) as i8;
+                            if hb == 0 {
+                                hb = match sid {
+                                    "actives.thrust" | "actives.impale" | "actives.prong" => 10,
+                                    "actives.slash" | "actives.strike" | "actives.overhead_strike" | "actives.gash" => 5,
+                                    "actives.shoot_bolt" => 15,
+                                    "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls" | "actives.throw_spear" => 20,
+                                    "actives.puncture" => -15,
+                                    _ => 0,
+                                };
+                            }
+                            let mut dp = sk["hitPerTile"].as_i64().or_else(|| sk["distPen"].as_i64()).unwrap_or(0) as i8;
+                            if dp == 0 && is_rng {
+                                dp = match sid {
+                                    "actives.quick_shot" => -4,
+                                    "actives.shoot_bolt" | "actives.shoot_stake" => -3,
+                                    "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls" | "actives.throw_spear" => -15,
+                                    _ => 0,
+                                };
+                            }
+                            a.pri_hit_b = hb;
+                            a.pri_dist_pen = dp;
+                            a.pri_use_sh = if sk["shieldRel"].as_bool().or_else(|| sk["useSh"].as_bool()).unwrap_or(true) { 1 } else { 0 };
+                            a.pri_is_wep = if sk["isWep"].as_bool().unwrap_or(true) { 1 } else { 0 };
+                            a.pri_is_pierce = if is_rng || matches!(sid, "actives.thrust" | "actives.impale" | "actives.prong" | "actives.puncture" | "actives.stab" | "actives.rf_sword_thrust" | "actives.rf_halberd_impale") { 1 } else { 0 };
+                            a.pri_is_overhead = if matches!(sid, "actives.overhead_strike" | "actives.smite" | "actives.cudgel") { 1 } else { 0 };
+                            a.pri_is_split_man = if sid == "actives.split_man" { 1 } else { 0 };
+                            a.pri_is_axe_chop = if matches!(sid, "actives.chop" | "actives.split_man") { 1 } else { 0 };
+                            if let Some(dm) = sk["dirMult"].as_f64() {
+                                if dm > 0.0 { a.dir_mult = dm as f32; }
+                            } else if let Some(mn) = items.get("main").and_then(|x| x.as_object()) {
+                                if let Some(dm) = mn.get("dirMult").and_then(|x| x.as_f64()) {
+                                    if dm > 0.0 { a.dir_mult = dm as f32; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !set_primary {
+                // Fallback melee / sweep attack (e.g. Unhold uses sweep as primary!)
+                a.skills |= SK_PRIMARY_MELEE;
+                a.pri_ap = if a.is_2h() { 6 } else { 4 };
+                a.pri_fat = 12;
+                a.pri_min_r = 1;
+                a.pri_max_r = 1;
+            }
+            if (a.flags & FL_CHIEF) != 0 && (a.skills & (SK_SUMMON_SKEL | SK_SUMMON_ZOMBIE)) != 0 {
+                state.skel_free = 2;
+                state.zombie_free = 2;
+            }
+
+            state.actors[uid] = a;
+            if t_idx >= 0 && (t_idx as usize) < n_tiles {
+                state.occ_actor[t_idx as usize] = uid as i16;
+            }
+            state.n_actors += 1;
+        }
+    }
+    state.init_actor_count = state.n_actors;
+    Ok(state)
+}
