@@ -241,7 +241,11 @@ GEN71_CORE_6_CAMPS = ("Noble19", "Orc17", "Necro19", "Ancient16", "Goblin22", "N
 GEN71_8_CAMPS = ("Noble19", "Orc17", "Necro19", "Ancient16", "Goblin22", "Nomad20", "Barbarian18", "Southern19")
 GEN71_MIRROR_CAMPS = ("Noble19", "Nomad20")
 GEN62_6_CAMPS = ("Noble18", "Orc16", "Necro20", "Ancient16", "Goblin22", "Nomad22")
+EARLY_8_CAMPS = ("Necro_S", "Barbarian_S", "Goblin_S", "Nomad_S", "Ancient_S", "Orc_S", "Noble_S", "Southern_S")
 LEGACY_CAMPS = ("Noble20", "Orc18", "Necro22", "Ancient18", "Goblin24")
+V3_SNAP_FILE = THIS_DIR / "data" / "snapshots_multi_v3.json"
+PLAYER1_SNAP_FILE = THIS_DIR / "data" / "snapshots_player1_v2.json"
+EARLY_SNAP_FILE = THIS_DIR / "data" / "snapshots_early_v1.json"
 
 
 def detect_schedule_camps(
@@ -254,6 +258,8 @@ def detect_schedule_camps(
         _, cp = _snap_kind_camp(k, snapshots)
         if cp:
             camps_present.add(cp)
+    if any(c in camps_present for c in EARLY_8_CAMPS):
+        return EARLY_8_CAMPS, EARLY_8_CAMPS, ()
     if "Noble19" in camps_present or "Barbarian18" in camps_present or "Southern19" in camps_present:
         return GEN71_8_CAMPS, GEN71_CORE_6_CAMPS, GEN71_MIRROR_CAMPS
     return ALL_8_CAMPS, CORE_6_CAMPS, FORMAL_MIRROR_CAMPS
@@ -264,6 +270,8 @@ def _snap_kind_camp(snap_key: str, snapshots: Optional[Dict[str, dict]] = None) 
         s = snapshots[snap_key]
         return str(s.get("kind", "")), str(s.get("camp", ""))
     parts = snap_key.split("_")
+    if len(parts) >= 3 and parts[2] == "S":
+        return parts[0], parts[1] + "_S"
     if len(parts) >= 2:
         return parts[0], parts[1]
     return "", ""
@@ -315,10 +323,13 @@ def filter_formal_schedule_keys(
 _WORKER_SNAPS: Dict[str, dict] = {}
 
 
-def _init_worker(snap_path_str: str):
+def _init_worker(snap_path_arg):
     global _WORKER_SNAPS
-    data = json.loads(pathlib.Path(snap_path_str).read_text("utf-8"))
-    _WORKER_SNAPS = data["snapshots"]
+    _WORKER_SNAPS = {}
+    paths = [snap_path_arg] if isinstance(snap_path_arg, str) else list(snap_path_arg)
+    for sp in paths:
+        data = json.loads(pathlib.Path(sp).read_text("utf-8"))
+        _WORKER_SNAPS.update(data["snapshots"])
     first_snap = next(iter(_WORKER_SNAPS.values()))
     hb = HeadlessBattle(first_snap, rng_seed=12345)
     vp = VanillaReforgedPolicy()
@@ -1054,16 +1065,156 @@ def print_league_summary(label: str, m: dict, elapsed: float = 0.0, ref_m: Optio
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["symmetry", "eval", "league", "player", "ablate", "optimize"], default="league")
+    ap.add_argument("--mode", choices=["symmetry", "eval", "league", "player", "three_track", "ablate", "optimize"], default="league")
     ap.add_argument("--anchor", choices=["gen70", "gen65"], default="gen70", help="Frozen reference anchor for eval/league/player modes")
     ap.add_argument("--rollouts", type=int, default=8)
     ap.add_argument("--iters", type=int, default=20)
     ap.add_argument("--workers", type=int, default=max(2, min(24, (os.cpu_count() or 8) - 2)))
     ap.add_argument("--snap", default=str(SNAP_FILE))
+    ap.add_argument("--snap-a", default=str(V3_SNAP_FILE), help="Track A (55%) snapshot file for --mode three_track")
+    ap.add_argument("--snap-b", default=str(PLAYER1_SNAP_FILE), help="Track B (20%) snapshot file for --mode three_track")
+    ap.add_argument("--snap-c", default=str(EARLY_SNAP_FILE), help="Track C (25%) snapshot file for --mode three_track")
+    ap.add_argument("--split", choices=["both", "train", "holdout"], default="both", help="Split filter for --mode three_track")
     ap.add_argument("--cand-file", default="", help="Optional JSON param file for candidate evaluation (defaults to candidate_crown_params.json if present, else best_crown_params.json)")
     ap.add_argument("--no-cache", action="store_true", help="Disable per-match SQLite result cache")
     ap.add_argument("--stress-stall-decay", action="store_true", help="Enable artificial standoff HP/armor decay stress test (off in formal evaluation)")
     args = ap.parse_args()
+
+    if args.mode == "three_track":
+        p_a, p_b, p_c = pathlib.Path(args.snap_a), pathlib.Path(args.snap_b), pathlib.Path(args.snap_c)
+        for pp in (p_a, p_b, p_c):
+            if not pp.exists():
+                raise FileNotFoundError(f"Three-track snapshot file not found: {pp}")
+        sn_a = json.loads(p_a.read_text("utf-8"))["snapshots"]
+        sn_b = json.loads(p_b.read_text("utf-8"))["snapshots"]
+        sn_c = json.loads(p_c.read_text("utf-8"))["snapshots"]
+        all_snaps = {}
+        all_snaps.update(sn_a)
+        all_snaps.update(sn_b)
+        all_snaps.update(sn_c)
+        test_seeds = {"101", "202", "303", "404", "505"}
+        train_seeds = {"606", "707", "808", "909", "1010"}
+
+        def _split_keys(sn_dict, is_formal):
+            rk = sorted(sn_dict.keys())
+            if is_formal:
+                rk = filter_formal_schedule_keys(rk, snapshots=sn_dict, assert_complete=False)
+            tk = [k for k in rk if any(f"_s{s}_" in k for s in test_seeds)]
+            trk = [k for k in rk if any(f"_s{s}_" in k for s in train_seeds)]
+            if trk and tk:
+                return trk, tk
+            return rk, rk
+
+        a_tr, a_ho = _split_keys(sn_a, True)
+        b_tr, b_ho = _split_keys(sn_b, False)
+        c_tr, c_ho = _split_keys(sn_c, False)
+        is_blind_3t = (a_tr == a_ho) and (b_tr == b_ho) and (c_tr == c_ho)
+
+        hof_anchors = load_hof_anchors()
+        decay_flag = bool(args.stress_stall_decay)
+        mcache = MatchResultCache(all_snaps, enabled=(not args.no_cache))
+        params = dict(DEFAULT_CROWN_PARAMS)
+        if args.cand_file:
+            cf = pathlib.Path(args.cand_file)
+            params.update(json.loads(cf.read_text("utf-8")))
+            src_lbl = cf.name
+        elif CANDIDATE_PARAMS_FILE.exists():
+            params.update(json.loads(CANDIDATE_PARAMS_FILE.read_text("utf-8")))
+            src_lbl = CANDIDATE_PARAMS_FILE.name
+        elif BEST_PARAMS_FILE.exists():
+            params.update(json.loads(BEST_PARAMS_FILE.read_text("utf-8")))
+            src_lbl = BEST_PARAMS_FILE.name
+        else:
+            src_lbl = "DEFAULT_CROWN_PARAMS"
+        anchor_p = load_gen65_anchor() if args.anchor == "gen65" else load_gen70_anchor()
+        anc_ver = "gen65" if args.anchor == "gen65" else "gen70"
+        anc_lbl = "Gen65" if args.anchor == "gen65" else "Gen70"
+
+        print(
+            f"Three-Track Evaluation (A=55% [{len(a_tr)}/{len(a_ho)}], B=20% [{len(b_tr)}/{len(b_ho)}], C=25% [{len(c_tr)}/{len(c_ho)}]) "
+            f"| workers={args.workers} cache={'ON' if mcache.enabled else 'OFF'} code={mcache.code_digest[:8]}",
+            flush=True,
+        )
+        t_pool = time.perf_counter()
+        try:
+            with concurrent.futures.ProcessPoolExecutor(
+                max_workers=args.workers,
+                initializer=_init_worker,
+                initargs=([str(p_a), str(p_b), str(p_c)],),
+            ) as pool:
+                first_k = a_tr[0]
+                list(pool.map(_run_single_job, [(first_k, i + 1, "vanilla", None, "vanilla", None, 2, False, False, "pve") for i in range(args.workers)]))
+                print(f"Workers & Numba LLVM JIT warmed up in {time.perf_counter() - t_pool:.2f}s.", flush=True)
+
+                if is_blind_3t:
+                    split_specs = [("SEALED 3-TRACK BLIND", a_tr, b_tr, c_tr, 0)]
+                else:
+                    split_specs = []
+                    if args.split in ("both", "train"):
+                        split_specs.append(("TRAIN (606..1010)", a_tr, b_tr, c_tr, 0))
+                    if args.split in ("both", "holdout"):
+                        split_specs.append(("HOLDOUT (101..505)", a_ho, b_ho, c_ho, 777))
+
+                det_c_camps, _, _ = detect_schedule_camps(sorted(sn_c.keys()), sn_c)
+                for s_lbl, ka, kb, kc, s_off in split_specs:
+                    print(f"\n==================== {s_lbl} ====================", flush=True)
+                    t0 = time.perf_counter()
+                    # Track A (55%): 8-camp mixed league
+                    ra_anc = mcache.execute_jobs(pool, build_mixed_league_jobs(ka, args.rollouts, anchor_p, anchor_p, hof_anchors, base_seed_offset=s_off, cand_version=anc_ver, best_version=anc_ver, decay_standoff_vital=decay_flag), chunksize=4)
+                    ma_anc = evaluate_league_metrics(ra_anc)
+                    ra_cnd = mcache.execute_jobs(pool, build_mixed_league_jobs(ka, args.rollouts, params, anchor_p, hof_anchors, base_seed_offset=s_off, cand_version=POLICY_SCHEMA_VERSION, best_version=anc_ver, decay_standoff_vital=decay_flag), chunksize=4)
+                    ma_cnd = evaluate_league_metrics(ra_cnd)
+                    # Track B (20%): Player 1 mid/late
+                    rb_anc = mcache.execute_jobs(pool, build_pve_jobs(kb, args.rollouts, "crown", anchor_p, base_seed_offset=s_off, policy_version=anc_ver, decay_standoff_vital=decay_flag, bypass_formal_filter=True), chunksize=4)
+                    gb_anc = summarize_results(rb_anc)
+                    sb_anc = undead_gate_score(gb_anc)
+                    rb_cnd = mcache.execute_jobs(pool, build_pve_jobs(kb, args.rollouts, "crown", params, base_seed_offset=s_off, policy_version=POLICY_SCHEMA_VERSION, decay_standoff_vital=decay_flag, bypass_formal_filter=True), chunksize=4)
+                    gb_cnd = summarize_results(rb_cnd)
+                    sb_cnd = undead_gate_score(gb_cnd)
+                    # Track C (25%): Early 8 small camps
+                    rc_anc = mcache.execute_jobs(pool, build_pve_jobs(kc, args.rollouts, "crown", anchor_p, base_seed_offset=s_off, policy_version=anc_ver, decay_standoff_vital=decay_flag, bypass_formal_filter=True), chunksize=4)
+                    gc_anc = summarize_results(rc_anc)
+                    sc_anc = undead_gate_score(gc_anc)
+                    rc_cnd = mcache.execute_jobs(pool, build_pve_jobs(kc, args.rollouts, "crown", params, base_seed_offset=s_off, policy_version=POLICY_SCHEMA_VERSION, decay_standoff_vital=decay_flag, bypass_formal_filter=True), chunksize=4)
+                    gc_cnd = summarize_results(rc_cnd)
+                    sc_cnd = undead_gate_score(gc_cnd)
+
+                    t3_anc = 0.55 * ma_anc["league_score"] + 0.20 * sb_anc + 0.25 * sc_anc
+                    t3_cnd = 0.55 * ma_cnd["league_score"] + 0.20 * sb_cnd + 0.25 * sc_cnd
+                    da = ma_cnd["league_score"] - ma_anc["league_score"]
+                    db = sb_cnd - sb_anc
+                    dc = sc_cnd - sc_anc
+                    dt3 = t3_cnd - t3_anc
+                    non_reg = (dt3 > 0.0) and (dc >= -0.01) and (da >= -0.35) and (db >= -0.60)
+                    dt_s = time.perf_counter() - t0
+                    print(
+                        f"  3-TRACK COMPOSITE ({anc_lbl} -> {src_lbl}): {t3_anc:7.3f} -> {t3_cnd:7.3f} (d3T={dt3:+7.3f}) "
+                        f"| dA(55%)={da:+6.3f} dB(20%)={db:+6.3f} dC(25%)={dc:+6.3f} "
+                        f"| Gate={'PASS' if non_reg else 'CHECK'} ({dt_s:.1f}s)",
+                        flush=True,
+                    )
+                    print(
+                        f"  [Track A v3 ] G65={ma_anc['league_score']:.3f}->{ma_cnd['league_score']:.3f} (dChp={ma_cnd['gc_8c']-ma_anc['gc_8c']:+.2f}, dScg={ma_cnd['gs_8c']-ma_anc['gs_8c']:+.2f}, dSP={ma_cnd['sp_score']-ma_anc['sp_score']:+.2f}, dHoF={ma_cnd['hof_score']-ma_anc['hof_score']:+.2f})",
+                        flush=True,
+                    )
+                    print(
+                        f"  [Track B P1 ] Score={sb_anc:.2f}->{sb_cnd:.2f} W={gb_anc['win_rate']*100:.1f}%->{gb_cnd['win_rate']*100:.1f}% CD={gb_anc['core_dead']:.2f}->{gb_cnd['core_dead']:.2f} Chf={gb_anc['chief_rate']*100:.1f}%->{gb_cnd['chief_rate']*100:.1f}% TO={gb_cnd['timeout_rate']*100:.1f}%",
+                        flush=True,
+                    )
+                    print(
+                        f"  [Track C Ear] Score={sc_anc:.2f}->{sc_cnd:.2f} W={gc_anc['win_rate']*100:.1f}%->{gc_cnd['win_rate']*100:.1f}% CD={gc_anc['core_dead']:.2f}->{gc_cnd['core_dead']:.2f} Chf={gc_anc['chief_rate']*100:.1f}%->{gc_cnd['chief_rate']*100:.1f}% TO={gc_cnd['timeout_rate']*100:.1f}%",
+                        flush=True,
+                    )
+                    c_parts = []
+                    for cc in det_c_camps:
+                        g0 = summarize_results(rc_anc, camp_filter=cc)
+                        g1 = summarize_results(rc_cnd, camp_filter=cc)
+                        if g1["n"] > 0:
+                            c_parts.append(f"{cc}={g0['win_rate']*100:3.0f}->{g1['win_rate']*100:3.0f}%(CD {g0['core_dead']:.1f}->{g1['core_dead']:.1f})")
+                    print("  [Track C 8C ] " + " | ".join(c_parts), flush=True)
+        finally:
+            mcache.close()
+        return
 
     snap_path = pathlib.Path(args.snap)
     if not snap_path.exists():

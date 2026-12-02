@@ -438,6 +438,31 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             addTroops(arr, troop(t, "Engineer", "Conscript"), 2, false);
             addTroops(arr, troop(t, "Conscript", "NomadOutlaw"), 6, false);
             addTroops(arr, troop(t, "ConscriptPolearm", "Conscript"), 3, false);
+        } else if (name == "Necro_S") {
+            // Gen 72 Track C Early Small Camp: calibrated for Day-2 7-bro roster (~50-65% win band)
+            addTroops(arr, t.Zombie, 18, false);
+            addTroops(arr, t.ZombieYeoman, 4, false);
+            addTroops(arr, troop(t, "Ghost", "Zombie"), 1, false);
+        } else if (name == "Barbarian_S") {
+            addTroops(arr, troop(t, "BarbarianThrall", "BarbarianMarauder"), 9, false);
+        } else if (name == "Goblin_S") {
+            addTroops(arr, t.GoblinSkirmisher, 4, false);
+            addTroops(arr, t.GoblinAmbusher, 2, false);
+        } else if (name == "Nomad_S") {
+            addTroops(arr, troop(t, "NomadCutthroat", "NomadOutlaw"), 8, false);
+            addTroops(arr, troop(t, "NomadSlinger", "NomadArcher"), 2, false);
+        } else if (name == "Ancient_S") {
+            addTroops(arr, troop(t, "SkeletonLight", "SkeletonMedium"), 6, false);
+            addTroops(arr, troop(t, "SkeletonMedium", "SkeletonLight"), 1, false);
+        } else if (name == "Orc_S") {
+            addTroops(arr, t.OrcYoung, 6, false);
+        } else if (name == "Noble_S") {
+            addTroops(arr, t.Footman, 3, false);
+            addTroops(arr, t.Billman, 1, false);
+            addTroops(arr, t.Arbalester, 1, false);
+        } else if (name == "Southern_S") {
+            addTroops(arr, troop(t, "Conscript", "NomadOutlaw"), 3, false);
+            addTroops(arr, troop(t, "ConscriptPolearm", "Conscript"), 1, false);
         }
         return arr;
     }
@@ -1721,6 +1746,37 @@ def _camp_terrain_spec(camp: str, idx: int):
         if m == 3:
             return "tactical.hills", "", "", "hills"
         return "tactical.mountain", "tactical.goblin_camp", "palisade", "mountain_camp"
+    if camp in ("Necro_S", "Ancient_S"):
+        m = ((idx - 1) % 4) + 1
+        if m == 1:
+            return "tactical.plains", "", "", "plains"
+        if m == 2:
+            return "tactical.tundra", "", "", "tundra"
+        if m == 3:
+            return "tactical.hills", "", "", "hills"
+        return "tactical.forest", "", "", "forest"
+    if camp == "Barbarian_S":
+        m = ((idx - 1) % 4) + 1
+        if m == 1:
+            return "tactical.snow", "", "", "snow"
+        if m == 2:
+            return "tactical.hills_snow", "", "", "hills_snow"
+        if m == 3:
+            return "tactical.tundra", "", "", "tundra"
+        return "tactical.hills_snow", "", "", "hills_snow"
+    if camp in ("Goblin_S", "Orc_S", "Noble_S"):
+        m = ((idx - 1) % 4) + 1
+        if m == 1:
+            return "tactical.plains", "", "", "plains"
+        if m == 2:
+            return "tactical.hills", "", "", "hills"
+        if m == 3:
+            return "tactical.forest", "", "", "forest"
+        return "tactical.hills", "", "", "hills"
+    if camp in ("Nomad_S", "Southern_S"):
+        terr = "tactical.desert" if (idx % 2 == 1) else "tactical.hills_desert"
+        lbl = "desert" if (idx % 2 == 1) else "hills_desert"
+        return terr, "", "", lbl
     return "tactical.plains", "", "", "plains"
 
 
@@ -2553,6 +2609,7 @@ def main():
     ap.add_argument("--blind-gen69", action="store_true", help="Export zero-overlap sealed Gen 69 blind snapshot set")
     ap.add_argument("--blind-gen70", action="store_true", help="Export zero-overlap sealed Gen 70 blind snapshot set")
     ap.add_argument("--blind-gen71", action="store_true", help="Export zero-overlap sealed Gen 71 blind snapshot set (upgraded 8 camps)")
+    ap.add_argument("--blind-gen72", action="store_true", help="Export zero-overlap sealed Gen 72 blind snapshot set (upgraded 8 camps)")
     ap.add_argument("--player-save", default="", help="Export read-only snapshots for a single external player save stem")
     ap.add_argument("--player-kind", default="player1", help="Snapshot kind tag for --player-save")
     ap.add_argument("--night-seeds", default="", help="Optional comma-separated night special seeds for --player-save")
@@ -2606,6 +2663,9 @@ def main():
         return
     if args.blind_gen71:
         export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=71, seed_base=8101)
+        return
+    if args.blind_gen72:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=72, seed_base=9101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]
