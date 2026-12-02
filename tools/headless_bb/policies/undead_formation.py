@@ -813,14 +813,17 @@ class UndeadFormationMixin:
             return True
 
         # 7. Leftover-AP Undead Shieldwall (`formation_ai.nut:251-276`: after attacks exhausted!)
-        # Gen 73 (`g73_no_pingpong_and_pet_sw`): modes 1,2,3 enable pet/summon SW-then-move fix (mode 4 is visited-tiles only)
+        # Gen 73/74 (`g73_no_pingpong_and_pet_sw`):
+        #   - modes 1,2,3: defer 0-ZoC Shieldwall after Step 8 + forbid Step 8 move while Shieldwall active
+        #   - mode 5.0 (Gen 74 minimal fix): keep Step 7 untouched, ONLY forbid Step 8 move once Shieldwall is active!
         pp_m_u = float(self.p.get("g73_no_pingpong_and_pet_sw", 0.0))
-        no_pp = (0.5 <= pp_m_u < 3.5)
-        if (not no_pp or my_zoc > 0) and self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
+        defer_sw0 = (0.5 <= pp_m_u < 3.5)
+        lock_sw_move = defer_sw0 or (pp_m_u >= 4.5)
+        if (not defer_sw0 or my_zoc > 0) and self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
             return True
 
         # 8. Engagement movement (`planChampionEngagement` + anti-corner-pocket `EngageMelee`, then `PaleFormation` fallback ONLY for Lich King if all direct slots blocked!)
-        if my_zoc == 0 and not actor.is_rooted and (not no_pp or "effects.shieldwall" not in actor.effects):
+        if my_zoc == 0 and not actor.is_rooted and (not lock_sw_move or "effects.shieldwall" not in actor.effects):
             if self._try_champion_engagement_plan(b, actor, active_enemies):
                 return True
             if actor.is_lich and b.company_contact and not actor.form_joined and self.p.get("g61_lich_unblock", 0.0) >= 0.5:
@@ -831,7 +834,7 @@ class UndeadFormationMixin:
                 if rm_u:
                     return rm_u
 
-        if no_pp and my_zoc == 0 and self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
+        if defer_sw0 and my_zoc == 0 and self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
             return True
 
         # Gen 73 deferred leftover-AP BreakFree for undead that attacked/Shieldwalled first while rooted

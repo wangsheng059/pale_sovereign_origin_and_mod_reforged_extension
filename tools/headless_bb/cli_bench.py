@@ -61,6 +61,7 @@ SNAP_FILE = (
 BEST_PARAMS_FILE = THIS_DIR / "data" / "best_crown_params.json"
 CANDIDATE_PARAMS_FILE = THIS_DIR / "data" / "candidate_crown_params.json"
 HOF_FROZEN_FILE = THIS_DIR / "data" / "hof_frozen_anchors.json"
+GEN74_ANCHOR_FILE = THIS_DIR / "data" / "gen74_anchor_params.json"
 GEN70_ANCHOR_FILE = THIS_DIR / "data" / "gen70_anchor_params.json"
 GEN65_ANCHOR_FILE = THIS_DIR / "data" / "gen65_anchor_params.json"
 GEN64_ANCHOR_FILE = THIS_DIR / "data" / "gen64_anchor_params.json"
@@ -68,7 +69,7 @@ GEN63_ANCHOR_FILE = THIS_DIR / "data" / "gen63_anchor_params.json"
 GEN60_ANCHOR_FILE = THIS_DIR / "data" / "gen60_anchor_params.json"
 MATCH_CACHE_DB_FILE = THIS_DIR / "data" / ".match_cache_gen65.sqlite"
 ENGINE_OBS_VERSION = "gen72_phys_v1"
-FROZEN_POLICY_VERSIONS = ("gen60", "gen63", "gen64", "gen65", "gen70")
+FROZEN_POLICY_VERSIONS = ("gen60", "gen63", "gen64", "gen65", "gen70", "gen74")
 
 
 def _compute_engine_code_digest() -> str:
@@ -802,6 +803,16 @@ def load_gen70_anchor() -> Dict[str, float]:
     return p
 
 
+def load_gen74_anchor() -> Dict[str, float]:
+    """Load strictly frozen Gen 74 (`g73_smart_break_free = 3.0`) anchor with all Gen 75+ switches disabled."""
+    if GEN74_ANCHOR_FILE.exists():
+        p = freeze_historical_params(json.loads(GEN74_ANCHOR_FILE.read_text("utf-8")), "gen74")
+    else:
+        p = freeze_historical_params(DEFAULT_CROWN_PARAMS, "gen74")
+    _assert_frozen_anchor_clean("Gen74", "gen74", p)
+    return p
+
+
 def _rows_schedule_camps(rows: List[dict]) -> Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]:
     camps_present = {str(r.get("camp", "")) for r in rows}
     if "Noble19" in camps_present or "Barbarian18" in camps_present or "Southern19" in camps_present:
@@ -1072,7 +1083,7 @@ def print_league_summary(label: str, m: dict, elapsed: float = 0.0, ref_m: Optio
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["symmetry", "eval", "league", "player", "three_track", "ablate", "optimize"], default="league")
-    ap.add_argument("--anchor", choices=["gen70", "gen65"], default="gen70", help="Frozen reference anchor for eval/league/player modes")
+    ap.add_argument("--anchor", choices=["gen74", "gen70", "gen65"], default="gen70", help="Frozen reference anchor for eval/league/player modes")
     ap.add_argument("--rollouts", type=int, default=8)
     ap.add_argument("--iters", type=int, default=20)
     ap.add_argument("--workers", type=int, default=max(2, min(24, (os.cpu_count() or 8) - 2)))
@@ -1132,9 +1143,12 @@ def main():
             src_lbl = BEST_PARAMS_FILE.name
         else:
             src_lbl = "DEFAULT_CROWN_PARAMS"
-        anchor_p = load_gen65_anchor() if args.anchor == "gen65" else load_gen70_anchor()
-        anc_ver = "gen65" if args.anchor == "gen65" else "gen70"
-        anc_lbl = "Gen65" if args.anchor == "gen65" else "Gen70"
+        if args.anchor == "gen65":
+            anchor_p, anc_ver, anc_lbl = load_gen65_anchor(), "gen65", "Gen65"
+        elif args.anchor == "gen74":
+            anchor_p, anc_ver, anc_lbl = load_gen74_anchor(), "gen74", "Gen74"
+        else:
+            anchor_p, anc_ver, anc_lbl = load_gen70_anchor(), "gen70", "Gen70"
 
         print(
             f"Three-Track Evaluation (A=55% [{len(a_tr)}/{len(a_ho)}], B=20% [{len(b_tr)}/{len(b_ho)}], C=25% [{len(c_tr)}/{len(c_ho)}]) "
@@ -1279,6 +1293,8 @@ def main():
     def _load_anchor() -> Tuple[Dict[str, float], str, str]:
         if args.anchor == "gen65":
             return load_gen65_anchor(), "gen65", "Gen65"
+        if args.anchor == "gen74":
+            return load_gen74_anchor(), "gen74", "Gen74"
         return load_gen70_anchor(), "gen70", "Gen70"
 
     t_pool = time.perf_counter()

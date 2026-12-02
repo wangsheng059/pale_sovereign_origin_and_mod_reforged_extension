@@ -137,14 +137,14 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g72_recover_gate": 0.0,
     "g72_tiny_value_head": 0.0,
     "g72_value_head_clamp": 0.0,
-    # Gen 73 Structural Tactical Switches (all default 0.0; isolated from historical anchors)
-    "g73_smart_break_free": 0.0,
+    # Gen 74 Promoted Switch (`g73_smart_break_free = 3.0`: Train +0.917, Holdout +1.982, Blind74 +1.926)
+    "g73_smart_break_free": 3.0,
     "g73_no_pingpong_and_pet_sw": 0.0,
     "g73_early_fragile_zoc2_guard": 0.0,
     "g73_highground_hold_and_endgame": 0.0,
 }
 
-POLICY_SCHEMA_VERSION = "gen70.v1"
+POLICY_SCHEMA_VERSION = "gen74.v1"
 
 # Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
@@ -206,11 +206,12 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
 }
 
 _GEN_FORBIDDEN_PREFIXES = {
-    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_"),
-    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_"),
-    "gen64": ("g65_", "g70_", "g72_", "g73_"),
-    "gen65": ("g70_", "g72_", "g73_"),
-    "gen70": ("g72_", "g73_"),
+    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_", "g75_"),
+    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_"),
+    "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_"),
+    "gen65": ("g70_", "g72_", "g73_", "g75_"),
+    "gen70": ("g72_", "g73_", "g75_"),
+    "gen74": ("g75_",),
 }
 
 

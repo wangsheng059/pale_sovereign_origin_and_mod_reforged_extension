@@ -705,8 +705,8 @@ class VanillaEngagementMixin:
         best_dest_sc = -9999.0
         pol_p_mv = getattr(self, "p", {})
         no_pp_mv = float(pol_p_mv.get("g73_no_pingpong_and_pet_sw", 0.0))
-        # Mode 3.0 = pet/summon SW-then-move fix only; modes 1,2,4 enable visited-tiles anti-pingpong
-        vis_tiles_mv = getattr(actor, "_turn_visited_tiles", ()) if (0.5 <= no_pp_mv < 2.5 or no_pp_mv >= 3.5) else ()
+        # Mode 3.0 & 5.0 = undead SW fix only (zero visited_tiles); modes 1,2,4 enable visited-tiles anti-pingpong
+        vis_tiles_mv = getattr(actor, "_turn_visited_tiles", ()) if (0.5 <= no_pp_mv < 2.5 or (3.5 <= no_pp_mv < 4.5)) else ()
         no_lat_shuf_mv = (1.5 <= no_pp_mv < 2.5)
         frag_z2_mv = float(pol_p_mv.get("g73_early_fragile_zoc2_guard", 0.0))
         is_early_fragile_mv = (

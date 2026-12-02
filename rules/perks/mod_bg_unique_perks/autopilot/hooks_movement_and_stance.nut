@@ -89,12 +89,132 @@ local F = A.Frontline;
     };
 });
 
-// Skip Break Free for safe backline ranged/caster units when no immediate threat is in range.
+// Gen 74 (`G74SmartBreakFree`, 1:1 with `g73_smart_break_free = 3.0`):
+// Defer `ai_break_free` (score 2.0 > Idle 1.0, < spells/attacks/Shieldwall >= 10) for:
+//   (A) safe casters at zoc==0 (cast Summon/Curse/CE/Weaken first, break free on leftover AP >= 4),
+//   (B) safe ranged units at zoc==0 with usable ammo and visible target in range (shoot first),
+//   (C) engaged melee (`Player` + `PlayerAnimals` undead) at zoc>=1 when attacking/killing/Shieldwall
+//       outperforms burning 4 AP on Shaman roots/nets (especially 7-AP undead, low-MDef units, lethal hits, or pure vines).
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_break_free", function(q) {
     q.onEvaluate = @(__original) function( _entity ) {
-        if (::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline")
-            && (F.isRangedRole(_entity) || F.isCasterRole(_entity))
-            && _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+        local score = __original(_entity);
+        if (score <= 0 || !::Autopilot.conf("bgpSmartFrontline"))
+            return score;
+        local isFriendly = ::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals;
+        if (!isFriendly)
+            return score;
+        local myTile = _entity.getTile();
+        if (myTile == null)
+            return score;
+        local myZoc = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+
+        if (F.FeatureSwitches.G74SmartBreakFree)
+        {
+            if (F.isCasterRole(_entity) && myZoc == 0)
+            {
+                ++F.Perf.G74BFDefer;
+                return 2.0;
+            }
+            if (_entity.isArmedWithRangedWeapon() && myZoc == 0)
+            {
+                local mh = _entity.getMainhandItem();
+                if (mh != null && F.hasUsableRangedAmmo(_entity, mh))
+                {
+                    local rMin = 2;
+                    local rMax = 0;
+                    foreach (skR in _entity.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+                    {
+                        if (skR == null || skR.isHidden() || !skR.isAttack() || !skR.isRanged()) continue;
+                        local srMax = skR.getMaxRange();
+                        if (srMax > rMax)
+                        {
+                            rMax = srMax;
+                            rMin = skR.getMinRange();
+                        }
+                    }
+                    if (rMax <= 0)
+                    {
+                        try { rMax = mh.getRangeMax(); } catch (eR) { rMax = 0; }
+                    }
+                    if (rMax > 0)
+                    {
+                        local enemiesR = F.collectEnemies(_entity, this.getAgent());
+                        foreach (foeR in enemiesR)
+                        {
+                            if (foeR.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            local ftR = foeR.getTile();
+                            local dR = myTile.getDistanceTo(ftR);
+                            if (dR >= rMin && dR <= rMax + ::Math.max(0, myTile.Level - ftR.Level))
+                            {
+                                ++F.Perf.G74BFDefer;
+                                return 2.0;
+                            }
+                        }
+                    }
+                }
+            }
+            if (myZoc >= 1 && !_entity.isArmedWithRangedWeapon())
+            {
+                local priSk = F.cheapestMeleeSkill(_entity);
+                if (priSk != null)
+                {
+                    local apP = priSk.getActionPointCost();
+                    local fatP = priSk.getFatigueCost();
+                    local curAP = _entity.getActionPoints();
+                    local isUd = _entity.getFlags().has("undead");
+                    local curFatRem = _entity.getFatigueMax() - _entity.getFatigue();
+                    if (curAP >= apP && (isUd || curFatRem >= fatP))
+                    {
+                        local enemiesM = F.collectEnemies(_entity, this.getAgent());
+                        local hasAdj = false;
+                        local canKillAdj = false;
+                        local bestTH = 0;
+                        local minR = priSk.getMinRange();
+                        local maxR = priSk.getMaxRange();
+                        local maxLvl = 1;
+                        try { maxLvl = priSk.getMaxLevelDifference(); } catch (eML) { maxLvl = 1; }
+                        foreach (foeM in enemiesM)
+                        {
+                            if (foeM.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            local ftM = foeM.getTile();
+                            local dM = myTile.getDistanceTo(ftM);
+                            if (dM < minR || dM > maxR || ::Math.abs(myTile.Level - ftM.Level) > maxLvl) continue;
+                            hasAdj = true;
+                            local edM = F.computeSkillExpectedDamage(_entity, priSk, foeM, myTile);
+                            local thM = (edM.HitF * 100.0).tointeger();
+                            if (thM > bestTH) bestTH = thM;
+                            if (thM >= 45 && edM.OnHitRawHP * 1.10 >= foeM.getHitpoints())
+                            {
+                                canKillAdj = true;
+                                break;
+                            }
+                        }
+                        if (hasAdj)
+                        {
+                            local baseMDef = 0;
+                            try { baseMDef = _entity.getBaseProperties().MeleeDefense; } catch (e) {}
+                            local effMSk = 55;
+                            try { effMSk = _entity.getCurrentProperties().getMeleeSkill(); } catch (e) {}
+                            local lowDef = baseMDef <= 18;
+                            local cannotBoth = curAP < (4 + apP);
+                            local onlyVines = _entity.getSkills().hasSkill("effects.rooted") && !_entity.getSkills().hasSkill("effects.net");
+                            if ((cannotBoth && (isUd || lowDef || effMSk < 65 || canKillAdj))
+                                || canKillAdj
+                                || (isUd && lowDef)
+                                || (onlyVines && bestTH >= 50))
+                            {
+                                ++F.Perf.G74BFDefer;
+                                return 2.0;
+                            }
+                        }
+                    }
+                }
+            }
+            return score;
+        }
+
+        // Legacy fallback when G74SmartBreakFree is toggled off (`--gen70-control`)
+        if (::Autopilot.isUnderAIControl(_entity) && (F.isRangedRole(_entity) || F.isCasterRole(_entity)) && myZoc == 0)
         {
             local enemies = F.collectEnemies(_entity, this.getAgent());
             local liveDist = F.nearestLiveBacklineThreatDist(_entity, enemies);
@@ -102,7 +222,7 @@ local F = A.Frontline;
             if (liveDist > (onlyVines ? 1 : 2))
                 return ::Const.AI.Behavior.Score.Zero;
         }
-        return __original(_entity);
+        return score;
     };
 });
 
