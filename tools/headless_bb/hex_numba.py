@@ -389,58 +389,92 @@ def get_ranged_blocked_actors(
     occ_actor: np.ndarray,
     grid_lookup: np.ndarray,
 ) -> np.ndarray:
-    """Return actor IDs providing direct BB ranged cover (`Const.Tactical.Common.getBlockedTiles`: adjacent to `dst_tile` toward `src_tile`)."""
+    """Return actor IDs providing direct BB ranged cover (`Const.Tactical.Common.getBlockedTiles`: all forward `d-1` neighbors of `dst_tile`)."""
     d = int(dist_mat[src_tile, dst_tile])
     if d <= 1:
         return np.empty(0, dtype=np.int32)
-    x0 = int(pos_x[src_tile])
-    y0 = int(pos_y[src_tile])
     x1 = int(pos_x[dst_tile])
     y1 = int(pos_y[dst_tile])
-    q0 = float(x0)
-    r0 = float(y0 - (x0 - (x0 & 1)) // 2)
-    s0 = -q0 - r0
-    q1 = float(x1)
-    r1 = float(y1 - (x1 - (x1 & 1)) // 2)
-    s1 = -q1 - r1
     l0 = levels[src_tile]
     l1 = levels[dst_tile]
     w = grid_lookup.shape[0]
     h = grid_lookup.shape[1]
 
-    buf = np.empty(8, dtype=np.int32)
+    buf = np.empty(6, dtype=np.int32)
     b_len = 0
-    steps = d * 2
-    for step in range(1, steps):
-        t = step / float(steps)
-        qf = q0 + (q1 - q0) * t + 1e-6
-        rf = r0 + (r1 - r0) * t + 1e-6
-        sf = s0 + (s1 - s0) * t - 2e-6
-        rq = round(qf)
-        rr = round(rf)
-        rs = round(sf)
-        dq = abs(rq - qf)
-        dr = abs(rr - rf)
-        ds = abs(rs - sf)
-        if dq > dr and dq > ds:
-            rq = -rr - rs
-        elif dr > ds:
-            rr = -rq - rs
-        ix = int(rq)
-        iy = int(rr) + (ix - (ix & 1)) // 2
-        if 0 <= ix < w and 0 <= iy < h:
-            mid = grid_lookup[ix, iy]
-            if mid >= 0 and mid != src_tile and mid != dst_tile and int(dist_mat[mid, dst_tile]) == 1:
-                aid = occ_actor[mid]
-                if aid >= 0 and aid != shooter_id and aid != target_id:
-                    # Actors on significantly lower ground than both shooter & target don't block overhead arc
-                    if levels[mid] + 1 >= (l0 if l0 < l1 else l1):
-                        dup = False
-                        for k in range(b_len):
-                            if buf[k] == aid:
-                                dup = True
-                                break
-                        if not dup and b_len < 8:
-                            buf[b_len] = aid
-                            b_len += 1
+    for dx in range(-1, 2):
+        nx = x1 + dx
+        if nx < 0 or nx >= w:
+            continue
+        for dy in range(-1, 2):
+            ny = y1 + dy
+            if ny < 0 or ny >= h:
+                continue
+            mid = grid_lookup[nx, ny]
+            if mid < 0 or mid == src_tile or mid == dst_tile:
+                continue
+            if int(dist_mat[mid, dst_tile]) != 1 or int(dist_mat[mid, src_tile]) >= d:
+                continue
+            aid = occ_actor[mid]
+            if aid >= 0 and aid != shooter_id and aid != target_id:
+                # Vanilla BB: blocker blocks unless strictly below target AND strictly below shooter
+                ml = levels[mid]
+                if ml >= l1 or ml + 1 >= (l0 if l0 < l1 else l1):
+                    dup = False
+                    for k in range(b_len):
+                        if buf[k] == aid:
+                            dup = True
+                            break
+                    if not dup and b_len < 6:
+                        buf[b_len] = aid
+                        b_len += 1
     return buf[:b_len]
+
+
+@njit(cache=True)
+def has_ranged_cover_blocker(
+    src_tile: int,
+    dst_tile: int,
+    shooter_id: int,
+    target_id: int,
+    dist_mat: np.ndarray,
+    pos_x: np.ndarray,
+    pos_y: np.ndarray,
+    levels: np.ndarray,
+    occ_actor: np.ndarray,
+    blocks_los: np.ndarray,
+    grid_lookup: np.ndarray,
+) -> bool:
+    """Exact BB `Const.Tactical.Common.getBlockedTiles(..., allowStatic=true).len() > 0` check for `MV_getDiversionChance`."""
+    d = int(dist_mat[src_tile, dst_tile])
+    if d <= 1:
+        return False
+    x1 = int(pos_x[dst_tile])
+    y1 = int(pos_y[dst_tile])
+    l0 = levels[src_tile]
+    l1 = levels[dst_tile]
+    w = grid_lookup.shape[0]
+    h = grid_lookup.shape[1]
+
+    for dx in range(-1, 2):
+        nx = x1 + dx
+        if nx < 0 or nx >= w:
+            continue
+        for dy in range(-1, 2):
+            ny = y1 + dy
+            if ny < 0 or ny >= h:
+                continue
+            mid = grid_lookup[nx, ny]
+            if mid < 0 or mid == src_tile or mid == dst_tile:
+                continue
+            if int(dist_mat[mid, dst_tile]) != 1 or int(dist_mat[mid, src_tile]) >= d:
+                continue
+            ml = levels[mid]
+            if ml < l1 and ml + 1 < l0:
+                continue
+            aid = occ_actor[mid]
+            if aid >= 0 and aid != shooter_id and aid != target_id:
+                return True
+            if blocks_los[mid] == 1:
+                return True
+    return False

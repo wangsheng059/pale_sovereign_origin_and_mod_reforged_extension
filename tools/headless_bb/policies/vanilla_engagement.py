@@ -190,7 +190,7 @@ class VanillaEngagementMixin:
             and getattr(self, "p", {}).get("g61_smart_aoe_skill1", 0.0) >= 0.5
         )
         pri_sk = self._best_primary_attack_skill(actor) if (smart_lc or smart_aoe_sk1) else None
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         single_can_kill = False
         n_live_foes = sum(1 for e in b.actors if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING)
 
@@ -421,7 +421,7 @@ class VanillaEngagementMixin:
             return False
         if (w.is_xbow or w.is_firearm) and not w.is_loaded:
             return False
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         rng_sks = [
             sk for sk in actor.skills.values()
             if sk.is_atk and sk.is_ranged and (not check_afford or (actor.ap >= sk.ap and avail_fat >= sk.fat))
@@ -446,7 +446,7 @@ class VanillaEngagementMixin:
         return False
 
     def _try_engage_ranged(self, b: HeadlessBattle, actor: ActorState, hold_clean_lane: bool = False):
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         use_g63_coord = actor.side == 0 and getattr(self, "p", {}).get("g63_s11_rng_filter", getattr(self, "p", {}).get("g63_ally_wait_coord", 0.0)) >= 0.5
         w_chk = actor.main
         if actor.side == 0 and actor.ap <= 2 and w_chk is not None and b.zoc_count_at(actor.tile, actor.side) == 0:
@@ -576,7 +576,7 @@ class VanillaEngagementMixin:
                 best_sc = sc
                 best_tile = t
 
-        if hold_clean_lane and best_sc < 12.0 and cur_min_ed >= 3:
+        if hold_clean_lane and best_sc < 12.0 and cur_min_ed >= 3 and actor.ap >= shoot_ap:
             return False
 
         if best_tile >= 0 and best_sc > -18.0:
@@ -632,7 +632,7 @@ class VanillaEngagementMixin:
                     threats = [e for e in enemies if not e.is_armed_ranged and b.tile_dist(vip.tile, e.tile) <= 3]
                     if threats:
                         # Step onto empty tile adjacent to both VIP and threat if reachable
-                        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+                        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
                         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                             actor.tile, actor.side, actor.ap, avail_fat,
                             actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
@@ -645,7 +645,7 @@ class VanillaEngagementMixin:
                                     b.move_actor_along_path(actor, nb, int(best_ap[nb]), int(best_fat[nb]), int(best_steps[nb]))
                                     return True
 
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
             actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
@@ -895,21 +895,6 @@ class VanillaEngagementMixin:
                                     return "WAIT"
 
         if best_dest >= 0:
-            best_dest_nsw = next((c[3] for c in dest_cands if c[1] == best_dest), 1 if (pri_sk is not None and actor.ap - int(best_ap[best_dest]) >= pri_sk.ap) else 0)
-            if (
-                best_dest_nsw == 0
-                and actor.side == 0
-                and not actor.wait_spent
-                and not actor.is_summon
-                and not actor.is_lich
-                and actor.ideal_range == 2
-                and actor.main is not None
-                and actor.main.is_2h
-                and not actor.is_armed_ranged
-                and "perk.rf_decisive" not in actor.perks
-                and any(b.actors[q].alive and not b.actors[q].is_turn_done and not b.actors[q].wait_spent and q != actor.uid for q in b.turn_queue)
-            ):
-                return "WAIT"
             b.move_actor_along_path(
                 actor, best_dest, int(best_ap[best_dest]), int(best_fat[best_dest]), int(best_steps[best_dest])
             )
@@ -962,15 +947,56 @@ class VanillaEngagementMixin:
                 and not actor.is_armed_ranged
                 and min_d_any >= 3
             ):
-                near_allies_d = [
-                    min(b.tile_dist(al.tile, e.tile) for e in active_enemies)
-                    for al in b.actors
-                    if al.alive and al.side == 0 and al.uid != actor.uid and not al.is_armed_ranged and "isChief" not in al.flags
-                    and b.tile_dist(actor.tile, al.tile) <= 5
-                ]
-                front_melee_d = min(near_allies_d) if near_allies_d else min_d_any
-                if min_d_any <= front_melee_d + 2:
-                    return "WAIT"
+                # Squirrel `bgp_autopilot_frontline.nut:1127` (`terrain_anchor` R1-R2 high ground, score 90.0) & `polearm_row2`:
+                # Step onto strictly higher ground (`lvl > my_lvl`) or Row-2 behind shield when `min_d_any <= 5`, else `WaitBeforeMoving`!
+                pole_dest = -1
+                if b.round >= 2 and not actor.is_rooted and actor.ap >= 2:
+                    max_p_ap = 3 if (min_d_any == 3 and actor.ap >= 7) else min(actor.ap, 6)
+                    my_lvl_p = int(b.levels[actor.tile])
+                    best_psc = -999.0
+                    for pt in range(b.n_tiles):
+                        pap = int(best_ap[pt])
+                        if pt == actor.tile or pap > max_p_ap or int(best_steps[pt]) > 2:
+                            continue
+                        if b.zoc_count_at(pt, actor.side) > 0 or b.hazard_turns[pt] > 0:
+                            continue
+                        p_nd = min(b.tile_dist(pt, e.tile) for e in active_enemies)
+                        if p_nd < 2 or p_nd >= min_d_any:
+                            continue
+                        climbs_hg = int(b.levels[pt]) > my_lvl_p
+                        if not climbs_hg and min_d_any > 4:
+                            continue
+                        adj_al_p = sum(
+                            1 for d0 in range(6)
+                            if b.neighbors[pt, d0] >= 0 and b.occ_actor[b.neighbors[pt, d0]] >= 0
+                            and b.occ_actor[b.neighbors[pt, d0]] != actor.uid
+                            and b.actors[b.occ_actor[b.neighbors[pt, d0]]].side == actor.side
+                        )
+                        if adj_al_p == 0 and not climbs_hg:
+                            continue
+                        adj_sh_p = sum(
+                            1 for d0 in range(6)
+                            if b.neighbors[pt, d0] >= 0 and b.occ_actor[b.neighbors[pt, d0]] >= 0
+                            and b.occ_actor[b.neighbors[pt, d0]] != actor.uid
+                            and b.actors[b.occ_actor[b.neighbors[pt, d0]]].side == actor.side
+                            and b.actors[b.occ_actor[b.neighbors[pt, d0]]].has_shield
+                        )
+                        nearest_e_p = min(active_enemies, key=lambda e: b.tile_dist(pt, e.tile))
+                        has_scr_p = any(
+                            a.alive and a.side == actor.side and a.uid != actor.uid and b.tile_dist(pt, a.tile) == 1
+                            and b.tile_dist(a.tile, nearest_e_p.tile) < p_nd
+                            for a in b.actors
+                        )
+                        if not climbs_hg and not has_scr_p and adj_sh_p == 0:
+                            continue
+                        psc = (int(b.levels[pt]) - my_lvl_p) * 30.0 + (min_d_any - p_nd) * 14.0 + adj_sh_p * 8.0 + adj_al_p * 4.0 - pap * 0.8
+                        if psc > best_psc:
+                            best_psc = psc
+                            pole_dest = pt
+                if pole_dest >= 0:
+                    b.move_actor_along_path(actor, pole_dest, int(best_ap[pole_dest]), int(best_fat[pole_dest]), int(best_steps[pole_dest]))
+                    return True
+                return "WAIT"
             if "sergeant" in actor.agent_cls and b.round == 1 and min_d_any >= 6:
                 return "WAIT"
 
@@ -1121,7 +1147,22 @@ class VanillaEngagementMixin:
         if goal_tile < 0 or goal_tile == actor.tile:
             return False
 
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        # Vanilla `ai_engage_melee` `WaitBeforeMoving` in Round-1 Fog: 2H 2-tile polearms yield Phase 1 to frontliners!
+        if (
+            actor.side == 0
+            and not actor.is_summon
+            and not actor.is_lich
+            and actor.ideal_range == 2
+            and actor.main is not None
+            and actor.main.is_2h
+            and not actor.is_armed_ranged
+            and not actor.wait_spent
+            and "perk.rf_decisive" not in actor.perks
+            and any(b.actors[q].alive and not b.actors[q].is_turn_done and not b.actors[q].wait_spent and q != actor.uid for q in b.turn_queue)
+        ):
+            return "WAIT"
+
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
             actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
@@ -1136,16 +1177,22 @@ class VanillaEngagementMixin:
         if len(path) == 0:
             return False
 
-        # Step <= 2 hexes per slice so Reforged `onMovementFinish` agent-state invalidation immediately
-        # switches to normal combat behaviors as soon as movement reveals an enemy!
+        # Advance along approach path: up to 4 steps for ranged or when allies occupy the first 2 steps
+        # (matching Vanilla `Engage.Ranged` / `Engage.Melee` fog advance), otherwise <= 2 steps per slice.
+        max_roam_steps = 4 if actor.is_armed_ranged else 2
         chosen_step = -1
         for p_tile in path:
             pt = int(p_tile)
-            if int(best_ap[pt]) <= actor.ap and b.occ_actor[pt] < 0 and int(best_steps[pt]) <= 2:
+            st_p = int(best_steps[pt])
+            if int(best_ap[pt]) <= actor.ap and b.occ_actor[pt] < 0 and st_p <= max_roam_steps:
                 if b.zoc_count_at(pt, actor.side) == 0:
                     chosen_step = pt
-            elif int(best_steps[pt]) > 2:
-                break
+            elif st_p > max_roam_steps:
+                if chosen_step >= 0:
+                    break
+                if int(best_ap[pt]) <= actor.ap and b.occ_actor[pt] < 0 and st_p <= 4 and b.zoc_count_at(pt, actor.side) == 0:
+                    chosen_step = pt
+                    break
 
         if chosen_step >= 0 and chosen_step != actor.tile:
             b.move_actor_along_path(

@@ -67,7 +67,7 @@ GEN64_ANCHOR_FILE = THIS_DIR / "data" / "gen64_anchor_params.json"
 GEN63_ANCHOR_FILE = THIS_DIR / "data" / "gen63_anchor_params.json"
 GEN60_ANCHOR_FILE = THIS_DIR / "data" / "gen60_anchor_params.json"
 MATCH_CACHE_DB_FILE = THIS_DIR / "data" / ".match_cache_gen65.sqlite"
-ENGINE_OBS_VERSION = "gen65_obs_v2"
+ENGINE_OBS_VERSION = "gen72_phys_v1"
 FROZEN_POLICY_VERSIONS = ("gen60", "gen63", "gen64", "gen65", "gen70")
 
 

@@ -818,7 +818,7 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         local s = {
             id = sk.getID(),
             cls = sk.ClassName,
-            ap = 0, fat = 0, minR = 0, maxR = 1, maxLvl = 1,
+            ap = 0, fat = 0, bFat = -1, fMult = 1.0, fatAdj = 0, minR = 0, maxR = 1, maxLvl = 1,
             isAtk = false, isRanged = false, isAOE = false,
             isWep = false, isTargeted = true,
             dirMult = 0.0, hitBonus = 0, hitPerTile = 0,
@@ -831,6 +831,9 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         try { s.isTargeted = sk.isTargeted(); } catch (e) {}
         try { s.ap = sk.getActionPointCost(); } catch (e) {}
         try { s.fat = sk.getFatigueCost(); } catch (e) {}
+        try { s.bFat = sk.m.FatigueCost; } catch (e) {}
+        try { s.fMult = sk.m.FatigueCostMult; } catch (e) {}
+        try { s.fatAdj = sk.getContainer().getActor().getCurrentProperties().FatigueOnSkillUse; } catch (e) {}
         try { s.minR = sk.getMinRange(); } catch (e) {}
         try { s.maxR = sk.getMaxRange(); } catch (e) {}
         try { s.maxLvl = sk.getMaxLevelDifference(); } catch (e) {}

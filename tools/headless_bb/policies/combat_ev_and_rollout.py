@@ -831,26 +831,38 @@ class CombatEVAndRolloutMixin:
                         out_hp_ev = max(out_hp_ev, th * (ehp + earm * 0.25))
 
         # Strict zero-attack-sacrifice uphill leftover-AP Shieldwall (`!can_still_attack` + `uphill_melee >= 1`, ample stamina >= 26!)
-        if hills_sw and not can_still_attack and uphill_melee >= 1 and ("undead" in actor.flags or actor.fat + sw.fat + 26 <= actor.fat_max):
-            if inc_hp_saved * 1.25 >= (4.0 if "undead" in actor.flags else 6.5):
+        if hills_sw and not can_still_attack and uphill_melee >= 1 and (not actor.uses_fatigue() or actor.fat + sw.fat + 26 <= actor.fat_max):
+            if inc_hp_saved * 1.25 >= (4.0 if not actor.uses_fatigue() else 6.5):
                 return True
 
         # Free leftover-AP Shieldwall (`!can_still_attack`, zero attack sacrifice!) when explicitly enabled
-        if free_leftover and not can_still_attack and threat_cnt >= 1 and ("undead" in actor.flags or actor.fat + sw.fat + 22 <= actor.fat_max):
-            if inc_hp_saved >= (3.5 if "undead" in actor.flags else 6.5):
+        if free_leftover and not can_still_attack and threat_cnt >= 1 and (not actor.uses_fatigue() or actor.fat + sw.fat + 22 <= actor.fat_max):
+            if inc_hp_saved >= (3.5 if not actor.uses_fatigue() else 6.5):
                 return True
 
         # Gen 52 heavy-bruiser guard when sacrificing an attack (`can_still_attack` or `sw_free_leftover_ap == 0`)
         if actor.hp_max >= 150 and inc_hp_saved < 18.0:
             return False
 
+        # Squirrel `bgp_autopilot_frontline.nut:847-858` exact engaged Shieldwall EV bar when able to combo or facing >= 2 focused threats
+        avail_fat_sw_e = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
+        can_combo_sw_e = (
+            pri_sk is not None
+            and my_zoc > 0
+            and actor.ap >= pri_sk.ap + sw.ap
+            and avail_fat_sw_e >= pri_sk.fat + sw.fat
+        )
         if self.p.get("morale_regime_v2", 0.0) >= 0.5:
             reg_sw, _, _, ally_frag_sw = self._assess_morale_regime(b)
             if reg_sw == "CRUSHING" and actor.hp_pct >= 0.50 and my_zoc <= 2:
                 return False
+            if my_zoc >= 2 and actor.hp_max < 150 and can_combo_sw_e and threat_cnt >= 2 and inc_hp_saved >= 10.0:
+                return True
             if reg_sw == "PRESSURE" and "undead" not in actor.flags and (ally_frag_sw >= 0.28 or (b.oath == 0 and actor.hp_pct < 0.75)):
                 return (inc_hp_saved * (1.0 + max(0.0, (0.65 - actor.hp_pct) * 2.2))) >= max(6.5, out_hp_ev * self.p["sw_ev_threshold"] * 0.88)
 
+        if my_zoc >= 2 and actor.hp_max < 150 and can_combo_sw_e and threat_cnt >= 2 and inc_hp_saved >= 10.0:
+            return True
         surv_mult = 1.0 + max(0.0, (0.65 - actor.hp_pct) * 2.2)
         return (inc_hp_saved * surv_mult) >= max(7.5, out_hp_ev * self.p["sw_ev_threshold"])
 
@@ -935,7 +947,7 @@ class CombatEVAndRolloutMixin:
             return True
 
         # 1. BreakFree
-        if actor.is_rooted and actor.ap >= 4 and ("undead" in actor.flags or actor.fat + 15 <= actor.fat_max):
+        if actor.is_rooted and actor.ap >= 4 and (not actor.uses_fatigue() or actor.fat + 15 <= actor.fat_max):
             return super().step_turn(b, actor)
 
         # 2. Pale Sovereign Chief Mentor / Necromancer / Pet Unleash (Doctrines 2, 3, 4)
@@ -1022,15 +1034,11 @@ class CombatEVAndRolloutMixin:
                                 if b.swap_bag_weapon(actor, idx):
                                     return True
 
-        # 3b. Recover (`actives.recover`) when nearly stamina-locked at 9 AP and out of melee ZoC (`ai_recover`)
-        if my_zoc == 0 and actor.ap >= 9 and "actives.recover" in actor.skills and "undead" not in actor.flags:
+        # 3b. Recover (`actives.recover`) when nearly stamina-locked before moving/acting and out of melee ZoC (`ai_recover`)
+        if my_zoc == 0 and actor.ap >= actor.ap_max and actor.tiles_moved_this_turn == 0 and not actor.used_skill_this_turn and "actives.recover" in actor.skills and actor.uses_fatigue():
             if actor.fat >= max(45, actor.fat_max - 24):
-                rec_sk = actor.skills["actives.recover"]
-                if b.trace_actions and b.round <= 4:
-                    b.record_trace(actor, "skill", rec_sk.id, actor.tile)
-                actor.ap = 0
-                actor.fat = int(actor.fat * 0.5)
-                return True
+                if b.execute_recover(actor):
+                    return True
 
         # 3c. Archer `backline_kite` (`bgp_autopilot_frontline.nut:349`): when `my_zoc == 0` and an active live melee threat is at `dist == 2`,
         # step 1 safe tile back to `dist >= 3` BEFORE shooting (leaving 6-7 AP to still shoot this turn!)
@@ -1139,13 +1147,13 @@ class CombatEVAndRolloutMixin:
         if actor.has_shield and my_zoc >= 1 and "actives.shieldwall" in actor.skills and "effects.shieldwall" not in actor.effects:
             sw = actor.skills["actives.shieldwall"]
             pri_sw_chk = self._best_primary_attack_skill(actor)
-            avail_fat_sw = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+            avail_fat_sw = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
             can_combo_sw = (
                 pri_sw_chk is not None
                 and actor.ap >= pri_sw_chk.ap + sw.ap
                 and avail_fat_sw >= pri_sw_chk.fat + sw.fat
             )
-            if not prefer_riposte and (not can_combo_sw or my_zoc >= 2 or actor.hp_pct < 0.45) and self._should_use_shieldwall_ev(b, actor, my_zoc):
+            if (not can_combo_sw or my_zoc >= 2 or actor.hp_pct < 0.45) and self._should_use_shieldwall_ev(b, actor, my_zoc):
                 if b.trace_actions and b.round <= 4:
                     b.record_trace(actor, "skill", sw.id, actor.tile)
                 self._consume_skill_cost_and_ammo(b, actor, sw)
@@ -1153,8 +1161,7 @@ class CombatEVAndRolloutMixin:
                 b.stats["p_sw"] += 1
                 return True
 
-        # 8a. Gen 63 (#2): Early Spearwall opener with local charger check (`bgp_autopilot_frontline.nut:566`):
-        # Far-flank Orc Young never disable Spearwall against approaching Orc Warriors / Berserkers / Zombies!
+        # 8a. Gen 63 (#2) + 9811fcb: Early Spearwall opener with O(1) evaluateSpearwallPotential & local charger check (`bgp_autopilot_frontline.nut:672`):
         if (
             use_g63_hold
             and actor.has_shield
@@ -1163,24 +1170,31 @@ class CombatEVAndRolloutMixin:
             and "actives.spearwall" in actor.skills
             and "effects.spearwall" not in actor.effects
             and "effects.shieldwall" not in actor.effects
+            and not (b.round == 1 and getattr(actor, "_flat_retreat_r1_done", False))
         ):
             fl_spw = self._assess_frontline_state(b)
-            if fl_spw["e_proj"] < 3.0 and fl_spw["reg"] != "CRUSHING" and not fl_spw["backline_breach"]:
+            if (
+                fl_spw["e_proj"] < 3.0
+                and fl_spw["reg"] != "CRUSHING"
+                and not fl_spw["backline_breach"]
+                and not self._should_flat_retreat_kite_r1(b, fl_spw)
+            ):
                 spw_sk = actor.skills["actives.spearwall"]
                 ok_spw, _, _ = self._can_afford(b, actor, spw_sk)
-                avail_f_spw = 999 if "undead" in actor.flags else (actor.fat_max - actor.fat)
+                avail_f_spw = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
                 if ok_spw and avail_f_spw >= spw_sk.fat + 24:
-                    non_chg_3 = sum(
-                        1 for e in fl_spw["active_e"]
-                        if not e.is_armed_ranged and not e.is_stunned and "actives.charge" not in e.skills
-                        and b.tile_dist(actor.tile, e.tile) <= 3
-                    )
+                    unscr_tot, unscr_d2, open_f = self._evaluate_spearwall_potential(b, actor, fl_spw)
                     loc_chg_5 = sum(
                         1 for e in fl_spw["active_e"]
                         if "actives.charge" in e.skills and not e.is_stunned
                         and b.zoc_count_at(e.tile, e.side) == 0 and b.tile_dist(actor.tile, e.tile) <= 5
                     )
-                    if non_chg_3 >= 2 and loc_chg_5 <= 1:
+                    if (
+                        open_f >= 1
+                        and unscr_tot >= 2
+                        and (fl_spw["engaged_bros"] == 0 or unscr_d2 >= 1)
+                        and loc_chg_5 <= 1
+                    ):
                         if b.trace_actions and b.round <= 4:
                             b.record_trace(actor, "skill", spw_sk.id, actor.tile)
                         self._consume_skill_cost_and_ammo(b, actor, spw_sk)
@@ -1217,7 +1231,12 @@ class CombatEVAndRolloutMixin:
             fat_headroom = 24
             if sh_sk is not None and actor.fat + ta_sk.fat + sh_sk.fat + fat_headroom <= actor.fat_max:
                 min_melee_near = min(
-                    (b.tile_dist(actor.tile, e.tile) for e in b.actors if e.alive and e.side != actor.side and not e.is_armed_ranged and e.morale != MORALE_FLEEING),
+                    (
+                        b.tile_dist(actor.tile, e.tile)
+                        for e in b.actors
+                        if e.alive and e.side != actor.side and not e.is_armed_ranged and not e.is_stunned and e.morale != MORALE_FLEEING
+                        and (e.ideal_range >= 2 or (not e.is_rooted and (b.zoc_count_at(e.tile, e.side) == 0 or "actives.footwork" in e.skills)))
+                    ),
                     default=99,
                 )
                 if min_melee_near > 2:
@@ -1382,7 +1401,7 @@ class CombatEVAndRolloutMixin:
         ):
             sw_b1 = actor.skills["actives.shieldwall"]
             ok_swb1, _, _ = self._can_afford(b, actor, sw_b1)
-            avail_fb1 = 999 if "undead" in actor.flags else (actor.fat_max - actor.fat)
+            avail_fb1 = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
             if ok_swb1 and avail_fb1 >= sw_b1.fat + 18:
                 fl_b1 = self._assess_frontline_state(b)
                 if fl_b1["e_proj"] >= 2.5 and (fl_b1["hold_line"] or fl_b1["e_proj"] >= 4.0 or actor.ap <= 5):
@@ -1393,7 +1412,16 @@ class CombatEVAndRolloutMixin:
                     b.stats["p_sw"] += 1
                     return True
         prefer_rip_post = "actives.riposte" in actor.skills and actor.base_msk >= 60 and actor.hp_pct >= 0.55 and my_zoc >= 2
-        if actor.has_shield and not prefer_rip_post and self._should_use_shieldwall_ev(b, actor, my_zoc):
+        allow_post_sw = my_zoc >= 1
+        if not allow_post_sw and actor.has_shield:
+            fl_sw0 = self._assess_frontline_state(b)
+            melee_w2 = sum(
+                1 for e in fl_sw0["active_e"]
+                if not e.is_armed_ranged and not e.is_stunned and b.tile_dist(actor.tile, e.tile) <= 2
+            )
+            rooted_fire = actor.is_rooted and fl_sw0["e_proj"] >= 4.0 and actor.ap <= 5
+            allow_post_sw = rooted_fire or (fl_sw0["hold_line"] and melee_w2 >= 2) or (b.round <= 2 and actor.ap <= 5 and fl_sw0["e_proj"] >= 4.0)
+        if allow_post_sw and actor.has_shield and not prefer_rip_post and self._should_use_shieldwall_ev(b, actor, my_zoc):
             sw = actor.skills["actives.shieldwall"]
             if b.trace_actions and b.round <= 4:
                 b.record_trace(actor, "skill", sw.id, actor.tile)
@@ -1474,11 +1502,39 @@ class CombatEVAndRolloutMixin:
                     return "END"
                 if fl_st_h["no_enemy_ranged"] and b.round <= 8 and not has_coh_strike:
                     if can_start_wait:
-                        _, _, tot_b_n = self._inspect_pre_slot_turn_queue(b, actor)
-                        if tot_b_n > 0 and "perk.rf_decisive" not in actor.perks:
+                        bef_en_n, _, tot_b_n = self._inspect_pre_slot_turn_queue(b, actor)
+                        has_p1_near_n = any(
+                            not me.wait_spent
+                            and not me.is_armed_ranged
+                            and not me.is_rooted
+                            and b.zoc_count_at(me.tile, me.side) == 0
+                            and 2 <= b.tile_dist(actor.tile, me.tile) <= 4
+                            for me in bef_en_n
+                        )
+                        if tot_b_n > 0 and has_p1_near_n and "perk.rf_decisive" not in actor.perks:
                             return "WAIT"
 
+        # 10c. Sync 348dd0f: Round-1 Phase-1 Caster Wait Fallback (score 40.0 in bgp_autopilot_frontline.nut)
+        # When Fog/HoldLine delays R1 flat-retreat until Phase 2 and Mentor has leftover AP with no immediate spell in range,
+        # Wait instead of Idling/advancing so Mentor retreats cohesively with the melee line in Phase 2!
+        if (
+            self._is_caster_role(actor)
+            and my_zoc == 0
+            and b.round == 1
+            and not actor.wait_spent
+            and actor.ap >= 4
+        ):
+            fl_cw = self._assess_frontline_state(b)
+            if fl_cw["engaged_bros"] == 0 and (fl_cw["heavy_fog_unknown"] or fl_cw["hold_line"] or fl_cw["no_enemy_ranged"]):
+                _, _, tot_b_cw = self._inspect_pre_slot_turn_queue(b, actor)
+                if tot_b_cw > 0:
+                    return "WAIT"
+
         # 11. Movement: Vanilla + Reforged Backbone with Role Parity Fixes!
+        # Sync 348dd0f: Suppress EngageMelee & safe_approach across the entire squad while R1 flat-ground retreat kite is active or done.
+        if b.round == 1 and my_zoc == 0 and not actor.is_armed_ranged and not self._is_caster_role(actor):
+            if getattr(actor, "_flat_retreat_r1_done", False) or self._should_flat_retreat_kite_r1(b, self._assess_frontline_state(b)):
+                return "END"
         if use_g63_hold and b.round <= 2 and my_zoc == 0 and getattr(actor, "_opening_fb_round", -1) == b.round:
             allow_p2_rng_adv = (
                 actor.is_armed_ranged
@@ -1520,7 +1576,7 @@ class CombatEVAndRolloutMixin:
                     e_rng = sum(e.effective_rsk() for e in enemies if e.is_armed_ranged)
                     min_ed = min(b.tile_dist(actor.tile, e.tile) for e in enemies)
                     if e_rng > p_rng * 1.10 and min_ed >= 5:
-                        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+                        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
                         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                             actor.tile, actor.side, actor.ap, avail_fat,
                             actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
@@ -1628,13 +1684,10 @@ class CombatEVAndRolloutMixin:
                 if rm_c:
                     return rm_c
 
-        # 12. Recover
-        if "undead" not in actor.flags and actor.ap >= 9 and actor.fat >= actor.fat_max * 0.72:
-            if b.trace_actions and b.round <= 4:
-                b.record_trace(actor, "skill", "actives.recover", actor.tile)
-            actor.ap = 0
-            actor.fat = int(actor.fat * 0.5)
-            return "END"
+        # 12. Recover (Reforged: requires `actives.recover`, no move/skill yet this turn)
+        if actor.uses_fatigue() and actor.ap >= actor.ap_max and actor.tiles_moved_this_turn == 0 and not actor.used_skill_this_turn and "actives.recover" in actor.skills and actor.fat >= actor.fat_max * 0.72:
+            if b.execute_recover(actor):
+                return "END"
 
         # 13. End-of-turn Smart `actives.adrenaline` (`hooks_movement_and_stance.nut:577-665` 1:1 parity!)
         if self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5 and self._try_smart_player_adrenaline(b, actor, my_zoc):
@@ -1767,7 +1820,7 @@ class CombatEVAndRolloutMixin:
         fl_st = self._assess_frontline_state(b)
         is_endgame_or_crush = (fl_st["reg"] == "CRUSHING") or len(active_e) <= (6 if p5_mode >= 1.5 else 5)
 
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         base_ap, _ = b.effective_skill_cost(actor, pri_sk)
         n_here = actor.ap // max(1, base_ap)
         if n_here <= 0:
@@ -1948,7 +2001,7 @@ class CombatEVAndRolloutMixin:
             return False
 
         # Identify affordable ranged attack skills from current tile
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         rng_sks = [
             sk for sk in actor.skills.values()
             if sk.is_atk and sk.is_ranged and sk.id != "actives.fire_handgonne"
@@ -2049,7 +2102,7 @@ class CombatEVAndRolloutMixin:
         )
         per_tile_val = 15.0 if w.is_throw else (3.0 if w.is_xbow else (4.0 if has_quick_here else 2.5))
         outer_r_thresh = 4 if w.is_throw else max(6, w.r_max)
-        fat_headroom = 0 if "undead" in actor.flags else 24
+        fat_headroom = 24 if actor.uses_fatigue() else 0
 
         # Best baseline target from `my_t` (pure O(1) priority: non-blocked > closer > fragile/low-HP)
         best_here_key = (-999.0, 99)

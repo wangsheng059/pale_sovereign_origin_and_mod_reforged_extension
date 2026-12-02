@@ -131,7 +131,7 @@ class VanillaBackboneMixin:
         ap_c, fat_c = b.effective_skill_cost(actor, sk, add_tiles=add_tiles, dest_tile=dest_tile)
         if actor.ap < ap_c:
             return False, ap_c, fat_c
-        if "undead" not in actor.flags and actor.fat + fat_c > actor.fat_max:
+        if actor.uses_fatigue() and actor.fat + fat_c > actor.fat_max:
             return False, ap_c, fat_c
         if sk.is_ranged and sk.is_wep:
             if actor.main is None:
@@ -185,7 +185,7 @@ class VanillaBackboneMixin:
         my_zoc = b.zoc_count_at(actor.tile, actor.side)
 
         # 1. BreakFree from Net / Root
-        if actor.is_rooted and actor.ap >= 4 and ("undead" in actor.flags or actor.fat + 15 <= actor.fat_max):
+        if actor.is_rooted and actor.ap >= 4 and (not actor.uses_fatigue() or actor.fat + 15 <= actor.fat_max):
             actor.ap -= 4
             if "undead" not in actor.flags:
                 actor.fat = min(actor.fat_max, actor.fat + 15)
@@ -347,7 +347,7 @@ class VanillaBackboneMixin:
                     return rm
 
         # 11. Recover if high fatigue & 9 AP left
-        if "undead" not in actor.flags and actor.ap >= 9 and actor.fat >= actor.fat_max * 0.72:
+        if actor.uses_fatigue() and actor.ap >= 9 and actor.fat >= actor.fat_max * 0.72:
             actor.ap = 0
             actor.fat = int(actor.fat * 0.5)
             return "END"
@@ -621,7 +621,7 @@ class VanillaBackboneMixin:
         pm = actor.skills.get("actives.rf_pummel")
         if pm is not None and not actor.is_rooted and my_zoc >= 1:
             ok, _, _ = self._can_afford(b, actor, pm)
-            if ok and (actor.side == 1 or ("undead" in actor.flags or actor.fat_max - actor.fat >= pm.fat + 18)):
+            if ok and (actor.side == 1 or (not actor.uses_fatigue() or actor.fat_max - actor.fat >= pm.fat + 18)):
                 if actor.side == 0 and actor.hp_pct < 0.65:
                     return False
                 backliners = [f for f in foes if "isChief" in f.flags or f.is_armed_ranged or "actives.raise_undead" in f.skills or "actives.miasma" in f.skills or "actives.root" in f.skills]
@@ -663,7 +663,7 @@ class VanillaBackboneMixin:
                     and b.tile_dist(actor.tile, a.tile) <= 4
                 ]
                 flee_cnt = sum(1 for a in need if a.morale <= MORALE_BREAKING)
-                if flee_cnt >= 1 or len(need) >= 2:
+                if flee_cnt >= 1 or len(need) >= 1:
                     if b.trace_actions and b.round <= 4:
                         b.record_trace(actor, "skill", ral.id, actor.tile)
                     self._consume_skill_cost_and_ammo(b, actor, ral)
@@ -1281,7 +1281,7 @@ class VanillaBackboneMixin:
         if "perk.mastery.axe" in actor.perks:
             s_dmg = int(math.floor(s_dmg * 1.5))
         fat_buf = 14 if smart_ev else 20
-        if "undead" not in actor.flags and actor.fat + fat_c + fat_buf > actor.fat_max and s_dmg < 32:
+        if actor.uses_fatigue() and actor.fat + fat_c + fat_buf > actor.fat_max and s_dmg < 32:
             return False
 
         p_pol = getattr(b, "player_policy", None) if actor.side == 0 else None
@@ -1366,46 +1366,57 @@ class VanillaBackboneMixin:
                 block_ranged_unbag = True
                 if actor.main is not None and actor.main.is_throw:
                     return False
-        if net_sk is None and allow_bag_unbag and not block_ranged_unbag and actor.off is None and not (actor.main is not None and actor.main.is_2h):
-            for idx, bi in enumerate(actor.bag):
-                if bi.id in ("tool.throwing_net", "tool.reinforced_throwing_net"):
-                    if b.swap_bag_weapon(actor, idx):
-                        net_sk = actor.skills.get("actives.throw_net")
-                    break
         use_uni_net = actor.side == 0 and getattr(self, "p", {}).get("g62_universal_rollout", 0.0) >= 0.5
         use_nom_net = actor.side == 0 and getattr(self, "p", {}).get("g63_s4_nomad_tactics", 0.0) >= 0.5
         use_nom64 = actor.side == 0 and getattr(self, "p", {}).get("g64_nomad_sand_net_lock", 0.0) >= 0.5
         use_adr64 = actor.side == 0 and getattr(self, "p", {}).get("g64_anti_adrenaline_sync", 0.0) >= 0.5
         actor_is_distracted = "effects.distracted" in actor.effects or actor.distracted_turns > 0
-        if net_sk is None and (use_nom_net or use_adr64) and allow_bag_unbag and actor.main is not None and actor.main.is_2h and not actor.is_armed_ranged and actor.ap >= (5 if "perk.quick_hands" in actor.perks else 9):
-            # Allow 2H frontliners to unbag a net specifically when an unengaged Desert Devil / Executioner / Chosen / Champion is within 2 hexes!
-            if any(
-                e.alive and e.side != actor.side and not e.is_rooted and not e.imm_root and e.morale != MORALE_FLEEING
-                and b.tile_dist(actor.tile, e.tile) <= 2 and b.zoc_count_at(e.tile, e.side) == 0
-                and (
-                    e.cls in ("desert_devil", "executioner")
-                    or "racial.champion" in e.effects
-                    or (use_adr64 and (e.cls == "barbarian_champion" or "effects.adrenaline" in e.effects))
-                )
-                for e in b.actors
-            ):
-                for idx, bi in enumerate(actor.bag):
-                    if bi.id in ("tool.throwing_net", "tool.reinforced_throwing_net"):
-                        if b.swap_bag_weapon(actor, idx):
-                            net_sk = actor.skills.get("actives.throw_net")
-                        break
-        if net_sk is None:
+
+        bag_net_idx = -1
+        bag_swap_ap = 0 if ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks) else 4
+        if net_sk is None and allow_bag_unbag and not block_ranged_unbag:
+            for idx, bi in enumerate(actor.bag):
+                if bi.id in ("tool.throwing_net", "tool.reinforced_throwing_net"):
+                    bag_net_idx = idx
+                    break
+            if bag_net_idx < 0:
+                return False
+            is_2h_net_unbag = actor.main is not None and actor.main.is_2h
+            if is_2h_net_unbag:
+                if not ((use_nom_net or use_adr64) and not actor.is_armed_ranged and actor.ap >= (4 + bag_swap_ap)):
+                    return False
+            elif actor.off is not None or actor.ap < (4 + bag_swap_ap):
+                return False
+            avail_fat_n = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
+            if avail_fat_n < 15:
+                return False
+        elif net_sk is None:
             return False
-        ok, _, _ = self._can_afford(b, actor, net_sk)
-        if not ok:
-            return False
+        else:
+            ok, _, _ = self._can_afford(b, actor, net_sk)
+            if not ok:
+                return False
+
+        net_min_r = net_sk.min_r if net_sk is not None else 1
+        net_max_r = net_sk.max_r if net_sk is not None else 1
+        is_2h_bag_only = (net_sk is None and actor.main is not None and actor.main.is_2h)
         best_t = None
         best_v = 0.0
         for e in b.actors:
             if not e.alive or e.side == actor.side or e.is_rooted or e.imm_root or e.morale == MORALE_FLEEING:
                 continue
             dist = b.tile_dist(actor.tile, e.tile)
-            if net_sk.min_r <= dist <= net_sk.max_r and abs(b.levels[e.tile] - b.levels[actor.tile]) <= 2:
+            if net_min_r <= dist <= net_max_r and abs(b.levels[e.tile] - b.levels[actor.tile]) <= 2:
+                if is_2h_bag_only:
+                    if not (
+                        b.zoc_count_at(e.tile, e.side) == 0
+                        and (
+                            e.cls in ("desert_devil", "executioner")
+                            or "racial.champion" in e.effects
+                            or (use_adr64 and (e.cls == "barbarian_champion" or "effects.adrenaline" in e.effects))
+                        )
+                    ):
+                        continue
                 val = e.effective_mdef() * 1.6 + e.effective_msk() * 0.8 + (25.0 if "racial.champion" in e.effects else 0.0)
                 if use_uni_net:
                     if "perk.dodge" in e.perks or e.cls in ("desert_devil", "executioner", "swordmaster", "orc_berserker", "rf_knight_anointed", "barbarian_champion"):
@@ -1429,6 +1440,12 @@ class VanillaBackboneMixin:
                     best_v = val
                     best_t = e
         if best_t is not None:
+            if net_sk is None:
+                if bag_net_idx < 0 or not b.swap_bag_weapon(actor, bag_net_idx):
+                    return False
+                net_sk = actor.skills.get("actives.throw_net")
+                if net_sk is None or not self._can_afford(b, actor, net_sk)[0]:
+                    return False
             if b.trace_actions and b.round <= 4:
                 b.record_trace(actor, "skill", net_sk.id, best_t.tile)
             self._consume_skill_cost_and_ammo(b, actor, net_sk)

@@ -44,6 +44,7 @@ from .hex_numba import (
     find_approach_path_dijkstra,
     get_ranged_blocked_actors,
     has_line_of_sight,
+    has_ranged_cover_blocker,
 )
 
 # Morale states matching ::Const.MoraleState
@@ -104,6 +105,97 @@ ZERO_WEAPON_DMG_ATTACK_IDS = {
     "actives.rf_line_breaker_onslaught",
     "actives.rf_shield_bash",
     "actives.rf_hook_shield",
+}
+
+NON_HITCHANCE_SKILL_IDS = {
+    "actives.split_shield",
+    "actives.miasma",
+    "actives.horror",
+    "actives.hex",
+    "actives.sleep",
+    "actives.charm",
+    "actives.insects",
+    "actives.insect_swarm",
+    "actives.root",
+    "actives.wither",
+    "actives.throw_net",
+    "actives.rf_line_breaker",
+    "actives.rf_line_breaker_onslaught",
+    "actives.pale_weaken",
+    "actives.rf_hook_shield",
+    "actives.rf_cover_ally",
+    "actives.throw_daze_bomb",
+    "actives.throw_fire_bomb",
+    "actives.throw_smoke_bomb",
+    "actives.throw_acid_flask",
+    "actives.holy_water",
+    "actives.line_breaker",
+    "actives.fling_back",
+}
+
+PIERCING_MELEE_SKILL_IDS = {
+    "actives.thrust",
+    "actives.stab",
+    "actives.puncture",
+    "actives.impale",
+    "actives.prong",
+    "actives.rupture",
+    "actives.rf_gouge",
+    "actives.lunge",
+    "actives.military_pick",
+    "actives.estoc_stab",
+    "actives.skewer",
+    "actives.perforate",
+    "actives.deathblow",
+    "actives.rf_flail_pole",
+    "actives.rf_halberd_impale",
+}
+
+NO_HEADSHOT_CLS_SUBSTRS = (
+    "warhound",
+    "dreadwolf",
+    "wolf",
+    "hyena",
+    "spider",
+    "direwolf",
+    "nachzehrer",
+    "schrat",
+    "lindwurm",
+    "unhold",
+    "serpent",
+    "hollenhund",
+)
+
+# Exact Vanilla/Reforged temporary injury combat multipliers: (msk, rsk, mdef, rdef, dmg, init)
+INJURY_STAT_MULTS: Dict[str, Tuple[float, float, float, float, float, float]] = {
+    "injury.split_hand": (0.50, 0.50, 1.0, 1.0, 1.0, 1.0),
+    "injury.broken_arm": (0.50, 0.50, 1.0, 1.0, 1.0, 1.0),
+    "injury.cut_arm": (0.85, 0.85, 1.0, 1.0, 0.85, 1.0),
+    "injury.cut_arm_sinew": (0.60, 0.60, 1.0, 1.0, 0.60, 1.0),
+    "injury.pierced_arm_muscles": (0.75, 0.75, 1.0, 1.0, 0.75, 1.0),
+    "injury.split_shoulder": (0.70, 0.70, 1.0, 1.0, 0.70, 1.0),
+    "injury.pierced_hand": (0.80, 0.80, 1.0, 1.0, 1.0, 1.0),
+    "injury.fractured_hand": (0.80, 0.80, 1.0, 1.0, 1.0, 1.0),
+    "injury.injured_shoulder": (0.75, 0.75, 1.0, 1.0, 0.75, 1.0),
+    "injury.dislocated_shoulder": (0.50, 0.50, 1.0, 1.0, 0.50, 1.0),
+    "injury.crushed_finger": (0.90, 0.90, 1.0, 1.0, 1.0, 1.0),
+    "injury.sliced_tendons": (0.75, 0.75, 1.0, 1.0, 1.0, 0.75),
+    "injury.grazed_eye_socket": (0.90, 0.70, 1.0, 1.0, 1.0, 1.0),
+    "injury.severe_concussion": (0.50, 0.50, 0.50, 0.50, 1.0, 0.50),
+    "injury.fractured_skull": (0.85, 0.85, 0.85, 0.85, 1.0, 0.75),
+    "injury.broken_elbow_joint": (0.70, 0.70, 1.0, 1.0, 0.70, 1.0),
+    "injury.fractured_elbow": (1.0, 1.0, 0.75, 1.0, 1.0, 1.0),
+    "injury.sprained_wrist": (0.85, 0.85, 1.0, 1.0, 1.0, 1.0),
+    "injury.burnt_hands": (0.75, 0.75, 1.0, 1.0, 1.0, 1.0),
+    "injury.cut_leg_muscles": (1.0, 1.0, 0.60, 0.60, 1.0, 0.60),
+    "injury.cut_achilles_tendon": (1.0, 1.0, 0.60, 0.60, 1.0, 0.60),
+    "injury.sprained_ankle": (1.0, 1.0, 0.85, 0.85, 1.0, 0.85),
+    "injury.broken_leg": (1.0, 1.0, 1.0, 1.0, 1.0, 0.70),
+    "injury.injured_knee_cap": (1.0, 1.0, 1.0, 1.0, 1.0, 0.75),
+    "injury.grazed_neck": (1.0, 1.0, 1.0, 1.0, 1.0, 0.85),
+    "injury.pierced_leg_muscles": (1.0, 1.0, 0.75, 0.75, 1.0, 0.75),
+    "injury.burnt_legs": (1.0, 1.0, 0.85, 0.85, 1.0, 0.85),
+    "injury.ripped_ear": (1.0, 1.0, 1.0, 1.0, 1.0, 0.90),
 }
 
 
@@ -238,6 +330,10 @@ class SkillState:
     free_uses_left: int
     scourge: bool
     rem_uses: int = -1
+    base_fat: int = -1
+    base_fat_mult: float = 1.0
+    fat_adj: int = 0
+    uses_hitchance: bool = True
 
     @staticmethod
     def from_dict(d: dict) -> "SkillState":
@@ -245,17 +341,25 @@ class SkillState:
         hb = _iv(d.get("hitBonus"), 0)
         hpt = _iv(d.get("hitPerTile"), 0)
         # Populate exact Reforged ranged `AdditionalAccuracy` & `AdditionalHitChance` when snapshot exported 0
-        if hb == 0 and hpt == 0:
+        if hb == 0:
             if sid == "actives.shoot_bolt":
-                hb, hpt = 15, -3
-            elif sid == "actives.aimed_shot":
-                hb, hpt = 10, -2
-            elif sid == "actives.quick_shot":
-                hb, hpt = 0, -4
+                hb = 15
+            elif sid in ("actives.aimed_shot", "actives.shoot_stake"):
+                hb = 10
             elif sid == "actives.rf_arrow_to_the_knee":
-                hb, hpt = -10, -4
+                hb = -10
             elif sid in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
-                hb, hpt = 20, -15
+                hb = 20
+        if hpt == 0:
+            if sid in ("actives.shoot_bolt", "actives.shoot_stake"):
+                hpt = -3
+            elif sid == "actives.aimed_shot":
+                hpt = -2
+            elif sid in ("actives.quick_shot", "actives.rf_arrow_to_the_knee", "actives.rf_flaming_arrows"):
+                hpt = -4
+            elif sid in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
+                hpt = -15
+        uhc_raw = d.get("usesHitchance", d.get("uhc", True))
         return SkillState(
             id=sid,
             cls=str(d.get("cls") or ""),
@@ -279,6 +383,10 @@ class SkillState:
             free_uses_left=_iv(d.get("freeUses"), 0),
             scourge=bool(d.get("scourge", False)),
             rem_uses=_iv(d.get("remUses"), -1),
+            base_fat=_iv(d.get("bFat"), -1),
+            base_fat_mult=_fv(d.get("fMult"), 1.0),
+            fat_adj=_iv(d.get("fatAdj"), 0),
+            uses_hitchance=bool(uhc_raw),
         )
 
 
@@ -465,14 +573,193 @@ class ActorState:
     is_non_combatant: bool = False
     exploit_opponents: Set[int] = field(default_factory=set)
 
+    # Phase 0.2 physics alignment fields (Reforged 0.9.3 + Pale Sovereign + BGP + BP)
+    r1_morale: int = MORALE_STEADY
+    r1_sin_allies: int = 0
+    r1_entrenched_bonus: int = 0
+    r1_living_bond_comrade: bool = False
+    r1_legatus_baked: bool = False
+    base_stamina: int = 100
+    armor_stam_mod: int = 0
+    nimble_hp_mult: float = 1.0
+    nimble_arm_mult: float = 1.0
+    poise_hp_mult: float = 1.0
+    poise_arm_mult: float = 1.0
+    soften_blows_used: bool = False
+    battle_flow_used: bool = False
+    undead_poison_turns: int = 0
+    rattled_turns: int = 0
+    worn_down_turns: int = 0
+    si_miss_stacks: int = 0
+    si_hit_stacks: int = 0
+    rush_battle_stacks: int = 0
+    rush_battle_new: int = 0
+    entrenched_stacks: int = 0
+    battle_fervor_stacks: int = 0
+    double_strike_ready: bool = False
+    combo_ready: bool = False
+    tempo_fat_mult: float = 1.0
+    dismantled_body: int = 0
+    dismantled_head: int = 0
+    pattern_recog: Dict[int, int] = field(default_factory=dict)
+    head_hunter_ready: bool = False
+    inspiring_ap_bonus: int = 0
+    used_skill_this_turn: bool = False
+    turn_started: bool = False
+    attacked_this_turn: bool = False
+    has_legatus_aura: bool = False
+    has_centurion_aura: bool = False
+    has_decanus_aura: bool = False
+    has_shield_sergeant_aura: bool = False
+    adj_ally_count: int = 0
+    adj_phalanx_allies: int = 0
+    adj_undead_ally: bool = False
+    adj_undead_count: int = 0
+    r1_adj_undead_count: int = 0
+    adj_living_ally: bool = False
+    r1_adj_living_ally: bool = False
+    adj_confident_living: bool = False
+    adj_former_comrade: bool = False
+    ghostlike_ready: bool = False
+    r1_shield_mdef: int = 0
+    r1_shield_rdef: int = 0
+    r1_init_base: int = 100
+    r1_cp_init: int = 100
+    r1_equip_stam: int = 0
+    distracted_dodge_synced: bool = True
+    r1_msk_unbaked: float = -9999.0
+    r1_rsk_unbaked: float = -9999.0
+    r1_mdef_unbaked: float = -9999.0
+    r1_rdef_unbaked: float = -9999.0
+    formidable_unregistered: Set[int] = field(default_factory=set)
+    base_body_reach: int = 2
+    r1_dead_cmd: bool = False
+    r1_pale_banner: bool = False
+    has_pale_banner_aura: bool = False
+    r1_immortal_guard: bool = False
+    has_immortal_guard_aura: bool = False
+    r1_legatus_dmg: bool = False
+    r1_legatus_recv: bool = False
+    r1_centurion_aura: bool = False
+    r1_curse: bool = False
+    whirling_death_stacks: int = 0
+    sweeping_strikes_active: bool = False
+    sweeping_strikes_targets: Set[int] = field(default_factory=set)
+    steady_brace_active: bool = True
+    bloodlust_stacks: int = 0
+    follow_up_procs: int = 0
+    for_free_proc_mult: float = 1.0
+    from_all_sides_stacks: int = 0
+    injuries: Set[str] = field(default_factory=set)
+
+    def __post_init__(self):
+        if self.r1_msk_unbaked < -9000.0:
+            self.r1_msk_unbaked = float(self.msk)
+        if self.r1_rsk_unbaked < -9000.0:
+            self.r1_rsk_unbaked = float(self.rsk)
+        if self.r1_mdef_unbaked < -9000.0:
+            self.r1_mdef_unbaked = float(self.mdef)
+        if self.r1_rdef_unbaked < -9000.0:
+            self.r1_rdef_unbaked = float(self.rdef)
+
+    def _shield_live_def(self) -> Tuple[int, int]:
+        """Exact Reforged `shield.nut` fatigue-scaled shield MDef/RDef (`1.0` during Shieldwall, -75% if hooked)."""
+        if not self.has_shield or self.off is None:
+            return 0, 0
+        spec_m = 1.25 if self.spec_shield else 1.0
+        if "effects.shieldwall" in self.effects:
+            rf_m = 1.0
+        else:
+            fat_pct = self.fat / float(max(1, self.fat_max))
+            rf_m = max(0.0, 1.0 - (0.25 if self.spec_shield else 0.50) * fat_pct)
+        m_d = int(math.floor(int(math.floor(self.off.mdef * rf_m)) * spec_m))
+        r_d = int(math.floor(int(math.floor(self.off.rdef * rf_m)) * spec_m))
+        if "effects.rf_hooked_shield" in self.effects:
+            m_d -= int(math.floor(m_d * 0.75))
+            r_d -= int(math.floor(r_d * 0.75))
+        return m_d, r_d
+
+    def _injury_stat_mult(self, idx: int) -> float:
+        """Exact temporary injury multiplier (0=msk, 1=rsk, 2=mdef, 3=rdef, 4=dmg, 5=init)."""
+        if "effects.adrenaline" in self.effects:
+            return 1.0
+        if self.injuries:
+            m = 1.0
+            for iid in self.injuries:
+                tup = INJURY_STAT_MULTS.get(iid)
+                if tup is not None:
+                    m *= tup[idx]
+            return max(0.25, m)
+        if self.injury_count > 0:
+            if idx in (2, 3):
+                return 1.0
+            if idx == 5:
+                return max(0.65, 1.0 - 0.08 * self.injury_count)
+            return max(0.70, 1.0 - 0.08 * self.injury_count)
+        return 1.0
+
+    def uses_fatigue(self) -> bool:
+        """Return True for living actors AND permanent Pale undead player brothers (FatigueEffectMult > 0)."""
+        if "undead" not in self.flags:
+            return True
+        if self.cls == "player" and not self.is_lich and not self.is_summon and "bgp_necro_minion" not in self.flags:
+            return True
+        return False
+
+    def encumbrance_level(self) -> int:
+        """Exact Reforged `rf_encumbrance_effect.nut` level (0..4) for player-controlled armored units."""
+        if "effects.rf_encumbrance" not in self.effects or self.armor_stam_mod < 20:
+            return 0
+        if self.fat_max < 20:
+            return 4
+        if self.fat_max < 30:
+            return 3
+        if self.fat_max < 40:
+            return 2
+        if self.fat_max < 50:
+            return 1
+        return 0
+
+    def encumbrance_turn_fat(self) -> int:
+        lv = self.encumbrance_level()
+        if lv == 0:
+            return 0
+        if lv == 1:
+            return 1
+        if lv <= 3:
+            return 2
+        return 3
+
+    def _morale_stat_mult(self, m_state: int) -> float:
+        if "undead" in self.flags or m_state == MORALE_IGNORE:
+            return 1.0
+        if m_state == MORALE_CONFIDENT:
+            return 1.10
+        if m_state == MORALE_WAVERING:
+            return 0.90
+        if m_state == MORALE_BREAKING:
+            return 0.80
+        if m_state == MORALE_FLEEING:
+            return 0.70
+        return 1.0
+
+    def _morale_ratio(self) -> float:
+        r1_m = self._morale_stat_mult(self.r1_morale)
+        cur_m = self._morale_stat_mult(self.morale)
+        return cur_m / r1_m if r1_m > 0.0 else 1.0
+
     def dynamic_ap_max(self) -> int:
         base_m = 12 if self.possessed_turns > 0 else self.ap_max
         if self.possessed_turns > 0 and self.graft_tendon:
             base_m += 2
         if self.infusion_turns > 0:
             base_m += 4
+        if self.inspiring_ap_bonus > 0:
+            base_m += self.inspiring_ap_bonus
         if self.curse_turns > 0:
             base_m = max(0, base_m - 1)
+        if self.undead_poison_turns > 0 and "undead" not in self.flags:
+            base_m = max(2, base_m - 2)
         if self.goblin_poison_turns > 0 and "undead" not in self.flags:
             base_m = max(2, base_m - 2)
         return base_m
@@ -520,20 +807,66 @@ class ActorState:
         return self.stun_turns > 0 or "effects.stunned" in self.effects
 
     def stat_initiative(self) -> float:
-        """Live combat Initiative used for `Dodge` (`0.15 * Init`), without Adrenaline's turn-order override."""
-        init = float(self.base_init) - float(self.fat) + float(self.tempo_init)
+        """Live combat Initiative used for `Dodge` (`0.15 * Init`), matching BB `actor.getInitiative()`."""
+        fat_init_m = 1.0
+        if "perk.relentless" in self.perks:
+            fat_init_m *= 0.50
+        if "perk.rf_skirmisher" in self.perks:
+            fat_init_m *= 0.50
+        fat_pen = float(int(math.floor(float(self.fat) * fat_init_m)))
+        # Exact BB `actor.getInitiative()`: `cp.InitiativeMult` (e.g. `effects.distracted` 0.65x) scales `cp.Initiative` BEFORE subtracting equipment stamina & fatigue
+        if "effects.distracted" in self.effects and self.distracted_dodge_synced:
+            cp_i = float(self.r1_cp_init) + float(self.tempo_init) + float(self.rush_battle_stacks * 5)
+            if self.has_centurion_aura and not self.r1_centurion_aura:
+                cp_i += 30.0
+            elif not self.has_centurion_aura and self.r1_centurion_aura:
+                cp_i -= 30.0
+            if self.curse_turns > 0:
+                cp_i -= 50.0
+            cp_m = self._morale_ratio() * 0.65
+            if "effects.net" in self.effects or self.is_rooted:
+                cp_m *= 0.55
+            if "perk.rf_decisive" in self.perks and self.decisive_stacks >= 1:
+                cp_m *= 1.15
+            if self.daze_turns > 0:
+                cp_m *= 0.75
+            if self.stagger_turns > 0:
+                cp_m *= 0.50
+            if self.worn_down_turns > 0 or "effects.rf_worn_down" in self.effects:
+                cp_m *= 0.90
+            cp_m *= self._injury_stat_mult(5)
+            if self.wither_turns > 0 and "undead" not in self.flags:
+                cp_m *= 0.75
+            eq_pen = float(self.r1_equip_stam) if self.r1_cp_init >= self.base_init else 0.0
+            init = float(int(math.floor(cp_i * cp_m + 1e-6))) - eq_pen - fat_pen
+            if self.possessed_turns > 0:
+                init += 50.0
+            if self.infusion_turns > 0:
+                init += 75.0
+            if self.goblin_poison_turns > 0 and "undead" not in self.flags:
+                init -= 30.0
+            if "effects.rf_onslaught" in self.effects:
+                init += 20.0
+            return init
+        init = float(self.r1_init_base) - fat_pen + float(self.tempo_init) + float(self.rush_battle_stacks * 5)
+        if self.has_centurion_aura and not self.r1_centurion_aura:
+            init += 30.0
+        elif not self.has_centurion_aura and self.r1_centurion_aura:
+            init -= 30.0
         if self.curse_turns > 0:
             init -= 50.0
+        init *= self._morale_ratio()
+        if "effects.net" in self.effects or self.is_rooted:
+            init *= 0.55
         if "perk.rf_decisive" in self.perks and self.decisive_stacks >= 1:
             init *= 1.15
         if self.daze_turns > 0:
             init *= 0.75
         if self.stagger_turns > 0:
             init *= 0.50
-        if self.distracted_turns > 0 or "effects.distracted" in self.effects:
-            init *= 0.65
-        if self.injury_count > 0 and "effects.adrenaline" not in self.effects:
-            init *= max(0.65, 1.0 - 0.08 * self.injury_count)
+        if self.worn_down_turns > 0 or "effects.rf_worn_down" in self.effects:
+            init *= 0.90
+        init *= self._injury_stat_mult(5)
         if self.possessed_turns > 0:
             init += 50.0
         if self.infusion_turns > 0:
@@ -542,15 +875,71 @@ class ActorState:
             init -= 30.0
         if self.wither_turns > 0 and "undead" not in self.flags:
             init *= 0.75
+        if "effects.rf_onslaught" in self.effects:
+            init += 20.0
         return init
+
+    def _abs_morale_mult(self) -> float:
+        if self.morale == MORALE_CONFIDENT:
+            return 1.10
+        if self.morale == MORALE_WAVERING:
+            return 0.90
+        if self.morale == MORALE_BREAKING:
+            return 0.80
+        if self.morale == MORALE_FLEEING:
+            return 0.70
+        return 1.0
+
+    def melee_skill_mult(self) -> float:
+        m = self._abs_morale_mult()
+        if "racial.champion" in self.effects:
+            m *= 1.15
+        if self.battle_fervor_stacks > 0 and self.morale == MORALE_CONFIDENT:
+            m *= 1.0 + 0.05 * self.battle_fervor_stacks
+        if self.overwhelm_stacks > 0:
+            m *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
+        if "effects.rf_deep_impact" in self.effects:
+            m *= 0.50
+        if "effects.rf_grave_chill" in self.effects:
+            m *= 0.75
+        m *= self._injury_stat_mult(0)
+        if self.insect_swarm_turns > 0:
+            m *= 0.65
+        return m
+
+    def ranged_skill_mult(self) -> float:
+        m = self._abs_morale_mult()
+        if "racial.champion" in self.effects:
+            m *= 1.15
+        if self.battle_fervor_stacks > 0 and self.morale == MORALE_CONFIDENT:
+            m *= 1.0 + 0.05 * self.battle_fervor_stacks
+        if self.overwhelm_stacks > 0:
+            m *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
+        if "effects.rf_deep_impact" in self.effects:
+            m *= 0.50
+        m *= self._injury_stat_mult(1)
+        if self.insect_swarm_turns > 0:
+            m *= 0.65
+        return m
 
     def effective_initiative(self) -> float:
         if "effects.adrenaline" in self.effects:
             return 2000.0 + self.base_init
         return self.stat_initiative()
 
-    def effective_msk(self) -> int:
-        v = float(self.msk)
+    def effective_msk_float(self) -> float:
+        v = float(self.r1_msk_unbaked)
+        if "perk.rf_strength_in_numbers" in self.perks:
+            v += 2.0 * float(self.adj_ally_count - self.r1_sin_allies)
+        has_dc = "effects.pale_dead_command_status" in self.effects
+        if has_dc and not self.r1_dead_cmd:
+            v += 5.0
+        elif not has_dc and self.r1_dead_cmd:
+            v -= 5.0
+        if self.has_pale_banner_aura and not self.r1_pale_banner:
+            v += 5.0
+        elif not self.has_pale_banner_aura and self.r1_pale_banner:
+            v -= 5.0
         if self.fly_swarm_adj > 0 and "undead" not in self.flags:
             v -= 3.0 * self.fly_swarm_adj
         if self.curse_turns > 0:
@@ -559,51 +948,62 @@ class ActorState:
             v -= float(self.weaken_amt)
         if self.possessed_turns > 0:
             v += float(self.possess_will // 5) if self.possess_will > 0 else 15.0
-        if self.cur_round_surge:
+        if self.cur_round_surge or "effects.bgp_necro_surge" in self.effects:
             v += 5.0
+        if "effects.rf_onslaught" in self.effects:
+            v += 10.0
         if self.command_buff:
             v += 10.0
         if self.nine_lives_active:
             v += 5.0
-        if self.morale == MORALE_CONFIDENT and "undead" not in self.flags:
-            v *= 1.10
-        elif self.morale == MORALE_WAVERING:
-            v *= 0.90
-        elif self.morale == MORALE_BREAKING:
-            v *= 0.80
+        v *= self._morale_stat_mult(self.morale)
+        if "racial.champion" in self.effects:
+            v *= 1.15
+        if self.battle_fervor_stacks > 0 and self.morale == MORALE_CONFIDENT:
+            v *= 1.0 + 0.05 * self.battle_fervor_stacks
         if self.overwhelm_stacks > 0:
             v *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
-        if self.daze_turns > 0:
-            v *= 0.80
-        if self.injury_count > 0 and "effects.adrenaline" not in self.effects:
-            v *= max(0.70, 1.0 - 0.08 * self.injury_count)
+        if "effects.rf_deep_impact" in self.effects:
+            v *= 0.50
+        if "effects.rf_grave_chill" in self.effects:
+            v *= 0.75
+        v *= self._injury_stat_mult(0)
         if self.insect_swarm_turns > 0:
             v *= 0.65
-        return max(5, int(round(v)))
+        return v
 
-    def effective_rsk(self) -> int:
-        v = float(self.rsk)
+    def effective_msk(self) -> int:
+        return max(5, int(math.floor(self.effective_msk_float() + 1e-6)))
+
+    def effective_rsk_float(self) -> float:
+        v = float(self.r1_rsk_unbaked)
+        if "perk.rf_strength_in_numbers" in self.perks:
+            v += 2.0 * float(self.adj_ally_count - self.r1_sin_allies)
+        if "perk.rf_entrenched" in self.perks:
+            ent_b = (7 + (self.entrenched_stacks - 1) * 2) if self.entrenched_stacks > 0 else 0
+            v += float(ent_b - self.r1_entrenched_bonus)
         if self.curse_turns > 0:
             v -= 10.0
         if self.weaken_turns > 0:
             v -= float(self.weaken_amt)
-        if self.cur_round_surge:
+        if self.cur_round_surge or "effects.bgp_necro_surge" in self.effects:
             v += 5.0
-        if self.morale == MORALE_CONFIDENT and "undead" not in self.flags:
-            v *= 1.10
-        elif self.morale == MORALE_WAVERING:
-            v *= 0.90
-        elif self.morale == MORALE_BREAKING:
-            v *= 0.80
+        v *= self._morale_stat_mult(self.morale)
+        if "racial.champion" in self.effects:
+            v *= 1.15
+        if self.battle_fervor_stacks > 0 and self.morale == MORALE_CONFIDENT:
+            v *= 1.0 + 0.05 * self.battle_fervor_stacks
         if self.overwhelm_stacks > 0:
             v *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
-        if self.daze_turns > 0:
-            v *= 0.80
-        if self.injury_count > 0 and "effects.adrenaline" not in self.effects:
-            v *= max(0.70, 1.0 - 0.08 * self.injury_count)
+        if "effects.rf_deep_impact" in self.effects:
+            v *= 0.50
+        v *= self._injury_stat_mult(1)
         if self.insect_swarm_turns > 0:
             v *= 0.65
-        return max(5, int(round(v)))
+        return v
+
+    def effective_rsk(self) -> int:
+        return max(5, int(math.floor(self.effective_rsk_float() + 1e-6)))
 
     def _champion_def_mult(self) -> float:
         if "racial.champion" not in self.effects:
@@ -613,27 +1013,62 @@ class ActorState:
         return 1.25
 
     def effective_mdef(self, adj_sw_allies: int = 0, adj_shield_allies: int = 0, adj_enemies: int = 0) -> int:
-        v = float(self.mdef) + float(self.reach_adv_stacks * 5)
+        v = float(self.r1_mdef_unbaked) + float(self.reach_adv_stacks * 5)
+        if self.has_shield:
+            live_sm, _ = self._shield_live_def()
+            v += float(live_sm - self.r1_shield_mdef)
         if "perk.dodge" in self.perks or "effects.dodge" in self.effects:
-            cur_dodge = int(math.floor(max(0.0, self.stat_initiative()) * 0.15))
+            cur_dodge = 0 if (self.morale == MORALE_FLEEING or self.is_stunned) else int(math.floor(max(0.0, self.stat_initiative()) * 0.15))
             v += float(cur_dodge - self.r1_dodge_bonus)
-        if "perk.rf_phalanx" in self.perks and adj_shield_allies > 0:
-            v += 2.0 * adj_shield_allies
-        if "perk.rf_survival_instinct" in self.perks and adj_enemies >= 2:
-            v += 3.0 * (adj_enemies - 1)
+        if "perk.rf_strength_in_numbers" in self.perks:
+            v += 2.0 * float(self.adj_ally_count - self.r1_sin_allies)
+        if "perk.rf_survival_instinct" in self.perks:
+            si_raw = float(self.si_miss_stacks * 2 + self.si_hit_stacks * 5)
+            dm_si = self._champion_def_mult()
+            if si_raw > 0.0 and dm_si > 1.01 and not self.has_shield and "effects.dodge" not in self.effects:
+                v = (float(self.base_mdef) + si_raw) * dm_si + (v - float(self.r1_mdef_unbaked))
+            else:
+                v += si_raw * dm_si
+        if self.from_all_sides_stacks > 0:
+            v -= 5.0 * float(self.from_all_sides_stacks)
+        if "effects.pale_bone_break_status" in self.effects:
+            v -= 5.0
+        if self.has_pale_banner_aura and not self.r1_pale_banner:
+            v += 5.0
+        elif not self.has_pale_banner_aura and self.r1_pale_banner:
+            v -= 5.0
+        if self.has_immortal_guard_aura and not self.r1_immortal_guard:
+            v += 5.0
+        elif not self.has_immortal_guard_aura and self.r1_immortal_guard:
+            v -= 5.0
+        if "effects.pale_living_bond" in self.effects and "undead" not in self.flags:
+            if self.adj_former_comrade and not self.r1_living_bond_comrade:
+                v += 3.0
+            elif not self.adj_former_comrade and self.r1_living_bond_comrade:
+                v -= 3.0
+        if "trait.pale_legion_discipline" in self.effects:
+            v += 3.0 * float(min(3, self.adj_undead_count) - min(3, self.r1_adj_undead_count))
+        if "trait.pale_former_comrade" in self.effects:
+            if self.adj_living_ally and not self.r1_adj_living_ally:
+                v += 3.0
+            elif not self.adj_living_ally and self.r1_adj_living_ally:
+                v -= 3.0
         if self.fly_swarm_adj > 0 and "undead" not in self.flags:
             v -= 3.0 * self.fly_swarm_adj
         if self.is_rooted:
-            v *= 0.55
+            # Reforged `net_effect.nut`: MeleeDefenseMult = 0.75 (roots/web remain 0.55)
+            v *= 0.75 if ("effects.net" in self.effects and "effects.rooted" not in self.effects and "effects.web" not in self.effects) else 0.55
         if "effects.shieldwall" in self.effects and self.has_shield:
-            sw_b = (int(round(self.off.mdef * (1.25 if self.spec_shield else 1.0))) + adj_sw_allies * 5) * self._champion_def_mult()
+            sw_b = (int(math.floor(self.off.mdef * (1.25 if self.spec_shield else 1.0))) + adj_sw_allies * 5) * self._champion_def_mult()
             v += sw_b
-        if self.morale == MORALE_CONFIDENT and "undead" not in self.flags:
-            v += 5.0
-        elif self.morale == MORALE_WAVERING:
-            v -= 5.0
-        elif self.morale == MORALE_BREAKING:
-            v -= 10.0
+        v *= self._morale_stat_mult(self.morale)
+        if self.battle_fervor_stacks > 0 and self.morale == MORALE_CONFIDENT:
+            v *= 1.0 + 0.05 * self.battle_fervor_stacks
+        if "effects.rf_deep_impact" in self.effects:
+            v *= 0.50
+        if "effects.rf_grave_chill" in self.effects:
+            v *= 0.75
+        v *= self._injury_stat_mult(2)
         if self.possessed_turns > 0:
             v += 10.0
         if self.nine_lives_active:
@@ -642,32 +1077,61 @@ class ActorState:
             v -= float(self.weaken_amt)
         if self.insect_swarm_turns > 0:
             v *= 0.65
-        return int(round(v))
+        return int(math.floor(v + 1e-6))
 
     def effective_rdef(self, adj_sw_allies: int = 0, adj_shield_allies: int = 0) -> int:
-        v = float(self.rdef)
+        v = float(self.r1_rdef_unbaked)
+        if self.has_shield:
+            _, live_sr = self._shield_live_def()
+            v += float(live_sr - self.r1_shield_rdef)
         if "perk.dodge" in self.perks or "effects.dodge" in self.effects:
-            cur_dodge = int(math.floor(max(0.0, self.stat_initiative()) * 0.15))
+            cur_dodge = 0 if (self.morale == MORALE_FLEEING or self.is_stunned) else int(math.floor(max(0.0, self.stat_initiative()) * 0.15))
             v += float(cur_dodge - self.r1_dodge_bonus)
-        if "perk.rf_phalanx" in self.perks and adj_shield_allies > 0:
-            v += 2.0 * adj_shield_allies
+        if "perk.rf_strength_in_numbers" in self.perks:
+            v += 2.0 * float(self.adj_ally_count - self.r1_sin_allies)
+        if "perk.rf_survival_instinct" in self.perks:
+            v += float(self.si_miss_stacks * 2 + self.si_hit_stacks * 5) * self._champion_def_mult()
+        if self.from_all_sides_stacks > 0:
+            v -= 5.0 * float(self.from_all_sides_stacks)
+        if self.has_immortal_guard_aura and not self.r1_immortal_guard:
+            v += 5.0
+        elif not self.has_immortal_guard_aura and self.r1_immortal_guard:
+            v -= 5.0
+        if "perk.rf_entrenched" in self.perks:
+            ent_b = (7 + (self.entrenched_stacks - 1) * 2) if self.entrenched_stacks > 0 else 0
+            v += float(ent_b - self.r1_entrenched_bonus)
         if self.is_rooted:
             v *= 0.55
         if "effects.shieldwall" in self.effects and self.has_shield:
-            sw_b = (int(round(self.off.rdef * (1.25 if self.spec_shield else 1.0))) + adj_sw_allies * 5) * self._champion_def_mult()
+            sw_b = (int(math.floor(self.off.rdef * (1.25 if self.spec_shield else 1.0))) + adj_sw_allies * 5) * self._champion_def_mult()
             v += sw_b
+        v *= self._morale_stat_mult(self.morale)
+        if self.battle_fervor_stacks > 0 and self.morale == MORALE_CONFIDENT:
+            v *= 1.0 + 0.05 * self.battle_fervor_stacks
+        if "effects.rf_deep_impact" in self.effects:
+            v *= 0.50
+        v *= self._injury_stat_mult(3)
         if self.possessed_turns > 0:
             v += 10.0
         if self.nine_lives_active:
             v += 15.0
         if self.insect_swarm_turns > 0:
             v *= 0.65
-        return int(round(v))
+        return int(math.floor(v + 1e-6))
 
-    def effective_reach(self) -> int:
-        if not self.is_able_to_aoo():
+    def effective_reach(self, for_defense: bool = False, sk_id: str = "") -> int:
+        # Exact Reforged `rf_reach.nut`: only checks `getAttackOfOpportunity() != null` (does NOT zero Reach when stunned or fleeing!)
+        if not self.alive or self.is_non_combatant or self.disarm_turns > 0:
             return 0
-        r = self.reach
+        if self.main is not None and (self.main.is_ranged or "Musical" in self.main.wep_types):
+            return 0
+        r = self.reach + self.whirling_death_stacks + (3 if self.sweeping_strikes_active else 0)
+        if self.rattled_turns > 0 or "effects.rf_rattled" in self.effects:
+            r -= 3
+        if "perk.rf_phalanx" in self.perks and self.adj_phalanx_allies > 0:
+            # Exact `perk_rf_phalanx.nut` L174 (`ShieldIgnoresDamageTypeRequirement = true`)
+            if for_defense or self.has_shield:
+                r += self.adj_phalanx_allies
         if self.is_rooted:
             r = int(r * 0.5)
         return max(0, r)
@@ -784,18 +1248,84 @@ class HeadlessBattle:
         self.init_actor_count: int = len(self.actors)
 
         # Unbake Round-1 `perk.rf_shield_sergeant` `effects.shieldwall` from snapshotted `mdef`/`rdef`
-        # so `effective_mdef`/`effective_rdef` never double-count in R1 or permanently retain Shieldwall after expiry!
+        # Note: `perk_rf_shield_sergeant.onCombatStarted` adds shieldwall before adjacent allies finish setup (0 adj bonus baked).
         r1_sw_sub: List[Tuple[ActorState, int, int]] = []
         for act in self.actors:
             if "effects.shieldwall" in act.effects and act.has_shield:
-                adj_sw0 = self.adj_sw_allies(act)
                 dm = act._champion_def_mult()
-                sub_m = int(round((int(round(act.off.mdef * (1.25 if act.spec_shield else 1.0))) + adj_sw0 * 5) * dm))
-                sub_r = int(round((int(round(act.off.rdef * (1.25 if act.spec_shield else 1.0))) + adj_sw0 * 5) * dm))
+                sub_m = int(math.floor(int(math.floor(act.off.mdef * (1.25 if act.spec_shield else 1.0))) * dm))
+                sub_r = int(math.floor(int(math.floor(act.off.rdef * (1.25 if act.spec_shield else 1.0))) * dm))
                 r1_sw_sub.append((act, sub_m, sub_r))
         for act, sub_m, sub_r in r1_sw_sub:
             act.mdef = max(act.base_mdef, act.mdef - sub_m)
             act.rdef = max(act.base_rdef, act.rdef - sub_r)
+            act.r1_mdef_unbaked = max(float(act.base_mdef), act.r1_mdef_unbaked - float(sub_m))
+            act.r1_rdef_unbaked = max(float(act.base_rdef), act.r1_rdef_unbaked - float(sub_r))
+
+        # Unbake R1 dynamic adjacency/aura costs & bonuses (`rf_shield_sergeant`, `rf_decanus`, `rf_strength_in_numbers`, `rf_legatus`, `pale_living_bond`)
+        for act in self.actors:
+            if not act.alive or not (0 <= act.tile < n_tiles):
+                continue
+            adj_allies0 = 0
+            adj_ud0 = 0
+            has_liv0 = False
+            has_comrade0 = False
+            for d_nb in range(6):
+                nb = self.neighbors[act.tile, d_nb]
+                if nb >= 0 and self.occ_actor[nb] >= 0:
+                    oa = self.actors[self.occ_actor[nb]]
+                    if oa.alive and oa.side == act.side and oa.uid != act.uid:
+                        adj_allies0 += 1
+                        if "undead" in oa.flags or oa.is_lich:
+                            adj_ud0 += 1
+                        else:
+                            has_liv0 = True
+                        if "trait.pale_former_comrade" in oa.effects:
+                            has_comrade0 = True
+            act.r1_sin_allies = adj_allies0
+            act.r1_adj_undead_count = adj_ud0
+            act.r1_adj_living_ally = has_liv0
+            act.r1_living_bond_comrade = has_comrade0
+            act.r1_dead_cmd = "effects.pale_dead_command_status" in act.effects
+            if "effects.pale_battle_boons" in act.effects:
+                if "undead" in act.flags or act.is_lich or "PaleRaised" in act.flags:
+                    act.r1_pale_banner = any(
+                        o.alive and o.side == act.side and o.main is not None and o.main.id == "weapon.pale_battle_standard" and self.tile_dist(act.tile, o.tile) <= 4
+                        for o in self.actors
+                    )
+                if "isChief" in act.flags:
+                    act.r1_immortal_guard = any(
+                        o.alive and o.side == act.side and o.is_lich and self.tile_dist(act.tile, o.tile) <= 2
+                        for o in self.actors
+                    )
+            if "effects.rf_legatus_command" in act.effects:
+                has_leg0 = any(
+                    o.alive and o.side == act.side and "perk.rf_legatus" in o.perks and self.tile_dist(act.tile, o.tile) <= 8
+                    for o in self.actors
+                )
+                if has_leg0:
+                    act.r1_legatus_baked = True
+                    act.dmg_tot_mult /= 1.10
+                    act.recv_tot /= 0.90
+            sw_sk = act.skills.get("actives.shieldwall")
+            if sw_sk is not None:
+                has_dec0 = any(
+                    o.alive and o.side == act.side and "perk.rf_decanus" in o.perks and self.tile_dist(act.tile, o.tile) <= 4
+                    for o in self.actors
+                )
+                has_sgt0 = any(
+                    o.alive and o.side == act.side and o.uid != act.uid and "perk.rf_shield_sergeant" in o.perks and self.tile_dist(act.tile, o.tile) <= 2
+                    for o in self.actors
+                )
+                if has_dec0 and sw_sk.ap == 0:
+                    sw_sk.ap = 4
+                elif has_sgt0 and sw_sk.ap == 2:
+                    sw_sk.ap = 4
+                    sw_sk.fat = sw_sk.fat * 2
+                    if sw_sk.base_fat >= 0 and sw_sk.base_fat_mult <= 0.55:
+                        sw_sk.base_fat_mult = sw_sk.base_fat_mult * 2.0
+            # Unbake R1 `perk.rf_tempo` FatBonusThisTurn? Not active at R1 start (Stacks=0).
+            # Note: `rf_marshal` has `perk.rf_poise` / `perk.shield_expert`? Check shield skill fat in `effective_skill_cost`.
 
         chief_init = next((c for c in self.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
         if chief_init is not None:
@@ -910,7 +1440,89 @@ class HeadlessBattle:
         b_ham = max(b_ha, _iv(b.get("headArmMax"), b_ha))
         b_bam = max(b_ba, _iv(b.get("bodyArmMax"), b_ba))
         s_val = 0 if d["side"] == "P" else 1
+        main_it = ItemState.from_dict(it.get("main"))
+        off_it = ItemState.from_dict(it.get("off"))
+        body_it = ItemState.from_dict(it.get("body"))
+        head_it = ItemState.from_dict(it.get("head"))
+        ammo_it = ItemState.from_dict(it.get("ammo"))
+        acc_it = ItemState.from_dict(it.get("acc"))
+        bag_its = [ItemState.from_dict(bi) for bi in it.get("bag", []) if bi is not None]
 
+        # Exact Reforged 0.9.3 `armor_stam_mod`, `base_stamina`, `perk.nimble`, and `perk.rf_poise` multipliers!
+        arm_stam = abs(body_it.stam_mod if body_it is not None else 0) + abs(head_it.stam_mod if head_it is not None else 0)
+        tot_eq_stam = (
+            arm_stam
+            + abs(main_it.stam_mod if main_it is not None else 0)
+            + abs(off_it.stam_mod if off_it is not None else 0)
+            + abs(acc_it.stam_mod if acc_it is not None else 0)
+        )
+        fat_max_v = max(1, int(d["fatMax"]))
+        base_stam_v = int(b.get("stam") or (fat_max_v + tot_eq_stam))
+        nim_hp, nim_arm = 1.0, 1.0
+        if "perk.nimble" in perks_set:
+            nim_thr = max(15.0, 0.15 * float(base_stam_v))
+            nim_over = max(0.0, float(arm_stam) - nim_thr)
+            nim_hp = min(1.0, 0.50 + (nim_over ** 1.23) * 0.01)
+            nim_arm = min(1.0, 0.75 + (nim_over ** 1.23) * 0.01)
+        poi_hp, poi_arm = 1.0, 1.0
+        if "perk.rf_poise" in perks_set:
+            poi_thr = max(35.0, 0.30 * float(base_stam_v))
+            poi_over = max(0.0, float(arm_stam) - poi_thr)
+            poi_hp = min(1.0, 0.70 + (poi_over ** 1.23) * 0.01)
+            poi_arm = min(1.0, 0.80 + (poi_over ** 1.23) * 0.01)
+        init_mor = int(d.get("morale", MORALE_STEADY))
+        spec_sh = bool(p["specShield"])
+        r1_sh_m, r1_sh_r = 0, 0
+        if off_it is not None and off_it.is_shield and off_it.cond > 0:
+            sm0 = 1.25 if spec_sh else 1.0
+            if "effects.shieldwall" in effects_set:
+                rf0 = 1.0
+            else:
+                rf0 = max(0.0, 1.0 - (0.25 if spec_sh else 0.50) * (int(d["fat"]) / float(max(1, fat_max_v))))
+            r1_sh_m = int(math.floor(int(math.floor(off_it.mdef * rf0)) * sm0))
+            r1_sh_r = int(math.floor(int(math.floor(off_it.rdef * rf0)) * sm0))
+
+        # Exact BB `actor.getInitiative()`: `cp.Initiative` MINUS equipped `StaminaModifier` (even on undead whose `fatMax == bStam`!)
+        stam_init_pen = max(tot_eq_stam, base_stam_v - fat_max_v)
+        r1_init_eff = max(0, r1_init - stam_init_pen) if r1_init >= int(b["init"]) else r1_init
+        r1_dodge = int(math.floor(max(0, r1_init_eff) * 0.15)) if ("perk.dodge" in perks_set or "effects.dodge" in effects_set) else 0
+        fat_init_m0 = 1.0
+        if "perk.relentless" in perks_set:
+            fat_init_m0 *= 0.50
+        if "perk.rf_skirmisher" in perks_set:
+            fat_init_m0 *= 0.50
+        r1_init_base_v = r1_init_eff + int(round(int(d["fat"]) * fat_init_m0))
+        p_reach_v = int(p["reach"])
+        w_reach_v = main_it.reach if (main_it is not None and main_it.is_melee) else 0
+        base_body_r = max(1, p_reach_v - w_reach_v) if p_reach_v > 0 else 2
+        if "undead" in flags_set or init_mor == MORALE_IGNORE:
+            r1_mor_m = 1.0
+        elif init_mor == MORALE_CONFIDENT:
+            r1_mor_m = 1.10
+        elif init_mor == MORALE_WAVERING:
+            r1_mor_m = 0.90
+        elif init_mor == MORALE_BREAKING:
+            r1_mor_m = 0.80
+        elif init_mor == MORALE_FLEEING:
+            r1_mor_m = 0.70
+        else:
+            r1_mor_m = 1.0
+        r1_champ_sk = 1.15 if "racial.champion" in effects_set else 1.0
+
+        def _unbake_r1_stat(cur_v: int, base_v: int, mult_v: float) -> float:
+            if abs(mult_v - 1.0) < 1e-6:
+                return float(cur_v)
+            if int(math.floor(base_v * mult_v + 1e-6)) == cur_v:
+                return float(base_v)
+            cand = int(math.ceil(cur_v / mult_v - 1e-9))
+            if int(math.floor(cand * mult_v + 1e-6)) == cur_v:
+                return float(cand)
+            return float(cur_v) / mult_v
+
+        r1_msk_ub = _unbake_r1_stat(int(p["msk"]), int(b["msk"]), r1_mor_m * r1_champ_sk)
+        r1_rsk_ub = _unbake_r1_stat(int(p["rsk"]), int(b["rsk"]), r1_mor_m * r1_champ_sk)
+        r1_mdef_ub = _unbake_r1_stat(int(p["mdef"]), int(b["mdef"]), r1_mor_m)
+        r1_rdef_ub = _unbake_r1_stat(int(p["rdef"]), int(b["rdef"]), r1_mor_m)
         return ActorState(
             uid=uid,
             orig_id=int(d["id"]),
@@ -921,14 +1533,14 @@ class HeadlessBattle:
             cls=str(d["cls"]),
             tile=t_idx,
             xp=int(d.get("xp", 200)),
-            morale=int(d.get("morale", MORALE_STEADY)),
+            morale=init_mor,
             max_morale=int(d.get("maxMorale", MORALE_CONFIDENT)),
             hp=int(d["hp"]),
             hp_max=max(1, int(d["hpMax"])),
             ap=int(d["ap"]),
             ap_max=max(1, int(d["apMax"])),
             fat=int(d["fat"]),
-            fat_max=max(1, int(d["fatMax"])),
+            fat_max=fat_max_v,
             fat_rec=max(5, int(d.get("fatRec", 15))),
             vision=max(1, raw_vis),
             ideal_range=max(1, int(d.get("idealRange", 1))),
@@ -939,7 +1551,7 @@ class HeadlessBattle:
             max_trav_lvl=max(1, int(d.get("maxTravLvl", 1))),
             flags=flags_set,
             will=int(d.get("will", 0)),
-            nimble_mult=float(d.get("nimbleMult", 1.0)),
+            nimble_mult=nim_hp,
             base_msk=int(b["msk"]),
             base_rsk=int(b["rsk"]),
             base_mdef=int(b["mdef"]),
@@ -988,13 +1600,13 @@ class HeadlessBattle:
             aff_fleeing=bool(p["affFleeing"]),
             tgt_attr=float(p["tgtAttr"]),
             spec_shield=bool(p["specShield"]),
-            main=ItemState.from_dict(it.get("main")),
-            off=ItemState.from_dict(it.get("off")),
-            body=ItemState.from_dict(it.get("body")),
-            head=ItemState.from_dict(it.get("head")),
-            ammo=ItemState.from_dict(it.get("ammo")),
-            acc=ItemState.from_dict(it.get("acc")),
-            bag=[ItemState.from_dict(bi) for bi in it.get("bag", []) if bi is not None],
+            main=main_it,
+            off=off_it,
+            body=body_it,
+            head=head_it,
+            ammo=ammo_it,
+            acc=acc_it,
+            bag=bag_its,
             perks=perks_set,
             effects=effects_set,
             skills=skills_map,
@@ -1012,6 +1624,27 @@ class HeadlessBattle:
             base_body_arm=b_ba,
             base_body_arm_max=b_bam,
             r1_dodge_bonus=r1_dodge,
+            r1_morale=init_mor,
+            r1_shield_mdef=r1_sh_m,
+            r1_shield_rdef=r1_sh_r,
+            r1_init_base=r1_init_base_v,
+            r1_cp_init=r1_init,
+            r1_equip_stam=stam_init_pen,
+            r1_msk_unbaked=r1_msk_ub,
+            r1_rsk_unbaked=r1_rsk_ub,
+            r1_mdef_unbaked=r1_mdef_ub,
+            r1_rdef_unbaked=r1_rdef_ub,
+            r1_legatus_dmg=("effects.rf_legatus_command" in effects_set and float(p["dmgTotMult"]) > 1.05),
+            r1_legatus_recv=("effects.rf_legatus_command" in effects_set and float(p["recvTot"]) < 0.95),
+            r1_centurion_aura="effects.rf_centurion_command" in effects_set,
+            r1_curse="effects.bgp_curse_of_ages" in effects_set,
+            base_body_reach=base_body_r,
+            base_stamina=base_stam_v,
+            armor_stam_mod=arm_stam,
+            nimble_hp_mult=nim_hp,
+            nimble_arm_mult=nim_arm,
+            poise_hp_mult=poi_hp,
+            poise_arm_mult=poi_arm,
             res_any=bool(p.get("resAny", False)),
             res_phys=bool(p.get("resPhys", False)),
             init_vis=bool(d.get("vis", True)),
@@ -1020,13 +1653,20 @@ class HeadlessBattle:
                 str(d.get("cls") or "") in ("mortar", "greenskin_catapult")
                 or (float(p["recvTot"]) <= 0.0 and int(d["hpMax"]) >= 5000)
             ),
+            is_lich=bool(d.get("isLich", False)) or ("pale_lich" in flags_set),
         )
 
     def refresh_auras(self):
-        """Recompute Putrid Fly Swarm adjacency, Soul Jade Commander auras, and Grandmaster Surge."""
+        """Recompute Putrid Fly Swarm, Soul Jade, Reforged Command/Sergeant/Phalanx, and Pale Living Bond auras."""
         fly_sides: Set[int] = set()
         echo_leaders: List[ActorState] = []
         doom_leaders: List[ActorState] = []
+        legatus_list: List[ActorState] = []
+        centurion_list: List[ActorState] = []
+        decanus_list: List[ActorState] = []
+        shield_sgts: List[ActorState] = []
+        pale_banners: List[ActorState] = []
+        pale_liches: List[ActorState] = []
         for a in self.actors:
             if not a.alive:
                 continue
@@ -1036,6 +1676,18 @@ class HeadlessBattle:
                 echo_leaders.append(a)
             elif a.pale_leader == 3:
                 doom_leaders.append(a)
+            if "perk.rf_legatus" in a.perks:
+                legatus_list.append(a)
+            if "perk.rf_centurion" in a.perks:
+                centurion_list.append(a)
+            if "perk.rf_decanus" in a.perks:
+                decanus_list.append(a)
+            if "perk.rf_shield_sergeant" in a.perks:
+                shield_sgts.append(a)
+            if a.main is not None and a.main.id == "weapon.pale_battle_standard":
+                pale_banners.append(a)
+            if a.is_lich:
+                pale_liches.append(a)
 
         for a in self.actors:
             if not a.alive:
@@ -1043,41 +1695,122 @@ class HeadlessBattle:
                 a.has_echo_aura = False
                 a.has_doom_aura = False
                 a.cur_round_surge = False
+                a.has_legatus_aura = False
+                a.has_centurion_aura = False
+                a.has_decanus_aura = False
+                a.has_shield_sergeant_aura = False
+                a.adj_ally_count = 0
+                a.adj_phalanx_allies = 0
+                a.adj_undead_ally = False
+                a.adj_undead_count = 0
+                a.adj_living_ally = False
+                a.adj_confident_living = False
+                a.adj_former_comrade = False
                 continue
 
             a.cur_round_surge = a.surge_round == self.round
-
-            # Putrid Fly Swarm: living foes adjacent to enemy minions / permanent Pale undead
+            t = a.tile
             opp_side = 1 - a.side
-            if "undead" not in a.flags and opp_side in fly_sides:
-                cnt = 0
-                t = a.tile
-                for d in range(6):
-                    nb = self.neighbors[t, d]
-                    if nb >= 0:
-                        oid = self.occ_actor[nb]
-                        if oid >= 0:
-                            oa = self.actors[oid]
-                            if oa.alive and oa.side == opp_side and (
-                                (oa.is_summon and "undead" in oa.flags)
-                                or oa.is_lich
-                                or "bgp_necro_minion" in oa.flags
-                                or "pale_perm_undead" in oa.flags
+            fly_cnt = 0
+            ally_cnt = 0
+            phalanx_cnt = 0
+            adj_ud = False
+            adj_ud_cnt = 0
+            adj_liv = False
+            adj_conf_liv = False
+            adj_comr = False
+            check_fly = ("undead" not in a.flags and opp_side in fly_sides)
+            for d in range(6):
+                nb = self.neighbors[t, d]
+                if nb >= 0:
+                    oid = self.occ_actor[nb]
+                    if oid >= 0:
+                        oa = self.actors[oid]
+                        if not oa.alive:
+                            continue
+                        if oa.side == a.side:
+                            ally_cnt += 1
+                            if (
+                                (
+                                    oa.has_shield
+                                    and oa.main is not None
+                                    and not oa.main.is_2h
+                                    and (oa.off is None or "buckler" not in oa.off.id)
+                                )
+                                or any(s.id in PIERCING_MELEE_SKILL_IDS for s in oa.skills.values())
                             ):
-                                cnt += 1
-                a.fly_swarm_adj = cnt
-            else:
-                a.fly_swarm_adj = 0
+                                phalanx_cnt += 1
+                            if "undead" in oa.flags or oa.is_lich:
+                                adj_ud_cnt += 1
+                                if oa.cls == "player":
+                                    adj_ud = True
+                            else:
+                                adj_liv = True
+                                if oa.morale == MORALE_CONFIDENT:
+                                    adj_conf_liv = True
+                            if "trait.pale_former_comrade" in oa.effects:
+                                adj_comr = True
+                        elif check_fly and (
+                            (oa.is_summon and "undead" in oa.flags)
+                            or oa.is_lich
+                            or "bgp_necro_minion" in oa.flags
+                            or "pale_perm_undead" in oa.flags
+                        ):
+                            fly_cnt += 1
+            a.fly_swarm_adj = fly_cnt
+            a.adj_ally_count = ally_cnt
+            a.adj_phalanx_allies = phalanx_cnt
+            a.adj_undead_ally = adj_ud
+            a.adj_undead_count = adj_ud_cnt
+            a.adj_living_ally = adj_liv
+            a.adj_confident_living = adj_conf_liv
+            a.adj_former_comrade = adj_comr
+
+            # Reforged Roman Command & Shield Sergeant auras (O(1); honor live `effects.rf_legatus_command` presence!)
+            a.has_legatus_aura = (
+                "effects.rf_legatus_command" in a.effects
+                or (
+                    bool(legatus_list)
+                    and any(ldr.side == a.side and self.tile_dist(t, ldr.tile) <= 8 for ldr in legatus_list)
+                )
+            )
+            a.has_centurion_aura = (
+                bool(centurion_list)
+                and "effects.rf_centurion_command" in a.effects
+                and any(ldr.side == a.side and self.tile_dist(t, ldr.tile) <= 6 for ldr in centurion_list)
+            )
+            a.has_decanus_aura = (
+                bool(decanus_list)
+                and "effects.rf_decanus_command" in a.effects
+                and any(ldr.side == a.side and self.tile_dist(t, ldr.tile) <= 4 for ldr in decanus_list)
+            )
+            a.has_shield_sergeant_aura = (
+                bool(shield_sgts)
+                and any(sgt.side == a.side and sgt.uid != a.uid and self.tile_dist(t, sgt.tile) <= 2 for sgt in shield_sgts)
+            )
+            a.has_pale_banner_aura = (
+                bool(pale_banners)
+                and "effects.pale_battle_boons" in a.effects
+                and ("undead" in a.flags or a.is_lich or "PaleRaised" in a.flags)
+                and any(x.r1_pale_banner for x in self.actors if x.side == a.side)
+                and any(bn.side == a.side and self.tile_dist(t, bn.tile) <= 4 for bn in pale_banners)
+            )
+            a.has_immortal_guard_aura = (
+                bool(pale_liches)
+                and "effects.pale_battle_boons" in a.effects
+                and "isChief" in a.flags
+                and any(lc.side == a.side and self.tile_dist(t, lc.tile) <= 2 for lc in pale_liches)
+            )
 
             # Aura 1 (`执念共鸣`): +8% outgoing damage within 2 tiles of friendly PaleLeader==1
             a.has_echo_aura = any(
-                ldr.side == a.side and self.tile_dist(a.tile, ldr.tile) <= 2 for ldr in echo_leaders
+                ldr.side == a.side and self.tile_dist(t, ldr.tile) <= 2 for ldr in echo_leaders
             )
 
             # Aura 3 (`死兆导引`): debuffed enemy within 3 tiles of hostile PaleLeader==3 gets Doom Mark
             has_debuff = a.curse_turns > 0 or a.weaken_turns > 0 or a.shot_mark_turns > 0
             a.has_doom_aura = "effects.pale_doom_mark" in a.effects or (
-                has_debuff and any(ldr.side != a.side and self.tile_dist(a.tile, ldr.tile) <= 3 for ldr in doom_leaders)
+                has_debuff and any(ldr.side != a.side and self.tile_dist(t, ldr.tile) <= 3 for ldr in doom_leaders)
             )
 
     def _sync_corpse_index_tile(self, tile_idx: int):
@@ -1423,6 +2156,7 @@ class HeadlessBattle:
         fog_disc = max(0, disc_alive - len(vis_e))
         return {
             "vis_enemies": vis_e,
+            "vis_uids": {e.uid for e in vis_e},
             "disc_alive": disc_alive,
             "fog_discovered": fog_disc,
             "has_undiscovered": bool(self.pub_has_undisc.get(p_side, False)),
@@ -1538,6 +2272,8 @@ class HeadlessBattle:
         return cnt
 
     def surrounded_count(self, target: ActorState, extra_attacker: Optional[ActorState] = None, extra_tile: Optional[int] = None) -> int:
+        if extra_attacker is not None and extra_tile is None:
+            extra_tile = extra_attacker.tile
         t = target.tile
         t_lvl = self.levels[t]
         cnt = 0
@@ -1553,10 +2289,19 @@ class HeadlessBattle:
             oid = self.occ_actor[nb]
             if oid >= 0 and (extra_attacker is None or oid != extra_attacker.uid):
                 oa = self.actors[oid]
-                if oa.alive and oa.side != target.side and oa.has_zoc():
+                if oa.alive and oa.side != target.side and (self.actor_has_zoc[oid] == 1 or ("effects.net" in oa.effects and oa.has_zoc())):
                     cnt += 1
         if extra_attacker is not None and not extra_counted and extra_tile is not None:
             if self.tile_dist(extra_tile, t) == 1 and abs(self.levels[extra_tile] - t_lvl) <= 1:
+                cnt += 1
+        # Exact Reforged `actor.nut:getSurroundedCount`: enemies at dist==2 with `perk.rf_long_reach` & ZoC & LoS also count!
+        for oa in self.actors:
+            if not oa.alive or oa.side == target.side or oa.is_non_combatant or "perk.rf_long_reach" not in oa.perks:
+                continue
+            if not (oa.has_zoc() or self.actor_has_zoc[oa.uid] == 1):
+                continue
+            oa_t = extra_tile if (extra_attacker is not None and oa.uid == extra_attacker.uid and extra_tile is not None) else oa.tile
+            if self.tile_dist(oa_t, t) == 2 and abs(int(self.levels[oa_t]) - int(t_lvl)) <= 1:
                 cnt += 1
         return max(0, cnt - 1)
 
@@ -1690,26 +2435,57 @@ class HeadlessBattle:
 
     def effective_skill_cost(self, a: ActorState, sk: SkillState, add_tiles: int = 0, dest_tile: int = -1) -> Tuple[int, int]:
         ap_c = sk.ap
-        fat_c = sk.fat
+        # Rotation & Footwork override `getFatigueCost()` to constant FatigueCost (ignoring FatigueEffectMult / perks!)
+        is_fixed_fat = sk.id in ("actives.rotation", "actives.footwork")
+        fat_c = sk.fat if (is_fixed_fat or a.uses_fatigue()) else 0
         tot_moved = a.tiles_moved_this_turn + add_tiles
 
-        # 1. Reforged Spear Mastery: 0 AP / 0.5x Fat on first attack if moved <= 1 tile (1H) or 0 tiles (2H)
-        if sk.is_atk and not sk.is_ranged and "perk.mastery.spear" in a.perks and a.main is not None and "Spear" in a.main.wep_types:
+        # 0a. Reforged `effects.rf_decanus_command` (0 AP Shieldwall within 4 tiles of Decanus)
+        fat_mult = 1.0
+        if sk.id == "actives.shieldwall":
+            if dest_tile >= 0 and dest_tile != a.tile:
+                has_dec = "effects.rf_decanus_command" in a.effects and any(
+                    o.alive and o.side == a.side and "perk.rf_decanus" in o.perks and self.tile_dist(dest_tile, o.tile) <= 4
+                    for o in self.actors
+                )
+                has_sgt = any(
+                    o.alive and o.side == a.side and o.uid != a.uid and "perk.rf_shield_sergeant" in o.perks and self.tile_dist(dest_tile, o.tile) <= 2
+                    for o in self.actors
+                )
+            else:
+                has_dec = a.has_decanus_aura
+                has_sgt = a.has_shield_sergeant_aura
+            if has_dec:
+                ap_c = 0
+            elif has_sgt:
+                ap_c = max(2, ap_c // 2)
+                fat_mult *= 0.5
+
+        # 1. Reforged Spear Mastery: 0 AP / 0.5x Fat on first Spear WEAPON piercing attack only (never shield skills!)
+        if (
+            sk.is_atk
+            and sk.is_wep
+            and not sk.is_ranged
+            and sk.id in ("actives.thrust", "actives.spearwall", "actives.prong", "actives.impale", "actives.rf_sword_thrust", "actives.rf_halberd_impale")
+            and "perk.mastery.spear" in a.perks
+            and a.main is not None
+            and "Spear" in a.main.wep_types
+        ):
             max_allow = 0 if a.main.is_2h else 1
             if not a.spear_mastery_spent and tot_moved <= max_allow:
                 ap_c = 0
-                fat_c = int(fat_c * 0.5)
+                fat_mult *= 0.5
             elif not a.spear_mastery_spent and ap_c == 0 and tot_moved > max_allow:
                 ap_c = 6 if a.main.is_2h else 4
 
-        # 2. Reforged Vigorous Assault: -1 AP & -10% Fat per 2 tiles moved this turn
-        if sk.is_atk and "perk.rf_vigorous_assault" in a.perks:
+        # 2. Reforged Vigorous Assault: exact `perk_rf_vigorous_assault.nut:isSkillValid` (all melee attacks + Throwing weapons!)
+        if sk.is_atk and (not sk.is_ranged or (a.main is not None and a.main.is_throw)) and "perk.rf_vigorous_assault" in a.perks:
             prev_stacks = a.tiles_moved_this_turn // 2
             new_stacks = tot_moved // 2
             drop = new_stacks - prev_stacks if add_tiles > 0 else new_stacks
             if drop > 0 and ap_c > 1:
                 ap_c = max(1, ap_c - drop)
-                fat_c = int(fat_c * max(0.2, 1.0 - 0.1 * new_stacks))
+                fat_mult *= max(0.0, 1.0 - 0.1 * new_stacks)
 
         # 3. Reforged Opportunist: 0 AP throw when primed or stepping onto unused enemy corpse
         if sk.is_atk and a.main is not None and a.main.is_throw and "perk.rf_opportunist" in a.perks:
@@ -1718,7 +2494,7 @@ class HeadlessBattle:
             on_fresh_corpse = corpse_uid >= 0 and self.actors[corpse_uid].side != a.side and self.corpse_used[chk_t] == 0
             if a.opportunist_primed or on_fresh_corpse:
                 ap_c = 0
-                fat_c = int(fat_c * 0.5)
+                fat_mult *= 0.5
             elif a.round_le_2_opportunist(self.round):
                 ap_c = max(0, ap_c - 2)
 
@@ -1729,16 +2505,57 @@ class HeadlessBattle:
                 if ap_c > 1:
                     ap_c = ap_c // 2
 
-        # 5. Reforged Decisive (2+ stacks: 0.85x active skill Fatigue cost)
-        if "perk.rf_decisive" in a.perks and a.decisive_stacks >= 2 and fat_c > 0:
-            fat_c = int(round(fat_c * 0.85))
+        # 5. Reforged Combo: -1 AP (min 3) on next active skill after non-free skill
+        if a.combo_ready and "perk.rf_combo" in a.perks and ap_c > 3:
+            ap_c = max(3, ap_c - 1)
+
+        if not is_fixed_fat:
+            # 6. Reforged Decisive (2+ stacks: 0.85x active skill Fatigue cost)
+            if "perk.rf_decisive" in a.perks and a.decisive_stacks >= 2:
+                fat_mult *= 0.85
+
+            # 7. Reforged The Rush of Battle (-5% active skill Fatigue per stack, max 5)
+            if "perk.rf_the_rush_of_battle" in a.perks and a.rush_battle_stacks > 0:
+                fat_mult *= max(0.75, 1.0 - 0.05 * a.rush_battle_stacks)
+
+            # 8. Reforged Tempo (sword attack Fatigue multiplier from previous turn stacks)
+            if "perk.rf_tempo" in a.perks and a.tempo_fat_mult < 0.999 and sk.is_atk and sk.is_wep and a.main is not None and "Sword" in a.main.wep_types:
+                fat_mult *= a.tempo_fat_mult
+
+            # 9. Reforged Worn Down (`effects.rf_worn_down`: FatigueEffectMult *= 1.10)
+            if a.worn_down_turns > 0 or "effects.rf_worn_down" in a.effects:
+                fat_mult *= 1.10
+
+            if fat_c > 0 and abs(fat_mult - 1.0) > 1e-6:
+                if sk.base_fat >= 0:
+                    raw_f = float(sk.base_fat) * float(sk.base_fat_mult) * fat_mult + float(sk.fat_adj)
+                else:
+                    raw_f = float(fat_c) * fat_mult
+                # Exact Modular Vanilla `skill.getFatigueCost()`: ceil(roundToDec(val, 1))
+                fat_c = max(0, int(math.ceil(round(raw_f, 1))))
 
         return max(0, ap_c), max(0, fat_c)
+
+    def _is_divertable_ranged(self, attacker: ActorState, sk: SkillState, dist: int) -> bool:
+        """Exact `MV_getDiversionChance` precondition: ranged, `MaxRangeBonus > 1`, `dist > 1`."""
+        if not sk.is_ranged or dist <= 1 or sk.max_r <= 2:
+            return False
+        if sk.id in (
+            "actives.throw_javelin",
+            "actives.throw_axe",
+            "actives.throw_spear",
+            "actives.throw_balls",
+            "actives.fire_handgonne",
+        ):
+            return False
+        if attacker.main is not None and attacker.main.is_throw and sk.id != "actives.pale_corpse_shot":
+            return False
+        return True
 
     def calc_hitchance(self, attacker: ActorState, target: ActorState, sk: SkillState, from_tile: Optional[int] = None) -> int:
         if not target.alive or target.is_non_combatant:
             return 0
-        if sk.id in ("actives.pale_weaken",):
+        if not sk.uses_hitchance or sk.id in NON_HITCHANCE_SKILL_IDS:
             return 100
         u_tile = attacker.tile if from_tile is None else from_tile
         t_tile = target.tile
@@ -1746,52 +2563,106 @@ class HeadlessBattle:
         lvl_diff = int(self.levels[t_tile]) - int(self.levels[u_tile])
 
         adj_sw = self.adj_sw_allies(target)
-        adj_sh = self.adj_shield_allies(target) if "perk.rf_phalanx" in target.perks else 0
         if sk.is_ranged:
             dyn_hb = sk.hit_bonus
             dyn_hpt = sk.hit_per_tile
-            if dyn_hb == 0 and dyn_hpt == 0:
-                if sk.id == "actives.quick_shot":
+            if dyn_hb == 0:
+                if sk.id in ("actives.aimed_shot", "actives.shoot_stake"):
+                    dyn_hb = 10
+                elif sk.id == "actives.shoot_bolt":
+                    dyn_hb = 15
+                elif sk.id == "actives.rf_arrow_to_the_knee":
+                    dyn_hb = -10
+                elif sk.id in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_balls", "actives.throw_spear"):
+                    dyn_hb = 20
+            if dyn_hpt == 0:
+                if sk.id in ("actives.quick_shot", "actives.rf_arrow_to_the_knee", "actives.rf_flaming_arrows"):
                     dyn_hpt = -4
                 elif sk.id == "actives.aimed_shot":
-                    dyn_hb, dyn_hpt = 10, -2
-                elif sk.id == "actives.shoot_bolt":
-                    dyn_hb, dyn_hpt = 15, -3
-                elif sk.id == "actives.shoot_stake":
-                    dyn_hb, dyn_hpt = 10, -3
-                elif sk.id == "actives.rf_arrow_to_the_knee":
-                    dyn_hb, dyn_hpt = -10, -4
-                elif sk.id == "actives.rf_flaming_arrows":
-                    dyn_hpt = -4
+                    dyn_hpt = -2
+                elif sk.id in ("actives.shoot_bolt", "actives.shoot_stake"):
+                    dyn_hpt = -3
                 elif sk.id in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_balls", "actives.throw_spear"):
-                    dyn_hb, dyn_hpt = 20, -15
+                    dyn_hpt = -15
             if "special.night" in attacker.effects and sk.id != "actives.pale_weaken":
                 dyn_hpt -= 10
-            atk_val = attacker.effective_rsk() + dyn_hb + (attacker.main.acc_add if attacker.main is not None else 0)
-            def_val = target.effective_rdef(adj_sw, adj_sh)
-            to_hit = float(atk_val - def_val)
-            to_hit += max(0, dist - max(2, sk.min_r)) * dyn_hpt
+            rsk_add = float(dyn_hb + (attacker.main.acc_add if attacker.main is not None else 0))
+            # P0 `perk.bp_aug.close_combat_archer`: -10 RSk when firing bow in hostile ZoC
+            if "perk.bp_aug.close_combat_archer" in attacker.perks and self.zoc_count_at(u_tile, attacker.side) > 0:
+                rsk_add -= 10.0
+            # Reforged 0.9.3 `perk_rf_target_practice.nut` L30 live behavior: unconditional +10 RSk on Bow weapon skills
+            if "perk.rf_target_practice" in attacker.perks and sk.is_wep and attacker.main is not None and attacker.main.is_bow:
+                rsk_add += 10.0
+            # Reforged `perk.rf_steady_brace`: +10 RSk on Firearm when stationary
+            if "perk.rf_steady_brace" in attacker.perks and attacker.steady_brace_active and attacker.main is not None and attacker.main.is_firearm:
+                rsk_add += 10.0
+            if attacker.fast_adapt_stacks > 0:
+                rsk_add += attacker.fast_adapt_stacks * 10.0
+            if target.prey_turns > 0 and ("undead" in attacker.flags or "isChief" in attacker.flags):
+                rsk_add += 10.0
+            atk_val = attacker.effective_rsk_float() + rsk_add * attacker.ranged_skill_mult()
+            def_val = float(target.effective_rdef(adj_sw, 0))
+            # Pale Sovereign `effects.pale_living_bond`: living brother adj to permanent undead gets +5 RDef
+            if "effects.pale_living_bond" in target.effects and "undead" not in target.flags and target.adj_undead_ally:
+                def_val += 5.0
+            # Vanilla/Reforged `perk.anticipation`: +max(10, floor(dist * (1 + 0.10 * base_rdef))) vs ranged (scaled by champion def mult)
+            if "perk.anticipation" in target.perks and dist > 0:
+                def_val += float(int(math.floor(max(10, int(math.floor(dist * (1.0 + 0.10 * max(0, target.base_rdef))))) * target._champion_def_mult())))
+            # Reforged `special/double_grip.nut`: double-grip Dagger +floor(Init * 0.1) RDef vs later attackers
+            if target.main is not None and "Dagger" in target.main.wep_types and not target.main.is_2h and target.off is None and (target.is_turn_done or target.turn_started):
+                dg_b = int(math.floor(max(0.0, target.stat_initiative()) * 0.1))
+                if dg_b > 0:
+                    def_val += float(dg_b)
+            # Reforged `ghost_racial.nut`: +10 MDef/RDef per tile of distance beyond 1
+            if ("racial.ghost" in target.effects or "ghost" in target.flags) and dist > 1:
+                def_val += float((dist - 1) * 10)
+            # Shield bypass (`!sk.shield_rel`) subtracted from target defense BEFORE >50 diminishing returns
+            if not sk.shield_rel and target.has_shield:
+                _, sh_live_r = target._shield_live_def()
+                def_val -= float(sh_live_r)
+                if not sk.sw_rel and "effects.shieldwall" in target.effects:
+                    def_val -= float(int(math.floor(target.off.rdef * (1.25 if target.spec_shield else 1.0))))
+            # Vanilla BB `actor.getDefense` diminishing returns above 50 defense (unfloored `.5` float)
+            if def_val > 50.0:
+                def_val = 50.0 + (def_val - 50.0) * 0.5
+            to_hit = atk_val - def_val
+            to_hit += max(0, dist - sk.min_r) * dyn_hpt
         else:
             dyn_hb = sk.hit_bonus
-            if dyn_hb == 0:
-                if sk.id == "actives.thrust":
+            dyn_hpt = sk.hit_per_tile
+            if sk.id == "actives.disarm":
+                # Vanilla/Reforged `disarm_skill.nut` applies -20 (-10 with Cleaver Mastery) in `onAnySkillUsed`
+                dyn_hb = -10 if "perk.mastery.cleaver" in attacker.perks else -20
+            elif dyn_hb == 0:
+                if sk.id in ("actives.thrust", "actives.impale", "actives.prong"):
                     dyn_hb = 10
-                elif sk.id in ("actives.slash", "actives.gash"):
+                elif sk.id in ("actives.slash", "actives.strike", "actives.overhead_strike", "actives.gash"):
                     dyn_hb = 5
                 elif sk.id == "actives.puncture":
                     dyn_hb = -15
-                elif sk.id in ("actives.lash", "actives.rf_lash_pole"):
+                elif sk.id == "actives.rf_lash_pole":
                     dyn_hb = -10
-                elif sk.id in ("actives.swing", "actives.shatter", "actives.reap", "actives.sweep"):
+                elif sk.id == "actives.shatter":
+                    dyn_hb = -5
+                elif sk.id in ("actives.reap", "actives.rf_cleaving_swing"):
                     dyn_hb = -10
                 elif sk.id in ("actives.thresh", "actives.round_swing"):
                     dyn_hb = -15
                 elif sk.id in ("actives.knock_back", "actives.rf_shield_bash"):
                     dyn_hb = 25
-                elif sk.id in ("actives.hook", "actives.repel", "actives.disarm"):
+                elif sk.id in ("actives.hook", "actives.repel"):
                     dyn_hb = 10
                 elif sk.id == "actives.lunge" and attacker.side != 0:
                     dyn_hb = -20
+            # Sword Mastery +5% on Swing / Split (Reforged `gash_skill.nut` already grants unconditional +5% without mastery)
+            if "perk.mastery.sword" in attacker.perks and sk.id in ("actives.swing", "actives.split"):
+                dyn_hb += 5
+            # Reforged `perk.rf_death_dealer`: +10 MSk on melee AoE attacks
+            if "perk.rf_death_dealer" in attacker.perks and sk.is_atk and sk.is_aoe and not sk.is_ranged:
+                dyn_hb += 10
+            # Reforged `perk.rf_line_breaker`: +15 MSk on knock_back
+            if "perk.rf_line_breaker" in attacker.perks and sk.id == "actives.knock_back":
+                dyn_hb += 15
             # Reforged 2-tile weapon close-quarters malus (-15 MSk at dist==1 when unmastered)
             if dist == 1 and sk.max_r >= 2:
                 if sk.id in ("actives.rf_flail_pole", "actives.rf_lash_pole") and "perk.mastery.flail" not in attacker.perks:
@@ -1800,68 +2671,128 @@ class HeadlessBattle:
                     dyn_hb -= 15
                 elif sk.id in ("actives.impale", "actives.strike", "actives.rupture", "actives.reap", "actives.rf_gouge") and "perk.mastery.polearm" not in attacker.perks:
                     dyn_hb -= 15
-            atk_val = attacker.effective_msk() + dyn_hb + (attacker.main.acc_add if attacker.main is not None else 0)
-            # Reforged `perk.rf_exploit_opening` (`perk_rf_exploit_opening.nut`): +max(10, shield_mdef) against Opponent
+            msk_add = float(dyn_hb + (attacker.main.acc_add if attacker.main is not None else 0))
+            # Pale Sovereign `effects.pale_living_bond`: permanent undead adj to Confident living gets +5 MSk
+            if "effects.pale_living_bond" in attacker.effects and "undead" in attacker.flags and attacker.adj_confident_living:
+                msk_add += 5.0
+            # Reforged `perk.rf_pattern_recognition`: per-opponent MSk bonus
+            if "perk.rf_pattern_recognition" in attacker.perks:
+                pr_s = attacker.pattern_recog.get(target.uid, 0)
+                if pr_s > 0:
+                    msk_add += float(min(15, pr_s * 3) + max(0, pr_s - 5))
+            # Reforged `perk.rf_exploit_opening`: +max(10, live shield MDef) against Opponent
             if "perk.rf_exploit_opening" in attacker.perks and target.uid in attacker.exploit_opponents:
-                sh_def_b = (
-                    int(math.floor(target.off.mdef * (1.25 if target.spec_shield else 1.0)))
-                    if (sk.shield_rel and target.has_shield)
-                    else 0
-                )
-                atk_val += max(10, sh_def_b)
+                sh_def_b = target._shield_live_def()[0] if (sk.shield_rel and target.has_shield) else 0
+                msk_add += float(max(10, sh_def_b))
+            if attacker.fast_adapt_stacks > 0:
+                msk_add += attacker.fast_adapt_stacks * 10.0
+            if target.prey_turns > 0 and ("undead" in attacker.flags or "isChief" in attacker.flags):
+                msk_add += 10.0
 
-            # Reforged `rf_reach` calculation (exact formula from rf_reach.nut L161-209)
-            if attacker.aff_reach and target.aff_reach and dist <= 2:
+            # Reforged `rf_reach` calculation (exact formula from rf_reach.nut L60-115 + BF/Nimble/Poise/Duelist/FormidableApproach/SweepingStrikes)
+            is_ghost_no_reach = ("racial.ghost" in attacker.effects and attacker.reach <= 0) or sk.id == "actives.ghastly_touch"
+            if attacker.aff_reach and target.aff_reach and not is_ghost_no_reach and dist <= 2:
                 reach_los = True
                 if dist == 2:
-                    # Check if intermediate tile is occupied (blocks reach advantage)
-                    # Approximate clean LoS between u_tile and t_tile
                     for d in range(6):
                         nb = self.neighbors[u_tile, d]
-                        if nb >= 0 and self.tile_dist(nb, t_tile) == 1 and self.occ_actor[nb] >= 0:
+                        if nb >= 0 and self.tile_dist(nb, t_tile) == 1 and (self.occ_actor[nb] >= 0 or self.static_blocked[nb] != 0):
                             reach_los = False
                             break
                 if reach_los:
-                    diff = attacker.effective_reach() - target.effective_reach()
+                    a_reach = attacker.effective_reach(for_defense=False, sk_id=sk.id)
+                    t_reach = target.effective_reach(for_defense=True)
+                    if "perk.rf_sweeping_strikes" in target.perks and target.sweeping_strikes_active and attacker.uid in target.sweeping_strikes_targets:
+                        t_reach += 3
+                    diff = a_reach - t_reach
                     if diff > 0:
                         diff = max(0, diff - target.def_ri)
                     elif diff < 0:
                         if target.uid in attacker.hit_enemies_reach:
                             diff = 0
-                        diff = min(0, diff + attacker.off_ri)
+                        eff_off_ri = attacker.off_ri
+                        if (
+                            "perk.mastery.dagger" in attacker.perks
+                            and attacker.main is not None
+                            and "Dagger" in attacker.main.wep_types
+                            and not target.turn_started
+                            and not target.is_turn_done
+                        ):
+                            eff_off_ri += 999
+                        if "perk.duelist" in attacker.perks and attacker.has_shield:
+                            eff_off_ri += attacker.def_ri
+                        if "perk.battle_forged" in attacker.perks:
+                            eff_off_ri += min(2, (attacker.head_armor + attacker.body_armor) // 300)
+                        if ("perk.nimble" in attacker.perks and (attacker.nimble_hp_mult < 0.999 or attacker.nimble_arm_mult < 0.999)) and target.stat_initiative() < attacker.stat_initiative():
+                            eff_off_ri += 1
+                        if ("perk.rf_poise" in attacker.perks and (attacker.poise_hp_mult < 0.999 or attacker.poise_arm_mult < 0.999)) and target.stat_initiative() < attacker.stat_initiative():
+                            eff_off_ri += 1
+                        diff = min(0, diff + eff_off_ri)
                     if diff != 0:
                         abs_d = abs(diff)
                         bonus = 0
                         for i in range(abs_d):
                             bonus += max(1, 5 - i)
+                        # Reforged `perk.rf_formidable_approach`: +1 BonusPerReachAdvantage when adjacent with ZoC & not unregistered by melee hit
+                        a_bra = attacker.bonus_ra + (1 if (attacker.bonus_ra == 0 and dist == 1 and "perk.rf_formidable_approach" in attacker.perks and attacker.has_zoc() and target.uid not in attacker.formidable_unregistered) else 0)
+                        t_bra = target.bonus_ra + (1 if (target.bonus_ra == 0 and dist == 1 and "perk.rf_formidable_approach" in target.perks and target.has_zoc() and attacker.uid not in target.formidable_unregistered) else 0)
                         if diff > 0:
-                            atk_val += bonus + diff * attacker.bonus_ra
+                            msk_add += float(bonus + diff * a_bra)
                         else:
-                            atk_val += -bonus + diff * target.bonus_ra
+                            msk_add += float(-bonus + diff * t_bra)
 
-            # Reforged polearm adjacency malus (-10% MSk when enemy in ZoC for 2-tile polearms)
-            if attacker.ideal_range >= 2 and self.zoc_count_at(u_tile, attacker.side) > 0:
-                atk_val = int(round(atk_val * 0.90))
+            # Reforged `special.rf_polearm_adjacency`: -10 MSk per adjacent lower-reach enemy (ONLY on actors carrying `special.rf_polearm_adjacency`)
+            if "special.rf_polearm_adjacency" in attacker.effects and sk.max_r > 1 and sk.is_wep and sk.id != "actives.whip":
+                my_r = attacker.effective_reach(for_defense=False, sk_id=sk.id)
+                adj_low = 0
+                for d_nb in range(6):
+                    nb = self.neighbors[u_tile, d_nb]
+                    if nb >= 0 and self.occ_actor[nb] >= 0 and abs(int(self.levels[nb]) - int(self.levels[u_tile])) <= 1:
+                        foe = self.actors[self.occ_actor[nb]]
+                        if foe.alive and foe.side != attacker.side and foe.effective_reach(for_defense=True) < my_r:
+                            adj_low += 1
+                if adj_low > 0:
+                    msk_add -= 10.0 * adj_low
 
-            adj_en = self.zoc_count_at(t_tile, target.side) if "perk.rf_survival_instinct" in target.perks else 0
-            def_val = target.effective_mdef(adj_sw, adj_sh, adj_en)
-            # Surround bonus (Reforged actor.getSurroundedBonus)
+            atk_val = attacker.effective_msk_float() + msk_add * attacker.melee_skill_mult()
+
+            def_val = float(target.effective_mdef(adj_sw, 0, 0))
+            # Reforged `perk.rf_pattern_recognition`: per-opponent MDef bonus
+            if "perk.rf_pattern_recognition" in target.perks:
+                pr_d = target.pattern_recog.get(attacker.uid, 0)
+                if pr_d > 0:
+                    def_val += float(min(15, pr_d * 3) + max(0, pr_d - 5))
+            # Reforged `special/double_grip.nut`: double-grip Dagger +floor(Init * 0.1) MDef vs later attackers
+            if target.main is not None and "Dagger" in target.main.wep_types and not target.main.is_2h and target.off is None and (target.is_turn_done or target.turn_started):
+                dg_b = int(math.floor(max(0.0, target.stat_initiative()) * 0.1))
+                if dg_b > 0:
+                    def_val += float(dg_b)
+            # Reforged `ghost_racial.nut`: +10 MDef/RDef per tile of distance beyond 1
+            if ("racial.ghost" in target.effects or "ghost" in target.flags) and dist > 1:
+                def_val += float((dist - 1) * 10)
+            # Flail / Lash shield bypass (`!sk.shield_rel`): subtract live decayed shield bonus BEFORE >50 diminishing returns!
+            if not sk.shield_rel and target.has_shield:
+                sh_live_m, _ = target._shield_live_def()
+                def_val -= float(sh_live_m)
+                if not sk.sw_rel and "effects.shieldwall" in target.effects:
+                    def_val -= float(int(math.floor(target.off.mdef * (1.25 if target.spec_shield else 1.0))))
+            # Vanilla BB `actor.getDefense` diminishing returns above 50 defense (applied BEFORE surround bonus, unfloored `.5` float!)
+            if def_val > 50.0:
+                def_val = 50.0 + (def_val - 50.0) * 0.5
+            # Surround bonus (Reforged actor.getSurroundedBonus + `perk.backstabber` onAnySkillUsed + `perk.rf_phalanx` StartSurroundCountAt!)
             surr_cnt = self.surrounded_count(target, attacker, u_tile)
+            if "perk.rf_phalanx" in target.perks and target.adj_phalanx_allies > 0:
+                surr_cnt = max(0, surr_cnt - target.adj_phalanx_allies)
             if surr_cnt > 0:
-                sb = surr_cnt * attacker.surr_bonus - surr_cnt * target.surr_def
+                eff_sb = attacker.surr_bonus + (5.0 if ("perk.backstabber" in attacker.perks and attacker.surr_bonus < 9.5) else 0.0)
+                sb = surr_cnt * eff_sb - surr_cnt * target.surr_def
                 if "perk.underdog" in target.perks:
                     sb = min(0.0, sb)
-                to_hit = float(atk_val - def_val) + sb
+                to_hit = (atk_val - def_val) + sb
             else:
-                to_hit = float(atk_val - def_val)
-
-        # Fast Adaptation (+10% per miss stack)
-        if attacker.fast_adapt_stacks > 0:
-            to_hit += attacker.fast_adapt_stacks * 10.0
-
-        # Prey mark (+10 hit for Chief & undead allies)
-        if target.prey_turns > 0 and ("undead" in attacker.flags or "isChief" in attacker.flags):
-            to_hit += 10.0
+                to_hit = atk_val - def_val
+            if dyn_hpt != 0:
+                to_hit += max(0, dist - sk.min_r) * dyn_hpt
 
         # Elevation (+10 uphill advantage, -10 per level uphill disadvantage)
         if lvl_diff < 0:
@@ -1869,35 +2800,22 @@ class HeadlessBattle:
         elif lvl_diff > 0:
             to_hit -= 10.0 * lvl_diff
 
-        # Flail / Lash shield bypass (`!sk.shield_rel`)
-        if not sk.shield_rel and target.has_shield:
-            sh_b = (target.off.rdef if sk.is_ranged else target.off.mdef) * (1.25 if target.spec_shield else 1.0)
-            to_hit += sh_b
-            if not sk.sw_rel and "effects.shieldwall" in target.effects:
-                to_hit += sh_b
-
-        # Ranged cover penalty (`RangedAttackBlockedChance = 0.75`, mitigated by Bullseye; `effects.rf_take_aim` zeroes cover penalty on Crossbows!)
-        if sk.is_ranged and dist > 1 and sk.max_r > 2:
+        # Ranged cover penalty (`MV_getDiversionChance`: 0.75 * mult; Bullseye = 2/3 -> 0.50; `rf_take_aim` zeroes cover on Crossbows!)
+        if self._is_divertable_ranged(attacker, sk, dist):
             has_take_aim = "effects.rf_take_aim" in attacker.effects and attacker.main is not None and attacker.main.is_xbow
-            blockers = (
-                []
-                if has_take_aim
-                else get_ranged_blocked_actors(
+            if not has_take_aim:
+                blocked = has_ranged_cover_blocker(
                     u_tile, t_tile, attacker.uid, target.uid,
-                    self.dist_mat, self.pos_x, self.pos_y, self.levels, self.occ_actor, self.grid_lookup
+                    self.dist_mat, self.pos_x, self.pos_y, self.levels, self.occ_actor, self.blocks_los, self.grid_lookup
                 )
-            )
-            if "perk.rf_target_practice" in attacker.perks and attacker.main is not None and attacker.main.is_bow:
-                if target.is_armed_ranged or len(blockers) == 0:
-                    to_hit += 10.0
-            if len(blockers) > 0:
-                blk_mult = 0.44 if "perk.bullseye" in attacker.perks else 1.0
-                if dist == 2 and "perk.rf_nailed_it" in attacker.perks:
-                    blk_mult *= 0.50
-                block_chance = min(0.75, 0.75 * blk_mult)
-                to_hit = math.floor(to_hit * (1.0 - block_chance))
+                if blocked:
+                    blk_mult = (2.0 / 3.0) if "perk.bullseye" in attacker.perks else 1.0
+                    if dist == 2 and "perk.rf_nailed_it" in attacker.perks:
+                        blk_mult *= 0.50
+                    block_chance = min(0.75, 0.75 * blk_mult)
+                    to_hit = math.floor(to_hit * (1.0 - block_chance))
 
-        return max(5, min(95, int(round(to_hit))))
+        return max(5, min(95, int(math.floor(to_hit + 1e-6))))
 
     def _select_aoo_skill(self, foe: ActorState) -> Optional[SkillState]:
         """Select valid 1-tile Attack of Opportunity skill, preferring weapon skills over `wolf_bite` per Reforged `isIgnoredAsAOO`."""
@@ -1939,12 +2857,32 @@ class HeadlessBattle:
             d_max = d_min
         return d_min, d_max, arm_m, min(100, max(0, b_hc) + hc_add)
 
-    def expected_damage_against(self, attacker: ActorState, target: ActorState, sk: SkillState) -> Tuple[float, float]:
-        """Return `(expected_hp_dmg, expected_armor_dmg)` conditional on a hit."""
-        if target.is_non_combatant or sk.id in ZERO_WEAPON_DMG_ATTACK_IDS:
-            return 0.0, 0.0
-        if sk.id == "actives.pale_weaken":
-            return 16.0, 0.0
+    def _is_piercing_attack(self, attacker: ActorState, sk: SkillState) -> bool:
+        """Return True if attack deals Reforged `Const.Damage.DamageType.Piercing`."""
+        if sk.is_ranged:
+            if sk.id in ("actives.pale_corpse_shot", "actives.throw_axe", "actives.sling_stone", "actives.fire_handgonne"):
+                return False
+            if attacker.main is not None and ("Axe" in attacker.main.wep_types or "Throwing" in attacker.main.wep_types and "Axe" in attacker.main.wep_types):
+                return False
+            return True
+        if sk.id in PIERCING_MELEE_SKILL_IDS:
+            return True
+        if attacker.main is not None and ("Spear" in attacker.main.wep_types or "Dagger" in attacker.main.wep_types):
+            if sk.id not in ("actives.split_shield", "actives.knock_back", "actives.repel", "actives.hook"):
+                return True
+        return False
+
+    def _target_allows_headshot(self, target: ActorState) -> bool:
+        if "perk.steel_brow" in target.perks:
+            return False
+        c_lo = target.cls.lower()
+        for sub in NO_HEADSHOT_CLS_SUBSTRS:
+            if sub in c_lo:
+                return False
+        return True
+
+    def _compute_attack_damage_inputs(self, attacker: ActorState, target: ActorState, sk: SkillState) -> Tuple[float, float, float, float, float, float, float, float]:
+        """Return `(raw_avg, dmg_mult, reg_mult, arm_mult, dir_frac, recv_tot, p_head, head_mult)`."""
         is_nat_bite = sk.id in ("actives.wolf_bite", "actives.rf_vampire_bite", "actives.rf_zombie_orc_bite")
         nat_arm_mult = attacker.dmg_arm_mult
         nat_hc = attacker.head_chance
@@ -1963,21 +2901,46 @@ class HeadlessBattle:
                     raw_avg *= 1.25
             if raw_avg <= 1.0:
                 raw_avg = 30.0
-            if sk.cls in ("rf_halberd_sunder_skill", "rf_great_cleave_skill"):
+            if sk.cls in ("rf_halberd_sunder_skill", "rf_great_cleave_skill") or sk.id in ("actives.overhead_strike", "actives.smite", "actives.cudgel"):
                 raw_avg += 20.0
 
         dmg_mult = (attacker.ranged_mult if sk.is_ranged else attacker.melee_mult) * attacker.dmg_tot_mult
+        if attacker.has_legatus_aura:
+            dmg_mult *= 1.10
+        if attacker.for_free_proc_mult < 0.999:
+            dmg_mult *= attacker.for_free_proc_mult
+        if "effects.pale_dead_command_status" in attacker.effects and attacker.side != target.side:
+            dmg_mult *= 1.10
+        if "effects.pale_flesh_frenzy" in attacker.effects:
+            dmg_mult *= 1.0 + min(6, int(math.floor((1.0 - attacker.hp_pct) * 10.0 + 1e-4))) * 0.05
+        if "effects.pale_first_strike" in attacker.effects and attacker.side != target.side and not target.turn_started and not target.is_turn_done:
+            dmg_mult *= 1.25
+        if sk.id == "actives.knock_out":
+            dmg_mult *= 0.50
+        dmg_mult *= attacker._injury_stat_mult(4)
+        # Reforged `special/double_grip.nut`: Puncture with double-grip Dagger divides out 1.25x bonus
+        if sk.id == "actives.puncture" and attacker.main is not None and "Dagger" in attacker.main.wep_types and not attacker.main.is_2h and attacker.off is None:
+            dmg_mult /= 1.25
         if "perk.rf_decisive" in attacker.perks and attacker.decisive_stacks >= 3:
             dmg_mult *= 1.15
+        if "perk.rf_calculated_strikes" in attacker.perks and not target.turn_started and not target.is_turn_done:
+            dmg_mult *= 1.20
+        if "perk.rf_double_strike" in attacker.perks and attacker.double_strike_ready and not sk.is_ranged:
+            dmg_mult *= 1.20
+        if "perk.rf_ghostlike" in attacker.perks and attacker.ghostlike_ready and not sk.is_ranged:
+            dmg_mult *= 1.25
         if attacker.has_echo_aura:
             dmg_mult *= 1.08
-        if attacker.curse_turns > 0:
+        if attacker.curse_turns > 0 and not attacker.r1_curse:
             dmg_mult *= 0.80
         if attacker.wither_turns > 0:
             dmg_mult *= 0.75
+        if attacker.undead_poison_turns > 0 or "effects.bgp_undead_poison" in attacker.effects:
+            dmg_mult *= 0.85
         if attacker.kf_turns > 0:
             dmg_mult *= 1.25
-        if "perk.coup_de_grace" in attacker.perks and (target.injury_count > 0 or target.is_stunned or target.is_rooted or target.daze_turns > 0):
+        # Reforged `perk_coup_de_grace.nut`: injuries, stunned, rooted, net, web, sleeping (NOT dazed!)
+        if "perk.coup_de_grace" in attacker.perks and (target.injury_count > 0 or target.is_stunned or target.is_rooted or "effects.sleeping" in target.effects or "effects.web" in target.effects):
             dmg_mult *= 1.20
         if "perk.rf_exploit_opening" in attacker.perks and target.uid in attacker.exploit_opponents:
             dmg_mult *= 1.20
@@ -1989,86 +2952,305 @@ class HeadlessBattle:
             dmg_mult *= 0.75
         if attacker.distracted_turns > 0 or "effects.distracted" in attacker.effects:
             dmg_mult *= 0.65
-        if attacker.weaken_turns > 0:
-            dmg_mult *= 0.80
+        if "effects.rf_deep_impact" in attacker.effects:
+            dmg_mult *= 0.50
+        if "perk.rf_death_dealer" in attacker.perks and sk.is_atk and sk.is_aoe and not sk.is_ranged:
+            dmg_mult *= 1.10
 
-        # Special skill multipliers
+        reg_mult = attacker.dmg_reg_mult
         arm_mult = 1.0 if sk.id == "actives.pale_corpse_shot" else (nat_arm_mult if is_nat_bite else attacker.dmg_arm_mult)
         if sk.cls == "rf_halberd_impale_skill":
             arm_mult = max(0.10, arm_mult - 0.20)
         eff_dir_add = 0.0 if is_nat_bite else (attacker.dir_add + (attacker.dir_ranged_add if sk.is_ranged else attacker.dir_melee_add))
-        dir_frac = min(1.0, attacker.dir_mult * (sk.dir_mult + eff_dir_add))
+        eff_dir_mult = attacker.dir_mult
+        dist_at = self.tile_dist(attacker.tile, target.tile)
+        # Reforged `perk_duelist.nut`: 1H melee +0.25 (+0.10 extra with shield), 2H melee +0.15 if weapon AOO base AP <= 4
+        if not sk.is_ranged and not is_nat_bite and "perk.duelist" in attacker.perks and attacker.main is not None and attacker.main.is_melee and sk.is_wep and sk.id not in ("actives.puncture", "actives.split_shield"):
+            if not attacker.main.is_2h:
+                eff_dir_add += 0.35 if attacker.has_shield else 0.25
+            elif sk.ap <= 4:
+                eff_dir_add += 0.15
+        # Reforged `perk_rf_steady_brace.nut`: Crossbow +0.10 direct damage when stationary this turn
+        if sk.is_ranged and "perk.rf_steady_brace" in attacker.perks and attacker.steady_brace_active and attacker.main is not None and attacker.main.is_xbow:
+            eff_dir_add += 0.10
+        # Reforged `perk.rf_through_the_gaps`: Spear piercing +0.175 expected direct damage
+        if not sk.is_ranged and "perk.rf_through_the_gaps" in attacker.perks and attacker.main is not None and "Spear" in attacker.main.wep_types and self._is_piercing_attack(attacker, sk):
+            eff_dir_add += 0.175
+        # Reforged `perk.rf_between_the_ribs`: Dagger piercing *(1 + 0.10*surr) on reg & direct mult
+        if not sk.is_ranged and "perk.rf_between_the_ribs" in attacker.perks and attacker.main is not None and "Dagger" in attacker.main.wep_types and self._is_piercing_attack(attacker, sk):
+            surr_b = self.surrounded_count(target, attacker, attacker.tile)
+            if surr_b > 0:
+                btr_m = 1.0 + 0.10 * surr_b
+                reg_mult *= btr_m
+                eff_dir_mult *= btr_m
+        # Reforged `perk.rf_ghostlike`: +0.20 direct dmg
+        if not sk.is_ranged and "perk.rf_ghostlike" in attacker.perks and attacker.ghostlike_ready:
+            eff_dir_add += 0.20
+        # Reforged `perk.bullseye`: unobstructed ranged shot +0.10 (Bow) or +0.20 (other ranged) direct dmg
+        if sk.is_ranged and "perk.bullseye" in attacker.perks:
+            is_unob = not self._is_divertable_ranged(attacker, sk, dist_at) or (
+                "effects.rf_take_aim" in attacker.effects and attacker.main is not None and attacker.main.is_xbow
+            ) or not has_ranged_cover_blocker(
+                attacker.tile, target.tile, attacker.uid, target.uid,
+                self.dist_mat, self.pos_x, self.pos_y, self.levels, self.occ_actor, self.blocks_los, self.grid_lookup
+            )
+            if is_unob:
+                eff_dir_add += 0.10 if (attacker.main is not None and attacker.main.is_bow) else 0.20
+
+        dir_frac = min(1.0, eff_dir_mult * (sk.dir_mult + eff_dir_add))
         if sk.id in ("actives.puncture", "actives.ghastly_touch", "actives.rf_ethereal_bite"):
             dir_frac = 1.0
             arm_mult = 0.0
         elif sk.id in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
             arm_mult *= 2.0
-            raw_avg_hp = 10.0
         elif sk.id in ("actives.decapitate", "actives.exesword_decapitate"):
-            dmg_mult *= 1.0 + (1.0 - target.hp_pct)
+            reg_mult *= 1.0 + (1.0 - target.hp_pct)
         elif sk.id == "actives.split_man":
             dmg_mult *= 1.35
 
         # Reforged Throwing Mastery (`1.30x` at <= 2 tiles, `1.20x` at 3 tiles, `1.0x` at >= 4 tiles)
-        dist_at = self.tile_dist(attacker.tile, target.tile)
         if sk.is_ranged and attacker.main is not None and attacker.main.is_throw and "perk.mastery.throwing" in attacker.perks:
             if dist_at <= 2:
                 dmg_mult *= 1.30
             elif dist_at == 3:
                 dmg_mult *= 1.20
+        if sk.id == "actives.aimed_shot":
+            reg_mult *= 1.10
 
-        # Ancient Skeleton pierce resistance
-        if "skeleton" in target.flags:
-            if sk.is_ranged and attacker.main is not None and (attacker.main.is_bow or (attacker.main.is_throw and "Axe" not in attacker.main.wep_types)):
-                dmg_mult *= 0.25
-            elif sk.is_ranged and attacker.main is not None and attacker.main.is_xbow:
-                dmg_mult *= 0.50
-            elif not sk.is_ranged and attacker.main is not None and ("Spear" in attacker.main.wep_types or "Dagger" in attacker.main.wep_types):
-                dmg_mult *= 0.50
-
-        reg_dmg = raw_avg * attacker.dmg_reg_mult * dmg_mult * (1.10 if sk.id == "actives.aimed_shot" else 1.0)
-        arm_dmg = raw_avg * arm_mult * dmg_mult
-
-        recv_mult = target.recv_tot * (target.recv_ranged if sk.is_ranged else target.recv_melee)
+        recv_tot = target.recv_tot * (target.recv_ranged if sk.is_ranged else target.recv_melee)
+        if target.has_legatus_aura:
+            recv_tot *= 0.90
+        if "effects.pale_grave_blade_status" in target.effects:
+            recv_tot *= 1.10
         if "effects.indomitable" in target.effects:
-            recv_mult *= 0.50
+            recv_tot *= 0.50
 
-        # Weighted 75% body / 25% head (+25% head chance with Reforged Iron Sights on Crossbow/Firearm)
         eff_head_c = 0 if sk.id == "actives.rf_arrow_to_the_knee" else (
             nat_hc if is_nat_bite else (
                 attacker.head_chance + (
                     25 if (sk.is_ranged and "perk.rf_iron_sights" in attacker.perks and attacker.main is not None and (attacker.main.is_xbow or attacker.main.is_firearm)) else 0
+                ) + (
+                    20 if (not sk.is_ranged and dist_at == 2 and "perk.rf_leverage" in attacker.perks) else 0
+                ) + (
+                    15 if (not sk.is_ranged and "perk.rf_bear_down" in attacker.perks and attacker.main is not None and "Mace" in attacker.main.wep_types and (target.is_stunned or target.daze_turns > 0 or target.stagger_turns > 0 or target.is_rooted or target.rattled_turns > 0)) else 0
                 )
             )
         )
-        p_head = 1.0 if sk.id in ("actives.lash", "actives.rf_lash_pole") else min(0.95, max(0.05, eff_head_c / 100.0))
-        tot_arm = target.body_armor + target.head_armor
-        bf_mult = max(0.38, 1.0 - 0.0005 * tot_arm) if "perk.battle_forged" in target.perks else 1.0
+        if attacker.head_hunter_ready and "perk.head_hunter" in attacker.perks and not is_nat_bite:
+            p_head = 1.0
+        elif sk.id in ("actives.lash", "actives.rf_lash_pole"):
+            p_head = 1.0
+        else:
+            p_head = min(0.95, max(0.0, eff_head_c / 100.0))
+        h_m_base = attacker.head_mult
+        if (
+            not sk.is_ranged
+            and attacker.main is not None
+            and "Axe" in attacker.main.wep_types
+            and sk.id in ("actives.chop", "actives.split_man", "actives.round_swing")
+        ):
+            h_m_base = max(h_m_base, 2.0)
+        h_mult = h_m_base if self._target_allows_headshot(target) else 1.0
+        return raw_avg, dmg_mult, reg_mult, arm_mult, dir_frac, recv_tot, p_head, h_mult
+
+    def _on_before_dmg_received_mults(self, target: ActorState, attacker: ActorState, sk: SkillState, part: int, cur_arm: float, consume_soften: bool = False) -> Tuple[float, float, float, float]:
+        """Exact Reforged 0.9.3 + Pale Sovereign `onBeforeDamageReceived` multipliers: `(tot_m, reg_m, arm_m, dir_m)`."""
+        tot_m = 1.0
+        reg_m = 1.0
+        arm_m = 1.0
+        dir_m = 1.0
+        using_hc = sk.id not in NON_HITCHANCE_SKILL_IDS
+
+        # 1. Reforged `perk.battle_forged`: 1.0 - 0.0005 * (body + head) on armor damage
+        if "perk.battle_forged" in target.perks:
+            tot_arm = target.body_armor + target.head_armor
+            arm_m *= max(0.38, 1.0 - 0.0005 * tot_arm)
+
+        # 2. Reforged `perk.nimble` (0.50 HP / 0.75 Arm base) & `perk.rf_poise` (0.70 HP / 0.80 Arm base)
+        if using_hc:
+            if "perk.nimble" in target.perks:
+                reg_m *= target.nimble_hp_mult
+                arm_m *= target.nimble_arm_mult
+            if "perk.rf_poise" in target.perks:
+                reg_m *= target.poise_hp_mult
+                arm_m *= target.poise_arm_mult
+
+        # 3. Reforged `skeleton_racial.nut`: ONLY reduces `DamageReceivedRegularMult` (0.33 ranged / 0.50 melee piercing)! Armor UNTOUCHED!
+        if ("skeleton" in target.flags or "racial.skeleton" in target.effects) and self._is_piercing_attack(attacker, sk):
+            reg_m *= 0.33 if sk.is_ranged else 0.50
+
+        # 4. P0 `perk.pale_ud_soften_blows` / `quirk.soften_blows`: first hit per turn -> 0.75x Total Damage
+        if (
+            ("perk.pale_ud_soften_blows" in target.perks or "quirk.soften_blows" in target.effects)
+            and not target.soften_blows_used
+            and not target.is_stunned
+            and target.morale != MORALE_FLEEING
+            and attacker.uid != target.uid
+        ):
+            tot_m *= 0.75
+            if consume_soften:
+                target.soften_blows_used = True
+
+        # 4b. P0 `effects.pale_unyielding`: HP < 50% -> 0.85x Total Damage
+        if "effects.pale_unyielding" in target.effects and target.hp_pct < 0.5:
+            tot_m *= 0.85
+
+        # 5. Reforged `perk.rf_man_of_steel`: direct damage reduced by `min(100, floor(cur_arm * 0.1))%`
+        if using_hc and "perk.rf_man_of_steel" in target.perks and cur_arm > 0:
+            mos_b = min(100, int(math.floor(cur_arm * 0.1)))
+            dir_m *= max(0.0, 1.0 - mos_b * 0.01)
+
+        # 6. Reforged `effects.rf_dismantled`: +20% direct damage per stack on hit body part
+        dism_s = target.dismantled_head if part == 1 else target.dismantled_body
+        if dism_s > 0:
+            dir_m *= 1.0 + 0.20 * dism_s
+
+        # 7. Reforged `perk.rf_soul_link`: 0.60x regular HP damage
+        if "perk.rf_soul_link" in target.perks and any(
+            o.alive and o.side == target.side and o.uid != target.uid and "perk.rf_soul_link" in o.perks
+            for o in self.actors
+        ):
+            reg_m *= 0.60
+
+        return tot_m, reg_m, arm_m, dir_m
+
+    def calc_hit_damage_received(
+        self,
+        target: ActorState,
+        attacker: ActorState,
+        sk: SkillState,
+        part: int,
+        dmg_reg: float,
+        dmg_arm: float,
+        dir_frac: float,
+        head_mult: float = 1.5,
+        consume_soften: bool = False,
+        apply_before_recv: bool = True,
+        extra_recv_tot: float = 1.0,
+    ) -> Tuple[int, int]:
+        """Exact `MV_calcArmorDamageReceived` + `MV_calcHitpointsDamageReceived` (returns `(hp_dmg, arm_dmg)`)."""
+        cur_arm = float(target.head_armor if part == 1 else target.body_armor)
+        if apply_before_recv:
+            ob_tot, ob_reg, ob_arm, ob_dir = self._on_before_dmg_received_mults(target, attacker, sk, part, cur_arm, consume_soften=consume_soften)
+        else:
+            ob_tot, ob_reg, ob_arm, ob_dir = 1.0, 1.0, 1.0, 1.0
+
+        recv_tot = target.recv_tot * (target.recv_ranged if sk.is_ranged else target.recv_melee) * extra_recv_tot * ob_tot
+        if target.has_legatus_aura:
+            recv_tot *= 0.90
+        if "effects.indomitable" in target.effects:
+            recv_tot *= 0.50
+
+        a_in = dmg_arm * target.recv_arm * ob_arm * recv_tot
+        if dir_frac < 1.0:
+            a_hit = min(cur_arm, max(0.0, a_in))
+            rem_a = cur_arm - a_hit
+            arm_loss = min(int(cur_arm), int(math.ceil(a_hit))) if a_hit > 0.0 else 0
+        else:
+            a_hit = 0.0
+            rem_a = 0.0
+            arm_loss = 0
+
+        r_in = dmg_reg * target.recv_reg * ob_reg * recv_tot
+        eff_dir = dir_frac * ob_dir
+        dmg = max(0.0, r_in * eff_dir - rem_a * 0.10)
+        if rem_a <= 0.0 or dir_frac >= 1.0:
+            dmg += max(0.0, r_in * max(0.0, 1.0 - eff_dir) - a_hit)
+        h_m_eff = head_mult
+        if (
+            part == 1
+            and not sk.is_ranged
+            and attacker.main is not None
+            and "Axe" in attacker.main.wep_types
+            and sk.id in ("actives.chop", "actives.split_man", "actives.round_swing")
+        ):
+            h_m_eff = max(h_m_eff, 2.0)
+        h_m = (h_m_eff if self._target_allows_headshot(target) else 1.0) if part == 1 else 1.0
+        dmg *= h_m
+        # Exact `MV_calcHitpointsDamageReceived` L161 DamageMinimum floor (`hammer`/`rf_deep_impact`/`batter`/`crush_armor`/`demolish_armor`)
+        dmg_min_sk = 0.0
+        if sk.id in ("actives.hammer", "actives.rf_deep_impact", "actives.batter", "actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
+            dmg_min_sk = 10.0
+        if dmg_min_sk > 0.0:
+            min_floor = min(round(dmg_min_sk), round(dmg_min_sk * recv_tot))
+            return max(0, max(int(math.floor(dmg + 0.5)), int(min_floor))), arm_loss
+        return max(0, int(math.floor(dmg + 0.5))), arm_loss
+
+    def expected_damage_preview(self, attacker: ActorState, target: ActorState, sk: SkillState) -> Tuple[float, float]:
+        """Exact Vanilla/MV `skill.getExpectedDamage(target)` preview formula (returns `(hp_plus_dir, armor_dmg)`)."""
+        if target.is_non_combatant or sk.id in ZERO_WEAPON_DMG_ATTACK_IDS:
+            return 0.0, 0.0
+        if sk.id == "actives.pale_weaken":
+            return 16.0, 0.0
+        raw_avg, dmg_mult, reg_mult, arm_mult, dir_frac, recv_tot, p_head, h_mult = self._compute_attack_damage_inputs(attacker, target, sk)
+        # Exact Vanilla `skill.getExpectedDamage`: Melee/RangedDamageMult & target recvTot scale AFTER min(armor) & floor!
+        mr_m = attacker.ranged_mult if sk.is_ranged else attacker.melee_mult
+        if attacker.curse_turns > 0 and not attacker.r1_curse and not sk.is_ranged:
+            # `effects.bgp_curse_of_ages` scales MeleeDamageMult (post-clamp), already inside dmg_mult -> move to post_mult
+            mr_m *= 0.80
+        pre_tot = dmg_mult / mr_m if mr_m > 1e-6 else dmg_mult
+        post_mult = mr_m * recv_tot
+        # Vanilla `skill.getExpectedDamage` uses attacker's headshot multiplier (does not query defender steel_brow)
+        h_m_prev = attacker.head_mult
+        if not sk.is_ranged and attacker.main is not None and "Axe" in attacker.main.wep_types and sk.id in ("actives.chop", "actives.split_man", "actives.round_swing"):
+            h_m_prev = max(h_m_prev, 2.0)
+        head_w = (1.0 - p_head) + p_head * h_m_prev
+        r_pre = raw_avg * reg_mult * pre_tot * head_w
+        a_pre = raw_avg * arm_mult * pre_tot * target.recv_arm
+        if dir_frac < 1.0:
+            armor_blend = float(int(math.floor((1.0 - p_head) * float(target.body_armor) + p_head * float(target.head_armor))))
+            a_hit_pre = min(armor_blend, float(int(math.floor(max(0.0, a_pre)))))
+            rem_arm = max(0.0, armor_blend - a_hit_pre)
+            dir_pre = float(int(math.floor(max(0.0, r_pre * dir_frac - rem_arm * 0.10))))
+            hp_pre = float(int(math.floor(max(0.0, r_pre * target.recv_reg - a_hit_pre - dir_pre))))
+        else:
+            a_hit_pre = 0.0
+            dir_pre = float(int(math.floor(max(0.0, r_pre * target.recv_reg))))
+            hp_pre = 0.0
+        hp_out = hp_pre * post_mult
+        dir_out = dir_pre * post_mult
+        arm_out = a_hit_pre * post_mult
+        if sk.id in ("actives.hammer", "actives.rf_deep_impact", "actives.batter", "actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
+            hp_out = max(10.0, hp_out)
+        return dir_out + hp_out, arm_out
+
+    def expected_damage_against(self, attacker: ActorState, target: ActorState, sk: SkillState) -> Tuple[float, float]:
+        """Return `(expected_hp_dmg, expected_armor_dmg)` conditional on a hit (full Reforged + Pale `onDamageReceived`)."""
+        if target.is_non_combatant or sk.id in ZERO_WEAPON_DMG_ATTACK_IDS:
+            return 0.0, 0.0
+        if sk.id == "actives.pale_weaken":
+            return 16.0, 0.0
+        raw_avg, dmg_mult, reg_mult, arm_mult, dir_frac, recv_tot, p_head, h_mult = self._compute_attack_damage_inputs(attacker, target, sk)
+        reg_dmg = raw_avg * reg_mult * dmg_mult
+        arm_dmg = raw_avg * arm_mult * dmg_mult
 
         exp_hp = 0.0
         exp_arm = 0.0
-        for part_w, cur_arm, h_mult in (
-            (1.0 - p_head, float(target.body_armor), 1.0),
-            (p_head, float(target.head_armor), attacker.head_mult),
+        for part, part_w, cur_arm, pm in (
+            (0, 1.0 - p_head, float(target.body_armor), 1.0),
+            (1, p_head, float(target.head_armor), h_mult),
         ):
             if part_w <= 0.0:
                 continue
-            a_in = arm_dmg * target.recv_arm * recv_mult * bf_mult
-            if dir_frac >= 1.0:
+            ob_tot, ob_reg, ob_arm, ob_dir = self._on_before_dmg_received_mults(target, attacker, sk, part, cur_arm, consume_soften=False)
+            eff_recv_tot = recv_tot * ob_tot
+            a_in = arm_dmg * target.recv_arm * ob_arm * eff_recv_tot
+            if dir_frac < 1.0:
+                a_hit = min(cur_arm, max(0.0, a_in))
+                rem_a = cur_arm - a_hit
+            else:
                 a_hit = 0.0
-                rem_a = cur_arm
-            else:
-                a_hit = min(cur_arm, a_in)
-                rem_a = max(0.0, cur_arm - a_hit)
-            r_in = reg_dmg * target.recv_reg * recv_mult
-            if dir_frac >= 1.0:
-                hp_d = r_in * h_mult * target.nimble_mult
-            else:
-                overflow = max(0.0, r_in - a_hit) if a_in > cur_arm else 0.0
-                through = max(0.0, r_in * dir_frac - rem_a * 0.10)
-                hp_d = (overflow + through) * h_mult * target.nimble_mult
+                rem_a = 0.0
+            r_in = reg_dmg * target.recv_reg * ob_reg * eff_recv_tot
+            eff_dir = dir_frac * ob_dir
+            hp_d = max(0.0, r_in * eff_dir - rem_a * 0.10)
+            if rem_a <= 0.0 or dir_frac >= 1.0:
+                hp_d += max(0.0, r_in * max(0.0, 1.0 - eff_dir) - a_hit)
+            hp_d *= pm
             if sk.id in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
                 hp_d = min(10.0, hp_d)
+            elif sk.id == "actives.smite" or (not sk.is_ranged and attacker.main is not None and "Hammer" in attacker.main.wep_types and attacker.main.is_2h):
+                hp_d = max(10.0, hp_d)
             exp_hp += part_w * hp_d
             exp_arm += part_w * a_hit
         return exp_hp, exp_arm
@@ -2172,6 +3354,15 @@ class HeadlessBattle:
             if "perk.berserk" in killer.perks and not killer.berserk_spent_this_turn:
                 killer.berserk_spent_this_turn = True
                 killer.ap = min(killer.dynamic_ap_max(), killer.ap + 4)
+            # Reforged `perk.battle_flow`: recovers 10% of base max stamina on first kill per turn
+            if "perk.battle_flow" in killer.perks and not killer.battle_flow_used and killer.uses_fatigue():
+                killer.battle_flow_used = True
+                killer.fat = max(0, killer.fat - int(math.floor(killer.base_stamina * 0.10)))
+            # P0 `perk.pale_ud_soul_siphon`: heal up to 20 HP and recover up to 20 Fatigue on kill
+            if "perk.pale_ud_soul_siphon" in killer.perks and killer.side != victim.side:
+                killer.hp = min(killer.hp_max, killer.hp + 20)
+                if killer.uses_fatigue():
+                    killer.fat = max(0, killer.fat - 20)
             if killer.cls == "orc_berserker":
                 killer.effects.add("effects.berserker_rage")
                 killer.dmg_tot_mult = min(1.60, killer.dmg_tot_mult + 0.10)
@@ -2252,17 +3443,18 @@ class HeadlessBattle:
                 elif sk.id in ("actives.quick_shot", "actives.aimed_shot"):
                     self.stats["e_bow"] += 1
 
-        # Ranged astray / cover diversion (skill.nut L1293-1303 + perk_rf_through_the_ranks.nut + effects.rf_take_aim)
+        # Ranged astray / cover diversion (MV_getDiversionTarget + Bullseye 2/3 + effects.rf_take_aim)
         astray = False
         used_take_aim = sk.is_ranged and "effects.rf_take_aim" in attacker.effects and attacker.main is not None and attacker.main.is_xbow
-        if allow_diversion and sk.is_ranged and not used_take_aim and self.tile_dist(attacker.tile, target.tile) > 1 and sk.max_r > 2:
+        dist_pre = self.tile_dist(attacker.tile, target.tile)
+        if allow_diversion and not used_take_aim and self._is_divertable_ranged(attacker, sk, dist_pre):
             blockers = get_ranged_blocked_actors(
                 attacker.tile, target.tile, attacker.uid, target.uid,
                 self.dist_mat, self.pos_x, self.pos_y, self.levels, self.occ_actor, self.grid_lookup
             )
             if len(blockers) > 0:
-                blk_mult = 0.44 if "perk.bullseye" in attacker.perks else 1.0
-                if self.tile_dist(attacker.tile, target.tile) == 2 and "perk.rf_nailed_it" in attacker.perks:
+                blk_mult = (2.0 / 3.0) if "perk.bullseye" in attacker.perks else 1.0
+                if dist_pre == 2 and "perk.rf_nailed_it" in attacker.perks:
                     blk_mult *= 0.50
                 if self.rng.randint(1, 100) <= int(math.ceil(75.0 * blk_mult)):
                     astray = True
@@ -2270,6 +3462,18 @@ class HeadlessBattle:
                     target = self.actors[b_uid]
                     if not target.alive:
                         return False
+
+        if not is_free_aoo:
+            attacker.used_skill_this_turn = True
+            attacker.attacked_this_turn = True
+            if "perk.rf_the_rush_of_battle" in attacker.perks:
+                attacker.rush_battle_stacks = min(5, attacker.rush_battle_stacks + 1)
+                attacker.rush_battle_new = min(5, attacker.rush_battle_new + 1)
+            if "perk.rf_the_rush_of_battle" in target.perks and target.side != attacker.side:
+                target.rush_battle_stacks = min(5, target.rush_battle_stacks + 1)
+                target.rush_battle_new = min(5, target.rush_battle_new + 1)
+            if "perk.rf_combo" in attacker.perks:
+                attacker.combo_ready = not attacker.combo_ready
 
         # Overwhelm applies on attack attempt if attacker acts before target this round (Reforged max 7 stacks)!
         if "perk.overwhelm" in attacker.perks and not target.is_turn_done and target.side != attacker.side:
@@ -2300,10 +3504,22 @@ class HeadlessBattle:
         if not is_hit:
             if not is_free_aoo and attacker.exploit_opponents:
                 attacker.exploit_opponents.clear()
+            if not is_free_aoo:
+                attacker.double_strike_ready = False
+                attacker.ghostlike_ready = False
             if used_take_aim:
                 attacker.effects.discard("effects.rf_take_aim")
             if "perk.fast_adaption" in attacker.perks:
                 attacker.fast_adapt_stacks = min(4, attacker.fast_adapt_stacks + 1)
+            # Reforged `perk.rf_survival_instinct`: +1 MissStack (max 5, +2 MDef/RDef each)
+            if "perk.rf_survival_instinct" in target.perks and target.uid != attacker.uid:
+                target.si_miss_stacks = min(5, target.si_miss_stacks + 1)
+            # Reforged `perk.rf_pattern_recognition`: increment exchange counter on melee miss
+            if not sk.is_ranged and target.uid != attacker.uid:
+                if "perk.rf_pattern_recognition" in attacker.perks:
+                    attacker.pattern_recog[target.uid] = attacker.pattern_recog.get(target.uid, 0) + 1
+                if "perk.rf_pattern_recognition" in target.perks:
+                    target.pattern_recog[attacker.uid] = target.pattern_recog.get(attacker.uid, 0) + 1
             if thorns_dmg > 0 and attacker.alive:
                 self._apply_direct_pierce_thorns(target, attacker, thorns_dmg)
             if not sk.is_ranged and attacker.alive:
@@ -2347,6 +3563,7 @@ class HeadlessBattle:
         attacker.fast_adapt_stacks = 0
         if not sk.is_ranged:
             attacker.hit_enemies_reach.add(target.uid)
+            target.formidable_unregistered.add(attacker.uid)
             if "perk.reach_advantage" in attacker.perks and attacker.main is not None and attacker.main.is_2h:
                 attacker.reach_adv_stacks = min(5, attacker.reach_adv_stacks + 1)
 
@@ -2423,88 +3640,38 @@ class HeadlessBattle:
                 raw_reg *= 1.25
                 raw_arm *= 1.25
 
-            dmg_mult = (attacker.ranged_mult if sk.is_ranged else attacker.melee_mult) * attacker.dmg_tot_mult
-            if "perk.rf_decisive" in attacker.perks and attacker.decisive_stacks >= 3:
-                dmg_mult *= 1.15
-            if attacker.has_echo_aura:
-                dmg_mult *= 1.08
-            if attacker.curse_turns > 0:
-                dmg_mult *= 0.80
-            if attacker.wither_turns > 0:
-                dmg_mult *= 0.75
-            if attacker.kf_turns > 0:
-                dmg_mult *= 1.25
-            if "perk.coup_de_grace" in attacker.perks and (target.injury_count > 0 or target.is_stunned or target.is_rooted or target.daze_turns > 0):
-                dmg_mult *= 1.20
-            if has_exploit_hit:
+            _ravg, dmg_mult, reg_mult, arm_mult, dir_frac, _recv_tot_unused, _p_head_unused, h_mult_base = self._compute_attack_damage_inputs(attacker, target, sk)
+            # Add combat-specific perks not in preview (`has_exploit_hit`, `rf_sanguinary`, `rf_bloodlust`)
+            if has_exploit_hit and not ("perk.rf_exploit_opening" in attacker.perks and target.uid in attacker.exploit_opponents):
                 dmg_mult *= 1.20
             if ("perk.rf_sanguinary" in attacker.perks or "perk.rf_bloodlust" in attacker.perks) and len(target.bleed_stacks) > 0:
                 dmg_mult *= 1.12
-            if target.prey_turns > 0 and ("undead" in attacker.flags or "isChief" in attacker.flags):
-                dmg_mult *= 1.20
-            if target.has_doom_aura and "undead" in attacker.flags:
-                dmg_mult *= 1.15
-            if attacker.daze_turns > 0:
-                dmg_mult *= 0.75
-            if attacker.distracted_turns > 0 or "effects.distracted" in attacker.effects:
-                dmg_mult *= 0.65
-            if attacker.weaken_turns > 0:
-                dmg_mult *= 0.80
-
-            arm_mult = 1.0 if sk.id == "actives.pale_corpse_shot" else (nat_arm_mult if is_nat_bite else attacker.dmg_arm_mult)
-            if sk.cls == "rf_halberd_impale_skill":
-                arm_mult = max(0.10, arm_mult - 0.20)
-            eff_dir_add = 0.0 if is_nat_bite else (attacker.dir_add + (attacker.dir_ranged_add if sk.is_ranged else attacker.dir_melee_add))
-            dir_frac = min(1.0, attacker.dir_mult * (sk.dir_mult + eff_dir_add))
-            if sk.id in ("actives.puncture", "actives.ghastly_touch", "actives.rf_ethereal_bite"):
-                dir_frac = 1.0
-                arm_mult = 0.0
-            elif sk.id in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
-                arm_mult *= 2.0
-            elif sk.id in ("actives.decapitate", "actives.exesword_decapitate"):
-                dmg_mult *= 1.0 + (1.0 - target.hp_pct)
-            elif sk.id == "actives.split_man":
-                dmg_mult *= 1.35
 
             dist_hit = self.tile_dist(attacker.tile, target.tile)
-            if sk.is_ranged and attacker.main is not None and attacker.main.is_throw and "perk.mastery.throwing" in attacker.perks:
-                if dist_hit <= 2:
-                    dmg_mult *= 1.30
-                elif dist_hit == 3:
-                    dmg_mult *= 1.20
-            if sk.id == "actives.aimed_shot":
-                dmg_mult *= 1.10
-
-            if "skeleton" in target.flags:
-                if sk.is_ranged and attacker.main is not None and (attacker.main.is_bow or (attacker.main.is_throw and "Axe" not in attacker.main.wep_types)):
-                    dmg_mult *= 0.25
-                elif sk.is_ranged and attacker.main is not None and attacker.main.is_xbow:
-                    dmg_mult *= 0.50
-                elif not sk.is_ranged and attacker.main is not None and ("Spear" in attacker.main.wep_types or "Dagger" in attacker.main.wep_types):
-                    dmg_mult *= 0.50
-
             eff_hc = 0 if sk.id == "actives.rf_arrow_to_the_knee" else (
                 nat_hc if is_nat_bite else (
                     attacker.head_chance + (
                         25 if (sk.is_ranged and "perk.rf_iron_sights" in attacker.perks and attacker.main is not None and (attacker.main.is_xbow or attacker.main.is_firearm)) else 0
+                    ) + (
+                        20 if (not sk.is_ranged and dist_hit == 2 and "perk.rf_leverage" in attacker.perks) else 0
+                    ) + (
+                        15 if (not sk.is_ranged and "perk.rf_bear_down" in attacker.perks and attacker.main is not None and "Mace" in attacker.main.wep_types and (target.is_stunned or target.daze_turns > 0 or target.stagger_turns > 0 or target.is_rooted or target.rattled_turns > 0)) else 0
                     )
                 )
             )
-            is_head = (sk.id in ("actives.lash", "actives.rf_lash_pole")) or (self.rng.randint(1, 100) <= eff_hc)
+            if attacker.head_hunter_ready and "perk.head_hunter" in attacker.perks and not is_nat_bite:
+                is_head = True
+                attacker.head_hunter_ready = False
+            else:
+                is_head = (sk.id in ("actives.lash", "actives.rf_lash_pole")) or (self.rng.randint(1, 100) <= eff_hc)
+                if not is_head and "perk.head_hunter" in attacker.perks and not is_nat_bite:
+                    attacker.head_hunter_ready = True
 
-            # Curse of Ages armor decay (`bgp_curse_of_ages_effect.onBeforeDamageReceived`): decays hit part armor BEFORE hit!
             part_cur_pre = target.head_armor if is_head else target.body_armor
-            curse_decay_arm = 0
-            if target.curse_turns > 0 and part_cur_pre > 0 and attacker.side != target.side:
-                decay = 10 + (target.curse_will // 4)
-                curse_decay_arm = self._damage_part_armor(target, is_head, decay)
-
-            recv_mult = target.recv_tot * (target.recv_ranged if sk.is_ranged else target.recv_melee)
-            if "effects.indomitable" in target.effects:
-                recv_mult *= 0.50
+            extra_recv = 1.0
             if target.possessed_turns > 0 and target.possess_will > 0:
                 poss_red = min(0.30, max(0.0, (target.possess_will / 4.0 - 5.0) / 100.0))
-                recv_mult *= 1.0 - poss_red
+                extra_recv *= 1.0 - poss_red
 
             # Bone Armor pool (`bgp_graft_bone`) absorbs incoming raw damage first
             if target.graft_bone_pool > 0 and raw_reg > 0:
@@ -2528,40 +3695,60 @@ class HeadlessBattle:
                 raw_reg = max(1.0, raw_reg - 20.0)
                 raw_arm = max(0.0, raw_arm - 20.0)
 
-            tot_arm = target.body_armor + target.head_armor
-            bf_mult = max(0.38, 1.0 - 0.0005 * tot_arm) if "perk.battle_forged" in target.perks else 1.0
-
-            cur_arm = target.head_armor if is_head else target.body_armor
-            a_in = raw_arm * arm_mult * dmg_mult * target.recv_arm * recv_mult * bf_mult
-            if dir_frac >= 1.0 or cur_arm <= 0:
-                arm_inflicted = curse_decay_arm
-                rem_arm = cur_arm
+            part_idx = 1 if is_head else 0
+            dmg_reg_in = raw_reg * reg_mult * dmg_mult
+            dmg_arm_in = raw_arm * arm_mult * dmg_mult
+            h_m = 1.0 if lich_ward_triggered else attacker.head_mult
+            hp_inflicted, hit_arm_loss = self.calc_hit_damage_received(
+                target, attacker, sk, part_idx, dmg_reg_in, dmg_arm_in, dir_frac,
+                head_mult=h_m, consume_soften=True, apply_before_recv=True, extra_recv_tot=extra_recv,
+            )
+            if hit_arm_loss > 0:
+                hit_arm_applied = self._damage_part_armor(target, is_head, hit_arm_loss)
             else:
-                hit_arm = self._damage_part_armor(target, is_head, int(round(a_in)))
-                rem_arm = target.head_armor if is_head else target.body_armor
-                arm_inflicted = curse_decay_arm + hit_arm
-
-            r_in = raw_reg * attacker.dmg_reg_mult * dmg_mult * target.recv_reg * recv_mult
-            h_mult = attacker.head_mult if is_head else 1.0
-            if ("perk.steel_brow" in target.perks or lich_ward_triggered) and is_head:
-                h_mult = 1.0
-            if dir_frac >= 1.0:
-                hp_f = r_in * h_mult * target.nimble_mult
-            else:
-                overflow = max(0.0, r_in - (arm_inflicted - curse_decay_arm)) if a_in > cur_arm else 0.0
-                through = max(0.0, r_in * dir_frac - rem_arm * 0.10)
-                hp_f = (overflow + through) * h_mult * target.nimble_mult
-            if sk.id in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
-                hp_f = min(10.0, hp_f)
-            elif sk.id == "actives.smite" or (attacker.main is not None and "Hammer" in attacker.main.wep_types and attacker.main.is_2h):
-                hp_f = max(10.0, hp_f)
-            hp_inflicted = max(0, int(round(hp_f)))
+                hit_arm_applied = 0
+            # Curse of Ages armor decay (`bgp_curse_of_ages_effect`): decays remaining hit-part armor AFTER normal hit armor damage!
+            curse_decay_arm = 0
+            if target.curse_turns > 0 and attacker.side != target.side:
+                decay = 10 + (target.curse_will // 4)
+                curse_decay_arm = self._damage_part_armor(target, is_head, decay)
+            arm_inflicted = curse_decay_arm + hit_arm_applied
             if sk.id == "actives.pale_corpse_shot":
                 target.shot_mark_turns = max(target.shot_mark_turns, 2)
                 self.refresh_auras()
 
-        # Apply target fatigue per hit
-        if "undead" not in target.flags:
+            # Reforged `perk.rf_dismantle`: Axe cut armor hit adds dismantled stack (+20% direct dmg)
+            if "perk.rf_dismantle" in attacker.perks and not sk.is_ranged and attacker.main is not None and "Axe" in attacker.main.wep_types and hit_arm_applied > 0 and part_cur_pre > 0:
+                if self.rng.random() * 100.0 <= 100.0 * hit_arm_applied / float(max(1, part_cur_pre)):
+                    if is_head:
+                        target.dismantled_head += 1
+                    else:
+                        target.dismantled_body += 1
+                    target.effects.add("effects.rf_dismantled")
+
+            # Reforged `perk.rf_soul_link`: redirect ceil(0.6667 * hp_inflicted) to linked ally
+            if hp_inflicted > 0 and "perk.rf_soul_link" in target.perks:
+                linked = next((o for o in self.actors if o.alive and o.side == target.side and o.uid != target.uid and "perk.rf_soul_link" in o.perks), None)
+                if linked is not None:
+                    redir = int(math.ceil(hp_inflicted * 0.6667))
+                    if redir > 0:
+                        self._apply_direct_spell_hp(attacker, linked, redir)
+
+            # Update combat exchange counters on hit (`rf_survival_instinct`, `rf_pattern_recognition`, `rf_double_strike`, `rf_ghostlike`)
+            if "perk.rf_survival_instinct" in target.perks and target.uid != attacker.uid:
+                target.si_hit_stacks = min(2, target.si_hit_stacks + 1)
+            if not sk.is_ranged and target.uid != attacker.uid:
+                if "perk.rf_pattern_recognition" in attacker.perks:
+                    attacker.pattern_recog[target.uid] = attacker.pattern_recog.get(target.uid, 0) + 1
+                if "perk.rf_pattern_recognition" in target.perks:
+                    target.pattern_recog[attacker.uid] = target.pattern_recog.get(attacker.uid, 0) + 1
+            if not is_free_aoo:
+                if not sk.is_ranged and "perk.rf_double_strike" in attacker.perks:
+                    attacker.double_strike_ready = not attacker.double_strike_ready
+                attacker.ghostlike_ready = False
+
+        # Apply target fatigue per hit (only when target uses fatigue)
+        if target.uses_fatigue():
             fat_hit = int(round(4.0 * attacker.fat_dealt_mult))
             if attacker.main is not None and "Mace" in attacker.main.wep_types:
                 fat_hit += 8 if attacker.main.is_2h else 5
@@ -2573,7 +3760,12 @@ class HeadlessBattle:
         target.hp -= actual_hp_loss
         if target.hp <= 0 and "perk.pale_ud_unlife" in target.perks and not target.unlife_spent:
             target.unlife_spent = True
-            target.hp = max(1, int(round(target.hp_max * 0.30)))
+            target.hp = max(1, int(math.floor(target.hp_max * 0.30)))
+            target.bleed_stacks.clear()
+            target.goblin_poison_turns = 0
+            target.effects.discard("effects.goblin_poison")
+            target.undead_poison_turns = 0
+            target.effects.discard("effects.bgp_undead_poison")
             actual_hp_loss = max(0, pre_hp - target.hp)
         elif target.hp <= 0 and "perk.nine_lives" in target.perks and not target.nine_lives_spent:
             target.nine_lives_spent = True
@@ -2632,9 +3824,33 @@ class HeadlessBattle:
                 self.update_zoc_flag(target)
 
         inj_thresh = 0.125 if sk.id in ("actives.gash", "actives.rf_gouge") else 0.25
+        if "perk.crippling_strikes" in attacker.perks:
+            inj_thresh *= 0.66
+        if not sk.is_ranged and "perk.rf_bear_down" in attacker.perks and attacker.main is not None and "Mace" in attacker.main.wep_types and (target.is_stunned or target.daze_turns > 0 or target.stagger_turns > 0 or target.is_rooted or target.rattled_turns > 0):
+            inj_thresh *= 0.66
         if actual_hp_loss >= target.hp_max * inj_thresh and "undead" not in target.flags and target.injury_count < 3:
             if self.rng.random() < min(0.85, actual_hp_loss / float(max(1, target.hp_max)) * (2.2 if inj_thresh < 0.20 else 1.6)):
                 target.injury_count += 1
+
+        # P0 `perk.pale_ud_plague`: living non-poison-immune target gets `effects.bgp_undead_poison` (-2 AP, 0.85x dmg, 2 turns)
+        if "perk.pale_ud_plague" in attacker.perks and "undead" not in target.flags and attacker.side != target.side and (actual_hp_loss > 0 or arm_inflicted > 0):
+            target.undead_poison_turns = max(target.undead_poison_turns, 2)
+            target.effects.add("effects.bgp_undead_poison")
+
+        # Reforged `special/double_grip.nut`: double-grip Mace inflicts Dazed on HP damage >= 6
+        if not sk.is_ranged and actual_hp_loss >= 6 and not target.imm_daze and attacker.main is not None and "Mace" in attacker.main.wep_types and not attacker.main.is_2h and attacker.off is None:
+            target.daze_turns = max(target.daze_turns, 2)
+            target.effects.add("effects.dazed")
+
+        # Reforged `perk.rf_rattle`: Hammer blunt hit inflicts `effects.rf_rattled` (-3 Reach)
+        if not sk.is_ranged and "perk.rf_rattle" in attacker.perks and attacker.main is not None and "Hammer" in attacker.main.wep_types:
+            target.rattled_turns = max(target.rattled_turns, 1)
+            target.effects.add("effects.rf_rattled")
+
+        # Reforged `perk.rf_wear_them_down`: melee hit applies `effects.rf_worn_down`
+        if not sk.is_ranged and "perk.rf_wear_them_down" in attacker.perks:
+            target.worn_down_turns = max(target.worn_down_turns, 1)
+            target.effects.add("effects.rf_worn_down")
 
         # Skill-specific CC (Stun, Daze, Stagger, Bleed, Disarm, Soul Strike, Concussive Strikes)
         has_indom = "effects.indomitable" in target.effects
@@ -2832,6 +4048,7 @@ class HeadlessBattle:
             attacker.exploit_opponents.clear()
         attacker.fast_adapt_stacks = 0
         attacker.hit_enemies_reach.add(target.uid)
+        target.formidable_unregistered.add(attacker.uid)
         if "perk.reach_advantage" in attacker.perks and attacker.main is not None and attacker.main.is_2h:
             attacker.reach_adv_stacks = min(5, attacker.reach_adv_stacks + 1)
 
@@ -3135,9 +4352,21 @@ class HeadlessBattle:
         self.occ_actor[dest_tile] = actor.uid
         actor.tile = dest_tile
         actor.ap = max(0, actor.ap - ap_cost)
-        actor.fat = min(actor.fat_max, actor.fat + fat_cost)
+        actor.fat = min(actor.fat_max, actor.fat + (fat_cost if actor.uses_fatigue() else 0))
         actor.tiles_moved_this_turn += steps
+        actor.steady_brace_active = False
         actor.passing_step_ready = False
+        actor.entrenched_stacks = 0
+        actor.double_strike_ready = False
+        # Reforged `perk.rf_ghostlike`: moving next to a surrounded enemy primes +20% direct & 1.25x total dmg
+        if "perk.rf_ghostlike" in actor.perks:
+            for d_gh in range(6):
+                nb_gh = self.neighbors[dest_tile, d_gh]
+                if nb_gh >= 0 and self.occ_actor[nb_gh] >= 0:
+                    foe_gh = self.actors[self.occ_actor[nb_gh]]
+                    if foe_gh.alive and foe_gh.side != actor.side and self.zoc_count_at(nb_gh, foe_gh.side) >= 2:
+                        actor.ghostlike_ready = True
+                        break
         # Moving cancels active Shieldwall / Spearwall
         actor.effects.discard("effects.shieldwall")
         actor.effects.discard("effects.spearwall")
@@ -3703,6 +4932,7 @@ class HeadlessBattle:
             actor.main = new_it
 
         actor.ap -= swap_ap
+        actor.hit_enemies_reach.clear()
         self._rebuild_weapon_skills(actor)
         self.update_zoc_flag(actor)
         return True
@@ -3717,7 +4947,8 @@ class HeadlessBattle:
             actor.dmg_min = w.dmg_min
             actor.dmg_max = w.dmg_max
             actor.ideal_range = w.r_max if w.is_melee else 1
-            actor.reach = max(2, w.reach if w.reach > 0 else (7 if w.r_max >= 2 else (6 if w.is_2h else 4)))
+            w_r = w.reach if w.reach > 0 else (7 if w.r_max >= 2 else (6 if w.is_2h else 4))
+            actor.reach = (actor.base_body_reach + w_r) if w.is_melee else actor.base_body_reach
             if w.is_bow:
                 actor.skills["actives.quick_shot"] = SkillState("actives.quick_shot", "quick_shot", 4, 15, 1, w.r_max, 4, True, True, False, True, True, w.dir_mult, 0, -4, True, True, False, False, 0, False)
                 actor.skills["actives.aimed_shot"] = SkillState("actives.aimed_shot", "aimed_shot", 7, 20, 1, w.r_max, 4, True, True, False, True, True, w.dir_mult + 0.05, 10, -2, True, True, False, False, 0, False)
@@ -3726,17 +4957,32 @@ class HeadlessBattle:
                 actor.skills["actives.reload_bolt"] = SkillState("actives.reload_bolt", "reload_bolt", 4, 15, 0, 0, 0, False, False, False, False, False, 0.0, 0, 0, False, False, False, False, 0, False)
             elif w.is_throw:
                 sid = "actives.throw_axe" if "Axe" in w.wep_types else "actives.throw_javelin"
-                th_fat = 10 if "perk.mastery.throwing" in actor.perks else 14
-                actor.skills[sid] = SkillState(sid, "throw", 4, th_fat, 2, 4, 4, True, True, False, True, True, w.dir_mult + (0.25 if "perk.duelist" in actor.perks else 0.0), 20, -15, True, True, False, False, 0, False)
+                th_base = 15
+                th_mult = 0.75 if "perk.mastery.throwing" in actor.perks else 1.0
+                th_fat = int(math.ceil(round(th_base * th_mult, 1)))
+                actor.skills[sid] = SkillState(sid, "throw", 4, th_fat, 2, 4, 4, True, True, False, True, True, w.dir_mult + (0.25 if "perk.duelist" in actor.perks else 0.0), 20, -15, True, True, False, False, 0, False, -1, th_base, th_mult, 0)
             elif w.is_melee:
                 ap_atk = 6 if w.is_2h else 4
                 if w.r_max >= 2 and "perk.mastery.polearm" in actor.perks:
                     ap_atk = 5
-                fat_atk = 15 if w.is_2h else 10
+                fat_base = 15 if w.is_2h else (7 if w.id in ("weapon.arming_sword", "weapon.noble_sword", "weapon.named_sword") else 10)
+                has_w_mast = (
+                    ("Sword" in w.wep_types and "perk.mastery.sword" in actor.perks)
+                    or ("Cleaver" in w.wep_types and "perk.mastery.cleaver" in actor.perks)
+                    or ("Axe" in w.wep_types and "perk.mastery.axe" in actor.perks)
+                    or ("Hammer" in w.wep_types and "perk.mastery.hammer" in actor.perks)
+                    or ("Mace" in w.wep_types and "perk.mastery.mace" in actor.perks)
+                    or ("Spear" in w.wep_types and "perk.mastery.spear" in actor.perks)
+                    or ("Flail" in w.wep_types and "perk.mastery.flail" in actor.perks)
+                    or ("Dagger" in w.wep_types and "perk.mastery.dagger" in actor.perks)
+                    or (w.r_max >= 2 and "perk.mastery.polearm" in actor.perks)
+                )
+                fat_mult_w = 0.75 if has_w_mast else 1.0
+                fat_atk = int(math.ceil(round(fat_base * fat_mult_w, 1)))
                 d_pen = w.dir_mult + (0.25 if (not w.is_2h and actor.off is None and "perk.duelist" in actor.perks) else 0.0)
-                hit_b = 20 if "Spear" in w.wep_types else (10 if "Sword" in w.wep_types else 0)
+                hit_b = 20 if "Spear" in w.wep_types else (5 if "Sword" in w.wep_types else 0)
                 min_r = 2 if (w.r_max >= 2 and w.r_min >= 2) else 1
-                actor.skills["actives.slash"] = SkillState("actives.slash", "slash", ap_atk, fat_atk, min_r, w.r_max, 1, True, False, False, True, True, d_pen, hit_b, 0, "Flail" not in w.wep_types, True, True, False, 0, False)
+                actor.skills["actives.slash"] = SkillState("actives.slash", "slash", ap_atk, fat_atk, min_r, w.r_max, 1, True, False, False, True, True, d_pen, hit_b, 0, "Flail" not in w.wep_types, True, True, False, 0, False, -1, fat_base, fat_mult_w, 0)
                 if "Dagger" in w.wep_types:
                     actor.skills["actives.puncture"] = SkillState("actives.puncture", "puncture", 4, 20, 1, 1, 1, True, False, False, True, True, 1.0, -15, 0, True, True, True, False, 0, False)
                 if "Cleaver" in w.wep_types:
@@ -3799,6 +5045,7 @@ class HeadlessBattle:
             if not a.alive:
                 continue
             a.is_turn_done = False
+            a.turn_started = False
             a.wait_spent = False
             a.overwhelm_stacks = 0
             a.command_buff = False
@@ -3913,6 +5160,59 @@ class HeadlessBattle:
         a.passing_step_ready = False
         a.vanquisher_active = False
         a.vanquisher_spent = False
+        a.soften_blows_used = False
+        a.battle_flow_used = False
+        a.double_strike_ready = False
+        a.combo_ready = False
+        a.ghostlike_ready = False
+        a.used_skill_this_turn = False
+        a.turn_started = True
+        a.attacked_this_turn = False
+        a.si_miss_stacks = 0
+        a.from_all_sides_stacks = 0
+        a.effects.discard("effects.rf_from_all_sides")
+        a.inspiring_ap_bonus = 0
+
+        # Reforged `perk.rf_the_rush_of_battle`: carry over stacks gained since last turn
+        if "perk.rf_the_rush_of_battle" in a.perks:
+            a.rush_battle_stacks = min(5, a.rush_battle_new)
+            a.rush_battle_new = 0
+
+        # Reforged `perk.rf_entrenched`: +1 stack (max 5) on turn start if did not move
+        if "perk.rf_entrenched" in a.perks and a.is_armed_ranged and a.tiles_moved_this_turn == 0 and self.round > 1:
+            a.entrenched_stacks = min(5, a.entrenched_stacks + 1)
+
+        # Reforged `perk.rf_battle_fervor`: +1 stack on Confident turn start (max 4), 0 if not Confident
+        if "perk.rf_battle_fervor" in a.perks:
+            if a.morale == MORALE_CONFIDENT:
+                a.battle_fervor_stacks = min(4, a.battle_fervor_stacks + 1)
+            else:
+                a.battle_fervor_stacks = 0
+
+        # Reforged `perk.inspiring_presence`: allies starting turn adjacent to inspirer while engaged get +3 AP
+        if any(
+            self.neighbors[a.tile, d] >= 0
+            and self.occ_actor[self.neighbors[a.tile, d]] >= 0
+            and self.actors[self.occ_actor[self.neighbors[a.tile, d]]].alive
+            and self.actors[self.occ_actor[self.neighbors[a.tile, d]]].side == a.side
+            and "perk.inspiring_presence" in self.actors[self.occ_actor[self.neighbors[a.tile, d]]].perks
+            for d in range(6)
+        ) and self.zoc_count_at(a.tile, a.side) > 0:
+            a.inspiring_ap_bonus = 3
+
+        # Reforged `perk.rf_shield_sergeant`: auto-grant / maintain free Shieldwall when adjacent to Shield Sergeant
+        if a.has_shield and "actives.shieldwall" in a.skills and not a.is_stunned and a.morale != MORALE_FLEEING:
+            sgt_adj = False
+            a_has_sgt = "perk.rf_shield_sergeant" in a.perks
+            for d in range(6):
+                nb = self.neighbors[a.tile, d]
+                if nb >= 0 and self.occ_actor[nb] >= 0 and abs(int(self.levels[nb]) - int(self.levels[a.tile])) <= 1:
+                    oa = self.actors[self.occ_actor[nb]]
+                    if oa.alive and oa.side == a.side and "actives.shieldwall" in oa.skills and (a_has_sgt or "perk.rf_shield_sergeant" in oa.perks):
+                        sgt_adj = True
+                        break
+            if sgt_adj:
+                a.effects.add("effects.shieldwall")
 
         # Champion Chief auto-revives fallen Lich King on Chief's next turn start!
         if "isChief" in a.flags and self.pending_guard_revive_tile >= 0:
@@ -3927,9 +5227,9 @@ class HeadlessBattle:
                 if "perk.bgp_necro_flesh_of_iron" in chief.perks:
                     self.restore_flat_armor(a, 14)
 
-        # Permanent Undead `perk.pale_ud_undying_flesh`: heals 8% Max HP at start of turn
-        if "perk.pale_ud_undying_flesh" in a.perks and a.hp < a.hp_max:
-            a.hp = min(a.hp_max, a.hp + max(6, int(round(a.hp_max * 0.08))))
+        # Permanent Undead `perk.pale_ud_regenerative` (`pale_ud_perk.nut`): heals max(1, floor(hp_max * 0.08)) at start of turn
+        if "perk.pale_ud_regenerative" in a.perks and a.hp < a.hp_max:
+            a.hp = min(a.hp_max, a.hp + max(1, int(math.floor(a.hp_max * 0.08))))
 
         # Reforged Unhold Regeneration (`unhold_racial.nut`): heals 15% Max HP & halves active bleed stacks at start of turn!
         if "racial.unhold" in a.effects or "unhold" in a.cls:
@@ -3981,12 +5281,25 @@ class HeadlessBattle:
                 self._on_actor_killed(None, a)
                 return False
 
-        # AP & Fatigue recovery
+        # AP & Fatigue recovery (exact Vanilla float recovery + `perk.rf_bloodlust` + `effects.withered` tick + `rf_encumbrance`)
         a.ap = a.dynamic_ap_max()
-        if "undead" not in a.flags:
-            a.fat = max(0, a.fat - a.fat_rec)
-        else:
-            a.fat = 0
+        rec_f = float(a.fat_rec)
+        if "perk.rf_bloodlust" in a.perks and a.bloodlust_stacks > 0:
+            # `perk_rf_bloodlust.nut`: FatigueRecoveryRateMult = 1.0 + 0.15 * Stacks (exact float before floor!)
+            rec_f = 15.0 * (1.0 + 0.15 * a.bloodlust_stacks)
+            a.bloodlust_stacks = max(0, a.bloodlust_stacks - 1)
+        elif "effects.withered" in a.effects and a.wither_turns >= 2:
+            # Vanilla `withered_effect`: Turn 1 (-10 -> 5) ticks onTurnStart to Turn 2 (-6 -> 9) before fatigue recovery
+            rec_f = max(5.0, rec_f + 4.0)
+        a.fat = max(0, int(math.floor(float(a.fat) - rec_f)))
+        enc_fat = a.encumbrance_turn_fat()
+        if enc_fat > 0:
+            a.fat = min(a.fat_max, a.fat + enc_fat)
+        a.steady_brace_active = True
+        a.sweeping_strikes_active = False
+        a.sweeping_strikes_targets.clear()
+        a.follow_up_procs = 0
+        a.for_free_proc_mult = 1.0
 
         # Decrement start-of-turn timed buffs/debuffs
         if a.kf_turns > 0:
@@ -3997,8 +5310,24 @@ class HeadlessBattle:
             a.prey_turns -= 1
         if a.daze_turns > 0:
             a.daze_turns -= 1
+            if a.daze_turns <= 0:
+                a.effects.discard("effects.dazed")
         if a.stagger_turns > 0:
             a.stagger_turns -= 1
+            if a.stagger_turns <= 0:
+                a.effects.discard("effects.staggered")
+        if a.rattled_turns > 0:
+            a.rattled_turns -= 1
+            if a.rattled_turns <= 0:
+                a.effects.discard("effects.rf_rattled")
+        if a.worn_down_turns > 0:
+            a.worn_down_turns -= 1
+            if a.worn_down_turns <= 0:
+                a.effects.discard("effects.rf_worn_down")
+        if a.undead_poison_turns > 0:
+            a.undead_poison_turns -= 1
+            if a.undead_poison_turns <= 0:
+                a.effects.discard("effects.bgp_undead_poison")
         if a.hold_steady_turns > 0:
             a.hold_steady_turns -= 1
         if a.goblin_poison_turns > 0:
@@ -4050,6 +5379,20 @@ class HeadlessBattle:
         if best_t >= 0:
             self.move_actor_along_path(a, best_t, 2, 4, 1, ignore_zoc_aoo=False)
 
+    def execute_recover(self, a: ActorState) -> bool:
+        """Exact Reforged `actives.recover`: usable only before moving/using any skill; halves fatigue and ends turn."""
+        if "actives.recover" not in a.skills or not a.uses_fatigue():
+            return False
+        if a.tiles_moved_this_turn > 0 or a.used_skill_this_turn or a.ap < a.ap_max:
+            return False
+        if self.trace_actions and self.round <= 4:
+            self.record_trace(a, "skill", "actives.recover", a.tile)
+        a.fat = a.fat // 2
+        a.ap = 0
+        a.used_skill_this_turn = True
+        a.is_turn_done = True
+        return True
+
     def wait_actor_turn(self, a: ActorState):
         """Execute BB + Reforged `entityWaitTurn` (FIFO end of CurrentEntities; 0.75x Initiative applies on NEXT round; resets Decisive/Tempo)."""
         if a.wait_spent:
@@ -4059,6 +5402,9 @@ class HeadlessBattle:
         a.waited_last_round = True
         a.decisive_stacks = 0
         a.tempo_init = 0
+        a.double_strike_ready = False
+        a.combo_ready = False
+        a.ghostlike_ready = False
         a.hit_enemies_reach.clear()
         a.exploit_opponents.clear()
         if a.side == 0:

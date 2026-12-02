@@ -130,7 +130,7 @@ class NecroMentorMixin:
             return False
         if "isChief" in actor.flags or actor.is_armed_ranged or my_zoc > 0:
             return False
-        if "undead" not in actor.flags and (actor.fat > actor.fat_max * 0.55 or (actor.fat_max - actor.fat) < cs.fat + 14):
+        if actor.uses_fatigue() and (actor.fat > actor.fat_max * 0.55 or (actor.fat_max - actor.fat) < cs.fat + 14):
             return False
         ok, _, _ = self._can_afford(b, actor, cs)
         if not ok:
@@ -171,11 +171,13 @@ class NecroMentorMixin:
         skel_maj_cs = anc_breach64 and sum(1 for fe in enemies if "skeleton" in fe.flags) * 2 >= len(enemies) and not any("actives.raise_undead" in fe.skills for fe in enemies)
         alive_undead_cs = sum(1 for u in b.actors if u.alive and u.side == 0 and u.faction == 2 and "undead" in u.flags) if (cval_split or skel_maj_cs) else 99
         pale_shot_cnt = sum(1 for ct in corpse_tiles if int(b.corpse_actor[ct]) == -2) if cval_split else 0
+        is_polearm_cs = (not actor.has_shield) and actor.ideal_range >= 2
         can_melee_now = (
-            cval_split and not actor.has_shield and self._has_same_turn_melee_strike(b, actor, enemies)
+            (not actor.has_shield)
+            and (not is_polearm_cs)
+            and my_nearest == 3
+            and actor.ap >= 8
         )
-        if b.round == 1 and actor.has_shield and actor.tiles_moved_this_turn == 0 and not any(b.zoc_count_at(a.tile, 0) > 0 for a in b.actors if a.alive and a.side == 0):
-            can_melee_now = True
 
         best_e = None
         best_sc = 0.0
@@ -532,8 +534,11 @@ class NecroMentorMixin:
                             and b.tile_dist(actor.tile, lich.tile) <= 5
                             and any(b.tile_dist(lich.tile, ct) <= 1 for ct in corpse_tiles)
                         )
-                        need_ap = (3 if need_p else 0) + (3 if need_i else 0) + (3 if need_r else 0)
-                        if need_ap > 0 and actor.ap >= min(6, need_ap) and (actor.ap - s_sk.ap) < min(6, need_ap):
+                        p_ap_c = actor.skills["actives.possess_undead"].ap if need_p else 0
+                        i_ap_c = actor.skills["actives.bgp_necro_infusion"].ap if need_i else 0
+                        r_ap_c = actor.skills["actives.bgp_necro_flesh_reforge"].ap if need_r else 0
+                        need_ap = p_ap_c + i_ap_c + r_ap_c
+                        if need_ap > 0 and actor.ap >= need_ap and (actor.ap - s_sk.ap) < need_ap:
                             sc = min(sc, 11.5)
                 if sc > best_score:
                     best_score = sc
@@ -1213,7 +1218,7 @@ class NecroMentorMixin:
                 )
                 if need_retreat or need_advance:
                     max_mv_ap = min(actor.ap, 4 if (min_ed <= 2 or actor.hp_pct < 0.60 or need_advance) else 2)
-                    avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+                    avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
                     best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                         actor.tile, actor.side, max_mv_ap, avail_fat,
                         actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
@@ -1249,6 +1254,19 @@ class NecroMentorMixin:
                         b.move_actor_along_path(actor, best_t, int(best_ap[best_t]), int(best_fat[best_t]), int(best_steps[best_t]))
                         return True
             elif min_ed <= 2 or min_ed >= 6:
+                if min_ed >= 6 and b.round == 1:
+                    fl_m1 = self._assess_frontline_state(b)
+                    if (
+                        getattr(actor, "_flat_retreat_r1_done", False)
+                        or self._should_flat_retreat_kite_r1(b, fl_m1)
+                        or (
+                            not actor.wait_spent
+                            and actor.ap >= 4
+                            and fl_m1["engaged_bros"] == 0
+                            and (fl_m1["heavy_fog_unknown"] or fl_m1["hold_line"] or fl_m1["no_enemy_ranged"])
+                        )
+                    ):
+                        return False
                 use_ev_repos = self.p.get("g65_elite_volley_focus", 0.0) >= 0.5
                 if use_ev_repos and min_ed >= 6:
                     is_gob_p = actor.goblin_poison_turns > 0 or "effects.goblin_poison" in actor.effects
@@ -1256,7 +1274,7 @@ class NecroMentorMixin:
                         return False
                 e_shooters_rep = [e for e in active_enemies if e.is_armed_ranged and b.has_usable_ammo(e) and b.is_visible_to_player(e)] if use_ev_repos else []
                 e_proj_rep = len(e_shooters_rep) * 2.0
-                avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+                avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
                 max_rep_ap = min(actor.ap, 4) if (use_ev_repos and min_ed >= 6) else actor.ap
                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                     actor.tile, actor.side, max_rep_ap, avail_fat,
@@ -1493,7 +1511,7 @@ class NecroMentorMixin:
             max_step_ap = min(2, actor.ap - req_ap)
         else:
             max_step_ap = min(4, actor.ap - req_ap)
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         fat_budget = avail_fat - req_fat
         if max_step_ap < 2 or fat_budget < 4:
             return False
@@ -1597,7 +1615,7 @@ class NecroMentorMixin:
             return False
 
         max_step_ap = min(4, actor.ap)
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat - 4)
+        avail_fat = max(0, actor.fat_max - actor.fat - 4) if actor.uses_fatigue() else 999
         if max_step_ap < 2 or avail_fat < 4:
             return False
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(

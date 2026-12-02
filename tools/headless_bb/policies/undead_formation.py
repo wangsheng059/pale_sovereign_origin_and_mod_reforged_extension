@@ -213,7 +213,7 @@ class UndeadFormationMixin:
         if first == actor.tile or b.occ_actor[first] >= 0 or b.static_blocked[first] == 1 or b.tile_dist(actor.tile, first) != 1:
             return -1
         step_ap = int(actor.move_ap_costs()[b.tile_types[first]]) + max(0, int(b.levels[first]) - int(b.levels[actor.tile])) * actor.lvl_ap
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         step_fat = int(actor.fat_costs[b.tile_types[first]]) + max(0, int(b.levels[first]) - int(b.levels[actor.tile])) * actor.lvl_fat
         if actor.ap < step_ap or avail_fat < step_fat:
             return -1
@@ -528,7 +528,7 @@ class UndeadFormationMixin:
         if pri_sk is None:
             return False
         ap_budget = actor.ap - pri_sk.ap
-        avail_fat = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat - pri_sk.fat)
+        avail_fat = max(0, actor.fat_max - actor.fat - pri_sk.fat) if actor.uses_fatigue() else 999
         is_champ = actor.is_lich
         # Only Champion's 16-AP Possessed+Infused Eternal-Guard Lich King (`b.oath == 1`) unlocks `max_zones = 2` & `max_step = 3`;
         # Scourge's mortal 9-AP Coffin Pet (`b.oath == 2`, NO Eternal Guard!) strictly keeps conservative `max_zones = 1` & `max_step = 2`!
@@ -628,7 +628,7 @@ class UndeadFormationMixin:
         # Fallback multi-hex `EngageMelee` with `champion_ai.nut:391-419` Lich King corner-pocket protection!
         max_z = 2 if is_champ else 3
         if is_champ:
-            avail_f2 = 999 if "undead" in actor.flags else max(0, actor.fat_max - actor.fat)
+            avail_f2 = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
             b_ap, b_fat, b_st, _ = compute_reachable_dijkstra(
                 actor.tile, actor.side, actor.ap, avail_f2,
                 actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
