@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-The current source builds early development release V1.6.0 (2026-12-01) with Pale Sovereign 1.7.16, Background Perks 1.6.20, Necromancy × Companions 1.6.5, and Companions × Pandora 1.2.6.
+The current source builds early development release V1.7.0 (2026-12-02) with Pale Sovereign 1.7.16, Background Perks 1.6.20, Necromancy × Companions 1.6.5, Companions × Pandora 1.2.6, and Autopilot AI Gen 76.
 
 A Battle Brothers mod collection built around the Pale Sovereign origin and extensions for Reforged. The origin follows a necromancer rebuilding a company with permanent undead, branching progression, original events, skills, artwork, and campaign mechanics.
 
@@ -30,7 +30,7 @@ The collection was developed for the GOG release of Battle Brothers 1.5.2.3 with
 
 ## Distribution versions
 
-The prebuilt V1.6.0 distribution package is published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project interesting, a GitHub star is much appreciated — 觉得有意思的话，希望大家能点一个 GitHub star) and documented in [Readme.txt](Readme.txt). The recommended launcher edition uses the bundled launcher and `zdata_cn.zip`. These prebuilt packages and their third-party dependencies are not stored in the Git tree itself, but are uploaded to Releases alongside source updates. Refer to `Readme.txt` for the full V1.5.0 → V1.6.0 changelog, requirements, and installation steps.
+The prebuilt V1.7.0 distribution package is published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project interesting, a GitHub star is much appreciated — 觉得有意思的话，希望大家能点一个 GitHub star) and documented in [Readme.txt](Readme.txt). The recommended launcher edition uses the bundled launcher and `zdata_cn.zip`. These prebuilt packages and their third-party dependencies are not stored in the Git tree itself, but are uploaded to Releases alongside source updates. Refer to `Readme.txt` for the full V1.6.0 → V1.7.0 changelog, requirements, and installation steps.
 
 ## Source layout
 

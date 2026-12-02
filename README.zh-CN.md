@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-当前源码对应早期开发版本 V1.6.0（2026-12-01），包含亡灵主宰 1.7.16、背景专属特技 1.6.20、死灵 × 配件兄弟 1.6.5、配件兄弟 × 潘多拉兼容补丁 1.2.6。
+当前源码对应早期开发版本 V1.7.0（2026-12-02），包含亡灵主宰 1.7.16、背景专属特技 1.6.20、死灵 × 配件兄弟 1.6.5、配件兄弟 × 潘多拉兼容补丁 1.2.6 以及自动战斗 AI Gen 76 正式版。
 
 这是一个围绕《战场兄弟》（Battle Brothers）亡灵主宰起源及 Reforged（重铸）扩展制作的模组合集。玩家扮演一位重建战团的死灵法师，招募常驻亡灵，体验分支成长、原创事件、技能、美术和战役机制。
 
@@ -30,7 +30,7 @@
 
 ## 发行版本
 
-V1.6.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，希望大家能点一个 GitHub star），详细说明见 [Readme.txt](Readme.txt)。推荐使用需启动器版（附带启动器与 `zdata_cn.zip`）。预构建整合包及其第三方前置依赖不直接存放在源码树内，统一通过 Releases 随最近更新发布。V1.5.0 → V1.6.0 完整更新记录、环境要求与安装步骤请查阅 `Readme.txt`。
+V1.7.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，希望大家能点一个 GitHub star），详细说明见 [Readme.txt](Readme.txt)。推荐使用需启动器版（附带启动器与 `zdata_cn.zip`）。预构建整合包及其第三方前置依赖不直接存放在源码树内，统一通过 Releases 随最近更新发布。V1.6.0 → V1.7.0 完整更新记录、环境要求与安装步骤请查阅 `Readme.txt`。
 
 ## 源码目录
 
