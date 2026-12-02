@@ -1093,17 +1093,17 @@ def capture_traces():
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
-            "--tag", "tr_scourge_s101", "--save", "AI      _7            ", "--camps", "Noble17", "--modes", "NEW",
+            "--tag", "tr_scourge_s101", "--save", "AI_7_Scourge", "--camps", "Noble17", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
-            "--tag", "tr_scourge_ancient_s101", "--save", "AI      _7            ", "--camps", "Ancient15", "--modes", "NEW",
+            "--tag", "tr_scourge_ancient_s101", "--save", "AI_7_Scourge", "--camps", "Ancient15", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
         [
             py, "-X", "utf8", "-u", str(BENCH_TOOLS_DIR / "ai_bench_runner.py"),
-            "--tag", "tr_scourge_nomad_s101", "--save", "AI      _7            ", "--camps", "Nomad20", "--modes", "NEW",
+            "--tag", "tr_scourge_nomad_s101", "--save", "AI_7_Scourge", "--camps", "Nomad20", "--modes", "NEW",
             "--seeds", "101", "--max-rounds", "5", "--speed", "60", "--batch-size", "3", "--trace-actions",
         ],
     ]

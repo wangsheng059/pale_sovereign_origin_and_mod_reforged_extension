@@ -1783,7 +1783,7 @@ def _camp_terrain_spec(camp: str, idx: int):
 def export_snapshots(
     seeds,
     champ_save="AI_7_Champion",
-    scourge_save="AI      _7            ",
+    scourge_save="AI_7_Scourge",
     out_file=None,
     camps=None,
     include_mirror=True,
@@ -1917,7 +1917,7 @@ def _map_geometry_md5(snap: dict) -> str:
 
 def export_blind_gen65(
     champ_save="AI_7_Champion",
-    scourge_save="AI      _7            ",
+    scourge_save="AI_7_Scourge",
     out_file=None,
     train_snap_file=None,
 ):
@@ -2095,7 +2095,7 @@ def export_blind_gen65(
 
 def export_blind_gen66(
     champ_save="AI_7_Champion",
-    scourge_save="AI      _7            ",
+    scourge_save="AI_7_Scourge",
     out_file=None,
     train_snap_file=None,
     prev_blind_file=None,
@@ -2283,7 +2283,7 @@ def export_blind_gen66(
 
 def export_blind_gen67(
     champ_save="AI_7_Champion",
-    scourge_save="AI      _7            ",
+    scourge_save="AI_7_Scourge",
     out_file=None,
     train_snap_file=None,
     prev_blind_files=None,
@@ -2625,7 +2625,7 @@ def main():
     ap.add_argument("--merge-base", default="")
     ap.add_argument("--out", default="")
     ap.add_argument("--champ-save", default="AI_7_Champion")
-    ap.add_argument("--scourge-save", default="AI      _7            ")
+    ap.add_argument("--scourge-save", default="AI_7_Scourge")
     args = ap.parse_args()
     out_f = pathlib.Path(args.out) if args.out else None
     if args.player_save:
