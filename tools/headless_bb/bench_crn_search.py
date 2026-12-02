@@ -177,7 +177,7 @@ def _paired_mcnemar_summary(pairs: List[dict], label: str):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", choices=["hard", "three_track_train", "three_track_holdout", "all"], default="hard")
+    ap.add_argument("--suite", choices=["hard", "three_track_train", "three_track_holdout", "track_d", "all"], default="hard")
     ap.add_argument("--rollouts", type=int, default=2)
     ap.add_argument("--n-fast", type=int, default=2)
     ap.add_argument("--n-full", type=int, default=2)
@@ -225,6 +225,16 @@ def main():
                     rs = zlib.crc32(f"phaseb_3t_ho:{k}:{r}".encode("utf-8")) & 0x7FFFFFFF
                     jobs.append((tr_name, k, rs, 32, search_cfg))
 
+    if args.suite == "track_d":
+        td_raw = json.loads((DATA_DIR / "snapshots_track_d.json").read_text("utf-8"))["snapshots"]
+        for k, sn in sorted(td_raw.items()):
+            pk = f"D::{k}"
+            all_snaps[pk] = sn
+            ax = sn.get("axis", "TRACK_D")
+            for r in range(args.rollouts):
+                rs = zlib.crc32(f"phasec_trackd:{k}:{r}".encode("utf-8")) & 0x7FFFFFFF
+                jobs.append((ax, pk, rs, 32, search_cfg))
+
     # Filter snaps bundle to only needed keys to keep worker IPC light
     needed_keys = {j[1] for j in jobs}
     sub_snaps = {k: all_snaps[k] for k in needed_keys}
@@ -263,6 +273,8 @@ def main():
                 sub_p = [p for p in by_track[tr_name] if sub_lbl.lower() in p["snap_key"].lower()]
                 if sub_p:
                     summary_out[sub_lbl] = _paired_mcnemar_summary(sub_p, f"  {sub_lbl}")
+    if args.suite == "track_d" and results:
+        summary_out["TRACK_D_ALL"] = _paired_mcnemar_summary(results, "TRACK_D_ALL")
 
     # Compute 3-track composite if all 3 tracks present
     for split_suf in ("TRAIN", "HOLDOUT"):

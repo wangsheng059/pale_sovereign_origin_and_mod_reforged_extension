@@ -4353,6 +4353,12 @@ class HeadlessBattle:
             if "goblin" in attacker.cls and "effects.goblin_poison" not in target.effects:
                 target.goblin_poison_turns = max(target.goblin_poison_turns, 2)
                 target.effects.add("effects.goblin_poison")
+            if sk.id == "actives.spider_bite" and "undead" not in target.flags:
+                # Webknecht `spider_poison`: 5 HP/turn for 3 turns on >= 6 HP damage (no AP drop)
+                target.bleed_stacks.append(3)
+            if sk.id == "actives.hyena_bite" and "undead" not in target.flags and ("high" in attacker.cls or "frenzied" in attacker.cls):
+                # Frenzied Hyena bleed on >= 6 HP damage
+                target.bleed_stacks.append(2)
 
         return True
 

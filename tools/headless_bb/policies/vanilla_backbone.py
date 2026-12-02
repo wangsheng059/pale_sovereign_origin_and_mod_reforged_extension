@@ -199,6 +199,7 @@ class VanillaBackboneMixin:
             if b.rng.randint(1, 100) <= max(15, min(95, actor.effective_msk() - 10 + adj_help)):
                 actor.effects.discard("effects.net")
                 actor.effects.discard("effects.rooted")
+                actor.effects.discard("effects.web")
             return True
 
         # 2. SwitchToMelee when armed with ranged weapon & stuck in enemy ZoC (or out of ammo), OR Musical drummer with <=2 combat allies / in ZoC!
@@ -1012,6 +1013,26 @@ class VanillaBackboneMixin:
                         b._apply_direct_spell_hp(actor, blk, b.rng.randint(15, 25))
                         b.refresh_auras()
                         return True
+
+        # 7b. Webknecht Spider `actives.web` (4 AP / 15 Fat, range 1: roots adjacent unrooted enemy with `effects.web`, 0.55x MDef!)
+        web_sk = actor.skills.get("actives.web")
+        if web_sk is not None and my_zoc >= 1:
+            ok, _, _ = self._can_afford(b, actor, web_sk)
+            if ok:
+                web_tgts = [
+                    f for f in foes
+                    if b.tile_dist(actor.tile, f.tile) == 1
+                    and abs(int(b.levels[actor.tile]) - int(b.levels[f.tile])) <= 1
+                    and not f.is_rooted and not f.imm_root and "effects.web" not in f.effects
+                ]
+                if web_tgts:
+                    bt = max(web_tgts, key=lambda f: f.effective_mdef() + (20.0 if f.has_shield else 0.0) + (15.0 if f.hp_pct > 0.5 else 0.0))
+                    if b.trace_actions and b.round <= 4:
+                        b.record_trace(actor, "skill", web_sk.id, bt.tile)
+                    self._consume_skill_cost_and_ammo(b, actor, web_sk)
+                    bt.effects.add("effects.web")
+                    b.mark_pos_dirty()
+                    return True
 
         # 8. Southern Assassin Bombs (`actives.throw_daze_bomb` / `actives.throw_fire_bomb`, `Southern18`)
         for b_id in ("actives.throw_daze_bomb", "actives.throw_fire_bomb"):
