@@ -280,6 +280,85 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return 500.0;
         }
 
+        // 0b-g76. Gen 76 Plan A (`G76BFHeavyR12CounterWait`, 1:1 with `g76_heavy_r12_counter_wait = 2.0`):
+        // Disciplined R1-R2 counter-charge Wait for unengaged Battle Forged heavy 2H melee (`bodyArmMax >= 200`)
+        // when zero enemy shooters are visible and nearest visible enemy is 3..5 hexes away (O(1), zero FoW leakage!).
+        if (F.FeatureSwitches.G76BFHeavyR12CounterWait && ::Time.getRound() <= 2
+            && !inZoC && canWait && !isRanged && !isShield && !isCaster
+            && !_entity.getFlags().has("isChief")
+            && !_entity.getSkills().hasSkill("perk.rf_decisive")
+            && _entity.getActionPoints() >= _entity.getActionPointsMax()
+            && this.m.MovedTileID == -1
+            && _entity.getSkills().hasSkill("perk.battle_forged")
+            && _entity.getArmorMax(::Const.BodyPart.Body) >= 200
+            && info.EnemyProjectileRanged <= 0.1)
+        {
+            local mh76 = _entity.getMainhandItem();
+            if (mh76 != null && mh76.isItemType(::Const.Items.ItemType.TwoHanded))
+            {
+                local minED76 = 99;
+                foreach (foe76 in info.Enemies)
+                {
+                    if (foe76.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local d76 = myTile.getDistanceTo(foe76.getTile());
+                    if (d76 < minED76) minED76 = d76;
+                }
+                if (minED76 >= 3 && minED76 <= 5)
+                {
+                    ++F.Perf.G76BFWait;
+                    this.m.Mode = "wait";
+                    return 515.0;
+                }
+            }
+        }
+
+        // 0b-g76b. Gen 76 Plan A (`G76NecroDecapitate`, 1:1 with `g76_necro_decapitate = 1.0`):
+        // When a visible Necromancer (or Raise Undead caster) is alive, Cleaver fighters proactively use
+        // `actives.decapitate` against adjacent wounded non-skeleton undead (`hpPct <= 0.72`) to deny corpse raises!
+        if (F.FeatureSwitches.G76NecroDecapitate && !isRanged && !isCaster)
+        {
+            local decSk76 = _entity.getSkills().getSkillByID("actives.decapitate");
+            if (decSk76 != null && !decSk76.isHidden() && decSk76.isUsable() && decSk76.isAffordable())
+            {
+                local hasNecro76 = false;
+                foreach (eN76 in info.Enemies)
+                {
+                    if (eN76.ClassName == "necromancer" || eN76.getSkills().hasSkill("actives.raise_undead"))
+                    {
+                        hasNecro76 = true;
+                        break;
+                    }
+                }
+                if (hasNecro76)
+                {
+                    local bestDecTile = null;
+                    local bestDecScore = -1.0;
+                    foreach (eD76 in info.Enemies)
+                    {
+                        if (!eD76.getFlags().has("undead") || eD76.getFlags().has("skeleton")) continue;
+                        if (eD76.getHitpointsPct() > 0.72) continue;
+                        local ftD76 = eD76.getTile();
+                        if (myTile.getDistanceTo(ftD76) > decSk76.getMaxRange()) continue;
+                        if (!decSk76.isUsableOn(ftD76, myTile)) continue;
+                        local scD = (1.0 - eD76.getHitpointsPct()) * 50.0 + (eD76.ClassName == "rf_zombie_hero" ? 20.0 : 0.0);
+                        if (scD > bestDecScore)
+                        {
+                            bestDecScore = scD;
+                            bestDecTile = ftD76;
+                        }
+                    }
+                    if (bestDecTile != null)
+                    {
+                        ++F.Perf.G76Decap;
+                        this.m.Mode = "g76_decapitate";
+                        this.m.Skill = decSk76;
+                        this.m.TargetTile = bestDecTile;
+                        return 760.0;
+                    }
+                }
+            }
+        }
+
         // 2b. Player brother Role-Safe Rotation & Proactive Polearm Extraction (Gen 58):
         //   - Supports both `actives.rotation` and Reforged `actives.rf_dynamic_duo_shuffle`.
         //   - NEVER puts a 2-tile Polearm, Ranged, or Caster into enemy ZoC (`myZone > 0`), and NEVER lets a Reach-2/Ranged/Caster
@@ -1222,7 +1301,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "throw_net")
+        if (this.m.Mode == "throw_net" || this.m.Mode == "g76_decapitate")
         {
             local net = this.m.Skill;
             local dest = this.m.TargetTile;

@@ -229,6 +229,15 @@ class Gen76RankerInference:
         self.model.load_state_dict(ckpt["state_dict"])
         self.model.eval()
         self.temperature = float(cfg.get("infer_temp", 1.0))
+        # One-shot GPU/CUDA kernel warmup so live single-step latency never sees cold-start JIT spike!
+        with torch.inference_mode():
+            _e = torch.zeros(1, MAX_NN_ENTITIES, F_ENT, dtype=torch.float32, device=self.device)
+            _p = torch.zeros(1, MAX_NN_ENTITIES, MAX_NN_ENTITIES, F_PAIR, dtype=torch.float32, device=self.device)
+            _c = torch.zeros(1, MAX_NN_CANDS, F_CAND, dtype=torch.float32, device=self.device)
+            _g = torch.zeros(1, F_GLOBAL, dtype=torch.float32, device=self.device)
+            _ = self.model(_e, _p, _c, _g, compute_value=True)
+            if self.device.type == "cuda":
+                torch.cuda.synchronize()
 
     @torch.inference_mode()
     def predict_from_json(

@@ -1204,6 +1204,33 @@ class CombatEVAndRolloutMixin:
         if self._try_rotation_rescue(b, actor, my_zoc):
             return True
 
+        # 6b. Gen 76 (`g76_universal_recover`): Proactive Reforged-legal TurnStart / Wait->Recover for fatigued fighters!
+        # Strictly respects Reforged Hard Constraint (`b.can_use_recover(actor)`: 0 moved, 0 skills used, AP >= min(9, ap_max)).
+        u_rec_m = float(self.p.get("g76_universal_recover", 0.0))
+        if (
+            u_rec_m >= 0.5
+            and "isChief" not in actor.flags
+            and not actor.is_summon
+            and not actor.is_pet
+            and b.can_use_recover(actor)
+            and actor.fat >= int(actor.fat_max * (0.65 if u_rec_m >= 1.5 else 0.74))
+            and (my_zoc == 0 or actor.hp_pct >= 0.35)
+        ):
+            pri_r76 = self._best_primary_attack_skill(actor)
+            can_kill_now76 = False
+            if pri_r76 is not None and not actor.is_armed_ranged:
+                ok_p76, _, _ = self._can_afford(b, actor, pri_r76)
+                if ok_p76:
+                    for e76 in b.actors:
+                        if e76.alive and not e76.is_non_combatant and e76.side != actor.side and e76.morale != MORALE_FLEEING:
+                            if pri_r76.min_r <= b.tile_dist(actor.tile, e76.tile) <= pri_r76.max_r:
+                                if b.expected_damage_against(actor, e76, pri_r76)[0] * 1.15 >= e76.hp:
+                                    can_kill_now76 = True
+                                    break
+            if not can_kill_now76:
+                if b.execute_recover(actor):
+                    return "END"
+
         # 7. Smart Nets (including 0-AP bag net unbagging!)
         if self._try_throw_net(b, actor, my_zoc, allow_bag_unbag=bag_fix):
             return True
@@ -1462,6 +1489,57 @@ class CombatEVAndRolloutMixin:
 
         # 9. Immediate Ranged, Tactical Displacement, or Melee Attack (including Counterfactual Split Shield!) from current tile!
         if actor.is_armed_ranged:
+            # 9r. Gen 76 (`g76_hvt_ranged_snipe`): Crossbow `rf_take_aim` + Bow `aimed_shot` direct HVT/Champion snipe!
+            if self.p.get("g76_hvt_ranged_snipe", 0.0) >= 0.5 and my_zoc == 0 and b.has_usable_ammo(actor):
+                hvts76 = [
+                    e for e in b.actors
+                    if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING
+                    and (
+                        "racial.champion" in e.effects
+                        or e.cls in ("necromancer", "rf_banshee", "ghost", "skeleton_priest", "goblin_shaman", "goblin_overseer", "desert_stalker", "master_archer")
+                        or any(sid in e.skills for sid in ("actives.raise_undead", "actives.horror", "actives.miasma", "actives.insect_swarm", "actives.root"))
+                    )
+                ]
+                if hvts76:
+                    ta76 = actor.skills.get("actives.rf_take_aim")
+                    sb76 = actor.skills.get("actives.shoot_bolt")
+                    if (
+                        ta76 is not None and sb76 is not None
+                        and "effects.rf_take_aim" not in actor.effects
+                        and actor.main is not None and actor.main.is_xbow and actor.main.is_loaded
+                    ):
+                        ok_ta76, ap_ta76, _ = self._can_afford(b, actor, ta76)
+                        if ok_ta76 and actor.ap >= ap_ta76 + sb76.ap:
+                            if any(
+                                sb76.min_r <= b.tile_dist(actor.tile, h.tile) <= sb76.max_r + max(0, int(b.levels[actor.tile]) - int(b.levels[h.tile]))
+                                for h in hvts76
+                            ):
+                                if b.trace_actions and b.round <= 4:
+                                    b.record_trace(actor, "skill", ta76.id, actor.tile)
+                                self._consume_skill_cost_and_ammo(b, actor, ta76)
+                                actor.effects.add("effects.rf_take_aim")
+                                return True
+                    aim76 = actor.skills.get("actives.aimed_shot")
+                    pri76 = self._best_primary_attack_skill(actor)
+                    want_aim = (
+                        aim76 is not None
+                        and self._can_afford(b, actor, aim76)[0]
+                        and any(h.cls in ("necromancer", "rf_banshee", "desert_stalker") for h in hvts76)
+                    )
+                    use_rsk = aim76 if want_aim else pri76
+                    if use_rsk is not None and self._can_afford(b, actor, use_rsk)[0]:
+                        in_r76 = [
+                            h for h in hvts76
+                            if use_rsk.min_r <= b.tile_dist(actor.tile, h.tile) <= use_rsk.max_r + max(0, int(b.levels[actor.tile]) - int(b.levels[h.tile]))
+                            and has_line_of_sight(actor.tile, h.tile, b.eff_vision(actor.tile, h.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
+                        ]
+                        if in_r76:
+                            bt76 = max(in_r76, key=lambda h: (100.0 if h.cls in ("necromancer", "rf_banshee", "goblin_shaman") else (70.0 if "racial.champion" in h.effects else 50.0)) + (1.0 - h.hp_pct) * 35.0)
+                            if b.trace_actions and b.round <= 4:
+                                b.record_trace(actor, "skill", use_rsk.id, bt76.tile)
+                            self._consume_skill_cost_and_ammo(b, actor, use_rsk)
+                            b.execute_attack_hit(actor, bt76, use_rsk, allow_diversion=True)
+                            return True
             if my_zoc == 0 and self.p.get("g70_ranged_move_then_shoot", 0.0) >= 0.5 and self._try_ranged_safe_move_then_shoot(b, actor):
                 return True
             if my_zoc == 0 and self._try_ranged_attack_from_here(b, actor, allow_ff=False, respect_through_ranks=ttr_fix):
@@ -1473,6 +1551,71 @@ class CombatEVAndRolloutMixin:
                 return True
             if self._try_split_shield(b, actor, smart_ev=(self.p.get("split_shield_ev", 0.0) >= 0.5)):
                 return True
+            # 9b. Gen 76 (`g76_necro_decapitate`): Cleaver `actives.decapitate` vs wounded non-skeleton undead when Necromancer present!
+            if self.p.get("g76_necro_decapitate", 0.0) >= 0.5 and "actives.decapitate" in actor.skills:
+                dec76 = actor.skills["actives.decapitate"]
+                if self._can_afford(b, actor, dec76)[0]:
+                    has_necro76 = any(
+                        e.alive and not e.is_non_combatant and e.side != actor.side
+                        and (e.cls == "necromancer" or "actives.raise_undead" in e.skills)
+                        for e in b.actors
+                    )
+                    if has_necro76:
+                        dec_tgts76 = [
+                            e for e in b.actors
+                            if e.alive and not e.is_non_combatant and e.side != actor.side
+                            and "undead" in e.flags and "skeleton" not in e.flags and e.hp_pct <= 0.72
+                            and dec76.min_r <= b.tile_dist(actor.tile, e.tile) <= dec76.max_r
+                            and abs(int(b.levels[actor.tile]) - int(b.levels[e.tile])) <= dec76.max_lvl
+                        ]
+                        if dec_tgts76:
+                            bt_d76 = max(dec_tgts76, key=lambda e: (1.0 - e.hp_pct) * 50.0 + (20.0 if e.cls in ("rf_zombie_hero", "rf_zombie_hero_bodyguard") else 0.0))
+                            if b.trace_actions and b.round <= 4:
+                                b.record_trace(actor, "skill", dec76.id, bt_d76.tile)
+                            self._consume_skill_cost_and_ammo(b, actor, dec76)
+                            b.execute_attack_hit(actor, bt_d76, dec76, allow_diversion=False)
+                            return True
+            # 9a. Gen 76 (`g76_elite_stun_control`): Proactive Stun on non-immune, non-Indomitable Champions & Elites!
+            if self.p.get("g76_elite_stun_control", 0.0) >= 0.5 and my_zoc >= 1:
+                st_sk = actor.skills.get("actives.strike_down") or actor.skills.get("actives.knock_out")
+                if st_sk is not None:
+                    ok_st, _, _ = self._can_afford(b, actor, st_sk)
+                    if ok_st:
+                        pri_st = self._best_primary_attack_skill(actor)
+                        best_st_e = None
+                        best_st_hc = 0
+                        for e_st in b.actors:
+                            if (
+                                not e_st.alive or e_st.is_non_combatant or e_st.side == actor.side
+                                or e_st.morale == MORALE_FLEEING or e_st.is_stunned or e_st.imm_stun
+                                or "effects.indomitable" in e_st.effects
+                                or b.tile_dist(actor.tile, e_st.tile) != 1
+                                or abs(int(b.levels[actor.tile]) - int(b.levels[e_st.tile])) > 1
+                            ):
+                                continue
+                            is_hi = (
+                                "racial.champion" in e_st.effects
+                                or e_st.cls in (
+                                    "executioner", "desert_devil", "nomad_leader", "rf_zombie_hero",
+                                    "rf_zombie_hero_bodyguard", "barbarian_champion", "orc_warlord",
+                                    "orc_berserker", "knight", "rf_knight_anointed", "swordmaster",
+                                    "hedge_knight", "unhold", "unhold_armored",
+                                )
+                            )
+                            if not is_hi:
+                                continue
+                            if pri_st is not None and b.expected_damage_against(actor, e_st, pri_st)[0] * 1.15 >= e_st.hp:
+                                continue
+                            hc_st = b.calc_hitchance(actor, e_st, st_sk)
+                            if hc_st >= 50 and hc_st > best_st_hc:
+                                best_st_hc = hc_st
+                                best_st_e = e_st
+                        if best_st_e is not None:
+                            if b.trace_actions and b.round <= 4:
+                                b.record_trace(actor, "skill", st_sk.id, best_st_e.tile)
+                            self._consume_skill_cost_and_ammo(b, actor, st_sk)
+                            b.execute_attack_hit(actor, best_st_e, st_sk, allow_diversion=False)
+                            return True
             if self.p.get("g70_reach2_safe_pre_surround", 0.0) >= 0.5 and self._try_reach2_safe_pre_surround(b, actor, my_zoc):
                 return True
             if self._try_melee_attack_from_here(b, actor, zero_ff_aoe=zero_ff):
@@ -1673,6 +1816,35 @@ class CombatEVAndRolloutMixin:
                 if tot_b_cw > 0:
                     return "WAIT"
 
+        # 10d. Gen 76 (`g76_heavy_r12_counter_wait`): Disciplined R1-R2 counter-charge Wait for unengaged heavy melee!
+        # Mode 2.0 restricts strictly to Battle Forged heavy 2H (`body_armor_max >= 200`, `n_vis_ranged == 0`) so Track C early militia stays 100% untouched!
+        cw76_m = float(self.p.get("g76_heavy_r12_counter_wait", 0.0))
+        if (
+            cw76_m >= 0.5
+            and b.round <= 2
+            and my_zoc == 0
+            and not actor.wait_spent
+            and not actor.is_armed_ranged
+            and not actor.has_shield
+            and not self._is_caster_role(actor)
+            and "isChief" not in actor.flags
+            and "perk.rf_decisive" not in actor.perks
+            and actor.ap >= actor.ap_max
+            and actor.tiles_moved_this_turn == 0
+            and (
+                (cw76_m >= 1.5 and actor.main is not None and actor.main.is_2h and "perk.battle_forged" in actor.perks and actor.body_armor_max >= 200)
+                or (cw76_m < 1.5 and ((actor.main is not None and actor.main.is_2h) or actor.body_armor_max >= 140 or "perk.battle_forged" in actor.perks))
+            )
+        ):
+            vis_e76 = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING]
+            if vis_e76:
+                n_er76 = sum(1 for e in vis_e76 if e.is_armed_ranged)
+                max_er_ok = 0 if cw76_m >= 1.5 else 2
+                min_ed76 = min(b.tile_dist(actor.tile, e.tile) for e in vis_e76)
+                _, _, tot_b76 = self._inspect_pre_slot_turn_queue(b, actor)
+                if n_er76 <= max_er_ok and 3 <= min_ed76 <= 5 and tot_b76 > 0:
+                    return "WAIT"
+
         # 11. Movement: Vanilla + Reforged Backbone with Role Parity Fixes!
         # Sync 348dd0f + g72_adaptive_r2_kite: Suppress EngageMelee & safe_approach while flat-ground retreat kite is active or done.
         if (b.round == 1 or (b.round == 2 and self.p.get("g72_adaptive_r2_kite", 0.0) >= 0.5)) and my_zoc == 0 and not actor.is_armed_ranged and not self._is_caster_role(actor):
@@ -1860,6 +2032,35 @@ class CombatEVAndRolloutMixin:
         # 13. End-of-turn Smart `actives.adrenaline` (`hooks_movement_and_stance.nut:577-665` 1:1 parity!)
         if self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5 and self._try_smart_player_adrenaline(b, actor, my_zoc):
             return True
+
+        # 13b. Gen 76 (`g76_berserk_postkill_survival`): Legal Reforged post-Berserk +4 AP survival follow-up!
+        if (
+            self.p.get("g76_berserk_postkill_survival", 0.0) >= 0.5
+            and actor.berserk_spent_this_turn
+            and (my_zoc >= 1 or actor.hp_pct < 0.72)
+        ):
+            ind_sk = actor.skills.get("actives.indomitable")
+            if ind_sk is not None and "effects.indomitable" not in actor.effects:
+                ok_i, _, _ = self._can_afford(b, actor, ind_sk)
+                if ok_i:
+                    self._consume_skill_cost_and_ammo(b, actor, ind_sk)
+                    actor.effects.add("effects.indomitable")
+                    return True
+            sw_sk76 = actor.skills.get("actives.shieldwall")
+            if actor.has_shield and sw_sk76 is not None and "effects.shieldwall" not in actor.effects:
+                ok_s, _, _ = self._can_afford(b, actor, sw_sk76)
+                if ok_s:
+                    self._consume_skill_cost_and_ammo(b, actor, sw_sk76)
+                    actor.effects.add("effects.shieldwall")
+                    b.stats["p_sw"] += 1
+                    return True
+            adr_sk76 = actor.skills.get("actives.adrenaline")
+            if adr_sk76 is not None and "effects.adrenaline" not in actor.effects and "undead" not in actor.flags:
+                ok_a, _, fc_a = self._can_afford(b, actor, adr_sk76)
+                if ok_a and (actor.fat_max - actor.fat) >= fc_a + 18:
+                    self._consume_skill_cost_and_ammo(b, actor, adr_sk76)
+                    actor.effects.add("effects.adrenaline")
+                    return True
 
         return "END"
 

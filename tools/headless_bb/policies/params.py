@@ -152,9 +152,16 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g75_mace_stun_ev": 0.0,
     "g75_ranged_ammo_fat_aim": 0.0,
     "g75_smart_ranged_kill_focus": 0.0,
+    # Gen 76 Plan A Promoted Switches (`g76_heavy_r12_counter_wait=2.0` + `g76_necro_decapitate=1.0`: Train +0.57, Holdout +0.60, Track B/C 0.00)
+    "g76_heavy_r12_counter_wait": 2.0,
+    "g76_universal_recover": 0.0,
+    "g76_berserk_postkill_survival": 0.0,
+    "g76_elite_stun_control": 0.0,
+    "g76_hvt_ranged_snipe": 0.0,
+    "g76_necro_decapitate": 1.0,
 }
 
-POLICY_SCHEMA_VERSION = "gen75.v1"
+POLICY_SCHEMA_VERSION = "gen76.v1"
 
 # Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
@@ -222,6 +229,13 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     "g75_mace_stun_ev": 0.0,
     "g75_ranged_ammo_fat_aim": 0.0,
     "g75_smart_ranged_kill_focus": 0.0,
+    # Gen 76 Plan A Distilled Switches (all default 0.0 until Train->Holdout->TrackD promotion)
+    "g76_heavy_r12_counter_wait": 0.0,
+    "g76_universal_recover": 0.0,
+    "g76_berserk_postkill_survival": 0.0,
+    "g76_elite_stun_control": 0.0,
+    "g76_hvt_ranged_snipe": 0.0,
+    "g76_necro_decapitate": 0.0,
 }
 
 _GEN_FORBIDDEN_PREFIXES = {

@@ -28,7 +28,157 @@ from typing import Any, Dict, List, Tuple
 from .ai_policies import DEFAULT_CROWN_PARAMS, CrownJewelsAutopilotPolicy, VanillaReforgedPolicy
 from .engine import HeadlessBattle
 
+try:
+    import headless_bb_rs as _RS_ENGINE
+except Exception:
+    _RS_ENGINE = None
+
+try:
+    from .ml.ranker_net import Gen76RankerInference as _Gen76RankerInference
+except Exception:
+    _Gen76RankerInference = None
+
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN76_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen76_ranker_4090.pt"
+_RANKER_SINGLETON: Any = None
+
+
+def get_ranker_inference() -> Any:
+    global _RANKER_SINGLETON
+    if _RANKER_SINGLETON is None and _Gen76RankerInference is not None and GEN76_RANKER_CKPT.exists():
+        try:
+            _RANKER_SINGLETON = _Gen76RankerInference(GEN76_RANKER_CKPT)
+        except Exception:
+            _RANKER_SINGLETON = False
+    return None if _RANKER_SINGLETON is False else _RANKER_SINGLETON
+
+
+def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int]:
+    """Convert either new compact live public JSON (`actors`) or legacy `units` payload into Rust live public JSON."""
+    if "actors" in payload and isinstance(payload["actors"], list):
+        return json.dumps(payload, separators=(",", ":")), int(payload.get("rootUid", 0))
+    cs = payload.get("compact_state", payload)
+    units = cs.get("units", payload.get("units", []))
+    actor_ext_id = int(payload.get("actor_id", cs.get("rootId", -1)))
+    actors = []
+    root_uid = 0
+    for idx, u in enumerate(units):
+        uid_val = int(u.get("id", u.get("uid", idx)))
+        if uid_val == actor_ext_id:
+            root_uid = idx
+        perks = set(u.get("perks", []))
+        effects = set(u.get("effects", []))
+        flags = set(u.get("flags", []))
+        actors.append({
+            "id": uid_val,
+            "side": int(u.get("side", 0)),
+            "x": int(u.get("x", 10)),
+            "y": int(u.get("y", 10)),
+            "hp": int(u.get("hp", 80)),
+            "hpMax": int(u.get("hp_max", u.get("hpMax", 80))),
+            "bArm": int(u.get("body_arm", u.get("bArm", 120))),
+            "bArmMax": int(u.get("bArmMax", u.get("body_arm", 120))),
+            "hArm": int(u.get("head_arm", u.get("hArm", 100))),
+            "hArmMax": int(u.get("hArmMax", u.get("head_arm", 100))),
+            "fat": int(u.get("fat", 0)),
+            "fatMax": int(u.get("fat_max", u.get("fatMax", 100))),
+            "ap": int(u.get("ap", 9)),
+            "apMax": int(u.get("ap_max", u.get("apMax", 9))),
+            "msk": int(u.get("msk", 70)),
+            "rsk": int(u.get("rsk", 45)),
+            "mdef": int(u.get("mdef", 15)),
+            "rdef": int(u.get("rdef", 10)),
+            "init": int(u.get("init", 100)),
+            "dMin": int(u.get("dmg_min", u.get("dMin", 40))),
+            "dMax": int(u.get("dmg_max", u.get("dMax", 65))),
+            "mor": int(u.get("morale", u.get("mor", 3))),
+            "pAp": int(u.get("pri_ap", u.get("pAp", 6 if u.get("is_2h", False) else 4))),
+            "pMaxR": int(u.get("reach", u.get("pMaxR", 6 if u.get("is_ranged", False) else 1))),
+            "tm": int(u.get("tm", 0)),
+            "us": int(u.get("us", 0)),
+            "ws": int(u.get("ws", 0)),
+            "bs": int(u.get("bs", 0)),
+            "qhs": int(u.get("qhs", 0)),
+            "is2H": bool(u.get("is_2h", u.get("is2H", False))),
+            "isRng": bool(u.get("is_ranged", u.get("isRng", False))),
+            "hasSh": bool(u.get("has_shield", u.get("hasSh", False))),
+            "isUd": bool(u.get("isUd", "undead" in flags)),
+            "isChief": bool(u.get("isChief", "isChief" in flags)),
+            "isHvt": bool(u.get("isHvt", False)),
+            "canRec": bool(u.get("canRec", "perk.recover" in perks)),
+            "canInd": bool(u.get("canInd", "perk.indomitable" in perks)),
+            "canAdr": bool(u.get("canAdr", "perk.adrenaline" in perks)),
+            "canNet": bool(u.get("canNet", False)),
+            "canStun": bool(u.get("canStun", False)),
+            "canDis": bool(u.get("canDis", False)),
+            "hasBF": bool(u.get("hasBF", "perk.battle_forged" in perks)),
+            "hasNim": bool(u.get("hasNim", "perk.nimble" in perks)),
+            "hasQH": bool(u.get("hasQH", "perk.quick_hands" in perks)),
+            "isRoot": bool(u.get("isRoot", "effects.net" in effects)),
+            "isStun": bool(u.get("isStun", "effects.stunned" in effects)),
+            "isSW": bool(u.get("isSW", "effects.shieldwall" in effects)),
+        })
+    live_obj = {
+        "w": int(cs.get("w", 28)),
+        "h": int(cs.get("h", 24)),
+        "round": int(payload.get("round", cs.get("round", 1))),
+        "night": bool(payload.get("night", cs.get("night", False))),
+        "oath": int(cs.get("oath", 0)),
+        "rootId": actor_ext_id,
+        "tiles": cs.get("tiles_sparse", []),
+        "actors": actors,
+    }
+    return json.dumps(live_obj, separators=(",", ":")), root_uid
+
+
+def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 180) -> Dict[str, Any]:
+    """Gen 76 Plan B: RTX 4090 HexEntityRankerNet prior + Rust 24-core Belief-State IS-MCTS (<= 300ms hard cap)."""
+    t0 = time.perf_counter()
+    if _RS_ENGINE is None:
+        return {"ok": False, "error": "headless_bb_rs_unavailable"}
+    budget_ms = max(15, min(250, int(payload.get("budget_ms", default_budget_ms))))
+    n_beliefs = max(2, min(8, int(payload.get("n_beliefs", 6))))
+    mode_macro = bool(payload.get("mode_macro", False))
+    fallback_regime = int(payload.get("fallback_regime", 0))
+    rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 76001)))
+
+    live_json, root_uid = _compact_to_rust_live_json(payload)
+    nn_probs = None
+    nn_val = 0.0
+    nn_ms = 0.0
+    ranker = get_ranker_inference()
+    if ranker is not None:
+        try:
+            nn_out = ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=mode_macro, compute_value=True)
+            nn_probs = nn_out["probs"]
+            nn_val = float(nn_out["value"])
+            nn_ms = float(nn_out["infer_ms"])
+        except Exception:
+            nn_probs = None
+
+    rem_budget = max(15, int(budget_ms - nn_ms))
+    rs_res = json.loads(
+        _RS_ENGINE.ismcts_select_action(
+            live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro
+        )
+    )
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    return {
+        "ok": True,
+        "engine": "gen76_rust_4090_ismcts",
+        "best_idx": int(rs_res["best_idx"]),
+        "best_kind": int(rs_res["best_kind"]),
+        "best_target_uid": int(rs_res["best_target_uid"]),
+        "best_dest_tile": int(rs_res["best_dest_tile"]),
+        "scores": [round(float(x), 3) for x in rs_res["cand_q"]],
+        "cand_visits": rs_res["cand_visits"],
+        "nn_probs": nn_probs,
+        "nn_value": round(nn_val, 4),
+        "nn_ms": round(nn_ms, 2),
+        "total_sims": int(rs_res["total_sims"]),
+        "payload_bytes": len(live_json.encode("utf-8")),
+        "elapsed_ms": elapsed_ms,
+    }
 
 
 def load_tuned_params() -> Dict[str, float]:
@@ -522,7 +672,10 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/health"):
             self._send_json(200, {
                 "ok": True,
-                "engine": "headless_bb_numba_mc",
+                "engine": "gen76_rust_4090_ismcts" if _RS_ENGINE is not None else "headless_bb_numba_mc",
+                "rust_ready": _RS_ENGINE is not None,
+                "ranker_ready": get_ranker_inference() is not None,
+                "hard_cap_ms": 300,
                 "default_rollouts": self.default_rollouts,
                 "default_horizon_rounds": self.default_horizon,
             })
@@ -530,19 +683,31 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "not_found"})
 
     def do_POST(self) -> None:
+        if self.path.startswith("/plan_b_decide"):
+            try:
+                n_bytes = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
+                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=180)
+                self._send_json(200, res)
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
         if not self.path.startswith("/rollout_eval"):
             self._send_json(404, {"ok": False, "error": "not_found"})
             return
         try:
             n_bytes = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
-            res = evaluate_candidates_mc(
-                body,
-                self.player_policy,
-                self.enemy_policy,
-                default_rollouts=self.default_rollouts,
-                default_horizon=self.default_horizon,
-            )
+            if body.get("use_rust_ismcts", False) and _RS_ENGINE is not None:
+                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=180)
+            else:
+                res = evaluate_candidates_mc(
+                    body,
+                    self.player_policy,
+                    self.enemy_policy,
+                    default_rollouts=self.default_rollouts,
+                    default_horizon=self.default_horizon,
+                )
             self._send_json(200, res)
         except Exception as exc:
             self._send_json(400, {"ok": False, "error": str(exc)})
@@ -585,6 +750,25 @@ def run_self_test() -> None:
         f"CRN permutation invariance failed: orig={res['scores']} swapped={res_sw['scores']}"
     )
     print(f"[Self-Test] CRN Permutation Invariance PASS: {res['scores']} == reversed({res_sw['scores']})", flush=True)
+
+    # Verify Gen 76 Plan B Rust 24-core IS-MCTS + RTX 4090 Ranker latency <= 300ms hard cap
+    if _RS_ENGINE is not None:
+        _ = evaluate_plan_b_rust_gpu(sample, default_budget_ms=120)  # warm-up
+        latencies = []
+        last_pb = None
+        for i in range(10):
+            s2 = copy.deepcopy(sample)
+            s2["crn_seed"] = 7600 + i
+            s2["mode_macro"] = (i % 2 == 0)
+            last_pb = evaluate_plan_b_rust_gpu(s2, default_budget_ms=160)
+            assert last_pb["ok"] and last_pb["elapsed_ms"] <= 300.0, f"Plan B latency breach: {last_pb}"
+            latencies.append(last_pb["elapsed_ms"])
+        latencies.sort()
+        print(
+            f"[Self-Test] Gen76 Plan B Rust+4090 PASS: P50={latencies[5]:.1f}ms Max={latencies[-1]:.1f}ms (<=300ms) | "
+            f"sims={last_pb['total_sims']} payload={last_pb['payload_bytes']}B nn_ms={last_pb['nn_ms']}ms",
+            flush=True,
+        )
 
 
 def main() -> None:

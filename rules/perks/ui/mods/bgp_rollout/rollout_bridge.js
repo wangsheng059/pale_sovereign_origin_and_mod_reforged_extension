@@ -66,7 +66,7 @@
                 var xhr = new XMLHttpRequest();
                 xhr.open("POST", SIDECAR_URL + "/rollout_eval", true);
                 xhr.setRequestHeader("Content-Type", "application/json;charset=UTF-8");
-                xhr.timeout = 180;
+                xhr.timeout = 285;
                 xhr.onload = function () {
                     if (xhr.status === 200 && xhr.responseText) {
                         try {
