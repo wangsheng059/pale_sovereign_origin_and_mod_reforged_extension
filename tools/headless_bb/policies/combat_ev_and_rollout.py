@@ -32,6 +32,7 @@ from .params import DEFAULT_CROWN_PARAMS, NEUTRAL_CROWN_DEFAULTS, POLICY_SCHEMA_
 from .undead_formation import UndeadFormationMixin
 from .vanilla_engagement import VanillaReforgedPolicy
 from .wait_and_terrain import WaitAndTerrainMixin
+from ..ml.value_features import extract_leaf_features, get_cached_value_head
 
 
 class CombatEVAndRolloutMixin:
@@ -474,6 +475,24 @@ class CombatEVAndRolloutMixin:
                     s_unact.discard(uid_u)
                     s_ovw[uid_u] = 0
                     s_dist[uid_u] = False
+
+            # Phase 1B: Optional strictly public-observation antisymmetric Tiny MLP leaf value head + Train leaf collector
+            vh_alpha = float(self.p.get("g72_tiny_value_head", 0.0))
+            leaf_col = getattr(b, "_leaf_collector", None)
+            if vh_alpha > 1e-6 or leaf_col is not None:
+                leaf_feat = extract_leaf_features(
+                    b, root.side, live_uids, s_tile, s_hp, s_arm, s_surv, s_ovw, s_dist, s_net, s_unact
+                )
+                if leaf_col is not None:
+                    leaf_col(leaf_feat, b.round, getattr(b, "_active_persp_side", 0))
+                if vh_alpha > 1e-6:
+                    vh_mod = get_cached_value_head()
+                    if vh_mod is not None:
+                        dv_leaf = vh_mod.eval_antisym(leaf_feat)
+                        clamp_c = float(self.p.get("g72_value_head_clamp", 0.0))
+                        if clamp_c <= 0.0:
+                            clamp_c = 12.0
+                        ev_acc += vh_alpha * max(-clamp_c, min(clamp_c, dv_leaf))
             return ev_acc
 
         net_ev = fow_ambush_ev + _run_continuation(

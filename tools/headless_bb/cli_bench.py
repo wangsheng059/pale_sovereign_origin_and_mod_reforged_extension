@@ -92,7 +92,13 @@ def _canonical_policy_sig(kind: str, params: Optional[Dict[str, float]], ver: st
     if params:
         full_p.update(params)
     canon = json.dumps([[k, round(float(full_p[k]), 6)] for k in sorted(full_p.keys())], separators=(",", ":"))
-    ph = hashlib.sha256(canon.encode("utf-8")).hexdigest()[:24]
+    h = hashlib.sha256(canon.encode("utf-8"))
+    if float(full_p.get("g72_tiny_value_head", 0.0)) > 1e-6:
+        for extra_p in (THIS_DIR / "ml" / "value_features.py", THIS_DIR / "data" / "tiny_value_head_v1.json"):
+            if extra_p.exists():
+                h.update(extra_p.name.encode("utf-8"))
+                h.update(extra_p.read_bytes().replace(b"\r\n", b"\n"))
+    ph = h.hexdigest()[:24]
     return f"crown:{ver}:{ph}"
 
 
