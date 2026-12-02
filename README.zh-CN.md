@@ -13,7 +13,7 @@
 - 探索原创事件、野心、美术、技能及战役机制，包括建立亡灵古堡。
 - 各起源攻打达库尔崛起营地或遭遇野外教徒时，进战和返回大地图分别显示对应的油画载入图（现行共 75 张 2K 载入图）。
 - 野兽与亡灵宠物平衡（V1.6.0+）：野生野兽宠物与亡灵宠物默认生命上限相比模板降低 40%，且经「驯服」或「驱役亡灵」获得的新宠物均随机附带 1 处永久伤（支持在 MSU 设置「配件兄弟 → 驯兽」中开关 `PetTamePermanentInjury`，默认开启；独立红字展示，100% 兼容旧档；可在「亡者的营地」消耗 8 点防腐尸骸移除永久伤；商店战犬、炼金战狼/恐惧战狼、白灵及锁链单位不变）。
-- 使用整合包改进后的自动战斗（Gen 75 正式版：Gen 70 基座 + V1.6.0 后前期平地拉扯阵型修复、前 3 回合 `IsCrushing` 截断与后排无效架枪拦截 + Gen 72 前中期策略对齐与 `getOpeningSlotPlan` $O(1)$ 提速 + Gen 74 `G74SmartBreakFree` 被网/缠绕智能让位 + Gen 75 `G75MentorSmartRecover` 安全导师回气破锁），支持严格零迷雾越界公开观测、多步跨回合微推演（含 $O(1)$ 敌双目标推演）、首回合盾卫前顶挡箭诱射、零掉射速安全 1 格先移再射、2 格长柄防秒杀先移包围、平地纯近战首回合后退 2 格风筝、职责安全换位与前线热点召唤及多阵营专项反制。
+- 使用整合包改进后的自动战斗（Gen 76 专家迭代版：Gen 75 基座 + Plan A 零外部依赖纯 Squirrel 蒸馏项 `G76BFHeavyR12CounterWait` 战锻重甲双手 R1–R2 无远程反手等待与 `G76NecroDecapitate` 反死灵法师菜刀斩首断复活 + 可选本地 Plan B 实时协处理器 `tools/headless_bb/rollout_server.py`，由 Rust PyO3 24 核 Belief-State IS-MCTS 核心引擎 `tools/headless_bb_rs/` 与 RTX 4090 `HexEntityRankerNet` 同局面候选排序网络驱动，单步硬上限 `<= 300 ms`），支持严格零迷雾越界公开观测（FoW 4/4 PASS、镜像对称性 50.00%、价值头反对称误差 `0.00e+00`）、跨苍白/无导师纯活人/野兽家族 Track D 泛化、多步跨回合微推演、首回合盾卫前顶挡箭诱射、零掉射速安全 1 格先移再射、2 格长柄防秒杀先移包围、平地纯近战首回合后退 2 格风筝、职责安全换位与前线热点召唤及多阵营专项反制。
 - 修复大地图可见的野兽/吸血鬼冠军（蛇、蜘蛛、吸血鬼、狂暴恐狼、3 阶食尸鬼、林德蠕龙）进战降级为普通怪的问题（已移除黑金字塔 200 天门槛与同场堆叠降级门槛）。
 - 提供 22 项内置模块 MSU 开关与 4 条分地形大地图视野滑块，可按需调整玩法规则、界面工具与战役模块。
 
@@ -37,7 +37,7 @@ V1.6.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](htt
 - `integration/`、`rules/`、`campaign/`、`interface/`：维护中的模组模块与联动（含 `rules/perks/mod_bg_unique_perks/autopilot/` 下的模块化自动战斗子脚本）。
 - `patches/`：构建时应用的补丁。
 - `art/`：美术素材与参考资料。
-- `tools/`：AI 基准诊断脚本及 `headless_bb/` 无头战术推演引擎（含 `tools/headless_bb/policies/` 模块化战术策略层）。
+- `tools/`：AI 基准诊断脚本、`headless_bb/` 无头战术推演与 RTX 4090 排序网络框架（含 `policies/`、`ml/ranker_net.py`、`plan_b_policy.py`、`rollout_server.py`），以及 `headless_bb_rs/` Rust（PyO3/maturin）24 核 Belief-State IS-MCTS 与程序化战场生成引擎。
 - `manifest.json`：来源压缩包名称、校验值、文件冲突、模块与输出合集。
 - `build.py`、`deploy.py`：构建和本地部署工具。
 
