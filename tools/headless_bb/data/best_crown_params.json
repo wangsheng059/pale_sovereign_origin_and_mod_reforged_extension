@@ -116,5 +116,14 @@
   "g73_smart_break_free": 3.0,
   "g73_no_pingpong_and_pet_sw": 0.0,
   "g73_early_fragile_zoc2_guard": 0.0,
-  "g73_highground_hold_and_endgame": 0.0
+  "g73_highground_hold_and_endgame": 0.0,
+  "g75_wounded_no_suicide_dive": 0.0,
+  "g75_endgame_anti_turtle": 0.0,
+  "g75_no_blind_downhill_drop": 0.0,
+  "g75_mentor_weaken_prio": 0.0,
+  "g75_lich_heavy_surround_sw": 0.0,
+  "g75_zero_action_recover": 4.0,
+  "g75_mace_stun_ev": 0.0,
+  "g75_ranged_ammo_fat_aim": 0.0,
+  "g75_smart_ranged_kill_focus": 0.0
 }

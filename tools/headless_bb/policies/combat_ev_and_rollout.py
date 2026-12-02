@@ -1803,6 +1803,19 @@ class CombatEVAndRolloutMixin:
                         max_zoc = 1
                     elif reg_mv == "CRUSHING" and actor.hp_pct >= 0.70:
                         max_zoc = max(max_zoc, 3)
+                # Gen 75 (`g75_wounded_no_suicide_dive`): Critically wounded unshielded 2-tile polearm at zoc==0 NEVER steps into dz>=1!
+                wnd_m = float(self.p.get("g75_wounded_no_suicide_dive", 0.0))
+                if (
+                    wnd_m >= 0.5
+                    and is_unshielded_dps
+                    and "undead" not in actor.flags
+                    and my_zoc == 0
+                    and actor.ideal_range >= 2
+                ):
+                    bf_safe = "perk.battle_forged" in actor.perks and actor.body_armor >= 100
+                    pole_thr = 0.40 if (wnd_m >= 2.5 and actor.body_armor <= 50) else 0.30
+                    if (not bf_safe and actor.hp_pct <= pole_thr) or actor.hp <= 15:
+                        max_zoc = 0
                 flank_ov = None
                 if self.p["fix_role_agent_props"] >= 0.5 and is_unshielded_dps:
                     flank_ov = max(actor.flank_mult, self.p["flank_dps_mult"])
@@ -1828,7 +1841,9 @@ class CombatEVAndRolloutMixin:
                     return rm_c
 
         # 12. Recover (Reforged: requires `actives.recover`, no move/skill yet this turn)
-        if actor.uses_fatigue() and actor.ap >= actor.ap_max and actor.tiles_moved_this_turn == 0 and not actor.used_skill_this_turn and "actives.recover" in actor.skills and actor.fat >= actor.fat_max * 0.72:
+        zar_m = float(self.p.get("g75_zero_action_recover", 0.0))
+        rec_step12_thresh = 24.0 if (0.5 <= zar_m < 3.5) else (actor.fat_max * 0.72)
+        if actor.uses_fatigue() and actor.ap >= actor.ap_max and actor.tiles_moved_this_turn == 0 and not actor.used_skill_this_turn and "actives.recover" in actor.skills and actor.fat >= rec_step12_thresh:
             if b.execute_recover(actor):
                 return "END"
 

@@ -1032,6 +1032,26 @@ class NecroMentorMixin:
                     if d < wk.min_r or d > max(5, wk.max_r):
                         continue
                     val = 2.2 + (0.0 if e.weaken_turns > 0 else 0.8)
+                    wk_p_m = float(self.p.get("g75_mentor_weaken_prio", 0.0))
+                    if wk_p_m >= 0.5 and e.morale != MORALE_FLEEING:
+                        if wk_p_m < 2.5:
+                            if "effects.shieldwall" in e.effects:
+                                val += 1.6 + (1.5 if (wk_p_m >= 1.5 and len(active_enemies) <= 4) else 0.0)
+                            if b.zoc_count_at(e.tile, e.side) > 0:
+                                val += 1.2
+                            if 20 < e.hp <= 36:
+                                val += 1.0
+                        else:
+                            # Modes 3.0 / 4.0: Strictly preserve Scourge Corpse-Explosion cluster targeting (`is_scourge_wk`)!
+                            if not is_scourge_wk:
+                                if "effects.shieldwall" in e.effects:
+                                    val += 1.6 + (1.5 if len(active_enemies) <= 4 else 0.0)
+                                if b.zoc_count_at(e.tile, e.side) > 0:
+                                    val += 0.6 if wk_p_m >= 3.5 else 1.2
+                                if 20 < e.hp <= 36:
+                                    val += 1.0
+                            elif len(active_enemies) <= 4 and "effects.shieldwall" in e.effects:
+                                val += 1.8
                     if e.morale == MORALE_FLEEING:
                         val *= 0.6
                     if is_scourge_wk:
@@ -1153,6 +1173,25 @@ class NecroMentorMixin:
             _, best_kt, k_ap, k_fat, k_st = kite_cand
             b.move_actor_along_path(actor, best_kt, k_ap, k_fat, k_st)
             return True
+
+        # Gen 75 (`g75_zero_action_recover` >= 1.5): Safe fatigue-locked Mentor recovers instead of burning turn on non-lethal filler `weaken`!
+        zar_cm = float(self.p.get("g75_zero_action_recover", 0.0))
+        if (
+            zar_cm >= 1.5
+            and is_chief
+            and my_zoc == 0
+            and not any_crisis
+            and actor.ap >= actor.ap_max
+            and actor.tiles_moved_this_turn == 0
+            and not actor.used_skill_this_turn
+            and "actives.recover" in actor.skills
+            and actor.uses_fatigue()
+            and actor.fat >= actor.fat_max * (0.68 if (2.5 <= zar_cm < 3.5) else 0.72)
+            and len(active_enemies) >= 2
+        ):
+            rec_ok = (best_act is None) or (best_act[0] == "weaken" and best_score < (11.0 if (2.5 <= zar_cm < 3.5) else 10.5))
+            if rec_ok and b.execute_recover(actor):
+                return True
 
         if best_act is not None and best_score > 1.5:
             # Gen 70 (P3): Pre-first-spell safe forward push to maximize 4-tile Grandmaster pulse coverage

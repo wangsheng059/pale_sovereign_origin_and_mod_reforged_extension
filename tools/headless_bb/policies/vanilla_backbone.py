@@ -1286,12 +1286,19 @@ class VanillaBackboneMixin:
 
         p_pol = getattr(b, "player_policy", None) if actor.side == 0 else None
         p_pol_p = getattr(p_pol, "p", {}) if isinstance(p_pol, CrownJewelsAutopilotPolicy) else {}
+        self_p = getattr(self, "p", {})
         anc_brk = actor.side == 0 and p_pol_p.get("g63_s4_ancient_breaker", 0.0) >= 0.5
         anti_turtle_eg = False
         if actor.side == 0 and p_pol_p.get("eg_anti_turtle_split", 0.0) >= 0.5:
             act_e_cnt = sum(1 for x in b.actors if x.alive and x.side != actor.side and x.morale != MORALE_FLEEING)
             reg_ss = p_pol._assess_morale_regime(b)[0] if isinstance(p_pol, CrownJewelsAutopilotPolicy) else "EVEN"
             anti_turtle_eg = (act_e_cnt <= 4) or (reg_ss == "CRUSHING")
+        # Gen 75 (`g75_endgame_anti_turtle` modes 2.0 / 4.0): strictly symmetric surgical Shieldwall crack when <=4 active enemies remain!
+        at_m_ss = float(self_p.get("g75_endgame_anti_turtle", 0.0))
+        g75_turtle_ss = False
+        if (1.5 <= at_m_ss < 2.5) or at_m_ss >= 3.5:
+            act_e_cnt75 = sum(1 for x in b.actors if x.alive and x.side != actor.side and x.morale != MORALE_FLEEING)
+            g75_turtle_ss = act_e_cnt75 <= 4
 
         pri_sk = self._best_primary_attack_skill(actor)
         best_e: Optional[ActorState] = None
@@ -1320,6 +1327,8 @@ class VanillaBackboneMixin:
                     sc = 98.0 + (25.0 if has_sw else 0.0) + max(0, 58 - to_hit) * 0.8
                 elif anti_turtle_eg and has_sw and to_hit <= 46 and eff_sd >= 20 and sh_cond <= eff_sd * 3:
                     sc = 95.0 + max(0, 55 - to_hit) * 0.9
+                elif g75_turtle_ss and has_sw and to_hit <= 36 and eff_sd >= 16 and (sh_cond <= eff_sd * 3 or b.round >= 10):
+                    sc = 96.0 + max(0, 50 - to_hit) * 1.0
                 else:
                     continue
             elif smart_ev:
@@ -1329,6 +1338,8 @@ class VanillaBackboneMixin:
                     sc = 110.0 + (35.0 if has_sw else 0.0) + max(0, 70 - to_hit) * 0.8
                 elif anti_turtle_eg and has_sw and to_hit <= 46 and s_dmg >= 24 and sh_cond <= s_dmg * 3:
                     sc = 95.0 + max(0, 55 - to_hit) * 0.9
+                elif g75_turtle_ss and has_sw and to_hit <= 36 and eff_sd >= 16 and (sh_cond <= eff_sd * 3 or b.round >= 10):
+                    sc = 96.0 + max(0, 50 - to_hit) * 1.0
                 else:
                     continue
             else:
@@ -1337,6 +1348,8 @@ class VanillaBackboneMixin:
                     sc = 75.0
                 elif anti_turtle_eg and has_sw and to_hit <= 44 and s_dmg >= 24 and sh_cond <= s_dmg * 3:
                     sc = 70.0
+                elif g75_turtle_ss and has_sw and to_hit <= 36 and eff_sd >= 16 and (sh_cond <= eff_sd * 3 or b.round >= 10):
+                    sc = 88.0 + max(0, 50 - to_hit) * 0.9
                 else:
                     continue
             if sc > best_sc:

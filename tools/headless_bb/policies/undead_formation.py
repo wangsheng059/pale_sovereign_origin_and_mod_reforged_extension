@@ -427,6 +427,10 @@ class UndeadFormationMixin:
                     continue
                 if sk.id in ("actives.decapitate", "actives.exesword_decapitate") and e.hp_pct > 0.58:
                     continue
+                at_m_dk = float(self.p.get("g75_endgame_anti_turtle", 0.0))
+                if (0.5 <= at_m_dk < 2.5) and sk.id in ("actives.decapitate", "actives.exesword_decapitate") and e.body_armor >= 60:
+                    if b.expected_damage_against(actor, e, sk)[0] * 1.05 < e.hp:
+                        continue
                 val = self._undead_target_value(b, actor, e, sk) * ap_eff
                 if self.p.get("g61_lich_unblock", 0.0) >= 0.5 and sk.id in ("actives.decapitate", "actives.exesword_decapitate"):
                     if "undead" in e.flags and "skeleton" not in e.flags and "ghost" not in e.flags:
@@ -500,11 +504,24 @@ class UndeadFormationMixin:
                 for e in enemies
             )
         )
-        if is_true_lich and melee_adj >= 1 and hp_pct >= (0.32 if n_act_e <= 4 else 0.42):
+        lich_sw_m = float(self.p.get("g75_lich_heavy_surround_sw", 0.0))
+        lich_heavy_sw = (
+            lich_sw_m >= 0.5
+            and is_true_lich
+            and actor.ap <= 6
+            and n_act_e >= 5
+            and ((melee_adj >= 3 and hp_pct <= 0.75) or (lich_sw_m >= 1.5 and melee_adj >= 4))
+        )
+        if is_true_lich and melee_adj >= 1 and hp_pct >= (0.32 if n_act_e <= 4 else 0.42) and not lich_heavy_sw:
             if can_adj_atk:
                 return False
             if n_act_e <= 3 and hp_pct >= 0.50:
                 return False
+
+        # Gen 75 (`g75_endgame_anti_turtle`): Disposable summoned undead NEVER pick pre-attack Shieldwall over attacking in endgame (`n_act_e <= 4`)!
+        at_m_sw = float(self.p.get("g75_endgame_anti_turtle", 0.0))
+        if (0.5 <= at_m_sw < 3.5) and pre_attack and actor.is_summon and not is_champ and n_act_e <= 4 and can_adj_atk:
+            return False
 
         if melee_adj == 1:
             if is_true_lich:
@@ -581,6 +598,9 @@ class UndeadFormationMixin:
 
                 for nb in cand_nbs:
                     if nb < 0 or nb == actor.tile or int(best_ap[nb]) > ap_budget or int(best_steps[nb]) > max_step_tiles:
+                        continue
+                    at_m_cp = float(self.p.get("g75_endgame_anti_turtle", 0.0))
+                    if (0.5 <= at_m_cp < 3.5) and getattr(actor, "form_visited_round", -1) == b.round and nb in getattr(actor, "form_visited_tiles", ()):
                         continue
                     if b.tile_dist(actor.tile, nb) > max_step_tiles or abs(b.levels[nb] - b.levels[e.tile]) > pri_sk.max_lvl:
                         continue

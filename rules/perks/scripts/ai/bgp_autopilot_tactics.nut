@@ -81,7 +81,13 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
         }
         local actions = ::BGP.Autopilot.Actions;
         local skills = actor.getSkills().getSkillsByFunction(@(s) s.getID() in actions && !s.isHidden() && s.isUsable() && s.isAffordable());
-        if (skills.len() == 0) return 0;
+        local F = ::BGP.Autopilot.Frontline;
+        local isChiefG75 = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isChief(actor);
+        local canTryG75Rec = ::Autopilot.conf("bgpSmartFrontline") && F.FeatureSwitches.G75MentorSmartRecover
+            && isChiefG75 && actor.getActionPoints() >= actor.getActionPointsMax()
+            && actor.getFatigueMax() > 0 && actor.getFatigue().tofloat() >= actor.getFatigueMax().tofloat() * 0.72
+            && !("actives.recover" in this.m.Failed);
+        if (skills.len() == 0 && !canTryG75Rec) return 0;
         local c = this.makeContext(actor);
         local best = 0.0;
         foreach (skill in skills) {
@@ -110,6 +116,54 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.Skill = skill;
                     this.m.TargetTile = tile;
                     best = value;
+                }
+            }
+        }
+        // Gen 75 (`G75MentorSmartRecover`, 1:1 with `g75_zero_action_recover = 4.0`):
+        // When safe Mentor (`zoc==0`, full AP, `fat >= 72%`, non-crisis) has no high-value spell (only None or non-lethal `pale_weaken < 10.5`),
+        // cast `actives.recover` (score `10.6 * 130 = 1378`, strictly below `backline_kite 1750`) to break 20-round stamina lock!
+        if (canTryG75Rec && !c.Engaged)
+        {
+            local recSk = actor.getSkills().getSkillByID("actives.recover");
+            if (recSk != null && !recSk.isHidden() && recSk.isUsable() && recSk.isAffordable())
+            {
+                local recOk = (this.m.Skill == null) || (this.m.Skill.getID() == "actives.pale_weaken" && best < 10.5);
+                if (recOk)
+                {
+                    local liveEnR = 0;
+                    local minMeleeR = 99;
+                    local minShootR = 99;
+                    foreach (etR in c.Enemies)
+                    {
+                        local feR = etR.getEntity();
+                        if (feR.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        ++liveEnR;
+                        local dR = c.Origin.getDistanceTo(etR);
+                        if (feR.isArmedWithRangedWeapon())
+                        {
+                            if (dR < minShootR) minShootR = dR;
+                        }
+                        else if (dR < minMeleeR)
+                        {
+                            minMeleeR = dR;
+                        }
+                    }
+                    local aliveUdR = 0;
+                    foreach (atR in c.Allies)
+                    {
+                        local uR = atR.getEntity();
+                        if (uR != null && uR.getFaction() == ::Const.Faction.PlayerAnimals && uR.getFlags().has("undead")) ++aliveUdR;
+                    }
+                    local anyCrisisR = (minMeleeR <= 2)
+                        || (actor.getHitpointsPct() < 0.65 && (minMeleeR <= 4 || minShootR <= 8))
+                        || (::Time.getRound() >= 4 && aliveUdR <= 3);
+                    if (liveEnR >= 2 && !anyCrisisR)
+                    {
+                        this.m.Skill = recSk;
+                        this.m.TargetTile = c.Origin;
+                        best = 10.6;
+                        ++F.Perf.G75MentorRec;
+                    }
                 }
             }
         }

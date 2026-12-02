@@ -142,9 +142,19 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g73_no_pingpong_and_pet_sw": 0.0,
     "g73_early_fragile_zoc2_guard": 0.0,
     "g73_highground_hold_and_endgame": 0.0,
+    # Gen 75 Promoted Switch (`g75_zero_action_recover = 4.0`: Train +0.314, Holdout +0.302, Blind75 +0.154 PASS)
+    "g75_wounded_no_suicide_dive": 0.0,
+    "g75_endgame_anti_turtle": 0.0,
+    "g75_no_blind_downhill_drop": 0.0,
+    "g75_mentor_weaken_prio": 0.0,
+    "g75_lich_heavy_surround_sw": 0.0,
+    "g75_zero_action_recover": 4.0,
+    "g75_mace_stun_ev": 0.0,
+    "g75_ranged_ammo_fat_aim": 0.0,
+    "g75_smart_ranged_kill_focus": 0.0,
 }
 
-POLICY_SCHEMA_VERSION = "gen74.v1"
+POLICY_SCHEMA_VERSION = "gen75.v1"
 
 # Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
@@ -203,6 +213,15 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     "g73_no_pingpong_and_pet_sw": 0.0,
     "g73_early_fragile_zoc2_guard": 0.0,
     "g73_highground_hold_and_endgame": 0.0,
+    "g75_wounded_no_suicide_dive": 0.0,
+    "g75_endgame_anti_turtle": 0.0,
+    "g75_no_blind_downhill_drop": 0.0,
+    "g75_mentor_weaken_prio": 0.0,
+    "g75_lich_heavy_surround_sw": 0.0,
+    "g75_zero_action_recover": 0.0,
+    "g75_mace_stun_ev": 0.0,
+    "g75_ranged_ammo_fat_aim": 0.0,
+    "g75_smart_ranged_kill_focus": 0.0,
 }
 
 _GEN_FORBIDDEN_PREFIXES = {
@@ -210,8 +229,9 @@ _GEN_FORBIDDEN_PREFIXES = {
     "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_"),
     "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_"),
     "gen65": ("g70_", "g72_", "g73_", "g75_"),
-    "gen70": ("g72_", "g73_", "g75_"),
-    "gen74": ("g75_",),
+    "gen70": ("g72_", "g73_", "g75_", "g76_"),
+    "gen74": ("g75_", "g76_"),
+    "gen75": ("g76_",),
 }
 
 

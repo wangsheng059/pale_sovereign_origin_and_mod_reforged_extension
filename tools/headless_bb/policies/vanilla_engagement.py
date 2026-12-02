@@ -57,13 +57,21 @@ class VanillaEngagementMixin:
         )
         rng_cands: List[Tuple[float, SkillState, ActorState, int]] = []
 
+        aim_ev_m = float(getattr(self, "p", {}).get("g75_ranged_ammo_fat_aim", 0.0))
+        rkf_m = float(getattr(self, "p", {}).get("g75_smart_ranged_kill_focus", 0.0))
+        avail_fat_r = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
+        has_aimed_sk = "actives.aimed_shot" in actor.skills
         for sk in ranged_skills:
-            ok, ap_c, _ = self._can_afford(b, actor, sk)
+            ok, ap_c, fat_c_r = self._can_afford(b, actor, sk)
             if not ok:
                 continue
             # Account for 2 QuickShots / 2 Throws (8 AP) vs 1 AimedShot (7 AP)
-            shots_mult = 1.65 if (ap_c <= 4 and actor.ap >= 8 and sk.id == "actives.quick_shot") else 1.0
-            n_shots_est = 2 if (ap_c <= 4 and actor.ap >= 8 and not (actor.main is not None and actor.main.is_xbow)) else 1
+            can_double_q = ap_c <= 4 and actor.ap >= 8 and sk.id == "actives.quick_shot"
+            if can_double_q and aim_ev_m >= 0.5:
+                ammo_ok2 = (actor.ammo is None or actor.ammo.ammo >= 2)
+                can_double_q = ammo_ok2 and (avail_fat_r >= 2 * fat_c_r)
+            shots_mult = 1.65 if can_double_q else 1.0
+            n_shots_est = 2 if (ap_c <= 4 and actor.ap >= 8 and not (actor.main is not None and actor.main.is_xbow) and (aim_ev_m < 0.5 or avail_fat_r >= 2 * fat_c_r)) else 1
 
             for e in b.actors:
                 if not e.alive or e.side == actor.side:
@@ -122,7 +130,17 @@ class VanillaEngagementMixin:
                 else:
                     ff_pen = 1.0
 
-                val = self.query_target_value(b, actor, e, sk) * ff_pen * shots_mult
+                eff_shots_mult = shots_mult
+                if aim_ev_m >= 0.5 and sk.id == "actives.quick_shot" and has_aimed_sk and eff_shots_mult > 1.0:
+                    hc_q = b.calc_hitchance(actor, e, sk)
+                    if hc_q < (16 if aim_ev_m >= 1.5 else 13):
+                        eff_shots_mult = 1.0
+                val = self.query_target_value(b, actor, e, sk) * ff_pen * eff_shots_mult
+                if rkf_m >= 0.5 and e.morale != MORALE_FLEEING:
+                    exp_r_hp = b.expected_damage_against(actor, e, sk)[0]
+                    hit_r = b.calc_hitchance(actor, e, sk)
+                    if exp_r_hp >= e.hp * 0.90 and hit_r >= 48:
+                        val *= 1.24 * (1.14 if ("perk.berserk" in actor.perks and not actor.berserk_spent_this_turn) else 1.0)
                 if use_rng_rollout and e.morale != MORALE_FLEEING and val > 3.0:
                     rng_cands.append((val, sk, e, n_shots_est))
                 if val > best_score:
@@ -292,6 +310,8 @@ class VanillaEngagementMixin:
                             continue
                         if e.body_armor > 110 and b.expected_damage_against(actor, e, sk)[0] < 9.0:
                             continue
+                    stun_ev_m = float(getattr(self, "p", {}).get("g75_mace_stun_ev", 0.0))
+                    ko_early_ok = False
                     if sk.id in ("actives.knock_out", "actives.strike_down"):
                         if e.imm_stun or e.is_stunned or e.morale == MORALE_FLEEING:
                             continue
@@ -303,7 +323,9 @@ class VanillaEngagementMixin:
                                 or e.cls in ("knight", "rf_knight_anointed", "rf_marshal", "orc_warlord", "orc_berserker", "desert_devil", "swordmaster", "rf_skeleton_medium_elite")
                             )
                             cancel_st = ("effects.riposte" in e.effects or "effects.spearwall" in e.effects or "effects.shieldwall" in e.effects) and e.hp_pct >= 0.50
-                            if avail_fat < fat_c + 20 or pri_hp >= e.hp * 0.75 or (not is_apex and not cancel_st):
+                            if stun_ev_m >= 1.5 and not e.is_turn_done and e.hp_pct >= 0.55 and not e.is_armed_ranged and avail_fat >= fat_c + 12 and pri_hp < e.hp * 0.75 and b.calc_hitchance(actor, e, sk) >= 55:
+                                ko_early_ok = True
+                            if not ko_early_ok and (avail_fat < fat_c + 20 or pri_hp >= e.hp * 0.75 or (not is_apex and not cancel_st)):
                                 continue
 
                     val = self.query_target_value(b, actor, e, sk) * ap_eff_mult
@@ -329,7 +351,10 @@ class VanillaEngagementMixin:
                     elif sk.id in ("actives.lash", "actives.rf_lash_pole"):
                         val *= 1.38 if (smart_lc and e.head_armor <= 60 and e.body_armor >= 120) else 1.12
                     elif sk.id in ("actives.knock_out", "actives.strike_down") and not e.imm_stun and not e.is_stunned:
-                        val *= 1.18
+                        if stun_ev_m >= 0.5 and b.calc_hitchance(actor, e, sk) >= 50 and (not e.is_turn_done or "effects.shieldwall" in e.effects or "effects.riposte" in e.effects or "effects.spearwall" in e.effects):
+                            val *= 2.35
+                        else:
+                            val *= 1.18
                     elif sk.id in ("actives.gash", "actives.rf_gouge") and "undead" not in e.flags and e.injury_count == 0 and e.body_armor <= 90:
                         val *= 1.18
                     if use_rollout_22 and e.morale != MORALE_FLEEING:
@@ -705,8 +730,11 @@ class VanillaEngagementMixin:
         best_dest_sc = -9999.0
         pol_p_mv = getattr(self, "p", {})
         no_pp_mv = float(pol_p_mv.get("g73_no_pingpong_and_pet_sw", 0.0))
+        at_m_mv = float(pol_p_mv.get("g75_endgame_anti_turtle", 0.0))
         # Mode 3.0 & 5.0 = undead SW fix only (zero visited_tiles); modes 1,2,4 enable visited-tiles anti-pingpong
         vis_tiles_mv = getattr(actor, "_turn_visited_tiles", ()) if (0.5 <= no_pp_mv < 2.5 or (3.5 <= no_pp_mv < 4.5)) else ()
+        if not vis_tiles_mv and (0.5 <= at_m_mv < 3.5) and (actor.is_summon or actor.is_lich) and getattr(actor, "form_visited_round", -1) == b.round:
+            vis_tiles_mv = getattr(actor, "form_visited_tiles", ())
         no_lat_shuf_mv = (1.5 <= no_pp_mv < 2.5)
         frag_z2_mv = float(pol_p_mv.get("g73_early_fragile_zoc2_guard", 0.0))
         is_early_fragile_mv = (
@@ -719,8 +747,42 @@ class VanillaEngagementMixin:
             and actor.hp_max <= 70
             and "perk.nimble" not in actor.perks
         )
+        wnd_mv = float(pol_p_mv.get("g75_wounded_no_suicide_dive", 0.0))
+        is_crit_wounded_1t_mv = (
+            wnd_mv >= 1.5
+            and not actor.has_shield
+            and "undead" not in actor.flags
+            and not actor.is_summon
+            and not actor.is_lich
+            and actor.ideal_range == 1
+            and actor.body_armor <= 45
+            and (actor.hp_pct <= 0.25 or actor.hp <= 15)
+            and sum(1 for e_w in enemies if e_w.morale != MORALE_FLEEING) >= 2
+            and sum(1 for a_w in b.actors if a_w.alive and a_w.side == actor.side and a_w.uid != actor.uid and a_w.hp_pct >= 0.45) >= 2
+        )
         hg_hold_mv = float(pol_p_mv.get("g73_highground_hold_and_endgame", 0.0))
+        no_drop_mv = float(pol_p_mv.get("g75_no_blind_downhill_drop", 0.0))
         my_lvl_mv = int(b.levels[actor.tile])
+        has_near_melee_approaching = False
+        if no_drop_mv >= 0.5:
+            nd_min_lvl = 1 if (1.5 <= no_drop_mv < 3.5) else 2
+            nd_round_cap = 5 if (1.5 <= no_drop_mv < 3.5) else 6
+            nd_safe_env = True
+            if no_drop_mv >= 2.5 and fl_st_mv is not None:
+                nd_safe_env = (
+                    not fl_st_mv["backline_breach"]
+                    and fl_st_mv["miasma_priests"] == 0
+                    and (fl_st_mv["no_enemy_ranged"] or fl_st_mv["p_proj"] >= fl_st_mv["e_proj"] - 0.5)
+                )
+            if nd_safe_env and b.round <= nd_round_cap and my_lvl_mv >= nd_min_lvl:
+                drop_r = 3 if (1.5 <= no_drop_mv < 3.5) else 4
+                has_near_melee_approaching = any(
+                    e_d.morale != MORALE_FLEEING
+                    and not e_d.is_armed_ranged
+                    and b.tile_dist(actor.tile, e_d.tile) <= drop_r
+                    and (no_drop_mv < 2.5 or b.zoc_count_at(e_d.tile, e_d.side) == 0)
+                    for e_d in enemies
+                )
         endgame_uphill_unlock_mv = (
             hg_hold_mv >= 1.5
             and b.round >= 10
@@ -784,6 +846,19 @@ class VanillaEngagementMixin:
                     ):
                         is_kill_hg = nsw_here >= 1 and pri_sk is not None and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp
                         if not is_kill_hg:
+                            continue
+                    if (
+                        no_drop_mv >= 0.5
+                        and nsw_here == 0
+                        and has_near_melee_approaching
+                        and int(b.levels[t]) < my_lvl_mv
+                        and e.morale != MORALE_FLEEING
+                        and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
+                    ):
+                        continue
+                    if is_crit_wounded_1t_mv and dz >= 1 and e.morale != MORALE_FLEEING:
+                        is_kill_w1 = nsw_here >= 1 and pri_sk is not None and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp
+                        if not is_kill_w1:
                             continue
                     tv = self.query_target_value(b, actor, e, pri_sk, from_tile=t)
                     surr = b.surrounded_count(e, actor, t)
@@ -1100,6 +1175,17 @@ class VanillaEngagementMixin:
             and int(b.levels[chosen_step]) < my_lvl_mv
             and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
         ):
+            return False
+        if (
+            no_drop_mv >= 0.5
+            and has_near_melee_approaching
+            and chosen_step >= 0
+            and int(b.levels[chosen_step]) < my_lvl_mv
+            and best_goal_enemy.morale != MORALE_FLEEING
+            and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
+        ):
+            return False
+        if is_crit_wounded_1t_mv and chosen_step >= 0 and b.zoc_count_at(chosen_step, actor.side) >= 1 and best_goal_enemy.morale != MORALE_FLEEING:
             return False
 
         # Gen 63 (#12A): If 0-swing approach stops on an unacted Reach-2 Polearm's `dist == 2, dz == 0` strike window or loaded Crossbow lane,
