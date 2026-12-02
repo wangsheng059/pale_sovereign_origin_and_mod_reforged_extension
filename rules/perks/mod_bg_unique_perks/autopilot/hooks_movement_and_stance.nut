@@ -807,6 +807,33 @@ local F = A.Frontline;
     };
 });
 
+// Prevent vanilla Spearwall from firing in useless backline/screened positions (e.g. standing in front of Mentor
+// behind an already-engaged frontline while allies fight ahead) or during flat opening retreat / crushing mop-up.
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q) {
+    q.onEvaluate = @(__original) function( _entity ) {
+        if (::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline"))
+        {
+            local ag = this.getAgent();
+            local info = F.assessBattle(_entity, ag);
+            local fl = ag != null ? ag.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
+            local curRound = ::Time.getRound();
+            if (info.IsCrushing || F.isFlatRetreatKiteR1Active(info)
+                || (fl != null && ("FlatRetreatDoneRound" in fl.m) && fl.m.FlatRetreatDoneRound == curRound))
+                return ::Const.AI.Behavior.Score.Zero;
+            if (F.countLocalUnengagedChargers(_entity, info.Enemies, 5) >= 2)
+                return ::Const.AI.Behavior.Score.Zero;
+            local spwPot = F.evaluateSpearwallPotential(_entity, info);
+            if (spwPot.OpenFacingHexes == 0 || spwPot.UnscreenedTotal == 0)
+                return ::Const.AI.Behavior.Score.Zero;
+            if (info.EngagedBrothers >= 1 && spwPot.UnscreenedDist2 == 0)
+                return ::Const.AI.Behavior.Score.Zero;
+            if (spwPot.UnscreenedDist2 == 0 && spwPot.UnscreenedTotal < 2)
+                return ::Const.AI.Behavior.Score.Zero;
+        }
+        return __original(_entity);
+    };
+});
+
 // Let BGP_Frontline handle smart Throwing Net unbagging & targeting when bgpSmartFrontline is enabled so nets are not wasted on trash
 // or unbagged without a valid same-turn target.
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_throw_net", function(q) {

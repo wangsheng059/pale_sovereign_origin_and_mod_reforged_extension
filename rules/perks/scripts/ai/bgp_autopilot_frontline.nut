@@ -669,17 +669,20 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return 885.0;
         }
 
-        // 3a. Early Spearwall opener against approaching non-charger melee enemies (Gen 63 #2: local charger check so far-flank Orc Young never block Spearwall vs Warriors/Berserkers!).
+        // 3a. Early Spearwall opener against approaching unengaged, unscreened non-charger melee enemies.
         if (isShield && !inZoC && !info.IsCrushing && !_entity.getSkills().hasSkill("effects.spearwall") && !_entity.getSkills().hasSkill("effects.shieldwall")
+            && !F.isFlatRetreatKiteR1Active(info) && this.m.FlatRetreatDoneRound != ::Time.getRound()
             && info.EnemyProjectileRanged < 3.0 && ::Time.getRound() <= 3)
         {
             local spw = _entity.getSkills().getSkillByID("actives.spearwall");
             if (spw != null && !spw.isHidden() && spw.isUsable() && spw.isAffordable())
             {
-                local meleeDist23 = F.countNonChargerDangerousMeleeWithin(_entity, info.Enemies, 3);
+                local spwPot = F.evaluateSpearwallPotential(_entity, info);
                 local localChargers = F.countLocalUnengagedChargers(_entity, info.Enemies, 5);
                 local availFat = _entity.getFatigueMax() - _entity.getFatigue();
-                if (meleeDist23 >= 2 && localChargers <= 1 && availFat >= spw.getFatigueCost() + 24)
+                if (spwPot.OpenFacingHexes >= 1 && spwPot.UnscreenedTotal >= 2
+                    && (info.EngagedBrothers == 0 || spwPot.UnscreenedDist2 >= 1)
+                    && localChargers <= 1 && availFat >= spw.getFatigueCost() + 24)
                 {
                     this.m.Mode = "spearwall";
                     this.m.Skill = spw;

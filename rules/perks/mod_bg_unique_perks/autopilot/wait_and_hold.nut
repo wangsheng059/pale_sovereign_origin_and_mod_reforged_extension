@@ -203,9 +203,13 @@ foreach (_k, _v in {
             {
                 local spw = _actor.getSkills().getSkillByID("actives.spearwall");
                 if (spw != null && !spw.isHidden() && spw.isUsable() && spw.isAffordable()
-                    && this.countNonChargerDangerousMeleeWithin(_actor, info.Enemies, 3) >= 2
                     && this.countLocalUnengagedChargers(_actor, info.Enemies, 5) <= 1)
-                    return { Hold = false, Info = info, StrikePlan = null };
+                {
+                    local spwPot = this.evaluateSpearwallPotential(_actor, info);
+                    if (spwPot.OpenFacingHexes >= 1 && spwPot.UnscreenedTotal >= 2
+                        && (info.EngagedBrothers == 0 || spwPot.UnscreenedDist2 >= 1))
+                        return { Hold = false, Info = info, StrikePlan = null };
+                }
             }
             return { Hold = true, Info = info, StrikePlan = null };
         }

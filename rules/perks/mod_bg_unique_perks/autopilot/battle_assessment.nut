@@ -1237,6 +1237,7 @@ foreach (_k, _v in {
         local resInfo = {
             Enemies = enemies,
             Brothers = brothers,
+            AllAllies = allAllies,
             ActiveEnemies = activeEnemies,
             EffAllies = effAllies,
             HasNecroMentor = hasNecroMentor,
@@ -1485,6 +1486,99 @@ foreach (_k, _v in {
                 ++n;
         }
         return n;
+    },
+
+    // Pure O(1) geometric Spearwall trigger potential:
+    // Counts only UNENGAGED non-charger dangerous melee enemies at dist 2..3 that are NOT screened behind
+    // a closer allied frontline unit AND have at least one passable empty adjacent hex facing them.
+    function evaluateSpearwallPotential( _actor, _info )
+    {
+        local origin = _actor.getTile();
+        local myID = _actor.getID();
+        local allies = ("AllAllies" in _info && _info.AllAllies != null) ? _info.AllAllies : _info.Brothers;
+        local openFacingHexes = 0;
+        local unscreenedTotal = 0;
+        local unscreenedDist2 = 0;
+
+        local openNbs = [];
+        for (local dir = 0; dir < 6; ++dir)
+        {
+            if (!origin.hasNextTile(dir)) continue;
+            local nb = origin.getNextTile(dir);
+            if (nb != null && nb.IsEmpty && ::Math.abs(nb.Level - origin.Level) <= 1)
+                openNbs.push(nb);
+        }
+        if (openNbs.len() == 0)
+            return { UnscreenedTotal = 0, UnscreenedDist2 = 0, OpenFacingHexes = 0 };
+
+        local frontAllies = [];
+        foreach (ally in allies)
+        {
+            if (ally == null || !ally.isAlive() || !ally.isPlacedOnMap() || ally.getID() == myID)
+                continue;
+            if (ally.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (this.isRangedRole(ally) || this.isCasterRole(ally))
+                continue;
+            local at = ally.getTile();
+            if (at != null && origin.getDistanceTo(at) <= 4)
+                frontAllies.push(at);
+        }
+
+        local facingUsed = {};
+        foreach (foe in _info.Enemies)
+        {
+            if (!this.isDangerousMeleeEnemy(foe) || foe.getSkills().hasSkill("actives.charge"))
+                continue;
+            local ft = foe.getTile();
+            // Already-engaged enemies in melee ZoC will not walk away into our spearwall.
+            if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0)
+                continue;
+            local d = origin.getDistanceTo(ft);
+            if (d < 2 || d > 3)
+                continue;
+
+            // Skip enemies screened behind a closer allied frontline blocker ahead of us.
+            local screened = false;
+            foreach (at in frontAllies)
+            {
+                if (at.getDistanceTo(ft) < d)
+                {
+                    screened = true;
+                    break;
+                }
+            }
+            if (screened)
+                continue;
+
+            // Require at least one passable empty adjacent hex strictly closer to this approaching enemy.
+            local hasFacing = false;
+            foreach (nb in openNbs)
+            {
+                local nd = nb.getDistanceTo(ft);
+                if (nd < d && (nd > 1 || ::Math.abs(nb.Level - ft.Level) <= 1))
+                {
+                    hasFacing = true;
+                    if (!(nb.ID in facingUsed))
+                    {
+                        facingUsed[nb.ID] <- true;
+                        ++openFacingHexes;
+                    }
+                }
+            }
+            if (!hasFacing)
+                continue;
+
+            ++unscreenedTotal;
+            if (d == 2)
+                ++unscreenedDist2;
+        }
+
+        return {
+            UnscreenedTotal = unscreenedTotal,
+            UnscreenedDist2 = unscreenedDist2,
+            OpenFacingHexes = openFacingHexes
+        };
     },
 
     function countLocalUnengagedChargers( _actor, _enemies, _range )
