@@ -33,8 +33,30 @@
 ::AC_PH_Compat.HooksMod <- ::Hooks.register(::AC_PH_Compat.ID, ::AC_PH_Compat.Version, ::AC_PH_Compat.Name);
 ::AC_PH_Compat.HooksMod.require("mod_AC", "mod_pandoras_hobby");
 
-::AC_PH_Compat.HooksMod.queue([">mod_AC", ">mod_pandoras_hobby", ">mod_reforged", ">mod_druid", ">mod_north_expansion"], function()
+::AC_PH_Compat.HooksMod.queue([">mod_msu", ">mod_AC", ">mod_pandoras_hobby", ">mod_reforged", ">mod_druid", ">mod_north_expansion"], function()
 {
+	// Register pet permanent-injury toggle under Accessories Companions ("配件兄弟 -> 驯兽"), default ON.
+	try
+	{
+		if (("AC" in ::getroottable()) && ::AC != null && ("Mod" in ::AC) && ::AC.Mod != null && ::AC.Mod.ModSettings != null)
+		{
+			local acPage = ::AC.Mod.ModSettings.getPage("General");
+			if (acPage != null)
+			{
+				acPage.addBooleanSetting(
+					"PetTamePermanentInjury",
+					true,
+					"驯服/驱役宠物随机永久伤",
+					"开启时，通过「驯服」获得的野兽或亡灵宠物，以及通过「驱役亡灵」获得的亡灵宠物，均会随机附带 1 处永久伤（商店犬、合成狼、白灵与锁链单位不受影响；亡灵主宰起源可在亡者的营地花费 8 点防腐尸骸移除）。关闭后新收服的宠物不再附带永久伤。"
+				);
+			}
+		}
+	}
+	catch (e)
+	{
+		::logError("mod_ac_ph_compat: 注册宠物永久伤设置失败: " + e);
+	}
+
 	::include("mod_ac_ph_compat/champions");
 	::include("mod_ac_ph_compat/hooks");
 	::include("mod_ac_ph_compat/hooks_more");

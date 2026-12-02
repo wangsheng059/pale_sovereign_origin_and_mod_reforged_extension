@@ -198,6 +198,7 @@ local F = A.Frontline <- {
         this.State = {
             TurnBarTag = barTag,
             Round = -1,
+            FlatRetreatR1Latched = false,
             LastMinDist = 99,
             StallRounds = 0,
             HillBaitRounds = 0,

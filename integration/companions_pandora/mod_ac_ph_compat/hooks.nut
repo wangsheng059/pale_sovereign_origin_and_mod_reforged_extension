@@ -1,4 +1,19 @@
 // ---------- 0. 宠物永久伤辅助（驯服野兽 / 驯服亡灵 / 驱役亡灵共用） ----------
+::AC_PH_Compat.isPetPermanentInjuryEnabled <- function()
+{
+	try
+	{
+		if (("AC" in ::getroottable()) && ::AC != null && ("Mod" in ::AC) && ::AC.Mod != null && ::AC.Mod.ModSettings != null)
+		{
+			local s = ::AC.Mod.ModSettings.getSetting("PetTamePermanentInjury");
+			if (s != null)
+				return s.getValue() == true;
+		}
+	}
+	catch (e) {}
+	return true;
+}
+
 ::AC_PH_Compat.isPermanentInjuryScript <- function( _script )
 {
 	if (_script == null || typeof _script != "string")
@@ -38,6 +53,8 @@
 
 ::AC_PH_Compat.grantRandomPermanentInjury <- function( _item )
 {
+	if (!::AC_PH_Compat.isPetPermanentInjuryEnabled())
+		return null;
 	if (_item == null || !("getType" in _item))
 		return null;
 	local t = null;

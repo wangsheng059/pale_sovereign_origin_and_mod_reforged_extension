@@ -245,6 +245,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             {
                 if (flatPlan.ShootFirst)
                     return ::Const.AI.Behavior.Score.Zero;
+                if (("WaitForRear" in flatPlan) && flatPlan.WaitForRear)
+                {
+                    this.m.Mode = "wait";
+                    return 575.0;
+                }
                 if (flatPlan.Tile != null && flatPlan.Tile.ID != myTile.ID)
                 {
                     this.m.Mode = "flat_retreat_kite";
@@ -1130,6 +1135,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (!inZoC && !isRanged && !isCaster && !_entity.getCurrentProperties().IsRooted
             && _entity.getActionPoints() >= 4
             && !decision.Hold && !F.shouldWoundedRetreat(_entity, info)
+            && this.m.FlatRetreatDoneRound != ::Time.getRound()
+            && !(::Time.getRound() == 1 && F.isFlatRetreatKiteR1Active(info))
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
             && this.m.SafeApproachRound != ::Time.getRound()
@@ -1143,6 +1150,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.TargetTile = apprTile;
                 return 18.0;
             }
+        }
+
+        // 8. Round-1 Phase-1 Caster Wait Fallback (score 40.0, strictly below all spells/unleash/summons ~100-4800 and above ai_idle 1):
+        // When Fog/HoldLine delays R1 flat-retreat until Phase 2 and Mentor has leftover AP with no immediate spell in range,
+        // Wait instead of Idling so Mentor retreats cohesively with the melee line in Phase 2 instead of being stranded ahead!
+        if (isCaster && !inZoC && ::Time.getRound() == 1 && info.EngagedBrothers == 0
+            && canWait && _entity.getActionPoints() >= 4
+            && (info.HeavyFogUnknown || info.HoldLine || info.NoEnemyRanged))
+        {
+            this.m.Mode = "wait";
+            return 40.0;
         }
 
         return ::Const.AI.Behavior.Score.Zero;

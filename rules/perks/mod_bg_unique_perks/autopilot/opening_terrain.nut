@@ -1326,18 +1326,37 @@ foreach (_k, _v in {
     // Gen 70 (P6v3): Flat-ground Round-1 squad-wide 2-tile retreat kite (pure melee confirmed, !HasUndiscovered, no enemy Necromancer).
     function isFlatRetreatKiteR1Active( _info )
     {
+        local state = this.battleState();
         if (!this.FeatureSwitches.G70FlatRetreatKite || _info == null || ::Time.getRound() != 1)
+        {
+            state.FlatRetreatR1Latched = false;
             return false;
+        }
         if (_info.EngagedBrothers > 0 || _info.EnemyMiasmaPriests > 0 || _info.EnemyChargers >= 3)
+        {
+            state.FlatRetreatR1Latched = false;
             return false;
+        }
         if (_info.HeavyFogUnknown || this.hasBacklineBreach(_info) || _info.IsCrushing || _info.ActiveEnemies <= 0)
+        {
+            state.FlatRetreatR1Latched = false;
             return false;
+        }
         if (_info.OpeningPlan != null && _info.OpeningPlan.Mode != "NONE")
+        {
+            state.FlatRetreatR1Latched = false;
             return false;
+        }
         if (!_info.NoEnemyRanged || _info.HasUndiscovered)
+        {
+            state.FlatRetreatR1Latched = false;
             return false;
+        }
         if (_info.Brothers.len() < 3 || _info.FrontlineMinDist <= 2)
+        {
+            state.FlatRetreatR1Latched = false;
             return false;
+        }
 
         local eXSum = 0.0;
         local eCnt = 0;
@@ -1345,33 +1364,38 @@ foreach (_k, _v in {
         {
             if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
             if (foe.getSkills().hasSkill("actives.raise_undead"))
+            {
+                state.FlatRetreatR1Latched = false;
                 return false;
+            }
             eXSum += foe.getTile().SquareCoords.X.tofloat();
             ++eCnt;
         }
         if (eCnt <= 0)
+        {
+            state.FlatRetreatR1Latched = false;
             return false;
+        }
 
-        local bXSum = 0.0;
-        local minBX = 999;
-        local maxBX = -1;
-        foreach (bro in _info.Brothers)
+        // Check map-edge clearance only before latching the R1 retreat, using squad average X so one backliner stepping to X=2
+        // never aborts the rest of the squad mid-round!
+        if (!state.FlatRetreatR1Latched)
         {
-            local bx = bro.getTile().SquareCoords.X;
-            bXSum += bx.tofloat();
-            if (bx < minBX) minBX = bx;
-            if (bx > maxBX) maxBX = bx;
-        }
-        local avgEX = eXSum / eCnt.tofloat();
-        local avgBX = bXSum / _info.Brothers.len().tofloat();
-        local mapW = ::Tactical.getMapSize().X;
-        if (avgEX > avgBX)
-        {
-            if (minBX < 3) return false;
-        }
-        else
-        {
-            if (maxBX > mapW - 4) return false;
+            local bXSum = 0.0;
+            foreach (bro in _info.Brothers)
+                bXSum += bro.getTile().SquareCoords.X.tofloat();
+            local avgEX = eXSum / eCnt.tofloat();
+            local avgBX = bXSum / _info.Brothers.len().tofloat();
+            local mapW = ::Tactical.getMapSize().X;
+            if (avgEX > avgBX)
+            {
+                if (avgBX < 4.0) return false;
+            }
+            else
+            {
+                if (avgBX > mapW - 5.0) return false;
+            }
+            state.FlatRetreatR1Latched = true;
         }
         return true;
     },
@@ -1438,13 +1462,15 @@ foreach (_k, _v in {
                 if (canShootThenRet)
                 {
                     this.addStepNetElapsed(_actor, _t0);
-                    return { ShootFirst = true, Tile = null };
+                    return { ShootFirst = true, WaitForRear = false, Tile = null };
                 }
             }
         }
 
-        // 2. Retreat step AP/Fatigue budget (Mentor strictly reserves Unleash + Free Summon AP)
-        local maxMoveAP = ::Math.min(4, ap);
+        // 2. Retreat step AP/Fatigue budget:
+        //    - Melee non-caster/non-ranged allow up to 6 AP for 2 tiles so 3-AP tundra/snow/brush never strands individual brothers!
+        //    - Mentor strictly reserves Unleash + Free Summon AP.
+        local maxMoveAP = (isRanged || isCaster) ? ::Math.min(4, ap) : ::Math.min(6, ap);
         local maxSteps = 2;
         if (isCaster)
         {
@@ -1469,7 +1495,7 @@ foreach (_k, _v in {
             }
             local hasFreeSum = totalFree > 0;
             local reqCastAP = (needUnl ? 3 : 0) + (hasFreeSum ? 4 : 0);
-            maxMoveAP = ::Math.min(4, ap - reqCastAP);
+            maxMoveAP = ::Math.min(6, ap - reqCastAP);
             maxSteps = maxMoveAP >= 4 ? 2 : 1;
             local fatRes = hasFreeSum ? 22 : 10;
             availFat = ::Math.max(0, availFat - fatRes);
@@ -1482,6 +1508,30 @@ foreach (_k, _v in {
         }
 
         local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        // Never allow melee frontliners to retreat strictly BEHIND an already-turn-done Caster/Ranged VIP (leaving them exposed in front!).
+        // Also detect whether an unacted rear ally is temporarily blocking our retreat path.
+        local maxDoneVipAvg = 999.0;
+        local unactedRearBlocking = false;
+        if (!isCaster && !isRanged)
+        {
+            foreach (bro in _info.Brothers)
+            {
+                if (bro.getID() == _actor.getID()) continue;
+                local bt = bro.getTile();
+                if ((this.isCasterRole(bro) || this.isRangedRole(bro)) && bro.isTurnDone())
+                {
+                    local vm = this.enemyDistMetricsAt(bt, _info.Enemies);
+                    if (vm.Avg < maxDoneVipAvg) maxDoneVipAvg = vm.Avg;
+                }
+                if (!bro.isTurnDone() && myTile.getDistanceTo(bt) <= 2)
+                {
+                    local bm = this.enemyDistMetricsAt(bt, _info.Enemies);
+                    if (bm.Avg > curMetrics.Avg + 0.35)
+                        unactedRearBlocking = true;
+                }
+            }
+        }
+
         local mapW = ::Tactical.getMapSize().X;
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
@@ -1501,7 +1551,10 @@ foreach (_k, _v in {
 
             local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
             local gainD = dm.Avg - curMetrics.Avg;
-            if (gainD < (maxSteps == 1 ? 0.65 : 0.85) || dm.Min < curMetrics.Min)
+            local minGain = (estSteps == 1) ? 0.55 : 0.85;
+            if (gainD < minGain || dm.Min < curMetrics.Min)
+                continue;
+            if (!isCaster && !isRanged && maxDoneVipAvg < 900.0 && dm.Avg > maxDoneVipAvg + 0.35)
                 continue;
 
             if (isCaster)
@@ -1529,7 +1582,9 @@ foreach (_k, _v in {
                         ++adjAl;
                 }
             }
-            local estAP = estSteps * 2 + ::Math.max(0, dest.Level - myTile.Level);
+            local destStepAP = this.stepMoveCostO1(_actor, myTile, dest).AP;
+            local estAP = (estSteps == 1) ? destStepAP : (destStepAP * estSteps);
+            if (estAP > maxMoveAP + 1) continue;
             local sc = gainD * 18.0
                 + (dest.Level - myTile.Level) * 16.0
                 + ::Math.min(2, adjAl) * 4.0
@@ -1542,7 +1597,7 @@ foreach (_k, _v in {
         if (scoredCands.len() > 0)
         {
             scoredCands.sort(@(a, b) b.Score <=> a.Score);
-            local lim = ::Math.min(3, scoredCands.len());
+            local lim = ::Math.min(8, scoredCands.len());
             for (local ci = 0; ci < lim; ++ci)
             {
                 local candT = scoredCands[ci].Tile;
@@ -1556,7 +1611,11 @@ foreach (_k, _v in {
             }
         }
         this.addStepNetElapsed(_actor, _t0);
-        return bestTile != null ? { ShootFirst = false, Tile = bestTile } : null;
+        if (bestTile != null)
+            return { ShootFirst = false, WaitForRear = false, Tile = bestTile };
+        if (unactedRearBlocking && ::Tactical.TurnSequenceBar.canEntityWait(_actor))
+            return { ShootFirst = false, WaitForRear = true, Tile = null };
+        return null;
     },
 
     // Proactive terrain repositioning when holding/waiting (climb high ground within 1-2 tiles, leave Swamp/bad terrain,

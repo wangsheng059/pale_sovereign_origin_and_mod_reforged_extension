@@ -390,11 +390,15 @@ foreach (_k, _v in {
         if (fl != null && (("CohesiveMovedRound" in fl.m) && fl.m.CohesiveMovedRound == curRound
             || ("UphillBaitRound" in fl.m) && fl.m.UphillBaitRound == curRound
             || ("OpeningMovedRound" in fl.m) && fl.m.OpeningMovedRound == curRound
+            || ("FlatRetreatDoneRound" in fl.m) && fl.m.FlatRetreatDoneRound == curRound
             || ("PolearmMovedRound" in fl.m) && fl.m.PolearmMovedRound == curRound
             || (curRound <= 2 && ("TerrainMovedRound" in fl.m) && fl.m.TerrainMovedRound == curRound)))
             return true;
         local decision = this.shouldActorHold(_actor, _agent);
         if (decision.Hold)
+            return true;
+        // Suppress EngageMelee across the entire squad while R1 flat-ground retreat kite is active so no brother charges forward.
+        if (curRound == 1 && this.isFlatRetreatKiteR1Active(decision.Info))
             return true;
         // Gen 43: During Round 1 Phase 1 ranged-bait wait, suppress vanilla EngageMelee sprints so unshielded melee wait
         // and shieldbearers take a controlled ~2-tile step then wait before charging together in Phase 2.

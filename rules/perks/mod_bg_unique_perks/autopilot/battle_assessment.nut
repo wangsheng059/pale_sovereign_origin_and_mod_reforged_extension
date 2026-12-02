@@ -751,7 +751,8 @@ foreach (_k, _v in {
                 IsCaster = vp.IsCaster,
                 IdealRange = ::Math.max(1, ve.getIdealRange()),
                 APMax = ve.getActionPointsMax(),
-                MeleeThreat = vp.MeleeThreat
+                MeleeThreat = vp.MeleeThreat,
+                CombatPower = vp.CombatPower
             };
         }
 
@@ -815,6 +816,7 @@ foreach (_k, _v in {
         local fogDisc = ::Math.max(0, discAlive - visEnemies.len());
         return {
             Enemies = visEnemies,
+            VisSet = visSet,
             DiscoveredAlive = discAlive,
             FogDiscovered = fogDisc,
             HasUndiscovered = hasUndisc,
@@ -1104,7 +1106,18 @@ foreach (_k, _v in {
             else if (em == ::Const.MoraleState.Breaking) ++eBrk;
             enemyPower += this.getUnitDynamicProfile(foe).CombatPower;
         }
-        local enemyCollapseRatio = (eWav * 0.55 + eBrk * 1.0 + eFlee * 0.85) / ::Math.max(1, enemies.len()).tofloat();
+        // Include publicly known alive enemies that temporarily slipped into Fog of War (e.g. after our squad retreats 2 hexes)
+        // so stepping back never artificially deflates enemyPower and triggers false regime flips mid-battle.
+        foreach (oid, rec in pub.ObsEnemies)
+        {
+            if (oid in pub.VisSet) continue;
+            local age = round - rec.LastSeenRound;
+            local decay = (age <= 2) ? 1.0 : 0.80;
+            local recPow = ("CombatPower" in rec) ? rec.CombatPower : 0.65;
+            enemyPower += recPow * decay;
+        }
+        local knownActiveEnemies = activeEnemies + pub.FogDiscovered;
+        local enemyCollapseRatio = (eWav * 0.55 + eBrk * 1.0 + eFlee * 0.85) / ::Math.max(1, enemies.len() + pub.FogDiscovered).tofloat();
 
         local allyPower = 0.0;
         local effAllies = 0.0;
@@ -1146,7 +1159,25 @@ foreach (_k, _v in {
             }
         }
         if (round <= 2 && hasNecroMentor && summonCount < 4)
-            allyPower += (4 - summonCount) * 0.45;
+        {
+            // Count only actual remaining free summon charges on Mentor (never inflate early-game Mentor without free summons!).
+            local freeSumRem = 0;
+            foreach (bro in brothers)
+            {
+                if (!this.isCasterRole(bro)) continue;
+                foreach (sid in ["actives.pale_summon_skeleton", "actives.pale_summon_zombie"])
+                {
+                    local sSk = bro.getSkills().getSkillByID(sid);
+                    if (sSk != null && !sSk.isHidden())
+                    {
+                        try { freeSumRem += ::Math.max(0, sSk.getFreeUses() - sSk.m.FreeUsed); } catch (eFS) {}
+                    }
+                }
+            }
+            local bonusSum = ::Math.min(4 - summonCount, freeSumRem);
+            if (bonusSum > 0)
+                allyPower += bonusSum * 0.45;
+        }
 
         local nBros = ::Math.max(1, brothers.len()).tofloat();
         local allyFragileMorale = (pWav * 0.60 + pBrk * 1.10 + pFlee * 1.20) / nBros;
@@ -1166,20 +1197,23 @@ foreach (_k, _v in {
         );
         local isPressure = !isRetreating && (
             pressureIndex >= 1.28
-            || (activeEnemies >= 7 && activeEnemies >= effAllies * 1.45 && pressureIndex >= 1.08)
+            || (knownActiveEnemies >= 7 && knownActiveEnemies >= effAllies * 1.45 && pressureIndex >= 1.08)
             || (allyFragileMorale >= 0.42 && (pBrk + pFlee) >= 2 && enemyCollapseRatio < 0.35)
         );
-        local isCrushing = !isPressure && !fogConcealed && !((pBrk + pFlee) >= 2 && activeEnemies >= 3) && (
+        // Opening-discipline cutoff: do not trigger IsCrushing blitz during Rounds 1-3 (unless enemy is already routing)
+        // so opening HoldLine / flat-retreat / formation cohesion can never be split mid-round by a premature Crushing flip!
+        local allowCrushing = isRetreating || (round >= 4);
+        local isCrushing = allowCrushing && !isPressure && !fogConcealed && !((pBrk + pFlee) >= 2 && knownActiveEnemies >= 3) && (
             isRetreating
             || pressureIndex <= 0.56
             || (enemyCollapseRatio >= 0.55 && pressureIndex <= 0.78 && allyFragileMorale < 0.25)
-            || (activeEnemies <= 4 && pressureIndex <= 0.70 && effAllies >= activeEnemies * 1.60)
-            || (activeEnemies <= 3 && effAllies >= activeEnemies * 1.85)
+            || (knownActiveEnemies <= 4 && pressureIndex <= 0.70 && effAllies >= knownActiveEnemies * 1.60)
+            || (knownActiveEnemies <= 3 && effAllies >= knownActiveEnemies * 1.85)
         );
         local isFavorable = !isPressure && !isCrushing && !fogConcealed && !(allyFragileMorale >= 0.38 && enemyCollapseRatio < 0.30) && (
             pressureIndex <= 0.86
             || (enemyCollapseRatio >= 0.40 && pressureIndex <= 0.98)
-            || (activeEnemies <= 5 && effAllies >= activeEnemies + 2.2 && pressureIndex <= 0.96)
+            || (knownActiveEnemies <= 5 && effAllies >= knownActiveEnemies + 2.2 && pressureIndex <= 0.96)
         );
         local regime = isPressure ? "PRESSURE" : (isCrushing ? "CRUSHING" : (isFavorable ? "FAVORABLE" : "EVEN"));
         if (isCrushing)

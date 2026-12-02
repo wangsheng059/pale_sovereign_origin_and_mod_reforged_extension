@@ -104,10 +104,27 @@
 	try { _item.updateCompanion(); } catch (e) {}
 }
 
+::BGP.NecroPet.isPermanentInjuryEnabled <- function()
+{
+	if ("AC_PH_Compat" in ::getroottable() && "isPetPermanentInjuryEnabled" in ::AC_PH_Compat)
+		return ::AC_PH_Compat.isPetPermanentInjuryEnabled();
+	try
+	{
+		if (("AC" in ::getroottable()) && ::AC != null && ("Mod" in ::AC) && ::AC.Mod != null && ::AC.Mod.ModSettings != null)
+		{
+			local s = ::AC.Mod.ModSettings.getSetting("PetTamePermanentInjury");
+			if (s != null)
+				return s.getValue() == true;
+		}
+	}
+	catch (e) {}
+	return true;
+}
+
 // Idempotently roll 1 random permanent injury onto newly tamed or necro-bound undead pets.
 ::BGP.NecroPet.grantRandomPermanentInjury <- function( _item )
 {
-	if (_item == null)
+	if (_item == null || !::BGP.NecroPet.isPermanentInjuryEnabled())
 		return null;
 	if ("AC_PH_Compat" in ::getroottable() && "grantRandomPermanentInjury" in ::AC_PH_Compat)
 		return ::AC_PH_Compat.grantRandomPermanentInjury(_item);

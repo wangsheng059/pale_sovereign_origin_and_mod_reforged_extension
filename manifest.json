@@ -1630,6 +1630,7 @@
     "patches/black_pyramid/elem_store_fail_closed.json",
     "patches/black_pyramid/migrate_en_named_weapons.json",
     "patches/black_pyramid/migrate_en_named_gear.json",
+    "patches/black_pyramid/remove_day200_and_stack_gates.json",
     "patches/swordmaster/remove_broken_summons_from_spellbook.json",
     "patches/swordmaster/fix_sumfiend_spawn_entity.json",
     "patches/swordmaster/fix_sumskel_spawn_entity.json",

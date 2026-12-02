@@ -284,9 +284,173 @@ S.addPage("x_strip", "拆解重组", "reserve_workshop", @(_event, _screen) S.st
 S.addPage("x_strip_pick", "拆解重组", "reserve_workshop", @(_event, _screen) S.stripPickPanel(_event, _screen), "@x_strip");
 S.addPage("x_slaughter", "宰杀俘虏", "reserve_workshop", @(_event, _screen) S.slaughterPanel(_event, _screen), "@x_reserve");
 
+// ---------------- 宠物祛伤：花费 8 点防腐尸骸移除野兽/亡灵宠物永久伤 ----------------
+S.PetInjuryCureCost <- 8;
+S.PickPetEntry <- null;
+
+S.isPetPermanentInjuryScript <- function( _q )
+{
+    return typeof _q == "string" && _q.find("scripts/skills/injury_permanent/") == 0;
+};
+
+S.petPermanentInjuries <- function( _item )
+{
+    local out = [];
+    if (_item == null || !("m" in _item) || !("Quirks" in _item.m) || _item.m.Quirks == null)
+        return out;
+    local t = null;
+    try { if ("getType" in _item) t = _item.getType(); } catch (e) { t = null; }
+    if (t == null)
+        return out;
+    try
+    {
+        if (("Companions" in ::Const) && ("TypeList" in ::Const.Companions) && ("TomeReanimation" in ::Const.Companions.TypeList)
+            && t == ::Const.Companions.TypeList.TomeReanimation)
+            return out;
+    }
+    catch (e) {}
+    foreach (q in _item.m.Quirks)
+    {
+        if (!this.isPetPermanentInjuryScript(q))
+            continue;
+        local name = q;
+        try
+        {
+            local inst = ::new(q);
+            if ("getName" in inst)
+                name = inst.getName();
+            else if ("Name" in inst.m)
+                name = inst.m.Name;
+        }
+        catch (e) {}
+        out.push({ Script = q, Name = name });
+    }
+    return out;
+};
+
+S.injuredCompanionPets <- function()
+{
+    local out = [];
+    local seen = [];
+    foreach (bro in ::World.getPlayerRoster().getAll())
+    {
+        if (bro == null || ::MSU.isNull(bro) || !bro.isAlive())
+            continue;
+        local items = bro.getItems();
+        if (items == null)
+            continue;
+        local acc = items.getItemAtSlot(::Const.ItemSlot.Accessory);
+        if (acc != null && seen.find(acc) == null)
+        {
+            local injs = this.petPermanentInjuries(acc);
+            if (injs.len() > 0)
+            {
+                seen.push(acc);
+                out.push({ Item = acc, Location = bro.getName() + " 饰品栏", Injuries = injs });
+            }
+        }
+        foreach (bi in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+        {
+            if (bi == null || seen.find(bi) != null)
+                continue;
+            local injs = this.petPermanentInjuries(bi);
+            if (injs.len() > 0)
+            {
+                seen.push(bi);
+                out.push({ Item = bi, Location = bro.getName() + " 背包", Injuries = injs });
+            }
+        }
+    }
+    foreach (it in ::World.Assets.getStash().getItems())
+    {
+        if (it == null || seen.find(it) != null)
+            continue;
+        local injs = this.petPermanentInjuries(it);
+        if (injs.len() > 0)
+        {
+            seen.push(it);
+            out.push({ Item = it, Location = "仓库", Injuries = injs });
+        }
+    }
+    return out;
+};
+
+S.applyPetInjuryCure <- function( _item, _script, _injName )
+{
+    if (_item == null || !("m" in _item) || !("Quirks" in _item.m) || _item.m.Quirks == null)
+        return "这只宠物已经不在原处了。";
+    local idx = _item.m.Quirks.find(_script);
+    if (idx == null)
+        return _item.m.Name + " 身上已经没有【" + _injName + "】了。";
+    if (!this.changeReserve(-this.PetInjuryCureCost))
+        return "防腐尸骸不足（需要 " + this.PetInjuryCureCost + " 点，库存 " + this.get("Reserve") + " 点）。";
+    _item.m.Quirks.remove(idx);
+    try { _item.updateCompanion(); } catch (e) {}
+    ::World.State.updateTopbarAssets();
+    return "防腐师掀开兽笼与棺盖，把熬稠的骨髓膏与粗盐筋线一点点缝进旧伤深处。黑气散尽后，残缺的部位重新生合，再不见往日的暗伤。\n\n（"
+        + _item.m.Name + " 永久移除【" + _injName + "】。消耗 " + this.PetInjuryCureCost + " 点防腐尸骸，剩余 " + this.get("Reserve") + " 点）";
+};
+
+S.petCurePanel <- function( _event, _screen )
+{
+    local pets = this.injuredCompanionPets();
+    _screen.Text = "无论是野兽还是亡灵宠物，驯服或驱役时留下的永久暗伤都能靠精炼的尸骸骨髓修补。防腐师已把骨锯、粗盐与缝合针摊在油布上。\n\n"
+        + "（选一只带有永久伤的野兽或亡灵宠物，消耗 " + this.PetInjuryCureCost + " 点防腐尸骸永久移除 1 处永久伤；装备在饰品栏、背包或存放在仓库中的宠物均可处理。" + this.resourceLine() + "）";
+    if (pets.len() == 0)
+    {
+        _screen.Text += "\n\n目前没有带永久伤的野兽或亡灵宠物。";
+        return;
+    }
+    if (this.get("Reserve") < this.PetInjuryCureCost)
+    {
+        _screen.Text += "\n\n防腐尸骸不足（需要 " + this.PetInjuryCureCost + " 点，库存 " + this.get("Reserve") + " 点）。";
+        return;
+    }
+    this.pagedUnits(_screen, pets, this.EmbalmPage,
+        function( entry )
+        {
+            local names = "";
+            foreach (i, inj in entry.Injuries)
+                names += (i == 0 ? "" : "、") + inj.Name;
+            return entry.Item.m.Name + "（" + entry.Location + "，永久伤：" + names + "）";
+        },
+        function( entry )
+        {
+            if (entry.Injuries.len() == 1)
+                return S.applyPetInjuryCure(entry.Item, entry.Injuries[0].Script, entry.Injuries[0].Name);
+            S.PickPetEntry = entry;
+            return "@x_pet_cure_pick";
+        });
+};
+
+S.petCurePickPanel <- function( _event, _screen )
+{
+    local entry = this.PickPetEntry;
+    local injs = entry != null ? this.petPermanentInjuries(entry.Item) : [];
+    if (entry == null || injs.len() == 0)
+    {
+        _screen.Text = "这只宠物已经没有需要处理的永久伤了。";
+        return;
+    }
+    _screen.Text = "要为 " + entry.Item.m.Name + "（" + entry.Location + "）移除哪一处永久伤？\n\n（消耗 " + this.PetInjuryCureCost + " 点防腐尸骸，" + this.resourceLine() + "）";
+    foreach (inj in injs)
+    {
+        (function( _item, _script, _name )
+        {
+            S.option(_screen, "移除【" + _name + "】· " + S.PetInjuryCureCost + " 点防腐尸骸", @() S.applyPetInjuryCure(_item, _script, _name));
+        })(entry.Item, inj.Script, inj.Name);
+    }
+};
+
+S.addPage("x_pet_cure", "宠物祛伤", "reserve_workshop", @(_event, _screen) S.petCurePanel(_event, _screen));
+S.addPage("x_pet_cure_pick", "宠物祛伤", "reserve_workshop", @(_event, _screen) S.petCurePickPanel(_event, _screen), "@x_pet_cure");
+
 local campPanelReserve = S.campPanel;
 S.campPanel = function( _event, _screen )
 {
+    local injuredPets = this.injuredCompanionPets();
+    if (injuredPets.len() > 0)
+        this.option(_screen, "宠物祛伤 · " + this.PetInjuryCureCost + " 点防腐尸骸移除宠物永久伤（" + injuredPets.len() + "）", function() { S.EmbalmPage = 0; return "@x_pet_cure"; });
     if (this.oath() != this.Oath.None)
         this.option(_screen, "尸骸工坊 · 急修、拆解、骨髓膏、拆骨充备、加固尸车、宰杀俘虏", @() "@x_reserve");
     return campPanelReserve.call(this, _event, _screen);
