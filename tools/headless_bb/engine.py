@@ -502,6 +502,7 @@ class ActorState:
     tiles_moved_this_turn: int = 0
     spear_mastery_spent: bool = False
     berserk_spent_this_turn: bool = False
+    quick_hands_spent: bool = False
     opportunist_primed: bool = False
     opportunist_turns: int = 2
     opportunist_left: int = 2
@@ -1825,6 +1826,199 @@ class HeadlessBattle:
             cloned_actors.append(c)
         b.actors = cloned_actors
         b.mark_pos_dirty()
+        return b
+
+    def clone_for_public_search(
+        self,
+        rng_seed: int,
+        ai_rng_seed: Optional[int] = None,
+        sample_fog_belief: bool = False,
+    ) -> "HeadlessBattle":
+        """Clone strictly the publicly visible battle state for zero-FoW-leakage search rollouts.
+
+        Must be called inside `public_decision_mask()` (or when hidden foes are already masked):
+        permanently strips every private field of masked hidden enemies and opponent-side fog tables
+        so hidden enemy coordinates/stats/counts can never influence candidate evaluation (FoW 4/4 PASS).
+        When `sample_fog_belief=True` and `pub_has_undisc[p_side]` is True (R1-R4 fog), samples a
+        strictly-public belief reinforcement wave cloned ONLY from currently visible enemies onto
+        unoccupied dark fog tiles so rollouts never hallucinate an empty battlefield under fog.
+        """
+        b = self.clone_for_rollout(rng_seed=rng_seed, ai_rng_seed=ai_rng_seed)
+        p_side = getattr(self, "_active_persp_side", 0)
+        opp_side = 1 - p_side
+        had_undisc_public = bool(self.pub_has_undisc.get(p_side, False))
+        disc_pub = self.discovered_uids.get(p_side, set())
+        masked_uids: Set[int] = set()
+        if self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0 and self._fog_masked_records:
+            masked_uids = {rec[0].uid for rec in self._fog_masked_records}
+        # Strip BOTH currently masked hidden enemies AND any dead enemy that was never publicly discovered
+        strip_uids = set(masked_uids)
+        for a in b.actors:
+            if a.side != 0 and not a.alive and a.uid not in disc_pub:
+                strip_uids.add(a.uid)
+        if strip_uids:
+            for uid in strip_uids:
+                a = b.actors[uid]
+                if 0 <= a.tile < b.n_tiles and b.occ_actor[a.tile] == uid:
+                    b.occ_actor[a.tile] = -1
+                b.actor_has_zoc[uid] = 0
+                a.alive = False
+                a.is_non_combatant = True
+                a.hp = 0
+                a.hp_max = 0
+                a.body = None
+                a.head = None
+                a.main = None
+                a.off = None
+                a.ammo = None
+                a.acc = None
+                a.bag.clear()
+                a.cls = ""
+                a.tile = -1
+                a.is_turn_done = True
+                a.flags.clear()
+                a.perks.clear()
+                a.effects.clear()
+                a.skills.clear()
+            b.turn_queue = [uid for uid in b.turn_queue if uid not in strip_uids and b.actors[uid].alive]
+
+        # Strictly-public Belief-State Fog Sampling (uses ZERO private hidden-enemy data -> 100% FoW 4/4 invariant)
+        if sample_fog_belief and had_undisc_public and b.round <= 4:
+            vis_e = [a for a in b.actors if a.alive and not a.is_non_combatant and a.side != 0]
+            my_alive = [a for a in b.actors if a.alive and not a.is_non_combatant and a.side == 0]
+            if vis_e and my_alive:
+                my_core = sum(1 for a in my_alive if not a.is_summon)
+                is_zombie_front = any("zombie" in u.cls.lower() for u in vis_e) and not any(u.cls == "necromancer" for u in vis_e)
+                target_tot = int(round(my_core * (2.1 if is_zombie_front else 1.75)))
+                n_belief = max(4 if is_zombie_front else 3, min(9, target_tot - len(vis_e)))
+                if n_belief > 0:
+                    # Pick unoccupied tiles outside Side-0 vision near the visible enemy rear
+                    e_cx = sum(int(b.pos_x[e.tile]) for e in vis_e) / float(len(vis_e))
+                    e_cy = sum(int(b.pos_y[e.tile]) for e in vis_e) / float(len(vis_e))
+                    m_cx = sum(int(b.pos_x[m.tile]) for m in my_alive) / float(len(my_alive))
+                    m_cy = sum(int(b.pos_y[m.tile]) for m in my_alive) / float(len(my_alive))
+                    vx, vy = e_cx - m_cx, e_cy - m_cy
+                    cand_fog_tiles: List[Tuple[float, int]] = []
+                    for t in range(b.n_tiles):
+                        if b.occ_actor[t] >= 0 or b.static_blocked[t] != 0:
+                            continue
+                        if any(b.tile_dist(t, m.tile) <= max(1, m.vision) + max(0, int(b.levels[m.tile]) - int(b.levels[t])) for m in my_alive):
+                            continue
+                        tx, ty = float(b.pos_x[t]), float(b.pos_y[t])
+                        proj = (tx - e_cx) * vx + (ty - e_cy) * vy
+                        d_ec = math.hypot(tx - e_cx, ty - e_cy)
+                        if d_ec <= 11.0:
+                            cand_fog_tiles.append((d_ec - (0.50 if proj >= 0 else -0.50), t))
+                    if cand_fog_tiles:
+                        cand_fog_tiles.sort(key=lambda x: x[0])
+                        top_pool = [t for _, t in cand_fog_tiles[: max(n_belief * 3, 20)]]
+                        b_rng = random.Random((int(rng_seed) ^ 0x4B1D9F) & 0x7FFFFFFF)
+                        b_rng.shuffle(top_pool)
+                        chosen_ts = top_pool[:n_belief]
+                        # Public faction-archetype rear-guard belief prior (reads ONLY `vis_e`, ZERO private fog data!)
+                        vis_sorted = sorted(
+                            vis_e,
+                            key=lambda u: (u.hp_max + u.body_armor_max + u.head_armor_max, u.msk + u.rsk, u.uid),
+                            reverse=True,
+                        )
+                        elite_pool = vis_sorted[: max(1, (len(vis_sorted) + 1) // 2)]
+                        is_zombie_front = any("zombie" in u.cls.lower() for u in vis_e) and not any(u.cls == "necromancer" for u in vis_e)
+                        for b_idx, ft in enumerate(chosen_ts):
+                            proto = elite_pool[b_rng.randrange(len(elite_pool))]
+                            nf = copy.copy(proto)
+                            nf.uid = len(b.actors)
+                            nf.tile = ft
+                            nf.flags = set(proto.flags)
+                            nf.perks = set(proto.perks)
+                            nf.effects = set(proto.effects)
+                            nf.bleed_stacks = []
+                            nf.vanquisher_tiles = set()
+                            nf.hit_enemies_reach = set()
+                            nf.form_visited_tiles = set()
+                            nf.exploit_opponents = set()
+                            nf.pattern_recog = {}
+                            nf.formidable_unregistered = set()
+                            nf.sweeping_strikes_targets = set()
+                            nf.injuries = set()
+                            nf.skills = {sk_k: copy.copy(sk_v) for sk_k, sk_v in proto.skills.items()}
+                            nf.main = copy.copy(proto.main) if proto.main is not None else None
+                            nf.off = copy.copy(proto.off) if proto.off is not None else None
+                            nf.body = copy.copy(proto.body) if proto.body is not None else None
+                            nf.head = copy.copy(proto.head) if proto.head is not None else None
+                            nf.ammo = copy.copy(proto.ammo) if proto.ammo is not None else None
+                            nf.acc = copy.copy(proto.acc) if proto.acc is not None else None
+                            nf.bag = [copy.copy(bi) for bi in proto.bag]
+                            if is_zombie_front and b_idx == 0:
+                                # Public undead-camp prior: rear fog likely holds a Necromancer raiser
+                                nf.cls = "necromancer"
+                                nf.hp_max = 95
+                                nf.hp = 95
+                                nf.mdef = 15
+                                nf.rdef = 15
+                                nf.ap_max = 9
+                                nf.skills["actives.raise_undead"] = SkillState(
+                                    "actives.raise_undead", "raise_undead", 5, 10, 1, 9, 4,
+                                    False, False, False, False, False, 0.0, 0, 0, False, False, False, False, 0, False
+                                )
+                            elif is_zombie_front and b_idx <= 5:
+                                # Public undead-camp prior: 2H Fallen Hero heavy guards behind front zombies
+                                nf.cls = "rf_zombie_hero"
+                                nf.hp_max = 185
+                                nf.hp = 185
+                                nf.msk = max(nf.msk, 75)
+                                nf.mdef = max(nf.mdef, 12)
+                                nf.dmg_min = 75
+                                nf.dmg_max = 100
+                                nf.perks.add("perk.battle_forged")
+                                nf.perks.add("perk.rf_sweeping_strikes")
+                                nf.off = None
+                                nf.main = ItemState.from_dict({
+                                    "id": "weapon.greataxe_prior", "script": "weapons/greataxe",
+                                    "isMelee": True, "is2H": True, "rMin": 1, "rMax": 1,
+                                    "dmgMin": 75, "dmgMax": 100, "armMult": 1.45, "dirMult": 0.45,
+                                    "wepTypes": ["Axe"],
+                                })
+                                b._rebuild_weapon_skills(nf)
+                                if nf.body is None:
+                                    nf.body = ItemState.from_dict({"id": "armor.fallen_hero_prior", "cond": 240, "condMax": 240})
+                                else:
+                                    nf.body.cond_max = max(nf.body.cond_max, 240)
+                                    nf.body.cond = nf.body.cond_max
+                                if nf.head is None:
+                                    nf.head = ItemState.from_dict({"id": "helmet.fallen_hero_prior", "cond": 220, "condMax": 220})
+                                else:
+                                    nf.head.cond_max = max(nf.head.cond_max, 220)
+                                    nf.head.cond = nf.head.cond_max
+                            else:
+                                # General rear-guard elite prior (+30% HP/armor/skill on fog beliefs)
+                                nf.hp_max = max(nf.hp_max, int(round(nf.hp_max * 1.30)))
+                                nf.hp = nf.hp_max
+                                nf.msk = nf.msk + 10
+                                nf.mdef = nf.mdef + 6
+                                if nf.body is not None and nf.body.cond_max > 0:
+                                    nf.body.cond_max = int(round(nf.body.cond_max * 1.30))
+                                    nf.body.cond = nf.body.cond_max
+                                if nf.head is not None and nf.head.cond_max > 0:
+                                    nf.head.cond_max = int(round(nf.head.cond_max * 1.30))
+                                    nf.head.cond = nf.head.cond_max
+                            nf.fat = 0
+                            nf.is_turn_done = False
+                            nf.wait_spent = False
+                            b.actors.append(nf)
+                            b.actor_side = np.append(b.actor_side, np.int8(nf.side))
+                            b.actor_has_zoc = np.append(b.actor_has_zoc, np.int8(1 if nf.has_zoc() else 0))
+                            b.occ_actor[ft] = nf.uid
+                            b.turn_queue.append(nf.uid)
+                        b.init_actor_count = len(b.actors)
+
+        # Clear opponent-side private fog tables so hidden enemy observations never leak into rollouts
+        b.discovered_uids[opp_side] = set()
+        b.obs_enemies[opp_side] = {}
+        b.pub_disc_alive[opp_side] = 0
+        b.pub_has_undisc[opp_side] = False
+        b.mark_pos_dirty()
+        b.refresh_auras(force=True)
+        b.refresh_public_observations(force=True)
         return b
 
     def refresh_auras(self, force: bool = False):
@@ -5174,13 +5368,22 @@ class HeadlessBattle:
         if bag_idx < 0 or bag_idx >= len(actor.bag):
             return False
         new_it = actor.bag[bag_idx]
+        old_main = actor.main
         has_qh = ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks)
         need_drop_off = new_it.is_2h and actor.off is not None
-        swap_ap = 0 if (has_qh and not new_it.is_shield and not need_drop_off) else 4
+        # Reforged 0.9.3 `perk_quick_hands.nut`: 1 free swap per turn (`IsSpent`), never Shields, never 2H melee <-> 2H melee
+        is_both_2h_melee = (
+            old_main is not None
+            and old_main.is_melee
+            and old_main.is_2h
+            and new_it.is_melee
+            and new_it.is_2h
+        )
+        free_qh = has_qh and not actor.quick_hands_spent and not new_it.is_shield and not need_drop_off and not is_both_2h_melee
+        swap_ap = 0 if free_qh else 4
         if actor.ap < swap_ap:
             return False
 
-        old_main = actor.main
         actor.bag.pop(bag_idx)
         if new_it.is_shield or new_it.is_tool:
             if actor.off is not None:
@@ -5198,6 +5401,8 @@ class HeadlessBattle:
             actor.main = new_it
 
         actor.ap -= swap_ap
+        if free_qh:
+            actor.quick_hands_spent = True
         actor.hit_enemies_reach.clear()
         self._rebuild_weapon_skills(actor)
         self.update_zoc_flag(actor)
@@ -5253,7 +5458,13 @@ class HeadlessBattle:
                 if "Dagger" in w.wep_types:
                     actor.skills["actives.puncture"] = SkillState("actives.puncture", "puncture", 4, 20, 1, 1, 1, True, False, False, True, True, 1.0, -15, 0, True, True, True, False, 0, False)
                 if "Cleaver" in w.wep_types:
-                    actor.skills["actives.decapitate"] = SkillState("actives.decapitate", "decapitate", ap_atk, 20, 1, 1, 1, True, False, False, True, True, d_pen, 0, 0, True, True, True, False, 0, False)
+                    if "whip" in w.id.lower() or "whip" in w.script.lower():
+                        cl_m = "perk.mastery.cleaver" in actor.perks
+                        dis_fat = 15 if cl_m else 20
+                        actor.skills["actives.whip"] = SkillState("actives.whip", "whip", 4, 10 if cl_m else 13, 1, 3, 2, True, False, False, True, True, 0.10, 0, 0, True, True, False, True, 0, False)
+                        actor.skills["actives.disarm"] = SkillState("actives.disarm", "disarm", 5, dis_fat, 1, 3, 2, True, False, False, True, True, 0.0, -10 if cl_m else -20, 0, True, True, False, True, 0, False)
+                    else:
+                        actor.skills["actives.decapitate"] = SkillState("actives.decapitate", "decapitate", ap_atk, 20, 1, 1, 1, True, False, False, True, True, d_pen, 0, 0, True, True, True, False, 0, False)
                 if "Mace" in w.wep_types and not w.is_2h:
                     actor.skills["actives.knock_out"] = SkillState("actives.knock_out", "knock_out", 4, 25, 1, 1, 1, True, False, False, True, True, d_pen, 0, 0, True, True, True, False, 0, False)
                 if "Hammer" in w.wep_types:
@@ -5432,6 +5643,7 @@ class HeadlessBattle:
         a.tempo_init = 0
         a.spear_mastery_spent = False
         a.berserk_spent_this_turn = False
+        a.quick_hands_spent = False
         a.wolf_bite_used_this_turn = False
         a.passing_step_ready = False
         a.vanquisher_active = False
@@ -5657,11 +5869,17 @@ class HeadlessBattle:
         if best_t >= 0:
             self.move_actor_along_path(a, best_t, 2, 4, 1, ignore_zoc_aoo=False)
 
-    def execute_recover(self, a: ActorState) -> bool:
-        """Exact Reforged `actives.recover`: usable only before moving/using any skill; halves fatigue and ends turn."""
+    def can_use_recover(self, a: ActorState) -> bool:
+        """Hard constraint for Reforged 0.9.3 `actives.recover`: legal iff not moved & no skill used (Wait allowed)."""
         if "actives.recover" not in a.skills or not a.uses_fatigue():
             return False
-        if a.tiles_moved_this_turn > 0 or a.used_skill_this_turn or a.ap < a.ap_max:
+        if a.tiles_moved_this_turn > 0 or a.used_skill_this_turn or a.ap < min(9, a.ap_max):
+            return False
+        return True
+
+    def execute_recover(self, a: ActorState) -> bool:
+        """Exact Reforged `actives.recover`: usable only before moving/using any skill (Wait allowed); halves fatigue and ends turn."""
+        if not self.can_use_recover(a):
             return False
         if self.trace_actions and self.round <= 4:
             self.record_trace(a, "skill", "actives.recover", a.tile)
@@ -5692,6 +5910,40 @@ class HeadlessBattle:
 
         # Exact BB + Reforged `TurnSequenceBar.entityWaitTurn` FIFO placement: append to the end of `CurrentEntities`!
         self.turn_queue.append(a.uid)
+
+    def on_actor_turn_end(self, actor: ActorState):
+        """Canonical end-of-turn debuff/buff tick & aura refresh (shared by `run_battle` and CRN search rollouts)."""
+        if not actor.alive or not actor.is_turn_done:
+            return
+        if "perk.rf_decisive" in actor.perks and not actor.wait_spent:
+            actor.decisive_stacks = min(3, actor.decisive_stacks + 1)
+        actor.effects.discard("effects.rf_take_aim")
+        actor.overwhelm_stacks = 0
+        actor.exploit_opponents.clear()
+        if actor.distracted_turns > 0:
+            actor.distracted_turns -= 1
+            if actor.distracted_turns <= 0:
+                actor.effects.discard("effects.distracted")
+        else:
+            actor.effects.discard("effects.distracted")
+        if actor.disarm_turns > 0:
+            actor.disarm_turns -= 1
+        if actor.possessed_turns > 0:
+            actor.possessed_turns -= 1
+        if actor.infusion_turns > 0:
+            actor.infusion_turns -= 1
+        if actor.curse_turns > 0:
+            actor.curse_turns -= 1
+            if actor.curse_turns == 0:
+                self.mark_aura_dirty()
+        if actor.shot_mark_turns > 0:
+            actor.shot_mark_turns -= 1
+            if actor.shot_mark_turns == 0:
+                self.mark_aura_dirty()
+        if actor.wither_turns > 0:
+            actor.wither_turns -= 1
+        self.update_zoc_flag(actor)
+        self.refresh_auras()
 
     def _flip_mirror_perspective(self, active_policy):
         """Flip `side (0 <-> 1)` and mirror `p_* <-> e_*` stats in-place so Side-1 `CrownJewelsAutopilotPolicy` runs symmetrically."""
@@ -5834,35 +6086,7 @@ class HeadlessBattle:
                         self._flip_mirror_perspective(player_policy)
 
                 if actor.alive and actor.is_turn_done:
-                    if "perk.rf_decisive" in actor.perks and not actor.wait_spent:
-                        actor.decisive_stacks = min(3, actor.decisive_stacks + 1)
-                    actor.effects.discard("effects.rf_take_aim")
-                    actor.overwhelm_stacks = 0
-                    actor.exploit_opponents.clear()
-                    if actor.distracted_turns > 0:
-                        actor.distracted_turns -= 1
-                        if actor.distracted_turns <= 0:
-                            actor.effects.discard("effects.distracted")
-                    else:
-                        actor.effects.discard("effects.distracted")
-                    if actor.disarm_turns > 0:
-                        actor.disarm_turns -= 1
-                    if actor.possessed_turns > 0:
-                        actor.possessed_turns -= 1
-                    if actor.infusion_turns > 0:
-                        actor.infusion_turns -= 1
-                    if actor.curse_turns > 0:
-                        actor.curse_turns -= 1
-                        if actor.curse_turns == 0:
-                            self.mark_aura_dirty()
-                    if actor.shot_mark_turns > 0:
-                        actor.shot_mark_turns -= 1
-                        if actor.shot_mark_turns == 0:
-                            self.mark_aura_dirty()
-                    if actor.wither_turns > 0:
-                        actor.wither_turns -= 1
-                    self.update_zoc_flag(actor)
-                    self.refresh_auras()
+                    self.on_actor_turn_end(actor)
                     if actor.side == 0 and self.round <= 3:
                         self.stats["action_sig"] = int(
                             (
