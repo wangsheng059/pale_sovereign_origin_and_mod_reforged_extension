@@ -129,6 +129,14 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g70_first_strike_vs_counter_ev": 0.0,
     "g70_reach2_safe_pre_surround": 1.0,
     "g70_flat_retreat_kite": 3.0,
+    # Gen 72 Experimental Switches (all default 0.0 for clean single-factor ablation & historical anchor isolation)
+    "g72_rollout_6ply": 0.0,
+    "g72_undead_heavy_sw": 0.0,
+    "g72_early_spear_sw": 0.0,
+    "g72_adaptive_r2_kite": 0.0,
+    "g72_recover_gate": 0.0,
+    "g72_tiny_value_head": 0.0,
+    "g72_value_head_clamp": 0.0,
 }
 
 POLICY_SCHEMA_VERSION = "gen70.v1"
@@ -179,13 +187,21 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     "g70_first_strike_vs_counter_ev": 0.0,
     "g70_reach2_safe_pre_surround": 0.0,
     "g70_flat_retreat_kite": 0.0,
+    "g72_rollout_6ply": 0.0,
+    "g72_undead_heavy_sw": 0.0,
+    "g72_early_spear_sw": 0.0,
+    "g72_adaptive_r2_kite": 0.0,
+    "g72_recover_gate": 0.0,
+    "g72_tiny_value_head": 0.0,
+    "g72_value_head_clamp": 0.0,
 }
 
 _GEN_FORBIDDEN_PREFIXES = {
-    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_"),
-    "gen63": ("g64_", "g65_", "g70_"),
-    "gen64": ("g65_", "g70_"),
-    "gen65": ("g70_",),
+    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_"),
+    "gen63": ("g64_", "g65_", "g70_", "g72_"),
+    "gen64": ("g65_", "g70_", "g72_"),
+    "gen65": ("g70_", "g72_"),
+    "gen70": ("g72_",),
 }
 
 

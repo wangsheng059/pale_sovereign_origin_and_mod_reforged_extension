@@ -1654,13 +1654,20 @@ foreach (_k, _v in {
         if (_info.EngagedBrothers > 0 || _info.Enemies.len() == 0 || _info.Brothers.len() == 0)
             return emptyPlan;
         local minOpenED = 99;
+        // Gen 72 Perf: Pre-extract non-fleeing enemy tiles & IsDmgMelee once per call, and memoize enemyDistMetricsAt by tile ID.
+        local enData = [];
+        foreach (e0 in _info.Enemies)
+        {
+            if (e0.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            enData.push({ Tile = e0.getTile(), IsDmgMelee = F.isDangerousMeleeEnemy(e0) });
+        }
+        local enCnt = enData.len();
         foreach (bro in _info.Brothers)
         {
             local bt0 = bro.getTile();
-            foreach (e0 in _info.Enemies)
+            foreach (ed0 in enData)
             {
-                if (e0.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                local d0 = bt0.getDistanceTo(e0.getTile());
+                local d0 = bt0.getDistanceTo(ed0.Tile);
                 if (d0 < minOpenED) minOpenED = d0;
             }
         }
@@ -1730,6 +1737,33 @@ foreach (_k, _v in {
 
         local candMap = {};
         local utilLookup = {};
+        local dmCache = {};
+        local getDM = function( _t ) {
+            local tid = _t.ID;
+            if (tid in dmCache)
+                return dmCache[tid];
+            local sum = 0.0;
+            local minD = 99;
+            local minMeleeD = 99;
+            local nearestFoeLvl = _t.Level;
+            foreach (ed in enData)
+            {
+                local ft = ed.Tile;
+                local d = _t.getDistanceTo(ft);
+                sum += d;
+                if (d < minD) { minD = d; nearestFoeLvl = ft.Level; }
+                if (ed.IsDmgMelee && d < minMeleeD)
+                    minMeleeD = d;
+            }
+            local res = {
+                Avg = enCnt > 0 ? (sum / enCnt) : 99.0,
+                Min = minD,
+                MinMelee = minMeleeD,
+                NearestLvl = nearestFoeLvl
+            };
+            dmCache[tid] <- res;
+            return res;
+        };
         foreach (entry in nonCasters)
         {
             local br = entry.Bro;
@@ -1740,7 +1774,7 @@ foreach (_k, _v in {
             local isPole = !isSh && br.getIdealRange() >= 2;
 
             local evalU = function( _t, _steps ) {
-                local dm = F.enemyDistMetricsAt(_t, _info.Enemies);
+                local dm = getDM(_t);
                 local uSc = 0.0;
                 if (_t.IsBadTerrain) uSc -= 18.0;
                 if (_t.ID in reservedSummon) uSc -= 24.0;

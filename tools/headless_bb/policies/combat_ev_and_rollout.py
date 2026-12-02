@@ -263,7 +263,8 @@ class CombatEVAndRolloutMixin:
                         fow_ambush_ev -= (ph_fp * ehp_fp * 0.55 + ph_fp * min(sim_arm[root.uid], earm_fp) * 0.14) * val_w[root.uid] * gamma * fp["weight"] * 0.65
                         break
 
-        order = self._build_22ply_rollout_order(b, root.uid, max_plies=22)
+        max_ro_plies = 6 if self.p.get("g72_rollout_6ply", 0.0) >= 0.5 else 22
+        order = self._build_22ply_rollout_order(b, root.uid, max_plies=max_ro_plies)
 
         def _estimate_hit_tuple(
             u: ActorState,
@@ -797,7 +798,18 @@ class CombatEVAndRolloutMixin:
                         h0 = max(5, min(95, e.effective_msk() - cur_mdef)) / 100.0
                         h1 = max(5, min(95, e.effective_msk() - (cur_mdef + sw_gain))) / 100.0
                     ehp, earm = b.expected_damage_against(e, actor, e_sk)
-                    hp_eq = ehp + earm * (0.18 if (actor.body_armor + actor.head_armor) > 140 else 0.32)
+                    ud_heavy_sw = self.p.get("g72_undead_heavy_sw", 0.0)
+                    ud_arm_bar = 380 if ud_heavy_sw >= 2.5 else 240
+                    ud_hp_bar = 0.95 if ud_heavy_sw >= 2.5 else 0.90
+                    is_full_heavy_ud = (
+                        ud_heavy_sw >= 0.5
+                        and "undead" in actor.flags
+                        and actor.hp_pct >= ud_hp_bar
+                        and (actor.body_armor + actor.head_armor) >= ud_arm_bar
+                        and (ud_heavy_sw < 2.5 or my_zoc == 1)
+                    )
+                    arm_w = 0.06 if is_full_heavy_ud else (0.18 if (actor.body_armor + actor.head_armor) > 140 else 0.32)
+                    hp_eq = ehp + earm * arm_w
                     if (
                         self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5
                         and actor.cls != "barbarian_thrall"
@@ -864,7 +876,35 @@ class CombatEVAndRolloutMixin:
         if my_zoc >= 2 and actor.hp_max < 150 and can_combo_sw_e and threat_cnt >= 2 and inc_hp_saved >= 10.0:
             return True
         surv_mult = 1.0 + max(0.0, (0.65 - actor.hp_pct) * 2.2)
-        return (inc_hp_saved * surv_mult) >= max(7.5, out_hp_ev * self.p["sw_ev_threshold"])
+        sw_thresh_mult = self.p["sw_ev_threshold"]
+        if (
+            1.5 <= self.p.get("g72_undead_heavy_sw", 0.0) < 2.5
+            and my_zoc == 1
+            and "undead" in actor.flags
+            and actor.hp_pct >= 0.90
+            and (actor.body_armor + actor.head_armor) >= 240
+        ):
+            sw_thresh_mult *= 1.15
+        espw_ev_m = self.p.get("g72_early_spear_sw", 0.0)
+        if (
+            0.5 <= espw_ev_m < 2.5
+            and "undead" not in actor.flags
+            and actor.body_armor_max <= 140
+            and (actor.base_mdef <= 18 or actor.hp_pct < 0.72)
+        ):
+            surv_mult *= 1.25
+            sw_thresh_mult *= 0.85
+        elif (
+            espw_ev_m >= 4.5
+            and "undead" not in actor.flags
+            and actor.body_armor_max <= (60 if espw_ev_m >= 5.5 else 85)
+            and (actor.base_mdef <= 18 or actor.hp_pct < 0.72)
+        ):
+            # Mode 5.0 (<=85) / Mode 6.0 (<=60 cloth/light-leather early recruits): zero overlap with NomadOutlaw (65+) or Footman (130+)!
+            surv_mult *= 1.25
+            if my_zoc >= 1:
+                sw_thresh_mult *= 0.85
+        return (inc_hp_saved * surv_mult) >= max(7.5, out_hp_ev * sw_thresh_mult)
 
     # ------------------------------------------------------------------
     # Main Turn Step (`CrownJewelsAutopilotPolicy.step_turn`)
@@ -922,7 +962,7 @@ class CombatEVAndRolloutMixin:
             op_res = self._try_opening_terrain_step(b, actor)
             if op_res:
                 return op_res
-        if self.p.get("g70_flat_retreat_kite", 0.0) >= 0.5 and b.round == 1:
+        if self.p.get("g70_flat_retreat_kite", 0.0) >= 0.5 and (b.round == 1 or (b.round == 2 and self.p.get("g72_adaptive_r2_kite", 0.0) >= 0.5)):
             fr_res = self._try_flat_retreat_kite_step(b, actor)
             if fr_res:
                 return fr_res
@@ -1037,7 +1077,31 @@ class CombatEVAndRolloutMixin:
         # 3b. Recover (`actives.recover`) when nearly stamina-locked before moving/acting and out of melee ZoC (`ai_recover`)
         if my_zoc == 0 and actor.ap >= actor.ap_max and actor.tiles_moved_this_turn == 0 and not actor.used_skill_this_turn and "actives.recover" in actor.skills and actor.uses_fatigue():
             if actor.fat >= max(45, actor.fat_max - 24):
-                if b.execute_recover(actor):
+                allow_rec = True
+                if self.p.get("g72_recover_gate", 0.0) >= 0.5:
+                    fl_rc = self._assess_frontline_state(b)
+                    if fl_rc["reg"] == "CRUSHING" or len(fl_rc["active_e"]) <= 3:
+                        allow_rec = False
+                    elif actor.hp_pct < 0.45 and any(
+                        not e.is_armed_ranged and not e.is_stunned and b.zoc_count_at(e.tile, e.side) == 0 and b.tile_dist(actor.tile, e.tile) <= 2
+                        for e in fl_rc["active_e"]
+                    ):
+                        allow_rec = False
+                    else:
+                        pri_rc = self._best_primary_attack_skill(actor)
+                        if pri_rc is not None:
+                            ok_rc, _, _ = self._can_afford(b, actor, pri_rc)
+                            if ok_rc:
+                                if actor.fat < max(52, actor.fat_max - 18):
+                                    allow_rec = False
+                                elif any(
+                                    pri_rc.min_r <= b.tile_dist(actor.tile, e.tile) <= pri_rc.max_r
+                                    and abs(int(b.levels[actor.tile]) - int(b.levels[e.tile])) <= pri_rc.max_lvl
+                                    and b.expected_damage_against(actor, e, pri_rc)[0] >= e.hp * 0.85
+                                    for e in fl_rc["active_e"]
+                                ):
+                                    allow_rec = False
+                if allow_rec and b.execute_recover(actor):
                     return True
 
         # 3c. Archer `backline_kite` (`bgp_autopilot_frontline.nut:349`): when `my_zoc == 0` and an active live melee threat is at `dist == 2`,
@@ -1170,6 +1234,7 @@ class CombatEVAndRolloutMixin:
             and "actives.spearwall" in actor.skills
             and "effects.spearwall" not in actor.effects
             and "effects.shieldwall" not in actor.effects
+            and not (getattr(actor, "_flat_retreat_done_round", -1) == b.round)
             and not (b.round == 1 and getattr(actor, "_flat_retreat_r1_done", False))
         ):
             fl_spw = self._assess_frontline_state(b)
@@ -1182,16 +1247,24 @@ class CombatEVAndRolloutMixin:
                 spw_sk = actor.skills["actives.spearwall"]
                 ok_spw, _, _ = self._can_afford(b, actor, spw_sk)
                 avail_f_spw = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
-                if ok_spw and avail_f_spw >= spw_sk.fat + 24:
+                espw_sp_m = self.p.get("g72_early_spear_sw", 0.0)
+                early_spw = (
+                    (0.5 <= espw_sp_m < 2.5 and actor.body_armor_max <= 140)
+                    or (4.5 <= espw_sp_m < 5.5 and actor.body_armor_max <= 85)
+                    or (espw_sp_m >= 5.5 and actor.body_armor_max <= 60)
+                ) and "undead" not in actor.flags and (actor.base_mdef <= 18 or actor.hp_pct < 0.72)
+                fat_buf_spw = 10 if early_spw else 24
+                if ok_spw and avail_f_spw >= spw_sk.fat + fat_buf_spw:
                     unscr_tot, unscr_d2, open_f = self._evaluate_spearwall_potential(b, actor, fl_spw)
                     loc_chg_5 = sum(
                         1 for e in fl_spw["active_e"]
                         if "actives.charge" in e.skills and not e.is_stunned
                         and b.zoc_count_at(e.tile, e.side) == 0 and b.tile_dist(actor.tile, e.tile) <= 5
                     )
+                    req_unscr = (unscr_tot >= 1 and unscr_d2 >= 1) if early_spw else False
                     if (
                         open_f >= 1
-                        and unscr_tot >= 2
+                        and (unscr_tot >= 2 or req_unscr)
                         and (fl_spw["engaged_bros"] == 0 or unscr_d2 >= 1)
                         and loc_chg_5 <= 1
                     ):
@@ -1420,7 +1493,56 @@ class CombatEVAndRolloutMixin:
                 if not e.is_armed_ranged and not e.is_stunned and b.tile_dist(actor.tile, e.tile) <= 2
             )
             rooted_fire = actor.is_rooted and fl_sw0["e_proj"] >= 4.0 and actor.ap <= 5
-            allow_post_sw = rooted_fire or (fl_sw0["hold_line"] and melee_w2 >= 2) or (b.round <= 2 and actor.ap <= 5 and fl_sw0["e_proj"] >= 4.0)
+            espw_m = self.p.get("g72_early_spear_sw", 0.0)
+            if 1.5 <= espw_m < 2.5:
+                early_brace0 = (
+                    "undead" not in actor.flags
+                    and actor.body_armor_max <= 140
+                    and (actor.base_mdef <= 18 or actor.hp_pct < 0.72)
+                    and b.round <= 3
+                    and actor.ap <= 5
+                    and melee_w2 >= 1
+                    and fl_sw0["reg"] != "CRUSHING"
+                )
+            elif 2.5 <= espw_m < 3.5:
+                # Mode 3.0: Isolated leftover-AP (<=5 AP, 0 attack sacrifice) pre-contact Shieldwall for thin-armor living shieldbearers (<=85 body armor)
+                early_brace0 = (
+                    "undead" not in actor.flags
+                    and actor.body_armor_max <= 85
+                    and (actor.base_mdef <= 18 or actor.hp_pct < 0.72)
+                    and b.round <= 3
+                    and actor.ap <= 5
+                    and melee_w2 >= 1
+                    and fl_sw0["reg"] != "CRUSHING"
+                )
+            elif 3.5 <= espw_m < 4.5:
+                # Mode 4.0: Same zero-attack-sacrifice leftover-AP Shieldwall across ALL rounds when thin-armor (<=85) or wounded (<0.72) with melee at dist<=2
+                avail_f_b0 = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
+                sw_b0 = actor.skills.get("actives.shieldwall")
+                early_brace0 = (
+                    sw_b0 is not None
+                    and "undead" not in actor.flags
+                    and actor.body_armor_max <= 85
+                    and (actor.base_mdef <= 18 or actor.hp_pct < 0.72)
+                    and actor.ap <= 5
+                    and avail_f_b0 >= sw_b0.fat + 12
+                    and melee_w2 >= 1
+                    and fl_sw0["reg"] != "CRUSHING"
+                )
+            elif espw_m >= 4.5:
+                # Mode 5.0 (<=85) / Mode 6.0 (<=60): Early thin-armor living shieldbearer R1-R3 leftover-AP (<=5 AP) 0-ZoC Shieldwall + Spearwall
+                early_brace0 = (
+                    "undead" not in actor.flags
+                    and actor.body_armor_max <= (60 if espw_m >= 5.5 else 85)
+                    and (actor.base_mdef <= 18 or actor.hp_pct < 0.72)
+                    and b.round <= 3
+                    and actor.ap <= 5
+                    and melee_w2 >= 1
+                    and fl_sw0["reg"] != "CRUSHING"
+                )
+            else:
+                early_brace0 = False
+            allow_post_sw = rooted_fire or early_brace0 or (fl_sw0["hold_line"] and melee_w2 >= 2) or (b.round <= 2 and actor.ap <= 5 and fl_sw0["e_proj"] >= 4.0)
         if allow_post_sw and actor.has_shield and not prefer_rip_post and self._should_use_shieldwall_ev(b, actor, my_zoc):
             sw = actor.skills["actives.shieldwall"]
             if b.trace_actions and b.round <= 4:
@@ -1531,9 +1653,9 @@ class CombatEVAndRolloutMixin:
                     return "WAIT"
 
         # 11. Movement: Vanilla + Reforged Backbone with Role Parity Fixes!
-        # Sync 348dd0f: Suppress EngageMelee & safe_approach across the entire squad while R1 flat-ground retreat kite is active or done.
-        if b.round == 1 and my_zoc == 0 and not actor.is_armed_ranged and not self._is_caster_role(actor):
-            if getattr(actor, "_flat_retreat_r1_done", False) or self._should_flat_retreat_kite_r1(b, self._assess_frontline_state(b)):
+        # Sync 348dd0f + g72_adaptive_r2_kite: Suppress EngageMelee & safe_approach while flat-ground retreat kite is active or done.
+        if (b.round == 1 or (b.round == 2 and self.p.get("g72_adaptive_r2_kite", 0.0) >= 0.5)) and my_zoc == 0 and not actor.is_armed_ranged and not self._is_caster_role(actor):
+            if getattr(actor, "_flat_retreat_done_round", -1) == b.round or (b.round == 1 and getattr(actor, "_flat_retreat_r1_done", False)) or self._should_flat_retreat_kite_r1(b, self._assess_frontline_state(b)):
                 return "END"
         if use_g63_hold and b.round <= 2 and my_zoc == 0 and getattr(actor, "_opening_fb_round", -1) == b.round:
             allow_p2_rng_adv = (

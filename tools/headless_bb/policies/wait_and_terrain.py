@@ -1831,71 +1831,110 @@ class WaitAndTerrainMixin:
         return plan
 
     def _should_flat_retreat_kite_r1(self, b: HeadlessBattle, fl_st: dict) -> bool:
-        """Gen 70 (P6) + 348dd0f: Check if flat-ground R1 squad-wide 2-tile retreat kite is active (with per-side R1 latch)."""
+        """Gen 70 (P6) + 348dd0f + Gen 72 adaptive R2 flat-ground retreat kite (with per-side per-round latch)."""
         persp_s = getattr(b, "_active_persp_side", 0)
         st_s = b._fl_by_side[persp_s] if hasattr(b, "_fl_by_side") else None
         p6_m = self.p.get("g70_flat_retreat_kite", 0.0)
-        if p6_m < 0.5 or b.round != 1:
+        r2_m = self.p.get("g72_adaptive_r2_kite", 0.0)
+        allow_r2 = b.round == 2 and r2_m >= 0.5
+        if p6_m < 0.5 or (b.round != 1 and not allow_r2):
             if st_s is not None:
                 st_s["flat_retreat_r1_latched"] = False
+                st_s["flat_retreat_latched_round"] = -1
             return False
         if fl_st["engaged_bros"] > 0 or fl_st["miasma_priests"] > 0 or fl_st["chargers"] >= 3:
             if st_s is not None:
                 st_s["flat_retreat_r1_latched"] = False
+                st_s["flat_retreat_latched_round"] = -1
             return False
         if fl_st["heavy_fog_unknown"] or fl_st["backline_breach"] or fl_st["reg"] == "CRUSHING" or not fl_st["active_e"]:
             if st_s is not None:
                 st_s["flat_retreat_r1_latched"] = False
+                st_s["flat_retreat_latched_round"] = -1
             return False
         # Strictly flat ground (`OpeningPlan == NONE`): NEVER abandon high-ground ridge!
         if self._get_opening_terrain_plan(b).get("mode", "NONE") != "NONE":
             if st_s is not None:
                 st_s["flat_retreat_r1_latched"] = False
+                st_s["flat_retreat_latched_round"] = -1
             return False
-        if p6_m >= 2.5:
-            # P6v3: Strictly pure-melee confirmed (`no_enemy_ranged`, `!has_undiscovered`), NEVER back away from Enemy Necromancer!
+        if p6_m >= 2.5 or allow_r2:
+            # P6v3 & R2: Strictly pure-melee confirmed (`no_enemy_ranged`, `!has_undiscovered`), NEVER back away from Enemy Necromancer!
             if not fl_st["no_enemy_ranged"] or fl_st["has_undiscovered"]:
                 if st_s is not None:
                     st_s["flat_retreat_r1_latched"] = False
+                    st_s["flat_retreat_latched_round"] = -1
                 return False
             if any("actives.raise_undead" in e.skills for e in fl_st["active_e"]):
                 if st_s is not None:
                     st_s["flat_retreat_r1_latched"] = False
+                    st_s["flat_retreat_latched_round"] = -1
                 return False
         else:
             # Only when pure-melee enemy (`no_enemy_ranged`) OR clear player ranged advantage (`p_proj > e_proj + 1.5`)
             if not (fl_st["no_enemy_ranged"] or fl_st["p_proj"] > fl_st["e_proj"] + 1.5):
                 if st_s is not None:
                     st_s["flat_retreat_r1_latched"] = False
+                    st_s["flat_retreat_latched_round"] = -1
                 return False
         bros = fl_st["bros"]
-        if len(bros) < 3 or fl_st["front_min_dist"] <= 2:
+        min_fdist_req = 3 if allow_r2 else 2
+        if len(bros) < 3 or fl_st["front_min_dist"] <= min_fdist_req:
             if st_s is not None:
                 st_s["flat_retreat_r1_latched"] = False
+                st_s["flat_retreat_latched_round"] = -1
             return False
-        # Sync 348dd0f: Check map-edge clearance ONLY before latching R1 retreat, using squad average X
+        if allow_r2:
+            if r2_m >= 2.5:
+                # Mode 3.0: Large company (>= 10 bros, e.g. Scg8C / Player1) R2 flat retreat vs pure-melee with < 3 chargers (strictly protects 7-bro Chp8C/Early!)
+                if len(bros) < 10 or fl_st["chargers"] >= 3:
+                    if st_s is not None:
+                        st_s["flat_retreat_latched_round"] = -1
+                    return False
+            else:
+                # Mode 1.0/2.0: Strict zero-charger/adrenaline/fast guard
+                has_fast_or_charger = any(
+                    "actives.charge" in e.skills or "actives.adrenaline" in e.skills or e.ap_max >= 11
+                    for e in fl_st["active_e"]
+                )
+                if has_fast_or_charger:
+                    if st_s is not None:
+                        st_s["flat_retreat_latched_round"] = -1
+                    return False
+                has_caster_b = any(self._is_caster_role(br) for br in bros)
+                if r2_m < 1.5:
+                    if len(bros) < 9:
+                        return False
+                else:
+                    if not (len(bros) >= 9 or fl_st["p_proj"] >= 1.0 or has_caster_b):
+                        return False
+        # Sync 348dd0f: Check map-edge clearance ONLY before latching retreat for this round, using squad average X
         # so one backliner stepping to X=2 never aborts the rest of the squad mid-round!
-        if st_s is None or not st_s.get("flat_retreat_r1_latched", False):
+        latched_this_rnd = (st_s is not None and st_s.get("flat_retreat_latched_round", -1) == b.round)
+        if not latched_this_rnd:
             e_xs = [int(b.pos_x[e.tile]) for e in fl_st["active_e"]]
             b_xs = [int(b.pos_x[br.tile]) for br in bros]
             avg_ex = sum(e_xs) / float(len(e_xs))
             avg_bx = sum(b_xs) / float(len(b_xs))
+            edge_clear = 5.0 if allow_r2 else 4.0
             if avg_ex > avg_bx:
-                if avg_bx < 4.0:
+                if avg_bx < edge_clear:
                     return False
             else:
-                if avg_bx > b.width - 5.0:
+                if avg_bx > b.width - (edge_clear + 1.0):
                     return False
             if st_s is not None:
-                st_s["flat_retreat_r1_latched"] = True
+                st_s["flat_retreat_r1_latched"] = (b.round == 1)
+                st_s["flat_retreat_latched_round"] = b.round
         return True
 
     def _try_flat_retreat_kite_step(self, b: HeadlessBattle, actor: ActorState):
-        """Gen 70 (P6) + 348dd0f: Squad-wide R1 flat-ground 2-tile retreat (6-AP tundra/snow melee budget, VIP guard, WaitForRear)."""
+        """Gen 70 (P6) + 348dd0f + Gen 72 adaptive R2: Squad-wide flat-ground 2-tile retreat."""
         p6_mode = self.p.get("g70_flat_retreat_kite", 0.0)
-        if p6_mode < 0.5 or b.round != 1 or actor.side != 0 or actor.faction != 1 or actor.is_rooted:
+        allow_r2 = b.round == 2 and self.p.get("g72_adaptive_r2_kite", 0.0) >= 0.5
+        if p6_mode < 0.5 or (b.round != 1 and not allow_r2) or actor.side != 0 or actor.faction != 1 or actor.is_rooted:
             return None
-        if getattr(actor, "_flat_retreat_r1_done", False) or b.zoc_count_at(actor.tile, 0) > 0:
+        if getattr(actor, "_flat_retreat_done_round", -1) == b.round or (b.round == 1 and getattr(actor, "_flat_retreat_r1_done", False)) or b.zoc_count_at(actor.tile, 0) > 0:
             return None
         fl_st = self._assess_frontline_state(b)
         if not self._should_flat_retreat_kite_r1(b, fl_st):
@@ -1964,7 +2003,9 @@ class WaitAndTerrainMixin:
             max_steps = 2
 
         if max_mv_ap < 2 or avail_fat < 4:
-            actor._flat_retreat_r1_done = True
+            actor._flat_retreat_done_round = b.round
+            if b.round == 1:
+                actor._flat_retreat_r1_done = True
             return None
 
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
@@ -2035,15 +2076,19 @@ class WaitAndTerrainMixin:
                 best_t = t
 
         if best_t >= 0:
-            actor._flat_retreat_r1_done = True
-            actor._opening_fb_round = 1
+            actor._flat_retreat_done_round = b.round
+            if b.round == 1:
+                actor._flat_retreat_r1_done = True
+            actor._opening_fb_round = b.round
             b.move_actor_along_path(actor, best_t, int(best_ap[best_t]), int(best_fat[best_t]), int(best_steps[best_t]))
             return True
         if unacted_rear_blocking and not actor.wait_spent:
             _, _, tot_b_fr = self._inspect_pre_slot_turn_queue(b, actor)
             if tot_b_fr > 0:
                 return "WAIT"
-        actor._flat_retreat_r1_done = True
+        actor._flat_retreat_done_round = b.round
+        if b.round == 1:
+            actor._flat_retreat_r1_done = True
         return None
 
     def _try_opening_terrain_step(self, b: HeadlessBattle, actor: ActorState):
