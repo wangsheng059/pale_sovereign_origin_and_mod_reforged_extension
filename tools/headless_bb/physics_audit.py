@@ -827,7 +827,7 @@ def audit_physics_jsonl(jsonl_path: pathlib.Path) -> dict:
                 hb_i.levels[atk.tile] = int(r["atk"]["lvl"])
             if tgt is not None and 0 <= tgt.tile < hb_i.n_tiles and "lvl" in r["tgt"]:
                 hb_i.levels[tgt.tile] = int(r["tgt"]["lvl"])
-            hb_i.refresh_auras()
+            hb_i.refresh_auras(force=True)
             if atk is None or tgt is None:
                 continue
             sk_id = r["sk"]
@@ -1039,7 +1039,7 @@ def audit_physics_jsonl(jsonl_path: pathlib.Path) -> dict:
             local_map = dict(id_map)
             if r.get("board"):
                 _sync_board(hb_c, r["board"], rnd, local_map)
-            hb_c.refresh_auras()
+            hb_c.refresh_auras(force=True)
             a = hb_c.actors[uid]
             live_main = r.get("main") or ""
             if live_main and (a.main is None or a.main.id != live_main):

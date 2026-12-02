@@ -680,7 +680,7 @@ def sync_and_eval_record(
                 hb.turn_queue.append(bb_id_to_uid[qid])
 
     hb._sync_actor_arrays()
-    hb.refresh_auras()
+    hb.refresh_auras(force=True)
     # Recompute exact public FoW observations from live `live_vis_override` flags while preserving cumulative `discovered_ids`!
     hb.discovered_uids[0].clear()
     hb.obs_enemies[0].clear()
@@ -696,7 +696,7 @@ def sync_and_eval_record(
                 discovered_ids.add(bb_e)
             if a_e.side != 0 and bb_e in discovered_ids:
                 hb.discovered_uids[0].add(uid_e)
-    hb.refresh_public_observations()
+    hb.refresh_public_observations(force=True)
     if "mjoined" in rec:
         mj_b = rec.get("mjoined") == "1"
         hb._fl_melee_joined = mj_b

@@ -644,7 +644,9 @@ class VanillaEngagementMixin:
         if "effects.shieldwall" in actor.effects and any(b.tile_dist(actor.tile, e.tile) <= 2 for e in enemies):
             return False
 
+        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         # Vanilla `Protect`: guard nearby Marshal / Banner / Ranged ally if threatened
+        vip_reach_cache = None
         if allow_protect:
             vips = [
                 a for a in b.actors
@@ -656,26 +658,30 @@ class VanillaEngagementMixin:
                 for vip in vips:
                     threats = [e for e in enemies if not e.is_armed_ranged and b.tile_dist(vip.tile, e.tile) <= 3]
                     if threats:
-                        # Step onto empty tile adjacent to both VIP and threat if reachable
-                        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
-                        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
-                            actor.tile, actor.side, actor.ap, avail_fat,
-                            actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
-                            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
-                        )
+                        # Step onto empty tile adjacent to both VIP and threat if reachable (hoist Dijkstra across VIPs)
+                        if vip_reach_cache is None:
+                            vip_reach_cache = compute_reachable_dijkstra(
+                                actor.tile, actor.side, actor.ap, avail_fat,
+                                actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                                b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+                            )
+                        v_ap, v_fat, v_steps, _ = vip_reach_cache
                         for d in range(6):
                             nb = b.neighbors[vip.tile, d]
-                            if nb >= 0 and nb != actor.tile and int(best_ap[nb]) <= actor.ap:
+                            if nb >= 0 and nb != actor.tile and int(v_ap[nb]) <= actor.ap:
                                 if min(b.tile_dist(nb, th.tile) for th in threats) <= 2:
-                                    b.move_actor_along_path(actor, nb, int(best_ap[nb]), int(best_fat[nb]), int(best_steps[nb]))
+                                    b.move_actor_along_path(actor, nb, int(v_ap[nb]), int(v_fat[nb]), int(v_steps[nb]))
                                     return True
 
-        avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
-        best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
-            actor.tile, actor.side, actor.ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
-            b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
-        )
+        mv_ap_costs = actor.move_ap_costs()
+        if vip_reach_cache is not None and mv_ap_costs is actor.ap_costs:
+            best_ap, best_fat, best_steps, _ = vip_reach_cache
+        else:
+            best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
+                actor.tile, actor.side, actor.ap, avail_fat,
+                mv_ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
+            )
 
         pri_sk = self._best_primary_attack_skill(actor)
         min_r = pri_sk.min_r if pri_sk is not None else 1
@@ -788,10 +794,27 @@ class VanillaEngagementMixin:
             and b.round >= 10
             and sum(1 for e_c in enemies if e_c.morale != MORALE_FLEEING) <= 4
         )
-        for t in range(b.n_tiles):
-            ap_c = int(best_ap[t])
-            if ap_c > actor.ap or t == actor.tile or (vis_tiles_mv and t in vis_tiles_mv):
+        dist_mv = b._dist_mv
+        levels_mv = b._levels_mv
+        neighbors_mv = b._neighbors_mv
+        occ = b.occ_actor
+        reach_tiles_mv = np.flatnonzero(best_ap <= actor.ap).tolist()
+        for t in reach_tiles_mv:
+            if t == actor.tile or (vis_tiles_mv and t in vis_tiles_mv):
                 continue
+            # Fast pre-filter: skip tiles that cannot hit any enemy in [min_r, max_r] and max_lvl_melee before paying ZoC/neighbor checks
+            t_lvl_mv = levels_mv[t]
+            in_range_e = None
+            for e in enemies:
+                d_te = dist_mv[t, e.tile]
+                if min_r <= d_te <= max_r and abs(levels_mv[e.tile] - t_lvl_mv) <= max_lvl_melee:
+                    if in_range_e is None:
+                        in_range_e = [e]
+                    else:
+                        in_range_e.append(e)
+            if in_range_e is None:
+                continue
+            ap_c = int(best_ap[t])
             dz = b.zoc_count_at(t, actor.side)
             if dz > max_safe_zoc:
                 continue
@@ -801,74 +824,70 @@ class VanillaEngagementMixin:
             else:
                 zoc_pen = max(0, dz - 1) * (16.0 / max(0.5, actor.multi_opp_mult))
 
-            # Spearwall hazard check
+            # Spearwall hazard & allied cohesion in one neighbor pass
             spw_pen = 0.0
-            for d in range(6):
-                nb = b.neighbors[t, d]
-                if nb >= 0 and b.occ_actor[nb] >= 0:
-                    oa = b.actors[b.occ_actor[nb]]
-                    if oa.alive and oa.side != actor.side and "effects.spearwall" in oa.effects:
-                        spw_pen += 22.0 if actor.has_shield else 48.0
-
-            # Allied cohesion
             adj_allies = 0
             for d in range(6):
-                nb = b.neighbors[t, d]
-                if nb >= 0 and b.occ_actor[nb] >= 0 and b.actors[b.occ_actor[nb]].side == actor.side:
-                    adj_allies += 1
+                nb = neighbors_mv[t, d]
+                if nb >= 0:
+                    oid = int(occ[nb])
+                    if oid >= 0:
+                        oa = b.actors[oid]
+                        if oa.side == actor.side:
+                            adj_allies += 1
+                        elif oa.alive and "effects.spearwall" in oa.effects:
+                            spw_pen += 22.0 if actor.has_shield else 48.0
 
             best_tgt_here = -9999.0
             best_e_here: Optional[ActorState] = None
             best_swings_here = 0
-            for e in enemies:
-                dist = b.tile_dist(t, e.tile)
-                if min_r <= dist <= max_r and abs(b.levels[e.tile] - b.levels[t]) <= max_lvl_melee:
-                    nsw_here = 0
-                    eff_atk_here = req_atk_ap_mv
-                    if pri_sk is not None:
-                        atk_ap, _ = b.effective_skill_cost(actor, pri_sk, add_tiles=int(best_steps[t]), dest_tile=t)
-                        eff_atk_here = atk_ap
-                        if actor.ap - ap_c >= atk_ap:
-                            nsw_here = max(1, (actor.ap - ap_c) // max(1, atk_ap))
-                    if fl_st_mv is not None:
-                        if self._is_bad_opening_protrusion_or_descent(b, actor, t, e, fl_st_mv):
-                            continue
-                        if nsw_here == 0 and self._is_giving_melee_first_strike(b, actor, t, fl_st_mv, actor.ap - ap_c, eff_atk_here):
-                            continue
-                        if (not endgame_uphill_unlock_mv) and e.morale != MORALE_FLEEING and e.hp > 24 and self._is_uphill_melee_trap(b, actor, t, fl_st_mv, nsw_here >= 1):
-                            continue
-                    if (
-                        hg_hold_mv >= 0.5
-                        and b.round <= 6
-                        and my_lvl_mv >= 2
-                        and int(b.levels[t]) < my_lvl_mv
-                        and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
-                    ):
-                        is_kill_hg = nsw_here >= 1 and pri_sk is not None and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp
-                        if not is_kill_hg:
-                            continue
-                    if (
-                        no_drop_mv >= 0.5
-                        and nsw_here == 0
-                        and has_near_melee_approaching
-                        and int(b.levels[t]) < my_lvl_mv
-                        and e.morale != MORALE_FLEEING
-                        and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
-                    ):
+            for e in in_range_e:
+                nsw_here = 0
+                eff_atk_here = req_atk_ap_mv
+                if pri_sk is not None:
+                    atk_ap, _ = b.effective_skill_cost(actor, pri_sk, add_tiles=int(best_steps[t]), dest_tile=t)
+                    eff_atk_here = atk_ap
+                    if actor.ap - ap_c >= atk_ap:
+                        nsw_here = max(1, (actor.ap - ap_c) // max(1, atk_ap))
+                if fl_st_mv is not None:
+                    if self._is_bad_opening_protrusion_or_descent(b, actor, t, e, fl_st_mv):
                         continue
-                    if is_crit_wounded_1t_mv and dz >= 1 and e.morale != MORALE_FLEEING:
-                        is_kill_w1 = nsw_here >= 1 and pri_sk is not None and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp
-                        if not is_kill_w1:
-                            continue
-                    tv = self.query_target_value(b, actor, e, pri_sk, from_tile=t)
-                    surr = b.surrounded_count(e, actor, t)
-                    tv += surr * 8.5 * flank_m
-                    if nsw_here >= 1:
-                        tv *= 1.42 * (polearm_step_bonus if actor.ideal_range >= 2 else 1.0)
-                    if tv > best_tgt_here:
-                        best_tgt_here = tv
-                        best_e_here = e
-                        best_swings_here = nsw_here
+                    if nsw_here == 0 and self._is_giving_melee_first_strike(b, actor, t, fl_st_mv, actor.ap - ap_c, eff_atk_here):
+                        continue
+                    if (not endgame_uphill_unlock_mv) and e.morale != MORALE_FLEEING and e.hp > 24 and self._is_uphill_melee_trap(b, actor, t, fl_st_mv, nsw_here >= 1):
+                        continue
+                if (
+                    hg_hold_mv >= 0.5
+                    and b.round <= 6
+                    and my_lvl_mv >= 2
+                    and t_lvl_mv < my_lvl_mv
+                    and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
+                ):
+                    is_kill_hg = nsw_here >= 1 and pri_sk is not None and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp
+                    if not is_kill_hg:
+                        continue
+                if (
+                    no_drop_mv >= 0.5
+                    and nsw_here == 0
+                    and has_near_melee_approaching
+                    and t_lvl_mv < my_lvl_mv
+                    and e.morale != MORALE_FLEEING
+                    and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
+                ):
+                    continue
+                if is_crit_wounded_1t_mv and dz >= 1 and e.morale != MORALE_FLEEING:
+                    is_kill_w1 = nsw_here >= 1 and pri_sk is not None and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp
+                    if not is_kill_w1:
+                        continue
+                tv = self.query_target_value(b, actor, e, pri_sk, from_tile=t)
+                surr = b.surrounded_count(e, actor, t)
+                tv += surr * 8.5 * flank_m
+                if nsw_here >= 1:
+                    tv *= 1.42 * (polearm_step_bonus if actor.ideal_range >= 2 else 1.0)
+                if tv > best_tgt_here:
+                    best_tgt_here = tv
+                    best_e_here = e
+                    best_swings_here = nsw_here
 
             if best_tgt_here > -9000.0:
                 if is_early_fragile_mv and dz >= 2:
@@ -1074,9 +1093,9 @@ class VanillaEngagementMixin:
                     max_p_ap = 3 if (min_d_any == 3 and actor.ap >= 7) else min(actor.ap, 6)
                     my_lvl_p = int(b.levels[actor.tile])
                     best_psc = -999.0
-                    for pt in range(b.n_tiles):
+                    for pt in np.flatnonzero((best_ap <= max_p_ap) & (best_steps <= 2)).tolist():
                         pap = int(best_ap[pt])
-                        if pt == actor.tile or pap > max_p_ap or int(best_steps[pt]) > 2:
+                        if pt == actor.tile:
                             continue
                         if b.zoc_count_at(pt, actor.side) > 0 or b.hazard_turns[pt] > 0:
                             continue

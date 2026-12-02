@@ -173,6 +173,7 @@ class UndeadFormationMixin:
             best_ally.tile = t_me
             b.occ_actor[best_nb] = actor.uid
             b.occ_actor[t_me] = best_ally.uid
+            b.mark_pos_dirty()
             actor.ap = max(0, actor.ap - ap_c)
             actor.effects.discard("effects.shieldwall")
             best_ally.effects.discard("effects.shieldwall")

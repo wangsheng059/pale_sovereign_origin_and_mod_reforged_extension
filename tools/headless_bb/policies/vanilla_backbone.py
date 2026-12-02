@@ -802,6 +802,7 @@ class VanillaBackboneMixin:
                     self._consume_skill_cost_and_ammo(b, actor, whip_sk)
                     g_tgt.morale = MORALE_STEADY if g_tgt.morale == MORALE_FLEEING else MORALE_CONFIDENT
                     b.update_zoc_flag(g_tgt)
+                    b.mark_aura_dirty()
                     return True
 
         rt_sk = actor.skills.get("actives.root")
@@ -919,6 +920,7 @@ class VanillaBackboneMixin:
                                         b.occ_actor[actor.tile] = -1
                                         b.occ_actor[nb] = actor.uid
                                         actor.tile = nb
+                                        b.mark_pos_dirty()
                                         actor.tiles_moved_this_turn += dist_f
                                         if not f.imm_stun and "effects.indomitable" not in f.effects and b.rng.randint(1, 100) <= 65:
                                             f.stun_turns = max(f.stun_turns, 1)
@@ -949,6 +951,7 @@ class VanillaBackboneMixin:
                                             b.occ_actor[actor.tile] = -1
                                             b.occ_actor[nb] = actor.uid
                                             actor.tile = nb
+                                            b.mark_pos_dirty()
                                             actor.tiles_moved_this_turn += 1
                                             b.refresh_auras()
                                             return True
@@ -1001,6 +1004,7 @@ class VanillaBackboneMixin:
                         b.occ_actor[nb] = -1
                         b.occ_actor[dest_b] = blk.uid
                         blk.tile = dest_b
+                        b.mark_pos_dirty()
                         blk.stagger_turns = max(blk.stagger_turns, 2)
                         blk.effects.discard("effects.shieldwall")
                         blk.effects.discard("effects.spearwall")
@@ -1259,6 +1263,7 @@ class VanillaBackboneMixin:
             best_ally.tile = t_me
             b.occ_actor[best_nb] = actor.uid
             b.occ_actor[t_me] = best_ally.uid
+            b.mark_pos_dirty()
             actor.ap = max(0, actor.ap - ap_c)
             if "undead" not in actor.flags:
                 actor.fat = min(actor.fat_max, actor.fat + fat_c)

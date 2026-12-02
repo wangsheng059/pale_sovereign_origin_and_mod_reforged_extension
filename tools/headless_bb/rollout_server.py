@@ -428,6 +428,7 @@ def evaluate_candidates_mc(
         )
         base_b.turn_queue = [a.uid for a in order_init]
 
+    base_seed = int(payload.get("crn_seed", 1337))
     scores: List[float] = []
     for c_idx, cand in enumerate(candidates):
         tot = 0.0
@@ -443,24 +444,13 @@ def evaluate_candidates_mc(
         sk_id = str(cand.get("skill_id", ""))
 
         for r_i in range(n_rollouts):
-            b = copy.copy(base_b)
-            b.rng = copy.deepcopy(base_b.rng)
-            b.rng.seed(1337 + c_idx * 97 + r_i * 7919)
-            b.occ_actor = base_b.occ_actor.copy()
-            b.actor_side = base_b.actor_side.copy()
-            b.actor_has_zoc = base_b.actor_has_zoc.copy()
-            b.corpse_actor = base_b.corpse_actor.copy()
-            b.corpse_used = base_b.corpse_used.copy()
-            b.corpse_max_hp = base_b.corpse_max_hp.copy()
-            b.corpse_armor = base_b.corpse_armor.copy()
-            b.corpse_is_guard = base_b.corpse_is_guard.copy()
-            b._non_guard_corpse_set = set(base_b._non_guard_corpse_set)
-            b._any_usable_corpse_set = set(base_b._any_usable_corpse_set)
-            b._sorted_non_guard_corpses = None
-            b.hazard_turns = base_b.hazard_turns.copy()
-            b.stats = dict(base_b.stats)
-            b.turn_queue = list(base_b.turn_queue)
-            b.actors = [_clone_actor_fast(a) for a in base_b.actors]
+            # Strict Common Random Numbers (CRN): never mix candidate index `c_idx` into RNG seeds so
+            # permuting `candidates` leaves every candidate score and ranking 100% invariant.
+            roll_seed = base_seed + r_i * 7919
+            b = base_b.clone_for_rollout(
+                rng_seed=roll_seed,
+                ai_rng_seed=roll_seed * 2654435761 + 12345,
+            )
 
             root = b.actors[root_uid]
             if 0 <= dest_tile < b.n_tiles and dest_tile != root.tile and b.occ_actor[dest_tile] < 0:
@@ -587,6 +577,14 @@ def run_self_test() -> None:
     res = evaluate_candidates_mc(sample, p_pol, e_pol, default_rollouts=24, default_horizon=3)
     print(f"[Self-Test] MC Rollout Result: {json.dumps(res)}", flush=True)
     assert res["ok"] and res["best_idx"] == 0, f"Expected lethal wounded 2H kill (idx 0) to beat full-armor shield tank (idx 1), got {res}"
+    # Verify strict CRN candidate-order permutation invariance
+    sample_swapped = copy.deepcopy(sample)
+    sample_swapped["candidates"] = list(reversed(sample["candidates"]))
+    res_sw = evaluate_candidates_mc(sample_swapped, p_pol, e_pol, default_rollouts=24, default_horizon=3)
+    assert res_sw["ok"] and res_sw["scores"] == list(reversed(res["scores"])) and res_sw["best_idx"] == 1, (
+        f"CRN permutation invariance failed: orig={res['scores']} swapped={res_sw['scores']}"
+    )
+    print(f"[Self-Test] CRN Permutation Invariance PASS: {res['scores']} == reversed({res_sw['scores']})", flush=True)
 
 
 def main() -> None:
