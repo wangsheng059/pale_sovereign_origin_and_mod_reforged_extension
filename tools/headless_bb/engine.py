@@ -4362,6 +4362,9 @@ class HeadlessBattle:
         self.occ_actor[start_tile] = -1
         self.occ_actor[dest_tile] = actor.uid
         actor.tile = dest_tile
+        vt = getattr(actor, "_turn_visited_tiles", None)
+        if vt is not None:
+            vt.add(dest_tile)
         actor.ap = max(0, actor.ap - ap_cost)
         actor.fat = min(actor.fat_max, actor.fat + (fat_cost if actor.uses_fatigue() else 0))
         actor.tiles_moved_this_turn += steps
@@ -5173,6 +5176,7 @@ class HeadlessBattle:
         a.reach_adv_stacks = 0
         a.hit_enemies_reach.clear()
         a.tiles_moved_this_turn = 0
+        a._turn_visited_tiles = {a.tile}
         a.tempo_init = 0
         a.spear_mastery_spent = False
         a.berserk_spent_this_turn = False

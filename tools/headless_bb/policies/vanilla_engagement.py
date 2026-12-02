@@ -703,9 +703,32 @@ class VanillaEngagementMixin:
         dest_cands: List[Tuple[float, int, Optional[ActorState], int]] = []
         best_dest = -1
         best_dest_sc = -9999.0
+        pol_p_mv = getattr(self, "p", {})
+        no_pp_mv = float(pol_p_mv.get("g73_no_pingpong_and_pet_sw", 0.0))
+        # Mode 3.0 = pet/summon SW-then-move fix only; modes 1,2,4 enable visited-tiles anti-pingpong
+        vis_tiles_mv = getattr(actor, "_turn_visited_tiles", ()) if (0.5 <= no_pp_mv < 2.5 or no_pp_mv >= 3.5) else ()
+        no_lat_shuf_mv = (1.5 <= no_pp_mv < 2.5)
+        frag_z2_mv = float(pol_p_mv.get("g73_early_fragile_zoc2_guard", 0.0))
+        is_early_fragile_mv = (
+            frag_z2_mv >= 0.5
+            and not actor.has_shield
+            and "undead" not in actor.flags
+            and not actor.is_summon
+            and not actor.is_lich
+            and actor.body_armor <= 70
+            and actor.hp_max <= 70
+            and "perk.nimble" not in actor.perks
+        )
+        hg_hold_mv = float(pol_p_mv.get("g73_highground_hold_and_endgame", 0.0))
+        my_lvl_mv = int(b.levels[actor.tile])
+        endgame_uphill_unlock_mv = (
+            hg_hold_mv >= 1.5
+            and b.round >= 10
+            and sum(1 for e_c in enemies if e_c.morale != MORALE_FLEEING) <= 4
+        )
         for t in range(b.n_tiles):
             ap_c = int(best_ap[t])
-            if ap_c > actor.ap or t == actor.tile:
+            if ap_c > actor.ap or t == actor.tile or (vis_tiles_mv and t in vis_tiles_mv):
                 continue
             dz = b.zoc_count_at(t, actor.side)
             if dz > max_safe_zoc:
@@ -750,7 +773,17 @@ class VanillaEngagementMixin:
                             continue
                         if nsw_here == 0 and self._is_giving_melee_first_strike(b, actor, t, fl_st_mv, actor.ap - ap_c, eff_atk_here):
                             continue
-                        if e.morale != MORALE_FLEEING and e.hp > 24 and self._is_uphill_melee_trap(b, actor, t, fl_st_mv, nsw_here >= 1):
+                        if (not endgame_uphill_unlock_mv) and e.morale != MORALE_FLEEING and e.hp > 24 and self._is_uphill_melee_trap(b, actor, t, fl_st_mv, nsw_here >= 1):
+                            continue
+                    if (
+                        hg_hold_mv >= 0.5
+                        and b.round <= 6
+                        and my_lvl_mv >= 2
+                        and int(b.levels[t]) < my_lvl_mv
+                        and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
+                    ):
+                        is_kill_hg = nsw_here >= 1 and pri_sk is not None and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp
+                        if not is_kill_hg:
                             continue
                     tv = self.query_target_value(b, actor, e, pri_sk, from_tile=t)
                     surr = b.surrounded_count(e, actor, t)
@@ -763,6 +796,18 @@ class VanillaEngagementMixin:
                         best_swings_here = nsw_here
 
             if best_tgt_here > -9000.0:
+                if is_early_fragile_mv and dz >= 2:
+                    is_frag_kill = (
+                        best_swings_here >= 1
+                        and best_e_here is not None
+                        and pri_sk is not None
+                        and b.expected_damage_against(actor, best_e_here, pri_sk)[0] * 1.10 >= best_e_here.hp
+                    )
+                    if frag_z2_mv >= 1.5 and not is_frag_kill and adj_allies < 2:
+                        continue
+                    if best_swings_here == 0 and not is_frag_kill:
+                        continue
+                    zoc_pen += 45.0 * (dz - 1)
                 sc = (
                     best_tgt_here
                     + b.levels[t] * 7.5
@@ -1039,11 +1084,21 @@ class VanillaEngagementMixin:
 
         if (
             fl_st_mv is not None
+            and not endgame_uphill_unlock_mv
             and chosen_step >= 0
             and chosen_step != actor.tile
             and best_goal_enemy.morale != MORALE_FLEEING
             and best_goal_enemy.hp > 24
             and self._is_uphill_melee_trap(b, actor, chosen_step, fl_st_mv, (actor.ap - int(best_ap[chosen_step])) >= req_atk_ap_mv)
+        ):
+            return False
+        if (
+            hg_hold_mv >= 0.5
+            and b.round <= 6
+            and my_lvl_mv >= 2
+            and chosen_step >= 0
+            and int(b.levels[chosen_step]) < my_lvl_mv
+            and (fl_st_mv is None or fl_st_mv["reg"] != "CRUSHING")
         ):
             return False
 
@@ -1090,6 +1145,15 @@ class VanillaEngagementMixin:
                     chosen_step = prev_step
 
         if chosen_step >= 0 and chosen_step != actor.tile:
+            if vis_tiles_mv and chosen_step in vis_tiles_mv:
+                return False
+            if (
+                no_lat_shuf_mv
+                and b.tile_dist(chosen_step, best_goal_enemy.tile) >= cur_gd0
+                and int(b.levels[chosen_step]) <= my_lvl_mv
+                and b.zoc_count_at(chosen_step, actor.side) == 0
+            ):
+                return False
             b.move_actor_along_path(
                 actor, chosen_step, int(best_ap[chosen_step]), int(best_fat[chosen_step]), int(best_steps[chosen_step])
             )

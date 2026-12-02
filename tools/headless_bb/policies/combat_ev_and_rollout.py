@@ -1005,9 +1005,11 @@ class CombatEVAndRolloutMixin:
         if use_g63_hold and b.round <= 2 and self._try_post_wait_terrain_anchor(b, actor):
             return True
 
-        # 1. BreakFree
+        # 1. BreakFree (Gen 73 `g73_smart_break_free`: defer when safe caster/ranged can cast/shoot first,
+        #    or when engaged low-AP/low-MDef/lethal melee should strike/Shieldwall instead of paralyzing itself!)
         if actor.is_rooted and actor.ap >= 4 and (not actor.uses_fatigue() or actor.fat + 15 <= actor.fat_max):
-            return super().step_turn(b, actor)
+            if not self._should_defer_break_free(b, actor, b.zoc_count_at(actor.tile, actor.side)):
+                return super().step_turn(b, actor)
 
         # 2. Pale Sovereign Chief Mentor / Necromancer / Pet Unleash (Doctrines 2, 3, 4)
         necro_acted = self._step_pale_mentor_or_necro(b, actor)
@@ -1830,11 +1832,73 @@ class CombatEVAndRolloutMixin:
             if b.execute_recover(actor):
                 return "END"
 
+        # 12b. Gen 73 Deferred leftover-AP BreakFree (for casters/ranged/melee that acted first while rooted)
+        if (
+            self.p.get("g73_smart_break_free", 0.0) >= 0.5
+            and actor.is_rooted
+            and not actor.is_stunned
+            and actor.ap >= 4
+            and (not actor.uses_fatigue() or actor.fat + 15 <= actor.fat_max)
+        ):
+            return super().step_turn(b, actor)
+
         # 13. End-of-turn Smart `actives.adrenaline` (`hooks_movement_and_stance.nut:577-665` 1:1 parity!)
         if self.p.get("g64_anti_adrenaline_sync", 0.0) >= 0.5 and self._try_smart_player_adrenaline(b, actor, my_zoc):
             return True
 
         return "END"
+
+    def _should_defer_break_free(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
+        """Pure O(1) strictly public-observation gate deciding whether to defer `break_free` until after spells/attacks."""
+        bf_m = float(self.p.get("g73_smart_break_free", 0.0))
+        if bf_m < 0.5:
+            return False
+        # (A) Safe caster at zoc==0: cast spells first (Summon/Curse/CE/Weaken) before spending 4 AP on Shaman roots!
+        if self._is_caster_role(actor) and my_zoc == 0:
+            return True
+        # (B) Safe ranged unit at zoc==0 with ammo and a visible shootable enemy in range: shoot first!
+        if actor.is_armed_ranged and my_zoc == 0 and actor.main is not None and b.has_usable_ammo(actor):
+            r_min = actor.main.r_min
+            r_max = actor.main.r_max
+            my_lvl = int(b.levels[actor.tile])
+            for e in b.actors:
+                if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING and not e.is_non_combatant:
+                    d_e = b.tile_dist(actor.tile, e.tile)
+                    if r_min <= d_e <= r_max + max(0, my_lvl - int(b.levels[e.tile])):
+                        return True
+        # (C) Engaged melee (`my_zoc >= 1`) with an attackable enemy right in reach
+        if my_zoc >= 1 and not actor.is_armed_ranged:
+            pri_sk = self._best_primary_attack_skill(actor)
+            if pri_sk is not None:
+                ok_p, ap_p, _ = self._can_afford(b, actor, pri_sk)
+                if ok_p:
+                    has_adj_tgt = False
+                    can_kill_adj = False
+                    best_th = 0
+                    my_lvl = int(b.levels[actor.tile])
+                    for e in b.actors:
+                        if not e.alive or e.side == actor.side or e.is_non_combatant or e.morale == MORALE_FLEEING:
+                            continue
+                        d_e = b.tile_dist(actor.tile, e.tile)
+                        if pri_sk.min_r <= d_e <= pri_sk.max_r and abs(my_lvl - int(b.levels[e.tile])) <= pri_sk.max_lvl:
+                            has_adj_tgt = True
+                            th_e = b.calc_hitchance(actor, e, pri_sk)
+                            if th_e > best_th:
+                                best_th = th_e
+                            if th_e >= 45 and b.expected_damage_against(actor, e, pri_sk)[0] * 1.10 >= e.hp:
+                                can_kill_adj = True
+                                break
+                    if has_adj_tgt:
+                        is_ud = "undead" in actor.flags
+                        low_def = actor.base_mdef <= 18
+                        cannot_both = actor.ap < 4 + ap_p
+                        if cannot_both and (is_ud or low_def or actor.effective_msk() < 65 or can_kill_adj):
+                            return True
+                        if bf_m >= 1.5 and (can_kill_adj or (is_ud and low_def)):
+                            return True
+                        if bf_m >= 2.5 and "effects.rooted" in actor.effects and "effects.net" not in actor.effects and best_th >= 50:
+                            return True
+        return False
 
     def _try_smart_player_adrenaline(self, b: HeadlessBattle, actor: ActorState, my_zoc: int) -> bool:
         """Exact port of `hooks_movement_and_stance.nut:577-665` (`ai_adrenaline` smart gate for Autopilot units with `actives.adrenaline`)."""

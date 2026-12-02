@@ -697,9 +697,10 @@ class UndeadFormationMixin:
             return "END"
         active_enemies = [e for e in enemies if e.morale != MORALE_FLEEING] or enemies
 
-        # 1. BreakFree when rooted (`formation_ai.nut:243` skips Shieldwall at melee_adj==0 so BreakFree runs first!)
+        # 1. BreakFree when rooted (Gen 73 `g73_smart_break_free`: allow engaged low-MDef/7-AP/lethal undead to strike first!)
         if actor.is_rooted and actor.ap >= 4:
-            return super().step_turn(b, actor)
+            if not (hasattr(self, "_should_defer_break_free") and self._should_defer_break_free(b, actor, my_zoc)):
+                return super().step_turn(b, actor)
 
         # 1b. Gen 63 (#8): `PaleUndeadWait` (Order=18, before Rotation & Movement!)
         # Eternal Champion Lich King (~150 Init) yields Phase 1 so Mentor casts `Possess` + `Infusion` -> 16 AP same round!
@@ -812,11 +813,14 @@ class UndeadFormationMixin:
             return True
 
         # 7. Leftover-AP Undead Shieldwall (`formation_ai.nut:251-276`: after attacks exhausted!)
-        if self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
+        # Gen 73 (`g73_no_pingpong_and_pet_sw`): modes 1,2,3 enable pet/summon SW-then-move fix (mode 4 is visited-tiles only)
+        pp_m_u = float(self.p.get("g73_no_pingpong_and_pet_sw", 0.0))
+        no_pp = (0.5 <= pp_m_u < 3.5)
+        if (not no_pp or my_zoc > 0) and self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
             return True
 
         # 8. Engagement movement (`planChampionEngagement` + anti-corner-pocket `EngageMelee`, then `PaleFormation` fallback ONLY for Lich King if all direct slots blocked!)
-        if my_zoc == 0 and not actor.is_rooted:
+        if my_zoc == 0 and not actor.is_rooted and (not no_pp or "effects.shieldwall" not in actor.effects):
             if self._try_champion_engagement_plan(b, actor, active_enemies):
                 return True
             if actor.is_lich and b.company_contact and not actor.form_joined and self.p.get("g61_lich_unblock", 0.0) >= 0.5:
@@ -826,5 +830,12 @@ class UndeadFormationMixin:
                 rm_u = self._try_roam(b, actor)
                 if rm_u:
                     return rm_u
+
+        if no_pp and my_zoc == 0 and self._try_undead_shieldwall_discipline(b, actor, enemies, pre_attack=False):
+            return True
+
+        # Gen 73 deferred leftover-AP BreakFree for undead that attacked/Shieldwalled first while rooted
+        if self.p.get("g73_smart_break_free", 0.0) >= 0.5 and actor.is_rooted and not actor.is_stunned and actor.ap >= 4:
+            return super().step_turn(b, actor)
 
         return "END"
