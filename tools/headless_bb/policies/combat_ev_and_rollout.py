@@ -1565,7 +1565,7 @@ class CombatEVAndRolloutMixin:
                     )
                     if mv:
                         return mv
-            else:
+            elif not self._is_caster_role(actor):
                 if my_zoc > 0 and actor.ideal_range >= 2 and self._try_disengage(b, actor):
                     return True
 

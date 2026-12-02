@@ -408,17 +408,48 @@ class WaitAndTerrainMixin:
 
         use_short_gun = self.p.get("g64_nomad_sand_net_lock", 0.0) >= 0.5
 
+        def _score_ranged_item(u: ActorState, w: ItemState, in_bag: bool) -> float:
+            if w is None or not w.is_ranged or not b.has_usable_ammo(u, w):
+                return 0.0
+            raw_avg = max(1.0, (w.dmg_min + w.dmg_max) * 0.5 * u.ranged_mult)
+            if raw_avg <= 1.0:
+                raw_avg = 35.0
+            d_pen = max(
+                0.10,
+                min(
+                    1.0,
+                    (w.dir_mult + u.dir_add + u.dir_ranged_add + (0.25 if (w.is_throw and "perk.duelist" in u.perks) else 0.0)) * u.dir_mult,
+                ),
+            )
+            eff_acc = u.effective_rsk() + w.acc_add
+            acc_f = max(0.45, min(1.26, (eff_acc - 25.0) / 50.0))
+            dmg_f = max(0.55, min(1.28, (raw_avg * (0.65 + 0.55 * d_pen)) / 62.0))
+            if w.is_throw:
+                base_r = 0.95
+            elif w.is_firearm and w.r_max <= 3:
+                base_r = 0.70 if use_short_gun else 2.0
+            elif w.is_xbow or w.is_firearm:
+                base_r = 2.35
+            else:
+                base_r = 2.15 + (0.15 if (w.is_bow and u.ap_max >= 8) else 0.0)
+            sc = base_r * acc_f * dmg_f
+            if in_bag:
+                has_qs = ("perk.quick_hands" in u.perks) or ("perk.rf_hybridization" in u.perks)
+                sc *= 0.85 if has_qs else 0.52
+            return sc
+
         def _proj_weight(u: ActorState) -> float:
-            if u.is_armed_ranged and b.has_usable_ammo(u):
-                if use_short_gun and u.main is not None and u.main.is_firearm:
-                    return 0.70
-                return 2.0
+            main_sc = _score_ranged_item(u, u.main, False) if (u.is_armed_ranged and u.main is not None) else 0.0
+            bag_sc = 0.0
             for bi in u.bag:
-                if bi.is_ranged and b.has_usable_ammo(u, bi):
-                    if use_short_gun and bi.is_firearm:
-                        return 0.65
-                    return 2.0
-            return 0.0
+                if bi.is_ranged:
+                    bsc = _score_ranged_item(u, bi, True)
+                    if bsc > bag_sc:
+                        bag_sc = bsc
+            tot = max(main_sc, bag_sc)
+            if main_sc > 0.5 and bag_sc > 0.5 and ("perk.quick_hands" in u.perks or "perk.rf_hybridization" in u.perks):
+                tot += 0.25
+            return tot
 
         p_proj = sum(_proj_weight(a) for a in all_allies)
         e_proj = sum(_proj_weight(e) for e in active_e)

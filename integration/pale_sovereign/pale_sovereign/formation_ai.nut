@@ -276,12 +276,15 @@ S.Mod.hook("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q) {
                 return ::Const.AI.Behavior.Score.Zero;
             local hpPct = _entity.getHitpointsPct();
             local isChamp = S.isChampionAI(_entity);
+            local isTrueLich = isChamp && (::BGP.Champion.isGuard(_entity)
+                || _entity.getSkills().hasSkill("effects.pale_barrow_dread")
+                || S.isLich(S.mainPet()));
             local activeE = 0;
             foreach (e in enemies) if (e.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeE;
-            // Gen 60: Lich King NEVER raises 0-ZoC Shieldwall (which freezes movement instead of attacking!),
-            // and disposable Shield Skeletons skip Shieldwall in <= 3 enemy endgame cleanup so they swing twice!
+            // Gen 60: Promoted Lich King NEVER raises 0-ZoC Shieldwall (which freezes movement instead of attacking!),
+            // while early non-immortal small pets (e.g. bgp_pet_skeleton_light) and shield skeletons may brace when pressed.
             if (meleeAdj == 0) {
-                if (isChamp) return ::Const.AI.Behavior.Score.Zero;
+                if (isTrueLich) return ::Const.AI.Behavior.Score.Zero;
                 if (activeE <= 3 && hpPct >= 0.50) return ::Const.AI.Behavior.Score.Zero;
                 local within2 = F.countDangerousMeleeWithin(_entity, enemies, 2);
                 if (within2 < 2) return ::Const.AI.Behavior.Score.Zero;
@@ -292,9 +295,9 @@ S.Mod.hook("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q) {
                 if (!isChamp && activeE <= 3 && hpPct >= 0.50)
                     return ::Const.AI.Behavior.Score.Zero;
             }
-            // Gen 60 Offense-First Lich King: while healthy (`>= 42%` HP, or `>= 32%` in endgame) and able to afford an adjacent melee attack,
-            // ALWAYS spend AP attacking enemies FIRST, raising Shieldwall ONLY with leftover AP after attacks are exhausted!
-            if (isChamp && meleeAdj >= 1 && hpPct >= (activeE <= 4 ? 0.32 : 0.42)) {
+            // Gen 60 Offense-First Lich King: ONLY for promoted Lich King / Eternal Guard (`isTrueLich`);
+            // Day-2 mortal small pets (bgp_pet_skeleton_light) are allowed to raise Shieldwall when engaged!
+            if (isTrueLich && meleeAdj >= 1 && hpPct >= (activeE <= 4 ? 0.32 : 0.42)) {
                 local atk = F.cheapestMeleeSkill(_entity);
                 if (atk != null && F.hasAdjacentTarget(_entity, atk, enemies) && _entity.getActionPoints() >= atk.getActionPointCost())
                     return ::Const.AI.Behavior.Score.Zero;
@@ -302,7 +305,7 @@ S.Mod.hook("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q) {
                     return ::Const.AI.Behavior.Score.Zero;
             }
             if (meleeAdj == 1) {
-                local need = isChamp ? (hpPct <= 0.42) : (hpPct <= 0.45);
+                local need = isTrueLich ? (hpPct <= 0.42) : (isChamp ? (hpPct <= 0.65 || (_entity.getHitpointsMax() <= 65 && _entity.getActionPoints() <= 5)) : (hpPct <= 0.45));
                 if (!need) return ::Const.AI.Behavior.Score.Zero;
             }
         }

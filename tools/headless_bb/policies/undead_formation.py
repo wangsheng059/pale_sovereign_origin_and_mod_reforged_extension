@@ -462,12 +462,13 @@ class UndeadFormationMixin:
         n_act_e = sum(1 for e in enemies if e.morale != MORALE_FLEEING)
         hp_pct = actor.hp_pct
         is_champ = actor.is_lich
+        is_true_lich = actor.is_promoted_lich
         oath_diff = self.p.get("g61_oath_r23_tempo", 0.0) >= 0.5
         # Champion's Lich (`b.oath != 2`) has Eternal Guard auto-revive & 16-AP Infusion; Scourge's Coffin Pet (`b.oath == 2`) is mortal (`9 AP`)!
-        is_eternal_champ = is_champ and (not oath_diff or b.oath != 2)
+        is_eternal_champ = is_true_lich and (not oath_diff or b.oath != 2)
 
         if melee_adj == 0:
-            if is_champ or pre_attack:
+            if is_true_lich or pre_attack:
                 return False
             if n_act_e <= 3 and hp_pct >= 0.50:
                 return False
@@ -488,7 +489,7 @@ class UndeadFormationMixin:
             if not is_champ and n_act_e <= 3 and hp_pct >= 0.50:
                 return False
 
-        # Gen 60/61 Offense-First Eternal Lich King vs Survival-Anchor Scourge Mortal Pet (`9 AP = 4 AP Strike + 4 AP Shieldwall`):
+        # Gen 60/61 Offense-First Eternal Lich King vs Day-2 mortal small pet (`bgp_pet_skeleton_light`, allowed to Shieldwall when engaged!):
         pri_sk = self._best_primary_attack_skill(actor)
         can_adj_atk = (
             pri_sk is not None
@@ -499,14 +500,19 @@ class UndeadFormationMixin:
                 for e in enemies
             )
         )
-        if is_champ and melee_adj >= 1 and hp_pct >= (0.32 if n_act_e <= 4 else 0.42):
+        if is_true_lich and melee_adj >= 1 and hp_pct >= (0.32 if n_act_e <= 4 else 0.42):
             if can_adj_atk:
                 return False
             if n_act_e <= 3 and hp_pct >= 0.50:
                 return False
 
         if melee_adj == 1:
-            need = hp_pct <= (0.42 if is_champ else 0.45)
+            if is_true_lich:
+                need = hp_pct <= 0.42
+            elif is_champ:
+                need = hp_pct <= 0.65 or (actor.hp_max <= 65 and actor.ap <= 5)
+            else:
+                need = hp_pct <= 0.45
             if not need:
                 return False
         elif pre_attack and not is_champ and melee_adj == 2 and hp_pct >= 0.68 and can_adj_atk:

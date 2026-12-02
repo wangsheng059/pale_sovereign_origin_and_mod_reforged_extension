@@ -295,8 +295,10 @@ class NecroMentorMixin:
             if self._try_disengage(b, actor):
                 return True
 
-        # Mentor `backline_kite` (`bgp_autopilot_frontline.nut:320-351`): on R2+ when Chief is exposed to close melee (`d <= 2`)
-        # or inside `deepVolleyZone` (`curArch <= 5..7` without adjacent allied ranged cover), step 1-2 safe tiles back BEFORE routine casts!
+        # Mentor `backline_kite` (`bgp_autopilot_frontline.nut:403-442`): evaluate candidate retreat tile & Squirrel-equivalent score
+        # (`20.0` UrgentHigh = 2600/130, `19.6` lowHpSniper = 2550/130, `13.46` deepVolleyZone = 1750/130) so it competes cleanly
+        # against `unleash_companion` (~30+) and free crisis summons (~28-31) instead of unconditionally overriding them!
+        kite_cand = None
         if (
             is_chief
             and b.round >= 2
@@ -316,16 +318,22 @@ class NecroMentorMixin:
                 and (e.ideal_range >= 2 or (not e.is_rooted and (b.zoc_count_at(e.tile, e.side) == 0 or "actives.footwork" in e.skills)))
             ]
             cur_melee = min((b.tile_dist(actor.tile, e.tile) for e in live_back_threats), default=99)
-            has_adj_cover = any(
-                any(
-                    b.neighbors[actor.tile, dc] >= 0
-                    and b.occ_actor[b.neighbors[actor.tile, dc]] >= 0
-                    and b.actors[b.occ_actor[b.neighbors[actor.tile, dc]]].side == 0
-                    and b.tile_dist(b.neighbors[actor.tile, dc], e_s.tile) < b.tile_dist(actor.tile, e_s.tile)
-                    for dc in range(6)
+            sniper_r_cov = 8 if e_proj_m >= 5.0 else 7
+            near_shooters = [e_s for e_s in e_shooters if b.tile_dist(actor.tile, e_s.tile) <= sniper_r_cov]
+            if not near_shooters:
+                has_adj_cover = True
+            else:
+                covered_sh = sum(
+                    1 for e_s in near_shooters
+                    if any(
+                        b.neighbors[actor.tile, dc] >= 0
+                        and b.occ_actor[b.neighbors[actor.tile, dc]] >= 0
+                        and b.actors[b.occ_actor[b.neighbors[actor.tile, dc]]].side == 0
+                        and b.tile_dist(b.neighbors[actor.tile, dc], e_s.tile) < b.tile_dist(actor.tile, e_s.tile)
+                        for dc in range(6)
+                    )
                 )
-                for e_s in e_shooters[:2]
-            )
+                has_adj_cover = covered_sh * 4 >= len(near_shooters) * 3
             use_ev_focus = self.p.get("g65_elite_volley_focus", 0.0) >= 0.5
             is_gob_poisoned = actor.goblin_poison_turns > 0 or "effects.goblin_poison" in actor.effects
             low_hp_sniper = (
@@ -383,8 +391,8 @@ class NecroMentorMixin:
                         best_ksc = ksc
                         best_kt = tk
                 if best_kt >= 0:
-                    b.move_actor_along_path(actor, best_kt, int(best_ap_k[best_kt]), int(best_fat_k[best_kt]), int(best_st_k[best_kt]))
-                    return True
+                    kite_prio = 20.0 if urgent_melee else (19.6 if low_hp_sniper else 13.46)
+                    kite_cand = (kite_prio, best_kt, int(best_ap_k[best_kt]), int(best_fat_k[best_kt]), int(best_st_k[best_kt]))
 
         # Optional Mentor 1-tile safe forward step toward Frontline Threat Hotspot BEFORE summoning (`mentor_pre_summon_step`):
         # On R1 (9 AP vs 3 AP Unleash + 4 AP Summon = 7 AP -> 2 AP spare!) or R2+ when forward adjacent tiles toward the hotspot are blocked
@@ -394,6 +402,7 @@ class NecroMentorMixin:
             and self.p.get("mentor_pre_summon_step", 0.0) >= 0.5
             and my_zoc == 0
             and not actor.is_rooted
+            and actor.ap >= actor.ap_max
             and actor.tiles_moved_this_turn == 0
             and actor.hp_pct >= 0.80
         ):
@@ -468,8 +477,13 @@ class NecroMentorMixin:
             1 for u in b.actors if u.alive and u.side == 0 and u.faction == 2 and "undead" in u.flags
         )
         corpse_tiles = b.get_usable_corpse_tiles()
+        live_melee_crisis = [
+            e for e in active_enemies
+            if not e.is_armed_ranged and not e.is_stunned
+            and (e.ideal_range >= 2 or (not e.is_rooted and (b.zoc_count_at(e.tile, e.side) == 0 or "actives.footwork" in e.skills)))
+        ]
         min_melee_d = min(
-            (b.tile_dist(actor.tile, e.tile) for e in active_enemies if not e.is_armed_ranged),
+            (b.tile_dist(actor.tile, e.tile) for e in live_melee_crisis),
             default=99,
         )
         shooter_d = min(
@@ -1134,7 +1148,12 @@ class NecroMentorMixin:
                         best_score = tot_w
                         best_act = ("weaken", wk, e.tile, e)
 
-        # Execute winning Necro/Scourge/Champion action!
+        # Execute winning Necro/Scourge/Champion action (or higher-priority Mentor backline_kite)!
+        if kite_cand is not None and kite_cand[0] > best_score:
+            _, best_kt, k_ap, k_fat, k_st = kite_cand
+            b.move_actor_along_path(actor, best_kt, k_ap, k_fat, k_st)
+            return True
+
         if best_act is not None and best_score > 1.5:
             # Gen 70 (P3): Pre-first-spell safe forward push to maximize 4-tile Grandmaster pulse coverage
             if self.p.get("g70_mentor_grandmaster_aura_push", 0.0) >= 0.5:
@@ -1212,7 +1231,7 @@ class NecroMentorMixin:
                 # At >= 80% HP, still maintain sweet-spot `dist 4-5` when `min_ed >= 6` (unless `sniper_threat` active!)
                 melt_v2 = self.p.get("endgame_melt_v2", 0.0) >= 0.5
                 early_adv = self.p.get("eg_mentor_early_melt", 0.0) >= 0.5
-                need_advance = (not need_retreat) and min_ed >= 6 and (
+                need_advance = (not need_retreat) and actor.ap >= actor.ap_max and min_ed >= 6 and (
                     (actor.hp_pct >= 0.80 and (len(active_enemies) >= 4 or len(enemy_xbow_aimers) == 0))
                     or (len(active_enemies) <= (5 if ((melt_v2 and b.round >= 12) or (early_adv and b.round >= 8)) else (4 if early_adv else 3)) and len(enemy_xbow_aimers) == 0 and actor.hp_pct >= 0.62)
                 )
@@ -1253,7 +1272,7 @@ class NecroMentorMixin:
                     if best_t >= 0:
                         b.move_actor_along_path(actor, best_t, int(best_ap[best_t]), int(best_fat[best_t]), int(best_steps[best_t]))
                         return True
-            elif min_ed <= 2 or min_ed >= 6:
+            elif min_ed <= 2 or (min_ed >= 6 and actor.ap >= actor.ap_max):
                 if min_ed >= 6 and b.round == 1:
                     fl_m1 = self._assess_frontline_state(b)
                     if (

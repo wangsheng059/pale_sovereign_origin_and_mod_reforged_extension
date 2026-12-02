@@ -452,7 +452,7 @@ foreach (_k, _v in {
             return null;
         local ap = _actor.getActionPoints();
         local availFat = _actor.getFatigueMax() - _actor.getFatigue();
-        if (ap < 2)
+        if (ap < _actor.getActionPointsMax())
             return null;
         local hpPct = _actor.getHitpointsPct();
         local isGoblinPoisoned = _actor.getSkills().hasSkill("effects.goblin_poison");

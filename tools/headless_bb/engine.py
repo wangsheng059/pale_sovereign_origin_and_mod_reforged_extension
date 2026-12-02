@@ -535,6 +535,7 @@ class ActorState:
     injury_count: int = 0
     is_summon: bool = False
     is_lich: bool = False
+    is_promoted_lich: bool = False
     is_pet: bool = False
     is_formation_summon: bool = False
     form_joined: bool = False
@@ -1295,7 +1296,7 @@ class HeadlessBattle:
                     )
                 if "isChief" in act.flags:
                     act.r1_immortal_guard = any(
-                        o.alive and o.side == act.side and o.is_lich and self.tile_dist(act.tile, o.tile) <= 2
+                        o.alive and o.side == act.side and o.is_promoted_lich and self.tile_dist(act.tile, o.tile) <= 2
                         for o in self.actors
                     )
             if "effects.rf_legatus_command" in act.effects:
@@ -1653,7 +1654,16 @@ class HeadlessBattle:
                 str(d.get("cls") or "") in ("mortar", "greenskin_catapult")
                 or (float(p["recvTot"]) <= 0.0 and int(d["hpMax"]) >= 5000)
             ),
-            is_lich=bool(d.get("isLich", False)) or ("pale_lich" in flags_set),
+            is_lich=(bool(d.get("isLich", False)) or ("pale_lich" in flags_set)),
+            is_promoted_lich=(
+                (bool(d.get("isLich", False)) or ("pale_lich" in flags_set))
+                and (
+                    "effects.pale_barrow_dread" in effects_set
+                    or "bgp_eternal_guard" in flags_set
+                    or "effects.pale_dead_command" in effects_set
+                    or str(d.get("cls") or "") == "pale_lich"
+                )
+            ),
         )
 
     def refresh_auras(self):
@@ -1686,7 +1696,7 @@ class HeadlessBattle:
                 shield_sgts.append(a)
             if a.main is not None and a.main.id == "weapon.pale_battle_standard":
                 pale_banners.append(a)
-            if a.is_lich:
+            if a.is_promoted_lich:
                 pale_liches.append(a)
 
         for a in self.actors:
@@ -3681,12 +3691,13 @@ class HeadlessBattle:
                 raw_arm *= ratio
                 target.graft_bone_pool = max(0, int(round(target.graft_bone_pool - absorb)))
 
-            # Champion Lich Ward (`pale_lich_ward`): while Lich is alive, Chief's first hit taken each round has -20 dmg & no head crit!
+            # Champion Lich Ward (`pale_lich_ward`): while promoted Lich is alive, Chief's first hit taken each round has -20 dmg & no head crit!
             lich_ward_triggered = False
             if (
                 "isChief" in target.flags
                 and self.lich_uid >= 0
                 and self.actors[self.lich_uid].alive
+                and self.actors[self.lich_uid].is_promoted_lich
                 and self.lich_ward_used_round != self.round
                 and attacker.side != target.side
             ):
@@ -4641,6 +4652,7 @@ class HeadlessBattle:
                 agent_cls="zombie_agent",
                 is_summon=not is_lich,
                 is_lich=is_lich,
+                is_promoted_lich=is_lich,
             )
             if is_skel:
                 act.skills["actives.shieldwall"] = SkillState(
@@ -4803,6 +4815,12 @@ class HeadlessBattle:
             act.side = 0
             act.faction = 2
             act.is_lich = tmpl_key == "lich"
+            act.is_promoted_lich = act.is_lich and (
+                "effects.pale_barrow_dread" in act.effects
+                or "bgp_eternal_guard" in act.flags
+                or "effects.pale_dead_command" in act.effects
+                or act.cls == "pale_lich"
+            )
             act.is_pet = tmpl_key in ("warhound", "dreadwolf")
             act.is_summon = not act.is_lich
 
@@ -4810,6 +4828,7 @@ class HeadlessBattle:
             act.side = 1
             act.faction = 3
             act.is_lich = False
+            act.is_promoted_lich = False
             act.is_pet = False
             act.is_summon = True
             act.is_formation_summon = False
@@ -4890,9 +4909,10 @@ class HeadlessBattle:
         if act.is_lich:
             self.lich_deployed = True
             self.lich_uid = act.uid
-            chief_chk = next((c for c in self.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
-            if chief_chk is not None:
-                chief_chk.imm_kb = True
+            if act.is_promoted_lich:
+                chief_chk = next((c for c in self.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
+                if chief_chk is not None:
+                    chief_chk.imm_kb = True
         self.refresh_auras()
         self.refresh_public_observations()
         self.check_and_mark_company_contact()

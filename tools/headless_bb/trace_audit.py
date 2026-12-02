@@ -465,7 +465,9 @@ def sync_and_eval_record(
         if bb_id in persistent_map and persistent_map[bb_id] not in used_uids:
             uid = persistent_map[bb_id]
         elif side == 0 and (fac == 2 or "wolf" in u_cls or "hound" in u_cls or "dog" in u_cls):
-            if is_lich:
+            if is_lich and "lich" not in hb.templates and "skeleton_light" in u_cls:
+                tmpl, is_rc = "skeleton", False
+            elif is_lich:
                 tmpl, is_rc = "lich", False
             elif "skeleton" in u_cls:
                 tmpl, is_rc = "skeleton", False
@@ -478,6 +480,30 @@ def sync_and_eval_record(
                 uid = spawned.uid
                 spawned.orig_id = bb_id
                 spawned.is_formation_summon = is_form_sum
+                if is_lich and "skeleton_light" in u_cls:
+                    spawned.is_lich = True
+                    spawned.is_promoted_lich = False
+                    spawned.is_summon = False
+                    spawned.cls = u_cls
+                    spawned.hp_max = max(hp, 38)
+                    if "actives.thrust" not in spawned.skills:
+                        base_sk0 = next((s for s in spawned.skills.values() if s.is_atk and not s.is_ranged), None)
+                        if base_sk0 is not None:
+                            import copy as _copy0
+                            sp_sk = _copy0.copy(base_sk0)
+                            sp_sk.id = "actives.thrust"
+                            sp_sk.cls = "thrust"
+                            sp_sk.ap = 4
+                            sp_sk.max_r = 1
+                            spawned.skills = {"actives.thrust": sp_sk}
+                            if "actives.shieldwall" in spawned.skills or spawned.off is not None:
+                                from .engine import SkillState as _SkillState
+                                spawned.skills["actives.shieldwall"] = _SkillState(
+                                    id="actives.shieldwall", cls="shieldwall", ap=4, fat=0, min_r=0, max_r=0, max_lvl=0,
+                                    is_atk=False, is_ranged=False, is_aoe=False, is_wep=False, is_targeted=False,
+                                    dir_mult=0.0, hit_bonus=0, hit_per_tile=0, shield_rel=True, sw_rel=True, spw_rel=False,
+                                    ign_rip=False, free_uses_left=0, scourge=False,
+                                )
                 if tmpl in ("warhound", "dreadwolf"):
                     spawned.flags.discard("undead")
                     spawned.off = None
@@ -569,6 +595,10 @@ def sync_and_eval_record(
             act.live_vis_override = has_vis
         if is_lich or act.is_lich:
             act.is_lich = True
+            if "skeleton_light" in u_cls:
+                act.is_promoted_lich = False
+            elif not act.is_promoted_lich and ("effects.pale_barrow_dread" in act.effects or "bgp_eternal_guard" in act.flags or act.hp_max >= 100):
+                act.is_promoted_lich = True
             hb.lich_deployed = True
             hb.lich_uid = uid
             if "isChief" not in act.flags:

@@ -444,6 +444,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         // 2c-1. Gen 62 (`mentor_pre_summon_step`): R1-R2 safe 1-tile Mentor step toward the Frontline Threat Hotspot BEFORE summoning
         // when forward summon hexes are blocked OR on hilly maps (`curHd >= 6 && EnemyChargers < 2`), preserving full Unleash+Summon AP!
         if (isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted && ::Time.getRound() <= 2
+            && _entity.getActionPoints() >= _entity.getActionPointsMax()
             && this.m.BlockedRound != ::Time.getRound()
             && this.m.KitedRound != ::Time.getRound()
             && this.m.CasterReposRound != ::Time.getRound()
@@ -1108,7 +1109,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         // 5d. Gen 37 Safe Caster Reposition: when a healthy Mentor / Necromancer has no immediate spell in range
         // and would otherwise Idle far behind Lich King / corpses / frontline, step 1-2 safe tiles closer (>= 4 from melee, covered from archers).
         // Score 15 sits strictly below ALL spell-casting / raise / possess behaviors and strictly above ai_idle (1).
+        // Never reposition mid-turn after spending AP (e.g. after unleashing companion or casting a spell).
         if (isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted
+            && _entity.getActionPoints() >= _entity.getActionPointsMax()
             && this.m.BlockedRound != ::Time.getRound()
             && this.m.KitedRound != ::Time.getRound()
             && this.m.CasterReposRound != ::Time.getRound()
