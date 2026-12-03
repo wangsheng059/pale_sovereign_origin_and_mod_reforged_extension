@@ -278,6 +278,7 @@ fn ismcts_select_action(
         "cand_meta": cands_meta,
         "cand_q": res.cand_q,
         "cand_diff": res.cand_diff,
+        "cand_se": res.cand_se,
         "cand_lcb": res.cand_lcb,
         "cand_visits": res.cand_visits,
         "total_sims": res.total_sims,

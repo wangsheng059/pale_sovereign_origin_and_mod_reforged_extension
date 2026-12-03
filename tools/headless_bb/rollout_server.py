@@ -212,7 +212,40 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
     rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 76001))) & 0x7FFFFFFF
-    accept_margin = float(payload.get("accept_margin", 8.0 if mode_macro else 10.0))
+    accept_margin = float(payload.get("accept_margin", 8.0 if mode_macro else 9.0))
+    cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
+
+    # Gen 78 Phase 1: Macro regime switching is restricted to R1 & R2 opening/fog reveal only.
+    if mode_macro and cur_round > 2:
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "ok": True,
+            "engine": "gen78_rust_4090_puct_tree",
+            "mode_macro": True,
+            "active_regime": ALL_REGIMES[fallback_regime],
+            "regime_idx": fallback_regime,
+            "switched": False,
+            "override_active": False,
+            "action_kind": "base",
+            "best_idx": fallback_regime,
+            "best_kind": 0,
+            "best_target_uid": -1,
+            "target_ext_id": -1,
+            "best_dest_tile": -1,
+            "dest_x": -1,
+            "dest_y": -1,
+            "max_depth": 0,
+            "gap": 0.0,
+            "scores": [0.0, 0.0, 0.0, 0.0],
+            "cand_q": [0.0, 0.0, 0.0, 0.0],
+            "cand_visits": [0, 0, 0, 0],
+            "nn_probs": None,
+            "nn_value": 0.0,
+            "nn_ms": 0.0,
+            "total_sims": 0,
+            "payload_bytes": 0,
+            "elapsed_ms": elapsed_ms,
+        }
 
     live_json, root_uid, actors_list, map_w, map_h = _compact_to_rust_live_json(payload)
     nn_probs = None
@@ -238,6 +271,8 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
         )
     )
     cand_q = [float(x) for x in rs_res["cand_q"]]
+    cand_diff = [float(x) for x in rs_res.get("cand_diff", [0.0] * len(cand_q))]
+    cand_se = [float(x) for x in rs_res.get("cand_se", [0.0] * len(cand_q))]
     cand_lcb = [float(x) for x in rs_res.get("cand_lcb", cand_q)]
     best_idx = int(rs_res["best_idx"])
     best_kind = int(rs_res["best_kind"])
@@ -246,46 +281,99 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     max_depth = int(rs_res.get("max_depth", 1))
     cand_meta = rs_res.get("cand_meta", [])
 
-    # Calibrated blend matching PlanBRustGPUISMCTSPolicy 1:1
+    # Gen 78 Phase 1: Paired-CRN LCB Macro Gating & Tier-2 Atomic Gating matching `PlanBRustGPUISMCTSPolicy` 1:1
     oath_v = int(payload.get("oath", payload.get("compact_state", {}).get("oath", 0)))
     is_pale_co = (oath_v > 0) or any(
         int(a.get("side", 1)) == 0 and bool(a.get("isChief", False)) for a in actors_list
     )
-    is_v2_ranker = ranker is not None and getattr(ranker, "supports_atomic_v2", False)
-    mean_q = sum(cand_q) / float(max(1, len(cand_q)))
-    rs_scale = 0.65 if (mode_macro and is_pale_co) else (0.75 if mode_macro else 1.0)
-    nn_w = (36.0 if is_v2_ranker else 52.0) if (mode_macro and is_pale_co) else ((15.0 if is_v2_ranker else 24.0) if mode_macro else 16.0)
-    combined = [(q - mean_q) * rs_scale for q in cand_q]
-    if mode_macro and nn_logits is not None and len(nn_logits) == len(combined):
-        mean_l = sum(float(nn_logits[i]) for i in range(len(combined))) / float(len(combined))
-        for i in range(len(combined)):
-            dl_i = float(nn_logits[i]) - mean_l
-            if is_v2_ranker:
-                dl_i = 1.6 * math.tanh(dl_i / 1.6)
-            combined[i] += nn_w * dl_i
+    n_vis_ranged = sum(1 for a in actors_list if int(a.get("side", 0)) == 1 and bool(a.get("isRng", False)))
+    n_vis_beasts = sum(1 for a in actors_list if int(a.get("side", 0)) == 1 and (bool(a.get("isBeast", False)) or bool(a.get("isUnhold", False))))
+    n_my_shields = sum(
+        1 for a in actors_list
+        if int(a.get("side", 1)) == 0 and bool(a.get("hasSh", False)) and not bool(a.get("isSum", False))
+    )
+    heavy_beast_rush = (n_vis_beasts >= 4 and n_vis_ranged == 0 and n_my_shields >= 2)
 
     active_regime = ALL_REGIMES[fallback_regime]
     regime_idx = fallback_regime
     switched = False
     override_active = False
     gap = 0.0
+    combined = list(cand_diff)
 
-    if mode_macro and len(combined) == 4:
-        best_blend = max(range(4), key=lambda i: combined[i])
-        gap = combined[best_blend] - combined[fallback_regime]
+    if mode_macro and len(cand_diff) == 4 and cur_round <= 2:
+        best_blend = fallback_regime
+        best_eff = -1e9
+        for i in range(4):
+            if i == fallback_regime:
+                continue
+            dl_rel = 0.0
+            if nn_logits is not None and len(nn_logits) == 4:
+                dl_rel = 1.6 * math.tanh((float(nn_logits[i]) - float(nn_logits[fallback_regime])) / 1.6)
+            if is_pale_co:
+                if i in (2, 3):
+                    continue
+                if i == 0 and fallback_regime != 0:
+                    lcb_0 = cand_diff[0] - 0.90 * cand_se[0]
+                    if lcb_0 >= 2.0 and lcb_0 > best_eff:
+                        best_eff = lcb_0
+                        best_blend = 0
+                    continue
+                if i == 1:
+                    if n_vis_ranged >= 2:
+                        lcb_1 = cand_diff[1] - 0.90 * cand_se[1]
+                        if lcb_1 <= 0.0:
+                            continue
+                        eff_1 = lcb_1 + 8.0 * dl_rel
+                        combined[1] = eff_1
+                        if eff_1 >= 10.0 and eff_1 > best_eff:
+                            best_eff = eff_1
+                            best_blend = 1
+                    elif heavy_beast_rush:
+                        t_lcb = (cand_diff[1] - 0.50 * cand_se[1]) / max(cand_se[1], 15.0)
+                        if cand_diff[1] < -3.0 or t_lcb < -0.35:
+                            continue
+                        eff_1 = 6.0 * math.tanh(t_lcb) + 4.0 * dl_rel + 4.5
+                        combined[1] = eff_1
+                        if eff_1 >= 2.5 and eff_1 > best_eff:
+                            best_eff = eff_1
+                            best_blend = 1
+            else:
+                if i == 2:
+                    continue
+                t_lcb = (cand_diff[i] - 0.45 * cand_se[i]) / max(cand_se[i], 15.0)
+                eff_i = 6.0 * math.tanh(t_lcb) + 20.0 * dl_rel
+                if i == 1 and heavy_beast_rush and cand_diff[1] >= -3.0:
+                    eff_i += 2.0
+                combined[i] = eff_i
+                req = 4.2 + (8.0 if (i == 0 and fallback_regime != 0) else 0.0)
+                if eff_i >= req and eff_i > best_eff:
+                    best_eff = eff_i
+                    best_blend = i
         best_idx = best_blend
-        if best_blend != fallback_regime and gap >= accept_margin:
+        if best_blend != fallback_regime:
+            gap = best_eff
             regime_idx = best_blend
             active_regime = ALL_REGIMES[regime_idx]
             switched = True
-    elif not mode_macro and len(cand_lcb) >= 2:
+    elif not mode_macro and len(cand_diff) >= 2:
         # Paired-CRN LCB gating matches PlanBRustGPUISMCTSPolicy 1:1
-        best_alt = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
-        gap = cand_lcb[best_alt]
+        z_atom = 1.28 if is_pale_co else 0.85
+        eff_lcb = [cand_diff[i] - z_atom * cand_se[i] for i in range(len(cand_diff))]
+        best_alt = max(range(1, len(eff_lcb)), key=lambda i: eff_lcb[i])
+        gap = eff_lcb[best_alt]
         is_root_chief = (0 <= root_uid < len(actors_list) and bool(actors_list[root_uid].get("isChief", False)))
         cand_k = int(cand_meta[best_alt][0]) if best_alt < len(cand_meta) else 0
-        k_mult = 1.8 if is_root_chief else (1.5 if cand_k in (1, 15, 16) else 1.0)
-        req_lcb = accept_margin * k_mult
+        base_m = 8.2 if is_pale_co else accept_margin
+        if is_root_chief:
+            k_mult = 1.8
+        elif (not is_pale_co) and cand_k in (15, 16):
+            k_mult = 2.5
+        elif (not is_pale_co) and cand_k == 1:
+            k_mult = 1.5 if cur_round <= 2 else 2.75
+        else:
+            k_mult = 1.0
+        req_lcb = base_m * k_mult
         if gap >= req_lcb:
             best_idx = best_alt
             if best_idx < len(cand_meta):
@@ -309,7 +397,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
         "ok": True,
-        "engine": "gen77_rust_4090_puct_tree",
+        "engine": "gen78_rust_4090_puct_tree",
         "mode_macro": mode_macro,
         "active_regime": active_regime,
         "regime_idx": regime_idx,

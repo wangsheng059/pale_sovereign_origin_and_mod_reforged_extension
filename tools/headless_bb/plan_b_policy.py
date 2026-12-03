@@ -145,10 +145,16 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "racial.champion" in a.effects: entry["isChamp"] = True
         if a.cls in ("necromancer", "rf_banshee", "ghost", "skeleton_priest", "goblin_shaman", "goblin_overseer", "desert_stalker"):
             entry["isCaster"] = True
-        if "racial.champion" in a.effects or a.cls in (
-            "necromancer", "executioner", "desert_devil", "nomad_leader", "rf_zombie_hero",
-            "rf_zombie_hero_bodyguard", "unhold", "knight", "rf_knight_anointed", "orc_warlord",
-            "orc_berserker", "barbarian_champion", "swordmaster", "hedge_knight",
+        if (
+            "racial.champion" in a.effects
+            or "unhold" in a.cls
+            or "lindwurm" in a.cls
+            or "schrat" in a.cls
+            or a.cls in (
+                "necromancer", "executioner", "desert_devil", "nomad_leader", "rf_zombie_hero",
+                "rf_zombie_hero_bodyguard", "unhold", "knight", "rf_knight_anointed", "orc_warlord",
+                "orc_berserker", "barbarian_champion", "swordmaster", "hedge_knight",
+            )
         ):
             entry["isHvt"] = True
         sk = a.skills
@@ -241,9 +247,9 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         blk = int(b.static_blocked[t])
         blos = int(b.blocks_los[t])
         hide = int(b.hides_entity[t])
-        if lvl != 0 or blk != 0 or blos != 0 or hide != 0:
+        if lvl != 0 or bad != 0 or blk != 0 or blos != 0 or hide != 0:
             tiles_sparse.append([px, py, lvl, bad, blk, blos, hide])
-            if len(tiles_sparse) >= 120:
+            if len(tiles_sparse) >= 480:
                 break
 
     obj = {
@@ -279,9 +285,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         rust_budget_ms: int = 135,
         n_beliefs: int = 6,
         accept_margin: float = 8.0,
-        atomic_accept_margin: float = 10.0,
-        nn_blend_weight: float = 24.0,
-        pale_nn_blend_weight: float = 52.0,
+        atomic_accept_margin: float = 9.0,
+        nn_blend_weight: float = 20.0,
+        pale_nn_blend_weight: float = 8.0,
         use_nn_prior: bool = True,
         enable_micro_search: bool = True,
         search_max_round: int = 99,
@@ -312,6 +318,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
         self.sims_per_node: List[int] = []
+        self.macro_switches: int = 0
         self.atomic_search_nodes: int = 0
         self.atomic_overrides_taken: int = 0
         self.max_tree_depth_seen: int = 0
@@ -329,9 +336,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         return min(155, base_b)
 
     def _run_macro_regime_search(self, b: HeadlessBattle, actor: ActorState):
-        """Real-time long-horizon macro search: RTX 4090 calibrated ranker + Rust 24-core Belief-State PUCT."""
+        """Gen 78 Phase 1: Paired-CRN LCB Macro Regime gating (R1 & R2 opening/fog only, zero mid-battle thrashing)."""
         vis_enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
-        if len(vis_enemies) <= 1:
+        if len(vis_enemies) <= 1 or b.round > 2:
             return
         t0 = time.perf_counter()
         self.search_nodes += 1
@@ -364,32 +371,77 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 live_json, root_uid, rem_rs, self.n_beliefs, nn_probs, cur_idx, base_seed, True
             )
         )
-        cand_q = [float(x) for x in rs_res["cand_q"]]
+        cand_diff = [float(x) for x in rs_res.get("cand_diff", [0.0] * 4)]
+        cand_se = [float(x) for x in rs_res.get("cand_se", [0.0] * 4)]
         self.sims_per_node.append(int(rs_res["total_sims"]))
 
-        # Detect Pale Sovereign company from strictly public allied units (Chief or Oath > 0)
+        # Detect Pale Sovereign company & enemy battlefield archetype strictly from public observations!
         is_pale_co = (b.oath > 0) or any(
             a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
         )
-        is_v2_ranker = self._ranker is not None and getattr(self._ranker, "supports_atomic_v2", False)
-        rs_scale = 0.65 if is_pale_co else 0.75
-        nn_w = (36.0 if is_v2_ranker else self.pale_nn_blend_weight) if is_pale_co else (15.0 if is_v2_ranker else self.nn_blend_weight)
-        mean_q = sum(cand_q) / float(len(cand_q))
-        combined = [(q - mean_q) * rs_scale for q in cand_q]
-        if nn_logits is not None and len(nn_logits) == len(combined):
-            mean_l = sum(nn_logits) / float(len(nn_logits))
-            for i in range(len(combined)):
-                dl_i = float(nn_logits[i]) - mean_l
-                if is_v2_ranker:
-                    # Smooth saturation matches Gen 76 v1 logit scale and prevents extreme outlier swings from overriding Rust PUCT
-                    dl_i = 1.6 * math.tanh(dl_i / 1.6)
-                combined[i] += nn_w * dl_i
+        n_vis_ranged = sum(1 for e in vis_enemies if e.is_armed_ranged)
+        n_vis_beasts = sum(
+            1 for e in vis_enemies
+            if ("beast" in e.flags or "unhold" in e.cls or "hyena" in e.cls or "spider" in e.cls or "direwolf" in e.cls)
+        )
+        n_my_shields = sum(
+            1 for a in b.actors if a.alive and a.side == actor.side and a.has_shield and not a.is_summon
+        )
+        heavy_beast_rush = (n_vis_beasts >= 4 and n_vis_ranged == 0 and n_my_shields >= 2)
 
-        best_idx = max(range(len(combined)), key=lambda i: combined[i])
-        gap = combined[best_idx] - combined[cur_idx]
+        best_idx = cur_idx
+        best_eff = -1e9
+        for i in range(len(cand_diff)):
+            if i == cur_idx:
+                continue
+            dl_rel = 0.0
+            if nn_logits is not None and len(nn_logits) == len(cand_diff):
+                dl_rel = 1.6 * math.tanh((float(nn_logits[i]) - float(nn_logits[cur_idx])) / 1.6)
 
-        if best_idx != cur_idx and gap >= self.accept_margin:
+            if is_pale_co:
+                # Pale Sovereign: forbid R2/R3 (net negative vs Gen 75 R0 on Train & OOD); allow R1 only under
+                # verified ranged/beast pressure via strict Paired-CRN LCB, keeping Pale regSw < 0.25/battle.
+                if i in (2, 3):
+                    continue
+                if i == 0 and cur_idx != 0:
+                    lcb_0 = cand_diff[0] - 0.90 * cand_se[0]
+                    if lcb_0 >= 2.0 and lcb_0 > best_eff:
+                        best_eff = lcb_0
+                        best_idx = 0
+                    continue
+                if i == 1:
+                    if n_vis_ranged >= 2:
+                        lcb_1 = cand_diff[1] - 0.90 * cand_se[1]
+                        if lcb_1 <= 0.0:
+                            continue
+                        eff_1 = lcb_1 + self.pale_nn_blend_weight * dl_rel
+                        if eff_1 >= 10.0 and eff_1 > best_eff:
+                            best_eff = eff_1
+                            best_idx = 1
+                    elif heavy_beast_rush:
+                        t_lcb = (cand_diff[1] - 0.50 * cand_se[1]) / max(cand_se[1], 15.0)
+                        if cand_diff[1] < -3.0 or t_lcb < -0.35:
+                            continue
+                        eff_1 = 6.0 * math.tanh(t_lcb) + 4.0 * dl_rel + 4.5
+                        if eff_1 >= 2.5 and eff_1 > best_eff:
+                            best_eff = eff_1
+                            best_idx = 1
+            else:
+                # Non-Pale (Pure Living & Beasts): forbid R2, use scale-invariant Student-t Paired-CRN LCB + calibrated NN
+                if i == 2:
+                    continue
+                t_lcb = (cand_diff[i] - 0.45 * cand_se[i]) / max(cand_se[i], 15.0)
+                eff_i = 6.0 * math.tanh(t_lcb) + self.nn_blend_weight * dl_rel
+                if i == 1 and heavy_beast_rush and cand_diff[1] >= -3.0:
+                    eff_i += 2.0
+                req = 4.2 + (8.0 if (i == 0 and cur_idx != 0) else 0.0)
+                if eff_i >= req and eff_i > best_eff:
+                    best_eff = eff_i
+                    best_idx = i
+
+        if best_idx != cur_idx:
             self.active_regime = ALL_REGIMES[best_idx]
+            self.macro_switches += 1
             self.divergences_taken += 1
 
         dt_ms = (time.perf_counter() - t0) * 1000.0
@@ -623,7 +675,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         return active_exec._step_turn_public(b, actor)
 
     def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
-        # Tier 1: Macro Team Regime PUCT on key rounds (R1, R2 fog, R3, R4, R6, R8, R10)
+        # Tier 1: Paired-CRN LCB Macro Team Regime on opening rounds (R1 + R2 fog reveal only)
         if (
             self.enable_macro_regime
             and not actor.is_summon
@@ -635,8 +687,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 self._macro_decided_rounds.add(1)
                 self._r1_had_undisc = bool(b.pub_has_undisc.get(p_side, False))
                 self._run_macro_regime_search(b, actor)
-            elif (b.round == 2 and self._r1_had_undisc) or b.round in (3, 4, 6, 8, 10):
-                self._macro_decided_rounds.add(b.round)
+            elif b.round == 2 and self._r1_had_undisc:
+                self._macro_decided_rounds.add(2)
                 self._run_macro_regime_search(b, actor)
 
         active_exec = self._regime_exec[self.active_regime]
@@ -682,20 +734,34 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.sims_per_node.append(int(rs_res["total_sims"]))
         self.max_tree_depth_seen = max(self.max_tree_depth_seen, int(rs_res.get("max_depth", 1)))
 
-        cand_lcb = [float(x) for x in rs_res.get("cand_lcb", rs_res["cand_q"])]
+        cand_diff = [float(x) for x in rs_res.get("cand_diff", rs_res["cand_q"])]
+        cand_se = [float(x) for x in rs_res.get("cand_se", [0.0] * len(cand_diff))]
         cand_meta = rs_res.get("cand_meta", [])
         chosen_kind = 0
         chosen_tgt_ext = -1
         chosen_dx = -1
         chosen_dy = -1
 
-        if len(cand_lcb) >= 2:
-            # Strict Paired-CRN LCB gating eliminates Winner's Curse & noisy overrides!
+        if len(cand_diff) >= 2:
+            # Strict Paired-CRN LCB gating: Pale uses 90% LCB (`z=1.28, base=8.2`) to protect finely tuned
+            # Gen 75 undead synergy; Non-Pale Pure-Living uses 80% LCB (`z=0.85, base=9.0`) + passive move/Wait guard.
+            is_pale_co = (b.oath > 0) or any(
+                a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
+            )
+            z_atom = 1.28 if is_pale_co else 0.85
+            cand_lcb = [cand_diff[i] - z_atom * cand_se[i] for i in range(len(cand_diff))]
             best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
             cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0
-            # Passive movement/wait/Mentor overrides require stronger statistical proof over finely tuned Plan A
-            k_mult = 1.8 if "isChief" in actor.flags else (1.5 if cand_k in (1, 15, 16) else 1.0)
-            req_lcb = self.atomic_accept_margin * k_mult
+            base_m = 8.2 if is_pale_co else self.atomic_accept_margin
+            if "isChief" in actor.flags:
+                k_mult = 1.8
+            elif (not is_pale_co) and cand_k in (15, 16):
+                k_mult = 2.5
+            elif (not is_pale_co) and cand_k == 1:
+                k_mult = 1.5 if b.round <= 2 else 2.75
+            else:
+                k_mult = 1.0
+            req_lcb = base_m * k_mult
             if cand_lcb[best_idx] >= req_lcb and best_idx < len(cand_meta):
                 chosen_kind = int(cand_meta[best_idx][0])
                 t_local = int(cand_meta[best_idx][1])

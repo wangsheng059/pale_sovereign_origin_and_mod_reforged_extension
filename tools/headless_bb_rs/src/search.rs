@@ -456,6 +456,7 @@ pub struct ISMCTSResult {
     pub cands: Vec<CandidateAction>,
     pub cand_q: Vec<f32>,
     pub cand_diff: Vec<f32>,
+    pub cand_se: Vec<f32>,
     pub cand_lcb: Vec<f32>,
     pub cand_visits: Vec<u32>,
     pub total_sims: u32,
@@ -548,6 +549,8 @@ fn step_and_advance_to_next_ally(
     uid: usize,
     cand: &CandidateAction,
     fallback_regime: u8,
+    t0: Instant,
+    wall_cap_ms: u64,
 ) -> Option<usize> {
     if uid < b.n_actors && b.actors[uid].alive() {
         let res = execute_candidate_rs(b, uid, cand, fallback_regime);
@@ -575,6 +578,9 @@ fn step_and_advance_to_next_ally(
     // Advance turn queue across enemy counterattacks (and single-option allies) until next allied fork!
     let mut actors_stepped = 0usize;
     while actors_stepped < 36 {
+        if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            return None;
+        }
         let (ended, _) = is_battle_over(b);
         if ended || b.round >= 25 {
             return None;
@@ -635,6 +641,8 @@ fn eval_puct_arm_trajectory(
     sync_seed: u64,
     c_puct: f64,
     max_depth: u8,
+    t0: Instant,
+    wall_cap_ms: u64,
 ) -> (f64, u8) {
     let mut b = belief_state.fast_clone(sync_seed);
     let root_uid = arena[0].actor_uid;
@@ -657,7 +665,7 @@ fn eval_puct_arm_trajectory(
         path.push((cur_node, act_idx));
         depth += 1;
 
-        let next_ally = step_and_advance_to_next_ally(&mut b, act_uid, &act_cand, fallback_regime);
+        let next_ally = step_and_advance_to_next_ally(&mut b, act_uid, &act_cand, fallback_regime, t0, wall_cap_ms);
         if depth >= max_depth || next_ally.is_none() {
             break;
         }
@@ -679,13 +687,13 @@ fn eval_puct_arm_trajectory(
                 let c_cand = arena[cur_node].cands[c_arm];
                 path.push((cur_node, c_arm));
                 depth += 1;
-                let _ = step_and_advance_to_next_ally(&mut b, next_uid, &c_cand, fallback_regime);
+                let _ = step_and_advance_to_next_ally(&mut b, next_uid, &c_cand, fallback_regime, t0, wall_cap_ms);
             }
         }
         break;
     }
 
-    let (_, leaf_val, _) = playout_battle(&mut b, fallback_regime, REGIME_DEFAULT, 24, sync_seed);
+    let (_, leaf_val, _) = playout_battle_with_deadline(&mut b, fallback_regime, REGIME_DEFAULT, 24, sync_seed, Some(t0), wall_cap_ms);
     let v = leaf_val as f64;
     for &(ni, ai) in &path {
         arena[ni].q_sum[ai] += v;
@@ -703,6 +711,7 @@ fn run_multi_unit_puct_tree(
     root_priors: &[f32],
     fallback_regime: u8,
     tree_seed: u64,
+    tree_idx: usize,
     t0: Instant,
     hard_ms: u64,
     max_iters: u32,
@@ -716,23 +725,36 @@ fn run_multi_unit_puct_tree(
     let mut diff_sq = vec![0.0f64; k];
     let mut pair_n = vec![0u32; k];
     let c_puct = 65.0f64;
+    let wall_cap_ms = (hard_ms + 75).min(230);
     let mut sims = 0u32;
     let mut deepest = 1u8;
 
     // 1. Synchronized CRN warm-up sweep: arm 0 + every arm 1..k-1 share EXACT SAME `warm_seed`!
+    //    Discard any half-truncated arm that hits `wall_cap_ms` so paired deltas are NEVER asymmetrically biased!
     let warm_seed = tree_seed ^ 0xA5A5_1337;
-    let (v0_warm, d0) = eval_puct_arm_trajectory(&mut arena, belief_state, 0, fallback_regime, warm_seed, c_puct, max_depth);
+    let (v0_warm, d0) = eval_puct_arm_trajectory(&mut arena, belief_state, 0, fallback_regime, warm_seed, c_puct, max_depth, t0, wall_cap_ms);
     sims += 1;
     deepest = deepest.max(d0);
+    if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+        return (arena[0].q_sum.clone(), diff_sum, diff_sq, pair_n, sims, deepest);
+    }
     pair_n[0] += 1;
-    for a in 1..k {
-        let (va, da) = eval_puct_arm_trajectory(&mut arena, belief_state, a, fallback_regime, warm_seed, c_puct, max_depth);
+    let n_alt = k.saturating_sub(1);
+    for j in 0..n_alt {
+        if (j > 0 && (t0.elapsed().as_millis() as u64) >= hard_ms) || (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            break;
+        }
+        let a = 1 + ((tree_idx + j) % n_alt);
+        let (va, da) = eval_puct_arm_trajectory(&mut arena, belief_state, a, fallback_regime, warm_seed, c_puct, max_depth, t0, wall_cap_ms);
+        sims += 1;
+        deepest = deepest.max(da);
+        if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            break;
+        }
         let diff = va - v0_warm;
         diff_sum[a] += diff;
         diff_sq[a] += diff * diff;
         pair_n[a] += 1;
-        sims += 1;
-        deepest = deepest.max(da);
     }
 
     // 2. Paired-CRN PUCT iterations: select top promising alt arm `a` via PUCT on paired deltas,
@@ -753,15 +775,23 @@ fn run_multi_unit_puct_tree(
                 best_a = a;
             }
         }
-        let (v0, d0) = eval_puct_arm_trajectory(&mut arena, belief_state, 0, fallback_regime, sync_seed, c_puct, max_depth);
-        let (va, da) = eval_puct_arm_trajectory(&mut arena, belief_state, best_a, fallback_regime, sync_seed, c_puct, max_depth);
+        let (v0, d0) = eval_puct_arm_trajectory(&mut arena, belief_state, 0, fallback_regime, sync_seed, c_puct, max_depth, t0, wall_cap_ms);
+        sims += 1;
+        deepest = deepest.max(d0);
+        if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            break;
+        }
+        let (va, da) = eval_puct_arm_trajectory(&mut arena, belief_state, best_a, fallback_regime, sync_seed, c_puct, max_depth, t0, wall_cap_ms);
+        sims += 1;
+        deepest = deepest.max(da);
+        if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            break;
+        }
         let diff = va - v0;
         diff_sum[best_a] += diff;
         diff_sq[best_a] += diff * diff;
         pair_n[best_a] += 1;
         pair_n[0] += 1;
-        sims += 2;
-        deepest = deepest.max(d0).max(da);
     }
 
     (arena[0].q_sum.clone(), diff_sum, diff_sq, pair_n, sims, deepest)
@@ -795,6 +825,7 @@ pub fn ismcts_search(
             cands,
             cand_q: vec![0.0],
             cand_diff: vec![0.0],
+            cand_se: vec![0.0],
             cand_lcb: vec![0.0],
             cand_visits: vec![1],
             total_sims: 0,
@@ -832,8 +863,8 @@ pub fn ismcts_search(
 
     // === ATOMIC MODE: Paired-CRN 2-4 Ply Multi-Unit Belief-State PUCT Forest on 24 Rayon Cores! ===
     if !mode_macro {
-        let n_trees = (nb * 2).clamp(8, 16);
-        let max_iters_per_tree: u32 = if hard_ms >= 180 { 26 } else if hard_ms >= 100 { 18 } else { 10 };
+        let n_trees = if state.n_actors >= 28 { 16usize } else { 22usize };
+        let max_iters_per_tree: u32 = if hard_ms >= 150 { 28 } else if hard_ms >= 100 { 24 } else { 14 };
         let tree_results: Vec<(Vec<f64>, Vec<f64>, Vec<f64>, Vec<u32>, u32, u8)> = (0..n_trees)
             .into_par_iter()
             .map(|ti| {
@@ -845,6 +876,7 @@ pub fn ismcts_search(
                     &priors,
                     fallback_regime,
                     tseed,
+                    ti,
                     t0,
                     hard_ms,
                     max_iters_per_tree,
@@ -871,6 +903,7 @@ pub fn ismcts_search(
         }
         let mut cand_q = vec![0.0f32; k];
         let mut cand_diff = vec![0.0f32; k];
+        let mut cand_se = vec![0.0f32; k];
         let mut cand_lcb = vec![0.0f32; k];
         let mut best_idx = 0usize;
         let mut best_lcb = 0.0f32;
@@ -879,10 +912,15 @@ pub fn ismcts_search(
         for ci in 1..k {
             let n = visits[ci].max(1) as f64;
             let mean_d = diff_sum[ci] / n;
-            let var_d = (diff_sq[ci] / n - mean_d * mean_d).max(0.0);
+            let var_d = if n > 1.0 {
+                ((diff_sq[ci] - n * mean_d * mean_d) / (n - 1.0)).max(0.0)
+            } else {
+                0.0
+            };
             let se_d = (var_d / n).sqrt();
             let lcb = (mean_d - 0.85 * se_d) as f32;
             cand_diff[ci] = mean_d as f32;
+            cand_se[ci] = se_d as f32;
             cand_lcb[ci] = lcb;
             cand_q[ci] = q0 + (mean_d as f32);
             if lcb > best_lcb {
@@ -896,6 +934,7 @@ pub fn ismcts_search(
             cands,
             cand_q,
             cand_diff,
+            cand_se,
             cand_lcb,
             cand_visits: visits,
             total_sims,
@@ -904,13 +943,19 @@ pub fn ismcts_search(
         };
     }
 
-    // === MACRO MODE: Synchronized-CRN 4-Regime Belief-State PUCT Waves ===
+    // === MACRO MODE (Gen 78 Phase 1): Synchronized Paired-CRN 4-Regime Belief-State PUCT Waves with Exact LCB ===
+    let cur_rg = (fallback_regime as usize).min(k - 1);
     let mut q_sum = vec![0.0f64; k];
+    let mut diff_sum = vec![0.0f64; k];
+    let mut diff_sq = vec![0.0f64; k];
+    let mut pair_n = vec![0u32; k];
     let mut visits = vec![0u32; k];
     let mut total_sims = 0u32;
     let mut wave = 0u64;
 
-    let warmup_n = nb.min(6);
+    // 1. Synchronized warmup across all k=4 regimes on identical (belief, sync_seed)
+    let wall_cap_ms = (hard_ms + 70).min(235);
+    let warmup_n = if state.n_actors >= 24 { nb.min(4) } else { nb.min(6) };
     let warm_scores: Vec<f32> = (0..(k * warmup_n))
         .into_par_iter()
         .map(|idx| {
@@ -918,74 +963,116 @@ pub fn ismcts_search(
             let ri = idx % warmup_n;
             let sync_seed = rng_seed ^ ((ri as u64 + 1).wrapping_mul(104_729));
             let mut b = beliefs[ri % nb].fast_clone(sync_seed);
-            let (_, sc, _) = playout_battle(&mut b, ci as u8, REGIME_DEFAULT, 25, sync_seed);
+            let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, REGIME_DEFAULT, 25, sync_seed, Some(t0), wall_cap_ms);
             sc
         })
         .collect();
-    for ci in 0..k {
-        for ri in 0..warmup_n {
-            q_sum[ci] += warm_scores[ci * warmup_n + ri] as f64;
+    for ri in 0..warmup_n {
+        let sc_cur = warm_scores[cur_rg * warmup_n + ri] as f64;
+        for ci in 0..k {
+            let sc = warm_scores[ci * warmup_n + ri] as f64;
+            q_sum[ci] += sc;
             visits[ci] += 1;
             total_sims += 1;
-        }
-    }
-
-    let c_puct = 65.0f64;
-    while (t0.elapsed().as_millis() as u64) < hard_ms && total_sims < 384 {
-        wave += 1;
-        let sqrt_n = (total_sims as f64).sqrt();
-        let mut puct_order: Vec<(usize, f64)> = (0..k)
-            .map(|ci| {
-                let q = q_sum[ci] / (visits[ci].max(1) as f64);
-                let u = c_puct * (priors[ci] as f64) * sqrt_n / (1.0 + visits[ci] as f64);
-                (ci, q + u)
-            })
-            .collect();
-        puct_order.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal));
-        let top_c: Vec<usize> = puct_order.iter().take(2.min(k)).map(|x| x.0).collect();
-        let batch_r = 6usize;
-
-        let wave_scores: Vec<f32> = (0..(top_c.len() * batch_r))
-            .into_par_iter()
-            .map(|idx| {
-                let ci = top_c[idx / batch_r];
-                let ri = idx % batch_r;
-                let sync_seed = rng_seed ^ ((wave * 17 + ri as u64 + 1).wrapping_mul(104_729));
-                let mut b = beliefs[((wave as usize) + ri) % nb].fast_clone(sync_seed);
-                let (_, sc, _) = playout_battle(&mut b, ci as u8, REGIME_DEFAULT, 25, sync_seed);
-                sc
-            })
-            .collect();
-
-        for (ti, &ci) in top_c.iter().enumerate() {
-            for ri in 0..batch_r {
-                q_sum[ci] += wave_scores[ti * batch_r + ri] as f64;
-                visits[ci] += 1;
-                total_sims += 1;
+            if ci == cur_rg {
+                pair_n[cur_rg] += 1;
+            } else {
+                let d = sc - sc_cur;
+                diff_sum[ci] += d;
+                diff_sq[ci] += d * d;
+                pair_n[ci] += 1;
             }
         }
     }
 
+    // 2. Paired-CRN PUCT waves: always pair `cur_rg` with the top UCB alternative on identical RNG & beliefs!
+    let c_puct = 65.0f64;
+    let batch_r = 12usize;
+    while (t0.elapsed().as_millis() as u64) < hard_ms && total_sims < 576 {
+        wave += 1;
+        let sqrt_n = (total_sims as f64).sqrt();
+        let mut best_alt = (cur_rg + 1) % k;
+        let mut best_u = -1e18f64;
+        for ci in 0..k {
+            if ci == cur_rg {
+                continue;
+            }
+            let n_p = pair_n[ci].max(1) as f64;
+            let qd = diff_sum[ci] / n_p;
+            let u = c_puct * (priors[ci] as f64) * sqrt_n / (1.0 + n_p);
+            if qd + u > best_u {
+                best_u = qd + u;
+                best_alt = ci;
+            }
+        }
+        let pair_arms = [cur_rg, best_alt];
+        let wave_scores: Vec<f32> = (0..(2 * batch_r))
+            .into_par_iter()
+            .map(|idx| {
+                let ci = pair_arms[idx / batch_r];
+                let ri = idx % batch_r;
+                let sync_seed = rng_seed ^ ((wave * 29 + ri as u64 + 1).wrapping_mul(104_729));
+                let mut b = beliefs[((wave as usize) * 3 + ri) % nb].fast_clone(sync_seed);
+                let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, REGIME_DEFAULT, 25, sync_seed, Some(t0), wall_cap_ms);
+                sc
+            })
+            .collect();
+
+        for ri in 0..batch_r {
+            let sc_cur = wave_scores[ri] as f64;
+            let sc_alt = wave_scores[batch_r + ri] as f64;
+            q_sum[cur_rg] += sc_cur;
+            visits[cur_rg] += 1;
+            pair_n[cur_rg] += 1;
+            q_sum[best_alt] += sc_alt;
+            visits[best_alt] += 1;
+            let d = sc_alt - sc_cur;
+            diff_sum[best_alt] += d;
+            diff_sq[best_alt] += d * d;
+            pair_n[best_alt] += 1;
+            total_sims += 2;
+        }
+    }
+
+    let q_cur = (q_sum[cur_rg] / (visits[cur_rg].max(1) as f64)) as f32;
     let mut cand_q = vec![0.0f32; k];
-    let mut best_idx = 0usize;
-    let mut best_q = -1e9f32;
+    let mut cand_diff = vec![0.0f32; k];
+    let mut cand_se = vec![0.0f32; k];
+    let mut cand_lcb = vec![0.0f32; k];
+    cand_q[cur_rg] = q_cur;
+    let mut best_idx = cur_rg;
+    let mut best_lcb = 0.0f32;
     for ci in 0..k {
-        cand_q[ci] = (q_sum[ci] / (visits[ci].max(1) as f64)) as f32;
-        if cand_q[ci] > best_q {
-            best_q = cand_q[ci];
+        if ci == cur_rg {
+            continue;
+        }
+        let n = pair_n[ci].max(1) as f64;
+        let mean_d = diff_sum[ci] / n;
+        let var_d = if n > 1.0 {
+            ((diff_sq[ci] - n * mean_d * mean_d) / (n - 1.0)).max(0.0)
+        } else {
+            0.0
+        };
+        let se_d = (var_d / n).sqrt();
+        let lcb = (mean_d - 0.85 * se_d) as f32;
+        cand_diff[ci] = mean_d as f32;
+        cand_se[ci] = se_d as f32;
+        cand_lcb[ci] = lcb;
+        cand_q[ci] = q_cur + (mean_d as f32);
+        if lcb > best_lcb {
+            best_lcb = lcb;
             best_idx = ci;
         }
     }
-    let q0 = cand_q[0];
-    let cand_diff: Vec<f32> = cand_q.iter().map(|&q| q - q0).collect();
 
     ISMCTSResult {
         best_idx,
         best_cand: cands[best_idx],
         cands,
         cand_q,
-        cand_diff: cand_diff.clone(),
-        cand_lcb: cand_diff,
+        cand_diff,
+        cand_se,
+        cand_lcb,
         cand_visits: visits,
         total_sims,
         max_depth_reached: 1,

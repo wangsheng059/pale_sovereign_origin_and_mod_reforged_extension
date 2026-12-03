@@ -1775,7 +1775,26 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
 
 /// Play out a complete battle (or from mid-state) under `(p_regime, e_regime)` to `max_rounds`.
 pub fn playout_battle(b: &mut FlatBattleState, p_regime: u8, e_regime: u8, max_rounds: u16, sync_seed: u64) -> (i8, f32, u16) {
+    playout_battle_with_deadline(b, p_regime, e_regime, max_rounds, sync_seed, None, 0)
+}
+
+/// Same as `playout_battle`, with an optional emergency wall-clock safety deadline (checked once per round)
+/// so OS/scheduler jitter on huge 28+ actor battles can NEVER breach the 300ms hard cap!
+pub fn playout_battle_with_deadline(
+    b: &mut FlatBattleState,
+    p_regime: u8,
+    e_regime: u8,
+    max_rounds: u16,
+    sync_seed: u64,
+    t0_opt: Option<std::time::Instant>,
+    max_wall_ms: u64,
+) -> (i8, f32, u16) {
     while b.round < max_rounds {
+        if let Some(t0) = t0_opt {
+            if (t0.elapsed().as_millis() as u64) >= max_wall_ms {
+                break;
+            }
+        }
         let (ended, winner) = is_battle_over(b);
         if ended {
             return (winner, eval_endgame_score(b), b.round);
