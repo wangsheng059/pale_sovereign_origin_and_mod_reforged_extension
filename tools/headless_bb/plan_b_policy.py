@@ -94,7 +94,12 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             "pAp": pri_ap,
             "pMaxR": pri_max_r,
         }
-        # Omit false/zero flags to keep live JSON compact (3-8 KB target)
+        # Omit false/zero flags to keep live JSON compact (4-10 KB target)
+        if abs(float(a.dmg_arm_mult) - 1.0) > 0.02: entry["armM"] = round(float(a.dmg_arm_mult), 2)
+        if abs(float(a.dir_mult) - 0.30) > 0.02: entry["dirM"] = round(float(a.dir_mult), 2)
+        if int(a.brav) != 55: entry["brav"] = int(a.brav)
+        if int(a.vision) != 7: entry["vis"] = int(a.vision)
+        if int(a.reach) != 6: entry["reach"] = int(a.reach)
         if a.ap_max != 9: entry["apMax"] = int(a.ap_max)
         if a.tiles_moved_this_turn: entry["tm"] = int(a.tiles_moved_this_turn)
         if a.used_skill_this_turn: entry["us"] = 1
@@ -102,27 +107,110 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if a.berserk_spent_this_turn: entry["bs"] = 1
         if a.quick_hands_spent: entry["qhs"] = 1
         if is_2h: entry["is2H"] = True
-        if is_rng: entry["isRng"] = True
+        if is_rng:
+            entry["isRng"] = True
+            if a.main is not None:
+                if a.main.is_xbow:
+                    entry["isXbow"] = True
+                    entry["isLoad"] = bool(a.main.is_loaded)
+                if a.main.is_bow: entry["isBow"] = True
+                if a.main.is_throw: entry["isThrow"] = True
+                if a.main.ammo > 0: entry["ammo"] = int(a.main.ammo)
+                elif a.ammo is not None and a.ammo.ammo > 0: entry["ammo"] = int(a.ammo.ammo)
         if a.has_shield: entry["hasSh"] = True
         if "undead" in a.flags: entry["isUd"] = True
+        if "skeleton" in a.flags or "skeleton" in a.cls: entry["isSkel"] = True
+        if "zombie" in a.cls: entry["isZomb"] = True
+        if a.is_lich: entry["isLich"] = True
+        if a.is_summon or "bgp_necro_minion" in a.flags: entry["isSum"] = True
+        if "beast" in a.flags or "unhold" in a.cls or "hyena" in a.cls or "spider" in a.cls or "direwolf" in a.cls:
+            entry["isBeast"] = True
         if "isChief" in a.flags: entry["isChief"] = True
-        if "racial.champion" in a.effects or a.cls in ("necromancer", "executioner", "desert_devil", "rf_zombie_hero", "unhold", "knight"):
+        if "racial.ghost" in a.effects or a.cls in ("ghost", "rf_banshee"): entry["isGhost"] = True
+        if "racial.champion" in a.effects: entry["isChamp"] = True
+        if a.cls in ("necromancer", "rf_banshee", "ghost", "skeleton_priest", "goblin_shaman", "goblin_overseer", "desert_stalker"):
+            entry["isCaster"] = True
+        if "racial.champion" in a.effects or a.cls in (
+            "necromancer", "executioner", "desert_devil", "nomad_leader", "rf_zombie_hero",
+            "rf_zombie_hero_bodyguard", "unhold", "knight", "rf_knight_anointed", "orc_warlord",
+            "orc_berserker", "barbarian_champion", "swordmaster", "hedge_knight",
+        ):
             entry["isHvt"] = True
-        if "actives.recover" in a.skills: entry["canRec"] = True
-        if "actives.indomitable" in a.skills: entry["canInd"] = True
-        if "actives.adrenaline" in a.skills: entry["canAdr"] = True
-        if "actives.throw_net" in a.skills or any("throwing_net" in bi.id for bi in a.bag): entry["canNet"] = True
-        if "actives.knock_out" in a.skills or "actives.strike_down" in a.skills: entry["canStun"] = True
-        if "actives.disarm" in a.skills or any("whip" in bi.id for bi in a.bag): entry["canDis"] = True
-        if "perk.battle_forged" in a.perks: entry["hasBF"] = True
-        if "perk.nimble" in a.perks: entry["hasNim"] = True
-        if "perk.quick_hands" in a.perks or "perk.rf_hybridization" in a.perks: entry["hasQH"] = True
+        sk = a.skills
+        if "actives.recover" in sk: entry["canRec"] = True
+        if "actives.indomitable" in sk: entry["canInd"] = True
+        if "actives.adrenaline" in sk: entry["canAdr"] = True
+        if "actives.throw_net" in sk: entry["canNet"] = True
+        if "actives.knock_out" in sk or "actives.strike_down" in sk: entry["canStun"] = True
+        if "actives.disarm" in sk: entry["canDis"] = True
+        if "actives.rotation" in sk: entry["canRot"] = True
+        if "actives.footwork" in sk: entry["canFw"] = True
+        if "actives.spearwall" in sk: entry["canSpw"] = True
+        if any(k in sk for k in ("actives.shatter", "actives.swing", "actives.split", "actives.sweep", "actives.thresh")):
+            entry["canAoe"] = True
+        if "actives.rf_arrow_to_the_knee" in sk: entry["canKnee"] = True
+        if "actives.rf_cover_ally" in sk: entry["canCov"] = True
+        if any(k in sk for k in ("actives.knock_back", "actives.repel", "actives.rf_shield_bash", "actives.rf_pummel")):
+            entry["canKB"] = True
+        if "actives.riposte" in sk: entry["canRip"] = True
+        if "actives.decapitate" in sk: entry["canDecap"] = True
+        if "actives.rf_take_aim" in sk: entry["canTA"] = True
+        if "actives.aimed_shot" in sk: entry["canAim"] = True
+        if "actives.pale_summon_skeleton" in sk: entry["canSumS"] = True
+        if "actives.pale_summon_zombie" in sk: entry["canSumZ"] = True
+        if "actives.raise_undead" in sk or "actives.bgp_necro_raise" in sk: entry["canRaise"] = True
+        if "actives.bgp_corpse_explosion" in sk: entry["canCE"] = True
+        if "actives.bgp_necro_curse_of_ages" in sk: entry["canCurse"] = True
+        if "actives.pale_weaken" in sk: entry["canWeaken"] = True
+        if "actives.possess_undead" in sk: entry["canPoss"] = True
+        if "actives.bgp_necro_infusion" in sk: entry["canInf"] = True
+        if "actives.bgp_necro_flesh_reforge" in sk: entry["canReforge"] = True
+        if "isChief" in a.flags and "actives.unleash_companion" in sk: entry["canUnlLich"] = True
+        for bi in a.bag:
+            bid = bi.id.lower()
+            if "throwing_net" in bid: entry["bagNet"] = True
+            if "whip" in bid: entry["bagWhip"] = True
+            if "billhook" in bid or "pike" in bid or "pole" in bid: entry["bagPole"] = True
+            if "javelin" in bid or "throwing_axe" in bid: entry["bagJav"] = True
+        pks = a.perks
+        if "perk.battle_forged" in pks: entry["hasBF"] = True
+        if "perk.nimble" in pks: entry["hasNim"] = True
+        if "perk.quick_hands" in pks or "perk.rf_hybridization" in pks: entry["hasQH"] = True
+        if "perk.underdog" in pks: entry["hasUnd"] = True
+        if "perk.rf_poise" in pks: entry["hasPoise"] = True
+        if "perk.rf_vigorous_assault" in pks: entry["hasVA"] = True
+        if "perk.duelist" in pks: entry["hasDuel"] = True
         if a.is_rooted: entry["isRoot"] = True
         if a.is_stunned: entry["isStun"] = True
         if "effects.shieldwall" in a.effects: entry["isSW"] = True
+        if getattr(a, "graft_bone", False) or "effects.bgp_graft_bone" in a.effects: entry["gBone"] = True
+        if getattr(a, "graft_tendon", False) or "effects.bgp_graft_tendon" in a.effects: entry["gTend"] = True
+        if "effects.pale_living_bond" in a.effects: entry["livBond"] = True
+        if int(getattr(a, "will", 0)) > 0 and "isChief" in a.flags: entry["will"] = int(a.will)
+        if int(getattr(a, "possessed_turns", 0)) > 0: entry["posT"] = int(a.possessed_turns)
+        if int(getattr(a, "infusion_turns", 0)) > 0: entry["infT"] = int(a.infusion_turns)
+        if int(getattr(a, "curse_turns", 0)) > 0: entry["curT"] = int(a.curse_turns)
+        if int(getattr(a, "prey_turns", 0)) > 0: entry["preyT"] = int(a.prey_turns)
+        if int(getattr(a, "knee_arrow_turns", 0)) > 0: entry["kneeT"] = int(a.knee_arrow_turns)
         actors_out.append(entry)
 
-    # Sparse non-flat / obstacle tiles strictly inside active combat bounding box (keeps payload 3-8 KB!)
+    # Strictly-public visible corpses array: [[x, y, maxHp, arm, isGuard, isPaleShot], ...] (zero FoW leakage!)
+    corpses_out = []
+    for t in range(b.n_tiles):
+        ca = int(b.corpse_actor[t])
+        if ca != -1 and int(b.corpse_used[t]) == 0 and b.is_tile_visible_to_side(t, my_side):
+            corpses_out.append([
+                int(b.pos_x[t]),
+                int(b.pos_y[t]),
+                int(b.corpse_max_hp[t]) if int(b.corpse_max_hp[t]) > 0 else 95,
+                int(b.corpse_armor[t]) if int(b.corpse_armor[t]) > 0 else 0,
+                1 if int(b.corpse_is_guard[t]) != 0 else 0,
+                1 if ca == -2 else 0,
+            ])
+            if len(corpses_out) >= 48:
+                break
+
+    # Sparse non-flat / obstacle tiles strictly inside active combat bounding box (keeps payload compact!)
     xs = [a["x"] for a in actors_out] or [0]
     ys = [a["y"] for a in actors_out] or [0]
     min_x, max_x = max(0, min(xs) - 2), min(b.width - 1, max(xs) + 2)
@@ -149,8 +237,12 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         "round": int(b.round),
         "night": bool(b.is_night),
         "oath": int(b.oath),
+        "freeSkel": int(getattr(b, "skel_free_left", 0)),
+        "freeZomb": int(getattr(b, "zombie_free_left", 0)),
+        "lichDep": bool(getattr(b, "lich_deployed", False)),
         "rootId": int(root_actor.uid),
         "tiles": tiles_sparse,
+        "corpses": corpses_out,
         "actors": actors_out,
     }
     return json.dumps(obj, separators=(",", ":")), root_uid
@@ -243,9 +335,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         is_pale_co = (b.oath > 0) or any(
             a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
         )
-        # On Pale Sovereign battles, exact-Python-calibrated RTX 4090 leads while Rust IS-MCTS provides
-        # long-horizon tie-breaking; on Pure-Living/Beasts both contribute equally!
-        rs_scale = 0.28 if is_pale_co else 0.70
+        # Gen 77 Phase 2: Rust kernel now has 0.00% Hitchance MAE, 0.01% Dmg RelMAE, public corpses,
+        # full Pale Mentor spells, and Reforged tactical skills — remove the Gen 76 0.28 Pale cripple!
+        rs_scale = 0.65 if is_pale_co else 0.75
         nn_w = self.pale_nn_blend_weight if is_pale_co else self.nn_blend_weight
         mean_q = sum(cand_q) / float(len(cand_q))
         combined = [(q - mean_q) * rs_scale for q in cand_q]

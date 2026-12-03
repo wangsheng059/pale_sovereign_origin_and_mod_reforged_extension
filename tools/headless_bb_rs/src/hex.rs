@@ -1,6 +1,6 @@
 //! Zero-allocation hex grid geometry: ZoC, Surrounded, LoS raycast, and stack-allocated Dijkstra reachability.
 
-use crate::state::{FlatBattleState, FlatMap, EFF_SHIELDWALL, MAX_TILES, PERK_PATHFINDER};
+use crate::state::{FlatBattleState, FlatMap, EFF_GRAFT_TENDON, EFF_INFUSED, EFF_KNEE_ARROW, EFF_SHIELDWALL, MAX_TILES, PERK_PATHFINDER};
 
 /// Exact Battle Brothers hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
 #[inline]
@@ -201,7 +201,10 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 continue;
             }
             let bad = b.map.bad_terrain[nu] != 0;
-            let step_ap: i16 = (if bad { if has_pf { 2 } else { 3 } } else { 2 }) + if dl > 0 && !has_pf { 1 } else { 0 };
+            let mut step_ap: i16 = (if bad { if has_pf { 2 } else { 3 } } else { 2 }) + if dl > 0 && !has_pf { 1 } else { 0 };
+            if a.infusion_turns > 0 || (a.effects & EFF_INFUSED) != 0 { step_ap = (step_ap - 1).max(1); }
+            if (a.effects & EFF_GRAFT_TENDON) != 0 { step_ap = (step_ap - 1).max(1); }
+            if a.knee_arrow_turns > 0 || (a.effects & EFF_KNEE_ARROW) != 0 { step_ap += 2; }
             let step_fat: i16 = (if bad { if has_pf { 4 } else { 6 } } else { 4 }) + if dl > 0 { if has_pf { 1 } else { 2 } } else { 0 };
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;

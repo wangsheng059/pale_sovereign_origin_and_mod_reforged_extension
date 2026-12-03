@@ -101,6 +101,9 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
             "round": int(payload.get("round", 1)),
             "night": bool(payload.get("night", False)),
             "oath": int(payload.get("oath", 0)),
+            "freeSkel": int(payload.get("freeSkel", 0)),
+            "freeZomb": int(payload.get("freeZomb", 0)),
+            "lichDep": bool(payload.get("lichDep", False)),
             "rootId": root_id,
             "tiles": payload.get("tiles", []),
             "actors": actors_list,
@@ -231,7 +234,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
         int(a.get("side", 1)) == 0 and bool(a.get("isChief", False)) for a in actors_list
     )
     mean_q = sum(cand_q) / float(max(1, len(cand_q)))
-    rs_scale = 0.28 if (mode_macro and is_pale_co) else (0.70 if mode_macro else 1.0)
+    rs_scale = 0.65 if (mode_macro and is_pale_co) else (0.75 if mode_macro else 1.0)
     nn_w = 52.0 if (mode_macro and is_pale_co) else (24.0 if mode_macro else 18.0)
     combined = [(q - mean_q) * rs_scale for q in cand_q]
     if nn_logits is not None and len(nn_logits) == len(combined):

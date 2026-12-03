@@ -90,6 +90,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local maxY = 0;
     local rootID = _actor.getID();
     local rootUid = 0;
+    local freeSkel = 0;
+    local freeZomb = 0;
+    local lichDep = false;
 
     foreach (fi, fList in ::Tactical.Entities.getAllInstances())
     {
@@ -105,10 +108,24 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 continue;
 
             local uSk = u.getSkills();
-            if (isAlly && oathVal < 2)
+            local uFlags = u.getFlags();
+            if (isAlly)
             {
-                if (uSk.hasSkill("actives.bgp_corpse_explosion")) oathVal = 2;
-                else if (oathVal == 0 && uSk.hasSkill("actives.bgp_necro_raise")) oathVal = 1;
+                if (oathVal < 2)
+                {
+                    if (uSk.hasSkill("actives.bgp_corpse_explosion")) oathVal = 2;
+                    else if (oathVal == 0 && uSk.hasSkill("actives.bgp_necro_raise")) oathVal = 1;
+                }
+                if (uFlags.has("pale_lich") || u.ClassName.find("lich") != null)
+                    lichDep = true;
+                try {
+                    local sSk = uSk.getSkillByID("actives.pale_summon_skeleton");
+                    if (sSk != null && sSk.m.FreeCharges > freeSkel) freeSkel = sSk.m.FreeCharges;
+                } catch (eFS) {}
+                try {
+                    local sZb = uSk.getSkillByID("actives.pale_summon_zombie");
+                    if (sZb != null && sZb.m.FreeCharges > freeZomb) freeZomb = sZb.m.FreeCharges;
+                } catch (eFZ) {}
             }
 
             local idx = actorParts.len();
@@ -164,39 +181,103 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + ",\"pMaxR\":" + priMaxR;
             local apM = u.getActionPointsMax().tointeger();
             if (apM != 9) s += ",\"apMax\":" + apM;
+            try {
+                local brv = cp.getBravery().tointeger();
+                if (brv != 55) s += ",\"brav\":" + brv;
+                local vis = cp.getVision().tointeger();
+                if (vis != 7) s += ",\"vis\":" + vis;
+            } catch (eBV) {}
             if (u.isWaitActionSpent()) s += ",\"ws\":1";
             if (is2H) s += ",\"is2H\":true";
-            if (isRng) s += ",\"isRng\":true";
+            if (isRng)
+            {
+                s += ",\"isRng\":true";
+                try {
+                    if (mh != null)
+                    {
+                        if (mh.isWeaponType(::Const.Items.WeaponType.Crossbow))
+                        {
+                            s += ",\"isXbow\":true";
+                            s += ",\"isLoad\":" + (mh.isLoaded() ? "true" : "false");
+                        }
+                        if (mh.isWeaponType(::Const.Items.WeaponType.Bow)) s += ",\"isBow\":true";
+                        if (mh.isWeaponType(::Const.Items.WeaponType.Throwing)) s += ",\"isThrow\":true";
+                    }
+                } catch (eWT) {}
+            }
             if (::BGP.hasShield(u)) s += ",\"hasSh\":true";
-            if (u.getFlags().has("undead")) s += ",\"isUd\":true";
+            if (uFlags.has("undead")) s += ",\"isUd\":true";
+            if (uFlags.has("skeleton") || u.ClassName.find("skeleton") != null) s += ",\"isSkel\":true";
+            if (u.ClassName.find("zombie") != null) s += ",\"isZomb\":true";
+            if (uFlags.has("pale_lich") || u.ClassName.find("lich") != null) s += ",\"isLich\":true";
+            if (uFlags.has("bgp_necro_minion")) s += ",\"isSum\":true";
+            if (uFlags.has("beast") || u.ClassName.find("unhold") != null || u.ClassName.find("hyena") != null || u.ClassName.find("spider") != null || u.ClassName.find("direwolf") != null) s += ",\"isBeast\":true";
             if (this.isCasterRole(u)) s += ",\"isChief\":true";
+            if (uSk.hasSkill("racial.ghost") || u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhost\":true";
+            if (uSk.hasSkill("racial.champion")) s += ",\"isChamp\":true";
+            if (this.isPlanBHvtCasterOrSniper(u)) s += ",\"isCaster\":true";
             if (this.isPlanBHighThreat(u)) s += ",\"isHvt\":true";
             if (uSk.hasSkill("actives.recover")) s += ",\"canRec\":true";
             if (uSk.hasSkill("actives.indomitable")) s += ",\"canInd\":true";
             if (uSk.hasSkill("actives.adrenaline")) s += ",\"canAdr\":true";
-            local hasNet = uSk.hasSkill("actives.throw_net");
-            local hasDis = uSk.hasSkill("actives.disarm");
-            if (!hasNet || !hasDis)
-            {
-                try {
-                    foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
-                    {
-                        if (bi == null) continue;
-                        local bid = bi.getID();
-                        if (!hasNet && (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")) hasNet = true;
-                        if (!hasDis && bid.find("whip") != null) hasDis = true;
-                    }
-                } catch (eBg) {}
-            }
-            if (hasNet) s += ",\"canNet\":true";
+            if (uSk.hasSkill("actives.throw_net")) s += ",\"canNet\":true";
             if (uSk.hasSkill("actives.knock_out") || uSk.hasSkill("actives.strike_down")) s += ",\"canStun\":true";
-            if (hasDis) s += ",\"canDis\":true";
+            if (uSk.hasSkill("actives.disarm")) s += ",\"canDis\":true";
+            if (uSk.hasSkill("actives.rotation")) s += ",\"canRot\":true";
+            if (uSk.hasSkill("actives.footwork")) s += ",\"canFw\":true";
+            if (uSk.hasSkill("actives.spearwall")) s += ",\"canSpw\":true";
+            if (uSk.hasSkill("actives.shatter") || uSk.hasSkill("actives.swing") || uSk.hasSkill("actives.split") || uSk.hasSkill("actives.sweep") || uSk.hasSkill("actives.thresh")) s += ",\"canAoe\":true";
+            if (uSk.hasSkill("actives.rf_arrow_to_the_knee")) s += ",\"canKnee\":true";
+            if (uSk.hasSkill("actives.rf_cover_ally")) s += ",\"canCov\":true";
+            if (uSk.hasSkill("actives.knock_back") || uSk.hasSkill("actives.repel") || uSk.hasSkill("actives.rf_shield_bash") || uSk.hasSkill("actives.rf_pummel")) s += ",\"canKB\":true";
+            if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
+            if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
+            if (uSk.hasSkill("actives.rf_take_aim")) s += ",\"canTA\":true";
+            if (uSk.hasSkill("actives.aimed_shot")) s += ",\"canAim\":true";
+            if (uSk.hasSkill("actives.pale_summon_skeleton")) s += ",\"canSumS\":true";
+            if (uSk.hasSkill("actives.pale_summon_zombie")) s += ",\"canSumZ\":true";
+            if (uSk.hasSkill("actives.raise_undead") || uSk.hasSkill("actives.bgp_necro_raise")) s += ",\"canRaise\":true";
+            if (uSk.hasSkill("actives.bgp_corpse_explosion")) s += ",\"canCE\":true";
+            if (uSk.hasSkill("actives.bgp_necro_curse_of_ages")) s += ",\"canCurse\":true";
+            if (uSk.hasSkill("actives.pale_weaken")) s += ",\"canWeaken\":true";
+            if (uSk.hasSkill("actives.possess_undead")) s += ",\"canPoss\":true";
+            if (uSk.hasSkill("actives.bgp_necro_infusion")) s += ",\"canInf\":true";
+            if (uSk.hasSkill("actives.bgp_necro_flesh_reforge")) s += ",\"canReforge\":true";
+            if (this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlLich\":true";
+            try {
+                local bNet = false, bWhip = false, bPole = false, bJav = false;
+                foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                {
+                    if (bi == null) continue;
+                    local bid = bi.getID();
+                    if (!bNet && (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")) bNet = true;
+                    if (!bWhip && bid.find("whip") != null) bWhip = true;
+                    if (!bPole && (bid.find("billhook") != null || bid.find("pike") != null || bid.find("pole") != null)) bPole = true;
+                    if (!bJav && (bid.find("javelin") != null || bid.find("throwing_axe") != null)) bJav = true;
+                }
+                if (bNet) s += ",\"bagNet\":true";
+                if (bWhip) s += ",\"bagWhip\":true";
+                if (bPole) s += ",\"bagPole\":true";
+                if (bJav) s += ",\"bagJav\":true";
+            } catch (eBg) {}
             if (uSk.hasSkill("perk.battle_forged")) s += ",\"hasBF\":true";
             if (uSk.hasSkill("perk.nimble")) s += ",\"hasNim\":true";
             if (uSk.hasSkill("perk.quick_hands") || uSk.hasSkill("perk.rf_hybridization")) s += ",\"hasQH\":true";
+            if (uSk.hasSkill("perk.underdog")) s += ",\"hasUnd\":true";
+            if (uSk.hasSkill("perk.rf_poise")) s += ",\"hasPoise\":true";
+            if (uSk.hasSkill("perk.rf_vigorous_assault")) s += ",\"hasVA\":true";
+            if (uSk.hasSkill("perk.duelist")) s += ",\"hasDuel\":true";
             if (uSk.hasSkill("effects.net") || cp.IsRooted) s += ",\"isRoot\":true";
             if (cp.IsStunned) s += ",\"isStun\":true";
             if (uSk.hasSkill("effects.shieldwall")) s += ",\"isSW\":true";
+            if (uSk.hasSkill("effects.bgp_graft_bone")) s += ",\"gBone\":true";
+            if (uSk.hasSkill("effects.bgp_graft_tendon")) s += ",\"gTend\":true";
+            if (uSk.hasSkill("effects.pale_living_bond")) s += ",\"livBond\":true";
+            if (uSk.hasSkill("effects.possessed_undead")) s += ",\"posT\":1";
+            if (uSk.hasSkill("effects.bgp_necro_infusion")) s += ",\"infT\":1";
+            if (uSk.hasSkill("effects.bgp_curse_of_ages")) s += ",\"curT\":1";
+            if (uSk.hasSkill("effects.pale_prey")) s += ",\"preyT\":1";
+            if (uSk.hasSkill("effects.rf_arrow_to_the_knee")) s += ",\"kneeT\":1";
             s += "}";
             actorParts.push(s);
         }
@@ -205,25 +286,44 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     if (actorParts.len() <= 1)
         return null;
 
-    // Sparse non-flat / obstacle / bush tiles strictly inside discovered active combat bounding box (<= 120 tiles)
+    // Sparse non-flat / obstacle / bush tiles + strictly-visible corpses inside active combat bounding box
     local tileParts = [];
+    local corpseParts = [];
     local x0 = ::Math.max(0, minX - 2);
     local x1 = ::Math.min(mapW - 1, maxX + 2);
     local y0 = ::Math.max(0, minY - 2);
     local y1 = ::Math.min(mapH - 1, maxY + 2);
-    for (local px = x0; px <= x1 && tileParts.len() < 120; ++px)
+    for (local px = x0; px <= x1; ++px)
     {
-        for (local py = y0; py <= y1 && tileParts.len() < 120; ++py)
+        for (local py = y0; py <= y1; ++py)
         {
             local tl = ::Tactical.getTileSquare(px, py);
             if (tl == null || !tl.IsDiscovered) continue;
-            local lvl = tl.Level;
-            local bad = tl.IsBadTerrain ? 1 : 0;
-            local blk = (!tl.IsEmpty && !tl.IsOccupiedByActor) ? 1 : 0;
-            local blos = (blk == 1 && lvl >= 1) ? 1 : 0;
-            local hide = tl.IsHidingEntity ? 1 : 0;
-            if (lvl != 0 || blk != 0 || blos != 0 || hide != 0)
-                tileParts.push("[" + px + "," + py + "," + lvl + "," + bad + "," + blk + "," + blos + "," + hide + "]");
+            if (tileParts.len() < 120)
+            {
+                local lvl = tl.Level;
+                local bad = tl.IsBadTerrain ? 1 : 0;
+                local blk = (!tl.IsEmpty && !tl.IsOccupiedByActor) ? 1 : 0;
+                local blos = (blk == 1 && lvl >= 1) ? 1 : 0;
+                local hide = tl.IsHidingEntity ? 1 : 0;
+                if (lvl != 0 || blk != 0 || blos != 0 || hide != 0)
+                    tileParts.push("[" + px + "," + py + "," + lvl + "," + bad + "," + blk + "," + blos + "," + hide + "]");
+            }
+            // STRICT FoW GUARD: serialize corpses ONLY on tiles currently visible to player!
+            if (corpseParts.len() < 48 && tl.IsVisibleForPlayer && tl.IsCorpseSpawned && tl.Properties.Corpse != null)
+            {
+                local cpObj = tl.Properties.Corpse;
+                local isRaisable = true;
+                try { isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
+                if (isRaisable)
+                {
+                    local cHp = 95, cArm = 60, isG = 0, isPS = 0;
+                    try { if (cpObj.Hitpoints != null && cpObj.Hitpoints > 0) cHp = cpObj.Hitpoints.tointeger(); } catch (eCH) {}
+                    try { if (cpObj.Armor != null && cpObj.Armor.len() >= 2) cArm = (cpObj.Armor[0] + cpObj.Armor[1]).tointeger(); } catch (eCA) {}
+                    try { if ("IsPaleShot" in cpObj && cpObj.IsPaleShot) isPS = 1; } catch (eCP) {}
+                    corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "]");
+                }
+            }
         }
     }
 
@@ -231,6 +331,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     foreach (i, p in actorParts) actorsJson += (i > 0 ? "," : "") + p;
     local tilesJson = "";
     foreach (i, p in tileParts) tilesJson += (i > 0 ? "," : "") + p;
+    local corpsesJson = "";
+    foreach (i, p in corpseParts) corpsesJson += (i > 0 ? "," : "") + p;
 
     local st = this.battleState();
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
@@ -246,9 +348,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"round\":" + curRound
         + ",\"night\":" + (isNight ? "true" : "false")
         + ",\"oath\":" + oathVal
+        + ",\"freeSkel\":" + freeSkel
+        + ",\"freeZomb\":" + freeZomb
+        + ",\"lichDep\":" + (lichDep ? "true" : "false")
         + ",\"rootId\":" + rootID
         + ",\"rootUid\":" + rootUid
         + ",\"tiles\":[" + tilesJson + "]"
+        + ",\"corpses\":[" + corpsesJson + "]"
         + ",\"actors\":[" + actorsJson + "]}";
 };
 
