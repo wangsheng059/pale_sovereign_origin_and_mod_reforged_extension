@@ -607,11 +607,18 @@ class VanillaBackboneMixin:
                         pri_kb = self._best_primary_attack_skill(actor)
                         exp_kb_hp = b.expected_damage_against(actor, f, pri_kb)[0] if pri_kb is not None else 20.0
                         emerg_self = actor.hp_pct <= 0.28 and adj_allies <= 1
-                        if not drops_cliff and not (vip_peel and actor.has_shield and exp_kb_hp < f.hp * 0.70 and adj_allies <= 1) and not emerg_self:
+                        r11_kb = (
+                            getattr(self, "p", {}).get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5
+                            and actor.has_shield
+                            and my_zoc >= 2
+                            and (f.cls in ("desert_devil", "executioner", "swordmaster", "orc_berserker") or "perk.dodge" in f.perks or "racial.champion" in f.effects)
+                            and exp_kb_hp < f.hp * 0.55
+                        )
+                        if not drops_cliff and not (vip_peel and actor.has_shield and exp_kb_hp < f.hp * 0.70 and adj_allies <= 1) and not emerg_self and not r11_kb:
                             continue
                     if dist_f >= 2 and not (drops_cliff or peels_fragile):
                         continue
-                    if drops_cliff or peels_fragile or emerg_self or pike_self_peel:
+                    if drops_cliff or peels_fragile or emerg_self or pike_self_peel or (actor.side == 0 and r11_kb):
                         if b.trace_actions and b.round <= 4:
                             b.record_trace(actor, "skill", kb.id, f.tile)
                         self._consume_skill_cost_and_ammo(b, actor, kb)
@@ -1409,6 +1416,7 @@ class VanillaBackboneMixin:
         use_nom_net = actor.side == 0 and getattr(self, "p", {}).get("g63_s4_nomad_tactics", 0.0) >= 0.5
         use_nom64 = actor.side == 0 and getattr(self, "p", {}).get("g64_nomad_sand_net_lock", 0.0) >= 0.5
         use_adr64 = actor.side == 0 and getattr(self, "p", {}).get("g64_anti_adrenaline_sync", 0.0) >= 0.5
+        use_r09_net = actor.side == 0 and getattr(self, "p", {}).get("g77_r09_net_coverage_boost", 0.0) >= 0.5
         actor_is_distracted = "effects.distracted" in actor.effects or actor.distracted_turns > 0
 
         bag_net_idx = -1
@@ -1421,10 +1429,12 @@ class VanillaBackboneMixin:
             if bag_net_idx < 0:
                 return False
             is_2h_net_unbag = actor.main is not None and actor.main.is_2h
+            # Reforged 0.9.3 hard constraint: Throw Net costs 5 AP (r <= 2) + bag swap AP!
+            req_net_ap = (5 if use_r09_net else 4) + bag_swap_ap
             if is_2h_net_unbag:
-                if not ((use_nom_net or use_adr64) and not actor.is_armed_ranged and actor.ap >= (4 + bag_swap_ap)):
+                if not ((use_nom_net or use_adr64 or use_r09_net) and not actor.is_armed_ranged and actor.ap >= req_net_ap):
                     return False
-            elif actor.off is not None or actor.ap < (4 + bag_swap_ap):
+            elif actor.off is not None or actor.ap < req_net_ap:
                 return False
             avail_fat_n = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
             if avail_fat_n < 15:
@@ -1448,15 +1458,21 @@ class VanillaBackboneMixin:
             if net_min_r <= dist <= net_max_r and abs(b.levels[e.tile] - b.levels[actor.tile]) <= 2:
                 if is_2h_bag_only:
                     if not (
-                        b.zoc_count_at(e.tile, e.side) == 0
+                        (b.zoc_count_at(e.tile, e.side) == 0 or use_r09_net)
                         and (
-                            e.cls in ("desert_devil", "executioner")
+                            e.cls in ("desert_devil", "executioner", "nomad_leader", "rf_zombie_hero", "rf_zombie_hero_bodyguard", "swordmaster", "orc_berserker", "knight", "rf_knight_anointed", "unhold")
                             or "racial.champion" in e.effects
+                            or (use_r09_net and ("perk.dodge" in e.perks or e.effective_mdef() >= 22))
                             or (use_adr64 and (e.cls == "barbarian_champion" or "effects.adrenaline" in e.effects))
                         )
                     ):
                         continue
                 val = e.effective_mdef() * 1.6 + e.effective_msk() * 0.8 + (25.0 if "racial.champion" in e.effects else 0.0)
+                if use_r09_net:
+                    if e.cls in ("desert_devil", "executioner", "nomad_leader", "rf_zombie_hero", "rf_zombie_hero_bodyguard", "swordmaster", "orc_berserker", "barbarian_champion", "knight", "rf_knight_anointed", "unhold"):
+                        val += 24.0
+                    elif "perk.dodge" in e.perks or e.effective_mdef() >= 22:
+                        val += 16.0
                 if use_uni_net:
                     if "perk.dodge" in e.perks or e.cls in ("desert_devil", "executioner", "swordmaster", "orc_berserker", "rf_knight_anointed", "barbarian_champion"):
                         val += 22.0
@@ -1475,7 +1491,8 @@ class VanillaBackboneMixin:
                     val += 16.0
                 if use_adr64 and (e.cls == "barbarian_champion" or "effects.adrenaline" in e.effects):
                     val += 16.0
-                if val > 62.0 and val > best_v:
+                net_thr = 52.0 if use_r09_net else 62.0
+                if val > net_thr and val > best_v:
                     best_v = val
                     best_t = e
         if best_t is not None:

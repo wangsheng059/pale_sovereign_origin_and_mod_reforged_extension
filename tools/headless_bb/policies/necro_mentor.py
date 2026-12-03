@@ -62,6 +62,26 @@ class NecroMentorMixin:
         surround_need = (not emergency) and b.round >= 2 and my_zoc >= 1 and engaged_bros >= 1
         safe_cleanup = (fleeing_cnt >= 2 and fleeing_cnt >= len(active_enemies)) or (b.round >= 5 and 0 < len(active_enemies) <= 5 and engaged_bros >= 1)
 
+        # Gen 77 (#8 `g77_r08_pet_late_cleanup_hold`): Hold non-summon companion beasts out of R2 meatgrinder
+        # in large camps (>=8 active foes, R<=4) unless emergency, unleashing instead for mid/late cleanup or exposed caster/Necro pursuit!
+        if self.p.get("g77_r08_pet_late_cleanup_hold", 0.0) >= 0.5 and not emergency:
+            exposed_caster = any(
+                b.is_visible_to_player(e)
+                and (
+                    e.cls in ("necromancer", "goblin_shaman", "goblin_overseer", "skeleton_priest", "desert_stalker", "master_archer")
+                    or "actives.raise_undead" in e.skills
+                    or "actives.horror" in e.skills
+                    or "actives.miasma" in e.skills
+                )
+                and b.tile_dist(actor.tile, e.tile) <= 7
+                for e in active_enemies
+            )
+            late_window = (b.round >= 5 and len(active_enemies) <= 9 and engaged_bros >= 1) or (b.round >= 6 and exposed_caster)
+            if len(active_enemies) >= 8 and b.round <= 4:
+                surround_need = False
+            if late_window:
+                safe_cleanup = True
+
         if self.p.get("g63_s7_pet_hold", self.p.get("g63_ally_wait_coord", 0.0)) >= 0.5 and not emergency:
             fl_pet = self._assess_frontline_state(b)
             if fl_pet["hold_line"] or (fl_pet["engaged_bros"] == 0 and fl_pet["front_min_dist"] > 2 and not safe_cleanup):
@@ -394,12 +414,11 @@ class NecroMentorMixin:
                     kite_prio = 20.0 if urgent_melee else (19.6 if low_hp_sniper else 13.46)
                     kite_cand = (kite_prio, best_kt, int(best_ap_k[best_kt]), int(best_fat_k[best_kt]), int(best_st_k[best_kt]))
 
-        # Optional Mentor 1-tile safe forward step toward Frontline Threat Hotspot BEFORE summoning (`mentor_pre_summon_step`):
-        # On R1 (9 AP vs 3 AP Unleash + 4 AP Summon = 7 AP -> 2 AP spare!) or R2+ when forward adjacent tiles toward the hotspot are blocked
-        # or Mentor is >= 6 tiles from the hotspot, step 1 safe 0-ZoC tile closer while strictly preserving cast AP!
+        # Optional Mentor 1-tile safe forward step toward Frontline Threat Hotspot BEFORE summoning (`mentor_pre_summon_step` or Gen 77 #7):
+        r07_mentor = self.p.get("g77_r07_mentor_r1_dblsum_necro_focus", 0.0) >= 0.5
         if (
             is_chief
-            and self.p.get("mentor_pre_summon_step", 0.0) >= 0.5
+            and (self.p.get("mentor_pre_summon_step", 0.0) >= 0.5 or (r07_mentor and b.round == 1))
             and my_zoc == 0
             and not actor.is_rooted
             and actor.ap >= actor.ap_max
@@ -407,7 +426,13 @@ class NecroMentorMixin:
             and actor.hp_pct >= 0.80
         ):
             unl_chk = actor.skills.get("actives.unleash_companion")
-            need_unl = unl_chk is not None and not b.lich_deployed
+            r10_defer_chk = (
+                self.p.get("g77_r10_anti_ranged_staggered_open", 0.0) >= 0.5
+                and b.round == 1
+                and (b.zombie_free_left + b.skel_free_left) >= 2
+                and sum(1 for e_s in active_enemies if b.is_visible_to_player(e_s) and e_s.is_armed_ranged and b.has_usable_ammo(e_s)) >= 3
+            )
+            need_unl = unl_chk is not None and not b.lich_deployed and not r10_defer_chk
             has_free_sum = (b.zombie_free_left + b.skel_free_left) > 1
             if need_unl or (has_free_sum and b.round <= 2):
                 req_cast_ap = (3 if need_unl else 0) + (4 if (has_free_sum and b.round == 1) else (6 if b.round == 2 else 4))
@@ -425,7 +450,13 @@ class NecroMentorMixin:
                         )
                         is_hilly_map = int(np.max(b.levels)) >= 2
                         has_orc_chargers = sum(1 for e in active_enemies if "actives.charge" in e.skills) >= 2
-                        if (not fwd_empty and cur_hd >= 4) or (is_hilly_map and not has_orc_chargers and cur_hd >= 6):
+                        r07_safe_shoot = (
+                            r07_mentor
+                            and b.round == 1
+                            and sum(1 for e_s in active_enemies if b.is_visible_to_player(e_s) and e_s.is_armed_ranged and b.has_usable_ammo(e_s)) <= 2
+                            and cur_hd >= 5
+                        )
+                        if (not fwd_empty and cur_hd >= 4) or (is_hilly_map and not has_orc_chargers and cur_hd >= 6) or (r07_safe_shoot and not has_orc_chargers):
                             best_st = -1
                             best_st_sc = -999.0
                             for d in range(6):
@@ -459,8 +490,18 @@ class NecroMentorMixin:
                                 return True
 
         # 1. Doctrine 3: Chief Unleashes Lich King (`actives.unleash_companion`) immediately onto strictly adjacent (`max_r = 1`) Front-Row tile!
+        # Gen 77 (#10 `g77_r10_anti_ranged_staggered_open`): Against heavy-ranged camps (>=3 visible shooters), defer Lich King unleash on R1
+        # so Mentor opens with double free summons screening the R1 volley, then unleashes Lich King in R2 with immediate Possess+Infusion!
+        r10_stagger = self.p.get("g77_r10_anti_ranged_staggered_open", 0.0) >= 0.5
+        heavy_ranged_open = (
+            r10_stagger
+            and b.round == 1
+            and my_zoc == 0
+            and (b.zombie_free_left + b.skel_free_left) >= 2
+            and sum(1 for e_s in active_enemies if b.is_visible_to_player(e_s) and e_s.is_armed_ranged and b.has_usable_ammo(e_s)) >= 3
+        )
         unl = actor.skills.get("actives.unleash_companion")
-        if is_chief and unl is not None and not b.lich_deployed:
+        if is_chief and unl is not None and not b.lich_deployed and not heavy_ranged_open:
             ok, _, _ = self._can_afford(b, actor, unl)
             if ok:
                 spawn_t, screen_v = self._score_best_summon_tile(b, actor, active_enemies, max_range=1, is_zombie=False, is_lich_unleash=True)
@@ -524,6 +565,8 @@ class NecroMentorMixin:
                 if st < 0 or screen_val <= 0.0:
                     continue
                 sc = screen_val + (20.0 if (tot_free <= 1 and any_crisis) else (base_b if b.round <= 3 else 10.0))
+                if (r07_mentor or heavy_ranged_open) and b.round == 1 and tot_free >= 2:
+                    sc += 3.5
                 # Round 2-3 Oath-specific pacing:
                 # - Scourge (`actives.bgp_corpse_explosion`): on R2-R3 when frontline screen is solid (`alive_undead >= 5`) and a corpse
                 #   in range ALREADY has >= 5 active enemies in blast radius, yield summon so Mentor executes the 8-AP `Curse + CE` nuke!
@@ -725,6 +768,7 @@ class NecroMentorMixin:
                         best_act = ("ce", ce_sk, ct, None)
 
         # Action D: Champion Possess Undead (`actives.possess_undead`, Doctrine 3!)
+        r03_swing = self.p.get("g77_r03_infuse_swing_thresh", 0.0) >= 0.5
         pos_sk = actor.skills.get("actives.possess_undead")
         any_possessed = any(u.alive and u.side == 0 and u.possessed_turns > 0 for u in b.actors)
         if pos_sk is not None and not any_possessed:
@@ -733,6 +777,10 @@ class NecroMentorMixin:
                 if b.lich_uid >= 0 and b.actors[b.lich_uid].alive:
                     lich = b.actors[b.lich_uid]
                     sc = 13.2
+                    if r07_mentor and enemy_necros_all and any(b.tile_dist(lich.tile, en.tile) <= 4 for en in enemy_necros_all):
+                        sc += 3.2
+                    if r10_stagger and b.round == 2:
+                        sc += 2.2
                     if sc > best_score:
                         best_score = sc
                         best_act = ("possess", pos_sk, lich.tile, lich)
@@ -741,6 +789,10 @@ class NecroMentorMixin:
                         if u.alive and u.side == 0 and "undead" in u.flags and u.uid != actor.uid and u.possessed_turns == 0:
                             ed = min(b.tile_dist(u.tile, e.tile) for e in active_enemies)
                             sc = (6.4 if ed <= 1 else (5.2 if ed <= 3 else 3.3)) + min(1.0, u.effective_msk() / 100.0)
+                            if r03_swing and u.faction == 1 and not u.has_shield and ed <= 1:
+                                sc += 3.2
+                            if r07_mentor and enemy_necros_all and any(b.tile_dist(u.tile, en.tile) <= 4 for en in enemy_necros_all):
+                                sc += 3.2
                             if sc > best_score:
                                 best_score = sc
                                 best_act = ("possess", pos_sk, u.tile, u)
@@ -819,6 +871,21 @@ class NecroMentorMixin:
                             sc = min(11.8, 10.2 + (0.0 if u.is_turn_done else 0.8) + 2.0 * wound)
                         elif wound >= 0.45:
                             sc = min(11.8, 10.4 + 2.8 * wound)
+                    # Gen 77 (#3 `g77_r03_infuse_swing_thresh`): Integer swing-count arithmetic for single Nether Vigor (+4 AP) vs Possess Undead
+                    if r03_swing and sc > 0.0 and not u.is_lich and u.infusion_turns == 0:
+                        pri_u = self._best_primary_attack_skill(u)
+                        atk_ap_u = max(1, pri_u.ap if pri_u is not None else (6 if (u.main is not None and u.main.is_2h) else 4))
+                        cur_ap_u = u.ap if not u.is_turn_done else u.ap_max
+                        adds_swing = ((cur_ap_u + 4) // atk_ap_u) > (cur_ap_u // atk_ap_u)
+                        unlocks_step_hit = (ed >= 2 and (cur_ap_u + 4) >= (atk_ap_u + 2) and cur_ap_u < (atk_ap_u + 2))
+                        if not adds_swing and not unlocks_step_hit and u.possessed_turns == 0 and u.hp_pct >= 0.55:
+                            sc -= 3.0
+                    # Gen 77 (#7 / #10): Concentrate double-buff on spearhead pushing enemy Necromancer or R2 Lich King
+                    if sc > 0.0:
+                        if r07_mentor and enemy_necros_all and any(b.tile_dist(u.tile, en.tile) <= 4 for en in enemy_necros_all):
+                            sc += 2.8
+                        if r10_stagger and u.is_lich and b.round == 2:
+                            sc += 2.0
                     if sc > best_score:
                         best_score = sc
                         best_act = ("infuse", inf_sk, u.tile, u)
@@ -1016,6 +1083,19 @@ class NecroMentorMixin:
                         sc = min(sc, 12.6)
                     elif reserve_graft and ("effects.bgp_graft_bone" not in lich.effects or not lich.graft_tendon) and b.tile_dist(lich.tile, ct) <= 1:
                         sc = min(sc, 11.2)
+                # Gen 77 (#7): Prioritize raising corpses closest to visible enemy Necromancer when spearhead breaks center
+                if r07_mentor and enemy_necros_all:
+                    min_en_d = min(b.tile_dist(ct, en.tile) for en in enemy_necros_all)
+                    if min_en_d <= 3:
+                        sc += 3.2 - 0.5 * min_en_d
+                # Gen 77 (#12b `g77_r12_xbow_jav_swap_hq_raise`): Prioritize raising fallen high-armor allies/elites!
+                if self.p.get("g77_r12_xbow_jav_swap_hq_raise", 0.0) >= 0.5:
+                    c_uid_q = int(b.corpse_actor[ct])
+                    src_q = b.actors[c_uid_q] if c_uid_q >= 0 else None
+                    if src_q is not None and src_q.side == 0 and src_q.faction == 1 and src_q.body_armor_max >= 120:
+                        sc += 2.6
+                    elif b.corpse_armor[ct] >= 140 or b.corpse_max_hp[ct] >= 125:
+                        sc += 1.6
                 if sc > best_score:
                     best_score = sc
                     best_act = ("raise", r_sk, ct, None)
@@ -1164,6 +1244,18 @@ class NecroMentorMixin:
                         if ghost_burst_ok:
                             tot_w += 2.2
                         tot_w = min(15.85 if ghost_burst_ok else 13.4, tot_w)
+                    # Gen 77 (#2 `g77_r02_weaken_ghost_mentor_rec`): Precision `pale_weaken` targeting —
+                    # rf_banshee Champion = absolute top kill target, ordinary ghost = high priority, suppress waste on ordinary non-ghost foes!
+                    if self.p.get("g77_r02_weaken_ghost_mentor_rec", 0.0) >= 0.5:
+                        is_banshee_champ = (e.cls == "rf_banshee" and "racial.champion" in e.effects)
+                        is_any_ghost = (e.cls in ("ghost", "rf_banshee") or "ghost" in e.flags or "actives.ghastly_touch" in e.skills)
+                        is_enemy_caster = ("actives.raise_undead" in e.skills or "actives.horror" in e.skills or "actives.miasma" in e.skills)
+                        if is_banshee_champ:
+                            tot_w = max(tot_w, 18.2)
+                        elif is_any_ghost:
+                            tot_w = max(tot_w, 15.8 if e.hp <= 20 else 14.2)
+                        elif not is_enemy_caster and lethal < 9.0 and "racial.champion" not in e.effects:
+                            tot_w = min(5.5, tot_w * 0.35)
                     if tot_w > best_score:
                         best_score = tot_w
                         best_act = ("weaken", wk, e.tile, e)
@@ -1173,6 +1265,22 @@ class NecroMentorMixin:
             _, best_kt, k_ap, k_fat, k_st = kite_cand
             b.move_actor_along_path(actor, best_kt, k_ap, k_fat, k_st)
             return True
+
+        # Gen 77 (#2 `g77_r02_weaken_ghost_mentor_rec`): Mentor proactive Fatigue-bank Recover at >=75% fat when safe,
+        # trading 1 turn for a 3-4x Raise Dead burst next round (even if non-urgent corpses exist, unless Banshee/Ghost crisis)!
+        if (
+            self.p.get("g77_r02_weaken_ghost_mentor_rec", 0.0) >= 0.5
+            and is_chief
+            and my_zoc == 0
+            and not any_crisis
+            and b.can_use_recover(actor)
+            and actor.fat >= actor.fat_max * 0.75
+            and len(active_enemies) >= 3
+            and alive_undead >= 4
+            and (best_act is None or best_score < 14.0)
+        ):
+            if b.execute_recover(actor):
+                return True
 
         # Gen 75 (`g75_zero_action_recover` >= 1.5): Safe fatigue-locked Mentor recovers instead of burning turn on non-lethal filler `weaken`!
         zar_cm = float(self.p.get("g75_zero_action_recover", 0.0))

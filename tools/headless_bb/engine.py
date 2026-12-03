@@ -516,6 +516,8 @@ class ActorState:
     stun_turns: int = 0
     daze_turns: int = 0
     stagger_turns: int = 0
+    knee_arrow_turns: int = 0
+    covered_by_ally_uid: int = -1
     disarm_turns: int = 0
     bleed_stacks: List[int] = field(default_factory=list)  # remaining turns per 5/10 bleed stack
     kf_turns: int = 0
@@ -768,9 +770,10 @@ class ActorState:
 
     def move_ap_costs(self) -> np.ndarray:
         drop = (1 if self.infusion_turns > 0 else 0) + (1 if self.graft_tendon else 0)
-        if drop <= 0:
+        add = 2 if (self.knee_arrow_turns > 0 or "effects.rf_arrow_to_the_knee" in self.effects) else 0
+        if drop <= 0 and add <= 0:
             return self.ap_costs
-        return np.maximum(1, self.ap_costs - drop)
+        return np.maximum(1, self.ap_costs - drop + add)
 
     @property
     def body_armor(self) -> int:
@@ -4328,6 +4331,8 @@ class HeadlessBattle:
         elif sk.id == "actives.rf_arrow_to_the_knee":
             if "undead" not in target.flags:
                 target.stagger_turns = max(target.stagger_turns, 2)
+                target.knee_arrow_turns = max(target.knee_arrow_turns, 2)
+                target.effects.add("effects.rf_arrow_to_the_knee")
         elif sk.id == "actives.repel":
             target.stagger_turns = max(target.stagger_turns, 2)
             self.knockback_target(attacker, target)
@@ -5812,6 +5817,13 @@ class HeadlessBattle:
             a.stagger_turns -= 1
             if a.stagger_turns <= 0:
                 a.effects.discard("effects.staggered")
+        if a.knee_arrow_turns > 0:
+            a.knee_arrow_turns -= 1
+            if a.knee_arrow_turns <= 0:
+                a.effects.discard("effects.rf_arrow_to_the_knee")
+        if a.covered_by_ally_uid >= 0:
+            a.covered_by_ally_uid = -1
+            a.effects.discard("effects.rf_covered_by_ally")
         if a.rattled_turns > 0:
             a.rattled_turns -= 1
             if a.rattled_turns <= 0:

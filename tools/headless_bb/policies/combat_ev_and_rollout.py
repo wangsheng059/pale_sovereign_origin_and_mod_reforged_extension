@@ -707,6 +707,25 @@ class CombatEVAndRolloutMixin:
                         elif target.body_armor >= 185:
                             base_v *= 0.85
 
+        # Gen 77 (#4 `g77_r04_2h_hammer_armor_match`): 6-AP 2H Hammer/Mace armor-cracking matchup vs heavy-armor elites
+        if (
+            self.p.get("g77_r04_2h_hammer_armor_match", 0.0) >= 0.5
+            and target.morale != MORALE_FLEEING
+            and actor.main is not None
+            and not actor.main.is_ranged
+            and actor.main.is_2h
+            and ("Hammer" in actor.main.wep_types or "Mace" in actor.main.wep_types)
+        ):
+            is_heavy_elite = (
+                target.body_armor >= 140
+                or target.cls in ("rf_zombie_hero", "rf_zombie_hero_bodyguard", "knight", "rf_knight_anointed", "hedge_knight", "orc_warlord", "barbarian_champion")
+                or ("racial.champion" in target.effects and target.body_armor >= 90)
+            )
+            if is_heavy_elite:
+                base_v *= 1.32
+            elif target.body_armor <= 25 and not likely_kill:
+                base_v *= 0.72
+
         # 5. Gen 61 Endgame Surround Concentration (`g61_endgame_harvest`): collapse remaining <=4 non-Shieldwall enemies together!
         if self.p.get("g61_endgame_harvest", 0.0) >= 0.5 and target.morale != MORALE_FLEEING and "effects.shieldwall" not in target.effects:
             act_e_cnt = sum(1 for e in b.actors if e.alive and e.side == target.side and e.morale != MORALE_FLEEING)
@@ -1053,18 +1072,33 @@ class CombatEVAndRolloutMixin:
             if melee_idx >= 0 and b.swap_bag_weapon(actor, melee_idx):
                 return True
         elif bag_fix and actor.is_armed_ranged and my_zoc == 0 and ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks):
-            # Reforged Hybrid Ranged <-> Throwing: swap unloaded Crossbow to Javelin within 2..3 Mastery range (never inflated 4..7 range)!
+            # Reforged Hybrid Ranged <-> Throwing: swap Crossbow to Javelin within 2..3 Mastery range (never inflated 4..7 range)!
+            r12_hybrid = self.p.get("g77_r12_xbow_jav_swap_hq_raise", 0.0) >= 0.5
             throw_max_sweet = 3
-            close_throw_tgt = any(
-                e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
+            close_throw_foes = [
+                e for e in b.actors
+                if e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
                 and "skeleton" not in e.flags
                 and 2 <= b.tile_dist(actor.tile, e.tile) <= throw_max_sweet
                 and has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
-                for e in b.actors
-            )
+            ]
+            close_throw_tgt = len(close_throw_foes) > 0
             if actor.main is not None and not actor.main.is_throw:
-                # Holding Crossbow/Bow: once Crossbow is unloaded (after 3-AP shot!), 0-AP swap to Javelin for 2..3-tile burst!
-                if close_throw_tgt and actor.ap >= 4 and (actor.fat_max - actor.fat) >= 12 and (actor.main.is_xbow and not actor.main.is_loaded):
+                # Holding Crossbow/Bow: once Crossbow is unloaded (after 3-AP shot!), OR with Gen 77 #12 when a high-dodge/elite
+                # target is inside 2-3 hexes and we have >=8 AP for a double Javelin burst, 0-AP swap to Javelin!
+                r12_loaded_burst = (
+                    r12_hybrid
+                    and actor.ap >= 8
+                    and (actor.fat_max - actor.fat) >= 24
+                    and any(
+                        e.cls in ("desert_devil", "executioner", "serpent", "assassin", "nomad_leader")
+                        or "racial.champion" in e.effects
+                        or e.effective_mdef() >= 25
+                        or e.hp_pct <= 0.65
+                        for e in close_throw_foes
+                    )
+                )
+                if close_throw_tgt and actor.ap >= 4 and (actor.fat_max - actor.fat) >= 12 and ((actor.main.is_xbow and not actor.main.is_loaded) or r12_loaded_burst):
                     for idx, bi in enumerate(actor.bag):
                         if bi.is_throw and bi.ammo > 0:
                             if b.swap_bag_weapon(actor, idx):
@@ -1204,6 +1238,85 @@ class CombatEVAndRolloutMixin:
         if self._try_rotation_rescue(b, actor, my_zoc):
             return True
 
+        # 6a. Gen 77 (#11 `g77_r11_cover_ally_shield_ctrl`): Reforged 2-unit rescue combo `rf_cover_ally -> rf_move_under_cover`
+        # + Shieldbearer turn-start proactive `Recover` (>=72% fat) & high-dodge `Riposte`!
+        if self.p.get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5:
+            # Part A: If this endangered ally is currently covered by a shieldbearer, immediately step out of ZoC with ZERO AoO!
+            if (actor.covered_by_ally_uid >= 0 or "effects.rf_covered_by_ally" in actor.effects) and my_zoc > 0 and not actor.is_rooted and actor.ap >= 2:
+                best_esc = -1
+                best_esc_sc = -999.0
+                for d_e in range(6):
+                    nb_e = int(b.neighbors[actor.tile, d_e])
+                    if nb_e < 0 or b.occ_actor[nb_e] >= 0 or b.static_blocked[nb_e] == 1 or b.bad_terrain[nb_e]:
+                        continue
+                    if abs(int(b.levels[nb_e]) - int(b.levels[actor.tile])) > actor.max_trav_lvl:
+                        continue
+                    if b.zoc_count_at(nb_e, actor.side) > 0:
+                        continue
+                    ap_e = int(actor.move_ap_costs()[b.tile_types[nb_e]]) + max(0, int(b.levels[nb_e]) - int(b.levels[actor.tile])) * actor.lvl_ap
+                    fat_e = int(actor.fat_costs[b.tile_types[nb_e]]) + max(0, int(b.levels[nb_e]) - int(b.levels[actor.tile])) * actor.lvl_fat
+                    avail_fe = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
+                    if ap_e <= actor.ap and fat_e <= avail_fe:
+                        min_foe_d = min((b.tile_dist(nb_e, fe.tile) for fe in b.actors if fe.alive and fe.side != actor.side and fe.morale != MORALE_FLEEING), default=6)
+                        sc_e = min_foe_d * 10.0 + int(b.levels[nb_e]) * 4.0 - ap_e
+                        if sc_e > best_esc_sc:
+                            best_esc_sc = sc_e
+                            best_esc = nb_e
+                if best_esc >= 0:
+                    ap_e = int(actor.move_ap_costs()[b.tile_types[best_esc]]) + max(0, int(b.levels[best_esc]) - int(b.levels[actor.tile])) * actor.lvl_ap
+                    fat_e = int(actor.fat_costs[b.tile_types[best_esc]]) + max(0, int(b.levels[best_esc]) - int(b.levels[actor.tile])) * actor.lvl_fat
+                    # AoO-free covered step!
+                    b.occ_actor[actor.tile] = -1
+                    actor.tile = best_esc
+                    b.occ_actor[best_esc] = actor.uid
+                    b.mark_pos_dirty()
+                    actor.ap = max(0, actor.ap - ap_e)
+                    actor.fat = min(actor.fat_max, actor.fat + fat_e)
+                    actor.tiles_moved_this_turn += 1
+                    actor.covered_by_ally_uid = -1
+                    actor.effects.discard("effects.rf_covered_by_ally")
+                    return True
+            # Part B: Shieldbearer casts `actives.rf_cover_ally` on adjacent endangered ranged/Chief/wounded ally in ZoC!
+            cov_sk = actor.skills.get("actives.rf_cover_ally")
+            if cov_sk is not None and actor.has_shield:
+                ok_cov, _, _ = self._can_afford(b, actor, cov_sk)
+                if ok_cov:
+                    best_cov_ally = None
+                    best_cov_sc = 0.0
+                    for d_c in range(6):
+                        nb_c = int(b.neighbors[actor.tile, d_c])
+                        if nb_c < 0 or b.occ_actor[nb_c] < 0 or abs(int(b.levels[nb_c]) - int(b.levels[actor.tile])) > 1:
+                            continue
+                        al_c = b.actors[b.occ_actor[nb_c]]
+                        if not al_c.alive or al_c.side != actor.side or al_c.is_summon or al_c.covered_by_ally_uid >= 0:
+                            continue
+                        al_z = b.zoc_count_at(nb_c, al_c.side)
+                        if al_z <= 0 or al_c.is_turn_done:
+                            continue
+                        is_vip_c = ("isChief" in al_c.flags) or al_c.is_armed_ranged or (al_c.hp_pct <= 0.50 and not al_c.has_shield)
+                        if is_vip_c:
+                            sc_c = (150.0 if "isChief" in al_c.flags else (120.0 if al_c.is_armed_ranged else 90.0)) + al_z * 20.0 + (1.0 - al_c.hp_pct) * 40.0
+                            if sc_c > best_cov_sc:
+                                best_cov_sc = sc_c
+                                best_cov_ally = al_c
+                    if best_cov_ally is not None:
+                        self._consume_skill_cost_and_ammo(b, actor, cov_sk)
+                        best_cov_ally.covered_by_ally_uid = actor.uid
+                        best_cov_ally.effects.add("effects.rf_covered_by_ally")
+                        return True
+            # Part C: Shieldbearer proactive TurnStart Recover at >=72% fatigue when holding line safely
+            if (
+                actor.has_shield
+                and not actor.is_summon
+                and not actor.is_lich
+                and b.can_use_recover(actor)
+                and actor.fat >= int(actor.fat_max * 0.72)
+                and actor.hp_pct >= 0.48
+                and my_zoc <= 2
+            ):
+                if b.execute_recover(actor):
+                    return "END"
+
         # 6b. Gen 76 (`g76_universal_recover`): Proactive Reforged-legal TurnStart / Wait->Recover for fatigued fighters!
         # Strictly respects Reforged Hard Constraint (`b.can_use_recover(actor)`: 0 moved, 0 skills used, AP >= min(9, ap_max)).
         u_rec_m = float(self.p.get("g76_universal_recover", 0.0))
@@ -1240,8 +1353,9 @@ class CombatEVAndRolloutMixin:
             return True
 
         # 8. Armor-Aware Counterfactual Shieldwall EV (`bgp_autopilot_frontline.nut:669-743`: pre-attack at `my_zoc >= 2` or `!can_combo_sw`!)
-        prefer_riposte = "actives.riposte" in actor.skills and actor.base_msk >= 60 and actor.hp_pct >= 0.55
-        if prefer_riposte and (my_zoc >= 3 or (my_zoc >= 2 and actor.hp_pct < 0.82)) and "effects.riposte" not in actor.effects:
+        r11_ctrl = self.p.get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5
+        prefer_riposte = "actives.riposte" in actor.skills and actor.base_msk >= (55 if r11_ctrl else 60) and actor.hp_pct >= (0.48 if r11_ctrl else 0.55)
+        if prefer_riposte and (my_zoc >= 3 or (my_zoc >= 2 and actor.hp_pct < (0.95 if r11_ctrl else 0.82))) and "effects.riposte" not in actor.effects:
             rip_sk = actor.skills["actives.riposte"]
             ok_rip, _, _ = self._can_afford(b, actor, rip_sk)
             pri_r_chk = self._best_primary_attack_skill(actor)
@@ -1486,6 +1600,42 @@ class CombatEVAndRolloutMixin:
                             )
                             if not can_kill_or_open and has_expiring_pinned:
                                 return "WAIT"
+
+        # 8e. Gen 77 (#6 `g77_r06_necro_corpse_camp_wait`): Anti-Necromancer Corpse-Camping `Wait`
+        # Strictly public obs: if a visible enemy Necromancer has not acted yet this round, and this melee unit
+        # (`my_zoc == 0`, `!wait_spent`) stands adjacent to a usable enemy corpse with no immediate killable enemy in reach,
+        # Wait in place so once the Necromancer raises that corpse, we immediately re-kill it in Phase 2!
+        if (
+            self.p.get("g77_r06_necro_corpse_camp_wait", 0.0) >= 0.5
+            and not actor.wait_spent
+            and not actor.is_armed_ranged
+            and "isChief" not in actor.flags
+            and "perk.rf_decisive" not in actor.perks
+            and my_zoc == 0
+            and actor.ap >= 4
+            and actor.hp_pct >= 0.45
+            and b.round >= 2
+        ):
+            unacted_necro = any(
+                e.alive and e.side != actor.side and not e.is_turn_done and b.is_visible_to_player(e)
+                and (e.cls == "necromancer" or "actives.raise_undead" in e.skills)
+                for e in b.actors
+            )
+            if unacted_necro:
+                adj_usable_corpse = any(
+                    b.neighbors[actor.tile, dc] >= 0 and b.has_usable_corpse(int(b.neighbors[actor.tile, dc]))
+                    for dc in range(6)
+                )
+                if adj_usable_corpse:
+                    pri_cc = self._best_primary_attack_skill(actor)
+                    has_in_reach_foe = pri_cc is not None and any(
+                        e.alive and e.side != actor.side and e.morale != MORALE_FLEEING
+                        and pri_cc.min_r <= b.tile_dist(actor.tile, e.tile) <= pri_cc.max_r
+                        and abs(int(b.levels[actor.tile]) - int(b.levels[e.tile])) <= pri_cc.max_lvl
+                        for e in b.actors
+                    )
+                    if not has_in_reach_foe:
+                        return "WAIT"
 
         # 9. Immediate Ranged, Tactical Displacement, or Melee Attack (including Counterfactual Split Shield!) from current tile!
         if actor.is_armed_ranged:

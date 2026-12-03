@@ -136,6 +136,31 @@ class VanillaEngagementMixin:
                     if hc_q < (16 if aim_ev_m >= 1.5 else 13):
                         eff_shots_mult = 1.0
                 val = self.query_target_value(b, actor, e, sk) * ff_pen * eff_shots_mult
+                # Gen 77 (#13 `g77_r13_arrow_to_knee_kiting`): Prioritize `actives.rf_arrow_to_the_knee` (+2 AP/tile x 2R)
+                # on unengaged (`zoc == 0`, `dist >= 2`) living 2H heavy melee elites to split enemy waves!
+                if (
+                    actor.side == 0
+                    and getattr(self, "p", {}).get("g77_r13_arrow_to_knee_kiting", 0.0) >= 0.5
+                    and sk.id == "actives.rf_arrow_to_the_knee"
+                    and e.morale != MORALE_FLEEING
+                ):
+                    if (
+                        "undead" not in e.flags
+                        and e.knee_arrow_turns == 0
+                        and "effects.rf_arrow_to_the_knee" not in e.effects
+                        and not e.is_rooted
+                        and not e.is_armed_ranged
+                        and b.zoc_count_at(e.tile, e.side) == 0
+                        and dist >= 2
+                        and (
+                            (e.main is not None and e.main.is_2h)
+                            or e.cls in ("executioner", "barbarian_champion", "orc_warlord", "orc_berserker", "knight", "rf_knight_anointed", "hedge_knight", "unhold", "nomad_leader")
+                            or "racial.champion" in e.effects
+                        )
+                    ):
+                        val *= 2.05
+                    elif "undead" in e.flags or b.zoc_count_at(e.tile, e.side) > 0 or e.knee_arrow_turns > 0:
+                        val *= 0.55
                 if rkf_m >= 0.5 and e.morale != MORALE_FLEEING:
                     exp_r_hp = b.expected_damage_against(actor, e, sk)[0]
                     hit_r = b.calc_hitchance(actor, e, sk)
@@ -798,6 +823,29 @@ class VanillaEngagementMixin:
         levels_mv = b._levels_mv
         neighbors_mv = b._neighbors_mv
         occ = b.occ_actor
+        # Gen 77 (#14 `g77_r14_duelist_archer_flank_dzoc`): Split `dz` into `dz_melee` vs `dz_ranged` so high-mobility
+        # Underdog/Poise/Nimble/Duelist flankers (like `p8 决斗砍刀`) can solo-dive enemy archer clusters while frontline pins main force!
+        r14_duelist = (
+            actor.side == 0
+            and getattr(self, "p", {}).get("g77_r14_duelist_archer_flank_dzoc", 0.0) >= 0.5
+            and not actor.has_shield
+            and "undead" not in actor.flags
+            and not actor.is_summon
+            and not actor.is_lich
+            and actor.ideal_range == 1
+            and actor.hp_pct >= 0.55
+            and (
+                "perk.underdog" in actor.perks
+                or "perk.rf_poise" in actor.perks
+                or "perk.nimble" in actor.perks
+                or "perk.duelist" in actor.perks
+                or "perk.rf_vigorous_assault" in actor.perks
+            )
+            and (
+                b.round >= 2
+                or any(a_f.alive and a_f.side == actor.side and a_f.uid != actor.uid and b.zoc_count_at(a_f.tile, actor.side) > 0 for a_f in b.actors)
+            )
+        )
         reach_tiles_mv = np.flatnonzero(best_ap <= actor.ap).tolist()
         for t in reach_tiles_mv:
             if t == actor.tile or (vis_tiles_mv and t in vis_tiles_mv):
@@ -816,13 +864,32 @@ class VanillaEngagementMixin:
                 continue
             ap_c = int(best_ap[t])
             dz = b.zoc_count_at(t, actor.side)
-            if dz > max_safe_zoc:
+            dz_melee = dz
+            dz_ranged = 0
+            is_archer_flank_tile = False
+            if r14_duelist and dz >= 1:
+                dz_melee = 0
+                for d_z in range(6):
+                    nb_z = neighbors_mv[t, d_z]
+                    if nb_z >= 0 and abs(levels_mv[nb_z] - t_lvl_mv) <= 1:
+                        oid_z = int(occ[nb_z])
+                        if oid_z >= 0:
+                            oa_z = b.actors[oid_z]
+                            if oa_z.alive and oa_z.side != actor.side and oa_z.morale != MORALE_FLEEING and not oa_z.is_stunned:
+                                if oa_z.is_armed_ranged or "actives.raise_undead" in oa_z.skills or "actives.horror" in oa_z.skills or "actives.miasma" in oa_z.skills:
+                                    dz_ranged += 1
+                                else:
+                                    dz_melee += 1
+                if dz_ranged >= 1 and dz_melee <= 1:
+                    is_archer_flank_tile = True
+            if (dz_melee if is_archer_flank_tile else dz) > max_safe_zoc:
                 continue
             # 2-tile polearms strongly prefer `dz == 0` tiles at `dist == 2`!
-            if actor.ideal_range >= 2 and dz > 0 and max_r >= 2:
-                zoc_pen = 38.0 * dz
+            eff_dz_pen = dz_melee if is_archer_flank_tile else dz
+            if actor.ideal_range >= 2 and eff_dz_pen > 0 and max_r >= 2:
+                zoc_pen = 38.0 * eff_dz_pen
             else:
-                zoc_pen = max(0, dz - 1) * (16.0 / max(0.5, actor.multi_opp_mult))
+                zoc_pen = max(0, eff_dz_pen - 1) * (16.0 / max(0.5, actor.multi_opp_mult))
 
             # Spearwall hazard & allied cohesion in one neighbor pass
             spw_pen = 0.0
@@ -849,7 +916,7 @@ class VanillaEngagementMixin:
                     eff_atk_here = atk_ap
                     if actor.ap - ap_c >= atk_ap:
                         nsw_here = max(1, (actor.ap - ap_c) // max(1, atk_ap))
-                if fl_st_mv is not None:
+                if fl_st_mv is not None and not is_archer_flank_tile:
                     if self._is_bad_opening_protrusion_or_descent(b, actor, t, e, fl_st_mv):
                         continue
                     if nsw_here == 0 and self._is_giving_melee_first_strike(b, actor, t, fl_st_mv, actor.ap - ap_c, eff_atk_here):
@@ -910,6 +977,9 @@ class VanillaEngagementMixin:
                     - spw_pen
                     - ap_c * 1.1
                 )
+                if is_archer_flank_tile:
+                    # Reward solo Duelist/Poise/Underdog pinning 1-3 enemy archers with <=1 melee ZoC!
+                    sc += 28.0 * min(3, dz_ranged) + (18.0 if best_swings_here >= 1 else 6.0)
                 if b.bad_terrain[t]:
                     sc -= 14.0
                 if use_g63_coord_mv:

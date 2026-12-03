@@ -159,9 +159,24 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g76_elite_stun_control": 0.0,
     "g76_hvt_ranged_snipe": 0.0,
     "g76_necro_decapitate": 0.0,
+    # Gen 77 Phase 1.2: 14 Human-Play Hard Tactical Rules (all default 0.0 for single-factor ablation Train->Holdout->TrackD)
+    "g77_r01_lich_tiered_sw": 0.0,
+    "g77_r02_weaken_ghost_mentor_rec": 0.0,
+    "g77_r03_infuse_swing_thresh": 0.0,
+    "g77_r04_2h_hammer_armor_match": 0.0,
+    "g77_r05_slow_zombie_surround_wait": 0.0,
+    "g77_r06_necro_corpse_camp_wait": 0.0,
+    "g77_r07_mentor_r1_dblsum_necro_focus": 0.0,
+    "g77_r08_pet_late_cleanup_hold": 0.0,
+    "g77_r09_net_coverage_boost": 0.0,
+    "g77_r10_anti_ranged_staggered_open": 0.0,
+    "g77_r11_cover_ally_shield_ctrl": 0.0,
+    "g77_r12_xbow_jav_swap_hq_raise": 0.0,
+    "g77_r13_arrow_to_knee_kiting": 0.0,
+    "g77_r14_duelist_archer_flank_dzoc": 0.0,
 }
 
-POLICY_SCHEMA_VERSION = "gen76.v1"
+POLICY_SCHEMA_VERSION = "gen77.v1"
 
 # Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
@@ -236,16 +251,32 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     "g76_elite_stun_control": 0.0,
     "g76_hvt_ranged_snipe": 0.0,
     "g76_necro_decapitate": 0.0,
+    # Gen 77 Phase 1.2 Human-Play Tactical Switches (all default 0.0 for strict historical isolation)
+    "g77_r01_lich_tiered_sw": 0.0,
+    "g77_r02_weaken_ghost_mentor_rec": 0.0,
+    "g77_r03_infuse_swing_thresh": 0.0,
+    "g77_r04_2h_hammer_armor_match": 0.0,
+    "g77_r05_slow_zombie_surround_wait": 0.0,
+    "g77_r06_necro_corpse_camp_wait": 0.0,
+    "g77_r07_mentor_r1_dblsum_necro_focus": 0.0,
+    "g77_r08_pet_late_cleanup_hold": 0.0,
+    "g77_r09_net_coverage_boost": 0.0,
+    "g77_r10_anti_ranged_staggered_open": 0.0,
+    "g77_r11_cover_ally_shield_ctrl": 0.0,
+    "g77_r12_xbow_jav_swap_hq_raise": 0.0,
+    "g77_r13_arrow_to_knee_kiting": 0.0,
+    "g77_r14_duelist_archer_flank_dzoc": 0.0,
 }
 
 _GEN_FORBIDDEN_PREFIXES = {
-    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_"),
-    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_"),
-    "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_", "g76_"),
-    "gen65": ("g70_", "g72_", "g73_", "g75_", "g76_"),
-    "gen70": ("g72_", "g73_", "g75_", "g76_"),
-    "gen74": ("g75_", "g76_"),
-    "gen75": ("g76_",),
+    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
+    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
+    "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
+    "gen65": ("g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
+    "gen70": ("g72_", "g73_", "g75_", "g76_", "g77_"),
+    "gen74": ("g75_", "g76_", "g77_"),
+    "gen75": ("g76_", "g77_"),
+    "gen76": ("g77_",),
 }
 
 

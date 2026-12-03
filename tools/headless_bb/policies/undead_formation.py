@@ -505,6 +505,42 @@ class UndeadFormationMixin:
                 for e in enemies
             )
         )
+        # Gen 77 (#1 `g77_r01_lich_tiered_sw`): Threat-tiered Lich King Shieldwall discipline
+        # - Against pure weak mobs (ordinary zombies/cutthroats/indebted/thralls), forbid burning 4 AP + 20 Fat on Shieldwall when able to attack.
+        # - Against high-threat elites (champions/desert_devil/executioner/knights/rf_zombie_hero/heavy ranged focus), KEEP Shieldwall especially with high AP/Infusion (Shieldwall + 1-2 swings).
+        r01_sw = self.p.get("g77_r01_lich_tiered_sw", 0.0) >= 0.5
+        if r01_sw and is_true_lich and melee_adj >= 1:
+            high_thr_adj = 0
+            for e_t in active_e:
+                if e_t.is_armed_ranged:
+                    continue
+                if b.tile_dist(actor.tile, e_t.tile) == 1 and abs(b.levels[actor.tile] - b.levels[e_t.tile]) <= 1:
+                    if (
+                        "racial.champion" in e_t.effects
+                        or e_t.cls in (
+                            "desert_devil", "executioner", "nomad_leader", "rf_zombie_hero", "rf_zombie_hero_bodyguard",
+                            "knight", "rf_knight_anointed", "hedge_knight", "swordmaster", "orc_warlord",
+                            "orc_berserker", "barbarian_champion", "unhold", "lindwurm", "assassin",
+                        )
+                        or self._unit_offense_threat(e_t) >= 1.25
+                    ):
+                        high_thr_adj += 1
+            ranged_focus_lich = sum(
+                1 for e_r in active_e
+                if e_r.is_armed_ranged and b.has_usable_ammo(e_r) and b.zoc_count_at(e_r.tile, e_r.side) == 0
+                and b.tile_dist(actor.tile, e_r.tile) <= 7
+            )
+            if high_thr_adj == 0 and ranged_focus_lich < 3 and hp_pct > 0.35 and can_adj_atk:
+                return False
+            if (high_thr_adj >= 1 or ranged_focus_lich >= 3) and (actor.infusion_turns > 0 or actor.ap >= 8) and hp_pct <= 0.88:
+                if b.trace_actions and b.round <= 4:
+                    b.record_trace(actor, "skill", sw.id, actor.tile)
+                self._consume_skill_cost_and_ammo(b, actor, sw)
+                actor.effects.add("effects.shieldwall")
+                if is_champ:
+                    b.stats["p_sw"] += 1
+                return True
+
         lich_sw_m = float(self.p.get("g75_lich_heavy_surround_sw", 0.0))
         lich_heavy_sw = (
             lich_sw_m >= 0.5

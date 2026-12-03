@@ -1538,6 +1538,67 @@ class WaitAndTerrainMixin:
                     if (has_uphill_p1_melee and crossover_threats == 0) or is_7ap_2h_no_step_strike:
                         return "WAIT"
 
+        # Gen 77 (#5 `g77_r05_slow_zombie_surround_wait`):
+        # (a) Against slow zombies (init <= 55, no ranged pressure) at dist 2..3, Wait so zombies walk in and burn AP -> double-turn counter-strike!
+        # (b) Same-turn surround Wait: before stepping in without a kill, if >=1 unacted Phase-1 melee ally can also engage the same target, Wait to eat full surround hit bonus!
+        if (
+            self.p.get("g77_r05_slow_zombie_surround_wait", 0.0) >= 0.5
+            and 1 <= b.round <= 6
+            and "isChief" not in actor.flags
+            and not actor.is_armed_ranged
+            and b.zoc_count_at(actor.tile, actor.side) == 0
+            and actor.ap >= actor.ap_max
+            and actor.tiles_moved_this_turn == 0
+            and "perk.rf_decisive" not in actor.perks
+            and len(before_enemies) + len(before_allies) > 0
+        ):
+            shooters_r05 = self._count_threatening_shooters_before_slot(b, actor, before_enemies)
+            if shooters_r05 == 0:
+                my_init_5 = actor.effective_initiative()
+                has_rel_5 = "perk.relentless" in actor.perks
+                my_next_5 = my_init_5 if has_rel_5 else (my_init_5 * 0.75)
+                cross_5 = self._count_wait_crossover_threats(b, actor, enemies, my_init_5, my_next_5, has_rel_5)
+                if cross_5 == 0:
+                    # (a) Slow-zombie counter-charge wait (dist 2..3, zombies haven't acted yet)
+                    slow_z_before = [
+                        e for e in before_enemies
+                        if not e.wait_spent and "undead" in e.flags and not e.is_armed_ranged and not e.is_rooted
+                        and e.effective_initiative() <= 55 and b.zoc_count_at(e.tile, e.side) == 0
+                        and 2 <= b.tile_dist(actor.tile, e.tile) <= 3
+                    ]
+                    if slow_z_before and not self._has_same_turn_melee_strike(b, actor, enemies):
+                        return "WAIT"
+                    # (b) Same-turn surround wait: approaching dist 2..3 enemy while an unacted melee ally is also within dist 2 of that enemy
+                    if b.round >= 2 and not actor.has_shield and actor.ideal_range == 1 and before_allies:
+                        cand_foes_5 = [
+                            e for e in enemies
+                            if not e.is_armed_ranged and 2 <= b.tile_dist(actor.tile, e.tile) <= 3
+                            and b.zoc_count_at(e.tile, e.side) < 2 and e.hp > 35
+                        ]
+                        if cand_foes_5 and any(
+                            not a.is_armed_ranged and not a.wait_spent and a.ap >= 6
+                            and any(b.tile_dist(a.tile, cf.tile) <= 2 for cf in cand_foes_5)
+                            for a in before_allies
+                        ):
+                            return "WAIT"
+
+        # Gen 77 (#10 `g77_r10_anti_ranged_staggered_open`): On R1 against heavy ranged camps (>=3 visible shooters) with Pale Mentor present,
+        # let non-ranged squad Wait in Phase 1 so enemies push forward & Mentor double-summons screen the R1 volley!
+        if (
+            self.p.get("g77_r10_anti_ranged_staggered_open", 0.0) >= 0.5
+            and b.round == 1
+            and "isChief" not in actor.flags
+            and not actor.is_armed_ranged
+            and b.zoc_count_at(actor.tile, actor.side) == 0
+            and actor.ap >= actor.ap_max
+            and actor.tiles_moved_this_turn == 0
+            and "perk.rf_decisive" not in actor.perks
+            and len(before_enemies) > 0
+            and any(a.alive and a.side == 0 and "isChief" in a.flags for a in b.actors)
+            and sum(1 for e_s in enemies if e_s.is_armed_ranged and b.has_usable_ammo(e_s)) >= 3
+        ):
+            return "WAIT"
+
         if b.round != 1:
             return ""
         if "isChief" in actor.flags:
