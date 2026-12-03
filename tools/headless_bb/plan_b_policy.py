@@ -171,8 +171,11 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             entry["canAoe"] = True
         if "actives.rf_arrow_to_the_knee" in sk: entry["canKnee"] = True
         if "actives.rf_cover_ally" in sk: entry["canCov"] = True
-        if any(k in sk for k in ("actives.knock_back", "actives.repel", "actives.rf_shield_bash", "actives.rf_pummel")):
+        if any(k in sk for k in ("actives.knock_back", "actives.repel", "actives.rf_pummel")):
             entry["canKB"] = True
+        if "actives.rf_shield_bash" in sk: entry["canShBash"] = True
+        if "actives.split_shield" in sk: entry["canSplitSh"] = True
+        if "actives.rf_pocket_sand_skill" in sk: entry["canSand"] = True
         if "actives.riposte" in sk: entry["canRip"] = True
         if "actives.decapitate" in sk: entry["canDecap"] = True
         if "actives.rf_take_aim" in sk: entry["canTA"] = True
@@ -483,7 +486,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                         return True, True
         if "actives.rf_arrow_to_the_knee" in sk and my_zoc == 0 and actor.ap >= 4:
             return True, False
-        if any(k in sk for k in ("actives.throw_net", "actives.strike_down", "actives.knock_out", "actives.disarm", "actives.knock_back")) or any(
+        if any(k in sk for k in ("actives.throw_net", "actives.strike_down", "actives.knock_out", "actives.disarm", "actives.knock_back", "actives.rf_shield_bash")) or any(
             ("throwing_net" in bi.id or "whip" in bi.id) for bi in actor.bag
         ):
             for e in vis_enemies:
@@ -671,6 +674,10 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                     actor.used_skill_this_turn = True
                     b.cast_flesh_reforge(actor, sk, tgt_actor, ct)
                     return True
+        if kind == 32 and tgt_actor is not None and "actives.rf_shield_bash" in actor.skills:
+            sk = actor.skills["actives.rf_shield_bash"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= sk.max_r:
+                return execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.rf_shield_bash"), active_exec)
 
         return active_exec._step_turn_public(b, actor)
 

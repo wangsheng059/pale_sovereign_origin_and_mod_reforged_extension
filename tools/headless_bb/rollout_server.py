@@ -93,6 +93,7 @@ ATOMIC_KIND_NAMES = {
     29: "mentor_infuse",
     30: "mentor_possess",
     31: "mentor_reforge",
+    32: "shield_bash",
 }
 
 

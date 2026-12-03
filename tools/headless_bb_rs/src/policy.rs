@@ -1076,14 +1076,18 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 alts.push(CandidateAction { kind: 28, dest_tile: a.tile, target_uid: best_wu, prio_q: if best_ws > 200.0 { 105 } else { 91 } });
             }
         }
-        // 29. Necro Infusion vs 30. Possess Undead (separate arms so PUCT compares them!)
+        // 29. Necro Infusion vs 30. Possess Undead (separate arms; allows cross-unit diffusion onto Bound Fallen Knight / 2H Zombie / Zombie Shieldbearer!)
         if (a.skills & SK_INFUSE) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 18 <= a.fat_max) {
             let mut best_iu: i16 = -1;
             let mut best_is = 0.0f32;
             for i in 0..b.n_actors {
                 let al = &b.actors[i];
-                if al.alive() && al.side == side && al.is_undead() && !al.is_summon() && al.infusion_turns == 0 && b.map.tile_dist(a.tile, al.tile) <= 6 {
-                    let s = 0.5 * ((al.dmg_min + al.dmg_max) as f32) + if al.is_2h() { 30.0 } else { 0.0 } + if al.is_turn_done == 0 { 25.0 } else { 0.0 };
+                if al.alive() && al.side == side && al.is_undead() && (!al.is_summon() || al.hp_max >= 110) && al.infusion_turns == 0 && b.map.tile_dist(a.tile, al.tile) <= 6 {
+                    let s = 0.5 * ((al.dmg_min + al.dmg_max) as f32)
+                        + if al.is_2h() { 30.0 } else { 0.0 }
+                        + if al.is_lich() { 25.0 } else { 0.0 }
+                        + if al.has_shield() && (al.skills & SK_SHIELD_BASH) != 0 { 18.0 } else { 0.0 }
+                        + if al.is_turn_done == 0 { 25.0 } else { 0.0 };
                     if s > best_is { best_is = s; best_iu = i as i16; }
                 }
             }
@@ -1105,15 +1109,32 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 alts.push(CandidateAction { kind: 30, dest_tile: a.tile, target_uid: best_pu, prio_q: 89 });
             }
         }
-        // 31. Flesh Reforge heal on wounded permanent undead
+        // 31. Flesh Reforge heal & Bone/Tendon grafting on permanent undead (verifies adjacent usable corpse!)
         if (a.skills & SK_FLESH_REFORGE) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
             let mut best_hu: i16 = -1;
-            let mut worst_p = 0.72f32;
+            let mut best_hs = 0.0f32;
             for i in 0..b.n_actors {
                 let al = &b.actors[i];
-                if al.alive() && al.side == side && al.is_undead() && !al.is_summon() && b.map.tile_dist(a.tile, al.tile) <= 6 && al.hp_pct() < worst_p {
-                    worst_p = al.hp_pct();
-                    best_hu = i as i16;
+                if al.alive() && al.side == side && al.is_undead() && !al.is_summon() && b.map.tile_dist(a.tile, al.tile) <= 6 {
+                    let need_graft = al.is_lich() && ((al.effects & EFF_GRAFT_BONE) == 0 || (al.effects & EFF_GRAFT_TENDON) == 0);
+                    let hp_p = al.hp_pct();
+                    if hp_p >= 0.82 && !need_graft {
+                        continue;
+                    }
+                    // Verify at least one usable corpse sits on or adjacent to target (required by real `bgp_necro_flesh_reforge`)
+                    let mut has_adj_c = b.corpse_tile[al.tile as usize] != 0;
+                    if !has_adj_c {
+                        for dir in 0..6 {
+                            let nb = b.map.neighbors[al.tile as usize][dir];
+                            if nb >= 0 && b.corpse_tile[nb as usize] != 0 {
+                                has_adj_c = true;
+                                break;
+                            }
+                        }
+                    }
+                    if !has_adj_c { continue; }
+                    let s = (1.0 - hp_p) * 100.0 + if al.is_lich() { 45.0 } else { 0.0 } + if need_graft { 35.0 } else { 0.0 };
+                    if s > best_hs { best_hs = s; best_hu = i as i16; }
                 }
             }
             if best_hu >= 0 {
@@ -1211,6 +1232,27 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             if best_u >= 0 {
                 alts.push(CandidateAction { kind: 7, dest_tile: a.tile, target_uid: best_u, prio_q: 94 });
             }
+        }
+    }
+    if (a.skills & SK_SHIELD_BASH) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max)
+        && (a.is_undead() || (a.fat_max - a.fat) >= 40)
+    {
+        let mut best_bu = -1i16;
+        let mut best_bs = 0.0f32;
+        for &fi in &foes[..nf] {
+            let e = &b.actors[fi];
+            if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && !e.is_rooted() && e.daze_turns == 0 && (e.effects & EFF_DAZED) == 0 {
+                let s = ((e.dmg_min + e.dmg_max) as f32)
+                    + if e.is_2h() { 45.0 } else { 0.0 }
+                    + if (e.flags & FL_HVT_ELITE) != 0 { 50.0 } else { 0.0 };
+                if s > best_bs {
+                    best_bs = s;
+                    best_bu = fi as i16;
+                }
+            }
+        }
+        if best_bu >= 0 {
+            alts.push(CandidateAction { kind: 32, dest_tile: a.tile, target_uid: best_bu, prio_q: 90 });
         }
     }
     if (a.skills & SK_KNOCK_BACK) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
@@ -1756,16 +1798,52 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         31 => {
             let ti = cand.target_uid as usize;
             if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].ap >= 5 {
-                b.actors[uid].ap -= 5;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 20).min(b.actors[uid].fat_max); }
-                b.actors[uid].used_skill = 1;
-                let heal = ((b.actors[ti].hp_max as f32) * 0.45).round() as i16;
-                let rep_b = ((b.actors[ti].body_arm_max as f32) * 0.35).round() as i16;
-                let rep_h = ((b.actors[ti].head_arm_max as f32) * 0.35).round() as i16;
-                b.actors[ti].hp = (b.actors[ti].hp + heal).min(b.actors[ti].hp_max);
-                b.actors[ti].body_arm = (b.actors[ti].body_arm + rep_b).min(b.actors[ti].body_arm_max);
-                b.actors[ti].head_arm = (b.actors[ti].head_arm + rep_h).min(b.actors[ti].head_arm_max);
-                return 1;
+                let mut use_ct: i16 = -1;
+                let t_al = b.actors[ti].tile;
+                if t_al >= 0 && b.corpse_tile[t_al as usize] != 0 {
+                    use_ct = t_al;
+                } else if t_al >= 0 {
+                    for dir in 0..6 {
+                        let nb = b.map.neighbors[t_al as usize][dir];
+                        if nb >= 0 && b.corpse_tile[nb as usize] != 0 {
+                            use_ct = nb;
+                            break;
+                        }
+                    }
+                }
+                if use_ct >= 0 {
+                    let cu = use_ct as usize;
+                    b.corpse_tile[cu] = 0;
+                    b.corpse_max_hp[cu] = 0;
+                    b.corpse_armor[cu] = 0;
+                    b.actors[uid].ap -= 5;
+                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 20).min(b.actors[uid].fat_max); }
+                    b.actors[uid].used_skill = 1;
+                    let heal = ((b.actors[ti].hp_max as f32) * 0.45).round() as i16;
+                    let rep_b = ((b.actors[ti].body_arm_max as f32) * 0.35).round() as i16;
+                    let rep_h = ((b.actors[ti].head_arm_max as f32) * 0.35).round() as i16;
+                    b.actors[ti].hp = (b.actors[ti].hp + heal).min(b.actors[ti].hp_max);
+                    b.actors[ti].body_arm = (b.actors[ti].body_arm + rep_b).min(b.actors[ti].body_arm_max);
+                    b.actors[ti].head_arm = (b.actors[ti].head_arm + rep_h).min(b.actors[ti].head_arm_max);
+                    if (b.actors[ti].effects & EFF_GRAFT_BONE) == 0 {
+                        b.actors[ti].effects |= EFF_GRAFT_BONE;
+                    } else if (b.actors[ti].effects & EFF_GRAFT_TENDON) == 0 {
+                        b.actors[ti].effects |= EFF_GRAFT_TENDON;
+                    }
+                    return 1;
+                }
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        32 => {
+            let ti = cand.target_uid as usize;
+            if ti < b.n_actors && b.actors[ti].alive() {
+                let mut p = AttackProfile::primary_of(&b.actors[uid]);
+                p.is_shield_bash = true;
+                p.ap_cost = 4;
+                p.fat_cost = 15;
+                p.hit_bonus = 25;
+                if execute_attack(b, uid, ti, &p) { return 1; }
             }
             step_actor_regime(b, uid, fallback_regime)
         }

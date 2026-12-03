@@ -83,7 +83,9 @@ local F = A.Frontline <- {
         G76NecroDecapitate = false,
         // Gen 77 Plan A experimental switches cleanly stop-lossed after ONE-SHOT Blind77 (-1.50); Plan A stays on verified Gen 75 anchor
         G77LichTieredSW = false,
-        G77PetLateCleanupHold = false
+        G77PetLateCleanupHold = false,
+        // Gen 78 Phase 2 false-positive unban: unlock actives.rf_shield_bash for undead/zombie shieldbearers & high-fat living tanks vs heavy 2H elites
+        G78ShieldBashUnban = true
     },
     Perf = {
         StepKey = "",
@@ -104,6 +106,7 @@ local F = A.Frontline <- {
         G76Decap = 0,
         G77LichSW = 0,
         G77PetHold = 0,
+        G78ShieldBash = 0,
         PlanBCalls = 0,
         PlanBHits = 0,
         PlanBTimeouts = 0,
@@ -138,6 +141,7 @@ local F = A.Frontline <- {
         this.Perf.G75MentorRec = 0;
         this.Perf.G76BFWait = 0;
         this.Perf.G76Decap = 0;
+        this.Perf.G78ShieldBash = 0;
         this.Perf.PlanBCalls = 0;
         this.Perf.PlanBHits = 0;
         this.Perf.PlanBTimeouts = 0;

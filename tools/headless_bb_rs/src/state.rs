@@ -143,6 +143,9 @@ pub const SK_FOOTWORK: u64 = 1 << 32;
 pub const SK_ARROW_KNEE: u64 = 1 << 33;
 pub const SK_COVER_ALLY: u64 = 1 << 34;
 pub const SK_RIPOSTE: u64 = 1 << 35;
+pub const SK_SHIELD_BASH: u64 = 1 << 36;
+pub const SK_SPLIT_SHIELD: u64 = 1 << 37;
+pub const SK_POCKET_SAND: u64 = 1 << 38;
 
 // ---- Actor role / flag bitmasks (u32) ----
 pub const FL_ALIVE: u32 = 1 << 0;
@@ -1385,6 +1388,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canKnee").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ARROW_KNEE; }
             if av.get("canCov").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_COVER_ALLY; }
             if av.get("canKB").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_KNOCK_BACK; }
+            if av.get("canShBash").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SHIELD_BASH; }
+            if av.get("canSplitSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPLIT_SHIELD; }
+            if av.get("canSand").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_POCKET_SAND; }
             if av.get("canRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RIPOSTE; }
             if av.get("canSumS").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_SKEL; }
             if av.get("canSumZ").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_ZOMBIE; }
@@ -1424,6 +1430,8 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if a.prey_turns > 0 { a.effects |= EFF_PALE_PREY; }
             a.knee_arrow_turns = av.get("kneeT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             if a.knee_arrow_turns > 0 { a.effects |= EFF_KNEE_ARROW; }
+            a.daze_turns = av.get("dazeT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.daze_turns > 0 { a.effects |= EFF_DAZED; }
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.push_tq(uid as u16);
@@ -1809,7 +1817,10 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.knock_out" | "actives.strike_down" => a.skills |= SK_STUN,
                         "actives.disarm" => a.skills |= SK_DISARM,
                         "actives.throw_net" => a.skills |= SK_THROW_NET,
-                        "actives.knock_back" | "actives.repel" | "actives.rf_shield_bash" | "actives.rf_pummel" => a.skills |= SK_KNOCK_BACK,
+                        "actives.knock_back" | "actives.repel" | "actives.rf_pummel" => a.skills |= SK_KNOCK_BACK,
+                        "actives.rf_shield_bash" => a.skills |= SK_SHIELD_BASH,
+                        "actives.split_shield" => a.skills |= SK_SPLIT_SHIELD,
+                        "actives.rf_pocket_sand_skill" => a.skills |= SK_POCKET_SAND,
                         "actives.hook" => a.skills |= SK_HOOK,
                         "actives.shieldwall" => a.skills |= SK_SHIELDWALL,
                         "actives.spearwall" => a.skills |= SK_SPEARWALL,

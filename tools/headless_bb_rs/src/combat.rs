@@ -16,6 +16,7 @@ pub struct AttackProfile {
     pub is_spider_bite: bool,
     pub is_hyena_bite: bool,
     pub is_knee_arrow: bool,
+    pub is_shield_bash: bool,
     pub ap_cost: i16,
     pub fat_cost: i16,
     pub min_r: i32,
@@ -43,6 +44,7 @@ impl AttackProfile {
             is_spider_bite: (a.skills & SK_SPIDER_BITE) != 0,
             is_hyena_bite: (a.skills & SK_HYENA_BITE) != 0,
             is_knee_arrow: false,
+            is_shield_bash: false,
             ap_cost: a.pri_ap as i16,
             fat_cost: a.pri_fat as i16,
             min_r: a.pri_min_r as i32,
@@ -645,6 +647,11 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
         return true;
     }
+    if prof.is_shield_bash {
+        b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
+        b.actors[actual_tgt].effects |= EFF_DAZED;
+        return true;
+    }
     if prof.is_hook {
         if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
             let at = b.actors[atk_uid].tile;
@@ -698,6 +705,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
     if b.actors[atk_uid].kf_turns > 0 { mult *= 1.25; }
     if (b.actors[atk_uid].effects & EFF_DISTRACTED) != 0 || b.actors[atk_uid].distracted_turns > 0 { mult *= 0.65; }
+    if (b.actors[atk_uid].effects & EFF_DAZED) != 0 || b.actors[atk_uid].daze_turns > 0 { mult *= 0.75; }
     if (b.actors[atk_uid].perks & PERK_COUP_DE_GRACE) != 0 && (b.actors[actual_tgt].is_stunned() || b.actors[actual_tgt].is_rooted()) {
         mult *= 1.20;
     }

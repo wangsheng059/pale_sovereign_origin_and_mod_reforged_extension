@@ -40,7 +40,7 @@ F.isPlanBHighThreat <- function( _u )
             || cn == "knight" || cn == "rf_knight_anointed" || cn == "orc_warlord"
             || cn == "orc_berserker" || cn == "barbarian_champion" || cn == "skeleton_priest"
             || cn == "goblin_shaman" || cn == "goblin_overseer" || cn == "swordmaster"
-            || cn == "hedge_knight" || cn == "assassin" || cn == "lindwurm")
+            || cn == "hedge_knight" || cn == "assassin" || cn == "lindwurm" || cn == "schrat")
             return true;
     } catch (e) {}
     return false;
@@ -120,11 +120,19 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     lichDep = true;
                 try {
                     local sSk = uSk.getSkillByID("actives.pale_summon_skeleton");
-                    if (sSk != null && sSk.m.FreeCharges > freeSkel) freeSkel = sSk.m.FreeCharges;
+                    if (sSk != null && ("getFreeUses" in sSk))
+                    {
+                        local remS = ::Math.max(0, sSk.getFreeUses() - sSk.m.FreeUsed);
+                        if (remS > freeSkel) freeSkel = remS;
+                    }
                 } catch (eFS) {}
                 try {
                     local sZb = uSk.getSkillByID("actives.pale_summon_zombie");
-                    if (sZb != null && sZb.m.FreeCharges > freeZomb) freeZomb = sZb.m.FreeCharges;
+                    if (sZb != null && ("getFreeUses" in sZb))
+                    {
+                        local remZ = ::Math.max(0, sZb.getFreeUses() - sZb.m.FreeUsed);
+                        if (remZ > freeZomb) freeZomb = remZ;
+                    }
                 } catch (eFZ) {}
             }
 
@@ -236,7 +244,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.shatter") || uSk.hasSkill("actives.swing") || uSk.hasSkill("actives.split") || uSk.hasSkill("actives.sweep") || uSk.hasSkill("actives.thresh")) s += ",\"canAoe\":true";
             if (uSk.hasSkill("actives.rf_arrow_to_the_knee")) s += ",\"canKnee\":true";
             if (uSk.hasSkill("actives.rf_cover_ally")) s += ",\"canCov\":true";
-            if (uSk.hasSkill("actives.knock_back") || uSk.hasSkill("actives.repel") || uSk.hasSkill("actives.rf_shield_bash") || uSk.hasSkill("actives.rf_pummel")) s += ",\"canKB\":true";
+            if (uSk.hasSkill("actives.knock_back") || uSk.hasSkill("actives.repel") || uSk.hasSkill("actives.rf_pummel")) s += ",\"canKB\":true";
+            if (uSk.hasSkill("actives.rf_shield_bash")) s += ",\"canShBash\":true";
+            if (uSk.hasSkill("actives.split_shield")) s += ",\"canSplitSh\":true";
+            if (uSk.hasSkill("actives.rf_pocket_sand_skill")) s += ",\"canSand\":true";
             if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
             if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
             if (uSk.hasSkill("actives.rf_take_aim")) s += ",\"canTA\":true";
@@ -280,6 +291,14 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("effects.bgp_graft_bone")) s += ",\"gBone\":true";
             if (uSk.hasSkill("effects.bgp_graft_tendon")) s += ",\"gTend\":true";
             if (uSk.hasSkill("effects.pale_living_bond")) s += ",\"livBond\":true";
+            if (this.isCasterRole(u))
+            {
+                try {
+                    local wVal = ::BGP.Necro.getWill(u).tointeger();
+                    if (wVal > 0) s += ",\"will\":" + wVal;
+                } catch (eW) {}
+            }
+            if (uSk.hasSkill("effects.dazed")) s += ",\"dazeT\":1";
             if (uSk.hasSkill("effects.possessed_undead")) s += ",\"posT\":1";
             if (uSk.hasSkill("effects.bgp_necro_infusion")) s += ",\"infT\":1";
             if (uSk.hasSkill("effects.bgp_curse_of_ages")) s += ",\"curT\":1";
@@ -306,29 +325,39 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         {
             local tl = ::Tactical.getTileSquare(px, py);
             if (tl == null || !tl.IsDiscovered) continue;
-            if (tileParts.len() < 120)
+            if (tileParts.len() < 480)
             {
                 local lvl = tl.Level;
                 local bad = tl.IsBadTerrain ? 1 : 0;
                 local blk = (!tl.IsEmpty && !tl.IsOccupiedByActor) ? 1 : 0;
                 local blos = (blk == 1 && lvl >= 1) ? 1 : 0;
                 local hide = tl.IsHidingEntity ? 1 : 0;
-                if (lvl != 0 || blk != 0 || blos != 0 || hide != 0)
+                if (lvl != 0 || bad != 0 || blk != 0 || blos != 0 || hide != 0)
                     tileParts.push("[" + px + "," + py + "," + lvl + "," + bad + "," + blk + "," + blos + "," + hide + "]");
             }
             // STRICT FoW GUARD: serialize corpses ONLY on tiles currently visible to player!
-            if (corpseParts.len() < 48 && tl.IsVisibleForPlayer && tl.IsCorpseSpawned && tl.Properties.Corpse != null)
+            // Gen 78 Phase 2 fix: MUST use ::BGP.Necro.getCorpse(tl) (tl.Properties.get("Corpse")) instead of
+            // tl.Properties.Corpse, which threw an exception on the first corpse and silently killed Plan B!
+            if (corpseParts.len() < 48 && tl.IsVisibleForPlayer && tl.IsCorpseSpawned)
             {
-                local cpObj = tl.Properties.Corpse;
-                local isRaisable = true;
-                try { isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
-                if (isRaisable)
+                local cpObj = ::BGP.Necro.getCorpse(tl);
+                if (cpObj != null && !(("BGP_Consumed" in cpObj) && cpObj.BGP_Consumed) && !::BGP.Necro.isUnconsciousCorpse(cpObj))
                 {
-                    local cHp = 95, cArm = 60, isG = 0, isPS = 0;
-                    try { if (cpObj.Hitpoints != null && cpObj.Hitpoints > 0) cHp = cpObj.Hitpoints.tointeger(); } catch (eCH) {}
-                    try { if (cpObj.Armor != null && cpObj.Armor.len() >= 2) cArm = (cpObj.Armor[0] + cpObj.Armor[1]).tointeger(); } catch (eCA) {}
-                    try { if ("IsPaleShot" in cpObj && cpObj.IsPaleShot) isPS = 1; } catch (eCP) {}
-                    corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "]");
+                    local isRaisable = true;
+                    try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
+                    if (isRaisable)
+                    {
+                        local cHp = 95, cArm = 0, isG = 0, isPS = 0;
+                        local cInfo = ::BGP.Necro.getInfo(cpObj);
+                        if (cInfo != null)
+                        {
+                            try { if (cInfo.MaxHP > 0) cHp = cInfo.MaxHP.tointeger(); } catch (eCH) {}
+                            try { if (cInfo.Armor > 0) cArm = cInfo.Armor.tointeger(); } catch (eCA) {}
+                        }
+                        if (::BGP.Necro.isGuardCorpse(cpObj)) isG = 1;
+                        try { if (("PaleShot" in cpObj) && cpObj.PaleShot) isPS = 1; } catch (eCP) {}
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "]");
+                    }
                 }
             }
         }
@@ -346,9 +375,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     return "{\"req_id\":" + _reqID
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":" + (_modeMacro ? 175 : 165)
+        + ",\"budget_ms\":" + (_modeMacro ? 155 : 150)
         + ",\"n_beliefs\":6"
-        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "10.0")
+        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "9.0")
         + ",\"crn_seed\":" + seedVal
         + ",\"w\":" + mapW
         + ",\"h\":" + mapH
@@ -391,7 +420,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         this.PlanB.DoneKeys = {};
     }
 
-    // Tier 1: Macro Team Regime search on R1, R2 (when R1 had fog), R3, R4, R6, R8, R10
+    // Tier 1 (Gen 78 Phase 1): Macro Team Regime search STRICTLY on R1 and R2 (when R1 had fog) to eliminate OOD thrashing!
     if (!(curRound in st.PlanBMacroRounds))
     {
         if (curRound == 1)
@@ -399,12 +428,14 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             st.PlanBR1HadUndisc = info.HasUndiscovered;
             return "macro";
         }
-        if ((curRound == 2 && st.PlanBR1HadUndisc) || curRound == 3 || curRound == 4 || curRound == 6 || curRound == 8 || curRound == 10)
+        if (curRound == 2 && st.PlanBR1HadUndisc)
             return "macro";
     }
 
-    // Tier 2 (Phase 3): Full-round Multi-Unit Atomic PUCT query (ALL rounds + Pale Mentor spell forks!)
-    local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
+    // Tier 2 (Gen 78 Phase 2): Full-round Multi-Unit Atomic PUCT query aligned 1:1 with `plan_b_policy.py`!
+    local isMentor = this.isCasterRole(_actor);
+    local apTag = isMentor ? (_actor.getActionPoints() >= 7 ? 2 : 1) : 0;
+    local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0) + ":" + apTag;
     if (!(segKey in st.PlanBAtomicDone))
     {
         local myT = _actor.getTile();
@@ -413,15 +444,16 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         local hpPct = _actor.getHitpointsPct();
         local sks = _actor.getSkills();
         local highLev = false;
-        if (this.isCasterRole(_actor))
+        if (isMentor)
         {
             // Pale Mentor spell-fork decision (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon)
             if (_actor.getActionPoints() >= 4)
                 highLev = true;
         }
-        else if (myZoc >= 1 && hpPct < 0.55) highLev = true;
+        else if (myZoc >= 2 || (myZoc >= 1 && hpPct < 0.55)) highLev = true;
         else if (fatPct >= 0.55 && _actor.getActionPoints() >= _actor.getActionPointsMax() && sks.hasSkill("actives.recover")) highLev = true;
-        else if (sks.hasSkill("actives.rotation") || sks.hasSkill("actives.rf_cover_ally") || (myZoc >= 1 && sks.hasSkill("actives.footwork")))
+        else if (sks.hasSkill("actives.rotation") || sks.hasSkill("actives.rf_cover_ally")
+            || (myZoc >= 1 && (sks.hasSkill("actives.footwork") || sks.hasSkill("actives.rf_pocket_sand_skill"))))
         {
             if (myZoc >= 1) highLev = true;
             else
@@ -441,14 +473,36 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         }
         else if (sks.hasSkill("actives.rf_arrow_to_the_knee") && myZoc == 0 && _actor.getActionPoints() >= 4)
             highLev = true;
-        else if (sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down") || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm") || sks.hasSkill("actives.knock_back"))
+        else
         {
-            foreach (foe in info.Enemies)
+            local hasCtrl = sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down")
+                || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm")
+                || sks.hasSkill("actives.knock_back") || sks.hasSkill("actives.rf_shield_bash")
+                || sks.hasSkill("actives.split_shield");
+            if (!hasCtrl)
             {
-                if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && this.isPlanBHighThreat(foe) && myT.getDistanceTo(foe.getTile()) <= 3)
+                try {
+                    foreach (bi in _actor.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                    {
+                        if (bi == null) continue;
+                        local bid = bi.getID();
+                        if (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net" || bid.find("whip") != null)
+                        {
+                            hasCtrl = true;
+                            break;
+                        }
+                    }
+                } catch (eCB) {}
+            }
+            if (hasCtrl)
+            {
+                foreach (foe in info.Enemies)
                 {
-                    highLev = true;
-                    break;
+                    if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && myT.getDistanceTo(foe.getTile()) <= 3)
+                    {
+                        highLev = true;
+                        break;
+                    }
                 }
             }
         }
@@ -474,7 +528,9 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
         }
         else
         {
-            local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
+            local isMentor = this.isCasterRole(_actor);
+            local apTag = isMentor ? (_actor.getActionPoints() >= 7 ? 2 : 1) : 0;
+            local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0) + ":" + apTag;
             st.PlanBAtomicDone[segKey] <- true;
         }
         this.PlanB.InFlightKey = _stepKey;
@@ -499,6 +555,7 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
         }, dispatchTag);
         return true;
     } catch (e) {
+        ::logError("[PlanB] requestPlanBDecide error: " + e);
         this.PlanB.InFlightKey = "";
         return false;
     }
@@ -1109,14 +1166,15 @@ if (::Hooks.hasMod("mod_reforged"))
                 if (myT != null)
                 {
                     local stepKey = ::Time.getRound() + ":" + actor.getID() + ":" + actor.getActionPoints() + ":" + myT.ID + ":" + (actor.isWaitActionSpent() ? 1 : 0);
-                    if (F.PlanB.InFlightKey == stepKey)
+                    local inFlightMatches = (F.PlanB.InFlightKey == ("macro:" + stepKey) || F.PlanB.InFlightKey == ("atomic:" + stepKey));
+                    if (inFlightMatches)
                     {
                         local waitMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
                         if (waitMs < 265.0)
                             return;
                         // Safety timeout fallback to Plan A (guarantees <= 300ms cap & zero deadlock)
+                        F.PlanB.DoneKeys[F.PlanB.InFlightKey] <- true;
                         F.PlanB.InFlightKey = "";
-                        F.PlanB.DoneKeys[stepKey] <- true;
                         ++F.Perf.PlanBTimeouts;
                         if (F.Perf.PlanBSamplesMs.len() < 1024)
                             F.Perf.PlanBSamplesMs.push(waitMs);
@@ -1127,14 +1185,18 @@ if (::Hooks.hasMod("mod_reforged"))
                     {
                         if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 265.0 || F.PlanB.InFlightActorID != actor.getID()))
                             F.PlanB.InFlightKey = "";
-                        if (F.PlanB.InFlightKey == "" && !(stepKey in F.PlanB.DoneKeys))
+                        if (F.PlanB.InFlightKey == "")
                         {
                             local qKind = F.shouldQueryPlanB(actor, this);
                             if (qKind != null)
                             {
-                                if (F.requestPlanBDecide(actor, this, qKind == "macro", stepKey))
-                                    return;
-                                F.PlanB.DoneKeys[stepKey] <- true;
+                                local typedKey = qKind + ":" + stepKey;
+                                if (!(typedKey in F.PlanB.DoneKeys))
+                                {
+                                    if (F.requestPlanBDecide(actor, this, qKind == "macro", typedKey))
+                                        return;
+                                    F.PlanB.DoneKeys[typedKey] <- true;
+                                }
                             }
                         }
                     }

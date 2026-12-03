@@ -25,7 +25,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         SafeApproachRound = -1,
         PlanBPullRound = -1,
         HybridSwapRound = -1,
-        HybridSwapCount = 0
+        HybridSwapCount = 0,
+        IsPlanBAtomic = false
     },
 
     function create()
@@ -44,6 +45,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.WeaponToEquip = null;
         this.m.IsMoving = false;
         this.m.MovedTileID = -1;
+        this.m.IsPlanBAtomic = false;
     }
 
     function onTurnResumed()
@@ -55,6 +57,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.WeaponToEquip = null;
         this.m.IsMoving = false;
         this.m.MovedTileID = -1;
+        this.m.IsPlanBAtomic = false;
     }
 
     function onEvaluate( _entity )
@@ -151,34 +154,43 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local canWait = F.canMeaningfullyWait(_entity);
         local tacticalWait = canWait ? F.evaluateTacticalWait(_entity, info, agent) : null;
 
-        // 0-PlanB. Gen 77 Live Plan B Coprocessor Executor (ZERO overhead when server offline or R0_gen75_default!).
+        this.m.IsPlanBAtomic = false;
+        // 0-PlanB. Gen 78 Live Plan B Coprocessor Executor (ZERO overhead when server offline or R0_gen75_default!).
         if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout"))
         {
             local pbState = F.battleState();
-            // (A) One-shot Atomic Action Override from `/plan_b_decide` (strictly verifies Reforged 0.9.3 legality!)
+            // Discard stale commands belonging to another round or actor
+            if (pbState.PlanBAtomicCmd != null
+                && (pbState.PlanBAtomicCmd.Round != ::Time.getRound() || pbState.PlanBAtomicCmd.ActorID != _entity.getID()))
+            {
+                if (pbState.PlanBAtomicCmd.Round != ::Time.getRound())
+                    pbState.PlanBAtomicCmd = null;
+            }
+            // (A) One-shot Atomic Action Override from `/plan_b_decide` (strictly verifies Reforged 0.9.3 legality!
+            //     Cleared & counted strictly in `onExecute`; decisive score 5600-5800 prevents BGP_Tactics outscoring!)
             if (pbState.PlanBAtomicCmd != null
                 && pbState.PlanBAtomicCmd.ActorID == _entity.getID()
                 && pbState.PlanBAtomicCmd.Round == ::Time.getRound())
             {
                 local cmd = pbState.PlanBAtomicCmd;
-                pbState.PlanBAtomicCmd = null;
                 local ck = cmd.Kind;
                 local sks = _entity.getSkills();
+                local matched = false;
                 if (ck == "wait" && canWait && !inZoC)
                 {
-                    ++F.Perf.PlanBAtomicOverrides;
+                    this.m.IsPlanBAtomic = true;
                     this.m.Mode = "wait";
-                    return 595.0;
+                    return 5600.0;
                 }
                 else if (ck == "recover" && this.m.MovedTileID == -1 && _entity.getActionPoints() >= _entity.getActionPointsMax())
                 {
                     local rSk = sks.getSkillByID("actives.recover");
                     if (rSk != null && !rSk.isHidden() && rSk.isUsable() && rSk.isAffordable())
                     {
-                        ++F.Perf.PlanBAtomicOverrides;
+                        this.m.IsPlanBAtomic = true;
                         this.m.Mode = "planb_recover";
                         this.m.Skill = rSk;
-                        return 1680.0;
+                        return 5800.0;
                     }
                 }
                 else if (ck == "indomitable" || ck == "adrenaline" || ck == "shieldwall" || ck == "take_aim")
@@ -188,26 +200,44 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local sSelf = sks.getSkillByID(sidSelf);
                     if (sSelf != null && !sSelf.isHidden() && sSelf.isUsable() && sSelf.isAffordable() && !sks.hasSkill(effSelf))
                     {
-                        ++F.Perf.PlanBAtomicOverrides;
+                        this.m.IsPlanBAtomic = true;
                         this.m.Mode = (ck == "adrenaline") ? "planb_recover" : ck;
                         this.m.Skill = sSelf;
-                        return 1675.0;
+                        return 5800.0;
                     }
                 }
-                else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push"
+                else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "shield_bash"
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "arrow_knee"
                     || ck == "rotation" || ck == "cover_ally"
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
                     local tgtActor = null;
                     local isAllyCmd = (ck == "rotation" || ck == "cover_ally" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
-                    local searchList = isAllyCmd ? info.Brothers : info.Enemies;
-                    foreach (candA in searchList)
+                    if (isAllyCmd)
                     {
-                        if (candA != null && !::MSU.isNull(candA) && candA.isAlive() && candA.getID() == cmd.TargetExtID)
+                        // Search BOTH Faction.Player AND Faction.PlayerAnimals (Lich King, Bound Fallen Knight, Zombies, Skeletons!)
+                        foreach (fId in [::Const.Faction.Player, ::Const.Faction.PlayerAnimals])
                         {
-                            tgtActor = candA;
-                            break;
+                            foreach (candA in ::Tactical.Entities.getInstancesOfFaction(fId))
+                            {
+                                if (candA != null && !::MSU.isNull(candA) && candA.isAlive() && candA.getID() == cmd.TargetExtID)
+                                {
+                                    tgtActor = candA;
+                                    break;
+                                }
+                            }
+                            if (tgtActor != null) break;
+                        }
+                    }
+                    else
+                    {
+                        foreach (candA in info.Enemies)
+                        {
+                            if (candA != null && !::MSU.isNull(candA) && candA.isAlive() && candA.getID() == cmd.TargetExtID)
+                            {
+                                tgtActor = candA;
+                                break;
+                            }
                         }
                     }
                     if (tgtActor != null && tgtActor.isPlacedOnMap())
@@ -221,6 +251,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             useSk = sks.getSkillByID("actives.strike_down");
                             if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.knock_out");
                         }
+                        else if (ck == "shield_bash") useSk = sks.getSkillByID("actives.rf_shield_bash");
                         else if (ck == "push")
                         {
                             useSk = sks.getSkillByID("actives.knock_back");
@@ -238,13 +269,46 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "mentor_possess") useSk = sks.getSkillByID("actives.possess_undead");
                         else if (ck == "mentor_reforge") useSk = sks.getSkillByID("actives.bgp_necro_flesh_reforge");
                         else if (ck == "attack_alt") useSk = F.primaryRolloutSkill(_entity);
+
+                        // Support Quick Hands / bag equip when Plan B selects throw_net or disarm while tool is in bag!
+                        if (useSk == null && ck == "throw_net" && myTile.getDistanceTo(tTile) <= 2 && _entity.getActionPoints() >= 5)
+                        {
+                            try {
+                                foreach (bi in _entity.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                                {
+                                    if (bi != null && (bi.getID() == "tool.throwing_net" || bi.getID() == "tool.reinforced_throwing_net"))
+                                    {
+                                        this.m.IsPlanBAtomic = true;
+                                        this.m.Mode = "unbag_net";
+                                        this.m.WeaponToEquip = bi;
+                                        return 5800.0;
+                                    }
+                                }
+                            } catch (eBN) {}
+                        }
+                        if (useSk == null && ck == "disarm" && myTile.getDistanceTo(tTile) <= 3 && _entity.getActionPoints() >= 5)
+                        {
+                            try {
+                                foreach (bi in _entity.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                                {
+                                    if (bi != null && bi.getID().find("whip") != null)
+                                    {
+                                        this.m.IsPlanBAtomic = true;
+                                        this.m.Mode = "switch_melee";
+                                        this.m.WeaponToEquip = bi;
+                                        return 5800.0;
+                                    }
+                                }
+                            } catch (eBW) {}
+                        }
+
                         if (useSk != null && !useSk.isHidden() && useSk.isUsable() && useSk.isAffordable() && useSk.isUsableOn(tTile, myTile))
                         {
-                            ++F.Perf.PlanBAtomicOverrides;
+                            this.m.IsPlanBAtomic = true;
                             this.m.Mode = (ck == "rotation") ? "rotate_rescue" : "planb_skill_target";
                             this.m.Skill = useSk;
                             this.m.TargetTile = tTile;
-                            return 1680.0;
+                            return 5800.0;
                         }
                     }
                 }
@@ -263,10 +327,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         {
                             if (!inZoC && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID)
                             {
-                                ++F.Perf.PlanBAtomicOverrides;
+                                this.m.IsPlanBAtomic = true;
                                 this.m.Mode = "planb_cover_pull";
                                 this.m.TargetTile = destTile;
-                                return 1240.0;
+                                return 5600.0;
                             }
                         }
                         else
@@ -281,20 +345,34 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             else if (ck == "mentor_summon")
                             {
-                                tileSk = sks.getSkillByID("actives.pale_summon_skeleton");
-                                if (tileSk == null || !tileSk.isUsable()) tileSk = sks.getSkillByID("actives.pale_summon_zombie");
+                                local skelSk = sks.getSkillByID("actives.pale_summon_skeleton");
+                                local zombSk = sks.getSkillByID("actives.pale_summon_zombie");
+                                local skFree = 0, zbFree = 0;
+                                try { if (skelSk != null && ("getFreeUses" in skelSk)) skFree = ::Math.max(0, skelSk.getFreeUses() - skelSk.m.FreeUsed); } catch (eS1) {}
+                                try { if (zombSk != null && ("getFreeUses" in zombSk)) zbFree = ::Math.max(0, zombSk.getFreeUses() - zombSk.m.FreeUsed); } catch (eS2) {}
+                                if (skFree > 0 && skelSk != null && !skelSk.isHidden() && skelSk.isUsable() && skelSk.isAffordable())
+                                    tileSk = skelSk;
+                                else if (zbFree > 0 && zombSk != null && !zombSk.isHidden() && zombSk.isUsable() && zombSk.isAffordable())
+                                    tileSk = zombSk;
+                                else if (skelSk != null && !skelSk.isHidden() && skelSk.isUsable() && skelSk.isAffordable())
+                                    tileSk = skelSk;
+                                else
+                                    tileSk = zombSk;
                             }
                             if (tileSk != null && !tileSk.isHidden() && tileSk.isUsable() && tileSk.isAffordable() && tileSk.isUsableOn(destTile, myTile))
                             {
-                                ++F.Perf.PlanBAtomicOverrides;
+                                this.m.IsPlanBAtomic = true;
                                 this.m.Mode = "planb_skill_target";
                                 this.m.Skill = tileSk;
                                 this.m.TargetTile = destTile;
-                                return 1680.0;
+                                return 5800.0;
                             }
                         }
                     }
                 }
+                // Command was not legally executable under Reforged 0.9.3 rules: clear once so Plan A proceeds cleanly!
+                if (!matched)
+                    pbState.PlanBAtomicCmd = null;
             }
 
             // (B) Coordinated Macro Team Regime Overlay (`R1_cover_screen` / `R2_aggressive_hvt` / `R3_counter_control`)
@@ -1687,6 +1765,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
     function onExecute( _entity )
     {
+        if (this.m.IsPlanBAtomic)
+        {
+            this.m.IsPlanBAtomic = false;
+            local pbSt = ::BGP.Autopilot.Frontline.battleState();
+            if (pbSt.PlanBAtomicCmd != null && pbSt.PlanBAtomicCmd.ActorID == _entity.getID())
+                pbSt.PlanBAtomicCmd = null;
+            ++::BGP.Autopilot.Frontline.Perf.PlanBAtomicOverrides;
+        }
         if (this.m.Mode == "wait")
         {
             this.m.Mode = null;

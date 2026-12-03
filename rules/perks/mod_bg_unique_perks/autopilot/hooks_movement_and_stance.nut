@@ -69,15 +69,44 @@ local F = A.Frontline;
     };
 });
 
-// Gen 45: Prevent Reforged ai_distract from casting actives.rf_shield_bash on Autopilot Shieldbearers
-// bypassing BGP_Frontline's fatigue headroom check (which otherwise stamina-locks tanks at 0 Fatigue for R3-R7!).
+// Gen 45 + Gen 78 Phase 2 (`G78ShieldBashUnban`):
+// Keep stamina-lock guard on low-fatigue living tanks, while unbanning `actives.rf_shield_bash` (+25% hitchance,
+// 4 AP / 15 Fat Daze) for undead/zombie shieldbearers (zero stamina-lock risk) and living shieldbearers with
+// >= 45 Fatigue headroom facing unstunned/undazed/unnetted heavy 2H or high-threat elite foes!
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_distract", function(q) {
     q.onEvaluate = @(__original) function( _entity ) {
         local score = __original(_entity);
         if (score <= 0 || !::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
             return score;
         if (::BGP.hasShield(_entity) && this.m.Skill != null && this.m.Skill.getID() == "actives.rf_shield_bash")
+        {
+            if (F.FeatureSwitches.G78ShieldBashUnban && this.m.TargetTile != null && this.m.TargetTile.IsOccupiedByActor)
+            {
+                local tgt = this.m.TargetTile.getEntity();
+                if (tgt != null && !::MSU.isNull(tgt) && tgt.isAlive() && tgt.getMoraleState() != ::Const.MoraleState.Fleeing)
+                {
+                    local tSk = tgt.getSkills();
+                    local tCp = tgt.getCurrentProperties();
+                    local alreadyCC = tCp.IsStunned || tSk.hasSkill("effects.dazed") || tSk.hasSkill("effects.net");
+                    local immDaze = false;
+                    try { immDaze = tCp.IsImmuneToDaze; } catch (eID) {}
+                    if (!alreadyCC && !immDaze)
+                    {
+                        local isUndeadTank = _entity.getFlags().has("undead");
+                        local fatLeft = _entity.getFatigueMax() - _entity.getFatigue();
+                        local tMh = tgt.getMainhandItem();
+                        local isHeavy2H = (tMh != null && tMh.isItemType(::Const.Items.ItemType.TwoHanded));
+                        local isHighThreat = F.isPlanBHighThreat(tgt) || isHeavy2H || tSk.hasSkill("racial.champion");
+                        if (isUndeadTank || (fatLeft >= 45 && isHighThreat))
+                        {
+                            ++F.Perf.G78ShieldBash;
+                            return score;
+                        }
+                    }
+                }
+            }
             return ::Const.AI.Behavior.Score.Zero;
+        }
         return score;
     };
 });
