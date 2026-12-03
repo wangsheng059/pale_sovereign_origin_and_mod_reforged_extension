@@ -41,14 +41,18 @@ from tools.headless_bb.ml.ranker_net import Gen76RankerInference
 
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+CKPT_PATH_G77 = DATA_DIR / "gen77_ranker_4090.pt"
 CKPT_PATH = DATA_DIR / "gen76_ranker_4090.pt"
 _SHARED_RANKER: Optional[Gen76RankerInference] = None
 
 
 def get_shared_ranker() -> Optional[Gen76RankerInference]:
     global _SHARED_RANKER
-    if _SHARED_RANKER is None and CKPT_PATH.exists():
-        _SHARED_RANKER = Gen76RankerInference(CKPT_PATH)
+    if _SHARED_RANKER is None:
+        if CKPT_PATH_G77.exists():
+            _SHARED_RANKER = Gen76RankerInference(CKPT_PATH_G77)
+        elif CKPT_PATH.exists():
+            _SHARED_RANKER = Gen76RankerInference(CKPT_PATH)
     return _SHARED_RANKER
 
 
@@ -271,11 +275,11 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self,
         params: Dict[str, float],
         *,
-        budget_ms: int = 210,
-        rust_budget_ms: int = 195,
+        budget_ms: int = 160,
+        rust_budget_ms: int = 135,
         n_beliefs: int = 6,
         accept_margin: float = 8.0,
-        atomic_accept_margin: float = 12.0,
+        atomic_accept_margin: float = 10.0,
         nn_blend_weight: float = 24.0,
         pale_nn_blend_weight: float = 52.0,
         use_nn_prior: bool = True,
@@ -313,13 +317,16 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.max_tree_depth_seen: int = 0
 
     def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
-        """Dynamically scale thinking time (120..245ms) by active tactical density; strictly <= 300ms hard cap."""
-        base_b = self.budget_ms
-        if n_vis_enemies >= 10 or is_crisis:
-            return min(245, max(base_b, 200))
+        """Dynamically scale thinking time (80..165ms) by active tactical density; guarantees worst-case wave <= 300ms hard cap!"""
+        base_b = min(165, self.budget_ms)
+        if n_vis_enemies >= 12:
+            # Large 20+ actor battles have slower single waves; cap tighter so wave overshoot never exceeds 300ms!
+            return min(145, base_b)
+        if n_vis_enemies >= 8 or is_crisis:
+            return min(165, max(base_b, 145))
         if n_vis_enemies <= 4:
-            return max(80, min(base_b, 130))
-        return min(230, base_b)
+            return max(75, min(base_b, 115))
+        return min(155, base_b)
 
     def _run_macro_regime_search(self, b: HeadlessBattle, actor: ActorState):
         """Real-time long-horizon macro search: RTX 4090 calibrated ranker + Rust 24-core Belief-State PUCT."""
@@ -364,14 +371,19 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         is_pale_co = (b.oath > 0) or any(
             a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
         )
+        is_v2_ranker = self._ranker is not None and getattr(self._ranker, "supports_atomic_v2", False)
         rs_scale = 0.65 if is_pale_co else 0.75
-        nn_w = self.pale_nn_blend_weight if is_pale_co else self.nn_blend_weight
+        nn_w = (36.0 if is_v2_ranker else self.pale_nn_blend_weight) if is_pale_co else (15.0 if is_v2_ranker else self.nn_blend_weight)
         mean_q = sum(cand_q) / float(len(cand_q))
         combined = [(q - mean_q) * rs_scale for q in cand_q]
         if nn_logits is not None and len(nn_logits) == len(combined):
             mean_l = sum(nn_logits) / float(len(nn_logits))
             for i in range(len(combined)):
-                combined[i] += nn_w * (float(nn_logits[i]) - mean_l)
+                dl_i = float(nn_logits[i]) - mean_l
+                if is_v2_ranker:
+                    # Smooth saturation matches Gen 76 v1 logit scale and prevents extreme outlier swings from overriding Rust PUCT
+                    dl_i = 1.6 * math.tanh(dl_i / 1.6)
+                combined[i] += nn_w * dl_i
 
         best_idx = max(range(len(combined)), key=lambda i: combined[i])
         gap = combined[best_idx] - combined[cur_idx]

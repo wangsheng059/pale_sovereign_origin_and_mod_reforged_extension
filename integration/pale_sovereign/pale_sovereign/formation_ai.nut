@@ -295,6 +295,52 @@ S.Mod.hook("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q) {
                 if (!isChamp && activeE <= 3 && hpPct >= 0.50)
                     return ::Const.AI.Behavior.Score.Zero;
             }
+            // Gen 77 (#1 `G77LichTieredSW`): Threat-tiered Lich King Shieldwall discipline.
+            // Suppress Shieldwall against weak mobs when able to attack; prioritize Shieldwall against
+            // elite melee threats or heavy ranged focus (>=3) when Infused or AP >= 8 and HP <= 88%.
+            if (F.FeatureSwitches.G77LichTieredSW && isTrueLich && meleeAdj >= 1) {
+                local highThrAdj = 0;
+                local myTileSW = _entity.getTile();
+                local rangedFocusLich = 0;
+                foreach (ef in enemies) {
+                    if (ef.getMoraleState() == ::Const.MoraleState.Fleeing || ef.getCurrentProperties().IsStunned) continue;
+                    local eft = ef.getTile();
+                    local dSW = myTileSW.getDistanceTo(eft);
+                    if (ef.isArmedWithRangedWeapon()) {
+                        if (dSW <= 7 && eft.getZoneOfControlCountOtherThan(ef.getAlliedFactions()) == 0) {
+                            local mhR = ef.getMainhandItem();
+                            if (mhR != null && F.hasUsableRangedAmmo(ef, mhR))
+                                ++rangedFocusLich;
+                        }
+                        continue;
+                    }
+                    if (dSW == 1 && ::Math.abs(myTileSW.Level - eft.Level) <= 1) {
+                        local cName = ef.ClassName;
+                        local isEliteSW = ef.getSkills().hasSkill("racial.champion")
+                            || cName == "desert_devil" || cName == "executioner" || cName == "nomad_leader"
+                            || cName == "rf_zombie_hero" || cName == "rf_zombie_hero_bodyguard"
+                            || cName == "knight" || cName == "rf_knight_anointed" || cName == "hedge_knight"
+                            || cName == "swordmaster" || cName == "orc_warlord" || cName == "orc_berserker"
+                            || cName == "barbarian_champion" || cName == "unhold" || cName == "lindwurm"
+                            || cName == "assassin" || F.isHeavyMeleeThreat(ef);
+                        if (isEliteSW) ++highThrAdj;
+                    }
+                }
+                local atkL = F.cheapestMeleeSkill(_entity);
+                local canAdjAtkL = atkL != null && F.hasAdjacentTarget(_entity, atkL, enemies) && _entity.getActionPoints() >= atkL.getActionPointCost();
+                if (highThrAdj == 0 && rangedFocusLich < 3 && hpPct > 0.35 && canAdjAtkL)
+                    return ::Const.AI.Behavior.Score.Zero;
+                if ((highThrAdj >= 1 || rangedFocusLich >= 3)
+                    && (_entity.getSkills().hasSkill("effects.bgp_necro_infusion") || _entity.getActionPoints() >= 8)
+                    && hpPct <= 0.88) {
+                    local origSc = __original(_entity);
+                    if (origSc > 0) {
+                        ++F.Perf.G77LichSW;
+                        return ::Math.maxf(origSc, ::Const.AI.Behavior.Score.Attack * 1.45);
+                    }
+                    return origSc;
+                }
+            }
             // Gen 60 Offense-First Lich King: ONLY for promoted Lich King / Eternal Guard (`isTrueLich`);
             // Day-2 mortal small pets (bgp_pet_skeleton_light) are allowed to raise Shieldwall when engaged!
             if (isTrueLich && meleeAdj >= 1 && hpPct >= (activeE <= 4 ? 0.32 : 0.42)) {

@@ -9,14 +9,17 @@ use crate::state::*;
 use rayon::prelude::*;
 use std::time::Instant;
 
-pub const MAX_NN_ENTITIES: usize = 32;
-pub const F_ENT: usize = 36;
+pub const MAX_NN_ACTORS: usize = 32;
+pub const MAX_NN_CORPSES: usize = 4;
+pub const MAX_NN_TERRAIN: usize = 4;
+pub const MAX_NN_ENTITIES: usize = 40; // 32 actors + up to 4 visible corpses + up to 4 high-ground/chokepoint tiles
+pub const F_ENT: usize = 40;
 pub const F_PAIR: usize = 8;
-pub const MAX_NN_CANDS: usize = 4;
-pub const F_CAND: usize = 20;
-pub const F_GLOBAL: usize = 12;
+pub const MAX_NN_CANDS: usize = 6;
+pub const F_CAND: usize = 24;
+pub const F_GLOBAL: usize = 16;
 
-/// Strictly public, perspective-normalized Entity-Graph + Candidate feature bundle.
+/// Strictly public, perspective-normalized Entity-Graph + Corpse/Terrain + Candidate feature bundle (Gen 77 v2).
 pub struct GraphSample {
     pub ent_feats: Vec<f32>,    // [MAX_NN_ENTITIES * F_ENT]
     pub pair_feats: Vec<f32>,   // [MAX_NN_ENTITIES * MAX_NN_ENTITIES * F_PAIR]
@@ -26,10 +29,10 @@ pub struct GraphSample {
     pub cands: Vec<CandidateAction>,
 }
 
-/// Extract strictly public, perspective-normalized Entity-Graph features from `state`.
-/// Always runs `clone_public_belief(0, false)` first so ZERO fog-hidden enemy information can ever leak!
+/// Extract strictly public, perspective-normalized Entity-Graph features from `state` (Gen 77 v2).
+/// Always runs `clone_public_belief(0, false)` first so ZERO fog-hidden enemy OR corpse data can ever leak!
 pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro: bool) -> GraphSample {
-    // 1. Strip ALL hidden enemies strictly outside Side-0 vision!
+    // 1. Strip ALL hidden enemies & hidden corpses strictly outside Side-0 vision!
     let pub_s = state.clone_public_belief(0, false);
 
     // 2. Gather visible living actors (root actor at slot 0, allies first, then visible foes sorted by distance)
@@ -53,14 +56,18 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
         ents.push((i, key_group, d));
     }
     ents.sort_by(|x, y| x.1.cmp(&y.1).then(x.2.cmp(&y.2)).then(x.0.cmp(&y.0)));
-    if ents.len() > MAX_NN_ENTITIES {
-        ents.truncate(MAX_NN_ENTITIES);
+    if ents.len() > MAX_NN_ACTORS {
+        ents.truncate(MAX_NN_ACTORS);
     }
-    let n_ent = ents.len();
+    let n_actors_tok = ents.len();
 
     let mut ent_feats = vec![0.0f32; MAX_NN_ENTITIES * F_ENT];
     let mut pair_feats = vec![0.0f32; MAX_NN_ENTITIES * MAX_NN_ENTITIES * F_PAIR];
     let mut global_feats = vec![0.0f32; F_GLOBAL];
+
+    // Parallel metadata arrays for unified pairwise hex-edge computation across Actors + Corpses + Terrain!
+    // (tile_idx, side_code: 0=ally, 1=foe, 2=neutral, min_r, max_r)
+    let mut tok_meta: Vec<(i16, u8, i32, i32)> = Vec::with_capacity(MAX_NN_ENTITIES);
 
     let mut my_alive = 0.0f32;
     let mut foe_vis = 0.0f32;
@@ -70,7 +77,11 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
     let mut foe_hp_s = 0.0f32;
     let mut my_arm_s = 0.0f32;
     let mut foe_arm_s = 0.0f32;
+    let mut my_hg_n = 0.0f32;
+    let mut foe_hg_n = 0.0f32;
     let mut min_front_d = 20.0f32;
+    let mut cx_sum = 0.0f32;
+    let mut cy_sum = 0.0f32;
 
     for (slot, &(uid, _, d_root)) in ents.iter().enumerate() {
         let a = &pub_s.actors[uid];
@@ -81,22 +92,23 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
         let fat_p = (a.fat as f32) / (a.fat_max.max(1) as f32);
         let ap_p = (a.ap as f32) / 9.0;
         let zoc_n = (zoc_count_at(&pub_s, a.tile, a.side) as f32) / 4.0;
-        let lvl_n = (pub_s.map.levels[a.tile as usize] as f32 - rl) / 3.0;
+        let a_lvl = pub_s.map.levels[a.tile as usize] as f32;
+        let lvl_n = (a_lvl - rl) / 3.0;
         let dmg_avg = 0.5 * ((a.dmg_min + a.dmg_max) as f32) / 100.0;
 
         let base = slot * F_ENT;
         ent_feats[base + 0] = if uid == root_uid { 1.0 } else { 0.0 };
         ent_feats[base + 1] = if is_ally { 1.0 } else { 0.0 };
         ent_feats[base + 2] = if !is_ally { 1.0 } else { 0.0 };
-        ent_feats[base + 3] = hp_p;
+        ent_feats[base + 3] = hp_p.clamp(0.0, 2.0);
         ent_feats[base + 4] = ba_p.clamp(0.0, 1.0);
         ent_feats[base + 5] = ha_p.clamp(0.0, 1.0);
         ent_feats[base + 6] = fat_p.clamp(0.0, 1.0);
         ent_feats[base + 7] = ap_p.clamp(0.0, 1.5);
-        ent_feats[base + 8] = (a.effective_msk() as f32) / 100.0;
-        ent_feats[base + 9] = (a.effective_rsk() as f32) / 100.0;
-        ent_feats[base + 10] = (a.effective_mdef(0) as f32) / 60.0;
-        ent_feats[base + 11] = (a.effective_rdef(0) as f32) / 60.0;
+        ent_feats[base + 8] = (a.effective_msk() as f32 / 100.0).clamp(-0.5, 2.5);
+        ent_feats[base + 9] = (a.effective_rsk() as f32 / 100.0).clamp(-0.5, 2.5);
+        ent_feats[base + 10] = (a.effective_mdef(0) as f32 / 60.0).clamp(-1.0, 2.5);
+        ent_feats[base + 11] = (a.effective_rdef(0) as f32 / 60.0).clamp(-1.0, 2.5);
         ent_feats[base + 12] = (a.effective_initiative() / 150.0).clamp(0.0, 2.0);
         ent_feats[base + 13] = dmg_avg.clamp(0.0, 2.0);
         ent_feats[base + 14] = if a.is_2h() { 1.0 } else { 0.0 };
@@ -121,15 +133,25 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
         ent_feats[base + 33] = if (a.perks & PERK_NIMBLE) != 0 { 1.0 } else { 0.0 };
         ent_feats[base + 34] = if (a.perks & PERK_BERSERK) != 0 { 1.0 } else { 0.0 };
         ent_feats[base + 35] = if can_use_recover(a) { 1.0 } else { 0.0 };
+        ent_feats[base + 36] = 0.0; // is_corpse_token
+        ent_feats[base + 37] = 0.0; // is_terrain_token
+        ent_feats[base + 38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 { 1.0 } else { 0.0 };
+
+        tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
+        cx_sum += pub_s.map.pos_x[a.tile as usize] as f32;
+        cy_sum += pub_s.map.pos_y[a.tile as usize] as f32;
 
         if is_ally {
             my_alive += 1.0;
             if a.is_ranged() { my_ranged += 1.0; }
+            if a_lvl >= 1.0 { my_hg_n += 1.0; }
             my_hp_s += hp_p;
             my_arm_s += 0.5 * (ba_p + ha_p);
         } else {
             foe_vis += 1.0;
             if a.is_ranged() { foe_ranged += 1.0; }
+            if a_lvl >= 1.0 { foe_hg_n += 1.0; }
             foe_hp_s += hp_p;
             foe_arm_s += 0.5 * (ba_p + ha_p);
             if (d_root as f32) < min_front_d {
@@ -138,18 +160,86 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
         }
     }
 
-    // Pairwise relative hex geometry / LoS / range edge tensor [N, N, F_PAIR]
+    // 3. Gen 77 v2: Append up to `MAX_NN_CORPSES = 4` strictly-visible highest-value corpse tokens (side-neutral!)
+    let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
+    for t in 0..pub_s.map.n_tiles {
+        if pub_s.corpse_tile[t] != 0 {
+            let val = (pub_s.corpse_max_hp[t] as i32) + (pub_s.corpse_armor[t] as i32) / 2;
+            vis_corpses.push((t as i16, val));
+        }
+    }
+    let n_vis_corpses_total = vis_corpses.len() as f32;
+    vis_corpses.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+    for &(ct, _) in vis_corpses.iter().take(MAX_NN_CORPSES) {
+        if tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        let slot = tok_meta.len();
+        let base = slot * F_ENT;
+        let ctu = ct as usize;
+        let d_root = pub_s.map.tile_dist(r_tile, ct);
+        ent_feats[base + 3] = (pub_s.corpse_max_hp[ctu] as f32 / 200.0).clamp(0.0, 2.0);
+        ent_feats[base + 4] = (pub_s.corpse_armor[ctu] as f32 / 300.0).clamp(0.0, 2.0);
+        ent_feats[base + 29] = if pub_s.occ_actor[ctu] >= 0 { 1.0 } else { 0.0 }; // occupied/camped flag
+        ent_feats[base + 30] = (pub_s.map.levels[ctu] as f32 - rl) / 3.0;
+        ent_feats[base + 31] = (d_root as f32 / 15.0).min(1.5);
+        ent_feats[base + 36] = 1.0; // is_corpse_token!
+        tok_meta.push((ct, 2, 0, 0));
+    }
+
+    // 4. Gen 77 v2: Append up to `MAX_NN_TERRAIN = 4` key High-Ground / Chokepoint terrain tokens near combat center (side-neutral!)
+    let n_tot_act = (n_actors_tok.max(1)) as f32;
+    let cx = cx_sum / n_tot_act;
+    let cy = cy_sum / n_tot_act;
+    let mut key_tiles: Vec<(i16, f32, u8)> = Vec::new();
+    for t in 0..pub_s.map.n_tiles {
+        if pub_s.map.static_blocked[t] != 0 { continue; }
+        let tx = pub_s.map.pos_x[t] as f32;
+        let ty = pub_s.map.pos_y[t] as f32;
+        let d2 = (tx - cx) * (tx - cx) + (ty - cy) * (ty - cy);
+        if d2 > 64.0 { continue; }
+        let lvl = pub_s.map.levels[t];
+        let mut adj_blk = 0u8;
+        for dir in 0..6 {
+            let nb = pub_s.map.neighbors[t][dir];
+            if nb < 0 || pub_s.map.static_blocked[nb as usize] != 0 {
+                adj_blk += 1;
+            }
+        }
+        if lvl >= 1 || adj_blk >= 2 {
+            let score = (lvl as f32) * 10.0 + (adj_blk as f32) * 3.5 - d2 * 0.12;
+            key_tiles.push((t as i16, score, adj_blk));
+        }
+    }
+    key_tiles.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal).then(x.0.cmp(&y.0)));
+    let mut picked_terrain: Vec<i16> = Vec::with_capacity(MAX_NN_TERRAIN);
+    for &(tt, _, adj_blk) in &key_tiles {
+        if picked_terrain.len() >= MAX_NN_TERRAIN || tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        // Spread terrain anchors at least 2 hexes apart so tokens cover distinct hills/chokepoints
+        if picked_terrain.iter().any(|&pt| pub_s.map.tile_dist(pt, tt) <= 1) {
+            continue;
+        }
+        picked_terrain.push(tt);
+        let slot = tok_meta.len();
+        let base = slot * F_ENT;
+        let ttu = tt as usize;
+        let d_root = pub_s.map.tile_dist(r_tile, tt);
+        ent_feats[base + 29] = (adj_blk as f32) / 4.0;
+        ent_feats[base + 30] = (pub_s.map.levels[ttu] as f32 - rl) / 3.0;
+        ent_feats[base + 31] = (d_root as f32 / 15.0).min(1.5);
+        ent_feats[base + 32] = if pub_s.map.bad_terrain[ttu] != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 33] = if pub_s.map.hides_entity[ttu] != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 37] = 1.0; // is_terrain_token!
+        tok_meta.push((tt, 2, 0, 0));
+    }
+    let n_ent = tok_meta.len();
+
+    // 5. Pairwise relative hex geometry / LoS / range edge tensor [N, N, F_PAIR] across ALL tokens (Actors + Corpses + Terrain!)
     for i in 0..n_ent {
-        let ui = ents[i].0;
-        let ai = &pub_s.actors[ui];
-        let ti = ai.tile;
+        let (ti, si, min_ri, max_ri) = tok_meta[i];
         let xi = pub_s.map.pos_x[ti as usize] as f32 - rx;
         let yi = pub_s.map.pos_y[ti as usize] as f32 - ry;
         let li = pub_s.map.levels[ti as usize] as f32;
         for j in 0..n_ent {
-            let uj = ents[j].0;
-            let aj = &pub_s.actors[uj];
-            let tj = aj.tile;
+            let (tj, sj, _, _) = tok_meta[j];
             let d = pub_s.map.tile_dist(ti, tj);
             let xj = pub_s.map.pos_x[tj as usize] as f32 - rx;
             let yj = pub_s.map.pos_y[tj as usize] as f32 - ry;
@@ -161,8 +251,8 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
             pair_feats[off + 3] = ((lj - li) / 3.0).clamp(-1.0, 1.0);
             pair_feats[off + 4] = if d == 1 { 1.0 } else { 0.0 };
             pair_feats[off + 5] = if d <= 9 && has_los(&pub_s.map, ti, tj) { 1.0 } else { 0.0 };
-            pair_feats[off + 6] = if ai.side == aj.side { 1.0 } else { -1.0 };
-            pair_feats[off + 7] = if d >= ai.pri_min_r as i32 && d <= ai.pri_max_r as i32 { 1.0 } else { 0.0 };
+            pair_feats[off + 6] = if si == 2 || sj == 2 { 0.0 } else if si == sj { 1.0 } else { -1.0 };
+            pair_feats[off + 7] = if si < 2 && sj < 2 && d >= min_ri && d <= max_ri { 1.0 } else { 0.0 };
         }
     }
 
@@ -178,8 +268,12 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
     global_feats[9] = foe_arm_s / foe_vis.max(1.0);
     global_feats[10] = (min_front_d / 15.0).min(1.5);
     global_feats[11] = ((my_alive - foe_vis) / 12.0).clamp(-1.0, 1.0);
+    global_feats[12] = (n_vis_corpses_total / 8.0).min(2.0);
+    global_feats[13] = (pub_s.oath as f32) / 2.0;
+    global_feats[14] = my_hg_n / my_alive.max(1.0);
+    global_feats[15] = foe_hg_n / foe_vis.max(1.0);
 
-    // Build candidates (either 4 Macro Regimes R0..R3 OR up to 4 Atomic Candidates)
+    // 6. Build candidates (either 4 Macro Regimes R0..R3 OR up to 6 Atomic Candidates)
     let cands: Vec<CandidateAction> = if mode_macro {
         (0..4u8)
             .map(|rg| CandidateAction { kind: 20 + rg, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
@@ -222,13 +316,20 @@ pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro
             let hc = calc_hitchance(&pub_s, root_uid, tu, &pri) as f32 * 0.01;
             let (ehp, earm) = expected_damage_against(&pub_s, root_uid, tu, &pri);
             cand_feats[base + 13] = 1.0;
-            cand_feats[base + 14] = ta.hp_pct();
-            cand_feats[base + 15] = ((ta.body_arm + ta.head_arm) as f32 / 500.0).min(1.5);
-            cand_feats[base + 16] = (enemy_threat_score(ta) / 100.0).min(1.5);
-            cand_feats[base + 17] = (d as f32 / 10.0).min(1.5);
-            cand_feats[base + 18] = hc;
-            cand_feats[base + 19] = ((ehp + earm * 0.3) / (ta.hp.max(1) as f32)).min(2.0);
+            cand_feats[base + 14] = ta.hp_pct().clamp(0.0, 2.0);
+            cand_feats[base + 15] = ((ta.body_arm + ta.head_arm) as f32 / 500.0).clamp(0.0, 1.5);
+            cand_feats[base + 16] = (enemy_threat_score(ta) / 100.0).clamp(0.0, 1.5);
+            cand_feats[base + 17] = (d as f32 / 10.0).clamp(0.0, 1.5);
+            cand_feats[base + 18] = hc.clamp(0.0, 1.0);
+            cand_feats[base + 19] = ((ehp + earm * 0.3) / (ta.hp.max(1) as f32)).clamp(0.0, 2.0);
         }
+        if c.dest_tile >= 0 && (c.dest_tile as usize) < pub_s.map.n_tiles {
+            let dtu = c.dest_tile as usize;
+            cand_feats[base + 20] = ((pub_s.map.levels[dtu] as f32 - rl) / 3.0).clamp(-1.5, 1.5);
+            cand_feats[base + 21] = ((zoc_count_at(&pub_s, c.dest_tile, root_a.side) as f32) / 4.0).clamp(0.0, 2.0);
+            cand_feats[base + 22] = if pub_s.corpse_tile[dtu] != 0 { ((pub_s.corpse_max_hp[dtu] as f32) / 200.0).clamp(0.2, 2.0) } else { 0.0 };
+        }
+        cand_feats[base + 23] = ((c.kind.min(31)) as f32) / 32.0;
     }
 
     GraphSample {
@@ -903,13 +1004,15 @@ pub struct RankingRecord {
     pub is_macro: u8,
 }
 
-/// Generate thousands of strictly-public CRN-labeled ranking samples across Train snapshots + Procedural battles on 24 cores!
+/// Generate strictly-public CRN-labeled ranking samples across Train snapshots + Multi-Ecosystem ProcGen on 24 cores!
+/// When `use_puct_policy` is true (Iter 3/4 Expert Iteration), advances trajectories via argmax-CRN decisions!
 pub fn generate_ranking_records(
     train_states: &[FlatBattleState],
     n_procgen: usize,
     nodes_per_battle: usize,
     n_crn_rollouts: usize,
     base_seed: u64,
+    use_puct_policy: bool,
 ) -> Vec<RankingRecord> {
     let total_jobs = train_states.len() + n_procgen;
     let records: Vec<Vec<RankingRecord>> = (0..total_jobs)
@@ -921,17 +1024,17 @@ pub fn generate_ranking_records(
             } else {
                 let pi = job_i - train_states.len();
                 let tier = (pi % 3) as u8;
-                let p_style = ((pi / 3) % 5) as u8;
-                let e_family = ((pi / 15) % 6) as u8;
+                let p_style = ((pi / 3) % 6) as u8; // 0..3 PureLiving, 4 Full Pale Mentor, 5 True Mirror!
+                let e_family = ((pi / 18) % 6) as u8;
                 generate_procedural_battle(jseed, tier, p_style, e_family)
             };
 
             let mut rng = FastRng::new(jseed ^ 0x1234_5678);
             let mut local_recs = Vec::with_capacity(nodes_per_battle);
             let mut macro_done_rounds = 0u32;
-            let explore_reg = (rng.next_u64() % 4) as u8;
+            let mut explore_reg = (rng.next_u64() % 4) as u8;
 
-            for _step_round in 0..10 {
+            for _step_round in 0..14 {
                 let (ended, _) = is_battle_over(&b);
                 if ended || local_recs.len() >= nodes_per_battle {
                     break;
@@ -952,45 +1055,56 @@ pub fn generate_ranking_records(
                         }
                     }
 
-                    // Sample either a Macro Regime node (once per round on first Side-0 actor) OR an Atomic Candidate node
+                    let mut expert_cand_override: Option<CandidateAction> = None;
+
+                    // Sample either a Macro Regime node OR an Atomic Candidate node (up to 6 arms, incl. Mentor!)
                     if b.actors[uid].side == 0 && local_recs.len() < nodes_per_battle {
                         let r_bit = 1u32 << (b.round.min(31));
-                        let do_macro = (macro_done_rounds & r_bit) == 0 && (b.round <= 4 || rng.next_f32() < 0.35);
+                        let do_macro = (macro_done_rounds & r_bit) == 0 && (b.round <= 4 || b.round == 6 || b.round == 8 || rng.next_f32() < 0.25);
                         if do_macro {
                             macro_done_rounds |= r_bit;
                             let g = extract_public_graph(&b, uid, true);
                             let q4 = eval_regimes_crn_single(&b, n_crn_rollouts, 24, jseed ^ (b.round as u64 * 997));
+                            let mut q6 = [0.0f32; MAX_NN_CANDS];
+                            for ci in 0..4 { q6[ci] = q4[ci]; }
+                            if use_puct_policy {
+                                // Expert Iteration: shift active regime to CRN-optimal regime!
+                                let mut best_r = 0usize;
+                                for r in 1..4 { if q4[r] > q4[best_r] { best_r = r; } }
+                                explore_reg = best_r as u8;
+                            }
                             local_recs.push(RankingRecord {
                                 ent: g.ent_feats,
                                 pair: g.pair_feats,
                                 cand: g.cand_feats,
                                 glob: g.global_feats,
-                                q_vals: q4,
+                                q_vals: q6,
                                 n_valid: 4,
                                 is_macro: 1,
                             });
-                        } else if rng.next_f32() < 0.22 {
+                        } else if b.actors[uid].is_chief() || rng.next_f32() < 0.30 {
                             let g = extract_public_graph(&b, uid, false);
                             if g.n_valid_cands >= 2 {
                                 let qs = eval_candidates_crn_single(&b, uid, &g.cands, explore_reg, n_crn_rollouts, 24, jseed ^ ((b.round as u64) * 313 + uid as u64));
-                                let mut q4 = [0.0f32; MAX_NN_CANDS];
-                                for ci in 0..g.n_valid_cands.min(MAX_NN_CANDS) {
-                                    q4[ci] = qs[ci];
-                                }
-                                // Keep high-signal or random baseline records
+                                let mut q6 = [0.0f32; MAX_NN_CANDS];
+                                let mut best_ci = 0usize;
                                 let mut q_min = 1e9f32;
                                 let mut q_max = -1e9f32;
-                                for ci in 0..g.n_valid_cands {
-                                    q_min = q_min.min(q4[ci]);
-                                    q_max = q_max.max(q4[ci]);
+                                for ci in 0..g.n_valid_cands.min(MAX_NN_CANDS) {
+                                    q6[ci] = qs[ci];
+                                    if qs[ci] < q_min { q_min = qs[ci]; }
+                                    if qs[ci] > q_max { q_max = qs[ci]; best_ci = ci; }
                                 }
-                                if (q_max - q_min) >= 4.0 || rng.next_f32() < 0.20 {
+                                if use_puct_policy && best_ci != 0 && (q6[best_ci] - q6[0]) >= 8.0 {
+                                    expert_cand_override = Some(g.cands[best_ci]);
+                                }
+                                if (q_max - q_min) >= 3.0 || rng.next_f32() < 0.25 {
                                     local_recs.push(RankingRecord {
                                         ent: g.ent_feats,
                                         pair: g.pair_feats,
                                         cand: g.cand_feats,
                                         glob: g.global_feats,
-                                        q_vals: q4,
+                                        q_vals: q6,
                                         n_valid: g.n_valid_cands as u8,
                                         is_macro: 0,
                                     });
@@ -1000,6 +1114,13 @@ pub fn generate_ranking_records(
                     }
 
                     let rg = if b.actors[uid].side == 0 { explore_reg } else { REGIME_DEFAULT };
+                    if let Some(ec) = expert_cand_override {
+                        match execute_candidate_rs(&mut b, uid, &ec, rg) {
+                            2 => { wait_actor_turn(&mut b, uid); continue; }
+                            0 => { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                            _ => {}
+                        }
+                    }
                     let mut sf = 0;
                     while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].ap >= 2 && sf < 10 {
                         sf += 1;

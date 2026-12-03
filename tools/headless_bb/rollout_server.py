@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 import pathlib
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,17 +40,20 @@ except Exception:
     _Gen76RankerInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN77_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen77_ranker_4090.pt"
 GEN76_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen76_ranker_4090.pt"
 _RANKER_SINGLETON: Any = None
 
 
 def get_ranker_inference() -> Any:
     global _RANKER_SINGLETON
-    if _RANKER_SINGLETON is None and _Gen76RankerInference is not None and GEN76_RANKER_CKPT.exists():
-        try:
-            _RANKER_SINGLETON = _Gen76RankerInference(GEN76_RANKER_CKPT)
-        except Exception:
-            _RANKER_SINGLETON = False
+    if _RANKER_SINGLETON is None and _Gen76RankerInference is not None:
+        ckpt = GEN77_RANKER_CKPT if GEN77_RANKER_CKPT.exists() else GEN76_RANKER_CKPT
+        if ckpt.exists():
+            try:
+                _RANKER_SINGLETON = _Gen76RankerInference(ckpt)
+            except Exception:
+                _RANKER_SINGLETON = False
     return None if _RANKER_SINGLETON is False else _RANKER_SINGLETON
 
 
@@ -203,7 +207,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     t0 = time.perf_counter()
     if _RS_ENGINE is None:
         return {"ok": False, "error": "headless_bb_rs_unavailable"}
-    budget_ms = max(15, min(245, int(payload.get("budget_ms", default_budget_ms))))
+    budget_ms = max(15, min(165, int(payload.get("budget_ms", default_budget_ms))))
     n_beliefs = max(2, min(8, int(payload.get("n_beliefs", 6))))
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
@@ -216,9 +220,9 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     nn_val = 0.0
     nn_ms = 0.0
     ranker = get_ranker_inference()
-    if ranker is not None:
+    if ranker is not None and (mode_macro or getattr(ranker, "supports_atomic_v2", False)):
         try:
-            nn_out = ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=mode_macro, compute_value=True)
+            nn_out = ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=mode_macro, compute_value=False)
             nn_probs = nn_out["probs"]
             nn_logits = nn_out["logits"]
             nn_val = float(nn_out["value"])
@@ -247,14 +251,18 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     is_pale_co = (oath_v > 0) or any(
         int(a.get("side", 1)) == 0 and bool(a.get("isChief", False)) for a in actors_list
     )
+    is_v2_ranker = ranker is not None and getattr(ranker, "supports_atomic_v2", False)
     mean_q = sum(cand_q) / float(max(1, len(cand_q)))
     rs_scale = 0.65 if (mode_macro and is_pale_co) else (0.75 if mode_macro else 1.0)
-    nn_w = 52.0 if (mode_macro and is_pale_co) else (24.0 if mode_macro else 16.0)
+    nn_w = (36.0 if is_v2_ranker else 52.0) if (mode_macro and is_pale_co) else ((15.0 if is_v2_ranker else 24.0) if mode_macro else 16.0)
     combined = [(q - mean_q) * rs_scale for q in cand_q]
     if mode_macro and nn_logits is not None and len(nn_logits) == len(combined):
         mean_l = sum(float(nn_logits[i]) for i in range(len(combined))) / float(len(combined))
         for i in range(len(combined)):
-            combined[i] += nn_w * (float(nn_logits[i]) - mean_l)
+            dl_i = float(nn_logits[i]) - mean_l
+            if is_v2_ranker:
+                dl_i = 1.6 * math.tanh(dl_i / 1.6)
+            combined[i] += nn_w * dl_i
 
     active_regime = ALL_REGIMES[fallback_regime]
     regime_idx = fallback_regime

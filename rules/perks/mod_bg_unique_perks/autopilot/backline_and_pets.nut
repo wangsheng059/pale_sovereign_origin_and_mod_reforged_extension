@@ -1017,6 +1017,35 @@ foreach (_k, _v in {
             || (fleeingEnemies >= 2 && fleeingEnemies >= activeEnemies)
             || (round >= 5 && activeEnemies > 0 && activeEnemies <= 5 && info.EngagedBrothers >= 1);
 
+        // Gen 77 (#8 `G77PetLateCleanupHold`): Hold non-summon companion pets out of R2-R4 meatgrinder
+        // in large camps (>=8 active foes) unless emergency; unleash for mid/late cleanup or exposed caster/Necro pursuit.
+        if (this.FeatureSwitches.G77PetLateCleanupHold && !emergencySurvival)
+        {
+            local exposedCaster = false;
+            foreach (foeC in info.Enemies)
+            {
+                if (foeC.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local cnC = foeC.ClassName;
+                local skC = foeC.getSkills();
+                if ((cnC == "necromancer" || cnC == "goblin_shaman" || cnC == "goblin_overseer"
+                    || cnC == "skeleton_priest" || cnC == "desert_stalker" || cnC == "master_archer"
+                    || skC.hasSkill("actives.raise_undead") || skC.hasSkill("actives.horror") || skC.hasSkill("actives.miasma"))
+                    && myTile.getDistanceTo(foeC.getTile()) <= 7)
+                {
+                    exposedCaster = true;
+                    break;
+                }
+            }
+            local lateWindow = (round >= 5 && activeEnemies <= 9 && info.EngagedBrothers >= 1) || (round >= 6 && exposedCaster);
+            if (activeEnemies >= 8 && round <= 4 && surroundNeed)
+            {
+                surroundNeed = false;
+                ++this.Perf.G77PetHold;
+            }
+            if (lateWindow)
+                safeCleanup = true;
+        }
+
         // Gen 63 (#7): Never unleash non-emergency warhounds while squad is in HoldLine or before frontline contact!
         if (!emergencySurvival && !safeCleanup && (info.HoldLine || (info.EngagedBrothers == 0 && info.FrontlineMinDist > 2)))
             return { Score = 0.0, Tile = null };

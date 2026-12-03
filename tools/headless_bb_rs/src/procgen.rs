@@ -187,7 +187,9 @@ fn make_player_unit(uid: u16, role: u8, tier: u8, rng: &mut FastRng, is_night: b
             a.sh_cond = 36 + t * 14;
             a.sh_mdef = 18 + t * 3;
             a.sh_rdef = 18 + t * 3;
-            a.skills = SK_PRIMARY_MELEE | SK_SHIELDWALL | SK_RECOVER | SK_INDOMITABLE | SK_KNOCK_BACK;
+            a.skills = SK_PRIMARY_MELEE | SK_SHIELDWALL | SK_RECOVER | SK_INDOMITABLE | SK_KNOCK_BACK
+                | if rng.randint(0, 1) == 0 { SK_ROTATION } else { SK_COVER_ALLY }
+                | if rng.randint(0, 2) == 0 { SK_SPEARWALL } else { 0 };
             a.perks = PERK_SHIELD_MASTERY | PERK_RECOVER | PERK_UNDERDOG | if t >= 1 { PERK_BATTLE_FORGED | PERK_SHIELD_SERGEANT | PERK_INDOMITABLE | PERK_QUICK_HANDS } else { 0 };
         }
         1 => {
@@ -235,7 +237,8 @@ fn make_player_unit(uid: u16, role: u8, tier: u8, rng: &mut FastRng, is_night: b
             a.pri_min_r = 1;
             a.pri_max_r = 1;
             a.flags |= FL_HAS_CLEAVER_WEP | FL_BAG_WHIP | FL_BAG_NET;
-            a.skills = SK_PRIMARY_MELEE | SK_DECAPITATE | SK_RECOVER | SK_ADRENALINE;
+            a.skills = SK_PRIMARY_MELEE | SK_DECAPITATE | SK_RECOVER | SK_ADRENALINE
+                | if rng.randint(0, 1) == 0 { SK_FOOTWORK } else { 0 };
             a.perks = PERK_NIMBLE | PERK_DODGE | PERK_RELENTLESS | PERK_QUICK_HANDS | PERK_RECOVER | PERK_MAST_CLEAVER | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY | PERK_DUELIST } else { 0 };
         }
         3 => {
@@ -306,7 +309,8 @@ fn make_player_unit(uid: u16, role: u8, tier: u8, rng: &mut FastRng, is_night: b
                 a.pri_dist_pen = -4;
                 a.ideal_range = 6;
                 a.flags |= FL_IS_2H | FL_IS_RANGED | FL_IS_BOW;
-                a.skills = SK_PRIMARY_RANGED | SK_AIMED_SHOT | SK_RECOVER;
+                a.skills = SK_PRIMARY_RANGED | SK_AIMED_SHOT | SK_ARROW_KNEE | SK_RECOVER
+                    | if rng.randint(0, 1) == 0 { SK_FOOTWORK } else { 0 };
                 a.perks = PERK_MAST_BOW | PERK_NIMBLE | PERK_BULLSEYE | PERK_TARGET_PRACTICE | PERK_QUICK_HANDS | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY } else { 0 };
             }
         }
@@ -515,9 +519,9 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         tq_head: 0,
         tq_tail: 0,
         round: 0,
-        oath: if p_style == 4 { 1 } else { 0 },
-        skel_free: 0,
-        zombie_free: 0,
+        oath: if p_style % 6 == 4 { if rng.randint(0, 1) == 0 { 1 } else { 2 } } else { 0 },
+        skel_free: if p_style % 6 == 4 { 2 } else { 0 },
+        zombie_free: if p_style % 6 == 4 { 2 } else { 0 },
         lich_deployed: 0,
         rng: FastRng::new(seed),
         p_dmg: 0,
@@ -526,23 +530,45 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         e_kills: 0,
     };
 
-    // Player composition (10..12 brothers)
-    let p_roles: [u8; 12] = match p_style % 5 {
+    let is_mirror_proc = (p_style % 6) == 5;
+    let effective_pstyle = if is_mirror_proc { e_family % 5 } else { p_style % 6 };
+
+    // Player composition (9..12 brothers)
+    let p_roles: [u8; 12] = match effective_pstyle {
         0 => [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 3], // Balanced living
         1 => [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4], // Anatomist / late meta
         2 => [0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, 3], // Ranged-heavy skirmish
         3 => [0, 0, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4], // Heavy frontline bruisers
-        _ => [5, 5, 5, 0, 0, 1, 2, 2, 3, 4, 4, 5], // Pale hybrid
+        _ => [5, 5, 5, 0, 0, 1, 2, 2, 3, 4, 4, 5], // Pale Sovereign Champion/Scourge
     };
     let n_player: usize = if tier == 0 { 9 } else if tier == 1 { 11 } else { 12 };
     for i in 0..n_player {
         let uid = state.n_actors;
         let role = p_roles[i];
         let mut a = make_player_unit(uid as u16, role, tier, &mut rng, is_night);
-        if p_style % 5 == 4 && i == n_player - 1 {
-            a.flags |= FL_CHIEF;
+        if effective_pstyle == 4 && i == n_player - 1 {
+            // Full Pale Sovereign Mentor with authentic spell suite!
+            a.flags = FL_ALIVE | FL_CHIEF | FL_UNDEAD;
+            a.morale = MORALE_IGNORE;
+            a.hp_max = 105 + (tier as i16) * 15;
+            a.hp = a.hp_max;
+            a.fat_max = 110;
+            a.fat = 0;
+            a.will = 70 + (tier as i16) * 12;
+            a.brav = 95;
+            a.body_arm_max = 140 + (tier as i16) * 40;
+            a.body_arm = a.body_arm_max;
+            a.head_arm_max = 130 + (tier as i16) * 35;
+            a.head_arm = a.head_arm_max;
+            a.skills = SK_PRIMARY_MELEE | SK_UNLEASH_LICH | SK_PALE_WEAKEN | SK_RAISE_UNDEAD
+                | SK_CURSE_AGES | SK_INFUSE | SK_POSSESS | SK_FLESH_REFORGE
+                | SK_SUMMON_SKEL | SK_SUMMON_ZOMBIE | SK_RECOVER
+                | if state.oath >= 2 { SK_CORPSE_EXP } else { 0 };
+            a.perks = PERK_NIMBLE | PERK_RECOVER | PERK_NECRO_GRANDMASTER;
+            a.nimble_hp = 0.55;
+            a.nimble_arm = 0.78;
         }
-        let is_back = role == 3 || role == 4;
+        let is_back = role == 3 || role == 4 || (a.flags & FL_CHIEF) != 0;
         let px = if is_back { 4 } else { 6 };
         let py = (3 + (i * 11) / n_player.max(1)).clamp(2, height - 3);
         let mut t_idx = (px * height + py) as i16;
@@ -559,6 +585,37 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         state.actors[uid] = a;
         state.occ_actor[t_idx as usize] = uid as i16;
         state.n_actors += 1;
+    }
+
+    if is_mirror_proc {
+        // Exact symmetric mirror roster on Side 1 for pure mirror self-play training!
+        for i in 0..n_player {
+            let uid = state.n_actors;
+            if uid >= MAX_ACTORS { break; }
+            let mut e = state.actors[i];
+            e.uid = uid as u16;
+            e.side = 1;
+            e.orig_side = 1;
+            let px = state.map.pos_x[e.tile as usize] as usize;
+            let py = state.map.pos_y[e.tile as usize] as usize;
+            let ex = (width - 1).saturating_sub(px).clamp(1, width - 2);
+            let mut t_idx = (ex * height + py) as i16;
+            if state.occ_actor[t_idx as usize] >= 0 || state.map.static_blocked[t_idx as usize] != 0 {
+                for dy in 0..height {
+                    let cand = (ex * height + ((py + dy) % (height - 2) + 1)) as i16;
+                    if (cand as usize) < n_tiles && state.occ_actor[cand as usize] < 0 && state.map.static_blocked[cand as usize] == 0 {
+                        t_idx = cand;
+                        break;
+                    }
+                }
+            }
+            e.tile = t_idx;
+            state.actors[uid] = e;
+            state.occ_actor[t_idx as usize] = uid as i16;
+            state.n_actors += 1;
+        }
+        state.init_actor_count = state.n_actors;
+        return state;
     }
 
     // Enemy composition (scaled to produce realistic ~30%-65% competitive battles across all 6 families)
