@@ -78,8 +78,9 @@ local F = A.Frontline <- {
         G70FlatRetreatKite = true,
         G74SmartBreakFree = true,
         G75MentorSmartRecover = true,
-        G76BFHeavyR12CounterWait = true,
-        G76NecroDecapitate = true
+        // Gen 76 Plan A experimental switches cleanly stop-lossed after Blind76 (-0.94); Plan A stays on verified Gen 75 anchor
+        G76BFHeavyR12CounterWait = false,
+        G76NecroDecapitate = false
     },
     Perf = {
         StepKey = "",

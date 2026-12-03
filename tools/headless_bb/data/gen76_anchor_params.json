@@ -126,10 +126,10 @@
   "g75_mace_stun_ev": 0.0,
   "g75_ranged_ammo_fat_aim": 0.0,
   "g75_smart_ranged_kill_focus": 0.0,
-  "g76_heavy_r12_counter_wait": 2.0,
+  "g76_heavy_r12_counter_wait": 0.0,
   "g76_universal_recover": 0.0,
   "g76_berserk_postkill_survival": 0.0,
   "g76_elite_stun_control": 0.0,
   "g76_hvt_ranged_snipe": 0.0,
-  "g76_necro_decapitate": 1.0
+  "g76_necro_decapitate": 0.0
 }

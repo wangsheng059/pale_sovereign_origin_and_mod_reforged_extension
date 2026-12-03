@@ -152,13 +152,13 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g75_mace_stun_ev": 0.0,
     "g75_ranged_ammo_fat_aim": 0.0,
     "g75_smart_ranged_kill_focus": 0.0,
-    # Gen 76 Plan A Promoted Switches (`g76_heavy_r12_counter_wait=2.0` + `g76_necro_decapitate=1.0`: Train +0.57, Holdout +0.60, Track B/C 0.00)
-    "g76_heavy_r12_counter_wait": 2.0,
+    # Gen 76 Plan A experimental switches cleanly stop-lossed at 0.0 after Blind76 (-0.94); Plan A stays on Gen 75 anchor
+    "g76_heavy_r12_counter_wait": 0.0,
     "g76_universal_recover": 0.0,
     "g76_berserk_postkill_survival": 0.0,
     "g76_elite_stun_control": 0.0,
     "g76_hvt_ranged_snipe": 0.0,
-    "g76_necro_decapitate": 1.0,
+    "g76_necro_decapitate": 0.0,
 }
 
 POLICY_SCHEMA_VERSION = "gen76.v1"
@@ -239,10 +239,10 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
 }
 
 _GEN_FORBIDDEN_PREFIXES = {
-    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_", "g75_"),
-    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_"),
-    "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_"),
-    "gen65": ("g70_", "g72_", "g73_", "g75_"),
+    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_"),
+    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_"),
+    "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_", "g76_"),
+    "gen65": ("g70_", "g72_", "g73_", "g75_", "g76_"),
     "gen70": ("g72_", "g73_", "g75_", "g76_"),
     "gen74": ("g75_", "g76_"),
     "gen75": ("g76_",),
