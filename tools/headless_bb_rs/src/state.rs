@@ -1357,6 +1357,16 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("isLich").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_LICH | FL_UNDEAD; state.lich_deployed = 1; }
             if av.get("isSum").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_SUMMON; }
             if av.get("isBeast").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BEAST; }
+            if av.get("isUnhold").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.flags |= FL_BEAST | FL_HVT_ELITE | FL_IMM_KB | FL_IMM_DISARM;
+                a.effects |= EFF_UNHOLD_RACIAL;
+            }
+            if av.get("canWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_WEB; }
+            if av.get("canFling").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FLING_BACK; }
+            if av.get("immStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_STUN; }
+            if av.get("immKB").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_KB; }
+            if av.get("immRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_ROOT; }
+            if av.get("immDis").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_DISARM; }
             if av.get("isChief").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_CHIEF; }
             if av.get("isCaster").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HVT_CASTER; }
             if av.get("isHvt").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HVT_ELITE; }

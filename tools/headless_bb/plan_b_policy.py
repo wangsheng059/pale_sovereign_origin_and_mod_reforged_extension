@@ -29,11 +29,14 @@ from tools.headless_bb.cli_bench import load_gen75_anchor, summarize_results, un
 from tools.headless_bb.crn_search import (
     ALL_REGIMES,
     REGIME_DEFAULT,
+    ActionCandidate,
     OfflineCRNSearchPolicy,
     _advance_rollout,
     _sync_crn_actor_seed,
+    execute_candidate,
 )
 from tools.headless_bb.engine import MORALE_FLEEING, ActorState, HeadlessBattle
+from tools.headless_bb.hex_numba import compute_reachable_dijkstra
 from tools.headless_bb.ml.ranker_net import Gen76RankerInference
 
 
@@ -125,6 +128,14 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if a.is_summon or "bgp_necro_minion" in a.flags: entry["isSum"] = True
         if "beast" in a.flags or "unhold" in a.cls or "hyena" in a.cls or "spider" in a.cls or "direwolf" in a.cls:
             entry["isBeast"] = True
+        if "racial.unhold" in a.effects or "unhold" in a.cls:
+            entry["isUnhold"] = True
+        if a.imm_stun: entry["immStun"] = True
+        if a.imm_kb: entry["immKB"] = True
+        if a.imm_root: entry["immRoot"] = True
+        if a.imm_disarm: entry["immDis"] = True
+        if "actives.web" in a.skills: entry["canWeb"] = True
+        if "actives.fling_back" in a.skills: entry["canFling"] = True
         if "isChief" in a.flags: entry["isChief"] = True
         if "racial.ghost" in a.effects or a.cls in ("ghost", "rf_banshee"): entry["isGhost"] = True
         if "racial.champion" in a.effects: entry["isChamp"] = True
@@ -249,10 +260,10 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
 
 
 class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
-    """Real-Time Long-Horizon Plan B Policy (strictly <= 300ms/step, P50 ~75ms, Max ~125ms):
-      - RTX 4090 `HexEntityRankerNet` (calibrated on exact Python Train CRN + Rust ProcGen, 67.1% Oracle capture)
-        provides exact-physics regime advantages and PUCT priors in ~2-4 ms.
-      - Rust 24-Core Rayon Belief-State IS-MCTS runs ~200-256 full-battle belief rollouts in ~65-95 ms.
+    """Gen 77 Phase 3 Real-Time Full-Round Atomic Multi-Unit PUCT Plan B Policy (strictly <= 300ms/step):
+      - Tier 1 (Macro Team Regime): RTX 4090 HexEntityRankerNet + Rust 24-core Belief-State PUCT on R1/R2(fog)/R3/R4/R6/R8/R10.
+      - Tier 2 (Full-Round Atomic Multi-Unit PUCT Tree): 2-4 ply multi-unit tree search across ALL rounds
+        (including Pale Sovereign Mentor spell forks & Reforged tactical rescues/flanks/control), dynamic 140-245ms budget.
       - Strictly public observation (zero FoW leakage) and perspective symmetric (50.00% mirror).
     """
 
@@ -260,13 +271,16 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self,
         params: Dict[str, float],
         *,
-        budget_ms: int = 95,
-        rust_budget_ms: int = 85,
+        budget_ms: int = 210,
+        rust_budget_ms: int = 195,
         n_beliefs: int = 6,
         accept_margin: float = 8.0,
+        atomic_accept_margin: float = 12.0,
         nn_blend_weight: float = 24.0,
         pale_nn_blend_weight: float = 52.0,
         use_nn_prior: bool = True,
+        enable_micro_search: bool = True,
+        search_max_round: int = 99,
         verify_exact_stage2: bool = False,
         ranker: Optional[Gen76RankerInference] = None,
     ):
@@ -275,16 +289,17 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             n_fast=2,
             n_full=2,
             horizon_rounds=2,
-            max_candidates=4,
+            max_candidates=6,
             accept_margin=accept_margin,
-            search_max_round=6,
+            search_max_round=search_max_round,
             log_divergences=False,
             enable_macro_regime=True,
-            enable_micro_search=False,
+            enable_micro_search=enable_micro_search,
         )
-        self.budget_ms = max(40, min(250, int(budget_ms)))
-        self.rust_budget_ms = max(25, min(200, int(rust_budget_ms)))
+        self.budget_ms = max(40, min(260, int(budget_ms)))
+        self.rust_budget_ms = max(25, min(245, int(rust_budget_ms)))
         self.n_beliefs = max(2, min(8, int(n_beliefs)))
+        self.atomic_accept_margin = float(atomic_accept_margin)
         self.nn_blend_weight = float(nn_blend_weight)
         self.pale_nn_blend_weight = float(pale_nn_blend_weight)
         self.use_nn_prior = bool(use_nn_prior)
@@ -293,9 +308,21 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
         self.sims_per_node: List[int] = []
+        self.atomic_search_nodes: int = 0
+        self.atomic_overrides_taken: int = 0
+        self.max_tree_depth_seen: int = 0
+
+    def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
+        """Dynamically scale thinking time (120..245ms) by active tactical density; strictly <= 300ms hard cap."""
+        base_b = self.budget_ms
+        if n_vis_enemies >= 10 or is_crisis:
+            return min(245, max(base_b, 200))
+        if n_vis_enemies <= 4:
+            return max(80, min(base_b, 130))
+        return min(230, base_b)
 
     def _run_macro_regime_search(self, b: HeadlessBattle, actor: ActorState):
-        """Real-time long-horizon search: RTX 4090 calibrated ranker + Rust 24-core Belief-State IS-MCTS."""
+        """Real-time long-horizon macro search: RTX 4090 calibrated ranker + Rust 24-core Belief-State PUCT."""
         vis_enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         if len(vis_enemies) <= 1:
             return
@@ -321,11 +348,13 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 nn_probs = None
                 nn_logits = None
 
+        dyn_b = self._dynamic_budget_ms(len(vis_enemies), False)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        rem_rs = max(20, min(self.rust_budget_ms, int(self.budget_ms - elapsed_ms)))
+        rem_rs = max(20, min(self.rust_budget_ms, int(dyn_b - elapsed_ms)))
+        cur_idx = ALL_REGIMES.index(self.active_regime)
         rs_res = json.loads(
             rs.ismcts_select_action(
-                live_json, root_uid, rem_rs, self.n_beliefs, nn_probs, 0, base_seed, True
+                live_json, root_uid, rem_rs, self.n_beliefs, nn_probs, cur_idx, base_seed, True
             )
         )
         cand_q = [float(x) for x in rs_res["cand_q"]]
@@ -335,8 +364,6 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         is_pale_co = (b.oath > 0) or any(
             a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
         )
-        # Gen 77 Phase 2: Rust kernel now has 0.00% Hitchance MAE, 0.01% Dmg RelMAE, public corpses,
-        # full Pale Mentor spells, and Reforged tactical skills — remove the Gen 76 0.28 Pale cripple!
         rs_scale = 0.65 if is_pale_co else 0.75
         nn_w = self.pale_nn_blend_weight if is_pale_co else self.nn_blend_weight
         mean_q = sum(cand_q) / float(len(cand_q))
@@ -346,7 +373,6 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             for i in range(len(combined)):
                 combined[i] += nn_w * (float(nn_logits[i]) - mean_l)
 
-        cur_idx = ALL_REGIMES.index(self.active_regime)
         best_idx = max(range(len(combined)), key=lambda i: combined[i])
         gap = combined[best_idx] - combined[cur_idx]
 
@@ -356,6 +382,331 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
 
         dt_ms = (time.perf_counter() - t0) * 1000.0
         self.step_latencies_ms.append(dt_ms)
+
+    def _is_atomic_puct_trigger(self, b: HeadlessBattle, actor: ActorState) -> Tuple[bool, bool]:
+        """Full-round high-leverage trigger for Tier 2 Multi-Unit PUCT Tree Search (incl. Pale Mentor!)."""
+        if not self.enable_micro_search or b.round > self.search_max_round:
+            return False, False
+        if actor.is_summon or actor.is_pet or actor.ap < 2:
+            return False, False
+        seg_key = (b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn))
+        if seg_key in self._searched_segments:
+            return False, False
+        vis_enemies = [
+            e for e in b.actors
+            if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING
+        ]
+        if len(vis_enemies) < 2:
+            return False, False
+        # Pale Mentor spell forks (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon)
+        if "isChief" in actor.flags:
+            return (actor.ap >= 4), True
+        my_zoc = b.zoc_count_at(actor.tile, actor.side)
+        if actor.berserk_spent_this_turn and actor.ap >= 4:
+            return True, True
+        if my_zoc >= 1 and actor.hp_pct < 0.55:
+            return True, True
+        if b.can_use_recover(actor) and actor.fat >= int(actor.fat_max * 0.55):
+            return True, False
+        sk = actor.skills
+        if "actives.rotation" in sk or "actives.rf_cover_ally" in sk or (my_zoc >= 1 and "actives.footwork" in sk):
+            if my_zoc >= 1:
+                return True, True
+            for nb in b.neighbors[actor.tile]:
+                if nb >= 0 and b.occ_actor[nb] >= 0:
+                    al = b.actors[int(b.occ_actor[nb])]
+                    if al.alive and al.side == actor.side and b.zoc_count_at(al.tile, al.side) >= 1 and (al.hp_pct < 0.55 or "isChief" in al.flags):
+                        return True, True
+        if "actives.rf_arrow_to_the_knee" in sk and my_zoc == 0 and actor.ap >= 4:
+            return True, False
+        if any(k in sk for k in ("actives.throw_net", "actives.strike_down", "actives.knock_out", "actives.disarm", "actives.knock_back")) or any(
+            ("throwing_net" in bi.id or "whip" in bi.id) for bi in actor.bag
+        ):
+            for e in vis_enemies:
+                if b.tile_dist(actor.tile, e.tile) <= 3:
+                    return True, False
+        return False, False
+
+    def _execute_rust_atomic_action(
+        self,
+        b: HeadlessBattle,
+        actor: ActorState,
+        kind: int,
+        target_ext_id: int,
+        dest_x: int,
+        dest_y: int,
+        active_exec,
+    ):
+        """Execute a Rust Multi-Unit PUCT atomic action cleanly on `HeadlessBattle` (strictly Reforged-legal)."""
+        # Locate target actor by external uid if present
+        tgt_actor = b.actors[target_ext_id] if (0 <= target_ext_id < len(b.actors) and b.actors[target_ext_id].alive) else None
+        dest_tile = -1
+        if 0 <= dest_x < b.width and 0 <= dest_y < b.height:
+            t_idx = dest_x * b.height + dest_y
+            if 0 <= t_idx < b.n_tiles:
+                dest_tile = t_idx
+
+        # Standard candidates handled via `crn_search.execute_candidate`
+        if kind == 1 and not actor.wait_spent and "perk.rf_decisive" not in actor.perks:
+            return execute_candidate(b, actor, ActionCandidate(kind="wait", dest_tile=actor.tile), active_exec)
+        if kind == 2 and b.can_use_recover(actor):
+            return execute_candidate(b, actor, ActionCandidate(kind="recover", dest_tile=actor.tile, skill_id="actives.recover"), active_exec)
+        if kind == 3 and "actives.indomitable" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="indomitable", dest_tile=actor.tile, skill_id="actives.indomitable"), active_exec)
+        if kind == 4 and "actives.adrenaline" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="adrenaline", dest_tile=actor.tile, skill_id="actives.adrenaline"), active_exec)
+        if kind == 5 and "actives.shieldwall" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="shieldwall", dest_tile=actor.tile, skill_id="actives.shieldwall"), active_exec)
+        if kind == 6 and tgt_actor is not None:
+            bag_i = -1 if "actives.throw_net" in actor.skills else next((i for i, bi in enumerate(actor.bag) if "throwing_net" in bi.id.lower()), -1)
+            if "actives.throw_net" in actor.skills or bag_i >= 0:
+                return execute_candidate(b, actor, ActionCandidate(kind="qh_net", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.throw_net", bag_idx=bag_i), active_exec)
+        if kind == 7 and tgt_actor is not None:
+            bag_i = -1 if "actives.disarm" in actor.skills else next((i for i, bi in enumerate(actor.bag) if "whip" in bi.id.lower()), -1)
+            if "actives.disarm" in actor.skills or bag_i >= 0:
+                return execute_candidate(b, actor, ActionCandidate(kind="qh_disarm", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.disarm", bag_idx=bag_i), active_exec)
+        if kind == 8 and tgt_actor is not None:
+            sk_id = "actives.strike_down" if "actives.strike_down" in actor.skills else "actives.knock_out"
+            if sk_id in actor.skills:
+                return execute_candidate(b, actor, ActionCandidate(kind="stun", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id=sk_id), active_exec)
+        if kind == 9 and tgt_actor is not None:
+            for sid in ("actives.knock_back", "actives.repel", "actives.rf_shield_bash", "actives.rf_pummel"):
+                if sid in actor.skills:
+                    sk = actor.skills[sid]
+                    if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= sk.max_r:
+                        return execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id=sid), active_exec)
+        if kind == 10 and tgt_actor is not None:
+            pri = None
+            best_ap = 99
+            for sid, sk in actor.skills.items():
+                if not sk.is_atk or sk.is_aoe or sid in ("actives.knock_back", "actives.repel", "actives.hook", "actives.split_shield", "actives.knock_out", "actives.strike_down", "actives.disarm", "actives.rf_arrow_to_the_knee"):
+                    continue
+                if sk.is_ranged != bool(actor.is_armed_ranged):
+                    continue
+                if sk.ap < best_ap:
+                    best_ap = sk.ap
+                    pri = sk
+            if pri is not None:
+                return execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id=pri.id), active_exec)
+        if kind == 11 and tgt_actor is not None and "actives.decapitate" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="decapitate", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.decapitate"), active_exec)
+        if kind == 12 and "actives.rf_take_aim" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="take_aim", dest_tile=actor.tile, skill_id="actives.rf_take_aim"), active_exec)
+        if kind == 13 and tgt_actor is not None and "actives.aimed_shot" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="aimed_shot", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.aimed_shot"), active_exec)
+        if kind == 14 and tgt_actor is not None and "actives.rotation" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="rotation_rescue", dest_tile=tgt_actor.tile, target_uid=tgt_actor.uid, skill_id="actives.rotation"), active_exec)
+        if kind in (15, 16) and dest_tile >= 0 and b.occ_actor[dest_tile] < 0 and not actor.is_rooted:
+            return execute_candidate(b, actor, ActionCandidate(kind="move_alt", dest_tile=dest_tile), active_exec)
+        if kind == 17 and tgt_actor is not None and "actives.rf_arrow_to_the_knee" in actor.skills:
+            sk = actor.skills["actives.rf_arrow_to_the_knee"]
+            d_k = b.tile_dist(actor.tile, tgt_actor.tile)
+            max_rk = sk.max_r + max(0, int(b.levels[actor.tile]) - int(b.levels[tgt_actor.tile]))
+            if (
+                actor.ap >= sk.ap
+                and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max)
+                and b.zoc_count_at(actor.tile, actor.side) == 0
+                and sk.min_r <= d_k <= max_rk
+                and b._static_los_clear(actor.tile, tgt_actor.tile, d_k)
+            ):
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                b.execute_attack_hit(actor, tgt_actor, sk)
+                return True
+        if kind == 18 and tgt_actor is not None and "actives.rf_cover_ally" in actor.skills:
+            sk = actor.skills["actives.rf_cover_ally"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) == 1:
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                tgt_actor.covered_by_ally_uid = actor.uid
+                return True
+        if kind == 19 and dest_tile >= 0 and "actives.footwork" in actor.skills and b.occ_actor[dest_tile] < 0 and not actor.is_rooted:
+            sk = actor.skills["actives.footwork"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, dest_tile) == 1 and abs(int(b.levels[actor.tile]) - int(b.levels[dest_tile])) <= 1:
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                b.occ_actor[actor.tile] = -1
+                actor.tile = dest_tile
+                b.occ_actor[dest_tile] = actor.uid
+                actor.tiles_moved_this_turn += 1
+                actor.effects.discard("effects.shieldwall")
+                b.mark_pos_dirty()
+                b.refresh_auras()
+                return True
+        # Pale Sovereign Mentor Atomic Spells (24..31) — 1:1 with `necro_mentor.py`!
+        if kind == 24 and dest_tile >= 0:
+            tmpl = "skeleton" if ("actives.pale_summon_skeleton" in actor.skills and b.skel_free_left > 0) else "zombie"
+            return execute_candidate(b, actor, ActionCandidate(kind="mentor_screen_summon", dest_tile=dest_tile, extra=tmpl), active_exec)
+        if kind == 25 and dest_tile >= 0 and int(b.corpse_actor[dest_tile]) != -1 and int(b.corpse_used[dest_tile]) == 0 and b.occ_actor[dest_tile] < 0:
+            sk = actor.skills.get("actives.bgp_necro_raise") or actor.skills.get("actives.raise_undead")
+            if sk is not None and actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, dest_tile) <= max(6, sk.max_r):
+                c_uid = int(b.corpse_actor[dest_tile])
+                src_dead = b.actors[c_uid] if c_uid >= 0 else None
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                b.consume_corpse_at(dest_tile)
+                b.stats["p_raise"] += 1
+                b.spawn_unit_from_template("zombie", dest_tile, is_raised_corpse=True, source_dead=src_dead, is_pale_shot=(c_uid == -2))
+                return True
+        if kind == 26 and dest_tile >= 0 and int(b.corpse_actor[dest_tile]) != -1 and int(b.corpse_used[dest_tile]) == 0:
+            sk = actor.skills.get("actives.bgp_corpse_explosion")
+            if sk is not None and actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, dest_tile) <= max(6, sk.max_r):
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                b.cast_corpse_explosion(actor, sk, dest_tile)
+                return True
+        if kind == 27 and tgt_actor is not None and "actives.bgp_necro_curse_of_ages" in actor.skills:
+            sk = actor.skills["actives.bgp_necro_curse_of_ages"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(7, sk.max_r):
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                b.cast_curse_of_ages(actor, sk, tgt_actor.tile)
+                return True
+        if kind == 28 and tgt_actor is not None and "actives.pale_weaken" in actor.skills:
+            sk = actor.skills["actives.pale_weaken"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(7, sk.max_r):
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                b.execute_attack_hit(actor, tgt_actor, sk, allow_diversion=False)
+                return True
+        if kind == 29 and tgt_actor is not None and "actives.bgp_necro_infusion" in actor.skills:
+            sk = actor.skills["actives.bgp_necro_infusion"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(6, sk.max_r):
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                was_off = tgt_actor.infusion_turns == 0
+                w_c = int(getattr(actor, "will", 60))
+                tgt_actor.hp = min(tgt_actor.hp_max, tgt_actor.hp + 10 + (w_c // 4))
+                tgt_actor.infusion_turns = max(tgt_actor.infusion_turns, 2)
+                if was_off and not tgt_actor.is_turn_done:
+                    tgt_actor.ap += 4
+                b.trigger_grandmaster_pulse(actor)
+                b.refresh_auras()
+                return True
+        if kind == 30 and tgt_actor is not None and "actives.possess_undead" in actor.skills:
+            sk = actor.skills["actives.possess_undead"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(6, sk.max_r):
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                was_off = tgt_actor.possessed_turns == 0
+                w_c = int(getattr(actor, "will", 60))
+                tgt_actor.possessed_turns = max(tgt_actor.possessed_turns, 2)
+                tgt_actor.possess_will = max(tgt_actor.possess_will, w_c)
+                if was_off and not tgt_actor.is_turn_done:
+                    tgt_actor.ap += 3 + (2 if tgt_actor.graft_tendon else 0)
+                b.trigger_grandmaster_pulse(actor)
+                b.refresh_auras()
+                return True
+        if kind == 31 and tgt_actor is not None and "actives.bgp_necro_flesh_reforge" in actor.skills:
+            sk = actor.skills["actives.bgp_necro_flesh_reforge"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(6, sk.max_r):
+                c_tiles = [t for t in b.get_usable_corpse_tiles() if b.tile_dist(actor.tile, t) <= max(6, sk.max_r)]
+                if c_tiles:
+                    ct = min(c_tiles, key=lambda t: b.tile_dist(tgt_actor.tile, t))
+                    active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                    actor.used_skill_this_turn = True
+                    b.cast_flesh_reforge(actor, sk, tgt_actor, ct)
+                    return True
+
+        return active_exec._step_turn_public(b, actor)
+
+    def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
+        # Tier 1: Macro Team Regime PUCT on key rounds (R1, R2 fog, R3, R4, R6, R8, R10)
+        if (
+            self.enable_macro_regime
+            and not actor.is_summon
+            and not actor.is_pet
+            and b.round not in self._macro_decided_rounds
+        ):
+            p_side = getattr(b, "_active_persp_side", 0)
+            if b.round == 1:
+                self._macro_decided_rounds.add(1)
+                self._r1_had_undisc = bool(b.pub_has_undisc.get(p_side, False))
+                self._run_macro_regime_search(b, actor)
+            elif (b.round == 2 and self._r1_had_undisc) or b.round in (3, 4, 6, 8, 10):
+                self._macro_decided_rounds.add(b.round)
+                self._run_macro_regime_search(b, actor)
+
+        active_exec = self._regime_exec[self.active_regime]
+
+        # Tier 2 (Phase 3): Full-Round Multi-Unit Atomic PUCT Tree Search
+        do_atomic, is_crisis = self._is_atomic_puct_trigger(b, actor)
+        if not do_atomic:
+            return active_exec._step_turn_public(b, actor)
+
+        seg_key = (b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn))
+        self._searched_segments.add(seg_key)
+        t0 = time.perf_counter()
+        self.search_nodes += 1
+        self.atomic_search_nodes += 1
+
+        live_json, root_uid = serialize_public_live_json(b, actor)
+        self.payload_sizes_bytes.append(len(live_json.encode("utf-8")))
+        vis_enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
+        vis_q_cnt = sum(1 for q in b.turn_queue if b.actors[q].alive and not b.actors[q].is_turn_done)
+        base_seed = zlib.crc32(
+            f"planb_atom:{b.seed}:{b.round}:{actor.uid}:{actor.ap}:{vis_q_cnt}".encode("utf-8")
+        ) & 0x7FFFFFFF
+
+        # In Phase 3 (before Phase 4 trains 6-way + corpse/terrain Ranker v2), avoid contaminating
+        # 6-arm atomic PUCT with legacy 4-arm Gen 76 logits; only use NN priors when model matches v2!
+        nn_probs = None
+        if self._ranker is not None and getattr(self._ranker, "supports_atomic_v2", False):
+            try:
+                nn_out = self._ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=False, compute_value=False)
+                nn_probs = nn_out["probs"]
+            except Exception:
+                nn_probs = None
+
+        dyn_b = self._dynamic_budget_ms(len(vis_enemies), is_crisis)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        rem_rs = max(20, min(self.rust_budget_ms, int(dyn_b - elapsed_ms)))
+        cur_rg_idx = ALL_REGIMES.index(self.active_regime)
+        rs_res = json.loads(
+            rs.ismcts_select_action(
+                live_json, root_uid, rem_rs, self.n_beliefs, nn_probs, cur_rg_idx, base_seed, False
+            )
+        )
+        self.sims_per_node.append(int(rs_res["total_sims"]))
+        self.max_tree_depth_seen = max(self.max_tree_depth_seen, int(rs_res.get("max_depth", 1)))
+
+        cand_lcb = [float(x) for x in rs_res.get("cand_lcb", rs_res["cand_q"])]
+        cand_meta = rs_res.get("cand_meta", [])
+        chosen_kind = 0
+        chosen_tgt_ext = -1
+        chosen_dx = -1
+        chosen_dy = -1
+
+        if len(cand_lcb) >= 2:
+            # Strict Paired-CRN LCB gating eliminates Winner's Curse & noisy overrides!
+            best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
+            cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0
+            # Passive movement/wait/Mentor overrides require stronger statistical proof over finely tuned Plan A
+            k_mult = 1.8 if "isChief" in actor.flags else (1.5 if cand_k in (1, 15, 16) else 1.0)
+            req_lcb = self.atomic_accept_margin * k_mult
+            if cand_lcb[best_idx] >= req_lcb and best_idx < len(cand_meta):
+                chosen_kind = int(cand_meta[best_idx][0])
+                t_local = int(cand_meta[best_idx][1])
+                d_tile = int(cand_meta[best_idx][2])
+                if chosen_kind != 0:
+                    actors_json = json.loads(live_json)["actors"]
+                    if 0 <= t_local < len(actors_json):
+                        chosen_tgt_ext = int(actors_json[t_local]["id"])
+                    if best_idx == int(rs_res["best_idx"]):
+                        chosen_dx = int(rs_res.get("best_dest_x", -1))
+                        chosen_dy = int(rs_res.get("best_dest_y", -1))
+                    elif d_tile >= 0 and b.height > 0:
+                        chosen_dx = d_tile // b.height
+                        chosen_dy = d_tile % b.height
+
+        dt_ms = (time.perf_counter() - t0) * 1000.0
+        self.step_latencies_ms.append(dt_ms)
+
+        if chosen_kind != 0:
+            self.atomic_overrides_taken += 1
+            self.divergences_taken += 1
+            return self._execute_rust_atomic_action(b, actor, chosen_kind, chosen_tgt_ext, chosen_dx, chosen_dy, active_exec)
+        return active_exec._step_turn_public(b, actor)
 
 
 def run_benchmark(split: str = "holdout", budget_ms: int = 100, max_rounds: int = 25):

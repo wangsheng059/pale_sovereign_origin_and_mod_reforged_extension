@@ -212,6 +212,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uFlags.has("pale_lich") || u.ClassName.find("lich") != null) s += ",\"isLich\":true";
             if (uFlags.has("bgp_necro_minion")) s += ",\"isSum\":true";
             if (uFlags.has("beast") || u.ClassName.find("unhold") != null || u.ClassName.find("hyena") != null || u.ClassName.find("spider") != null || u.ClassName.find("direwolf") != null) s += ",\"isBeast\":true";
+            if (uSk.hasSkill("racial.unhold") || u.ClassName.find("unhold") != null) s += ",\"isUnhold\":true";
+            if (uSk.hasSkill("actives.web")) s += ",\"canWeb\":true";
+            if (uSk.hasSkill("actives.fling_back")) s += ",\"canFling\":true";
+            if (cp.IsImmuneToStun) s += ",\"immStun\":true";
+            if (cp.IsImmuneToKnockBackAndGrab) s += ",\"immKB\":true";
+            if (cp.IsImmuneToRoot) s += ",\"immRoot\":true";
+            if (cp.IsImmuneToDisarm) s += ",\"immDis\":true";
             if (this.isCasterRole(u)) s += ",\"isChief\":true";
             if (uSk.hasSkill("racial.ghost") || u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhost\":true";
             if (uSk.hasSkill("racial.champion")) s += ",\"isChamp\":true";
@@ -339,7 +346,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     return "{\"req_id\":" + _reqID
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":" + (_modeMacro ? 140 : 110)
+        + ",\"budget_ms\":" + (_modeMacro ? 175 : 165)
         + ",\"n_beliefs\":6"
         + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "10.0")
         + ",\"crn_seed\":" + seedVal
@@ -359,7 +366,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
 };
 
 // Decide whether to trigger a live Plan B `/plan_b_decide` query for this actor/step.
-// Returns "macro", "atomic", or null (strictly public obs; zero FoW leakage!).
+// Returns "macro", "atomic", or null (strictly public obs; zero FoW leakage; full-round Phase 3!).
 F.shouldQueryPlanB <- function( _actor, _agent )
 {
     if (!this.Rollout.ServerOnline) return null;
@@ -384,7 +391,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         this.PlanB.DoneKeys = {};
     }
 
-    // Tier 1: Macro Team Regime search on R1, R2 (when R1 had fog), R3, R4, R6
+    // Tier 1: Macro Team Regime search on R1, R2 (when R1 had fog), R3, R4, R6, R8, R10
     if (!(curRound in st.PlanBMacroRounds))
     {
         if (curRound == 1)
@@ -392,38 +399,61 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             st.PlanBR1HadUndisc = info.HasUndiscovered;
             return "macro";
         }
-        if ((curRound == 2 && st.PlanBR1HadUndisc) || curRound == 3 || curRound == 4 || curRound == 6)
+        if ((curRound == 2 && st.PlanBR1HadUndisc) || curRound == 3 || curRound == 4 || curRound == 6 || curRound == 8 || curRound == 10)
             return "macro";
     }
 
-    // Tier 2: High-leverage Atomic Override query (non-Mentor, R1..10, at most once per (round, actor, waitSpent))
-    if (curRound <= 10 && !this.isCasterRole(_actor))
+    // Tier 2 (Phase 3): Full-round Multi-Unit Atomic PUCT query (ALL rounds + Pale Mentor spell forks!)
+    local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
+    if (!(segKey in st.PlanBAtomicDone))
     {
-        local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
-        if (!(segKey in st.PlanBAtomicDone))
+        local myT = _actor.getTile();
+        local myZoc = myT != null ? myT.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
+        local fatPct = _actor.getFatigue().tofloat() / ::Math.maxf(1.0, _actor.getFatigueMax().tofloat());
+        local hpPct = _actor.getHitpointsPct();
+        local sks = _actor.getSkills();
+        local highLev = false;
+        if (this.isCasterRole(_actor))
         {
-            local myT = _actor.getTile();
-            local myZoc = myT != null ? myT.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
-            local fatPct = _actor.getFatigue().tofloat() / ::Math.maxf(1.0, _actor.getFatigueMax().tofloat());
-            local hpPct = _actor.getHitpointsPct();
-            local sks = _actor.getSkills();
-            local highLev = false;
-            if (myZoc >= 1 && hpPct < 0.52) highLev = true;
-            else if (fatPct >= 0.58 && _actor.getActionPoints() >= _actor.getActionPointsMax() && sks.hasSkill("actives.recover")) highLev = true;
-            else if (myZoc >= 1 && (sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down") || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm")))
+            // Pale Mentor spell-fork decision (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon)
+            if (_actor.getActionPoints() >= 4)
+                highLev = true;
+        }
+        else if (myZoc >= 1 && hpPct < 0.55) highLev = true;
+        else if (fatPct >= 0.55 && _actor.getActionPoints() >= _actor.getActionPointsMax() && sks.hasSkill("actives.recover")) highLev = true;
+        else if (sks.hasSkill("actives.rotation") || sks.hasSkill("actives.rf_cover_ally") || (myZoc >= 1 && sks.hasSkill("actives.footwork")))
+        {
+            if (myZoc >= 1) highLev = true;
+            else
             {
-                foreach (foe in info.Enemies)
+                foreach (al in info.Brothers)
                 {
-                    if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && this.isPlanBHighThreat(foe) && myT.getDistanceTo(foe.getTile()) <= 3)
+                    if (al != null && !::MSU.isNull(al) && al.isAlive() && al.getID() != _actor.getID()
+                        && myT.getDistanceTo(al.getTile()) == 1
+                        && al.getTile().getZoneOfControlCountOtherThan(al.getAlliedFactions()) >= 1
+                        && (al.getHitpointsPct() < 0.55 || this.isCasterRole(al)))
                     {
                         highLev = true;
                         break;
                     }
                 }
             }
-            if (highLev)
-                return "atomic";
         }
+        else if (sks.hasSkill("actives.rf_arrow_to_the_knee") && myZoc == 0 && _actor.getActionPoints() >= 4)
+            highLev = true;
+        else if (sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down") || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm") || sks.hasSkill("actives.knock_back"))
+        {
+            foreach (foe in info.Enemies)
+            {
+                if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && this.isPlanBHighThreat(foe) && myT.getDistanceTo(foe.getTile()) <= 3)
+                {
+                    highLev = true;
+                    break;
+                }
+            }
+        }
+        if (highLev)
+            return "atomic";
     }
     return null;
 };

@@ -77,7 +77,18 @@ ATOMIC_KIND_NAMES = {
     13: "aimed_shot",
     14: "rotation",
     15: "move_cover",
-    16: "move_adv",
+    16: "move_flank",
+    17: "arrow_knee",
+    18: "cover_ally",
+    19: "footwork",
+    24: "mentor_summon",
+    25: "mentor_raise",
+    26: "mentor_ce",
+    27: "mentor_curse",
+    28: "mentor_weaken",
+    29: "mentor_infuse",
+    30: "mentor_possess",
+    31: "mentor_reforge",
 }
 
 
@@ -192,7 +203,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     t0 = time.perf_counter()
     if _RS_ENGINE is None:
         return {"ok": False, "error": "headless_bb_rs_unavailable"}
-    budget_ms = max(15, min(230, int(payload.get("budget_ms", default_budget_ms))))
+    budget_ms = max(15, min(245, int(payload.get("budget_ms", default_budget_ms))))
     n_beliefs = max(2, min(8, int(payload.get("n_beliefs", 6))))
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
@@ -223,10 +234,13 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
         )
     )
     cand_q = [float(x) for x in rs_res["cand_q"]]
+    cand_lcb = [float(x) for x in rs_res.get("cand_lcb", cand_q)]
     best_idx = int(rs_res["best_idx"])
     best_kind = int(rs_res["best_kind"])
     best_target_uid = int(rs_res["best_target_uid"])
     best_dest_tile = int(rs_res["best_dest_tile"])
+    max_depth = int(rs_res.get("max_depth", 1))
+    cand_meta = rs_res.get("cand_meta", [])
 
     # Calibrated blend matching PlanBRustGPUISMCTSPolicy 1:1
     oath_v = int(payload.get("oath", payload.get("compact_state", {}).get("oath", 0)))
@@ -235,10 +249,10 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     )
     mean_q = sum(cand_q) / float(max(1, len(cand_q)))
     rs_scale = 0.65 if (mode_macro and is_pale_co) else (0.75 if mode_macro else 1.0)
-    nn_w = 52.0 if (mode_macro and is_pale_co) else (24.0 if mode_macro else 18.0)
+    nn_w = 52.0 if (mode_macro and is_pale_co) else (24.0 if mode_macro else 16.0)
     combined = [(q - mean_q) * rs_scale for q in cand_q]
-    if nn_logits is not None and len(nn_logits) == len(combined):
-        mean_l = sum(nn_logits) / float(max(1, len(nn_logits)))
+    if mode_macro and nn_logits is not None and len(nn_logits) == len(combined):
+        mean_l = sum(float(nn_logits[i]) for i in range(len(combined))) / float(len(combined))
         for i in range(len(combined)):
             combined[i] += nn_w * (float(nn_logits[i]) - mean_l)
 
@@ -256,19 +270,29 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
             regime_idx = best_blend
             active_regime = ALL_REGIMES[regime_idx]
             switched = True
-    elif not mode_macro and len(combined) >= 2:
-        # Candidate 0 is always baseline (kind=0); check whether Rust's chosen best_idx beats baseline by accept_margin
-        if 0 <= best_idx < len(combined):
-            gap = combined[best_idx] - combined[0]
-            if best_idx != 0 and best_kind != 0 and gap >= accept_margin:
+    elif not mode_macro and len(cand_lcb) >= 2:
+        # Paired-CRN LCB gating matches PlanBRustGPUISMCTSPolicy 1:1
+        best_alt = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
+        gap = cand_lcb[best_alt]
+        is_root_chief = (0 <= root_uid < len(actors_list) and bool(actors_list[root_uid].get("isChief", False)))
+        cand_k = int(cand_meta[best_alt][0]) if best_alt < len(cand_meta) else 0
+        k_mult = 1.8 if is_root_chief else (1.5 if cand_k in (1, 15, 16) else 1.0)
+        req_lcb = accept_margin * k_mult
+        if gap >= req_lcb:
+            best_idx = best_alt
+            if best_idx < len(cand_meta):
+                best_kind = int(cand_meta[best_idx][0])
+                best_target_uid = int(cand_meta[best_idx][1])
+                best_dest_tile = int(cand_meta[best_idx][2])
+            if best_kind != 0:
                 override_active = True
 
     target_ext_id = -1
     if 0 <= best_target_uid < len(actors_list):
         target_ext_id = int(actors_list[best_target_uid].get("id", -1))
-    dest_x = -1
-    dest_y = -1
-    if best_dest_tile >= 0 and map_h > 0:
+    dest_x = int(rs_res.get("best_dest_x", -1)) if best_idx == int(rs_res["best_idx"]) else -1
+    dest_y = int(rs_res.get("best_dest_y", -1)) if best_idx == int(rs_res["best_idx"]) else -1
+    if dest_x < 0 and best_dest_tile >= 0 and map_h > 0:
         dest_x = best_dest_tile // map_h
         dest_y = best_dest_tile % map_h
         if not (0 <= dest_x < map_w and 0 <= dest_y < map_h):
@@ -277,7 +301,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
         "ok": True,
-        "engine": "gen77_rust_4090_ismcts",
+        "engine": "gen77_rust_4090_puct_tree",
         "mode_macro": mode_macro,
         "active_regime": active_regime,
         "regime_idx": regime_idx,
@@ -291,6 +315,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
         "best_dest_tile": best_dest_tile,
         "dest_x": dest_x,
         "dest_y": dest_y,
+        "max_depth": max_depth,
         "gap": round(float(gap), 3),
         "scores": [round(float(x), 3) for x in combined],
         "cand_q": [round(float(x), 3) for x in cand_q],

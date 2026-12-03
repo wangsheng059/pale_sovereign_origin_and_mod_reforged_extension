@@ -260,14 +260,27 @@ fn ismcts_select_action(
         rng_seed,
         mode_macro,
     );
+    let dest_t = res.best_cand.dest_tile;
+    let (dest_x, dest_y) = if dest_t >= 0 && (dest_t as usize) < state.map.n_tiles {
+        (state.map.pos_x[dest_t as usize], state.map.pos_y[dest_t as usize])
+    } else {
+        (-1i16, -1i16)
+    };
+    let cands_meta: Vec<(u8, i16, i16)> = res.cands.iter().map(|c| (c.kind, c.target_uid, c.dest_tile)).collect();
     let out = json!({
         "best_idx": res.best_idx,
         "best_kind": res.best_cand.kind,
         "best_target_uid": res.best_cand.target_uid,
-        "best_dest_tile": res.best_cand.dest_tile,
+        "best_dest_tile": dest_t,
+        "best_dest_x": dest_x,
+        "best_dest_y": dest_y,
+        "cand_meta": cands_meta,
         "cand_q": res.cand_q,
+        "cand_diff": res.cand_diff,
+        "cand_lcb": res.cand_lcb,
         "cand_visits": res.cand_visits,
         "total_sims": res.total_sims,
+        "max_depth": res.max_depth_reached,
         "elapsed_ms": res.elapsed_ms
     });
     Ok(out.to_string())

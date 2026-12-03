@@ -194,10 +194,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         return 1675.0;
                     }
                 }
-                else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "rotation"))
+                else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push"
+                    || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "arrow_knee"
+                    || ck == "rotation" || ck == "cover_ally"
+                    || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
                     local tgtActor = null;
-                    local searchList = (ck == "rotation") ? info.Brothers : info.Enemies;
+                    local isAllyCmd = (ck == "rotation" || ck == "cover_ally" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
+                    local searchList = isAllyCmd ? info.Brothers : info.Enemies;
                     foreach (candA in searchList)
                     {
                         if (candA != null && !::MSU.isNull(candA) && candA.isAlive() && candA.getID() == cmd.TargetExtID)
@@ -217,9 +221,22 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             useSk = sks.getSkillByID("actives.strike_down");
                             if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.knock_out");
                         }
+                        else if (ck == "push")
+                        {
+                            useSk = sks.getSkillByID("actives.knock_back");
+                            if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.repel");
+                            if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.rf_shield_bash");
+                        }
                         else if (ck == "decapitate") useSk = sks.getSkillByID("actives.decapitate");
                         else if (ck == "aimed_shot") useSk = sks.getSkillByID("actives.aimed_shot");
+                        else if (ck == "arrow_knee") useSk = sks.getSkillByID("actives.rf_arrow_to_the_knee");
                         else if (ck == "rotation") useSk = sks.getSkillByID("actives.rotation");
+                        else if (ck == "cover_ally") useSk = sks.getSkillByID("actives.rf_cover_ally");
+                        else if (ck == "mentor_curse") useSk = sks.getSkillByID("actives.bgp_necro_curse_of_ages");
+                        else if (ck == "mentor_weaken") useSk = sks.getSkillByID("actives.pale_weaken");
+                        else if (ck == "mentor_infuse") useSk = sks.getSkillByID("actives.bgp_necro_infusion");
+                        else if (ck == "mentor_possess") useSk = sks.getSkillByID("actives.possess_undead");
+                        else if (ck == "mentor_reforge") useSk = sks.getSkillByID("actives.bgp_necro_flesh_reforge");
                         else if (ck == "attack_alt") useSk = F.primaryRolloutSkill(_entity);
                         if (useSk != null && !useSk.isHidden() && useSk.isUsable() && useSk.isAffordable() && useSk.isUsableOn(tTile, myTile))
                         {
@@ -228,6 +245,53 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             this.m.Skill = useSk;
                             this.m.TargetTile = tTile;
                             return 1680.0;
+                        }
+                    }
+                }
+                else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "move_cover" || ck == "move_flank"
+                    || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce"))
+                {
+                    local destTile = null;
+                    try {
+                        local msz = ::Tactical.getMapSize();
+                        if (cmd.DestX < msz.X && cmd.DestY < msz.Y)
+                            destTile = ::Tactical.getTileSquare(cmd.DestX, cmd.DestY);
+                    } catch (eDT) {}
+                    if (destTile != null && destTile.IsDiscovered)
+                    {
+                        if (ck == "move_cover" || ck == "move_flank")
+                        {
+                            if (!inZoC && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID)
+                            {
+                                ++F.Perf.PlanBAtomicOverrides;
+                                this.m.Mode = "planb_cover_pull";
+                                this.m.TargetTile = destTile;
+                                return 1240.0;
+                            }
+                        }
+                        else
+                        {
+                            local tileSk = null;
+                            if (ck == "footwork") tileSk = sks.getSkillByID("actives.footwork");
+                            else if (ck == "mentor_ce") tileSk = sks.getSkillByID("actives.bgp_corpse_explosion");
+                            else if (ck == "mentor_raise")
+                            {
+                                tileSk = sks.getSkillByID("actives.bgp_necro_raise");
+                                if (tileSk == null || !tileSk.isUsable()) tileSk = sks.getSkillByID("actives.raise_undead");
+                            }
+                            else if (ck == "mentor_summon")
+                            {
+                                tileSk = sks.getSkillByID("actives.pale_summon_skeleton");
+                                if (tileSk == null || !tileSk.isUsable()) tileSk = sks.getSkillByID("actives.pale_summon_zombie");
+                            }
+                            if (tileSk != null && !tileSk.isHidden() && tileSk.isUsable() && tileSk.isAffordable() && tileSk.isUsableOn(destTile, myTile))
+                            {
+                                ++F.Perf.PlanBAtomicOverrides;
+                                this.m.Mode = "planb_skill_target";
+                                this.m.Skill = tileSk;
+                                this.m.TargetTile = destTile;
+                                return 1680.0;
+                            }
                         }
                     }
                 }
