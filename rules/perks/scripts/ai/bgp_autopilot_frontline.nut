@@ -23,6 +23,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         CasterReposRound = -1,
         PolearmMovedRound = -1,
         SafeApproachRound = -1,
+        PlanBPullRound = -1,
         HybridSwapRound = -1,
         HybridSwapCount = 0
     },
@@ -149,6 +150,375 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local isCaster = F.isCasterRole(_entity);
         local canWait = F.canMeaningfullyWait(_entity);
         local tacticalWait = canWait ? F.evaluateTacticalWait(_entity, info, agent) : null;
+
+        // 0-PlanB. Gen 77 Live Plan B Coprocessor Executor (ZERO overhead when server offline or R0_gen75_default!).
+        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout"))
+        {
+            local pbState = F.battleState();
+            // (A) One-shot Atomic Action Override from `/plan_b_decide` (strictly verifies Reforged 0.9.3 legality!)
+            if (pbState.PlanBAtomicCmd != null
+                && pbState.PlanBAtomicCmd.ActorID == _entity.getID()
+                && pbState.PlanBAtomicCmd.Round == ::Time.getRound())
+            {
+                local cmd = pbState.PlanBAtomicCmd;
+                pbState.PlanBAtomicCmd = null;
+                local ck = cmd.Kind;
+                local sks = _entity.getSkills();
+                if (ck == "wait" && canWait && !inZoC)
+                {
+                    ++F.Perf.PlanBAtomicOverrides;
+                    this.m.Mode = "wait";
+                    return 595.0;
+                }
+                else if (ck == "recover" && this.m.MovedTileID == -1 && _entity.getActionPoints() >= _entity.getActionPointsMax())
+                {
+                    local rSk = sks.getSkillByID("actives.recover");
+                    if (rSk != null && !rSk.isHidden() && rSk.isUsable() && rSk.isAffordable())
+                    {
+                        ++F.Perf.PlanBAtomicOverrides;
+                        this.m.Mode = "planb_recover";
+                        this.m.Skill = rSk;
+                        return 1680.0;
+                    }
+                }
+                else if (ck == "indomitable" || ck == "adrenaline" || ck == "shieldwall" || ck == "take_aim")
+                {
+                    local sidSelf = ck == "take_aim" ? "actives.rf_take_aim" : ("actives." + ck);
+                    local effSelf = ck == "take_aim" ? "effects.rf_take_aim" : ("effects." + ck);
+                    local sSelf = sks.getSkillByID(sidSelf);
+                    if (sSelf != null && !sSelf.isHidden() && sSelf.isUsable() && sSelf.isAffordable() && !sks.hasSkill(effSelf))
+                    {
+                        ++F.Perf.PlanBAtomicOverrides;
+                        this.m.Mode = (ck == "adrenaline") ? "planb_recover" : ck;
+                        this.m.Skill = sSelf;
+                        return 1675.0;
+                    }
+                }
+                else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "rotation"))
+                {
+                    local tgtActor = null;
+                    local searchList = (ck == "rotation") ? info.Brothers : info.Enemies;
+                    foreach (candA in searchList)
+                    {
+                        if (candA != null && !::MSU.isNull(candA) && candA.isAlive() && candA.getID() == cmd.TargetExtID)
+                        {
+                            tgtActor = candA;
+                            break;
+                        }
+                    }
+                    if (tgtActor != null && tgtActor.isPlacedOnMap())
+                    {
+                        local tTile = tgtActor.getTile();
+                        local useSk = null;
+                        if (ck == "throw_net") useSk = sks.getSkillByID("actives.throw_net");
+                        else if (ck == "disarm") useSk = sks.getSkillByID("actives.disarm");
+                        else if (ck == "stun")
+                        {
+                            useSk = sks.getSkillByID("actives.strike_down");
+                            if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.knock_out");
+                        }
+                        else if (ck == "decapitate") useSk = sks.getSkillByID("actives.decapitate");
+                        else if (ck == "aimed_shot") useSk = sks.getSkillByID("actives.aimed_shot");
+                        else if (ck == "rotation") useSk = sks.getSkillByID("actives.rotation");
+                        else if (ck == "attack_alt") useSk = F.primaryRolloutSkill(_entity);
+                        if (useSk != null && !useSk.isHidden() && useSk.isUsable() && useSk.isAffordable() && useSk.isUsableOn(tTile, myTile))
+                        {
+                            ++F.Perf.PlanBAtomicOverrides;
+                            this.m.Mode = (ck == "rotation") ? "rotate_rescue" : "planb_skill_target";
+                            this.m.Skill = useSk;
+                            this.m.TargetTile = tTile;
+                            return 1680.0;
+                        }
+                    }
+                }
+            }
+
+            // (B) Coordinated Macro Team Regime Overlay (`R1_cover_screen` / `R2_aggressive_hvt` / `R3_counter_control`)
+            local pbReg = pbState.PlanBActiveRegime;
+            if (pbReg != "R0_gen75_default")
+            {
+                local sksR = _entity.getSkills();
+                // Shared across R1/R2/R3: (1) Legal TurnStart/Wait->Recover at fatigue >= 62% (non-Mentor)
+                if (!isCaster && this.m.MovedTileID == -1 && _entity.getActionPoints() >= _entity.getActionPointsMax()
+                    && (!inZoC || _entity.getActionPoints() >= 9)
+                    && _entity.getFatigue().tofloat() >= _entity.getFatigueMax().tofloat() * 0.62)
+                {
+                    local recR = sksR.getSkillByID("actives.recover");
+                    if (recR != null && !recR.isHidden() && recR.isUsable() && recR.isAffordable())
+                    {
+                        this.m.Mode = "planb_recover";
+                        this.m.Skill = recR;
+                        return 930.0;
+                    }
+                }
+                // Shared across R1/R2/R3: (2) Crisis Rotation rescue of <48% HP ally or <75% Mentor
+                if (!inZoC && !isRanged && !isCaster && _entity.getHitpointsPct() >= 0.72 && !_entity.getCurrentProperties().IsRooted)
+                {
+                    local rotR = sksR.getSkillByID("actives.rotation");
+                    if (rotR != null && !rotR.isHidden() && rotR.isUsable() && rotR.isAffordable())
+                    {
+                        for (local dr = 0; dr < 6; ++dr)
+                        {
+                            if (!myTile.hasNextTile(dr)) continue;
+                            local ntr = myTile.getNextTile(dr);
+                            if (!ntr.IsOccupiedByActor || !rotR.isUsableOn(ntr)) continue;
+                            local alr = ntr.getEntity();
+                            if (alr != null && !::MSU.isNull(alr) && alr.isAlive() && alr.getFaction() == ::Const.Faction.Player
+                                && ntr.getZoneOfControlCountOtherThan(alr.getAlliedFactions()) >= 1
+                                && (alr.getHitpointsPct() < 0.48 || (F.isCasterRole(alr) && alr.getHitpointsPct() < 0.75)))
+                            {
+                                this.m.Mode = "rotate_rescue";
+                                this.m.Skill = rotR;
+                                this.m.TargetTile = ntr;
+                                return 1280.0;
+                            }
+                        }
+                    }
+                }
+
+                // R1_cover_screen: coordinated R1-R2 anti-ranged pull-back & shield screen
+                if (pbReg == "R1_cover_screen" && ::Time.getRound() <= 2)
+                {
+                    local eRanged = [];
+                    foreach (ef in info.Enemies)
+                    {
+                        if (ef.getMoraleState() != ::Const.MoraleState.Fleeing && ef.isArmedWithRangedWeapon())
+                            eRanged.push(ef);
+                    }
+                    if (eRanged.len() >= 2 && !inZoC && !_entity.getCurrentProperties().IsRooted
+                        && this.m.BlockedRound != ::Time.getRound() && this.m.MovedTileID == -1
+                        && this.m.PlanBPullRound != ::Time.getRound())
+                    {
+                        local curMinR = 99;
+                        foreach (er in eRanged)
+                        {
+                            local drE = myTile.getDistanceTo(er.getTile());
+                            if (drE < curMinR) curMinR = drE;
+                        }
+                        if (::Time.getRound() == 1 && !isShield && !isCaster && curMinR <= 9)
+                        {
+                            local bestPull = null;
+                            local bestPullSc = -9999.0;
+                            local mapSzP = ::Tactical.getMapSize();
+                            local mx = myTile.SquareCoords.X;
+                            local my = myTile.SquareCoords.Y;
+                            for (local dx = -3; dx <= 3; ++dx)
+                            {
+                                for (local dy = -3; dy <= 3; ++dy)
+                                {
+                                    local nx = mx + dx;
+                                    local ny = my + dy;
+                                    if (nx < 0 || nx >= mapSzP.X || ny < 0 || ny >= mapSzP.Y) continue;
+                                    local candT = ::Tactical.getTileSquare(nx, ny);
+                                    if (candT == null || !candT.IsEmpty || candT.ID == myTile.ID) continue;
+                                    local stepD = myTile.getDistanceTo(candT);
+                                    if (stepD < 2 || stepD > (isRanged ? 2 : 3)) continue;
+                                    if (candT.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0) continue;
+                                    if (this.hasNegativeTileEffect(candT, _entity)) continue;
+                                    local nr = 99;
+                                    foreach (er in eRanged)
+                                    {
+                                        local dce = candT.getDistanceTo(er.getTile());
+                                        if (dce < nr) nr = dce;
+                                    }
+                                    if (nr < curMinR + 2) continue;
+                                    local hasCov = false;
+                                    for (local dc = 0; dc < 6; ++dc)
+                                    {
+                                        if (!candT.hasNextTile(dc)) continue;
+                                        local ntC = candT.getNextTile(dc);
+                                        if (ntC.IsOccupiedByActor && ntC.getEntity().isAlliedWith(_entity) && ntC.getEntity().getID() != _entity.getID())
+                                        {
+                                            foreach (er in eRanged)
+                                            {
+                                                if (ntC.getDistanceTo(er.getTile()) < nr) { hasCov = true; break; }
+                                            }
+                                            if (hasCov) break;
+                                        }
+                                    }
+                                    local scP = (nr - curMinR) * 20.0 + (hasCov ? 32.0 : 0.0) + (nr >= 10 ? 18.0 : 0.0) + candT.Level * 6.0 - stepD * 2.0;
+                                    if (scP > bestPullSc) { bestPullSc = scP; bestPull = candT; }
+                                }
+                            }
+                            if (bestPull != null)
+                            {
+                                this.m.Mode = "planb_cover_pull";
+                                this.m.TargetTile = bestPull;
+                                return 890.0;
+                            }
+                        }
+                        else if (isShield && !sksR.hasSkill("effects.shieldwall") && curMinR <= 8)
+                        {
+                            local swR1 = sksR.getSkillByID("actives.shieldwall");
+                            if (swR1 != null && !swR1.isHidden() && swR1.isUsable() && swR1.isAffordable())
+                            {
+                                this.m.Mode = "shieldwall";
+                                this.m.Skill = swR1;
+                                return 905.0;
+                            }
+                        }
+                    }
+                }
+                // R2_aggressive_hvt: HVT sniper Take Aim / Aimed Shot & Necromancer Cleaver Decapitate
+                else if (pbReg == "R2_aggressive_hvt")
+                {
+                    local hvts = [];
+                    local hasNecroR2 = false;
+                    foreach (ef in info.Enemies)
+                    {
+                        if (ef.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        if (ef.ClassName == "necromancer" || ef.getSkills().hasSkill("actives.raise_undead")) hasNecroR2 = true;
+                        if (F.isPlanBHvtCasterOrSniper(ef) || ef.getSkills().hasSkill("racial.champion")) hvts.push(ef);
+                    }
+                    if (isRanged && !inZoC && hvts.len() > 0)
+                    {
+                        local taR2 = sksR.getSkillByID("actives.rf_take_aim");
+                        local sbR2 = sksR.getSkillByID("actives.shoot_bolt");
+                        if (taR2 != null && sbR2 != null && !sksR.hasSkill("effects.rf_take_aim")
+                            && !taR2.isHidden() && taR2.isUsable() && taR2.isAffordable()
+                            && !sbR2.isHidden() && sbR2.isUsable()
+                            && _entity.getActionPoints() >= taR2.getActionPointCost() + sbR2.getActionPointCost())
+                        {
+                            foreach (hf in hvts)
+                            {
+                                local ht = hf.getTile();
+                                local dh = myTile.getDistanceTo(ht);
+                                if (dh >= sbR2.getMinRange() && dh <= sbR2.getMaxRange() + ::Math.max(0, myTile.Level - ht.Level) && sbR2.isUsableOn(ht, myTile))
+                                {
+                                    this.m.Mode = "take_aim";
+                                    this.m.Skill = taR2;
+                                    return 920.0;
+                                }
+                            }
+                        }
+                        local aimR2 = sksR.getSkillByID("actives.aimed_shot");
+                        local priR2 = F.primaryRolloutSkill(_entity);
+                        local useR2 = (aimR2 != null && !aimR2.isHidden() && aimR2.isUsable() && aimR2.isAffordable()) ? aimR2 : priR2;
+                        if (useR2 != null && useR2.isRanged() && !useR2.isHidden() && useR2.isUsable() && useR2.isAffordable())
+                        {
+                            local bestHT = null;
+                            local bestHSc = -1.0;
+                            foreach (hf in hvts)
+                            {
+                                local ht = hf.getTile();
+                                local dh = myTile.getDistanceTo(ht);
+                                if (dh < useR2.getMinRange() || dh > useR2.getMaxRange() + ::Math.max(0, myTile.Level - ht.Level)) continue;
+                                if (!useR2.isUsableOn(ht, myTile)) continue;
+                                local hSc = (F.isPlanBHvtCasterOrSniper(hf) ? 100.0 : 60.0) + (1.0 - hf.getHitpointsPct()) * 30.0;
+                                if (hSc > bestHSc) { bestHSc = hSc; bestHT = ht; }
+                            }
+                            if (bestHT != null)
+                            {
+                                this.m.Mode = "planb_skill_target";
+                                this.m.Skill = useR2;
+                                this.m.TargetTile = bestHT;
+                                return 915.0;
+                            }
+                        }
+                    }
+                    if (hasNecroR2 && !isRanged && !isCaster)
+                    {
+                        local decR2 = sksR.getSkillByID("actives.decapitate");
+                        if (decR2 != null && !decR2.isHidden() && decR2.isUsable() && decR2.isAffordable())
+                        {
+                            local bestDecT = null;
+                            local bestDecSc = -1.0;
+                            foreach (ef in info.Enemies)
+                            {
+                                if (!ef.getFlags().has("undead") || ef.getFlags().has("skeleton") || ef.getHitpointsPct() > 0.72) continue;
+                                local ft = ef.getTile();
+                                if (myTile.getDistanceTo(ft) > decR2.getMaxRange() || !decR2.isUsableOn(ft, myTile)) continue;
+                                local dSc = (1.0 - ef.getHitpointsPct()) * 50.0 + (ef.ClassName == "rf_zombie_hero" ? 25.0 : 0.0);
+                                if (dSc > bestDecSc) { bestDecSc = dSc; bestDecT = ft; }
+                            }
+                            if (bestDecT != null)
+                            {
+                                this.m.Mode = "g76_decapitate";
+                                this.m.Skill = decR2;
+                                this.m.TargetTile = bestDecT;
+                                return 910.0;
+                            }
+                        }
+                    }
+                }
+                // R3_counter_control: proactive Net / Stun / Disarm on high-threat melee + R1-R2 heavy counter-charge Wait
+                else if (pbReg == "R3_counter_control")
+                {
+                    // (3a) Proactive Throw Net on unrooted high-threat non-ranged melee within dist 1..2
+                    local netR3 = sksR.getSkillByID("actives.throw_net");
+                    if (netR3 != null && !netR3.isHidden() && netR3.isUsable() && netR3.isAffordable())
+                    {
+                        local bestNT = null;
+                        foreach (ef in info.Enemies)
+                        {
+                            if (ef.getMoraleState() == ::Const.MoraleState.Fleeing || ef.isArmedWithRangedWeapon()) continue;
+                            if (ef.getCurrentProperties().IsRooted || ef.getCurrentProperties().IsImmuneToRoot || !F.isPlanBHighThreat(ef)) continue;
+                            local ft = ef.getTile();
+                            local dn = myTile.getDistanceTo(ft);
+                            if (dn >= 1 && dn <= 2 && netR3.isUsableOn(ft, myTile))
+                            {
+                                bestNT = ft;
+                                break;
+                            }
+                        }
+                        if (bestNT != null)
+                        {
+                            this.m.Mode = "throw_net";
+                            this.m.Skill = netR3;
+                            this.m.TargetTile = bestNT;
+                            return 1660.0;
+                        }
+                    }
+                    // (3b) Proactive Stun / Disarm on high-threat melee
+                    foreach (ctrlSid in ["actives.strike_down", "actives.knock_out", "actives.disarm"])
+                    {
+                        local cSk = sksR.getSkillByID(ctrlSid);
+                        if (cSk == null || cSk.isHidden() || !cSk.isUsable() || !cSk.isAffordable()) continue;
+                        local isDis = (ctrlSid == "actives.disarm");
+                        foreach (ef in info.Enemies)
+                        {
+                            if (ef.getMoraleState() == ::Const.MoraleState.Fleeing || ef.isArmedWithRangedWeapon() || !F.isPlanBHighThreat(ef)) continue;
+                            local ecp = ef.getCurrentProperties();
+                            if (ecp.IsStunned || ef.getSkills().hasSkill("effects.indomitable") || ef.getSkills().hasSkill("effects.disarmed")) continue;
+                            if (isDis ? ecp.IsImmuneToDisarm : ecp.IsImmuneToStun) continue;
+                            local ft = ef.getTile();
+                            local dc = myTile.getDistanceTo(ft);
+                            if (dc >= cSk.getMinRange() && dc <= cSk.getMaxRange() && cSk.isUsableOn(ft, myTile))
+                            {
+                                this.m.Mode = "planb_skill_target";
+                                this.m.Skill = cSk;
+                                this.m.TargetTile = ft;
+                                return 925.0;
+                            }
+                        }
+                    }
+                    // (3c) R1-R2 counter-charge Wait for unengaged heavy melee DPS (`is2H` or bodyArmMax >= 140 or Battle Forged) at dist 3..5
+                    if (::Time.getRound() <= 2 && !inZoC && canWait && !isRanged && !isShield && !isCaster
+                        && !sksR.hasSkill("perk.rf_decisive") && this.m.MovedTileID == -1)
+                    {
+                        local mhR3 = _entity.getMainhandItem();
+                        local isHeavy = (mhR3 != null && mhR3.isItemType(::Const.Items.ItemType.TwoHanded))
+                            || _entity.getArmorMax(::Const.BodyPart.Body) >= 140
+                            || sksR.hasSkill("perk.battle_forged");
+                        if (isHeavy)
+                        {
+                            local minD3 = 99;
+                            foreach (ef in info.Enemies)
+                            {
+                                if (ef.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                                local d3 = myTile.getDistanceTo(ef.getTile());
+                                if (d3 < minD3) minD3 = d3;
+                            }
+                            if (minD3 >= 3 && minD3 <= 5)
+                            {
+                                this.m.Mode = "wait";
+                                return 590.0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // 0a. Gen 43 + Gen 70 (P1v2) R1 Ranged-Bait Doctrine: when enemy ranged firepower outweighs/matches ours and enemies won't charge,
         // wait in Phase 1 (shieldbearers first step 1-2 safe tiles forward into VIP arrow-screen lanes then wait) so enemy shooters
@@ -1283,7 +1653,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "shieldwall" || this.m.Mode == "indomitable" || this.m.Mode == "spearwall" || this.m.Mode == "take_aim")
+        if (this.m.Mode == "shieldwall" || this.m.Mode == "indomitable" || this.m.Mode == "spearwall" || this.m.Mode == "take_aim" || this.m.Mode == "planb_recover")
         {
             local sw = this.m.Skill;
             this.m.Mode = null;
@@ -1301,7 +1671,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "throw_net" || this.m.Mode == "g76_decapitate")
+        if (this.m.Mode == "throw_net" || this.m.Mode == "g76_decapitate" || this.m.Mode == "planb_skill_target")
         {
             local net = this.m.Skill;
             local dest = this.m.TargetTile;
@@ -1543,7 +1913,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "ranged_bait_step" || this.m.Mode == "flat_retreat_kite" || this.m.Mode == "ranged_pre_step" || this.m.Mode == "reach2_pre_surround" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2" || this.m.Mode == "safe_approach")
+        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "ranged_bait_step" || this.m.Mode == "flat_retreat_kite" || this.m.Mode == "ranged_pre_step" || this.m.Mode == "reach2_pre_surround" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2" || this.m.Mode == "safe_approach" || this.m.Mode == "planb_cover_pull")
         {
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
@@ -1590,6 +1960,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.PolearmMovedRound = ::Time.getRound();
                 else if (this.m.Mode == "safe_approach")
                     this.m.SafeApproachRound = ::Time.getRound();
+                else if (this.m.Mode == "planb_cover_pull")
+                    this.m.PlanBPullRound = ::Time.getRound();
                 this.m.IsMoving = true;
                 return false;
             }

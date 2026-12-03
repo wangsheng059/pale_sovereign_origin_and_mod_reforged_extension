@@ -17,6 +17,357 @@ F.Rollout <- {
     SNHCands = []
 };
 
+F.PlanB <- {
+    NextReqID = 1,
+    InFlightKey = "",
+    InFlightReqID = 0,
+    InFlightStart = 0.0,
+    InFlightActorID = -1,
+    InFlightMacro = false,
+    DoneKeys = {},
+    DoneRound = -1
+};
+
+F.isPlanBHighThreat <- function( _u )
+{
+    if (_u == null || ::MSU.isNull(_u)) return false;
+    try {
+        if (_u.getSkills().hasSkill("racial.champion")) return true;
+        local cn = _u.ClassName;
+        if (cn == "necromancer" || cn == "rf_banshee" || cn == "ghost" || cn == "executioner"
+            || cn == "desert_devil" || cn == "desert_stalker" || cn == "nomad_leader"
+            || cn == "rf_zombie_hero" || cn == "rf_zombie_hero_bodyguard" || cn == "unhold"
+            || cn == "knight" || cn == "rf_knight_anointed" || cn == "orc_warlord"
+            || cn == "orc_berserker" || cn == "barbarian_champion" || cn == "skeleton_priest"
+            || cn == "goblin_shaman" || cn == "goblin_overseer" || cn == "swordmaster"
+            || cn == "hedge_knight" || cn == "assassin" || cn == "lindwurm")
+            return true;
+    } catch (e) {}
+    return false;
+};
+
+F.isPlanBHvtCasterOrSniper <- function( _u )
+{
+    if (_u == null || ::MSU.isNull(_u)) return false;
+    try {
+        local cn = _u.ClassName;
+        if (cn == "necromancer" || cn == "rf_banshee" || cn == "ghost" || cn == "skeleton_priest"
+            || cn == "goblin_shaman" || cn == "goblin_overseer" || cn == "desert_stalker" || cn == "master_archer")
+            return true;
+        local sk = _u.getSkills();
+        if (sk.hasSkill("actives.raise_undead") || sk.hasSkill("actives.horror")
+            || sk.hasSkill("actives.miasma") || sk.hasSkill("actives.insect_swarm")
+            || sk.hasSkill("actives.root"))
+            return true;
+    } catch (e) {}
+    return false;
+};
+
+// Strictly-public live battle state serializer (1:1 schema with `serialize_public_live_json` & `state.rs::from_live_json`).
+// Emits a single flat JSON string to avoid CoherentUI C++ nested-table marshaling crashes!
+// ZERO Fog-of-War leakage: skips hidden enemies and undiscovered tiles; strictly public counts only.
+F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
+{
+    local mapSz = ::Tactical.getMapSize();
+    local mapW = mapSz.X;
+    local mapH = mapSz.Y;
+    local curRound = ::Time.getRound();
+    local oathVal = 0;
+    local isNight = false;
+    try {
+        if (::Tactical.State != null && ::Tactical.State.m.StrategicProperties != null)
+            isNight = ::Tactical.State.m.StrategicProperties.IsNight;
+    } catch (eN) {}
+    if (!isNight)
+    {
+        try { if (_actor.getSkills().hasSkill("special.night")) isNight = true; } catch (eN2) {}
+    }
+
+    local actorParts = [];
+    local minX = mapW - 1;
+    local maxX = 0;
+    local minY = mapH - 1;
+    local maxY = 0;
+    local rootID = _actor.getID();
+    local rootUid = 0;
+
+    foreach (fi, fList in ::Tactical.Entities.getAllInstances())
+    {
+        foreach (u in fList)
+        {
+            if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap())
+                continue;
+            local ut = u.getTile();
+            if (ut == null) continue;
+            local isAlly = u.isAlliedWith(_actor);
+            // STRICT FoW GUARD: never serialize hidden enemies or tiles not visible to player!
+            if (!isAlly && (u.isHiddenToPlayer() || !ut.IsVisibleForPlayer))
+                continue;
+
+            local uSk = u.getSkills();
+            if (isAlly && oathVal < 2)
+            {
+                if (uSk.hasSkill("actives.bgp_corpse_explosion")) oathVal = 2;
+                else if (oathVal == 0 && uSk.hasSkill("actives.bgp_necro_raise")) oathVal = 1;
+            }
+
+            local idx = actorParts.len();
+            if (idx >= 48) break;
+            if (u.getID() == rootID) rootUid = idx;
+
+            local tx = ut.SquareCoords.X;
+            local ty = ut.SquareCoords.Y;
+            if (tx < minX) minX = tx;
+            if (tx > maxX) maxX = tx;
+            if (ty < minY) minY = ty;
+            if (ty > maxY) maxY = ty;
+
+            local mh = u.getMainhandItem();
+            local is2H = (mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded));
+            local isRng = u.isArmedWithRangedWeapon();
+            local priSk = this.primaryRolloutSkill(u);
+            local priAP = priSk != null ? ::Math.max(1, priSk.getActionPointCost()) : (is2H ? 6 : 4);
+            local priMaxR = priSk != null ? ::Math.max(1, priSk.getMaxRange()) : (isRng ? 6 : 1);
+            local cp = u.getCurrentProperties();
+            local dMin = 25, dMax = 45;
+            try {
+                dMin = cp.DamageRegularMin.tointeger();
+                dMax = cp.DamageRegularMax.tointeger();
+            } catch (eD) {}
+            if (dMax <= 1 && mh != null)
+            {
+                try { dMin = mh.getRegularDamage(); dMax = mh.getRegularDamageMax(); } catch (eD2) {}
+            }
+
+            local s = "{\"id\":" + u.getID()
+                + ",\"side\":" + (isAlly ? 0 : 1)
+                + ",\"x\":" + tx
+                + ",\"y\":" + ty
+                + ",\"hp\":" + u.getHitpoints().tointeger()
+                + ",\"hpMax\":" + u.getHitpointsMax().tointeger()
+                + ",\"bArm\":" + u.getArmor(::Const.BodyPart.Body).tointeger()
+                + ",\"bArmMax\":" + u.getArmorMax(::Const.BodyPart.Body).tointeger()
+                + ",\"hArm\":" + u.getArmor(::Const.BodyPart.Head).tointeger()
+                + ",\"hArmMax\":" + u.getArmorMax(::Const.BodyPart.Head).tointeger()
+                + ",\"fat\":" + u.getFatigue().tointeger()
+                + ",\"fatMax\":" + u.getFatigueMax().tointeger()
+                + ",\"ap\":" + u.getActionPoints().tointeger()
+                + ",\"msk\":" + cp.getMeleeSkill().tointeger()
+                + ",\"rsk\":" + cp.getRangedSkill().tointeger()
+                + ",\"mdef\":" + cp.getMeleeDefense().tointeger()
+                + ",\"rdef\":" + cp.getRangedDefense().tointeger()
+                + ",\"init\":" + u.getInitiative().tointeger()
+                + ",\"dMin\":" + dMin
+                + ",\"dMax\":" + dMax
+                + ",\"mor\":" + u.getMoraleState().tointeger()
+                + ",\"pAp\":" + priAP
+                + ",\"pMaxR\":" + priMaxR;
+            local apM = u.getActionPointsMax().tointeger();
+            if (apM != 9) s += ",\"apMax\":" + apM;
+            if (u.isWaitActionSpent()) s += ",\"ws\":1";
+            if (is2H) s += ",\"is2H\":true";
+            if (isRng) s += ",\"isRng\":true";
+            if (::BGP.hasShield(u)) s += ",\"hasSh\":true";
+            if (u.getFlags().has("undead")) s += ",\"isUd\":true";
+            if (this.isCasterRole(u)) s += ",\"isChief\":true";
+            if (this.isPlanBHighThreat(u)) s += ",\"isHvt\":true";
+            if (uSk.hasSkill("actives.recover")) s += ",\"canRec\":true";
+            if (uSk.hasSkill("actives.indomitable")) s += ",\"canInd\":true";
+            if (uSk.hasSkill("actives.adrenaline")) s += ",\"canAdr\":true";
+            local hasNet = uSk.hasSkill("actives.throw_net");
+            local hasDis = uSk.hasSkill("actives.disarm");
+            if (!hasNet || !hasDis)
+            {
+                try {
+                    foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                    {
+                        if (bi == null) continue;
+                        local bid = bi.getID();
+                        if (!hasNet && (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")) hasNet = true;
+                        if (!hasDis && bid.find("whip") != null) hasDis = true;
+                    }
+                } catch (eBg) {}
+            }
+            if (hasNet) s += ",\"canNet\":true";
+            if (uSk.hasSkill("actives.knock_out") || uSk.hasSkill("actives.strike_down")) s += ",\"canStun\":true";
+            if (hasDis) s += ",\"canDis\":true";
+            if (uSk.hasSkill("perk.battle_forged")) s += ",\"hasBF\":true";
+            if (uSk.hasSkill("perk.nimble")) s += ",\"hasNim\":true";
+            if (uSk.hasSkill("perk.quick_hands") || uSk.hasSkill("perk.rf_hybridization")) s += ",\"hasQH\":true";
+            if (uSk.hasSkill("effects.net") || cp.IsRooted) s += ",\"isRoot\":true";
+            if (cp.IsStunned) s += ",\"isStun\":true";
+            if (uSk.hasSkill("effects.shieldwall")) s += ",\"isSW\":true";
+            s += "}";
+            actorParts.push(s);
+        }
+    }
+
+    if (actorParts.len() <= 1)
+        return null;
+
+    // Sparse non-flat / obstacle / bush tiles strictly inside discovered active combat bounding box (<= 120 tiles)
+    local tileParts = [];
+    local x0 = ::Math.max(0, minX - 2);
+    local x1 = ::Math.min(mapW - 1, maxX + 2);
+    local y0 = ::Math.max(0, minY - 2);
+    local y1 = ::Math.min(mapH - 1, maxY + 2);
+    for (local px = x0; px <= x1 && tileParts.len() < 120; ++px)
+    {
+        for (local py = y0; py <= y1 && tileParts.len() < 120; ++py)
+        {
+            local tl = ::Tactical.getTileSquare(px, py);
+            if (tl == null || !tl.IsDiscovered) continue;
+            local lvl = tl.Level;
+            local bad = tl.IsBadTerrain ? 1 : 0;
+            local blk = (!tl.IsEmpty && !tl.IsOccupiedByActor) ? 1 : 0;
+            local blos = (blk == 1 && lvl >= 1) ? 1 : 0;
+            local hide = tl.IsHidingEntity ? 1 : 0;
+            if (lvl != 0 || blk != 0 || blos != 0 || hide != 0)
+                tileParts.push("[" + px + "," + py + "," + lvl + "," + bad + "," + blk + "," + blos + "," + hide + "]");
+        }
+    }
+
+    local actorsJson = "";
+    foreach (i, p in actorParts) actorsJson += (i > 0 ? "," : "") + p;
+    local tilesJson = "";
+    foreach (i, p in tileParts) tilesJson += (i > 0 ? "," : "") + p;
+
+    local st = this.battleState();
+    local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
+    return "{\"req_id\":" + _reqID
+        + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
+        + ",\"fallback_regime\":" + st.PlanBRegimeIdx
+        + ",\"budget_ms\":" + (_modeMacro ? 140 : 110)
+        + ",\"n_beliefs\":6"
+        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "10.0")
+        + ",\"crn_seed\":" + seedVal
+        + ",\"w\":" + mapW
+        + ",\"h\":" + mapH
+        + ",\"round\":" + curRound
+        + ",\"night\":" + (isNight ? "true" : "false")
+        + ",\"oath\":" + oathVal
+        + ",\"rootId\":" + rootID
+        + ",\"rootUid\":" + rootUid
+        + ",\"tiles\":[" + tilesJson + "]"
+        + ",\"actors\":[" + actorsJson + "]}";
+};
+
+// Decide whether to trigger a live Plan B `/plan_b_decide` query for this actor/step.
+// Returns "macro", "atomic", or null (strictly public obs; zero FoW leakage!).
+F.shouldQueryPlanB <- function( _actor, _agent )
+{
+    if (!this.Rollout.ServerOnline) return null;
+    if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying() || !_actor.isPlacedOnMap()) return null;
+    if (_actor.getFaction() != ::Const.Faction.Player) return null;
+    if (_actor.getMoraleState() == ::Const.MoraleState.Fleeing || ::Tactical.State.isAutoRetreat()) return null;
+    if (_actor.getCurrentProperties().IsStunned || _actor.getActionPoints() < 2) return null;
+
+    local info = this.assessBattle(_actor, _agent);
+    local visActive = 0;
+    foreach (foe in info.Enemies)
+    {
+        if (foe.getMoraleState() != ::Const.MoraleState.Fleeing) ++visActive;
+    }
+    if (visActive < 2) return null;
+
+    local st = this.battleState();
+    local curRound = ::Time.getRound();
+    if (this.PlanB.DoneRound != curRound)
+    {
+        this.PlanB.DoneRound = curRound;
+        this.PlanB.DoneKeys = {};
+    }
+
+    // Tier 1: Macro Team Regime search on R1, R2 (when R1 had fog), R3, R4, R6
+    if (!(curRound in st.PlanBMacroRounds))
+    {
+        if (curRound == 1)
+        {
+            st.PlanBR1HadUndisc = info.HasUndiscovered;
+            return "macro";
+        }
+        if ((curRound == 2 && st.PlanBR1HadUndisc) || curRound == 3 || curRound == 4 || curRound == 6)
+            return "macro";
+    }
+
+    // Tier 2: High-leverage Atomic Override query (non-Mentor, R1..10, at most once per (round, actor, waitSpent))
+    if (curRound <= 10 && !this.isCasterRole(_actor))
+    {
+        local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
+        if (!(segKey in st.PlanBAtomicDone))
+        {
+            local myT = _actor.getTile();
+            local myZoc = myT != null ? myT.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
+            local fatPct = _actor.getFatigue().tofloat() / ::Math.maxf(1.0, _actor.getFatigueMax().tofloat());
+            local hpPct = _actor.getHitpointsPct();
+            local sks = _actor.getSkills();
+            local highLev = false;
+            if (myZoc >= 1 && hpPct < 0.52) highLev = true;
+            else if (fatPct >= 0.58 && _actor.getActionPoints() >= _actor.getActionPointsMax() && sks.hasSkill("actives.recover")) highLev = true;
+            else if (myZoc >= 1 && (sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down") || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm")))
+            {
+                foreach (foe in info.Enemies)
+                {
+                    if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && this.isPlanBHighThreat(foe) && myT.getDistanceTo(foe.getTile()) <= 3)
+                    {
+                        highLev = true;
+                        break;
+                    }
+                }
+            }
+            if (highLev)
+                return "atomic";
+        }
+    }
+    return null;
+};
+
+F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
+{
+    try {
+        local ts = ::Tactical.State.m.TacticalScreen;
+        if (ts == null || ts.m.JSHandle == null) return false;
+        local reqID = ++this.PlanB.NextReqID;
+        local jsonStr = this.serializePublicLiveJsonStr(_actor, _agent, _modeMacro, reqID);
+        if (jsonStr == null || jsonStr.len() < 16) return false;
+        local st = this.battleState();
+        local curRound = ::Time.getRound();
+        if (_modeMacro)
+        {
+            st.PlanBMacroRounds[curRound] <- true;
+        }
+        else
+        {
+            local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
+            st.PlanBAtomicDone[segKey] <- true;
+        }
+        this.PlanB.InFlightKey = _stepKey;
+        this.PlanB.InFlightReqID = reqID;
+        this.PlanB.InFlightStart = ::Time.getExactTime();
+        this.PlanB.InFlightActorID = _actor.getID();
+        this.PlanB.InFlightMacro = _modeMacro;
+        ++this.Perf.PlanBCalls;
+        // Dispatch via TimeUnit.Real (1 ms) outside onProcessAI/agent.think so CoherentUIGT never
+        // re-enters JS synchronously on the AI evaluation stack (prevents native CoherentGT AV).
+        local dispatchTag = { reqId = reqID, raw = jsonStr };
+        ::Time.scheduleEvent(::TimeUnit.Real, 1, function( _tag ) {
+            try {
+                if (::BGP.Autopilot.Frontline.PlanB.InFlightReqID != _tag.reqId) return;
+                if (::Tactical.State == null || ::MSU.isNull(::Tactical.State)) return;
+                local tscr = ::Tactical.State.m.TacticalScreen;
+                if (tscr == null || tscr.m.JSHandle == null) return;
+                tscr.m.JSHandle.asyncCall("bgpPlanBRequest", _tag);
+            } catch (eD) {
+                ::BGP.Autopilot.Frontline.PlanB.InFlightKey = "";
+            }
+        }, dispatchTag);
+        return true;
+    } catch (e) {
+        this.PlanB.InFlightKey = "";
+        return false;
+    }
+};
+
 F.primaryRolloutSkill <- function( _u )
 {
     local best = null;
@@ -448,100 +799,9 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
 
 F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
 {
-    if (!this.Rollout.ServerOnline || _cands.len() < 2)
-        return;
-    try {
-        local ts = ::Tactical.State.m.TacticalScreen;
-        if (ts == null || ts.m.JSHandle == null) return;
-        local units = [];
-        local myT = _actor.getTile();
-        foreach (fi, fList in ::Tactical.Entities.getAllInstances())
-        {
-            foreach (u in fList)
-            {
-                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap()) continue;
-                local ut = u.getTile();
-                if (ut == null || myT.getDistanceTo(ut) > 10) continue;
-                if (!u.isAlliedWith(_actor) && (u.isHiddenToPlayer() || !ut.IsVisibleForPlayer)) continue;
-                local mh = u.getMainhandItem();
-                local uSk = u.getSkills();
-                local pList = [];
-                if (uSk.hasSkill("perk.duelist")) pList.push("perk.duelist");
-                if (uSk.hasSkill("perk.overwhelm")) pList.push("perk.overwhelm");
-                if (uSk.hasSkill("perk.dodge")) pList.push("perk.dodge");
-                local eList = [];
-                if (uSk.hasSkill("effects.net")) eList.push("effects.net");
-                if (uSk.hasSkill("effects.distracted")) eList.push("effects.distracted");
-                if (uSk.hasSkill("effects.shieldwall")) eList.push("effects.shieldwall");
-                local fListOut = [];
-                if (u.getFlags().has("undead")) fListOut.push("undead");
-                if (this.isCasterRole(u)) fListOut.push("isChief");
-                units.push({
-                    id = u.getID(),
-                    uid = u.getID(),
-                    side = u.isAlliedWith(_actor) ? 0 : 1,
-                    cls = u.ClassName,
-                    x = ut.SquareCoords.X,
-                    y = ut.SquareCoords.Y,
-                    level = ut.Level,
-                    hp = u.getHitpoints(),
-                    hp_max = u.getHitpointsMax(),
-                    body_arm = u.getArmor(::Const.BodyPart.Body),
-                    bArmMax = u.getArmorMax(::Const.BodyPart.Body),
-                    head_arm = u.getArmor(::Const.BodyPart.Head),
-                    hArmMax = u.getArmorMax(::Const.BodyPart.Head),
-                    fat = u.getFatigue(),
-                    fat_max = u.getFatigueMax(),
-                    ap = u.getActionPoints(),
-                    ap_max = u.getActionPointsMax(),
-                    mor = u.getMoraleState(),
-                    msk = u.getCurrentProperties().getMeleeSkill(),
-                    mdef = u.getCurrentProperties().getMeleeDefense(),
-                    rsk = u.getCurrentProperties().getRangedSkill(),
-                    rdef = u.getCurrentProperties().getRangedDefense(),
-                    init = u.getInitiative(),
-                    is_2h = mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded),
-                    is_ranged = u.isArmedWithRangedWeapon(),
-                    has_shield = ::BGP.hasShield(u),
-                    hasBF = uSk.hasSkill("perk.battle_forged"),
-                    hasNim = uSk.hasSkill("perk.nimble"),
-                    hasQH = uSk.hasSkill("perk.quick_hands"),
-                    canRec = uSk.hasSkill("actives.recover"),
-                    canInd = uSk.hasSkill("actives.indomitable"),
-                    canAdr = uSk.hasSkill("actives.adrenaline"),
-                    canNet = uSk.hasSkill("actives.throw_net"),
-                    canStun = uSk.hasSkill("actives.knock_out") || uSk.hasSkill("actives.strike_down"),
-                    canDis = uSk.hasSkill("actives.disarm"),
-                    isRoot = uSk.hasSkill("effects.net") || u.getCurrentProperties().IsRooted,
-                    isStun = u.getCurrentProperties().IsStunned,
-                    isSW = uSk.hasSkill("effects.shieldwall"),
-                    perks = pList,
-                    effects = eList,
-                    flags = fListOut
-                });
-            }
-        }
-        local actions = [];
-        local sid = _skill != null ? _skill.getID() : "actives.slash";
-        foreach (c in _cands)
-        {
-            local dTile = ("Swings" in c && "Tile" in c && c.Tile != null) ? c.Tile : myT;
-            actions.push({
-                kind = dTile.ID != myT.ID ? "move_atk" : "skill",
-                skill_id = ("Skill" in c && c.Skill != null) ? c.Skill.getID() : sid,
-                target_id = c.Target.getID(),
-                target_uid = c.Target.getID(),
-                dest_x = dTile.SquareCoords.X,
-                dest_y = dTile.SquareCoords.Y
-            });
-        }
-        ts.m.JSHandle.asyncCall("bgpRolloutRequest", {
-            round = ::Time.getRound(),
-            actor_id = _actor.getID(),
-            units = units,
-            candidates = actions
-        });
-    } catch (e) {}
+    // Superseded in Gen 77 by `requestPlanBDecide` (flat JSON string -> `/plan_b_decide`).
+    // Legacy nested Squirrel-table `asyncCall` disabled to prevent CoherentUI C++ marshaling crashes.
+    return;
 };
 
 // Top-3 melee & throwing/sling target rollout refinement in `ai_attack_default` (Plan A + optional Plan B Coprocessor).
@@ -695,8 +955,69 @@ if (::Hooks.hasMod("mod_reforged"))
     });
 }
 
-// Plan B CoherentUI <-> Squirrel bridge on `TacticalScreen` (pure new `<-` slots -> zero ancestor hook risk!).
+// Gen 77 Plan B non-blocking frame-yield gate on `scripts/ai/tactical/agent.think`.
+// When Plan B coprocessor is offline (`!F.Rollout.ServerOnline`), exits in 1 boolean check (0.000 ms overhead!).
+// When online, fires `/plan_b_decide` via CoherentUI and yields render frames until delivery (hard <= 285ms timeout).
+::BGP.HooksMod.hook("scripts/ai/tactical/agent", function(q) {
+    q.think = @(__original) function( _evaluateOnly = false ) {
+        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline") && ::Autopilot.conf("bgpMicroRollout"))
+        {
+            local actor = this.getActor();
+            if (actor != null && !::MSU.isNull(actor) && actor.isAlive() && actor.isPlacedOnMap()
+                && ::Autopilot.isUnderAIControl(actor)
+                && this.m.ActiveBehavior == null
+                && (!this.m.IsEvaluating || this.m.NextBehaviorToEvaluate <= -2)
+                && !::Tactical.TurnSequenceBar.m.IsLocked && !::Tactical.getNavigator().IsTravelling)
+            {
+                local myT = actor.getTile();
+                if (myT != null)
+                {
+                    local stepKey = ::Time.getRound() + ":" + actor.getID() + ":" + actor.getActionPoints() + ":" + myT.ID + ":" + (actor.isWaitActionSpent() ? 1 : 0);
+                    if (F.PlanB.InFlightKey == stepKey)
+                    {
+                        local waitMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
+                        if (waitMs < 265.0)
+                            return;
+                        // Safety timeout fallback to Plan A (guarantees <= 300ms cap & zero deadlock)
+                        F.PlanB.InFlightKey = "";
+                        F.PlanB.DoneKeys[stepKey] <- true;
+                        ++F.Perf.PlanBTimeouts;
+                        if (F.Perf.PlanBSamplesMs.len() < 1024)
+                            F.Perf.PlanBSamplesMs.push(waitMs);
+                        if (waitMs > F.Perf.PlanBMaxMs)
+                            F.Perf.PlanBMaxMs = waitMs;
+                    }
+                    else
+                    {
+                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 265.0 || F.PlanB.InFlightActorID != actor.getID()))
+                            F.PlanB.InFlightKey = "";
+                        if (F.PlanB.InFlightKey == "" && !(stepKey in F.PlanB.DoneKeys))
+                        {
+                            local qKind = F.shouldQueryPlanB(actor, this);
+                            if (qKind != null)
+                            {
+                                if (F.requestPlanBDecide(actor, this, qKind == "macro", stepKey))
+                                    return;
+                                F.PlanB.DoneKeys[stepKey] <- true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return __original(_evaluateOnly);
+    };
+});
+
+// Plan B CoherentUI <-> Squirrel bridge on `TacticalScreen` (pure new `<-` slots + probe on show!).
 ::BGP.HooksMod.hook("scripts/ui/screens/tactical/tactical_screen", function(q) {
+    q.show = @(__original) function() {
+        __original();
+        try {
+            if (this.m.JSHandle != null)
+                this.m.JSHandle.asyncCall("bgpRolloutProbe", null);
+        } catch (eP) {}
+    };
     q.bgpRolloutSetStatus <- function( _data ) {
         try {
             F.Rollout.ServerOnline = (_data != null && ("online" in _data) && _data.online == true);
@@ -707,5 +1028,62 @@ if (::Hooks.hasMod("mod_reforged"))
             if (_data != null && ("ok" in _data) && _data.ok)
                 F.Rollout.CachedDeliver = _data;
         } catch (e) {}
+    };
+    q.bgpPlanBDeliver <- function( _data ) {
+        try {
+            if (_data == null) return;
+            local reqId = ("req_id" in _data) ? _data.req_id : -1;
+            local rttMs = 0.0;
+            if (reqId == F.PlanB.InFlightReqID && F.PlanB.InFlightKey != "")
+            {
+                rttMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
+                if (rttMs < 0.0) rttMs = 0.0;
+                F.PlanB.DoneKeys[F.PlanB.InFlightKey] <- true;
+                F.PlanB.InFlightKey = "";
+                if (F.Perf.PlanBSamplesMs.len() < 1024)
+                    F.Perf.PlanBSamplesMs.push(rttMs);
+                if (rttMs > F.Perf.PlanBMaxMs)
+                    F.Perf.PlanBMaxMs = rttMs;
+            }
+            if (!("ok" in _data) || !_data.ok)
+            {
+                if (("timeout" in _data) && _data.timeout)
+                    ++F.Perf.PlanBTimeouts;
+                return;
+            }
+            ++F.Perf.PlanBHits;
+            local st = F.battleState();
+            local isMac = ("mode_macro" in _data) && _data.mode_macro == true;
+            if (isMac)
+            {
+                if (("active_regime" in _data) && ("regime_idx" in _data))
+                {
+                    local newRg = _data.active_regime;
+                    local newIdx = _data.regime_idx.tointeger();
+                    if (newIdx != st.PlanBRegimeIdx)
+                        ++F.Perf.PlanBRegimeSwitches;
+                    st.PlanBActiveRegime = newRg;
+                    st.PlanBRegimeIdx = newIdx;
+                }
+            }
+            else if (("override_active" in _data) && _data.override_active == true && ("action_kind" in _data))
+            {
+                local actKind = _data.action_kind;
+                if (actKind != "base")
+                {
+                    st.PlanBAtomicCmd = {
+                        ActorID = ("actor_id" in _data) ? _data.actor_id.tointeger() : F.PlanB.InFlightActorID,
+                        Round = ("round" in _data) ? _data.round.tointeger() : ::Time.getRound(),
+                        Kind = actKind,
+                        TargetExtID = ("target_ext_id" in _data) ? _data.target_ext_id.tointeger() : -1,
+                        DestX = ("dest_x" in _data) ? _data.dest_x.tointeger() : -1,
+                        DestY = ("dest_y" in _data) ? _data.dest_y.tointeger() : -1,
+                        Gap = ("gap" in _data) ? _data.gap.tofloat() : 0.0
+                    };
+                }
+            }
+        } catch (e) {
+            F.PlanB.InFlightKey = "";
+        }
     };
 });

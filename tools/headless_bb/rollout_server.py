@@ -53,10 +53,61 @@ def get_ranker_inference() -> Any:
     return None if _RANKER_SINGLETON is False else _RANKER_SINGLETON
 
 
-def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int]:
+ALL_REGIMES = (
+    "R0_gen75_default",
+    "R1_cover_screen",
+    "R2_aggressive_hvt",
+    "R3_counter_control",
+)
+
+ATOMIC_KIND_NAMES = {
+    0: "base",
+    1: "wait",
+    2: "recover",
+    3: "indomitable",
+    4: "adrenaline",
+    5: "shieldwall",
+    6: "throw_net",
+    7: "disarm",
+    8: "stun",
+    9: "push",
+    10: "attack_alt",
+    11: "decapitate",
+    12: "take_aim",
+    13: "aimed_shot",
+    14: "rotation",
+    15: "move_cover",
+    16: "move_adv",
+}
+
+
+def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[Dict[str, Any]], int, int]:
     """Convert either new compact live public JSON (`actors`) or legacy `units` payload into Rust live public JSON."""
     if "actors" in payload and isinstance(payload["actors"], list):
-        return json.dumps(payload, separators=(",", ":")), int(payload.get("rootUid", 0))
+        actors_list = payload["actors"]
+        root_id = int(payload.get("rootId", payload.get("actor_id", -1)))
+        root_uid = int(payload.get("rootUid", -1))
+        if root_uid < 0 or root_uid >= len(actors_list):
+            root_uid = 0
+            for idx, a in enumerate(actors_list):
+                if int(a.get("id", -2)) == root_id:
+                    root_uid = idx
+                    break
+        w = int(payload.get("w", 32))
+        h = int(payload.get("h", 32))
+        live_obj = {
+            "w": w,
+            "h": h,
+            "round": int(payload.get("round", 1)),
+            "night": bool(payload.get("night", False)),
+            "oath": int(payload.get("oath", 0)),
+            "rootId": root_id,
+            "tiles": payload.get("tiles", []),
+            "actors": actors_list,
+        }
+        if "corpses" in payload:
+            live_obj["corpses"] = payload["corpses"]
+        return json.dumps(live_obj, separators=(",", ":")), root_uid, actors_list, w, h
     cs = payload.get("compact_state", payload)
     units = cs.get("units", payload.get("units", []))
     actor_ext_id = int(payload.get("actor_id", cs.get("rootId", -1)))
@@ -118,32 +169,36 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int]:
             "isStun": bool(u.get("isStun", "effects.stunned" in effects)),
             "isSW": bool(u.get("isSW", "effects.shieldwall" in effects)),
         })
+    w = int(cs.get("w", 28))
+    h = int(cs.get("h", 24))
     live_obj = {
-        "w": int(cs.get("w", 28)),
-        "h": int(cs.get("h", 24)),
+        "w": w,
+        "h": h,
         "round": int(payload.get("round", cs.get("round", 1))),
         "night": bool(payload.get("night", cs.get("night", False))),
         "oath": int(cs.get("oath", 0)),
         "rootId": actor_ext_id,
-        "tiles": cs.get("tiles_sparse", []),
+        "tiles": cs.get("tiles_sparse", cs.get("tiles", [])),
         "actors": actors,
     }
-    return json.dumps(live_obj, separators=(",", ":")), root_uid
+    return json.dumps(live_obj, separators=(",", ":")), root_uid, actors, w, h
 
 
-def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 180) -> Dict[str, Any]:
-    """Gen 76 Plan B: RTX 4090 HexEntityRankerNet prior + Rust 24-core Belief-State IS-MCTS (<= 300ms hard cap)."""
+def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 140) -> Dict[str, Any]:
+    """Gen 77 Plan B: RTX 4090 HexEntityRankerNet prior/blend + Rust 24-core Belief-State IS-MCTS (<= 300ms hard cap)."""
     t0 = time.perf_counter()
     if _RS_ENGINE is None:
         return {"ok": False, "error": "headless_bb_rs_unavailable"}
-    budget_ms = max(15, min(250, int(payload.get("budget_ms", default_budget_ms))))
+    budget_ms = max(15, min(230, int(payload.get("budget_ms", default_budget_ms))))
     n_beliefs = max(2, min(8, int(payload.get("n_beliefs", 6))))
     mode_macro = bool(payload.get("mode_macro", False))
-    fallback_regime = int(payload.get("fallback_regime", 0))
-    rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 76001)))
+    fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
+    rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 76001))) & 0x7FFFFFFF
+    accept_margin = float(payload.get("accept_margin", 8.0 if mode_macro else 10.0))
 
-    live_json, root_uid = _compact_to_rust_live_json(payload)
+    live_json, root_uid, actors_list, map_w, map_h = _compact_to_rust_live_json(payload)
     nn_probs = None
+    nn_logits = None
     nn_val = 0.0
     nn_ms = 0.0
     ranker = get_ranker_inference()
@@ -151,10 +206,12 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
         try:
             nn_out = ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=mode_macro, compute_value=True)
             nn_probs = nn_out["probs"]
+            nn_logits = nn_out["logits"]
             nn_val = float(nn_out["value"])
             nn_ms = float(nn_out["infer_ms"])
         except Exception:
             nn_probs = None
+            nn_logits = None
 
     rem_budget = max(15, int(budget_ms - nn_ms))
     rs_res = json.loads(
@@ -162,15 +219,78 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
             live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro
         )
     )
+    cand_q = [float(x) for x in rs_res["cand_q"]]
+    best_idx = int(rs_res["best_idx"])
+    best_kind = int(rs_res["best_kind"])
+    best_target_uid = int(rs_res["best_target_uid"])
+    best_dest_tile = int(rs_res["best_dest_tile"])
+
+    # Calibrated blend matching PlanBRustGPUISMCTSPolicy 1:1
+    oath_v = int(payload.get("oath", payload.get("compact_state", {}).get("oath", 0)))
+    is_pale_co = (oath_v > 0) or any(
+        int(a.get("side", 1)) == 0 and bool(a.get("isChief", False)) for a in actors_list
+    )
+    mean_q = sum(cand_q) / float(max(1, len(cand_q)))
+    rs_scale = 0.28 if (mode_macro and is_pale_co) else (0.70 if mode_macro else 1.0)
+    nn_w = 52.0 if (mode_macro and is_pale_co) else (24.0 if mode_macro else 18.0)
+    combined = [(q - mean_q) * rs_scale for q in cand_q]
+    if nn_logits is not None and len(nn_logits) == len(combined):
+        mean_l = sum(nn_logits) / float(max(1, len(nn_logits)))
+        for i in range(len(combined)):
+            combined[i] += nn_w * (float(nn_logits[i]) - mean_l)
+
+    active_regime = ALL_REGIMES[fallback_regime]
+    regime_idx = fallback_regime
+    switched = False
+    override_active = False
+    gap = 0.0
+
+    if mode_macro and len(combined) == 4:
+        best_blend = max(range(4), key=lambda i: combined[i])
+        gap = combined[best_blend] - combined[fallback_regime]
+        best_idx = best_blend
+        if best_blend != fallback_regime and gap >= accept_margin:
+            regime_idx = best_blend
+            active_regime = ALL_REGIMES[regime_idx]
+            switched = True
+    elif not mode_macro and len(combined) >= 2:
+        # Candidate 0 is always baseline (kind=0); check whether Rust's chosen best_idx beats baseline by accept_margin
+        if 0 <= best_idx < len(combined):
+            gap = combined[best_idx] - combined[0]
+            if best_idx != 0 and best_kind != 0 and gap >= accept_margin:
+                override_active = True
+
+    target_ext_id = -1
+    if 0 <= best_target_uid < len(actors_list):
+        target_ext_id = int(actors_list[best_target_uid].get("id", -1))
+    dest_x = -1
+    dest_y = -1
+    if best_dest_tile >= 0 and map_h > 0:
+        dest_x = best_dest_tile // map_h
+        dest_y = best_dest_tile % map_h
+        if not (0 <= dest_x < map_w and 0 <= dest_y < map_h):
+            dest_x, dest_y = -1, -1
+
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
         "ok": True,
-        "engine": "gen76_rust_4090_ismcts",
-        "best_idx": int(rs_res["best_idx"]),
-        "best_kind": int(rs_res["best_kind"]),
-        "best_target_uid": int(rs_res["best_target_uid"]),
-        "best_dest_tile": int(rs_res["best_dest_tile"]),
-        "scores": [round(float(x), 3) for x in rs_res["cand_q"]],
+        "engine": "gen77_rust_4090_ismcts",
+        "mode_macro": mode_macro,
+        "active_regime": active_regime,
+        "regime_idx": regime_idx,
+        "switched": switched,
+        "override_active": override_active,
+        "action_kind": ATOMIC_KIND_NAMES.get(best_kind, "base"),
+        "best_idx": best_idx,
+        "best_kind": best_kind,
+        "best_target_uid": best_target_uid,
+        "target_ext_id": target_ext_id,
+        "best_dest_tile": best_dest_tile,
+        "dest_x": dest_x,
+        "dest_y": dest_y,
+        "gap": round(float(gap), 3),
+        "scores": [round(float(x), 3) for x in combined],
+        "cand_q": [round(float(x), 3) for x in cand_q],
         "cand_visits": rs_res["cand_visits"],
         "nn_probs": nn_probs,
         "nn_value": round(nn_val, 4),
@@ -646,6 +766,8 @@ def evaluate_candidates_mc(
 
 
 class RolloutRequestHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
     player_policy: CrownJewelsAutopilotPolicy = None  # type: ignore
     enemy_policy: VanillaReforgedPolicy = None  # type: ignore
     default_rollouts: int = 24
@@ -654,16 +776,25 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
 
+    def handle_expect_100(self) -> bool:
+        self.send_response_only(100, "Continue")
+        self.end_headers()
+        self.wfile.flush()
+        return True
+
     def _send_json(self, code: int, obj: Dict[str, Any]) -> None:
         raw = json.dumps(obj).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Connection", "keep-alive")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "86400")
         self.end_headers()
         self.wfile.write(raw)
+        self.wfile.flush()
 
     def do_OPTIONS(self) -> None:
         self._send_json(200, {"ok": True})
@@ -682,14 +813,26 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
         else:
             self._send_json(404, {"ok": False, "error": "not_found"})
 
+    plan_b_req_count: int = 0
+
     def do_POST(self) -> None:
         if self.path.startswith("/plan_b_decide"):
             try:
                 n_bytes = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
-                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=180)
+                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=140)
+                RolloutRequestHandler.plan_b_req_count += 1
+                cnt = RolloutRequestHandler.plan_b_req_count
+                if cnt <= 10 or cnt % 10 == 0:
+                    print(
+                        f"[PlanB #{cnt}] R{body.get('round')} macro={res.get('mode_macro')} reg={res.get('active_regime')} "
+                        f"sw={res.get('switched')} ov={res.get('override_active')} act={res.get('action_kind')} "
+                        f"gap={res.get('gap')} sims={res.get('total_sims')} {res.get('elapsed_ms')}ms ({res.get('payload_bytes')}B)",
+                        flush=True,
+                    )
                 self._send_json(200, res)
             except Exception as exc:
+                print(f"[PlanB ERR] {exc}", flush=True)
                 self._send_json(400, {"ok": False, "error": str(exc)})
             return
         if not self.path.startswith("/rollout_eval"):
