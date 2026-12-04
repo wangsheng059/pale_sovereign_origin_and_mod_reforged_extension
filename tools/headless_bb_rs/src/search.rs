@@ -648,12 +648,48 @@ pub struct ISMCTSResult {
     pub cand_visits: Vec<u32>,
     pub total_sims: u32,
     pub max_depth_reached: u8,
+    pub min_nodes_expanded: u32,
+    pub min_counter_activations: u32,
     pub elapsed_ms: f64,
 }
 
-/// Arena-indexed PUCT tree node for 2-6 ply multi-unit search with variance tracking (`q_sq`).
+/// Strictly-public, faction-agnostic predicate identifying actively threatening Enemy High-Value Threat (HVT) units
+/// that warrant adversarial Min-node branching (Champions, Assassins/Desert Devils, Necromancers,
+/// Goblin Shamans, heavy 2H elites >=75 dmg, Unholds/Lindwurms/Schrats within strike/spell threat range).
+#[inline]
+pub fn is_enemy_min_hvt_in_state(b: &FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if !a.alive() || a.non_combatant() || a.is_summon() || a.is_stunned() || a.morale == MORALE_FLEEING {
+        return false;
+    }
+    let is_caster = (a.flags & FL_HVT_CASTER) != 0;
+    let is_hvt = is_caster
+        || (a.effects & (EFF_CHAMPION | EFF_UNHOLD_RACIAL)) != 0
+        || (a.flags & FL_HVT_ELITE) != 0
+        || (a.is_2h() && !a.is_ranged() && a.dmg_max >= 75);
+    if !is_hvt {
+        return false;
+    }
+    let max_threat_r = if is_caster { 8 } else { (a.pri_max_r as i32) + 3 };
+    for i in 0..b.n_actors {
+        let al = &b.actors[i];
+        if al.alive() && !al.non_combatant() && al.side != a.side {
+            if b.map.tile_dist(a.tile, al.tile) <= max_threat_r {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Arena-indexed adversarial PUCT tree node for 2-6 ply multi-unit search with variance tracking (`q_sq`).
+/// Supports both Side-0 Max nodes (`is_min_node == false`) and Side-1 Enemy HVT Min nodes (`is_min_node == true`).
 struct PuctNode {
     actor_uid: usize,
+    is_min_node: bool,
     cands: Vec<CandidateAction>,
     priors: Vec<f32>,
     q_sum: Vec<f64>,
@@ -665,6 +701,10 @@ struct PuctNode {
 
 impl PuctNode {
     fn new(actor_uid: usize, cands: Vec<CandidateAction>, priors_opt: Option<&[f32]>) -> Self {
+        Self::new_with_side(actor_uid, cands, priors_opt, false)
+    }
+
+    fn new_with_side(actor_uid: usize, cands: Vec<CandidateAction>, priors_opt: Option<&[f32]>, is_min_node: bool) -> Self {
         let k = cands.len().max(1);
         let priors: Vec<f32> = match priors_opt {
             Some(p) if !p.is_empty() => {
@@ -696,6 +736,7 @@ impl PuctNode {
         };
         Self {
             actor_uid,
+            is_min_node,
             cands,
             priors,
             q_sum: vec![0.0; k],
@@ -720,40 +761,61 @@ impl PuctNode {
             }
             return best_i;
         }
-        // AlphaZero First Play Urgency (FPU): never waste internal visits spamming low-prior bad arms!
+        // AlphaZero First Play Urgency (FPU): Max maximizes Q+U (FPU = parent_q - 14); Min minimizes Q-U (FPU = parent_q + 10).
         let mut tot_q = 0.0f64;
         for i in 0..k {
             tot_q += self.q_sum[i];
         }
         let parent_q = tot_q / (self.total_visits as f64);
-        let fpu_q = parent_q - 14.0;
         let sqrt_n = (self.total_visits as f64).sqrt();
-        let mut best_i = 0usize;
-        let mut best_u = f64::NEG_INFINITY;
-        for i in 0..k {
-            let q = if self.visits[i] > 0 {
-                self.q_sum[i] / (self.visits[i] as f64)
-            } else {
-                fpu_q
-            };
-            let u = c_puct * (self.priors[i] as f64) * sqrt_n / (1.0 + self.visits[i] as f64);
-            let sc = q + u;
-            if sc > best_u {
-                best_u = sc;
-                best_i = i;
+        if self.is_min_node {
+            let fpu_q = parent_q + 10.0;
+            let mut best_i = 0usize;
+            let mut best_l = f64::INFINITY;
+            for i in 0..k {
+                let q = if self.visits[i] > 0 {
+                    self.q_sum[i] / (self.visits[i] as f64)
+                } else {
+                    fpu_q
+                };
+                let u = c_puct * (self.priors[i] as f64) * sqrt_n / (1.0 + self.visits[i] as f64);
+                let sc = q - u;
+                if sc < best_l {
+                    best_l = sc;
+                    best_i = i;
+                }
             }
+            best_i
+        } else {
+            let fpu_q = parent_q - 14.0;
+            let mut best_i = 0usize;
+            let mut best_u = f64::NEG_INFINITY;
+            for i in 0..k {
+                let q = if self.visits[i] > 0 {
+                    self.q_sum[i] / (self.visits[i] as f64)
+                } else {
+                    fpu_q
+                };
+                let u = c_puct * (self.priors[i] as f64) * sqrt_n / (1.0 + self.visits[i] as f64);
+                let sc = q + u;
+                if sc > best_u {
+                    best_u = sc;
+                    best_i = i;
+                }
+            }
+            best_i
         }
-        best_i
     }
 
     /// Statistically-gated pure exploit selector for Stage 2 Paired-CRN verification!
-    /// Only deviates from internal baseline `arm 0` (`kind=0`) when an internal continuation has proven
-    /// a real multi-ply tactical advantage (`visits >= 8`, `q_i - q_0 >= 1.25 * comb_se + 8.0`),
-    /// guaranteeing ZERO noise-overfitting bias between equivalent root subtrees!
+    /// - Max node: deviates from internal `arm 0` only when `(mi - m0) - 1.25 * comb_se >= 8.0` (`visits >= 8`).
+    /// - Min node (Enemy HVT): chooses worst-case lethal counter-action when `(m0 - mi) - 1.10 * comb_se >= 10.0` (`visits >= 3`).
     #[inline]
     fn select_exploit(&self) -> usize {
         let k = self.cands.len();
-        if self.total_visits < 12 || self.visits[0] < 4 {
+        let min_tot = if self.is_min_node { 6 } else { 12 };
+        let min_n0 = if self.is_min_node { 2 } else { 4 };
+        if self.total_visits < min_tot || self.visits[0] < min_n0 {
             return 0;
         }
         let n0 = self.visits[0] as f64;
@@ -763,8 +825,11 @@ impl PuctNode {
 
         let mut best_i = 0usize;
         let mut best_lcb = 0.0f64;
+        let min_ni = if self.is_min_node { 3 } else { 8 };
+        let z_req = if self.is_min_node { 1.10 } else { 1.25 };
+        let m_req = if self.is_min_node { 10.0 } else { 8.0 };
         for i in 1..k {
-            if self.visits[i] < 8 {
+            if self.visits[i] < min_ni {
                 continue;
             }
             let ni = self.visits[i] as f64;
@@ -772,13 +837,36 @@ impl PuctNode {
             let vi = ((self.q_sq[i] - ni * mi * mi) / (ni - 1.0)).max(0.0);
             let sei_sq = vi / ni;
             let comb_se = (se0_sq + sei_sq).sqrt();
-            let lcb_adv = (mi - m0) - 1.25 * comb_se;
-            if lcb_adv >= 8.0 && lcb_adv > best_lcb {
+            let raw_adv = if self.is_min_node { m0 - mi } else { mi - m0 };
+            let lcb_adv = raw_adv - z_req * comb_se;
+            if lcb_adv >= m_req && lcb_adv > best_lcb {
                 best_lcb = lcb_adv;
                 best_i = i;
             }
         }
         best_i
+    }
+
+    /// Stage-2 Enemy HVT Min-node selector with rapid 2-visit probing + zero-bias symmetry guard!
+    #[inline]
+    fn select_min_stage2(&self, allow_exploit: bool, allow_probe: bool) -> usize {
+        if allow_probe {
+            let mut min_v = u32::MAX;
+            let mut pick = 0usize;
+            for i in 0..self.cands.len() {
+                if self.visits[i] < min_v {
+                    min_v = self.visits[i];
+                    pick = i;
+                }
+            }
+            if min_v < 2 {
+                return pick;
+            }
+        }
+        if !allow_exploit {
+            return 0;
+        }
+        self.select_exploit()
     }
 }
 
@@ -825,20 +913,23 @@ fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, syn
     }
 }
 
-/// Execute `cand` for `uid`, finish `uid`'s remaining AP under `fallback_regime`, then step intervening
-/// enemy counterattacks and trivial allies until the next meaningful Side-0 decision actor arrives!
-fn step_and_advance_to_next_ally(
+/// Execute `cand` for `uid`, finish `uid`'s remaining AP under its side's regime, then step intervening
+/// actors until the next meaningful Side-0 decision fork OR Side-1 Enemy HVT Min-node fork arrives!
+/// Returns `Some((next_uid, is_min_node))`.
+fn step_and_advance_to_next_decision(
     b: &mut FlatBattleState,
     uid: usize,
     cand: &CandidateAction,
     fallback_regime: u8,
     sync_seed: u64,
+    enable_enemy_min_nodes: bool,
     t0: Instant,
     wall_cap_ms: u64,
-) -> Option<usize> {
+) -> Option<(usize, bool)> {
     if uid < b.n_actors && b.actors[uid].alive() {
+        let act_rg = if b.actors[uid].side == 0 { fallback_regime } else { REGIME_DEFAULT };
         sync_actor_rng(b, sync_seed, uid);
-        let res = execute_candidate_rs(b, uid, cand, fallback_regime);
+        let res = execute_candidate_rs(b, uid, cand, act_rg);
         if res == 2 {
             wait_actor_turn(b, uid);
         } else if res == 0 {
@@ -849,7 +940,7 @@ fn step_and_advance_to_next_ally(
             let mut did_wait = false;
             while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].can_continue_turn() && sf < 8 {
                 sf += 1;
-                match step_actor_regime(b, uid, fallback_regime) {
+                match step_actor_regime(b, uid, act_rg) {
                     2 => { wait_actor_turn(b, uid); did_wait = true; break; }
                     0 => { b.actors[uid].is_turn_done = 1; break; }
                     _ => {}
@@ -864,7 +955,7 @@ fn step_and_advance_to_next_ally(
         }
     }
 
-    // Advance turn queue across enemy counterattacks (and single-option allies) until next allied fork!
+    // Advance turn queue until next Side-0 tactical fork OR Side-1 Enemy HVT Min-node fork!
     let mut actors_stepped = 0usize;
     while actors_stepped < 36 {
         if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
@@ -897,22 +988,27 @@ fn step_and_advance_to_next_ally(
             }
         }
         if b.actors[nu].side == 0 && (b.actors[nu].ap >= 4 || b.actors[nu].can_second_wind_wait()) {
-            // Stop at the next Side-0 actor that has a genuine tactical fork (>= 2 candidates)
             let cc = generate_candidates_rs(b, nu, 2);
             if cc.len() >= 2 {
-                return Some(nu);
+                return Some((nu, false));
+            }
+        } else if enable_enemy_min_nodes && b.actors[nu].side == 1 && b.actors[nu].ap >= 4 && is_enemy_min_hvt_in_state(b, nu) {
+            let cc = generate_enemy_min_cands_rs(b, nu, 2);
+            if cc.len() >= 2 {
+                return Some((nu, true));
             }
         }
-        // Resolve enemy counterattack (or trivial ally) cleanly
+        // Resolve non-HVT enemy (or trivial ally) cleanly
         let rg = if b.actors[nu].side == 0 { fallback_regime } else { REGIME_DEFAULT };
         finish_popped_actor_turn(b, nu, rg, sync_seed);
     }
     None
 }
 
-/// Batch-evaluate 4090 GPU FP16 Policy Priors for newly expanded internal `K <= 5` PUCT nodes in ONE call (~1.1 ms!).
+/// Batch-evaluate 4090 GPU FP16 Policy Priors for newly expanded internal Max (`K <= 5`) and perspective-flipped
+/// Enemy HVT Min (`K <= 6 -> pruned to base + Top-2`) PUCT nodes in ONE single GPU batch (~1.1 ms!).
 fn batch_eval_policy_priors_ort(
-    reqs: &[(&FlatBattleState, usize, &[CandidateAction])],
+    reqs: &[(&FlatBattleState, usize, &[CandidateAction], bool)],
 ) -> Option<Vec<Vec<f32>>> {
     let bsz = reqs.len();
     if bsz == 0 {
@@ -920,8 +1016,14 @@ fn batch_eval_policy_priors_ort(
     }
     let samples: Vec<(Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>, usize, usize)> = reqs
         .par_iter()
-        .map(|&(st, uid, cands)| {
-            let g = extract_public_graph_with_cands(st, uid, Some(cands), false);
+        .map(|&(st, uid, cands, is_min)| {
+            let g = if is_min {
+                let mut fl = st.fast_clone(0);
+                fl.flip_perspective();
+                extract_public_graph_with_cands(&fl, uid, Some(cands), false)
+            } else {
+                extract_public_graph_with_cands(st, uid, Some(cands), false)
+            };
             let n = g.n_valid_ent.clamp(1, MAX_NN_ENTITIES);
             let (ec, pc) = g.pack_dynamic_n(n);
             (ec, pc, g.cand_feats, g.global_feats, n, cands.len().min(MAX_NN_CANDS))
@@ -1029,19 +1131,19 @@ fn value_to_bb_score(v: f32) -> f32 {
     150.0 * vc.atanh()
 }
 
-/// Result of descending one trajectory through an existing PUCT arena until hitting a frontier/terminal/max-depth.
+/// Result of descending one trajectory through an existing adversarial PUCT arena until hitting a frontier/terminal/max-depth.
 struct DescendResult {
     state: FlatBattleState,
     path: Vec<(usize, usize)>,
     depth: u8,
     is_terminal: bool,
     term_score: f32,
-    pending_expand: Option<(usize, usize, usize, Vec<CandidateAction>)>, // (parent_node, parent_arm, next_uid, child_cands)
+    pending_expand: Option<(usize, usize, usize, bool, Vec<CandidateAction>)>, // (parent_node, parent_arm, next_uid, is_min_node, child_cands)
 }
 
-/// Descend through existing PUCT nodes up to `max_depth`, stopping at the first unexpanded internal fork
-/// so ALL newly created internal `K=5` nodes across the wave can be prior-scored in ONE 4090 FP16 GPU batch!
-/// When `exploit_only == true` (Phase 2 verification), follows pure exploit `select_exploit()` with ZERO new expansion!
+/// Descend through existing Max/Min PUCT nodes up to `max_depth`, stopping at the first unexpanded fork
+/// so ALL newly created Max (`K=5`) and Enemy HVT Min (`K=6 -> base+Top-2`) nodes across the wave are prior-scored
+/// in ONE 4090 FP16 GPU batch!
 fn descend_puct_to_frontier(
     arena: &[PuctNode],
     belief_state: &FlatBattleState,
@@ -1051,6 +1153,9 @@ fn descend_puct_to_frontier(
     c_puct_internal: f64,
     max_depth: u8,
     exploit_only: bool,
+    enable_enemy_min_nodes: bool,
+    allow_min_exploit: bool,
+    allow_min_probe: bool,
     t0: Instant,
     wall_cap_ms: u64,
 ) -> DescendResult {
@@ -1063,13 +1168,17 @@ fn descend_puct_to_frontier(
     let mut path: Vec<(usize, usize)> = Vec::with_capacity(max_depth as usize + 1);
     let mut cur_node = 0usize;
     let mut depth = 0u8;
-    let mut pending_expand: Option<(usize, usize, usize, Vec<CandidateAction>)> = None;
+    let mut pending_expand: Option<(usize, usize, usize, bool, Vec<CandidateAction>)> = None;
 
     loop {
         let act_idx = if cur_node == 0 {
             forced_root_arm
         } else if exploit_only {
-            arena[cur_node].select_exploit()
+            if arena[cur_node].is_min_node {
+                arena[cur_node].select_min_stage2(allow_min_exploit, allow_min_probe)
+            } else {
+                arena[cur_node].select_exploit()
+            }
         } else {
             arena[cur_node].select_puct(c_puct_internal)
         };
@@ -1078,29 +1187,38 @@ fn descend_puct_to_frontier(
         path.push((cur_node, act_idx));
         depth += 1;
 
-        let next_ally = step_and_advance_to_next_ally(&mut b, act_uid, &act_cand, fallback_regime, sync_seed, t0, wall_cap_ms);
-        if depth >= max_depth || next_ally.is_none() {
-            if let Some(nu) = next_ally {
-                finish_popped_actor_turn(&mut b, nu, fallback_regime, sync_seed);
+        let next_dec = step_and_advance_to_next_decision(
+            &mut b, act_uid, &act_cand, fallback_regime, sync_seed, enable_enemy_min_nodes, t0, wall_cap_ms,
+        );
+        if depth >= max_depth || next_dec.is_none() {
+            if let Some((nu, is_min)) = next_dec {
+                let rg = if is_min { REGIME_DEFAULT } else { fallback_regime };
+                finish_popped_actor_turn(&mut b, nu, rg, sync_seed);
             }
             break;
         }
-        let next_uid = next_ally.unwrap();
+        let (next_uid, is_min) = next_dec.unwrap();
         if let Some(child_idx) = arena[cur_node].children[act_idx] {
-            if arena[child_idx].actor_uid == next_uid {
+            if arena[child_idx].actor_uid == next_uid && arena[child_idx].is_min_node == is_min {
                 cur_node = child_idx;
                 continue;
             }
         }
-        if !exploit_only && arena.len() < 384 {
-            let child_cands = generate_candidates_rs(&b, next_uid, INTERNAL_K_CHILD);
+        if (!exploit_only || (is_min && allow_min_probe)) && arena.len() < 448 {
+            // For Enemy HVT Min nodes, generate offensive/lethal K=6 pool for perspective-flipped 4090 Top-2 selection!
+            let child_cands = if is_min {
+                generate_enemy_min_cands_rs(&b, next_uid, 6)
+            } else {
+                generate_candidates_rs(&b, next_uid, INTERNAL_K_CHILD)
+            };
             if child_cands.len() >= 2 {
-                pending_expand = Some((cur_node, act_idx, next_uid, child_cands));
+                pending_expand = Some((cur_node, act_idx, next_uid, is_min, child_cands));
                 break;
             }
         }
-        // CRITICAL: Never drop the popped `next_uid`! Finish its turn cleanly before handing off to playout!
-        finish_popped_actor_turn(&mut b, next_uid, fallback_regime, sync_seed);
+        // CRITICAL: Never drop the popped `next_uid`! Finish its turn cleanly under its own side's regime!
+        let rg = if is_min { REGIME_DEFAULT } else { fallback_regime };
+        finish_popped_actor_turn(&mut b, next_uid, rg, sync_seed);
         break;
     }
 
@@ -1141,6 +1259,7 @@ fn run_wave_batched_puct_gen79(
     leaf_horizon: u16,
     puct_max_depth: u8,
     use_internal_nn_priors: bool,
+    enable_enemy_min_nodes: bool,
 ) -> ISMCTSResult {
     let k = cands.len();
     let nb = beliefs.len().max(1);
@@ -1170,11 +1289,13 @@ fn run_wave_batched_puct_gen79(
     };
     let w_blend = leaf_blend_w.clamp(0.0, 0.50);
 
-    // ONE Shared Arena across all 24 Rayon workers (12x higher visit density per internal 2-6 ply node!)
+    // ONE Shared Arena across all 24 Rayon workers (Max Side-0 nodes + Enemy HVT Min Side-1 nodes!)
     let mut arena: Vec<PuctNode> = Vec::with_capacity(256);
-    arena.push(PuctNode::new(root_uid, cands.to_vec(), Some(priors)));
+    arena.push(PuctNode::new_with_side(root_uid, cands.to_vec(), Some(priors), false));
     let mut total_sims = 0u32;
     let mut max_d = 1u8;
+    let mut min_nodes_expanded = 0u32;
+    let mut min_counter_activations = 0u32;
 
     struct LeafJob {
         root_arm: usize,
@@ -1196,9 +1317,10 @@ fn run_wave_batched_puct_gen79(
                 return;
             }
             if let Some((nu, ref cand)) = jb.extra_step {
-                let next_a = step_and_advance_to_next_ally(&mut jb.state, nu, cand, fallback_regime, jb.sync_seed, t0, wall_cap_ms);
-                if let Some(na) = next_a {
-                    finish_popped_actor_turn(&mut jb.state, na, fallback_regime, jb.sync_seed);
+                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.sync_seed, false, t0, wall_cap_ms);
+                if let Some((na, na_min)) = next_d {
+                    let rg = if na_min { REGIME_DEFAULT } else { fallback_regime };
+                    finish_popped_actor_turn(&mut jb.state, na, rg, jb.sync_seed);
                 }
                 let (e1, _) = is_battle_over(&jb.state);
                 if e1 {
@@ -1306,7 +1428,7 @@ fn run_wave_batched_puct_gen79(
     let mut s1_tot = 0u32;
 
     let stage1_budget_ms = if max_depth <= 1 { 0u64 } else { (hard_ms * 46 / 100).max(20) };
-    let s1_max_waves: u32 = if max_depth <= 1 { 0 } else if hard_ms >= 250 { 22 } else { 8 };
+    let s1_max_waves: u32 = if max_depth <= 1 { 0 } else if hard_ms >= 250 { 24 } else { 10 };
     let s1_warm_waves: u32 = (((2 * k) + batch_w - 1) / batch_w).max(1) as u32;
 
     for wave in 0..s1_max_waves {
@@ -1357,7 +1479,7 @@ fn run_wave_batched_puct_gen79(
                     1 => 32.0f64,
                     _ => 48.0f64,
                 };
-                descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, sync_seed, c_int, max_depth, false, t0, wall_cap_ms)
+                descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, wall_cap_ms)
             })
             .collect();
 
@@ -1365,24 +1487,24 @@ fn run_wave_batched_puct_gen79(
             break;
         }
 
-        // Deduplicate newly discovered `(parent_node, parent_arm, next_uid)` edges & batch-eval 4090 Policy Priors ONCE!
-        let mut uniq_edges: Vec<(usize, usize, usize, usize)> = Vec::with_capacity(batch_w); // (p_node, p_arm, next_uid, first_wi)
+        // Deduplicate newly discovered `(parent_node, parent_arm, next_uid, is_min)` edges & batch-eval 4090 Policy Priors ONCE!
+        let mut uniq_edges: Vec<(usize, usize, usize, bool, usize)> = Vec::with_capacity(batch_w); // (p_node, p_arm, next_uid, is_min, first_wi)
         for (wi, d) in descended.iter().enumerate() {
             if !d.is_terminal {
-                if let Some((pn, pa, nu, _)) = d.pending_expand {
-                    if !uniq_edges.iter().any(|&(epn, epa, enu, _)| epn == pn && epa == pa && enu == nu) {
-                        uniq_edges.push((pn, pa, nu, wi));
+                if let Some((pn, pa, nu, is_min, _)) = d.pending_expand {
+                    if !uniq_edges.iter().any(|&(epn, epa, enu, emin, _)| epn == pn && epa == pa && enu == nu && emin == is_min) {
+                        uniq_edges.push((pn, pa, nu, is_min, wi));
                     }
                 }
             }
         }
         let mut edge_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_edges.len()];
         if has_pol && !uniq_edges.is_empty() && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
-            let prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction])> = uniq_edges
+            let prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = uniq_edges
                 .iter()
-                .map(|&(_, _, nu, wi)| {
-                    let cc = descended[wi].pending_expand.as_ref().unwrap().3.as_slice();
-                    (&descended[wi].state, nu, cc)
+                .map(|&(_, _, nu, is_min, wi)| {
+                    let cc = descended[wi].pending_expand.as_ref().unwrap().4.as_slice();
+                    (&descended[wi].state, nu, cc, is_min)
                 })
                 .collect();
             if let Some(mut gp) = batch_eval_policy_priors_ort(&prior_reqs) {
@@ -1394,25 +1516,74 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
-        // Install unique new `PuctNode`s into shared `arena`
+        // Install unique new Max (`K <= 5`) and Enemy HVT Min (`base + Top-2 NN counter-actions`) `PuctNode`s into shared `arena`
         let mut edge_child_idx: Vec<usize> = Vec::with_capacity(uniq_edges.len());
-        for (ei, &(pn, pa, nu, wi)) in uniq_edges.iter().enumerate() {
+        for (ei, &(pn, pa, nu, is_min, wi)) in uniq_edges.iter().enumerate() {
             let child_idx = if let Some(ex) = arena[pn].children[pa] {
-                if arena[ex].actor_uid == nu {
+                if arena[ex].actor_uid == nu && arena[ex].is_min_node == is_min {
                     ex
-                } else if arena.len() < 384 {
+                } else if arena.len() < 448 {
                     let idx = arena.len();
-                    let cc = descended[wi].pending_expand.as_ref().unwrap().3.clone();
-                    arena.push(PuctNode::new(nu, cc, edge_priors[ei].as_deref()));
+                    let raw_cc = descended[wi].pending_expand.as_ref().unwrap().4.clone();
+                    let (cc_use, pr_use) = if is_min && raw_cc.len() > 3 {
+                        // Select enemy baseline `arm 0` + Top-2 deadliest counter-actions ranked by perspective-flipped 4090 NN!
+                        let mut scored: Vec<(f32, usize)> = (1..raw_cc.len())
+                            .map(|ci| {
+                                let p_sc = edge_priors[ei]
+                                    .as_ref()
+                                    .and_then(|pv| pv.get(ci).copied())
+                                    .unwrap_or_else(|| (raw_cc[ci].prio_q as f32) * 0.01);
+                                (p_sc, ci)
+                            })
+                            .collect();
+                        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+                        let mut c_out = Vec::with_capacity(3);
+                        let mut p_out = Vec::with_capacity(3);
+                        c_out.push(raw_cc[0]);
+                        p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.first().copied()).unwrap_or(0.40));
+                        for &(_, ci) in scored.iter().take(2) {
+                            c_out.push(raw_cc[ci]);
+                            p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied()).unwrap_or(0.30));
+                        }
+                        (c_out, Some(p_out))
+                    } else {
+                        (raw_cc, edge_priors[ei].clone())
+                    };
+                    arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min));
+                    if is_min { min_nodes_expanded += 1; }
                     arena[pn].children[pa] = Some(idx);
                     idx
                 } else {
                     ex
                 }
-            } else if arena.len() < 384 {
+            } else if arena.len() < 448 {
                 let idx = arena.len();
-                let cc = descended[wi].pending_expand.as_ref().unwrap().3.clone();
-                arena.push(PuctNode::new(nu, cc, edge_priors[ei].as_deref()));
+                let raw_cc = descended[wi].pending_expand.as_ref().unwrap().4.clone();
+                let (cc_use, pr_use) = if is_min && raw_cc.len() > 3 {
+                    let mut scored: Vec<(f32, usize)> = (1..raw_cc.len())
+                        .map(|ci| {
+                            let p_sc = edge_priors[ei]
+                                .as_ref()
+                                .and_then(|pv| pv.get(ci).copied())
+                                .unwrap_or_else(|| (raw_cc[ci].prio_q as f32) * 0.01);
+                            (p_sc, ci)
+                        })
+                        .collect();
+                    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+                    let mut c_out = Vec::with_capacity(3);
+                    let mut p_out = Vec::with_capacity(3);
+                    c_out.push(raw_cc[0]);
+                    p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.first().copied()).unwrap_or(0.40));
+                    for &(_, ci) in scored.iter().take(2) {
+                        c_out.push(raw_cc[ci]);
+                        p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied()).unwrap_or(0.30));
+                    }
+                    (c_out, Some(p_out))
+                } else {
+                    (raw_cc, edge_priors[ei].clone())
+                };
+                arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min));
+                if is_min { min_nodes_expanded += 1; }
                 arena[pn].children[pa] = Some(idx);
                 idx
             } else {
@@ -1427,11 +1598,10 @@ fn run_wave_batched_puct_gen79(
                 ^ (((wave as u64) * (batch_w as u64) + wi as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
             let mut extra_step: Option<(usize, CandidateAction)> = None;
             if !d.is_terminal {
-                if let Some((pn, pa, nu, _)) = d.pending_expand.take() {
-                    if let Some(pos) = uniq_edges.iter().position(|&(epn, epa, enu, _)| epn == pn && epa == pa && enu == nu) {
+                if let Some((pn, pa, nu, is_min, _)) = d.pending_expand.take() {
+                    if let Some(pos) = uniq_edges.iter().position(|&(epn, epa, enu, emin, _)| epn == pn && epa == pa && enu == nu && emin == is_min) {
                         let cidx = edge_child_idx[pos];
                         if cidx > 0 && cidx < arena.len() {
-                            // Spread parallel workers across top arms on brand-new internal nodes
                             let c_arm = if wi % 2 == 0 {
                                 arena[cidx].select_puct(28.0)
                             } else {
@@ -1444,7 +1614,8 @@ fn run_wave_batched_puct_gen79(
                         }
                     }
                     if extra_step.is_none() {
-                        finish_popped_actor_turn(&mut d.state, nu, fallback_regime, sync_seed);
+                        let rg = if is_min { REGIME_DEFAULT } else { fallback_regime };
+                        finish_popped_actor_turn(&mut d.state, nu, rg, sync_seed);
                     }
                 }
             }
@@ -1600,15 +1771,38 @@ fn run_wave_batched_puct_gen79(
             chosen_alts.push(alt);
         }
 
-        // Parallel Rayon paired `(arm 0 [EXPLOIT], alt [EXPLOIT])` descent on IDENTICAL `(belief, sync_seed)`!
+        // Parallel Rayon paired `(arm 0 [EXPLOIT], alt [EXPLOIT])` descent on IDENTICAL `(belief, sync_seed)`
+        // WITH Zero-Bias Symmetric Enemy HVT Min-Node Guard (arm 0 NEVER faces a stronger Min-node adversary on
+        // the same HVT than alt does due to visit imbalance; alt's new Min nodes are probed & updated live!).
+        let s2_allow_probe = enable_enemy_min_nodes && wave < s2_warm_waves;
         let mut descended: Vec<(DescendResult, DescendResult)> = (0..n_pairs)
             .into_par_iter()
             .map(|pi| {
                 let sync_seed = rng_seed
                     ^ (((wave as u64) * (n_pairs as u64) + pi as u64 + 10001).wrapping_mul(104_729));
                 let bel = &beliefs[((wave as usize) * n_pairs + pi) % nb];
-                let d0 = descend_puct_to_frontier(&arena, bel, 0, fallback_regime, sync_seed, 0.0, max_depth, true, t0, wall_cap_ms);
-                let da = descend_puct_to_frontier(&arena, bel, chosen_alts[pi], fallback_regime, sync_seed, 0.0, max_depth, true, t0, wall_cap_ms);
+                let alt = chosen_alts[pi];
+                // Symmetry Guard: if arm 0 and alt both lead to the SAME Enemy HVT Min node, hold arm 0's Min-node
+                // deviation until alt's matching Min node is also matured (`total_visits >= 6`).
+                let mut d0_allow_min = enable_enemy_min_nodes;
+                if enable_enemy_min_nodes {
+                    if let (Some(c0), Some(ca)) = (arena[0].children[0], arena[0].children[alt]) {
+                        if arena[c0].is_min_node && arena[ca].is_min_node
+                            && arena[c0].actor_uid == arena[ca].actor_uid
+                            && arena[ca].total_visits < 6
+                        {
+                            d0_allow_min = false;
+                        }
+                    }
+                }
+                let d0 = descend_puct_to_frontier(
+                    &arena, bel, 0, fallback_regime, sync_seed, 0.0, max_depth, true,
+                    enable_enemy_min_nodes, d0_allow_min, s2_allow_probe, t0, wall_cap_ms,
+                );
+                let da = descend_puct_to_frontier(
+                    &arena, bel, alt, fallback_regime, sync_seed, 0.0, max_depth, true,
+                    enable_enemy_min_nodes, enable_enemy_min_nodes, s2_allow_probe, t0, wall_cap_ms,
+                );
                 (d0, da)
             })
             .collect();
@@ -1617,11 +1811,89 @@ fn run_wave_batched_puct_gen79(
             break;
         }
 
+        // Install any newly discovered Enemy HVT Min nodes during Stage-2 warmup (using perspective-flipped 4090 Top-2!)
+        if s2_allow_probe {
+            let mut uniq_min: Vec<(usize, usize, usize, usize, bool)> = Vec::new(); // (pn, pa, nu, pi, is_alt)
+            for (pi, (d0, da)) in descended.iter().enumerate() {
+                for (is_alt, d) in [(false, d0), (true, da)] {
+                    if !d.is_terminal {
+                        if let Some((pn, pa, nu, true, _)) = d.pending_expand {
+                            if !uniq_min.iter().any(|&(epn, epa, enu, _, _)| epn == pn && epa == pa && enu == nu) {
+                                uniq_min.push((pn, pa, nu, pi, is_alt));
+                            }
+                        }
+                    }
+                }
+            }
+            if !uniq_min.is_empty() {
+                let mut m_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_min.len()];
+                if has_pol && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
+                    let reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = uniq_min
+                        .iter()
+                        .map(|&(_, _, nu, pi, is_alt)| {
+                            let d_ref = if is_alt { &descended[pi].1 } else { &descended[pi].0 };
+                            let cc = d_ref.pending_expand.as_ref().unwrap().4.as_slice();
+                            (&d_ref.state, nu, cc, true)
+                        })
+                        .collect();
+                    if let Some(mut gp) = batch_eval_policy_priors_ort(&reqs) {
+                        for (ei, p) in gp.drain(..).enumerate() {
+                            if ei < m_priors.len() { m_priors[ei] = Some(p); }
+                        }
+                    }
+                }
+                for (ei, &(pn, pa, nu, pi, is_alt)) in uniq_min.iter().enumerate() {
+                    if arena.len() < 448 && arena[pn].children[pa].is_none() {
+                        let d_ref = if is_alt { &descended[pi].1 } else { &descended[pi].0 };
+                        let raw_cc = d_ref.pending_expand.as_ref().unwrap().4.clone();
+                        let (cc_use, pr_use) = if raw_cc.len() > 3 {
+                            let mut scored: Vec<(f32, usize)> = (1..raw_cc.len())
+                                .map(|ci| {
+                                    let p_sc = m_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied())
+                                        .unwrap_or_else(|| (raw_cc[ci].prio_q as f32) * 0.01);
+                                    (p_sc, ci)
+                                })
+                                .collect();
+                            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+                            let mut c_out = Vec::with_capacity(3);
+                            let mut p_out = Vec::with_capacity(3);
+                            c_out.push(raw_cc[0]);
+                            p_out.push(m_priors[ei].as_ref().and_then(|pv| pv.first().copied()).unwrap_or(0.40));
+                            for &(_, ci) in scored.iter().take(2) {
+                                c_out.push(raw_cc[ci]);
+                                p_out.push(m_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied()).unwrap_or(0.30));
+                            }
+                            (c_out, Some(p_out))
+                        } else {
+                            (raw_cc, m_priors[ei].clone())
+                        };
+                        let idx = arena.len();
+                        arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), true));
+                        min_nodes_expanded += 1;
+                        arena[pn].children[pa] = Some(idx);
+                    }
+                }
+            }
+        }
+
         let mut jobs: Vec<LeafJob> = Vec::with_capacity(n_pairs * 2);
         for (pi, (d0, da)) in descended.drain(..).enumerate() {
             let sync_seed = rng_seed
                 ^ (((wave as u64) * (n_pairs as u64) + pi as u64 + 10001).wrapping_mul(104_729));
-            for (ra, d) in [(0usize, d0), (chosen_alts[pi], da)] {
+            for (ra, mut d) in [(0usize, d0), (chosen_alts[pi], da)] {
+                let mut extra_step: Option<(usize, CandidateAction)> = None;
+                if !d.is_terminal {
+                    if let Some((pn, pa, nu, true, _)) = d.pending_expand.take() {
+                        if let Some(cidx) = arena[pn].children[pa] {
+                            let c_arm = arena[cidx].select_min_stage2(false, true);
+                            d.path.push((cidx, c_arm));
+                            d.depth += 1;
+                            extra_step = Some((nu, arena[cidx].cands[c_arm]));
+                        } else {
+                            finish_popped_actor_turn(&mut d.state, nu, REGIME_DEFAULT, sync_seed);
+                        }
+                    }
+                }
                 jobs.push(LeafJob {
                     root_arm: ra,
                     sync_seed,
@@ -1630,7 +1902,7 @@ fn run_wave_batched_puct_gen79(
                     depth: d.depth,
                     is_terminal: d.is_terminal,
                     term_score: d.term_score,
-                    extra_step: None,
+                    extra_step,
                     nn_val_opt: None,
                     final_score: d.term_score,
                     truncated: false,
@@ -1651,6 +1923,20 @@ fn run_wave_batched_puct_gen79(
             let alt = chosen_alts[pi];
             let v0 = j0.final_score as f64;
             let va = ja.final_score as f64;
+            // Live-update visited Enemy HVT Min nodes symmetrically so both arm 0 and alt reach mature counter-play!
+            for (jb, val) in [(j0, v0), (ja, va)] {
+                for &(ni, ai) in &jb.path {
+                    if ni > 0 && arena[ni].is_min_node {
+                        arena[ni].q_sum[ai] += val;
+                        arena[ni].q_sq[ai] += val * val;
+                        arena[ni].visits[ai] += 1;
+                        arena[ni].total_visits += 1;
+                        if ai != 0 {
+                            min_counter_activations += 1;
+                        }
+                    }
+                }
+            }
             let diff = va - v0;
             g_q0_sum += v0;
             g_diff_sum[alt] += diff;
@@ -1718,6 +2004,8 @@ fn run_wave_batched_puct_gen79(
         cand_visits: visits,
         total_sims,
         max_depth_reached: max_d,
+        min_nodes_expanded,
+        min_counter_activations,
         elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
     }
 }
@@ -1736,6 +2024,7 @@ pub fn ismcts_search(
     puct_max_depth: u8,
     leaf_mode: u8,
     use_internal_nn_priors: bool,
+    enable_enemy_min_nodes: bool,
 ) -> ISMCTSResult {
     let t0 = Instant::now();
     let hard_ms = budget_ms.clamp(5, 400); // Offline fast mode <= 165ms; live <= 400ms under 550ms HTTP timeout
@@ -1744,7 +2033,7 @@ pub fn ismcts_search(
         let rt = if root_uid < state.n_actors { state.actors[root_uid].tile } else { 0 };
         (0..4u8).map(|rg| CandidateAction { kind: 20 + rg, dest_tile: rt, target_uid: -1, prio_q: 100 }).collect()
     } else {
-        // Gen 79 Phase 1: expand up to K=12 multi-target / multi-tile atomic candidates at root!
+        // Gen 79 Phase 1/2: expand up to K=12 multi-target / multi-tile atomic candidates at root!
         generate_candidates_rs(state, root_uid, MAX_NN_CANDS)
     };
     let k = cands.len().max(1);
@@ -1760,6 +2049,8 @@ pub fn ismcts_search(
             cand_visits: vec![1],
             total_sims: 0,
             max_depth_reached: 0,
+            min_nodes_expanded: 0,
+            min_counter_activations: 0,
             elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
         };
     }
@@ -1801,7 +2092,7 @@ pub fn ismcts_search(
         }
     };
 
-    // === ATOMIC MODE: Gen 79 Wave-Batched Multi-Unit 4090-Prior PUCT (K_root=12, K_child=5, 2-6 ply, 12-16 beliefs!) ===
+    // === ATOMIC MODE: Gen 79 Wave-Batched Multi-Unit 4090-Prior Adversarial PUCT (K_root=12, K_child=5, 2-6 ply, Enemy HVT Min Nodes!) ===
     if !mode_macro {
         return run_wave_batched_puct_gen79(
             &beliefs,
@@ -1817,6 +2108,7 @@ pub fn ismcts_search(
             leaf_horizon,
             puct_max_depth,
             use_internal_nn_priors,
+            enable_enemy_min_nodes,
         );
     }
 
@@ -1958,6 +2250,8 @@ pub fn ismcts_search(
         cand_visits: visits,
         total_sims,
         max_depth_reached: 1,
+        min_nodes_expanded: 0,
+        min_counter_activations: 0,
         elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
     }
 }

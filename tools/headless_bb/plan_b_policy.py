@@ -383,9 +383,10 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         leaf_mode: int = 0,
         leaf_blend_w: float = 0.0,
         leaf_horizon: int = 1,
-        puct_max_depth: int = 5,
+        puct_max_depth: int = 6,
         non_pale_macro_mode: str = "off",
         broad_atomic_triggers: bool = True,
+        enable_enemy_min_nodes: bool = True,
     ):
         super().__init__(
             params,
@@ -414,6 +415,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.puct_max_depth = int(puct_max_depth)
         self.non_pale_macro_mode = str(non_pale_macro_mode)
         self.broad_atomic_triggers = bool(broad_atomic_triggers)
+        self.enable_enemy_min_nodes = bool(enable_enemy_min_nodes)
         self._ranker = ranker if ranker is not None else (get_shared_ranker() if use_nn_prior else None)
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
@@ -422,6 +424,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.atomic_search_nodes: int = 0
         self.atomic_overrides_taken: int = 0
         self.max_tree_depth_seen: int = 0
+        self.min_nodes_expanded: int = 0
+        self.min_counter_activations: int = 0
 
     def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
         """Dynamically scale thinking time by active tactical density; guarantees worst-case <= 400ms hard cap!"""
@@ -932,10 +936,13 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 self.puct_max_depth,
                 self.leaf_mode,
                 self.use_internal_nn_priors,
+                self.enable_enemy_min_nodes,
             )
         )
         self.sims_per_node.append(int(rs_res["total_sims"]))
         self.max_tree_depth_seen = max(self.max_tree_depth_seen, int(rs_res.get("max_depth", 1)))
+        self.min_nodes_expanded += int(rs_res.get("min_nodes_expanded", 0))
+        self.min_counter_activations += int(rs_res.get("min_counter_activations", 0))
 
         cand_diff = [float(x) for x in rs_res.get("cand_diff", rs_res["cand_q"])]
         cand_se = [float(x) for x in rs_res.get("cand_se", [0.0] * len(cand_diff))]

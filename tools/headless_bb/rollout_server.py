@@ -49,7 +49,8 @@ _RANKER_SINGLETON: Any = None
 DEFAULT_LEAF_MODE = 0
 DEFAULT_LEAF_BLEND_W = 0.0
 DEFAULT_LEAF_HORIZON = 1
-DEFAULT_PUCT_MAX_DEPTH = 5
+DEFAULT_PUCT_MAX_DEPTH = 6
+DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
 PALE_JSON_KEYS = ("canCE", "canRaise", "canSumS", "canSumZ", "canCurse", "canWeaken", "canInf", "canPoss", "canReforge")
 
@@ -350,10 +351,11 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
     use_int_nn = bool(payload.get("use_internal_nn_priors", True))
+    en_min = bool(payload.get("enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
             live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro,
-            leaf_w, leaf_h, puct_d, leaf_m, use_int_nn,
+            leaf_w, leaf_h, puct_d, leaf_m, use_int_nn, en_min,
         )
     )
     cand_q = [float(x) for x in rs_res["cand_q"]]
@@ -493,6 +495,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         "dest_x": dest_x,
         "dest_y": dest_y,
         "max_depth": max_depth,
+        "min_nodes_expanded": int(rs_res.get("min_nodes_expanded", 0)),
         "gap": round(float(gap), 3),
         "scores": [round(float(x), 3) for x in combined],
         "cand_q": [round(float(x), 3) for x in cand_q],

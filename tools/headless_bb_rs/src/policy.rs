@@ -1533,9 +1533,19 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         push_top_tiles(&mut alts, &mut items, 2, 19, bp, 8);
     }
     // 7. Explicit Wait (Rule #5 surround-delay / counter-charge timing; or Reforged `perk.rf_second_wind` AP recovery!)
+    let mut min_foe_d = 99i32;
+    for &fi in &foes[..nf] {
+        min_foe_d = min_foe_d.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
+    }
     if a.can_second_wind_wait() {
         push_cand_dedup(&mut alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
-    } else if a.wait_spent == 0 && my_zoc == 0 && !a.is_ranged() && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
+    } else if a.wait_spent == 0
+        && my_zoc == 0
+        && !a.is_ranged()
+        && (a.perks & PERK_DECISIVE) == 0
+        && b.tq_head < b.tq_tail
+        && (b.round >= 2 || min_foe_d <= 6)
+    {
         push_cand_dedup(&mut alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 78 });
     }
     // 8. Multi-Target Primary Focus-Fire Competition (Top-3 distinct legal targets in weapon range!)
@@ -1571,12 +1581,20 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
     }
     // 9. Tactical Movement Forks (Top-2 distinct tiles each):
-    //    (15) Defensive / High-Ground / Law-P2 Dodge-Free-Neighbor Cover Tile
+    //    (15) Defensive / High-Ground / Cramped-Dodge Escape Cover Tile (NEVER flat-plains drift!)
     //    (16) Offensive Flank-Archer / Safe 2-Tile Polearm Reach / Corpse-Camp Tile
     if my_zoc == 0 && !a.is_rooted() && a.ap >= 4 {
         let rg = compute_reachable(b, uid, a.ap);
         let cur_lvl = b.map.levels[a.tile as usize];
         let is_dodge_nim = (a.perks & (PERK_DODGE | PERK_NIMBLE)) != 0 && !a.has_shield();
+        let mut cur_free_nbs = 0i32;
+        for d in 0..6 {
+            let nb = b.map.neighbors[a.tile as usize][d];
+            if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
+                cur_free_nbs += 1;
+            }
+        }
+        let dodge_cramped = is_dodge_nim && cur_free_nbs <= 1;
         let mut cov_items: Vec<(f32, i16)> = Vec::new();
         let mut flk_items: Vec<(f32, i16)> = Vec::new();
         for ri in 0..rg.n_reach {
@@ -1584,15 +1602,18 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             let tu = t as usize;
             let ap_left = a.ap - rg.best_ap[tu];
             let dz = zoc_count_at(b, t, side);
-            // Defensive / high-ground / Dodge spacing / out-of-bow-box tile (avoid breaking melee formation on zero-ranged beast swarms!)
-            if dz == 0 && (n_ranged_foes >= 2 || a.is_ranged() || is_dodge_nim) && (!has_ranged_shot_now || ap_left >= pri.ap_cost) {
+            let lvl_gain = (b.map.levels[tu] - cur_lvl) as f32;
+            // Defensive / high-ground / out-of-bow-box / cramped-Dodge escape ONLY (zero flat-plains drift!)
+            if dz == 0
+                && (n_ranged_foes >= 2 || a.is_ranged() || lvl_gain >= 1.0 || dodge_cramped)
+                && (!has_ranged_shot_now || ap_left >= pri.ap_cost)
+            {
                 let mut nr = 99;
                 for &fi in &foes[..nf] {
                     if b.actors[fi].is_ranged() { nr = nr.min(b.map.tile_dist(t, b.actors[fi].tile)); }
                 }
-                let lvl_gain = (b.map.levels[tu] - cur_lvl) as f32;
                 let mut free_nbs = 0i32;
-                if is_dodge_nim {
+                if dodge_cramped {
                     for d in 0..6 {
                         let nb = b.map.neighbors[tu][d];
                         if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
@@ -1600,13 +1621,9 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         }
                     }
                 }
-                let dodge_b = if is_dodge_nim {
-                    if free_nbs >= 3 { 10.0 } else if free_nbs <= 1 { -12.0 } else { 0.0 }
-                } else {
-                    0.0
-                };
+                let dodge_b = if dodge_cramped && free_nbs >= 3 { 14.0 } else { 0.0 };
                 let cov_sc = lvl_gain * 22.0 + if n_ranged_foes >= 2 && nr >= 9 { 18.0 } else { 0.0 } + dodge_b - (rg.best_ap[tu] as f32) * 0.4;
-                if cov_sc > 8.0 {
+                if cov_sc > 12.0 {
                     cov_items.push((cov_sc, t));
                 }
             }
@@ -1673,6 +1690,32 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             break;
         }
         out.push(c);
+    }
+    out
+}
+
+/// Gen 79 Phase 2: Generate authentic offensive / lethal / CC counter-actions for an Enemy HVT Min node!
+/// Excludes passive player-only maneuvers (`Wait`, `Recover`, `Shieldwall`, `Move Cover`) so Min nodes
+/// strictly model real burst-kill / CC / caster traps (Champions, Unholds, Necromancers, 2H Elites).
+pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: usize) -> Vec<CandidateAction> {
+    let lim = max_cands.clamp(1, 12);
+    let raw = generate_candidates_rs(b, uid, lim.max(8));
+    let mut out = Vec::with_capacity(lim);
+    for c in raw {
+        let keep = matches!(
+            c.kind,
+            0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34
+        );
+        if keep {
+            out.push(c);
+            if out.len() >= lim {
+                break;
+            }
+        }
+    }
+    if out.is_empty() {
+        let rt = if uid < b.n_actors { b.actors[uid].tile } else { 0 };
+        out.push(CandidateAction { kind: 0, dest_tile: rt, target_uid: -1, prio_q: 100 });
     }
     out
 }

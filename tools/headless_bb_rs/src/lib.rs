@@ -618,10 +618,10 @@ fn ort_eval_value_json(py: Python<'_>, snap_json: &str, flip: bool) -> PyResult<
     }).map_err(PyValueError::new_err)
 }
 
-/// Run real-time Belief-State IS-MCTS on a single decision node (Gen 79 Phase 1: K_root=12, K_child=5, 4090 internal priors, hard cap <= 400ms).
+/// Run real-time Belief-State IS-MCTS on a single decision node (Gen 79 Phase 2: K_root=12, K_child=5, Adversarial Enemy HVT Min Nodes, hard cap <= 400ms).
 /// `leaf_mode`: 0 = full 24-round playout, 1 = pure antisymmetric V(s_leaf) cutoff, 2 = full playout + V(s_depth) blend.
 #[pyfunction]
-#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=12, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false, leaf_blend_w=0.0, leaf_horizon=1, puct_max_depth=5, leaf_mode=0, use_internal_nn_priors=true))]
+#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=12, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false, leaf_blend_w=0.0, leaf_horizon=1, puct_max_depth=6, leaf_mode=0, use_internal_nn_priors=true, enable_enemy_min_nodes=true))]
 fn ismcts_select_action(
     py: Python<'_>,
     snap_json: &str,
@@ -637,6 +637,7 @@ fn ismcts_select_action(
     puct_max_depth: u8,
     leaf_mode: u8,
     use_internal_nn_priors: bool,
+    enable_enemy_min_nodes: bool,
 ) -> PyResult<String> {
     let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
         let (state, parsed_ruid) = parse_live_public_json(snap_json, rng_seed)?;
@@ -661,6 +662,7 @@ fn ismcts_select_action(
             puct_max_depth,
             leaf_mode,
             use_internal_nn_priors,
+            enable_enemy_min_nodes,
         );
         let dest_t = res.best_cand.dest_tile;
         let (dest_x, dest_y) = if dest_t >= 0 && (dest_t as usize) < state.map.n_tiles {
@@ -684,6 +686,8 @@ fn ismcts_select_action(
             "cand_visits": res.cand_visits,
             "total_sims": res.total_sims,
             "max_depth": res.max_depth_reached,
+            "min_nodes_expanded": res.min_nodes_expanded,
+            "min_counter_activations": res.min_counter_activations,
             "elapsed_ms": res.elapsed_ms
         }))
     }).map_err(PyValueError::new_err)?;
