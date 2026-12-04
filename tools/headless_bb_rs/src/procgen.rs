@@ -85,9 +85,9 @@ pub fn generate_procedural_map(rng: &mut FastRng, width: usize, height: usize, n
         }
     }
 
-    // Standard Battle Brothers odd-q/even-q hex neighbor topology (6 directions)
-    let even_dirs: [(i32, i32); 6] = [(0, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
-    let odd_dirs: [(i32, i32); 6] = [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 0), (-1, -1)];
+    // Exact Battle Brothers even-q hex neighbor topology (6 directions, verified against snapshot maps!)
+    let even_dirs: [(i32, i32); 6] = [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)];
+    let odd_dirs: [(i32, i32); 6] = [(0, 1), (1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1)];
     for x in 0..width {
         let dirs = if x % 2 == 0 { &even_dirs } else { &odd_dirs };
         for y in 0..height {

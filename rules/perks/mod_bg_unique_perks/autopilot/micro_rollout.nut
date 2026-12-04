@@ -137,7 +137,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             }
 
             local idx = actorParts.len();
-            if (idx >= 48) break;
+            if (idx >= 64) break;
             if (u.getID() == rootID) rootUid = idx;
 
             local tx = ut.SquareCoords.X;
@@ -303,7 +303,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("effects.bgp_necro_infusion")) s += ",\"infT\":1";
             if (uSk.hasSkill("effects.bgp_curse_of_ages")) s += ",\"curT\":1";
             if (uSk.hasSkill("effects.pale_prey")) s += ",\"preyT\":1";
-            if (uSk.hasSkill("effects.rf_arrow_to_the_knee")) s += ",\"kneeT\":1";
+            if (uSk.hasSkill("effects.rf_arrow_to_the_knee") || uSk.hasSkill("effects.rf_arrow_to_the_knee_debuff")) s += ",\"kneeT\":1";
             s += "}";
             actorParts.push(s);
         }
@@ -375,7 +375,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     return "{\"req_id\":" + _reqID
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":" + (_modeMacro ? 155 : 150)
+        + ",\"budget_ms\":" + (_modeMacro ? 380 : 370)
         + ",\"n_beliefs\":6"
         + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "9.0")
         + ",\"crn_seed\":" + seedVal
@@ -477,8 +477,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         {
             local hasCtrl = sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down")
                 || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm")
-                || sks.hasSkill("actives.knock_back") || sks.hasSkill("actives.rf_shield_bash")
-                || sks.hasSkill("actives.split_shield");
+                || sks.hasSkill("actives.knock_back");
             if (!hasCtrl)
             {
                 try {
@@ -499,6 +498,32 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 foreach (foe in info.Enemies)
                 {
                     if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && myT.getDistanceTo(foe.getTile()) <= 3)
+                    {
+                        highLev = true;
+                        break;
+                    }
+                }
+            }
+            if (!highLev && myZoc >= 1 && sks.hasSkill("actives.rf_shield_bash") && _actor.getActionPoints() >= 4
+                && (_actor.getFlags().has("undead") || (_actor.getFatigueMax() - _actor.getFatigue()) >= 45))
+            {
+                foreach (foe in info.Enemies)
+                {
+                    if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && myT.getDistanceTo(foe.getTile()) == 1
+                        && !foe.getCurrentProperties().IsStunned && !foe.getCurrentProperties().IsRooted
+                        && (F.isHeavyMeleeThreat(foe) || foe.getSkills().hasSkill("racial.champion")))
+                    {
+                        highLev = true;
+                        break;
+                    }
+                }
+            }
+            if (!highLev && myZoc >= 1 && sks.hasSkill("actives.split_shield") && _actor.getActionPoints() >= 4)
+            {
+                foreach (foe in info.Enemies)
+                {
+                    if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && myT.getDistanceTo(foe.getTile()) == 1
+                        && ::BGP.hasShield(foe) && (foe.getSkills().hasSkill("effects.shieldwall") || foe.getSkills().hasSkill("racial.champion")))
                     {
                         highLev = true;
                         break;
@@ -1170,9 +1195,9 @@ if (::Hooks.hasMod("mod_reforged"))
                     if (inFlightMatches)
                     {
                         local waitMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
-                        if (waitMs < 265.0)
+                        if (waitMs < 550.0)
                             return;
-                        // Safety timeout fallback to Plan A (guarantees <= 300ms cap & zero deadlock)
+                        // Safety timeout fallback to Plan A (guarantees <= 550ms HTTP cap & zero deadlock)
                         F.PlanB.DoneKeys[F.PlanB.InFlightKey] <- true;
                         F.PlanB.InFlightKey = "";
                         ++F.Perf.PlanBTimeouts;
@@ -1183,7 +1208,7 @@ if (::Hooks.hasMod("mod_reforged"))
                     }
                     else
                     {
-                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 265.0 || F.PlanB.InFlightActorID != actor.getID()))
+                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 550.0 || F.PlanB.InFlightActorID != actor.getID()))
                             F.PlanB.InFlightKey = "";
                         if (F.PlanB.InFlightKey == "")
                         {

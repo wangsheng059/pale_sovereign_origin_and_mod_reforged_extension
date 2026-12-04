@@ -40,20 +40,37 @@ except Exception:
     _Gen76RankerInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN78_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen78_ranker_4090.pt"
+GEN78_POLICY_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen78_ranker_v3.onnx"
+GEN78_VALUE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen78_value_v3.onnx"
 GEN77_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen77_ranker_4090.pt"
 GEN76_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen76_ranker_4090.pt"
 _RANKER_SINGLETON: Any = None
+DEFAULT_LEAF_BLEND_W = 0.0
+DEFAULT_LEAF_HORIZON = 2
+DEFAULT_PUCT_MAX_DEPTH = 5
 
 
 def get_ranker_inference() -> Any:
     global _RANKER_SINGLETON
     if _RANKER_SINGLETON is None and _Gen76RankerInference is not None:
-        ckpt = GEN77_RANKER_CKPT if GEN77_RANKER_CKPT.exists() else GEN76_RANKER_CKPT
-        if ckpt.exists():
+        if GEN78_RANKER_CKPT.exists() or GEN78_POLICY_ONNX.exists():
             try:
-                _RANKER_SINGLETON = _Gen76RankerInference(ckpt)
+                _RANKER_SINGLETON = _Gen76RankerInference(
+                    ckpt_path=GEN78_RANKER_CKPT if GEN78_RANKER_CKPT.exists() else None,
+                    policy_onnx=GEN78_POLICY_ONNX if GEN78_POLICY_ONNX.exists() else None,
+                    value_onnx=GEN78_VALUE_ONNX if GEN78_VALUE_ONNX.exists() else None,
+                    prefer_ort=True,
+                )
             except Exception:
-                _RANKER_SINGLETON = False
+                _RANKER_SINGLETON = None
+        if _RANKER_SINGLETON is None:
+            ckpt = GEN77_RANKER_CKPT if GEN77_RANKER_CKPT.exists() else GEN76_RANKER_CKPT
+            if ckpt.exists():
+                try:
+                    _RANKER_SINGLETON = _Gen76RankerInference(ckpt)
+                except Exception:
+                    _RANKER_SINGLETON = False
     return None if _RANKER_SINGLETON is False else _RANKER_SINGLETON
 
 
@@ -94,6 +111,8 @@ ATOMIC_KIND_NAMES = {
     30: "mentor_possess",
     31: "mentor_reforge",
     32: "shield_bash",
+    33: "split_shield",
+    34: "pocket_sand",
 }
 
 
@@ -208,7 +227,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     t0 = time.perf_counter()
     if _RS_ENGINE is None:
         return {"ok": False, "error": "headless_bb_rs_unavailable"}
-    budget_ms = max(15, min(165, int(payload.get("budget_ms", default_budget_ms))))
+    budget_ms = max(15, min(400, int(payload.get("budget_ms", default_budget_ms))))
     n_beliefs = max(2, min(8, int(payload.get("n_beliefs", 6))))
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
@@ -265,10 +284,28 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
             nn_probs = None
             nn_logits = None
 
+    # Dynamic simple-step early-stop for live 350-400ms budgets:
+    # keep full 360-380ms on Macro, Mentor, low-HP/multi-ZoC crisis, or big battles (>= 8 visible foes);
+    # early-stop trivial/low-pressure atomic turns to 140-250ms so turns feel snappy.
+    if (not mode_macro) and budget_ms >= 250:
+        n_vis_foes = sum(1 for a in actors_list if int(a.get("side", 0)) == 1)
+        root_a = actors_list[root_uid] if (0 <= root_uid < len(actors_list)) else {}
+        r_hp_pct = float(root_a.get("hp", 100)) / max(1.0, float(root_a.get("hpMax", 100)))
+        is_chief_or_crisis = bool(root_a.get("isChief", False)) or (r_hp_pct <= 0.55)
+        if not is_chief_or_crisis:
+            if n_vis_foes <= 4:
+                budget_ms = min(budget_ms, 140)
+            elif n_vis_foes <= 7:
+                budget_ms = min(budget_ms, 250)
+
     rem_budget = max(15, int(budget_ms - nn_ms))
+    leaf_w = float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
+    leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
+    puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
-            live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro
+            live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro,
+            leaf_w, leaf_h, puct_d,
         )
     )
     cand_q = [float(x) for x in rs_res["cand_q"]]
@@ -325,7 +362,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
                         lcb_1 = cand_diff[1] - 0.90 * cand_se[1]
                         if lcb_1 <= 0.0:
                             continue
-                        eff_1 = lcb_1 + 8.0 * dl_rel
+                        eff_1 = lcb_1
                         combined[1] = eff_1
                         if eff_1 >= 10.0 and eff_1 > best_eff:
                             best_eff = eff_1
@@ -359,7 +396,10 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
             switched = True
     elif not mode_macro and len(cand_diff) >= 2:
         # Paired-CRN LCB gating matches PlanBRustGPUISMCTSPolicy 1:1
-        z_atom = 1.28 if is_pale_co else 0.85
+        if leaf_w > 0.0:
+            z_atom = 1.50 if is_pale_co else 1.15
+        else:
+            z_atom = 1.28 if is_pale_co else 0.85
         eff_lcb = [cand_diff[i] - z_atom * cand_se[i] for i in range(len(cand_diff))]
         best_alt = max(range(1, len(eff_lcb)), key=lambda i: eff_lcb[i])
         gap = eff_lcb[best_alt]
@@ -928,10 +968,10 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/health"):
             self._send_json(200, {
                 "ok": True,
-                "engine": "gen76_rust_4090_ismcts" if _RS_ENGINE is not None else "headless_bb_numba_mc",
+                "engine": "gen78_rust_4090_puct_v3" if _RS_ENGINE is not None else "headless_bb_numba_mc",
                 "rust_ready": _RS_ENGINE is not None,
                 "ranker_ready": get_ranker_inference() is not None,
-                "hard_cap_ms": 300,
+                "hard_cap_ms": 400,
                 "default_rollouts": self.default_rollouts,
                 "default_horizon_rounds": self.default_horizon,
             })
@@ -945,7 +985,7 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
             try:
                 n_bytes = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
-                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=140)
+                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=380)
                 RolloutRequestHandler.plan_b_req_count += 1
                 cnt = RolloutRequestHandler.plan_b_req_count
                 if cnt <= 10 or cnt % 10 == 0:
@@ -967,7 +1007,7 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
             n_bytes = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
             if body.get("use_rust_ismcts", False) and _RS_ENGINE is not None:
-                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=180)
+                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=360)
             else:
                 res = evaluate_candidates_mc(
                     body,

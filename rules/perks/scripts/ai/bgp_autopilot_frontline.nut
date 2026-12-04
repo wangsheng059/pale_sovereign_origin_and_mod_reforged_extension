@@ -207,6 +207,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
                 else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "shield_bash"
+                    || ck == "split_shield" || ck == "pocket_sand"
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "arrow_knee"
                     || ck == "rotation" || ck == "cover_ally"
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
@@ -252,6 +253,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.knock_out");
                         }
                         else if (ck == "shield_bash") useSk = sks.getSkillByID("actives.rf_shield_bash");
+                        else if (ck == "split_shield") useSk = sks.getSkillByID("actives.split_shield");
+                        else if (ck == "pocket_sand") useSk = sks.getSkillByID("actives.rf_pocket_sand_skill");
                         else if (ck == "push")
                         {
                             useSk = sks.getSkillByID("actives.knock_back");

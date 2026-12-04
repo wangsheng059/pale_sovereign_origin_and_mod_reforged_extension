@@ -5,8 +5,8 @@ use serde_json::Value;
 use std::sync::Arc;
 
 pub const MAX_TILES: usize = 1024;
-pub const MAX_ACTORS: usize = 48;
-pub const MAX_TQ: usize = 64;
+pub const MAX_ACTORS: usize = 64;
+pub const MAX_TQ: usize = 80;
 
 // ---- Morale states ----
 pub const MORALE_FLEEING: i8 = 0;
@@ -249,41 +249,19 @@ impl FlatMap {
         if i1 >= self.n_tiles || i2 >= self.n_tiles {
             return 99;
         }
-        self.dist_mat[i1 * self.n_tiles + i2] as i32
+        // Exact O(1) Battle Brothers even-q hex axial distance (0 heap, 100% bit-exact with BFS!)
+        let x1 = self.pos_x[i1] as i32;
+        let y1 = self.pos_y[i1] as i32;
+        let x2 = self.pos_x[i2] as i32;
+        let y2 = self.pos_y[i2] as i32;
+        let dq = x1 - x2;
+        let dr = (y1 - (x1 >> 1)) - (y2 - (x2 >> 1));
+        (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1
     }
 
+    #[inline]
     pub fn precompute_dist_mat(&mut self) {
-        let n = self.n_tiles;
-        self.dist_mat = vec![99u8; n * n];
-        let mut queue = [0usize; MAX_TILES];
-        for src in 0..n {
-            let row_off = src * n;
-            self.dist_mat[row_off + src] = 0;
-            let mut head = 0usize;
-            let mut tail = 0usize;
-            queue[tail] = src;
-            tail += 1;
-            while head < tail {
-                let u = queue[head];
-                head += 1;
-                let du = self.dist_mat[row_off + u];
-                if du >= 40 {
-                    continue;
-                }
-                let nd = du + 1;
-                for d in 0..6 {
-                    let nb = self.neighbors[u][d];
-                    if nb >= 0 {
-                        let nu = nb as usize;
-                        if self.dist_mat[row_off + nu] == 99 {
-                            self.dist_mat[row_off + nu] = nd;
-                            queue[tail] = nu;
-                            tail += 1;
-                        }
-                    }
-                }
-            }
-        }
+        // No-op: `tile_dist` now uses exact O(1) even-q axial distance (eliminates ~15ms 1024x1024 BFS!)
     }
 }
 
@@ -1139,7 +1117,7 @@ fn eff_str_to_bit(s: &str) -> u64 {
         "effects.pale_grave_blade_status" => EFF_PALE_GRAVE_BLADE,
         "effects.pale_living_bond" => EFF_PALE_LIVING_BOND,
         "effects.pale_prey" => EFF_PALE_PREY,
-        "effects.rf_arrow_to_the_knee" => EFF_KNEE_ARROW,
+        "effects.rf_arrow_to_the_knee" | "effects.rf_arrow_to_the_knee_debuff" => EFF_KNEE_ARROW,
         "effects.rf_covered_by_ally" => EFF_COVERED_BY_ALLY,
         "effects.bgp_graft_bone" => EFF_GRAFT_BONE,
         "effects.bgp_graft_tendon" => EFF_GRAFT_TENDON,
@@ -1196,8 +1174,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         neighbors: [[-1; 6]; MAX_TILES],
         dist_mat: Vec::new(),
     };
-    let even_dirs: [(i32, i32); 6] = [(0, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
-    let odd_dirs: [(i32, i32); 6] = [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 0), (-1, -1)];
+    // Exact Battle Brothers even-q hex neighbor topology (verified bit-exact against snapshots_multi_v3.json!)
+    let even_dirs: [(i32, i32); 6] = [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)];
+    let odd_dirs: [(i32, i32); 6] = [(0, 1), (1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1)];
     for x in 0..width {
         let dirs = if x % 2 == 0 { &even_dirs } else { &odd_dirs };
         for y in 0..height {

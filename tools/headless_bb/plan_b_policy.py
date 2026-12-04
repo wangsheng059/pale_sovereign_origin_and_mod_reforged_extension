@@ -41,6 +41,9 @@ from tools.headless_bb.ml.ranker_net import Gen76RankerInference
 
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+CKPT_PATH_G78 = DATA_DIR / "gen78_ranker_4090.pt"
+ONNX_POLICY_G78 = DATA_DIR / "gen78_ranker_v3.onnx"
+ONNX_VALUE_G78 = DATA_DIR / "gen78_value_v3.onnx"
 CKPT_PATH_G77 = DATA_DIR / "gen77_ranker_4090.pt"
 CKPT_PATH = DATA_DIR / "gen76_ranker_4090.pt"
 _SHARED_RANKER: Optional[Gen76RankerInference] = None
@@ -49,7 +52,14 @@ _SHARED_RANKER: Optional[Gen76RankerInference] = None
 def get_shared_ranker() -> Optional[Gen76RankerInference]:
     global _SHARED_RANKER
     if _SHARED_RANKER is None:
-        if CKPT_PATH_G77.exists():
+        if CKPT_PATH_G78.exists() or ONNX_POLICY_G78.exists():
+            _SHARED_RANKER = Gen76RankerInference(
+                ckpt_path=CKPT_PATH_G78 if CKPT_PATH_G78.exists() else None,
+                policy_onnx=ONNX_POLICY_G78 if ONNX_POLICY_G78.exists() else None,
+                value_onnx=ONNX_VALUE_G78 if ONNX_VALUE_G78.exists() else None,
+                prefer_ort=True,
+            )
+        elif CKPT_PATH_G77.exists():
             _SHARED_RANKER = Gen76RankerInference(CKPT_PATH_G77)
         elif CKPT_PATH.exists():
             _SHARED_RANKER = Gen76RankerInference(CKPT_PATH)
@@ -290,12 +300,15 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         accept_margin: float = 8.0,
         atomic_accept_margin: float = 9.0,
         nn_blend_weight: float = 20.0,
-        pale_nn_blend_weight: float = 8.0,
+        pale_nn_blend_weight: float = 0.0,
         use_nn_prior: bool = True,
         enable_micro_search: bool = True,
         search_max_round: int = 99,
         verify_exact_stage2: bool = False,
         ranker: Optional[Gen76RankerInference] = None,
+        leaf_blend_w: float = 0.0,
+        leaf_horizon: int = 2,
+        puct_max_depth: int = 5,
     ):
         super().__init__(
             params,
@@ -317,6 +330,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.pale_nn_blend_weight = float(pale_nn_blend_weight)
         self.use_nn_prior = bool(use_nn_prior)
         self.verify_exact_stage2 = bool(verify_exact_stage2)
+        self.leaf_blend_w = float(leaf_blend_w)
+        self.leaf_horizon = int(leaf_horizon)
+        self.puct_max_depth = int(puct_max_depth)
         self._ranker = ranker if ranker is not None else (get_shared_ranker() if use_nn_prior else None)
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
@@ -486,11 +502,22 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                         return True, True
         if "actives.rf_arrow_to_the_knee" in sk and my_zoc == 0 and actor.ap >= 4:
             return True, False
-        if any(k in sk for k in ("actives.throw_net", "actives.strike_down", "actives.knock_out", "actives.disarm", "actives.knock_back", "actives.rf_shield_bash")) or any(
+        if any(k in sk for k in ("actives.throw_net", "actives.strike_down", "actives.knock_out", "actives.disarm", "actives.knock_back")) or any(
             ("throwing_net" in bi.id or "whip" in bi.id) for bi in actor.bag
         ):
             for e in vis_enemies:
                 if b.tile_dist(actor.tile, e.tile) <= 3:
+                    return True, False
+        # High-leverage precision triggers for Gen 78 Shield Bash, Split Shield, and Pocket Sand (zero noise triggers!):
+        if "actives.rf_pocket_sand_skill" in sk and my_zoc >= 1 and actor.ap >= 3:
+            return True, True
+        if "actives.rf_shield_bash" in sk and my_zoc >= 1 and actor.ap >= 4 and ("undead" in actor.flags or (actor.fat_max - actor.fat) >= 45):
+            for e in vis_enemies:
+                if b.tile_dist(actor.tile, e.tile) == 1 and not e.is_stunned and not e.is_rooted and (e.main is not None and e.main.is_2h or "racial.champion" in e.effects):
+                    return True, False
+        if "actives.split_shield" in sk and my_zoc >= 1 and actor.ap >= 4:
+            for e in vis_enemies:
+                if b.tile_dist(actor.tile, e.tile) == 1 and e.has_shield and ("effects.shieldwall" in e.effects or "racial.champion" in e.effects):
                     return True, False
         return False, False
 
@@ -678,6 +705,18 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             sk = actor.skills["actives.rf_shield_bash"]
             if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= sk.max_r:
                 return execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.rf_shield_bash"), active_exec)
+        if kind == 33 and tgt_actor is not None and "actives.split_shield" in actor.skills and tgt_actor.has_shield:
+            sk = actor.skills["actives.split_shield"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(1, sk.max_r):
+                return execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.split_shield"), active_exec)
+        if kind == 34 and tgt_actor is not None and "actives.rf_pocket_sand_skill" in actor.skills:
+            sk = actor.skills["actives.rf_pocket_sand_skill"]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) == 1:
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                tgt_actor.effects.add("effects.distracted")
+                tgt_actor.daze_turns = max(getattr(tgt_actor, "daze_turns", 0), 1)
+                return True
 
         return active_exec._step_turn_public(b, actor)
 
@@ -735,7 +774,17 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         cur_rg_idx = ALL_REGIMES.index(self.active_regime)
         rs_res = json.loads(
             rs.ismcts_select_action(
-                live_json, root_uid, rem_rs, self.n_beliefs, nn_probs, cur_rg_idx, base_seed, False
+                live_json,
+                root_uid,
+                rem_rs,
+                self.n_beliefs,
+                nn_probs,
+                cur_rg_idx,
+                base_seed,
+                False,
+                self.leaf_blend_w,
+                self.leaf_horizon,
+                self.puct_max_depth,
             )
         )
         self.sims_per_node.append(int(rs_res["total_sims"]))
@@ -755,7 +804,12 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             is_pale_co = (b.oath > 0) or any(
                 a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
             )
-            z_atom = 1.28 if is_pale_co else 0.85
+            # Short-horizon value leaf cutoff has lower per-sample variance than 24-round playouts;
+            # tighten z_atom slightly so only high-confidence 5-ply tactical wins override Plan A!
+            if self.leaf_blend_w > 0.0:
+                z_atom = 1.50 if is_pale_co else 1.15
+            else:
+                z_atom = 1.28 if is_pale_co else 0.85
             cand_lcb = [cand_diff[i] - z_atom * cand_se[i] for i in range(len(cand_diff))]
             best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
             cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0

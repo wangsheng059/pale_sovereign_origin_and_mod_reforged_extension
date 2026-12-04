@@ -1255,6 +1255,50 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             alts.push(CandidateAction { kind: 32, dest_tile: a.tile, target_uid: best_bu, prio_q: 90 });
         }
     }
+    // 4b. Gen 78 Phase 3: Split Shield (`kind=33`, break high-MDef / Champion / Shieldwall shields, 4 AP / 18 Fat)
+    if (a.skills & SK_SPLIT_SHIELD) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 18 <= a.fat_max) {
+        let mut best_su = -1i16;
+        let mut best_ss = 0.0f32;
+        for &fi in &foes[..nf] {
+            let e = &b.actors[fi];
+            if b.map.tile_dist(a.tile, e.tile) == 1 && e.has_shield() && e.sh_cond > 0 {
+                let high_sh = e.sh_mdef >= 15 || (e.effects & EFF_SHIELDWALL) != 0 || (e.flags & FL_HVT_ELITE) != 0 || (e.effects & EFF_CHAMPION) != 0;
+                if high_sh {
+                    let s = (e.sh_mdef as f32) * 2.0
+                        + if (e.effects & EFF_SHIELDWALL) != 0 { 30.0 } else { 0.0 }
+                        + if (e.effects & EFF_CHAMPION) != 0 { 40.0 } else { 0.0 }
+                        + if e.sh_cond <= if a.is_2h() { 36 } else { 24 } { 35.0 } else { 0.0 };
+                    if s > best_ss {
+                        best_ss = s;
+                        best_su = fi as i16;
+                    }
+                }
+            }
+        }
+        if best_su >= 0 {
+            alts.push(CandidateAction { kind: 33, dest_tile: a.tile, target_uid: best_su, prio_q: 78 });
+        }
+    }
+    // 4c. Gen 78 Phase 3: Reforged Pocket Sand (`kind=34`, 3 AP / 5 Fat, Distracted + strips enemy ZoC!)
+    if (a.skills & SK_POCKET_SAND) != 0 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 5 <= a.fat_max) {
+        let mut best_pu = -1i16;
+        let mut best_ps = 0.0f32;
+        for &fi in &foes[..nf] {
+            let e = &b.actors[fi];
+            if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged() {
+                let s = enemy_threat_score(e)
+                    + if a.hp_pct() < 0.60 || my_zoc >= 2 { 35.0 } else { 0.0 }
+                    + if e.is_2h() { 25.0 } else { 0.0 };
+                if s > best_ps {
+                    best_ps = s;
+                    best_pu = fi as i16;
+                }
+            }
+        }
+        if best_pu >= 0 {
+            alts.push(CandidateAction { kind: 34, dest_tile: a.tile, target_uid: best_pu, prio_q: 89 });
+        }
+    }
     if (a.skills & SK_KNOCK_BACK) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
@@ -1844,6 +1888,43 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 p.fat_cost = 15;
                 p.hit_bonus = 25;
                 if execute_attack(b, uid, ti, &p) { return 1; }
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        33 => {
+            // Split Shield: auto-hits target shield (24 dmg 1H, 36 dmg 2H), breaks shield if sh_cond <= 0!
+            let ti = cand.target_uid as usize;
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[ti].has_shield() && b.actors[uid].ap >= 4 {
+                b.actors[uid].ap -= 4;
+                if b.actors[uid].uses_fatigue() {
+                    b.actors[uid].fat = (b.actors[uid].fat + 18).min(b.actors[uid].fat_max);
+                }
+                b.actors[uid].used_skill = 1;
+                let sh_dmg: i16 = if b.actors[uid].is_2h() { 36 } else { 24 };
+                b.actors[ti].sh_cond = (b.actors[ti].sh_cond - sh_dmg).max(0);
+                if b.actors[ti].sh_cond <= 0 {
+                    b.actors[ti].flags &= !FL_HAS_SHIELD;
+                    b.actors[ti].effects &= !EFF_SHIELDWALL;
+                    b.actors[ti].sh_mdef = 0;
+                    b.actors[ti].sh_rdef = 0;
+                }
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        34 => {
+            // Reforged Pocket Sand: 3 AP / 5 Fat, applies Distracted (-35% dmg/init) & strips ZoC in Reforged!
+            let ti = cand.target_uid as usize;
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].ap >= 3 {
+                b.actors[uid].ap -= 3;
+                if b.actors[uid].uses_fatigue() {
+                    b.actors[uid].fat = (b.actors[uid].fat + 5).min(b.actors[uid].fat_max);
+                }
+                b.actors[uid].used_skill = 1;
+                b.actors[uid].skills &= !SK_POCKET_SAND; // Consume pocket sand charge in rollout
+                b.actors[ti].effects |= EFF_DISTRACTED;
+                b.actors[ti].daze_turns = b.actors[ti].daze_turns.max(1);
+                return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
         }

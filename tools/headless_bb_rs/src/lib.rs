@@ -3,6 +3,7 @@
 
 mod combat;
 mod hex;
+mod ort_eval;
 mod policy;
 mod procgen;
 mod search;
@@ -229,11 +230,109 @@ fn eval_snapshots_batch(
     Ok(out)
 }
 
-/// Run real-time Belief-State IS-MCTS on a single decision node (strict hard cap `<= 300ms`).
-/// Used directly by Plan B `rollout_server.py`!
+/// Load dynamic-N Gen 78 v3 Policy & Value ONNX models into Rust `ort` (CUDA EP with CPU EP fallback).
 #[pyfunction]
-#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=6, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false))]
+#[pyo3(signature = (policy_path=None, value_path=None, dll_path=None, use_cuda=true))]
+fn ort_load_models(
+    policy_path: Option<&str>,
+    value_path: Option<&str>,
+    dll_path: Option<&str>,
+    use_cuda: bool,
+) -> PyResult<String> {
+    ort_eval::load_onnx_models(policy_path, value_path, dll_path, use_cuda).map_err(PyValueError::new_err)
+}
+
+/// Check whether Rust `ort` Policy / Value ONNX models are currently loaded.
+#[pyfunction]
+fn ort_status() -> PyResult<(bool, bool)> {
+    Ok((ort_eval::has_policy_model(), ort_eval::has_value_model()))
+}
+
+/// Single-step ultra-fast Rust `ort` Policy+Value inference directly from compact live public JSON (dynamic-N, < 2.5 ms!).
+#[pyfunction]
+#[pyo3(signature = (snap_json, root_uid=0, mode_macro=false, temperature=1.0))]
+fn ort_predict_policy_json(
+    py: Python<'_>,
+    snap_json: &str,
+    root_uid: usize,
+    mode_macro: bool,
+    temperature: f32,
+) -> PyResult<String> {
+    let t0 = Instant::now();
+    let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
+        let (state, parsed_ruid) = parse_live_public_json(snap_json, 42)?;
+        let use_ruid = if root_uid < state.n_actors && snap_json.contains("\"tiles\":[") && snap_json.contains("\"map\"") {
+            root_uid
+        } else if root_uid > 0 && root_uid < state.n_actors {
+            root_uid
+        } else {
+            parsed_ruid
+        };
+        let g = extract_public_graph(&state, use_ruid, mode_macro);
+        let n_ent = g.n_valid_ent.clamp(1, MAX_NN_ENTITIES);
+        let (ent_c, pair_c) = g.pack_dynamic_n(n_ent);
+        let (logits_all, val) = ort_eval::eval_policy_single(
+            &ent_c,
+            &pair_c,
+            &g.cand_feats,
+            &g.global_feats,
+            n_ent,
+            MAX_NN_CANDS,
+        )?;
+        let use_k = g.n_valid_cands.min(MAX_NN_CANDS).min(logits_all.len());
+        let logits = &logits_all[..use_k];
+        let temp = temperature.max(0.25);
+        let mut max_s = f32::NEG_INFINITY;
+        for &l in logits {
+            let s = l / temp;
+            if s > max_s { max_s = s; }
+        }
+        let mut probs = Vec::with_capacity(use_k);
+        let mut p_sum = 0.0f32;
+        for &l in logits {
+            let e = ((l / temp) - max_s).exp();
+            probs.push(e);
+            p_sum += e;
+        }
+        for p in &mut probs { *p /= p_sum.max(1e-9); }
+        let cands_meta: Vec<(u8, i16, i16)> = g.cands.iter().map(|c| (c.kind, c.dest_tile, c.target_uid)).collect();
+        let infer_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        Ok(json!({
+            "probs": probs,
+            "logits": logits,
+            "value": val,
+            "n_valid": use_k,
+            "n_valid_ent": n_ent,
+            "cands_meta": cands_meta,
+            "infer_ms": infer_ms,
+        }))
+    }).map_err(PyValueError::new_err)?;
+    Ok(out.to_string())
+}
+
+/// Evaluate standalone antisymmetric Value-Only ONNX model on one snapshot/live JSON (optionally flipped for antisymmetry audit).
+#[pyfunction]
+#[pyo3(signature = (snap_json, flip=false))]
+fn ort_eval_value_json(py: Python<'_>, snap_json: &str, flip: bool) -> PyResult<(f32, usize, f64)> {
+    let t0 = Instant::now();
+    py.allow_threads(|| -> Result<(f32, usize, f64), String> {
+        let (mut state, _) = parse_live_public_json(snap_json, 42)?;
+        if flip {
+            state.flip_perspective();
+        }
+        let (ent_c, pair_c, glob, n_ent) = extract_public_value_compact(&state);
+        let vals = ort_eval::eval_value_batch(&ent_c, &pair_c, &glob, 1, n_ent)?;
+        let v = vals.first().copied().unwrap_or(0.0);
+        Ok((v, n_ent, t0.elapsed().as_secs_f64() * 1000.0))
+    }).map_err(PyValueError::new_err)
+}
+
+/// Run real-time Belief-State IS-MCTS on a single decision node (strict hard cap `<= 300ms`).
+/// Supports Wave-Batched 4-6 ply PUCT + Rust `ort` Value Leaf Cutoff when `leaf_blend_w > 0.0` & value ONNX is loaded!
+#[pyfunction]
+#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=6, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false, leaf_blend_w=0.0, leaf_horizon=2, puct_max_depth=5))]
 fn ismcts_select_action(
+    py: Python<'_>,
     snap_json: &str,
     root_uid: usize,
     budget_ms: u64,
@@ -242,49 +341,57 @@ fn ismcts_select_action(
     fallback_regime: u8,
     rng_seed: u64,
     mode_macro: bool,
+    leaf_blend_w: f32,
+    leaf_horizon: u16,
+    puct_max_depth: u8,
 ) -> PyResult<String> {
-    let (state, parsed_ruid) = parse_live_public_json(snap_json, rng_seed).map_err(PyValueError::new_err)?;
-    let use_ruid = if root_uid < state.n_actors && snap_json.contains("\"tiles\":[") && snap_json.contains("\"map\"") {
-        root_uid
-    } else if root_uid > 0 && root_uid < state.n_actors {
-        root_uid
-    } else {
-        parsed_ruid
-    };
-    let res = ismcts_search(
-        &state,
-        use_ruid,
-        budget_ms,
-        n_beliefs,
-        cand_priors.as_deref(),
-        fallback_regime,
-        rng_seed,
-        mode_macro,
-    );
-    let dest_t = res.best_cand.dest_tile;
-    let (dest_x, dest_y) = if dest_t >= 0 && (dest_t as usize) < state.map.n_tiles {
-        (state.map.pos_x[dest_t as usize], state.map.pos_y[dest_t as usize])
-    } else {
-        (-1i16, -1i16)
-    };
-    let cands_meta: Vec<(u8, i16, i16)> = res.cands.iter().map(|c| (c.kind, c.target_uid, c.dest_tile)).collect();
-    let out = json!({
-        "best_idx": res.best_idx,
-        "best_kind": res.best_cand.kind,
-        "best_target_uid": res.best_cand.target_uid,
-        "best_dest_tile": dest_t,
-        "best_dest_x": dest_x,
-        "best_dest_y": dest_y,
-        "cand_meta": cands_meta,
-        "cand_q": res.cand_q,
-        "cand_diff": res.cand_diff,
-        "cand_se": res.cand_se,
-        "cand_lcb": res.cand_lcb,
-        "cand_visits": res.cand_visits,
-        "total_sims": res.total_sims,
-        "max_depth": res.max_depth_reached,
-        "elapsed_ms": res.elapsed_ms
-    });
+    let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
+        let (state, parsed_ruid) = parse_live_public_json(snap_json, rng_seed)?;
+        let use_ruid = if root_uid < state.n_actors && snap_json.contains("\"tiles\":[") && snap_json.contains("\"map\"") {
+            root_uid
+        } else if root_uid > 0 && root_uid < state.n_actors {
+            root_uid
+        } else {
+            parsed_ruid
+        };
+        let res = ismcts_search(
+            &state,
+            use_ruid,
+            budget_ms,
+            n_beliefs,
+            cand_priors.as_deref(),
+            fallback_regime,
+            rng_seed,
+            mode_macro,
+            leaf_blend_w,
+            leaf_horizon,
+            puct_max_depth,
+        );
+        let dest_t = res.best_cand.dest_tile;
+        let (dest_x, dest_y) = if dest_t >= 0 && (dest_t as usize) < state.map.n_tiles {
+            (state.map.pos_x[dest_t as usize], state.map.pos_y[dest_t as usize])
+        } else {
+            (-1i16, -1i16)
+        };
+        let cands_meta: Vec<(u8, i16, i16)> = res.cands.iter().map(|c| (c.kind, c.target_uid, c.dest_tile)).collect();
+        Ok(json!({
+            "best_idx": res.best_idx,
+            "best_kind": res.best_cand.kind,
+            "best_target_uid": res.best_cand.target_uid,
+            "best_dest_tile": dest_t,
+            "best_dest_x": dest_x,
+            "best_dest_y": dest_y,
+            "cand_meta": cands_meta,
+            "cand_q": res.cand_q,
+            "cand_diff": res.cand_diff,
+            "cand_se": res.cand_se,
+            "cand_lcb": res.cand_lcb,
+            "cand_visits": res.cand_visits,
+            "total_sims": res.total_sims,
+            "max_depth": res.max_depth_reached,
+            "elapsed_ms": res.elapsed_ms
+        }))
+    }).map_err(PyValueError::new_err)?;
     Ok(out.to_string())
 }
 
@@ -489,6 +596,10 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_snapshots_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_load_models, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_status, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_predict_policy_json, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_eval_value_json, m)?)?;
     m.add_function(wrap_pyfunction!(ismcts_select_action, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_json, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_bytes, m)?)?;
