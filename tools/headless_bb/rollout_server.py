@@ -371,7 +371,8 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     leaf_w = float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
     leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
-    use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS)) and (not is_pale_co)
+    # Only run full-depth 8.87M 1B internal priors inside the fast N<=32 TRT FP16 bucket (eliminates 38-unit 19v19 N=64 timeouts!)
+    use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS)) and (not is_pale_co) and (len(actors_list) <= 32)
     en_min = bool(payload.get("enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
