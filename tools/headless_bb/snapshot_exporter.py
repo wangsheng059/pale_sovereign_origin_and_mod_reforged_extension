@@ -1705,8 +1705,9 @@ def _run_chunk(queue_sq_str, save_stem):
 
     subprocess.Popen(launch_cmd, cwd=launch_cwd)
     t0 = time.time()
+    last_cap = t0
     seen_keys = set()
-    while time.time() - t0 < 240:
+    while time.time() - t0 < 900:
         time.sleep(1.0)
         if LOG_PATH.exists():
             raw = LOG_PATH.read_text("utf-8", errors="replace")
@@ -1714,9 +1715,13 @@ def _run_chunk(queue_sq_str, save_stem):
                 k = m.group(1)
                 if k not in seen_keys:
                     seen_keys.add(k)
+                    last_cap = time.time()
                     print(f"  captured snapshot: {k} ({time.time() - t0:.1f}s)", flush=True)
             if "[HBSNAP] ALL_DONE" in raw or ("zzz_tmp_headless_snap" in raw and "Failed to load script file" in raw) or "Script Error" in raw:
                 break
+        if time.time() - last_cap > 120:
+            print(f"  [HBSNAP] stall watchdog triggered after {time.time() - last_cap:.1f}s idle", flush=True)
+            break
     time.sleep(0.8)
     kill_game()
     time.sleep(2.0)
@@ -2405,7 +2410,7 @@ def export_blind_gen67(
         if patched_cfg is not None:
             CONFIG_PATH.write_bytes(patched_cfg)
 
-        batch_sz = 9
+        batch_sz = 24
         run_plan = []
         for st in range(0, len(champ_items), batch_sz):
             run_plan.append((champ_save, champ_items[st : st + batch_sz]))
@@ -2541,7 +2546,7 @@ def export_player_snapshots(
         if patched_cfg is not None:
             CONFIG_PATH.write_bytes(patched_cfg)
 
-        batch_sz = 10
+        batch_sz = 24
         run_plan = [items[st : st + batch_sz] for st in range(0, len(items), batch_sz)]
         for b_idx, batch in enumerate(run_plan, 1):
             print(
