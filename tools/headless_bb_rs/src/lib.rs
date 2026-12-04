@@ -601,7 +601,7 @@ fn ort_check_antisym_gpu(py: Python<'_>, snap_json: &str) -> PyResult<(f32, f32,
     }).map_err(PyValueError::new_err)
 }
 
-/// Evaluate standalone antisymmetric Value-Only ONNX model on one snapshot/live JSON (optionally flipped for antisymmetry audit).
+/// Evaluate standalone antisymmetric Value ONNX model on one snapshot/live JSON (optionally flipped for antisymmetry audit).
 #[pyfunction]
 #[pyo3(signature = (snap_json, flip=false))]
 fn ort_eval_value_json(py: Python<'_>, snap_json: &str, flip: bool) -> PyResult<(f32, usize, f64)> {
@@ -611,6 +611,13 @@ fn ort_eval_value_json(py: Python<'_>, snap_json: &str, flip: bool) -> PyResult<
         if flip {
             state.flip_perspective();
         }
+        if ort_eval::has_afterstate_model() {
+            let c1 = extract_compact_board(&state);
+            let n_ent = (c1.n_ent as usize).clamp(1, MAX_NN_ENTITIES);
+            let vals = eval_afterstate_antisym_values(&[c1], n_ent)?;
+            let v = vals.first().copied().unwrap_or(0.0);
+            return Ok((v, n_ent, t0.elapsed().as_secs_f64() * 1000.0));
+        }
         let (ent_c, pair_c, glob, n_ent) = extract_public_value_compact(&state);
         let vals = ort_eval::eval_value_batch(&ent_c, &pair_c, &glob, 1, n_ent)?;
         let v = vals.first().copied().unwrap_or(0.0);
@@ -618,10 +625,10 @@ fn ort_eval_value_json(py: Python<'_>, snap_json: &str, flip: bool) -> PyResult<
     }).map_err(PyValueError::new_err)
 }
 
-/// Run real-time Belief-State IS-MCTS on a single decision node (Gen 79 Phase 2: K_root=12, K_child=5, Adversarial Enemy HVT Min Nodes, hard cap <= 400ms).
+/// Run real-time Belief-State IS-MCTS on a single decision node (Gen 79 Phase 2/3: K_root=12, K_child=5, Adversarial Enemy HVT Min Nodes, hard cap <= 400ms).
 /// `leaf_mode`: 0 = full 24-round playout, 1 = pure antisymmetric V(s_leaf) cutoff, 2 = full playout + V(s_depth) blend.
 #[pyfunction]
-#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=12, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false, leaf_blend_w=0.0, leaf_horizon=1, puct_max_depth=6, leaf_mode=0, use_internal_nn_priors=true, enable_enemy_min_nodes=true))]
+#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=12, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false, leaf_blend_w=0.0, leaf_horizon=1, puct_max_depth=6, leaf_mode=0, use_internal_nn_priors=true, enable_enemy_min_nodes=true, internal_nn_max_depth=0))]
 fn ismcts_select_action(
     py: Python<'_>,
     snap_json: &str,
@@ -638,6 +645,7 @@ fn ismcts_select_action(
     leaf_mode: u8,
     use_internal_nn_priors: bool,
     enable_enemy_min_nodes: bool,
+    internal_nn_max_depth: u8,
 ) -> PyResult<String> {
     let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
         let (state, parsed_ruid) = parse_live_public_json(snap_json, rng_seed)?;
@@ -663,6 +671,7 @@ fn ismcts_select_action(
             leaf_mode,
             use_internal_nn_priors,
             enable_enemy_min_nodes,
+            internal_nn_max_depth,
         );
         let dest_t = res.best_cand.dest_tile;
         let (dest_x, dest_y) = if dest_t >= 0 && (dest_t as usize) < state.map.n_tiles {
@@ -890,6 +899,175 @@ fn generate_ranking_dataset_bytes<'py>(
     ))
 }
 
+/// Gen 79 Phase 3: Generate compact binary True Afterstate strong-teacher dataset on 24 cores.
+/// Returns `(packed_bytes, n_kept, n_scanned)`.
+#[pyfunction]
+#[pyo3(signature = (snap_jsons, n_procgen=2400, nodes_per_battle=18, n_screen=4, n_refine=12, hard_delta=8.0, quiet_keep_prob=0.12, base_seed=79001, adv_hvt_min=true, q_abs_max=0.0, eco_mode=0))]
+fn generate_afterstate_dataset_bytes<'py>(
+    py: Python<'py>,
+    snap_jsons: Vec<String>,
+    n_procgen: usize,
+    nodes_per_battle: usize,
+    n_screen: usize,
+    n_refine: usize,
+    hard_delta: f32,
+    quiet_keep_prob: f32,
+    base_seed: u64,
+    adv_hvt_min: bool,
+    q_abs_max: f32,
+    eco_mode: u8,
+) -> PyResult<(Bound<'py, PyBytes>, usize, usize)> {
+    let parsed: Vec<FlatBattleState> = snap_jsons
+        .iter()
+        .map(|s| parse_snapshot_json(s, 1))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(PyValueError::new_err)?;
+
+    let (packed, n_kept, n_scanned) = py.allow_threads(|| {
+        let (recs, scanned) = generate_afterstate_records(
+            &parsed,
+            n_procgen,
+            nodes_per_battle,
+            n_screen,
+            n_refine,
+            hard_delta,
+            quiet_keep_prob,
+            base_seed,
+            adv_hvt_min,
+            q_abs_max,
+            eco_mode,
+        );
+        let n_k = recs.len();
+        let bytes = pack_afterstate_records_binary(&recs);
+        (bytes, n_k, scanned)
+    });
+    Ok((PyBytes::new(py, &packed), n_kept, n_scanned))
+}
+
+/// Extract ONE node's True Afterstate pre-state + all `K` post-states + `cand_feats` into packed binary bytes
+/// (used for Exact-Python Calibration and Rust-vs-PyTorch GPU parity verification!).
+#[pyfunction]
+#[pyo3(signature = (snap_json, root_uid=0, fallback_regime=0, mode_macro=false))]
+fn extract_afterstate_batch_bytes<'py>(
+    py: Python<'py>,
+    snap_json: &str,
+    root_uid: usize,
+    fallback_regime: u8,
+    mode_macro: bool,
+) -> PyResult<(Bound<'py, PyBytes>, usize, Vec<(u8, i16, i16)>)> {
+    let (state, parsed_ruid) = parse_live_public_json(snap_json, 42).map_err(PyValueError::new_err)?;
+    let use_ruid = if root_uid < state.n_actors && snap_json.contains("\"tiles\":[") && snap_json.contains("\"map\"") {
+        root_uid
+    } else if root_uid > 0 && root_uid < state.n_actors {
+        root_uid
+    } else {
+        parsed_ruid
+    };
+    let g_meta = extract_public_graph_with_cands(&state, use_ruid, None, mode_macro);
+    let k = g_meta.n_valid_cands.min(MAX_NN_CANDS);
+    let cands = g_meta.cands[..k].to_vec();
+    let pre_state = extract_compact_board(&state);
+    let det_seed = ((state.round as u64).wrapping_mul(1_000_003)) ^ ((use_ruid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+    let mut post_states = Vec::with_capacity(k);
+    for c in &cands {
+        let sp = compute_afterstate_rs(&state, use_ruid, c, fallback_regime, det_seed, mode_macro);
+        post_states.push(extract_compact_board(&sp));
+    }
+    let rec = AfterstateNodeRecord {
+        k: k as u8,
+        is_macro: if mode_macro { 1 } else { 0 },
+        eco_id: 0,
+        pre_state,
+        post_states,
+        cand_feats: g_meta.cand_feats[..k * F_CAND].to_vec(),
+        q_vals: vec![0.0; k],
+        pi_vals: vec![1.0 / (k.max(1) as f32); k],
+        aux_risk: vec![0.0; k * 2],
+    };
+    let packed = pack_afterstate_records_binary(&[rec]);
+    let cands_meta: Vec<(u8, i16, i16)> = cands.iter().map(|c| (c.kind, c.dest_tile, c.target_uid)).collect();
+    Ok((PyBytes::new(py, &packed), k, cands_meta))
+}
+
+/// Load Gen 79 Phase 3 True Afterstate Delta Policy Scorer Head (`gen79_afterstate_head.bin`).
+#[pyfunction]
+fn ort_load_afterstate_head(head_path: &str) -> PyResult<String> {
+    load_afterstate_head_file(head_path).map_err(PyValueError::new_err)
+}
+
+/// Single-node RTX 4090 FP16 True Afterstate inference (`B = 1 + K`) directly from live public JSON!
+#[pyfunction]
+#[pyo3(signature = (snap_json, root_uid=0, fallback_regime=0, mode_macro=false, temperature=1.0))]
+fn ort_predict_afterstate_json(
+    py: Python<'_>,
+    snap_json: &str,
+    root_uid: usize,
+    fallback_regime: u8,
+    mode_macro: bool,
+    temperature: f32,
+) -> PyResult<String> {
+    let t0 = Instant::now();
+    let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
+        let (state, parsed_ruid) = parse_live_public_json(snap_json, 42)?;
+        let use_ruid = if root_uid < state.n_actors && snap_json.contains("\"tiles\":[") && snap_json.contains("\"map\"") {
+            root_uid
+        } else if root_uid > 0 && root_uid < state.n_actors {
+            root_uid
+        } else {
+            parsed_ruid
+        };
+        let (logits, probs, v_pre, v_posts, aux_posts, cands, n_ent) =
+            eval_afterstate_single_node(&state, use_ruid, fallback_regime, mode_macro, temperature)?;
+        let cands_meta: Vec<(u8, i16, i16)> = cands.iter().map(|c| (c.kind, c.dest_tile, c.target_uid)).collect();
+        let infer_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        Ok(json!({
+            "probs": probs,
+            "logits": logits,
+            "value": v_pre,
+            "v_posts": v_posts,
+            "aux_posts": aux_posts,
+            "n_valid": cands.len(),
+            "n_valid_ent": n_ent,
+            "cands_meta": cands_meta,
+            "infer_ms": infer_ms,
+        }))
+    }).map_err(PyValueError::new_err)?;
+    Ok(out.to_string())
+}
+
+/// Verify exact tensor-level `|V(s) + V(swap(s))| == 0.00e+00` on the loaded Phase 3 ~8.87M single-track 1B ONNX model
+/// using the exact 2B antisymmetric value wrapper `[s, swap(s)]` vs `[swap(s), s]`!
+#[pyfunction]
+fn ort_check_afterstate_antisym_gpu(py: Python<'_>, snap_json: &str) -> PyResult<(f32, f32, f32)> {
+    py.allow_threads(|| -> Result<(f32, f32, f32), String> {
+        let (state, _) = parse_live_public_json(snap_json, 42)?;
+        let c1 = extract_compact_board(&state);
+        let n_ent = (c1.n_ent as usize).clamp(1, MAX_NN_ENTITIES);
+        let (ent1, pair1, glob1) = pack_compact_states_for_ort(&[c1], n_ent);
+        let (ent2, glob2) = swap_packed_board_batch(&ent1, &glob1, 1, n_ent);
+
+        // Call 1: V_anti(s) from [s, swap(s)]
+        let mut ent_a = ent1.clone();
+        ent_a.extend_from_slice(&ent2);
+        let mut pair_both = pair1.clone();
+        pair_both.extend_from_slice(&pair1);
+        let mut glob_a = glob1.clone();
+        glob_a.extend_from_slice(&glob2);
+        let (_, vals_a, _) = ort_eval::eval_afterstate_batch(&ent_a, &pair_both, &glob_a, 2, n_ent)?;
+        let v_pos = (0.5f32 * (vals_a[0] - vals_a[1])).tanh();
+
+        // Call 2: V_anti(swap(s)) from [swap(s), s] (tests batch-order invariance on TRT FP16 too!)
+        let mut ent_b = ent2;
+        ent_b.extend_from_slice(&ent1);
+        let mut glob_b = glob2;
+        glob_b.extend_from_slice(&glob1);
+        let (_, vals_b, _) = ort_eval::eval_afterstate_batch(&ent_b, &pair_both, &glob_b, 2, n_ent)?;
+        let v_neg = (0.5f32 * (vals_b[0] - vals_b[1])).tanh();
+
+        Ok((v_pos, v_neg, (v_pos + v_neg).abs()))
+    }).map_err(PyValueError::new_err)
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
@@ -898,17 +1076,22 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(eval_snapshots_batch, m)?)?;
     m.add_function(wrap_pyfunction!(ort_load_models, m)?)?;
     m.add_function(wrap_pyfunction!(ort_load_models_ext, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_load_afterstate_head, m)?)?;
     m.add_function(wrap_pyfunction!(ort_benchmark_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ort_status, m)?)?;
     m.add_function(wrap_pyfunction!(ort_predict_policy_json, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_predict_afterstate_json, m)?)?;
     m.add_function(wrap_pyfunction!(ort_eval_value_json, m)?)?;
     m.add_function(wrap_pyfunction!(ort_check_antisym_gpu, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_check_afterstate_antisym_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ismcts_select_action, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_json, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_afterstate_batch_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(generate_procgen_stats, m)?)?;
     m.add_function(wrap_pyfunction!(generate_ranking_dataset, m)?)?;
     m.add_function(wrap_pyfunction!(generate_ranking_dataset_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(generate_afterstate_dataset_bytes, m)?)?;
     m.add("MAX_NN_ENTITIES", MAX_NN_ENTITIES)?;
     m.add("F_ENT", F_ENT)?;
     m.add("F_PAIR", F_PAIR)?;

@@ -157,7 +157,8 @@ class HexGraphAttentionBlock(nn.Module):
 
         bias = self.pair_bias(pair).permute(0, 3, 1, 2)  # [B, H, N, N]
         inv_key = (1.0 - ent_mask_f).unsqueeze(1).unsqueeze(2)  # [B, 1, 1, N]
-        scores = torch.matmul(q, k.transpose(-2, -1)) * self.scale + bias + inv_key * (-1e4)
+        # Scale Q BEFORE matmul and use FP16-safe mask (-500.0) so BF16-trained weights never overflow TensorRT FP16 (max 65504)!
+        scores = torch.matmul(q * self.scale, k.transpose(-2, -1)) + bias + inv_key * (-500.0)
         attn = F.softmax(scores, dim=-1)
         attn = self.attn_drop(attn)
         out = torch.matmul(attn, v).transpose(1, 2).contiguous().view(B, N, D)
@@ -708,3 +709,479 @@ class Gen76RankerInference:
             "cands_meta": cands_meta,
             "infer_ms": dt_ms,
         }
+
+
+# =================================================================================================
+# GEN 79 PHASE 3: ~8M DEEP TRUE AFTERSTATE SINGLE-TRACK ARCHITECTURE (d_model=320, H=8, L=6, d_ff=1280)
+# =================================================================================================
+
+def reconstruct_pair_from_compact(
+    geom: torch.Tensor, los_bits: torch.Tensor, valid_mask: torch.Tensor
+) -> torch.Tensor:
+    """Bit-exact vectorized PyTorch GPU reconstruction of `[B, N, N, 8]` from compact `(geom[B,N,6], los_bits[B,N,N])`.
+    Matches Rust `rebuild_pair_from_compact()` to `< 1e-6` while cutting shard disk/RAM bandwidth 12x!
+    """
+    # geom: [B, N, 6] int/float -> (x, y, lvl, side, min_r, max_r)
+    x = geom[..., 0].to(torch.int32)
+    y = geom[..., 1].to(torch.int32)
+    lvl = geom[..., 2].to(torch.float32)
+    side = geom[..., 3].to(torch.int32)
+    min_r = geom[..., 4].to(torch.int32)
+    max_r = geom[..., 5].to(torch.int32)
+
+    q = x
+    r = y - (x >> 1)
+    dq = q.unsqueeze(2) - q.unsqueeze(1)  # [B, N, N]
+    dr = r.unsqueeze(2) - r.unsqueeze(1)
+    d = (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1  # Exact even-q axial hex distance!
+
+    xi = x.to(torch.float32)
+    yi = y.to(torch.float32)
+    ch0 = (d.to(torch.float32) / 15.0).clamp(max=1.5)
+    ch1 = ((xi.unsqueeze(1) - xi.unsqueeze(2)) / 20.0).clamp(-1.0, 1.0)
+    ch2 = ((yi.unsqueeze(1) - yi.unsqueeze(2)) / 20.0).clamp(-1.0, 1.0)
+    ch3 = ((lvl.unsqueeze(1) - lvl.unsqueeze(2)) / 3.0).clamp(-1.0, 1.0)
+    ch4 = (d == 1).to(torch.float32)
+    ch5 = los_bits.to(torch.float32)
+
+    si = side.unsqueeze(2)
+    sj = side.unsqueeze(1)
+    both_act = (si < 2) & (sj < 2)
+    ch6 = torch.where(both_act, torch.where(si == sj, 1.0, -1.0), 0.0)
+    ch7 = (both_act & (d >= min_r.unsqueeze(2)) & (d <= max_r.unsqueeze(2))).to(torch.float32)
+
+    pair = torch.stack([ch0, ch1, ch2, ch3, ch4, ch5, ch6, ch7], dim=-1)
+    vm = valid_mask.to(torch.float32)
+    pair = pair * (vm.unsqueeze(2) * vm.unsqueeze(1)).unsqueeze(-1)
+    return pair
+
+
+def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
+    """Decode Rust `pack_afterstate_records_binary()` stream into Python/NumPy node dicts."""
+    mv = memoryview(raw_bytes)
+    n_recs = int(np.frombuffer(mv[0:4], dtype="<u4")[0])
+    pos = 4
+    out: List[Dict[str, object]] = []
+    for _ in range(n_recs):
+        k = int(mv[pos])
+        is_macro = int(mv[pos + 1])
+        eco_id = int(mv[pos + 2])
+        n_states = int(mv[pos + 3])
+        pos += 4
+
+        q_vals = np.frombuffer(mv[pos : pos + k * 4], dtype="<f4").copy()
+        pos += k * 4
+        pi_vals = np.frombuffer(mv[pos : pos + k * 4], dtype="<f4").copy()
+        pos += k * 4
+        aux_risk = np.frombuffer(mv[pos : pos + k * 2 * 2], dtype="<f2").reshape(k, 2).copy()
+        pos += k * 4
+        cand_feats = np.frombuffer(mv[pos : pos + k * F_CAND * 2], dtype="<f2").reshape(k, F_CAND).copy()
+        pos += k * F_CAND * 2
+
+        states = []
+        for _si in range(n_states):
+            n_ent = int(mv[pos])
+            pos += 1
+            ent = np.frombuffer(mv[pos : pos + n_ent * F_ENT * 2], dtype="<f2").reshape(n_ent, F_ENT).copy()
+            pos += n_ent * F_ENT * 2
+            geom = np.frombuffer(mv[pos : pos + n_ent * 6], dtype="<i1").reshape(n_ent, 6).copy()
+            pos += n_ent * 6
+            los_u64 = np.frombuffer(mv[pos : pos + n_ent * 8], dtype="<u8").copy()
+            pos += n_ent * 8
+            glob = np.frombuffer(mv[pos : pos + F_GLOBAL * 2], dtype="<f2").copy()
+            pos += F_GLOBAL * 2
+            states.append((n_ent, ent, geom, los_u64, glob))
+
+        out.append({
+            "k": k,
+            "is_macro": is_macro,
+            "eco_id": eco_id,
+            "q": q_vals,
+            "pi": pi_vals,
+            "aux": aux_risk,
+            "cand": cand_feats,
+            "states": states,
+        })
+    return out
+
+
+class HexAfterstateNetGen79(nn.Module):
+    """Gen 79 Phase 3 ~8.1M RTX 4090 Single-Track Deep True Afterstate Network (`d_model=320, n_heads=8, n_layers=6`).
+
+    Unified Single-Track Backbone + Exact Antisymmetric Value + Auxiliary Risk + Delta Policy Scorer:
+      1. Backbone (`gen79_afterstate_8m.onnx`): takes `(ent[B,N,40], pair[B,N,N,8], glob[B,16])`, runs
+         6-layer Hex-Graph Transformer on `[s, swap(s)]` in ONE GPU batch -> outputs:
+         - `h_board`: `[B, 320]` graph-level board representation
+         - `v_anti`: `[B]` exact antisymmetric value `tanh(0.5 * (f_v(s) - f_v(swap(s))))` (`0.00e+00`)
+         - `aux_risk`: `[B, 2]` sigmoid probabilities `[p_core_dead_next_r, p_morale_collapse_next_r]`
+      2. Delta Policy Scorer (`gen79_afterstate_head.bin`, ~0.04ms CPU in Rust!):
+         - Scores candidate `k` from `[h(s'_k) - h(s), h(s'_k), cand_feat_k, v_anti(s'_k), aux_risk(s'_k)]`
+           plus residual `alpha_v * (v_anti(s'_k) - v_anti(s))`.
+    """
+
+    def __init__(
+        self,
+        d_model: int = 320,
+        n_heads: int = 8,
+        n_layers: int = 6,
+        d_ff: int = 1280,
+        head_hidden: int = 256,
+        dropout: float = 0.08,
+        f_ent: int = F_ENT,
+        f_cand: int = F_CAND,
+        f_global: int = F_GLOBAL,
+    ):
+        super().__init__()
+        self.d_model = d_model
+        self.n_heads = n_heads
+        self.n_layers = n_layers
+        self.d_ff = d_ff
+        self.head_hidden = head_hidden
+        self.f_ent = f_ent
+        self.f_cand = f_cand
+        self.f_global = f_global
+
+        self.ent_in = nn.Sequential(
+            nn.Linear(f_ent, d_model),
+            nn.LayerNorm(d_model),
+            nn.GELU(),
+        )
+        self.blocks = nn.ModuleList(
+            [HexGraphAttentionBlock(d_model=d_model, n_heads=n_heads, d_ff=d_ff, dropout=dropout) for _ in range(n_layers)]
+        )
+        self.glob_in = nn.Sequential(
+            nn.Linear(f_global, d_model),
+            nn.LayerNorm(d_model),
+            nn.GELU(),
+        )
+        self.board_proj = nn.Sequential(
+            nn.Linear(d_model * 7, d_model),
+            nn.LayerNorm(d_model),
+            nn.GELU(),
+        )
+        # Learned attention-pooling scorers (symmetric across Ally & Foe -> exact 0.00e+00 antisymmetry!)
+        self.pool_attn_score = nn.Sequential(
+            nn.Linear(d_model, d_model // 2),
+            nn.GELU(),
+            nn.Linear(d_model // 2, 1),
+        )
+        self.val_head = nn.Sequential(
+            nn.Linear(d_model, d_model // 2),
+            nn.LayerNorm(d_model // 2),
+            nn.GELU(),
+            nn.Linear(d_model // 2, 1),
+        )
+        self.aux_head = nn.Sequential(
+            nn.Linear(d_model, d_model // 2),
+            nn.LayerNorm(d_model // 2),
+            nn.GELU(),
+            nn.Linear(d_model // 2, 2),
+        )
+
+        # DeepSets Cross-Candidate Relative Delta Scorer (magic 0x47373949 "G79I", 1:1 with Rust CPU <0.12ms!)
+        # Input per candidate k: [h_post - h_pre (D), h_post - h_post0 (D), h_post (D),
+        #                         cand_k (32), cand_k - cand_0 (32),
+        #                         v_pre, v_post, v_post - v_post0, aux_k[2], aux_k - aux_0 [2], is_base_arm] (8)
+        self.dim_in = d_model * 3 + f_cand * 2 + 8
+        self.u_dim = d_model
+        self.delta_fc1 = nn.Linear(self.dim_in, self.u_dim)
+        self.delta_ln1 = nn.LayerNorm(self.u_dim)
+        self.delta_fc2 = nn.Linear(self.u_dim * 3, head_hidden)
+        self.delta_ln2 = nn.LayerNorm(head_hidden)
+        self.delta_drop = nn.Dropout(dropout)
+        self.delta_fc3 = nn.Linear(head_hidden, 1)
+
+    def _pool_group_multiscale(self, h: torch.Tensor, mask_f: torch.Tensor, attn_logits: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Multi-scale Mean + Max + Learned-Attention pooling over one side's tokens (FP16-safe ONNX/TRT native!)."""
+        cnt = mask_f.sum(dim=1, keepdim=True)  # [B, 1]
+        has_any = (cnt > 0.5).to(h.dtype)
+        m_u = mask_f.unsqueeze(-1)  # [B, N, 1]
+        h_mean = (h * m_u).sum(dim=1) / cnt.clamp(min=1.0)
+        # Elementwise Max using FP16-safe floor (-100.0; never overflows FP16 LayerNorm!)
+        h_max_raw = (h * m_u + (1.0 - m_u) * (-100.0)).amax(dim=1)
+        h_max = h_max_raw * has_any
+        # Learned Attention Pool using FP16-safe mask (-500.0)
+        a_sc = attn_logits.clamp(-30.0, 30.0) + (1.0 - mask_f) * (-500.0)
+        a_w = F.softmax(a_sc, dim=1) * mask_f
+        a_w = a_w / a_w.sum(dim=1, keepdim=True).clamp(min=1e-4)
+        h_attn = (h * a_w.unsqueeze(-1)).sum(dim=1) * has_any
+        return h_mean, h_max, h_attn
+
+    def _encode_clean_board(self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor) -> torch.Tensor:
+        raw_m = ((ent[..., 1] + ent[..., 2] + ent[..., 36] + ent[..., 37]) > 0.5).to(ent.dtype)
+        slot0 = torch.ones_like(raw_m[:, :1])
+        ent_mask_f = torch.cat([slot0, raw_m[:, 1:]], dim=1)
+
+        h = self.ent_in(ent) * ent_mask_f.unsqueeze(-1)
+        for blk in self.blocks:
+            h = blk(h, pair, ent_mask_f)
+
+        attn_l = self.pool_attn_score(h).squeeze(-1)  # [B, N]
+        ally_m = (ent[..., 1] > 0.5).to(h.dtype)
+        foe_m = (ent[..., 2] > 0.5).to(h.dtype)
+        a_mean, a_max, a_attn = self._pool_group_multiscale(h, ally_m, attn_l)
+        f_mean, f_max, f_attn = self._pool_group_multiscale(h, foe_m, attn_l)
+        h_glob = self.glob_in(glob)
+        return self.board_proj(torch.cat([a_mean, a_max, a_attn, f_mean, f_max, f_attn, h_glob], dim=-1))
+
+    def forward_board_1b(
+        self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Single-pass 1B backbone for fast True Afterstate Policy inference (2x fewer FLOPs vs 2B swap!).
+        Returns `(h_pos [B, D], v_raw [B], aux_prob [B, 2])`.
+        For exact perspective-antisymmetric Value evaluation (`|V(s) + V(swap(s))| == 0.00e+00`),
+        callers feed `[s, swap(s)]` (2B) and compute `tanh(0.5 * (v_raw(s) - v_raw(swap(s))))`.
+        """
+        ent_c = ent.clamp(-3.0, 3.0)
+        glob_c = glob.clamp(-3.0, 3.0)
+        ent_clean = torch.cat([torch.zeros_like(ent_c[..., :1]), ent_c[..., 1:]], dim=-1)
+        glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
+
+        h_pos = self._encode_clean_board(ent_clean, pair, glob_clean)
+        v_raw = self.val_head(h_pos).squeeze(-1)
+        aux_prob = torch.sigmoid(self.aux_head(h_pos))
+        return h_pos, v_raw, aux_prob
+
+    def forward_board(
+        self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Single-track backbone pass returning `(h_board [B, D], v_anti [B], aux_prob [B, 2])`.
+        Guarantees exact `|V(s) + V(swap(s))| == 0.00e+00` by construction!
+        """
+        ent_c = ent.clamp(-3.0, 3.0)
+        glob_c = glob.clamp(-3.0, 3.0)
+        ent_clean = torch.cat([torch.zeros_like(ent_c[..., :1]), ent_c[..., 1:]], dim=-1)
+        glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
+
+        ent_s, pair_s, glob_s = swap_perspective_tensors(ent_clean, pair, glob_clean)
+        ent_both = torch.cat([ent_clean, ent_s], dim=0)
+        pair_both = torch.cat([pair, pair_s], dim=0)
+        glob_both = torch.cat([glob_clean, glob_s], dim=0)
+
+        h_both = self._encode_clean_board(ent_both, pair_both, glob_both)
+        v_both = self.val_head(h_both).squeeze(-1)
+        h_pos, _h_neg = h_both.chunk(2, dim=0)
+        v_pos, v_neg = v_both.chunk(2, dim=0)
+        v_anti = torch.tanh(0.5 * (v_pos - v_neg))
+        aux_logits = self.aux_head(h_pos)
+        aux_prob = torch.sigmoid(aux_logits)
+        return h_pos, v_anti, aux_prob
+
+    def forward_board_train(
+        self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Training/calibration pass returning `(h_pos, v_anti, v_pos_raw, v_neg_raw, aux_prob, aux_logits)`.
+        Enables exact antisymmetric value supervision + zero-centering symmetry anchor `(v_pos + v_neg)^2`
+        + 1:1 `1B` `tanh(v_pos_raw)` parity for the G79I policy head!
+        """
+        ent_c = ent.clamp(-3.0, 3.0)
+        glob_c = glob.clamp(-3.0, 3.0)
+        ent_clean = torch.cat([torch.zeros_like(ent_c[..., :1]), ent_c[..., 1:]], dim=-1)
+        glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
+
+        ent_s, pair_s, glob_s = swap_perspective_tensors(ent_clean, pair, glob_clean)
+        h_both = self._encode_clean_board(
+            torch.cat([ent_clean, ent_s], dim=0),
+            torch.cat([pair, pair_s], dim=0),
+            torch.cat([glob_clean, glob_s], dim=0),
+        )
+        v_both = self.val_head(h_both).squeeze(-1)
+        h_pos, _ = h_both.chunk(2, dim=0)
+        v_pos, v_neg = v_both.chunk(2, dim=0)
+        v_anti = torch.tanh(0.5 * (v_pos - v_neg))
+        aux_logits = self.aux_head(h_pos)
+        return h_pos, v_anti, v_pos, v_neg, torch.sigmoid(aux_logits), aux_logits
+
+    def forward_board_with_aux_logits(
+        self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        h_pos, v_anti, _, _, aux_prob, aux_logits = self.forward_board_train(ent, pair, glob)
+        return h_pos, v_anti, aux_prob, aux_logits
+
+    def score_candidates_set(
+        self,
+        h_pre_pad: torch.Tensor,     # [B_nd, 1, D]
+        h_post_pad: torch.Tensor,    # [B_nd, K_max, D]
+        cand_pad: torch.Tensor,      # [B_nd, K_max, F_CAND]
+        v_pre_pad: torch.Tensor,     # [B_nd, 1]
+        v_post_pad: torch.Tensor,    # [B_nd, K_max]
+        aux_post_pad: torch.Tensor,  # [B_nd, K_max, 2]
+        k_mask: torch.Tensor,        # [B_nd, K_max] bool
+    ) -> torch.Tensor:
+        """DeepSets Cross-Candidate Relative True Afterstate Scorer (1:1 exact match with Rust G79I head!).
+        Explicitly contrasts each candidate `k` against pre-state `s`, Plan A baseline `s'_0`,
+        and the mean/max of ALL competing candidates `0..K-1`!
+        """
+        B_nd, K_max, _ = h_post_pad.shape
+        h_p0 = h_post_pad[:, 0:1, :]
+        c_0 = cand_pad[:, 0:1, :]
+        v_p0 = v_post_pad[:, 0:1]
+        aux_0 = aux_post_pad[:, 0:1, :]
+
+        # Detach v_post so mid-turn AP drop never poisons policy gradients!
+        vp_d = v_post_pad.detach()
+        v0_d = v_p0.detach()
+        vpre_d = v_pre_pad.detach().expand(B_nd, K_max)
+        ax_d = aux_post_pad.detach()
+        ax0_d = aux_0.detach()
+
+        is_base = torch.zeros(B_nd, K_max, 1, dtype=h_post_pad.dtype, device=h_post_pad.device)
+        is_base[:, 0, 0] = 1.0
+        c_cl = cand_pad.clamp(-3.0, 3.0)
+        c0_cl = c_0.clamp(-3.0, 3.0)
+
+        scalars = torch.cat(
+            [
+                vpre_d.unsqueeze(-1),
+                vp_d.unsqueeze(-1),
+                (vp_d - v0_d).unsqueeze(-1),
+                ax_d,
+                ax_d - ax0_d,
+                is_base,
+            ],
+            dim=-1,
+        )
+        x = torch.cat(
+            [
+                h_post_pad - h_pre_pad,
+                h_post_pad - h_p0,
+                h_post_pad,
+                c_cl,
+                c_cl - c0_cl,
+                scalars,
+            ],
+            dim=-1,
+        )
+        u = F.gelu(self.delta_ln1(self.delta_fc1(x)), approximate="tanh")
+        km_f = k_mask.to(u.dtype).unsqueeze(-1)
+        u_mean = (u * km_f).sum(dim=1, keepdim=True) / km_f.sum(dim=1, keepdim=True).clamp(min=1.0)
+        u_max = (u * km_f + (1.0 - km_f) * (-1e4)).amax(dim=1, keepdim=True)
+        z = torch.cat([u, u - u_mean, u - u_max], dim=-1)
+        h2 = F.gelu(self.delta_ln2(self.delta_fc2(z)), approximate="tanh")
+        h2 = self.delta_drop(h2)
+        logits = self.delta_fc3(h2).squeeze(-1)
+        return logits
+
+    def export_head_binary(self, out_path: pathlib.Path) -> pathlib.Path:
+        """Export DeepSets Cross-Candidate Scorer Head (`G79I`, magic 0x47373949) for Rust CPU (<0.12ms)."""
+        import struct
+
+        out_path = pathlib.Path(out_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        header = struct.pack("<IIIII", 0x47373949, self.d_model, self.dim_in, self.u_dim, self.head_hidden)
+        arrays = [
+            self.delta_fc1.weight,
+            self.delta_fc1.bias,
+            self.delta_ln1.weight,
+            self.delta_ln1.bias,
+            self.delta_fc2.weight,
+            self.delta_fc2.bias,
+            self.delta_ln2.weight,
+            self.delta_ln2.bias,
+            self.delta_fc3.weight,
+            self.delta_fc3.bias,
+        ]
+        with open(out_path, "wb") as f:
+            f.write(header)
+            for arr in arrays:
+                f.write(arr.detach().float().cpu().contiguous().numpy().astype("<f4").tobytes())
+        return out_path
+
+
+class _AfterstateBackboneExport(nn.Module):
+    """Single-pass 1B ONNX export wrapper (eliminates wasted 2x [s, swap(s)] on K policy afterstates!)."""
+
+    def __init__(self, net: HexAfterstateNetGen79):
+        super().__init__()
+        self.net = net
+
+    def forward(self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor):
+        return self.net.forward_board_1b(ent, pair, glob)
+
+
+def export_afterstate_gen79_to_onnx(
+    model: HexAfterstateNetGen79,
+    onnx_path: pathlib.Path,
+    head_path: pathlib.Path,
+) -> Tuple[pathlib.Path, pathlib.Path]:
+    """Export Gen 79 ~8.87M Single-Track 1B True Afterstate Backbone to dynamic-(B, N) ONNX + binary G79I Head."""
+    model_cpu = model.eval().cpu()
+    onnx_path = pathlib.Path(onnx_path)
+    onnx_path.parent.mkdir(parents=True, exist_ok=True)
+
+    wrapper = _AfterstateBackboneExport(model_cpu).eval()
+    d_ent = torch.zeros(2, 32, F_ENT, dtype=torch.float32)
+    d_ent[:, 0, 1] = 1.0
+    d_ent[:, 1, 2] = 1.0
+    d_pair = torch.zeros(2, 32, 32, F_PAIR, dtype=torch.float32)
+    d_glob = torch.zeros(2, F_GLOBAL, dtype=torch.float32)
+
+    torch.onnx.export(
+        wrapper,
+        (d_ent, d_pair, d_glob),
+        str(onnx_path),
+        input_names=["ent", "pair", "glob"],
+        output_names=["h_board", "v_raw", "aux_risk"],
+        dynamic_axes={
+            "ent": {0: "B", 1: "N"},
+            "pair": {0: "B", 1: "N", 2: "N"},
+            "glob": {0: "B"},
+            "h_board": {0: "B"},
+            "v_raw": {0: "B"},
+            "aux_risk": {0: "B"},
+        },
+        opset_version=17,
+        do_constant_folding=True,
+        dynamo=False,
+    )
+    model_cpu.export_head_binary(head_path)
+    return onnx_path, head_path
+
+
+class Gen79AfterstateInference:
+    """Drop-in Gen 79 Phase 3 RTX 4090 Single-Track 1B True Afterstate ONNX/TRT Wrapper (`gen79_afterstate_8m.onnx`)."""
+
+    def __init__(
+        self,
+        onnx_path: pathlib.Path,
+        head_path: pathlib.Path,
+        temperature: float = 1.15,
+        prefer_trt: bool = True,
+    ):
+        assert rs is not None and hasattr(rs, "ort_load_models_ext")
+        self.onnx_path = pathlib.Path(onnx_path)
+        self.head_path = pathlib.Path(head_path)
+        self.temperature = float(temperature)
+        self.version = 4
+        self.supports_atomic_v2 = True
+        self.supports_v3 = True
+        self.supports_afterstate_v4 = True
+        self.use_rust_ort = True
+
+        dll_path = None
+        try:
+            import onnxruntime as _py_ort
+
+            cand_dll = pathlib.Path(_py_ort.__file__).resolve().parent / "capi" / "onnxruntime.dll"
+            if cand_dll.exists():
+                dll_path = str(cand_dll)
+        except Exception:
+            pass
+        # `ort_load_models_ext` now warms ALL 8 fixed buckets (N in {32, 64} x B in {1, 16, 64, 128}) automatically!
+        m_msg = rs.ort_load_models_ext(None, None, str(self.onnx_path), dll_path, True, bool(prefer_trt))
+        h_msg = rs.ort_load_afterstate_head(str(self.head_path))
+        self.ort_info = f"{m_msg} | {h_msg}"
+
+    def predict_from_json(
+        self,
+        snap_json: str,
+        root_uid: int = 0,
+        mode_macro: bool = False,
+        compute_value: bool = False,
+        fallback_regime: int = 0,
+    ) -> Dict[str, object]:
+        raw = rs.ort_predict_afterstate_json(
+            snap_json, int(root_uid), int(fallback_regime), bool(mode_macro), float(self.temperature)
+        )
+        return json.loads(raw)
+

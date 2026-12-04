@@ -37,22 +37,39 @@ from tools.headless_bb.crn_search import (
 )
 from tools.headless_bb.engine import MORALE_FLEEING, ActorState, HeadlessBattle
 from tools.headless_bb.hex_numba import compute_reachable_dijkstra
-from tools.headless_bb.ml.ranker_net import Gen76RankerInference
+from tools.headless_bb.ml.ranker_net import Gen76RankerInference, Gen79AfterstateInference
 
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+ONNX_AFTERSTATE_G79 = DATA_DIR / "gen79_afterstate_8m.onnx"
+HEAD_AFTERSTATE_G79 = DATA_DIR / "gen79_afterstate_head.bin"
 CKPT_PATH_G78 = DATA_DIR / "gen78_ranker_4090.pt"
 ONNX_POLICY_G78 = DATA_DIR / "gen78_ranker_v3.onnx"
 ONNX_VALUE_G78 = DATA_DIR / "gen78_value_v3.onnx"
 CKPT_PATH_G77 = DATA_DIR / "gen77_ranker_4090.pt"
 CKPT_PATH = DATA_DIR / "gen76_ranker_4090.pt"
-_SHARED_RANKER: Optional[Gen76RankerInference] = None
+_SHARED_RANKER: Optional[object] = None
 
 
-def get_shared_ranker() -> Optional[Gen76RankerInference]:
+def get_shared_ranker(force_gen78: bool = False) -> Optional[object]:
     global _SHARED_RANKER
-    if _SHARED_RANKER is None:
+    if force_gen78:
         if CKPT_PATH_G78.exists() or ONNX_POLICY_G78.exists():
+            return Gen76RankerInference(
+                ckpt_path=CKPT_PATH_G78 if CKPT_PATH_G78.exists() else None,
+                policy_onnx=ONNX_POLICY_G78 if ONNX_POLICY_G78.exists() else None,
+                value_onnx=ONNX_VALUE_G78 if ONNX_VALUE_G78.exists() else None,
+                prefer_ort=True,
+            )
+        return None
+    if _SHARED_RANKER is None:
+        if ONNX_AFTERSTATE_G79.exists() and HEAD_AFTERSTATE_G79.exists():
+            _SHARED_RANKER = Gen79AfterstateInference(
+                onnx_path=ONNX_AFTERSTATE_G79,
+                head_path=HEAD_AFTERSTATE_G79,
+                prefer_trt=True,
+            )
+        elif CKPT_PATH_G78.exists() or ONNX_POLICY_G78.exists():
             _SHARED_RANKER = Gen76RankerInference(
                 ckpt_path=CKPT_PATH_G78 if CKPT_PATH_G78.exists() else None,
                 policy_onnx=ONNX_POLICY_G78 if ONNX_POLICY_G78.exists() else None,
@@ -387,6 +404,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         non_pale_macro_mode: str = "off",
         broad_atomic_triggers: bool = True,
         enable_enemy_min_nodes: bool = True,
+        internal_nn_max_depth: int = 0,
     ):
         super().__init__(
             params,
@@ -416,6 +434,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.non_pale_macro_mode = str(non_pale_macro_mode)
         self.broad_atomic_triggers = bool(broad_atomic_triggers)
         self.enable_enemy_min_nodes = bool(enable_enemy_min_nodes)
+        self.internal_nn_max_depth = int(internal_nn_max_depth)
         self._ranker = ranker if ranker is not None else (get_shared_ranker() if use_nn_prior else None)
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
@@ -910,17 +929,27 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         # In Phase 3 (before Phase 4 trains 6-way + corpse/terrain Ranker v2), avoid contaminating
         # 6-arm atomic PUCT with legacy 4-arm Gen 76 logits; only use NN priors when model matches v2!
         nn_probs = None
+        nn_logits = None
+        nn_aux = None
         if self._ranker is not None and getattr(self._ranker, "supports_atomic_v2", False):
             try:
                 nn_out = self._ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=False, compute_value=False)
                 nn_probs = nn_out["probs"]
+                nn_logits = nn_out.get("logits")
+                nn_aux = nn_out.get("aux_posts")
             except Exception:
                 nn_probs = None
+                nn_logits = None
+                nn_aux = None
 
         dyn_b = self._dynamic_budget_ms(len(vis_enemies), is_crisis)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         rem_rs = max(20, min(self.rust_budget_ms, int(dyn_b - elapsed_ms)))
         cur_rg_idx = ALL_REGIMES.index(self.active_regime)
+        is_pale_co = is_pale_company(b, actor.side)
+        # Route full-depth 8.87M 1B internal priors to non-Pale (N<=32 fast TRT bucket),
+        # while Pale Sovereign (high-entity summon/corpse N=64 graphs) keeps Root 8.87M + full-speed Stage 1!
+        eff_int_nn = self.use_internal_nn_priors and (not is_pale_co)
         rs_res = json.loads(
             rs.ismcts_select_action(
                 live_json,
@@ -935,8 +964,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 self.leaf_horizon,
                 self.puct_max_depth,
                 self.leaf_mode,
-                self.use_internal_nn_priors,
+                eff_int_nn,
                 self.enable_enemy_min_nodes,
+                self.internal_nn_max_depth,
             )
         )
         self.sims_per_node.append(int(rs_res["total_sims"]))
@@ -965,10 +995,21 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 z_atom = 1.28 if is_pale_co else 1.25
             # Scale mild model-bias SE floor only at high-budget deep trees (>=200ms / 1000+ sims) so shrinking SE never floods overrides
             se_floor = (3.5 if is_pale_co else 3.0) if rem_rs >= 200 else 0.0
-            cand_lcb = [
-                (cand_diff[i] - z_atom * math.hypot(cand_se[i], se_floor)) if (i == 0 or cand_visits[i] >= 6) else -1e9
-                for i in range(len(cand_diff))
-            ]
+            cand_lcb = []
+            for i in range(len(cand_diff)):
+                if i > 0 and cand_visits[i] < 6:
+                    cand_lcb.append(-1e9)
+                    continue
+                v_lcb = cand_diff[i] - z_atom * math.hypot(cand_se[i], se_floor)
+                # Optional 8.87M True Afterstate agreement + next-round casualty risk synergy (STRICTLY gated by cand_diff > 0!)
+                if i > 0 and self.nn_blend_weight > 0.0 and cand_diff[i] > 0.0:
+                    if nn_logits is not None and i < len(nn_logits):
+                        dl = 2.0 * math.tanh((float(nn_logits[i]) - float(nn_logits[0])) / 2.0)
+                        v_lcb += self.nn_blend_weight * dl
+                    if nn_aux is not None and (2 * i + 1) < len(nn_aux):
+                        d_risk = (float(nn_aux[2 * i]) - float(nn_aux[0])) + 0.5 * (float(nn_aux[2 * i + 1]) - float(nn_aux[1]))
+                        v_lcb -= 18.0 * d_risk
+                cand_lcb.append(v_lcb)
             best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
             cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0
             base_m = 8.2 if is_pale_co else self.atomic_accept_margin
@@ -978,8 +1019,18 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 k_mult = 2.5
             elif (not is_pale_co) and cand_k == 1:
                 k_mult = 1.5 if b.round <= 2 else 2.75
-            elif (not is_pale_co) and cand_k == 5 and b.zoc_count_at(actor.tile, actor.side) <= 1 and actor.hp_pct >= 0.65:
-                k_mult = 1.75
+            elif (not is_pale_co) and cand_k == 5:
+                adj_unhold = any(
+                    e.alive and e.side != actor.side and b.tile_dist(actor.tile, e.tile) == 1
+                    and ("racial.unhold" in e.effects or "actives.fling_back" in e.skills or "unhold" in e.cls)
+                    for e in b.actors
+                )
+                if adj_unhold:
+                    k_mult = 4.0  # Unhold fling_back bypasses Shieldwall and flings tank behind the line!
+                elif b.zoc_count_at(actor.tile, actor.side) <= 1 and actor.hp_pct >= 0.65:
+                    k_mult = 1.75
+                else:
+                    k_mult = 1.0
             else:
                 k_mult = 1.0
             req_lcb = base_m * k_mult

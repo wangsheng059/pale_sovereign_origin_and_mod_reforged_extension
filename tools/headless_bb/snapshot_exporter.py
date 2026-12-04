@@ -463,6 +463,13 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         } else if (name == "Southern_S") {
             addTroops(arr, troop(t, "Conscript", "NomadOutlaw"), 3, false);
             addTroops(arr, troop(t, "ConscriptPolearm", "Conscript"), 1, false);
+        } else if (name == "Beasts_Unhold6") {
+            addTroops(arr, troop(t, "Unhold", "BarbarianUnhold"), 4, false);
+            addTroops(arr, troop(t, "UnholdFrost", "Unhold"), 1, true);
+            addTroops(arr, troop(t, "UnholdFrost", "Unhold"), 1, false);
+        } else if (name == "Beasts_Spider16") {
+            addTroops(arr, troop(t, "Spider", "Direwolf"), 2, true);
+            addTroops(arr, troop(t, "Spider", "Direwolf"), 14, false);
         }
         return arr;
     }
@@ -1739,9 +1746,13 @@ def _camp_terrain_spec(camp: str, idx: int):
         terr = "tactical.desert" if (idx % 2 == 1) else "tactical.hills_desert"
         lbl = "desert" if (idx % 2 == 1) else "hills_desert"
         return terr, "", "", lbl
-    if camp in ("Barbarian16", "Barbarian18"):
+    if camp in ("Barbarian16", "Barbarian18", "Beasts_Unhold6"):
         terr = "tactical.snow" if (idx % 2 == 1) else "tactical.hills_snow"
         lbl = "snow" if (idx % 2 == 1) else "hills_snow"
+        return terr, "", "", lbl
+    if camp == "Beasts_Spider16":
+        terr = "tactical.forest" if (idx % 2 == 1) else "tactical.plains"
+        lbl = "forest" if (idx % 2 == 1) else "plains"
         return terr, "", "", lbl
     if camp in ("Goblin22", "Goblin24"):
         # Rotate plains / mountain_camp / hills / mountain_camp so both Holdout and Train test open + Palisade!
@@ -2305,13 +2316,13 @@ def export_blind_gen67(
         train_snap_file = OUT_DIR / ("snapshots_multi_v3.json" if gen_num >= 71 else "snapshots_multi_v2.json")
     if prev_blind_files is None:
         prev_blind_files = (
-            [OUT_DIR / f"snapshots_blind_gen{g}.json" for g in range(65, gen_num)]
-            + [OUT_DIR / f"snapshots_blind_gen{g}_player1.json" for g in range(70, gen_num)]
+            [p for p in sorted(OUT_DIR.glob("snapshots_blind_gen*.json")) if p.resolve() != out_file.resolve()]
             + [
                 OUT_DIR / "snapshots_multi_v2.json",
                 OUT_DIR / "snapshots_multi_v3.json",
                 OUT_DIR / "snapshots_player1_v1.json",
                 OUT_DIR / "snapshots_player1_v2.json",
+                OUT_DIR / "snapshots_track_d.json",
             ]
         )
 
@@ -2621,6 +2632,7 @@ def main():
     ap.add_argument("--blind-gen76", action="store_true", help="Export zero-overlap sealed Gen 76 blind snapshot set (upgraded 8 camps)")
     ap.add_argument("--blind-gen77", action="store_true", help="Export zero-overlap sealed Gen 77 blind snapshot set (upgraded 8 camps)")
     ap.add_argument("--blind-gen78", action="store_true", help="Export zero-overlap sealed Gen 78 blind snapshot set (upgraded 8 camps)")
+    ap.add_argument("--blind-gen79", action="store_true", help="Export zero-overlap sealed Gen 79 blind snapshot set (upgraded 8 camps, seed_base=16101)")
     ap.add_argument("--player-save", default="", help="Export read-only snapshots for a single external player save stem")
     ap.add_argument("--player-kind", default="player1", help="Snapshot kind tag for --player-save")
     ap.add_argument("--night-seeds", default="", help="Optional comma-separated night special seeds for --player-save")
@@ -2695,6 +2707,9 @@ def main():
         return
     if args.blind_gen78:
         export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=78, seed_base=15101)
+        return
+    if args.blind_gen79:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=79, seed_base=16101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]

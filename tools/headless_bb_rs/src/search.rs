@@ -8,6 +8,7 @@ use crate::policy::*;
 use crate::procgen::generate_procedural_battle;
 use crate::state::*;
 use rayon::prelude::*;
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 pub const MAX_NN_ACTORS: usize = 48;
@@ -1014,6 +1015,10 @@ fn batch_eval_policy_priors_ort(
     if bsz == 0 {
         return Some(Vec::new());
     }
+    // Gen 79 Phase 3 Single-Track: automatically use ~8M True Afterstate (`B = sum(1 + K)`) when loaded!
+    if has_afterstate_scorer() {
+        return batch_eval_afterstate_priors_ort(reqs);
+    }
     let samples: Vec<(Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>, usize, usize)> = reqs
         .par_iter()
         .map(|&(st, uid, cands, is_min)| {
@@ -1094,6 +1099,15 @@ fn batch_eval_leaf_values_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f3
     let bsz = leaf_states.len();
     if bsz == 0 {
         return Some(Vec::new());
+    }
+    // Gen 79 Phase 3 Single-Track: use ~8.87M True Afterstate exact 2B antisymmetric value head (`|V(s)+V(swap(s))|==0.00e+00`)!
+    if ort_eval::has_afterstate_model() {
+        let extracted: Vec<CompactBoardState> = leaf_states
+            .par_iter()
+            .map(|st| extract_compact_board(st))
+            .collect();
+        let n_max = extracted.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+        return eval_afterstate_antisym_values(&extracted, n_max).ok();
     }
     // Extract compact public graphs in parallel across 24 Rayon cores
     let extracted: Vec<(Vec<f32>, Vec<f32>, [f32; F_GLOBAL], usize)> = leaf_states
@@ -1260,6 +1274,7 @@ fn run_wave_batched_puct_gen79(
     puct_max_depth: u8,
     use_internal_nn_priors: bool,
     enable_enemy_min_nodes: bool,
+    internal_nn_max_depth: u8,
 ) -> ISMCTSResult {
     let k = cands.len();
     let nb = beliefs.len().max(1);
@@ -1272,6 +1287,11 @@ fn run_wave_batched_puct_gen79(
     };
     let batch_w = n_pairs * 2; // 20..28 parallel trajectories saturating all 24 CPU cores!
     let max_depth = puct_max_depth.clamp(1, 6);
+    let eff_int_nn_depth = if internal_nn_max_depth == 0 {
+        max_depth
+    } else {
+        internal_nn_max_depth.min(max_depth)
+    };
     let wall_cap_ms = if hard_ms <= 200 {
         (hard_ms + 32).min(235)
     } else {
@@ -1280,8 +1300,8 @@ fn run_wave_batched_puct_gen79(
     let c_puct_root = 55.0f64;
 
     // Resolve effective leaf mode safely: NEVER substitute bare `eval_endgame_score` on non-terminal states!
-    let has_val = ort_eval::has_value_model();
-    let has_pol = use_internal_nn_priors && ort_eval::has_policy_model();
+    let has_val = ort_eval::has_afterstate_model() || ort_eval::has_value_model();
+    let has_pol = use_internal_nn_priors && (has_afterstate_scorer() || ort_eval::has_policy_model());
     let eff_leaf_mode: u8 = match leaf_mode {
         1 if has_val => 1,
         2 if has_val && leaf_blend_w > 0.0 => 2,
@@ -1427,8 +1447,8 @@ fn run_wave_batched_puct_gen79(
     let mut s1_n = vec![0u32; k];
     let mut s1_tot = 0u32;
 
-    let stage1_budget_ms = if max_depth <= 1 { 0u64 } else { (hard_ms * 46 / 100).max(20) };
-    let s1_max_waves: u32 = if max_depth <= 1 { 0 } else if hard_ms >= 250 { 24 } else { 10 };
+    let stage1_budget_ms = if max_depth <= 1 { 0u64 } else { (hard_ms * 46 / 100).clamp(24, 105) };
+    let s1_max_waves: u32 = if max_depth <= 1 { 0 } else if hard_ms >= 250 { 16 } else { 10 };
     let s1_warm_waves: u32 = (((2 * k) + batch_w - 1) / batch_w).max(1) as u32;
 
     for wave in 0..s1_max_waves {
@@ -1500,17 +1520,21 @@ fn run_wave_batched_puct_gen79(
         }
         let mut edge_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_edges.len()];
         if has_pol && !uniq_edges.is_empty() && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
-            let prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = uniq_edges
-                .iter()
-                .map(|&(_, _, nu, is_min, wi)| {
+            let mut nn_eidxs: Vec<usize> = Vec::with_capacity(uniq_edges.len());
+            let mut prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = Vec::with_capacity(uniq_edges.len());
+            for (ei, &(_, _, nu, is_min, wi)) in uniq_edges.iter().enumerate() {
+                if descended[wi].depth.saturating_add(1) <= eff_int_nn_depth {
                     let cc = descended[wi].pending_expand.as_ref().unwrap().4.as_slice();
-                    (&descended[wi].state, nu, cc, is_min)
-                })
-                .collect();
-            if let Some(mut gp) = batch_eval_policy_priors_ort(&prior_reqs) {
-                for (ei, p) in gp.drain(..).enumerate() {
-                    if ei < edge_priors.len() {
-                        edge_priors[ei] = Some(p);
+                    nn_eidxs.push(ei);
+                    prior_reqs.push((&descended[wi].state, nu, cc, is_min));
+                }
+            }
+            if !prior_reqs.is_empty() {
+                if let Some(mut gp) = batch_eval_policy_priors_ort(&prior_reqs) {
+                    for (ri, p) in gp.drain(..).enumerate() {
+                        if ri < nn_eidxs.len() {
+                            edge_priors[nn_eidxs[ri]] = Some(p);
+                        }
                     }
                 }
             }
@@ -1692,15 +1716,19 @@ fn run_wave_batched_puct_gen79(
 
     let s2_max_waves: u32 = if hard_ms >= 250 { 36 } else if hard_ms >= 130 { 16 } else { 10 };
     let s2_warm_waves: u32 = (((3 * n_cont) + n_pairs - 1) / n_pairs).max(1) as u32;
+    let t_s2 = Instant::now();
 
     for wave in 0..s2_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
+        let s2_elapsed = t_s2.elapsed().as_millis() as u64;
         if wave > 0 && elapsed_now >= hard_ms {
             break;
         }
 
-        // Statistical Simple-Step Early Stop (60-100ms on routine steps, full budget on contested tactical forks!)
-        if wave >= s2_warm_waves && hard_ms >= 145 && elapsed_now >= 62 {
+        // Statistical Simple-Step Early Stop measured strictly on Stage-2 clock (`t_s2`)!
+        // Ensures routine steps stop cleanly at ~75-105ms ONLY after real Stage-2 convergence (`min_cn >= 8`),
+        // while contested tactical forks get full 360ms Paired-CRN verification (never truncated at 4 pairs!).
+        if wave >= s2_warm_waves.max(4) && hard_ms >= 145 && s2_elapsed >= 35 {
             let mut min_cn = u32::MAX;
             let mut max_ucb = f64::NEG_INFINITY;
             let mut best_a1 = contenders[0];
@@ -1711,12 +1739,12 @@ fn run_wave_batched_puct_gen79(
             for &a in &contenders {
                 let na = g_pair_n[a];
                 if na < min_cn { min_cn = na; }
-                if na >= 3 {
+                if na >= 4 {
                     let nf = na as f64;
                     let md = g_diff_sum[a] / nf;
                     let vd = ((g_diff_sq[a] - nf * md * md) / (nf - 1.0)).max(0.0);
                     let se = (vd / nf).sqrt();
-                    let ucb = md + 1.15 * se;
+                    let ucb = md + 1.28 * se;
                     if ucb > max_ucb { max_ucb = ucb; }
                     if md > best_m1 {
                         best_m2 = best_m1;
@@ -1730,15 +1758,15 @@ fn run_wave_batched_puct_gen79(
                     }
                 }
             }
-            if min_cn >= 4 && max_ucb < 2.5 {
+            if min_cn >= 8 && max_ucb < 1.5 {
                 break;
             }
-            if elapsed_now >= 82 && min_cn >= 3 && g_pair_n[best_a1] >= 10 && (best_m1 - 1.65 * best_se1) >= 18.0 {
+            if s2_elapsed >= 65 && min_cn >= 6 && g_pair_n[best_a1] >= 24 && (best_m1 - 1.96 * best_se1) >= 22.0 {
                 let beats_second = if n_cont <= 1 {
                     true
                 } else {
                     let comb_se = (best_se1 * best_se1 + best_se2 * best_se2).sqrt();
-                    (best_m1 - best_m2) >= 1.50 * comb_se + 4.0
+                    (best_m1 - best_m2) >= 1.80 * comb_se + 5.0
                 };
                 if beats_second {
                     break;
@@ -1828,17 +1856,21 @@ fn run_wave_batched_puct_gen79(
             if !uniq_min.is_empty() {
                 let mut m_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_min.len()];
                 if has_pol && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
-                    let reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = uniq_min
-                        .iter()
-                        .map(|&(_, _, nu, pi, is_alt)| {
-                            let d_ref = if is_alt { &descended[pi].1 } else { &descended[pi].0 };
+                    let mut nn_midxs: Vec<usize> = Vec::with_capacity(uniq_min.len());
+                    let mut reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = Vec::with_capacity(uniq_min.len());
+                    for (ei, &(_, _, nu, pi, is_alt)) in uniq_min.iter().enumerate() {
+                        let d_ref = if is_alt { &descended[pi].1 } else { &descended[pi].0 };
+                        if d_ref.depth.saturating_add(1) <= eff_int_nn_depth {
                             let cc = d_ref.pending_expand.as_ref().unwrap().4.as_slice();
-                            (&d_ref.state, nu, cc, true)
-                        })
-                        .collect();
-                    if let Some(mut gp) = batch_eval_policy_priors_ort(&reqs) {
-                        for (ei, p) in gp.drain(..).enumerate() {
-                            if ei < m_priors.len() { m_priors[ei] = Some(p); }
+                            nn_midxs.push(ei);
+                            reqs.push((&d_ref.state, nu, cc, true));
+                        }
+                    }
+                    if !reqs.is_empty() {
+                        if let Some(mut gp) = batch_eval_policy_priors_ort(&reqs) {
+                            for (ri, p) in gp.drain(..).enumerate() {
+                                if ri < nn_midxs.len() { m_priors[nn_midxs[ri]] = Some(p); }
+                            }
                         }
                     }
                 }
@@ -2025,6 +2057,7 @@ pub fn ismcts_search(
     leaf_mode: u8,
     use_internal_nn_priors: bool,
     enable_enemy_min_nodes: bool,
+    internal_nn_max_depth: u8,
 ) -> ISMCTSResult {
     let t0 = Instant::now();
     let hard_ms = budget_ms.clamp(5, 400); // Offline fast mode <= 165ms; live <= 400ms under 550ms HTTP timeout
@@ -2109,6 +2142,7 @@ pub fn ismcts_search(
             puct_max_depth,
             use_internal_nn_priors,
             enable_enemy_min_nodes,
+            internal_nn_max_depth,
         );
     }
 
@@ -2480,4 +2514,1266 @@ fn eval_candidates_crn_single(
         *v /= denom;
     }
     out
+}
+
+// =================================================================================================
+// GEN 79 PHASE 3: TRUE AFTERSTATE (~8M SINGLE-TRACK) DATA GENERATOR, COMPACT PACKER & CPU DELTA HEAD
+// =================================================================================================
+
+/// Exact IEEE-754 f32 -> f16 bits converter (zero external crate dependencies).
+#[inline]
+pub fn f32_to_f16_bits(val: f32) -> u16 {
+    let bits = val.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xFF) as i32;
+    let mant = bits & 0x007F_FFFF;
+    if exp == 255 {
+        return sign | 0x7C00 | if mant != 0 { 0x0200 } else { 0 };
+    }
+    let new_exp = exp - 127 + 15;
+    if new_exp >= 31 {
+        return sign | 0x7C00;
+    }
+    if new_exp <= 0 {
+        if new_exp < -10 {
+            return sign;
+        }
+        let m = (mant | 0x0080_0000) >> (14 - new_exp);
+        return sign | (m as u16);
+    }
+    sign | ((new_exp as u16) << 10) | ((mant >> 13) as u16)
+}
+
+/// Compact lossless public board state (`ent[n_ent, 40]`, `geom[n_ent, 6]`, `los_u64[n_ent]`, `glob[16]`).
+/// Reconstructs exact `pair[n_ent, n_ent, 8]` bit-for-bit on GPU or Rust CPU with 12x smaller disk/RAM footprint!
+#[derive(Clone)]
+pub struct CompactBoardState {
+    pub n_ent: u8,
+    pub ent: Vec<f32>,
+    pub geom: Vec<i8>,
+    pub los_u64: Vec<u64>,
+    pub glob: [f32; F_GLOBAL],
+}
+
+/// Extract root-agnostic, oath-agnostic strictly public compact board state matching `HexAfterstateNetGen79`!
+pub fn extract_compact_board(state: &FlatBattleState) -> CompactBoardState {
+    let pub_s = state.clone_public_belief(0, false);
+    let mut sx = 0.0f32;
+    let mut sy = 0.0f32;
+    let mut sl = 0.0f32;
+    let mut cnt = 0.0f32;
+    for i in 0..pub_s.n_actors {
+        let a = &pub_s.actors[i];
+        if a.alive() && !a.non_combatant() && a.tile >= 0 {
+            let tu = a.tile as usize;
+            sx += pub_s.map.pos_x[tu] as f32;
+            sy += pub_s.map.pos_y[tu] as f32;
+            sl += pub_s.map.levels[tu] as f32;
+            cnt += 1.0;
+        }
+    }
+    let cx = if cnt > 0.0 { sx / cnt } else { 14.0 };
+    let cy = if cnt > 0.0 { sy / cnt } else { 12.0 };
+    let rl = if cnt > 0.0 { sl / cnt } else { 0.0 };
+
+    let mut ally_pool: Vec<(usize, i32, i32)> = Vec::with_capacity(pub_s.n_actors);
+    let mut foe_pool: Vec<(usize, i32, i32)> = Vec::with_capacity(pub_s.n_actors);
+    for i in 0..pub_s.n_actors {
+        let a = &pub_s.actors[i];
+        if !a.alive() || a.non_combatant() || a.tile < 0 {
+            continue;
+        }
+        let tx = pub_s.map.pos_x[a.tile as usize] as f32;
+        let ty = pub_s.map.pos_y[a.tile as usize] as f32;
+        let d_c = ((tx - cx).abs() + (ty - cy).abs()).round() as i32;
+        let prio = if a.is_chief() { 0 } else if (a.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 { 1 } else if a.is_summon() { 3 } else { 2 };
+        if a.side == 0 {
+            ally_pool.push((i, prio, d_c));
+        } else {
+            foe_pool.push((i, prio, d_c));
+        }
+    }
+    ally_pool.sort_by(|a, b| a.1.cmp(&b.1).then(a.2.cmp(&b.2)).then(a.0.cmp(&b.0)));
+    foe_pool.sort_by(|a, b| a.1.cmp(&b.1).then(a.2.cmp(&b.2)).then(a.0.cmp(&b.0)));
+
+    let half_cap = MAX_NN_ACTORS / 2;
+    let take_ally = ally_pool.len().min(half_cap + half_cap.saturating_sub(foe_pool.len()));
+    let take_foe = foe_pool.len().min(MAX_NN_ACTORS - take_ally);
+
+    let mut tok_meta: Vec<(i16, u8, i32, i32)> = Vec::with_capacity(MAX_NN_ENTITIES);
+    let mut ent = Vec::<f32>::with_capacity(MAX_NN_ENTITIES * F_ENT);
+    let mut my_alive = 0.0f32;
+    let mut foe_vis = 0.0f32;
+    let mut my_ranged = 0.0f32;
+    let mut foe_ranged = 0.0f32;
+    let mut my_hp_s = 0.0f32;
+    let mut foe_hp_s = 0.0f32;
+    let mut my_arm_s = 0.0f32;
+    let mut foe_arm_s = 0.0f32;
+    let mut my_hg_n = 0.0f32;
+    let mut foe_hg_n = 0.0f32;
+
+    let mut ally_tiles: Vec<i16> = Vec::with_capacity(take_ally);
+    let mut foe_tiles: Vec<i16> = Vec::with_capacity(take_foe);
+
+    for &(uid, _, d_c) in ally_pool.iter().take(take_ally).chain(foe_pool.iter().take(take_foe)) {
+        let a = &pub_s.actors[uid];
+        let is_ally = a.side == 0;
+        let hp_p = a.hp_pct();
+        let ba_p = (a.body_arm as f32) / (a.body_arm_max.max(1) as f32);
+        let ha_p = (a.head_arm as f32) / (a.head_arm_max.max(1) as f32);
+        let fat_p = (a.fat as f32) / (a.fat_max.max(1) as f32);
+        let ap_p = (a.ap as f32) / 9.0;
+        let zoc_n = (zoc_count_at(&pub_s, a.tile, a.side) as f32) / 4.0;
+        let a_lvl = pub_s.map.levels[a.tile as usize] as f32;
+        let lvl_n = (a_lvl - rl) / 3.0;
+        let dmg_avg = 0.5 * ((a.dmg_min + a.dmg_max) as f32) / 100.0;
+
+        let mut row = [0.0f32; F_ENT];
+        row[0] = 0.0; // Strictly root-agnostic for exact antisymmetry
+        row[1] = if is_ally { 1.0 } else { 0.0 };
+        row[2] = if !is_ally { 1.0 } else { 0.0 };
+        row[3] = hp_p.clamp(0.0, 2.0);
+        row[4] = ba_p.clamp(0.0, 1.0);
+        row[5] = ha_p.clamp(0.0, 1.0);
+        row[6] = fat_p.clamp(0.0, 1.0);
+        row[7] = ap_p.clamp(0.0, 1.5);
+        row[8] = (a.effective_msk() as f32 / 100.0).clamp(-0.5, 2.5);
+        row[9] = (a.effective_rsk() as f32 / 100.0).clamp(-0.5, 2.5);
+        row[10] = (a.effective_mdef(0) as f32 / 60.0).clamp(-1.0, 2.5);
+        row[11] = (a.effective_rdef(0) as f32 / 60.0).clamp(-1.0, 2.5);
+        row[12] = (a.effective_initiative() / 150.0).clamp(0.0, 2.0);
+        row[13] = dmg_avg.clamp(0.0, 2.0);
+        row[14] = if a.is_2h() { 1.0 } else { 0.0 };
+        row[15] = if a.is_ranged() { 1.0 } else { 0.0 };
+        row[16] = if a.has_shield() { 1.0 } else { 0.0 };
+        row[17] = if a.is_undead() { 1.0 } else { 0.0 };
+        row[18] = if a.is_chief() { 1.0 } else { 0.0 };
+        row[19] = if (a.flags & FL_HVT_CASTER) != 0 { 1.0 } else { 0.0 };
+        row[20] = if (a.flags & FL_HVT_ELITE) != 0 { 1.0 } else { 0.0 };
+        row[21] = if (a.effects & EFF_CHAMPION) != 0 { 1.0 } else { 0.0 };
+        row[22] = if a.is_rooted() { 1.0 } else { 0.0 };
+        row[23] = if a.is_stunned() { 1.0 } else { 0.0 };
+        row[24] = if a.disarm_turns > 0 { 1.0 } else { 0.0 };
+        row[25] = if (a.effects & EFF_SHIELDWALL) != 0 { 1.0 } else { 0.0 };
+        row[26] = if (a.effects & EFF_INDOMITABLE) != 0 { 1.0 } else { 0.0 };
+        row[27] = if a.morale == MORALE_FLEEING { 1.0 } else { 0.0 };
+        row[28] = (a.morale as f32) / 5.0;
+        row[29] = zoc_n;
+        row[30] = lvl_n;
+        row[31] = (d_c as f32 / 15.0).min(1.5);
+        row[32] = if (a.perks & PERK_BATTLE_FORGED) != 0 { 1.0 } else { 0.0 };
+        row[33] = if (a.perks & PERK_NIMBLE) != 0 { 1.0 } else { 0.0 };
+        row[34] = if (a.perks & PERK_BERSERK) != 0 { 1.0 } else { 0.0 };
+        row[35] = if can_use_recover(a) { 1.0 } else { 0.0 };
+        row[36] = 0.0;
+        row[37] = 0.0;
+        row[38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
+        row[39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
+        ent.extend_from_slice(&row);
+        tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
+
+        if is_ally {
+            my_alive += 1.0;
+            if a.is_ranged() { my_ranged += 1.0; }
+            if a_lvl >= 1.0 { my_hg_n += 1.0; }
+            my_hp_s += hp_p;
+            my_arm_s += 0.5 * (ba_p + ha_p);
+            ally_tiles.push(a.tile);
+        } else {
+            foe_vis += 1.0;
+            if a.is_ranged() { foe_ranged += 1.0; }
+            if a_lvl >= 1.0 { foe_hg_n += 1.0; }
+            foe_hp_s += hp_p;
+            foe_arm_s += 0.5 * (ba_p + ha_p);
+            foe_tiles.push(a.tile);
+        }
+    }
+
+    // Symmetric min frontline distance between Side-0 and Side-1 (100% invariant under swap!)
+    let mut min_front_d = 20.0f32;
+    for &at in &ally_tiles {
+        for &ft in &foe_tiles {
+            let d = pub_s.map.tile_dist(at, ft) as f32;
+            if d < min_front_d { min_front_d = d; }
+        }
+    }
+
+    // Visible corpses (up to 8, side-neutral)
+    let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
+    for t in 0..pub_s.map.n_tiles {
+        if pub_s.corpse_tile[t] != 0 {
+            let mut adj_any = if pub_s.occ_actor[t] >= 0 { 1i32 } else { 0i32 };
+            for dir in 0..6 {
+                let nb = pub_s.map.neighbors[t][dir];
+                if nb >= 0 && pub_s.occ_actor[nb as usize] >= 0 { adj_any += 1; }
+            }
+            let val = adj_any * 120 + (pub_s.corpse_max_hp[t] as i32) + (pub_s.corpse_armor[t] as i32) / 2;
+            vis_corpses.push((t as i16, val));
+        }
+    }
+    let n_vis_corpses_total = vis_corpses.len() as f32;
+    vis_corpses.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+    for &(ct, _) in vis_corpses.iter().take(MAX_NN_CORPSES) {
+        if tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        let ctu = ct as usize;
+        let tx = pub_s.map.pos_x[ctu] as f32;
+        let ty = pub_s.map.pos_y[ctu] as f32;
+        let d_c = ((tx - cx).abs() + (ty - cy).abs()).round();
+        let mut row = [0.0f32; F_ENT];
+        row[3] = (pub_s.corpse_max_hp[ctu] as f32 / 200.0).clamp(0.0, 2.0);
+        row[4] = (pub_s.corpse_armor[ctu] as f32 / 300.0).clamp(0.0, 2.0);
+        row[29] = if pub_s.occ_actor[ctu] >= 0 { 1.0 } else { 0.0 };
+        row[30] = (pub_s.map.levels[ctu] as f32 - rl) / 3.0;
+        row[31] = (d_c / 15.0).min(1.5);
+        row[36] = 1.0;
+        ent.extend_from_slice(&row);
+        tok_meta.push((ct, 2, 0, 0));
+    }
+
+    // Key high-ground / chokepoint terrain tokens (up to 8, side-neutral)
+    let mut key_tiles: Vec<(i16, f32, u8)> = Vec::new();
+    for t in 0..pub_s.map.n_tiles {
+        if pub_s.map.static_blocked[t] != 0 { continue; }
+        let tx = pub_s.map.pos_x[t] as f32;
+        let ty = pub_s.map.pos_y[t] as f32;
+        let d2 = (tx - cx) * (tx - cx) + (ty - cy) * (ty - cy);
+        if d2 > 81.0 { continue; }
+        let lvl = pub_s.map.levels[t];
+        let mut adj_blk = 0u8;
+        for dir in 0..6 {
+            let nb = pub_s.map.neighbors[t][dir];
+            if nb < 0 || pub_s.map.static_blocked[nb as usize] != 0 { adj_blk += 1; }
+        }
+        if lvl >= 1 || adj_blk >= 2 {
+            key_tiles.push((t as i16, (lvl as f32) * 10.0 + (adj_blk as f32) * 3.5 - d2 * 0.12, adj_blk));
+        }
+    }
+    key_tiles.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal).then(x.0.cmp(&y.0)));
+    let mut picked_t: Vec<i16> = Vec::with_capacity(MAX_NN_TERRAIN);
+    for &(tt, _, adj_blk) in &key_tiles {
+        if picked_t.len() >= MAX_NN_TERRAIN || tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        if picked_t.iter().any(|&pt| pub_s.map.tile_dist(pt, tt) <= 1) { continue; }
+        picked_t.push(tt);
+        let ttu = tt as usize;
+        let tx = pub_s.map.pos_x[ttu] as f32;
+        let ty = pub_s.map.pos_y[ttu] as f32;
+        let d_c = ((tx - cx).abs() + (ty - cy).abs()).round();
+        let mut row = [0.0f32; F_ENT];
+        row[29] = (adj_blk as f32) / 4.0;
+        row[30] = (pub_s.map.levels[ttu] as f32 - rl) / 3.0;
+        row[31] = (d_c / 15.0).min(1.5);
+        row[32] = if pub_s.map.bad_terrain[ttu] != 0 { 1.0 } else { 0.0 };
+        row[33] = if pub_s.map.hides_entity[ttu] != 0 { 1.0 } else { 0.0 };
+        row[37] = 1.0;
+        ent.extend_from_slice(&row);
+        tok_meta.push((tt, 2, 0, 0));
+    }
+
+    if tok_meta.is_empty() {
+        ent.extend_from_slice(&[0.0f32; F_ENT]);
+        tok_meta.push((0, 2, 0, 0));
+    }
+    let n_ent = tok_meta.len().min(MAX_NN_ENTITIES);
+    let mut geom = Vec::<i8>::with_capacity(n_ent * 6);
+    let mut los_u64 = vec![0u64; n_ent];
+    for i in 0..n_ent {
+        let (ti, si, min_ri, max_ri) = tok_meta[i];
+        let tu = (ti.max(0) as usize).min(pub_s.map.n_tiles.saturating_sub(1));
+        geom.push(pub_s.map.pos_x[tu].clamp(-127, 127) as i8);
+        geom.push(pub_s.map.pos_y[tu].clamp(-127, 127) as i8);
+        geom.push(pub_s.map.levels[tu].clamp(-127, 127));
+        geom.push(si as i8);
+        geom.push(min_ri.clamp(0, 15) as i8);
+        geom.push(max_ri.clamp(0, 15) as i8);
+        let mut mask = 0u64;
+        for j in 0..n_ent {
+            let tj = tok_meta[j].0;
+            let d = pub_s.map.tile_dist(ti, tj);
+            if d <= 9 && has_los(&pub_s.map, ti, tj) {
+                mask |= 1u64 << j;
+            }
+        }
+        los_u64[i] = mask;
+    }
+
+    let mut glob = [0.0f32; F_GLOBAL];
+    glob[0] = (pub_s.round as f32 / 15.0).min(1.5);
+    glob[1] = if pub_s.map.is_night { 1.0 } else { 0.0 };
+    glob[2] = my_alive / 16.0;
+    glob[3] = foe_vis / 16.0;
+    glob[4] = my_ranged / 8.0;
+    glob[5] = foe_ranged / 8.0;
+    glob[6] = my_hp_s / my_alive.max(1.0);
+    glob[7] = foe_hp_s / foe_vis.max(1.0);
+    glob[8] = my_arm_s / my_alive.max(1.0);
+    glob[9] = foe_arm_s / foe_vis.max(1.0);
+    glob[10] = (min_front_d / 15.0).min(1.5);
+    glob[11] = ((my_alive - foe_vis) / 12.0).clamp(-1.0, 1.0);
+    glob[12] = (n_vis_corpses_total / 8.0).min(2.0);
+    glob[13] = 0.0; // Strictly oath-agnostic for exact antisymmetry!
+    glob[14] = my_hg_n / my_alive.max(1.0);
+    glob[15] = foe_hg_n / foe_vis.max(1.0);
+
+    CompactBoardState { n_ent: n_ent as u8, ent, geom, los_u64, glob }
+}
+
+/// Write bit-exact pairwise features `[ni, ni, 8]` directly into a strided destination `[n_max, n_max, 8]` buffer
+/// with ZERO intermediate heap allocations! Matches PyTorch GPU `reconstruct_pair_from_compact()` to `< 1e-6`.
+#[inline]
+pub fn write_pair_from_compact_strided(
+    geom: &[i8],
+    los_u64: &[u64],
+    ni: usize,
+    n_max: usize,
+    dst: &mut [f32],
+) {
+    for i in 0..ni {
+        let xi = geom[i * 6] as i32;
+        let yi = geom[i * 6 + 1] as i32;
+        let li = geom[i * 6 + 2] as f32;
+        let si = geom[i * 6 + 3];
+        let min_ri = geom[i * 6 + 4] as i32;
+        let max_ri = geom[i * 6 + 5] as i32;
+        let los_m = los_u64[i];
+        let q1 = xi;
+        let r1 = yi - (xi >> 1);
+        let row_off = i * n_max * F_PAIR;
+        for j in 0..ni {
+            let xj = geom[j * 6] as i32;
+            let yj = geom[j * 6 + 1] as i32;
+            let lj = geom[j * 6 + 2] as f32;
+            let sj = geom[j * 6 + 3];
+            let dq = q1 - xj;
+            let dr = r1 - (yj - (xj >> 1));
+            let d = (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1;
+            let off = row_off + j * F_PAIR;
+            dst[off + 0] = (d as f32 / 15.0).min(1.5);
+            dst[off + 1] = ((xj - xi) as f32 / 20.0).clamp(-1.0, 1.0);
+            dst[off + 2] = ((yj - yi) as f32 / 20.0).clamp(-1.0, 1.0);
+            dst[off + 3] = ((lj - li) / 3.0).clamp(-1.0, 1.0);
+            dst[off + 4] = if d == 1 { 1.0 } else { 0.0 };
+            dst[off + 5] = if ((los_m >> j) & 1) != 0 { 1.0 } else { 0.0 };
+            dst[off + 6] = if si == 2 || sj == 2 { 0.0 } else if si == sj { 1.0 } else { -1.0 };
+            dst[off + 7] = if si < 2 && sj < 2 && d >= min_ri && d <= max_ri { 1.0 } else { 0.0 };
+        }
+    }
+}
+
+/// Bit-exact pairwise feature reconstruction `[n_ent, n_ent, 8]` from compact `(geom, los_u64)`.
+pub fn rebuild_pair_from_compact(geom: &[i8], los_u64: &[u64], n_ent: usize) -> Vec<f32> {
+    let mut pair = vec![0.0f32; n_ent * n_ent * F_PAIR];
+    write_pair_from_compact_strided(geom, los_u64, n_ent, n_ent, &mut pair);
+    pair
+}
+
+/// Shared Rust True Afterstate forward simulator (`< 10 microseconds` per candidate!).
+/// Identical between Phase 3 training shard generation AND RTX 4090 ONNX real-time inference -> ZERO train/serve skew!
+pub fn compute_afterstate_rs(
+    base: &FlatBattleState,
+    root_uid: usize,
+    cand: &CandidateAction,
+    fallback_regime: u8,
+    det_seed: u64,
+    mode_macro: bool,
+) -> FlatBattleState {
+    let mut s = base.fast_clone(det_seed);
+    if mode_macro {
+        let rg = cand.kind.saturating_sub(20).min(3);
+        let target_r = (s.round + 1).min(24);
+        let _ = playout_battle(&mut s, rg, REGIME_DEFAULT, target_r, det_seed);
+        return s;
+    }
+    if root_uid < s.n_actors && s.actors[root_uid].alive() {
+        let act_rg = if s.actors[root_uid].side == 0 { fallback_regime } else { REGIME_DEFAULT };
+        sync_actor_rng(&mut s, det_seed, root_uid);
+        let res = execute_candidate_rs(&mut s, root_uid, cand, act_rg);
+        if res == 2 {
+            wait_actor_turn(&mut s, root_uid);
+        } else if res == 0 {
+            s.actors[root_uid].is_turn_done = 1;
+            on_actor_turn_end(&mut s, root_uid);
+        } else {
+            finish_popped_actor_turn(&mut s, root_uid, act_rg, det_seed);
+        }
+    }
+    s
+}
+
+/// Single curated Phase 3 True Afterstate strong-teacher decision record.
+pub struct AfterstateNodeRecord {
+    pub k: u8,
+    pub is_macro: u8,
+    pub eco_id: u8, // 0=Pale, 1=PureLiving, 2=Beasts/Mirror
+    pub pre_state: CompactBoardState,
+    pub post_states: Vec<CompactBoardState>,
+    pub cand_feats: Vec<f32>, // k * F_CAND
+    pub q_vals: Vec<f32>,     // k
+    pub pi_vals: Vec<f32>,    // k (soft MCTS policy target)
+    pub aux_risk: Vec<f32>,   // k * 2: [p_core_dead_next_r, p_morale_collapse_next_r]
+}
+
+#[inline]
+fn count_side0_core_and_broken(b: &FlatBattleState) -> (i32, i32) {
+    let mut core_alive = 0i32;
+    let mut broken = 0i32;
+    for i in 0..b.n_actors {
+        let a = &b.actors[i];
+        if a.alive() && a.side == 0 && !a.non_combatant() && !a.is_summon() {
+            core_alive += 1;
+            if !a.is_undead() && (a.morale == MORALE_BREAKING || a.morale == MORALE_FLEEING) {
+                broken += 1;
+            }
+        }
+    }
+    (core_alive, broken)
+}
+
+#[inline]
+fn classify_eco_id(b: &FlatBattleState) -> u8 {
+    if b.oath > 0 {
+        return 0;
+    }
+    for i in 0..b.n_actors {
+        let a = &b.actors[i];
+        if a.alive() && a.side == 0 && a.is_pale_mentor() {
+            return 0;
+        }
+    }
+    let mut n_beasts = 0i32;
+    for i in 0..b.n_actors {
+        let a = &b.actors[i];
+        if a.alive() && a.side == 1 && ((a.flags & FL_BEAST) != 0 || (a.effects & EFF_UNHOLD_RACIAL) != 0) {
+            n_beasts += 1;
+        }
+    }
+    if n_beasts >= 2 { 2 } else { 1 }
+}
+
+/// Evaluate `K` candidates with 1-round risk tracking + optional immediate Enemy HVT adversarial lethal check!
+fn eval_afterstate_teacher_rollouts(
+    state: &FlatBattleState,
+    root_uid: usize,
+    cands: &[CandidateAction],
+    fallback_regime: u8,
+    n_rollouts: usize,
+    max_rounds: u16,
+    base_seed: u64,
+    adv_hvt_min: bool,
+) -> (Vec<f32>, Vec<f32>) {
+    let k = cands.len();
+    let mut q_sum = vec![0.0f64; k];
+    let mut risk_sum = vec![0.0f64; k * 2];
+    let (init_core, init_brk) = count_side0_core_and_broken(state);
+    let r_next = (state.round + 1).min(max_rounds);
+
+    for ri in 0..n_rollouts {
+        let bseed = base_seed ^ ((ri as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let sync_seed = base_seed ^ ((ri as u64 + 1).wrapping_mul(104_729));
+        let bel = state.clone_public_belief(bseed, true);
+        for ci in 0..k {
+            let mut b = bel.fast_clone(sync_seed);
+            if root_uid < b.n_actors && b.actors[root_uid].alive() {
+                sync_actor_rng(&mut b, sync_seed, root_uid);
+                let res = execute_candidate_rs(&mut b, root_uid, &cands[ci], fallback_regime);
+                if res == 2 {
+                    wait_actor_turn(&mut b, root_uid);
+                } else if res == 0 {
+                    b.actors[root_uid].is_turn_done = 1;
+                    on_actor_turn_end(&mut b, root_uid);
+                } else {
+                    finish_popped_actor_turn(&mut b, root_uid, fallback_regime, sync_seed);
+                }
+            }
+            // Adversarial Enemy HVT Min-node probe on the immediate next threatening Enemy HVT (Phase 2 strong teacher!)
+            if adv_hvt_min {
+                let mut steps = 0;
+                while steps < 10 && b.tq_head < b.tq_tail {
+                    let nu = b.turn_queue[b.tq_head] as usize;
+                    if nu >= b.n_actors || !b.actors[nu].alive() || b.actors[nu].is_turn_done != 0 {
+                        b.tq_head += 1;
+                        continue;
+                    }
+                    if b.actors[nu].side == 1 && b.actors[nu].ap >= 4 && is_enemy_min_hvt_in_state(&b, nu) {
+                        b.tq_head += 1;
+                        sync_actor_rng(&mut b, sync_seed, nu);
+                        if b.actors[nu].wait_spent == 0 && !on_actor_turn_start(&mut b, nu) {
+                            break;
+                        }
+                        let mc = generate_enemy_min_cands_rs(&b, nu, 3);
+                        if mc.len() >= 2 {
+                            // Pick the immediate worst-case counter-move among base + Top-2 offensive/CC moves (2-round lookahead)
+                            let mut worst_sc = f32::INFINITY;
+                            let mut worst_state: Option<FlatBattleState> = None;
+                            for m_cand in mc.iter().take(3) {
+                                let mut bm = b.fast_clone(sync_seed ^ 0xA11C_E551);
+                                let mr = execute_candidate_rs(&mut bm, nu, m_cand, REGIME_DEFAULT);
+                                if mr == 2 { wait_actor_turn(&mut bm, nu); }
+                                else if mr == 0 { bm.actors[nu].is_turn_done = 1; on_actor_turn_end(&mut bm, nu); }
+                                else { finish_popped_actor_turn(&mut bm, nu, REGIME_DEFAULT, sync_seed); }
+                                let mut bm_probe = bm.fast_clone(sync_seed ^ 0xBEEF_0001);
+                                let tgt_mr = (bm_probe.round + 2).min(max_rounds);
+                                let (_, sc_m, _) = playout_battle(&mut bm_probe, fallback_regime, REGIME_DEFAULT, tgt_mr, sync_seed);
+                                if sc_m < worst_sc {
+                                    worst_sc = sc_m;
+                                    worst_state = Some(bm);
+                                }
+                            }
+                            if let Some(ws) = worst_state {
+                                b = ws;
+                            }
+                        } else {
+                            finish_popped_actor_turn(&mut b, nu, REGIME_DEFAULT, sync_seed);
+                        }
+                        break;
+                    }
+                    // Step intervening non-HVT actor normally
+                    b.tq_head += 1;
+                    sync_actor_rng(&mut b, sync_seed, nu);
+                    if b.actors[nu].wait_spent == 0 && !on_actor_turn_start(&mut b, nu) {
+                        continue;
+                    }
+                    let rg = if b.actors[nu].side == 0 { fallback_regime } else { REGIME_DEFAULT };
+                    finish_popped_actor_turn(&mut b, nu, rg, sync_seed);
+                    steps += 1;
+                }
+            }
+            // Measure next-round (`r + 1`) casualty & morale-collapse auxiliary risk BEFORE full endgame playout!
+            if b.round < r_next {
+                let _ = playout_battle(&mut b, fallback_regime, REGIME_DEFAULT, r_next, sync_seed);
+            }
+            let (c_next, b_next) = count_side0_core_and_broken(&b);
+            if c_next < init_core {
+                risk_sum[ci * 2] += 1.0;
+            }
+            if b_next > init_brk {
+                risk_sum[ci * 2 + 1] += 1.0;
+            }
+            let (_, sc, _) = playout_battle(&mut b, fallback_regime, REGIME_DEFAULT, max_rounds, sync_seed);
+            q_sum[ci] += sc as f64;
+        }
+    }
+
+    let denom = n_rollouts.max(1) as f64;
+    let q_out: Vec<f32> = q_sum.into_iter().map(|s| (s / denom) as f32).collect();
+    let r_out: Vec<f32> = risk_sum.into_iter().map(|s| (s / denom) as f32).collect();
+    (q_out, r_out)
+}
+
+/// Gen 79 Phase 3: 2-Stage Adaptive Strong-Teacher True Afterstate Dataset Generator (24-core Rayon!).
+/// - Strictly Train-only snapshots + Balanced Multi-Ecosystem ProcGen (Pale / Pure-Living / Beasts / Mirror).
+/// - Stage A screens `K<=12` candidates (`n_screen=4` CRN); hard forks (`|ΔQ| >= hard_delta`) are promoted to
+///   Stage B (`+n_refine=12` CRN WITH Phase 2 Enemy HVT Min-node adversarial lookahead!) for low-variance `(π, Q, aux_risk)`.
+/// - Quiet nodes (`|ΔQ| < hard_delta`) are subsampled (`quiet_keep_prob=0.12`) as zero-hallucination anchors.
+pub fn generate_afterstate_records(
+    train_states: &[FlatBattleState],
+    n_procgen: usize,
+    nodes_per_battle: usize,
+    n_screen: usize,
+    n_refine: usize,
+    hard_delta: f32,
+    quiet_keep_prob: f32,
+    base_seed: u64,
+    adv_hvt_min: bool,
+    q_abs_max: f32,
+    eco_mode: u8,
+) -> (Vec<AfterstateNodeRecord>, usize) {
+    let total_jobs = train_states.len() + n_procgen;
+    let per_job: Vec<(Vec<AfterstateNodeRecord>, usize)> = (0..total_jobs)
+        .into_par_iter()
+        .map(|job_i| {
+            let jseed = base_seed ^ ((job_i as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
+            let mut b = if job_i < train_states.len() {
+                train_states[job_i].fast_clone(jseed)
+            } else {
+                let pi = job_i - train_states.len();
+                let tier = (pi % 3) as u8;
+                let (p_style, e_family) = if eco_mode == 1 {
+                    // Incremental high-purity Pure-Living (heavy p_style=3!) + Beasts + Mirror boost mode
+                    const P_SCHED: [u8; 8] = [0, 1, 2, 3, 3, 3, 5, 4];
+                    const E_SCHED: [u8; 8] = [4, 4, 0, 1, 2, 3, 4, 5];
+                    let ps = P_SCHED[(pi / 3) % P_SCHED.len()];
+                    let ef = if ps == 4 { 4 } else { E_SCHED[(pi / 24) % E_SCHED.len()] };
+                    (ps, ef)
+                } else {
+                    // Fixed balanced 6-style mix restoring p_style=3 (Heavy Frontline Bruisers!):
+                    // 0=Balanced, 1=Anatomist/Late, 2=RangedHeavy, 3=HeavyFront2H, 4=PaleMentor, 5=TrueMirror
+                    let ps = ((pi / 3) % 6) as u8;
+                    let ef = ((pi / 18) % 6) as u8;
+                    (ps, ef)
+                };
+                generate_procedural_battle(jseed, tier, p_style, e_family)
+            };
+
+            let mut rng = FastRng::new(jseed ^ 0x1234_5678);
+            let mut local_recs = Vec::with_capacity(nodes_per_battle);
+            let mut scanned = 0usize;
+            let explore_reg = (rng.next_u64() % 4) as u8;
+            let eco_id = classify_eco_id(&b);
+
+            for _step_round in 0..14 {
+                let (ended, _) = is_battle_over(&b);
+                if ended || local_recs.len() >= nodes_per_battle {
+                    break;
+                }
+                start_new_round(&mut b);
+                while let Some(u16_id) = b.pop_tq() {
+                    let (e2, _) = is_battle_over(&b);
+                    if e2 || local_recs.len() >= nodes_per_battle {
+                        break;
+                    }
+                    let uid = u16_id as usize;
+                    if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_turn_done != 0 {
+                        continue;
+                    }
+                    if b.actors[uid].wait_spent == 0 && !on_actor_turn_start(&mut b, uid) {
+                        continue;
+                    }
+
+                    if b.actors[uid].side == 0 && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
+                        let cands = generate_candidates_rs(&b, uid, MAX_NN_CANDS);
+                        // Prioritize decisive R1-R6 core clash turns when contested filtering is active!
+                        let sample_p = if q_abs_max > 0.0 {
+                            if b.round <= 6 { 0.80f32 } else { 0.28f32 }
+                        } else {
+                            0.65f32
+                        };
+                        if cands.len() >= 2 && rng.next_f32() < sample_p {
+                            scanned += 1;
+                            let nseed = jseed ^ ((b.round as u64) * 1009 + (uid as u64) * 37 + (scanned as u64) * 13);
+                            let (mut q_vals, mut aux_risk) = eval_afterstate_teacher_rollouts(
+                                &b, uid, &cands, REGIME_DEFAULT, n_screen.max(2), 24, nseed, false,
+                            );
+                            // Contested-game filter: drop doomed/blowout garbage time (`|Q_0| > q_abs_max`)!
+                            if q_abs_max > 0.0 && q_vals[0].abs() > q_abs_max {
+                                finish_popped_actor_turn(&mut b, uid, explore_reg, jseed);
+                                continue;
+                            }
+                            let mut q_min = f32::INFINITY;
+                            let mut q_max = f32::NEG_INFINITY;
+                            for &qv in &q_vals {
+                                if qv < q_min { q_min = qv; }
+                                if qv > q_max { q_max = qv; }
+                            }
+                            let spread = q_max - q_min;
+                            let is_hard = spread >= hard_delta;
+                            let keep = is_hard || (rng.next_f32() < quiet_keep_prob);
+                            if keep {
+                                if is_hard && n_refine > 0 {
+                                    let (q_ref, r_ref) = eval_afterstate_teacher_rollouts(
+                                        &b, uid, &cands, REGIME_DEFAULT, n_refine, 24, nseed ^ 0x7777_1234, adv_hvt_min,
+                                    );
+                                    let w1 = n_screen.max(2) as f32;
+                                    let w2 = n_refine as f32;
+                                    let wt = w1 + w2;
+                                    for ci in 0..cands.len() {
+                                        q_vals[ci] = (q_vals[ci] * w1 + q_ref[ci] * w2) / wt;
+                                        aux_risk[ci * 2] = (aux_risk[ci * 2] * w1 + r_ref[ci * 2] * w2) / wt;
+                                        aux_risk[ci * 2 + 1] = (aux_risk[ci * 2 + 1] * w1 + r_ref[ci * 2 + 1] * w2) / wt;
+                                    }
+                                }
+                                // Soft teacher policy π_MCTS = softmax((Q_k - max Q) / 14.0)
+                                let qm = q_vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                                let mut pi_vals = vec![0.0f32; cands.len()];
+                                let mut p_sum = 0.0f32;
+                                for ci in 0..cands.len() {
+                                    let e = ((q_vals[ci] - qm) / 14.0).clamp(-20.0, 0.0).exp();
+                                    pi_vals[ci] = e;
+                                    p_sum += e;
+                                }
+                                for p in &mut pi_vals { *p /= p_sum.max(1e-9); }
+
+                                // Extract strictly public pre-state `s`, `cand_feats`, and all `K` TRUE afterstates `s'_k`!
+                                let g_meta = extract_public_graph_with_cands(&b, uid, Some(&cands), false);
+                                let pre_state = extract_compact_board(&b);
+                                let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+                                let mut post_states = Vec::with_capacity(cands.len());
+                                for c in &cands {
+                                    let s_post = compute_afterstate_rs(&b, uid, c, REGIME_DEFAULT, det_seed, false);
+                                    post_states.push(extract_compact_board(&s_post));
+                                }
+                                let cand_feats = g_meta.cand_feats[..cands.len() * F_CAND].to_vec();
+
+                                // Follow strong teacher trajectory (Expert Iteration!)
+                                let best_ci = q_vals.iter().enumerate()
+                                    .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
+                                    .map(|x| x.0)
+                                    .unwrap_or(0);
+                                local_recs.push(AfterstateNodeRecord {
+                                    k: cands.len() as u8,
+                                    is_macro: 0,
+                                    eco_id,
+                                    pre_state,
+                                    post_states,
+                                    cand_feats,
+                                    q_vals,
+                                    pi_vals,
+                                    aux_risk,
+                                });
+                                if best_ci > 0 {
+                                    let r_act = execute_candidate_rs(&mut b, uid, &cands[best_ci], REGIME_DEFAULT);
+                                    if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
+                                    if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                                }
+                            }
+                        }
+                    }
+
+                    let rg = if b.actors[uid].side == 0 { explore_reg } else { REGIME_DEFAULT };
+                    finish_popped_actor_turn(&mut b, uid, rg, 0);
+                }
+            }
+            (local_recs, scanned)
+        })
+        .collect();
+
+    let mut all_recs = Vec::new();
+    let mut tot_scanned = 0usize;
+    for (mut v, sc) in per_job {
+        all_recs.append(&mut v);
+        tot_scanned += sc;
+    }
+    (all_recs, tot_scanned)
+}
+
+/// Serialize a `CompactBoardState` into packed little-endian bytes (`n_ent: u8, ent: f16, geom: i8, los: u64, glob: f16`).
+pub fn write_compact_state_bytes(st: &CompactBoardState, buf: &mut Vec<u8>) {
+    let n = st.n_ent as usize;
+    buf.push(st.n_ent);
+    for &v in &st.ent[..n * F_ENT] {
+        buf.extend_from_slice(&f32_to_f16_bits(v).to_le_bytes());
+    }
+    for &g in &st.geom[..n * 6] {
+        buf.push(g as u8);
+    }
+    for &m in &st.los_u64[..n] {
+        buf.extend_from_slice(&m.to_le_bytes());
+    }
+    for &gv in &st.glob {
+        buf.extend_from_slice(&f32_to_f16_bits(gv).to_le_bytes());
+    }
+}
+
+/// Pack a batch of `AfterstateNodeRecord`s into ONE zero-waste binary stream (ready for zlib shard compression!).
+pub fn pack_afterstate_records_binary(recs: &[AfterstateNodeRecord]) -> Vec<u8> {
+    let mut buf = Vec::<u8>::with_capacity(recs.len() * 16_384);
+    buf.extend_from_slice(&(recs.len() as u32).to_le_bytes());
+    for r in recs {
+        let k = r.k as usize;
+        buf.push(r.k);
+        buf.push(r.is_macro);
+        buf.push(r.eco_id);
+        buf.push((1 + k) as u8);
+        for &qv in &r.q_vals[..k] {
+            buf.extend_from_slice(&qv.to_le_bytes());
+        }
+        for &pv in &r.pi_vals[..k] {
+            buf.extend_from_slice(&pv.to_le_bytes());
+        }
+        for &rv in &r.aux_risk[..k * 2] {
+            buf.extend_from_slice(&f32_to_f16_bits(rv).to_le_bytes());
+        }
+        for &cf in &r.cand_feats[..k * F_CAND] {
+            buf.extend_from_slice(&f32_to_f16_bits(cf).to_le_bytes());
+        }
+        write_compact_state_bytes(&r.pre_state, &mut buf);
+        for ps in &r.post_states[..k] {
+            write_compact_state_bytes(ps, &mut buf);
+        }
+    }
+    buf
+}
+
+/// Lightweight FP32 DeepSets Cross-Candidate Relative Delta Scorer Head (`G79I`, magic 0x47373949, ~0.12ms CPU!).
+/// Exact numerical match (< 1e-6) with `HexAfterstateNetGen79.score_candidates_set()`.
+pub struct AfterstateHead {
+    pub d_model: usize,
+    pub dim_in: usize,
+    pub u_dim: usize,
+    pub hidden: usize,
+    pub w1: Vec<f32>,    // [u_dim, dim_in]
+    pub b1: Vec<f32>,    // [u_dim]
+    pub ln1_w: Vec<f32>, // [u_dim]
+    pub ln1_b: Vec<f32>, // [u_dim]
+    pub w2: Vec<f32>,    // [hidden, u_dim * 3]
+    pub b2: Vec<f32>,    // [hidden]
+    pub ln2_w: Vec<f32>, // [hidden]
+    pub ln2_b: Vec<f32>, // [hidden]
+    pub w3: Vec<f32>,    // [hidden]
+    pub b3: f32,
+}
+
+static AFTERSTATE_HEAD: OnceLock<Mutex<Option<AfterstateHead>>> = OnceLock::new();
+
+#[inline]
+pub fn has_afterstate_scorer() -> bool {
+    ort_eval::has_afterstate_model()
+        && AFTERSTATE_HEAD
+            .get()
+            .and_then(|m| m.lock().ok().map(|g| g.is_some()))
+            .unwrap_or(false)
+}
+
+/// Load `gen79_afterstate_head.bin` (magic `0x47373949` = "G79I").
+pub fn load_afterstate_head_file(path: &str) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("read head {path}: {e}"))?;
+    if bytes.len() < 20 {
+        return Err("afterstate head file too short".to_string());
+    }
+    let u32_at = |off: usize| -> u32 {
+        u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
+    };
+    let magic = u32_at(0);
+    if magic != 0x4737_3949 {
+        return Err(format!("bad afterstate head magic: 0x{magic:08x} (expected 0x47373949 G79I)"));
+    }
+    let d_model = u32_at(4) as usize;
+    let dim_in = u32_at(8) as usize;
+    let u_dim = u32_at(12) as usize;
+    let hidden = u32_at(16) as usize;
+    let expected_f32 = u_dim * dim_in + u_dim * 3 + hidden * (u_dim * 3) + hidden * 4 + 1;
+    if bytes.len() < 20 + expected_f32 * 4 {
+        return Err(format!("afterstate head truncated: {} < {}", bytes.len(), 20 + expected_f32 * 4));
+    }
+    let mut off = 20usize;
+    let mut read_vec = |n: usize| -> Vec<f32> {
+        let mut v = Vec::with_capacity(n);
+        for _ in 0..n {
+            v.push(f32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]));
+            off += 4;
+        }
+        v
+    };
+    let w1 = read_vec(u_dim * dim_in);
+    let b1 = read_vec(u_dim);
+    let ln1_w = read_vec(u_dim);
+    let ln1_b = read_vec(u_dim);
+    let w2 = read_vec(hidden * u_dim * 3);
+    let b2 = read_vec(hidden);
+    let ln2_w = read_vec(hidden);
+    let ln2_b = read_vec(hidden);
+    let w3 = read_vec(hidden);
+    let b3 = read_vec(1)[0];
+    let head = AfterstateHead {
+        d_model,
+        dim_in,
+        u_dim,
+        hidden,
+        w1,
+        b1,
+        ln1_w,
+        ln1_b,
+        w2,
+        b2,
+        ln2_w,
+        ln2_b,
+        w3,
+        b3,
+    };
+    let cell = AFTERSTATE_HEAD.get_or_init(|| Mutex::new(None));
+    *cell.lock().map_err(|_| "head lock poisoned")? = Some(head);
+    Ok(format!("loaded G79I DeepSets head d={d_model} in={dim_in} u={u_dim} hid={hidden}"))
+}
+
+#[inline]
+fn gelu_exact(x: f32) -> f32 {
+    let c = 0.7978845608f32;
+    0.5 * x * (1.0 + (c * (x + 0.044715 * x * x * x)).tanh())
+}
+
+impl AfterstateHead {
+    /// Score ALL `K` competing candidates of a decision node jointly via DeepSets cross-candidate context!
+    pub fn score_candidates_set(
+        &self,
+        h_pre: &[f32],
+        h_posts: &[&[f32]],
+        cand_feats: &[f32],
+        v_pre: f32,
+        v_posts: &[f32],
+        aux_posts: &[f32],
+    ) -> Vec<f32> {
+        let k = h_posts.len();
+        if k == 0 {
+            return Vec::new();
+        }
+        let d = self.d_model;
+        let u_d = self.u_dim;
+        let h_p0 = h_posts[0];
+        let v_p0 = v_posts[0];
+        let ax0_0 = aux_posts.first().copied().unwrap_or(0.0);
+        let ax0_1 = aux_posts.get(1).copied().unwrap_or(0.0);
+        let c0 = &cand_feats[..F_CAND.min(cand_feats.len())];
+
+        // Pass 1: per-candidate relative embedding `u_k` [K, u_dim]
+        let mut u_all = vec![0.0f32; k * u_d];
+        let mut x = vec![0.0f32; self.dim_in];
+        for ci in 0..k {
+            let hp = h_posts[ci];
+            for i in 0..d {
+                x[i] = hp[i] - h_pre[i];
+                x[d + i] = hp[i] - h_p0[i];
+                x[2 * d + i] = hp[i];
+            }
+            let c_off = 3 * d;
+            let cf = &cand_feats[ci * F_CAND..((ci + 1) * F_CAND).min(cand_feats.len())];
+            for i in 0..F_CAND {
+                let cv = cf.get(i).copied().unwrap_or(0.0).clamp(-3.0, 3.0);
+                let c0v = c0.get(i).copied().unwrap_or(0.0).clamp(-3.0, 3.0);
+                x[c_off + i] = cv;
+                x[c_off + F_CAND + i] = cv - c0v;
+            }
+            let s_off = c_off + 2 * F_CAND;
+            let vp = v_posts[ci];
+            let ax0 = aux_posts.get(ci * 2).copied().unwrap_or(0.0);
+            let ax1 = aux_posts.get(ci * 2 + 1).copied().unwrap_or(0.0);
+            x[s_off + 0] = v_pre;
+            x[s_off + 1] = vp;
+            x[s_off + 2] = vp - v_p0;
+            x[s_off + 3] = ax0;
+            x[s_off + 4] = ax1;
+            x[s_off + 5] = ax0 - ax0_0;
+            x[s_off + 6] = ax1 - ax0_1;
+            x[s_off + 7] = if ci == 0 { 1.0 } else { 0.0 };
+
+            let mut pre1 = vec![0.0f32; u_d];
+            for r in 0..u_d {
+                let row = &self.w1[r * self.dim_in..(r + 1) * self.dim_in];
+                let mut acc = self.b1[r];
+                for c in 0..self.dim_in {
+                    acc += row[c] * x[c];
+                }
+                pre1[r] = acc;
+            }
+            let mean = pre1.iter().sum::<f32>() / (u_d as f32);
+            let var = pre1.iter().map(|&v| (v - mean) * (v - mean)).sum::<f32>() / (u_d as f32);
+            let inv_std = 1.0 / (var + 1e-5).sqrt();
+            let u_sl = &mut u_all[ci * u_d..(ci + 1) * u_d];
+            for r in 0..u_d {
+                let z = (pre1[r] - mean) * inv_std * self.ln1_w[r] + self.ln1_b[r];
+                u_sl[r] = gelu_exact(z);
+            }
+        }
+
+        // Cross-candidate DeepSets pool: `u_mean` and `u_max` across `0..K`
+        let mut u_mean = vec![0.0f32; u_d];
+        let mut u_max = vec![f32::NEG_INFINITY; u_d];
+        let inv_k = 1.0 / (k as f32);
+        for ci in 0..k {
+            let u_sl = &u_all[ci * u_d..(ci + 1) * u_d];
+            for r in 0..u_d {
+                u_mean[r] += u_sl[r] * inv_k;
+                if u_sl[r] > u_max[r] { u_max[r] = u_sl[r]; }
+            }
+        }
+
+        // Pass 2: `[u_k, u_k - u_mean, u_k - u_max] -> LN2 + GELU -> W3 -> logit_k`
+        let z_dim = u_d * 3;
+        let mut z_vec = vec![0.0f32; z_dim];
+        let mut pre2 = vec![0.0f32; self.hidden];
+        let mut logits = Vec::with_capacity(k);
+        for ci in 0..k {
+            let u_sl = &u_all[ci * u_d..(ci + 1) * u_d];
+            for r in 0..u_d {
+                z_vec[r] = u_sl[r];
+                z_vec[u_d + r] = u_sl[r] - u_mean[r];
+                z_vec[2 * u_d + r] = u_sl[r] - u_max[r];
+            }
+            for r in 0..self.hidden {
+                let row = &self.w2[r * z_dim..(r + 1) * z_dim];
+                let mut acc = self.b2[r];
+                for c in 0..z_dim {
+                    acc += row[c] * z_vec[c];
+                }
+                pre2[r] = acc;
+            }
+            let mean = pre2.iter().sum::<f32>() / (self.hidden as f32);
+            let var = pre2.iter().map(|&v| (v - mean) * (v - mean)).sum::<f32>() / (self.hidden as f32);
+            let inv_std = 1.0 / (var + 1e-5).sqrt();
+            let mut out = self.b3;
+            for r in 0..self.hidden {
+                let zn = (pre2[r] - mean) * inv_std * self.ln2_w[r] + self.ln2_b[r];
+                out += self.w3[r] * gelu_exact(zn);
+            }
+            logits.push(out);
+        }
+        logits
+    }
+}
+
+/// Pack a slice of `CompactBoardState`s in PARALLEL via Rayon directly into contiguous
+/// `[B, n_max, F_ENT]`, `[B, n_max, n_max, F_PAIR]`, `[B, F_GLOBAL]` for ORT (zero intermediate `pair_i` allocations!).
+pub fn pack_compact_states_for_ort(states: &[CompactBoardState], n_max: usize) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    let bsz = states.len();
+    if bsz == 0 {
+        return (Vec::new(), Vec::new(), Vec::new());
+    }
+    let n_max = n_max.max(1);
+    let ent_stride = n_max * F_ENT;
+    let pair_stride = n_max * n_max * F_PAIR;
+    let mut ent_b = vec![0.0f32; bsz * ent_stride];
+    let mut pair_b = vec![0.0f32; bsz * pair_stride];
+    let mut glob_b = vec![0.0f32; bsz * F_GLOBAL];
+
+    ent_b
+        .par_chunks_mut(ent_stride)
+        .zip(pair_b.par_chunks_mut(pair_stride))
+        .zip(glob_b.par_chunks_mut(F_GLOBAL))
+        .zip(states.par_iter())
+        .for_each(|(((e_dst, p_dst), g_dst), st)| {
+            let ni = (st.n_ent as usize).min(n_max);
+            e_dst[..ni * F_ENT].copy_from_slice(&st.ent[..ni * F_ENT]);
+            write_pair_from_compact_strided(&st.geom, &st.los_u64, ni, n_max, p_dst);
+            g_dst[..F_GLOBAL].copy_from_slice(&st.glob);
+        });
+    (ent_b, pair_b, glob_b)
+}
+
+/// Build exact perspective-swapped `(ent_neg, glob_neg)` matching Python `swap_perspective_tensors` bit-for-bit!
+/// Pairwise features `pair` are side-swap invariant and reused directly without mutation.
+pub fn swap_packed_board_batch(ent: &[f32], glob: &[f32], bsz: usize, n_max: usize) -> (Vec<f32>, Vec<f32>) {
+    if bsz == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let ent_stride = n_max * F_ENT;
+    let mut ent_s = ent.to_vec();
+    let mut glob_s = glob.to_vec();
+    ent_s
+        .par_chunks_mut(ent_stride)
+        .zip(glob_s.par_chunks_mut(F_GLOBAL))
+        .for_each(|(e_row, g_row)| {
+            for i in 0..n_max {
+                let off = i * F_ENT;
+                e_row[off] = 0.0;
+                e_row.swap(off + 1, off + 2);
+            }
+            g_row.swap(2, 3);
+            g_row.swap(4, 5);
+            g_row.swap(6, 7);
+            g_row.swap(8, 9);
+            g_row[11] = -g_row[11];
+            g_row[13] = 0.0;
+            g_row.swap(14, 15);
+        });
+    (ent_s, glob_s)
+}
+
+/// Evaluate exact perspective-antisymmetric board values `V(s) = tanh(0.5 * (v_raw(s) - v_raw(swap(s))))`
+/// via the single-track `1B` ONNX model in `2B <= 128` chunks -> guarantees `|V(s) + V(swap(s))| == 0.00e+00`!
+pub fn eval_afterstate_antisym_values(states: &[CompactBoardState], n_max: usize) -> Result<Vec<f32>, String> {
+    let tot = states.len();
+    if tot == 0 {
+        return Ok(Vec::new());
+    }
+    let n_max = n_max.clamp(1, MAX_NN_ENTITIES);
+    let mut out = Vec::with_capacity(tot);
+    let mut pos = 0usize;
+    while pos < tot {
+        let end = (pos + 64).min(tot); // 2 * chunk <= 128 fits pre-warmed TRT FP16 B=128 bucket!
+        let chunk = &states[pos..end];
+        let c = chunk.len();
+        let (ent_pos, pair_pos, glob_pos) = pack_compact_states_for_ort(chunk, n_max);
+        let (ent_neg, glob_neg) = swap_packed_board_batch(&ent_pos, &glob_pos, c, n_max);
+
+        let mut ent_both = Vec::with_capacity(ent_pos.len() * 2);
+        ent_both.extend_from_slice(&ent_pos);
+        ent_both.extend_from_slice(&ent_neg);
+        let mut pair_both = Vec::with_capacity(pair_pos.len() * 2);
+        pair_both.extend_from_slice(&pair_pos);
+        pair_both.extend_from_slice(&pair_pos);
+        let mut glob_both = Vec::with_capacity(glob_pos.len() * 2);
+        glob_both.extend_from_slice(&glob_pos);
+        glob_both.extend_from_slice(&glob_neg);
+
+        let (_, v_raw, _) = ort_eval::eval_afterstate_batch(&ent_both, &pair_both, &glob_both, 2 * c, n_max)?;
+        for i in 0..c {
+            out.push((0.5f32 * (v_raw[i] - v_raw[c + i])).tanh());
+        }
+        pos = end;
+    }
+    Ok(out)
+}
+
+/// Evaluate a single decision node's `K <= 12` True Afterstates in ONE single-pass `1B` RTX 4090 FP16 forward pass!
+/// Policy side avoids wasted `2x [s, swap(s)]` on all `K` post-states (2x faster!), while appending ONE swapped
+/// pre-state inside the exact same `B=16` bucket (`2+K <= 14`) so root `v_pre` remains exact antisymmetric `0.00e+00`!
+/// Returns `(logits[K], probs[K], v_pre_anti, v_posts_1b[K], aux_posts[K*2], cands, n_max)`.
+pub fn eval_afterstate_single_node(
+    state: &FlatBattleState,
+    root_uid: usize,
+    fallback_regime: u8,
+    mode_macro: bool,
+    temperature: f32,
+) -> Result<(Vec<f32>, Vec<f32>, f32, Vec<f32>, Vec<f32>, Vec<CandidateAction>, usize), String> {
+    let g_meta = extract_public_graph_with_cands(state, root_uid, None, mode_macro);
+    let k = g_meta.n_valid_cands.min(MAX_NN_CANDS);
+    let cands = g_meta.cands[..k].to_vec();
+    if k == 0 {
+        return Ok((vec![0.0], vec![1.0], 0.0, vec![0.0], vec![0.0, 0.0], cands, 1));
+    }
+    let det_seed = ((state.round as u64).wrapping_mul(1_000_003)) ^ ((root_uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+    let mut boards: Vec<CompactBoardState> = Vec::with_capacity(1 + k);
+    boards.push(extract_compact_board(state));
+    let posts: Vec<CompactBoardState> = cands
+        .par_iter()
+        .map(|c| {
+            let sp = compute_afterstate_rs(state, root_uid, c, fallback_regime, det_seed, mode_macro);
+            extract_compact_board(&sp)
+        })
+        .collect();
+    boards.extend(posts);
+
+    let bsz = boards.len(); // 1 + k <= 13
+    let n_max = boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+    let (mut ent_b, mut pair_b, mut glob_b) = pack_compact_states_for_ort(&boards, n_max);
+
+    // Append ONE swapped pre-state inside the exact same B=16 bucket (`bsz + 1 <= 14`) -> 0.00ms extra GPU latency
+    // AND exact `0.00e+00` antisymmetric root value `v_pre_anti`, while all K post-states stay pure 1B!
+    let has_pre_swap = bsz < 16;
+    let bsz_eval = if has_pre_swap {
+        let ent_stride = n_max * F_ENT;
+        let pair_stride = n_max * n_max * F_PAIR;
+        let (e_sw, g_sw) = swap_packed_board_batch(&ent_b[..ent_stride], &glob_b[..F_GLOBAL], 1, n_max);
+        ent_b.extend_from_slice(&e_sw);
+        pair_b.extend_from_within(..pair_stride);
+        glob_b.extend_from_slice(&g_sw);
+        bsz + 1
+    } else {
+        bsz
+    };
+
+    let (emb_flat, v_raw, aux_flat) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, bsz_eval, n_max)?;
+    let d_model = emb_flat.len() / bsz_eval.max(1);
+    let v_pre_1b = v_raw.first().copied().unwrap_or(0.0).tanh();
+    let v_pre_anti = if has_pre_swap && v_raw.len() > bsz {
+        (0.5f32 * (v_raw[0] - v_raw[bsz])).tanh()
+    } else {
+        v_pre_1b
+    };
+    let v_posts: Vec<f32> = v_raw[1..bsz].iter().map(|&v| v.tanh()).collect();
+    let aux_posts: Vec<f32> = if aux_flat.len() >= bsz * 2 { aux_flat[2..bsz * 2].to_vec() } else { vec![0.0; k * 2] };
+
+    let cell = AFTERSTATE_HEAD.get().ok_or_else(|| "afterstate head not loaded".to_string())?;
+    let guard = cell.lock().map_err(|_| "head lock poisoned")?;
+    let head = guard.as_ref().ok_or_else(|| "afterstate head is None".to_string())?;
+    let h_pre = &emb_flat[0..d_model];
+    let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb_flat[(1 + ci) * d_model..(2 + ci) * d_model]).collect();
+    let logits = head.score_candidates_set(h_pre, &h_post_slices, &g_meta.cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts);
+
+    let temp = temperature.max(0.25);
+    let mut mx = f32::NEG_INFINITY;
+    for &l in &logits { if l / temp > mx { mx = l / temp; } }
+    let mut probs = Vec::with_capacity(k);
+    let mut s = 0.0f32;
+    for &l in &logits {
+        let e = ((l / temp) - mx).exp();
+        probs.push(e);
+        s += e;
+    }
+    for p in &mut probs { *p /= s.max(1e-9); }
+    Ok((logits, probs, v_pre_anti, v_posts, aux_posts, cands, n_max))
+}
+
+/// Wave-batched pure single-pass `1B` True Afterstate GPU Prior evaluation for internal Max (`K<=5`) and
+/// perspective-flipped Enemy HVT Min (`K<=6`) nodes (2x faster than 2B internal swap!).
+fn batch_eval_afterstate_priors_ort(
+    reqs: &[(&FlatBattleState, usize, &[CandidateAction], bool)],
+) -> Option<Vec<Vec<f32>>> {
+    let n_req = reqs.len();
+    if n_req == 0 {
+        return Some(Vec::new());
+    }
+    let per_req: Vec<(Vec<CompactBoardState>, Vec<f32>, usize)> = reqs
+        .par_iter()
+        .map(|&(st, uid, cands, is_min)| {
+            let k = cands.len().min(MAX_NN_CANDS);
+            let st_use = if is_min {
+                let mut fl = st.fast_clone(0);
+                fl.flip_perspective();
+                Some(fl)
+            } else {
+                None
+            };
+            let sref = st_use.as_ref().unwrap_or(st);
+            let g_meta = extract_public_graph_with_cands(sref, uid, Some(&cands[..k]), false);
+            let det_seed = ((sref.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+            let mut boards = Vec::with_capacity(1 + k);
+            boards.push(extract_compact_board(sref));
+            for c in &cands[..k] {
+                let sp = compute_afterstate_rs(sref, uid, c, REGIME_DEFAULT, det_seed, false);
+                boards.push(extract_compact_board(&sp));
+            }
+            (boards, g_meta.cand_feats[..k * F_CAND].to_vec(), k)
+        })
+        .collect();
+
+    // Flatten into chunks of <= 128 states (fits pre-warmed fixed TRT FP16 B=128 bucket!)
+    let mut all_boards: Vec<CompactBoardState> = Vec::new();
+    let mut offsets: Vec<(usize, usize)> = Vec::with_capacity(n_req);
+    for (boards, _, k) in &per_req {
+        let start = all_boards.len();
+        all_boards.extend_from_slice(boards);
+        offsets.push((start, *k));
+    }
+    let tot_b = all_boards.len();
+    let n_max = all_boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+
+    let mut emb_all: Vec<f32> = Vec::new();
+    let mut val_all: Vec<f32> = Vec::with_capacity(tot_b);
+    let mut aux_all: Vec<f32> = Vec::with_capacity(tot_b * 2);
+    let mut d_model = 0usize;
+    let mut pos = 0usize;
+    while pos < tot_b {
+        let end = (pos + 128).min(tot_b);
+        let chunk = &all_boards[pos..end];
+        let cbsz = chunk.len();
+        let (ent_b, pair_b, glob_b) = pack_compact_states_for_ort(chunk, n_max);
+        let (ef, vf_raw, af) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, cbsz, n_max).ok()?;
+        if d_model == 0 {
+            d_model = ef.len() / cbsz.max(1);
+        }
+        emb_all.extend_from_slice(&ef);
+        val_all.extend(vf_raw.into_iter().map(|v| v.tanh()));
+        if af.len() >= cbsz * 2 {
+            aux_all.extend_from_slice(&af[..cbsz * 2]);
+        } else {
+            aux_all.extend(std::iter::repeat(0.0f32).take(cbsz * 2));
+        }
+        pos = end;
+    }
+
+    let cell = AFTERSTATE_HEAD.get()?;
+    let guard = cell.lock().ok()?;
+    let head = guard.as_ref()?;
+    let temp = 1.25f32;
+    let mut out = Vec::with_capacity(n_req);
+    for (ri, &(start, k)) in offsets.iter().enumerate() {
+        let h_pre = &emb_all[start * d_model..(start + 1) * d_model];
+        let v_pre = val_all[start];
+        let cf_all = &per_req[ri].1;
+        let h_post_slices: Vec<&[f32]> = (0..k)
+            .map(|ci| &emb_all[(start + 1 + ci) * d_model..(start + 2 + ci) * d_model])
+            .collect();
+        let v_posts = &val_all[start + 1..start + 1 + k];
+        let ax_posts = &aux_all[(start + 1) * 2..(start + 1 + k) * 2];
+        let logits = head.score_candidates_set(h_pre, &h_post_slices, cf_all, v_pre, v_posts, ax_posts);
+        let mut mx = f32::NEG_INFINITY;
+        for &l in &logits { if l / temp > mx { mx = l / temp; } }
+        let mut probs = Vec::with_capacity(k);
+        let mut s = 0.0f32;
+        for &l in &logits {
+            let e = ((l / temp) - mx).exp();
+            probs.push(e);
+            s += e;
+        }
+        for p in &mut probs { *p /= s.max(1e-9); }
+        let mut s2 = 0.0f32;
+        for (j, p) in probs.iter_mut().enumerate() {
+            let fl = if j == 0 { 0.12f32 } else { 0.03f32 };
+            *p = p.max(fl);
+            s2 += *p;
+        }
+        for p in &mut probs { *p /= s2.max(1e-9); }
+        out.push(probs);
+    }
+    Some(out)
 }

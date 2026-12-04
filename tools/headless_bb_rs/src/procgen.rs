@@ -215,7 +215,10 @@ fn make_player_unit(uid: u16, role: u8, tier: u8, rng: &mut FastRng, is_night: b
             a.reach = 7;
             a.flags |= FL_IS_2H;
             a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_STUN | SK_RECOVER | SK_ADRENALINE;
-            a.perks = PERK_RECOVER | PERK_PATHFINDER | if t >= 1 { PERK_BATTLE_FORGED | PERK_BERSERK | PERK_KILLING_FRENZY | PERK_REACH_ADV | PERK_UNDERDOG | PERK_STEEL_BROW } else { PERK_DODGE };
+            a.perks = PERK_RECOVER | PERK_PATHFINDER
+                | if t >= 1 { PERK_BATTLE_FORGED | PERK_BERSERK | PERK_KILLING_FRENZY | PERK_REACH_ADV | PERK_UNDERDOG | PERK_STEEL_BROW } else { PERK_DODGE }
+                | if t >= 1 && rng.randint(0, 3) == 0 { PERK_SECOND_WIND } else { 0 }
+                | if t >= 1 && rng.randint(0, 3) == 0 { PERK_DECISIVE } else { 0 };
         }
         2 => {
             // Nimble Cleaver / Duelist + Whip Disarm + Net
@@ -239,7 +242,10 @@ fn make_player_unit(uid: u16, role: u8, tier: u8, rng: &mut FastRng, is_night: b
             a.flags |= FL_HAS_CLEAVER_WEP | FL_BAG_WHIP | FL_BAG_NET;
             a.skills = SK_PRIMARY_MELEE | SK_DECAPITATE | SK_RECOVER | SK_ADRENALINE
                 | if rng.randint(0, 1) == 0 { SK_FOOTWORK } else { 0 };
-            a.perks = PERK_NIMBLE | PERK_DODGE | PERK_RELENTLESS | PERK_QUICK_HANDS | PERK_RECOVER | PERK_MAST_CLEAVER | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY | PERK_DUELIST } else { 0 };
+            a.perks = PERK_NIMBLE | PERK_DODGE | PERK_RELENTLESS | PERK_QUICK_HANDS | PERK_RECOVER | PERK_MAST_CLEAVER
+                | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY | PERK_DUELIST } else { 0 }
+                | if t >= 1 && rng.randint(0, 3) == 0 { PERK_SECOND_WIND } else { 0 }
+                | if t >= 1 && rng.randint(0, 3) == 0 { PERK_DECISIVE } else { 0 };
         }
         3 => {
             // Backline Polearm / Banner / Crossbow-Polearm Hybrid
@@ -265,7 +271,10 @@ fn make_player_unit(uid: u16, role: u8, tier: u8, rng: &mut FastRng, is_night: b
             a.reach = 8;
             a.flags |= FL_IS_2H | FL_HAS_POLEARM_WEP | FL_BAG_NET;
             a.skills = SK_PRIMARY_MELEE | SK_HOOK | SK_RECOVER;
-            a.perks = PERK_MAST_POLEARM | PERK_NIMBLE | PERK_QUICK_HANDS | PERK_RECOVER | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY } else { 0 };
+            a.perks = PERK_MAST_POLEARM | PERK_NIMBLE | PERK_QUICK_HANDS | PERK_RECOVER
+                | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY } else { 0 }
+                | if t >= 1 && rng.randint(0, 3) == 0 { PERK_SECOND_WIND } else { 0 }
+                | if t >= 1 && rng.randint(0, 3) == 0 { PERK_DECISIVE } else { 0 };
         }
         4 => {
             // Ranged Crossbow / Thrower / Bow Specialist

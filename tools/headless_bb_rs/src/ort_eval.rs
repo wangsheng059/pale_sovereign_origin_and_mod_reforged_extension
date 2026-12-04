@@ -643,11 +643,11 @@ pub fn load_onnx_models_ext(
         }
     }
 
-    // Warm up fixed-bucket engines (N=32 & N=64, B=1 & B=64) so live turns experience zero JIT/allocation spike!
+    // Warm up ALL fixed-bucket engines (N=32 & N=64, B in {1, 16, 64, 128}) so live turns experience zero JIT/pinned allocation spike!
     if has_policy_model() {
         let k = crate::search::MAX_NN_CANDS;
         for n in [BUCKET_N_SMALL, BUCKET_N_LARGE] {
-            for b in [1usize, 16usize, 64usize] {
+            for b in [1usize, 16usize, 64usize, 128usize] {
                 let ent = vec![0.0f32; b * n * crate::search::F_ENT];
                 let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
                 let cand = vec![0.0f32; b * k * crate::search::F_CAND];
@@ -658,7 +658,7 @@ pub fn load_onnx_models_ext(
     }
     if has_value_model() {
         for n in [BUCKET_N_SMALL, BUCKET_N_LARGE] {
-            for b in [1usize, 16usize, 64usize] {
+            for b in [1usize, 16usize, 64usize, 128usize] {
                 let ent = vec![0.0f32; b * n * crate::search::F_ENT];
                 let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
                 let glob = vec![0.0f32; b * crate::search::F_GLOBAL];
@@ -668,7 +668,7 @@ pub fn load_onnx_models_ext(
     }
     if has_afterstate_model() {
         for n in [BUCKET_N_SMALL, BUCKET_N_LARGE] {
-            for b in [1usize, 16usize, 64usize] {
+            for b in [1usize, 16usize, 64usize, 128usize] {
                 let ent = vec![0.0f32; b * n * crate::search::F_ENT];
                 let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
                 let glob = vec![0.0f32; b * crate::search::F_GLOBAL];

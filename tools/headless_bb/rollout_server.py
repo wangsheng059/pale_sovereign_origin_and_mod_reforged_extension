@@ -35,11 +35,17 @@ except Exception:
     _RS_ENGINE = None
 
 try:
-    from .ml.ranker_net import Gen76RankerInference as _Gen76RankerInference
+    from .ml.ranker_net import (
+        Gen76RankerInference as _Gen76RankerInference,
+        Gen79AfterstateInference as _Gen79AfterstateInference,
+    )
 except Exception:
     _Gen76RankerInference = None
+    _Gen79AfterstateInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN79_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen79_afterstate_8m.onnx"
+GEN79_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen79_afterstate_head.bin"
 GEN78_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen78_ranker_4090.pt"
 GEN78_POLICY_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen78_ranker_v3.onnx"
 GEN78_VALUE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen78_value_v3.onnx"
@@ -51,6 +57,7 @@ DEFAULT_LEAF_BLEND_W = 0.0
 DEFAULT_LEAF_HORIZON = 1
 DEFAULT_PUCT_MAX_DEPTH = 6
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
+DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
 PALE_JSON_KEYS = ("canCE", "canRaise", "canSumS", "canSumZ", "canCurse", "canWeaken", "canInf", "canPoss", "canReforge")
 
@@ -68,7 +75,16 @@ def _is_pale_company_json(oath_v: int, actors_list: List[Dict[str, Any]]) -> boo
 def get_ranker_inference() -> Any:
     global _RANKER_SINGLETON
     if _RANKER_SINGLETON is None and _Gen76RankerInference is not None:
-        if GEN78_RANKER_CKPT.exists() or GEN78_POLICY_ONNX.exists():
+        if _Gen79AfterstateInference is not None and GEN79_AFTERSTATE_ONNX.exists() and GEN79_AFTERSTATE_HEAD.exists():
+            try:
+                _RANKER_SINGLETON = _Gen79AfterstateInference(
+                    onnx_path=GEN79_AFTERSTATE_ONNX,
+                    head_path=GEN79_AFTERSTATE_HEAD,
+                    prefer_trt=True,
+                )
+            except Exception:
+                _RANKER_SINGLETON = None
+        if _RANKER_SINGLETON is None and (GEN78_RANKER_CKPT.exists() or GEN78_POLICY_ONNX.exists()):
             try:
                 _RANKER_SINGLETON = _Gen76RankerInference(
                     ckpt_path=GEN78_RANKER_CKPT if GEN78_RANKER_CKPT.exists() else None,
@@ -250,13 +266,19 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     accept_margin = float(payload.get("accept_margin", 8.0 if mode_macro else 14.0))
     cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
     non_pale_macro_mode = str(payload.get("non_pale_macro_mode", DEFAULT_NON_PALE_MACRO_MODE))
+    ranker = get_ranker_inference()
+    engine_tag = (
+        "gen79_rust_4090_afterstate_8m"
+        if (ranker is not None and getattr(ranker, "supports_afterstate_v4", False))
+        else "gen79_rust_4090_puct_k12"
+    )
 
     # Restrict macro switching to R1 & R2 opening/fog reveal only.
     if mode_macro and cur_round > 2:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return {
             "ok": True,
-            "engine": "gen79_rust_4090_puct_k12",
+            "engine": engine_tag,
             "mode_macro": True,
             "active_regime": ALL_REGIMES[fallback_regime],
             "regime_idx": fallback_regime,
@@ -290,7 +312,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return {
             "ok": True,
-            "engine": "gen79_rust_4090_puct_k12",
+            "engine": engine_tag,
             "mode_macro": True,
             "active_regime": ALL_REGIMES[fallback_regime],
             "regime_idx": fallback_regime,
@@ -321,7 +343,6 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     nn_logits = None
     nn_val = 0.0
     nn_ms = 0.0
-    ranker = get_ranker_inference()
     if ranker is not None and (mode_macro or getattr(ranker, "supports_atomic_v2", False)):
         try:
             nn_out = ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=mode_macro, compute_value=False)
@@ -350,7 +371,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     leaf_w = float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
     leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
-    use_int_nn = bool(payload.get("use_internal_nn_priors", True))
+    use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS)) and (not is_pale_co)
     en_min = bool(payload.get("enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
@@ -454,6 +475,30 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             k_mult = 2.5
         elif (not is_pale_co) and cand_k == 1:
             k_mult = 1.5 if cur_round <= 2 else 2.75
+        elif cand_k == 5:
+            # Guard Shieldwall against adjacent Unhold fling_back & premature 1v1 turtle when healthy
+            ra = actors_list[root_uid] if (0 <= root_uid < len(actors_list)) else {}
+            rx, ry = int(ra.get("x", 0)), int(ra.get("y", 0))
+            rq, rr = rx, ry - (rx >> 1)
+            adj_foes = 0
+            adj_unhold = False
+            for a_e in actors_list:
+                if int(a_e.get("side", 0)) != 1:
+                    continue
+                ex, ey = int(a_e.get("x", -99)), int(a_e.get("y", -99))
+                eq, er = ex, ey - (ex >> 1)
+                dist = (abs(rq - eq) + abs(rr - er) + abs((rq + rr) - (eq + er))) >> 1
+                if dist == 1:
+                    adj_foes += 1
+                    if bool(a_e.get("isUnhold", False)) or (bool(a_e.get("isBeast", False)) and int(a_e.get("hpMax", 0)) >= 350):
+                        adj_unhold = True
+            r_hp_pct = float(ra.get("hp", 100)) / max(1.0, float(ra.get("hpMax", 100)))
+            if adj_unhold:
+                k_mult = 4.0
+            elif adj_foes <= 1 and r_hp_pct >= 0.65:
+                k_mult = 1.75
+            else:
+                k_mult = 1.0
         else:
             k_mult = 1.0
         req_lcb = base_m * k_mult
@@ -480,7 +525,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
         "ok": True,
-        "engine": "gen79_rust_4090_puct_k12",
+        "engine": "gen79_rust_4090_afterstate_8m" if (ranker is not None and getattr(ranker, "supports_afterstate_v4", False)) else "gen79_rust_4090_puct_k12",
         "mode_macro": mode_macro,
         "active_regime": active_regime,
         "regime_idx": regime_idx,
@@ -1020,11 +1065,17 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path.startswith("/health"):
+            rk = get_ranker_inference()
+            eng = (
+                "gen79_rust_4090_afterstate_8m"
+                if (_RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False))
+                else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+            )
             self._send_json(200, {
                 "ok": True,
-                "engine": "gen78_rust_4090_puct_v3" if _RS_ENGINE is not None else "headless_bb_numba_mc",
+                "engine": eng,
                 "rust_ready": _RS_ENGINE is not None,
-                "ranker_ready": get_ranker_inference() is not None,
+                "ranker_ready": rk is not None,
                 "hard_cap_ms": 400,
                 "default_rollouts": self.default_rollouts,
                 "default_horizon_rounds": self.default_horizon,
@@ -1033,15 +1084,42 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "not_found"})
 
     plan_b_req_count: int = 0
+    trace_jsonl_path: Any = None
 
     def do_POST(self) -> None:
         if self.path.startswith("/plan_b_decide"):
             try:
                 n_bytes = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
+                t_start_wall = time.time()
+                t_start_perf = time.perf_counter()
                 res = evaluate_plan_b_rust_gpu(body, default_budget_ms=380)
+                t_end_wall = time.time()
+                t_end_perf = time.perf_counter()
                 RolloutRequestHandler.plan_b_req_count += 1
                 cnt = RolloutRequestHandler.plan_b_req_count
+                if RolloutRequestHandler.trace_jsonl_path:
+                    try:
+                        rec = {
+                            "seq": cnt,
+                            "ts_start": t_start_wall,
+                            "ts_end": t_end_wall,
+                            "perf_start": t_start_perf,
+                            "perf_end": t_end_perf,
+                            "round": int(body.get("round", 0) or 0),
+                            "mode_macro": bool(res.get("mode_macro", False)),
+                            "elapsed_ms": float(res.get("elapsed_ms", 0.0)),
+                            "nn_ms": float(res.get("nn_ms", 0.0)),
+                            "total_sims": int(res.get("total_sims", 0)),
+                            "switched": bool(res.get("switched", False)),
+                            "override_active": bool(res.get("override_active", False)),
+                            "action_kind": str(res.get("action_kind", "base")),
+                            "engine": str(res.get("engine", "")),
+                        }
+                        with open(RolloutRequestHandler.trace_jsonl_path, "a", encoding="utf-8") as tf:
+                            tf.write(json.dumps(rec, separators=(",", ":")) + "\n")
+                    except Exception:
+                        pass
                 if cnt <= 10 or cnt % 10 == 0:
                     print(
                         f"[PlanB #{cnt}] R{body.get('round')} macro={res.get('mode_macro')} reg={res.get('active_regime')} "
@@ -1139,6 +1217,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=18765)
     ap.add_argument("--rollouts", type=int, default=24)
     ap.add_argument("--horizon-rounds", type=int, default=3)
+    ap.add_argument("--trace-jsonl", default="", help="Optional JSONL path to log every /plan_b_decide timestamp & latency")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
 
@@ -1154,6 +1233,7 @@ def main() -> None:
     RolloutRequestHandler.enemy_policy = e_pol
     RolloutRequestHandler.default_rollouts = args.rollouts
     RolloutRequestHandler.default_horizon = args.horizon_rounds
+    RolloutRequestHandler.trace_jsonl_path = args.trace_jsonl or None
 
     srv = ThreadingHTTPServer((args.host, args.port), RolloutRequestHandler)
     print(f"[headless_bb] Rolling-Horizon MC Coprocessor listening on http://{args.host}:{args.port} (rollouts={args.rollouts}, horizon={args.horizon_rounds}R)", flush=True)
