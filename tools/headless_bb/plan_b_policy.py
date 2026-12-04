@@ -84,8 +84,39 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         ty = int(b.pos_y[a.tile])
         is_2h = bool(a.main is not None and a.main.is_2h)
         is_rng = bool(a.is_armed_ranged)
-        pri_ap = 6 if is_2h else 4
-        pri_max_r = int(a.main.r_max) if (a.main is not None and a.main.r_max > 0) else (6 if is_rng else 1)
+        # Extract authentic primary WEAPON skill AP/Fat/Range/HitBonus (strictly `is_wep` & `ap >= 3`, matching `micro_rollout.nut:608`!)
+        pri_sk = None
+        best_key = (99, 99)
+        wep_rmax = int(a.main.r_max) if (a.main is not None and a.main.r_max > 0) else (6 if is_rng else 1)
+        for sid, sko in a.skills.items():
+            if not sko.is_atk or sko.is_aoe or (not sko.is_wep) or sko.ap < 3 or sid in (
+                "actives.knock_back", "actives.repel", "actives.hook", "actives.split_shield",
+                "actives.knock_out", "actives.strike_down", "actives.disarm", "actives.rf_arrow_to_the_knee",
+                "actives.decapitate", "actives.aimed_shot", "actives.rf_pummel", "actives.rf_shield_bash",
+                "actives.puncture", "actives.lash", "actives.flail",
+            ):
+                continue
+            if sko.is_ranged != is_rng:
+                continue
+            # Prefer skills matching weapon max reach (e.g. 2-tile polearm strike over 1-tile secondary), then lowest AP
+            r_miss = 0 if int(sko.max_r) >= wep_rmax else 1
+            k_ord = (r_miss, int(sko.ap))
+            if k_ord < best_key:
+                best_key = k_ord
+                pri_sk = sko
+        if pri_sk is not None:
+            eff_p_ap, eff_p_fat = b.effective_skill_cost(a, pri_sk)
+            pri_ap = max(2, int(eff_p_ap if eff_p_ap >= 2 else pri_sk.ap))
+            pri_fat = max(0, int(eff_p_fat if eff_p_fat >= 0 else pri_sk.fat))
+            pri_max_r = max(1, int(pri_sk.max_r))
+            pri_hit_b = int(pri_sk.hit_bonus)
+            pri_dist_p = int(pri_sk.hit_per_tile)
+        else:
+            pri_ap = 6 if is_2h else 4
+            pri_fat = 12 if is_2h else 10
+            pri_max_r = int(a.main.r_max) if (a.main is not None and a.main.r_max > 0) else (6 if is_rng else 1)
+            pri_hit_b = 0
+            pri_dist_p = 0
         entry = {
             "id": int(a.uid),
             "side": 0 if a.side == my_side else 1,
@@ -111,6 +142,9 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             "pAp": pri_ap,
             "pMaxR": pri_max_r,
         }
+        if pri_fat != 10: entry["pFat"] = pri_fat
+        if pri_hit_b != 0: entry["pHitB"] = pri_hit_b
+        if pri_dist_p != 0: entry["pDistP"] = pri_dist_p
         # Omit false/zero flags to keep live JSON compact (4-10 KB target)
         if abs(float(a.dmg_arm_mult) - 1.0) > 0.02: entry["armM"] = round(float(a.dmg_arm_mult), 2)
         if abs(float(a.dir_mult) - 0.30) > 0.02: entry["dirM"] = round(float(a.dir_mult), 2)
@@ -187,6 +221,8 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "actives.split_shield" in sk: entry["canSplitSh"] = True
         if "actives.rf_pocket_sand_skill" in sk: entry["canSand"] = True
         if "actives.riposte" in sk: entry["canRip"] = True
+        if "actives.rally_the_troops" in sk: entry["canRally"] = True
+        if "actives.spider_bite" in sk or "actives.webknecht_bite" in sk: entry["canPois"] = True
         if "actives.decapitate" in sk: entry["canDecap"] = True
         if "actives.rf_take_aim" in sk: entry["canTA"] = True
         if "actives.aimed_shot" in sk: entry["canAim"] = True
@@ -219,6 +255,15 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             if int(getattr(a, "decisive_stacks", 0)) > 0:
                 entry["decSt"] = int(a.decisive_stacks)
         if "perk.rf_second_wind" in pks: entry["hasSWind"] = True
+        if "perk.berserk" in pks: entry["hasBsk"] = True
+        if "perk.killing_frenzy" in pks: entry["hasKF"] = True
+        if "perk.dodge" in pks: entry["hasDod"] = True
+        if "perk.relentless" in pks: entry["hasRel"] = True
+        if "perk.fearsome" in pks: entry["hasFear"] = True
+        if "perk.pathfinder" in pks: entry["hasPath"] = True
+        if "perk.overwhelm" in pks: entry["hasOvw"] = True
+        if "perk.nine_lives" in pks: entry["has9L"] = True
+        if "perk.steel_brow" in pks: entry["hasSB"] = True
         if a.is_rooted: entry["isRoot"] = True
         if a.is_stunned: entry["isStun"] = True
         if "effects.shieldwall" in a.effects: entry["isSW"] = True
@@ -287,11 +332,34 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
     return json.dumps(obj, separators=(",", ":")), root_uid
 
 
+PALE_MENTOR_SKILLS = frozenset((
+    "actives.bgp_corpse_explosion",
+    "actives.bgp_necro_raise",
+    "actives.pale_summon_skeleton",
+    "actives.pale_summon_zombie",
+    "actives.bgp_necro_curse_of_ages",
+    "actives.pale_weaken",
+    "actives.bgp_necro_infusion",
+    "actives.possess_undead",
+    "actives.bgp_necro_flesh_reforge",
+))
+
+
+def is_pale_mentor_actor(a: ActorState) -> bool:
+    return any(sk in a.skills for sk in PALE_MENTOR_SKILLS)
+
+
+def is_pale_company(b: HeadlessBattle, side: int) -> bool:
+    if side == 0 and int(b.oath) > 0:
+        return True
+    return any(a.alive and a.side == side and is_pale_mentor_actor(a) for a in b.actors)
+
+
 class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
-    """Gen 77 Phase 3 Real-Time Full-Round Atomic Multi-Unit PUCT Plan B Policy (strictly <= 300ms/step):
-      - Tier 1 (Macro Team Regime): RTX 4090 HexEntityRankerNet + Rust 24-core Belief-State PUCT on R1/R2(fog)/R3/R4/R6/R8/R10.
-      - Tier 2 (Full-Round Atomic Multi-Unit PUCT Tree): 2-4 ply multi-unit tree search across ALL rounds
-        (including Pale Sovereign Mentor spell forks & Reforged tactical rescues/flanks/control), dynamic 140-245ms budget.
+    """Gen 79 Phase 1 RTX 4090 Full-Strength Plan B Policy (strictly <= 400ms/step live):
+      - K_root = 12 multi-target / multi-tile atomic candidates, K_child = 5 with batched 4090 FP16 Policy Priors.
+      - 12-16 belief particles, 2-6 ply multi-unit PUCT, ZERO bare non-terminal `eval_endgame_score`.
+      - Eliminates brittle uncalibrated `20.0 * dl_rel` Non-Pale macro switching.
       - Strictly public observation (zero FoW leakage) and perspective symmetric (50.00% mirror).
     """
 
@@ -300,44 +368,52 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         params: Dict[str, float],
         *,
         budget_ms: int = 160,
-        rust_budget_ms: int = 135,
-        n_beliefs: int = 6,
+        rust_budget_ms: int = 145,
+        n_beliefs: int = 12,
         accept_margin: float = 8.0,
         atomic_accept_margin: float = 9.0,
-        nn_blend_weight: float = 20.0,
+        nn_blend_weight: float = 0.0,
         pale_nn_blend_weight: float = 0.0,
         use_nn_prior: bool = True,
+        use_internal_nn_priors: bool = True,
         enable_micro_search: bool = True,
         search_max_round: int = 99,
         verify_exact_stage2: bool = False,
         ranker: Optional[Gen76RankerInference] = None,
+        leaf_mode: int = 0,
         leaf_blend_w: float = 0.0,
-        leaf_horizon: int = 2,
+        leaf_horizon: int = 1,
         puct_max_depth: int = 5,
+        non_pale_macro_mode: str = "off",
+        broad_atomic_triggers: bool = True,
     ):
         super().__init__(
             params,
             n_fast=2,
             n_full=2,
             horizon_rounds=2,
-            max_candidates=6,
+            max_candidates=12,
             accept_margin=accept_margin,
             search_max_round=search_max_round,
             log_divergences=False,
             enable_macro_regime=True,
             enable_micro_search=enable_micro_search,
         )
-        self.budget_ms = max(40, min(260, int(budget_ms)))
-        self.rust_budget_ms = max(25, min(245, int(rust_budget_ms)))
-        self.n_beliefs = max(2, min(8, int(n_beliefs)))
+        self.budget_ms = max(40, min(400, int(budget_ms)))
+        self.rust_budget_ms = max(25, min(385, int(rust_budget_ms)))
+        self.n_beliefs = max(2, min(16, int(n_beliefs)))
         self.atomic_accept_margin = float(atomic_accept_margin)
         self.nn_blend_weight = float(nn_blend_weight)
         self.pale_nn_blend_weight = float(pale_nn_blend_weight)
         self.use_nn_prior = bool(use_nn_prior)
+        self.use_internal_nn_priors = bool(use_internal_nn_priors)
         self.verify_exact_stage2 = bool(verify_exact_stage2)
+        self.leaf_mode = int(leaf_mode)
         self.leaf_blend_w = float(leaf_blend_w)
         self.leaf_horizon = int(leaf_horizon)
         self.puct_max_depth = int(puct_max_depth)
+        self.non_pale_macro_mode = str(non_pale_macro_mode)
+        self.broad_atomic_triggers = bool(broad_atomic_triggers)
         self._ranker = ranker if ranker is not None else (get_shared_ranker() if use_nn_prior else None)
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
@@ -348,22 +424,30 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.max_tree_depth_seen: int = 0
 
     def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
-        """Dynamically scale thinking time (80..165ms) by active tactical density; guarantees worst-case wave <= 300ms hard cap!"""
-        base_b = min(165, self.budget_ms)
-        if n_vis_enemies >= 12:
-            # Large 20+ actor battles have slower single waves; cap tighter so wave overshoot never exceeds 300ms!
-            return min(145, base_b)
-        if n_vis_enemies >= 8 or is_crisis:
-            return min(165, max(base_b, 145))
+        """Dynamically scale thinking time by active tactical density; guarantees worst-case <= 400ms hard cap!"""
+        base_b = min(385, self.budget_ms)
+        if base_b <= 175:
+            if n_vis_enemies >= 12:
+                return min(155, base_b)
+            if n_vis_enemies <= 4 and not is_crisis:
+                return max(75, min(base_b, 115))
+            return base_b
+        # High-budget (200..385ms) mode: scale down simple small-clash turns; full 350-385ms on big/crisis turns
+        if is_crisis or n_vis_enemies >= 8:
+            return base_b
         if n_vis_enemies <= 4:
-            return max(75, min(base_b, 115))
-        return min(155, base_b)
+            return min(base_b, 180)
+        return min(base_b, 280)
 
     def _run_macro_regime_search(self, b: HeadlessBattle, actor: ActorState):
-        """Gen 78 Phase 1: Paired-CRN LCB Macro Regime gating (R1 & R2 opening/fog only, zero mid-battle thrashing)."""
+        """Gen 79 Phase 1: Pure Paired-CRN LCB Macro gating (strictly classifies Pale via oath/necro skills; eliminates brittle Non-Pale 20.0*dl_rel!)."""
         vis_enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         if len(vis_enemies) <= 1 or b.round > 2:
             return
+        is_pale_co = is_pale_company(b, actor.side)
+        if (not is_pale_co) and self.non_pale_macro_mode == "off":
+            return
+
         t0 = time.perf_counter()
         self.search_nodes += 1
 
@@ -399,10 +483,6 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         cand_se = [float(x) for x in rs_res.get("cand_se", [0.0] * 4)]
         self.sims_per_node.append(int(rs_res["total_sims"]))
 
-        # Detect Pale Sovereign company & enemy battlefield archetype strictly from public observations!
-        is_pale_co = (b.oath > 0) or any(
-            a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
-        )
         n_vis_ranged = sum(1 for e in vis_enemies if e.is_armed_ranged)
         n_vis_beasts = sum(
             1 for e in vis_enemies
@@ -423,8 +503,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 dl_rel = 1.6 * math.tanh((float(nn_logits[i]) - float(nn_logits[cur_idx])) / 1.6)
 
             if is_pale_co:
-                # Pale Sovereign: forbid R2/R3 (net negative vs Gen 75 R0 on Train & OOD); allow R1 only under
-                # verified ranged/beast pressure via strict Paired-CRN LCB, keeping Pale regSw < 0.25/battle.
+                # Pale Sovereign: forbid R2/R3; allow R1 only under verified ranged/beast pressure via pure Paired-CRN LCB!
                 if i in (2, 3):
                     continue
                 if i == 0 and cur_idx != 0:
@@ -443,25 +522,32 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                             best_eff = eff_1
                             best_idx = 1
                     elif heavy_beast_rush:
-                        t_lcb = (cand_diff[1] - 0.50 * cand_se[1]) / max(cand_se[1], 15.0)
-                        if cand_diff[1] < -3.0 or t_lcb < -0.35:
-                            continue
-                        eff_1 = 6.0 * math.tanh(t_lcb) + 4.0 * dl_rel + 4.5
-                        if eff_1 >= 2.5 and eff_1 > best_eff:
-                            best_eff = eff_1
+                        lcb_1 = cand_diff[1] - 0.85 * cand_se[1]
+                        if lcb_1 >= 4.0 and lcb_1 > best_eff:
+                            best_eff = lcb_1
                             best_idx = 1
             else:
-                # Non-Pale (Pure Living & Beasts): forbid R2, use scale-invariant Student-t Paired-CRN LCB + calibrated NN
+                # Non-Pale (Pure Living & Beasts): strict pure Paired-CRN LCB ONLY (ZERO uncalibrated 20.0*dl_rel!)
                 if i == 2:
                     continue
-                t_lcb = (cand_diff[i] - 0.45 * cand_se[i]) / max(cand_se[i], 15.0)
-                eff_i = 6.0 * math.tanh(t_lcb) + self.nn_blend_weight * dl_rel
-                if i == 1 and heavy_beast_rush and cand_diff[1] >= -3.0:
-                    eff_i += 2.0
-                req = 4.2 + (8.0 if (i == 0 and cur_idx != 0) else 0.0)
-                if eff_i >= req and eff_i > best_eff:
-                    best_eff = eff_i
-                    best_idx = i
+                n_my_ranged = sum(1 for a in b.actors if a.alive and a.side == actor.side and a.is_armed_ranged and not a.is_summon)
+                if i == 1:
+                    if n_vis_ranged < 3 or n_vis_ranged <= n_my_ranged:
+                        continue
+                    lcb_1 = cand_diff[1] - 0.85 * cand_se[1]
+                    if lcb_1 >= 4.0 and lcb_1 > best_eff:
+                        best_eff = lcb_1
+                        best_idx = 1
+                elif i == 3:
+                    lcb_3 = cand_diff[3] - 0.95 * cand_se[3]
+                    if lcb_3 >= 6.0 and lcb_3 > best_eff:
+                        best_eff = lcb_3
+                        best_idx = 3
+                elif i == 0 and cur_idx != 0:
+                    lcb_0 = cand_diff[0] - 1.10 * cand_se[0]
+                    if lcb_0 >= 14.0 and lcb_0 > best_eff:
+                        best_eff = lcb_0
+                        best_idx = 0
 
         if best_idx != cur_idx:
             self.active_regime = ALL_REGIMES[best_idx]
@@ -472,7 +558,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.step_latencies_ms.append(dt_ms)
 
     def _is_atomic_puct_trigger(self, b: HeadlessBattle, actor: ActorState) -> Tuple[bool, bool]:
-        """Full-round high-leverage trigger for Tier 2 Multi-Unit PUCT Tree Search (incl. Pale Mentor!)."""
+        """Gen 79 Phase 1 high-leverage trigger for K=12 Multi-Unit 4090-Prior PUCT Tree Search."""
         if not self.enable_micro_search or b.round > self.search_max_round:
             return False, False
         if actor.is_summon or actor.is_pet or (actor.ap < 2 and not actor.can_second_wind_wait()):
@@ -487,23 +573,30 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         if len(vis_enemies) < 2:
             return False, False
         # Pale Mentor spell forks (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon)
-        if "isChief" in actor.flags:
+        if is_pale_mentor_actor(actor):
             return (actor.ap >= 4), True
+        if actor.can_second_wind_wait():
+            return True, False
         my_zoc = b.zoc_count_at(actor.tile, actor.side)
         if actor.berserk_spent_this_turn and actor.ap >= 4:
             return True, True
-        if my_zoc >= 1 and actor.hp_pct < 0.55:
+        if my_zoc >= 2 or (my_zoc >= 1 and actor.hp_pct < 0.60):
             return True, True
-        if b.can_use_recover(actor) and actor.fat >= int(actor.fat_max * 0.55):
+        if b.can_use_recover(actor) and ((my_zoc == 0 and actor.fat >= int(actor.fat_max * 0.50)) or (my_zoc >= 1 and actor.fat >= int(actor.fat_max * 0.65))):
             return True, False
         sk = actor.skills
+        # Never let a non-Rally atomic override preempt a Bannerman when any nearby living ally is Breaking/Fleeing!
+        if "actives.rally_the_troops" in sk and actor.ap >= 5 and (not actor.uses_fatigue() or actor.fat + 25 <= actor.fat_max):
+            for al in b.actors:
+                if al.alive and al.side == actor.side and "undead" not in al.flags and al.morale <= 1 and b.tile_dist(actor.tile, al.tile) <= 4:
+                    return False, False
         if "actives.rotation" in sk or "actives.rf_cover_ally" in sk or (my_zoc >= 1 and "actives.footwork" in sk):
             if my_zoc >= 1:
                 return True, True
             for nb in b.neighbors[actor.tile]:
                 if nb >= 0 and b.occ_actor[nb] >= 0:
                     al = b.actors[int(b.occ_actor[nb])]
-                    if al.alive and al.side == actor.side and b.zoc_count_at(al.tile, al.side) >= 1 and (al.hp_pct < 0.55 or "isChief" in al.flags):
+                    if al.alive and al.side == actor.side and b.zoc_count_at(al.tile, al.side) >= 1 and (al.hp_pct < 0.58 or is_pale_mentor_actor(al) or al.is_armed_ranged):
                         return True, True
         if "actives.rf_arrow_to_the_knee" in sk and my_zoc == 0 and actor.ap >= 4:
             return True, False
@@ -513,7 +606,6 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             for e in vis_enemies:
                 if b.tile_dist(actor.tile, e.tile) <= 3:
                     return True, False
-        # High-leverage precision triggers for Gen 78 Shield Bash, Split Shield, and Pocket Sand (zero noise triggers!):
         if "actives.rf_pocket_sand_skill" in sk and my_zoc >= 1 and actor.ap >= 3:
             return True, True
         if "actives.rf_shield_bash" in sk and my_zoc >= 1 and actor.ap >= 4 and ("undead" in actor.flags or (actor.fat_max - actor.fat) >= 45):
@@ -523,6 +615,45 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         if "actives.split_shield" in sk and my_zoc >= 1 and actor.ap >= 4:
             for e in vis_enemies:
                 if b.tile_dist(actor.tile, e.tile) == 1 and e.has_shield and ("effects.shieldwall" in e.effects or "racial.champion" in e.effects):
+                    return True, False
+
+        if self.broad_atomic_triggers:
+            # 1. Stance vs Attack fork (engaged with Shieldwall / Indomitable / Adrenaline available)
+            if my_zoc >= 1 and actor.ap >= 4:
+                if (actor.has_shield and "actives.shieldwall" in sk and "effects.shieldwall" not in actor.effects) or (
+                    "actives.indomitable" in sk and "effects.indomitable" not in actor.effects and actor.ap >= 5
+                ) or ("actives.adrenaline" in sk and "effects.adrenaline" not in actor.effects):
+                    return True, False
+            # 2. Multi-Target Focus-Fire fork (>= 2 active foes currently inside weapon attack range!)
+            is_rng = bool(actor.is_armed_ranged)
+            is_2h = bool(actor.main is not None and actor.main.is_2h)
+            pri_ap = 6 if is_2h else 4
+            pri_max_r = int(actor.main.r_max) if (actor.main is not None and actor.main.r_max > 0) else (6 if is_rng else 1)
+            pri_min_r = 2 if is_rng else 1
+            if actor.ap >= pri_ap and (not is_rng or my_zoc == 0):
+                n_in_range = 0
+                for e in vis_enemies:
+                    d = b.tile_dist(actor.tile, e.tile)
+                    dl = int(b.levels[actor.tile]) - int(b.levels[e.tile])
+                    max_r_eff = pri_max_r + (max(0, dl) if is_rng else 0)
+                    if pri_min_r <= d <= max_r_eff and (is_rng or abs(dl) <= 1):
+                        n_in_range += 1
+                        if n_in_range >= 2:
+                            return True, False
+            # 3. Decapitate / Aimed Shot / Take Aim forks
+            if "actives.decapitate" in sk and my_zoc >= 1 and actor.ap >= pri_ap:
+                for e in vis_enemies:
+                    if b.tile_dist(actor.tile, e.tile) == 1 and e.hp_pct <= 0.65:
+                        return True, False
+            if is_rng and my_zoc == 0:
+                if "actives.aimed_shot" in sk and actor.ap >= 7:
+                    return True, False
+                if "actives.rf_take_aim" in sk and "effects.rf_take_aim" not in actor.effects and actor.ap >= 5:
+                    return True, False
+            # 4. Opening / Clash-Zone positioning & counter-charge Wait fork (R1-R4, near contact 2..6 tiles)
+            if b.round <= 4 and my_zoc == 0 and actor.ap >= 6 and (not is_pale_company(b, actor.side)):
+                min_ed = min(b.tile_dist(actor.tile, e.tile) for e in vis_enemies)
+                if 2 <= min_ed <= 6:
                     return True, False
         return False, False
 
@@ -557,11 +688,17 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         if kind == 5 and "actives.shieldwall" in actor.skills:
             return execute_candidate(b, actor, ActionCandidate(kind="shieldwall", dest_tile=actor.tile, skill_id="actives.shieldwall"), active_exec)
         if kind == 6 and tgt_actor is not None:
-            bag_i = -1 if "actives.throw_net" in actor.skills else next((i for i, bi in enumerate(actor.bag) if "throwing_net" in bi.id.lower()), -1)
+            has_free_off = (not actor.has_shield) and (actor.main is None or not actor.main.is_2h)
+            bag_i = -1 if "actives.throw_net" in actor.skills else (
+                next((i for i, bi in enumerate(actor.bag) if "throwing_net" in bi.id.lower()), -1) if has_free_off else -1
+            )
             if "actives.throw_net" in actor.skills or bag_i >= 0:
                 return execute_candidate(b, actor, ActionCandidate(kind="qh_net", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.throw_net", bag_idx=bag_i), active_exec)
         if kind == 7 and tgt_actor is not None:
-            bag_i = -1 if "actives.disarm" in actor.skills else next((i for i, bi in enumerate(actor.bag) if "whip" in bi.id.lower()), -1)
+            has_free_off = (not actor.has_shield) and (actor.main is None or not actor.main.is_2h)
+            bag_i = -1 if "actives.disarm" in actor.skills else (
+                next((i for i, bi in enumerate(actor.bag) if "whip" in bi.id.lower()), -1) if has_free_off else -1
+            )
             if "actives.disarm" in actor.skills or bag_i >= 0:
                 return execute_candidate(b, actor, ActionCandidate(kind="qh_disarm", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.disarm", bag_idx=bag_i), active_exec)
         if kind == 8 and tgt_actor is not None:
@@ -723,6 +860,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 tgt_actor.daze_turns = max(getattr(tgt_actor, "daze_turns", 0), 1)
                 return True
 
+        if kind == 35 and "actives.spearwall" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="spearwall", dest_tile=actor.tile, skill_id="actives.spearwall"), active_exec)
+
         return active_exec._step_turn_public(b, actor)
 
     def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
@@ -790,6 +930,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 self.leaf_blend_w,
                 self.leaf_horizon,
                 self.puct_max_depth,
+                self.leaf_mode,
+                self.use_internal_nn_priors,
             )
         )
         self.sims_per_node.append(int(rs_res["total_sims"]))
@@ -797,6 +939,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
 
         cand_diff = [float(x) for x in rs_res.get("cand_diff", rs_res["cand_q"])]
         cand_se = [float(x) for x in rs_res.get("cand_se", [0.0] * len(cand_diff))]
+        cand_visits = [int(x) for x in rs_res.get("cand_visits", [0] * len(cand_diff))]
         cand_meta = rs_res.get("cand_meta", [])
         chosen_kind = 0
         chosen_tgt_ext = -1
@@ -805,26 +948,31 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
 
         if len(cand_diff) >= 2:
             # Strict Paired-CRN LCB gating: Pale uses 90% LCB (`z=1.28, base=8.2`) to protect finely tuned
-            # Gen 75 undead synergy; Non-Pale Pure-Living uses 80% LCB (`z=0.85, base=9.0`) + passive move/Wait guard.
-            is_pale_co = (b.oath > 0) or any(
-                a.alive and a.side == actor.side and ("isChief" in a.flags) for a in b.actors
-            )
-            # Short-horizon value leaf cutoff has lower per-sample variance than 24-round playouts;
-            # tighten z_atom slightly so only high-confidence 5-ply tactical wins override Plan A!
-            if self.leaf_blend_w > 0.0:
-                z_atom = 1.50 if is_pale_co else 1.15
+            # Gen 75 undead synergy; Non-Pale Pure-Living uses 85% LCB (`z=1.05, base=9.0`) + passive move/Wait guard.
+            is_pale_co = is_pale_company(b, actor.side)
+            if self.leaf_mode == 1:
+                z_atom = 1.50 if is_pale_co else 1.35
+            elif self.leaf_mode == 2 and self.leaf_blend_w > 0.0:
+                z_atom = 1.35 if is_pale_co else 1.25
             else:
-                z_atom = 1.28 if is_pale_co else 0.85
-            cand_lcb = [cand_diff[i] - z_atom * cand_se[i] for i in range(len(cand_diff))]
+                z_atom = 1.28 if is_pale_co else 1.25
+            # Scale mild model-bias SE floor only at high-budget deep trees (>=200ms / 1000+ sims) so shrinking SE never floods overrides
+            se_floor = (3.5 if is_pale_co else 3.0) if rem_rs >= 200 else 0.0
+            cand_lcb = [
+                (cand_diff[i] - z_atom * math.hypot(cand_se[i], se_floor)) if (i == 0 or cand_visits[i] >= 6) else -1e9
+                for i in range(len(cand_diff))
+            ]
             best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
             cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0
             base_m = 8.2 if is_pale_co else self.atomic_accept_margin
-            if "isChief" in actor.flags:
+            if is_pale_mentor_actor(actor):
                 k_mult = 1.8
-            elif (not is_pale_co) and cand_k in (15, 16):
+            elif cand_k in (15, 16):
                 k_mult = 2.5
             elif (not is_pale_co) and cand_k == 1:
                 k_mult = 1.5 if b.round <= 2 else 2.75
+            elif (not is_pale_co) and cand_k == 5 and b.zoc_count_at(actor.tile, actor.side) <= 1 and actor.hp_pct >= 0.65:
+                k_mult = 1.75
             else:
                 k_mult = 1.0
             req_lcb = base_m * k_mult

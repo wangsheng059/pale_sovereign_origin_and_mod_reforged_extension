@@ -102,6 +102,9 @@ pub fn quick_hands_swap_ap(a: &FlatActor, new_is_shield: bool, new_is_2h_melee: 
 pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> i32 {
     let atk = &b.actors[atk_uid];
     let tgt = &b.actors[tgt_uid];
+    if atk.tile < 0 || tgt.tile < 0 || (atk.tile as usize) >= b.map.n_tiles || (tgt.tile as usize) >= b.map.n_tiles {
+        return 5;
+    }
     let d = b.map.tile_dist(atk.tile, tgt.tile);
     let lvl_diff = (b.map.levels[tgt.tile as usize] - b.map.levels[atk.tile as usize]) as i32;
     let adj_sw = adj_shieldwall_allies(b, tgt_uid);

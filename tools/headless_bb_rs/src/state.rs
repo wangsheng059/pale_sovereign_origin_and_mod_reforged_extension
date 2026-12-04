@@ -147,6 +147,16 @@ pub const SK_RIPOSTE: u64 = 1 << 35;
 pub const SK_SHIELD_BASH: u64 = 1 << 36;
 pub const SK_SPLIT_SHIELD: u64 = 1 << 37;
 pub const SK_POCKET_SAND: u64 = 1 << 38;
+pub const SK_RALLY: u64 = 1 << 39;
+pub const SK_MENTOR_MASK: u64 = SK_SUMMON_SKEL
+    | SK_SUMMON_ZOMBIE
+    | SK_RAISE_UNDEAD
+    | SK_CORPSE_EXP
+    | SK_CURSE_AGES
+    | SK_PALE_WEAKEN
+    | SK_INFUSE
+    | SK_POSSESS
+    | SK_FLESH_REFORGE;
 
 // ---- Actor role / flag bitmasks (u32) ----
 pub const FL_ALIVE: u32 = 1 << 0;
@@ -538,6 +548,10 @@ impl FlatActor {
     #[inline]
     pub fn is_chief(&self) -> bool {
         (self.flags & FL_CHIEF) != 0
+    }
+    #[inline]
+    pub fn is_pale_mentor(&self) -> bool {
+        self.is_chief() && (self.skills & SK_MENTOR_MASK) != 0
     }
     #[inline]
     pub fn is_ranged(&self) -> bool {
@@ -1354,8 +1368,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             a.vision = av.get("vis").and_then(|x| x.as_i64()).unwrap_or(7) as i8;
             a.reach = av.get("reach").and_then(|x| x.as_i64()).unwrap_or(6) as i8;
             a.morale = av.get("mor").and_then(|x| x.as_i64()).unwrap_or(3) as i8;
-            a.pri_ap = av.get("pAp").and_then(|x| x.as_i64()).unwrap_or(4) as i8;
-            a.pri_max_r = av.get("pMaxR").and_then(|x| x.as_i64()).unwrap_or(1) as i8;
+            a.pri_ap = av.get("pAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(2, 9) as i8;
+            a.pri_fat = av.get("pFat").and_then(|x| x.as_i64()).unwrap_or(10).clamp(0, 40) as i8;
+            a.pri_max_r = av.get("pMaxR").and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, 10) as i8;
             a.pri_hit_b = av.get("pHitB").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             a.pri_dist_pen = av.get("pDistP").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             a.ideal_range = a.pri_max_r.max(1);
@@ -1417,6 +1432,8 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canSplitSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPLIT_SHIELD; }
             if av.get("canSand").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_POCKET_SAND; }
             if av.get("canRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RIPOSTE; }
+            if av.get("canRally").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RALLY; }
+            if av.get("canPois").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPIDER_BITE; }
             if av.get("canSumS").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_SKEL; }
             if av.get("canSumZ").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_ZOMBIE; }
             if av.get("canRaise").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RAISE_UNDEAD; }
@@ -1440,6 +1457,26 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("hasDuel").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DUELIST; }
             if av.get("hasDec").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DECISIVE; }
             if av.get("hasSWind").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SECOND_WIND; }
+            if av.get("hasBsk").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BERSERK; }
+            if av.get("hasKF").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_KILLING_FRENZY; }
+            if av.get("hasDod").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DODGE; }
+            if av.get("hasRel").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_RELENTLESS; }
+            if av.get("hasFear").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_FEARSOME; }
+            if av.get("hasPath").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PATHFINDER; }
+            if av.get("hasOvw").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_OVERWHELM; }
+            if av.get("has9L").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NINE_LIVES; }
+            if av.get("hasSB").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_STEEL_BROW; }
+            // Align baked baseline initiative / Dodge / Shield defense with live effective stats (no double-counting!)
+            let fat_init_m = if (a.perks & PERK_RELENTLESS) != 0 { 0.50 } else { 1.0 };
+            a.r1_init_base = ((a.init as i32) + ((a.fat as f32) * fat_init_m).round() as i32) as i16;
+            if (a.perks & PERK_DODGE) != 0 {
+                a.r1_dodge_bonus = ((a.init.max(0) as f32) * 0.15).floor() as i16;
+            }
+            if a.has_shield() {
+                let (sh_m0, sh_r0) = a.shield_live_def();
+                a.r1_sh_mdef = sh_m0 as i16;
+                a.r1_sh_rdef = sh_r0 as i16;
+            }
             a.decisive_stacks = av.get("decSt").and_then(|x| x.as_u64()).unwrap_or(0).min(3) as u8;
             if av.get("isRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_NET; }
             if av.get("isStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_STUNNED; a.stun_turns = 1; }
@@ -1879,7 +1916,8 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.rf_arrow_to_the_knee" => a.skills |= SK_ARROW_KNEE,
                         "actives.rf_cover_ally" => a.skills |= SK_COVER_ALLY,
                         "actives.riposte" => a.skills |= SK_RIPOSTE,
-                        "actives.spider_bite" => a.skills |= SK_SPIDER_BITE,
+                        "actives.rally_the_troops" => a.skills |= SK_RALLY,
+                        "actives.spider_bite" | "actives.webknecht_bite" => a.skills |= SK_SPIDER_BITE,
                         "actives.hyena_bite" => a.skills |= SK_HYENA_BITE,
                         "actives.pale_weaken" => a.skills |= SK_PALE_WEAKEN,
                         "actives.possess_undead" => a.skills |= SK_POSSESS,

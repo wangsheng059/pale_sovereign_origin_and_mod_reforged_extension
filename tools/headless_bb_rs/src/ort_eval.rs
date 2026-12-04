@@ -218,11 +218,14 @@ fn make_trt_shapes(kind: ModelKind, n_bucket: usize, b: usize, k_cand: usize) ->
     }
 }
 
-fn cache_prefix_for(model_path: &str, n_bucket: usize) -> String {
+fn cache_prefix_for(model_path: &str, kind: ModelKind, n_bucket: usize, opt_k: usize) -> String {
     let p = Path::new(model_path);
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
     let fsize = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-    format!("g79_{stem}_{fsize}_n{n_bucket}_")
+    match kind {
+        ModelKind::Policy => format!("g79_{stem}_{fsize}_n{n_bucket}_k{opt_k}_"),
+        ModelKind::Value | ModelKind::Afterstate => format!("g79_{stem}_{fsize}_n{n_bucket}_"),
+    }
 }
 
 fn build_session_trt_fp16(
@@ -237,7 +240,7 @@ fn build_session_trt_fp16(
     let max_k = opt_k.max(16);
     let opt_s = make_trt_shapes(kind, n_bucket, 64, opt_k);
     let max_s = make_trt_shapes(kind, n_bucket, 128, max_k);
-    let prefix = cache_prefix_for(model_path, n_bucket);
+    let prefix = cache_prefix_for(model_path, kind, n_bucket, opt_k);
     let cache_str = cache_dir.to_string_lossy().to_string();
 
     let trt = ep::TensorRT::default()

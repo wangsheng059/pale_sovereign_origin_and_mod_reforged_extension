@@ -46,9 +46,22 @@ GEN78_VALUE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen78_val
 GEN77_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen77_ranker_4090.pt"
 GEN76_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen76_ranker_4090.pt"
 _RANKER_SINGLETON: Any = None
+DEFAULT_LEAF_MODE = 0
 DEFAULT_LEAF_BLEND_W = 0.0
-DEFAULT_LEAF_HORIZON = 2
+DEFAULT_LEAF_HORIZON = 1
 DEFAULT_PUCT_MAX_DEPTH = 5
+DEFAULT_NON_PALE_MACRO_MODE = "off"
+PALE_JSON_KEYS = ("canCE", "canRaise", "canSumS", "canSumZ", "canCurse", "canWeaken", "canInf", "canPoss", "canReforge")
+
+
+def _is_pale_actor_json(a: Dict[str, Any]) -> bool:
+    return any(bool(a.get(k, False)) for k in PALE_JSON_KEYS)
+
+
+def _is_pale_company_json(oath_v: int, actors_list: List[Dict[str, Any]]) -> bool:
+    if oath_v > 0:
+        return True
+    return any(int(a.get("side", 1)) == 0 and _is_pale_actor_json(a) for a in actors_list)
 
 
 def get_ranker_inference() -> Any:
@@ -113,6 +126,7 @@ ATOMIC_KIND_NAMES = {
     32: "shield_bash",
     33: "split_shield",
     34: "pocket_sand",
+    35: "spearwall",
 }
 
 
@@ -222,25 +236,26 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
     return json.dumps(live_obj, separators=(",", ":")), root_uid, actors, w, h
 
 
-def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 140) -> Dict[str, Any]:
-    """Gen 77 Plan B: RTX 4090 HexEntityRankerNet prior/blend + Rust 24-core Belief-State IS-MCTS (<= 300ms hard cap)."""
+def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 385) -> Dict[str, Any]:
+    """Gen 79 Phase 1 Plan B: RTX 4090 FP16 K=12/K=5 Multi-Unit PUCT + 12-16 Beliefs (<= 400ms hard cap)."""
     t0 = time.perf_counter()
     if _RS_ENGINE is None:
         return {"ok": False, "error": "headless_bb_rs_unavailable"}
-    budget_ms = max(15, min(400, int(payload.get("budget_ms", default_budget_ms))))
-    n_beliefs = max(2, min(8, int(payload.get("n_beliefs", 6))))
+    budget_ms = max(15, min(390, int(payload.get("budget_ms", default_budget_ms))))
+    n_beliefs = max(2, min(16, int(payload.get("n_beliefs", 16))))
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
-    rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 76001))) & 0x7FFFFFFF
-    accept_margin = float(payload.get("accept_margin", 8.0 if mode_macro else 9.0))
+    rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 79001))) & 0x7FFFFFFF
+    accept_margin = float(payload.get("accept_margin", 8.0 if mode_macro else 14.0))
     cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
+    non_pale_macro_mode = str(payload.get("non_pale_macro_mode", DEFAULT_NON_PALE_MACRO_MODE))
 
-    # Gen 78 Phase 1: Macro regime switching is restricted to R1 & R2 opening/fog reveal only.
+    # Restrict macro switching to R1 & R2 opening/fog reveal only.
     if mode_macro and cur_round > 2:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return {
             "ok": True,
-            "engine": "gen78_rust_4090_puct_tree",
+            "engine": "gen79_rust_4090_puct_k12",
             "mode_macro": True,
             "active_regime": ALL_REGIMES[fallback_regime],
             "regime_idx": fallback_regime,
@@ -268,6 +283,39 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
         }
 
     live_json, root_uid, actors_list, map_w, map_h = _compact_to_rust_live_json(payload)
+    oath_v = int(payload.get("oath", payload.get("compact_state", {}).get("oath", 0)))
+    is_pale_co = _is_pale_company_json(oath_v, actors_list)
+    if mode_macro and (not is_pale_co) and non_pale_macro_mode == "off":
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "ok": True,
+            "engine": "gen79_rust_4090_puct_k12",
+            "mode_macro": True,
+            "active_regime": ALL_REGIMES[fallback_regime],
+            "regime_idx": fallback_regime,
+            "switched": False,
+            "override_active": False,
+            "action_kind": "base",
+            "best_idx": fallback_regime,
+            "best_kind": 0,
+            "best_target_uid": -1,
+            "target_ext_id": -1,
+            "best_dest_tile": -1,
+            "dest_x": -1,
+            "dest_y": -1,
+            "max_depth": 0,
+            "gap": 0.0,
+            "scores": [0.0, 0.0, 0.0, 0.0],
+            "cand_q": [0.0, 0.0, 0.0, 0.0],
+            "cand_visits": [0, 0, 0, 0],
+            "nn_probs": None,
+            "nn_value": 0.0,
+            "nn_ms": 0.0,
+            "total_sims": 0,
+            "payload_bytes": len(live_json.encode("utf-8")),
+            "elapsed_ms": elapsed_ms,
+        }
+
     nn_probs = None
     nn_logits = None
     nn_val = 0.0
@@ -284,28 +332,28 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
             nn_probs = None
             nn_logits = None
 
-    # Dynamic simple-step early-stop for live 350-400ms budgets:
-    # keep full 360-380ms on Macro, Mentor, low-HP/multi-ZoC crisis, or big battles (>= 8 visible foes);
-    # early-stop trivial/low-pressure atomic turns to 140-250ms so turns feel snappy.
-    if (not mode_macro) and budget_ms >= 250:
+    # Dynamic budget scaling (Rust also performs 60-100ms statistical early stop on obvious turns!)
+    if (not mode_macro) and budget_ms >= 220:
         n_vis_foes = sum(1 for a in actors_list if int(a.get("side", 0)) == 1)
         root_a = actors_list[root_uid] if (0 <= root_uid < len(actors_list)) else {}
         r_hp_pct = float(root_a.get("hp", 100)) / max(1.0, float(root_a.get("hpMax", 100)))
-        is_chief_or_crisis = bool(root_a.get("isChief", False)) or (r_hp_pct <= 0.55)
+        is_chief_or_crisis = _is_pale_actor_json(root_a) or (r_hp_pct <= 0.55)
         if not is_chief_or_crisis:
             if n_vis_foes <= 4:
-                budget_ms = min(budget_ms, 140)
+                budget_ms = min(budget_ms, 180)
             elif n_vis_foes <= 7:
-                budget_ms = min(budget_ms, 250)
+                budget_ms = min(budget_ms, 280)
 
-    rem_budget = max(15, int(budget_ms - nn_ms))
+    rem_budget = max(15, min(375, int(budget_ms - nn_ms)))
+    leaf_m = int(payload.get("leaf_mode", DEFAULT_LEAF_MODE))
     leaf_w = float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
     leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
+    use_int_nn = bool(payload.get("use_internal_nn_priors", True))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
             live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro,
-            leaf_w, leaf_h, puct_d,
+            leaf_w, leaf_h, puct_d, leaf_m, use_int_nn,
         )
     )
     cand_q = [float(x) for x in rs_res["cand_q"]]
@@ -319,11 +367,6 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     max_depth = int(rs_res.get("max_depth", 1))
     cand_meta = rs_res.get("cand_meta", [])
 
-    # Gen 78 Phase 1: Paired-CRN LCB Macro Gating & Tier-2 Atomic Gating matching `PlanBRustGPUISMCTSPolicy` 1:1
-    oath_v = int(payload.get("oath", payload.get("compact_state", {}).get("oath", 0)))
-    is_pale_co = (oath_v > 0) or any(
-        int(a.get("side", 1)) == 0 and bool(a.get("isChief", False)) for a in actors_list
-    )
     n_vis_ranged = sum(1 for a in actors_list if int(a.get("side", 0)) == 1 and bool(a.get("isRng", False)))
     n_vis_beasts = sum(1 for a in actors_list if int(a.get("side", 0)) == 1 and (bool(a.get("isBeast", False)) or bool(a.get("isUnhold", False))))
     n_my_shields = sum(
@@ -345,9 +388,6 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
         for i in range(4):
             if i == fallback_regime:
                 continue
-            dl_rel = 0.0
-            if nn_logits is not None and len(nn_logits) == 4:
-                dl_rel = 1.6 * math.tanh((float(nn_logits[i]) - float(nn_logits[fallback_regime])) / 1.6)
             if is_pale_co:
                 if i in (2, 3):
                     continue
@@ -362,31 +402,24 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
                         lcb_1 = cand_diff[1] - 0.90 * cand_se[1]
                         if lcb_1 <= 0.0:
                             continue
-                        eff_1 = lcb_1
-                        combined[1] = eff_1
-                        if eff_1 >= 10.0 and eff_1 > best_eff:
-                            best_eff = eff_1
+                        combined[1] = lcb_1
+                        if lcb_1 >= 10.0 and lcb_1 > best_eff:
+                            best_eff = lcb_1
                             best_blend = 1
                     elif heavy_beast_rush:
-                        t_lcb = (cand_diff[1] - 0.50 * cand_se[1]) / max(cand_se[1], 15.0)
-                        if cand_diff[1] < -3.0 or t_lcb < -0.35:
-                            continue
-                        eff_1 = 6.0 * math.tanh(t_lcb) + 4.0 * dl_rel + 4.5
-                        combined[1] = eff_1
-                        if eff_1 >= 2.5 and eff_1 > best_eff:
-                            best_eff = eff_1
+                        lcb_1 = cand_diff[1] - 0.85 * cand_se[1]
+                        combined[1] = lcb_1
+                        if lcb_1 >= 4.0 and lcb_1 > best_eff:
+                            best_eff = lcb_1
                             best_blend = 1
-            else:
+            elif non_pale_macro_mode == "strict_lcb":
                 if i == 2:
                     continue
-                t_lcb = (cand_diff[i] - 0.45 * cand_se[i]) / max(cand_se[i], 15.0)
-                eff_i = 6.0 * math.tanh(t_lcb) + 20.0 * dl_rel
-                if i == 1 and heavy_beast_rush and cand_diff[1] >= -3.0:
-                    eff_i += 2.0
-                combined[i] = eff_i
-                req = 4.2 + (8.0 if (i == 0 and fallback_regime != 0) else 0.0)
-                if eff_i >= req and eff_i > best_eff:
-                    best_eff = eff_i
+                lcb_i = cand_diff[i] - 1.15 * cand_se[i]
+                combined[i] = lcb_i
+                req = 10.0 + (8.0 if (i == 0 and fallback_regime != 0) else 0.0)
+                if lcb_i >= req and lcb_i > best_eff:
+                    best_eff = lcb_i
                     best_blend = i
         best_idx = best_blend
         if best_blend != fallback_regime:
@@ -396,19 +429,26 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
             switched = True
     elif not mode_macro and len(cand_diff) >= 2:
         # Paired-CRN LCB gating matches PlanBRustGPUISMCTSPolicy 1:1
-        if leaf_w > 0.0:
-            z_atom = 1.50 if is_pale_co else 1.15
+        cand_visits = [int(x) for x in rs_res.get("cand_visits", [0] * len(cand_diff))]
+        if leaf_m == 1:
+            z_atom = 1.50 if is_pale_co else 1.35
+        elif leaf_m == 2 and leaf_w > 0.0:
+            z_atom = 1.35 if is_pale_co else 1.25
         else:
-            z_atom = 1.28 if is_pale_co else 0.85
-        eff_lcb = [cand_diff[i] - z_atom * cand_se[i] for i in range(len(cand_diff))]
+            z_atom = 1.28 if is_pale_co else 1.25
+        se_floor = (3.5 if is_pale_co else 3.0) if rem_budget >= 200 else 0.0
+        eff_lcb = [
+            (cand_diff[i] - z_atom * math.hypot(cand_se[i], se_floor)) if (i == 0 or cand_visits[i] >= 6) else -1e9
+            for i in range(len(cand_diff))
+        ]
         best_alt = max(range(1, len(eff_lcb)), key=lambda i: eff_lcb[i])
         gap = eff_lcb[best_alt]
-        is_root_chief = (0 <= root_uid < len(actors_list) and bool(actors_list[root_uid].get("isChief", False)))
+        is_root_chief = (0 <= root_uid < len(actors_list) and _is_pale_actor_json(actors_list[root_uid]))
         cand_k = int(cand_meta[best_alt][0]) if best_alt < len(cand_meta) else 0
         base_m = 8.2 if is_pale_co else accept_margin
         if is_root_chief:
             k_mult = 1.8
-        elif (not is_pale_co) and cand_k in (15, 16):
+        elif cand_k in (15, 16):
             k_mult = 2.5
         elif (not is_pale_co) and cand_k == 1:
             k_mult = 1.5 if cur_round <= 2 else 2.75
@@ -438,7 +478,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 1
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
         "ok": True,
-        "engine": "gen78_rust_4090_puct_tree",
+        "engine": "gen79_rust_4090_puct_k12",
         "mode_macro": mode_macro,
         "active_regime": active_regime,
         "regime_idx": regime_idx,

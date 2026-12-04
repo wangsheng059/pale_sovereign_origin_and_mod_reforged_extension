@@ -40,7 +40,7 @@ except ImportError:
 MAX_NN_ENTITIES = 64
 F_ENT = 40
 F_PAIR = 8
-MAX_NN_CANDS = 6
+MAX_NN_CANDS = int(getattr(rs, "MAX_NN_CANDS", 12)) if rs is not None else 12
 F_CAND = 32
 F_GLOBAL = 16
 

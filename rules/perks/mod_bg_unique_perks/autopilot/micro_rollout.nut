@@ -249,6 +249,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.split_shield")) s += ",\"canSplitSh\":true";
             if (uSk.hasSkill("actives.rf_pocket_sand_skill")) s += ",\"canSand\":true";
             if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
+            if (uSk.hasSkill("actives.rally_the_troops")) s += ",\"canRally\":true";
+            if (uSk.hasSkill("actives.spider_bite") || uSk.hasSkill("actives.webknecht_bite")) s += ",\"canPois\":true";
             if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
             if (uSk.hasSkill("actives.rf_take_aim")) s += ",\"canTA\":true";
             if (uSk.hasSkill("actives.aimed_shot")) s += ",\"canAim\":true";
@@ -295,6 +297,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eDec) {}
             }
             if (uSk.hasSkill("perk.rf_second_wind")) s += ",\"hasSWind\":true";
+            if (uSk.hasSkill("perk.berserk")) s += ",\"hasBsk\":true";
+            if (uSk.hasSkill("perk.killing_frenzy")) s += ",\"hasKF\":true";
+            if (uSk.hasSkill("perk.dodge")) s += ",\"hasDod\":true";
+            if (uSk.hasSkill("perk.relentless")) s += ",\"hasRel\":true";
+            if (uSk.hasSkill("perk.fearsome")) s += ",\"hasFear\":true";
+            if (uSk.hasSkill("perk.pathfinder")) s += ",\"hasPath\":true";
+            if (uSk.hasSkill("perk.overwhelm")) s += ",\"hasOvw\":true";
+            if (uSk.hasSkill("perk.nine_lives")) s += ",\"has9L\":true";
+            if (uSk.hasSkill("perk.steel_brow")) s += ",\"hasSB\":true";
             if (uSk.hasSkill("effects.net") || cp.IsRooted) s += ",\"isRoot\":true";
             if (cp.IsStunned) s += ",\"isStun\":true";
             if (uSk.hasSkill("effects.shieldwall")) s += ",\"isSW\":true";
@@ -385,9 +396,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     return "{\"req_id\":" + _reqID
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":" + (_modeMacro ? 380 : 370)
-        + ",\"n_beliefs\":6"
-        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "9.0")
+        + ",\"budget_ms\":390"
+        + ",\"n_beliefs\":16"
+        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "14.0")
         + ",\"crn_seed\":" + seedVal
         + ",\"w\":" + mapW
         + ",\"h\":" + mapH
@@ -412,7 +423,9 @@ F.shouldQueryPlanB <- function( _actor, _agent )
     if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying() || !_actor.isPlacedOnMap()) return null;
     if (_actor.getFaction() != ::Const.Faction.Player) return null;
     if (_actor.getMoraleState() == ::Const.MoraleState.Fleeing || ::Tactical.State.isAutoRetreat()) return null;
-    if (_actor.getCurrentProperties().IsStunned || _actor.getActionPoints() < 2) return null;
+    local canSWWait = (!_actor.isWaitActionSpent() && _actor.getSkills().hasSkill("perk.rf_second_wind")
+        && _actor.getActionPoints() < ::Math.min(4, _actor.getActionPointsMax()));
+    if (_actor.getCurrentProperties().IsStunned || (_actor.getActionPoints() < 2 && !canSWWait)) return null;
 
     local info = this.assessBattle(_actor, _agent);
     local visActive = 0;
@@ -453,6 +466,17 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         local fatPct = _actor.getFatigue().tofloat() / ::Math.maxf(1.0, _actor.getFatigueMax().tofloat());
         local hpPct = _actor.getHitpointsPct();
         local sks = _actor.getSkills();
+        // Never preempt a Bannerman's Rally when any nearby living ally is Breaking/Fleeing!
+        if (sks.hasSkill("actives.rally_the_troops") && _actor.getActionPoints() >= 5 && myT != null)
+        {
+            foreach (alR in info.Brothers)
+            {
+                if (alR != null && !::MSU.isNull(alR) && alR.isAlive() && !alR.getFlags().has("undead")
+                    && alR.getMoraleState() <= ::Const.MoraleState.Breaking
+                    && myT.getDistanceTo(alR.getTile()) <= 4)
+                    return null;
+            }
+        }
         local highLev = false;
         if (isMentor)
         {
