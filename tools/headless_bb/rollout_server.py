@@ -748,21 +748,32 @@ def step_battle_horizon(
             is_auto = actor.side == 0 and (actor.faction == 1 or actor.is_lich or actor.faction == 2)
             pol = player_policy if is_auto else enemy_policy
             safety = 0
-            while actor.alive and not actor.is_turn_done and actor.ap >= 2 and safety < 10:
+            did_wait_h = False
+            while actor.alive and not actor.is_turn_done and actor.can_continue_turn() and safety < 10:
                 safety += 1
                 ended, _ = b.is_battle_over()
                 if ended:
                     break
+                if actor.ap < 2 and actor.can_second_wind_wait():
+                    b.wait_actor_turn(actor)
+                    did_wait_h = True
+                    break
                 res = pol.step_turn(b, actor)
                 if res == "WAIT":
                     b.wait_actor_turn(actor)
+                    did_wait_h = True
                     break
                 elif res == "END" or not res:
-                    actor.is_turn_done = True
+                    if actor.can_second_wind_wait():
+                        b.wait_actor_turn(actor)
+                        did_wait_h = True
+                    else:
+                        actor.is_turn_done = True
                     break
+            if not did_wait_h and actor.alive and not actor.is_turn_done:
+                actor.is_turn_done = True
             if actor.alive and actor.is_turn_done:
-                b.update_zoc_flag(actor)
-                b.refresh_auras()
+                b.on_actor_turn_end(actor)
 
     ended, winner = b.is_battle_over()
     p_hp_rem = sum(a.hp for a in b.actors if a.alive and a.side == 0 and not a.is_summon)

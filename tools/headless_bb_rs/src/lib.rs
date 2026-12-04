@@ -230,7 +230,7 @@ fn eval_snapshots_batch(
     Ok(out)
 }
 
-/// Load dynamic-N Gen 78 v3 Policy & Value ONNX models into Rust `ort` (CUDA EP with CPU EP fallback).
+/// Load Gen 79 4090 GPU FP16 ONNX models (Policy, Value, optional True Afterstate) with TensorRT EP -> CUDA EP fallback.
 #[pyfunction]
 #[pyo3(signature = (policy_path=None, value_path=None, dll_path=None, use_cuda=true))]
 fn ort_load_models(
@@ -240,6 +240,255 @@ fn ort_load_models(
     use_cuda: bool,
 ) -> PyResult<String> {
     ort_eval::load_onnx_models(policy_path, value_path, dll_path, use_cuda).map_err(PyValueError::new_err)
+}
+
+/// Extended loader supporting Policy, Value, and True Afterstate ONNX models with explicit TRT toggle.
+#[pyfunction]
+#[pyo3(signature = (policy_path=None, value_path=None, afterstate_path=None, dll_path=None, use_gpu=true, prefer_trt=true))]
+fn ort_load_models_ext(
+    policy_path: Option<&str>,
+    value_path: Option<&str>,
+    afterstate_path: Option<&str>,
+    dll_path: Option<&str>,
+    use_gpu: bool,
+    prefer_trt: bool,
+) -> PyResult<String> {
+    ort_eval::load_onnx_models_ext(policy_path, value_path, afterstate_path, dll_path, use_gpu, prefer_trt)
+        .map_err(PyValueError::new_err)
+}
+
+/// Benchmark Rust `ort` 4090 FP16 batch throughput (`policy`, `value`, or `afterstate`) across `(batch_sizes, n_tokens)`.
+#[pyfunction]
+#[pyo3(signature = (batch_sizes, n_tokens=32, iters=30, mode="policy"))]
+fn ort_benchmark_gpu(
+    py: Python<'_>,
+    batch_sizes: Vec<usize>,
+    n_tokens: usize,
+    iters: usize,
+    mode: &str,
+) -> PyResult<String> {
+    let mode_s = mode.to_string();
+    let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
+        let mut rows = Vec::new();
+        let n_it = iters.max(5);
+        for &b in &batch_sizes {
+            let mut ent = vec![0.0f32; b * n_tokens * F_ENT];
+            for bi in 0..b {
+                ent[(bi * n_tokens) * F_ENT] = 1.0;
+                for s in 0..(n_tokens / 2) {
+                    ent[(bi * n_tokens + s) * F_ENT + 1] = 1.0;
+                }
+                for s in (n_tokens / 2)..n_tokens {
+                    ent[(bi * n_tokens + s) * F_ENT + 2] = 1.0;
+                }
+            }
+            let pair = vec![0.0f32; b * n_tokens * n_tokens * F_PAIR];
+            let cand = vec![0.0f32; b * MAX_NN_CANDS * F_CAND];
+            let glob = vec![0.0f32; b * F_GLOBAL];
+
+            // Warmup
+            for _ in 0..5 {
+                match mode_s.as_str() {
+                    "policy" => { let _ = ort_eval::eval_policy_batch(&ent, &pair, &cand, &glob, b, n_tokens, MAX_NN_CANDS)?; }
+                    "afterstate" => { let _ = ort_eval::eval_afterstate_batch(&ent, &pair, &glob, b, n_tokens)?; }
+                    _ => { let _ = ort_eval::eval_value_batch(&ent, &pair, &glob, b, n_tokens)?; }
+                }
+            }
+            let mut times = Vec::with_capacity(n_it);
+            for _ in 0..n_it {
+                let t0 = Instant::now();
+                match mode_s.as_str() {
+                    "policy" => { let _ = ort_eval::eval_policy_batch(&ent, &pair, &cand, &glob, b, n_tokens, MAX_NN_CANDS)?; }
+                    "afterstate" => { let _ = ort_eval::eval_afterstate_batch(&ent, &pair, &glob, b, n_tokens)?; }
+                    _ => { let _ = ort_eval::eval_value_batch(&ent, &pair, &glob, b, n_tokens)?; }
+                }
+                times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            }
+            times.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+            let p50 = times[times.len() / 2];
+            let p95 = times[(times.len() * 95 / 100).min(times.len() - 1)];
+            let min_ms = times[0];
+            rows.push(json!({
+                "mode": mode_s,
+                "B": b,
+                "N": n_tokens,
+                "p50_ms": (p50 * 1000.0).round() / 1000.0,
+                "p95_ms": (p95 * 1000.0).round() / 1000.0,
+                "min_ms": (min_ms * 1000.0).round() / 1000.0,
+            }));
+        }
+        Ok(json!({ "benchmarks": rows }))
+    }).map_err(PyValueError::new_err)?;
+    Ok(out.to_string())
+}
+
+/// Phase 0 Reforged 0.9.3 Wait physics unit test suite (`perk.rf_decisive` & `perk.rf_second_wind`).
+#[pyfunction]
+fn audit_wait_physics_rs(snap_json: &str) -> PyResult<String> {
+    let base = parse_snapshot_json(snap_json, 42).map_err(PyValueError::new_err)?;
+
+    // 1. Test `perk.rf_decisive` 0..3 stacking, Wait reset, and 4 stat multipliers
+    let mut b_dec = base.fast_clone(101);
+    let mut a = FlatActor::default();
+    a.uid = 0;
+    a.side = 0;
+    a.tile = 0;
+    a.flags = FL_ALIVE;
+    a.perks = PERK_DECISIVE;
+    a.hp = 100; a.hp_max = 100;
+    a.brav = 60;
+    a.r1_init_base = 100;
+    a.init = 100; a.base_init = 100;
+    a.fat = 0; a.fat_max = 100;
+    a.dmg_min = 40; a.dmg_max = 40;
+    a.pri_ap = 4; a.pri_fat = 20;
+    a.ap = 9; a.ap_max = 9;
+    let mut tgt = FlatActor::default();
+    tgt.uid = 1;
+    tgt.side = 1;
+    tgt.tile = b_dec.map.neighbors[0][0].max(1);
+    tgt.flags = FL_ALIVE;
+    tgt.hp = 200; tgt.hp_max = 200;
+    b_dec.actors[0] = a;
+    b_dec.actors[1] = tgt;
+    b_dec.n_actors = 2;
+
+    let prof = AttackProfile::primary_of(&b_dec.actors[0]);
+    let init0 = b_dec.actors[0].stat_initiative();
+    let brav0 = b_dec.actors[0].effective_bravery();
+    let fat0 = b_dec.actors[0].active_skill_fat_cost(20);
+    let (dmg0, _) = expected_damage_against(&b_dec, 0, 1, &prof);
+
+    // End Turn 1 without waiting -> stacks = 1 (Init x1.15, Brav x1.15, Fat 1.0x, Dmg 1.0x)
+    b_dec.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b_dec, 0);
+    let st1 = b_dec.actors[0].decisive_stacks;
+    let init1 = b_dec.actors[0].stat_initiative();
+    let brav1 = b_dec.actors[0].effective_bravery();
+    let fat1 = b_dec.actors[0].active_skill_fat_cost(20);
+    let (dmg1, _) = expected_damage_against(&b_dec, 0, 1, &prof);
+
+    // End Turn 2 without waiting -> stacks = 2 (Fat x0.85 -> 17)
+    b_dec.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b_dec, 0);
+    let st2 = b_dec.actors[0].decisive_stacks;
+    let fat2 = b_dec.actors[0].active_skill_fat_cost(20);
+    let (dmg2, _) = expected_damage_against(&b_dec, 0, 1, &prof);
+
+    // End Turn 3 without waiting -> stacks = 3 (Dmg x1.15)
+    b_dec.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b_dec, 0);
+    let st3 = b_dec.actors[0].decisive_stacks;
+    let (dmg3, _) = expected_damage_against(&b_dec, 0, 1, &prof);
+
+    // End Turn 4 -> capped at 3
+    b_dec.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b_dec, 0);
+    let st4 = b_dec.actors[0].decisive_stacks;
+
+    // Wait -> stacks immediately cleared to 0, and end of waited turn keeps stacks = 0!
+    b_dec.actors[0].is_turn_done = 0;
+    wait_actor_turn(&mut b_dec, 0);
+    let st_after_wait = b_dec.actors[0].decisive_stacks;
+    b_dec.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b_dec, 0);
+    let st_after_waited_end = b_dec.actors[0].decisive_stacks;
+
+    let decisive_ok = st1 == 1 && st2 == 2 && st3 == 3 && st4 == 3
+        && st_after_wait == 0 && st_after_waited_end == 0
+        && (init1 / init0 - 1.15).abs() < 1e-4
+        && (brav1 / brav0 - 1.15).abs() < 1e-4
+        && fat0 == 20 && fat1 == 20 && fat2 == 17
+        && (dmg1 - dmg0).abs() < 1e-4
+        && (dmg2 - dmg0).abs() < 1e-4
+        && (dmg3 / dmg0 - 1.15).abs() < 1e-3;
+
+    // 2. Test `perk.rf_second_wind`: AP recovery to min(4, ap_max), last-in-queue Wait allowed, ap=0..1 turn continuation
+    let mut b_sw = base.fast_clone(202);
+    for i in 0..MAX_TILES {
+        b_sw.occ_actor[i] = -1;
+    }
+    let mut sw_a = FlatActor::default();
+    sw_a.uid = 0;
+    sw_a.side = 0;
+    sw_a.tile = 0;
+    sw_a.flags = FL_ALIVE;
+    sw_a.perks = PERK_SECOND_WIND;
+    sw_a.skills = SK_PRIMARY_MELEE;
+    sw_a.hp = 100; sw_a.hp_max = 100;
+    sw_a.fat = 0; sw_a.fat_max = 100;
+    sw_a.ap = 1; sw_a.ap_max = 9;
+    sw_a.dmg_min = 35; sw_a.dmg_max = 35;
+    sw_a.msk = 95; sw_a.r1_msk_unbaked = 95.0;
+    sw_a.pri_ap = 4; sw_a.pri_fat = 10; sw_a.pri_min_r = 1; sw_a.pri_max_r = 1;
+
+    let mut sw_e = FlatActor::default();
+    sw_e.uid = 1;
+    sw_e.side = 1;
+    sw_e.tile = b_sw.map.neighbors[0][0].max(1);
+    sw_e.flags = FL_ALIVE;
+    sw_e.hp = 300; sw_e.hp_max = 300;
+    sw_e.mdef = 0; sw_e.r1_mdef_unbaked = 0.0;
+    sw_e.is_turn_done = 1; // Enemy already acted: sw_a is LAST entity in turn queue!
+
+    b_sw.actors[0] = sw_a;
+    b_sw.actors[1] = sw_e;
+    b_sw.n_actors = 2;
+    b_sw.occ_actor[sw_a.tile as usize] = 0;
+    b_sw.occ_actor[sw_e.tile as usize] = 1;
+    b_sw.tq_head = 0;
+    b_sw.tq_tail = 0; // Empty remaining queue -> sw_a is last entity!
+
+    let can_cont_ap1 = b_sw.actors[0].can_continue_turn();
+    let cands_last_ap1 = generate_candidates_rs(&b_sw, 0, 6);
+    let has_wait_cand_last_ap1 = cands_last_ap1.iter().any(|c| c.kind == 1);
+    let step_res_ap1 = step_actor_regime(&mut b_sw, 0, REGIME_DEFAULT);
+    // Execute wait -> should recover AP 1 -> 4 and push self to turn queue!
+    wait_actor_turn(&mut b_sw, 0);
+    let ap_after_sw_wait = b_sw.actors[0].ap;
+    let tq_len_after_wait = b_sw.tq_tail - b_sw.tq_head;
+    let can_cont_after_wait_ap1 = {
+        let mut tmp = b_sw.actors[0];
+        tmp.ap = 1;
+        tmp.can_continue_turn() // wait_spent==1 -> MUST be false!
+    };
+    // Verify ap_max < 4 cap: e.g. ap_max=3 (or poisoned ap_max=2) -> recovers to min(4, ap_max)
+    let mut b_sw_cap = b_sw.fast_clone(203);
+    b_sw_cap.actors[0].wait_spent = 0;
+    b_sw_cap.actors[0].ap = 0;
+    b_sw_cap.actors[0].ap_max = 3;
+    wait_actor_turn(&mut b_sw_cap, 0);
+    let ap_cap3 = b_sw_cap.actors[0].ap;
+
+    let second_wind_ok = can_cont_ap1
+        && has_wait_cand_last_ap1
+        && step_res_ap1 == 2
+        && ap_after_sw_wait == 4
+        && tq_len_after_wait == 1
+        && !can_cont_after_wait_ap1
+        && ap_cap3 == 3;
+
+    let out = json!({
+        "decisive_ok": decisive_ok,
+        "decisive": {
+            "stacks": [st1, st2, st3, st4, st_after_wait, st_after_waited_end],
+            "init_ratio": init1 / init0,
+            "brav_ratio": brav1 / brav0,
+            "fat_costs": [fat0, fat1, fat2],
+            "dmg_ratio_s3": dmg3 / dmg0
+        },
+        "second_wind_ok": second_wind_ok,
+        "second_wind": {
+            "can_cont_ap1": can_cont_ap1,
+            "has_wait_cand_last_ap1": has_wait_cand_last_ap1,
+            "step_res_ap1": step_res_ap1,
+            "ap_after_sw_wait": ap_after_sw_wait,
+            "tq_len_after_wait": tq_len_after_wait,
+            "can_cont_after_wait_ap1": can_cont_after_wait_ap1,
+            "ap_cap3": ap_cap3
+        }
+    });
+    Ok(out.to_string())
 }
 
 /// Check whether Rust `ort` Policy / Value ONNX models are currently loaded.
@@ -308,6 +557,48 @@ fn ort_predict_policy_json(
         }))
     }).map_err(PyValueError::new_err)?;
     Ok(out.to_string())
+}
+
+/// Verify exact tensor-level perspective antisymmetry `|V(s) + V(swap(s))|` on the loaded GPU FP16 Value model.
+#[pyfunction]
+fn ort_check_antisym_gpu(py: Python<'_>, snap_json: &str) -> PyResult<(f32, f32, f32)> {
+    py.allow_threads(|| -> Result<(f32, f32, f32), String> {
+        let (state, _) = parse_live_public_json(snap_json, 42)?;
+        let (ent_c, pair_c, glob_c, n_ent) = extract_public_value_compact(&state);
+        // Construct exact perspective-swapped copy matching `swap_perspective_tensors`
+        let mut ent_s = ent_c.clone();
+        for i in 0..n_ent {
+            let off = i * F_ENT;
+            ent_s[off] = 0.0;
+            let ally = ent_c[off + 1];
+            let foe = ent_c[off + 2];
+            ent_s[off + 1] = foe;
+            ent_s[off + 2] = ally;
+        }
+        let mut glob_s = glob_c;
+        glob_s[2] = glob_c[3]; glob_s[3] = glob_c[2];
+        glob_s[4] = glob_c[5]; glob_s[5] = glob_c[4];
+        glob_s[6] = glob_c[7]; glob_s[7] = glob_c[6];
+        glob_s[8] = glob_c[9]; glob_s[9] = glob_c[8];
+        glob_s[11] = -glob_c[11];
+        glob_s[13] = 0.0;
+        glob_s[14] = glob_c[15]; glob_s[15] = glob_c[14];
+
+        let mut ent_2 = Vec::with_capacity(ent_c.len() * 2);
+        ent_2.extend_from_slice(&ent_c);
+        ent_2.extend_from_slice(&ent_s);
+        let mut pair_2 = Vec::with_capacity(pair_c.len() * 2);
+        pair_2.extend_from_slice(&pair_c);
+        pair_2.extend_from_slice(&pair_c);
+        let mut glob_2 = Vec::with_capacity(F_GLOBAL * 2);
+        glob_2.extend_from_slice(&glob_c);
+        glob_2.extend_from_slice(&glob_s);
+
+        let vals = ort_eval::eval_value_batch(&ent_2, &pair_2, &glob_2, 2, n_ent)?;
+        let vp = vals[0];
+        let vn = vals[1];
+        Ok((vp, vn, (vp + vn).abs()))
+    }).map_err(PyValueError::new_err)
 }
 
 /// Evaluate standalone antisymmetric Value-Only ONNX model on one snapshot/live JSON (optionally flipped for antisymmetry audit).
@@ -594,12 +885,16 @@ fn generate_ranking_dataset_bytes<'py>(
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_snapshots_batch, m)?)?;
     m.add_function(wrap_pyfunction!(ort_load_models, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_load_models_ext, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_benchmark_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ort_status, m)?)?;
     m.add_function(wrap_pyfunction!(ort_predict_policy_json, m)?)?;
     m.add_function(wrap_pyfunction!(ort_eval_value_json, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_check_antisym_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ismcts_select_action, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_json, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_bytes, m)?)?;

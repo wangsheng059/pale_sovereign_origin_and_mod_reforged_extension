@@ -1022,21 +1022,36 @@ def _advance_rollout(
     if root_res == "WAIT":
         b.wait_actor_turn(root)
     elif root_res in ("HOLD_END", "END") or not root_res:
-        root.is_turn_done = True
-    elif root.alive and not root.is_turn_done and root.ap >= 2:
+        if root.can_second_wind_wait():
+            b.wait_actor_turn(root)
+        else:
+            root.is_turn_done = True
+    elif root.alive and not root.is_turn_done and root.can_continue_turn():
         safety = 0
-        while root.alive and not root.is_turn_done and root.ap >= 2 and safety < 8:
+        did_wait_root = False
+        while root.alive and not root.is_turn_done and root.can_continue_turn() and safety < 8:
             safety += 1
             ended, _ = b.is_battle_over()
             if ended:
                 break
+            if root.ap < 2 and root.can_second_wind_wait():
+                b.wait_actor_turn(root)
+                did_wait_root = True
+                break
             r2 = p_pol.step_turn(b, root)
             if r2 == "WAIT":
                 b.wait_actor_turn(root)
+                did_wait_root = True
                 break
             elif r2 in ("HOLD_END", "END") or not r2:
-                root.is_turn_done = True
+                if root.can_second_wind_wait():
+                    b.wait_actor_turn(root)
+                    did_wait_root = True
+                else:
+                    root.is_turn_done = True
                 break
+        if not did_wait_root and root.alive and not root.is_turn_done:
+            root.is_turn_done = True
     if root.alive and root.is_turn_done:
         b.on_actor_turn_end(root)
 
@@ -1082,19 +1097,33 @@ def _advance_rollout(
                 b._flip_mirror_perspective(e_pol)
             try:
                 safety = 0
-                while actor.alive and not actor.is_turn_done and actor.ap >= 2 and safety < 10:
+                did_wait_s = False
+                while actor.alive and not actor.is_turn_done and actor.can_continue_turn() and safety < 10:
                     safety += 1
                     ended, _ = b.is_battle_over()
                     if ended:
                         break
+                    if actor.ap < 2 and actor.can_second_wind_wait():
+                        b.wait_actor_turn(actor)
+                        did_wait_s = True
+                        break
                     r_act = pol.step_turn(b, actor)
                     if r_act == "WAIT":
                         b.wait_actor_turn(actor)
+                        did_wait_s = True
                         break
                     elif r_act == "HOLD_END":
-                        actor.is_turn_done = True
+                        if actor.can_second_wind_wait():
+                            b.wait_actor_turn(actor)
+                            did_wait_s = True
+                        else:
+                            actor.is_turn_done = True
                         break
                     elif r_act == "END" or not r_act:
+                        if actor.can_second_wind_wait():
+                            b.wait_actor_turn(actor)
+                            did_wait_s = True
+                            break
                         if (
                             safety == 1
                             and not actor.wait_spent
@@ -1104,9 +1133,12 @@ def _advance_rollout(
                             and any(b.actors[q].alive and not b.actors[q].is_turn_done for q in b.turn_queue)
                         ):
                             b.wait_actor_turn(actor)
+                            did_wait_s = True
                         else:
                             actor.is_turn_done = True
                         break
+                if not did_wait_s and actor.alive and not actor.is_turn_done:
+                    actor.is_turn_done = True
             finally:
                 if flip_persp:
                     b._flip_mirror_perspective(p_pol)

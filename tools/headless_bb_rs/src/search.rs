@@ -590,13 +590,17 @@ pub fn eval_candidates_crn_parallel(
                 } else {
                     // Finish remaining AP of root_uid's turn under fallback_regime
                     let mut safety = 0;
-                    while b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 && b.actors[root_uid].ap >= 2 && safety < 8 {
+                    let mut did_wait = false;
+                    while b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 && b.actors[root_uid].can_continue_turn() && safety < 8 {
                         safety += 1;
                         match step_actor_regime(&mut b, root_uid, fallback_regime) {
-                            2 => { wait_actor_turn(&mut b, root_uid); break; }
+                            2 => { wait_actor_turn(&mut b, root_uid); did_wait = true; break; }
                             0 => { b.actors[root_uid].is_turn_done = 1; break; }
                             _ => {}
                         }
+                    }
+                    if !did_wait && b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 {
+                        b.actors[root_uid].is_turn_done = 1;
                     }
                     if b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done != 0 {
                         on_actor_turn_end(&mut b, root_uid);
@@ -731,13 +735,17 @@ fn step_and_advance_to_next_ally(
             on_actor_turn_end(b, uid);
         } else {
             let mut sf = 0;
-            while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].ap >= 2 && sf < 8 {
+            let mut did_wait = false;
+            while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].can_continue_turn() && sf < 8 {
                 sf += 1;
                 match step_actor_regime(b, uid, fallback_regime) {
-                    2 => { wait_actor_turn(b, uid); break; }
+                    2 => { wait_actor_turn(b, uid); did_wait = true; break; }
                     0 => { b.actors[uid].is_turn_done = 1; break; }
                     _ => {}
                 }
+            }
+            if !did_wait && b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 {
+                b.actors[uid].is_turn_done = 1;
             }
             if b.actors[uid].alive() && b.actors[uid].is_turn_done != 0 {
                 on_actor_turn_end(b, uid);
@@ -773,7 +781,7 @@ fn step_and_advance_to_next_ally(
                 continue;
             }
         }
-        if b.actors[nu].side == 0 && b.actors[nu].ap >= 4 {
+        if b.actors[nu].side == 0 && (b.actors[nu].ap >= 4 || b.actors[nu].can_second_wind_wait()) {
             // Stop at the next Side-0 actor that has a genuine tactical fork (>= 2 candidates)
             let cc = generate_candidates_rs(b, nu, 3);
             if cc.len() >= 2 {
@@ -783,17 +791,21 @@ fn step_and_advance_to_next_ally(
         // Resolve enemy counterattack (or trivial ally) cleanly
         let rg = if b.actors[nu].side == 0 { fallback_regime } else { REGIME_DEFAULT };
         let mut sf = 0;
-        while b.actors[nu].alive() && b.actors[nu].is_turn_done == 0 && b.actors[nu].ap >= 2 && sf < 10 {
+        let mut did_wait_n = false;
+        while b.actors[nu].alive() && b.actors[nu].is_turn_done == 0 && b.actors[nu].can_continue_turn() && sf < 10 {
             sf += 1;
             let (e2, _) = is_battle_over(b);
             if e2 {
                 return None;
             }
             match step_actor_regime(b, nu, rg) {
-                2 => { wait_actor_turn(b, nu); break; }
+                2 => { wait_actor_turn(b, nu); did_wait_n = true; break; }
                 0 => { b.actors[nu].is_turn_done = 1; break; }
                 _ => {}
             }
+        }
+        if !did_wait_n && b.actors[nu].alive() && b.actors[nu].is_turn_done == 0 {
+            b.actors[nu].is_turn_done = 1;
         }
         if b.actors[nu].alive() && b.actors[nu].is_turn_done != 0 {
             on_actor_turn_end(b, nu);
@@ -1813,13 +1825,17 @@ pub fn generate_ranking_records(
                         }
                     }
                     let mut sf = 0;
-                    while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].ap >= 2 && sf < 10 {
+                    let mut did_wait = false;
+                    while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].can_continue_turn() && sf < 10 {
                         sf += 1;
                         match step_actor_regime(&mut b, uid, rg) {
-                            2 => { wait_actor_turn(&mut b, uid); break; }
+                            2 => { wait_actor_turn(&mut b, uid); did_wait = true; break; }
                             0 => { b.actors[uid].is_turn_done = 1; break; }
                             _ => {}
                         }
+                    }
+                    if !did_wait && b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 {
+                        b.actors[uid].is_turn_done = 1;
                     }
                     if b.actors[uid].alive() && b.actors[uid].is_turn_done != 0 {
                         on_actor_turn_end(&mut b, uid);
@@ -1875,13 +1891,17 @@ fn eval_candidates_crn_single(
                 else if res == 0 { b.actors[root_uid].is_turn_done = 1; on_actor_turn_end(&mut b, root_uid); }
                 else {
                     let mut sf = 0;
-                    while b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 && b.actors[root_uid].ap >= 2 && sf < 8 {
+                    let mut did_wait = false;
+                    while b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 && b.actors[root_uid].can_continue_turn() && sf < 8 {
                         sf += 1;
                         match step_actor_regime(&mut b, root_uid, fallback_regime) {
-                            2 => { wait_actor_turn(&mut b, root_uid); break; }
+                            2 => { wait_actor_turn(&mut b, root_uid); did_wait = true; break; }
                             0 => { b.actors[root_uid].is_turn_done = 1; break; }
                             _ => {}
                         }
+                    }
+                    if !did_wait && b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 {
+                        b.actors[root_uid].is_turn_done = 1;
                     }
                     if b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done != 0 {
                         on_actor_turn_end(&mut b, root_uid);

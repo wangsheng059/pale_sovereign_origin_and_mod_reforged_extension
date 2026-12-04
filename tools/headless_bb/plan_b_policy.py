@@ -214,6 +214,11 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "perk.rf_poise" in pks: entry["hasPoise"] = True
         if "perk.rf_vigorous_assault" in pks: entry["hasVA"] = True
         if "perk.duelist" in pks: entry["hasDuel"] = True
+        if "perk.rf_decisive" in pks:
+            entry["hasDec"] = True
+            if int(getattr(a, "decisive_stacks", 0)) > 0:
+                entry["decSt"] = int(a.decisive_stacks)
+        if "perk.rf_second_wind" in pks: entry["hasSWind"] = True
         if a.is_rooted: entry["isRoot"] = True
         if a.is_stunned: entry["isStun"] = True
         if "effects.shieldwall" in a.effects: entry["isSW"] = True
@@ -470,7 +475,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         """Full-round high-leverage trigger for Tier 2 Multi-Unit PUCT Tree Search (incl. Pale Mentor!)."""
         if not self.enable_micro_search or b.round > self.search_max_round:
             return False, False
-        if actor.is_summon or actor.is_pet or actor.ap < 2:
+        if actor.is_summon or actor.is_pet or (actor.ap < 2 and not actor.can_second_wind_wait()):
             return False, False
         seg_key = (b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn))
         if seg_key in self._searched_segments:
@@ -541,7 +546,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 dest_tile = t_idx
 
         # Standard candidates handled via `crn_search.execute_candidate`
-        if kind == 1 and not actor.wait_spent and "perk.rf_decisive" not in actor.perks:
+        if kind == 1 and not actor.wait_spent and ("perk.rf_decisive" not in actor.perks or actor.can_second_wind_wait()):
             return execute_candidate(b, actor, ActionCandidate(kind="wait", dest_tile=actor.tile), active_exec)
         if kind == 2 and b.can_use_recover(actor):
             return execute_candidate(b, actor, ActionCandidate(kind="recover", dest_tile=actor.tile, skill_id="actives.recover"), active_exec)

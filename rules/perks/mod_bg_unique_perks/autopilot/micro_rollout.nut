@@ -285,6 +285,16 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_poise")) s += ",\"hasPoise\":true";
             if (uSk.hasSkill("perk.rf_vigorous_assault")) s += ",\"hasVA\":true";
             if (uSk.hasSkill("perk.duelist")) s += ",\"hasDuel\":true";
+            if (uSk.hasSkill("perk.rf_decisive"))
+            {
+                s += ",\"hasDec\":true";
+                try {
+                    local decSk = uSk.getSkillByID("perk.rf_decisive");
+                    if (decSk != null && decSk.m.Stacks > 0)
+                        s += ",\"decSt\":" + decSk.m.Stacks.tointeger();
+                } catch (eDec) {}
+            }
+            if (uSk.hasSkill("perk.rf_second_wind")) s += ",\"hasSWind\":true";
             if (uSk.hasSkill("effects.net") || cp.IsRooted) s += ",\"isRoot\":true";
             if (cp.IsStunned) s += ",\"isStun\":true";
             if (uSk.hasSkill("effects.shieldwall")) s += ",\"isSW\":true";
@@ -450,6 +460,8 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             if (_actor.getActionPoints() >= 4)
                 highLev = true;
         }
+        else if (!_actor.isWaitActionSpent() && sks.hasSkill("perk.rf_second_wind")
+            && _actor.getActionPoints() < ::Math.min(4, _actor.getActionPointsMax())) highLev = true;
         else if (myZoc >= 2 || (myZoc >= 1 && hpPct < 0.55)) highLev = true;
         else if (fatPct >= 0.55 && _actor.getActionPoints() >= _actor.getActionPointsMax() && sks.hasSkill("actives.recover")) highLev = true;
         else if (sks.hasSkill("actives.rotation") || sks.hasSkill("actives.rf_cover_ally")

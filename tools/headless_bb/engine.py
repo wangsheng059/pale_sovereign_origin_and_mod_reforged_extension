@@ -768,6 +768,18 @@ class ActorState:
             base_m = max(2, base_m - 2)
         return base_m
 
+    def can_second_wind_wait(self) -> bool:
+        """Reforged `perk.rf_second_wind`: waiting recovers AP up to `min(4, dynamic_ap_max())` even when last in queue."""
+        return (
+            "perk.rf_second_wind" in self.perks
+            and not self.wait_spent
+            and self.ap < min(4, self.dynamic_ap_max())
+        )
+
+    def can_continue_turn(self) -> bool:
+        """Single-actor turn-loop continuation condition (decouples `ap >= 2` for unwaited Second Wind units)."""
+        return self.ap >= 2 or self.can_second_wind_wait()
+
     def move_ap_costs(self) -> np.ndarray:
         drop = (1 if self.infusion_turns > 0 else 0) + (1 if self.graft_tendon else 0)
         add = 2 if (self.knee_arrow_turns > 0 or "effects.rf_arrow_to_the_knee" in self.effects) else 0
@@ -5908,7 +5920,7 @@ class HeadlessBattle:
         return True
 
     def wait_actor_turn(self, a: ActorState):
-        """Execute BB + Reforged `entityWaitTurn` (FIFO end of CurrentEntities; 0.75x Initiative applies on NEXT round; resets Decisive/Tempo)."""
+        """Execute BB + Reforged `entityWaitTurn` (FIFO end of CurrentEntities; 0.75x Initiative applies on NEXT round; resets Decisive/Tempo; triggers `perk.rf_second_wind` AP recovery)."""
         if a.wait_spent:
             a.is_turn_done = True
             return
@@ -5921,6 +5933,11 @@ class HeadlessBattle:
         a.ghostlike_ready = False
         a.hit_enemies_reach.clear()
         a.exploit_opponents.clear()
+        # Reforged `perk_rf_second_wind.nut`: recover AP up to `min(4, max_ap)` on Wait!
+        if "perk.rf_second_wind" in a.perks:
+            target_ap = min(4, a.dynamic_ap_max())
+            if a.ap < target_ap:
+                a.ap = target_ap
         if a.side == 0:
             self.stats["p_waits"] += 1
         else:
@@ -6059,24 +6076,44 @@ class HeadlessBattle:
                 slot_start_ap = actor.ap
                 slot_start_mv = actor.tiles_moved_this_turn
                 safety = 0
+                did_wait_slot = False
                 if flip_persp:
                     self._flip_mirror_perspective(enemy_policy)
                 try:
-                    while actor.alive and not actor.is_turn_done and actor.ap >= 2 and safety < 12:
+                    while actor.alive and not actor.is_turn_done and actor.can_continue_turn() and safety < 12:
                         safety += 1
                         ended, _ = self.is_battle_over()
                         if ended:
+                            break
+                        if actor.ap < 2 and actor.can_second_wind_wait():
+                            if self.trace_actions and self.round <= 4 and not flip_persp:
+                                self.record_trace(actor, "wait", "wait", actor.tile)
+                            self.wait_actor_turn(actor)
+                            did_wait_slot = True
                             break
                         did_wait_or_act = policy.step_turn(self, actor)
                         if did_wait_or_act == "WAIT":
                             if self.trace_actions and self.round <= 4 and not flip_persp:
                                 self.record_trace(actor, "wait", "wait", actor.tile)
                             self.wait_actor_turn(actor)
+                            did_wait_slot = True
                             break
                         elif did_wait_or_act == "HOLD_END":
-                            actor.is_turn_done = True
+                            if actor.can_second_wind_wait():
+                                if self.trace_actions and self.round <= 4 and not flip_persp:
+                                    self.record_trace(actor, "wait", "wait", actor.tile)
+                                self.wait_actor_turn(actor)
+                                did_wait_slot = True
+                            else:
+                                actor.is_turn_done = True
                             break
                         elif did_wait_or_act == "END" or not did_wait_or_act:
+                            if actor.can_second_wind_wait():
+                                if self.trace_actions and self.round <= 4 and not flip_persp:
+                                    self.record_trace(actor, "wait", "wait", actor.tile)
+                                self.wait_actor_turn(actor)
+                                did_wait_slot = True
+                                break
                             if is_autopilot_unit or flip_persp:
                                 pub_w = self.get_public_hostile_info()
                                 can_meaningful_wait = any(
@@ -6096,12 +6133,18 @@ class HeadlessBattle:
                                 if self.trace_actions and self.round <= 4 and not flip_persp:
                                     self.record_trace(actor, "wait", "wait", actor.tile)
                                 self.wait_actor_turn(actor)
+                                did_wait_slot = True
                             else:
                                 actor.is_turn_done = True
                             break
                 finally:
                     if flip_persp:
                         self._flip_mirror_perspective(player_policy)
+
+                if not did_wait_slot and actor.alive and not actor.is_turn_done:
+                    ended_chk, _ = self.is_battle_over()
+                    if not ended_chk:
+                        actor.is_turn_done = True
 
                 if actor.alive and actor.is_turn_done:
                     self.on_actor_turn_end(actor)

@@ -571,6 +571,12 @@ foreach (_k, _v in {
                 }
                 if (foundMe)
                 {
+                    // Reforged perk.rf_second_wind: Waiting recovers AP up to min(4, apMax) even as last entity in queue.
+                    try {
+                        if (!_actor.isWaitActionSpent() && _actor.getSkills().hasSkill("perk.rf_second_wind")
+                            && _actor.getActionPoints() < ::Math.min(4, _actor.getActionPointsMax()))
+                            return true;
+                    } catch (eSW) {}
                     if (::Time.getRound() <= 2)
                     {
                         local pubW = this.updateAndGetPublicHostiles(_actor, null);

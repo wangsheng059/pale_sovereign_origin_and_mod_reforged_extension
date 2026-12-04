@@ -435,6 +435,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     if !prof.is_ranged && (atk.possessed_turns > 0 || (atk.effects & EFF_POSSESSED) != 0) { mult *= 1.25; }
     if !prof.is_ranged && (atk.curse_turns > 0 || (atk.effects & EFF_CURSED) != 0) { mult *= 0.80; }
     if atk.kf_turns > 0 { mult *= 1.25; }
+    if (atk.perks & PERK_DECISIVE) != 0 && atk.decisive_stacks >= 3 { mult *= 1.15; }
     if (atk.effects & EFF_DISTRACTED) != 0 || atk.distracted_turns > 0 { mult *= 0.65; }
     if (atk.perks & PERK_COUP_DE_GRACE) != 0 && (tgt.is_stunned() || tgt.is_rooted()) { mult *= 1.20; }
     let d = b.map.tile_dist(atk.tile, tgt.tile);
@@ -470,7 +471,7 @@ pub fn check_morale(b: &mut FlatBattleState, uid: usize, mod_val: i32) {
     if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE || a.morale <= MORALE_FLEEING {
         return;
     }
-    let brav = (a.brav as i32 + mod_val).clamp(5, 95);
+    let brav = (a.effective_bravery().round() as i32 + mod_val).clamp(5, 95);
     let roll = b.rng.randint(1, 100);
     if roll > brav {
         b.actors[uid].morale = (b.actors[uid].morale - 1).max(MORALE_FLEEING);
@@ -515,7 +516,7 @@ pub fn on_actor_killed(b: &mut FlatBattleState, killer_uid: Option<usize>, victi
                 k.kf_turns = 2;
             }
             if !k.is_undead() && k.morale < MORALE_CONFIDENT {
-                if b.rng.randint(1, 100) <= (k.brav as i32).clamp(15, 95) {
+                if b.rng.randint(1, 100) <= (k.effective_bravery().round() as i32).clamp(15, 95) {
                     k.morale = (k.morale + 1).min(MORALE_CONFIDENT);
                 }
             }
@@ -542,13 +543,14 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if b.actors[atk_uid].ap < prof.ap_cost {
         return false;
     }
-    if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + prof.fat_cost > b.actors[atk_uid].fat_max {
+    let eff_fat = b.actors[atk_uid].active_skill_fat_cost(prof.fat_cost);
+    if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
         return false;
     }
 
     b.actors[atk_uid].ap -= prof.ap_cost;
     if b.actors[atk_uid].uses_fatigue() {
-        b.actors[atk_uid].fat = (b.actors[atk_uid].fat + prof.fat_cost).min(b.actors[atk_uid].fat_max);
+        b.actors[atk_uid].fat = (b.actors[atk_uid].fat + eff_fat).min(b.actors[atk_uid].fat_max);
     }
     b.actors[atk_uid].used_skill = 1;
 
@@ -704,6 +706,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         mult *= 0.80;
     }
     if b.actors[atk_uid].kf_turns > 0 { mult *= 1.25; }
+    if (b.actors[atk_uid].perks & PERK_DECISIVE) != 0 && b.actors[atk_uid].decisive_stacks >= 3 { mult *= 1.15; }
     if (b.actors[atk_uid].effects & EFF_DISTRACTED) != 0 || b.actors[atk_uid].distracted_turns > 0 { mult *= 0.65; }
     if (b.actors[atk_uid].effects & EFF_DAZED) != 0 || b.actors[atk_uid].daze_turns > 0 { mult *= 0.75; }
     if (b.actors[atk_uid].perks & PERK_COUP_DE_GRACE) != 0 && (b.actors[actual_tgt].is_stunned() || b.actors[actual_tgt].is_rooted()) {
@@ -1051,6 +1054,9 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if !a.alive() || a.is_turn_done == 0 {
         return;
     }
+    if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
+        a.decisive_stacks = (a.decisive_stacks + 1).min(3);
+    }
     a.effects &= !EFF_TAKE_AIM;
     a.overwhelm_stacks = 0;
     if a.distracted_turns > 0 {
@@ -1074,6 +1080,14 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     }
     b.actors[uid].wait_spent = 1;
     b.actors[uid].waited_last_round = 1;
+    b.actors[uid].decisive_stacks = 0;
+    // Reforged `perk_rf_second_wind.nut`: Waiting recovers AP up to `min(4, max_ap)`.
+    if (b.actors[uid].perks & PERK_SECOND_WIND) != 0 {
+        let target_ap = 4i16.min(b.actors[uid].dynamic_ap_max());
+        if b.actors[uid].ap < target_ap {
+            b.actors[uid].ap = target_ap;
+        }
+    }
     b.push_tq(uid as u16);
 }
 

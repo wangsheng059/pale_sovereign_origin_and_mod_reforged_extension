@@ -594,11 +594,8 @@ class Gen76RankerInference:
                         dll_path = str(cand_dll)
                 except Exception:
                     pass
-                # Optimal heterogeneous EP split:
-                # - Lite Policy (<=20MB, B=1 dynamic-N) runs fastest on CPU EP (~2.1 ms < 2.5 ms, zero PCIe jitter!)
-                # - Deep Policy (>20MB, 10M+ params) & Wave-Batched Value (B=24..36) run on CUDA EP (auto-fallback CPU!)
-                pol_use_cuda = (self.policy_onnx.stat().st_size > 20 * 1024 * 1024)
-                pol_msg = rs.ort_load_models(str(self.policy_onnx), None, dll_path, pol_use_cuda)
+                # Gen 79 4090 Full-GPU FP16 Single-Track: route BOTH Policy & Value to TensorRT EP FP16 (fallback CUDA EP)!
+                pol_msg = rs.ort_load_models(str(self.policy_onnx), None, dll_path, True)
                 val_msg = ""
                 if self.value_onnx is not None and self.value_onnx.exists():
                     val_msg = rs.ort_load_models(None, str(self.value_onnx), dll_path, True)

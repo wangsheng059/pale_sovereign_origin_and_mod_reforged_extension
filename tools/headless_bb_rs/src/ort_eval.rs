@@ -1,25 +1,128 @@
-//! Dynamic-loaded ONNX Runtime (`ort`) inference engine for Gen 78 v3 Policy Prior & Value Leaf Cutoff.
-//! Uses `load-dynamic` so the binary compiles cleanly without static ORT libs and loads `onnxruntime.dll`
-//! at runtime (CUDA EP with automatic CPU EP fallback for standalone `plan_b_server.exe` portability).
+//! Gen 79 RTX 4090 Full-GPU FP16 Single-Track ONNX Runtime (`ort`) Batch Inference Engine.
+//!
+//! Design:
+//!   - Auto-discovers Windows NVIDIA CUDA 13 (`nvidia/cu13/bin/x86_64`), TensorRT 10 (`tensorrt_libs`),
+//!     and cuDNN 9 (`torch/lib`) DLL directories before `ort::init_from`.
+//!   - Primary backend: **TensorRT EP FP16** (`trt_fp16_enable=true`, `trt_layer_norm_fp32_fallback=true`,
+//!     disk engine + timing cache) with dedicated fixed token-bucket engines `N in {32, 64}` and
+//!     optimization profiles covering `B in {1, 16, 64, 128}`.
+//!   - Pre-allocated reusable `CUDA_PINNED` host tensors + `IoBinding` per `(N in {32, 64}, B in {16, 64, 128})`
+//!     so inference performs ZERO per-call `cudaHostAlloc`/`cudaFreeHost` overhead!
+//!   - Automatic fallback when TensorRT DLLs are unavailable: **CUDA EP** (`TF32` + pre-allocated `CUDA_PINNED` IO Binding).
+//!   - Supports Policy single/batch, antisymmetric Value batch, and Phase 3 True Afterstate batch
+//!     (`eval_afterstate_batch`, `B = 1 + K` or wave-batched `B = 16..128`).
 
 use ort::environment::Environment;
 use ort::ep;
+use ort::memory::{AllocationDevice, Allocator, AllocatorType, MemoryInfo, MemoryType};
 use ort::session::builder::GraphOptimizationLevel;
-use ort::session::Session;
-use ort::value::TensorRef;
-use std::path::PathBuf;
+use ort::session::{IoBinding, Session};
+use ort::value::{Tensor, TensorRef};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+
+pub const BUCKET_N_SMALL: usize = 32;
+pub const BUCKET_N_LARGE: usize = 64;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum ModelKind {
+    Policy,
+    Value,
+    Afterstate,
+}
+
+struct PinnedBoardSlot {
+    t_ent: Tensor<f32>,
+    t_pair: Tensor<f32>,
+    t_glob: Tensor<f32>,
+    io: IoBinding,
+    out_names: Vec<String>,
+}
+
+struct PinnedPolicySlot {
+    t_ent: Tensor<f32>,
+    t_pair: Tensor<f32>,
+    t_cand: Tensor<f32>,
+    t_glob: Tensor<f32>,
+    io: IoBinding,
+    out_names: Vec<String>,
+}
+
+struct BucketedModel {
+    sess_n32: Session,
+    sess_n64: Session,
+    ep_name: String,
+    uses_cuda_pinned: bool,
+    board_slots: HashMap<(usize, usize), PinnedBoardSlot>,
+    policy_slots: HashMap<(usize, usize, usize), PinnedPolicySlot>,
+}
 
 struct OrtState {
     env: Environment,
     dll_path: String,
-    policy_sess: Mutex<Option<Session>>,
-    value_sess: Mutex<Option<Session>>,
-    policy_ep: Mutex<String>,
-    value_ep: Mutex<String>,
+    cache_dir: PathBuf,
+    policy: Mutex<Option<BucketedModel>>,
+    value: Mutex<Option<BucketedModel>>,
+    afterstate: Mutex<Option<BucketedModel>>,
 }
 
 static ORT_STATE: OnceLock<OrtState> = OnceLock::new();
+
+/// Ensure Windows can locate CUDA 13, cuDNN 9, and TensorRT 10 runtime DLLs before loading ORT providers.
+fn prepend_gpu_dll_dirs_to_path() {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(extra) = std::env::var("ORT_DLL_DIRS") {
+        for part in std::env::split_paths(&extra) {
+            if part.is_dir() && !dirs.contains(&part) {
+                dirs.push(part);
+            }
+        }
+    }
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        for pyver in ["Python312", "Python311", "Python313", "Python310"] {
+            let sp = PathBuf::from(&appdata).join("Python").join(pyver).join("site-packages");
+            for rel in [
+                "nvidia\\cu13\\bin\\x86_64",
+                "nvidia\\cu13\\bin",
+                "tensorrt_libs",
+                "torch\\lib",
+            ] {
+                let cand = sp.join(rel);
+                if cand.is_dir() && !dirs.contains(&cand) {
+                    dirs.push(cand);
+                }
+            }
+        }
+    }
+    if dirs.is_empty() {
+        return;
+    }
+    let cur = std::env::var_os("PATH").unwrap_or_default();
+    let mut merged: Vec<PathBuf> = dirs;
+    for p in std::env::split_paths(&cur) {
+        if !merged.contains(&p) {
+            merged.push(p);
+        }
+    }
+    if let Ok(joined) = std::env::join_paths(merged) {
+        // SAFETY: Called once during single-threaded ORT initialization prior to spawning provider threads.
+        unsafe {
+            std::env::set_var("PATH", joined);
+        }
+    }
+}
+
+fn has_tensorrt_dll_on_path() -> bool {
+    if let Ok(path_os) = std::env::var("PATH") {
+        for p in std::env::split_paths(&path_os) {
+            if p.join("nvinfer_10.dll").exists() && p.join("nvonnxparser_10.dll").exists() {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 fn auto_discover_ort_dll(explicit_path: Option<&str>) -> Result<PathBuf, String> {
     if let Some(p) = explicit_path {
@@ -35,7 +138,6 @@ fn auto_discover_ort_dll(explicit_path: Option<&str>) -> Result<PathBuf, String>
             return Ok(pb);
         }
     }
-    // Check beside current exe (future standalone plan_b_server.exe)
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let cand = dir.join("onnxruntime.dll");
@@ -44,7 +146,6 @@ fn auto_discover_ort_dll(explicit_path: Option<&str>) -> Result<PathBuf, String>
             }
         }
     }
-    // Common Python site-packages locations on Windows
     if let Ok(appdata) = std::env::var("APPDATA") {
         for pyver in ["Python312", "Python311", "Python313", "Python310"] {
             let cand = PathBuf::from(&appdata)
@@ -66,36 +167,122 @@ fn auto_discover_ort_dll(explicit_path: Option<&str>) -> Result<PathBuf, String>
     Err("could not locate onnxruntime.dll; pass dll_path or set ORT_DYLIB_PATH".to_string())
 }
 
-fn ensure_env(dll_path: Option<&str>) -> Result<&'static OrtState, String> {
+fn ensure_env(dll_path: Option<&str>, model_hint_path: Option<&str>) -> Result<&'static OrtState, String> {
     if let Some(st) = ORT_STATE.get() {
         return Ok(st);
     }
+    prepend_gpu_dll_dirs_to_path();
     let dll = auto_discover_ort_dll(dll_path)?;
     let dll_str = dll.to_string_lossy().to_string();
     let builder = ort::init_from(&dll).map_err(|e| format!("ort::init_from failed: {e}"))?;
     let env = builder
-        .with_name("headless_bb_gen78")
+        .with_name("headless_bb_gen79_4090")
         .build()
         .map_err(|e| format!("ort env build failed: {e}"))?;
+
+    let cache_dir = if let Ok(cd) = std::env::var("ORT_TRT_CACHE_DIR") {
+        PathBuf::from(cd)
+    } else if let Some(mp) = model_hint_path {
+        Path::new(mp)
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(".trt_cache")
+    } else {
+        std::env::temp_dir().join("headless_bb_gen79_trt_cache")
+    };
+    let _ = std::fs::create_dir_all(&cache_dir);
+
     let _ = ORT_STATE.set(OrtState {
         env,
         dll_path: dll_str,
-        policy_sess: Mutex::new(None),
-        value_sess: Mutex::new(None),
-        policy_ep: Mutex::new("none".to_string()),
-        value_ep: Mutex::new("none".to_string()),
+        cache_dir,
+        policy: Mutex::new(None),
+        value: Mutex::new(None),
+        afterstate: Mutex::new(None),
     });
     ORT_STATE.get().ok_or_else(|| "ORT_STATE init race".to_string())
 }
 
-fn build_session_cuda(env: &Environment, model_path: &str) -> ort::Result<Session> {
+fn make_trt_shapes(kind: ModelKind, n_bucket: usize, b: usize, k_cand: usize) -> String {
+    let fe = crate::search::F_ENT;
+    let fp = crate::search::F_PAIR;
+    let fc = crate::search::F_CAND;
+    let fg = crate::search::F_GLOBAL;
+    match kind {
+        ModelKind::Policy => format!(
+            "ent:{b}x{n_bucket}x{fe},pair:{b}x{n_bucket}x{n_bucket}x{fp},cand:{b}x{k_cand}x{fc},glob:{b}x{fg}"
+        ),
+        ModelKind::Value | ModelKind::Afterstate => format!(
+            "ent:{b}x{n_bucket}x{fe},pair:{b}x{n_bucket}x{n_bucket}x{fp},glob:{b}x{fg}"
+        ),
+    }
+}
+
+fn cache_prefix_for(model_path: &str, n_bucket: usize) -> String {
+    let p = Path::new(model_path);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
+    let fsize = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    format!("g79_{stem}_{fsize}_n{n_bucket}_")
+}
+
+fn build_session_trt_fp16(
+    env: &Environment,
+    model_path: &str,
+    cache_dir: &Path,
+    kind: ModelKind,
+    n_bucket: usize,
+) -> ort::Result<Session> {
+    let min_s = make_trt_shapes(kind, n_bucket, 1, 1);
+    let opt_k = crate::search::MAX_NN_CANDS.max(6);
+    let max_k = opt_k.max(16);
+    let opt_s = make_trt_shapes(kind, n_bucket, 64, opt_k);
+    let max_s = make_trt_shapes(kind, n_bucket, 128, max_k);
+    let prefix = cache_prefix_for(model_path, n_bucket);
+    let cache_str = cache_dir.to_string_lossy().to_string();
+
+    let trt = ep::TensorRT::default()
+        .with_device_id(0)
+        .with_fp16(true)
+        .with_layer_norm_fp32_fallback(true)
+        .with_max_workspace_size(2 * 1024 * 1024 * 1024)
+        .with_engine_cache(true)
+        .with_engine_cache_path(&cache_str)
+        .with_engine_cache_prefix(&prefix)
+        .with_timing_cache(true)
+        .with_timing_cache_path(&cache_str)
+        .with_profile_min_shapes(&min_s)
+        .with_profile_opt_shapes(&opt_s)
+        .with_profile_max_shapes(&max_s)
+        .build()
+        .error_on_failure();
+
+    let cuda = ep::CUDA::default()
+        .with_device_id(0)
+        .with_tf32(true)
+        .with_conv_algorithm_search(ep::cuda::ConvAlgorithmSearch::Heuristic)
+        .build();
+
     let b = Session::builder(env)?;
     let b = b.with_optimization_level(GraphOptimizationLevel::Level3)?;
-    let b = b.with_memory_pattern(false)?;
     let b = b.with_intra_threads(1)?;
-    let mut b = b.with_execution_providers([ep::CUDA::default().with_device_id(0).build()])?;
-    let sess = b.commit_from_file(model_path)?;
-    Ok(sess)
+    let mut b = b.with_execution_providers([trt, cuda])?;
+    b.commit_from_file(model_path)
+}
+
+fn build_session_cuda(env: &Environment, model_path: &str) -> ort::Result<Session> {
+    let cuda = ep::CUDA::default()
+        .with_device_id(0)
+        .with_tf32(true)
+        .with_conv_algorithm_search(ep::cuda::ConvAlgorithmSearch::Heuristic)
+        .build()
+        .error_on_failure();
+
+    let b = Session::builder(env)?;
+    let b = b.with_optimization_level(GraphOptimizationLevel::Level3)?;
+    let b = b.with_memory_pattern(true)?;
+    let b = b.with_intra_threads(1)?;
+    let mut b = b.with_execution_providers([cuda])?;
+    b.commit_from_file(model_path)
 }
 
 fn build_session_cpu(env: &Environment, model_path: &str, intra_threads: usize) -> ort::Result<Session> {
@@ -103,79 +290,411 @@ fn build_session_cpu(env: &Environment, model_path: &str, intra_threads: usize) 
     let b = b.with_optimization_level(GraphOptimizationLevel::Level3)?;
     let b = b.with_memory_pattern(false)?;
     let mut b = b.with_intra_threads(intra_threads.max(1))?;
-    let sess = b.commit_from_file(model_path)?;
-    Ok(sess)
+    b.commit_from_file(model_path)
 }
 
-fn build_session(env: &Environment, model_path: &str, use_cuda: bool, intra_threads: usize) -> Result<(Session, String), String> {
-    if use_cuda {
-        if let Ok(sess) = build_session_cuda(env, model_path) {
-            return Ok((sess, "CUDAExecutionProvider".to_string()));
+fn build_bucketed_model(
+    env: &Environment,
+    model_path: &str,
+    cache_dir: &Path,
+    kind: ModelKind,
+    use_gpu: bool,
+    prefer_trt: bool,
+) -> Result<BucketedModel, String> {
+    if use_gpu && prefer_trt && has_tensorrt_dll_on_path() {
+        if let (Ok(s32), Ok(s64)) = (
+            build_session_trt_fp16(env, model_path, cache_dir, kind, BUCKET_N_SMALL),
+            build_session_trt_fp16(env, model_path, cache_dir, kind, BUCKET_N_LARGE),
+        ) {
+            return Ok(BucketedModel {
+                sess_n32: s32,
+                sess_n64: s64,
+                ep_name: "TensorrtExecutionProvider(FP16)".to_string(),
+                uses_cuda_pinned: true,
+                board_slots: HashMap::new(),
+                policy_slots: HashMap::new(),
+            });
         }
     }
-    let cpu_sess = build_session_cpu(env, model_path, intra_threads)
+    if use_gpu {
+        if let (Ok(s32), Ok(s64)) = (
+            build_session_cuda(env, model_path),
+            build_session_cuda(env, model_path),
+        ) {
+            return Ok(BucketedModel {
+                sess_n32: s32,
+                sess_n64: s64,
+                ep_name: "CUDAExecutionProvider(IOBind)".to_string(),
+                uses_cuda_pinned: true,
+                board_slots: HashMap::new(),
+                policy_slots: HashMap::new(),
+            });
+        }
+    }
+    let s32 = build_session_cpu(env, model_path, 4)
         .map_err(|e| format!("CPU session load failed for {model_path}: {e}"))?;
-    Ok((cpu_sess, "CPUExecutionProvider".to_string()))
+    let s64 = build_session_cpu(env, model_path, 4)
+        .map_err(|e| format!("CPU session load failed for {model_path}: {e}"))?;
+    Ok(BucketedModel {
+        sess_n32: s32,
+        sess_n64: s64,
+        ep_name: "CPUExecutionProvider".to_string(),
+        uses_cuda_pinned: false,
+        board_slots: HashMap::new(),
+        policy_slots: HashMap::new(),
+    })
 }
 
-/// Initialize ORT runtime and load optional policy & value ONNX models (supports dynamic token axis `N`).
+#[inline]
+pub fn select_n_bucket(n_ent: usize) -> usize {
+    if n_ent <= BUCKET_N_SMALL {
+        BUCKET_N_SMALL
+    } else {
+        BUCKET_N_LARGE
+    }
+}
+
+#[inline]
+pub fn select_b_bucket(batch_size: usize) -> usize {
+    if batch_size <= 16 {
+        16
+    } else if batch_size <= 64 {
+        64
+    } else {
+        128
+    }
+}
+
+/// Copy `[batch_size, n_in, F_ENT]` and `[batch_size, n_in, n_in, F_PAIR]` directly into a pre-allocated
+/// destination bucket buffer `[b_bucket, n_bucket, ...]` (zeroing any padded slots cleanly!).
+fn fill_bucket_buffers(
+    dst_ent: &mut [f32],
+    dst_pair: &mut [f32],
+    dst_glob: &mut [f32],
+    ent: &[f32],
+    pair: &[f32],
+    glob: &[f32],
+    batch_size: usize,
+    b_bucket: usize,
+    n_in: usize,
+    n_bucket: usize,
+) {
+    let fe = crate::search::F_ENT;
+    let fp = crate::search::F_PAIR;
+    let fg = crate::search::F_GLOBAL;
+    let copy_n = n_in.min(n_bucket);
+    let copy_b = batch_size.min(b_bucket);
+
+    if copy_n == n_bucket && copy_b == b_bucket {
+        dst_ent.copy_from_slice(&ent[..b_bucket * n_bucket * fe]);
+        dst_pair.copy_from_slice(&pair[..b_bucket * n_bucket * n_bucket * fp]);
+        dst_glob.copy_from_slice(&glob[..b_bucket * fg]);
+        return;
+    }
+
+    // Only zero padded tail slices (never double-write active 8-16 MB buffers!)
+    let ent_stride = n_bucket * fe;
+    let pair_stride = n_bucket * n_bucket * fp;
+    if copy_n == n_bucket {
+        dst_ent[..copy_b * ent_stride].copy_from_slice(&ent[..copy_b * ent_stride]);
+        dst_ent[copy_b * ent_stride..].fill(0.0);
+        dst_pair[..copy_b * pair_stride].copy_from_slice(&pair[..copy_b * pair_stride]);
+        dst_pair[copy_b * pair_stride..].fill(0.0);
+        dst_glob[..copy_b * fg].copy_from_slice(&glob[..copy_b * fg]);
+        dst_glob[copy_b * fg..].fill(0.0);
+        return;
+    }
+
+    for bi in 0..copy_b {
+        let e_src = bi * n_in * fe;
+        let e_dst = bi * ent_stride;
+        dst_ent[e_dst..e_dst + copy_n * fe].copy_from_slice(&ent[e_src..e_src + copy_n * fe]);
+        dst_ent[e_dst + copy_n * fe..e_dst + ent_stride].fill(0.0);
+
+        let p_src_b = bi * n_in * n_in * fp;
+        let p_dst_b = bi * pair_stride;
+        for row in 0..copy_n {
+            let sr = p_src_b + row * n_in * fp;
+            let dr = p_dst_b + row * n_bucket * fp;
+            dst_pair[dr..dr + copy_n * fp].copy_from_slice(&pair[sr..sr + copy_n * fp]);
+            dst_pair[dr + copy_n * fp..dr + n_bucket * fp].fill(0.0);
+        }
+        dst_pair[p_dst_b + copy_n * n_bucket * fp..p_dst_b + pair_stride].fill(0.0);
+
+        let g_src = bi * fg;
+        let g_dst = bi * fg;
+        dst_glob[g_dst..g_dst + fg].copy_from_slice(&glob[g_src..g_src + fg]);
+    }
+    if copy_b < b_bucket {
+        dst_ent[copy_b * ent_stride..].fill(0.0);
+        dst_pair[copy_b * pair_stride..].fill(0.0);
+        dst_glob[copy_b * fg..].fill(0.0);
+    }
+}
+
+fn create_pinned_board_slot(sess: &Session, n_bucket: usize, b_bucket: usize) -> Option<PinnedBoardSlot> {
+    let fe = crate::search::F_ENT;
+    let fp = crate::search::F_PAIR;
+    let fg = crate::search::F_GLOBAL;
+    let pinned_in = MemoryInfo::new(
+        AllocationDevice::CUDA_PINNED,
+        0,
+        AllocatorType::Device,
+        MemoryType::CPUInput,
+    ).ok()?;
+    let alloc = Allocator::new(sess, pinned_in).ok()?;
+    let t_ent = Tensor::<f32>::new(&alloc, [b_bucket, n_bucket, fe]).ok()?;
+    let t_pair = Tensor::<f32>::new(&alloc, [b_bucket, n_bucket, n_bucket, fp]).ok()?;
+    let t_glob = Tensor::<f32>::new(&alloc, [b_bucket, fg]).ok()?;
+    let mut io = sess.create_binding().ok()?;
+    io.bind_input("ent", &t_ent).ok()?;
+    io.bind_input("pair", &t_pair).ok()?;
+    io.bind_input("glob", &t_glob).ok()?;
+    let out_names: Vec<String> = sess.outputs().iter().map(|o| o.name().to_string()).collect();
+    let cpu_mem = MemoryInfo::new(
+        AllocationDevice::CPU,
+        0,
+        AllocatorType::Device,
+        MemoryType::CPUOutput,
+    ).ok()?;
+    for nm in &out_names {
+        io.bind_output_to_device(nm, &cpu_mem).ok()?;
+    }
+    Some(PinnedBoardSlot {
+        t_ent,
+        t_pair,
+        t_glob,
+        io,
+        out_names,
+    })
+}
+
+fn create_pinned_policy_slot(
+    sess: &Session,
+    n_bucket: usize,
+    b_bucket: usize,
+    n_cand: usize,
+) -> Option<PinnedPolicySlot> {
+    let fe = crate::search::F_ENT;
+    let fp = crate::search::F_PAIR;
+    let fc = crate::search::F_CAND;
+    let fg = crate::search::F_GLOBAL;
+    let pinned_in = MemoryInfo::new(
+        AllocationDevice::CUDA_PINNED,
+        0,
+        AllocatorType::Device,
+        MemoryType::CPUInput,
+    ).ok()?;
+    let alloc = Allocator::new(sess, pinned_in).ok()?;
+    let t_ent = Tensor::<f32>::new(&alloc, [b_bucket, n_bucket, fe]).ok()?;
+    let t_pair = Tensor::<f32>::new(&alloc, [b_bucket, n_bucket, n_bucket, fp]).ok()?;
+    let t_cand = Tensor::<f32>::new(&alloc, [b_bucket, n_cand, fc]).ok()?;
+    let t_glob = Tensor::<f32>::new(&alloc, [b_bucket, fg]).ok()?;
+    let mut io = sess.create_binding().ok()?;
+    io.bind_input("ent", &t_ent).ok()?;
+    io.bind_input("pair", &t_pair).ok()?;
+    io.bind_input("cand", &t_cand).ok()?;
+    io.bind_input("glob", &t_glob).ok()?;
+    let out_names: Vec<String> = sess.outputs().iter().map(|o| o.name().to_string()).collect();
+    let cpu_mem = MemoryInfo::new(
+        AllocationDevice::CPU,
+        0,
+        AllocatorType::Device,
+        MemoryType::CPUOutput,
+    ).ok()?;
+    for nm in &out_names {
+        io.bind_output_to_device(nm, &cpu_mem).ok()?;
+    }
+    Some(PinnedPolicySlot {
+        t_ent,
+        t_pair,
+        t_cand,
+        t_glob,
+        io,
+        out_names,
+    })
+}
+
+/// Run a 3-input (`ent`, `pair`, `glob`) board model using pre-allocated reusable `CUDA_PINNED` `IoBinding`
+/// for fixed buckets `B in {16, 64, 128}` (zero per-call pinned allocation!).
+fn run_board_bucketed(
+    bm: &mut BucketedModel,
+    ent: &[f32],
+    pair: &[f32],
+    glob: &[f32],
+    batch_size: usize,
+    n_in: usize,
+) -> Result<Vec<Vec<f32>>, String> {
+    let n_bucket = select_n_bucket(n_in);
+    let fe = crate::search::F_ENT;
+    let fp = crate::search::F_PAIR;
+    let fg = crate::search::F_GLOBAL;
+
+    // Fast path: reusable pre-allocated CUDA_PINNED IoBinding for B in [1..=128]!
+    if bm.uses_cuda_pinned && batch_size <= 128 {
+        let b_bucket = if batch_size == 1 { 1 } else { select_b_bucket(batch_size) };
+        let key = (n_bucket, b_bucket);
+        if !bm.board_slots.contains_key(&key) {
+            let sess_ref = if n_bucket == BUCKET_N_SMALL { &bm.sess_n32 } else { &bm.sess_n64 };
+            if let Some(slot) = create_pinned_board_slot(sess_ref, n_bucket, b_bucket) {
+                bm.board_slots.insert(key, slot);
+            }
+        }
+        if let Some(slot) = bm.board_slots.get_mut(&key) {
+            fill_bucket_buffers(
+                slot.t_ent.extract_tensor_mut().1,
+                slot.t_pair.extract_tensor_mut().1,
+                slot.t_glob.extract_tensor_mut().1,
+                ent,
+                pair,
+                glob,
+                batch_size,
+                b_bucket,
+                n_in,
+                n_bucket,
+            );
+            slot.io.bind_input("ent", &slot.t_ent).map_err(|e| format!("rebind ent err: {e}"))?;
+            slot.io.bind_input("pair", &slot.t_pair).map_err(|e| format!("rebind pair err: {e}"))?;
+            slot.io.bind_input("glob", &slot.t_glob).map_err(|e| format!("rebind glob err: {e}"))?;
+            let sess = if n_bucket == BUCKET_N_SMALL { &mut bm.sess_n32 } else { &mut bm.sess_n64 };
+            let outputs = sess
+                .run_binding(&slot.io)
+                .map_err(|e| format!("board run_binding err: {e}"))?;
+            let mut res = Vec::with_capacity(slot.out_names.len());
+            for i in 0..slot.out_names.len() {
+                let (_, sl) = outputs[i]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| format!("extract board out[{i}] err: {e}"))?;
+                let stride = sl.len() / b_bucket.max(1);
+                res.push(sl[..batch_size * stride].to_vec());
+            }
+            return Ok(res);
+        }
+    }
+
+    // Generic fallback (CPU EP or B > 128)
+    let mut ent_b = vec![0.0f32; batch_size * n_bucket * fe];
+    let mut pair_b = vec![0.0f32; batch_size * n_bucket * n_bucket * fp];
+    let mut glob_b = vec![0.0f32; batch_size * fg];
+    fill_bucket_buffers(&mut ent_b, &mut pair_b, &mut glob_b, ent, pair, glob, batch_size, batch_size, n_in, n_bucket);
+
+    let t_ent = TensorRef::from_array_view(([batch_size, n_bucket, fe], ent_b.as_slice()))
+        .map_err(|e| format!("ent tensor err: {e}"))?;
+    let t_pair = TensorRef::from_array_view(([batch_size, n_bucket, n_bucket, fp], pair_b.as_slice()))
+        .map_err(|e| format!("pair tensor err: {e}"))?;
+    let t_glob = TensorRef::from_array_view(([batch_size, fg], glob_b.as_slice()))
+        .map_err(|e| format!("glob tensor err: {e}"))?;
+    let sess = if n_bucket == BUCKET_N_SMALL { &mut bm.sess_n32 } else { &mut bm.sess_n64 };
+    let outputs = sess
+        .run(ort::inputs![
+            "ent" => t_ent,
+            "pair" => t_pair,
+            "glob" => t_glob
+        ])
+        .map_err(|e| format!("board onnx run err: {e}"))?;
+
+    let mut res = Vec::with_capacity(outputs.len());
+    for i in 0..outputs.len() {
+        let (_, sl) = outputs[i]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| format!("extract board out[{i}] err: {e}"))?;
+        res.push(sl.to_vec());
+    }
+    Ok(res)
+}
+
+/// Initialize ORT runtime and load Policy, Value, and optional True Afterstate ONNX models on 4090 GPU FP16.
+pub fn load_onnx_models_ext(
+    policy_path: Option<&str>,
+    value_path: Option<&str>,
+    afterstate_path: Option<&str>,
+    dll_path: Option<&str>,
+    use_gpu: bool,
+    prefer_trt: bool,
+) -> Result<String, String> {
+    let hint = afterstate_path.or(policy_path).or(value_path);
+    let st = ensure_env(dll_path, hint)?;
+    let mut pol_ep = "unchanged".to_string();
+    let mut val_ep = "unchanged".to_string();
+    let mut aft_ep = "unchanged".to_string();
+
+    if let Some(pp) = policy_path {
+        if !pp.is_empty() {
+            let bm = build_bucketed_model(&st.env, pp, &st.cache_dir, ModelKind::Policy, use_gpu, prefer_trt)?;
+            pol_ep = bm.ep_name.clone();
+            *st.policy.lock().map_err(|_| "policy lock poisoned")? = Some(bm);
+        }
+    }
+    if let Some(vp) = value_path {
+        if !vp.is_empty() {
+            let bm = build_bucketed_model(&st.env, vp, &st.cache_dir, ModelKind::Value, use_gpu, prefer_trt)?;
+            val_ep = bm.ep_name.clone();
+            *st.value.lock().map_err(|_| "value lock poisoned")? = Some(bm);
+        }
+    }
+    if let Some(ap) = afterstate_path {
+        if !ap.is_empty() {
+            let bm = build_bucketed_model(&st.env, ap, &st.cache_dir, ModelKind::Afterstate, use_gpu, prefer_trt)?;
+            aft_ep = bm.ep_name.clone();
+            *st.afterstate.lock().map_err(|_| "afterstate lock poisoned")? = Some(bm);
+        }
+    }
+
+    // Warm up fixed-bucket engines (N=32 & N=64, B=1 & B=64) so live turns experience zero JIT/allocation spike!
+    if has_policy_model() {
+        let k = crate::search::MAX_NN_CANDS;
+        for n in [BUCKET_N_SMALL, BUCKET_N_LARGE] {
+            for b in [1usize, 16usize, 64usize] {
+                let ent = vec![0.0f32; b * n * crate::search::F_ENT];
+                let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
+                let cand = vec![0.0f32; b * k * crate::search::F_CAND];
+                let glob = vec![0.0f32; b * crate::search::F_GLOBAL];
+                let _ = eval_policy_batch(&ent, &pair, &cand, &glob, b, n, k);
+            }
+        }
+    }
+    if has_value_model() {
+        for n in [BUCKET_N_SMALL, BUCKET_N_LARGE] {
+            for b in [1usize, 16usize, 64usize] {
+                let ent = vec![0.0f32; b * n * crate::search::F_ENT];
+                let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
+                let glob = vec![0.0f32; b * crate::search::F_GLOBAL];
+                let _ = eval_value_batch(&ent, &pair, &glob, b, n);
+            }
+        }
+    }
+    if has_afterstate_model() {
+        for n in [BUCKET_N_SMALL, BUCKET_N_LARGE] {
+            for b in [1usize, 16usize, 64usize] {
+                let ent = vec![0.0f32; b * n * crate::search::F_ENT];
+                let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
+                let glob = vec![0.0f32; b * crate::search::F_GLOBAL];
+                let _ = eval_afterstate_batch(&ent, &pair, &glob, b, n);
+            }
+        }
+    }
+
+    Ok(format!(
+        "dll={} policy_ep={} value_ep={} afterstate_ep={}",
+        st.dll_path, pol_ep, val_ep, aft_ep
+    ))
+}
+
+/// Backward-compatible loader wrapper (defaults to 4090 GPU TensorRT FP16 -> CUDA EP fallback).
 pub fn load_onnx_models(
     policy_path: Option<&str>,
     value_path: Option<&str>,
     dll_path: Option<&str>,
     use_cuda: bool,
 ) -> Result<String, String> {
-    let st = ensure_env(dll_path)?;
-    let mut pol_ep = "unchanged".to_string();
-    let mut val_ep = "unchanged".to_string();
-
-    if let Some(pp) = policy_path {
-        if !pp.is_empty() {
-            let (sess, ep_name) = build_session(&st.env, pp, use_cuda, 4)?;
-            *st.policy_sess.lock().map_err(|_| "policy_sess lock poisoned")? = Some(sess);
-            *st.policy_ep.lock().map_err(|_| "policy_ep lock poisoned")? = ep_name.clone();
-            pol_ep = ep_name;
-        }
-    }
-    if let Some(vp) = value_path {
-        if !vp.is_empty() {
-            let (sess, ep_name) = build_session(&st.env, vp, use_cuda, 4)?;
-            *st.value_sess.lock().map_err(|_| "value_sess lock poisoned")? = Some(sess);
-            *st.value_ep.lock().map_err(|_| "value_ep lock poisoned")? = ep_name.clone();
-            val_ep = ep_name;
-        }
-    }
-
-    // Warmup both loaded sessions on representative dynamic N=24 so first live turn has zero JIT spike!
-    if has_policy_model() {
-        let n = 24usize;
-        let k = crate::search::MAX_NN_CANDS;
-        let ent = vec![0.0f32; n * crate::search::F_ENT];
-        let pair = vec![0.0f32; n * n * crate::search::F_PAIR];
-        let cand = vec![0.0f32; k * crate::search::F_CAND];
-        let glob = vec![0.0f32; crate::search::F_GLOBAL];
-        let _ = eval_policy_single(&ent, &pair, &cand, &glob, n, k);
-    }
-    if has_value_model() {
-        let b = 8usize;
-        let n = 24usize;
-        let ent = vec![0.0f32; b * n * crate::search::F_ENT];
-        let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
-        let glob = vec![0.0f32; b * crate::search::F_GLOBAL];
-        let _ = eval_value_batch(&ent, &pair, &glob, b, n);
-    }
-
-    Ok(format!(
-        "dll={} policy_ep={} value_ep={}",
-        st.dll_path, pol_ep, val_ep
-    ))
+    load_onnx_models_ext(policy_path, value_path, None, dll_path, use_cuda, true)
 }
 
 #[inline]
 pub fn has_policy_model() -> bool {
     ORT_STATE
         .get()
-        .and_then(|st| st.policy_sess.lock().ok().map(|g| g.is_some()))
+        .and_then(|st| st.policy.lock().ok().map(|g| g.is_some()))
         .unwrap_or(false)
 }
 
@@ -183,37 +702,111 @@ pub fn has_policy_model() -> bool {
 pub fn has_value_model() -> bool {
     ORT_STATE
         .get()
-        .and_then(|st| st.value_sess.lock().ok().map(|g| g.is_some()))
+        .and_then(|st| st.value.lock().ok().map(|g| g.is_some()))
         .unwrap_or(false)
 }
 
-/// Evaluate Policy+Value ONNX model on a single dynamic-N public graph `[1, N, F_ENT]`, `[1, N, N, F_PAIR]`, `[1, K, F_CAND]`, `[1, F_GLOBAL]`.
-pub fn eval_policy_single(
+#[inline]
+pub fn has_afterstate_model() -> bool {
+    ORT_STATE
+        .get()
+        .and_then(|st| st.afterstate.lock().ok().map(|g| g.is_some()))
+        .unwrap_or(false)
+}
+
+/// Evaluate Policy+Value ONNX model on a batch `[B, N, F_ENT]`, `[B, N, N, F_PAIR]`, `[B, K, F_CAND]`, `[B, F_GLOBAL]`.
+/// Uses pre-allocated reusable `CUDA_PINNED` `IoBinding` for `N in {32, 64}` and `B in {1, 16, 64, 128}`!
+pub fn eval_policy_batch(
     ent: &[f32],
     pair: &[f32],
     cand: &[f32],
     glob: &[f32],
+    batch_size: usize,
     n_ent: usize,
     n_cand: usize,
-) -> Result<(Vec<f32>, f32), String> {
+) -> Result<(Vec<f32>, Vec<f32>), String> {
+    if batch_size == 0 {
+        return Ok((Vec::new(), Vec::new()));
+    }
     let st = ORT_STATE.get().ok_or_else(|| "ORT not initialized".to_string())?;
-    let mut guard = st.policy_sess.lock().map_err(|_| "policy_sess lock poisoned")?;
-    let sess = guard.as_mut().ok_or_else(|| "policy ONNX model not loaded".to_string())?;
+    let mut guard = st.policy.lock().map_err(|_| "policy lock poisoned")?;
+    let bm = guard.as_mut().ok_or_else(|| "policy ONNX model not loaded".to_string())?;
 
-    let f_ent = crate::search::F_ENT;
-    let f_pair = crate::search::F_PAIR;
-    let f_cand = crate::search::F_CAND;
-    let f_glob = crate::search::F_GLOBAL;
+    let fe = crate::search::F_ENT;
+    let fp = crate::search::F_PAIR;
+    let fc = crate::search::F_CAND;
+    let fg = crate::search::F_GLOBAL;
+    let n_bucket = select_n_bucket(n_ent);
 
-    let t_ent = TensorRef::from_array_view(([1usize, n_ent, f_ent], ent))
+    if bm.uses_cuda_pinned && batch_size <= 128 {
+        let b_bucket = if batch_size == 1 { 1 } else { select_b_bucket(batch_size) };
+        let key = (n_bucket, b_bucket, n_cand);
+        if !bm.policy_slots.contains_key(&key) {
+            let sess_ref = if n_bucket == BUCKET_N_SMALL { &bm.sess_n32 } else { &bm.sess_n64 };
+            if let Some(slot) = create_pinned_policy_slot(sess_ref, n_bucket, b_bucket, n_cand) {
+                bm.policy_slots.insert(key, slot);
+            }
+        }
+        if let Some(slot) = bm.policy_slots.get_mut(&key) {
+            fill_bucket_buffers(
+                slot.t_ent.extract_tensor_mut().1,
+                slot.t_pair.extract_tensor_mut().1,
+                slot.t_glob.extract_tensor_mut().1,
+                ent,
+                pair,
+                glob,
+                batch_size,
+                b_bucket,
+                n_ent,
+                n_bucket,
+            );
+            let cs = slot.t_cand.extract_tensor_mut().1;
+            let c_len = batch_size * n_cand * fc;
+            if batch_size == b_bucket {
+                cs.copy_from_slice(&cand[..c_len]);
+            } else {
+                cs.fill(0.0);
+                cs[..c_len].copy_from_slice(&cand[..c_len]);
+            }
+            slot.io.bind_input("ent", &slot.t_ent).map_err(|e| format!("rebind ent err: {e}"))?;
+            slot.io.bind_input("pair", &slot.t_pair).map_err(|e| format!("rebind pair err: {e}"))?;
+            slot.io.bind_input("cand", &slot.t_cand).map_err(|e| format!("rebind cand err: {e}"))?;
+            slot.io.bind_input("glob", &slot.t_glob).map_err(|e| format!("rebind glob err: {e}"))?;
+            let sess = if n_bucket == BUCKET_N_SMALL { &mut bm.sess_n32 } else { &mut bm.sess_n64 };
+            let outputs = sess
+                .run_binding(&slot.io)
+                .map_err(|e| format!("policy run_binding err: {e}"))?;
+            let (_, logits_slice) = outputs[0]
+                .try_extract_tensor::<f32>()
+                .map_err(|e| format!("extract logits err: {e}"))?;
+            let logits = logits_slice[..batch_size * n_cand].to_vec();
+            let vals = if slot.out_names.len() >= 2 {
+                outputs[1]
+                    .try_extract_tensor::<f32>()
+                    .map(|(_, s)| s[..batch_size].to_vec())
+                    .unwrap_or_else(|_| vec![0.0f32; batch_size])
+            } else {
+                vec![0.0f32; batch_size]
+            };
+            return Ok((logits, vals));
+        }
+    }
+
+    let mut ent_b = vec![0.0f32; batch_size * n_bucket * fe];
+    let mut pair_b = vec![0.0f32; batch_size * n_bucket * n_bucket * fp];
+    let mut glob_b = vec![0.0f32; batch_size * fg];
+    fill_bucket_buffers(&mut ent_b, &mut pair_b, &mut glob_b, ent, pair, glob, batch_size, batch_size, n_ent, n_bucket);
+
+    let t_ent = TensorRef::from_array_view(([batch_size, n_bucket, fe], ent_b.as_slice()))
         .map_err(|e| format!("ent tensor err: {e}"))?;
-    let t_pair = TensorRef::from_array_view(([1usize, n_ent, n_ent, f_pair], pair))
+    let t_pair = TensorRef::from_array_view(([batch_size, n_bucket, n_bucket, fp], pair_b.as_slice()))
         .map_err(|e| format!("pair tensor err: {e}"))?;
-    let t_cand = TensorRef::from_array_view(([1usize, n_cand, f_cand], cand))
+    let t_cand = TensorRef::from_array_view(([batch_size, n_cand, fc], cand))
         .map_err(|e| format!("cand tensor err: {e}"))?;
-    let t_glob = TensorRef::from_array_view(([1usize, f_glob], glob))
+    let t_glob = TensorRef::from_array_view(([batch_size, fg], glob_b.as_slice()))
         .map_err(|e| format!("glob tensor err: {e}"))?;
 
+    let sess = if n_bucket == BUCKET_N_SMALL { &mut bm.sess_n32 } else { &mut bm.sess_n64 };
     let outputs = sess
         .run(ort::inputs![
             "ent" => t_ent,
@@ -227,16 +820,28 @@ pub fn eval_policy_single(
         .try_extract_tensor::<f32>()
         .map_err(|e| format!("extract logits err: {e}"))?;
     let logits = logits_slice.to_vec();
-    let val = if outputs.len() >= 2 {
+    let vals = if outputs.len() >= 2 {
         outputs[1]
             .try_extract_tensor::<f32>()
-            .ok()
-            .and_then(|(_, s)| s.first().copied())
-            .unwrap_or(0.0)
+            .map(|(_, s)| s.to_vec())
+            .unwrap_or_else(|_| vec![0.0f32; batch_size])
     } else {
-        0.0
+        vec![0.0f32; batch_size]
     };
-    Ok((logits, val))
+    Ok((logits, vals))
+}
+
+/// Evaluate Policy+Value ONNX model on a single public graph (routed into fixed `N in {32, 64}` GPU bucket).
+pub fn eval_policy_single(
+    ent: &[f32],
+    pair: &[f32],
+    cand: &[f32],
+    glob: &[f32],
+    n_ent: usize,
+    n_cand: usize,
+) -> Result<(Vec<f32>, f32), String> {
+    let (logits, vals) = eval_policy_batch(ent, pair, cand, glob, 1, n_ent, n_cand)?;
+    Ok((logits, vals.first().copied().unwrap_or(0.0)))
 }
 
 /// Evaluate standalone antisymmetric Value-Only ONNX model on a batch `[B, N, F_ENT]`, `[B, N, N, F_PAIR]`, `[B, F_GLOBAL]`.
@@ -252,30 +857,45 @@ pub fn eval_value_batch(
         return Ok(Vec::new());
     }
     let st = ORT_STATE.get().ok_or_else(|| "ORT not initialized".to_string())?;
-    let mut guard = st.value_sess.lock().map_err(|_| "value_sess lock poisoned")?;
-    let sess = guard.as_mut().ok_or_else(|| "value ONNX model not loaded".to_string())?;
+    let mut guard = st.value.lock().map_err(|_| "value lock poisoned")?;
+    let bm = guard.as_mut().ok_or_else(|| "value ONNX model not loaded".to_string())?;
+    let mut outs = run_board_bucketed(bm, ent, pair, glob, batch_size, n_ent)?;
+    Ok(outs.swap_remove(0))
+}
 
-    let f_ent = crate::search::F_ENT;
-    let f_pair = crate::search::F_PAIR;
-    let f_glob = crate::search::F_GLOBAL;
-
-    let t_ent = TensorRef::from_array_view(([batch_size, n_ent, f_ent], ent))
-        .map_err(|e| format!("val ent tensor err: {e}"))?;
-    let t_pair = TensorRef::from_array_view(([batch_size, n_ent, n_ent, f_pair], pair))
-        .map_err(|e| format!("val pair tensor err: {e}"))?;
-    let t_glob = TensorRef::from_array_view(([batch_size, f_glob], glob))
-        .map_err(|e| format!("val glob tensor err: {e}"))?;
-
-    let outputs = sess
-        .run(ort::inputs![
-            "ent" => t_ent,
-            "pair" => t_pair,
-            "glob" => t_glob
-        ])
-        .map_err(|e| format!("value onnx run err: {e}"))?;
-
-    let (_, v_slice) = outputs[0]
-        .try_extract_tensor::<f32>()
-        .map_err(|e| format!("extract value err: {e}"))?;
-    Ok(v_slice.to_vec())
+/// Evaluate True Afterstate batch `[B, N, F_ENT]`, `[B, N, N, F_PAIR]`, `[B, F_GLOBAL]` on RTX 4090 FP16!
+/// - When the Phase 3 `afterstate` model (`gen79_afterstate_8m.onnx`) is loaded: returns `(board_emb_flat, values, aux_risk)`.
+/// - When only the Value model is loaded (Phase 0 smoke benchmark / fallback): runs the Value model and returns `(empty, values, empty)`.
+pub fn eval_afterstate_batch(
+    ent: &[f32],
+    pair: &[f32],
+    glob: &[f32],
+    batch_size: usize,
+    n_ent: usize,
+) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), String> {
+    if batch_size == 0 {
+        return Ok((Vec::new(), Vec::new(), Vec::new()));
+    }
+    let st = ORT_STATE.get().ok_or_else(|| "ORT not initialized".to_string())?;
+    let mut aft_guard = st.afterstate.lock().map_err(|_| "afterstate lock poisoned")?;
+    if let Some(bm) = aft_guard.as_mut() {
+        let mut outs = run_board_bucketed(bm, ent, pair, glob, batch_size, n_ent)?;
+        if outs.len() >= 3 {
+            let aux = outs.remove(2);
+            let val = outs.remove(1);
+            let emb = outs.remove(0);
+            return Ok((emb, val, aux));
+        } else if outs.len() == 2 {
+            let val = outs.remove(1);
+            let emb = outs.remove(0);
+            return Ok((emb, val, Vec::new()));
+        } else if outs.len() == 1 {
+            let val = outs.remove(0);
+            return Ok((Vec::new(), val, Vec::new()));
+        }
+        return Err("afterstate model produced 0 outputs".to_string());
+    }
+    drop(aft_guard);
+    let vals = eval_value_batch(ent, pair, glob, batch_size, n_ent)?;
+    Ok((Vec::new(), vals, Vec::new()))
 }

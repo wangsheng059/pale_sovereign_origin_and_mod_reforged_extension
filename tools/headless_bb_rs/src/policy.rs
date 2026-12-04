@@ -47,8 +47,11 @@ pub fn has_usable_ammo(a: &FlatActor) -> bool {
 /// Returns `0=END`, `1=ACTED_CONTINUE`, `2=WAIT`.
 pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     let a = b.actors[uid];
-    if !a.alive() || a.ap < 2 {
+    if !a.alive() {
         return 0;
+    }
+    if a.ap < 2 {
+        return if a.can_second_wind_wait() { 2 } else { 0 };
     }
     let side = a.side;
     let my_zoc = zoc_count_at(b, a.tile, side);
@@ -775,7 +778,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
 
     // 8. Attack best target currently in range!
     let pri = AttackProfile::primary_of(&a);
-    let can_use_pri = a.ap >= pri.ap_cost && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max) && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)));
+    let pri_eff_fat = a.active_skill_fat_cost(pri.fat_cost);
+    let can_use_pri = a.ap >= pri.ap_cost && (!a.uses_fatigue() || a.fat + pri_eff_fat <= a.fat_max) && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)));
     if can_use_pri {
         let mut best_ti: Option<usize> = None;
         let mut best_ev = -1e9f32;
@@ -947,24 +951,36 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     }
 
     // 12. Berserk post-kill Adrenaline follow-up (legal 1 AP!)
-    if a.berserk_spent != 0 && (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= 1 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
+    let adr_fat = a.active_skill_fat_cost(20);
+    if a.berserk_spent != 0 && (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= 1 && (!a.uses_fatigue() || a.fat + adr_fat <= a.fat_max) {
         b.actors[uid].ap -= 1;
-        if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 20).min(b.actors[uid].fat_max); }
+        if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + adr_fat).min(b.actors[uid].fat_max); }
         b.actors[uid].used_skill = 1;
         b.actors[uid].effects |= EFF_ADRENALINE;
         return 1;
+    }
+
+    // 13. Reforged `perk.rf_second_wind`: Wait to recover AP up to `min(4, max_ap)` even when last in turn order.
+    if b.actors[uid].can_second_wind_wait() {
+        return 2;
     }
 
     0
 }
 
 /// Generate up to `max_k` strictly Reforged-0.9.3-legal atomic candidates at a decision node.
-/// Covers melee/ranged/control/movement/rescue AND Pale Mentor spell forks (up to `K <= 8`, pruned to `max_k`).
+/// Covers melee/ranged/control/movement/rescue AND Pale Mentor spell forks (up to `K <= 12`, pruned to `max_k`).
 pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> Vec<CandidateAction> {
     let mut out = Vec::with_capacity(max_k.max(4));
     let a = b.actors[uid];
     out.push(CandidateAction { kind: 0, dest_tile: a.tile, target_uid: -1, prio_q: 1000 });
-    if !a.alive() || a.ap < 2 {
+    if !a.alive() {
+        return out;
+    }
+    if a.ap < 2 {
+        if a.can_second_wind_wait() && out.len() < max_k {
+            out.push(CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
+        }
         return out;
     }
     let side = a.side;
@@ -1141,9 +1157,9 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 alts.push(CandidateAction { kind: 31, dest_tile: a.tile, target_uid: best_hu, prio_q: 95 });
             }
         }
-        // Legal Wait or Recover for Mentor too!
-        if a.wait_spent == 0 && b.tq_head < b.tq_tail {
-            alts.push(CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 80 });
+        // Legal Wait or Recover for Mentor too (allow last-entity Wait when Second Wind recovers AP!)
+        if a.wait_spent == 0 && (b.tq_head < b.tq_tail || a.can_second_wind_wait()) {
+            alts.push(CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: if a.can_second_wind_wait() { 94 } else { 80 } });
         }
         if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * 0.50 {
             alts.push(CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 88 });
@@ -1394,8 +1410,10 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
         }
     }
-    // 7. Explicit Wait (Rule #5 surround-delay / counter-charge timing; NEVER when already in enemy ZoC or ranged w/ shot!)
-    if a.wait_spent == 0 && my_zoc == 0 && !a.is_ranged() && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
+    // 7. Explicit Wait (Rule #5 surround-delay / counter-charge timing; or Reforged `perk.rf_second_wind` AP recovery even as last unit or in ZoC!)
+    if a.can_second_wind_wait() {
+        alts.push(CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
+    } else if a.wait_spent == 0 && my_zoc == 0 && !a.is_ranged() && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
         alts.push(CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 76 });
     }
     // 8. Alternative high-value target attack (ONLY genuine HVT caster/elite or lethal finish — never break wounded-Unhold focus fire!)
@@ -1499,9 +1517,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         1 => if b.actors[uid].wait_spent == 0 { 2 } else { 0 },
         2 => if execute_recover(&mut b.actors[uid]) { 0 } else { 0 },
         3 => {
-            if b.actors[uid].ap >= 5 {
+            let fc = b.actors[uid].active_skill_fat_cost(25);
+            if b.actors[uid].ap >= 5 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
                 b.actors[uid].ap -= 5;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 25).min(b.actors[uid].fat_max); }
+                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_INDOMITABLE;
                 return 1;
@@ -1509,9 +1528,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         4 => {
-            if b.actors[uid].ap >= 1 {
+            let fc = b.actors[uid].active_skill_fat_cost(20);
+            if b.actors[uid].ap >= 1 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
                 b.actors[uid].ap -= 1;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 20).min(b.actors[uid].fat_max); }
+                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_ADRENALINE;
                 return 1;
@@ -1519,9 +1539,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         5 => {
-            if b.actors[uid].ap >= 4 && b.actors[uid].has_shield() {
+            let fc = b.actors[uid].active_skill_fat_cost(20);
+            if b.actors[uid].ap >= 4 && b.actors[uid].has_shield() && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
                 b.actors[uid].ap -= 4;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 20).min(b.actors[uid].fat_max); }
+                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
                 return 1;
@@ -1531,12 +1552,13 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         6 => {
             let ti = cand.target_uid as usize;
             let sw_ap = if (b.actors[uid].skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&b.actors[uid], false, false) };
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].ap >= sw_ap + 5 {
+            let fc = b.actors[uid].active_skill_fat_cost(15);
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].ap >= sw_ap + 5 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
                 if sw_ap == 0 && (b.actors[uid].skills & SK_THROW_NET) == 0 {
                     b.actors[uid].quick_hands_spent = 1;
                 }
                 b.actors[uid].ap -= sw_ap + 5;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 15).min(b.actors[uid].fat_max); }
+                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].skills &= !SK_THROW_NET;
                 b.actors[uid].flags &= !FL_BAG_NET;
@@ -1988,7 +2010,8 @@ pub fn playout_battle_with_deadline(
             }
             let rg = if b.actors[uid].side == 0 { p_regime } else { e_regime };
             let mut safety = 0;
-            while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].ap >= 2 && safety < 10 {
+            let mut did_wait = false;
+            while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].can_continue_turn() && safety < 10 {
                 safety += 1;
                 let (e2, w2) = is_battle_over(b);
                 if e2 {
@@ -1997,6 +2020,7 @@ pub fn playout_battle_with_deadline(
                 match step_actor_regime(b, uid, rg) {
                     2 => {
                         wait_actor_turn(b, uid);
+                        did_wait = true;
                         break;
                     }
                     0 => {
@@ -2005,6 +2029,9 @@ pub fn playout_battle_with_deadline(
                     }
                     _ => {}
                 }
+            }
+            if !did_wait && b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 {
+                b.actors[uid].is_turn_done = 1;
             }
             if b.actors[uid].alive() && b.actors[uid].is_turn_done != 0 {
                 on_actor_turn_end(b, uid);

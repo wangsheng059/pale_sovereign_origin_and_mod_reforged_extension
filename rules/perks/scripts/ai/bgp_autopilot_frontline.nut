@@ -176,7 +176,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local ck = cmd.Kind;
                 local sks = _entity.getSkills();
                 local matched = false;
-                if (ck == "wait" && canWait && !inZoC)
+                local canSecondWindWait = (!_entity.isWaitActionSpent() && sks.hasSkill("perk.rf_second_wind")
+                    && _entity.getActionPoints() < ::Math.min(4, _entity.getActionPointsMax()));
+                if (ck == "wait" && ((canWait && !inZoC) || canSecondWindWait))
                 {
                     this.m.IsPlanBAtomic = true;
                     this.m.Mode = "wait";

@@ -69,6 +69,7 @@ pub const PERK_STEADY_BRACE: u64 = 1 << 48;
 pub const PERK_VIGOROUS_ASSAULT: u64 = 1 << 49;
 pub const PERK_FLESH_OF_IRON: u64 = 1 << 50;
 pub const PERK_NECRO_GRANDMASTER: u64 = 1 << 51;
+pub const PERK_SECOND_WIND: u64 = 1 << 52;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -365,6 +366,7 @@ pub struct FlatActor {
     pub used_skill: u8,
     pub wait_spent: u8,
     pub waited_last_round: u8,
+    pub decisive_stacks: u8,
     pub is_turn_done: u8,
     pub berserk_spent: u8,
     pub quick_hands_spent: u8,
@@ -484,6 +486,7 @@ impl Default for FlatActor {
             used_skill: 0,
             wait_spent: 0,
             waited_last_round: 0,
+            decisive_stacks: 0,
             is_turn_done: 0,
             berserk_spent: 0,
             quick_hands_spent: 0,
@@ -621,11 +624,53 @@ impl FlatActor {
     #[inline]
     pub fn stat_initiative(&self) -> f32 {
         let mut v = (self.r1_init_base as f32) - (self.fat as f32) * if (self.perks & PERK_RELENTLESS) != 0 { 0.50 } else { 1.0 };
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { v *= 1.15; }
         if self.daze_turns > 0 { v *= 0.75; }
         if self.stagger_turns > 0 { v *= 0.50; }
         if self.is_rooted() { v *= 0.55; }
         if self.poison_turns > 0 && !self.is_undead() { v -= 30.0; }
         v
+    }
+
+    #[inline]
+    pub fn effective_bravery(&self) -> f32 {
+        let mut b = self.brav as f32;
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 {
+            b *= 1.15;
+        }
+        if self.daze_turns > 0 {
+            b *= 0.85;
+        }
+        b
+    }
+
+    /// Exact Reforged `perk.rf_decisive` (2+ stacks: 0.85x active skill Fatigue cost; Modular Vanilla ceil(round(v, 1))).
+    #[inline]
+    pub fn active_skill_fat_cost(&self, base_fat: i16) -> i16 {
+        if base_fat <= 0 {
+            return 0;
+        }
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 2 {
+            let raw = (base_fat as f32) * 0.85;
+            let rounded = (raw * 10.0).round() / 10.0;
+            rounded.ceil().max(0.0) as i16
+        } else {
+            base_fat
+        }
+    }
+
+    /// Reforged `perk.rf_second_wind`: waiting recovers AP up to `min(4, dynamic_ap_max())` even when last in queue.
+    #[inline]
+    pub fn can_second_wind_wait(&self) -> bool {
+        (self.perks & PERK_SECOND_WIND) != 0
+            && self.wait_spent == 0
+            && self.ap < 4i16.min(self.dynamic_ap_max())
+    }
+
+    /// Single-actor turn-loop continuation condition (decouples `ap >= 2` for unwaited Second Wind units).
+    #[inline]
+    pub fn can_continue_turn(&self) -> bool {
+        self.ap >= 2 || self.can_second_wind_wait()
     }
 
     #[inline]
@@ -1084,6 +1129,7 @@ fn perk_str_to_bit(s: &str) -> u64 {
         "perk.rf_vigorous_assault" => PERK_VIGOROUS_ASSAULT,
         "perk.bgp_necro_flesh_of_iron" => PERK_FLESH_OF_IRON,
         "perk.bgp_necro_grandmaster" => PERK_NECRO_GRANDMASTER,
+        "perk.rf_second_wind" => PERK_SECOND_WIND,
         _ => 0,
     }
 }
@@ -1392,6 +1438,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("hasPoise").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_POISE; a.poise_hp = 0.72; a.poise_arm = 0.72; }
             if av.get("hasVA").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_VIGOROUS_ASSAULT; }
             if av.get("hasDuel").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DUELIST; }
+            if av.get("hasDec").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DECISIVE; }
+            if av.get("hasSWind").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SECOND_WIND; }
+            a.decisive_stacks = av.get("decSt").and_then(|x| x.as_u64()).unwrap_or(0).min(3) as u8;
             if av.get("isRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_NET; }
             if av.get("isStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_STUNNED; a.stun_turns = 1; }
             if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
@@ -1576,6 +1625,12 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     a.perks |= perk_str_to_bit(pk.as_str().unwrap_or(""));
                 }
             }
+            a.decisive_stacks = a_val
+                .get("decisive")
+                .or_else(|| a_val.get("decSt"))
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0)
+                .min(3) as u8;
             if let Some(efs) = a_val.get("effects").and_then(|x| x.as_array()) {
                 for ef in efs {
                     a.effects |= eff_str_to_bit(ef.as_str().unwrap_or(""));
