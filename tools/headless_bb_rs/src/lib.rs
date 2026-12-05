@@ -765,25 +765,25 @@ fn extract_graph_features_bytes<'py>(
     ))
 }
 
-/// Gen 80 Phase 1 Audit: test ALL 10 enemy families (incl. 3 beast subtypes, Goblins, Southern+Champs)
-/// AND ALL 3 self-play modes (Camp Mirrors, Cross-Living Civil War, Pale Champ vs Scourge) with 50/50 opponent mix!
+/// Gen 81 Phase 1 Audit: test ALL 12 enemy families (incl. 3 beast subtypes, Goblins, Southern+Champs, Heavy Orcs, Multi-Champ)
+/// AND Peasant16/GladElite12 archetypes AND ALL 3 self-play modes (Camp Mirrors, Cross-Living CW, Pale CW)!
 #[pyfunction]
-#[pyo3(signature = (n_battles=400, base_seed=801001, enemy_aggro_mode=1))]
+#[pyo3(signature = (n_battles=450, base_seed=811001, enemy_aggro_mode=1))]
 fn generate_procgen_stats(n_battles: usize, base_seed: u64, enemy_aggro_mode: u8) -> PyResult<String> {
     let t0 = Instant::now();
-    // 10 PvE families (0..10) + 3 self-play buckets (10=CampMirror, 11=CrossLivingCW, 12=PaleCW)
+    // 12 PvE families (0..12) + 3 self-play buckets (12=CampMirror, 13=CrossLivingCW, 14=PaleCW)
     let res: Vec<(u8, u8, u8, i8, f32, u16)> = (0..n_battles)
         .into_par_iter()
         .map(|i| {
             let tier = (i % 3) as u8;
-            let bucket = (i / 3) % 13;
-            let (p_style, e_family) = if bucket < 10 {
-                // PvE across Living (0..4, heavy p_style=3) + Pale (4) vs all 10 enemy families!
-                const P_PVE: [u8; 6] = [0, 1, 2, 3, 3, 4];
-                (P_PVE[(i / 39) % P_PVE.len()], bucket as u8)
+            let bucket = (i / 3) % 15;
+            let (p_style, e_family) = if bucket < 12 {
+                // PvE across Living (0,1,2,3,8=Peasant16,9=GladElite12) + Pale (4) vs all 12 enemy families!
+                const P_PVE: [u8; 8] = [0, 1, 2, 3, 8, 9, 3, 4];
+                (P_PVE[(i / 45) % P_PVE.len()], bucket as u8)
             } else {
-                // Self-play buckets: 10->p_style=5 (Camp Mirror), 11->p_style=6 (Cross-Living CW), 12->p_style=7 (Pale CW)
-                ((bucket - 5) as u8, ((i / 39) % 5) as u8)
+                // Self-play buckets: 12->p_style=5 (Camp Mirror), 13->p_style=6 (Cross-Living CW), 14->p_style=7 (Pale CW)
+                ((bucket - 7) as u8, ((i / 45) % 5) as u8)
             };
             let seed = base_seed ^ ((i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
             let mut b = generate_procedural_battle(seed, tier, p_style, e_family);
@@ -799,29 +799,43 @@ fn generate_procgen_stats(n_battles: usize, base_seed: u64, enemy_aggro_mode: u8
         "0_Nomad", "1_Necro", "2_Noble", "3_OrcBarb",
         "4_Beast_PureUnhold", "5_Beast_SpiderWolf", "6_Beast_UnholdHyena",
         "7_Goblins", "8_Southern_MultiChamp", "9_Ancient",
+        "10_HeavyOrc18", "11_MultiChamp_Ghoul",
         "SP_CampMirror", "SP_CrossLivingCW", "SP_PaleChampVsScourge",
     ];
-    let mut b_wins = [0usize; 13];
-    let mut b_cnt = [0usize; 13];
-    let mut b_q = [0.0f64; 13];
+    let mut b_wins = [0usize; 15];
+    let mut b_cnt = [0usize; 15];
+    let mut b_q = [0.0f64; 15];
+    let mut ps_wins = [0usize; 10];
+    let mut ps_cnt = [0usize; 10];
     for x in &res {
-        let f = (x.2 as usize) % 13;
+        let f = (x.2 as usize) % 15;
         b_cnt[f] += 1;
         b_q[f] += x.4 as f64;
         if x.3 == 0 { b_wins[f] += 1; }
+        let ps = (x.1 as usize) % 10;
+        ps_cnt[ps] += 1;
+        if x.3 == 0 { ps_wins[ps] += 1; }
     }
     let mut fam_map = serde_json::Map::new();
-    let mut fam_wrs: Vec<f64> = Vec::with_capacity(10);
-    for f in 0..13 {
+    let mut fam_wrs: Vec<f64> = Vec::with_capacity(12);
+    for f in 0..15 {
         let wr = if b_cnt[f] > 0 { b_wins[f] as f64 / b_cnt[f] as f64 } else { 0.0 };
         let mq = if b_cnt[f] > 0 { b_q[f] / b_cnt[f] as f64 } else { 0.0 };
-        if f < 10 {
+        if f < 12 {
             fam_wrs.push((wr * 1000.0).round() / 1000.0);
         }
         fam_map.insert(
             names[f].to_string(),
             json!({ "n": b_cnt[f], "win_rate": (wr * 1000.0).round() / 1000.0, "mean_q": (mq * 10.0).round() / 10.0 }),
         );
+    }
+    let mut style_map = serde_json::Map::new();
+    let s_names = ["0_Balanced", "1_Anatomist", "2_Skirmish", "3_Heavy2H", "4_Pale", "5_CampMir", "6_CrossLivCW", "7_PaleCW", "8_Peasant16", "9_GladElite12"];
+    for ps in 0..10 {
+        if ps_cnt[ps] > 0 {
+            let wr = ps_wins[ps] as f64 / ps_cnt[ps] as f64;
+            style_map.insert(s_names[ps].to_string(), json!({ "n": ps_cnt[ps], "win_rate": (wr * 1000.0).round() / 1000.0 }));
+        }
     }
     let overall_wr = ((wins as f64) / (n_battles.max(1) as f64) * 1000.0).round() / 1000.0;
     let out = json!({
@@ -833,6 +847,7 @@ fn generate_procgen_stats(n_battles: usize, base_seed: u64, enemy_aggro_mode: u8
         "avg_rounds": (avg_r * 10.0).round() / 10.0,
         "family_win_rates": fam_wrs,
         "buckets": fam_map,
+        "player_styles": style_map,
     });
     Ok(out.to_string())
 }
@@ -937,10 +952,11 @@ fn generate_ranking_dataset_bytes<'py>(
     ))
 }
 
-/// Gen 79 Phase 3: Generate compact binary True Afterstate strong-teacher dataset on 24 cores.
+/// Gen 81 Phase 1: Generate `.zbin v2` True Afterstate strong-teacher dataset on 24 cores + batched GPU V_6R control variate.
 /// Returns `(packed_bytes, n_kept, n_scanned)`.
 #[pyfunction]
-#[pyo3(signature = (snap_jsons, n_procgen=2400, nodes_per_battle=18, n_screen=4, n_refine=12, hard_delta=8.0, quiet_keep_prob=0.12, base_seed=79001, adv_hvt_min=true, q_abs_max=0.0, eco_mode=0))]
+#[pyo3(signature = (snap_jsons, n_procgen=2400, nodes_per_battle=18, n_screen=6, n_refine=16, hard_delta=8.0, quiet_keep_prob=0.12, base_seed=81001, adv_hvt_min=true, q_abs_max=0.0, eco_mode=3, n_tight=48, v6r_blend_w=0.0, dagger_prob=0.0))]
+#[allow(clippy::too_many_arguments)]
 fn generate_afterstate_dataset_bytes<'py>(
     py: Python<'py>,
     snap_jsons: Vec<String>,
@@ -954,6 +970,9 @@ fn generate_afterstate_dataset_bytes<'py>(
     adv_hvt_min: bool,
     q_abs_max: f32,
     eco_mode: u8,
+    n_tight: usize,
+    v6r_blend_w: f32,
+    dagger_prob: f32,
 ) -> PyResult<(Bound<'py, PyBytes>, usize, usize)> {
     let parsed: Vec<FlatBattleState> = snap_jsons
         .iter()
@@ -974,6 +993,9 @@ fn generate_afterstate_dataset_bytes<'py>(
             adv_hvt_min,
             q_abs_max,
             eco_mode,
+            n_tight,
+            v6r_blend_w,
+            dagger_prob,
         );
         let n_k = recs.len();
         let bytes = pack_afterstate_records_binary(&recs);
@@ -1021,6 +1043,8 @@ fn extract_afterstate_batch_bytes<'py>(
         q_vals: vec![0.0; k],
         pi_vals: vec![1.0 / (k.max(1) as f32); k],
         aux_risk: vec![0.0; k * 2],
+        se_vals: vec![0.0; k],
+        sd_vals: vec![0.0; k],
     };
     let packed = pack_afterstate_records_binary(&[rec]);
     let cands_meta: Vec<(u8, i16, i16)> = cands.iter().map(|c| (c.kind, c.dest_tile, c.target_uid)).collect();
@@ -1479,7 +1503,7 @@ fn audit_teacher_variance_rs(py: Python<'_>, n_nodes: usize, base_seed: u64) -> 
             .par_iter()
             .enumerate()
             .map(|(ni, (st, uid, cands))| {
-                let (q, _, _) = eval_afterstate_teacher_rollouts(st, *uid, cands, REGIME_DEFAULT, 64, 34, base_seed ^ 0xDEAD_BEEF ^ (ni as u64), false, 1);
+                let (q, _, _, _) = eval_afterstate_teacher_rollouts(st, *uid, cands, REGIME_DEFAULT, 64, 34, base_seed ^ 0xDEAD_BEEF ^ (ni as u64), false, 1, 0.0, 64, None);
                 q
             })
             .collect();
@@ -1491,7 +1515,7 @@ fn audit_teacher_variance_rs(py: Python<'_>, n_nodes: usize, base_seed: u64) -> 
                 .par_iter()
                 .enumerate()
                 .map(|(ni, (st, uid, cands))| {
-                    let (q, _, se) = eval_afterstate_teacher_rollouts(st, *uid, cands, REGIME_DEFAULT, n_crn, 34, base_seed ^ 0x1111_2222 ^ ((ni as u64) * 31), false, 1);
+                    let (q, _, se, _) = eval_afterstate_teacher_rollouts(st, *uid, cands, REGIME_DEFAULT, n_crn, 34, base_seed ^ 0x1111_2222 ^ ((ni as u64) * 31), false, 1, 0.0, n_crn, None);
                     (q, se)
                 })
                 .collect();

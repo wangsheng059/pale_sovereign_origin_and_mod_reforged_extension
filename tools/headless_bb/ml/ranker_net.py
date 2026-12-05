@@ -779,11 +779,21 @@ def reconstruct_pair_from_compact(
     return pair
 
 
+ZBIN_V2_MAGIC = 0x5A423831  # "ZB81"
+
+
 def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
-    """Decode Rust `pack_afterstate_records_binary()` stream into Python/NumPy node dicts."""
+    """Decode Rust `pack_afterstate_records_binary()` stream (both legacy v1 and Gen 81 `.zbin v2` with `se`/`sd`)."""
     mv = memoryview(raw_bytes)
-    n_recs = int(np.frombuffer(mv[0:4], dtype="<u4")[0])
-    pos = 4
+    first_u32 = int(np.frombuffer(mv[0:4], dtype="<u4")[0])
+    if first_u32 == ZBIN_V2_MAGIC and len(mv) >= 12:
+        version = int(np.frombuffer(mv[4:8], dtype="<u4")[0])
+        n_recs = int(np.frombuffer(mv[8:12], dtype="<u4")[0])
+        pos = 12
+    else:
+        version = 1
+        n_recs = first_u32
+        pos = 4
     out: List[Dict[str, object]] = []
     for _ in range(n_recs):
         k = int(mv[pos])
@@ -798,6 +808,14 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
         pos += k * 4
         aux_risk = np.frombuffer(mv[pos : pos + k * 2 * 2], dtype="<f2").reshape(k, 2).copy()
         pos += k * 4
+        if version >= 2:
+            se_vals = np.frombuffer(mv[pos : pos + k * 2], dtype="<f2").astype(np.float32)
+            pos += k * 2
+            sd_vals = np.frombuffer(mv[pos : pos + k * 2], dtype="<f2").astype(np.float32)
+            pos += k * 2
+        else:
+            se_vals = np.zeros(k, dtype=np.float32)
+            sd_vals = np.zeros(k, dtype=np.float32)
         cand_feats = np.frombuffer(mv[pos : pos + k * F_CAND * 2], dtype="<f2").reshape(k, F_CAND).copy()
         pos += k * F_CAND * 2
 
@@ -822,6 +840,8 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
             "q": q_vals,
             "pi": pi_vals,
             "aux": aux_risk,
+            "se": se_vals,
+            "sd": sd_vals,
             "cand": cand_feats,
             "states": states,
         })

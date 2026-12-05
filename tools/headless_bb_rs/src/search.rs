@@ -5,7 +5,7 @@ use crate::combat::*;
 use crate::hex::{has_los, zoc_count_at};
 use crate::ort_eval;
 use crate::policy::*;
-use crate::procgen::{generate_procedural_battle, GEN80_ENEMY_SCHED};
+use crate::procgen::{generate_procedural_battle, GEN80_ENEMY_SCHED, GEN81_ENEMY_SCHED};
 use crate::state::*;
 use rayon::prelude::*;
 use std::sync::{Mutex, OnceLock};
@@ -3134,17 +3134,19 @@ pub fn compute_afterstate_rs(
     s
 }
 
-/// Single curated Phase 3 True Afterstate strong-teacher decision record.
+/// Single curated Phase 3 True Afterstate strong-teacher decision record (`.zbin v2` includes `se_vals` & `sd_vals`).
 pub struct AfterstateNodeRecord {
     pub k: u8,
     pub is_macro: u8,
-    pub eco_id: u8, // 0=Pale, 1=PureLiving, 2=Beasts/Mirror
+    pub eco_id: u8, // 0=Pale, 1=PureLiving, 2=Beasts, 3=SelfPlayMirror
     pub pre_state: CompactBoardState,
     pub post_states: Vec<CompactBoardState>,
     pub cand_feats: Vec<f32>, // k * F_CAND
     pub q_vals: Vec<f32>,     // k
     pub pi_vals: Vec<f32>,    // k (soft MCTS policy target)
     pub aux_risk: Vec<f32>,   // k * 2: [p_core_dead_next_r, p_morale_collapse_next_r]
+    pub se_vals: Vec<f32>,    // k: paired CRN standard error SE(Q_k - Q_0)
+    pub sd_vals: Vec<f32>,    // k: per-candidate rollout standard deviation SD(Q_k)
 }
 
 #[inline]
@@ -3197,7 +3199,11 @@ fn classify_eco_id(b: &FlatBattleState) -> u8 {
 }
 
 /// Evaluate `K` candidates with 1-round risk tracking, 50/50 Plan A / Aggro opponent mix,
-/// exact paired CRN standard error `SE(Q_k - Q_0)`, and optional Enemy HVT adversarial Min-node probe!
+/// exact paired CRN standard error `SE(Q_k - Q_0)`, per-arm standard deviation `SD(Q_k)`,
+/// optional Enemy HVT adversarial Min-node probe, optional batched `B=64/128` `V_6R` hybrid control variate
+/// (`(1 - w) * Q_full + w * V_6R`), and optional sample-split Sequential Racing (`n_full_all` on all `K`,
+/// extra rollouts `n_full_all..n_rollouts` on `top_subset` including arm `0`)!
+#[allow(clippy::too_many_arguments)]
 pub fn eval_afterstate_teacher_rollouts(
     state: &FlatBattleState,
     root_uid: usize,
@@ -3208,23 +3214,39 @@ pub fn eval_afterstate_teacher_rollouts(
     base_seed: u64,
     adv_hvt_min: bool,
     enemy_aggro_mode: u8,
-) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    v6r_blend_w: f32,
+    n_full_all: usize,
+    top_subset: Option<&[bool]>,
+) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
     let k = cands.len();
-    let mut q_sum = vec![0.0f64; k];
-    let mut d_sum = vec![0.0f64; k];
-    let mut d_sq = vec![0.0f64; k];
-    let mut risk_sum = vec![0.0f64; k * 2];
+    let n_roll = n_rollouts.max(1);
+    let n_all = if top_subset.is_some() { n_full_all.clamp(1, n_roll) } else { n_roll };
+    let use_v6r = v6r_blend_w > 1e-4 && ort_eval::has_afterstate_model();
+    let blend_w = v6r_blend_w.clamp(0.0, 0.9);
     let (init_core, init_brk) = count_side0_core_and_broken(state);
     let r_next = (state.round + 1).min(max_rounds);
+    let r_cut = (state.round + 6).min(max_rounds);
 
-    for ri in 0..n_rollouts {
+    // Store raw per-(ri, ci) scores so batched V_6R control variate can blend cleanly before SE/SD aggregation!
+    let mut sc_mat = vec![f64::NAN; n_roll * k];
+    let mut risk_sum = vec![0.0f64; k * 2];
+    let mut arm_cnt = vec![0usize; k];
+    let mut v6r_boards: Vec<CompactBoardState> = Vec::new();
+    let mut v6r_slots: Vec<usize> = Vec::new();
+
+    for ri in 0..n_roll {
         let sync_seed = base_seed ^ ((ri as u64 + 1).wrapping_mul(104_729));
         let e_rg = resolve_enemy_regime(enemy_aggro_mode, ri);
-        let mut sc_row = vec![0.0f64; k];
         for ci in 0..k {
+            if ri >= n_all {
+                if let Some(mask) = top_subset {
+                    if ci != 0 && !mask.get(ci).copied().unwrap_or(false) {
+                        continue;
+                    }
+                }
+            }
             // Offline Asymmetric Teacher Distillation: NN inputs & candidate list are strictly public (`pub_b`),
-            // while offline teacher evaluates true expected `Q_sym` on the real untruncated battle `state`
-            // (eliminating the R1/R2 ghost-wipeout artifact where `clone_public_belief` deleted fogged enemies!).
+            // while offline teacher evaluates true expected `Q_sym` on the real untruncated battle `state`.
             let mut b = state.fast_clone(sync_seed);
             if root_uid < b.n_actors && b.actors[root_uid].alive() {
                 sync_actor_rng(&mut b, sync_seed, root_uid);
@@ -3289,7 +3311,7 @@ pub fn eval_afterstate_teacher_rollouts(
                     steps += 1;
                 }
             }
-            // Measure next-round (`r + 1`) casualty & morale-collapse auxiliary risk BEFORE full endgame playout!
+            // Measure next-round (`r + 1`) casualty & morale-collapse auxiliary risk BEFORE endgame playout!
             if b.round < r_next {
                 let _ = playout_battle(&mut b, fallback_regime, e_rg, r_next, sync_seed);
             }
@@ -3300,38 +3322,91 @@ pub fn eval_afterstate_teacher_rollouts(
             if b_next > init_brk {
                 risk_sum[ci * 2 + 1] += 1.0;
             }
+            let slot = ri * k + ci;
+            if use_v6r && r_cut < max_rounds {
+                if b.round < r_cut && !is_battle_over(&b).0 {
+                    let _ = playout_battle(&mut b, fallback_regime, e_rg, r_cut, sync_seed);
+                }
+                if !is_battle_over(&b).0 {
+                    v6r_boards.push(extract_compact_board(&b));
+                    v6r_slots.push(slot);
+                }
+            }
             let (_, sc, _) = playout_battle(&mut b, fallback_regime, e_rg, max_rounds, sync_seed);
-            sc_row[ci] = sc as f64;
-            q_sum[ci] += sc as f64;
-        }
-        let s0 = sc_row.first().copied().unwrap_or(0.0);
-        for ci in 0..k {
-            let diff = sc_row[ci] - s0;
-            d_sum[ci] += diff;
-            d_sq[ci] += diff * diff;
+            sc_mat[slot] = sc as f64;
+            arm_cnt[ci] += 1;
         }
     }
 
-    let n = n_rollouts.max(1) as f64;
-    let q_out: Vec<f32> = q_sum.into_iter().map(|s| (s / n) as f32).collect();
-    let r_out: Vec<f32> = risk_sum.into_iter().map(|s| (s / n) as f32).collect();
-    let mut se_out = vec![0.0f32; k];
-    if n_rollouts > 1 {
-        for ci in 1..k {
-            let md = d_sum[ci] / n;
-            let var = ((d_sq[ci] - n * md * md) / (n - 1.0)).max(0.0);
-            se_out[ci] = (var / n).sqrt() as f32;
+    // Batched B=64/128 GPU 1B Value-Head hybrid control variate (`(1-w)*Q_full + w*V_6R`) on all non-terminal 6R states!
+    if use_v6r && !v6r_boards.is_empty() {
+        let n_max = v6r_boards.iter().map(|cb| cb.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+        if let Ok(v_preds) = eval_afterstate_values_1b(&v6r_boards, n_max) {
+            let wf = blend_w as f64;
+            let omw = 1.0 - wf;
+            for (vi, &slot) in v6r_slots.iter().enumerate() {
+                if vi < v_preds.len() && sc_mat[slot].is_finite() {
+                    let v_sc = value_to_bb_score(v_preds[vi]) as f64;
+                    sc_mat[slot] = omw * sc_mat[slot] + wf * v_sc;
+                }
+            }
         }
     }
-    (q_out, r_out, se_out)
+
+    let mut q_sum = vec![0.0f64; k];
+    let mut q_sq = vec![0.0f64; k];
+    let mut d_sum = vec![0.0f64; k];
+    let mut d_sq = vec![0.0f64; k];
+    let mut pair_cnt = vec![0usize; k];
+
+    for ri in 0..n_roll {
+        let s0 = sc_mat[ri * k];
+        for ci in 0..k {
+            let sv = sc_mat[ri * k + ci];
+            if !sv.is_finite() {
+                continue;
+            }
+            q_sum[ci] += sv;
+            q_sq[ci] += sv * sv;
+            if s0.is_finite() {
+                let diff = sv - s0;
+                d_sum[ci] += diff;
+                d_sq[ci] += diff * diff;
+                pair_cnt[ci] += 1;
+            }
+        }
+    }
+
+    let mut q_out = vec![0.0f32; k];
+    let mut r_out = vec![0.0f32; k * 2];
+    let mut se_out = vec![0.0f32; k];
+    let mut sd_out = vec![0.0f32; k];
+    for ci in 0..k {
+        let n = arm_cnt[ci].max(1) as f64;
+        let mq = q_sum[ci] / n;
+        q_out[ci] = mq as f32;
+        r_out[ci * 2] = (risk_sum[ci * 2] / n) as f32;
+        r_out[ci * 2 + 1] = (risk_sum[ci * 2 + 1] / n) as f32;
+        if arm_cnt[ci] > 1 {
+            let qv = ((q_sq[ci] - n * mq * mq) / (n - 1.0)).max(0.0);
+            sd_out[ci] = qv.sqrt() as f32;
+        }
+        if ci > 0 && pair_cnt[ci] > 1 {
+            let np = pair_cnt[ci] as f64;
+            let md = d_sum[ci] / np;
+            let var = ((d_sq[ci] - np * md * md) / (np - 1.0)).max(0.0);
+            se_out[ci] = (var / np).sqrt() as f32;
+        }
+    }
+    (q_out, r_out, se_out, sd_out)
 }
 
-/// Gen 80 Phase 2: 2-Stage Adaptive Low-Variance Strong-Teacher True Afterstate Dataset Generator (24-core Rayon!).
-/// - Strictly Train-only snapshots (`>= 40%` real pool) + Upgraded Gen 80 ProcGen (`eco_mode=2`: 40% Living / 35% Pale / 25% Self-Play Mirror).
-/// - Supports `n_screen == 0` STRICT UNBIASED VALIDATION MODE (`val_crn32`: ZERO pre-screening -> eliminates winner's curse!).
-/// - Supports Policy/Value Split Collection: contested nodes (`|Q_0| <= q_abs_max`) receive full Stage B (`24-32` CRN),
-///   while 22% of non-contested blowout nodes (`|Q_0| > q_abs_max`) are retained at Stage A so Value Head trains on full `[-305, +305]` `Q_sym`!
-/// - Uses 50% Plan A + 50% `REGIME_ENEMY_AGGRO` opponent mix and `max_rounds = 34` (so 19v19 mirrors reach true Win/Loss!).
+/// Gen 81 Phase 1: Independent Sample-Split 3-Stage Sequential Racing + Batched V_6R Control Variate + Lightweight DAgger!
+/// - Strictly Train-only snapshots (`>= 40%` real pool) + Gen 81 ProcGen (`eco_mode=3`: Peasant16 + GladElite12 + Heavy Orcs + Multi-Champ, exact 40/35/25 mix!).
+/// - `n_screen == 0`: STRICT UNBIASED VALIDATION MODE (`val_crn32` / `val_crn64`: ZERO pre-screening, ZERO V_6R blend, ZERO DAgger -> 100% pure 34R real terminal!).
+/// - `n_screen > 0`: Stage A (`n_screen` CPU-only) strictly routes nodes -> INDEPENDENT Stage B (`n_refine` clear / `n_tight` tight Top-3 subset + arm 0) with batched `B=64/128` `V_6R` control variate!
+/// - Writes exact `se_vals` and `sd_vals` into `.zbin v2` (`<= +48B/node`).
+#[allow(clippy::too_many_arguments)]
 pub fn generate_afterstate_records(
     train_states: &[FlatBattleState],
     n_procgen: usize,
@@ -3344,33 +3419,62 @@ pub fn generate_afterstate_records(
     adv_hvt_min: bool,
     q_abs_max: f32,
     eco_mode: u8,
+    n_tight: usize,
+    v6r_blend_w: f32,
+    dagger_prob: f32,
 ) -> (Vec<AfterstateNodeRecord>, usize) {
     let total_jobs = train_states.len() + n_procgen;
+    let can_dagger = n_screen > 0 && dagger_prob > 1e-4 && has_afterstate_scorer();
+    let eff_v6r = if n_screen == 0 { 0.0 } else { v6r_blend_w };
     let per_job: Vec<(Vec<AfterstateNodeRecord>, usize)> = (0..total_jobs)
         .into_par_iter()
         .map(|job_i| {
             let jseed = base_seed ^ ((job_i as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
+            let mut proc_eco_override: Option<u8> = None;
             let mut b = if job_i < train_states.len() {
                 train_states[job_i].fast_clone(jseed)
             } else {
                 let pi = job_i - train_states.len();
                 let tier = (pi % 3) as u8;
-                let (p_style, e_family) = if eco_mode == 2 {
-                    // Gen 80 Unified ProcGen Schedule (combined with 42% real snapshots hits exact 40% Living / 35% Pale / 25% Self-Play Mirror!):
-                    // 20-slot player schedule:
-                    //   Living PvE (9/20 = 45%): styles 0,1,2,3 (heavy p_style=3 representation: 4/9!)
-                    //   Pale PvE   (4/20 = 20%): style 4 (plus high real Track A/C Pale snapshot share -> ~35% net Pale!)
-                    //   Self-Play  (7/20 = 35%): 5=CampTemplateMirror (3), 6=CrossLivingCivilWar (2), 7=PaleCivilWar (2)
+                let (p_style, e_family) = if eco_mode == 3 {
+                    // Gen 81 Unified ProcGen Schedule (combined with 42% real snaps -> exact 40% Living / 35% Pale / 25% Self-Play Mirror!):
+                    //   Pure-Living PvE (10/20 = 50%): Heavy2H(3)x2, Peasant16(8)x2, GladElite12(9)x2, Balanced(0)x2, Anatomist(1), Skirmish(2)
+                    //   Pale PvE        (4/20 = 20%): Pale(4)x4
+                    //   Self-Play       (6/20 = 30%): CampMirror(5)x2, CrossLivingCW(6, incl. Peasant16/GladElite12)x2, PaleCW(7)x2
+                    const G81_P_SCHED: [u8; 20] = [
+                        3, 5, 8, 4, 6, 9, 4, 0, 7, 3,
+                        0, 8, 4, 6, 9, 5, 1, 4, 7, 2,
+                    ];
+                    let slot = pi / 3;
+                    let ps = G81_P_SCHED[slot % G81_P_SCHED.len()];
+                    let ef = if ps == 5 {
+                        ((slot / 5 + (pi % 3)) % 5) as u8
+                    } else {
+                        GEN81_ENEMY_SCHED[(slot * 7 + slot / 20) % GEN81_ENEMY_SCHED.len()]
+                    };
+                    proc_eco_override = Some(if matches!(ps, 5 | 6 | 7) {
+                        3
+                    } else if ps == 4 {
+                        0
+                    } else if matches!(ef % 12, 4 | 5 | 6) {
+                        2
+                    } else {
+                        1
+                    });
+                    (ps, ef)
+                } else if eco_mode == 2 {
                     const G80_P_SCHED: [u8; 20] = [
                         3, 5, 0, 4, 6, 3, 4, 1, 7, 3,
                         5, 2, 4, 6, 3, 5, 0, 4, 7, 1,
                     ];
                     let slot = pi / 3;
                     let ps = G80_P_SCHED[slot % G80_P_SCHED.len()];
+                    if matches!(ps, 5 | 6 | 7) {
+                        proc_eco_override = Some(3);
+                    }
                     let ef = if ps == 5 {
-                        ((slot / 5 + (pi % 3)) % 5) as u8 // Cycle all 5 real camp template mirrors uniformly
+                        ((slot / 5 + (pi % 3)) % 5) as u8
                     } else {
-                        // Coprime stride 7 + epoch shift ensures EVERY player style crosses EVERY enemy family uniformly!
                         GEN80_ENEMY_SCHED[(slot * 7 + slot / 20) % GEN80_ENEMY_SCHED.len()]
                     };
                     (ps, ef)
@@ -3393,14 +3497,8 @@ pub fn generate_afterstate_records(
             let mut scanned = 0usize;
             let explore_reg = (rng.next_u64() % 4) as u8;
             let traj_enemy_reg = resolve_enemy_regime(1, job_i); // 50% Plan A + 50% REGIME_ENEMY_AGGRO trajectory diversity!
-            let is_proc_selfplay = job_i >= train_states.len() && {
-                let pi = job_i - train_states.len();
-                eco_mode == 2 && matches!(
-                    [3u8, 5, 0, 4, 6, 3, 4, 1, 7, 3, 5, 2, 4, 6, 3, 5, 0, 4, 7, 1][(pi / 3) % 20],
-                    5 | 6 | 7
-                )
-            };
-            let eco_id = if is_proc_selfplay { 3 } else { classify_eco_id(&b) };
+            let use_dagger_job = can_dagger && rng.next_f32() < dagger_prob;
+            let eco_id = proc_eco_override.unwrap_or_else(|| classify_eco_id(&b));
 
             let max_per_round: usize = if nodes_per_battle <= 4 { 1 } else { 2 };
             for _step_round in 0..18 {
@@ -3423,10 +3521,8 @@ pub fn generate_afterstate_records(
                         continue;
                     }
 
-                    if round_kept < max_per_round
-                        && b.actors[uid].side == 0
-                        && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait())
-                    {
+                    let mut took_custom_action = false;
+                    if b.actors[uid].side == 0 && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
                         // Strictly public observation for candidate generation & NN inputs (ZERO fog leak!)
                         let pub_b = b.clone_public_belief(0, false);
                         let mut n_vis_e = 0usize;
@@ -3443,66 +3539,92 @@ pub fn generate_afterstate_records(
                                 n_tot_e += 1;
                             }
                         }
-                        // Require active visual contact (>=2 visible foes, or >=1 in endgame) so we sample real clashes, not R1 empty-fog walks!
-                        if n_vis_e >= 2 || (n_vis_e >= 1 && n_tot_e <= 2) {
+                        let active_contact = n_vis_e >= 2 || (n_vis_e >= 1 && n_tot_e <= 2);
+
+                        if round_kept < max_per_round && active_contact {
                             let cands = generate_candidates_rs(&pub_b, uid, MAX_NN_CANDS);
                             let sample_p = if b.round <= 6 { 0.50f32 } else { 0.28f32 };
                             if cands.len() >= 2 && rng.next_f32() < sample_p {
                                 scanned += 1;
                                 let nseed = jseed ^ ((b.round as u64) * 1009 + (uid as u64) * 37 + (scanned as u64) * 13);
 
-                                let (q_vals, aux_risk, keep) = if n_screen == 0 {
-                                    // STRICT UNBIASED VALIDATION MODE (`val_crn32`): ZERO pre-screening -> zero winner's curse!
-                                    let (qv, rv, _se) = eval_afterstate_teacher_rollouts(
-                                        &b, uid, &cands, REGIME_DEFAULT, n_refine.max(8), 34, nseed, adv_hvt_min, 1,
+                                let (q_vals, aux_risk, se_vals, sd_vals, keep) = if n_screen == 0 {
+                                    // STRICT UNBIASED VALIDATION MODE (`val_crn32` / `val_crn64`): ZERO pre-screening, ZERO V_6R blend!
+                                    let (qv, rv, sev, sdv) = eval_afterstate_teacher_rollouts(
+                                        &b, uid, &cands, REGIME_DEFAULT, n_refine.max(8), 34, nseed, adv_hvt_min, 1, 0.0, n_refine.max(8), None,
                                     );
-                                    (qv, rv, true)
+                                    (qv, rv, sev, sdv, true)
                                 } else {
-                                    let (mut qv, mut rv, _se0) = eval_afterstate_teacher_rollouts(
-                                        &b, uid, &cands, REGIME_DEFAULT, n_screen.max(2), 34, nseed, false, 1,
+                                    // Stage A: fast CPU screen-only (NEVER mixed into output labels -> ZERO winner's curse!)
+                                    let (qa, _, _, _) = eval_afterstate_teacher_rollouts(
+                                        &b, uid, &cands, REGIME_DEFAULT, n_screen.max(4), 34, nseed, false, 1, 0.0, n_screen.max(4), None,
                                     );
-                                    let is_contested = q_abs_max <= 0.0 || qv[0].abs() <= q_abs_max;
+                                    let is_contested = q_abs_max <= 0.0 || qa[0].abs() <= q_abs_max;
                                     let mut q_min = f32::INFINITY;
                                     let mut q_max = f32::NEG_INFINITY;
-                                    for &x in &qv {
+                                    let mut top1_a = f32::NEG_INFINITY;
+                                    let mut top2_a = f32::NEG_INFINITY;
+                                    for &x in &qa {
                                         if x < q_min { q_min = x; }
                                         if x > q_max { q_max = x; }
+                                        if x >= top1_a {
+                                            top2_a = top1_a;
+                                            top1_a = x;
+                                        } else if x > top2_a {
+                                            top2_a = x;
+                                        }
                                     }
                                     let spread_a = q_max - q_min;
-                                    // Clutch / casualty-saving band: 160 < |Q_0| <= 265 with large tactical swing (>=15 pts)
-                                    let is_clutch = !is_contested && qv[0].abs() <= 265.0 && spread_a >= (hard_delta * 1.8).max(15.0);
+                                    let gap12_a = (top1_a - top2_a).max(0.0);
+                                    // Require a genuine >=45pt casualty-saving swing on 6-game Stage A to treat non-contested as clutch
+                                    let is_clutch = !is_contested && qa[0].abs() <= 245.0 && spread_a >= 45.0 && rng.next_f32() < 0.35;
+                                    let stage_b_seed = nseed ^ 0x7777_8101;
                                     if !is_contested && !is_clutch {
-                                        // Policy/Value Split: retain 8% of true blowout nodes at Stage A for full-range Value regression
-                                        let keep_blowout = rng.next_f32() < 0.08;
-                                        (qv, rv, keep_blowout)
+                                        // Blowout: keep 14% for full-range Value Head supervision via independent 12-game Stage B!
+                                        if rng.next_f32() < 0.14 {
+                                            let (qb, rb, seb, sdb) = eval_afterstate_teacher_rollouts(
+                                                &b, uid, &cands, REGIME_DEFAULT, 12, 34, stage_b_seed, false, 1, eff_v6r, 12, None,
+                                            );
+                                            (qb, rb, seb, sdb, true)
+                                        } else {
+                                            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), false)
+                                        }
                                     } else {
                                         let is_hard = is_clutch || spread_a >= hard_delta;
                                         let keep_node = is_hard || (rng.next_f32() < quiet_keep_prob);
-                                        if keep_node && is_hard && n_refine > 0 {
-                                            let (q_ref, r_ref, _se1) = eval_afterstate_teacher_rollouts(
-                                                &b, uid, &cands, REGIME_DEFAULT, n_refine, 34, nseed ^ 0x7777_1234, adv_hvt_min, 1,
-                                            );
-                                            if n_refine >= 24 {
-                                                qv = q_ref;
-                                                rv = r_ref;
-                                            } else {
-                                                let w1 = n_screen.max(2) as f32;
-                                                let w2 = n_refine as f32;
-                                                let wt = w1 + w2;
-                                                for ci in 0..cands.len() {
-                                                    qv[ci] = (qv[ci] * w1 + q_ref[ci] * w2) / wt;
-                                                    rv[ci * 2] = (rv[ci * 2] * w1 + r_ref[ci * 2] * w2) / wt;
-                                                    rv[ci * 2 + 1] = (rv[ci * 2 + 1] * w1 + r_ref[ci * 2 + 1] * w2) / wt;
+                                        if !keep_node {
+                                            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), false)
+                                        } else {
+                                            let n_clear = n_refine.max(12);
+                                            // On 6-game Stage A (SE ~ 35-40), gap12 < 45 captures all genuinely tight forks for 48-game Top-3 Racing!
+                                            let use_tight_race = is_hard && n_tight > n_clear && gap12_a < 45.0 && cands.len() >= 3;
+                                            if use_tight_race {
+                                                // Stage-A-selected Top-3 + Plan A arm 0 -> independent Stage B Sequential Racing (zero selection bias!)
+                                                let mut order: Vec<usize> = (0..cands.len()).collect();
+                                                order.sort_by(|&i, &j| qa[j].partial_cmp(&qa[i]).unwrap_or(std::cmp::Ordering::Equal));
+                                                let mut top_mask = vec![false; cands.len()];
+                                                top_mask[0] = true;
+                                                for &ci in order.iter().take(3) {
+                                                    top_mask[ci] = true;
                                                 }
+                                                let (qb, rb, seb, sdb) = eval_afterstate_teacher_rollouts(
+                                                    &b, uid, &cands, REGIME_DEFAULT, n_tight, 34, stage_b_seed, adv_hvt_min, 1, eff_v6r, n_clear, Some(&top_mask),
+                                                );
+                                                (qb, rb, seb, sdb, true)
+                                            } else {
+                                                // Clear fork or kept quiet node: independent Stage B on all K candidates!
+                                                let (qb, rb, seb, sdb) = eval_afterstate_teacher_rollouts(
+                                                    &b, uid, &cands, REGIME_DEFAULT, n_clear, 34, stage_b_seed, adv_hvt_min && is_hard, 1, eff_v6r, n_clear, None,
+                                                );
+                                                (qb, rb, seb, sdb, true)
                                             }
                                         }
-                                        (qv, rv, keep_node)
                                     }
                                 };
 
                                 if keep {
                                     round_kept += 1;
-                                    // Gen 80 soft teacher policy π_MCTS = softmax((Q_k - max Q) / 13.0) (relaxed tau=13 in [12, 14])
+                                    // Soft teacher policy π_MCTS = softmax((Q_k - max Q) / 13.0)
                                     let qm = q_vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
                                     let mut pi_vals = vec![0.0f32; cands.len()];
                                     let mut p_sum = 0.0f32;
@@ -3513,7 +3635,7 @@ pub fn generate_afterstate_records(
                                     }
                                     for p in &mut pi_vals { *p /= p_sum.max(1e-9); }
 
-                                    // Compute NN inputs (`pre_state`, `post_states`, `cand_feats`) STRICTLY from `pub_b` (0 fog leak, 0 train-serve skew!)
+                                    // Compute NN inputs (`pre_state`, `post_states`, `cand_feats`) STRICTLY from `pub_b` (0 fog leak!)
                                     let g_meta = extract_public_graph_with_cands(&pub_b, uid, Some(&cands), false);
                                     let (pre_state, pre_los_cache) = extract_compact_board_cached(&pub_b, None);
                                     let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
@@ -3538,9 +3660,29 @@ pub fn generate_afterstate_records(
                                         q_vals,
                                         pi_vals,
                                         aux_risk,
+                                        se_vals,
+                                        sd_vals,
                                     });
                                     if best_ci > 0 {
                                         let r_act = execute_candidate_rs(&mut b, uid, &cands[best_ci], REGIME_DEFAULT);
+                                        took_custom_action = true;
+                                        if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
+                                        if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Lightweight DAgger trajectory advancement (~25-30% of training jobs): step along current NN policy!
+                        if !took_custom_action && use_dagger_job && active_contact && b.round <= 8 && rng.next_f32() < 0.35 {
+                            if let Ok((_, probs, _, _, _, nn_cands, _)) =
+                                eval_afterstate_single_node(&pub_b, uid, REGIME_DEFAULT, false, 1.15)
+                            {
+                                if let Some((best_i, &best_p)) = probs.iter().enumerate().max_by(|a, b| {
+                                    a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)
+                                }) {
+                                    if best_i > 0 && best_i < nn_cands.len() && best_p >= 0.35 {
+                                        let r_act = execute_candidate_rs(&mut b, uid, &nn_cands[best_i], REGIME_DEFAULT);
                                         if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
                                         if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
                                     }
@@ -3584,9 +3726,15 @@ pub fn write_compact_state_bytes(st: &CompactBoardState, buf: &mut Vec<u8>) {
     }
 }
 
-/// Pack a batch of `AfterstateNodeRecord`s into ONE zero-waste binary stream (ready for zlib shard compression!).
+/// Magic header for `.zbin v2` (`"ZB81"`, includes f16 `se_vals` and `sd_vals`, `4*k <= 48B/node`).
+pub const ZBIN_V2_MAGIC: u32 = 0x5A42_3831;
+pub const ZBIN_V2_VERSION: u32 = 2;
+
+/// Pack a batch of `AfterstateNodeRecord`s into `.zbin v2` binary stream (backward-compatible reader in Python!).
 pub fn pack_afterstate_records_binary(recs: &[AfterstateNodeRecord]) -> Vec<u8> {
-    let mut buf = Vec::<u8>::with_capacity(recs.len() * 16_384);
+    let mut buf = Vec::<u8>::with_capacity(recs.len() * 16_480);
+    buf.extend_from_slice(&ZBIN_V2_MAGIC.to_le_bytes());
+    buf.extend_from_slice(&ZBIN_V2_VERSION.to_le_bytes());
     buf.extend_from_slice(&(recs.len() as u32).to_le_bytes());
     for r in recs {
         let k = r.k as usize;
@@ -3602,6 +3750,14 @@ pub fn pack_afterstate_records_binary(recs: &[AfterstateNodeRecord]) -> Vec<u8> 
         }
         for &rv in &r.aux_risk[..k * 2] {
             buf.extend_from_slice(&f32_to_f16_bits(rv).to_le_bytes());
+        }
+        for ci in 0..k {
+            let sev = r.se_vals.get(ci).copied().unwrap_or(0.0);
+            buf.extend_from_slice(&f32_to_f16_bits(sev).to_le_bytes());
+        }
+        for ci in 0..k {
+            let sdv = r.sd_vals.get(ci).copied().unwrap_or(0.0);
+            buf.extend_from_slice(&f32_to_f16_bits(sdv).to_le_bytes());
         }
         for &cf in &r.cand_feats[..k * F_CAND] {
             buf.extend_from_slice(&f32_to_f16_bits(cf).to_le_bytes());

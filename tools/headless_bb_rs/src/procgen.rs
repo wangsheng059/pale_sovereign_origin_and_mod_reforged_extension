@@ -26,6 +26,14 @@ pub const GEN80_ENEMY_SCHED: [u8; 20] = [
     0, 6, 9, 8, 5, 1, 7, 2, 8, 3,
 ];
 
+/// Gen 81 Expanded Enemy Family Schedule (length 24):
+/// Adds family `10` (18+ Heavy Armored Orc Warriors Assault) and `11` (Multi-Champion Brawl / Ghoul-Nomad Ambush)
+/// while keeping Beasts ~21%, Goblins ~8%, Southern+Champs ~17%, and core human/undead/orc/ancient camps balanced.
+pub const GEN81_ENEMY_SCHED: [u8; 24] = [
+    4, 0, 8, 10, 5, 2, 7, 11, 4, 8, 1, 6,
+    9, 10, 5, 3, 7, 2, 8, 11, 0, 4, 1, 8,
+];
+
 /// Build a randomized Battle Brothers axial/offset hex map (`width x height`) with hills, obstacles, and bushes.
 pub fn generate_procedural_map(rng: &mut FastRng, width: usize, height: usize, night_prob: f32) -> FlatMap {
     let n_tiles = (width * height).min(MAX_TILES);
@@ -58,7 +66,9 @@ pub fn generate_procedural_map(rng: &mut FastRng, width: usize, height: usize, n
         hill_h[h] = rng.randint(1, 2) as i8;
     }
 
-    let terrain_theme = rng.randint(0, 3); // 0=plains, 1=desert_hills, 2=forest_bushes, 3=swamp_ridge
+    let terrain_theme = rng.randint(0, 4); // 0=plains, 1=desert_hills, 2=forest_chokepoint, 3=swamp_ridge, 4=rocky_pass
+    let choke_y1 = rng.randint(4, (height as i32) - 5);
+    let choke_y2 = rng.randint(4, (height as i32) - 5);
     for x in 0..width {
         for y in 0..height {
             let idx = x * height + y;
@@ -81,18 +91,39 @@ pub fn generate_procedural_map(rng: &mut FastRng, width: usize, height: usize, n
             let in_mid = x >= 8 && x <= width.saturating_sub(9) && y >= 2 && y <= height.saturating_sub(3);
             let r = rng.next_f32();
             if in_mid {
+                let mid_band = x >= (width / 2).saturating_sub(2) && x <= (width / 2) + 2;
+                let in_gap = ((y as i32 - choke_y1).abs() <= 1) || ((y as i32 - choke_y2).abs() <= 1);
                 match terrain_theme {
                     1 => {
                         if r < 0.14 { fmap.bad_terrain[idx] = 1; }
                         else if r < 0.18 { fmap.static_blocked[idx] = 1; fmap.blocks_los[idx] = 1; }
                     }
                     2 => {
-                        if r < 0.08 { fmap.static_blocked[idx] = 1; fmap.blocks_los[idx] = 1; }
-                        else if r < 0.18 { fmap.hides_entity[idx] = 1; fmap.bad_terrain[idx] = 1; }
+                        // Forest chokepoint: dense mid-band trees leaving 2-3 tile narrow passes + hiding bushes
+                        if mid_band && !in_gap && r < 0.34 {
+                            fmap.static_blocked[idx] = 1;
+                            fmap.blocks_los[idx] = 1;
+                        } else if r < 0.09 {
+                            fmap.static_blocked[idx] = 1;
+                            fmap.blocks_los[idx] = 1;
+                        } else if r < 0.22 {
+                            fmap.hides_entity[idx] = 1;
+                            fmap.bad_terrain[idx] = 1;
+                        }
                     }
                     3 => {
-                        if r < 0.22 { fmap.bad_terrain[idx] = 1; }
-                        else if r < 0.26 { fmap.static_blocked[idx] = 1; }
+                        // Swamp ridge: heavy mud with dry hill/ridge paths
+                        if lvl == 0 && r < 0.32 { fmap.bad_terrain[idx] = 1; }
+                        else if r < 0.06 { fmap.static_blocked[idx] = 1; }
+                    }
+                    4 => {
+                        // Rocky ridge pass with narrow chokepoints
+                        if mid_band && !in_gap && r < 0.26 {
+                            fmap.static_blocked[idx] = 1;
+                            fmap.blocks_los[idx] = 1;
+                        } else if r < 0.10 {
+                            fmap.bad_terrain[idx] = 1;
+                        }
                     }
                     _ => {
                         if r < 0.05 { fmap.bad_terrain[idx] = 1; }
@@ -143,7 +174,9 @@ fn finalize_proc_actor(a: &mut FlatActor, is_night: bool) {
     a.recv_arm = 1.0;
     a.recv_melee = 1.0;
     a.recv_ranged = 1.0;
-    a.head_chance = 25;
+    if a.head_chance == 0 {
+        a.head_chance = 25;
+    }
     a.head_mult = 1.5;
     if is_night && !a.is_undead() {
         a.effects |= EFF_SPECIAL_NIGHT;
@@ -395,6 +428,117 @@ fn make_player_unit(uid: u16, side: u8, role: u8, tier: u8, rng: &mut FastRng, i
             a.skills = SK_PRIMARY_RANGED | SK_RECOVER;
             a.perks = PERK_QUICK_HANDS | PERK_MAST_THROWING | PERK_NIMBLE | PERK_RECOVER
                 | if t >= 1 { PERK_DUELIST | PERK_BERSERK | PERK_KILLING_FRENZY } else { PERK_FAST_ADAPTION };
+        }
+        8 => {
+            // Gen 81 NEW: Handgonne Morale-Shock Hybrid (Peasant16 double-gunner archetype: Fearsome + Overwhelm + Quick Hands + Bag Polearm)
+            a.hp_max = 66 + t * 10;
+            a.fat_max = 90 + t * 10;
+            a.msk = 54 + t * 9;
+            a.rsk = 66 + t * 12;
+            a.mdef = 6 + t * 5;
+            a.rdef = 12 + t * 5;
+            a.brav = 54 + t * 10;
+            a.init = 112 + t * 4;
+            a.body_arm_max = if t == 0 { 74 + rng.randint(-8, 12) as i16 } else { 108 + t * 16 };
+            a.head_arm_max = if t == 0 { 66 + rng.randint(-8, 12) as i16 } else { 96 + t * 14 };
+            a.dmg_min = 38 + t * 10;
+            a.dmg_max = 62 + t * 12;
+            a.arm_mult = 0.90;
+            a.dir_mult = 0.30;
+            a.pri_ap = 3;
+            a.pri_fat = 6;
+            a.pri_min_r = 1;
+            a.pri_max_r = 2;
+            a.pri_hit_b = 10;
+            a.ideal_range = 2;
+            a.ammo = 12;
+            a.flags |= FL_IS_2H | FL_IS_RANGED | FL_IS_LOADED | FL_BAG_POLEARM | FL_BAG_NET;
+            a.flags2 |= FL2_HAS_FIREARM;
+            a.skills = SK_PRIMARY_RANGED | SK_FIRE_HANDGONNE | SK_RELOAD | SK_RECOVER;
+            a.perks = PERK_FEARSOME | PERK_OVERWHELM | PERK_QUICK_HANDS | PERK_NIMBLE | PERK_RECOVER
+                | if t >= 1 { PERK_MAST_XBOW | PERK_PATHFINDER } else { PERK_FAST_ADAPTION };
+        }
+        9 => {
+            // Gen 81 NEW: Headshot Flail / Long-Flail Specialist (Head Hunter + Whirling Death + From All Sides!)
+            let is_2h = rng.randint(0, 1) == 0;
+            a.hp_max = 76 + t * 14;
+            a.fat_max = 94 + t * 10;
+            a.msk = 66 + t * 12;
+            a.mdef = 11 + t * 10;
+            a.rdef = 8 + t * 4;
+            a.brav = 52 + t * 10;
+            a.init = 112 + t * 4;
+            a.body_arm_max = if t == 0 { 82 + rng.randint(-10, 14) as i16 } else { 125 + t * 45 };
+            a.head_arm_max = if t == 0 { 74 + rng.randint(-10, 14) as i16 } else { 112 + t * 40 };
+            a.dmg_min = if is_2h { 46 + t * 14 } else { 34 + t * 11 };
+            a.dmg_max = if is_2h { 76 + t * 18 } else { 60 + t * 15 };
+            a.arm_mult = 1.08;
+            a.dir_mult = 0.35;
+            a.head_chance = 48;
+            a.pri_ap = if is_2h { 6 } else { 4 };
+            a.pri_fat = if is_2h { 15 } else { 11 };
+            a.pri_min_r = 1;
+            a.pri_max_r = 1;
+            a.flags |= (if is_2h { FL_IS_2H } else { 0 }) | FL_BAG_NET;
+            a.flags2 |= FL2_HAS_FLAIL_WEP;
+            a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_RECOVER;
+            a.perks = PERK_HEAD_HUNTER | PERK_RECOVER | PERK_PATHFINDER
+                | if is_2h { PERK_BATTLE_FORGED } else { PERK_NIMBLE | PERK_DUELIST | PERK_DODGE }
+                | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY } else { PERK_FAST_ADAPTION };
+            a.perks2 |= PERK2_WHIRLING_DEATH | PERK2_FROM_ALL_SIDES;
+        }
+        10 => {
+            // Gen 81 NEW: 0-AP Mace + Dagger Duelist (Gladiator elite high-tempo stun/armor-puncture finisher!)
+            a.hp_max = 80 + t * 15;
+            a.fat_max = 96 + t * 10;
+            a.msk = 68 + t * 13;
+            a.mdef = 14 + t * 11;
+            a.rdef = 10 + t * 5;
+            a.brav = 54 + t * 10;
+            a.init = 124 + t * 6;
+            a.body_arm_max = if t == 0 { 84 + rng.randint(-8, 12) as i16 } else { 108 + t * 14 };
+            a.head_arm_max = if t == 0 { 76 + rng.randint(-8, 12) as i16 } else { 98 + t * 14 };
+            a.dmg_min = 38 + t * 11;
+            a.dmg_max = 56 + t * 13;
+            a.arm_mult = 1.12;
+            a.dir_mult = 0.45;
+            a.pri_ap = 4;
+            a.pri_fat = 10;
+            a.pri_min_r = 1;
+            a.pri_max_r = 1;
+            a.flags |= FL_BAG_1H_MELEE | FL_BAG_NET;
+            a.flags2 |= FL2_HAS_MACE_WEP | FL2_HAS_DAGGER_WEP;
+            a.skills = SK_PRIMARY_MELEE | SK_STUN | SK_RECOVER | SK_ADRENALINE;
+            a.perks = PERK_MAST_MACE | PERK_QUICK_HANDS | PERK_NIMBLE | PERK_DODGE | PERK_RELENTLESS | PERK_RECOVER
+                | if t >= 1 { PERK_DUELIST | PERK_BERSERK | PERK_KILLING_FRENZY | PERK_OVERWHELM } else { PERK_FAST_ADAPTION };
+            a.perks2 |= PERK2_MAST_DAGGER;
+        }
+        11 => {
+            // Gen 81 NEW: Active Battle-Forged Greatsword Sweeper (High INI/FAT Adrenaline + Sweep frontline!)
+            a.hp_max = 80 + t * 18;
+            a.fat_max = 94 + t * 14;
+            a.msk = 66 + t * 13;
+            a.mdef = 11 + t * 11;
+            a.rdef = 6 + t * 4;
+            a.brav = 52 + t * 10;
+            a.init = 108 + t * 4;
+            a.body_arm_max = if t == 0 { 95 + rng.randint(-10, 16) as i16 } else { 190 + (t - 1) * 90 };
+            a.head_arm_max = if t == 0 { 85 + rng.randint(-10, 14) as i16 } else { 170 + (t - 1) * 85 };
+            a.dmg_min = 56 + t * 17;
+            a.dmg_max = 78 + t * 19;
+            a.arm_mult = 1.12;
+            a.dir_mult = 0.34;
+            a.pri_ap = 6;
+            a.pri_fat = 14;
+            a.pri_min_r = 1;
+            a.pri_max_r = 1;
+            a.pri_hit_b = 10;
+            a.reach = 7;
+            a.flags |= FL_IS_2H;
+            a.flags2 |= FL2_HAS_SWORD_WEP;
+            a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_ADRENALINE | SK_RECOVER;
+            a.perks = PERK_MAST_SWORD | PERK_ADRENALINE | PERK_RECOVER | PERK_PATHFINDER
+                | if t >= 1 { PERK_BATTLE_FORGED | PERK_BERSERK | PERK_KILLING_FRENZY | PERK_REACH_ADV | PERK_UNDERDOG } else { PERK_DODGE | PERK_FAST_ADAPTION };
         }
         _ => {
             // Pale Undead Permanent Frontline Guardian (`role == 5`)
@@ -728,7 +872,7 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
                 }
             }
         }
-        _ => {
+        9 => {
             // Ancient Undead Legion (`family == 9`)
             let is_hg = sub >= 2;
             let is_pike = sub == 1;
@@ -745,6 +889,71 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
             if !is_pike && !is_hg { a.sh_cond = 38; a.sh_mdef = 18; a.sh_rdef = 18; }
             a.skills = SK_PRIMARY_MELEE | if !is_pike && !is_hg { SK_SHIELDWALL } else { 0 };
             a.perks = PERK_BATTLE_FORGED | PERK_SHIELD_MASTERY;
+        }
+        10 => {
+            // Gen 81 NEW: Heavy Armored Orc Assault Camp (Orc Warlord + Heavy Orc Warriors + Berserkers + Young!)
+            match sub {
+                0 => {
+                    // Orc Young Charger
+                    a.hp_max = 115 + t * 18; a.fat_max = 135; a.msk = 56 + t * 8; a.mdef = 4 + t * 4; a.init = 96;
+                    a.body_arm_max = 75 + t * 35; a.head_arm_max = 65 + t * 30;
+                    a.dmg_min = 38 + t * 9; a.dmg_max = 56 + t * 11; a.arm_mult = 1.15; a.dir_mult = 0.35;
+                    a.pri_ap = 4; a.pri_fat = 12; a.flags |= FL_HAS_SHIELD; a.sh_cond = 30; a.sh_mdef = 14; a.sh_rdef = 14;
+                    a.skills = SK_PRIMARY_MELEE | SK_STUN; a.perks = PERK_PATHFINDER;
+                }
+                1 => {
+                    // Heavy Armored Orc Warrior (High armor + Split Shield + Push)
+                    a.hp_max = 185 + t * 30; a.fat_max = 150; a.msk = 66 + t * 8; a.mdef = 8 + t * 5; a.init = 76;
+                    a.body_arm_max = 220 + t * 65; a.head_arm_max = 195 + t * 60;
+                    a.dmg_min = 52 + t * 12; a.dmg_max = 74 + t * 14; a.arm_mult = 1.35; a.dir_mult = 0.36;
+                    a.pri_ap = 4; a.pri_fat = 14; a.flags |= FL_HAS_SHIELD | FL_HVT_ELITE; a.sh_cond = 48; a.sh_mdef = 16; a.sh_rdef = 16;
+                    a.skills = SK_PRIMARY_MELEE | SK_SPLIT_SHIELD | SK_SHIELDWALL;
+                    a.perks = PERK_BATTLE_FORGED | PERK_STEEL_BROW | PERK_PATHFINDER;
+                }
+                _ => {
+                    // Orc Berserker / Orc Warlord (Heavy 2H armor-crushing elite!)
+                    let is_wl = t >= 1 && rng.randint(0, 2) == 0;
+                    a.hp_max = if is_wl { 290 + t * 40 } else { 205 + t * 35 };
+                    a.fat_max = 175; a.msk = 70 + t * 8; a.mdef = 10 + t * 5; a.brav = 90; a.init = 88;
+                    a.body_arm_max = if is_wl { 290 + t * 65 } else { 85 + t * 35 };
+                    a.head_arm_max = if is_wl { 260 + t * 60 } else { 75 + t * 30 };
+                    a.dmg_min = 66 + t * 14; a.dmg_max = 94 + t * 16; a.arm_mult = 1.45; a.dir_mult = 0.44;
+                    a.pri_ap = 6; a.pri_fat = 16; a.flags |= FL_IS_2H | FL_HVT_ELITE | FL_IMM_KB;
+                    a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_SPLIT_SHIELD;
+                    a.perks = PERK_BERSERK | PERK_BATTLE_FORGED | PERK_STEEL_BROW | PERK_KILLING_FRENZY;
+                }
+            }
+        }
+        _ => {
+            // Gen 81 NEW (`family == 11`): Multi-Champion Elite Brawl & Ghoul-Nomad Ambush!
+            match sub {
+                0 => {
+                    // Nachzehrer Ghoul / Fast Swarm Skirmisher
+                    a.hp_max = 96 + t * 26; a.fat_max = 150; a.ap = 10; a.ap_max = 10; a.msk = 62 + t * 9; a.mdef = 10 + t * 4; a.init = 138;
+                    a.body_arm_max = 18 + t * 14; a.head_arm_max = 18 + t * 14;
+                    a.dmg_min = 34 + t * 9; a.dmg_max = 52 + t * 11; a.arm_mult = 0.78; a.dir_mult = 0.36; a.pri_ap = 4; a.pri_fat = 8;
+                    a.flags |= FL_BEAST | FL_IMM_DISARM; a.skills = SK_PRIMARY_MELEE;
+                    a.perks = PERK_OVERWHELM | PERK_PATHFINDER | PERK_FAST_ADAPTION;
+                }
+                1 => {
+                    // Bandit Marksman / Nomad Stalker Sniper
+                    a.hp_max = 64 + t * 12; a.fat_max = 100; a.rsk = 64 + t * 12; a.mdef = 8 + t * 5; a.rdef = 14 + t * 5; a.init = 116; a.ammo = 14;
+                    a.body_arm_max = 82 + t * 28; a.head_arm_max = 72 + t * 24;
+                    a.dmg_min = 38 + t * 10; a.dmg_max = 58 + t * 12; a.arm_mult = 0.80; a.dir_mult = 0.44;
+                    a.pri_ap = 3; a.pri_fat = 7; a.pri_min_r = 1; a.pri_max_r = 6; a.pri_hit_b = 12; a.pri_dist_pen = -3; a.ideal_range = 5;
+                    a.flags |= FL_IS_2H | FL_IS_RANGED | FL_IS_XBOW | FL_IS_LOADED; a.skills = SK_PRIMARY_RANGED | SK_RELOAD;
+                    a.perks = PERK_BULLSEYE | PERK_NIMBLE | PERK_DODGE;
+                }
+                _ => {
+                    // Multi-Champion Boss (Barbarian King / Hedge Knight / Bandit Leader)
+                    a.hp_max = 148 + t * 34; a.fat_max = 135; a.msk = 76 + t * 10; a.mdef = 20 + t * 8; a.rdef = 14 + t * 5; a.brav = 85; a.init = 106;
+                    a.body_arm_max = 225 + t * 65; a.head_arm_max = 205 + t * 60;
+                    a.dmg_min = 60 + t * 14; a.dmg_max = 86 + t * 16; a.arm_mult = 1.32; a.dir_mult = 0.42;
+                    a.pri_ap = 6; a.pri_fat = 14; a.flags |= FL_IS_2H | FL_HVT_ELITE;
+                    a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_STUN | SK_ADRENALINE;
+                    a.perks = PERK_BATTLE_FORGED | PERK_BERSERK | PERK_KILLING_FRENZY | PERK_UNDERDOG | PERK_STEEL_BROW;
+                }
+            }
         }
     }
 
@@ -840,16 +1049,19 @@ fn mirror_side0_to_side1(state: &mut FlatBattleState, n_side0: usize) {
 ///     `3` = Solidified Heavy 2H Frontline (p_style=3!)
 ///     `4` = Pale Sovereign (Champion/Scourge Mentor + Guards)
 ///     `5` = Real Camp Template Mirror (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`, symmetric!)
-///     `6` = Cross-Archetype Pure-Living Civil War (Side 0 vs different living archetype on Side 1)
+///     `6` = Cross-Archetype Pure-Living Civil War (incl. Peasant16 & GladElite12!)
 ///     `7` = Pale Champion (`oath=1`) vs Pale Scourge (`oath=2`) Civil War
-/// - `e_family`: `0..=9` (see `GEN80_ENEMY_SCHED`).
+///     `8` = Gen 81 `Peasant16` (14-16 man Peasant Militia + Handgonne + Headshot Flail + Active BF Greatsword)
+///     `9` = Gen 81 `GladElite12` (10-12 man Elite Gladiators + 0-AP Mace/Dagger + Flail Duelist + High-MDef Tanks)
+/// - `e_family`: `0..=11` (see `GEN81_ENEMY_SCHED`).
 pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8) -> FlatBattleState {
     let mut rng = FastRng::new(seed ^ 0xA5A5_1337_CAFE_BABE);
-    let ps = p_style % 8;
+    let ps = p_style % 10;
     let is_camp_mirror = ps == 5;
-    let width = if is_camp_mirror { 28usize } else { 26usize };
-    let height = if is_camp_mirror { 20usize } else { 18usize };
-    let fmap = generate_procedural_map(&mut rng, width, height, 0.18);
+    let is_large_line = is_camp_mirror || ps == 8 || (e_family % 12) == 10;
+    let width = if is_large_line { 28usize } else { 26usize };
+    let height = if is_large_line { 20usize } else { 18usize };
+    let fmap = generate_procedural_map(&mut rng, width, height, 0.22);
     let is_night = fmap.is_night;
 
     let mut state = FlatBattleState {
@@ -912,35 +1124,74 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         return state;
     }
 
-    // === Player Role Rosters (all living styles include Bannerman `6` & Javelin/Thrower `7`!) ===
-    let roster_for = |st: u8| -> [u8; 12] {
-        match st % 5 {
-            0 => [0, 0, 0, 1, 1, 2, 3, 6, 7, 4, 1, 2], // Balanced Living + Banner + Thrower
-            1 => [0, 0, 1, 1, 2, 2, 3, 6, 7, 4, 1, 7], // Anatomist / High-Tempo Duelist + Thrower
-            2 => [0, 0, 0, 3, 3, 6, 7, 7, 4, 4, 2, 4], // Ranged-Heavy Skirmish + Banner + 2x Thrower
-            3 => [0, 0, 0, 1, 1, 1, 1, 1, 2, 6, 3, 7], // Solidified p_style=3 Heavy 2H Frontline!
-            _ => [5, 5, 5, 0, 0, 1, 2, 3, 6, 7, 4, 5], // Pale Sovereign Champion/Scourge
+    // === Player Role Rosters (all living styles include Bannerman `6`, Thrower `7`, plus Gen 81 Peasant16 & GladElite12!) ===
+    let roster_for = |st: u8| -> [u8; 16] {
+        match st {
+            0 => [0, 0, 0, 1, 1, 2, 3, 6, 7, 4, 1, 2, 0, 1, 3, 4],     // Balanced Living + Banner + Thrower
+            1 => [0, 0, 1, 1, 2, 2, 3, 6, 7, 4, 10, 9, 1, 2, 3, 7],    // Anatomist / High-Tempo Duelist + Thrower
+            2 => [0, 0, 0, 3, 3, 6, 7, 8, 4, 4, 2, 4, 0, 3, 7, 8],     // Ranged-Heavy Skirmish + Handgonne + Thrower
+            3 => [0, 0, 0, 1, 1, 11, 1, 1, 2, 6, 3, 7, 0, 1, 11, 3],   // Solidified p_style=3 Heavy 2H Frontline!
+            8 => [0, 0, 0, 0, 11, 11, 9, 9, 2, 6, 3, 3, 8, 8, 7, 4],   // Gen 81 Peasant16 (14-16 Militia + 2x Handgonne + 2x Flail + 2x BF GS!)
+            9 => [0, 0, 1, 1, 11, 10, 10, 9, 9, 2, 6, 7, 1, 10, 9, 3], // Gen 81 GladElite12 (10-12 Elite Gladiators + Mace/Dagger + Flail Duelists!)
+            _ => [5, 5, 5, 0, 0, 1, 2, 3, 6, 7, 4, 5, 5, 0, 1, 5],     // Pale Sovereign Champion/Scourge
         }
     };
 
-    // === MODE 6: Cross-Archetype Pure-Living Civil War ===
+    // Apply authentic Peasant16 / GladElite12 origin stat flavor cleanly before placement
+    let apply_origin_flavor = |a: &mut FlatActor, style: u8| {
+        if style == 8 {
+            // Peasant Militia: lower individual MSk/MDef offset by 14-16 headcount!
+            a.msk = (a.msk - 5).max(40);
+            a.mdef = (a.mdef - 3).max(0);
+            a.r1_msk_unbaked = a.msk as f32;
+            a.r1_mdef_unbaked = (a.mdef + a.r1_sh_mdef + a.r1_dodge_bonus) as f32;
+        } else if style == 9 {
+            // Elite Gladiators: crisp INI/MSk/MDef tempo edge!
+            a.msk += 3;
+            a.mdef += 2;
+            a.init += 5;
+            a.base_init = a.init;
+            a.r1_init_base = a.init;
+            a.r1_msk_unbaked = a.msk as f32;
+            a.r1_mdef_unbaked = (a.mdef + a.r1_sh_mdef + a.r1_dodge_bonus) as f32;
+        }
+    };
+
+    // === MODE 6: Cross-Archetype Pure-Living Civil War (includes Peasant16 & GladElite12!) ===
     if ps == 6 {
-        let s0 = (e_family % 4) as u8;
-        let s1 = ((e_family + 1 + (rng.next_u64() % 3) as u8) % 4) as u8;
-        let n_p: usize = if tier == 0 { 9 } else if tier == 1 { 10 } else { 12 };
+        const LIV_STYLES: [u8; 6] = [0, 1, 2, 3, 8, 9];
+        let idx0 = (e_family as usize) % LIV_STYLES.len();
+        let idx1 = (idx0 + 1 + ((rng.next_u64() as usize) % (LIV_STYLES.len() - 1))) % LIV_STYLES.len();
+        let s0 = LIV_STYLES[idx0];
+        let s1 = LIV_STYLES[idx1];
+        let n_for = |st: u8| -> usize {
+            if st == 8 {
+                if tier == 0 { 12 } else if tier == 1 { 14 } else { 15 }
+            } else if tier == 0 {
+                9
+            } else if tier == 1 {
+                10
+            } else {
+                12
+            }
+        };
+        let n0 = n_for(s0);
+        let n1 = n_for(s1);
         let r0 = roster_for(s0);
         let r1 = roster_for(s1);
-        for i in 0..n_p {
+        for i in 0..n0 {
             let role = r0[i];
-            let a = make_player_unit(state.n_actors as u16, 0, role, tier, &mut rng, is_night);
-            let is_back = matches!(role, 3 | 4 | 6 | 7);
-            place_unit_column(&mut state, a, if is_back { 4 } else { 6 }, 3 + (i * 11) / n_p.max(1));
+            let mut a = make_player_unit(state.n_actors as u16, 0, role, tier, &mut rng, is_night);
+            apply_origin_flavor(&mut a, s0);
+            let is_back = matches!(role, 3 | 4 | 6 | 7 | 8);
+            place_unit_column(&mut state, a, if is_back { 4 } else { 6 }, 2 + (i * (height - 4)) / n0.max(1));
         }
-        for i in 0..n_p {
+        for i in 0..n1 {
             let role = r1[i];
-            let a = make_player_unit(state.n_actors as u16, 1, role, tier, &mut rng, is_night);
-            let is_back = matches!(role, 3 | 4 | 6 | 7);
-            place_unit_column(&mut state, a, if is_back { width - 5 } else { width - 7 }, 3 + (i * 11) / n_p.max(1));
+            let mut a = make_player_unit(state.n_actors as u16, 1, role, tier, &mut rng, is_night);
+            apply_origin_flavor(&mut a, s1);
+            let is_back = matches!(role, 3 | 4 | 6 | 7 | 8);
+            place_unit_column(&mut state, a, if is_back { width - 5 } else { width - 7 }, 2 + (i * (height - 4)) / n1.max(1));
         }
         state.init_actor_count = state.n_actors;
         return state;
@@ -973,39 +1224,71 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         return state;
     }
 
-    // === STANDARD PvE (`p_style` 0..=4 vs Enemy Family `0..=9`) ===
+    // === STANDARD PvE (`p_style` 0..=4, 8=Peasant16, 9=GladElite12 vs Enemy Family `0..=11`) ===
     let p_roles = roster_for(ps);
-    let n_player: usize = if tier == 0 { 9 } else if tier == 1 { 11 } else { 12 };
+    let n_player: usize = if ps == 8 {
+        if tier == 0 { 14 } else if tier == 1 { 15 } else { 16 }
+    } else if ps == 9 {
+        if tier == 0 { 9 } else if tier == 1 { 10 } else { 12 }
+    } else if tier == 0 {
+        9
+    } else if tier == 1 {
+        11
+    } else {
+        12
+    };
+    let wounded_early = tier == 0 && rng.next_f32() < 0.22;
     for i in 0..n_player {
         let role = p_roles[i];
-        let a = if ps == 4 && i == n_player - 1 {
+        let mut a = if ps == 4 && i == n_player - 1 {
             make_pale_mentor(state.n_actors as u16, 0, tier, state.oath, is_night)
         } else {
-            make_player_unit(state.n_actors as u16, 0, role, tier, &mut rng, is_night)
+            let mut u = make_player_unit(state.n_actors as u16, 0, role, tier, &mut rng, is_night);
+            apply_origin_flavor(&mut u, ps);
+            u
         };
-        let is_back = a.is_chief() || matches!(role, 3 | 4 | 6 | 7);
-        place_unit_column(&mut state, a, if is_back { 4 } else { 6 }, 3 + (i * 11) / n_player.max(1));
+        // Authentic early-game long-tail: back-to-back contract wounded/damaged-armor start (~22% of tier=0)
+        if wounded_early && !a.is_chief() && rng.next_f32() < 0.45 {
+            let keep_frac = 0.68 + rng.next_f32() * 0.20;
+            a.hp = ((a.hp_max as f32) * keep_frac).round().max(18.0) as i16;
+            a.body_arm = ((a.body_arm_max as f32) * keep_frac).round() as i16;
+            a.head_arm = ((a.head_arm_max as f32) * keep_frac).round() as i16;
+        }
+        let is_back = a.is_chief() || matches!(role, 3 | 4 | 6 | 7 | 8);
+        place_unit_column(&mut state, a, if is_back { 4 } else { 6 }, 2 + (i * (height - 4)) / n_player.max(1));
     }
 
-    let ef = e_family % 10;
-    // Calibrated enemy headcounts across all 10 families so Plan A WR sits cleanly in 25%-68% across every single family!
-    let n_enemy: usize = match (ef, tier) {
+    let ef = e_family % 12;
+    // Calibrated enemy headcounts across all 12 families so Plan A WR sits cleanly in 25%-68% across every family!
+    let base_enemy: usize = match (ef, tier) {
         (0, 0) => 8,  (0, 1) => 10, (0, _) => 12, // Nomad
         (1, 0) => 12, (1, 1) => 15, (1, _) => 18, // Necro
-        (2, 0) => 8,  (2, 1) => 11, (2, _) => 14, // Noble
+        (2, 0) => 10, (2, 1) => 13, (2, _) => 16, // Noble
         (3, 0) => 7,  (3, 1) => 9,  (3, _) => 11, // Orc/Barbarian
         (4, 0) => 3,  (4, 1) => 4,  (4, _) => 5,  // Beasts A: Pure Unholds (SK_FLING_BACK!)
         (5, 0) => 11, (5, 1) => 14, (5, _) => 17, // Beasts B: Spider + Direwolf Swarm
         (6, 0) => 8,  (6, 1) => 11, (6, _) => 13, // Beasts C: Unhold + Hyena Mix
-        (7, 0) => 11, (7, 1) => 15, (7, _) => 18, // Goblins (Shaman + Overseer + Net + Ambushers)
-        (8, 0) => 9,  (8, 1) => 12, (8, _) => 14, // Southern High-Ranged / Assassins + Multi-Champ
-        (_, 0) => 9,  (_, 1) => 12, (_, _) => 15, // Ancient Legion
-    }.min(MAX_ACTORS - state.n_actors);
+        (7, 0) => 13, (7, 1) => 17, (7, _) => 20, // Goblins (Shaman + Overseer + Net + Ambushers)
+        (8, 0) => 8,  (8, 1) => 11, (8, _) => 13, // Southern High-Ranged / Assassins + Multi-Champ
+        (9, 0) => 9,  (9, 1) => 12, (9, _) => 15, // Ancient Legion
+        (10, 0) => 8, (10, 1) => 12, (10, _) => 15, // Gen 81: Heavy Armored Orc Assault (18+ vs Peasant16!)
+        (_, 0) => 10, (_, 1) => 13, (_, _) => 15, // Gen 81: Multi-Champion Brawl / Ghoul-Nomad Ambush!
+    };
+    let scaled_enemy = if ps == 8 {
+        ((base_enemy as f32) * 1.24).round() as usize
+    } else if ps == 9 {
+        ((base_enemy as f32) * 1.18).round() as usize
+    } else {
+        base_enemy
+    };
+    let n_enemy = scaled_enemy.min(MAX_ACTORS - state.n_actors);
 
-    // Tier=2 high-pressure: promote 2-4 Champions on elite human/orc/nomad/southern camps!
-    let n_champs: usize = if tier >= 2 && matches!(ef, 0 | 2 | 3 | 8) {
+    // Tier=2 high-pressure: promote 2-4 Champions on elite human/orc/nomad/southern/boss camps!
+    let n_champs: usize = if ef == 11 {
+        if tier == 0 { 1 } else if tier == 1 { 2 } else { 3 }
+    } else if tier >= 2 && matches!(ef, 0 | 2 | 3 | 8 | 10) {
         rng.randint(2, 4) as usize
-    } else if tier == 1 && matches!(ef, 0 | 2 | 3 | 8) {
+    } else if tier == 1 && matches!(ef, 0 | 2 | 3 | 8 | 10) {
         1
     } else {
         0
@@ -1018,25 +1301,28 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
                 if i == n_enemy - 1 { 2 } else if i % 4 == 3 { 1 } else { 0 }
             }
             4 => {
-                // Pure Unholds: ~1/2 normal & ~1/2 armored Unholds
                 if i < (n_enemy / 2).max(1) { 0 } else { 2 }
             }
             5 => {
-                // Spider + Direwolf swarm (50/50)
                 if i % 2 == 0 { 0 } else { 1 }
             }
             6 => {
-                // Unhold + Hyena mix (1-3 Unholds + Hyenas)
                 let n_u = if tier == 0 { 1 } else if tier == 1 { 2 } else { 3 };
                 if i < n_u { 2 } else { 0 }
             }
             7 => {
-                // Goblins: 2 Shaman/Overseer + Skirmishers + Ambushers
                 if i >= n_enemy.saturating_sub(2) { 2 } else if i % 2 == 1 { 1 } else { 0 }
             }
             8 => {
-                // Southern: Conscripts + High-Ranged Gunners + Assassins/Officers
                 if i % 4 == 3 { 2 } else if i % 3 == 2 { 1 } else { 0 }
+            }
+            10 => {
+                // Heavy Orc Assault: 2-3 Warlord/Berserkers + ~50% Heavy Armored Warriors + Young chargers
+                if i >= n_enemy.saturating_sub(3) { 2 } else if i % 2 == 0 { 1 } else { 0 }
+            }
+            11 => {
+                // Multi-Champ Brawl + Ghoul/Marksman mix: top 3 slots are Champion bosses, rest Ghouls + Snipers
+                if i >= n_enemy.saturating_sub(3) { 2 } else if i % 3 == 2 { 1 } else { 0 }
             }
             _ => {
                 if i % 4 == 3 { 2 } else if i % 3 == 2 { 1 } else { 0 }
