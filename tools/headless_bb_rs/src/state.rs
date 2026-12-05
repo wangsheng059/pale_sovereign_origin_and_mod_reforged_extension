@@ -478,6 +478,9 @@ pub struct FlatActor {
     pub raise_ap: i8,
     pub raise_fat: i8,
     pub raise_range: i8,
+    pub reforge_ap: i8,
+    pub reforge_fat: i8,
+    pub reforge_range: i8,
     pub hit_enemies_mask: u64,
     pub exploit_mask: u64,
     pub injury_count: u8,
@@ -633,6 +636,9 @@ impl Default for FlatActor {
             raise_ap: 3,
             raise_fat: 14,
             raise_range: 99,
+            reforge_ap: 4,
+            reforge_fat: 15,
+            reforge_range: 5,
             hit_enemies_mask: 0,
             exploit_mask: 0,
             injury_count: 0,
@@ -1761,7 +1767,12 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canSBind").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_SOUL_BIND; }
             if av.get("canPoss").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_POSSESS; }
             if av.get("canInf").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INFUSE; }
-            if av.get("canReforge").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FLESH_REFORGE; }
+            if av.get("canReforge").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_FLESH_REFORGE;
+                a.reforge_ap = av.get("rfAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(1, 9) as i8;
+                a.reforge_fat = av.get("rfFat").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 40) as i8;
+                a.reforge_range = av.get("rfRng").and_then(|x| x.as_i64()).unwrap_or(5).clamp(1, 9) as i8;
+            }
             if av.get("canUnlLich").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_UNLEASH_LICH; }
             if av.get("bagNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_NET; }
             if av.get("bagWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_WHIP; }
@@ -2361,7 +2372,12 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.bgp_corpse_explosion" => a.skills |= SK_CORPSE_EXP,
                         "actives.bgp_necro_curse_of_ages" => a.skills |= SK_CURSE_AGES,
                         "actives.bgp_necro_infusion" => a.skills |= SK_INFUSE,
-                        "actives.bgp_necro_flesh_reforge" => a.skills |= SK_FLESH_REFORGE,
+                        "actives.bgp_necro_flesh_reforge" => {
+                            a.skills |= SK_FLESH_REFORGE;
+                            a.reforge_ap = sk["ap"].as_i64().unwrap_or(4).clamp(1, 9) as i8;
+                            a.reforge_fat = sk["fat"].as_i64().unwrap_or(15).clamp(0, 40) as i8;
+                            a.reforge_range = sk["maxR"].as_i64().unwrap_or(5).clamp(1, 9) as i8;
+                        }
                         "actives.unleash_companion" if (a.flags & FL_CHIEF) != 0 => a.skills |= SK_UNLEASH_LICH,
                         "actives.footwork" => a.skills |= SK_FOOTWORK,
                         "actives.rf_arrow_to_the_knee" => a.skills |= SK_ARROW_KNEE,

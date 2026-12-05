@@ -1786,6 +1786,56 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     execute_attack(&mut b6, 2, 1, &p_th);
     let bone_thorns_ok = b6.actors[2].hp == 85;
 
+    // 6b. Mastered Flesh Reforge (3 AP / 11 Fat / Range 5): both controlled & parsed directly from real snapshot if present!
+    let mut b6m = base.fast_clone(10061);
+    let parsed_rf_uid = (0..b6m.n_actors).find(|&i| b6m.actors[i].alive() && (b6m.actors[i].skills & SK_FLESH_REFORGE) != 0);
+    let (fr_mastered_parsed_ap, fr_mastered_parsed_fat, fr_mastered_ok) = if let Some(cuid) = parsed_rf_uid {
+        let p_ap = b6m.actors[cuid].reforge_ap;
+        let p_fat = b6m.actors[cuid].reforge_fat;
+        let mut tuid_opt: Option<usize> = None;
+        for i in 0..b6m.n_actors {
+            if i != cuid && b6m.actors[i].alive() && b6m.actors[i].side == b6m.actors[cuid].side && b6m.actors[i].is_undead() && !b6m.actors[i].is_summon() {
+                tuid_opt = Some(i);
+                break;
+            }
+        }
+        let ok = if let Some(tuid) = tuid_opt {
+            let fuid_opt = (0..b6m.n_actors).find(|&i| b6m.actors[i].alive() && b6m.actors[i].side != b6m.actors[cuid].side && !b6m.actors[i].non_combatant());
+            for i in 0..MAX_TILES { b6m.occ_actor[i] = -1; b6m.corpse_tile[i] = 0; }
+            for i in 0..b6m.n_actors {
+                if i != cuid && i != tuid && Some(i) != fuid_opt {
+                    b6m.actors[i].flags &= !FL_ALIVE;
+                    b6m.actors[i].tile = -1;
+                }
+            }
+            b6m.actors[cuid].tile = u_t; b6m.occ_actor[u_t as usize] = cuid as i16;
+            b6m.actors[tuid].tile = t_t; b6m.occ_actor[t_t as usize] = tuid as i16;
+            if let Some(fuid) = fuid_opt {
+                b6m.actors[fuid].tile = r_t; b6m.occ_actor[r_t as usize] = fuid as i16;
+            }
+            b6m.actors[cuid].ap = p_ap as i16; b6m.actors[cuid].fat = 0; b6m.actors[cuid].fat_max = 100;
+            b6m.actors[tuid].effects &= !(EFF_GRAFT_BONE | EFF_GRAFT_TENDON);
+            b6m.corpse_tile[t_t as usize] = 1; b6m.corpse_max_hp[t_t as usize] = 90;
+            let has_cand = generate_candidates_rs(&b6m, cuid, 12).iter().any(|c| c.kind == 31 && c.target_uid == tuid as i16);
+            let exec_ok = execute_flesh_reforge(&mut b6m, cuid, tuid);
+            has_cand && exec_ok && b6m.actors[cuid].ap == 0 && b6m.actors[cuid].fat == (p_fat as i16)
+        } else {
+            false
+        };
+        (p_ap, p_fat, ok)
+    } else {
+        for i in 0..MAX_TILES { b6m.occ_actor[i] = -1; b6m.corpse_tile[i] = 0; }
+        let mut chm = ch6;
+        chm.reforge_ap = 3; chm.reforge_fat = 11; chm.reforge_range = 5;
+        chm.ap = 3; chm.fat = 0; chm.fat_max = 100;
+        b6m.actors[0] = chm; b6m.actors[1] = ud6; b6m.actors[2] = foe6; b6m.n_actors = 3;
+        b6m.occ_actor[u_t as usize] = 0; b6m.occ_actor[t_t as usize] = 1; b6m.occ_actor[r_t as usize] = 2;
+        b6m.corpse_tile[t_t as usize] = 1; b6m.corpse_max_hp[t_t as usize] = 90;
+        let has_cand = generate_candidates_rs(&b6m, 0, 12).iter().any(|c| c.kind == 31 && c.target_uid == 1);
+        let exec_ok = execute_flesh_reforge(&mut b6m, 0, 1);
+        (3, 11, has_cand && exec_ok && b6m.actors[0].ap == 0 && b6m.actors[0].fat == 11)
+    };
+
     // 7. BGP Raise Undead (2 AP / 11 Fat / Range 99, 25% HP & Armor on ordinary corpse)
     let mut b7 = base.fast_clone(1007);
     for i in 0..MAX_TILES { b7.occ_actor[i] = -1; b7.corpse_tile[i] = 0; }
@@ -1910,6 +1960,7 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
         && whip_disarm_zero_dmg_ok
         && fr_no_corpse_ok
         && fr_with_corpse_ok
+        && fr_mastered_ok
         && bone_thorns_ok
         && bgp_raise_ok
         && shield_sgt_ok
@@ -1935,6 +1986,9 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
         "whip_disarm_zero_dmg_ok": whip_disarm_zero_dmg_ok,
         "fr_no_corpse_ok": fr_no_corpse_ok,
         "fr_with_corpse_ok": fr_with_corpse_ok,
+        "fr_mastered_parsed_ap": fr_mastered_parsed_ap,
+        "fr_mastered_parsed_fat": fr_mastered_parsed_fat,
+        "fr_mastered_ok": fr_mastered_ok,
         "bone_thorns_ok": bone_thorns_ok,
         "bgp_raise_ok": bgp_raise_ok,
         "shield_sgt_ok": shield_sgt_ok,

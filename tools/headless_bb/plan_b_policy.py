@@ -293,7 +293,12 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "actives.pale_soul_bind" in sk: entry["canSBind"] = True
         if "actives.possess_undead" in sk: entry["canPoss"] = True
         if "actives.bgp_necro_infusion" in sk: entry["canInf"] = True
-        if "actives.bgp_necro_flesh_reforge" in sk: entry["canReforge"] = True
+        if "actives.bgp_necro_flesh_reforge" in sk:
+            rf_o = sk["actives.bgp_necro_flesh_reforge"]
+            entry["canReforge"] = True
+            entry["rfAp"] = int(rf_o.ap)
+            entry["rfFat"] = int(rf_o.fat)
+            entry["rfRng"] = int(rf_o.max_r)
         if "isChief" in a.flags and "actives.unleash_companion" in sk: entry["canUnlLich"] = True
         for bi in a.bag:
             bid = bi.id.lower()
@@ -949,8 +954,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 return True
         if kind == 31 and tgt_actor is not None and "actives.bgp_necro_flesh_reforge" in actor.skills:
             sk = actor.skills["actives.bgp_necro_flesh_reforge"]
-            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(6, sk.max_r):
-                c_tiles = [t for t in b.get_usable_corpse_tiles() if b.tile_dist(actor.tile, t) <= max(6, sk.max_r)]
+            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= sk.max_r:
+                c_tiles = [t for t in b.get_usable_corpse_tiles() if b.tile_dist(tgt_actor.tile, t) <= 1]
                 if c_tiles:
                     ct = min(c_tiles, key=lambda t: b.tile_dist(tgt_actor.tile, t))
                     active_exec._consume_skill_cost_and_ammo(b, actor, sk)

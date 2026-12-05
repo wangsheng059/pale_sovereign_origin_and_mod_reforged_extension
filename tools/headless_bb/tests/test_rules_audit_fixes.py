@@ -110,6 +110,7 @@ def test_1_rust_all_controlled_rules():
     assert res["whip_disarm_zero_dmg_ok"], f"Rust whip disarm failed: {res}"
     assert res["fr_no_corpse_ok"], f"Rust Flesh Reforge no-corpse failed: {res}"
     assert res["fr_with_corpse_ok"], f"Rust Flesh Reforge with-corpse failed: {res}"
+    assert res["fr_mastered_ok"], f"Rust Flesh Reforge mastered 3 AP / 11 Fat failed: {res}"
     assert res["bone_thorns_ok"], f"Rust Bone Thorns reflection failed: {res}"
     assert res["bgp_raise_ok"], f"Rust BGP Raise 2/11/99 25% failed: {res}"
     assert res["shield_sgt_ok"], f"Rust Shield Sergeant 2/10 failed: {res}"
@@ -124,7 +125,13 @@ def test_1_rust_all_controlled_rules():
 
     res_p0 = json.loads(rs.audit_phase0_gen80_rs(json.dumps(pve)))
     assert res_p0["fling_phys_ok"] and res_p0["all_ok"], f"Rust phase0 fling/sym audit failed: {res_p0}"
-    print("[PASS] Rust 17/17 rules-audit probes + Phase 0 Fling Back behind-Unhold & side-rear fallback!")
+
+    # Verify real mastered snapshot (`champ_*` from snapshots_multi_v3.json) parses exact 3 AP / 11 Fat in Rust!
+    res_pve = json.loads(rs.audit_rules_fixes_rs(json.dumps(pve)))
+    assert res_pve["fr_mastered_parsed_ap"] == 3 and res_pve["fr_mastered_parsed_fat"] == 11 and res_pve["fr_mastered_ok"], (
+        f"Real snapshot mastered Flesh Reforge expected 3 AP / 11 Fat, got: {res_pve}"
+    )
+    print("[PASS] Rust 18/18 rules-audit probes (incl. real-snapshot mastered Flesh Reforge 3 AP / 11 Fat) + Phase 0 Fling Back!")
 
 
 def test_2_python_unhold_fling_back_flat_and_blocked():

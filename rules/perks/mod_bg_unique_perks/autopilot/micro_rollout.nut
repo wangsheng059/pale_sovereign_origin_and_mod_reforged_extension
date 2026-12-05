@@ -310,7 +310,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.pale_soul_bind")) s += ",\"canSBind\":true";
             if (uSk.hasSkill("actives.possess_undead")) s += ",\"canPoss\":true";
             if (uSk.hasSkill("actives.bgp_necro_infusion")) s += ",\"canInf\":true";
-            if (uSk.hasSkill("actives.bgp_necro_flesh_reforge")) s += ",\"canReforge\":true";
+            if (uSk.hasSkill("actives.bgp_necro_flesh_reforge"))
+            {
+                s += ",\"canReforge\":true";
+                try {
+                    local rfSk = uSk.getSkillByID("actives.bgp_necro_flesh_reforge");
+                    if (rfSk != null)
+                        s += ",\"rfAp\":" + rfSk.getActionPointCost().tointeger() + ",\"rfFat\":" + rfSk.getFatigueCost().tointeger() + ",\"rfRng\":" + rfSk.getMaxRange().tointeger();
+                } catch (eRF) {}
+            }
             if (this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlLich\":true";
             try {
                 local bNet = false, bWhip = false, bPole = false, bJav = false;

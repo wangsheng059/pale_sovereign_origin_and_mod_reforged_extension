@@ -45,7 +45,8 @@ pub fn find_adj_or_self_corpse(b: &FlatBattleState, tile: i16) -> i16 {
 }
 
 /// Exact local `bgp_necro_flesh_reforge_skill.nut` + `bgp_graft_bone_effect.nut`:
-/// 4 AP / 15 Fat, Range 5, REQUIRES & consumes corpse on target or adjacent tile.
+/// Uses per-actor `reforge_ap / reforge_fat / reforge_range` (base 4 AP / 15 Fat / Range 5;
+/// with `perk.bgp_necro_mastery`: 3 AP / 11 Fat / Range 5). REQUIRES & consumes corpse on target or adjacent tile.
 /// 1st graft: Bone Armor (`40 + floor(W/2)`) & Bone Thorns (`5 + floor(W/4)`), leaves HP & regular armor UNCHANGED!
 /// 2nd graft: Tendon (`+2 AP`, `-1 AP/tile`, `+15%` head hit), leaves HP & regular armor UNCHANGED!
 pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
@@ -60,11 +61,14 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if has_bone && has_tendon {
         return false;
     }
-    if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > 5 {
+    let ap_c = (b.actors[uid].reforge_ap as i16).clamp(1, 9);
+    let raw_fat = (b.actors[uid].reforge_fat as i16).max(0);
+    let max_rng = (b.actors[uid].reforge_range as i32).max(1);
+    if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
         return false;
     }
-    let fc = b.actors[uid].active_skill_fat_cost(15);
-    if b.actors[uid].ap < 4 || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+    let fc = b.actors[uid].active_skill_fat_cost(raw_fat);
+    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
         return false;
     }
     let use_ct = find_adj_or_self_corpse(b, b.actors[ti].tile);
@@ -75,7 +79,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     b.corpse_tile[cu] = 0;
     b.corpse_max_hp[cu] = 0;
     b.corpse_armor[cu] = 0;
-    b.actors[uid].ap -= 4;
+    b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
     }
@@ -693,15 +697,18 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
 
-    // 5f. Pale Mentor: Flesh Reforge (4 AP, 15 Fat, range 5, REQUIRES corpse on/adjacent to target!
-    // 1st graft = Bone Armor & Thorns, 2nd graft = Tendon; NEVER heals HP or repairs regular armor!)
-    if (a.skills & SK_FLESH_REFORGE) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(15) <= a.fat_max) {
+    // 5f. Pale Mentor: Flesh Reforge (uses exact per-actor reforge_ap/reforge_fat/reforge_range: 4/15/5 base or 3/11/5 mastered!
+    // REQUIRES corpse on/adjacent to target! 1st graft = Bone Armor & Thorns, 2nd graft = Tendon; NEVER heals HP or repairs regular armor!)
+    let rf_ap = (a.reforge_ap as i16).clamp(1, 9);
+    let rf_fat = a.active_skill_fat_cost((a.reforge_fat as i16).max(0));
+    let rf_rng = (a.reforge_range as i32).max(1);
+    if (a.skills & SK_FLESH_REFORGE) != 0 && a.ap >= rf_ap && (!a.uses_fatigue() || a.fat + rf_fat <= a.fat_max) {
         let mut best_ht: Option<usize> = None;
         let mut best_sc = -1.0f32;
         for i in 0..b.n_actors {
             let al = &b.actors[i];
             if !al.alive() || al.side != side || !al.is_undead() || al.is_summon() { continue; }
-            if b.map.tile_dist(a.tile, al.tile) > 5 { continue; }
+            if b.map.tile_dist(a.tile, al.tile) > rf_rng { continue; }
             let has_bone = (al.effects & EFF_GRAFT_BONE) != 0;
             let has_tendon = (al.effects & EFF_GRAFT_TENDON) != 0;
             if has_bone && has_tendon { continue; }
@@ -2000,12 +2007,15 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
             push_top_targets(&mut alts, &mut pu_items, 2, 30, a.tile, 89, 9);
         }
-        // 31. Flesh Reforge Bone/Tendon grafting on Top-2 permanent undead allies with adjacent corpse (4 AP / 15 Fat / Range 5!)
-        if (a.skills & SK_FLESH_REFORGE) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(15) <= a.fat_max) {
+        // 31. Flesh Reforge Bone/Tendon grafting on Top-2 permanent undead allies with adjacent corpse (exact per-actor reforge_ap/fat/range!)
+        let rf_ap_c = (a.reforge_ap as i16).clamp(1, 9);
+        let rf_fat_c = a.active_skill_fat_cost((a.reforge_fat as i16).max(0));
+        let rf_rng_c = (a.reforge_range as i32).max(1);
+        if (a.skills & SK_FLESH_REFORGE) != 0 && a.ap >= rf_ap_c && (!a.uses_fatigue() || a.fat + rf_fat_c <= a.fat_max) {
             let mut hu_items: Vec<(f32, i16)> = Vec::new();
             for i in 0..b.n_actors {
                 let al = &b.actors[i];
-                if al.alive() && al.side == side && al.is_undead() && !al.is_summon() && b.map.tile_dist(a.tile, al.tile) <= 5 {
+                if al.alive() && al.side == side && al.is_undead() && !al.is_summon() && b.map.tile_dist(a.tile, al.tile) <= rf_rng_c {
                     let has_bone = (al.effects & EFF_GRAFT_BONE) != 0;
                     let has_tendon = (al.effects & EFF_GRAFT_TENDON) != 0;
                     if has_bone && has_tendon {
