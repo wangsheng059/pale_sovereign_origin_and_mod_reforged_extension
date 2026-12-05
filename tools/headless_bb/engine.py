@@ -5507,18 +5507,33 @@ class HeadlessBattle:
         """Return `(ended, winner_side)`: `0` = Player win, `1` = Player loss, `2` = Simultaneous wipe draw, `-1` = ongoing."""
         p_active = 0
         p_alive_bros = 0
+        p_alive = 0
         e_active = 0
+        e_alive_bros = 0
         e_alive = 0
+        p_has_chief = False
+        e_has_chief = False
+        for a in self.actors[: self.init_actor_count]:
+            if a.is_non_combatant:
+                continue
+            if "isChief" in a.flags:
+                if a.side == 0:
+                    p_has_chief = True
+                else:
+                    e_has_chief = True
         for a in self.actors:
             if not a.alive or a.is_non_combatant:
                 continue
             if a.side == 0:
+                p_alive += 1
                 if not a.is_summon and not a.is_lich:
                     p_alive_bros += 1
                 if a.morale != MORALE_FLEEING:
                     p_active += 1
             else:
                 e_alive += 1
+                if not a.is_summon and not a.is_lich:
+                    e_alive_bros += 1
                 if a.morale != MORALE_FLEEING:
                     e_active += 1
         # Account for fog-masked hidden living enemies without mutating/toggling fog mask state
@@ -5526,11 +5541,13 @@ class HeadlessBattle:
             for e, _, _ in self._fog_masked_records:
                 if e.hp > 0 and not e.is_non_combatant:
                     e_alive += 1
+                    if not e.is_summon and not e.is_lich:
+                        e_alive_bros += 1
                     if e.morale != MORALE_FLEEING:
                         e_active += 1
 
-        p_out = (p_alive_bros == 0 or p_active == 0)
-        e_out = (e_alive == 0 or e_active == 0)
+        p_out = (p_alive_bros == 0 or p_active == 0) if p_has_chief else (p_alive == 0 or p_active == 0)
+        e_out = (e_alive_bros == 0 or e_active == 0) if e_has_chief else (e_alive == 0 or e_active == 0)
         if p_out and e_out:
             return True, 2
         if p_out:

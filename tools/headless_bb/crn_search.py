@@ -966,37 +966,83 @@ def eval_horizon_state(b: HeadlessBattle) -> float:
     return sc
 
 
+_ENDGAME_CASTER_CLS = frozenset((
+    "necromancer", "rf_banshee", "ghost", "skeleton_priest",
+    "goblin_shaman", "goblin_overseer", "desert_stalker",
+))
+_ENDGAME_ELITE_CLS = frozenset((
+    "necromancer", "executioner", "desert_devil", "nomad_leader",
+    "rf_zombie_hero", "rf_zombie_hero_bodyguard", "unhold", "knight",
+    "rf_knight_anointed", "orc_warlord", "orc_berserker",
+    "barbarian_champion", "swordmaster", "hedge_knight",
+))
+
+
+def endgame_unit_weight(a: ActorState) -> float:
+    """Strictly symmetric role weight w_i aligned 1:1 with Rust `combat.rs::endgame_unit_weight`."""
+    if "isChief" in a.flags:
+        return 2.0
+    is_2h = bool(a.main is not None and a.main.is_2h)
+    cls_l = str(a.cls).lower()
+    is_caster = cls_l in _ENDGAME_CASTER_CLS
+    is_elite = (
+        "racial.champion" in a.effects
+        or "unhold" in cls_l
+        or "lindwurm" in cls_l
+        or "schrat" in cls_l
+        or cls_l in _ENDGAME_ELITE_CLS
+    )
+    if ("actives.rally_the_troops" in a.skills) or a.is_armed_ranged or is_2h or is_elite or is_caster:
+        return 1.3
+    if a.has_shield or getattr(a, "r1_sh_mdef", 0) > 0:
+        return 0.8
+    return 1.0
+
+
 def eval_endgame_state(b: HeadlessBattle) -> float:
-    """Terminal full-game CRN outcome score aligned with Three-Track & PvE/SP objective."""
+    """Gen 80 strictly zero-sum normalized symmetric terminal outcome Q_sym (1:1 with Rust `combat.rs::eval_endgame_score`)."""
     ended, winner = b.is_battle_over()
     init_slice = b.actors[: b.init_actor_count]
-    p_init = [a for a in init_slice if a.side == 0 and not a.is_summon and not a.is_lich and not a.is_non_combatant]
-    e_init = [a for a in init_slice if a.side == 1 and not a.is_summon and not a.is_lich and not a.is_non_combatant]
+    p_w_init = 0.0
+    p_w_alive = 0.0
+    e_w_init = 0.0
+    e_w_alive = 0.0
+    p_vit_s = 0.0
+    p_vit_r = 0.0
+    e_vit_s = 0.0
+    e_vit_r = 0.0
+    chief_alive_p = 0.0
+    chief_alive_e = 0.0
 
-    p_core_dead = 0.0
-    chief_alive = 0
-    for a in p_init:
-        if a.alive:
-            if "isChief" in a.flags:
-                chief_alive = 1
+    for a in init_slice:
+        if a.is_summon or a.is_lich or a.is_non_combatant:
+            continue
+        w = endgame_unit_weight(a)
+        max_v = float(max(1, max(0, a.hp_max) + max(0, a.body_armor_max) + max(0, a.head_armor_max)))
+        cur_v = float(max(0, a.hp) + max(0, a.body_armor) + max(0, a.head_armor)) if a.alive else 0.0
+        if a.side == 0:
+            p_w_init += w
+            p_vit_s += max_v
+            p_vit_r += cur_v
+            if a.alive:
+                p_w_alive += w
+                if "isChief" in a.flags:
+                    chief_alive_p = 1.0
         else:
-            p_core_dead += 2.0 if "isChief" in a.flags else (0.70 if "undead" in a.flags else (1.25 if a.has_shield else 1.10))
+            e_w_init += w
+            e_vit_s += max_v
+            e_vit_r += cur_v
+            if a.alive:
+                e_w_alive += w
+                if "isChief" in a.flags:
+                    chief_alive_e = 1.0
 
-    e_killed = sum(1 for a in e_init if not a.alive)
-    e_killed_frac = e_killed / float(max(1, len(e_init)))
-    p_vit_s = max(1, sum(a.hp_max + a.body_armor_max + a.head_armor_max for a in p_init))
-    p_vit_r = sum(a.hp + a.body_armor + a.head_armor for a in p_init if a.alive)
-    e_vit_s = max(1, sum(a.hp_max + a.body_armor_max + a.head_armor_max for a in e_init))
-    e_vit_r = sum(a.hp + a.body_armor + a.head_armor for a in e_init if a.alive)
-
-    win_pts = 200.0 if (ended and winner == 0) else (0.0 if (ended and winner == 2 or not ended) else -200.0)
-    return (
-        win_pts
-        + (chief_alive - 1.0) * 24.0
-        - p_core_dead * 18.0
-        + (p_vit_r / float(p_vit_s) - e_vit_r / float(e_vit_s)) * 20.0
-        + e_killed_frac * 25.0
-    )
+    s_p = p_w_alive / max(1.0, p_w_init)
+    s_e = e_w_alive / max(1.0, e_w_init)
+    vit_p = (p_vit_r / p_vit_s) if p_vit_s > 0.0 else 0.0
+    vit_e = (e_vit_r / e_vit_s) if e_vit_s > 0.0 else 0.0
+    win_pts = 200.0 if (ended and winner == 0) else (-200.0 if (ended and winner == 1) else 0.0)
+    return win_pts + 80.0 * (s_p - s_e) + 25.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e)
 
 
 def _sync_crn_actor_seed(b: HeadlessBattle, sync_seed: int, actor: ActorState):

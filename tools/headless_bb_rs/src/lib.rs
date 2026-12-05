@@ -625,10 +625,11 @@ fn ort_eval_value_json(py: Python<'_>, snap_json: &str, flip: bool) -> PyResult<
     }).map_err(PyValueError::new_err)
 }
 
-/// Run real-time Belief-State IS-MCTS on a single decision node (Gen 79 Phase 2/3: K_root=12, K_child=5, Adversarial Enemy HVT Min Nodes, hard cap <= 400ms).
+/// Run real-time Belief-State IS-MCTS on a single decision node (Gen 80: K_root=12, K_child=5, Adversarial Enemy HVT Min Nodes, 50/50 enemy aggro mix, hard cap <= 400ms).
 /// `leaf_mode`: 0 = full 24-round playout, 1 = pure antisymmetric V(s_leaf) cutoff, 2 = full playout + V(s_depth) blend.
+/// `enemy_aggro_mode`: 0 = all REGIME_DEFAULT, 1 = 50% Plan A + 50% REGIME_ENEMY_AGGRO (default), 2 = all REGIME_ENEMY_AGGRO.
 #[pyfunction]
-#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=12, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false, leaf_blend_w=0.0, leaf_horizon=1, puct_max_depth=6, leaf_mode=0, use_internal_nn_priors=true, enable_enemy_min_nodes=true, internal_nn_max_depth=0))]
+#[pyo3(signature = (snap_json, root_uid, budget_ms=200, n_beliefs=12, cand_priors=None, fallback_regime=0, rng_seed=42, mode_macro=false, leaf_blend_w=0.0, leaf_horizon=1, puct_max_depth=6, leaf_mode=0, use_internal_nn_priors=true, enable_enemy_min_nodes=true, internal_nn_max_depth=0, enemy_aggro_mode=1))]
 fn ismcts_select_action(
     py: Python<'_>,
     snap_json: &str,
@@ -646,6 +647,7 @@ fn ismcts_select_action(
     use_internal_nn_priors: bool,
     enable_enemy_min_nodes: bool,
     internal_nn_max_depth: u8,
+    enemy_aggro_mode: u8,
 ) -> PyResult<String> {
     let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
         let (state, parsed_ruid) = parse_live_public_json(snap_json, rng_seed)?;
@@ -672,6 +674,7 @@ fn ismcts_select_action(
             use_internal_nn_priors,
             enable_enemy_min_nodes,
             internal_nn_max_depth,
+            enemy_aggro_mode,
         );
         let dest_t = res.best_cand.dest_tile;
         let (dest_x, dest_y) = if dest_t >= 0 && (dest_t as usize) < state.map.n_tiles {
@@ -1068,10 +1071,303 @@ fn ort_check_afterstate_antisym_gpu(py: Python<'_>, snap_json: &str) -> PyResult
     }).map_err(PyValueError::new_err)
 }
 
+/// Gen 80 Phase 0 Unit Test Suite in Rust:
+/// 1. Strictly zero-sum symmetric `eval_endgame_score(s) + eval_endgame_score(flip(s)) == 0.0` across 19v19, 7v9, draws & random terminal states.
+/// 2. Authentic Unhold `SK_FLING_BACK` physics (bypasses Shieldwall, displaces defender behind, Unhold steps in ignoring ZoC, strips Shieldwall, +10 fat, Stagger, elevation fall dmg, Indomitable & imm_kb immunity).
+/// 3. Unhold regeneration suppression (focus-fires injured Unhold over healthy Unhold; skips Shieldwall 1v1 vs Unhold; triggers Indomitable).
+/// 4. Native Reforged `REGIME_ENEMY_AGGRO` alignment (wounded/unshielded focus fire, no R1 passive Wait, 2-tile polearm backline snipe).
+#[pyfunction]
+fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
+    let base = parse_snapshot_json(snap_json, 8001).map_err(PyValueError::new_err)?;
+
+    // --- 1. Zero-sum symmetric `eval_endgame_score` audit ---
+    let mut max_asym_err = 0.0f32;
+    let mut rng = FastRng::new(800801);
+
+    // 1a. Synthetic 19v19 mirror terminal states (7 alive win, even timeout draw, 0 alive loss)
+    let build_mirror_19 = |p_alive_n: usize, e_alive_n: usize| -> FlatBattleState {
+        let mut st = base.fast_clone(8002);
+        st.n_actors = 38;
+        st.init_actor_count = 38;
+        for i in 0..38 {
+            let mut a = FlatActor::default();
+            a.uid = i as u16;
+            let side = if i < 19 { 0u8 } else { 1u8 };
+            let slot = i % 19;
+            a.side = side;
+            a.orig_side = side;
+            a.tile = (10 + i as i16).min((st.map.n_tiles - 1) as i16);
+            a.hp_max = 100;
+            a.body_arm_max = 200;
+            a.head_arm_max = 180;
+            let alive = if side == 0 { slot < p_alive_n } else { slot < e_alive_n };
+            a.flags = if alive { FL_ALIVE } else { 0 };
+            if slot < 5 {
+                a.flags |= FL_HAS_SHIELD;
+                a.sh_cond = 40;
+                a.r1_sh_mdef = 15;
+            } else if slot < 11 {
+                a.flags |= FL_IS_2H;
+            } else if slot < 15 {
+                a.flags |= FL_IS_RANGED;
+            } else if slot == 15 {
+                a.skills |= SK_RALLY;
+            } else if slot == 16 {
+                a.effects |= EFF_CHAMPION;
+                a.flags |= FL_HVT_ELITE;
+            }
+            a.hp = if alive { 65 } else { 0 };
+            a.body_arm = if alive { 110 } else { 0 };
+            a.head_arm = if alive { 100 } else { 0 };
+            st.actors[i] = a;
+        }
+        st
+    };
+    let s19_win = build_mirror_19(7, 0);
+    let mut s19_win_f = s19_win.fast_clone(8002);
+    s19_win_f.flip_perspective();
+    let win19_sc = eval_endgame_score(&s19_win);
+    let loss19_sc = eval_endgame_score(&s19_win_f);
+    max_asym_err = max_asym_err.max((win19_sc + loss19_sc).abs());
+
+    let s19_draw = build_mirror_19(9, 9);
+    let mut s19_draw_f = s19_draw.fast_clone(8002);
+    s19_draw_f.flip_perspective();
+    let draw19_sc = eval_endgame_score(&s19_draw);
+    max_asym_err = max_asym_err.max((draw19_sc + eval_endgame_score(&s19_draw_f)).abs());
+
+    // 1b. Synthetic 7v9 Pale win (Chief alive vs 0 enemies)
+    let mut s7v9 = base.fast_clone(8003);
+    s7v9.n_actors = 16;
+    s7v9.init_actor_count = 16;
+    for i in 0..16 {
+        let mut a = FlatActor::default();
+        a.uid = i as u16;
+        a.side = if i < 7 { 0 } else { 1 };
+        a.orig_side = a.side;
+        a.tile = (20 + i as i16).min((s7v9.map.n_tiles - 1) as i16);
+        a.hp_max = 100; a.body_arm_max = 180; a.head_arm_max = 160;
+        if i == 0 { a.flags |= FL_CHIEF; }
+        if i < 5 {
+            a.flags |= FL_ALIVE;
+            a.hp = 80; a.body_arm = 120; a.head_arm = 110;
+        }
+        s7v9.actors[i] = a;
+    }
+    let mut s7v9_f = s7v9.fast_clone(8003);
+    s7v9_f.flip_perspective();
+    let win7_sc = eval_endgame_score(&s7v9);
+    max_asym_err = max_asym_err.max((win7_sc + eval_endgame_score(&s7v9_f)).abs());
+
+    // 1c. 32 random terminal/mid states antisymmetry stress test
+    for k in 0..32 {
+        let mut st = base.fast_clone(9000 + k);
+        for i in 0..st.n_actors {
+            let alive = rng.randint(0, 100) < 45;
+            if alive {
+                st.actors[i].flags |= FL_ALIVE;
+                st.actors[i].hp = rng.randint(1, st.actors[i].hp_max.max(2) as i32) as i16;
+                st.actors[i].body_arm = rng.randint(0, st.actors[i].body_arm_max.max(1) as i32) as i16;
+                st.actors[i].head_arm = rng.randint(0, st.actors[i].head_arm_max.max(1) as i32) as i16;
+            } else {
+                st.actors[i].flags &= !FL_ALIVE;
+                st.actors[i].hp = 0;
+            }
+        }
+        let sc1 = eval_endgame_score(&st);
+        let mut st_f = st.fast_clone(9000 + k);
+        st_f.flip_perspective();
+        let sc2 = eval_endgame_score(&st_f);
+        max_asym_err = max_asym_err.max((sc1 + sc2).abs());
+    }
+    let q_sym_ok = max_asym_err < 1e-4
+        && win19_sc >= 200.0 && win19_sc <= 305.0
+        && loss19_sc <= -200.0 && loss19_sc >= -305.0
+        && draw19_sc.abs() < 1e-4
+        && win7_sc >= 200.0 && win7_sc <= 330.0;
+
+    // --- 2. Authentic Unhold `SK_FLING_BACK` physics test ---
+    // Find a flat interior triple `(u_tile -> t_tile -> rear_tile)` in direction 1
+    let mut u_t: i16 = -1;
+    let mut t_t: i16 = -1;
+    let mut r_t: i16 = -1;
+    'find_line: for cand_u in 0..base.map.n_tiles {
+        if base.map.static_blocked[cand_u] != 0 { continue; }
+        for d in 0..6 {
+            let nb = base.map.neighbors[cand_u][d];
+            if nb < 0 || base.map.static_blocked[nb as usize] != 0 { continue; }
+            let rear = base.map.neighbors[nb as usize][d];
+            if rear < 0 || base.map.static_blocked[rear as usize] != 0 { continue; }
+            if (base.map.levels[nb as usize] - base.map.levels[cand_u]).abs() <= 1
+                && (base.map.levels[rear as usize] - base.map.levels[nb as usize]).abs() <= 1
+                && base.map.tile_dist(cand_u as i16, rear) == 2
+            {
+                u_t = cand_u as i16;
+                t_t = nb;
+                r_t = rear;
+                break 'find_line;
+            }
+        }
+    }
+    let mut b_fl = base.fast_clone(8010);
+    for i in 0..MAX_TILES { b_fl.occ_actor[i] = -1; }
+    let mut unh = FlatActor::default();
+    unh.uid = 0; unh.side = 1; unh.orig_side = 1; unh.tile = u_t;
+    unh.flags = FL_ALIVE | FL_BEAST | FL_HVT_ELITE;
+    unh.effects = EFF_UNHOLD_RACIAL;
+    unh.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_FLING_BACK;
+    unh.hp = 500; unh.hp_max = 500; unh.ap = 9; unh.ap_max = 9; unh.fat = 0; unh.fat_max = 200;
+    unh.dmg_min = 50; unh.dmg_max = 80; unh.msk = 70; unh.r1_msk_unbaked = 70.0;
+
+    let mut tank = FlatActor::default();
+    tank.uid = 1; tank.side = 0; tank.orig_side = 0; tank.tile = t_t;
+    tank.flags = FL_ALIVE | FL_HAS_SHIELD;
+    tank.effects = EFF_SHIELDWALL;
+    tank.skills = SK_PRIMARY_MELEE | SK_SHIELDWALL;
+    tank.hp = 100; tank.hp_max = 100; tank.ap = 9; tank.ap_max = 9; tank.fat = 10; tank.fat_max = 100;
+    tank.sh_cond = 48; tank.sh_mdef = 25; tank.mdef = 60; tank.r1_mdef_unbaked = 60.0;
+    tank.body_arm = 300; tank.body_arm_max = 300; tank.head_arm = 300; tank.head_arm_max = 300;
+
+    b_fl.actors[0] = unh;
+    b_fl.actors[1] = tank;
+    b_fl.n_actors = 2;
+    b_fl.init_actor_count = 2;
+    b_fl.occ_actor[u_t as usize] = 0;
+    b_fl.occ_actor[t_t as usize] = 1;
+
+    // 2a. Indomitable blocks Fling Back
+    let mut b_fl_ind = b_fl.fast_clone(8011);
+    b_fl_ind.actors[1].effects |= EFF_INDOMITABLE;
+    let ind_blocked = !execute_fling_back(&mut b_fl_ind, 0, 1);
+
+    // 2b. Shieldwall does NOT block Fling Back; Unhold steps in & defender is displaced to rear tile!
+    let fling_ran = execute_fling_back(&mut b_fl, 0, 1);
+    let fling_phys_ok = fling_ran
+        && ind_blocked
+        && b_fl.actors[1].tile == r_t
+        && b_fl.actors[0].tile == t_t
+        && b_fl.occ_actor[u_t as usize] == -1
+        && b_fl.occ_actor[t_t as usize] == 0
+        && b_fl.occ_actor[r_t as usize] == 1
+        && (b_fl.actors[1].effects & EFF_SHIELDWALL) == 0
+        && (b_fl.actors[1].effects & EFF_STAGGERED) != 0
+        && b_fl.actors[1].fat == 20
+        && b_fl.actors[1].hp < 100
+        && b_fl.actors[0].ap == 5;
+
+    // 2c. Min-node candidate generator emits kind=36 for Unhold
+    let mut b_fl_min = base.fast_clone(8012);
+    for i in 0..MAX_TILES { b_fl_min.occ_actor[i] = -1; }
+    b_fl_min.actors[0] = unh;
+    b_fl_min.actors[1] = tank;
+    b_fl_min.n_actors = 2;
+    b_fl_min.occ_actor[u_t as usize] = 0;
+    b_fl_min.occ_actor[t_t as usize] = 1;
+    let min_cands = generate_enemy_min_cands_rs(&b_fl_min, 0, 6);
+    let min_has_fling = min_cands.iter().any(|c| c.kind == 36 && c.target_uid == 1);
+
+    // --- 3. Unhold Regeneration Suppression & Anti-Shieldwall Guard ---
+    let mut b_reg = base.fast_clone(8020);
+    for i in 0..MAX_TILES { b_reg.occ_actor[i] = -1; }
+    // Hero at t_t flanked by Unhold A (u_t, full 500/500 HP) and Unhold B (r_t, injured 260/500 HP)
+    let mut hero = FlatActor::default();
+    hero.uid = 0; hero.side = 0; hero.orig_side = 0; hero.tile = t_t;
+    hero.flags = FL_ALIVE | FL_IS_2H;
+    hero.skills = SK_PRIMARY_MELEE;
+    hero.hp = 100; hero.hp_max = 100; hero.ap = 9; hero.ap_max = 9;
+    hero.msk = 95; hero.r1_msk_unbaked = 95.0; hero.dmg_min = 60; hero.dmg_max = 80;
+    hero.pri_ap = 6; hero.pri_fat = 12; hero.pri_min_r = 1; hero.pri_max_r = 1;
+
+    let mut u_full = unh;
+    u_full.uid = 1; u_full.tile = u_t; u_full.hp = 500; u_full.hp_max = 500; u_full.mdef = 5; u_full.r1_mdef_unbaked = 5.0;
+    let mut u_inj = unh;
+    u_inj.uid = 2; u_inj.tile = r_t; u_inj.hp = 260; u_inj.hp_max = 500; u_inj.mdef = 5; u_inj.r1_mdef_unbaked = 5.0;
+    b_reg.actors[0] = hero;
+    b_reg.actors[1] = u_full;
+    b_reg.actors[2] = u_inj;
+    b_reg.n_actors = 3;
+    b_reg.occ_actor[t_t as usize] = 0;
+    b_reg.occ_actor[u_t as usize] = 1;
+    b_reg.occ_actor[r_t as usize] = 2;
+    // Allow 2 swings (to rule out 5% BB miss cap) and verify injured Unhold is focused while full Unhold stays untouched!
+    b_reg.actors[0].ap = 12;
+    b_reg.actors[0].ap_max = 12;
+    let cands_reg = generate_candidates_rs(&b_reg, 0, 6);
+    let top_atk_is_injured = cands_reg.iter().find(|c| c.kind == 10).map(|c| c.target_uid == 2).unwrap_or(false);
+    let _ = step_actor_regime(&mut b_reg, 0, REGIME_DEFAULT);
+    if b_reg.actors[2].hp == 260 && b_reg.actors[1].hp == 500 {
+        let _ = step_actor_regime(&mut b_reg, 0, REGIME_DEFAULT);
+    }
+    let regen_focused_injured = top_atk_is_injured && b_reg.actors[2].hp < 260 && b_reg.actors[1].hp == 500;
+
+    // 3b. Shield tank 1v1 vs Unhold with 4 AP left skips Shieldwall!
+    let mut b_swg = base.fast_clone(8021);
+    for i in 0..MAX_TILES { b_swg.occ_actor[i] = -1; }
+    let mut tank2 = tank;
+    tank2.uid = 0; tank2.effects = 0; tank2.ap = 4; tank2.pri_ap = 6; // Can't primary attack, has 4 AP for Shieldwall
+    let mut u_one = unh;
+    u_one.uid = 1; u_one.tile = u_t;
+    b_swg.actors[0] = tank2;
+    b_swg.actors[1] = u_one;
+    b_swg.n_actors = 2;
+    b_swg.occ_actor[t_t as usize] = 0;
+    b_swg.occ_actor[u_t as usize] = 1;
+    let _ = step_actor_regime(&mut b_swg, 0, REGIME_DEFAULT);
+    let tank_skipped_sw_vs_unhold = (b_swg.actors[0].effects & EFF_SHIELDWALL) == 0;
+
+    // --- 4. REGIME_ENEMY_AGGRO Focus-Fire & No-R1-Wait Verification ---
+    let mut b_agg = base.fast_clone(8030);
+    for i in 0..MAX_TILES { b_agg.occ_actor[i] = -1; }
+    let mut e_pole = FlatActor::default();
+    e_pole.uid = 0; e_pole.side = 1; e_pole.orig_side = 1; e_pole.tile = u_t;
+    e_pole.flags = FL_ALIVE | FL_IS_2H | FL_HAS_POLEARM_WEP;
+    e_pole.skills = SK_PRIMARY_MELEE;
+    e_pole.hp = 100; e_pole.hp_max = 100; e_pole.ap = 9; e_pole.ap_max = 9;
+    e_pole.msk = 95; e_pole.r1_msk_unbaked = 95.0; e_pole.dmg_min = 55; e_pole.dmg_max = 70;
+    e_pole.pri_ap = 5; e_pole.pri_fat = 12; e_pole.pri_min_r = 1; e_pole.pri_max_r = 2;
+
+    let mut p_shield = tank;
+    p_shield.uid = 1; p_shield.side = 0; p_shield.tile = t_t; p_shield.effects = EFF_SHIELDWALL;
+    p_shield.mdef = 30; p_shield.r1_mdef_unbaked = 30.0; p_shield.hp = 100; p_shield.hp_max = 100;
+    let mut p_back = FlatActor::default();
+    p_back.uid = 2; p_back.side = 0; p_back.orig_side = 0; p_back.tile = r_t;
+    p_back.flags = FL_ALIVE | FL_IS_RANGED;
+    p_back.hp = 45; p_back.hp_max = 80; p_back.body_arm = 20; p_back.body_arm_max = 90;
+    p_back.head_arm = 20; p_back.head_arm_max = 90; p_back.mdef = 5; p_back.r1_mdef_unbaked = 5.0;
+
+    b_agg.actors[0] = e_pole;
+    b_agg.actors[1] = p_shield;
+    b_agg.actors[2] = p_back;
+    b_agg.n_actors = 3;
+    b_agg.occ_actor[u_t as usize] = 0;
+    b_agg.occ_actor[t_t as usize] = 1;
+    b_agg.occ_actor[r_t as usize] = 2;
+    let _ = step_actor_regime(&mut b_agg, 0, REGIME_ENEMY_AGGRO);
+    let aggro_sniped_backline = b_agg.actors[2].hp < 45 || !b_agg.actors[2].alive();
+
+    let out = json!({
+        "q_sym_ok": q_sym_ok,
+        "max_asym_err": max_asym_err,
+        "win19_sc": win19_sc,
+        "loss19_sc": loss19_sc,
+        "draw19_sc": draw19_sc,
+        "win7_sc": win7_sc,
+        "fling_phys_ok": fling_phys_ok,
+        "ind_blocked": ind_blocked,
+        "min_has_fling": min_has_fling,
+        "regen_focused_injured": regen_focused_injured,
+        "tank_skipped_sw_vs_unhold": tank_skipped_sw_vs_unhold,
+        "aggro_sniped_backline": aggro_sniped_backline,
+        "all_ok": q_sym_ok && fling_phys_ok && min_has_fling && regen_focused_injured && tank_skipped_sw_vs_unhold && aggro_sniped_backline
+    });
+    Ok(out.to_string())
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_snapshots_batch, m)?)?;
     m.add_function(wrap_pyfunction!(ort_load_models, m)?)?;

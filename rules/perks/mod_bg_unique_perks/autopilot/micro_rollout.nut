@@ -396,9 +396,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     return "{\"req_id\":" + _reqID
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":390"
+        + ",\"budget_ms\":280"
         + ",\"n_beliefs\":16"
-        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "14.0")
+        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "9.0")
         + ",\"crn_seed\":" + seedVal
         + ",\"w\":" + mapW
         + ",\"h\":" + mapH
@@ -563,6 +563,83 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                     {
                         highLev = true;
                         break;
+                    }
+                }
+            }
+        }
+        // Gen 80 Phase 0 Sim-to-Real alignment: mirror `plan_b_policy.py` `broad_atomic_triggers`
+        // (Stance-vs-Attack, Multi-Target Focus-Fire >=2 foes in weapon range, Decapitate / Aimed Shot / Take Aim)
+        if (!highLev && myT != null)
+        {
+            local apNow = _actor.getActionPoints();
+            if (myZoc >= 1 && apNow >= 4)
+            {
+                if ((::BGP.hasShield(_actor) && sks.hasSkill("actives.shieldwall") && !sks.hasSkill("effects.shieldwall"))
+                    || (sks.hasSkill("actives.indomitable") && !sks.hasSkill("effects.indomitable") && apNow >= 5)
+                    || (sks.hasSkill("actives.adrenaline") && !sks.hasSkill("effects.adrenaline")))
+                {
+                    highLev = true;
+                }
+            }
+            if (!highLev)
+            {
+                local mainItem = null;
+                local isRng = false;
+                local is2H = false;
+                local priMaxR = 1;
+                try {
+                    mainItem = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+                    if (mainItem != null)
+                    {
+                        isRng = mainItem.isItemType(::Const.Items.ItemType.RangedWeapon);
+                        is2H = mainItem.isItemType(::Const.Items.ItemType.TwoHanded);
+                        local rm = mainItem.getRangeMax();
+                        if (rm > 0) priMaxR = rm;
+                        else if (isRng) priMaxR = 6;
+                    }
+                } catch (eMI) {}
+                local priAP = is2H ? 6 : 4;
+                local priMinR = isRng ? 2 : 1;
+                if (apNow >= priAP && (!isRng || myZoc == 0))
+                {
+                    local nInRange = 0;
+                    foreach (foe in info.Enemies)
+                    {
+                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        local ft = foe.getTile();
+                        if (ft == null) continue;
+                        local d = myT.getDistanceTo(ft);
+                        local dl = myT.Level - ft.Level;
+                        local maxREff = priMaxR + (isRng && dl > 0 ? dl : 0);
+                        if (d >= priMinR && d <= maxREff && (isRng || ::Math.abs(dl) <= 1))
+                        {
+                            ++nInRange;
+                            if (nInRange >= 2)
+                            {
+                                highLev = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!highLev && sks.hasSkill("actives.decapitate") && myZoc >= 1 && apNow >= priAP)
+                {
+                    foreach (foe in info.Enemies)
+                    {
+                        if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && foe.getTile() != null
+                            && myT.getDistanceTo(foe.getTile()) == 1 && foe.getHitpointsPct() <= 0.65)
+                        {
+                            highLev = true;
+                            break;
+                        }
+                    }
+                }
+                if (!highLev && isRng && myZoc == 0)
+                {
+                    if ((sks.hasSkill("actives.aimed_shot") && apNow >= 7)
+                        || (sks.hasSkill("actives.rf_take_aim") && !sks.hasSkill("effects.rf_take_aim") && apNow >= 5))
+                    {
+                        highLev = true;
                     }
                 }
             }

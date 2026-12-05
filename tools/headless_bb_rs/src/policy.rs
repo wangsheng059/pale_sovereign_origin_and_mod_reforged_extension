@@ -8,6 +8,7 @@ pub const REGIME_DEFAULT: u8 = 0;
 pub const REGIME_COVER_SCREEN: u8 = 1;
 pub const REGIME_AGGRESSIVE_HVT: u8 = 2;
 pub const REGIME_COUNTER_CONTROL: u8 = 3;
+pub const REGIME_ENEMY_AGGRO: u8 = 4; // Reforged Native Enemy AI alignment: high-aggression focus fire, flanking & 2-tile polearm sniping
 
 /// Atomic candidate action representation for Phase D Ranking Network & Plan B IS-MCTS.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -173,6 +174,57 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 b.actors[uid].ap -= 4;
                 b.actors[uid].used_skill = 1;
                 b.actors[fi].effects |= EFF_WEB;
+                return 1;
+            }
+        }
+    }
+
+    // 5-unhold. Authentic Unhold `actives.fling_back`: bypasses Shieldwall, flings frontline blocker into backline
+    // & steps straight into the vacated tile ignoring ZoC!
+    if (a.skills & SK_FLING_BACK) != 0 && my_zoc >= 1 && !a.is_rooted() && a.ap >= 4
+        && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) <= a.fat_max)
+    {
+        let mut best_ft: Option<usize> = None;
+        let mut best_fsc = 35.0f32;
+        for &fi in &foes[..nf] {
+            let e = &b.actors[fi];
+            if b.map.tile_dist(a.tile, e.tile) != 1 {
+                continue;
+            }
+            if (e.flags & FL_IMM_KB) != 0 || e.is_rooted() || (e.effects & EFF_INDOMITABLE) != 0 {
+                continue;
+            }
+            let dest = find_fling_dest(b, a.tile, e.tile);
+            if dest < 0 {
+                continue;
+            }
+            let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
+            let drop_lvl = (b.map.levels[e.tile as usize] - b.map.levels[dest as usize]).max(0);
+            // Check whether stepping into `e.tile` puts the Unhold adjacent to a backline ranged/caster/wounded unit
+            let mut opens_backline = false;
+            for dir in 0..6 {
+                let nb = b.map.neighbors[e.tile as usize][dir];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                    let ou = b.occ_actor[nb as usize] as usize;
+                    let oa = &b.actors[ou];
+                    if oa.alive() && oa.side != side && (oa.is_ranged() || oa.is_chief() || (oa.flags & FL_HVT_CASTER) != 0 || oa.hp_pct() < 0.55) {
+                        opens_backline = true;
+                        break;
+                    }
+                }
+            }
+            let sc = if has_stance { 85.0 } else { 0.0 }
+                + if e.has_shield() { 38.0 } else { 0.0 }
+                + if my_zoc >= 2 { 32.0 } else { 0.0 }
+                + if opens_backline { 48.0 } else { 0.0 }
+                + (drop_lvl as f32) * 28.0;
+            if sc > best_fsc {
+                best_fsc = sc;
+                best_ft = Some(fi);
+            }
+        }
+        if let Some(ti) = best_ft {
+            if execute_fling_back(b, uid, ti) {
                 return 1;
             }
         }
@@ -842,8 +894,105 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
 
-    // 7. Indomitable / Tiered Lich Shieldwall (Rule #1) survival stance when heavily surrounded or low HP
-    if my_zoc >= 2 && a.hp_pct() < 0.65 && (a.skills & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
+    // 6d. Native Reforged Enemy AI (`REGIME_ENEMY_AGGRO`): proactive Net / Stun / Pocket Sand / Split Shield
+    if regime == REGIME_ENEMY_AGGRO {
+        let can_agg_net = (a.skills & SK_THROW_NET) != 0 || ((a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield());
+        if can_agg_net {
+            let sw_ap = if (a.skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&a, false, false) };
+            if a.ap >= sw_ap + 5 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
+                let mut best_nt: Option<usize> = None;
+                let mut best_ns = 0.0f32;
+                for &fi in &foes[..nf] {
+                    let e = &b.actors[fi];
+                    if !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.morale != MORALE_FLEEING {
+                        let d = b.map.tile_dist(a.tile, e.tile);
+                        if d >= 1 && d <= 2 {
+                            let s = enemy_threat_score(e) + (e.effective_mdef(0) as f32) * 1.2 + if !e.has_shield() { 18.0 } else { 0.0 };
+                            if s > best_ns { best_ns = s; best_nt = Some(fi); }
+                        }
+                    }
+                }
+                if let Some(ti) = best_nt {
+                    if sw_ap == 0 && (a.skills & SK_THROW_NET) == 0 { b.actors[uid].quick_hands_spent = 1; }
+                    b.actors[uid].ap -= sw_ap + 5;
+                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 15).min(b.actors[uid].fat_max); }
+                    b.actors[uid].used_skill = 1;
+                    b.actors[uid].skills &= !SK_THROW_NET;
+                    b.actors[uid].flags &= !FL_BAG_NET;
+                    b.actors[ti].effects |= EFF_NET;
+                    return 1;
+                }
+            }
+        }
+        if (a.skills & SK_POCKET_SAND) != 0 && my_zoc >= 1 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 5 <= a.fat_max) {
+            for &fi in &foes[..nf] {
+                let e = &b.actors[fi];
+                if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
+                    && (e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 95)
+                {
+                    b.actors[uid].ap -= 3;
+                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 5).min(b.actors[uid].fat_max); }
+                    b.actors[uid].used_skill = 1;
+                    b.actors[uid].skills &= !SK_POCKET_SAND;
+                    b.actors[fi].effects |= EFF_DISTRACTED;
+                    b.actors[fi].daze_turns = b.actors[fi].daze_turns.max(1);
+                    return 1;
+                }
+            }
+        }
+        if (a.skills & SK_SPLIT_SHIELD) != 0 && my_zoc >= 1 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 18 <= a.fat_max) {
+            let pri_chk = AttackProfile::primary_of(&a);
+            let sh_dmg: i16 = if a.is_2h() { 36 } else { 24 };
+            for &fi in &foes[..nf] {
+                let e = &b.actors[fi];
+                if b.map.tile_dist(a.tile, e.tile) == 1 && e.has_shield() && e.sh_cond > 0
+                    && ((e.effects & EFF_SHIELDWALL) != 0 || e.sh_cond <= sh_dmg)
+                    && calc_hitchance(b, uid, fi, &pri_chk) <= 34
+                {
+                    b.actors[uid].ap -= 4;
+                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 18).min(b.actors[uid].fat_max); }
+                    b.actors[uid].used_skill = 1;
+                    b.actors[fi].sh_cond = (b.actors[fi].sh_cond - sh_dmg).max(0);
+                    if b.actors[fi].sh_cond <= 0 {
+                        b.actors[fi].flags &= !FL_HAS_SHIELD;
+                        b.actors[fi].effects &= !EFF_SHIELDWALL;
+                        b.actors[fi].sh_mdef = 0;
+                        b.actors[fi].sh_rdef = 0;
+                    }
+                    return 1;
+                }
+            }
+        }
+        if (a.skills & SK_STUN) != 0 && my_zoc >= 1 {
+            let ap_st = if a.is_2h() { 6 } else { 4 };
+            if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
+                for &fi in &foes[..nf] {
+                    let e = &b.actors[fi];
+                    if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0
+                        && (e.effects & EFF_INDOMITABLE) == 0 && (e.is_2h() || e.has_shield() && (e.effects & EFF_SHIELDWALL) != 0 || (e.flags & FL_HVT_ELITE) != 0)
+                    {
+                        let mut p = AttackProfile::primary_of(&a);
+                        p.is_stun = true;
+                        p.ap_cost = ap_st;
+                        p.fat_cost = 25;
+                        p.dmg_mult = 0.50;
+                        execute_attack(b, uid, fi, &p);
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // 7. Indomitable / Tiered Lich Shieldwall (Rule #1) survival stance when heavily surrounded, low HP, or facing adjacent Unhold Fling Back!
+    let adj_unhold_fling = my_zoc >= 1 && foes[..nf].iter().any(|&fi| {
+        let e = &b.actors[fi];
+        (e.skills & SK_FLING_BACK) != 0 && b.map.tile_dist(a.tile, e.tile) == 1
+    });
+    if (my_zoc >= 2 && a.hp_pct() < 0.65 || adj_unhold_fling)
+        && (a.skills & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0
+        && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max)
+    {
         b.actors[uid].ap -= 5;
         if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 25).min(b.actors[uid].fat_max); }
         b.actors[uid].used_skill = 1;
@@ -880,10 +1029,47 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             }
             let hc = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
             let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
-            let kill_b = if ehp * 1.15 >= (e.hp as f32) { 55.0 } else { 0.0 };
+            let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
+            let base_kill_pts = if regime == REGIME_ENEMY_AGGRO { 85.0 } else { 55.0 };
+            let kill_b = if ehp * 1.15 >= (e.hp as f32) {
+                base_kill_pts + if is_regen_injured { 45.0 } else { 0.0 }
+            } else if is_regen_injured && ehp * 1.45 >= (e.hp as f32) {
+                45.0
+            } else {
+                0.0
+            };
+            // Unhold/Troll regeneration suppression: strictly focus-fire an injured regenerative foe to prevent 15%/turn HP stall!
+            let regen_focus_b = if is_regen_injured {
+                (1.0 - e.hp_pct()) * 78.0 + 28.0
+            } else {
+                0.0
+            };
             let hvt_m = if regime == REGIME_AGGRESSIVE_HVT && (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 { 1.45 } else { 1.0 };
             let net_m = if e.is_rooted() { 1.30 } else { 1.0 };
-            let ev = (ehp + earm * 0.32 + kill_b) * hc * hvt_m * net_m + enemy_threat_score(e) * 0.45;
+            let aggro_focus_b = if regime == REGIME_ENEMY_AGGRO {
+                let wounded_b = (1.0 - e.hp_pct()) * 54.0;
+                let cracked_b = if e.body_arm < 45 || e.head_arm < 35 { 24.0 } else { 0.0 };
+                let soft_hvt_b = if e.is_ranged() || e.is_chief() || (e.flags & FL_HVT_CASTER) != 0 {
+                    36.0
+                } else if !e.has_shield() {
+                    18.0
+                } else {
+                    0.0
+                };
+                // 2-tile polearms aggressively snipe exposed backliners / low-MDef targets behind shields!
+                let pole_snipe_b = if !pri.is_ranged && pri.max_r >= 2 && (!e.has_shield() || e.hp_pct() < 0.72) {
+                    36.0
+                } else {
+                    0.0
+                };
+                (wounded_b + cracked_b + soft_hvt_b + pole_snipe_b) * hc.max(0.25)
+            } else {
+                0.0
+            };
+            let ev = (ehp + earm * 0.32 + kill_b) * hc * hvt_m * net_m
+                + enemy_threat_score(e) * 0.45
+                + regen_focus_b * hc.max(0.25)
+                + aggro_focus_b;
             if ev > best_ev {
                 best_ev = ev;
                 best_ti = Some(fi);
@@ -923,7 +1109,9 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     }
 
     // 9. Shieldwall / Spearwall with leftover AP if engaged or facing incoming melee/ranged
-    if a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
+    // Never waste 4 AP on Shieldwall in a 1v1 against an adjacent Unhold (SK_FLING_BACK bypasses & strips Shieldwall!)
+    let skip_sw_vs_unhold = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
+    if !skip_sw_vs_unhold && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
         if my_zoc >= 1 || (b.round <= 2 && n_ranged_foes >= 3) {
             b.actors[uid].ap -= 4;
             if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 20).min(b.actors[uid].fat_max); }
@@ -940,12 +1128,14 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         return 1;
     }
 
-    // 10. Disciplined R1 Wait when far out (symmetric across both sides when regime != AGGRESSIVE_HVT!)
-    if b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6 && (a.perks & PERK_DECISIVE) == 0 && regime != REGIME_AGGRESSIVE_HVT && b.tq_head < b.tq_tail {
+    // 10. Disciplined R1 Wait when far out (skipped under aggressive regimes so native enemy AI closes immediately!)
+    if b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6 && (a.perks & PERK_DECISIVE) == 0
+        && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && b.tq_head < b.tq_tail
+    {
         return 2;
     }
 
-    // 11. Tactical Movement (Chief safe-kite + melee/ranged movement with Rule #14 dz_melee/dz_ranged split)
+    // 11. Tactical Movement (Chief safe-kite + melee/ranged movement with Rule #14 dz_melee/dz_ranged split + REGIME_ENEMY_AGGRO flanking/polearm snipe)
     if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
         if a.is_chief() {
             // Keep Pale Mentor safely back at dist 5..7 behind front line
@@ -977,6 +1167,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             let ideal = a.ideal_range.max(1) as i32;
             let cur_lvl = b.map.levels[a.tile as usize] as i32;
             let cur_score = -((min_ed - ideal).abs() as f32) * 10.0 + (cur_lvl as f32) * 8.0;
+            let is_aggro = regime == REGIME_ENEMY_AGGRO;
 
             for ri in 0..rg.n_reach {
                 let t = rg.reachable[ri];
@@ -985,16 +1176,21 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 // Split adjacent hostiles into melee ZoC (`dz_melee`) vs ranged targets (`dz_ranged`) per Rule #14!
                 let mut dz_melee = 0i32;
                 let mut dz_ranged = 0i32;
+                let mut adj_soft_or_wounded = 0i32;
                 for d in 0..6 {
                     let nb = b.map.neighbors[tu][d];
                     if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                         let eu = b.occ_actor[nb as usize] as usize;
                         let ea = &b.actors[eu];
                         if ea.alive() && ea.side != side {
-                            if ea.is_ranged() || (ea.flags & FL_HVT_CASTER) != 0 {
+                            if ea.is_ranged() || (ea.flags & FL_HVT_CASTER) != 0 || ea.is_chief() {
                                 dz_ranged += 1;
+                                adj_soft_or_wounded += 1;
                             } else if ea.has_zoc() {
                                 dz_melee += 1;
+                                if !ea.has_shield() || ea.hp_pct() < 0.65 || ea.body_arm < 45 {
+                                    adj_soft_or_wounded += 1;
+                                }
                             }
                         }
                     }
@@ -1003,23 +1199,50 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 if a.is_ranged() && dz_tot > 0 {
                     continue;
                 }
-                if !a.has_shield() && dz_melee >= 3 {
+                if !a.has_shield() && dz_melee >= if is_aggro { 4 } else { 3 } {
                     continue;
                 }
                 let mut nm = 99i32;
                 let mut can_hit_after = false;
+                let mut can_snipe_soft_after = false;
                 for &fi in &foes[..nf] {
-                    let d = b.map.tile_dist(t, b.actors[fi].tile);
+                    let fe = &b.actors[fi];
+                    let d = b.map.tile_dist(t, fe.tile);
                     if d < nm { nm = d; }
                     if ap_left >= pri.ap_cost && d >= pri.min_r && d <= pri.max_r {
                         can_hit_after = true;
+                        if !fe.has_shield() || fe.hp_pct() < 0.70 || fe.is_ranged() || fe.is_chief() || fe.body_arm < 45 {
+                            can_snipe_soft_after = true;
+                        }
                     }
                 }
                 let lvl_b = (b.map.levels[tu] as f32) * 8.0;
-                let hit_b = if can_hit_after { 32.0 } else { 0.0 };
-                let zoc_pen = if a.has_shield() { (dz_melee as f32) * 3.0 } else { (dz_melee as f32) * 11.0 };
-                let flank_b = if !a.is_ranged() && dz_ranged > 0 && dz_melee <= 1 { (dz_ranged as f32) * 18.0 } else { 0.0 };
-                let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + hit_b + flank_b - zoc_pen - (rg.best_ap[tu] as f32) * 0.5;
+                let hit_b = if can_hit_after { if is_aggro { 38.0 } else { 32.0 } } else { 0.0 };
+                let zoc_pen = if a.has_shield() {
+                    (dz_melee as f32) * 3.0
+                } else if is_aggro {
+                    (dz_melee as f32) * 7.5
+                } else {
+                    (dz_melee as f32) * 11.0
+                };
+                let flank_b = if !a.is_ranged() && dz_ranged > 0 && dz_melee <= if is_aggro { 2 } else { 1 } {
+                    (dz_ranged as f32) * if is_aggro { 32.0 } else { 18.0 }
+                } else {
+                    0.0
+                };
+                // Aggressive Reforged flankers press wounded/unshielded targets; 2-tile polearms hunt safe 2nd-row snipe tiles!
+                let aggro_pos_b = if is_aggro && !a.is_ranged() {
+                    let mut bonus = 0.0f32;
+                    if pri.max_r >= 2 && dz_melee == 0 && can_snipe_soft_after {
+                        bonus += 38.0;
+                    } else if can_hit_after && adj_soft_or_wounded > 0 && dz_melee <= 2 {
+                        bonus += (adj_soft_or_wounded as f32) * 16.0;
+                    }
+                    bonus
+                } else {
+                    0.0
+                };
+                let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + hit_b + flank_b + aggro_pos_b - zoc_pen - (rg.best_ap[tu] as f32) * 0.5;
                 if sc > cur_score + 1.0 && sc > best_sc {
                     best_sc = sc;
                     best_t = t;
@@ -1565,12 +1788,14 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
                 let is_lethal = (e.hp as f32) <= 0.70 * ((a.dmg_min + a.dmg_max) as f32);
                 let is_hvt = (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 || e.is_ranged() || (e.effects & EFF_CHAMPION) != 0;
-                if is_lethal || is_hvt {
+                let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
+                if is_lethal || is_hvt || is_regen_injured {
                     any_hvt_or_lethal = true;
                 }
                 let s = enemy_threat_score(e)
                     + if is_lethal { 70.0 } else { 0.0 }
                     + if is_hvt { 24.0 } else { 0.0 }
+                    + if is_regen_injured { (1.0 - e.hp_pct()) * 65.0 + 25.0 } else { 0.0 }
                     + (1.0 - e.hp_pct()) * 42.0
                     + hc * (ehp + 0.35 * earm) * 0.55;
                 atk_items.push((s, fi as i16));
@@ -1704,12 +1929,33 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
     for c in raw {
         let keep = matches!(
             c.kind,
-            0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34
+            0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36
         );
         if keep {
             out.push(c);
             if out.len() >= lim {
                 break;
+            }
+        }
+    }
+    // Inject authentic Unhold `SK_FLING_BACK` (kind=36) as an adversarial Min-node counter-play!
+    if uid < b.n_actors && out.len() < lim {
+        let a = b.actors[uid];
+        if a.alive() && (a.skills & SK_FLING_BACK) != 0 && !a.is_rooted() && a.ap >= 4
+            && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) <= a.fat_max)
+        {
+            for fi in 0..b.n_actors {
+                let e = &b.actors[fi];
+                if e.alive() && !e.non_combatant() && e.side != a.side
+                    && b.map.tile_dist(a.tile, e.tile) == 1
+                    && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0
+                    && find_fling_dest(b, a.tile, e.tile) >= 0
+                {
+                    push_cand_dedup(&mut out, CandidateAction { kind: 36, dest_tile: a.tile, target_uid: fi as i16, prio_q: 98 });
+                    if out.len() >= lim {
+                        break;
+                    }
+                }
             }
         }
     }
@@ -2171,6 +2417,14 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SPEARWALL;
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        36 => {
+            // Authentic Unhold `SK_FLING_BACK` (used by Unhold HVT Min-nodes!)
+            let ti = cand.target_uid as usize;
+            if ti < b.n_actors && execute_fling_back(b, uid, ti) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)

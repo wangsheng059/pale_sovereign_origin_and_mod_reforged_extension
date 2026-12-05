@@ -802,6 +802,142 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     true
 }
 
+/// Find legal Unhold `actives.fling_back` knockback destination behind `t_tile` away from `u_tile`.
+/// Checks straight-back direction `d`, then flanking back directions `(d+1)%6` and `(d+5)%6`,
+/// matching Battle Brothers `findTileToKnockBackTo` (empty, unblocked, elevation <= target + 1, dist == 2).
+#[inline]
+pub fn find_fling_dest(b: &FlatBattleState, u_tile: i16, t_tile: i16) -> i16 {
+    if u_tile < 0 || t_tile < 0 {
+        return -1;
+    }
+    let uu = u_tile as usize;
+    let tu = t_tile as usize;
+    if uu >= b.map.n_tiles || tu >= b.map.n_tiles {
+        return -1;
+    }
+    if (b.map.levels[tu] - b.map.levels[uu]).abs() > 1 {
+        return -1;
+    }
+    let mut dir_ut: Option<usize> = None;
+    for d in 0..6 {
+        if b.map.neighbors[uu][d] == t_tile {
+            dir_ut = Some(d);
+            break;
+        }
+    }
+    let d0 = match dir_ut {
+        Some(d) => d,
+        None => return -1,
+    };
+    let cand_dirs = [d0, (d0 + 1) % 6, (d0 + 5) % 6];
+    for &cd in &cand_dirs {
+        let dest = b.map.neighbors[tu][cd];
+        if dest < 0 {
+            continue;
+        }
+        let du = dest as usize;
+        if du < b.map.n_tiles
+            && b.occ_actor[du] < 0
+            && b.map.static_blocked[du] == 0
+            && b.map.levels[du] <= b.map.levels[tu] + 1
+            && b.map.tile_dist(u_tile, dest) == 2
+        {
+            return dest;
+        }
+    }
+    -1
+}
+
+/// Exact Battle Brothers + Reforged 0.9.3 Unhold `actives.fling_back` execution:
+/// - Auto-hits (completely bypasses MDef & Shieldwall!);
+/// - Flings adjacent defender into open rear tile, stripping Shieldwall / Spearwall / Riposte;
+/// - Unhold immediately steps into defender's vacated tile ignoring ZoC;
+/// - Applies +10 Fatigue, Stagger, and impact + elevation-drop HP damage.
+pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize) -> bool {
+    if atk_uid >= b.n_actors || tgt_uid >= b.n_actors || atk_uid == tgt_uid {
+        return false;
+    }
+    if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
+        return false;
+    }
+    if (b.actors[atk_uid].skills & SK_FLING_BACK) == 0 || b.actors[atk_uid].is_rooted() || b.actors[atk_uid].ap < 4 {
+        return false;
+    }
+    let eff_fat = b.actors[atk_uid].active_skill_fat_cost(20);
+    if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
+        return false;
+    }
+    if (b.actors[tgt_uid].flags & FL_IMM_KB) != 0
+        || b.actors[tgt_uid].is_rooted()
+        || (b.actors[tgt_uid].effects & EFF_INDOMITABLE) != 0
+    {
+        return false;
+    }
+    let u_tile = b.actors[atk_uid].tile;
+    let t_tile = b.actors[tgt_uid].tile;
+    let dest = find_fling_dest(b, u_tile, t_tile);
+    if dest < 0 {
+        return false;
+    }
+
+    // Spend Unhold AP & Fatigue
+    b.actors[atk_uid].ap -= 4;
+    if b.actors[atk_uid].uses_fatigue() {
+        b.actors[atk_uid].fat = (b.actors[atk_uid].fat + eff_fat).min(b.actors[atk_uid].fat_max);
+    }
+    b.actors[atk_uid].used_skill = 1;
+
+    // Displace defender to rear tile & Unhold steps into vacated tile ignoring ZoC
+    let drop_lvl = (b.map.levels[t_tile as usize] - b.map.levels[dest as usize]).max(0) as i32;
+    b.occ_actor[u_tile as usize] = -1;
+    b.occ_actor[t_tile as usize] = atk_uid as i16;
+    b.occ_actor[dest as usize] = tgt_uid as i16;
+    b.actors[tgt_uid].tile = dest;
+    b.actors[atk_uid].tile = t_tile;
+    b.actors[atk_uid].tiles_moved += 1;
+    b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+
+    // Strip target defensive stances, add +10 Fatigue, apply Stagger
+    b.actors[tgt_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    if b.actors[tgt_uid].uses_fatigue() {
+        b.actors[tgt_uid].fat = (b.actors[tgt_uid].fat + 10).min(b.actors[tgt_uid].fat_max);
+    }
+    b.actors[tgt_uid].stagger_turns = b.actors[tgt_uid].stagger_turns.max(1);
+    b.actors[tgt_uid].effects |= EFF_STAGGERED;
+
+    // Impact + elevation fall HP damage (bypasses Shieldwall & armor)
+    let raw_dmg = b.rng.randint(10, 20) + drop_lvl * 10;
+    let mut recv_m = b.actors[tgt_uid].recv_tot;
+    if (b.actors[tgt_uid].effects & EFF_UNYIELDING) != 0 && b.actors[tgt_uid].hp_pct() < 0.5 {
+        recv_m *= 0.85;
+    }
+    let hp_dmg = ((raw_dmg as f32) * recv_m).floor().max(1.0) as i32;
+    b.actors[tgt_uid].hp -= hp_dmg as i16;
+    if b.actors[atk_uid].side == 0 {
+        b.p_dmg += hp_dmg;
+    } else {
+        b.e_dmg += hp_dmg;
+    }
+
+    if b.actors[tgt_uid].hp <= 0
+        && (b.actors[tgt_uid].perks & PERK_NINE_LIVES) != 0
+        && b.actors[tgt_uid].nine_lives_used == 0
+    {
+        b.actors[tgt_uid].nine_lives_used = 1;
+        b.actors[tgt_uid].hp = b.rng.randint(11, 15) as i16;
+        b.actors[tgt_uid].bleed_stacks = 0;
+        b.actors[tgt_uid].poison_turns = 0;
+    }
+    if b.actors[tgt_uid].hp <= 0 {
+        on_actor_killed(b, Some(atk_uid), tgt_uid, false);
+        return true;
+    }
+    if hp_dmg >= 15 {
+        check_morale(b, tgt_uid, -10);
+    }
+    true
+}
+
 /// Move actor to reachable tile `dest` (costs AP/Fatigue; clears stances; triggers enemy ZoC AoOs unless covered/footwork).
 pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: i16, fat_cost: i16, steps: i8, ignore_zoc: bool) -> bool {
     if dest < 0 || (dest as usize) >= b.map.n_tiles || b.occ_actor[dest as usize] >= 0 {
@@ -1130,20 +1266,38 @@ pub fn start_new_round(b: &mut FlatBattleState) {
 }
 
 /// Return `(ended, winner_side)`: `0` = Side 0 win, `1` = Side 1 win, `2` = draw, `-1` = ongoing.
+/// Strictly perspective-symmetric: flipping all actors' `side` swaps `winner == 0` <-> `winner == 1` bit-identically.
 #[inline]
 pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
     let mut p_active = 0;
     let mut p_bros = 0;
+    let mut p_alive = 0;
+    let mut p_has_chief = false;
     let mut e_active = 0;
     let mut e_bros = 0;
     let mut e_alive = 0;
     let mut e_has_chief = false;
+    let init_n = b.init_actor_count.min(b.n_actors);
+    for i in 0..init_n {
+        let a = &b.actors[i];
+        if a.non_combatant() {
+            continue;
+        }
+        if a.is_chief() {
+            if a.side == 0 {
+                p_has_chief = true;
+            } else {
+                e_has_chief = true;
+            }
+        }
+    }
     for i in 0..b.n_actors {
         let a = &b.actors[i];
         if !a.alive() || a.non_combatant() {
             continue;
         }
         if a.side == 0 {
+            p_alive += 1;
             if !a.is_summon() && !a.is_lich() {
                 p_bros += 1;
             }
@@ -1152,9 +1306,6 @@ pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
             }
         } else {
             e_alive += 1;
-            if a.is_chief() {
-                e_has_chief = true;
-            }
             if !a.is_summon() && !a.is_lich() {
                 e_bros += 1;
             }
@@ -1163,7 +1314,7 @@ pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
             }
         }
     }
-    let p_out = p_bros == 0 || p_active == 0;
+    let p_out = if p_has_chief { p_bros == 0 || p_active == 0 } else { p_alive == 0 || p_active == 0 };
     let e_out = if e_has_chief { e_bros == 0 || e_active == 0 } else { e_alive == 0 || e_active == 0 };
     if p_out && e_out {
         (true, 2)
@@ -1176,42 +1327,79 @@ pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
     }
 }
 
-/// Dense terminal endgame evaluation aligned with Three-Track & PvE/SP objective.
+/// Strictly symmetric role weight `w_i` for Gen 80 normalized zero-sum terminal evaluation (1:1 with `crn_search.py`).
+#[inline]
+pub fn endgame_unit_weight(a: &FlatActor) -> f32 {
+    if a.is_chief() {
+        2.0
+    } else if (a.skills & SK_RALLY) != 0
+        || a.is_ranged()
+        || a.is_2h()
+        || (a.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) != 0
+        || (a.effects & EFF_CHAMPION) != 0
+    {
+        1.3
+    } else if a.has_shield() || a.r1_sh_mdef > 0 {
+        0.8
+    } else {
+        1.0
+    }
+}
+
+/// Gen 80 Strictly Zero-Sum Normalized Symmetric Terminal Evaluation `Q_sym` (1:1 with `crn_search.py::eval_endgame_state`).
+/// Guarantees `eval_endgame_score(s) + eval_endgame_score(flip(s)) == 0.0` across ALL squad sizes (`7v9`, `19v19`, PvE & Mirror).
+/// Wins land in `[+200, +305]` (`+330` with surviving Chief), balanced draws near `0`, losses in `[-305, -200]`.
 pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
     let (ended, winner) = is_battle_over(b);
-    let mut p_core_dead = 0.0f32;
-    let mut chief_alive = 0.0f32;
-    let mut has_chief = false;
-    let mut e_init_n = 0i32;
-    let mut e_killed_n = 0i32;
-    let mut p_vit_s = 1.0f32;
+    let mut p_w_init = 0.0f32;
+    let mut p_w_alive = 0.0f32;
+    let mut e_w_init = 0.0f32;
+    let mut e_w_alive = 0.0f32;
+    let mut p_vit_s = 0.0f32;
     let mut p_vit_r = 0.0f32;
-    let mut e_vit_s = 1.0f32;
+    let mut e_vit_s = 0.0f32;
     let mut e_vit_r = 0.0f32;
+    let mut chief_alive_p = 0.0f32;
+    let mut chief_alive_e = 0.0f32;
 
     for i in 0..b.init_actor_count.min(b.n_actors) {
         let a = &b.actors[i];
         if a.non_combatant() || a.is_summon() || a.is_lich() {
             continue;
         }
-        let max_v = (a.hp_max + a.body_arm_max + a.head_arm_max).max(1) as f32;
-        let cur_v = if a.alive() { (a.hp.max(0) + a.body_arm + a.head_arm) as f32 } else { 0.0 };
+        let w = endgame_unit_weight(a);
+        let max_v = (a.hp_max.max(0) + a.body_arm_max.max(0) + a.head_arm_max.max(0)).max(1) as f32;
+        let cur_v = if a.alive() {
+            (a.hp.max(0) + a.body_arm.max(0) + a.head_arm.max(0)) as f32
+        } else {
+            0.0
+        };
         if a.side == 0 {
+            p_w_init += w;
             p_vit_s += max_v;
             p_vit_r += cur_v;
-            if a.is_chief() {
-                has_chief = true;
-                if a.alive() { chief_alive = 1.0; } else { p_core_dead += 2.0; }
-            } else if !a.alive() {
-                p_core_dead += if a.is_undead() { 0.70 } else if a.has_shield() { 1.25 } else { 1.10 };
+            if a.alive() {
+                p_w_alive += w;
+                if a.is_chief() {
+                    chief_alive_p = 1.0;
+                }
             }
         } else {
-            e_init_n += 1;
+            e_w_init += w;
             e_vit_s += max_v;
             e_vit_r += cur_v;
-            if !a.alive() { e_killed_n += 1; }
+            if a.alive() {
+                e_w_alive += w;
+                if a.is_chief() {
+                    chief_alive_e = 1.0;
+                }
+            }
         }
     }
+    let s_p = p_w_alive / p_w_init.max(1.0);
+    let s_e = e_w_alive / e_w_init.max(1.0);
+    let vit_p = if p_vit_s > 0.0 { p_vit_r / p_vit_s } else { 0.0 };
+    let vit_e = if e_vit_s > 0.0 { e_vit_r / e_vit_s } else { 0.0 };
     let win_pts = if ended && winner == 0 {
         200.0
     } else if ended && winner == 1 {
@@ -1219,7 +1407,5 @@ pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
     } else {
         0.0
     };
-    let chief_pen = if has_chief { (chief_alive - 1.0) * 24.0 } else { 0.0 };
-    let e_kf = (e_killed_n as f32) / (e_init_n.max(1) as f32);
-    win_pts + chief_pen - p_core_dead * 18.0 + (p_vit_r / p_vit_s - e_vit_r / e_vit_s) * 20.0 + e_kf * 25.0
+    win_pts + 80.0 * (s_p - s_e) + 25.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e)
 }

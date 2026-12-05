@@ -389,6 +389,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         n_beliefs: int = 12,
         accept_margin: float = 8.0,
         atomic_accept_margin: float = 9.0,
+        pale_accept_margin: float = 11.5,
         nn_blend_weight: float = 0.0,
         pale_nn_blend_weight: float = 0.0,
         use_nn_prior: bool = True,
@@ -405,6 +406,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         broad_atomic_triggers: bool = True,
         enable_enemy_min_nodes: bool = True,
         internal_nn_max_depth: int = 0,
+        enemy_aggro_mode: int = 0,
     ):
         super().__init__(
             params,
@@ -422,6 +424,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.rust_budget_ms = max(25, min(385, int(rust_budget_ms)))
         self.n_beliefs = max(2, min(16, int(n_beliefs)))
         self.atomic_accept_margin = float(atomic_accept_margin)
+        self.pale_accept_margin = float(pale_accept_margin)
         self.nn_blend_weight = float(nn_blend_weight)
         self.pale_nn_blend_weight = float(pale_nn_blend_weight)
         self.use_nn_prior = bool(use_nn_prior)
@@ -435,6 +438,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.broad_atomic_triggers = bool(broad_atomic_triggers)
         self.enable_enemy_min_nodes = bool(enable_enemy_min_nodes)
         self.internal_nn_max_depth = int(internal_nn_max_depth)
+        self.enemy_aggro_mode = int(enemy_aggro_mode)
         self._ranker = ranker if ranker is not None else (get_shared_ranker() if use_nn_prior else None)
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
@@ -499,7 +503,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         cur_idx = ALL_REGIMES.index(self.active_regime)
         rs_res = json.loads(
             rs.ismcts_select_action(
-                live_json, root_uid, rem_rs, self.n_beliefs, nn_probs, cur_idx, base_seed, True
+                live_json, root_uid, rem_rs, self.n_beliefs, nn_probs, cur_idx, base_seed, True,
+                0.0, 1, 6, 0, True, True, 0, self.enemy_aggro_mode,
             )
         )
         cand_diff = [float(x) for x in rs_res.get("cand_diff", [0.0] * 4)]
@@ -967,6 +972,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 eff_int_nn,
                 self.enable_enemy_min_nodes,
                 self.internal_nn_max_depth,
+                self.enemy_aggro_mode,
             )
         )
         self.sims_per_node.append(int(rs_res["total_sims"]))
@@ -994,7 +1000,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             else:
                 z_atom = 1.28 if is_pale_co else 1.25
             # Scale mild model-bias SE floor only at high-budget deep trees (>=200ms / 1000+ sims) so shrinking SE never floods overrides
-            se_floor = (3.5 if is_pale_co else 3.0) if rem_rs >= 200 else 0.0
+            se_floor = (2.5 if is_pale_co else 1.5) if rem_rs >= 200 else 0.0
             cand_lcb = []
             for i in range(len(cand_diff)):
                 if i > 0 and cand_visits[i] < 6:
@@ -1012,7 +1018,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 cand_lcb.append(v_lcb)
             best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
             cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0
-            base_m = 8.2 if is_pale_co else self.atomic_accept_margin
+            base_m = self.pale_accept_margin if is_pale_co else self.atomic_accept_margin
             if is_pale_mentor_actor(actor):
                 k_mult = 1.8
             elif cand_k in (15, 16):

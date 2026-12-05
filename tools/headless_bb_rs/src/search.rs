@@ -914,6 +914,17 @@ fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, syn
     }
 }
 
+/// Resolve enemy rollout regime from `enemy_aggro_mode`:
+/// `0` = all `REGIME_DEFAULT` (Plan A), `1` = 50% Plan A + 50% `REGIME_ENEMY_AGGRO`, `2` = all `REGIME_ENEMY_AGGRO`.
+#[inline]
+pub fn resolve_enemy_regime(enemy_aggro_mode: u8, idx: usize) -> u8 {
+    match enemy_aggro_mode {
+        0 => REGIME_DEFAULT,
+        2 => REGIME_ENEMY_AGGRO,
+        _ => if (idx & 1) == 1 { REGIME_ENEMY_AGGRO } else { REGIME_DEFAULT },
+    }
+}
+
 /// Execute `cand` for `uid`, finish `uid`'s remaining AP under its side's regime, then step intervening
 /// actors until the next meaningful Side-0 decision fork OR Side-1 Enemy HVT Min-node fork arrives!
 /// Returns `Some((next_uid, is_min_node))`.
@@ -922,13 +933,14 @@ fn step_and_advance_to_next_decision(
     uid: usize,
     cand: &CandidateAction,
     fallback_regime: u8,
+    enemy_regime: u8,
     sync_seed: u64,
     enable_enemy_min_nodes: bool,
     t0: Instant,
     wall_cap_ms: u64,
 ) -> Option<(usize, bool)> {
     if uid < b.n_actors && b.actors[uid].alive() {
-        let act_rg = if b.actors[uid].side == 0 { fallback_regime } else { REGIME_DEFAULT };
+        let act_rg = if b.actors[uid].side == 0 { fallback_regime } else { enemy_regime };
         sync_actor_rng(b, sync_seed, uid);
         let res = execute_candidate_rs(b, uid, cand, act_rg);
         if res == 2 {
@@ -1000,7 +1012,7 @@ fn step_and_advance_to_next_decision(
             }
         }
         // Resolve non-HVT enemy (or trivial ally) cleanly
-        let rg = if b.actors[nu].side == 0 { fallback_regime } else { REGIME_DEFAULT };
+        let rg = if b.actors[nu].side == 0 { fallback_regime } else { enemy_regime };
         finish_popped_actor_turn(b, nu, rg, sync_seed);
     }
     None
@@ -1138,11 +1150,11 @@ fn batch_eval_leaf_values_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f3
     ort_eval::eval_value_batch(&ent_batch, &pair_batch, &glob_batch, bsz, n_max).ok()
 }
 
-/// Convert antisymmetric `v in [-1, 1]` back to Battle Brothers score scale matching `tanh(Q / 150.0)`.
+/// Convert antisymmetric `v in [-1, 1]` back to Battle Brothers zero-sum Q_sym scale matching `tanh(Q / 180.0)`.
 #[inline]
 fn value_to_bb_score(v: f32) -> f32 {
     let vc = (v * 0.94).clamp(-0.94, 0.94);
-    150.0 * vc.atanh()
+    180.0 * vc.atanh()
 }
 
 /// Result of descending one trajectory through an existing adversarial PUCT arena until hitting a frontier/terminal/max-depth.
@@ -1163,6 +1175,7 @@ fn descend_puct_to_frontier(
     belief_state: &FlatBattleState,
     forced_root_arm: usize,
     fallback_regime: u8,
+    enemy_regime: u8,
     sync_seed: u64,
     c_puct_internal: f64,
     max_depth: u8,
@@ -1202,11 +1215,11 @@ fn descend_puct_to_frontier(
         depth += 1;
 
         let next_dec = step_and_advance_to_next_decision(
-            &mut b, act_uid, &act_cand, fallback_regime, sync_seed, enable_enemy_min_nodes, t0, wall_cap_ms,
+            &mut b, act_uid, &act_cand, fallback_regime, enemy_regime, sync_seed, enable_enemy_min_nodes, t0, wall_cap_ms,
         );
         if depth >= max_depth || next_dec.is_none() {
             if let Some((nu, is_min)) = next_dec {
-                let rg = if is_min { REGIME_DEFAULT } else { fallback_regime };
+                let rg = if is_min { enemy_regime } else { fallback_regime };
                 finish_popped_actor_turn(&mut b, nu, rg, sync_seed);
             }
             break;
@@ -1231,7 +1244,7 @@ fn descend_puct_to_frontier(
             }
         }
         // CRITICAL: Never drop the popped `next_uid`! Finish its turn cleanly under its own side's regime!
-        let rg = if is_min { REGIME_DEFAULT } else { fallback_regime };
+        let rg = if is_min { enemy_regime } else { fallback_regime };
         finish_popped_actor_turn(&mut b, next_uid, rg, sync_seed);
         break;
     }
@@ -1248,17 +1261,7 @@ fn descend_puct_to_frontier(
     }
 }
 
-/// Gen 79 Phase 1 Shared-Arena Two-Phase Strictly-Symmetric Wave-Batched Multi-Unit 4090-Prior PUCT Engine!
-/// - ONE shared `arena` aggregates ALL 24 Rayon workers' visits & variance (`q_sq`) across `12..16` belief particles
-///   (12x higher sample count per internal 2-6 ply node than fragmented forests -> real statistical signal, zero 2-visit overfitting!).
-/// - Stage 1 (Symmetric Multi-Ply Discovery): treats `arm 0` and `1..K-1` 100% symmetrically using
-///   AlphaZero FPU + batched 4090 FP16 internal Policy Priors (`K_root <= 12`, `K_child = 5`, `2..6 ply`).
-/// - Stage 2 (Exact Zero-Bias Paired-CRN Verification): verifies `arm 0` vs Top-M contenders on identical
-///   `(belief, sync_seed)` where BOTH sides follow statistically-gated `select_exploit()` (0% exploration noise!).
-/// - Strict Leaf Modes (ZERO bare non-terminal `eval_endgame_score` ever mixed in!):
-///   - `leaf_mode = 0`: Full 24-round terminal playout + 4090 internal Policy Priors.
-///   - `leaf_mode = 1`: 100% pure calibrated antisymmetric `V(s_leaf)` on non-terminal leaves.
-///   - `leaf_mode = 2`: Full 24-round terminal playout + `V(s_depth)` variance-reduction blend.
+/// Gen 79/80 Shared-Arena Two-Phase Strictly-Symmetric Wave-Batched Multi-Unit 4090-Prior PUCT Engine!
 fn run_wave_batched_puct_gen79(
     beliefs: &[FlatBattleState],
     root_uid: usize,
@@ -1275,6 +1278,7 @@ fn run_wave_batched_puct_gen79(
     use_internal_nn_priors: bool,
     enable_enemy_min_nodes: bool,
     internal_nn_max_depth: u8,
+    enemy_aggro_mode: u8,
 ) -> ISMCTSResult {
     let k = cands.len();
     let nb = beliefs.len().max(1);
@@ -1295,7 +1299,7 @@ fn run_wave_batched_puct_gen79(
     let wall_cap_ms = if hard_ms <= 200 {
         (hard_ms + 32).min(235)
     } else {
-        (hard_ms + 22).min(388)
+        (hard_ms + 22).min(350)
     };
     let c_puct_root = 55.0f64;
 
@@ -1320,6 +1324,7 @@ fn run_wave_batched_puct_gen79(
     struct LeafJob {
         root_arm: usize,
         sync_seed: u64,
+        enemy_regime: u8,
         state: FlatBattleState,
         path: Vec<(usize, usize)>,
         depth: u8,
@@ -1337,9 +1342,9 @@ fn run_wave_batched_puct_gen79(
                 return;
             }
             if let Some((nu, ref cand)) = jb.extra_step {
-                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.sync_seed, false, t0, wall_cap_ms);
+                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.enemy_regime, jb.sync_seed, false, t0, wall_cap_ms);
                 if let Some((na, na_min)) = next_d {
-                    let rg = if na_min { REGIME_DEFAULT } else { fallback_regime };
+                    let rg = if na_min { jb.enemy_regime } else { fallback_regime };
                     finish_popped_actor_turn(&mut jb.state, na, rg, jb.sync_seed);
                 }
                 let (e1, _) = is_battle_over(&jb.state);
@@ -1355,7 +1360,7 @@ fn run_wave_batched_puct_gen79(
                 let (_, sc_h, _) = playout_battle_with_deadline(
                     &mut jb.state,
                     fallback_regime,
-                    REGIME_DEFAULT,
+                    jb.enemy_regime,
                     target_r,
                     jb.sync_seed,
                     Some(t0),
@@ -1415,14 +1420,14 @@ fn run_wave_batched_puct_gen79(
             let (_, sc_full, _) = playout_battle_with_deadline(
                 &mut jb.state,
                 fallback_regime,
-                REGIME_DEFAULT,
-                24,
+                jb.enemy_regime,
+                34,
                 jb.sync_seed,
                 Some(t0),
                 wall_cap_ms,
             );
             let (ended_f, _) = is_battle_over(&jb.state);
-            if !ended_f && jb.state.round < 24 && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            if !ended_f && jb.state.round < 34 && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
                 jb.truncated = true;
                 return;
             }
@@ -1491,15 +1496,17 @@ fn run_wave_batched_puct_gen79(
         let mut descended: Vec<DescendResult> = (0..batch_w)
             .into_par_iter()
             .map(|wi| {
+                let traj_idx = (wave as usize) * batch_w + wi;
                 let sync_seed = rng_seed
-                    ^ (((wave as u64) * (batch_w as u64) + wi as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
-                let bel = &beliefs[((wave as usize) * batch_w + wi) % nb];
+                    ^ ((traj_idx as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
+                let bel = &beliefs[traj_idx % nb];
+                let e_rg = resolve_enemy_regime(enemy_aggro_mode, traj_idx % nb);
                 let c_int = match wi % 3 {
                     0 => 20.0f64,
                     1 => 32.0f64,
                     _ => 48.0f64,
                 };
-                descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, wall_cap_ms)
+                descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, e_rg, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, wall_cap_ms)
             })
             .collect();
 
@@ -1618,8 +1625,10 @@ fn run_wave_batched_puct_gen79(
 
         let mut jobs: Vec<LeafJob> = Vec::with_capacity(batch_w);
         for (wi, mut d) in descended.drain(..).enumerate() {
+            let traj_idx = (wave as usize) * batch_w + wi;
             let sync_seed = rng_seed
-                ^ (((wave as u64) * (batch_w as u64) + wi as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
+                ^ ((traj_idx as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
+            let e_rg = resolve_enemy_regime(enemy_aggro_mode, traj_idx % nb);
             let mut extra_step: Option<(usize, CandidateAction)> = None;
             if !d.is_terminal {
                 if let Some((pn, pa, nu, is_min, _)) = d.pending_expand.take() {
@@ -1638,7 +1647,7 @@ fn run_wave_batched_puct_gen79(
                         }
                     }
                     if extra_step.is_none() {
-                        let rg = if is_min { REGIME_DEFAULT } else { fallback_regime };
+                        let rg = if is_min { e_rg } else { fallback_regime };
                         finish_popped_actor_turn(&mut d.state, nu, rg, sync_seed);
                     }
                 }
@@ -1646,6 +1655,7 @@ fn run_wave_batched_puct_gen79(
             jobs.push(LeafJob {
                 root_arm: chosen_arms[wi],
                 sync_seed,
+                enemy_regime: e_rg,
                 state: d.state,
                 path: d.path,
                 depth: d.depth,
@@ -1806,9 +1816,11 @@ fn run_wave_batched_puct_gen79(
         let mut descended: Vec<(DescendResult, DescendResult)> = (0..n_pairs)
             .into_par_iter()
             .map(|pi| {
+                let pair_idx = (wave as usize) * n_pairs + pi;
                 let sync_seed = rng_seed
-                    ^ (((wave as u64) * (n_pairs as u64) + pi as u64 + 10001).wrapping_mul(104_729));
-                let bel = &beliefs[((wave as usize) * n_pairs + pi) % nb];
+                    ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
+                let bel = &beliefs[pair_idx % nb];
+                let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
                 let alt = chosen_alts[pi];
                 // Symmetry Guard: if arm 0 and alt both lead to the SAME Enemy HVT Min node, hold arm 0's Min-node
                 // deviation until alt's matching Min node is also matured (`total_visits >= 6`).
@@ -1824,11 +1836,11 @@ fn run_wave_batched_puct_gen79(
                     }
                 }
                 let d0 = descend_puct_to_frontier(
-                    &arena, bel, 0, fallback_regime, sync_seed, 0.0, max_depth, true,
+                    &arena, bel, 0, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
                     enable_enemy_min_nodes, d0_allow_min, s2_allow_probe, t0, wall_cap_ms,
                 );
                 let da = descend_puct_to_frontier(
-                    &arena, bel, alt, fallback_regime, sync_seed, 0.0, max_depth, true,
+                    &arena, bel, alt, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
                     enable_enemy_min_nodes, enable_enemy_min_nodes, s2_allow_probe, t0, wall_cap_ms,
                 );
                 (d0, da)
@@ -1910,8 +1922,10 @@ fn run_wave_batched_puct_gen79(
 
         let mut jobs: Vec<LeafJob> = Vec::with_capacity(n_pairs * 2);
         for (pi, (d0, da)) in descended.drain(..).enumerate() {
+            let pair_idx = (wave as usize) * n_pairs + pi;
             let sync_seed = rng_seed
-                ^ (((wave as u64) * (n_pairs as u64) + pi as u64 + 10001).wrapping_mul(104_729));
+                ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
+            let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
             for (ra, mut d) in [(0usize, d0), (chosen_alts[pi], da)] {
                 let mut extra_step: Option<(usize, CandidateAction)> = None;
                 if !d.is_terminal {
@@ -1922,13 +1936,14 @@ fn run_wave_batched_puct_gen79(
                             d.depth += 1;
                             extra_step = Some((nu, arena[cidx].cands[c_arm]));
                         } else {
-                            finish_popped_actor_turn(&mut d.state, nu, REGIME_DEFAULT, sync_seed);
+                            finish_popped_actor_turn(&mut d.state, nu, e_rg, sync_seed);
                         }
                     }
                 }
                 jobs.push(LeafJob {
                     root_arm: ra,
                     sync_seed,
+                    enemy_regime: e_rg,
                     state: d.state,
                     path: d.path,
                     depth: d.depth,
@@ -2058,6 +2073,7 @@ pub fn ismcts_search(
     use_internal_nn_priors: bool,
     enable_enemy_min_nodes: bool,
     internal_nn_max_depth: u8,
+    enemy_aggro_mode: u8,
 ) -> ISMCTSResult {
     let t0 = Instant::now();
     let hard_ms = budget_ms.clamp(5, 400); // Offline fast mode <= 165ms; live <= 400ms under 550ms HTTP timeout
@@ -2125,7 +2141,7 @@ pub fn ismcts_search(
         }
     };
 
-    // === ATOMIC MODE: Gen 79 Wave-Batched Multi-Unit 4090-Prior Adversarial PUCT (K_root=12, K_child=5, 2-6 ply, Enemy HVT Min Nodes!) ===
+    // === ATOMIC MODE: Gen 79/80 Wave-Batched Multi-Unit 4090-Prior Adversarial PUCT (K_root=12, K_child=5, 2-6 ply, Enemy HVT Min Nodes!) ===
     if !mode_macro {
         return run_wave_batched_puct_gen79(
             &beliefs,
@@ -2143,6 +2159,7 @@ pub fn ismcts_search(
             use_internal_nn_priors,
             enable_enemy_min_nodes,
             internal_nn_max_depth,
+            enemy_aggro_mode,
         );
     }
 
@@ -2156,11 +2173,11 @@ pub fn ismcts_search(
     let mut total_sims = 0u32;
     let mut wave = 0u64;
 
-    // 1. Synchronized warmup across all k=4 regimes on identical (belief, sync_seed)
+    // 1. Synchronized warmup across all k=4 regimes on identical (belief, sync_seed, enemy_regime)
     let wall_cap_ms = if hard_ms <= 200 {
         (hard_ms + 32).min(235)
     } else {
-        (hard_ms + 22).min(388)
+        (hard_ms + 22).min(350)
     };
     let warmup_n = if state.n_actors >= 24 { nb.min(6) } else { nb.min(8) };
     let warm_scores: Vec<f32> = (0..(k * warmup_n))
@@ -2169,8 +2186,9 @@ pub fn ismcts_search(
             let ci = idx / warmup_n;
             let ri = idx % warmup_n;
             let sync_seed = rng_seed ^ ((ri as u64 + 1).wrapping_mul(104_729));
+            let e_rg = resolve_enemy_regime(enemy_aggro_mode, ri % nb);
             let mut b = beliefs[ri % nb].fast_clone(sync_seed);
-            let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, REGIME_DEFAULT, 25, sync_seed, Some(t0), wall_cap_ms);
+            let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, e_rg, 25, sync_seed, Some(t0), wall_cap_ms);
             sc
         })
         .collect();
@@ -2219,9 +2237,11 @@ pub fn ismcts_search(
             .map(|idx| {
                 let ci = pair_arms[idx / batch_r];
                 let ri = idx % batch_r;
+                let bel_i = ((wave as usize) * 3 + ri) % nb;
                 let sync_seed = rng_seed ^ ((wave * 29 + ri as u64 + 1).wrapping_mul(104_729));
-                let mut b = beliefs[((wave as usize) * 3 + ri) % nb].fast_clone(sync_seed);
-                let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, REGIME_DEFAULT, 25, sync_seed, Some(t0), wall_cap_ms);
+                let e_rg = resolve_enemy_regime(enemy_aggro_mode, bel_i);
+                let mut b = beliefs[bel_i].fast_clone(sync_seed);
+                let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, e_rg, 25, sync_seed, Some(t0), wall_cap_ms);
                 sc
             })
             .collect();

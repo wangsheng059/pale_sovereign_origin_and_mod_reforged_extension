@@ -22,6 +22,7 @@ import copy
 import json
 import math
 import pathlib
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Tuple
@@ -59,6 +60,12 @@ DEFAULT_PUCT_MAX_DEPTH = 6
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
+DEFAULT_ATOMIC_ACCEPT_MARGIN = 9.0
+DEFAULT_PALE_ACCEPT_MARGIN = 11.5
+DEFAULT_ENEMY_AGGRO_MODE = 0
+_OVERRIDE_ATOMIC_MARGIN: Any = None
+_OVERRIDE_PALE_MARGIN: Any = None
+_PLAN_B_LOCK = threading.Lock()
 PALE_JSON_KEYS = ("canCE", "canRaise", "canSumS", "canSumZ", "canCurse", "canWeaken", "canInf", "canPoss", "canReforge")
 
 
@@ -263,7 +270,12 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
     rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 79001))) & 0x7FFFFFFF
-    accept_margin = float(payload.get("accept_margin", 8.0 if mode_macro else 14.0))
+    if (not mode_macro) and (_OVERRIDE_ATOMIC_MARGIN is not None):
+        accept_margin = float(_OVERRIDE_ATOMIC_MARGIN)
+    else:
+        raw_margin = float(payload.get("accept_margin", 8.0 if mode_macro else DEFAULT_ATOMIC_ACCEPT_MARGIN))
+        # Clamp legacy 14.0 payload margin down to calibrated Gen 80 DEFAULT_ATOMIC_ACCEPT_MARGIN when un-overridden
+        accept_margin = min(raw_margin, DEFAULT_ATOMIC_ACCEPT_MARGIN) if (not mode_macro and abs(raw_margin - 14.0) < 1e-3) else raw_margin
     cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
     non_pale_macro_mode = str(payload.get("non_pale_macro_mode", DEFAULT_NON_PALE_MACRO_MODE))
     ranker = get_ranker_inference()
@@ -366,18 +378,21 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             elif n_vis_foes <= 7:
                 budget_ms = min(budget_ms, 280)
 
-    rem_budget = max(15, min(375, int(budget_ms - nn_ms)))
+    rem_budget = max(15, min(325, int(budget_ms - nn_ms)))
     leaf_m = int(payload.get("leaf_mode", DEFAULT_LEAF_MODE))
     leaf_w = float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
     leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
-    # Only run full-depth 8.87M 1B internal priors inside the fast N<=32 TRT FP16 bucket (eliminates 38-unit 19v19 N=64 timeouts!)
-    use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS)) and (not is_pale_co) and (len(actors_list) <= 32)
+    # Temporary Gen 79 8.87M guard: actors + corpses(<=8) + terrain(8) <= 32 keeps fast N=32 TRT bucket;
+    # removed globally in Gen 80 Phase 2 once ~4.0M achieves N=64 B=128 <= 5.0ms!
+    n_est_toks = len(actors_list) + min(8, len(payload.get("corpses", payload.get("compact_state", {}).get("corpses", [])))) + 8
+    use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS)) and (not is_pale_co) and (n_est_toks <= 26)
     en_min = bool(payload.get("enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES))
+    en_aggro = int(payload.get("enemy_aggro_mode", DEFAULT_ENEMY_AGGRO_MODE))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
             live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro,
-            leaf_w, leaf_h, puct_d, leaf_m, use_int_nn, en_min,
+            leaf_w, leaf_h, puct_d, leaf_m, use_int_nn, en_min, 0, en_aggro,
         )
     )
     cand_q = [float(x) for x in rs_res["cand_q"]]
@@ -460,7 +475,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             z_atom = 1.35 if is_pale_co else 1.25
         else:
             z_atom = 1.28 if is_pale_co else 1.25
-        se_floor = (3.5 if is_pale_co else 3.0) if rem_budget >= 200 else 0.0
+        se_floor = (2.5 if is_pale_co else 1.5) if rem_budget >= 200 else 0.0
         eff_lcb = [
             (cand_diff[i] - z_atom * math.hypot(cand_se[i], se_floor)) if (i == 0 or cand_visits[i] >= 6) else -1e9
             for i in range(len(cand_diff))
@@ -469,7 +484,8 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         gap = eff_lcb[best_alt]
         is_root_chief = (0 <= root_uid < len(actors_list) and _is_pale_actor_json(actors_list[root_uid]))
         cand_k = int(cand_meta[best_alt][0]) if best_alt < len(cand_meta) else 0
-        base_m = 8.2 if is_pale_co else accept_margin
+        pale_m = float(_OVERRIDE_PALE_MARGIN) if _OVERRIDE_PALE_MARGIN is not None else DEFAULT_PALE_ACCEPT_MARGIN
+        base_m = pale_m if is_pale_co else accept_margin
         if is_root_chief:
             k_mult = 1.8
         elif cand_k in (15, 16):
@@ -1094,7 +1110,13 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(n_bytes).decode("utf-8"))
                 t_start_wall = time.time()
                 t_start_perf = time.perf_counter()
-                res = evaluate_plan_b_rust_gpu(body, default_budget_ms=380)
+                if not _PLAN_B_LOCK.acquire(timeout=0.06):
+                    self._send_json(200, {"ok": False, "busy": True, "elapsed_ms": 60.0})
+                    return
+                try:
+                    res = evaluate_plan_b_rust_gpu(body, default_budget_ms=300)
+                finally:
+                    _PLAN_B_LOCK.release()
                 t_end_wall = time.time()
                 t_end_perf = time.perf_counter()
                 RolloutRequestHandler.plan_b_req_count += 1
@@ -1219,8 +1241,16 @@ def main() -> None:
     ap.add_argument("--rollouts", type=int, default=24)
     ap.add_argument("--horizon-rounds", type=int, default=3)
     ap.add_argument("--trace-jsonl", default="", help="Optional JSONL path to log every /plan_b_decide timestamp & latency")
+    ap.add_argument("--atomic-margin", type=float, default=None, help="Optional override for atomic accept_margin")
+    ap.add_argument("--pale-margin", type=float, default=None, help="Optional override for pale atomic accept_margin")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
+
+    global _OVERRIDE_ATOMIC_MARGIN, _OVERRIDE_PALE_MARGIN
+    if args.atomic_margin is not None:
+        _OVERRIDE_ATOMIC_MARGIN = float(args.atomic_margin)
+    if args.pale_margin is not None:
+        _OVERRIDE_PALE_MARGIN = float(args.pale_margin)
 
     if args.self_test:
         run_self_test()
