@@ -41,6 +41,8 @@ from tools.headless_bb.ml.ranker_net import Gen76RankerInference, Gen79Afterstat
 
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+ONNX_AFTERSTATE_G80 = DATA_DIR / "gen80_afterstate_4m.onnx"
+HEAD_AFTERSTATE_G80 = DATA_DIR / "gen80_afterstate_head.bin"
 ONNX_AFTERSTATE_G79 = DATA_DIR / "gen79_afterstate_8m.onnx"
 HEAD_AFTERSTATE_G79 = DATA_DIR / "gen79_afterstate_head.bin"
 CKPT_PATH_G78 = DATA_DIR / "gen78_ranker_4090.pt"
@@ -51,8 +53,10 @@ CKPT_PATH = DATA_DIR / "gen76_ranker_4090.pt"
 _SHARED_RANKER: Optional[object] = None
 
 
-def get_shared_ranker(force_gen78: bool = False) -> Optional[object]:
+def get_shared_ranker(force_gen78: bool = False, force_gen79: bool = False) -> Optional[object]:
     global _SHARED_RANKER
+    import os
+    use_g79 = force_gen79 or (os.environ.get("BB_FORCE_GEN79", "0") == "1")
     if force_gen78:
         if CKPT_PATH_G78.exists() or ONNX_POLICY_G78.exists():
             return Gen76RankerInference(
@@ -63,7 +67,13 @@ def get_shared_ranker(force_gen78: bool = False) -> Optional[object]:
             )
         return None
     if _SHARED_RANKER is None:
-        if ONNX_AFTERSTATE_G79.exists() and HEAD_AFTERSTATE_G79.exists():
+        if (not use_g79) and ONNX_AFTERSTATE_G80.exists() and HEAD_AFTERSTATE_G80.exists():
+            _SHARED_RANKER = Gen79AfterstateInference(
+                onnx_path=ONNX_AFTERSTATE_G80,
+                head_path=HEAD_AFTERSTATE_G80,
+                prefer_trt=True,
+            )
+        elif ONNX_AFTERSTATE_G79.exists() and HEAD_AFTERSTATE_G79.exists():
             _SHARED_RANKER = Gen79AfterstateInference(
                 onnx_path=ONNX_AFTERSTATE_G79,
                 head_path=HEAD_AFTERSTATE_G79,
@@ -168,7 +178,9 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if int(a.brav) != 55: entry["brav"] = int(a.brav)
         if int(a.vision) != 7: entry["vis"] = int(a.vision)
         if int(a.reach) != 6: entry["reach"] = int(a.reach)
+        if int(a.base_body_reach) != 2: entry["bReach"] = int(a.base_body_reach)
         if a.ap_max != 9: entry["apMax"] = int(a.ap_max)
+        if a.fat_rec != 15: entry["fatRec"] = int(a.fat_rec)
         if a.tiles_moved_this_turn: entry["tm"] = int(a.tiles_moved_this_turn)
         if a.used_skill_this_turn: entry["us"] = 1
         if a.wait_spent: entry["ws"] = 1
@@ -199,6 +211,8 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if a.imm_kb: entry["immKB"] = True
         if a.imm_root: entry["immRoot"] = True
         if a.imm_disarm: entry["immDis"] = True
+        if a.imm_daze: entry["immDaze"] = True
+        if a.imm_bleed: entry["immBleed"] = True
         if "actives.web" in a.skills: entry["canWeb"] = True
         if "actives.fling_back" in a.skills: entry["canFling"] = True
         if "isChief" in a.flags: entry["isChief"] = True
@@ -234,9 +248,21 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "actives.rf_cover_ally" in sk: entry["canCov"] = True
         if any(k in sk for k in ("actives.knock_back", "actives.repel", "actives.rf_pummel")):
             entry["canKB"] = True
+        if "actives.repel" in sk: entry["canRepel"] = True
+        if "actives.rf_pummel" in sk: entry["canPummel"] = True
+        if "actives.hook" in sk: entry["canHook"] = True
         if "actives.rf_shield_bash" in sk: entry["canShBash"] = True
         if "actives.split_shield" in sk: entry["canSplitSh"] = True
         if "actives.rf_pocket_sand_skill" in sk: entry["canSand"] = True
+        if "actives.throw_dirt" in sk: entry["canDirt"] = True
+        if "actives.rf_passing_step" in sk: entry["canPass"] = True
+        if "actives.rf_hold_steady" in sk: entry["canHold"] = True
+        if "actives.root" in sk: entry["canShRoot"] = True
+        if "actives.insects" in sk or "actives.insect_swarm" in sk: entry["canIns"] = True
+        if "actives.goblin_whip" in sk: entry["canGWhip"] = True
+        if "actives.fire_handgonne" in sk: entry["canHGon"] = True
+        if "actives.fire_mortar" in sk: entry["canMort"] = True
+        if "actives.load_mortar" in sk: entry["canLMort"] = True
         if "actives.riposte" in sk: entry["canRip"] = True
         if "actives.rally_the_troops" in sk: entry["canRally"] = True
         if "actives.spider_bite" in sk or "actives.webknecht_bite" in sk: entry["canPois"] = True
@@ -245,10 +271,21 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "actives.aimed_shot" in sk: entry["canAim"] = True
         if "actives.pale_summon_skeleton" in sk: entry["canSumS"] = True
         if "actives.pale_summon_zombie" in sk: entry["canSumZ"] = True
-        if "actives.raise_undead" in sk or "actives.bgp_necro_raise" in sk: entry["canRaise"] = True
+        if "actives.bgp_necro_raise" in sk:
+            rsk_o = sk["actives.bgp_necro_raise"]
+            entry["canBgpRaise"] = True
+            entry["rAp"] = int(rsk_o.ap)
+            entry["rFat"] = int(rsk_o.fat)
+            entry["rRng"] = int(rsk_o.max_r)
+        elif "actives.raise_undead" in sk:
+            entry["canRaise"] = True
         if "actives.bgp_corpse_explosion" in sk: entry["canCE"] = True
         if "actives.bgp_necro_curse_of_ages" in sk: entry["canCurse"] = True
         if "actives.pale_weaken" in sk: entry["canWeaken"] = True
+        if "actives.pale_corpse_shot" in sk: entry["canCShot"] = True
+        if "actives.pale_soul_strike" in sk: entry["canSStrike"] = True
+        if "actives.pale_soul_chain" in sk: entry["canSChain"] = True
+        if "actives.pale_soul_bind" in sk: entry["canSBind"] = True
         if "actives.possess_undead" in sk: entry["canPoss"] = True
         if "actives.bgp_necro_infusion" in sk: entry["canInf"] = True
         if "actives.bgp_necro_flesh_reforge" in sk: entry["canReforge"] = True
@@ -261,10 +298,16 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             if "javelin" in bid or "throwing_axe" in bid: entry["bagJav"] = True
         pks = a.perks
         if "perk.battle_forged" in pks: entry["hasBF"] = True
-        if "perk.nimble" in pks: entry["hasNim"] = True
+        if "perk.nimble" in pks:
+            entry["hasNim"] = True
+            entry["nimHp"] = round(float(a.nimble_hp_mult), 3)
+            entry["nimArm"] = round(float(a.nimble_arm_mult), 3)
         if "perk.quick_hands" in pks or "perk.rf_hybridization" in pks: entry["hasQH"] = True
         if "perk.underdog" in pks: entry["hasUnd"] = True
-        if "perk.rf_poise" in pks: entry["hasPoise"] = True
+        if "perk.rf_poise" in pks:
+            entry["hasPoise"] = True
+            entry["poiHp"] = round(float(a.poise_hp_mult), 3)
+            entry["poiArm"] = round(float(a.poise_arm_mult), 3)
         if "perk.rf_vigorous_assault" in pks: entry["hasVA"] = True
         if "perk.duelist" in pks: entry["hasDuel"] = True
         if "perk.rf_decisive" in pks:
@@ -277,18 +320,56 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "perk.dodge" in pks: entry["hasDod"] = True
         if "perk.relentless" in pks: entry["hasRel"] = True
         if "perk.fearsome" in pks: entry["hasFear"] = True
+        if "perk.rf_menacing" in pks: entry["hasMen"] = True
+        if "perk.bullseye" in pks: entry["hasBull"] = True
+        if "perk.crippling_strikes" in pks: entry["hasCrip"] = True
+        if "perk.coup_de_grace" in pks: entry["hasCdG"] = True
+        if "perk.battle_flow" in pks: entry["hasBFlow"] = True
+        if "perk.rf_exude_confidence" in pks: entry["hasExude"] = True
+        if "perk.rf_shield_sergeant" in pks: entry["hasShSgt"] = True
+        if "perk.hold_out" in pks: entry["hasHOut"] = True
+        if "perk.head_hunter" in pks: entry["hasHH"] = True
+        if "perk.mastery.spear" in pks: entry["hasMSp"] = True
+        if "perk.rf_survival_instinct" in pks: entry["hasSI"] = True
+        if "perk.rf_concussive_strikes" in pks: entry["hasConc"] = True
+        if "perk.rf_tempo" in pks: entry["hasTmp"] = True
+        if "perk.rf_exploit_opening" in pks: entry["hasExp"] = True
+        if "perk.rf_skirmisher" in pks: entry["hasSkr"] = True
+        if "perk.rf_bolster" in pks: entry["hasBls"] = True
+        if "perk.rf_phalanx" in pks: entry["hasPhx"] = True
+        if "perk.rf_rattle" in pks: entry["hasRat"] = True
+        if "perk.rf_rebuke" in pks: entry["hasReb"] = True
+        if "perk.rf_vigilant" in pks: entry["hasVig"] = True
+        if "perk.rf_sweeping_strikes" in pks: entry["hasSwp"] = True
+        if "perk.rf_sanguinary" in pks: entry["hasSng"] = True
+        if "perk.rf_bloodlust" in pks: entry["hasBld"] = True
+        if "perk.pale_ud_unlife" in pks: entry["hasUnl"] = True
+        if "perk.pale_ud_plague" in pks: entry["hasPlg"] = True
+        if "perk.pale_ud_rot_stench" in pks: entry["hasRot"] = True
+        if "perk.pale_ud_soul_siphon" in pks: entry["hasSip"] = True
+        if "perk.bgp_necro_fly_swarm" in pks: entry["hasFly"] = True
+        if "perk.bgp_necro_grandmaster" in pks: entry["hasNGM"] = True
         if "perk.pathfinder" in pks: entry["hasPath"] = True
         if "perk.overwhelm" in pks: entry["hasOvw"] = True
         if "perk.nine_lives" in pks: entry["has9L"] = True
         if "perk.steel_brow" in pks: entry["hasSB"] = True
-        if a.is_rooted: entry["isRoot"] = True
+        if "effects.net" in a.effects: entry["isNet"] = True
+        if "effects.web" in a.effects: entry["isWeb"] = True
+        if "effects.rooted" in a.effects: entry["isRoot"] = True
         if a.is_stunned: entry["isStun"] = True
         if "effects.shieldwall" in a.effects: entry["isSW"] = True
-        if getattr(a, "graft_bone", False) or "effects.bgp_graft_bone" in a.effects: entry["gBone"] = True
+        if getattr(a, "graft_bone_pool", 0) > 0 or "effects.bgp_graft_bone" in a.effects:
+            entry["gBone"] = True
+            if int(getattr(a, "graft_bone_pool", 0)) > 0:
+                entry["gBoneP"] = int(a.graft_bone_pool)
+                entry["gBoneT"] = int(getattr(a, "graft_bone_thorns", 5))
         if getattr(a, "graft_tendon", False) or "effects.bgp_graft_tendon" in a.effects: entry["gTend"] = True
         if "effects.pale_living_bond" in a.effects: entry["livBond"] = True
         if int(getattr(a, "will", 0)) > 0 and "isChief" in a.flags: entry["will"] = int(a.will)
-        if int(getattr(a, "possessed_turns", 0)) > 0: entry["posT"] = int(a.possessed_turns)
+        if int(getattr(a, "possessed_turns", 0)) > 0:
+            entry["posT"] = int(a.possessed_turns)
+            if int(getattr(a, "possess_will", 0)) > 0:
+                entry["posW"] = int(a.possess_will)
         if int(getattr(a, "infusion_turns", 0)) > 0: entry["infT"] = int(a.infusion_turns)
         if int(getattr(a, "curse_turns", 0)) > 0: entry["curT"] = int(a.curse_turns)
         if int(getattr(a, "prey_turns", 0)) > 0: entry["preyT"] = int(a.prey_turns)
@@ -388,7 +469,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         rust_budget_ms: int = 145,
         n_beliefs: int = 12,
         accept_margin: float = 8.0,
-        atomic_accept_margin: float = 9.0,
+        atomic_accept_margin: float = 10.5,
         pale_accept_margin: float = 11.5,
         nn_blend_weight: float = 0.0,
         pale_nn_blend_weight: float = 0.0,
@@ -879,17 +960,19 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             sk = actor.skills["actives.split_shield"]
             if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(1, sk.max_r):
                 return execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.split_shield"), active_exec)
-        if kind == 34 and tgt_actor is not None and "actives.rf_pocket_sand_skill" in actor.skills:
-            sk = actor.skills["actives.rf_pocket_sand_skill"]
-            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) == 1:
+        if kind == 34 and tgt_actor is not None:
+            sk = actor.skills.get("actives.rf_pocket_sand_skill") or actor.skills.get("actives.throw_dirt")
+            if sk is not None and actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) == 1:
                 active_exec._consume_skill_cost_and_ammo(b, actor, sk)
                 actor.used_skill_this_turn = True
-                tgt_actor.effects.add("effects.distracted")
-                tgt_actor.daze_turns = max(getattr(tgt_actor, "daze_turns", 0), 1)
+                b.cast_throw_dirt(actor, sk, tgt_actor)
                 return True
 
         if kind == 35 and "actives.spearwall" in actor.skills:
             return execute_candidate(b, actor, ActionCandidate(kind="spearwall", dest_tile=actor.tile, skill_id="actives.spearwall"), active_exec)
+
+        if kind == 37 and tgt_actor is not None and "actives.hook" in actor.skills:
+            return execute_candidate(b, actor, ActionCandidate(kind="push_ctrl", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.hook"), active_exec)
 
         return active_exec._step_turn_public(b, actor)
 
@@ -952,9 +1035,10 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         rem_rs = max(20, min(self.rust_budget_ms, int(dyn_b - elapsed_ms)))
         cur_rg_idx = ALL_REGIMES.index(self.active_regime)
         is_pale_co = is_pale_company(b, actor.side)
-        # Route full-depth 8.87M 1B internal priors to non-Pale (N<=32 fast TRT bucket),
-        # while Pale Sovereign (high-entity summon/corpse N=64 graphs) keeps Root 8.87M + full-speed Stage 1!
-        eff_int_nn = self.use_internal_nn_priors and (not is_pale_co)
+        # Gen 80 Unified Full-Depth 2-6 Ply Internal NN Priors across ALL ecosystems (Pale / Living / Beasts / 19v19 Mirrors)!
+        # Legacy Gen 79 8.87M fallback (BB_FORCE_GEN79=1) retains its N=64 Pale guard for exact 3-way A/B parity.
+        import os as _os
+        eff_int_nn = self.use_internal_nn_priors and (not (_os.environ.get("BB_FORCE_GEN79", "0") == "1" and is_pale_co))
         rs_res = json.loads(
             rs.ismcts_select_action(
                 live_json,

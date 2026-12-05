@@ -874,6 +874,11 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         e_dmg: 0,
         p_kills: 0,
         e_kills: 0,
+        soul_chain_marked_uid: -1,
+        soul_bind_used: 0,
+        hold_steady_used: [0, 0],
+        self_res: [(0, -1, -1, 0); 16],
+        n_self_res: 0,
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===

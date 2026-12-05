@@ -989,7 +989,7 @@ class VanillaBackboneMixin:
                         u.fat = max(0, u.fat - 10)
                     return True
 
-        # 7. Unhold `actives.fling_back` (`Barbarian16`: throw adjacent blocker over shoulder when surrounded or blocked by Shieldwall)
+        # 7. Unhold `actives.fling_back` (BB + Reforged `fling_back_skill.nut`: centered on Unhold, straight-rear then +/-1 side-rear, Unhold steps into vacated tile, +10 Fat, 10 base + drop dmg)
         fl_sk = actor.skills.get("actives.fling_back")
         if fl_sk is not None and my_zoc >= 1 and not actor.is_rooted:
             ok, _, _ = self._can_afford(b, actor, fl_sk)
@@ -1003,23 +1003,13 @@ class VanillaBackboneMixin:
                         continue
                     if my_zoc < 2 and "effects.shieldwall" not in blk.effects and "effects.spearwall" not in blk.effects:
                         continue
-                    opp_d = (d + 3) % 6
-                    dest_b = b.neighbors[actor.tile, opp_d]
-                    if dest_b >= 0 and b.occ_actor[dest_b] < 0 and b.static_blocked[dest_b] == 0 and abs(int(b.levels[dest_b]) - int(b.levels[actor.tile])) <= 1:
+                    dest_b = b.find_fling_back_dest(actor.tile, nb)
+                    if dest_b >= 0:
                         if b.trace_actions and b.round <= 4:
                             b.record_trace(actor, "skill", fl_sk.id, nb)
                         self._consume_skill_cost_and_ammo(b, actor, fl_sk)
-                        b.occ_actor[nb] = -1
-                        b.occ_actor[dest_b] = blk.uid
-                        blk.tile = dest_b
-                        b.mark_pos_dirty()
-                        blk.stagger_turns = max(blk.stagger_turns, 2)
-                        blk.effects.discard("effects.shieldwall")
-                        blk.effects.discard("effects.spearwall")
-                        blk.effects.discard("effects.riposte")
-                        b._apply_direct_spell_hp(actor, blk, b.rng.randint(15, 25))
-                        b.refresh_auras()
-                        return True
+                        if b.execute_fling_back(actor, blk, fl_sk):
+                            return True
 
         # 7b. Webknecht Spider `actives.web` (4 AP / 15 Fat, range 1: roots adjacent unrooted enemy with `effects.web`, 0.55x MDef!)
         web_sk = actor.skills.get("actives.web")
@@ -1452,7 +1442,7 @@ class VanillaBackboneMixin:
         best_t = None
         best_v = 0.0
         for e in b.actors:
-            if not e.alive or e.side == actor.side or e.is_rooted or e.imm_root or e.morale == MORALE_FLEEING:
+            if not e.alive or e.side == actor.side or e.is_rooted or e.imm_root or e.base_body_reach >= 9 or e.morale == MORALE_FLEEING:
                 continue
             dist = b.tile_dist(actor.tile, e.tile)
             if net_min_r <= dist <= net_max_r and abs(b.levels[e.tile] - b.levels[actor.tile]) <= 2:

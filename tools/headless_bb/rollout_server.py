@@ -21,6 +21,7 @@ import argparse
 import copy
 import json
 import math
+import os
 import pathlib
 import threading
 import time
@@ -45,6 +46,8 @@ except Exception:
     _Gen79AfterstateInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN80_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen80_afterstate_4m.onnx"
+GEN80_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen80_afterstate_head.bin"
 GEN79_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen79_afterstate_8m.onnx"
 GEN79_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen79_afterstate_head.bin"
 GEN78_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen78_ranker_4090.pt"
@@ -60,13 +63,16 @@ DEFAULT_PUCT_MAX_DEPTH = 6
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
-DEFAULT_ATOMIC_ACCEPT_MARGIN = 9.0
+DEFAULT_ATOMIC_ACCEPT_MARGIN = 10.5
 DEFAULT_PALE_ACCEPT_MARGIN = 11.5
 DEFAULT_ENEMY_AGGRO_MODE = 0
 _OVERRIDE_ATOMIC_MARGIN: Any = None
 _OVERRIDE_PALE_MARGIN: Any = None
 _PLAN_B_LOCK = threading.Lock()
-PALE_JSON_KEYS = ("canCE", "canRaise", "canSumS", "canSumZ", "canCurse", "canWeaken", "canInf", "canPoss", "canReforge")
+PALE_JSON_KEYS = (
+    "canCE", "canRaise", "canBgpRaise", "canSumS", "canSumZ", "canCurse",
+    "canWeaken", "canInf", "canPoss", "canReforge", "canSChain", "canSBind", "canCShot", "canSStrike",
+)
 
 
 def _is_pale_actor_json(a: Dict[str, Any]) -> bool:
@@ -82,7 +88,17 @@ def _is_pale_company_json(oath_v: int, actors_list: List[Dict[str, Any]]) -> boo
 def get_ranker_inference() -> Any:
     global _RANKER_SINGLETON
     if _RANKER_SINGLETON is None and _Gen76RankerInference is not None:
-        if _Gen79AfterstateInference is not None and GEN79_AFTERSTATE_ONNX.exists() and GEN79_AFTERSTATE_HEAD.exists():
+        force_g79 = os.environ.get("BB_FORCE_GEN79", "0") == "1"
+        if (not force_g79) and _Gen79AfterstateInference is not None and GEN80_AFTERSTATE_ONNX.exists() and GEN80_AFTERSTATE_HEAD.exists():
+            try:
+                _RANKER_SINGLETON = _Gen79AfterstateInference(
+                    onnx_path=GEN80_AFTERSTATE_ONNX,
+                    head_path=GEN80_AFTERSTATE_HEAD,
+                    prefer_trt=True,
+                )
+            except Exception:
+                _RANKER_SINGLETON = None
+        if _RANKER_SINGLETON is None and _Gen79AfterstateInference is not None and GEN79_AFTERSTATE_ONNX.exists() and GEN79_AFTERSTATE_HEAD.exists():
             try:
                 _RANKER_SINGLETON = _Gen79AfterstateInference(
                     onnx_path=GEN79_AFTERSTATE_ONNX,
@@ -151,6 +167,7 @@ ATOMIC_KIND_NAMES = {
     33: "split_shield",
     34: "pocket_sand",
     35: "spearwall",
+    37: "hook",
 }
 
 
@@ -383,10 +400,9 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     leaf_w = float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
     leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
-    # Temporary Gen 79 8.87M guard: actors + corpses(<=8) + terrain(8) <= 32 keeps fast N=32 TRT bucket;
-    # removed globally in Gen 80 Phase 2 once ~4.0M achieves N=64 B=128 <= 5.0ms!
-    n_est_toks = len(actors_list) + min(8, len(payload.get("corpses", payload.get("compact_state", {}).get("corpses", [])))) + 8
-    use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS)) and (not is_pale_co) and (n_est_toks <= 26)
+    # Gen 80 Unified Full-Depth 2-6 Ply Internal NN Priors across ALL ecosystems (Pale / Living / Beasts / 19v19 Mirrors)!
+    # Ecosystem special cases removed globally now that 4.15M TRT FP16 runs N=64 B=128 <= 5.0ms!
+    use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS))
     en_min = bool(payload.get("enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES))
     en_aggro = int(payload.get("enemy_aggro_mode", DEFAULT_ENEMY_AGGRO_MODE))
     rs_res = json.loads(

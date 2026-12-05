@@ -233,7 +233,7 @@ def execute_candidate(
             tgt = b.actors[cand.target_uid]
             d_nt = b.tile_dist(actor.tile, tgt.tile)
             if (
-                tgt.alive and tgt.side != actor.side and not tgt.is_rooted and not tgt.imm_root
+                tgt.alive and tgt.side != actor.side and not tgt.is_rooted and not tgt.imm_root and tgt.base_body_reach < 9
                 and tn.min_r <= d_nt <= tn.max_r
                 and abs(int(b.levels[actor.tile]) - int(b.levels[tgt.tile])) <= max(2, tn.max_lvl)
             ):
@@ -446,10 +446,10 @@ def generate_legal_candidates(
                 prio=88.0 if (my_zoc >= 2 or actor.hp_pct < 0.70 or enemy_ranged_cnt >= 4) else 72.0,
             ))
 
-    # 3. Quick Hands / Bag Throw Net (Reforged: 5 AP, range 1..2)
+    # 3. Quick Hands / Bag Throw Net (Reforged: 5 AP, range 1..2, target base_reach < 9)
     net_targets = [
         e for e in vis_enemies
-        if e.morale != MORALE_FLEEING and not e.is_rooted and not e.imm_root
+        if e.morale != MORALE_FLEEING and not e.is_rooted and not e.imm_root and e.base_body_reach < 9
         and 1 <= b.tile_dist(actor.tile, e.tile) <= 2
         and (_is_high_threat_enemy(e) or e.hp >= 75)
     ]
@@ -510,7 +510,21 @@ def generate_legal_candidates(
                 if not (g75_kind == "attack_or_ctrl" and g75_tgt == bt.uid):
                     alts.append(ActionCandidate(kind="stun", dest_tile=actor.tile, target_uid=bt.uid, skill_id=stun_id, prio=90.0 if _is_high_threat_enemy(bt) else 70.0))
 
-    for ctrl_id in ("actives.hook", "actives.repel", "actives.knock_back", "actives.rf_shield_bash", "actives.rf_pummel"):
+    # Exact Reforged `rf_shield_bash_skill.nut`: filters strictly by `!IsImmuneToDaze` (NOT knockback/root immunity!)
+    sb_sk = actor.skills.get("actives.rf_shield_bash")
+    if sb_sk is not None and _can_afford_basic(b, actor, sb_sk)[0]:
+        sb_tgts = [
+            e for e in vis_enemies
+            if e.morale != MORALE_FLEEING and not e.imm_daze and e.daze_turns == 0 and "effects.dazed" not in e.effects
+            and sb_sk.min_r <= b.tile_dist(actor.tile, e.tile) <= sb_sk.max_r
+            and abs(int(b.levels[actor.tile]) - int(b.levels[e.tile])) <= sb_sk.max_lvl
+        ]
+        if sb_tgts:
+            bt = max(sb_tgts, key=lambda e: _enemy_threat_score(e) + (35.0 if e.main is not None and e.main.is_2h else 0.0))
+            if not (g75_kind == "attack_or_ctrl" and g75_tgt == bt.uid):
+                alts.append(ActionCandidate(kind="push_ctrl", dest_tile=actor.tile, target_uid=bt.uid, skill_id="actives.rf_shield_bash", prio=84.0))
+
+    for ctrl_id in ("actives.hook", "actives.repel", "actives.knock_back", "actives.rf_pummel"):
         c_sk = actor.skills.get(ctrl_id)
         if c_sk is None or not _can_afford_basic(b, actor, c_sk)[0]:
             continue

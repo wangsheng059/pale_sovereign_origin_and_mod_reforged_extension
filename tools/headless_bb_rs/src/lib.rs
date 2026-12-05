@@ -1221,25 +1221,31 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
         && draw19_sc.abs() < 1e-4
         && win7_sc >= 200.0 && win7_sc <= 330.0;
 
-    // --- 2. Authentic Unhold `SK_FLING_BACK` physics test ---
-    // Find a flat interior triple `(u_tile -> t_tile -> rear_tile)` in direction 1
+    // --- 2. Authentic Unhold `SK_FLING_BACK` physics test (behind UNHOLD, plus side-rear fallback!) ---
+    // Find a flat interior triple `(r_t <- u_t -> t_t)` where `r_t = neighbors[u_t][(d+3)%6]` is directly behind Unhold
     let mut u_t: i16 = -1;
     let mut t_t: i16 = -1;
     let mut r_t: i16 = -1;
+    let mut side_r_t: i16 = -1;
     'find_line: for cand_u in 0..base.map.n_tiles {
         if base.map.static_blocked[cand_u] != 0 { continue; }
         for d in 0..6 {
             let nb = base.map.neighbors[cand_u][d];
             if nb < 0 || base.map.static_blocked[nb as usize] != 0 { continue; }
-            let rear = base.map.neighbors[nb as usize][d];
+            let d_back = (d + 3) % 6;
+            let rear = base.map.neighbors[cand_u][d_back];
             if rear < 0 || base.map.static_blocked[rear as usize] != 0 { continue; }
-            if (base.map.levels[nb as usize] - base.map.levels[cand_u]).abs() <= 1
-                && (base.map.levels[rear as usize] - base.map.levels[nb as usize]).abs() <= 1
-                && base.map.tile_dist(cand_u as i16, rear) == 2
+            let sr1 = base.map.neighbors[cand_u][(d_back + 1) % 6];
+            if sr1 < 0 || base.map.static_blocked[sr1 as usize] != 0 { continue; }
+            if base.map.levels[nb as usize] == base.map.levels[cand_u]
+                && base.map.levels[rear as usize] == base.map.levels[cand_u]
+                && base.map.levels[sr1 as usize] == base.map.levels[cand_u]
+                && base.map.tile_dist(nb, rear) == 2
             {
                 u_t = cand_u as i16;
                 t_t = nb;
                 r_t = rear;
+                side_r_t = sr1;
                 break 'find_line;
             }
         }
@@ -1275,8 +1281,16 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     b_fl_ind.actors[1].effects |= EFF_INDOMITABLE;
     let ind_blocked = !execute_fling_back(&mut b_fl_ind, 0, 1);
 
-    // 2b. Shieldwall does NOT block Fling Back; Unhold steps in & defender is displaced to rear tile!
+    // 2b. Shieldwall does NOT block Fling Back; defender is flung behind Unhold (`r_t`) & Unhold steps into `t_t`!
+    let mut b_fl_blk = b_fl.fast_clone(8013);
     let fling_ran = execute_fling_back(&mut b_fl, 0, 1);
+    // 2b2. When straight-rear `r_t` is blocked, defender lands on side-rear `side_r_t` and Unhold steps into `t_t`!
+    let mut blocker = tank;
+    blocker.uid = 2; blocker.tile = r_t;
+    b_fl_blk.actors[2] = blocker;
+    b_fl_blk.n_actors = 3;
+    b_fl_blk.occ_actor[r_t as usize] = 2;
+    let fling_side_ran = execute_fling_back(&mut b_fl_blk, 0, 1);
     let fling_phys_ok = fling_ran
         && ind_blocked
         && b_fl.actors[1].tile == r_t
@@ -1287,8 +1301,11 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
         && (b_fl.actors[1].effects & EFF_SHIELDWALL) == 0
         && (b_fl.actors[1].effects & EFF_STAGGERED) != 0
         && b_fl.actors[1].fat == 20
-        && b_fl.actors[1].hp < 100
-        && b_fl.actors[0].ap == 5;
+        && b_fl.actors[1].hp == 90
+        && b_fl.actors[0].ap == 5
+        && fling_side_ran
+        && b_fl_blk.actors[1].tile == side_r_t
+        && b_fl_blk.actors[0].tile == t_t;
 
     // 2c. Min-node candidate generator emits kind=36 for Unhold
     let mut b_fl_min = base.fast_clone(8012);
@@ -1304,9 +1321,9 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     // --- 3. Unhold Regeneration Suppression & Anti-Shieldwall Guard ---
     let mut b_reg = base.fast_clone(8020);
     for i in 0..MAX_TILES { b_reg.occ_actor[i] = -1; }
-    // Hero at t_t flanked by Unhold A (u_t, full 500/500 HP) and Unhold B (r_t, injured 260/500 HP)
+    // Hero at center `u_t` flanked by Unhold A (`t_t`, full 500/500 HP) and Unhold B (`r_t`, injured 260/500 HP)
     let mut hero = FlatActor::default();
-    hero.uid = 0; hero.side = 0; hero.orig_side = 0; hero.tile = t_t;
+    hero.uid = 0; hero.side = 0; hero.orig_side = 0; hero.tile = u_t;
     hero.flags = FL_ALIVE | FL_IS_2H;
     hero.skills = SK_PRIMARY_MELEE;
     hero.hp = 100; hero.hp_max = 100; hero.ap = 9; hero.ap_max = 9;
@@ -1314,15 +1331,15 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     hero.pri_ap = 6; hero.pri_fat = 12; hero.pri_min_r = 1; hero.pri_max_r = 1;
 
     let mut u_full = unh;
-    u_full.uid = 1; u_full.tile = u_t; u_full.hp = 500; u_full.hp_max = 500; u_full.mdef = 5; u_full.r1_mdef_unbaked = 5.0;
+    u_full.uid = 1; u_full.tile = t_t; u_full.hp = 500; u_full.hp_max = 500; u_full.mdef = 5; u_full.r1_mdef_unbaked = 5.0;
     let mut u_inj = unh;
     u_inj.uid = 2; u_inj.tile = r_t; u_inj.hp = 260; u_inj.hp_max = 500; u_inj.mdef = 5; u_inj.r1_mdef_unbaked = 5.0;
     b_reg.actors[0] = hero;
     b_reg.actors[1] = u_full;
     b_reg.actors[2] = u_inj;
     b_reg.n_actors = 3;
-    b_reg.occ_actor[t_t as usize] = 0;
-    b_reg.occ_actor[u_t as usize] = 1;
+    b_reg.occ_actor[u_t as usize] = 0;
+    b_reg.occ_actor[t_t as usize] = 1;
     b_reg.occ_actor[r_t as usize] = 2;
     // Allow 2 swings (to rule out 5% BB miss cap) and verify injured Unhold is focused while full Unhold stays untouched!
     b_reg.actors[0].ap = 12;
@@ -1354,7 +1371,7 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     let mut b_agg = base.fast_clone(8030);
     for i in 0..MAX_TILES { b_agg.occ_actor[i] = -1; }
     let mut e_pole = FlatActor::default();
-    e_pole.uid = 0; e_pole.side = 1; e_pole.orig_side = 1; e_pole.tile = u_t;
+    e_pole.uid = 0; e_pole.side = 1; e_pole.orig_side = 1; e_pole.tile = t_t;
     e_pole.flags = FL_ALIVE | FL_IS_2H | FL_HAS_POLEARM_WEP;
     e_pole.skills = SK_PRIMARY_MELEE;
     e_pole.hp = 100; e_pole.hp_max = 100; e_pole.ap = 9; e_pole.ap_max = 9;
@@ -1362,7 +1379,7 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     e_pole.pri_ap = 5; e_pole.pri_fat = 12; e_pole.pri_min_r = 1; e_pole.pri_max_r = 2;
 
     let mut p_shield = tank;
-    p_shield.uid = 1; p_shield.side = 0; p_shield.tile = t_t; p_shield.effects = EFF_SHIELDWALL;
+    p_shield.uid = 1; p_shield.side = 0; p_shield.tile = u_t; p_shield.effects = EFF_SHIELDWALL;
     p_shield.mdef = 30; p_shield.r1_mdef_unbaked = 30.0; p_shield.hp = 100; p_shield.hp_max = 100;
     let mut p_back = FlatActor::default();
     p_back.uid = 2; p_back.side = 0; p_back.orig_side = 0; p_back.tile = r_t;
@@ -1374,8 +1391,8 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     b_agg.actors[1] = p_shield;
     b_agg.actors[2] = p_back;
     b_agg.n_actors = 3;
-    b_agg.occ_actor[u_t as usize] = 0;
-    b_agg.occ_actor[t_t as usize] = 1;
+    b_agg.occ_actor[t_t as usize] = 0;
+    b_agg.occ_actor[u_t as usize] = 1;
     b_agg.occ_actor[r_t as usize] = 2;
     let _ = step_actor_regime(&mut b_agg, 0, REGIME_ENEMY_AGGRO);
     let aggro_sniped_backline = b_agg.actors[2].hp < 45 || !b_agg.actors[2].alive();
@@ -1620,11 +1637,326 @@ fn audit_teacher_variance_rs(py: Python<'_>, n_nodes: usize, base_seed: u64) -> 
     Ok(out.to_string())
 }
 
+/// Comprehensive deterministic Rust rules-audit probe covering EVERY controlled scenario from
+/// `无头引擎规则核查_2026-12-04.xlsx` (Reach halving under net, Net RDef 0.55, Turn-start fatigue cap,
+/// Exude Confidence, Whip Disarm 0 dmg, Unhold Fling Back rear & side-rear, Flesh Reforge no-corpse/corpse
+/// Bone Armor & Thorns, BGP Raise 2/11/99 25%, Shield Sergeant 2/10, Shield Bash immDaze, Throw Net reach<9,
+/// Bullseye unobstructed direct dmg, Pale Unlife 30%, Throw Dirt unlimited, Split Shield fatigue, BF no 0.38 floor, Hook).
+#[pyfunction]
+fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
+    let base = parse_snapshot_json(json_str, 8099).map_err(PyValueError::new_err)?;
+
+    // Find a flat interior line `(r_t <- u_t -> t_t)` plus a side-rear tile `sr_t` and a far tile `far_t` (dist >= 10)
+    let mut u_t: i16 = -1;
+    let mut t_t: i16 = -1;
+    let mut r_t: i16 = -1;
+    let mut sr_t: i16 = -1;
+    'find_flat: for cand_u in 0..base.map.n_tiles {
+        if base.map.static_blocked[cand_u] != 0 { continue; }
+        for d in 0..6 {
+            let nb = base.map.neighbors[cand_u][d];
+            if nb < 0 || base.map.static_blocked[nb as usize] != 0 { continue; }
+            let d_back = (d + 3) % 6;
+            let rear = base.map.neighbors[cand_u][d_back];
+            let sr = base.map.neighbors[cand_u][(d_back + 1) % 6];
+            if rear < 0 || sr < 0 || base.map.static_blocked[rear as usize] != 0 || base.map.static_blocked[sr as usize] != 0 {
+                continue;
+            }
+            if base.map.levels[nb as usize] == base.map.levels[cand_u]
+                && base.map.levels[rear as usize] == base.map.levels[cand_u]
+                && base.map.levels[sr as usize] == base.map.levels[cand_u]
+                && base.map.tile_dist(nb, rear) == 2
+            {
+                u_t = cand_u as i16;
+                t_t = nb;
+                r_t = rear;
+                sr_t = sr;
+                break 'find_flat;
+            }
+        }
+    }
+    let mut far_t: i16 = r_t;
+    for t in 0..base.map.n_tiles {
+        if base.map.static_blocked[t] == 0 && base.map.tile_dist(u_t, t as i16) >= 12 {
+            far_t = t as i16;
+            break;
+        }
+    }
+
+    // 1. Rooted Reach halving: reach 8 vs reach 4 -> net halves reach to 4 -> -14% hit chance (59% -> 45%)
+    let mut b1 = base.fast_clone(1001);
+    for i in 0..MAX_TILES { b1.occ_actor[i] = -1; }
+    let mut a1 = FlatActor::default();
+    a1.uid = 0; a1.side = 0; a1.tile = u_t; a1.flags = FL_ALIVE; a1.skills = SK_PRIMARY_MELEE;
+    a1.msk = 55; a1.r1_msk_unbaked = 55.0; a1.reach = 8; a1.aff_reach = 1; a1.off_ri = 0; a1.def_ri = 0;
+    let mut d1 = FlatActor::default();
+    d1.uid = 1; d1.side = 1; d1.tile = t_t; d1.flags = FL_ALIVE; d1.skills = SK_PRIMARY_MELEE;
+    d1.mdef = 10; d1.r1_mdef_unbaked = 10.0; d1.reach = 4; d1.aff_reach = 1; d1.off_ri = 0; d1.def_ri = 0;
+    b1.actors[0] = a1; b1.actors[1] = d1; b1.n_actors = 2;
+    b1.occ_actor[u_t as usize] = 0; b1.occ_actor[t_t as usize] = 1;
+    let p1 = AttackProfile::primary_of(&b1.actors[0]);
+    let hc_unnet = calc_hitchance(&b1, 0, 1, &p1);
+    b1.actors[0].effects |= EFF_NET;
+    let hc_net = calc_hitchance(&b1, 0, 1, &p1);
+    let rooted_reach_ok = hc_unnet == 59 && hc_net == 45;
+
+    // 2. Normal Net RDef: 40 -> 22 (NOT 30!)
+    let mut d_rdef = FlatActor::default();
+    d_rdef.flags = FL_ALIVE; d_rdef.rdef = 40; d_rdef.r1_rdef_unbaked = 40.0;
+    let rdef_before = d_rdef.effective_rdef(0);
+    d_rdef.effects |= EFF_NET;
+    let rdef_after = d_rdef.effective_rdef(0);
+    let net_rdef_ok = rdef_before == 40 && rdef_after == 22;
+
+    // 3. Turn-start Fatigue Cap: fat=100, fat_max=100, fat_rec=5 -> 85 (NOT 95!)
+    let mut b3 = base.fast_clone(1003);
+    for i in 0..MAX_TILES { b3.occ_actor[i] = -1; }
+    let mut f3 = FlatActor::default();
+    f3.uid = 0; f3.side = 0; f3.tile = u_t; f3.flags = FL_ALIVE; f3.hp = 80; f3.hp_max = 80;
+    f3.fat = 100; f3.fat_max = 100; f3.fat_rec = 5;
+    b3.actors[0] = f3; b3.n_actors = 1; b3.occ_actor[u_t as usize] = 0;
+    on_actor_turn_start(&mut b3, 0);
+    let fat_after_start = b3.actors[0].fat;
+    let fatigue_cap_ok = fat_after_start == 85;
+
+    // 4. Exude Confidence: steady holder adj to wavering ally -> ally morale 2 -> 3 at holder turn start
+    let mut b4 = base.fast_clone(1004);
+    for i in 0..MAX_TILES { b4.occ_actor[i] = -1; }
+    let mut h4 = FlatActor::default();
+    h4.uid = 0; h4.side = 0; h4.tile = u_t; h4.flags = FL_ALIVE; h4.hp = 80; h4.hp_max = 80;
+    h4.morale = MORALE_STEADY; h4.perks = PERK_EXUDE_CONFIDENCE;
+    let mut al4 = FlatActor::default();
+    al4.uid = 1; al4.side = 0; al4.tile = t_t; al4.flags = FL_ALIVE; al4.hp = 80; al4.hp_max = 80;
+    al4.morale = MORALE_WAVERING;
+    b4.actors[0] = h4; b4.actors[1] = al4; b4.n_actors = 2;
+    b4.occ_actor[u_t as usize] = 0; b4.occ_actor[t_t as usize] = 1;
+    on_actor_turn_start(&mut b4, 0);
+    let exude_ally_morale = b4.actors[1].morale;
+    let exude_confidence_ok = exude_ally_morale == MORALE_STEADY;
+
+    // 5. Whip Disarm deals 0 HP damage on hit
+    let mut b5 = base.fast_clone(1005);
+    for i in 0..MAX_TILES { b5.occ_actor[i] = -1; }
+    let mut w5 = FlatActor::default();
+    w5.uid = 0; w5.side = 0; w5.tile = u_t; w5.flags = FL_ALIVE; w5.skills = SK_PRIMARY_MELEE | SK_DISARM;
+    w5.msk = 120; w5.r1_msk_unbaked = 120.0; w5.dmg_min = 25; w5.dmg_max = 35; w5.ap = 9; w5.hp = 80; w5.hp_max = 80;
+    let mut t5 = FlatActor::default();
+    t5.uid = 1; t5.side = 1; t5.tile = t_t; t5.flags = FL_ALIVE; t5.mdef = 0; t5.r1_mdef_unbaked = 0.0;
+    t5.hp = 100; t5.hp_max = 100;
+    b5.actors[0] = w5; b5.actors[1] = t5; b5.n_actors = 2;
+    b5.occ_actor[u_t as usize] = 0; b5.occ_actor[t_t as usize] = 1;
+    let mut p_dis = AttackProfile::primary_of(&b5.actors[0]);
+    p_dis.is_disarm = true; p_dis.ap_cost = 5; p_dis.fat_cost = 20; p_dis.hit_bonus = -10;
+    execute_attack(&mut b5, 0, 1, &p_dis);
+    let whip_disarm_zero_dmg_ok = b5.actors[1].disarm_turns >= 1 && b5.actors[1].hp == 100;
+
+    // 6. Flesh Reforge: no corpse refused; with corpse leaves HP=20, BodyArm=20, adds BoneArmor=60, BoneThorns=15 & reflects melee!
+    let mut b6 = base.fast_clone(1006);
+    for i in 0..MAX_TILES { b6.occ_actor[i] = -1; b6.corpse_tile[i] = 0; }
+    let mut ch6 = FlatActor::default();
+    ch6.uid = 0; ch6.side = 0; ch6.tile = u_t; ch6.flags = FL_ALIVE | FL_CHIEF;
+    ch6.skills = SK_FLESH_REFORGE; ch6.will = 40; ch6.ap = 9; ch6.ap_max = 9; ch6.hp = 90; ch6.hp_max = 90;
+    let mut ud6 = FlatActor::default();
+    ud6.uid = 1; ud6.side = 0; ud6.tile = t_t; ud6.flags = FL_ALIVE | FL_UNDEAD;
+    ud6.hp = 20; ud6.hp_max = 100; ud6.body_arm = 20; ud6.body_arm_max = 100; ud6.head_arm = 20; ud6.head_arm_max = 100;
+    let mut foe6 = FlatActor::default();
+    foe6.uid = 2; foe6.side = 1; foe6.tile = r_t; foe6.flags = FL_ALIVE; foe6.hp = 100; foe6.hp_max = 100;
+    b6.actors[0] = ch6; b6.actors[1] = ud6; b6.actors[2] = foe6; b6.n_actors = 3;
+    b6.occ_actor[u_t as usize] = 0; b6.occ_actor[t_t as usize] = 1; b6.occ_actor[r_t as usize] = 2;
+    let _ = step_actor_regime(&mut b6, 0, REGIME_DEFAULT);
+    let fr_no_corpse_ok = b6.actors[1].hp == 20 && b6.actors[1].body_arm == 20 && (b6.actors[1].effects & EFF_GRAFT_BONE) == 0;
+    // Now add corpse on ally tile and cast via action 31
+    b6.actors[0].ap = 9; b6.actors[0].fat = 0;
+    b6.corpse_tile[t_t as usize] = 1; b6.corpse_max_hp[t_t as usize] = 90;
+    let c31 = CandidateAction { kind: 31, dest_tile: u_t, target_uid: 1, prio_q: 95 };
+    let _ = execute_candidate_rs(&mut b6, 0, &c31, REGIME_DEFAULT);
+    let fr_with_corpse_ok = b6.corpse_tile[t_t as usize] == 0
+        && b6.actors[1].hp == 20
+        && b6.actors[1].body_arm == 20
+        && (b6.actors[1].effects & EFF_GRAFT_BONE) != 0
+        && b6.actors[1].bone_arm_pool == 60
+        && b6.actors[1].bone_thorns == 15
+        && b6.actors[0].ap == 5;
+    // Test thorns reflection on enemy melee attack (even miss!)
+    b6.actors[0].tile = sr_t; b6.occ_actor[u_t as usize] = 2; b6.occ_actor[sr_t as usize] = 0; b6.occ_actor[r_t as usize] = -1;
+    b6.actors[2].tile = u_t; b6.actors[2].hp = 100; b6.actors[2].hp_max = 100;
+    b6.actors[2].msk = 5; b6.actors[2].r1_msk_unbaked = 5.0; b6.actors[2].ap = 9;
+    b6.actors[2].skills = SK_PRIMARY_MELEE;
+    let p_th = AttackProfile::primary_of(&b6.actors[2]);
+    execute_attack(&mut b6, 2, 1, &p_th);
+    let bone_thorns_ok = b6.actors[2].hp == 85;
+
+    // 7. BGP Raise Undead (2 AP / 11 Fat / Range 99, 25% HP & Armor on ordinary corpse)
+    let mut b7 = base.fast_clone(1007);
+    for i in 0..MAX_TILES { b7.occ_actor[i] = -1; b7.corpse_tile[i] = 0; }
+    let mut ch7 = FlatActor::default();
+    ch7.uid = 0; ch7.side = 0; ch7.tile = u_t; ch7.flags = FL_ALIVE | FL_CHIEF;
+    ch7.skills = SK_BGP_RAISE; ch7.raise_ap = 2; ch7.raise_fat = 11; ch7.raise_range = 99;
+    ch7.ap = 9; ch7.fat = 0; ch7.fat_max = 100; ch7.hp = 90; ch7.hp_max = 90;
+    b7.actors[0] = ch7; b7.n_actors = 1; b7.occ_actor[u_t as usize] = 0;
+    b7.corpse_tile[far_t as usize] = 1; b7.corpse_max_hp[far_t as usize] = 100; b7.corpse_armor[far_t as usize] = 80;
+    let bgp_ok_run = execute_raise_undead_skill(&mut b7, 0, far_t, true);
+    let bgp_raise_ok = bgp_ok_run
+        && b7.actors[0].ap == 7
+        && b7.actors[0].fat == 11
+        && b7.n_actors == 2
+        && b7.actors[1].hp == 25
+        && b7.actors[1].body_arm == 20;
+
+    // 8. Shield Sergeant 2-tile cost discount (2 AP / 10 Fat)
+    let mut b8 = base.fast_clone(1008);
+    for i in 0..MAX_TILES { b8.occ_actor[i] = -1; }
+    let mut s8 = FlatActor::default();
+    s8.uid = 0; s8.side = 0; s8.tile = t_t; s8.flags = FL_ALIVE | FL_HAS_SHIELD; s8.sh_cond = 40;
+    s8.skills = SK_SHIELDWALL; s8.ap = 9; s8.fat = 0; s8.fat_max = 100; s8.hp = 80; s8.hp_max = 80;
+    let mut sgt8 = FlatActor::default();
+    sgt8.uid = 1; sgt8.side = 0; sgt8.tile = r_t; sgt8.flags = FL_ALIVE | FL_HAS_SHIELD; sgt8.sh_cond = 40;
+    sgt8.perks = PERK_SHIELD_SERGEANT; sgt8.hp = 80; sgt8.hp_max = 80;
+    b8.actors[0] = s8; b8.actors[1] = sgt8; b8.n_actors = 2;
+    b8.occ_actor[t_t as usize] = 0; b8.occ_actor[r_t as usize] = 1;
+    let c5 = CandidateAction { kind: 5, dest_tile: t_t, target_uid: -1, prio_q: 88 };
+    let _ = execute_candidate_rs(&mut b8, 0, &c5, REGIME_DEFAULT);
+    let shield_sgt_ok = b8.actors[0].ap == 7 && b8.actors[0].fat == 10 && (b8.actors[0].effects & EFF_SHIELDWALL) != 0;
+
+    // 9. Shield Bash filters strictly by `!imm_daze` (allows rooted, blocks FL2_IMM_DAZE) + Net blocks base_reach >= 9
+    let mut b9 = base.fast_clone(1009);
+    for i in 0..MAX_TILES { b9.occ_actor[i] = -1; }
+    let mut u9 = FlatActor::default();
+    u9.uid = 0; u9.side = 0; u9.tile = u_t; u9.flags = FL_ALIVE | FL_HAS_SHIELD; u9.sh_cond = 40;
+    u9.skills = SK_SHIELD_BASH | SK_THROW_NET; u9.ap = 9; u9.fat = 0; u9.fat_max = 100; u9.hp = 80; u9.hp_max = 80;
+    let mut e_root = FlatActor::default();
+    e_root.uid = 1; e_root.side = 1; e_root.tile = t_t; e_root.flags = FL_ALIVE | FL_HVT_ELITE;
+    e_root.effects = EFF_NET; e_root.hp = 120; e_root.hp_max = 120; e_root.base_reach = 5;
+    let mut e_imm = FlatActor::default();
+    e_imm.uid = 2; e_imm.side = 1; e_imm.tile = r_t; e_imm.flags = FL_ALIVE | FL_HVT_ELITE;
+    e_imm.flags2 = FL2_IMM_DAZE; e_imm.hp = 120; e_imm.hp_max = 120; e_imm.base_reach = 9;
+    b9.actors[0] = u9; b9.actors[1] = e_root; b9.actors[2] = e_imm; b9.n_actors = 3;
+    b9.occ_actor[u_t as usize] = 0; b9.occ_actor[t_t as usize] = 1; b9.occ_actor[r_t as usize] = 2;
+    let cands9 = generate_candidates_rs(&b9, 0, 12);
+    let sb_has_rooted = cands9.iter().any(|c| c.kind == 32 && c.target_uid == 1);
+    let sb_skips_immdaze = !cands9.iter().any(|c| c.kind == 32 && c.target_uid == 2);
+    let net_skips_reach9 = !cands9.iter().any(|c| c.kind == 6 && c.target_uid == 2);
+    let sb_and_net_ok = sb_has_rooted && sb_skips_immdaze && net_skips_reach9;
+
+    // 10. Bullseye unobstructed direct damage (+0.10 bow) & Battle Forged no 0.38 floor & Pale Unlife 30% & Throw Dirt unlimited & Split Shield fatigue & Hook
+    let mut b10 = base.fast_clone(1010);
+    for i in 0..MAX_TILES { b10.occ_actor[i] = -1; }
+    let mut bow = FlatActor::default();
+    bow.uid = 0; bow.side = 0; bow.tile = t_t; bow.flags = FL_ALIVE | FL_IS_RANGED | FL_IS_BOW;
+    bow.dmg_min = 60; bow.dmg_max = 60; bow.dir_mult = 0.35; bow.arm_mult = 0.60; bow.pri_max_r = 7; bow.ammo = 10;
+    let mut arm_t = FlatActor::default();
+    arm_t.uid = 1; arm_t.side = 1; arm_t.tile = r_t; arm_t.flags = FL_ALIVE; arm_t.hp = 100; arm_t.hp_max = 100;
+    arm_t.body_arm = 150; arm_t.body_arm_max = 150; arm_t.head_arm = 150; arm_t.head_arm_max = 150;
+    b10.actors[0] = bow; b10.actors[1] = arm_t; b10.n_actors = 2;
+    b10.occ_actor[t_t as usize] = 0; b10.occ_actor[r_t as usize] = 1;
+    let p_bow = AttackProfile::primary_of(&b10.actors[0]);
+    let (hp_no_be, _) = expected_damage_against(&b10, 0, 1, &p_bow);
+    b10.actors[0].perks |= PERK_BULLSEYE;
+    let (hp_with_be, _) = expected_damage_against(&b10, 0, 1, &p_bow);
+    let bullseye_ok = hp_with_be > hp_no_be + 3.0;
+
+    // Battle Forged no 0.38 floor: tot_arm = 1400 -> 1 - 0.0005*1400 = 0.30 (raw_arm=100 -> arm_loss=30, NOT 38!)
+    let mut bf_t = FlatActor::default();
+    bf_t.perks = PERK_BATTLE_FORGED; bf_t.body_arm = 700; bf_t.head_arm = 700; bf_t.hp = 100; bf_t.hp_max = 100;
+    let (_, bf_arm_loss) = calc_hit_damage_received(&bf_t, &bow, &p_bow, false, 100.0, 100.0, 0.0);
+    let bf_no_floor_ok = bf_arm_loss == 30;
+
+    // Pale Unlife 30% cheat-death + Throw Dirt unlimited + Split Shield fatigue + Hook candidate
+    let mut b11 = base.fast_clone(1011);
+    for i in 0..MAX_TILES { b11.occ_actor[i] = -1; }
+    let mut k11 = FlatActor::default();
+    k11.uid = 0; k11.side = 0; k11.tile = u_t; k11.flags = FL_ALIVE; k11.skills = SK_PRIMARY_MELEE | SK_THROW_DIRT | SK_SPLIT_SHIELD;
+    k11.msk = 130; k11.r1_msk_unbaked = 130.0; k11.dmg_min = 80; k11.dmg_max = 80; k11.dir_mult = 1.0; k11.ap = 12; k11.ap_max = 12; k11.sh_dmg = 24;
+    let mut v11 = FlatActor::default();
+    v11.uid = 1; v11.side = 1; v11.tile = t_t; v11.flags = FL_ALIVE | FL_UNDEAD | FL_HAS_SHIELD; v11.sh_cond = 40;
+    v11.perks = PERK_PALE_UNLIFE; v11.hp = 10; v11.hp_max = 100; v11.mdef = 0; v11.r1_mdef_unbaked = 0.0;
+    b11.actors[0] = k11; b11.actors[1] = v11; b11.n_actors = 2;
+    b11.occ_actor[u_t as usize] = 0; b11.occ_actor[t_t as usize] = 1;
+    let p_k11 = AttackProfile::primary_of(&b11.actors[0]);
+    execute_attack(&mut b11, 0, 1, &p_k11);
+    let pale_unlife_ok = b11.actors[1].alive() && b11.actors[1].hp == 30 && b11.actors[1].unlife_used == 1;
+
+    // Throw Dirt unlimited
+    let c34 = CandidateAction { kind: 34, dest_tile: u_t, target_uid: 1, prio_q: 89 };
+    let _ = execute_candidate_rs(&mut b11, 0, &c34, REGIME_DEFAULT);
+    let throw_dirt_ok = (b11.actors[0].skills & SK_THROW_DIRT) != 0 && (b11.actors[1].effects & EFF_DISTRACTED) != 0;
+
+    // Split Shield fatigue on living target
+    b11.actors[1].flags &= !FL_UNDEAD; b11.actors[1].fat = 10; b11.actors[1].fat_max = 100; b11.actors[0].ap = 9;
+    let c33 = CandidateAction { kind: 33, dest_tile: u_t, target_uid: 1, prio_q: 79 };
+    let _ = execute_candidate_rs(&mut b11, 0, &c33, REGIME_DEFAULT);
+    let split_shield_fat_ok = b11.actors[1].sh_cond == 16 && b11.actors[1].fat == 34;
+
+    // Hook candidate (kind 37) pulls dist 2 target to dist 1 (`u_t`)
+    let mut b12 = base.fast_clone(1012);
+    for i in 0..MAX_TILES { b12.occ_actor[i] = -1; }
+    let mut hk = FlatActor::default();
+    hk.uid = 0; hk.side = 0; hk.tile = t_t; hk.flags = FL_ALIVE | FL_IS_2H | FL_HAS_POLEARM_WEP;
+    hk.skills = SK_PRIMARY_MELEE | SK_HOOK; hk.msk = 130; hk.r1_msk_unbaked = 130.0; hk.ap = 9; hk.hp = 80; hk.hp_max = 80;
+    let mut ht = FlatActor::default();
+    ht.uid = 1; ht.side = 1; ht.tile = r_t; ht.flags = FL_ALIVE; ht.mdef = 0; ht.r1_mdef_unbaked = 0.0; ht.hp = 80; ht.hp_max = 80;
+    b12.actors[0] = hk; b12.actors[1] = ht; b12.n_actors = 2;
+    b12.occ_actor[t_t as usize] = 0; b12.occ_actor[r_t as usize] = 1;
+    let cands12 = generate_candidates_rs(&b12, 0, 12);
+    let has_hook_cand = cands12.iter().any(|c| c.kind == 37 && c.target_uid == 1);
+    let c37 = CandidateAction { kind: 37, dest_tile: t_t, target_uid: 1, prio_q: 88 };
+    let _ = execute_candidate_rs(&mut b12, 0, &c37, REGIME_DEFAULT);
+    let hook_ok = has_hook_cand && b12.actors[1].tile == u_t && (b12.actors[1].effects & EFF_STAGGERED) != 0;
+
+    let all_ok = rooted_reach_ok
+        && net_rdef_ok
+        && fatigue_cap_ok
+        && exude_confidence_ok
+        && whip_disarm_zero_dmg_ok
+        && fr_no_corpse_ok
+        && fr_with_corpse_ok
+        && bone_thorns_ok
+        && bgp_raise_ok
+        && shield_sgt_ok
+        && sb_and_net_ok
+        && bullseye_ok
+        && bf_no_floor_ok
+        && pale_unlife_ok
+        && throw_dirt_ok
+        && split_shield_fat_ok
+        && hook_ok;
+
+    let out = json!({
+        "hc_unnet": hc_unnet,
+        "hc_net": hc_net,
+        "rooted_reach_ok": rooted_reach_ok,
+        "rdef_before": rdef_before,
+        "rdef_after": rdef_after,
+        "net_rdef_ok": net_rdef_ok,
+        "fat_after_start": fat_after_start,
+        "fatigue_cap_ok": fatigue_cap_ok,
+        "exude_ally_morale": exude_ally_morale,
+        "exude_confidence_ok": exude_confidence_ok,
+        "whip_disarm_zero_dmg_ok": whip_disarm_zero_dmg_ok,
+        "fr_no_corpse_ok": fr_no_corpse_ok,
+        "fr_with_corpse_ok": fr_with_corpse_ok,
+        "bone_thorns_ok": bone_thorns_ok,
+        "bgp_raise_ok": bgp_raise_ok,
+        "shield_sgt_ok": shield_sgt_ok,
+        "sb_and_net_ok": sb_and_net_ok,
+        "bullseye_ok": bullseye_ok,
+        "bf_arm_loss": bf_arm_loss,
+        "bf_no_floor_ok": bf_no_floor_ok,
+        "pale_unlife_ok": pale_unlife_ok,
+        "throw_dirt_ok": throw_dirt_ok,
+        "split_shield_fat_ok": split_shield_fat_ok,
+        "hook_ok": hook_ok,
+        "all_ok": all_ok,
+    });
+    Ok(out.to_string())
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_rules_fixes_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_teacher_variance_rs, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_snapshots_batch, m)?)?;

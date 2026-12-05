@@ -194,6 +194,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 if (brv != 55) s += ",\"brav\":" + brv;
                 local vis = cp.getVision().tointeger();
                 if (vis != 7) s += ",\"vis\":" + vis;
+                local rch = cp.getReach().tointeger();
+                if (rch != 6) s += ",\"reach\":" + rch;
+                local brch = u.getBaseProperties().Reach.tointeger();
+                if (brch != 2) s += ",\"bReach\":" + brch;
+                local frec = cp.getFatigueRecoveryRate().tointeger();
+                if (frec != 15) s += ",\"fatRec\":" + frec;
             } catch (eBV) {}
             if (u.isWaitActionSpent()) s += ",\"ws\":1";
             if (is2H) s += ",\"is2H\":true";
@@ -227,6 +233,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (cp.IsImmuneToKnockBackAndGrab) s += ",\"immKB\":true";
             if (cp.IsImmuneToRoot) s += ",\"immRoot\":true";
             if (cp.IsImmuneToDisarm) s += ",\"immDis\":true";
+            if (cp.IsImmuneToDaze) s += ",\"immDaze\":true";
+            if (cp.IsImmuneToBleeding) s += ",\"immBleed\":true";
             if (this.isCasterRole(u)) s += ",\"isChief\":true";
             if (uSk.hasSkill("racial.ghost") || u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhost\":true";
             if (uSk.hasSkill("racial.champion")) s += ",\"isChamp\":true";
@@ -245,9 +253,21 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.rf_arrow_to_the_knee")) s += ",\"canKnee\":true";
             if (uSk.hasSkill("actives.rf_cover_ally")) s += ",\"canCov\":true";
             if (uSk.hasSkill("actives.knock_back") || uSk.hasSkill("actives.repel") || uSk.hasSkill("actives.rf_pummel")) s += ",\"canKB\":true";
+            if (uSk.hasSkill("actives.repel")) s += ",\"canRepel\":true";
+            if (uSk.hasSkill("actives.rf_pummel")) s += ",\"canPummel\":true";
+            if (uSk.hasSkill("actives.hook")) s += ",\"canHook\":true";
             if (uSk.hasSkill("actives.rf_shield_bash")) s += ",\"canShBash\":true";
             if (uSk.hasSkill("actives.split_shield")) s += ",\"canSplitSh\":true";
             if (uSk.hasSkill("actives.rf_pocket_sand_skill")) s += ",\"canSand\":true";
+            if (uSk.hasSkill("actives.throw_dirt")) s += ",\"canDirt\":true";
+            if (uSk.hasSkill("actives.rf_passing_step")) s += ",\"canPass\":true";
+            if (uSk.hasSkill("actives.rf_hold_steady")) s += ",\"canHold\":true";
+            if (uSk.hasSkill("actives.root")) s += ",\"canShRoot\":true";
+            if (uSk.hasSkill("actives.insects") || uSk.hasSkill("actives.insect_swarm")) s += ",\"canIns\":true";
+            if (uSk.hasSkill("actives.goblin_whip")) s += ",\"canGWhip\":true";
+            if (uSk.hasSkill("actives.fire_handgonne")) s += ",\"canHGon\":true";
+            if (uSk.hasSkill("actives.fire_mortar")) s += ",\"canMort\":true";
+            if (uSk.hasSkill("actives.load_mortar")) s += ",\"canLMort\":true";
             if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
             if (uSk.hasSkill("actives.rally_the_troops")) s += ",\"canRally\":true";
             if (uSk.hasSkill("actives.spider_bite") || uSk.hasSkill("actives.webknecht_bite")) s += ",\"canPois\":true";
@@ -256,10 +276,23 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.aimed_shot")) s += ",\"canAim\":true";
             if (uSk.hasSkill("actives.pale_summon_skeleton")) s += ",\"canSumS\":true";
             if (uSk.hasSkill("actives.pale_summon_zombie")) s += ",\"canSumZ\":true";
-            if (uSk.hasSkill("actives.raise_undead") || uSk.hasSkill("actives.bgp_necro_raise")) s += ",\"canRaise\":true";
+            if (uSk.hasSkill("actives.bgp_necro_raise"))
+            {
+                s += ",\"canBgpRaise\":true";
+                try {
+                    local rSk = uSk.getSkillByID("actives.bgp_necro_raise");
+                    if (rSk != null)
+                        s += ",\"rAp\":" + rSk.getActionPointCost().tointeger() + ",\"rFat\":" + rSk.getFatigueCost().tointeger() + ",\"rRng\":" + rSk.getMaxRange().tointeger();
+                } catch (eRR) {}
+            }
+            else if (uSk.hasSkill("actives.raise_undead")) s += ",\"canRaise\":true";
             if (uSk.hasSkill("actives.bgp_corpse_explosion")) s += ",\"canCE\":true";
             if (uSk.hasSkill("actives.bgp_necro_curse_of_ages")) s += ",\"canCurse\":true";
             if (uSk.hasSkill("actives.pale_weaken")) s += ",\"canWeaken\":true";
+            if (uSk.hasSkill("actives.pale_corpse_shot")) s += ",\"canCShot\":true";
+            if (uSk.hasSkill("actives.pale_soul_strike")) s += ",\"canSStrike\":true";
+            if (uSk.hasSkill("actives.pale_soul_chain")) s += ",\"canSChain\":true";
+            if (uSk.hasSkill("actives.pale_soul_bind")) s += ",\"canSBind\":true";
             if (uSk.hasSkill("actives.possess_undead")) s += ",\"canPoss\":true";
             if (uSk.hasSkill("actives.bgp_necro_infusion")) s += ",\"canInf\":true";
             if (uSk.hasSkill("actives.bgp_necro_flesh_reforge")) s += ",\"canReforge\":true";
@@ -281,10 +314,26 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 if (bJav) s += ",\"bagJav\":true";
             } catch (eBg) {}
             if (uSk.hasSkill("perk.battle_forged")) s += ",\"hasBF\":true";
-            if (uSk.hasSkill("perk.nimble")) s += ",\"hasNim\":true";
+            if (uSk.hasSkill("perk.nimble"))
+            {
+                s += ",\"hasNim\":true";
+                try {
+                    local nSk = uSk.getSkillByID("perk.nimble");
+                    if (nSk != null)
+                        s += ",\"nimHp\":" + (::Math.round(nSk.getHitpointsDamage() * 1000.0) / 1000.0) + ",\"nimArm\":" + (::Math.round(nSk.getArmorDamage() * 1000.0) / 1000.0);
+                } catch (eNim) {}
+            }
             if (uSk.hasSkill("perk.quick_hands") || uSk.hasSkill("perk.rf_hybridization")) s += ",\"hasQH\":true";
             if (uSk.hasSkill("perk.underdog")) s += ",\"hasUnd\":true";
-            if (uSk.hasSkill("perk.rf_poise")) s += ",\"hasPoise\":true";
+            if (uSk.hasSkill("perk.rf_poise"))
+            {
+                s += ",\"hasPoise\":true";
+                try {
+                    local pSk = uSk.getSkillByID("perk.rf_poise");
+                    if (pSk != null)
+                        s += ",\"poiHp\":" + (::Math.round(pSk.getHitpointsDamage() * 1000.0) / 1000.0) + ",\"poiArm\":" + (::Math.round(pSk.getArmorDamage() * 1000.0) / 1000.0);
+                } catch (ePoi) {}
+            }
             if (uSk.hasSkill("perk.rf_vigorous_assault")) s += ",\"hasVA\":true";
             if (uSk.hasSkill("perk.duelist")) s += ",\"hasDuel\":true";
             if (uSk.hasSkill("perk.rf_decisive"))
@@ -302,14 +351,53 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.dodge")) s += ",\"hasDod\":true";
             if (uSk.hasSkill("perk.relentless")) s += ",\"hasRel\":true";
             if (uSk.hasSkill("perk.fearsome")) s += ",\"hasFear\":true";
+            if (uSk.hasSkill("perk.rf_menacing")) s += ",\"hasMen\":true";
+            if (uSk.hasSkill("perk.bullseye")) s += ",\"hasBull\":true";
+            if (uSk.hasSkill("perk.crippling_strikes")) s += ",\"hasCrip\":true";
+            if (uSk.hasSkill("perk.coup_de_grace")) s += ",\"hasCdG\":true";
+            if (uSk.hasSkill("perk.battle_flow")) s += ",\"hasBFlow\":true";
+            if (uSk.hasSkill("perk.rf_exude_confidence")) s += ",\"hasExude\":true";
+            if (uSk.hasSkill("perk.rf_shield_sergeant")) s += ",\"hasShSgt\":true";
+            if (uSk.hasSkill("perk.hold_out")) s += ",\"hasHOut\":true";
+            if (uSk.hasSkill("perk.head_hunter")) s += ",\"hasHH\":true";
+            if (uSk.hasSkill("perk.mastery.spear")) s += ",\"hasMSp\":true";
+            if (uSk.hasSkill("perk.rf_survival_instinct")) s += ",\"hasSI\":true";
+            if (uSk.hasSkill("perk.rf_concussive_strikes")) s += ",\"hasConc\":true";
+            if (uSk.hasSkill("perk.rf_tempo")) s += ",\"hasTmp\":true";
+            if (uSk.hasSkill("perk.rf_exploit_opening")) s += ",\"hasExp\":true";
+            if (uSk.hasSkill("perk.rf_skirmisher")) s += ",\"hasSkr\":true";
+            if (uSk.hasSkill("perk.rf_bolster")) s += ",\"hasBls\":true";
+            if (uSk.hasSkill("perk.rf_phalanx")) s += ",\"hasPhx\":true";
+            if (uSk.hasSkill("perk.rf_rattle")) s += ",\"hasRat\":true";
+            if (uSk.hasSkill("perk.rf_rebuke")) s += ",\"hasReb\":true";
+            if (uSk.hasSkill("perk.rf_vigilant")) s += ",\"hasVig\":true";
+            if (uSk.hasSkill("perk.rf_sweeping_strikes")) s += ",\"hasSwp\":true";
+            if (uSk.hasSkill("perk.rf_sanguinary")) s += ",\"hasSng\":true";
+            if (uSk.hasSkill("perk.rf_bloodlust")) s += ",\"hasBld\":true";
+            if (uSk.hasSkill("perk.pale_ud_unlife")) s += ",\"hasUnl\":true";
+            if (uSk.hasSkill("perk.pale_ud_plague")) s += ",\"hasPlg\":true";
+            if (uSk.hasSkill("perk.pale_ud_rot_stench")) s += ",\"hasRot\":true";
+            if (uSk.hasSkill("perk.pale_ud_soul_siphon")) s += ",\"hasSip\":true";
+            if (uSk.hasSkill("perk.bgp_necro_fly_swarm")) s += ",\"hasFly\":true";
+            if (uSk.hasSkill("perk.bgp_necro_grandmaster")) s += ",\"hasNGM\":true";
             if (uSk.hasSkill("perk.pathfinder")) s += ",\"hasPath\":true";
             if (uSk.hasSkill("perk.overwhelm")) s += ",\"hasOvw\":true";
             if (uSk.hasSkill("perk.nine_lives")) s += ",\"has9L\":true";
             if (uSk.hasSkill("perk.steel_brow")) s += ",\"hasSB\":true";
-            if (uSk.hasSkill("effects.net") || cp.IsRooted) s += ",\"isRoot\":true";
+            if (uSk.hasSkill("effects.net")) s += ",\"isNet\":true";
+            if (uSk.hasSkill("effects.web")) s += ",\"isWeb\":true";
+            if (uSk.hasSkill("effects.rooted") || (cp.IsRooted && !uSk.hasSkill("effects.net") && !uSk.hasSkill("effects.web"))) s += ",\"isRoot\":true";
             if (cp.IsStunned) s += ",\"isStun\":true";
             if (uSk.hasSkill("effects.shieldwall")) s += ",\"isSW\":true";
-            if (uSk.hasSkill("effects.bgp_graft_bone")) s += ",\"gBone\":true";
+            if (uSk.hasSkill("effects.bgp_graft_bone"))
+            {
+                s += ",\"gBone\":true";
+                try {
+                    local gbSk = uSk.getSkillByID("effects.bgp_graft_bone");
+                    if (gbSk != null && gbSk.m.Pool > 0)
+                        s += ",\"gBoneP\":" + gbSk.m.Pool.tointeger() + ",\"gBoneT\":" + gbSk.m.Thorns.tointeger();
+                } catch (eGb) {}
+            }
             if (uSk.hasSkill("effects.bgp_graft_tendon")) s += ",\"gTend\":true";
             if (uSk.hasSkill("effects.pale_living_bond")) s += ",\"livBond\":true";
             if (this.isCasterRole(u))
@@ -320,7 +408,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eW) {}
             }
             if (uSk.hasSkill("effects.dazed")) s += ",\"dazeT\":1";
-            if (uSk.hasSkill("effects.possessed_undead")) s += ",\"posT\":1";
+            if (uSk.hasSkill("effects.possessed_undead"))
+            {
+                s += ",\"posT\":1";
+                try {
+                    local pfx = uSk.getSkillByID("effects.possessed_undead");
+                    if (pfx != null && pfx.m.BGP_Will != null)
+                        s += ",\"posW\":" + pfx.m.BGP_Will.tointeger();
+                } catch (ePw) {}
+            }
             if (uSk.hasSkill("effects.bgp_necro_infusion")) s += ",\"infT\":1";
             if (uSk.hasSkill("effects.bgp_curse_of_ages")) s += ",\"curT\":1";
             if (uSk.hasSkill("effects.pale_prey")) s += ",\"preyT\":1";
@@ -489,7 +585,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         else if (myZoc >= 2 || (myZoc >= 1 && hpPct < 0.55)) highLev = true;
         else if (fatPct >= 0.55 && _actor.getActionPoints() >= _actor.getActionPointsMax() && sks.hasSkill("actives.recover")) highLev = true;
         else if (sks.hasSkill("actives.rotation") || sks.hasSkill("actives.rf_cover_ally")
-            || (myZoc >= 1 && (sks.hasSkill("actives.footwork") || sks.hasSkill("actives.rf_pocket_sand_skill"))))
+            || (myZoc >= 1 && (sks.hasSkill("actives.footwork") || sks.hasSkill("actives.rf_pocket_sand_skill") || sks.hasSkill("actives.throw_dirt"))))
         {
             if (myZoc >= 1) highLev = true;
             else
@@ -513,7 +609,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         {
             local hasCtrl = sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down")
                 || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm")
-                || sks.hasSkill("actives.knock_back");
+                || sks.hasSkill("actives.knock_back") || sks.hasSkill("actives.hook");
             if (!hasCtrl)
             {
                 try {
@@ -546,7 +642,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 foreach (foe in info.Enemies)
                 {
                     if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && myT.getDistanceTo(foe.getTile()) == 1
-                        && !foe.getCurrentProperties().IsStunned && !foe.getCurrentProperties().IsRooted
+                        && !foe.getCurrentProperties().IsStunned && !foe.getCurrentProperties().IsImmuneToDaze
                         && (F.isHeavyMeleeThreat(foe) || foe.getSkills().hasSkill("racial.champion")))
                     {
                         highLev = true;

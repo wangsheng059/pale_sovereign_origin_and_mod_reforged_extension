@@ -1,6 +1,6 @@
 //! Exact Battle Brothers + Reforged 0.9.3 + Pale Sovereign combat physics & Hard Constraints.
 
-use crate::hex::{adj_shieldwall_allies, surrounded_count, zoc_count_at};
+use crate::hex::{adj_phalanx_allies, adj_shieldwall_allies, surrounded_count, zoc_count_at};
 use crate::state::*;
 
 #[derive(Copy, Clone, Debug)]
@@ -11,12 +11,18 @@ pub struct AttackProfile {
     pub is_disarm: bool,
     pub is_decap: bool,
     pub is_knockback: bool,
+    pub is_repel: bool,
+    pub is_pummel: bool,
     pub is_hook: bool,
     pub is_aimed: bool,
     pub is_spider_bite: bool,
     pub is_hyena_bite: bool,
     pub is_knee_arrow: bool,
     pub is_shield_bash: bool,
+    pub is_soul_strike: bool,
+    pub is_corpse_shot: bool,
+    pub is_handgonne: bool,
+    pub is_free_counter: bool,
     pub ap_cost: i16,
     pub fat_cost: i16,
     pub min_r: i32,
@@ -32,6 +38,24 @@ pub struct AttackProfile {
 impl AttackProfile {
     pub fn primary_of(a: &FlatActor) -> Self {
         let is_r = a.is_ranged();
+        let mut ap_c = a.pri_ap as i16;
+        let mut fat_c = a.pri_fat as i16;
+        // Reforged `perk_mastery_spear`: 1st spear thrust costs 0 AP & half fatigue if moved <= (0 if 2H else 1)
+        if !is_r
+            && (a.perks & PERK_MAST_SPEAR) != 0
+            && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0
+            && a.spear_mastery_spent == 0
+            && a.tiles_moved <= if a.is_2h() { 0 } else { 1 }
+        {
+            ap_c = 0;
+            fat_c /= 2;
+        }
+        // Reforged `perk_rf_vigorous_assault`: melee/throwing attack discount per 2 tiles moved
+        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 && a.tiles_moved >= 2 {
+            let red = (a.tiles_moved / 2) as i16;
+            ap_c = (ap_c - red).max(1);
+            fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
+        }
         Self {
             is_ranged: is_r,
             is_aoe: false,
@@ -39,14 +63,20 @@ impl AttackProfile {
             is_disarm: false,
             is_decap: false,
             is_knockback: false,
+            is_repel: false,
+            is_pummel: false,
             is_hook: false,
             is_aimed: false,
             is_spider_bite: (a.skills & SK_SPIDER_BITE) != 0,
             is_hyena_bite: (a.skills & SK_HYENA_BITE) != 0,
             is_knee_arrow: false,
             is_shield_bash: false,
-            ap_cost: a.pri_ap as i16,
-            fat_cost: a.pri_fat as i16,
+            is_soul_strike: false,
+            is_corpse_shot: false,
+            is_handgonne: false,
+            is_free_counter: false,
+            ap_cost: ap_c,
+            fat_cost: fat_c,
             min_r: a.pri_min_r as i32,
             max_r: a.pri_max_r as i32,
             hit_bonus: a.pri_hit_b as i32,
@@ -57,6 +87,30 @@ impl AttackProfile {
             use_shield: a.pri_use_sh != 0,
         }
     }
+}
+
+/// Find an intervening actor adjacent to `tgt_uid` strictly closer to `atk_uid` (ranged cover blocker).
+#[inline]
+pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize) -> Option<usize> {
+    let at = b.actors[atk_uid].tile;
+    let tt = b.actors[tgt_uid].tile;
+    if at < 0 || tt < 0 {
+        return None;
+    }
+    let d = b.map.tile_dist(at, tt);
+    if d < 2 {
+        return None;
+    }
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tt as usize][dir];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && b.map.tile_dist(at, nb) < d {
+            let bu = b.occ_actor[nb as usize] as usize;
+            if bu != atk_uid && b.actors[bu].alive() {
+                return Some(bu);
+            }
+        }
+    }
+    None
 }
 
 /// Exact Reforged 0.9.3 `actives.recover` Hard Constraint:
@@ -119,6 +173,9 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (atk.perks & PERK_TARGET_PRACTICE) != 0 && (atk.flags & FL_IS_BOW) != 0 && atk.pri_is_wep != 0 {
             rsk_add += 10.0;
         }
+        if (atk.perks & PERK_STEADY_BRACE) != 0 && (atk.flags2 & FL2_HAS_FIREARM) != 0 && atk.tiles_moved == 0 {
+            rsk_add += 10.0;
+        }
         if atk.fa_stacks > 0 {
             rsk_add += (atk.fa_stacks as f32) * 10.0;
         }
@@ -163,15 +220,46 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (tgt.prey_turns > 0 || (tgt.effects & EFF_PALE_PREY) != 0) && (atk.is_undead() || atk.is_chief()) {
             msk_add += 10.0;
         }
-        // Possess Undead MSk boost (`+10 + will/8`)
+        // Reforged `perk.rf_exploit_opening`: +10 MSk vs target that missed this actor
+        if (atk.perks2 & PERK2_EXPLOIT_OPENING) != 0 && (atk.exploit_mask & (1u64 << (tgt_uid.min(63)))) != 0 {
+            msk_add += 10.0;
+        }
+        // Exact BGP Possess Undead MSk boost (`+floor(caster_will / 5)`); vanilla enemy fallback `+15`
         if atk.possessed_turns > 0 || (atk.effects & EFF_POSSESSED) != 0 {
-            msk_add += (10 + (atk.will.max(0) / 8)) as f32;
+            if atk.possess_will > 0 {
+                msk_add += (atk.possess_will / 5) as f32;
+            } else {
+                msk_add += 15.0;
+            }
         }
         if atk.fa_stacks > 0 {
             msk_add += (atk.fa_stacks as f32) * 10.0;
         }
-        // Reforged `rf_reach` triangle sum `5, 4, 3, 2, 1`
-        if atk.aff_reach != 0 && tgt.aff_reach != 0 && d <= 2 && !((atk.effects & EFF_GHOST_RACIAL) != 0 && atk.reach <= 0) {
+        let atk_eff_reach = atk.effective_reach(adj_phalanx_allies(b, atk_uid));
+        let tgt_eff_reach = tgt.effective_reach(adj_phalanx_allies(b, tgt_uid));
+        // Reforged `special.rf_polearm_adjacency`: -10 MSk per adjacent lower-reach enemy for 2-tile melee weapon skills
+        if prof.max_r >= 2 && atk.pri_is_wep != 0 {
+            let a_lvl = b.map.levels[atk.tile as usize];
+            let mut lower_adj = 0i32;
+            for dir_pa in 0..6 {
+                let nb_pa = b.map.neighbors[atk.tile as usize][dir_pa];
+                if nb_pa >= 0 && b.occ_actor[nb_pa as usize] >= 0 && (b.map.levels[nb_pa as usize] - a_lvl).abs() <= 1 {
+                    let eu_pa = b.occ_actor[nb_pa as usize] as usize;
+                    let ea_pa = &b.actors[eu_pa];
+                    if ea_pa.alive() && ea_pa.side != atk.side && ea_pa.has_zoc() {
+                        let er = ea_pa.effective_reach(adj_phalanx_allies(b, eu_pa));
+                        if er < atk_eff_reach {
+                            lower_adj += 1;
+                        }
+                    }
+                }
+            }
+            if lower_adj > 0 {
+                msk_add -= (lower_adj * 10) as f32;
+            }
+        }
+        // Exact Reforged `rf_reach` triangle sum `5, 4, 3, 2, 1` using dynamic `effective_reach` (halved on root!) & `hit_enemies_mask`
+        if atk.aff_reach != 0 && tgt.aff_reach != 0 && d <= 2 && !((atk.effects & EFF_GHOST_RACIAL) != 0 && atk_eff_reach <= 0) {
             let mut reach_los = true;
             if d == 2 {
                 for dir in 0..6 {
@@ -183,7 +271,11 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 }
             }
             if reach_los {
-                let mut diff = (atk.reach as i32) - (tgt.reach as i32);
+                let mut diff = atk_eff_reach - tgt_eff_reach;
+                // Reforged `rf_reach.nut:113`: hitting target suppresses defender's Reach Advantage on follow-up attacks
+                if diff < 0 && (atk.hit_enemies_mask & (1u64 << (tgt_uid.min(63)))) != 0 {
+                    diff = 0;
+                }
                 if diff > 0 {
                     diff = (diff - tgt.def_ri as i32).max(0);
                 } else if diff < 0 {
@@ -220,6 +312,19 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let mut def_val = tgt.effective_mdef(adj_sw) as f32;
         if tgt.curse_turns > 0 || (tgt.effects & EFF_CURSED) != 0 {
             def_val -= 10.0;
+        }
+        // Local `perk.bgp_necro_fly_swarm`: adjacent hostiles holding Fly Swarm reduce living defender MDef by 3 each
+        if !tgt.is_undead() && tgt.tile >= 0 {
+            for dir_fs in 0..6 {
+                let nb_fs = b.map.neighbors[tgt.tile as usize][dir_fs];
+                if nb_fs >= 0 && b.occ_actor[nb_fs as usize] >= 0 {
+                    let ou_fs = b.occ_actor[nb_fs as usize] as usize;
+                    let oa_fs = &b.actors[ou_fs];
+                    if oa_fs.alive() && oa_fs.side != tgt.side && (oa_fs.perks & PERK_NECRO_FLY_SWARM) != 0 {
+                        def_val -= 3.0;
+                    }
+                }
+            }
         }
         if (tgt.effects & EFF_GHOST_RACIAL) != 0 && d > 1 {
             def_val += ((d - 1) * 10) as f32;
@@ -272,7 +377,7 @@ pub fn calc_hit_damage_received(
     let mut ob_dir = 1.0f32;
 
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
-        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.38);
+        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
     }
     if (tgt.perks & PERK_NIMBLE) != 0 {
         ob_reg *= tgt.nimble_hp;
@@ -295,6 +400,14 @@ pub fn calc_hit_damage_received(
     }
     if (tgt.effects & EFF_UNYIELDING) != 0 && tgt.hp_pct() < 0.5 {
         ob_tot *= 0.85;
+    }
+    if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
+        if tgt.possess_will > 0 {
+            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
+            ob_tot *= 1.0 - red;
+        } else {
+            ob_tot *= 0.75;
+        }
     }
     if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 {
         let mos_b = ((cur_arm * 0.1).floor() as i32).min(100);
@@ -358,7 +471,7 @@ fn calc_expected_damage_part_f32(
     let mut ob_dir = 1.0f32;
 
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
-        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.38);
+        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
     }
     if (tgt.perks & PERK_NIMBLE) != 0 {
         ob_reg *= tgt.nimble_hp;
@@ -381,6 +494,14 @@ fn calc_expected_damage_part_f32(
     }
     if (tgt.effects & EFF_UNYIELDING) != 0 && tgt.hp_pct() < 0.5 {
         ob_tot *= 0.85;
+    }
+    if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
+        if tgt.possess_will > 0 {
+            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
+            ob_tot *= 1.0 - red;
+        } else {
+            ob_tot *= 0.75;
+        }
     }
     if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 {
         let mos_b = ((cur_arm * 0.1).floor() as i32).min(100);
@@ -437,10 +558,13 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     }
     if !prof.is_ranged && (atk.possessed_turns > 0 || (atk.effects & EFF_POSSESSED) != 0) { mult *= 1.25; }
     if !prof.is_ranged && (atk.curse_turns > 0 || (atk.effects & EFF_CURSED) != 0) { mult *= 0.80; }
+    if !prof.is_ranged && (atk.perks2 & PERK2_EXPLOIT_OPENING) != 0 && (atk.exploit_mask & (1u64 << (tgt_uid.min(63)))) != 0 { mult *= 1.20; }
+    if (atk.effects & EFF_PALE_BOUND_SOUL) != 0 && tgt.is_chief() { mult *= 0.80; }
+    if (atk.undead_poison_turns > 0 || (atk.effects & EFF_UNDEAD_POISON) != 0) && !atk.is_undead() { mult *= 0.85; }
     if atk.kf_turns > 0 { mult *= 1.25; }
     if (atk.perks & PERK_DECISIVE) != 0 && atk.decisive_stacks >= 3 { mult *= 1.15; }
     if (atk.effects & EFF_DISTRACTED) != 0 || atk.distracted_turns > 0 { mult *= 0.65; }
-    if (atk.perks & PERK_COUP_DE_GRACE) != 0 && (tgt.is_stunned() || tgt.is_rooted()) { mult *= 1.20; }
+    if (atk.perks & PERK_COUP_DE_GRACE) != 0 && (tgt.injury_count > 0 || tgt.is_stunned() || tgt.is_rooted()) { mult *= 1.20; }
     let d = b.map.tile_dist(atk.tile, tgt.tile);
     if prof.is_ranged && (atk.flags & FL_IS_THROW) != 0 && (atk.perks & PERK_MAST_THROWING) != 0 {
         if d <= 2 { mult *= 1.30; } else if d == 3 { mult *= 1.20; }
@@ -456,40 +580,117 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     if prof.is_ranged && (atk.perks & PERK_STEADY_BRACE) != 0 && (atk.flags & FL_IS_XBOW) != 0 && atk.tiles_moved == 0 {
         eff_dir_add += 0.10;
     }
-    let dir_m = (prof.dir_mult + eff_dir_add).clamp(0.0, 1.0);
-    let raw_reg = avg_base * mult * atk.dmg_reg_mult;
-    let raw_arm = avg_base * mult * prof.arm_mult;
+    // Exact Reforged `perk_bullseye`: unobstructed ranged shot gains +0.10 (Bow) or +0.20 (other ranged) direct damage
+    if prof.is_ranged && (atk.perks & PERK_BULLSEYE) != 0 {
+        let used_ta = (atk.effects & EFF_TAKE_AIM) != 0 && (atk.flags & FL_IS_XBOW) != 0;
+        if used_ta || find_ranged_cover_blocker(b, atk_uid, tgt_uid).is_none() {
+            eff_dir_add += if (atk.flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
+        }
+    }
+    // Exact Reforged `special.rf_direct_damage_limiter`: cap at 0.95 with excess converted to chance for 1.0
+    let raw_dir = (prof.dir_mult + eff_dir_add).max(0.0);
+    let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
+        let p_full = (raw_dir - 0.95).min(0.95);
+        0.95 * (1.0 - p_full) + 1.0 * p_full
+    } else {
+        raw_dir.min(1.0)
+    };
+    let mut raw_reg = avg_base * mult * atk.dmg_reg_mult;
+    let mut raw_arm = avg_base * mult * prof.arm_mult;
+    if tgt.bone_arm_pool > 0 && raw_reg > 0.0 {
+        let absorb = (tgt.bone_arm_pool as f32).min(raw_reg);
+        let frac_rem = ((raw_reg - absorb) / raw_reg).max(0.0);
+        raw_reg -= absorb;
+        raw_arm *= frac_rem;
+    }
     let (bh, ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m);
     let (hh, ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m);
-    let p_head = if prof.is_knee_arrow { 0.0 } else { (atk.head_chance.clamp(0, 95) as f32) * 0.01 };
+    let p_head = if prof.is_knee_arrow {
+        0.0
+    } else if atk.head_hunter_ready != 0 {
+        1.0
+    } else {
+        (atk.head_chance.clamp(0, 95) as f32) * 0.01
+    };
     (
         bh * (1.0 - p_head) + hh * p_head,
         ba * (1.0 - p_head) + ha * p_head,
     )
 }
 
-/// Morale check on `uid` (`delta = -1` drop, `mod_val` difficulty modifier).
-pub fn check_morale(b: &mut FlatBattleState, uid: usize, mod_val: i32) {
-    let a = &b.actors[uid];
-    if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE || a.morale <= MORALE_FLEEING {
+/// Full directional morale check on `uid` (`change = -1` drop, `+1` boost; accounts for adjacent allies/foes,
+/// `perk.rf_menacing`, `perk.bgp_necro_fly_swarm`, `effects.rf_hold_steady`, and `effects.pale_bound_soul`).
+pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val: i32) {
+    let a = b.actors[uid];
+    if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE {
         return;
     }
-    let brav = (a.effective_bravery().round() as i32 + mod_val).clamp(5, 95);
-    let roll = b.rng.randint(1, 100);
-    if roll > brav {
-        b.actors[uid].morale = (b.actors[uid].morale - 1).max(MORALE_FLEEING);
+    if change < 0 {
+        if a.morale <= MORALE_FLEEING || a.hold_steady_turns > 0 || (a.effects & EFF_HOLD_STEADY) != 0 {
+            return;
+        }
+        let mut adj_allies = 0i32;
+        let mut adj_foes = 0i32;
+        let mut adj_menacing = 0i32;
+        let mut adj_fly = 0i32;
+        if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
+            for d in 0..6 {
+                let nb = b.map.neighbors[a.tile as usize][d];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                    let ou = b.occ_actor[nb as usize] as usize;
+                    let oa = &b.actors[ou];
+                    if !oa.alive() || oa.non_combatant() { continue; }
+                    if oa.side == a.side {
+                        if oa.morale != MORALE_FLEEING { adj_allies += 1; }
+                    } else if oa.morale != MORALE_FLEEING {
+                        adj_foes += 1;
+                        if (oa.perks & PERK_MENACING) != 0 { adj_menacing += 1; }
+                        if (oa.perks & PERK_NECRO_FLY_SWARM) != 0 { adj_fly += 1; }
+                    }
+                }
+            }
+        }
+        let brav = (a.effective_bravery().round() as i32 + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 - adj_fly * 3 + mod_val).clamp(5, 95);
+        if b.rng.randint(1, 100) > brav {
+            let floor_m = if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { MORALE_BREAKING } else { MORALE_FLEEING };
+            b.actors[uid].morale = (b.actors[uid].morale - 1).max(floor_m);
+        }
+    } else if change > 0 {
+        if a.morale >= MORALE_CONFIDENT {
+            return;
+        }
+        let brav = (a.effective_bravery().round() as i32 + mod_val).clamp(15, 95);
+        if b.rng.randint(1, 100) <= brav {
+            b.actors[uid].morale = (b.actors[uid].morale + 1).min(MORALE_CONFIDENT);
+        }
     }
 }
 
-/// Handle actor death, corpse drop (suppressed by `Decapitate`), Berserk +4 AP, Killing Frenzy, and morale cascade.
-pub fn on_actor_killed(b: &mut FlatBattleState, killer_uid: Option<usize>, victim_uid: usize, decapitated: bool) {
+/// Negative morale check convenience wrapper.
+#[inline]
+pub fn check_morale(b: &mut FlatBattleState, uid: usize, mod_val: i32) {
+    check_morale_dir(b, uid, -1, mod_val);
+}
+
+/// Handle actor death, corpse drop, Berserk/KF/BattleFlow/SoulSiphon/Sanguinary/Bloodlust,
+/// undead self-resurrection scheduling, and morale cascade.
+pub fn on_actor_killed_ext(
+    b: &mut FlatBattleState,
+    killer_uid: Option<usize>,
+    victim_uid: usize,
+    decapitated: bool,
+    is_cleaver_melee: bool,
+) {
     let v_tile = b.actors[victim_uid].tile;
     let v_side = b.actors[victim_uid].side;
-    let v_skel = (b.actors[victim_uid].flags & FL_SKELETON) != 0;
+    let v_flags = b.actors[victim_uid].flags;
+    let v_flags2 = b.actors[victim_uid].flags2;
+    let v_skel = (v_flags & FL_SKELETON) != 0;
     let v_ghost = (b.actors[victim_uid].effects & EFF_GHOST_RACIAL) != 0;
     let v_sum = b.actors[victim_uid].is_summon();
     let v_hp_max = b.actors[victim_uid].hp_max;
     let v_arm = b.actors[victim_uid].body_arm.max(0);
+    let v_valid_attr = b.actors[victim_uid].effective_tgt_attr() >= 0.5;
 
     b.actors[victim_uid].flags &= !FL_ALIVE;
     b.actors[victim_uid].hp = 0;
@@ -508,34 +709,80 @@ pub fn on_actor_killed(b: &mut FlatBattleState, killer_uid: Option<usize>, victi
         b.e_kills += 1;
     }
 
-    if let Some(ku) = killer_uid {
-        let k = &mut b.actors[ku];
-        if k.alive() {
-            if (k.perks & PERK_BERSERK) != 0 && k.berserk_spent == 0 {
-                k.berserk_spent = 1;
-                k.ap = (k.ap + 4).min(k.dynamic_ap_max());
-            }
-            if (k.perks & PERK_KILLING_FRENZY) != 0 {
-                k.kf_turns = 2;
-            }
-            if !k.is_undead() && k.morale < MORALE_CONFIDENT {
-                if b.rng.randint(1, 100) <= (k.effective_bravery().round() as i32).clamp(15, 95) {
-                    k.morale = (k.morale + 1).min(MORALE_CONFIDENT);
-                }
-            }
+    // Undead Self-Resurrection scheduling (Wiedergaenger 66%, Zombie Knight 60%, RF Zombie Hero 90% even decapitated!)
+    if (v_flags & FL_IS_ZOMBIE) != 0 && (v_flags2 & FL2_HAS_SELF_RES) == 0 && !v_sum && v_tile >= 0 {
+        let is_hero = (v_flags2 & FL2_ZOMBIE_HERO) != 0;
+        let is_knight = (v_flags2 & FL2_ZOMBIE_KNIGHT) != 0;
+        let res_chance = if is_hero {
+            90
+        } else if decapitated {
+            0
+        } else if is_knight {
+            60
+        } else {
+            66
+        };
+        if res_chance > 0 && (b.n_self_res as usize) < 16 && b.rng.randint(1, 100) <= res_chance {
+            let due = b.round + (b.rng.randint(1, 2) as u16);
+            let idx = b.n_self_res as usize;
+            b.self_res[idx] = (due, v_tile, victim_uid as i16, if decapitated { 1 } else { 0 });
+            b.n_self_res += 1;
         }
     }
 
-    // Ally-death morale ripple within 4 tiles
+    if let Some(ku) = killer_uid {
+        if b.actors[ku].alive() {
+            if (b.actors[ku].perks & PERK_BERSERK) != 0 && b.actors[ku].berserk_spent == 0 {
+                b.actors[ku].berserk_spent = 1;
+                let max_ap = b.actors[ku].dynamic_ap_max();
+                b.actors[ku].ap = (b.actors[ku].ap + 4).min(max_ap);
+            }
+            if (b.actors[ku].perks & PERK_KILLING_FRENZY) != 0 {
+                b.actors[ku].kf_turns = 2;
+            }
+            if (b.actors[ku].perks & PERK_BATTLE_FLOW) != 0 && b.actors[ku].battle_flow_spent == 0 && b.actors[ku].uses_fatigue() {
+                b.actors[ku].battle_flow_spent = 1;
+                let rec = ((b.actors[ku].base_stamina as f32) * 0.10).round() as i16;
+                b.actors[ku].fat = (b.actors[ku].fat - rec).max(0);
+            }
+            if (b.actors[ku].perks & PERK_PALE_SOUL_SIPHON) != 0 {
+                b.actors[ku].hp = (b.actors[ku].hp + 20).min(b.actors[ku].hp_max);
+                if b.actors[ku].uses_fatigue() {
+                    b.actors[ku].fat = (b.actors[ku].fat - 20).max(0);
+                }
+            }
+            // Reforged `perk.rf_sanguinary` (+3 AP on cleaver fatality, max 2/turn) & `perk.rf_bloodlust` (+2 stacks)
+            if is_cleaver_melee && v_valid_attr {
+                if (b.actors[ku].perks2 & PERK2_SANGUINARY) != 0 && b.actors[ku].sanguinary_uses > 0 {
+                    b.actors[ku].sanguinary_uses -= 1;
+                    let max_ap = b.actors[ku].dynamic_ap_max();
+                    b.actors[ku].ap = (b.actors[ku].ap + 3).min(max_ap);
+                }
+                if (b.actors[ku].perks2 & PERK2_BLOODLUST) != 0 {
+                    b.actors[ku].bloodlust_stacks = (b.actors[ku].bloodlust_stacks + 2).min(6);
+                }
+            }
+            check_morale_dir(b, ku, 1, 0);
+        }
+    }
+
+    // Ally-death morale ripple within 4 tiles + enemy-kill rally ripple for adjacent allies of killer
     if v_tile >= 0 && !v_sum {
         for i in 0..b.n_actors {
-            if b.actors[i].alive() && b.actors[i].side == v_side && !b.actors[i].is_undead() {
-                if b.map.tile_dist(b.actors[i].tile, v_tile) <= 4 {
-                    check_morale(b, i, -15);
-                }
+            if !b.actors[i].alive() || b.actors[i].is_undead() { continue; }
+            let d = b.map.tile_dist(b.actors[i].tile, v_tile);
+            if b.actors[i].side == v_side && d <= 4 {
+                check_morale_dir(b, i, -1, -15 + (d - 1).max(0) * 3);
+            } else if b.actors[i].side != v_side && d <= 2 && Some(i) != killer_uid {
+                check_morale_dir(b, i, 1, -10);
             }
         }
     }
+}
+
+#[inline]
+pub fn on_actor_killed(b: &mut FlatBattleState, killer_uid: Option<usize>, victim_uid: usize, decapitated: bool) {
+    on_actor_killed_ext(b, killer_uid, victim_uid, decapitated, false);
 }
 
 /// Resolve one combat attack roll & damage application (consumes AP/Fatigue/Ammo).
@@ -568,31 +815,16 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
 
     // Ranged cover diversion check (75% blocked by intervening unit; Bullseye 50%; `rf_take_aim` zeroes cover!)
     let mut actual_tgt = tgt_uid;
+    let mut ranged_unobstructed = true;
     if prof.is_ranged {
         let used_ta = (b.actors[atk_uid].effects & EFF_TAKE_AIM) != 0 && (b.actors[atk_uid].flags & FL_IS_XBOW) != 0;
         b.actors[atk_uid].effects &= !EFF_TAKE_AIM;
         if !used_ta {
-            let at = b.actors[atk_uid].tile;
-            let tt = b.actors[tgt_uid].tile;
-            let d = b.map.tile_dist(at, tt);
-            if d >= 2 {
-                // Check if any actor stands adjacent to target closer to attacker
-                let mut blocker: Option<usize> = None;
-                for dir in 0..6 {
-                    let nb = b.map.neighbors[tt as usize][dir];
-                    if nb >= 0 && b.occ_actor[nb as usize] >= 0 && b.map.tile_dist(at, nb) < d {
-                        let bu = b.occ_actor[nb as usize] as usize;
-                        if bu != atk_uid && b.actors[bu].alive() {
-                            blocker = Some(bu);
-                            break;
-                        }
-                    }
-                }
-                if let Some(bu) = blocker {
-                    let div_pct = if (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 { 50 } else { 75 };
-                    if b.rng.randint(1, 100) <= div_pct {
-                        actual_tgt = bu;
-                    }
+            if let Some(bu) = find_ranged_cover_blocker(b, atk_uid, tgt_uid) {
+                ranged_unobstructed = false;
+                let div_pct = if (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 { 50 } else { 75 };
+                if b.rng.randint(1, 100) <= div_pct {
+                    actual_tgt = bu;
                 }
             }
         }
@@ -603,29 +835,136 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         b.actors[actual_tgt].overwhelm_stacks = (b.actors[actual_tgt].overwhelm_stacks + 1).min(5);
     }
 
+    // Local `bgp_graft_bone_effect`: Bone Thorns reflects piercing HP damage on ANY hostile melee attack (hit OR miss!)
+    if !prof.is_ranged
+        && b.actors[actual_tgt].bone_arm_pool > 0
+        && b.actors[actual_tgt].bone_thorns > 0
+        && b.actors[atk_uid].side != b.actors[actual_tgt].side
+    {
+        let thorns = b.actors[actual_tgt].bone_thorns;
+        b.actors[atk_uid].hp -= thorns;
+        if b.actors[actual_tgt].side == 0 { b.p_dmg += thorns as i32; } else { b.e_dmg += thorns as i32; }
+        if b.actors[atk_uid].hp <= 0 {
+            if (b.actors[atk_uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[atk_uid].unlife_used == 0 {
+                b.actors[atk_uid].unlife_used = 1;
+                b.actors[atk_uid].hp = ((b.actors[atk_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+                b.actors[atk_uid].bleed_stacks = 0;
+                b.actors[atk_uid].poison_turns = 0;
+            } else if (b.actors[atk_uid].perks & PERK_NINE_LIVES) != 0 && b.actors[atk_uid].nine_lives_used == 0 {
+                b.actors[atk_uid].nine_lives_used = 1;
+                b.actors[atk_uid].hp = b.rng.randint(11, 15) as i16;
+                b.actors[atk_uid].bleed_stacks = 0;
+                b.actors[atk_uid].poison_turns = 0;
+            }
+            if b.actors[atk_uid].hp <= 0 {
+                on_actor_killed(b, Some(actual_tgt), atk_uid, false);
+                return true;
+            }
+        }
+    }
+
     let hc = calc_hitchance(b, atk_uid, actual_tgt, prof);
     let roll = b.rng.randint(1, 100);
     if roll > hc {
         if (b.actors[atk_uid].perks & PERK_FAST_ADAPTION) != 0 {
             b.actors[atk_uid].fa_stacks = (b.actors[atk_uid].fa_stacks + 1).min(5);
         }
+        if (b.actors[atk_uid].perks & PERK_TEMPO) != 0 {
+            b.actors[atk_uid].tempo_stacks = (b.actors[atk_uid].tempo_stacks + 1).min(6);
+        }
+        if !prof.is_ranged {
+            b.actors[atk_uid].hit_enemies_mask &= !(1u64 << (actual_tgt.min(63)));
+            if (b.actors[atk_uid].flags2 & FL2_HAS_SPEAR_WEP) != 0 {
+                b.actors[atk_uid].spear_mastery_spent = 1;
+            }
+            if (b.actors[actual_tgt].perks2 & PERK2_EXPLOIT_OPENING) != 0 {
+                b.actors[actual_tgt].exploit_mask |= 1u64 << (atk_uid.min(63));
+            }
+        }
+        if (b.actors[actual_tgt].perks & PERK_SURVIVAL_INSTINCT) != 0 {
+            b.actors[actual_tgt].si_miss_stacks = (b.actors[actual_tgt].si_miss_stacks + 1).min(5);
+        }
+        // Pale Corpse Shot leaves a usable 100% Pale Shot corpse even on miss!
+        if prof.is_corpse_shot {
+            let tt = b.actors[actual_tgt].tile;
+            if tt >= 0 && (tt as usize) < b.map.n_tiles && b.corpse_tile[tt as usize] == 0 {
+                b.corpse_tile[tt as usize] = 1 | 4;
+                b.corpse_max_hp[tt as usize] = 90;
+                b.corpse_armor[tt as usize] = 0;
+            }
+        }
+        // Reforged `perk.rf_rebuke`: adjacent melee miss triggers free counterattack (40% w/ shield, 25% without)
+        if !prof.is_ranged
+            && !prof.is_free_counter
+            && (b.actors[actual_tgt].perks2 & PERK2_REBUKE) != 0
+            && b.actors[actual_tgt].has_zoc()
+            && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1
+        {
+            let reb_ch = if b.actors[actual_tgt].has_shield() { 40 } else { 25 };
+            if b.rng.randint(1, 100) <= reb_ch {
+                let mut p_reb = AttackProfile::primary_of(&b.actors[actual_tgt]);
+                p_reb.ap_cost = 0;
+                p_reb.fat_cost = 0;
+                p_reb.is_free_counter = true;
+                execute_attack(b, actual_tgt, atk_uid, &p_reb);
+            }
+        }
         return true;
     }
 
     // Hit!
     b.actors[atk_uid].fa_stacks = 0;
+    if (b.actors[atk_uid].perks & PERK_TEMPO) != 0 {
+        b.actors[atk_uid].tempo_stacks = (b.actors[atk_uid].tempo_stacks + 1).min(6);
+    }
+    if (b.actors[actual_tgt].perks & PERK_SURVIVAL_INSTINCT) != 0 {
+        b.actors[actual_tgt].si_hit_stacks = (b.actors[actual_tgt].si_hit_stacks + 1).min(2);
+    }
     if (b.actors[atk_uid].perks & PERK_REACH_ADV) != 0 && b.actors[atk_uid].is_2h() {
         b.actors[atk_uid].reach_adv_stacks = (b.actors[atk_uid].reach_adv_stacks + 1).min(5);
     }
+    if !prof.is_ranged {
+        b.actors[atk_uid].hit_enemies_mask |= 1u64 << (actual_tgt.min(63));
+        b.actors[atk_uid].exploit_mask &= !(1u64 << (actual_tgt.min(63)));
+        if (b.actors[atk_uid].flags2 & FL2_HAS_SPEAR_WEP) != 0 {
+            b.actors[atk_uid].spear_mastery_spent = 1;
+        }
+        if (b.actors[atk_uid].flags2 & FL2_HAS_SWORD_WEP) != 0 {
+            b.actors[atk_uid].passing_step_ready = 1;
+        }
+        if prof.is_aoe && (b.actors[atk_uid].perks & PERK_SWEEPING_STRIKES) != 0 {
+            b.actors[atk_uid].effects |= EFF_SWEEPING_ACTIVE;
+        }
+        if (b.actors[atk_uid].flags2 & FL2_HAS_FLAIL_WEP) != 0 && (b.actors[atk_uid].perks2 & PERK2_WHIRLING_DEATH) != 0 {
+            b.actors[atk_uid].whirling_death_stacks = (b.actors[atk_uid].whirling_death_stacks + 1).min(4);
+        }
+        // Reforged `perk.rf_bolster`: unengaged reach>=6 melee hit triggers positive morale check on adjacent allies
+        if (b.actors[atk_uid].perks2 & PERK2_BOLSTER) != 0
+            && zoc_count_at(b, b.actors[atk_uid].tile, b.actors[atk_uid].side) == 0
+            && b.actors[atk_uid].effective_reach(adj_phalanx_allies(b, atk_uid)) >= 6
+        {
+            let at = b.actors[atk_uid].tile as usize;
+            let asd = b.actors[atk_uid].side;
+            for d_bol in 0..6 {
+                let nb = b.map.neighbors[at][d_bol];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                    let au = b.occ_actor[nb as usize] as usize;
+                    if b.actors[au].alive() && b.actors[au].side == asd {
+                        check_morale_dir(b, au, 1, 0);
+                    }
+                }
+            }
+        }
+    }
 
-    // Disarm / Knockback / Hook special resolution
+    // Disarm / Knockback / Repel / Shield Bash / Hook special resolution
     if prof.is_disarm {
         if (b.actors[actual_tgt].flags & FL_IMM_DISARM) == 0 {
             b.actors[actual_tgt].disarm_turns = b.actors[actual_tgt].disarm_turns.max(1);
         }
         return true;
     }
-    if prof.is_knockback {
+    if prof.is_knockback || prof.is_repel {
         if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
@@ -650,11 +989,17 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
             }
         }
+        if prof.is_repel {
+            b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
+            b.actors[actual_tgt].effects |= EFF_STAGGERED;
+        }
         return true;
     }
     if prof.is_shield_bash {
-        b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
-        b.actors[actual_tgt].effects |= EFF_DAZED;
+        if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
+            b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
+            b.actors[actual_tgt].effects |= EFF_DAZED;
+        }
         return true;
     }
     if prof.is_hook {
@@ -676,9 +1021,21 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                 b.occ_actor[pull_t as usize] = actual_tgt as i16;
                 b.actors[actual_tgt].tile = pull_t;
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
+                b.actors[actual_tgt].effects |= EFF_STAGGERED;
             }
         }
         return true;
+    }
+
+    // Pale Corpse Shot leaves a usable 100% Pale Shot corpse at target tile!
+    if prof.is_corpse_shot {
+        let tt = b.actors[actual_tgt].tile;
+        if tt >= 0 && (tt as usize) < b.map.n_tiles && b.corpse_tile[tt as usize] == 0 {
+            b.corpse_tile[tt as usize] = 1 | 4;
+            b.corpse_max_hp[tt as usize] = 90;
+            b.corpse_armor[tt as usize] = 0;
+        }
     }
 
     // Standard damage roll (1:1 synced with `expected_damage_against`)
@@ -708,11 +1065,25 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if !prof.is_ranged && (b.actors[atk_uid].curse_turns > 0 || (b.actors[atk_uid].effects & EFF_CURSED) != 0) {
         mult *= 0.80;
     }
+    if !prof.is_ranged
+        && (b.actors[atk_uid].perks2 & PERK2_EXPLOIT_OPENING) != 0
+        && (b.actors[atk_uid].exploit_mask & (1u64 << (actual_tgt.min(63)))) != 0
+    {
+        mult *= 1.20;
+    }
+    if (b.actors[atk_uid].effects & EFF_PALE_BOUND_SOUL) != 0 && b.actors[actual_tgt].is_chief() {
+        mult *= 0.80;
+    }
+    if (b.actors[atk_uid].undead_poison_turns > 0 || (b.actors[atk_uid].effects & EFF_UNDEAD_POISON) != 0) && !b.actors[atk_uid].is_undead() {
+        mult *= 0.85;
+    }
     if b.actors[atk_uid].kf_turns > 0 { mult *= 1.25; }
     if (b.actors[atk_uid].perks & PERK_DECISIVE) != 0 && b.actors[atk_uid].decisive_stacks >= 3 { mult *= 1.15; }
     if (b.actors[atk_uid].effects & EFF_DISTRACTED) != 0 || b.actors[atk_uid].distracted_turns > 0 { mult *= 0.65; }
     if (b.actors[atk_uid].effects & EFF_DAZED) != 0 || b.actors[atk_uid].daze_turns > 0 { mult *= 0.75; }
-    if (b.actors[atk_uid].perks & PERK_COUP_DE_GRACE) != 0 && (b.actors[actual_tgt].is_stunned() || b.actors[actual_tgt].is_rooted()) {
+    if (b.actors[atk_uid].perks & PERK_COUP_DE_GRACE) != 0
+        && (b.actors[actual_tgt].injury_count > 0 || b.actors[actual_tgt].is_stunned() || b.actors[actual_tgt].is_rooted())
+    {
         mult *= 1.20;
     }
     let atk_dist = b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile);
@@ -739,10 +1110,51 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     {
         eff_dir_add += 0.10;
     }
-    let dir_m = (prof.dir_mult + eff_dir_add).clamp(0.0, 1.0);
-    let is_head = !prof.is_knee_arrow && b.rng.randint(1, 100) <= b.actors[atk_uid].head_chance as i32;
-    let raw_reg = base_roll * mult * b.actors[atk_uid].dmg_reg_mult;
-    let raw_arm = base_roll * mult * prof.arm_mult;
+    // Exact Reforged `perk_bullseye` unobstructed direct damage bonus
+    if prof.is_ranged && (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 && ranged_unobstructed {
+        eff_dir_add += if (b.actors[atk_uid].flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
+    }
+    // Exact Reforged `special.rf_direct_damage_limiter`
+    let raw_dir = (prof.dir_mult + eff_dir_add).max(0.0);
+    let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
+        let p_full = ((raw_dir - 0.95).min(0.95) * 100.0).round() as i32;
+        if b.rng.randint(1, 100) <= p_full { 1.0 } else { 0.95 }
+    } else {
+        raw_dir.min(1.0)
+    };
+    let is_head = if prof.is_knee_arrow {
+        false
+    } else if b.actors[atk_uid].head_hunter_ready != 0 {
+        b.actors[atk_uid].head_hunter_ready = 0;
+        true
+    } else {
+        let mut eff_hc = b.actors[atk_uid].head_chance as i32;
+        if !prof.is_ranged
+            && (b.actors[atk_uid].perks2 & PERK2_WHIRLING_DEATH) != 0
+            && b.actors[atk_uid].is_2h()
+            && (b.actors[atk_uid].flags2 & FL2_HAS_FLAIL_WEP) != 0
+        {
+            let ar = b.actors[atk_uid].effective_reach(adj_phalanx_allies(b, atk_uid));
+            let tr = b.actors[actual_tgt].effective_reach(adj_phalanx_allies(b, actual_tgt));
+            eff_hc += (ar - tr).max(0) * 10;
+        }
+        let h = b.rng.randint(1, 100) <= eff_hc.clamp(0, 100);
+        if !h && (b.actors[atk_uid].perks & PERK_HEAD_HUNTER) != 0 {
+            b.actors[atk_uid].head_hunter_ready = 1;
+        }
+        h
+    };
+    let mut raw_reg = base_roll * mult * b.actors[atk_uid].dmg_reg_mult;
+    let mut raw_arm = base_roll * mult * prof.arm_mult;
+    // Local `bgp_graft_bone_effect`: Bone Armor pool absorbs regular damage and proportionally scales armor damage
+    if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
+        let pool = b.actors[actual_tgt].bone_arm_pool as f32;
+        let absorb = pool.min(raw_reg);
+        let frac_rem = ((raw_reg - absorb) / raw_reg).max(0.0);
+        raw_reg -= absorb;
+        raw_arm *= frac_rem;
+        b.actors[actual_tgt].bone_arm_pool = (b.actors[actual_tgt].bone_arm_pool - absorb.round() as i16).max(0);
+    }
     let (hp_dmg, arm_dmg) = calc_hit_damage_received(&b.actors[actual_tgt], &b.actors[atk_uid], prof, is_head, raw_reg, raw_arm, dir_m);
 
     if is_head {
@@ -757,6 +1169,13 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         b.e_dmg += hp_dmg + arm_dmg;
     }
 
+    // Local `pale_ud_unlife` (1/battle cheat death -> 30% max HP, min 1) checked BEFORE Nine Lives
+    if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_PALE_UNLIFE) != 0 && b.actors[actual_tgt].unlife_used == 0 {
+        b.actors[actual_tgt].unlife_used = 1;
+        b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        b.actors[actual_tgt].bleed_stacks = 0;
+        b.actors[actual_tgt].poison_turns = 0;
+    }
     // Nine Lives trigger
     if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_NINE_LIVES) != 0 && b.actors[actual_tgt].nine_lives_used == 0 {
         b.actors[actual_tgt].nine_lives_used = 1;
@@ -765,16 +1184,115 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         b.actors[actual_tgt].poison_turns = 0;
     }
 
+    let is_cleaver_melee = !prof.is_ranged && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0;
     if b.actors[actual_tgt].hp <= 0 {
-        on_actor_killed(b, Some(atk_uid), actual_tgt, prof.is_decap);
+        on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee);
         return true;
     }
 
-    // Post-hit status effects: Stun / Bleed / Poison / Morale check
+    // Pale Soul Strike bonus effects (decoupled from `imm_daze`: ALWAYS +5 Fat, Prey, & Will*0.20 direct HP dmg)
+    if prof.is_soul_strike {
+        if b.actors[actual_tgt].uses_fatigue() {
+            b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
+        }
+        if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
+            b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
+            b.actors[actual_tgt].effects |= EFF_DAZED;
+        }
+        b.actors[actual_tgt].prey_turns = b.actors[actual_tgt].prey_turns.max(2);
+        b.actors[actual_tgt].effects |= EFF_PALE_PREY;
+        let bonus_hp = ((b.actors[atk_uid].will.max(0) as f32) * 0.20).floor() as i16;
+        if bonus_hp > 0 {
+            b.actors[actual_tgt].hp -= bonus_hp;
+            if b.actors[atk_uid].side == 0 { b.p_dmg += bonus_hp as i32; } else { b.e_dmg += bonus_hp as i32; }
+            if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_PALE_UNLIFE) != 0 && b.actors[actual_tgt].unlife_used == 0 {
+                b.actors[actual_tgt].unlife_used = 1;
+                b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            } else if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_NINE_LIVES) != 0 && b.actors[actual_tgt].nine_lives_used == 0 {
+                b.actors[actual_tgt].nine_lives_used = 1;
+                b.actors[actual_tgt].hp = b.rng.randint(11, 15) as i16;
+            }
+            if b.actors[actual_tgt].hp <= 0 {
+                on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee);
+                return true;
+            }
+        }
+    }
+
+    // Reforged `actives.rf_pummel`: normal hit + Stagger + push + attacker follows into vacated tile
+    if prof.is_pummel {
+        b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
+        b.actors[actual_tgt].effects |= EFF_STAGGERED;
+        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
+            let at = b.actors[atk_uid].tile;
+            let tt = b.actors[actual_tgt].tile;
+            let mut push_t: i16 = -1;
+            let mut best_d = b.map.tile_dist(at, tt);
+            for dir in 0..6 {
+                let nb = b.map.neighbors[tt as usize][dir];
+                if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
+                    if (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1 {
+                        let nd = b.map.tile_dist(at, nb);
+                        if nd > best_d {
+                            best_d = nd;
+                            push_t = nb;
+                        }
+                    }
+                }
+            }
+            if push_t >= 0 {
+                b.occ_actor[tt as usize] = -1;
+                b.occ_actor[push_t as usize] = actual_tgt as i16;
+                b.actors[actual_tgt].tile = push_t;
+                b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                if !b.actors[atk_uid].is_rooted() && (b.map.levels[tt as usize] - b.map.levels[at as usize]).abs() <= 1 {
+                    b.occ_actor[at as usize] = -1;
+                    b.occ_actor[tt as usize] = atk_uid as i16;
+                    b.actors[atk_uid].tile = tt;
+                }
+            }
+        }
+    }
+
+    // Post-hit status effects: Stun / Concussive / Hammer Rattle / Flail From All Sides / Pale Plague / Bleed / Poison / Injuries / Morale
     if prof.is_stun && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
         b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(if b.actors[atk_uid].is_2h() { 2 } else { 1 });
         b.actors[actual_tgt].effects |= EFF_STUNNED;
         b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    }
+    if !prof.is_ranged && (b.actors[atk_uid].perks2 & PERK2_RATTLE) != 0 && (b.actors[atk_uid].flags2 & FL2_HAS_HAMMER_WEP) != 0 {
+        b.actors[actual_tgt].rattled_turns = b.actors[actual_tgt].rattled_turns.max(1);
+        b.actors[actual_tgt].effects |= EFF_RATTLED;
+    }
+    if !prof.is_ranged && (b.actors[atk_uid].perks2 & PERK2_FROM_ALL_SIDES) != 0 && (b.actors[atk_uid].flags2 & FL2_HAS_FLAIL_WEP) != 0 {
+        let add_s = if is_head { 2 } else { 1 };
+        b.actors[actual_tgt].from_all_sides_stacks = (b.actors[actual_tgt].from_all_sides_stacks + add_s).min(4);
+    }
+    if !prof.is_ranged && is_head && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0 && (b.actors[atk_uid].perks & PERK_CONCUSSIVE_STRIKES) != 0 {
+        if b.actors[atk_uid].is_2h() || b.actors[actual_tgt].daze_turns > 0 {
+            if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
+                b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
+                b.actors[actual_tgt].effects |= EFF_STUNNED;
+                b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+            }
+        } else if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
+            b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
+            b.actors[actual_tgt].effects |= EFF_DAZED;
+        }
+    }
+    if !prof.is_ranged
+        && hp_dmg >= 6
+        && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0
+        && !b.actors[atk_uid].is_2h()
+        && !b.actors[atk_uid].has_shield()
+        && (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0
+    {
+        b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(1);
+        b.actors[actual_tgt].effects |= EFF_DAZED;
+    }
+    if (b.actors[atk_uid].perks & PERK_PALE_PLAGUE) != 0 && !b.actors[actual_tgt].is_undead() {
+        b.actors[actual_tgt].undead_poison_turns = b.actors[actual_tgt].undead_poison_turns.max(2);
+        b.actors[actual_tgt].effects |= EFF_UNDEAD_POISON;
     }
     if prof.is_knee_arrow && !b.actors[actual_tgt].is_undead() {
         b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(2);
@@ -782,29 +1300,56 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         b.actors[actual_tgt].effects |= EFF_KNEE_ARROW | EFF_STAGGERED;
     }
     if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
+        let mut added_bleed = false;
         if (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 || prof.is_hyena_bite {
             b.actors[actual_tgt].bleed_stacks = (b.actors[actual_tgt].bleed_stacks + 1).min(5);
             b.actors[actual_tgt].bleed_turns = b.actors[actual_tgt].bleed_turns.max(2);
+            added_bleed = true;
         }
         if prof.is_spider_bite {
             b.actors[actual_tgt].bleed_stacks = (b.actors[actual_tgt].bleed_stacks + 1).min(5);
             b.actors[actual_tgt].bleed_turns = b.actors[actual_tgt].bleed_turns.max(3);
+            added_bleed = true;
+        }
+        if added_bleed {
+            b.actors[actual_tgt].bleed_added_this_turn = b.actors[actual_tgt].bleed_added_this_turn.saturating_add(1);
+            let bleed_thr = if (b.actors[actual_tgt].perks & PERK_HOLD_OUT) != 0 { 6 } else { 3 };
+            if b.actors[actual_tgt].bleed_added_this_turn == bleed_thr {
+                check_morale_dir(b, actual_tgt, -1, -10);
+            }
         }
         if (b.actors[atk_uid].flags & FL_IS_GOBLIN) != 0 {
             b.actors[actual_tgt].poison_turns = b.actors[actual_tgt].poison_turns.max(2);
             b.actors[actual_tgt].effects |= EFF_POISONED;
         }
     }
+    // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Undead 1.33x, Head 1.25x)
+    if hp_dmg >= 10 && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0 && b.actors[actual_tgt].injury_count < 3 {
+        let mut thr = 0.25f32;
+        if (b.actors[atk_uid].perks & PERK_CRIPPLING) != 0 { thr *= 0.66; }
+        if b.actors[actual_tgt].is_undead() { thr *= 1.33; }
+        if is_head { thr *= 1.25; }
+        let ratio = (hp_dmg as f32) / (b.actors[actual_tgt].hp_max.max(1) as f32);
+        if ratio >= thr {
+            b.actors[actual_tgt].injury_count += 1;
+        }
+    }
+    // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)
     if hp_dmg >= 15 || ((b.actors[atk_uid].perks & PERK_FEARSOME) != 0 && hp_dmg >= 1) {
-        let mod_m = if (b.actors[atk_uid].perks & PERK_FEARSOME) != 0 { -20 } else { -10 };
-        check_morale(b, actual_tgt, mod_m);
+        let fearsome_pen = if (b.actors[atk_uid].perks & PERK_FEARSOME) != 0 {
+            (b.actors[atk_uid].effective_bravery() * 0.20).max(0.0)
+        } else {
+            0.0
+        };
+        let diff = (-40.0 * (1.0 - b.actors[actual_tgt].hp_pct()) - fearsome_pen).round() as i32;
+        check_morale_dir(b, actual_tgt, -1, diff);
     }
     true
 }
 
-/// Find legal Unhold `actives.fling_back` knockback destination behind `t_tile` away from `u_tile`.
-/// Checks straight-back direction `d`, then flanking back directions `(d+1)%6` and `(d+5)%6`,
-/// matching Battle Brothers `findTileToKnockBackTo` (empty, unblocked, elevation <= target + 1, dist == 2).
+/// Find legal Unhold `actives.fling_back` destination BEHIND THE UNHOLD (`u_tile`), NOT behind the target!
+/// Exact `fling_back_skill.nut`: `d_back = (dir(unhold -> target) + 3) % 6`; tries straight-rear `d_back` then
+/// side-rear `(d_back+1)%6` and `(d_back+5)%6` around `u_tile` (`|dest.lvl - unhold.lvl| <= 1`, empty/unblocked).
 #[inline]
 pub fn find_fling_dest(b: &FlatBattleState, u_tile: i16, t_tile: i16) -> i16 {
     if u_tile < 0 || t_tile < 0 {
@@ -829,9 +1374,10 @@ pub fn find_fling_dest(b: &FlatBattleState, u_tile: i16, t_tile: i16) -> i16 {
         Some(d) => d,
         None => return -1,
     };
-    let cand_dirs = [d0, (d0 + 1) % 6, (d0 + 5) % 6];
+    let d_back = (d0 + 3) % 6;
+    let cand_dirs = [d_back, (d_back + 1) % 6, (d_back + 5) % 6];
     for &cd in &cand_dirs {
-        let dest = b.map.neighbors[tu][cd];
+        let dest = b.map.neighbors[uu][cd];
         if dest < 0 {
             continue;
         }
@@ -839,8 +1385,7 @@ pub fn find_fling_dest(b: &FlatBattleState, u_tile: i16, t_tile: i16) -> i16 {
         if du < b.map.n_tiles
             && b.occ_actor[du] < 0
             && b.map.static_blocked[du] == 0
-            && b.map.levels[du] <= b.map.levels[tu] + 1
-            && b.map.tile_dist(u_tile, dest) == 2
+            && (b.map.levels[du] - b.map.levels[uu]).abs() <= 1
         {
             return dest;
         }
@@ -850,9 +1395,9 @@ pub fn find_fling_dest(b: &FlatBattleState, u_tile: i16, t_tile: i16) -> i16 {
 
 /// Exact Battle Brothers + Reforged 0.9.3 Unhold `actives.fling_back` execution:
 /// - Auto-hits (completely bypasses MDef & Shieldwall!);
-/// - Flings adjacent defender into open rear tile, stripping Shieldwall / Spearwall / Riposte;
+/// - Flings adjacent defender behind the Unhold (`u_tile`'s rear or side-rear tile), stripping Shieldwall/Spearwall/Riposte;
 /// - Unhold immediately steps into defender's vacated tile ignoring ZoC;
-/// - Applies +10 Fatigue, Stagger, and impact + elevation-drop HP damage.
+/// - Applies +10 Fatigue, Stagger, and base `10 + drop_lvl * 10` HP damage through `DamageReceivedTotalMult`.
 pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize) -> bool {
     if atk_uid >= b.n_actors || tgt_uid >= b.n_actors || atk_uid == tgt_uid {
         return false;
@@ -887,7 +1432,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     }
     b.actors[atk_uid].used_skill = 1;
 
-    // Displace defender to rear tile & Unhold steps into vacated tile ignoring ZoC
+    // Displace defender behind Unhold & Unhold steps into vacated tile ignoring ZoC
     let drop_lvl = (b.map.levels[t_tile as usize] - b.map.levels[dest as usize]).max(0) as i32;
     b.occ_actor[u_tile as usize] = -1;
     b.occ_actor[t_tile as usize] = atk_uid as i16;
@@ -905,8 +1450,8 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[tgt_uid].stagger_turns = b.actors[tgt_uid].stagger_turns.max(1);
     b.actors[tgt_uid].effects |= EFF_STAGGERED;
 
-    // Impact + elevation fall HP damage (bypasses Shieldwall & armor)
-    let raw_dmg = b.rng.randint(10, 20) + drop_lvl * 10;
+    // Exact `fling_back_skill.nut` impact + elevation fall HP damage (`10 + drop_lvl * 10`)
+    let raw_dmg = 10 + drop_lvl * 10;
     let mut recv_m = b.actors[tgt_uid].recv_tot;
     if (b.actors[tgt_uid].effects & EFF_UNYIELDING) != 0 && b.actors[tgt_uid].hp_pct() < 0.5 {
         recv_m *= 0.85;
@@ -919,6 +1464,15 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
         b.e_dmg += hp_dmg;
     }
 
+    if b.actors[tgt_uid].hp <= 0
+        && (b.actors[tgt_uid].perks & PERK_PALE_UNLIFE) != 0
+        && b.actors[tgt_uid].unlife_used == 0
+    {
+        b.actors[tgt_uid].unlife_used = 1;
+        b.actors[tgt_uid].hp = ((b.actors[tgt_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        b.actors[tgt_uid].bleed_stacks = 0;
+        b.actors[tgt_uid].poison_turns = 0;
+    }
     if b.actors[tgt_uid].hp <= 0
         && (b.actors[tgt_uid].perks & PERK_NINE_LIVES) != 0
         && b.actors[tgt_uid].nine_lives_used == 0
@@ -933,7 +1487,8 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
         return true;
     }
     if hp_dmg >= 15 {
-        check_morale(b, tgt_uid, -10);
+        let diff = (-40.0 * (1.0 - b.actors[tgt_uid].hp_pct())).round() as i32;
+        check_morale(b, tgt_uid, diff);
     }
     true
 }
@@ -1040,14 +1595,63 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if !keep_sw {
         b.actors[uid].effects &= !EFF_SHIELDWALL;
     }
-    b.actors[uid].effects &= !(EFF_SPEARWALL | EFF_RIPOSTE | EFF_INDOMITABLE | EFF_ADRENALINE);
+    b.actors[uid].effects &= !(EFF_SPEARWALL | EFF_RIPOSTE | EFF_INDOMITABLE | EFF_ADRENALINE | EFF_SWEEPING_ACTIVE);
     b.actors[uid].tiles_moved = 0;
     b.actors[uid].used_skill = 0;
     b.actors[uid].berserk_spent = 0;
     b.actors[uid].quick_hands_spent = 0;
+    b.actors[uid].spear_mastery_spent = 0;
+    b.actors[uid].battle_flow_spent = 0;
+    b.actors[uid].sanguinary_uses = 2;
+    b.actors[uid].whirling_death_stacks = 0;
+    b.actors[uid].bleed_added_this_turn = 0;
+    b.actors[uid].from_all_sides_stacks = 0;
+    b.actors[uid].si_miss_stacks = 0;
+    b.actors[uid].passing_step_ready = 0;
     b.actors[uid].reach_adv_stacks = 0;
     b.actors[uid].soften_blows_used = 0;
     b.actors[uid].turn_started = 1;
+
+    // Exact Reforged `perk.rf_exude_confidence`: at holder turn start, if holder morale >= Steady (!= Ignore),
+    // adjacent same-side living allies with strictly lower morale (!= Ignore) gain +1 morale!
+    if (b.actors[uid].perks & PERK_EXUDE_CONFIDENCE) != 0
+        && b.actors[uid].morale != MORALE_IGNORE
+        && b.actors[uid].morale >= MORALE_STEADY
+        && b.actors[uid].tile >= 0
+    {
+        let holder_m = b.actors[uid].morale;
+        let h_side = b.actors[uid].side;
+        let tu = b.actors[uid].tile as usize;
+        for d in 0..6 {
+            let nb = b.map.neighbors[tu][d];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let au = b.occ_actor[nb as usize] as usize;
+                if b.actors[au].alive()
+                    && b.actors[au].side == h_side
+                    && !b.actors[au].is_undead()
+                    && b.actors[au].morale != MORALE_IGNORE
+                    && b.actors[au].morale < holder_m
+                {
+                    b.actors[au].morale = (b.actors[au].morale + 1).min(MORALE_CONFIDENT);
+                }
+            }
+        }
+    }
+
+    // Local `perk.pale_ud_rot_stench`: +5 Fatigue to adjacent living enemies at turn start
+    if (b.actors[uid].perks & PERK_PALE_ROT_STENCH) != 0 && b.actors[uid].tile >= 0 {
+        let h_side = b.actors[uid].side;
+        let tu = b.actors[uid].tile as usize;
+        for d in 0..6 {
+            let nb = b.map.neighbors[tu][d];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let eu = b.occ_actor[nb as usize] as usize;
+                if b.actors[eu].alive() && b.actors[eu].side != h_side && b.actors[eu].uses_fatigue() {
+                    b.actors[eu].fat = (b.actors[eu].fat + 5).min(b.actors[eu].fat_max);
+                }
+            }
+        }
+    }
 
     // Auto-grant free Shieldwall next to Shield Sergeant
     if b.actors[uid].has_shield() && (b.actors[uid].skills & SK_SHIELDWALL) != 0 && !b.actors[uid].is_stunned() && b.actors[uid].morale != MORALE_FLEEING {
@@ -1077,10 +1681,34 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         let heal = ((b.actors[uid].hp_max as f32) * 0.08).floor().max(1.0) as i16;
         b.actors[uid].hp = (b.actors[uid].hp + heal).min(b.actors[uid].hp_max);
     }
+    // Local `perk.bgp_necro_regeneration` & `perk.bgp_necro_flesh_of_iron`: Chief passively regenerates undead minions
+    if b.actors[uid].is_undead() && !b.actors[uid].is_chief() {
+        let my_side = b.actors[uid].side;
+        let mut regen_w = -1i16;
+        let mut foi_w = -1i16;
+        for i in 0..b.n_actors {
+            let c = &b.actors[i];
+            if c.alive() && c.side == my_side && c.is_chief() {
+                if (c.perks2 & PERK2_NECRO_REGEN) != 0 { regen_w = c.will; }
+                if (c.perks & PERK_FLESH_OF_IRON) != 0 { foi_w = c.will; }
+                break;
+            }
+        }
+        if regen_w >= 0 {
+            let h = 5 + (regen_w / 5).max(0);
+            b.actors[uid].hp = (b.actors[uid].hp + h).min(b.actors[uid].hp_max);
+        }
+        if foi_w >= 0 {
+            let r = 5 + (foi_w / 5).max(0);
+            b.actors[uid].body_arm = (b.actors[uid].body_arm + r).min(b.actors[uid].body_arm_max);
+            b.actors[uid].head_arm = (b.actors[uid].head_arm + r).min(b.actors[uid].head_arm_max);
+        }
+    }
 
-    // Bleed / poison DoT ticks
+    // Bleed / poison DoT ticks (Reforged `perk.hold_out` halves bleed damage!)
     if b.actors[uid].bleed_stacks > 0 && b.actors[uid].bleed_turns > 0 {
-        let dmg = (b.actors[uid].bleed_stacks as i16) * 5;
+        let raw_b = (b.actors[uid].bleed_stacks as i16) * 5;
+        let dmg = if (b.actors[uid].perks & PERK_HOLD_OUT) != 0 { (raw_b / 2).max(1) } else { raw_b };
         b.actors[uid].hp -= dmg;
         b.actors[uid].bleed_turns -= 1;
         if b.actors[uid].bleed_turns <= 0 {
@@ -1103,17 +1731,31 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
 
-    // AP & Fatigue recovery
+    // AP & Exact Vanilla/Reforged Fatigue recovery (`min(fat - eff_rec, fat_max - 15)`, floored at 0!)
+    b.actors[uid].tempo_ap_bonus = ((b.actors[uid].tempo_stacks / 2).min(3)) as i8;
+    b.actors[uid].tempo_stacks = 0;
     b.actors[uid].ap = b.actors[uid].dynamic_ap_max();
     if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat - b.actors[uid].fat_rec).max(0);
+        let mut eff_rec = b.actors[uid].fat_rec as f32;
+        if (b.actors[uid].perks2 & PERK2_BLOODLUST) != 0 && b.actors[uid].bloodlust_stacks > 0 {
+            eff_rec *= 1.0 + 0.15 * (b.actors[uid].bloodlust_stacks as f32);
+        }
+        let rec_i = eff_rec.floor() as i16;
+        let cap_f = (b.actors[uid].fat_max - 15).max(0);
+        b.actors[uid].fat = (b.actors[uid].fat - rec_i).min(cap_f).max(0);
+    }
+    if b.actors[uid].bloodlust_stacks > 0 {
+        b.actors[uid].bloodlust_stacks -= 1;
     }
 
     // Timed debuff & Pale Sovereign buff decrements
     if b.actors[uid].kf_turns > 0 { b.actors[uid].kf_turns -= 1; }
     if b.actors[uid].possessed_turns > 0 {
         b.actors[uid].possessed_turns -= 1;
-        if b.actors[uid].possessed_turns <= 0 { b.actors[uid].effects &= !EFF_POSSESSED; }
+        if b.actors[uid].possessed_turns <= 0 {
+            b.actors[uid].effects &= !EFF_POSSESSED;
+            b.actors[uid].possess_will = 0;
+        }
     }
     if b.actors[uid].infusion_turns > 0 {
         b.actors[uid].infusion_turns -= 1;
@@ -1130,6 +1772,22 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if b.actors[uid].knee_arrow_turns > 0 {
         b.actors[uid].knee_arrow_turns -= 1;
         if b.actors[uid].knee_arrow_turns <= 0 { b.actors[uid].effects &= !EFF_KNEE_ARROW; }
+    }
+    if b.actors[uid].rattled_turns > 0 {
+        b.actors[uid].rattled_turns -= 1;
+        if b.actors[uid].rattled_turns <= 0 { b.actors[uid].effects &= !EFF_RATTLED; }
+    }
+    if b.actors[uid].hold_steady_turns > 0 {
+        b.actors[uid].hold_steady_turns -= 1;
+        if b.actors[uid].hold_steady_turns <= 0 { b.actors[uid].effects &= !EFF_HOLD_STEADY; }
+    }
+    if b.actors[uid].insects_turns > 0 {
+        b.actors[uid].insects_turns -= 1;
+        if b.actors[uid].insects_turns <= 0 { b.actors[uid].effects &= !EFF_INSECTS; }
+    }
+    if b.actors[uid].undead_poison_turns > 0 {
+        b.actors[uid].undead_poison_turns -= 1;
+        if b.actors[uid].undead_poison_turns <= 0 { b.actors[uid].effects &= !EFF_UNDEAD_POISON; }
     }
     b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
     if b.actors[uid].daze_turns > 0 {
@@ -1196,6 +1854,15 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
         a.decisive_stacks = (a.decisive_stacks + 1).min(3);
     }
+    // Reforged `perk.rf_vigilant`: carry over half of unused AP to next turn
+    a.vigilant_ap_bonus = if (a.perks2 & PERK2_VIGILANT) != 0 {
+        (a.ap / 2).max(0) as i8
+    } else {
+        0
+    };
+    a.tempo_ap_bonus = 0;
+    a.hit_enemies_mask = 0;
+    a.exploit_mask = 0;
     a.effects &= !EFF_TAKE_AIM;
     a.overwhelm_stacks = 0;
     if a.distracted_turns > 0 {
@@ -1220,6 +1887,9 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.actors[uid].wait_spent = 1;
     b.actors[uid].waited_last_round = 1;
     b.actors[uid].decisive_stacks = 0;
+    b.actors[uid].hit_enemies_mask = 0;
+    b.actors[uid].exploit_mask = 0;
+    b.actors[uid].tempo_stacks = 0;
     // Reforged `perk_rf_second_wind.nut`: Waiting recovers AP up to `min(4, max_ap)`.
     if (b.actors[uid].perks & PERK_SECOND_WIND) != 0 {
         let target_ap = 4i16.min(b.actors[uid].dynamic_ap_max());
@@ -1230,9 +1900,46 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.push_tq(uid as u16);
 }
 
-/// Start a new round and sort living actors descending by Reforged TurnOrderInitiative.
+/// Start a new round, process scheduled undead self-resurrections, and sort living actors descending by TurnOrderInitiative.
 pub fn start_new_round(b: &mut FlatBattleState) {
     b.round += 1;
+    // Process scheduled delayed undead self-resurrections (Wiedergaenger / Zombie Knight / RF Zombie Hero)
+    if b.n_self_res > 0 {
+        let n_sr = (b.n_self_res as usize).min(16);
+        let mut kept = [(0u16, -1i16, -1i16, 0u8); 16];
+        let mut n_kept = 0usize;
+        for idx in 0..n_sr {
+            let entry = b.self_res[idx];
+            let (due_r, tile, orig_uid, sr_flags) = entry;
+            if due_r > b.round {
+                kept[n_kept] = entry;
+                n_kept += 1;
+                continue;
+            }
+            let tu = tile as usize;
+            let ou = orig_uid as usize;
+            if tile >= 0 && tu < b.map.n_tiles && orig_uid >= 0 && ou < b.n_actors && !b.actors[ou].alive() {
+                let is_hero = (b.actors[ou].flags2 & FL2_ZOMBIE_HERO) != 0;
+                let has_corpse_or_hero = b.corpse_tile[tu] != 0 || (is_hero && (sr_flags & 1) != 0);
+                if b.occ_actor[tu] < 0 && has_corpse_or_hero {
+                    b.corpse_tile[tu] = 0;
+                    b.corpse_max_hp[tu] = 0;
+                    b.corpse_armor[tu] = 0;
+                    b.occ_actor[tu] = orig_uid;
+                    let a = &mut b.actors[ou];
+                    a.flags |= FL_ALIVE;
+                    a.flags2 |= FL2_HAS_SELF_RES;
+                    a.tile = tile;
+                    a.hp = ((a.hp_max as f32) * 0.65).floor().max(1.0) as i16;
+                    a.is_turn_done = 0;
+                    a.bleed_stacks = 0;
+                    a.poison_turns = 0;
+                }
+            }
+        }
+        b.self_res = kept;
+        b.n_self_res = n_kept as u8;
+    }
     let mut order: [(f32, u16); MAX_ACTORS] = [(0.0, 0); MAX_ACTORS];
     let mut n = 0usize;
     for i in 0..b.n_actors {

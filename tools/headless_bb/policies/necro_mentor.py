@@ -1100,6 +1100,29 @@ class NecroMentorMixin:
                     best_score = sc
                     best_act = ("raise", r_sk, ct, None)
 
+        # Action G2: Pale Soul Chain (`actives.pale_soul_chain`) & Pale Soul Bind (`actives.pale_soul_bind`)
+        sc_sk = actor.skills.get("actives.pale_soul_chain")
+        if sc_sk is not None and b.soul_chain_marked_uid < 0 and self._can_afford(b, actor, sc_sk)[0]:
+            for e in active_enemies:
+                if b.tile_dist(actor.tile, e.tile) <= max(6, sc_sk.max_r) and e.hp * 100 <= e.hp_max * 50:
+                    if "racial.champion" in e.effects or e.hp_max >= 120 or e.body_armor_max >= 160:
+                        sc_v = 11.4 + (1.5 if "racial.champion" in e.effects else 0.0)
+                        if sc_v > best_score:
+                            best_score = sc_v
+                            best_act = ("soul_chain", sc_sk, e.tile, e)
+        sb_sk = actor.skills.get("actives.pale_soul_bind")
+        if sb_sk is not None and not b.soul_bind_used and corpse_tiles and self._can_afford(b, actor, sb_sk)[0]:
+            for ct in corpse_tiles:
+                if b.occ_actor[ct] >= 0 or b.static_blocked[ct] != 0:
+                    continue
+                du = int(b.corpse_actor[ct])
+                da = b.actors[du] if 0 <= du < len(b.actors) else None
+                if da is not None and "undead" in da.flags and (da.hp_max >= 110 or da.body_armor_max >= 140 or "racial.champion" in da.effects):
+                    sb_v = 13.6 + (1.5 if "racial.champion" in da.effects else 0.0)
+                    if sb_v > best_score:
+                        best_score = sb_v
+                        best_act = ("soul_bind", sb_sk, ct, None)
+
         # Action H: Weaken (`actives.pale_weaken`, Locked Doctrine 4: preserve crippled blockers unless same-turn Raise!)
         wk = actor.skills.get("actives.pale_weaken")
         if wk is not None and actor.weaken_cast_round != b.round:
@@ -1342,6 +1365,10 @@ class NecroMentorMixin:
                 b.refresh_auras()
             elif kind == "reforge":
                 b.cast_flesh_reforge(actor, sk_use, tgt_ent, tgt_tile)
+            elif kind == "soul_chain":
+                b.cast_pale_soul_chain(actor, sk_use, tgt_ent)
+            elif kind == "soul_bind":
+                b.cast_pale_soul_bind(actor, sk_use, tgt_tile)
             elif kind == "raise":
                 c_uid = int(b.corpse_actor[tgt_tile])
                 src_dead = b.actors[c_uid] if c_uid >= 0 else None
