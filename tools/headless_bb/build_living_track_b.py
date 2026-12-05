@@ -277,6 +277,8 @@ def _build_enemy_camp(camp: str, tiles: List[Tuple[int, int]], start_uid: int, e
         _add(["zombie_knight"] * 6 + ["rf_zombie_hero"] * 4 + ["zombie_yeoman"] * 3 + ["ghost"] * 2 + ["rf_banshee"] * 1 + ["necromancer"] * 1)
     elif camp == "Orc_ML14":
         _add(["orc_warrior"] * 5 + ["orc_berserker"] * 4 + ["orc_young"] * 3 + ["orc_warlord"] * 1)
+    elif camp == "Orc_ML18_Heavy":
+        _add(["orc_warrior"] * 8 + ["orc_berserker"] * 4 + ["orc_young"] * 5 + ["orc_warlord"] * 1)
     elif camp == "Southern_ML16":
         _add(["conscript"] * 5 + ["conscript_polearm"] * 3 + ["gunner"] * 3 + ["assassin"] * 2 + ["officer"] * 2)
     elif camp == "Beasts_ML_Unhold":
@@ -489,10 +491,208 @@ def build_living_blind_gen80(
     }
 
 
+def build_living_b_peasant_16(tiles: List[Tuple[int, int]]) -> List[dict]:
+    """Gen 81 16-man Peasant Militia pure-living company (4 Tanks, 2 BF GS, 2 Flail/Mace, 2 Morale Gunner/Xbow, Banner, Polearms, Throwers)."""
+    specs = [
+        ("PeasTank1", 90, 124, 65, 32, 28, 12, 60, 98, 240, 220, -26, -13, _w_fighting_spear(), _sh_heater(), None, [_t_net()],
+         ["perk.rf_shield_sergeant", "perk.battle_forged", "perk.indomitable", "perk.rotation", "perk.underdog", "perk.colossus"]),
+        ("PeasTank2", 88, 122, 64, 32, 26, 12, 58, 96, 235, 215, -25, -13, _w_boar_spear(), _sh_kite(), None, [_t_net()],
+         ["perk.battle_forged", "perk.indomitable", "perk.rotation", "perk.underdog", "perk.colossus"]),
+        ("PeasTank3", 86, 120, 64, 32, 26, 12, 58, 96, 230, 210, -25, -12, _w_fighting_spear(), _sh_heater(), None, [],
+         ["perk.battle_forged", "perk.indomitable", "perk.rotation", "perk.underdog"]),
+        ("PeasTank4", 84, 118, 62, 32, 24, 12, 56, 94, 220, 200, -24, -12, _w_noble_sword(), _sh_kite(), None, [],
+         ["perk.battle_forged", "perk.rotation", "perk.underdog", "perk.colossus"]),
+        ("PeasBFGS1", 92, 128, 82, 35, 22, 10, 58, 106, 245, 225, -26, -13, _w_greatsword(), None, None, [],
+         ["perk.battle_forged", "perk.berserk", "perk.killing_frenzy", "perk.adrenaline", "perk.underdog", "perk.mastery.sword"]),
+        ("PeasBFGS2", 90, 126, 80, 35, 22, 10, 58, 106, 240, 220, -26, -13, _w_greatsword(), None, None, [],
+         ["perk.battle_forged", "perk.berserk", "perk.killing_frenzy", "perk.adrenaline", "perk.underdog", "perk.mastery.sword"]),
+        ("PeasHammer", 88, 124, 82, 35, 22, 10, 58, 102, 240, 220, -26, -13, _w_2h_hammer(), None, None, [],
+         ["perk.battle_forged", "perk.berserk", "perk.killing_frenzy", "perk.mastery.hammer", "perk.pathfinder"]),
+        ("PeasMace", 88, 124, 82, 35, 22, 10, 58, 104, 235, 215, -25, -13, _w_2h_flanged_mace(), None, None, [_w_billhook()],
+         ["perk.battle_forged", "perk.berserk", "perk.killing_frenzy", "perk.quick_hands", "perk.mastery.mace"]),
+        ("PeasCleav", 84, 120, 82, 38, 22, 10, 56, 118, 115, 105, -9, -5, _w_military_cleaver(), None, None, [_w_battle_whip(), _t_net()],
+         ["perk.nimble", "perk.duelist", "perk.quick_hands", "perk.berserk", "perk.killing_frenzy", "perk.mastery.cleaver"]),
+        ("PeasBanner", 84, 120, 72, 38, 14, 12, 98, 108, 145, 125, -13, -7, _w_banner(), None, None, [_w_battle_whip(), _t_net()],
+         ["perk.rally_the_troops", "perk.fortified_mind", "perk.quick_hands", "perk.rotation", "perk.nimble"]),
+        ("PeasPole1", 80, 116, 80, 40, 14, 10, 54, 110, 125, 110, -11, -6, _w_billhook(), None, None, [_t_net()],
+         ["perk.nimble", "perk.quick_hands", "perk.mastery.polearm", "perk.berserk", "perk.killing_frenzy"]),
+        ("PeasPole2", 78, 114, 78, 40, 14, 10, 54, 110, 120, 105, -10, -5, _w_pike(), None, None, [_t_net()],
+         ["perk.nimble", "perk.quick_hands", "perk.mastery.polearm", "perk.pathfinder"]),
+        ("PeasGun1", 74, 114, 62, 82, 12, 14, 56, 114, 110, 100, -8, -4, _w_heavy_xbow(), None, _ammo_bolts(), [_w_billhook(), _t_net()],
+         ["perk.nimble", "perk.fearsome", "perk.overwhelm", "perk.quick_hands", "perk.mastery.crossbow"]),
+        ("PeasGun2", 74, 114, 62, 82, 12, 14, 56, 114, 110, 100, -8, -4, _w_heavy_xbow(), None, _ammo_bolts(), [_w_billhook(), _t_net()],
+         ["perk.nimble", "perk.fearsome", "perk.overwhelm", "perk.quick_hands", "perk.mastery.crossbow"]),
+        ("PeasThrow", 74, 114, 66, 84, 12, 14, 52, 118, 108, 98, -8, -4, _w_heavy_jav(), None, None, [_w_heavy_jav(), _w_noble_sword()],
+         ["perk.nimble", "perk.duelist", "perk.quick_hands", "perk.mastery.throwing", "perk.berserk"]),
+        ("PeasBow", 70, 110, 54, 86, 10, 18, 52, 120, 104, 94, -8, -4, _w_warbow(), None, _ammo_arrows(), [_w_noble_sword()],
+         ["perk.nimble", "perk.bullseye", "perk.berserk", "perk.killing_frenzy", "perk.pathfinder"]),
+    ]
+    return [
+        _build_actor(
+            i, "P", nm, "player", tiles[i],
+            hp=hp, fat_max=fm, msk=msk, rsk=rsk, mdef=md, rdef=rd, brav=br, init=ini,
+            body_cond=bc, head_cond=hc, body_stam=bs, head_stam=hs,
+            main=mh, off=oh, ammo=am, bag=bg, perks=pks,
+            nimble_mult=0.50 if "perk.nimble" in pks else 1.0,
+        )
+        for i, (nm, hp, fm, msk, rsk, md, rd, br, ini, bc, hc, bs, hs, mh, oh, am, bg, pks) in enumerate(specs)
+    ]
+
+
+def build_living_b_glad_elite_12(tiles: List[Tuple[int, int]]) -> List[dict]:
+    """Gen 81 12-man Elite Gladiators pure-living company (High-INI/MDef duelists, 2H bruisers, Mace/Whip tempo)."""
+    specs = [
+        ("GladTank1", 98, 130, 74, 35, 36, 14, 68, 106, 260, 240, -28, -14, _w_fighting_spear(), _sh_heater(), None, [_t_net()],
+         ["perk.rf_shield_sergeant", "perk.battle_forged", "perk.indomitable", "perk.rotation", "perk.underdog", "perk.colossus"]),
+        ("GladTank2", 96, 128, 72, 35, 34, 14, 66, 104, 255, 235, -28, -14, _w_noble_sword(), _sh_kite(), None, [_t_net()],
+         ["perk.battle_forged", "perk.indomitable", "perk.rotation", "perk.underdog", "perk.colossus"]),
+        ("GladAxe2H", 94, 128, 92, 35, 28, 10, 64, 110, 250, 230, -27, -13, _w_greataxe(), None, None, [],
+         ["perk.battle_forged", "perk.berserk", "perk.killing_frenzy", "perk.underdog", "perk.pathfinder", "perk.rf_decisive"]),
+        ("GladHam2H", 94, 128, 92, 35, 28, 10, 64, 110, 250, 230, -27, -13, _w_2h_hammer(), None, None, [],
+         ["perk.battle_forged", "perk.berserk", "perk.killing_frenzy", "perk.mastery.hammer", "perk.underdog"]),
+        ("GladGS", 90, 124, 92, 38, 30, 12, 64, 138, 118, 108, -9, -5, _w_greatsword(), None, None, [_w_battle_whip()],
+         ["perk.dodge", "perk.relentless", "perk.nimble", "perk.berserk", "perk.killing_frenzy", "perk.mastery.sword", "perk.rf_decisive"]),
+        ("GladMaceD1", 88, 124, 92, 38, 30, 12, 62, 134, 118, 108, -9, -5, _w_morning_star(), None, None, [_t_net(), _w_noble_sword()],
+         ["perk.nimble", "perk.dodge", "perk.relentless", "perk.duelist", "perk.quick_hands", "perk.mastery.mace", "perk.berserk", "perk.overwhelm"]),
+        ("GladMaceD2", 88, 124, 90, 38, 28, 12, 62, 132, 118, 108, -9, -5, _w_morning_star(), None, None, [_t_net(), _w_noble_sword()],
+         ["perk.nimble", "perk.dodge", "perk.relentless", "perk.duelist", "perk.quick_hands", "perk.mastery.mace", "perk.berserk", "perk.rf_second_wind"]),
+        ("GladCleav1", 88, 126, 92, 40, 28, 12, 62, 126, 118, 108, -9, -5, _w_military_cleaver(), None, None, [_w_battle_whip(), _t_net()],
+         ["perk.nimble", "perk.duelist", "perk.quick_hands", "perk.berserk", "perk.killing_frenzy", "perk.mastery.cleaver", "perk.dodge"]),
+        ("GladCleav2", 86, 124, 90, 40, 28, 12, 62, 126, 118, 108, -9, -5, _w_military_cleaver(), None, None, [_w_battle_whip()],
+         ["perk.nimble", "perk.duelist", "perk.quick_hands", "perk.berserk", "perk.killing_frenzy", "perk.mastery.cleaver", "perk.rf_second_wind"]),
+        ("GladPole", 84, 120, 86, 42, 18, 12, 58, 116, 128, 114, -11, -6, _w_billhook(), None, None, [_t_net(), _w_battle_whip()],
+         ["perk.nimble", "perk.quick_hands", "perk.mastery.polearm", "perk.berserk", "perk.killing_frenzy", "perk.pathfinder"]),
+        ("GladBanner", 88, 122, 76, 40, 18, 14, 104, 114, 150, 130, -13, -7, _w_banner(), None, None, [_w_battle_whip(), _t_net()],
+         ["perk.rally_the_troops", "perk.fortified_mind", "perk.quick_hands", "perk.rotation", "perk.nimble"]),
+        ("GladThrow", 78, 118, 76, 90, 16, 16, 56, 124, 112, 102, -8, -4, _w_heavy_jav(), None, None, [_w_heavy_jav(), _w_noble_sword(), _t_net()],
+         ["perk.nimble", "perk.duelist", "perk.quick_hands", "perk.mastery.throwing", "perk.berserk", "perk.killing_frenzy"]),
+    ]
+    return [
+        _build_actor(
+            i, "P", nm, "player", tiles[i],
+            hp=hp, fat_max=fm, msk=msk, rsk=rsk, mdef=md, rdef=rd, brav=br, init=ini,
+            body_cond=bc, head_cond=hc, body_stam=bs, head_stam=hs,
+            main=mh, off=oh, ammo=am, bag=bg, perks=pks,
+            nimble_mult=0.48 if "perk.nimble" in pks else 1.0,
+        )
+        for i, (nm, hp, fm, msk, rsk, md, rd, br, ini, bc, hc, bs, hs, mh, oh, am, bg, pks) in enumerate(specs)
+    ]
+
+
+def build_living_blind_gen81(
+    out_path: pathlib.Path | None = None,
+    seeds: Tuple[int, ...] = (18101, 18202),
+) -> dict:
+    """Build sealed zero-overlap Gen 81 Pure-Living + Beasts Blind81 set (20 battles, unseen seeds 18101/18202).
+    Includes MidLate12, Peasant16 (vs 18-Orc/Necro), GladElite12 (vs Nomad/Southern), and EarlyMid9+Beasts!
+    """
+    target_out = out_path if out_path is not None else (DATA_DIR / "snapshots_blind_gen81_living.json")
+    v3_raw = json.loads((DATA_DIR / "snapshots_multi_v3.json").read_text("utf-8"))["snapshots"]
+    early_raw = json.loads((DATA_DIR / "snapshots_early_v1.json").read_text("utf-8"))["snapshots"]
+    epool = _extract_split_enemy_pool(v3_raw, early_raw, HOLDOUT_SEEDS)
+
+    blind81_path = DATA_DIR / "snapshots_blind_gen81.json"
+    if blind81_path.exists():
+        b81_raw = json.loads(blind81_path.read_text("utf-8")).get("snapshots", {})
+        for k, sn in sorted(b81_raw.items()):
+            if k.startswith("mirror_"):
+                continue
+            for a in sn.get("actors", []):
+                if a.get("side") == "E":
+                    epool[a["cls"]] = copy.deepcopy(a)
+
+    schedule = [
+        ("LivingB_MidLate12", build_living_b_midlate_12, 12, [
+            ("Noble_ML16", "plains"),
+            ("Nomad_ML16", "desert"),
+            ("Southern_ML16", "desert"),
+            ("Beasts_ML_Unhold", "snow"),
+        ]),
+        ("LivingB_Peasant16", build_living_b_peasant_16, 16, [
+            ("Orc_ML18_Heavy", "hills"),
+            ("Necro_ML17", "plains"),
+        ]),
+        ("LivingB_GladElite12", build_living_b_glad_elite_12, 12, [
+            ("Nomad_ML16", "desert"),
+            ("Southern_ML16", "hills"),
+        ]),
+        ("LivingB_EarlyMid9", build_living_b_earlymid_9, 9, [
+            ("Nomad_EM10", "desert"),
+            ("Beasts_EM10", "plains"),
+        ]),
+    ]
+
+    snaps: Dict[str, dict] = {}
+    for tier_lbl, roster_fn, p_cnt, camps in schedule:
+        for camp_name, theme_pref in camps:
+            for sd in seeds:
+                rng = random.Random(
+                    int(hashlib.sha256(f"living_b_blind81:{tier_lbl}:{camp_name}:{sd}:818100".encode()).hexdigest()[:8], 16)
+                )
+                smap, tname = _gen_living_b_map(rng, theme_pref)
+                p_tiles = _pick_tiles(smap, "P", p_cnt, rng)
+                e_tiles = _pick_tiles(smap, "E", 20, rng)
+                p_actors = roster_fn(p_tiles)
+                e_actors = _build_enemy_camp(camp_name, e_tiles, len(p_actors), epool)
+                key = f"blind81_living_{tier_lbl}_{camp_name}_s{sd}_{tname}"
+                snaps[key] = {
+                    "key": key,
+                    "kind": "living_blind81",
+                    "split": "blind81",
+                    "track_b_tier": tier_lbl,
+                    "camp": camp_name,
+                    "terrain": tname,
+                    "seed": sd,
+                    "oath": 0,
+                    "corpsePool": 0,
+                    "templates": {},
+                    "map": smap,
+                    "actors": p_actors + e_actors,
+                }
+
+    prior_md5s = set()
+    prior_files = 0
+    for pf in sorted(DATA_DIR.glob("snapshots_*.json")):
+        if pf.resolve() == target_out.resolve():
+            continue
+        d = json.loads(pf.read_text("utf-8"))
+        prior_md5s |= {_map_md5(s) for s in d.get("snapshots", {}).values()}
+        prior_files += 1
+    new_md5s = {_map_md5(s) for s in snaps.values()}
+    ov = new_md5s & prior_md5s
+    assert len(ov) == 0, f"FATAL: Living Blind81 map MD5 overlap with prior datasets: {ov}"
+    assert len(new_md5s) == len(snaps), f"Duplicate maps inside Living Blind81: {len(new_md5s)} vs {len(snaps)}"
+
+    return {
+        "version": "living_blind_gen81_v1",
+        "sealed_blind": True,
+        "seeds": list(seeds),
+        "count": len(snaps),
+        "checked_prior_files": prior_files,
+        "unique_map_md5_count": len(new_md5s),
+        "prior_overlap_md5_count": len(ov),
+        "snapshots": snaps,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--blind-gen80", action="store_true", help="Generate sealed zero-overlap Pure-Living Blind80 set (20 battles, no peeking)")
+    ap.add_argument("--blind-gen81", action="store_true", help="Generate sealed zero-overlap Pure-Living+Peasant16+GladElite12+Beasts Blind81 set (20 battles, no peeking)")
     args = ap.parse_args()
+
+    if args.blind_gen81:
+        out_p = DATA_DIR / "snapshots_blind_gen81_living.json"
+        bundle = build_living_blind_gen81(out_path=out_p)
+        out_p.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
+        print(
+            f"Generated {bundle['count']} SEALED LIVING BLIND81 snapshots "
+            f"(checked_prior_files={bundle['checked_prior_files']}, "
+            f"unique_maps={bundle['unique_map_md5_count']}, "
+            f"prior_overlap={bundle['prior_overlap_md5_count']}) -> {out_p}",
+            flush=True,
+        )
+        return
 
     if args.blind_gen80:
         out_p = DATA_DIR / "snapshots_blind_gen80_living.json"

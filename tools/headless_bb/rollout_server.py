@@ -51,6 +51,8 @@ except Exception:
     _Gen79AfterstateInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN81_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen81_afterstate_4m.onnx"
+GEN81_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen81_afterstate_head.bin"
 GEN80_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen80_afterstate_4m.onnx"
 GEN80_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen80_afterstate_head.bin"
 GEN79_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen79_afterstate_8m.onnx"
@@ -99,7 +101,17 @@ def get_ranker_inference() -> Any:
     global _RANKER_SINGLETON
     if _RANKER_SINGLETON is None and _Gen76RankerInference is not None:
         force_g79 = os.environ.get("BB_FORCE_GEN79", "0") == "1"
-        if (not force_g79) and _Gen79AfterstateInference is not None and GEN80_AFTERSTATE_ONNX.exists() and GEN80_AFTERSTATE_HEAD.exists():
+        force_g80 = os.environ.get("BB_FORCE_GEN80", "0") == "1"
+        if (not force_g79) and (not force_g80) and _Gen79AfterstateInference is not None and GEN81_AFTERSTATE_ONNX.exists() and GEN81_AFTERSTATE_HEAD.exists():
+            try:
+                _RANKER_SINGLETON = _Gen79AfterstateInference(
+                    onnx_path=GEN81_AFTERSTATE_ONNX,
+                    head_path=GEN81_AFTERSTATE_HEAD,
+                    prefer_trt=True,
+                )
+            except Exception:
+                _RANKER_SINGLETON = None
+        if _RANKER_SINGLETON is None and (not force_g79) and _Gen79AfterstateInference is not None and GEN80_AFTERSTATE_ONNX.exists() and GEN80_AFTERSTATE_HEAD.exists():
             try:
                 _RANKER_SINGLETON = _Gen79AfterstateInference(
                     onnx_path=GEN80_AFTERSTATE_ONNX,
@@ -484,18 +496,19 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
     non_pale_macro_mode = str(payload.get("non_pale_macro_mode", DEFAULT_NON_PALE_MACRO_MODE))
     ranker = get_ranker_inference()
-    is_g80_4m = (
-        ranker is not None
-        and getattr(ranker, "supports_afterstate_v4", False)
-        and "gen80_afterstate_4m" in str(getattr(ranker, "onnx_path", ""))
-    )
+    onnx_s = str(getattr(ranker, "onnx_path", "")) if ranker is not None else ""
+    is_as_v4 = ranker is not None and getattr(ranker, "supports_afterstate_v4", False)
     engine_tag = (
-        "gen80_rust_4090_afterstate_4m"
-        if is_g80_4m
+        "gen81_rust_4090_afterstate_4m"
+        if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
         else (
-            "gen79_rust_4090_afterstate_8m"
-            if (ranker is not None and getattr(ranker, "supports_afterstate_v4", False))
-            else "gen79_rust_4090_puct_k12"
+            "gen80_rust_4090_afterstate_4m"
+            if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+            else (
+                "gen79_rust_4090_afterstate_8m"
+                if is_as_v4
+                else "gen79_rust_4090_puct_k12"
+            )
         )
     )
 
@@ -1320,19 +1333,19 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path.startswith("/health"):
             rk = get_ranker_inference()
-            is_g80_4m = (
-                _RS_ENGINE is not None
-                and rk is not None
-                and getattr(rk, "supports_afterstate_v4", False)
-                and "gen80_afterstate_4m" in str(getattr(rk, "onnx_path", ""))
-            )
+            onnx_s = str(getattr(rk, "onnx_path", "")) if rk is not None else ""
+            is_as_v4 = _RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False)
             eng = (
-                "gen80_rust_4090_afterstate_4m"
-                if is_g80_4m
+                "gen81_rust_4090_afterstate_4m"
+                if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
                 else (
-                    "gen79_rust_4090_afterstate_8m"
-                    if (_RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False))
-                    else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                    "gen80_rust_4090_afterstate_4m"
+                    if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                    else (
+                        "gen79_rust_4090_afterstate_8m"
+                        if is_as_v4
+                        else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                    )
                 )
             )
             self._send_json(200, {

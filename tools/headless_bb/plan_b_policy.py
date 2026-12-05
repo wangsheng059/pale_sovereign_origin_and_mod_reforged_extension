@@ -41,6 +41,8 @@ from tools.headless_bb.ml.ranker_net import Gen76RankerInference, Gen79Afterstat
 
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+ONNX_AFTERSTATE_G81 = DATA_DIR / "gen81_afterstate_4m.onnx"
+HEAD_AFTERSTATE_G81 = DATA_DIR / "gen81_afterstate_head.bin"
 ONNX_AFTERSTATE_G80 = DATA_DIR / "gen80_afterstate_4m.onnx"
 HEAD_AFTERSTATE_G80 = DATA_DIR / "gen80_afterstate_head.bin"
 ONNX_AFTERSTATE_G79 = DATA_DIR / "gen79_afterstate_8m.onnx"
@@ -53,10 +55,15 @@ CKPT_PATH = DATA_DIR / "gen76_ranker_4090.pt"
 _SHARED_RANKER: Optional[object] = None
 
 
-def get_shared_ranker(force_gen78: bool = False, force_gen79: bool = False) -> Optional[object]:
+def get_shared_ranker(
+    force_gen78: bool = False,
+    force_gen79: bool = False,
+    force_gen80: bool = False,
+) -> Optional[object]:
     global _SHARED_RANKER
     import os
     use_g79 = force_gen79 or (os.environ.get("BB_FORCE_GEN79", "0") == "1")
+    use_g80 = force_gen80 or (os.environ.get("BB_FORCE_GEN80", "0") == "1")
     if force_gen78:
         if CKPT_PATH_G78.exists() or ONNX_POLICY_G78.exists():
             return Gen76RankerInference(
@@ -67,7 +74,13 @@ def get_shared_ranker(force_gen78: bool = False, force_gen79: bool = False) -> O
             )
         return None
     if _SHARED_RANKER is None:
-        if (not use_g79) and ONNX_AFTERSTATE_G80.exists() and HEAD_AFTERSTATE_G80.exists():
+        if (not use_g79) and (not use_g80) and ONNX_AFTERSTATE_G81.exists() and HEAD_AFTERSTATE_G81.exists():
+            _SHARED_RANKER = Gen79AfterstateInference(
+                onnx_path=ONNX_AFTERSTATE_G81,
+                head_path=HEAD_AFTERSTATE_G81,
+                prefer_trt=True,
+            )
+        elif (not use_g79) and ONNX_AFTERSTATE_G80.exists() and HEAD_AFTERSTATE_G80.exists():
             _SHARED_RANKER = Gen79AfterstateInference(
                 onnx_path=ONNX_AFTERSTATE_G80,
                 head_path=HEAD_AFTERSTATE_G80,

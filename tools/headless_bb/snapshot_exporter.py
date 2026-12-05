@@ -2636,6 +2636,7 @@ def main():
     ap.add_argument("--blind-gen78", action="store_true", help="Export zero-overlap sealed Gen 78 blind snapshot set (upgraded 8 camps)")
     ap.add_argument("--blind-gen79", action="store_true", help="Export zero-overlap sealed Gen 79 blind snapshot set (upgraded 8 camps, seed_base=16101)")
     ap.add_argument("--blind-gen80", action="store_true", help="Export zero-overlap sealed Gen 80 blind snapshot set (upgraded 8 camps, seed_base=17101)")
+    ap.add_argument("--blind-gen81", action="store_true", help="Export zero-overlap sealed Gen 81 blind snapshot set (upgraded 8 camps, seed_base=18101)")
     ap.add_argument("--player-save", default="", help="Export read-only snapshots for a single external player save stem")
     ap.add_argument("--player-kind", default="player1", help="Snapshot kind tag for --player-save")
     ap.add_argument("--night-seeds", default="", help="Optional comma-separated night special seeds for --player-save")
@@ -2716,6 +2717,9 @@ def main():
         return
     if args.blind_gen80:
         export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=80, seed_base=17101)
+        return
+    if args.blind_gen81:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=81, seed_base=18101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]
