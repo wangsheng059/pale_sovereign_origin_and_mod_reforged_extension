@@ -765,39 +765,74 @@ fn extract_graph_features_bytes<'py>(
     ))
 }
 
-/// Sanity-test the procedural random map/roster generator across `n_battles` diverse battles on 24 cores.
+/// Gen 80 Phase 1 Audit: test ALL 10 enemy families (incl. 3 beast subtypes, Goblins, Southern+Champs)
+/// AND ALL 3 self-play modes (Camp Mirrors, Cross-Living Civil War, Pale Champ vs Scourge) with 50/50 opponent mix!
 #[pyfunction]
-fn generate_procgen_stats(n_battles: usize, base_seed: u64) -> PyResult<String> {
+#[pyo3(signature = (n_battles=400, base_seed=801001, enemy_aggro_mode=1))]
+fn generate_procgen_stats(n_battles: usize, base_seed: u64, enemy_aggro_mode: u8) -> PyResult<String> {
     let t0 = Instant::now();
+    // 10 PvE families (0..10) + 3 self-play buckets (10=CampMirror, 11=CrossLivingCW, 12=PaleCW)
     let res: Vec<(u8, u8, u8, i8, f32, u16)> = (0..n_battles)
         .into_par_iter()
         .map(|i| {
             let tier = (i % 3) as u8;
-            let p_style = ((i / 3) % 5) as u8;
-            let e_family = ((i / 15) % 6) as u8;
+            let bucket = (i / 3) % 13;
+            let (p_style, e_family) = if bucket < 10 {
+                // PvE across Living (0..4, heavy p_style=3) + Pale (4) vs all 10 enemy families!
+                const P_PVE: [u8; 6] = [0, 1, 2, 3, 3, 4];
+                (P_PVE[(i / 39) % P_PVE.len()], bucket as u8)
+            } else {
+                // Self-play buckets: 10->p_style=5 (Camp Mirror), 11->p_style=6 (Cross-Living CW), 12->p_style=7 (Pale CW)
+                ((bucket - 5) as u8, ((i / 39) % 5) as u8)
+            };
             let seed = base_seed ^ ((i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
             let mut b = generate_procedural_battle(seed, tier, p_style, e_family);
-            let (w, sc, r) = playout_battle(&mut b, REGIME_DEFAULT, REGIME_DEFAULT, 25, 0);
-            (tier, p_style, e_family, w, sc, r)
+            let e_rg = resolve_enemy_regime(enemy_aggro_mode, i);
+            let (w, sc, r) = playout_battle(&mut b, REGIME_DEFAULT, e_rg, 34, 0);
+            (tier, p_style, bucket as u8, w, sc, r)
         })
         .collect();
     let elapsed = t0.elapsed().as_secs_f64();
     let wins = res.iter().filter(|x| x.3 == 0).count();
     let avg_r = res.iter().map(|x| x.5 as f64).sum::<f64>() / (n_battles.max(1) as f64);
-    let mut fam_wins = [0usize; 6];
-    let mut fam_cnt = [0usize; 6];
+    let names = [
+        "0_Nomad", "1_Necro", "2_Noble", "3_OrcBarb",
+        "4_Beast_PureUnhold", "5_Beast_SpiderWolf", "6_Beast_UnholdHyena",
+        "7_Goblins", "8_Southern_MultiChamp", "9_Ancient",
+        "SP_CampMirror", "SP_CrossLivingCW", "SP_PaleChampVsScourge",
+    ];
+    let mut b_wins = [0usize; 13];
+    let mut b_cnt = [0usize; 13];
+    let mut b_q = [0.0f64; 13];
     for x in &res {
-        let f = (x.2 as usize) % 6;
-        fam_cnt[f] += 1;
-        if x.3 == 0 { fam_wins[f] += 1; }
+        let f = (x.2 as usize) % 13;
+        b_cnt[f] += 1;
+        b_q[f] += x.4 as f64;
+        if x.3 == 0 { b_wins[f] += 1; }
     }
+    let mut fam_map = serde_json::Map::new();
+    let mut fam_wrs: Vec<f64> = Vec::with_capacity(10);
+    for f in 0..13 {
+        let wr = if b_cnt[f] > 0 { b_wins[f] as f64 / b_cnt[f] as f64 } else { 0.0 };
+        let mq = if b_cnt[f] > 0 { b_q[f] / b_cnt[f] as f64 } else { 0.0 };
+        if f < 10 {
+            fam_wrs.push((wr * 1000.0).round() / 1000.0);
+        }
+        fam_map.insert(
+            names[f].to_string(),
+            json!({ "n": b_cnt[f], "win_rate": (wr * 1000.0).round() / 1000.0, "mean_q": (mq * 10.0).round() / 10.0 }),
+        );
+    }
+    let overall_wr = ((wins as f64) / (n_battles.max(1) as f64) * 1000.0).round() / 1000.0;
     let out = json!({
         "n_battles": n_battles,
-        "elapsed_s": elapsed,
-        "battles_per_sec": (n_battles as f64) / elapsed.max(1e-6),
-        "overall_win_rate": (wins as f64) / (n_battles.max(1) as f64),
-        "avg_rounds": avg_r,
-        "family_win_rates": (0..6).map(|f| if fam_cnt[f] > 0 { fam_wins[f] as f64 / fam_cnt[f] as f64 } else { 0.0 }).collect::<Vec<_>>()
+        "elapsed_s": (elapsed * 100.0).round() / 100.0,
+        "battles_per_sec": ((n_battles as f64) / elapsed.max(1e-6) * 10.0).round() / 10.0,
+        "win_rate": overall_wr,
+        "overall_win_rate": overall_wr,
+        "avg_rounds": (avg_r * 10.0).round() / 10.0,
+        "family_win_rates": fam_wrs,
+        "buckets": fam_map,
     });
     Ok(out.to_string())
 }
@@ -1363,11 +1398,234 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     Ok(out.to_string())
 }
 
+/// Gen 80 Phase 2 Variance-Reduction Ablation: measure exact CRN paired SE(Q_k - Q_0) and timing
+/// across full 12/24/32 CRN playouts vs 6-round cutoff + antisymmetric NN V leaf evaluation (control variate)!
+#[pyfunction]
+#[pyo3(signature = (n_nodes=48, base_seed=802001))]
+fn audit_teacher_variance_rs(py: Python<'_>, n_nodes: usize, base_seed: u64) -> PyResult<String> {
+    let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
+        // Sample `n_nodes` contested R2-R5 decision forks across Living/Pale/Beasts/Mirror
+        let mut nodes: Vec<(FlatBattleState, usize, Vec<CandidateAction>)> = Vec::with_capacity(n_nodes);
+        for i in 0..(n_nodes * 4) {
+            if nodes.len() >= n_nodes {
+                break;
+            }
+            let tier = (i % 3) as u8;
+            let ps = match i % 5 {
+                0 => 3, // HeavyFront2H
+                1 => 4, // Pale
+                2 => 5, // Camp Mirror
+                3 => 0, // Balanced Living
+                _ => 6, // Cross-Living CW
+            };
+            let ef = crate::procgen::GEN80_ENEMY_SCHED[i % crate::procgen::GEN80_ENEMY_SCHED.len()];
+            let sd = base_seed ^ ((i as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
+            let mut b = generate_procedural_battle(sd, tier, ps, ef);
+            let target_r = (2 + (i % 4)) as u16;
+            let _ = playout_battle(&mut b, REGIME_DEFAULT, resolve_enemy_regime(1, i), target_r, sd);
+            if is_battle_over(&b).0 {
+                continue;
+            }
+            start_new_round(&mut b);
+            while let Some(u16_id) = b.pop_tq() {
+                let uid = u16_id as usize;
+                if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_turn_done != 0 {
+                    continue;
+                }
+                if !on_actor_turn_start(&mut b, uid) {
+                    continue;
+                }
+                if b.actors[uid].side == 0 && b.actors[uid].ap >= 4 {
+                    let cands = generate_candidates_rs(&b, uid, MAX_NN_CANDS);
+                    if cands.len() >= 3 {
+                        nodes.push((b, uid, cands));
+                        break;
+                    }
+                }
+                let rg = if b.actors[uid].side == 0 { REGIME_DEFAULT } else { resolve_enemy_regime(1, i) };
+                while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].can_continue_turn() {
+                    if step_actor_regime(&mut b, uid, rg) != 1 {
+                        break;
+                    }
+                }
+                b.actors[uid].is_turn_done = 1;
+                on_actor_turn_end(&mut b, uid);
+            }
+        }
+        let m = nodes.len();
+        if m == 0 {
+            return Err("no valid nodes sampled".to_string());
+        }
+
+        // Ground truth reference: 64 CRN full 34R playouts (for bias & correlation audit!)
+        let ref64: Vec<Vec<f32>> = nodes
+            .par_iter()
+            .enumerate()
+            .map(|(ni, (st, uid, cands))| {
+                let (q, _, _) = eval_afterstate_teacher_rollouts(st, *uid, cands, REGIME_DEFAULT, 64, 34, base_seed ^ 0xDEAD_BEEF ^ (ni as u64), false, 1);
+                q
+            })
+            .collect();
+
+        let mut rows = Vec::new();
+        for &(n_crn, label) in &[(12usize, "CRN12_full34R"), (24usize, "CRN24_full34R"), (32usize, "CRN32_full34R")] {
+            let t0 = Instant::now();
+            let evals: Vec<(Vec<f32>, Vec<f32>)> = nodes
+                .par_iter()
+                .enumerate()
+                .map(|(ni, (st, uid, cands))| {
+                    let (q, _, se) = eval_afterstate_teacher_rollouts(st, *uid, cands, REGIME_DEFAULT, n_crn, 34, base_seed ^ 0x1111_2222 ^ ((ni as u64) * 31), false, 1);
+                    (q, se)
+                })
+                .collect();
+            let dt = t0.elapsed().as_secs_f64();
+            let mut se_all = Vec::new();
+            let mut abs_err_d = Vec::new();
+            let mut top1_agree = 0usize;
+            for (ni, (q, se)) in evals.iter().enumerate() {
+                let qr = &ref64[ni];
+                for ci in 1..q.len() {
+                    se_all.push(se[ci]);
+                    abs_err_d.push(((q[ci] - q[0]) - (qr[ci] - qr[0])).abs());
+                }
+                let b1 = q.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)).map(|x| x.0).unwrap_or(0);
+                let br = qr.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)).map(|x| x.0).unwrap_or(0);
+                if b1 == br { top1_agree += 1; }
+            }
+            se_all.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let med_se = se_all[se_all.len() / 2];
+            let mean_se = se_all.iter().sum::<f32>() / (se_all.len().max(1) as f32);
+            let mae_vs_64 = abs_err_d.iter().sum::<f32>() / (abs_err_d.len().max(1) as f32);
+            rows.push(json!({
+                "mode": label,
+                "n_nodes": m,
+                "elapsed_s": (dt * 100.0).round() / 100.0,
+                "ms_per_node": (dt * 1000.0 / (m as f64) * 10.0).round() / 10.0,
+                "median_pair_se": (med_se * 100.0).round() / 100.0,
+                "mean_pair_se": (mean_se * 100.0).round() / 100.0,
+                "mae_dq_vs_crn64": (mae_vs_64 * 100.0).round() / 100.0,
+                "top1_agree_crn64": ((top1_agree as f64) / (m as f64) * 1000.0).round() / 1000.0,
+            }));
+        }
+
+        // Also evaluate 6R-cutoff + antisymmetric NN V (if afterstate model loaded) vs full 34R!
+        if ort_eval::has_afterstate_model() {
+            let t0 = Instant::now();
+            let mut se_all = Vec::new();
+            let mut abs_err_d = Vec::new();
+            let mut top1_agree = 0usize;
+            for (ni, (st, uid, cands)) in nodes.iter().enumerate() {
+                let k = cands.len();
+                let n_crn = 24usize;
+                let base_s = base_seed ^ 0x1111_2222 ^ ((ni as u64) * 31);
+                let r_cut = (st.round + 6).min(34);
+                // Parallel 6R horizon rollout -> collect non-terminal leaves for batched 2B antisym NN V!
+                let leaves: Vec<(bool, f32, Option<CompactBoardState>)> = (0..(n_crn * k))
+                    .into_par_iter()
+                    .map(|idx| {
+                        let ri = idx / k;
+                        let ci = idx % k;
+                        let bseed = base_s ^ ((ri as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                        let sync_seed = base_s ^ ((ri as u64 + 1).wrapping_mul(104_729));
+                        let e_rg = resolve_enemy_regime(1, ri);
+                        let mut b = st.clone_public_belief(bseed, true).fast_clone(sync_seed);
+                        if *uid < b.n_actors && b.actors[*uid].alive() {
+                            let res = execute_candidate_rs(&mut b, *uid, &cands[ci], REGIME_DEFAULT);
+                            if res == 2 { wait_actor_turn(&mut b, *uid); }
+                            else if res == 0 { b.actors[*uid].is_turn_done = 1; on_actor_turn_end(&mut b, *uid); }
+                            else {
+                                let mut sf = 0;
+                                while b.actors[*uid].alive() && b.actors[*uid].is_turn_done == 0 && b.actors[*uid].can_continue_turn() && sf < 8 {
+                                    sf += 1;
+                                    match step_actor_regime(&mut b, *uid, REGIME_DEFAULT) {
+                                        2 => { wait_actor_turn(&mut b, *uid); break; }
+                                        0 => { b.actors[*uid].is_turn_done = 1; break; }
+                                        _ => {}
+                                    }
+                                }
+                                if b.actors[*uid].alive() && b.actors[*uid].is_turn_done != 0 { on_actor_turn_end(&mut b, *uid); }
+                            }
+                        }
+                        let (_, sc, _) = playout_battle(&mut b, REGIME_DEFAULT, e_rg, r_cut, sync_seed);
+                        if is_battle_over(&b).0 {
+                            (true, sc, None)
+                        } else {
+                            (false, sc, Some(extract_compact_board(&b)))
+                        }
+                    })
+                    .collect();
+
+                let mut non_term_boards = Vec::new();
+                let mut non_term_idxs = Vec::new();
+                for (li, (term, _, cb)) in leaves.iter().enumerate() {
+                    if !term {
+                        if let Some(c) = cb {
+                            non_term_boards.push(c.clone());
+                            non_term_idxs.push(li);
+                        }
+                    }
+                }
+                let mut scores: Vec<f32> = leaves.iter().map(|x| x.1).collect();
+                if !non_term_boards.is_empty() {
+                    let n_max = non_term_boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+                    if let Ok(vs) = eval_afterstate_antisym_values(&non_term_boards, n_max) {
+                        for (vi, &li) in non_term_idxs.iter().enumerate() {
+                            if vi < vs.len() {
+                                scores[li] = crate::search::value_to_bb_score(vs[vi]);
+                            }
+                        }
+                    }
+                }
+                let mut q_m = vec![0.0f64; k];
+                let mut d_s = vec![0.0f64; k];
+                let mut d_q = vec![0.0f64; k];
+                for ri in 0..n_crn {
+                    let s0 = scores[ri * k] as f64;
+                    for ci in 0..k {
+                        let sv = scores[ri * k + ci] as f64;
+                        q_m[ci] += sv;
+                        let df = sv - s0;
+                        d_s[ci] += df;
+                        d_q[ci] += df * df;
+                    }
+                }
+                let nf = n_crn as f64;
+                let q_f: Vec<f32> = q_m.iter().map(|&s| (s / nf) as f32).collect();
+                let qr = &ref64[ni];
+                for ci in 1..k {
+                    let md = d_s[ci] / nf;
+                    let var = ((d_q[ci] - nf * md * md) / (nf - 1.0)).max(0.0);
+                    se_all.push((var / nf).sqrt() as f32);
+                    abs_err_d.push(((q_f[ci] - q_f[0]) - (qr[ci] - qr[0])).abs());
+                }
+                let b1 = q_f.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)).map(|x| x.0).unwrap_or(0);
+                let br = qr.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)).map(|x| x.0).unwrap_or(0);
+                if b1 == br { top1_agree += 1; }
+            }
+            let dt = t0.elapsed().as_secs_f64();
+            se_all.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            rows.push(json!({
+                "mode": "CRN24_6R_cutoff_antisymV",
+                "n_nodes": m,
+                "elapsed_s": (dt * 100.0).round() / 100.0,
+                "ms_per_node": (dt * 1000.0 / (m as f64) * 10.0).round() / 10.0,
+                "median_pair_se": (se_all[se_all.len() / 2] * 100.0).round() / 100.0,
+                "mean_pair_se": ((se_all.iter().sum::<f32>() / (se_all.len().max(1) as f32)) * 100.0).round() / 100.0,
+                "mae_dq_vs_crn64": ((abs_err_d.iter().sum::<f32>() / (abs_err_d.len().max(1) as f32)) * 100.0).round() / 100.0,
+                "top1_agree_crn64": ((top1_agree as f64) / (m as f64) * 1000.0).round() / 1000.0,
+            }));
+        }
+        Ok(json!({ "variance_audit": rows }))
+    }).map_err(PyValueError::new_err)?;
+    Ok(out.to_string())
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_teacher_variance_rs, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_snapshots_batch, m)?)?;
     m.add_function(wrap_pyfunction!(ort_load_models, m)?)?;
