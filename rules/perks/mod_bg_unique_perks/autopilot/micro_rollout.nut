@@ -219,7 +219,22 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     }
                 } catch (eWT) {}
             }
-            if (::BGP.hasShield(u)) s += ",\"hasSh\":true";
+            if (::BGP.hasShield(u))
+            {
+                s += ",\"hasSh\":true";
+                try {
+                    local shItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+                    if (shItem != null && shItem.isItemType(::Const.Items.ItemType.Shield))
+                    {
+                        local shM = shItem.getMeleeDefense();
+                        local shR = shItem.getRangedDefense();
+                        local shC = shItem.getCondition();
+                        if (shM != 15) s += ",\"shM\":" + shM;
+                        if (shR != 15) s += ",\"shR\":" + shR;
+                        if (shC != 32) s += ",\"shC\":" + shC;
+                    }
+                } catch (eSh) {}
+            }
             if (uFlags.has("undead")) s += ",\"isUd\":true";
             if (uFlags.has("skeleton") || u.ClassName.find("skeleton") != null) s += ",\"isSkel\":true";
             if (u.ClassName.find("zombie") != null) s += ",\"isZomb\":true";

@@ -63,7 +63,7 @@ DEFAULT_PUCT_MAX_DEPTH = 6
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
-DEFAULT_ATOMIC_ACCEPT_MARGIN = 10.5
+DEFAULT_ATOMIC_ACCEPT_MARGIN = 8.5
 DEFAULT_PALE_ACCEPT_MARGIN = 11.5
 DEFAULT_ENEMY_AGGRO_MODE = 0
 _OVERRIDE_ATOMIC_MARGIN: Any = None
@@ -296,10 +296,19 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
     non_pale_macro_mode = str(payload.get("non_pale_macro_mode", DEFAULT_NON_PALE_MACRO_MODE))
     ranker = get_ranker_inference()
+    is_g80_4m = (
+        ranker is not None
+        and getattr(ranker, "supports_afterstate_v4", False)
+        and "gen80_afterstate_4m" in str(getattr(ranker, "onnx_path", ""))
+    )
     engine_tag = (
-        "gen79_rust_4090_afterstate_8m"
-        if (ranker is not None and getattr(ranker, "supports_afterstate_v4", False))
-        else "gen79_rust_4090_puct_k12"
+        "gen80_rust_4090_afterstate_4m"
+        if is_g80_4m
+        else (
+            "gen79_rust_4090_afterstate_8m"
+            if (ranker is not None and getattr(ranker, "supports_afterstate_v4", False))
+            else "gen79_rust_4090_puct_k12"
+        )
     )
 
     # Restrict macro switching to R1 & R2 opening/fog reveal only.
@@ -558,7 +567,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
         "ok": True,
-        "engine": "gen79_rust_4090_afterstate_8m" if (ranker is not None and getattr(ranker, "supports_afterstate_v4", False)) else "gen79_rust_4090_puct_k12",
+        "engine": engine_tag,
         "mode_macro": mode_macro,
         "active_regime": active_regime,
         "regime_idx": regime_idx,
@@ -1099,10 +1108,20 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path.startswith("/health"):
             rk = get_ranker_inference()
+            is_g80_4m = (
+                _RS_ENGINE is not None
+                and rk is not None
+                and getattr(rk, "supports_afterstate_v4", False)
+                and "gen80_afterstate_4m" in str(getattr(rk, "onnx_path", ""))
+            )
             eng = (
-                "gen79_rust_4090_afterstate_8m"
-                if (_RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False))
-                else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                "gen80_rust_4090_afterstate_4m"
+                if is_g80_4m
+                else (
+                    "gen79_rust_4090_afterstate_8m"
+                    if (_RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False))
+                    else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                )
             )
             self._send_json(200, {
                 "ok": True,

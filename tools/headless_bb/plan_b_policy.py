@@ -195,9 +195,14 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
                     entry["isLoad"] = bool(a.main.is_loaded)
                 if a.main.is_bow: entry["isBow"] = True
                 if a.main.is_throw: entry["isThrow"] = True
-                if a.main.ammo > 0: entry["ammo"] = int(a.main.ammo)
-                elif a.ammo is not None and a.ammo.ammo > 0: entry["ammo"] = int(a.ammo.ammo)
-        if a.has_shield: entry["hasSh"] = True
+                cur_ammo = int(a.main.ammo) if a.main.ammo > 0 else (int(a.ammo.ammo) if a.ammo is not None else 0)
+                entry["ammo"] = max(0, cur_ammo)
+        if a.has_shield:
+            entry["hasSh"] = True
+            if a.off is not None:
+                if int(a.off.mdef) != 15: entry["shM"] = int(a.off.mdef)
+                if int(a.off.rdef) != 15: entry["shR"] = int(a.off.rdef)
+                if int(a.off.cond) != 32: entry["shC"] = int(a.off.cond)
         if "undead" in a.flags: entry["isUd"] = True
         if "skeleton" in a.flags or "skeleton" in a.cls: entry["isSkel"] = True
         if "zombie" in a.cls: entry["isZomb"] = True
@@ -469,7 +474,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         rust_budget_ms: int = 145,
         n_beliefs: int = 12,
         accept_margin: float = 8.0,
-        atomic_accept_margin: float = 10.5,
+        atomic_accept_margin: float = 8.5,
         pale_accept_margin: float = 11.5,
         nn_blend_weight: float = 0.0,
         pale_nn_blend_weight: float = 0.0,

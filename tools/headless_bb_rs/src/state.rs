@@ -1683,7 +1683,13 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canDecap").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_DECAPITATE; }
             if av.get("canTA").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_TAKE_AIM; }
             if av.get("canAim").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AIMED_SHOT; }
-            if av.get("hasSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HAS_SHIELD; a.sh_cond = 32; a.sh_mdef = 15; a.sh_rdef = 15; a.skills |= SK_SHIELDWALL; }
+            if av.get("hasSh").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.flags |= FL_HAS_SHIELD;
+                a.sh_cond = av.get("shC").and_then(|x| x.as_i64()).unwrap_or(32).clamp(1, 120) as i16;
+                a.sh_mdef = av.get("shM").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 45) as i16;
+                a.sh_rdef = av.get("shR").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 45) as i16;
+                a.skills |= SK_SHIELDWALL;
+            }
             if av.get("isUd").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_UNDEAD; }
             if av.get("isSkel").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_SKELETON | FL_UNDEAD; }
             if av.get("isLich").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_LICH | FL_UNDEAD; state.lich_deployed = 1; }
@@ -1858,6 +1864,48 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if a.knee_arrow_turns > 0 { a.effects |= EFF_KNEE_ARROW; }
             a.daze_turns = av.get("dazeT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             if a.daze_turns > 0 { a.effects |= EFF_DAZED; }
+
+            // Exact mid-battle live stat unbaking (mirrors `parse_snapshot_json`):
+            // Both `micro_rollout.nut` (`getMeleeSkill`/`getMeleeDefense`) and `plan_b_policy.py`
+            // (`effective_msk`/`effective_mdef`) transmit ALREADY-modified effective combat stats.
+            // Invert active dynamic multipliers/flat buffs so `effective_*()` returns the exact live stat
+            // at parse time (0 double-counting!) and updates accurately as buffs expire during rollouts.
+            let msk_live_m = a.skill_mult() * if a.daze_turns > 0 { 0.75 } else { 1.0 };
+            let rsk_live_m = a.skill_mult();
+            a.r1_msk_unbaked = (a.msk as f32) / msk_live_m.max(0.25);
+            a.r1_rsk_unbaked = (a.rsk as f32) / rsk_live_m.max(0.25);
+
+            let mut md_u = a.mdef as f32;
+            if a.insects_turns > 0 || (a.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }
+            if a.possessed_turns > 0 || (a.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
+            md_u /= a.morale_mult().max(0.50);
+            if (a.effects & EFF_SHIELDWALL) != 0 && a.has_shield() {
+                let sm = if (a.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+                let dm = a.champion_def_mult();
+                md_u -= ((a.sh_mdef as f32 * sm).floor() * dm).floor();
+            }
+            if a.is_stunned() { md_u /= 0.50; }
+            if a.is_rooted() {
+                let rm = if (a.effects & EFF_NET) != 0 && (a.effects & (EFF_ROOTED | EFF_WEB)) == 0 { 0.75 } else { 0.55 };
+                md_u /= rm;
+            }
+            if a.hold_steady_turns > 0 || (a.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
+            if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { md_u += 10.0; }
+            a.r1_mdef_unbaked = md_u;
+
+            let mut rd_u = a.rdef as f32;
+            if a.insects_turns > 0 || (a.effects & EFF_INSECTS) != 0 { rd_u /= 0.65; }
+            if a.possessed_turns > 0 || (a.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
+            rd_u /= a.morale_mult().max(0.50);
+            if (a.effects & EFF_SHIELDWALL) != 0 && a.has_shield() {
+                let sm = if (a.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+                let dm = a.champion_def_mult();
+                rd_u -= ((a.sh_rdef as f32 * sm).floor() * dm).floor();
+            }
+            if a.is_rooted() { rd_u /= 0.55; }
+            if a.hold_steady_turns > 0 || (a.effects & EFF_HOLD_STEADY) != 0 { rd_u -= 10.0; }
+            a.r1_rdef_unbaked = rd_u;
+
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.push_tq(uid as u16);

@@ -118,7 +118,14 @@ class OnnxFriendlyMHA(nn.Module):
 class HexGraphAttentionBlock(nn.Module):
     """Multi-Head Self-Attention with additive relative Hex-Graph pairwise edge bias (ONNX dynamic-N safe!)."""
 
-    def __init__(self, d_model: int = 192, n_heads: int = 6, d_ff: int = 384, dropout: float = 0.08):
+    def __init__(
+        self,
+        d_model: int = 192,
+        n_heads: int = 6,
+        d_ff: int = 384,
+        dropout: float = 0.08,
+        use_external_bias: bool = False,
+    ):
         super().__init__()
         assert d_model % n_heads == 0
         self.d_model = d_model
@@ -126,15 +133,21 @@ class HexGraphAttentionBlock(nn.Module):
         self.d_head = d_model // n_heads
         self.scale = 1.0 / math.sqrt(self.d_head)
         self.dropout_p = float(dropout)
+        self.use_external_bias = bool(use_external_bias)
 
         self.norm1 = nn.LayerNorm(d_model)
         self.qkv = nn.Linear(d_model, d_model * 3)
         self.out_proj = nn.Linear(d_model, d_model)
-        self.pair_bias = nn.Sequential(
-            nn.Linear(F_PAIR, n_heads * 2),
-            nn.GELU(),
-            nn.Linear(n_heads * 2, n_heads),
-        )
+        if not self.use_external_bias:
+            self.pair_bias = nn.Sequential(
+                nn.Linear(F_PAIR, n_heads * 2),
+                nn.GELU(),
+                nn.Linear(n_heads * 2, n_heads),
+            )
+            self.bias_scale = None
+        else:
+            self.pair_bias = None
+            self.bias_scale = None
         self.attn_drop = nn.Dropout(dropout)
         self.drop = nn.Dropout(dropout)
 
@@ -147,7 +160,13 @@ class HexGraphAttentionBlock(nn.Module):
             nn.Dropout(dropout),
         )
 
-    def forward(self, x: torch.Tensor, pair: torch.Tensor, ent_mask_f: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        pair: torch.Tensor,
+        ent_mask_f: torch.Tensor,
+        precomputed_bias: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
         B, N, D = x.shape
         h = self.norm1(x)
         qkv = self.qkv(h).view(B, N, 3, self.n_heads, self.d_head)
@@ -155,10 +174,14 @@ class HexGraphAttentionBlock(nn.Module):
         k = qkv[:, :, 1].transpose(1, 2)
         v = qkv[:, :, 2].transpose(1, 2)
 
-        bias = self.pair_bias(pair).permute(0, 3, 1, 2)  # [B, H, N, N]
-        inv_key = (1.0 - ent_mask_f).unsqueeze(1).unsqueeze(2)  # [B, 1, 1, N]
-        # Scale Q BEFORE matmul and use FP16-safe mask (-500.0) so BF16-trained weights never overflow TensorRT FP16 (max 65504)!
-        scores = torch.matmul(q * self.scale, k.transpose(-2, -1)) + bias + inv_key * (-500.0)
+        if precomputed_bias is not None:
+            # Pre-fused `[B, H, N, N]` hex-edge bias + `-500` key mask computed ONCE across all layers (zero redundant N^2 ops!)
+            scores = torch.matmul(q * self.scale, k.transpose(-2, -1)) + precomputed_bias
+        else:
+            bias = self.pair_bias(pair).permute(0, 3, 1, 2)  # [B, H, N, N]
+            inv_key = (1.0 - ent_mask_f).unsqueeze(1).unsqueeze(2)  # [B, 1, 1, N]
+            # Scale Q BEFORE matmul and use FP16-safe mask (-500.0) so BF16-trained weights never overflow TensorRT FP16 (max 65504)!
+            scores = torch.matmul(q * self.scale, k.transpose(-2, -1)) + bias + inv_key * (-500.0)
         attn = F.softmax(scores, dim=-1)
         attn = self.attn_drop(attn)
         out = torch.matmul(attn, v).transpose(1, 2).contiguous().view(B, N, D)
@@ -830,6 +853,7 @@ class HexAfterstateNetGen79(nn.Module):
         f_ent: int = F_ENT,
         f_cand: int = F_CAND,
         f_global: int = F_GLOBAL,
+        shared_pair_bias: bool = False,
     ):
         super().__init__()
         self.d_model = d_model
@@ -840,14 +864,34 @@ class HexAfterstateNetGen79(nn.Module):
         self.f_ent = f_ent
         self.f_cand = f_cand
         self.f_global = f_global
+        self.shared_pair_bias = bool(shared_pair_bias)
 
         self.ent_in = nn.Sequential(
             nn.Linear(f_ent, d_model),
             nn.LayerNorm(d_model),
             nn.GELU(),
         )
+        if self.shared_pair_bias:
+            # 16-channel Tensor-Core aligned hidden dim for optimal RTX 4090 TRT FP16 throughput!
+            hid_p = max(16, n_heads * 2)
+            self.shared_pair_bias_net = nn.Sequential(
+                nn.Linear(F_PAIR, hid_p),
+                nn.GELU(),
+                nn.Linear(hid_p, n_heads),
+            )
+        else:
+            self.shared_pair_bias_net = None
         self.blocks = nn.ModuleList(
-            [HexGraphAttentionBlock(d_model=d_model, n_heads=n_heads, d_ff=d_ff, dropout=dropout) for _ in range(n_layers)]
+            [
+                HexGraphAttentionBlock(
+                    d_model=d_model,
+                    n_heads=n_heads,
+                    d_ff=d_ff,
+                    dropout=dropout,
+                    use_external_bias=self.shared_pair_bias,
+                )
+                for _ in range(n_layers)
+            ]
         )
         self.glob_in = nn.Sequential(
             nn.Linear(f_global, d_model),
@@ -913,8 +957,13 @@ class HexAfterstateNetGen79(nn.Module):
         ent_mask_f = torch.cat([slot0, raw_m[:, 1:]], dim=1)
 
         h = self.ent_in(ent) * ent_mask_f.unsqueeze(-1)
+        if self.shared_pair_bias_net is not None:
+            inv_key = (1.0 - ent_mask_f).unsqueeze(1).unsqueeze(2)  # [B, 1, 1, N]
+            shared_bias = self.shared_pair_bias_net(pair).permute(0, 3, 1, 2) + inv_key * (-500.0)
+        else:
+            shared_bias = None
         for blk in self.blocks:
-            h = blk(h, pair, ent_mask_f)
+            h = blk(h, pair, ent_mask_f, precomputed_bias=shared_bias)
 
         attn_l = self.pool_attn_score(h).squeeze(-1)  # [B, N]
         ally_m = (ent[..., 1] > 0.5).to(h.dtype)

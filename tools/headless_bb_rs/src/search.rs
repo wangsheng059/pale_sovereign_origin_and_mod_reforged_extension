@@ -1231,7 +1231,14 @@ fn descend_puct_to_frontier(
                 continue;
             }
         }
-        if (!exploit_only || (is_min && allow_min_probe)) && arena.len() < 448 {
+        let expand_ok = if depth <= 1 {
+            true
+        } else if depth == 2 {
+            arena[cur_node].visits[act_idx] >= 2
+        } else {
+            arena[cur_node].visits[act_idx] >= 3
+        };
+        if (!exploit_only || (is_min && allow_min_probe)) && expand_ok && arena.len() < 448 {
             // For Enemy HVT Min nodes, generate offensive/lethal K=6 pool for perspective-flipped 4090 Top-2 selection!
             let child_cands = if is_min {
                 generate_enemy_min_cands_rs(&b, next_uid, 6)
@@ -1296,6 +1303,8 @@ fn run_wave_batched_puct_gen79(
     } else {
         internal_nn_max_depth.min(max_depth)
     };
+    let root_round = beliefs[0].round;
+    let playout_max_rounds: u16 = (root_round + 16).clamp(24, 34);
     let wall_cap_ms = if hard_ms <= 200 {
         (hard_ms + 32).min(235)
     } else {
@@ -1421,13 +1430,13 @@ fn run_wave_batched_puct_gen79(
                 &mut jb.state,
                 fallback_regime,
                 jb.enemy_regime,
-                34,
+                playout_max_rounds,
                 jb.sync_seed,
                 Some(t0),
                 wall_cap_ms,
             );
             let (ended_f, _) = is_battle_over(&jb.state);
-            if !ended_f && jb.state.round < 34 && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            if !ended_f && jb.state.round < playout_max_rounds && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
                 jb.truncated = true;
                 return;
             }
@@ -1527,14 +1536,24 @@ fn run_wave_batched_puct_gen79(
         }
         let mut edge_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_edges.len()];
         if has_pol && !uniq_edges.is_empty() && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
-            let mut nn_eidxs: Vec<usize> = Vec::with_capacity(uniq_edges.len());
-            let mut prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = Vec::with_capacity(uniq_edges.len());
-            for (ei, &(_, _, nu, is_min, wi)) in uniq_edges.iter().enumerate() {
-                if descended[wi].depth.saturating_add(1) <= eff_int_nn_depth {
-                    let cc = descended[wi].pending_expand.as_ref().unwrap().4.as_slice();
-                    nn_eidxs.push(ei);
-                    prior_reqs.push((&descended[wi].state, nu, cc, is_min));
-                }
+            // Keep per-wave internal NN prior batch <= 18 nodes (~<=110 boards -> single TRT B=128 pass, zero multi-chunk stalls!)
+            let mut ranked_e: Vec<(u32, usize)> = uniq_edges
+                .iter()
+                .enumerate()
+                .filter(|&(_, &(_, _, _, _, wi))| descended[wi].depth.saturating_add(1) <= eff_int_nn_depth)
+                .map(|(ei, &(pn, pa, _, is_min, wi))| {
+                    let prio = arena[pn].visits[pa] + if descended[wi].depth <= 1 { 100 } else { 0 } + if is_min { 50 } else { 0 };
+                    (prio, ei)
+                })
+                .collect();
+            ranked_e.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            let mut nn_eidxs: Vec<usize> = Vec::with_capacity(ranked_e.len().min(18));
+            let mut prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = Vec::with_capacity(ranked_e.len().min(18));
+            for &(_, ei) in ranked_e.iter().take(18) {
+                let (_, _, nu, is_min, wi) = uniq_edges[ei];
+                let cc = descended[wi].pending_expand.as_ref().unwrap().4.as_slice();
+                nn_eidxs.push(ei);
+                prior_reqs.push((&descended[wi].state, nu, cc, is_min));
             }
             if !prior_reqs.is_empty() {
                 if let Some(mut gp) = batch_eval_policy_priors_ort(&prior_reqs) {
@@ -1768,15 +1787,15 @@ fn run_wave_batched_puct_gen79(
                     }
                 }
             }
-            if min_cn >= 8 && max_ucb < 1.5 {
+            if min_cn >= 8 && max_ucb < 2.2 {
                 break;
             }
-            if s2_elapsed >= 65 && min_cn >= 6 && g_pair_n[best_a1] >= 24 && (best_m1 - 1.96 * best_se1) >= 22.0 {
+            if s2_elapsed >= 55 && min_cn >= 6 && g_pair_n[best_a1] >= 20 && (best_m1 - 1.96 * best_se1) >= 16.0 {
                 let beats_second = if n_cont <= 1 {
                     true
                 } else {
                     let comb_se = (best_se1 * best_se1 + best_se2 * best_se2).sqrt();
-                    (best_m1 - best_m2) >= 1.80 * comb_se + 5.0
+                    (best_m1 - best_m2) >= 1.75 * comb_se + 4.0
                 };
                 if beats_second {
                     break;

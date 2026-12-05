@@ -295,6 +295,32 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         return 0;
     }
 
+    // 2b. Out-of-ammo ranged units switch to 1H melee sidearm (matches BB & Python engine.py; eliminates endless kiting!)
+    if a.is_ranged() && !has_usable_ammo(&a) {
+        let qh_free = (a.perks & PERK_QUICK_HANDS) != 0 && a.quick_hands_spent == 0;
+        let swap_ap: i16 = if qh_free { 0 } else { 4 };
+        if a.ap >= swap_ap {
+            let act = &mut b.actors[uid];
+            act.ap -= swap_ap;
+            if qh_free { act.quick_hands_spent = 1; }
+            act.flags &= !(FL_IS_RANGED | FL_IS_BOW | FL_IS_XBOW | FL_IS_THROW | FL_IS_LOADED);
+            act.skills &= !SK_PRIMARY_RANGED;
+            act.skills |= SK_PRIMARY_MELEE;
+            act.pri_ap = 4;
+            act.pri_fat = 8;
+            act.pri_min_r = 1;
+            act.pri_max_r = 1;
+            act.pri_hit_b = 0;
+            act.pri_dist_pen = 0;
+            act.ideal_range = 1;
+            act.dmg_min = 25;
+            act.dmg_max = 40;
+            act.arm_mult = 0.70;
+            act.dir_mult = 0.25;
+            return 1;
+        }
+    }
+
     // 3. Reload crossbow / handgonne / mortar when unloaded & safe
     if (((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) && (a.flags & FL_IS_LOADED) == 0 && (a.skills & SK_RELOAD) != 0) && my_zoc == 0 {
         let rl_ap = if (a.flags2 & FL2_HAS_FIREARM) != 0 { 6 } else { 4 };
@@ -1144,7 +1170,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             return 1;
         }
     }
-    if (a.skills & SK_THROW_DIRT) != 0 && my_zoc >= 1 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(5) <= a.fat_max) {
+    if (a.skills & SK_THROW_DIRT) != 0 && my_zoc >= 1 && a.ap >= 3 && a.ap < a.dynamic_ap_max() && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(5) <= a.fat_max) {
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
