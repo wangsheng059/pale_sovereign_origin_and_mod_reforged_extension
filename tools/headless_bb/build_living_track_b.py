@@ -15,6 +15,7 @@ with a clean, zero-leakage, 0-third-party-error pure-living benchmark & training
 """
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
 import copy
 import hashlib
@@ -391,7 +392,121 @@ def build_living_track_b() -> dict:
     }
 
 
+def build_living_blind_gen80(
+    out_path: pathlib.Path | None = None,
+    seeds: Tuple[int, ...] = (17101, 17202),
+) -> dict:
+    """Build sealed zero-overlap Gen 80 Pure-Living Blind80 set (20 battles, unseen seeds 17101/17202).
+
+    Uses enemy prototypes from sealed `snapshots_blind_gen80.json` first (with Holdout fallback for
+    early-tier prototypes), generates fresh procedural maps with `seed_off=808000`, and asserts
+    0 map-geometry MD5 overlap against EVERY existing `snapshots_*.json` dataset in `data/`.
+    """
+    target_out = out_path if out_path is not None else (DATA_DIR / "snapshots_blind_gen80_living.json")
+    v3_raw = json.loads((DATA_DIR / "snapshots_multi_v3.json").read_text("utf-8"))["snapshots"]
+    early_raw = json.loads((DATA_DIR / "snapshots_early_v1.json").read_text("utf-8"))["snapshots"]
+    epool = _extract_split_enemy_pool(v3_raw, early_raw, HOLDOUT_SEEDS)
+
+    blind80_path = DATA_DIR / "snapshots_blind_gen80.json"
+    if blind80_path.exists():
+        b80_raw = json.loads(blind80_path.read_text("utf-8")).get("snapshots", {})
+        for k, sn in sorted(b80_raw.items()):
+            if k.startswith("mirror_"):
+                continue
+            for a in sn.get("actors", []):
+                if a.get("side") == "E":
+                    cls = a["cls"]
+                    epool[cls] = copy.deepcopy(a)
+
+    schedule = [
+        ("LivingB_MidLate12", build_living_b_midlate_12, 12, [
+            ("Noble_ML16", "plains"),
+            ("Nomad_ML16", "desert"),
+            ("Necro_ML17", "hills"),
+            ("Orc_ML14", "hills"),
+            ("Southern_ML16", "desert"),
+            ("Beasts_ML_Unhold", "snow"),
+        ]),
+        ("LivingB_EarlyMid9", build_living_b_earlymid_9, 9, [
+            ("Nomad_EM10", "desert"),
+            ("Noble_EM9", "plains"),
+            ("Undead_EM12", "hills"),
+            ("Beasts_EM10", "plains"),
+        ]),
+    ]
+
+    snaps: Dict[str, dict] = {}
+    for tier_lbl, roster_fn, p_cnt, camps in schedule:
+        for camp_name, theme_pref in camps:
+            for sd in seeds:
+                rng = random.Random(
+                    int(hashlib.sha256(f"living_b_blind80:{tier_lbl}:{camp_name}:{sd}:808000".encode()).hexdigest()[:8], 16)
+                )
+                smap, tname = _gen_living_b_map(rng, theme_pref)
+                p_tiles = _pick_tiles(smap, "P", p_cnt, rng)
+                e_tiles = _pick_tiles(smap, "E", 20, rng)
+                p_actors = roster_fn(p_tiles)
+                e_actors = _build_enemy_camp(camp_name, e_tiles, len(p_actors), epool)
+                key = f"blind80_living_{tier_lbl}_{camp_name}_s{sd}_{tname}"
+                snaps[key] = {
+                    "key": key,
+                    "kind": "living_blind80",
+                    "split": "blind80",
+                    "track_b_tier": tier_lbl,
+                    "camp": camp_name,
+                    "terrain": tname,
+                    "seed": sd,
+                    "oath": 0,
+                    "corpsePool": 0,
+                    "templates": {},
+                    "map": smap,
+                    "actors": p_actors + e_actors,
+                }
+
+    # Strict zero-overlap MD5 assertion against ALL existing snapshot datasets in data/!
+    prior_md5s = set()
+    prior_files = 0
+    for pf in sorted(DATA_DIR.glob("snapshots_*.json")):
+        if pf.resolve() == target_out.resolve():
+            continue
+        d = json.loads(pf.read_text("utf-8"))
+        prior_md5s |= {_map_md5(s) for s in d.get("snapshots", {}).values()}
+        prior_files += 1
+    new_md5s = {_map_md5(s) for s in snaps.values()}
+    ov = new_md5s & prior_md5s
+    assert len(ov) == 0, f"FATAL: Living Blind80 map MD5 overlap with prior datasets: {ov}"
+    assert len(new_md5s) == len(snaps), f"Duplicate maps inside Living Blind80: {len(new_md5s)} vs {len(snaps)}"
+
+    return {
+        "version": "living_blind_gen80_v1",
+        "sealed_blind": True,
+        "seeds": list(seeds),
+        "count": len(snaps),
+        "checked_prior_files": prior_files,
+        "unique_map_md5_count": len(new_md5s),
+        "prior_overlap_md5_count": len(ov),
+        "snapshots": snaps,
+    }
+
+
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--blind-gen80", action="store_true", help="Generate sealed zero-overlap Pure-Living Blind80 set (20 battles, no peeking)")
+    args = ap.parse_args()
+
+    if args.blind_gen80:
+        out_p = DATA_DIR / "snapshots_blind_gen80_living.json"
+        bundle = build_living_blind_gen80(out_path=out_p)
+        out_p.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
+        print(
+            f"Generated {bundle['count']} SEALED LIVING BLIND80 snapshots "
+            f"(checked_prior_files={bundle['checked_prior_files']}, "
+            f"unique_maps={bundle['unique_map_md5_count']}, "
+            f"prior_overlap={bundle['prior_overlap_md5_count']}) -> {out_p}",
+            flush=True,
+        )
+        return
+
     bundle = build_living_track_b()
     OUT_PATH.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
     snaps = bundle["snapshots"]
