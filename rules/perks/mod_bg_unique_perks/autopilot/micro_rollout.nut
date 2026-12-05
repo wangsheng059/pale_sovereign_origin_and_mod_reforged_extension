@@ -93,6 +93,24 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local freeSkel = 0;
     local freeZomb = 0;
     local lichDep = false;
+    local cPool = 0;
+    try {
+        if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive())
+            cPool = ::PaleSovereign.get("Reserve").tointeger();
+    } catch (eCP) {}
+
+    local visIds = {};
+    foreach (fi0, fList0 in ::Tactical.Entities.getAllInstances())
+    {
+        foreach (u0 in fList0)
+        {
+            if (u0 == null || ::MSU.isNull(u0) || !u0.isAlive() || u0.isDying() || !u0.isPlacedOnMap()) continue;
+            local ut0 = u0.getTile();
+            if (ut0 == null) continue;
+            if (!u0.isAlliedWith(_actor) && (u0.isHiddenToPlayer() || !ut0.IsVisibleForPlayer)) continue;
+            visIds[u0.getID()] <- true;
+        }
+    }
 
     foreach (fi, fList in ::Tactical.Entities.getAllInstances())
     {
@@ -151,7 +169,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             local is2H = (mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded));
             local isRng = u.isArmedWithRangedWeapon();
             local priSk = this.primaryRolloutSkill(u);
-            local priAP = priSk != null ? ::Math.max(1, priSk.getActionPointCost()) : (is2H ? 6 : 4);
+            local priAP = priSk != null ? priSk.getActionPointCost().tointeger() : (is2H ? 6 : 4);
+            if (priAP <= 0) priAP = is2H ? 6 : 4;
             local priMaxR = priSk != null ? ::Math.max(1, priSk.getMaxRange()) : (isRng ? 6 : 1);
             local cp = u.getCurrentProperties();
             local dMin = 25, dMax = 45;
@@ -202,6 +221,48 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 if (frec != 15) s += ",\"fatRec\":" + frec;
             } catch (eBV) {}
             if (u.isWaitActionSpent()) s += ",\"ws\":1";
+            try {
+                local uFac = u.getFaction().tointeger();
+                if (uFac != (isAlly ? 0 : 1)) s += ",\"fac\":" + uFac;
+                local uXp = u.getXPValue().tointeger();
+                if (uXp != 200) s += ",\"xp\":" + uXp;
+            } catch (eFX) {}
+            try {
+                if (mh != null)
+                {
+                    local wm = 0;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Polearm)) wm = wm | 1;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Cleaver)) wm = wm | 2;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Mace)) wm = wm | 4;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Hammer)) wm = wm | 8;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Sword)) wm = wm | 16;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Spear)) wm = wm | 32;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Flail)) wm = wm | 64;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Firearm)) wm = wm | 128;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Dagger)) wm = wm | 256;
+                    if (wm != 0) s += ",\"wepM\":" + wm;
+                }
+            } catch (eWM) {}
+            try {
+                local rchSk = uSk.getSkillByID("special.rf_reach");
+                if (rchSk != null && ("HitEnemies" in rchSk.m) && rchSk.m.HitEnemies.len() > 0)
+                {
+                    local hStr = "";
+                    foreach (hid in rchSk.m.HitEnemies)
+                    {
+                        if (hid in visIds) hStr += (hStr.len() > 0 ? "," : "") + hid;
+                    }
+                    if (hStr.len() > 0) s += ",\"hitIds\":[" + hStr + "]";
+                }
+            } catch (eRH) {}
+            try {
+                if ("PaleSovereign" in ::getroottable())
+                {
+                    local uScr = ::IO.scriptFilenameByHash(u.ClassNameHash);
+                    if (::PaleSovereign.soulSpecies(uScr) != 0) s += ",\"isSoulCol\":true";
+                    if (::PaleSovereign.soulClassOfScript(uScr) != null) s += ",\"isSoulBnd\":true";
+                }
+            } catch (ePS) {}
             if (is2H) s += ",\"is2H\":true";
             if (isRng)
             {
@@ -270,10 +331,25 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.knock_back") || uSk.hasSkill("actives.repel") || uSk.hasSkill("actives.rf_pummel")) s += ",\"canKB\":true";
             if (uSk.hasSkill("actives.repel")) s += ",\"canRepel\":true";
             if (uSk.hasSkill("actives.rf_pummel")) s += ",\"canPummel\":true";
-            if (uSk.hasSkill("actives.hook")) s += ",\"canHook\":true";
+            if (uSk.hasSkill("actives.hook"))
+            {
+                s += ",\"canHook\":true";
+                try {
+                    local hkSk = uSk.getSkillByID("actives.hook");
+                    if (hkSk != null)
+                        s += ",\"hkAp\":" + hkSk.getActionPointCost().tointeger() + ",\"hkFat\":" + hkSk.getFatigueCost().tointeger();
+                } catch (eHk) {}
+            }
             if (uSk.hasSkill("actives.rf_shield_bash")) s += ",\"canShBash\":true";
             if (uSk.hasSkill("actives.split_shield")) s += ",\"canSplitSh\":true";
-            if (uSk.hasSkill("actives.rf_pocket_sand_skill")) s += ",\"canSand\":true";
+            if (uSk.hasSkill("actives.rf_pocket_sand_skill"))
+            {
+                s += ",\"canSand\":true";
+                try {
+                    local psSk = uSk.getSkillByID("actives.rf_pocket_sand_skill");
+                    if (psSk != null) s += ",\"sandU\":" + psSk.getRemainingUses().tointeger();
+                } catch (ePSd) {}
+            }
             if (uSk.hasSkill("actives.throw_dirt")) s += ",\"canDirt\":true";
             if (uSk.hasSkill("actives.rf_passing_step")) s += ",\"canPass\":true";
             if (uSk.hasSkill("actives.rf_hold_steady")) s += ",\"canHold\":true";
@@ -304,11 +380,26 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.bgp_corpse_explosion")) s += ",\"canCE\":true";
             if (uSk.hasSkill("actives.bgp_necro_curse_of_ages")) s += ",\"canCurse\":true";
             if (uSk.hasSkill("actives.pale_weaken")) s += ",\"canWeaken\":true";
-            if (uSk.hasSkill("actives.pale_corpse_shot")) s += ",\"canCShot\":true";
+            if (uSk.hasSkill("actives.pale_corpse_shot"))
+            {
+                s += ",\"canCShot\":true";
+                try {
+                    local csSk = uSk.getSkillByID("actives.pale_corpse_shot");
+                    if (csSk != null) s += ",\"csFat\":" + csSk.getFatigueCost().tointeger();
+                } catch (eCS) {}
+            }
             if (uSk.hasSkill("actives.pale_soul_strike")) s += ",\"canSStrike\":true";
             if (uSk.hasSkill("actives.pale_soul_chain")) s += ",\"canSChain\":true";
             if (uSk.hasSkill("actives.pale_soul_bind")) s += ",\"canSBind\":true";
-            if (uSk.hasSkill("actives.possess_undead")) s += ",\"canPoss\":true";
+            if (uSk.hasSkill("actives.possess_undead"))
+            {
+                s += ",\"canPoss\":true";
+                try {
+                    local poSk = uSk.getSkillByID("actives.possess_undead");
+                    if (poSk != null)
+                        s += ",\"posAp\":" + poSk.getActionPointCost().tointeger() + ",\"posFat\":" + poSk.getFatigueCost().tointeger() + ",\"posRng\":" + poSk.getMaxRange().tointeger();
+                } catch (ePo) {}
+            }
             if (uSk.hasSkill("actives.bgp_necro_infusion")) s += ",\"canInf\":true";
             if (uSk.hasSkill("actives.bgp_necro_flesh_reforge"))
             {
@@ -383,7 +474,14 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_shield_sergeant")) s += ",\"hasShSgt\":true";
             if (uSk.hasSkill("perk.hold_out")) s += ",\"hasHOut\":true";
             if (uSk.hasSkill("perk.head_hunter")) s += ",\"hasHH\":true";
-            if (uSk.hasSkill("perk.mastery.spear")) s += ",\"hasMSp\":true";
+            if (uSk.hasSkill("perk.mastery.spear"))
+            {
+                s += ",\"hasMSp\":true";
+                try {
+                    local spSk = uSk.getSkillByID("perk.mastery.spear");
+                    if (spSk != null && spSk.m.IsSpent) s += ",\"spUsed\":true";
+                } catch (eSp) {}
+            }
             if (uSk.hasSkill("perk.rf_survival_instinct")) s += ",\"hasSI\":true";
             if (uSk.hasSkill("perk.rf_concussive_strikes")) s += ",\"hasConc\":true";
             if (uSk.hasSkill("perk.rf_tempo")) s += ",\"hasTmp\":true";
@@ -397,7 +495,14 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_sweeping_strikes")) s += ",\"hasSwp\":true";
             if (uSk.hasSkill("perk.rf_sanguinary")) s += ",\"hasSng\":true";
             if (uSk.hasSkill("perk.rf_bloodlust")) s += ",\"hasBld\":true";
-            if (uSk.hasSkill("perk.pale_ud_unlife")) s += ",\"hasUnl\":true";
+            if (uSk.hasSkill("perk.pale_ud_unlife"))
+            {
+                s += ",\"hasUnl\":true";
+                try {
+                    local ulSk = uSk.getSkillByID("perk.pale_ud_unlife");
+                    if (ulSk != null && ulSk.m.IsSpent) s += ",\"unlUsed\":true";
+                } catch (eUl) {}
+            }
             if (uSk.hasSkill("perk.pale_ud_plague")) s += ",\"hasPlg\":true";
             if (uSk.hasSkill("perk.pale_ud_rot_stench")) s += ",\"hasRot\":true";
             if (uSk.hasSkill("perk.pale_ud_soul_siphon")) s += ",\"hasSip\":true";
@@ -417,8 +522,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 s += ",\"gBone\":true";
                 try {
                     local gbSk = uSk.getSkillByID("effects.bgp_graft_bone");
-                    if (gbSk != null && gbSk.m.Pool > 0)
-                        s += ",\"gBoneP\":" + gbSk.m.Pool.tointeger() + ",\"gBoneT\":" + gbSk.m.Thorns.tointeger();
+                    if (gbSk != null)
+                    {
+                        local gbP = ::Math.max(0, gbSk.m.Pool.tointeger());
+                        local gbT = gbP > 0 ? gbSk.m.Thorns.tointeger() : 0;
+                        s += ",\"gBoneP\":" + gbP + ",\"gBoneT\":" + gbT;
+                    }
                 } catch (eGb) {}
             }
             if (uSk.hasSkill("effects.bgp_graft_tendon")) s += ",\"gTend\":true";
@@ -487,7 +596,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
                     if (isRaisable)
                     {
-                        local cHp = 95, cArm = 0, isG = 0, isPS = 0;
+                        local cHp = 95, cArm = 0, isG = 0, isPS = 0, isSB = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);
                         if (cInfo != null)
                         {
@@ -496,7 +605,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         }
                         if (::BGP.Necro.isGuardCorpse(cpObj)) isG = 1;
                         try { if (("PaleShot" in cpObj) && cpObj.PaleShot) isPS = 1; } catch (eCP) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "]");
+                        try {
+                            if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.soulClassOfCorpse(cpObj) != null) isSB = 1;
+                        } catch (eCSB) {}
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "]");
                     }
                 }
             }
@@ -526,6 +638,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"oath\":" + oathVal
         + ",\"freeSkel\":" + freeSkel
         + ",\"freeZomb\":" + freeZomb
+        + ",\"cPool\":" + cPool
         + ",\"lichDep\":" + (lichDep ? "true" : "false")
         + ",\"rootId\":" + rootID
         + ",\"rootUid\":" + rootUid

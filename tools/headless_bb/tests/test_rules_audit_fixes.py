@@ -18,6 +18,7 @@ if str(MOD_SRC) not in sys.path:
 import headless_bb_rs as rs
 from tools.headless_bb.ai_policies import CrownJewelsAutopilotPolicy
 from tools.headless_bb.crn_search import generate_legal_candidates
+from tools.headless_bb.plan_b_policy import serialize_public_live_json
 from tools.headless_bb.engine import (
     HeadlessBattle,
     MORALE_BREAKING,
@@ -120,18 +121,30 @@ def test_1_rust_all_controlled_rules():
     assert res["pale_unlife_ok"], f"Rust Pale Unlife 30% failed: {res}"
     assert res["throw_dirt_ok"], f"Rust Throw Dirt unlimited failed: {res}"
     assert res["split_shield_fat_ok"], f"Rust Split Shield fatigue failed: {res}"
-    assert res["hook_ok"], f"Rust Hook candidate/pull failed: {res}"
+    assert res["hook_ok"], f"Rust Hook candidate/pull/5AP/19Fat failed: {res}"
+    assert res["fr_guard_blocked"], f"Rust R04 guard corpse block failed: {res}"
+    assert res["soul_chain_species_fat_ok"], f"Rust R07 soul chain species/16Fat failed: {res}"
+    assert res["soul_bind_range99_ok"], f"Rust R08 soul bind range 99/class failed: {res}"
+    assert res["fling_elev_ok"], f"Rust R09 fling elevation/no-stagger failed: {res}"
+    assert res["possess_mastered_ok"], f"Rust R12 possess mastered failed: {res}"
+    assert res["bloodlust_cap_ok"], f"Rust R13 bloodlust 2/2/2 cap failed: {res}"
+    assert res["zombie_self_res_45_ok"], f"Rust R14 zombie self-res 45 HP failed: {res}"
+    assert res["mortar_delay_reload_ok"], f"Rust R16 mortar delay & eng reload failed: {res}"
+    assert res["sand_sgt_phx_ok"], f"Rust pocket sand multi-use / sgt faction / phalanx failed: {res}"
     assert res["all_ok"], f"Rust audit_rules_fixes_rs failed: {res}"
 
     res_p0 = json.loads(rs.audit_phase0_gen80_rs(json.dumps(pve)))
     assert res_p0["fling_phys_ok"] and res_p0["all_ok"], f"Rust phase0 fling/sym audit failed: {res_p0}"
 
-    # Verify real mastered snapshot (`champ_*` from snapshots_multi_v3.json) parses exact 3 AP / 11 Fat in Rust!
+    # Verify real mastered snapshot (`champ_*` from snapshots_multi_v3.json) parses exact 3 AP / 11 Fat Reforge & 3 AP / 12 Fat Possess!
     res_pve = json.loads(rs.audit_rules_fixes_rs(json.dumps(pve)))
     assert res_pve["fr_mastered_parsed_ap"] == 3 and res_pve["fr_mastered_parsed_fat"] == 11 and res_pve["fr_mastered_ok"], (
         f"Real snapshot mastered Flesh Reforge expected 3 AP / 11 Fat, got: {res_pve}"
     )
-    print("[PASS] Rust 18/18 rules-audit probes (incl. real-snapshot mastered Flesh Reforge 3 AP / 11 Fat) + Phase 0 Fling Back!")
+    assert res_pve["pos_parsed_ap"] == 3 and res_pve["pos_parsed_fat"] == 12 and res_pve["possess_mastered_ok"], (
+        f"Real snapshot mastered Possess expected 3 AP / 12 Fat, got: {res_pve}"
+    )
+    print("[PASS] Rust 27/27 rules-audit probes (incl. ALL 2026-12-05 audit items) + Phase 0 Fling Back!")
 
 
 def test_2_python_unhold_fling_back_flat_and_blocked():
@@ -334,18 +347,21 @@ def test_3_python_reach_net_fatigue_exude_disarm_reforge():
     assert und.hp == 20 and (und.body is None or und.body.cond == 20)
     assert und.graft_bone_pool == 60 and und.graft_bone_thorns == 15
 
-    # 3d. Pale Soul Chain + CRN Shield Bash imm_daze + Net reach<9 + Battle Forged no 0.38 floor + Decisive tgt_attr
+    # 3d. Pale Soul Chain (R07): rejects ordinary nomad_outlaw at 40% HP; accepts collectible species!
     foe_p = next(a for a in bp.actors if a.side != chief.side)
     foe_p.alive = True
     foe_p.tile = _find_tile_xy(bp, 10, 16)
     bp.occ_actor[foe_p.tile] = foe_p.uid
+    foe_p.cls = "nomad_outlaw"
     foe_p.hp = 40
     foe_p.hp_max = 100
     foe_p.morale = MORALE_FLEEING
     bp.soul_chain_marked_uid = -1
     bp.mark_pos_dirty()
-    sc_sk = _mk_skill("actives.pale_soul_chain", ap=4, fat=15, min_r=1, max_r=6, is_atk=False, is_wep=False, dir_mult=0.0)
-    assert bp.cast_pale_soul_chain(chief, sc_sk, foe_p)
+    sc_sk = _mk_skill("actives.pale_soul_chain", ap=4, fat=16, min_r=1, max_r=6, is_atk=False, is_wep=False, dir_mult=0.0)
+    assert not bp.cast_pale_soul_chain(chief, sc_sk, foe_p), "Soul Chain MUST reject ordinary nomad_outlaw!"
+    foe_p.cls = "rf_skeleton_heavy_elite"
+    assert bp.cast_pale_soul_chain(chief, sc_sk, foe_p), "Soul Chain MUST accept collectible elite species!"
     assert "effects.pale_bound_soul" in foe_p.effects and foe_p.morale == MORALE_BREAKING
 
     # CRN Shield Bash & Throw Net filters
@@ -377,8 +393,110 @@ def test_3_python_reach_net_fatigue_exude_disarm_reforge():
     print("[PASS] Python Reach/Net/FatigueCap/ExudeConfidence/WhipDisarm/FleshReforge/SoulChain/CRN-Filters/Decisive!")
 
 
+def test_4_audit_2026_12_05_python_and_live_json_roundtrip():
+    """Verify EVERY concrete 2026-12-05 audit case on Python AND end-to-end live-JSON -> Rust roundtrip!"""
+    barb, nomad, pve = _load_audit_snaps()
+
+    # 4a. R09 Python Unhold fling_back elevation fall formula (0->0=10, 1->0=10, 1->-1=20)
+    dmgs = []
+    for src_l, dst_l in [(0, 0), (1, 0), (1, -1)]:
+        bf = HeadlessBattle(barb, rng_seed=77)
+        u_t = _find_tile_xy(bf, 10, 17)
+        t_t = _find_tile_xy(bf, 10, 18)
+        r_t = _find_tile_xy(bf, 10, 16)
+        unh = next(a for a in bf.actors if a.alive and "actives.fling_back" in a.skills)
+        tgt = next(a for a in bf.actors if a.alive and a.side != unh.side and not a.imm_kb)
+        _clear_board(bf, [unh.uid, tgt.uid])
+        unh.tile, tgt.tile = u_t, t_t
+        bf.occ_actor[u_t], bf.occ_actor[t_t] = unh.uid, tgt.uid
+        tgt.hp, tgt.hp_max, tgt.recv_tot = 100, 100, 1.0
+        tgt.effects.clear()
+        bf.levels[u_t], bf.levels[t_t], bf.levels[r_t] = 0, src_l, dst_l
+        bf.mark_pos_dirty()
+        assert bf.execute_fling_back(unh, tgt)
+        dmgs.append(100 - tgt.hp)
+    assert dmgs == [10, 10, 20], f"Python fling_back elevation damages expected [10, 10, 20], got {dmgs}"
+
+    # 4b. R14 Python natural zombie self-resurrection: 100 max HP -> 45 HP (`config/character.nut:147`)
+    bz = HeadlessBattle(barb, rng_seed=88)
+    u_t = _find_tile_xy(bz, 10, 17)
+    t_t = _find_tile_xy(bz, 10, 18)
+    z0 = bz.actors[0]
+    p0 = next(a for a in bz.actors if a.side != z0.side)
+    _clear_board(bz, [p0.uid])
+    p0.tile = u_t
+    bz.occ_actor[u_t] = p0.uid
+    z0.alive = False
+    z0.hp = 0
+    z0.hp_max = 100
+    z0.cls = "zombie"
+    bz.corpse_actor[t_t] = z0.uid
+    bz.corpse_used[t_t] = 0
+    bz.corpse_max_hp[t_t] = 100
+    bz.round = 1
+    bz.pending_self_res = [(2, t_t, z0.uid, "zombie", z0.side, z0.faction, False)]
+    bz.start_new_round()
+    assert z0.alive and z0.hp == 45, f"Python natural zombie self-res expected 45 HP, got alive={z0.alive} hp={z0.hp}"
+
+    # 4c. R05 Depleted Bone Armor + R06 Spent Unlife + R03 Reach hitIds + R12 Mastered Possess via live JSON -> Rust!
+    bp = HeadlessBattle(pve, rng_seed=77)
+    chief = next(a for a in bp.actors if a.alive and "isChief" in a.flags)
+    und = next(a for a in bp.actors if a.alive and a.side == chief.side and "undead" in a.flags and a.uid != chief.uid)
+    foe = next(a for a in bp.actors if a.alive and a.side != chief.side)
+    u_t = _find_tile_xy(bp, 10, 17)
+    t_t = _find_tile_xy(bp, 10, 18)
+    r_t = _find_tile_xy(bp, 10, 16)
+    _clear_board(bp, [chief.uid, und.uid, foe.uid])
+    chief.tile, und.tile, foe.tile = r_t, u_t, t_t
+    bp.occ_actor[r_t], bp.occ_actor[u_t], bp.occ_actor[t_t] = chief.uid, und.uid, foe.uid
+    # Depleted Bone Armor (Pool=0, Thorns=15) + Spent Unlife + Reach hit_enemies_reach
+    und.effects.add("effects.bgp_graft_bone")
+    und.graft_bone_pool = 0
+    und.graft_bone_thorns = 15
+    und.perks.add("perk.pale_ud_unlife")
+    und.unlife_spent = True
+    und.hit_enemies_reach.add(foe.uid)
+    bp.mark_pos_dirty()
+    bp.refresh_public_observations()
+    js_und, _ = serialize_public_live_json(bp, und)
+    rt_und = json.loads(rs.audit_live_json_roundtrip_rs(js_und))
+    assert rt_und["bone_pool"] == 0 and rt_und["bone_thorns"] == 0 and rt_und["thorns_dmg_taken"] == 0, (
+        f"R05 depleted bone armor live roundtrip failed: {rt_und}"
+    )
+    assert rt_und["unlife_used"] == 1, f"R06 spent Unlife live roundtrip failed: {rt_und}"
+    assert rt_und["hit_enemies_mask"] != 0, f"R03 Reach hit_enemies_mask live roundtrip failed: {rt_und}"
+
+    # Check Chief live JSON preserves mastered Possess 3 AP / 12 Fat
+    js_ch, _ = serialize_public_live_json(bp, chief)
+    rt_ch = json.loads(rs.audit_live_json_roundtrip_rs(js_ch))
+    assert rt_ch["possess_ap"] == 3 and rt_ch["possess_fat"] == 12, f"R12 mastered Possess live roundtrip failed: {rt_ch}"
+
+    # 4d. R15 Real `mirror_Nomad20_s2101_plains` Spear Mastery leader: 0 AP on BOTH full snapshot & live JSON!
+    bn = HeadlessBattle(nomad, rng_seed=42)
+    spear_ldr = next(
+        a for a in bn.actors
+        if a.alive and "perk.mastery.spear" in a.perks and a.main is not None and "Spear" in a.main.wep_types
+    )
+    bn.on_actor_turn_start(spear_ldr)
+    bn.refresh_public_observations()
+    js_sp, _ = serialize_public_live_json(bn, spear_ldr)
+    rt_sp = json.loads(rs.audit_live_json_roundtrip_rs(js_sp))
+    assert rt_sp["has_spear_wep"] and rt_sp["spear_spent"] == 0 and rt_sp["pri_ap_eff"] == 0, (
+        f"R15 Nomad spear leader live roundtrip expected 0 AP first thrust, got: {rt_sp}"
+    )
+    # After spending Spear Mastery, live roundtrip must reflect 4 AP (NOT 0 AP!)
+    spear_ldr.spear_mastery_spent = True
+    js_sp2, _ = serialize_public_live_json(bn, spear_ldr)
+    rt_sp2 = json.loads(rs.audit_live_json_roundtrip_rs(js_sp2))
+    assert rt_sp2["spear_spent"] == 1 and rt_sp2["pri_ap_eff"] >= 4, (
+        f"R15 Nomad spear leader after spent expected >=4 AP, got: {rt_sp2}"
+    )
+    print("[PASS] 2026-12-05 Audit Python + Live-JSON->Rust Roundtrip (R03/R05/R06/R09/R12/R14/R15)!")
+
+
 if __name__ == "__main__":
     test_1_rust_all_controlled_rules()
     test_2_python_unhold_fling_back_flat_and_blocked()
     test_3_python_reach_net_fatigue_exude_disarm_reforge()
+    test_4_audit_2026_12_05_python_and_live_json_roundtrip()
     print("=== ALL RULES AUDIT FIXES VERIFIED ON BOTH PYTHON AND RUST ===")

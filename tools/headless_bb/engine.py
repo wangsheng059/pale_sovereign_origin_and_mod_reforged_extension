@@ -48,6 +48,60 @@ from .hex_numba import (
 )
 
 # Morale states matching ::Const.MoraleState
+_SOUL_SPECIES_EXACT = frozenset({
+    "rf_skeleton_heavy_elite", "rf_skeleton_heavy_elite_bodyguard",
+    "rf_skeleton_medium_elite", "rf_skeleton_medium_elite_polearm",
+    "skeleton_heavy_bodyguard", "rf_skeleton_centurion", "rf_skeleton_decanus",
+    "zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard",
+    "zombie_betrayer", "zombie_boss", "rf_draugr_hero", "rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard",
+    "vampire", "vampire_low", "rf_vampire_lord",
+    "rf_skeleton_legatus", "skeleton_boss",
+    "skeleton_priest", "skeleton_lich", "rf_draugr_shaman",
+    "orc_warlord", "orc_berserker", "rf_zombie_orc_warlord", "rf_zombie_orc_berserker",
+    "barbarian_chosen", "barbarian_champion",
+    "lindwurm",
+    "unhold", "unhold_frost", "unhold_bog", "unhold_armored", "unhold_frost_armored",
+    "schrat",
+    "alp", "hexe",
+    "ghoul_high",
+    "swordmaster", "rf_fencer", "gladiator", "executioner", "desert_devil", "assassin", "desert_stalker",
+    "knight", "hedge_knight", "rf_knight_anointed", "rf_marshal",
+    "direwolf_high", "rf_hollenhund", "hyena_high",
+    "trickster_god", "kraken",
+})
+
+_SOULBOUND_ELITE_CLS = frozenset({
+    "skeleton_heavy", "skeleton_heavy_bodyguard", "skeleton_heavy_polearm",
+    "rf_skeleton_heavy_elite", "rf_skeleton_heavy_elite_bodyguard",
+    "rf_skeleton_medium_elite", "rf_skeleton_medium_elite_polearm",
+    "rf_skeleton_legatus", "rf_skeleton_centurion", "rf_skeleton_decanus",
+    "zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard",
+    "rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard", "rf_draugr_hero",
+    "skeleton_priest", "rf_draugr_shaman",
+    "vampire", "vampire_low", "rf_vampire_lord",
+})
+
+
+def is_soul_species_cls(cls: str) -> bool:
+    """Exact `pale_sovereign/souls.nut:9-45,188-209` collectible species check."""
+    if not cls:
+        return False
+    base = cls.rsplit("/", 1)[-1]
+    if base in _SOUL_SPECIES_EXACT:
+        return True
+    return any(tok in base for tok in ("vampire", "zombie_hero", "zombie_knight", "skeleton_heavy_elite", "skeleton_medium_elite"))
+
+
+def is_soulbound_cls(cls: str) -> bool:
+    """Exact `pale_sovereign/soulbound.nut:5-93,183-199` Soulbound elite undead corpse class check."""
+    if not cls:
+        return False
+    base = cls.rsplit("/", 1)[-1]
+    if base.startswith("bgp_undead_"):
+        base = base[len("bgp_undead_"):]
+    return base in _SOULBOUND_ELITE_CLS
+
+
 MORALE_FLEEING = 0
 MORALE_BREAKING = 1
 MORALE_WAVERING = 2
@@ -4922,7 +4976,7 @@ class HeadlessBattle:
         dest_b = self.find_fling_back_dest(u_tile, t_tile)
         if dest_b < 0:
             return False
-        drop_lvl = max(0, int(self.levels[t_tile]) - int(self.levels[dest_b]))
+        lvl_diff = abs(int(self.levels[dest_b]) - int(self.levels[t_tile]))
         # Move target behind Unhold & Unhold follows into target's vacated tile ignoring ZoC
         self.occ_actor[u_tile] = -1
         self.occ_actor[t_tile] = actor.uid
@@ -4939,8 +4993,8 @@ class HeadlessBattle:
         if blk.uses_fatigue():
             blk.fat = min(blk.fat_max, blk.fat + 10)
         self.mark_pos_dirty()
-        # Base falling damage = 10 + elevation drop * 10 through normal damage received mult
-        base_fall = 10 + drop_lvl * 10
+        # Exact vanilla `fling_back_skill.nut:143` + `config/character.nut:80`: `10 + 10 * max(0, |dest_lvl - src_lvl| - 1)`
+        base_fall = 10 + max(0, lvl_diff - 1) * 10
         eff_fall = max(1, int(math.floor(base_fall * blk.recv_tot * (0.85 if ("effects.pale_unyielding" in blk.effects and blk.hp_pct < 0.5) else 1.0))))
         self._apply_direct_spell_hp(actor, blk, eff_fall)
         self.refresh_auras()
@@ -4948,12 +5002,15 @@ class HeadlessBattle:
         return True
 
     def cast_pale_soul_chain(self, caster: ActorState, sk: SkillState, target: ActorState) -> bool:
-        """Exact `pale_soul_chain.nut`: Champion marks enemy <= 50% HP within 6 tiles (1/battle), applying `effects.pale_bound_soul` (-10 MDef, no flee, -20% vs Chief)."""
+        """Exact `pale_soul_chain.nut` + `souls.nut:206-218`: Champion marks collectible soulSpecies enemy <= markThreshold% HP within 6 tiles (1/battle)."""
         if self.soul_chain_marked_uid >= 0 or not caster.alive or not target.alive or target.side == caster.side:
             return False
         if self.tile_dist(caster.tile, target.tile) > max(6, sk.max_r):
             return False
-        if target.hp * 100 > target.hp_max * 50:
+        if not is_soul_species_cls(target.cls):
+            return False
+        thr_pct = int(getattr(self, "soul_mark_threshold", 50))
+        if target.hp * 100 > target.hp_max * thr_pct:
             return False
         self.soul_chain_marked_uid = target.uid
         target.effects.add("effects.pale_bound_soul")
@@ -4964,14 +5021,16 @@ class HeadlessBattle:
         return True
 
     def cast_pale_soul_bind(self, caster: ActorState, sk: SkillState, corpse_tile: int) -> bool:
-        """Exact `pale_soul_bind.nut`: Scourge Chief 1/battle raises elite undead corpse at 100% HP/armor."""
+        """Exact `pale_soul_bind.nut` + `soulbound.nut:196`: Scourge Chief 1/battle raises elite undead SoulboundClasses corpse within range 99 at 100% HP/armor."""
         if self.soul_bind_used or not caster.alive or not self.has_usable_corpse(corpse_tile, allow_guard=False):
+            return False
+        if self.tile_dist(caster.tile, corpse_tile) > max(99, sk.max_r):
             return False
         if self.occ_actor[corpse_tile] >= 0 or self.static_blocked[corpse_tile] != 0:
             return False
         dead_uid = int(self.corpse_actor[corpse_tile])
         dead_a = self.actors[dead_uid] if 0 <= dead_uid < len(self.actors) else None
-        if dead_a is None or "undead" not in dead_a.flags:
+        if dead_a is None or "undead" not in dead_a.flags or not is_soulbound_cls(dead_a.cls):
             return False
         self.consume_corpse_at(corpse_tile)
         self.soul_bind_used = True
@@ -5832,7 +5891,8 @@ class HeadlessBattle:
                     orig.alive = True
                     orig.has_self_resurrected = True
                     orig.tile = r_tile
-                    orig.hp = max(1, int(math.floor(orig.hp_max * 0.50)))
+                    # Exact vanilla `config/character.nut:147` (`Corpse.Hitpoints = 0.45`)
+                    orig.hp = max(1, int(math.floor(orig.hp_max * 0.45)))
                     orig.is_turn_done = False
                     orig.turn_started = False
                     orig.wait_spent = False

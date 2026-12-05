@@ -26,19 +26,24 @@ pub fn shield_bash_fat(a: &FlatActor) -> i16 {
     if (a.perks & PERK_SHIELD_MASTERY) != 0 { 11 } else { 15 }
 }
 
-/// Find a usable corpse on `tile` or any of its 6 neighbors (returns `-1` if none).
+/// Find a usable non-guard corpse on `tile` or any of its 6 neighbors (returns `-1` if none).
+/// Exact `necro_champion.nut:794` (`isGraftableCorpse`): explicitly excludes `CORPSE_GUARD` (`isGuardCorpse`)!
 #[inline]
 pub fn find_adj_or_self_corpse(b: &FlatBattleState, tile: i16) -> i16 {
     if tile < 0 || (tile as usize) >= b.map.n_tiles {
         return -1;
     }
-    if b.corpse_tile[tile as usize] != 0 {
+    let c0 = b.corpse_tile[tile as usize];
+    if (c0 & CORPSE_PRESENT) != 0 && (c0 & CORPSE_GUARD) == 0 {
         return tile;
     }
     for dir in 0..6 {
         let nb = b.map.neighbors[tile as usize][dir];
-        if nb >= 0 && (nb as usize) < b.map.n_tiles && b.corpse_tile[nb as usize] != 0 {
-            return nb;
+        if nb >= 0 && (nb as usize) < b.map.n_tiles {
+            let cn = b.corpse_tile[nb as usize];
+            if (cn & CORPSE_PRESENT) != 0 && (cn & CORPSE_GUARD) == 0 {
+                return nb;
+            }
         }
     }
     -1
@@ -109,7 +114,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         return false;
     }
     let rtu = rt as usize;
-    if b.corpse_tile[rtu] == 0 || b.occ_actor[rtu] >= 0 {
+    if (b.corpse_tile[rtu] & CORPSE_PRESENT) == 0 || (b.corpse_tile[rtu] & CORPSE_GUARD) != 0 || b.occ_actor[rtu] >= 0 {
         return false;
     }
     let (ap_c, raw_fat, max_rng) = if is_bgp {
@@ -173,18 +178,25 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     true
 }
 
-/// Exact BGP Possess Undead execution (4 AP / 16 Fat, stores caster Will `possess_will`, +1 turn for Grandmaster).
+/// Exact BGP Possess Undead execution (uses per-actor `possess_ap / possess_fat / possess_range`:
+/// base 4 AP / 16 Fat / 99R; mastered 3 AP / 12 Fat / 99R; stores caster Will `possess_will`, +1 turn for Grandmaster).
 pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
         return false;
     }
-    let fc = b.actors[uid].active_skill_fat_cost(16);
-    if b.actors[uid].ap < 4 || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+    let ap_c = (b.actors[uid].possess_ap as i16).clamp(1, 9);
+    let raw_fat = (b.actors[uid].possess_fat as i16).max(0);
+    let max_rng = (b.actors[uid].possess_range as i32).max(1);
+    if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
+        return false;
+    }
+    let fc = b.actors[uid].active_skill_fat_cost(raw_fat);
+    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
         return false;
     }
     let dur = 2 + if (b.actors[uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 1 } else { 0 };
     let caster_w = if b.actors[uid].will > 0 { b.actors[uid].will } else { (b.actors[uid].brav - 20).max(0) };
-    b.actors[uid].ap -= 4;
+    b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
     }
@@ -339,11 +351,28 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             return 1;
         }
     }
-    if (a.skills & SK_LOAD_MORTAR) != 0 && a.mortar_loaded == 0 && my_zoc == 0 && a.ap >= 4 {
-        b.actors[uid].ap -= 4;
-        b.actors[uid].used_skill = 1;
-        b.actors[uid].mortar_loaded = 1;
-        return 1;
+    // Exact vanilla `load_mortar_skill.nut`: Engineer reloads an ADJACENT allied unloaded Mortar (`SK_FIRE_MORTAR`), NOT self!
+    if (a.skills & SK_LOAD_MORTAR) != 0 && my_zoc == 0 && a.ap >= 4 {
+        let mut mortar_uid: Option<usize> = None;
+        for i in 0..b.n_actors {
+            if i == uid { continue; }
+            let al = &b.actors[i];
+            if al.alive()
+                && al.side == side
+                && (al.skills & SK_FIRE_MORTAR) != 0
+                && al.mortar_loaded == 0
+                && b.map.tile_dist(a.tile, al.tile) == 1
+            {
+                mortar_uid = Some(i);
+                break;
+            }
+        }
+        if let Some(mu) = mortar_uid {
+            b.actors[uid].ap -= 4;
+            b.actors[uid].used_skill = 1;
+            b.actors[mu].mortar_loaded = 1;
+            return 1;
+        }
     }
 
     // 4. Legal Reforged Recover at high fatigue (`>= 80%` default vs `>= 62%` non-default regimes, aligned with Python Gen75 vs R1/R3!)
@@ -561,7 +590,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         let mut best_ct: i16 = -1;
         let mut best_val = 0.0f32;
         for t in 0..b.map.n_tiles {
-            if b.corpse_tile[t] != 0 && b.map.tile_dist(a.tile, t as i16) <= 6 {
+            if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && (b.corpse_tile[t] & CORPSE_GUARD) == 0 && b.map.tile_dist(a.tile, t as i16) <= 6 {
                 let c_hp = b.corpse_max_hp[t].max(55) as f32;
                 let c_arm = b.corpse_armor[t].max(0) as f32;
                 let base_d = (c_hp * 0.45 + c_arm * 0.15).clamp(28.0, 95.0);
@@ -626,7 +655,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             let mut best_rt: i16 = -1;
             let mut best_rv = -1i32;
             for t in 0..b.map.n_tiles {
-                if b.corpse_tile[t] != 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= r_rng {
+                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && (b.corpse_tile[t] & CORPSE_GUARD) == 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= r_rng {
                     let shot_b = if (b.corpse_tile[t] & 4) != 0 { 120 } else { 0 };
                     let q = (b.corpse_max_hp[t] as i32) + (b.corpse_armor[t] as i32) / 2 + shot_b;
                     if q > best_rv {
@@ -752,23 +781,28 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
 
-    // 5h. Pale Mentor: Necro Infusion (+4 AP, -1 AP/tile) vs Possess Undead (+3 AP, +25% dmg, +MSk)
-    if ((a.skills & SK_INFUSE) != 0 || (a.skills & SK_POSSESS) != 0) && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 18 <= a.fat_max) {
+    // 5h. Pale Mentor: Necro Infusion (+4 AP, -1 AP/tile) vs Possess Undead (exact per-actor possess_ap/fat/range: 4/16/99 or mastered 3/12/99!)
+    let can_inf_now = (a.skills & SK_INFUSE) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 18 <= a.fat_max);
+    let pos_ap_s = (a.possess_ap as i16).clamp(1, 9);
+    let pos_fat_s = a.active_skill_fat_cost((a.possess_fat as i16).max(0));
+    let pos_rng_s = (a.possess_range as i32).max(1);
+    let can_pos_now = (a.skills & SK_POSSESS) != 0 && a.ap >= pos_ap_s && (!a.uses_fatigue() || a.fat + pos_fat_s <= a.fat_max);
+    if can_inf_now || can_pos_now {
         let mut best_inf: Option<usize> = None;
         let mut best_inf_sc = 0.0f32;
         let mut best_pos: Option<usize> = None;
         let mut best_pos_sc = 0.0f32;
         for i in 0..b.n_actors {
             let al = &b.actors[i];
-            if !al.alive() || al.side != side || !al.is_undead() || al.is_stunned() { continue; }
-            if b.map.tile_dist(a.tile, al.tile) > 6 { continue; }
+            if !al.alive() || al.side != side || !al.is_undead() || al.is_stunned() || i == uid { continue; }
+            let d_al = b.map.tile_dist(a.tile, al.tile);
             let mut al_ed = 99;
             for &fi in &foes[..nf] {
                 al_ed = al_ed.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
             }
             if al_ed > 5 { continue; }
             let base_dps = 0.5 * ((al.dmg_min + al.dmg_max) as f32);
-            if (a.skills & SK_INFUSE) != 0 && al.infusion_turns == 0 && (al.effects & EFF_INFUSED) == 0 && !al.is_summon() {
+            if can_inf_now && d_al <= 6 && al.infusion_turns == 0 && (al.effects & EFF_INFUSED) == 0 && !al.is_summon() {
                 // Rule #3 swing threshold: +4 AP unlocks extra swing for un-acted 2H/heavy undead
                 let swing_bonus = if al.is_turn_done == 0 && ((al.ap_max + 4) / al.pri_ap.max(4) as i16 > al.ap_max / al.pri_ap.max(4) as i16 || al_ed >= 2) { 35.0 } else { 0.0 };
                 let sc = base_dps + swing_bonus + if al.is_2h() { 25.0 } else { 0.0 };
@@ -777,7 +811,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     best_inf = Some(i);
                 }
             }
-            if (a.skills & SK_POSSESS) != 0 && al.possessed_turns == 0 && (al.effects & EFF_POSSESSED) == 0 {
+            if can_pos_now && d_al <= pos_rng_s && al.possessed_turns == 0 && (al.effects & EFF_POSSESSED) == 0 {
                 let sc = base_dps * 1.15 + if al_ed <= 2 { 30.0 } else { 0.0 } + if al.is_lich() { 25.0 } else { 0.0 };
                 if sc > best_pos_sc {
                     best_pos_sc = sc;
@@ -905,20 +939,23 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
 
-    // 5k. Pale Oath Actives: Soul Chain (1/battle mark <=50% HP foe), Soul Bind (1/battle elite raise),
-    //     Pale Corpse Shot (ranged attack dropping 100% Pale corpse), Pale Soul Strike (melee Prey + Will*0.20 direct dmg)
-    if (a.skills & SK_PALE_SOUL_CHAIN) != 0 && b.soul_chain_marked_uid < 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(15) <= a.fat_max) {
+    // 5k. Pale Oath Actives:
+    //     - Soul Chain (`pale_soul_chain.nut`: 4 AP / 16 Fat, range 6, requires collectible `FL2_SOUL_COLLECTIBLE` species & <=50% HP)
+    //     - Soul Bind (`pale_soul_bind.nut`: 4 AP / 20 Fat, range 99, requires elite undead `CORPSE_SOULBIND` non-guard corpse on empty tile)
+    //     - Pale Corpse Shot (`pale_corpse_shot.nut`: 4 AP / 20[16] Fat, range 1..3, requires `corpse_pool > 0`, 20-30 dmg, arm 1.0, dir 0.15)
+    //     - Pale Soul Strike (melee Prey + Will*0.20 direct dmg)
+    if (a.skills & SK_PALE_SOUL_CHAIN) != 0 && b.soul_chain_marked_uid < 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(16) <= a.fat_max) {
         let mut best_sc_t: Option<usize> = None;
         let mut best_sc_v = 0.0f32;
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
-            if b.map.tile_dist(a.tile, e.tile) <= 6 && (e.hp as i32) * 100 <= (e.hp_max.max(1) as i32) * 50 {
+            if (e.flags2 & FL2_SOUL_COLLECTIBLE) != 0 && b.map.tile_dist(a.tile, e.tile) <= 6 && (e.hp as i32) * 100 <= (e.hp_max.max(1) as i32) * 50 {
                 let s = enemy_threat_score(e);
                 if s > best_sc_v { best_sc_v = s; best_sc_t = Some(fi); }
             }
         }
         if let Some(ti) = best_sc_t {
-            let fc = a.active_skill_fat_cost(15);
+            let fc = a.active_skill_fat_cost(16);
             b.actors[uid].ap -= 4;
             if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
             b.actors[uid].used_skill = 1;
@@ -934,7 +971,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         let mut best_bt: i16 = -1;
         let mut best_bv = -1i32;
         for t in 0..b.map.n_tiles {
-            if b.corpse_tile[t] != 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= 6 {
+            let cf = b.corpse_tile[t];
+            if (cf & CORPSE_PRESENT) != 0 && (cf & CORPSE_GUARD) == 0 && (cf & CORPSE_SOULBIND) != 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= 99 {
                 let q = (b.corpse_max_hp[t] as i32) + (b.corpse_armor[t] as i32);
                 if q > best_bv { best_bv = q; best_bt = t as i16; }
             }
@@ -963,13 +1001,14 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             return 1;
         }
     }
-    if (a.skills & SK_PALE_CORPSE_SHOT) != 0 && my_zoc == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(15) <= a.fat_max) {
+    let cs_fat = (a.cshot_fat as i16).max(0);
+    if (a.skills & SK_PALE_CORPSE_SHOT) != 0 && b.corpse_pool > 0 && my_zoc == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(cs_fat) <= a.fat_max) {
         let mut best_cs: Option<usize> = None;
         let mut best_cv = 0.0f32;
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            if d >= 2 && d <= 6 && has_los(&b.map, a.tile, e.tile) && b.corpse_tile[e.tile as usize] == 0 {
+            if d >= 1 && d <= 3 && has_los(&b.map, a.tile, e.tile) && b.corpse_tile[e.tile as usize] == 0 {
                 let s = enemy_threat_score(e);
                 if s > best_cv { best_cv = s; best_cs = Some(fi); }
             }
@@ -979,11 +1018,16 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             p.is_ranged = true;
             p.is_corpse_shot = true;
             p.ap_cost = 4;
-            p.fat_cost = 15;
-            p.min_r = 2;
-            p.max_r = 6;
-            p.dmg_mult = 0.75;
-            if execute_attack(b, uid, ti, &p) { return 1; }
+            p.fat_cost = cs_fat;
+            p.min_r = 1;
+            p.max_r = 3;
+            p.arm_mult = 1.0;
+            p.dir_mult = 0.15;
+            p.dmg_mult = 1.0;
+            if execute_attack(b, uid, ti, &p) {
+                b.corpse_pool = b.corpse_pool.saturating_sub(1);
+                return 1;
+            }
         }
     }
     if (a.skills & SK_PALE_SOUL_STRIKE) != 0 && my_zoc >= 1 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(15) <= a.fat_max) {
@@ -1145,7 +1189,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             return 1;
         }
     }
-    if (a.skills & SK_FIRE_MORTAR) != 0 && a.mortar_loaded != 0 && my_zoc == 0 && a.ap >= 5 {
+    // Exact Reforged `fire_mortar_skill.nut:17`: mark target tile now; shell impacts on mortar's NEXT turn!
+    if (a.skills & SK_FIRE_MORTAR) != 0 && a.mortar_loaded != 0 && a.mortar_target_tile < 0 && my_zoc == 0 && a.ap >= 5 {
         let mut best_mt: i16 = -1;
         let mut best_mc = 0i32;
         for &fi in &foes[..nf] {
@@ -1163,17 +1208,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             b.actors[uid].ap -= 5;
             b.actors[uid].used_skill = 1;
             b.actors[uid].mortar_loaded = 0;
-            for i in 0..b.n_actors {
-                if b.actors[i].alive() && b.actors[i].side != side && b.map.tile_dist(best_mt, b.actors[i].tile) <= 1 {
-                    let dmg = b.rng.randint(25, 45);
-                    let arm_d = (dmg / 2).min(b.actors[i].body_arm as i32);
-                    b.actors[i].body_arm = (b.actors[i].body_arm - arm_d as i16).max(0);
-                    let hp_d = (dmg - arm_d / 2).max(5);
-                    b.actors[i].hp -= hp_d as i16;
-                    if side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
-                    if b.actors[i].hp <= 0 { on_actor_killed(b, Some(uid), i, false); }
-                }
-            }
+            b.actors[uid].mortar_target_tile = best_mt;
             return 1;
         }
     }
@@ -1193,7 +1228,9 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             }
         }
     }
-    if (a.skills & SK_HOOK) != 0 && my_zoc == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(if (a.perks & PERK_MAST_POLEARM) != 0 { 15 } else { 20 }) <= a.fat_max) {
+    let hk_ap_s = (a.hook_ap as i16).clamp(1, 9);
+    let hk_fat_s = (a.hook_fat as i16).max(0);
+    if (a.skills & SK_HOOK) != 0 && my_zoc == 0 && a.ap >= hk_ap_s && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(hk_fat_s) <= a.fat_max) {
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             if b.map.tile_dist(a.tile, e.tile) == 2 && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0
@@ -1212,8 +1249,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     let mut p = AttackProfile::primary_of(&a);
                     p.is_ranged = false;
                     p.is_hook = true;
-                    p.ap_cost = 4;
-                    p.fat_cost = if (a.perks & PERK_MAST_POLEARM) != 0 { 15 } else { 20 };
+                    p.ap_cost = hk_ap_s;
+                    p.fat_cost = hk_fat_s;
                     p.min_r = 2;
                     p.max_r = 2;
                     if execute_attack(b, uid, fi, &p) { return 1; }
@@ -1437,7 +1474,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 }
             }
         }
-        if ((a.skills & SK_POCKET_SAND) != 0 || (a.skills & SK_THROW_DIRT) != 0) && my_zoc >= 1 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 5 <= a.fat_max) {
+        let can_sand_now = ((a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0) || (a.skills & SK_THROW_DIRT) != 0;
+        if can_sand_now && my_zoc >= 1 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 5 <= a.fat_max) {
             for &fi in &foes[..nf] {
                 let e = &b.actors[fi];
                 if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
@@ -1447,7 +1485,10 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 5).min(b.actors[uid].fat_max); }
                     b.actors[uid].used_skill = 1;
                     if (a.skills & SK_THROW_DIRT) == 0 {
-                        b.actors[uid].skills &= !SK_POCKET_SAND;
+                        b.actors[uid].pocket_sand_uses = b.actors[uid].pocket_sand_uses.saturating_sub(1);
+                        if b.actors[uid].pocket_sand_uses == 0 {
+                            b.actors[uid].skills &= !SK_POCKET_SAND;
+                        }
                     }
                     b.actors[fi].effects |= EFF_DISTRACTED;
                     b.actors[fi].distracted_turns = b.actors[fi].distracted_turns.max(1);
@@ -1921,8 +1962,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
                 let mut rt_items: Vec<(f32, i16)> = Vec::new();
                 for t in 0..b.map.n_tiles {
-                    if b.corpse_tile[t] != 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= r_rng {
-                        let shot_b = if (b.corpse_tile[t] & 4) != 0 { 120.0 } else { 0.0 };
+                    if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && (b.corpse_tile[t] & CORPSE_GUARD) == 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= r_rng {
+                        let shot_b = if (b.corpse_tile[t] & CORPSE_PALE_SHOT) != 0 { 120.0 } else { 0.0 };
                         let q = (b.corpse_max_hp[t] as f32) + (b.corpse_armor[t] as f32) * 0.5 + shot_b;
                         rt_items.push((q, t as i16));
                     }
@@ -1934,7 +1975,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         if (a.skills & SK_CORPSE_EXP) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(22) <= a.fat_max) {
             let mut ce_items: Vec<(f32, i16)> = Vec::new();
             for t in 0..b.map.n_tiles {
-                if b.corpse_tile[t] != 0 && b.map.tile_dist(a.tile, t as i16) <= 6 {
+                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && (b.corpse_tile[t] & CORPSE_GUARD) == 0 && b.map.tile_dist(a.tile, t as i16) <= 6 {
                     let mut eh = 0;
                     let mut ah = 0;
                     for i in 0..b.n_actors {
@@ -1995,12 +2036,15 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
             push_top_targets(&mut alts, &mut iu_items, 2, 29, a.tile, 92, 9);
         }
-        // 30. Possess Undead on Top-2 eligible undead allies
-        if (a.skills & SK_POSSESS) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(18) <= a.fat_max) {
+        // 30. Possess Undead on Top-2 eligible undead allies (exact per-actor possess_ap/fat/range!)
+        let pos_ap_c = (a.possess_ap as i16).clamp(1, 9);
+        let pos_fat_c = a.active_skill_fat_cost((a.possess_fat as i16).max(0));
+        let pos_rng_c = (a.possess_range as i32).max(1);
+        if (a.skills & SK_POSSESS) != 0 && a.ap >= pos_ap_c && (!a.uses_fatigue() || a.fat + pos_fat_c <= a.fat_max) {
             let mut pu_items: Vec<(f32, i16)> = Vec::new();
             for i in 0..b.n_actors {
                 let al = &b.actors[i];
-                if al.alive() && al.side == side && al.is_undead() && al.possessed_turns == 0 && b.map.tile_dist(a.tile, al.tile) <= 6 {
+                if i != uid && al.alive() && al.side == side && al.is_undead() && al.possessed_turns == 0 && b.map.tile_dist(a.tile, al.tile) <= pos_rng_c {
                     let s = 0.5 * ((al.dmg_min + al.dmg_max) as f32) + if al.is_lich() { 30.0 } else { 0.0 } + if al.is_turn_done == 0 { 18.0 } else { 0.0 };
                     pu_items.push((s, i as i16));
                 }
@@ -2152,7 +2196,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         push_top_targets(&mut alts, &mut items, 2, 33, a.tile, 79, 8);
     }
-    if ((a.skills & SK_POCKET_SAND) != 0 || (a.skills & SK_THROW_DIRT) != 0) && a.ap >= 3 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(5) <= a.fat_max) {
+    let can_sand_cand = ((a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0) || (a.skills & SK_THROW_DIRT) != 0;
+    if can_sand_cand && a.ap >= 3 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(5) <= a.fat_max) {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
@@ -2165,7 +2210,9 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         push_top_targets(&mut alts, &mut items, 2, 34, a.tile, 89, 9);
     }
-    if (a.skills & SK_HOOK) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(if (a.perks & PERK_MAST_POLEARM) != 0 { 15 } else { 20 }) <= a.fat_max) {
+    let hk_ap_c = (a.hook_ap as i16).clamp(1, 9);
+    let hk_fat_c = (a.hook_fat as i16).max(0);
+    if (a.skills & SK_HOOK) != 0 && a.ap >= hk_ap_c && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(hk_fat_c) <= a.fat_max) {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
@@ -2787,7 +2834,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         26 => {
             let ct = cand.dest_tile;
-            if ct >= 0 && (ct as usize) < b.map.n_tiles && b.corpse_tile[ct as usize] != 0 && b.actors[uid].ap >= 5 {
+            if ct >= 0 && (ct as usize) < b.map.n_tiles && (b.corpse_tile[ct as usize] & CORPSE_PRESENT) != 0 && (b.corpse_tile[ct as usize] & CORPSE_GUARD) == 0 && b.actors[uid].ap >= 5 {
                 let ctu = ct as usize;
                 let base_d = ((b.corpse_max_hp[ctu].max(55) as f32) * 0.45 + (b.corpse_armor[ctu].max(0) as f32) * 0.15).clamp(28.0, 95.0);
                 b.corpse_tile[ctu] = 0; b.corpse_max_hp[ctu] = 0; b.corpse_armor[ctu] = 0;
@@ -2905,10 +2952,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         34 => {
-            // Reforged Pocket Sand (1-use) / Nomad Throw Dirt (unlimited!): 3 AP / 5 Fat, applies Distracted!
+            // Reforged Pocket Sand (multi-use empty-bag counter) / Nomad Throw Dirt (unlimited!): 3 AP / 5 Fat, applies Distracted!
             let ti = cand.target_uid as usize;
             let fc = b.actors[uid].active_skill_fat_cost(5);
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].ap >= 3
+            let can_use = (b.actors[uid].skills & SK_THROW_DIRT) != 0
+                || ((b.actors[uid].skills & SK_POCKET_SAND) != 0 && b.actors[uid].pocket_sand_uses > 0);
+            if can_use && ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].ap >= 3
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
             {
                 b.actors[uid].ap -= 3;
@@ -2917,7 +2966,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 }
                 b.actors[uid].used_skill = 1;
                 if (b.actors[uid].skills & SK_THROW_DIRT) == 0 {
-                    b.actors[uid].skills &= !SK_POCKET_SAND;
+                    b.actors[uid].pocket_sand_uses = b.actors[uid].pocket_sand_uses.saturating_sub(1);
+                    if b.actors[uid].pocket_sand_uses == 0 {
+                        b.actors[uid].skills &= !SK_POCKET_SAND;
+                    }
                 }
                 b.actors[ti].effects |= EFF_DISTRACTED;
                 b.actors[ti].distracted_turns = b.actors[ti].distracted_turns.max(1);
@@ -2948,14 +3000,14 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         37 => {
-            // Billhook / Polearm `actives.hook`: pulls target from dist 2 to adjacent tile & staggers!
+            // Billhook / Polearm `actives.hook`: pulls target from dist 2 to adjacent tile & staggers (exact per-actor hook_ap/hook_fat: 5 AP / 19 Fat)!
             let ti = cand.target_uid as usize;
             if ti < b.n_actors && b.actors[ti].alive() {
                 let mut p = AttackProfile::primary_of(&b.actors[uid]);
                 p.is_ranged = false;
                 p.is_hook = true;
-                p.ap_cost = 4;
-                p.fat_cost = if (b.actors[uid].perks & PERK_MAST_POLEARM) != 0 { 15 } else { 20 };
+                p.ap_cost = (b.actors[uid].hook_ap as i16).clamp(1, 9);
+                p.fat_cost = (b.actors[uid].hook_fat as i16).max(0);
                 p.min_r = 2;
                 p.max_r = 2;
                 if execute_attack(b, uid, ti, &p) { return 1; }

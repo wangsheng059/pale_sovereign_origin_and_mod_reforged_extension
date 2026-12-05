@@ -1,5 +1,6 @@
 //! PyO3 Python extension module `headless_bb_rs` — Battle Brothers Gen 76 Rust Core Engine.
 #![allow(dead_code)]
+#![recursion_limit = "256"]
 
 mod combat;
 mod hex;
@@ -1323,7 +1324,7 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
         && b_fl.occ_actor[t_t as usize] == 0
         && b_fl.occ_actor[r_t as usize] == 1
         && (b_fl.actors[1].effects & EFF_SHIELDWALL) == 0
-        && (b_fl.actors[1].effects & EFF_STAGGERED) != 0
+        && (b_fl.actors[1].effects & EFF_STAGGERED) == 0
         && b_fl.actors[1].fat == 20
         && b_fl.actors[1].hp == 90
         && b_fl.actors[0].ap == 5
@@ -1961,12 +1962,13 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     let _ = execute_candidate_rs(&mut b11, 0, &c33, REGIME_DEFAULT);
     let split_shield_fat_ok = b11.actors[1].sh_cond == 16 && b11.actors[1].fat == 34;
 
-    // Hook candidate (kind 37) pulls dist 2 target to dist 1 (`u_t`)
+    // Hook candidate (kind 37) pulls dist 2 target to dist 1 (`u_t`) and pays exact `hook_ap=5 / hook_fat=19`
     let mut b12 = base.fast_clone(1012);
     for i in 0..MAX_TILES { b12.occ_actor[i] = -1; }
     let mut hk = FlatActor::default();
     hk.uid = 0; hk.side = 0; hk.tile = t_t; hk.flags = FL_ALIVE | FL_IS_2H | FL_HAS_POLEARM_WEP;
-    hk.skills = SK_PRIMARY_MELEE | SK_HOOK; hk.msk = 130; hk.r1_msk_unbaked = 130.0; hk.ap = 9; hk.hp = 80; hk.hp_max = 80;
+    hk.skills = SK_PRIMARY_MELEE | SK_HOOK; hk.hook_ap = 5; hk.hook_fat = 19;
+    hk.msk = 130; hk.r1_msk_unbaked = 130.0; hk.ap = 9; hk.fat = 0; hk.fat_max = 100; hk.hp = 80; hk.hp_max = 80;
     let mut ht = FlatActor::default();
     ht.uid = 1; ht.side = 1; ht.tile = r_t; ht.flags = FL_ALIVE; ht.mdef = 0; ht.r1_mdef_unbaked = 0.0; ht.hp = 80; ht.hp_max = 80;
     b12.actors[0] = hk; b12.actors[1] = ht; b12.n_actors = 2;
@@ -1975,7 +1977,223 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     let has_hook_cand = cands12.iter().any(|c| c.kind == 37 && c.target_uid == 1);
     let c37 = CandidateAction { kind: 37, dest_tile: t_t, target_uid: 1, prio_q: 88 };
     let _ = execute_candidate_rs(&mut b12, 0, &c37, REGIME_DEFAULT);
-    let hook_ok = has_hook_cand && b12.actors[1].tile == u_t && (b12.actors[1].effects & EFF_STAGGERED) != 0;
+    let hook_ok = has_hook_cand
+        && b12.actors[1].tile == u_t
+        && (b12.actors[1].effects & EFF_STAGGERED) != 0
+        && b12.actors[0].ap == 4
+        && b12.actors[0].fat == 19;
+
+    // 13. R04 Guard corpse (flag 3 = PRESENT|GUARD) MUST be rejected by Flesh Reforge
+    let mut b13 = base.fast_clone(1013);
+    for i in 0..MAX_TILES { b13.occ_actor[i] = -1; b13.corpse_tile[i] = 0; }
+    let mut ch13 = ch6; ch13.ap = 9; ch13.fat = 0; ch13.reforge_ap = 3; ch13.reforge_fat = 11; ch13.reforge_range = 5;
+    let mut ud13 = ud6; ud13.effects = 0; ud13.bone_arm_pool = 0;
+    b13.actors[0] = ch13; b13.actors[1] = ud13; b13.n_actors = 2;
+    b13.occ_actor[u_t as usize] = 0; b13.occ_actor[t_t as usize] = 1;
+    b13.corpse_tile[t_t as usize] = CORPSE_PRESENT | CORPSE_GUARD;
+    b13.corpse_max_hp[t_t as usize] = 120;
+    let fr_guard_blocked = !execute_flesh_reforge(&mut b13, 0, 1)
+        && b13.corpse_tile[t_t as usize] == (CORPSE_PRESENT | CORPSE_GUARD)
+        && b13.actors[1].bone_arm_pool == 0;
+
+    // 14. R07 Pale Soul Chain: rejects ordinary non-collectible unit at 40% HP; accepts FL2_SOUL_COLLECTIBLE & spends 16 Fat!
+    let mut b14 = base.fast_clone(1014);
+    for i in 0..MAX_TILES { b14.occ_actor[i] = -1; }
+    let mut ch14 = FlatActor::default();
+    ch14.uid = 0; ch14.side = 0; ch14.tile = u_t; ch14.flags = FL_ALIVE | FL_CHIEF;
+    ch14.skills = SK_PALE_SOUL_CHAIN; ch14.ap = 9; ch14.fat = 0; ch14.fat_max = 100; ch14.hp = 90; ch14.hp_max = 90;
+    let mut nom14 = FlatActor::default();
+    nom14.uid = 1; nom14.side = 1; nom14.tile = t_t; nom14.flags = FL_ALIVE;
+    nom14.hp = 40; nom14.hp_max = 100;
+    b14.actors[0] = ch14; b14.actors[1] = nom14; b14.n_actors = 2;
+    b14.occ_actor[u_t as usize] = 0; b14.occ_actor[t_t as usize] = 1;
+    let _ = step_actor_regime(&mut b14, 0, REGIME_DEFAULT);
+    let sc_reject_nomad = b14.soul_chain_marked_uid < 0 && (b14.actors[1].effects & EFF_PALE_BOUND_SOUL) == 0;
+    b14.actors[0].ap = 9; b14.actors[0].fat = 0;
+    b14.actors[1].flags2 |= FL2_SOUL_COLLECTIBLE;
+    let _ = step_actor_regime(&mut b14, 0, REGIME_DEFAULT);
+    let soul_chain_species_fat_ok = sc_reject_nomad
+        && b14.soul_chain_marked_uid == 1
+        && (b14.actors[1].effects & EFF_PALE_BOUND_SOUL) != 0
+        && b14.actors[0].fat == 16;
+
+    // 15. R08 Pale Soul Bind: ignores non-soulbound corpse at dist 2; raises CORPSE_SOULBIND corpse at far_t (>=12 tiles, range 99)!
+    let mut b15 = base.fast_clone(1015);
+    for i in 0..MAX_TILES { b15.occ_actor[i] = -1; b15.corpse_tile[i] = 0; }
+    let mut ch15 = FlatActor::default();
+    ch15.uid = 0; ch15.side = 0; ch15.tile = u_t; ch15.flags = FL_ALIVE | FL_CHIEF;
+    ch15.skills = SK_PALE_SOUL_BIND; ch15.ap = 9; ch15.fat = 0; ch15.fat_max = 100; ch15.hp = 90; ch15.hp_max = 90;
+    let mut foe15 = FlatActor::default();
+    foe15.uid = 1; foe15.side = 1; foe15.tile = r_t; foe15.flags = FL_ALIVE; foe15.hp = 100; foe15.hp_max = 100;
+    b15.actors[0] = ch15; b15.actors[1] = foe15; b15.n_actors = 2;
+    b15.occ_actor[u_t as usize] = 0; b15.occ_actor[r_t as usize] = 1;
+    b15.corpse_tile[t_t as usize] = CORPSE_PRESENT; b15.corpse_max_hp[t_t as usize] = 100;
+    let _ = step_actor_regime(&mut b15, 0, REGIME_DEFAULT);
+    let sb_reject_plain = b15.soul_bind_used == 0 && b15.corpse_tile[t_t as usize] == CORPSE_PRESENT;
+    b15.actors[0].ap = 9; b15.actors[0].fat = 0;
+    b15.corpse_tile[far_t as usize] = CORPSE_PRESENT | CORPSE_SOULBIND;
+    b15.corpse_max_hp[far_t as usize] = 160; b15.corpse_armor[far_t as usize] = 200;
+    let _ = step_actor_regime(&mut b15, 0, REGIME_DEFAULT);
+    let soul_bind_range99_ok = sb_reject_plain
+        && b15.soul_bind_used == 1
+        && b15.corpse_tile[far_t as usize] == 0
+        && b15.n_actors == 3
+        && b15.actors[2].tile == far_t;
+
+    // 16. R09 Unhold Fling Back elevation fall formula (0->0=10, 1->0=10, 1->-1=20) & NO Stagger
+    let mut fling_dmgs = [0i16; 3];
+    let mut fling_no_stagger = true;
+    for (idx_e, &(src_l, dst_l)) in [(0i8, 0i8), (1i8, 0i8), (1i8, -1i8)].iter().enumerate() {
+        let mut fmap_e = (*base.map).clone();
+        fmap_e.levels[u_t as usize] = 0;
+        fmap_e.levels[t_t as usize] = src_l;
+        fmap_e.levels[r_t as usize] = dst_l;
+        let mut bf = base.fast_clone(1016 + idx_e as u64);
+        bf.map = std::sync::Arc::new(fmap_e);
+        for i in 0..MAX_TILES { bf.occ_actor[i] = -1; }
+        let mut u_f = FlatActor::default();
+        u_f.uid = 0; u_f.side = 1; u_f.tile = u_t; u_f.flags = FL_ALIVE | FL_BEAST;
+        u_f.skills = SK_FLING_BACK; u_f.hp = 500; u_f.hp_max = 500; u_f.ap = 9; u_f.fat = 0; u_f.fat_max = 200;
+        let mut t_f = FlatActor::default();
+        t_f.uid = 1; t_f.side = 0; t_f.tile = t_t; t_f.flags = FL_ALIVE;
+        t_f.hp = 100; t_f.hp_max = 100; t_f.recv_tot = 1.0;
+        bf.actors[0] = u_f; bf.actors[1] = t_f; bf.n_actors = 2;
+        bf.occ_actor[u_t as usize] = 0; bf.occ_actor[t_t as usize] = 1;
+        let ok = execute_fling_back(&mut bf, 0, 1);
+        fling_dmgs[idx_e] = if ok { 100 - bf.actors[1].hp } else { -1 };
+        if (bf.actors[1].effects & EFF_STAGGERED) != 0 || bf.actors[1].stagger_turns != 0 {
+            fling_no_stagger = false;
+        }
+    }
+    let fling_elev_ok = fling_dmgs == [10, 10, 20] && fling_no_stagger;
+
+    // 17. R12 Possess Undead mastered 3 AP / 12 Fat (both real snapshot parse if present & controlled!)
+    let mut b17 = base.fast_clone(1017);
+    let parsed_pos_uid = (0..b17.n_actors).find(|&i| b17.actors[i].alive() && (b17.actors[i].skills & SK_POSSESS) != 0);
+    let (pos_parsed_ap, pos_parsed_fat, possess_mastered_ok) = if let Some(puid) = parsed_pos_uid {
+        let pap = b17.actors[puid].possess_ap;
+        let pfat = b17.actors[puid].possess_fat;
+        let tuid_opt = (0..b17.n_actors).find(|&i| i != puid && b17.actors[i].alive() && b17.actors[i].side == b17.actors[puid].side && b17.actors[i].is_undead());
+        let ok = if let Some(tuid) = tuid_opt {
+            b17.actors[puid].ap = pap as i16;
+            b17.actors[puid].fat = 0;
+            b17.actors[puid].fat_max = 100;
+            b17.actors[tuid].possessed_turns = 0;
+            b17.actors[tuid].effects &= !EFF_POSSESSED;
+            let has_cand = generate_candidates_rs(&b17, puid, 12).iter().any(|c| c.kind == 30 && c.target_uid == tuid as i16);
+            let exec_ok = execute_possess_skill(&mut b17, puid, tuid);
+            has_cand && exec_ok && b17.actors[puid].ap == 0 && b17.actors[puid].fat == pfat as i16
+        } else {
+            false
+        };
+        (pap, pfat, ok)
+    } else {
+        for i in 0..MAX_TILES { b17.occ_actor[i] = -1; }
+        let mut chp = ch6; chp.skills = SK_POSSESS; chp.possess_ap = 3; chp.possess_fat = 12; chp.possess_range = 99;
+        chp.ap = 3; chp.fat = 0; chp.fat_max = 100;
+        b17.actors[0] = chp; b17.actors[1] = ud6; b17.actors[2] = foe6; b17.n_actors = 3;
+        b17.occ_actor[u_t as usize] = 0; b17.occ_actor[t_t as usize] = 1; b17.occ_actor[r_t as usize] = 2;
+        let has_cand = generate_candidates_rs(&b17, 0, 12).iter().any(|c| c.kind == 30 && c.target_uid == 1);
+        let exec_ok = execute_possess_skill(&mut b17, 0, 1);
+        (3, 12, has_cand && exec_ok && b17.actors[0].ap == 0 && b17.actors[0].fat == 12)
+    };
+
+    // 18. R13 RF Bloodlust: 3 cleaver fatalities -> stacks stay [2, 2, 2] (MaxStacks=2), non-fatality adds 0
+    let mut b18 = base.fast_clone(1018);
+    for i in 0..MAX_TILES { b18.occ_actor[i] = -1; }
+    let mut k18 = FlatActor::default();
+    k18.uid = 0; k18.side = 0; k18.tile = u_t; k18.flags = FL_ALIVE | FL_HAS_CLEAVER_WEP;
+    k18.perks2 = PERK2_BLOODLUST | PERK2_SANGUINARY; k18.hp = 100; k18.hp_max = 100; k18.ap = 9; k18.ap_max = 9;
+    b18.actors[0] = k18;
+    let mut bl_seq = [0u8; 3];
+    for vi in 1..=4 {
+        let mut v = FlatActor::default();
+        v.uid = vi as u16; v.side = 1; v.tile = t_t; v.flags = FL_ALIVE; v.hp = 10; v.hp_max = 60;
+        b18.actors[vi] = v;
+    }
+    b18.n_actors = 5;
+    // First test non-fatality kill -> 0 stacks
+    on_actor_killed_ext(&mut b18, Some(0), 4, false, true, false);
+    let bl_non_fat_zero = b18.actors[0].bloodlust_stacks == 0;
+    for vi in 1..=3 {
+        on_actor_killed_ext(&mut b18, Some(0), vi, true, true, true);
+        bl_seq[vi - 1] = b18.actors[0].bloodlust_stacks;
+    }
+    let bloodlust_cap_ok = bl_non_fat_zero && bl_seq == [2, 2, 2];
+
+    // 19. R14 Natural Zombie Self-Resurrection: 100 max HP -> wakes at exact 45 HP (`config/character.nut:147`)
+    let mut b19 = base.fast_clone(1019);
+    for i in 0..MAX_TILES { b19.occ_actor[i] = -1; b19.corpse_tile[i] = 0; }
+    let mut z19 = FlatActor::default();
+    z19.uid = 0; z19.side = 1; z19.tile = t_t; z19.flags = FL_UNDEAD | FL_IS_ZOMBIE; // dead
+    z19.hp = 0; z19.hp_max = 100;
+    let mut p19 = FlatActor::default();
+    p19.uid = 1; p19.side = 0; p19.tile = u_t; p19.flags = FL_ALIVE; p19.hp = 80; p19.hp_max = 80;
+    b19.actors[0] = z19; b19.actors[1] = p19; b19.n_actors = 2; b19.occ_actor[u_t as usize] = 1;
+    b19.corpse_tile[t_t as usize] = CORPSE_PRESENT; b19.corpse_max_hp[t_t as usize] = 100;
+    b19.round = 1;
+    b19.self_res[0] = (2, t_t, 0, 0);
+    b19.n_self_res = 1;
+    start_new_round(&mut b19);
+    let zombie_self_res_hp = b19.actors[0].hp;
+    let zombie_self_res_45_ok = b19.actors[0].alive() && zombie_self_res_hp == 45;
+
+    // 20. R16 Southern Mortar delayed impact + adjacent Engineer reload write-back
+    let mut b20 = base.fast_clone(1020);
+    for i in 0..MAX_TILES { b20.occ_actor[i] = -1; }
+    let mut mt_foe_t = far_t;
+    for t in 0..b20.map.n_tiles {
+        if b20.map.static_blocked[t] == 0 && b20.map.tile_dist(u_t, t as i16) == 5 {
+            mt_foe_t = t as i16;
+            break;
+        }
+    }
+    let mut mort = FlatActor::default();
+    mort.uid = 0; mort.side = 1; mort.tile = u_t; mort.flags = FL_ALIVE; mort.morale = MORALE_IGNORE;
+    mort.skills = SK_FIRE_MORTAR; mort.mortar_loaded = 1; mort.mortar_target_tile = -1;
+    mort.ap = 9; mort.ap_max = 9; mort.hp = 100; mort.hp_max = 100;
+    let mut eng = FlatActor::default();
+    eng.uid = 1; eng.side = 1; eng.tile = t_t; eng.flags = FL_ALIVE;
+    eng.skills = SK_LOAD_MORTAR; eng.mortar_loaded = 0; eng.ap = 9; eng.ap_max = 9; eng.hp = 70; eng.hp_max = 70;
+    let mut pf20 = FlatActor::default();
+    pf20.uid = 2; pf20.side = 0; pf20.tile = mt_foe_t; pf20.flags = FL_ALIVE; pf20.hp = 100; pf20.hp_max = 100;
+    b20.actors[0] = mort; b20.actors[1] = eng; b20.actors[2] = pf20; b20.n_actors = 3;
+    b20.occ_actor[u_t as usize] = 0; b20.occ_actor[t_t as usize] = 1; b20.occ_actor[mt_foe_t as usize] = 2;
+    let _ = step_actor_regime(&mut b20, 0, REGIME_DEFAULT);
+    let mort_no_instant = b20.actors[2].hp == 100 && b20.actors[0].mortar_loaded == 0 && b20.actors[0].mortar_target_tile == mt_foe_t;
+    let _ = step_actor_regime(&mut b20, 1, REGIME_DEFAULT);
+    let eng_reloaded_mortar = b20.actors[0].mortar_loaded == 1 && b20.actors[1].mortar_loaded == 0;
+    on_actor_turn_start(&mut b20, 0);
+    let mort_hit_next_turn = b20.actors[2].hp < 100 && b20.actors[0].mortar_target_tile == -1;
+    let mortar_delay_reload_ok = mort_no_instant && eng_reloaded_mortar && mort_hit_next_turn;
+
+    // 21. Pocket Sand multi-use counter + Shield Sergeant same-faction + Phalanx buckler exclusion
+    let mut b21 = base.fast_clone(1021);
+    for i in 0..MAX_TILES { b21.occ_actor[i] = -1; }
+    let mut ps21 = FlatActor::default();
+    ps21.uid = 0; ps21.side = 0; ps21.faction = 1; ps21.tile = u_t; ps21.flags = FL_ALIVE | FL_HAS_SHIELD;
+    ps21.sh_cond = 40; ps21.sh_mdef = 15; ps21.skills = SK_POCKET_SAND | SK_SHIELDWALL; ps21.pocket_sand_uses = 2;
+    ps21.perks2 = PERK2_PHALANX; ps21.ap = 9; ps21.fat = 0; ps21.fat_max = 100; ps21.hp = 80; ps21.hp_max = 80;
+    let mut foe21 = FlatActor::default();
+    foe21.uid = 1; foe21.side = 1; foe21.faction = 2; foe21.tile = t_t; foe21.flags = FL_ALIVE; foe21.hp = 80; foe21.hp_max = 80;
+    let mut ally_diff_fac = FlatActor::default();
+    ally_diff_fac.uid = 2; ally_diff_fac.side = 0; ally_diff_fac.faction = 3; ally_diff_fac.tile = r_t;
+    ally_diff_fac.flags = FL_ALIVE | FL_HAS_SHIELD; ally_diff_fac.sh_cond = 20; ally_diff_fac.sh_mdef = 10; // buckler!
+    ally_diff_fac.perks = PERK_SHIELD_SERGEANT; ally_diff_fac.hp = 80; ally_diff_fac.hp_max = 80;
+    b21.actors[0] = ps21; b21.actors[1] = foe21; b21.actors[2] = ally_diff_fac; b21.n_actors = 3;
+    b21.occ_actor[u_t as usize] = 0; b21.occ_actor[t_t as usize] = 1; b21.occ_actor[r_t as usize] = 2;
+    let c34_1 = CandidateAction { kind: 34, dest_tile: u_t, target_uid: 1, prio_q: 89 };
+    let _ = execute_candidate_rs(&mut b21, 0, &c34_1, REGIME_DEFAULT);
+    let sand_after_1 = b21.actors[0].pocket_sand_uses == 1 && (b21.actors[0].skills & SK_POCKET_SAND) != 0;
+    b21.actors[1].effects &= !EFF_DISTRACTED; b21.actors[1].distracted_turns = 0;
+    let _ = execute_candidate_rs(&mut b21, 0, &c34_1, REGIME_DEFAULT);
+    let sand_after_2 = b21.actors[0].pocket_sand_uses == 0 && (b21.actors[0].skills & SK_POCKET_SAND) == 0;
+    let sgt_diff_fac_blocked = !crate::hex::has_shield_sergeant_2tile(&b21, 0);
+    let phx_buckler_blocked = crate::hex::adj_phalanx_allies(&b21, 0) == 0;
+    b21.actors[2].faction = 1; b21.actors[2].sh_mdef = 15;
+    let sgt_same_fac_ok = crate::hex::has_shield_sergeant_2tile(&b21, 0);
+    let phx_valid_shield_ok = crate::hex::adj_phalanx_allies(&b21, 0) == 1;
+    let sand_sgt_phx_ok = sand_after_1 && sand_after_2 && sgt_diff_fac_blocked && sgt_same_fac_ok && phx_buckler_blocked && phx_valid_shield_ok;
 
     let all_ok = rooted_reach_ok
         && net_rdef_ok
@@ -1994,7 +2212,16 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
         && pale_unlife_ok
         && throw_dirt_ok
         && split_shield_fat_ok
-        && hook_ok;
+        && hook_ok
+        && fr_guard_blocked
+        && soul_chain_species_fat_ok
+        && soul_bind_range99_ok
+        && fling_elev_ok
+        && possess_mastered_ok
+        && bloodlust_cap_ok
+        && zombie_self_res_45_ok
+        && mortar_delay_reload_ok
+        && sand_sgt_phx_ok;
 
     let out = json!({
         "hc_unnet": hc_unnet,
@@ -2024,9 +2251,76 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
         "throw_dirt_ok": throw_dirt_ok,
         "split_shield_fat_ok": split_shield_fat_ok,
         "hook_ok": hook_ok,
+        "fr_guard_blocked": fr_guard_blocked,
+        "soul_chain_species_fat_ok": soul_chain_species_fat_ok,
+        "soul_bind_range99_ok": soul_bind_range99_ok,
+        "fling_dmgs": fling_dmgs,
+        "fling_no_stagger": fling_no_stagger,
+        "fling_elev_ok": fling_elev_ok,
+        "pos_parsed_ap": pos_parsed_ap,
+        "pos_parsed_fat": pos_parsed_fat,
+        "possess_mastered_ok": possess_mastered_ok,
+        "bl_seq": bl_seq,
+        "bloodlust_cap_ok": bloodlust_cap_ok,
+        "zombie_self_res_hp": zombie_self_res_hp,
+        "zombie_self_res_45_ok": zombie_self_res_45_ok,
+        "mortar_delay_reload_ok": mortar_delay_reload_ok,
+        "sand_sgt_phx_ok": sand_sgt_phx_ok,
         "all_ok": all_ok,
     });
     Ok(out.to_string())
+}
+
+/// Inspect a `serialize_public_live_json` payload parsed via `parse_live_public_json` to verify zero loss of
+/// mid-battle state (depleted bone armor=0/thorns=0, spent Unlife=1, Spear Mastery 0 AP, Reach hit_enemies_mask,
+/// mastered Possess 3/12, Hook 5/19, Pocket Sand multi-uses).
+#[pyfunction]
+fn audit_live_json_roundtrip_rs(live_json: &str) -> PyResult<String> {
+    let (mut st, ruid) = parse_live_public_json(live_json, 42).map_err(PyValueError::new_err)?;
+    let a = st.actors[ruid];
+    let pri = AttackProfile::primary_of(&a);
+    let bone_pool = a.bone_arm_pool;
+    let bone_thorns = a.bone_thorns;
+    let unlife_used = a.unlife_used;
+    let has_spear_wep = (a.flags2 & FL2_HAS_SPEAR_WEP) != 0;
+    let spear_spent = a.spear_mastery_spent;
+    let pri_ap_eff = pri.ap_cost;
+    let hit_mask = a.hit_enemies_mask;
+    let pos_ap = a.possess_ap;
+    let pos_fat = a.possess_fat;
+    let hk_ap = a.hook_ap;
+    let hk_fat = a.hook_fat;
+    let sand_u = a.pocket_sand_uses;
+    // Also verify melee attack against root actor when `gBone` pool == 0 deals 0 thorns to attacker!
+    let mut thorns_dmg_taken = 0i16;
+    if let Some(foe_u) = (0..st.n_actors).find(|&i| st.actors[i].alive() && st.actors[i].side != a.side) {
+        let pre_hp = st.actors[foe_u].hp;
+        st.actors[foe_u].ap = 9;
+        st.actors[foe_u].skills |= SK_PRIMARY_MELEE;
+        let mut pf = AttackProfile::primary_of(&st.actors[foe_u]);
+        pf.is_ranged = false;
+        pf.ap_cost = 4;
+        pf.fat_cost = 0;
+        let _ = execute_attack(&mut st, foe_u, ruid, &pf);
+        thorns_dmg_taken = pre_hp - st.actors[foe_u].hp;
+    }
+    Ok(json!({
+        "root_uid": ruid,
+        "bone_pool": bone_pool,
+        "bone_thorns": bone_thorns,
+        "thorns_dmg_taken": thorns_dmg_taken,
+        "unlife_used": unlife_used,
+        "has_spear_wep": has_spear_wep,
+        "spear_spent": spear_spent,
+        "pri_ap_eff": pri_ap_eff,
+        "hit_enemies_mask": hit_mask,
+        "possess_ap": pos_ap,
+        "possess_fat": pos_fat,
+        "hook_ap": hk_ap,
+        "hook_fat": hk_fat,
+        "pocket_sand_uses": sand_u,
+    })
+    .to_string())
 }
 
 /// Gen 81 Phase 0 audit: verify `extract_compact_board_cached` produces 100% bit-identical output vs uncached
@@ -2088,6 +2382,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_rules_fixes_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_live_json_roundtrip_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_los_cache_exact, m)?)?;
     m.add_function(wrap_pyfunction!(audit_teacher_variance_rs, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark_throughput, m)?)?;

@@ -257,6 +257,118 @@ pub const FL2_HAS_DAGGER_WEP: u32 = 1 << 7;
 pub const FL2_ZOMBIE_KNIGHT: u32 = 1 << 8;
 pub const FL2_ZOMBIE_HERO: u32 = 1 << 9;
 pub const FL2_HAS_SELF_RES: u32 = 1 << 10;
+pub const FL2_SOUL_COLLECTIBLE: u32 = 1 << 11;
+pub const FL2_SOULBOUND_CORPSE_SRC: u32 = 1 << 12;
+
+// ---- Corpse tile bitflags (u8) ----
+pub const CORPSE_PRESENT: u8 = 1 << 0;
+pub const CORPSE_GUARD: u8 = 1 << 1;
+pub const CORPSE_PALE_SHOT: u8 = 1 << 2;
+pub const CORPSE_SOULBIND: u8 = 1 << 3;
+
+/// Exact `pale_sovereign/souls.nut:9-45,188-209` collectible species whitelist.
+#[inline]
+pub fn is_soul_species_cls(cls: &str) -> bool {
+    let base = cls.rsplit('/').next().unwrap_or(cls);
+    if matches!(
+        base,
+        "rf_skeleton_heavy_elite"
+            | "rf_skeleton_heavy_elite_bodyguard"
+            | "rf_skeleton_medium_elite"
+            | "rf_skeleton_medium_elite_polearm"
+            | "skeleton_heavy_bodyguard"
+            | "rf_skeleton_centurion"
+            | "rf_skeleton_decanus"
+            | "zombie_knight"
+            | "zombie_knight_bodyguard"
+            | "rf_zombie_hero"
+            | "rf_zombie_hero_bodyguard"
+            | "zombie_betrayer"
+            | "zombie_boss"
+            | "rf_draugr_hero"
+            | "rf_draugr_huskarl"
+            | "rf_draugr_huskarl_bodyguard"
+            | "vampire"
+            | "vampire_low"
+            | "rf_vampire_lord"
+            | "rf_skeleton_legatus"
+            | "skeleton_boss"
+            | "skeleton_priest"
+            | "skeleton_lich"
+            | "rf_draugr_shaman"
+            | "orc_warlord"
+            | "orc_berserker"
+            | "rf_zombie_orc_warlord"
+            | "rf_zombie_orc_berserker"
+            | "barbarian_chosen"
+            | "barbarian_champion"
+            | "lindwurm"
+            | "unhold"
+            | "unhold_frost"
+            | "unhold_bog"
+            | "unhold_armored"
+            | "unhold_frost_armored"
+            | "schrat"
+            | "alp"
+            | "hexe"
+            | "ghoul_high"
+            | "swordmaster"
+            | "rf_fencer"
+            | "gladiator"
+            | "executioner"
+            | "desert_devil"
+            | "assassin"
+            | "desert_stalker"
+            | "knight"
+            | "hedge_knight"
+            | "rf_knight_anointed"
+            | "rf_marshal"
+            | "direwolf_high"
+            | "rf_hollenhund"
+            | "hyena_high"
+            | "trickster_god"
+            | "kraken"
+    ) {
+        return true;
+    }
+    base.contains("vampire")
+        || base.contains("zombie_hero")
+        || base.contains("zombie_knight")
+        || base.contains("skeleton_heavy_elite")
+        || base.contains("skeleton_medium_elite")
+}
+
+/// Exact `pale_sovereign/soulbound.nut:5-93,183-199` Soulbound elite undead corpse class whitelist.
+#[inline]
+pub fn is_soulbound_cls(cls: &str) -> bool {
+    let base0 = cls.rsplit('/').next().unwrap_or(cls);
+    let base = base0.strip_prefix("bgp_undead_").unwrap_or(base0);
+    matches!(
+        base,
+        "skeleton_heavy"
+            | "skeleton_heavy_bodyguard"
+            | "skeleton_heavy_polearm"
+            | "rf_skeleton_heavy_elite"
+            | "rf_skeleton_heavy_elite_bodyguard"
+            | "rf_skeleton_medium_elite"
+            | "rf_skeleton_medium_elite_polearm"
+            | "rf_skeleton_legatus"
+            | "rf_skeleton_centurion"
+            | "rf_skeleton_decanus"
+            | "zombie_knight"
+            | "zombie_knight_bodyguard"
+            | "rf_zombie_hero"
+            | "rf_zombie_hero_bodyguard"
+            | "rf_draugr_huskarl"
+            | "rf_draugr_huskarl_bodyguard"
+            | "rf_draugr_hero"
+            | "skeleton_priest"
+            | "rf_draugr_shaman"
+            | "vampire"
+            | "vampire_low"
+            | "rf_vampire_lord"
+    )
+}
 
 /// Fast SplitMix64 / Xorshift64* deterministic RNG (64-bit, zero heap, ~1 ns/call).
 #[derive(Copy, Clone, Debug)]
@@ -504,6 +616,16 @@ pub struct FlatActor {
     pub passing_step_ready: u8,
     pub bleed_added_this_turn: u8,
     pub mortar_loaded: u8,
+    pub mortar_target_tile: i16,
+    pub faction: u8,
+    pub xp_val: i16,
+    pub possess_ap: i8,
+    pub possess_fat: i8,
+    pub possess_range: i8,
+    pub hook_ap: i8,
+    pub hook_fat: i8,
+    pub cshot_fat: i8,
+    pub pocket_sand_uses: u8,
 }
 
 impl Default for FlatActor {
@@ -661,7 +783,17 @@ impl Default for FlatActor {
             whirling_death_stacks: 0,
             passing_step_ready: 0,
             bleed_added_this_turn: 0,
-            mortar_loaded: 1,
+            mortar_loaded: 0,
+            mortar_target_tile: -1,
+            faction: 0,
+            xp_val: 200,
+            possess_ap: 4,
+            possess_fat: 16,
+            possess_range: 99,
+            hook_ap: 5,
+            hook_fat: 19,
+            cshot_fat: 20,
+            pocket_sand_uses: 0,
         }
     }
 }
@@ -1071,7 +1203,7 @@ pub struct FlatBattleState {
     pub n_actors: usize,
     pub init_actor_count: usize,
     pub occ_actor: [i16; MAX_TILES],
-    pub corpse_tile: [u8; MAX_TILES],      // bit0=usable, bit1=isGuard, bit2=isPaleShot
+    pub corpse_tile: [u8; MAX_TILES],      // bit0=usable, bit1=isGuard, bit2=isPaleShot, bit3=isSoulbound
     pub corpse_max_hp: [i16; MAX_TILES],
     pub corpse_armor: [i16; MAX_TILES],
     pub turn_queue: [u16; MAX_TQ],
@@ -1081,6 +1213,7 @@ pub struct FlatBattleState {
     pub oath: u8,
     pub skel_free: u8,
     pub zombie_free: u8,
+    pub corpse_pool: u8,
     pub lich_deployed: u8,
     pub rng: FastRng,
     pub p_dmg: i32,
@@ -1578,6 +1711,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         skel_free: v.get("freeSkel").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         zombie_free: v.get("freeZomb").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        corpse_pool: v.get("cPool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
         lich_deployed: if v.get("lichDep").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 },
         rng: FastRng::new(rng_seed),
         p_dmg: 0,
@@ -1591,7 +1725,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         n_self_res: 0,
     };
 
-    // Parse strictly-public visible corpses array: [[x, y, maxHp, arm, isGuard, isPaleShot], ...]
+    // Parse strictly-public visible corpses array: [[x, y, maxHp, arm, isGuard, isPaleShot, isSoulbound?], ...]
     if let Some(corpses) = v.get("corpses").and_then(|x| x.as_array()) {
         for row in corpses {
             if let Some(arr) = row.as_array() {
@@ -1601,9 +1735,10 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                     if cx >= 0 && cy >= 0 && (cx as usize) < width && (cy as usize) < height {
                         let idx = (cx as usize) * height + (cy as usize);
                         if idx < n_tiles {
-                            let is_g = if arr.len() >= 5 && arr[4].as_i64().unwrap_or(0) != 0 { 2u8 } else { 0u8 };
-                            let is_ps = if arr.len() >= 6 && arr[5].as_i64().unwrap_or(0) != 0 { 4u8 } else { 0u8 };
-                            state.corpse_tile[idx] = 1u8 | is_g | is_ps;
+                            let is_g = if arr.len() >= 5 && arr[4].as_i64().unwrap_or(0) != 0 { CORPSE_GUARD } else { 0u8 };
+                            let is_ps = if arr.len() >= 6 && arr[5].as_i64().unwrap_or(0) != 0 { CORPSE_PALE_SHOT } else { 0u8 };
+                            let is_sb = if arr.len() >= 7 && arr[6].as_i64().unwrap_or(0) != 0 { CORPSE_SOULBIND } else { 0u8 };
+                            state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb;
                             state.corpse_max_hp[idx] = arr.get(2).and_then(|x| x.as_i64()).unwrap_or(95).clamp(20, 600) as i16;
                             state.corpse_armor[idx] = arr.get(3).and_then(|x| x.as_i64()).unwrap_or(80).clamp(0, 800) as i16;
                         }
@@ -1615,16 +1750,21 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
 
     let root_id_match = v.get("rootId").and_then(|x| x.as_i64()).unwrap_or(-1);
     let mut root_uid = 0usize;
+    let mut ext_ids: [i64; MAX_ACTORS] = [-1; MAX_ACTORS];
     if let Some(raw_a) = v.get("actors").and_then(|x| x.as_array()) {
         for av in raw_a.iter().take(MAX_ACTORS) {
             let uid = state.n_actors;
-            if root_id_match >= 0 && av.get("id").and_then(|x| x.as_i64()).unwrap_or(-2) == root_id_match {
+            let ext_id = av.get("id").and_then(|x| x.as_i64()).unwrap_or(-2);
+            ext_ids[uid] = ext_id;
+            if root_id_match >= 0 && ext_id == root_id_match {
                 root_uid = uid;
             }
             let mut a = FlatActor::default();
             a.uid = uid as u16;
             a.side = if av.get("side").and_then(|x| x.as_i64()).unwrap_or(1) == 0 { 0 } else { 1 };
             a.orig_side = a.side;
+            a.faction = av.get("fac").and_then(|x| x.as_u64()).unwrap_or(a.side as u64) as u8;
+            a.xp_val = av.get("xp").and_then(|x| x.as_i64()).unwrap_or(200).clamp(1, 3000) as i16;
             let ax = av.get("x").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (width - 1) as i64) as usize;
             let ay = av.get("y").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (height - 1) as i64) as usize;
             a.tile = (ax * height + ay) as i16;
@@ -1674,6 +1814,23 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.berserk_spent = av.get("bs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.quick_hands_spent = av.get("qhs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.spear_mastery_spent = if av.get("spUsed").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 };
+            if let Some(pp) = av.get("pPierce").and_then(|x| x.as_u64()) {
+                a.pri_is_pierce = if pp != 0 { 1 } else { 0 };
+            }
+            if let Some(wm) = av.get("wepM").and_then(|x| x.as_u64()) {
+                if (wm & (1 << 0)) != 0 { a.flags |= FL_HAS_POLEARM_WEP; }
+                if (wm & (1 << 1)) != 0 { a.flags |= FL_HAS_CLEAVER_WEP; }
+                if (wm & (1 << 2)) != 0 { a.flags2 |= FL2_HAS_MACE_WEP; }
+                if (wm & (1 << 3)) != 0 { a.flags2 |= FL2_HAS_HAMMER_WEP; }
+                if (wm & (1 << 4)) != 0 { a.flags2 |= FL2_HAS_SWORD_WEP; }
+                if (wm & (1 << 5)) != 0 { a.flags2 |= FL2_HAS_SPEAR_WEP; a.pri_is_pierce = 1; }
+                if (wm & (1 << 6)) != 0 { a.flags2 |= FL2_HAS_FLAIL_WEP; }
+                if (wm & (1 << 7)) != 0 { a.flags2 |= FL2_HAS_FIREARM; }
+                if (wm & (1 << 8)) != 0 { a.flags2 |= FL2_HAS_DAGGER_WEP; }
+            }
+            if av.get("isSoulCol").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOUL_COLLECTIBLE; }
+            if av.get("isSoulBnd").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOULBOUND_CORPSE_SRC; }
             a.skills = SK_PRIMARY_MELEE;
             if av.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_2H; }
             if av.get("isRng").and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -1733,10 +1890,17 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canKB").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_KNOCK_BACK; }
             if av.get("canRepel").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_REPEL; }
             if av.get("canPummel").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PUMMEL; }
-            if av.get("canHook").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_HOOK; }
+            if av.get("canHook").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_HOOK;
+                a.hook_ap = av.get("hkAp").and_then(|x| x.as_i64()).unwrap_or(5).clamp(1, 9) as i8;
+                a.hook_fat = av.get("hkFat").and_then(|x| x.as_i64()).unwrap_or(19).clamp(0, 40) as i8;
+            }
             if av.get("canShBash").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SHIELD_BASH; }
             if av.get("canSplitSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPLIT_SHIELD; }
-            if av.get("canSand").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_POCKET_SAND; }
+            if av.get("canSand").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_POCKET_SAND;
+                a.pocket_sand_uses = av.get("sandU").and_then(|x| x.as_u64()).unwrap_or(2).min(8) as u8;
+            }
             if av.get("canDirt").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_THROW_DIRT; }
             if av.get("canPass").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PASSING_STEP; }
             if av.get("canHold").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_HOLD_STEADY; }
@@ -1744,7 +1908,10 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canIns").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INSECTS; }
             if av.get("canGWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_GOBLIN_WHIP; }
             if av.get("canHGon").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FIRE_HANDGONNE; a.flags2 |= FL2_HAS_FIREARM; }
-            if av.get("canMort").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FIRE_MORTAR; }
+            if av.get("canMort").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_FIRE_MORTAR;
+                a.mortar_loaded = if av.get("mLoad").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 };
+            }
             if av.get("canLMort").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_LOAD_MORTAR; }
             if av.get("canRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RIPOSTE; }
             if av.get("canRally").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RALLY; }
@@ -1761,11 +1928,19 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canCE").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_CORPSE_EXP; }
             if av.get("canCurse").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_CURSE_AGES; }
             if av.get("canWeaken").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_WEAKEN; }
-            if av.get("canCShot").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_CORPSE_SHOT; }
+            if av.get("canCShot").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_PALE_CORPSE_SHOT;
+                a.cshot_fat = av.get("csFat").and_then(|x| x.as_i64()).unwrap_or(20).clamp(0, 40) as i8;
+            }
             if av.get("canSStrike").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_SOUL_STRIKE; }
             if av.get("canSChain").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_SOUL_CHAIN; }
             if av.get("canSBind").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_SOUL_BIND; }
-            if av.get("canPoss").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_POSSESS; }
+            if av.get("canPoss").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_POSSESS;
+                a.possess_ap = av.get("posAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(1, 9) as i8;
+                a.possess_fat = av.get("posFat").and_then(|x| x.as_i64()).unwrap_or(16).clamp(0, 40) as i8;
+                a.possess_range = av.get("posRng").and_then(|x| x.as_i64()).unwrap_or(99).clamp(1, 99) as i8;
+            }
             if av.get("canInf").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INFUSE; }
             if av.get("canReforge").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_FLESH_REFORGE;
@@ -1823,7 +1998,12 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("hasSwp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SWEEPING_STRIKES; }
             if av.get("hasSng").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_SANGUINARY; }
             if av.get("hasBld").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BLOODLUST; }
-            if av.get("hasUnl").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_UNLIFE; }
+            if av.get("hasUnl").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks |= PERK_PALE_UNLIFE;
+                if av.get("unlUsed").and_then(|x| x.as_bool()).unwrap_or(false) {
+                    a.unlife_used = 1;
+                }
+            }
             if av.get("hasPlg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_PLAGUE; }
             if av.get("hasRot").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_ROT_STENCH; }
             if av.get("hasSip").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_SOUL_SIPHON; }
@@ -1854,8 +2034,12 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
             if av.get("gBone").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects |= EFF_GRAFT_BONE;
-                a.bone_arm_pool = av.get("gBoneP").and_then(|x| x.as_i64()).unwrap_or(60) as i16;
-                a.bone_thorns = av.get("gBoneT").and_then(|x| x.as_i64()).unwrap_or(15) as i16;
+                a.bone_arm_pool = av.get("gBoneP").and_then(|x| x.as_i64()).unwrap_or(60).max(0) as i16;
+                a.bone_thorns = if a.bone_arm_pool > 0 {
+                    av.get("gBoneT").and_then(|x| x.as_i64()).unwrap_or(15).max(0) as i16
+                } else {
+                    0
+                };
             }
             if av.get("gTend").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_GRAFT_TENDON; }
             if av.get("livBond").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_PALE_LIVING_BOND; }
@@ -1921,6 +2105,21 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             state.occ_actor[a.tile as usize] = uid as i16;
             state.push_tq(uid as u16);
             state.n_actors += 1;
+        }
+        // Second mini-pass: restore Reforged Reach `hit_enemies_mask` from visible external actor IDs (`hitIds`)
+        for (uid, av) in raw_a.iter().take(state.n_actors).enumerate() {
+            if let Some(hids) = av.get("hitIds").and_then(|x| x.as_array()) {
+                for hv in hids {
+                    if let Some(eid) = hv.as_i64() {
+                        for j in 0..state.n_actors {
+                            if ext_ids[j] == eid {
+                                state.actors[uid].hit_enemies_mask |= 1u64 << (j.min(63));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     state.init_actor_count = state.n_actors;
@@ -2004,6 +2203,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         skel_free: 0,
         zombie_free: 0,
+        corpse_pool: v.get("corpsePool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
         lich_deployed: 0,
         rng: FastRng::new(rng_seed),
         p_dmg: 0,
@@ -2030,6 +2230,8 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             };
             a.side = side;
             a.orig_side = side;
+            a.faction = a_val.get("faction").and_then(|x| x.as_u64()).unwrap_or(side as u64) as u8;
+            a.xp_val = a_val.get("xp").and_then(|x| x.as_i64()).unwrap_or(200).clamp(1, 3000) as i16;
             let ax = a_val["x"].as_i64().unwrap_or(0) as usize;
             let ay = a_val["y"].as_i64().unwrap_or(0) as usize;
             let t_idx = if ax < width && ay < height {
@@ -2066,6 +2268,12 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             if matches!(cls, "executioner" | "desert_devil" | "nomad_leader" | "rf_zombie_hero" | "rf_zombie_hero_bodyguard" | "barbarian_champion" | "orc_warlord" | "orc_berserker" | "knight" | "rf_knight_anointed" | "swordmaster" | "hedge_knight") {
                 a.flags |= FL_HVT_ELITE;
             }
+            if is_soul_species_cls(cls) {
+                a.flags2 |= FL2_SOUL_COLLECTIBLE;
+            }
+            if is_soulbound_cls(cls) {
+                a.flags2 |= FL2_SOULBOUND_CORPSE_SRC;
+            }
 
             if let Some(fls) = a_val.get("flags").and_then(|x| x.as_array()) {
                 for f in fls {
@@ -2084,12 +2292,19 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 state.lich_deployed = 1;
             }
             a.will = a_val.get("will").and_then(|x| x.as_i64()).unwrap_or((a_val["props"]["brav"].as_i64().unwrap_or(50) - 20).max(0)) as i16;
+            let mut has_bags_belts = false;
             if let Some(pks) = a_val.get("perks").and_then(|x| x.as_array()) {
                 for pk in pks {
                     let ps = pk.as_str().unwrap_or("");
+                    if ps == "perk.bags_and_belts" {
+                        has_bags_belts = true;
+                    }
                     a.perks |= perk_str_to_bit(ps);
                     a.perks2 |= perk2_str_to_bit(ps);
                 }
+            }
+            if a_val.get("unlifeSpent").or_else(|| a_val.get("unlUsed")).and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.unlife_used = 1;
             }
             a.decisive_stacks = a_val
                 .get("decisive")
@@ -2306,7 +2521,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 a.r1_mdef_unbaked = (a.r1_mdef_unbaked - sub_m).max(a.base_mdef as f32);
                 a.r1_rdef_unbaked = (a.r1_rdef_unbaked - sub_r).max(a.base_rdef as f32);
             }
+            let mut bag_len: usize = 0;
             if let Some(bg) = items.get("bag").and_then(|x| x.as_array()) {
+                bag_len = bg.len();
                 for bi in bg {
                     let bid = bi.get("id").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
                     if bid.contains("throwing_net") { a.flags |= FL_BAG_NET; }
@@ -2338,7 +2555,11 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.rf_pummel" => a.skills |= SK_KNOCK_BACK | SK_PUMMEL,
                         "actives.rf_shield_bash" => a.skills |= SK_SHIELD_BASH,
                         "actives.split_shield" => a.skills |= SK_SPLIT_SHIELD,
-                        "actives.rf_pocket_sand_skill" => a.skills |= SK_POCKET_SAND,
+                        "actives.rf_pocket_sand_skill" => {
+                            a.skills |= SK_POCKET_SAND;
+                            let default_u = (if has_bags_belts { 4usize } else { 2usize }).saturating_sub(bag_len).max(1) as u64;
+                            a.pocket_sand_uses = sk.get("remUses").and_then(|x| x.as_u64()).unwrap_or(default_u).min(8) as u8;
+                        }
                         "actives.throw_dirt" => a.skills |= SK_THROW_DIRT,
                         "actives.rf_passing_step" => a.skills |= SK_PASSING_STEP,
                         "actives.rf_hold_steady" => a.skills |= SK_HOLD_STEADY,
@@ -2346,9 +2567,13 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.insects" | "actives.insect_swarm" => a.skills |= SK_INSECTS,
                         "actives.goblin_whip" => a.skills |= SK_GOBLIN_WHIP,
                         "actives.fire_handgonne" => { a.skills |= SK_FIRE_HANDGONNE; a.flags2 |= FL2_HAS_FIREARM; },
-                        "actives.fire_mortar" => a.skills |= SK_FIRE_MORTAR,
+                        "actives.fire_mortar" => { a.skills |= SK_FIRE_MORTAR; a.mortar_loaded = 1; },
                         "actives.load_mortar" => a.skills |= SK_LOAD_MORTAR,
-                        "actives.hook" => a.skills |= SK_HOOK,
+                        "actives.hook" => {
+                            a.skills |= SK_HOOK;
+                            a.hook_ap = sk["ap"].as_i64().unwrap_or(5).clamp(1, 9) as i8;
+                            a.hook_fat = sk["fat"].as_i64().unwrap_or(if (a.perks & PERK_MAST_POLEARM) != 0 { 19 } else { 25 }).clamp(0, 40) as i8;
+                        }
                         "actives.shieldwall" => a.skills |= SK_SHIELDWALL,
                         "actives.spearwall" => a.skills |= SK_SPEARWALL,
                         "actives.indomitable" => a.skills |= SK_INDOMITABLE,
@@ -2387,11 +2612,19 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.spider_bite" | "actives.webknecht_bite" => a.skills |= SK_SPIDER_BITE,
                         "actives.hyena_bite" => a.skills |= SK_HYENA_BITE,
                         "actives.pale_weaken" => a.skills |= SK_PALE_WEAKEN,
-                        "actives.pale_corpse_shot" => a.skills |= SK_PALE_CORPSE_SHOT,
+                        "actives.pale_corpse_shot" => {
+                            a.skills |= SK_PALE_CORPSE_SHOT;
+                            a.cshot_fat = sk["fat"].as_i64().unwrap_or(20).clamp(0, 40) as i8;
+                        }
                         "actives.pale_soul_strike" => a.skills |= SK_PALE_SOUL_STRIKE,
                         "actives.pale_soul_chain" => a.skills |= SK_PALE_SOUL_CHAIN,
                         "actives.pale_soul_bind" => a.skills |= SK_PALE_SOUL_BIND,
-                        "actives.possess_undead" => a.skills |= SK_POSSESS,
+                        "actives.possess_undead" => {
+                            a.skills |= SK_POSSESS;
+                            a.possess_ap = sk["ap"].as_i64().unwrap_or(4).clamp(1, 9) as i8;
+                            a.possess_fat = sk["fat"].as_i64().unwrap_or(16).clamp(0, 40) as i8;
+                            a.possess_range = sk["maxR"].as_i64().unwrap_or(99).clamp(1, 99) as i8;
+                        }
                         _ => {}
                     }
                     if is_atk && !is_aoe && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield" | "actives.rf_arrow_to_the_knee") {

@@ -1,8 +1,9 @@
 //! Zero-allocation hex grid geometry: ZoC, Surrounded, LoS raycast, and stack-allocated Dijkstra reachability.
 
 use crate::state::{
-    FlatBattleState, FlatMap, EFF_GRAFT_TENDON, EFF_INFUSED, EFF_KNEE_ARROW, EFF_SHIELDWALL,
-    MAX_TILES, PERK2_LONG_REACH, PERK2_PHALANX, PERK_PATHFINDER, PERK_SHIELD_SERGEANT,
+    FlatActor, FlatBattleState, FlatMap, EFF_GRAFT_TENDON, EFF_INFUSED, EFF_KNEE_ARROW,
+    EFF_SHIELDWALL, FL2_HAS_SPEAR_WEP, FL_HAS_POLEARM_WEP, MAX_TILES, PERK2_LONG_REACH,
+    PERK2_PHALANX, PERK_PATHFINDER, PERK_SHIELD_SERGEANT,
 };
 
 /// Exact Battle Brothers hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
@@ -118,11 +119,24 @@ pub fn adj_shieldwall_allies(b: &FlatBattleState, uid: usize) -> i32 {
     cnt
 }
 
-/// Count adjacent Phalanx-eligible allies (1-hex range, same side, wielding shield or 2H weapon).
+/// Check Reforged `perk_rf_phalanx.nut:121-155` actor validity:
+/// 1H with non-buckler shield (`sh_mdef >= 15`), OR 2H melee with piercing weapon/attack (spear/polearm/piercing).
+#[inline]
+fn is_phalanx_valid(oa: &FlatActor) -> bool {
+    if !oa.alive() || oa.is_ranged() {
+        return false;
+    }
+    if !oa.is_2h() {
+        return oa.has_shield() && oa.sh_mdef >= 15;
+    }
+    oa.pri_is_pierce != 0 || (oa.flags2 & FL2_HAS_SPEAR_WEP) != 0 || (oa.flags & FL_HAS_POLEARM_WEP) != 0
+}
+
+/// Count adjacent Phalanx-eligible allies (1-hex range, same side, valid shield or piercing 2H melee).
 #[inline]
 pub fn adj_phalanx_allies(b: &FlatBattleState, uid: usize) -> i32 {
     let a = &b.actors[uid];
-    if a.tile < 0 || (a.perks2 & PERK2_PHALANX) == 0 {
+    if a.tile < 0 || (a.perks2 & PERK2_PHALANX) == 0 || !is_phalanx_valid(a) {
         return 0;
     }
     let tu = a.tile as usize;
@@ -133,7 +147,7 @@ pub fn adj_phalanx_allies(b: &FlatBattleState, uid: usize) -> i32 {
         let oid = b.occ_actor[nb as usize];
         if oid >= 0 && (oid as usize) != uid {
             let oa = &b.actors[oid as usize];
-            if oa.alive() && oa.side == a.side && (oa.has_shield() || (oa.is_2h() && !oa.is_ranged())) {
+            if oa.side == a.side && is_phalanx_valid(oa) {
                 cnt += 1;
             }
         }
@@ -141,7 +155,7 @@ pub fn adj_phalanx_allies(b: &FlatBattleState, uid: usize) -> i32 {
     cnt
 }
 
-/// Check if another ally with `perk.rf_shield_sergeant` is within 2 tiles (Reforged `shieldwall.nut:453`).
+/// Check if another same-faction ally with `perk.rf_shield_sergeant` is within 2 tiles (Reforged `shieldwall.nut:22`).
 #[inline]
 pub fn has_shield_sergeant_2tile(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
@@ -149,7 +163,7 @@ pub fn has_shield_sergeant_2tile(b: &FlatBattleState, uid: usize) -> bool {
     for i in 0..b.n_actors {
         if i == uid { continue; }
         let o = &b.actors[i];
-        if o.alive() && o.side == a.side && (o.perks & PERK_SHIELD_SERGEANT) != 0 && b.map.tile_dist(a.tile, o.tile) <= 2 {
+        if o.alive() && o.side == a.side && o.faction == a.faction && (o.perks & PERK_SHIELD_SERGEANT) != 0 && b.map.tile_dist(a.tile, o.tile) <= 2 {
             return true;
         }
     }

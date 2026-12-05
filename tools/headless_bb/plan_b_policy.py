@@ -35,7 +35,13 @@ from tools.headless_bb.crn_search import (
     _sync_crn_actor_seed,
     execute_candidate,
 )
-from tools.headless_bb.engine import MORALE_FLEEING, ActorState, HeadlessBattle
+from tools.headless_bb.engine import (
+    MORALE_FLEEING,
+    ActorState,
+    HeadlessBattle,
+    is_soul_species_cls,
+    is_soulbound_cls,
+)
 from tools.headless_bb.hex_numba import compute_reachable_dijkstra
 from tools.headless_bb.ml.ranker_net import Gen76RankerInference, Gen79AfterstateInference
 
@@ -110,6 +116,13 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
     """Serialize strictly public battle state (visible units + local non-flat tiles) in 3-8 KB (<0.5 ms)."""
     my_side = root_actor.side
     actors_out = []
+    vis_uid_set = set()
+    for a in b.actors:
+        if not a.alive or a.is_non_combatant or a.tile < 0:
+            continue
+        if a.side != my_side and not b.is_tile_visible_to_side(a.tile, my_side):
+            continue
+        vis_uid_set.add(int(a.uid))
     root_uid = 0
     for a in b.actors:
         if not a.alive or a.is_non_combatant or a.tile < 0:
@@ -199,6 +212,36 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if a.wait_spent: entry["ws"] = 1
         if a.berserk_spent_this_turn: entry["bs"] = 1
         if a.quick_hands_spent: entry["qhs"] = 1
+        if bool(getattr(a, "spear_mastery_spent", False)): entry["spUsed"] = True
+        if int(getattr(a, "faction", a.side)) != (0 if a.side == my_side else 1):
+            entry["fac"] = int(a.faction)
+        if int(getattr(a, "xp", 200)) != 200:
+            entry["xp"] = int(a.xp)
+        if a.main is not None and getattr(a.main, "wep_types", None):
+            wm = 0
+            wts = a.main.wep_types
+            if "Polearm" in wts: wm |= 1 << 0
+            if "Cleaver" in wts: wm |= 1 << 1
+            if "Mace" in wts: wm |= 1 << 2
+            if "Hammer" in wts: wm |= 1 << 3
+            if "Sword" in wts: wm |= 1 << 4
+            if "Spear" in wts: wm |= 1 << 5
+            if "Flail" in wts: wm |= 1 << 6
+            if "Firearm" in wts: wm |= 1 << 7
+            if "Dagger" in wts: wm |= 1 << 8
+            if wm:
+                entry["wepM"] = wm
+        if pri_sk is not None and (is_rng or pri_sk.id in (
+            "actives.thrust", "actives.impale", "actives.prong", "actives.puncture",
+            "actives.stab", "actives.rf_sword_thrust", "actives.rf_halberd_impale",
+        )):
+            entry["pPierce"] = 1
+        if is_soul_species_cls(a.cls): entry["isSoulCol"] = True
+        if is_soulbound_cls(a.cls): entry["isSoulBnd"] = True
+        if a.hit_enemies_reach:
+            vis_hits = [int(h) for h in sorted(a.hit_enemies_reach) if int(h) in vis_uid_set]
+            if vis_hits:
+                entry["hitIds"] = vis_hits
         if is_2h: entry["is2H"] = True
         if is_rng:
             entry["isRng"] = True
@@ -268,10 +311,21 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             entry["canKB"] = True
         if "actives.repel" in sk: entry["canRepel"] = True
         if "actives.rf_pummel" in sk: entry["canPummel"] = True
-        if "actives.hook" in sk: entry["canHook"] = True
+        if "actives.hook" in sk:
+            hk_o = sk["actives.hook"]
+            entry["canHook"] = True
+            entry["hkAp"] = int(hk_o.ap)
+            entry["hkFat"] = int(hk_o.fat)
         if "actives.rf_shield_bash" in sk: entry["canShBash"] = True
         if "actives.split_shield" in sk: entry["canSplitSh"] = True
-        if "actives.rf_pocket_sand_skill" in sk: entry["canSand"] = True
+        if "actives.rf_pocket_sand_skill" in sk:
+            ps_o = sk["actives.rf_pocket_sand_skill"]
+            entry["canSand"] = True
+            if int(getattr(ps_o, "rem_uses", -1)) >= 0:
+                entry["sandU"] = int(ps_o.rem_uses)
+            else:
+                unlocked = 4 if "perk.bags_and_belts" in a.perks else 2
+                entry["sandU"] = max(0, unlocked - len(a.bag))
         if "actives.throw_dirt" in sk: entry["canDirt"] = True
         if "actives.rf_passing_step" in sk: entry["canPass"] = True
         if "actives.rf_hold_steady" in sk: entry["canHold"] = True
@@ -300,11 +354,18 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "actives.bgp_corpse_explosion" in sk: entry["canCE"] = True
         if "actives.bgp_necro_curse_of_ages" in sk: entry["canCurse"] = True
         if "actives.pale_weaken" in sk: entry["canWeaken"] = True
-        if "actives.pale_corpse_shot" in sk: entry["canCShot"] = True
+        if "actives.pale_corpse_shot" in sk:
+            entry["canCShot"] = True
+            entry["csFat"] = int(sk["actives.pale_corpse_shot"].fat)
         if "actives.pale_soul_strike" in sk: entry["canSStrike"] = True
         if "actives.pale_soul_chain" in sk: entry["canSChain"] = True
         if "actives.pale_soul_bind" in sk: entry["canSBind"] = True
-        if "actives.possess_undead" in sk: entry["canPoss"] = True
+        if "actives.possess_undead" in sk:
+            pos_o = sk["actives.possess_undead"]
+            entry["canPoss"] = True
+            entry["posAp"] = int(pos_o.ap)
+            entry["posFat"] = int(pos_o.fat)
+            entry["posRng"] = int(pos_o.max_r)
         if "actives.bgp_necro_infusion" in sk: entry["canInf"] = True
         if "actives.bgp_necro_flesh_reforge" in sk:
             rf_o = sk["actives.bgp_necro_flesh_reforge"]
@@ -366,7 +427,10 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "perk.rf_sweeping_strikes" in pks: entry["hasSwp"] = True
         if "perk.rf_sanguinary" in pks: entry["hasSng"] = True
         if "perk.rf_bloodlust" in pks: entry["hasBld"] = True
-        if "perk.pale_ud_unlife" in pks: entry["hasUnl"] = True
+        if "perk.pale_ud_unlife" in pks:
+            entry["hasUnl"] = True
+            if bool(getattr(a, "unlife_spent", False)):
+                entry["unlUsed"] = True
         if "perk.pale_ud_plague" in pks: entry["hasPlg"] = True
         if "perk.pale_ud_rot_stench" in pks: entry["hasRot"] = True
         if "perk.pale_ud_soul_siphon" in pks: entry["hasSip"] = True
@@ -382,10 +446,10 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if a.is_stunned: entry["isStun"] = True
         if "effects.shieldwall" in a.effects: entry["isSW"] = True
         if getattr(a, "graft_bone_pool", 0) > 0 or "effects.bgp_graft_bone" in a.effects:
+            gb_p = max(0, int(getattr(a, "graft_bone_pool", 0)))
             entry["gBone"] = True
-            if int(getattr(a, "graft_bone_pool", 0)) > 0:
-                entry["gBoneP"] = int(a.graft_bone_pool)
-                entry["gBoneT"] = int(getattr(a, "graft_bone_thorns", 5))
+            entry["gBoneP"] = gb_p
+            entry["gBoneT"] = int(getattr(a, "graft_bone_thorns", 5)) if gb_p > 0 else 0
         if getattr(a, "graft_tendon", False) or "effects.bgp_graft_tendon" in a.effects: entry["gTend"] = True
         if "effects.pale_living_bond" in a.effects: entry["livBond"] = True
         if int(getattr(a, "will", 0)) > 0 and "isChief" in a.flags: entry["will"] = int(a.will)
@@ -399,11 +463,14 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if int(getattr(a, "knee_arrow_turns", 0)) > 0: entry["kneeT"] = int(a.knee_arrow_turns)
         actors_out.append(entry)
 
-    # Strictly-public visible corpses array: [[x, y, maxHp, arm, isGuard, isPaleShot], ...] (zero FoW leakage!)
+    # Strictly-public visible corpses array: [[x, y, maxHp, arm, isGuard, isPaleShot, isSoulbound], ...] (zero FoW leakage!)
     corpses_out = []
     for t in range(b.n_tiles):
         ca = int(b.corpse_actor[t])
         if ca != -1 and int(b.corpse_used[t]) == 0 and b.is_tile_visible_to_side(t, my_side):
+            is_sb = 0
+            if 0 <= ca < len(b.actors) and "undead" in b.actors[ca].flags and is_soulbound_cls(b.actors[ca].cls):
+                is_sb = 1
             corpses_out.append([
                 int(b.pos_x[t]),
                 int(b.pos_y[t]),
@@ -411,6 +478,7 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
                 int(b.corpse_armor[t]) if int(b.corpse_armor[t]) > 0 else 0,
                 1 if int(b.corpse_is_guard[t]) != 0 else 0,
                 1 if ca == -2 else 0,
+                is_sb,
             ])
             if len(corpses_out) >= 48:
                 break
@@ -444,6 +512,7 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         "oath": int(b.oath),
         "freeSkel": int(getattr(b, "skel_free_left", 0)),
         "freeZomb": int(getattr(b, "zombie_free_left", 0)),
+        "cPool": int(getattr(b, "corpse_pool", 3)),
         "lichDep": bool(getattr(b, "lich_deployed", False)),
         "rootId": int(root_actor.uid),
         "tiles": tiles_sparse,

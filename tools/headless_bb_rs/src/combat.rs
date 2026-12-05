@@ -680,14 +680,18 @@ pub fn on_actor_killed_ext(
     victim_uid: usize,
     decapitated: bool,
     is_cleaver_melee: bool,
+    is_fatality: bool,
 ) {
     let v_tile = b.actors[victim_uid].tile;
     let v_side = b.actors[victim_uid].side;
+    let v_fac = b.actors[victim_uid].faction;
+    let v_xp = b.actors[victim_uid].xp_val;
     let v_flags = b.actors[victim_uid].flags;
     let v_flags2 = b.actors[victim_uid].flags2;
     let v_skel = (v_flags & FL_SKELETON) != 0;
     let v_ghost = (b.actors[victim_uid].effects & EFF_GHOST_RACIAL) != 0;
     let v_sum = b.actors[victim_uid].is_summon();
+    let v_soulbound = (v_flags2 & FL2_SOULBOUND_CORPSE_SRC) != 0;
     let v_hp_max = b.actors[victim_uid].hp_max;
     let v_arm = b.actors[victim_uid].body_arm.max(0);
     let v_valid_attr = b.actors[victim_uid].effective_tgt_attr() >= 0.5;
@@ -697,8 +701,8 @@ pub fn on_actor_killed_ext(
     b.actors[victim_uid].is_turn_done = 1;
     if v_tile >= 0 && (v_tile as usize) < b.map.n_tiles && b.occ_actor[v_tile as usize] == victim_uid as i16 {
         b.occ_actor[v_tile as usize] = -1;
-        if !decapitated && !v_skel && !v_ghost && !v_sum {
-            b.corpse_tile[v_tile as usize] = 1;
+        if !decapitated && !v_ghost && !v_sum && (!v_skel || v_soulbound) {
+            b.corpse_tile[v_tile as usize] = CORPSE_PRESENT | if v_soulbound { CORPSE_SOULBIND } else { 0 };
             b.corpse_max_hp[v_tile as usize] = v_hp_max.max(55);
             b.corpse_armor[v_tile as usize] = v_arm;
         }
@@ -751,30 +755,37 @@ pub fn on_actor_killed_ext(
                     b.actors[ku].fat = (b.actors[ku].fat - 20).max(0);
                 }
             }
-            // Reforged `perk.rf_sanguinary` (+3 AP on cleaver fatality, max 2/turn) & `perk.rf_bloodlust` (+2 stacks)
-            if is_cleaver_melee && v_valid_attr {
+            // Exact Reforged `perk.rf_sanguinary` (+3 AP on cleaver fatality, max 2/turn)
+            // & `perk.rf_bloodlust` (+2 stacks on cleaver fatality, MaxStacks = 2!)
+            if is_cleaver_melee && is_fatality && v_valid_attr {
                 if (b.actors[ku].perks2 & PERK2_SANGUINARY) != 0 && b.actors[ku].sanguinary_uses > 0 {
                     b.actors[ku].sanguinary_uses -= 1;
                     let max_ap = b.actors[ku].dynamic_ap_max();
                     b.actors[ku].ap = (b.actors[ku].ap + 3).min(max_ap);
                 }
                 if (b.actors[ku].perks2 & PERK2_BLOODLUST) != 0 {
-                    b.actors[ku].bloodlust_stacks = (b.actors[ku].bloodlust_stacks + 2).min(6);
+                    b.actors[ku].bloodlust_stacks = (b.actors[ku].bloodlust_stacks + 2).min(2);
                 }
             }
-            check_morale_dir(b, ku, 1, 0);
         }
     }
 
-    // Ally-death morale ripple within 4 tiles + enemy-kill rally ripple for adjacent allies of killer
-    if v_tile >= 0 && !v_sum {
+    // Exact Reforged `mod_reforged/hooks/entity/tactical/actor.nut:222-246` XP-ratio + distance morale cascade
+    if v_tile >= 0 && !v_sum && v_xp > 1 && v_valid_attr {
+        let k_side = killer_uid.map(|ku| b.actors[ku].side);
         for i in 0..b.n_actors {
-            if !b.actors[i].alive() || b.actors[i].is_undead() { continue; }
-            let d = b.map.tile_dist(b.actors[i].tile, v_tile);
-            if b.actors[i].side == v_side && d <= 4 {
-                check_morale_dir(b, i, -1, -15 + (d - 1).max(0) * 3);
-            } else if b.actors[i].side != v_side && d <= 2 && Some(i) != killer_uid {
-                check_morale_dir(b, i, 1, -10);
+            if i == victim_uid || !b.actors[i].alive() || b.actors[i].is_undead() { continue; }
+            let d = b.map.tile_dist(b.actors[i].tile, v_tile).max(0) as f32;
+            let xp_ratio = (v_xp as f32) / (b.actors[i].xp_val.max(1) as f32);
+            if b.actors[i].side == v_side && b.actors[i].faction == v_fac {
+                let diff = (15.0 - (v_xp as f32) * 0.08 * xp_ratio + d.powf(1.35)).round() as i32;
+                check_morale_dir(b, i, -1, diff);
+            } else if b.actors[i].side != v_side && (k_side.is_none() || k_side == Some(b.actors[i].side)) {
+                let mut diff = -25.0 + (v_xp as f32) * 0.06 * xp_ratio - d.powf(1.35);
+                if Some(i) == killer_uid {
+                    diff += 15.0;
+                }
+                check_morale_dir(b, i, 1, diff.round() as i32);
             }
         }
     }
@@ -782,7 +793,7 @@ pub fn on_actor_killed_ext(
 
 #[inline]
 pub fn on_actor_killed(b: &mut FlatBattleState, killer_uid: Option<usize>, victim_uid: usize, decapitated: bool) {
-    on_actor_killed_ext(b, killer_uid, victim_uid, decapitated, false);
+    on_actor_killed_ext(b, killer_uid, victim_uid, decapitated, false, decapitated);
 }
 
 /// Resolve one combat attack roll & damage application (consumes AP/Fatigue/Ammo).
@@ -1038,8 +1049,12 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
     }
 
-    // Standard damage roll (1:1 synced with `expected_damage_against`)
-    let mut base_roll = b.rng.randint(b.actors[atk_uid].dmg_min as i32, b.actors[atk_uid].dmg_max as i32) as f32;
+    // Standard damage roll (1:1 synced with `expected_damage_against`; exact 20-30 for `pale_corpse_shot.nut`)
+    let mut base_roll = if prof.is_corpse_shot {
+        b.rng.randint(20, 30) as f32
+    } else {
+        b.rng.randint(b.actors[atk_uid].dmg_min as i32, b.actors[atk_uid].dmg_max as i32) as f32
+    };
     if b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe {
         base_roll += 20.0;
     }
@@ -1162,6 +1177,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     } else {
         b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - arm_dmg as i16).max(0);
     }
+    let pre_hp = b.actors[actual_tgt].hp as i32;
     b.actors[actual_tgt].hp -= hp_dmg as i16;
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg + arm_dmg;
@@ -1186,7 +1202,11 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
 
     let is_cleaver_melee = !prof.is_ranged && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0;
     if b.actors[actual_tgt].hp <= 0 {
-        on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee);
+        let is_fatality = prof.is_decap
+            || ((b.actors[actual_tgt].flags & FL_SKELETON) == 0
+                && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
+                && (hp_dmg >= pre_hp + 10 || (is_head && hp_dmg >= 20) || b.rng.randint(1, 100) <= 35));
+        on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, is_fatality);
         return true;
     }
 
@@ -1213,7 +1233,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                 b.actors[actual_tgt].hp = b.rng.randint(11, 15) as i16;
             }
             if b.actors[actual_tgt].hp <= 0 {
-                on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee);
+                on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, prof.is_decap);
                 return true;
             }
         }
@@ -1433,7 +1453,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[atk_uid].used_skill = 1;
 
     // Displace defender behind Unhold & Unhold steps into vacated tile ignoring ZoC
-    let drop_lvl = (b.map.levels[t_tile as usize] - b.map.levels[dest as usize]).max(0) as i32;
+    let lvl_diff = (b.map.levels[dest as usize] - b.map.levels[t_tile as usize]).abs() as i32;
     b.occ_actor[u_tile as usize] = -1;
     b.occ_actor[t_tile as usize] = atk_uid as i16;
     b.occ_actor[dest as usize] = tgt_uid as i16;
@@ -1442,16 +1462,14 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[atk_uid].tiles_moved += 1;
     b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
 
-    // Strip target defensive stances, add +10 Fatigue, apply Stagger
+    // Strip target defensive stances & add +10 Fatigue (vanilla `fling_back_skill.nut` does NOT apply Stagger!)
     b.actors[tgt_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     if b.actors[tgt_uid].uses_fatigue() {
         b.actors[tgt_uid].fat = (b.actors[tgt_uid].fat + 10).min(b.actors[tgt_uid].fat_max);
     }
-    b.actors[tgt_uid].stagger_turns = b.actors[tgt_uid].stagger_turns.max(1);
-    b.actors[tgt_uid].effects |= EFF_STAGGERED;
 
-    // Exact `fling_back_skill.nut` impact + elevation fall HP damage (`10 + drop_lvl * 10`)
-    let raw_dmg = 10 + drop_lvl * 10;
+    // Exact vanilla `fling_back_skill.nut:143` + `config/character.nut:80`: `10 + 10 * max(0, |dest_lvl - src_lvl| - 1)`
+    let raw_dmg = 10 + (lvl_diff - 1).max(0) * 10;
     let mut recv_m = b.actors[tgt_uid].recv_tot;
     if (b.actors[tgt_uid].effects & EFF_UNYIELDING) != 0 && b.actors[tgt_uid].hp_pct() < 0.5 {
         recv_m *= 0.85;
@@ -1661,7 +1679,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             let nb = b.map.neighbors[tu][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let ou = b.occ_actor[nb as usize] as usize;
-                if b.actors[ou].alive() && b.actors[ou].side == b.actors[uid].side && (b.actors[ou].skills & SK_SHIELDWALL) != 0 {
+                if b.actors[ou].alive() && b.actors[ou].side == b.actors[uid].side && b.actors[ou].faction == b.actors[uid].faction && (b.actors[ou].skills & SK_SHIELDWALL) != 0 {
                     if self_sgt || (b.actors[ou].perks & PERK_SHIELD_SERGEANT) != 0 {
                         b.actors[uid].effects |= EFF_SHIELDWALL;
                         break;
@@ -1702,6 +1720,32 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             let r = 5 + (foi_w / 5).max(0);
             b.actors[uid].body_arm = (b.actors[uid].body_arm + r).min(b.actors[uid].body_arm_max);
             b.actors[uid].head_arm = (b.actors[uid].head_arm + r).min(b.actors[uid].head_arm_max);
+        }
+    }
+
+    // Exact Reforged `fire_mortar_skill.nut:17`: delayed mortar shell impacts marked tile + 1-hex ring on mortar's NEXT turn!
+    if b.actors[uid].mortar_target_tile >= 0 {
+        let mt = b.actors[uid].mortar_target_tile;
+        b.actors[uid].mortar_target_tile = -1;
+        let m_side = b.actors[uid].side;
+        for i in 0..b.n_actors {
+            if b.actors[i].alive() && b.map.tile_dist(mt, b.actors[i].tile) <= 1 {
+                let dmg = b.rng.randint(25, 45);
+                let arm_d = (dmg / 2).min(b.actors[i].body_arm as i32);
+                b.actors[i].body_arm = (b.actors[i].body_arm - arm_d as i16).max(0);
+                let hp_d = (dmg - arm_d / 2).max(5);
+                b.actors[i].hp -= hp_d as i16;
+                if b.actors[i].side != m_side {
+                    if m_side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
+                }
+                if (b.actors[i].flags2 & FL2_IMM_DAZE) == 0 {
+                    b.actors[i].daze_turns = b.actors[i].daze_turns.max(1);
+                    b.actors[i].effects |= EFF_DAZED;
+                }
+                if b.actors[i].hp <= 0 {
+                    on_actor_killed(b, Some(uid), i, false);
+                }
+            }
         }
     }
 
@@ -1930,7 +1974,8 @@ pub fn start_new_round(b: &mut FlatBattleState) {
                     a.flags |= FL_ALIVE;
                     a.flags2 |= FL2_HAS_SELF_RES;
                     a.tile = tile;
-                    a.hp = ((a.hp_max as f32) * 0.65).floor().max(1.0) as i16;
+                    // Exact vanilla `config/character.nut:147` (`Corpse.Hitpoints = 0.45`)
+                    a.hp = ((a.hp_max as f32) * 0.45).floor().max(1.0) as i16;
                     a.is_turn_done = 0;
                     a.bleed_stacks = 0;
                     a.poison_turns = 0;
