@@ -18,15 +18,20 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import atexit
 import copy
+import gzip
+import hashlib
 import json
 import math
 import os
 import pathlib
+import queue
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .ai_policies import DEFAULT_CROWN_PARAMS, CrownJewelsAutopilotPolicy, VanillaReforgedPolicy
 from .engine import HeadlessBattle
@@ -56,18 +61,23 @@ GEN78_VALUE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen78_val
 GEN77_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen77_ranker_4090.pt"
 GEN76_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen76_ranker_4090.pt"
 _RANKER_SINGLETON: Any = None
-DEFAULT_LEAF_MODE = 0
+DEFAULT_LEAF_MODE = 5
 DEFAULT_LEAF_BLEND_W = 0.0
-DEFAULT_LEAF_HORIZON = 1
+DEFAULT_LEAF_HORIZON = 8
 DEFAULT_PUCT_MAX_DEPTH = 6
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
 DEFAULT_ATOMIC_ACCEPT_MARGIN = 8.5
-DEFAULT_PALE_ACCEPT_MARGIN = 11.5
+DEFAULT_PALE_ACCEPT_MARGIN = 8.5
+DEFAULT_MENTOR_K_MULT = 1.5
 DEFAULT_ENEMY_AGGRO_MODE = 0
 _OVERRIDE_ATOMIC_MARGIN: Any = None
 _OVERRIDE_PALE_MARGIN: Any = None
+_OVERRIDE_MENTOR_K_MULT: Any = None
+_OVERRIDE_LEAF_MODE: Any = None
+_OVERRIDE_LEAF_BLEND_W: Any = None
+_OVERRIDE_LEAF_HORIZON: Any = None
 _PLAN_B_LOCK = threading.Lock()
 PALE_JSON_KEYS = (
     "canCE", "canRaise", "canBgpRaise", "canSumS", "canSumZ", "canCurse",
@@ -169,6 +179,184 @@ ATOMIC_KIND_NAMES = {
     35: "spearwall",
     37: "hook",
 }
+
+
+def compute_live_map_md5(live_obj: Dict[str, Any]) -> str:
+    """Compute a deterministic MD5 signature for a live public JSON map `(w, h, night, sorted non-flat tiles)`."""
+    w = int(live_obj.get("w", 32))
+    h = int(live_obj.get("h", 32))
+    night = bool(live_obj.get("night", False))
+    raw_tiles = live_obj.get("tiles", [])
+    norm_tiles = []
+    if isinstance(raw_tiles, list):
+        for t in raw_tiles:
+            if isinstance(t, (list, tuple)) and len(t) >= 6:
+                x, y, lvl, bad, blk, blos = int(t[0]), int(t[1]), int(t[2]), int(t[3]), int(t[4]), int(t[5])
+                if lvl != 0 or bad != 0 or blk != 0 or blos != 0:
+                    norm_tiles.append((x, y, lvl, bad, blk, blos))
+            elif isinstance(t, dict) and "x" in t and "y" in t:
+                x, y = int(t["x"]), int(t["y"])
+                lvl = int(t.get("lvl", 0))
+                if lvl != 0:
+                    norm_tiles.append((x, y, lvl, 0, 0, 0))
+    norm_tiles.sort()
+    blob = json.dumps({"w": w, "h": h, "n": night, "t": norm_tiles}, separators=(",", ":")).encode("utf-8")
+    return hashlib.md5(blob).hexdigest()
+
+
+class AsyncTelemetryWriter:
+    """Non-blocking background writer dumping deduplicated `.jsonl.gz` live Plan B states.
+
+    - Main thread only performs `queue.put_nowait(...)` (< 0.01 ms); drops immediately if queue is full.
+    - Background worker computes `map_md5`, deduplicates by `(map_md5, round, rootId, ap)`, and appends
+      self-contained gzip frames so even abrupt process termination leaves prior records 100% readable.
+    """
+
+    def __init__(
+        self,
+        out_dir: pathlib.Path,
+        *,
+        max_queue: int = 256,
+        max_seen: int = 50000,
+        session_tag: Optional[str] = None,
+    ) -> None:
+        self.out_dir = pathlib.Path(out_dir)
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        tag = session_tag or f"{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}"
+        self.out_path = self.out_dir / f"telemetry_{tag}.jsonl.gz"
+        self._q: "queue.Queue[Optional[Tuple[str, Dict[str, Any]]]]" = queue.Queue(maxsize=max(16, int(max_queue)))
+        self._seen_set: set = set()
+        self._seen_order: deque = deque()
+        self._max_seen = max(1000, int(max_seen))
+        self.enqueued_count: int = 0
+        self.written_count: int = 0
+        self.dedup_skipped_count: int = 0
+        self.dropped_count: int = 0
+        self.error_count: int = 0
+        self._closed = False
+        self._stop_evt = threading.Event()
+        self._worker = threading.Thread(target=self._run, name="bb_telemetry_writer", daemon=True)
+        self._worker.start()
+
+    def enqueue(self, live_json_str: str, meta: Dict[str, Any]) -> bool:
+        """Non-blocking submission from HTTP handler thread (strictly < 0.05 ms)."""
+        if self._closed:
+            return False
+        try:
+            self._q.put_nowait((live_json_str, meta))
+            self.enqueued_count += 1
+            return True
+        except queue.Full:
+            self.dropped_count += 1
+            return False
+
+    def _remember_key(self, key: Tuple[str, int, int, int]) -> bool:
+        if key in self._seen_set:
+            return False
+        self._seen_set.add(key)
+        self._seen_order.append(key)
+        if len(self._seen_order) > self._max_seen:
+            old = self._seen_order.popleft()
+            self._seen_set.discard(old)
+        return True
+
+    def _format_record(self, live_json_str: str, meta: Dict[str, Any]) -> Optional[bytes]:
+        live_obj = json.loads(live_json_str)
+        map_md5 = compute_live_map_md5(live_obj)
+        rnd = int(live_obj.get("round", meta.get("round", 0)) or 0)
+        root_id = int(live_obj.get("rootId", meta.get("rootId", -1)))
+        ap = int(meta.get("ap", -1))
+        if ap < 0:
+            actors = live_obj.get("actors", [])
+            if isinstance(actors, list):
+                for a in actors:
+                    if int(a.get("id", -2)) == root_id:
+                        ap = int(a.get("ap", -1))
+                        break
+        dedup_key = (map_md5, rnd, root_id, ap)
+        if not self._remember_key(dedup_key):
+            self.dedup_skipped_count += 1
+            return None
+        rec = {
+            "v": 1,
+            "ts": float(meta.get("ts", time.time())),
+            "map_md5": map_md5,
+            "round": rnd,
+            "rootId": root_id,
+            "ap": ap,
+            "mode_macro": bool(meta.get("mode_macro", False)),
+            "decision": meta.get("decision", {}),
+            "live": live_obj,
+        }
+        return (json.dumps(rec, separators=(",", ":")) + "\n").encode("utf-8")
+
+    def _write_chunk(self, lines: List[bytes]) -> None:
+        if not lines:
+            return
+        gz_frame = gzip.compress(b"".join(lines), compresslevel=5)
+        with open(self.out_path, "ab") as f:
+            f.write(gz_frame)
+        self.written_count += len(lines)
+
+    def _run(self) -> None:
+        while True:
+            try:
+                item = self._q.get(timeout=0.5)
+            except queue.Empty:
+                if self._stop_evt.is_set():
+                    break
+                continue
+            if item is None:
+                self._q.task_done()
+                break
+            batch = [item]
+            while len(batch) < 16:
+                try:
+                    nxt = self._q.get_nowait()
+                except queue.Empty:
+                    break
+                if nxt is None:
+                    self._q.task_done()
+                    self._stop_evt.set()
+                    break
+                batch.append(nxt)
+            out_lines: List[bytes] = []
+            for live_str, meta in batch:
+                try:
+                    encoded = self._format_record(live_str, meta)
+                    if encoded is not None:
+                        out_lines.append(encoded)
+                except Exception:
+                    self.error_count += 1
+                finally:
+                    self._q.task_done()
+            if out_lines:
+                try:
+                    self._write_chunk(out_lines)
+                except Exception:
+                    self.error_count += len(out_lines)
+            if self._stop_evt.is_set() and self._q.empty():
+                break
+
+    def flush(self, timeout: float = 5.0) -> bool:
+        deadline = time.perf_counter() + max(0.1, float(timeout))
+        while self._q.unfinished_tasks > 0 and time.perf_counter() < deadline:
+            time.sleep(0.01)
+        return self._q.unfinished_tasks == 0
+
+    def close(self, timeout: float = 5.0) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._stop_evt.set()
+        try:
+            self._q.put(None, timeout=1.0)
+        except queue.Full:
+            pass
+        self._worker.join(timeout=timeout)
+
+
+_TELEMETRY_WRITER: Optional[AsyncTelemetryWriter] = None
 
 
 def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[Dict[str, Any]], int, int]:
@@ -405,9 +593,9 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
                 budget_ms = min(budget_ms, 280)
 
     rem_budget = max(15, min(325, int(budget_ms - nn_ms)))
-    leaf_m = int(payload.get("leaf_mode", DEFAULT_LEAF_MODE))
-    leaf_w = float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
-    leaf_h = int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
+    leaf_m = int(_OVERRIDE_LEAF_MODE) if _OVERRIDE_LEAF_MODE is not None else int(payload.get("leaf_mode", DEFAULT_LEAF_MODE))
+    leaf_w = float(_OVERRIDE_LEAF_BLEND_W) if _OVERRIDE_LEAF_BLEND_W is not None else float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
+    leaf_h = int(_OVERRIDE_LEAF_HORIZON) if _OVERRIDE_LEAF_HORIZON is not None else int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
     # Gen 80 Unified Full-Depth 2-6 Ply Internal NN Priors across ALL ecosystems (Pale / Living / Beasts / 19v19 Mirrors)!
     # Ecosystem special cases removed globally now that 4.15M TRT FP16 runs N=64 B=128 <= 5.0ms!
@@ -512,7 +700,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         pale_m = float(_OVERRIDE_PALE_MARGIN) if _OVERRIDE_PALE_MARGIN is not None else DEFAULT_PALE_ACCEPT_MARGIN
         base_m = pale_m if is_pale_co else accept_margin
         if is_root_chief:
-            k_mult = 1.8
+            k_mult = float(_OVERRIDE_MENTOR_K_MULT) if _OVERRIDE_MENTOR_K_MULT is not None else DEFAULT_MENTOR_K_MULT
         elif cand_k in (15, 16):
             k_mult = 2.5
         elif (not is_pale_co) and cand_k == 1:
@@ -565,7 +753,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             dest_x, dest_y = -1, -1
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    return {
+    out = {
         "ok": True,
         "engine": engine_tag,
         "mode_macro": mode_macro,
@@ -594,6 +782,30 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         "payload_bytes": len(live_json.encode("utf-8")),
         "elapsed_ms": elapsed_ms,
     }
+    tw = _TELEMETRY_WRITER
+    if tw is not None:
+        root_a = actors_list[root_uid] if (0 <= root_uid < len(actors_list)) else {}
+        tw.enqueue(
+            live_json,
+            {
+                "ts": time.time(),
+                "round": cur_round,
+                "rootId": int(root_a.get("id", payload.get("rootId", -1))),
+                "ap": int(root_a.get("ap", -1)),
+                "mode_macro": mode_macro,
+                "decision": {
+                    "engine": engine_tag,
+                    "active_regime": active_regime,
+                    "switched": switched,
+                    "override_active": override_active,
+                    "action_kind": out["action_kind"],
+                    "gap": out["gap"],
+                    "total_sims": out["total_sims"],
+                    "elapsed_ms": elapsed_ms,
+                },
+            },
+        )
+    return out
 
 
 def load_tuned_params() -> Dict[str, float]:
@@ -1128,6 +1340,8 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 "engine": eng,
                 "rust_ready": _RS_ENGINE is not None,
                 "ranker_ready": rk is not None,
+                "telemetry_enabled": _TELEMETRY_WRITER is not None,
+                "pid": os.getpid(),
                 "hard_cap_ms": 400,
                 "default_rollouts": self.default_rollouts,
                 "default_horizon_rounds": self.default_horizon,
@@ -1139,6 +1353,14 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
     trace_jsonl_path: Any = None
 
     def do_POST(self) -> None:
+        if self.path.startswith("/shutdown"):
+            client_ip = str(self.client_address[0]) if self.client_address else ""
+            if client_ip not in ("127.0.0.1", "::1", "localhost"):
+                self._send_json(403, {"ok": False, "error": "loopback_only"})
+                return
+            self._send_json(200, {"ok": True, "shutting_down": True})
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return
         if self.path.startswith("/plan_b_decide"):
             try:
                 n_bytes = int(self.headers.get("Content-Length", "0"))
@@ -1276,16 +1498,29 @@ def main() -> None:
     ap.add_argument("--rollouts", type=int, default=24)
     ap.add_argument("--horizon-rounds", type=int, default=3)
     ap.add_argument("--trace-jsonl", default="", help="Optional JSONL path to log every /plan_b_decide timestamp & latency")
+    ap.add_argument("--dump-telemetry-dir", default="", help="Optional directory for async non-blocking deduplicated live telemetry (.jsonl.gz)")
     ap.add_argument("--atomic-margin", type=float, default=None, help="Optional override for atomic accept_margin")
     ap.add_argument("--pale-margin", type=float, default=None, help="Optional override for pale atomic accept_margin")
+    ap.add_argument("--mentor-k-mult", type=float, default=None, help="Optional override for Pale mentor k_mult")
+    ap.add_argument("--leaf-mode", type=int, default=None, help="Optional override for MCTS leaf_mode (0/3/4/5)")
+    ap.add_argument("--leaf-blend-w", type=float, default=None, help="Optional override for MCTS leaf_blend_w")
+    ap.add_argument("--leaf-horizon", type=int, default=None, help="Optional override for MCTS leaf_horizon (H_cut)")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
 
-    global _OVERRIDE_ATOMIC_MARGIN, _OVERRIDE_PALE_MARGIN
+    global _OVERRIDE_ATOMIC_MARGIN, _OVERRIDE_PALE_MARGIN, _OVERRIDE_MENTOR_K_MULT, _OVERRIDE_LEAF_MODE, _OVERRIDE_LEAF_BLEND_W, _OVERRIDE_LEAF_HORIZON, _TELEMETRY_WRITER
     if args.atomic_margin is not None:
         _OVERRIDE_ATOMIC_MARGIN = float(args.atomic_margin)
     if args.pale_margin is not None:
         _OVERRIDE_PALE_MARGIN = float(args.pale_margin)
+    if args.mentor_k_mult is not None:
+        _OVERRIDE_MENTOR_K_MULT = float(args.mentor_k_mult)
+    if args.leaf_mode is not None:
+        _OVERRIDE_LEAF_MODE = int(args.leaf_mode)
+    if args.leaf_blend_w is not None:
+        _OVERRIDE_LEAF_BLEND_W = float(args.leaf_blend_w)
+    if args.leaf_horizon is not None:
+        _OVERRIDE_LEAF_HORIZON = int(args.leaf_horizon)
 
     if args.self_test:
         run_self_test()
@@ -1295,6 +1530,11 @@ def main() -> None:
     e_pol = VanillaReforgedPolicy()
     run_self_test()
 
+    if args.dump_telemetry_dir:
+        _TELEMETRY_WRITER = AsyncTelemetryWriter(pathlib.Path(args.dump_telemetry_dir))
+        atexit.register(_TELEMETRY_WRITER.close)
+        print(f"[headless_bb] Async live telemetry enabled -> {_TELEMETRY_WRITER.out_path}", flush=True)
+
     RolloutRequestHandler.player_policy = p_pol
     RolloutRequestHandler.enemy_policy = e_pol
     RolloutRequestHandler.default_rollouts = args.rollouts
@@ -1303,7 +1543,19 @@ def main() -> None:
 
     srv = ThreadingHTTPServer((args.host, args.port), RolloutRequestHandler)
     print(f"[headless_bb] Rolling-Horizon MC Coprocessor listening on http://{args.host}:{args.port} (rollouts={args.rollouts}, horizon={args.horizon_rounds}R)", flush=True)
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+        if _TELEMETRY_WRITER is not None:
+            _TELEMETRY_WRITER.close()
+            print(
+                f"[headless_bb] Telemetry closed: written={_TELEMETRY_WRITER.written_count} "
+                f"dedup={_TELEMETRY_WRITER.dedup_skipped_count} dropped={_TELEMETRY_WRITER.dropped_count}",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

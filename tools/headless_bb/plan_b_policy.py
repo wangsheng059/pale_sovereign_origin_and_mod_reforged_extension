@@ -480,7 +480,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         n_beliefs: int = 12,
         accept_margin: float = 8.0,
         atomic_accept_margin: float = 8.5,
-        pale_accept_margin: float = 11.5,
+        pale_accept_margin: float = 8.5,
+        mentor_k_mult: float = 1.5,
         nn_blend_weight: float = 0.0,
         pale_nn_blend_weight: float = 0.0,
         use_nn_prior: bool = True,
@@ -489,9 +490,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         search_max_round: int = 99,
         verify_exact_stage2: bool = False,
         ranker: Optional[Gen76RankerInference] = None,
-        leaf_mode: int = 0,
+        leaf_mode: int = 5,
         leaf_blend_w: float = 0.0,
-        leaf_horizon: int = 1,
+        leaf_horizon: int = 8,
         puct_max_depth: int = 6,
         non_pale_macro_mode: str = "off",
         broad_atomic_triggers: bool = True,
@@ -516,6 +517,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.n_beliefs = max(2, min(16, int(n_beliefs)))
         self.atomic_accept_margin = float(atomic_accept_margin)
         self.pale_accept_margin = float(pale_accept_margin)
+        self.mentor_k_mult = float(mentor_k_mult)
         self.nn_blend_weight = float(nn_blend_weight)
         self.pale_nn_blend_weight = float(pale_nn_blend_weight)
         self.use_nn_prior = bool(use_nn_prior)
@@ -534,6 +536,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
         self.sims_per_node: List[int] = []
+        self.pair_ses: List[float] = []
         self.macro_switches: int = 0
         self.atomic_search_nodes: int = 0
         self.atomic_overrides_taken: int = 0
@@ -1111,10 +1114,12 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                         v_lcb -= 18.0 * d_risk
                 cand_lcb.append(v_lcb)
             best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
+            if best_idx < len(cand_se) and cand_visits[best_idx] >= 6:
+                self.pair_ses.append(float(cand_se[best_idx]))
             cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0
             base_m = self.pale_accept_margin if is_pale_co else self.atomic_accept_margin
             if is_pale_mentor_actor(actor):
-                k_mult = 1.8
+                k_mult = self.mentor_k_mult
             elif cand_k in (15, 16):
                 k_mult = 2.5
             elif (not is_pale_co) and cand_k == 1:

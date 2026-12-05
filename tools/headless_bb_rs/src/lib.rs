@@ -2005,12 +2005,66 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     Ok(out.to_string())
 }
 
+/// Gen 81 Phase 0 audit: verify `extract_compact_board_cached` produces 100% bit-identical output vs uncached
+/// across all K afterstates of a battle snapshot, and benchmark the CPU speedup.
+#[pyfunction]
+fn audit_los_cache_exact(snap_json: &str) -> PyResult<String> {
+    let base = parse_snapshot_json(snap_json, 81).map_err(PyValueError::new_err)?;
+    let root_uid = (0..base.n_actors)
+        .find(|&i| base.actors[i].alive() && base.actors[i].side == 0 && !base.actors[i].non_combatant())
+        .unwrap_or(0);
+    let cands = generate_candidates_rs(&base, root_uid, MAX_NN_CANDS);
+    let det_seed = 0x5A5A_8181u64;
+    let posts: Vec<FlatBattleState> = cands
+        .iter()
+        .map(|c| compute_afterstate_rs(&base, root_uid, c, REGIME_DEFAULT, det_seed, false))
+        .collect();
+
+    let (pre_b, pre_cache) = extract_compact_board_cached(&base, None);
+    let mut bit_exact = true;
+    for sp in &posts {
+        let a = extract_compact_board(sp);
+        let b = extract_compact_board_cached(sp, Some(&pre_cache)).0;
+        if a.n_ent != b.n_ent || a.ent != b.ent || a.geom != b.geom || a.los_u64 != b.los_u64 || a.glob != b.glob {
+            bit_exact = false;
+            break;
+        }
+    }
+
+    let t0 = Instant::now();
+    for _ in 0..20 {
+        for sp in &posts {
+            let _ = std::hint::black_box(extract_compact_board(sp));
+        }
+    }
+    let uncached_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+    let t1 = Instant::now();
+    for _ in 0..20 {
+        for sp in &posts {
+            let _ = std::hint::black_box(extract_compact_board_cached(sp, Some(&pre_cache)).0);
+        }
+    }
+    let cached_ms = t1.elapsed().as_secs_f64() * 1000.0;
+
+    Ok(json!({
+        "n_ent": pre_b.n_ent,
+        "k_cands": posts.len(),
+        "bit_exact": bit_exact,
+        "uncached_ms": (uncached_ms * 100.0).round() / 100.0,
+        "cached_ms": (cached_ms * 100.0).round() / 100.0,
+        "speedup": ((uncached_ms / cached_ms.max(1e-6)) * 100.0).round() / 100.0,
+    })
+    .to_string())
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_rules_fixes_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_los_cache_exact, m)?)?;
     m.add_function(wrap_pyfunction!(audit_teacher_variance_rs, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_snapshots_batch, m)?)?;

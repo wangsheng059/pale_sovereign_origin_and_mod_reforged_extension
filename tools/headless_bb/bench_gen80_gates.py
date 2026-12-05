@@ -250,19 +250,27 @@ def run_pve_suite(
     n_beliefs: int,
     atomic_margin: float,
     pale_margin: float,
-    enemy_aggro_mode: int,
+    mentor_k_mult: float = 1.8,
+    leaf_mode: int = 0,
+    leaf_blend_w: float = 0.0,
+    leaf_horizon: int = 1,
+    enemy_aggro_mode: int = 0,
     max_rounds: int = 32,
 ) -> dict:
     print(
         f"\n=== [{suite_name}] n={len(jobs)} battles | budget={budget_ms}ms (rs={rust_budget_ms}ms) "
-        f"nb={n_beliefs} margins=({atomic_margin:.1f}/{pale_margin:.1f}) aggro={enemy_aggro_mode} ===",
+        f"nb={n_beliefs} margins=({atomic_margin:.1f}/{pale_margin:.1f}, mK={mentor_k_mult:.2f}) "
+        f"leaf=({leaf_mode}, w={leaf_blend_w:.2f}, H={leaf_horizon}) aggro={enemy_aggro_mode} ===",
         flush=True,
     )
     t_start = time.perf_counter()
     pairs: List[dict] = []
     by_track: Dict[str, List[dict]] = {}
+    lat_by_track: Dict[str, List[float]] = {}
+    sims_by_track: Dict[str, List[int]] = {}
     all_lat: List[float] = []
     all_sims: List[int] = []
+    all_ses: List[float] = []
     tot_max_d = 0
     tot_overrides = 0
     tot_nodes = 0
@@ -283,6 +291,10 @@ def run_pve_suite(
             n_beliefs=n_beliefs,
             atomic_accept_margin=atomic_margin,
             pale_accept_margin=pale_margin,
+            mentor_k_mult=mentor_k_mult,
+            leaf_mode=leaf_mode,
+            leaf_blend_w=leaf_blend_w,
+            leaf_horizon=leaf_horizon,
             ranker=ranker,
             enemy_aggro_mode=enemy_aggro_mode,
         )
@@ -293,6 +305,9 @@ def run_pve_suite(
 
         all_lat.extend(p_pb.step_latencies_ms)
         all_sims.extend(p_pb.sims_per_node)
+        all_ses.extend(p_pb.pair_ses)
+        lat_by_track.setdefault(trk, []).extend(p_pb.step_latencies_ms)
+        sims_by_track.setdefault(trk, []).extend(p_pb.sims_per_node)
         tot_max_d = max(tot_max_d, p_pb.max_tree_depth_seen)
         tot_overrides += p_pb.atomic_overrides_taken
         tot_nodes += p_pb.search_nodes
@@ -338,13 +353,18 @@ def run_pve_suite(
     lat_stats = _summarize_latency(all_lat, all_sims)
     lat_stats["max_depth"] = tot_max_d
     lat_stats["avg_overrides_per_battle"] = round(tot_overrides / max(1, len(pairs)), 2)
+    lat_stats["override_rate_pct"] = round(100.0 * tot_overrides / max(1, tot_nodes), 2)
+    lat_stats["avg_pair_se"] = round(sum(all_ses) / max(1, len(all_ses)), 2) if all_ses else 0.0
     lat_stats["wall_sec"] = round(time.perf_counter() - t_start, 1)
+    lat_stats["by_track"] = {t: _summarize_latency(lat_by_track[t], sims_by_track[t]) for t in sorted(lat_by_track.keys())}
     print(
         f"  [{suite_name} Telemetry] nodes={lat_stats['nodes']} P50={lat_stats['p50_ms']}ms "
         f"P95={lat_stats['p95_ms']}ms Max={lat_stats['max_ms']}ms | AvgSims={lat_stats['avg_sims']}/node "
-        f"maxD={tot_max_d} | Ov/battle={lat_stats['avg_overrides_per_battle']} | wall={lat_stats['wall_sec']}s",
+        f"AvgSE={lat_stats['avg_pair_se']} maxD={tot_max_d} | Ov/battle={lat_stats['avg_overrides_per_battle']} ({lat_stats['override_rate_pct']}%) | wall={lat_stats['wall_sec']}s",
         flush=True,
     )
+    for t, ts in lat_stats["by_track"].items():
+        print(f"    [TrackLat {t:<18}] nodes={ts['nodes']:4d} P50={ts['p50_ms']:5.1f}ms P95={ts['p95_ms']:5.1f}ms Max={ts['max_ms']:5.1f}ms AvgSims={ts['avg_sims']:6.1f}", flush=True)
     return {"overall": overall, "tracks": out_tracks, "telemetry": lat_stats}
 
 
@@ -359,11 +379,15 @@ def run_mirror_ho_gate(
     n_beliefs: int,
     atomic_margin: float,
     pale_margin: float,
-    enemy_aggro_mode: int,
+    mentor_k_mult: float = 1.8,
+    leaf_mode: int = 0,
+    leaf_blend_w: float = 0.0,
+    leaf_horizon: int = 1,
+    enemy_aggro_mode: int = 0,
 ) -> dict:
     print(
         f"\n=== [GATE 5: MIRROR_HO] n={len(jobs)} battles | budget={budget_ms}ms (rs={rust_budget_ms}ms) "
-        f"nb={n_beliefs} margin={atomic_margin:.1f} aggro={enemy_aggro_mode} ===",
+        f"nb={n_beliefs} margin={atomic_margin:.1f} leaf=({leaf_mode}, w={leaf_blend_w:.2f}, H={leaf_horizon}) aggro={enemy_aggro_mode} ===",
         flush=True,
     )
     t_start = time.perf_counter()
@@ -371,7 +395,9 @@ def run_mirror_ho_gate(
     pb_rows = []
     all_lat: List[float] = []
     all_sims: List[int] = []
+    all_ses: List[float] = []
     tot_ov = 0
+    tot_nodes = 0
     tot_max_d = 0
 
     for idx, (_, k, sd) in enumerate(jobs):
@@ -389,6 +415,10 @@ def run_mirror_ho_gate(
             n_beliefs=n_beliefs,
             atomic_accept_margin=atomic_margin,
             pale_accept_margin=pale_margin,
+            mentor_k_mult=mentor_k_mult,
+            leaf_mode=leaf_mode,
+            leaf_blend_w=leaf_blend_w,
+            leaf_horizon=leaf_horizon,
             ranker=ranker,
             enemy_aggro_mode=enemy_aggro_mode,
         )
@@ -402,7 +432,9 @@ def run_mirror_ho_gate(
         pb_rows.append(rp)
         all_lat.extend(p_pb.step_latencies_ms)
         all_sims.extend(p_pb.sims_per_node)
+        all_ses.extend(p_pb.pair_ses)
         tot_ov += p_pb.atomic_overrides_taken
+        tot_nodes += p_pb.search_nodes
         tot_max_d = max(tot_max_d, p_pb.max_tree_depth_seen)
         print(
             f"  [Mir {idx+1:2d}/{len(jobs)}] {k:<28} | G75vG75={rb['won']:.1f} (r={rb['rounds']:2d}, P={rb['p_alive']:2d}/E={rb['e_alive']:2d}) | "
@@ -417,6 +449,8 @@ def run_mirror_ho_gate(
     lat_stats = _summarize_latency(all_lat, all_sims)
     lat_stats["max_depth"] = tot_max_d
     lat_stats["avg_overrides_per_battle"] = round(tot_ov / max(1, len(jobs)), 2)
+    lat_stats["override_rate_pct"] = round(100.0 * tot_ov / max(1, tot_nodes), 2)
+    lat_stats["avg_pair_se"] = round(sum(all_ses) / max(1, len(all_ses)), 2) if all_ses else 0.0
     lat_stats["wall_sec"] = round(time.perf_counter() - t_start, 1)
     print(
         f"[MIRROR_HO n={len(jobs)}] Win: {gb['win_rate']*100:.2f}% -> {gp['win_rate']*100:.2f}% | "
@@ -445,7 +479,11 @@ def run_symmetry_gate(
     *,
     atomic_margin: float,
     pale_margin: float,
-    enemy_aggro_mode: int,
+    mentor_k_mult: float = 1.8,
+    leaf_mode: int = 0,
+    leaf_blend_w: float = 0.0,
+    leaf_horizon: int = 1,
+    enemy_aggro_mode: int = 0,
 ) -> dict:
     """Home+Away Perspective Symmetry Check: Plan B vs Plan B on paired (orig, side-flipped) mirrors."""
     print("\n=== [GATE 6: PERSPECTIVE SYMMETRY] Home+Away Plan B vs Plan B ===", flush=True)
@@ -458,15 +496,15 @@ def run_symmetry_gate(
         sd = (zlib.crc32(f"sym80:{k}".encode("utf-8")) & 0x7FFFFFFF) % 900000 + 1000
         # Home: Side0=PlanB_A vs Side1=PlanB_B
         r_h = HeadlessBattle(sn_home, rng_seed=sd).run_battle(
-            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
-            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
+            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, mentor_k_mult=mentor_k_mult, leaf_mode=leaf_mode, leaf_blend_w=leaf_blend_w, leaf_horizon=leaf_horizon, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
+            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, mentor_k_mult=mentor_k_mult, leaf_mode=leaf_mode, leaf_blend_w=leaf_blend_w, leaf_horizon=leaf_horizon, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
             max_rounds=40,
             self_play_mode=True,
         )
         # Away: Side0=PlanB_B (flipped) vs Side1=PlanB_A (flipped)
         r_a = HeadlessBattle(sn_away, rng_seed=sd).run_battle(
-            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
-            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
+            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, mentor_k_mult=mentor_k_mult, leaf_mode=leaf_mode, leaf_blend_w=leaf_blend_w, leaf_horizon=leaf_horizon, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
+            PlanBRustGPUISMCTSPolicy(g75_params, budget_ms=80, rust_budget_ms=70, n_beliefs=8, atomic_accept_margin=atomic_margin, pale_accept_margin=pale_margin, mentor_k_mult=mentor_k_mult, leaf_mode=leaf_mode, leaf_blend_w=leaf_blend_w, leaf_horizon=leaf_horizon, ranker=ranker, enemy_aggro_mode=enemy_aggro_mode),
             max_rounds=40,
             self_play_mode=True,
         )
@@ -489,7 +527,11 @@ def run_stress_390_gate(
     *,
     atomic_margin: float,
     pale_margin: float,
-    enemy_aggro_mode: int,
+    mentor_k_mult: float = 1.8,
+    leaf_mode: int = 0,
+    leaf_blend_w: float = 0.0,
+    leaf_horizon: int = 1,
+    enemy_aggro_mode: int = 0,
 ) -> dict:
     """390ms Stress Test (`budget=385ms, rust=325ms, nb=16`) across 10 large Pale/Living/Beast/19v19 battles."""
     print("\n=== [GATE 7: 390ms STRESS TEST] 10 Large Multi-Eco Battles (budget=385ms, rust=325ms, nb=16) ===", flush=True)
@@ -526,6 +568,10 @@ def run_stress_390_gate(
             n_beliefs=16,
             atomic_accept_margin=atomic_margin,
             pale_accept_margin=pale_margin,
+            mentor_k_mult=mentor_k_mult,
+            leaf_mode=leaf_mode,
+            leaf_blend_w=leaf_blend_w,
+            leaf_horizon=leaf_horizon,
             ranker=ranker,
             enemy_aggro_mode=enemy_aggro_mode,
         )
@@ -566,8 +612,12 @@ def main():
     ap.add_argument("--n-beliefs", type=int, default=12)
     ap.add_argument("--mirror-budget-ms", type=int, default=140)
     ap.add_argument("--mirror-rust-budget-ms", type=int, default=130)
-    ap.add_argument("--atomic-margin", type=float, default=10.5)
-    ap.add_argument("--pale-margin", type=float, default=11.5)
+    ap.add_argument("--atomic-margin", type=float, default=8.5)
+    ap.add_argument("--pale-margin", type=float, default=8.5)
+    ap.add_argument("--mentor-k-mult", type=float, default=1.5)
+    ap.add_argument("--leaf-mode", type=int, default=5)
+    ap.add_argument("--leaf-blend-w", type=float, default=0.0)
+    ap.add_argument("--leaf-horizon", type=int, default=8)
     ap.add_argument("--enemy-aggro", type=int, default=0)
     ap.add_argument("--out-json", type=str, default="")
     args = ap.parse_args()
@@ -605,29 +655,39 @@ def main():
         report["gate3_holdout_162"] = run_pve_suite(
             "HOLDOUT_162", ho_snaps, ho_jobs, g75_params, ranker,
             budget_ms=args.budget_ms, rust_budget_ms=args.rust_budget_ms, n_beliefs=args.n_beliefs,
-            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, enemy_aggro_mode=args.enemy_aggro,
+            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, mentor_k_mult=args.mentor_k_mult,
+            leaf_mode=args.leaf_mode, leaf_blend_w=args.leaf_blend_w, leaf_horizon=args.leaf_horizon,
+            enemy_aggro_mode=args.enemy_aggro,
         )
     if run_all or "trackd" in suites:
         report["gate4_track_d_72"] = run_pve_suite(
             "TRACK_D_72", td_snaps, td_jobs, g75_params, ranker,
             budget_ms=args.budget_ms, rust_budget_ms=args.rust_budget_ms, n_beliefs=args.n_beliefs,
-            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, enemy_aggro_mode=args.enemy_aggro,
+            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, mentor_k_mult=args.mentor_k_mult,
+            leaf_mode=args.leaf_mode, leaf_blend_w=args.leaf_blend_w, leaf_horizon=args.leaf_horizon,
+            enemy_aggro_mode=args.enemy_aggro,
         )
     if run_all or "mirror" in suites:
         report["gate5_mirror_ho_10"] = run_mirror_ho_gate(
             mir_snaps, mir_jobs, g75_params, ranker,
             budget_ms=args.mirror_budget_ms, rust_budget_ms=args.mirror_rust_budget_ms, n_beliefs=args.n_beliefs,
-            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, enemy_aggro_mode=args.enemy_aggro,
+            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, mentor_k_mult=args.mentor_k_mult,
+            leaf_mode=args.leaf_mode, leaf_blend_w=args.leaf_blend_w, leaf_horizon=args.leaf_horizon,
+            enemy_aggro_mode=args.enemy_aggro,
         )
     if run_all or "sym" in suites:
         report["gate6_symmetry"] = run_symmetry_gate(
             mir_snaps, g75_params, ranker,
-            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, enemy_aggro_mode=args.enemy_aggro,
+            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, mentor_k_mult=args.mentor_k_mult,
+            leaf_mode=args.leaf_mode, leaf_blend_w=args.leaf_blend_w, leaf_horizon=args.leaf_horizon,
+            enemy_aggro_mode=args.enemy_aggro,
         )
     if run_all or "stress" in suites:
         report["gate7_stress_390"] = run_stress_390_gate(
             ho_snaps, td_snaps, mir_snaps, g75_params, ranker,
-            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, enemy_aggro_mode=args.enemy_aggro,
+            atomic_margin=args.atomic_margin, pale_margin=args.pale_margin, mentor_k_mult=args.mentor_k_mult,
+            leaf_mode=args.leaf_mode, leaf_blend_w=args.leaf_blend_w, leaf_horizon=args.leaf_horizon,
+            enemy_aggro_mode=args.enemy_aggro,
         )
 
     if args.out_json:

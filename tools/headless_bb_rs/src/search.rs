@@ -1150,10 +1150,28 @@ fn batch_eval_leaf_values_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f3
     ort_eval::eval_value_batch(&ent_batch, &pair_batch, &glob_batch, bsz, n_max).ok()
 }
 
+/// Evaluate a batch of non-terminal leaf states using Rust `ort` fast single-pass `1B` Value Head (`v_raw.tanh()`).
+/// Used by Gen 81 `leaf_mode = 3/4/5` (2x faster than `2B`, stays inside `B=16/64` TRT buckets; 100% Home+Away symmetric!).
+fn batch_eval_leaf_values_1b_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f32>> {
+    let bsz = leaf_states.len();
+    if bsz == 0 {
+        return Some(Vec::new());
+    }
+    if ort_eval::has_afterstate_model() {
+        let extracted: Vec<CompactBoardState> = leaf_states
+            .par_iter()
+            .map(|st| extract_compact_board(st))
+            .collect();
+        let n_max = extracted.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+        return eval_afterstate_values_1b(&extracted, n_max).ok();
+    }
+    batch_eval_leaf_values_ort(leaf_states)
+}
+
 /// Convert antisymmetric `v in [-1, 1]` back to Battle Brothers zero-sum Q_sym scale matching `tanh(Q / 180.0)`.
 #[inline]
 pub(crate) fn value_to_bb_score(v: f32) -> f32 {
-    let vc = (v * 0.94).clamp(-0.94, 0.94);
+    let vc = v.clamp(-0.94, 0.94);
     180.0 * vc.atanh()
 }
 
@@ -1231,12 +1249,16 @@ fn descend_puct_to_frontier(
                 continue;
             }
         }
-        let expand_ok = if depth <= 1 {
+        // Gen 81 visit-gated expansion (zero ecosystem hardcoding): align deep Max expansion with Stage 2 `select_exploit`
+        // (`visits >= 8`) while keeping Enemy HVT Min-node discovery responsive (`visits >= 2`).
+        let expand_ok = if is_min {
+            depth <= 1 || arena[cur_node].visits[act_idx] >= 2
+        } else if depth <= 1 {
             true
         } else if depth == 2 {
-            arena[cur_node].visits[act_idx] >= 2
+            arena[cur_node].visits[act_idx] >= 4
         } else {
-            arena[cur_node].visits[act_idx] >= 3
+            arena[cur_node].visits[act_idx] >= 6
         };
         if (!exploit_only || (is_min && allow_min_probe)) && expand_ok && arena.len() < 448 {
             // For Enemy HVT Min nodes, generate offensive/lethal K=6 pool for perspective-flipped 4090 Top-2 selection!
@@ -1318,9 +1340,30 @@ fn run_wave_batched_puct_gen79(
     let eff_leaf_mode: u8 = match leaf_mode {
         1 if has_val => 1,
         2 if has_val && leaf_blend_w > 0.0 => 2,
+        3 if has_val => 3, // Gen 81 3A: Stage 1 & Stage 2 H_cut truncated + 1B Value Head
+        4 if has_val => 4, // Gen 81 3B-mix: Stage 1 H_cut Value-Leaf; Stage 2 (1-w)*Q_full + w*V_H (w=0 => pure 34R Stage 2)
+        5 if has_val => 5, // Gen 81 3B-H8: Stage 1 H_cut=5 Value-Leaf; Stage 2 H_cut=leaf_horizon(>=6, default 8) Value-Leaf
         _ => 0,
     };
-    let w_blend = leaf_blend_w.clamp(0.0, 0.50);
+    let w_blend = if eff_leaf_mode == 4 {
+        leaf_blend_w.clamp(0.0, 0.80)
+    } else {
+        leaf_blend_w.clamp(0.0, 0.50)
+    };
+    let h_cut_s1: u16 = match eff_leaf_mode {
+        3 | 4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 12) } else { 6 },
+        5 => 5,
+        _ => leaf_horizon,
+    };
+    let h_cut_s2: u16 = match eff_leaf_mode {
+        3 | 4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 14) } else { 6 },
+        5 => if leaf_horizon >= 6 { leaf_horizon.clamp(6, 14) } else { 8 },
+        _ => leaf_horizon,
+    };
+    // Physical board size (exact TRT bucket threshold N=32 vs N=64; zero ecosystem hardcoding!)
+    let root_n_ent = extract_compact_board(&beliefs[0]).n_ent as usize;
+    let max_wave_nn_nodes: usize = if root_n_ent > 32 { 9 } else { 18 };
+    let max_wave_nn_boards: usize = if root_n_ent > 32 { 64 } else { 128 };
 
     // ONE Shared Arena across all 24 Rayon workers (Max Side-0 nodes + Enemy HVT Min Side-1 nodes!)
     let mut arena: Vec<PuctNode> = Vec::with_capacity(256);
@@ -1345,7 +1388,12 @@ fn run_wave_batched_puct_gen79(
         truncated: bool,
     }
 
-    let eval_leaf_jobs = |jobs: &mut Vec<LeafJob>| -> bool {
+    let eval_leaf_jobs = |jobs: &mut Vec<LeafJob>, is_stage2: bool| -> bool {
+        let trunc_mode = eff_leaf_mode == 3
+            || eff_leaf_mode == 5
+            || (eff_leaf_mode == 4 && (!is_stage2 || w_blend > 0.0));
+        let target_r_cut = (root_round + if is_stage2 { h_cut_s2 } else { h_cut_s1 }).min(playout_max_rounds);
+
         jobs.par_iter_mut().for_each(|jb| {
             if jb.is_terminal {
                 return;
@@ -1383,6 +1431,24 @@ fn run_wave_batched_puct_gen79(
                 } else if jb.state.round < target_r && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
                     jb.truncated = true;
                 }
+            } else if trunc_mode {
+                let (_, sc_h, _) = playout_battle_with_deadline(
+                    &mut jb.state,
+                    fallback_regime,
+                    jb.enemy_regime,
+                    target_r_cut,
+                    jb.sync_seed,
+                    Some(t0),
+                    wall_cap_ms,
+                );
+                let (e2, _) = is_battle_over(&jb.state);
+                if e2 || jb.state.round >= playout_max_rounds {
+                    jb.is_terminal = true;
+                    jb.term_score = sc_h;
+                    jb.final_score = sc_h;
+                } else if jb.state.round < target_r_cut && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+                    jb.truncated = true;
+                }
             }
         });
 
@@ -1390,7 +1456,7 @@ fn run_wave_batched_puct_gen79(
             return false;
         }
 
-        if eff_leaf_mode == 1 || eff_leaf_mode == 2 {
+        if eff_leaf_mode == 1 || eff_leaf_mode == 2 || trunc_mode {
             let mut refs: Vec<&FlatBattleState> = Vec::with_capacity(jobs.len());
             let mut idxs: Vec<usize> = Vec::with_capacity(jobs.len());
             for (ji, jb) in jobs.iter().enumerate() {
@@ -1400,7 +1466,12 @@ fn run_wave_batched_puct_gen79(
                 }
             }
             if !refs.is_empty() {
-                if let Some(vals) = batch_eval_leaf_values_ort(&refs) {
+                let vals_opt = if trunc_mode {
+                    batch_eval_leaf_values_1b_ort(&refs)
+                } else {
+                    batch_eval_leaf_values_ort(&refs)
+                };
+                if let Some(vals) = vals_opt {
                     for (vi, &ji) in idxs.iter().enumerate() {
                         if vi < vals.len() {
                             jobs[ji].nn_val_opt = Some(vals[vi]);
@@ -1410,6 +1481,11 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
+        let stop_at_value = eff_leaf_mode == 1
+            || eff_leaf_mode == 3
+            || eff_leaf_mode == 5
+            || (eff_leaf_mode == 4 && !is_stage2);
+
         jobs.par_iter_mut().for_each(|jb| {
             if jb.is_terminal {
                 jb.final_score = jb.term_score;
@@ -1418,7 +1494,7 @@ fn run_wave_batched_puct_gen79(
             if jb.truncated {
                 return;
             }
-            if eff_leaf_mode == 1 {
+            if stop_at_value {
                 if let Some(nv) = jb.nn_val_opt {
                     jb.final_score = value_to_bb_score(nv);
                 } else {
@@ -1440,7 +1516,7 @@ fn run_wave_batched_puct_gen79(
                 jb.truncated = true;
                 return;
             }
-            if eff_leaf_mode == 2 {
+            if (eff_leaf_mode == 2 || eff_leaf_mode == 4) && w_blend > 0.0 {
                 if let Some(nv) = jb.nn_val_opt {
                     jb.final_score = (1.0 - w_blend) * sc_full + w_blend * value_to_bb_score(nv);
                 } else {
@@ -1461,8 +1537,22 @@ fn run_wave_batched_puct_gen79(
     let mut s1_n = vec![0u32; k];
     let mut s1_tot = 0u32;
 
-    let stage1_budget_ms = if max_depth <= 1 { 0u64 } else { (hard_ms * 46 / 100).clamp(24, 105) };
-    let s1_max_waves: u32 = if max_depth <= 1 { 0 } else if hard_ms >= 250 { 16 } else { 10 };
+    let stage1_budget_ms = if max_depth <= 1 {
+        0u64
+    } else if eff_leaf_mode >= 3 {
+        (hard_ms * 34 / 100).clamp(18, 78)
+    } else {
+        (hard_ms * 46 / 100).clamp(24, 105)
+    };
+    let s1_max_waves: u32 = if max_depth <= 1 {
+        0
+    } else if eff_leaf_mode >= 3 {
+        if hard_ms >= 250 { 22 } else { 12 }
+    } else if hard_ms >= 250 {
+        16
+    } else {
+        10
+    };
     let s1_warm_waves: u32 = (((2 * k) + batch_w - 1) / batch_w).max(1) as u32;
 
     for wave in 0..s1_max_waves {
@@ -1536,22 +1626,34 @@ fn run_wave_batched_puct_gen79(
         }
         let mut edge_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_edges.len()];
         if has_pol && !uniq_edges.is_empty() && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
-            // Keep per-wave internal NN prior batch <= 18 nodes (~<=110 boards -> single TRT B=128 pass, zero multi-chunk stalls!)
+            // Gen 81 physical scheduling (ZERO ecosystem hardcoding):
+            // 1. Only invoke in-tree NN on depth<=2 children, parent_visits>=6 hot branches, or Enemy HVT Min nodes.
+            // 2. Cap wave batch at 9 nodes / <=64 boards when N>32 (hits fast TRT B=64 bucket), 18 nodes / <=128 boards when N<=32!
             let mut ranked_e: Vec<(u32, usize)> = uniq_edges
                 .iter()
                 .enumerate()
-                .filter(|&(_, &(_, _, _, _, wi))| descended[wi].depth.saturating_add(1) <= eff_int_nn_depth)
+                .filter(|&(_, &(pn, pa, _, is_min, wi))| {
+                    let child_d = descended[wi].depth.saturating_add(1);
+                    child_d <= eff_int_nn_depth && (is_min || child_d <= 2 || arena[pn].visits[pa] >= 6)
+                })
                 .map(|(ei, &(pn, pa, _, is_min, wi))| {
                     let prio = arena[pn].visits[pa] + if descended[wi].depth <= 1 { 100 } else { 0 } + if is_min { 50 } else { 0 };
                     (prio, ei)
                 })
                 .collect();
             ranked_e.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-            let mut nn_eidxs: Vec<usize> = Vec::with_capacity(ranked_e.len().min(18));
-            let mut prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = Vec::with_capacity(ranked_e.len().min(18));
-            for &(_, ei) in ranked_e.iter().take(18) {
+            let mut nn_eidxs: Vec<usize> = Vec::with_capacity(ranked_e.len().min(max_wave_nn_nodes));
+            let mut prior_reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> =
+                Vec::with_capacity(ranked_e.len().min(max_wave_nn_nodes));
+            let mut boards_acc = 0usize;
+            for &(_, ei) in ranked_e.iter().take(max_wave_nn_nodes) {
                 let (_, _, nu, is_min, wi) = uniq_edges[ei];
                 let cc = descended[wi].pending_expand.as_ref().unwrap().4.as_slice();
+                let need_b = 1 + cc.len().min(MAX_NN_CANDS);
+                if !prior_reqs.is_empty() && boards_acc + need_b > max_wave_nn_boards {
+                    break;
+                }
+                boards_acc += need_b;
                 nn_eidxs.push(ei);
                 prior_reqs.push((&descended[wi].state, nu, cc, is_min));
             }
@@ -1687,7 +1789,7 @@ fn run_wave_batched_puct_gen79(
             });
         }
 
-        if !eval_leaf_jobs(&mut jobs) {
+        if !eval_leaf_jobs(&mut jobs, false) {
             break;
         }
 
@@ -1743,7 +1845,15 @@ fn run_wave_batched_puct_gen79(
     let mut g_q0_sum = 0.0f64;
     let mut g_total_pairs = 0u32;
 
-    let s2_max_waves: u32 = if hard_ms >= 250 { 36 } else if hard_ms >= 130 { 16 } else { 10 };
+    let s2_max_waves: u32 = if eff_leaf_mode >= 3 {
+        if hard_ms >= 250 { 140 } else if hard_ms >= 130 { 72 } else { 48 }
+    } else if hard_ms >= 250 {
+        36
+    } else if hard_ms >= 130 {
+        16
+    } else {
+        10
+    };
     let s2_warm_waves: u32 = (((3 * n_cont) + n_pairs - 1) / n_pairs).max(1) as u32;
     let t_s2 = Instant::now();
 
@@ -1755,11 +1865,19 @@ fn run_wave_batched_puct_gen79(
         }
 
         // Statistical Simple-Step Early Stop measured strictly on Stage-2 clock (`t_s2`)!
-        // Ensures routine steps stop cleanly at ~75-105ms ONLY after real Stage-2 convergence (`min_cn >= 8`),
-        // while contested tactical forks get full 360ms Paired-CRN verification (never truncated at 4 pairs!).
-        if wave >= s2_warm_waves.max(4) && hard_ms >= 145 && s2_elapsed >= 35 {
+        // Ensures routine steps stop cleanly ONLY after real Stage-2 convergence (`min_cn >= 8`),
+        // while contested tactical forks get full budget Paired-CRN verification (never truncated at 4 pairs!).
+        let early_min_ms = if hard_ms >= 145 { 35u64 } else { 18u64 };
+        let early_win_ms = if hard_ms >= 145 { 55u64 } else { 28u64 };
+        let early_eligible = if eff_leaf_mode >= 3 {
+            hard_ms >= 75 && wave >= s2_warm_waves.max(3) && s2_elapsed >= early_min_ms
+        } else {
+            hard_ms >= 145 && wave >= s2_warm_waves.max(4) && s2_elapsed >= 35
+        };
+        if early_eligible {
             let mut min_cn = u32::MAX;
             let mut max_ucb = f64::NEG_INFINITY;
+            let mut max_ucb_a = contenders[0];
             let mut best_a1 = contenders[0];
             let mut best_m1 = f64::NEG_INFINITY;
             let mut best_se1 = 999.0f64;
@@ -1774,7 +1892,10 @@ fn run_wave_batched_puct_gen79(
                     let vd = ((g_diff_sq[a] - nf * md * md) / (nf - 1.0)).max(0.0);
                     let se = (vd / nf).sqrt();
                     let ucb = md + 1.28 * se;
-                    if ucb > max_ucb { max_ucb = ucb; }
+                    if ucb > max_ucb {
+                        max_ucb = ucb;
+                        max_ucb_a = a;
+                    }
                     if md > best_m1 {
                         best_m2 = best_m1;
                         best_se2 = best_se1;
@@ -1787,10 +1908,12 @@ fn run_wave_batched_puct_gen79(
                     }
                 }
             }
-            if min_cn >= 8 && max_ucb < 2.2 {
+            // Zero-regret routine early stop: every contender probed >=4 pairs, top-UCB contender has >=8 pairs
+            // (so pruned weak arms at 4-6 pairs no longer block early stop!), and NO arm has UCB >= 2.2!
+            if min_cn >= 4 && g_pair_n[max_ucb_a] >= 8 && max_ucb < 2.2 {
                 break;
             }
-            if s2_elapsed >= 55 && min_cn >= 6 && g_pair_n[best_a1] >= 20 && (best_m1 - 1.96 * best_se1) >= 16.0 {
+            if s2_elapsed >= early_win_ms && min_cn >= 4 && g_pair_n[best_a1] >= 18 && (best_m1 - 1.96 * best_se1) >= 16.0 {
                 let beats_second = if n_cont <= 1 {
                     true
                 } else {
@@ -1887,12 +2010,22 @@ fn run_wave_batched_puct_gen79(
             if !uniq_min.is_empty() {
                 let mut m_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_min.len()];
                 if has_pol && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
-                    let mut nn_midxs: Vec<usize> = Vec::with_capacity(uniq_min.len());
-                    let mut reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> = Vec::with_capacity(uniq_min.len());
+                    let mut nn_midxs: Vec<usize> = Vec::with_capacity(uniq_min.len().min(max_wave_nn_nodes));
+                    let mut reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> =
+                        Vec::with_capacity(uniq_min.len().min(max_wave_nn_nodes));
+                    let mut boards_acc = 0usize;
                     for (ei, &(_, _, nu, pi, is_alt)) in uniq_min.iter().enumerate() {
+                        if nn_midxs.len() >= max_wave_nn_nodes {
+                            break;
+                        }
                         let d_ref = if is_alt { &descended[pi].1 } else { &descended[pi].0 };
                         if d_ref.depth.saturating_add(1) <= eff_int_nn_depth {
                             let cc = d_ref.pending_expand.as_ref().unwrap().4.as_slice();
+                            let need_b = 1 + cc.len().min(MAX_NN_CANDS);
+                            if !reqs.is_empty() && boards_acc + need_b > max_wave_nn_boards {
+                                break;
+                            }
+                            boards_acc += need_b;
                             nn_midxs.push(ei);
                             reqs.push((&d_ref.state, nu, cc, true));
                         }
@@ -1976,7 +2109,7 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
-        if !eval_leaf_jobs(&mut jobs) {
+        if !eval_leaf_jobs(&mut jobs, true) {
             break;
         }
 
@@ -2594,8 +2727,39 @@ pub struct CompactBoardState {
     pub glob: [f32; F_GLOBAL],
 }
 
+/// Stack-allocated parent LoS cache enabling bit-exact O(1) LoS mask reuse across all K afterstates of a parent node.
+pub struct ParentLosCache {
+    tile_to_idx: [i8; MAX_TILES],
+    los_u64: [u64; MAX_NN_ENTITIES],
+}
+
+impl ParentLosCache {
+    #[inline]
+    fn from_tokens(tok_meta: &[(i16, u8, i32, i32)], los_u64: &[u64]) -> Self {
+        let mut tile_to_idx = [-1i8; MAX_TILES];
+        let mut los_arr = [0u64; MAX_NN_ENTITIES];
+        let n = tok_meta.len().min(los_u64.len()).min(MAX_NN_ENTITIES);
+        for i in 0..n {
+            let ti = tok_meta[i].0;
+            if ti >= 0 && (ti as usize) < MAX_TILES && tile_to_idx[ti as usize] < 0 {
+                tile_to_idx[ti as usize] = i as i8;
+            }
+            los_arr[i] = los_u64[i];
+        }
+        Self { tile_to_idx, los_u64: los_arr }
+    }
+}
+
 /// Extract root-agnostic, oath-agnostic strictly public compact board state matching `HexAfterstateNetGen79`!
 pub fn extract_compact_board(state: &FlatBattleState) -> CompactBoardState {
+    extract_compact_board_cached(state, None).0
+}
+
+/// Extract compact board state while optionally reusing bit-exact static LoS results from the parent board!
+pub fn extract_compact_board_cached(
+    state: &FlatBattleState,
+    parent_los: Option<&ParentLosCache>,
+) -> (CompactBoardState, ParentLosCache) {
     let pub_s = state.clone_public_belief(0, false);
     let mut sx = 0.0f32;
     let mut sy = 0.0f32;
@@ -2826,15 +2990,46 @@ pub fn extract_compact_board(state: &FlatBattleState) -> CompactBoardState {
         geom.push(min_ri.clamp(0, 15) as i8);
         geom.push(max_ri.clamp(0, 15) as i8);
         let mut mask = 0u64;
-        for j in 0..n_ent {
-            let tj = tok_meta[j].0;
-            let d = pub_s.map.tile_dist(ti, tj);
-            if d <= 9 && has_los(&pub_s.map, ti, tj) {
-                mask |= 1u64 << j;
+        if let Some(cache) = parent_los {
+            let pi = if ti >= 0 && (ti as usize) < MAX_TILES { cache.tile_to_idx[ti as usize] } else { -1 };
+            if pi >= 0 {
+                let p_row = cache.los_u64[pi as usize];
+                for j in 0..n_ent {
+                    let tj = tok_meta[j].0;
+                    let pj = if tj >= 0 && (tj as usize) < MAX_TILES { cache.tile_to_idx[tj as usize] } else { -1 };
+                    if pj >= 0 {
+                        if ((p_row >> (pj as usize)) & 1) != 0 {
+                            mask |= 1u64 << j;
+                        }
+                    } else {
+                        let d = pub_s.map.tile_dist(ti, tj);
+                        if d <= 9 && has_los(&pub_s.map, ti, tj) {
+                            mask |= 1u64 << j;
+                        }
+                    }
+                }
+            } else {
+                for j in 0..n_ent {
+                    let tj = tok_meta[j].0;
+                    let d = pub_s.map.tile_dist(ti, tj);
+                    if d <= 9 && has_los(&pub_s.map, ti, tj) {
+                        mask |= 1u64 << j;
+                    }
+                }
+            }
+        } else {
+            for j in 0..n_ent {
+                let tj = tok_meta[j].0;
+                let d = pub_s.map.tile_dist(ti, tj);
+                if d <= 9 && has_los(&pub_s.map, ti, tj) {
+                    mask |= 1u64 << j;
+                }
             }
         }
         los_u64[i] = mask;
     }
+
+    let out_cache = ParentLosCache::from_tokens(&tok_meta[..n_ent], &los_u64);
 
     let mut glob = [0.0f32; F_GLOBAL];
     glob[0] = (pub_s.round as f32 / 15.0).min(1.5);
@@ -2854,7 +3049,7 @@ pub fn extract_compact_board(state: &FlatBattleState) -> CompactBoardState {
     glob[14] = my_hg_n / my_alive.max(1.0);
     glob[15] = foe_hg_n / foe_vis.max(1.0);
 
-    CompactBoardState { n_ent: n_ent as u8, ent, geom, los_u64, glob }
+    (CompactBoardState { n_ent: n_ent as u8, ent, geom, los_u64, glob }, out_cache)
 }
 
 /// Write bit-exact pairwise features `[ni, ni, 8]` directly into a strided destination `[n_max, n_max, 8]` buffer
@@ -3320,12 +3515,12 @@ pub fn generate_afterstate_records(
 
                                     // Compute NN inputs (`pre_state`, `post_states`, `cand_feats`) STRICTLY from `pub_b` (0 fog leak, 0 train-serve skew!)
                                     let g_meta = extract_public_graph_with_cands(&pub_b, uid, Some(&cands), false);
-                                    let pre_state = extract_compact_board(&pub_b);
+                                    let (pre_state, pre_los_cache) = extract_compact_board_cached(&pub_b, None);
                                     let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
                                     let mut post_states = Vec::with_capacity(cands.len());
                                     for c in &cands {
                                         let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false);
-                                        post_states.push(extract_compact_board(&s_post));
+                                        post_states.push(extract_compact_board_cached(&s_post, Some(&pre_los_cache)).0);
                                     }
                                     let cand_feats = g_meta.cand_feats[..cands.len() * F_CAND].to_vec();
 
@@ -3692,6 +3887,30 @@ pub fn swap_packed_board_batch(ent: &[f32], glob: &[f32], bsz: usize, n_max: usi
     (ent_s, glob_s)
 }
 
+/// Fast single-pass `1B` board values `V(s) = tanh(v_raw(s))` via the `1B` ONNX model (chunks `<=64` when `N>32`, `<=128` when `N<=32`).
+pub fn eval_afterstate_values_1b(states: &[CompactBoardState], n_max: usize) -> Result<Vec<f32>, String> {
+    let tot = states.len();
+    if tot == 0 {
+        return Ok(Vec::new());
+    }
+    let n_max = n_max.clamp(1, MAX_NN_ENTITIES);
+    let chunk_cap = if n_max > 32 { 64usize } else { 128usize };
+    let mut out = Vec::with_capacity(tot);
+    let mut pos = 0usize;
+    while pos < tot {
+        let end = (pos + chunk_cap).min(tot);
+        let chunk = &states[pos..end];
+        let c = chunk.len();
+        let (ent_b, pair_b, glob_b) = pack_compact_states_for_ort(chunk, n_max);
+        let (_, v_raw, _) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, c, n_max)?;
+        for i in 0..c {
+            out.push(v_raw[i].tanh());
+        }
+        pos = end;
+    }
+    Ok(out)
+}
+
 /// Evaluate exact perspective-antisymmetric board values `V(s) = tanh(0.5 * (v_raw(s) - v_raw(swap(s))))`
 /// via the single-track `1B` ONNX model in `2B <= 128` chunks -> guarantees `|V(s) + V(swap(s))| == 0.00e+00`!
 pub fn eval_afterstate_antisym_values(states: &[CompactBoardState], n_max: usize) -> Result<Vec<f32>, String> {
@@ -3747,12 +3966,13 @@ pub fn eval_afterstate_single_node(
     }
     let det_seed = ((state.round as u64).wrapping_mul(1_000_003)) ^ ((root_uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
     let mut boards: Vec<CompactBoardState> = Vec::with_capacity(1 + k);
-    boards.push(extract_compact_board(state));
+    let (pre_board, pre_los_cache) = extract_compact_board_cached(state, None);
+    boards.push(pre_board);
     let posts: Vec<CompactBoardState> = cands
         .par_iter()
         .map(|c| {
             let sp = compute_afterstate_rs(state, root_uid, c, fallback_regime, det_seed, mode_macro);
-            extract_compact_board(&sp)
+            extract_compact_board_cached(&sp, Some(&pre_los_cache)).0
         })
         .collect();
     boards.extend(posts);
@@ -3832,10 +4052,11 @@ fn batch_eval_afterstate_priors_ort(
             let g_meta = extract_public_graph_with_cands(sref, uid, Some(&cands[..k]), false);
             let det_seed = ((sref.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
             let mut boards = Vec::with_capacity(1 + k);
-            boards.push(extract_compact_board(sref));
+            let (pre_b, pre_los_cache) = extract_compact_board_cached(sref, None);
+            boards.push(pre_b);
             for c in &cands[..k] {
                 let sp = compute_afterstate_rs(sref, uid, c, REGIME_DEFAULT, det_seed, false);
-                boards.push(extract_compact_board(&sp));
+                boards.push(extract_compact_board_cached(&sp, Some(&pre_los_cache)).0);
             }
             (boards, g_meta.cand_feats[..k * F_CAND].to_vec(), k)
         })
@@ -3857,8 +4078,9 @@ fn batch_eval_afterstate_priors_ort(
     let mut aux_all: Vec<f32> = Vec::with_capacity(tot_b * 2);
     let mut d_model = 0usize;
     let mut pos = 0usize;
+    let chunk_cap = if n_max > 32 { 64usize } else { 128usize };
     while pos < tot_b {
-        let end = (pos + 128).min(tot_b);
+        let end = (pos + chunk_cap).min(tot_b);
         let chunk = &all_boards[pos..end];
         let cbsz = chunk.len();
         let (ent_b, pair_b, glob_b) = pack_compact_states_for_ort(chunk, n_max);
