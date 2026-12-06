@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_diablo_stats.nut",
+  "before": "3f09e933fb763eaa26cc7cb9cd3a1aa6e127d0ff845d826e8eb3c31d501ce5f5",
+  "after": "0d9a2a2f935d47b4be130955b819ad16c02d65663342637ee7a0195583bdf2c9",
+  "old": "\t// RNG - 射程\r\n\tif (\"RNG\" in _s && _s.RNG != null && (typeof _s.RNG == \"integer\" || typeof _s.RNG == \"float\") && _s.RNG != 0)\r\n\t{\r\n\t\tout += \"射程 \" + ::BBFusion.Diablo.FormatSigned(_s.RNG, false) + \"\\n\";",
+  "new": "\t// RNG - 触及距离\r\n\tif (\"RNG\" in _s && _s.RNG != null && (typeof _s.RNG == \"integer\" || typeof _s.RNG == \"float\") && _s.RNG != 0)\r\n\t{\r\n\t\tout += \"触及距离 \" + ::BBFusion.Diablo.FormatSigned(_s.RNG, false) + \"\\n\";"
+}

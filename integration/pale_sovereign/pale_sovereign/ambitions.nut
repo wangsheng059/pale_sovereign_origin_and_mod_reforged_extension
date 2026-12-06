@@ -119,8 +119,10 @@ S.pendingItem <- function( _path, _count = 1 )
 
 S.RewardItems <- [
     "tools/pale_bone_lantern", "tools/pale_battle_standard", "accessory/pale_signet",
-    "misc/pale_jade_item", "misc/pale_chain_item", "loot/ancient_gold_coins_item", "weapons/ancient/ancient_sword",
-    "misc/pale_bound_undead_item", "loot/signet_ring_item", "supplies/ground_grains_item"
+    "misc/pale_jade_item", "misc/pale_chain_item", "misc/pale_bound_undead_item", "misc/pale_bound_ghost_item",
+    "loot/ancient_gold_coins_item", "weapons/ancient/ancient_sword", "loot/signet_ring_item",
+    "loot/golden_chalice_item", "loot/gemstones_item", "loot/ornate_tome_item",
+    "loot/silver_bowl_item", "loot/jeweled_crown_item", "supplies/ground_grains_item"
 ];
 
 // 1.6.29：城堡易主随机发放的名器（红装），按路径存待领取数

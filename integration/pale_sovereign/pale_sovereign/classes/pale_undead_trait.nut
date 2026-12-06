@@ -113,6 +113,59 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
             _properties.MeleeSkill -= 5;
             _properties.RangedSkill -= 5;
         }
+        // Unrooted Ghost exclusive traits (6 positive, 4 negative)
+        else if (key == "ghost_ethereal")
+        {
+            _properties.MeleeDefense += 5;
+            _properties.Initiative += 10;
+        }
+        else if (key == "ghost_wailing")
+        {
+            _properties.Bravery += 15;
+            _properties.Threat += 5;
+        }
+        else if (key == "ghost_condensed")
+        {
+            _properties.Hitpoints += 10;
+            _properties.DamageReceivedTotalMult *= 0.90;
+        }
+        else if (key == "ghost_silent_glide")
+        {
+            _properties.FatigueRecoveryRate += 3;
+            _properties.MovementFatigueCostMult *= 0.50;
+        }
+        else if (key == "ghost_nightmist")
+        {
+            if (::PaleSovereign.Battle != null && ::PaleSovereign.Battle.Night)
+            {
+                _properties.MeleeSkill += 8;
+                _properties.MeleeDefense += 8;
+                _properties.DamageTotalMult *= 1.10;
+            }
+        }
+        else if (key == "ghost_frayed")
+        {
+            _properties.Hitpoints -= 8;
+            _properties.MeleeDefense -= 4;
+        }
+        else if (key == "ghost_faint_echo")
+        {
+            _properties.Bravery -= 20;
+            _properties.MeleeDamageMult *= 0.90;
+        }
+        else if (key == "ghost_sun_shy")
+        {
+            if (::PaleSovereign.Battle != null && !::PaleSovereign.Battle.Night)
+            {
+                _properties.MeleeDefense -= 5;
+                _properties.Initiative -= 15;
+            }
+        }
+        else if (key == "ghost_stagnant")
+        {
+            _properties.Initiative -= 15;
+            _properties.Stamina -= 10;
+        }
     }
 
     function countUndeadNeighbours()
@@ -164,8 +217,14 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
 
     function onAnySkillUsed( _skill, _targetEntity, _properties )
     {
-        if (this.m.PaleKey == "grudge" && _skill.isAttack() && this.getContainer().getActor().getHitpointsPct() < 0.5)
+        local key = this.m.PaleKey;
+        if (key == "grudge" && _skill.isAttack() && this.getContainer().getActor().getHitpointsPct() < 0.5)
             _properties.DamageTotalMult *= 1.15;
+        else if (key == "ghost_cold_edge" && _skill.isAttack() && !_skill.isRanged())
+        {
+            _properties.DamageDirectAdd += 0.10;
+            _properties.DamageTotalMult *= 1.05;
+        }
     }
 
     function onTargetHit( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )

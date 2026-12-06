@@ -1,10 +1,57 @@
 local S = ::PaleSovereign;
 
+S.isNormalWildCamp <- function( _location )
+{
+    if (_location == null)
+        return false;
+    try
+    {
+        return _location.isLocationType(::Const.World.LocationType.Lair)
+            && !_location.isLocationType(::Const.World.LocationType.Unique);
+    }
+    catch (e)
+    {
+        return false;
+    }
+};
+
 S.isAncientSite <- function( _location )
 {
+    if (_location == null)
+        return false;
+    try
+    {
+        if (_location.isLocationType(::Const.World.LocationType.Unique))
+            return false;
+    }
+    catch (e) {}
     local name = ::IO.scriptFilenameByHash(_location.ClassNameHash);
     return name != null && (name.find("ancient_") != null || name.find("undead_graveyard") != null
-        || name.find("undead_crypt") != null || name.find("undead_ruin") != null || name.find("undead_tomb") != null);
+        || name.find("undead_crypt") != null || name.find("undead_ruin") != null || name.find("undead_tomb") != null
+        || name.find("undead_necromancers_lair") != null || name.find("rf_draugr_barrows") != null
+        || name.find("rf_draugr_crypt") != null || name.find("rf_draugr_fane") != null);
+};
+
+// Matches vanilla/Reforged location.nut named-item spawn chance formula for normal Lairs.
+S.calcCampNamedChance <- function( _location )
+{
+    if (!this.isNormalWildCamp(_location))
+        return 0;
+    local tile = _location.getTile();
+    local nearest = 9000;
+    foreach (s in ::World.EntityManager.getSettlements())
+    {
+        if (s == null || !s.isAlive())
+            continue;
+        local d = tile.getDistanceTo(s.getTile());
+        if (d < nearest)
+            nearest = d;
+    }
+    local res = 0;
+    try { res = _location.getResources(); }
+    catch (e) { try { res = _location.m.Resources; } catch (e2) { res = 0; } }
+    local raw = (res + nearest * 4.0) / 5.0 - 37.0;
+    return ::Math.max(0, ::Math.min(100, ::Math.round(raw)));
 };
 
 // 飞升仪式要求通关的传奇地点（按地点脚本名；狩猎场另外认击杀伊吉罗克），首次通关得 2 枚古代魂玉
@@ -97,6 +144,8 @@ S.markLegend <- function( _key )
     if (!this.isActive() || this.get("Legend." + _key) != 0)
         return;
     this.set("Legend." + _key, 1);
+    if (this.Battle != null)
+        this.Battle.ClearedLegend = true;
     this.pendingItem("misc/pale_jade_item", 2);
 };
 
@@ -106,6 +155,8 @@ S.markMinorLegend <- function( _key )
     if (!this.isActive() || this.get("LegendMinor." + _key) != 0)
         return;
     this.set("LegendMinor." + _key, 1);
+    if (this.Battle != null)
+        this.Battle.ClearedLegend = true;
     this.pendingItem("misc/pale_jade_item", 1);
 };
 
@@ -155,7 +206,7 @@ S.localSite <- function( _kind = 0, _cleared = false )
     return null;
 };
 
-S.revealAncient <- function( _elite = false, _fresh = false, _focus = true )
+S.revealAncient <- function( _elite = false, _fresh = false, _focus = true, _followerMarked = false )
 {
     local feet = ::World.State.getPlayer().getTile();
     local nearest = null;
@@ -183,6 +234,8 @@ S.revealAncient <- function( _elite = false, _fresh = false, _focus = true )
         nearest.getFlags().set("PaleEliteLead", true);
     if (_fresh)
         nearest.getFlags().set("PaleRangerLead", true);
+    if (_followerMarked)
+        nearest.getFlags().set("PaleFollowerMarked", true);
     return nearest.getName();
 };
 
@@ -228,76 +281,179 @@ S.populateEliteLead <- function( _location )
     flags.set("PaleEliteSeen", true);
 };
 
-S.inspectAncient <- function( _site )
-{
-    if (this.get(_site.Key + "Inspected") != 0)
-        return "营地已勘察过这处遗址。";
-    local pet = this.mainPet();
-    local starter = pet != null && pet.m.PaleID == this.get("StarterID");
-    if (this.oath() == this.Oath.Champion && starter && this.get("BannerEvent") == 0)
-        return null;
+S.AncientTreasurePool <- [
+    ["loot/ancient_gold_coins_item", "古代金币"],
+    ["loot/golden_chalice_item", "黄金圣杯"],
+    ["loot/gemstones_item", "未切宝石"],
+    ["loot/signet_ring_item", "古帝国印戒"],
+    ["loot/ornate_tome_item", "华丽古籍"],
+    ["loot/silver_bowl_item", "银质礼碗"],
+    ["weapons/ancient/ancient_sword", "古代长剑"]
+];
 
-    if (this.oath() == this.Oath.Champion)
+S.AncientHighTreasurePool <- [
+    ["loot/ancient_gold_coins_item", "古代金币"],
+    ["loot/golden_chalice_item", "黄金圣杯"],
+    ["loot/gemstones_item", "未切宝石"],
+    ["loot/jeweled_crown_item", "镶宝王冠"],
+    ["loot/ornate_tome_item", "华丽古籍"]
+];
+
+// Process all normal wild camp drops (named-item chance formula + follower-marked guarantee)
+// and queue automatic post-battle scavenging popup events.
+S.queuePostCampLoot <- function( _location )
+{
+    if (this.Battle == null || this.Battle.CampLooted || _location == null || !_location.isAlive()
+        || _location.getTroops().len() != 0 || ::World.Statistics.getFlags().getAsInt("LastCombatResult") != 1)
+        return;
+
+    local isNormalCamp = this.isNormalWildCamp(_location);
+    local isUndead = this.isUndeadCamp(_location);
+    local isAncient = this.isAncientSite(_location);
+    if (!isNormalCamp && !isUndead && !isAncient)
+        return;
+
+    this.Battle.CampLooted = true;
+    local gotUndead = false;
+    if (!this.Battle.UndeadCampLooted && isUndead)
     {
-        // 魂玉 30%、锁链 60%、其余是陪葬的古钱；掘墓人首领 2 级各 +20 个百分点（50% / 80%）
-        local roll = ::Math.rand(1, 100);
-        local found = null;
-        local scout = this.followerRank("gravekeeper") >= 2;
-        local jade = roll <= (scout ? 50 : 30);
-        local chain = roll > (scout ? 20 : 40);
-        if (jade || chain)
-        {
-            local needed = jade && chain ? 2 : 1;
-            if (::World.Assets.getStash().getNumberOfEmptySlots() < needed)
-                return "仓库没有足够的空位，石棺里的东西仍留在遗址里。";
-            if (jade)
-                this.addMaterials("jade", 1);
-            if (chain)
-                this.addMaterials("chain", 1);
-            found = jade && chain ? "撬开石棺，同时取出古代魂玉和缚魂锁链。"
-                : jade ? "撬开石棺，从中取出一枚冰冷的古代魂玉。" : "撬开石棺，从枯骨的腕间解下一条尚能使用的缚魂锁链。";
-        }
-        else
-        {
-            local coins = ::Math.rand(200, 300);
-            ::World.Assets.addMoney(coins);
-            found = "撬开石棺，里面只剩一些陪葬的古钱，折合 " + coins + " 克朗。";
-        }
-        this.set(_site.Key + "Inspected", 1);
-        local lead = this.revealAncient();
-        return found + (lead == null ? "" : "墓砖上的残缺铭文指向了 " + lead + "。");
+        this.Battle.UndeadCampLooted = true;
+        this.pendingItem("misc/pale_bound_undead_item");
+        gotUndead = true;
     }
 
-    if (this.oath() == this.Oath.Scourge)
+    local gotChain = false;
+    local gotJade = false;
+    local gotGhost = false;
+    local followerMarked = _location.getFlags().has("PaleFollowerMarked") && (isUndead || isAncient);
+
+    if (isNormalCamp)
     {
-        local before = this.get("Reserve");
-        local supply = this.get(_site.Key + "Supply");
-        if (this.get(_site.Key + "Kind") == 2)
-            supply = (supply / 2).tointeger();
-        this.changeReserve(supply);
-        this.set(_site.Key + "Inspected", 1);
-        local text = "清点地宫角落后，从遗址中回收了 " + (this.get("Reserve") - before) + " 点防腐尸骸。库存 " + before + " → " + this.get("Reserve") + "。";
-        local ruins = this.get(_site.Key + "Kind") == 1;
-        local scout = this.followerRank("gravekeeper") >= 2;
-        if (ruins && ::Math.rand(1, 100) <= (scout ? 30 : 10))
-        {
-            this.pendingItem("misc/pale_jade_item");
-            text += "盗墓贼还从裹尸布里摸到一枚古代魂玉。";
-        }
-        if (ruins && scout && ::Math.rand(1, 100) <= 20)
+        this.Battle.ClearedCamp = true;
+        this.Battle.ClearedFollowerMarked = followerMarked;
+        this.set("CampsCleared", this.get("CampsCleared") + 1);
+
+        local baseChance = this.calcCampNamedChance(_location);
+        local gkBonus = this.followerRank("gravekeeper") >= 3 ? 10 : 0;
+        local chainChance = followerMarked ? 100 : ::Math.min(100, baseChance + gkBonus);
+        local jadeChance = followerMarked ? 100 : ::Math.min(100, baseChance + gkBonus);
+        local ghostChance = baseChance; // Strictly no follower bonus on Unrooted Ghost drop chance.
+
+        if (chainChance > 0 && ::Math.rand(1, 100) <= chainChance)
         {
             this.pendingItem("misc/pale_chain_item");
-            text += "石棺里还留着一条缚魂锁链。";
+            gotChain = true;
         }
-        return text;
+        if (jadeChance > 0 && ::Math.rand(1, 100) <= jadeChance)
+        {
+            this.pendingItem("misc/pale_jade_item");
+            gotJade = true;
+        }
+        if (ghostChance > 0 && ::Math.rand(1, 100) <= ghostChance)
+        {
+            this.pendingItem("misc/pale_bound_ghost_item");
+            gotGhost = true;
+        }
     }
-    return "立誓后可勘察这处遗址。";
+
+    if (isAncient)
+    {
+        local tile = _location.getTile();
+        local siteKey = this.siteKey(tile);
+        this.registerSite(tile, 1, _location.getName(), 4, true);
+        this.set(siteKey + "Inspected", 1);
+        if (!this.Battle.AncientCleared)
+        {
+            this.Battle.AncientCleared = true;
+            this.set("AncientRuinWins", this.get("AncientRuinWins") + 1);
+        }
+
+        local lines = [];
+        local coins = ::Math.rand(200, 350);
+        local gkDouble = followerMarked && this.followerRank("gravekeeper") >= 2;
+        if (gkDouble)
+            coins *= 2;
+        ::World.Assets.addMoney(coins);
+        lines.push("· 古币 " + coins + " 克朗" + (gkDouble ? "（掘墓人首领随从标记翻倍）" : ""));
+
+        local t1 = this.AncientTreasurePool[::Math.rand(0, this.AncientTreasurePool.len() - 1)];
+        this.pendingItem(t1[0]);
+        lines.push("· 古代宝物：" + t1[1]);
+
+        if (gkDouble)
+        {
+            local t2 = this.AncientHighTreasurePool[::Math.rand(0, this.AncientHighTreasurePool.len() - 1)];
+            this.pendingItem(t2[0]);
+            lines.push("· 随从标记额外古董：" + t2[1]);
+        }
+        if (this.followerRank("gravekeeper") >= 3)
+        {
+            local gkItem = ::Math.rand(0, 1) == 0 ? ["weapons/ancient/ancient_sword", "古代长剑"] : ["loot/ancient_gold_coins_item", "古代金币"];
+            this.pendingItem(gkItem[0]);
+            lines.push("· 掘墓人首领 3 级额外搜得：" + gkItem[1]);
+        }
+        if (this.oath() == this.Oath.Scourge)
+        {
+            local before = this.get("Reserve");
+            this.changeReserve(4);
+            local gained = this.get("Reserve") - before;
+            if (gained > 0)
+                lines.push("· 回收防腐尸骸 +" + gained + "（库存 " + before + " → " + this.get("Reserve") + "）");
+        }
+        if (gotChain)
+            lines.push("· 缚魂锁链 ×1" + (followerMarked ? "（随从标记必掉）" : ""));
+        if (gotJade)
+            lines.push("· 古代魂玉 ×1" + (followerMarked ? "（随从标记必掉）" : ""));
+        if (gotGhost)
+            lines.push("· 封魂灵匣（无根幽魂）×1（仓库右键使用可收编）");
+        if (gotUndead)
+            lines.push("· 受缚亡灵 ×1（仓库右键使用可收编）");
+
+        local summary = "";
+        foreach (i, ln in lines)
+            summary += (i == 0 ? "" : "\n") + ln;
+
+        ::World.Flags.set("Pale.RuinPopupName", _location.getName());
+        ::World.Flags.set("Pale.RuinPopupSiteKey", siteKey);
+        ::World.Flags.set("Pale.RuinPopupSummary", summary);
+        this.set("RuinPopupPending", 1);
+
+        local pet = this.mainPet();
+        local starter = pet != null && pet.m.PaleID == this.get("StarterID");
+        if (this.oath() == this.Oath.Champion && starter && this.get("BannerEvent") == 0)
+            this.set("BannerPopupPending", 1);
+    }
+    else if (gotChain || gotJade || gotGhost)
+    {
+        local lines = [];
+        if (gotChain)
+            lines.push("· 缚魂锁链 ×1");
+        if (gotJade)
+            lines.push("· 古代魂玉 ×1");
+        if (gotGhost)
+            lines.push("· 封魂灵匣（无根幽魂）×1（仓库右键使用可收编）");
+        if (gotUndead)
+            lines.push("· 受缚亡灵 ×1（仓库右键使用可收编）");
+        local summary = "";
+        foreach (i, ln in lines)
+            summary += (i == 0 ? "" : "\n") + ln;
+        ::World.Flags.set("Pale.CampPopupName", _location.getName());
+        ::World.Flags.set("Pale.CampPopupSummary", summary);
+        this.set("CampPopupPending", 1);
+    }
+};
+
+// Deprecated: ancient ruins now auto-scavenge via post-battle popup events.
+S.inspectAncient <- function( _site )
+{
+    return "古代遗址将在攻破后自动搜刮，无需手动勘察。";
 };
 
 // 1.6.21 头衔各扩充到 15 个以上；骷髅弓手单独一组
 S.SkeletonTitles <- ["盐封骷髅", "铜索枯骨", "墓穴哨兵", "锈刃骸骨", "无名骨卒", "荒冢白骨", "古墓卫卒", "帝国残兵", "长墙戍卒", "黄沙枯骨", "碎盾骨兵", "墓道守者", "铁箍骸骨", "魂火骨卒", "旧朝遗骨", "残甲骷髅", "墓土白骨", "沉睡军团"];
 S.ArcherTitles <- ["骨弦射手", "墓穴弓卒", "空眶神射", "荒冢弓骸", "白骨箭手", "长墙弓骨", "冷火射手", "无名弓兵", "古墓猎骨", "铜索弓手", "残弓枯骨", "骨羽射手", "夜望弓骸", "沉默箭骨", "旧朝弓卒", "盐封弩手"];
 S.ZombieTitles <- ["缝合行尸", "盐渍尸卒", "腐土力士", "裹尸重步", "僵步死士", "墓泥行尸", "黑线尸兵", "无名死者", "盐棺归人", "腐肉盾卫", "沉默尸奴", "乱葬岗客", "铁颚死士", "冻土尸卒", "旧坟苦力", "缝尸残兵", "灰皮行尸", "麻布尸卫"];
+S.GhostTitles <- ["无根孤魂", "荒墓游灵", "冷雾幽影", "断碑残灵", "无名幽魂", "夜风哀灵", "旧陵孤影", "寒霜游魂", "漂泊怨灵", "古冢幽火", "雾中客", "失名幽影", "荒野哀魂", "苍白游灵", "墓道残响", "空灯幽魂"];
 
 S.revealLegendarySites <- function()
 {

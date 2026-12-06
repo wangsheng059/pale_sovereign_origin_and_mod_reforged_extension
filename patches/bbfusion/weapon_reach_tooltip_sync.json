@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_random_stats.nut",
+  "before": "c11644e9ba8d71386226f47f8f6ae55a9c1e92d0c5e9f4cd6d83036bbfb2d2c5",
+  "after": "2bd763fb9e0b53605724a9ca1184842bee707e698606c23d9064762b2182d09a",
+  "old": "\t\t// Apply once at tooltip time too (inventory/shop preview)\r\n\t\tif (stats != null)\r\n\t\t{\r\n\t\t\tif (_kind == \"weapon\")\r\n\t\t\t\t::BBFusion.ApplyFusionWeaponItem(this, stats);\r\n\t\t\telse\r\n\t\t\t\t::BBFusion.ApplyFusionArmorItem(this, stats);\r\n\t\t}",
+  "new": "\t\t// Apply once at tooltip time too (inventory/shop preview)\r\n\t\tif (stats != null)\r\n\t\t{\r\n\t\t\tif (_kind == \"weapon\")\r\n\t\t\t{\r\n\t\t\t\t::BBFusion.ApplyFusionWeaponItem(this, stats);\r\n\t\t\t\tif (this.isItemType(::Const.Items.ItemType.MeleeWeapon) && t != null)\r\n\t\t\t\t{\r\n\t\t\t\t\ttry\r\n\t\t\t\t\t{\r\n\t\t\t\t\t\tforeach (entry in t)\r\n\t\t\t\t\t\t{\r\n\t\t\t\t\t\t\tif (entry != null && typeof entry == \"table\" && \"id\" in entry && entry.id == 20 && \"icon\" in entry && entry.icon == \"ui/icons/rf_reach.png\")\r\n\t\t\t\t\t\t\t{\r\n\t\t\t\t\t\t\t\tentry.text = ::Reforged.Mod.Tooltips.parseString(\"[触及距离|Concept.Reach]为\") + this.m.Reach;\r\n\t\t\t\t\t\t\t\tbreak;\r\n\t\t\t\t\t\t\t}\r\n\t\t\t\t\t\t}\r\n\t\t\t\t\t}\r\n\t\t\t\t\tcatch(_e_reach_tt) {}\r\n\t\t\t\t}\r\n\t\t\t}\r\n\t\t\telse\r\n\t\t\t\t::BBFusion.ApplyFusionArmorItem(this, stats);\r\n\t\t}"
+}

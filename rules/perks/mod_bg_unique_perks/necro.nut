@@ -116,18 +116,45 @@
 	return total;
 }
 
+::BGP.Necro.getPartArmorRemaining <- function( _actor, _slot, _bodyPart )
+{
+	try
+	{
+		local piece = _actor.getItems().getItemAtSlot(_slot);
+		if (piece != null && typeof piece != "integer")
+			return ::Math.max(0, ::Math.floor(piece.getArmor()));
+	}
+	catch (e)
+	{
+	}
+	try
+	{
+		local b = _actor.getBaseProperties();
+		if (b != null)
+			return ::Math.max(0, ::Math.floor(b.Armor[_bodyPart]));
+	}
+	catch (e)
+	{
+	}
+	return 0;
+}
+
 ::BGP.Necro.makeDeathInfo <- function( _actor )
 {
 	local info = {
 		Script = "",
 		IsHuman = false,
 		MaxHP = 0,
-		Armor = 0
+		Armor = 0,
+		HeadArmor = 0,
+		BodyArmor = 0
 	};
 	try { info.Script = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e) {}
 	try { info.IsHuman = ::isKindOf(_actor, "human"); } catch (e) {}
 	try { info.MaxHP = _actor.getHitpointsMax(); } catch (e) {}
 	info.Armor = ::BGP.Necro.getArmorRemaining(_actor);
+	info.HeadArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Head, ::Const.BodyPart.Head);
+	info.BodyArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Body, ::Const.BodyPart.Body);
 	return info;
 }
 
@@ -375,35 +402,32 @@
 	try { _e.getSprite("socket").setBrush(_user.getSprite("socket").getBrush().Name); } catch (e) {}
 }
 
-::BGP.Necro.RaisePct <- 0.25;
+::BGP.Necro.RaisePct <- 0.45;
 
-// Cap/set raised unit armor to RaisePct (25%) before Flesh of Iron runs, and set HP to 25% of MaxHP after minion perks apply.
-::BGP.Necro.applyRaisedArmorPct <- function( _e, _isSpawn )
+// Preserve pre-death remaining armor on raised units (vanilla human resurrection keeps corpse items as-is;
+// spawned non-human wrappers copy pre-death HeadArmor / BodyArmor before Flesh of Iron runs).
+::BGP.Necro.applyRaisedArmorPct <- function( _e, _isSpawn, _corpse = null )
 {
-	if (_e == null)
+	if (_e == null || !_isSpawn)
 		return;
-	local pct = ::BGP.Necro.RaisePct;
+	local info = ::BGP.Necro.getInfo(_corpse);
+	if (info == null || !("HeadArmor" in info) || !("BodyArmor" in info))
+		return;
 	local b = null;
 	try { b = _e.getBaseProperties(); } catch (err) { b = null; }
 	foreach (pair in [
-		[::Const.ItemSlot.Head, ::Const.BodyPart.Head],
-		[::Const.ItemSlot.Body, ::Const.BodyPart.Body]
+		[::Const.ItemSlot.Head, ::Const.BodyPart.Head, info.HeadArmor],
+		[::Const.ItemSlot.Body, ::Const.BodyPart.Body, info.BodyArmor]
 	])
 	{
 		try
 		{
+			local target = ::Math.max(0, pair[2]);
 			local piece = _e.getItems().getItemAtSlot(pair[0]);
 			if (piece != null && typeof piece != "integer" && piece.getArmorMax() > 0)
-			{
-				local cap = ::Math.max(1, ::Math.floor(piece.getArmorMax() * pct));
-				if (_isSpawn || piece.getArmor() > cap)
-					piece.setArmor(cap);
-			}
+				piece.setArmor(::Math.min(piece.getArmorMax(), target));
 			else if (piece == null && b != null && b.ArmorMax[pair[1]] > 0)
-			{
-				local cap = ::Math.max(1, ::Math.floor(b.ArmorMax[pair[1]] * pct));
-				b.Armor[pair[1]] = _isSpawn ? cap : ::Math.min(b.Armor[pair[1]], cap);
-			}
+				b.Armor[pair[1]] = ::Math.min(b.ArmorMax[pair[1]], target);
 		}
 		catch (err)
 		{
@@ -471,7 +495,7 @@
 	}
 
 	if (!isPaleShot)
-		::BGP.Necro.applyRaisedArmorPct(e, isSpawn);
+		::BGP.Necro.applyRaisedArmorPct(e, isSpawn, corpse);
 	::BGP.Necro.copySocket(_user, e);
 	::BGP.Necro.markMinion(_user, e);
 	try { e.getSkills().update(); } catch (err) {}

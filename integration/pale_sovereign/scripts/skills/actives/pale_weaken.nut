@@ -39,6 +39,11 @@ this.pale_weaken <- ::inherit("scripts/skills/skill", {
         return ret;
     }
 
+    function onAfterUpdate( _properties )
+    {
+        this.m.ActionPointCost = this.m.Scourge ? 4 : 5;
+    }
+
     function isUsable()
     {
         return !this.m.Used && this.skill.isUsable();

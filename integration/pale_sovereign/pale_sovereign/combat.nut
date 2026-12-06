@@ -2,7 +2,7 @@ local S = ::PaleSovereign;
 
 S.beginBattle <- function( _night )
 {
-    this.Battle = { CompanyContact = false, Mark = null, Prey = null, QueuedShots = {}, CorpseShots = 0, Uncollected = 0, Decayed = {}, Night = _night, SiegeFight = false, Death = null, Champions = 0, UndeadDeployed = 0, AncientCleared = false, Won = false, BloodFeast = false, FollowerOpening = false, BoneRound = -1, Governor = null, DefenseDead = 0, Soulbound = [], SoulUsed = false, HumanKills = 0, UndeadCampLooted = false, RaisedHarvest = 0 };
+    this.Battle = { CompanyContact = false, Mark = null, Prey = null, QueuedShots = {}, CorpseShots = 0, Uncollected = 0, Decayed = {}, Night = _night, SiegeFight = false, Death = null, Champions = 0, UndeadDeployed = 0, AncientCleared = false, Won = false, BloodFeast = false, FollowerOpening = false, BoneRound = -1, Governor = null, DefenseDead = 0, Soulbound = [], SoulUsed = false, HumanKills = 0, UndeadCampLooted = false, CampLooted = false, ClearedCamp = false, ClearedFollowerMarked = false, ClearedLegend = false, FledEnemies = 0, GhostDeployed = false, SkeletonDeployed = false, RaisedHarvest = 0 };
 };
 
 S.area <- function( _center )
@@ -178,6 +178,8 @@ S.onVictory <- function( _loot )
     this.Battle.Won = true;
     this.captureSoulbound();
     this.set("Victories", this.get("Victories") + 1);
+    if (this.Battle.HumanKills > 0)
+        this.set("HumanBattlesWon", this.get("HumanBattlesWon") + 1);
     if (this.Battle.Night)
         this.set("NightWins", this.get("NightWins") + 1);
     if (this.Battle.UndeadDeployed >= 4)
@@ -247,6 +249,15 @@ S.onVictory <- function( _loot )
             harvestYield += this.graverobberHarvestBonus();
         this.changeReserve(harvestYield);
         local gathered = this.get("Reserve") - before;
+        if (gathered > 0)
+        {
+            this.set("TotalReserveHarvested", this.get("TotalReserveHarvested") + gathered);
+            local embRem = this.get("EmbalmerHarvestRem") + gathered;
+            local embXP = ::Math.floor(embRem / 3);
+            this.set("EmbalmerHarvestRem", embRem % 3);
+            if (embXP > 0)
+                this.followerAwardXP("embalmer", embXP);
+        }
         local used = ::Math.ceil(::Math.min(gathered, (total * rate[0] / rate[1]).tointeger()) * rate[1].tofloat() / rate[0]);
         this.Battle.Uncollected = ::Math.max(0, corpses.len() - used);
         // Scourge: 50% chance for 1 Ancient Soul Jade when harvesting an elite undead corpse (max 1 per battle).
@@ -355,11 +366,60 @@ S.applyUndeadVariants <- function( _actor, _model )
     return changed;
 };
 
+S.GhostBranchTints <- {
+    wailing_wraith = "#9be8ff",
+    soul_reaver = "#c2b2ff",
+    frost_shade = "#d4f6ff",
+    mourning_banshee = "#e2f0ff",
+    nether_reaper = "#b5a8ff",
+    void_walker = "#a6ffe8"
+};
+
 S.applyUndeadLook <- function( _bro )
 {
     local background = this.getUndeadBackground(_bro);
     if (background == null || !_bro.hasSprite("body") || !_bro.hasSprite("head"))
         return;
+    if (background.m.PaleGhost)
+    {
+        local body = _bro.getSprite("body");
+        local head = _bro.getSprite("head");
+        local branchKey = background.m.PaleBranch;
+        local brush = "pale_ghost_body";
+        if (branchKey == "mourning_banshee")
+            brush = ::doesBrushExist("pale_banshee_body") ? "pale_banshee_body" : (::doesBrushExist("bust_rf_banshee_01") ? "bust_rf_banshee_01" : "bust_ghost_01");
+        else if (!::doesBrushExist("pale_ghost_body"))
+            brush = "bust_ghost_01";
+        local dirty = false;
+        if (this.setSpriteBrushIfChanged(body, brush))
+            dirty = true;
+        body.Visible = true;
+        body.Color = ::createColor(branchKey in this.GhostBranchTints ? this.GhostBranchTints[branchKey] : "#dceeff");
+        if (head.Visible)
+        {
+            head.Visible = false;
+            dirty = true;
+        }
+        local appearance = _bro.getItems().getAppearance();
+        appearance.HideHair = true;
+        appearance.HideBeard = true;
+        appearance.Corpse = "";
+        foreach (layer in ["hair", "beard", "beard_top", "tattoo_body", "tattoo_head", "injury", "injury_body", "body_blood", "head_blood", "armor", "helmet", "armor_upgrade"])
+        {
+            if (_bro.hasSprite(layer))
+            {
+                local sp = _bro.getSprite(layer);
+                if (sp.Visible)
+                {
+                    sp.Visible = false;
+                    dirty = true;
+                }
+            }
+        }
+        if (dirty)
+            _bro.setDirty(true);
+        return;
+    }
     local skeleton = background.m.PaleSkeleton;
     local key = background.m.PaleBranch;
     local look = null;

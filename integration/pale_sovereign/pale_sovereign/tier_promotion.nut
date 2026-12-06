@@ -17,6 +17,8 @@ S.tierChoicesFor <- function( _background )
     local tier = _background.m.PaleTier;
     if (tier >= 3)
         return [];
+    if (_background.m.PaleGhost)
+        return this.GhostTierChoices[tier - 1];
     if (_background.m.PaleRanged)
         return this.RangedTierChoices[tier == 1 ? "archer" : _background.m.PaleBranch];
     return this.TierChoices[_background.m.PaleSkeleton ? 1 : 0][tier - 1];
@@ -43,6 +45,7 @@ S.restoreTierSkills <- function( _bro )
     {
         local previous = this.TierBranches[middle];
         if (previous.Tier == 2 && previous.Skeleton == branch.Skeleton
+            && (("Ghost" in previous) && previous.Ghost) == (("Ghost" in branch) && branch.Ghost)
             && ("RangedSkill" in previous) == ("RangedSkill" in branch)
             && (!background.m.PaleRanged || this.RangedTierChoices[middle].find(background.m.PaleBranch) != null))
             keys.extend(previous.Skills);
@@ -98,6 +101,19 @@ S.canUseTierSystem <- function()
     return this.isActive() && this.oath() == this.Oath.Champion;
 };
 
+S.removeStashItem <- function( _id )
+{
+    local stash = ::World.Assets.getStash();
+    foreach (item in stash.getItems())
+    {
+        if (item == null || item.getID() != _id)
+            continue;
+        stash.remove(item);
+        return true;
+    }
+    return false;
+};
+
 S.tierCanPromote <- function( _bro, _branch )
 {
     if (!this.canUseTierSystem())
@@ -112,9 +128,13 @@ S.tierCanPromote <- function( _bro, _branch )
         || this.undead().find(_bro) == null || !(_branch in this.TierBranches))
         return false;
     local old = this.getUndeadBackground(_bro);
-    return old != null && this.tierChoicesFor(old).find(_branch) != null
-        && this.get("Reserve") >= this.tierReserveCost() && this.countItems("misc.pale_jade") >= this.TierCost.Jade
-        && ::World.Assets.getMoney() >= this.TierCost.Money;
+    if (old == null || this.tierChoicesFor(old).find(_branch) == null)
+        return false;
+    if (this.countItems("misc.pale_jade") < this.TierCost.Jade || ::World.Assets.getMoney() < this.TierCost.Money)
+        return false;
+    if (old.m.PaleGhost)
+        return this.countItems("misc.rf_geist_tear") >= 1;
+    return this.get("Reserve") >= this.tierReserveCost();
 };
 
 S.planTierEquipment <- function( _bro, _branch )
@@ -248,18 +268,29 @@ S.tierPromote <- function( _bro, _branch )
         skills.add(background);
         _bro.m.Background = background;
         local sp = this.TierStatSpread;
+        local isGhostBranch = ("Ghost" in next) && next.Ghost;
         props.Hitpoints = this.rollStat(next.Stats[0], sp.Hitpoints, 10);
         props.MeleeSkill = this.rollStat(next.Stats[1], sp.MeleeSkill, 1);
         props.MeleeDefense = this.rollStat(next.Stats[2], sp.MeleeDefense, 0);
-        props.RangedDefense = this.rollStat(next.Stats[3], sp.RangedDefense, 0);
+        props.RangedDefense = isGhostBranch ? 999 : this.rollStat(next.Stats[3], sp.RangedDefense, 0);
         props.Initiative = this.rollStat(next.Stats[4], sp.Initiative, 1);
         props.ActionPoints = next.Stats[5];
         _bro.m.ActionPoints = props.ActionPoints;
         _bro.getFlags().set("PaleAPv3", 1);
-        props.Bravery = this.rollStat(100, sp.Bravery, 1);
+        props.Bravery = this.rollStat("Bravery" in next ? next.Bravery : 100, sp.Bravery, 1);
         props.Stamina = this.rollTierStamina();
-        local rangedBase = "RangedSkill" in next ? next.RangedSkill : (next.Skeleton ? 31 : 29);
-        props.RangedSkill = this.rollStat(rangedBase, sp.RangedSkill, 1);
+        if (isGhostBranch)
+        {
+            props.RangedSkill = 0;
+            _bro.m.ActionPointCosts = ::Const.SameMovementAPCost;
+            _bro.m.MaxTraversibleLevels = 3;
+            _bro.getFlags().set("PaleGhost", true);
+        }
+        else
+        {
+            local rangedBase = "RangedSkill" in next ? next.RangedSkill : (next.Skeleton ? 31 : 29);
+            props.RangedSkill = this.rollStat(rangedBase, sp.RangedSkill, 1);
+        }
 
         _bro.m.Level = level;
         _bro.m.XP = minimum + ::Math.min(interval - 1, ::Math.floor(interval * progress));
@@ -351,9 +382,13 @@ S.tierPromote <- function( _bro, _branch )
     if (!this.FreeTier)
     {
         this.removeMaterial("jade");
-        this.changeReserve(-this.tierReserveCost());
+        if (oldBackground.m.PaleGhost)
+            this.removeStashItem("misc.rf_geist_tear");
+        else
+            this.changeReserve(-this.tierReserveCost());
         ::World.Assets.addMoney(-this.TierCost.Money);
     }
+    this.followerAwardXP("wight_captain", 2);
     ::World.State.updateTopbarAssets();
     return "法阵里的碧火熄灭时，旧骨已重锻为新的形骸。" + _bro.getName() + " 拄着兵刃缓缓起身，眼窝里的魂火比从前更冷、也更沉。\n\n（"
         + _bro.getName() + " 已升阶为【" + next.Name + "】。等级 " + oldLevel + " → " + level

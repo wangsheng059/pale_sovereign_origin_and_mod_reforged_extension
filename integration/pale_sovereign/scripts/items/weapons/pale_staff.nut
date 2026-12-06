@@ -74,6 +74,8 @@ this.pale_staff <- ::inherit("scripts/items/weapons/weapon", {
         weaken.m.Champion = strike.m.Champion;
         weaken.m.Scourge = this.m.PaleForm == "_scourge";
         weaken.m.MaxRange = weaken.m.Scourge ? 6 : 5;
+        if (weaken.m.Scourge)
+            weaken.m.ActionPointCost = 4;
         this.addSkill(weaken);
     }
 });

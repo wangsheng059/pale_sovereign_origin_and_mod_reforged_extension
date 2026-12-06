@@ -47,6 +47,21 @@ S.ensureUndeadInjurySupport <- function( _actor )
     try { bg = _actor.getBackground(); } catch (e) { bg = null; }
     if (!this.isUndead(_actor) && (bg == null || !::isKindOf(bg, "pale_undead_background")))
         return;
+    // Unrooted Ghosts are ethereal and strictly immune to temporary injuries.
+    if (this.isGhost(_actor))
+    {
+        try
+        {
+            local b = _actor.getBaseProperties();
+            b.IsAffectedByInjuries = false;
+            b.IsAffectedByFreshInjuries = false;
+            local skills = _actor.getSkills();
+            if (skills.hasSkill("special.rf_undead_injury_receiver"))
+                skills.removeByID("special.rf_undead_injury_receiver");
+        }
+        catch (e) {}
+        return;
+    }
     try
     {
         local b = _actor.getBaseProperties();
@@ -379,10 +394,16 @@ mod.hook("scripts/items/item_container", function(q)
             tame.Item = _item;
             return true;
         }
-        if (!::BGP.NecroPet.IsLoading && _item != null && _item.getID().find("weapon.pale_staff") == 0)
+        if (!::BGP.NecroPet.IsLoading && _item != null && this.m.Actor != null && !::MSU.isNull(this.m.Actor))
         {
             local actor = this.m.Actor;
-            if (actor != null && !::MSU.isNull(actor))
+            if (S.isGhost(actor))
+            {
+                local slot = _item.getSlotType();
+                if (slot == ::Const.ItemSlot.Body || slot == ::Const.ItemSlot.Head || slot == ::Const.ItemSlot.Offhand)
+                    return false;
+            }
+            if (_item.getID().find("weapon.pale_staff") == 0)
             {
                 local background = actor.getSkills().getSkillByID(S.Chief);
                 if (background == null)
@@ -390,6 +411,34 @@ mod.hook("scripts/items/item_container", function(q)
             }
         }
         return __original(_item);
+    };
+});
+
+// Annotate Reforged Geist Tear tooltip with Champion-route Ghost promotion usage.
+mod.hook("scripts/items/loot/rf_geist_tear_item", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (S.isActive() && ret != null)
+            ret.push({ id = 68, type = "text", icon = "ui/icons/special.png", text = "亡灵主宰（勇士路线）：可用于常驻「无根幽魂」升阶（每次消耗 1 颗）。" });
+        return ret;
+    };
+});
+
+// Reforged "Naked" (赤身裸体) penalty must not apply to undead units (ghosts, permanent undead, soulbound, minions).
+mod.hook("scripts/skills/special/rf_naked", function(q)
+{
+    q.isEnabled = @(__original) function()
+    {
+        if (this.getContainer() != null)
+        {
+            local actor = this.getContainer().getActor();
+            if (actor != null && !::MSU.isNull(actor)
+                && (actor.getFlags().has("undead") || S.isUndead(actor) || S.isGhost(actor)))
+                return false;
+        }
+        return __original();
     };
 });
 
@@ -528,25 +577,7 @@ mod.hookTree("scripts/entity/world/location", function(q)
 
     q.onCombatLost = @(__original) function()
     {
-        // 1.6.8 攻破亡灵营地：仓库里得到一具受缚亡灵
-        if (S.Battle != null && !S.Battle.UndeadCampLooted && this.isAlive() && this.getTroops().len() == 0
-            && ::World.Statistics.getFlags().getAsInt("LastCombatResult") == 1 && S.isUndeadCamp(this))
-        {
-            S.Battle.UndeadCampLooted = true;
-            S.pendingItem("misc/pale_bound_undead_item");
-        }
-        if (S.Battle != null && S.isAncientSite(this) && this.isAlive() && this.getTroops().len() == 0
-            && ::World.Statistics.getFlags().getAsInt("LastCombatResult") == 1)
-        {
-            S.registerSite(this.getTile(), 1, this.getName(), 4, true);
-            if (!S.Battle.AncientCleared)
-            {
-                S.Battle.AncientCleared = true;
-                S.set("AncientRuinWins", S.get("AncientRuinWins") + 1);
-                if (S.followerRank("gravekeeper") >= 3)
-                    S.pendingItem(::Math.rand(0, 1) == 0 ? "weapons/ancient/ancient_sword" : "loot/ancient_gold_coins_item");
-            }
-        }
+        S.queuePostCampLoot(this);
         if (S.Battle != null && ::World.Statistics.getFlags().getAsInt("LastCombatResult") == 1)
             S.recordLegend(this);
         return __original();
@@ -777,6 +808,12 @@ mod.hook("scripts/skills/skill_container", function(q)
         {
             if (S.isChief(actor) || S.isUndead(actor))
                 S.addBattleBoons(actor);
+            if ((S.isUndead(actor) || S.isSoulbound(actor)) && !this.hasSkill("effects.pale_follower_buffs"))
+                this.add(::new(S.SkillDir + "effects/pale_follower_buffs_effect"));
+            if (S.isGhost(actor))
+                S.Battle.GhostDeployed = true;
+            if (S.isSkeletonFamily(actor))
+                S.Battle.SkeletonDeployed = true;
             if (S.oath() == S.Oath.Scourge && !this.hasSkill("actives.pale_corpse_shot"))
                 this.add(::new(S.SkillDir + "actives/pale_corpse_shot"));
             if (S.isUndead(actor))

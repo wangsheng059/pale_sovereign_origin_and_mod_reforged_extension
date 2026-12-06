@@ -144,6 +144,32 @@ S.worldEvent <- function()
         this.set("OathNotice", 0);
         return;
     }
+    // 首战胜利后自动弹出「两把军铲」，无需手动点进亡者的营地
+    if (this.get("Victories") > 0 && this.get("Shovels") == 0 && this.openEvent("shovels"))
+        return;
+    if (this.get("BannerPopupPending") != 0)
+    {
+        local pet = this.mainPet();
+        local valid = this.oath() == this.Oath.Champion && this.get("BannerEvent") == 0
+            && pet != null && pet.m.PaleID == this.get("StarterID");
+        if (!valid)
+            this.set("BannerPopupPending", 0);
+        else if (this.openEvent("banner"))
+        {
+            this.set("BannerPopupPending", 0);
+            return;
+        }
+    }
+    if (this.get("RuinPopupPending") != 0 && this.openEvent("ruin_treasure"))
+    {
+        this.set("RuinPopupPending", 0);
+        return;
+    }
+    if (this.get("CampPopupPending") != 0 && this.openEvent("camp_cache"))
+    {
+        this.set("CampPopupPending", 0);
+        return;
+    }
     if (this.get("RangerNotice") != 0)
     {
         if (this.locationAt(this.get("RangerLeadX"), this.get("RangerLeadY")) == null)
@@ -245,8 +271,6 @@ S.campStory <- function()
     local oath = this.oath();
     local pet = this.mainPet();
     local chief = this.chief();
-    if (this.get("Victories") > 0 && this.get("Shovels") == 0)
-        return "shovels";
     if (this.canEvolve())
         return "evolve";
     if (!this.storyReady())
@@ -432,18 +456,6 @@ S.campPanel <- function( _event, _screen )
         this.option(_screen, "常驻亡灵升阶 · 重铸形骸", function() { _event.m.TierPage = 0; return "@tier_roster"; });
     if (site != null && oath != this.Oath.None)
     {
-        if (this.get(site.Key + "Inspected") == 0 && site.Kind == 1)
-            _screen.Options.push({
-                Text = "勘察 " + site.Name,
-                function getResult( _event )
-                {
-                    local result = S.inspectAncient(site);
-                    if (result == null)
-                        return "banner";
-                    _event.m.Message = result;
-                    return "result";
-                }
-            });
         if (this.canRecruitUndead(site))
             this.option(_screen, "征召常驻亡灵（" + this.recruitCost() + " 点防腐尸骸）", function() { S.RecruitSite = site; return "@recruit"; });
         else if (this.get(site.Key + "Recruited") != 0)
@@ -454,7 +466,7 @@ S.campPanel <- function( _event, _screen )
 };
 
 // 登记地点的说明（营地账簿、征召页和读档提示共用）
-S.SiteRule <- "登记地点：打赢一仗的战场会自动登记（就是交战的那一格，地图上没有标记）；清剿过的古代遗址、亡灵墓地，以及随从、野心和事件给出的遗址线索也会登记。站在登记地点 2 格以内打开账簿，才能勘察和征召常驻亡灵，每处只能征召一次。";
+S.SiteRule <- "登记地点：打赢一仗的战场会自动登记（就是交战的那一格，地图上没有标记）；清剿过的古代遗址、亡灵墓地，以及随从、野心和事件给出的遗址线索也会登记。站在登记地点 2 格以内打开账簿，可以征召常驻亡灵，每处只能征召一次；古代遗址与普通野外营地的宝物、锁链、魂玉与封魂灵匣会在攻破后自动结算并弹出事件说明。";
 
 S.adjustTownRelation <- function( _town, _delta, _reason )
 {
@@ -605,9 +617,30 @@ S.renderEvent <- function( _event, _screen )
             local leadName = lead == null ? "一处古墓" : lead.getName();
             if (lead != null)
                 this.focusLocation(lead);
+            local gkDays = this.followerRank("gravekeeper") >= 2 ? 4 : 5;
             _screen.Text = "掘墓人首领一大早就蹲在路边，用铲尖拨弄着一片颜色发暗的野草。他抓起一把土凑到鼻子底下闻了闻，又用指甲刮开草根下面的碎石，露出半块刻着古帝国纹样的墓砖。\n\n“错不了，”他把墓砖往你手里一塞，咧嘴露出一口黄牙，“下面是空的，而且还没被人撬开过。”他在地图边缘画了个歪歪扭扭的圈，又在圈里点了三下，那是他们这一行表示“值得一挖”的暗号。"
-                + "\n\n（掘墓人首领标出了 " + leadName + "。已在大地图上标出，镜头已移到那里。每 5 天标出一处未勘察的古代遗址）";
+                + "\n\n（掘墓人首领标出了 " + leadName + "，已在大地图上标出并移动镜头。攻破随从标记的亡灵营地必掉 1 条缚魂锁链与 1 枚古代魂玉；每 " + gkDays + " 天标出一处未发现的亡灵营地）";
             this.option(_screen, "“记下来，我们会去的。”", @() null);
+            break;
+
+        case "ruin_treasure":
+            title = "遗址古藏";
+            art = "ruin_treasure";
+            closing = false;
+            local ruinName = flags.has("Pale.RuinPopupName") ? flags.get("Pale.RuinPopupName") : "古代遗址";
+            local ruinSummary = flags.has("Pale.RuinPopupSummary") ? flags.get("Pale.RuinPopupSummary") : "";
+            _screen.Text = "战斗的余尘刚刚落定，你领着人手步入 " + ruinName + " 深处。盗墓贼用铁撬顶开沉重的石棺盖板，阴冷的墓气里散落着尘封已久的古帝国陪葬与秘宝。\n\n本次清剿自动搜得以下物品（仓库若满将暂存待领队列，腾出空位后自动入库）：\n" + ruinSummary;
+            this.option(_screen, "“全都收进车厢，我们继续赶路。”", @() null);
+            break;
+
+        case "camp_cache":
+            title = "营地密藏";
+            art = "camp_cache";
+            closing = false;
+            local campName = flags.has("Pale.CampPopupName") ? flags.get("Pale.CampPopupName") : "野外营地";
+            local campSummary = flags.has("Pale.CampPopupSummary") ? flags.get("Pale.CampPopupSummary") : "";
+            _screen.Text = "清点完 " + campName + " 的战利品后，盗墓贼在首领帐篷的暗格与枯骨堆里翻出了几件泛着阴冷魂光的稀罕物件。\n\n本次攻破营地额外缴获（仓库若满将暂存待领队列，腾出空位后自动入库）：\n" + campSummary;
+            this.option(_screen, "“把这些秘宝单独收好。”", @() null);
             break;
 
         case "harvest":
@@ -645,6 +678,7 @@ S.renderEvent <- function( _event, _screen )
 
         case "shovels":
             title = "两把军铲";
+            closing = false;
             _screen.Text = "营火噼啪作响，刚经历过第一场血战的两名盗墓贼却没有急着分赃，而是各自拎着一把沾满泥土的军铲走到了你面前。\n\n矮个子那个指着马车里的旧棺，压低声音说他在棺底摸到了半块刻着家族纹章的铜片，顺着线索或许能找到那名卫士生前的埋骨地。另一个则踢了踢地上刚收拢来的战利品，搓着手提议趁遗骸还没发臭，不如用随车带着的粗盐先封存一批，留着日后派上用场。\n\n两人各自盯着你手中的法杖，等待你的决断。";
             this.option(_screen, "“先去看看它生前的墓碑。”", function()
             {
@@ -683,22 +717,25 @@ S.renderEvent <- function( _event, _screen )
 
         case "banner":
             title = "第三面残旗";
+            closing = false;
             _screen.Text = "清理完地宫深处的瓦砾后，盗墓贼从一具倒塌的石像臂弯里扯出了一面早已褪色的残旗。布料虽然脆得一碰就碎，内侧却用金线密密麻麻地缝着一支古帝国仪仗队的番号与名录。\n\n你正要将其收入行囊，身后的卫士却突然停住了脚步。它空洞的眼窝死死盯着残旗上的徽记，喉骨间发出几声生锈齿轮般的轻响。下一刻，它竟无视了你的指令，自己弯腰拾起长矛，沉稳地横跨一步，挡在了你的身前。";
             local site = this.localSite(1, true);
+            local bannerKey = site != null ? site.Key : (flags.has("Pale.RuinPopupSiteKey") ? flags.get("Pale.RuinPopupSiteKey") : "");
             this.option(_screen, "“既然你还记得怎么护驾，就重新执起这面旗吧。”", function()
             {
                 S.set("BannerEvent", 1);
                 S.set("BannerTrials", 3);
                 S.set("BannerSuccess", 0);
-                S.set(site.Key + "Inspected", 1);
+                if (bannerKey != "")
+                    S.set(bannerKey + "Inspected", 1);
                 return "你将残旗系在卫士的矛杆上，它眼中的魂火骤然明亮了几分。\n\n（接下来 3 场胜仗中，让荒坟守卫至少 2 场与导师一同出战并存活，完成后在营地授旗，解锁专属称号与【护驾遗志】）";
             });
             this.option(_screen, "“死人不需要旧日荣耀，把旗留在墓里。”", function()
             {
-                if (!S.addMaterials("jade", 1))
-                    return "仓库没有空位，魂玉仍留在原处。";
+                S.pendingItem("misc/pale_jade_item");
                 S.set("BannerEvent", 1);
-                S.set(site.Key + "Inspected", 1);
+                if (bannerKey != "")
+                    S.set(bannerKey + "Inspected", 1);
                 return "你令卫士退下，将残旗盖回石棺，却在旗杆折断的底座里摸出了一块触手冰凉的碧石。\n\n（获得 1 枚古代魂玉）";
             });
             break;

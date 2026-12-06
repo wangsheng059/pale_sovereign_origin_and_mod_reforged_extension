@@ -97,7 +97,8 @@ S.SoulboundStatNames <- ["生命", "近战技能", "近战防御", "远程防御
 S.SoulboundStatMult <- 0.8;
 
 // Roll fluctuated Soulbound stats around 80% of fallen enemy base stats, enforcing >= 100 Stamina (100-125 for standard).
-S.rollSoulboundStats <- function( _props )
+// Non-blood Soulbound classes receive a flat post-roll bonus (+10 HP, +8 MeleeSkill, +5 MeleeDefense).
+S.rollSoulboundStats <- function( _props, _class = "" )
 {
     local sp = this.TierStatSpread;
     local m = this.SoulboundStatMult;
@@ -105,10 +106,19 @@ S.rollSoulboundStats <- function( _props )
     local sta = baseSta <= this.TierStaminaRange[0]
         ? this.rollTierStamina()
         : this.rollStat(baseSta, 14, this.TierStaminaRange[0]);
+    local hp = this.rollStat(::Math.max(10, ::Math.floor(_props.Hitpoints * m)), sp.Hitpoints, 10);
+    local ms = this.rollStat(::Math.max(1, ::Math.floor(_props.MeleeSkill * m)), sp.MeleeSkill, 1);
+    local md = this.rollStat(::Math.max(0, ::Math.floor(_props.MeleeDefense * m)), sp.MeleeDefense, 0);
+    if (_class != "blood")
+    {
+        hp += 10;
+        ms += 8;
+        md += 5;
+    }
     return [
-        this.rollStat(::Math.max(10, ::Math.floor(_props.Hitpoints * m)), sp.Hitpoints, 10),
-        this.rollStat(::Math.max(1, ::Math.floor(_props.MeleeSkill * m)), sp.MeleeSkill, 1),
-        this.rollStat(::Math.max(0, ::Math.floor(_props.MeleeDefense * m)), sp.MeleeDefense, 0),
+        hp,
+        ms,
+        md,
         this.rollStat(::Math.max(0, ::Math.floor(_props.RangedDefense * m)), sp.RangedDefense, 0),
         this.rollStat(::Math.max(1, ::Math.floor(_props.Initiative * m)), sp.Initiative, 1),
         sta,
@@ -285,7 +295,7 @@ S.captureSoulbound <- function()
         if (entity == null || ::MSU.isNull(entity) || !entity.isAlive() || entity.isDying())
             continue;
         local props = entity.getBaseProperties();
-        local stats = this.rollSoulboundStats(props);
+        local stats = this.rollSoulboundStats(props, entry.Class);
         local items = [];
         foreach (slot in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand, ::Const.ItemSlot.Head, ::Const.ItemSlot.Body])
         {

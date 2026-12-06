@@ -113,6 +113,7 @@ S.reserveWorkshopPanel <- function( _event, _screen )
                 return null;
             local units = S.injuredUndead();
             S.mendUndead(units, S.MendAll.Pct);
+            S.followerAwardXP("embalmer", 2);
             return "防腐师连夜把盐浆与筋线分给每一具受损的躯壳。\n\n（" + units.len() + " 名常驻亡灵各恢复 35% 最大生命，防腐尸骸剩余 " + S.get("Reserve") + " 点）";
         });
     local pet = this.mainPet();
@@ -133,6 +134,8 @@ S.reserveWorkshopPanel <- function( _event, _screen )
             if (!::World.Assets.getStash().hasEmptySlot() || !S.changeReserve(-S.PasteCost))
                 return null;
             ::World.Assets.getStash().add(::new(S.ItemDir + "misc/pale_marrow_paste_item"));
+            S.followerAwardXP("embalmer", 2);
+            S.followerAwardXP("blood_steward", 2);
             return "铁锅里的骨髓熬成了黑亮的膏子，盛进一只小陶罐，封上蜡。\n\n（获得 1 罐急救骨髓膏，放进背包即可在战斗中使用。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
         });
     if (this.worldHours() >= this.get("SalvageAfter") && reserve >= this.SalvageCost)
@@ -145,6 +148,7 @@ S.reserveWorkshopPanel <- function( _event, _screen )
                 if (!S.changeReserve(-S.SalvageCost))
                     return null;
                 salvage.Apply(salvage.Amount);
+                S.followerAwardXP("embalmer", 2);
                 S.set("SalvageAfter", S.worldHours() + S.SalvageCooldownHours);
                 ::World.State.updateTopbarAssets();
                 return "骨片磨成补甲的碎铁和骨镞，骨髓熬成药膏，连最后一点渣都派上了用场。\n\n（消耗 " + S.SalvageCost + " 点防腐尸骸，获得 " + salvage.Amount + " " + salvage.Name + "。3 天后可再次拆骨充备）";

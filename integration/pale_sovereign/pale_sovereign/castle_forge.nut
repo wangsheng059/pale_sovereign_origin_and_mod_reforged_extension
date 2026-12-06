@@ -118,6 +118,7 @@ S.forgeConsume <- function( _job, _extra )
         return false;
     if (job.Reserve > 0 && !this.changeReserve(-job.Reserve))
         return false;
+    this.followerAwardXP("embalmer", 2);
     return true;
 };
 

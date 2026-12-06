@@ -19,9 +19,9 @@ S.tierLedgerPanel <- function( _event, _screen )
     }
     local units = this.tierLedgerTargets();
     local page = ::Math.min(_event.m.TierPage, ::Math.max(0, (units.len() - 1) / 4));
-    _screen.Text = "空地上以骨灰与粗盐画好重铸法阵。历经血战、达到 7 级的常驻骷髅与行尸可以踏入其中，拆去旧骨、重塑更凶悍的亡者形骸。\n\n"
-        + "每次升阶需古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗，每次升阶均从 1 级重新开始。"
-        + "\n\n古代魂玉　" + this.countItems("misc.pale_jade") + "　防腐尸骸　" + this.get("Reserve");
+    _screen.Text = "空地上以骨灰与粗盐画好重铸法阵。历经血战、达到 7 级的常驻骷髅、行尸与无根幽魂可以踏入其中，重塑更凶悍的亡者形骸。\n\n"
+        + "骷髅 / 行尸升阶需古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗；无根幽魂升阶需古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。"
+        + "\n\n古代魂玉　" + this.countItems("misc.pale_jade") + "　防腐尸骸　" + this.get("Reserve") + "　幽灵之泪　" + this.countItems("misc.rf_geist_tear");
     if (units.len() == 0)
         _screen.Text += "\n\n目前没有达到 7 级、且尚未升至高阶的常驻亡灵。";
     for (local i = page * 4; i < ::Math.min(units.len(), (page + 1) * 4); ++i)
@@ -58,10 +58,13 @@ S.tierBranchPanel <- function( _event, _screen )
     {
         local chosen = _event.m.TierBranch;
         local branch = this.TierBranches[chosen];
+        local costLine = background.m.PaleGhost
+            ? "\n\n消耗古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。"
+            : "\n\n消耗古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗。";
         _screen.Text += "\n\n" + this.tierBranchSummary(chosen)
             + "\n\n升阶将重置基础属性、普通已学特技和动态特技树，退回新等级对应的属性升级次数和特技点。保留天赋星、特质（含宝石眼窝）、已学会的常驻亡灵专属特技组技能、装备和中阶专长；旧阶段的镀金骨甲清空，升阶后可再次进行。"
             + (background.m.PaleRanged ? "\n\n远程升阶从 1 级开始。已有合用武器会继续使用；若需换装，配发分支武器和适用的弹药，换下的装备送入仓库。" : "")
-            + "\n\n消耗古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗。";
+            + costLine;
         if (this.tierCanPromote(target, chosen))
             this.option(_screen, "确认升阶为" + branch.Name, @() S.tierPromote(target, chosen));
         else
@@ -94,13 +97,14 @@ S.tierBranchSummary <- function( _key )
     local sta = this.TierStaminaRange;
     local ms = this.statRange(stats[1], sp.MeleeSkill, 1);
     local md = this.statRange(stats[2], sp.MeleeDefense, 0);
-    local rd = this.statRange(stats[3], sp.RangedDefense, 0);
+    local isGhost = ("Ghost" in branch) && branch.Ghost;
+    local rdText = isGhost ? "999" : fmt(this.statRange(stats[3], sp.RangedDefense, 0));
     local ini = this.statRange(stats[4], sp.Initiative, 1);
-    local brv = this.statRange(100, sp.Bravery, 1);
+    local brv = this.statRange("Bravery" in branch ? branch.Bravery : 100, sp.Bravery, 1);
     local text = "【" + branch.Name + "】" + branch.Description
         + "\n生命 " + fmt(hp) + "　疲劳 " + fmt(sta) + "　近战 " + fmt(ms)
         + ("RangedSkill" in branch ? "　远程 " + fmt(this.statRange(branch.RangedSkill, sp.RangedSkill, 1)) : "")
-        + "　近防 " + fmt(md) + "　远防 " + fmt(rd) + "　主动值 " + fmt(ini)
+        + "　近防 " + fmt(md) + "　远防 " + rdText + "　主动值 " + fmt(ini)
         + "　决心 " + fmt(brv) + "　行动点 " + stats[5];
     foreach (key in branch.Skills)
     {

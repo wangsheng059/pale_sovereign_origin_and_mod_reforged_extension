@@ -1,5 +1,5 @@
 this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_background", {
-    m = { PaleSkeleton = false, PaleRanged = false, PaleTier = 1, PaleBranch = "" },
+    m = { PaleSkeleton = false, PaleRanged = false, PaleGhost = false, PaleTier = 1, PaleBranch = "" },
     function create()
     {
         this.character_background.create();
@@ -39,10 +39,17 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
     function getTooltip()
     {
         local ret = this.character_background.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻亡灵。零薪水、零粮耗，免疫常规士气变化；战中会受临时伤，生命受伤时需要用防腐尸骸修复。" });
+        if (this.m.PaleGhost)
+        {
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻灵体亡灵。零薪水、零粮耗，免疫常规士气变化与临时创伤；无法装备身甲、头盔、盾牌与副手道具（允许双手武器与单手双握）；生命受损时需用防腐尸骸修补。" });
+        }
+        else
+        {
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻亡灵。零薪水、零粮耗，免疫常规士气变化；战中会受临时伤，生命受伤时需要用防腐尸骸修复。" });
+        }
         if (this.m.PaleRanged)
             ret.push({ id = 12, type = "text", icon = "skills/pale_night_archer.png",
-                text = "夜间视野 −1、远程技能 −15%，为通常惩罚的一半。装备守夜人的骨灯时免除此惩罚。" });
+                text = "夜间视野 −1、远程技能 −15%，为通常惩罚的一半。装备守夜人的骨灯或拥有 3 阶尸妖王侍卫长时免除此惩罚。" });
         return ret;
     }
 
@@ -51,7 +58,7 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         local tree = this.character_background.createPerkTreeBlueprint();
         if (tree.m.DynamicMap == null)
             tree.m.DynamicMap = {};
-        local group = this.m.PaleSkeleton ? "pg.pale_undead_skeleton" : "pg.pale_undead_zombie";
+        local group = this.m.PaleGhost ? "pg.pale_undead_ghost" : (this.m.PaleSkeleton ? "pg.pale_undead_skeleton" : "pg.pale_undead_zombie");
         tree.m.DynamicMap["pgc.rf_exclusive_1"] <- [group];
         return tree;
     }
@@ -68,7 +75,14 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
     function onAdded()
     {
         this.character_background.onAdded();
-        if (this.m.PaleSkeleton && !this.getContainer().hasSkill("racial.skeleton"))
+        if (this.m.PaleGhost)
+        {
+            if (!this.getContainer().hasSkill("racial.pale_ghost"))
+                this.getContainer().add(::new("scripts/skills/racial/pale_ghost_racial"));
+            if (!this.getContainer().hasSkill("effects.pale_ghost_ward"))
+                this.getContainer().add(::new("scripts/skills/effects/pale_ghost_ward_effect"));
+        }
+        else if (this.m.PaleSkeleton && !this.getContainer().hasSkill("racial.skeleton"))
             this.getContainer().add(::new("scripts/skills/racial/skeleton_racial"));
         if ("ensureUndeadInjurySupport" in ::PaleSovereign)
             ::PaleSovereign.ensureUndeadInjurySupport(this.getContainer().getActor());
@@ -90,7 +104,8 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         _properties.IsAffectedByLosingHitpoints = false;
         _properties.IsAffectedByNight = false;
         local battle = ::PaleSovereign.Battle;
-        if (this.m.PaleRanged && battle != null && battle.Night && !this.getContainer().hasSkill("effects.pale_lantern"))
+        if (this.m.PaleRanged && battle != null && battle.Night && !this.getContainer().hasSkill("effects.pale_lantern")
+            && ::PaleSovereign.followerRank("wight_captain") < 3)
         {
             _properties.Vision -= 1;
             _properties.RangedSkillMult *= 0.85;
@@ -107,6 +122,12 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
 
     function onAfterUpdate( _properties )
     {
+        if (this.m.PaleGhost)
+        {
+            _properties.IsAffectedByInjuries = false;
+            _properties.IsAffectedByFreshInjuries = false;
+            return;
+        }
         _properties.IsAffectedByInjuries = true;
         _properties.IsAffectedByFreshInjuries = true;
     }

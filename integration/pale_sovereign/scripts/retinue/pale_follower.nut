@@ -1,3 +1,4 @@
+// Pale Sovereign exclusive retinue follower base class aligned with Pandora Followers pricing, prerequisites, and 6-level / 3-rank XP progression.
 this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
     m = { PaleKey = "", IsUnlocked = true },
 
@@ -9,13 +10,20 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
         local data = ::PaleSovereign.FollowerData[_key];
         this.m.Name = data.Name;
         this.m.Archetype = ::PandorasHobby.Follower.Archetype[data.Archetype];
-        this.m.BaseCost = 1500;
+        this.m.BaseCost = data.BaseCost;
         this.m.Cost = this.m.BaseCost;
+        this.m.Age = ::PandorasHobby.Follower.Age.Young;
+        this.m.Level = 1;
+        this.m.LevelsSpent = 1;
+        this.m.XP = 0;
         this.m.Skills = 4194304;
-        this.m.Requirements = [{ Text = "亡灵主宰专属随从", IsSatisfied = true }];
+        this.m.Requirements = [{ Text = "亡灵主宰专属随从", IsSatisfied = false }];
     }
 
-    function onEvaluate() {}
+    function onEvaluate()
+    {
+        ::PaleSovereign.followerEvaluate(this);
+    }
 
     function isVisible()
     {
@@ -24,7 +32,7 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
 
     function getName()
     {
-        return this.m.Name + "（" + this.m.Level + " 级）";
+        return this.m.Name + "（" + this.m.Level + " 级 · R" + this.getPaleRank() + "）";
     }
 
     function getImage()
@@ -39,17 +47,67 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
 
     function getXPHintText()
     {
-        return "每次战斗胜利获得 3 点经验。升到 2、3 级自动学会下一项技能。";
+        return ::PaleSovereign.FollowerData[this.m.PaleKey].XPHint;
     }
 
     function isMaxLevel()
     {
-        return this.m.Level >= 3;
+        return this.m.Level >= 6;
     }
 
     function getPaleRank()
     {
-        return (this.m.Skills & 16777216) != 0 ? 3 : (this.m.Skills & 8388608) != 0 ? 2 : 1;
+        if (this.m.Level >= 6 || (this.m.Skills & 16777216) != 0)
+            return 3;
+        if (this.m.Level >= 3 || (this.m.Skills & 8388608) != 0)
+            return 2;
+        return 1;
+    }
+
+    function syncRankFlags()
+    {
+        local rank = this.getPaleRank();
+        local mask = 4194304;
+        if (rank >= 2)
+            mask = mask | 8388608;
+        if (rank >= 3)
+            mask = mask | 16777216;
+        this.m.Skills = mask;
+        this.m.Age = rank >= 3 ? ::PandorasHobby.Follower.Age.Old : (rank >= 2 ? ::PandorasHobby.Follower.Age.Adult : ::PandorasHobby.Follower.Age.Young);
+        this.m.LevelsSpent = this.m.Level;
+        this.setFlag("LVL", this.m.Level);
+        this.setFlag("LVLSpent", this.m.LevelsSpent);
+        this.setFlag("Age", this.m.Age);
+        this.setFlag("Skills", this.m.Skills);
+        this.setFlag("XP", this.m.XP);
+    }
+
+    function updateBasicInfo( _flags )
+    {
+        this.ph_follower.updateBasicInfo(_flags);
+        // Smooth one-time migration from legacy 3-level pale_follower (Rank 1/2/3 -> Level 1/3/6).
+        local migKey = this.getKeyName("MigratedV18");
+        if (_flags.getAsInt(migKey) == 0)
+        {
+            if ((this.m.Skills & 16777216) != 0 && this.m.Level < 6)
+            {
+                this.m.Level = 6;
+                this.m.XP = 0;
+            }
+            else if ((this.m.Skills & 8388608) != 0 && this.m.Level < 3)
+            {
+                this.m.Level = 3;
+            }
+            this.m.Age = this.m.Level >= 6 ? ::PandorasHobby.Follower.Age.Old
+                : (this.m.Level >= 3 ? ::PandorasHobby.Follower.Age.Adult : ::PandorasHobby.Follower.Age.Young);
+            this.m.LevelsSpent = this.m.Level;
+            _flags.set(this.getKeyName("LVL"), this.m.Level);
+            _flags.set(this.getKeyName("LVLSpent"), this.m.LevelsSpent);
+            _flags.set(this.getKeyName("Age"), this.m.Age);
+            _flags.set(this.getKeyName("XP"), this.m.XP);
+            _flags.set(migKey, 1);
+        }
+        this.updateEffects();
     }
 
     function onUpdate()
@@ -62,33 +120,49 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
         return ::PaleSovereign.followerMovementMult(this.m.PaleKey);
     }
 
-    function earnVictoryXP()
+    function addPaleXP( _amount )
     {
-        if (this.isMaxLevel())
+        if (_amount <= 0 || this.isMaxLevel())
             return;
-        this.m.XP += 3;
-        local needed = this.getXPForNextLevel();
-        if (this.m.XP >= needed)
+        local oldRank = this.getPaleRank();
+        this.m.XP += _amount;
+        while (!this.isMaxLevel())
         {
+            local needed = this.getXPForNextLevel();
+            if (this.m.XP < needed)
+                break;
             this.m.XP -= needed;
             ++this.m.Level;
-            this.m.LevelsSpent = this.m.Level;
-            this.m.Skills = this.m.Skills | (4194304 << (this.m.Level - 1));
-            this.setFlag("LVL", this.m.Level);
-            this.setFlag("LVLSpent", this.m.LevelsSpent);
-            this.setFlag("Skills", this.m.Skills);
-            ::World.Assets.resetToDefaults();
         }
-        this.setFlag("XP", this.m.XP);
+        if (this.isMaxLevel())
+            this.m.XP = 0;
+        this.syncRankFlags();
+        if (this.getPaleRank() != oldRank)
+            ::World.Assets.resetToDefaults();
         this.updateEffects();
+    }
+
+    function earnDailyXP()
+    {
+        if (!::PaleSovereign.isActive() || this.isMaxLevel())
+            return;
+        local gain = ::PaleSovereign.followerDailyXP(this.m.PaleKey);
+        if (gain > 0)
+            this.addPaleXP(gain);
+    }
+
+    function earnVictoryXP()
+    {
+        // Replaced by thematic XP triggers in PaleSovereign.followerVictory().
     }
 
     function updateEffects()
     {
         local unlocked = this.getPaleRank();
+        local reqLevel = [1, 3, 6];
         this.m.Effects = [];
         foreach (index, effect in ::PaleSovereign.FollowerData[this.m.PaleKey].Effects)
-            this.m.Effects.push((index + 1 <= unlocked ? "" : "（" + (index + 1) + " 级解锁）") + effect);
+            this.m.Effects.push((index + 1 <= unlocked ? "" : "（" + reqLevel[index] + " 级解锁）") + effect);
         this.m.TooltipEffects = clone this.m.Effects;
     }
 });

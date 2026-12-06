@@ -1640,7 +1640,13 @@
     "patches/north_expansion/cn_bastard_volunteer_event.json",
     "patches/north_expansion/cn_direwolf_ghost_friend.json",
     "patches/north_expansion/cn_longclaw_weapon.json",
-    "patches/north_expansion/cn_barbarian_names_titles.json"
+    "patches/north_expansion/cn_barbarian_names_titles.json",
+    "patches/bbfusion/weapon_reach_rules.json",
+    "patches/bbfusion/weapon_reach_roll.json",
+    "patches/bbfusion/weapon_reach_tooltip_label.json",
+    "patches/bbfusion/weapon_reach_apply.json",
+    "patches/bbfusion/weapon_reach_tooltip_sync.json",
+    "patches/bbfusion/weapon_reach_update_sync.json"
   ],
   "omissions": [
     {

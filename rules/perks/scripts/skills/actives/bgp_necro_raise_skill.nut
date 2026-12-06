@@ -49,7 +49,7 @@ this.bgp_necro_raise_skill <- ::inherit("scripts/skills/skill", {
 			ret.push({ id = 12, type = "text", icon = "ui/icons/warning.png", text = "野兽、亡灵、兽人、地精的尸体只有亡灵法师能复活" });
 		ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "复活的单位是友军，但由 AI 控制，不能直接操控；同时存在的数量没有上限" });
 		local shotNote = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() ? "；尸弹唤起为满生命" : "";
-		ret.push({ id = 14, type = "text", icon = "ui/icons/health.png", text = "唤起普通尸体的初始生命与护甲为上限的 " + ::MSU.Text.colorNegative("25%") + "（向下取整" + shotNote + "）" });
+		ret.push({ id = 14, type = "text", icon = "ui/icons/health.png", text = "唤起普通尸体的初始生命为上限的 " + ::MSU.Text.colorNegative("45%") + "（向下取整），初始护甲保留生前剩余值" + shotNote });
 		return ret;
 	}
 

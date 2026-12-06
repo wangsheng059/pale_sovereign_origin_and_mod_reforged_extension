@@ -7,7 +7,10 @@ S.UndeadKinds <- {
     archer = { Name = "骷髅弓手", Background = "pale_skeleton_archer_background", Skeleton = true,
         Gear = ["weapons/short_bow", "ammo/quiver_of_arrows"] },
     zombie = { Name = "行尸", Background = "pale_zombie_background", Skeleton = false,
-        Gear = ["weapons/wooden_stick", "armor/tattered_sackcloth"] }
+        Gear = ["weapons/wooden_stick", "armor/tattered_sackcloth"] },
+    // Ghost is deliberately NOT in UndeadKindOrder so recruitment/cities/barracks/bound_undead/captives never spawn it.
+    ghost = { Name = "无根幽魂", Background = "pale_ghost_background", Skeleton = false, Ghost = true,
+        Gear = ["weapons/ancient/ancient_sword"] }
 };
 S.UndeadKindOrder <- ["skeleton", "archer", "zombie"];
 
@@ -32,7 +35,14 @@ S.UndeadTraitPool <- {
         "pale_undead_dense_bone_trait", "pale_undead_hollow_skull_trait", "pale_undead_old_drill_trait",
         "pale_undead_legion_discipline_trait", "pale_undead_brittle_trait",
         "pale_undead_refined_joints_trait", "pale_undead_tall_frame_trait", "pale_undead_frail_bone_trait",
-        "pale_undead_loose_skull_trait", "pale_undead_cracked_ribs_trait", "pale_undead_rusted_pins_trait"]
+        "pale_undead_loose_skull_trait", "pale_undead_cracked_ribs_trait", "pale_undead_rusted_pins_trait"],
+    Ghost = ["quick_trait", "bright_trait", "lucky_trait", "dexterous_trait", "clumsy_trait",
+        "pale_undead_sleepless_trait", "pale_undead_grudge_trait", "pale_undead_soulfire_trait",
+        "pale_undead_dim_soulfire_trait", "pale_undead_forgotten_drill_trait",
+        "pale_ghost_ethereal_trait", "pale_ghost_wailing_trait", "pale_ghost_cold_edge_trait",
+        "pale_ghost_nightmist_trait", "pale_ghost_condensed_trait", "pale_ghost_silent_glide_trait",
+        "pale_ghost_frayed_trait", "pale_ghost_faint_echo_trait", "pale_ghost_sun_shy_trait",
+        "pale_ghost_stagnant_trait"]
 };
 
 // 1.6.18 负面特质：队伍里等级最高的亡灵法师学会死灵精通后，新唤起的常驻亡灵不再抽到这些
@@ -40,7 +50,8 @@ S.UndeadNegativeTraits <- ["trait.clumsy", "trait.dumb", "trait.fat", "trait.clu
     "trait.pale_putrid", "trait.pale_brittle", "trait.pale_frail_bone",
     "trait.pale_stiff_corpse", "trait.pale_broken_fingers", "trait.pale_maggot_ridden",
     "trait.pale_loose_skull", "trait.pale_cracked_ribs", "trait.pale_rusted_pins",
-    "trait.pale_dim_soulfire", "trait.pale_forgotten_drill"];
+    "trait.pale_dim_soulfire", "trait.pale_forgotten_drill",
+    "trait.pale_ghost_frayed", "trait.pale_ghost_faint_echo", "trait.pale_ghost_sun_shy", "trait.pale_ghost_stagnant"];
 
 // Origin-specific trait icons are derived from the stable trait keys.
 S.UndeadTraits <- {
@@ -143,7 +154,37 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/initiative.png", "主动值 +10"], ["ui/icons/ranged_defense.png", "远程防御 +5"], ["ui/icons/vision.png", "视野 +3"], ["ui/icons/special.png", "古堡魂炉镶嵌，升阶保留，每名单位限镶嵌一次"]] },
     forgotten_drill = { Name = "遗忘武艺", Excluded = ["trait.bright", "trait.pale_old_drill"],
         Description = "生前学过的招式早已随魂魄散尽，它挥舞兵器的样子和村夫抡锄头没什么两样。",
-        Effects = [["ui/icons/melee_skill.png", "近战技能 " + ::MSU.Text.colorNegative("-5")], ["ui/icons/ranged_skill.png", "远程技能 " + ::MSU.Text.colorNegative("-5")]] }
+        Effects = [["ui/icons/melee_skill.png", "近战技能 " + ::MSU.Text.colorNegative("-5")], ["ui/icons/ranged_skill.png", "远程技能 " + ::MSU.Text.colorNegative("-5")]] },
+    ghost_ethereal = { Name = "虚相飘忽", Excluded = ["trait.pale_ghost_frayed", "trait.pale_ghost_stagnant"],
+        Description = "它的轮廓总在半步之外微微晃动，刀锋劈过去往往只切中一团冷雾。",
+        Effects = [["ui/icons/melee_defense.png", "近战防御 +5"], ["ui/icons/initiative.png", "主动值 +10"]] },
+    ghost_wailing = { Name = "怨嚎刺骨", Excluded = ["trait.pale_ghost_faint_echo"],
+        Description = "风从它空洞的口鼻间穿行时，总带着一股令活人牙关打颤的尖厉回声。",
+        Effects = [["ui/icons/bravery.png", "决心 +15"], ["ui/icons/special.png", "施加士气检定与相邻威胁时额外 −5 决心惩罚"]] },
+    ghost_cold_edge = { Name = "噬魂冷锋", Excluded = [],
+        Description = "它握过的刃口很快便会覆上一层白霜，顺着甲缝钻进活人的血肉。",
+        Effects = [["ui/icons/direct_damage.png", "近战穿甲伤害比例 +10 个百分点"], ["ui/icons/regular_damage.png", "近战伤害 +5%"]] },
+    ghost_nightmist = { Name = "夜雾化身", Excluded = ["trait.pale_ghost_sun_shy"],
+        Description = "一旦暮色吞没原野，它与夜雾便再难分清彼此，出手既快又狠。",
+        Effects = [["ui/icons/melee_skill.png", "夜战时近战技能 +8、近战防御 +8、伤害 +10%"]] },
+    ghost_condensed = { Name = "凝灵不散", Excluded = ["trait.pale_ghost_frayed"],
+        Description = "这缕游魂的执念格外厚重，寻常兵刃很难将它的魂火彻底打散。",
+        Effects = [["ui/icons/health.png", "生命上限 +10"], ["ui/icons/armor_body.png", "受到的所有伤害 −10%"]] },
+    ghost_silent_glide = { Name = "无声掠影", Excluded = ["trait.pale_ghost_stagnant"],
+        Description = "它贴着草尖滑过，不留脚印，也从不为奔袭感到疲惫。",
+        Effects = [["ui/icons/fatigue.png", "每回合疲劳恢复 +3，移动疲劳消耗 −50%"]] },
+    ghost_frayed = { Name = "魂丝涣散", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_condensed"],
+        Description = "它边缘的幽雾一直在细细剥落，稍受震荡便摇晃欲散。",
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-8")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-4")]] },
+    ghost_faint_echo = { Name = "怨意稀薄", Excluded = ["trait.pale_ghost_wailing"],
+        Description = "它几乎快忘了自己为何停留人间，挥刃与哀嚎都少了半分狠劲。",
+        Effects = [["ui/icons/bravery.png", "决心 " + ::MSU.Text.colorNegative("-20")], ["ui/icons/regular_damage.png", "近战伤害 " + ::MSU.Text.colorNegative("-10%")]] },
+    ghost_sun_shy = { Name = "畏光残灵", Excluded = ["trait.pale_ghost_nightmist"],
+        Description = "烈日照在它身上时，灵雾会发出细微的嘶响，形体也变得迟缓。",
+        Effects = [["ui/icons/melee_defense.png", "白昼战斗时近战防御 " + ::MSU.Text.colorNegative("-5") + "、主动值 " + ::MSU.Text.colorNegative("-15")]] },
+    ghost_stagnant = { Name = "凝滞灵核", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_silent_glide"],
+        Description = "一团沉甸甸的死气堵在它的灵核里，让它飘浮起来格外吃力。",
+        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-15")], ["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("-10")]] }
 };
 
 // 队伍里等级最高的亡灵法师（导师或死灵法师背景，可并列）中有人学会死灵精通
@@ -198,7 +239,7 @@ S.purgeNegativeUndeadTraits <- function( _bro )
         if (!trait.isHidden())
             ++left;
     if (left == 0)
-        this.addUndeadTraits(_bro, kind.Skeleton, 1);
+        this.addUndeadTraits(_bro, this.isGhost(_bro) ? "ghost" : kind.Skeleton, 1);
     // 头衔来自被去掉的负面特质时重新挑一个
     local titleTrait = flags.has("PaleTitleTrait") ? flags.get("PaleTitleTrait") : null;
     if (titleTrait != null && !skills.hasSkill(titleTrait))
@@ -230,8 +271,16 @@ S.traitExcludes <- function( _trait, _otherID )
 
 S.addUndeadTraits <- function( _bro, _skeleton, _count = null, _purify = true )
 {
-    local pool = clone this.UndeadTraitPool.Both;
-    pool.extend(_skeleton ? this.UndeadTraitPool.Skeleton : this.UndeadTraitPool.Zombie);
+    local pool = null;
+    if (_skeleton == "ghost")
+    {
+        pool = clone this.UndeadTraitPool.Ghost;
+    }
+    else
+    {
+        pool = clone this.UndeadTraitPool.Both;
+        pool.extend(_skeleton ? this.UndeadTraitPool.Skeleton : this.UndeadTraitPool.Zombie);
+    }
     local count = _count != null ? _count : ::Math.rand(1, 100) <= 40 ? 2 : 1;
     local purified = false;
     try { purified = _purify && this.undeadTraitsPurified(); } catch (e) { purified = false; }
@@ -257,11 +306,21 @@ S.addUndeadTraits <- function( _bro, _skeleton, _count = null, _purify = true )
 
 // 1.6.22 头衔与特质挂钩：有表里的特质时 70% 从这些头衔里挑（行尸 / 骷髅 / 骷髅弓手各一列）
 S.UndeadTraitTitles <- {
-    ["trait.pale_sleepless"] = { zombie = "不眠尸卫", skeleton = "长夜骨哨", archer = "不眠弓骸" },
-    ["trait.pale_grudge"] = { zombie = "怨念死士", skeleton = "含恨枯骨", archer = "怨火射手" },
-    ["trait.pale_soulfire"] = { zombie = "炽魂行尸", skeleton = "炽魂骨卒", archer = "炽魂射手" },
-    ["trait.pale_dim_soulfire"] = { zombie = "残烛行尸", skeleton = "残烛骸骨", archer = "残烛弓骸" },
-    ["trait.pale_forgotten_drill"] = { zombie = "失忆尸卒", skeleton = "忘武骨兵", archer = "忘弦弓骨" },
+    ["trait.pale_sleepless"] = { zombie = "不眠尸卫", skeleton = "长夜骨哨", archer = "不眠弓骸", ghost = "不眠幽魂" },
+    ["trait.pale_grudge"] = { zombie = "怨念死士", skeleton = "含恨枯骨", archer = "怨火射手", ghost = "含怨孤灵" },
+    ["trait.pale_soulfire"] = { zombie = "炽魂行尸", skeleton = "炽魂骨卒", archer = "炽魂射手", ghost = "炽魂幽影" },
+    ["trait.pale_dim_soulfire"] = { zombie = "残烛行尸", skeleton = "残烛骸骨", archer = "残烛弓骸", ghost = "残烛孤魂" },
+    ["trait.pale_forgotten_drill"] = { zombie = "失忆尸卒", skeleton = "忘武骨兵", archer = "忘弦弓骨", ghost = "忘武幽灵" },
+    ["trait.pale_ghost_ethereal"] = { ghost = "飘忽幽影" },
+    ["trait.pale_ghost_wailing"] = { ghost = "泣嚎怨魂" },
+    ["trait.pale_ghost_cold_edge"] = { ghost = "寒锋幽灵" },
+    ["trait.pale_ghost_nightmist"] = { ghost = "夜雾游魂" },
+    ["trait.pale_ghost_condensed"] = { ghost = "凝魂幽影" },
+    ["trait.pale_ghost_silent_glide"] = { ghost = "静影游魂" },
+    ["trait.pale_ghost_frayed"] = { ghost = "散缕残魂" },
+    ["trait.pale_ghost_faint_echo"] = { ghost = "淡影残灵" },
+    ["trait.pale_ghost_sun_shy"] = { ghost = "畏日幽魂" },
+    ["trait.pale_ghost_stagnant"] = { ghost = "滞灵孤魂" },
     ["trait.pale_salted"] = { zombie = "盐腌重尸" },
     ["trait.pale_gnawing"] = { zombie = "噬咬行尸" },
     ["trait.pale_deathgrip"] = { zombie = "铁握尸卒" },
@@ -285,15 +344,15 @@ S.UndeadTraitTitles <- {
     ["trait.pale_rusted_pins"] = { skeleton = "锈钉枯骨", archer = "锈钉弓骸" },
     ["trait.iron_jaw"] = { zombie = "铁颌尸卒", skeleton = "铁颌骨兵", archer = "铁颌弓骸" },
     ["trait.eagle_eyes"] = { zombie = "鹰眼行尸", skeleton = "鹰眼骨哨", archer = "鹰眼神射" },
-    ["trait.clumsy"] = { zombie = "笨手尸奴", skeleton = "笨拙骨卒", archer = "拙手弓骸" },
-    ["trait.dexterous"] = { zombie = "巧手行尸", skeleton = "灵指骨卒", archer = "灵指射手" },
+    ["trait.clumsy"] = { zombie = "笨手尸奴", skeleton = "笨拙骨卒", archer = "拙手弓骸", ghost = "迟钝残灵" },
+    ["trait.dexterous"] = { zombie = "巧手行尸", skeleton = "灵指骨卒", archer = "灵指射手", ghost = "灵手幽魂" },
     ["trait.sure_footing"] = { zombie = "稳步尸卫", skeleton = "稳足骨卒", archer = "稳足弓骸" },
-    ["trait.quick"] = { zombie = "疾步行尸", skeleton = "疾骨骨卒", archer = "疾弦射手" },
+    ["trait.quick"] = { zombie = "疾步行尸", skeleton = "疾骨骨卒", archer = "疾弦射手", ghost = "疾掠幽魂" },
     ["trait.strong"] = { zombie = "蛮力尸卒", skeleton = "重骨骨兵", archer = "强弓骸骨" },
-    ["trait.lucky"] = { zombie = "命硬行尸", skeleton = "不散骸骨", archer = "福星弓骨" },
+    ["trait.lucky"] = { zombie = "命硬行尸", skeleton = "不散骸骨", archer = "福星弓骨", ghost = "不散灵影" },
     ["trait.bloodthirsty"] = { zombie = "嗜血行尸", skeleton = "嗜血骸骨", archer = "嗜血射手" },
     ["trait.brute"] = { zombie = "蛮横尸卒", skeleton = "粗野骨兵", archer = "粗野弓骸" },
-    ["trait.bright"] = { zombie = "机敏行尸", skeleton = "慧眼骨卒", archer = "慧眼射手" },
+    ["trait.bright"] = { zombie = "机敏行尸", skeleton = "慧眼骨卒", archer = "慧眼射手", ghost = "慧眼游灵" },
     ["trait.dumb"] = { zombie = "呆滞行尸", skeleton = "痴骨骨卒", archer = "痴骨弓骸" },
     ["trait.huge"] = { zombie = "巨躯行尸" },
     ["trait.tough"] = { zombie = "铁皮尸卫" },
@@ -307,6 +366,8 @@ S.UndeadTraitTitles <- {
 
 S.undeadTitleFamily <- function( _bro )
 {
+    if (this.isGhost(_bro))
+        return "ghost";
     local kind = this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"));
     return kind == "archer" ? "archer" : kind == "zombie" ? "zombie" : "skeleton";
 };
@@ -329,16 +390,16 @@ S.assignUndeadTitle <- function( _bro )
         flags.set("PaleTitleTrait", pick[0]);
         return;
     }
-    local titles = family == "archer" ? this.ArcherTitles : family == "zombie" ? this.ZombieTitles : this.SkeletonTitles;
+    local titles = family == "ghost" ? this.GhostTitles : (family == "archer" ? this.ArcherTitles : family == "zombie" ? this.ZombieTitles : this.SkeletonTitles);
     _bro.setTitle(titles[::Math.rand(0, titles.len() - 1)]);
     flags.remove("PaleTitleTrait");
 };
 
 // Canonical base AP for permanent undead (excluding Soulbound, which stay 9 AP):
-// Skeleton & Ranged branches (T1-T3) = 9 AP; Zombie T1 = 7 AP, T2 = 8 AP, T3 = 9 AP.
+// Skeleton, Ranged, & Ghost branches (T1-T3) = 9 AP; Zombie T1 = 7 AP, T2 = 8 AP, T3 = 9 AP.
 S.canonicalUndeadAP <- function( _bro )
 {
-    if (_bro == null || ::MSU.isNull(_bro) || this.isSoulbound(_bro))
+    if (_bro == null || ::MSU.isNull(_bro) || this.isSoulbound(_bro) || this.isGhost(_bro))
         return 9;
     local bg = _bro.getBackground();
     local branch = "";
@@ -436,6 +497,64 @@ S.hasUndeadSlot <- function()
 {
     local limit = this.permanentUndeadLimit();
     return (limit == null || this.undead().len() < limit) && ::World.getPlayerRoster().getSize() < ::World.Assets.getBrothersMax();
+};
+
+// Create a Level 1 permanent Unrooted Ghost (only via misc.pale_bound_ghost).
+S.createGhost <- function( _purify = true )
+{
+    local kind = this.UndeadKinds.ghost;
+    local bro = this.spawnBrother(kind.Background, kind.Gear, -1, false, null);
+    local props = bro.getBaseProperties();
+    props.Hitpoints = ::Math.rand(45, 55);
+    props.Stamina = ::Math.rand(95, 105);
+    props.Bravery = ::Math.rand(125, 135);
+    props.Initiative = ::Math.rand(95, 105);
+    props.MeleeSkill = ::Math.rand(60, 70);
+    props.RangedSkill = 0;
+    props.MeleeDefense = ::Math.rand(25, 35);
+    props.RangedDefense = 999;
+    props.ActionPoints = 9;
+    props.Vision = 7;
+    bro.m.ActionPoints = 9;
+    bro.m.ActionPointCosts = ::Const.SameMovementAPCost;
+    bro.m.MaxTraversibleLevels = 3;
+    local flags = bro.getFlags();
+    flags.set("PaleAPv3", 1);
+    flags.set("PaleUndeadKind", "ghost");
+    flags.set("PalePermanentUndead", true);
+    flags.set("PaleGhost", true);
+    flags.set("undead", true);
+    try { bro.fillTalentValues(); } catch (e) { ::logError("[PaleSovereign] 无根幽魂天赋: " + e); }
+    this.addUndeadTraits(bro, "ghost", null, _purify);
+    bro.m.Attributes = [];
+    bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
+    this.assignUndeadTitle(bro);
+    bro.m.MoraleState = ::Const.MoraleState.Ignore;
+    bro.getSkills().update();
+    try
+    {
+        local tree = bro.getBackground().createPerkTreeBlueprint();
+        tree.setActor(bro);
+        bro.m.PerkTree = tree;
+        tree.build();
+    }
+    catch (e)
+    {
+        ::logError("[PaleSovereign] 无根幽魂技能树: " + e);
+    }
+    this.applyUndeadLook(bro);
+    bro.getSkills().update();
+    bro.setHitpointsPct(1.0);
+    return bro;
+};
+
+S.recruitBoundGhost <- function( _item )
+{
+    if (!this.isActive() || (::Tactical != null && ::Tactical.isActive()) || !this.hasUndeadSlot())
+        return false;
+    this.createGhost(true);
+    ::World.Assets.updateFormation(true);
+    return true;
 };
 
 // 受缚亡灵（攻破亡灵营地获得）：在仓库里右键使用即可收编

@@ -11,6 +11,9 @@ this.pale_tier_background <- ::inherit("scripts/skills/backgrounds/pale_undead_b
         this.m.PaleTier = branch.Tier;
         this.m.PaleSkeleton = branch.Skeleton;
         this.m.PaleRanged = "RangedSkill" in branch;
+        this.m.PaleGhost = ("Ghost" in branch) && branch.Ghost;
+        if (this.m.PaleGhost)
+            this.m.ExcludedTalents = [::Const.Attributes.Bravery, ::Const.Attributes.RangedSkill, ::Const.Attributes.RangedDefense];
         this.m.Icon = "ui/backgrounds/pale_" + this.m.PaleBranch + ".png";
         this.m.BackgroundDescription = branch.Description;
     }
@@ -30,7 +33,7 @@ this.pale_tier_background <- ::inherit("scripts/skills/backgrounds/pale_undead_b
         local groups = {};
         foreach (i, collection in S.TierPerkCollections)
             groups[collection] <- branch.Groups[i].map(@(group) "pg.rf_" + group);
-        local undeadGroup = this.m.PaleSkeleton ? "pg.pale_undead_skeleton" : "pg.pale_undead_zombie";
+        local undeadGroup = this.m.PaleGhost ? "pg.pale_undead_ghost" : (this.m.PaleSkeleton ? "pg.pale_undead_skeleton" : "pg.pale_undead_zombie");
         if (!("pgc.rf_exclusive_1" in groups))
             groups["pgc.rf_exclusive_1"] <- [];
         if (groups["pgc.rf_exclusive_1"].find(undeadGroup) == null)
@@ -45,7 +48,7 @@ this.pale_tier_background <- ::inherit("scripts/skills/backgrounds/pale_undead_b
         {
             local group = _groupID.slice(6);
             local branch = S.TierBranches[this.m.PaleBranch];
-            if ((!this.m.PaleRanged && S.TierCommonExclusions.find(group) != null) || branch.Excluded.find(group) != null)
+            if ((!this.m.PaleRanged && !this.m.PaleGhost && S.TierCommonExclusions.find(group) != null) || branch.Excluded.find(group) != null)
                 return 0; // MSU treats negative weights as forced choices.
             if (branch.Weighted.find(group) != null)
                 return 3;

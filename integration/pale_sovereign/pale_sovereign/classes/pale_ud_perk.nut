@@ -4,7 +4,11 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         PaleKey = "",
         PaleRetainOnPromote = true,
         IsSpent = false,
-        IsUsed = false
+        IsUsed = false,
+        PhaseBuffTurns = 0,
+        PhaseUsedRound = -1,
+        VeilStacks = 0,
+        HitSinceLastTurn = false
     },
 
     function create()
@@ -62,24 +66,106 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                     ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本回合已触发") });
                 break;
             case "unlife":
+            case "ghost_reform":
                 if (this.m.IsSpent)
                     ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本场已经用过") });
+                break;
+            case "ghastly_edge":
+                if (actor != null && !::MSU.isNull(actor))
+                {
+                    local bonus = ::Math.floor(actor.getBravery() * 0.08);
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png",
+                        text = "当前近战武器命中附加 " + ::MSU.Text.colorPositive("" + bonus) + " 点无视护甲魂伤（⌊决心 × 8%⌋）" });
+                }
+                break;
+            case "phase_shift":
+                if (this.m.PhaseBuffTurns > 0)
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png",
+                        text = ::MSU.Text.colorPositive("虚影偏折已就绪") + "：下次近战攻击命中 +10、伤害 +15%" });
+                break;
+            case "ethereal_veil":
+                if (this.m.VeilStacks > 0)
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png",
+                        text = "当前灵雾层数：" + ::MSU.Text.colorPositive("" + this.m.VeilStacks) + " / 3（近战防御 +" + (this.m.VeilStacks * 3) + "）" });
+                break;
+            case "soul_fear":
+                if (actor != null && !::MSU.isNull(actor) && ::Tactical.isActive())
+                {
+                    local c = this.countShakenNearby(actor);
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
+                        text = "3 格内动摇以下敌人 " + c + " 名：伤害 +" + (c * 8) + "%、近战防御 +" + (c * 2) });
+                }
+                break;
+            case "soul_rend":
+                local lvlR = actor != null && !::MSU.isNull(actor) ? actor.getLevel() : 1;
+                ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
+                    text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + ::Math.floor((lvlR + 1) * 0.5)) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + lvlR) + "；对动摇以下目标穿甲 +15%" });
                 break;
         }
         ret.push({ id = 15, type = "text", icon = "ui/icons/special.png", text = "常驻亡灵专属特技：升阶时永久保留。" });
         return ret;
     }
 
+    function countShakenNearby( _actor )
+    {
+        if (_actor == null || ::MSU.isNull(_actor) || !::Tactical.isActive() || !_actor.isPlacedOnMap())
+            return 0;
+        local myTile = _actor.getTile();
+        local count = 0;
+        foreach (faction in ::Tactical.Entities.getAllInstances())
+        {
+            foreach (e in faction)
+            {
+                if (e == null || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || e.isAlliedWith(_actor))
+                    continue;
+                local m = e.getMoraleState();
+                if (m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady && myTile.getDistanceTo(e.getTile()) <= 3)
+                    ++count;
+            }
+        }
+        return ::Math.min(4, count);
+    }
+
+    function ensureGrantedActive()
+    {
+        if (this.getContainer() == null)
+            return;
+        if (this.m.PaleKey == "ghastly_edge" && !this.getContainer().hasSkill("actives.pale_ghost_touch"))
+            this.getContainer().add(::new("scripts/skills/actives/pale_ghost_touch"));
+        else if (this.m.PaleKey == "horrific_wail" && !this.getContainer().hasSkill("actives.pale_horrific_wail"))
+            this.getContainer().add(::new("scripts/skills/actives/pale_horrific_wail"));
+    }
+
     function onAdded()
     {
         this.m.IsSpent = false;
         this.m.IsUsed = false;
+        this.m.PhaseBuffTurns = 0;
+        this.m.PhaseUsedRound = -1;
+        this.m.VeilStacks = 0;
+        this.m.HitSinceLastTurn = false;
+        this.ensureGrantedActive();
+    }
+
+    function onRemoved()
+    {
+        if (this.getContainer() == null)
+            return;
+        if (this.m.PaleKey == "ghastly_edge")
+            this.getContainer().removeByID("actives.pale_ghost_touch");
+        else if (this.m.PaleKey == "horrific_wail")
+            this.getContainer().removeByID("actives.pale_horrific_wail");
     }
 
     function onCombatStarted()
     {
         this.m.IsSpent = false;
         this.m.IsUsed = false;
+        this.m.PhaseBuffTurns = 0;
+        this.m.PhaseUsedRound = -1;
+        this.m.VeilStacks = 0;
+        this.m.HitSinceLastTurn = false;
+        this.ensureGrantedActive();
     }
 
     function onCombatFinished()
@@ -87,6 +173,10 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         this.skill.onCombatFinished();
         this.m.IsSpent = false;
         this.m.IsUsed = false;
+        this.m.PhaseBuffTurns = 0;
+        this.m.PhaseUsedRound = -1;
+        this.m.VeilStacks = 0;
+        this.m.HitSinceLastTurn = false;
     }
 
     function onUpdate( _properties )
@@ -101,11 +191,85 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 _properties.DamageReceivedTotalMult *= 0.9;
                 break;
             case "necro_pact":
+            case "soul_rend":
                 local lvl = actor != null && !::MSU.isNull(actor) ? actor.getLevel() : 1;
                 _properties.DamageRegularMin += ::Math.floor((lvl + 1) * 0.5);
                 _properties.DamageRegularMax += lvl;
                 break;
+            case "ethereal_veil":
+                if (this.m.VeilStacks > 0)
+                    _properties.MeleeDefense += this.m.VeilStacks * 3;
+                break;
+            case "soul_fear":
+                local shaken = this.countShakenNearby(actor);
+                if (shaken > 0)
+                {
+                    _properties.DamageTotalMult *= 1.0 + shaken * 0.08;
+                    _properties.MeleeDefense += shaken * 2;
+                }
+                break;
         }
+    }
+
+    function onAnySkillUsed( _skill, _targetEntity, _properties )
+    {
+        if (_skill == null || !_skill.isAttack())
+            return;
+        if (this.m.PaleKey == "phase_shift" && this.m.PhaseBuffTurns > 0 && !_skill.isRanged())
+        {
+            _properties.MeleeSkill += 10;
+            _properties.DamageTotalMult *= 1.15;
+        }
+        else if (this.m.PaleKey == "soul_rend" && _targetEntity != null && !::MSU.isNull(_targetEntity))
+        {
+            local m = _targetEntity.getMoraleState();
+            if (m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady)
+                _properties.DamageDirectAdd += 0.15;
+        }
+    }
+
+    function onTargetMissed( _skill, _targetEntity )
+    {
+        if (this.m.PaleKey == "phase_shift" && this.m.PhaseBuffTurns > 0 && _skill != null && _skill.isAttack() && !_skill.isRanged())
+            this.m.PhaseBuffTurns = 0;
+    }
+
+    function onMissed( _attacker, _skill )
+    {
+        if (this.m.PaleKey == "phase_shift" && _skill != null && !_skill.isRanged() && this.m.PhaseUsedRound != ::Time.getRound())
+        {
+            this.m.PhaseUsedRound = ::Time.getRound();
+            this.m.PhaseBuffTurns = 2;
+            local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+            if (actor != null && !actor.isHiddenToPlayer())
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 触发【虚影偏折】：下次近战攻击命中 +10、伤害 +15%");
+        }
+    }
+
+    function onDamageReceived( _attacker, _damageHitpoints, _damageArmor )
+    {
+        if (this.m.PaleKey != "ethereal_veil")
+            return;
+        if (_damageHitpoints > 0 || _damageArmor > 0)
+        {
+            this.m.VeilStacks = 0;
+            this.m.HitSinceLastTurn = true;
+        }
+        if (_damageHitpoints > 0 && _attacker != null && !::MSU.isNull(_attacker) && _attacker.isAlive()
+            && !_attacker.isDying() && !_attacker.getFlags().has("undead") && _attacker.isPlacedOnMap())
+        {
+            local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+            if (actor != null && actor.isPlacedOnMap() && actor.getTile().getDistanceTo(_attacker.getTile()) <= 1)
+            {
+                try { _attacker.getSkills().add(::new("scripts/skills/effects/rf_numbness_effect")); } catch (e) {}
+            }
+        }
+    }
+
+    function onTurnEnd()
+    {
+        if (this.m.PaleKey == "phase_shift" && this.m.PhaseBuffTurns > 0)
+            --this.m.PhaseBuffTurns;
     }
 
     function onTurnStart()
@@ -117,6 +281,11 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         {
             case "soften_blows":
                 this.m.IsUsed = false;
+                break;
+            case "ethereal_veil":
+                if (!this.m.HitSinceLastTurn && ::Time.getRound() > 1 && this.m.VeilStacks < 3)
+                    ++this.m.VeilStacks;
+                this.m.HitSinceLastTurn = false;
                 break;
             case "rot_stench":
                 if (!actor.isPlacedOnMap())
@@ -172,7 +341,30 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
 
     function onTargetHit( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
     {
-        if (this.m.PaleKey != "plague" || _skill == null || !_skill.isAttack() || this.getContainer() == null)
+        if (_skill == null || !_skill.isAttack() || this.getContainer() == null)
+            return;
+        if (this.m.PaleKey == "phase_shift" && this.m.PhaseBuffTurns > 0 && !_skill.isRanged())
+        {
+            this.m.PhaseBuffTurns = 0;
+            return;
+        }
+        if (this.m.PaleKey == "ghastly_edge" && !_skill.isRanged())
+        {
+            local isWpn = false;
+            try { isWpn = _skill.m.IsWeaponSkill == true; } catch (e) { isWpn = false; }
+            if (isWpn && _targetEntity != null && !::MSU.isNull(_targetEntity) && _targetEntity.isAlive() && !_targetEntity.isDying())
+            {
+                local actor = this.getContainer().getActor();
+                if (actor != null && !::MSU.isNull(actor) && !_targetEntity.isAlliedWith(actor))
+                {
+                    local bonus = ::Math.floor(actor.getBravery() * 0.08);
+                    if (bonus > 0)
+                        ::PaleSovereign.directDamage(actor, this, _targetEntity, bonus);
+                }
+            }
+            return;
+        }
+        if (this.m.PaleKey != "plague")
             return;
         if (_targetEntity == null || ::MSU.isNull(_targetEntity) || !_targetEntity.isAlive() || _targetEntity.isDying() || _targetEntity.getHitpoints() <= 0)
             return;
@@ -226,7 +418,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
 
     function tryCheatDeath()
     {
-        if (this.m.PaleKey != "unlife" || this.m.IsSpent)
+        if ((this.m.PaleKey != "unlife" && this.m.PaleKey != "ghost_reform") || this.m.IsSpent)
             return false;
         local actor = this.getContainer().getActor();
         if (actor == null || ::MSU.isNull(actor))
@@ -234,6 +426,15 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         this.m.IsSpent = true;
         actor.setHitpoints(::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.3)));
         try { actor.getSkills().removeByType(::Const.SkillType.DamageOverTime); } catch (e) {}
+        if (this.m.PaleKey == "ghost_reform")
+        {
+            local ward = actor.getSkills().getSkillByID("effects.pale_ghost_ward");
+            if (ward != null)
+                ward.refreshWard(false);
+            actor.setDirty(true);
+            ::BGP.log(actor, "灵雾散而复聚，重新凝出了物理抗性（魂散重聚）");
+            return true;
+        }
         actor.setDirty(true);
         ::BGP.log(actor, "从死亡中又爬了起来（死而复生）");
         return true;

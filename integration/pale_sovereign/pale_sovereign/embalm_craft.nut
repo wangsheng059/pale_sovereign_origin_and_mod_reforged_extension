@@ -68,6 +68,7 @@ S.applyRite <- function( _index, _target )
         return "防腐尸骸不足（需要 " + cost + " 点，库存 " + this.get("Reserve") + " 点）。";
     foreach (bro in units)
         bro.getFlags().set(this.riteFlag(rite.Key), rite.Battles);
+    this.followerAwardXP("embalmer", 2);
     ::World.State.updateTopbarAssets();
     return this.RiteFlavor[_index] + "\n\n（消耗 " + cost + " 点防腐尸骸。"
         + (_target == null ? "全体 " + units.len() + " 名常驻亡灵" : _target.getName())
@@ -90,15 +91,24 @@ S.limbTargets <- function()
 
 S.graftCandidates <- function( _bro )
 {
-    local kind = this.UndeadKinds[this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"))];
-    local pool = clone this.UndeadTraitPool.Both;
-    pool.extend(kind.Skeleton ? this.UndeadTraitPool.Skeleton : this.UndeadTraitPool.Zombie);
+    local isGhost = this.isGhost(_bro);
+    local pool = null;
+    if (isGhost)
+    {
+        pool = clone this.UndeadTraitPool.Ghost;
+    }
+    else
+    {
+        local kind = this.UndeadKinds[this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"))];
+        pool = clone this.UndeadTraitPool.Both;
+        pool.extend(kind.Skeleton ? this.UndeadTraitPool.Skeleton : this.UndeadTraitPool.Zombie);
+    }
     local skills = _bro.getSkills();
     local owned = skills.query(::Const.SkillType.Trait);
     local ret = [];
     foreach (script in pool)
     {
-        if (script.find("pale_undead_") != 0)
+        if (script.find("pale_undead_") != 0 && script.find("pale_ghost_") != 0)
             continue;
         local trait = null;
         try { trait = ::new("scripts/skills/traits/" + script); } catch (e) { trait = null; }

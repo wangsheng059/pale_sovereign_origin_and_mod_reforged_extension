@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_random_stats.nut",
+  "before": "03cc5bfdaddaf0dc148acb63269c33495b12634fbc78e9fa1de4e21707d0a77d",
+  "after": "c11644e9ba8d71386226f47f8f6ae55a9c1e92d0c5e9f4cd6d83036bbfb2d2c5",
+  "old": "\t\t// Clamp current condition if it exceeds max\r\n\t\tif (\"Condition\" in _item.m && _item.m.Condition > _item.m.ConditionMax)\r\n\t\t{\r\n\t\t\t_item.m.Condition = _item.m.ConditionMax;\r\n\t\t}\r\n\t}\r\n\r\n};",
+  "new": "\t\t// Clamp current condition if it exceeds max\r\n\t\tif (\"Condition\" in _item.m && _item.m.Condition > _item.m.ConditionMax)\r\n\t\t{\r\n\t\t\t_item.m.Condition = _item.m.ConditionMax;\r\n\t\t}\r\n\t}\r\n\r\n\t// --- RNG (Melee Reach: neither vanilla nor Reforged serializes m.Reach; use try-read because Reach is inherited from weapon.m)\r\n\ttry\r\n\t{\r\n\t\tif (_item.isItemType(::Const.Items.ItemType.MeleeWeapon))\r\n\t\t{\r\n\t\t\tlocal curReach = _item.m.Reach;\r\n\t\t\tif (curReach != null && curReach > 0)\r\n\t\t\t{\r\n\t\t\t\tlocal baseReach = null;\r\n\t\t\t\ttry { baseReach = _item.m.BBF_BaseReach; } catch(_e_br) { baseReach = null; }\r\n\t\t\t\tif (baseReach == null)\r\n\t\t\t\t{\r\n\t\t\t\t\tbaseReach = curReach;\r\n\t\t\t\t\t_item.m.BBF_BaseReach <- baseReach;\r\n\t\t\t\t}\r\n\t\t\t\tlocal reachDelta = (\"RNG\" in _s && _s.RNG != null && (typeof _s.RNG == \"integer\" || typeof _s.RNG == \"float\")) ? _s.RNG.tointeger() : 0;\r\n\t\t\t\t_item.m.Reach = reachDelta != 0 ? ::Math.max(1, baseReach + reachDelta) : baseReach;\r\n\t\t\t}\r\n\t\t}\r\n\t}\r\n\tcatch(_e_reach_apply) {}\r\n\r\n};"
+}

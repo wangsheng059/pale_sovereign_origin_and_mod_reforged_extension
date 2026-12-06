@@ -1,80 +1,340 @@
 local S = ::PaleSovereign;
 
+// Permanent undead & Soulbound lineage classifiers shared by retinue buffs and Module 1 ghosts.
+S.isGhost <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro))
+        return false;
+    if (_bro.getFlags().has("PaleGhost"))
+        return true;
+    local bg = null;
+    try { bg = _bro.getBackground(); } catch (e) { bg = null; }
+    if (bg != null)
+        try { return bg.m.PaleGhost == true; } catch (e) {}
+    return false;
+};
+
+S.isGhostFamily <- function( _bro )
+{
+    return this.isGhost(_bro);
+};
+
+S.isRangedSkeleton <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || this.isGhost(_bro))
+        return false;
+    local bg = this.getUndeadBackground(_bro);
+    if (bg != null && bg.m.PaleRanged)
+        return true;
+    return _bro.getFlags().has("PaleUndeadKind") && _bro.getFlags().get("PaleUndeadKind") == "archer";
+};
+
+S.isSkeletonFamily <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || this.isGhost(_bro))
+        return false;
+    if (this.isSoulbound(_bro))
+    {
+        local cls = _bro.getFlags().get("PaleSoulbound");
+        return cls == "legion" || cls == "hex";
+    }
+    if (!this.isUndead(_bro))
+        return false;
+    local bg = this.getUndeadBackground(_bro);
+    if (bg != null)
+        return bg.m.PaleSkeleton || bg.m.PaleRanged;
+    return _bro.getFlags().has("skeleton");
+};
+
+S.isZombieFamily <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || this.isGhost(_bro))
+        return false;
+    if (this.isSoulbound(_bro))
+    {
+        local cls = _bro.getFlags().get("PaleSoulbound");
+        return cls == "knight" || cls == "barrow";
+    }
+    if (!this.isUndead(_bro))
+        return false;
+    return !this.isSkeletonFamily(_bro);
+};
+
+S.isBloodSoulbound <- function( _bro )
+{
+    return _bro != null && !::MSU.isNull(_bro) && this.isSoulbound(_bro) && _bro.getFlags().get("PaleSoulbound") == "blood";
+};
+
+S.countSkeletonUnits <- function()
+{
+    local n = 0;
+    foreach (bro in ::World.getPlayerRoster().getAll())
+        if (this.isSkeletonFamily(bro))
+            ++n;
+    return n;
+};
+
+S.countGhostUnits <- function()
+{
+    local n = 0;
+    foreach (bro in ::World.getPlayerRoster().getAll())
+        if (this.isGhost(bro))
+            ++n;
+    return n;
+};
+
 S.FollowerData <- {
     embalmer = {
         Name = "防腐师", Archetype = "Steward", Image = "ui/campfire/pale_embalmer",
+        BaseCost = 3500, Surcharge = 1000,
         Description = "他身上的盐味和松脂味怎么也洗不掉。再破烂的尸体到了他手里，也能腌得整整齐齐，在车厢里码得严丝合缝。",
-        Effects = ["遗骸封存率提高：天灾路线每 3 具 2 点，勇士路线每 2 具 1 点", "工具容量 +50、弹药容量 +100、医疗用品容量 +100，修理效率 +50%，常驻亡灵每日修补量提高至 70%", "勇士路线中，常驻亡灵升阶后从 3 级起步（7 级升阶为 3 级），升阶消耗的防腐尸骸 −2"]
+        XPHint = "每封存 3 点防腐尸骸 +1 经验；尸骸工坊、防腐秘仪与古堡魂炉操作每次 +2 经验；按马车扩容每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        Effects = [
+            "遗骸封存率提高（天灾 3:2、勇士 2:1）；僵尸系（行尸 1–3 阶、堕落骑士/墓穴恶鬼锁魂者）生命上限 +15%、受击重伤阈值 +25%",
+            "工具 +50、弹药 +100、医疗 +100、修理速度 +50%、常驻亡灵每日修补 70%；僵尸系每回合开始回复 6% 最大生命、疲劳值上限 +10、受到伤害 −8%",
+            "勇士路线常驻亡灵升阶从 3 级起步（7 级升阶为 3 级，行尸/骷髅升阶尸骸消耗 −2）；僵尸系开局头身各 +30 临时护甲、近战伤害 +15%、近战受击令相邻非亡灵敌人疲劳 +6"
+        ]
     },
     gravekeeper = {
         Name = "掘墓人首领", Archetype = "Ranger", Image = "ui/campfire/pale_gravekeeper",
+        BaseCost = 4500, Surcharge = 1000,
         Description = "他能从野草的颜色和地面的塌陷看出帝国旧墓的位置，也知道哪道墓门还没被人撬开过。",
-        Effects = ["每 5 天标出一处未勘察的古代遗址；白天大地图移动速度 +15%，夜间 +50%", "勘察时魂玉概率和锁链概率各 +20 个百分点", "清剿古代遗址额外获得古代武器或古代金币"]
-    },
-    wight_captain = {
-        Name = "尸妖王侍卫长", Archetype = "Officer", Image = "ui/campfire/pale_wight_captain",
-        Description = "一名从古帝国站岗至今的沉默军官。它早已不记得自己的名字，却还记得怎样操练一名勇士。",
-        Effects = ["勇士经验 +50%", "缚魂锁链生命门槛 +5 个百分点；亡者之城和古堡兵营的待选亡灵从 8 名增加到 16 名；战团所有人（活人和亡灵）与所有宠物（驯服的野兽、亡灵宠物、勇士）获得的经验 +20%","勇士在前 5 回合获得 +20 近战技能；战团每击杀一名敌方冠军获得 200 克朗"]
-    },
-    banshee = {
-        Name = "女妖", Archetype = "Agent", Image = "ui/campfire/pale_banshee",
-        Description = "只有守夜的人听见过她的歌声。第二天早上，他们谁也不肯复述那首歌。",
-        Effects = ["战斗中所有非亡灵敌人决心 −5（夜战时 −10）", "夜间大地图视野 +50%；在森林与沼泽中不会被伏击", "首回合随机一名敌人做一次 −50 的士气检定；贵族、南方城邦和民兵队伍在大地图上发现战团的距离缩短 30%"]
+        XPHint = "发现新地点 +2 经验；攻破普通野外营地 +2 经验；攻破随从标记营地或传奇地点 +4 经验；按已发现传奇地点数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        Effects = [
+            "昼大地图移速 +15%、夜 +50%；每 5 天标出 1 处未发现亡灵营地（含重铸墓穴尸鬼营地），攻破随从标记的亡灵营地必掉 1 锁链 + 1 魂玉",
+            "标记冷却缩至 4 天；攻破随从标记的亡灵营地触发「遗址古藏」时，古币翻倍且额外必出 1 件高价值古董",
+            "清剿任意普通野外营地时，缚魂锁链与古代魂玉的等价红装爆率各 +10 个百分点（不影响无根幽魂掉率）；清剿古代遗址额外得古代武器或古代金币"
+        ]
     },
     blood_steward = {
         Name = "血宴管家", Archetype = "Healer", Image = "ui/campfire/pale_blood_steward",
+        BaseCost = 5000, Surcharge = 1000,
         Description = "一个举止得体的吸血鬼，深谙如何让活人的血保持新鲜。战团接受了这个有些滑稽的安排，只是没人愿意和他单独吃饭。",
-        Effects = ["活人生命恢复速度 +50%；活人被击倒时必定幸存，且不会留下永久伤势", "大地图移动速度 +20%；战斗胜利后，所有未满血的常驻亡灵恢复 20% 最大生命", "每战导师首次击杀恢复 20 生命和 10 疲劳；击败活人部队后额外掠夺 30% 金币，并有 30% 几率多得一件珠宝或古董；在酒馆付钱打听消息时，必定多给一条古代遗址的精确线索"]
+        XPHint = "击败人类部队 +2 经验；熬制急救骨髓膏 +2 经验；战后触发活人/亡灵伤势修补 +1 经验（每日上限 2；升至 3 级 / 6 级解锁高阶效果）。",
+        Effects = [
+            "活人回血 +50%，击倒必幸存且无永久伤；战后全系常驻亡灵（僵尸/骷髅/幽魂）恢复 20% 最大生命",
+            "大地图移速 +20%；全系常驻亡灵与锁魂者击杀敌人恢复 10 生命与 8 疲劳；血族锁魂者额外伤害 +10%、近战防御 +5",
+            "导师每战首杀回 20 生命与 10 疲劳；击败活人额外掠夺 30% 金币与 30% 几率多 1 件珠宝古董；酒馆花钱打听必标 1 处亡灵营地（同享随从标记必掉 1 锁链 + 1 魂玉）"
+        ]
+    },
+    wight_captain = {
+        Name = "尸妖王侍卫长", Archetype = "Officer", Image = "ui/campfire/pale_wight_captain",
+        BaseCost = 5500, Surcharge = 1500,
+        Description = "一名从古帝国站岗至今的沉默军官。它早已不记得自己的名字，却还记得怎样操练一名勇士。",
+        XPHint = "携骷髅系或主勇士取胜 +2 经验；击杀敌方冠军每名 +3 经验；常驻亡灵升级或升阶 +2 经验；按队内骷髅数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        Effects = [
+            "勇士经验 +50%；骷髅系（近战骷髅/弓手 1–3 阶、古帝军团/禁咒师锁魂者）近战技能 +5、远程技能 +5、近战防御 +5",
+            "缚魂锁链生命门槛 +5 个百分点；亡者之城/古堡兵营待选名单扩至 16 名；全战团与宠物经验 +20%；骷髅系每相邻 1 名友方亡灵近/远防再 +2（上限 +6），攻防触及忽略各 +1",
+            "勇士前 5 回合近战技能 +10；击杀敌方冠军得 250 克朗；骷髅系武器技能疲劳消耗 −2、造成的伤害 +10%，骷髅弓手夜战惩罚全免"
+        ]
+    },
+    banshee = {
+        Name = "女妖", Archetype = "Agent", Image = "ui/campfire/pale_banshee",
+        BaseCost = 6000, Surcharge = 1500,
+        Description = "只有守夜的人听见过她的歌声。第二天早上，他们谁也不肯复述那首歌。",
+        XPHint = "携无根幽魂出战取胜 +2 经验；夜战取胜 +2 经验；战中每令敌人崩溃/溃逃 3 人 +1 经验（单场上限 3）；林沼避伏击 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        Effects = [
+            "战斗中所有非亡灵敌人决心 −5（夜战 −10）；幽灵系（无根幽魂 1–3 阶）生命上限 +5、近战防御 +5、决心 +5",
+            "夜间大地图视野 +50%、林沼免伏击；幽灵系近战穿甲伤害比例 +10 个百分点、移动无视控制区（ZoC）、攻击士气低于「稳定」的敌人时伤害 +15%",
+            "首回合随机 1 敌做 −50 士气检定、人类势力大地图警戒距离 −30%；幽灵系「物理抗性」每场首次受击免疫层数 +1"
+        ]
     }
+};
+
+S.getFollowerObj <- function( _key )
+{
+    if (!this.isActive() || !("Retinue" in ::World) || ::World.Retinue == null || !(_key in this.FollowerData))
+        return null;
+    local index = ::PandorasHobby.Follower.Archetype[this.FollowerData[_key].Archetype];
+    local follower = ::World.Retinue.PH_getFollowerAtIndex(index);
+    return follower != null && follower.getID() == "follower.pale_" + _key ? follower : null;
 };
 
 S.followerRank = function( _key )
 {
-    if (!this.isActive() || !("Retinue" in ::World) || ::World.Retinue == null)
-        return 0;
-    local index = ::PandorasHobby.Follower.Archetype[this.FollowerData[_key].Archetype];
-    local follower = ::World.Retinue.PH_getFollowerAtIndex(index);
-    return follower != null && follower.getID() == "follower.pale_" + _key ? follower.getPaleRank() : 0;
+    local follower = this.getFollowerObj(_key);
+    return follower != null ? follower.getPaleRank() : 0;
+};
+
+S.followerAwardXP = function( _key, _amount )
+{
+    if (_amount <= 0)
+        return;
+    local follower = this.getFollowerObj(_key);
+    if (follower != null)
+        follower.addPaleXP(_amount);
+};
+
+S.followerEvaluate <- function( _follower )
+{
+    local key = _follower.m.PaleKey;
+    local data = this.FollowerData[key];
+    local ok = false;
+    local text = "";
+    switch (key)
+    {
+        case "embalmer":
+            local harvested = ::Math.max(this.get("TotalReserveHarvested"), this.get("Reserve"));
+            ok = harvested >= 30;
+            text = "累计封存防腐尸骸 " + ::Math.min(30, harvested) + " / 30 点";
+            break;
+        case "gravekeeper":
+            local cleared = ::Math.max(this.get("CampsCleared"), this.get("AncientRuinWins"));
+            try { cleared = ::Math.max(cleared, ::World.Statistics.getFlags().getAsInt("LocationsDestroyed")); } catch (e) {}
+            ok = cleared >= 3;
+            text = "清剿野外营地或古代遗址 " + ::Math.min(3, cleared) + " / 3 座";
+            break;
+        case "blood_steward":
+            local wins = this.get("HumanBattlesWon");
+            ok = wins >= 5;
+            text = "击败人类部队 " + ::Math.min(5, wins) + " / 5 支";
+            break;
+        case "wight_captain":
+            local skels = this.countSkeletonUnits();
+            local pet = this.mainPet();
+            local petLv = pet != null ? pet.m.Level : 0;
+            ok = skels >= 4 || petLv >= 5;
+            text = "队内常驻骷髅 " + ::Math.min(4, skels) + " / 4 名，或主勇士达 5 级（当前 " + petLv + " 级）";
+            break;
+        case "banshee":
+            local nights = this.get("NightWins");
+            local ghosts = this.countGhostUnits();
+            ok = nights >= 5 || ghosts >= 1;
+            text = "赢得夜战 " + ::Math.min(5, nights) + " / 5 场，或队内拥有无根幽魂（当前 " + ghosts + " 名）";
+            break;
+    }
+    _follower.m.Cost = data.BaseCost;
+    _follower.m.Requirements[0].IsSatisfied = ok;
+    if (!ok)
+    {
+        _follower.m.Cost += data.Surcharge;
+        text += " [+" + data.Surcharge + "]";
+    }
+    _follower.m.Requirements[0].Text = text;
+};
+
+S.followerDailyXP <- function( _key )
+{
+    switch (_key)
+    {
+        case "embalmer":
+            local gain = 0;
+            local cart = this.get("CartUpgrades");
+            if (cart > 0 && ::Math.rand(1, 100) <= ::Math.min(80, cart * 25))
+                ++gain;
+            if (this.reserveLimit() > this.ReserveLimit && ::Math.rand(1, 100) <= 35)
+                ++gain;
+            return ::Math.min(2, gain);
+        case "gravekeeper":
+            local legs = 0;
+            foreach (loc in ::World.EntityManager.getLocations())
+                if (loc != null && loc.isAlive() && loc.isDiscovered() && loc.isLocationType(::Const.World.LocationType.Unique))
+                    ++legs;
+            return legs > 0 && ::Math.rand(1, 100) <= ::Math.min(80, legs * 15) ? 1 : 0;
+        case "wight_captain":
+            local skels = this.countSkeletonUnits();
+            return skels > 0 && ::Math.rand(1, 100) <= ::Math.min(75, skels * 12) ? 1 : 0;
+    }
+    return 0;
+};
+
+S.followerBloodHealXP <- function()
+{
+    if (this.followerRank("blood_steward") <= 0)
+        return;
+    local day = ::World.getTime().Days;
+    if (this.get("BloodXPDay") != day)
+    {
+        this.set("BloodXPDay", day);
+        this.set("BloodXPToday", 0);
+    }
+    local today = this.get("BloodXPToday");
+    if (today < 2)
+    {
+        this.set("BloodXPToday", today + 1);
+        this.followerAwardXP("blood_steward", 1);
+    }
 };
 
 S.followerVictory = function()
 {
-    if (this.followerRank("blood_steward") >= 2)
-        foreach (bro in this.undead())
-            if (bro.getHitpoints() < bro.getHitpointsMax())
-                bro.setHitpoints(::Math.minf(bro.getHitpointsMax(), bro.getHitpoints() + bro.getHitpointsMax() * 0.20));
-    foreach (key, data in this.FollowerData)
+    // Blood Steward R1: post-battle +20% max HP heal for all permanent undead (zombie/skeleton/ghost).
+    local healedAny = false;
+    if (this.followerRank("blood_steward") >= 1)
     {
-        if (this.followerRank(key) > 0)
-            ::World.Retinue.PH_getFollowerAtIndex(::PandorasHobby.Follower.Archetype[data.Archetype]).earnVictoryXP();
+        foreach (bro in this.undead())
+        {
+            if (bro.getHitpoints() < bro.getHitpointsMax())
+            {
+                bro.setHitpoints(::Math.minf(bro.getHitpointsMax(), bro.getHitpoints() + bro.getHitpointsMax() * 0.20));
+                healedAny = true;
+            }
+        }
     }
+    if (!healedAny)
+    {
+        foreach (bro in this.humans())
+            if (bro.getHitpoints() < bro.getHitpointsMax())
+                healedAny = true;
+    }
+    if (healedAny)
+        this.followerBloodHealXP();
+
+    if (this.Battle == null)
+        return;
+
+    // Gravekeeper thematic XP
+    if (this.Battle.ClearedFollowerMarked || this.Battle.ClearedLegend)
+        this.followerAwardXP("gravekeeper", 4);
+    else if (this.Battle.ClearedCamp)
+        this.followerAwardXP("gravekeeper", 2);
+
+    // Blood Steward thematic XP
+    if (this.Battle.HumanKills > 0)
+        this.followerAwardXP("blood_steward", 2);
+
+    // Wight Captain thematic XP
+    local deployedChamp = this.isDeployed(this.mainPet());
+    if (this.Battle.SkeletonDeployed || deployedChamp)
+        this.followerAwardXP("wight_captain", 2);
+    if (this.Battle.Champions > 0)
+        this.followerAwardXP("wight_captain", this.Battle.Champions * 3);
+
+    // Banshee thematic XP
+    if (this.Battle.GhostDeployed)
+        this.followerAwardXP("banshee", 2);
+    if (this.Battle.Night)
+        this.followerAwardXP("banshee", 2);
+    if (this.Battle.FledEnemies >= 3)
+        this.followerAwardXP("banshee", ::Math.min(3, ::Math.floor(this.Battle.FledEnemies / 3)));
 };
 
 S.followerWorldTick = function()
 {
     local age = this.worldHours();
-    if (this.followerRank("gravekeeper") > 0 && age >= this.get("NextRangerLead"))
+    local rank = this.followerRank("gravekeeper");
+    if (rank > 0 && age >= this.get("NextRangerLead"))
     {
-        // 1.6.21 标出后弹出事件，打开事件时镜头移过去
-        if (this.revealAncient(false, true, false) != null && this.LastRevealedTile != null)
+        if (this.revealAncient(false, true, false, true) != null && this.LastRevealedTile != null)
         {
             this.set("RangerLeadX", this.LastRevealedTile.X);
             this.set("RangerLeadY", this.LastRevealedTile.Y);
             this.set("RangerArtStep", (this.get("RangerArtStep") + 1) % 4);
             this.set("RangerNotice", 1);
         }
-        this.set("NextRangerLead", age + 5 * 24);
+        local cdDays = rank >= 2 ? 4 : 5;
+        this.set("NextRangerLead", age + cdDays * 24);
     }
 };
 
-// 尸妖王侍卫长 3 级：战团击杀敌方冠军得 200 克朗
+// 尸妖王侍卫长 3 级：战团击杀敌方冠军得 250 克朗
 S.followerChampionKill = function( _killer )
 {
     local chief = this.chief();
     if (this.followerRank("wight_captain") < 3 || _killer == null || ::MSU.isNull(_killer) || chief == null || !_killer.isAlliedWith(chief))
         return;
-    ::World.Assets.addMoney(200);
-    ::Tactical.EventLog.log("尸妖王侍卫长清点了冠军的遗物，战团获得 200 克朗。");
+    ::World.Assets.addMoney(250);
+    ::Tactical.EventLog.log("尸妖王侍卫长清点了冠军的遗物，战团获得 250 克朗。");
 };
 
 // 随从对大地图资产的加成（随从系统重算资产时调用）
@@ -89,7 +349,7 @@ S.followerAssets = function( _key, _rank )
     }
 };
 
-// 掘墓人首领 1 级：白天大地图移动速度 +15%，夜间 +50%
+// 掘墓人首领 1 级：白天大地图移动速度 +15%，夜间 +50%；血宴管家 2 级：+20%
 S.followerMovementMult = function( _key )
 {
     if (!this.isActive())
@@ -144,7 +404,7 @@ S.followerLoot = function( _loot )
     }
 };
 
-// 血宴管家 3 级：在酒馆付钱打听消息时，必定多给一条古代遗址的精确线索
+// 血宴管家 3 级：在酒馆付钱打听消息时，必定多给一条随从标记的亡灵营地线索（必掉 1 锁链 + 1 魂玉）
 S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", function(q)
 {
     q.getRumor = @(__original) function( _isPaidFor = false )
@@ -152,11 +412,11 @@ S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", functio
         local ret = __original(_isPaidFor);
         if (!_isPaidFor || !S.isActive() || S.followerRank("blood_steward") < 3 || ::World.State.getPlayer() == null)
             return ret;
-        local lead = S.revealAncient(true, true, false);
+        local lead = S.revealAncient(true, true, false, true);
         if (lead == null)
-            lead = S.revealAncient(true, false, false);
+            lead = S.revealAncient(true, false, false, true);
         if (lead != null)
-            ret = (ret == null ? "" : ret + "\n\n") + "血宴管家端着酒杯回到桌边，低声补了一句：“" + lead + "那边，有人还守着没被撬开的墓。”（已在地图上标出）";
+            ret = (ret == null ? "" : ret + "\n\n") + "血宴管家端着酒杯回到桌边，低声补了一句：“" + lead + "那边，有人还守着没被撬开的墓。”（已在地图上标出，攻破必掉 1 锁链 + 1 魂玉）";
         return ret;
     };
 });
@@ -227,7 +487,7 @@ S.Mod.hook("scripts/retinue/retinue_manager", function(q)
     };
 });
 
-// 女妖 2 级：在森林与沼泽中遭遇敌人时，战前照常显示敌情、允许撤退和选阵型
+// 女妖 2 级：在森林与沼泽中遭遇敌人时，战前照常显示敌情、允许撤退和选阵型（触发时女妖 +1 XP）
 S.Mod.hook("scripts/states/world_state", function(q)
 {
     q.showCombatDialog = @(__original) function( _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true, _properties = null, _pos = null )
@@ -236,8 +496,20 @@ S.Mod.hook("scripts/states/world_state", function(q)
         {
             _isCombatantsVisible = true;
             _allowFormationPicking = true;
+            S.followerAwardXP("banshee", 1);
         }
         return __original(_isPlayerInitiated, _isCombatantsVisible, _allowFormationPicking, _properties, _pos);
+    };
+});
+
+// 掘墓人首领：发现新地点 +2 XP
+S.Mod.hook("scripts/entity/world/location", function(q)
+{
+    q.onDiscovered = @(__original) function()
+    {
+        __original();
+        if (S.isActive() && !::World.State.m.IsGenerating)
+            S.followerAwardXP("gravekeeper", 2);
     };
 });
 
@@ -252,6 +524,7 @@ S.Mod.hook("scripts/entity/world/party", function(q)
 });
 
 // 血宴管家 1 级：活人被击倒时必定幸存（不论致命方式），且不留下永久伤势
+// 尸妖王侍卫长 2 级：全战团常规经验 +20%；常驻亡灵升级 +2 XP
 S.Mod.hook("scripts/entity/tactical/player", function(q)
 {
     q.isReallyKilled = @(__original) function( _fatalityType )
@@ -282,6 +555,65 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         }
         return result;
     };
+
+    q.addXP = @(__original) function( _xp, _scale = true )
+    {
+        if (_scale && _xp > 0 && S.isActive() && S.followerRank("wight_captain") >= 2)
+            _xp = _xp * 1.20;
+        return __original(_xp, _scale);
+    };
+
+    q.updateLevel = @(__original) function()
+    {
+        local before = this.m.Level;
+        __original();
+        if (this.m.Level > before && S.isActive() && S.isUndead(this))
+            S.followerAwardXP("wight_captain", 2);
+    };
+});
+
+// 尸妖王侍卫长 3 级：骷髅系武器技能疲劳消耗 −2
+S.Mod.hook("scripts/skills/skill", function(q)
+{
+    q.getFatigueCost = @(__original) function()
+    {
+        local cost = __original();
+        if (cost <= 0 || !this.m.IsWeaponSkill || this.m.Container == null)
+            return cost;
+        if (S.Battle == null || S.followerRank("wight_captain") < 3)
+            return cost;
+        local actor = this.m.Container.getActor();
+        if (actor != null && !::MSU.isNull(actor) && actor.isPlayerControlled() && S.isSkeletonFamily(actor))
+            return ::Math.max(0, cost - 2);
+        return cost;
+    };
+});
+
+// 随从战斗增益刷新（相邻亡灵加成随移动实时刷新）
+S.Mod.hook("scripts/skills/skill_container", function(q)
+{
+    q.onMovementFinished = @(__original) function()
+    {
+        __original();
+        if (S.Battle == null || S.followerRank("wight_captain") < 2)
+            return;
+        local actor = this.getActor();
+        if (actor == null || ::MSU.isNull(actor) || !actor.isPlacedOnMap())
+            return;
+        if (this.hasSkill("effects.pale_follower_buffs"))
+            this.update();
+        if (actor.getFlags().has("undead"))
+        {
+            foreach (tile in S.area(actor.getTile()))
+            {
+                if (!tile.IsOccupiedByActor)
+                    continue;
+                local other = tile.getEntity();
+                if (other != null && other != actor && other.isAlive() && other.getSkills().hasSkill("effects.pale_follower_buffs"))
+                    other.getSkills().update();
+            }
+        }
+    };
 });
 
 S.Mod.hook("scripts/entity/tactical/actor", function(q)
@@ -302,6 +634,27 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         if (::Time.getRound() == 1)
             S.followerBattleOpening(this);
     };
+
+    q.setMoraleState = @(__original) function( _m )
+    {
+        local prev = this.m.MoraleState;
+        __original(_m);
+        if (S.Battle != null && _m == ::Const.MoraleState.Fleeing && prev != ::Const.MoraleState.Fleeing)
+        {
+            local chief = S.chief();
+            if (chief != null && !this.isAlliedWith(chief))
+            {
+                if (!("FledEnemyIDs" in S.Battle))
+                    S.Battle.FledEnemyIDs <- {};
+                local id = this.getID();
+                if (!(id in S.Battle.FledEnemyIDs))
+                {
+                    S.Battle.FledEnemyIDs[id] <- true;
+                    ++S.Battle.FledEnemies;
+                }
+            }
+        }
+    };
 });
 
 S.Mod.rawHookTree("scripts/items/accessory/accessory", function(p)
@@ -311,7 +664,6 @@ S.Mod.rawHookTree("scripts/items/accessory/accessory", function(p)
     local original = p.addXP;
     p.addXP = function( _xp )
     {
-        // 1 级：冠军 +50%；2 级：所有宠物（驯服的野兽、亡灵宠物、勇士）再 +20%，与冠军加成相加（冠军共 +70%）
         local rank = S.isActive() ? S.followerRank("wight_captain") : 0;
         if (rank >= 1 && _xp > 0)
         {
@@ -322,16 +674,5 @@ S.Mod.rawHookTree("scripts/items/accessory/accessory", function(p)
                 _xp = ::Math.round(_xp * mult);
         }
         return original.call(this, _xp);
-    };
-});
-
-// 尸妖王侍卫长 2 级：战团所有人（活人和常驻亡灵）获得的经验 +20%，宠物在上面的饰品钩子里处理（只放大按常规倍率结算的经验，古币灌注、兵营训练这类直接补满的不算）
-S.Mod.hook("scripts/entity/tactical/player", function(q)
-{
-    q.addXP = @(__original) function( _xp, _scale = true )
-    {
-        if (_scale && _xp > 0 && S.isActive() && S.followerRank("wight_captain") >= 2)
-            _xp = _xp * 1.20;
-        return __original(_xp, _scale);
     };
 });

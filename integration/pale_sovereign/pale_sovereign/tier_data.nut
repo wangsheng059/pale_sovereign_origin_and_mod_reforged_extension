@@ -4,7 +4,7 @@ local S = ::PaleSovereign;
 // Perk groups are listed by collection in TierPerkCollections.
 S.TierPerkCollections <- ["pgc.rf_weapon", "pgc.rf_fighting_style", "pgc.rf_armor", "pgc.rf_shared_1", "pgc.rf_exclusive_1"];
 S.TierCommonExclusions <- ["bow", "crossbow", "throwing", "dagger", "ranged"];
-S.TierCost <- { Level = 7, LevelsSpent = 6, Jade = 1, Reserve = 5, Money = 500 };
+S.TierCost <- { Level = 7, LevelsSpent = 6, Jade = 1, Reserve = 12, Money = 500 };
 // Stat fluctuation rules for mid/high-tier permanent undead and Soulbound:
 // Stamina is guaranteed >= 100 (100-125); all other base stats use a 10-14 point spread.
 S.TierStaminaRange <- [100, 125];
@@ -122,12 +122,59 @@ S.TierBranches <- {
         Skills = ["rending_pounce"],
         Groups = [["cleaver", "axe"], ["swift", "power"], ["light_armor", "medium_armor"], ["fast", "agile"], ["wildling"]],
         Excluded = ["shield", "heavy_armor"], Weighted = ["sword", "vicious"]
+    },
+    // Unrooted Ghost Tier-2 & Tier-3 promotion branches (Champion route exclusive; RDef stays 999, AP stays 9, no armor/offhand).
+    wailing_wraith = {
+        Name = "嚎哭怨灵", Tier = 2, Skeleton = false, Ghost = true, Bravery = 145, Stats = [60, 72, 30, 999, 105, 9], Scale = 1.0,
+        Description = "撕裂夜空的怨嚎在它的轮廓间层层回荡。它最擅长将敌人的胆气拆成碎片，让战栗本身成为最致命的伤口。",
+        Skills = ["grief_echo"],
+        Groups = [["sword", "polearm"], ["swift", "power"], ["light_armor"], ["vicious", "tactician"], []],
+        Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "agile"]
+    },
+    soul_reaver = {
+        Name = "斩魂幽刃", Tier = 2, Skeleton = false, Ghost = true, Bravery = 130, Stats = [55, 80, 35, 999, 120, 9], Scale = 1.0,
+        Description = "白霜沿着兵刃悄然凝结，它总能绕过沉重的板甲，把一缕冰冷的魂火直接送进尚未回神的敌手胸腔。",
+        Skills = ["cold_pierce"],
+        Groups = [["dagger", "sword"], ["swift", "power"], ["light_armor"], ["fast", "agile"], []],
+        Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "cleaver"]
+    },
+    frost_shade = {
+        Name = "霜雾幽影", Tier = 2, Skeleton = false, Ghost = true, Bravery = 130, Stats = [75, 70, 40, 999, 115, 9], Scale = 1.0,
+        Description = "稀薄的灵体重新聚成了浓稠的寒雾。刀锋一次次劈空，徒劳挥砍的活人很快就会被彻骨的寒意抽干体力。",
+        Skills = ["mist_ward"],
+        Groups = [["sword", "cleaver"], ["swift", "power"], ["light_armor"], ["agile", "vigorous"], []],
+        Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "tough"]
+    },
+    mourning_banshee = {
+        Name = "哀伤圣母", Tier = 3, Skeleton = false, Ghost = true, Bravery = 160, Stats = [75, 82, 35, 999, 120, 9], Scale = 1.0,
+        Description = "披着苍白雾纱的绝望咏者。她的悲泣能让一整排阵线在瞬间溃散，胆气动摇的近战者甚至举不起手中的刀剑。",
+        Skills = ["banshee_wail"],
+        Groups = [["sword", "polearm"], ["swift", "power"], ["light_armor"], ["vicious", "tactician"], []],
+        Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "agile"]
+    },
+    nether_reaper = {
+        Name = "冥镰收割者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 140, Stats = [70, 90, 40, 999, 135, 9], Scale = 1.0,
+        Description = "它是雾中的断魂影，总在敌人以为阵线尚稳时无声滑到身旁，一击破甲取命，旋即再度隐入凝实的灵雾。",
+        Skills = ["nether_step"],
+        Groups = [["cleaver", "polearm"], ["swift", "power"], ["light_armor"], ["agile", "fast"], ["swordmaster"]],
+        Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "sword"]
+    },
+    void_walker = {
+        Name = "虚空行者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 140, Stats = [95, 85, 45, 999, 130, 9], Scale = 1.0,
+        Description = "它半身留在死界、半身踏在沙场。凡试图贴身挥刃的生者，无论劈空还是命中，都将被刺骨的墓寒冻僵筋骨。",
+        Skills = ["void_duality"],
+        Groups = [["sword", "axe"], ["swift", "power"], ["light_armor"], ["agile", "tough"], []],
+        Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "vigorous"]
     }
 };
 
 S.TierChoices <- [
     [["bloated_corpse", "fallen_hero", "frenzied_corpse"], ["dread_corpse_lord", "corpse_colossus", "carnage_fiend"]],
     [["grave_guard", "tomb_halberdier", "bone_blade"], ["skeleton_king", "barrow_knight", "tomb_blademaster"]]
+];
+S.GhostTierChoices <- [
+    ["wailing_wraith", "soul_reaver", "frost_shade"],
+    ["mourning_banshee", "nether_reaper", "void_walker"]
 ];
 
 S.TierTalents <- {
@@ -143,7 +190,13 @@ S.TierTalents <- {
     flesh_frenzy = { Flavor = "流出的血越多，它就越疯狂。", Name = "血肉狂热", Description = "每损失 10% 最大生命，攻击伤害 +5%，最多 +30%。", Script = "effects/pale_tier_attack_effect" },
     heavy_stomp = { Flavor = "一脚下去，盾牌和骨头一起碎裂。", Name = "沉重践踏", Description = "沉重一脚踏向身前敌人，震晕主目标并波及旁人。", Script = "actives/pale_heavy_stomp" },
     stench_aura = { Flavor = "离得太近的人，很快就会喘不过气。", Name = "腐臭光环", Description = "相邻敌人在回合开始时获得 8 点疲劳，本回合决心 −5。", Script = "effects/pale_tier_aura" },
-    rending_pounce = { Flavor = "它总能越过挡路的人，扑向真正的猎物。", Name = "撕裂扑击", Description = "跃至 2 格内敌人身旁的空格并连续砍击，每次命中叠加流血。", Script = "actives/pale_rending_pounce" }
+    rending_pounce = { Flavor = "它总能越过挡路的人，扑向真正的猎物。", Name = "撕裂扑击", Description = "跃至 2 格内敌人身旁的空格并连续砍击，每次命中叠加流血。", Script = "actives/pale_rending_pounce" },
+    grief_echo = { Flavor = "哭嚎落定之处，连甲胄里的心跳都跟着乱了拍。", Name = "悲恸回响", Description = "使用哀嚎或击杀敌人时，使 3 格内士气低于「稳定」的敌人陷入「悲痛萎靡」；每有敌人因自身技能士气检定失败时，对其造成 12 点无视护甲魂伤。", Script = "effects/pale_ghost_tier_effect" },
+    cold_pierce = { Flavor = "寒锋穿过铁甲，只挑魂魄最脆的那一寸下手。", Name = "透甲寒锋", Description = "近战武器穿甲伤害比例 +20 个百分点；攻击本回合尚未行动或士气低于「稳定」的目标时，额外附加 12 点无视护甲魂伤。", Script = "effects/pale_ghost_tier_effect" },
+    mist_ward = { Flavor = "散去的寒雾总会重新拢起，徒劳挥刀的活人先喘不过气。", Name = "凝雾重盾", Description = "每 3 回合开始时刷新 1 次「物理抗性」（不叠加，仅在已耗尽时补回 1 层）；每次闪避近战攻击时，令攻击者疲劳 +8。", Script = "effects/pale_ghost_tier_effect" },
+    banshee_wail = { Flavor = "她的悲泣里没有愤怒，只有让人放下兵刃的冰冷绝望。", Name = "哀伤尖嚎", Description = "主动（6 AP、22 疲劳、每场战斗限 1 次、4 格群恐，降士气者挂「悲痛萎靡」）+ 被动【呜咽微帷】（每回合限 1 次：士气低于稳定的近战者攻击前须过一次士气检定，失败则攻击无效）。", Script = "actives/pale_banshee_wail" },
+    nether_step = { Flavor = "寒影掠过队列的缝隙，只留下一声迟来的惨呼。", Name = "幽冥穿行", Description = "主动（4 AP、18 疲劳、每回合 1 次）：无视控制区滑行至 2 格内目标相邻空格并立刻以主手武器发动穿甲 +35 个百分点的打击；击杀时刷新 1 层「物理抗性」（不叠加）。", Script = "actives/pale_nether_step" },
+    void_duality = { Flavor = "半身归虚、半身临阵，凡近身挥刃者皆为墓寒所蚀。", Name = "虚实相生", Description = "开局自带 2 层「物理抗性」（可与女妖 3 级叠加至 3 层）；每次遭受近战攻击时（无论闪避还是受击），对攻击者施加 2 回合「墓森骨寒」。", Script = "effects/pale_ghost_tier_effect" }
 };
 
 S.tierTalentID <- function( _key )

@@ -114,7 +114,15 @@ S.changeReserve <- function( _delta )
 // 1.7.0 其他模块追加的每日处理（world_state 每天第一次结算时调用）
 S.DailyHooks <- [];
 
+S.isGhost <- @(_bro) false;
+S.isGhostFamily <- @(_bro) false;
+S.isSkeletonFamily <- @(_bro) false;
+S.isZombieFamily <- @(_bro) false;
+S.isRangedSkeleton <- @(_bro) false;
+S.isBloodSoulbound <- @(_bro) false;
 S.followerRank <- @(_key) 0;
+S.followerAwardXP <- @(_key, _amount) null;
+S.followerBloodHealXP <- @() null;
 S.castleReserveBonus <- @() 0;
 S.conquestReserveBonus <- @() 0;
 S.castleWorldTick <- @() null;

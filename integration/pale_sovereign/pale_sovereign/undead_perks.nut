@@ -46,6 +46,41 @@ S.UndeadPerks <- {
         Name = "死而复生",
         Icon = "ui/perks/bgp_quirk_unlife",
         Description = "已经死过一次的东西，很难再死第二次。每场战斗一次：受到致命伤害时不死，生命回到上限的 30%，并清除所有持续伤害效果（如流血、中毒）。"
+    },
+    ghastly_edge = {
+        Name = "蚀魂寒刃",
+        Icon = "ui/perks/pale_ud_ghastly_edge",
+        Description = "幽寒魂气沿着刃锋渗进活人的骨髓。近战武器命中时附加 ⌊当前决心 × 8%⌋ 点无视护甲的魂伤；同时赋予空手备用技能「鬼触」（4 AP、10 疲劳、15–25 无视护甲伤害）。"
+    },
+    phase_shift = {
+        Name = "虚影偏折",
+        Icon = "ui/perks/pale_ud_phase_shift",
+        Description = "擦身而过的刀锋只会切开一缕冷雾。每回合首次闪避近战攻击后，下次近战攻击命中 +10、伤害 +15%（持续至下回合结束或攻击后消耗）。"
+    },
+    horrific_wail = {
+        Name = "凄厉哀嚎",
+        Icon = "ui/perks/pale_ud_horrific_wail",
+        Description = "解锁主动技「凄厉哀嚎」（5 AP、18 疲劳、1–3 格范围）：对目标触发 2 次精神士气检定，每失败 1 次使目标当回合近战防御 −5（受自身恐惧与决心加成）。"
+    },
+    ethereal_veil = {
+        Name = "灵体帷幕",
+        Icon = "ui/perks/pale_ud_ethereal_veil",
+        Description = "对造成生命伤害的近战活体攻击者施加「麻木」；每回合开始若上回合未受击，叠 1 层灵雾（近战防御 +3，最多 3 层，受击清空）。"
+    },
+    soul_fear = {
+        Name = "噬恐狂喜",
+        Icon = "ui/perks/pale_ud_soul_fear",
+        Description = "敌人的战栗是最好的养料。3 格内每有 1 名士气低于「稳定」的敌人，自身造成的伤害 +8%、近战防御 +2（最多叠 4 层）。"
+    },
+    soul_rend = {
+        Name = "穿魂契约",
+        Icon = "ui/perks/pale_ud_soul_rend",
+        Description = "按自身等级提高武器基础伤害（最小 +⌊(等级 + 1) ÷ 2⌋、最大 +等级）；攻击士气低于「稳定」的目标时穿甲伤害比例额外 +15 个百分点。"
+    },
+    ghost_reform = {
+        Name = "魂散重聚",
+        Icon = "ui/perks/pale_ud_ghost_reform",
+        Description = "每场战斗一次：受到致命伤害时不死，生命回到上限的 30%、清除持续伤害效果，并立刻刷新 1 层「物理抗性」。"
     }
 };
 
@@ -79,6 +114,21 @@ S.UndeadPerkGroups <- {
             ["perk.pale_ud_necro_pact"],
             ["perk.pale_ud_unlife"]
         ]
+    },
+    ghost = {
+        ID = "pg.pale_undead_ghost",
+        Name = "幽冥本能",
+        Icon = "ui/perk_groups/pale_undead_ghost.png",
+        Description = "常驻无根幽魂专属特技组。本组已学会的特技在升阶时永久保留。",
+        Tree = [
+            ["perk.pale_ud_ghastly_edge"],
+            ["perk.pale_ud_phase_shift"],
+            ["perk.pale_ud_horrific_wail"],
+            ["perk.pale_ud_ethereal_veil"],
+            ["perk.pale_ud_soul_fear"],
+            ["perk.pale_ud_soul_rend"],
+            ["perk.pale_ud_ghost_reform"]
+        ]
     }
 };
 
@@ -100,7 +150,7 @@ foreach (key, def in S.UndeadPerks)
 S.registerUndeadPerkGroups <- function()
 {
     local exclusiveCol = ::DynamicPerks.PerkGroupCategories.findById("pgc.rf_exclusive_1");
-    foreach (kind in ["zombie", "skeleton"])
+    foreach (kind in ["zombie", "skeleton", "ghost"])
     {
         try
         {
@@ -121,6 +171,8 @@ S.undeadPerkGroupID <- function( _background )
 {
     if (_background == null || !::MSU.isKindOf(_background, "pale_undead_background") || ::MSU.isKindOf(_background, "pale_soulbound_background"))
         return null;
+    if (_background.m.PaleGhost)
+        return "pg.pale_undead_ghost";
     return _background.m.PaleSkeleton ? "pg.pale_undead_skeleton" : "pg.pale_undead_zombie";
 };
 
@@ -247,6 +299,12 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
             local perk = this.getSkills().getSkillByID("perk.pale_ud_unlife");
             if (perk != null)
                 perk.tryCheatDeath();
+            if (this.getHitpoints() <= 0)
+            {
+                local gperk = this.getSkills().getSkillByID("perk.pale_ud_ghost_reform");
+                if (gperk != null)
+                    gperk.tryCheatDeath();
+            }
         }
         catch (e)
         {

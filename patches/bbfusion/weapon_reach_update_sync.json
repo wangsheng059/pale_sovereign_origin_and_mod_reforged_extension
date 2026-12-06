@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_random_stats.nut",
+  "before": "2bd763fb9e0b53605724a9ca1184842bee707e698606c23d9064762b2182d09a",
+  "after": "58d4564f02f0968803aff943d512b20e75e13cfedbb841bc130437de8587c2f0",
+  "old": "\tlocal oldUpdate = o.onUpdateProperties;\r\n\to.onUpdateProperties = function(_properties)\r\n\t{\r\n\t\toldUpdate(_properties);\r\n\r\n\t\tif (!(\"BBFusion\" in ::getroottable()) || !(\"Diablo\" in ::BBFusion)) return;\r\n\r\n\t\tlocal stats = ::BBFusion.Diablo.GetOrRollStats(this, \"weapon\");\r\n\t\tif (stats != null) ::BBFusion.ApplyFusionWeaponItem(this, stats, _properties);\r\n\t}",
+  "new": "\tlocal oldUpdate = o.onUpdateProperties;\r\n\to.onUpdateProperties = function(_properties)\r\n\t{\r\n\t\tlocal prevReach = 0;\r\n\t\ttry { prevReach = this.m.Reach; } catch(_e_pr) { prevReach = 0; }\r\n\t\toldUpdate(_properties);\r\n\r\n\t\tif (!(\"BBFusion\" in ::getroottable()) || !(\"Diablo\" in ::BBFusion)) return;\r\n\r\n\t\tlocal stats = ::BBFusion.Diablo.GetOrRollStats(this, \"weapon\");\r\n\t\tif (stats != null) ::BBFusion.ApplyFusionWeaponItem(this, stats, _properties);\r\n\t\ttry\r\n\t\t{\r\n\t\t\tif (this.isItemType(::Const.Items.ItemType.MeleeWeapon) && this.m.Reach != prevReach)\r\n\t\t\t{\r\n\t\t\t\tlocal c = this.getContainer();\r\n\t\t\t\tif (c != null && !c.getActor().isDisarmed())\r\n\t\t\t\t\t_properties.Reach += (this.m.Reach - prevReach);\r\n\t\t\t}\r\n\t\t}\r\n\t\tcatch(_e_reach_upd) {}\r\n\t}"
+}
