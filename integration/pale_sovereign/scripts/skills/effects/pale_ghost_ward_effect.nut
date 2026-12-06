@@ -107,6 +107,8 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         try { atkInfo = ::Tactical.State.MV_getCurrentAttackInfo(); } catch (e) { atkInfo = null; }
         if (hitInfo == null && atkInfo == null)
             return;
+        if (_skill != null && _skill.getID() == "actives.cascade" && _skill.m.PaleWardSegment > 0)
+            return;
         if (_hitInfo.DamageRegular <= 0 && _hitInfo.DamageArmor <= 0)
             return;
         _properties.DamageReceivedTotalMult = 0.0;

@@ -1017,6 +1017,14 @@ foreach (_k, _v in {
                         continue;
                 }
                 score -= aggroRisk.ExpectedDmg * (isFragile ? 0.36 : 0.18);
+                if (this.FeatureSwitches.G82LivingTactics && !::BGP.hasShield(_actor)
+                    && _actor.getSkills().hasSkill("perk.dodge"))
+                {
+                    local freeAdj = 0;
+                    foreach (adj in this.tilesInRange(dest, 1, 1))
+                        if (adj.IsEmpty || adj.ID == myTile.ID) ++freeAdj;
+                    score -= (3 - ::Math.min(3, freeAdj)) * 8.0;
+                }
                 if (aggroRisk.AggroPullCount > 0 && !isLethalStrike && !urgentMentorPeel)
                     score -= aggroRisk.AggroPullCount * (isFragile ? 11.0 : 5.5);
                 if (aggroRisk.SafeDecoyCount > 0)

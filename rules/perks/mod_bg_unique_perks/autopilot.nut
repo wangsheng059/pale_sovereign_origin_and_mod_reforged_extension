@@ -85,7 +85,9 @@ local F = A.Frontline <- {
         G77LichTieredSW = false,
         G77PetLateCleanupHold = false,
         // Gen 78 Phase 2 false-positive unban: unlock actives.rf_shield_bash for undead/zombie shieldbearers & high-fat living tanks vs heavy 2H elites
-        G78ShieldBashUnban = true
+        G78ShieldBashUnban = true,
+        // The Gen 82 living policy remains opt-in until the Phase 0.2 gates pass.
+        G82LivingTactics = false
     },
     Perf = {
         StepKey = "",

@@ -1085,3 +1085,21 @@ mod.rawHookTree("scripts/items/accessory/accessory", function(p)
         }
     };
 });
+
+// Cascade executes three separately scheduled attackEntity calls. Track the segment
+// on the skill instance so previews, AoE attacks, and subsequent uses stay independent.
+S.Mod.hook("scripts/skills/actives/cascade_skill", function(q)
+{
+    q.m.PaleWardSegment <- 0;
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        this.m.PaleWardSegment = 0;
+        return __original(_user, _targetTile);
+    };
+    q.attackEntity = @(__original) function( _user, _target, _allowDiversion = true )
+    {
+        local result = __original(_user, _target, _allowDiversion);
+        ++this.m.PaleWardSegment;
+        return result;
+    };
+});

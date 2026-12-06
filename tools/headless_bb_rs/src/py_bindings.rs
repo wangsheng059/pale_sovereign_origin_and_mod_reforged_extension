@@ -1653,8 +1653,148 @@ fn audit_teacher_variance_rs(py: Python<'_>, n_nodes: usize, base_seed: u64) -> 
 /// Comprehensive deterministic Rust rules-audit probe covering EVERY controlled scenario from
 /// `无头引擎规则核查_2026-12-04.xlsx` (Reach halving under net, Net RDef 0.55, Turn-start fatigue cap,
 /// Exude Confidence, Whip Disarm 0 dmg, Unhold Fling Back rear & side-rear, Flesh Reforge no-corpse/corpse
-/// Bone Armor & Thorns, BGP Raise 2/11/99 25%, Shield Sergeant 2/10, Shield Bash immDaze, Throw Net reach<9,
+/// Bone Armor & Thorns, BGP Raise 2/11/99 45%, Shield Sergeant 2/10, Shield Bash immDaze, Throw Net reach<9,
 /// Bullseye unobstructed direct dmg, Pale Unlife 30%, Throw Dirt unlimited, Split Shield fatigue, BF no 0.38 floor, Hook).
+#[pyfunction]
+fn audit_v180_rules_rs(live_json: &str) -> PyResult<String> {
+    let (mut board, _) = parse_live_public_json(live_json, 82).map_err(PyValueError::new_err)?;
+    let caster = board.actors[0].tile;
+    let focus = board.actors[1].tile;
+    let splash = board.actors[2].tile;
+    let friend = board.actors[3].tile;
+    let mut results = serde_json::Map::new();
+    let mut probe = |name: &str, pass: bool| { results.insert(name.to_owned(), serde_json::Value::Bool(pass)); };
+
+    let mut champion = board.fast_clone(24082);
+    champion.actors[0].weaken_aoe = false;
+    champion.actors[0].weaken_ap = 5;
+    champion.actors[0].weaken_range = 5;
+    probe("champion_needs_five_ap", !execute_weaken(&mut champion, 0, 1));
+    champion.actors[0].ap = 9;
+    probe("champion_single_target", execute_weaken(&mut champion, 0, 1)
+        && champion.actors[0].ap == 4 && champion.actors[2].hp == 100
+        && champion.actors[2].weaken_turns == 0);
+
+    let mut status = board.fast_clone(24082);
+    let old_mdef = status.actors[1].effective_mdef(0);
+    let old_msk = status.actors[1].effective_msk();
+    let cast = execute_weaken(&mut status, 0, 1);
+    probe("scourge_four_ap", cast && status.actors[0].ap == 0 && status.actors[0].fat == 12);
+    probe("scourge_half_damage", cast && (100 - status.actors[2].hp) == (100 - status.actors[1].hp) / 2);
+    probe("scourge_enemy_only", status.actors[3].hp == 100 && status.actors[3].weaken_turns == 0);
+    probe("scourge_primary_prey_only", status.actors[1].prey_turns == 2 && status.actors[2].prey_turns == 0);
+    probe("weaken_full_debuff", status.actors[1].weaken_turns == 2 && status.actors[2].weaken_turns == 2
+        && status.actors[1].effective_msk() == old_msk - 5 && status.actors[1].effective_mdef(0) == old_mdef - 5);
+    status.actors[0].ap = 9;
+    probe("weaken_once_per_round", !execute_weaken(&mut status, 0, 1));
+    probe("weaken_rejects_adjacent", !execute_weaken(&mut board, 0, 3));
+    status.actors[1].is_turn_done = 1;
+    on_actor_turn_end(&mut status, 1);
+    probe("debuff_ticks_at_turn_end", status.actors[1].weaken_turns == 1 && status.actors[1].prey_turns == 1);
+    on_actor_turn_end(&mut status, 1);
+    probe("debuff_releases_stats", status.actors[1].effective_msk() == old_msk && status.actors[1].effective_mdef(0) == old_mdef);
+
+    let mut ward = board.fast_clone(53082);
+    ward.actors[0].r1_msk_unbaked = 300.0;
+    ward.actors[0].dmg_min = 100;
+    ward.actors[0].dmg_max = 100;
+    ward.actors[0].pri_ap = 4;
+    ward.actors[0].pri_is_cascade = true;
+    ward.actors[1].pale.ward = 2;
+    ward.actors[1].hp = 100;
+    ward.actors[1].body_arm = 0;
+    ward.actors[1].head_arm = 0;
+    ward.occ_actor[focus as usize] = -1;
+    ward.occ_actor[friend as usize] = 1;
+    ward.actors[1].tile = friend;
+    ward.actors[3].flags &= !FL_ALIVE;
+    let profile = AttackProfile::primary_of(&ward.actors[0]);
+    let _ = calc_hitchance(&ward, 0, 1, &profile);
+    let _ = expected_damage_against(&ward, 0, 1, &profile);
+    probe("preview_preserves_ward", ward.actors[1].pale.ward == 2);
+    probe("cascade_first_hit_only", execute_attack(&mut ward, 0, 1, &profile)
+        && ward.actors[1].pale.ward == 1 && ward.actors[1].hp < 100 && ward.actors[0].ap == 0);
+
+    let mut nether = board.fast_clone(24082);
+    nether.actors[0].skills |= SK_PALE_NETHER_STEP;
+    nether.actors[0].r1_msk_unbaked = 300.0;
+    nether.actors[0].dmg_min = 100;
+    nether.actors[0].dmg_max = 100;
+    nether.actors[1].hp = 1;
+    probe("nether_kill_refreshes_ward", execute_ghost_skill(&mut nether, 0, NETHER_STEP_KIND, 1)
+        && nether.actors[0].tile != caster && !nether.actors[1].alive() && nether.actors[0].pale.ward == 1);
+
+    let mut banshee = board.fast_clone(24082);
+    banshee.actors[0].ap = 9;
+    banshee.actors[0].skills |= SK_PALE_BANSHEE_WAIL;
+    let used = execute_ghost_skill(&mut banshee, 0, BANSHEE_WAIL_KIND, usize::MAX);
+    probe("banshee_six_ap", used && banshee.actors[0].ap == 3 && banshee.actors[0].pale.banshee_used);
+    banshee.actors[0].ap = 9;
+    banshee.round += 1;
+    probe("banshee_once_per_battle", !execute_ghost_skill(&mut banshee, 0, BANSHEE_WAIL_KIND, usize::MAX));
+
+    let mut wail = board.fast_clone(24082);
+    wail.actors[0].ap = 9;
+    wail.actors[0].brav = 300;
+    wail.actors[0].skills |= SK_PALE_HORRIFIC_WAIL;
+    wail.actors[0].pale.traits |= GHOST_GRIEF_ECHO;
+    wail.actors[1].brav = 0;
+    let used = execute_ghost_skill(&mut wail, 0, HORRIFIC_WAIL_KIND, 1);
+    probe("horrific_wail_two_checks", used && wail.actors[0].ap == 4
+        && wail.actors[1].pale.shaken_stacks == 2 && wail.actors[1].hp == 76);
+    probe("grief_echo_marks_nearby", wail.actors[1].pale.malaise);
+
+    let mut veil = board.fast_clone(24082);
+    veil.actors[0].r1_msk_unbaked = 300.0;
+    veil.actors[0].morale = MORALE_BREAKING;
+    veil.actors[0].brav = 0;
+    veil.actors[1].skills |= SK_PALE_BANSHEE_WAIL;
+    let profile = AttackProfile::primary_of(&veil.actors[0]);
+    probe("whimpering_veil", execute_attack(&mut veil, 0, 1, &profile)
+        && veil.actors[1].pale.banshee_veil_round == veil.round as i16 && veil.actors[1].hp == 100);
+
+    let mut reform = board.fast_clone(24082);
+    reform.actors[1].pale.traits |= GHOST_REFORM;
+    apply_direct_hp_damage(&mut reform, 0, 1, 100);
+    probe("reform_once_30_percent_with_ward", reform.actors[1].hp == 30 && reform.actors[1].pale.ward == 1
+        && reform.actors[1].pale.reform_spent);
+    apply_direct_hp_damage(&mut reform, 0, 1, 30);
+    probe("reform_spent", !reform.actors[1].alive());
+
+    let mut mist = board.fast_clone(24082);
+    mist.round = 4;
+    mist.actors[0].pale.traits |= GHOST_MIST_WARD | GHOST_ETHEREAL_VEIL;
+    mist.actors[0].pale.mist_round = 1;
+    mist.actors[0].hp = 50;
+    mist.actors[0].pale.followers |= FOLLOWER_EMBALMER;
+    let _ = on_actor_turn_start(&mut mist, 0);
+    probe("mist_refresh_round_four", mist.actors[0].pale.ward == 1 && mist.actors[0].pale.mist_round == 4);
+    probe("ethereal_veil_stacks", mist.actors[0].pale.ether_stacks == 1);
+    probe("embalmer_six_percent", mist.actors[0].hp == 56);
+
+    let mut terrain = board.fast_clone(24082);
+    terrain.actors[0].flags2 |= FL2_PALE_GHOST;
+    let mut map = (*terrain.map).clone();
+    map.levels[splash as usize] = map.levels[focus as usize] + 3;
+    map.bad_terrain[splash as usize] = 1;
+    terrain.map = std::sync::Arc::new(map);
+    terrain.occ_actor[splash as usize] = -1;
+    terrain.occ_actor[focus as usize] = 0;
+    terrain.actors[0].tile = focus;
+    terrain.actors[0].pale.followers |= FOLLOWER_BANSHEE;
+    let reach = crate::hex::compute_reachable(&terrain, 0, 9);
+    probe("ghost_movement_elevation", reach.best_ap[splash as usize] == 5);
+    let roster = generate_procedural_battle(82, 2, 10, 0);
+    let ghosts: Vec<_> = roster.actors[..roster.n_actors].iter().filter(|a| a.is_pale_ghost()).collect();
+    probe("procedural_ghost_all_six_branches", ghosts.len() == 7
+        && ghosts[3].pale.traits & GHOST_MIST_WARD != 0
+        && ghosts[4].skills & SK_PALE_BANSHEE_WAIL != 0
+        && ghosts[5].skills & SK_PALE_NETHER_STEP != 0
+        && ghosts[6].pale.ward == 2);
+
+    Ok(serde_json::Value::Object(results).to_string())
+}
+
 #[pyfunction]
 fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     let base = parse_snapshot_json(json_str, 8099).map_err(PyValueError::new_err)?;
@@ -1849,7 +1989,7 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
         (3, 11, has_cand && exec_ok && b6m.actors[0].ap == 0 && b6m.actors[0].fat == 11)
     };
 
-    // 7. BGP Raise Undead (2 AP / 11 Fat / Range 99, 25% HP & Armor on ordinary corpse)
+    // 7. BGP Raise Undead (2 AP / 11 Fat / Range 99, 45% HP & remaining armor on ordinary corpse)
     let mut b7 = base.fast_clone(1007);
     for i in 0..MAX_TILES { b7.occ_actor[i] = -1; b7.corpse_tile[i] = 0; }
     let mut ch7 = FlatActor::default();
@@ -1858,13 +1998,17 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     ch7.ap = 9; ch7.fat = 0; ch7.fat_max = 100; ch7.hp = 90; ch7.hp_max = 90;
     b7.actors[0] = ch7; b7.n_actors = 1; b7.occ_actor[u_t as usize] = 0;
     b7.corpse_tile[far_t as usize] = 1; b7.corpse_max_hp[far_t as usize] = 100; b7.corpse_armor[far_t as usize] = 80;
+    b7.corpse_armor_parts[far_t as usize] = [13, 67, 110, 205];
     let bgp_ok_run = execute_raise_undead_skill(&mut b7, 0, far_t, true);
     let bgp_raise_ok = bgp_ok_run
         && b7.actors[0].ap == 7
         && b7.actors[0].fat == 11
         && b7.n_actors == 2
-        && b7.actors[1].hp == 25
-        && b7.actors[1].body_arm == 20;
+        && b7.actors[1].hp == 45
+        && b7.actors[1].head_arm == 13
+        && b7.actors[1].body_arm == 67
+        && b7.actors[1].head_arm_max == 110
+        && b7.actors[1].body_arm_max == 205;
 
     // 8. Shield Sergeant 2-tile cost discount (2 AP / 10 Fat)
     let mut b8 = base.fast_clone(1008);
@@ -2307,6 +2451,13 @@ fn audit_live_json_roundtrip_rs(live_json: &str) -> PyResult<String> {
         "hook_ap": hk_ap,
         "hook_fat": hk_fat,
         "pocket_sand_uses": sand_u,
+        "pale_ghost": a.is_pale_ghost(),
+        "ghost_ward": a.pale.ward,
+        "apMax": a.ap_max,
+        "headArmor": a.head_arm,
+        "bodyArmor": a.body_arm,
+        "rDef": a.effective_rdef(0),
+        "usesFatigue": a.uses_fatigue(),
     })
     .to_string())
 }
@@ -2370,6 +2521,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_rules_fixes_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_v180_rules_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_live_json_roundtrip_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_los_cache_exact, m)?)?;
     m.add_function(wrap_pyfunction!(audit_teacher_variance_rs, m)?)?;

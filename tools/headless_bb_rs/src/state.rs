@@ -198,6 +198,11 @@ pub const SK_PALE_CORPSE_SHOT: u64 = 1 << 52;
 pub const SK_PALE_SOUL_STRIKE: u64 = 1 << 53;
 pub const SK_PALE_SOUL_CHAIN: u64 = 1 << 54;
 pub const SK_PALE_SOUL_BIND: u64 = 1 << 55;
+pub const SK_PALE_NETHER_STEP: u64 = 1 << 56;
+pub const SK_PALE_BANSHEE_WAIL: u64 = 1 << 57;
+pub const SK_PALE_HORRIFIC_WAIL: u64 = 1 << 58;
+pub const SK_PALE_GHOST_TOUCH: u64 = 1 << 59;
+pub const SK_PUNCTURE: u64 = 1 << 60;
 pub const SK_MENTOR_MASK: u64 = SK_SUMMON_SKEL
     | SK_SUMMON_ZOMBIE
     | SK_RAISE_UNDEAD
@@ -259,6 +264,26 @@ pub const FL2_ZOMBIE_HERO: u32 = 1 << 9;
 pub const FL2_HAS_SELF_RES: u32 = 1 << 10;
 pub const FL2_SOUL_COLLECTIBLE: u32 = 1 << 11;
 pub const FL2_SOULBOUND_CORPSE_SRC: u32 = 1 << 12;
+pub const FL2_PALE_GHOST: u32 = 1 << 13;
+
+pub const GHOST_PHASE_SHIFT: u16 = 1 << 0;
+pub const GHOST_ETHEREAL_VEIL: u16 = 1 << 1;
+pub const GHOST_GHASTLY_EDGE: u16 = 1 << 2;
+pub const GHOST_SOUL_FEAR: u16 = 1 << 3;
+pub const GHOST_SOUL_REND: u16 = 1 << 4;
+pub const GHOST_REFORM: u16 = 1 << 5;
+pub const GHOST_GRIEF_ECHO: u16 = 1 << 6;
+pub const GHOST_COLD_PIERCE: u16 = 1 << 7;
+pub const GHOST_MIST_WARD: u16 = 1 << 8;
+pub const GHOST_VOID_DUALITY: u16 = 1 << 9;
+pub const GHOST_WAILING: u16 = 1 << 10;
+
+pub const FOLLOWER_BANSHEE: u8 = 1;
+pub const FOLLOWER_EMBALMER: u8 = 2;
+pub const FOLLOWER_EMBALMER_MASTER: u8 = 4;
+pub const FOLLOWER_WIGHT: u8 = 8;
+pub const FOLLOWER_BLOOD: u8 = 16;
+pub const FOLLOWER_BLOOD_FEAST: u8 = 32;
 
 // ---- Corpse tile bitflags (u8) ----
 pub const CORPSE_PRESENT: u8 = 1 << 0;
@@ -514,6 +539,7 @@ pub struct FlatActor {
     pub pri_is_pierce: u8,
     pub pri_is_overhead: u8,
     pub pri_is_split_man: u8,
+    pub pri_is_cascade: bool,
     pub pri_is_axe_chop: u8,
     pub acc_add: i8,
     pub off_ri: i8,
@@ -579,7 +605,15 @@ pub struct FlatActor {
     pub curse_turns: i8,
     pub prey_turns: i8,
     pub knee_arrow_turns: i8,
+    pub pale: PaleCombatState,
     pub weaken_cast_round: u16,
+    pub weaken_ap: i8,
+    pub weaken_fat: i8,
+    pub weaken_range: i8,
+    pub weaken_aoe: bool,
+    pub weaken_turns: i8,
+    pub weaken_penalty: i8,
+    pub wight_order: bool,
     pub base_reach: i8,
     pub base_stamina: i16,
     pub tgt_attr: f32,
@@ -626,6 +660,8 @@ pub struct FlatActor {
     pub hook_fat: i8,
     pub cshot_fat: i8,
     pub pocket_sand_uses: u8,
+    pub puncture_ap: i8,
+    pub puncture_fat: i8,
 }
 
 impl Default for FlatActor {
@@ -685,6 +721,7 @@ impl Default for FlatActor {
             pri_is_pierce: 0,
             pri_is_overhead: 0,
             pri_is_split_man: 0,
+            pri_is_cascade: false,
             pri_is_axe_chop: 0,
             acc_add: 0,
             off_ri: 0,
@@ -747,7 +784,15 @@ impl Default for FlatActor {
             curse_turns: 0,
             prey_turns: 0,
             knee_arrow_turns: 0,
-            weaken_cast_round: 0,
+            pale: PaleCombatState::default(),
+            weaken_cast_round: u16::MAX,
+            weaken_ap: 5,
+            weaken_fat: 12,
+            weaken_range: 5,
+            weaken_aoe: false,
+            weaken_turns: 0,
+            weaken_penalty: 0,
+            wight_order: false,
             base_reach: 2,
             base_stamina: 100,
             tgt_attr: 1.0,
@@ -794,11 +839,107 @@ impl Default for FlatActor {
             hook_fat: 19,
             cshot_fat: 20,
             pocket_sand_uses: 0,
+            puncture_ap: 4,
+            puncture_fat: 20,
         }
     }
 }
 
+#[derive(Copy, Clone, Debug, Default)]
+pub struct PaleCombatState {
+    pub traits: u16,
+    pub ward: u8,
+    pub nether_round: i16,
+    pub banshee_used: bool,
+    pub banshee_veil_round: i16,
+    pub phase_turns: u8,
+    pub phase_round: i16,
+    pub ether_stacks: u8,
+    pub ether_hit: bool,
+    pub reform_spent: bool,
+    pub mist_round: u16,
+    pub shaken_stacks: u8,
+    pub chill_turns: u8,
+    pub malaise: bool,
+    pub numb_turns: u8,
+    pub followers: u8,
+    pub wight_adjacency_at_capture: u8,
+}
+
+impl PaleCombatState {
+    fn from_json(v: &Value) -> Self {
+        let field = |name: &str| v[name].as_i64().unwrap_or(0);
+        let used_round = |name: &str| v[name].as_i64().unwrap_or(-1).clamp(-1, i16::MAX.into()) as i16;
+        let traits = [
+            (GHOST_PHASE_SHIFT, v["gPhase"].is_number()),
+            (GHOST_ETHEREAL_VEIL, v["gEther"].is_number()),
+            (GHOST_GHASTLY_EDGE, field("gEdge") != 0),
+            (GHOST_SOUL_FEAR, field("gFear") != 0),
+            (GHOST_SOUL_REND, field("gRend") != 0),
+            (GHOST_REFORM, field("gReform") != 0),
+            (GHOST_GRIEF_ECHO, field("gGrief") != 0),
+            (GHOST_COLD_PIERCE, field("gCold") != 0),
+            (GHOST_MIST_WARD, v["gMist"].is_number()),
+            (GHOST_VOID_DUALITY, field("gVoid") != 0),
+            (GHOST_WAILING, field("gWailing") != 0),
+        ].into_iter().fold(0, |mask, (bit, enabled)| mask | if enabled { bit } else { 0 });
+        Self {
+            traits,
+            ward: field("gWard").clamp(0, 3) as u8,
+            nether_round: used_round("gStepUsed"),
+            banshee_used: field("gBansheeUsed") != 0,
+            banshee_veil_round: used_round("gVeilUsed"),
+            phase_turns: field("gPhase").clamp(0, 2) as u8,
+            phase_round: used_round("gPhaseUsed"),
+            ether_stacks: field("gEther").clamp(0, 3) as u8,
+            ether_hit: field("gEtherHit") != 0,
+            reform_spent: field("gReform") == 2,
+            mist_round: field("gMist").clamp(1, i16::MAX.into()) as u16,
+            shaken_stacks: field("gShaken").clamp(0, 64) as u8,
+            chill_turns: field("gChill").clamp(0, 2) as u8,
+            malaise: field("gMalaise") != 0,
+            numb_turns: field("gNumb").clamp(0, 20) as u8,
+            followers: field("flwFlags").clamp(0, 63) as u8,
+            wight_adjacency_at_capture: 0,
+        }
+    }
+
+    pub fn chill_mult(&self) -> f32 {
+        1.0 - 0.15 * f32::from(self.chill_turns)
+    }
+
+    pub fn melee_defense_modifier(&self) -> f32 {
+        3.0 * f32::from(self.ether_stacks) - 5.0 * f32::from(self.shaken_stacks)
+    }
+}
+
 impl FlatActor {
+    pub fn is_pale_ghost(&self) -> bool {
+        self.flags2 & FL2_PALE_GHOST != 0
+    }
+
+    fn parse_pale_combat(&mut self, v: &Value, is_ghost: bool) {
+        self.pale = PaleCombatState::from_json(v);
+        if is_ghost || v["pGhost"].as_i64() == Some(1) {
+            self.flags2 |= FL2_PALE_GHOST;
+            self.flags |= FL_UNDEAD | FL_IMM_STUN | FL_IMM_ROOT | FL_IMM_KB | FL_IMM_DISARM | FL_IMM_BLEED;
+            self.flags &= !FL_HAS_SHIELD;
+            self.effects |= EFF_GHOST_RACIAL;
+            self.effects &= !(EFF_SPECIAL_NIGHT | EFF_STUNNED | EFF_ROOTED | EFF_WEB | EFF_NET);
+            self.morale = MORALE_IGNORE;
+            self.head_arm = 0;
+            self.head_arm_max = 0;
+            self.body_arm = 0;
+            self.body_arm_max = 0;
+            if v["gWard"].is_null() {
+                self.pale.ward = 1;
+            }
+            if v["gStep"].as_i64() == Some(1) { self.skills |= SK_PALE_NETHER_STEP; }
+            if v["gBanshee"].as_i64() == Some(1) { self.skills |= SK_PALE_BANSHEE_WAIL; }
+            if v["gWail"].as_i64() == Some(1) { self.skills |= SK_PALE_HORRIFIC_WAIL; }
+            if v["gTouch"].as_i64() == Some(1) { self.skills |= SK_PALE_GHOST_TOUCH; }
+        }
+    }
     #[inline]
     pub fn alive(&self) -> bool {
         (self.flags & FL_ALIVE) != 0
@@ -849,7 +990,7 @@ impl FlatActor {
     }
     #[inline]
     pub fn uses_fatigue(&self) -> bool {
-        !self.is_undead()
+        !self.is_undead() || self.is_pale_ghost()
     }
     #[inline]
     pub fn hp_pct(&self) -> f32 {
@@ -957,7 +1098,9 @@ impl FlatActor {
         let mut fat_m = 1.0f32;
         if (self.perks & PERK_RELENTLESS) != 0 { fat_m *= 0.50; }
         if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_m *= 0.50; }
-        let mut v = (self.r1_init_base as f32) - (self.fat as f32) * fat_m + (self.tempo_stacks as f32) * 15.0;
+        let mut v = (self.r1_init_base as f32) * if self.pale.malaise { 0.5 } else { 1.0 }
+            - (self.fat as f32) * fat_m * if self.pale.malaise { 1.2 } else { 1.0 }
+            + (self.tempo_stacks as f32) * 15.0;
         if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { v *= 1.15; }
         if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
             v *= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
@@ -1047,7 +1190,7 @@ impl FlatActor {
 
     #[inline]
     pub fn skill_mult(&self) -> f32 {
-        let mut m = self.morale_mult();
+        let mut m = self.morale_mult() * self.pale.chill_mult();
         if (self.effects & EFF_CHAMPION) != 0 {
             m *= 1.15;
         }
@@ -1059,7 +1202,10 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_msk_float(&self) -> f32 {
-        let mut v = self.r1_msk_unbaked;
+        let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty);
+        if self.wight_order {
+            v += 10.0;
+        }
         v *= self.skill_mult();
         if self.daze_turns > 0 {
             v *= 0.75;
@@ -1074,7 +1220,7 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_rsk_float(&self) -> f32 {
-        self.r1_rsk_unbaked * self.skill_mult()
+        (self.r1_rsk_unbaked - f32::from(self.weaken_penalty)) * self.skill_mult()
     }
 
     #[inline]
@@ -1084,7 +1230,8 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_mdef(&self, adj_sw_allies: i32) -> i32 {
-        let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0;
+        let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0
+            - f32::from(self.weaken_penalty) + self.pale.melee_defense_modifier();
         if self.has_shield() {
             let (live_sm, _) = self.shield_live_def();
             v += (live_sm - self.r1_sh_mdef as i32) as f32;
@@ -1130,7 +1277,7 @@ impl FlatActor {
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 {
             v *= 0.65;
         }
-        (v + 1e-6).floor() as i32
+        (v * self.pale.chill_mult() + 1e-6).floor() as i32
     }
 
     #[inline]
@@ -1170,7 +1317,7 @@ impl FlatActor {
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 {
             v *= 0.65;
         }
-        (v + 1e-6).floor() as i32
+        (v * self.pale.chill_mult() + 1e-6).floor() as i32
     }
 
     #[inline]
@@ -1206,11 +1353,14 @@ pub struct FlatBattleState {
     pub corpse_tile: [u8; MAX_TILES],      // bit0=usable, bit1=isGuard, bit2=isPaleShot, bit3=isSoulbound
     pub corpse_max_hp: [i16; MAX_TILES],
     pub corpse_armor: [i16; MAX_TILES],
+    // Head remaining, body remaining, head max, body max. -1 indicates a legacy aggregate.
+    pub corpse_armor_parts: [[i16; 4]; MAX_TILES],
     pub turn_queue: [u16; MAX_TQ],
     pub tq_head: usize,
     pub tq_tail: usize,
     pub round: u16,
     pub oath: u8,
+    pub gen82_living_tactics: bool,
     pub skel_free: u8,
     pub zombie_free: u8,
     pub corpse_pool: u8,
@@ -1229,6 +1379,24 @@ pub struct FlatBattleState {
 }
 
 impl FlatBattleState {
+    pub fn wight_adjacent_allies(&self, uid: usize) -> u8 {
+        let actor = &self.actors[uid];
+        if actor.pale.followers & FOLLOWER_WIGHT == 0 || actor.tile < 0 {
+            return 0;
+        }
+        self.map.neighbors[actor.tile as usize].iter().copied().filter(|&tile| {
+            if tile < 0 || self.occ_actor[tile as usize] < 0 { return false; }
+            let ally = &self.actors[self.occ_actor[tile as usize] as usize];
+            ally.alive() && ally.side == actor.side && ally.is_undead()
+        }).take(3).count() as u8
+    }
+
+    fn capture_wight_adjacency(&mut self) {
+        for uid in 0..self.n_actors {
+            self.actors[uid].pale.wight_adjacency_at_capture = self.wight_adjacent_allies(uid);
+        }
+    }
+
     /// Zero-heap-allocation `memcpy` state clone (only bumps 1 atomic refcount on `Arc<FlatMap>`!).
     #[inline]
     pub fn fast_clone(&self, new_seed: u64) -> Self {
@@ -1338,6 +1506,7 @@ impl FlatBattleState {
                 c.corpse_tile[t] = 0;
                 c.corpse_max_hp[t] = 0;
                 c.corpse_armor[t] = 0;
+                c.corpse_armor_parts[t] = [-1; 4];
             }
         }
         // Compact turn queue to living visible actors only
@@ -1704,11 +1873,13 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         corpse_tile: [0; MAX_TILES],
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
+        corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
         tq_head: 0,
         tq_tail: 0,
         round: v.get("round").and_then(|x| x.as_u64()).unwrap_or(1) as u16,
         oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        gen82_living_tactics: v["g82Living"].as_bool().unwrap_or(false),
         skel_free: v.get("freeSkel").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         zombie_free: v.get("freeZomb").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         corpse_pool: v.get("cPool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
@@ -1725,7 +1896,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         n_self_res: 0,
     };
 
-    // Parse strictly-public visible corpses array: [[x, y, maxHp, arm, isGuard, isPaleShot, isSoulbound?], ...]
+    // Parse strictly-public corpses, including the optional per-part remaining and maximum armor.
     if let Some(corpses) = v.get("corpses").and_then(|x| x.as_array()) {
         for row in corpses {
             if let Some(arr) = row.as_array() {
@@ -1739,8 +1910,11 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                             let is_ps = if arr.len() >= 6 && arr[5].as_i64().unwrap_or(0) != 0 { CORPSE_PALE_SHOT } else { 0u8 };
                             let is_sb = if arr.len() >= 7 && arr[6].as_i64().unwrap_or(0) != 0 { CORPSE_SOULBIND } else { 0u8 };
                             state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb;
-                            state.corpse_max_hp[idx] = arr.get(2).and_then(|x| x.as_i64()).unwrap_or(95).clamp(20, 600) as i16;
+                            state.corpse_max_hp[idx] = arr.get(2).and_then(|x| x.as_i64()).unwrap_or(95).clamp(1, i16::MAX.into()) as i16;
                             state.corpse_armor[idx] = arr.get(3).and_then(|x| x.as_i64()).unwrap_or(80).clamp(0, 800) as i16;
+                            for (part, dst) in state.corpse_armor_parts[idx].iter_mut().enumerate() {
+                                *dst = arr.get(7 + part).and_then(Value::as_i64).unwrap_or(-1).clamp(-1, i16::MAX.into()) as i16;
+                            }
                         }
                     }
                 }
@@ -1812,6 +1986,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             a.tiles_moved = av.get("tm").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             a.used_skill = av.get("us").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.is_turn_done = (av["turnDone"].as_i64() == Some(1)) as u8;
+            a.pri_is_cascade = av["pCascade"].as_bool().unwrap_or(false);
+            a.turn_started = (av["turnStarted"].as_i64() == Some(1)) as u8;
             a.berserk_spent = av.get("bs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.quick_hands_spent = av.get("qhs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.spear_mastery_spent = if av.get("spUsed").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 };
@@ -1887,6 +2064,11 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canAoe").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_SWEEP; }
             if av.get("canKnee").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ARROW_KNEE; }
             if av.get("canCov").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_COVER_ALLY; }
+            if av["canPuncture"].as_bool().unwrap_or(false) {
+                a.skills |= SK_PUNCTURE;
+                a.puncture_ap = av["puAp"].as_i64().unwrap_or(4).clamp(1, 9) as i8;
+                a.puncture_fat = av["puFat"].as_i64().unwrap_or(20).clamp(0, 50) as i8;
+            }
             if av.get("canKB").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_KNOCK_BACK; }
             if av.get("canRepel").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_REPEL; }
             if av.get("canPummel").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PUMMEL; }
@@ -1927,7 +2109,21 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canRaise").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RAISE_UNDEAD; }
             if av.get("canCE").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_CORPSE_EXP; }
             if av.get("canCurse").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_CURSE_AGES; }
-            if av.get("canWeaken").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_WEAKEN; }
+            if av.get("canWeaken").and_then(Value::as_bool).unwrap_or(false) {
+                a.skills |= SK_PALE_WEAKEN;
+                a.weaken_aoe = av["wkAOE"].as_bool().unwrap_or(state.oath == 2);
+                a.weaken_ap = av["wkAp"].as_i64().unwrap_or(if a.weaken_aoe { 4 } else { 5 }).clamp(1, 9) as i8;
+                a.weaken_fat = av["wkFat"].as_i64().unwrap_or(12).clamp(0, 40) as i8;
+                a.weaken_range = av["wkRng"].as_i64().unwrap_or(if a.weaken_aoe { 6 } else { 5 }).clamp(2, 99) as i8;
+                if av["wkUsed"].as_bool().unwrap_or(false) {
+                    a.weaken_cast_round = state.round;
+                }
+            }
+            a.weaken_turns = av["wkTurns"].as_i64().unwrap_or(0).clamp(0, 20) as i8;
+            if a.weaken_turns > 0 {
+                a.weaken_penalty = av["wkPenalty"].as_i64().unwrap_or(2).clamp(0, 100) as i8;
+            }
+            a.wight_order = av["wightOrder"].as_bool().unwrap_or(false) && state.round <= 5;
             if av.get("canCShot").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_PALE_CORPSE_SHOT;
                 a.cshot_fat = av.get("csFat").and_then(|x| x.as_i64()).unwrap_or(20).clamp(0, 40) as i8;
@@ -2065,12 +2261,14 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             // (`effective_msk`/`effective_mdef`) transmit ALREADY-modified effective combat stats.
             // Invert active dynamic multipliers/flat buffs so `effective_*()` returns the exact live stat
             // at parse time (0 double-counting!) and updates accurately as buffs expire during rollouts.
+            a.parse_pale_combat(av, false);
             let msk_live_m = a.skill_mult() * if a.daze_turns > 0 { 0.75 } else { 1.0 };
             let rsk_live_m = a.skill_mult();
-            a.r1_msk_unbaked = (a.msk as f32) / msk_live_m.max(0.25);
-            a.r1_rsk_unbaked = (a.rsk as f32) / rsk_live_m.max(0.25);
+            a.r1_msk_unbaked = (a.msk as f32) / msk_live_m.max(0.25)
+                + f32::from(a.weaken_penalty) - if a.wight_order { 10.0 } else { 0.0 };
+            a.r1_rsk_unbaked = (a.rsk as f32) / rsk_live_m.max(0.25) + f32::from(a.weaken_penalty);
 
-            let mut md_u = a.mdef as f32;
+            let mut md_u = a.mdef as f32 / a.pale.chill_mult();
             if a.insects_turns > 0 || (a.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }
             if a.possessed_turns > 0 || (a.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
             md_u /= a.morale_mult().max(0.50);
@@ -2086,9 +2284,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             }
             if a.hold_steady_turns > 0 || (a.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
             if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { md_u += 10.0; }
-            a.r1_mdef_unbaked = md_u;
+            a.r1_mdef_unbaked = md_u + f32::from(a.weaken_penalty) - a.pale.melee_defense_modifier();
 
-            let mut rd_u = a.rdef as f32;
+            let mut rd_u = a.rdef as f32 / a.pale.chill_mult();
             if a.insects_turns > 0 || (a.effects & EFF_INSECTS) != 0 { rd_u /= 0.65; }
             if a.possessed_turns > 0 || (a.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
             rd_u /= a.morale_mult().max(0.50);
@@ -2123,6 +2321,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         }
     }
     state.init_actor_count = state.n_actors;
+    state.capture_wight_adjacency();
     Ok((state, root_uid))
 }
 
@@ -2196,11 +2395,13 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         corpse_tile: [0; MAX_TILES],
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
+        corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
         tq_head: 0,
         tq_tail: 0,
         round: 0,
         oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        gen82_living_tactics: v["g82Living"].as_bool().unwrap_or(false),
         skel_free: 0,
         zombie_free: 0,
         corpse_pool: v.get("corpsePool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
@@ -2508,9 +2709,16 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             a.r1_sh_rdef = sh_r0 as i16;
             let r1_mor = a.morale_mult();
             let r1_ch = if (a.effects & EFF_CHAMPION) != 0 { 1.15 } else { 1.0 };
-            a.r1_msk_unbaked = unbake_r1_stat(p_msk, b_msk, r1_mor * r1_ch);
-            a.r1_rsk_unbaked = unbake_r1_stat(p_rsk, b_rsk, r1_mor * r1_ch);
-            a.r1_mdef_unbaked = unbake_r1_stat(p_mdef, b_mdef, r1_mor);
+            a.weaken_turns = a_val["wkTurns"].as_i64().unwrap_or(0).clamp(0, 20) as i8;
+            if a.weaken_turns > 0 {
+                a.weaken_penalty = a_val["wkPenalty"].as_i64().unwrap_or(2).clamp(0, 100) as i8;
+            }
+            a.prey_turns = a_val["preyT"].as_i64().unwrap_or(0).clamp(0, 20) as i8;
+            a.wight_order = a_val["effects"].as_array().is_some_and(|effects| effects.iter().any(|id| id.as_str() == Some("effects.pale_wight_order")));
+            a.r1_msk_unbaked = unbake_r1_stat(p_msk, b_msk, r1_mor * r1_ch)
+                + f32::from(a.weaken_penalty) - if a.wight_order { 10.0 } else { 0.0 };
+            a.r1_rsk_unbaked = unbake_r1_stat(p_rsk, b_rsk, r1_mor * r1_ch) + f32::from(a.weaken_penalty);
+            a.r1_mdef_unbaked = unbake_r1_stat(p_mdef, b_mdef, r1_mor) + f32::from(a.weaken_penalty);
             a.r1_rdef_unbaked = unbake_r1_stat(p_rdef, b_rdef, r1_mor);
             // Unbake R1 Shield Sergeant auto-shieldwall from `r1_mdef_unbaked`/`r1_rdef_unbaked`
             if (a.effects & EFF_SHIELDWALL) != 0 && a.has_shield() {
@@ -2607,11 +2815,29 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.footwork" => a.skills |= SK_FOOTWORK,
                         "actives.rf_arrow_to_the_knee" => a.skills |= SK_ARROW_KNEE,
                         "actives.rf_cover_ally" => a.skills |= SK_COVER_ALLY,
+                        "actives.puncture" => {
+                            a.skills |= SK_PUNCTURE;
+                            a.puncture_ap = sk["ap"].as_i64().unwrap_or(4).clamp(1, 9) as i8;
+                            a.puncture_fat = sk["fat"].as_i64().unwrap_or(20).clamp(0, 50) as i8;
+                        }
                         "actives.riposte" => a.skills |= SK_RIPOSTE,
                         "actives.rally_the_troops" => a.skills |= SK_RALLY,
                         "actives.spider_bite" | "actives.webknecht_bite" => a.skills |= SK_SPIDER_BITE,
                         "actives.hyena_bite" => a.skills |= SK_HYENA_BITE,
-                        "actives.pale_weaken" => a.skills |= SK_PALE_WEAKEN,
+                        "actives.pale_weaken" => {
+                            a.skills |= SK_PALE_WEAKEN;
+                            a.weaken_aoe = sk["scourge"].as_bool().unwrap_or(false) || sk["maxR"].as_i64() == Some(6);
+                            a.weaken_ap = if a.weaken_aoe { 4 } else { 5 };
+                            a.weaken_range = if a.weaken_aoe { 6 } else { 5 };
+                            a.weaken_fat = sk["bFat"].as_i64().filter(|&fat| fat >= 0).unwrap_or(12).clamp(0, 40) as i8;
+                            if sk["used"].as_bool().unwrap_or(false) {
+                                a.weaken_cast_round = state.round.max(1);
+                            }
+                        }
+                        "actives.pale_nether_step" => a.skills |= SK_PALE_NETHER_STEP,
+                        "actives.pale_banshee_wail" => a.skills |= SK_PALE_BANSHEE_WAIL,
+                        "actives.pale_horrific_wail" => a.skills |= SK_PALE_HORRIFIC_WAIL,
+                        "actives.pale_ghost_touch" => a.skills |= SK_PALE_GHOST_TOUCH,
                         "actives.pale_corpse_shot" => {
                             a.skills |= SK_PALE_CORPSE_SHOT;
                             a.cshot_fat = sk["fat"].as_i64().unwrap_or(20).clamp(0, 40) as i8;
@@ -2662,6 +2888,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             a.pri_is_pierce = if is_rng || matches!(sid, "actives.thrust" | "actives.impale" | "actives.prong" | "actives.puncture" | "actives.stab" | "actives.rf_sword_thrust" | "actives.rf_halberd_impale") { 1 } else { 0 };
                             a.pri_is_overhead = if matches!(sid, "actives.overhead_strike" | "actives.smite" | "actives.cudgel") { 1 } else { 0 };
                             a.pri_is_split_man = if sid == "actives.split_man" { 1 } else { 0 };
+                            a.pri_is_cascade = sid == "actives.cascade";
                             a.pri_is_axe_chop = if matches!(sid, "actives.chop" | "actives.split_man") { 1 } else { 0 };
                             if let Some(dm) = sk["dirMult"].as_f64() {
                                 if dm > 0.0 { a.dir_mult = dm as f32; }
@@ -2687,6 +2914,14 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 state.zombie_free = 2;
             }
 
+            let ghost = a_val["effects"].as_array().is_some_and(|effects| effects.iter()
+                .any(|id| id.as_str() == Some("racial.pale_ghost")));
+            a.parse_pale_combat(&a_val["paleCombat"], ghost);
+            let unchill = 1.0 / a.pale.chill_mult();
+            a.r1_msk_unbaked *= unchill;
+            a.r1_rsk_unbaked *= unchill;
+            a.r1_mdef_unbaked = a.r1_mdef_unbaked * unchill - a.pale.melee_defense_modifier();
+            a.r1_rdef_unbaked *= unchill;
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {
                 state.occ_actor[t_idx as usize] = uid as i16;
@@ -2695,5 +2930,6 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         }
     }
     state.init_actor_count = state.n_actors;
+    state.capture_wight_adjacency();
     Ok(state)
 }

@@ -173,7 +173,7 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
     {
         local background = S.getUndeadBackground(this);
         local bound = S.isSoulbound(this);
-        if (background == null || background.m.PaleGhost || background.m.PaleRanged || (background.m.PaleTier < 2 && !bound))
+        if (background == null || (!background.m.PaleGhost && (background.m.PaleRanged || (background.m.PaleTier < 2 && !bound))))
             return __original(_killer, _skill, _tile, _fatality);
 
         local appearance = this.getItems().getAppearance();
@@ -181,7 +181,22 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         appearance.HideHair = true;
         appearance.HideBeard = true;
         local skeleton = background.m.PaleSkeleton;
-        if ((skeleton && !bound) || _fatality == ::Const.FatalityType.Decapitated || _fatality == ::Const.FatalityType.Smashed)
+        local ghostBody = null;
+        local ghostBrush = null;
+        if (background.m.PaleGhost)
+        {
+            // The player casualty stub adds "_dead" to the live brush name even when appearance.Corpse is set.
+            ghostBody = this.getSprite("body");
+            ghostBrush = ghostBody.HasBrush ? ghostBody.getBrush().Name : null;
+            if (ghostBrush == null || !::doesBrushExist(ghostBrush + "_dead"))
+                ghostBody.setBrush("bust_naked_body_01");
+            // human.onDeath serializes the face brush even when the corpse head is hidden.
+            local head = this.getSprite("head");
+            if (!head.HasBrush || !("Name" in head.getBrush()))
+                head.setBrush("bgpu_bust_head_01");
+            appearance.HideCorpseHead = true;
+        }
+        else if ((skeleton && !bound) || _fatality == ::Const.FatalityType.Decapitated || _fatality == ::Const.FatalityType.Smashed)
         {
             // Use the engine's separate corpse layers for skeletons and detached heads.
             this.getSprite("body").setBrush(skeleton ? "bust_skeleton_body_01" : "bust_naked_body_01");
@@ -199,6 +214,8 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         appearance.HideCorpseHead = before.Head;
         appearance.HideHair = before.Hair;
         appearance.HideBeard = before.Beard;
+        if (ghostBrush != null && ghostBody.getBrush().Name != ghostBrush)
+            ghostBody.setBrush(ghostBrush);
         return result;
     };
 });

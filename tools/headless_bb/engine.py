@@ -385,6 +385,7 @@ class SkillState:
     free_uses_left: int
     scourge: bool
     rem_uses: int = -1
+    used: bool = False
     base_fat: int = -1
     base_fat_mult: float = 1.0
     fat_adj: int = 0
@@ -415,13 +416,15 @@ class SkillState:
             elif sid in ("actives.throw_javelin", "actives.throw_axe", "actives.throw_spear", "actives.throw_balls"):
                 hpt = -15
         uhc_raw = d.get("usesHitchance", d.get("uhc", True))
+        weaken = sid == "actives.pale_weaken"
+        scourge = bool(d.get("scourge", False)) or (weaken and _iv(d.get("maxR"), 5) == 6)
         return SkillState(
             id=sid,
             cls=str(d.get("cls") or ""),
-            ap=_iv(d.get("ap"), 4),
+            ap=(4 if scourge else 5) if weaken else _iv(d.get("ap"), 4),
             fat=_iv(d.get("fat"), 10),
-            min_r=_iv(d.get("minR"), 0),
-            max_r=_iv(d.get("maxR"), 1),
+            min_r=2 if weaken else _iv(d.get("minR"), 0),
+            max_r=(6 if scourge else 5) if weaken else _iv(d.get("maxR"), 1),
             max_lvl=_iv(d.get("maxLvl"), 1),
             is_atk=bool(d.get("isAtk", False)),
             is_ranged=bool(d.get("isRanged", False)),
@@ -436,13 +439,56 @@ class SkillState:
             spw_rel=True if d.get("spwRel") is None else bool(d.get("spwRel")),
             ign_rip=bool(d.get("ignRip", False)),
             free_uses_left=_iv(d.get("freeUses"), 0),
-            scourge=bool(d.get("scourge", False)),
+            scourge=scourge,
+            used=bool(d.get("used", False)),
             rem_uses=_iv(d.get("remUses"), -1),
             base_fat=_iv(d.get("bFat"), -1),
             base_fat_mult=_fv(d.get("fMult"), 1.0),
             fat_adj=_iv(d.get("fatAdj"), 0),
             uses_hitchance=bool(uhc_raw),
         )
+
+
+@dataclass(slots=True)
+class PaleCombatState:
+    ghost: bool = False
+    ward: int = 0
+    nether_round: int = -1
+    banshee_used: bool = False
+    banshee_veil_round: int = -1
+    phase_turns: int = 0
+    phase_round: int = -1
+    ether_stacks: int = 0
+    ether_hit: bool = False
+    reform_spent: bool = False
+    mist_round: int = 1
+    shaken_stacks: int = 0
+    chill_turns: int = 0
+    malaise: bool = False
+    numb_turns: int = 0
+    followers: int = 0
+
+    @classmethod
+    def from_snapshot(cls, raw: dict, effects: set[str]) -> "PaleCombatState":
+        ghost = bool(raw.get("pGhost")) or "racial.pale_ghost" in effects
+        return cls(
+            ghost=ghost, ward=int(raw.get("gWard", int(ghost))),
+            nether_round=int(raw.get("gStepUsed", -1)), banshee_used=bool(raw.get("gBansheeUsed")),
+            banshee_veil_round=int(raw.get("gVeilUsed", -1)), phase_turns=int(raw.get("gPhase", 0)),
+            phase_round=int(raw.get("gPhaseUsed", -1)), ether_stacks=int(raw.get("gEther", 0)),
+            ether_hit=bool(raw.get("gEtherHit")), reform_spent=raw.get("gReform") == 2,
+            mist_round=int(raw.get("gMist", 1)), shaken_stacks=int(raw.get("gShaken", 0)),
+            chill_turns=int(raw.get("gChill", 0)), malaise=bool(raw.get("gMalaise")),
+            numb_turns=int(raw.get("gNumb", 0)), followers=int(raw.get("flwFlags", 0)),
+        )
+
+
+PALE_FOLLOWER_BANSHEE = 1
+PALE_FOLLOWER_EMBALMER = 2
+PALE_FOLLOWER_EMBALMER_MASTER = 4
+PALE_FOLLOWER_WIGHT = 8
+PALE_FOLLOWER_BLOOD = 16
+PALE_FOLLOWER_BLOOD_FEAST = 32
 
 
 @dataclass
@@ -580,7 +626,9 @@ class ActorState:
     possess_will: int = 0
     infusion_turns: int = 0
     weaken_turns: int = 0
-    weaken_amt: int = 7
+    weaken_amt: int = 0
+    wight_order: bool = False
+    pale: PaleCombatState = field(default_factory=PaleCombatState)
     prey_turns: int = 0
     curse_turns: int = 0
     curse_will: int = 0
@@ -872,9 +920,13 @@ class ActorState:
         """Single-actor turn-loop continuation condition (decouples `ap >= 2` for unwaited Second Wind units)."""
         return self.ap >= 2 or self.can_second_wind_wait()
 
+    @property
+    def ignores_movement_zoc(self) -> bool:
+        return bool(self.pale.followers & PALE_FOLLOWER_BANSHEE)
+
     def move_ap_costs(self) -> np.ndarray:
         drop = (1 if self.infusion_turns > 0 else 0) + (1 if self.graft_tendon else 0)
-        add = 2 if (self.knee_arrow_turns > 0 or "effects.rf_arrow_to_the_knee" in self.effects) else 0
+        add = self.pale.chill_turns + (2 if (self.knee_arrow_turns > 0 or "effects.rf_arrow_to_the_knee" in self.effects) else 0)
         if drop <= 0 and add <= 0:
             return self.ap_costs
         return np.maximum(1, self.ap_costs - drop + add)
@@ -1013,8 +1065,8 @@ class ActorState:
             m *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
         if "effects.rf_deep_impact" in self.effects:
             m *= 0.50
-        if "effects.rf_grave_chill" in self.effects:
-            m *= 0.75
+        if self.pale.chill_turns > 0:
+            m *= 1.0 - self.pale.chill_turns * 0.15
         m *= self._injury_stat_mult(0)
         if self.insect_swarm_turns > 0:
             m *= 0.65
@@ -1041,7 +1093,7 @@ class ActorState:
         return self.stat_initiative()
 
     def effective_msk_float(self) -> float:
-        v = float(self.r1_msk_unbaked)
+        v = float(self.r1_msk_unbaked) + (10.0 if self.wight_order else 0.0)
         if "perk.rf_strength_in_numbers" in self.perks:
             v += 2.0 * float(self.adj_ally_count - self.r1_sin_allies)
         has_dc = "effects.pale_dead_command_status" in self.effects
@@ -1078,8 +1130,8 @@ class ActorState:
             v *= max(0.30, 1.0 - 0.10 * self.overwhelm_stacks)
         if "effects.rf_deep_impact" in self.effects:
             v *= 0.50
-        if "effects.rf_grave_chill" in self.effects:
-            v *= 0.75
+        if self.pale.chill_turns > 0:
+            v *= 1.0 - self.pale.chill_turns * 0.15
         v *= self._injury_stat_mult(0)
         if self.insect_swarm_turns > 0:
             v *= 0.65
@@ -1090,6 +1142,8 @@ class ActorState:
 
     def effective_rsk_float(self) -> float:
         v = float(self.r1_rsk_unbaked)
+        if self.pale.chill_turns > 0:
+            v *= 1.0 - self.pale.chill_turns * 0.15
         if "perk.rf_strength_in_numbers" in self.perks:
             v += 2.0 * float(self.adj_ally_count - self.r1_sin_allies)
         if "perk.rf_entrenched" in self.perks:
@@ -1127,6 +1181,11 @@ class ActorState:
 
     def effective_mdef(self, adj_sw_allies: int = 0, adj_shield_allies: int = 0, adj_enemies: int = 0) -> int:
         v = float(self.r1_mdef_unbaked) + float(self.reach_adv_stacks * 5)
+        v += 3 * self.pale.ether_stacks - 5 * self.pale.shaken_stacks
+        if self.pale.followers & PALE_FOLLOWER_WIGHT:
+            v += 2 * min(3, self.adj_undead_count)
+        if self.weaken_turns > 0:
+            v -= float(self.weaken_amt)
         if self.has_shield:
             live_sm, _ = self._shield_live_def()
             v += float(live_sm - self.r1_shield_mdef)
@@ -1183,21 +1242,23 @@ class ActorState:
             v *= 1.0 + 0.05 * self.battle_fervor_stacks
         if "effects.rf_deep_impact" in self.effects:
             v *= 0.50
-        if "effects.rf_grave_chill" in self.effects:
-            v *= 0.75
+        if self.pale.chill_turns > 0:
+            v *= 1.0 - self.pale.chill_turns * 0.15
         v *= self._injury_stat_mult(2)
         if self.possessed_turns > 0:
             v += 10.0
         if self.nine_lives_active:
             v += 15.0
-        if self.weaken_turns > 0:
-            v -= float(self.weaken_amt)
         if self.insect_swarm_turns > 0:
             v *= 0.65
         return int(math.floor(v + 1e-6))
 
     def effective_rdef(self, adj_sw_allies: int = 0, adj_shield_allies: int = 0) -> int:
         v = float(self.r1_rdef_unbaked)
+        if self.pale.followers & PALE_FOLLOWER_WIGHT:
+            v += 2 * min(3, self.adj_undead_count)
+        if self.pale.chill_turns > 0:
+            v *= 1.0 - self.pale.chill_turns * 0.15
         if self.has_shield:
             _, live_sr = self._shield_live_def()
             v += float(live_sr - self.r1_shield_rdef)
@@ -1466,6 +1527,9 @@ class HeadlessBattle:
                             has_comrade0 = True
             act.r1_sin_allies = adj_allies0
             act.r1_adj_undead_count = adj_ud0
+            if act.pale.followers & PALE_FOLLOWER_WIGHT:
+                act.r1_mdef_unbaked -= 2 * min(3, adj_ud0)
+                act.r1_rdef_unbaked -= 2 * min(3, adj_ud0)
             act.r1_adj_living_ally = has_liv0
             act.r1_living_bond_comrade = has_comrade0
             act.r1_dead_cmd = "effects.pale_dead_command_status" in act.effects
@@ -1690,6 +1754,10 @@ class HeadlessBattle:
         else:
             r1_mor_m = 1.0
         r1_champ_sk = 1.15 if "racial.champion" in effects_set else 1.0
+        pale = PaleCombatState.from_snapshot(d.get("paleCombat", {}), effects_set)
+        if pale.ghost:
+            flags_set.update(("undead", "ghost"))
+            ap_arr.fill(2)
 
         def _unbake_r1_stat(cur_v: int, base_v: int, mult_v: float) -> float:
             if abs(mult_v - 1.0) < 1e-6:
@@ -1701,10 +1769,21 @@ class HeadlessBattle:
                 return float(cand)
             return float(cur_v) / mult_v
 
+        wight_order = "effects.pale_wight_order" in effects_set
+        weaken_turns = int(d.get("wkTurns", 0))
+        weaken_amt = int(d.get("wkPenalty", 0)) if weaken_turns > 0 else 0
         r1_msk_ub = _unbake_r1_stat(int(p["msk"]), int(b["msk"]), r1_mor_m * r1_champ_sk)
-        r1_rsk_ub = _unbake_r1_stat(int(p["rsk"]), int(b["rsk"]), r1_mor_m * r1_champ_sk)
-        r1_mdef_ub = _unbake_r1_stat(int(p["mdef"]), int(b["mdef"]), r1_mor_m)
+        r1_msk_ub += weaken_amt - (10 if wight_order else 0)
+        r1_rsk_ub = _unbake_r1_stat(int(p["rsk"]), int(b["rsk"]), r1_mor_m * r1_champ_sk) + weaken_amt
+        r1_mdef_ub = _unbake_r1_stat(int(p["mdef"]), int(b["mdef"]), r1_mor_m) + weaken_amt
         r1_rdef_ub = _unbake_r1_stat(int(p["rdef"]), int(b["rdef"]), r1_mor_m)
+        if pale.chill_turns:
+            unchill = 1.0 / (1.0 - min(2, pale.chill_turns) * 0.15)
+            r1_msk_ub *= unchill
+            r1_rsk_ub *= unchill
+            r1_mdef_ub *= unchill
+            r1_rdef_ub *= unchill
+        r1_mdef_ub += 5 * pale.shaken_stacks - 3 * pale.ether_stacks
         return ActorState(
             uid=uid,
             orig_id=int(d["id"]),
@@ -1730,7 +1809,7 @@ class HeadlessBattle:
             fat_costs=fat_arr,
             lvl_ap=int(d.get("lvlAP", 1)),
             lvl_fat=int(d.get("lvlFat", 4)),
-            max_trav_lvl=max(1, int(d.get("maxTravLvl", 1))),
+            max_trav_lvl=3 if pale.ghost else max(1, int(d.get("maxTravLvl", 1))),
             flags=flags_set,
             will=int(d.get("will", 0)),
             nimble_mult=nim_hp,
@@ -1792,6 +1871,12 @@ class HeadlessBattle:
             perks=perks_set,
             effects=effects_set,
             skills=skills_map,
+            wight_order=wight_order,
+            pale=pale,
+            weaken_turns=weaken_turns,
+            weaken_amt=weaken_amt,
+            prey_turns=int(d.get("preyT", 0)),
+            weaken_cast_round=int(d.get("round", 1)) if (weaken := skills_map.get("actives.pale_weaken")) is not None and weaken.used else -1,
             agent_cls=str(ag.get("cls", "military_melee_agent")),
             flank_mult=float(ag.get("flankMult", 1.0)),
             multi_opp_mult=float(ag.get("multiOppMult", 1.25)),
@@ -1916,6 +2001,7 @@ class HeadlessBattle:
         cloned_actors: List[ActorState] = []
         for a in self.actors:
             c = copy.copy(a)
+            c.pale = copy.copy(a.pale)
             c.flags = set(a.flags)
             c.perks = set(a.perks)
             c.effects = set(a.effects)
@@ -3224,6 +3310,8 @@ class HeadlessBattle:
                 elif sk.id in ("actives.impale", "actives.strike", "actives.rupture", "actives.reap", "actives.rf_gouge") and "perk.mastery.polearm" not in attacker.perks:
                     dyn_hb -= 15
             msk_add = float(dyn_hb + (attacker.main.acc_add if attacker.main is not None else 0))
+            if attacker.pale.phase_turns > 0:
+                msk_add += 10.0
             # Pale Sovereign `effects.pale_living_bond`: permanent undead adj to Confident living gets +5 MSk
             if "effects.pale_living_bond" in attacker.effects and "undead" in attacker.flags and attacker.adj_confident_living:
                 msk_add += 5.0
@@ -3242,7 +3330,7 @@ class HeadlessBattle:
                 msk_add += 10.0
 
             # Reforged `rf_reach` calculation (exact formula from rf_reach.nut L60-115 + BF/Nimble/Poise/Duelist/FormidableApproach/SweepingStrikes)
-            is_ghost_no_reach = ("racial.ghost" in attacker.effects and attacker.reach <= 0) or sk.id == "actives.ghastly_touch"
+            is_ghost_no_reach = ("racial.ghost" in attacker.effects and attacker.reach <= 0) or sk.id in ("actives.ghastly_touch", "actives.pale_ghost_touch")
             if attacker.aff_reach and target.aff_reach and not is_ghost_no_reach and dist <= 2:
                 reach_los = True
                 if dist == 2:
@@ -3308,7 +3396,7 @@ class HeadlessBattle:
 
             atk_val = attacker.effective_msk_float() + msk_add * attacker.melee_skill_mult()
 
-            def_val = float(target.effective_mdef(adj_sw, 0, 0))
+            def_val = float(target.effective_mdef(adj_sw, 0, 0)) + 2 * self._pale_soul_fear_count(target)
             # Reforged `perk.rf_pattern_recognition`: per-opponent MDef bonus
             if "perk.rf_pattern_recognition" in target.perks:
                 pr_d = target.pattern_recog.get(attacker.uid, 0)
@@ -3441,6 +3529,10 @@ class HeadlessBattle:
         if is_nat_bite:
             nb_min, nb_max, nat_arm_mult, nat_hc = self._resolve_natural_bite_props(attacker, sk)
             raw_avg = (nb_min + nb_max) * 0.5
+        elif sk.id == "actives.pale_ghost_touch":
+            raw_avg = 20.0
+        elif sk.id == "actives.pale_nether_step" and attacker.main is not None:
+            raw_avg = (attacker.main.dmg_min + attacker.main.dmg_max) * 0.5
         elif sk.id == "actives.pale_corpse_shot":
             raw_avg = 25.0
         elif sk.id == "actives.rf_ethereal_bite":
@@ -3457,6 +3549,15 @@ class HeadlessBattle:
                 raw_avg += 20.0
 
         dmg_mult = (attacker.ranged_mult if sk.is_ranged else attacker.melee_mult) * attacker.dmg_tot_mult
+        dmg_mult *= 1.0 + self._pale_soul_fear_count(attacker) * 0.08
+        if not sk.is_ranged and attacker.pale.phase_turns > 0:
+            dmg_mult *= 1.15
+        if attacker.pale.followers & PALE_FOLLOWER_BANSHEE and self.low_morale(target):
+            dmg_mult *= 1.15
+        if attacker.pale.numb_turns > 0:
+            dmg_mult *= 0.75
+        if sk.id == "actives.cascade":
+            dmg_mult /= 3.0
         if attacker.has_legatus_aura:
             dmg_mult *= 1.10
         if attacker.for_free_proc_mult < 0.999:
@@ -3509,7 +3610,7 @@ class HeadlessBattle:
         if "perk.rf_death_dealer" in attacker.perks and sk.is_atk and sk.is_aoe and not sk.is_ranged:
             dmg_mult *= 1.10
 
-        reg_mult = attacker.dmg_reg_mult
+        reg_mult = 1.0 if sk.id == "actives.pale_ghost_touch" else attacker.dmg_reg_mult
         arm_mult = 1.0 if sk.id == "actives.pale_corpse_shot" else (nat_arm_mult if is_nat_bite else attacker.dmg_arm_mult)
         if sk.cls == "rf_halberd_impale_skill":
             arm_mult = max(0.10, arm_mult - 0.20)
@@ -3550,13 +3651,24 @@ class HeadlessBattle:
                 eff_dir_add += 0.10 if (attacker.main is not None and attacker.main.is_bow) else 0.20
 
         # Exact `special.rf_direct_damage_limiter`: cap non-1.0 direct damage at 0.95 (excess -> % chance for 1.0)
-        raw_dir_unclamped = eff_dir_mult * (sk.dir_mult + eff_dir_add)
+        direct_base = sk.dir_mult
+        if sk.id == "actives.pale_nether_step" and attacker.main is not None:
+            direct_base = attacker.main.dir_mult
+            eff_dir_add += 0.35
+        if "perk.pale_ud_soul_rend" in attacker.perks and self.low_morale(target):
+            eff_dir_add += 0.15
+        if not sk.is_ranged:
+            if "effects.pale_cold_pierce" in attacker.effects:
+                eff_dir_add += 0.20
+            if attacker.pale.followers & PALE_FOLLOWER_BANSHEE:
+                eff_dir_add += 0.10
+        raw_dir_unclamped = eff_dir_mult * (direct_base + eff_dir_add)
         if sk.dir_mult < 1.0 and raw_dir_unclamped > 0.95:
             exc_p = min(0.95, raw_dir_unclamped - 0.95)
             dir_frac = 0.95 + exc_p * 0.05
         else:
             dir_frac = min(1.0, raw_dir_unclamped)
-        if sk.id in ("actives.puncture", "actives.ghastly_touch", "actives.rf_ethereal_bite"):
+        if sk.id in ("actives.puncture", "actives.ghastly_touch", "actives.rf_ethereal_bite", "actives.pale_ghost_touch"):
             dir_frac = 1.0
             arm_mult = 0.0
         elif sk.id in ("actives.crush_armor", "actives.destroy_armor", "actives.demolish_armor"):
@@ -3740,6 +3852,8 @@ class HeadlessBattle:
             return 0.0, 0.0
         if sk.id == "actives.pale_weaken":
             return 16.0, 0.0
+        if target.pale.ward > 0 and sk.id != "actives.cascade":
+            return 0.0, 0.0
         raw_avg, dmg_mult, reg_mult, arm_mult, dir_frac, recv_tot, p_head, h_mult = self._compute_attack_damage_inputs(attacker, target, sk)
         # Exact Vanilla `skill.getExpectedDamage`: Melee/RangedDamageMult & target recvTot scale AFTER min(armor) & floor!
         mr_m = attacker.ranged_mult if sk.is_ranged else attacker.melee_mult
@@ -3778,6 +3892,8 @@ class HeadlessBattle:
             return 0.0, 0.0
         if sk.id == "actives.pale_weaken":
             return 16.0, 0.0
+        if target.pale.ward > 0 and sk.id != "actives.cascade":
+            return 0.0, 0.0
         raw_avg, dmg_mult, reg_mult, arm_mult, dir_frac, recv_tot, p_head, h_mult = self._compute_attack_damage_inputs(attacker, target, sk)
         reg_dmg = raw_avg * reg_mult * dmg_mult
         arm_dmg = raw_avg * arm_mult * dmg_mult
@@ -3867,6 +3983,15 @@ class HeadlessBattle:
 
     def _on_actor_killed(self, killer: Optional[ActorState], victim: ActorState, decapitated: bool = False, sk: Optional[SkillState] = None, is_fatality: bool = False):
         t = victim.tile
+        if killer is not None and killer.side != victim.side and killer.alive:
+            if killer.pale.followers & PALE_FOLLOWER_BLOOD:
+                killer.hp = min(killer.hp_max, killer.hp + 10)
+                killer.fat = max(0, killer.fat - 8)
+            if killer.pale.followers & PALE_FOLLOWER_BLOOD_FEAST:
+                killer.pale.followers &= ~PALE_FOLLOWER_BLOOD_FEAST
+                killer.hp = min(killer.hp_max, killer.hp + 20)
+                killer.fat = max(0, killer.fat - 10)
+            self._spread_ghost_grief(killer)
         rem_death_arm = max(0, victim.body_armor) + max(0, victim.head_armor)
         victim.alive = False
         if 0 <= t < self.n_tiles and self.occ_actor[t] == victim.uid:
@@ -3983,11 +4108,20 @@ class HeadlessBattle:
     def execute_attack_hit(self, attacker: ActorState, target: ActorState, sk: SkillState, allow_diversion: bool = True, is_free_aoo: bool = False) -> bool:
         with self._unmasked_ground_truth():
             self._mark_bush_reveal(attacker)
-            return self._execute_attack_hit_impl(attacker, target, sk, allow_diversion=allow_diversion, is_free_aoo=is_free_aoo)
+            if sk.id != "actives.cascade":
+                return self._execute_attack_hit_impl(attacker, target, sk, allow_diversion, is_free_aoo)
+            hit = False
+            for segment in range(3):
+                if not target.alive or not attacker.alive:
+                    break
+                hit = self._execute_attack_hit_impl(attacker, target, sk, allow_diversion, is_free_aoo, segment != 0) or hit
+            return hit
 
-    def _execute_attack_hit_impl(self, attacker: ActorState, target: ActorState, sk: SkillState, allow_diversion: bool = True, is_free_aoo: bool = False) -> bool:
+    def _execute_attack_hit_impl(self, attacker: ActorState, target: ActorState, sk: SkillState, allow_diversion: bool = True, is_free_aoo: bool = False, later_hit: bool = False) -> bool:
         if not target.alive or not attacker.alive:
             return False
+        if sk.id == "actives.pale_weaken":
+            return self._resolve_weaken(attacker, target, sk)
 
         if not is_free_aoo and self.trace_actions and self.round <= 4:
             self.record_trace(attacker, "attack", sk.id, target.tile)
@@ -4105,6 +4239,16 @@ class HeadlessBattle:
             is_hit = self.rng.randint(1, 100) <= to_hit
 
         if not is_hit:
+            if not sk.is_ranged:
+                attacker.pale.phase_turns = 0
+                if "perk.pale_ud_phase_shift" in target.perks and target.pale.phase_round != self.round:
+                    target.pale.phase_round = self.round
+                    target.pale.phase_turns = 2
+                if self.tile_dist(attacker.tile, target.tile) == 1 and attacker.side != target.side:
+                    if "effects.pale_void_duality" in target.effects:
+                        attacker.pale.chill_turns = 2
+                    if "effects.pale_mist_ward" in target.effects and attacker.uses_fatigue():
+                        attacker.fat = min(attacker.fat_max, attacker.fat + 8)
             if not is_free_aoo and attacker.exploit_opponents:
                 attacker.exploit_opponents.clear()
             if not is_free_aoo:
@@ -4153,6 +4297,15 @@ class HeadlessBattle:
             return False
 
         # Hit landed!
+        phase_attack = not sk.is_ranged and attacker.pale.phase_turns > 0
+        adjacent_enemy = attacker.side != target.side and self.tile_dist(attacker.tile, target.tile) == 1
+        if sk.id not in ZERO_WEAPON_DMG_ATTACK_IDS and self._block_ghost_hit(attacker, target, sk, later_hit):
+            if not sk.is_ranged:
+                attacker.pale.phase_turns = 0
+            if adjacent_enemy and "effects.pale_void_duality" in target.effects:
+                attacker.pale.chill_turns = 2
+            attacker.fast_adapt_stacks = 0
+            return True
         has_exploit_hit = "perk.rf_exploit_opening" in attacker.perks and target.uid in attacker.exploit_opponents
         if not is_free_aoo and attacker.exploit_opponents:
             attacker.exploit_opponents.clear()
@@ -4187,36 +4340,7 @@ class HeadlessBattle:
 
         # Compute actual rolled HP & Armor damage
         is_head = False
-        if sk.id == "actives.pale_weaken":
-            w_val = max(0, attacker.will if attacker.will > 0 else attacker.brav - 20)
-            dur = 2 + (1 if "perk.bgp_necro_grandmaster" in attacker.perks else 0)
-            pen = 2 + (w_val // 20)
-            hp_inflicted = self.rng.randint(12, 20)
-            arm_inflicted = 0
-            # Clear previous prey mark on other enemies (only 1 prey active at a time)
-            for other in self.actors:
-                if other.uid != target.uid and other.prey_turns > 0:
-                    other.prey_turns = 0
-            target.weaken_turns = dur
-            target.weaken_amt = pen
-            target.prey_turns = dur
-            attacker.weaken_cast_round = self.round
-            self.trigger_grandmaster_pulse(attacker)
-            # Scourge Weaken 1-tile AoE splash (50% direct damage + full weaken debuff to adjacent enemies)
-            if sk.scourge or self.oath == 2:
-                splash_dmg = max(1, hp_inflicted // 2)
-                t_center = target.tile
-                for d_nb in range(6):
-                    nb_t = self.neighbors[t_center, d_nb]
-                    if nb_t >= 0 and self.occ_actor[nb_t] >= 0:
-                        adj_e = self.actors[self.occ_actor[nb_t]]
-                        if adj_e.alive and adj_e.side != attacker.side:
-                            adj_e.weaken_turns = dur
-                            adj_e.weaken_amt = pen
-                            self._apply_direct_spell_hp(attacker, adj_e, splash_dmg)
-            self.mark_aura_dirty()
-            self.refresh_auras()
-        elif sk.id in ZERO_WEAPON_DMG_ATTACK_IDS:
+        if sk.id in ZERO_WEAPON_DMG_ATTACK_IDS:
             hp_inflicted = 0
             arm_inflicted = 0
         else:
@@ -4239,6 +4363,10 @@ class HeadlessBattle:
                 if sk.cls in ("rf_halberd_sunder_skill", "rf_great_cleave_skill"):
                     d_min += 20
                     d_max += 20
+            if sk.id == "actives.pale_ghost_touch":
+                d_min, d_max = 15, 25
+            elif sk.id == "actives.pale_nether_step" and attacker.main is not None:
+                d_min, d_max = attacker.main.dmg_min, attacker.main.dmg_max
             raw_reg = float(self.rng.randint(max(1, d_min), max(1, d_max)))
             raw_arm = float(self.rng.randint(max(1, d_min), max(1, d_max)))
             if not is_nat_bite and sk.id not in ("actives.pale_corpse_shot", "actives.rf_ethereal_bite") and attacker.main is not None and not attacker.main.is_2h and attacker.off is None and not attacker.main.is_ranged and attacker.dmg_max <= attacker.main.dmg_max:
@@ -4370,10 +4498,28 @@ class HeadlessBattle:
                 fat_hit += 8 if attacker.main.is_2h else 5
             target.fat = min(target.fat_max, target.fat + fat_hit)
 
+        if phase_attack:
+            attacker.pale.phase_turns = 0
+        if adjacent_enemy and "effects.pale_void_duality" in target.effects:
+            attacker.pale.chill_turns = 2
+        if (hp_inflicted > 0 or arm_inflicted > 0) and "perk.pale_ud_ethereal_veil" in target.perks:
+            target.pale.ether_hit = True
+            target.pale.ether_stacks = 0
+            if hp_inflicted > 0 and adjacent_enemy and attacker.uses_fatigue():
+                attacker.pale.numb_turns = max(attacker.pale.numb_turns, 1 if attacker.is_turn_done else 2)
+        if adjacent_enemy and hp_inflicted + arm_inflicted > 0 and target.pale.followers & PALE_FOLLOWER_EMBALMER_MASTER:
+            for tile in self.neighbors[target.tile]:
+                if tile < 0 or self.occ_actor[tile] < 0:
+                    continue
+                enemy = self.actors[self.occ_actor[tile]]
+                if enemy.alive and enemy.side != target.side and enemy.uses_fatigue():
+                    enemy.fat = min(enemy.fat_max, enemy.fat + 6)
         # Record damage telemetry
         pre_hp = target.hp
         actual_hp_loss = min(pre_hp, hp_inflicted)
         target.hp -= actual_hp_loss
+        self._try_ghost_reform(target)
+        actual_hp_loss = max(0, pre_hp - target.hp)
         if target.hp <= 0 and "perk.pale_ud_unlife" in target.perks and not target.unlife_spent:
             target.unlife_spent = True
             target.hp = max(1, int(math.floor(target.hp_max * 0.30)))
@@ -4409,6 +4555,14 @@ class HeadlessBattle:
         if thorns_dmg > 0 and attacker.alive:
             self._apply_direct_pierce_thorns(target, attacker, thorns_dmg)
 
+        if target.hp > 0 and not sk.is_ranged and attacker.side != target.side:
+            edge = int(attacker.effective_bravery() * 0.08) if sk.is_wep and "perk.pale_ud_ghastly_edge" in attacker.perks else 0
+            cold = 12 if "effects.pale_cold_pierce" in attacker.effects and (self.low_morale(target)
+                                                                            or not (target.turn_started or target.is_turn_done)) else 0
+            if edge + cold > 0:
+                self._apply_direct_spell_hp(attacker, target, edge + cold)
+                if not target.alive:
+                    return True
         # Necrosavant / Blood Sucking (`racial.vampire`) lifesteal on melee HP damage dealt
         if actual_hp_loss > 0 and not sk.is_ranged and "racial.vampire" in attacker.perks and attacker.alive:
             attacker.hp = min(attacker.hp_max, attacker.hp + actual_hp_loss)
@@ -4732,12 +4886,172 @@ class HeadlessBattle:
 
         return True
 
+    @staticmethod
+    def low_morale(actor: ActorState) -> bool:
+        return actor.morale != MORALE_IGNORE and actor.morale < MORALE_STEADY
+
+    def _test_morale(self, actor: ActorState, modifier: int = 0) -> bool:
+        if not actor.alive or actor.morale == MORALE_IGNORE:
+            return False
+        threshold = actor.effective_bravery() + modifier
+        for tile in self.neighbors[actor.tile]:
+            if tile >= 0 and self.occ_actor[tile] >= 0:
+                neighbor = self.actors[self.occ_actor[tile]]
+                if neighbor.alive and neighbor.morale != MORALE_FLEEING:
+                    threshold += 3 if actor.side == neighbor.side else -3
+        return self.rng.randint(1, 100) <= min(95, threshold)
+
+    def _block_ghost_hit(self, caster: ActorState, target: ActorState, skill: SkillState, later_hit: bool) -> bool:
+        if target.pale.ward > 0:
+            if later_hit:
+                return False
+            target.pale.ward -= 1
+            return True
+        if (skill.is_ranged or "actives.pale_banshee_wail" not in target.skills
+                or target.pale.banshee_veil_round == self.round or not self.low_morale(caster)):
+            return False
+        target.pale.banshee_veil_round = self.round
+        return not self._test_morale(caster, -5 if "trait.pale_ghost_wailing" in target.effects else 0)
+
+    @staticmethod
+    def _try_ghost_reform(actor: ActorState) -> None:
+        if actor.hp > 0 or actor.pale.reform_spent or "perk.pale_ud_ghost_reform" not in actor.perks:
+            return
+        actor.pale.reform_spent = True
+        actor.hp = max(1, actor.hp_max * 30 // 100)
+        actor.bleed_stacks.clear()
+        actor.goblin_poison_turns = actor.undead_poison_turns = 0
+        actor.effects.difference_update(("effects.goblin_poison", "effects.bgp_undead_poison"))
+        actor.pale.ward = min(3, actor.pale.ward + 1)
+
+    def _pale_soul_fear_count(self, actor: ActorState) -> int:
+        if "perk.pale_ud_soul_fear" not in actor.perks:
+            return 0
+        return min(4, sum(e.alive and actor.side != e.side and self.low_morale(e)
+                          and self.tile_dist(actor.tile, e.tile) <= 3 for e in self.actors))
+
+    def _spread_ghost_grief(self, actor: ActorState) -> None:
+        if "effects.pale_grief_echo" in actor.effects:
+            for enemy in self.actors:
+                if enemy.alive and enemy.side != actor.side and self.low_morale(enemy) and self.tile_dist(actor.tile, enemy.tile) <= 3:
+                    enemy.pale.malaise = True
+
+    def ghost_skill_target(self, actor: ActorState, sk: SkillState, target: Optional[ActorState]) -> int:
+        if sk.id == "actives.pale_banshee_wail":
+            return actor.tile if not actor.pale.banshee_used else -1
+        if target is None or not target.alive or target.side == actor.side:
+            return -1
+        distance = self.tile_dist(actor.tile, target.tile)
+        if not sk.min_r <= distance <= sk.max_r or abs(int(self.levels[actor.tile]) - int(self.levels[target.tile])) > sk.max_lvl:
+            return -1
+        if sk.id == "actives.pale_ghost_touch":
+            return target.tile if actor.main is None else -1
+        if sk.id != "actives.pale_nether_step":
+            return target.tile
+        if actor.pale.nether_round == self.round or actor.is_rooted or actor.main is None or not actor.main.is_melee:
+            return -1
+        if distance == 1:
+            return actor.tile
+        candidates = [t for t in self.neighbors[target.tile] if t >= 0 and self.occ_actor[t] < 0 and not self.static_blocked[t]
+                      and abs(int(self.levels[t]) - int(self.levels[target.tile])) <= 3]
+        return min(candidates, key=lambda t: self.tile_dist(actor.tile, t), default=-1)
+
+    def execute_ghost_skill(self, actor: ActorState, sk: SkillState, target: Optional[ActorState]) -> bool:
+        if not actor.alive or actor.is_stunned:
+            return False
+        destination = self.ghost_skill_target(actor, sk, target)
+        ap, fat = self.effective_skill_cost(actor, sk)
+        if destination < 0 or actor.ap < ap or (actor.uses_fatigue() and actor.fat + fat > actor.fat_max):
+            return False
+        actor.ap -= ap
+        if actor.uses_fatigue():
+            actor.fat += fat
+        actor.used_skill_this_turn = True
+        if sk.id == "actives.pale_nether_step":
+            actor.pale.nether_round = self.round
+            if destination != actor.tile:
+                self.occ_actor[actor.tile] = -1
+                self.occ_actor[destination] = actor.uid
+                actor.tile = destination
+                self.mark_pos_dirty()
+                self.refresh_auras()
+            self.execute_attack_hit(actor, target, sk, allow_diversion=False)
+            if not target.alive:
+                actor.pale.ward = max(1, actor.pale.ward)
+            return True
+        if sk.id == "actives.pale_ghost_touch":
+            self.execute_attack_hit(actor, target, sk, allow_diversion=False)
+            return True
+        fearsome = "perk.fearsome" in actor.perks
+        wailing = 5 if "trait.pale_ghost_wailing" in actor.effects else 0
+        bravery = actor.effective_bravery()
+        grief = "effects.pale_grief_echo" in actor.effects
+        with self._unmasked_ground_truth():
+            if sk.id == "actives.pale_banshee_wail":
+                actor.pale.banshee_used = True
+                extra = max(0, int((bravery - 15) * 0.15)) if fearsome else 0
+                for enemy in self.actors:
+                    if not enemy.alive or enemy.side == actor.side or enemy.morale == MORALE_IGNORE or enemy.morale <= MORALE_FLEEING:
+                        continue
+                    distance = self.tile_dist(actor.tile, enemy.tile)
+                    if distance <= 4 and self.check_morale(enemy, -1, -(max(5, 25 - 5 * distance) + extra + wailing)):
+                        enemy.pale.malaise = True
+                        if grief:
+                            self._apply_direct_spell_hp(actor, enemy, 12)
+            else:
+                extra = max(0, int((bravery - 15) * 0.20)) if fearsome else max(0, int((bravery - 100) * 0.15))
+                for _ in range(2):
+                    if not target.alive:
+                        break
+                    if self.check_morale(target, -1, -(extra + wailing)):
+                        target.pale.shaken_stacks += 1
+                        if grief:
+                            self._apply_direct_spell_hp(actor, target, 12)
+            self._spread_ghost_grief(actor)
+        return True
+
+    def can_target_weaken(self, caster: ActorState, target: ActorState, skill: SkillState) -> bool:
+        return (caster.alive and target.alive and target.side != caster.side
+                and caster.weaken_cast_round != self.round
+                and skill.min_r <= self.tile_dist(caster.tile, target.tile) <= skill.max_r)
+
+    def _resolve_weaken(self, caster: ActorState, target: ActorState, skill: SkillState) -> bool:
+        if not self.can_target_weaken(caster, target, skill):
+            return False
+        caster.weaken_cast_round = self.round
+        if self.trace_actions and self.round <= 4:
+            self.record_trace(caster, "skill", skill.id, target.tile)
+        damage = self.rng.randint(12, 20)
+        will = caster.will if caster.will > 0 else max(0, caster.brav - 20)
+        duration = 2 + int("perk.bgp_necro_grandmaster" in caster.perks)
+        self._apply_direct_spell_hp(caster, target, damage)
+        if target.alive:
+            target.weaken_turns, target.weaken_amt = duration, 2 + will // 20
+            for other in self.actors:
+                other.prey_turns = duration if other.uid == target.uid else 0
+        if skill.scourge:
+            for tile in self.neighbors[target.tile]:
+                if tile < 0 or self.occ_actor[tile] < 0:
+                    continue
+                other = self.actors[self.occ_actor[tile]]
+                if other.side == caster.side or not other.alive:
+                    continue
+                self._apply_direct_spell_hp(caster, other, damage // 2)
+                if other.alive:
+                    other.weaken_turns, other.weaken_amt = duration, 2 + will // 20
+        self.trigger_grandmaster_pulse(caster)
+        self.mark_aura_dirty()
+        self.refresh_auras()
+        return True
+
     def _apply_direct_spell_hp(self, caster: ActorState, target: ActorState, dmg: int):
         if not target.alive or dmg <= 0:
             return
         pre_hp = target.hp
         actual = min(pre_hp, dmg)
         target.hp -= actual
+        self._try_ghost_reform(target)
+        actual = max(0, pre_hp - target.hp)
         if target.hp <= 0 and "perk.pale_ud_unlife" in target.perks and not target.unlife_spent:
             target.unlife_spent = True
             target.hp = max(1, int(round(target.hp_max * 0.30)))
@@ -5085,7 +5399,7 @@ class HeadlessBattle:
 
         start_tile = actor.tile
         # If leaving an enemy ZoC without Footwork/Passing Step, trigger free AoOs!
-        if not ignore_zoc_aoo:
+        if not ignore_zoc_aoo and not actor.ignores_movement_zoc:
             s_lvl = self.levels[start_tile]
             for d in range(6):
                 nb = self.neighbors[start_tile, d]
@@ -5283,8 +5597,8 @@ class HeadlessBattle:
             pool = self.templates.get(f"{tmpl_key}_pool")
             if isinstance(pool, list) and len(pool) > 0:
                 t_dict = pool[self.rng.randint(0, len(pool) - 1)]
-        if t_dict is None:
-            # Fallback construct clean undead summon / raised zombie / warhound / dreadwolf
+        if t_dict is None and not is_raised_corpse:
+            # Fallback summon template when no captured template is available.
             is_hound = tmpl_key in ("warhound", "dreadwolf")
             is_skel = tmpl_key == "skeleton"
             is_lich = tmpl_key == "lich"
@@ -5434,7 +5748,7 @@ class HeadlessBattle:
         elif is_raised_corpse:
             # Authentic `BGP.Necro.raise` / `onResurrect`:
             # - `PaleShot` corpse (`is_pale_shot=True`): 100/100 HP unarmed Zombie (`zombie_bite`), 0 equipped armor (receives Flesh of Iron temp armor!).
-            # - Player ordinary corpse (`side_override == 0`): 25% HP & 25% Armor cap (`applyRaisedArmorPct` + `applyRaisedHitpointsPct`).
+            # - BGP ordinary corpse: floor(45% HP) and pre-death remaining armor.
             # - Enemy Necromancer (`side_override == 1`): Vanilla `raise_undead` (`85%` HP, full remaining gear).
             r_base_ha = 0
             r_base_ham = 0
@@ -5448,7 +5762,7 @@ class HeadlessBattle:
                 r_head = None
             else:
                 hp_r = (
-                    max(50, source_dead.hp_max if source_dead is not None else 85)
+                    max(1, source_dead.hp_max if source_dead is not None else 85)
                     if side_override == 0
                     else max(55, int((source_dead.hp_max if source_dead is not None else 80) * 0.85))
                 )
@@ -5463,19 +5777,11 @@ class HeadlessBattle:
                 r_off = copy.deepcopy(source_dead.off) if (source_dead is not None and source_dead.off is not None and source_dead.off.is_shield and source_dead.off.cond > 0) else None
                 r_body = copy.deepcopy(source_dead.body) if (source_dead is not None and source_dead.body is not None) else None
                 r_head = copy.deepcopy(source_dead.head) if (source_dead is not None and source_dead.head is not None) else None
-                if side_override == 0:
-                    if r_body is not None and r_body.cond_max > 0:
-                        cap_b = max(1, int(math.floor(r_body.cond_max * 0.25)))
-                        r_body.cond = min(r_body.cond, cap_b)
-                    elif r_body is None and source_dead is not None and source_dead.base_body_arm_max > 0:
-                        r_base_bam = source_dead.base_body_arm_max
-                        r_base_ba = max(1, int(math.floor(r_base_bam * 0.25)))
-                    if r_head is not None and r_head.cond_max > 0:
-                        cap_h = max(1, int(math.floor(r_head.cond_max * 0.25)))
-                        r_head.cond = min(r_head.cond, cap_h)
-                    elif r_head is None and source_dead is not None and source_dead.base_head_arm_max > 0:
-                        r_base_ham = source_dead.base_head_arm_max
-                        r_base_ha = max(1, int(math.floor(r_base_ham * 0.25)))
+                if source_dead is not None:
+                    r_base_bam = source_dead.base_body_arm_max
+                    r_base_ba = max(0, source_dead.base_body_arm)
+                    r_base_ham = source_dead.base_head_arm_max
+                    r_base_ha = max(0, source_dead.base_head_arm)
             act = ActorState(
                 uid=len(self.actors),
                 orig_id=9000 + len(self.actors),
@@ -5665,12 +5971,10 @@ class HeadlessBattle:
                     act.brav = max(1, chief.brav // 2)
                 # Scourge Flesh of Iron temporary armor bonus (`20 + floor(W/4)`, skip if template already applied it!)
                 self.apply_flesh_of_iron(chief, act, skip_if_present=(t_dict is not None and not is_raised_corpse))
-                if is_raised_corpse:
-                    if is_pale_shot:
-                        act.hp = act.hp_max
-                    else:
-                        act.hp = max(1, int(math.floor(act.hp_max * 0.25)))
                 self.trigger_grandmaster_pulse(chief)
+
+        if is_raised_corpse and (side_override == 0 or is_pale_shot):
+            act.hp = act.hp_max if is_pale_shot else max(1, act.hp_max * 45 // 100)
 
         act.orig_side = act.side ^ getattr(self, "_active_persp_side", 0)
         self.actors.append(act)
@@ -5866,6 +6170,12 @@ class HeadlessBattle:
 
     def start_new_round(self):
         self.round += 1
+        for actor in self.actors:
+            if self.round == 6:
+                actor.wight_order = False
+                actor.effects.discard("effects.pale_wight_order")
+            actor.pale.shaken_stacks = 0
+            actor.effects.discard("effects.pale_wail_shaken")
         for t in range(self.n_tiles):
             if self.hazard_turns[t] > 0:
                 self.hazard_turns[t] -= 1
@@ -5924,7 +6234,8 @@ class HeadlessBattle:
                 (
                     u.effective_initiative()
                     + (40.0 if (self.round <= 2 and "unhold" in u.cls and ("armored" in u.cls or u.body_armor_max >= 200)) else 0.0)
-                ) * (0.75 if (u.waited_last_round and "perk.relentless" not in u.perks) else 1.0),
+                ) * (0.75 if (u.waited_last_round and "perk.relentless" not in u.perks) else 1.0)
+                + (5000.0 if "effects.rf_covered_by_ally" in u.effects else 0.0),
                 self.rng.random(),
             ),
             reverse=True,
@@ -6037,6 +6348,18 @@ class HeadlessBattle:
         a.ghostlike_ready = False
         a.used_skill_this_turn = False
         a.turn_started = True
+        a.pale.chill_turns = max(0, a.pale.chill_turns - 1)
+        if a.pale.followers & PALE_FOLLOWER_EMBALMER:
+            a.hp = min(a.hp_max, a.hp + max(1, a.hp_max * 6 // 100))
+        if "effects.pale_mist_ward" in a.effects and self.round - a.pale.mist_round >= 3:
+            a.pale.mist_round = self.round
+            a.pale.ward = max(1, a.pale.ward)
+        if "perk.pale_ud_ethereal_veil" in a.perks:
+            if not a.pale.ether_hit and self.round > 1:
+                a.pale.ether_stacks = min(3, a.pale.ether_stacks + 1)
+            a.pale.ether_hit = False
+        if a.pale.malaise and self._test_morale(a):
+            a.pale.malaise = False
         a.attacked_this_turn = False
         a.si_miss_stacks = 0
         a.from_all_sides_stacks = 0
@@ -6195,12 +6518,6 @@ class HeadlessBattle:
         # Decrement start-of-turn timed buffs/debuffs
         if a.kf_turns > 0:
             a.kf_turns -= 1
-        if a.weaken_turns > 0:
-            a.weaken_turns -= 1
-            if a.weaken_turns == 0:
-                self.mark_aura_dirty()
-        if a.prey_turns > 0:
-            a.prey_turns -= 1
         if a.daze_turns > 0:
             a.daze_turns -= 1
             if a.daze_turns <= 0:
@@ -6213,9 +6530,6 @@ class HeadlessBattle:
             a.knee_arrow_turns -= 1
             if a.knee_arrow_turns <= 0:
                 a.effects.discard("effects.rf_arrow_to_the_knee")
-        if a.covered_by_ally_uid >= 0:
-            a.covered_by_ally_uid = -1
-            a.effects.discard("effects.rf_covered_by_ally")
         if a.rattled_turns > 0:
             a.rattled_turns -= 1
             if a.rattled_turns <= 0:
@@ -6330,6 +6644,15 @@ class HeadlessBattle:
         """Canonical end-of-turn debuff/buff tick & aura refresh (shared by `run_battle` and CRN search rollouts)."""
         if not actor.alive or not actor.is_turn_done:
             return
+        if actor.covered_by_ally_uid >= 0:
+            actor.covered_by_ally_uid = -1
+            actor.effects.discard("effects.rf_covered_by_ally")
+        actor.pale.phase_turns = max(0, actor.pale.phase_turns - 1)
+        actor.pale.numb_turns = max(0, actor.pale.numb_turns - 1)
+        if actor.weaken_turns > 0:
+            actor.weaken_turns -= 1
+        if actor.prey_turns > 0:
+            actor.prey_turns -= 1
         if "perk.rf_decisive" in actor.perks and not actor.wait_spent:
             actor.decisive_stacks = min(3, actor.decisive_stacks + 1)
         if "perk.rf_vigilant" in actor.perks:

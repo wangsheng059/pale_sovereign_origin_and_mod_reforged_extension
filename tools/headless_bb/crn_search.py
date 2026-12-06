@@ -326,7 +326,7 @@ def execute_candidate(
             avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
             best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                 actor.tile, actor.side, actor.ap, avail_fat,
-                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                 b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
             )
             if int(best_ap[cand.dest_tile]) <= actor.ap:
@@ -751,7 +751,7 @@ class CoordinatedRegimePolicy(CrownJewelsAutopilotPolicy):
                         if ap_budget >= 2:
                             best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                                 actor.tile, actor.side, ap_budget, avail_fat,
-                                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                                 b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                             )
                             best_t, best_sc = -1, -1e9
@@ -785,7 +785,7 @@ class CoordinatedRegimePolicy(CrownJewelsAutopilotPolicy):
                             if mv_ap >= 2:
                                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                                     actor.tile, actor.side, mv_ap, avail_fat,
-                                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                                     b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                                 )
                                 best_t, best_sc = actor.tile, 10.0 + int(b.levels[actor.tile]) * 6.0
@@ -836,7 +836,7 @@ class CoordinatedRegimePolicy(CrownJewelsAutopilotPolicy):
                     avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
                     best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                         actor.tile, actor.side, max(0, actor.ap - pri_sk.ap), avail_fat,
-                        actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                        actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                         b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                     )
                     best_t, best_sc = -1, -1e9

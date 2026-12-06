@@ -985,6 +985,32 @@ foreach (_k, _v in {
                 || (meleeAdj >= 1 && (hpPct <= 0.50 || (hasInjury && hpPct <= 0.65)))
                 || (fragileThreatTile != null));
 
+        local urgentTargets = [];
+        if (this.FeatureSwitches.G82LivingTactics && !emergencySurvival && !_entity.getFlags().has("undead"))
+        {
+            foreach (foe in info.Enemies)
+            {
+                local ft = foe.getTile();
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || myTile.getDistanceTo(ft) > 2) continue;
+                if (foe.ClassName == "ghost" || foe.ClassName == "rf_banshee")
+                    urgentTargets.push(ft);
+                else if (foe.ClassName == "orc_berserker" && !foe.isTurnDone() && !foe.getCurrentProperties().IsRooted)
+                {
+                    foreach (ally in info.Brothers)
+                    {
+                        local at = ally.getTile();
+                        if (!::BGP.hasShield(ally) && (this.isRangedRole(ally) || ally.getHitpointsPct() <= 0.55)
+                            && myTile.getDistanceTo(at) <= 2 && ft.getDistanceTo(at) <= 2)
+                        {
+                            urgentTargets.push(ft);
+                            break;
+                        }
+                    }
+                }
+            }
+            emergencySurvival = urgentTargets.len() > 0;
+        }
+
         // Trigger 2: Surround hit-chance bonus against a tough/evasive/high-value engaged enemy (mid-battle, Round >= 2, melee joined).
         local surroundTarget = null;
         local surroundNeed = false;
@@ -1077,6 +1103,20 @@ foreach (_k, _v in {
                 if (!occ.isAlive()) continue;
                 if (occ.isAlliedWith(_entity)) ++adjAllies;
                 else if (this.isDangerousMeleeEnemy(occ)) { ++adjDang; adjToAnyMelee = true; }
+            }
+
+            if (urgentTargets.len() > 0)
+            {
+                local protects = false;
+                foreach (ft in urgentTargets)
+                {
+                    if (tile.getDistanceTo(ft) == 1 && ::Math.abs(tile.Level - ft.Level) <= 1)
+                    {
+                        protects = true;
+                        break;
+                    }
+                }
+                if (!protects || adjDang >= 3) continue;
             }
 
             // For non-emergency surround/cleanup, NEVER drop a fragile pet directly adjacent to 3+ dangerous enemies!

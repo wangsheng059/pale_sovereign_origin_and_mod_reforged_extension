@@ -1097,8 +1097,22 @@ foreach (_k, _v in {
                     mult *= 1.22;
             }
             // Avoid wasting -15% hitchance Puncture on low-armor enemies where normal Stab deals more reliable damage.
-            if (sid == "actives.puncture" && bodyArmor < 80)
-                mult *= 0.22;
+            if (sid == "actives.puncture")
+            {
+                if (bodyArmor < 80)
+                    mult *= 0.22;
+                else if (this.FeatureSwitches.G82LivingTactics && !_actor.getFlags().has("undead")
+                    && !fleeing && tMorale != ::Const.MoraleState.Ignore && bodyArmor >= 120 && expectedHP >= 15 && hit >= 45)
+                {
+                    local stab = _actor.getSkills().getSkillByID("actives.stab");
+                    if (stab != null)
+                    {
+                        local normal = stab.getExpectedDamage(_target);
+                        if (normal.HitpointDamage + normal.DirectDamage < 15)
+                            mult *= 1.55;
+                    }
+                }
+            }
             // Role-differentiated focus: shieldbearers pin heavy elites; unshielded DPS melt fragile/weaker targets first.
             if (!fleeing)
             {

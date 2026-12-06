@@ -97,7 +97,18 @@ local F = A.Frontline;
                         local tMh = tgt.getMainhandItem();
                         local isHeavy2H = (tMh != null && tMh.isItemType(::Const.Items.ItemType.TwoHanded));
                         local isHighThreat = F.isPlanBHighThreat(tgt) || isHeavy2H || tSk.hasSkill("racial.champion");
-                        if (isUndeadTank || (fatLeft >= 45 && isHighThreat))
+                        local weakAttack = false;
+                        if (F.FeatureSwitches.G82LivingTactics && isHighThreat)
+                        {
+                            local strike = F.cheapestMeleeSkill(_entity);
+                            if (strike != null)
+                            {
+                                local prediction = strike.getExpectedDamage(tgt);
+                                weakAttack = (prediction.HitpointDamage + prediction.DirectDamage)
+                                    * strike.getHitchance(tgt) * 0.01 < 12;
+                            }
+                        }
+                        if (isUndeadTank || (fatLeft >= 45 && isHighThreat) || weakAttack)
                         {
                             ++F.Perf.G78ShieldBash;
                             return score;
@@ -326,8 +337,21 @@ local F = A.Frontline;
                         activeEnemiesKB = 0;
                         foreach (ekb in allE) if (ekb.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeEnemiesKB;
                     } catch (e) { activeEnemiesKB = 99; }
+                    local weakAttackControl = false;
+                    if (F.FeatureSwitches.G82LivingTactics && ::BGP.hasShield(_entity)
+                        && !_entity.getFlags().has("undead") && !foe.isTurnDone()
+                        && (F.isHeavyMeleeThreat(foe) || ft.Level > myTile.Level))
+                    {
+                        local strike = F.cheapestMeleeSkill(_entity);
+                        if (strike != null)
+                        {
+                            local expected = strike.getExpectedDamage(foe);
+                            weakAttackControl = (expected.HitpointDamage + expected.DirectDamage)
+                                * strike.getHitchance(foe) * 0.01 < 12;
+                        }
+                    }
                     local vetoKB = false;
-                    if (cliffDrop >= 2)
+                    if (cliffDrop >= 2 || weakAttackControl)
                     {
                         this.m.Score *= 1.35;
                     }

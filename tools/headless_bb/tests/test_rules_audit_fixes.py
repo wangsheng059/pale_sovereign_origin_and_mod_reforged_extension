@@ -113,7 +113,7 @@ def test_1_rust_all_controlled_rules():
     assert res["fr_with_corpse_ok"], f"Rust Flesh Reforge with-corpse failed: {res}"
     assert res["fr_mastered_ok"], f"Rust Flesh Reforge mastered 3 AP / 11 Fat failed: {res}"
     assert res["bone_thorns_ok"], f"Rust Bone Thorns reflection failed: {res}"
-    assert res["bgp_raise_ok"], f"Rust BGP Raise 2/11/99 25% failed: {res}"
+    assert res["bgp_raise_ok"], f"Rust BGP Raise 2/11/99 45% failed: {res}"
     assert res["shield_sgt_ok"], f"Rust Shield Sergeant 2/10 failed: {res}"
     assert res["sb_and_net_ok"], f"Rust Shield Bash immDaze / Net reach<9 failed: {res}"
     assert res["bullseye_ok"], f"Rust Bullseye unobstructed direct dmg failed: {res}"
@@ -494,9 +494,71 @@ def test_4_audit_2026_12_05_python_and_live_json_roundtrip():
     print("[PASS] 2026-12-05 Audit Python + Live-JSON->Rust Roundtrip (R03/R05/R06/R09/R12/R14/R15)!")
 
 
+def test_5_v180_ghost_and_staff_rules():
+    from tools.headless_bb.engine import MORALE_STEADY
+
+    # One friendly and one hostile adjacent to the spell's primary target.
+    # Use the same public wire input for the native simulator audits.
+    root, main, splash, ally = (5, 5), (7, 5), (8, 5), (6, 5)
+    actors = [
+        {"id": idx, "side": side, "x": xy[0], "y": xy[1], "hp": 100, "hpMax": 100,
+         "msk": 65 if idx == 0 else 40, "mdef": 15, "ap": 4 if idx == 0 else 9,
+         "fatMax": 100, "mor": MORALE_STEADY, "will": 60, "pAp": 4}
+        for idx, (side, xy) in enumerate(((0, root), (1, main), (1, splash), (0, ally)))
+    ]
+    actors[0].update(canWeaken=True, wkAp=4, wkFat=12, wkRng=6, wkAOE=True)
+    payload = {"w": 12, "h": 12, "round": 1, "rootId": 0, "actors": actors}
+    results = json.loads(rs.audit_v180_rules_rs(json.dumps(payload)))
+    failed = [name for name, ok in results.items() if not ok]
+    assert not failed, f"Failed V1.8.0 Rust rules: {failed}"
+    print(f"[PASS] V1.8.0 Rust {len(results)}/{len(results)} additional rules-audit probes")
+
+    barb, _, _ = _load_audit_snaps()
+    b = HeadlessBattle(barb, rng_seed=82)
+    caster, target, adjacent, friendly = b.actors[:4]
+    _clear_board(b, [a.uid for a in (caster, target, adjacent, friendly)])
+    for a, (x, y), side in zip((caster, target, adjacent, friendly), (root, main, splash, ally), (0, 1, 1, 0)):
+        a.tile = int(b.grid_lookup[x, y])
+        a.side = side
+        a.hp = a.hp_max = 100
+        a.flags.discard("undead")
+        a.morale = MORALE_STEADY
+        a.ap = 9
+        a.fat = 0
+        b.occ_actor[a.tile] = a.uid
+    b.round = 1
+    b.mark_pos_dirty()
+
+    wk = SkillState.from_dict({"id": "actives.pale_weaken", "scourge": True})
+    assert (wk.ap, wk.min_r, wk.max_r) == (4, 2, 6)
+    assert b.execute_attack_hit(caster, target, wk)
+    assert (100 - target.hp) // 2 == 100 - adjacent.hp and friendly.hp == 100
+    assert target.weaken_turns == adjacent.weaken_turns == 2
+    assert target.prey_turns == 2 and adjacent.prey_turns == 0
+    assert not b.execute_attack_hit(caster, target, wk)
+    target.is_turn_done = True
+    b.on_actor_turn_end(target)
+    assert target.weaken_turns == target.prey_turns == 1
+
+    head, body = target.head, target.body
+    if head is not None:
+        head.cond = min(13, head.cond_max)
+    if body is not None:
+        body.cond = min(67, body.cond_max)
+    current_parts = target.head_armor, target.body_armor
+    b.occ_actor[target.tile] = -1
+    target.alive = False
+    raised = b.spawn_unit_from_template("zombie", target.tile, is_raised_corpse=True, source_dead=target)
+    assert raised is not None and raised.hp == 45
+    assert (raised.head_armor, raised.body_armor) == current_parts
+    assert SkillState.from_dict({"id": "actives.pale_weaken", "scourge": False}).ap == 5
+    print("[PASS] Python V1.8.0 Raise, Weaken AP/range, AoE, prey mark, and expiry")
+
+
 if __name__ == "__main__":
     test_1_rust_all_controlled_rules()
     test_2_python_unhold_fling_back_flat_and_blocked()
     test_3_python_reach_net_fatigue_exude_disarm_reforge()
     test_4_audit_2026_12_05_python_and_live_json_roundtrip()
+    test_5_v180_ghost_and_staff_rules()
     print("=== ALL RULES AUDIT FIXES VERIFIED ON BOTH PYTHON AND RUST ===")

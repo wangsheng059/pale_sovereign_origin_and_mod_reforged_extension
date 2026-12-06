@@ -149,11 +149,14 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
             if (nearBlastE >= 3 && nearLivingE >= 2)
                 score -= 2.2;
         }
-        // Champion: scale distant non-urgent 25%-HP raises (`aliveUndead >= 5` & `distance >= 3`) below Lich Reforge (12.95..13.30) & 2H Infusion (11.88)!
+        // Well-armored raises can hold space even when the combat hotspot is distant.
         if (!isScourge && shutdownBonus == 0.0 && !enemyHasNecro && backlineScreenBonus == 0.0
             && aliveUndead >= 5 && distance >= 3)
         {
-            score = ::Math.minf(11.4, score - 1.2);
+            local remainingArmor = cInfo == null ? 0 : cInfo.Armor;
+            local raisedHP = cInfo == null ? 0 : ::Math.floor(cInfo.MaxHP * ::BGP.Necro.RaisePct);
+            if (!isPaleShot && remainingArmor + raisedHP < 90)
+                score = ::Math.minf(11.4, score - 1.2);
         }
         // Endgame cleanup throttle (keep full-HP PaleShot raises & early/mid-late Scourge raises active!):
         if ((liveEnemies <= 2 || (liveEnemies <= 3 && ::Time.getRound() >= 14))
@@ -275,7 +278,7 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
                     value *= 0.40;
                 }
             } else {
-                // Gen 64 (`g64_ancient_pike_ce_breach`): Against pure-skeleton Ancient15 (`!enemyHasNecro`, where 25%-HP skeleton raises are weak),
+                // Gen 64 (`g64_ancient_pike_ce_breach`): Against pure-skeleton Ancient15 (`!enemyHasNecro`, where stripped skeleton corpses make poor frontliners),
                 // unlock full >= 4-skeleton AoE Blunt + Stagger + Curse armor-strip Corpse Explosion once `aliveUndead >= 5`!
                 if (hits >= 5 && aliveUndead >= 5)
                     value += 2.6;

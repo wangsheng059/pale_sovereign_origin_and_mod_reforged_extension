@@ -209,7 +209,33 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if a.fat_rec != 15: entry["fatRec"] = int(a.fat_rec)
         if a.tiles_moved_this_turn: entry["tm"] = int(a.tiles_moved_this_turn)
         if a.used_skill_this_turn: entry["us"] = 1
+        if pri_sk is not None and pri_sk.id == "actives.cascade": entry["pCascade"] = True
         if a.wait_spent: entry["ws"] = 1
+        if a.is_turn_done: entry["turnDone"] = 1
+        if getattr(a, "turn_started", False): entry["turnStarted"] = 1
+        if a.pale.ghost:
+            p = a.pale
+            entry.update(
+                pGhost=1, gWard=p.ward, gStep=int("actives.pale_nether_step" in a.skills), gStepUsed=p.nether_round,
+                gBanshee=int("actives.pale_banshee_wail" in a.skills), gBansheeUsed=int(p.banshee_used),
+                gVeilUsed=p.banshee_veil_round, gWail=int("actives.pale_horrific_wail" in a.skills),
+                gTouch=int(a.main is None and "actives.pale_ghost_touch" in a.skills),
+                gWailing=int("trait.pale_ghost_wailing" in a.effects), gEdge=int("perk.pale_ud_ghastly_edge" in a.perks),
+                gFear=int("perk.pale_ud_soul_fear" in a.perks), gRend=int("perk.pale_ud_soul_rend" in a.perks),
+                gReform=(1 + int(p.reform_spent)) if "perk.pale_ud_ghost_reform" in a.perks else 0,
+                gGrief=int("effects.pale_grief_echo" in a.effects), gCold=int("effects.pale_cold_pierce" in a.effects),
+                gVoid=int("effects.pale_void_duality" in a.effects),
+            )
+            if "perk.pale_ud_phase_shift" in a.perks:
+                entry.update(gPhase=p.phase_turns, gPhaseUsed=p.phase_round)
+            if "perk.pale_ud_ethereal_veil" in a.perks:
+                entry.update(gEther=p.ether_stacks, gEtherHit=int(p.ether_hit))
+            if "effects.pale_mist_ward" in a.effects:
+                entry["gMist"] = p.mist_round
+        for key, value in zip(("gShaken", "gChill", "gMalaise", "gNumb", "flwFlags"),
+                              (a.pale.shaken_stacks, a.pale.chill_turns, a.pale.malaise, a.pale.numb_turns, a.pale.followers)):
+            if value:
+                entry[key] = int(value)
         if a.berserk_spent_this_turn: entry["bs"] = 1
         if a.quick_hands_spent: entry["qhs"] = 1
         if bool(getattr(a, "spear_mastery_spent", False)): entry["spUsed"] = True
@@ -307,6 +333,8 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             entry["canAoe"] = True
         if "actives.rf_arrow_to_the_knee" in sk: entry["canKnee"] = True
         if "actives.rf_cover_ally" in sk: entry["canCov"] = True
+        if (puncture := sk.get("actives.puncture")) is not None:
+            entry.update(canPuncture=True, puAp=int(puncture.ap), puFat=int(puncture.fat))
         if any(k in sk for k in ("actives.knock_back", "actives.repel", "actives.rf_pummel")):
             entry["canKB"] = True
         if "actives.repel" in sk: entry["canRepel"] = True
@@ -353,7 +381,13 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             entry["canRaise"] = True
         if "actives.bgp_corpse_explosion" in sk: entry["canCE"] = True
         if "actives.bgp_necro_curse_of_ages" in sk: entry["canCurse"] = True
-        if "actives.pale_weaken" in sk: entry["canWeaken"] = True
+        if (wk := sk.get("actives.pale_weaken")) is not None:
+            entry.update(canWeaken=True, wkAp=int(wk.ap), wkFat=int(wk.base_fat if wk.base_fat >= 0 else wk.fat),
+                         wkRng=int(wk.max_r), wkAOE=wk.scourge, wkUsed=a.weaken_cast_round == b.round)
+        if a.weaken_turns > 0:
+            entry.update(wkTurns=a.weaken_turns, wkPenalty=a.weaken_amt)
+        if a.wight_order:
+            entry["wightOrder"] = True
         if "actives.pale_corpse_shot" in sk:
             entry["canCShot"] = True
             entry["csFat"] = int(sk["actives.pale_corpse_shot"].fat)
@@ -471,6 +505,7 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             is_sb = 0
             if 0 <= ca < len(b.actors) and "undead" in b.actors[ca].flags and is_soulbound_cls(b.actors[ca].cls):
                 is_sb = 1
+            dead = b.actors[ca] if 0 <= ca < len(b.actors) else None
             corpses_out.append([
                 int(b.pos_x[t]),
                 int(b.pos_y[t]),
@@ -479,6 +514,10 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
                 1 if int(b.corpse_is_guard[t]) != 0 else 0,
                 1 if ca == -2 else 0,
                 is_sb,
+                max(0, dead.head_armor) if dead is not None else 0,
+                max(0, dead.body_armor) if dead is not None else 0,
+                max(0, dead.head_armor_max) if dead is not None else 0,
+                max(0, dead.body_armor_max) if dead is not None else 0,
             ])
             if len(corpses_out) >= 48:
                 break
@@ -510,6 +549,7 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         "round": int(b.round),
         "night": bool(b.is_night),
         "oath": int(b.oath),
+        "g82Living": bool(getattr(getattr(b, "player_policy", None), "use_gen82", False)),
         "freeSkel": int(getattr(b, "skel_free_left", 0)),
         "freeZomb": int(getattr(b, "zombie_free_left", 0)),
         "cPool": int(getattr(b, "corpse_pool", 3)),
@@ -1010,9 +1050,14 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 actor.used_skill_this_turn = True
                 b.cast_curse_of_ages(actor, sk, tgt_actor.tile)
                 return True
+        ghost_skill = {49: "actives.pale_nether_step", 50: "actives.pale_banshee_wail",
+                       51: "actives.pale_horrific_wail", 52: "actives.pale_ghost_touch"}.get(kind)
+        if ghost_skill is not None:
+            sk = actor.skills.get(ghost_skill)
+            return sk is not None and b.execute_ghost_skill(actor, sk, tgt_actor)
         if kind == 28 and tgt_actor is not None and "actives.pale_weaken" in actor.skills:
             sk = actor.skills["actives.pale_weaken"]
-            if actor.ap >= sk.ap and (not actor.uses_fatigue() or actor.fat + sk.fat <= actor.fat_max) and b.tile_dist(actor.tile, tgt_actor.tile) <= max(7, sk.max_r):
+            if active_exec._can_afford(b, actor, sk)[0] and b.can_target_weaken(actor, tgt_actor, sk):
                 active_exec._consume_skill_cost_and_ammo(b, actor, sk)
                 actor.used_skill_this_turn = True
                 b.execute_attack_hit(actor, tgt_actor, sk, allow_diversion=False)

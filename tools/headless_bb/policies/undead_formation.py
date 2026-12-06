@@ -600,7 +600,7 @@ class UndeadFormationMixin:
         if ap_budget >= 2 and avail_fat >= 0:
             best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                 actor.tile, actor.side, ap_budget, avail_fat,
-                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                 b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
             )
             chief = next((c for c in b.actors if c.alive and "isChief" in c.flags and c.side == 0), None)
@@ -694,7 +694,7 @@ class UndeadFormationMixin:
             avail_f2 = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
             b_ap, b_fat, b_st, _ = compute_reachable_dijkstra(
                 actor.tile, actor.side, actor.ap, avail_f2,
-                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                 b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
             )
             best_d = -1

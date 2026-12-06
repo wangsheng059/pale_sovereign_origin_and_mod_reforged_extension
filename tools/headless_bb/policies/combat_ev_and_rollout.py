@@ -11,6 +11,7 @@ from ..engine import (
     MORALE_BREAKING,
     MORALE_CONFIDENT,
     MORALE_FLEEING,
+    MORALE_IGNORE,
     MORALE_STEADY,
     MORALE_WAVERING,
     UTILITY_ATTACK_IDS,
@@ -28,7 +29,7 @@ from ..hex_numba import (
 from . import vanilla_backbone as _vanilla_backbone
 from . import vanilla_engagement as _vanilla_engagement
 from .necro_mentor import NecroMentorMixin
-from .params import DEFAULT_CROWN_PARAMS, NEUTRAL_CROWN_DEFAULTS, POLICY_SCHEMA_VERSION
+from .params import DEFAULT_CROWN_PARAMS, GEN82_POLICY_VERSION, NEUTRAL_CROWN_DEFAULTS, POLICY_SCHEMA_VERSION
 from .undead_formation import UndeadFormationMixin
 from .vanilla_engagement import VanillaReforgedPolicy
 from .wait_and_terrain import WaitAndTerrainMixin
@@ -51,6 +52,7 @@ class CombatEVAndRolloutMixin:
             self.p.update(params)
         self.strict_frozen: bool = bool(strict_frozen)
         self.policy_version: str = str(policy_version)
+        self.use_gen82 = not strict_frozen and self.policy_version == GEN82_POLICY_VERSION
 
     # ------------------------------------------------------------------
     # Plan A: 22-Ply Discounted Soft-Kill Micro-Rollout (`gamma = 0.92`)
@@ -580,6 +582,9 @@ class CombatEVAndRolloutMixin:
         use_sk = sk or self._best_primary_attack_skill(actor)
         exp_hp = b.expected_damage_against(actor, target, use_sk)[0] if use_sk is not None else 25.0
         likely_kill = exp_hp * 1.15 >= target.hp
+        if (self.use_gen82 and use_sk is not None and use_sk.is_ranged and actor.main is not None
+                and actor.main.is_throw and target.has_shield and target.off.rdef >= 18 and not likely_kill):
+            base_v *= 0.85
 
         if target.morale == MORALE_FLEEING:
             # Undo Vanilla 0.45x first, then apply Doctrine 5
@@ -953,10 +958,110 @@ class CombatEVAndRolloutMixin:
         with b.public_decision_mask():
             return self._step_turn_public(b, actor)
 
+    def _gen82_opening_action(self, b: HeadlessBattle, actor: ActorState):
+        if actor.is_non_combatant or actor.is_stunned or actor.morale == MORALE_FLEEING:
+            return None
+        adjacent = [e for e in b.actors if e.alive and e.side != actor.side
+                    and b.tile_dist(actor.tile, e.tile) == 1 and b.is_visible_to_player(e)]
+        weapon = actor.main
+        attack = self._best_primary_attack_skill(actor)
+        if attack is None or weapon is None:
+            return None
+
+        # Pocket Sand applies Distracted; stock Reforged does not clear enemy ZoC.
+        # Let the normal control skill score it without assuming a free disengage.
+        if actor.has_shield:
+            control = actor.skills.get("actives.rf_shield_bash") or actor.skills.get("actives.knock_back")
+            if control is not None and self._can_afford(b, actor, control)[0]:
+                for e in adjacent:
+                    if e.is_turn_done or e.is_stunned or e.imm_daze or e.daze_turns > 0 or e.morale == MORALE_FLEEING:
+                        continue
+                    if e.main is None or not e.main.is_2h or e.main.is_ranged:
+                        continue
+                    hit = b.calc_hitchance(actor, e, attack) / 100.0
+                    if b.expected_damage_against(actor, e, attack)[0] * hit >= 12:
+                        continue
+                    if b.calc_hitchance(actor, e, control) >= 45:
+                        self._consume_skill_cost_and_ammo(b, actor, control)
+                        b.execute_attack_hit(actor, e, control, allow_diversion=False)
+                        return True
+
+        puncture = actor.skills.get("actives.puncture")
+        if puncture is not None and attack.id != puncture.id and self._can_afford(b, actor, puncture)[0]:
+            for e in adjacent:
+                if (e.body_armor >= 120 and e.morale != MORALE_IGNORE and e.morale > MORALE_FLEEING
+                        and b.expected_damage_preview(actor, e, attack)[0] < 15
+                        and b.expected_damage_preview(actor, e, puncture)[0] >= 15
+                        and b.calc_hitchance(actor, e, puncture) >= 45):
+                    self._consume_skill_cost_and_ammo(b, actor, puncture)
+                    b.execute_attack_hit(actor, e, puncture, allow_diversion=False)
+                    return True
+
+        if actor.wait_spent:
+            return None
+        stun = actor.skills.get("actives.knock_out") or actor.skills.get("actives.strike_down")
+        if stun is not None and self._can_afford(b, actor, stun)[0]:
+            for target in adjacent:
+                if not target.is_turn_done or target.hp > 32 or target.is_stunned:
+                    continue
+                for ally in b.actors:
+                    if not ally.alive or ally.uid == actor.uid or ally.side != actor.side or ally.is_turn_done:
+                        continue
+                    followup = self._best_primary_attack_skill(ally)
+                    if followup is not None and self._can_afford(b, ally, followup)[0] and not followup.is_ranged:
+                        dist = b.tile_dist(ally.tile, target.tile)
+                        if (followup.min_r <= dist <= followup.max_r
+                                and b.calc_hitchance(ally, target, followup) >= 65
+                                and b.expected_damage_preview(ally, target, followup)[0] >= target.hp):
+                            return "WAIT"
+
+        if weapon.is_throw or weapon.is_firearm:
+            foes = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side
+                    and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)]
+            nearest = min((b.tile_dist(actor.tile, e.tile) for e in foes), default=99)
+            approaching = any(not e.is_turn_done and not e.is_stunned and not e.is_rooted
+                              and not e.is_armed_ranged and b.tile_dist(actor.tile, e.tile) <= 4
+                              and b.zoc_count_at(e.tile, e.side) == 0 for e in foes)
+            if nearest == 3 and approaching:
+                if weapon.is_throw or sum(b.tile_dist(actor.tile, e.tile) <= 4 for e in foes) <= 1:
+                    return "WAIT"
+        return None
+
+    def _try_pale_ghost_action(self, b: HeadlessBattle, actor: ActorState) -> bool:
+        enemies = [e for e in b.actors if e.alive and e.side != actor.side and b.is_visible_to_player(e)]
+        fearable = [e for e in enemies if e.morale != MORALE_IGNORE and e.morale > MORALE_FLEEING and "undead" not in e.flags]
+        group_wail = actor.skills.get("actives.pale_banshee_wail")
+        if group_wail is not None and sum(b.tile_dist(actor.tile, e.tile) <= 4 for e in fearable) >= 3:
+            if b.execute_ghost_skill(actor, group_wail, None):
+                return True
+        options = []
+        for e in enemies:
+            distance = b.tile_dist(actor.tile, e.tile)
+            nether = actor.skills.get("actives.pale_nether_step")
+            wail = actor.skills.get("actives.pale_horrific_wail")
+            touch = actor.skills.get("actives.pale_ghost_touch")
+            if nether is not None and (distance == 2 or actor.pale.ward == 0 or e.hp <= 25):
+                options.append((105 + 25 * int(e.hp <= 25) + 10 * int(e.main is not None and e.main.is_ranged), nether, e))
+            if wail is not None and any(t.uid == e.uid for t in fearable) and (e.mdef >= 15 or e.ap_max > 8 or (e.main is not None and e.main.is_2h)):
+                options.append((90 + max(0, min(30, e.mdef)), wail, e))
+            if touch is not None:
+                options.append((80 + 20 * int(e.hp <= 25), touch, e))
+        options.sort(key=lambda option: option[0], reverse=True)
+        for _, skill, enemy in options:
+            if b.execute_ghost_skill(actor, skill, enemy):
+                return True
+        return False
+
     def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
         if not actor.alive or actor.ap < 2:
             return "END"
 
+        if self.use_gen82 and actor.faction == 1 and "undead" not in actor.flags and "isChief" not in actor.flags:
+            tactic = self._gen82_opening_action(b, actor)
+            if tactic is not None:
+                return tactic
+        if not self.strict_frozen and actor.pale.ghost and self._try_pale_ghost_action(b, actor):
+            return True
         is_beast_pet = actor.side == 0 and "undead" not in actor.flags and not actor.is_lich and (
             actor.faction == 2 or any(w in actor.cls for w in ("warhound", "direwolf", "dreadwolf"))
         )
@@ -1083,6 +1188,15 @@ class CombatEVAndRolloutMixin:
                 and has_line_of_sight(actor.tile, e.tile, b.eff_vision(actor.tile, e.tile, actor.vision), b.dist_mat, b.pos_x, b.pos_y, b.levels, b.blocks_los, b.grid_lookup)
             ]
             close_throw_tgt = len(close_throw_foes) > 0
+            if (self.use_gen82 and actor.main is not None and actor.main.is_throw
+                    and "Axe" not in actor.main.wep_types and not actor.quick_hands_spent
+                    and not close_throw_tgt and actor.ap >= 5
+                    and any(e.alive and e.side != actor.side and "skeleton" in e.flags
+                            and 2 <= b.tile_dist(actor.tile, e.tile) <= throw_max_sweet
+                            and b.is_visible_to_player(e) for e in b.actors)):
+                for idx, item in enumerate(actor.bag):
+                    if item.is_throw and "Axe" in item.wep_types and item.ammo > 0 and b.swap_bag_weapon(actor, idx):
+                        return True
             if actor.main is not None and not actor.main.is_throw:
                 # Holding Crossbow/Bow: once Crossbow is unloaded (after 3-AP shot!), OR with Gen 77 #12 when a high-dodge/elite
                 # target is inside 2-3 hexes and we have >=8 AP for a double Javelin burst, 0-AP swap to Javelin!
@@ -1103,7 +1217,12 @@ class CombatEVAndRolloutMixin:
                         if bi.is_throw and bi.ammo > 0:
                             if b.swap_bag_weapon(actor, idx):
                                 return True
-            elif actor.main is not None and actor.main.is_throw and not close_throw_tgt:
+            elif (actor.main is not None and actor.main.is_throw and not close_throw_tgt
+                  and not (self.use_gen82 and "Axe" in actor.main.wep_types and any(
+                      e.alive and e.side != actor.side and "skeleton" in e.flags
+                      and 2 <= b.tile_dist(actor.tile, e.tile) <= throw_max_sweet
+                      and b.is_visible_to_player(e) for e in b.actors
+                  ))):
                 # Holding Javelins with NO target in 2..3-tile sweet spot: 0-AP swap back to Crossbow/Bow for >=4-tile sniping!
                 for idx, bi in enumerate(actor.bag):
                     if bi.is_ranged and not bi.is_throw and b.has_usable_ammo(actor, bi):
@@ -1240,7 +1359,9 @@ class CombatEVAndRolloutMixin:
 
         # 6a. Gen 77 (#11 `g77_r11_cover_ally_shield_ctrl`): Reforged 2-unit rescue combo `rf_cover_ally -> rf_move_under_cover`
         # + Shieldbearer turn-start proactive `Recover` (>=72% fat) & high-dodge `Riposte`!
-        if self.p.get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5:
+        living_cover = self.use_gen82 and "undead" not in actor.flags and not actor.is_pet and actor.faction == 1
+        r11_ctrl = self.p.get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5
+        if living_cover or r11_ctrl:
             # Part A: If this endangered ally is currently covered by a shieldbearer, immediately step out of ZoC with ZERO AoO!
             if (actor.covered_by_ally_uid >= 0 or "effects.rf_covered_by_ally" in actor.effects) and my_zoc > 0 and not actor.is_rooted and actor.ap >= 2:
                 best_esc = -1
@@ -1291,9 +1412,19 @@ class CombatEVAndRolloutMixin:
                         if not al_c.alive or al_c.side != actor.side or al_c.is_summon or al_c.covered_by_ally_uid >= 0:
                             continue
                         al_z = b.zoc_count_at(nb_c, al_c.side)
-                        if al_z <= 0 or al_c.is_turn_done:
+                        if al_z <= 0:
                             continue
-                        is_vip_c = ("isChief" in al_c.flags) or al_c.is_armed_ranged or (al_c.hp_pct <= 0.50 and not al_c.has_shield)
+                        is_vip_c = r11_ctrl and not al_c.is_turn_done and (
+                            "isChief" in al_c.flags or al_c.is_armed_ranged or (al_c.hp_pct <= 0.50 and not al_c.has_shield)
+                        )
+                        if living_cover and not is_vip_c and actor.hp_pct >= 0.50 and not al_c.is_rooted:
+                            torn_armor = al_c.body_armor < 0.35 * max(1, al_c.body_armor_max)
+                            wounded = al_c.hp_pct <= 0.30 if al_c.has_shield else al_c.hp_pct <= 0.55 and torn_armor
+                            is_vip_c = wounded and any(
+                                t >= 0 and b.occ_actor[t] < 0 and not b.static_blocked[t]
+                                and abs(int(b.levels[t]) - int(b.levels[al_c.tile])) <= al_c.max_trav_lvl
+                                and b.zoc_count_at(t, al_c.side) == 0 for t in b.neighbors[al_c.tile]
+                            )
                         if is_vip_c:
                             sc_c = (150.0 if "isChief" in al_c.flags else (120.0 if al_c.is_armed_ranged else 90.0)) + al_z * 20.0 + (1.0 - al_c.hp_pct) * 40.0
                             if sc_c > best_cov_sc:
@@ -1306,7 +1437,8 @@ class CombatEVAndRolloutMixin:
                         return True
             # Part C: Shieldbearer proactive TurnStart Recover at >=72% fatigue when holding line safely
             if (
-                actor.has_shield
+                r11_ctrl
+                and actor.has_shield
                 and not actor.is_summon
                 and not actor.is_lich
                 and b.can_use_recover(actor)
@@ -1353,7 +1485,6 @@ class CombatEVAndRolloutMixin:
             return True
 
         # 8. Armor-Aware Counterfactual Shieldwall EV (`bgp_autopilot_frontline.nut:669-743`: pre-attack at `my_zoc >= 2` or `!can_combo_sw`!)
-        r11_ctrl = self.p.get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5
         prefer_riposte = "actives.riposte" in actor.skills and actor.base_msk >= (55 if r11_ctrl else 60) and actor.hp_pct >= (0.48 if r11_ctrl else 0.55)
         if prefer_riposte and (my_zoc >= 3 or (my_zoc >= 2 and actor.hp_pct < (0.95 if r11_ctrl else 0.82))) and "effects.riposte" not in actor.effects:
             rip_sk = actor.skills["actives.riposte"]
@@ -2044,7 +2175,7 @@ class CombatEVAndRolloutMixin:
                         avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
                         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                             actor.tile, actor.side, actor.ap, avail_fat,
-                            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                         )
                         cur_lvl = b.levels[actor.tile]

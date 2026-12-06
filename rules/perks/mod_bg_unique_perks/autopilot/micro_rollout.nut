@@ -28,6 +28,147 @@ F.PlanB <- {
     DoneRound = -1
 };
 
+F.capturePaleCombatState <- function( _actor )
+{
+    local skills = _actor.getSkills();
+    local state = {};
+    local ghost = skills.hasSkill("racial.pale_ghost");
+    if (ghost)
+    {
+        state.pGhost <- 1;
+        local ward = skills.getSkillByID("effects.pale_ghost_ward");
+        state.gWard <- ward == null ? 0 : ward.m.Charges.tointeger();
+        local step = skills.getSkillByID("actives.pale_nether_step");
+        local banshee = skills.getSkillByID("actives.pale_banshee_wail");
+        local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (step != null && weapon != null && weapon.isItemType(::Const.Items.ItemType.MeleeWeapon))
+        {
+            state.gStep <- 1;
+            state.gStepUsed <- step.m.UsedRound;
+        }
+        if (banshee != null)
+        {
+            state.gBanshee <- 1;
+            state.gBansheeUsed <- banshee.m.UsedInBattle ? 1 : 0;
+            state.gVeilUsed <- banshee.m.VeilUsedRound;
+        }
+        if (skills.hasSkill("actives.pale_horrific_wail")) state.gWail <- 1;
+        local touch = skills.getSkillByID("actives.pale_ghost_touch");
+        if (touch != null && !touch.isHidden()) state.gTouch <- 1;
+        if (skills.hasSkill("trait.pale_ghost_wailing")) state.gWailing <- 1;
+
+        local phase = skills.getSkillByID("perk.pale_ud_phase_shift");
+        if (phase != null)
+        {
+            state.gPhase <- phase.m.PhaseBuffTurns;
+            state.gPhaseUsed <- phase.m.PhaseUsedRound;
+        }
+        local ether = skills.getSkillByID("perk.pale_ud_ethereal_veil");
+        if (ether != null)
+        {
+            state.gEther <- ether.m.VeilStacks;
+            state.gEtherHit <- ether.m.HitSinceLastTurn ? 1 : 0;
+        }
+        if (skills.hasSkill("perk.pale_ud_ghastly_edge")) state.gEdge <- 1;
+        if (skills.hasSkill("perk.pale_ud_soul_fear")) state.gFear <- 1;
+        if (skills.hasSkill("perk.pale_ud_soul_rend")) state.gRend <- 1;
+        local reform = skills.getSkillByID("perk.pale_ud_ghost_reform");
+        if (reform != null) state.gReform <- reform.m.IsSpent ? 2 : 1;
+        if (skills.hasSkill("effects.pale_grief_echo")) state.gGrief <- 1;
+        if (skills.hasSkill("effects.pale_cold_pierce")) state.gCold <- 1;
+        if (skills.hasSkill("effects.pale_void_duality")) state.gVoid <- 1;
+        local mist = skills.getSkillByID("effects.pale_mist_ward");
+        if (mist != null) state.gMist <- mist.m.LastMistRefreshRound.tointeger();
+    }
+
+    local shaken = skills.getSkillByID("effects.pale_wail_shaken");
+    if (shaken != null) state.gShaken <- shaken.m.Stacks;
+    local chill = skills.getSkillByID("effects.rf_grave_chill");
+    if (chill != null) state.gChill <- chill.m.TurnsLeft;
+    if (skills.hasSkill("effects.rf_grieving_malaise")) state.gMalaise <- 1;
+    local numb = skills.getSkillByID("effects.rf_numbness");
+    if (numb != null) state.gNumb <- numb.m.TurnsLeft;
+
+    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.Battle != null)
+    {
+        local S = ::PaleSovereign;
+        local followers = 0;
+        local hasBuff = _actor.isPlayerControlled() && skills.hasSkill("effects.pale_follower_buffs");
+        if (hasBuff && S.isGhostFamily(_actor) && S.followerRank("banshee") >= 2) followers = followers | 1;
+        if (hasBuff && S.isZombieFamily(_actor))
+        {
+            if (S.followerRank("embalmer") >= 2) followers = followers | 2;
+            if (S.followerRank("embalmer") >= 3) followers = followers | 4;
+        }
+        if (hasBuff && S.isSkeletonFamily(_actor) && S.followerRank("wight_captain") >= 2) followers = followers | 8;
+        if (hasBuff && S.followerRank("blood_steward") >= 2) followers = followers | 16;
+        if (S.isChief(_actor) && S.followerRank("blood_steward") >= 3 && !S.Battle.BloodFeast)
+            followers = followers | 32;
+        if (followers != 0) state.flwFlags <- followers;
+    }
+    return state;
+};
+
+F.pickPaleGhostAction <- function( _actor, _info )
+{
+    local skills = _actor.getSkills();
+    if (!skills.hasSkill("racial.pale_ghost") || skills.isBusy() || _actor.getActionPoints() < 4)
+        return null;
+    local origin = _actor.getTile();
+    local targets = [], livingInRange = 0;
+    foreach (foe in _info.Enemies)
+    {
+        local tile = foe.getTile();
+        if (tile == null || foe.isHiddenToPlayer() || !tile.IsVisibleForPlayer)
+            continue;
+        local distance = origin.getDistanceTo(tile);
+        if (distance > 4)
+            continue;
+        local morale = foe.getMoraleState();
+        local fearable = morale != ::Const.MoraleState.Ignore && morale != ::Const.MoraleState.Fleeing
+            && !foe.getFlags().has("undead");
+        if (fearable) ++livingInRange;
+        targets.push({ Actor = foe, Tile = tile, Distance = distance, Fearable = fearable });
+    }
+    local banshee = skills.getSkillByID("actives.pale_banshee_wail");
+    if (livingInRange >= 3 && banshee != null && banshee.isUsable() && banshee.isAffordable())
+        return { Skill = banshee, Tile = origin };
+
+    local ward = skills.getSkillByID("effects.pale_ghost_ward");
+    local best = null, bestScore = 0, destination = null;
+    foreach (skillID in ["actives.pale_nether_step", "actives.pale_horrific_wail", "actives.pale_ghost_touch"])
+    {
+        local skill = skills.getSkillByID(skillID);
+        if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable())
+            continue;
+        foreach (target in targets)
+        {
+            if (!skill.onVerifyTarget(origin, target.Tile))
+                continue;
+            local foe = target.Actor;
+            local score = 0;
+            if (skillID == "actives.pale_nether_step" &&
+                (target.Distance == 2 || ward == null || ward.m.Charges == 0 || foe.getHitpoints() <= 25))
+                score = 105 + (foe.getHitpoints() <= 25 ? 25 : 0) + (this.isRangedRole(foe) ? 10 : 0);
+            else if (skillID == "actives.pale_horrific_wail" && target.Fearable)
+            {
+                local def = foe.getCurrentProperties().getMeleeDefense();
+                if (def >= 15 || foe.getActionPointsMax() > 8)
+                    score = 90 + ::Math.max(0, ::Math.min(30, def));
+            }
+            else if (skillID == "actives.pale_ghost_touch")
+                score = 80 + (foe.getHitpoints() <= 25 ? 20 : 0);
+            if (score > bestScore)
+            {
+                best = skill;
+                bestScore = score;
+                destination = target.Tile;
+            }
+        }
+    }
+    return best == null ? null : { Skill = best, Tile = destination };
+};
+
 F.isPlanBHighThreat <- function( _u )
 {
     if (_u == null || ::MSU.isNull(_u)) return false;
@@ -169,6 +310,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             local is2H = (mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded));
             local isRng = u.isArmedWithRangedWeapon();
             local priSk = this.primaryRolloutSkill(u);
+            local cascade = priSk != null && priSk.getID() == "actives.cascade";
             local priAP = priSk != null ? priSk.getActionPointCost().tointeger() : (is2H ? 6 : 4);
             if (priAP <= 0) priAP = is2H ? 6 : 4;
             local priMaxR = priSk != null ? ::Math.max(1, priSk.getMaxRange()) : (isRng ? 6 : 1);
@@ -221,6 +363,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 if (frec != 15) s += ",\"fatRec\":" + frec;
             } catch (eBV) {}
             if (u.isWaitActionSpent()) s += ",\"ws\":1";
+            if (u.isTurnStarted()) s += ",\"turnStarted\":1";
+            if (u.isTurnDone()) s += ",\"turnDone\":1";
+            if (cascade) s += ",\"pCascade\":true";
+            local paleCombat = this.capturePaleCombatState(u);
+            foreach (key, value in paleCombat)
+                s += ",\"" + key + "\":" + value.tointeger();
             try {
                 local uFac = u.getFaction().tointeger();
                 if (uFac != (isAlly ? 0 : 1)) s += ",\"fac\":" + uFac;
@@ -328,6 +476,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.shatter") || uSk.hasSkill("actives.swing") || uSk.hasSkill("actives.split") || uSk.hasSkill("actives.sweep") || uSk.hasSkill("actives.thresh")) s += ",\"canAoe\":true";
             if (uSk.hasSkill("actives.rf_arrow_to_the_knee")) s += ",\"canKnee\":true";
             if (uSk.hasSkill("actives.rf_cover_ally")) s += ",\"canCov\":true";
+            local puncture = uSk.getSkillByID("actives.puncture");
+            if (puncture != null && !puncture.isHidden())
+                s += ",\"canPuncture\":true,\"puAp\":" + puncture.getActionPointCost()
+                    + ",\"puFat\":" + puncture.getFatigueCost();
             if (uSk.hasSkill("actives.knock_back") || uSk.hasSkill("actives.repel") || uSk.hasSkill("actives.rf_pummel")) s += ",\"canKB\":true";
             if (uSk.hasSkill("actives.repel")) s += ",\"canRepel\":true";
             if (uSk.hasSkill("actives.rf_pummel")) s += ",\"canPummel\":true";
@@ -379,7 +531,21 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             else if (uSk.hasSkill("actives.raise_undead")) s += ",\"canRaise\":true";
             if (uSk.hasSkill("actives.bgp_corpse_explosion")) s += ",\"canCE\":true";
             if (uSk.hasSkill("actives.bgp_necro_curse_of_ages")) s += ",\"canCurse\":true";
-            if (uSk.hasSkill("actives.pale_weaken")) s += ",\"canWeaken\":true";
+            local weaken = uSk.getSkillByID("actives.pale_weaken");
+            if (weaken != null)
+            {
+                s += ",\"canWeaken\":true,\"wkAp\":" + weaken.getActionPointCost().tointeger()
+                    + ",\"wkFat\":" + weaken.m.FatigueCost.tointeger()
+                    + ",\"wkRng\":" + weaken.getMaxRange().tointeger();
+                if (weaken.m.Scourge) s += ",\"wkAOE\":true";
+                if (weaken.m.Used) s += ",\"wkUsed\":true";
+            }
+            local weakEffect = uSk.getSkillByID("effects.pale_weaken");
+            if (weakEffect != null)
+                s += ",\"wkTurns\":" + weakEffect.m.Turns + ",\"wkPenalty\":" + weakEffect.m.Penalty;
+            local prey = uSk.getSkillByID("effects.pale_prey");
+            if (prey != null) s += ",\"preyT\":" + prey.m.Turns;
+            if (::Time.getRound() <= 5 && uSk.hasSkill("effects.pale_wight_order")) s += ",\"wightOrder\":true";
             if (uSk.hasSkill("actives.pale_corpse_shot"))
             {
                 s += ",\"canCShot\":true";
@@ -551,7 +717,6 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             }
             if (uSk.hasSkill("effects.bgp_necro_infusion")) s += ",\"infT\":1";
             if (uSk.hasSkill("effects.bgp_curse_of_ages")) s += ",\"curT\":1";
-            if (uSk.hasSkill("effects.pale_prey")) s += ",\"preyT\":1";
             if (uSk.hasSkill("effects.rf_arrow_to_the_knee") || uSk.hasSkill("effects.rf_arrow_to_the_knee_debuff")) s += ",\"kneeT\":1";
             s += "}";
             actorParts.push(s);
@@ -596,19 +761,20 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
                     if (isRaisable)
                     {
-                        local cHp = 95, cArm = 0, isG = 0, isPS = 0, isSB = 0;
+                        local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, isG = 0, isPS = 0, isSB = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);
                         if (cInfo != null)
                         {
                             try { if (cInfo.MaxHP > 0) cHp = cInfo.MaxHP.tointeger(); } catch (eCH) {}
                             try { if (cInfo.Armor > 0) cArm = cInfo.Armor.tointeger(); } catch (eCA) {}
+                            try { cHeadArm = cInfo.HeadArmor.tointeger(); cBodyArm = cInfo.BodyArmor.tointeger(); } catch (eSplit) {}
                         }
                         if (::BGP.Necro.isGuardCorpse(cpObj)) isG = 1;
                         try { if (("PaleShot" in cpObj) && cpObj.PaleShot) isPS = 1; } catch (eCP) {}
                         try {
                             if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.soulClassOfCorpse(cpObj) != null) isSB = 1;
                         } catch (eCSB) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "]");
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "]");
                     }
                 }
             }
@@ -636,6 +802,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"round\":" + curRound
         + ",\"night\":" + (isNight ? "true" : "false")
         + ",\"oath\":" + oathVal
+        + ",\"g82Living\":" + (this.FeatureSwitches.G82LivingTactics ? "true" : "false")
         + ",\"freeSkel\":" + freeSkel
         + ",\"freeZomb\":" + freeZomb
         + ",\"cPool\":" + cPool

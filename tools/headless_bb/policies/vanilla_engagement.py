@@ -508,7 +508,7 @@ class VanillaEngagementMixin:
                 return False
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         w = actor.main
@@ -687,7 +687,7 @@ class VanillaEngagementMixin:
                         if vip_reach_cache is None:
                             vip_reach_cache = compute_reachable_dijkstra(
                                 actor.tile, actor.side, actor.ap, avail_fat,
-                                actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                                actor.ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                                 b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                             )
                         v_ap, v_fat, v_steps, _ = vip_reach_cache
@@ -704,7 +704,7 @@ class VanillaEngagementMixin:
         else:
             best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                 actor.tile, actor.side, actor.ap, avail_fat,
-                mv_ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                mv_ap_costs, actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                 b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
             )
 
@@ -977,6 +977,12 @@ class VanillaEngagementMixin:
                     - spw_pen
                     - ap_c * 1.1
                 )
+                if getattr(self, "use_gen82", False) and not actor.has_shield and "perk.dodge" in actor.perks:
+                    free_neighbors = sum(
+                        nb >= 0 and (nb == actor.tile or b.occ_actor[nb] < 0) and not b.static_blocked[nb]
+                        for nb in b.neighbors[t]
+                    )
+                    sc -= min(2, max(0, 3 - free_neighbors)) * 12.0
                 if is_archer_flank_tile:
                     # Reward solo Duelist/Poise/Underdog pinning 1-3 enemy archers with <=1 melee ZoC!
                     sc += 28.0 * min(3, dz_ranged) + (18.0 if best_swings_here >= 1 else 6.0)
@@ -1404,7 +1410,7 @@ class VanillaEngagementMixin:
         avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         _, path = find_approach_path_dijkstra(

@@ -392,6 +392,13 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                 return ::Const.AI.Behavior.Score.Zero;
             local isEmergencyAlly = F.isCasterRole(ally) || F.isRangedRole(ally)
                 || (!::BGP.hasShield(ally) && ally.getHitpointsPct() <= 0.40);
+            if (F.FeatureSwitches.G82LivingTactics)
+            {
+                local shield = ::BGP.hasShield(ally);
+                local armorMax = ::Math.max(1, ally.getArmorMax(::Const.BodyPart.Body));
+                isEmergencyAlly = isEmergencyAlly || (shield && ally.getHitpointsPct() <= 0.30)
+                    || (!shield && ally.getHitpointsPct() <= 0.55 && ally.getArmor(::Const.BodyPart.Body) < armorMax * 0.35);
+            }
             if (!isEmergencyAlly || _entity.getHitpointsPct() < 0.50)
                 return ::Const.AI.Behavior.Score.Zero;
         }

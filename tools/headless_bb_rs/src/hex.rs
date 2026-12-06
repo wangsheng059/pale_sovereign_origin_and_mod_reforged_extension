@@ -2,7 +2,7 @@
 
 use crate::state::{
     FlatActor, FlatBattleState, FlatMap, EFF_GRAFT_TENDON, EFF_INFUSED, EFF_KNEE_ARROW,
-    EFF_SHIELDWALL, FL2_HAS_SPEAR_WEP, FL_HAS_POLEARM_WEP, MAX_TILES, PERK2_LONG_REACH,
+    EFF_SHIELDWALL, FL2_HAS_SPEAR_WEP, FL_HAS_POLEARM_WEP, FOLLOWER_BANSHEE, MAX_TILES, PERK2_LONG_REACH,
     PERK2_PHALANX, PERK_PATHFINDER, PERK_SHIELD_SERGEANT,
 };
 
@@ -248,7 +248,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
         // Cannot keep walking through hostile ZoC (except from starting tile if we allow ZoC break? No, standard move stops in ZoC!)
-        if u != start && zoc_count_at(b, u as i16, a.side) > 0 {
+        if u != start && a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, u as i16, a.side) > 0 {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -262,11 +262,14 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 continue;
             }
             let dl = (b.map.levels[nu] - u_lvl).abs();
-            if dl > 1 {
+            if dl > if a.is_pale_ghost() { 3 } else { 1 } {
                 continue;
             }
             let bad = b.map.bad_terrain[nu] != 0;
-            let mut step_ap: i16 = (if bad { if has_pf { 2 } else { 3 } } else { 2 }) + if dl > 0 && !has_pf { 1 } else { 0 };
+            let mut step_ap: i16 = (if bad && !a.is_pale_ghost() && !has_pf { 3 } else { 2 })
+                + if a.is_pale_ghost() { (b.map.levels[nu] - u_lvl).max(0).into() }
+                    else if dl > 0 && !has_pf { 1 } else { 0 }
+                + i16::from(a.pale.chill_turns);
             if a.infusion_turns > 0 || (a.effects & EFF_INFUSED) != 0 { step_ap = (step_ap - 1).max(1); }
             if (a.effects & EFF_GRAFT_TENDON) != 0 { step_ap = (step_ap - 1).max(1); }
             if a.knee_arrow_turns > 0 || (a.effects & EFF_KNEE_ARROW) != 0 { step_ap += 2; }

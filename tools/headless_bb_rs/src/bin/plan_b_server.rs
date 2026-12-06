@@ -101,6 +101,10 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         34 => "pocket_sand",
         35 => "spearwall",
         37 => "hook",
+        49 => "pale_nether_step",
+        50 => "pale_banshee_wail",
+        51 => "pale_horrific_wail",
+        52 => "pale_ghost_touch",
         _ => "base",
     }
 }

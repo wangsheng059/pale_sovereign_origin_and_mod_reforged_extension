@@ -184,6 +184,18 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.Mode = "wait";
                     return 5600.0;
                 }
+                else if (ck == "pale_banshee_wail")
+                {
+                    local skill = sks.getSkillByID("actives.pale_banshee_wail");
+                    if (skill != null && skill.isUsable() && skill.isAffordable())
+                    {
+                        this.m.IsPlanBAtomic = true;
+                        this.m.Mode = "planb_skill_target";
+                        this.m.Skill = skill;
+                        this.m.TargetTile = myTile;
+                        return 5800.0;
+                    }
+                }
                 else if (ck == "recover" && this.m.MovedTileID == -1 && _entity.getActionPoints() >= _entity.getActionPointsMax())
                 {
                     local rSk = sks.getSkillByID("actives.recover");
@@ -211,6 +223,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "hook" || ck == "shield_bash"
                     || ck == "split_shield" || ck == "pocket_sand"
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "arrow_knee"
+                    || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
                     || ck == "rotation" || ck == "cover_ally"
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
@@ -279,6 +292,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "mentor_infuse") useSk = sks.getSkillByID("actives.bgp_necro_infusion");
                         else if (ck == "mentor_possess") useSk = sks.getSkillByID("actives.possess_undead");
                         else if (ck == "mentor_reforge") useSk = sks.getSkillByID("actives.bgp_necro_flesh_reforge");
+                        else if (ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch")
+                            useSk = sks.getSkillByID("actives." + ck);
                         else if (ck == "attack_alt") useSk = F.primaryRolloutSkill(_entity);
 
                         // Support Quick Hands / bag equip when Plan B selects throw_net or disarm while tool is in bag!
@@ -673,6 +688,18 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
+        if (_entity.getSkills().hasSkill("racial.pale_ghost"))
+        {
+            local ghostAction = F.pickPaleGhostAction(_entity, info);
+            if (ghostAction != null)
+            {
+                this.m.Mode = "planb_skill_target";
+                this.m.Skill = ghostAction.Skill;
+                this.m.TargetTile = ghostAction.Tile;
+                return 1850.0;
+            }
+        }
+
         // 0a. Gen 43 + Gen 70 (P1v2) R1 Ranged-Bait Doctrine: when enemy ranged firepower outweighs/matches ours and enemies won't charge,
         // wait in Phase 1 (shieldbearers first step 1-2 safe tiles forward into VIP arrow-screen lanes then wait) so enemy shooters
         // fire at long range / shields before our melee wave engages in Phase 2!
@@ -831,6 +858,70 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     ++F.Perf.G76BFWait;
                     this.m.Mode = "wait";
                     return 515.0;
+                }
+            }
+        }
+
+        if (F.FeatureSwitches.G82LivingTactics && canWait && !isCaster && !_entity.getFlags().has("undead"))
+        {
+            if (inZoC && !isRanged)
+            {
+                local abilities = _entity.getSkills();
+                local stun = abilities.getSkillByID("actives.knock_out");
+                if (stun == null) stun = abilities.getSkillByID("actives.strike_down");
+                if (stun != null && !stun.isHidden() && stun.isUsable() && stun.isAffordable())
+                {
+                    foreach (foe in info.Enemies)
+                    {
+                        local ft = foe.getTile();
+                        if (myTile.getDistanceTo(ft) != 1 || !foe.isTurnDone() || foe.getHitpoints() > 32
+                            || foe.getCurrentProperties().IsStunned || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                            continue;
+                        foreach (ally in info.Brothers)
+                        {
+                            if (ally.getID() == _entity.getID() || ally.isTurnDone() || ally.getCurrentProperties().IsStunned)
+                                continue;
+                            local strike = F.cheapestMeleeSkill(ally);
+                            if (strike == null || !strike.isUsable() || !strike.isAffordable()
+                                || !strike.isUsableOn(ft, ally.getTile()) || strike.getHitchance(foe) < 65)
+                                continue;
+                            local expected = strike.getExpectedDamage(foe);
+                            if (expected.HitpointDamage + expected.DirectDamage >= foe.getHitpoints())
+                            {
+                                this.m.Mode = "wait";
+                                return 520.0;
+                            }
+                        }
+                    }
+                }
+            }
+            else if (!inZoC && isRanged && _entity.isArmedWithRangedWeapon())
+            {
+                local held = _entity.getMainhandItem();
+                local thrower = held != null && held.isWeaponType(::Const.Items.WeaponType.Throwing);
+                local gunner = held != null && held.isWeaponType(::Const.Items.WeaponType.Firearm);
+                if (thrower || gunner)
+                {
+                    local nearest = 99;
+                    local nearCount = 0;
+                    local approaching = false;
+                    foreach (foe in info.Enemies)
+                    {
+                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        local dist = myTile.getDistanceTo(foe.getTile());
+                        nearest = ::Math.min(nearest, dist);
+                        if (dist > 4) continue;
+                        ++nearCount;
+                        if (!foe.isTurnDone() && !foe.isArmedWithRangedWeapon() && !foe.getCurrentProperties().IsStunned
+                            && !foe.getCurrentProperties().IsRooted
+                            && foe.getTile().getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+                            approaching = true;
+                    }
+                    if (nearest == 3 && approaching && (thrower || nearCount <= 1))
+                    {
+                        this.m.Mode = "wait";
+                        return 510.0;
+                    }
                 }
             }
         }

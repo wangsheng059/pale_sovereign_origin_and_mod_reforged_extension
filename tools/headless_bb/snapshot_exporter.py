@@ -855,7 +855,7 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             isWep = false, isTargeted = true,
             dirMult = 0.0, hitBonus = 0, hitPerTile = 0,
             shieldRel = true, swRel = true, spwRel = true, ignRip = false,
-            freeUses = 0, remUses = -1, scourge = false
+            freeUses = 0, remUses = -1, scourge = false, used = false
         };
         try { s.isAtk = sk.isAttack(); } catch (e) {}
         try { s.isRanged = sk.isRanged(); } catch (e) {}
@@ -880,6 +880,8 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
         try { s.freeUses = sk.getFreeUses() - sk.m.FreeUsed; } catch (e) {}
         try { s.remUses = sk.m.RemainingUses; } catch (e) {}
         try { s.scourge = sk.m.Scourge; } catch (e) {}
+        if (s.id == "actives.pale_weaken")
+            s.used = sk.m.Used;
         return s;
     }
 
@@ -931,6 +933,12 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 effects.push(sid);
             }
         }
+
+        local wkTurns = 0, wkPenalty = 0, preyT = 0;
+        local wk = skc.getSkillByID("effects.pale_weaken");
+        if (wk != null) { wkTurns = wk.m.Turns; wkPenalty = wk.m.Penalty; }
+        local prey = skc.getSkillByID("effects.pale_prey");
+        if (prey != null) preyT = prey.m.Turns;
 
         local bagArr = [];
         if (itm != null) {
@@ -1081,6 +1089,11 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             },
             perks = perks,
             effects = effects,
+            round = ::Time.getRound(),
+            wkTurns = wkTurns, wkPenalty = wkPenalty, preyT = preyT,
+            paleCombat = ("BGP" in ::getroottable() && "Autopilot" in ::BGP
+                && "capturePaleCombatState" in ::BGP.Autopilot.Frontline)
+                ? ::BGP.Autopilot.Frontline.capturePaleCombatState(a) : {},
             skills = actives,
             agent = agProps
         };

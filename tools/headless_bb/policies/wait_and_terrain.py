@@ -63,7 +63,7 @@ class WaitAndTerrainMixin:
             return False
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap - min_atk_ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         for t in range(b.n_tiles):
@@ -1297,7 +1297,7 @@ class WaitAndTerrainMixin:
             return False
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, actor.ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         for t in range(b.n_tiles):
@@ -2071,7 +2071,7 @@ class WaitAndTerrainMixin:
 
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             my_t, actor.side, max_mv_ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         cur_avg = sum(b.tile_dist(my_t, e.tile) for e in enemies) / float(len(enemies))
@@ -2203,7 +2203,7 @@ class WaitAndTerrainMixin:
             if max_mv_ap >= 2:
                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                     actor.tile, actor.side, max_mv_ap, avail_fat,
-                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                     b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                 )
                 best_t = -1
@@ -2249,7 +2249,7 @@ class WaitAndTerrainMixin:
                 cur_avg_sf = sum(b.tile_dist(actor.tile, e.tile) for e in enemies) / float(len(enemies))
                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                     actor.tile, actor.side, max_mv_ap, avail_fat,
-                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                     b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                 )
                 best_t = -1
@@ -2295,7 +2295,7 @@ class WaitAndTerrainMixin:
             if max_mv_ap >= 2:
                 best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
                     actor.tile, actor.side, max_mv_ap, avail_fat,
-                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+                    actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
                     b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
                 )
                 best_t = -1
@@ -2375,7 +2375,7 @@ class WaitAndTerrainMixin:
         cur_avg_ta = sum(b.tile_dist(actor.tile, e.tile) for e in enemies) / float(len(enemies))
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, max_mv_ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         best_t = -1
@@ -2452,7 +2452,7 @@ class WaitAndTerrainMixin:
         avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
         best_ap, best_fat, best_steps, _ = compute_reachable_dijkstra(
             actor.tile, actor.side, max_mv_ap, avail_fat,
-            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, 0,
+            actor.move_ap_costs(), actor.fat_costs, actor.lvl_ap, actor.lvl_fat, actor.max_trav_lvl, int(actor.ignores_movement_zoc),
             b.neighbors, b.levels, b.tile_types, b.static_blocked, b.occ_actor, b.actor_side, b.actor_has_zoc,
         )
         best_t = -1

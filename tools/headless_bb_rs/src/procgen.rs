@@ -600,7 +600,10 @@ fn make_pale_mentor(uid: u16, side: u8, tier: u8, oath: u8, is_night: bool) -> F
     a.pri_min_r = 1;
     a.pri_max_r = 1;
     a.ideal_range = 6;
-    a.skills = SK_PRIMARY_MELEE | SK_UNLEASH_LICH | SK_PALE_WEAKEN | SK_RAISE_UNDEAD
+    a.weaken_aoe = oath >= 2;
+    a.weaken_ap = if a.weaken_aoe { 4 } else { 5 };
+    a.weaken_range = if a.weaken_aoe { 6 } else { 5 };
+    a.skills = SK_PRIMARY_MELEE | SK_UNLEASH_LICH | SK_PALE_WEAKEN | SK_BGP_RAISE
         | SK_CURSE_AGES | SK_INFUSE | SK_POSSESS | SK_FLESH_REFORGE
         | SK_SUMMON_SKEL | SK_SUMMON_ZOMBIE | SK_RECOVER
         | if oath >= 2 { SK_CORPSE_EXP } else { 0 };
@@ -609,6 +612,48 @@ fn make_pale_mentor(uid: u16, side: u8, tier: u8, oath: u8, is_night: bool) -> F
     a.nimble_hp = 0.55;
     a.nimble_arm = 0.78;
     a
+}
+
+// V1.8.0 base ghost plus the six promotion branches from tier_data.nut.
+fn make_pale_ghost(uid: u16, branch: usize) -> FlatActor {
+    let (hp, msk, mdef, init, brav, talent, active) = match branch {
+        1 => (60, 72, 30, 105, 145, GHOST_GRIEF_ECHO, 0),
+        2 => (55, 80, 35, 120, 130, GHOST_COLD_PIERCE, 0),
+        3 => (75, 70, 40, 115, 130, GHOST_MIST_WARD, 0),
+        4 => (75, 82, 35, 120, 160, 0, SK_PALE_BANSHEE_WAIL),
+        5 => (70, 90, 40, 135, 140, 0, SK_PALE_NETHER_STEP),
+        6 => (95, 85, 45, 130, 140, GHOST_VOID_DUALITY, 0),
+        _ => (52, 65, 25, 105, 120, 0, 0),
+    };
+    let mut actor = FlatActor::default();
+    actor.uid = uid;
+    actor.flags = FL_ALIVE | FL_UNDEAD | FL_IMM_ROOT | FL_IMM_STUN | FL_IMM_BLEED | FL_IMM_DISARM | FL_IMM_KB;
+    actor.flags2 = FL2_PALE_GHOST;
+    actor.effects = EFF_GHOST_RACIAL;
+    actor.morale = MORALE_IGNORE;
+    actor.hp_max = hp;
+    actor.msk = msk;
+    actor.mdef = mdef;
+    actor.rdef = 999;
+    actor.init = init;
+    actor.brav = brav;
+    actor.ap = 9;
+    actor.ap_max = 9;
+    actor.head_arm_max = 0;
+    actor.body_arm_max = 0;
+    actor.skills = SK_PRIMARY_MELEE | active;
+    actor.pale.traits = talent;
+    actor.pale.ward = if talent == GHOST_VOID_DUALITY { 2 } else { 1 };
+    actor.pale.mist_round = 1;
+    actor.dmg_min = 38;
+    actor.dmg_max = 43;
+    actor.pri_ap = 4;
+    actor.pri_fat = 9;
+    actor.pri_is_wep = 1;
+    actor.dir_mult = 0.20;
+    actor.arm_mult = 0.80;
+    finalize_proc_actor(&mut actor, false);
+    actor
 }
 
 fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ: bool, rng: &mut FastRng, is_night: bool) -> FlatActor {
@@ -1053,10 +1098,12 @@ fn mirror_side0_to_side1(state: &mut FlatBattleState, n_side0: usize) {
 ///     `7` = Pale Champion (`oath=1`) vs Pale Scourge (`oath=2`) Civil War
 ///     `8` = Gen 81 `Peasant16` (14-16 man Peasant Militia + Handgonne + Headshot Flail + Active BF Greatsword)
 ///     `9` = Gen 81 `GladElite12` (10-12 man Elite Gladiators + 0-AP Mace/Dagger + Flail Duelist + High-MDef Tanks)
+///     `10` = explicit V1.8.0 rules/strategy fixture with the base ghost and all six promotion branches.
 /// - `e_family`: `0..=11` (see `GEN81_ENEMY_SCHED`).
 pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8) -> FlatBattleState {
     let mut rng = FastRng::new(seed ^ 0xA5A5_1337_CAFE_BABE);
-    let ps = p_style % 10;
+    let ghost_fixture = p_style == 10;
+    let ps = if ghost_fixture { 10 } else { p_style % 10 };
     let is_camp_mirror = ps == 5;
     let is_large_line = is_camp_mirror || ps == 8 || (e_family % 12) == 10;
     let width = if is_large_line { 28usize } else { 26usize };
@@ -1073,11 +1120,13 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         corpse_tile: [0; MAX_TILES],
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
+        corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
         tq_head: 0,
         tq_tail: 0,
         round: 0,
-        oath: if ps == 4 { if rng.randint(0, 1) == 0 { 1 } else { 2 } } else if ps == 7 { 1 } else { 0 },
+        oath: if ps == 4 { if rng.randint(0, 1) == 0 { 1 } else { 2 } } else if ps == 7 || ghost_fixture { 1 } else { 0 },
+        gen82_living_tactics: false,
         skel_free: if ps == 4 || ps == 7 { 2 } else { 0 },
         zombie_free: if ps == 4 || ps == 7 { 2 } else { 0 },
         corpse_pool: if ps == 4 { 3 } else { 0 },
@@ -1241,11 +1290,23 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
     let wounded_early = tier == 0 && rng.next_f32() < 0.22;
     for i in 0..n_player {
         let role = p_roles[i];
-        let mut a = if ps == 4 && i == n_player - 1 {
+        let mut a = if ghost_fixture && i < 7 {
+            make_pale_ghost(state.n_actors as u16, i)
+        } else if (ps == 4 || ghost_fixture) && i == n_player - 1 {
             make_pale_mentor(state.n_actors as u16, 0, tier, state.oath, is_night)
         } else {
             let mut u = make_player_unit(state.n_actors as u16, 0, role, tier, &mut rng, is_night);
             apply_origin_flavor(&mut u, ps);
+            if ghost_fixture && i == 7 {
+                // Non-blood Soulbound post-roll adjustments (V1.8.0).
+                u.hp_max += 10;
+                u.hp += 10;
+                u.msk += 8;
+                u.r1_msk_unbaked += 8.0;
+                u.mdef += 5;
+                u.base_mdef += 5;
+                u.r1_mdef_unbaked += 5.0;
+            }
             u
         };
         // Authentic early-game long-tail: back-to-back contract wounded/damaged-armor start (~22% of tier=0)

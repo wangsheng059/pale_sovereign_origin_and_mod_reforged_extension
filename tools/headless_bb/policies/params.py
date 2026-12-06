@@ -177,6 +177,7 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
 }
 
 POLICY_SCHEMA_VERSION = "gen77.v1"
+GEN82_POLICY_VERSION = "gen82.v1"
 
 # Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!

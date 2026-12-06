@@ -57,6 +57,22 @@ class NecroMentorMixin:
             (b.round <= 1 and ((my_zoc >= 3 and (not actor.has_shield or actor.hp_pct <= 0.60)) or (my_zoc >= 1 and actor.hp_pct <= 0.50)))
             or (b.round >= 2 and ((my_zoc >= 3) or (my_zoc >= 2 and (not actor.has_shield or actor.hp_pct <= 0.60)) or (my_zoc >= 1 and actor.hp_pct <= 0.50)))
         )
+        urgent_targets = []
+        if self.use_gen82 and not emergency and "undead" not in actor.flags:
+            for foe in active_enemies:
+                if not b.is_visible_to_player(foe) or b.tile_dist(actor.tile, foe.tile) > 2:
+                    continue
+                if foe.cls in ("ghost", "rf_banshee"):
+                    urgent_targets.append(foe)
+                elif foe.cls == "orc_berserker" and not foe.is_turn_done and not foe.is_rooted:
+                    if any(
+                        ally.alive and ally.side == actor.side and not ally.has_shield and not ally.is_summon
+                        and (ally.is_armed_ranged or ally.hp_pct <= 0.55)
+                        and b.tile_dist(actor.tile, ally.tile) <= 2 and b.tile_dist(ally.tile, foe.tile) <= 2
+                        for ally in b.actors
+                    ):
+                        urgent_targets.append(foe)
+            emergency = bool(urgent_targets)
         # Exact parity with `autopilot.nut:7604`: `surround_need` requires owner already in melee (`my_zoc >= 1`) & frontline engaged;
         # `pet_allow_rear_flank` allows unleashing onto a safe rear/flank empty tile (`adj_foes == 0`, `adj_allies >= 1`) when front tiles are packed!
         surround_need = (not emergency) and b.round >= 2 and my_zoc >= 1 and engaged_bros >= 1
@@ -126,6 +142,12 @@ class NecroMentorMixin:
                 continue
             min_ed = min(b.tile_dist(nb, e.tile) for e in enemies)
             sc = 20.0 + min(3, adj_allies) * 6.0 + (28.0 if adj_foes == 1 else (14.0 if adj_foes == 2 else -min_ed * 4.0))
+            if urgent_targets:
+                if adj_foes >= 3 or not any(
+                    b.tile_dist(nb, e.tile) == 1 and abs(b.levels[nb] - b.levels[e.tile]) <= 1 for e in urgent_targets
+                ):
+                    continue
+                sc += 40.0
             if sc > best_sc:
                 best_sc = sc
                 best_t = nb
@@ -1129,10 +1151,10 @@ class NecroMentorMixin:
             ok, _, _ = self._can_afford(b, actor, wk)
             if ok:
                 r_sk = actor.skills.get("actives.bgp_necro_raise")
-                is_scourge_wk = bool(wk.scourge or b.oath == 2)
+                is_scourge_wk = wk.scourge
                 for e in enemies:
                     d = b.tile_dist(actor.tile, e.tile)
-                    if d < wk.min_r or d > max(5, wk.max_r):
+                    if not b.can_target_weaken(actor, e, wk):
                         continue
                     val = 2.2 + (0.0 if e.weaken_turns > 0 else 0.8)
                     wk_p_m = float(self.p.get("g75_mentor_weaken_prio", 0.0))
