@@ -439,6 +439,9 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             entry["rfFat"] = int(rf_o.fat)
             entry["rfRng"] = int(rf_o.max_r)
         if "isChief" in a.flags and "actives.unleash_companion" in sk: entry["canUnlLich"] = True
+        elif "actives.unleash_companion" in sk: entry["canUnlPet"] = True
+        if a.cls in ("ghost", "rf_banshee"): entry["isGhostCls"] = True
+        elif a.cls == "orc_berserker": entry["isBerserker"] = True
         for bi in a.bag:
             bid = bi.id.lower()
             if "throwing_net" in bid: entry["bagNet"] = True
@@ -666,7 +669,15 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         enable_enemy_min_nodes: bool = True,
         internal_nn_max_depth: int = 0,
         enemy_aggro_mode: int = 0,
+        policy_version: Optional[str] = None,
     ):
+        if policy_version is None and not (
+            os.environ.get("BB_FORCE_GEN79", "").strip() == "1"
+            or os.environ.get("BB_FORCE_GEN80", "").strip() == "1"
+            or os.environ.get("BB_FORCE_GEN81", "").strip() == "1"
+        ):
+            from tools.headless_bb.policies.params import GEN82_POLICY_VERSION
+            policy_version = GEN82_POLICY_VERSION
         super().__init__(
             params,
             n_fast=2,
@@ -678,6 +689,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             log_divergences=False,
             enable_macro_regime=True,
             enable_micro_search=enable_micro_search,
+            policy_version=policy_version,
         )
         self.budget_ms = max(40, min(400, int(budget_ms)))
         self.rust_budget_ms = max(25, min(385, int(rust_budget_ms)))
@@ -1226,54 +1238,13 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 actor.used_skill_this_turn = True
                 actor.effects.add("effects.riposte")
                 return True
-        if kind == 44 and dest_tile >= 0 and b.occ_actor[dest_tile] < 0 and not actor.is_rooted and b.zoc_count_at(actor.tile, actor.side) == 0:
-            has_jug = "actives.rf_swordmaster_charge" in actor.skills or ("perk.rf_swordmaster_juggernaut" in actor.perks and actor.main is not None and actor.main.is_2h and "Sword" in getattr(actor.main, "wep_types", ()))
-            d_jc = b.tile_dist(actor.tile, dest_tile)
-            if has_jug and 1 <= d_jc <= 2 and actor.ap >= 5 and (not actor.uses_fatigue() or actor.fat + 25 <= actor.fat_max) and abs(int(b.levels[actor.tile]) - int(b.levels[dest_tile])) <= 1:
-                adj_foes = [
-                    b.actors[int(b.occ_actor[nb])]
-                    for nb in b.neighbors[dest_tile]
-                    if nb >= 0 and b.occ_actor[nb] >= 0 and b.actors[int(b.occ_actor[nb])].alive and b.actors[int(b.occ_actor[nb])].side != actor.side and abs(int(b.levels[nb]) - int(b.levels[dest_tile])) <= 1
-                ]
-                if adj_foes:
-                    actor.ap -= 5
-                    if actor.uses_fatigue():
-                        actor.fat = min(actor.fat_max, actor.fat + 25)
-                    actor.used_skill_this_turn = True
-                    actor.effects.discard("effects.shieldwall")
-                    actor.effects.discard("effects.spearwall")
-                    actor.effects.discard("effects.riposte")
-                    actor.effects.add("effects.indomitable")
-                    b.occ_actor[actor.tile] = -1
-                    actor.tile = dest_tile
-                    b.occ_actor[dest_tile] = actor.uid
-                    actor.tiles_moved_this_turn += d_jc
-                    b.mark_pos_dirty()
-                    b.refresh_auras()
-                    for ef in adj_foes:
-                        ef.effects.add("effects.staggered")
-                        ef.stagger_turns = max(int(getattr(ef, "stagger_turns", 0)), 2)
-                    strike_tgt = tgt_actor if (tgt_actor is not None and tgt_actor in adj_foes) else adj_foes[0]
-                    pri_sk = next((s for s in actor.skills.values() if s.is_atk and not s.is_aoe and not s.is_ranged and s.is_wep), None)
-                    if pri_sk is not None and actor.alive and strike_tgt.alive:
-                        old_dm = pri_sk.dmg_mult
-                        pri_sk.dmg_mult = old_dm * 1.5
-                        try:
-                            b.execute_attack_hit(actor, strike_tgt, pri_sk, allow_diversion=False, is_free_aoo=True)
-                        finally:
-                            pri_sk.dmg_mult = old_dm
-                    return True
+        if kind == 44 and dest_tile >= 0:
+            if b.execute_juggernaut_charge(actor, dest_tile, tgt_actor):
+                return True
         if kind == 45 and dest_x <= -2 and ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks) and not actor.quick_hands_spent and not actor.has_shield:
             sub_m = int(dest_x)
-            if sub_m == -2 and actor.off is not None and "throwing_net" in actor.off.id.lower():
-                max_bag = 4 if "perk.bags_and_belts" in actor.perks else 2
-                if len(actor.bag) < max_bag:
-                    with b._unmasked_ground_truth():
-                        actor.bag.append(actor.off)
-                        actor.off = None
-                        actor.quick_hands_spent = True
-                        b._rebuild_weapon_skills(actor)
-                        b.mark_pos_dirty()
+            if sub_m == -2:
+                if b.stow_offhand_to_bag(actor):
                     return True
             else:
                 match_idx = -1

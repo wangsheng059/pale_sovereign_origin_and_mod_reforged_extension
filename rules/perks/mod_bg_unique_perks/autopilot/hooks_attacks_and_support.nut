@@ -394,10 +394,84 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                 || (!::BGP.hasShield(ally) && ally.getHitpointsPct() <= 0.40);
             if (F.FeatureSwitches.G82LivingTactics)
             {
+                if (_entity.getHitpointsPct() < 0.55 || ally.isTurnDone()
+                    || ally.getCurrentProperties().IsStunned || ally.getCurrentProperties().IsRooted
+                    || ally.getMoraleState() == ::Const.MoraleState.Fleeing
+                    || ally.getSkills().hasSkill("effects.rf_covered_by_ally"))
+                    return ::Const.AI.Behavior.Score.Zero;
+                local covFat = 20;
+                local covSk = _entity.getSkills().getSkillByID("actives.rf_cover_ally");
+                if (covSk != null) covFat = covSk.getFatigueCost();
+                if (_entity.getFatigueMax() - _entity.getFatigue() < covFat + 15)
+                    return ::Const.AI.Behavior.Score.Zero;
+                local fwSk = ally.getSkills().getSkillByID("actives.footwork");
+                if (fwSk != null && !fwSk.isHidden() && fwSk.isUsable() && fwSk.isAffordable())
+                    return ::Const.AI.Behavior.Score.Zero;
+                local alTile = ally.getTile();
+                local allyAP = ally.getActionPoints();
+                local allyFatLeft = ally.getFatigueMax() - ally.getFatigue();
+                local canEscape = false;
+                for (local dE = 0; dE < 6; ++dE)
+                {
+                    if (!alTile.hasNextTile(dE)) continue;
+                    local escT = alTile.getNextTile(dE);
+                    if (!escT.IsEmpty || ::Math.abs(escT.Level - alTile.Level) > 1) continue;
+                    if (escT.getZoneOfControlCountOtherThan(ally.getAlliedFactions()) > 0) continue;
+                    if (this.hasNegativeTileEffect(escT, ally)) continue;
+                    local apReq = ally.getActionPointCosts()[escT.Type] + ally.getActionPointCosts()[alTile.Type];
+                    local fatReq = ally.getFatigueCosts()[escT.Type] + ally.getFatigueCosts()[alTile.Type];
+                    if (apReq <= allyAP && fatReq <= allyFatLeft)
+                    {
+                        canEscape = true;
+                        break;
+                    }
+                }
+                if (!canEscape)
+                    return ::Const.AI.Behavior.Score.Zero;
                 local shield = ::BGP.hasShield(ally);
                 local armorMax = ::Math.max(1, ally.getArmorMax(::Const.BodyPart.Body));
-                isEmergencyAlly = isEmergencyAlly || (shield && ally.getHitpointsPct() <= 0.30)
+                local alZoc = alTile.getZoneOfControlCountOtherThan(ally.getAlliedFactions());
+                isEmergencyAlly = isEmergencyAlly || (shield && ally.getHitpointsPct() <= 0.28 && alZoc >= 2)
                     || (!shield && ally.getHitpointsPct() <= 0.55 && ally.getArmor(::Const.BodyPart.Body) < armorMax * 0.35);
+                if (!isEmergencyAlly)
+                    return ::Const.AI.Behavior.Score.Zero;
+                // Opportunity-cost check: skip Cover Ally if caster can kill an adjacent threat or stun the sole threat!
+                local myTileC = _entity.getTile();
+                local priC = F.cheapestMeleeSkill(_entity);
+                local stunC = _entity.getSkills().getSkillByID("actives.knock_out");
+                if (stunC == null) stunC = _entity.getSkills().getSkillByID("actives.strike_down");
+                local zocEnemies = [];
+                for (local dZ = 0; dZ < 6; ++dZ)
+                {
+                    if (!alTile.hasNextTile(dZ)) continue;
+                    local zt = alTile.getNextTile(dZ);
+                    if (!zt.IsOccupiedByActor || ::Math.abs(zt.Level - alTile.Level) > 1) continue;
+                    local ze = zt.getEntity();
+                    if (ze != null && !::MSU.isNull(ze) && ze.isAlive() && !ze.isAlliedWith(ally)
+                        && ze.getMoraleState() != ::Const.MoraleState.Fleeing && !ze.getCurrentProperties().IsStunned)
+                        zocEnemies.push(ze);
+                }
+                local hasLiveThreat = zocEnemies.len() >= 2;
+                foreach (ze in zocEnemies)
+                {
+                    if (!ze.isTurnDone()) hasLiveThreat = true;
+                    local zt = ze.getTile();
+                    if (myTileC.getDistanceTo(zt) == 1 && ::Math.abs(myTileC.Level - zt.Level) <= 1)
+                    {
+                        if (priC != null && priC.isUsable() && priC.isAffordable() && priC.getHitchance(ze) >= 50)
+                        {
+                            local edC = priC.getExpectedDamage(ze);
+                            if ((edC.HitpointDamage + edC.DirectDamage) * 1.10 >= ze.getHitpoints())
+                                return ::Const.AI.Behavior.Score.Zero;
+                        }
+                        if (zocEnemies.len() == 1 && stunC != null && !stunC.isHidden() && stunC.isUsable() && stunC.isAffordable()
+                            && !ze.getCurrentProperties().IsImmuneToStun && !ze.getSkills().hasSkill("effects.indomitable")
+                            && stunC.getHitchance(ze) >= 55)
+                            return ::Const.AI.Behavior.Score.Zero;
+                    }
+                }
+                if (!hasLiveThreat)
+                    return ::Const.AI.Behavior.Score.Zero;
             }
             if (!isEmergencyAlly || _entity.getHitpointsPct() < 0.50)
                 return ::Const.AI.Behavior.Score.Zero;

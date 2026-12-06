@@ -329,7 +329,12 @@ class VanillaEngagementMixin:
                         elif e.head_armor > e.body_armor + 40:
                             continue
                     if sk.id == "actives.puncture" and ((e.body_armor + e.head_armor) < 130 or b.calc_hitchance(actor, e, sk) < 42):
-                        continue
+                        if not (
+                            getattr(self, "use_gen82", False)
+                            and e.body_armor >= 120
+                            and b.calc_hitchance(actor, e, sk) >= 48
+                        ):
+                            continue
                     if sk.id in ("actives.gash", "actives.rf_gouge"):
                         if "undead" in e.flags or e.injury_count >= 3 or avail_fat < fat_c + 12:
                             continue
@@ -362,6 +367,21 @@ class VanillaEngagementMixin:
                             val *= 1.24 * (1.14 if ("perk.berserk" in actor.perks and not actor.berserk_spent_this_turn) else 1.0)
                         elif sk.id == "actives.smite" and e.body_armor >= 170:
                             val *= 1.18
+                    if (
+                        getattr(self, "use_gen82", False)
+                        and sk.id == "actives.puncture"
+                        and "undead" not in actor.flags
+                        and e.morale != MORALE_FLEEING
+                        and e.morale > 0
+                        and "undead" not in e.flags
+                        and e.body_armor >= 125
+                        and e.hp >= 22
+                        and avail_fat >= fat_c + 15
+                    ):
+                        pri_hp_p = b.expected_damage_preview(actor, e, pri_sk)[0] if pri_sk is not None else 20.0
+                        punc_hp_p = b.expected_damage_preview(actor, e, sk)[0]
+                        if pri_hp_p < 14.0 and punc_hp_p >= 16.0 and b.calc_hitchance(actor, e, sk) >= 48:
+                            val *= 1.55
                     if actor.side == 0 and (getattr(self, "p", {}).get("g61_lich_unblock", 0.0) >= 0.5 or getattr(self, "p", {}).get("g62_necro_hills_tactics", 0.0) >= 0.5) and sk.id in ("actives.decapitate", "actives.exesword_decapitate"):
                         if "undead" in e.flags and "skeleton" not in e.flags and "ghost" not in e.flags:
                             has_e_necro = getattr(self, "p", {}).get("g62_necro_hills_tactics", 0.0) >= 0.5 and any(
@@ -978,11 +998,22 @@ class VanillaEngagementMixin:
                     - ap_c * 1.1
                 )
                 if getattr(self, "use_gen82", False) and not actor.has_shield and "perk.dodge" in actor.perks:
-                    free_neighbors = sum(
-                        nb >= 0 and (nb == actor.tile or b.occ_actor[nb] < 0) and not b.static_blocked[nb]
+                    # Only penalize cramped pocket tiles when stepping into multi-enemy ZoC (`dz >= 2`)
+                    # OR when >=4 neighbors are blocked by enemies/terrain (NEVER penalize standing next to allies in a `dz == 1` line!)
+                    free_or_ally = sum(
+                        nb >= 0 and not b.static_blocked[nb] and (
+                            nb == actor.tile or b.occ_actor[nb] < 0 or b.actors[b.occ_actor[nb]].side == actor.side
+                        )
                         for nb in b.neighbors[t]
                     )
-                    sc -= min(2, max(0, 3 - free_neighbors)) * 12.0
+                    if dz >= 2:
+                        free_neighbors = sum(
+                            nb >= 0 and (nb == actor.tile or b.occ_actor[nb] < 0) and not b.static_blocked[nb]
+                            for nb in b.neighbors[t]
+                        )
+                        sc -= min(2, max(0, 3 - free_neighbors)) * 12.0
+                    elif free_or_ally < 3:
+                        sc -= (3 - free_or_ally) * 10.0
                 if is_archer_flank_tile:
                     # Reward solo Duelist/Poise/Underdog pinning 1-3 enemy archers with <=1 melee ZoC!
                     sc += 28.0 * min(3, dz_ranged) + (18.0 if best_swings_here >= 1 else 6.0)

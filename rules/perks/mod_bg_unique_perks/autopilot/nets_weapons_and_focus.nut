@@ -1102,13 +1102,16 @@ foreach (_k, _v in {
                 if (bodyArmor < 80)
                     mult *= 0.22;
                 else if (this.FeatureSwitches.G82LivingTactics && !_actor.getFlags().has("undead")
-                    && !fleeing && tMorale != ::Const.MoraleState.Ignore && bodyArmor >= 120 && expectedHP >= 15 && hit >= 45)
+                    && !fleeing && tMorale != ::Const.MoraleState.Ignore && !_target.getFlags().has("undead")
+                    && bodyArmor >= 125 && _target.getHitpoints() >= 22
+                    && (_actor.getFatigueMax() - _actor.getFatigue()) >= _skill.getFatigueCost() + 15
+                    && expectedHP >= 16 && hit >= 48)
                 {
                     local stab = _actor.getSkills().getSkillByID("actives.stab");
                     if (stab != null)
                     {
                         local normal = stab.getExpectedDamage(_target);
-                        if (normal.HitpointDamage + normal.DirectDamage < 15)
+                        if (normal.HitpointDamage + normal.DirectDamage < 14)
                             mult *= 1.55;
                     }
                 }

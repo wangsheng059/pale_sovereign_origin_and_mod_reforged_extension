@@ -98,14 +98,15 @@ local F = A.Frontline;
                         local isHeavy2H = (tMh != null && tMh.isItemType(::Const.Items.ItemType.TwoHanded));
                         local isHighThreat = F.isPlanBHighThreat(tgt) || isHeavy2H || tSk.hasSkill("racial.champion");
                         local weakAttack = false;
-                        if (F.FeatureSwitches.G82LivingTactics && isHighThreat)
+                        local myZocSB = _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                        if (F.FeatureSwitches.G82LivingTactics && isHighThreat && myZocSB == 1 && fatLeft >= 37 && !tgt.isTurnDone())
                         {
                             local strike = F.cheapestMeleeSkill(_entity);
                             if (strike != null)
                             {
                                 local prediction = strike.getExpectedDamage(tgt);
                                 weakAttack = (prediction.HitpointDamage + prediction.DirectDamage)
-                                    * strike.getHitchance(tgt) * 0.01 < 12;
+                                    * strike.getHitchance(tgt) * 0.01 < 11;
                             }
                         }
                         if (isUndeadTank || (fatLeft >= 45 && isHighThreat) || weakAttack)
@@ -338,8 +339,12 @@ local F = A.Frontline;
                         foreach (ekb in allE) if (ekb.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeEnemiesKB;
                     } catch (e) { activeEnemiesKB = 99; }
                     local weakAttackControl = false;
+                    local fatLeftKB = _entity.getFatigueMax() - _entity.getFatigue();
+                    local fCp = foe.getCurrentProperties();
                     if (F.FeatureSwitches.G82LivingTactics && ::BGP.hasShield(_entity)
-                        && !_entity.getFlags().has("undead") && !foe.isTurnDone()
+                        && !_entity.getFlags().has("undead") && myZoc == 1 && fatLeftKB >= 42
+                        && !foe.isTurnDone() && !fCp.IsImmuneToKnockBackAndGrab && !fCp.IsRooted
+                        && !fs.hasSkill("effects.indomitable") && adjAllies <= 1
                         && (F.isHeavyMeleeThreat(foe) || ft.Level > myTile.Level))
                     {
                         local strike = F.cheapestMeleeSkill(_entity);
@@ -347,7 +352,7 @@ local F = A.Frontline;
                         {
                             local expected = strike.getExpectedDamage(foe);
                             weakAttackControl = (expected.HitpointDamage + expected.DirectDamage)
-                                * strike.getHitchance(foe) * 0.01 < 12;
+                                * strike.getHitchance(foe) * 0.01 < 11;
                         }
                     }
                     local vetoKB = false;

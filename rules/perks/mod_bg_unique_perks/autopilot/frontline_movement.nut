@@ -1021,9 +1021,23 @@ foreach (_k, _v in {
                     && _actor.getSkills().hasSkill("perk.dodge"))
                 {
                     local freeAdj = 0;
+                    local freeOrAlly = 0;
                     foreach (adj in this.tilesInRange(dest, 1, 1))
-                        if (adj.IsEmpty || adj.ID == myTile.ID) ++freeAdj;
-                    score -= (3 - ::Math.min(3, freeAdj)) * 8.0;
+                    {
+                        if (adj.IsEmpty || adj.ID == myTile.ID)
+                        {
+                            ++freeAdj;
+                            ++freeOrAlly;
+                        }
+                        else if (adj.IsOccupiedByActor && adj.getEntity().isAlliedWith(_actor))
+                        {
+                            ++freeOrAlly;
+                        }
+                    }
+                    if (exp.AdjEnemies >= 2)
+                        score -= ::Math.min(2, ::Math.max(0, 3 - freeAdj)) * 12.0;
+                    else if (freeOrAlly < 3)
+                        score -= (3 - freeOrAlly) * 10.0;
                 }
                 if (aggroRisk.AggroPullCount > 0 && !isLethalStrike && !urgentMentorPeel)
                     score -= aggroRisk.AggroPullCount * (isFragile ? 11.0 : 5.5);

@@ -595,6 +595,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eRF) {}
             }
             if (this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlLich\":true";
+            else if (!this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlPet\":true";
+            if (u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhostCls\":true";
+            else if (u.ClassName == "orc_berserker") s += ",\"isBerserker\":true";
             try {
                 local bNet = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
                 foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))

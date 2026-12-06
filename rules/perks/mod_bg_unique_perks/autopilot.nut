@@ -38,7 +38,7 @@ local A = ::BGP.Autopilot <- {
             return isScourge ? 2.35 : 1.85;
         local info = ::BGP.Necro.getInfo(corpse);
         if (info == null) return 0.0;
-        // Ordinary corpses now raise at 25% HP & 25% Armor cap; Scourge adds 41/41 Flesh of Iron temporary armor.
+        // Ordinary corpses preserve calibrated spell-hierarchy scaling below Infusion (11.88) & Reforge (12.95).
         return isScourge
             ? ::Math.minf(1.30, 0.45 + (info.MaxHP * 0.25) / 50.0 + (info.Armor * 0.25) / 200.0)
             : ::Math.minf(1.35, 0.35 + (info.MaxHP * 0.25) / 55.0 + (info.Armor * 0.25) / 190.0);
@@ -86,8 +86,8 @@ local F = A.Frontline <- {
         G77PetLateCleanupHold = false,
         // Gen 78 Phase 2 false-positive unban: unlock actives.rf_shield_bash for undead/zombie shieldbearers & high-fat living tanks vs heavy 2H elites
         G78ShieldBashUnban = true,
-        // The Gen 82 living policy remains opt-in until the Phase 0.2 gates pass.
-        G82LivingTactics = false
+        // Gen 82 Phase 0.2 promoted 3-end aligned living & tactical base policy.
+        G82LivingTactics = true
     },
     Perf = {
         StepKey = "",

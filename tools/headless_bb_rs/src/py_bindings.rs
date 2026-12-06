@@ -2974,6 +2974,57 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
         .fold(0.0f32, f32::max);
     let synergy_flip_exact = matched_tokens == n_m && any_syn_nonzero && max_syn_flip_diff < 1e-5 && max_glob_flip_diff < 1e-5;
 
+    // 10. Phase 0.2 sync probes: Rust warhound unleash vs enemy Ghost (<=2 tiles) & Cover Ally turn-done rejection!
+    let mut b_dog = base.fast_clone(8290);
+    for i in 0..MAX_TILES {
+        b_dog.occ_actor[i] = -1;
+    }
+    b_dog.gen82_living_tactics = true;
+    let mut dog_owner = w_ally;
+    dog_owner.uid = 0; dog_owner.side = 0; dog_owner.faction = 1; dog_owner.tile = c_t;
+    dog_owner.flags &= !FL_UNDEAD;
+    dog_owner.flags2 |= FL2_HAS_UNLEASH_PET;
+    dog_owner.ap = 9; dog_owner.ap_max = 9; dog_owner.fat = 0; dog_owner.fat_max = 100;
+    let mut dog_ghost = w_foe;
+    dog_ghost.uid = 1; dog_ghost.side = 1; dog_ghost.tile = lin2_t;
+    dog_ghost.flags2 |= FL2_IS_ENEMY_GHOST;
+    b_dog.actors[0] = dog_owner;
+    b_dog.actors[1] = dog_ghost;
+    b_dog.n_actors = 2;
+    b_dog.occ_actor[c_t as usize] = 0;
+    b_dog.occ_actor[lin2_t as usize] = 1;
+    let _ = step_actor_regime(&mut b_dog, 0, REGIME_DEFAULT);
+    let warhound_unleash_ok = b_dog.n_actors == 3
+        && (b_dog.actors[0].flags2 & FL2_HAS_UNLEASH_PET) == 0
+        && b_dog.map.tile_dist(b_dog.actors[2].tile, b_dog.actors[1].tile) == 1;
+
+    let mut b_cov = base.fast_clone(8291);
+    for i in 0..MAX_TILES {
+        b_cov.occ_actor[i] = -1;
+    }
+    b_cov.gen82_living_tactics = true;
+    let mut sh_bro = w_ally;
+    sh_bro.uid = 0; sh_bro.side = 0; sh_bro.faction = 1; sh_bro.tile = c_t;
+    sh_bro.flags |= FL_HAS_SHIELD;
+    sh_bro.skills |= SK_COVER_ALLY;
+    sh_bro.hp = 100; sh_bro.hp_max = 100; sh_bro.ap = 9; sh_bro.ap_max = 9; sh_bro.fat = 0; sh_bro.fat_max = 120;
+    let mut foe_cov = w_foe;
+    foe_cov.uid = 1; foe_cov.side = 1; foe_cov.tile = nbs[dir0];
+    let mut al_cov = w_ally;
+    al_cov.uid = 2; al_cov.side = 0; al_cov.faction = 1; al_cov.tile = nbs[(dir0 + 1) % 6];
+    al_cov.hp = 20; al_cov.hp_max = 100; al_cov.body_arm = 0; al_cov.body_arm_max = 100;
+    al_cov.flags &= !FL_HAS_SHIELD;
+    al_cov.is_turn_done = 1;
+    b_cov.actors[0] = sh_bro;
+    b_cov.actors[1] = foe_cov;
+    b_cov.actors[2] = al_cov;
+    b_cov.n_actors = 3;
+    b_cov.occ_actor[c_t as usize] = 0;
+    b_cov.occ_actor[foe_cov.tile as usize] = 1;
+    b_cov.occ_actor[al_cov.tile as usize] = 2;
+    let cov_cands = generate_candidates_rs(&b_cov, 0, MAX_NN_CANDS);
+    let cover_turn_done_rejected_ok = !cov_cands.iter().any(|c| c.kind == 18 && c.target_uid == 2);
+
     let all_ok = k24_and_fent46_ok
         && value_scale_inverse_ok
         && ironman_q_sym_ok
@@ -2986,12 +3037,16 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
         && qh_all5_ok
         && ghost_cands_ok
         && fow_synergy_exact
-        && synergy_flip_exact;
+        && synergy_flip_exact
+        && warhound_unleash_ok
+        && cover_turn_done_rejected_ok;
 
     Ok(json!({
         "k24_and_fent46_ok": k24_and_fent46_ok,
         "value_scale_inverse_ok": value_scale_inverse_ok,
         "ironman_q_sym_ok": ironman_q_sym_ok,
+        "warhound_unleash_ok": warhound_unleash_ok,
+        "cover_turn_done_rejected_ok": cover_turn_done_rejected_ok,
         "q_clean_12v12": q_clean,
         "q_drop1_12v12": q_drop1,
         "death_cost_12v12": death_cost,

@@ -662,7 +662,13 @@ class CoordinatedRegimePolicy(CrownJewelsAutopilotPolicy):
         Champions/Elites, `Strike Down`/`Knock Out` stun, `Disarm`, `Rotation` crisis rescue, `Recover`).
     """
 
-    def __init__(self, base_params: Dict[str, float], regime: str = REGIME_DEFAULT, fast_rollout: bool = False):
+    def __init__(
+        self,
+        base_params: Dict[str, float],
+        regime: str = REGIME_DEFAULT,
+        fast_rollout: bool = False,
+        policy_version: Optional[str] = None,
+    ):
         p = dict(base_params)
         if fast_rollout:
             p["g61_micro_rollout_22ply"] = 0.0
@@ -677,7 +683,7 @@ class CoordinatedRegimePolicy(CrownJewelsAutopilotPolicy):
         elif regime == REGIME_COUNTER_CONTROL:
             p["r1_even_wait"] = 1.0
             p["w3_outnum_polearm_sync"] = 1.0
-        super().__init__(p)
+        super().__init__(p, policy_version=policy_version)
         self.regime = regime
 
     def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
@@ -1237,8 +1243,9 @@ class OfflineCRNSearchPolicy(CrownJewelsAutopilotPolicy):
         enemy_rollout_is_crown: bool = False,
         enable_macro_regime: bool = True,
         enable_micro_search: bool = True,
+        policy_version: Optional[str] = None,
     ):
-        super().__init__(params)
+        super().__init__(params, policy_version=policy_version)
         self.params_orig = dict(params)
         self.n_fast = max(1, int(n_fast))
         self.n_full = max(1, int(n_full))
@@ -1252,12 +1259,14 @@ class OfflineCRNSearchPolicy(CrownJewelsAutopilotPolicy):
         self.enable_macro_regime = bool(enable_macro_regime)
         self.enable_micro_search = bool(enable_micro_search)
 
-        # Exact active regime policies (real Gen 75 parity for execution!) + fast rollout clones
+        # Exact active regime policies (real Gen 75 / Gen 82 parity for execution!) + fast rollout clones
         self._regime_exec: Dict[str, CoordinatedRegimePolicy] = {
-            rg: CoordinatedRegimePolicy(params, regime=rg, fast_rollout=False) for rg in ALL_REGIMES
+            rg: CoordinatedRegimePolicy(params, regime=rg, fast_rollout=False, policy_version=policy_version)
+            for rg in ALL_REGIMES
         }
         self._regime_roll: Dict[str, CoordinatedRegimePolicy] = {
-            rg: CoordinatedRegimePolicy(params, regime=rg, fast_rollout=True) for rg in ALL_REGIMES
+            rg: CoordinatedRegimePolicy(params, regime=rg, fast_rollout=True, policy_version=policy_version)
+            for rg in ALL_REGIMES
         }
         self._base_pol = self._regime_exec[REGIME_DEFAULT]
         self._rollout_e_pol = self._regime_roll[REGIME_DEFAULT] if enemy_rollout_is_crown else VanillaReforgedPolicy()

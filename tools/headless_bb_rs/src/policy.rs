@@ -927,65 +927,211 @@ fn puncture_profile(a: &FlatActor) -> AttackProfile {
     profile
 }
 
-fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[usize], zoc: i32, nearest: i32) -> Option<u8> {
+fn can_ally_escape_under_cover(b: &FlatBattleState, au: usize) -> bool {
+    let al = &b.actors[au];
+    if !al.alive() || al.is_turn_done != 0 || al.is_stunned() || al.is_rooted() || al.morale == MORALE_FLEEING || al.ap < 2 {
+        return false;
+    }
+    if (al.skills & SK_FOOTWORK) != 0 && al.ap >= 3 && (!al.uses_fatigue() || al.fat + al.active_skill_fat_cost(20) <= al.fat_max) {
+        return false;
+    }
+    let nb = al.tile;
+    b.map.neighbors[nb as usize].iter().any(|&escape| {
+        escape >= 0
+            && b.occ_actor[escape as usize] < 0
+            && b.map.static_blocked[escape as usize] == 0
+            && b.map.bad_terrain[escape as usize] == 0
+            && (b.map.levels[escape as usize] - b.map.levels[nb as usize]).abs() <= 1
+            && zoc_count_at(b, escape, al.side) == 0
+    })
+}
+
+fn spawn_warhound_companion(b: &mut FlatBattleState, owner_uid: usize, tile: i16) -> bool {
+    if b.n_actors >= MAX_ACTORS || tile < 0 || b.occ_actor[tile as usize] >= 0 || b.map.static_blocked[tile as usize] != 0 {
+        return false;
+    }
+    let side = b.actors[owner_uid].side;
+    let orig_side = b.actors[owner_uid].orig_side;
+    let nu = b.n_actors;
+    let mut m = FlatActor::default();
+    m.uid = nu as u16;
+    m.side = side;
+    m.orig_side = orig_side;
+    m.faction = 2;
+    m.tile = tile;
+    m.flags = FL_ALIVE | FL_SUMMON | FL_BEAST;
+    m.morale = MORALE_STEADY;
+    m.hp_max = 60;
+    m.hp = 60;
+    m.body_arm_max = 30;
+    m.body_arm = 30;
+    m.ap_max = 10;
+    m.ap = 10;
+    m.fat_max = 120;
+    m.msk = 55;
+    m.r1_msk_unbaked = 55.0;
+    m.mdef = 20;
+    m.r1_mdef_unbaked = 20.0;
+    m.rdef = 15;
+    m.r1_rdef_unbaked = 15.0;
+    m.init = 125;
+    m.dmg_min = 20;
+    m.dmg_max = 35;
+    m.arm_mult = 0.60;
+    m.dir_mult = 0.25;
+    m.pri_ap = 3;
+    m.pri_fat = 6;
+    m.skills = SK_PRIMARY_MELEE;
+    b.actors[nu] = m;
+    b.occ_actor[tile as usize] = nu as i16;
+    b.push_tq(nu as u16);
+    b.n_actors += 1;
+    true
+}
+
+fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[usize], zoc: i32, _nearest: i32) -> Option<u8> {
     let a = b.actors[uid];
+    if a.is_rooted() || (a.effects & EFF_COVERED_BY_ALLY) != 0 {
+        return None;
+    }
+    // P10: Companion warhound unleash vs Ghost/Banshee (<=2 tiles) or unacted Orc Berserker threatening fragile ally!
+    if (a.flags2 & FL2_HAS_UNLEASH_PET) != 0 && b.n_actors < MAX_ACTORS && a.ap >= 3 {
+        let pet_fat = a.active_skill_fat_cost(15);
+        if !a.uses_fatigue() || a.fat + pet_fat <= a.fat_max {
+            let mut urgent_foes: [usize; 8] = [0; 8];
+            let mut n_urg = 0usize;
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if fe.morale == MORALE_FLEEING || b.map.tile_dist(a.tile, fe.tile) > 2 || n_urg >= 8 {
+                    continue;
+                }
+                if (fe.flags2 & (FL2_IS_ENEMY_GHOST | FL2_PALE_GHOST)) != 0 {
+                    urgent_foes[n_urg] = fi;
+                    n_urg += 1;
+                } else if (fe.flags2 & FL2_IS_ORC_BERSERKER) != 0 && fe.is_turn_done == 0 && !fe.is_rooted() {
+                    let threatens_frag = (0..b.n_actors).any(|ai| {
+                        let al = &b.actors[ai];
+                        al.alive() && al.side == a.side && !al.has_shield() && (al.flags & FL_SUMMON) == 0
+                            && (al.is_ranged() || al.hp_pct() <= 0.55)
+                            && b.map.tile_dist(a.tile, al.tile) <= 2 && b.map.tile_dist(al.tile, fe.tile) <= 2
+                    });
+                    if threatens_frag {
+                        urgent_foes[n_urg] = fi;
+                        n_urg += 1;
+                    }
+                }
+            }
+            if n_urg > 0 {
+                let mut best_pt: i16 = -1;
+                let mut best_psc = -9999.0f32;
+                for d in 0..6 {
+                    let nb = b.map.neighbors[a.tile as usize][d];
+                    if nb < 0 || b.occ_actor[nb as usize] >= 0 || b.map.static_blocked[nb as usize] != 0
+                        || (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() > 1
+                    {
+                        continue;
+                    }
+                    let mut adj_foes = 0i32;
+                    let mut adj_allies = 0i32;
+                    for d2 in 0..6 {
+                        let n2 = b.map.neighbors[nb as usize][d2];
+                        if n2 >= 0 && b.occ_actor[n2 as usize] >= 0 && (b.map.levels[n2 as usize] - b.map.levels[nb as usize]).abs() <= 1 {
+                            let occ = &b.actors[b.occ_actor[n2 as usize] as usize];
+                            if occ.alive() {
+                                if occ.side == a.side { adj_allies += 1; }
+                                else if occ.morale != MORALE_FLEEING { adj_foes += 1; }
+                            }
+                        }
+                    }
+                    let touches_urg = urgent_foes[..n_urg].iter().any(|&ufi| {
+                        let uft = b.actors[ufi].tile;
+                        b.map.tile_dist(nb, uft) == 1 && (b.map.levels[nb as usize] - b.map.levels[uft as usize]).abs() <= 1
+                    });
+                    if !touches_urg || adj_foes >= 3 {
+                        continue;
+                    }
+                    let sc = 60.0 + (adj_allies.min(3) as f32) * 6.0 + if adj_foes == 1 { 28.0 } else { 14.0 };
+                    if sc > best_psc {
+                        best_psc = sc;
+                        best_pt = nb;
+                    }
+                }
+                if best_pt >= 0 && spawn_warhound_companion(b, uid, best_pt) {
+                    b.actors[uid].ap -= 3;
+                    if b.actors[uid].uses_fatigue() {
+                        b.actors[uid].fat = (b.actors[uid].fat + pet_fat).min(b.actors[uid].fat_max);
+                    }
+                    b.actors[uid].used_skill = 1;
+                    b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
+                    return Some(1);
+                }
+            }
+        }
+    }
+
     let primary = AttackProfile::primary_of(&a);
-    if zoc > 0 && !a.is_ranged() {
+    // P4/P5: Shield Bash / Knock Back vs unacted 2H threat when `zoc == 1`, ample stamina, and not breaking allied melee DPS!
+    if zoc == 1 && !a.is_ranged() && a.has_shield() && a.ap >= 4 {
         for &target in foes {
             let e = b.actors[target];
             if b.map.tile_dist(a.tile, e.tile) != 1
-                || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1 {
+                || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1
+                || e.is_turn_done != 0 || e.is_stunned() || e.morale == MORALE_FLEEING || !e.is_2h() || e.is_ranged()
+            {
                 continue;
             }
             let expected_hp = expected_damage_against(b, uid, target, &primary).0;
-            if a.has_shield() && a.skills & SK_SHIELD_BASH != 0 && a.ap >= 4 && e.is_2h()
-                && e.is_turn_done == 0 && !e.is_stunned() && e.daze_turns == 0 && e.flags2 & FL2_IMM_DAZE == 0
-                && expected_hp * (calc_hitchance(b, uid, target, &primary) as f32 / 100.0) < 12.0 {
+            if expected_hp * (calc_hitchance(b, uid, target, &primary) as f32 / 100.0) >= 11.0 {
+                continue;
+            }
+            if (a.skills & SK_SHIELD_BASH) != 0 && e.daze_turns == 0 && (e.flags2 & FL2_IMM_DAZE) == 0 {
                 let mut profile = primary;
                 profile.is_shield_bash = true;
                 profile.fat_cost = shield_bash_fat(&a);
                 profile.ap_cost = 4;
                 profile.hit_bonus = 25;
-                let can_pay_fat = !a.uses_fatigue()
-                    || a.fat + a.active_skill_fat_cost(profile.fat_cost) <= a.fat_max;
-                if can_pay_fat && calc_hitchance(b, uid, target, &profile) >= 45 {
+                let bash_f = a.active_skill_fat_cost(profile.fat_cost);
+                let ok_fat = !a.uses_fatigue() || a.fat + bash_f + 22 <= a.fat_max;
+                if ok_fat && calc_hitchance(b, uid, target, &profile) >= 50 {
                     execute_attack(b, uid, target, &profile);
                     return Some(1);
                 }
-            }
-            if a.skills & SK_PUNCTURE != 0 && a.ap >= i16::from(a.puncture_ap)
-                && e.body_arm >= 120 && is_morale_target(&e) && expected_hp < 15.0 {
-                let puncture = puncture_profile(&a);
-                let can_pay_fat = !a.uses_fatigue()
-                    || a.fat + a.active_skill_fat_cost(puncture.fat_cost) <= a.fat_max;
-                if can_pay_fat && expected_damage_against(b, uid, target, &puncture).0 >= 15.0
-                    && calc_hitchance(b, uid, target, &puncture) >= 45 {
-                    execute_attack(b, uid, target, &puncture);
-                    return Some(1);
+            } else if (a.skills & SK_KNOCK_BACK) != 0 && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0 {
+                let kb_f = a.active_skill_fat_cost(20);
+                let ok_fat = !a.uses_fatigue() || a.fat + kb_f + 22 <= a.fat_max;
+                let ally_ready = (0..b.n_actors).any(|ai| {
+                    let al = &b.actors[ai];
+                    ai != uid && al.alive() && al.side == a.side && al.is_turn_done == 0
+                        && !al.is_stunned() && !al.is_ranged() && !al.is_chief()
+                        && b.map.tile_dist(al.tile, e.tile) <= (al.pri_max_r.max(1) as i32)
+                });
+                if ok_fat && !ally_ready {
+                    let mut has_push = false;
+                    for d_p in 0..6 {
+                        if b.map.neighbors[a.tile as usize][d_p] == e.tile {
+                            let pt = b.map.neighbors[e.tile as usize][d_p];
+                            if pt >= 0 && b.occ_actor[pt as usize] < 0 && b.map.static_blocked[pt as usize] == 0
+                                && (b.map.levels[pt as usize] - b.map.levels[e.tile as usize]) <= 1
+                            {
+                                has_push = true;
+                            }
+                            break;
+                        }
+                    }
+                    if has_push {
+                        let mut profile = primary;
+                        profile.is_knockback = true;
+                        profile.ap_cost = 4;
+                        profile.fat_cost = 20;
+                        profile.hit_bonus = 25;
+                        profile.dmg_mult = 0.0;
+                        if calc_hitchance(b, uid, target, &profile) >= 50 {
+                            execute_attack(b, uid, target, &profile);
+                            return Some(1);
+                        }
+                    }
                 }
             }
-            if a.wait_spent == 0 && a.skills & SK_STUN != 0 && a.ap >= 4
-                && e.is_turn_done != 0 && !e.is_stunned() && e.hp <= 32
-                && b.actors[..b.n_actors].iter().enumerate().any(|(index, ally)| {
-                    let strike = AttackProfile::primary_of(ally);
-                    let dist = b.map.tile_dist(ally.tile, e.tile);
-                    index != uid && ally.alive() && ally.side == a.side && ally.is_turn_done == 0
-                        && !strike.is_ranged && ally.ap >= strike.ap_cost && (strike.min_r..=strike.max_r).contains(&dist)
-                        && calc_hitchance(b, index, target, &strike) >= 65
-                        && expected_damage_against(b, index, target, &strike).0 >= f32::from(e.hp)
-                }) {
-                return Some(2);
-            }
-        }
-    }
-    if zoc == 0 && a.wait_spent == 0 && (a.flags & FL_IS_THROW != 0 || a.flags2 & FL2_HAS_FIREARM != 0)
-        && nearest == 3 && foes.iter().any(|&i| {
-            let e = &b.actors[i];
-            !e.is_ranged() && e.is_turn_done == 0 && !e.is_stunned() && !e.is_rooted()
-                && b.map.tile_dist(a.tile, e.tile) <= 4 && zoc_count_at(b, e.tile, e.side) == 0
-        }) {
-        if a.flags & FL_IS_THROW != 0 || foes.iter().filter(|&&i| b.map.tile_dist(a.tile, b.actors[i].tile) <= 4).count() <= 1 {
-            return Some(2);
         }
     }
     None
@@ -1785,30 +1931,34 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
     let cover_fat = a.active_skill_fat_cost(20);
-    if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && a.hp_pct() >= 0.50
-        && a.ap >= 4 && (!a.uses_fatigue() || a.fat + cover_fat <= a.fat_max) {
+    if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && a.hp_pct() >= 0.55
+        && a.ap >= 4 && (!a.uses_fatigue() || a.fat + cover_fat + 15 <= a.fat_max) {
+        let pri_c = AttackProfile::primary_of(&a);
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 let al = &b.actors[au];
-                if al.alive() && al.side == side && (al.effects & EFF_COVERED_BY_ALLY) == 0 {
+                if al.alive() && al.side == side && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au) {
                     let az = zoc_count_at(b, al.tile, side);
                     let hp = al.hp_pct();
                     let torn_armor = f32::from(al.body_arm) < f32::from(al.body_arm_max.max(1)) * 0.35;
-                    let old_cover = al.is_turn_done == 0 && (al.is_chief() || al.is_ranged() || hp < 0.45);
-                    let wounded = if al.has_shield() { hp <= 0.30 } else { hp <= 0.55 && torn_armor };
-                    let can_escape = living_tactics && wounded && !al.is_rooted() && b.map.neighbors[nb as usize].iter().any(|&escape| {
-                        escape >= 0 && b.occ_actor[escape as usize] < 0 && b.map.static_blocked[escape as usize] == 0
-                            && (b.map.levels[escape as usize] - b.map.levels[nb as usize]).abs() <= 1
-                            && zoc_count_at(b, escape, side) == 0
-                    });
-                    if az >= 1 && (old_cover || can_escape) {
-                        b.actors[uid].ap -= 4;
-                        if b.actors[uid].uses_fatigue() { b.actors[uid].fat += cover_fat; }
-                        b.actors[uid].used_skill = 1;
-                        b.actors[au].effects |= EFF_COVERED_BY_ALLY;
-                        return 1;
+                    let old_cover = al.is_chief() || al.is_ranged() || (!al.has_shield() && hp <= 0.40);
+                    let wounded = if al.has_shield() { hp <= 0.28 && az >= 2 } else { hp <= 0.55 && torn_armor };
+                    if az >= 1 && (old_cover || (living_tactics && wounded)) {
+                        let can_kill_pin = a.ap >= pri_c.ap_cost && foes[..nf].iter().any(|&fi| {
+                            let fe = &b.actors[fi];
+                            b.map.tile_dist(al.tile, fe.tile) == 1 && b.map.tile_dist(a.tile, fe.tile) == 1
+                                && calc_hitchance(b, uid, fi, &pri_c) >= 50
+                                && expected_damage_against(b, uid, fi, &pri_c).0 * 1.10 >= (fe.hp as f32)
+                        });
+                        if !can_kill_pin {
+                            b.actors[uid].ap -= 4;
+                            if b.actors[uid].uses_fatigue() { b.actors[uid].fat += cover_fat; }
+                            b.actors[uid].used_skill = 1;
+                            b.actors[au].effects |= EFF_COVERED_BY_ALLY;
+                            return 1;
+                        }
                     }
                 }
             }
@@ -2489,6 +2639,82 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
 
+    if living_tactics {
+        // P8: 0-AP Quick Hands offhand net stow when engaged (`my_zoc >= 1`) with 1H melee weapon -> Double Grip (+25% dmg)!
+        if my_zoc >= 1 && !a.is_ranged() && !a.is_2h() && a.ap >= 4 && (a.flags2 & FL2_HAS_OFFHAND_NET) != 0 {
+            let has_net_hvt = (a.skills & SK_THROW_NET) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max)
+                && foes[..nf].iter().any(|&fi| {
+                    let fe = &b.actors[fi];
+                    !fe.is_rooted() && (fe.flags & FL_IMM_ROOT) == 0 && fe.base_reach < 9
+                        && (fe.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) != 0
+                        && b.map.tile_dist(a.tile, fe.tile) <= 2
+                });
+            if !has_net_hvt && execute_qh_swap(b, uid, QH_SUB_STOW_NET) {
+                return 1;
+            }
+        }
+        // P12: Juggernaut Charge (`actives.rf_swordmaster_charge`) base policy
+        if my_zoc == 0 && !a.is_rooted() && (a.skills & SK_JUGGERNAUT_CHARGE) != 0 && a.ap >= 5
+            && a.hp_pct() >= 0.55 && (!a.uses_fatigue() || a.fat + 43 <= a.fat_max)
+        {
+            let mut best_jc: Option<(f32, i16, i16)> = None;
+            for d1 in 0..6 {
+                let t1 = b.map.neighbors[a.tile as usize][d1];
+                if t1 >= 0 {
+                    if let Some((fu, nadj)) = juggernaut_charge_info(b, uid, t1) {
+                        let dz = zoc_count_at(b, t1, side);
+                        if dz <= 2 {
+                            let sc = 25.0 + (nadj as f32) * 12.0 + (b.map.levels[t1 as usize] as f32) * 5.0 - ((dz - 1).max(0) as f32) * 10.0;
+                            if best_jc.map_or(true, |(bs, _, _)| sc > bs) {
+                                best_jc = Some((sc, t1, fu as i16));
+                            }
+                        }
+                    }
+                    for d2 in 0..6 {
+                        let t2 = b.map.neighbors[t1 as usize][d2];
+                        if t2 >= 0 && b.map.tile_dist(a.tile, t2) == 2 {
+                            if let Some((fu, nadj)) = juggernaut_charge_info(b, uid, t2) {
+                                let dz = zoc_count_at(b, t2, side);
+                                if dz <= 2 {
+                                    let sc = 25.0 + (nadj as f32) * 12.0 + (b.map.levels[t2 as usize] as f32) * 5.0 - ((dz - 1).max(0) as f32) * 10.0;
+                                    if best_jc.map_or(true, |(bs, _, _)| sc > bs) {
+                                        best_jc = Some((sc, t2, fu as i16));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some((_, dt, fu)) = best_jc {
+                if execute_juggernaut_charge(b, uid, dt, fu) {
+                    return 1;
+                }
+            }
+        }
+        // P6: Puncture armor-bypass strike against >=125 armor living target when normal stab HP < 14
+        if my_zoc >= 1 && (a.skills & SK_PUNCTURE) != 0 && a.ap >= i16::from(a.puncture_ap) {
+            let punc = puncture_profile(&a);
+            let pf = a.active_skill_fat_cost(punc.fat_cost);
+            if !a.uses_fatigue() || a.fat + pf + 15 <= a.fat_max {
+                let pri_p = AttackProfile::primary_of(&a);
+                for &fi in &foes[..nf] {
+                    let fe = &b.actors[fi];
+                    if b.map.tile_dist(a.tile, fe.tile) == 1
+                        && (b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
+                        && fe.body_arm >= 125 && fe.hp >= 22 && !fe.is_undead() && is_morale_target(fe)
+                        && expected_damage_against(b, uid, fi, &pri_p).0 < 14.0
+                        && expected_damage_against(b, uid, fi, &punc).0 >= 16.0
+                        && calc_hitchance(b, uid, fi, &punc) >= 48
+                    {
+                        execute_attack(b, uid, fi, &punc);
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+
     // 8. Attack best target currently in range!
     let pri = AttackProfile::primary_of(&a);
     let pri_eff_fat = a.active_skill_fat_cost(pri.fat_cost);
@@ -2733,11 +2959,20 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     0.0
                 };
                 let open_step_penalty = if living_tactics && a.perks & PERK_DODGE != 0 && !a.has_shield() {
-                    let free = b.map.neighbors[tu].iter().filter(|&&n| {
-                        n >= 0 && b.map.static_blocked[n as usize] == 0
-                            && (b.occ_actor[n as usize] < 0 || n == a.tile)
-                    }).take(3).count();
-                    12.0 * (3 - free).min(2) as f32
+                    if dz_melee >= 2 {
+                        let free = b.map.neighbors[tu].iter().filter(|&&n| {
+                            n >= 0 && b.map.static_blocked[n as usize] == 0
+                                && (b.occ_actor[n as usize] < 0 || n == a.tile)
+                        }).take(3).count();
+                        12.0 * (3 - free).min(2) as f32
+                    } else {
+                        let free_or_ally = b.map.neighbors[tu].iter().filter(|&&n| {
+                            n >= 0 && b.map.static_blocked[n as usize] == 0 && (
+                                b.occ_actor[n as usize] < 0 || n == a.tile || b.actors[b.occ_actor[n as usize] as usize].side == side
+                            )
+                        }).take(3).count();
+                        10.0 * (3 - free_or_ally) as f32
+                    }
                 } else { 0.0 };
                 let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + hit_b + flank_b + aggro_pos_b
                     - zoc_pen - open_step_penalty - (rg.best_ap[tu] as f32) * 0.5;
@@ -3330,23 +3565,27 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             push_cand_dedup(&mut alts, CandidateAction { kind: 14, dest_tile: dt, target_uid: au, prio_q: 95 - (idx as i16) * 9 });
         }
     }
-    if (a.skills & SK_COVER_ALLY) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(15) <= a.fat_max) {
+    if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && a.hp_pct() >= 0.55 && a.ap >= 4
+        && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) + 15 <= a.fat_max)
+    {
         let mut items: Vec<(f32, i16, i16)> = Vec::new();
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 let al = &b.actors[au];
-                if al.alive() && al.side == side && (al.effects & EFF_COVERED_BY_ALLY) == 0 {
+                if al.alive() && al.side == side && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au) {
                     let az = zoc_count_at(b, al.tile, side);
-                    if az >= 1 {
-                        // Law P3: prioritize cracked-armor <=55% HP core, <=30% HP shield tank, or Chief/Ranged
-                        let arm_cracked = al.body_arm_max > 0 && (al.body_arm as f32) < 0.35 * (al.body_arm_max as f32);
+                    let arm_cracked = al.body_arm_max > 0 && (al.body_arm as f32) < 0.35 * (al.body_arm_max as f32);
+                    let qual = al.is_chief() || al.is_ranged()
+                        || (!al.has_shield() && (al.hp_pct() <= 0.40 || (arm_cracked && al.hp_pct() <= 0.55)))
+                        || (al.has_shield() && al.hp_pct() <= 0.28 && az >= 2);
+                    if az >= 1 && qual {
                         let s = (1.0 - al.hp_pct()) * 85.0
                             + (az as f32) * 16.0
                             + if al.is_chief() || al.is_ranged() { 55.0 } else { 0.0 }
                             + if !al.has_shield() && (arm_cracked || al.hp_pct() <= 0.55) { 45.0 } else { 0.0 }
-                            + if al.has_shield() && al.hp_pct() <= 0.30 { 40.0 } else { 0.0 };
+                            + if al.has_shield() && al.hp_pct() <= 0.28 { 40.0 } else { 0.0 };
                         items.push((s, al.tile, au as i16));
                     }
                 }

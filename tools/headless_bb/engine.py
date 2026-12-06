@@ -6044,6 +6044,100 @@ class HeadlessBattle:
         self.mark_pos_dirty()
         return True
 
+    def stow_offhand_to_bag(self, actor: ActorState) -> bool:
+        """Stow an equipped offhand throwing net into backpack via 0-AP Quick Hands to unlock Double Grip."""
+        with self._unmasked_ground_truth():
+            if actor.off is None or actor.off.is_shield or "throwing_net" not in actor.off.id.lower():
+                return False
+            has_qh = "perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks
+            if not has_qh or actor.quick_hands_spent:
+                return False
+            max_bag = 4 if "perk.bags_and_belts" in actor.perks else 2
+            if len(actor.bag) >= max_bag:
+                return False
+            actor.bag.append(actor.off)
+            actor.off = None
+            actor.quick_hands_spent = True
+            self._rebuild_weapon_skills(actor)
+            self.update_zoc_flag(actor)
+            self.mark_pos_dirty()
+            return True
+
+    def execute_juggernaut_charge(
+        self, actor: ActorState, dest_tile: int, tgt_actor: Optional[ActorState] = None
+    ) -> bool:
+        """Execute Reforged `actives.rf_swordmaster_charge`: 1..2-tile leap -> Indomitable + adjacent Stagger + 1.5x melee strike."""
+        if (
+            not actor.alive
+            or dest_tile < 0
+            or dest_tile >= self.n_tiles
+            or self.occ_actor[dest_tile] >= 0
+            or self.static_blocked[dest_tile] != 0
+            or actor.is_rooted
+            or self.zoc_count_at(actor.tile, actor.side) > 0
+        ):
+            return False
+        sk_chg = actor.skills.get("actives.rf_swordmaster_charge")
+        has_jug = sk_chg is not None or (
+            ("perk.rf_swordmaster_juggernaut" in actor.perks or "perk.bgp_iron_juggernaut" in actor.perks)
+            and actor.main is not None
+            and actor.main.is_2h
+            and "Sword" in getattr(actor.main, "wep_types", ())
+        )
+        d_jc = self.tile_dist(actor.tile, dest_tile)
+        ap_c = sk_chg.ap if sk_chg is not None else 5
+        fat_c = sk_chg.fat if sk_chg is not None else 25
+        if (
+            not has_jug
+            or not (1 <= d_jc <= 2)
+            or actor.ap < ap_c
+            or (actor.uses_fatigue() and actor.fat + fat_c > actor.fat_max)
+            or abs(int(self.levels[actor.tile]) - int(self.levels[dest_tile])) > 1
+        ):
+            return False
+        adj_foes = [
+            self.actors[int(self.occ_actor[nb])]
+            for nb in self.neighbors[dest_tile]
+            if nb >= 0
+            and self.occ_actor[nb] >= 0
+            and self.actors[int(self.occ_actor[nb])].alive
+            and self.actors[int(self.occ_actor[nb])].side != actor.side
+            and abs(int(self.levels[nb]) - int(self.levels[dest_tile])) <= 1
+        ]
+        if not adj_foes:
+            return False
+        if self.trace_actions and self.round <= 4:
+            self.record_trace(actor, "skill", "actives.rf_swordmaster_charge", dest_tile)
+        actor.ap -= ap_c
+        if actor.uses_fatigue():
+            actor.fat = min(actor.fat_max, actor.fat + fat_c)
+        actor.used_skill_this_turn = True
+        actor.effects.discard("effects.shieldwall")
+        actor.effects.discard("effects.spearwall")
+        actor.effects.discard("effects.riposte")
+        actor.effects.discard("effects.rf_covered_by_ally")
+        actor.covered_by_ally_uid = -1
+        actor.effects.add("effects.indomitable")
+        self.occ_actor[actor.tile] = -1
+        actor.tile = dest_tile
+        self.occ_actor[dest_tile] = actor.uid
+        actor.tiles_moved_this_turn += d_jc
+        self.mark_pos_dirty()
+        self.refresh_auras()
+        for ef in adj_foes:
+            ef.effects.add("effects.staggered")
+            ef.stagger_turns = max(int(getattr(ef, "stagger_turns", 0)), 2)
+        strike_tgt = tgt_actor if (tgt_actor is not None and tgt_actor in adj_foes) else adj_foes[0]
+        pri_sk = next((s for s in actor.skills.values() if s.is_atk and not s.is_aoe and not s.is_ranged and s.is_wep), None)
+        if pri_sk is not None and actor.alive and strike_tgt.alive:
+            old_dm = pri_sk.dmg_mult
+            pri_sk.dmg_mult = old_dm * 1.5
+            try:
+                self.execute_attack_hit(actor, strike_tgt, pri_sk, allow_diversion=False, is_free_aoo=True)
+            finally:
+                pri_sk.dmg_mult = old_dm
+        return True
+
     def _rebuild_weapon_skills(self, actor: ActorState):
         # Remove previous weapon skills & shieldwall/throw_net, then add skills matching equipped main/off!
         keep = {k: v for k, v in actor.skills.items() if not v.is_wep and k not in ("actives.shieldwall", "actives.knock_back", "actives.throw_net", "actives.reload_bolt", "actives.reload_handgonne")}

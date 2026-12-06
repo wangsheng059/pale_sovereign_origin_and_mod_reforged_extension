@@ -958,8 +958,53 @@ class CombatEVAndRolloutMixin:
         with b.public_decision_mask():
             return self._step_turn_public(b, actor)
 
+    def _find_best_covered_escape_tile(self, b: HeadlessBattle, al_c: ActorState) -> Tuple[int, int, int]:
+        """Shared Reforged `rf_cover_ally -> rf_move_under_cover` escape tile validator (1:1 decision & execution)."""
+        if (
+            not al_c.alive
+            or al_c.is_stunned
+            or al_c.is_rooted
+            or al_c.morale == MORALE_FLEEING
+            or al_c.ap < 2
+        ):
+            return -1, 0, 0
+        avail_fe = (al_c.fat_max - al_c.fat) if al_c.uses_fatigue() else 999
+        best_esc = -1
+        best_esc_sc = -999.0
+        best_ap_e = 0
+        best_fat_e = 0
+        for d_e in range(6):
+            nb_e = int(b.neighbors[al_c.tile, d_e])
+            if nb_e < 0 or b.occ_actor[nb_e] >= 0 or b.static_blocked[nb_e] == 1 or b.bad_terrain[nb_e] or b.hazard_turns[nb_e] > 0:
+                continue
+            if abs(int(b.levels[nb_e]) - int(b.levels[al_c.tile])) > al_c.max_trav_lvl:
+                continue
+            if b.zoc_count_at(nb_e, al_c.side) > 0:
+                continue
+            ap_e = int(al_c.move_ap_costs()[b.tile_types[nb_e]]) + max(0, int(b.levels[nb_e]) - int(b.levels[al_c.tile])) * al_c.lvl_ap
+            fat_e = int(al_c.fat_costs[b.tile_types[nb_e]]) + max(0, int(b.levels[nb_e]) - int(b.levels[al_c.tile])) * al_c.lvl_fat
+            if ap_e <= al_c.ap and fat_e <= avail_fe:
+                min_foe_d = min(
+                    (b.tile_dist(nb_e, fe.tile) for fe in b.actors if fe.alive and fe.side != al_c.side and fe.morale != MORALE_FLEEING),
+                    default=6,
+                )
+                sc_e = min_foe_d * 10.0 + int(b.levels[nb_e]) * 4.0 - ap_e
+                if sc_e > best_esc_sc:
+                    best_esc_sc = sc_e
+                    best_esc = nb_e
+                    best_ap_e = ap_e
+                    best_fat_e = fat_e
+        return best_esc, best_ap_e, best_fat_e
+
     def _gen82_opening_action(self, b: HeadlessBattle, actor: ActorState):
-        if actor.is_non_combatant or actor.is_stunned or actor.morale == MORALE_FLEEING:
+        if (
+            actor.is_non_combatant
+            or actor.is_stunned
+            or actor.is_rooted
+            or actor.morale == MORALE_FLEEING
+            or actor.covered_by_ally_uid >= 0
+            or "effects.rf_covered_by_ally" in actor.effects
+        ):
             return None
         adjacent = [e for e in b.actors if e.alive and e.side != actor.side
                     and b.tile_dist(actor.tile, e.tile) == 1 and b.is_visible_to_player(e)]
@@ -968,63 +1013,49 @@ class CombatEVAndRolloutMixin:
         if attack is None or weapon is None:
             return None
 
-        # Pocket Sand applies Distracted; stock Reforged does not clear enemy ZoC.
-        # Let the normal control skill score it without assuming a free disengage.
-        if actor.has_shield:
+        if actor.has_shield and "undead" not in actor.flags:
+            my_z_kb = b.zoc_count_at(actor.tile, actor.side)
+            avail_f_kb = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
             control = actor.skills.get("actives.rf_shield_bash") or actor.skills.get("actives.knock_back")
-            if control is not None and self._can_afford(b, actor, control)[0]:
+            if my_z_kb == 1 and control is not None and self._can_afford(b, actor, control)[0] and avail_f_kb >= control.fat + 22:
+                is_kb = control.id == "actives.knock_back"
                 for e in adjacent:
-                    if e.is_turn_done or e.is_stunned or e.imm_daze or e.daze_turns > 0 or e.morale == MORALE_FLEEING:
+                    if e.is_turn_done or e.is_stunned or e.morale == MORALE_FLEEING:
                         continue
                     if e.main is None or not e.main.is_2h or e.main.is_ranged:
                         continue
-                    hit = b.calc_hitchance(actor, e, attack) / 100.0
-                    if b.expected_damage_against(actor, e, attack)[0] * hit >= 12:
+                    if not is_kb and (e.imm_daze or e.daze_turns > 0):
                         continue
-                    if b.calc_hitchance(actor, e, control) >= 45:
+                    if is_kb:
+                        if e.imm_kb or e.is_rooted or "effects.indomitable" in e.effects:
+                            continue
+                        ally_melee_ready = any(
+                            al.alive and al.uid != actor.uid and al.side == actor.side and not al.is_turn_done
+                            and not al.is_stunned and not al.is_armed_ranged and "isChief" not in al.flags
+                            and b.tile_dist(al.tile, e.tile) <= al.ideal_range
+                            for al in b.actors
+                        )
+                        if ally_melee_ready:
+                            continue
+                        has_valid_push = False
+                        for d_p in range(6):
+                            if int(b.neighbors[actor.tile, d_p]) == e.tile:
+                                pt = int(b.neighbors[e.tile, d_p])
+                                if pt >= 0 and b.occ_actor[pt] < 0 and b.static_blocked[pt] == 0 and int(b.levels[pt]) - int(b.levels[e.tile]) <= 1:
+                                    step_back_ap = int(e.move_ap_costs()[b.tile_types[pt]]) + max(0, int(b.levels[actor.tile]) - int(b.levels[pt])) * e.lvl_ap
+                                    if int(b.levels[e.tile]) > int(b.levels[pt]) or step_back_ap >= 3 or e.ideal_range == 1:
+                                        has_valid_push = True
+                                break
+                        if not has_valid_push:
+                            continue
+                    hit = b.calc_hitchance(actor, e, attack) / 100.0
+                    if b.expected_damage_against(actor, e, attack)[0] * hit >= 11.0:
+                        continue
+                    if b.calc_hitchance(actor, e, control) >= 50:
                         self._consume_skill_cost_and_ammo(b, actor, control)
                         b.execute_attack_hit(actor, e, control, allow_diversion=False)
                         return True
 
-        puncture = actor.skills.get("actives.puncture")
-        if puncture is not None and attack.id != puncture.id and self._can_afford(b, actor, puncture)[0]:
-            for e in adjacent:
-                if (e.body_armor >= 120 and e.morale != MORALE_IGNORE and e.morale > MORALE_FLEEING
-                        and b.expected_damage_preview(actor, e, attack)[0] < 15
-                        and b.expected_damage_preview(actor, e, puncture)[0] >= 15
-                        and b.calc_hitchance(actor, e, puncture) >= 45):
-                    self._consume_skill_cost_and_ammo(b, actor, puncture)
-                    b.execute_attack_hit(actor, e, puncture, allow_diversion=False)
-                    return True
-
-        if actor.wait_spent:
-            return None
-        stun = actor.skills.get("actives.knock_out") or actor.skills.get("actives.strike_down")
-        if stun is not None and self._can_afford(b, actor, stun)[0]:
-            for target in adjacent:
-                if not target.is_turn_done or target.hp > 32 or target.is_stunned:
-                    continue
-                for ally in b.actors:
-                    if not ally.alive or ally.uid == actor.uid or ally.side != actor.side or ally.is_turn_done:
-                        continue
-                    followup = self._best_primary_attack_skill(ally)
-                    if followup is not None and self._can_afford(b, ally, followup)[0] and not followup.is_ranged:
-                        dist = b.tile_dist(ally.tile, target.tile)
-                        if (followup.min_r <= dist <= followup.max_r
-                                and b.calc_hitchance(ally, target, followup) >= 65
-                                and b.expected_damage_preview(ally, target, followup)[0] >= target.hp):
-                            return "WAIT"
-
-        if weapon.is_throw or weapon.is_firearm:
-            foes = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side
-                    and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)]
-            nearest = min((b.tile_dist(actor.tile, e.tile) for e in foes), default=99)
-            approaching = any(not e.is_turn_done and not e.is_stunned and not e.is_rooted
-                              and not e.is_armed_ranged and b.tile_dist(actor.tile, e.tile) <= 4
-                              and b.zoc_count_at(e.tile, e.side) == 0 for e in foes)
-            if nearest == 3 and approaching:
-                if weapon.is_throw or sum(b.tile_dist(actor.tile, e.tile) <= 4 for e in foes) <= 1:
-                    return "WAIT"
         return None
 
     def _try_pale_ghost_action(self, b: HeadlessBattle, actor: ActorState) -> bool:
@@ -1359,34 +1390,13 @@ class CombatEVAndRolloutMixin:
 
         # 6a. Gen 77 (#11 `g77_r11_cover_ally_shield_ctrl`): Reforged 2-unit rescue combo `rf_cover_ally -> rf_move_under_cover`
         # + Shieldbearer turn-start proactive `Recover` (>=72% fat) & high-dodge `Riposte`!
-        living_cover = self.use_gen82 and "undead" not in actor.flags and not actor.is_pet and actor.faction == 1
+        living_cover_v2 = self.use_gen82 and "undead" not in actor.flags and not actor.is_pet and actor.faction == 1
         r11_ctrl = self.p.get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5
-        if living_cover or r11_ctrl:
+        if living_cover_v2 or r11_ctrl:
             # Part A: If this endangered ally is currently covered by a shieldbearer, immediately step out of ZoC with ZERO AoO!
             if (actor.covered_by_ally_uid >= 0 or "effects.rf_covered_by_ally" in actor.effects) and my_zoc > 0 and not actor.is_rooted and actor.ap >= 2:
-                best_esc = -1
-                best_esc_sc = -999.0
-                for d_e in range(6):
-                    nb_e = int(b.neighbors[actor.tile, d_e])
-                    if nb_e < 0 or b.occ_actor[nb_e] >= 0 or b.static_blocked[nb_e] == 1 or b.bad_terrain[nb_e]:
-                        continue
-                    if abs(int(b.levels[nb_e]) - int(b.levels[actor.tile])) > actor.max_trav_lvl:
-                        continue
-                    if b.zoc_count_at(nb_e, actor.side) > 0:
-                        continue
-                    ap_e = int(actor.move_ap_costs()[b.tile_types[nb_e]]) + max(0, int(b.levels[nb_e]) - int(b.levels[actor.tile])) * actor.lvl_ap
-                    fat_e = int(actor.fat_costs[b.tile_types[nb_e]]) + max(0, int(b.levels[nb_e]) - int(b.levels[actor.tile])) * actor.lvl_fat
-                    avail_fe = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
-                    if ap_e <= actor.ap and fat_e <= avail_fe:
-                        min_foe_d = min((b.tile_dist(nb_e, fe.tile) for fe in b.actors if fe.alive and fe.side != actor.side and fe.morale != MORALE_FLEEING), default=6)
-                        sc_e = min_foe_d * 10.0 + int(b.levels[nb_e]) * 4.0 - ap_e
-                        if sc_e > best_esc_sc:
-                            best_esc_sc = sc_e
-                            best_esc = nb_e
+                best_esc, ap_e, fat_e = self._find_best_covered_escape_tile(b, actor)
                 if best_esc >= 0:
-                    ap_e = int(actor.move_ap_costs()[b.tile_types[best_esc]]) + max(0, int(b.levels[best_esc]) - int(b.levels[actor.tile])) * actor.lvl_ap
-                    fat_e = int(actor.fat_costs[b.tile_types[best_esc]]) + max(0, int(b.levels[best_esc]) - int(b.levels[actor.tile])) * actor.lvl_fat
-                    # AoO-free covered step!
                     b.occ_actor[actor.tile] = -1
                     actor.tile = best_esc
                     b.occ_actor[best_esc] = actor.uid
@@ -1396,12 +1406,16 @@ class CombatEVAndRolloutMixin:
                     actor.tiles_moved_this_turn += 1
                     actor.covered_by_ally_uid = -1
                     actor.effects.discard("effects.rf_covered_by_ally")
+                    b.stats["p_cov_escaped"] = b.stats.get("p_cov_escaped", 0) + 1
                     return True
             # Part B: Shieldbearer casts `actives.rf_cover_ally` on adjacent endangered ranged/Chief/wounded ally in ZoC!
             cov_sk = actor.skills.get("actives.rf_cover_ally")
             if cov_sk is not None and actor.has_shield:
-                ok_cov, _, _ = self._can_afford(b, actor, cov_sk)
-                if ok_cov:
+                ok_cov, _, cov_fat_c = self._can_afford(b, actor, cov_sk)
+                fat_buf_ok = (not living_cover_v2) or (not actor.uses_fatigue()) or ((actor.fat_max - actor.fat) >= cov_fat_c + 15)
+                if ok_cov and fat_buf_ok:
+                    pri_cov_atk = self._best_primary_attack_skill(actor)
+                    stun_cov_sk = actor.skills.get("actives.knock_out") or actor.skills.get("actives.strike_down")
                     best_cov_ally = None
                     best_cov_sc = 0.0
                     for d_c in range(6):
@@ -1409,7 +1423,7 @@ class CombatEVAndRolloutMixin:
                         if nb_c < 0 or b.occ_actor[nb_c] < 0 or abs(int(b.levels[nb_c]) - int(b.levels[actor.tile])) > 1:
                             continue
                         al_c = b.actors[b.occ_actor[nb_c]]
-                        if not al_c.alive or al_c.side != actor.side or al_c.is_summon or al_c.covered_by_ally_uid >= 0:
+                        if not al_c.alive or al_c.side != actor.side or al_c.is_summon or al_c.covered_by_ally_uid >= 0 or "effects.rf_covered_by_ally" in al_c.effects:
                             continue
                         al_z = b.zoc_count_at(nb_c, al_c.side)
                         if al_z <= 0:
@@ -1417,14 +1431,43 @@ class CombatEVAndRolloutMixin:
                         is_vip_c = r11_ctrl and not al_c.is_turn_done and (
                             "isChief" in al_c.flags or al_c.is_armed_ranged or (al_c.hp_pct <= 0.50 and not al_c.has_shield)
                         )
-                        if living_cover and not is_vip_c and actor.hp_pct >= 0.50 and not al_c.is_rooted:
-                            torn_armor = al_c.body_armor < 0.35 * max(1, al_c.body_armor_max)
-                            wounded = al_c.hp_pct <= 0.30 if al_c.has_shield else al_c.hp_pct <= 0.55 and torn_armor
-                            is_vip_c = wounded and any(
-                                t >= 0 and b.occ_actor[t] < 0 and not b.static_blocked[t]
-                                and abs(int(b.levels[t]) - int(b.levels[al_c.tile])) <= al_c.max_trav_lvl
-                                and b.zoc_count_at(t, al_c.side) == 0 for t in b.neighbors[al_c.tile]
-                            )
+                        if living_cover_v2 and not is_vip_c and actor.hp_pct >= 0.55 and not al_c.is_turn_done:
+                            esc_t_chk, _, _ = self._find_best_covered_escape_tile(b, al_c)
+                            if esc_t_chk >= 0:
+                                fw_al = al_c.skills.get("actives.footwork")
+                                can_self_fw = fw_al is not None and self._can_afford(b, al_c, fw_al)[0]
+                                if not can_self_fw:
+                                    torn_armor = al_c.body_armor < 0.35 * max(1, al_c.body_armor_max)
+                                    qual_ally = (
+                                        "isChief" in al_c.flags
+                                        or al_c.is_armed_ranged
+                                        or (not al_c.has_shield and (al_c.hp_pct <= 0.40 or (al_c.hp_pct <= 0.55 and torn_armor)))
+                                        or (al_c.has_shield and al_c.hp_pct <= 0.28 and al_z >= 2)
+                                    )
+                                    if qual_ally:
+                                        zoc_foes = [
+                                            fe for fe in b.actors
+                                            if fe.alive and fe.side != al_c.side and fe.morale != MORALE_FLEEING
+                                            and not fe.is_stunned and b.tile_dist(al_c.tile, fe.tile) == 1
+                                            and abs(int(b.levels[al_c.tile]) - int(b.levels[fe.tile])) <= 1
+                                        ]
+                                        has_live_danger = len(zoc_foes) >= 2 or any(not fe.is_turn_done for fe in zoc_foes)
+                                        if has_live_danger:
+                                            opp_better = False
+                                            for fe in zoc_foes:
+                                                if b.tile_dist(actor.tile, fe.tile) == 1 and abs(int(b.levels[actor.tile]) - int(b.levels[fe.tile])) <= 1:
+                                                    if pri_cov_atk is not None and self._can_afford(b, actor, pri_cov_atk)[0]:
+                                                        if b.calc_hitchance(actor, fe, pri_cov_atk) >= 50 and b.expected_damage_against(actor, fe, pri_cov_atk)[0] * 1.10 >= fe.hp:
+                                                            opp_better = True
+                                                            break
+                                                    if len(zoc_foes) == 1 and stun_cov_sk is not None and not fe.imm_stun and "effects.indomitable" not in fe.effects and self._can_afford(b, actor, stun_cov_sk)[0]:
+                                                        if b.calc_hitchance(actor, fe, stun_cov_sk) >= 55:
+                                                            opp_better = True
+                                                            break
+                                            if opp_better:
+                                                b.stats["p_cov_opp_skip"] = b.stats.get("p_cov_opp_skip", 0) + 1
+                                            else:
+                                                is_vip_c = True
                         if is_vip_c:
                             sc_c = (150.0 if "isChief" in al_c.flags else (120.0 if al_c.is_armed_ranged else 90.0)) + al_z * 20.0 + (1.0 - al_c.hp_pct) * 40.0
                             if sc_c > best_cov_sc:
@@ -1434,6 +1477,7 @@ class CombatEVAndRolloutMixin:
                         self._consume_skill_cost_and_ammo(b, actor, cov_sk)
                         best_cov_ally.covered_by_ally_uid = actor.uid
                         best_cov_ally.effects.add("effects.rf_covered_by_ally")
+                        b.stats["p_cov_cast"] = b.stats.get("p_cov_cast", 0) + 1
                         return True
             # Part C: Shieldbearer proactive TurnStart Recover at >=72% fatigue when holding line safely
             if (
@@ -1479,6 +1523,21 @@ class CombatEVAndRolloutMixin:
         # 7. Smart Nets (including 0-AP bag net unbagging!)
         if self._try_throw_net(b, actor, my_zoc, allow_bag_unbag=bag_fix):
             return True
+        # 7a. P8 (`Quick Hands` net stow -> `Double Grip` `+25%` melee damage):
+        if (
+            self.use_gen82
+            and my_zoc >= 1
+            and actor.ap >= 4
+            and actor.main is not None
+            and actor.main.is_melee
+            and not actor.main.is_2h
+            and actor.off is not None
+            and actor.off.is_tool
+            and "throwing_net" in actor.off.id.lower()
+        ):
+            if b.stow_offhand_to_bag(actor):
+                b.stats["p_qh_stow_net"] = b.stats.get("p_qh_stow_net", 0) + 1
+                return True
 
         # 7b. Scourge Corpse Shot (`actives.pale_corpse_shot`) seeding into dense enemy clusters!
         if self._try_corpse_shot(b, actor, my_zoc):
@@ -1821,11 +1880,88 @@ class CombatEVAndRolloutMixin:
                             self._consume_skill_cost_and_ammo(b, actor, use_rsk)
                             b.execute_attack_hit(actor, bt76, use_rsk, allow_diversion=True)
                             return True
+            if (
+                self.use_gen82
+                and my_zoc == 0
+                and not actor.wait_spent
+                and actor.tiles_moved_this_turn == 0
+                and "perk.rf_decisive" not in actor.perks
+                and actor.main is not None
+                and actor.main.is_throw
+                and b.has_usable_ammo(actor)
+            ):
+                vis_f_tw = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING and b.is_visible_to_player(e)]
+                near_tw = min((b.tile_dist(actor.tile, e.tile) for e in vis_f_tw), default=99)
+                if near_tw == 4:
+                    my_i_tw = actor.effective_initiative()
+                    my_n_tw = my_i_tw if "perk.relentless" in actor.perks else (my_i_tw * 0.75)
+                    cross_tw = self._count_wait_crossover_threats(b, actor, vis_f_tw, my_i_tw, my_n_tw, "perk.relentless" in actor.perks)
+                    screened_adv = any(
+                        not e.is_turn_done and not e.is_stunned and not e.is_rooted and not e.is_armed_ranged
+                        and b.tile_dist(actor.tile, e.tile) == 4 and b.zoc_count_at(e.tile, e.side) == 0
+                        and any(
+                            al.alive and al.side == actor.side and not al.is_armed_ranged and "isChief" not in al.flags
+                            and b.tile_dist(actor.tile, al.tile) <= 2 and b.tile_dist(al.tile, e.tile) <= 3
+                            for al in b.actors
+                        )
+                        for e in vis_f_tw
+                    )
+                    if cross_tw == 0 and screened_adv:
+                        return "WAIT"
             if my_zoc == 0 and self.p.get("g70_ranged_move_then_shoot", 0.0) >= 0.5 and self._try_ranged_safe_move_then_shoot(b, actor):
                 return True
             if my_zoc == 0 and self._try_ranged_attack_from_here(b, actor, allow_ff=False, respect_through_ranks=ttr_fix):
                 return True
         else:
+            if (
+                self.use_gen82
+                and my_zoc == 0
+                and not actor.is_rooted
+                and ("actives.rf_swordmaster_charge" in actor.skills or "perk.rf_swordmaster_juggernaut" in actor.perks or "perk.bgp_iron_juggernaut" in actor.perks)
+            ):
+                chg_sk = actor.skills.get("actives.rf_swordmaster_charge")
+                chg_ap = chg_sk.ap if chg_sk is not None else 5
+                chg_fat = chg_sk.fat if chg_sk is not None else 25
+                avail_fc = (actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
+                if actor.ap >= chg_ap and avail_fc >= chg_fat + 18 and actor.hp_pct >= 0.55:
+                    pri_jc = self._best_primary_attack_skill(actor)
+                    best_jc_t = -1
+                    best_jc_foe = None
+                    best_jc_sc = 0.0
+                    ring_jc = set()
+                    for nb1 in b.neighbors[actor.tile]:
+                        if nb1 >= 0:
+                            ring_jc.add(int(nb1))
+                            for nb2 in b.neighbors[int(nb1)]:
+                                if nb2 >= 0 and int(nb2) != actor.tile:
+                                    ring_jc.add(int(nb2))
+                    for t_jc in ring_jc:
+                        if b.occ_actor[t_jc] >= 0 or b.static_blocked[t_jc] != 0 or b.bad_terrain[t_jc] or b.hazard_turns[t_jc] > 0:
+                            continue
+                        d_jc = b.tile_dist(actor.tile, t_jc)
+                        if not (1 <= d_jc <= 2) or abs(int(b.levels[actor.tile]) - int(b.levels[t_jc])) > 1:
+                            continue
+                        dz_jc = b.zoc_count_at(t_jc, actor.side)
+                        if dz_jc == 0 or dz_jc > 2:
+                            continue
+                        adj_f_jc = [
+                            b.actors[int(b.occ_actor[nb])]
+                            for nb in b.neighbors[t_jc]
+                            if nb >= 0 and b.occ_actor[nb] >= 0 and b.actors[int(b.occ_actor[nb])].alive
+                            and b.actors[int(b.occ_actor[nb])].side != actor.side and abs(int(b.levels[nb]) - int(b.levels[t_jc])) <= 1
+                        ]
+                        if not adj_f_jc:
+                            continue
+                        for fe_jc in adj_f_jc:
+                            exp_jc = (b.expected_damage_against(actor, fe_jc, pri_jc)[0] * 1.5) if pri_jc is not None else 35.0
+                            kill_b = 45.0 if exp_jc >= fe_jc.hp else 0.0
+                            sc_jc = 25.0 + kill_b + len(adj_f_jc) * 12.0 + int(b.levels[t_jc]) * 5.0 - max(0, dz_jc - 1) * 10.0
+                            if sc_jc > best_jc_sc:
+                                best_jc_sc = sc_jc
+                                best_jc_t = t_jc
+                                best_jc_foe = fe_jc
+                    if best_jc_t >= 0 and b.execute_juggernaut_charge(actor, best_jc_t, best_jc_foe):
+                        return True
             if self._try_tactical_displacement(b, actor, my_zoc):
                 return True
             if self._try_distract_skill(b, actor, my_zoc, pre_attack=True):

@@ -277,6 +277,9 @@ pub const FL2_HAS_OFFHAND_NET: u32 = 1 << 17;
 pub const FL2_GAINED_DOUBLE_GRIP: u32 = 1 << 18;
 pub const FL2_AOE_IS_REAP: u32 = 1 << 19;
 pub const FL2_FENCING_SWORD: u32 = 1 << 20;
+pub const FL2_HAS_UNLEASH_PET: u32 = 1 << 21;
+pub const FL2_IS_ENEMY_GHOST: u32 = 1 << 22;
+pub const FL2_IS_ORC_BERSERKER: u32 = 1 << 23;
 
 pub const GHOST_PHASE_SHIFT: u16 = 1 << 0;
 pub const GHOST_ETHEREAL_VEIL: u16 = 1 << 1;
@@ -2172,6 +2175,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 a.reforge_range = av.get("rfRng").and_then(|x| x.as_i64()).unwrap_or(5).clamp(1, 9) as i8;
             }
             if av.get("canUnlLich").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_UNLEASH_LICH; }
+            if av.get("canUnlPet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_UNLEASH_PET; }
+            if av.get("isGhostCls").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_ENEMY_GHOST; }
+            if av.get("isBerserker").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_ORC_BERSERKER; }
             if av.get("bagNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_NET; }
             if av.get("bagWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_WHIP; }
             if av.get("bagPole").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_POLEARM; }
@@ -2499,6 +2505,12 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             }
             if matches!(cls, "necromancer" | "rf_banshee" | "ghost" | "skeleton_priest" | "goblin_shaman" | "goblin_overseer" | "desert_stalker") {
                 a.flags |= FL_HVT_CASTER;
+            }
+            if matches!(cls, "ghost" | "rf_banshee") {
+                a.flags2 |= FL2_IS_ENEMY_GHOST;
+            }
+            if cls == "orc_berserker" {
+                a.flags2 |= FL2_IS_ORC_BERSERKER;
             }
             if matches!(cls, "executioner" | "desert_devil" | "nomad_leader" | "rf_zombie_hero" | "rf_zombie_hero_bodyguard" | "barbarian_champion" | "orc_warlord" | "orc_berserker" | "knight" | "rf_knight_anointed" | "swordmaster" | "hedge_knight") {
                 a.flags |= FL_HVT_ELITE;
@@ -2871,6 +2883,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             a.reforge_range = sk["maxR"].as_i64().unwrap_or(5).clamp(1, 9) as i8;
                         }
                         "actives.unleash_companion" if (a.flags & FL_CHIEF) != 0 => a.skills |= SK_UNLEASH_LICH,
+                        "actives.unleash_companion" => a.flags2 |= FL2_HAS_UNLEASH_PET,
                         "actives.footwork" => a.skills |= SK_FOOTWORK,
                         "actives.rf_arrow_to_the_knee" => a.skills |= SK_ARROW_KNEE,
                         "actives.rf_cover_ally" => a.skills |= SK_COVER_ALLY,

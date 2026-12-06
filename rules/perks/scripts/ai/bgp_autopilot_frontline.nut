@@ -968,66 +968,45 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        if (F.FeatureSwitches.G82LivingTactics && canWait && !isCaster && !_entity.getFlags().has("undead"))
+        // P12: Reforged Juggernaut Charge (`actives.rf_swordmaster_charge`) base policy
+        if (F.FeatureSwitches.G82LivingTactics && !inZoC && !isRanged && !isCaster
+            && !_entity.getCurrentProperties().IsRooted && _entity.getHitpointsPct() >= 0.55)
         {
-            if (inZoC && !isRanged)
+            local chgSk = _entity.getSkills().getSkillByID("actives.rf_swordmaster_charge");
+            if (chgSk != null && !chgSk.isHidden() && chgSk.isUsable() && chgSk.isAffordable()
+                && (_entity.getFatigueMax() - _entity.getFatigue()) >= chgSk.getFatigueCost() + 18)
             {
-                local abilities = _entity.getSkills();
-                local stun = abilities.getSkillByID("actives.knock_out");
-                if (stun == null) stun = abilities.getSkillByID("actives.strike_down");
-                if (stun != null && !stun.isHidden() && stun.isUsable() && stun.isAffordable())
+                local bestChgTile = null;
+                local bestChgSc = 0.0;
+                foreach (candT in F.tilesInRange(myTile, 1, 2))
                 {
-                    foreach (foe in info.Enemies)
+                    if (!candT.IsEmpty || ::Math.abs(candT.Level - myTile.Level) > 1 || this.hasNegativeTileEffect(candT, _entity))
+                        continue;
+                    if (!chgSk.isUsableOn(candT, myTile))
+                        continue;
+                    local dzC = candT.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                    if (dzC == 0 || dzC > 2)
+                        continue;
+                    local adjFoesC = 0;
+                    for (local dC = 0; dC < 6; ++dC)
                     {
-                        local ft = foe.getTile();
-                        if (myTile.getDistanceTo(ft) != 1 || !foe.isTurnDone() || foe.getHitpoints() > 32
-                            || foe.getCurrentProperties().IsStunned || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
-                            continue;
-                        foreach (ally in info.Brothers)
-                        {
-                            if (ally.getID() == _entity.getID() || ally.isTurnDone() || ally.getCurrentProperties().IsStunned)
-                                continue;
-                            local strike = F.cheapestMeleeSkill(ally);
-                            if (strike == null || !strike.isUsable() || !strike.isAffordable()
-                                || !strike.isUsableOn(ft, ally.getTile()) || strike.getHitchance(foe) < 65)
-                                continue;
-                            local expected = strike.getExpectedDamage(foe);
-                            if (expected.HitpointDamage + expected.DirectDamage >= foe.getHitpoints())
-                            {
-                                this.m.Mode = "wait";
-                                return 520.0;
-                            }
-                        }
+                        if (!candT.hasNextTile(dC)) continue;
+                        local ntC = candT.getNextTile(dC);
+                        if (ntC.IsOccupiedByActor && !ntC.getEntity().isAlliedWith(_entity) && ::Math.abs(ntC.Level - candT.Level) <= 1)
+                            ++adjFoesC;
+                    }
+                    if (adjFoesC > 0)
+                    {
+                        local scC = 25.0 + adjFoesC * 12.0 + candT.Level * 5.0 - ::Math.max(0, dzC - 1) * 10.0;
+                        if (scC > bestChgSc) { bestChgSc = scC; bestChgTile = candT; }
                     }
                 }
-            }
-            else if (!inZoC && isRanged && _entity.isArmedWithRangedWeapon())
-            {
-                local held = _entity.getMainhandItem();
-                local thrower = held != null && held.isWeaponType(::Const.Items.WeaponType.Throwing);
-                local gunner = held != null && held.isWeaponType(::Const.Items.WeaponType.Firearm);
-                if (thrower || gunner)
+                if (bestChgTile != null)
                 {
-                    local nearest = 99;
-                    local nearCount = 0;
-                    local approaching = false;
-                    foreach (foe in info.Enemies)
-                    {
-                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                        local dist = myTile.getDistanceTo(foe.getTile());
-                        nearest = ::Math.min(nearest, dist);
-                        if (dist > 4) continue;
-                        ++nearCount;
-                        if (!foe.isTurnDone() && !foe.isArmedWithRangedWeapon() && !foe.getCurrentProperties().IsStunned
-                            && !foe.getCurrentProperties().IsRooted
-                            && foe.getTile().getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
-                            approaching = true;
-                    }
-                    if (nearest == 3 && approaching && (thrower || nearCount <= 1))
-                    {
-                        this.m.Mode = "wait";
-                        return 510.0;
-                    }
+                    this.m.Mode = "planb_skill_target";
+                    this.m.Skill = chgSk;
+                    this.m.TargetTile = bestChgTile;
+                    return 940.0;
                 }
             }
         }
@@ -1183,6 +1162,20 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.Mode = "unbag_net";
             this.m.WeaponToEquip = bagNetPlan.Net;
             return bagNetPlan.Score;
+        }
+        // 2b-1d. P8 (`Quick Hands` 0-AP stow offhand net -> `Double Grip` `+25%` melee damage when engaged with no net target!)
+        if (F.FeatureSwitches.G82LivingTactics && inZoC && !isRanged && !isCaster && _entity.getActionPoints() >= 4)
+        {
+            local itStow = _entity.getItems();
+            local mhStow = itStow.getItemAtSlot(::Const.ItemSlot.Mainhand);
+            local ohStow = itStow.getItemAtSlot(::Const.ItemSlot.Offhand);
+            if (mhStow != null && mhStow.isItemType(::Const.Items.ItemType.MeleeWeapon) && !mhStow.isItemType(::Const.Items.ItemType.TwoHanded)
+                && ohStow != null && (ohStow.getID() == "tool.throwing_net" || ohStow.getID() == "tool.reinforced_throwing_net")
+                && F.emptyBagSlots(itStow) > 0 && itStow.getActionCost([ohStow]) == 0)
+            {
+                this.m.Mode = "planb_stow_offhand";
+                return 895.0;
+            }
         }
 
         // 2b-2. Step out of Miasma / Fire / negative tile effects (2-3 AP) for unengaged living brothers before shooting/casting/attacking!
