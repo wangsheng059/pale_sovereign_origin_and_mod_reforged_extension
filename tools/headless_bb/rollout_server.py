@@ -51,6 +51,10 @@ except Exception:
     _Gen79AfterstateInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN82_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen82_afterstate_9m.onnx"
+GEN82_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen82_afterstate_head.bin"
+GEN82_EI1_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen82_ei1_9m.onnx"
+GEN82_EI1_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen82_ei1_head.bin"
 GEN81_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen81_afterstate_4m.onnx"
 GEN81_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen81_afterstate_head.bin"
 GEN80_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen80_afterstate_4m.onnx"
@@ -102,7 +106,20 @@ def get_ranker_inference() -> Any:
     if _RANKER_SINGLETON is None and _Gen76RankerInference is not None:
         force_g79 = os.environ.get("BB_FORCE_GEN79", "0") == "1"
         force_g80 = os.environ.get("BB_FORCE_GEN80", "0") == "1"
-        if (not force_g79) and (not force_g80) and _Gen79AfterstateInference is not None and GEN81_AFTERSTATE_ONNX.exists() and GEN81_AFTERSTATE_HEAD.exists():
+        force_g81 = os.environ.get("BB_FORCE_GEN81", "0") == "1"
+        if (not force_g79) and (not force_g80) and (not force_g81) and _Gen79AfterstateInference is not None:
+            for ox_p, hd_p in ((GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD), (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD)):
+                if ox_p.exists() and hd_p.exists():
+                    try:
+                        _RANKER_SINGLETON = _Gen79AfterstateInference(
+                            onnx_path=ox_p,
+                            head_path=hd_p,
+                            prefer_trt=True,
+                        )
+                        break
+                    except Exception:
+                        _RANKER_SINGLETON = None
+        if _RANKER_SINGLETON is None and (not force_g79) and (not force_g80) and _Gen79AfterstateInference is not None and GEN81_AFTERSTATE_ONNX.exists() and GEN81_AFTERSTATE_HEAD.exists():
             try:
                 _RANKER_SINGLETON = _Gen79AfterstateInference(
                     onnx_path=GEN81_AFTERSTATE_ONNX,
@@ -190,6 +207,17 @@ ATOMIC_KIND_NAMES = {
     34: "pocket_sand",
     35: "spearwall",
     37: "hook",
+    38: "aoe_swing",
+    39: "aoe_split",
+    40: "aoe_reap_thresh",
+    41: "fire_handgonne",
+    42: "puncture",
+    43: "riposte",
+    44: "juggernaut_charge",
+    45: "qh_swap",
+    46: "move_engage",
+    47: "move_retreat",
+    48: "move_screen",
     49: "pale_nether_step",
     50: "pale_banshee_wail",
     51: "pale_horrific_wail",
@@ -398,6 +426,7 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
             "freeSkel": int(payload.get("freeSkel", 0)),
             "freeZomb": int(payload.get("freeZomb", 0)),
             "lichDep": bool(payload.get("lichDep", False)),
+            "g82Living": bool(payload.get("g82Living", False)),
             "rootId": root_id,
             "tiles": payload.get("tiles", []),
             "actors": actors_list,
@@ -503,15 +532,19 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     onnx_s = str(getattr(ranker, "onnx_path", "")) if ranker is not None else ""
     is_as_v4 = ranker is not None and getattr(ranker, "supports_afterstate_v4", False)
     engine_tag = (
-        "gen81_rust_4090_afterstate_4m"
-        if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
+        "gen82_rust_4090_afterstate_9m"
+        if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
         else (
-            "gen80_rust_4090_afterstate_4m"
-            if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+            "gen81_rust_4090_afterstate_4m"
+            if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
             else (
-                "gen79_rust_4090_afterstate_8m"
-                if is_as_v4
-                else "gen79_rust_4090_puct_k12"
+                "gen80_rust_4090_afterstate_4m"
+                if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                else (
+                    "gen79_rust_4090_afterstate_8m"
+                    if is_as_v4
+                    else "gen79_rust_4090_puct_k12"
+                )
             )
         )
     )
@@ -718,7 +751,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         base_m = pale_m if is_pale_co else accept_margin
         if is_root_chief:
             k_mult = float(_OVERRIDE_MENTOR_K_MULT) if _OVERRIDE_MENTOR_K_MULT is not None else DEFAULT_MENTOR_K_MULT
-        elif cand_k in (15, 16):
+        elif cand_k in (15, 16, 46, 47, 48):
             k_mult = 2.5
         elif (not is_pale_co) and cand_k == 1:
             k_mult = 1.5 if cur_round <= 2 else 2.75
@@ -761,13 +794,16 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     target_ext_id = -1
     if 0 <= best_target_uid < len(actors_list):
         target_ext_id = int(actors_list[best_target_uid].get("id", -1))
-    dest_x = int(rs_res.get("best_dest_x", -1)) if best_idx == int(rs_res["best_idx"]) else -1
-    dest_y = int(rs_res.get("best_dest_y", -1)) if best_idx == int(rs_res["best_idx"]) else -1
-    if dest_x < 0 and best_dest_tile >= 0 and map_h > 0:
-        dest_x = best_dest_tile // map_h
-        dest_y = best_dest_tile % map_h
-        if not (0 <= dest_x < map_w and 0 <= dest_y < map_h):
-            dest_x, dest_y = -1, -1
+    if best_kind == 45 and best_dest_tile < -1:
+        dest_x, dest_y = best_dest_tile, -1
+    else:
+        dest_x = int(rs_res.get("best_dest_x", -1)) if best_idx == int(rs_res["best_idx"]) else -1
+        dest_y = int(rs_res.get("best_dest_y", -1)) if best_idx == int(rs_res["best_idx"]) else -1
+        if dest_x < 0 and best_dest_tile >= 0 and map_h > 0:
+            dest_x = best_dest_tile // map_h
+            dest_y = best_dest_tile % map_h
+            if not (0 <= dest_x < map_w and 0 <= dest_y < map_h):
+                dest_x, dest_y = -1, -1
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     out = {

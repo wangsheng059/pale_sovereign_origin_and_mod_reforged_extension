@@ -78,8 +78,8 @@ def test_2_python_q_sym_antisym_and_ranges():
     sc_l19 = eval_endgame_state(_flip_py_battle(b_mir))
     err1 = abs(sc_w19 + sc_l19)
     max_err = max(max_err, err1)
-    assert 200.0 <= sc_w19 <= 305.0, f"19v19 win out of [200, 305]: {sc_w19}"
-    assert -305.0 <= sc_l19 <= -200.0, f"19v19 loss out of [-305, -200]: {sc_l19}"
+    assert 145.0 <= sc_w19 <= 305.0, f"19v19 win out of [145, 305]: {sc_w19}"
+    assert -305.0 <= sc_l19 <= -145.0, f"19v19 loss out of [-305, -145]: {sc_l19}"
 
     # Even draw
     b_draw = HeadlessBattle(mir_snap, rng_seed=8002)

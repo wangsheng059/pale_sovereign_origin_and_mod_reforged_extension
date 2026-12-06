@@ -98,6 +98,8 @@ pub const PERK2_LONG_REACH: u64 = 1 << 11;
 pub const PERK2_NECRO_REGEN: u64 = 1 << 12;
 pub const PERK2_MAST_DAGGER: u64 = 1 << 13;
 pub const PERK2_MAST_AXE: u64 = 1 << 14;
+pub const PERK2_JUGGERNAUT: u64 = 1 << 15;
+pub const PERK2_BGP_IRON_JUGGERNAUT: u64 = 1 << 16;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -203,6 +205,9 @@ pub const SK_PALE_BANSHEE_WAIL: u64 = 1 << 57;
 pub const SK_PALE_HORRIFIC_WAIL: u64 = 1 << 58;
 pub const SK_PALE_GHOST_TOUCH: u64 = 1 << 59;
 pub const SK_PUNCTURE: u64 = 1 << 60;
+pub const SK_AOE_SPLIT: u64 = 1 << 61;       // split / rf_cleaving_split / split_axe / ignite_firelance
+pub const SK_AOE_THRESH_REAP: u64 = 1 << 62; // thresh / round_swing / reap
+pub const SK_JUGGERNAUT_CHARGE: u64 = 1 << 63; // rf_swordmaster_charge
 pub const SK_MENTOR_MASK: u64 = SK_SUMMON_SKEL
     | SK_SUMMON_ZOMBIE
     | SK_RAISE_UNDEAD
@@ -265,6 +270,13 @@ pub const FL2_HAS_SELF_RES: u32 = 1 << 10;
 pub const FL2_SOUL_COLLECTIBLE: u32 = 1 << 11;
 pub const FL2_SOULBOUND_CORPSE_SRC: u32 = 1 << 12;
 pub const FL2_PALE_GHOST: u32 = 1 << 13;
+pub const FL2_BAG_DAGGER: u32 = 1 << 14;
+pub const FL2_BAG_THROW_AXE: u32 = 1 << 15;
+pub const FL2_BAG_HANDGONNE: u32 = 1 << 16;
+pub const FL2_HAS_OFFHAND_NET: u32 = 1 << 17;
+pub const FL2_GAINED_DOUBLE_GRIP: u32 = 1 << 18;
+pub const FL2_AOE_IS_REAP: u32 = 1 << 19;
+pub const FL2_FENCING_SWORD: u32 = 1 << 20;
 
 pub const GHOST_PHASE_SHIFT: u16 = 1 << 0;
 pub const GHOST_ETHEREAL_VEIL: u16 = 1 << 1;
@@ -1376,6 +1388,8 @@ pub struct FlatBattleState {
     // Compact scheduled undead self-resurrection queue: (due_round, tile, orig_uid, flags: bit0=decap)
     pub self_res: [(u16, i16, i16, u8); 16],
     pub n_self_res: u8,
+    // Gen 82 Squad Focus Blackboard: up to 2 public focus targets per side (`focus_targets[side]` targets `1 - side`)
+    pub focus_targets: [[i16; 2]; 2],
 }
 
 impl FlatBattleState {
@@ -1432,6 +1446,7 @@ impl FlatBattleState {
         std::mem::swap(&mut self.p_dmg, &mut self.e_dmg);
         std::mem::swap(&mut self.p_kills, &mut self.e_kills);
         self.hold_steady_used.swap(0, 1);
+        self.focus_targets.swap(0, 1);
     }
 
     /// Build a strictly public-observation clone for search rollouts (strips all enemies outside Side-0 vision!).
@@ -1522,6 +1537,7 @@ impl FlatBattleState {
         c.turn_queue = ntq;
         c.tq_head = 0;
         c.tq_tail = nt;
+        crate::policy::refresh_public_focus_blackboard(&mut c);
 
         // Public rear-guard belief prior strictly from visible enemies (0 hidden data -> 100% FoW invariant!)
         if sample_fog_belief && had_hidden && c.round <= 4 && n_vis_e > 0 {
@@ -1728,6 +1744,8 @@ fn perk2_str_to_bit(s: &str) -> u64 {
         "perk.bgp_necro_regeneration" => PERK2_NECRO_REGEN,
         "perk.mastery.dagger" => PERK2_MAST_DAGGER,
         "perk.mastery.axe" => PERK2_MAST_AXE,
+        "perk.rf_swordmaster_juggernaut" => PERK2_JUGGERNAUT,
+        "perk.bgp_iron_juggernaut" => PERK2_BGP_IRON_JUGGERNAUT,
         _ => 0,
     }
 }
@@ -1894,6 +1912,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         hold_steady_used: [0, 0],
         self_res: [(0, -1, -1, 0); 16],
         n_self_res: 0,
+        focus_targets: [[-1, -1], [-1, -1]],
     };
 
     // Parse strictly-public corpses, including the optional per-part remaining and maximum armor.
@@ -2062,6 +2081,14 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canFw").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FOOTWORK; }
             if av.get("canSpw").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPEARWALL; }
             if av.get("canAoe").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_SWEEP; }
+            if av.get("canSplit").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_SPLIT; }
+            if av.get("canThresh").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_THRESH_REAP; }
+            if av.get("canReap").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_THRESH_REAP; a.flags2 |= FL2_AOE_IS_REAP; }
+            if av.get("canJug").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_JUGGERNAUT_CHARGE;
+                a.perks2 |= PERK2_JUGGERNAUT;
+            }
+            if av.get("isFenc").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_FENCING_SWORD; }
             if av.get("canKnee").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ARROW_KNEE; }
             if av.get("canCov").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_COVER_ALLY; }
             if av["canPuncture"].as_bool().unwrap_or(false) {
@@ -2149,6 +2176,10 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("bagWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_WHIP; }
             if av.get("bagPole").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_POLEARM; }
             if av.get("bagJav").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_JAVELIN; }
+            if av.get("bagDag").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_DAGGER; }
+            if av.get("bagTAxe").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_JAVELIN; a.flags2 |= FL2_BAG_THROW_AXE; }
+            if av.get("bagHGon").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_HANDGONNE; }
+            if av.get("offNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_OFFHAND_NET; }
             if av.get("hasBF").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BATTLE_FORGED; }
             if av.get("hasNim").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.perks |= PERK_NIMBLE;
@@ -2228,6 +2259,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("isRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_ROOTED; }
             if av.get("isStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_STUNNED; a.stun_turns = 1; }
             if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
+            if av.get("isRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RIPOSTE; }
             if av.get("gBone").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects |= EFF_GRAFT_BONE;
                 a.bone_arm_pool = av.get("gBoneP").and_then(|x| x.as_i64()).unwrap_or(60).max(0) as i16;
@@ -2322,6 +2354,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
     }
     state.init_actor_count = state.n_actors;
     state.capture_wight_adjacency();
+    crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok((state, root_uid))
 }
 
@@ -2416,6 +2449,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         hold_steady_used: [0, 0],
         self_res: [(0, -1, -1, 0); 16],
         n_self_res: 0,
+        focus_targets: [[-1, -1], [-1, -1]],
     };
 
     if let Some(raw_actors) = v.get("actors").and_then(|x| x.as_array()) {
@@ -2640,6 +2674,11 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 if let Some(sd) = mn.get("shieldDmg").and_then(|x| x.as_i64()) {
                     if sd > 0 { a.sh_dmg = sd as i16; }
                 }
+                if let Some(id_s) = mn.get("id").and_then(|x| x.as_str()) {
+                    if id_s.contains("fencing") {
+                        a.flags2 |= FL2_FENCING_SWORD;
+                    }
+                }
                 if let Some(wts) = mn.get("wepTypes").and_then(|x| x.as_array()) {
                     for wt in wts {
                         match wt.as_str().unwrap_or("") {
@@ -2661,6 +2700,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 let q = am_o.get("ammo").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
                 if q > a.ammo { a.ammo = q; }
             }
+            let mut has_off_net_item = false;
             if let Some(of) = items.get("off").and_then(|x| x.as_object()) {
                 tot_eq_stam += of.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
                 if of.get("isShield").and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -2668,6 +2708,8 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     a.sh_cond = of.get("cond").and_then(|x| x.as_i64()).unwrap_or(32) as i16;
                     a.sh_mdef = of.get("mdef").and_then(|x| x.as_i64()).unwrap_or(15) as i16;
                     a.sh_rdef = of.get("rdef").and_then(|x| x.as_i64()).unwrap_or(15) as i16;
+                } else if of.get("id").and_then(|x| x.as_str()).is_some_and(|s| s.to_lowercase().contains("throwing_net")) {
+                    has_off_net_item = true;
                 }
             }
             if let Some(ac) = items.get("acc").and_then(|x| x.as_object()) {
@@ -2736,12 +2778,19 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     let bid = bi.get("id").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
                     if bid.contains("throwing_net") { a.flags |= FL_BAG_NET; }
                     if bid.contains("whip") { a.flags |= FL_BAG_WHIP; }
-                    if bid.contains("billhook") || bid.contains("pike") || bid.contains("pole") { a.flags |= FL_BAG_POLEARM; }
-                    if bid.contains("javelin") || bid.contains("throwing_axe") { a.flags |= FL_BAG_JAVELIN; }
+                    if bid.contains("billhook") || bid.contains("pike") || bid.contains("pole") || bid.contains("warscythe") || bid.contains("halberd") { a.flags |= FL_BAG_POLEARM; }
+                    if bid.contains("javelin") || bid.contains("throwing_axe") || bid.contains("throwing_spear") { a.flags |= FL_BAG_JAVELIN; }
+                    if bid.contains("throwing_axe") && bi.get("ammo").and_then(|x| x.as_i64()).unwrap_or(1) > 0 { a.flags2 |= FL2_BAG_THROW_AXE; }
+                    if (bid.contains("dagger") || bid.contains("rondel") || bid.contains("qatal")) && !bid.contains("shield") { a.flags2 |= FL2_BAG_DAGGER; }
+                    if bid.contains("handgonne") && bi.get("isLoaded").and_then(|x| x.as_bool()).unwrap_or(true) { a.flags2 |= FL2_BAG_HANDGONNE; }
                     if bi.get("isMelee").and_then(|x| x.as_bool()).unwrap_or(false) && !bi.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) {
                         a.flags |= FL_BAG_1H_MELEE;
                     }
                 }
+            }
+            let max_bag_slots: usize = if has_bags_belts { 4 } else { 2 };
+            if has_off_net_item && bag_len < max_bag_slots {
+                a.flags2 |= FL2_HAS_OFFHAND_NET;
             }
 
             // Skills & primary attack profile
@@ -2790,7 +2839,17 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.recover" => a.skills |= SK_RECOVER,
                         "actives.rf_take_aim" => a.skills |= SK_TAKE_AIM,
                         "actives.decapitate" => a.skills |= SK_DECAPITATE,
-                        "actives.shatter" | "actives.swing" | "actives.split" | "actives.sweep" | "actives.thresh" => a.skills |= SK_AOE_SWEEP,
+                        "actives.shatter" | "actives.swing" | "actives.rf_cleaving_swing" | "actives.sweep" => a.skills |= SK_AOE_SWEEP,
+                        "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance" => a.skills |= SK_AOE_SPLIT,
+                        "actives.thresh" | "actives.round_swing" => a.skills |= SK_AOE_THRESH_REAP,
+                        "actives.reap" => {
+                            a.skills |= SK_AOE_THRESH_REAP;
+                            a.flags2 |= FL2_AOE_IS_REAP;
+                        }
+                        "actives.rf_swordmaster_charge" => {
+                            a.skills |= SK_JUGGERNAUT_CHARGE;
+                            a.perks2 |= PERK2_JUGGERNAUT;
+                        }
                         "actives.fling_back" => a.skills |= SK_FLING_BACK,
                         "actives.web" => a.skills |= SK_WEB,
                         "actives.raise_undead" => a.skills |= SK_RAISE_UNDEAD,
@@ -2931,5 +2990,6 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
     }
     state.init_actor_count = state.n_actors;
     state.capture_wight_adjacency();
+    crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok(state)
 }

@@ -178,7 +178,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local matched = false;
                 local canSecondWindWait = (!_entity.isWaitActionSpent() && sks.hasSkill("perk.rf_second_wind")
                     && _entity.getActionPoints() < ::Math.min(4, _entity.getActionPointsMax()));
-                if (ck == "wait" && ((canWait && !inZoC) || canSecondWindWait))
+                if (ck == "wait" && (canWait || canSecondWindWait))
                 {
                     this.m.IsPlanBAtomic = true;
                     this.m.Mode = "wait";
@@ -207,7 +207,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         return 5800.0;
                     }
                 }
-                else if (ck == "indomitable" || ck == "adrenaline" || ck == "shieldwall" || ck == "take_aim")
+                else if (ck == "indomitable" || ck == "adrenaline" || ck == "shieldwall" || ck == "spearwall" || ck == "riposte" || ck == "take_aim")
                 {
                     local sidSelf = ck == "take_aim" ? "actives.rf_take_aim" : ("actives." + ck);
                     local effSelf = ck == "take_aim" ? "effects.rf_take_aim" : ("effects." + ck);
@@ -220,8 +220,81 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         return 5800.0;
                     }
                 }
+                else if (ck == "qh_swap" && cmd.DestX <= -2 && !isShield)
+                {
+                    local subM = cmd.DestX;
+                    local itemsQH = _entity.getItems();
+                    if (subM == -2)
+                    {
+                        local curOffQH = itemsQH.getItemAtSlot(::Const.ItemSlot.Offhand);
+                        if (curOffQH != null && (curOffQH.getID() == "tool.throwing_net" || curOffQH.getID() == "tool.reinforced_throwing_net")
+                            && F.emptyBagSlots(itemsQH) > 0 && itemsQH.isActionAffordable([curOffQH]))
+                        {
+                            this.m.IsPlanBAtomic = true;
+                            this.m.Mode = "planb_stow_offhand";
+                            this.m.WeaponToEquip = curOffQH;
+                            return 5800.0;
+                        }
+                    }
+                    else
+                    {
+                        local pickedBag = null;
+                        local useHybridMode = false;
+                        try {
+                            foreach (bi in itemsQH.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                            {
+                                if (bi == null) continue;
+                                local bid = bi.getID();
+                                if (subM == -3 && (bid.find("billhook") != null || bid.find("pike") != null || bid.find("pole") != null || bi.isWeaponType(::Const.Items.WeaponType.Polearm)))
+                                {
+                                    pickedBag = bi;
+                                    break;
+                                }
+                                if (subM == -4 && (bid.find("dagger") != null || bid.find("rondel") != null || bid.find("qatal") != null || bi.isWeaponType(::Const.Items.WeaponType.Dagger)))
+                                {
+                                    pickedBag = bi;
+                                    break;
+                                }
+                                if (subM == -5 && bi.isWeaponType(::Const.Items.WeaponType.Throwing) && F.hasUsableRangedAmmo(_entity, bi))
+                                {
+                                    pickedBag = bi;
+                                    useHybridMode = true;
+                                    break;
+                                }
+                                if (subM == -6 && (bid.find("handgonne") != null || bid.find("firelance") != null || bi.isWeaponType(::Const.Items.WeaponType.Firearm)))
+                                {
+                                    local okLd = false;
+                                    try { okLd = bi.isLoaded(); } catch (eLd) {}
+                                    if (okLd)
+                                    {
+                                        pickedBag = bi;
+                                        useHybridMode = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        } catch (eQHB) {}
+                        if (pickedBag != null)
+                        {
+                            local curMainQH = itemsQH.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                            local curOffQH2 = itemsQH.getItemAtSlot(::Const.ItemSlot.Offhand);
+                            local needDropOffQH = (curOffQH2 != null && pickedBag.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                            local swapListQH = [];
+                            if (curMainQH != null) swapListQH.push(curMainQH);
+                            if (needDropOffQH) swapListQH.push(curOffQH2);
+                            swapListQH.push(pickedBag);
+                            if (itemsQH.isActionAffordable(swapListQH) && (curMainQH == null || !needDropOffQH || F.emptyBagSlots(itemsQH) > 0))
+                            {
+                                this.m.IsPlanBAtomic = true;
+                                this.m.Mode = useHybridMode ? "hybrid_ranged_swap" : "switch_melee";
+                                this.m.WeaponToEquip = pickedBag;
+                                return 5800.0;
+                            }
+                        }
+                    }
+                }
                 else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "hook" || ck == "shield_bash"
-                    || ck == "split_shield" || ck == "pocket_sand"
+                    || ck == "split_shield" || ck == "pocket_sand" || ck == "puncture"
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "arrow_knee"
                     || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
                     || ck == "rotation" || ck == "cover_ally"
@@ -269,6 +342,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         }
                         else if (ck == "shield_bash") useSk = sks.getSkillByID("actives.rf_shield_bash");
                         else if (ck == "split_shield") useSk = sks.getSkillByID("actives.split_shield");
+                        else if (ck == "puncture") useSk = sks.getSkillByID("actives.puncture");
                         else if (ck == "pocket_sand")
                         {
                             useSk = sks.getSkillByID("actives.rf_pocket_sand_skill");
@@ -339,6 +413,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
                 else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "move_cover" || ck == "move_flank"
+                    || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "juggernaut_charge"
+                    || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne"
                     || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce"))
                 {
                     local destTile = null;
@@ -349,9 +425,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     } catch (eDT) {}
                     if (destTile != null && destTile.IsDiscovered)
                     {
-                        if (ck == "move_cover" || ck == "move_flank")
+                        if (ck == "move_cover" || ck == "move_flank" || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen")
                         {
-                            if (!inZoC && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID)
+                            local freeMove = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
+                            if (freeMove && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID)
                             {
                                 this.m.IsPlanBAtomic = true;
                                 this.m.Mode = "planb_cover_pull";
@@ -359,10 +436,39 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 return 5600.0;
                             }
                         }
+                        else if (ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne")
+                        {
+                            local aoeCands = [];
+                            if (ck == "aoe_swing") aoeCands = ["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep"];
+                            else if (ck == "aoe_split") aoeCands = ["actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance"];
+                            else if (ck == "aoe_reap_thresh") aoeCands = ["actives.reap", "actives.thresh", "actives.round_swing"];
+                            else aoeCands = ["actives.fire_handgonne"];
+                            foreach (asid in aoeCands)
+                            {
+                                local ask = sks.getSkillByID(asid);
+                                if (ask == null || ask.isHidden() || !ask.isUsable() || !ask.isAffordable()) continue;
+                                local useAim = destTile;
+                                if (!ask.isUsableOn(useAim, myTile) && (asid == "actives.thresh" || asid == "actives.round_swing") && ask.isUsableOn(myTile, myTile))
+                                    useAim = myTile;
+                                if (ask.isUsableOn(useAim, myTile))
+                                {
+                                    local chkA = F.evaluateAoEStrike(_entity, myTile, useAim, ask, null, 1);
+                                    if (chkA.AlliesHit == 0 && chkA.ActiveEnemies >= 1)
+                                    {
+                                        this.m.IsPlanBAtomic = true;
+                                        this.m.Mode = "planb_skill_target";
+                                        this.m.Skill = ask;
+                                        this.m.TargetTile = useAim;
+                                        return 5800.0;
+                                    }
+                                }
+                            }
+                        }
                         else
                         {
                             local tileSk = null;
                             if (ck == "footwork") tileSk = sks.getSkillByID("actives.footwork");
+                            else if (ck == "juggernaut_charge") tileSk = sks.getSkillByID("actives.rf_swordmaster_charge");
                             else if (ck == "mentor_ce") tileSk = sks.getSkillByID("actives.bgp_corpse_explosion");
                             else if (ck == "mentor_raise")
                             {
@@ -1905,7 +2011,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "shieldwall" || this.m.Mode == "indomitable" || this.m.Mode == "spearwall" || this.m.Mode == "take_aim" || this.m.Mode == "planb_recover")
+        if (this.m.Mode == "shieldwall" || this.m.Mode == "indomitable" || this.m.Mode == "spearwall" || this.m.Mode == "riposte" || this.m.Mode == "take_aim" || this.m.Mode == "planb_recover")
         {
             local sw = this.m.Skill;
             this.m.Mode = null;
@@ -1959,6 +2065,25 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         this.getAgent().declareAction();
                     if (bash.getDelay() != 0)
                         this.getAgent().declareEvaluationDelay(bash.getDelay());
+                }
+            }
+            return true;
+        }
+
+        if (this.m.Mode == "planb_stow_offhand")
+        {
+            local offIt = this.m.WeaponToEquip;
+            this.m.Mode = null;
+            this.m.WeaponToEquip = null;
+            if (offIt != null)
+            {
+                local items = _entity.getItems();
+                if (::BGP.Autopilot.Frontline.emptyBagSlots(items) > 0 && items.isActionAffordable([offIt]))
+                {
+                    items.unequip(offIt);
+                    items.addToBag(offIt);
+                    items.payForAction([offIt]);
+                    this.getAgent().getIntentions().IsChangingWeapons = true;
                 }
             }
             return true;

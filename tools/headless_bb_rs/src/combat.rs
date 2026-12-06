@@ -1093,8 +1093,22 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                 b.corpse_armor_parts[tt as usize] = [0; 4];
             }
         }
-        // Reforged `perk.rf_rebuke`: adjacent melee miss triggers free counterattack (40% w/ shield, 25% without)
+        // Active `effects.riposte`: adjacent melee miss triggers 100% free sword counterattack (-10 hit unless Sword Mastery)
         if !prof.is_ranged
+            && !prof.is_free_counter
+            && (b.actors[actual_tgt].effects & EFF_RIPOSTE) != 0
+            && b.actors[actual_tgt].has_zoc()
+            && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1
+        {
+            let mut p_rip = AttackProfile::primary_of(&b.actors[actual_tgt]);
+            p_rip.ap_cost = 0;
+            p_rip.fat_cost = 0;
+            p_rip.is_free_counter = true;
+            if (b.actors[actual_tgt].perks & PERK_MAST_SWORD) == 0 {
+                p_rip.hit_bonus -= 10;
+            }
+            execute_attack(b, actual_tgt, atk_uid, &p_rip);
+        } else if !prof.is_ranged
             && !prof.is_free_counter
             && (b.actors[actual_tgt].perks2 & PERK2_REBUKE) != 0
             && b.actors[actual_tgt].has_zoc()
@@ -2293,6 +2307,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     for item in &order[..n] {
         b.push_tq(item.1);
     }
+    crate::policy::refresh_public_focus_blackboard(b);
 }
 
 /// Return `(ended, winner_side)`: `0` = Side 0 win, `1` = Side 1 win, `2` = draw, `-1` = ongoing.
@@ -2376,9 +2391,9 @@ pub fn endgame_unit_weight(a: &FlatActor) -> f32 {
     }
 }
 
-/// Gen 80 Strictly Zero-Sum Normalized Symmetric Terminal Evaluation `Q_sym` (1:1 with `crn_search.py::eval_endgame_state`).
+/// Gen 82 Ironman Strictly Zero-Sum Normalized Symmetric Terminal Evaluation `Q_sym` (1:1 with `crn_search.py::eval_endgame_state`).
 /// Guarantees `eval_endgame_score(s) + eval_endgame_score(flip(s)) == 0.0` across ALL squad sizes (`7v9`, `19v19`, PvE & Mirror).
-/// Wins land in `[+200, +305]` (`+330` with surviving Chief), balanced draws near `0`, losses in `[-305, -200]`.
+/// Wins land in `[+145, +305]` (`+330` with surviving Chief), balanced draws near `0`, losses in `[-305, -145]`.
 pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
     let (ended, winner) = is_battle_over(b);
     let mut p_w_init = 0.0f32;
@@ -2431,11 +2446,11 @@ pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
     let vit_p = if p_vit_s > 0.0 { p_vit_r / p_vit_s } else { 0.0 };
     let vit_e = if e_vit_s > 0.0 { e_vit_r / e_vit_s } else { 0.0 };
     let win_pts = if ended && winner == 0 {
-        200.0
+        145.0
     } else if ended && winner == 1 {
-        -200.0
+        -145.0
     } else {
         0.0
     };
-    win_pts + 80.0 * (s_p - s_e) + 25.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e)
+    win_pts + 130.0 * (s_p - s_e) + 30.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e)
 }

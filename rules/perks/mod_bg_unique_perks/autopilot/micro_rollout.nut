@@ -423,11 +423,25 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             s += ",\"isXbow\":true";
                             s += ",\"isLoad\":" + (mh.isLoaded() ? "true" : "false");
                         }
+                        else if (mh.isWeaponType(::Const.Items.WeaponType.Firearm) || uSk.hasSkill("actives.fire_handgonne"))
+                        {
+                            s += ",\"isLoad\":" + (mh.isLoaded() ? "true" : "false");
+                        }
                         if (mh.isWeaponType(::Const.Items.WeaponType.Bow)) s += ",\"isBow\":true";
                         if (mh.isWeaponType(::Const.Items.WeaponType.Throwing)) s += ",\"isThrow\":true";
                     }
                 } catch (eWT) {}
             }
+            try {
+                if (mh != null && (mh.getID().find("fencing_sword") != null || uSk.hasSkill("actives.lunge")))
+                    s += ",\"isFenc\":true";
+                local ohIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+                if (ohIt != null && (ohIt.getID() == "tool.throwing_net" || ohIt.getID() == "tool.reinforced_throwing_net"))
+                    s += ",\"offNet\":true";
+                local qhSp = uSk.getSkillByID("perk.quick_hands");
+                if (qhSp == null) qhSp = uSk.getSkillByID("perk.rf_hybridization");
+                if (qhSp != null && qhSp.m.IsSpent) s += ",\"qhs\":1";
+            } catch (eFNO) {}
             if (::BGP.hasShield(u))
             {
                 s += ",\"hasSh\":true";
@@ -473,7 +487,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.rotation")) s += ",\"canRot\":true";
             if (uSk.hasSkill("actives.footwork")) s += ",\"canFw\":true";
             if (uSk.hasSkill("actives.spearwall")) s += ",\"canSpw\":true";
-            if (uSk.hasSkill("actives.shatter") || uSk.hasSkill("actives.swing") || uSk.hasSkill("actives.split") || uSk.hasSkill("actives.sweep") || uSk.hasSkill("actives.thresh")) s += ",\"canAoe\":true";
+            if (uSk.hasSkill("actives.shatter") || uSk.hasSkill("actives.swing") || uSk.hasSkill("actives.rf_cleaving_swing") || uSk.hasSkill("actives.split") || uSk.hasSkill("actives.sweep") || uSk.hasSkill("actives.thresh")) s += ",\"canAoe\":true";
+            if (uSk.hasSkill("actives.split") || uSk.hasSkill("actives.rf_cleaving_split") || uSk.hasSkill("actives.split_axe") || uSk.hasSkill("actives.ignite_firelance")) s += ",\"canSplit\":true";
+            if (uSk.hasSkill("actives.thresh") || uSk.hasSkill("actives.round_swing")) s += ",\"canThresh\":true";
+            if (uSk.hasSkill("actives.reap")) s += ",\"canReap\":true";
+            if (uSk.hasSkill("actives.rf_swordmaster_charge")) s += ",\"canJug\":true";
             if (uSk.hasSkill("actives.rf_arrow_to_the_knee")) s += ",\"canKnee\":true";
             if (uSk.hasSkill("actives.rf_cover_ally")) s += ",\"canCov\":true";
             local puncture = uSk.getSkillByID("actives.puncture");
@@ -578,7 +596,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             }
             if (this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlLich\":true";
             try {
-                local bNet = false, bWhip = false, bPole = false, bJav = false;
+                local bNet = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
                 foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
                 {
                     if (bi == null) continue;
@@ -587,11 +605,20 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (!bWhip && bid.find("whip") != null) bWhip = true;
                     if (!bPole && (bid.find("billhook") != null || bid.find("pike") != null || bid.find("pole") != null)) bPole = true;
                     if (!bJav && (bid.find("javelin") != null || bid.find("throwing_axe") != null)) bJav = true;
+                    if (!bTAxe && bid.find("throwing_axe") != null) bTAxe = true;
+                    if (!bDag && (bid.find("dagger") != null || bid.find("rondel") != null || bid.find("qatal") != null)) bDag = true;
+                    if (!bHGon && (bid.find("handgonne") != null || bid.find("firelance") != null))
+                    {
+                        try { if (bi.isLoaded()) bHGon = true; } catch (eBHL) {}
+                    }
                 }
                 if (bNet) s += ",\"bagNet\":true";
                 if (bWhip) s += ",\"bagWhip\":true";
                 if (bPole) s += ",\"bagPole\":true";
                 if (bJav) s += ",\"bagJav\":true";
+                if (bTAxe) s += ",\"bagTAxe\":true";
+                if (bDag) s += ",\"bagDag\":true";
+                if (bHGon) s += ",\"bagHGon\":true";
             } catch (eBg) {}
             if (uSk.hasSkill("perk.battle_forged")) s += ",\"hasBF\":true";
             if (uSk.hasSkill("perk.nimble"))
@@ -661,6 +688,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_sweeping_strikes")) s += ",\"hasSwp\":true";
             if (uSk.hasSkill("perk.rf_sanguinary")) s += ",\"hasSng\":true";
             if (uSk.hasSkill("perk.rf_bloodlust")) s += ",\"hasBld\":true";
+            if (uSk.hasSkill("perk.rf_swordmaster_juggernaut")) s += ",\"hasJug\":true";
+            if (uSk.hasSkill("perk.bgp_iron_juggernaut")) s += ",\"hasIJug\":true";
             if (uSk.hasSkill("perk.pale_ud_unlife"))
             {
                 s += ",\"hasUnl\":true";
@@ -683,6 +712,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("effects.rooted") || (cp.IsRooted && !uSk.hasSkill("effects.net") && !uSk.hasSkill("effects.web"))) s += ",\"isRoot\":true";
             if (cp.IsStunned) s += ",\"isStun\":true";
             if (uSk.hasSkill("effects.shieldwall")) s += ",\"isSW\":true";
+            if (uSk.hasSkill("effects.riposte")) s += ",\"isRip\":true";
             if (uSk.hasSkill("effects.bgp_graft_bone"))
             {
                 s += ",\"gBone\":true";
@@ -827,15 +857,30 @@ F.shouldQueryPlanB <- function( _actor, _agent )
     if (_actor.getCurrentProperties().IsStunned || (_actor.getActionPoints() < 2 && !canSWWait)) return null;
 
     local info = this.assessBattle(_actor, _agent);
+    local curRound = ::Time.getRound();
     local visActive = 0;
+    local minFoeDist = 99;
+    local anyWoundedFoe = false;
+    local myT0 = _actor.getTile();
     foreach (foe in info.Enemies)
     {
-        if (foe.getMoraleState() != ::Const.MoraleState.Fleeing) ++visActive;
+        if (foe.getMoraleState() != ::Const.MoraleState.Fleeing)
+        {
+            ++visActive;
+            if (foe.getHitpointsPct() <= 0.60) anyWoundedFoe = true;
+            if (myT0 != null && foe.getTile() != null)
+            {
+                local df0 = myT0.getDistanceTo(foe.getTile());
+                if (df0 < minFoeDist) minFoeDist = df0;
+            }
+        }
     }
-    if (visActive < 2) return null;
+    if (visActive < 1 || (visActive < 2 && curRound <= 4)) return null;
 
     local st = this.battleState();
-    local curRound = ::Time.getRound();
+    // Never issue a 2nd search while an unconsumed 1st atomic command for this actor is still waiting to execute!
+    if (st.PlanBAtomicCmd != null && st.PlanBAtomicCmd.Round == curRound && st.PlanBAtomicCmd.ActorID == _actor.getID())
+        return null;
     if (this.PlanB.DoneRound != curRound)
     {
         this.PlanB.DoneRound = curRound;
@@ -854,11 +899,41 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             return "macro";
     }
 
-    // Tier 2 (Gen 78 Phase 2): Full-round Multi-Unit Atomic PUCT query aligned 1:1 with `plan_b_policy.py`!
+    // Tier 2 (Gen 82): Full-round Multi-Unit Atomic PUCT query + loop-proof 2nd-action re-search!
     local isMentor = this.isCasterRole(_actor);
-    local apTag = isMentor ? (_actor.getActionPoints() >= 7 ? 2 : 1) : 0;
-    local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0) + ":" + apTag;
-    if (!(segKey in st.PlanBAtomicDone))
+    local curAP0 = _actor.getActionPoints();
+    local curTileID0 = myT0 != null ? myT0.ID : -1;
+    local equipSig0 = "";
+    try {
+        local mIt = _actor.getMainhandItem();
+        local oIt = _actor.getOffhandItem();
+        local qSk = _actor.getSkills().getSkillByID("perk.quick_hands");
+        if (qSk == null) qSk = _actor.getSkills().getSkillByID("perk.rf_hybridization");
+        local qBit = (qSk != null && qSk.m.IsSpent) ? 1 : 0;
+        equipSig0 = (mIt != null ? mIt.getID() : "") + "|" + (oIt != null ? oIt.getID() : "") + "|" + qBit;
+    } catch (eES) {}
+    local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
+    local allowSegSearch = true;
+    if (segKey in st.PlanBAtomicDone)
+    {
+        local prevSeg = st.PlanBAtomicDone[segKey];
+        if (typeof prevSeg != "table")
+        {
+            allowSegSearch = false;
+        }
+        else if (curAP0 > prevSeg.AP && !prevSeg.BskUsed)
+        {
+            allowSegSearch = (curAP0 >= 4);
+        }
+        else
+        {
+            local apSpent0 = prevSeg.AP - curAP0;
+            local progressed0 = (curAP0 < prevSeg.AP) || (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig);
+            if (prevSeg.Count >= 2 || curAP0 < 4 || apSpent0 < 0 || apSpent0 > 4 || !progressed0)
+                allowSegSearch = false;
+        }
+    }
+    if (allowSegSearch)
     {
         local myT = _actor.getTile();
         local myZoc = myT != null ? myT.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
@@ -879,10 +954,11 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         local highLev = false;
         if (isMentor)
         {
-            // Pale Mentor spell-fork decision (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon)
+            // Pale Mentor spell-fork decision (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon vs Kite)
             if (_actor.getActionPoints() >= 4)
                 highLev = true;
         }
+        else if (sks.hasSkill("racial.pale_ghost") && _actor.getActionPoints() >= 4) highLev = true;
         else if (!_actor.isWaitActionSpent() && sks.hasSkill("perk.rf_second_wind")
             && _actor.getActionPoints() < ::Math.min(4, _actor.getActionPointsMax())) highLev = true;
         else if (myZoc >= 2 || (myZoc >= 1 && hpPct < 0.55)) highLev = true;
@@ -1041,6 +1117,30 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         highLev = true;
                     }
                 }
+                if (!highLev && apNow >= 3 && minFoeDist <= 4)
+                {
+                    if (sks.hasSkill("actives.swing") || sks.hasSkill("actives.rf_cleaving_swing") || sks.hasSkill("actives.shatter")
+                        || sks.hasSkill("actives.sweep") || sks.hasSkill("actives.split") || sks.hasSkill("actives.rf_cleaving_split")
+                        || sks.hasSkill("actives.split_axe") || sks.hasSkill("actives.thresh") || sks.hasSkill("actives.round_swing")
+                        || sks.hasSkill("actives.reap") || sks.hasSkill("actives.fire_handgonne") || sks.hasSkill("actives.puncture")
+                        || sks.hasSkill("actives.riposte") || sks.hasSkill("actives.rf_swordmaster_charge"))
+                    {
+                        highLev = true;
+                    }
+                    else if (sks.hasSkill("perk.quick_hands") || sks.hasSkill("perk.rf_hybridization"))
+                    {
+                        try {
+                            local qhS = sks.getSkillByID("perk.quick_hands");
+                            if (qhS == null) qhS = sks.getSkillByID("perk.rf_hybridization");
+                            if (qhS != null && !qhS.m.IsSpent) highLev = true;
+                        } catch (eQHT) {}
+                    }
+                }
+                if (!highLev && myZoc == 0 && apNow >= 4 && minFoeDist >= 2 && minFoeDist <= 6)
+                {
+                    if (apNow >= 6 || curRound >= 5 || hpPct < 0.65 || anyWoundedFoe)
+                        highLev = true;
+                }
             }
         }
         if (highLev)
@@ -1065,10 +1165,42 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
         }
         else
         {
-            local isMentor = this.isCasterRole(_actor);
-            local apTag = isMentor ? (_actor.getActionPoints() >= 7 ? 2 : 1) : 0;
-            local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0) + ":" + apTag;
-            st.PlanBAtomicDone[segKey] <- true;
+            local curAP1 = _actor.getActionPoints();
+            local myT1 = _actor.getTile();
+            local curTileID1 = myT1 != null ? myT1.ID : -1;
+            local equipSig1 = "";
+            try {
+                local mIt1 = _actor.getMainhandItem();
+                local oIt1 = _actor.getOffhandItem();
+                local qSk1 = _actor.getSkills().getSkillByID("perk.quick_hands");
+                if (qSk1 == null) qSk1 = _actor.getSkills().getSkillByID("perk.rf_hybridization");
+                local qBit1 = (qSk1 != null && qSk1.m.IsSpent) ? 1 : 0;
+                equipSig1 = (mIt1 != null ? mIt1.getID() : "") + "|" + (oIt1 != null ? oIt1.getID() : "") + "|" + qBit1;
+            } catch (eES1) {}
+            local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
+            local nextCnt = 1;
+            local bskUsed = false;
+            if ((segKey in st.PlanBAtomicDone) && typeof st.PlanBAtomicDone[segKey] == "table")
+            {
+                local pv = st.PlanBAtomicDone[segKey];
+                if (curAP1 > pv.AP && !pv.BskUsed)
+                {
+                    nextCnt = 1;
+                    bskUsed = true;
+                }
+                else
+                {
+                    nextCnt = pv.Count + 1;
+                    bskUsed = pv.BskUsed;
+                }
+            }
+            st.PlanBAtomicDone[segKey] <- {
+                Count = nextCnt,
+                AP = curAP1,
+                TileID = curTileID1,
+                EquipSig = equipSig1,
+                BskUsed = bskUsed
+            };
         }
         this.PlanB.InFlightKey = _stepKey;
         this.PlanB.InFlightReqID = reqID;
@@ -1702,7 +1834,13 @@ if (::Hooks.hasMod("mod_reforged"))
                 local myT = actor.getTile();
                 if (myT != null)
                 {
-                    local stepKey = ::Time.getRound() + ":" + actor.getID() + ":" + actor.getActionPoints() + ":" + myT.ID + ":" + (actor.isWaitActionSpent() ? 1 : 0);
+                    local qBitS = 0;
+                    try {
+                        local qSkS = actor.getSkills().getSkillByID("perk.quick_hands");
+                        if (qSkS == null) qSkS = actor.getSkills().getSkillByID("perk.rf_hybridization");
+                        if (qSkS != null && qSkS.m.IsSpent) qBitS = 1;
+                    } catch (eQS) {}
+                    local stepKey = ::Time.getRound() + ":" + actor.getID() + ":" + actor.getActionPoints() + ":" + myT.ID + ":" + (actor.isWaitActionSpent() ? 1 : 0) + ":" + qBitS;
                     local inFlightMatches = (F.PlanB.InFlightKey == ("macro:" + stepKey) || F.PlanB.InFlightKey == ("atomic:" + stepKey));
                     if (inFlightMatches)
                     {

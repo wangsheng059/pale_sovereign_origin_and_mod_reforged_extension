@@ -47,6 +47,10 @@ from tools.headless_bb.ml.ranker_net import Gen76RankerInference, Gen79Afterstat
 
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+ONNX_AFTERSTATE_G82 = DATA_DIR / "gen82_afterstate_9m.onnx"
+HEAD_AFTERSTATE_G82 = DATA_DIR / "gen82_afterstate_head.bin"
+ONNX_AFTERSTATE_G82_EI1 = DATA_DIR / "gen82_ei1_9m.onnx"
+HEAD_AFTERSTATE_G82_EI1 = DATA_DIR / "gen82_ei1_head.bin"
 ONNX_AFTERSTATE_G81 = DATA_DIR / "gen81_afterstate_4m.onnx"
 HEAD_AFTERSTATE_G81 = DATA_DIR / "gen81_afterstate_head.bin"
 ONNX_AFTERSTATE_G80 = DATA_DIR / "gen80_afterstate_4m.onnx"
@@ -70,6 +74,7 @@ def get_shared_ranker(
     import os
     use_g79 = force_gen79 or (os.environ.get("BB_FORCE_GEN79", "0") == "1")
     use_g80 = force_gen80 or (os.environ.get("BB_FORCE_GEN80", "0") == "1")
+    use_g81 = os.environ.get("BB_FORCE_GEN81", "0") == "1"
     if force_gen78:
         if CKPT_PATH_G78.exists() or ONNX_POLICY_G78.exists():
             return Gen76RankerInference(
@@ -80,7 +85,19 @@ def get_shared_ranker(
             )
         return None
     if _SHARED_RANKER is None:
-        if (not use_g79) and (not use_g80) and ONNX_AFTERSTATE_G81.exists() and HEAD_AFTERSTATE_G81.exists():
+        if (not use_g79) and (not use_g80) and (not use_g81) and ONNX_AFTERSTATE_G82.exists() and HEAD_AFTERSTATE_G82.exists():
+            _SHARED_RANKER = Gen79AfterstateInference(
+                onnx_path=ONNX_AFTERSTATE_G82,
+                head_path=HEAD_AFTERSTATE_G82,
+                prefer_trt=True,
+            )
+        elif (not use_g79) and (not use_g80) and (not use_g81) and ONNX_AFTERSTATE_G82_EI1.exists() and HEAD_AFTERSTATE_G82_EI1.exists():
+            _SHARED_RANKER = Gen79AfterstateInference(
+                onnx_path=ONNX_AFTERSTATE_G82_EI1,
+                head_path=HEAD_AFTERSTATE_G82_EI1,
+                prefer_trt=True,
+            )
+        elif (not use_g79) and (not use_g80) and ONNX_AFTERSTATE_G81.exists() and HEAD_AFTERSTATE_G81.exists():
             _SHARED_RANKER = Gen79AfterstateInference(
                 onnx_path=ONNX_AFTERSTATE_G81,
                 head_path=HEAD_AFTERSTATE_G81,
@@ -275,10 +292,16 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
                 if a.main.is_xbow:
                     entry["isXbow"] = True
                     entry["isLoad"] = bool(a.main.is_loaded)
+                elif "actives.fire_handgonne" in a.skills:
+                    entry["isLoad"] = bool(a.main.is_loaded)
                 if a.main.is_bow: entry["isBow"] = True
                 if a.main.is_throw: entry["isThrow"] = True
                 cur_ammo = int(a.main.ammo) if a.main.ammo > 0 else (int(a.ammo.ammo) if a.ammo is not None else 0)
                 entry["ammo"] = max(0, cur_ammo)
+        if a.main is not None and ("fencing_sword" in a.main.id.lower() or "actives.lunge" in a.skills):
+            entry["isFenc"] = True
+        if a.off is not None and "throwing_net" in a.off.id.lower():
+            entry["offNet"] = True
         if a.has_shield:
             entry["hasSh"] = True
             if a.off is not None:
@@ -329,8 +352,16 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "actives.rotation" in sk: entry["canRot"] = True
         if "actives.footwork" in sk: entry["canFw"] = True
         if "actives.spearwall" in sk: entry["canSpw"] = True
-        if any(k in sk for k in ("actives.shatter", "actives.swing", "actives.split", "actives.sweep", "actives.thresh")):
+        if any(k in sk for k in ("actives.shatter", "actives.swing", "actives.rf_cleaving_swing", "actives.split", "actives.sweep", "actives.thresh")):
             entry["canAoe"] = True
+        if any(k in sk for k in ("actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance")):
+            entry["canSplit"] = True
+        if any(k in sk for k in ("actives.thresh", "actives.round_swing")):
+            entry["canThresh"] = True
+        if "actives.reap" in sk:
+            entry["canReap"] = True
+        if "actives.rf_swordmaster_charge" in sk or ("perk.rf_swordmaster_juggernaut" in a.perks and is_2h and a.main is not None and "Sword" in getattr(a.main, "wep_types", ()) and "fencing_sword" not in a.main.id.lower()):
+            entry["canJug"] = True
         if "actives.rf_arrow_to_the_knee" in sk: entry["canKnee"] = True
         if "actives.rf_cover_ally" in sk: entry["canCov"] = True
         if (puncture := sk.get("actives.puncture")) is not None:
@@ -414,6 +445,9 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             if "whip" in bid: entry["bagWhip"] = True
             if "billhook" in bid or "pike" in bid or "pole" in bid: entry["bagPole"] = True
             if "javelin" in bid or "throwing_axe" in bid: entry["bagJav"] = True
+            if "throwing_axe" in bid: entry["bagTAxe"] = True
+            if "dagger" in bid or "rondel" in bid or "qatal" in bid: entry["bagDag"] = True
+            if ("handgonne" in bid or "firelance" in bid) and bool(getattr(bi, "is_loaded", True)): entry["bagHGon"] = True
         pks = a.perks
         if "perk.battle_forged" in pks: entry["hasBF"] = True
         if "perk.nimble" in pks:
@@ -461,6 +495,8 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "perk.rf_sweeping_strikes" in pks: entry["hasSwp"] = True
         if "perk.rf_sanguinary" in pks: entry["hasSng"] = True
         if "perk.rf_bloodlust" in pks: entry["hasBld"] = True
+        if "perk.rf_swordmaster_juggernaut" in pks: entry["hasJug"] = True
+        if "perk.bgp_iron_juggernaut" in pks: entry["hasIJug"] = True
         if "perk.pale_ud_unlife" in pks:
             entry["hasUnl"] = True
             if bool(getattr(a, "unlife_spent", False)):
@@ -479,6 +515,7 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
         if "effects.rooted" in a.effects: entry["isRoot"] = True
         if a.is_stunned: entry["isStun"] = True
         if "effects.shieldwall" in a.effects: entry["isSW"] = True
+        if "effects.riposte" in a.effects: entry["isRip"] = True
         if getattr(a, "graft_bone_pool", 0) > 0 or "effects.bgp_graft_bone" in a.effects:
             gb_p = max(0, int(getattr(a, "graft_bone_pool", 0)))
             entry["gBone"] = True
@@ -673,6 +710,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.max_tree_depth_seen: int = 0
         self.min_nodes_expanded: int = 0
         self.min_counter_activations: int = 0
+        self._seg_search_state: Dict[tuple, Tuple[int, int, int, int]] = {}
+        self.second_action_searches: int = 0
 
     def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
         """Dynamically scale thinking time by active tactical density; guarantees worst-case <= 400ms hard cap!"""
@@ -810,23 +849,31 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.step_latencies_ms.append(dt_ms)
 
     def _is_atomic_puct_trigger(self, b: HeadlessBattle, actor: ActorState) -> Tuple[bool, bool]:
-        """Gen 79 Phase 1 high-leverage trigger for K=12 Multi-Unit 4090-Prior PUCT Tree Search."""
+        """Gen 82 high-leverage trigger for K=24 Multi-Unit PUCT Tree Search + loop-proof 2nd-action re-search."""
         if not self.enable_micro_search or b.round > self.search_max_round:
             return False, False
         if actor.is_summon or actor.is_pet or (actor.ap < 2 and not actor.can_second_wind_wait()):
             return False, False
-        seg_key = (b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn))
-        if seg_key in self._searched_segments:
-            return False, False
+        seg_key = (id(b), b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn))
+        prev_seg = self._seg_search_state.get(seg_key)
+        if prev_seg is not None:
+            cnt, prev_ap, prev_tile, prev_qhs = prev_seg
+            ap_spent = prev_ap - int(actor.ap)
+            progressed = (int(actor.ap) < prev_ap) or (int(actor.tile) != prev_tile) or (int(actor.quick_hands_spent) > prev_qhs)
+            if cnt >= 2 or int(actor.ap) < 4 or not (0 <= ap_spent <= 4) or not progressed:
+                return False, False
         vis_enemies = [
             e for e in b.actors
             if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING
         ]
-        if len(vis_enemies) < 2:
+        if len(vis_enemies) < 1 or (len(vis_enemies) < 2 and b.round <= 4):
             return False, False
-        # Pale Mentor spell forks (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon)
+        # Pale Mentor spell forks (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon vs Kite)
         if is_pale_mentor_actor(actor):
             return (actor.ap >= 4), True
+        # Pale Ghost active skill forks (Nether Step / Banshee Wail / Horrific Wail / Ghost Touch)
+        if actor.pale.ghost and actor.ap >= 4:
+            return True, False
         if actor.can_second_wind_wait():
             return True, False
         my_zoc = b.zoc_count_at(actor.tile, actor.side)
@@ -902,10 +949,24 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                     return True, False
                 if "actives.rf_take_aim" in sk and "effects.rf_take_aim" not in actor.effects and actor.ap >= 5:
                     return True, False
-            # 4. Opening / Clash-Zone positioning & counter-charge Wait fork (R1-R4, near contact 2..6 tiles)
-            if b.round <= 4 and my_zoc == 0 and actor.ap >= 6 and (not is_pale_company(b, actor.side)):
-                min_ed = min(b.tile_dist(actor.tile, e.tile) for e in vis_enemies)
-                if 2 <= min_ed <= 6:
+            # 4. Gen 82 Expanded Tactical Forks (AoEs, Handgonne Cone, Puncture, Riposte, Juggernaut Charge, 0-AP Quick Hands)
+            min_ed = min(b.tile_dist(actor.tile, e.tile) for e in vis_enemies)
+            if actor.ap >= 3 and min_ed <= 4:
+                if any(
+                    k in sk
+                    for k in (
+                        "actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep",
+                        "actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.thresh",
+                        "actives.round_swing", "actives.reap", "actives.fire_handgonne", "actives.puncture",
+                        "actives.riposte", "actives.rf_swordmaster_charge",
+                    )
+                ):
+                    return True, False
+                if ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks) and not actor.quick_hands_spent and (actor.bag or actor.off is not None):
+                    return True, False
+            # 5. Full-round Clash-Zone / Mid-Endgame Positioning, Low-HP Kiting & Focus-Fire Cleanup forks (R1..R34!)
+            if my_zoc == 0 and actor.ap >= 4 and (not is_pale_company(b, actor.side)):
+                if 2 <= min_ed <= 6 and (actor.ap >= 6 or b.round >= 5 or actor.hp_pct < 0.65 or any(e.hp_pct <= 0.60 for e in vis_enemies)):
                     return True, False
         return False, False
 
@@ -929,7 +990,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 dest_tile = t_idx
 
         # Standard candidates handled via `crn_search.execute_candidate`
-        if kind == 1 and not actor.wait_spent and ("perk.rf_decisive" not in actor.perks or actor.can_second_wind_wait()):
+        if kind == 1 and not actor.wait_spent and ("perk.rf_decisive" not in actor.perks or b.round == 1 or actor.can_second_wind_wait()):
             return execute_candidate(b, actor, ActionCandidate(kind="wait", dest_tile=actor.tile), active_exec)
         if kind == 2 and b.can_use_recover(actor):
             return execute_candidate(b, actor, ActionCandidate(kind="recover", dest_tile=actor.tile, skill_id="actives.recover"), active_exec)
@@ -1122,6 +1183,119 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         if kind == 37 and tgt_actor is not None and "actives.hook" in actor.skills:
             return execute_candidate(b, actor, ActionCandidate(kind="push_ctrl", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id="actives.hook"), active_exec)
 
+        # Gen 82 Expanded Atomic Actions (`38..48`)
+        if kind in (38, 39, 40, 41):
+            aim_t = dest_tile if dest_tile >= 0 else (tgt_actor.tile if tgt_actor is not None else -1)
+            sk_cands = (
+                ("actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep")
+                if kind == 38
+                else (
+                    ("actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance")
+                    if kind == 39
+                    else (
+                        ("actives.reap", "actives.thresh", "actives.round_swing")
+                        if kind == 40
+                        else ("actives.fire_handgonne",)
+                    )
+                )
+            )
+            aoe_sk = next((actor.skills[s] for s in sk_cands if s in actor.skills), None)
+            if aoe_sk is not None and aim_t >= 0 and active_exec._can_afford(b, actor, aoe_sk)[0]:
+                if kind != 41 or (actor.main is not None and actor.main.is_loaded and b.zoc_count_at(actor.tile, actor.side) == 0):
+                    aoe_tiles = b.get_aoe_tiles(actor.tile, aim_t, aoe_sk.id)
+                    hit_allies = sum(1 for at in aoe_tiles if b.occ_actor[at] >= 0 and b.occ_actor[at] != actor.uid and b.actors[b.occ_actor[at]].alive and b.actors[b.occ_actor[at]].side == actor.side)
+                    hit_foes = [b.actors[b.occ_actor[at]] for at in aoe_tiles if b.occ_actor[at] >= 0 and b.actors[b.occ_actor[at]].alive and b.actors[b.occ_actor[at]].side != actor.side]
+                    if hit_allies == 0 and len(hit_foes) >= 1:
+                        active_exec._consume_skill_cost_and_ammo(b, actor, aoe_sk)
+                        actor.used_skill_this_turn = True
+                        for foe_hit in hit_foes:
+                            if actor.alive and foe_hit.alive:
+                                b.execute_attack_hit(actor, foe_hit, aoe_sk, allow_diversion=False)
+                        return True
+        if kind == 42 and tgt_actor is not None and "actives.puncture" in actor.skills:
+            sk = actor.skills["actives.puncture"]
+            if active_exec._can_afford(b, actor, sk)[0] and b.tile_dist(actor.tile, tgt_actor.tile) == 1 and abs(int(b.levels[actor.tile]) - int(b.levels[tgt_actor.tile])) <= 1:
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                b.execute_attack_hit(actor, tgt_actor, sk, allow_diversion=False)
+                return True
+        if kind == 43 and "actives.riposte" in actor.skills and "effects.riposte" not in actor.effects:
+            sk = actor.skills["actives.riposte"]
+            if active_exec._can_afford(b, actor, sk)[0]:
+                active_exec._consume_skill_cost_and_ammo(b, actor, sk)
+                actor.used_skill_this_turn = True
+                actor.effects.add("effects.riposte")
+                return True
+        if kind == 44 and dest_tile >= 0 and b.occ_actor[dest_tile] < 0 and not actor.is_rooted and b.zoc_count_at(actor.tile, actor.side) == 0:
+            has_jug = "actives.rf_swordmaster_charge" in actor.skills or ("perk.rf_swordmaster_juggernaut" in actor.perks and actor.main is not None and actor.main.is_2h and "Sword" in getattr(actor.main, "wep_types", ()))
+            d_jc = b.tile_dist(actor.tile, dest_tile)
+            if has_jug and 1 <= d_jc <= 2 and actor.ap >= 5 and (not actor.uses_fatigue() or actor.fat + 25 <= actor.fat_max) and abs(int(b.levels[actor.tile]) - int(b.levels[dest_tile])) <= 1:
+                adj_foes = [
+                    b.actors[int(b.occ_actor[nb])]
+                    for nb in b.neighbors[dest_tile]
+                    if nb >= 0 and b.occ_actor[nb] >= 0 and b.actors[int(b.occ_actor[nb])].alive and b.actors[int(b.occ_actor[nb])].side != actor.side and abs(int(b.levels[nb]) - int(b.levels[dest_tile])) <= 1
+                ]
+                if adj_foes:
+                    actor.ap -= 5
+                    if actor.uses_fatigue():
+                        actor.fat = min(actor.fat_max, actor.fat + 25)
+                    actor.used_skill_this_turn = True
+                    actor.effects.discard("effects.shieldwall")
+                    actor.effects.discard("effects.spearwall")
+                    actor.effects.discard("effects.riposte")
+                    actor.effects.add("effects.indomitable")
+                    b.occ_actor[actor.tile] = -1
+                    actor.tile = dest_tile
+                    b.occ_actor[dest_tile] = actor.uid
+                    actor.tiles_moved_this_turn += d_jc
+                    b.mark_pos_dirty()
+                    b.refresh_auras()
+                    for ef in adj_foes:
+                        ef.effects.add("effects.staggered")
+                        ef.stagger_turns = max(int(getattr(ef, "stagger_turns", 0)), 2)
+                    strike_tgt = tgt_actor if (tgt_actor is not None and tgt_actor in adj_foes) else adj_foes[0]
+                    pri_sk = next((s for s in actor.skills.values() if s.is_atk and not s.is_aoe and not s.is_ranged and s.is_wep), None)
+                    if pri_sk is not None and actor.alive and strike_tgt.alive:
+                        old_dm = pri_sk.dmg_mult
+                        pri_sk.dmg_mult = old_dm * 1.5
+                        try:
+                            b.execute_attack_hit(actor, strike_tgt, pri_sk, allow_diversion=False, is_free_aoo=True)
+                        finally:
+                            pri_sk.dmg_mult = old_dm
+                    return True
+        if kind == 45 and dest_x <= -2 and ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks) and not actor.quick_hands_spent and not actor.has_shield:
+            sub_m = int(dest_x)
+            if sub_m == -2 and actor.off is not None and "throwing_net" in actor.off.id.lower():
+                max_bag = 4 if "perk.bags_and_belts" in actor.perks else 2
+                if len(actor.bag) < max_bag:
+                    with b._unmasked_ground_truth():
+                        actor.bag.append(actor.off)
+                        actor.off = None
+                        actor.quick_hands_spent = True
+                        b._rebuild_weapon_skills(actor)
+                        b.mark_pos_dirty()
+                    return True
+            else:
+                match_idx = -1
+                for idx, bi in enumerate(actor.bag):
+                    bid = bi.id.lower()
+                    if sub_m == -3 and ("billhook" in bid or "pike" in bid or "pole" in bid) and not (actor.main is not None and actor.main.is_melee and actor.main.is_2h):
+                        match_idx = idx
+                        break
+                    if sub_m == -4 and ("dagger" in bid or "rondel" in bid or "qatal" in bid):
+                        match_idx = idx
+                        break
+                    if sub_m == -5 and bi.is_throw and bi.ammo > 0:
+                        match_idx = idx
+                        break
+                    if sub_m == -6 and ("handgonne" in bid or "firelance" in bid) and bool(getattr(bi, "is_loaded", True)):
+                        match_idx = idx
+                        break
+                if match_idx >= 0 and b.swap_bag_weapon(actor, match_idx):
+                    return True
+        if kind in (46, 47, 48) and dest_tile >= 0 and b.occ_actor[dest_tile] < 0 and not actor.is_rooted:
+            return execute_candidate(b, actor, ActionCandidate(kind="move_alt", dest_tile=dest_tile), active_exec)
+
         return active_exec._step_turn_public(b, actor)
 
     def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
@@ -1148,8 +1322,13 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         if not do_atomic:
             return active_exec._step_turn_public(b, actor)
 
-        seg_key = (b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn))
-        self._searched_segments.add(seg_key)
+        seg_key = (id(b), b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn))
+        prev_seg = self._seg_search_state.get(seg_key)
+        new_seg_cnt = 1 if prev_seg is None else (prev_seg[0] + 1)
+        if new_seg_cnt >= 2:
+            self.second_action_searches += 1
+        self._seg_search_state[seg_key] = (new_seg_cnt, int(actor.ap), int(actor.tile), int(actor.quick_hands_spent))
+        self._searched_segments.add((b.round, actor.uid, int(actor.wait_spent), int(actor.berserk_spent_this_turn)))
         t0 = time.perf_counter()
         self.search_nodes += 1
         self.atomic_search_nodes += 1
@@ -1255,7 +1434,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             base_m = self.pale_accept_margin if is_pale_co else self.atomic_accept_margin
             if is_pale_mentor_actor(actor):
                 k_mult = self.mentor_k_mult
-            elif cand_k in (15, 16):
+            elif cand_k in (15, 16, 46, 47, 48):
                 k_mult = 2.5
             elif (not is_pale_co) and cand_k == 1:
                 k_mult = 1.5 if b.round <= 2 else 2.75
@@ -1282,7 +1461,10 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                     actors_json = json.loads(live_json)["actors"]
                     if 0 <= t_local < len(actors_json):
                         chosen_tgt_ext = int(actors_json[t_local]["id"])
-                    if best_idx == int(rs_res["best_idx"]):
+                    if chosen_kind == 45 and d_tile < -1:
+                        chosen_dx = d_tile
+                        chosen_dy = -1
+                    elif best_idx == int(rs_res["best_idx"]):
                         chosen_dx = int(rs_res.get("best_dest_x", -1))
                         chosen_dy = int(rs_res.get("best_dest_y", -1))
                     elif d_tile >= 0 and b.height > 0:

@@ -1014,7 +1014,7 @@ def endgame_unit_weight(a: ActorState) -> float:
 
 
 def eval_endgame_state(b: HeadlessBattle) -> float:
-    """Gen 80 strictly zero-sum normalized symmetric terminal outcome Q_sym (1:1 with Rust `combat.rs::eval_endgame_score`)."""
+    """Gen 82 Ironman strictly zero-sum normalized symmetric terminal outcome Q_sym (1:1 with Rust `combat.rs::eval_endgame_score`)."""
     ended, winner = b.is_battle_over()
     init_slice = b.actors[: b.init_actor_count]
     p_w_init = 0.0
@@ -1055,8 +1055,8 @@ def eval_endgame_state(b: HeadlessBattle) -> float:
     s_e = e_w_alive / max(1.0, e_w_init)
     vit_p = (p_vit_r / p_vit_s) if p_vit_s > 0.0 else 0.0
     vit_e = (e_vit_r / e_vit_s) if e_vit_s > 0.0 else 0.0
-    win_pts = 200.0 if (ended and winner == 0) else (-200.0 if (ended and winner == 1) else 0.0)
-    return win_pts + 80.0 * (s_p - s_e) + 25.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e)
+    win_pts = 145.0 if (ended and winner == 0) else (-145.0 if (ended and winner == 1) else 0.0)
+    return win_pts + 130.0 * (s_p - s_e) + 30.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e)
 
 
 def _sync_crn_actor_seed(b: HeadlessBattle, sync_seed: int, actor: ActorState):

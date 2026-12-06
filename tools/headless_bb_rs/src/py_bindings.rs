@@ -1229,10 +1229,10 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
         max_asym_err = max_asym_err.max((sc1 + sc2).abs());
     }
     let q_sym_ok = max_asym_err < 1e-4
-        && win19_sc >= 200.0 && win19_sc <= 305.0
-        && loss19_sc <= -200.0 && loss19_sc >= -305.0
+        && win19_sc >= 145.0 && win19_sc <= 305.0
+        && loss19_sc <= -145.0 && loss19_sc >= -305.0
         && draw19_sc.abs() < 1e-4
-        && win7_sc >= 200.0 && win7_sc <= 330.0;
+        && win7_sc >= 145.0 && win7_sc <= 330.0;
 
     // --- 2. Authentic Unhold `SK_FLING_BACK` physics test (behind UNHOLD, plus side-rear fallback!) ---
     // Find a flat interior triple `(r_t <- u_t -> t_t)` where `r_t = neighbors[u_t][(d+3)%6]` is directly behind Unhold
@@ -2515,11 +2515,509 @@ fn audit_los_cache_exact(snap_json: &str) -> PyResult<String> {
     .to_string())
 }
 
+/// Gen 82 Phase 0.3 comprehensive native Rust audit:
+/// Verifies `K=24` expanded candidate action pool (`38..52` + widened `1`), Ironman `Q_sym` & `VALUE_SCALE_G82=175`,
+/// `Squad Focus Blackboard`, and 6 public turn-synergy entity features (`col 40..45`) FoW & antisymmetry invariants.
+#[pyfunction]
+fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
+    let base = parse_snapshot_json(snap_json, 8203).map_err(PyValueError::new_err)?;
+
+    let k24_and_fent46_ok = MAX_NN_CANDS == 24
+        && F_ENT == 46
+        && F_ENT_LEGACY == 40
+        && (VALUE_SCALE_G82 - 175.0).abs() < 1e-4;
+    let s_ref = 123.5f32;
+    let v_ref = (s_ref / VALUE_SCALE_G82).tanh();
+    let value_scale_inverse_ok = (value_to_bb_score(v_ref) - s_ref).abs() < 5e-2;
+
+    // Locate an interior flat hex `c_t` with all 6 neighbors valid and at least one linear `dist-2` tile `lin2_t`
+    let mut c_t: i16 = -1;
+    let mut nbs = [-1i16; 6];
+    let mut lin2_t: i16 = -1;
+    let mut dir0: usize = 0;
+    'find_hub: for cand in 0..base.map.n_tiles {
+        if base.map.static_blocked[cand] != 0 {
+            continue;
+        }
+        let mut ok6 = true;
+        let mut cur_nbs = [-1i16; 6];
+        for d in 0..6 {
+            let nb = base.map.neighbors[cand][d];
+            if nb < 0 || base.map.static_blocked[nb as usize] != 0 || base.map.levels[nb as usize] != base.map.levels[cand] {
+                ok6 = false;
+                break;
+            }
+            cur_nbs[d] = nb;
+        }
+        if !ok6 {
+            continue;
+        }
+        for d in 0..6 {
+            let nb = cur_nbs[d];
+            let l2 = base.map.neighbors[nb as usize][d];
+            if l2 >= 0
+                && base.map.static_blocked[l2 as usize] == 0
+                && base.map.levels[l2 as usize] == base.map.levels[cand]
+                && base.map.tile_dist(cand as i16, l2) == 2
+            {
+                c_t = cand as i16;
+                nbs = cur_nbs;
+                lin2_t = l2;
+                dir0 = d;
+                break 'find_hub;
+            }
+        }
+    }
+
+    // 1. Ironman `Q_sym`: 12v12 clean win (12 alive) vs 11 alive win -> 1 lost brother costs ~13.3 pts (`160 / 12`)
+    let make_12v12 = |p_alive: usize, e_alive: usize| -> FlatBattleState {
+        let mut st = base.fast_clone(8204);
+        for i in 0..MAX_TILES {
+            st.occ_actor[i] = -1;
+        }
+        st.n_actors = 24;
+        st.init_actor_count = 24;
+        for i in 0..24 {
+            let mut a = FlatActor::default();
+            a.uid = i as u16;
+            let side = if i < 12 { 0u8 } else { 1u8 };
+            let slot = i % 12;
+            a.side = side;
+            a.orig_side = side;
+            a.tile = (i as i16).min((st.map.n_tiles - 1) as i16);
+            a.hp_max = 100;
+            a.body_arm_max = 200;
+            a.head_arm_max = 200;
+            let alive = if side == 0 { slot < p_alive } else { slot < e_alive };
+            let is_sh_slot = slot % 2 != 0;
+            let role_fl = if !is_sh_slot { FL_IS_2H } else { FL_HAS_SHIELD };
+            a.flags = role_fl | if alive { FL_ALIVE } else { 0 };
+            if is_sh_slot {
+                a.sh_cond = 32;
+                a.sh_mdef = 15;
+                a.r1_sh_mdef = 15;
+            }
+            if alive {
+                a.hp = 100;
+                a.body_arm = 200;
+                a.head_arm = 200;
+            }
+            st.actors[i] = a;
+        }
+        st
+    };
+    let s12_clean = make_12v12(12, 0);
+    let s12_drop_sh = make_12v12(11, 0); // drops slot 11 (shield role weight 0.8)
+    let mut s12_drop_2h = s12_clean.fast_clone(8204);
+    s12_drop_2h.actors[10].flags &= !FL_ALIVE; // drops slot 10 (2H elite role weight 1.3, preserves role flags like on_actor_killed!)
+    s12_drop_2h.actors[10].hp = 0;
+    s12_drop_2h.actors[10].body_arm = 0;
+    s12_drop_2h.actors[10].head_arm = 0;
+    let mut s12_flip = s12_drop_sh.fast_clone(8204);
+    s12_flip.flip_perspective();
+    let q_clean = eval_endgame_score(&s12_clean);
+    let q_drop1 = eval_endgame_score(&s12_drop_sh);
+    let q_drop_2h = eval_endgame_score(&s12_drop_2h);
+    let q_flip = eval_endgame_score(&s12_flip);
+    let death_cost = q_clean - q_drop1;
+    let death_cost_2h = q_clean - q_drop_2h;
+    let ironman_q_sym_ok = (q_clean - 305.0).abs() < 1e-3
+        && death_cost > 10.0
+        && death_cost_2h > death_cost + 3.0
+        && (q_drop1 + q_flip).abs() < 1e-4;
+
+    // 2. Engaged Wait & Ranged Sweet-Spot Wait (`kind == 1`)
+    let mut b_wait = base.fast_clone(8210);
+    for i in 0..MAX_TILES {
+        b_wait.occ_actor[i] = -1;
+    }
+    let mut w_tank = FlatActor::default();
+    w_tank.uid = 0; w_tank.side = 0; w_tank.tile = c_t; w_tank.flags = FL_ALIVE | FL_HAS_SHIELD;
+    w_tank.skills = SK_PRIMARY_MELEE; w_tank.hp = 95; w_tank.hp_max = 100; w_tank.ap = 9; w_tank.ap_max = 9;
+    w_tank.mdef = 28; w_tank.r1_mdef_unbaked = 28.0; w_tank.pri_ap = 4; w_tank.pri_max_r = 1;
+    let mut w_ally = FlatActor::default();
+    w_ally.uid = 1; w_ally.side = 0; w_ally.tile = nbs[(dir0 + 3) % 6]; w_ally.flags = FL_ALIVE | FL_IS_2H;
+    w_ally.skills = SK_PRIMARY_MELEE; w_ally.hp = 100; w_ally.hp_max = 100; w_ally.ap = 9; w_ally.ap_max = 9;
+    let mut w_foe = FlatActor::default();
+    w_foe.uid = 2; w_foe.side = 1; w_foe.tile = nbs[dir0]; w_foe.flags = FL_ALIVE;
+    w_foe.hp = 120; w_foe.hp_max = 120; w_foe.ap = 9; w_foe.ap_max = 9;
+    b_wait.actors[0] = w_tank; b_wait.actors[1] = w_ally; b_wait.actors[2] = w_foe; b_wait.n_actors = 3;
+    b_wait.occ_actor[c_t as usize] = 0;
+    b_wait.occ_actor[w_ally.tile as usize] = 1;
+    b_wait.occ_actor[w_foe.tile as usize] = 2;
+    b_wait.tq_head = 0; b_wait.tq_tail = 2; b_wait.turn_queue[0] = 1; b_wait.turn_queue[1] = 2;
+    let cands_eng_wait = generate_candidates_rs(&b_wait, 0, MAX_NN_CANDS);
+    let has_engaged_wait = cands_eng_wait.iter().any(|c| c.kind == 1);
+
+    // Ranged thrower at dist 5 from unacted enemy -> generates sweet-spot Wait!
+    let mut dist5_t: i16 = lin2_t;
+    for t in 0..base.map.n_tiles {
+        if base.map.static_blocked[t] == 0 && base.map.tile_dist(c_t, t as i16) == 5 {
+            dist5_t = t as i16;
+            break;
+        }
+    }
+    let mut b_rwait = base.fast_clone(8211);
+    for i in 0..MAX_TILES {
+        b_rwait.occ_actor[i] = -1;
+    }
+    let mut thr = FlatActor::default();
+    thr.uid = 0; thr.side = 0; thr.tile = c_t; thr.flags = FL_ALIVE | FL_IS_RANGED;
+    thr.skills = SK_PRIMARY_RANGED; thr.hp = 85; thr.hp_max = 85; thr.ap = 9; thr.ap_max = 9;
+    thr.rsk = 85; thr.r1_rsk_unbaked = 85.0; thr.pri_ap = 4; thr.pri_min_r = 2; thr.pri_max_r = 4; thr.ammo = 5;
+    let mut r_foe = w_foe;
+    r_foe.uid = 1; r_foe.tile = dist5_t;
+    b_rwait.actors[0] = thr; b_rwait.actors[1] = r_foe; b_rwait.n_actors = 2;
+    b_rwait.occ_actor[c_t as usize] = 0; b_rwait.occ_actor[dist5_t as usize] = 1;
+    b_rwait.tq_head = 0; b_rwait.tq_tail = 1; b_rwait.turn_queue[0] = 1;
+    let cands_rng_wait = generate_candidates_rs(&b_rwait, 0, MAX_NN_CANDS);
+    let has_sweetspot_wait = cands_rng_wait.iter().any(|c| c.kind == 1);
+
+    // 3. AoE Swing (`38`), Split (`39`), Thresh/Reap (`40`) & 0-Friendly-Fire invariant
+    let mut b_aoe = base.fast_clone(8220);
+    for i in 0..MAX_TILES {
+        b_aoe.occ_actor[i] = -1;
+    }
+    let mut gs = FlatActor::default();
+    gs.uid = 0; gs.side = 0; gs.tile = c_t; gs.flags = FL_ALIVE | FL_IS_2H;
+    gs.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_AOE_SPLIT | SK_AOE_THRESH_REAP;
+    gs.hp = 100; gs.hp_max = 100; gs.ap = 9; gs.ap_max = 9; gs.fat = 0; gs.fat_max = 120;
+    gs.msk = 95; gs.r1_msk_unbaked = 95.0; gs.dmg_min = 70; gs.dmg_max = 85; gs.pri_ap = 6; gs.pri_fat = 15; gs.pri_max_r = 1;
+    let mut f1 = w_foe; f1.uid = 1; f1.tile = nbs[dir0]; f1.hp = 200; f1.hp_max = 200;
+    let mut f2 = w_foe; f2.uid = 2; f2.tile = nbs[(dir0 + 1) % 6]; f2.hp = 200; f2.hp_max = 200;
+    let mut f3 = w_foe; f3.uid = 3; f3.tile = lin2_t; f3.hp = 200; f3.hp_max = 200;
+    b_aoe.actors[0] = gs; b_aoe.actors[1] = f1; b_aoe.actors[2] = f2; b_aoe.actors[3] = f3; b_aoe.n_actors = 4;
+    b_aoe.occ_actor[c_t as usize] = 0;
+    b_aoe.occ_actor[f1.tile as usize] = 1;
+    b_aoe.occ_actor[f2.tile as usize] = 2;
+    b_aoe.occ_actor[f3.tile as usize] = 3;
+    let cands_aoe = generate_candidates_rs(&b_aoe, 0, MAX_NN_CANDS);
+    let has_swing = cands_aoe.iter().any(|c| c.kind == AOE_SWING_KIND);
+    let has_split = cands_aoe.iter().any(|c| c.kind == AOE_SPLIT_KIND);
+    let has_thresh = cands_aoe.iter().any(|c| c.kind == AOE_REAP_THRESH_KIND);
+    // Put an ally in `(dir0 + 5) % 6` -> counterclockwise Swing `[d0, d0-1, d0-2]` aimed at `dir0` or `dir0+1` AND Thresh MUST be suppressed (`0` FF),
+    // while Swing safely aimed at `(dir0 + 2) % 6` (covering `dir0+2, dir0+1, dir0`) hits both `f1` and `f2` and remains legal!
+    let mut b_aoe_ff = b_aoe.fast_clone(8221);
+    let mut ally_in_arc = w_ally;
+    ally_in_arc.uid = 4;
+    ally_in_arc.tile = nbs[(dir0 + 5) % 6];
+    b_aoe_ff.actors[4] = ally_in_arc;
+    b_aoe_ff.n_actors = 5;
+    b_aoe_ff.occ_actor[ally_in_arc.tile as usize] = 4;
+    let cands_aoe_ff = generate_candidates_rs(&b_aoe_ff, 0, MAX_NN_CANDS);
+    let safe_aim_t = nbs[(dir0 + 2) % 6];
+    let ff_blocked_ok = !cands_aoe_ff.iter().any(|c| c.kind == AOE_SWING_KIND && (c.dest_tile == f1.tile || c.dest_tile == f2.tile))
+        && cands_aoe_ff.iter().any(|c| c.kind == AOE_SWING_KIND && c.dest_tile == safe_aim_t)
+        && !cands_aoe_ff.iter().any(|c| c.kind == AOE_REAP_THRESH_KIND);
+    // Execute Split (`39`) on `f1` (up to 3 swings across seeds to eliminate 5% BB miss floor) -> verify both `f1` and linear `f3` take damage
+    let mut split_hit_both = false;
+    for tr in 0..4 {
+        let mut b_split_exec = b_aoe.fast_clone(8222 + tr);
+        b_split_exec.actors[0].msk = 200; b_split_exec.actors[0].r1_msk_unbaked = 200.0;
+        let split_cand = CandidateAction { kind: AOE_SPLIT_KIND, target_uid: 1, dest_tile: f1.tile, prio_q: 0 };
+        let split_res = execute_candidate_rs(&mut b_split_exec, 0, &split_cand, REGIME_DEFAULT);
+        if split_res == 1 && b_split_exec.actors[1].hp < 200 && b_split_exec.actors[3].hp < 200 {
+            split_hit_both = true;
+            break;
+        }
+    }
+    let aoe_ok = has_swing && has_split && has_thresh && ff_blocked_ok && split_hit_both;
+
+    // 4. Handgonne (`41`) 6-tile cone + Take Aim 9-tile cone + unload
+    let mut b_hg = base.fast_clone(8230);
+    for i in 0..MAX_TILES {
+        b_hg.occ_actor[i] = -1;
+    }
+    let mut gunner = FlatActor::default();
+    gunner.uid = 0; gunner.side = 0; gunner.tile = c_t;
+    gunner.flags = FL_ALIVE | FL_IS_RANGED | FL_IS_2H | FL_IS_LOADED;
+    gunner.flags2 = FL2_HAS_FIREARM;
+    gunner.skills = SK_FIRE_HANDGONNE | SK_RELOAD;
+    gunner.hp = 90; gunner.hp_max = 90; gunner.ap = 9; gunner.ap_max = 9;
+    gunner.rsk = 200; gunner.r1_rsk_unbaked = 200.0; gunner.dmg_min = 45; gunner.dmg_max = 65; gunner.ammo = 5;
+    let (cone6_arr, cone6_n) = handgonne_cone_tiles(&b_hg.map, c_t, lin2_t, false);
+    b_hg.actors[0] = gunner;
+    let mut hg_f1 = w_foe; hg_f1.uid = 1; hg_f1.tile = lin2_t; hg_f1.hp = 150; hg_f1.hp_max = 150;
+    let second_cone_t = cone6_arr[..cone6_n].iter().copied().find(|&t| t != lin2_t).unwrap_or(lin2_t);
+    let mut hg_f2 = w_foe; hg_f2.uid = 2; hg_f2.tile = second_cone_t; hg_f2.hp = 150; hg_f2.hp_max = 150;
+    b_hg.actors[1] = hg_f1; b_hg.actors[2] = hg_f2; b_hg.n_actors = 3;
+    b_hg.occ_actor[c_t as usize] = 0;
+    b_hg.occ_actor[lin2_t as usize] = 1;
+    b_hg.occ_actor[second_cone_t as usize] = 2;
+    let (_, cone9_n) = handgonne_cone_tiles(&b_hg.map, c_t, lin2_t, true);
+    let cands_hg = generate_candidates_rs(&b_hg, 0, MAX_NN_CANDS);
+    let has_hg_cand = cands_hg.iter().any(|c| c.kind == FIRE_HANDGONNE_KIND);
+    let hg_cand = cands_hg.iter().copied().find(|c| c.kind == FIRE_HANDGONNE_KIND).unwrap_or(CandidateAction {
+        kind: FIRE_HANDGONNE_KIND, target_uid: 1, dest_tile: lin2_t, prio_q: 0,
+    });
+    let hg_exec = execute_candidate_rs(&mut b_hg, 0, &hg_cand, REGIME_DEFAULT);
+    let handgonne_ok = cone6_n > 0
+        && cone9_n >= cone6_n
+        && has_hg_cand
+        && hg_exec == 1
+        && (b_hg.actors[0].flags & FL_IS_LOADED) == 0
+        && b_hg.actors[1].hp < 150;
+
+    // 5. Puncture (`42`) ignores armor + Riposte (`43`) free miss counterattack
+    let mut b_pr = base.fast_clone(8240);
+    for i in 0..MAX_TILES {
+        b_pr.occ_actor[i] = -1;
+    }
+    let mut dag = FlatActor::default();
+    dag.uid = 0; dag.side = 0; dag.tile = c_t; dag.flags = FL_ALIVE;
+    dag.skills = SK_PRIMARY_MELEE | SK_PUNCTURE | SK_RIPOSTE;
+    dag.hp = 100; dag.hp_max = 100; dag.ap = 9; dag.ap_max = 9; dag.fat_max = 120;
+    dag.msk = 200; dag.r1_msk_unbaked = 200.0; dag.mdef = 85; dag.r1_mdef_unbaked = 85.0;
+    dag.dmg_min = 40; dag.dmg_max = 50; dag.pri_ap = 4; dag.pri_max_r = 1;
+    let mut tin = w_foe;
+    tin.uid = 1; tin.tile = nbs[dir0]; tin.hp = 60; tin.hp_max = 80;
+    tin.body_arm = 300; tin.body_arm_max = 300; tin.head_arm = 300; tin.head_arm_max = 300;
+    tin.msk = 5; tin.r1_msk_unbaked = 5.0; tin.skills = SK_PRIMARY_MELEE; tin.pri_ap = 4; tin.pri_max_r = 1;
+    b_pr.actors[0] = dag; b_pr.actors[1] = tin; b_pr.n_actors = 2;
+    b_pr.occ_actor[c_t as usize] = 0; b_pr.occ_actor[tin.tile as usize] = 1;
+    let cands_pr = generate_candidates_rs(&b_pr, 0, MAX_NN_CANDS);
+    let has_puncture = cands_pr.iter().any(|c| c.kind == PUNCTURE_KIND);
+    let has_riposte = cands_pr.iter().any(|c| c.kind == RIPOSTE_KIND);
+    let p_cand = CandidateAction { kind: PUNCTURE_KIND, target_uid: 1, dest_tile: -1, prio_q: 0 };
+    let _ = execute_candidate_rs(&mut b_pr, 0, &p_cand, REGIME_DEFAULT);
+    let puncture_bypassed_armor = b_pr.actors[1].hp < 60 && b_pr.actors[1].body_arm == 300 && b_pr.actors[1].head_arm == 300;
+    let r_cand = CandidateAction { kind: RIPOSTE_KIND, target_uid: -1, dest_tile: -1, prio_q: 0 };
+    let _ = execute_candidate_rs(&mut b_pr, 0, &r_cand, REGIME_DEFAULT);
+    let rip_active = (b_pr.actors[0].effects & EFF_RIPOSTE) != 0;
+    // Let enemy swing repeatedly at `msk=5 vs mdef=85` (`5%` hit cap -> almost certain miss) and trigger Riposte!
+    b_pr.actors[1].hp = 200; b_pr.actors[1].body_arm = 0; b_pr.actors[1].head_arm = 0;
+    for _ in 0..4 {
+        b_pr.actors[1].ap = 9;
+        let prof_e = AttackProfile::primary_of(&b_pr.actors[1]);
+        let _ = execute_attack(&mut b_pr, 1, 0, &prof_e);
+        if b_pr.actors[1].hp < 200 {
+            break;
+        }
+    }
+    let puncture_riposte_ok = has_puncture && has_riposte && puncture_bypassed_armor && rip_active && b_pr.actors[1].hp < 200;
+
+    // 6. Juggernaut Charge (`44`): 2-tile leap -> Indomitable + adjacent Stagger + 1.5x free strike
+    let mut b_jug = base.fast_clone(8250);
+    for i in 0..MAX_TILES {
+        b_jug.occ_actor[i] = -1;
+    }
+    let mut sm = FlatActor::default();
+    sm.uid = 0; sm.side = 0; sm.tile = c_t; sm.flags = FL_ALIVE | FL_IS_2H;
+    sm.flags2 = FL2_HAS_SWORD_WEP;
+    sm.perks2 = PERK2_JUGGERNAUT; sm.skills = SK_PRIMARY_MELEE | SK_JUGGERNAUT_CHARGE;
+    sm.hp = 100; sm.hp_max = 100; sm.ap = 9; sm.ap_max = 9; sm.fat_max = 120;
+    sm.msk = 200; sm.r1_msk_unbaked = 200.0; sm.dmg_min = 60; sm.dmg_max = 60; sm.pri_ap = 6; sm.pri_max_r = 1;
+    // Put enemy adjacent to `lin2_t` (so `sm` leaps `c_t -> lin2_t` and strikes enemy!)
+    let jug_foe_t = (0..6)
+        .map(|d| base.map.neighbors[lin2_t as usize][d])
+        .find(|&t| t >= 0 && base.map.static_blocked[t as usize] == 0 && base.map.tile_dist(c_t, t) >= 2)
+        .unwrap_or(lin2_t);
+    let mut jf = w_foe; jf.uid = 1; jf.tile = jug_foe_t; jf.hp = 200; jf.hp_max = 200;
+    b_jug.actors[0] = sm; b_jug.actors[1] = jf; b_jug.n_actors = 2;
+    b_jug.occ_actor[c_t as usize] = 0; b_jug.occ_actor[jug_foe_t as usize] = 1;
+    let cands_jug = generate_candidates_rs(&b_jug, 0, MAX_NN_CANDS);
+    let has_jug_cand = cands_jug.iter().any(|c| c.kind == JUGGERNAUT_CHARGE_KIND);
+    let jug_cand = cands_jug.iter().copied().find(|c| c.kind == JUGGERNAUT_CHARGE_KIND).unwrap_or(CandidateAction {
+        kind: JUGGERNAUT_CHARGE_KIND, target_uid: 1, dest_tile: lin2_t, prio_q: 0,
+    });
+    let jug_exec = execute_candidate_rs(&mut b_jug, 0, &jug_cand, REGIME_DEFAULT);
+    let juggernaut_ok = has_jug_cand
+        && jug_exec == 1
+        && b_jug.actors[0].tile == jug_cand.dest_tile
+        && (b_jug.actors[0].effects & EFF_INDOMITABLE) != 0
+        && (b_jug.actors[1].effects & EFF_STAGGERED) != 0
+        && b_jug.actors[1].hp < 200;
+
+    // 7. Quick Hands (`45`) all 5 sub-modes (`-2..-6`) at 0 AP + Double Grip `+25%`
+    let mut b_qh = base.fast_clone(8255);
+    b_qh.n_actors = 1;
+
+    let mut qh_net_a = FlatActor::default();
+    qh_net_a.flags = FL_ALIVE; qh_net_a.flags2 = FL2_HAS_OFFHAND_NET; qh_net_a.skills = SK_THROW_NET;
+    qh_net_a.perks = PERK_QUICK_HANDS; qh_net_a.ap = 9; qh_net_a.melee_mult = 1.0;
+    b_qh.actors[0] = qh_net_a;
+    let qh_stow_ok = execute_qh_swap(&mut b_qh, 0, QH_SUB_STOW_NET)
+        && b_qh.actors[0].ap == 9
+        && (b_qh.actors[0].flags2 & FL2_GAINED_DOUBLE_GRIP) != 0
+        && (b_qh.actors[0].melee_mult - 1.25).abs() < 1e-4
+        && (b_qh.actors[0].flags2 & FL2_HAS_OFFHAND_NET) == 0;
+
+    let mut qh_pole_a = FlatActor::default();
+    qh_pole_a.flags = FL_ALIVE | FL_BAG_POLEARM; qh_pole_a.perks = PERK_QUICK_HANDS; qh_pole_a.ap = 9; qh_pole_a.pri_max_r = 1;
+    b_qh.actors[0] = qh_pole_a;
+    let qh_pole_ok = execute_qh_swap(&mut b_qh, 0, QH_SUB_BAG_POLEARM)
+        && b_qh.actors[0].ap == 9
+        && b_qh.actors[0].pri_max_r == 2;
+
+    let mut qh_dag_a = FlatActor::default();
+    qh_dag_a.flags = FL_ALIVE | FL_IS_2H; qh_dag_a.flags2 = FL2_BAG_DAGGER; qh_dag_a.perks = PERK_QUICK_HANDS; qh_dag_a.ap = 9;
+    b_qh.actors[0] = qh_dag_a;
+    let qh_dag_ok = execute_qh_swap(&mut b_qh, 0, QH_SUB_BAG_DAGGER)
+        && b_qh.actors[0].ap == 9
+        && (b_qh.actors[0].skills & SK_PUNCTURE) != 0
+        && (b_qh.actors[0].flags & FL_IS_2H) == 0;
+
+    let mut qh_thr_a = FlatActor::default();
+    qh_thr_a.flags = FL_ALIVE; qh_thr_a.flags2 = FL2_BAG_THROW_AXE; qh_thr_a.perks = PERK_QUICK_HANDS; qh_thr_a.ap = 9;
+    b_qh.actors[0] = qh_thr_a;
+    let qh_thr_ok = execute_qh_swap(&mut b_qh, 0, QH_SUB_BAG_THROW)
+        && b_qh.actors[0].ap == 9
+        && (b_qh.actors[0].flags & FL_IS_RANGED) != 0
+        && b_qh.actors[0].pri_max_r == 4;
+
+    let mut qh_hg_a = FlatActor::default();
+    qh_hg_a.flags = FL_ALIVE | FL_IS_RANGED | FL_IS_2H;
+    qh_hg_a.flags2 = FL2_BAG_HANDGONNE | FL2_HAS_FIREARM;
+    qh_hg_a.skills = SK_FIRE_HANDGONNE | SK_RELOAD;
+    qh_hg_a.perks = PERK_QUICK_HANDS;
+    qh_hg_a.ap = 5;
+    b_qh.actors[0] = qh_hg_a;
+    let qh_hg_ok = execute_qh_swap(&mut b_qh, 0, QH_SUB_BAG_HANDGONNE)
+        && b_qh.actors[0].ap == 5
+        && (b_qh.actors[0].flags & FL_IS_LOADED) != 0
+        && (b_qh.actors[0].flags2 & FL2_BAG_HANDGONNE) == 0;
+
+    let qh_all5_ok = qh_stow_ok && qh_pole_ok && qh_dag_ok && qh_thr_ok && qh_hg_ok;
+
+    // 8. Ghost skills (`49..52`) in `generate_candidates_rs` + Move Retreat (`47`)
+    let mut b_gh = base.fast_clone(8260);
+    b_gh.round = 1;
+    for i in 0..MAX_TILES {
+        b_gh.occ_actor[i] = -1;
+    }
+    let mut gh = FlatActor::default();
+    gh.uid = 0; gh.side = 0; gh.tile = c_t; gh.flags = FL_ALIVE | FL_UNDEAD; gh.flags2 = FL2_PALE_GHOST;
+    gh.skills = SK_PRIMARY_MELEE | SK_PALE_NETHER_STEP | SK_PALE_BANSHEE_WAIL | SK_PALE_HORRIFIC_WAIL | SK_PALE_GHOST_TOUCH;
+    gh.hp = 70; gh.hp_max = 70; gh.ap = 9; gh.ap_max = 9; gh.fat_max = 100; gh.brav = 110; gh.morale = MORALE_IGNORE; gh.pale.ward = 1;
+    let mut gh_f1 = w_foe; gh_f1.uid = 1; gh_f1.tile = nbs[dir0]; gh_f1.hp = 60; gh_f1.hp_max = 100; gh_f1.morale = MORALE_STEADY;
+    let mut gh_f2 = w_foe; gh_f2.uid = 2; gh_f2.tile = lin2_t; gh_f2.hp = 40; gh_f2.hp_max = 100; gh_f2.morale = MORALE_STEADY;
+    b_gh.actors[0] = gh; b_gh.actors[1] = gh_f1; b_gh.actors[2] = gh_f2; b_gh.n_actors = 3;
+    b_gh.occ_actor[c_t as usize] = 0; b_gh.occ_actor[gh_f1.tile as usize] = 1; b_gh.occ_actor[lin2_t as usize] = 2;
+    let cands_gh = generate_candidates_rs(&b_gh, 0, MAX_NN_CANDS);
+    let ghost_cands_ok = cands_gh.iter().any(|c| c.kind == NETHER_STEP_KIND)
+        && cands_gh.iter().any(|c| c.kind == BANSHEE_WAIL_KIND)
+        && cands_gh.iter().any(|c| c.kind == HORRIFIC_WAIL_KIND)
+        && cands_gh.iter().any(|c| c.kind == GHOST_TOUCH_KIND);
+
+    // 9. Public turn-synergy features (`col 40..45`): non-zero, FoW zero-leakage, AND mutual-visibility flip symmetry!
+    let mut b_syn = base.fast_clone(8270);
+    start_new_round(&mut b_syn);
+    // Mutate a hidden enemy far outside vision and verify `col 40..45` (and full `ent` / `CompactBoardState`) are bit-identical!
+    let mut b_syn_pert = b_syn.fast_clone(8270);
+    let mut hid_mut = false;
+    for ei in 0..b_syn_pert.n_actors {
+        if b_syn_pert.actors[ei].alive() && b_syn_pert.actors[ei].side == 1 {
+            let vis = (0..b_syn_pert.n_actors).any(|ai| {
+                let a = &b_syn_pert.actors[ai];
+                a.alive() && a.side == 0 && a.tile >= 0 && b_syn_pert.map.tile_dist(a.tile, b_syn_pert.actors[ei].tile) <= (a.vision as i32) + 2
+            });
+            if !vis {
+                b_syn_pert.actors[ei].ap = 0;
+                b_syn_pert.actors[ei].is_turn_done = 1;
+                b_syn_pert.actors[ei].init = 250;
+                b_syn_pert.actors[ei].effects |= EFF_STUNNED | EFF_DAZED;
+                b_syn_pert.actors[ei].pale.ward = 2;
+                b_syn_pert.actors[ei].pale.shaken_stacks = 3;
+                hid_mut = true;
+            }
+        }
+    }
+    let cb_orig = extract_compact_board(&b_syn);
+    let cb_pert = extract_compact_board(&b_syn_pert);
+    let g_syn_orig = extract_public_graph(&b_syn, 0, false);
+    let g_syn_pert = extract_public_graph(&b_syn_pert, 0, false);
+    let fow_synergy_exact = cb_orig.ent == cb_pert.ent
+        && cb_orig.glob == cb_pert.glob
+        && g_syn_orig.ent_feats == g_syn_pert.ent_feats;
+
+    // Mutual-visibility board (`vision = 99`): compare `swap_packed_board_batch(extract_compact_board(s))` vs `extract_compact_board(flip(s))`
+    // matched by token hex `(x, y)` (since `flip(s)` swaps Side 0 <-> Side 1 slot blocks while Transformer pooling is permutation-invariant!).
+    let mut b_mut = b_gh.fast_clone(8271);
+    for i in 0..b_mut.n_actors {
+        b_mut.actors[i].vision = 99;
+        b_mut.actors[i].orig_side = b_mut.actors[i].side;
+        b_mut.actors[i].init = 90 + (i as i16) * 15;
+    }
+    start_new_round(&mut b_mut);
+    let mut b_mut_f = b_mut.fast_clone(8271);
+    b_mut_f.flip_perspective();
+    let cb_m0 = extract_compact_board(&b_mut);
+    let n_m = (cb_m0.n_ent as usize).clamp(1, MAX_NN_ENTITIES);
+    let g_m0 = cb_m0.geom.clone();
+    let (ent_m0, _, glob_m0) = pack_compact_states_for_ort(&[cb_m0], n_m);
+    let (ent_swapped, glob_swapped) = swap_packed_board_batch(&ent_m0, &glob_m0, 1, n_m);
+
+    let cb_mf = extract_compact_board(&b_mut_f);
+    let g_mf = cb_mf.geom.clone();
+    let (ent_mf, _, glob_mf) = pack_compact_states_for_ort(&[cb_mf], n_m);
+    let mut max_syn_flip_diff = 0.0f32;
+    let mut any_syn_nonzero = false;
+    let mut matched_tokens = 0usize;
+    for slot in 0..n_m {
+        let xy = (g_m0[slot * 6], g_m0[slot * 6 + 1], g_m0[slot * 6 + 3] < 2);
+        if let Some(slot_f) = (0..n_m).find(|&sf| (g_mf[sf * 6], g_mf[sf * 6 + 1], g_mf[sf * 6 + 3] < 2) == xy) {
+            matched_tokens += 1;
+            for col in 1..46 {
+                let v_sw = ent_swapped[slot * F_ENT + col];
+                let v_fl = ent_mf[slot_f * F_ENT + col];
+                if col >= 40 && v_sw.abs() > 1e-6 {
+                    any_syn_nonzero = true;
+                }
+                max_syn_flip_diff = max_syn_flip_diff.max((v_sw - v_fl).abs());
+            }
+        }
+    }
+    let max_glob_flip_diff = glob_swapped
+        .iter()
+        .zip(glob_mf.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    let synergy_flip_exact = matched_tokens == n_m && any_syn_nonzero && max_syn_flip_diff < 1e-5 && max_glob_flip_diff < 1e-5;
+
+    let all_ok = k24_and_fent46_ok
+        && value_scale_inverse_ok
+        && ironman_q_sym_ok
+        && has_engaged_wait
+        && has_sweetspot_wait
+        && aoe_ok
+        && handgonne_ok
+        && puncture_riposte_ok
+        && juggernaut_ok
+        && qh_all5_ok
+        && ghost_cands_ok
+        && fow_synergy_exact
+        && synergy_flip_exact;
+
+    Ok(json!({
+        "k24_and_fent46_ok": k24_and_fent46_ok,
+        "value_scale_inverse_ok": value_scale_inverse_ok,
+        "ironman_q_sym_ok": ironman_q_sym_ok,
+        "q_clean_12v12": q_clean,
+        "q_drop1_12v12": q_drop1,
+        "death_cost_12v12": death_cost,
+        "has_engaged_wait": has_engaged_wait,
+        "has_sweetspot_wait": has_sweetspot_wait,
+        "aoe_ok": aoe_ok,
+        "handgonne_ok": handgonne_ok,
+        "puncture_riposte_ok": puncture_riposte_ok,
+        "juggernaut_ok": juggernaut_ok,
+        "qh_all5_ok": qh_all5_ok,
+        "ghost_cands_ok": ghost_cands_ok,
+        "fow_mutated_hidden": hid_mut,
+        "fow_synergy_exact": fow_synergy_exact,
+        "synergy_flip_exact": synergy_flip_exact,
+        "max_syn_flip_diff": max_syn_flip_diff,
+        "all_ok": all_ok,
+    })
+    .to_string())
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_phase03_gen82_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_rules_fixes_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_v180_rules_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_live_json_roundtrip_rs, m)?)?;
@@ -2547,9 +3045,11 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(generate_afterstate_dataset_bytes, m)?)?;
     m.add("MAX_NN_ENTITIES", MAX_NN_ENTITIES)?;
     m.add("F_ENT", F_ENT)?;
+    m.add("F_ENT_LEGACY", F_ENT_LEGACY)?;
     m.add("F_PAIR", F_PAIR)?;
     m.add("MAX_NN_CANDS", MAX_NN_CANDS)?;
     m.add("F_CAND", F_CAND)?;
     m.add("F_GLOBAL", F_GLOBAL)?;
+    m.add("VALUE_SCALE_G82", VALUE_SCALE_G82)?;
     Ok(())
 }

@@ -425,6 +425,7 @@ fn make_player_unit(uid: u16, side: u8, role: u8, tier: u8, rng: &mut FastRng, i
             a.ideal_range = 3;
             a.ammo = 5;
             a.flags |= FL_IS_RANGED | FL_IS_THROW | FL_BAG_JAVELIN | FL_BAG_1H_MELEE | FL_BAG_NET;
+            a.flags2 |= FL2_BAG_THROW_AXE;
             a.skills = SK_PRIMARY_RANGED | SK_RECOVER;
             a.perks = PERK_QUICK_HANDS | PERK_MAST_THROWING | PERK_NIMBLE | PERK_RECOVER
                 | if t >= 1 { PERK_DUELIST | PERK_BERSERK | PERK_KILLING_FRENZY } else { PERK_FAST_ADAPTION };
@@ -453,7 +454,7 @@ fn make_player_unit(uid: u16, side: u8, role: u8, tier: u8, rng: &mut FastRng, i
             a.ideal_range = 2;
             a.ammo = 12;
             a.flags |= FL_IS_2H | FL_IS_RANGED | FL_IS_LOADED | FL_BAG_POLEARM | FL_BAG_NET;
-            a.flags2 |= FL2_HAS_FIREARM;
+            a.flags2 |= FL2_HAS_FIREARM | if t >= 1 { FL2_BAG_HANDGONNE } else { 0 };
             a.skills = SK_PRIMARY_RANGED | SK_FIRE_HANDGONNE | SK_RELOAD | SK_RECOVER;
             a.perks = PERK_FEARSOME | PERK_OVERWHELM | PERK_QUICK_HANDS | PERK_NIMBLE | PERK_RECOVER
                 | if t >= 1 { PERK_MAST_XBOW | PERK_PATHFINDER } else { PERK_FAST_ADAPTION };
@@ -481,7 +482,7 @@ fn make_player_unit(uid: u16, side: u8, role: u8, tier: u8, rng: &mut FastRng, i
             a.pri_max_r = 1;
             a.flags |= (if is_2h { FL_IS_2H } else { 0 }) | FL_BAG_NET;
             a.flags2 |= FL2_HAS_FLAIL_WEP;
-            a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_RECOVER;
+            a.skills = SK_PRIMARY_MELEE | SK_RECOVER | if is_2h { SK_AOE_THRESH_REAP } else { 0 };
             a.perks = PERK_HEAD_HUNTER | PERK_RECOVER | PERK_PATHFINDER
                 | if is_2h { PERK_BATTLE_FORGED } else { PERK_NIMBLE | PERK_DUELIST | PERK_DODGE }
                 | if t >= 1 { PERK_BERSERK | PERK_KILLING_FRENZY } else { PERK_FAST_ADAPTION };
@@ -507,8 +508,10 @@ fn make_player_unit(uid: u16, side: u8, role: u8, tier: u8, rng: &mut FastRng, i
             a.pri_min_r = 1;
             a.pri_max_r = 1;
             a.flags |= FL_BAG_1H_MELEE | FL_BAG_NET;
-            a.flags2 |= FL2_HAS_MACE_WEP | FL2_HAS_DAGGER_WEP;
+            a.flags2 |= FL2_HAS_MACE_WEP | FL2_BAG_DAGGER;
             a.skills = SK_PRIMARY_MELEE | SK_STUN | SK_RECOVER | SK_ADRENALINE;
+            a.puncture_ap = 3;
+            a.puncture_fat = 15;
             a.perks = PERK_MAST_MACE | PERK_QUICK_HANDS | PERK_NIMBLE | PERK_DODGE | PERK_RELENTLESS | PERK_RECOVER
                 | if t >= 1 { PERK_DUELIST | PERK_BERSERK | PERK_KILLING_FRENZY | PERK_OVERWHELM } else { PERK_FAST_ADAPTION };
             a.perks2 |= PERK2_MAST_DAGGER;
@@ -536,7 +539,11 @@ fn make_player_unit(uid: u16, side: u8, role: u8, tier: u8, rng: &mut FastRng, i
             a.reach = 7;
             a.flags |= FL_IS_2H;
             a.flags2 |= FL2_HAS_SWORD_WEP;
-            a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_ADRENALINE | SK_RECOVER;
+            a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_AOE_SPLIT | SK_ADRENALINE | SK_RECOVER
+                | if t >= 1 { SK_JUGGERNAUT_CHARGE } else { 0 };
+            if t >= 1 {
+                a.perks2 |= PERK2_JUGGERNAUT;
+            }
             a.perks = PERK_MAST_SWORD | PERK_ADRENALINE | PERK_RECOVER | PERK_PATHFINDER
                 | if t >= 1 { PERK_BATTLE_FORGED | PERK_BERSERK | PERK_KILLING_FRENZY | PERK_REACH_ADV | PERK_UNDERDOG } else { PERK_DODGE | PERK_FAST_ADAPTION };
         }
@@ -641,7 +648,7 @@ fn make_pale_ghost(uid: u16, branch: usize) -> FlatActor {
     actor.ap_max = 9;
     actor.head_arm_max = 0;
     actor.body_arm_max = 0;
-    actor.skills = SK_PRIMARY_MELEE | active;
+    actor.skills = SK_PRIMARY_MELEE | SK_PALE_HORRIFIC_WAIL | active;
     actor.pale.traits = talent;
     actor.pale.ward = if talent == GHOST_VOID_DUALITY { 2 } else { 1 };
     actor.pale.mist_round = 1;
@@ -1141,6 +1148,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         hold_steady_used: [0, 0],
         self_res: [(0, -1, -1, 0); 16],
         n_self_res: 0,
+        focus_targets: [[-1, -1], [-1, -1]],
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===
@@ -1400,5 +1408,6 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
     }
 
     state.init_actor_count = state.n_actors;
+    crate::policy::refresh_public_focus_blackboard(&mut state);
     state
 }

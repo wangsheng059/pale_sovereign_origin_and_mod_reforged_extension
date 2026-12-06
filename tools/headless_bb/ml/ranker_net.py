@@ -38,11 +38,13 @@ except ImportError:
 
 
 MAX_NN_ENTITIES = 64
-F_ENT = 40
+F_ENT_LEGACY = 40
+F_ENT = int(getattr(rs, "F_ENT", 46)) if rs is not None else 46
 F_PAIR = 8
-MAX_NN_CANDS = int(getattr(rs, "MAX_NN_CANDS", 12)) if rs is not None else 12
+MAX_NN_CANDS = int(getattr(rs, "MAX_NN_CANDS", 24)) if rs is not None else 24
 F_CAND = 32
 F_GLOBAL = 16
+VALUE_SCALE = float(getattr(rs, "VALUE_SCALE_G82", 175.0)) if rs is not None else 175.0
 
 
 def swap_perspective_tensors(
@@ -779,20 +781,28 @@ def reconstruct_pair_from_compact(
     return pair
 
 
-ZBIN_V2_MAGIC = 0x5A423831  # "ZB81"
+ZBIN_V2_MAGIC = 0x5A423831  # "ZB81" (40-dim ent)
+ZBIN_V3_MAGIC = 0x5A423832  # "ZB82" (explicit f_ent=46 in 16-byte header)
 
 
 def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
-    """Decode Rust `pack_afterstate_records_binary()` stream (both legacy v1 and Gen 81 `.zbin v2` with `se`/`sd`)."""
+    """Decode Rust `pack_afterstate_records_binary()` stream (v1, Gen 81 `.zbin v2`, and Gen 82 `.zbin v3`)."""
     mv = memoryview(raw_bytes)
     first_u32 = int(np.frombuffer(mv[0:4], dtype="<u4")[0])
-    if first_u32 == ZBIN_V2_MAGIC and len(mv) >= 12:
+    if first_u32 == ZBIN_V3_MAGIC and len(mv) >= 16:
         version = int(np.frombuffer(mv[4:8], dtype="<u4")[0])
         n_recs = int(np.frombuffer(mv[8:12], dtype="<u4")[0])
+        rec_f_ent = int(np.frombuffer(mv[12:16], dtype="<u4")[0])
+        pos = 16
+    elif first_u32 == ZBIN_V2_MAGIC and len(mv) >= 12:
+        version = int(np.frombuffer(mv[4:8], dtype="<u4")[0])
+        n_recs = int(np.frombuffer(mv[8:12], dtype="<u4")[0])
+        rec_f_ent = F_ENT_LEGACY
         pos = 12
     else:
         version = 1
         n_recs = first_u32
+        rec_f_ent = F_ENT_LEGACY
         pos = 4
     out: List[Dict[str, object]] = []
     for _ in range(n_recs):
@@ -823,8 +833,8 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
         for _si in range(n_states):
             n_ent = int(mv[pos])
             pos += 1
-            ent = np.frombuffer(mv[pos : pos + n_ent * F_ENT * 2], dtype="<f2").reshape(n_ent, F_ENT).copy()
-            pos += n_ent * F_ENT * 2
+            ent = np.frombuffer(mv[pos : pos + n_ent * rec_f_ent * 2], dtype="<f2").reshape(n_ent, rec_f_ent).copy()
+            pos += n_ent * rec_f_ent * 2
             geom = np.frombuffer(mv[pos : pos + n_ent * 6], dtype="<i1").reshape(n_ent, 6).copy()
             pos += n_ent * 6
             los_u64 = np.frombuffer(mv[pos : pos + n_ent * 8], dtype="<u8").copy()
@@ -972,6 +982,8 @@ class HexAfterstateNetGen79(nn.Module):
         return h_mean, h_max, h_attn
 
     def _encode_clean_board(self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor) -> torch.Tensor:
+        if not torch.onnx.is_in_onnx_export() and ent.size(-1) > self.f_ent:
+            ent = ent[..., : self.f_ent]
         raw_m = ((ent[..., 1] + ent[..., 2] + ent[..., 36] + ent[..., 37]) > 0.5).to(ent.dtype)
         slot0 = torch.ones_like(raw_m[:, :1])
         ent_mask_f = torch.cat([slot0, raw_m[:, 1:]], dim=1)
@@ -1179,7 +1191,7 @@ def export_afterstate_gen79_to_onnx(
     onnx_path.parent.mkdir(parents=True, exist_ok=True)
 
     wrapper = _AfterstateBackboneExport(model_cpu).eval()
-    d_ent = torch.zeros(2, 32, F_ENT, dtype=torch.float32)
+    d_ent = torch.zeros(2, 32, int(model_cpu.f_ent), dtype=torch.float32)
     d_ent[:, 0, 1] = 1.0
     d_ent[:, 1, 2] = 1.0
     d_pair = torch.zeros(2, 32, 32, F_PAIR, dtype=torch.float32)
@@ -1253,4 +1265,28 @@ class Gen79AfterstateInference:
             snap_json, int(root_uid), int(fallback_regime), bool(mode_macro), float(self.temperature)
         )
         return json.loads(raw)
+
+
+HexAfterstateNetGen82 = HexAfterstateNetGen79
+
+
+def build_gen82_afterstate_9m(
+    dropout: float = 0.08,
+    f_ent: int = 46,
+    shared_pair_bias: bool = False,
+) -> HexAfterstateNetGen79:
+    """Construct Gen 82 ~9M True Afterstate Network (`d_model=320, n_heads=8, n_layers=6, d_ff=1280, f_ent=46`)."""
+    return HexAfterstateNetGen79(
+        d_model=320,
+        n_heads=8,
+        n_layers=6,
+        d_ff=1280,
+        head_hidden=256,
+        dropout=dropout,
+        f_ent=f_ent,
+        f_cand=F_CAND,
+        f_global=F_GLOBAL,
+        shared_pair_bias=shared_pair_bias,
+    )
+
 

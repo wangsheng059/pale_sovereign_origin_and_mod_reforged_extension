@@ -101,6 +101,17 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         34 => "pocket_sand",
         35 => "spearwall",
         37 => "hook",
+        38 => "aoe_swing",
+        39 => "aoe_split",
+        40 => "aoe_reap_thresh",
+        41 => "fire_handgonne",
+        42 => "puncture",
+        43 => "riposte",
+        44 => "juggernaut_charge",
+        45 => "qh_swap",
+        46 => "move_engage",
+        47 => "move_retreat",
+        48 => "move_screen",
         49 => "pale_nether_step",
         50 => "pale_banshee_wail",
         51 => "pale_horrific_wail",
@@ -177,6 +188,7 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
             "freeSkel": val_i64(payload, "freeSkel", 0),
             "freeZomb": val_i64(payload, "freeZomb", 0),
             "lichDep": val_bool(payload, "lichDep", false),
+            "g82Living": val_bool(payload, "g82Living", false),
             "rootId": root_id,
             "tiles": payload.get("tiles").cloned().unwrap_or_else(|| json!([])),
             "actors": actors_arr,
@@ -449,7 +461,6 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         en_aggro,
     );
 
-    let orig_best_idx = res.best_idx;
     let mut best_idx = res.best_idx;
     let mut best_kind = res.best_cand.kind;
     let mut best_target_uid = res.best_cand.target_uid as i64;
@@ -582,7 +593,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         let base_m = if is_pale_co { DEFAULT_PALE_ACCEPT_MARGIN } else { accept_margin };
         let k_mult = if is_root_chief {
             DEFAULT_MENTOR_K_MULT
-        } else if cand_k == 15 || cand_k == 16 {
+        } else if matches!(cand_k, 15 | 16 | 46 | 47 | 48) {
             2.5
         } else if !is_pale_co && cand_k == 1 {
             if cur_round <= 2 { 1.5 } else { 2.75 }
@@ -645,10 +656,9 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         -1
     };
 
-    let (mut dest_x, mut dest_y) = if best_idx == orig_best_idx
-        && best_dest_tile >= 0
-        && (best_dest_tile as usize) < state.map.n_tiles
-    {
+    let (mut dest_x, mut dest_y) = if best_kind == 45 && best_dest_tile < -1 {
+        (best_dest_tile, -1i64)
+    } else if best_dest_tile >= 0 && (best_dest_tile as usize) < state.map.n_tiles {
         (
             state.map.pos_x[best_dest_tile as usize] as i64,
             state.map.pos_y[best_dest_tile as usize] as i64,

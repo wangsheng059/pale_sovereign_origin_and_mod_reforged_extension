@@ -52,6 +52,7 @@ struct PinnedPolicySlot {
 struct BucketedModel {
     sess_n32: Session,
     sess_n64: Session,
+    model_fe: usize,
     ep_name: String,
     uses_cuda_pinned: bool,
     board_slots: HashMap<(usize, usize), PinnedBoardSlot>,
@@ -203,8 +204,31 @@ fn ensure_env(dll_path: Option<&str>, model_hint_path: Option<&str>) -> Result<&
     ORT_STATE.get().ok_or_else(|| "ORT_STATE init race".to_string())
 }
 
-fn make_trt_shapes(kind: ModelKind, n_bucket: usize, b: usize, k_cand: usize) -> String {
-    let fe = crate::search::F_ENT;
+/// Detect the ONNX model's `ent` input feature dimension (`40` for Gen 79/80/81 vs `46` for Gen 82)
+/// so Phase 1 trajectory sampling can reuse Gen 81's 40-dim Value Head seamlessly while Gen 82 uses full 46-dim!
+fn probe_model_f_ent(env: &Environment, model_path: &str) -> usize {
+    if let Ok(b) = Session::builder(env) {
+        if let Ok(b) = b.with_optimization_level(GraphOptimizationLevel::Disable) {
+            if let Ok(mut b) = b.with_intra_threads(1) {
+                if let Ok(sess) = b.commit_from_file(model_path) {
+                    if let Some(inp) = sess.inputs().iter().find(|i| i.name() == "ent").or_else(|| sess.inputs().first()) {
+                        if let Some(sh) = inp.dtype().tensor_shape() {
+                            if let Some(&last_d) = sh.last() {
+                                if last_d > 0 {
+                                    return last_d as usize;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    crate::search::F_ENT
+}
+
+fn make_trt_shapes(kind: ModelKind, n_bucket: usize, b: usize, k_cand: usize, model_fe: usize) -> String {
+    let fe = model_fe;
     let fp = crate::search::F_PAIR;
     let fc = crate::search::F_CAND;
     let fg = crate::search::F_GLOBAL;
@@ -218,13 +242,13 @@ fn make_trt_shapes(kind: ModelKind, n_bucket: usize, b: usize, k_cand: usize) ->
     }
 }
 
-fn cache_prefix_for(model_path: &str, kind: ModelKind, n_bucket: usize, opt_k: usize) -> String {
+fn cache_prefix_for(model_path: &str, kind: ModelKind, n_bucket: usize, opt_k: usize, model_fe: usize) -> String {
     let p = Path::new(model_path);
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
     let fsize = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
     match kind {
-        ModelKind::Policy => format!("g79_{stem}_{fsize}_n{n_bucket}_k{opt_k}_"),
-        ModelKind::Value | ModelKind::Afterstate => format!("g79_{stem}_{fsize}_n{n_bucket}_"),
+        ModelKind::Policy => format!("g82_{stem}_{fsize}_fe{model_fe}_n{n_bucket}_k{opt_k}_"),
+        ModelKind::Value | ModelKind::Afterstate => format!("g82_{stem}_{fsize}_fe{model_fe}_n{n_bucket}_"),
     }
 }
 
@@ -234,13 +258,14 @@ fn build_session_trt_fp16(
     cache_dir: &Path,
     kind: ModelKind,
     n_bucket: usize,
+    model_fe: usize,
 ) -> ort::Result<Session> {
-    let min_s = make_trt_shapes(kind, n_bucket, 1, 1);
+    let min_s = make_trt_shapes(kind, n_bucket, 1, 1, model_fe);
     let opt_k = crate::search::MAX_NN_CANDS.max(6);
-    let max_k = opt_k.max(16);
-    let opt_s = make_trt_shapes(kind, n_bucket, 64, opt_k);
-    let max_s = make_trt_shapes(kind, n_bucket, 128, max_k);
-    let prefix = cache_prefix_for(model_path, kind, n_bucket, opt_k);
+    let max_k = opt_k.max(24);
+    let opt_s = make_trt_shapes(kind, n_bucket, 64, opt_k, model_fe);
+    let max_s = make_trt_shapes(kind, n_bucket, 128, max_k, model_fe);
+    let prefix = cache_prefix_for(model_path, kind, n_bucket, opt_k, model_fe);
     let cache_str = cache_dir.to_string_lossy().to_string();
 
     let trt = ep::TensorRT::default()
@@ -304,14 +329,16 @@ fn build_bucketed_model(
     use_gpu: bool,
     prefer_trt: bool,
 ) -> Result<BucketedModel, String> {
+    let model_fe = probe_model_f_ent(env, model_path);
     if use_gpu && prefer_trt && has_tensorrt_dll_on_path() {
         if let (Ok(s32), Ok(s64)) = (
-            build_session_trt_fp16(env, model_path, cache_dir, kind, BUCKET_N_SMALL),
-            build_session_trt_fp16(env, model_path, cache_dir, kind, BUCKET_N_LARGE),
+            build_session_trt_fp16(env, model_path, cache_dir, kind, BUCKET_N_SMALL, model_fe),
+            build_session_trt_fp16(env, model_path, cache_dir, kind, BUCKET_N_LARGE, model_fe),
         ) {
             return Ok(BucketedModel {
                 sess_n32: s32,
                 sess_n64: s64,
+                model_fe,
                 ep_name: "TensorrtExecutionProvider(FP16)".to_string(),
                 uses_cuda_pinned: true,
                 board_slots: HashMap::new(),
@@ -327,6 +354,7 @@ fn build_bucketed_model(
             return Ok(BucketedModel {
                 sess_n32: s32,
                 sess_n64: s64,
+                model_fe,
                 ep_name: "CUDAExecutionProvider(IOBind)".to_string(),
                 uses_cuda_pinned: true,
                 board_slots: HashMap::new(),
@@ -341,6 +369,7 @@ fn build_bucketed_model(
     Ok(BucketedModel {
         sess_n32: s32,
         sess_n64: s64,
+        model_fe,
         ep_name: "CPUExecutionProvider".to_string(),
         uses_cuda_pinned: false,
         board_slots: HashMap::new(),
@@ -381,24 +410,27 @@ fn fill_bucket_buffers(
     b_bucket: usize,
     n_in: usize,
     n_bucket: usize,
+    model_fe: usize,
 ) {
-    let fe = crate::search::F_ENT;
+    let src_fe = crate::search::F_ENT;
+    let dst_fe = model_fe;
+    let copy_fe = src_fe.min(dst_fe);
     let fp = crate::search::F_PAIR;
     let fg = crate::search::F_GLOBAL;
     let copy_n = n_in.min(n_bucket);
     let copy_b = batch_size.min(b_bucket);
 
-    if copy_n == n_bucket && copy_b == b_bucket {
-        dst_ent.copy_from_slice(&ent[..b_bucket * n_bucket * fe]);
+    if src_fe == dst_fe && copy_n == n_bucket && copy_b == b_bucket {
+        dst_ent.copy_from_slice(&ent[..b_bucket * n_bucket * dst_fe]);
         dst_pair.copy_from_slice(&pair[..b_bucket * n_bucket * n_bucket * fp]);
         dst_glob.copy_from_slice(&glob[..b_bucket * fg]);
         return;
     }
 
     // Only zero padded tail slices (never double-write active 8-16 MB buffers!)
-    let ent_stride = n_bucket * fe;
+    let ent_stride = n_bucket * dst_fe;
     let pair_stride = n_bucket * n_bucket * fp;
-    if copy_n == n_bucket {
+    if src_fe == dst_fe && copy_n == n_bucket {
         dst_ent[..copy_b * ent_stride].copy_from_slice(&ent[..copy_b * ent_stride]);
         dst_ent[copy_b * ent_stride..].fill(0.0);
         dst_pair[..copy_b * pair_stride].copy_from_slice(&pair[..copy_b * pair_stride]);
@@ -409,10 +441,21 @@ fn fill_bucket_buffers(
     }
 
     for bi in 0..copy_b {
-        let e_src = bi * n_in * fe;
+        let e_src = bi * n_in * src_fe;
         let e_dst = bi * ent_stride;
-        dst_ent[e_dst..e_dst + copy_n * fe].copy_from_slice(&ent[e_src..e_src + copy_n * fe]);
-        dst_ent[e_dst + copy_n * fe..e_dst + ent_stride].fill(0.0);
+        if src_fe == dst_fe {
+            dst_ent[e_dst..e_dst + copy_n * dst_fe].copy_from_slice(&ent[e_src..e_src + copy_n * dst_fe]);
+        } else {
+            for ti in 0..copy_n {
+                let s_off = e_src + ti * src_fe;
+                let d_off = e_dst + ti * dst_fe;
+                dst_ent[d_off..d_off + copy_fe].copy_from_slice(&ent[s_off..s_off + copy_fe]);
+                if copy_fe < dst_fe {
+                    dst_ent[d_off + copy_fe..d_off + dst_fe].fill(0.0);
+                }
+            }
+        }
+        dst_ent[e_dst + copy_n * dst_fe..e_dst + ent_stride].fill(0.0);
 
         let p_src_b = bi * n_in * n_in * fp;
         let p_dst_b = bi * pair_stride;
@@ -435,8 +478,8 @@ fn fill_bucket_buffers(
     }
 }
 
-fn create_pinned_board_slot(sess: &Session, n_bucket: usize, b_bucket: usize) -> Option<PinnedBoardSlot> {
-    let fe = crate::search::F_ENT;
+fn create_pinned_board_slot(sess: &Session, n_bucket: usize, b_bucket: usize, model_fe: usize) -> Option<PinnedBoardSlot> {
+    let fe = model_fe;
     let fp = crate::search::F_PAIR;
     let fg = crate::search::F_GLOBAL;
     let pinned_in = MemoryInfo::new(
@@ -477,8 +520,9 @@ fn create_pinned_policy_slot(
     n_bucket: usize,
     b_bucket: usize,
     n_cand: usize,
+    model_fe: usize,
 ) -> Option<PinnedPolicySlot> {
-    let fe = crate::search::F_ENT;
+    let fe = model_fe;
     let fp = crate::search::F_PAIR;
     let fc = crate::search::F_CAND;
     let fg = crate::search::F_GLOBAL;
@@ -529,7 +573,7 @@ fn run_board_bucketed(
     n_in: usize,
 ) -> Result<Vec<Vec<f32>>, String> {
     let n_bucket = select_n_bucket(n_in);
-    let fe = crate::search::F_ENT;
+    let model_fe = bm.model_fe;
     let fp = crate::search::F_PAIR;
     let fg = crate::search::F_GLOBAL;
 
@@ -539,7 +583,7 @@ fn run_board_bucketed(
         let key = (n_bucket, b_bucket);
         if !bm.board_slots.contains_key(&key) {
             let sess_ref = if n_bucket == BUCKET_N_SMALL { &bm.sess_n32 } else { &bm.sess_n64 };
-            if let Some(slot) = create_pinned_board_slot(sess_ref, n_bucket, b_bucket) {
+            if let Some(slot) = create_pinned_board_slot(sess_ref, n_bucket, b_bucket, model_fe) {
                 bm.board_slots.insert(key, slot);
             }
         }
@@ -555,6 +599,7 @@ fn run_board_bucketed(
                 b_bucket,
                 n_in,
                 n_bucket,
+                model_fe,
             );
             slot.io.bind_input("ent", &slot.t_ent).map_err(|e| format!("rebind ent err: {e}"))?;
             slot.io.bind_input("pair", &slot.t_pair).map_err(|e| format!("rebind pair err: {e}"))?;
@@ -576,12 +621,12 @@ fn run_board_bucketed(
     }
 
     // Generic fallback (CPU EP or B > 128)
-    let mut ent_b = vec![0.0f32; batch_size * n_bucket * fe];
+    let mut ent_b = vec![0.0f32; batch_size * n_bucket * model_fe];
     let mut pair_b = vec![0.0f32; batch_size * n_bucket * n_bucket * fp];
     let mut glob_b = vec![0.0f32; batch_size * fg];
-    fill_bucket_buffers(&mut ent_b, &mut pair_b, &mut glob_b, ent, pair, glob, batch_size, batch_size, n_in, n_bucket);
+    fill_bucket_buffers(&mut ent_b, &mut pair_b, &mut glob_b, ent, pair, glob, batch_size, batch_size, n_in, n_bucket, model_fe);
 
-    let t_ent = TensorRef::from_array_view(([batch_size, n_bucket, fe], ent_b.as_slice()))
+    let t_ent = TensorRef::from_array_view(([batch_size, n_bucket, model_fe], ent_b.as_slice()))
         .map_err(|e| format!("ent tensor err: {e}"))?;
     let t_pair = TensorRef::from_array_view(([batch_size, n_bucket, n_bucket, fp], pair_b.as_slice()))
         .map_err(|e| format!("pair tensor err: {e}"))?;
@@ -735,7 +780,7 @@ pub fn eval_policy_batch(
     let mut guard = st.policy.lock().map_err(|_| "policy lock poisoned")?;
     let bm = guard.as_mut().ok_or_else(|| "policy ONNX model not loaded".to_string())?;
 
-    let fe = crate::search::F_ENT;
+    let model_fe = bm.model_fe;
     let fp = crate::search::F_PAIR;
     let fc = crate::search::F_CAND;
     let fg = crate::search::F_GLOBAL;
@@ -746,7 +791,7 @@ pub fn eval_policy_batch(
         let key = (n_bucket, b_bucket, n_cand);
         if !bm.policy_slots.contains_key(&key) {
             let sess_ref = if n_bucket == BUCKET_N_SMALL { &bm.sess_n32 } else { &bm.sess_n64 };
-            if let Some(slot) = create_pinned_policy_slot(sess_ref, n_bucket, b_bucket, n_cand) {
+            if let Some(slot) = create_pinned_policy_slot(sess_ref, n_bucket, b_bucket, n_cand, model_fe) {
                 bm.policy_slots.insert(key, slot);
             }
         }
@@ -762,6 +807,7 @@ pub fn eval_policy_batch(
                 b_bucket,
                 n_ent,
                 n_bucket,
+                model_fe,
             );
             let cs = slot.t_cand.extract_tensor_mut().1;
             let c_len = batch_size * n_cand * fc;
@@ -795,12 +841,12 @@ pub fn eval_policy_batch(
         }
     }
 
-    let mut ent_b = vec![0.0f32; batch_size * n_bucket * fe];
+    let mut ent_b = vec![0.0f32; batch_size * n_bucket * model_fe];
     let mut pair_b = vec![0.0f32; batch_size * n_bucket * n_bucket * fp];
     let mut glob_b = vec![0.0f32; batch_size * fg];
-    fill_bucket_buffers(&mut ent_b, &mut pair_b, &mut glob_b, ent, pair, glob, batch_size, batch_size, n_ent, n_bucket);
+    fill_bucket_buffers(&mut ent_b, &mut pair_b, &mut glob_b, ent, pair, glob, batch_size, batch_size, n_ent, n_bucket, model_fe);
 
-    let t_ent = TensorRef::from_array_view(([batch_size, n_bucket, fe], ent_b.as_slice()))
+    let t_ent = TensorRef::from_array_view(([batch_size, n_bucket, model_fe], ent_b.as_slice()))
         .map_err(|e| format!("ent tensor err: {e}"))?;
     let t_pair = TensorRef::from_array_view(([batch_size, n_bucket, n_bucket, fp], pair_b.as_slice()))
         .map_err(|e| format!("pair tensor err: {e}"))?;
@@ -912,12 +958,15 @@ fn fill_compact_states_parallel(
     states: &[crate::search::CompactBoardState],
     b_bucket: usize,
     n_bucket: usize,
+    model_fe: usize,
 ) {
     use rayon::prelude::*;
-    let fe = crate::search::F_ENT;
+    let src_fe = crate::search::F_ENT;
+    let dst_fe = model_fe;
+    let copy_fe = src_fe.min(dst_fe);
     let fp = crate::search::F_PAIR;
     let fg = crate::search::F_GLOBAL;
-    let ent_stride = n_bucket * fe;
+    let ent_stride = n_bucket * dst_fe;
     let pair_stride = n_bucket * n_bucket * fp;
     let copy_b = states.len().min(b_bucket);
 
@@ -928,9 +977,20 @@ fn fill_compact_states_parallel(
         .zip(states[..copy_b].par_iter())
         .for_each(|(((e_dst, p_dst), g_dst), st)| {
             let ni = (st.n_ent as usize).min(n_bucket);
-            e_dst[..ni * fe].copy_from_slice(&st.ent[..ni * fe]);
+            if src_fe == dst_fe {
+                e_dst[..ni * dst_fe].copy_from_slice(&st.ent[..ni * dst_fe]);
+            } else {
+                for ti in 0..ni {
+                    let s_off = ti * src_fe;
+                    let d_off = ti * dst_fe;
+                    e_dst[d_off..d_off + copy_fe].copy_from_slice(&st.ent[s_off..s_off + copy_fe]);
+                    if copy_fe < dst_fe {
+                        e_dst[d_off + copy_fe..d_off + dst_fe].fill(0.0);
+                    }
+                }
+            }
             if ni < n_bucket {
-                e_dst[ni * fe..].fill(0.0);
+                e_dst[ni * dst_fe..].fill(0.0);
             }
             crate::search::write_pair_from_compact_strided(&st.geom, &st.los_u64, ni, n_bucket, p_dst);
             if ni < n_bucket {
@@ -965,12 +1025,13 @@ pub fn eval_afterstate_compact_direct(
     let mut aft_guard = st.afterstate.lock().map_err(|_| "afterstate lock poisoned")?;
     if let Some(bm) = aft_guard.as_mut() {
         let n_bucket = select_n_bucket(n_in);
+        let model_fe = bm.model_fe;
         if bm.uses_cuda_pinned && batch_size <= 128 {
             let b_bucket = if batch_size == 1 { 1 } else { select_b_bucket(batch_size) };
             let key = (n_bucket, b_bucket);
             if !bm.board_slots.contains_key(&key) {
                 let sess_ref = if n_bucket == BUCKET_N_SMALL { &bm.sess_n32 } else { &bm.sess_n64 };
-                if let Some(slot) = create_pinned_board_slot(sess_ref, n_bucket, b_bucket) {
+                if let Some(slot) = create_pinned_board_slot(sess_ref, n_bucket, b_bucket, model_fe) {
                     bm.board_slots.insert(key, slot);
                 }
             }
@@ -982,6 +1043,7 @@ pub fn eval_afterstate_compact_direct(
                     states,
                     b_bucket,
                     n_bucket,
+                    model_fe,
                 );
                 slot.io.bind_input("ent", &slot.t_ent).map_err(|e| format!("rebind ent err: {e}"))?;
                 slot.io.bind_input("pair", &slot.t_pair).map_err(|e| format!("rebind pair err: {e}"))?;
