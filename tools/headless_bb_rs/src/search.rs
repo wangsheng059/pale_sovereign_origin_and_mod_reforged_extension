@@ -1865,8 +1865,8 @@ fn run_wave_batched_puct_gen79(
         }
 
         // Statistical Simple-Step Early Stop measured strictly on Stage-2 clock (`t_s2`)!
-        // Ensures routine steps stop cleanly ONLY after real Stage-2 convergence (`min_cn >= 8`),
-        // while contested tactical forks get full budget Paired-CRN verification (never truncated at 4 pairs!).
+        // Ensures routine steps stop cleanly ONLY after real Stage-2 convergence (`min_cn >= 4, top_ucb >= 8`),
+        // while contested tactical forks get full budget Paired-CRN verification!
         let early_min_ms = if hard_ms >= 145 { 35u64 } else { 18u64 };
         let early_win_ms = if hard_ms >= 145 { 55u64 } else { 28u64 };
         let early_eligible = if eff_leaf_mode >= 3 {
@@ -4057,8 +4057,7 @@ pub fn eval_afterstate_values_1b(states: &[CompactBoardState], n_max: usize) -> 
         let end = (pos + chunk_cap).min(tot);
         let chunk = &states[pos..end];
         let c = chunk.len();
-        let (ent_b, pair_b, glob_b) = pack_compact_states_for_ort(chunk, n_max);
-        let (_, v_raw, _) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, c, n_max)?;
+        let (_, v_raw, _) = ort_eval::eval_afterstate_compact_direct(chunk, n_max, true)?;
         for i in 0..c {
             out.push(v_raw[i].tanh());
         }
@@ -4239,8 +4238,7 @@ fn batch_eval_afterstate_priors_ort(
         let end = (pos + chunk_cap).min(tot_b);
         let chunk = &all_boards[pos..end];
         let cbsz = chunk.len();
-        let (ent_b, pair_b, glob_b) = pack_compact_states_for_ort(chunk, n_max);
-        let (ef, vf_raw, af) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, cbsz, n_max).ok()?;
+        let (ef, vf_raw, af) = ort_eval::eval_afterstate_compact_direct(chunk, n_max, false).ok()?;
         if d_model == 0 {
             d_model = ef.len() / cbsz.max(1);
         }

@@ -67,6 +67,7 @@ from tools.headless_bb.ml.train_afterstate_gen81 import (
     collate_afterstate_microbatch_v2,
     compute_afterstate_losses_gen81,
     evaluate_afterstate_records_v2,
+    load_gen81_real_train_pool,
 )
 from tools.headless_bb.plan_b_policy import (
     PlanBRustGPUISMCTSPolicy,
@@ -412,12 +413,52 @@ def collect_exact_py_calibration_nodes(py_seeds: int = 8, regen: bool = False) -
     return py_recs
 
 
-def sample_balanced_rust_replay_4way(n_per_eco: int = 8000, seed: int = 8181) -> List[Dict[str, object]]:
-    """Sample strictly 1:1:1:1 balanced Pale / Living / Beasts / Mirror Rust replay from fresh Gen 81 `.zbin v2` shards."""
+def sample_balanced_rust_replay_4way(
+    n_per_eco: int = 8000, seed: int = 8181, n_pure34_shards: int = 0
+) -> List[Dict[str, object]]:
+    """Sample strictly 1:1:1:1 balanced Pale / Living / Beasts / Mirror Rust replay.
+    When `n_pure34_shards > 0`, generates & draws from 100% pure-34R zero-V_6R-bias post-fix Rust shards
+    (`pure34_*.zbin`, CPU-only) to strip any teacher V_6R magnitude compression from the Value Head!
+    """
     rng = np.random.default_rng(seed)
-    shards = sorted(SHARD_DIR.glob("shard_*.zbin"))
+    if n_pure34_shards > 0:
+        real_pool, _ = load_gen81_real_train_pool()
+        SHARD_DIR.mkdir(parents=True, exist_ok=True)
+        shards = []
+        t_all = time.perf_counter()
+        for si in range(n_pure34_shards):
+            sp = SHARD_DIR / f"pure34_{si:02d}.zbin"
+            if not sp.exists():
+                t0 = time.perf_counter()
+                raw_b, n_kept, _ = rs.generate_afterstate_dataset_bytes(
+                    real_pool,
+                    580,
+                    6,
+                    0,      # zero pre-screening bias
+                    24,     # pure 24-CRN 34R terminal
+                    0.0,
+                    1.0,
+                    8177001 + si * 104729,
+                    True,
+                    0.0,
+                    3,      # eco_mode=3 (Gen 81 Peasant16 + GladElite12 + HeavyOrc + MultiChamp)
+                    24,
+                    0.0,    # ZERO V_6R_gen80 teacher bias!
+                    0.0,    # ZERO DAgger
+                )
+                comp = zlib.compress(raw_b, level=2)
+                sp.write_bytes(comp)
+                print(
+                    f"  [Pure34R Calib Shard {si+1:02d}/{n_pure34_shards:02d}] kept={n_kept:,} "
+                    f"zbin={len(comp)/1e6:.1f}MB ({time.perf_counter()-t0:.1f}s)",
+                    flush=True,
+                )
+            shards.append(sp)
+        print(f"[Pure34R Shards Ready] {len(shards)} zero-bias shards in {time.perf_counter()-t_all:.1f}s", flush=True)
+    else:
+        shards = sorted(SHARD_DIR.glob("shard_*.zbin"))
     buckets: List[List[Dict[str, object]]] = [[], [], [], []]
-    per_sh_cap = max(220, (n_per_eco // max(1, len(shards))) + 80)
+    per_sh_cap = max(220, (n_per_eco // max(1, len(shards))) + 400)
     for sp in shards:
         recs = unpack_afterstate_binary(zlib.decompress(sp.read_bytes()))
         by_e: List[List[Dict[str, object]]] = [[], [], [], []]
@@ -522,13 +563,15 @@ def main():
     ap.add_argument("--out-head", type=str, default=str(DATA_DIR / "gen81_afterstate_head.bin"))
     ap.add_argument("--py-seeds", type=int, default=8)
     ap.add_argument("--regen-py", action="store_true")
-    ap.add_argument("--rust-per-eco", type=int, default=8000)
+    ap.add_argument("--pure34-shards", type=int, default=8)
+    ap.add_argument("--rust-per-eco", type=int, default=9000)
+    ap.add_argument("--racing-per-eco", type=int, default=9000)
     ap.add_argument("--py-upsample-per-cat", type=int, default=650)
-    ap.add_argument("--val-weight", type=float, default=1.75)
-    ap.add_argument("--epochs", type=int, default=3)
+    ap.add_argument("--val-weight", type=float, default=2.2)
+    ap.add_argument("--epochs", type=int, default=5)
     ap.add_argument("--microbatch", type=int, default=64)
     ap.add_argument("--grad-accum", type=int, default=4)
-    ap.add_argument("--lr", type=float, default=4.0e-5)
+    ap.add_argument("--lr", type=float, default=8.0e-5)
     args = ap.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -555,11 +598,26 @@ def main():
         py_tr_balanced.extend(up[: args.py_upsample_per_cat])
         cat_summary.append(f"{cname}={len(up[:args.py_upsample_per_cat])}(raw {len(tr_g)}/val {nv})")
 
-    rs_replay = sample_balanced_rust_replay_4way(n_per_eco=args.rust_per_eco, seed=8181)
-    train_pool = py_tr_balanced + rs_replay
+    rs_replay = sample_balanced_rust_replay_4way(
+        n_per_eco=args.rust_per_eco, seed=8181, n_pure34_shards=args.pure34_shards
+    )
+    for r in py_tr_balanced:
+        r["is_pure_val"] = 1
+    for r in rs_replay:
+        r["is_pure_val"] = 1 if args.pure34_shards > 0 else 0
+    # Decoupled Policy+Value Pool: ALSO add low-SE Sequential-Racing nodes (`is_pure_val=0`) so Policy Head
+    # gets massive balanced pair supervision across Living/Pale/Beast/Mirror WITHOUT polluting Value Head!
+    rs_racing: List[Dict[str, object]] = []
+    if args.pure34_shards > 0 and args.racing_per_eco > 0:
+        rs_racing = sample_balanced_rust_replay_4way(
+            n_per_eco=args.racing_per_eco, seed=8191, n_pure34_shards=0
+        )
+        for r in rs_racing:
+            r["is_pure_val"] = 0
+    train_pool = py_tr_balanced + rs_replay + rs_racing
     print(
         f"[Calib Pool 1:1:1:1] Total={len(train_pool):,} | {' | '.join(cat_summary)} | "
-        f"RustReplay={len(rs_replay):,} | PyVal={len(py_val)}",
+        f"Pure34={len(rs_replay):,} | RacingPol={len(rs_racing):,} | PyVal={len(py_val)}",
         flush=True,
     )
 
@@ -608,7 +666,7 @@ def main():
             bb_params.append(p)
     opt = torch.optim.AdamW(
         [
-            {"params": bb_params, "lr": args.lr * 0.25, "weight_decay": 1e-2},
+            {"params": bb_params, "lr": args.lr * 0.45, "weight_decay": 1e-2},
             {"params": head_params, "lr": args.lr * 2.5, "weight_decay": 1e-2},
         ],
         betas=(0.9, 0.98),
@@ -641,7 +699,7 @@ def main():
             for ch in chunks:
                 batch = collate_afterstate_microbatch_v2(ch, device)
                 loss, m = compute_afterstate_losses_gen81(
-                    model, batch, use_bf16=(device.type == "cuda"), val_weight=args.val_weight
+                    model, batch, use_bf16=(device.type == "cuda"), val_weight=args.val_weight, sym_mult=3.5
                 )
                 (loss / float(args.grad_accum)).backward()
                 acc += 1
@@ -668,10 +726,17 @@ def main():
         ref_vmae = m_64["val_mae"] if m_64 else m_rs["val_mae"]
         ref_1b2b = m_64["mae_1b_vs_2b"] if m_64 else m_rs["mae_1b_vs_2b"]
         m64_v = (0.50 * m_64["pair_auc_10"] + 0.50 * m_64["pair_auc_10_contested"]) if m_64 else m_rs["pair_auc_10"]
-        mae_pen = 35.0 * ref_vmae + 60.0 * max(0.0, ref_1b2b - 0.008)
-        comb = 0.30 * m_rs["pair_auc_10"] + 0.40 * m64_v + 0.30 * mean_4cat - mae_pen
+        m64_min_eco = (
+            min(m_64["pale_auc_10"], m_64["liv_auc_10"], m_64["beast_auc_10"], m_64["mirror_auc_10"])
+            if m_64
+            else m_rs["liv_auc_10"]
+        )
+        mae_pen = 35.0 * ref_vmae + 250.0 * max(0.0, ref_1b2b - 0.0078)
+        comb = 0.25 * m_rs["pair_auc_10"] + 0.35 * m64_v + 0.15 * m64_min_eco + 0.25 * mean_4cat - mae_pen
         s64 = (
             f" | CRN64={m_64['pair_auc_10']:.2f}%(con={m_64['pair_auc_10_contested']:.2f}% "
+            f"P={m_64['pale_auc_10']:.1f}% L={m_64['liv_auc_10']:.1f}% "
+            f"B={m_64['beast_auc_10']:.1f}% M={m_64['mirror_auc_10']:.1f}% "
             f"VMAE={m_64['val_mae']:.4f} 1B2B={m_64['mae_1b_vs_2b']:.4f})"
             if m_64
             else ""

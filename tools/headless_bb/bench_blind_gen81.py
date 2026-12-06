@@ -424,6 +424,91 @@ def summarize_three_way(p_plana: pathlib.Path, p_g80: pathlib.Path, p_g81: pathl
         print(f"Saved 3-way summary JSON -> {out_json}")
 
 
+def summarize_two_way(p_plana: pathlib.Path, p_g81: pathlib.Path, out_json: pathlib.Path | None = None):
+    da = json.loads(p_plana.read_text("utf-8"))
+    d81 = json.loads(p_g81.read_text("utf-8"))
+
+    ra = {r["key"]: r for r in da["results"]}
+    r81 = {r["key"]: r for r in d81["results"]}
+    keys = sorted(ra.keys())
+    assert set(keys) == set(r81.keys()), "Key mismatch across 2 arms!"
+
+    slices = [
+        ("B81_Champ_Pale", lambda r: r["track"] == "B81_Champ_Pale", False),
+        ("B81_Scourge_Pale", lambda r: r["track"] == "B81_Scourge_Pale", False),
+        ("B81_Pale_All36", lambda r: r["track"] in ("B81_Champ_Pale", "B81_Scourge_Pale"), False),
+        ("B81_Living_MidLate12", lambda r: r["track"] == "B81_Living_MidLate12", False),
+        ("B81_Living_Peasant16", lambda r: r["track"] == "B81_Living_Peasant16", False),
+        ("B81_Living_GladElite12", lambda r: r["track"] == "B81_Living_GladElite12", False),
+        ("B81_Living_EarlyMid9", lambda r: r["track"] == "B81_Living_EarlyMid9", False),
+        ("B81_Living_Beasts4", lambda r: "Beast" in r["key"], False),
+        ("B81_Living_All20", lambda r: r["track"].startswith("B81_Living_"), False),
+        ("B81_All_PvE56", lambda r: not r["is_mirror"], False),
+        ("B81_Mirror_6", lambda r: r["is_mirror"], True),
+    ]
+
+    print("\n" + "=" * 110)
+    print("STRICT ONE-SHOT 2-WAY BLIND81 SUMMARY: Plan A Gen 75 vs Plan B Gen 81 (Frozen Layer-1 Gates)")
+    print("=" * 110)
+    hdr = (
+        f"{'Slice':<24} {'n':>3} | {'PlanA WR/Sc':>14} | {'G81 WR/Sc (dSc vs A)':>23} | "
+        f"{'Flips / z / t':>24} | {'CD A->81':>11}"
+    )
+    print(hdr)
+    print("-" * 110)
+
+    summary_rows = {}
+    for name, pred, is_mir in slices:
+        sub_k = [k for k in keys if pred(ra[k])]
+        if not sub_k:
+            continue
+        ba = [ra[k] for k in sub_k]
+        b81 = [r81[k] for k in sub_k]
+        s81_a = _paired_stats(ba, b81, is_mir)
+        summary_rows[name] = {"n": len(sub_k), "is_mirror": is_mir, "g81_vs_plana": s81_a}
+        print(
+            f"{name:<24} {len(sub_k):3d} | "
+            f"{s81_a['base_wr']:5.1f}%/{s81_a['base_gate']:6.2f} | "
+            f"{s81_a['cand_wr']:5.1f}%/{s81_a['cand_gate']:6.2f} ({s81_a['d_gate']:+6.2f}) | "
+            f"{s81_a['flips']:>6} z={s81_a['mcnemar_z']:+5.2f} t={s81_a['paired_t']:+5.2f} | "
+            f"{s81_a['base_cd']:4.2f}->{s81_a['cand_cd']:4.2f}"
+        )
+
+    all_a = [ra[k] for k in keys]
+    all_81 = [r81[k] for k in keys]
+    s81_all = _paired_stats(all_a, all_81, False)
+    print("-" * 110)
+    print(
+        f"{'B81_ALL_62 (Win/CD)':<24} {len(keys):3d} | "
+        f"{s81_all['base_wr']:5.1f}%/CD={s81_all['base_cd']:.2f} | "
+        f"{s81_all['cand_wr']:5.1f}%/CD={s81_all['cand_cd']:.2f} ({s81_all['flips']}) | "
+        f"z={s81_all['mcnemar_z']:+5.2f} t={s81_all['paired_t']:+5.2f}"
+    )
+    print("=" * 110)
+    print("Telemetry:")
+    for lbl, d in (("PlanA_G75", da), ("PlanB_G81_4.15M", d81)):
+        t = d["telemetry"]
+        print(
+            f"  {lbl:<16}: wall={t['wall_sec']:6.1f}s | nodes={t['nodes']:4d} | "
+            f"P50={t['p50_ms']:5.1f}ms P95={t['p95_ms']:5.1f}ms Max={t['max_ms']:5.1f}ms | "
+            f"AvgSims={t['avg_sims']:6.1f} | maxD={t['max_depth']} | Ov%={t.get('override_rate_pct', 0.0):.2f}%"
+        )
+
+    if out_json is not None:
+        out_json.write_text(
+            json.dumps(
+                {
+                    "slices": summary_rows,
+                    "all_62": {"g81_vs_plana": s81_all},
+                    "telemetry": {"plana": da["telemetry"], "gen81": d81["telemetry"]},
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"Saved 2-way summary JSON -> {out_json}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["plana", "gen80", "gen81"], default="")
@@ -432,14 +517,20 @@ def main():
     ap.add_argument("--n-beliefs", type=int, default=12)
     ap.add_argument("--out-json", type=str, default="")
     ap.add_argument("--summarize", nargs=3, metavar=("PLANA_JSON", "GEN80_JSON", "GEN81_JSON"))
+    ap.add_argument("--summarize-2way", nargs=2, metavar=("PLANA_JSON", "GEN81_JSON"))
     args = ap.parse_args()
+
+    if args.summarize_2way:
+        out_p = pathlib.Path(args.out_json) if args.out_json else None
+        summarize_two_way(pathlib.Path(args.summarize_2way[0]), pathlib.Path(args.summarize_2way[1]), out_p)
+        return
 
     if args.summarize:
         out_p = pathlib.Path(args.out_json) if args.out_json else None
         summarize_three_way(pathlib.Path(args.summarize[0]), pathlib.Path(args.summarize[1]), pathlib.Path(args.summarize[2]), out_p)
         return
 
-    assert args.arm and args.out_json, "Must provide --arm and --out-json (or --summarize)"
+    assert args.arm and args.out_json, "Must provide --arm and --out-json (or --summarize / --summarize-2way)"
     run_arm(args.arm, args.budget_ms, args.rust_budget_ms, args.n_beliefs, pathlib.Path(args.out_json))
 
 

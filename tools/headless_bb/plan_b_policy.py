@@ -545,12 +545,20 @@ def is_pale_company(b: HeadlessBattle, side: int) -> bool:
     return any(a.alive and a.side == side and is_pale_mentor_actor(a) for a in b.actors)
 
 
+DEFAULT_ATOMIC_ACCEPT_MARGIN = 8.5
+DEFAULT_PALE_ACCEPT_MARGIN = 7.5
+DEFAULT_MENTOR_K_MULT = 1.5
+DEFAULT_LEAF_MODE = 5
+DEFAULT_LEAF_BLEND_W = 0.0
+DEFAULT_LEAF_HORIZON = 8
+
+
 class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
-    """Gen 79 Phase 1 RTX 4090 Full-Strength Plan B Policy (strictly <= 400ms/step live):
+    """Gen 81 RTX 4090 Full-Strength Plan B Policy (Value-Leaf PUCT, strictly <= 400ms/step live):
       - K_root = 12 multi-target / multi-tile atomic candidates, K_child = 5 with batched 4090 FP16 Policy Priors.
       - 12-16 belief particles, 2-6 ply multi-unit PUCT, ZERO bare non-terminal `eval_endgame_score`.
       - Eliminates brittle uncalibrated `20.0 * dl_rel` Non-Pale macro switching.
-      - Strictly public observation (zero FoW leakage) and perspective symmetric (50.00% mirror).
+      - Strictly public observation (zero FoW leakage) and perspective symmetric.
     """
 
     def __init__(
@@ -561,9 +569,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         rust_budget_ms: int = 145,
         n_beliefs: int = 12,
         accept_margin: float = 8.0,
-        atomic_accept_margin: float = 8.5,
-        pale_accept_margin: float = 8.5,
-        mentor_k_mult: float = 1.5,
+        atomic_accept_margin: float = DEFAULT_ATOMIC_ACCEPT_MARGIN,
+        pale_accept_margin: float = DEFAULT_PALE_ACCEPT_MARGIN,
+        mentor_k_mult: float = DEFAULT_MENTOR_K_MULT,
         nn_blend_weight: float = 0.0,
         pale_nn_blend_weight: float = 0.0,
         use_nn_prior: bool = True,
@@ -572,9 +580,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         search_max_round: int = 99,
         verify_exact_stage2: bool = False,
         ranker: Optional[Gen76RankerInference] = None,
-        leaf_mode: int = 5,
-        leaf_blend_w: float = 0.0,
-        leaf_horizon: int = 8,
+        leaf_mode: int = DEFAULT_LEAF_MODE,
+        leaf_blend_w: float = DEFAULT_LEAF_BLEND_W,
+        leaf_horizon: int = DEFAULT_LEAF_HORIZON,
         puct_max_depth: int = 6,
         non_pale_macro_mode: str = "off",
         broad_atomic_triggers: bool = True,

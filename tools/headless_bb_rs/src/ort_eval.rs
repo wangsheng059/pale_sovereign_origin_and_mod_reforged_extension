@@ -902,3 +902,129 @@ pub fn eval_afterstate_batch(
     let vals = eval_value_batch(ent, pair, glob, batch_size, n_ent)?;
     Ok((Vec::new(), vals, Vec::new()))
 }
+
+/// Zero-allocation Rayon-parallel pack from `CompactBoardState` directly into a reusable `CUDA_PINNED` bucket!
+/// Eliminates both the 7-12 MB heap `vec![0.0]` allocation and the single-threaded `fill_bucket_buffers` copy!
+fn fill_compact_states_parallel(
+    dst_ent: &mut [f32],
+    dst_pair: &mut [f32],
+    dst_glob: &mut [f32],
+    states: &[crate::search::CompactBoardState],
+    b_bucket: usize,
+    n_bucket: usize,
+) {
+    use rayon::prelude::*;
+    let fe = crate::search::F_ENT;
+    let fp = crate::search::F_PAIR;
+    let fg = crate::search::F_GLOBAL;
+    let ent_stride = n_bucket * fe;
+    let pair_stride = n_bucket * n_bucket * fp;
+    let copy_b = states.len().min(b_bucket);
+
+    dst_ent[..copy_b * ent_stride]
+        .par_chunks_mut(ent_stride)
+        .zip(dst_pair[..copy_b * pair_stride].par_chunks_mut(pair_stride))
+        .zip(dst_glob[..copy_b * fg].par_chunks_mut(fg))
+        .zip(states[..copy_b].par_iter())
+        .for_each(|(((e_dst, p_dst), g_dst), st)| {
+            let ni = (st.n_ent as usize).min(n_bucket);
+            e_dst[..ni * fe].copy_from_slice(&st.ent[..ni * fe]);
+            if ni < n_bucket {
+                e_dst[ni * fe..].fill(0.0);
+            }
+            crate::search::write_pair_from_compact_strided(&st.geom, &st.los_u64, ni, n_bucket, p_dst);
+            if ni < n_bucket {
+                for row in 0..ni {
+                    let r0 = row * n_bucket * fp;
+                    p_dst[r0 + ni * fp..r0 + n_bucket * fp].fill(0.0);
+                }
+                p_dst[ni * n_bucket * fp..].fill(0.0);
+            }
+            g_dst[..fg].copy_from_slice(&st.glob);
+        });
+
+    if copy_b < b_bucket {
+        dst_ent[copy_b * ent_stride..].fill(0.0);
+        dst_pair[copy_b * pair_stride..].fill(0.0);
+        dst_glob[copy_b * fg..].fill(0.0);
+    }
+}
+
+/// Fast zero-alloc direct True Afterstate batch evaluation directly from `CompactBoardState`s into `CUDA_PINNED` TRT buckets.
+/// When `values_only=true`, skips copying `emb` and `aux` output tensors (used by MCTS `leaf_mode >= 3`).
+pub fn eval_afterstate_compact_direct(
+    states: &[crate::search::CompactBoardState],
+    n_in: usize,
+    values_only: bool,
+) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), String> {
+    let batch_size = states.len();
+    if batch_size == 0 {
+        return Ok((Vec::new(), Vec::new(), Vec::new()));
+    }
+    let st = ORT_STATE.get().ok_or_else(|| "ORT not initialized".to_string())?;
+    let mut aft_guard = st.afterstate.lock().map_err(|_| "afterstate lock poisoned")?;
+    if let Some(bm) = aft_guard.as_mut() {
+        let n_bucket = select_n_bucket(n_in);
+        if bm.uses_cuda_pinned && batch_size <= 128 {
+            let b_bucket = if batch_size == 1 { 1 } else { select_b_bucket(batch_size) };
+            let key = (n_bucket, b_bucket);
+            if !bm.board_slots.contains_key(&key) {
+                let sess_ref = if n_bucket == BUCKET_N_SMALL { &bm.sess_n32 } else { &bm.sess_n64 };
+                if let Some(slot) = create_pinned_board_slot(sess_ref, n_bucket, b_bucket) {
+                    bm.board_slots.insert(key, slot);
+                }
+            }
+            if let Some(slot) = bm.board_slots.get_mut(&key) {
+                fill_compact_states_parallel(
+                    slot.t_ent.extract_tensor_mut().1,
+                    slot.t_pair.extract_tensor_mut().1,
+                    slot.t_glob.extract_tensor_mut().1,
+                    states,
+                    b_bucket,
+                    n_bucket,
+                );
+                slot.io.bind_input("ent", &slot.t_ent).map_err(|e| format!("rebind ent err: {e}"))?;
+                slot.io.bind_input("pair", &slot.t_pair).map_err(|e| format!("rebind pair err: {e}"))?;
+                slot.io.bind_input("glob", &slot.t_glob).map_err(|e| format!("rebind glob err: {e}"))?;
+                let sess = if n_bucket == BUCKET_N_SMALL { &mut bm.sess_n32 } else { &mut bm.sess_n64 };
+                let outputs = sess
+                    .run_binding(&slot.io)
+                    .map_err(|e| format!("board run_binding err: {e}"))?;
+                let n_out = slot.out_names.len();
+                if values_only {
+                    let v_idx = if n_out >= 2 { 1 } else { 0 };
+                    let (_, sl) = outputs[v_idx]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| format!("extract val out err: {e}"))?;
+                    let stride = sl.len() / b_bucket.max(1);
+                    return Ok((Vec::new(), sl[..batch_size * stride].to_vec(), Vec::new()));
+                }
+                let mut outs = Vec::with_capacity(n_out);
+                for i in 0..n_out {
+                    let (_, sl) = outputs[i]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| format!("extract board out[{i}] err: {e}"))?;
+                    let stride = sl.len() / b_bucket.max(1);
+                    outs.push(sl[..batch_size * stride].to_vec());
+                }
+                if outs.len() >= 3 {
+                    let aux = outs.remove(2);
+                    let val = outs.remove(1);
+                    let emb = outs.remove(0);
+                    return Ok((emb, val, aux));
+                } else if outs.len() == 2 {
+                    let val = outs.remove(1);
+                    let emb = outs.remove(0);
+                    return Ok((emb, val, Vec::new()));
+                } else if outs.len() == 1 {
+                    let val = outs.remove(0);
+                    return Ok((Vec::new(), val, Vec::new()));
+                }
+                return Err("afterstate model produced 0 outputs".to_string());
+            }
+        }
+    }
+    drop(aft_guard);
+    let (ent_b, pair_b, glob_b) = crate::search::pack_compact_states_for_ort(states, n_in);
+    eval_afterstate_batch(&ent_b, &pair_b, &glob_b, batch_size, n_in)
+}

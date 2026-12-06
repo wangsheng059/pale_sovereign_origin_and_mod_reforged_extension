@@ -58,7 +58,7 @@ SHARD_DIR = DATA_DIR / "_tmp_g81_shards"
 VALUE_SCALE = 180.0
 SOFTMAX_TAU = 13.0
 PAIR_MIN_DQ = 6.0
-PAIR_MIN_SNR_Z = 1.5
+PAIR_MIN_SNR_Z = 0.75
 SE_FLOOR = 4.0
 CONTESTED_Q_MAX = 160.0
 EARLY_ROUND_GLOB_MAX = 6.5 / 15.0  # R1-R6 (`glob[0] = min(1.5, round / 15.0)`)
@@ -415,6 +415,11 @@ def collate_afterstate_microbatch_v2(
         "k_mask": torch.from_numpy(k_mask).to(device, non_blocking=True),
         "k_list": k_list,
         "eco": torch.tensor(eco_list, dtype=torch.int64, device=device),
+        "val_pure_mask": torch.tensor(
+            [1.0 if int(r.get("is_pure_val", 1)) != 0 else 0.0 for r in recs],
+            dtype=torch.float32,
+            device=device,
+        ),
     }
 
 
@@ -423,16 +428,16 @@ def compute_afterstate_losses_gen81(
     batch: Dict[str, torch.Tensor],
     use_bf16: bool = True,
     val_weight: float = 1.75,
+    sym_mult: float = 1.0,
 ) -> Tuple[torch.Tensor, Dict[str, float]]:
-    """Gen 81 Layer-3 SNR-Filtered Loss + High-Precision Value Head Supervision:
-    - Policy `loss_pair`: filters by `z = dq / max(se_pair, 4.0) >= 1.5` (and `dq >= 6.0`) and smoothly weights
-      by `sigmoid((z - 1.2) * 1.5) * log1p((dq - 2.0) / 8.0)`, suppressing noisy MC flips while preserving tight
-      48-game Sequential Racing pairs!
-    - Policy `loss_kl`: relaxed `tau=13.0` on contested (`|Q_0|<=160`) + clutch (`|Q_0|<=265, spread>=12`) states,
-      with `1.5x` weight on decisive `R1-R6` clash rounds.
-    - Value `loss_val`: strengthened `val_weight=1.75`, tighter Huber `beta=0.08`, strong `0.85` 1B direct supervision
-      + `0.75` 1B-vs-2B consistency (`beta=0.03`) + `0.45` raw antisym zero-centering targeting `ValMAE <= 0.165`
-      and `1B-vs-2B MAE <= 0.008`!
+    """Gen 81 Layer-3 Upgraded Loss (Unbiased Soft-Max Value + Top-Rank/Arm-0 Focal + 4-Eco Balanced Gradients):
+    1. Value `v_tgt_pre`: replaces `max_k Q_k` (MC Max-Bias `+12..+22`) with unbiased soft-max expectation
+       `0.5 * Q_0 + 0.5 * sum_k pi_k * Q_k`, eliminating optimistic Value-Leaf drift in `leaf_mode=5`.
+    2. Policy `loss_pair`: LambdaRank-style focal weighting (`3.0x` Top-1 vs Top-2, `2.25x` pairs touching `argmax Q`
+       or `arm 0` override boundary, `0.75x` mediocre tail pairs) + smooth CRN SNR gate (`z >= 0.75`).
+    3. 4-Ecosystem Gradient Balance: normalizes intra-node `dq` by `clamp(q_spread / 2.5, 8.0, 24.0)` and computes
+       `loss_kl` & `loss_pair` per `eco_id in {0,1,2,3}` with equal eco weighting so Pale/Mirror (`+-40..60`)
+       never drown out Pure-Living (`+-8..18`) tactical micro gradients!
     """
     with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
         h_all, v_anti_all, v_pos_raw, v_neg_raw, aux_prob_all, aux_logits_all = model.forward_board_train(
@@ -462,11 +467,12 @@ def compute_afterstate_losses_gen81(
     q_flat = batch["q_flat"].float()
     q_pad = batch["q_pad"].float()
     se_pad = batch["se_pad"].float().clamp(min=0.0, max=60.0)
+    eco_t = batch["eco"]
 
     q0 = q_pad[:, 0]
     q_masked_hi = torch.where(k_mask, q_pad, torch.full_like(q_pad, -1e9))
     q_masked_lo = torch.where(k_mask, q_pad, torch.full_like(q_pad, 1e9))
-    q_spread = q_masked_hi.max(dim=-1).values - q_masked_lo.min(dim=-1).values
+    q_spread = (q_masked_hi.max(dim=-1).values - q_masked_lo.min(dim=-1).values).clamp(min=0.0)
     is_contested = q0.abs() <= CONTESTED_Q_MAX
     is_clutch = (~is_contested) & (q0.abs() <= 265.0) & (q_spread >= 12.0)
     tier_w = torch.where(is_contested, 1.0, torch.where(is_clutch, 0.30, 0.0))
@@ -474,16 +480,12 @@ def compute_afterstate_losses_gen81(
     round_w = torch.where(pre_round_norm <= EARLY_ROUND_GLOB_MAX, 1.5, 1.0)
     pol_w = round_w * tier_w
 
-    # 1. Relaxed ListNet KL Divergence (`tau = 13.0`), contested + clutch states, R1-R6 1.5x
+    # 1. Relaxed ListNet KL Divergence (`tau = 13.0`), per-ecosystem balanced!
     log_p = F.log_softmax(logits_pad, dim=-1)
     pi_tgt = batch["pi_pad"].float()
     kl_per_node = -(pi_tgt * log_p.clamp(min=-20.0)).sum(dim=-1)
-    if pol_w.sum() > 0.5:
-        loss_kl = (kl_per_node * pol_w).sum() / pol_w.sum().clamp(min=1e-6)
-    else:
-        loss_kl = logits_raw.sum() * 0.0
 
-    # 2. SNR-Filtered & Smoothly Weighted Pairwise Ranking Loss (`z = dq / max(se_pair, 4.0) >= 1.5`)
+    # 2. SNR-Filtered, Top-Rank/Arm-0 Focal, Eco-Balanced Pairwise Ranking Loss
     K_max = q_pad.size(1)
     dq = q_pad.unsqueeze(2) - q_pad.unsqueeze(1)  # [B, K, K]
     dl = logits_pad.unsqueeze(2) - logits_pad.unsqueeze(1)
@@ -495,9 +497,19 @@ def compute_afterstate_losses_gen81(
     se_pair = torch.where(
         is_i0,
         se_j,
-        torch.where(is_j0, se_i, torch.hypot(se_i, se_j)),
+        torch.where(is_j0, se_i, 0.5 * (se_i + se_j)),
     ).clamp(min=SE_FLOOR)
     z_snr = dq / se_pair
+
+    best_k = q_masked_hi.argmax(dim=-1)  # [B]
+    is_i_best = idx_k.view(1, K_max, 1) == best_k.view(-1, 1, 1)
+    is_j_best = idx_k.view(1, 1, K_max) == best_k.view(-1, 1, 1)
+    q_no_best = q_masked_hi.masked_fill(idx_k.view(1, K_max) == best_k.view(-1, 1), -1e9)
+    second_k = q_no_best.argmax(dim=-1)
+    is_top2_pair = (is_i_best & (idx_k.view(1, 1, K_max) == second_k.view(-1, 1, 1))) | (
+        is_j_best & (idx_k.view(1, K_max, 1) == second_k.view(-1, 1, 1))
+    )
+    focal_w = torch.where(is_top2_pair, 3.0, torch.where(is_i_best | is_j_best | is_i0 | is_j0, 2.25, 0.75))
 
     pol_active = is_contested | is_clutch
     pair_valid = (
@@ -507,29 +519,74 @@ def compute_afterstate_losses_gen81(
         & (z_snr >= PAIR_MIN_SNR_Z)
         & pol_active.view(-1, 1, 1)
     )
-    if pair_valid.any():
-        pw_3d = pol_w.view(-1, 1, 1).expand_as(dq)
-        w_snr = torch.sigmoid((z_snr[pair_valid] - 1.2) * 1.5)
-        w_pair = pw_3d[pair_valid] * w_snr * torch.log1p((dq[pair_valid] - 2.0).clamp(min=0.0) / 8.0)
-        loss_pair = (w_pair * F.softplus(0.65 - dl[pair_valid])).sum() / w_pair.sum().clamp(min=1e-6)
+    node_scale = (q_spread / 2.5).clamp(min=8.0, max=24.0).view(-1, 1, 1)
+    w_snr = torch.sigmoid((z_snr - 0.9) * 1.8)
+    w_amp = torch.log1p((dq - 2.0).clamp(min=0.0) / node_scale)
+    w_pair_all = pol_w.view(-1, 1, 1) * focal_w * w_snr * w_amp
+    pair_loss_mat = F.softplus(0.65 - dl)
+
+    kl_eco_losses = []
+    kl_eco_weights = []
+    pr_eco_losses = []
+    pr_eco_weights = []
+    for eid in (0, 1, 2, 3):
+        em = eco_t == eid
+        if not em.any():
+            continue
+        pw_e = pol_w * em.float()
+        pw_sum = pw_e.sum()
+        if float(pw_sum.item()) > 0.5:
+            n_act_e = int((pw_e > 0.0).sum().item())
+            kl_eco_losses.append((kl_per_node * pw_e).sum() / pw_sum.clamp(min=1e-6))
+            kl_eco_weights.append(min(1.0, n_act_e / 4.0))
+        pv_e = pair_valid & em.view(-1, 1, 1)
+        if pv_e.any():
+            wp_e = w_pair_all[pv_e]
+            wp_sum = wp_e.sum()
+            if float(wp_sum.item()) > 1e-4:
+                n_nd_e = int(pv_e.any(dim=(1, 2)).sum().item())
+                pr_eco_losses.append((wp_e * pair_loss_mat[pv_e]).sum() / wp_sum.clamp(min=1e-6))
+                pr_eco_weights.append(min(1.0, n_nd_e / 4.0))
+
+    if kl_eco_losses:
+        loss_kl = sum(w * l for w, l in zip(kl_eco_weights, kl_eco_losses)) / max(1e-6, sum(kl_eco_weights))
+    else:
+        loss_kl = logits_raw.sum() * 0.0
+
+    if pr_eco_losses:
+        loss_pair = sum(w * l for w, l in zip(pr_eco_weights, pr_eco_losses)) / max(1e-6, sum(pr_eco_weights))
     else:
         loss_pair = logits_raw.sum() * 0.0
 
-    # 3. High-Precision Full-Range Zero-Sum Value Regression (`VALUE_SCALE=180.0`) + Tight Native 1B Parity!
-    q_best_node = q_masked_hi.max(dim=-1).values
-    v_tgt_pre = torch.tanh(q_best_node / VALUE_SCALE)
+    # 3. High-Precision Full-Range Zero-Sum Value Regression (`VALUE_SCALE=180.0`) WITHOUT Max-Bias!
+    #    Uses unbiased `0.5 * Q_0 + 0.5 * sum_k pi_k * Q_k` instead of extreme-value `max_k Q_k`.
+    #    When `val_pure_mask` is supplied (decoupled calibration), ONLY pure-34R zero-bias nodes supervise
+    #    absolute V targets while ALL nodes enforce 1B-vs-2B & antisymmetry consistency!
+    q_soft_node = (pi_tgt * q_pad).sum(dim=-1)
+    q_pre_tgt = 0.5 * q0 + 0.5 * q_soft_node
+    v_tgt_pre = torch.tanh(q_pre_tgt / VALUE_SCALE)
     v_tgt_post = torch.tanh(q_flat / VALUE_SCALE)
-
-    loss_val_2b = (
-        0.70 * F.smooth_l1_loss(v_all_f[pre_n], v_tgt_pre, beta=0.08)
-        + 0.30 * F.smooth_l1_loss(v_all_f[post_idx], v_tgt_post, beta=0.08)
-    )
-    loss_val_1b = (
-        0.70 * F.smooth_l1_loss(v_1b_f[pre_n], v_tgt_pre, beta=0.08)
-        + 0.30 * F.smooth_l1_loss(v_1b_f[post_idx], v_tgt_post, beta=0.08)
-    )
+    v_pm = batch.get("val_pure_mask")
+    if v_pm is not None and float(v_pm.sum().item()) > 0.5 and float(v_pm.min().item()) < 0.5:
+        pm_pre = v_pm.float()
+        pm_post = pm_pre.unsqueeze(1).expand_as(k_mask)[k_mask]
+        l2b_pre = (F.smooth_l1_loss(v_all_f[pre_n], v_tgt_pre, beta=0.08, reduction="none") * pm_pre).sum() / pm_pre.sum().clamp(min=1.0)
+        l2b_post = (F.smooth_l1_loss(v_all_f[post_idx], v_tgt_post, beta=0.08, reduction="none") * pm_post).sum() / pm_post.sum().clamp(min=1.0)
+        l1b_pre = (F.smooth_l1_loss(v_1b_f[pre_n], v_tgt_pre, beta=0.08, reduction="none") * pm_pre).sum() / pm_pre.sum().clamp(min=1.0)
+        l1b_post = (F.smooth_l1_loss(v_1b_f[post_idx], v_tgt_post, beta=0.08, reduction="none") * pm_post).sum() / pm_post.sum().clamp(min=1.0)
+        loss_val_2b = 0.70 * l2b_pre + 0.30 * l2b_post
+        loss_val_1b = 0.70 * l1b_pre + 0.30 * l1b_post
+    else:
+        loss_val_2b = (
+            0.70 * F.smooth_l1_loss(v_all_f[pre_n], v_tgt_pre, beta=0.08)
+            + 0.30 * F.smooth_l1_loss(v_all_f[post_idx], v_tgt_post, beta=0.08)
+        )
+        loss_val_1b = (
+            0.70 * F.smooth_l1_loss(v_1b_f[pre_n], v_tgt_pre, beta=0.08)
+            + 0.30 * F.smooth_l1_loss(v_1b_f[post_idx], v_tgt_post, beta=0.08)
+        )
     loss_1b2b = F.smooth_l1_loss(v_1b_f, v_all_f.detach(), beta=0.03)
-    loss_val = loss_val_2b + 0.85 * loss_val_1b + 0.75 * loss_1b2b + 0.45 * v_sym_pen
+    loss_val = loss_val_2b + 0.85 * loss_val_1b + (0.75 * float(sym_mult)) * loss_1b2b + (0.45 * float(sym_mult)) * v_sym_pen
 
     # 4. Auxiliary Next-Round Casualty & Morale-Collapse Risk BCE
     loss_aux = F.binary_cross_entropy_with_logits(aux_logits_post, aux_tgt)
@@ -560,10 +617,13 @@ def evaluate_afterstate_records_v2(
     pair10_con_tot = 0.0
     pair20_ok = 0.0
     pair20_tot = 0.0
+    pair_top_ok = 0.0
+    pair_top_tot = 0.0
     top1_gain = 0.0
     oracle_gain = 0.0
     val_mae_2b = 0.0
     val_mae_1b = 0.0
+    val_mae_max = 0.0
     mae_1b_vs_2b = 0.0
     val_n = 0
     aux_bce_sum = 0.0
@@ -605,9 +665,13 @@ def evaluate_afterstate_records_v2(
             eco = int(r["eco_id"])
             sc = logits_np[bi, :k]
             qs = r["q"]
-            vt = math.tanh(float(np.max(qs)) / VALUE_SCALE)
+            ex_q = np.exp(np.clip((qs - float(np.max(qs))) / SOFTMAX_TAU, -20.0, 0.0))
+            pi_q = ex_q / max(1e-9, float(ex_q.sum()))
+            vt = math.tanh((0.5 * float(qs[0]) + 0.5 * float(np.dot(pi_q, qs))) / VALUE_SCALE)
+            vt_max = math.tanh(float(np.max(qs)) / VALUE_SCALE)
             val_mae_2b += abs(float(v_pre_2b[bi]) - vt)
             val_mae_1b += abs(float(v_pre_1b[bi]) - vt)
+            val_mae_max += abs(float(v_pre_2b[bi]) - vt_max)
             mae_1b_vs_2b += abs(float(v_pre_1b[bi]) - float(v_pre_2b[bi]))
             val_n += 1
             best_m = int(np.argmax(sc))
@@ -622,6 +686,9 @@ def evaluate_afterstate_records_v2(
                         pair10_tot += 1.0
                         ok = 1.0 if sc[a] > sc[b_i] else (0.5 if sc[a] == sc[b_i] else 0.0)
                         pair10_ok += ok
+                        if a == best_o or b_i == best_o or a == 0 or b_i == 0:
+                            pair_top_tot += 1.0
+                            pair_top_ok += ok
                         if is_con:
                             pair10_con_tot += 1.0
                             pair10_con_ok += ok
@@ -637,6 +704,7 @@ def evaluate_afterstate_records_v2(
         "n_nodes": len(recs),
         "pair_auc_10": 100.0 * pair10_ok / max(1.0, pair10_tot),
         "pair_auc_10_contested": 100.0 * pair10_con_ok / max(1.0, pair10_con_tot),
+        "pair_auc_10_focal": 100.0 * pair_top_ok / max(1.0, pair_top_tot),
         "pair_auc_20": 100.0 * pair20_ok / max(1.0, pair20_tot),
         "pale_auc_10": 100.0 * eco_p10_ok[0] / max(1.0, eco_p10_tot[0]),
         "liv_auc_10": 100.0 * eco_p10_ok[1] / max(1.0, eco_p10_tot[1]),
@@ -646,6 +714,7 @@ def evaluate_afterstate_records_v2(
         "oracle_gain": oracle_gain / n_nd,
         "val_mae": val_mae_2b / max(1, val_n),
         "val_mae_1b": val_mae_1b / max(1, val_n),
+        "val_mae_max": val_mae_max / max(1, val_n),
         "mae_1b_vs_2b": mae_1b_vs_2b / max(1, val_n),
         "aux_bce": aux_bce_sum / max(1, aux_n),
     }
@@ -806,7 +875,10 @@ def train_model(args, shard_paths: List[pathlib.Path], val_path: pathlib.Path, v
         cur_lr = opt.param_groups[0]["lr"]
         v64_s = (
             f" | CRN64={val64_m['pair_auc_10']:.2f}%(con={val64_m['pair_auc_10_contested']:.2f}% "
-            f"VMAE={val64_m['val_mae']:.4f} 1B2B={val64_m['mae_1b_vs_2b']:.4f})"
+            f"foc={val64_m['pair_auc_10_focal']:.2f}% "
+            f"P={val64_m['pale_auc_10']:.1f}% L={val64_m['liv_auc_10']:.1f}% "
+            f"B={val64_m['beast_auc_10']:.1f}% M={val64_m['mirror_auc_10']:.1f}% "
+            f"VMAE={val64_m['val_mae']:.4f}(mx={val64_m['val_mae_max']:.4f}) 1B2B={val64_m['mae_1b_vs_2b']:.4f})"
             if val64_m
             else ""
         )
@@ -821,14 +893,20 @@ def train_model(args, shard_paths: List[pathlib.Path], val_path: pathlib.Path, v
             flush=True,
         )
 
-        # Selection heavily rewards unbiased CRN64 PairAUC, sharp Value MAE <= 0.165, and tight 1B-vs-2B <= 0.008!
+        # Selection heavily rewards unbiased CRN64 PairAUC, balanced 4-eco floor, sharp Value MAE <= 0.165, and tight 1B-vs-2B <= 0.008!
         ref_vmae = val64_m["val_mae"] if val64_m else val_m["val_mae"]
         ref_1b2b = val64_m["mae_1b_vs_2b"] if val64_m else val_m["mae_1b_vs_2b"]
         v64_auc = (0.50 * val64_m["pair_auc_10"] + 0.50 * val64_m["pair_auc_10_contested"]) if val64_m else val_m["pair_auc_10"]
+        v64_eco_min = (
+            min(val64_m["pale_auc_10"], val64_m["liv_auc_10"], val64_m["beast_auc_10"], val64_m["mirror_auc_10"])
+            if val64_m
+            else val_m["liv_auc_10"]
+        )
         sel_score = (
-            0.30 * val_m["pair_auc_10"]
-            + 0.25 * val_m["pair_auc_10_contested"]
-            + 0.45 * v64_auc
+            0.25 * val_m["pair_auc_10"]
+            + 0.20 * val_m["pair_auc_10_contested"]
+            + 0.40 * v64_auc
+            + 0.15 * v64_eco_min
             - 35.0 * ref_vmae
             - 50.0 * max(0.0, ref_1b2b - 0.008)
         )
