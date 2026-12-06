@@ -826,6 +826,15 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
         else:
             se_vals = np.zeros(k, dtype=np.float32)
             sd_vals = np.zeros(k, dtype=np.float32)
+        if first_u32 == ZBIN_V3_MAGIC and version >= 4:
+            v_root = float(np.frombuffer(mv[pos : pos + 4], dtype="<f4")[0])
+            z_sym = float(np.frombuffer(mv[pos + 4 : pos + 8], dtype="<f4")[0])
+            pos += 8
+            has_z_sym = True
+        else:
+            v_root = float(np.dot(pi_vals, q_vals)) if k > 0 else 0.0
+            z_sym = v_root
+            has_z_sym = False
         cand_feats = np.frombuffer(mv[pos : pos + k * F_CAND * 2], dtype="<f2").reshape(k, F_CAND).copy()
         pos += k * F_CAND * 2
 
@@ -852,6 +861,9 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
             "aux": aux_risk,
             "se": se_vals,
             "sd": sd_vals,
+            "v_root": v_root,
+            "z_sym": z_sym,
+            "has_z_sym": has_z_sym,
             "cand": cand_feats,
             "states": states,
         })
@@ -1273,7 +1285,7 @@ HexAfterstateNetGen82 = HexAfterstateNetGen79
 def build_gen82_afterstate_9m(
     dropout: float = 0.08,
     f_ent: int = 46,
-    shared_pair_bias: bool = False,
+    shared_pair_bias: bool = True,
 ) -> HexAfterstateNetGen79:
     """Construct Gen 82 ~9M True Afterstate Network (`d_model=320, n_heads=8, n_layers=6, d_ff=1280, f_ent=46`)."""
     return HexAfterstateNetGen79(

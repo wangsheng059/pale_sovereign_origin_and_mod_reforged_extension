@@ -944,7 +944,7 @@ fn generate_ranking_dataset_bytes<'py>(
 /// Gen 81 Phase 1: Generate `.zbin v2` True Afterstate strong-teacher dataset on 24 cores + batched GPU V_6R control variate.
 /// Returns `(packed_bytes, n_kept, n_scanned)`.
 #[pyfunction]
-#[pyo3(signature = (snap_jsons, n_procgen=2400, nodes_per_battle=18, n_screen=6, n_refine=16, hard_delta=8.0, quiet_keep_prob=0.12, base_seed=81001, adv_hvt_min=true, q_abs_max=0.0, eco_mode=3, n_tight=48, v6r_blend_w=0.0, dagger_prob=0.0))]
+#[pyo3(signature = (snap_jsons, n_procgen=2400, nodes_per_battle=18, n_screen=6, n_refine=16, hard_delta=8.0, quiet_keep_prob=0.12, base_seed=81001, adv_hvt_min=true, q_abs_max=0.0, eco_mode=3, n_tight=48, v6r_blend_w=0.0, dagger_prob=0.0, leaf_horizon_r=6, mcts_sims=32))]
 #[allow(clippy::too_many_arguments)]
 fn generate_afterstate_dataset_bytes<'py>(
     py: Python<'py>,
@@ -962,15 +962,17 @@ fn generate_afterstate_dataset_bytes<'py>(
     n_tight: usize,
     v6r_blend_w: f32,
     dagger_prob: f32,
+    leaf_horizon_r: u16,
+    mcts_sims: usize,
 ) -> PyResult<(Bound<'py, PyBytes>, usize, usize)> {
     let parsed: Vec<FlatBattleState> = snap_jsons
         .iter()
-        .map(|s| parse_snapshot_json(s, 1))
+        .map(|s| parse_snapshot_json(s, 1).or_else(|_| parse_live_public_json(s, 1).map(|x| x.0)))
         .collect::<Result<Vec<_>, _>>()
         .map_err(PyValueError::new_err)?;
 
     let (packed, n_kept, n_scanned) = py.allow_threads(|| {
-        let (recs, scanned) = generate_afterstate_records(
+        let (recs, scanned) = generate_afterstate_records_ext(
             &parsed,
             n_procgen,
             nodes_per_battle,
@@ -985,6 +987,8 @@ fn generate_afterstate_dataset_bytes<'py>(
             n_tight,
             v6r_blend_w,
             dagger_prob,
+            leaf_horizon_r,
+            mcts_sims,
         );
         let n_k = recs.len();
         let bytes = pack_afterstate_records_binary(&recs);
@@ -1034,6 +1038,8 @@ fn extract_afterstate_batch_bytes<'py>(
         aux_risk: vec![0.0; k * 2],
         se_vals: vec![0.0; k],
         sd_vals: vec![0.0; k],
+        v_root: 0.0,
+        z_sym: 0.0,
     };
     let packed = pack_afterstate_records_binary(&[rec]);
     let cands_meta: Vec<(u8, i16, i16)> = cands.iter().map(|c| (c.kind, c.dest_tile, c.target_uid)).collect();

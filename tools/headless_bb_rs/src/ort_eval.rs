@@ -970,38 +970,55 @@ fn fill_compact_states_parallel(
     let pair_stride = n_bucket * n_bucket * fp;
     let copy_b = states.len().min(b_bucket);
 
-    dst_ent[..copy_b * ent_stride]
-        .par_chunks_mut(ent_stride)
-        .zip(dst_pair[..copy_b * pair_stride].par_chunks_mut(pair_stride))
-        .zip(dst_glob[..copy_b * fg].par_chunks_mut(fg))
-        .zip(states[..copy_b].par_iter())
-        .for_each(|(((e_dst, p_dst), g_dst), st)| {
-            let ni = (st.n_ent as usize).min(n_bucket);
-            if src_fe == dst_fe {
-                e_dst[..ni * dst_fe].copy_from_slice(&st.ent[..ni * dst_fe]);
-            } else {
-                for ti in 0..ni {
-                    let s_off = ti * src_fe;
-                    let d_off = ti * dst_fe;
-                    e_dst[d_off..d_off + copy_fe].copy_from_slice(&st.ent[s_off..s_off + copy_fe]);
-                    if copy_fe < dst_fe {
-                        e_dst[d_off + copy_fe..d_off + dst_fe].fill(0.0);
-                    }
+    let fill_one = |(((e_dst, p_dst), g_dst), st): (
+        ((&mut [f32], &mut [f32]), &mut [f32]),
+        &crate::search::CompactBoardState,
+    )| {
+        let ni = (st.n_ent as usize).min(n_bucket);
+        if src_fe == dst_fe {
+            e_dst[..ni * dst_fe].copy_from_slice(&st.ent[..ni * dst_fe]);
+        } else {
+            for ti in 0..ni {
+                let s_off = ti * src_fe;
+                let d_off = ti * dst_fe;
+                e_dst[d_off..d_off + copy_fe].copy_from_slice(&st.ent[s_off..s_off + copy_fe]);
+                if copy_fe < dst_fe {
+                    e_dst[d_off + copy_fe..d_off + dst_fe].fill(0.0);
                 }
             }
-            if ni < n_bucket {
-                e_dst[ni * dst_fe..].fill(0.0);
+        }
+        if ni < n_bucket {
+            e_dst[ni * dst_fe..].fill(0.0);
+        }
+        crate::search::write_pair_from_compact_strided(&st.geom, &st.los_u64, ni, n_bucket, p_dst);
+        if ni < n_bucket {
+            for row in 0..ni {
+                let r0 = row * n_bucket * fp;
+                p_dst[r0 + ni * fp..r0 + n_bucket * fp].fill(0.0);
             }
-            crate::search::write_pair_from_compact_strided(&st.geom, &st.los_u64, ni, n_bucket, p_dst);
-            if ni < n_bucket {
-                for row in 0..ni {
-                    let r0 = row * n_bucket * fp;
-                    p_dst[r0 + ni * fp..r0 + n_bucket * fp].fill(0.0);
-                }
-                p_dst[ni * n_bucket * fp..].fill(0.0);
-            }
-            g_dst[..fg].copy_from_slice(&st.glob);
-        });
+            p_dst[ni * n_bucket * fp..].fill(0.0);
+        }
+        g_dst[..fg].copy_from_slice(&st.glob);
+    };
+
+    // CRITICAL: Never enter Rayon's work-stealing scheduler while already on a Rayon worker thread
+    // and holding `st.afterstate.lock()`, otherwise `latch.wait()` can steal an outer `par_iter` job
+    // on the same thread and re-enter the non-reentrant `Mutex`!
+    if rayon::current_thread_index().is_none() && copy_b >= 32 {
+        dst_ent[..copy_b * ent_stride]
+            .par_chunks_mut(ent_stride)
+            .zip(dst_pair[..copy_b * pair_stride].par_chunks_mut(pair_stride))
+            .zip(dst_glob[..copy_b * fg].par_chunks_mut(fg))
+            .zip(states[..copy_b].par_iter())
+            .for_each(fill_one);
+    } else {
+        dst_ent[..copy_b * ent_stride]
+            .chunks_mut(ent_stride)
+            .zip(dst_pair[..copy_b * pair_stride].chunks_mut(pair_stride))
+            .zip(dst_glob[..copy_b * fg].chunks_mut(fg))
+            .zip(states[..copy_b].iter())
+            .for_each(fill_one);
+    }
 
     if copy_b < b_bucket {
         dst_ent[copy_b * ent_stride..].fill(0.0);

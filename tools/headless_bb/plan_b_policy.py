@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import pathlib
 import sys
 import time
@@ -872,8 +873,21 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             cnt, prev_ap, prev_tile, prev_qhs = prev_seg
             ap_spent = prev_ap - int(actor.ap)
             progressed = (int(actor.ap) < prev_ap) or (int(actor.tile) != prev_tile) or (int(actor.quick_hands_spent) > prev_qhs)
-            if cnt >= 2 or int(actor.ap) < 4 or not (0 <= ap_spent <= 4) or not progressed:
+            # Never override Pale Mentor's post-cast defensive kite on 2nd action (`Mentor death = instant defeat`)!
+            if is_pale_mentor_actor(actor) or cnt >= 2 or int(actor.ap) < 4 or not (0 <= ap_spent <= 4) or not progressed:
                 return False, False
+            # Offline 100/160ms mode (`Gen 82方案.md` line 86): trigger 2nd-action re-search on key tactical transitions
+            # (reposition/step, Quick Hands swap, multi-enemy ZoC, or low-HP crisis);
+            # Live 350-400ms mode (`budget_ms >= 220`): full 2nd-action re-search on all progressed segments!
+            if self.budget_ms < 220:
+                key_2nd = (
+                    int(actor.tile) != prev_tile
+                    or int(actor.quick_hands_spent) > prev_qhs
+                    or actor.hp_pct < 0.58
+                    or b.zoc_count_at(actor.tile, actor.side) >= 2
+                )
+                if not key_2nd:
+                    return False, False
         vis_enemies = [
             e for e in b.actors
             if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING

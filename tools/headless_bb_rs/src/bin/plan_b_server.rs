@@ -13,13 +13,16 @@ use headless_bb_rs::ort_eval;
 use headless_bb_rs::search::{eval_afterstate_single_node, ismcts_search, load_afterstate_head_file};
 use headless_bb_rs::state::parse_live_public_json;
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const ALL_REGIMES: [&str; 4] = [
     "R0_gen75_default",
@@ -64,6 +67,7 @@ struct ServerState {
     plan_b_lock: Mutex<()>,
     req_count: AtomicU64,
     shutdown: AtomicBool,
+    telemetry_tx: Option<SyncSender<String>>,
 }
 
 fn atomic_kind_name(kind: u8) -> &'static str {
@@ -675,6 +679,24 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         }
     }
 
+    if let Some(ref tx) = st.telemetry_tx {
+        if let Ok(live_val) = serde_json::from_str::<Value>(&live_json) {
+            let root_ap = actors_list.get(root_uid).map(|ra| val_i64(ra, "ap", -1)).unwrap_or(-1);
+            let root_ext = actors_list.get(root_uid).map(|ra| val_i64(ra, "id", root_uid as i64)).unwrap_or(root_uid as i64);
+            let rec_line = json!({
+                "round": cur_round,
+                "rootId": root_ext,
+                "ap": root_ap,
+                "mode_macro": mode_macro,
+                "action_kind": atomic_kind_name(best_kind),
+                "override_active": override_active,
+                "live": live_val,
+            })
+            .to_string();
+            let _ = tx.try_send(rec_line);
+        }
+    }
+
     let elapsed_ms = round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2);
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
     let cand_q_r: Vec<f64> = cand_q.iter().map(|&x| round_dec(x, 3)).collect();
@@ -883,7 +905,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "rust_ready": true,
                     "ranker_ready": st.ranker_ready,
                     "standalone": true,
-                    "telemetry_enabled": false,
+                    "telemetry_enabled": st.telemetry_tx.is_some(),
                     "pid": std::process::id(),
                     "hard_cap_ms": 400,
                 });
@@ -1028,6 +1050,7 @@ fn main() {
     let mut model_arg: Option<String> = None;
     let mut head_arg: Option<String> = None;
     let mut dll_arg: Option<String> = None;
+    let mut telemetry_dir_arg: Option<String> = None;
     let mut force_cpu = false;
     let mut self_test_only = false;
 
@@ -1055,6 +1078,10 @@ fn main() {
                 dll_arg = Some(args[i + 1].clone());
                 i += 2;
             }
+            "--dump-telemetry-dir" if i + 1 < args.len() => {
+                telemetry_dir_arg = Some(args[i + 1].clone());
+                i += 2;
+            }
             "--cpu" => {
                 force_cpu = true;
                 i += 1;
@@ -1075,22 +1102,44 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."));
 
     println!("=================================================================");
-    println!(" Battle Brothers Gen 81 Plan B AI Coprocessor (Standalone Rust)");
+    println!(" Battle Brothers Gen 82 Plan B AI Coprocessor (Standalone Rust)");
     println!("=================================================================");
 
-    let model_path = find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx");
-    let head_path = find_model_file(head_arg.as_deref(), &exe_dir, "gen81_afterstate_head.bin");
+    let (model_path, head_path, is_g82_9m) = if model_arg.is_some() || head_arg.is_some() {
+        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx")
+            .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx"));
+        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen82_afterstate_head.bin")
+            .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen81_afterstate_head.bin"));
+        let g82 = mp.as_ref().map(|p| p.to_string_lossy().contains("gen82")).unwrap_or(false);
+        (mp, hp, g82)
+    } else if let (Some(mp), Some(hp)) = (
+        find_model_file(None, &exe_dir, "gen82_afterstate_9m.onnx"),
+        find_model_file(None, &exe_dir, "gen82_afterstate_head.bin"),
+    ) {
+        (Some(mp), Some(hp), true)
+    } else if let (Some(mp), Some(hp)) = (
+        find_model_file(None, &exe_dir, "gen82_ei1_9m.onnx"),
+        find_model_file(None, &exe_dir, "gen82_ei1_head.bin"),
+    ) {
+        (Some(mp), Some(hp), true)
+    } else {
+        (
+            find_model_file(None, &exe_dir, "gen81_afterstate_4m.onnx"),
+            find_model_file(None, &exe_dir, "gen81_afterstate_head.bin"),
+            false,
+        )
+    };
     let dll_path = discover_best_ort_dll(dll_arg.as_deref(), force_cpu, &exe_dir);
 
     let mut ranker_ready = false;
     let mut ep_name = "none".to_string();
-    let mut engine_tag = "gen81_rust_ismcts_only".to_string();
+    let mut engine_tag = "gen82_rust_ismcts_only".to_string();
 
     if let (Some(mp), Some(hp)) = (model_path, head_path) {
         let mp_s = mp.to_string_lossy().to_string();
         let hp_s = hp.to_string_lossy().to_string();
         let dll_s = dll_path.as_ref().map(|p| p.to_string_lossy().to_string());
-        println!("[AI] Loading Gen 81 model: {}", mp_s);
+        println!("[AI] Loading model: {}", mp_s);
         if let Some(ref ds) = dll_s {
             println!("[AI] ONNX Runtime DLL: {}", ds);
         }
@@ -1110,7 +1159,11 @@ fn main() {
                     Ok(hmsg) => {
                         println!("[AI] Head loaded: {hmsg}");
                         ranker_ready = true;
-                        engine_tag = "gen81_rust_4090_afterstate_4m".to_string();
+                        engine_tag = if is_g82_9m {
+                            "gen82_rust_4090_afterstate_9m".to_string()
+                        } else {
+                            "gen81_rust_4090_afterstate_4m".to_string()
+                        };
                     }
                     Err(e) => {
                         eprintln!("[AI] WARNING: Failed to load afterstate head: {e}");
@@ -1122,7 +1175,45 @@ fn main() {
             }
         }
     } else {
-        eprintln!("[AI] WARNING: gen81_afterstate_4m.onnx / gen81_afterstate_head.bin not found; running pure Rust IS-MCTS.");
+        eprintln!("[AI] WARNING: ONNX / head.bin not found; running pure Rust IS-MCTS.");
+    }
+
+    let mut telemetry_tx: Option<SyncSender<String>> = None;
+    let mut telemetry_handle: Option<thread::JoinHandle<()>> = None;
+    if !self_test_only {
+        if let Some(ref tdir) = telemetry_dir_arg {
+            if !tdir.trim().is_empty() {
+                let dir_p = PathBuf::from(tdir);
+                let _ = fs::create_dir_all(&dir_p);
+                let ts = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let out_file = dir_p.join(format!("telemetry_rs_{}_{}.jsonl", ts, std::process::id()));
+                if let Ok(fh) = OpenOptions::new().create(true).append(true).open(&out_file) {
+                    let (tx, rx) = mpsc::sync_channel::<String>(4096);
+                    println!("[AI] Async live telemetry enabled -> {}", out_file.display());
+                    telemetry_tx = Some(tx);
+                    telemetry_handle = Some(thread::spawn(move || {
+                        let mut writer = BufWriter::new(fh);
+                        let mut seen: HashSet<u64> = HashSet::new();
+                        while let Ok(line) = rx.recv() {
+                            // Fast FNV-1a dedup across identical JSON records in session
+                            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+                            for b in line.as_bytes() {
+                                h ^= *b as u64;
+                                h = h.wrapping_mul(0x0100_0000_01b3);
+                            }
+                            if seen.insert(h) {
+                                let _ = writeln!(writer, "{line}");
+                                let _ = writer.flush();
+                            }
+                        }
+                        let _ = writer.flush();
+                    }));
+                }
+            }
+        }
     }
 
     let state = Arc::new(ServerState {
@@ -1132,6 +1223,7 @@ fn main() {
         plan_b_lock: Mutex::new(()),
         req_count: AtomicU64::new(0),
         shutdown: AtomicBool::new(false),
+        telemetry_tx,
     });
 
     if let Err(e) = run_self_test(&state) {
@@ -1174,6 +1266,10 @@ fn main() {
                 thread::sleep(Duration::from_millis(25));
             }
         }
+    }
+    drop(state);
+    if let Some(jh) = telemetry_handle {
+        let _ = jh.join();
     }
     println!("[AI] Plan B server shut down cleanly.");
 }
