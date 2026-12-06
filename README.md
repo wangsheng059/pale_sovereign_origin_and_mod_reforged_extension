@@ -34,6 +34,8 @@ The prebuilt V1.8.0 distribution package is published in [GitHub Releases](https
 
 ## Autopilot AI: Built-in Plan A & Bundled Gen 81 Plan B Backend
 
+**Works with all origins**: both built-in Plan A and the bundled Gen 81 Plan B AI backend work across **every campaign origin** — not just Pale Sovereign — including all **vanilla origins**, **Reforged origins**, and other expansion origins (living companies, Peasant Militia, Gladiators, Lone Wolf, Rise of Davkul, Druid, Swordmaster, etc.).
+
 The V1.8.0 release package includes **both** modes out of the box:
 
 | Mode | Location & Dependencies | How to Launch | Highlights |
