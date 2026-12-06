@@ -30,7 +30,21 @@
 
 ## 发行版本
 
-V1.8.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，希望大家能点一个 GitHub star），详细说明见 [Readme.txt](Readme.txt)。推荐使用需启动器版（附带启动器与 `zdata_cn.zip`）。预构建整合包及其第三方前置依赖不直接存放在源码树内，统一通过 Releases 随最近更新发布。V1.7.0 → V1.8.0 完整更新记录、环境要求与安装步骤请查阅 `Readme.txt`。
+V1.8.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，希望大家能点一个 GitHub star），详细说明见 [Readme.txt](Readme.txt)。推荐使用需启动器版（附带启动器、`zdata_cn.zip` 以及开箱即用的 **Gen 81 Plan B 独立 AI 后端 `plan_b_ai\` + `启动战场兄弟_含AI后端.bat`**）。预构建整合包及其第三方前置依赖不直接存放在源码树内，统一通过 Releases 随最近更新发布。V1.7.0 → V1.8.0 完整更新记录、环境要求与安装步骤请查阅 `Readme.txt`。
+
+## 自动战斗 AI：Plan A 与 Gen 81 Plan B 使用说明
+
+V1.8.0 分发包**同时包含**以下两种自动战斗模式，玩家可按喜好自由切换：
+
+| 模式 | 所在位置与依赖 | 启动方式 | 特点与适用人群 |
+| --- | --- | --- | --- |
+| **内置 Plan A** | 已打入 `data\zz_local_rules.zip`（纯 Squirrel，零外部进程） | 直接双击 `bb-launcher-gog.exe` | 冻结五门全过 Gen 75 底座 + `G78ShieldBashUnban` + `rf_second_wind` 同步 + 跨回合微推演，轻快稳健 |
+| **随包 Gen 81 Plan B 独立后端** | 已打入 V1.8.0 分发包 `plan_b_ai\`（原生 `plan_b_server.exe` + `onnxruntime.dll` + Gen 81 权重，**免装 Python / Rust / PyTorch**） | 把 `plan_b_ai\` 与 `启动战场兄弟_含AI后端.bat` 复制到游戏根目录后，直接双击 `启动战场兄弟_含AI后端.bat` | 完整 Gen 81 Value-Leaf（`leaf_mode=5 / H=8`）24 核 Rust IS-MCTS + 4.15M 真实后继网络；本机有 NVIDIA CUDA 13 + TensorRT 10 时自动提速为 **TensorRT FP16**，普通电脑自动无缝走随包 **CPU 推理**（38 人 19v19 大战实测 ~161 ms），退出游戏自动回收，中途关闭后端零延迟无感退回 Plan A |
+
+- **验证 Plan B 已生效**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen81_rust_4090_afterstate_4m"`、`"ranker_ready": true` 即可（`"ep"` 显示当前执行的后端 `TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
+- **开发者自行编译与遥测模式**：
+  - 自行编译零依赖独立服务端：在 `tools/headless_bb_rs` 下执行 `cargo build --release --no-default-features --bin plan_b_server`（生成 `target/release/plan_b_server.exe`）；
+  - Python 遥测采集与评测模式：安装 `numpy / numba / torch / onnxruntime-gpu / maturin`，在 `tools/headless_bb_rs` 执行 `maturin develop --release`，再于仓库根目录运行 `python -m tools.headless_bb.rollout_server --port 18765 --dump-telemetry-dir tools/headless_bb/data/live_telemetry`。
 
 ## 源码目录
 

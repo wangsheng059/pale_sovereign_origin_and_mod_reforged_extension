@@ -30,7 +30,21 @@ The collection was developed for the GOG release of Battle Brothers 1.5.2.3 with
 
 ## Distribution versions
 
-The prebuilt V1.8.0 distribution package is published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project interesting, a GitHub star is much appreciated — 觉得有意思的话，希望大家能点一个 GitHub star) and documented in [Readme.txt](Readme.txt). The recommended launcher edition uses the bundled launcher and `zdata_cn.zip`. These prebuilt packages and their third-party dependencies are not stored in the Git tree itself, but are uploaded to Releases alongside source updates. Refer to `Readme.txt` for the full V1.7.0 → V1.8.0 changelog, requirements, and installation steps.
+The prebuilt V1.8.0 distribution package is published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project interesting, a GitHub star is much appreciated — 觉得有意思的话，希望大家能点一个 GitHub star) and documented in [Readme.txt](Readme.txt). The recommended launcher edition bundles the launcher, `zdata_cn.zip`, **and the zero-dependency standalone Gen 81 Plan B AI backend (`plan_b_ai\` + one-click `启动战场兄弟_含AI后端.bat`)**. These prebuilt packages and their third-party dependencies are not stored in the Git tree itself, but are uploaded to Releases alongside source updates. Refer to `Readme.txt` for the full V1.7.0 → V1.8.0 changelog, requirements, and installation steps.
+
+## Autopilot AI: Built-in Plan A & Bundled Gen 81 Plan B Backend
+
+The V1.8.0 release package includes **both** modes out of the box:
+
+| Mode | Location & Dependencies | How to Launch | Highlights |
+| --- | --- | --- | --- |
+| **Built-in Plan A** | Bundled inside `data\zz_local_rules.zip` (pure Squirrel, zero external process) | Double-click `bb-launcher-gog.exe` | Frozen five-gate Gen 75 foundation + `G78ShieldBashUnban` + `rf_second_wind` sync + cross-turn micro-rollout |
+| **Bundled Gen 81 Plan B** | Bundled inside V1.8.0 ZIP under `plan_b_ai\` (native `plan_b_server.exe` + `onnxruntime.dll` + Gen 81 ONNX/head weights — **no Python, Rust, or PyTorch required**) | Extract `plan_b_ai\` and `启动战场兄弟_含AI后端.bat` to your Battle Brothers root folder, then double-click `启动战场兄弟_含AI后端.bat` | Full Gen 81 Value-Leaf (`leaf_mode=5 / H=8`) 24-core Rust IS-MCTS + 4.15M 1B True Afterstate network; auto-accelerates via **TensorRT FP16 / CUDA** if installed, or seamlessly falls back to bundled **CPU** (`~161 ms` on 38-unit 19v19 battles); auto-shuts down on game exit and seamlessly falls back to Plan A if closed mid-session |
+
+- **Verify Plan B is active**: visit `http://127.0.0.1:18765/health` after launch and confirm `"ok": true`, `"engine": "gen81_rust_4090_afterstate_4m"`, and `"ranker_ready": true` (`"ep"` shows the active execution provider).
+- **Building from source (developers & telemetry)**:
+  - Standalone zero-dependency binary: run `cargo build --release --no-default-features --bin plan_b_server` inside `tools/headless_bb_rs`;
+  - Python telemetry & benchmark server: install `numpy`, `numba`, `torch`, `onnxruntime-gpu`, `maturin`, run `maturin develop --release` inside `tools/headless_bb_rs`, then run `python -m tools.headless_bb.rollout_server --port 18765 --dump-telemetry-dir tools/headless_bb/data/live_telemetry` from the repo root.
 
 ## Source layout
 
