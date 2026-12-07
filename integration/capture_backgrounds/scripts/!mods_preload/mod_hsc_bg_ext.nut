@@ -13,7 +13,7 @@
 
 ::HSC_BgExt <- {
 	ID = "mod_hsc_bg_ext",
-	Version = "1.0.6",
+	Version = "1.0.7",
 	Name = "捕奴背景扩展",
 	BeastmasterBackground = "hsc_ac_beastmaster_background",
 	ForceBeastmaster = false,
@@ -193,6 +193,14 @@
 	candidates.push(["rf_heralds_bodyguard", "sellsword_background"]);
 	// 强盗男爵、元帅：背景专属特技 mod 的“统帅”，没装时退回冒险贵族；传令官：冒险贵族
 	local commander = ext.hasBackground("bgp_commander_background") ? "bgp_commander_background" : "adventurous_noble_background";
+	// 亡灵主宰 1.9.0 净世圣教军人类敌人映射（总部 3 位唯一传奇 Boss 在下方 onActorDeath 免疫捕获）
+	candidates.push(["pale_crusader_paladin", "bgp_old_oathtaker_background"]);
+	candidates.push(["pale_crusader_oathbringer", "bgp_old_oathtaker_background"]);
+	candidates.push(["pale_crusader_high_priest", commander]);
+	candidates.push(["pale_crusader_priest", commander]);
+	candidates.push(["pale_crusader_witch_hunter", "witchhunter_background"]);
+	candidates.push(["pale_crusader_battle_monk", "monk_background"]);
+	candidates.push(["pale_crusader_monk", "monk_background"]);
 	candidates.push(["rf_bandit_baron", commander]);
 	candidates.push(["rf_herald", "adventurous_noble_background"]);
 	candidates.push(["rf_marshal", commander]);
@@ -276,6 +284,22 @@
 		if (_background == "bgp_commander_background") return "Commander";
 		if (_background == "bgp_necromancer_background") return "Necromancer";
 		return getNameEN.call(this, _background);
+	}
+
+	// 净世圣廷 3 位唯一传奇 Boss（带 PaleCrusaderBoss 旗标）免疫奴隶捕获
+	if ("onActorDeath" in H)
+	{
+		local baseOnActorDeath = H.onActorDeath;
+		H.onActorDeath = function( _victim, _killer )
+		{
+			try
+			{
+				if (_victim != null && !::MSU.isNull(_victim) && _victim.getFlags().has("PaleCrusaderBoss"))
+					return;
+			}
+			catch (e) {}
+			return baseOnActorDeath.call(this, _victim, _killer);
+		};
 	}
 
 	::logInfo("mod_hsc_bg_ext: 已加入 " + ext.AddedRules.len() + " 条背景规则");

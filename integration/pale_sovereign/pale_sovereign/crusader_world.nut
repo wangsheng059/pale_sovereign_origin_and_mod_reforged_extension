@@ -1,0 +1,1159 @@
+// Pale Crusaders world lifecycle: Northern Noble bidirectional alliance, hot-injection, near-town camp placement, HQ spawn, and 3-stage progression.
+local S = ::PaleSovereign;
+local mod = S.Mod;
+
+S.crusaderStage <- function()
+{
+    return this.get("CrusaderStage");
+};
+
+S.getCrusaderFaction <- function()
+{
+    if (!("FactionManager" in ::World) || ::World.FactionManager == null)
+        return null;
+    if (!("PaleCrusaders" in ::Const.FactionType))
+        return null;
+    return ::World.FactionManager.getFactionOfType(::Const.FactionType.PaleCrusaders);
+};
+
+S.isNorthernHumanTown <- function( _town )
+{
+    if (_town == null || ::MSU.isNull(_town) || !_town.isAlive())
+        return false;
+    if (::isKindOf(_town, "city_state"))
+        return false;
+    try
+    {
+        local tid = _town.getTypeID();
+        if (tid != null && tid.find("stronghold") != null)
+            return false;
+    }
+    catch (e) {}
+    if ("isCastle" in this && this.isCastle(_town))
+        return false;
+    if (this.conquestMode(_town) != 0)
+        return false;
+    local owner = ::World.FactionManager.getFaction(_town.getFaction());
+    if (owner == null)
+        return false;
+    local ft = owner.getType();
+    return ft == ::Const.FactionType.Settlement || ft == ::Const.FactionType.NobleHouse;
+};
+
+local function addAllySafe( _facA, _idB )
+{
+    if (_facA == null || _idB == null)
+        return;
+    try { _facA.addAlly(_idB); }
+    catch (e)
+    {
+        try
+        {
+            if (_facA.m.Allies.find(_idB) == null)
+                _facA.m.Allies.push(_idB);
+        }
+        catch (e2) {}
+    }
+}
+
+local function removeAllySafe( _facA, _idB )
+{
+    if (_facA == null || _idB == null)
+        return;
+    try
+    {
+        local idx = _facA.m.Allies.find(_idB);
+        while (idx != null)
+        {
+            _facA.m.Allies.remove(idx);
+            idx = _facA.m.Allies.find(_idB);
+        }
+    }
+    catch (e) {}
+}
+
+// Bidirectional alliance with all Northern NobleHouse & non-player Northern Settlement factions; permanent hostility to all others.
+S.syncCrusaderAlliances <- function( _crusaders = null )
+{
+    if (!("FactionManager" in ::World) || ::World.FactionManager == null)
+        return;
+    local crusaders = _crusaders != null ? _crusaders : this.getCrusaderFaction();
+    if (crusaders == null)
+        return;
+
+    local myID = crusaders.getID();
+    addAllySafe(crusaders, 0);
+    addAllySafe(crusaders, myID);
+
+    // Collect settlement faction IDs that belong to player strongholds or conquered undead towns.
+    local playerOwnedFactionIDs = {};
+    try
+    {
+        foreach (s in ::World.EntityManager.getSettlements())
+        {
+            if (s == null || !s.isAlive())
+                continue;
+            local isPlayerTown = ("isCastle" in this && this.isCastle(s)) || this.conquestMode(s) != 0;
+            if (!isPlayerTown)
+            {
+                try { if (s.getTypeID().find("stronghold") != null) isPlayerTown = true; } catch (e0) {}
+            }
+            if (isPlayerTown)
+                playerOwnedFactionIDs[s.getFaction()] <- true;
+        }
+    }
+    catch (e) {}
+
+    foreach (f in ::World.FactionManager.getFactions())
+    {
+        if (f == null || f.getID() == myID)
+            continue;
+        local fid = f.getID();
+        local ftype = f.getType();
+        local shouldAlly = false;
+
+        if (ftype == ::Const.FactionType.NobleHouse)
+        {
+            shouldAlly = !(fid in playerOwnedFactionIDs);
+        }
+        else if (ftype == ::Const.FactionType.Settlement)
+        {
+            // Exclude Southern settlements, Strongholds, and Pale conquered towns.
+            shouldAlly = !(fid in playerOwnedFactionIDs) && !f.isAlliedWithPlayer();
+            // Double-check at least one northern town belongs to this settlement faction (or no city_state belongs to it).
+            try
+            {
+                foreach (st in f.getSettlements())
+                {
+                    if (st != null && ::isKindOf(st, "city_state"))
+                    {
+                        shouldAlly = false;
+                        break;
+                    }
+                }
+                // Wait: Northern towns can be temporarily allied with player in standard origins; check faction type & non-Stronghold instead!
+                if (!(fid in playerOwnedFactionIDs))
+                {
+                    local hasCityState = false;
+                    foreach (st2 in f.getSettlements())
+                    {
+                        if (st2 != null && (::isKindOf(st2, "city_state") || ("isCastle" in this && this.isCastle(st2)) || this.conquestMode(st2) != 0))
+                        {
+                            hasCityState = true;
+                            break;
+                        }
+                    }
+                    shouldAlly = !hasCityState;
+                }
+            }
+            catch (e2) {}
+        }
+
+        if (shouldAlly)
+        {
+            addAllySafe(crusaders, fid);
+            addAllySafe(f, myID);
+        }
+        else
+        {
+            removeAllySafe(crusaders, fid);
+            removeAllySafe(f, myID);
+        }
+    }
+};
+
+// ---------------- Stage Caps & Cooldowns ----------------
+S.crusaderCampCaps <- function()
+{
+    local stage = this.crusaderStage();
+    if (stage == 1)
+        return { MaxTotal = 12, MaxSmall = 8, MaxLarge = 6 };
+    return { MaxTotal = 5, MaxSmall = 3, MaxLarge = 2 };
+};
+
+S.crusaderPartyCaps <- function()
+{
+    local stage = this.crusaderStage();
+    if (stage == 0)
+        return { MaxUnits = 3, MaxHunters = 0 };
+    if (stage == 1)
+        return { MaxUnits = 7, MaxHunters = 2 };
+    return { MaxUnits = 5, MaxHunters = 1 };
+};
+
+S.countCrusaderCamps <- function( _faction = null )
+{
+    local fac = _faction != null ? _faction : this.getCrusaderFaction();
+    local small = 0;
+    local large = 0;
+    local hq = 0;
+    if (fac != null)
+    {
+        foreach (loc in fac.getSettlements())
+        {
+            if (loc == null || ::MSU.isNull(loc) || !loc.isAlive())
+                continue;
+            local tid = loc.getTypeID();
+            if (tid == "location.pale_crusader_outpost")
+                ++small;
+            else if (tid == "location.pale_crusader_bastion")
+                ++large;
+            else if (tid == "location.pale_crusader_hq")
+                ++hq;
+        }
+    }
+    return { Small = small, Large = large, Total = small + large, HQ = hq };
+};
+
+S.countCrusaderInquisitionUnits <- function( _faction = null )
+{
+    local fac = _faction != null ? _faction : this.getCrusaderFaction();
+    if (fac == null)
+        return 0;
+    local n = 0;
+    foreach (u in fac.getUnits())
+    {
+        if (u != null && !::MSU.isNull(u) && u.isAlive() && u.getFlags().has("PaleInquisitionSquad"))
+            ++n;
+    }
+    return n;
+};
+
+S.isCrusaderCampCooldownReady <- function()
+{
+    return this.worldHours() >= this.get("CrusaderNextCampHour");
+};
+
+S.setCrusaderCampCooldown <- function( _days )
+{
+    this.set("CrusaderNextCampHour", this.worldHours() + ::Math.round(_days * 24.0));
+};
+
+S.isCrusaderPatrolCooldownReady <- function()
+{
+    return this.worldHours() >= this.get("CrusaderNextPatrolHour");
+};
+
+S.setCrusaderPatrolCooldown <- function( _days )
+{
+    this.set("CrusaderNextPatrolHour", this.worldHours() + ::Math.round(_days * 24.0));
+};
+
+S.isCrusaderHuntCooldownReady <- function()
+{
+    return this.worldHours() >= this.get("CrusaderNextHuntHour");
+};
+
+S.setCrusaderHuntCooldown <- function( _days )
+{
+    this.set("CrusaderNextHuntHour", this.worldHours() + ::Math.round(_days * 24.0));
+};
+
+// Promote any Witch Hunter Champion troop entries to world-map miniboss status so champion skull & name show on hover.
+S.promoteWitchHunterChampsInTroops <- function( _holder )
+{
+    if (_holder == null)
+        return;
+    local troops = null;
+    try { troops = _holder.getTroops(); } catch (e) { troops = null; }
+    if (troops == null)
+        return;
+    local def = ("PaleCrusaderWitchHunterChamp" in ::Const.World.Spawn.Troops)
+        ? ::Const.World.Spawn.Troops.PaleCrusaderWitchHunterChamp : null;
+    if (def == null)
+        return;
+
+    for (local i = 0; i < troops.len(); ++i)
+    {
+        local tr = troops[i];
+        if (("Script" in tr) && tr.Script == def.Script && (!("Variant" in tr) || tr.Variant == 0))
+        {
+            tr.Variant <- 1;
+            if (!("Name" in tr) || tr.Name == "")
+            {
+                local nm = def.NameList[::Math.rand(0, def.NameList.len() - 1)];
+                local tl = def.TitleList[::Math.rand(0, def.TitleList.len() - 1)];
+                tr.Name <- nm + " · " + tl;
+            }
+        }
+    }
+};
+
+// ---------------- Near-Town Non-Blocking Camp Placement ----------------
+local function isPassableCampTerrain( _tile, _allowForest = true )
+{
+    if (_tile == null || _tile.IsOccupied || _tile.HasRoad)
+        return false;
+    local tt = ::Const.World.TerrainType;
+    local t = _tile.Type;
+    if (t == tt.Ocean || t == tt.Shore || t == tt.Mountains || ("Impassable" in tt && t == tt.Impassable))
+        return false;
+    if (!_allowForest && (t == tt.Forest || t == tt.LeaveForest || t == tt.SnowyForest || t == tt.AutumnForest || t == tt.Swamp))
+        return false;
+    // Do not sit directly adjacent to two or more road hexes (avoids pinching town-gate junctions).
+    local adjRoads = 0;
+    for (local d = 0; d < 6; ++d)
+    {
+        if (_tile.hasNextTile(d) && _tile.getNextTile(d).HasRoad)
+            ++adjRoads;
+    }
+    return adjRoads <= 1;
+}
+
+S.findCrusaderCampTile <- function( _isBastion, _faction, _ignorePlayerDist = false )
+{
+    local northernTowns = [];
+    local allSettlements = ::World.EntityManager.getSettlements();
+    foreach (s in allSettlements)
+    {
+        if (this.isNorthernHumanTown(s))
+            northernTowns.push(s);
+    }
+    if (northernTowns.len() == 0)
+        return null;
+
+    local allLocations = ::World.EntityManager.getLocations();
+    local crusaderCamps = [];
+    local uniqueSites = [];
+    local strongholds = [];
+    local hqLoc = null;
+
+    foreach (loc in allLocations)
+    {
+        if (loc == null || !loc.isAlive())
+            continue;
+        local tid = loc.getTypeID();
+        if (tid == "location.pale_crusader_outpost" || tid == "location.pale_crusader_bastion")
+            crusaderCamps.push(loc);
+        else if (tid == "location.pale_crusader_hq")
+            hqLoc = loc;
+        else if (loc.isLocationType(::Const.World.LocationType.Unique) || tid == "location.cultist_legendary_camp")
+            uniqueSites.push(loc);
+    }
+    foreach (s in allSettlements)
+    {
+        if (s != null && s.isAlive() && (("isCastle" in this && this.isCastle(s)) || s.getTypeID().find("stronghold") != null))
+            strongholds.push(s);
+    }
+
+    local playerTile = null;
+    if (!_ignorePlayerDist && ("State" in ::World) && ::World.State != null && ::World.State.getPlayer() != null && !::MSU.isNull(::World.State.getPlayer()))
+        playerTile = ::World.State.getPlayer().getTile();
+
+    local bands = _isBastion ? [[8, 12], [10, 18]] : [[6, 9]];
+    local mapSize = ::World.getMapSize();
+
+    foreach (band in bands)
+    {
+        local minTownD = band[0];
+        local maxTownD = band[1];
+        for (local attempt = 0; attempt < 450; ++attempt)
+        {
+            local anchorTown = northernTowns[::Math.rand(0, northernTowns.len() - 1)];
+            local tTile = anchorTown.getTile();
+            local dx = ::Math.rand(-maxTownD, maxTownD);
+            local dy = ::Math.rand(-maxTownD, maxTownD);
+            local sx = tTile.SquareCoords.X + dx;
+            local sy = tTile.SquareCoords.Y + dy;
+            if (sx < 3 || sy < 3 || sx >= mapSize.X - 3 || sy >= mapSize.Y - 3)
+                continue;
+            local cand = ::World.getTileSquare(sx, sy);
+            if (!isPassableCampTerrain(cand, !_isBastion))
+                continue;
+
+            local dAnchor = cand.getDistanceTo(tTile);
+            if (dAnchor < minTownD || dAnchor > maxTownD)
+                continue;
+
+            // Enforce minimum distance to ALL settlements AND single-town 8-tile uniqueness.
+            local nearestNorthDist = 9999;
+            local blocked = false;
+            foreach (s in allSettlements)
+            {
+                if (s == null || !s.isAlive())
+                    continue;
+                local ds = cand.getDistanceTo(s.getTile());
+                if (ds < (_isBastion ? 8 : 6))
+                {
+                    blocked = true;
+                    break;
+                }
+                if (this.isNorthernHumanTown(s))
+                {
+                    if (ds < nearestNorthDist)
+                        nearestNorthDist = ds;
+                    if (ds <= 8)
+                    {
+                        foreach (cc in crusaderCamps)
+                        {
+                            if (cc.getTile().getDistanceTo(s.getTile()) <= 8)
+                            {
+                                blocked = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (blocked)
+                    break;
+            }
+            if (blocked || nearestNorthDist < minTownD || nearestNorthDist > maxTownD)
+                continue;
+
+            // Inter-camp spacing >= 8, Stronghold >= 10, Crusader HQ >= 10, other Legendaries >= 8, other Lairs >= 4.
+            foreach (cc in crusaderCamps)
+            {
+                if (cand.getDistanceTo(cc.getTile()) < 8) { blocked = true; break; }
+            }
+            if (blocked) continue;
+
+            if (hqLoc != null && cand.getDistanceTo(hqLoc.getTile()) < 10)
+                continue;
+            foreach (sh in strongholds)
+            {
+                if (cand.getDistanceTo(sh.getTile()) < 10) { blocked = true; break; }
+            }
+            if (blocked) continue;
+
+            foreach (uq in uniqueSites)
+            {
+                if (cand.getDistanceTo(uq.getTile()) < 8) { blocked = true; break; }
+            }
+            if (blocked) continue;
+
+            foreach (loc in allLocations)
+            {
+                if (loc != null && loc.isAlive() && cand.getDistanceTo(loc.getTile()) < 4)
+                {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) continue;
+
+            if (playerTile != null && cand.getDistanceTo(playerTile) < 10)
+                continue;
+
+            return cand;
+        }
+    }
+    return null;
+};
+
+S.spawnNextCrusaderCamp <- function( _faction, _ignorePlayerDist = false )
+{
+    if (_faction == null)
+        return null;
+    local caps = this.crusaderCampCaps();
+    local counts = this.countCrusaderCamps(_faction);
+    if (counts.Total >= caps.MaxTotal)
+        return null;
+
+    local wantBastion = false;
+    if (counts.Small >= caps.MaxSmall)
+        wantBastion = true;
+    else if (counts.Large >= caps.MaxLarge)
+        wantBastion = false;
+    else
+        wantBastion = (this.crusaderStage() >= 1 ? (::Math.rand(1, 100) <= 45) : (counts.Large == 0 && counts.Small >= 2));
+
+    local tile = this.findCrusaderCampTile(wantBastion, _faction, _ignorePlayerDist);
+    if (tile == null)
+    {
+        wantBastion = !wantBastion;
+        if ((wantBastion && counts.Large < caps.MaxLarge) || (!wantBastion && counts.Small < caps.MaxSmall))
+            tile = this.findCrusaderCampTile(wantBastion, _faction, _ignorePlayerDist);
+    }
+    if (tile == null)
+        return null;
+
+    local script = wantBastion
+        ? "scripts/entity/world/locations/pale_crusader_bastion_location"
+        : "scripts/entity/world/locations/pale_crusader_outpost_location";
+    local camp = ::World.spawnLocation(script, tile.Coords);
+    if (camp != null)
+    {
+        camp.onSpawned();
+        camp.setBanner(_faction.getBannerSmall());
+        _faction.addSettlement(camp, false);
+    }
+    return camp;
+};
+
+// ---------------- Legendary HQ ("净世圣廷") Placement ----------------
+S.findCrusaderHQ <- function()
+{
+    foreach (loc in ::World.EntityManager.getLocations())
+    {
+        if (loc != null && loc.isAlive() && loc.getTypeID() == "location.pale_crusader_hq")
+            return loc;
+    }
+    return null;
+};
+
+S.ensureCrusaderHQ <- function( _faction )
+{
+    if (_faction == null || this.crusaderStage() >= 2)
+        return null;
+    local existing = this.findCrusaderHQ();
+    if (existing != null)
+    {
+        local attached = false;
+        foreach (s in _faction.getSettlements())
+            if (s != null && s.getID() == existing.getID())
+                attached = true;
+        if (!attached)
+            _faction.addSettlement(existing, false);
+        this.set("CrusaderHQSpawned", 1);
+        return existing;
+    }
+    if (this.get("CrusaderHQSpawned") != 0)
+        return null;
+
+    local northernTowns = [];
+    local allSettlements = ::World.EntityManager.getSettlements();
+    foreach (s in allSettlements)
+        if (this.isNorthernHumanTown(s))
+            northernTowns.push(s);
+    if (northernTowns.len() == 0)
+        return null;
+
+    local allLocations = ::World.EntityManager.getLocations();
+    local uniqueSites = [];
+    foreach (loc in allLocations)
+    {
+        if (loc != null && loc.isAlive() && (loc.isLocationType(::Const.World.LocationType.Unique) || loc.getTypeID() == "location.cultist_legendary_camp"))
+            uniqueSites.push(loc);
+    }
+
+    local tt = ::Const.World.TerrainType;
+    local mapSize = ::World.getMapSize();
+    local chosenTile = null;
+
+    foreach (cfg in [
+        { MinTown = 10, MaxTown = 24, MinUnique = 15 },
+        { MinTown = 8, MaxTown = 30, MinUnique = 10 }
+    ])
+    {
+        for (local i = 0; i < 600; ++i)
+        {
+            local sx = ::Math.rand(4, mapSize.X - 5);
+            local sy = ::Math.rand(::Math.max(4, ::Math.floor(mapSize.Y * 0.35)), mapSize.Y - 5);
+            local cand = ::World.getTileSquare(sx, sy);
+            if (cand == null || cand.IsOccupied || cand.HasRoad)
+                continue;
+            local t = cand.Type;
+            if (t != tt.Plains && t != tt.Steppe && t != tt.Tundra && t != tt.Hills)
+                continue;
+
+            local nearestTown = 9999;
+            local tooCloseTown = false;
+            foreach (s in allSettlements)
+            {
+                if (s == null || !s.isAlive())
+                    continue;
+                local ds = cand.getDistanceTo(s.getTile());
+                if (ds < cfg.MinTown) { tooCloseTown = true; break; }
+                if (this.isNorthernHumanTown(s) && ds < nearestTown)
+                    nearestTown = ds;
+            }
+            if (tooCloseTown || nearestTown < cfg.MinTown || nearestTown > cfg.MaxTown)
+                continue;
+
+            local badUnique = false;
+            foreach (uq in uniqueSites)
+            {
+                if (cand.getDistanceTo(uq.getTile()) < cfg.MinUnique) { badUnique = true; break; }
+            }
+            if (badUnique) continue;
+
+            local badLoc = false;
+            foreach (loc in allLocations)
+            {
+                if (loc != null && loc.isAlive() && cand.getDistanceTo(loc.getTile()) < 5) { badLoc = true; break; }
+            }
+            if (badLoc) continue;
+
+            chosenTile = cand;
+            break;
+        }
+        if (chosenTile != null)
+            break;
+    }
+
+    if (chosenTile == null)
+        return null;
+
+    local hq = ::World.spawnLocation("scripts/entity/world/locations/legendary/pale_crusader_hq_location", chosenTile.Coords);
+    if (hq != null)
+    {
+        hq.onSpawned();
+        hq.setBanner(_faction.getBannerSmall());
+        _faction.addSettlement(hq, false);
+        this.set("CrusaderHQSpawned", 1);
+    }
+    return hq;
+};
+
+// ---------------- Patrol & Targeted Inquisition Squad Spawning ----------------
+S.pickCrusaderPatrolTiles <- function( _originTile, _count = 3 )
+{
+    local out = [];
+    local candidates = [];
+    foreach (s in ::World.EntityManager.getSettlements())
+    {
+        if (this.isNorthernHumanTown(s))
+        {
+            local d = _originTile.getDistanceTo(s.getTile());
+            if (d >= 5 && d <= 28)
+                candidates.push(s.getTile());
+        }
+    }
+    local fac = this.getCrusaderFaction();
+    if (fac != null)
+    {
+        foreach (loc in fac.getSettlements())
+        {
+            if (loc != null && loc.isAlive() && _originTile.getDistanceTo(loc.getTile()) >= 5)
+                candidates.push(loc.getTile());
+        }
+    }
+    while (out.len() < _count && candidates.len() > 0)
+        out.push(candidates.remove(::Math.rand(0, candidates.len() - 1)));
+    return out;
+};
+
+local function pickLandNearTile( _center, _minD, _maxD, _avoidTile = null, _avoidMinD = 12 )
+{
+    if (_center == null)
+        return null;
+    local tt = ::Const.World.TerrainType;
+    local mapSize = ::World.getMapSize();
+    for (local i = 0; i < 200; ++i)
+    {
+        local sx = _center.SquareCoords.X + ::Math.rand(-_maxD, _maxD);
+        local sy = _center.SquareCoords.Y + ::Math.rand(-_maxD, _maxD);
+        if (sx < 2 || sy < 2 || sx >= mapSize.X - 2 || sy >= mapSize.Y - 2)
+            continue;
+        local cand = ::World.getTileSquare(sx, sy);
+        if (cand == null || cand.IsOccupied)
+            continue;
+        if (cand.Type == tt.Ocean || cand.Type == tt.Shore || cand.Type == tt.Mountains || ("Impassable" in tt && cand.Type == tt.Impassable))
+            continue;
+        local d = cand.getDistanceTo(_center);
+        if (d < _minD || d > _maxD)
+            continue;
+        if (_avoidTile != null && cand.getDistanceTo(_avoidTile) < _avoidMinD)
+            continue;
+        return cand;
+    }
+    return null;
+}
+
+S.ensureInquisitionSquadElites <- function( _party )
+{
+    if (_party == null)
+        return;
+    local troops = _party.getTroops();
+    local T = ::Const.World.Spawn.Troops;
+    local hasWHC = false;
+    local hasHP = false;
+    foreach (tr in troops)
+    {
+        if (!("Script" in tr))
+            continue;
+        if (tr.Script.find("pale_crusader_witch_hunter_champion") != null)
+            hasWHC = true;
+        else if (tr.Script.find("pale_crusader_high_priest") != null)
+            hasHP = true;
+    }
+    if (!hasWHC)
+    {
+        if (troops.len() >= 14)
+            troops.remove(0);
+        ::Const.World.Common.addTroop(_party, { Type = T.PaleCrusaderWitchHunterChamp }, false, 100);
+    }
+    if (!hasHP)
+    {
+        if (troops.len() >= 15)
+            troops.remove(0);
+        ::Const.World.Common.addTroop(_party, { Type = T.PaleCrusaderHighPriest }, false, 20);
+    }
+    this.promoteWitchHunterChampsInTroops(_party);
+    _party.updateStrength();
+};
+
+S.spawnInquisitionHunterSquad <- function( _faction, _mult = 1.0, _nearPlayerRing = false )
+{
+    if (_faction == null)
+        return null;
+    local player = ("State" in ::World) && ::World.State != null ? ::World.State.getPlayer() : null;
+    local playerTile = player != null && !::MSU.isNull(player) ? player.getTile() : null;
+
+    local spawnTile = null;
+    local homeCamp = null;
+    foreach (loc in _faction.getSettlements())
+    {
+        if (loc == null || !loc.isAlive())
+            continue;
+        if (playerTile == null || loc.getTile().getDistanceTo(playerTile) >= 12)
+        {
+            if (homeCamp == null || (playerTile != null && loc.getTile().getDistanceTo(playerTile) < homeCamp.getTile().getDistanceTo(playerTile)))
+                homeCamp = loc;
+        }
+    }
+
+    if (_nearPlayerRing && playerTile != null)
+        spawnTile = pickLandNearTile(playerTile, 14, 22, playerTile, 12);
+    if (spawnTile == null && homeCamp != null)
+        spawnTile = homeCamp.getTile();
+    if (spawnTile == null && playerTile != null)
+        spawnTile = pickLandNearTile(playerTile, 14, 24, playerTile, 12);
+    if (spawnTile == null)
+        return null;
+
+    local stage = this.crusaderStage();
+    local res = stage == 1
+        ? ::Math.minf(680.0, ::Math.maxf(450.0, 490.0 * _mult))
+        : ::Math.minf(520.0, ::Math.maxf(340.0, 380.0 * _mult));
+
+    local pName = stage == 1 ? "审判猎杀团" : "圣廷复仇猎杀团";
+    local party = _faction.spawnEntity(spawnTile, pName, false, ::Const.World.Spawn.PaleCrusaderInquisition, ::Math.round(res), 25);
+    if (party == null)
+        return null;
+
+    party.getFlags().set("PaleInquisitionSquad", true);
+    party.setDescription("奉《净世讨伐敕令》追索苍白战团的审判猎杀精锐，随队携猎巫人冠军与大审判官。");
+    party.setMovementSpeed(102.0);
+    this.ensureInquisitionSquadElites(party);
+
+    // Search around the player's initial region anchor (16-tile radius, ~5 days) without per-frame lock-on, then return to camp.
+    local c = party.getController();
+    local anchorTile = playerTile != null ? playerTile : spawnTile;
+    for (local w = 0; w < 5; ++w)
+    {
+        local searchTile = pickLandNearTile(anchorTile, 3, 15, null, 0);
+        if (searchTile != null)
+        {
+            local mv = ::new("scripts/ai/world/orders/move_order");
+            mv.setDestination(searchTile);
+            c.addOrder(mv);
+            local wt = ::new("scripts/ai/world/orders/wait_order");
+            wt.setTime(16.0);
+            c.addOrder(wt);
+        }
+    }
+    if (homeCamp != null)
+    {
+        local back = ::new("scripts/ai/world/orders/move_order");
+        back.setDestination(homeCamp.getTile());
+        c.addOrder(back);
+    }
+    c.addOrder(::new("scripts/ai/world/orders/despawn_order"));
+    return party;
+};
+
+// Spawn immediate Stage 1 edict reinforcements (2 Crusade Armies + 1-2 Inquisition Hunter Squads, strictly >= 12 tiles from player).
+S.spawnEdictCrusadeForces <- function()
+{
+    local fac = this.getCrusaderFaction();
+    if (fac == null)
+        return 0;
+    local player = ("State" in ::World) && ::World.State != null ? ::World.State.getPlayer() : null;
+    local playerTile = player != null && !::MSU.isNull(player) ? player.getTile() : null;
+    local diffMult = 1.0 + ::Math.minf(0.6, ::World.getTime().Days / 180.0);
+    local mult = diffMult * this.crusaderIntensityMult();
+    local spawned = 0;
+
+    // 2 Crusade Armies from HQ / Bastion or 14-26 tiles away.
+    for (local i = 0; i < 2; ++i)
+    {
+        local st = null;
+        local hq = this.findCrusaderHQ();
+        if (i == 0 && hq != null && (playerTile == null || hq.getTile().getDistanceTo(playerTile) >= 12))
+            st = hq.getTile();
+        if (st == null && playerTile != null)
+            st = pickLandNearTile(playerTile, 14, 26, playerTile, 12);
+        if (st == null && hq != null)
+            st = hq.getTile();
+        if (st == null)
+            continue;
+
+        local res = ::Math.round(::Math.minf(560.0, ::Math.maxf(360.0, 410.0 * mult)));
+        local army = fac.spawnEntity(st, "圣教围剿大军", false, ::Const.World.Spawn.PaleCrusaderCrusade, res, 20);
+        if (army != null)
+        {
+            ++spawned;
+            army.getFlags().set("PaleInquisitionSquad", true);
+            army.setMovementSpeed(98.0);
+            local c = army.getController();
+            if (playerTile != null)
+            {
+                local dest = pickLandNearTile(playerTile, 4, 12, null, 0);
+                if (dest != null)
+                {
+                    local mv = ::new("scripts/ai/world/orders/move_order");
+                    mv.setDestination(dest);
+                    c.addOrder(mv);
+                }
+            }
+            local wt = ::new("scripts/ai/world/orders/wait_order");
+            wt.setTime(30.0);
+            c.addOrder(wt);
+            c.addOrder(::new("scripts/ai/world/orders/despawn_order"));
+        }
+    }
+
+    // 1-2 Inquisition Hunter Squads in the 14-22 tile ring.
+    local hunterTarget = ::Math.rand(1, 2);
+    for (local j = 0; j < hunterTarget; ++j)
+    {
+        if (this.spawnInquisitionHunterSquad(fac, mult, true) != null)
+            ++spawned;
+    }
+
+    // Also expand initial Stage 1 camps by 2-3 new camps immediately.
+    for (local k = 0; k < 3; ++k)
+        this.spawnNextCrusaderCamp(fac, false);
+
+    return spawned;
+};
+
+// ---------------- Faction Initialization & Hot-Injection ----------------
+S.ensureCrusadersInitialized <- function( _isNewCampaign = false )
+{
+    if (!this.isCrusadersEnabled())
+        return null;
+    if (!("FactionManager" in ::World) || ::World.FactionManager == null || !("EntityManager" in ::World) || ::World.EntityManager == null)
+        return null;
+    if (::World.EntityManager.getSettlements().len() == 0)
+        return null;
+
+    local fac = this.getCrusaderFaction();
+    if (fac == null)
+    {
+        fac = ::new("scripts/factions/pale_crusader_faction");
+        fac.setID(::World.FactionManager.m.Factions.len());
+        fac.setName("净世圣教军");
+        fac.setDiscovered(true);
+        fac.addTrait(::Const.FactionTrait.PaleCrusaders);
+        ::World.FactionManager.m.Factions.push(fac);
+    }
+
+    this.syncCrusaderAlliances(fac);
+    this.ensureCrusaderHQ(fac);
+
+    if (this.get("CrusaderInitialCamps") == 0)
+    {
+        local targetInitial = ::Math.rand(4, 5);
+        for (local i = 0; i < targetInitial; ++i)
+            this.spawnNextCrusaderCamp(fac, _isNewCampaign);
+        this.set("CrusaderInitialCamps", 1);
+        this.setCrusaderCampCooldown(12);
+    }
+
+    // Legacy save catch-up: if first crisis was already defeated, schedule the Edict shortly after loading onto the world map.
+    if (!_isNewCampaign && this.crusaderStage() == 0 && this.get("CrusaderEdictFired") == 0)
+    {
+        local crisisDone = false;
+        try { crisisDone = ::World.Statistics.getFlags().getAsInt("GreaterEvilsDefeated") >= 1; } catch (e) { crisisDone = false; }
+        local fallbackDay = this.getCrusaderSetting("PaleCrusaders_DayFallback", 0);
+        if (crisisDone || (fallbackDay > 0 && ::World.getTime().Days >= fallbackDay))
+        {
+            if (this.get("CrusaderEdictReadyHour") == 0)
+                this.set("CrusaderEdictReadyHour", ::Math.max(1, this.worldHours()));
+        }
+    }
+
+    fac.applyBannerAndSprites();
+    return fac;
+};
+
+S.NextCrusaderCheck <- 0.0;
+
+S.crusaderWorldTick <- function()
+{
+    if (!this.isCrusadersEnabled())
+        return;
+    local now = ::Time.getRealTimeF();
+    if (this.NextCrusaderCheck > now)
+        return;
+    this.NextCrusaderCheck = now + 1.0;
+
+    local fac = this.ensureCrusadersInitialized(false);
+    if (fac == null)
+        return;
+
+    // Check Stage 0 -> Stage 1 crisis completion or day fallback trigger.
+    if (this.crusaderStage() == 0 && this.get("CrusaderEdictFired") == 0)
+    {
+        local readyHour = this.get("CrusaderEdictReadyHour");
+        if (readyHour == 0)
+        {
+            local crisisDone = false;
+            try { crisisDone = ::World.Statistics.getFlags().getAsInt("GreaterEvilsDefeated") >= 1; } catch (e) { crisisDone = false; }
+            local fallbackDay = this.getCrusaderSetting("PaleCrusaders_DayFallback", 0);
+            if (crisisDone)
+                this.set("CrusaderEdictReadyHour", ::Math.max(1, this.worldHours() + 28));
+            else if (fallbackDay > 0 && ::World.getTime().Days >= fallbackDay)
+                this.set("CrusaderEdictReadyHour", ::Math.max(1, this.worldHours() + 2));
+        }
+        else if (this.worldHours() >= readyHour && !::World.State.isPaused() && !::World.Assets.isCamping())
+        {
+            if (::World.Events.canFireEvent(true, true) && ::World.Events.fire("event.pale_crusader_inquisition", false))
+                this.set("CrusaderEdictFired", 1);
+        }
+    }
+};
+
+// ---------------- Hooks: Faction Manager, World State, Tactical Victory, and Stronghold Siege ----------------
+mod.hook("scripts/factions/faction_manager", function(q)
+{
+    q.createAlliances = @(__original) function()
+    {
+        __original();
+        if (S.isCrusadersEnabled())
+            S.ensureCrusadersInitialized(true);
+    };
+
+    q.breakNobleHouseAlliances = @(__original) function()
+    {
+        __original();
+        if (S.isCrusadersEnabled())
+            S.syncCrusaderAlliances();
+    };
+
+    q.breakNorthSouthAlliances = @(__original) function()
+    {
+        __original();
+        if (S.isCrusadersEnabled())
+            S.syncCrusaderAlliances();
+    };
+
+    q.runSimulation = @(__original) function()
+    {
+        local crusaders = S.isCrusadersEnabled() ? S.getCrusaderFaction() : null;
+        if (crusaders == null)
+            return __original();
+        local ping = this.__ping;
+        this.__ping = function()
+        {
+            crusaders.update(true, true);
+            ping();
+        };
+        __original();
+        this.__ping = ping;
+    };
+});
+
+mod.hook("scripts/states/world/asset_manager", function(q)
+{
+    q.update = @(__original) function( _worldState )
+    {
+        __original(_worldState);
+        if (S.isCrusadersEnabled() && S.getCrusaderFaction() == null)
+            S.ensureCrusadersInitialized(false);
+    };
+});
+
+mod.hook("scripts/states/world_state", function(q)
+{
+    q.startNewCampaign = @(__original) function()
+    {
+        __original();
+        S.NextCrusaderCheck = 0.0;
+        if (S.isCrusadersEnabled())
+            S.ensureCrusadersInitialized(true);
+    };
+
+    q.onDeserialize = @(__original) function( ... )
+    {
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        S.NextCrusaderCheck = 0.0;
+        if (S.isCrusadersEnabled())
+            S.ensureCrusadersInitialized(false);
+        if ("sanitizeConsecratedRosterOnLoad" in S)
+            S.sanitizeConsecratedRosterOnLoad();
+        return ret;
+    };
+
+    q.onUpdate = @(__original) function()
+    {
+        __original();
+        if (this.getPlayer() != null && !::MSU.isNull(this.getPlayer()))
+            S.crusaderWorldTick();
+    };
+
+    q.getLocalCombatProperties = @(__original) function( _pos, _ignoreNoEnemies = false )
+    {
+        local props = __original(_pos, _ignoreNoEnemies);
+        if (props != null && S.isCrusadersEnabled())
+        {
+            local crusaders = S.getCrusaderFaction();
+            if (crusaders != null)
+            {
+                local hasInq = false;
+                local hasCrusader = false;
+                foreach (p in props.Parties)
+                {
+                    if (p == null || ::MSU.isNull(p))
+                        continue;
+                    if (p.getFaction() == crusaders.getID())
+                    {
+                        hasCrusader = true;
+                        if (p.getFlags().has("PaleInquisitionSquad"))
+                            hasInq = true;
+                    }
+                }
+                if (hasInq)
+                    props.PaleInquisitionFight <- true;
+                if (hasCrusader && (props.Music == null || props.Music.len() == 0))
+                    props.Music = ::Const.Music.NobleTracks;
+            }
+        }
+        return props;
+    };
+});
+
+// Track defeating 2 Inquisition squads when Option B was chosen -> auto-reveal Crusader HQ from captured edict dispatches!
+// Also attach "圣廷祝圣结界" and exact HQ garrison specializations when entering "tactical.pale_crusader_hq".
+mod.hook("scripts/states/tactical_state", function(q)
+{
+    q.initMap = @(__original) function()
+    {
+        __original();
+        local isHQ = false;
+        try
+        {
+            if (this.m.StrategicProperties != null && ("LocationTemplate" in this.m.StrategicProperties)
+                && this.m.StrategicProperties.LocationTemplate != null
+                && ("Template" in this.m.StrategicProperties.LocationTemplate)
+                && this.m.StrategicProperties.LocationTemplate.Template.len() > 0
+                && this.m.StrategicProperties.LocationTemplate.Template[0] == "tactical.pale_crusader_hq")
+            {
+                isHQ = true;
+            }
+        }
+        catch (e) {}
+        if (!isHQ && ("ActiveHQBattle" in S) && S.ActiveHQBattle)
+            isHQ = true;
+        S.ActiveHQBattle <- false;
+
+        if (!isHQ || !("Entities" in ::Tactical) || ::Tactical.Entities == null)
+            return;
+
+        local oathScripts = [
+            "scripts/skills/traits/crusader_oaths/pale_co_righteousness_trait",
+            "scripts/skills/traits/crusader_oaths/pale_co_fortification_trait",
+            "scripts/skills/traits/crusader_oaths/pale_co_wrath_trait",
+            "scripts/skills/traits/crusader_oaths/pale_co_distinction_trait"
+        ];
+        local oathIdx = 0;
+        local whIdx = 0;
+
+        foreach (a in ::Tactical.Entities.getAllInstancesAsArray())
+        {
+            if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isAlliedWithPlayer())
+                continue;
+            if (!a.getSkills().hasSkill("effects.pale_crusader_hq_sanctuary"))
+                a.getSkills().add(::new("scripts/skills/effects/pale_crusader_hq_sanctuary_effect"));
+
+            local et = a.getType();
+            if (et == ::Const.EntityType.PaleCrusaderPaladin)
+            {
+                // Ensure all 4 HQ T3 Paladins form the shieldwall frontline!
+                if (a.getOffhandItem() == null || !a.getOffhandItem().isItemType(::Const.Items.ItemType.Shield))
+                {
+                    local mh = a.getMainhandItem();
+                    if (mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded))
+                    {
+                        a.getItems().unequip(mh);
+                        a.getItems().equip(::new("scripts/items/weapons/pale_crusader_sword"));
+                    }
+                    a.getItems().equip(::new("scripts/items/shields/pale_crusader_kite_shield"));
+                    a.getSkills().add(::new("scripts/skills/perks/perk_shield_expert"));
+                }
+            }
+            else if (et == ::Const.EntityType.PaleCrusaderOathbringer)
+            {
+                // Ensure the 4 HQ Oathbringers carry the 4 distinct Crusader Oaths!
+                foreach (oid in ["trait.pale_co_righteousness", "trait.pale_co_fortification", "trait.pale_co_wrath", "trait.pale_co_honor", "trait.pale_co_valor", "trait.pale_co_endurance", "trait.pale_co_distinction"])
+                    a.getSkills().removeByID(oid);
+                local targetOath = oathScripts[oathIdx % oathScripts.len()];
+                ++oathIdx;
+                a.getSkills().add(::new(targetOath));
+            }
+            else if (et == ::Const.EntityType.PaleCrusaderWitchHunter)
+            {
+                // Split the 4 HQ Witch Hunters cleanly into 2 Crossbow + 2 Melee!
+                local wantXbow = (whIdx % 2) == 0;
+                ++whIdx;
+                local curMh = a.getMainhandItem();
+                local hasXbow = curMh != null && curMh.isItemType(::Const.Items.ItemType.RangedWeapon);
+                if (wantXbow != hasXbow)
+                {
+                    foreach (it in clone a.getItems().getAllItems())
+                        if (it.getCurrentSlotType() == ::Const.ItemSlot.Bag)
+                            a.getItems().removeFromBag(it);
+                        else
+                            a.getItems().unequip(it);
+                    a.m.ForceCrossbowMode = wantXbow;
+                    a.assignRandomEquipment();
+                }
+            }
+            a.setDirty(true);
+        }
+    };
+
+    q.onBattleEnded = @(__original) function( ... )
+    {
+        local wasInq = this.m.StrategicProperties != null && ("PaleInquisitionFight" in this.m.StrategicProperties) && this.m.StrategicProperties.PaleInquisitionFight;
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        local playerWon = false;
+        try { playerWon = ::World.Statistics.getFlags().getAsInt("LastCombatResult") == 1; } catch (e) { playerWon = false; }
+        if (wasInq && playerWon && S.isCrusadersEnabled())
+        {
+            local kills = S.get("InquisitionDefeated") + 1;
+            S.set("InquisitionDefeated", kills);
+            if (kills >= 2)
+            {
+                local hq = S.findCrusaderHQ();
+                if (hq != null && !hq.isDiscovered())
+                {
+                    hq.setDiscovered(true);
+                    try { ::World.uncoverFogOfWar(hq.getTile().Pos, 500.0); } catch (e2) {}
+                }
+            }
+        }
+        return ret;
+    };
+});
+
+// Stronghold Wave 3 integration: in Stage 1+, human Wave 3 attackers can be led by Pale Crusader elites.
+if ("spawnCastleAttackers" in S)
+{
+    local baseSpawnCastleAttackers = S.spawnCastleAttackers;
+    S.spawnCastleAttackers = function( _contract )
+    {
+        local isWave3 = (4 - _contract.m.AttacksRemaining) == 3;
+        baseSpawnCastleAttackers.call(this, _contract);
+        if (isWave3 && this.isCrusadersEnabled() && this.crusaderStage() >= 1
+            && _contract.m.Target != null && !_contract.m.Target.isNull() && ::Math.rand(1, 100) <= 65)
+        {
+            local party = _contract.m.Target.get();
+            local T = ::Const.World.Spawn.Troops;
+            if (party != null && ("PaleCrusaderPaladin" in T))
+            {
+                ::Const.World.Common.addTroop(party, { Type = T.PaleCrusaderPaladin }, false, 15);
+                ::Const.World.Common.addTroop(party, { Type = T.PaleCrusaderPriest }, false, 0);
+                ::Const.World.Common.addTroop(party, { Type = T.PaleCrusaderWitchHunter }, false, 0);
+                party.setDescription("由圣教军圣骑士、牧师与猎巫人领衔的第三波古堡讨伐联军。");
+                party.updateStrength();
+            }
+        }
+    };
+}

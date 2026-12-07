@@ -4,6 +4,7 @@ local attackBattles = ["SecretPassage", "AssaultTheGate", "BurnTheCastle", "Assa
 local defenseBattles = ["Stronghold", "ConquestSiege", "DefendHolySite"];
 
 local enemyScenes = [
+    { Scene = "CrusaderRoam", Scripts = ["pale_crusader_"] },
     { Scene = "Barbarian", Scripts = ["barbarian_"] },
     { Scene = "Orc", Scripts = ["orc_"] },
     { Scene = "Goblin", Scripts = ["goblin_"] },
@@ -14,6 +15,32 @@ local enemyScenes = [
 ];
 
 local scenes = {
+    CrusaderHQ = [
+        {
+            Covers = ["crusader_hq_in"],
+            Tips = ["圣火铜盆沿石阶彻夜长明，瓦勒里安、红衣主教与首席猎巫人已列阵高地。击斩大团长与红衣主教即可崩碎圣廷结界！"]
+        },
+        {
+            Covers = ["crusader_hq_out"],
+            Tips = ["净世圣廷的圣火已被黑烟吞没，苍白战旗高悬主祭坛之巅。清点地下宝库的古代魂玉与传奇圣器，踏过残阶凯旋。"]
+        }
+    ],
+    CrusaderRoam = [
+        {
+            Covers = ["crusader_roam_in"],
+            Tips = [
+                "金红十字旗在官道前方展开。提防猎巫人冠军的零耗【诉罪】（双防 -20），用盾线或尸妖王护紧导师，同时留心附近北方贵族援军！",
+                "随军圣教牧师与大审判官会净化地上未用的尸骸，但无法驱散导师的【岁月诅咒】。优先突破侧翼斩断圣光光环。"
+            ]
+        },
+        {
+            Covers = ["crusader_roam_out"],
+            Tips = [
+                "折断的金红战旗倒在血泊中。圣教祝圣装备可交给活人弟兄披挂，亦可运回古堡魂炉以幽火亵渎重铸。",
+                "把完好的遗骸封入盐桶，赶在北方领主第二波巡骑赶来前拔营转移。"
+            ]
+        }
+    ],
     DavkulCamp = [
         {
             Covers = ["davkul_camp_in"],
@@ -270,6 +297,13 @@ local function isDavkulCamp( _location )
         && _location.Template.len() != 0 && _location.Template[0] == "tactical.cultist_camp";
 }
 
+local function isCrusaderHQLoc( _location )
+{
+    return (typeof _location == "table" || typeof _location == "instance")
+        && "Template" in _location && typeof _location.Template == "array"
+        && _location.Template.len() != 0 && _location.Template[0] == "tactical.pale_crusader_hq";
+}
+
 local function isBattleEnemy( _properties, _faction )
 {
     return !::World.FactionManager.isAlliedWithPlayer(_faction)
@@ -281,12 +315,21 @@ local function hasTroopScript( _troop )
     return "Script" in _troop && typeof _troop.Script == "string" && _troop.Script != "";
 }
 
-local function selectScene( _combatID, _tile, _enemies, _parties, _atDavkulCamp, _paleOrigin )
+local function selectScene( _combatID, _tile, _enemies, _parties, _atDavkulCamp, _paleOrigin, _atCrusaderHQ = false )
 {
+    if (_atCrusaderHQ)
+        return "CrusaderHQ";
+    local crusaders = 0;
     local cultists = 0;
     foreach (enemy in _enemies)
-        if (enemy.Script.find("scripts/entity/tactical/cultist/mod_cultist_") == 0)
+    {
+        if (enemy.Script.find("pale_crusader_") != null)
+            ++crusaders;
+        else if (enemy.Script.find("scripts/entity/tactical/cultist/mod_cultist_") == 0)
             ++cultists;
+    }
+    if (crusaders > 0 && !_paleOrigin && ::PaleSovereign.isCrusadersEnabled() && crusaders * 2 >= _enemies.len())
+        return "CrusaderRoam";
     // Defenders may be populated only after the entry screen, by location.onBeforeCombatStarted().
     local camp = _atDavkulCamp && (cultists != 0 || _enemies.len() == 0);
     if (!_paleOrigin && !camp && cultists == 0)
@@ -342,6 +385,7 @@ S.battleLoadingScene <- function( _properties, _pos = null, _paleOrigin = true )
         local opponents = _properties.Entities.filter(@(_, troop) hasTroopScript(troop)
             && (!("Faction" in troop) || isBattleEnemy(_properties, troop.Faction)));
         local location = "LocationTemplate" in _properties ? _properties.LocationTemplate : null;
+        local atHQ = isCrusaderHQLoc(location);
         local atCamp = isDavkulCamp(location);
         if (atCamp)
         {
@@ -349,7 +393,7 @@ S.battleLoadingScene <- function( _properties, _pos = null, _paleOrigin = true )
             atCamp = (owner == 0 || owner == null)
                 ? (opponents.len() != 0 || _properties.Entities.len() == 0) : isBattleEnemy(_properties, owner);
         }
-        return selectScene(_properties.CombatID, _properties.Tile, opponents, _properties.Parties, atCamp, _paleOrigin);
+        return selectScene(_properties.CombatID, _properties.Tile, opponents, _properties.Parties, atCamp, _paleOrigin, atHQ);
     }
 
     local tile = ::World.getTile(::World.worldToTile(_pos));
@@ -374,14 +418,18 @@ S.battleLoadingScene <- function( _properties, _pos = null, _paleOrigin = true )
     parties = parties.filter(@(_, party) !party.isAlliedWithPlayer());
     local opponents = [];
     local atDavkulCamp = false;
+    local atCrusaderHQ = false;
     foreach (party in parties)
     {
+        if (party.isLocation() && isCrusaderHQLoc(party.getCombatLocation())
+            && (parties.len() == 1 || party.getTile().getDistanceTo(tile) == 0))
+            atCrusaderHQ = true;
         if (party.isLocation() && isDavkulCamp(party.getCombatLocation())
             && (parties.len() == 1 || party.getTile().getDistanceTo(tile) == 0))
             atDavkulCamp = true;
         opponents.extend(party.getTroops().filter(@(_, troop) hasTroopScript(troop)));
     }
-    return selectScene("", tile, opponents, parties, atDavkulCamp, _paleOrigin);
+    return selectScene("", tile, opponents, parties, atDavkulCamp, _paleOrigin, atCrusaderHQ);
 };
 
 S.battleLoadingData <- function( _entering, _scene )

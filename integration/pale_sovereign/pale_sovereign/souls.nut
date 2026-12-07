@@ -41,7 +41,15 @@ S.Souls <- [
     { Name = "狼王之魂", Icon = "skills/pale_soul_wolf", Desc = "狂暴兽王扑杀猎物时的凌厉迅捷融入了肢节，动若奔雷。主动值 +20，近战技能 +3。",
       Scripts = ["direwolf_high", "rf_hollenhund", "hyena_high"] },
     { Name = "上古神兽之魂", Icon = "skills/pale_soul_ancient", Desc = "上古巨兽的筋骨残意护住这具身躯，刀剑术法都难伤其根本。受到的所有伤害 −15%。",
-      Scripts = ["trickster_god", "kraken"] }
+      Scripts = ["trickster_god", "kraken"] },
+    { Name = "圣殿骑士之魂", Icon = "skills/pale_soul_crusader_paladin", Desc = "圣殿骑士临死未折的守护圣印被黄铜锁链硬生生拽进了白骨胸腔。每回合首次遭受攻击时受到的总伤害 −15%，近战破甲伤害比例 +10%。",
+      Scripts = ["pale_crusader_paladin", "pale_crusader_paladin_exemplar", "pale_crusader_oathbringer", "pale_crusader_boss_grandmaster"] },
+    { Name = "圣职裁决之魂", Icon = "skills/pale_soul_crusader_cleric", Desc = "往昔诵唱净世圣典的喉舌如今只能吐出冰冷死寂的回响。决心 +20；周围 3 格内的友方亡灵近战技能 +5、受到的总伤害 −5%。",
+      Scripts = ["pale_crusader_priest", "pale_crusader_high_priest", "pale_crusader_boss_cardinal"] },
+    { Name = "猎巫冠军之魂", Icon = "skills/pale_soul_crusader_hunter", Desc = "专司猎杀异端的鹰眼与冷血准星被永远钉进了空洞眼眶。远程技能 +10，穿甲伤害比例 +10%，攻击处于负面状态下的敌人时总伤害 +15%。",
+      Scripts = ["pale_crusader_witch_hunter_champion", "pale_crusader_boss_chief_witch_hunter"] },
+    { Name = "达库尔大祭司之魂", Icon = "skills/pale_soul_davkul_priest", Desc = "献祭万灵侍奉黑暗古神的狂热残魂，如今反沦为不朽勇士的食粮。决心 +20；本场战斗每击杀 1 名敌人总伤害永久 +8%（上限 4 层），且攻击造成生命伤害时对目标附加一次 −10 决心的精神恐惧检定。",
+      Scripts = ["mod_cultist_high_priest", "mod_cultist_prophet"] }
 ];
 
 S.scriptBase <- function( _script )

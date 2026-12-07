@@ -9,7 +9,8 @@ S.SoulBodyStats <- {
     B = ["MeleeSkill", "MeleeDefense", "Initiative"],
     C = ["Bravery", "Hitpoints", "MeleeDefense"]
 };
-S.SoulBodyGroup <- ["A", "B", "A", "B", "A", "A", "C", "A", "A", "A", "A", "A", "C", "B", "B", "B", "B", "C"];
+// Tail-appended indices 18..21: 18 Templar (B), 19 Cleric (C), 20 Witch Hunter Champ (B), 21 Davkul High Priest (C).
+S.SoulBodyGroup <- ["A", "B", "A", "B", "A", "A", "C", "A", "A", "A", "A", "A", "C", "B", "B", "B", "B", "C", "B", "C", "B", "C"];
 S.soulBodyKeys <- function( _species )
 {
     local group = _species > 0 && _species < this.SoulBodyGroup.len() ? this.SoulBodyGroup[_species] : "A";

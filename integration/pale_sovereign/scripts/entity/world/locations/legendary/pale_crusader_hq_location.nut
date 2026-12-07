@@ -1,0 +1,147 @@
+// Legendary Pale Crusader Headquarters: 净世圣廷 (location.pale_crusader_hq)
+// Exact 30-defender garrison (3 Unique Bosses + 27 elites with >=2 extra guaranteed Champions),
+// Sanctuary barrier mechanic, 2 guaranteed Soul Jades, 3 guaranteed Legendary Consecrated Items, and Reliquary Chest loot.
+this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
+    m = {},
+
+    function getDescription()
+    {
+        return "依峭壁高地筑起的净世圣廷主堡垒。圣火铜盆沿石阶彻夜长明，圣廷大团长、红衣主教与首席猎巫人率领最精锐的圣殿军团在此坐镇，统辖北方诸邦的净世讨伐。";
+    }
+
+    function create()
+    {
+        this.location.create();
+        this.m.TypeID = "location.pale_crusader_hq";
+        this.m.LocationType = ::Const.World.LocationType.Lair | ::Const.World.LocationType.Unique;
+        this.m.CombatLocation.Template[0] = "tactical.pale_crusader_hq";
+        this.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.Walls;
+        this.m.CombatLocation.CutDownTrees = true;
+        this.m.CombatLocation.AdditionalRadius = 8;
+        this.m.IsShowingDefenders = true;
+        this.m.IsDespawningDefenders = false;
+        this.m.IsShowingBanner = true;
+        this.m.IsAttackable = true;
+        this.m.VisibilityMult = 1.0;
+        this.m.Resources = 650;
+        this.m.OnEnter = "event.location.pale_crusader_hq_enter";
+        this.m.OnDestroyed = "event.location.pale_crusader_hq_destroyed";
+    }
+
+    function onDiscovered()
+    {
+        this.location.onDiscovered();
+        ::World.Flags.increment("LegendaryLocationsDiscovered", 1);
+        if (::World.Flags.get("LegendaryLocationsDiscovered") >= 10)
+            this.updateAchievement("FamedExplorer", 1, 1);
+    }
+
+    function onSpawned()
+    {
+        this.m.Name = "净世圣廷";
+        this.location.onSpawned();
+        this.m.Troops = [];
+
+        local T = ::Const.World.Spawn.Troops;
+        local C = ::Const.World.Common;
+
+        // 3 Unique Legendary Bosses (3)
+        C.addTroop(this, { Type = T.PaleCrusaderBossGrandmaster }, false, 0);
+        C.addTroop(this, { Type = T.PaleCrusaderBossCardinal }, false, 0);
+        C.addTroop(this, { Type = T.PaleCrusaderBossChiefWitchHunter }, false, 0);
+
+        // 3 T4+ Paladin Exemplars (1 guaranteed Champion + 2 regular) -> running total 6
+        C.addTroop(this, { Type = T.PaleCrusaderPaladinExemplar }, false, 100);
+        for (local i = 0; i < 2; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderPaladinExemplar }, false, 0);
+
+        // 4 T3+ Paladins (frontline shieldwall) -> running total 10
+        for (local i = 0; i < 4; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderPaladin }, false, 0);
+
+        // 4 T3+ Oathbringers (4 distinct Crusader Oaths) -> running total 14
+        for (local i = 0; i < 4; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderOathbringer }, false, 0);
+
+        // 2 T3+ Priests -> running total 16
+        for (local i = 0; i < 2; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderPriest }, false, 0);
+
+        // 1 T4+ Regular Witch Hunter Champion -> running total 17
+        C.addTroop(this, { Type = T.PaleCrusaderWitchHunterChamp }, false, 100);
+
+        // 4 T3+ Witch Hunters (2 Crossbow + 2 Mercenary Melee) -> running total 21
+        for (local i = 0; i < 4; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderWitchHunter }, false, 0);
+
+        // 5 T3+ Battle Monks (1 guaranteed Champion + 4 regular) -> running total 26
+        C.addTroop(this, { Type = T.PaleCrusaderBattleMonk }, false, 100);
+        for (local i = 0; i < 4; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderBattleMonk }, false, 0);
+
+        // 4 T2+ Penitent Monks -> exact total 30!
+        for (local i = 0; i < 4; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderMonk }, false, 0);
+
+        ::PaleSovereign.promoteWitchHunterChampsInTroops(this);
+    }
+
+    function onBeforeCombatStarted()
+    {
+        this.location.onBeforeCombatStarted();
+        ::PaleSovereign.ActiveHQBattle <- true;
+    }
+
+    function onDropLootForPlayer( _lootTable )
+    {
+        this.location.onDropLootForPlayer(_lootTable);
+
+        // 1. Guaranteed 2 Ancient Soul Jades on first HQ fall
+        if (::PaleSovereign.get("CrusaderHQJadeDropped") == 0)
+        {
+            ::PaleSovereign.set("CrusaderHQJadeDropped", 1);
+            _lootTable.push(::new("scripts/items/misc/pale_jade_item"));
+            _lootTable.push(::new("scripts/items/misc/pale_jade_item"));
+        }
+
+        // 2. Guaranteed 3 Legendary Consecrated Crusader Items
+        _lootTable.push(::new("scripts/items/weapons/legendary/pale_crusader_dawnstar_sword"));
+        _lootTable.push(::new("scripts/items/weapons/legendary/pale_crusader_judgement_crossbow"));
+        _lootTable.push(::new("scripts/items/armor/legendary/pale_crusader_eternal_plate"));
+
+        // 3. Reliquary Chest (圣廷密藏箱): 2500-4000 crowns + 2 high-tier armor attachments + supplies
+        this.dropMoney(::Math.rand(2500, 4000), _lootTable);
+        this.dropArmorParts(::Math.rand(35, 55), _lootTable);
+        this.dropMedicine(::Math.rand(20, 35), _lootTable);
+        this.dropAmmo(::Math.rand(50, 80), _lootTable);
+
+        local upgrades = [
+            "armor_upgrades/metal_plating_upgrade",
+            "armor_upgrades/metal_pauldrons_upgrade",
+            "armor_upgrades/horn_plate_upgrade",
+            "armor_upgrades/light_padding_replacement_upgrade"
+        ];
+        for (local u = 0; u < 2; ++u)
+        {
+            try
+            {
+                _lootTable.push(::new("scripts/items/" + upgrades[::Math.rand(0, upgrades.len() - 1)]));
+            }
+            catch (e) {}
+        }
+
+        this.dropTreasure(3, [
+            "loot/golden_chalice_item",
+            "loot/ornate_tome_item",
+            "loot/signet_ring_item",
+            "loot/pale_gold_ingot_item"
+        ], _lootTable);
+    }
+
+    function onInit()
+    {
+        this.location.onInit();
+        local body = this.addSprite("body");
+        body.setBrush("world_pale_crusader_hq");
+    }
+});

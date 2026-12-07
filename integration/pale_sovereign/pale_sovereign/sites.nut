@@ -107,6 +107,8 @@ S.recordLegend <- function( _location )
     if (script == null)
         return;
     local fileName = this.scriptBase(script);
+    if (fileName == "pale_crusader_hq_location")
+        return; // Pale Crusader HQ drops its 2 guaranteed Ancient Soul Jades directly in onDropLootForPlayer.
     if (fileName in this.LegendSites)
     {
         this.markLegend(this.LegendSites[fileName]);

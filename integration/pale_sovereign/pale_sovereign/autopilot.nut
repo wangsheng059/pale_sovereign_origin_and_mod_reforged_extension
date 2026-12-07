@@ -55,9 +55,10 @@ local function mentorSummonCrisis( c ) {
         if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying() && u.isPlacedOnMap() && u.getFlags().has("undead"))
             ++aliveUndead;
     }
-    // Also release the pocket summon if Mentor is hurt (< 65% HP) or goblin-poisoned while enemies press within 4 tiles or shooters are in range, or if undead frontline collapses (<= 3).
+    // Also release the pocket summon if Mentor is hurt (< 65% HP), goblin-poisoned, or Crusader-indicted (-20/-20) while enemies press within 4 tiles or shooters are in range, or if undead frontline collapses (<= 3).
     local isGoblinPoisoned = c.Actor.getSkills().hasSkill("effects.goblin_poison");
-    local hurtUnderPressure = (c.Actor.getHitpointsPct() < 0.65 || isGoblinPoisoned) && (meleeThreatDist <= 4 || (shooterTile != null && shooterDist <= 8));
+    local isIndicted = c.Actor.getSkills().hasSkill("effects.pale_crusader_indicted");
+    local hurtUnderPressure = (c.Actor.getHitpointsPct() < 0.65 || isGoblinPoisoned || isIndicted) && (meleeThreatDist <= 4 || (shooterTile != null && shooterDist <= 8));
     local lineCollapse = (::Time.getRound() >= 4 && aliveUndead <= 3);
     local res = {
         MeleeCrisis = meleeCrisis,
@@ -652,6 +653,8 @@ local function advanceMult(actor, destination, enemy) {
                 && nearby.getDistanceTo(target) < origin.getDistanceTo(target)) return 0.0;
         }
     }
+    if (actor.getSkills().hasSkill("effects.pale_crusader_indicted"))
+        return 0.05;
     return actor.getHitpointsPct() <= 0.55 ? 0.12 : 0.32;
 }
 S.Mod.hook("scripts/ai/autopilot_step_n_hit", function(q) {

@@ -1,6 +1,6 @@
 // 冠军吞魂特质，编号和说明见 pale_sovereign/souls.nut 的 S.Souls
 this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
-    m = { Species = 0, Intercepted = false, PendingInterception = false },
+    m = { Species = 0, Intercepted = false, PendingInterception = false, FirstHitRound = -1, DavkulKills = 0 },
     function create()
     {
         this.m.Type = ::Const.SkillType.Trait;
@@ -79,13 +79,92 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
             case 17:
                 _properties.DamageReceivedTotalMult *= 0.85;
                 break;
+            case 18:
+                _properties.DamageArmorMult *= 1.10;
+                break;
+            case 19:
+                _properties.Bravery += 20;
+                break;
+            case 20:
+                _properties.RangedSkill += 10;
+                _properties.DamageDirectAdd += 0.10;
+                break;
+            case 21:
+                _properties.Bravery += 20;
+                if (this.m.DavkulKills > 0)
+                    _properties.DamageTotalMult *= (1.0 + 0.08 * ::Math.min(4, this.m.DavkulKills));
+                break;
         }
+    }
+
+    function onCombatStarted()
+    {
+        this.m.Intercepted = false;
+        this.m.PendingInterception = false;
+        this.m.FirstHitRound = -1;
+        this.m.DavkulKills = 0;
+        if (this.m.Species == 19)
+            this.syncClericSoulAura();
+    }
+
+    function syncClericSoulAura()
+    {
+        if (this.m.Species != 19 || !("State" in ::Tactical) || ::Tactical.State == null || !("Entities" in ::Tactical) || ::Tactical.Entities == null)
+            return;
+        local actor = this.getContainer().getActor();
+        if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || !actor.isPlacedOnMap())
+            return;
+        foreach (a in ::Tactical.Entities.getAllInstancesAsArray())
+        {
+            if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || !a.isPlacedOnMap())
+                continue;
+            if (!a.isAlliedWith(actor) || !::PaleSovereign.isUndeadTarget(a))
+                continue;
+            if (!a.getSkills().hasSkill("effects.pale_soul_cleric_aura"))
+                a.getSkills().add(::new("scripts/skills/effects/pale_soul_cleric_aura_effect"));
+            else
+                a.setDirty(true);
+        }
+    }
+
+    function onMovementFinished( _tile )
+    {
+        if (this.m.Species == 19)
+            this.syncClericSoulAura();
+    }
+
+    function hasNegativeEffectOnTarget( _target )
+    {
+        if (_target == null || ::MSU.isNull(_target))
+            return false;
+        local sk = _target.getSkills();
+        if (sk == null)
+            return false;
+        foreach (id in [
+            "effects.pale_crusader_indicted", "effects.bgp_curse_of_ages", "effects.bgp_fly_swarm",
+            "effects.pale_blind", "effects.bleeding", "effects.poison", "effects.spider_poison",
+            "effects.goblin_poison", "effects.dazed", "effects.rf_dazed", "effects.staggered",
+            "effects.stunned", "effects.rooted", "effects.net", "effects.web", "effects.overwhelmed"
+        ])
+        {
+            if (sk.hasSkill(id))
+                return true;
+        }
+        return _target.getMoraleState() < ::Const.MoraleState.Steady;
+    }
+
+    function onAnySkillUsed( _skill, _targetEntity, _properties )
+    {
+        if (this.m.Species == 20 && _skill != null && _skill.isAttack() && this.hasNegativeEffectOnTarget(_targetEntity))
+            _properties.DamageTotalMult *= 1.15;
     }
 
     function onTurnStart()
     {
         if (this.m.Species == 10)
             this.heal(0.1);
+        else if (this.m.Species == 19)
+            this.syncClericSoulAura();
     }
 
     function onTargetHit( _skill, _target, _part, _hp, _armor )
@@ -105,6 +184,11 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
             else
                 blind.m.Turns = 1;
         }
+        else if (this.m.Species == 21 && _hp >= 1 && _target != null && !::MSU.isNull(_target) && _target.isAlive() && !_target.isDying())
+        {
+            if (_target.getMoraleState() != ::Const.MoraleState.Ignore)
+                _target.checkMorale(-1, -10, ::Const.MoraleCheckType.MentalAttack);
+        }
     }
 
     function onTargetKilled( _target, _skill )
@@ -117,10 +201,22 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
         }
         else if (this.m.Species == 13)
             this.heal(0.2);
+        else if (this.m.Species == 21)
+        {
+            this.m.DavkulKills = ::Math.min(4, this.m.DavkulKills + 1);
+            local actor = this.getContainer().getActor();
+            if (actor != null && !::MSU.isNull(actor))
+                actor.setDirty(true);
+        }
     }
 
     function onBeforeDamageReceived( _attacker, _skill, _hit, _properties )
     {
+        if (this.m.Species == 18 && _attacker != null && _skill != null && _skill.isAttack()
+            && ("State" in ::Tactical) && ::Tactical.State != null && ::Time.getRound() != this.m.FirstHitRound)
+        {
+            _properties.DamageReceivedTotalMult *= 0.85;
+        }
         this.m.PendingInterception = false;
         if (this.m.Species != 4 || this.m.Intercepted || _attacker == null || _skill == null || !_skill.isAttack())
             return;
@@ -136,6 +232,8 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
 
     function onDamageReceived( _attacker, _hp, _armor )
     {
+        if (this.m.Species == 18 && ("State" in ::Tactical) && ::Tactical.State != null)
+            this.m.FirstHitRound = ::Time.getRound();
         if (this.m.PendingInterception)
             this.m.Intercepted = true;
         this.m.PendingInterception = false;

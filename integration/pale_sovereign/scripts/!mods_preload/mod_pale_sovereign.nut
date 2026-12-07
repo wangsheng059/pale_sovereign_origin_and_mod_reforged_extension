@@ -22,11 +22,33 @@
     SkillDir = "scripts/skills/"
 };
 
-::PaleSovereign.Mod <- ::Hooks.register("mod_pale_sovereign", "1.8.0", "亡灵主宰");
+::PaleSovereign.Mod <- ::Hooks.register("mod_pale_sovereign", "1.9.0", "亡灵主宰");
 ::PaleSovereign.Mod.require("mod_local_rules >= 1.6.9");
 ::Hooks.registerJS("ui/mods/pale_sovereign.js");
 ::Hooks.registerCSS("ui/mods/pale_sovereign.css");
-::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_dynamic_perks", ">mod_AC", ">mod_reforged", ">mod_stronghold", ">mod_pandoras_hobby", ">mod_conquest"], function()
+
+::PaleSovereign.Mod.queue(">mod_msu", function()
+{
+    ::PaleSovereign.MSU <- ::MSU.Class.Mod("mod_pale_sovereign", "1.9.0", "亡灵主宰");
+    local page = ::PaleSovereign.MSU.ModSettings.addPage("Crusaders", "圣教军扩展");
+    page.addBooleanSetting("PaleCrusaders_Enabled", true,
+        "启用圣教军阵营与净世圣廷",
+        "在中后期引入与北方贵族结盟的宿敌阵营「净世圣教军」、近镇营地及传奇总部「净世圣廷」。（修改后对新存档及读档立即生效）");
+    page.addBooleanSetting("PaleCrusaders_AllOrigins", false,
+        "在全部起源中启用圣教军",
+        "默认关闭（仅在「亡灵主宰」起源战役中生成圣教军）；开启后在其他常规起源战役中也会生成圣教军与净世圣廷挑战。");
+    page.addRangeSetting("PaleCrusaders_Intensity", 1.0, 0.5, 2.0, 0.1,
+        "圣教军部队资源强度倍率",
+        "缩放圣教军野外巡逻队与围剿猎杀队的生成资源倍率（默认 1.0）。");
+    page.addRangeSetting("PaleCrusaders_DayFallback", 0, 0, 250, 5,
+        "无危机天数兜底触发",
+        "默认 0（关闭，仅在首场终局危机结束后触发《净世讨伐敕令》）；若设为大于 0 的天数（如 110），当战役关闭终局危机或达到该天数时也会进入全面围剿阶段。");
+    page.addBooleanSetting("PaleCrusaders_EnhanceDavkul", true,
+        "达库尔崛起高阶祭司被动增强",
+        "开启后，在不改动基础面板的前提下，为「达库尔崛起」的先驱、先知与大祭司接入契合风格的背景专属被动特技。");
+});
+
+::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_dynamic_perks", ">mod_AC", ">mod_reforged", ">mod_stronghold", ">mod_pandoras_hobby", ">mod_conquest", ">mod_davkul_rising"], function()
 {
     if (!::BGP.HasAC)
         return;
@@ -43,15 +65,20 @@
         ::include("pale_sovereign/followers");
     if ("HumanSlaveCapture" in ::getroottable())
         ::include("pale_sovereign/captives");
+    foreach (file in ["crusader_config", "crusader_items", "crusader_world", "crusader_events", "crusader_davkul_buff"])
+        ::include("pale_sovereign/" + file);
 });
 
-// Register Soulbound and Permanent Undead DynamicPerks perk groups in AfterHooks after DynamicPerks VeryLate initializes PerkGroupIDs.
-::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_AC", ">mod_reforged", ">mod_dynamic_perks"], function()
+// Register Soulbound, Permanent Undead, and Crusader DynamicSpawns/PerkGroups in AfterHooks.
+::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_AC", ">mod_reforged", ">mod_dynamic_perks", ">mod_dynamic_spawns"], function()
 {
     if ("registerSoulboundPerkGroups" in ::PaleSovereign)
         ::PaleSovereign.registerSoulboundPerkGroups();
     if ("registerUndeadPerkGroups" in ::PaleSovereign)
         ::PaleSovereign.registerUndeadPerkGroups();
+    if ("installConsecratedHookTree" in ::PaleSovereign)
+        ::PaleSovereign.installConsecratedHookTree();
+    ::include("pale_sovereign/crusader_spawns");
 }, ::Hooks.QueueBucket.AfterHooks);
 
 ::PaleSovereign.Mod.queue([">mod_local_rules", ">mod_autopilot_new"], function()

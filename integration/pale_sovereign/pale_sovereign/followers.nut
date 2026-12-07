@@ -508,7 +508,9 @@ S.Mod.hook("scripts/entity/world/location", function(q)
     q.onDiscovered = @(__original) function()
     {
         __original();
-        if (S.isActive() && !::World.State.m.IsGenerating)
+        local isGen = false;
+        try { isGen = ::World.State.m.IsGenerating; } catch (e) { isGen = false; }
+        if (S.isActive() && !isGen && ("State" in ::World) && ::World.State != null && ::World.State.getPlayer() != null)
             S.followerAwardXP("gravekeeper", 2);
     };
 });

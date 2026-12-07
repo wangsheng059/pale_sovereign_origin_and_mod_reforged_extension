@@ -33,15 +33,16 @@ S.undeadTargetPriority <- function( _actor, _target, _champion )
     {
         local chiefTile = chief.getTile();
         local distance = tile.getDistanceTo(chiefTile);
+        local chiefIndicted = chief.getSkills().hasSkill("effects.pale_crusader_indicted");
         if (smart && distance == 1 && ::Math.abs(tile.Level - chiefTile.Level) <= 1)
         {
             // Strict dist==1 peel: any enemy actively standing in Mentor's ZoC gets top priority over dist==2 threats!
-            local chiefHurt = chief.getHitpointsPct() <= 0.75 || chiefTile.getZoneOfControlCountOtherThan(chief.getAlliedFactions()) >= 2;
+            local chiefHurt = chiefIndicted || chief.getHitpointsPct() <= 0.75 || chiefTile.getZoneOfControlCountOtherThan(chief.getAlliedFactions()) >= 2;
             priority = ::Math.maxf(priority, chiefHurt ? (_champion ? 3.8 : 2.6) : (_champion ? 2.8 : 2.0));
         }
         else if (smart && distance == 2 && ::Math.abs(tile.Level - chiefTile.Level) <= 1)
         {
-            local threatened = chief.getHitpointsPct() <= 0.65;
+            local threatened = chiefIndicted || chief.getHitpointsPct() <= 0.65;
             priority = ::Math.maxf(priority, threatened ? (_champion ? 1.85 : 1.45) : (_champion ? 1.30 : 1.10));
         }
         else if (smart && distance == 3 && tile.getZoneOfControlCountOtherThan(_target.getAlliedFactions()) == 0)
@@ -71,10 +72,12 @@ S.undeadTargetPriority <- function( _actor, _target, _champion )
         local F = ::BGP.Autopilot.Frontline;
         local prof = F.getUnitDynamicProfile(_target);
         local avg = F.getEnemyFieldAverages(null);
-        if (tSkills.hasSkill("actives.raise_undead") || tSkills.hasSkill("actives.horror") || tSkills.hasSkill("actives.miasma"))
+        if (tSkills.hasSkill("actives.raise_undead") || tSkills.hasSkill("actives.horror") || tSkills.hasSkill("actives.miasma")
+            || tSkills.hasSkill("actives.pale_crusader_redemption"))
             priority = ::Math.maxf(priority, 1.85);
-        else if (prof.IsCaster || _target.ClassName == "rf_banshee" || _target.ClassName == "ghost" || tSkills.hasSkill("actives.ghastly_touch"))
-            priority = ::Math.maxf(priority, 1.45);
+        else if (prof.IsCaster || _target.ClassName == "rf_banshee" || _target.ClassName == "ghost" || tSkills.hasSkill("actives.ghastly_touch")
+            || tSkills.hasSkill("actives.pale_crusader_sanctify") || tSkills.hasSkill("actives.pale_crusader_indictment"))
+            priority = ::Math.maxf(priority, 1.50);
         else if (!prof.HasShield && (tSkills.hasSkill("effects.berserker_rage") || prof.OffenseScore >= ::Math.maxf(80.0, avg.AvgOff * 1.20)))
             priority = ::Math.maxf(priority, 1.15);
         else if (prof.IsCommandSupport)
