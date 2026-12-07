@@ -6,7 +6,7 @@ use crate::state::{
     PERK2_PHALANX, PERK_PATHFINDER, PERK_SHIELD_SERGEANT,
 };
 
-/// Exact Battle Brothers hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
+/// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
 #[inline]
 pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
     if t1 < 0 || t2 < 0 {
@@ -19,31 +19,48 @@ pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
     if d <= 1 {
         return true;
     }
-    let x1 = map.pos_x[t1 as usize] as f32;
-    let y1 = map.pos_y[t1 as usize] as f32;
-    let x2 = map.pos_x[t2 as usize] as f32;
-    let y2 = map.pos_y[t2 as usize] as f32;
-    let l1 = map.levels[t1 as usize] as f32;
-    let l2 = map.levels[t2 as usize] as f32;
-
-    let steps = d.max(2);
+    let x0 = map.pos_x[t1 as usize] as i32;
+    let y0 = map.pos_y[t1 as usize] as i32;
+    let x1 = map.pos_x[t2 as usize] as i32;
+    let y1 = map.pos_y[t2 as usize] as i32;
+    let q0 = x0 as f32;
+    let r0 = (y0 - ((x0 - (x0 & 1)) / 2)) as f32;
+    let s0 = -q0 - r0;
+    let q1 = x1 as f32;
+    let r1 = (y1 - ((x1 - (x1 & 1)) / 2)) as f32;
+    let s1 = -q1 - r1;
+    let l0 = map.levels[t1 as usize];
+    let l1 = map.levels[t2 as usize];
+    let max_end_lvl = l0.max(l1);
     let w = map.width as i32;
     let h = map.height as i32;
-    for s in 1..steps {
-        let frac = (s as f32) / (steps as f32);
-        let mx = (x1 + (x2 - x1) * frac).round() as i32;
-        let my = (y1 + (y2 - y1) * frac).round() as i32;
-        if mx < 0 || my < 0 || mx >= w || my >= h {
-            continue;
+
+    for step in 1..d {
+        let t = (step as f32) / (d as f32);
+        let qf = q0 + (q1 - q0) * t + 1e-6;
+        let rf = r0 + (r1 - r0) * t + 1e-6;
+        let sf = s0 + (s1 - s0) * t - 2e-6;
+        let mut rq = qf.round();
+        let mut rr = rf.round();
+        let rs = sf.round();
+        let dq = (rq - qf).abs();
+        let dr = (rr - rf).abs();
+        let ds = (rs - sf).abs();
+        if dq > dr && dq > ds {
+            rq = -rr - rs;
+        } else if dr > ds {
+            rr = -rq - rs;
         }
-        // Scan small window around midpoint (exact lookup via tile coords)
-        let line_lvl = l1 + (l2 - l1) * frac;
-        let idx = find_tile_approx(map, mx as i16, my as i16, t1, t2);
-        if idx >= 0 && idx != t1 && idx != t2 {
-            let iu = idx as usize;
-            let tl = map.levels[iu] as f32;
-            if tl > line_lvl + 0.5 || (map.blocks_los[iu] != 0 && tl >= line_lvl - 0.1) {
-                return false;
+        let ix = rq as i32;
+        let iy = (rr as i32) + ((ix - (ix & 1)) / 2);
+        if ix >= 0 && iy >= 0 && ix < w && iy < h {
+            let idx = find_tile_approx(map, ix as i16, iy as i16, t1, t2);
+            if idx >= 0 && idx != t1 && idx != t2 {
+                let iu = idx as usize;
+                let ml = map.levels[iu];
+                if ml > max_end_lvl || (map.blocks_los[iu] != 0 && ml >= max_end_lvl) {
+                    return false;
+                }
             }
         }
     }

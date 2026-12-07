@@ -1348,6 +1348,7 @@ class _PublicDecisionMaskCM:
     def __enter__(self):
         b = self._b
         if b._fog_mask_depth == 0:
+            b._clear_decision_caches()
             b.refresh_public_observations()
             b._apply_fog_mask_now()
         b._fog_mask_depth += 1
@@ -1357,6 +1358,7 @@ class _PublicDecisionMaskCM:
         b = self._b
         b._fog_mask_depth -= 1
         if b._fog_mask_depth == 0:
+            b._clear_decision_caches()
             b._remove_fog_mask_now()
         return False
 
@@ -1371,6 +1373,8 @@ class _UnmaskedGroundTruthCM:
     def __enter__(self):
         b = self._b
         need_toggle = (b._fog_mask_depth > 0 and b._fog_unmask_suspend == 0)
+        if need_toggle:
+            b._clear_decision_caches()
         b._unmask_stack.append(need_toggle)
         if need_toggle:
             b._fog_unmask_suspend += 1
@@ -1380,10 +1384,16 @@ class _UnmaskedGroundTruthCM:
     def __exit__(self, exc_type, exc_val, exc_tb):
         b = self._b
         if b._unmask_stack.pop():
+            b._clear_decision_caches()
             b.refresh_public_observations()
             b._apply_fog_mask_now()
             b._fog_unmask_suspend -= 1
         return False
+
+
+_STATIC_MAP_BY_ID: Dict[int, Tuple[list, tuple]] = {}
+_STATIC_MAP_CACHE: Dict[tuple, tuple] = {}
+_STATIC_MAP_CACHE_MAX = 512
 
 
 class HeadlessBattle:
@@ -1406,44 +1416,100 @@ class HeadlessBattle:
         self.n_tiles = n_tiles
 
         self.is_night: bool = bool(m.get("isNight") or snap.get("isNight", False))
-        self.pos_x = np.empty(n_tiles, dtype=np.int32)
-        self.pos_y = np.empty(n_tiles, dtype=np.int32)
-        self.levels = np.empty(n_tiles, dtype=np.int32)
-        self.tile_types = np.empty(n_tiles, dtype=np.int32)
-        self.bad_terrain = np.empty(n_tiles, dtype=np.uint8)
-        self.static_blocked = np.empty(n_tiles, dtype=np.uint8)
-        self.blocks_los = np.empty(n_tiles, dtype=np.uint8)
-        self.hides_entity = np.zeros(n_tiles, dtype=np.uint8)
-        self.neighbors = np.full((n_tiles, 6), -1, dtype=np.int32)
-        self.grid_lookup = np.full((self.width, self.height), -1, dtype=np.int32)
+        rt_id = id(raw_tiles)
+        id_hit = _STATIC_MAP_BY_ID.get(rt_id)
+        if id_hit is not None and id_hit[0] is raw_tiles:
+            cached_geom = id_hit[1]
+        else:
+            struct_key = (
+                self.width,
+                self.height,
+                n_tiles,
+                tuple(
+                    (
+                        r[0], r[1], r[2], r[3], r[4], r[5], r[6],
+                        r[7][0][0], r[7][0][1], r[7][3][0], r[7][3][1],
+                        r[8] if len(r) >= 9 else 0,
+                    )
+                    for r in raw_tiles
+                ),
+            )
+            cached_geom = _STATIC_MAP_CACHE.get(struct_key)
+            if cached_geom is None:
+                pos_x = np.empty(n_tiles, dtype=np.int32)
+                pos_y = np.empty(n_tiles, dtype=np.int32)
+                levels = np.empty(n_tiles, dtype=np.int32)
+                tile_types = np.empty(n_tiles, dtype=np.int32)
+                bad_terrain = np.empty(n_tiles, dtype=np.uint8)
+                static_blocked = np.empty(n_tiles, dtype=np.uint8)
+                blocks_los = np.empty(n_tiles, dtype=np.uint8)
+                hides_entity = np.zeros(n_tiles, dtype=np.uint8)
+                neighbors = np.full((n_tiles, 6), -1, dtype=np.int32)
+                grid_lookup = np.full((self.width, self.height), -1, dtype=np.int32)
 
-        for idx, row in enumerate(raw_tiles):
-            x, y, lvl, tt, bad, blk, blos = row[0], row[1], row[2], row[3], row[4], row[5], row[6]
-            self.pos_x[idx] = x
-            self.pos_y[idx] = y
-            self.levels[idx] = lvl
-            self.tile_types[idx] = min(15, max(0, tt))
-            self.bad_terrain[idx] = bad
-            self.static_blocked[idx] = blk
-            self.blocks_los[idx] = blos
-            if len(row) >= 9:
-                self.hides_entity[idx] = int(row[8])
-            self.grid_lookup[x, y] = idx
+                for idx, row in enumerate(raw_tiles):
+                    x, y, lvl, tt, bad, blk, blos = row[0], row[1], row[2], row[3], row[4], row[5], row[6]
+                    pos_x[idx] = x
+                    pos_y[idx] = y
+                    levels[idx] = lvl
+                    tile_types[idx] = 15 if tt > 15 else (0 if tt < 0 else tt)
+                    bad_terrain[idx] = bad
+                    static_blocked[idx] = blk
+                    blocks_los[idx] = blos
+                    if len(row) >= 9:
+                        hides_entity[idx] = int(row[8])
+                    grid_lookup[x, y] = idx
 
-        for idx, row in enumerate(raw_tiles):
-            nb_list = row[7]
-            for d in range(6):
-                nx, ny = nb_list[d]
-                if 0 <= nx < self.width and 0 <= ny < self.height:
-                    self.neighbors[idx, d] = self.grid_lookup[nx, ny]
+                w_m, h_m = self.width, self.height
+                for idx, row in enumerate(raw_tiles):
+                    nb_list = row[7]
+                    for d in range(6):
+                        nx, ny = nb_list[d]
+                        if 0 <= nx < w_m and 0 <= ny < h_m:
+                            neighbors[idx, d] = grid_lookup[nx, ny]
 
-        self.dist_mat = build_all_pairs_dist(self.neighbors)
-        # Fast native-Python memoryviews for immutable per-map static arrays (avoids numpy scalar boxing on hot paths)
+                dist_mat = build_all_pairs_dist(neighbors)
+                for arr_ro in (pos_x, pos_y, neighbors, grid_lookup, dist_mat):
+                    arr_ro.setflags(write=False)
+                dist_rows_py = dist_mat.tolist()
+                neighbors_py = tuple(tuple(r6) for r6 in neighbors.tolist())
+                cached_geom = (
+                    pos_x, pos_y, levels, tile_types, bad_terrain,
+                    static_blocked, blocks_los, hides_entity, neighbors, grid_lookup, dist_mat,
+                    dist_rows_py, neighbors_py,
+                )
+                if len(_STATIC_MAP_CACHE) >= _STATIC_MAP_CACHE_MAX:
+                    _STATIC_MAP_CACHE.pop(next(iter(_STATIC_MAP_CACHE)))
+                _STATIC_MAP_CACHE[struct_key] = cached_geom
+            if len(_STATIC_MAP_BY_ID) >= _STATIC_MAP_CACHE_MAX:
+                _STATIC_MAP_BY_ID.pop(next(iter(_STATIC_MAP_BY_ID)))
+            _STATIC_MAP_BY_ID[rt_id] = (raw_tiles, cached_geom)
+
+        (
+            self.pos_x, self.pos_y, _c_lvl, _c_tt, _c_bad,
+            _c_blk, _c_blos, _c_hide, self.neighbors,
+            self.grid_lookup, self.dist_mat, self._dist_rows_py, self._neighbors_py,
+        ) = cached_geom
+        self.levels = _c_lvl.copy()
+        self.tile_types = _c_tt.copy()
+        self.bad_terrain = _c_bad.copy()
+        self.static_blocked = _c_blk.copy()
+        self.blocks_los = _c_blos.copy()
+        self.hides_entity = _c_hide.copy()
+        self._los_cache: Dict[Tuple[int, int], bool] = {}
+        # Fast native-Python memoryviews for per-battle arrays (avoids numpy scalar boxing & stays synced on live test mutations)
         self._dist_mv = memoryview(self.dist_mat)
         self._levels_mv = memoryview(self.levels)
         self._hides_mv = memoryview(self.hides_entity)
         self._neighbors_mv = memoryview(self.neighbors)
-        self._los_cache: Dict[Tuple[int, int], bool] = {}
+        self._levels_py = self._levels_mv
+        self._hides_py = self._hides_mv
+        self._hc_cache: Dict[tuple, int] = {}
+        self._ed_cache: Dict[tuple, Tuple[float, float]] = {}
+        self._pub_info_cache: Optional[dict] = None
+        self.cache_stats: Dict[str, int] = {
+            "hc_hits": 0, "hc_misses": 0, "ed_hits": 0, "ed_misses": 0,
+        }
         self._aura_dirty: bool = True
         self._vis_dirty: bool = True
         self._vis_valid_sides: Set[int] = set()
@@ -1483,9 +1549,12 @@ class HeadlessBattle:
         self.action_trace: List[dict] = []
 
         self.actors: List[ActorState] = []
+        self._long_reach_uids: List[int] = []
         for a_dict in snap["actors"]:
             act = self._build_actor(a_dict, len(self.actors))
             self.actors.append(act)
+            if "perk.rf_long_reach" in act.perks:
+                self._long_reach_uids.append(act.uid)
             if 0 <= act.tile < n_tiles:
                 self.occ_actor[act.tile] = act.uid
         self.init_actor_count: int = len(self.actors)
@@ -1939,10 +2008,18 @@ class HeadlessBattle:
         self._vis_dirty = True
         self._vis_valid_sides.clear()
 
+    def _clear_decision_caches(self):
+        if self._hc_cache:
+            self._hc_cache.clear()
+        if self._ed_cache:
+            self._ed_cache.clear()
+        self._pub_info_cache = None
+
     def mark_pos_dirty(self):
         self._aura_dirty = True
         self._vis_dirty = True
         self._vis_valid_sides.clear()
+        self._clear_decision_caches()
 
     def set_actor_vision(self, actor: ActorState, new_vision: int):
         nv = max(1, int(new_vision))
@@ -1996,6 +2073,13 @@ class HeadlessBattle:
         b._unmask_stack = []
         b._cm_public_mask = _PublicDecisionMaskCM(b)
         b._cm_unmasked_gt = _UnmaskedGroundTruthCM(b)
+        b._hc_cache = {}
+        b._ed_cache = {}
+        b._pub_info_cache = None
+        b.cache_stats = {
+            "hc_hits": 0, "hc_misses": 0, "ed_hits": 0, "ed_misses": 0,
+        }
+        b._long_reach_uids = list(self._long_reach_uids)
         b.stats = {k: ({uk: list(uv) for uk, uv in v.items()} if k == "unit_dmg" else v) for k, v in self.stats.items()}
         b.turn_queue = list(self.turn_queue)
         cloned_actors: List[ActorState] = []
@@ -2212,6 +2296,8 @@ class HeadlessBattle:
                             nf.is_turn_done = False
                             nf.wait_spent = False
                             b.actors.append(nf)
+                            if "perk.rf_long_reach" in nf.perks:
+                                b._long_reach_uids.append(nf.uid)
                             b.actor_side = np.append(b.actor_side, np.int8(nf.side))
                             b.actor_has_zoc = np.append(b.actor_has_zoc, np.int8(1 if nf.has_zoc() else 0))
                             b.occ_actor[ft] = nf.uid
@@ -2232,6 +2318,7 @@ class HeadlessBattle:
         """Recompute Putrid Fly Swarm, Soul Jade, Reforged Command/Sergeant/Phalanx, and Pale Living Bond auras."""
         if not force and not self._aura_dirty:
             return
+        self._clear_decision_caches()
         actors = self.actors
         neighbors_mv = self._neighbors_mv
         occ = self.occ_actor
@@ -2804,14 +2891,17 @@ class HeadlessBattle:
 
     def get_public_hostile_info(self) -> dict:
         """Return Reforged-isomorphic public hostile observations for the active perspective side (`0` or `1`)."""
+        in_dec = (self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0)
+        if in_dec and self._pub_info_cache is not None:
+            return self._pub_info_cache
         p_side = getattr(self, "_active_persp_side", 0)
-        if self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0:
+        if in_dec:
             vis_e = [e for e in self.actors if e.alive and not e.is_non_combatant and e.side != 0]
         else:
             vis_e = [e for e in self.actors if e.alive and not e.is_non_combatant and e.side != 0 and self.is_visible_to_player(e)]
         disc_alive = max(len(vis_e), int(self.pub_disc_alive.get(p_side, len(vis_e))))
         fog_disc = max(0, disc_alive - len(vis_e))
-        return {
+        res_info = {
             "vis_enemies": vis_e,
             "vis_uids": {e.uid for e in vis_e},
             "disc_alive": disc_alive,
@@ -2819,6 +2909,9 @@ class HeadlessBattle:
             "has_undiscovered": bool(self.pub_has_undisc.get(p_side, False)),
             "obs_enemies": self.obs_enemies.get(p_side, {}),
         }
+        if in_dec:
+            self._pub_info_cache = res_info
+        return res_info
 
     def _apply_fog_mask_now(self):
         self._fog_masked_records.clear()
@@ -2864,46 +2957,54 @@ class HeadlessBattle:
         return int(pub["disc_alive"])
 
     def tile_dist(self, t1: int, t2: int) -> int:
-        return self._dist_mv[t1, t2]
+        return self._dist_rows_py[t1][t2]
 
     def zoc_count_at(self, tile_idx: int, side: int) -> int:
-        return int(
-            count_hostile_zoc_at(
-                tile_idx,
-                side,
-                self.neighbors,
-                self.levels,
-                self.occ_actor,
-                self.actor_side,
-                self.actor_has_zoc,
-            )
-        )
+        cnt = 0
+        levels_py = self._levels_py
+        my_lvl = levels_py[tile_idx]
+        occ = self.occ_actor
+        actors = self.actors
+        has_zoc = self.actor_has_zoc
+        for nb in self._neighbors_py[tile_idx]:
+            if nb < 0 or abs(levels_py[nb] - my_lvl) > 1:
+                continue
+            aid = int(occ[nb])
+            if aid >= 0 and actors[aid].side != side and has_zoc[aid] == 1:
+                cnt += 1
+        return cnt
 
     def adj_sw_allies(self, a: ActorState, at_tile: Optional[int] = None) -> int:
         t = a.tile if at_tile is None else at_tile
         cnt = 0
-        for d in range(6):
-            nb = self.neighbors[t, d]
+        occ = self.occ_actor
+        actors = self.actors
+        a_uid = a.uid
+        a_side = a.side
+        for nb in self._neighbors_py[t]:
             if nb < 0:
                 continue
-            oid = self.occ_actor[nb]
-            if oid >= 0 and oid != a.uid:
-                oa = self.actors[oid]
-                if oa.alive and oa.side == a.side and "effects.shieldwall" in oa.effects and oa.has_shield:
+            oid = int(occ[nb])
+            if oid >= 0 and oid != a_uid:
+                oa = actors[oid]
+                if oa.alive and oa.side == a_side and "effects.shieldwall" in oa.effects and oa.has_shield:
                     cnt += 1
         return cnt
 
     def adj_shield_allies(self, a: ActorState, at_tile: Optional[int] = None) -> int:
         t = a.tile if at_tile is None else at_tile
         cnt = 0
-        for d in range(6):
-            nb = self.neighbors[t, d]
+        occ = self.occ_actor
+        actors = self.actors
+        a_uid = a.uid
+        a_side = a.side
+        for nb in self._neighbors_py[t]:
             if nb < 0:
                 continue
-            oid = self.occ_actor[nb]
-            if oid >= 0 and oid != a.uid:
-                oa = self.actors[oid]
-                if oa.alive and oa.side == a.side and oa.has_shield:
+            oid = int(occ[nb])
+            if oid >= 0 and oid != a_uid:
+                oa = actors[oid]
+                if oa.alive and oa.side == a_side and oa.has_shield:
                     cnt += 1
         return cnt
 
@@ -2911,34 +3012,42 @@ class HeadlessBattle:
         if extra_attacker is not None and extra_tile is None:
             extra_tile = extra_attacker.tile
         t = target.tile
-        t_lvl = self.levels[t]
+        levels_py = self._levels_py
+        t_lvl = levels_py[t]
+        occ = self.occ_actor
+        actors = self.actors
+        has_zoc_arr = self.actor_has_zoc
+        t_side = target.side
+        ext_uid = extra_attacker.uid if extra_attacker is not None else -1
         cnt = 0
         extra_counted = False
-        for d in range(6):
-            nb = self.neighbors[t, d]
-            if nb < 0 or abs(self.levels[nb] - t_lvl) > 1:
+        for nb in self._neighbors_py[t]:
+            if nb < 0 or abs(levels_py[nb] - t_lvl) > 1:
                 continue
             if extra_attacker is not None and extra_tile == nb:
                 cnt += 1
                 extra_counted = True
                 continue
-            oid = self.occ_actor[nb]
-            if oid >= 0 and (extra_attacker is None or oid != extra_attacker.uid):
-                oa = self.actors[oid]
-                if oa.alive and oa.side != target.side and (self.actor_has_zoc[oid] == 1 or ("effects.net" in oa.effects and oa.has_zoc())):
+            oid = int(occ[nb])
+            if oid >= 0 and oid != ext_uid:
+                oa = actors[oid]
+                if oa.alive and oa.side != t_side and (has_zoc_arr[oid] == 1 or ("effects.net" in oa.effects and oa.has_zoc())):
                     cnt += 1
         if extra_attacker is not None and not extra_counted and extra_tile is not None:
-            if self.tile_dist(extra_tile, t) == 1 and abs(self.levels[extra_tile] - t_lvl) <= 1:
+            if self._dist_rows_py[extra_tile][t] == 1 and abs(levels_py[extra_tile] - t_lvl) <= 1:
                 cnt += 1
         # Exact Reforged `actor.nut:getSurroundedCount`: enemies at dist==2 with `perk.rf_long_reach` & ZoC & LoS also count!
-        for oa in self.actors:
-            if not oa.alive or oa.side == target.side or oa.is_non_combatant or "perk.rf_long_reach" not in oa.perks:
-                continue
-            if not (oa.has_zoc() or self.actor_has_zoc[oa.uid] == 1):
-                continue
-            oa_t = extra_tile if (extra_attacker is not None and oa.uid == extra_attacker.uid and extra_tile is not None) else oa.tile
-            if self.tile_dist(oa_t, t) == 2 and abs(int(self.levels[oa_t]) - int(t_lvl)) <= 1:
-                cnt += 1
+        if self._long_reach_uids:
+            dist_row_t = self._dist_rows_py[t]
+            for lr_uid in self._long_reach_uids:
+                oa = actors[lr_uid]
+                if not oa.alive or oa.side == t_side or oa.is_non_combatant:
+                    continue
+                if not (oa.has_zoc() or has_zoc_arr[lr_uid] == 1):
+                    continue
+                oa_t = extra_tile if (lr_uid == ext_uid and extra_tile is not None) else oa.tile
+                if dist_row_t[oa_t] == 2 and abs(levels_py[oa_t] - t_lvl) <= 1:
+                    cnt += 1
         return max(0, cnt - 1)
 
     def has_usable_ammo(self, a: ActorState, wep: Optional[ItemState] = None) -> bool:
@@ -3197,8 +3306,20 @@ class HeadlessBattle:
             return 100
         u_tile = attacker.tile if from_tile is None else from_tile
         t_tile = target.tile
-        dist = self.tile_dist(u_tile, t_tile)
-        lvl_diff = int(self.levels[t_tile]) - int(self.levels[u_tile])
+        use_dec_cache = (self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0)
+        hc_key = None
+        if use_dec_cache:
+            hc_key = (
+                u_tile, t_tile, attacker.uid, target.uid, sk.id,
+                id(attacker.main), id(attacker.off), attacker.dmg_min, attacker.tiles_moved_this_turn,
+            )
+            cached_hc = self._hc_cache.get(hc_key)
+            if cached_hc is not None:
+                self.cache_stats["hc_hits"] += 1
+                return cached_hc
+            self.cache_stats["hc_misses"] += 1
+        dist = self._dist_rows_py[u_tile][t_tile]
+        lvl_diff = self._levels_py[t_tile] - self._levels_py[u_tile]
 
         adj_sw = self.adj_sw_allies(target)
         if sk.is_ranged:
@@ -3455,7 +3576,10 @@ class HeadlessBattle:
                     block_chance = min(0.75, 0.75 * blk_mult)
                     to_hit = math.floor(to_hit * (1.0 - block_chance))
 
-        return max(5, min(95, int(math.floor(to_hit + 1e-6))))
+        res_hc = max(5, min(95, int(math.floor(to_hit + 1e-6))))
+        if hc_key is not None:
+            self._hc_cache[hc_key] = res_hc
+        return res_hc
 
     def _select_aoo_skill(self, foe: ActorState) -> Optional[SkillState]:
         """Select valid 1-tile Attack of Opportunity skill, preferring weapon skills over `wolf_bite` per Reforged `isIgnoredAsAOO`."""
@@ -3894,6 +4018,18 @@ class HeadlessBattle:
             return 16.0, 0.0
         if target.pale.ward > 0 and sk.id != "actives.cascade":
             return 0.0, 0.0
+        use_dec_cache = (self._fog_mask_depth > 0 and self._fog_unmask_suspend == 0)
+        ed_key = None
+        if use_dec_cache:
+            ed_key = (
+                attacker.tile, target.tile, attacker.uid, target.uid, sk.id,
+                id(attacker.main), id(attacker.off), attacker.dmg_min,
+            )
+            cached_ed = self._ed_cache.get(ed_key)
+            if cached_ed is not None:
+                self.cache_stats["ed_hits"] += 1
+                return cached_ed
+            self.cache_stats["ed_misses"] += 1
         raw_avg, dmg_mult, reg_mult, arm_mult, dir_frac, recv_tot, p_head, h_mult = self._compute_attack_damage_inputs(attacker, target, sk)
         reg_dmg = raw_avg * reg_mult * dmg_mult
         arm_dmg = raw_avg * arm_mult * dmg_mult
@@ -3927,7 +4063,10 @@ class HeadlessBattle:
                 hp_d = max(10.0, hp_d)
             exp_hp += part_w * hp_d
             exp_arm += part_w * a_hit
-        return exp_hp, exp_arm
+        res_ed = (exp_hp, exp_arm)
+        if ed_key is not None:
+            self._ed_cache[ed_key] = res_ed
+        return res_ed
 
     def check_morale(self, actor: ActorState, change: int, difficulty: float) -> bool:
         if not actor.alive or "undead" in actor.flags or actor.morale == MORALE_IGNORE:
@@ -5978,6 +6117,8 @@ class HeadlessBattle:
 
         act.orig_side = act.side ^ getattr(self, "_active_persp_side", 0)
         self.actors.append(act)
+        if "perk.rf_long_reach" in act.perks:
+            self._long_reach_uids.append(act.uid)
         self.occ_actor[tile_idx] = act.uid
         self._sync_actor_arrays()
         if act.is_lich:

@@ -301,7 +301,8 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
                 entry["ammo"] = max(0, cur_ammo)
         if a.main is not None and ("fencing_sword" in a.main.id.lower() or "actives.lunge" in a.skills):
             entry["isFenc"] = True
-        if a.off is not None and "throwing_net" in a.off.id.lower():
+        max_bag_slots = 4 if "perk.bags_and_belts" in a.perks else 2
+        if a.off is not None and "throwing_net" in a.off.id.lower() and len(a.bag) < max_bag_slots:
             entry["offNet"] = True
         if a.has_shield:
             entry["hasSh"] = True
@@ -448,8 +449,10 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             if "throwing_net" in bid: entry["bagNet"] = True
             if "whip" in bid: entry["bagWhip"] = True
             if "billhook" in bid or "pike" in bid or "pole" in bid: entry["bagPole"] = True
-            if "javelin" in bid or "throwing_axe" in bid: entry["bagJav"] = True
-            if "throwing_axe" in bid: entry["bagTAxe"] = True
+            if ("javelin" in bid or "throwing_axe" in bid) and int(getattr(bi, "ammo", 1)) > 0:
+                entry["bagJav"] = True
+            if "throwing_axe" in bid and int(getattr(bi, "ammo", 1)) > 0:
+                entry["bagTAxe"] = True
             if "dagger" in bid or "rondel" in bid or "qatal" in bid: entry["bagDag"] = True
             if ("handgonne" in bid or "firelance" in bid) and bool(getattr(bi, "is_loaded", True)): entry["bagHGon"] = True
         pks = a.perks
@@ -584,23 +587,70 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
             if len(tiles_sparse) >= 480:
                 break
 
+    # Strictly-public pending turn queue (`tq`) excluding `root_actor.uid` and any unseen enemy (0 FoW leakage!)
+    tq_out: List[int] = []
+    tq_seen = {int(root_actor.uid)}
+    for q_uid in getattr(b, "turn_queue", ()):
+        qu = int(q_uid)
+        if qu in tq_seen or qu not in vis_uid_set:
+            continue
+        if 0 <= qu < len(b.actors):
+            qa = b.actors[qu]
+            if qa.alive and not qa.is_non_combatant and not qa.is_turn_done:
+                tq_seen.add(qu)
+                tq_out.append(qu)
+
+    p_pol_obj = getattr(b, "player_policy", None)
+    g83_tac = int(p_pol_obj.g83_tac_mask()) if hasattr(p_pol_obj, "g83_tac_mask") else 0
     obj = {
         "w": int(b.width),
         "h": int(b.height),
         "round": int(b.round),
         "night": bool(b.is_night),
         "oath": int(b.oath),
-        "g82Living": bool(getattr(getattr(b, "player_policy", None), "use_gen82", False)),
+        "g82Living": bool(getattr(p_pol_obj, "use_gen82", False)),
         "freeSkel": int(getattr(b, "skel_free_left", 0)),
         "freeZomb": int(getattr(b, "zombie_free_left", 0)),
         "cPool": int(getattr(b, "corpse_pool", 3)),
         "lichDep": bool(getattr(b, "lich_deployed", False)),
+        "is_mirror": bool(getattr(b, "self_play_mode", False) or str(getattr(b, "kind", "")) == "mirror"),
         "rootId": int(root_actor.uid),
+        "tq": tq_out,
+        "tqPart": bool(b.pub_has_undisc.get(my_side, False)),
         "tiles": tiles_sparse,
         "corpses": corpses_out,
         "actors": actors_out,
     }
+    if g83_tac > 0:
+        obj["g83Tac"] = g83_tac
     return json.dumps(obj, separators=(",", ":")), root_uid
+
+
+def decode_rust_cand_action(
+    kind: int,
+    d_tile: int,
+    t_local: int,
+    actors_json: List[dict],
+    map_height: int,
+    best_dx: int = -999,
+    best_dy: int = -999,
+) -> Tuple[int, int, int, int]:
+    """Unified Rust atomic candidate decoder shared by live Plan B execution AND exact Python CRN calibration.
+    Preserves `kind == 45` Quick Hands negative swap sub-modes (`d_tile in {-2..-6}`) in `dest_x`.
+    """
+    k_i = int(kind)
+    dt_i = int(d_tile)
+    tl_i = int(t_local)
+    if k_i == 0:
+        return 0, -1, -1, -1
+    tgt_ext = int(actors_json[tl_i]["id"]) if (0 <= tl_i < len(actors_json)) else -1
+    if k_i == 45 and dt_i < -1:
+        return k_i, tgt_ext, dt_i, -1
+    if best_dx != -999 and best_dy != -999:
+        return k_i, tgt_ext, int(best_dx), int(best_dy)
+    if dt_i >= 0 and int(map_height) > 0:
+        return k_i, tgt_ext, dt_i // int(map_height), dt_i % int(map_height)
+    return k_i, tgt_ext, -1, -1
 
 
 PALE_MENTOR_SKILLS = frozenset((
@@ -760,7 +810,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         leaf_blend_w: float = DEFAULT_LEAF_BLEND_W,
         leaf_horizon: int = DEFAULT_LEAF_HORIZON,
         puct_max_depth: int = 6,
-        non_pale_macro_mode: str = "off",
+        non_pale_macro_mode: str = "auto",
         broad_atomic_triggers: bool = True,
         enable_enemy_min_nodes: bool = True,
         internal_nn_max_depth: int = 0,
@@ -772,8 +822,17 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             or os.environ.get("BB_FORCE_GEN80", "").strip() == "1"
             or os.environ.get("BB_FORCE_GEN81", "").strip() == "1"
         ):
-            from tools.headless_bb.policies.params import GEN82_POLICY_VERSION
-            policy_version = GEN82_POLICY_VERSION
+            from tools.headless_bb.policies.params import GEN82_POLICY_VERSION, GEN83_POLICY_VERSION
+            if os.environ.get("BB_FORCE_GEN82", "").strip() == "1" or not (DATA_DIR / "gen83_afterstate_9m.onnx").exists():
+                policy_version = GEN82_POLICY_VERSION
+            else:
+                policy_version = GEN83_POLICY_VERSION
+        if non_pale_macro_mode == "auto":
+            from tools.headless_bb.policies.params import GEN83_POLICY_VERSION
+            if os.environ.get("BB_FORCE_GEN82", "").strip() == "1" or policy_version != GEN83_POLICY_VERSION:
+                non_pale_macro_mode = "off"
+            else:
+                non_pale_macro_mode = "strict_lcb"
         super().__init__(
             params,
             n_fast=2,
@@ -1438,31 +1497,27 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             f"planb_atom:{b.seed}:{b.round}:{actor.uid}:{actor.ap}:{vis_q_cnt}".encode("utf-8")
         ) & 0x7FFFFFFF
 
-        # In Phase 3 (before Phase 4 trains 6-way + corpse/terrain Ranker v2), avoid contaminating
-        # 6-arm atomic PUCT with legacy 4-arm Gen 76 logits; only use NN priors when model matches v2!
+        is_pale_co = is_pale_company(b, actor.side)
+        import os as _os
+        eff_int_nn = self.use_internal_nn_priors and (not (_os.environ.get("BB_FORCE_GEN79", "0") == "1" and is_pale_co))
+        shared_root_nn = (
+            eff_int_nn
+            and self._ranker is not None
+            and getattr(self._ranker, "supports_afterstate_v4", False)
+        )
+
         nn_probs = None
-        nn_logits = None
-        nn_aux = None
-        if self._ranker is not None and getattr(self._ranker, "supports_atomic_v2", False):
+        if (not shared_root_nn) and self._ranker is not None and getattr(self._ranker, "supports_atomic_v2", False):
             try:
                 nn_out = self._ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=False, compute_value=False)
                 nn_probs = nn_out["probs"]
-                nn_logits = nn_out.get("logits")
-                nn_aux = nn_out.get("aux_posts")
             except Exception:
                 nn_probs = None
-                nn_logits = None
-                nn_aux = None
 
         dyn_b = self._dynamic_budget_ms(len(vis_enemies), is_crisis)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         rem_rs = max(20, min(self.rust_budget_ms, int(dyn_b - elapsed_ms)))
         cur_rg_idx = ALL_REGIMES.index(self.active_regime)
-        is_pale_co = is_pale_company(b, actor.side)
-        # Gen 80 Unified Full-Depth 2-6 Ply Internal NN Priors across ALL ecosystems (Pale / Living / Beasts / 19v19 Mirrors)!
-        # Legacy Gen 79 8.87M fallback (BB_FORCE_GEN79=1) retains its N=64 Pale guard for exact 3-way A/B parity.
-        import os as _os
-        eff_int_nn = self.use_internal_nn_priors and (not (_os.environ.get("BB_FORCE_GEN79", "0") == "1" and is_pale_co))
         rs_res = json.loads(
             rs.ismcts_select_action(
                 live_json,
@@ -1483,6 +1538,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 self.enemy_aggro_mode,
             )
         )
+        if nn_probs is None and rs_res.get("root_priors") is not None:
+            nn_probs = [float(x) for x in rs_res["root_priors"]]
         self.sims_per_node.append(int(rs_res["total_sims"]))
         self.max_tree_depth_seen = max(self.max_tree_depth_seen, int(rs_res.get("max_depth", 1)))
         self.min_nodes_expanded += int(rs_res.get("min_nodes_expanded", 0))
@@ -1531,22 +1588,16 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 healthy_solo_sw=healthy_solo_sw,
             )
             if best_idx > 0 and best_idx < len(cand_meta):
-                chosen_kind = int(cand_meta[best_idx][0])
+                raw_k = int(cand_meta[best_idx][0])
                 t_local = int(cand_meta[best_idx][1])
                 d_tile = int(cand_meta[best_idx][2])
-                if chosen_kind != 0:
+                if raw_k != 0:
                     actors_json = json.loads(live_json)["actors"]
-                    if 0 <= t_local < len(actors_json):
-                        chosen_tgt_ext = int(actors_json[t_local]["id"])
-                    if chosen_kind == 45 and d_tile < -1:
-                        chosen_dx = d_tile
-                        chosen_dy = -1
-                    elif best_idx == int(rs_res["best_idx"]):
-                        chosen_dx = int(rs_res.get("best_dest_x", -1))
-                        chosen_dy = int(rs_res.get("best_dest_y", -1))
-                    elif d_tile >= 0 and b.height > 0:
-                        chosen_dx = d_tile // b.height
-                        chosen_dy = d_tile % b.height
+                    bdx = int(rs_res.get("best_dest_x", -1)) if best_idx == int(rs_res["best_idx"]) else -999
+                    bdy = int(rs_res.get("best_dest_y", -1)) if best_idx == int(rs_res["best_idx"]) else -999
+                    chosen_kind, chosen_tgt_ext, chosen_dx, chosen_dy = decode_rust_cand_action(
+                        raw_k, d_tile, t_local, actors_json, b.height, best_dx=bdx, best_dy=bdy
+                    )
 
         dt_ms = (time.perf_counter() - t0) * 1000.0
         self.step_latencies_ms.append(dt_ms)

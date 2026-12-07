@@ -821,6 +821,52 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local corpsesJson = "";
     foreach (i, p in corpseParts) corpsesJson += (i > 0 ? "," : "") + p;
 
+    // Strictly-public remaining turn queue (`tq`) from TurnSequenceBar after `rootID` (filtered by `visIds` -> 0 FoW leak!)
+    local tqParts = [];
+    local tqSeen = {};
+    try {
+        local bar = ::Tactical.TurnSequenceBar;
+        if (bar != null && ("m" in bar) && ("CurrentEntities" in bar.m) && bar.m.CurrentEntities != null)
+        {
+            local foundRoot = false;
+            foreach (qe in bar.m.CurrentEntities)
+            {
+                if (qe == null || ::MSU.isNull(qe) || !qe.isAlive() || qe.isDying() || !qe.isPlacedOnMap())
+                    continue;
+                local qid = qe.getID();
+                if (qid == rootID)
+                {
+                    foundRoot = true;
+                    continue;
+                }
+                if (!foundRoot || qe.isTurnDone())
+                    continue;
+                if ((qid in visIds) && !(qid in tqSeen))
+                {
+                    tqSeen[qid] <- true;
+                    tqParts.push("" + qid);
+                }
+            }
+            if (!foundRoot)
+            {
+                foreach (qe2 in bar.m.CurrentEntities)
+                {
+                    if (qe2 == null || ::MSU.isNull(qe2) || !qe2.isAlive() || qe2.isDying() || !qe2.isPlacedOnMap() || qe2.isTurnDone())
+                        continue;
+                    local qid2 = qe2.getID();
+                    if (qid2 != rootID && (qid2 in visIds) && !(qid2 in tqSeen))
+                    {
+                        tqSeen[qid2] <- true;
+                        tqParts.push("" + qid2);
+                    }
+                }
+            }
+        }
+    } catch (eTQ) {}
+    local tqJson = "";
+    foreach (i, qp in tqParts) tqJson += (i > 0 ? "," : "") + qp;
+    local tqPart = (curRound <= 4);
+
     local st = this.battleState();
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
@@ -843,6 +889,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"lichDep\":" + (lichDep ? "true" : "false")
         + ",\"rootId\":" + rootID
         + ",\"rootUid\":" + rootUid
+        + ",\"tq\":[" + tqJson + "]"
+        + ",\"tqPart\":" + (tqPart ? "true" : "false")
         + ",\"tiles\":[" + tilesJson + "]"
         + ",\"corpses\":[" + corpsesJson + "]"
         + ",\"actors\":[" + actorsJson + "]}";

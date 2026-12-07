@@ -2,7 +2,11 @@
 //! Encodes all Battle Brothers + Reforged 0.9.3 + Pale Sovereign perks, effects, flags, and skills as `u64` bitmasks.
 
 use serde_json::Value;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+/// Telemetry counter tracking legacy payloads lacking explicit public `"tq"` queue field.
+pub static LIVE_TQ_FALLBACK_COUNT: AtomicU64 = AtomicU64::new(0);
 
 pub const MAX_TILES: usize = 1024;
 pub const MAX_ACTORS: usize = 64;
@@ -280,6 +284,7 @@ pub const FL2_FENCING_SWORD: u32 = 1 << 20;
 pub const FL2_HAS_UNLEASH_PET: u32 = 1 << 21;
 pub const FL2_IS_ENEMY_GHOST: u32 = 1 << 22;
 pub const FL2_IS_ORC_BERSERKER: u32 = 1 << 23;
+pub const FL2_PUBLIC_VIS_ROUND: u32 = 1 << 24;
 
 pub const GHOST_PHASE_SHIFT: u16 = 1 << 0;
 pub const GHOST_ETHEREAL_VEIL: u16 = 1 << 1;
@@ -1376,6 +1381,7 @@ pub struct FlatBattleState {
     pub round: u16,
     pub oath: u8,
     pub gen82_living_tactics: bool,
+    pub g83_tac_mask: u8,
     pub skel_free: u8,
     pub zombie_free: u8,
     pub corpse_pool: u8,
@@ -1393,6 +1399,10 @@ pub struct FlatBattleState {
     pub n_self_res: u8,
     // Gen 82 Squad Focus Blackboard: up to 2 public focus targets per side (`focus_targets[side]` targets `1 - side`)
     pub focus_targets: [[i16; 2]; 2],
+    // Gen 83: Explicit active actor UID (`-1` when between turns), partial FoW queue marker, and mirror battle tag
+    pub active_uid: i16,
+    pub tq_partial: bool,
+    pub is_mirror: bool,
 }
 
 impl FlatBattleState {
@@ -1435,10 +1445,36 @@ impl FlatBattleState {
         if self.tq_head < self.tq_tail {
             let u = self.turn_queue[self.tq_head];
             self.tq_head += 1;
+            self.active_uid = u as i16;
             Some(u)
         } else {
+            self.active_uid = -1;
             None
         }
+    }
+
+    /// Insert a fog-belief spawned enemy into `turn_queue[tq_head..tq_tail]` at a belief-sampled slot
+    /// consistent with `sampled_init`, strictly preserving the relative order of all visible units!
+    #[inline]
+    pub fn insert_tq_belief_sampled(&mut self, uid: u16, sampled_init: f32) {
+        if self.tq_tail >= MAX_TQ {
+            return;
+        }
+        let mut ins = self.tq_tail;
+        for qi in self.tq_head..self.tq_tail {
+            let u = self.turn_queue[qi] as usize;
+            if u < self.n_actors && self.actors[u].alive() {
+                if self.actors[u].wait_spent != 0 || self.actors[u].effective_initiative() < sampled_init {
+                    ins = qi;
+                    break;
+                }
+            }
+        }
+        for qi in (ins..self.tq_tail).rev() {
+            self.turn_queue[qi + 1] = self.turn_queue[qi];
+        }
+        self.turn_queue[ins] = uid;
+        self.tq_tail += 1;
     }
 
     /// Flip Side 0 <-> Side 1 in-place for exact mirror perspective symmetry.
@@ -1464,19 +1500,21 @@ impl FlatBattleState {
             if !e.alive() || e.non_combatant() || e.side == 0 {
                 continue;
             }
-            let mut seen = false;
-            for ai in 0..c.n_actors {
-                let a = &c.actors[ai];
-                if !a.alive() || a.side != 0 || a.tile < 0 {
-                    continue;
-                }
-                let d = c.map.tile_dist(a.tile, e.tile);
-                let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[e.tile as usize]).max(0) as i32;
-                let ev = (a.vision as i32).max(1) + lvl_b;
-                if d <= ev && crate::hex::has_los(&c.map, a.tile, e.tile) {
-                    if c.map.hides_entity[e.tile as usize] == 0 || d <= 1 {
-                        seen = true;
-                        break;
+            let mut seen = (e.flags2 & FL2_PUBLIC_VIS_ROUND) != 0;
+            if !seen {
+                for ai in 0..c.n_actors {
+                    let a = &c.actors[ai];
+                    if !a.alive() || a.side != 0 || a.tile < 0 {
+                        continue;
+                    }
+                    let d = c.map.tile_dist(a.tile, e.tile);
+                    let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[e.tile as usize]).max(0) as i32;
+                    let ev = (a.vision as i32).max(1) + lvl_b;
+                    if d <= ev && crate::hex::has_los(&c.map, a.tile, e.tile) {
+                        if c.map.hides_entity[e.tile as usize] == 0 || d <= 1 {
+                            seen = true;
+                            break;
+                        }
                     }
                 }
             }
@@ -1540,6 +1578,12 @@ impl FlatBattleState {
         c.turn_queue = ntq;
         c.tq_head = 0;
         c.tq_tail = nt;
+        if c.active_uid >= 0 {
+            let au = c.active_uid as usize;
+            if au >= c.n_actors || !c.actors[au].alive() || c.actors[au].non_combatant() {
+                c.active_uid = -1;
+            }
+        }
         crate::policy::refresh_public_focus_blackboard(&mut c);
 
         // Public rear-guard belief prior strictly from visible enemies (0 hidden data -> 100% FoW invariant!)
@@ -1647,9 +1691,10 @@ impl FlatBattleState {
                         na.msk += 8;
                         na.mdef += 5;
                     }
+                    let sampled_init = na.effective_initiative() + (brng.randint(-12, 12) as f32);
                     c.actors[nuid] = na;
                     c.occ_actor[ft as usize] = nuid as i16;
-                    c.push_tq(nuid as u16);
+                    c.insert_tq_belief_sampled(nuid as u16, sampled_init);
                     c.n_actors += 1;
                 }
                 c.init_actor_count = c.n_actors;
@@ -1901,6 +1946,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         round: v.get("round").and_then(|x| x.as_u64()).unwrap_or(1) as u16,
         oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         gen82_living_tactics: v["g82Living"].as_bool().unwrap_or(false),
+        g83_tac_mask: v.get("g83Tac").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         skel_free: v.get("freeSkel").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         zombie_free: v.get("freeZomb").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         corpse_pool: v.get("cPool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
@@ -1916,6 +1962,10 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         self_res: [(0, -1, -1, 0); 16],
         n_self_res: 0,
         focus_targets: [[-1, -1], [-1, -1]],
+        active_uid: -1,
+        tq_partial: v.get("tqPart").and_then(|x| x.as_bool()).unwrap_or(false),
+        is_mirror: v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
+            || v.get("kind").and_then(|x| x.as_str()) == Some("mirror"),
     };
 
     // Parse strictly-public corpses, including the optional per-part remaining and maximum armor.
@@ -1965,6 +2015,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             let ay = av.get("y").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (height - 1) as i64) as usize;
             a.tile = (ax * height + ay) as i16;
             a.flags = FL_ALIVE;
+            if a.side != 0 {
+                a.flags2 |= FL2_PUBLIC_VIS_ROUND;
+            }
             a.hp = av.get("hp").and_then(|x| x.as_i64()).unwrap_or(60) as i16;
             a.hp_max = av.get("hpMax").and_then(|x| x.as_i64()).unwrap_or(a.hp as i64).max(1) as i16;
             a.body_arm = av.get("bArm").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
@@ -2339,8 +2392,49 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
 
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
-            state.push_tq(uid as u16);
             state.n_actors += 1;
+        }
+        state.active_uid = if root_uid < state.n_actors { root_uid as i16 } else { -1 };
+        // Reconstruct remaining turn queue (`tq`) strictly from public payload when present;
+        // otherwise increment `LIVE_TQ_FALLBACK_COUNT` and sort pending non-root actors canonically by `(wait_spent, -init, ext_id)`.
+        if let Some(tq_arr) = v.get("tq").and_then(|x| x.as_array()) {
+            let mut seen_tq = [false; MAX_ACTORS];
+            if root_uid < MAX_ACTORS {
+                seen_tq[root_uid] = true;
+            }
+            for qv in tq_arr {
+                if let Some(qid) = qv.as_i64() {
+                    for j in 0..state.n_actors {
+                        if ext_ids[j] == qid {
+                            if !seen_tq[j] && state.actors[j].alive() && state.actors[j].is_turn_done == 0 {
+                                seen_tq[j] = true;
+                                state.push_tq(j as u16);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        } else {
+            LIVE_TQ_FALLBACK_COUNT.fetch_add(1, Ordering::Relaxed);
+            let mut pend: Vec<(u8, f32, i64, usize)> = Vec::with_capacity(state.n_actors);
+            for j in 0..state.n_actors {
+                if j == root_uid {
+                    continue;
+                }
+                let aj = &state.actors[j];
+                if aj.alive() && !aj.non_combatant() && aj.is_turn_done == 0 {
+                    pend.push((aj.wait_spent, aj.effective_initiative(), ext_ids[j], j));
+                }
+            }
+            pend.sort_by(|x, y| {
+                x.0.cmp(&y.0)
+                    .then_with(|| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal))
+                    .then(x.2.cmp(&y.2))
+            });
+            for (_, _, _, j) in pend {
+                state.push_tq(j as u16);
+            }
         }
         // Second mini-pass: restore Reforged Reach `hit_enemies_mask` from visible external actor IDs (`hitIds`)
         for (uid, av) in raw_a.iter().take(state.n_actors).enumerate() {
@@ -2441,6 +2535,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         round: 0,
         oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         gen82_living_tactics: v["g82Living"].as_bool().unwrap_or(false),
+        g83_tac_mask: v.get("g83Tac").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         skel_free: 0,
         zombie_free: 0,
         corpse_pool: v.get("corpsePool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
@@ -2456,6 +2551,10 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         self_res: [(0, -1, -1, 0); 16],
         n_self_res: 0,
         focus_targets: [[-1, -1], [-1, -1]],
+        active_uid: -1,
+        tq_partial: v.get("tqPart").and_then(|x| x.as_bool()).unwrap_or(false),
+        is_mirror: v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
+            || v.get("kind").and_then(|x| x.as_str()) == Some("mirror"),
     };
 
     if let Some(raw_actors) = v.get("actors").and_then(|x| x.as_array()) {

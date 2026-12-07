@@ -2160,6 +2160,9 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
 
 #[inline]
 pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
+    if b.active_uid == uid as i16 {
+        b.active_uid = -1;
+    }
     let a = &mut b.actors[uid];
     if !a.alive() || a.is_turn_done == 0 {
         return;
@@ -2208,6 +2211,9 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
 
 #[inline]
 pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
+    if b.active_uid == uid as i16 {
+        b.active_uid = -1;
+    }
     if b.actors[uid].wait_spent != 0 {
         b.actors[uid].is_turn_done = 1;
         return;
@@ -2231,8 +2237,10 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
 /// Start a new round, process scheduled undead self-resurrections, and sort living actors descending by TurnOrderInitiative.
 pub fn start_new_round(b: &mut FlatBattleState) {
     b.round += 1;
-    if b.round == 6 {
-        for a in &mut b.actors[..b.n_actors] {
+    b.active_uid = -1;
+    for a in &mut b.actors[..b.n_actors] {
+        a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
+        if b.round == 6 {
             a.wight_order = false;
         }
     }

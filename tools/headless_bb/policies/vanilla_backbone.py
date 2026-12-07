@@ -1316,12 +1316,27 @@ class VanillaBackboneMixin:
             act_e_cnt = sum(1 for x in b.actors if x.alive and x.side != actor.side and x.morale != MORALE_FLEEING)
             reg_ss = p_pol._assess_morale_regime(b)[0] if isinstance(p_pol, CrownJewelsAutopilotPolicy) else "EVEN"
             anti_turtle_eg = (act_e_cnt <= 4) or (reg_ss == "CRUSHING")
-        # Gen 75 (`g75_endgame_anti_turtle` modes 2.0 / 4.0): strictly symmetric surgical Shieldwall crack when <=4 active enemies remain!
+        # Gen 75 (`g75_endgame_anti_turtle` modes 2.0 / 4.0) + Gen 83 (`g83_endgame_chase`): strictly symmetric surgical Shieldwall crack when <=3..4 active enemies remain!
         at_m_ss = float(self_p.get("g75_endgame_anti_turtle", 0.0))
+        g83_eg_ss = actor.side == 0 and p_pol_p.get("g83_endgame_chase", 0.0) >= 0.5 and not getattr(p_pol, "strict_frozen", False)
         g75_turtle_ss = False
+        g83_turtle_ss = False
         if (1.5 <= at_m_ss < 2.5) or at_m_ss >= 3.5:
             act_e_cnt75 = sum(1 for x in b.actors if x.alive and x.side != actor.side and x.morale != MORALE_FLEEING)
             g75_turtle_ss = act_e_cnt75 <= 4
+        if g83_eg_ss:
+            pub_ss = b.get_public_hostile_info()
+            if not pub_ss["has_undiscovered"]:
+                act_e_ss = sum(1 for x in pub_ss["vis_enemies"] if x.morale != MORALE_FLEEING)
+                act_p_ss = sum(
+                    1 for al in b.actors
+                    if al.alive and not al.is_non_combatant and al.side == actor.side and al.morale != MORALE_FLEEING
+                )
+                g83_turtle_ss = (
+                    (act_e_ss <= 2 and act_p_ss >= act_e_ss + 1)
+                    or (b.round >= 16 and act_e_ss <= 3 and act_p_ss >= act_e_ss)
+                    or (b.round >= 20 and act_e_ss <= 4 and act_p_ss >= act_e_ss)
+                )
 
         pri_sk = self._best_primary_attack_skill(actor)
         best_e: Optional[ActorState] = None
@@ -1352,6 +1367,8 @@ class VanillaBackboneMixin:
                     sc = 95.0 + max(0, 55 - to_hit) * 0.9
                 elif g75_turtle_ss and has_sw and to_hit <= 36 and eff_sd >= 16 and (sh_cond <= eff_sd * 3 or b.round >= 10):
                     sc = 96.0 + max(0, 50 - to_hit) * 1.0
+                elif g83_turtle_ss and has_sw and to_hit <= 50 and eff_sd >= 12 and (sh_cond <= eff_sd * 4 or b.round >= 15):
+                    sc = 98.0 + max(0, 55 - to_hit) * 1.0
                 else:
                     continue
             elif smart_ev:
@@ -1363,6 +1380,8 @@ class VanillaBackboneMixin:
                     sc = 95.0 + max(0, 55 - to_hit) * 0.9
                 elif g75_turtle_ss and has_sw and to_hit <= 36 and eff_sd >= 16 and (sh_cond <= eff_sd * 3 or b.round >= 10):
                     sc = 96.0 + max(0, 50 - to_hit) * 1.0
+                elif g83_turtle_ss and has_sw and to_hit <= 50 and eff_sd >= 12 and (sh_cond <= eff_sd * 4 or b.round >= 15):
+                    sc = 98.0 + max(0, 55 - to_hit) * 1.0
                 else:
                     continue
             else:

@@ -247,9 +247,18 @@ pub fn compute_public_focus_targets_for_side(b: &FlatBattleState, atk_side: u8) 
         let sc = threat + miss_hp + cracked + shaken + prox;
         scored.push((sc, i));
     }
+    let pos_key = |u: usize| -> (i16, i16) {
+        let t = b.actors[u].tile;
+        if t >= 0 && (t as usize) < b.map.n_tiles {
+            (b.map.pos_x[t as usize], b.map.pos_y[t as usize])
+        } else {
+            (i16::MAX, i16::MAX)
+        }
+    };
     scored.sort_by(|x, y| {
         y.0.partial_cmp(&x.0)
             .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| pos_key(x.1).cmp(&pos_key(y.1)))
             .then(x.1.cmp(&y.1))
     });
     let t0 = scored.first().map(|x| x.1 as i16).unwrap_or(-1);
@@ -1945,7 +1954,9 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     let torn_armor = f32::from(al.body_arm) < f32::from(al.body_arm_max.max(1)) * 0.35;
                     let old_cover = al.is_chief() || al.is_ranged() || (!al.has_shield() && hp <= 0.40);
                     let wounded = if al.has_shield() { hp <= 0.28 && az >= 2 } else { hp <= 0.55 && torn_armor };
-                    if az >= 1 && (old_cover || (living_tactics && wounded)) {
+                    let g83_cov = (b.g83_tac_mask & 2) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1
+                        && !al.has_shield() && (al.pri_max_r >= 2 || hp <= 0.55 || (az >= 2 && hp <= 0.72));
+                    if az >= 1 && (old_cover || (living_tactics && wounded) || g83_cov) {
                         let can_kill_pin = a.ap >= pri_c.ap_cost && foes[..nf].iter().any(|&fi| {
                             let fe = &b.actors[fi];
                             b.map.tile_dist(al.tile, fe.tile) == 1 && b.map.tile_dist(a.tile, fe.tile) == 1
@@ -2569,9 +2580,12 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             let sh_dmg: i16 = if a.sh_dmg > 0 { a.sh_dmg } else if a.is_2h() { 36 } else { 24 };
             for &fi in &foes[..nf] {
                 let e = &b.actors[fi];
+                let g83_eg_ss = (b.g83_tac_mask & 4) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1
+                    && (nf <= 3 || (b.round >= 15 && nf <= 4)) && (e.effects & EFF_SHIELDWALL) != 0;
+                let max_ss_hc = if g83_eg_ss { 48 } else { 34 };
                 if b.map.tile_dist(a.tile, e.tile) == 1 && e.has_shield() && e.sh_cond > 0
                     && ((e.effects & EFF_SHIELDWALL) != 0 || e.sh_cond <= sh_dmg)
-                    && calc_hitchance(b, uid, fi, &pri_chk) <= 34
+                    && calc_hitchance(b, uid, fi, &pri_chk) <= max_ss_hc
                 {
                     b.actors[uid].ap -= 4;
                     if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 18).min(b.actors[uid].fat_max); }
@@ -2781,11 +2795,23 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             } else {
                 0.0
             };
+            let g83_crack_b = if (b.g83_tac_mask & 1) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1 {
+                let is_crk = (e.body_arm_max > 50 && e.body_arm <= 55)
+                    || (e.body_arm_max >= 130 && (e.body_arm as i32) * 100 <= (e.body_arm_max as i32) * 45);
+                if is_crk {
+                    (20.0 + if e.hp_pct() <= 0.80 && !e.is_stunned() { 10.0 } else { 0.0 }) * hc.max(0.25)
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
             let ev = (ehp + earm * 0.32 + kill_b) * hc * hvt_m * net_m
                 + enemy_threat_score(e) * 0.45
                 + regen_focus_b * hc.max(0.25)
                 + aggro_focus_b
-                + focus_b;
+                + focus_b
+                + g83_crack_b;
             if ev > best_ev {
                 best_ev = ev;
                 best_ti = Some(fi);
@@ -2827,7 +2853,10 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     // 9. Shieldwall / Spearwall with leftover AP if engaged or facing incoming melee/ranged
     // Never waste AP on Shieldwall in a 1v1 against an adjacent Unhold (SK_FLING_BACK bypasses & strips Shieldwall!)
     let skip_sw_vs_unhold = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
-    if !skip_sw_vs_unhold && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max) {
+    let skip_sw_g83_eg = (b.g83_tac_mask & 4) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1
+        && (nf <= 2 || (b.round >= 16 && nf <= 3)) && a.hp_pct() >= 0.48
+        && a.uses_fatigue() && a.fat + sw_fat_s + 18 > a.fat_max;
+    if !skip_sw_vs_unhold && !skip_sw_g83_eg && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max) {
         if my_zoc >= 1 || (b.round <= 2 && n_ranged_foes >= 3) {
             b.actors[uid].ap -= sw_ap_s;
             if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_s).min(b.actors[uid].fat_max); }

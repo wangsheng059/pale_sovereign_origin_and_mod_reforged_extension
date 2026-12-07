@@ -197,6 +197,23 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
             "tiles": payload.get("tiles").cloned().unwrap_or_else(|| json!([])),
             "actors": actors_arr,
         });
+        if let Some(cp) = payload.get("cPool").and_then(|x| x.as_i64()) {
+            live_obj["cPool"] = json!(cp);
+        } else if let Some(cp2) = payload.get("corpsePool").and_then(|x| x.as_i64()) {
+            live_obj["cPool"] = json!(cp2);
+        }
+        if let Some(gt) = payload.get("g83Tac").and_then(|x| x.as_i64()) {
+            live_obj["g83Tac"] = json!(gt);
+        }
+        if let Some(tq) = payload.get("tq") {
+            live_obj["tq"] = tq.clone();
+        }
+        if let Some(tqp) = payload.get("tqPart") {
+            live_obj["tqPart"] = tqp.clone();
+        }
+        if let Some(ism) = payload.get("is_mirror") {
+            live_obj["is_mirror"] = ism.clone();
+        }
         if let Some(corpses) = payload.get("corpses") {
             live_obj["corpses"] = corpses.clone();
         }
@@ -281,7 +298,7 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
     }
     let w = val_i64(cs, "w", 28);
     let h = val_i64(cs, "h", 24);
-    let live_obj = json!({
+    let mut live_obj = json!({
         "w": w,
         "h": h,
         "round": val_i64(payload, "round", val_i64(cs, "round", 1)),
@@ -291,6 +308,18 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
         "tiles": cs.get("tiles_sparse").or_else(|| cs.get("tiles")).cloned().unwrap_or_else(|| json!([])),
         "actors": actors,
     });
+    if let Some(cp) = payload.get("cPool").or_else(|| cs.get("cPool")).or_else(|| payload.get("corpsePool")).or_else(|| cs.get("corpsePool")).and_then(|x| x.as_i64()) {
+        live_obj["cPool"] = json!(cp);
+    }
+    if let Some(tq) = payload.get("tq").or_else(|| cs.get("tq")).filter(|x| x.is_array()) {
+        live_obj["tq"] = tq.clone();
+    }
+    if let Some(tp) = payload.get("tqPart").or_else(|| cs.get("tqPart")).and_then(|x| x.as_bool()) {
+        live_obj["tqPart"] = json!(tp);
+    }
+    if let Some(im) = payload.get("is_mirror").or_else(|| cs.get("is_mirror")).and_then(|x| x.as_bool()) {
+        live_obj["is_mirror"] = json!(im);
+    }
     (live_obj.to_string(), root_uid, actors, w, h)
 }
 
@@ -316,10 +345,15 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
 
     let cs_ref = payload.get("compact_state").unwrap_or(payload);
     let cur_round = val_i64(payload, "round", val_i64(cs_ref, "round", 1));
+    let default_macro = if std::env::var("BB_FORCE_GEN82").map(|s| s.trim() == "1").unwrap_or(false) {
+        DEFAULT_NON_PALE_MACRO_MODE
+    } else {
+        "strict_lcb"
+    };
     let non_pale_macro_mode = payload
         .get("non_pale_macro_mode")
         .and_then(|v| v.as_str())
-        .unwrap_or(DEFAULT_NON_PALE_MACRO_MODE);
+        .unwrap_or(default_macro);
 
     if mode_macro && cur_round > 2 {
         let elapsed_ms = round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2);
@@ -402,21 +436,6 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         parsed_ruid
     };
 
-    // Root Gen 81 1B True Afterstate neural prior
-    let mut nn_probs: Option<Vec<f32>> = None;
-    let mut nn_val: f64 = 0.0;
-    let mut nn_ms: f64 = 0.0;
-    if st.ranker_ready {
-        let t_nn = Instant::now();
-        if let Ok((_logits, probs, v_pre, _vp, _ap, _cands, _nent)) =
-            eval_afterstate_single_node(&state, use_ruid, fallback_regime as u8, mode_macro, 1.15)
-        {
-            nn_probs = Some(probs);
-            nn_val = v_pre as f64;
-            nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
-        }
-    }
-
     // Dynamic budget scaling (matches rollout_server.py)
     if !mode_macro && budget_ms >= 220 {
         let n_vis_foes = actors_list
@@ -437,7 +456,6 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         }
     }
 
-    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 450) as u64;
     let leaf_m = val_i64(payload, "leaf_mode", DEFAULT_LEAF_MODE as i64) as u8;
     let leaf_w = val_f64(payload, "leaf_blend_w", DEFAULT_LEAF_BLEND_W as f64) as f32;
     let leaf_h = val_i64(payload, "leaf_horizon", DEFAULT_LEAF_HORIZON as i64) as u16;
@@ -446,6 +464,22 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let use_int_nn = val_bool(payload, "use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS);
     let en_min = val_bool(payload, "enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES);
     let en_aggro = val_i64(payload, "enemy_aggro_mode", DEFAULT_ENEMY_AGGRO_MODE as i64) as u8;
+
+    // Root True Afterstate neural prior: shared directly inside `ismcts_search` when `use_int_nn` is enabled!
+    let mut nn_probs: Option<Vec<f32>> = None;
+    let mut nn_val: f64 = 0.0;
+    let mut nn_ms: f64 = 0.0;
+    if st.ranker_ready && !use_int_nn {
+        let t_nn = Instant::now();
+        if let Ok((_logits, probs, v_pre, _vp, _ap, _cands, _nent)) =
+            eval_afterstate_single_node(&state, use_ruid, fallback_regime as u8, mode_macro, 1.15)
+        {
+            nn_probs = Some(probs);
+            nn_val = v_pre as f64;
+            nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
+        }
+    }
+    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 465) as u64;
 
     let res = ismcts_search(
         &state,
@@ -465,6 +499,11 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         0,
         en_aggro,
     );
+    if nn_probs.is_none() && res.root_priors.is_some() {
+        nn_probs = res.root_priors.clone();
+        nn_val = res.root_v_pre as f64;
+        nn_ms = res.root_nn_ms;
+    }
 
     let mut best_idx = res.best_idx;
     let mut best_kind = res.best_cand.kind;
@@ -547,12 +586,38 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
                 if i == 2 {
                     continue;
                 }
-                let lcb_i = cand_diff[i] - 1.15 * cand_se[i];
-                combined[i] = lcb_i;
-                let req = 10.0 + if i == 0 && fallback_regime != 0 { 8.0 } else { 0.0 };
-                if lcb_i >= req && lcb_i > best_eff {
-                    best_eff = lcb_i;
-                    best_blend = i;
+                let n_my_ranged = actors_list
+                    .iter()
+                    .filter(|a| {
+                        val_i64(a, "side", 1) == 0
+                            && val_bool(a, "isRng", false)
+                            && !val_bool(a, "isSum", false)
+                    })
+                    .count();
+                if i == 1 {
+                    if n_vis_ranged < 3 || n_vis_ranged <= n_my_ranged {
+                        continue;
+                    }
+                    let lcb_1 = cand_diff[1] - 0.85 * cand_se[1];
+                    combined[1] = lcb_1;
+                    if lcb_1 >= 4.0 && lcb_1 > best_eff {
+                        best_eff = lcb_1;
+                        best_blend = 1;
+                    }
+                } else if i == 3 {
+                    let lcb_3 = cand_diff[3] - 0.95 * cand_se[3];
+                    combined[3] = lcb_3;
+                    if lcb_3 >= 6.0 && lcb_3 > best_eff {
+                        best_eff = lcb_3;
+                        best_blend = 3;
+                    }
+                } else if i == 0 && fallback_regime != 0 {
+                    let lcb_0 = cand_diff[0] - 1.10 * cand_se[0];
+                    combined[0] = lcb_0;
+                    if lcb_0 >= 14.0 && lcb_0 > best_eff {
+                        best_eff = lcb_0;
+                        best_blend = 0;
+                    }
                 }
             }
         }

@@ -432,6 +432,18 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
             "tiles": payload.get("tiles", []),
             "actors": actors_list,
         }
+        if "cPool" in payload and payload["cPool"] is not None:
+            live_obj["cPool"] = int(payload["cPool"])
+        elif "corpsePool" in payload and payload["corpsePool"] is not None:
+            live_obj["cPool"] = int(payload["corpsePool"])
+        if "g83Tac" in payload and payload["g83Tac"] is not None:
+            live_obj["g83Tac"] = int(payload["g83Tac"])
+        if "tq" in payload and isinstance(payload["tq"], list):
+            live_obj["tq"] = payload["tq"]
+        if "tqPart" in payload:
+            live_obj["tqPart"] = bool(payload["tqPart"])
+        if "is_mirror" in payload:
+            live_obj["is_mirror"] = bool(payload["is_mirror"])
         if "corpses" in payload:
             live_obj["corpses"] = payload["corpses"]
         return json.dumps(live_obj, separators=(",", ":")), root_uid, actors_list, w, h
@@ -508,6 +520,16 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
         "tiles": cs.get("tiles_sparse", cs.get("tiles", [])),
         "actors": actors,
     }
+    cp_v = payload.get("cPool", cs.get("cPool", payload.get("corpsePool", cs.get("corpsePool"))))
+    if cp_v is not None:
+        live_obj["cPool"] = int(cp_v)
+    tq_v = payload.get("tq", cs.get("tq"))
+    if isinstance(tq_v, list):
+        live_obj["tq"] = tq_v
+    if "tqPart" in payload or "tqPart" in cs:
+        live_obj["tqPart"] = bool(payload.get("tqPart", cs.get("tqPart", False)))
+    if "is_mirror" in payload or "is_mirror" in cs:
+        live_obj["is_mirror"] = bool(payload.get("is_mirror", cs.get("is_mirror", False)))
     return json.dumps(live_obj, separators=(",", ":")), root_uid, actors, w, h
 
 
@@ -532,7 +554,8 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             else raw_margin
         )
     cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
-    non_pale_macro_mode = str(payload.get("non_pale_macro_mode", DEFAULT_NON_PALE_MACRO_MODE))
+    default_macro = "off" if os.environ.get("BB_FORCE_GEN82", "").strip() == "1" else "strict_lcb"
+    non_pale_macro_mode = str(payload.get("non_pale_macro_mode", default_macro))
     ranker = get_ranker_inference()
     onnx_s = str(getattr(ranker, "onnx_path", "")) if ranker is not None else ""
     is_as_v4 = ranker is not None and getattr(ranker, "supports_afterstate_v4", False)
@@ -620,21 +643,6 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             "elapsed_ms": elapsed_ms,
         }
 
-    nn_probs = None
-    nn_logits = None
-    nn_val = 0.0
-    nn_ms = 0.0
-    if ranker is not None and (mode_macro or getattr(ranker, "supports_atomic_v2", False)):
-        try:
-            nn_out = ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=mode_macro, compute_value=False)
-            nn_probs = nn_out["probs"]
-            nn_logits = nn_out["logits"]
-            nn_val = float(nn_out["value"])
-            nn_ms = float(nn_out["infer_ms"])
-        except Exception:
-            nn_probs = None
-            nn_logits = None
-
     # Dynamic budget scaling (Rust also performs 60-100ms statistical early stop on obvious turns!)
     if (not mode_macro) and budget_ms >= 220:
         n_vis_foes = sum(1 for a in actors_list if int(a.get("side", 0)) == 1)
@@ -647,23 +655,42 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             elif n_vis_foes <= 7:
                 budget_ms = min(budget_ms, 280)
 
-    rem_budget = max(15, min(450, int(budget_ms - nn_ms)))
     leaf_m = int(_OVERRIDE_LEAF_MODE) if _OVERRIDE_LEAF_MODE is not None else int(payload.get("leaf_mode", DEFAULT_LEAF_MODE))
     leaf_w = float(_OVERRIDE_LEAF_BLEND_W) if _OVERRIDE_LEAF_BLEND_W is not None else float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
     leaf_h = int(_OVERRIDE_LEAF_HORIZON) if _OVERRIDE_LEAF_HORIZON is not None else int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
     default_d = DEFAULT_LIVE_PUCT_MAX_DEPTH if budget_ms >= 220 else DEFAULT_PUCT_MAX_DEPTH
     puct_d = int(payload.get("puct_max_depth", default_d))
-    # Gen 80 Unified Full-Depth 2-6 Ply Internal NN Priors across ALL ecosystems (Pale / Living / Beasts / 19v19 Mirrors)!
-    # Ecosystem special cases removed globally now that 4.15M TRT FP16 runs N=64 B=128 <= 5.0ms!
     use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS))
     en_min = bool(payload.get("enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES))
     en_aggro = int(payload.get("enemy_aggro_mode", DEFAULT_ENEMY_AGGRO_MODE))
+
+    nn_probs = None
+    nn_logits = None
+    nn_val = 0.0
+    nn_ms = 0.0
+    shared_root_nn = use_int_nn and is_as_v4
+    if (not shared_root_nn) and ranker is not None and (mode_macro or getattr(ranker, "supports_atomic_v2", False)):
+        try:
+            nn_out = ranker.predict_from_json(live_json, root_uid=root_uid, mode_macro=mode_macro, compute_value=False)
+            nn_probs = nn_out["probs"]
+            nn_logits = nn_out["logits"]
+            nn_val = float(nn_out["value"])
+            nn_ms = float(nn_out["infer_ms"])
+        except Exception:
+            nn_probs = None
+            nn_logits = None
+
+    rem_budget = max(15, min(465, int(budget_ms - nn_ms)))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
             live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro,
             leaf_w, leaf_h, puct_d, leaf_m, use_int_nn, en_min, 0, en_aggro,
         )
     )
+    if nn_probs is None and rs_res.get("root_priors") is not None:
+        nn_probs = [float(x) for x in rs_res["root_priors"]]
+        nn_val = float(rs_res.get("root_value", 0.0))
+        nn_ms = float(rs_res.get("root_nn_ms", 0.0))
     cand_q = [float(x) for x in rs_res["cand_q"]]
     cand_diff = [float(x) for x in rs_res.get("cand_diff", [0.0] * len(cand_q))]
     cand_se = [float(x) for x in rs_res.get("cand_se", [0.0] * len(cand_q))]
@@ -723,12 +750,30 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             elif non_pale_macro_mode == "strict_lcb":
                 if i == 2:
                     continue
-                lcb_i = cand_diff[i] - 1.15 * cand_se[i]
-                combined[i] = lcb_i
-                req = 10.0 + (8.0 if (i == 0 and fallback_regime != 0) else 0.0)
-                if lcb_i >= req and lcb_i > best_eff:
-                    best_eff = lcb_i
-                    best_blend = i
+                n_my_ranged = sum(
+                    1 for a in actors_list
+                    if int(a.get("side", 1)) == 0 and bool(a.get("isRng", False)) and not bool(a.get("isSum", False))
+                )
+                if i == 1:
+                    if n_vis_ranged < 3 or n_vis_ranged <= n_my_ranged:
+                        continue
+                    lcb_1 = cand_diff[1] - 0.85 * cand_se[1]
+                    combined[1] = lcb_1
+                    if lcb_1 >= 4.0 and lcb_1 > best_eff:
+                        best_eff = lcb_1
+                        best_blend = 1
+                elif i == 3:
+                    lcb_3 = cand_diff[3] - 0.95 * cand_se[3]
+                    combined[3] = lcb_3
+                    if lcb_3 >= 6.0 and lcb_3 > best_eff:
+                        best_eff = lcb_3
+                        best_blend = 3
+                elif i == 0 and fallback_regime != 0:
+                    lcb_0 = cand_diff[0] - 1.10 * cand_se[0]
+                    combined[0] = lcb_0
+                    if lcb_0 >= 14.0 and lcb_0 > best_eff:
+                        best_eff = lcb_0
+                        best_blend = 0
         best_idx = best_blend
         if best_blend != fallback_regime:
             gap = best_eff

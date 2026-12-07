@@ -29,7 +29,13 @@ from ..hex_numba import (
 from . import vanilla_backbone as _vanilla_backbone
 from . import vanilla_engagement as _vanilla_engagement
 from .necro_mentor import NecroMentorMixin
-from .params import DEFAULT_CROWN_PARAMS, GEN82_POLICY_VERSION, NEUTRAL_CROWN_DEFAULTS, POLICY_SCHEMA_VERSION
+from .params import (
+    DEFAULT_CROWN_PARAMS,
+    GEN82_POLICY_VERSION,
+    GEN83_POLICY_VERSION,
+    NEUTRAL_CROWN_DEFAULTS,
+    POLICY_SCHEMA_VERSION,
+)
 from .undead_formation import UndeadFormationMixin
 from .vanilla_engagement import VanillaReforgedPolicy
 from .wait_and_terrain import WaitAndTerrainMixin
@@ -52,7 +58,20 @@ class CombatEVAndRolloutMixin:
             self.p.update(params)
         self.strict_frozen: bool = bool(strict_frozen)
         self.policy_version: str = str(policy_version)
-        self.use_gen82 = not strict_frozen and self.policy_version == GEN82_POLICY_VERSION
+        self.use_gen82 = not strict_frozen and self.policy_version in (GEN82_POLICY_VERSION, GEN83_POLICY_VERSION)
+        self.use_gen83 = not strict_frozen and self.policy_version == GEN83_POLICY_VERSION
+
+    def g83_tac_mask(self) -> int:
+        if self.strict_frozen:
+            return 0
+        m = 0
+        if self.p.get("g83_cracked_focus", 0.0) >= 0.5:
+            m |= 1
+        if self.p.get("g83_squad_cover", 0.0) >= 0.5:
+            m |= 2
+        if self.p.get("g83_endgame_chase", 0.0) >= 0.5:
+            m |= 4
+        return m
 
     # ------------------------------------------------------------------
     # Plan A: 22-Ply Discounted Soft-Kill Micro-Rollout (`gamma = 0.92`)
@@ -687,9 +706,21 @@ class CombatEVAndRolloutMixin:
                 base_v *= 1.38
 
         # 4. Cracked-Armor Concentration, Weapon-to-Armor Matchup & Pre-emptive Turn Denial (`focus_cracked_armor`)
+        use_g83_crack = not self.strict_frozen and self.p.get("g83_cracked_focus", 0.0) >= 0.5
         if self.p.get("focus_cracked_armor", 0.0) >= 0.5 and target.morale != MORALE_FLEEING:
-            # Concentrate fire on enemies whose body armor is stripped/cracked (`<= 55` from `> 50` max)
+            max_r_crk = sk.max_r if sk is not None else max(1, actor.ideal_range)
+            in_strike_crk = from_tile is None and b.tile_dist(actor.tile, target.tile) <= max_r_crk
+            is_cracked_heavy = (
+                use_g83_crack
+                and in_strike_crk
+                and target.body_armor_max >= 140
+                and 55 < target.body_armor <= int(target.body_armor_max * 0.42)
+                and target.hp_pct <= 0.85
+            )
+            # Concentrate fire on enemies whose body armor is stripped/cracked (`<= 55` from `> 50` max, or in-range cracked heavy plate)
             if target.body_armor_max > 50 and target.body_armor <= 55:
+                base_v *= 1.24
+            elif is_cracked_heavy:
                 base_v *= 1.24
             # Pre-emptive turn denial: bonus for killing or hitting an enemy BEFORE they act this round!
             if not target.is_turn_done and target.ap >= 4 and not target.is_stunned:
@@ -698,7 +729,7 @@ class CombatEVAndRolloutMixin:
             if actor.main is not None and not likely_kill:
                 wt = actor.main.wep_types
                 if actor.main.is_bow:
-                    if target.body_armor <= 90:
+                    if target.body_armor <= 90 or is_cracked_heavy:
                         base_v *= 1.28
                     elif target.body_armor >= 180:
                         base_v *= 0.72
@@ -706,8 +737,8 @@ class CombatEVAndRolloutMixin:
                     if "Hammer" in wt or "Mace" in wt:
                         if target.body_armor >= 150:
                             base_v *= 1.16
-                    elif "Cleaver" in wt or "Sword" in wt or "Spear" in wt:
-                        if target.body_armor <= 60:
+                    elif "Cleaver" in wt or "Sword" in wt or "Spear" in wt or (is_cracked_heavy and "Polearm" in wt):
+                        if target.body_armor <= 60 or is_cracked_heavy:
                             base_v *= 1.20
                         elif target.body_armor >= 185:
                             base_v *= 0.85
@@ -1390,7 +1421,9 @@ class CombatEVAndRolloutMixin:
 
         # 6a. Gen 77 (#11 `g77_r11_cover_ally_shield_ctrl`): Reforged 2-unit rescue combo `rf_cover_ally -> rf_move_under_cover`
         # + Shieldbearer turn-start proactive `Recover` (>=72% fat) & high-dodge `Riposte`!
-        living_cover_v2 = self.use_gen82 and "undead" not in actor.flags and not actor.is_pet and actor.faction == 1
+        use_g83_cov = not self.strict_frozen and self.p.get("g83_squad_cover", 0.0) >= 0.5
+        use_g83_eg = not self.strict_frozen and self.p.get("g83_endgame_chase", 0.0) >= 0.5
+        living_cover_v2 = (self.use_gen82 or use_g83_cov) and "undead" not in actor.flags and not actor.is_pet and actor.faction == 1
         r11_ctrl = self.p.get("g77_r11_cover_ally_shield_ctrl", 0.0) >= 0.5
         if living_cover_v2 or r11_ctrl:
             # Part A: If this endangered ally is currently covered by a shieldbearer, immediately step out of ZoC with ZERO AoO!
@@ -1443,6 +1476,15 @@ class CombatEVAndRolloutMixin:
                                         or al_c.is_armed_ranged
                                         or (not al_c.has_shield and (al_c.hp_pct <= 0.40 or (al_c.hp_pct <= 0.55 and torn_armor)))
                                         or (al_c.has_shield and al_c.hp_pct <= 0.28 and al_z >= 2)
+                                        or (
+                                            use_g83_cov
+                                            and not al_c.has_shield
+                                            and (
+                                                al_c.ideal_range >= 2
+                                                or al_c.hp_pct <= 0.55
+                                                or (al_z >= 2 and al_c.hp_pct <= 0.72)
+                                            )
+                                        )
                                     )
                                     if qual_ally:
                                         zoc_foes = [
@@ -1560,6 +1602,20 @@ class CombatEVAndRolloutMixin:
                 self._consume_skill_cost_and_ammo(b, actor, rip_sk)
                 actor.effects.add("effects.riposte")
                 return True
+        is_g83_endgame_mop = False
+        if use_g83_eg:
+            pub_eg = b.get_public_hostile_info()
+            if not pub_eg["has_undiscovered"]:
+                act_e_eg = sum(1 for e in pub_eg["vis_enemies"] if e.morale != MORALE_FLEEING)
+                act_p_eg = sum(
+                    1 for al in b.actors
+                    if al.alive and not al.is_non_combatant and al.side == actor.side and al.morale != MORALE_FLEEING
+                )
+                is_g83_endgame_mop = (
+                    (act_e_eg <= 2 and act_p_eg >= act_e_eg + 1)
+                    or (b.round >= 16 and act_e_eg <= 3 and act_p_eg >= act_e_eg)
+                    or (b.round >= 20 and act_e_eg <= 4 and act_p_eg >= act_e_eg)
+                )
         if actor.has_shield and my_zoc >= 1 and "actives.shieldwall" in actor.skills and "effects.shieldwall" not in actor.effects:
             sw = actor.skills["actives.shieldwall"]
             pri_sw_chk = self._best_primary_attack_skill(actor)
@@ -1569,13 +1625,57 @@ class CombatEVAndRolloutMixin:
                 and actor.ap >= pri_sw_chk.ap + sw.ap
                 and avail_fat_sw >= pri_sw_chk.fat + sw.fat
             )
-            if (not can_combo_sw or my_zoc >= 2 or actor.hp_pct < 0.45) and self._should_use_shieldwall_ev(b, actor, my_zoc):
+            suppress_eg_pre_sw = (
+                is_g83_endgame_mop
+                and not can_combo_sw
+                and actor.hp_pct >= 0.48
+                and (my_zoc <= 1 or (actor.body_armor + actor.head_armor) >= 140)
+            )
+            if (not suppress_eg_pre_sw) and (not can_combo_sw or my_zoc >= 2 or actor.hp_pct < 0.45) and self._should_use_shieldwall_ev(b, actor, my_zoc):
                 if b.trace_actions and b.round <= 4:
                     b.record_trace(actor, "skill", sw.id, actor.tile)
                 self._consume_skill_cost_and_ammo(b, actor, sw)
                 actor.effects.add("effects.shieldwall")
+                actor.sw_cast_round = b.round
                 b.stats["p_sw"] += 1
                 return True
+        # Endgame Shieldwall-turtle cracking via Shield Bash / Knock Back (+25% hit, strips `effects.shieldwall`!) when Split Shield is unavailable
+        if (
+            is_g83_endgame_mop
+            and my_zoc >= 1
+            and actor.has_shield
+            and "actives.split_shield" not in actor.skills
+        ):
+            pri_eg_chk = self._best_primary_attack_skill(actor)
+            ctrl_eg = actor.skills.get("actives.knock_back") or actor.skills.get("actives.rf_shield_bash")
+            if ctrl_eg is not None and self._can_afford(b, actor, ctrl_eg)[0]:
+                is_kb_eg = ctrl_eg.id == "actives.knock_back"
+                for e_sw in b.actors:
+                    if (
+                        not e_sw.alive or e_sw.side == actor.side or e_sw.morale == MORALE_FLEEING
+                        or "effects.shieldwall" not in e_sw.effects
+                        or b.tile_dist(actor.tile, e_sw.tile) != 1
+                        or abs(int(b.levels[actor.tile]) - int(b.levels[e_sw.tile])) > 1
+                    ):
+                        continue
+                    if pri_eg_chk is not None and b.calc_hitchance(actor, e_sw, pri_eg_chk) > 48:
+                        continue
+                    if is_kb_eg:
+                        if e_sw.imm_kb or e_sw.is_rooted or "effects.indomitable" in e_sw.effects:
+                            continue
+                        ok_push_eg = False
+                        for d_pe in range(6):
+                            if int(b.neighbors[actor.tile, d_pe]) == e_sw.tile:
+                                pte = int(b.neighbors[e_sw.tile, d_pe])
+                                if pte >= 0 and b.occ_actor[pte] < 0 and b.static_blocked[pte] == 0 and int(b.levels[pte]) - int(b.levels[e_sw.tile]) <= 1:
+                                    ok_push_eg = True
+                                break
+                        if not ok_push_eg:
+                            continue
+                    if b.calc_hitchance(actor, e_sw, ctrl_eg) >= 52:
+                        self._consume_skill_cost_and_ammo(b, actor, ctrl_eg)
+                        b.execute_attack_hit(actor, e_sw, ctrl_eg, allow_diversion=False)
+                        return True
 
         # 8a. Gen 63 (#2) + 9811fcb: Early Spearwall opener with O(1) evaluateSpearwallPotential & local charger check (`bgp_autopilot_frontline.nut:672`):
         if (
@@ -1753,6 +1853,7 @@ class CombatEVAndRolloutMixin:
         # 8d. Safe `inZoC == 0` 2-Tile Polearm Stance-Expiry Wait (`w4_safe_stance_expire` — strictly with `crossover_threats == 0`!):
         if (
             self.p.get("w4_safe_stance_expire", 0.0) >= 0.5
+            and not is_g83_endgame_mop
             and not actor.wait_spent
             and not has_exploit_st
             and actor.ap >= actor.ap_max
@@ -1882,6 +1983,7 @@ class CombatEVAndRolloutMixin:
                             return True
             if (
                 self.use_gen82
+                and not is_g83_endgame_mop
                 and my_zoc == 0
                 and not actor.wait_spent
                 and actor.tiles_moved_this_turn == 0
@@ -2063,6 +2165,7 @@ class CombatEVAndRolloutMixin:
                         b.record_trace(actor, "skill", sw_b1.id, actor.tile)
                     self._consume_skill_cost_and_ammo(b, actor, sw_b1)
                     actor.effects.add("effects.shieldwall")
+                    actor.sw_cast_round = b.round
                     b.stats["p_sw"] += 1
                     return True
         prefer_rip_post = "actives.riposte" in actor.skills and actor.base_msk >= 60 and actor.hp_pct >= 0.55 and my_zoc >= 2
@@ -2124,12 +2227,17 @@ class CombatEVAndRolloutMixin:
             else:
                 early_brace0 = False
             allow_post_sw = rooted_fire or early_brace0 or (fl_sw0["hold_line"] and melee_w2 >= 2) or (b.round <= 2 and actor.ap <= 5 and fl_sw0["e_proj"] >= 4.0)
+        if is_g83_endgame_mop and allow_post_sw and actor.has_shield and actor.hp_pct >= 0.48:
+            sw_eg_post = actor.skills.get("actives.shieldwall")
+            if sw_eg_post is not None and actor.uses_fatigue() and (actor.fat_max - actor.fat) < sw_eg_post.fat + 18:
+                allow_post_sw = False
         if allow_post_sw and actor.has_shield and not prefer_rip_post and self._should_use_shieldwall_ev(b, actor, my_zoc):
             sw = actor.skills["actives.shieldwall"]
             if b.trace_actions and b.round <= 4:
                 b.record_trace(actor, "skill", sw.id, actor.tile)
             self._consume_skill_cost_and_ammo(b, actor, sw)
             actor.effects.add("effects.shieldwall")
+            actor.sw_cast_round = b.round
             b.stats["p_sw"] += 1
             return True
         if self._try_vanilla_defensive_stance(
@@ -2138,7 +2246,7 @@ class CombatEVAndRolloutMixin:
             return True
 
         # 10b. Gen 63 (#1-#6 & Locked Doctrine 1): Pure-melee HoldLine & First-Strike Discipline!
-        if use_g63_hold and my_zoc == 0 and "isChief" not in actor.flags:
+        if use_g63_hold and not is_g83_endgame_mop and my_zoc == 0 and "isChief" not in actor.flags:
             just_anchored = getattr(actor, "_opening_fb_round", -1) == b.round
             can_start_wait = (not actor.wait_spent) and actor.ap >= 4 and (just_anchored or (actor.ap >= actor.ap_max and actor.tiles_moved_this_turn == 0))
             fl_st_h = self._assess_frontline_state(b)
@@ -2165,6 +2273,7 @@ class CombatEVAndRolloutMixin:
                                 b.record_trace(actor, "skill", sw_r.id, actor.tile)
                             self._consume_skill_cost_and_ammo(b, actor, sw_r)
                             actor.effects.add("effects.shieldwall")
+                            actor.sw_cast_round = b.round
                             b.stats["p_sw"] += 1
                             return True
                     if not actor.is_armed_ranged:
@@ -2200,6 +2309,7 @@ class CombatEVAndRolloutMixin:
                                 b.record_trace(actor, "skill", sw_h.id, actor.tile)
                             self._consume_skill_cost_and_ammo(b, actor, sw_h)
                             actor.effects.add("effects.shieldwall")
+                            actor.sw_cast_round = b.round
                             b.stats["p_sw"] += 1
                             return True
                     return "END"
@@ -2361,26 +2471,43 @@ class CombatEVAndRolloutMixin:
                                 return True
                             return "END"
 
-                # Outnumbered R1-R2 Cohesive Line Discipline (`outnum_tank_sync`):
-                # Keep unshielded 1-tile melee from sprinting > 1 tile ahead of our Shieldbearer/Lich line before contact!
+                # Outnumbered / Mixed-Squad R1-R2 Cohesive Line Discipline (`outnum_tank_sync` + `g83_squad_cover`):
+                # Keep unshielded light/medium melee & polearms from sprinting ahead of our Shieldbearer / BF-210+ frontline before contact!
                 if (
                     b.round <= 2
-                    and self.p["outnum_tank_sync"] >= 0.5
+                    and (self.p["outnum_tank_sync"] >= 0.5 or use_g83_cov)
                     and not actor.has_shield
                     and not actor.is_summon
                     and not actor.is_lich
-                    and actor.ideal_range == 1
+                    and (actor.ideal_range == 1 or (use_g83_cov and actor.ideal_range == 2))
                     and enemies
                 ):
                     active_e = [e for e in enemies if e.morale != MORALE_FLEEING] or enemies
                     p_bros = sum(1 for a in b.actors if a.alive and a.side == 0 and not a.is_summon and not a.is_lich)
                     engaged_any = any(a.alive and a.side == 0 and b.zoc_count_at(a.tile, 0) > 0 for a in b.actors)
-                    if p_bros <= len(active_e) * 0.70 and not engaged_any:
-                        tanks = [a for a in b.actors if a.alive and a.side == 0 and (a.has_shield or a.is_lich)]
+                    is_bf_heavy_bro = "perk.battle_forged" in actor.perks and actor.body_armor_max >= 210
+                    if not engaged_any and (
+                        p_bros <= len(active_e) * 0.70
+                        or (use_g83_cov and not is_bf_heavy_bro and p_bros <= len(active_e) + 2)
+                    ):
+                        tanks = [
+                            a for a in b.actors
+                            if a.alive and a.side == 0 and (
+                                a.has_shield or a.is_lich or (use_g83_cov and not a.is_armed_ranged and "perk.battle_forged" in a.perks and a.body_armor_max >= 210)
+                            )
+                        ]
                         if tanks:
                             tank_front_d = min(min(b.tile_dist(tk.tile, e.tile) for e in active_e) for tk in tanks)
                             my_cur_d = min(b.tile_dist(actor.tile, e.tile) for e in active_e)
-                            if my_cur_d <= tank_front_d and my_cur_d <= 4:
+                            if use_g83_cov and my_cur_d <= tank_front_d and my_cur_d <= 5:
+                                fl_cov_sync = self._assess_frontline_state(b)
+                                if fl_cov_sync["e_proj"] <= fl_cov_sync["p_proj"] + 2.0:
+                                    unacted_tk = any(not tk.is_turn_done and not tk.wait_spent and tk.ap >= 4 for tk in tanks)
+                                    if unacted_tk and not actor.wait_spent and "perk.rf_decisive" not in actor.perks:
+                                        return "WAIT"
+                                    if my_cur_d <= 4:
+                                        return "END"
+                            elif my_cur_d <= tank_front_d and my_cur_d <= 4:
                                 return "END"
 
                 is_unshielded_dps = not actor.has_shield and not actor.is_summon and not actor.is_lich

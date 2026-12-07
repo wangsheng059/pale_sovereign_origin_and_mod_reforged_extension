@@ -480,6 +480,17 @@ fn audit_wait_physics_rs(snap_json: &str) -> PyResult<String> {
     Ok(out.to_string())
 }
 
+#[pyfunction]
+fn get_tq_fallback_count() -> PyResult<u64> {
+    Ok(LIVE_TQ_FALLBACK_COUNT.load( std::sync::atomic::Ordering::Relaxed ))
+}
+
+#[pyfunction]
+fn reset_tq_fallback_count() -> PyResult<()> {
+    LIVE_TQ_FALLBACK_COUNT.store(0, std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
 /// Check whether Rust `ort` Policy / Value ONNX models are currently loaded.
 #[pyfunction]
 fn ort_status() -> PyResult<(bool, bool)> {
@@ -689,7 +700,10 @@ fn ismcts_select_action(
             "max_depth": res.max_depth_reached,
             "min_nodes_expanded": res.min_nodes_expanded,
             "min_counter_activations": res.min_counter_activations,
-            "elapsed_ms": res.elapsed_ms
+            "elapsed_ms": res.elapsed_ms,
+            "root_priors": res.root_priors,
+            "root_value": res.root_v_pre,
+            "root_nn_ms": res.root_nn_ms
         }))
     }).map_err(PyValueError::new_err)?;
     Ok(out.to_string())
@@ -3073,8 +3087,29 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     .to_string())
 }
 
+#[pyfunction]
+fn verify_cands_meta_only_parity(snap_json: &str, root_uid: usize, mode_macro: bool) -> PyResult<(bool, f32)> {
+    let (state, parsed_ruid) = parse_live_public_json(snap_json, 42).map_err(PyValueError::new_err)?;
+    let use_ruid = if root_uid > 0 && root_uid < state.n_actors { root_uid } else { parsed_ruid };
+    let g_full = extract_public_graph_with_cands(&state, use_ruid, None, mode_macro);
+    let (cands_fast, feats_fast, n_fast, _) = extract_public_cands_meta_only(&state, use_ruid, None, mode_macro);
+    let same_cands = n_fast == g_full.n_valid_cands
+        && cands_fast.len() == g_full.cands.len()
+        && cands_fast
+            .iter()
+            .zip(g_full.cands.iter())
+            .all(|(a, b)| a.kind == b.kind && a.dest_tile == b.dest_tile && a.target_uid == b.target_uid && a.prio_q == b.prio_q);
+    let max_diff = feats_fast
+        .iter()
+        .zip(g_full.cand_feats.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    Ok((same_cands, max_diff))
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(verify_cands_meta_only_parity, m)?)?;
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
@@ -3091,6 +3126,8 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ort_load_afterstate_head, m)?)?;
     m.add_function(wrap_pyfunction!(ort_benchmark_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ort_status, m)?)?;
+    m.add_function(wrap_pyfunction!(get_tq_fallback_count, m)?)?;
+    m.add_function(wrap_pyfunction!(reset_tq_fallback_count, m)?)?;
     m.add_function(wrap_pyfunction!(ort_predict_policy_json, m)?)?;
     m.add_function(wrap_pyfunction!(ort_predict_afterstate_json, m)?)?;
     m.add_function(wrap_pyfunction!(ort_eval_value_json, m)?)?;

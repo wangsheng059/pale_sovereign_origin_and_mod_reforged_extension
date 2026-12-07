@@ -86,6 +86,7 @@ from tools.headless_bb.ml.train_afterstate_gen82 import (
 )
 from tools.headless_bb.plan_b_policy import (
     PlanBRustGPUISMCTSPolicy,
+    decode_rust_cand_action,
     is_pale_company,
     serialize_public_live_json,
 )
@@ -293,7 +294,7 @@ def _collect_py_atomic_map(job: Tuple[str, int, int, int, bool, int]) -> List[Di
                         raw_b, k_rs, cands_meta = rs.extract_afterstate_batch_bytes(live_json, rs_ruid, 0, False)
                     if k_rs >= 2:
                         rec = unpack_afterstate_binary(raw_b)[0]
-                        k_eval = min(int(rec["k"]), 10)
+                        k_eval = min(int(rec["k"]), 24)
                         actors_j = json.loads(live_json)["actors"]
                         init_core = sum(
                             1 for u in b.actors if u.alive and u.side == 0 and not u.is_non_combatant and not u.is_summon
@@ -318,15 +319,15 @@ def _collect_py_atomic_map(job: Tuple[str, int, int, int, bool, int]) -> List[Di
                                 a_cl = cl.actors[uid]
                                 _sync_crn_actor_seed(cl, sd, a_cl)
                                 kind_i, d_tile, t_local = cands_meta[ci]
-                                tgt_ext = int(actors_j[t_local]["id"]) if (0 <= t_local < len(actors_j)) else -1
-                                dx = (d_tile // cl.height) if (d_tile >= 0 and cl.height > 0) else -1
-                                dy = (d_tile % cl.height) if (d_tile >= 0 and cl.height > 0) else -1
+                                dec_k, tgt_ext, dx, dy = decode_rust_cand_action(
+                                    int(kind_i), int(d_tile), int(t_local), actors_j, cl.height
+                                )
                                 with cl.public_decision_mask():
-                                    if kind_i == 0:
+                                    if dec_k == 0:
                                         res_r = base_pol._step_turn_public(cl, a_cl)
                                     else:
                                         res_r = exec_helper._execute_rust_atomic_action(
-                                            cl, a_cl, int(kind_i), tgt_ext, dx, dy, base_pol
+                                            cl, a_cl, dec_k, tgt_ext, dx, dy, base_pol
                                         )
                                 sc = _advance_rollout(
                                     cl,

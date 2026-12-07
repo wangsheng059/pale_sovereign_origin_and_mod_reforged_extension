@@ -685,8 +685,34 @@ class VanillaEngagementMixin:
             for e in enemies
         ):
             return False
-        # Do not walk away after raising Shieldwall this turn when enemies are within 2 hexes
-        if "effects.shieldwall" in actor.effects and any(b.tile_dist(actor.tile, e.tile) <= 2 for e in enemies):
+        # Do not walk away after actively raising Shieldwall this turn when enemies are within 2 hexes
+        # (Under `g83_endgame_chase` during endgame mop-up, passive `perk.rf_shield_sergeant` auto-Shieldwall at turn start does NOT paralyze unengaged `my_zoc == 0` surround movement!)
+        use_g83_eg_raw = (
+            actor.side == 0
+            and not getattr(self, "strict_frozen", False)
+            and getattr(self, "p", {}).get("g83_endgame_chase", 0.0) >= 0.5
+        )
+        use_g83_eg_mv = False
+        if use_g83_eg_raw:
+            pub_eg_mv = b.get_public_hostile_info()
+            if not pub_eg_mv["has_undiscovered"]:
+                act_e_mv = sum(1 for e in pub_eg_mv["vis_enemies"] if e.morale != MORALE_FLEEING)
+                act_p_mv = sum(
+                    1 for al in b.actors
+                    if al.alive and not al.is_non_combatant and al.side == actor.side and al.morale != MORALE_FLEEING
+                )
+                use_g83_eg_mv = (
+                    (act_e_mv <= 2 and act_p_mv >= act_e_mv + 1)
+                    or (b.round >= 16 and act_e_mv <= 3 and act_p_mv >= act_e_mv)
+                    or (b.round >= 20 and act_e_mv <= 4 and act_p_mv >= act_e_mv)
+                )
+        use_g83_cov_mv = (
+            actor.side == 0
+            and not getattr(self, "strict_frozen", False)
+            and getattr(self, "p", {}).get("g83_squad_cover", 0.0) >= 0.5
+        )
+        sw_raised_now = (getattr(actor, "sw_cast_round", -1) == b.round or actor.used_skill_this_turn) if use_g83_eg_mv else True
+        if "effects.shieldwall" in actor.effects and sw_raised_now and any(b.tile_dist(actor.tile, e.tile) <= 2 for e in enemies):
             return False
 
         avail_fat = max(0, actor.fat_max - actor.fat) if actor.uses_fatigue() else 999
@@ -744,7 +770,10 @@ class VanillaEngagementMixin:
         )
         use_g63_coord_mv = (
             actor.side == 0
-            and getattr(self, "p", {}).get("g63_s9_12_lanes", getattr(self, "p", {}).get("g63_ally_wait_coord", 0.0)) >= 0.5
+            and (
+                use_g83_cov_mv
+                or getattr(self, "p", {}).get("g63_s9_12_lanes", getattr(self, "p", {}).get("g63_ally_wait_coord", 0.0)) >= 0.5
+            )
         )
         unacted_tanks_mv: List[ActorState] = []
         ally_shooters_mv: List[ActorState] = []
@@ -835,9 +864,8 @@ class VanillaEngagementMixin:
                     for e_d in enemies
                 )
         endgame_uphill_unlock_mv = (
-            hg_hold_mv >= 1.5
-            and b.round >= 10
-            and sum(1 for e_c in enemies if e_c.morale != MORALE_FLEEING) <= 4
+            (hg_hold_mv >= 1.5 and b.round >= 10 and sum(1 for e_c in enemies if e_c.morale != MORALE_FLEEING) <= 4)
+            or use_g83_eg_mv
         )
         dist_mv = b._dist_mv
         levels_mv = b._levels_mv
@@ -1192,6 +1220,7 @@ class VanillaEngagementMixin:
                 and actor.main.is_2h
                 and not actor.is_armed_ranged
                 and min_d_any >= 3
+                and not use_g83_eg_mv
             ):
                 # Squirrel `bgp_autopilot_frontline.nut:1127` (`terrain_anchor` R1-R2 high ground, score 90.0) & `polearm_row2`:
                 # Step onto strictly higher ground (`lvl > my_lvl`) or Row-2 behind shield when `min_d_any <= 5`, else `WaitBeforeMoving`!

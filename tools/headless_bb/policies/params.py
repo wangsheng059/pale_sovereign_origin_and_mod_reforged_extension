@@ -174,10 +174,15 @@ DEFAULT_CROWN_PARAMS: Dict[str, float] = {
     "g77_r12_xbow_jav_swap_hq_raise": 0.0,
     "g77_r13_arrow_to_knee_kiting": 0.0,
     "g77_r14_duelist_archer_flank_dzoc": 0.0,
+    # Gen 83 Stage 2 Non-Mentor Tactical Switches (default 0.0 for strict Gen 82 isolation & single-factor paired ablation)
+    "g83_cracked_focus": 0.0,
+    "g83_squad_cover": 0.0,
+    "g83_endgame_chase": 0.0,
 }
 
 POLICY_SCHEMA_VERSION = "gen77.v1"
 GEN82_POLICY_VERSION = "gen82.v1"
+GEN83_POLICY_VERSION = "gen83.v1"
 
 # Strict neutral defaults for frozen historical Hall-of-Fame / previous-gen anchors:
 # future generation switches NEVER leak from `DEFAULT_CROWN_PARAMS` into frozen opponents!
@@ -267,17 +272,22 @@ NEUTRAL_CROWN_DEFAULTS: Dict[str, float] = {
     "g77_r12_xbow_jav_swap_hq_raise": 0.0,
     "g77_r13_arrow_to_knee_kiting": 0.0,
     "g77_r14_duelist_archer_flank_dzoc": 0.0,
+    "g83_cracked_focus": 0.0,
+    "g83_squad_cover": 0.0,
+    "g83_endgame_chase": 0.0,
 }
 
 _GEN_FORBIDDEN_PREFIXES = {
-    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
-    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
-    "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
-    "gen65": ("g70_", "g72_", "g73_", "g75_", "g76_", "g77_"),
-    "gen70": ("g72_", "g73_", "g75_", "g76_", "g77_"),
-    "gen74": ("g75_", "g76_", "g77_"),
-    "gen75": ("g76_", "g77_"),
-    "gen76": ("g77_",),
+    "gen60": ("g61_", "g62_", "g63_", "g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_", "g83_"),
+    "gen63": ("g64_", "g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_", "g83_"),
+    "gen64": ("g65_", "g70_", "g72_", "g73_", "g75_", "g76_", "g77_", "g83_"),
+    "gen65": ("g70_", "g72_", "g73_", "g75_", "g76_", "g77_", "g83_"),
+    "gen70": ("g72_", "g73_", "g75_", "g76_", "g77_", "g83_"),
+    "gen74": ("g75_", "g76_", "g77_", "g83_"),
+    "gen75": ("g76_", "g77_", "g83_"),
+    "gen76": ("g77_", "g83_"),
+    "gen77": ("g83_",),
+    "gen82": ("g83_",),
 }
 
 

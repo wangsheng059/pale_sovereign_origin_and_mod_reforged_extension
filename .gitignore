@@ -3,4 +3,5 @@
 tools/headless_bb/data/.match_cache_*.sqlite*
 tools/headless_bb/data/candidate_crown_params.json
 tools/headless_bb/data/.trt_cache/
+tools/headless_bb/data/_tmp_*/
 tools/headless_bb_rs/target/
