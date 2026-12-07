@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Gen 81 Phase 0/1: Live Telemetry Isolation Filter & Importer (`import_live_telemetry.py`).
+"""Gen 81–82: Live Telemetry Isolation Filter & Importer (`import_live_telemetry.py`).
 
 Scans async `.jsonl.gz` (or `.jsonl`) live telemetry dumps produced by `rollout_server.py --dump-telemetry-dir`,
 deduplicates across sessions by `(map_md5, round, rootId, ap)`, and strictly rejects any battle state that matches
-ANY protected evaluation map (`Holdout` splits, `Track D`, `Player 1` legacy snapshots, and ALL `Blind65..81` suites).
+ANY protected evaluation map (`Holdout` splits, `Track D`, `Player 1` legacy snapshots, and ALL `Blind65..82` suites).
 
 Leakage defense works at TWO layers:
   1. Exact `map_md5` match (both full-snapshot MD5 and sparse non-flat tile MD5).
@@ -80,7 +80,7 @@ def _extract_live_sparse_tiles(live_obj: Dict[str, Any]) -> Tuple[int, int, bool
 
 
 class ProtectedMapIndex:
-    """Index of all forbidden benchmark maps (Holdout, Track D, Player 1, Blind65..81)."""
+    """Index of all forbidden benchmark maps (Holdout, Track D, Player 1, Blind65..82)."""
 
     def __init__(self) -> None:
         self.exact_md5s: Set[str] = set()

@@ -1370,7 +1370,8 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
                 }
             } catch (e) {}
             local tmpl = (spec.Trial == 1) ? serializeTemplatesIfNeeded() : {};
-            local key = spec.Kind + "_" + spec.Camp + "_s" + spec.Seed + "_" + spec.TerrainLabel;
+            local gTag = ("GhostBranch" in spec && spec.GhostBranch != "") ? ("_" + spec.GhostBranch) : "";
+            local key = spec.Kind + "_" + spec.Camp + gTag + "_s" + spec.Seed + "_" + spec.TerrainLabel;
             emitJsonRecord(key, {
                 key = key,
                 kind = spec.Kind,
@@ -1480,11 +1481,70 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             }
             worldState.startScriptedCombat(props, false, false, false);
         } else {
-            // Restore PaleSovereign for AI_7_Champion!
+            // Restore PaleSovereign for AI_7_Champion / V180_Ghost_Test!
             try {
                 if ("PaleSovereign" in ::getroottable() && H.PaleWasActive != null)
                     ::PaleSovereign.isActive = H.PaleWasActive;
             } catch (e) {}
+
+            // Optional in-memory Ghost branch ascension slice (savegame on disk stays 100% read-only; reloaded next trial!)
+            if ("GhostBranch" in spec && spec.GhostBranch != null && spec.GhostBranch != "") {
+                try {
+                    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive()) {
+                        local S = ::PaleSovereign;
+                        local targetBr = spec.GhostBranch;
+                        local ghostBro = null;
+                        foreach (bro in ::World.getPlayerRoster().getAll()) {
+                            if (bro == null || !bro.isAlive()) continue;
+                            local bg = S.getUndeadBackground(bro);
+                            if (bg != null && bg.m.PaleGhost) {
+                                ghostBro = bro;
+                                if (bg.m.PaleTier == 1) break;
+                            }
+                        }
+                        if (ghostBro != null && (targetBr in S.TierBranches)) {
+                            local prevFree = S.FreeTier;
+                            S.FreeTier = true;
+                            try {
+                                local bgNow = S.getUndeadBackground(ghostBro);
+                                local wantTier = S.TierBranches[targetBr].Tier;
+                                if (bgNow != null && bgNow.m.PaleTier == 1 && wantTier == 3) {
+                                    local midBr = targetBr == "mourning_banshee" ? "wailing_wraith"
+                                        : (targetBr == "nether_reaper" ? "soul_reaver" : "frost_shade");
+                                    S.tierPromote(ghostBro, midBr);
+                                }
+                                bgNow = S.getUndeadBackground(ghostBro);
+                                if (bgNow != null && bgNow.m.PaleBranch != targetBr && bgNow.m.PaleTier < wantTier) {
+                                    S.tierPromote(ghostBro, targetBr);
+                                }
+                            } catch (eGP) { logH("GHOST_PROMO_WARN " + eGP); }
+                            S.FreeTier = prevFree;
+                        }
+                    }
+                } catch (eGB) { logH("GHOST_SLICE_WARN " + eGB); }
+            }
+
+            local effCamp = spec.Camp;
+            if ("AutoScaleGhost" in spec && spec.AutoScaleGhost) {
+                try {
+                    local pBros = ::World.getPlayerRoster().getAll();
+                    local nPlaced = 0;
+                    local sumLv = 0;
+                    foreach (b0 in pBros) {
+                        if (b0 != null && b0.isAlive() && b0.getPlaceInFormation() < 18) {
+                            ++nPlaced;
+                            sumLv += b0.getLevel();
+                        }
+                    }
+                    local avgLv = nPlaced > 0 ? (sumLv.tofloat() / nPlaced.tofloat()) : 1.0;
+                    if (nPlaced <= 9 || avgLv < 8.5) {
+                        if (effCamp == "Nomad20") effCamp = "Nomad_S";
+                        else if (effCamp == "Barbarian18") effCamp = "Barbarian_S";
+                        else if (effCamp == "Ancient16") effCamp = "Ancient_S";
+                    }
+                    logH("GHOST_ROSTER nPlaced=" + nPlaced + " avgLv=" + avgLv + " camp=" + spec.Camp + "->" + effCamp);
+                } catch (eAS) {}
+            }
 
             local props = worldState.getLocalCombatProperties(worldState.getPlayer().getPos());
             props.CombatID = "Snap_" + spec.Kind + "_" + spec.Camp + "_" + spec.Seed;
@@ -1508,7 +1568,7 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
             }
             props.Entities = [];
             ::Math.seedRandom(H.ActiveSeed);
-            foreach (item in campTroops(spec.Camp)) {
+            foreach (item in campTroops(effCamp)) {
                 local e = clone item.Troop;
                 e.Faction <- ::Const.Faction.Enemy;
                 e.Variant <- 0;
@@ -2631,6 +2691,119 @@ def export_player_snapshots(
     return out_file, errors
 
 
+def export_blind_gen82_ghost(
+    save_stem: str = "V180_Ghost_Test",
+    out_file: pathlib.Path | None = None,
+    seed_base: int = 19101,
+):
+    """Export 6 sealed zero-overlap Ghost + 6 upgraded-branch slices from read-only `V180_Ghost_Test.sav`."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if out_file is None:
+        out_file = OUT_DIR / "snapshots_blind_gen82_ghost.json"
+
+    s1, s2 = seed_base, seed_base + 101
+    ghost_slices = [
+        ("Nomad20", s1, "wailing_wraith", 1),
+        ("Barbarian18", s1, "soul_reaver", 1),
+        ("Ancient16", s1, "frost_shade", 1),
+        ("Nomad20", s2, "mourning_banshee", 2),
+        ("Barbarian18", s2, "nether_reaper", 2),
+        ("Ancient16", s2, "void_walker", 2),
+    ]
+
+    save_hashes_before = hash_saves()
+    orig_cfg = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
+    msu_path = SAVE_DIR / "MSU#mod_msu#ModSettings.sav"
+    orig_msu = msu_path.read_bytes() if msu_path.exists() else None
+    msu_upd_path = SAVE_DIR / "MSU#mod_msu#StoredModUpdates.sav"
+    orig_msu_upd = msu_upd_path.read_bytes() if msu_upd_path.exists() else None
+    old_log = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    kill_game()
+    time.sleep(1.0)
+
+    def _mk_map_seed(tag_str: str) -> int:
+        v = int(hashlib.sha256(tag_str.encode("utf-8")).hexdigest()[:8], 16) & 0x7FFFFFFF
+        return max(100003, v)
+
+    items = []
+    for t_idx, (camp, sd, g_branch, idx) in enumerate(ghost_slices, 1):
+        terr, loc, fort, lbl = _camp_terrain_spec(camp, idx)
+        ms = _mk_map_seed(f"blind82_ghost:{camp}:{g_branch}:{sd}:{lbl}")
+        items.append(
+            f'{{ Kind = "ghost", Camp = "{camp}", GhostBranch = "{g_branch}", AutoScaleGhost = true, '
+            f'Trial = {t_idx}, Seed = {int(sd)}, MapSeed = {ms}, Night = false, '
+            f'Terrain = "{terr}", Loc = "{loc}", Fort = "{fort}", TerrainLabel = "{lbl}" }}'
+        )
+
+    snapshots = {}
+    syncs = []
+    errors = []
+    try:
+        patched_cfg = patch_config_low_res(orig_cfg)
+        if patched_cfg is not None:
+            CONFIG_PATH.write_bytes(patched_cfg)
+        print(f"--- Blind82 Ghost Snapshot batch (save='{save_stem}', {len(items)} slices) ---", flush=True)
+        sn, sy, er = _run_chunk(", ".join(items), save_stem)
+        snapshots.update(sn)
+        syncs.extend(sy)
+        errors.extend(er)
+    finally:
+        kill_game()
+        TMP_ZIP.unlink(missing_ok=True)
+        restore_bytes(LOG_PATH, old_log)
+        restore_bytes(CONFIG_PATH, orig_cfg)
+        if orig_msu is not None:
+            restore_bytes(msu_path, orig_msu)
+        if orig_msu_upd is not None:
+            restore_bytes(msu_upd_path, orig_msu_upd)
+        save_hashes_after = hash_saves()
+        assert save_hashes_before == save_hashes_after, "FATAL: Savegame hash changed during Blind82 Ghost export!"
+
+    shared_tmpl = None
+    for snap in snapshots.values():
+        if snap.get("templates"):
+            shared_tmpl = snap["templates"]
+            break
+    if shared_tmpl:
+        for snap in snapshots.values():
+            if not snap.get("templates"):
+                snap["templates"] = shared_tmpl
+
+    prior_md5s = set()
+    prior_files = 0
+    for pf in sorted(OUT_DIR.glob("snapshots_*.json")):
+        if pf.resolve() == out_file.resolve():
+            continue
+        d_p = json.loads(pf.read_text("utf-8"))
+        prior_md5s |= {_map_geometry_md5(s) for s in d_p.get("snapshots", {}).values()}
+        prior_files += 1
+    new_md5s = {_map_geometry_md5(s) for s in snapshots.values()}
+    ov = new_md5s & prior_md5s
+    assert len(ov) == 0, f"FATAL: Blind82 Ghost map MD5 overlap with prior datasets: {ov}"
+    assert len(snapshots) == 6, f"Expected 6 Blind82 Ghost slices, got {len(snapshots)}"
+
+    payload = {
+        "version": "2.4_blind_gen82_ghost",
+        "sealed_blind": True,
+        "player_save": save_stem,
+        "seeds": [s1, s2],
+        "count": len(snapshots),
+        "checked_prior_files": prior_files,
+        "unique_map_md5_count": len(new_md5s),
+        "prior_overlap_md5_count": len(ov),
+        "sync_audits": syncs,
+        "snapshots": snapshots,
+    }
+    out_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    print(
+        f"Exported {len(snapshots)} SEALED BLIND82 GHOST slices to {out_file} "
+        f"(checked_prior_files={prior_files}, unique_maps={len(new_md5s)}, prior_overlap={len(ov)}, errors={len(errors)})",
+        flush=True,
+    )
+    assert len(errors) == 0, f"Script errors during Blind82 Ghost export: {errors[:3]}"
+    return out_file, errors
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--blind-gen65", action="store_true", help="Export zero-overlap sealed Gen 65 blind snapshot set")
@@ -2650,6 +2823,8 @@ def main():
     ap.add_argument("--blind-gen79", action="store_true", help="Export zero-overlap sealed Gen 79 blind snapshot set (upgraded 8 camps, seed_base=16101)")
     ap.add_argument("--blind-gen80", action="store_true", help="Export zero-overlap sealed Gen 80 blind snapshot set (upgraded 8 camps, seed_base=17101)")
     ap.add_argument("--blind-gen81", action="store_true", help="Export zero-overlap sealed Gen 81 blind snapshot set (upgraded 8 camps, seed_base=18101)")
+    ap.add_argument("--blind-gen82", action="store_true", help="Export zero-overlap sealed Gen 82 blind snapshot set (upgraded 8 camps, seed_base=19101)")
+    ap.add_argument("--blind-gen82-ghost", action="store_true", help="Export 6 sealed Ghost + 6 upgraded-branch slices from read-only V180_Ghost_Test.sav")
     ap.add_argument("--player-save", default="", help="Export read-only snapshots for a single external player save stem")
     ap.add_argument("--player-kind", default="player1", help="Snapshot kind tag for --player-save")
     ap.add_argument("--night-seeds", default="", help="Optional comma-separated night special seeds for --player-save")
@@ -2733,6 +2908,12 @@ def main():
         return
     if args.blind_gen81:
         export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=81, seed_base=18101)
+        return
+    if args.blind_gen82:
+        export_blind_gen67(champ_save=args.champ_save, scourge_save=args.scourge_save, out_file=out_f, gen_num=82, seed_base=19101)
+        return
+    if args.blind_gen82_ghost:
+        export_blind_gen82_ghost(save_stem="V180_Ghost_Test", out_file=out_f, seed_base=19101)
         return
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
     camps = [x.strip() for x in args.camps.split(",") if x.strip()]
