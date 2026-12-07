@@ -1216,31 +1216,49 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."));
 
     println!("=================================================================");
-    println!(" Battle Brothers Gen 82 Plan B AI Coprocessor (Standalone Rust)");
+    println!(" Battle Brothers Gen 83 Plan B AI Coprocessor (Standalone Rust)");
     println!("=================================================================");
 
-    let (model_path, head_path, is_g82_9m) = if model_arg.is_some() || head_arg.is_some() {
-        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx")
+    let force_g82 = std::env::var("BB_FORCE_GEN82").map(|s| s.trim() == "1").unwrap_or(false);
+    let (model_path, head_path, gen_tag) = if model_arg.is_some() || head_arg.is_some() {
+        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen83_afterstate_9m.onnx")
+            .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx"));
-        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen82_afterstate_head.bin")
+        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen83_afterstate_head.bin")
+            .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen82_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen81_afterstate_head.bin"));
-        let g82 = mp.as_ref().map(|p| p.to_string_lossy().contains("gen82")).unwrap_or(false);
-        (mp, hp, g82)
+        let gt = mp
+            .as_ref()
+            .map(|p| {
+                let s = p.to_string_lossy();
+                if s.contains("gen83") { "gen83" } else if s.contains("gen82") { "gen82" } else { "gen81" }
+            })
+            .unwrap_or("gen81");
+        (mp, hp, gt)
+    } else if !force_g82
+        && find_model_file(None, &exe_dir, "gen83_afterstate_9m.onnx").is_some()
+        && find_model_file(None, &exe_dir, "gen83_afterstate_head.bin").is_some()
+    {
+        (
+            find_model_file(None, &exe_dir, "gen83_afterstate_9m.onnx"),
+            find_model_file(None, &exe_dir, "gen83_afterstate_head.bin"),
+            "gen83",
+        )
     } else if let (Some(mp), Some(hp)) = (
         find_model_file(None, &exe_dir, "gen82_afterstate_9m.onnx"),
         find_model_file(None, &exe_dir, "gen82_afterstate_head.bin"),
     ) {
-        (Some(mp), Some(hp), true)
+        (Some(mp), Some(hp), "gen82")
     } else if let (Some(mp), Some(hp)) = (
         find_model_file(None, &exe_dir, "gen82_ei1_9m.onnx"),
         find_model_file(None, &exe_dir, "gen82_ei1_head.bin"),
     ) {
-        (Some(mp), Some(hp), true)
+        (Some(mp), Some(hp), "gen82")
     } else {
         (
             find_model_file(None, &exe_dir, "gen81_afterstate_4m.onnx"),
             find_model_file(None, &exe_dir, "gen81_afterstate_head.bin"),
-            false,
+            "gen81",
         )
     };
     let dll_path = discover_best_ort_dll(dll_arg.as_deref(), force_cpu, &exe_dir);
@@ -1273,10 +1291,10 @@ fn main() {
                     Ok(hmsg) => {
                         println!("[AI] Head loaded: {hmsg}");
                         ranker_ready = true;
-                        engine_tag = if is_g82_9m {
-                            "gen82_rust_4090_afterstate_9m".to_string()
-                        } else {
-                            "gen81_rust_4090_afterstate_4m".to_string()
+                        engine_tag = match gen_tag {
+                            "gen83" => "gen83_rust_4090_afterstate_9m".to_string(),
+                            "gen82" => "gen82_rust_4090_afterstate_9m".to_string(),
+                            _ => "gen81_rust_4090_afterstate_4m".to_string(),
                         };
                     }
                     Err(e) => {

@@ -51,6 +51,8 @@ except Exception:
     _Gen79AfterstateInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN83_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen83_afterstate_9m.onnx"
+GEN83_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen83_afterstate_head.bin"
 GEN82_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen82_afterstate_9m.onnx"
 GEN82_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen82_afterstate_head.bin"
 GEN82_EI1_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen82_ei1_9m.onnx"
@@ -108,8 +110,18 @@ def get_ranker_inference() -> Any:
         force_g79 = os.environ.get("BB_FORCE_GEN79", "0") == "1"
         force_g80 = os.environ.get("BB_FORCE_GEN80", "0") == "1"
         force_g81 = os.environ.get("BB_FORCE_GEN81", "0") == "1"
+        force_g82 = os.environ.get("BB_FORCE_GEN82", "0") == "1"
         if (not force_g79) and (not force_g80) and (not force_g81) and _Gen79AfterstateInference is not None:
-            for ox_p, hd_p in ((GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD), (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD)):
+            cand_pairs = (
+                ((GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD), (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD))
+                if force_g82
+                else (
+                    (GEN83_AFTERSTATE_ONNX, GEN83_AFTERSTATE_HEAD),
+                    (GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD),
+                    (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD),
+                )
+            )
+            for ox_p, hd_p in cand_pairs:
                 if ox_p.exists() and hd_p.exists():
                     try:
                         _RANKER_SINGLETON = _Gen79AfterstateInference(
@@ -560,18 +572,22 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     onnx_s = str(getattr(ranker, "onnx_path", "")) if ranker is not None else ""
     is_as_v4 = ranker is not None and getattr(ranker, "supports_afterstate_v4", False)
     engine_tag = (
-        "gen82_rust_4090_afterstate_9m"
-        if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
+        "gen83_rust_4090_afterstate_9m"
+        if (is_as_v4 and "gen83_afterstate" in onnx_s)
         else (
-            "gen81_rust_4090_afterstate_4m"
-            if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
+            "gen82_rust_4090_afterstate_9m"
+            if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
             else (
-                "gen80_rust_4090_afterstate_4m"
-                if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                "gen81_rust_4090_afterstate_4m"
+                if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
                 else (
-                    "gen79_rust_4090_afterstate_8m"
-                    if is_as_v4
-                    else "gen79_rust_4090_puct_k12"
+                    "gen80_rust_4090_afterstate_4m"
+                    if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                    else (
+                        "gen79_rust_4090_afterstate_8m"
+                        if is_as_v4
+                        else "gen79_rust_4090_puct_k12"
+                    )
                 )
             )
         )
