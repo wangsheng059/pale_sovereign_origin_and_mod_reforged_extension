@@ -3,7 +3,7 @@ local S = ::PaleSovereign;
 // 1.7.0 防腐尸骸的通用用途：耗骸续召、急救骨髓膏、战地急修、拆解重组、拆骨充备、加固尸车
 
 // ---------------- 耗骸续召（战斗中） ----------------
-S.ExtraSummonCost <- 3;
+S.ExtraSummonCost <- 2;
 S.extraSummonCap <- @() this.isAscended() ? 2 : 1;
 
 S.canExtraSummon <- function( _actor )
