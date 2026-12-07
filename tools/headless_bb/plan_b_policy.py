@@ -626,12 +626,107 @@ def is_pale_company(b: HeadlessBattle, side: int) -> bool:
     return any(a.alive and a.side == side and is_pale_mentor_actor(a) for a in b.actors)
 
 
-DEFAULT_ATOMIC_ACCEPT_MARGIN = 8.5
-DEFAULT_PALE_ACCEPT_MARGIN = 7.5
-DEFAULT_MENTOR_K_MULT = 1.5
-DEFAULT_LEAF_MODE = 5
-DEFAULT_LEAF_BLEND_W = 0.0
-DEFAULT_LEAF_HORIZON = 8
+DEFAULT_ATOMIC_ACCEPT_MARGIN = 7.6
+DEFAULT_PALE_ACCEPT_MARGIN = 7.2
+DEFAULT_MENTOR_K_MULT = 1.65
+DEFAULT_LEAF_MODE = 4
+DEFAULT_LEAF_BLEND_W = 0.25
+DEFAULT_LEAF_HORIZON = 5
+
+
+def compute_adaptive_margin_decision(
+    cand_diff: List[float],
+    cand_se: List[float],
+    cand_visits: List[int],
+    cand_kinds: List[int],
+    nn_probs: Optional[List[float]],
+    *,
+    base_m: float,
+    leaf_mode: int,
+    rem_budget_ms: int,
+    n_public_actors: int,
+    is_root_chief: bool = False,
+    mentor_k_mult: float = DEFAULT_MENTOR_K_MULT,
+    adj_unhold: bool = False,
+    healthy_solo_sw: bool = False,
+) -> Tuple[int, float]:
+    """Gen 82 Universal Adaptive Margin (shared across ALL ecosystems, zero 2.5x/2.75x move/wait multipliers):
+      - Requires `cand_visits[i] >= 8` and Paired-CRN `LCB_i > 0.0`.
+      - Narrows margin under 9M NN Prior Top-2 consensus for resolved combat/spell/stance afterstates;
+        incomplete-turn actions (`wait/move/0-AP swap`) keep neutral `prior_mult >= 1.0`.
+    Returns `(chosen_idx, telemetry_gap)` where `chosen_idx == 0` keeps baseline Plan A.
+    """
+    k = len(cand_diff)
+    if k < 2:
+        return 0, 0.0
+    m_tested = max(1, sum(1 for j in range(1, min(k, len(cand_visits))) if int(cand_visits[j]) >= 8))
+    z_base = 1.35 if leaf_mode == 1 else (1.18 if leaf_mode in (3, 5) else 1.06)
+    # Family-wise multiple-comparison correction across `m_tested` contenders (`cand_visits >= 8`)
+    z_conf = z_base + 0.09 * math.log(float(m_tested))
+    se_floor = 1.60 if rem_budget_ms >= 250 else (1.35 if rem_budget_ms >= 155 else 1.00)
+    tot_alt_vis = max(1, sum(int(cand_visits[j]) for j in range(1, min(k, len(cand_visits)))))
+    board_mult = max(0.88, min(1.15, 0.88 + 0.009 * max(0.0, float(n_public_actors - 14))))
+    has_nn = nn_probs is not None and len(nn_probs) >= k
+    p0 = max(1e-4, float(nn_probs[0])) if has_nn else 0.25
+
+    best_pass_idx = 0
+    best_pass_lcb = -1e9
+    best_pass_req = 1e9
+    max_any_lcb = -1e9
+
+    for i in range(1, k):
+        vis_i = int(cand_visits[i]) if i < len(cand_visits) else 0
+        if vis_i < 8:
+            continue
+        se_i = float(cand_se[i]) if i < len(cand_se) else 99.0
+        lcb_i = float(cand_diff[i]) - z_conf * math.hypot(se_i, se_floor)
+        if lcb_i > max_any_lcb:
+            max_any_lcb = lcb_i
+        if lcb_i <= 0.0:
+            continue
+
+        cand_k = int(cand_kinds[i]) if i < len(cand_kinds) else 0
+        if has_nn:
+            pi = float(nn_probs[i])
+            nn_rank = sum(1 for j in range(k) if float(nn_probs[j]) > pi + 1e-7)
+            if nn_rank <= 1 or pi >= p0:
+                prior_mult = 0.55
+            elif nn_rank <= 3 or pi >= 0.55 * p0:
+                prior_mult = 0.85
+            else:
+                prior_mult = 1.35
+            # Incomplete-turn actions (`wait=1`, `moves=15,16,46,47,48`, `0-AP swap=45`) do not resolve combat
+            # in the 1-step afterstate, so disable `<1.0` prior shortcut (zero hardcoded 2.5x/2.75x penalty!)
+            if cand_k in (1, 15, 16, 45, 46, 47, 48):
+                prior_mult = max(1.0 if nn_rank == 0 else 1.18, prior_mult)
+        else:
+            prior_mult = 1.0
+
+        vis_share = float(vis_i) / float(tot_alt_vis)
+        if vis_i >= 16 and vis_share >= 0.32:
+            vis_mult = 0.82
+        elif vis_i < 10:
+            vis_mult = 1.12
+        else:
+            vis_mult = 1.00
+
+        if is_root_chief:
+            unit_mult = mentor_k_mult
+        elif cand_k == 5:
+            unit_mult = 3.5 if adj_unhold else (1.65 if healthy_solo_sw else 1.0)
+        else:
+            unit_mult = 1.0
+
+        req_i = max(0.10, base_m * board_mult * vis_mult * prior_mult * unit_mult)
+        if lcb_i >= req_i:
+            if lcb_i > best_pass_lcb + 1e-9 or (abs(lcb_i - best_pass_lcb) <= 1e-9 and req_i < best_pass_req):
+                best_pass_idx = i
+                best_pass_lcb = lcb_i
+                best_pass_req = req_i
+
+    if best_pass_idx > 0:
+        return best_pass_idx, best_pass_lcb
+    return 0, (0.0 if max_any_lcb < -1e8 else max_any_lcb)
 
 
 class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
@@ -692,8 +787,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             enable_micro_search=enable_micro_search,
             policy_version=policy_version,
         )
-        self.budget_ms = max(40, min(400, int(budget_ms)))
-        self.rust_budget_ms = max(25, min(385, int(rust_budget_ms)))
+        self.budget_ms = max(40, min(500, int(budget_ms)))
+        self.rust_budget_ms = max(25, min(475, int(rust_budget_ms)))
         self.n_beliefs = max(2, min(16, int(n_beliefs)))
         self.atomic_accept_margin = float(atomic_accept_margin)
         self.pale_accept_margin = float(pale_accept_margin)
@@ -727,20 +822,18 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.second_action_searches: int = 0
 
     def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
-        """Dynamically scale thinking time by active tactical density; guarantees worst-case <= 400ms hard cap!"""
-        base_b = min(385, self.budget_ms)
-        if base_b <= 175:
-            if n_vis_enemies >= 12:
-                return min(155, base_b)
+        """Dynamically scale thinking time by active tactical density; guarantees worst-case <= 500ms hard cap!"""
+        base_b = min(485, self.budget_ms)
+        if base_b <= 230:
             if n_vis_enemies <= 4 and not is_crisis:
-                return max(75, min(base_b, 115))
+                return max(85, min(base_b, int(base_b * 0.72)))
             return base_b
-        # High-budget (200..385ms) mode: scale down simple small-clash turns; full 350-385ms on big/crisis turns
+        # High-budget live (240..485ms) mode: early-scale simple small-clash turns; full budget on big/crisis turns
         if is_crisis or n_vis_enemies >= 8:
             return base_b
         if n_vis_enemies <= 4:
-            return min(base_b, 180)
-        return min(base_b, 280)
+            return min(base_b, 210 if base_b >= 420 else 180)
+        return min(base_b, 350 if base_b >= 420 else 280)
 
     def _run_macro_regime_search(self, b: HeadlessBattle, actor: ActorState):
         """Gen 79 Phase 1: Pure Paired-CRN LCB Macro gating (strictly classifies Pale via oath/necro skills; eliminates brittle Non-Pale 20.0*dl_rel!)."""
@@ -876,18 +969,16 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             # Never override Pale Mentor's post-cast defensive kite on 2nd action (`Mentor death = instant defeat`)!
             if is_pale_mentor_actor(actor) or cnt >= 2 or int(actor.ap) < 4 or not (0 <= ap_spent <= 4) or not progressed:
                 return False, False
-            # Offline 100/160ms mode (`Gen 82方案.md` line 86): trigger 2nd-action re-search on key tactical transitions
-            # (reposition/step, Quick Hands swap, multi-enemy ZoC, or low-HP crisis);
-            # Live 350-400ms mode (`budget_ms >= 220`): full 2nd-action re-search on all progressed segments!
-            if self.budget_ms < 220:
-                key_2nd = (
-                    int(actor.tile) != prev_tile
-                    or int(actor.quick_hands_spent) > prev_qhs
-                    or actor.hp_pct < 0.58
-                    or b.zoc_count_at(actor.tile, actor.side) >= 2
-                )
-                if not key_2nd:
-                    return False, False
+            # Trigger 2nd-action re-search strictly on key tactical transitions across all budgets
+            # (reposition/step, Quick Hands swap, multi-enemy ZoC, or low-HP crisis) so routine 2nd swings stay unsplit!
+            key_2nd = (
+                int(actor.tile) != prev_tile
+                or int(actor.quick_hands_spent) > prev_qhs
+                or actor.hp_pct < 0.58
+                or b.zoc_count_at(actor.tile, actor.side) >= 2
+            )
+            if not key_2nd:
+                return False, False
         vis_enemies = [
             e for e in b.actors
             if e.alive and not e.is_non_combatant and e.side != actor.side and e.morale != MORALE_FLEEING
@@ -896,6 +987,13 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             return False, False
         # Pale Mentor spell forks (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon vs Kite)
         if is_pale_mentor_actor(actor):
+            my_zoc_m = b.zoc_count_at(actor.tile, actor.side)
+            if b.round <= 2 and my_zoc_m == 0 and (
+                "actives.unleash_companion" in actor.skills
+                or int(getattr(b, "zombie_free_left", 0)) > 0
+                or int(getattr(b, "skel_free_left", 0)) > 0
+            ):
+                return False, False
             return (actor.ap >= 4), True
         # Pale Ghost active skill forks (Nether Step / Banshee Wail / Horrific Wail / Ghost Touch)
         if actor.pale.ghost and actor.ap >= 4:
@@ -925,11 +1023,15 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                         return True, True
         if "actives.rf_arrow_to_the_knee" in sk and my_zoc == 0 and actor.ap >= 4:
             return True, False
-        if any(k in sk for k in ("actives.throw_net", "actives.strike_down", "actives.knock_out", "actives.disarm", "actives.knock_back")) or any(
-            ("throwing_net" in bi.id or "whip" in bi.id) for bi in actor.bag
-        ):
+        has_melee_cc = any(k in sk for k in ("actives.strike_down", "actives.knock_out", "actives.knock_back"))
+        has_net_cc = ("actives.throw_net" in sk) or any("throwing_net" in bi.id for bi in actor.bag)
+        has_whip_cc = ("actives.disarm" in sk) or ("actives.hook" in sk) or any("whip" in bi.id for bi in actor.bag)
+        if has_melee_cc and my_zoc >= 1 and actor.ap >= 4:
+            return True, False
+        if (has_net_cc or has_whip_cc) and (my_zoc >= 1 or b.round >= 2):
+            max_cc_d = 3 if has_whip_cc else 2
             for e in vis_enemies:
-                if b.tile_dist(actor.tile, e.tile) <= 3:
+                if b.tile_dist(actor.tile, e.tile) <= max_cc_d:
                     return True, False
         if "actives.rf_pocket_sand_skill" in sk and my_zoc >= 1 and actor.ap >= 3:
             return True, True
@@ -975,24 +1077,34 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                     return True, False
                 if "actives.rf_take_aim" in sk and "effects.rf_take_aim" not in actor.effects and actor.ap >= 5:
                     return True, False
-            # 4. Gen 82 Expanded Tactical Forks (AoEs, Handgonne Cone, Puncture, Riposte, Juggernaut Charge, 0-AP Quick Hands)
+            # 4. Gen 82 Expanded Tactical Forks (strictly gated by each skill's authentic physical engagement range!)
             min_ed = min(b.tile_dist(actor.tile, e.tile) for e in vis_enemies)
             if actor.ap >= 3 and min_ed <= 4:
-                if any(
+                if my_zoc >= 1 and any(
                     k in sk
                     for k in (
                         "actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep",
                         "actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.thresh",
-                        "actives.round_swing", "actives.reap", "actives.fire_handgonne", "actives.puncture",
-                        "actives.riposte", "actives.rf_swordmaster_charge",
+                        "actives.round_swing", "actives.puncture", "actives.riposte",
                     )
                 ):
                     return True, False
-                if ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks) and not actor.quick_hands_spent and (actor.bag or actor.off is not None):
+                if min_ed <= 2 and ("actives.reap" in sk or "actives.riposte" in sk):
                     return True, False
-            # 5. Full-round Clash-Zone / Mid-Endgame Positioning, Low-HP Kiting & Focus-Fire Cleanup forks (R1..R34!)
+                if min_ed <= 3 and "actives.rf_swordmaster_charge" in sk and actor.ap >= 5:
+                    return True, False
+                if my_zoc == 0 and "actives.fire_handgonne" in sk:
+                    return True, False
+                if (my_zoc >= 1 or (b.round >= 3 and min_ed <= 3)) and ("perk.quick_hands" in actor.perks or "perk.rf_hybridization" in actor.perks) and not actor.quick_hands_spent and (actor.bag or actor.off is not None):
+                    return True, False
+            # 5. Opening / Clash-Zone positioning & counter-charge Wait fork (R1-R4, near contact 2..6 tiles)
+            #    + Round >=5 mid/endgame low-HP kiting & cleanup (strictly Non-Pale!)
             if my_zoc == 0 and actor.ap >= 4 and (not is_pale_company(b, actor.side)):
-                if 2 <= min_ed <= 6 and (actor.ap >= 6 or b.round >= 5 or actor.hp_pct < 0.65 or any(e.hp_pct <= 0.60 for e in vis_enemies)):
+                if (b.round <= 4 and actor.ap >= 6 and 2 <= min_ed <= 6) or (
+                    b.round >= 5
+                    and 2 <= min_ed <= 5
+                    and (actor.ap >= 6 or actor.hp_pct < 0.62 or any(e.hp_pct <= 0.55 for e in vis_enemies))
+                ):
                     return True, False
         return False, False
 
@@ -1386,59 +1498,39 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         chosen_dy = -1
 
         if len(cand_diff) >= 2:
-            # Strict Paired-CRN LCB gating: Pale uses 90% LCB (`z=1.28, base=8.2`) to protect finely tuned
-            # Gen 75 undead synergy; Non-Pale Pure-Living uses 85% LCB (`z=1.05, base=9.0`) + passive move/Wait guard.
-            is_pale_co = is_pale_company(b, actor.side)
-            if self.leaf_mode == 1:
-                z_atom = 1.50 if is_pale_co else 1.35
-            elif self.leaf_mode == 2 and self.leaf_blend_w > 0.0:
-                z_atom = 1.35 if is_pale_co else 1.25
-            else:
-                z_atom = 1.28 if is_pale_co else 1.25
-            # Scale mild model-bias SE floor only at high-budget deep trees (>=200ms / 1000+ sims) so shrinking SE never floods overrides
-            se_floor = (2.5 if is_pale_co else 1.5) if rem_rs >= 200 else 0.0
-            cand_lcb = []
-            for i in range(len(cand_diff)):
-                if i > 0 and cand_visits[i] < 6:
-                    cand_lcb.append(-1e9)
-                    continue
-                v_lcb = cand_diff[i] - z_atom * math.hypot(cand_se[i], se_floor)
-                # Optional 8.87M True Afterstate agreement + next-round casualty risk synergy (STRICTLY gated by cand_diff > 0!)
-                if i > 0 and self.nn_blend_weight > 0.0 and cand_diff[i] > 0.0:
-                    if nn_logits is not None and i < len(nn_logits):
-                        dl = 2.0 * math.tanh((float(nn_logits[i]) - float(nn_logits[0])) / 2.0)
-                        v_lcb += self.nn_blend_weight * dl
-                    if nn_aux is not None and (2 * i + 1) < len(nn_aux):
-                        d_risk = (float(nn_aux[2 * i]) - float(nn_aux[0])) + 0.5 * (float(nn_aux[2 * i + 1]) - float(nn_aux[1]))
-                        v_lcb -= 18.0 * d_risk
-                cand_lcb.append(v_lcb)
-            best_idx = max(range(1, len(cand_lcb)), key=lambda i: cand_lcb[i])
-            if best_idx < len(cand_se) and cand_visits[best_idx] >= 6:
-                self.pair_ses.append(float(cand_se[best_idx]))
-            cand_k = int(cand_meta[best_idx][0]) if best_idx < len(cand_meta) else 0
-            base_m = self.pale_accept_margin if is_pale_co else self.atomic_accept_margin
-            if is_pale_mentor_actor(actor):
-                k_mult = self.mentor_k_mult
-            elif cand_k in (15, 16, 46, 47, 48):
-                k_mult = 2.5
-            elif (not is_pale_co) and cand_k == 1:
-                k_mult = 1.5 if b.round <= 2 else 2.75
-            elif (not is_pale_co) and cand_k == 5:
-                adj_unhold = any(
-                    e.alive and e.side != actor.side and b.tile_dist(actor.tile, e.tile) == 1
-                    and ("racial.unhold" in e.effects or "actives.fling_back" in e.skills or "unhold" in e.cls)
-                    for e in b.actors
-                )
-                if adj_unhold:
-                    k_mult = 4.0  # Unhold fling_back bypasses Shieldwall and flings tank behind the line!
-                elif b.zoc_count_at(actor.tile, actor.side) <= 1 and actor.hp_pct >= 0.65:
-                    k_mult = 1.75
-                else:
-                    k_mult = 1.0
-            else:
-                k_mult = 1.0
-            req_lcb = base_m * k_mult
-            if cand_lcb[best_idx] >= req_lcb and best_idx < len(cand_meta):
+            for i in range(1, min(len(cand_se), len(cand_visits))):
+                if cand_visits[i] >= 8:
+                    self.pair_ses.append(float(cand_se[i]))
+                    break
+            cand_kinds = [int(cand_meta[i][0]) if i < len(cand_meta) else 0 for i in range(len(cand_diff))]
+            n_pub_actors = sum(
+                1 for a in b.actors
+                if a.alive and not a.is_non_combatant and (a.side == actor.side or a.morale != MORALE_FLEEING)
+            )
+            adj_unhold = any(
+                e.alive and e.side != actor.side and b.tile_dist(actor.tile, e.tile) == 1
+                and ("racial.unhold" in e.effects or "actives.fling_back" in e.skills or "unhold" in e.cls)
+                for e in b.actors
+            )
+            healthy_solo_sw = (b.zoc_count_at(actor.tile, actor.side) <= 1 and actor.hp_pct >= 0.65)
+            # Universal Adaptive Margin across ALL ecosystems (honors explicit pale_accept_margin only if caller set it differently)
+            eff_base_m = self.pale_accept_margin if (is_pale_co and abs(self.pale_accept_margin - self.atomic_accept_margin) > 1e-6) else self.atomic_accept_margin
+            best_idx, _ = compute_adaptive_margin_decision(
+                cand_diff,
+                cand_se,
+                cand_visits,
+                cand_kinds,
+                nn_probs,
+                base_m=eff_base_m,
+                leaf_mode=self.leaf_mode,
+                rem_budget_ms=rem_rs,
+                n_public_actors=n_pub_actors,
+                is_root_chief=is_pale_mentor_actor(actor),
+                mentor_k_mult=self.mentor_k_mult,
+                adj_unhold=adj_unhold,
+                healthy_solo_sw=healthy_solo_sw,
+            )
+            if best_idx > 0 and best_idx < len(cand_meta):
                 chosen_kind = int(cand_meta[best_idx][0])
                 t_local = int(cand_meta[best_idx][1])
                 d_tile = int(cand_meta[best_idx][2])

@@ -48,16 +48,16 @@ const PALE_JSON_KEYS: [&str; 14] = [
     "canSStrike",
 ];
 
-const DEFAULT_LEAF_MODE: u8 = 5;
-const DEFAULT_LEAF_BLEND_W: f32 = 0.0;
-const DEFAULT_LEAF_HORIZON: u16 = 8;
+const DEFAULT_LEAF_MODE: u8 = 4;
+const DEFAULT_LEAF_BLEND_W: f32 = 0.25;
+const DEFAULT_LEAF_HORIZON: u16 = 5;
 const DEFAULT_PUCT_MAX_DEPTH: u8 = 6;
+const DEFAULT_LIVE_PUCT_MAX_DEPTH: u8 = 8;
 const DEFAULT_ENABLE_ENEMY_MIN_NODES: bool = true;
 const DEFAULT_USE_INTERNAL_NN_PRIORS: bool = true;
 const DEFAULT_NON_PALE_MACRO_MODE: &str = "off";
-const DEFAULT_ATOMIC_ACCEPT_MARGIN: f64 = 8.5;
-const DEFAULT_PALE_ACCEPT_MARGIN: f64 = 7.5;
-const DEFAULT_MENTOR_K_MULT: f64 = 1.5;
+const DEFAULT_ATOMIC_ACCEPT_MARGIN: f64 = 7.6;
+const DEFAULT_MENTOR_K_MULT: f64 = 1.65;
 const DEFAULT_ENEMY_AGGRO_MODE: u8 = 0;
 
 struct ServerState {
@@ -297,7 +297,7 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
 fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerState) -> Value {
     let t0 = Instant::now();
-    let mut budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 390);
+    let mut budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 490);
     let n_beliefs = val_i64(payload, "n_beliefs", 16).clamp(2, 16) as usize;
     let mode_macro = val_bool(payload, "mode_macro", false);
     let fallback_regime = val_i64(payload, "fallback_regime", 0).clamp(0, 3) as usize;
@@ -308,7 +308,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         "accept_margin",
         if mode_macro { 8.0 } else { DEFAULT_ATOMIC_ACCEPT_MARGIN },
     );
-    let accept_margin = if !mode_macro && (raw_margin - 14.0).abs() < 1e-3 {
+    let accept_margin = if !mode_macro && ((raw_margin - 14.0).abs() < 1e-3 || (raw_margin - 9.0).abs() < 1e-3) {
         raw_margin.min(DEFAULT_ATOMIC_ACCEPT_MARGIN)
     } else {
         raw_margin
@@ -437,11 +437,12 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         }
     }
 
-    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 325) as u64;
+    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 450) as u64;
     let leaf_m = val_i64(payload, "leaf_mode", DEFAULT_LEAF_MODE as i64) as u8;
     let leaf_w = val_f64(payload, "leaf_blend_w", DEFAULT_LEAF_BLEND_W as f64) as f32;
     let leaf_h = val_i64(payload, "leaf_horizon", DEFAULT_LEAF_HORIZON as i64) as u16;
-    let puct_d = val_i64(payload, "puct_max_depth", DEFAULT_PUCT_MAX_DEPTH as i64) as u8;
+    let default_d = if budget_ms >= 220 { DEFAULT_LIVE_PUCT_MAX_DEPTH } else { DEFAULT_PUCT_MAX_DEPTH };
+    let puct_d = val_i64(payload, "puct_max_depth", default_d as i64) as u8;
     let use_int_nn = val_bool(payload, "use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS);
     let en_min = val_bool(payload, "enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES);
     let en_aggro = val_i64(payload, "enemy_aggro_mode", DEFAULT_ENEMY_AGGRO_MODE as i64) as u8;
@@ -563,86 +564,129 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             switched = true;
         }
     } else if !mode_macro && cand_diff.len() >= 2 {
-        let z_atom = if leaf_m == 1 {
-            if is_pale_co { 1.50 } else { 1.35 }
-        } else if leaf_m == 2 && leaf_w > 0.0 {
-            if is_pale_co { 1.35 } else { 1.25 }
-        } else if is_pale_co {
-            1.28
+        // Gen 82 Universal Adaptive Margin (1:1 parity with plan_b_policy.py & rollout_server.py; zero 2.5x/2.75x move/wait multipliers!)
+        let k = cand_diff.len();
+        let m_tested = (1..k.min(cand_visits.len()))
+            .filter(|&j| cand_visits[j] >= 8)
+            .count()
+            .max(1);
+        let z_base = if leaf_m == 1 {
+            1.35
+        } else if leaf_m == 3 || leaf_m == 5 {
+            1.18
         } else {
-            1.25
+            1.06
         };
-        let se_floor = if rem_budget >= 200 {
-            if is_pale_co { 2.5 } else { 1.5 }
+        let z_conf = z_base + 0.09 * (m_tested as f64).ln();
+        let se_floor = if rem_budget >= 250 {
+            1.60
+        } else if rem_budget >= 155 {
+            1.35
         } else {
-            0.0
+            1.00
         };
-        let mut best_alt = 1usize;
-        let mut best_alt_lcb = -1e9f64;
-        for i in 1..cand_diff.len() {
-            let v_cnt = cand_visits.get(i).copied().unwrap_or(0);
-            let lcb = if v_cnt >= 6 {
-                cand_diff[i] - z_atom * cand_se[i].hypot(se_floor)
-            } else {
-                -1e9
-            };
-            if i == 1 || lcb > best_alt_lcb {
-                best_alt_lcb = lcb;
-                best_alt = i;
+        let tot_alt_vis: u32 = (1..k.min(cand_visits.len())).map(|j| cand_visits[j]).sum::<u32>().max(1);
+        let board_mult = (0.88 + 0.009 * ((actors_list.len() as f64 - 14.0).max(0.0))).clamp(0.88, 1.15);
+        let nn_slice = nn_probs.as_deref();
+        let has_nn = nn_slice.map(|s| s.len() >= k).unwrap_or(false);
+        let p0 = if has_nn { (nn_slice.unwrap()[0] as f64).max(1e-4) } else { 0.25 };
+
+        let is_root_chief = actors_list.get(root_uid).map(is_pale_actor_json).unwrap_or(false);
+        let ra = actors_list.get(root_uid);
+        let rx = ra.map(|a| val_i64(a, "x", 0)).unwrap_or(0);
+        let ry = ra.map(|a| val_i64(a, "y", 0)).unwrap_or(0);
+        let rq = rx;
+        let rr = ry - (rx >> 1);
+        let mut adj_foes = 0usize;
+        let mut adj_unhold = false;
+        for a_e in &actors_list {
+            if val_i64(a_e, "side", 0) != 1 {
+                continue;
+            }
+            let ex = val_i64(a_e, "x", -99);
+            let ey = val_i64(a_e, "y", -99);
+            let eq = ex;
+            let er = ey - (ex >> 1);
+            let dist = ((rq - eq).abs() + (rr - er).abs() + ((rq + rr) - (eq + er)).abs()) >> 1;
+            if dist == 1 {
+                adj_foes += 1;
+                if val_bool(a_e, "isUnhold", false)
+                    || (val_bool(a_e, "isBeast", false) && val_i64(a_e, "hpMax", 0) >= 350)
+                {
+                    adj_unhold = true;
+                }
             }
         }
-        gap = best_alt_lcb;
-        let is_root_chief = actors_list.get(root_uid).map(is_pale_actor_json).unwrap_or(false);
-        let cand_k = res.cands.get(best_alt).map(|c| c.kind).unwrap_or(0);
-        let base_m = if is_pale_co { DEFAULT_PALE_ACCEPT_MARGIN } else { accept_margin };
-        let k_mult = if is_root_chief {
-            DEFAULT_MENTOR_K_MULT
-        } else if matches!(cand_k, 15 | 16 | 46 | 47 | 48) {
-            2.5
-        } else if !is_pale_co && cand_k == 1 {
-            if cur_round <= 2 { 1.5 } else { 2.75 }
-        } else if cand_k == 5 {
-            let ra = actors_list.get(root_uid);
-            let rx = ra.map(|a| val_i64(a, "x", 0)).unwrap_or(0);
-            let ry = ra.map(|a| val_i64(a, "y", 0)).unwrap_or(0);
-            let rq = rx;
-            let rr = ry - (rx >> 1);
-            let mut adj_foes = 0usize;
-            let mut adj_unhold = false;
-            for a_e in &actors_list {
-                if val_i64(a_e, "side", 0) != 1 {
-                    continue;
-                }
-                let ex = val_i64(a_e, "x", -99);
-                let ey = val_i64(a_e, "y", -99);
-                let eq = ex;
-                let er = ey - (ex >> 1);
-                let dist = ((rq - eq).abs() + (rr - er).abs() + ((rq + rr) - (eq + er)).abs()) >> 1;
-                if dist == 1 {
-                    adj_foes += 1;
-                    if val_bool(a_e, "isUnhold", false)
-                        || (val_bool(a_e, "isBeast", false) && val_i64(a_e, "hpMax", 0) >= 350)
-                    {
-                        adj_unhold = true;
-                    }
-                }
+        let r_hp_pct = ra
+            .map(|a| val_f64(a, "hp", 100.0) / val_f64(a, "hpMax", 100.0).max(1.0))
+            .unwrap_or(1.0);
+        let healthy_solo_sw = adj_foes <= 1 && r_hp_pct >= 0.65;
+
+        let mut best_pass_idx = 0usize;
+        let mut best_pass_lcb = -1e9f64;
+        let mut best_pass_req = 1e9f64;
+        let mut max_any_lcb = -1e9f64;
+
+        for i in 1..k {
+            let v_cnt = cand_visits.get(i).copied().unwrap_or(0);
+            if v_cnt < 8 {
+                continue;
             }
-            let r_hp_pct = ra
-                .map(|a| val_f64(a, "hp", 100.0) / val_f64(a, "hpMax", 100.0).max(1.0))
-                .unwrap_or(1.0);
-            if adj_unhold {
-                4.0
-            } else if adj_foes <= 1 && r_hp_pct >= 0.65 {
-                1.75
+            let se_i = cand_se.get(i).copied().unwrap_or(99.0);
+            let lcb_i = cand_diff[i] - z_conf * se_i.hypot(se_floor);
+            if lcb_i > max_any_lcb {
+                max_any_lcb = lcb_i;
+            }
+            if lcb_i <= 0.0 {
+                continue;
+            }
+            let cand_k = res.cands.get(i).map(|c| c.kind).unwrap_or(0);
+            let prior_mult: f64 = if has_nn {
+                let pr = nn_slice.unwrap();
+                let pi = pr[i] as f64;
+                let nn_rank = (0..k).filter(|&j| (pr[j] as f64) > pi + 1e-7).count();
+                let base_pm: f64 = if nn_rank <= 1 || pi >= p0 {
+                    0.55
+                } else if nn_rank <= 3 || pi >= 0.55 * p0 {
+                    0.85
+                } else {
+                    1.35
+                };
+                if matches!(cand_k, 1 | 15 | 16 | 45 | 46 | 47 | 48) {
+                    base_pm.max(if nn_rank == 0 { 1.0 } else { 1.18 })
+                } else {
+                    base_pm
+                }
             } else {
                 1.0
+            };
+            let vis_share = (v_cnt as f64) / (tot_alt_vis as f64);
+            let vis_mult = if v_cnt >= 16 && vis_share >= 0.32 {
+                0.82
+            } else if v_cnt < 10 {
+                1.12
+            } else {
+                1.00
+            };
+            let unit_mult = if is_root_chief {
+                DEFAULT_MENTOR_K_MULT
+            } else if cand_k == 5 {
+                if adj_unhold { 3.5 } else if healthy_solo_sw { 1.65 } else { 1.0 }
+            } else {
+                1.0
+            };
+            let req_i = (accept_margin * board_mult * vis_mult * prior_mult * unit_mult).max(0.10);
+            if lcb_i >= req_i {
+                if lcb_i > best_pass_lcb + 1e-9 || ((lcb_i - best_pass_lcb).abs() <= 1e-9 && req_i < best_pass_req) {
+                    best_pass_idx = i;
+                    best_pass_lcb = lcb_i;
+                    best_pass_req = req_i;
+                }
             }
-        } else {
-            1.0
-        };
-        let req_lcb = base_m * k_mult;
-        if gap >= req_lcb {
-            best_idx = best_alt;
+        }
+        best_idx = best_pass_idx;
+        if best_pass_idx > 0 {
+            gap = best_pass_lcb;
             if let Some(c) = res.cands.get(best_idx) {
                 best_kind = c.kind;
                 best_target_uid = c.target_uid as i64;
@@ -651,6 +695,11 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             if best_kind != 0 {
                 override_active = true;
             }
+        } else {
+            gap = if max_any_lcb < -1e8 { 0.0 } else { max_any_lcb };
+            best_kind = 0;
+            best_target_uid = -1;
+            best_dest_tile = -1;
         }
     }
 
@@ -907,7 +956,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "standalone": true,
                     "telemetry_enabled": st.telemetry_tx.is_some(),
                     "pid": std::process::id(),
-                    "hard_cap_ms": 400,
+                    "hard_cap_ms": 500,
                 });
                 send_http_json(&mut write_stream, 200, "OK", &health, keep_alive)
             }
@@ -1246,7 +1295,7 @@ fn main() {
     };
     let _ = listener.set_nonblocking(true);
     println!(
-        "[AI] Gen 81 Plan B listening on http://{bind_addr} (engine={}, ep={}, pid={})",
+        "[AI] Gen 82 Plan B listening on http://{bind_addr} (engine={}, ep={}, pid={})",
         state.engine_tag,
         state.ep_name,
         std::process::id()

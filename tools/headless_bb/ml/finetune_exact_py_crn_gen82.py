@@ -599,7 +599,7 @@ def train_calibration_pure_pytorch(args) -> None:
         flush=True,
     )
 
-    target_py_per_cat = 2800
+    target_py_per_cat = 900
     est_ep_len = len(pure_replay) + len(mcts_replay) + 4 * target_py_per_cat
     steps_per_ep = max(1, est_ep_len // (args.microbatch * args.grad_accum))
     tot_steps = steps_per_ep * args.epochs
@@ -701,7 +701,7 @@ def train_calibration_pure_pytorch(args) -> None:
             p.requires_grad = nm.startswith("val_head.")
         opt_vh = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2.0e-4, weight_decay=1e-3)
         model.eval()
-        pure_mix = list(pure_replay) + list(py_tr) * 3
+        pure_mix = list(pure_replay) + list(py_tr)
         for _ in range(2):
             pm = rng.permutation(len(pure_mix))
             for st_i in range(0, len(pm), 64):

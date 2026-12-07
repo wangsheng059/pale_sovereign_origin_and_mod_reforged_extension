@@ -826,9 +826,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     return "{\"req_id\":" + _reqID
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":280"
+        + ",\"budget_ms\":465"
+        + ",\"puct_max_depth\":8"
         + ",\"n_beliefs\":16"
-        + ",\"accept_margin\":" + (_modeMacro ? "8.0" : "9.0")
+        + (_modeMacro ? ",\"accept_margin\":8.0" : "")
         + ",\"crn_seed\":" + seedVal
         + ",\"w\":" + mapW
         + ",\"h\":" + mapH
@@ -932,7 +933,9 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         {
             local apSpent0 = prevSeg.AP - curAP0;
             local progressed0 = (curAP0 < prevSeg.AP) || (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig);
-            if (prevSeg.Count >= 2 || curAP0 < 4 || apSpent0 < 0 || apSpent0 > 4 || !progressed0)
+            local myZocSeg = myT0 != null ? myT0.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
+            local key2nd0 = (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig) || (_actor.getHitpointsPct() < 0.58) || (myZocSeg >= 2);
+            if (isMentor || prevSeg.Count >= 2 || curAP0 < 4 || apSpent0 < 0 || apSpent0 > 4 || !progressed0 || !key2nd0)
                 allowSegSearch = false;
         }
     }
@@ -957,8 +960,13 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         local highLev = false;
         if (isMentor)
         {
-            // Pale Mentor spell-fork decision (CE vs Raise vs Curse vs Weaken vs Infuse vs Possess vs Reforge vs Summon vs Kite)
-            if (_actor.getActionPoints() >= 4)
+            // Preserve R1-R2 unengaged opening companion unleash & free undead summons before spell overrides
+            local hasOpenSum = curRound <= 2 && myZoc == 0 && (
+                sks.hasSkill("actives.unleash_companion")
+                || sks.hasSkill("actives.pale_summon_zombie")
+                || sks.hasSkill("actives.pale_summon_skeleton")
+            );
+            if (!hasOpenSum && _actor.getActionPoints() >= 4)
                 highLev = true;
         }
         else if (sks.hasSkill("racial.pale_ghost") && _actor.getActionPoints() >= 4) highLev = true;
@@ -989,29 +997,28 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             highLev = true;
         else
         {
-            local hasCtrl = sks.hasSkill("actives.throw_net") || sks.hasSkill("actives.strike_down")
-                || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.disarm")
-                || sks.hasSkill("actives.knock_back") || sks.hasSkill("actives.hook");
-            if (!hasCtrl)
+            local hasMeleeCC = sks.hasSkill("actives.strike_down") || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.knock_back");
+            local hasNetCC = sks.hasSkill("actives.throw_net");
+            local hasWhipCC = sks.hasSkill("actives.disarm") || sks.hasSkill("actives.hook");
+            if (!hasNetCC || !hasWhipCC)
             {
                 try {
                     foreach (bi in _actor.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
                     {
                         if (bi == null) continue;
                         local bid = bi.getID();
-                        if (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net" || bid.find("whip") != null)
-                        {
-                            hasCtrl = true;
-                            break;
-                        }
+                        if (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net") hasNetCC = true;
+                        else if (bid.find("whip") != null) hasWhipCC = true;
                     }
                 } catch (eCB) {}
             }
-            if (hasCtrl)
+            if (hasMeleeCC && myZoc >= 1 && _actor.getActionPoints() >= 4) highLev = true;
+            else if ((hasNetCC || hasWhipCC) && (myZoc >= 1 || curRound >= 2))
             {
+                local maxCCD = hasWhipCC ? 3 : 2;
                 foreach (foe in info.Enemies)
                 {
-                    if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && myT.getDistanceTo(foe.getTile()) <= 3)
+                    if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && myT.getDistanceTo(foe.getTile()) <= maxCCD)
                     {
                         highLev = true;
                         break;
@@ -1122,15 +1129,26 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 }
                 if (!highLev && apNow >= 3 && minFoeDist <= 4)
                 {
-                    if (sks.hasSkill("actives.swing") || sks.hasSkill("actives.rf_cleaving_swing") || sks.hasSkill("actives.shatter")
+                    if (myZoc >= 1 && (sks.hasSkill("actives.swing") || sks.hasSkill("actives.rf_cleaving_swing") || sks.hasSkill("actives.shatter")
                         || sks.hasSkill("actives.sweep") || sks.hasSkill("actives.split") || sks.hasSkill("actives.rf_cleaving_split")
                         || sks.hasSkill("actives.split_axe") || sks.hasSkill("actives.thresh") || sks.hasSkill("actives.round_swing")
-                        || sks.hasSkill("actives.reap") || sks.hasSkill("actives.fire_handgonne") || sks.hasSkill("actives.puncture")
-                        || sks.hasSkill("actives.riposte") || sks.hasSkill("actives.rf_swordmaster_charge"))
+                        || sks.hasSkill("actives.puncture") || sks.hasSkill("actives.riposte")))
                     {
                         highLev = true;
                     }
-                    else if (sks.hasSkill("perk.quick_hands") || sks.hasSkill("perk.rf_hybridization"))
+                    else if (minFoeDist <= 2 && (sks.hasSkill("actives.reap") || sks.hasSkill("actives.riposte")))
+                    {
+                        highLev = true;
+                    }
+                    else if (minFoeDist <= 3 && sks.hasSkill("actives.rf_swordmaster_charge") && apNow >= 5)
+                    {
+                        highLev = true;
+                    }
+                    else if (myZoc == 0 && sks.hasSkill("actives.fire_handgonne"))
+                    {
+                        highLev = true;
+                    }
+                    else if ((myZoc >= 1 || (curRound >= 3 && minFoeDist <= 3)) && (sks.hasSkill("perk.quick_hands") || sks.hasSkill("perk.rf_hybridization")))
                     {
                         try {
                             local qhS = sks.getSkillByID("perk.quick_hands");
@@ -1141,7 +1159,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 }
                 if (!highLev && myZoc == 0 && apNow >= 4 && minFoeDist >= 2 && minFoeDist <= 6)
                 {
-                    if (apNow >= 6 || curRound >= 5 || hpPct < 0.65 || anyWoundedFoe)
+                    if ((curRound <= 4 && apNow >= 6) || (curRound >= 5 && minFoeDist <= 5 && (apNow >= 6 || hpPct < 0.62 || anyWoundedFoe)))
                         highLev = true;
                 }
             }
@@ -1848,9 +1866,9 @@ if (::Hooks.hasMod("mod_reforged"))
                     if (inFlightMatches)
                     {
                         local waitMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
-                        if (waitMs < 550.0)
+                        if (waitMs < 750.0)
                             return;
-                        // Safety timeout fallback to Plan A (guarantees <= 550ms HTTP cap & zero deadlock)
+                        // Safety timeout fallback to Plan A (guarantees <= 750ms HTTP cap & zero deadlock)
                         F.PlanB.DoneKeys[F.PlanB.InFlightKey] <- true;
                         F.PlanB.InFlightKey = "";
                         ++F.Perf.PlanBTimeouts;
@@ -1861,7 +1879,7 @@ if (::Hooks.hasMod("mod_reforged"))
                     }
                     else
                     {
-                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 550.0 || F.PlanB.InFlightActorID != actor.getID()))
+                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 750.0 || F.PlanB.InFlightActorID != actor.getID()))
                             F.PlanB.InFlightKey = "";
                         if (F.PlanB.InFlightKey == "")
                         {

@@ -426,29 +426,40 @@ def run_symmetry_and_stress_g82(
     ranker: Gen79AfterstateInference,
     args,
 ) -> Tuple[dict, dict]:
-    print("\n=== [GATE 6: PERSPECTIVE SWAP SYMMETRY (Home+Away)] ===", flush=True)
-    sym_rows = []
-    for idx, k in enumerate(sorted(mir_snaps.keys())[:4]):
+    print("\n=== [GATE 6: PERSPECTIVE SWAP SYMMETRY (Home+Away Side-0 vs Side-1, n=20)] ===", flush=True)
+    sym_side0_wins = []
+    for idx, k in enumerate(sorted(mir_snaps.keys())):
         sn = mir_snaps[k]
         sd = 82701 + idx * 17
+        pair_s0 = []
         for away in (False, True):
             p0 = PlanBRustGPUISMCTSPolicy(
                 g75_params, budget_ms=100, rust_budget_ms=90, n_beliefs=8,
                 atomic_accept_margin=args.atomic_margin, pale_accept_margin=args.pale_margin,
-                leaf_mode=args.leaf_mode, leaf_horizon=args.leaf_horizon, ranker=ranker,
+                mentor_k_mult=args.mentor_k_mult,
+                leaf_mode=args.leaf_mode, leaf_blend_w=args.leaf_blend_w, leaf_horizon=args.leaf_horizon, ranker=ranker,
             )
             p1 = PlanBRustGPUISMCTSPolicy(
                 g75_params, budget_ms=100, rust_budget_ms=90, n_beliefs=8,
                 atomic_accept_margin=args.atomic_margin, pale_accept_margin=args.pale_margin,
-                leaf_mode=args.leaf_mode, leaf_horizon=args.leaf_horizon, ranker=ranker,
+                mentor_k_mult=args.mentor_k_mult,
+                leaf_mode=args.leaf_mode, leaf_blend_w=args.leaf_blend_w, leaf_horizon=args.leaf_horizon, ranker=ranker,
             )
-            sn_use = _flip_snap_sides(sn) if away else sn
+            if away:
+                sn_use = _flip_snap_sides(sn)
+                p_list = [a for a in sn_use["actors"] if a.get("side") in ("P", 0)]
+                e_list = [a for a in sn_use["actors"] if a.get("side") in ("E", 1)]
+                sn_use["actors"] = p_list + e_list
+            else:
+                sn_use = sn
             raw = HeadlessBattle(sn_use, rng_seed=sd).run_battle(p0, p1, max_rounds=32, self_play_mode=True)
-            sym_rows.append(_invert_away_result(raw) if away else raw)
-    sym_wr = summarize_results(sym_rows)["win_rate"] * 100.0
-    print(f"  [Symmetry Home+Away n={len(sym_rows)}] Side-0 Net WR = {sym_wr:.2f}% (target ~50.0%)", flush=True)
+            pair_s0.append(float(raw["won"]))
+            sym_side0_wins.append(float(raw["won"]))
+        print(f"  [Sym {k:<28}] Home_S0={pair_s0[0]:.1f} Away_S0={pair_s0[1]:.1f} -> Side-0 Mean={50.0*(pair_s0[0]+pair_s0[1]):.1f}%", flush=True)
+    sym_wr = 100.0 * sum(sym_side0_wins) / max(1, len(sym_side0_wins))
+    print(f"  [Symmetry Home+Away n={len(sym_side0_wins)}] Side-0 Net WR = {sym_wr:.2f}% (target ~50.0%)", flush=True)
 
-    print("\n=== [GATE 7: 390ms LIVE-BUDGET STRESS TEST (10 Large Battles)] ===", flush=True)
+    print("\n=== [GATE 7: 500ms LIVE-BUDGET STRESS TEST (10 Large Battles)] ===", flush=True)
     stress_picks = (
         [("Pale_A", ho_snaps[k]) for k in sorted(ho_snaps.keys()) if k.startswith("A::")][:3]
         + [("Liv_B", ho_snaps[k]) for k in sorted(ho_snaps.keys()) if k.startswith("B_Liv::")][:3]
@@ -461,8 +472,8 @@ def run_symmetry_and_stress_g82(
     for idx, (lbl, sn) in enumerate(stress_picks):
         p_st = PlanBRustGPUISMCTSPolicy(
             g75_params,
-            budget_ms=365,
-            rust_budget_ms=315,
+            budget_ms=args.stress_budget_ms,
+            rust_budget_ms=args.stress_rust_budget_ms,
             n_beliefs=16,
             atomic_accept_margin=args.atomic_margin,
             pale_accept_margin=args.pale_margin,
@@ -480,11 +491,11 @@ def run_symmetry_and_stress_g82(
     st_sum = _summarize_latency(lats, sims)
     st_sum["max_depth"] = max_d
     print(
-        f"  [390ms Stress] nodes={st_sum['nodes']} P50={st_sum['p50_ms']}ms P95={st_sum['p95_ms']}ms "
-        f"P99={st_sum['p99_ms']}ms Max={st_sum['max_ms']}ms (gate <=380ms) | AvgSims={st_sum['avg_sims']} (gate >=1400) | maxD={max_d} (gate >=6)",
+        f"  [500ms Stress] nodes={st_sum['nodes']} P50={st_sum['p50_ms']}ms P95={st_sum['p95_ms']}ms "
+        f"P99={st_sum['p99_ms']}ms Max={st_sum['max_ms']}ms (gate <=500ms) | AvgSims={st_sum['avg_sims']} (gate >=1400) | maxD={max_d} (gate >=6)",
         flush=True,
     )
-    return {"home_away_wr": sym_wr, "n": len(sym_rows)}, st_sum
+    return {"home_away_wr": sym_wr, "n": len(sym_side0_wins)}, st_sum
 
 
 def main():
@@ -493,17 +504,19 @@ def main():
     ap.add_argument("--onnx", type=str, required=True)
     ap.add_argument("--head", type=str, required=True)
     ap.add_argument("--suites", default="all", help="parity,trt,fow,holdout,trackd,mirror,sym_stress or all")
-    ap.add_argument("--budget-ms", type=int, default=100)
-    ap.add_argument("--rust-budget-ms", type=int, default=95)
-    ap.add_argument("--n-beliefs", type=int, default=12)
-    ap.add_argument("--mirror-budget-ms", type=int, default=160)
-    ap.add_argument("--mirror-rust-budget-ms", type=int, default=145)
-    ap.add_argument("--atomic-margin", type=float, default=8.5)
-    ap.add_argument("--pale-margin", type=float, default=7.5)
-    ap.add_argument("--mentor-k-mult", type=float, default=1.5)
-    ap.add_argument("--leaf-mode", type=int, default=5)
-    ap.add_argument("--leaf-blend-w", type=float, default=0.0)
-    ap.add_argument("--leaf-horizon", type=int, default=8)
+    ap.add_argument("--budget-ms", type=int, default=145)
+    ap.add_argument("--rust-budget-ms", type=int, default=135)
+    ap.add_argument("--n-beliefs", type=int, default=14)
+    ap.add_argument("--mirror-budget-ms", type=int, default=220)
+    ap.add_argument("--mirror-rust-budget-ms", type=int, default=205)
+    ap.add_argument("--stress-budget-ms", type=int, default=475)
+    ap.add_argument("--stress-rust-budget-ms", type=int, default=435)
+    ap.add_argument("--atomic-margin", type=float, default=7.6)
+    ap.add_argument("--pale-margin", type=float, default=7.2)
+    ap.add_argument("--mentor-k-mult", type=float, default=1.65)
+    ap.add_argument("--leaf-mode", type=int, default=4)
+    ap.add_argument("--leaf-blend-w", type=float, default=0.25)
+    ap.add_argument("--leaf-horizon", type=int, default=5)
     ap.add_argument("--puct-max-depth", type=int, default=6)
     ap.add_argument("--live-max-depth", type=int, default=8)
     ap.add_argument("--out-json", type=str, default="")

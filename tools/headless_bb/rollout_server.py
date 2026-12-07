@@ -67,16 +67,17 @@ GEN78_VALUE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen78_val
 GEN77_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen77_ranker_4090.pt"
 GEN76_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen76_ranker_4090.pt"
 _RANKER_SINGLETON: Any = None
-DEFAULT_LEAF_MODE = 5
-DEFAULT_LEAF_BLEND_W = 0.0
-DEFAULT_LEAF_HORIZON = 8
+DEFAULT_LEAF_MODE = 4
+DEFAULT_LEAF_BLEND_W = 0.20
+DEFAULT_LEAF_HORIZON = 2
 DEFAULT_PUCT_MAX_DEPTH = 6
+DEFAULT_LIVE_PUCT_MAX_DEPTH = 8
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
-DEFAULT_ATOMIC_ACCEPT_MARGIN = 8.5
-DEFAULT_PALE_ACCEPT_MARGIN = 7.5
-DEFAULT_MENTOR_K_MULT = 1.5
+DEFAULT_ATOMIC_ACCEPT_MARGIN = 2.6
+DEFAULT_PALE_ACCEPT_MARGIN = 2.6
+DEFAULT_MENTOR_K_MULT = 1.35
 DEFAULT_ENEMY_AGGRO_MODE = 0
 _OVERRIDE_ATOMIC_MARGIN: Any = None
 _OVERRIDE_PALE_MARGIN: Any = None
@@ -515,7 +516,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     t0 = time.perf_counter()
     if _RS_ENGINE is None:
         return {"ok": False, "error": "headless_bb_rs_unavailable"}
-    budget_ms = max(15, min(390, int(payload.get("budget_ms", default_budget_ms))))
+    budget_ms = max(15, min(490, int(payload.get("budget_ms", default_budget_ms))))
     n_beliefs = max(2, min(16, int(payload.get("n_beliefs", 16))))
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
@@ -524,8 +525,12 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         accept_margin = float(_OVERRIDE_ATOMIC_MARGIN)
     else:
         raw_margin = float(payload.get("accept_margin", 8.0 if mode_macro else DEFAULT_ATOMIC_ACCEPT_MARGIN))
-        # Clamp legacy 14.0 payload margin down to calibrated Gen 80 DEFAULT_ATOMIC_ACCEPT_MARGIN when un-overridden
-        accept_margin = min(raw_margin, DEFAULT_ATOMIC_ACCEPT_MARGIN) if (not mode_macro and abs(raw_margin - 14.0) < 1e-3) else raw_margin
+        # Clamp legacy 9.0 / 14.0 payload margins down to calibrated Gen 82 DEFAULT_ATOMIC_ACCEPT_MARGIN when un-overridden
+        accept_margin = (
+            min(raw_margin, DEFAULT_ATOMIC_ACCEPT_MARGIN)
+            if (not mode_macro and (abs(raw_margin - 14.0) < 1e-3 or abs(raw_margin - 9.0) < 1e-3))
+            else raw_margin
+        )
     cur_round = int(payload.get("round", payload.get("compact_state", {}).get("round", 1)))
     non_pale_macro_mode = str(payload.get("non_pale_macro_mode", DEFAULT_NON_PALE_MACRO_MODE))
     ranker = get_ranker_inference()
@@ -642,11 +647,12 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             elif n_vis_foes <= 7:
                 budget_ms = min(budget_ms, 280)
 
-    rem_budget = max(15, min(325, int(budget_ms - nn_ms)))
+    rem_budget = max(15, min(450, int(budget_ms - nn_ms)))
     leaf_m = int(_OVERRIDE_LEAF_MODE) if _OVERRIDE_LEAF_MODE is not None else int(payload.get("leaf_mode", DEFAULT_LEAF_MODE))
     leaf_w = float(_OVERRIDE_LEAF_BLEND_W) if _OVERRIDE_LEAF_BLEND_W is not None else float(payload.get("leaf_blend_w", DEFAULT_LEAF_BLEND_W))
     leaf_h = int(_OVERRIDE_LEAF_HORIZON) if _OVERRIDE_LEAF_HORIZON is not None else int(payload.get("leaf_horizon", DEFAULT_LEAF_HORIZON))
-    puct_d = int(payload.get("puct_max_depth", DEFAULT_PUCT_MAX_DEPTH))
+    default_d = DEFAULT_LIVE_PUCT_MAX_DEPTH if budget_ms >= 220 else DEFAULT_PUCT_MAX_DEPTH
+    puct_d = int(payload.get("puct_max_depth", default_d))
     # Gen 80 Unified Full-Depth 2-6 Ply Internal NN Priors across ALL ecosystems (Pale / Living / Beasts / 19v19 Mirrors)!
     # Ecosystem special cases removed globally now that 4.15M TRT FP16 runs N=64 B=128 <= 5.0ms!
     use_int_nn = bool(payload.get("use_internal_nn_priors", DEFAULT_USE_INTERNAL_NN_PRIORS))
@@ -730,66 +736,57 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             active_regime = ALL_REGIMES[regime_idx]
             switched = True
     elif not mode_macro and len(cand_diff) >= 2:
-        # Paired-CRN LCB gating matches PlanBRustGPUISMCTSPolicy 1:1
+        from .plan_b_policy import compute_adaptive_margin_decision
         cand_visits = [int(x) for x in rs_res.get("cand_visits", [0] * len(cand_diff))]
-        if leaf_m == 1:
-            z_atom = 1.50 if is_pale_co else 1.35
-        elif leaf_m == 2 and leaf_w > 0.0:
-            z_atom = 1.35 if is_pale_co else 1.25
-        else:
-            z_atom = 1.28 if is_pale_co else 1.25
-        se_floor = (2.5 if is_pale_co else 1.5) if rem_budget >= 200 else 0.0
-        eff_lcb = [
-            (cand_diff[i] - z_atom * math.hypot(cand_se[i], se_floor)) if (i == 0 or cand_visits[i] >= 6) else -1e9
-            for i in range(len(cand_diff))
-        ]
-        best_alt = max(range(1, len(eff_lcb)), key=lambda i: eff_lcb[i])
-        gap = eff_lcb[best_alt]
+        cand_kinds = [int(cand_meta[i][0]) if i < len(cand_meta) else 0 for i in range(len(cand_diff))]
         is_root_chief = (0 <= root_uid < len(actors_list) and _is_pale_actor_json(actors_list[root_uid]))
-        cand_k = int(cand_meta[best_alt][0]) if best_alt < len(cand_meta) else 0
-        pale_m = float(_OVERRIDE_PALE_MARGIN) if _OVERRIDE_PALE_MARGIN is not None else DEFAULT_PALE_ACCEPT_MARGIN
-        base_m = pale_m if is_pale_co else accept_margin
-        if is_root_chief:
-            k_mult = float(_OVERRIDE_MENTOR_K_MULT) if _OVERRIDE_MENTOR_K_MULT is not None else DEFAULT_MENTOR_K_MULT
-        elif cand_k in (15, 16, 46, 47, 48):
-            k_mult = 2.5
-        elif (not is_pale_co) and cand_k == 1:
-            k_mult = 1.5 if cur_round <= 2 else 2.75
-        elif cand_k == 5:
-            # Guard Shieldwall against adjacent Unhold fling_back & premature 1v1 turtle when healthy
-            ra = actors_list[root_uid] if (0 <= root_uid < len(actors_list)) else {}
-            rx, ry = int(ra.get("x", 0)), int(ra.get("y", 0))
-            rq, rr = rx, ry - (rx >> 1)
-            adj_foes = 0
-            adj_unhold = False
-            for a_e in actors_list:
-                if int(a_e.get("side", 0)) != 1:
-                    continue
-                ex, ey = int(a_e.get("x", -99)), int(a_e.get("y", -99))
-                eq, er = ex, ey - (ex >> 1)
-                dist = (abs(rq - eq) + abs(rr - er) + abs((rq + rr) - (eq + er))) >> 1
-                if dist == 1:
-                    adj_foes += 1
-                    if bool(a_e.get("isUnhold", False)) or (bool(a_e.get("isBeast", False)) and int(a_e.get("hpMax", 0)) >= 350):
-                        adj_unhold = True
-            r_hp_pct = float(ra.get("hp", 100)) / max(1.0, float(ra.get("hpMax", 100)))
-            if adj_unhold:
-                k_mult = 4.0
-            elif adj_foes <= 1 and r_hp_pct >= 0.65:
-                k_mult = 1.75
-            else:
-                k_mult = 1.0
-        else:
-            k_mult = 1.0
-        req_lcb = base_m * k_mult
-        if gap >= req_lcb:
-            best_idx = best_alt
+        ra = actors_list[root_uid] if (0 <= root_uid < len(actors_list)) else {}
+        rx, ry = int(ra.get("x", 0)), int(ra.get("y", 0))
+        rq, rr = rx, ry - (rx >> 1)
+        adj_foes = 0
+        adj_unhold = False
+        for a_e in actors_list:
+            if int(a_e.get("side", 0)) != 1:
+                continue
+            ex, ey = int(a_e.get("x", -99)), int(a_e.get("y", -99))
+            eq, er = ex, ey - (ex >> 1)
+            dist = (abs(rq - eq) + abs(rr - er) + abs((rq + rr) - (eq + er))) >> 1
+            if dist == 1:
+                adj_foes += 1
+                if bool(a_e.get("isUnhold", False)) or (bool(a_e.get("isBeast", False)) and int(a_e.get("hpMax", 0)) >= 350):
+                    adj_unhold = True
+        r_hp_pct = float(ra.get("hp", 100)) / max(1.0, float(ra.get("hpMax", 100)))
+        healthy_solo_sw = (adj_foes <= 1 and r_hp_pct >= 0.65)
+        pale_m = float(_OVERRIDE_PALE_MARGIN) if _OVERRIDE_PALE_MARGIN is not None else accept_margin
+        base_m = pale_m if (is_pale_co and _OVERRIDE_PALE_MARGIN is not None) else accept_margin
+        m_k = float(_OVERRIDE_MENTOR_K_MULT) if _OVERRIDE_MENTOR_K_MULT is not None else DEFAULT_MENTOR_K_MULT
+        chosen_alt, gap = compute_adaptive_margin_decision(
+            cand_diff,
+            cand_se,
+            cand_visits,
+            cand_kinds,
+            nn_probs,
+            base_m=base_m,
+            leaf_mode=leaf_m,
+            rem_budget_ms=rem_budget,
+            n_public_actors=len(actors_list),
+            is_root_chief=is_root_chief,
+            mentor_k_mult=m_k,
+            adj_unhold=adj_unhold,
+            healthy_solo_sw=healthy_solo_sw,
+        )
+        best_idx = chosen_alt
+        if chosen_alt > 0:
             if best_idx < len(cand_meta):
                 best_kind = int(cand_meta[best_idx][0])
                 best_target_uid = int(cand_meta[best_idx][1])
                 best_dest_tile = int(cand_meta[best_idx][2])
             if best_kind != 0:
                 override_active = True
+        else:
+            best_kind = 0
+            best_target_uid = -1
+            best_dest_tile = -1
 
     target_ext_id = -1
     if 0 <= best_target_uid < len(actors_list):
@@ -1395,7 +1392,7 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 "ranker_ready": rk is not None,
                 "telemetry_enabled": _TELEMETRY_WRITER is not None,
                 "pid": os.getpid(),
-                "hard_cap_ms": 400,
+                "hard_cap_ms": 500,
                 "default_rollouts": self.default_rollouts,
                 "default_horizon_rounds": self.default_horizon,
             })

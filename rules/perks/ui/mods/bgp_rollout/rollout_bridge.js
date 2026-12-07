@@ -96,7 +96,7 @@
                 var xhr = new XMLHttpRequest();
                 xhr.open("POST", SIDECAR_URL + "/plan_b_decide", true);
                 xhr.setRequestHeader("Content-Type", "text/plain;charset=UTF-8");
-                xhr.timeout = 550;
+                xhr.timeout = 750;
                 xhr.onload = function () {
                     var rtt = Date.now() - t0;
                     if (xhr.status === 200 && xhr.responseText) {

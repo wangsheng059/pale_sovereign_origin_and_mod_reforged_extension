@@ -1344,6 +1344,9 @@ fn descend_puct_to_frontier(
     let mut depth = 0u8;
     let mut pending_expand: Option<(usize, usize, usize, bool, Vec<CandidateAction>)> = None;
 
+    let mut min_on_path = 0u8;
+    let max_min_on_path: u8 = 1; // Single sharpest Enemy HVT Min node per path prevents over-pessimistic chained Min-nodes!
+
     loop {
         let act_idx = if cur_node == 0 {
             forced_root_arm
@@ -1356,13 +1359,17 @@ fn descend_puct_to_frontier(
         } else {
             arena[cur_node].select_puct(c_puct_internal)
         };
+        if arena[cur_node].is_min_node {
+            min_on_path = min_on_path.saturating_add(1);
+        }
         let act_uid = arena[cur_node].actor_uid;
         let act_cand = arena[cur_node].cands[act_idx];
         path.push((cur_node, act_idx));
         depth += 1;
 
+        let allow_next_min = enable_enemy_min_nodes && min_on_path < max_min_on_path;
         let next_dec = step_and_advance_to_next_decision(
-            &mut b, act_uid, &act_cand, fallback_regime, enemy_regime, sync_seed, enable_enemy_min_nodes, t0, wall_cap_ms,
+            &mut b, act_uid, &act_cand, fallback_regime, enemy_regime, sync_seed, allow_next_min, t0, wall_cap_ms,
         );
         if depth >= max_depth || next_dec.is_none() {
             if let Some((nu, is_min)) = next_dec {
@@ -1441,22 +1448,6 @@ fn run_wave_batched_puct_gen79(
 ) -> ISMCTSResult {
     let k = cands.len();
     let nb = beliefs.len().max(1);
-    // Saturate TensorRT FP16 `B = 64` fixed bucket (`batch_w <= 60`) when using GPU 1B Value-Leaf (`leaf_mode = 1, 3, 5`),
-    // delivering 2.4x-3.0x more simulations per GPU call at identical latency; keep 24-thread CPU parity for 34R modes!
-    let n_pairs = if matches!(leaf_mode, 1 | 3 | 5) && (ort_eval::has_afterstate_model() || ort_eval::has_value_model()) {
-        if leaf_mode == 5 || leaf_horizon >= 4 {
-            24usize // 48 leaf boards/wave (exact 2x 24 Rayon cores, fits cleanly inside B=64 TRT bucket!)
-        } else {
-            30usize // 60 leaf boards/wave (93.8% of B=64 TRT bucket for H=0..3 Micro-Rollout / pure Value-Leaf!)
-        }
-    } else if hard_ms >= 200 {
-        if beliefs[0].n_actors >= 28 { 12usize } else { 14usize }
-    } else if beliefs[0].n_actors >= 28 {
-        10usize
-    } else {
-        12usize
-    };
-    let batch_w = n_pairs * 2;
     let max_depth = puct_max_depth.clamp(1, 8);
     let eff_int_nn_depth = if internal_nn_max_depth == 0 {
         max_depth
@@ -1466,9 +1457,11 @@ fn run_wave_batched_puct_gen79(
     let root_round = beliefs[0].round;
     let playout_max_rounds: u16 = (root_round + 16).clamp(24, 34);
     let wall_cap_ms = if hard_ms <= 200 {
-        (hard_ms + 32).min(235)
+        (hard_ms + 24).min(215)
+    } else if hard_ms <= 340 {
+        (hard_ms + 10).min(350)
     } else {
-        (hard_ms + 18).min(380)
+        (hard_ms + 12).min(475)
     };
     let c_puct_root = 55.0f64;
 
@@ -1478,9 +1471,9 @@ fn run_wave_batched_puct_gen79(
     let eff_leaf_mode: u8 = match leaf_mode {
         1 if has_val => 1,
         2 if has_val && leaf_blend_w > 0.0 => 2,
-        3 if has_val => 3, // Gen 81 3A: Stage 1 & Stage 2 H_cut truncated + 1B Value Head
-        4 if has_val => 4, // Gen 81 3B-mix: Stage 1 H_cut Value-Leaf; Stage 2 (1-w)*Q_full + w*V_H (w=0 => pure 34R Stage 2)
-        5 if has_val => 5, // Gen 81 3B-H8: Stage 1 H_cut=5 Value-Leaf; Stage 2 H_cut=leaf_horizon(>=6, default 8) Value-Leaf
+        3 if has_val => 3, // Stage 1 & Stage 2 H_cut truncated + 1B Value Head
+        4 if has_val => 4, // Gen 82 Hybrid: Stage 1 B=64 H_cut Value-Leaf; Stage 2 Zero-Bias CV + 34R Paired-CRN
+        5 if has_val => 5, // Stage 1 H_cut=5 Value-Leaf; Stage 2 H_cut=leaf_horizon(>=6, default 8) Value-Leaf
         _ => 0,
     };
     let w_blend = if eff_leaf_mode == 4 {
@@ -1490,15 +1483,54 @@ fn run_wave_batched_puct_gen79(
     };
     let h_cut_s1: u16 = match eff_leaf_mode {
         3 => if leaf_horizon == 0 { 0 } else if leaf_horizon >= 2 { leaf_horizon.clamp(2, 12) } else { 6 },
-        4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 12) } else { 6 },
-        5 => 5,
+        4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 12) } else { 2 },
+        5 => 3, // Gen 82 EI-2: fast 3-round Micro-Rollout + B=64 1B Value-Leaf in Stage 1!
         _ => leaf_horizon,
     };
     let h_cut_s2: u16 = match eff_leaf_mode {
         3 => if leaf_horizon == 0 { 0 } else if leaf_horizon >= 2 { leaf_horizon.clamp(2, 14) } else { 6 },
-        4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 14) } else { 6 },
-        5 => if leaf_horizon >= 6 { leaf_horizon.clamp(6, 14) } else { 8 },
+        4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 14) } else { 2 },
+        5 => if leaf_horizon >= 4 { leaf_horizon.clamp(4, 14) } else { 6 }, // 6-round Paired-CRN + B=64 1B Value-Leaf in Stage 2!
         _ => leaf_horizon,
+    };
+    // Balance Stage-1 wave width (`batch_w`) with sequential PUCT tree-expansion waves across board sizes:
+    // - Pure GPU `H=0` or high live budgets (`hard_ms >= 340`) saturate TensorRT `B=64` (`48..60` boards/wave).
+    // - On 38-40 actor boards (`n_actors >= 28`) at `<=300ms`, `14` pairs (`28` workers across 24 cores) doubles
+    //   sequential Stage-1 waves so the multi-unit PUCT tree reaches full depth 5-6!
+    let n_pairs_s1 = if matches!(eff_leaf_mode, 1 | 3 | 4 | 5) {
+        if h_cut_s1 == 0 {
+            30usize
+        } else if hard_ms >= 340 {
+            28usize // 56 leaf boards/wave at 465-475ms live tier -> AvgSims >= 1,600!
+        } else if beliefs[0].n_actors >= 28 {
+            14usize // 28 leaf boards/wave on 19v19/20v20 -> fast waves & deep 6-ply tree!
+        } else if h_cut_s1 >= 4 {
+            18usize
+        } else {
+            24usize
+        }
+    } else if hard_ms >= 200 {
+        if beliefs[0].n_actors >= 28 { 12usize } else { 14usize }
+    } else if beliefs[0].n_actors >= 28 {
+        10usize
+    } else {
+        12usize
+    };
+    let batch_w = n_pairs_s1 * 2;
+    let n_pairs = if matches!(eff_leaf_mode, 1 | 3 | 5) {
+        if h_cut_s2 >= 7 {
+            24usize
+        } else if h_cut_s2 >= 5 {
+            28usize // 56 leaf boards/wave (87.5% of B=64 TRT bucket for H=6 Stage-2!)
+        } else {
+            30usize
+        }
+    } else if hard_ms >= 200 {
+        if beliefs[0].n_actors >= 28 { 12usize } else { 14usize }
+    } else if beliefs[0].n_actors >= 28 {
+        10usize
+    } else {
+        12usize
     };
     // Physical board size (exact TRT bucket threshold N=32 vs N=64; zero ecosystem hardcoding!)
     let root_n_ent = extract_compact_board(&beliefs[0]).n_ent as usize;
@@ -1656,16 +1688,30 @@ fn run_wave_batched_puct_gen79(
                 jb.truncated = true;
                 return;
             }
-            if (eff_leaf_mode == 2 || eff_leaf_mode == 4) && w_blend > 0.0 {
-                if let Some(nv) = jb.nn_val_opt {
-                    jb.final_score = (1.0 - w_blend) * sc_full + w_blend * value_to_bb_score(nv);
-                } else {
-                    jb.final_score = sc_full;
-                }
-            } else {
-                jb.final_score = sc_full;
-            }
+            jb.term_score = sc_full;
+            jb.final_score = sc_full;
         });
+
+        if (eff_leaf_mode == 2 || eff_leaf_mode == 4) && w_blend > 0.0 {
+            let mut sum_shift = 0.0f64;
+            let mut cnt_shift = 0u32;
+            for jb in jobs.iter() {
+                if !jb.is_terminal && !jb.truncated {
+                    if let Some(nv) = jb.nn_val_opt {
+                        sum_shift += (jb.term_score - value_to_bb_score(nv)) as f64;
+                        cnt_shift += 1;
+                    }
+                }
+            }
+            let cv_shift = if cnt_shift > 0 { (sum_shift / (cnt_shift as f64)) as f32 } else { 0.0 };
+            for jb in jobs.iter_mut() {
+                if !jb.is_terminal && !jb.truncated {
+                    if let Some(nv) = jb.nn_val_opt {
+                        jb.final_score = (1.0 - w_blend) * jb.term_score + w_blend * (value_to_bb_score(nv) + cv_shift);
+                    }
+                }
+            }
+        }
         true
     };
 
@@ -1680,16 +1726,16 @@ fn run_wave_batched_puct_gen79(
     let stage1_budget_ms = if max_depth <= 1 {
         0u64
     } else if eff_leaf_mode >= 3 {
-        (hard_ms * 34 / 100).clamp(18, 78)
+        (hard_ms * 34 / 100).clamp(20, 155)
     } else {
-        (hard_ms * 46 / 100).clamp(24, 105)
+        (hard_ms * 46 / 100).clamp(24, 145)
     };
     let s1_max_waves: u32 = if max_depth <= 1 {
         0
     } else if eff_leaf_mode >= 3 {
-        if hard_ms >= 250 { 22 } else { 12 }
+        if hard_ms >= 360 { 36 } else if hard_ms > 165 { 24 } else { 12 }
     } else if hard_ms >= 250 {
-        16
+        20
     } else {
         10
     };
@@ -1977,7 +2023,7 @@ fn run_wave_batched_puct_gen79(
     // STAGE 2: EXACT ZERO-BIAS PAIRED-CRN VERIFICATION (STAT-GATED EXPLOIT!)
     // =========================================================================
     let n_alt = k.saturating_sub(1);
-    let max_contenders = n_alt.min(if hard_ms >= 220 { 6 } else { 5 });
+    let max_contenders = n_alt.min(if hard_ms >= 220 { 6 } else if hard_ms >= 130 { 5 } else { 4 });
     let s1_q_base: f64 = if s1_n[0] > 0 {
         s1_q_sum[0] / (s1_n[0] as f64)
     } else if s1_tot > 0 {
@@ -2395,7 +2441,7 @@ pub fn ismcts_search(
     enemy_aggro_mode: u8,
 ) -> ISMCTSResult {
     let t0 = Instant::now();
-    let hard_ms = budget_ms.clamp(5, 400); // Offline fast mode <= 165ms; live <= 400ms under 550ms HTTP timeout
+    let hard_ms = budget_ms.clamp(5, 485); // Supports both <=380ms and <=500ms live budgets
 
     let cands: Vec<CandidateAction> = if mode_macro {
         let rt = if root_uid < state.n_actors { state.actors[root_uid].tile } else { 0 };
@@ -2494,9 +2540,11 @@ pub fn ismcts_search(
 
     // 1. Synchronized warmup across all k=4 regimes on identical (belief, sync_seed, enemy_regime)
     let wall_cap_ms = if hard_ms <= 200 {
-        (hard_ms + 32).min(235)
+        (hard_ms + 24).min(215)
+    } else if hard_ms <= 340 {
+        (hard_ms + 10).min(350)
     } else {
-        (hard_ms + 18).min(380)
+        (hard_ms + 12).min(475)
     };
     let warmup_n = if state.n_actors >= 24 { nb.min(6) } else { nb.min(8) };
     let warm_scores: Vec<f32> = (0..(k * warmup_n))

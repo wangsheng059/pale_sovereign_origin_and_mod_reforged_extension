@@ -3234,13 +3234,14 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
             push_top_targets(&mut alts, &mut hu_items, 2, 31, a.tile, 95, 9);
         }
-        // Legal Wait, Recover, or Close-Quarters Retreat Kite (`47`) for Mentor too
+        // Close-Quarters Emergency Retreat Kite (`47`) for Mentor ONLY when enemy is <=2 hexes or no spell is castable
+        // (otherwise cast 4-5 AP Summon/Raise/Weaken/Possess FIRST and let base policy kite with remaining AP!)
         if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
             let mut min_md = 99i32;
             for &fi in &foes[..nf] {
                 min_md = min_md.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
             }
-            if min_md <= 4 {
+            if min_md <= 2 || (min_md <= 4 && alts.is_empty()) {
                 let rg_m = compute_reachable(b, uid, a.ap.min(6));
                 let mut m_ret: Vec<(f32, i16)> = Vec::new();
                 for ri in 0..rg_m.n_reach {
@@ -3260,8 +3261,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 push_top_tiles(&mut alts, &mut m_ret, 2, MOVE_RETREAT_KIND, 93, 7);
             }
         }
-        if a.wait_spent == 0 && (b.tq_head < b.tq_tail || a.can_second_wind_wait()) {
-            push_cand_dedup(&mut alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: if a.can_second_wind_wait() { 94 } else { 80 } });
+        if a.can_second_wind_wait() {
+            push_cand_dedup(&mut alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
         }
         if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * 0.50 {
             push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 88 });
@@ -3637,13 +3638,13 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 allow_wait = true;
                 wait_prio = 78;
             }
-        } else if !a.is_ranged() {
-            // Engaged melee waiting for an unacted teammate within 4 hexes to shred armor, finish, CC, or build surround!
+        } else if !a.is_ranged() && (my_zoc == 1 || a.hp_pct() >= 0.70) {
+            // Engaged melee waiting for an unacted teammate within 3 hexes to shred armor, finish, CC, or build surround!
             for j in 0..b.n_actors {
                 if j == uid { continue; }
                 let al = &b.actors[j];
                 if al.alive() && !al.non_combatant() && al.side == side && al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned() {
-                    if b.map.tile_dist(al.tile, a.tile) <= 4 {
+                    if b.map.tile_dist(al.tile, a.tile) <= 3 {
                         allow_wait = true;
                         wait_prio = 77;
                         break;
