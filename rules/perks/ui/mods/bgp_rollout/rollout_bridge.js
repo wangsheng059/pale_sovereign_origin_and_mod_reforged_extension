@@ -96,7 +96,7 @@
                 var xhr = new XMLHttpRequest();
                 xhr.open("POST", SIDECAR_URL + "/plan_b_decide", true);
                 xhr.setRequestHeader("Content-Type", "text/plain;charset=UTF-8");
-                xhr.timeout = 750;
+                xhr.timeout = 1100;
                 xhr.onload = function () {
                     var rtt = Date.now() - t0;
                     if (xhr.status === 200 && xhr.responseText) {
@@ -118,6 +118,8 @@
                                     target_ext_id: Number(data.target_ext_id !== undefined ? data.target_ext_id : -1),
                                     dest_x: Number(data.dest_x !== undefined ? data.dest_x : -1),
                                     dest_y: Number(data.dest_y !== undefined ? data.dest_y : -1),
+                                    focus_target_id: Number(data.focus_target_id !== undefined ? data.focus_target_id : -1),
+                                    line_anchor: Number(data.line_anchor !== undefined ? data.line_anchor : 0),
                                     gap: Number(data.gap || 0.0),
                                     rtt_ms: rtt
                                 });

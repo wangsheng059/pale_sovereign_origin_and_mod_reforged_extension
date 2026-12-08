@@ -34,6 +34,13 @@ pub const GEN81_ENEMY_SCHED: [u8; 24] = [
     9, 10, 5, 3, 7, 2, 8, 11, 0, 4, 1, 8,
 ];
 
+/// Gen 84 6-Origin Balanced + 2.0x Orcs (`3`, `10`) & Undead (`1`, `9`) Oversampled Enemy Schedule (length 24):
+/// Orcs = 8/24 (33.3%), Undead = 6/24 (25.0%), Nobles/Nomads/Southern/Beasts/Goblins = 10/24 (41.7%).
+pub const GEN84_ENEMY_SCHED: [u8; 24] = [
+    10, 1, 3, 9, 0, 10, 2, 1, 10, 8, 3, 9,
+    4, 10, 1, 0, 3, 9, 2, 10, 7, 1, 8, 5,
+];
+
 /// Build a randomized Battle Brothers axial/offset hex map (`width x height`) with hills, obstacles, and bushes.
 pub fn generate_procedural_map(rng: &mut FastRng, width: usize, height: usize, night_prob: f32) -> FlatMap {
     let n_tiles = (width * height).min(MAX_TILES);
@@ -946,24 +953,24 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
             // Gen 81 NEW: Heavy Armored Orc Assault Camp (Orc Warlord + Heavy Orc Warriors + Berserkers + Young!)
             match sub {
                 0 => {
-                    // Orc Young Charger
+                    // Orc Young Charger (authentic `actives.charge` leap + stun!)
                     a.hp_max = 115 + t * 18; a.fat_max = 135; a.msk = 56 + t * 8; a.mdef = 4 + t * 4; a.init = 96;
                     a.body_arm_max = 75 + t * 35; a.head_arm_max = 65 + t * 30;
                     a.dmg_min = 38 + t * 9; a.dmg_max = 56 + t * 11; a.arm_mult = 1.15; a.dir_mult = 0.35;
-                    a.pri_ap = 4; a.pri_fat = 12; a.flags |= FL_HAS_SHIELD; a.sh_cond = 30; a.sh_mdef = 14; a.sh_rdef = 14;
+                    a.pri_ap = 4; a.pri_fat = 12; a.flags |= FL_HAS_SHIELD; a.flags2 |= FL2_HAS_CHARGE; a.sh_cond = 30; a.sh_mdef = 14; a.sh_rdef = 14;
                     a.skills = SK_PRIMARY_MELEE | SK_STUN; a.perks = PERK_PATHFINDER;
                 }
                 1 => {
-                    // Heavy Armored Orc Warrior (High armor + Split Shield + Push)
+                    // Heavy Armored Orc Warrior (High armor + Split Shield + Line Breaker!)
                     a.hp_max = 185 + t * 30; a.fat_max = 150; a.msk = 66 + t * 8; a.mdef = 8 + t * 5; a.init = 76;
                     a.body_arm_max = 220 + t * 65; a.head_arm_max = 195 + t * 60;
                     a.dmg_min = 52 + t * 12; a.dmg_max = 74 + t * 14; a.arm_mult = 1.35; a.dir_mult = 0.36;
-                    a.pri_ap = 4; a.pri_fat = 14; a.flags |= FL_HAS_SHIELD | FL_HVT_ELITE; a.sh_cond = 48; a.sh_mdef = 16; a.sh_rdef = 16;
+                    a.pri_ap = 4; a.pri_fat = 14; a.flags |= FL_HAS_SHIELD | FL_HVT_ELITE; a.flags2 |= FL2_HAS_LINE_BREAKER; a.sh_cond = 48; a.sh_mdef = 16; a.sh_rdef = 16;
                     a.skills = SK_PRIMARY_MELEE | SK_SPLIT_SHIELD | SK_SHIELDWALL;
                     a.perks = PERK_BATTLE_FORGED | PERK_STEEL_BROW | PERK_PATHFINDER;
                 }
                 _ => {
-                    // Orc Berserker / Orc Warlord (Heavy 2H armor-crushing elite!)
+                    // Orc Berserker / Orc Warlord (Heavy 2H armor-crushing elite + Charge/Rage or Warcry/Line Breaker!)
                     let is_wl = t >= 1 && rng.randint(0, 2) == 0;
                     a.hp_max = if is_wl { 290 + t * 40 } else { 205 + t * 35 };
                     a.fat_max = 175; a.msk = 70 + t * 8; a.mdef = 10 + t * 5; a.brav = 90; a.init = 88;
@@ -971,6 +978,11 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
                     a.head_arm_max = if is_wl { 260 + t * 60 } else { 75 + t * 30 };
                     a.dmg_min = 66 + t * 14; a.dmg_max = 94 + t * 16; a.arm_mult = 1.45; a.dir_mult = 0.44;
                     a.pri_ap = 6; a.pri_fat = 16; a.flags |= FL_IS_2H | FL_HVT_ELITE | FL_IMM_KB;
+                    if is_wl {
+                        a.flags2 |= FL2_HAS_WARCRY | FL2_HAS_LINE_BREAKER;
+                    } else {
+                        a.flags2 |= FL2_IS_ORC_BERSERKER | FL2_HAS_CHARGE;
+                    }
                     a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_SPLIT_SHIELD;
                     a.perks = PERK_BERSERK | PERK_BATTLE_FORGED | PERK_STEEL_BROW | PERK_KILLING_FRENZY;
                 }
@@ -1155,6 +1167,11 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         tq_partial: false,
         is_mirror: is_camp_mirror || ps == 6 || ps == 7,
         legacy_g82: false,
+        use_u_pve: !(is_camp_mirror || ps == 6 || ps == 7),
+        max_cands_override: 0,
+        squad_focus_uid: -1,
+        squad_line_anchor: 0,
+        critical_budget_ms: 0,
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===

@@ -51,6 +51,8 @@ except Exception:
     _Gen79AfterstateInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+GEN84_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen84_afterstate_10m.onnx"
+GEN84_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen84_afterstate_head.bin"
 GEN83_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen83_afterstate_9m.onnx"
 GEN83_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen83_afterstate_head.bin"
 GEN82_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen82_afterstate_9m.onnx"
@@ -77,9 +79,12 @@ DEFAULT_LIVE_PUCT_MAX_DEPTH = 8
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
-DEFAULT_ATOMIC_ACCEPT_MARGIN = 2.6
-DEFAULT_PALE_ACCEPT_MARGIN = 2.6
-DEFAULT_MENTOR_K_MULT = 1.35
+DEFAULT_ATOMIC_ACCEPT_MARGIN = 7.6
+DEFAULT_PALE_ACCEPT_MARGIN = 7.2
+DEFAULT_PURE_PLAN_B_MODE = True
+DEFAULT_PURE_PLAN_B_TIE_EPS = 0.35
+DEFAULT_CRITICAL_BUDGET_MS = 780
+DEFAULT_MENTOR_K_MULT = 1.65
 DEFAULT_ENEMY_AGGRO_MODE = 0
 _OVERRIDE_ATOMIC_MARGIN: Any = None
 _OVERRIDE_PALE_MARGIN: Any = None
@@ -111,14 +116,23 @@ def get_ranker_inference() -> Any:
         force_g80 = os.environ.get("BB_FORCE_GEN80", "0") == "1"
         force_g81 = os.environ.get("BB_FORCE_GEN81", "0") == "1"
         force_g82 = os.environ.get("BB_FORCE_GEN82", "0") == "1"
+        force_g83 = os.environ.get("BB_FORCE_GEN83", "0") == "1"
         if (not force_g79) and (not force_g80) and (not force_g81) and _Gen79AfterstateInference is not None:
             cand_pairs = (
                 ((GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD), (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD))
                 if force_g82
                 else (
-                    (GEN83_AFTERSTATE_ONNX, GEN83_AFTERSTATE_HEAD),
-                    (GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD),
-                    (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD),
+                    (
+                        (GEN83_AFTERSTATE_ONNX, GEN83_AFTERSTATE_HEAD),
+                        (GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD),
+                    )
+                    if force_g83
+                    else (
+                        (GEN84_AFTERSTATE_ONNX, GEN84_AFTERSTATE_HEAD),
+                        (GEN83_AFTERSTATE_ONNX, GEN83_AFTERSTATE_HEAD),
+                        (GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD),
+                        (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD),
+                    )
                 )
             )
             for ox_p, hd_p in cand_pairs:
@@ -235,6 +249,10 @@ ATOMIC_KIND_NAMES = {
     50: "pale_banshee_wail",
     51: "pale_horrific_wail",
     52: "pale_ghost_touch",
+    53: "attack_primary",
+    54: "step_and_attack",
+    55: "move_anti_charge",
+    56: "move_occupy_corpse",
 }
 
 
@@ -460,6 +478,20 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
             live_obj["is_mirror"] = bool(payload["is_mirror"])
         if "corpses" in payload:
             live_obj["corpses"] = payload["corpses"]
+        if "useUPve" in payload or "use_u_pve" in payload:
+            live_obj["useUPve"] = bool(payload.get("useUPve", payload.get("use_u_pve", True)))
+        else:
+            live_obj["useUPve"] = not bool(payload.get("is_mirror", False))
+        if "maxCands" in payload or "max_cands" in payload:
+            live_obj["maxCands"] = int(payload.get("maxCands", payload.get("max_cands", 32)))
+        if "squadFocusId" in payload:
+            live_obj["squadFocusId"] = int(payload["squadFocusId"])
+        if "squadLine" in payload:
+            live_obj["squadLine"] = int(payload["squadLine"])
+        if "criticalBudgetMs" in payload or "critical_budget_ms" in payload:
+            live_obj["criticalBudgetMs"] = int(payload.get("criticalBudgetMs", payload.get("critical_budget_ms", 0)))
+        elif int(payload.get("budget_ms", 0) or 0) >= 480:
+            live_obj["criticalBudgetMs"] = DEFAULT_CRITICAL_BUDGET_MS
         return json.dumps(live_obj, separators=(",", ":")), root_uid, actors_list, w, h
     cs = payload.get("compact_state", payload)
     units = cs.get("units", payload.get("units", []))
@@ -555,11 +587,13 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     t0 = time.perf_counter()
     if _RS_ENGINE is None:
         return {"ok": False, "error": "headless_bb_rs_unavailable"}
-    budget_ms = max(15, min(490, int(payload.get("budget_ms", default_budget_ms))))
+    budget_ms = max(15, min(780, int(payload.get("budget_ms", default_budget_ms))))
     n_beliefs = max(2, min(16, int(payload.get("n_beliefs", 16))))
     mode_macro = bool(payload.get("mode_macro", False))
     fallback_regime = max(0, min(3, int(payload.get("fallback_regime", 0))))
     rng_seed = int(payload.get("crn_seed", payload.get("rng_seed", 79001))) & 0x7FFFFFFF
+    pure_plan_b_mode = bool(payload.get("pure_plan_b_mode", DEFAULT_PURE_PLAN_B_MODE))
+    tie_eps = float(payload.get("tie_eps", DEFAULT_PURE_PLAN_B_TIE_EPS))
     if (not mode_macro) and (_OVERRIDE_ATOMIC_MARGIN is not None):
         accept_margin = float(_OVERRIDE_ATOMIC_MARGIN)
     else:
@@ -577,21 +611,25 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     onnx_s = str(getattr(ranker, "onnx_path", "")) if ranker is not None else ""
     is_as_v4 = ranker is not None and getattr(ranker, "supports_afterstate_v4", False)
     engine_tag = (
-        "gen83_rust_4090_afterstate_9m"
-        if (is_as_v4 and "gen83_afterstate" in onnx_s)
+        "gen84_rust_4090_afterstate_10m"
+        if (is_as_v4 and "gen84_afterstate" in onnx_s)
         else (
-            "gen82_rust_4090_afterstate_9m"
-            if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
+            "gen83_rust_4090_afterstate_9m"
+            if (is_as_v4 and "gen83_afterstate" in onnx_s)
             else (
-                "gen81_rust_4090_afterstate_4m"
-                if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
+                "gen82_rust_4090_afterstate_9m"
+                if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
                 else (
-                    "gen80_rust_4090_afterstate_4m"
-                    if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                    "gen81_rust_4090_afterstate_4m"
+                    if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
                     else (
-                        "gen79_rust_4090_afterstate_8m"
-                        if is_as_v4
-                        else "gen79_rust_4090_puct_k12"
+                        "gen80_rust_4090_afterstate_4m"
+                        if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                        else (
+                            "gen79_rust_4090_afterstate_8m"
+                            if is_as_v4
+                            else "gen79_rust_4090_puct_k12"
+                        )
                     )
                 )
             )
@@ -702,7 +740,7 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             nn_probs = None
             nn_logits = None
 
-    rem_budget = max(15, min(465, int(budget_ms - nn_ms)))
+    rem_budget = max(15, min(740, int(budget_ms - nn_ms)))
     rs_res = json.loads(
         _RS_ENGINE.ismcts_select_action(
             live_json, root_uid, rem_budget, n_beliefs, nn_probs, fallback_regime, rng_seed, mode_macro,
@@ -841,6 +879,9 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
             mentor_k_mult=m_k,
             adj_unhold=adj_unhold,
             healthy_solo_sw=healthy_solo_sw,
+            pure_plan_b_mode=pure_plan_b_mode,
+            tie_eps=tie_eps,
+            total_sims=int(rs_res.get("total_sims", 0)),
         )
         best_idx = chosen_alt
         if chosen_alt > 0:
@@ -870,6 +911,8 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
                 dest_x, dest_y = -1, -1
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    focus_target_id = target_ext_id if target_ext_id >= 0 else int(payload.get("squadFocusId", -1))
+    line_anchor = dest_x if (dest_x >= 0 and best_kind in (15, 16, 46, 47, 48, 55, 56)) else int(payload.get("squadLine", 0))
     out = {
         "ok": True,
         "engine": engine_tag,
@@ -886,6 +929,9 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
         "best_dest_tile": best_dest_tile,
         "dest_x": dest_x,
         "dest_y": dest_y,
+        "focus_target_id": focus_target_id,
+        "line_anchor": line_anchor,
+        "critical_ext": bool(rs_res.get("critical_ext", False)),
         "max_depth": max_depth,
         "min_nodes_expanded": int(rs_res.get("min_nodes_expanded", 0)),
         "gap": round(float(gap), 3),
@@ -1441,21 +1487,25 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
             onnx_name = os.path.basename(onnx_s) if onnx_s else "none"
             is_as_v4 = _RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False)
             eng = (
-                "gen83_rust_4090_afterstate_9m"
-                if (is_as_v4 and "gen83_afterstate" in onnx_s)
+                "gen84_rust_4090_afterstate_10m"
+                if (is_as_v4 and "gen84_afterstate" in onnx_s)
                 else (
-                    "gen82_rust_4090_afterstate_9m"
-                    if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
+                    "gen83_rust_4090_afterstate_9m"
+                    if (is_as_v4 and "gen83_afterstate" in onnx_s)
                     else (
-                        "gen81_rust_4090_afterstate_4m"
-                        if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
+                        "gen82_rust_4090_afterstate_9m"
+                        if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
                         else (
-                            "gen80_rust_4090_afterstate_4m"
-                            if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                            "gen81_rust_4090_afterstate_4m"
+                            if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
                             else (
-                                "gen79_rust_4090_afterstate_8m"
-                                if is_as_v4
-                                else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                                "gen80_rust_4090_afterstate_4m"
+                                if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                                else (
+                                    "gen79_rust_4090_afterstate_8m"
+                                    if is_as_v4
+                                    else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                                )
                             )
                         )
                     )
@@ -1473,13 +1523,13 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 "ok": True,
                 "engine": eng,
                 "model": onnx_name,
-                "protocol_version": "gen83.tq_qh_cshot_mirror.v1",
-                "rules_version": "gen83.1_9_0.v1",
+                "protocol_version": "gen84.pure_planb_k32_f54.v1",
+                "rules_version": "gen84.1_9_0.v1",
                 "rust_ready": _RS_ENGINE is not None,
                 "ranker_ready": rk is not None,
                 "telemetry_enabled": _TELEMETRY_WRITER is not None,
                 "pid": os.getpid(),
-                "hard_cap_ms": 500,
+                "hard_cap_ms": 780,
                 "default_rollouts": self.default_rollouts,
                 "default_horizon_rounds": self.default_horizon,
                 "requests_served": RolloutRequestHandler.plan_b_req_count,

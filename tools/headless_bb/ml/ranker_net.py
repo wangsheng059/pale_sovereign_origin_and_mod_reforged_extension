@@ -39,9 +39,9 @@ except ImportError:
 
 MAX_NN_ENTITIES = 64
 F_ENT_LEGACY = 40
-F_ENT = int(getattr(rs, "F_ENT", 46)) if rs is not None else 46
+F_ENT = int(getattr(rs, "F_ENT", 54)) if rs is not None else 54
 F_PAIR = 8
-MAX_NN_CANDS = int(getattr(rs, "MAX_NN_CANDS", 24)) if rs is not None else 24
+MAX_NN_CANDS = int(getattr(rs, "MAX_NN_CANDS", 32)) if rs is not None else 32
 F_CAND = 32
 F_GLOBAL = 16
 VALUE_SCALE = float(getattr(rs, "VALUE_SCALE_G82", 175.0)) if rs is not None else 175.0
@@ -835,6 +835,24 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
             v_root = float(np.dot(pi_vals, q_vals)) if k > 0 else 0.0
             z_sym = v_root
             has_z_sym = False
+        if first_u32 == ZBIN_V3_MAGIC and version >= 5:
+            q_sym_vals = np.frombuffer(mv[pos : pos + k * 4], dtype="<f4").copy()
+            pos += k * 4
+            pve_aux = np.frombuffer(mv[pos : pos + k * 5 * 2], dtype="<f2").reshape(k, 5).copy()
+            pos += k * 5 * 2
+            z_outcome = int(mv[pos])
+            pos += 1
+            z_ally_loss = float(np.frombuffer(mv[pos : pos + 2], dtype="<f2")[0])
+            z_enemy_clr = float(np.frombuffer(mv[pos + 2 : pos + 4], dtype="<f2")[0])
+            pos += 4
+            has_v5_pve = True
+        else:
+            q_sym_vals = q_vals.copy()
+            pve_aux = np.zeros((k, 5), dtype=np.float16)
+            z_outcome = 0 if z_sym > 120.0 else (2 if z_sym < -120.0 else 1)
+            z_ally_loss = 0.0
+            z_enemy_clr = 1.0 if z_outcome == 0 else 0.0
+            has_v5_pve = False
         cand_feats = np.frombuffer(mv[pos : pos + k * F_CAND * 2], dtype="<f2").reshape(k, F_CAND).copy()
         pos += k * F_CAND * 2
 
@@ -857,13 +875,19 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
             "is_macro": is_macro,
             "eco_id": eco_id,
             "q": q_vals,
+            "q_sym": q_sym_vals,
             "pi": pi_vals,
             "aux": aux_risk,
+            "pve_aux": pve_aux,
             "se": se_vals,
             "sd": sd_vals,
             "v_root": v_root,
             "z_sym": z_sym,
+            "z_outcome": z_outcome,
+            "z_ally_loss": z_ally_loss,
+            "z_enemy_clr": z_enemy_clr,
             "has_z_sym": has_z_sym,
+            "has_v5_pve": has_v5_pve,
             "cand": cand_feats,
             "states": states,
         })
@@ -898,6 +922,7 @@ class HexAfterstateNetGen79(nn.Module):
         shared_pair_bias: bool = False,
         use_nat_win_aux: bool = False,
         nat_win_weight: float = 0.0,
+        aux_dim: int = 2,
     ):
         super().__init__()
         self.d_model = d_model
@@ -911,6 +936,7 @@ class HexAfterstateNetGen79(nn.Module):
         self.shared_pair_bias = bool(shared_pair_bias)
         self.use_nat_win_aux = bool(use_nat_win_aux)
         self.nat_win_weight = float(nat_win_weight)
+        self.aux_dim = int(aux_dim)
 
         self.ent_in = nn.Sequential(
             nn.Linear(f_ent, d_model),
@@ -965,7 +991,7 @@ class HexAfterstateNetGen79(nn.Module):
             nn.Linear(d_model, d_model // 2),
             nn.LayerNorm(d_model // 2),
             nn.GELU(),
-            nn.Linear(d_model // 2, 2),
+            nn.Linear(d_model // 2, self.aux_dim),
         )
         if self.use_nat_win_aux:
             self.nat_win_head = nn.Sequential(
@@ -980,8 +1006,8 @@ class HexAfterstateNetGen79(nn.Module):
         # DeepSets Cross-Candidate Relative Delta Scorer (magic 0x47373949 "G79I", 1:1 with Rust CPU <0.12ms!)
         # Input per candidate k: [h_post - h_pre (D), h_post - h_post0 (D), h_post (D),
         #                         cand_k (32), cand_k - cand_0 (32),
-        #                         v_pre, v_post, v_post - v_post0, aux_k[2], aux_k - aux_0 [2], is_base_arm] (8)
-        self.dim_in = d_model * 3 + f_cand * 2 + 8
+        #                         v_pre, v_post, v_post - v_post0, aux_k[aux_dim], aux_k - aux_0 [aux_dim], is_base_arm]
+        self.dim_in = d_model * 3 + f_cand * 2 + 4 + 2 * self.aux_dim
         self.u_dim = d_model
         self.delta_fc1 = nn.Linear(self.dim_in, self.u_dim)
         self.delta_ln1 = nn.LayerNorm(self.u_dim)
@@ -1037,13 +1063,31 @@ class HexAfterstateNetGen79(nn.Module):
             v_r = v_r + self.nat_win_weight * (nw[:, 0] - nw[:, 1])
         return v_r
 
+    def _activate_aux_1b(self, aux_raw: torch.Tensor) -> torch.Tensor:
+        if self.aux_dim >= 6:
+            p_3way = F.softmax(aux_raw[:, :3], dim=-1)
+            p_cont = torch.sigmoid(aux_raw[:, 3:])
+            return torch.cat([p_3way, p_cont], dim=-1)
+        return torch.sigmoid(aux_raw)
+
+    def _activate_aux_2b(self, aux_pos: torch.Tensor, aux_neg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        if self.aux_dim >= 6:
+            # Exact perspective-symmetric 3-way outcome probabilities:
+            # P_win(swap(s)) == P_loss(s) and P_timeout(swap(s)) == P_timeout(s) identically!
+            sym_w = 0.5 * (aux_pos[:, 0] + aux_neg[:, 2])
+            sym_t = 0.5 * (aux_pos[:, 1] + aux_neg[:, 1])
+            sym_l = 0.5 * (aux_pos[:, 2] + aux_neg[:, 0])
+            sym_logits = torch.stack([sym_w, sym_t, sym_l], dim=-1)
+            p_3way = F.softmax(sym_logits, dim=-1)
+            p_cont = torch.sigmoid(aux_pos[:, 3:])
+            return torch.cat([p_3way, p_cont], dim=-1), torch.cat([sym_logits, aux_pos[:, 3:]], dim=-1)
+        return torch.sigmoid(aux_pos), aux_pos
+
     def forward_board_1b(
         self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Single-pass 1B backbone for fast True Afterstate Policy inference (2x fewer FLOPs vs 2B swap!).
-        Returns `(h_pos [B, D], v_raw [B], aux_prob [B, 2])`.
-        For exact perspective-antisymmetric Value evaluation (`|V(s) + V(swap(s))| == 0.00e+00`),
-        callers feed `[s, swap(s)]` (2B) and compute `tanh(0.5 * (v_raw(s) - v_raw(swap(s))))`.
+        Returns `(h_pos [B, D], v_raw [B], aux_prob [B, aux_dim])`.
         """
         ent_c = ent.clamp(-3.0, 3.0)
         glob_c = glob.clamp(-3.0, 3.0)
@@ -1052,14 +1096,14 @@ class HexAfterstateNetGen79(nn.Module):
 
         h_pos = self._encode_clean_board(ent_clean, pair, glob_clean)
         v_raw = self._eval_val_raw(h_pos)
-        aux_prob = torch.sigmoid(self.aux_head(h_pos))
+        aux_prob = self._activate_aux_1b(self.aux_head(h_pos))
         return h_pos, v_raw, aux_prob
 
     def forward_board(
         self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Single-track backbone pass returning `(h_board [B, D], v_anti [B], aux_prob [B, 2])`.
-        Guarantees exact `|V(s) + V(swap(s))| == 0.00e+00` by construction!
+        """Single-track 2B backbone pass returning `(h_board [B, D], v_anti [B], aux_prob [B, aux_dim])`.
+        Guarantees exact `|V(s) + V(swap(s))| == 0.00e+00` and (when aux_dim>=6) exact `|P_win(swap)-P_loss| == 0.00e+00`!
         """
         ent_c = ent.clamp(-3.0, 3.0)
         glob_c = glob.clamp(-3.0, 3.0)
@@ -1073,11 +1117,12 @@ class HexAfterstateNetGen79(nn.Module):
 
         h_both = self._encode_clean_board(ent_both, pair_both, glob_both)
         v_both = self._eval_val_raw(h_both)
+        aux_both = self.aux_head(h_both)
         h_pos, _h_neg = h_both.chunk(2, dim=0)
         v_pos, v_neg = v_both.chunk(2, dim=0)
+        aux_pos, aux_neg = aux_both.chunk(2, dim=0)
         v_anti = torch.tanh(0.5 * (v_pos - v_neg))
-        aux_logits = self.aux_head(h_pos)
-        aux_prob = torch.sigmoid(aux_logits)
+        aux_prob, _ = self._activate_aux_2b(aux_pos, aux_neg)
         return h_pos, v_anti, aux_prob
 
     def forward_board_train(
@@ -1099,11 +1144,37 @@ class HexAfterstateNetGen79(nn.Module):
             torch.cat([glob_clean, glob_s], dim=0),
         )
         v_both = self._eval_val_raw(h_both)
+        aux_both = self.aux_head(h_both)
         h_pos, _ = h_both.chunk(2, dim=0)
         v_pos, v_neg = v_both.chunk(2, dim=0)
+        aux_pos, aux_neg = aux_both.chunk(2, dim=0)
         v_anti = torch.tanh(0.5 * (v_pos - v_neg))
-        aux_logits = self.aux_head(h_pos)
-        return h_pos, v_anti, v_pos, v_neg, torch.sigmoid(aux_logits), aux_logits
+        aux_prob, aux_logits = self._activate_aux_2b(aux_pos, aux_neg)
+        return h_pos, v_anti, v_pos, v_neg, aux_prob, aux_logits
+
+    def forward_board_train_g84(
+        self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Gen 84 dual-head training pass exposing raw `aux_pos` & `aux_neg` for 1B-vs-2B 3-way symmetry anchoring."""
+        ent_c = ent.clamp(-3.0, 3.0)
+        glob_c = glob.clamp(-3.0, 3.0)
+        ent_clean = torch.cat([torch.zeros_like(ent_c[..., :1]), ent_c[..., 1:]], dim=-1)
+        glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
+
+        ent_s, pair_s, glob_s = swap_perspective_tensors(ent_clean, pair, glob_clean)
+        h_both = self._encode_clean_board(
+            torch.cat([ent_clean, ent_s], dim=0),
+            torch.cat([pair, pair_s], dim=0),
+            torch.cat([glob_clean, glob_s], dim=0),
+        )
+        v_both = self._eval_val_raw(h_both)
+        aux_both = self.aux_head(h_both)
+        h_pos, _ = h_both.chunk(2, dim=0)
+        v_pos, v_neg = v_both.chunk(2, dim=0)
+        aux_pos, aux_neg = aux_both.chunk(2, dim=0)
+        v_anti = torch.tanh(0.5 * (v_pos - v_neg))
+        aux_prob_sym, aux_logits_sym = self._activate_aux_2b(aux_pos, aux_neg)
+        return h_pos, v_anti, v_pos, v_neg, aux_prob_sym, aux_logits_sym, aux_pos, aux_neg
 
     def forward_board_with_aux_logits(
         self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
@@ -1249,6 +1320,25 @@ def export_afterstate_gen79_to_onnx(
     )
     model_cpu.export_head_binary(head_path)
     return onnx_path, head_path
+
+
+def build_gen84_afterstate_10m(dropout: float = 0.08) -> HexAfterstateNetGen79:
+    """Build Gen 84 ~9.4M dual-head antisymmetric afterstate network (F_ENT=54, aux_dim=6, shared_pair_bias=True)."""
+    return HexAfterstateNetGen79(
+        d_model=320,
+        n_heads=8,
+        n_layers=6,
+        d_ff=1280,
+        head_hidden=256,
+        dropout=dropout,
+        f_ent=54,
+        f_cand=F_CAND,
+        f_global=F_GLOBAL,
+        shared_pair_bias=True,
+        use_nat_win_aux=False,
+        nat_win_weight=0.0,
+        aux_dim=6,
+    )
 
 
 class Gen79AfterstateInference:

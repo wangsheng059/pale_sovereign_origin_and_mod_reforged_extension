@@ -262,7 +262,7 @@ fn build_session_trt_fp16(
 ) -> ort::Result<Session> {
     let min_s = make_trt_shapes(kind, n_bucket, 1, 1, model_fe);
     let opt_k = crate::search::MAX_NN_CANDS.max(6);
-    let max_k = opt_k.max(24);
+    let max_k = opt_k.max(32);
     let opt_s = make_trt_shapes(kind, n_bucket, 64, opt_k, model_fe);
     let max_s = make_trt_shapes(kind, n_bucket, 128, max_k, model_fe);
     let prefix = cache_prefix_for(model_path, kind, n_bucket, opt_k, model_fe);
@@ -1028,11 +1028,20 @@ fn fill_compact_states_parallel(
 }
 
 /// Fast zero-alloc direct True Afterstate batch evaluation directly from `CompactBoardState`s into `CUDA_PINNED` TRT buckets.
-/// When `values_only=true`, skips copying `emb` and `aux` output tensors (used by MCTS `leaf_mode >= 3`).
+/// When `values_only=true`, skips copying `emb` (and skips `aux` unless `want_aux=true`).
 pub fn eval_afterstate_compact_direct(
     states: &[crate::search::CompactBoardState],
     n_in: usize,
     values_only: bool,
+) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), String> {
+    eval_afterstate_compact_direct_ext(states, n_in, values_only, false)
+}
+
+pub fn eval_afterstate_compact_direct_ext(
+    states: &[crate::search::CompactBoardState],
+    n_in: usize,
+    values_only: bool,
+    want_aux: bool,
 ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), String> {
     let batch_size = states.len();
     if batch_size == 0 {
@@ -1076,7 +1085,17 @@ pub fn eval_afterstate_compact_direct(
                         .try_extract_tensor::<f32>()
                         .map_err(|e| format!("extract val out err: {e}"))?;
                     let stride = sl.len() / b_bucket.max(1);
-                    return Ok((Vec::new(), sl[..batch_size * stride].to_vec(), Vec::new()));
+                    let val_out = sl[..batch_size * stride].to_vec();
+                    let aux_out = if want_aux && n_out >= 3 {
+                        let (_, asl) = outputs[2]
+                            .try_extract_tensor::<f32>()
+                            .map_err(|e| format!("extract aux out err: {e}"))?;
+                        let astride = asl.len() / b_bucket.max(1);
+                        asl[..batch_size * astride].to_vec()
+                    } else {
+                        Vec::new()
+                    };
+                    return Ok((Vec::new(), val_out, aux_out));
                 }
                 let mut outs = Vec::with_capacity(n_out);
                 for i in 0..n_out {

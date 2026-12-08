@@ -5,7 +5,7 @@ use crate::combat::*;
 use crate::hex::{has_los, zoc_count_at};
 use crate::ort_eval;
 use crate::policy::*;
-use crate::procgen::{generate_procedural_battle, GEN80_ENEMY_SCHED, GEN81_ENEMY_SCHED};
+use crate::procgen::{generate_procedural_battle, GEN80_ENEMY_SCHED, GEN81_ENEMY_SCHED, GEN84_ENEMY_SCHED};
 use crate::state::*;
 use rayon::prelude::*;
 use std::sync::{Mutex, OnceLock};
@@ -16,13 +16,22 @@ pub const MAX_NN_CORPSES: usize = 8;
 pub const MAX_NN_TERRAIN: usize = 8;
 pub const MAX_NN_ENTITIES: usize = 64; // Gen 79: 48 balanced actors + 8 corpses + 8 terrain anchors
 pub const F_ENT_LEGACY: usize = 40;
-pub const F_ENT: usize = 46;          // Gen 82: 40 base cols + 6 public turn-synergy & Focus Blackboard cols
+pub const F_ENT: usize = 54;          // Gen 84: 40 base + 6 turn-synergy + 8 public Orc/Undead/tactical cols
 pub const F_PAIR: usize = 8;
-pub const MAX_NN_CANDS: usize = 24;   // Gen 82 Phase 0.3: K_root <= 24 multi-target / AoE / QH / tactical-move / Ghost pool
+pub const MAX_NN_CANDS: usize = 32;   // Gen 84 Pillar 1: K_root <= 32 (anti-charge / Spearwall / corpse denial / primary attacks)
 pub const INTERNAL_K_CHILD: usize = 6; // Gen 82: K_child = 6 offline (8 at >=250ms live budget)
 pub const F_CAND: usize = 32;
 pub const F_GLOBAL: usize = 16;
 pub const VALUE_SCALE_G82: f32 = 175.0;
+
+#[inline]
+pub fn effective_max_cands(s: &FlatBattleState) -> usize {
+    if s.max_cands_override > 0 {
+        (s.max_cands_override as usize).clamp(4, MAX_NN_CANDS)
+    } else {
+        MAX_NN_CANDS
+    }
+}
 
 /// Compute side-invariant relative turn-order position `in [0, 1]` for all actors in `pub_s`.
 /// Uses ONLY `pub_s`'s public turn queue and public effective initiative -> 0 FoW leak & 100% perspective-symmetric!
@@ -176,6 +185,137 @@ fn fill_gen82_synergy_cols(pub_s: &FlatBattleState, uid: usize, turn_rel: f32, d
     dst6[3] = if has_shred_cc { 1.0 } else { 0.0 };
     dst6[4] = ghost_ward_n;
     dst6[5] = if is_shaken || is_focus { 1.0 } else { 0.0 };
+}
+
+/// Strictly side-neutral corpse denial feature in `[0, 1]` for corpse tokens (col 51).
+#[inline]
+fn corpse_denial_feat(pub_s: &FlatBattleState, tile: usize) -> f32 {
+    if tile >= pub_s.map.n_tiles || pub_s.corpse_tile[tile] == 0 {
+        return 0.0;
+    }
+    let cf = pub_s.corpse_tile[tile];
+    let mut v = if (cf & CORPSE_SELF_RES) != 0 { 0.55f32 } else { 0.20f32 };
+    if (cf & CORPSE_HIGH_WEP) != 0 {
+        v += 0.45f32;
+    }
+    if pub_s.occ_actor[tile] >= 0 {
+        v *= 0.25f32;
+    }
+    v.clamp(0.0, 1.0)
+}
+
+/// Populate Gen 84 strictly public, 100% perspective-symmetric entity columns `46..54` from `pub_s`:
+///   46: `can_charge_or_linebreaker_next_turn`
+///   47: `is_spearwall_or_indomitable_or_brace`
+///   48: `is_berserker_or_rage_stack_norm`
+///   49: `shield_durability_norm`
+///   50: `self_res_undead_threat`
+///   51: `corpse_denial_value` (camping or adjacent to high-value uncamped corpse)
+///   52: `ally_flank_support_count_norm`
+///   53: `incoming_charge_threat_count_norm`
+#[inline]
+fn fill_gen84_public_cols(pub_s: &FlatBattleState, uid: usize, dst8: &mut [f32]) {
+    let a = &pub_s.actors[uid];
+    let mobile = !a.is_rooted() && !a.is_stunned() && a.morale != MORALE_FLEEING;
+    let has_chg_lb = (a.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0
+        || (a.skills & SK_JUGGERNAUT_CHARGE) != 0;
+    let mut foe_in_chg_r = false;
+    let mut incoming_chargers = 0i32;
+    if a.tile >= 0 {
+        for oi in 0..pub_s.n_actors {
+            let o = &pub_s.actors[oi];
+            if !o.alive() || o.non_combatant() || o.tile < 0 || o.side == a.side {
+                continue;
+            }
+            let d = pub_s.map.tile_dist(a.tile, o.tile);
+            if has_chg_lb && d >= 1 && d <= 5 {
+                foe_in_chg_r = true;
+            }
+            if d >= 2
+                && d <= 4
+                && !o.is_rooted()
+                && !o.is_stunned()
+                && o.morale != MORALE_FLEEING
+                && ((o.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0
+                    || (o.skills & SK_JUGGERNAUT_CHARGE) != 0)
+            {
+                incoming_chargers += 1;
+            }
+        }
+    }
+
+    let col46 = if has_chg_lb && mobile && a.fat < a.fat_max.saturating_sub(12) {
+        if foe_in_chg_r { 1.0 } else { 0.5 }
+    } else {
+        0.0
+    };
+    let col47 = if (a.effects & EFF_SPEARWALL) != 0 {
+        1.0
+    } else if (a.effects & EFF_INDOMITABLE) != 0 {
+        0.75
+    } else if (a.skills & (SK_SPEARWALL | SK_INDOMITABLE)) != 0 && a.ap >= 4 {
+        0.35
+    } else {
+        0.0
+    };
+    let col48 = if a.berserk_rage_stacks > 0 {
+        ((a.berserk_rage_stacks as f32) / 5.0).clamp(0.25, 1.0)
+    } else if (a.flags2 & FL2_IS_ORC_BERSERKER) != 0 || (a.effects & EFF_BERSERKER_RAGE) != 0 {
+        0.25
+    } else if (a.perks & PERK_BERSERK) != 0 && a.is_2h() {
+        0.15
+    } else {
+        0.0
+    };
+    let col49 = if a.has_shield() {
+        (a.sh_cond as f32 / 64.0).clamp(0.05, 1.5)
+    } else {
+        0.0
+    };
+    let col50 = if (a.flags & FL_IS_ZOMBIE) != 0 && (a.flags2 & FL2_HAS_SELF_RES) == 0 {
+        1.0
+    } else if a.is_undead() && (a.flags & FL_HVT_CASTER) != 0 {
+        0.5
+    } else {
+        0.0
+    };
+    let mut col51 = 0.0f32;
+    let mut adj_allies = 0i32;
+    if a.tile >= 0 && (a.tile as usize) < pub_s.map.n_tiles {
+        let tu = a.tile as usize;
+        if pub_s.corpse_tile[tu] != 0 {
+            col51 = 1.0;
+        }
+        for dir in 0..6 {
+            let nb = pub_s.map.neighbors[tu][dir];
+            if nb < 0 {
+                continue;
+            }
+            let nbu = nb as usize;
+            if col51 < 0.5 && pub_s.corpse_tile[nbu] != 0 && pub_s.occ_actor[nbu] < 0 {
+                let cf = pub_s.corpse_tile[nbu];
+                if (cf & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) != 0 {
+                    col51 = 0.5;
+                }
+            }
+            let ou = pub_s.occ_actor[nbu];
+            if ou >= 0 && (ou as usize) < pub_s.n_actors {
+                let oa = &pub_s.actors[ou as usize];
+                if oa.alive() && !oa.non_combatant() && oa.side == a.side {
+                    adj_allies += 1;
+                }
+            }
+        }
+    }
+
+    dst8[0] = col46;
+    dst8[1] = col47;
+    dst8[2] = col48;
+    dst8[3] = col49;
+    dst8[4] = col50;
+    dst8[5] = col51;
+    dst8[6] = (adj_allies as f32 / 4.0).clamp(0.0, 1.5);
+    dst8[7] = (incoming_chargers as f32 / 3.0).clamp(0.0, 1.5);
 }
 
 /// Strictly public, perspective-normalized Entity-Graph + Corpse/Terrain + Candidate feature bundle (Gen 78 v3).
@@ -388,6 +528,7 @@ pub fn extract_public_graph_with_cands(
         ent_feats[base + 38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
         ent_feats[base + 39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
         fill_gen82_synergy_cols(&pub_s, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut ent_feats[base + 40..base + 46]);
+        fill_gen84_public_cols(&pub_s, uid, &mut ent_feats[base + 46..base + 54]);
 
         tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
         cx_sum += pub_s.map.pos_x[a.tile as usize] as f32;
@@ -444,6 +585,7 @@ pub fn extract_public_graph_with_cands(
         ent_feats[base + 30] = (pub_s.map.levels[ctu] as f32 - rl) / 3.0;
         ent_feats[base + 31] = (d_root as f32 / 15.0).min(1.5);
         ent_feats[base + 36] = 1.0; // is_corpse_token!
+        ent_feats[base + 51] = corpse_denial_feat(&pub_s, ctu);
         tok_meta.push((ct, 2, 0, 0));
     }
 
@@ -534,7 +676,8 @@ pub fn extract_public_graph_with_cands(
     global_feats[14] = my_hg_n / my_alive.max(1.0);
     global_feats[15] = foe_hg_n / foe_vis.max(1.0);
 
-    // 6. Build candidates (either pre-supplied internal cands, 4 Macro Regimes R0..R3, or up to K=12 Atomic Candidates)
+    // 6. Build candidates (pre-supplied internal cands, 4 Macro Regimes R0..R3, or up to K=32 Atomic Candidates)
+    let eff_k = effective_max_cands(&pub_s);
     let cands: Vec<CandidateAction> = if let Some(co) = cands_override {
         co.iter().copied().take(MAX_NN_CANDS).collect()
     } else if mode_macro {
@@ -542,7 +685,7 @@ pub fn extract_public_graph_with_cands(
             .map(|rg| CandidateAction { kind: 20 + rg, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
             .collect()
     } else {
-        generate_candidates_rs(&pub_s, eff_root, MAX_NN_CANDS)
+        generate_candidates_rs(&pub_s, eff_root, eff_k)
     };
 
     let mut cand_feats = vec![0.0f32; MAX_NN_CANDS * F_CAND];
@@ -558,15 +701,15 @@ pub fn extract_public_graph_with_cands(
             1 => 1,                  // wait
             2 => 2,                  // recover
             3 | 4 => 3,              // indom / adren
-            5 | 14 | 18 | 19 => 4,   // shieldwall / rotation / cover_ally / footwork
+            5 | 14 | 18 | 19 | 35 => 4, // shieldwall / rotation / cover_ally / footwork / spearwall
             6 | 17 | 34 => 5,        // net / arrow_knee / pocket_sand
             7 | 8 | 9 | 32 | 33 => 6,// disarm / stun / push / shield_bash / split_shield
-            10 | 11 | 12 | 13 => 7,  // alt attack / decap / take_aim / aimed_shot
+            10 | 11 | 12 | 13 | 53 | 54 => 7, // alt/primary attack / step_and_attack / decap / take_aim / aimed_shot
             20 => 8,                 // macro R0
             21 => 9,                 // macro R1
             22 => 10,                // macro R2
             23 => 11,                // macro R3
-            15 | 16 | 43 | 46 | 47 | 48 => 4, // move_cover / move_flank / riposte / move_engage / retreat / screen
+            15 | 16 | 43 | 46 | 47 | 48 | 55 | 56 => 4, // move_cover / move_flank / riposte / engage / retreat / screen / anti_charge / occupy_corpse
             45 => 5,                 // 0-AP quick hands swap
             24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 => 7, // mentor summon/raise/CE + 2H AoEs + handgonne + puncture + juggernaut
             _ => 6,                  // mentor curse / weaken / infuse / possess / reforge / ghost skills 49..52
@@ -609,8 +752,8 @@ pub fn extract_public_graph_with_cands(
             } else {
                 0.0
             };
-            // For corpse-targeted actions (mentor_raise=25, mentor_ce=26), bind exact corpse token slot!
-            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26) {
+            // For corpse-targeted actions (mentor_raise=25, mentor_ce=26, move_occupy_corpse=56), bind exact corpse token slot!
+            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND) {
                 for &(ct, sl) in &corpse_slots {
                     if ct == c.dest_tile {
                         tgt_slot = sl;
@@ -620,7 +763,7 @@ pub fn extract_public_graph_with_cands(
                 }
             }
         }
-        cand_feats[base + 23] = ((c.kind.min(53)) as f32) / 54.0;
+        cand_feats[base + 23] = ((c.kind.min(56)) as f32) / 56.0;
         // Gen 78 v3: Exact Target Token Gather index + Destination Geometry features!
         cand_feats[base + 24] = if tgt_slot >= 0 { (tgt_slot as f32) / 64.0 } else { 0.0 };
         cand_feats[base + 25] = if tgt_slot >= 0 { 1.0 } else { 0.0 };
@@ -794,6 +937,7 @@ pub fn extract_public_cands_meta_from_public(
         tok_len += 1;
     }
 
+    let eff_k = effective_max_cands(pub_s);
     let cands: Vec<CandidateAction> = if let Some(co) = cands_override {
         co.iter().copied().take(MAX_NN_CANDS).collect()
     } else if mode_macro {
@@ -801,7 +945,7 @@ pub fn extract_public_cands_meta_from_public(
             .map(|rg| CandidateAction { kind: 20 + rg, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
             .collect()
     } else {
-        generate_candidates_rs(pub_s, eff_root, MAX_NN_CANDS)
+        generate_candidates_rs(pub_s, eff_root, eff_k)
     };
 
     let n_valid = cands.len().min(MAX_NN_CANDS);
@@ -817,15 +961,15 @@ pub fn extract_public_cands_meta_from_public(
             1 => 1,
             2 => 2,
             3 | 4 => 3,
-            5 | 14 | 18 | 19 => 4,
+            5 | 14 | 18 | 19 | 35 => 4,
             6 | 17 | 34 => 5,
             7 | 8 | 9 | 32 | 33 => 6,
-            10 | 11 | 12 | 13 => 7,
+            10 | 11 | 12 | 13 | 53 | 54 => 7,
             20 => 8,
             21 => 9,
             22 => 10,
             23 => 11,
-            15 | 16 | 43 | 46 | 47 | 48 => 4,
+            15 | 16 | 43 | 46 | 47 | 48 | 55 | 56 => 4,
             45 => 5,
             24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 => 7,
             _ => 6,
@@ -868,7 +1012,7 @@ pub fn extract_public_cands_meta_from_public(
             } else {
                 0.0
             };
-            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26) {
+            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND) {
                 for &(ct, sl) in &corpse_slots {
                     if ct == c.dest_tile {
                         tgt_slot = sl;
@@ -878,7 +1022,7 @@ pub fn extract_public_cands_meta_from_public(
                 }
             }
         }
-        cand_feats[base + 23] = ((c.kind.min(53)) as f32) / 54.0;
+        cand_feats[base + 23] = ((c.kind.min(56)) as f32) / 56.0;
         cand_feats[base + 24] = if tgt_slot >= 0 { (tgt_slot as f32) / 64.0 } else { 0.0 };
         cand_feats[base + 25] = if tgt_slot >= 0 { 1.0 } else { 0.0 };
         if geom_tile >= 0 && (geom_tile as usize) < pub_s.map.n_tiles {
@@ -1081,6 +1225,7 @@ pub struct ISMCTSResult {
     pub root_priors: Option<Vec<f32>>,
     pub root_v_pre: f32,
     pub root_nn_ms: f64,
+    pub critical_ext: bool,
 }
 
 /// Strictly-public, faction-agnostic predicate identifying actively threatening Enemy High-Value Threat (HVT) units
@@ -1607,6 +1752,64 @@ pub fn value_to_bb_score(v: f32) -> f32 {
     VALUE_SCALE_G82 * vc.atanh()
 }
 
+/// Convert Gen 84 dual-head `(v_anti, aux[6])` to exact `U_pve` utility scale matching `eval_pve_utility_terminal`.
+/// `aux6 = [P_win, P_timeout, P_loss, E_ally_core_loss, E_enemy_cleared, P_collapse_next_r]`.
+#[inline]
+pub fn u_pve_from_nn_aux(v_anti: f32, aux6: &[f32]) -> f32 {
+    if aux6.len() < 6 {
+        return value_to_bb_score(v_anti);
+    }
+    let p_win = aux6[0].clamp(0.0, 1.0);
+    let p_to = aux6[1].clamp(0.0, 1.0);
+    let p_loss = aux6[2].clamp(0.0, 1.0);
+    let e_ally_loss = aux6[3].clamp(0.0, 1.0);
+    let e_enemy_clr = aux6[4].clamp(0.0, 1.0);
+    let p_collapse = aux6[5].clamp(0.0, 1.0);
+    let win_pts = 155.0 * p_win - 70.0 * p_to - 165.0 * p_loss;
+    let win_lock = if p_win >= 0.78 {
+        1.0 + 0.85 * ((p_win - 0.78) / 0.22).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let surv_pts = 155.0 - 155.0 * win_lock * e_ally_loss - 115.0 * (1.0 - e_enemy_clr);
+    win_pts + surv_pts + 20.0 * v_anti.clamp(-1.0, 1.0) - 12.0 * p_collapse
+}
+
+/// Evaluate a batch of non-terminal leaf states into search-utility scores (`U_pve` on PvE when Gen 84
+/// 6-dim aux head is loaded; strictly zero-sum `Q_sym` on Mirror or when Gen 83 2-dim aux model is loaded).
+fn batch_eval_leaf_scores_1b_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f32>> {
+    let bsz = leaf_states.len();
+    if bsz == 0 {
+        return Some(Vec::new());
+    }
+    if ort_eval::has_afterstate_model() {
+        let need_aux = leaf_states.iter().any(|st| !st.is_mirror && st.use_u_pve);
+        let extracted: Vec<CompactBoardState> = leaf_states
+            .par_iter()
+            .map(|st| extract_compact_board(st))
+            .collect();
+        let n_max = extracted.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+        if need_aux {
+            let (vals, aux_flat, aux_dim) = eval_afterstate_values_and_aux_1b(&extracted, n_max).ok()?;
+            let mut out = Vec::with_capacity(bsz);
+            for (i, st) in leaf_states.iter().enumerate() {
+                let v = vals.get(i).copied().unwrap_or(0.0);
+                if !st.is_mirror && st.use_u_pve && aux_dim >= 6 && (i + 1) * aux_dim <= aux_flat.len() {
+                    out.push(u_pve_from_nn_aux(v, &aux_flat[i * aux_dim..(i + 1) * aux_dim]));
+                } else {
+                    out.push(value_to_bb_score(v));
+                }
+            }
+            return Some(out);
+        } else {
+            let vals = eval_afterstate_values_1b(&extracted, n_max).ok()?;
+            return Some(vals.into_iter().map(value_to_bb_score).collect());
+        }
+    }
+    let vals = batch_eval_leaf_values_ort(leaf_states)?;
+    Some(vals.into_iter().map(value_to_bb_score).collect())
+}
+
 /// Result of descending one trajectory through an existing adversarial PUCT arena until hitting a frontier/terminal/max-depth.
 struct DescendResult {
     state: FlatBattleState,
@@ -1721,7 +1924,7 @@ fn descend_puct_to_frontier(
     }
 
     let (ended, _) = is_battle_over(&b);
-    let term_score = if ended { eval_endgame_score(&b) } else { 0.0 };
+    let term_score = if ended { eval_battle_utility(&b, false) } else { 0.0 };
     DescendResult {
         state: b,
         path,
@@ -1766,13 +1969,18 @@ fn run_wave_batched_puct_gen79(
     } else {
         (root_round + 16).clamp(24, battle_max_r)
     };
-    let wall_cap_ms = if hard_ms <= 200 {
+    let crit_budget_ms = beliefs[0].critical_budget_ms as u64;
+    let mut eff_hard_ms = hard_ms;
+    let mut eff_wall_cap_ms = if hard_ms <= 200 {
         (hard_ms + 24).min(215)
     } else if hard_ms <= 340 {
         (hard_ms + 10).min(350)
+    } else if hard_ms <= 470 {
+        (hard_ms + 4).min(475)
     } else {
-        (hard_ms + 4).min(460)
+        (hard_ms + 10).min(765)
     };
+    let mut critical_ext = false;
     let c_puct_root = 55.0f64;
 
     // Resolve effective leaf mode safely: NEVER substitute bare `eval_endgame_score` on non-terminal states!
@@ -1782,8 +1990,9 @@ fn run_wave_batched_puct_gen79(
         1 if has_val => 1,
         2 if has_val && leaf_blend_w > 0.0 => 2,
         3 if has_val => 3, // Stage 1 & Stage 2 H_cut truncated + 1B Value Head
-        4 if has_val => 4, // Gen 82 Hybrid: Stage 1 B=64 H_cut Value-Leaf; Stage 2 Zero-Bias CV + 34R Paired-CRN
-        5 if has_val => 5, // Stage 1 H_cut=5 Value-Leaf; Stage 2 H_cut=leaf_horizon(>=6, default 8) Value-Leaf
+        4 if has_val => 4, // Gen 82/83 Hybrid: Stage 1 B=64 H_cut Value-Leaf; Stage 2 Zero-Bias CV + 32/40R Paired-CRN
+        5 if has_val => 5, // Gen 84 Fast Dual-Head: Stage 1 H_cut=3 Value-Leaf; Stage 2 H_cut=leaf_horizon(default 6) Value-Leaf
+        6 if has_val => 6, // Gen 84 Deep Dual-Head: Stage 1 H_cut=4 Value-Leaf; Stage 2 H_cut=leaf_horizon(default 8) Value-Leaf
         _ => 0,
     };
     let w_blend = if eff_leaf_mode == 4 {
@@ -1794,20 +2003,19 @@ fn run_wave_batched_puct_gen79(
     let h_cut_s1: u16 = match eff_leaf_mode {
         3 => if leaf_horizon == 0 { 0 } else if leaf_horizon >= 2 { leaf_horizon.clamp(2, 12) } else { 6 },
         4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 12) } else { 2 },
-        5 => 3, // Gen 82 EI-2: fast 3-round Micro-Rollout + B=64 1B Value-Leaf in Stage 1!
+        5 => 3, // Fast 3-round Micro-Rollout + Dual-Head Leaf in Stage 1
+        6 => 4, // Deep 4-round Micro-Rollout + Dual-Head Leaf in Stage 1
         _ => leaf_horizon,
     };
     let h_cut_s2: u16 = match eff_leaf_mode {
         3 => if leaf_horizon == 0 { 0 } else if leaf_horizon >= 2 { leaf_horizon.clamp(2, 14) } else { 6 },
         4 => if leaf_horizon >= 2 { leaf_horizon.clamp(2, 14) } else { 2 },
-        5 => if leaf_horizon >= 4 { leaf_horizon.clamp(4, 14) } else { 6 }, // 6-round Paired-CRN + B=64 1B Value-Leaf in Stage 2!
+        5 => if leaf_horizon >= 4 { leaf_horizon.clamp(4, 14) } else { 6 },
+        6 => if leaf_horizon >= 5 { leaf_horizon.clamp(5, 16) } else { 8 },
         _ => leaf_horizon,
     };
     // Balance Stage-1 wave width (`batch_w`) with sequential PUCT tree-expansion waves across board sizes:
-    // - Pure GPU `H=0` or high live budgets (`hard_ms >= 340`) saturate TensorRT `B=64` (`48..60` boards/wave).
-    // - On 38-40 actor boards (`n_actors >= 28`) at `<=300ms`, `14` pairs (`28` workers across 24 cores) doubles
-    //   sequential Stage-1 waves so the multi-unit PUCT tree reaches full depth 5-6!
-    let n_pairs_s1 = if matches!(eff_leaf_mode, 1 | 3 | 4 | 5) {
+    let n_pairs_s1 = if matches!(eff_leaf_mode, 1 | 3 | 4 | 5 | 6) {
         if h_cut_s1 == 0 {
             30usize
         } else if hard_ms >= 340 {
@@ -1827,7 +2035,7 @@ fn run_wave_batched_puct_gen79(
         12usize
     };
     let batch_w = n_pairs_s1 * 2;
-    let n_pairs = if matches!(eff_leaf_mode, 1 | 3 | 5) {
+    let n_pairs = if matches!(eff_leaf_mode, 1 | 3 | 5 | 6) {
         if h_cut_s2 >= 7 {
             24usize
         } else if h_cut_s2 >= 5 {
@@ -1870,9 +2078,10 @@ fn run_wave_batched_puct_gen79(
         truncated: bool,
     }
 
-    let eval_leaf_jobs = |jobs: &mut Vec<LeafJob>, is_stage2: bool| -> bool {
+    let eval_leaf_jobs = |jobs: &mut Vec<LeafJob>, is_stage2: bool, cur_wall_cap: u64| -> bool {
         let trunc_mode = eff_leaf_mode == 3
             || eff_leaf_mode == 5
+            || eff_leaf_mode == 6
             || (eff_leaf_mode == 4 && (!is_stage2 || w_blend > 0.0));
         let target_r_cut = (root_round + if is_stage2 { h_cut_s2 } else { h_cut_s1 }).min(playout_max_rounds);
 
@@ -1882,7 +2091,7 @@ fn run_wave_batched_puct_gen79(
             }
             if let Some((nu, ref cand)) = jb.extra_step {
                 let extra_max_r = if jb.state.legacy_g82 { 24 } else { playout_max_rounds };
-                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.enemy_regime, jb.sync_seed, false, extra_max_r, t0, wall_cap_ms);
+                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.enemy_regime, jb.sync_seed, false, extra_max_r, t0, cur_wall_cap);
                 if let Some((na, na_min)) = next_d {
                     let rg = if na_min { jb.enemy_regime } else { fallback_regime };
                     finish_popped_actor_turn(&mut jb.state, na, rg, jb.sync_seed);
@@ -1890,7 +2099,7 @@ fn run_wave_batched_puct_gen79(
                 let (e1, _) = is_battle_over(&jb.state);
                 if e1 {
                     jb.is_terminal = true;
-                    jb.term_score = eval_endgame_score(&jb.state);
+                    jb.term_score = eval_battle_utility(&jb.state, false);
                     jb.final_score = jb.term_score;
                     return;
                 }
@@ -1904,14 +2113,14 @@ fn run_wave_batched_puct_gen79(
                     target_r,
                     jb.sync_seed,
                     Some(t0),
-                    wall_cap_ms,
+                    cur_wall_cap,
                 );
                 let (e2, _) = is_battle_over(&jb.state);
                 if e2 {
                     jb.is_terminal = true;
                     jb.term_score = sc_h;
                     jb.final_score = sc_h;
-                } else if jb.state.round < target_r && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+                } else if jb.state.round < target_r && (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
                     jb.truncated = true;
                 }
             } else if trunc_mode && target_r_cut > jb.state.round {
@@ -1922,20 +2131,20 @@ fn run_wave_batched_puct_gen79(
                     target_r_cut,
                     jb.sync_seed,
                     Some(t0),
-                    wall_cap_ms,
+                    cur_wall_cap,
                 );
                 let (e2, _) = is_battle_over(&jb.state);
                 if e2 || jb.state.round >= playout_max_rounds {
                     jb.is_terminal = true;
                     jb.term_score = sc_h;
                     jb.final_score = sc_h;
-                } else if jb.state.round < target_r_cut && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+                } else if jb.state.round < target_r_cut && (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
                     jb.truncated = true;
                 }
             }
         });
 
-        if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+        if (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
             return false;
         }
 
@@ -1949,15 +2158,15 @@ fn run_wave_batched_puct_gen79(
                 }
             }
             if !refs.is_empty() {
-                let vals_opt = if trunc_mode {
-                    batch_eval_leaf_values_1b_ort(&refs)
+                let scores_opt = if trunc_mode {
+                    batch_eval_leaf_scores_1b_ort(&refs)
                 } else {
-                    batch_eval_leaf_values_ort(&refs)
+                    batch_eval_leaf_values_ort(&refs).map(|vs| vs.into_iter().map(value_to_bb_score).collect())
                 };
-                if let Some(vals) = vals_opt {
+                if let Some(scores) = scores_opt {
                     for (vi, &ji) in idxs.iter().enumerate() {
-                        if vi < vals.len() {
-                            jobs[ji].nn_val_opt = Some(vals[vi]);
+                        if vi < scores.len() {
+                            jobs[ji].nn_val_opt = Some(scores[vi]);
                         }
                     }
                 }
@@ -1967,6 +2176,7 @@ fn run_wave_batched_puct_gen79(
         let stop_at_value = eff_leaf_mode == 1
             || eff_leaf_mode == 3
             || eff_leaf_mode == 5
+            || eff_leaf_mode == 6
             || (eff_leaf_mode == 4 && !is_stage2);
 
         jobs.par_iter_mut().for_each(|jb| {
@@ -1978,8 +2188,8 @@ fn run_wave_batched_puct_gen79(
                 return;
             }
             if stop_at_value {
-                if let Some(nv) = jb.nn_val_opt {
-                    jb.final_score = value_to_bb_score(nv);
+                if let Some(ns) = jb.nn_val_opt {
+                    jb.final_score = ns;
                 } else {
                     jb.truncated = true;
                 }
@@ -1992,10 +2202,10 @@ fn run_wave_batched_puct_gen79(
                 playout_max_rounds,
                 jb.sync_seed,
                 Some(t0),
-                wall_cap_ms,
+                cur_wall_cap,
             );
             let (ended_f, _) = is_battle_over(&jb.state);
-            if !ended_f && jb.state.round < playout_max_rounds && (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            if !ended_f && jb.state.round < playout_max_rounds && (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
                 jb.truncated = true;
                 return;
             }
@@ -2008,8 +2218,8 @@ fn run_wave_batched_puct_gen79(
             let mut cnt_shift = 0u32;
             for jb in jobs.iter() {
                 if !jb.is_terminal && !jb.truncated {
-                    if let Some(nv) = jb.nn_val_opt {
-                        sum_shift += (jb.term_score - value_to_bb_score(nv)) as f64;
+                    if let Some(ns) = jb.nn_val_opt {
+                        sum_shift += (jb.term_score - ns) as f64;
                         cnt_shift += 1;
                     }
                 }
@@ -2017,8 +2227,8 @@ fn run_wave_batched_puct_gen79(
             let cv_shift = if cnt_shift > 0 { (sum_shift / (cnt_shift as f64)) as f32 } else { 0.0 };
             for jb in jobs.iter_mut() {
                 if !jb.is_terminal && !jb.truncated {
-                    if let Some(nv) = jb.nn_val_opt {
-                        jb.final_score = (1.0 - w_blend) * jb.term_score + w_blend * (value_to_bb_score(nv) + cv_shift);
+                    if let Some(ns) = jb.nn_val_opt {
+                        jb.final_score = (1.0 - w_blend) * jb.term_score + w_blend * (ns + cv_shift);
                     }
                 }
             }
@@ -2122,11 +2332,11 @@ fn run_wave_batched_puct_gen79(
                     1 => 32.0f64,
                     _ => 48.0f64,
                 };
-                descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, e_rg, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, wall_cap_ms)
+                descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, e_rg, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, eff_wall_cap_ms)
             })
             .collect();
 
-        if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+        if (t0.elapsed().as_millis() as u64) >= eff_wall_cap_ms {
             break;
         }
 
@@ -2142,7 +2352,7 @@ fn run_wave_batched_puct_gen79(
             }
         }
         let mut edge_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_edges.len()];
-        if has_pol && !uniq_edges.is_empty() && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
+        if has_pol && !uniq_edges.is_empty() && (t0.elapsed().as_millis() as u64) + 12 < eff_wall_cap_ms {
             // Gen 81 physical scheduling (ZERO ecosystem hardcoding):
             // 1. Only invoke in-tree NN on depth<=2 children, parent_visits>=6 hot branches, or Enemy HVT Min nodes.
             // 2. Cap wave batch at 9 nodes / <=64 boards when N>32 (hits fast TRT B=64 bucket), 18 nodes / <=128 boards when N<=32!
@@ -2306,7 +2516,7 @@ fn run_wave_batched_puct_gen79(
             });
         }
 
-        if !eval_leaf_jobs(&mut jobs, false) {
+        if !eval_leaf_jobs(&mut jobs, false, eff_wall_cap_ms) {
             break;
         }
 
@@ -2370,7 +2580,9 @@ fn run_wave_batched_puct_gen79(
     let mut g_total_pairs = 0u32;
 
     let s2_max_waves: u32 = if eff_leaf_mode >= 3 {
-        if hard_ms >= 250 { 140 } else if hard_ms >= 130 { 72 } else { 48 }
+        if crit_budget_ms > hard_ms { 240 } else if hard_ms >= 250 { 140 } else if hard_ms >= 130 { 72 } else { 48 }
+    } else if crit_budget_ms > hard_ms {
+        72
     } else if hard_ms >= 250 {
         36
     } else if hard_ms >= 130 {
@@ -2380,11 +2592,43 @@ fn run_wave_batched_puct_gen79(
     };
     let s2_warm_waves: u32 = (((3 * n_cont) + n_pairs - 1) / n_pairs).max(1) as u32;
     let t_s2 = Instant::now();
+    // Precompute engaged unit count for Gen 84 dynamic critical-turn budget extension (`500 -> 780 ms`)
+    let mut n_engaged_root = 0usize;
+    for i in 0..beliefs[0].n_actors {
+        let a = &beliefs[0].actors[i];
+        if a.alive() && !a.non_combatant() && a.tile >= 0 && zoc_count_at(&beliefs[0], a.tile, a.side) >= 1 {
+            n_engaged_root += 1;
+        }
+    }
+    let crit_eligible_ctx = crit_budget_ms > hard_ms
+        && k >= 6
+        && ((root_round >= 2 && root_round <= 6) || n_engaged_root >= 10);
 
     for wave in 0..s2_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
         let s2_elapsed = t_s2.elapsed().as_millis() as u64;
-        if wave > 0 && elapsed_now >= hard_ms {
+        // Dynamic critical-turn budget extension: when top-2 utility gap < 4.0 near standard budget end
+        // on a contested contact turn (`R2..6` or `>=10` engaged units, `k >= 6`), extend up to `critical_budget_ms`!
+        if !critical_ext && crit_eligible_ctx && wave >= s2_warm_waves && elapsed_now >= (hard_ms * 80 / 100).max(330) {
+            let mut arm_means: Vec<f64> = Vec::with_capacity(n_cont + 1);
+            if g_pair_n[0] >= 4 {
+                arm_means.push(0.0);
+            }
+            for &a in &contenders {
+                if g_pair_n[a] >= 4 {
+                    arm_means.push(g_diff_sum[a] / (g_pair_n[a] as f64));
+                }
+            }
+            if arm_means.len() >= 2 {
+                arm_means.sort_by(|x, y| y.partial_cmp(x).unwrap_or(std::cmp::Ordering::Equal));
+                if (arm_means[0] - arm_means[1]).abs() < 4.0 {
+                    critical_ext = true;
+                    eff_hard_ms = crit_budget_ms.saturating_sub(55).clamp(hard_ms, 725);
+                    eff_wall_cap_ms = crit_budget_ms.saturating_sub(25).clamp(eff_wall_cap_ms, 755);
+                }
+            }
+        }
+        if wave > 0 && elapsed_now >= eff_hard_ms {
             break;
         }
 
@@ -2503,17 +2747,17 @@ fn run_wave_batched_puct_gen79(
                 }
                 let d0 = descend_puct_to_frontier(
                     &arena, bel, 0, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
-                    enable_enemy_min_nodes, d0_allow_min, s2_allow_probe, t0, wall_cap_ms,
+                    enable_enemy_min_nodes, d0_allow_min, s2_allow_probe, t0, eff_wall_cap_ms,
                 );
                 let da = descend_puct_to_frontier(
                     &arena, bel, alt, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
-                    enable_enemy_min_nodes, enable_enemy_min_nodes, s2_allow_probe, t0, wall_cap_ms,
+                    enable_enemy_min_nodes, enable_enemy_min_nodes, s2_allow_probe, t0, eff_wall_cap_ms,
                 );
                 (d0, da)
             })
             .collect();
 
-        if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+        if (t0.elapsed().as_millis() as u64) >= eff_wall_cap_ms {
             break;
         }
 
@@ -2533,7 +2777,7 @@ fn run_wave_batched_puct_gen79(
             }
             if !uniq_min.is_empty() {
                 let mut m_priors: Vec<Option<Vec<f32>>> = vec![None; uniq_min.len()];
-                if has_pol && (t0.elapsed().as_millis() as u64) + 12 < wall_cap_ms {
+                if has_pol && (t0.elapsed().as_millis() as u64) + 12 < eff_wall_cap_ms {
                     let mut nn_midxs: Vec<usize> = Vec::with_capacity(uniq_min.len().min(max_wave_nn_nodes));
                     let mut reqs: Vec<(&FlatBattleState, usize, &[CandidateAction], bool)> =
                         Vec::with_capacity(uniq_min.len().min(max_wave_nn_nodes));
@@ -2633,7 +2877,7 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
-        if !eval_leaf_jobs(&mut jobs, true) {
+        if !eval_leaf_jobs(&mut jobs, true, eff_wall_cap_ms) {
             break;
         }
 
@@ -2733,6 +2977,7 @@ fn run_wave_batched_puct_gen79(
         root_priors: None,
         root_v_pre: 0.0,
         root_nn_ms: 0.0,
+        critical_ext,
     }
 }
 
@@ -2755,15 +3000,16 @@ pub fn ismcts_search(
     enemy_aggro_mode: u8,
 ) -> ISMCTSResult {
     let t0 = Instant::now();
-    let hard_ms = budget_ms.clamp(5, 485); // Supports both <=380ms and <=500ms live budgets
+    let hard_ms = budget_ms.clamp(5, 760); // Supports <=500ms routine & <=780ms critical budgets
 
     // Single public-observation root scrub shared across candidate generation, root NN prior scoring, and search!
     let pub_root = state.clone_public_belief(0, false);
+    let eff_k = effective_max_cands(&pub_root);
     let cands: Vec<CandidateAction> = if mode_macro {
         let rt = if root_uid < pub_root.n_actors { pub_root.actors[root_uid].tile } else { 0 };
         (0..4u8).map(|rg| CandidateAction { kind: 20 + rg, dest_tile: rt, target_uid: -1, prio_q: 100 }).collect()
     } else {
-        generate_candidates_rs(&pub_root, root_uid, MAX_NN_CANDS)
+        generate_candidates_rs(&pub_root, root_uid, eff_k)
     };
     let k = cands.len().max(1);
     if k <= 1 {
@@ -2784,6 +3030,7 @@ pub fn ismcts_search(
             root_priors: Some(vec![1.0]),
             root_v_pre: 0.0,
             root_nn_ms: 0.0,
+            critical_ext: false,
         };
     }
 
@@ -3015,6 +3262,7 @@ pub fn ismcts_search(
         root_priors: computed_root_priors,
         root_v_pre: computed_root_v,
         root_nn_ms: computed_nn_ms,
+        critical_ext: false,
     }
 }
 
@@ -3443,6 +3691,7 @@ pub fn extract_compact_board_from_public(
         row[38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
         row[39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
         fill_gen82_synergy_cols(&pub_s, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut row[40..46]);
+        fill_gen84_public_cols(&pub_s, uid, &mut row[46..54]);
         ent.extend_from_slice(&row);
         tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
 
@@ -3500,6 +3749,7 @@ pub fn extract_compact_board_from_public(
         row[30] = (pub_s.map.levels[ctu] as f32 - rl) / 3.0;
         row[31] = (d_c / 15.0).min(1.5);
         row[36] = 1.0;
+        row[51] = corpse_denial_feat(&pub_s, ctu);
         ent.extend_from_slice(&row);
         tok_meta.push((ct, 2, 0, 0));
     }
@@ -3704,7 +3954,7 @@ pub fn compute_afterstate_rs(
     s
 }
 
-/// Single curated Gen 82 True Afterstate MCTS trajectory record (`.zbin v3` `version=4` includes `v_root` & `z_sym`).
+/// Single curated Gen 84 True Afterstate MCTS trajectory record (`.zbin v5` adds `q_sym_vals`, `pve_aux[K*5]`, `z_outcome`, `z_ally_loss`, `z_enemy_clr`).
 pub struct AfterstateNodeRecord {
     pub k: u8,
     pub is_macro: u8,
@@ -3712,13 +3962,18 @@ pub struct AfterstateNodeRecord {
     pub pre_state: CompactBoardState,
     pub post_states: Vec<CompactBoardState>,
     pub cand_feats: Vec<f32>, // k * F_CAND
-    pub q_vals: Vec<f32>,     // k
+    pub q_vals: Vec<f32>,     // k (active utility: U_pve on PvE, Q_sym on Mirror)
     pub pi_vals: Vec<f32>,    // k (sharpened MCTS policy target pi_mcts)
     pub aux_risk: Vec<f32>,   // k * 2: [p_core_dead_next_r, p_morale_collapse_next_r]
     pub se_vals: Vec<f32>,    // k: paired CRN standard error SE(Q_k - Q_0)
     pub sd_vals: Vec<f32>,    // k: per-candidate rollout standard deviation SD(Q_k)
-    pub v_root: f32,          // MCTS tree root value (Ironman Q_sym scale)
-    pub z_sym: f32,           // Independent 34-round terminal outcome Z_sym (Ironman Q_sym scale)
+    pub v_root: f32,          // MCTS tree root value (strictly zero-sum Ironman Q_sym scale)
+    pub z_sym: f32,           // Independent terminal outcome Z_sym (strictly zero-sum Ironman Q_sym scale)
+    pub q_sym_vals: Vec<f32>, // k: strictly zero-sum Ironman Q_sym per candidate
+    pub pve_aux: Vec<f32>,    // k * 5: [P_win, P_timeout, P_loss, E_ally_core_loss, E_enemy_cleared]
+    pub z_outcome: u8,        // 0=win, 1=timeout, 2=loss
+    pub z_ally_loss: f32,     // terminal ally core loss fraction in [0, 1]
+    pub z_enemy_clr: f32,     // terminal enemy cleared fraction in [0, 1]
 }
 
 #[inline]
@@ -3819,6 +4074,41 @@ pub fn eval_afterstate_teacher_rollouts_h(
     top_subset: Option<&[bool]>,
     leaf_horizon_r: u16,
 ) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    let (q, r, se, sd, _, _) = eval_afterstate_teacher_rollouts_v5(
+        state,
+        root_uid,
+        cands,
+        fallback_regime,
+        n_rollouts,
+        max_rounds,
+        base_seed,
+        adv_hvt_min,
+        enemy_aggro_mode,
+        v6r_blend_w,
+        n_full_all,
+        top_subset,
+        leaf_horizon_r,
+    );
+    (q, r, se, sd)
+}
+
+/// Gen 84 extended teacher rollout evaluator: returns `(q_vals, aux_risk[K*2], se_vals, sd_vals, q_sym_vals, pve_aux[K*5])`.
+#[allow(clippy::too_many_arguments)]
+pub fn eval_afterstate_teacher_rollouts_v5(
+    state: &FlatBattleState,
+    root_uid: usize,
+    cands: &[CandidateAction],
+    fallback_regime: u8,
+    n_rollouts: usize,
+    max_rounds: u16,
+    base_seed: u64,
+    adv_hvt_min: bool,
+    enemy_aggro_mode: u8,
+    v6r_blend_w: f32,
+    n_full_all: usize,
+    top_subset: Option<&[bool]>,
+    leaf_horizon_r: u16,
+) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
     let k = cands.len();
     let n_roll = n_rollouts.max(1);
     let n_all = if top_subset.is_some() { n_full_all.clamp(1, n_roll) } else { n_roll };
@@ -3827,10 +4117,13 @@ pub fn eval_afterstate_teacher_rollouts_h(
     let (init_core, init_brk) = count_side0_core_and_broken(state);
     let r_next = (state.round + 1).min(max_rounds);
     let r_cut = (state.round + leaf_horizon_r).min(max_rounds);
+    let state_use_pve = !state.is_mirror && state.use_u_pve;
 
-    // Store raw per-(ri, ci) scores so batched V_6R control variate can blend cleanly before SE/SD aggregation!
+    // Store raw per-(ri, ci) active utility (`U_pve` or `Q_sym`) and strict `Q_sym` scores!
     let mut sc_mat = vec![f64::NAN; n_roll * k];
+    let mut qsym_mat = vec![f64::NAN; n_roll * k];
     let mut risk_sum = vec![0.0f64; k * 2];
+    let mut pve_aux_sum = vec![0.0f64; k * 5]; // [win, timeout, loss, ally_loss, enemy_clr]
     let mut arm_cnt = vec![0usize; k];
     let mut v6r_boards: Vec<CompactBoardState> = Vec::new();
     let mut v6r_slots: Vec<usize> = Vec::new();
@@ -3846,8 +4139,6 @@ pub fn eval_afterstate_teacher_rollouts_h(
                     }
                 }
             }
-            // Offline Asymmetric Teacher Distillation: NN inputs & candidate list are strictly public (`pub_b`),
-            // while offline teacher evaluates true expected `Q_sym` on the real untruncated battle `state`.
             let mut b = state.fast_clone(sync_seed);
             if root_uid < b.n_actors && b.actors[root_uid].alive() {
                 sync_actor_rng(&mut b, sync_seed, root_uid);
@@ -3861,7 +4152,6 @@ pub fn eval_afterstate_teacher_rollouts_h(
                     finish_popped_actor_turn(&mut b, root_uid, fallback_regime, sync_seed);
                 }
             }
-            // Adversarial Enemy HVT Min-node probe on the immediate next threatening Enemy HVT!
             if adv_hvt_min {
                 let mut steps = 0;
                 while steps < 10 && b.tq_head < b.tq_tail {
@@ -3912,7 +4202,6 @@ pub fn eval_afterstate_teacher_rollouts_h(
                     steps += 1;
                 }
             }
-            // Measure next-round (`r + 1`) casualty & morale-collapse auxiliary risk BEFORE endgame playout!
             if b.round < r_next {
                 let _ = playout_battle(&mut b, fallback_regime, e_rg, r_next, sync_seed);
             }
@@ -3933,38 +4222,54 @@ pub fn eval_afterstate_teacher_rollouts_h(
                     v6r_slots.push(slot);
                 }
             }
-            let (_, sc, _) = playout_battle(&mut b, fallback_regime, e_rg, max_rounds, sync_seed);
+            let (winner, sc, _) = playout_battle(&mut b, fallback_regime, e_rg, max_rounds, sync_seed);
+            let q_sym_sc = eval_endgame_score(&b);
+            let (ally_loss, enemy_clr) = compute_pve_loss_and_clear_fracs(&b);
             sc_mat[slot] = sc as f64;
+            qsym_mat[slot] = q_sym_sc as f64;
+            if winner == 0 {
+                pve_aux_sum[ci * 5 + 0] += 1.0;
+            } else if winner == 1 {
+                pve_aux_sum[ci * 5 + 2] += 1.0;
+            } else {
+                pve_aux_sum[ci * 5 + 1] += 1.0;
+            }
+            pve_aux_sum[ci * 5 + 3] += ally_loss as f64;
+            pve_aux_sum[ci * 5 + 4] += enemy_clr as f64;
             arm_cnt[ci] += 1;
         }
     }
 
-    // Batched B=64/128 GPU 1B Value-Leaf ZERO-BIAS mean-centered control variate on non-terminal H_cut states!
-    // Preserves exact unbiased Ironman Q_sym node expectation E[Q_34R] while slashing pairwise variance!
     if use_v6r && !v6r_boards.is_empty() {
         let n_max = v6r_boards.iter().map(|cb| cb.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
-        if let Ok(v_preds) = eval_afterstate_values_1b(&v6r_boards, n_max) {
+        if let Ok((v_preds, aux_flat, aux_dim)) = eval_afterstate_values_and_aux_1b(&v6r_boards, n_max) {
             let wf = blend_w as f64;
             let omw = 1.0 - wf;
             let mut sum_mc = 0.0f64;
             let mut sum_nn = 0.0f64;
             let mut cnt_cv = 0usize;
+            let mut nn_scores = Vec::with_capacity(v6r_slots.len());
             for (vi, &slot) in v6r_slots.iter().enumerate() {
+                let ns = if vi < v_preds.len() {
+                    if state_use_pve && aux_dim >= 6 && (vi + 1) * aux_dim <= aux_flat.len() {
+                        u_pve_from_nn_aux(v_preds[vi], &aux_flat[vi * aux_dim..(vi + 1) * aux_dim]) as f64
+                    } else {
+                        value_to_bb_score(v_preds[vi]) as f64
+                    }
+                } else {
+                    0.0
+                };
+                nn_scores.push(ns);
                 if vi < v_preds.len() && sc_mat[slot].is_finite() {
                     sum_mc += sc_mat[slot];
-                    sum_nn += value_to_bb_score(v_preds[vi]) as f64;
+                    sum_nn += ns;
                     cnt_cv += 1;
                 }
             }
-            let cv_shift = if cnt_cv > 0 {
-                (sum_mc - sum_nn) / (cnt_cv as f64)
-            } else {
-                0.0
-            };
+            let cv_shift = if cnt_cv > 0 { (sum_mc - sum_nn) / (cnt_cv as f64) } else { 0.0 };
             for (vi, &slot) in v6r_slots.iter().enumerate() {
                 if vi < v_preds.len() && sc_mat[slot].is_finite() {
-                    let v_sc = (value_to_bb_score(v_preds[vi]) as f64) + cv_shift;
-                    sc_mat[slot] = omw * sc_mat[slot] + wf * v_sc;
+                    sc_mat[slot] = omw * sc_mat[slot] + wf * (nn_scores[vi] + cv_shift);
                 }
             }
         }
@@ -3974,40 +4279,43 @@ pub fn eval_afterstate_teacher_rollouts_h(
     let mut q_sq = vec![0.0f64; k];
     let mut d_sum = vec![0.0f64; k];
     let mut d_sq = vec![0.0f64; k];
+    let mut qsym_sum = vec![0.0f64; k];
+    let mut dsym_sum = vec![0.0f64; k];
     let mut pair_cnt = vec![0usize; k];
 
     for ri in 0..n_roll {
         let s0 = sc_mat[ri * k];
+        let q0_s = qsym_mat[ri * k];
         for ci in 0..k {
             let sv = sc_mat[ri * k + ci];
+            let qs = qsym_mat[ri * k + ci];
             if !sv.is_finite() {
                 continue;
             }
             q_sum[ci] += sv;
             q_sq[ci] += sv * sv;
+            qsym_sum[ci] += qs;
             if s0.is_finite() {
                 let diff = sv - s0;
                 d_sum[ci] += diff;
                 d_sq[ci] += diff * diff;
+                dsym_sum[ci] += qs - q0_s;
                 pair_cnt[ci] += 1;
             }
         }
     }
 
     let mut q_out = vec![0.0f32; k];
+    let mut qsym_out = vec![0.0f32; k];
     let mut r_out = vec![0.0f32; k * 2];
+    let mut pve_aux_out = vec![0.0f32; k * 5];
     let mut se_out = vec![0.0f32; k];
     let mut sd_out = vec![0.0f32; k];
-    let q0 = if !q_sum.is_empty() {
-        (q_sum[0] / (arm_cnt[0].max(1) as f64)) as f32
-    } else {
-        0.0
-    };
+    let q0 = if !q_sum.is_empty() { (q_sum[0] / (arm_cnt[0].max(1) as f64)) as f32 } else { 0.0 };
+    let qsym0 = if !qsym_sum.is_empty() { (qsym_sum[0] / (arm_cnt[0].max(1) as f64)) as f32 } else { 0.0 };
     for ci in 0..k {
         let n = arm_cnt[ci].max(1) as f64;
         let mq_marg = q_sum[ci] / n;
-        // Reconstruct `q_out[ci]` from exact Paired-CRN delta `d_sum[ci] / pair_cnt[ci]` so unequal
-        // `n_tight > n_all` Sequential Racing NEVER breaks Common Random Numbers pairing with arm 0!
         q_out[ci] = if ci == 0 {
             q0
         } else if pair_cnt[ci] > 0 {
@@ -4015,8 +4323,18 @@ pub fn eval_afterstate_teacher_rollouts_h(
         } else {
             mq_marg as f32
         };
+        qsym_out[ci] = if ci == 0 {
+            qsym0
+        } else if pair_cnt[ci] > 0 {
+            qsym0 + ((dsym_sum[ci] / (pair_cnt[ci] as f64)) as f32)
+        } else {
+            (qsym_sum[ci] / n) as f32
+        };
         r_out[ci * 2] = (risk_sum[ci * 2] / n) as f32;
         r_out[ci * 2 + 1] = (risk_sum[ci * 2 + 1] / n) as f32;
+        for a in 0..5 {
+            pve_aux_out[ci * 5 + a] = (pve_aux_sum[ci * 5 + a] / n) as f32;
+        }
         if arm_cnt[ci] > 1 {
             let qv = ((q_sq[ci] - n * mq_marg * mq_marg) / (n - 1.0)).max(0.0);
             sd_out[ci] = qv.sqrt() as f32;
@@ -4028,7 +4346,7 @@ pub fn eval_afterstate_teacher_rollouts_h(
             se_out[ci] = (var / np).sqrt() as f32;
         }
     }
-    (q_out, r_out, se_out, sd_out)
+    (q_out, r_out, se_out, sd_out, qsym_out, pve_aux_out)
 }
 
 /// Fast single-thread multi-ply PUCT MCTS root explorer (`K <= 24`, `depth <= 3`, Enemy HVT Min nodes)
@@ -4184,7 +4502,7 @@ fn probe_puct_root_visits_g82(
                 let (ended_now, _) = is_battle_over(&d.state);
                 if ended_now {
                     d.is_terminal = true;
-                    d.term_score = eval_endgame_score(&d.state);
+                    d.term_score = eval_battle_utility(&d.state, false);
                 }
             }
             desc_batch.push((d, sync_seed, e_rg));
@@ -4192,6 +4510,7 @@ fn probe_puct_root_visits_g82(
 
         let mut leaf_boards: Vec<CompactBoardState> = Vec::with_capacity(cur_w);
         let mut leaf_idxs: Vec<usize> = Vec::with_capacity(cur_w);
+        let use_pve_leaf = !pub_b.is_mirror && pub_b.use_u_pve;
         for (bi, (d, _, _)) in desc_batch.iter().enumerate() {
             if !d.is_terminal && use_nn_leaf {
                 leaf_boards.push(extract_compact_board(&d.state));
@@ -4202,10 +4521,14 @@ fn probe_puct_root_visits_g82(
         let mut got_nn = vec![false; cur_w];
         if !leaf_boards.is_empty() {
             let n_max = leaf_boards.iter().map(|cb| cb.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
-            if let Ok(vp) = eval_afterstate_values_1b(&leaf_boards, n_max) {
+            if let Ok((vp, aux_f, aux_d)) = eval_afterstate_values_and_aux_1b(&leaf_boards, n_max) {
                 for (vi, &bi) in leaf_idxs.iter().enumerate() {
                     if vi < vp.len() {
-                        scores[bi] = value_to_bb_score(vp[vi]);
+                        scores[bi] = if use_pve_leaf && aux_d >= 6 && (vi + 1) * aux_d <= aux_f.len() {
+                            u_pve_from_nn_aux(vp[vi], &aux_f[vi * aux_d..(vi + 1) * aux_d])
+                        } else {
+                            value_to_bb_score(vp[vi])
+                        };
                         got_nn[bi] = true;
                     }
                 }
@@ -4308,6 +4631,7 @@ pub fn generate_afterstate_records_ext(
     let can_dagger = n_screen > 0 && dagger_prob > 1e-4 && has_afterstate_scorer();
     let eff_v6r = if n_screen == 0 { 0.0 } else { v6r_blend_w };
     let use_gen82_mcts = eco_mode >= 4;
+    let use_gen84_ei = eco_mode >= 5;
     let per_job: Vec<(Vec<AfterstateNodeRecord>, usize)> = (0..total_jobs)
         .into_par_iter()
         .map(|job_i| {
@@ -4318,16 +4642,14 @@ pub fn generate_afterstate_records_ext(
                 if use_gen82_mcts {
                     cl.gen82_living_tactics = true;
                 }
+                if use_gen84_ei {
+                    cl.use_u_pve = !cl.is_mirror;
+                }
                 cl
             } else {
                 let pi = job_i - train_states.len();
                 let tier = (pi % 3) as u8;
                 let (p_style, e_family) = if eco_mode >= 4 {
-                    // Gen 82 Unified ProcGen Schedule (combined with >=42% real snaps + MD5-isolated live telemetry ->
-                    // exact 40% Pure-Living PvE / 35% Pale+Ghost6Branch PvE / 25% Self-Play Mirror!):
-                    //   Pure-Living PvE (10/20 = 50%): Heavy2H(3)x2, Peasant16(8)x2, GladElite12(9)x2, Balanced(0)x2, Anatomist(1), Skirmish(2)
-                    //   Pale+Ghost PvE  (4/20 = 20%):  Pale(4)x2, Ghost6Branch(10)x2
-                    //   Self-Play       (6/20 = 30%):  CampMirror(5)x2, CrossLivingCW(6)x2, PaleCW(7)x2
                     const G82_P_SCHED: [u8; 20] = [
                         3, 5, 8, 4, 6, 9, 10, 0, 7, 3,
                         0, 8, 4, 6, 9, 5, 1, 10, 7, 2,
@@ -4336,6 +4658,8 @@ pub fn generate_afterstate_records_ext(
                     let ps = G82_P_SCHED[slot % G82_P_SCHED.len()];
                     let ef = if ps == 5 {
                         ((slot / 5 + (pi % 3)) % 5) as u8
+                    } else if eco_mode >= 5 {
+                        GEN84_ENEMY_SCHED[(slot * 7 + slot / 20) % GEN84_ENEMY_SCHED.len()]
                     } else {
                         GEN81_ENEMY_SCHED[(slot * 7 + slot / 20) % GEN81_ENEMY_SCHED.len()]
                     };
@@ -4406,6 +4730,9 @@ pub fn generate_afterstate_records_ext(
                 if use_gen82_mcts {
                     pb.gen82_living_tactics = true;
                 }
+                if use_gen84_ei {
+                    pb.use_u_pve = !pb.is_mirror;
+                }
                 pb
             };
 
@@ -4416,11 +4743,17 @@ pub fn generate_afterstate_records_ext(
             let traj_enemy_reg = resolve_enemy_regime(1, job_i); // 50% Plan A + 50% REGIME_ENEMY_AGGRO trajectory diversity!
             let use_dagger_job = can_dagger && rng.next_f32() < dagger_prob;
             let eco_id = proc_eco_override.unwrap_or_else(|| classify_eco_id(&b));
+            let term_max_r: u16 = if use_gen84_ei {
+                if b.is_mirror { 40 } else { 32 }
+            } else {
+                34
+            };
+            let max_traj_steps: usize = if use_gen84_ei { 26 } else { 18 };
 
             let max_per_round: usize = if use_gen82_mcts || nodes_per_battle <= 4 { 1 } else { 2 };
             let early_cap_g82: usize = (nodes_per_battle + 1) / 2;
             let mut early_kept_g82 = 0usize;
-            for _step_round in 0..18 {
+            for _step_round in 0..max_traj_steps {
                 let (ended, _) = is_battle_over(&b);
                 if ended || local_recs.len() >= nodes_per_battle {
                     break;
@@ -4486,16 +4819,16 @@ pub fn generate_afterstate_records_ext(
                                 scanned += 1;
                                 let nseed = jseed ^ ((b.round as u64) * 1009 + (uid as u64) * 37 + (scanned as u64) * 13);
 
-                                let (q_vals, aux_risk, se_vals, sd_vals, puct_visits_opt, keep) = if n_screen == 0 {
+                                let (q_vals, aux_risk, se_vals, sd_vals, q_sym_vals, pve_aux, puct_visits_opt, keep) = if n_screen == 0 {
                                     // STRICT UNBIASED VALIDATION MODE (`val_crn32` / `val_crn64_g82`): ZERO pre-screening, ZERO V_H blend!
-                                    let (qv, rv, sev, sdv) = eval_afterstate_teacher_rollouts_h(
-                                        &b, uid, &cands, REGIME_DEFAULT, n_refine.max(8), 34, nseed, adv_hvt_min, 1, 0.0, n_refine.max(8), None, leaf_horizon_r,
+                                    let (qv, rv, sev, sdv, qsv, pav) = eval_afterstate_teacher_rollouts_v5(
+                                        &b, uid, &cands, REGIME_DEFAULT, n_refine.max(8), term_max_r, nseed, adv_hvt_min, 1, 0.0, n_refine.max(8), None, leaf_horizon_r,
                                     );
-                                    (qv, rv, sev, sdv, None, true)
+                                    (qv, rv, sev, sdv, qsv, pav, None, true)
                                 } else {
                                     // Stage A: fast CPU screen-only (NEVER mixed into output labels -> ZERO winner's curse!)
-                                    let (qa, _, _, _) = eval_afterstate_teacher_rollouts_h(
-                                        &b, uid, &cands, REGIME_DEFAULT, n_screen.max(4), 34, nseed, false, 1, 0.0, n_screen.max(4), None, leaf_horizon_r,
+                                    let (qa, _, _, _, _, _) = eval_afterstate_teacher_rollouts_v5(
+                                        &b, uid, &cands, REGIME_DEFAULT, n_screen.max(4), term_max_r, nseed, false, 1, 0.0, n_screen.max(4), None, leaf_horizon_r,
                                     );
                                     let is_contested = q_abs_max <= 0.0 || qa[0].abs() <= q_abs_max;
                                     let mut q_min = f32::INFINITY;
@@ -4514,29 +4847,27 @@ pub fn generate_afterstate_records_ext(
                                     }
                                     let spread_a = q_max - q_min;
                                     let gap12_a = (top1_a - top2_a).max(0.0);
-                                    // Require a genuine >=45pt casualty-saving swing on 6-game Stage A to treat non-contested as clutch
                                     let is_clutch = !is_contested && qa[0].abs() <= 245.0 && spread_a >= 45.0 && rng.next_f32() < 0.35;
                                     let stage_b_seed = nseed ^ 0x7777_8101;
                                     if !is_contested && !is_clutch {
-                                        // Blowout: keep 14% for full-range Value Head supervision via independent 12-game Stage B!
                                         if rng.next_f32() < 0.14 {
                                             let puct_v = if use_gen82_mcts && mcts_sims > 0 {
                                                 Some(probe_puct_root_visits_g82(&pub_b, uid, &cands, leaf_horizon_r, (mcts_sims / 2).max(16), stage_b_seed ^ 0x55AA).0)
                                             } else {
                                                 None
                                             };
-                                            let (qb, rb, seb, sdb) = eval_afterstate_teacher_rollouts_h(
-                                                &b, uid, &cands, REGIME_DEFAULT, 12, 34, stage_b_seed, false, 1, eff_v6r, 12, None, leaf_horizon_r,
+                                            let (qb, rb, seb, sdb, qsb, pab) = eval_afterstate_teacher_rollouts_v5(
+                                                &b, uid, &cands, REGIME_DEFAULT, 12, term_max_r, stage_b_seed, false, 1, eff_v6r, 12, None, leaf_horizon_r,
                                             );
-                                            (qb, rb, seb, sdb, puct_v, true)
+                                            (qb, rb, seb, sdb, qsb, pab, puct_v, true)
                                         } else {
-                                            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), None, false)
+                                            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), None, false)
                                         }
                                     } else {
                                         let is_hard = is_clutch || spread_a >= hard_delta;
                                         let keep_node = is_hard || (rng.next_f32() < quiet_keep_prob);
                                         if !keep_node {
-                                            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), None, false)
+                                            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), None, false)
                                         } else {
                                             let n_clear = n_refine.max(10);
                                             let (puct_v_opt, puct_q_opt) = if use_gen82_mcts && mcts_sims > 0 {
@@ -4547,7 +4878,6 @@ pub fn generate_afterstate_records_ext(
                                             };
                                             let use_tight_race = is_hard && n_tight > n_clear && (gap12_a < 45.0 || use_gen82_mcts) && cands.len() >= 3;
                                             if use_tight_race {
-                                                // Select Top-4 MCTS/Stage-A arms + Plan A arm 0 for deep Paired-CRN grounding!
                                                 let mut order: Vec<usize> = (0..cands.len()).collect();
                                                 if let (Some(ref pv), Some(ref pq)) = (&puct_v_opt, &puct_q_opt) {
                                                     order.sort_by(|&i, &j| {
@@ -4564,15 +4894,15 @@ pub fn generate_afterstate_records_ext(
                                                 for &ci in order.iter().take(take_top) {
                                                     top_mask[ci] = true;
                                                 }
-                                                let (qb, rb, seb, sdb) = eval_afterstate_teacher_rollouts_h(
-                                                    &b, uid, &cands, REGIME_DEFAULT, n_tight, 34, stage_b_seed, adv_hvt_min, 1, eff_v6r, n_clear, Some(&top_mask), leaf_horizon_r,
+                                                let (qb, rb, seb, sdb, qsb, pab) = eval_afterstate_teacher_rollouts_v5(
+                                                    &b, uid, &cands, REGIME_DEFAULT, n_tight, term_max_r, stage_b_seed, adv_hvt_min, 1, eff_v6r, n_clear, Some(&top_mask), leaf_horizon_r,
                                                 );
-                                                (qb, rb, seb, sdb, puct_v_opt, true)
+                                                (qb, rb, seb, sdb, qsb, pab, puct_v_opt, true)
                                             } else {
-                                                let (qb, rb, seb, sdb) = eval_afterstate_teacher_rollouts_h(
-                                                    &b, uid, &cands, REGIME_DEFAULT, n_clear, 34, stage_b_seed, adv_hvt_min && is_hard, 1, eff_v6r, n_clear, None, leaf_horizon_r,
+                                                let (qb, rb, seb, sdb, qsb, pab) = eval_afterstate_teacher_rollouts_v5(
+                                                    &b, uid, &cands, REGIME_DEFAULT, n_clear, term_max_r, stage_b_seed, adv_hvt_min && is_hard, 1, eff_v6r, n_clear, None, leaf_horizon_r,
                                                 );
-                                                (qb, rb, seb, sdb, puct_v_opt, true)
+                                                (qb, rb, seb, sdb, qsb, pab, puct_v_opt, true)
                                             }
                                         }
                                     }
@@ -4583,8 +4913,6 @@ pub fn generate_afterstate_records_ext(
                                     if b.round <= 6 {
                                         early_kept_g82 += 1;
                                     }
-                                    // Temperature-sharpened MCTS policy `pi_mcts`: combines PUCT visit share `N_k^(1/0.70)`
-                                    // with grounded Paired-CRN `Q_k` (`tau = 13.0`).
                                     let qm = q_vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
                                     let mut pi_vals = vec![0.0f32; cands.len()];
                                     let mut p_sum = 0.0f32;
@@ -4603,10 +4931,9 @@ pub fn generate_afterstate_records_ext(
 
                                     let mut v_root = 0.0f32;
                                     for ci in 0..cands.len() {
-                                        v_root += pi_vals[ci] * q_vals[ci];
+                                        v_root += pi_vals[ci] * q_sym_vals[ci];
                                     }
 
-                                    // Compute NN inputs (`pre_state`, `post_states`, `cand_feats`) STRICTLY from `pub_b` (0 fog leak!)
                                     let g_meta = extract_public_graph_with_cands(&pub_b, uid, Some(&cands), false);
                                     let (pre_state, pre_los_cache) = extract_compact_board_cached(&pub_b, None);
                                     let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
@@ -4617,7 +4944,6 @@ pub fn generate_afterstate_records_ext(
                                     }
                                     let cand_feats = g_meta.cand_feats[..cands.len() * F_CAND].to_vec();
 
-                                    // Advance trajectory along sharpened MCTS distribution in R1-4 (among within-8pt top contenders) or argmax in R5+!
                                     let best_ci = if use_gen82_mcts && n_screen > 0 && b.round <= 4 {
                                         let mut acc_w = 0.0f32;
                                         let mut weights = vec![0.0f32; cands.len()];
@@ -4662,7 +4988,12 @@ pub fn generate_afterstate_records_ext(
                                         se_vals,
                                         sd_vals,
                                         v_root,
-                                        z_sym: v_root, // Backfilled with independent 34R terminal outcome right below!
+                                        z_sym: v_root,
+                                        q_sym_vals,
+                                        pve_aux,
+                                        z_outcome: 1,
+                                        z_ally_loss: 0.0,
+                                        z_enemy_clr: 0.0,
                                     });
                                     if best_ci > 0 {
                                         let r_act = execute_candidate_rs(&mut b, uid, &cands[best_ci], REGIME_DEFAULT);
@@ -4674,16 +5005,18 @@ pub fn generate_afterstate_records_ext(
                             }
                         }
 
-                        // Lightweight DAgger trajectory advancement (~25-30% of training jobs): step along current NN policy!
-                        let dagger_max_r = if use_gen82_mcts { 14 } else { 8 };
-                        if !took_custom_action && use_dagger_job && active_contact && b.round <= dagger_max_r && rng.next_f32() < 0.35 {
+                        // Lightweight DAgger / Pure Plan B trajectory advancement along current NN policy!
+                        let dagger_max_r = if use_gen84_ei { 20 } else if use_gen82_mcts { 14 } else { 8 };
+                        let dagger_step_p = if use_gen84_ei { 0.55 } else { 0.35 };
+                        let dagger_min_prob = if use_gen84_ei { 0.25 } else { 0.35 };
+                        if !took_custom_action && use_dagger_job && active_contact && b.round <= dagger_max_r && rng.next_f32() < dagger_step_p {
                             if let Ok((_, probs, _, _, _, nn_cands, _)) =
                                 eval_afterstate_single_node(&pub_b, uid, REGIME_DEFAULT, false, 1.15)
                             {
                                 if let Some((best_i, &best_p)) = probs.iter().enumerate().max_by(|a, b| {
                                     a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)
                                 }) {
-                                    if best_i > 0 && best_i < nn_cands.len() && best_p >= 0.35 {
+                                    if best_i > 0 && best_i < nn_cands.len() && best_p >= dagger_min_prob {
                                         let r_act = execute_candidate_rs(&mut b, uid, &nn_cands[best_i], REGIME_DEFAULT);
                                         if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
                                         if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
@@ -4697,13 +5030,12 @@ pub fn generate_afterstate_records_ext(
                     finish_popped_actor_turn(&mut b, uid, rg, 0);
                 }
             }
-            // Independent 34-round real terminal outcome `z_sym` (Ironman `Q_sym`) for every node along this battle trajectory!
+            // Independent terminal outcome `z_sym`, `z_outcome`, `z_ally_loss`, `z_enemy_clr` for every node along this trajectory!
             if !local_recs.is_empty() {
                 let term_seed = jseed ^ 0x9999_8282;
-                let z_term = if is_battle_over(&b).0 {
-                    eval_endgame_score(&b)
+                let winner = if is_battle_over(&b).0 {
+                    is_battle_over(&b).1
                 } else {
-                    // Finish any remaining popped turn queue in the current round, then play cleanly to round 34!
                     while let Some(u_rem) = b.pop_tq() {
                         if is_battle_over(&b).0 {
                             break;
@@ -4718,11 +5050,17 @@ pub fn generate_afterstate_records_ext(
                         let rg = if b.actors[ur].side == 0 { explore_reg } else { traj_enemy_reg };
                         finish_popped_actor_turn(&mut b, ur, rg, term_seed);
                     }
-                    let (_, sc_end, _) = playout_battle(&mut b, explore_reg, traj_enemy_reg, 34, term_seed);
-                    sc_end
+                    let (w_end, _, _) = playout_battle(&mut b, explore_reg, traj_enemy_reg, term_max_r, term_seed);
+                    w_end
                 };
+                let z_term = eval_endgame_score(&b);
+                let z_out_code: u8 = if winner == 0 { 0 } else if winner == 1 { 2 } else { 1 };
+                let (z_al, z_ec) = compute_pve_loss_and_clear_fracs(&b);
                 for rec in &mut local_recs {
                     rec.z_sym = z_term;
+                    rec.z_outcome = z_out_code;
+                    rec.z_ally_loss = z_al;
+                    rec.z_enemy_clr = z_ec;
                 }
             }
             (local_recs, scanned)
@@ -4756,14 +5094,14 @@ pub fn write_compact_state_bytes(st: &CompactBoardState, buf: &mut Vec<u8>) {
     }
 }
 
-/// Magic headers for `.zbin v2` (`"ZB81"`, 40-dim `ent`) and `.zbin v3` (`"ZB82"`, explicit `f_ent` in 16B header + `v_root` & `z_sym`).
+/// Magic headers for `.zbin v2` (`"ZB81"`, 40-dim `ent`) and `.zbin v3/v5` (`"ZB82"`, explicit `f_ent` in 16B header).
 pub const ZBIN_V2_MAGIC: u32 = 0x5A42_3831;
 pub const ZBIN_V3_MAGIC: u32 = 0x5A42_3832;
-pub const ZBIN_V3_VERSION: u32 = 4;
+pub const ZBIN_V3_VERSION: u32 = 5;
 
-/// Pack a batch of `AfterstateNodeRecord`s into `.zbin v3` (`ZB82`, version 4) binary stream (backward-compatible reader in Python!).
+/// Pack a batch of `AfterstateNodeRecord`s into `.zbin v5` (`ZB82`, version 5) binary stream (backward-compatible reader in Python!).
 pub fn pack_afterstate_records_binary(recs: &[AfterstateNodeRecord]) -> Vec<u8> {
-    let mut buf = Vec::<u8>::with_capacity(recs.len() * 18_432);
+    let mut buf = Vec::<u8>::with_capacity(recs.len() * 22_528);
     buf.extend_from_slice(&ZBIN_V3_MAGIC.to_le_bytes());
     buf.extend_from_slice(&ZBIN_V3_VERSION.to_le_bytes());
     buf.extend_from_slice(&(recs.len() as u32).to_le_bytes());
@@ -4793,6 +5131,20 @@ pub fn pack_afterstate_records_binary(recs: &[AfterstateNodeRecord]) -> Vec<u8> 
         }
         buf.extend_from_slice(&r.v_root.to_le_bytes());
         buf.extend_from_slice(&r.z_sym.to_le_bytes());
+        // v5 dual-head targets: q_sym_vals[k] (f32), pve_aux[k*5] (f16), z_outcome (u8), z_ally_loss (f16), z_enemy_clr (f16)
+        for ci in 0..k {
+            let qsv = r.q_sym_vals.get(ci).copied().unwrap_or_else(|| r.q_vals[ci]);
+            buf.extend_from_slice(&qsv.to_le_bytes());
+        }
+        for ci in 0..k {
+            for a in 0..5 {
+                let pav = r.pve_aux.get(ci * 5 + a).copied().unwrap_or(0.0);
+                buf.extend_from_slice(&f32_to_f16_bits(pav).to_le_bytes());
+            }
+        }
+        buf.push(r.z_outcome);
+        buf.extend_from_slice(&f32_to_f16_bits(r.z_ally_loss).to_le_bytes());
+        buf.extend_from_slice(&f32_to_f16_bits(r.z_enemy_clr).to_le_bytes());
         for &cf in &r.cand_feats[..k * F_CAND] {
             buf.extend_from_slice(&f32_to_f16_bits(cf).to_le_bytes());
         }
@@ -4918,10 +5270,10 @@ impl AfterstateHead {
         }
         let d = self.d_model;
         let u_d = self.u_dim;
+        let head_aux_dim = ((self.dim_in.saturating_sub(3 * d + 2 * F_CAND + 4)) / 2).max(2);
+        let in_aux_dim = (aux_posts.len() / k.max(1)).max(1);
         let h_p0 = h_posts[0];
         let v_p0 = v_posts[0];
-        let ax0_0 = aux_posts.first().copied().unwrap_or(0.0);
-        let ax0_1 = aux_posts.get(1).copied().unwrap_or(0.0);
         let c0 = &cand_feats[..F_CAND.min(cand_feats.len())];
 
         // Pass 1: per-candidate relative embedding `u_k` [K, u_dim]
@@ -4944,16 +5296,31 @@ impl AfterstateHead {
             }
             let s_off = c_off + 2 * F_CAND;
             let vp = v_posts[ci];
-            let ax0 = aux_posts.get(ci * 2).copied().unwrap_or(0.0);
-            let ax1 = aux_posts.get(ci * 2 + 1).copied().unwrap_or(0.0);
             x[s_off + 0] = v_pre;
             x[s_off + 1] = vp;
             x[s_off + 2] = vp - v_p0;
-            x[s_off + 3] = ax0;
-            x[s_off + 4] = ax1;
-            x[s_off + 5] = ax0 - ax0_0;
-            x[s_off + 6] = ax1 - ax0_1;
-            x[s_off + 7] = if ci == 0 { 1.0 } else { 0.0 };
+            for a in 0..head_aux_dim {
+                let ax_c = if a < in_aux_dim {
+                    aux_posts.get(ci * in_aux_dim + a).copied().unwrap_or(0.0)
+                } else {
+                    0.0
+                };
+                let ax_0 = if a < in_aux_dim {
+                    aux_posts.get(a).copied().unwrap_or(0.0)
+                } else {
+                    0.0
+                };
+                if s_off + 3 + a < self.dim_in {
+                    x[s_off + 3 + a] = ax_c;
+                }
+                if s_off + 3 + head_aux_dim + a < self.dim_in {
+                    x[s_off + 3 + head_aux_dim + a] = ax_c - ax_0;
+                }
+            }
+            let flag_idx = s_off + 3 + 2 * head_aux_dim;
+            if flag_idx < self.dim_in {
+                x[flag_idx] = if ci == 0 { 1.0 } else { 0.0 };
+            }
 
             let mut pre1 = vec![0.0f32; u_d];
             for r in 0..u_d {
@@ -5100,6 +5467,45 @@ pub fn eval_afterstate_values_1b(states: &[CompactBoardState], n_max: usize) -> 
     Ok(out)
 }
 
+/// Fast single-pass `1B` board values + aux heads `(vals_1b[B], aux_flat[B*aux_dim], aux_dim)` (skips copying `emb`).
+pub fn eval_afterstate_values_and_aux_1b(
+    states: &[CompactBoardState],
+    n_max: usize,
+) -> Result<(Vec<f32>, Vec<f32>, usize), String> {
+    let tot = states.len();
+    if tot == 0 {
+        return Ok((Vec::new(), Vec::new(), 0));
+    }
+    let n_max = n_max.clamp(1, MAX_NN_ENTITIES);
+    let chunk_cap = if n_max > 32 { 64usize } else { 128usize };
+    let mut vals_out = Vec::with_capacity(tot);
+    let mut aux_out = Vec::new();
+    let mut aux_dim = 0usize;
+    let mut pos = 0usize;
+    while pos < tot {
+        let end = (pos + chunk_cap).min(tot);
+        let chunk = &states[pos..end];
+        let c = chunk.len();
+        let (_, v_raw, aux_c) = ort_eval::eval_afterstate_compact_direct_ext(chunk, n_max, true, true)?;
+        for i in 0..c {
+            vals_out.push(v_raw[i].tanh());
+        }
+        if aux_dim == 0 && !aux_c.is_empty() {
+            aux_dim = aux_c.len() / c.max(1);
+            aux_out.reserve(tot * aux_dim);
+        }
+        if aux_dim > 0 {
+            if aux_c.len() >= c * aux_dim {
+                aux_out.extend_from_slice(&aux_c[..c * aux_dim]);
+            } else {
+                aux_out.extend(std::iter::repeat(0.0f32).take(c * aux_dim));
+            }
+        }
+        pos = end;
+    }
+    Ok((vals_out, aux_out, aux_dim))
+}
+
 /// Evaluate exact perspective-antisymmetric board values `V(s) = tanh(0.5 * (v_raw(s) - v_raw(swap(s))))`
 /// via the single-track `1B` ONNX model in `2B <= 128` chunks -> guarantees `|V(s) + V(swap(s))| == 0.00e+00`!
 pub fn eval_afterstate_antisym_values(states: &[CompactBoardState], n_max: usize) -> Result<Vec<f32>, String> {
@@ -5136,7 +5542,7 @@ pub fn eval_afterstate_antisym_values(states: &[CompactBoardState], n_max: usize
     Ok(out)
 }
 
-/// Evaluate a single decision node's `K <= 12` True Afterstates in ONE single-pass `1B` RTX 4090 FP16 forward pass!
+/// Evaluate a single decision node's `K <= 32` True Afterstates in ONE single-pass `1B` RTX 4090 FP16 forward pass!
 /// Policy side avoids wasted `2x [s, swap(s)]` on all `K` post-states (2x faster!), while appending ONE swapped
 /// pre-state inside the exact same `B=16` bucket (`2+K <= 14`) so root `v_pre` remains exact antisymmetric `0.00e+00`!
 /// Returns `(logits[K], probs[K], v_pre_anti, v_posts_1b[K], aux_posts[K*2], cands, n_max)`.
@@ -5204,7 +5610,16 @@ pub fn eval_afterstate_single_node_with_public(
         v_pre_1b
     };
     let v_posts: Vec<f32> = v_raw[1..bsz].iter().map(|&v| v.tanh()).collect();
-    let aux_posts: Vec<f32> = if aux_flat.len() >= bsz * 2 { aux_flat[2..bsz * 2].to_vec() } else { vec![0.0; k * 2] };
+    let aux_dim = if aux_flat.len() >= bsz_eval * 2 {
+        aux_flat.len() / bsz_eval.max(1)
+    } else {
+        2
+    };
+    let aux_posts: Vec<f32> = if aux_flat.len() >= bsz * aux_dim {
+        aux_flat[aux_dim..bsz * aux_dim].to_vec()
+    } else {
+        vec![0.0; k * aux_dim]
+    };
 
     let cell = AFTERSTATE_HEAD.get().ok_or_else(|| "afterstate head not loaded".to_string())?;
     let guard = cell.lock().map_err(|_| "head lock poisoned")?;
@@ -5276,8 +5691,9 @@ fn batch_eval_afterstate_priors_ort(
 
     let mut emb_all: Vec<f32> = Vec::new();
     let mut val_all: Vec<f32> = Vec::with_capacity(tot_b);
-    let mut aux_all: Vec<f32> = Vec::with_capacity(tot_b * 2);
+    let mut aux_all: Vec<f32> = Vec::new();
     let mut d_model = 0usize;
+    let mut aux_dim = 0usize;
     let mut pos = 0usize;
     let chunk_cap = if n_max > 32 { 64usize } else { 128usize };
     while pos < tot_b {
@@ -5288,12 +5704,16 @@ fn batch_eval_afterstate_priors_ort(
         if d_model == 0 {
             d_model = ef.len() / cbsz.max(1);
         }
+        if aux_dim == 0 {
+            aux_dim = if af.len() >= cbsz * 2 { af.len() / cbsz.max(1) } else { 2 };
+            aux_all.reserve(tot_b * aux_dim);
+        }
         emb_all.extend_from_slice(&ef);
         val_all.extend(vf_raw.into_iter().map(|v| v.tanh()));
-        if af.len() >= cbsz * 2 {
-            aux_all.extend_from_slice(&af[..cbsz * 2]);
+        if af.len() >= cbsz * aux_dim {
+            aux_all.extend_from_slice(&af[..cbsz * aux_dim]);
         } else {
-            aux_all.extend(std::iter::repeat(0.0f32).take(cbsz * 2));
+            aux_all.extend(std::iter::repeat(0.0f32).take(cbsz * aux_dim));
         }
         pos = end;
     }
@@ -5311,7 +5731,7 @@ fn batch_eval_afterstate_priors_ort(
             .map(|ci| &emb_all[(start + 1 + ci) * d_model..(start + 2 + ci) * d_model])
             .collect();
         let v_posts = &val_all[start + 1..start + 1 + k];
-        let ax_posts = &aux_all[(start + 1) * 2..(start + 1 + k) * 2];
+        let ax_posts = &aux_all[(start + 1) * aux_dim..(start + 1 + k) * aux_dim];
         let logits = head.score_candidates_set(h_pre, &h_post_slices, cf_all, v_pre, v_posts, ax_posts);
         let mut mx = f32::NEG_INFINITY;
         for &l in &logits { if l / temp > mx { mx = l / temp; } }

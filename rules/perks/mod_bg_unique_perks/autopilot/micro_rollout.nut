@@ -473,6 +473,23 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("racial.unhold") || u.ClassName.find("unhold") != null) s += ",\"isUnhold\":true";
             if (uSk.hasSkill("actives.web")) s += ",\"canWeb\":true";
             if (uSk.hasSkill("actives.fling_back")) s += ",\"canFling\":true";
+            if (uSk.hasSkill("actives.charge")) s += ",\"canChg\":true";
+            if (uSk.hasSkill("actives.line_breaker") || uSk.hasSkill("actives.rf_line_breaker") || uSk.hasSkill("actives.rf_line_breaker_onslaught")) s += ",\"canLB\":true";
+            if (uSk.hasSkill("actives.warcry")) s += ",\"canWC\":true";
+            if (uFlags.has("IsPlayerCharacter")) s += ",\"isAvat\":true";
+            if (uSk.hasSkill("perk.lone_wolf")) s += ",\"hasLW\":true";
+            if (uSk.hasSkill("effects.indomitable")) s += ",\"isInd\":true";
+            if (uSk.hasSkill("effects.spearwall")) s += ",\"isSpw\":true";
+            try {
+                local rageEff = uSk.getSkillByID("effects.berserker_rage");
+                if (rageEff != null)
+                {
+                    local rSt = 1;
+                    if ("m" in rageEff && "RageStacks" in rageEff.m) rSt = ::Math.max(1, rageEff.m.RageStacks.tointeger());
+                    else if ("m" in rageEff && "Stacks" in rageEff.m) rSt = ::Math.max(1, rageEff.m.Stacks.tointeger());
+                    s += ",\"rageSt\":" + rSt;
+                }
+            } catch (eRg) {}
             if (cp.IsImmuneToStun) s += ",\"immStun\":true";
             if (cp.IsImmuneToKnockBackAndGrab) s += ",\"immKB\":true";
             if (cp.IsImmuneToRoot) s += ",\"immRoot\":true";
@@ -800,20 +817,42 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
                     if (isRaisable)
                     {
-                        local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, isG = 0, isPS = 0, isSB = 0;
+                        local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, cHeadMax = -1, cBodyMax = -1, isG = 0, isPS = 0, isSB = 0, isSR = 0, has2H = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);
                         if (cInfo != null)
                         {
                             try { if (cInfo.MaxHP > 0) cHp = cInfo.MaxHP.tointeger(); } catch (eCH) {}
                             try { if (cInfo.Armor > 0) cArm = cInfo.Armor.tointeger(); } catch (eCA) {}
                             try { cHeadArm = cInfo.HeadArmor.tointeger(); cBodyArm = cInfo.BodyArmor.tointeger(); } catch (eSplit) {}
+                            try { cHeadMax = cInfo.HeadArmorMax.tointeger(); cBodyMax = cInfo.BodyArmorMax.tointeger(); } catch (eSplitM) {}
                         }
                         if (::BGP.Necro.isGuardCorpse(cpObj)) isG = 1;
                         try { if (("PaleShot" in cpObj) && cpObj.PaleShot) isPS = 1; } catch (eCP) {}
                         try {
                             if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.soulClassOfCorpse(cpObj) != null) isSB = 1;
                         } catch (eCSB) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "]");
+                        try {
+                            if (("Type" in cpObj) && cpObj.Type != null)
+                            {
+                                local ctStr = "" + cpObj.Type;
+                                if (ctStr.find("zombie") != null) isSR = 1;
+                            }
+                            if (("Tile" in cpObj) && cpObj.Tile != null && ("Items" in cpObj.Tile) && cpObj.Tile.Items != null)
+                            {
+                                foreach (gIt in cpObj.Tile.Items)
+                                {
+                                    if (gIt != null && gIt.isItemType(::Const.Items.ItemType.TwoHanded)) { has2H = 1; break; }
+                                }
+                            }
+                            else if ("Items" in tl && tl.Items != null)
+                            {
+                                foreach (gIt2 in tl.Items)
+                                {
+                                    if (gIt2 != null && gIt2.isItemType(::Const.Items.ItemType.TwoHanded)) { has2H = 1; break; }
+                                }
+                            }
+                        } catch (eCSR) {}
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "]");
                     }
                 }
             }
@@ -874,15 +913,23 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local tqPart = (curRound <= 4);
 
     local st = this.battleState();
+    if (st.PlanBSquadRound != curRound)
+    {
+        st.PlanBSquadRound = curRound;
+        st.PlanBSquadFocusID = -1;
+        st.PlanBSquadLineAnchor = 0;
+    }
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":465"
+        + ",\"budget_ms\":500"
         + ",\"puct_max_depth\":8"
         + ",\"n_beliefs\":16"
         + (_modeMacro ? ",\"accept_margin\":8.0" : "")
         + ",\"crn_seed\":" + seedVal
+        + ",\"squadFocusId\":" + st.PlanBSquadFocusID
+        + ",\"squadLine\":" + st.PlanBSquadLineAnchor
         + ",\"w\":" + mapW
         + ",\"h\":" + mapH
         + ",\"round\":" + curRound
@@ -1214,9 +1261,12 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 }
                 if (!highLev && myZoc == 0 && apNow >= 4 && minFoeDist >= 2 && minFoeDist <= 6)
                 {
-                    if ((curRound <= 4 && apNow >= 6) || (curRound >= 5 && minFoeDist <= 5 && (apNow >= 6 || hpPct < 0.62 || anyWoundedFoe)))
+                    if ((curRound <= 5 && apNow >= 4) || (curRound >= 6 && minFoeDist <= 5 && (apNow >= 4 || hpPct < 0.62 || anyWoundedFoe)))
                         highLev = true;
                 }
+                // Gen 84 Pure Plan B coverage: any actionable brother in weapon or immediate clash range queries Plan B!
+                if (!highLev && apNow >= 4 && (myZoc >= 1 || minFoeDist <= 5))
+                    highLev = true;
             }
         }
         if (highLev)
@@ -1921,9 +1971,9 @@ if (::Hooks.hasMod("mod_reforged"))
                     if (inFlightMatches)
                     {
                         local waitMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
-                        if (waitMs < 750.0)
+                        if (waitMs < 1100.0)
                             return;
-                        // Safety timeout fallback to Plan A (guarantees <= 750ms HTTP cap & zero deadlock)
+                        // Safety timeout fallback to Plan A (guarantees <= 1100ms HTTP cap & zero deadlock)
                         F.PlanB.DoneKeys[F.PlanB.InFlightKey] <- true;
                         F.PlanB.InFlightKey = "";
                         ++F.Perf.PlanBTimeouts;
@@ -1934,7 +1984,7 @@ if (::Hooks.hasMod("mod_reforged"))
                     }
                     else
                     {
-                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 750.0 || F.PlanB.InFlightActorID != actor.getID()))
+                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 1100.0 || F.PlanB.InFlightActorID != actor.getID()))
                             F.PlanB.InFlightKey = "";
                         if (F.PlanB.InFlightKey == "")
                         {
@@ -2018,11 +2068,22 @@ if (::Hooks.hasMod("mod_reforged"))
             else if (("override_active" in _data) && _data.override_active == true && ("action_kind" in _data))
             {
                 local actKind = _data.action_kind;
+                local dRound = ("round" in _data) ? _data.round.tointeger() : ::Time.getRound();
+                if (st.PlanBSquadRound != dRound)
+                {
+                    st.PlanBSquadRound = dRound;
+                    st.PlanBSquadFocusID = -1;
+                    st.PlanBSquadLineAnchor = 0;
+                }
+                if (("focus_target_id" in _data) && _data.focus_target_id.tointeger() >= 0)
+                    st.PlanBSquadFocusID = _data.focus_target_id.tointeger();
+                if (("line_anchor" in _data) && _data.line_anchor.tointeger() != 0)
+                    st.PlanBSquadLineAnchor = _data.line_anchor.tointeger();
                 if (actKind != "base")
                 {
                     st.PlanBAtomicCmd = {
                         ActorID = ("actor_id" in _data) ? _data.actor_id.tointeger() : F.PlanB.InFlightActorID,
-                        Round = ("round" in _data) ? _data.round.tointeger() : ::Time.getRound(),
+                        Round = dRound,
                         Kind = actKind,
                         TargetExtID = ("target_ext_id" in _data) ? _data.target_ext_id.tointeger() : -1,
                         DestX = ("dest_x" in _data) ? _data.dest_x.tointeger() : -1,

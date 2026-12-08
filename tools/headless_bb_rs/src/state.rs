@@ -146,6 +146,8 @@ pub const EFF_PALE_BOUND_SOUL: u64 = 1 << 36;
 pub const EFF_INSECTS: u64 = 1 << 37;
 pub const EFF_UNDEAD_POISON: u64 = 1 << 38;
 pub const EFF_SWEEPING_ACTIVE: u64 = 1 << 39;
+pub const EFF_BERSERKER_RAGE: u64 = 1 << 40;
+pub const EFF_WARCRY_USED: u64 = 1 << 41;
 
 // ---- Actor skill capability bitmasks (u64) ----
 pub const SK_PRIMARY_MELEE: u64 = 1 << 0;
@@ -285,6 +287,10 @@ pub const FL2_HAS_UNLEASH_PET: u32 = 1 << 21;
 pub const FL2_IS_ENEMY_GHOST: u32 = 1 << 22;
 pub const FL2_IS_ORC_BERSERKER: u32 = 1 << 23;
 pub const FL2_PUBLIC_VIS_ROUND: u32 = 1 << 24;
+pub const FL2_HAS_CHARGE: u32 = 1 << 25;
+pub const FL2_HAS_LINE_BREAKER: u32 = 1 << 26;
+pub const FL2_HAS_WARCRY: u32 = 1 << 27;
+pub const FL2_IS_PLAYER_AVATAR: u32 = 1 << 28;
 
 pub const GHOST_PHASE_SHIFT: u16 = 1 << 0;
 pub const GHOST_ETHEREAL_VEIL: u16 = 1 << 1;
@@ -310,6 +316,8 @@ pub const CORPSE_PRESENT: u8 = 1 << 0;
 pub const CORPSE_GUARD: u8 = 1 << 1;
 pub const CORPSE_PALE_SHOT: u8 = 1 << 2;
 pub const CORPSE_SOULBIND: u8 = 1 << 3;
+pub const CORPSE_SELF_RES: u8 = 1 << 4;
+pub const CORPSE_HIGH_WEP: u8 = 1 << 5;
 
 /// Exact `pale_sovereign/souls.nut:9-45,188-209` collectible species whitelist.
 #[inline]
@@ -682,6 +690,7 @@ pub struct FlatActor {
     pub pocket_sand_uses: u8,
     pub puncture_ap: i8,
     pub puncture_fat: i8,
+    pub berserk_rage_stacks: u8,
 }
 
 impl Default for FlatActor {
@@ -861,6 +870,7 @@ impl Default for FlatActor {
             pocket_sand_uses: 0,
             puncture_ap: 4,
             puncture_fat: 20,
+            berserk_rage_stacks: 0,
         }
     }
 }
@@ -1405,6 +1415,12 @@ pub struct FlatBattleState {
     pub tq_partial: bool,
     pub is_mirror: bool,
     pub legacy_g82: bool,
+    // Gen 84: PvE asymmetric utility toggle (`is_mirror` always overrides to pure Q_sym), ablation cand cap, and same-round squad coherence blackboard
+    pub use_u_pve: bool,
+    pub max_cands_override: u8,
+    pub squad_focus_uid: i16,
+    pub squad_line_anchor: i8,
+    pub critical_budget_ms: u16,
 }
 
 impl FlatBattleState {
@@ -1488,6 +1504,8 @@ impl FlatBattleState {
         std::mem::swap(&mut self.p_kills, &mut self.e_kills);
         self.hold_steady_used.swap(0, 1);
         self.focus_targets.swap(0, 1);
+        self.squad_focus_uid = -1;
+        self.squad_line_anchor = 0;
     }
 
     /// Build a strictly public-observation clone for search rollouts (strips all enemies outside Side-0 vision!).
@@ -1841,6 +1859,8 @@ fn eff_str_to_bit(s: &str) -> u64 {
         "effects.pale_bound_soul" => EFF_PALE_BOUND_SOUL,
         "effects.insects" | "effects.insect_swarm" => EFF_INSECTS,
         "effects.bgp_undead_poison" => EFF_UNDEAD_POISON,
+        "effects.berserker_rage" => EFF_BERSERKER_RAGE,
+        "warcry_used" => EFF_WARCRY_USED,
         _ => 0,
     }
 }
@@ -1970,9 +1990,26 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         is_mirror: v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
             || v.get("kind").and_then(|x| x.as_str()) == Some("mirror"),
         legacy_g82: v.get("legacyG82").and_then(|x| x.as_bool()).unwrap_or(false),
+        use_u_pve: {
+            let ism = v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
+                || v.get("kind").and_then(|x| x.as_str()) == Some("mirror");
+            let lg = v.get("legacyG82").and_then(|x| x.as_bool()).unwrap_or(false);
+            v.get("useUPve").and_then(|x| x.as_bool()).unwrap_or(!ism && !lg)
+        },
+        max_cands_override: {
+            let lg = v.get("legacyG82").and_then(|x| x.as_bool()).unwrap_or(false);
+            if lg {
+                24
+            } else {
+                v.get("maxCands").and_then(|x| x.as_u64()).unwrap_or(0).min(64) as u8
+            }
+        },
+        squad_focus_uid: -1,
+        squad_line_anchor: v.get("squadLine").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-3, 3) as i8,
+        critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(780) as u16,
     };
 
-    // Parse strictly-public corpses, including the optional per-part remaining and maximum armor.
+    // Parse strictly-public corpses, including optional per-part armor and Gen 84 self-res / 2H-weapon flags.
     if let Some(corpses) = v.get("corpses").and_then(|x| x.as_array()) {
         for row in corpses {
             if let Some(arr) = row.as_array() {
@@ -1985,7 +2022,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                             let is_g = if arr.len() >= 5 && arr[4].as_i64().unwrap_or(0) != 0 { CORPSE_GUARD } else { 0u8 };
                             let is_ps = if arr.len() >= 6 && arr[5].as_i64().unwrap_or(0) != 0 { CORPSE_PALE_SHOT } else { 0u8 };
                             let is_sb = if arr.len() >= 7 && arr[6].as_i64().unwrap_or(0) != 0 { CORPSE_SOULBIND } else { 0u8 };
-                            state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb;
+                            let is_sr = if arr.len() >= 12 && arr[11].as_i64().unwrap_or(0) != 0 { CORPSE_SELF_RES } else { 0u8 };
+                            let is_2h = if arr.len() >= 13 && arr[12].as_i64().unwrap_or(0) != 0 { CORPSE_HIGH_WEP } else { 0u8 };
+                            state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb | is_sr | is_2h;
                             state.corpse_max_hp[idx] = arr.get(2).and_then(|x| x.as_i64()).unwrap_or(95).clamp(1, i16::MAX.into()) as i16;
                             state.corpse_armor[idx] = arr.get(3).and_then(|x| x.as_i64()).unwrap_or(80).clamp(0, 800) as i16;
                             for (part, dst) in state.corpse_armor_parts[idx].iter_mut().enumerate() {
@@ -2120,6 +2159,19 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             }
             if av.get("canWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_WEB; }
             if av.get("canFling").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FLING_BACK; }
+            if av.get("canChg").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_CHARGE; }
+            if av.get("canLB").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_LINE_BREAKER; }
+            if av.get("canWC").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_WARCRY; }
+            if av.get("isAvat").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_PLAYER_AVATAR; }
+            if av.get("hasLW").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_LONE_WOLF; }
+            if av.get("isInd").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_INDOMITABLE; }
+            if av.get("isSpw").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SPEARWALL; }
+            if let Some(rs) = av.get("rageSt").and_then(|x| x.as_u64()) {
+                if rs > 0 {
+                    a.effects |= EFF_BERSERKER_RAGE;
+                    a.berserk_rage_stacks = rs.min(6) as u8;
+                }
+            }
             if av.get("immStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_STUN; }
             if av.get("immKB").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_KB; }
             if av.get("immRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_ROOT; }
@@ -2463,6 +2515,17 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 }
             }
         }
+        // Resolve same-round Squad Coherence blackboard focus external ID if visible
+        if let Some(sf_id) = v.get("squadFocusId").and_then(|x| x.as_i64()) {
+            if sf_id >= 0 {
+                for j in 0..state.n_actors {
+                    if ext_ids[j] == sf_id && state.actors[j].alive() && state.actors[j].side == 1 {
+                        state.squad_focus_uid = j as i16;
+                        break;
+                    }
+                }
+            }
+        }
     }
     state.init_actor_count = state.n_actors;
     state.capture_wight_adjacency();
@@ -2569,6 +2632,15 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         is_mirror: v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
             || v.get("kind").and_then(|x| x.as_str()) == Some("mirror"),
         legacy_g82: false,
+        use_u_pve: {
+            let ism = v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
+                || v.get("kind").and_then(|x| x.as_str()) == Some("mirror");
+            v.get("useUPve").and_then(|x| x.as_bool()).unwrap_or(!ism)
+        },
+        max_cands_override: v.get("maxCands").and_then(|x| x.as_u64()).unwrap_or(0).min(64) as u8,
+        squad_focus_uid: -1,
+        squad_line_anchor: 0,
+        critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(780) as u16,
     };
 
     if let Some(raw_actors) = v.get("actors").and_then(|x| x.as_array()) {
@@ -2639,6 +2711,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 for f in fls {
                     match f.as_str().unwrap_or("") {
                         "isChief" => a.flags |= FL_CHIEF,
+                        "IsPlayerCharacter" => a.flags2 |= FL2_IS_PLAYER_AVATAR,
                         "undead" => a.flags |= FL_UNDEAD,
                         "skeleton" => a.flags |= FL_SKELETON,
                         "beast" => a.flags |= FL_BEAST,
@@ -2976,6 +3049,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             a.perks2 |= PERK2_JUGGERNAUT;
                         }
                         "actives.fling_back" => a.skills |= SK_FLING_BACK,
+                        "actives.charge" => a.flags2 |= FL2_HAS_CHARGE,
+                        "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught" => a.flags2 |= FL2_HAS_LINE_BREAKER,
+                        "actives.warcry" => a.flags2 |= FL2_HAS_WARCRY,
                         "actives.web" => a.skills |= SK_WEB,
                         "actives.raise_undead" => a.skills |= SK_RAISE_UNDEAD,
                         "actives.bgp_necro_raise" => {
@@ -3112,6 +3188,15 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 state.occ_actor[t_idx as usize] = uid as i16;
             }
             state.n_actors += 1;
+        }
+        // Resolve same-round Squad Coherence blackboard focus external ID if visible
+        if let Some(sf_id) = v.get("squadFocusId").and_then(|x| x.as_i64()) {
+            if sf_id >= 0 && (sf_id as usize) < state.n_actors {
+                let j = sf_id as usize;
+                if state.actors[j].alive() && state.actors[j].side == 1 {
+                    state.squad_focus_uid = j as i16;
+                }
+            }
         }
     }
     state.init_actor_count = state.n_actors;

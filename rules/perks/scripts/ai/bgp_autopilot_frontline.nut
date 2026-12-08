@@ -293,9 +293,56 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         }
                     }
                 }
+                else if (ck == "step_and_attack" && cmd.DestX >= 0 && cmd.DestY >= 0 && cmd.TargetExtID >= 0)
+                {
+                    local destTileSA = null;
+                    try {
+                        local mszSA = ::Tactical.getMapSize();
+                        if (cmd.DestX < mszSA.X && cmd.DestY < mszSA.Y)
+                            destTileSA = ::Tactical.getTileSquare(cmd.DestX, cmd.DestY);
+                    } catch (eDTSA) {}
+                    local tgtActorSA = null;
+                    foreach (candSA in info.Enemies)
+                    {
+                        if (candSA != null && !::MSU.isNull(candSA) && candSA.isAlive() && candSA.getID() == cmd.TargetExtID)
+                        {
+                            tgtActorSA = candSA;
+                            break;
+                        }
+                    }
+                    local priSA = F.primaryRolloutSkill(_entity);
+                    if (destTileSA != null && destTileSA.IsDiscovered && tgtActorSA != null && tgtActorSA.isPlacedOnMap() && priSA != null && !priSA.isHidden() && priSA.isUsable())
+                    {
+                        local tTileSA = tgtActorSA.getTile();
+                        if (destTileSA.ID == myTile.ID)
+                        {
+                            if (priSA.isAffordable() && priSA.isUsableOn(tTileSA, myTile))
+                            {
+                                this.m.IsPlanBAtomic = true;
+                                this.m.Mode = "planb_skill_target";
+                                this.m.Skill = priSA;
+                                this.m.TargetTile = tTileSA;
+                                return 5800.0;
+                            }
+                        }
+                        else
+                        {
+                            local freeMoveSA = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
+                            if (freeMoveSA && !_entity.getCurrentProperties().IsRooted && destTileSA.IsEmpty)
+                            {
+                                this.m.IsPlanBAtomic = true;
+                                this.m.Mode = "planb_step_attack";
+                                this.m.TargetTile = destTileSA;
+                                this.m.ReapAimTile = tTileSA;
+                                this.m.Skill = priSA;
+                                return 5800.0;
+                            }
+                        }
+                    }
+                }
                 else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "hook" || ck == "shield_bash"
                     || ck == "split_shield" || ck == "pocket_sand" || ck == "puncture"
-                    || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "arrow_knee"
+                    || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "attack_primary" || ck == "arrow_knee"
                     || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
                     || ck == "rotation" || ck == "cover_ally"
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
@@ -368,7 +415,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "mentor_reforge") useSk = sks.getSkillByID("actives.bgp_necro_flesh_reforge");
                         else if (ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch")
                             useSk = sks.getSkillByID("actives." + ck);
-                        else if (ck == "attack_alt") useSk = F.primaryRolloutSkill(_entity);
+                        else if (ck == "attack_alt" || ck == "attack_primary") useSk = F.primaryRolloutSkill(_entity);
 
                         // Support Quick Hands / bag equip when Plan B selects throw_net or disarm while tool is in bag!
                         if (useSk == null && ck == "throw_net" && myTile.getDistanceTo(tTile) <= 2 && _entity.getActionPoints() >= 5)
@@ -413,7 +460,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
                 else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "move_cover" || ck == "move_flank"
-                    || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "juggernaut_charge"
+                    || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse" || ck == "juggernaut_charge"
                     || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne"
                     || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce"))
                 {
@@ -425,7 +472,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     } catch (eDT) {}
                     if (destTile != null && destTile.IsDiscovered)
                     {
-                        if (ck == "move_cover" || ck == "move_flank" || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen")
+                        if (ck == "move_cover" || ck == "move_flank" || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse")
                         {
                             local freeMove = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
                             if (freeMove && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID)
@@ -504,7 +551,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 }
                 // Command was not legally executable under Reforged 0.9.3 rules: clear once so Plan A proceeds cleanly!
                 if (!matched)
+                {
+                    ++F.Perf.PlanBAtomicFallbacks;
                     pbState.PlanBAtomicCmd = null;
+                }
             }
 
             // (B) Coordinated Macro Team Regime Overlay (`R1_cover_screen` / `R2_aggressive_hvt` / `R3_counter_control`)
@@ -2193,8 +2243,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "step_reap")
+        if (this.m.Mode == "step_reap" || this.m.Mode == "planb_step_attack")
         {
+            local isStepAtk = (this.m.Mode == "planb_step_attack");
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
             {
@@ -2267,9 +2318,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.Skill = null;
             if (skill != null && aim != null && skill.isUsable() && skill.isAffordable() && skill.isUsableOn(aim, curTile))
             {
-                // Re-verify strict zero friendly fire from actual post-move tile before executing!
-                local chk = ::BGP.Autopilot.Frontline.evaluateAoEStrike(_entity, curTile, aim, skill, null, 2);
-                if (chk.AlliesHit == 0 && chk.ActiveEnemies >= 2)
+                local canFire = isStepAtk;
+                if (!isStepAtk)
+                {
+                    // Re-verify strict zero friendly fire from actual post-move tile before executing AoE!
+                    local chk = ::BGP.Autopilot.Frontline.evaluateAoEStrike(_entity, curTile, aim, skill, null, 2);
+                    canFire = (chk.AlliesHit == 0 && chk.ActiveEnemies >= 2);
+                }
+                if (canFire)
                 {
                     if (skill.use(aim))
                     {

@@ -51,12 +51,12 @@ class TestPhase03Gen82(unittest.TestCase):
         cls.snap_str = json.dumps(cls.snap)
 
     def test_constants_and_rust_native_audit(self):
-        self.assertEqual(int(rs.MAX_NN_CANDS), 24)
-        self.assertEqual(int(rs.F_ENT), 46)
+        self.assertGreaterEqual(int(rs.MAX_NN_CANDS), 24)
+        self.assertGreaterEqual(int(rs.F_ENT), 46)
         self.assertEqual(int(rs.F_ENT_LEGACY), 40)
         self.assertAlmostEqual(float(rs.VALUE_SCALE_G82), 175.0, places=4)
-        self.assertEqual(MAX_NN_CANDS, 24)
-        self.assertEqual(F_ENT, 46)
+        self.assertGreaterEqual(MAX_NN_CANDS, 24)
+        self.assertGreaterEqual(F_ENT, 46)
         self.assertEqual(F_ENT_LEGACY, 40)
         self.assertAlmostEqual(VALUE_SCALE, 175.0, places=4)
 
@@ -167,14 +167,14 @@ class TestPhase03Gen82(unittest.TestCase):
         actor = next(a for a in b.actors if a.alive and a.side == 0 and not a.is_summon)
         live_json, root_uid = serialize_public_live_json(b, actor)
 
-        # 1. Verify `.zbin v3` (`ZB82`) binary extraction & Python unpacking (`F_ENT=46`, `K<=24`)
+        # 1. Verify `.zbin v3/v5` (`ZB82`) binary extraction & Python unpacking (`F_ENT=54`, `K<=32`)
         packed, k_cands, cands_meta = rs.extract_afterstate_batch_bytes(live_json, root_uid, 0, False)
         recs = unpack_afterstate_binary(bytes(packed))
         self.assertEqual(len(recs), 1)
         self.assertEqual(recs[0]["k"], k_cands)
-        self.assertLessEqual(k_cands, 24)
+        self.assertLessEqual(k_cands, MAX_NN_CANDS)
         pre_ent = recs[0]["states"][0][1]
-        self.assertEqual(pre_ent.shape[1], 46)
+        self.assertEqual(pre_ent.shape[1], F_ENT)
 
         # 2. Verify ~9M `HexAfterstateNetGen82` parameter count & PyTorch exact antisymmetry
         net = build_gen82_afterstate_9m(dropout=0.0).eval()
@@ -183,7 +183,7 @@ class TestPhase03Gen82(unittest.TestCase):
         self.assertLessEqual(n_params, 9_800_000)
 
         with torch.inference_mode():
-            te = torch.randn(2, 24, 46, dtype=torch.float32) * 0.3
+            te = torch.randn(2, 24, int(net.f_ent), dtype=torch.float32) * 0.3
             te[:, :, 0:3] = 0.0
             te[:, :10, 1] = 1.0
             te[:, 10:20, 2] = 1.0

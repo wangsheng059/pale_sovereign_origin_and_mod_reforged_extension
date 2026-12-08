@@ -114,6 +114,7 @@ local F = A.Frontline <- {
         PlanBTimeouts = 0,
         PlanBRegimeSwitches = 0,
         PlanBAtomicOverrides = 0,
+        PlanBAtomicFallbacks = 0,
         PlanBMaxMs = 0.0,
         PlanBSamplesMs = [],
         StepSamplesMs = [],
@@ -149,6 +150,7 @@ local F = A.Frontline <- {
         this.Perf.PlanBTimeouts = 0;
         this.Perf.PlanBRegimeSwitches = 0;
         this.Perf.PlanBAtomicOverrides = 0;
+        this.Perf.PlanBAtomicFallbacks = 0;
         this.Perf.PlanBMaxMs = 0.0;
         this.Perf.PlanBSamplesMs = [];
         this.Perf.StepSamplesMs = [];
@@ -262,7 +264,10 @@ local F = A.Frontline <- {
             PlanBMacroRounds = {},
             PlanBAtomicDone = {},
             PlanBAtomicCmd = null,
-            PlanBR1HadUndisc = false
+            PlanBR1HadUndisc = false,
+            PlanBSquadFocusID = -1,
+            PlanBSquadLineAnchor = 0,
+            PlanBSquadRound = -1
         };
     },
 

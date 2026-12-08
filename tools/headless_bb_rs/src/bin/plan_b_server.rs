@@ -57,6 +57,9 @@ const DEFAULT_ENABLE_ENEMY_MIN_NODES: bool = true;
 const DEFAULT_USE_INTERNAL_NN_PRIORS: bool = true;
 const DEFAULT_NON_PALE_MACRO_MODE: &str = "off";
 const DEFAULT_ATOMIC_ACCEPT_MARGIN: f64 = 7.6;
+const DEFAULT_PURE_PLAN_B_MODE: bool = true;
+const DEFAULT_PURE_PLAN_B_TIE_EPS: f64 = 0.35;
+const DEFAULT_CRITICAL_BUDGET_MS: i64 = 780;
 const DEFAULT_MENTOR_K_MULT: f64 = 1.65;
 const DEFAULT_ENEMY_AGGRO_MODE: u8 = 0;
 
@@ -120,6 +123,10 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         50 => "pale_banshee_wail",
         51 => "pale_horrific_wail",
         52 => "pale_ghost_touch",
+        53 => "attack_primary",
+        54 => "step_and_attack",
+        55 => "move_anti_charge",
+        56 => "move_occupy_corpse",
         _ => "base",
     }
 }
@@ -219,6 +226,24 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
         }
         if let Some(corpses) = payload.get("corpses") {
             live_obj["corpses"] = corpses.clone();
+        }
+        if let Some(upve) = payload.get("useUPve").or_else(|| payload.get("use_u_pve")) {
+            live_obj["useUPve"] = upve.clone();
+        } else {
+            let ism_b = val_bool(payload, "is_mirror", false);
+            live_obj["useUPve"] = json!(!ism_b);
+        }
+        if let Some(mc) = payload.get("maxCands").or_else(|| payload.get("max_cands")) {
+            live_obj["maxCands"] = mc.clone();
+        }
+        if let Some(sf) = payload.get("squadFocusId") {
+            live_obj["squadFocusId"] = sf.clone();
+        }
+        if let Some(sl) = payload.get("squadLine") {
+            live_obj["squadLine"] = sl.clone();
+        }
+        if let Some(cb) = payload.get("criticalBudgetMs").or_else(|| payload.get("critical_budget_ms")) {
+            live_obj["criticalBudgetMs"] = cb.clone();
         }
         return (live_obj.to_string(), root_uid, actors_arr.clone(), w, h);
     }
@@ -332,11 +357,13 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
 fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerState) -> Value {
     let t0 = Instant::now();
-    let mut budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 490);
+    let mut budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 780);
     let n_beliefs = val_i64(payload, "n_beliefs", 16).clamp(2, 16) as usize;
     let mode_macro = val_bool(payload, "mode_macro", false);
     let fallback_regime = val_i64(payload, "fallback_regime", 0).clamp(0, 3) as usize;
     let rng_seed = (val_i64(payload, "crn_seed", val_i64(payload, "rng_seed", 79001)) & 0x7FFF_FFFF) as u64;
+    let pure_plan_b_mode = val_bool(payload, "pure_plan_b_mode", DEFAULT_PURE_PLAN_B_MODE);
+    let tie_eps = val_f64(payload, "tie_eps", DEFAULT_PURE_PLAN_B_TIE_EPS);
 
     let raw_margin = val_f64(
         payload,
@@ -431,10 +458,16 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         });
     }
 
-    let (state, parsed_ruid) = match parse_live_public_json(&live_json, rng_seed) {
+    let (mut state, parsed_ruid) = match parse_live_public_json(&live_json, rng_seed) {
         Ok(parsed) => parsed,
         Err(e) => return json!({"ok": false, "error": format!("parse_live_public_json: {e}")}),
     };
+    if !mode_macro && state.critical_budget_ms == 0 && budget_ms >= 480 {
+        let req_crit = val_i64(payload, "critical_budget_ms", val_i64(payload, "criticalBudgetMs", DEFAULT_CRITICAL_BUDGET_MS));
+        if req_crit > budget_ms {
+            state.critical_budget_ms = req_crit.clamp(0, 820) as u16;
+        }
+    }
     let use_ruid = if root_uid < state.n_actors && live_json.contains("\"tiles\":[") && live_json.contains("\"map\"") {
         root_uid
     } else if root_uid > 0 && root_uid < state.n_actors {
@@ -486,7 +519,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
         }
     }
-    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 465) as u64;
+    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 740) as u64;
 
     let res = ismcts_search(
         &state,
@@ -634,6 +667,42 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             regime_idx = best_blend;
             active_regime = ALL_REGIMES[regime_idx];
             switched = true;
+        }
+    } else if !mode_macro && cand_diff.len() >= 2 && pure_plan_b_mode && res.total_sims >= 64 {
+        // Gen 84 Pillar 2: Pure Plan B unified command (abolishes the 7.6 Plan A privilege barrier online).
+        // Selects the highest empirical-Bayes-shrunk utility arm (with visits >= 8), favoring arm 0 only within `tie_eps`.
+        let k = cand_diff.len();
+        let mut best_p_idx = 0usize;
+        let mut best_p_score = 0.0f64;
+        for i in 1..k {
+            let v_cnt = cand_visits.get(i).copied().unwrap_or(0);
+            if v_cnt < 8 {
+                continue;
+            }
+            let nf = v_cnt as f64;
+            let shrunk = cand_diff[i] * (nf / (nf + 4.0));
+            if shrunk > best_p_score + 1e-9 {
+                best_p_score = shrunk;
+                best_p_idx = i;
+            }
+        }
+        if best_p_idx > 0 && best_p_score > tie_eps {
+            best_idx = best_p_idx;
+            gap = best_p_score;
+            if let Some(c) = res.cands.get(best_idx) {
+                best_kind = c.kind;
+                best_target_uid = c.target_uid as i64;
+                best_dest_tile = c.dest_tile as i64;
+            }
+            if best_kind != 0 {
+                override_active = true;
+            }
+        } else {
+            best_idx = 0;
+            gap = best_p_score;
+            best_kind = 0;
+            best_target_uid = -1;
+            best_dest_tile = -1;
         }
     } else if !mode_macro && cand_diff.len() >= 2 {
         // Gen 82 Universal Adaptive Margin (1:1 parity with plan_b_policy.py & rollout_server.py; zero 2.5x/2.75x move/wait multipliers!)
@@ -821,6 +890,16 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let elapsed_ms = round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2);
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
     let cand_q_r: Vec<f64> = cand_q.iter().map(|&x| round_dec(x, 3)).collect();
+    let focus_target_id = if target_ext_id >= 0 {
+        target_ext_id
+    } else {
+        val_i64(payload, "squadFocusId", -1)
+    };
+    let line_anchor = if dest_x >= 0 && matches!(best_kind, 15 | 16 | 46 | 47 | 48 | 55 | 56) {
+        dest_x
+    } else {
+        val_i64(payload, "squadLine", 0)
+    };
 
     json!({
         "ok": true,
@@ -839,6 +918,9 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         "best_dest_tile": best_dest_tile,
         "dest_x": dest_x,
         "dest_y": dest_y,
+        "focus_target_id": focus_target_id,
+        "line_anchor": line_anchor,
+        "critical_ext": res.critical_ext,
         "max_depth": res.max_depth_reached,
         "min_nodes_expanded": res.min_nodes_expanded,
         "gap": round_dec(gap, 3),
@@ -1023,15 +1105,15 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "ok": true,
                     "engine": st.engine_tag,
                     "model": st.engine_tag,
-                    "protocol_version": "gen83.tq_qh_cshot_mirror.v1",
-                    "rules_version": "gen83.1_9_0.v1",
+                    "protocol_version": "gen84.pure_planb_k32_f54.v1",
+                    "rules_version": "gen84.1_9_0.v1",
                     "ep": st.ep_name,
                     "rust_ready": true,
                     "ranker_ready": st.ranker_ready,
                     "standalone": true,
                     "telemetry_enabled": st.telemetry_tx.is_some(),
                     "pid": std::process::id(),
-                    "hard_cap_ms": 500,
+                    "hard_cap_ms": 780,
                     "requests_served": st.req_count.load(Ordering::Relaxed),
                 });
                 send_http_json(&mut write_stream, 200, "OK", &health, keep_alive)
@@ -1227,25 +1309,44 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."));
 
     println!("=================================================================");
-    println!(" Battle Brothers Gen 83 Plan B AI Coprocessor (Standalone Rust)");
+    println!(" Battle Brothers Gen 84 Plan B AI Coprocessor (Standalone Rust)");
     println!("=================================================================");
 
     let force_g82 = std::env::var("BB_FORCE_GEN82").map(|s| s.trim() == "1").unwrap_or(false);
     let (model_path, head_path, gen_tag) = if model_arg.is_some() || head_arg.is_some() {
-        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen83_afterstate_9m.onnx")
+        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen84_afterstate_10m.onnx")
+            .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen83_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx"));
-        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen83_afterstate_head.bin")
+        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen84_afterstate_head.bin")
+            .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen83_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen82_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen81_afterstate_head.bin"));
         let gt = mp
             .as_ref()
             .map(|p| {
                 let s = p.to_string_lossy();
-                if s.contains("gen83") { "gen83" } else if s.contains("gen82") { "gen82" } else { "gen81" }
+                if s.contains("gen84") {
+                    "gen84"
+                } else if s.contains("gen83") {
+                    "gen83"
+                } else if s.contains("gen82") {
+                    "gen82"
+                } else {
+                    "gen81"
+                }
             })
             .unwrap_or("gen81");
         (mp, hp, gt)
+    } else if !force_g82
+        && find_model_file(None, &exe_dir, "gen84_afterstate_10m.onnx").is_some()
+        && find_model_file(None, &exe_dir, "gen84_afterstate_head.bin").is_some()
+    {
+        (
+            find_model_file(None, &exe_dir, "gen84_afterstate_10m.onnx"),
+            find_model_file(None, &exe_dir, "gen84_afterstate_head.bin"),
+            "gen84",
+        )
     } else if !force_g82
         && find_model_file(None, &exe_dir, "gen83_afterstate_9m.onnx").is_some()
         && find_model_file(None, &exe_dir, "gen83_afterstate_head.bin").is_some()
@@ -1303,6 +1404,7 @@ fn main() {
                         println!("[AI] Head loaded: {hmsg}");
                         ranker_ready = true;
                         engine_tag = match gen_tag {
+                            "gen84" => "gen84_rust_4090_afterstate_10m".to_string(),
                             "gen83" => "gen83_rust_4090_afterstate_9m".to_string(),
                             "gen82" => "gen82_rust_4090_afterstate_9m".to_string(),
                             _ => "gen81_rust_4090_afterstate_4m".to_string(),

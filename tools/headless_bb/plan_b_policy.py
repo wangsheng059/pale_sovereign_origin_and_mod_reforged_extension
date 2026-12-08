@@ -48,6 +48,8 @@ from tools.headless_bb.ml.ranker_net import Gen76RankerInference, Gen79Afterstat
 
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+ONNX_AFTERSTATE_G84 = DATA_DIR / "gen84_afterstate_10m.onnx"
+HEAD_AFTERSTATE_G84 = DATA_DIR / "gen84_afterstate_head.bin"
 ONNX_AFTERSTATE_G83 = DATA_DIR / "gen83_afterstate_9m.onnx"
 HEAD_AFTERSTATE_G83 = DATA_DIR / "gen83_afterstate_head.bin"
 ONNX_AFTERSTATE_G82 = DATA_DIR / "gen82_afterstate_9m.onnx"
@@ -74,6 +76,7 @@ def get_shared_ranker(
     force_gen79: bool = False,
     force_gen80: bool = False,
     force_gen82: bool = False,
+    force_gen83: bool = False,
 ) -> Optional[object]:
     global _SHARED_RANKER, _SHARED_RANKER_MODE
     import os
@@ -81,6 +84,7 @@ def get_shared_ranker(
     use_g80 = force_gen80 or (os.environ.get("BB_FORCE_GEN80", "0") == "1")
     use_g81 = os.environ.get("BB_FORCE_GEN81", "0") == "1"
     use_g82 = force_gen82 or (os.environ.get("BB_FORCE_GEN82", "0") == "1")
+    use_g83 = force_gen83 or (os.environ.get("BB_FORCE_GEN83", "0") == "1")
     if force_gen78:
         if CKPT_PATH_G78.exists() or ONNX_POLICY_G78.exists():
             return Gen76RankerInference(
@@ -90,10 +94,16 @@ def get_shared_ranker(
                 prefer_ort=True,
             )
         return None
-    req_mode = f"{int(use_g79)}:{int(use_g80)}:{int(use_g81)}:{int(use_g82)}"
+    req_mode = f"{int(use_g79)}:{int(use_g80)}:{int(use_g81)}:{int(use_g82)}:{int(use_g83)}"
     if _SHARED_RANKER is None or _SHARED_RANKER_MODE != req_mode:
         _SHARED_RANKER_MODE = req_mode
-        if (not use_g79) and (not use_g80) and (not use_g81) and (not use_g82) and ONNX_AFTERSTATE_G83.exists() and HEAD_AFTERSTATE_G83.exists():
+        if (not use_g79) and (not use_g80) and (not use_g81) and (not use_g82) and (not use_g83) and ONNX_AFTERSTATE_G84.exists() and HEAD_AFTERSTATE_G84.exists():
+            _SHARED_RANKER = Gen79AfterstateInference(
+                onnx_path=ONNX_AFTERSTATE_G84,
+                head_path=HEAD_AFTERSTATE_G84,
+                prefer_trt=True,
+            )
+        elif (not use_g79) and (not use_g80) and (not use_g81) and (not use_g82) and ONNX_AFTERSTATE_G83.exists() and HEAD_AFTERSTATE_G83.exists():
             _SHARED_RANKER = Gen79AfterstateInference(
                 onnx_path=ONNX_AFTERSTATE_G83,
                 head_path=HEAD_AFTERSTATE_G83,
@@ -143,7 +153,17 @@ def get_shared_ranker(
     return _SHARED_RANKER
 
 
-def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy_g82: bool = False) -> Tuple[str, int]:
+def serialize_public_live_json(
+    b: HeadlessBattle,
+    root_actor: ActorState,
+    legacy_g82: bool = False,
+    *,
+    use_u_pve: Optional[bool] = None,
+    max_cands: int = 0,
+    squad_focus_id: int = -1,
+    squad_line: int = 0,
+    critical_budget_ms: int = 0,
+) -> Tuple[str, int]:
     """Serialize strictly public battle state (visible units + local non-flat tiles) in 3-8 KB (<0.5 ms)."""
     my_side = root_actor.side
     actors_out = []
@@ -341,6 +361,7 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy
         if "actives.web" in a.skills: entry["canWeb"] = True
         if "actives.fling_back" in a.skills: entry["canFling"] = True
         if "isChief" in a.flags: entry["isChief"] = True
+        if "IsPlayerCharacter" in a.flags: entry["isAvat"] = True
         if "racial.ghost" in a.effects or a.cls in ("ghost", "rf_banshee"): entry["isGhost"] = True
         if "racial.champion" in a.effects: entry["isChamp"] = True
         if a.cls in ("necromancer", "rf_banshee", "ghost", "skeleton_priest", "goblin_shaman", "goblin_overseer", "desert_stalker"):
@@ -367,6 +388,9 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy
         if "actives.rotation" in sk: entry["canRot"] = True
         if "actives.footwork" in sk: entry["canFw"] = True
         if "actives.spearwall" in sk: entry["canSpw"] = True
+        if "actives.charge" in sk: entry["canChg"] = True
+        if "actives.line_breaker" in sk or "actives.rf_line_breaker" in sk: entry["canLB"] = True
+        if "actives.warcry" in sk: entry["canWC"] = True
         if any(k in sk for k in ("actives.shatter", "actives.swing", "actives.rf_cleaving_swing", "actives.split", "actives.sweep", "actives.thresh")):
             entry["canAoe"] = True
         if any(k in sk for k in ("actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance")):
@@ -530,12 +554,19 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy
         if "perk.overwhelm" in pks: entry["hasOvw"] = True
         if "perk.nine_lives" in pks: entry["has9L"] = True
         if "perk.steel_brow" in pks: entry["hasSB"] = True
+        if "perk.lone_wolf" in pks: entry["hasLW"] = True
         if "effects.net" in a.effects: entry["isNet"] = True
         if "effects.web" in a.effects: entry["isWeb"] = True
         if "effects.rooted" in a.effects: entry["isRoot"] = True
         if a.is_stunned: entry["isStun"] = True
         if "effects.shieldwall" in a.effects: entry["isSW"] = True
+        if "effects.indomitable" in a.effects: entry["isInd"] = True
+        if "effects.spearwall" in a.effects: entry["isSpw"] = True
         if "effects.riposte" in a.effects: entry["isRip"] = True
+        if int(getattr(a, "orc_rage_stacks", 0)) > 0:
+            entry["rageSt"] = int(a.orc_rage_stacks)
+        elif a.cls == "orc_berserker" and float(getattr(a, "dmg_tot_mult", 1.0)) > 1.05:
+            entry["rageSt"] = max(1, min(6, int(round((float(a.dmg_tot_mult) - 1.0) / 0.10))))
         if getattr(a, "graft_bone_pool", 0) > 0 or "effects.bgp_graft_bone" in a.effects:
             gb_p = max(0, int(getattr(a, "graft_bone_pool", 0)))
             entry["gBone"] = True
@@ -563,6 +594,8 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy
             if 0 <= ca < len(b.actors) and "undead" in b.actors[ca].flags and is_soulbound_cls(b.actors[ca].cls):
                 is_sb = 1
             dead = b.actors[ca] if 0 <= ca < len(b.actors) else None
+            is_sr = 1 if (dead is not None and "zombie" in dead.cls and not bool(getattr(dead, "has_self_res", False))) else 0
+            has_2h = 1 if (dead is not None and ((dead.main is not None and dead.main.is_2h) or int(dead.dmg_max) >= 65)) else 0
             corpses_out.append([
                 int(b.pos_x[t]),
                 int(b.pos_y[t]),
@@ -575,6 +608,8 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy
                 max(0, dead.body_armor) if dead is not None else 0,
                 max(0, dead.head_armor_max) if dead is not None else 0,
                 max(0, dead.body_armor_max) if dead is not None else 0,
+                is_sr,
+                has_2h,
             ])
             if len(corpses_out) >= 48:
                 break
@@ -656,6 +691,17 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy
         }
     if g83_tac > 0 and not legacy_g82:
         obj["g83Tac"] = g83_tac
+    if not legacy_g82:
+        if use_u_pve is not None:
+            obj["useUPve"] = bool(use_u_pve)
+        if int(max_cands) > 0:
+            obj["maxCands"] = int(max_cands)
+        if int(squad_focus_id) >= 0:
+            obj["squadFocusId"] = int(squad_focus_id)
+        if int(squad_line) != 0:
+            obj["squadLine"] = int(squad_line)
+        if int(critical_budget_ms) > 0:
+            obj["criticalBudgetMs"] = int(critical_budget_ms)
     return json.dumps(obj, separators=(",", ":")), root_uid
 
 
@@ -732,18 +778,34 @@ def compute_adaptive_margin_decision(
     mentor_k_mult: float = DEFAULT_MENTOR_K_MULT,
     adj_unhold: bool = False,
     healthy_solo_sw: bool = False,
+    pure_plan_b_mode: bool = False,
+    tie_eps: float = 0.35,
+    total_sims: int = 0,
 ) -> Tuple[int, float]:
-    """Gen 82 Universal Adaptive Margin (shared across ALL ecosystems, zero 2.5x/2.75x move/wait multipliers):
-      - Requires `cand_visits[i] >= 8` and Paired-CRN `LCB_i > 0.0`.
-      - Narrows margin under 9M NN Prior Top-2 consensus for resolved combat/spell/stance afterstates;
-        incomplete-turn actions (`wait/move/0-AP swap`) keep neutral `prior_mult >= 1.0`.
-    Returns `(chosen_idx, telemetry_gap)` where `chosen_idx == 0` keeps baseline Plan A.
+    """Gen 84 Pure Plan B unified command (when `pure_plan_b_mode=True`) or Gen 82/83 Adaptive Margin.
+    In Pure Plan B mode, abolishes the 7.6 Plan A privilege barrier when `total_sims >= 64`: picks the arm
+    with `visits >= 8` maximizing empirical-Bayes-shrunk utility delta `diff_i * (n_i / (n_i + 4))`,
+    retaining arm 0 only when the best alternative is within `tie_eps`.
     """
     k = len(cand_diff)
     if k < 2:
         return 0, 0.0
+    if pure_plan_b_mode and int(total_sims) >= 64:
+        best_p_idx = 0
+        best_p_score = 0.0
+        for i in range(1, k):
+            vis_i = int(cand_visits[i]) if i < len(cand_visits) else 0
+            if vis_i < 8:
+                continue
+            shrunk = float(cand_diff[i]) * (float(vis_i) / (float(vis_i) + 4.0))
+            if shrunk > best_p_score + 1e-9:
+                best_p_score = shrunk
+                best_p_idx = i
+        if best_p_idx > 0 and best_p_score > float(tie_eps):
+            return best_p_idx, best_p_score
+        return 0, best_p_score
     m_tested = max(1, sum(1 for j in range(1, min(k, len(cand_visits))) if int(cand_visits[j]) >= 8))
-    z_base = 1.35 if leaf_mode == 1 else (1.18 if leaf_mode in (3, 5) else 1.06)
+    z_base = 1.35 if leaf_mode == 1 else (1.18 if leaf_mode in (3, 5, 6) else 1.06)
     # Family-wise multiple-comparison correction across `m_tested` contenders (`cand_visits >= 8`)
     z_conf = z_base + 0.09 * math.log(float(m_tested))
     se_floor = 1.60 if rem_budget_ms >= 250 else (1.35 if rem_budget_ms >= 155 else 1.00)
@@ -849,6 +911,12 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         internal_nn_max_depth: int = 0,
         enemy_aggro_mode: int = 0,
         policy_version: Optional[str] = None,
+        pure_plan_b_mode: bool = False,
+        tie_eps: float = 0.35,
+        max_nn_cands: int = 0,
+        use_u_pve: bool = False,
+        dynamic_critical_budget: bool = False,
+        critical_rust_budget_ms: int = 720,
     ):
         if policy_version is None and not (
             os.environ.get("BB_FORCE_GEN79", "").strip() == "1"
@@ -879,8 +947,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
             enable_micro_search=enable_micro_search,
             policy_version=policy_version,
         )
-        self.budget_ms = max(40, min(500, int(budget_ms)))
-        self.rust_budget_ms = max(25, min(475, int(rust_budget_ms)))
+        self.budget_ms = max(40, min(780, int(budget_ms)))
+        self.rust_budget_ms = max(25, min(740, int(rust_budget_ms)))
         self.n_beliefs = max(2, min(16, int(n_beliefs)))
         self.atomic_accept_margin = float(atomic_accept_margin)
         self.pale_accept_margin = float(pale_accept_margin)
@@ -899,6 +967,12 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.enable_enemy_min_nodes = bool(enable_enemy_min_nodes)
         self.internal_nn_max_depth = int(internal_nn_max_depth)
         self.enemy_aggro_mode = int(enemy_aggro_mode)
+        self.pure_plan_b_mode = bool(pure_plan_b_mode)
+        self.tie_eps = float(tie_eps)
+        self.max_nn_cands = int(max_nn_cands)
+        self.use_u_pve = bool(use_u_pve)
+        self.dynamic_critical_budget = bool(dynamic_critical_budget)
+        self.critical_rust_budget_ms = max(450, min(760, int(critical_rust_budget_ms)))
         from tools.headless_bb.policies.params import GEN83_POLICY_VERSION as _G83_VER
         self._legacy_g82: bool = (os.environ.get("BB_FORCE_GEN82", "").strip() == "1" or policy_version != _G83_VER)
         self._ranker = ranker if ranker is not None else (get_shared_ranker() if use_nn_prior else None)
@@ -909,11 +983,16 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.macro_switches: int = 0
         self.atomic_search_nodes: int = 0
         self.atomic_overrides_taken: int = 0
+        self.atomic_fallbacks: int = 0
+        self.critical_budget_extensions: int = 0
         self.max_tree_depth_seen: int = 0
         self.min_nodes_expanded: int = 0
         self.min_counter_activations: int = 0
         self._seg_search_state: Dict[tuple, Tuple[int, int, int, int]] = {}
         self.second_action_searches: int = 0
+        self._squad_round: int = -1
+        self._squad_focus_id: int = -1
+        self._squad_line_anchor: int = 0
 
     def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
         """Dynamically scale thinking time by active tactical density; guarantees worst-case <= 500ms hard cap!"""
@@ -943,7 +1022,24 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         t0 = time.perf_counter()
         self.search_nodes += 1
 
-        live_json, root_uid = serialize_public_live_json(b, actor, legacy_g82=self._legacy_g82)
+        if int(b.round) != self._squad_round:
+            self._squad_round = int(b.round)
+            self._squad_focus_id = -1
+            self._squad_line_anchor = 0
+
+        is_mir = bool(getattr(b, "self_play_mode", False) or str(getattr(b, "kind", "")) == "mirror")
+        eff_u_pve = (self.use_u_pve and not is_mir) if self.use_u_pve else False
+        eff_crit_ms = (self.critical_rust_budget_ms + 55) if (self.dynamic_critical_budget and self.rust_budget_ms >= 380) else 0
+        live_json, root_uid = serialize_public_live_json(
+            b,
+            actor,
+            legacy_g82=self._legacy_g82,
+            use_u_pve=eff_u_pve,
+            max_cands=self.max_nn_cands,
+            squad_focus_id=self._squad_focus_id,
+            squad_line=self._squad_line_anchor,
+            critical_budget_ms=eff_crit_ms,
+        )
         self.payload_sizes_bytes.append(len(live_json.encode("utf-8")))
 
         vis_q_cnt = sum(1 for q in b.turn_queue if b.actors[q].alive and not b.actors[q].is_turn_done)
@@ -1202,6 +1298,11 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                     and (actor.ap >= 6 or actor.hp_pct < 0.62 or any(e.hp_pct <= 0.55 for e in vis_enemies))
                 ):
                     return True, False
+        # 6. Gen 84 Pure Plan B unified frontline command: any engaged or within-5-hex frontline unit with AP >= 4
+        if self.pure_plan_b_mode and actor.ap >= 4:
+            min_ed_pb = min(b.tile_dist(actor.tile, e.tile) for e in vis_enemies)
+            if my_zoc >= 1 or min_ed_pb <= 5 or "actives.spearwall" in sk:
+                return True, (my_zoc >= 2 or actor.hp_pct < 0.60)
         return False, False
 
     def _execute_rust_atomic_action(
@@ -1486,9 +1587,23 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                         break
                 if match_idx >= 0 and b.swap_bag_weapon(actor, match_idx):
                     return True
-        if kind in (46, 47, 48) and dest_tile >= 0 and b.occ_actor[dest_tile] < 0 and not actor.is_rooted:
-            return execute_candidate(b, actor, ActionCandidate(kind="move_alt", dest_tile=dest_tile), active_exec)
+        if kind in (46, 47, 48, 55, 56) and dest_tile >= 0 and b.occ_actor[dest_tile] < 0 and not actor.is_rooted:
+            if execute_candidate(b, actor, ActionCandidate(kind="move_alt", dest_tile=dest_tile), active_exec):
+                return True
+        if kind == 53 and tgt_actor is not None:
+            pri = active_exec._best_primary_attack_skill(actor)
+            if pri is not None and execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id=pri.id), active_exec):
+                return True
+        if kind == 54 and dest_tile >= 0 and tgt_actor is not None and not actor.is_rooted:
+            if b.occ_actor[dest_tile] < 0:
+                moved = execute_candidate(b, actor, ActionCandidate(kind="move_alt", dest_tile=dest_tile), active_exec)
+                if moved and actor.alive and tgt_actor.alive:
+                    pri = active_exec._best_primary_attack_skill(actor)
+                    if pri is not None:
+                        execute_candidate(b, actor, ActionCandidate(kind="attack_alt", dest_tile=actor.tile, target_uid=tgt_actor.uid, skill_id=pri.id), active_exec)
+                    return True
 
+        self.atomic_fallbacks += 1
         return active_exec._step_turn_public(b, actor)
 
     def _step_turn_public(self, b: HeadlessBattle, actor: ActorState):
@@ -1526,7 +1641,24 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.search_nodes += 1
         self.atomic_search_nodes += 1
 
-        live_json, root_uid = serialize_public_live_json(b, actor, legacy_g82=self._legacy_g82)
+        if int(b.round) != self._squad_round:
+            self._squad_round = int(b.round)
+            self._squad_focus_id = -1
+            self._squad_line_anchor = 0
+
+        is_mir = bool(getattr(b, "self_play_mode", False) or str(getattr(b, "kind", "")) == "mirror")
+        eff_u_pve = (self.use_u_pve and not is_mir) if self.use_u_pve else False
+        eff_crit_ms = (self.critical_rust_budget_ms + 55) if (self.dynamic_critical_budget and self.rust_budget_ms >= 380) else 0
+        live_json, root_uid = serialize_public_live_json(
+            b,
+            actor,
+            legacy_g82=self._legacy_g82,
+            use_u_pve=eff_u_pve,
+            max_cands=self.max_nn_cands,
+            squad_focus_id=self._squad_focus_id,
+            squad_line=self._squad_line_anchor,
+            critical_budget_ms=eff_crit_ms,
+        )
         self.payload_sizes_bytes.append(len(live_json.encode("utf-8")))
         vis_enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         vis_q_cnt = sum(1 for q in b.turn_queue if b.actors[q].alive and not b.actors[q].is_turn_done)
@@ -1578,6 +1710,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         if nn_probs is None and rs_res.get("root_priors") is not None:
             nn_probs = [float(x) for x in rs_res["root_priors"]]
         self.sims_per_node.append(int(rs_res["total_sims"]))
+        if bool(rs_res.get("critical_ext", False)):
+            self.critical_budget_extensions += 1
         self.max_tree_depth_seen = max(self.max_tree_depth_seen, int(rs_res.get("max_depth", 1)))
         self.min_nodes_expanded += int(rs_res.get("min_nodes_expanded", 0))
         self.min_counter_activations += int(rs_res.get("min_counter_activations", 0))
@@ -1623,6 +1757,9 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                 mentor_k_mult=self.mentor_k_mult,
                 adj_unhold=adj_unhold,
                 healthy_solo_sw=healthy_solo_sw,
+                pure_plan_b_mode=self.pure_plan_b_mode,
+                tie_eps=self.tie_eps,
+                total_sims=int(rs_res.get("total_sims", 0)),
             )
             if best_idx > 0 and best_idx < len(cand_meta):
                 raw_k = int(cand_meta[best_idx][0])
@@ -1635,6 +1772,10 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
                     chosen_kind, chosen_tgt_ext, chosen_dx, chosen_dy = decode_rust_cand_action(
                         raw_k, d_tile, t_local, actors_json, b.height, best_dx=bdx, best_dy=bdy
                     )
+                    if chosen_tgt_ext >= 0:
+                        self._squad_focus_id = chosen_tgt_ext
+                    if chosen_dx >= 0 and chosen_kind in (15, 16, 46, 47, 48, 55, 56):
+                        self._squad_line_anchor = chosen_dx
 
         dt_ms = (time.perf_counter() - t0) * 1000.0
         self.step_latencies_ms.append(dt_ms)

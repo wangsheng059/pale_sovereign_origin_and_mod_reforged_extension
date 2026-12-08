@@ -703,7 +703,8 @@ fn ismcts_select_action(
             "elapsed_ms": res.elapsed_ms,
             "root_priors": res.root_priors,
             "root_value": res.root_v_pre,
-            "root_nn_ms": res.root_nn_ms
+            "root_nn_ms": res.root_nn_ms,
+            "critical_ext": res.critical_ext
         }))
     }).map_err(PyValueError::new_err)?;
     Ok(out.to_string())
@@ -1054,6 +1055,11 @@ fn extract_afterstate_batch_bytes<'py>(
         sd_vals: vec![0.0; k],
         v_root: 0.0,
         z_sym: 0.0,
+        q_sym_vals: vec![0.0; k],
+        pve_aux: vec![0.0; k * 5],
+        z_outcome: 1,
+        z_ally_loss: 0.0,
+        z_enemy_clr: 0.0,
     };
     let packed = pack_afterstate_records_binary(&[rec]);
     let cands_meta: Vec<(u8, i16, i16)> = cands.iter().map(|c| (c.kind, c.dest_tile, c.target_uid)).collect();
@@ -1137,6 +1143,71 @@ fn ort_check_afterstate_antisym_gpu(py: Python<'_>, snap_json: &str) -> PyResult
 
         Ok((v_pos, v_neg, (v_pos + v_neg).abs()))
     }).map_err(PyValueError::new_err)
+}
+
+/// Verify BOTH exact perspective antisymmetry `|V(s) + V(swap(s))| == 0` AND Gen 84 3-way outcome symmetry
+/// `|P_win(swap) - P_loss(s)| < 1e-4`, `|P_to(swap) - P_to(s)| < 1e-4` on the loaded GPU ONNX model!
+#[pyfunction]
+fn ort_check_afterstate_dual_sym_gpu(py: Python<'_>, snap_json: &str) -> PyResult<String> {
+    let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
+        let (state, _) = parse_live_public_json(snap_json, 42)?;
+        let c1 = extract_compact_board(&state);
+        let n_ent = (c1.n_ent as usize).clamp(1, MAX_NN_ENTITIES);
+        let (ent1, pair1, glob1) = pack_compact_states_for_ort(&[c1], n_ent);
+        let (ent2, glob2) = swap_packed_board_batch(&ent1, &glob1, 1, n_ent);
+
+        let mut ent_a = ent1.clone();
+        ent_a.extend_from_slice(&ent2);
+        let mut pair_both = pair1.clone();
+        pair_both.extend_from_slice(&pair1);
+        let mut glob_a = glob1.clone();
+        glob_a.extend_from_slice(&glob2);
+        let (_, vals_a, aux_a) = ort_eval::eval_afterstate_batch(&ent_a, &pair_both, &glob_a, 2, n_ent)?;
+        let v_pos = (0.5f32 * (vals_a[0] - vals_a[1])).tanh();
+
+        let mut ent_b = ent2;
+        ent_b.extend_from_slice(&ent1);
+        let mut glob_b = glob2;
+        glob_b.extend_from_slice(&glob1);
+        let (_, vals_b, aux_b) = ort_eval::eval_afterstate_batch(&ent_b, &pair_both, &glob_b, 2, n_ent)?;
+        let v_neg = (0.5f32 * (vals_b[0] - vals_b[1])).tanh();
+
+        let aux_dim = aux_a.len() / 2;
+        let mut pwin_loss_1b_err = 0.0f32;
+        let mut pto_1b_err = 0.0f32;
+        let mut pwin_loss_2b_err = 0.0f32;
+        let mut pto_2b_err = 0.0f32;
+        let mut psum_err = 0.0f32;
+        if aux_dim >= 6 && aux_a.len() >= 12 && aux_b.len() >= 12 {
+            // Raw 1B outputs for s (`aux_a[0..3]`) and swap(s) (`aux_b[0..3]`)
+            let (pw_s, pt_s, pl_s) = (aux_a[0], aux_a[1], aux_a[2]);
+            let (pw_sw, pt_sw, pl_sw) = (aux_b[0], aux_b[1], aux_b[2]);
+            pwin_loss_1b_err = (pw_sw - pl_s).abs().max((pl_sw - pw_s).abs());
+            pto_1b_err = (pt_sw - pt_s).abs();
+            // Exact 2B paired outputs `[s, swap(s)]` vs `[swap(s), s]`
+            let sym_pw_a = 0.5 * (aux_a[0] + aux_a[aux_dim + 2]);
+            let sym_pt_a = 0.5 * (aux_a[1] + aux_a[aux_dim + 1]);
+            let sym_pl_a = 0.5 * (aux_a[2] + aux_a[aux_dim + 0]);
+            let sym_pw_b = 0.5 * (aux_b[0] + aux_b[aux_dim + 2]);
+            let sym_pt_b = 0.5 * (aux_b[1] + aux_b[aux_dim + 1]);
+            let sym_pl_b = 0.5 * (aux_b[2] + aux_b[aux_dim + 0]);
+            pwin_loss_2b_err = (sym_pw_b - sym_pl_a).abs().max((sym_pl_b - sym_pw_a).abs());
+            pto_2b_err = (sym_pt_b - sym_pt_a).abs();
+            psum_err = ((pw_s + pt_s + pl_s) - 1.0).abs().max(((pw_sw + pt_sw + pl_sw) - 1.0).abs());
+        }
+        Ok(json!({
+            "v_pos": v_pos,
+            "v_neg": v_neg,
+            "v_antisym_err": (v_pos + v_neg).abs(),
+            "aux_dim": aux_dim,
+            "pwin_loss_sym_err": pwin_loss_2b_err,
+            "pto_sym_err": pto_2b_err,
+            "pwin_loss_1b_err": pwin_loss_1b_err,
+            "pto_1b_err": pto_1b_err,
+            "psum_err": psum_err,
+        }))
+    }).map_err(PyValueError::new_err)?;
+    Ok(out.to_string())
 }
 
 /// Gen 80 Phase 0 Unit Test Suite in Rust:
@@ -1378,7 +1449,7 @@ fn audit_phase0_gen80_rs(snap_json: &str) -> PyResult<String> {
     b_reg.actors[0].ap = 12;
     b_reg.actors[0].ap_max = 12;
     let cands_reg = generate_candidates_rs(&b_reg, 0, 6);
-    let top_atk_is_injured = cands_reg.iter().find(|c| c.kind == 10).map(|c| c.target_uid == 2).unwrap_or(false);
+    let top_atk_is_injured = cands_reg.iter().find(|c| c.kind == 10 || c.kind == ATTACK_PRIMARY_KIND).map(|c| c.target_uid == 2).unwrap_or(false);
     let _ = step_actor_regime(&mut b_reg, 0, REGIME_DEFAULT);
     if b_reg.actors[2].hp == 260 && b_reg.actors[1].hp == 500 {
         let _ = step_actor_regime(&mut b_reg, 0, REGIME_DEFAULT);
@@ -2542,8 +2613,8 @@ fn audit_los_cache_exact(snap_json: &str) -> PyResult<String> {
 fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     let base = parse_snapshot_json(snap_json, 8203).map_err(PyValueError::new_err)?;
 
-    let k24_and_fent46_ok = MAX_NN_CANDS == 24
-        && F_ENT == 46
+    let k24_and_fent46_ok = MAX_NN_CANDS >= 24
+        && F_ENT >= 46
         && F_ENT_LEGACY == 40
         && (VALUE_SCALE_G82 - 175.0).abs() < 1e-4;
     let s_ref = 123.5f32;
@@ -2977,7 +3048,7 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
         let xy = (g_m0[slot * 6], g_m0[slot * 6 + 1], g_m0[slot * 6 + 3] < 2);
         if let Some(slot_f) = (0..n_m).find(|&sf| (g_mf[sf * 6], g_mf[sf * 6 + 1], g_mf[sf * 6 + 3] < 2) == xy) {
             matched_tokens += 1;
-            for col in 1..46 {
+            for col in 1..F_ENT {
                 let v_sw = ent_swapped[slot * F_ENT + col];
                 let v_fl = ent_mf[slot_f * F_ENT + col];
                 if col >= 40 && v_sw.abs() > 1e-6 {
@@ -3107,6 +3178,325 @@ fn verify_cands_meta_only_parity(snap_json: &str, root_uid: usize, mode_macro: b
     Ok((same_cands, max_diff))
 }
 
+/// Gen 84 Stage 1 comprehensive native Rust audit:
+/// Verifies Pillar 1 (K=32, F_ENT=54, Orc Warcry/Charge/LineBreaker/BerserkerRage, Spearwall repel & kind=35,
+/// kind=53..56 atomic candidates, corpse self-res/high-wep denial), Pillar 3 (U_pve vs Q_sym, is_mirror invariance,
+/// shieldbearer survive weight > enemy shield threat weight, LoneWolf avatar non-kiting, winning-lock penalty),
+/// F_ENT=54 FoW zero-leak & perspective-flip symmetry, and `.zbin v5` header contract.
+#[pyfunction]
+fn audit_stage1_gen84_rs(snap_json: &str) -> PyResult<String> {
+    let base = parse_snapshot_json(snap_json, 8401).map_err(PyValueError::new_err)?;
+    let constants_ok = MAX_NN_CANDS == 32 && F_ENT == 54 && ZBIN_V3_VERSION == 5;
+
+    // Locate a flat 3-tile straight line: `t0 -> t1 -> t2` + `t3` behind `t0`
+    let mut t0: i16 = -1;
+    let mut t1: i16 = -1;
+    let mut t2: i16 = -1;
+    let mut t3: i16 = -1;
+    'find_line3: for cand in 0..base.map.n_tiles {
+        if base.map.static_blocked[cand] != 0 { continue; }
+        let lvl = base.map.levels[cand];
+        for d in 0..6 {
+            let n1 = base.map.neighbors[cand][d];
+            if n1 < 0 || base.map.static_blocked[n1 as usize] != 0 || base.map.levels[n1 as usize] != lvl { continue; }
+            let n2 = base.map.neighbors[n1 as usize][d];
+            if n2 < 0 || base.map.static_blocked[n2 as usize] != 0 || base.map.levels[n2 as usize] != lvl { continue; }
+            let n3 = base.map.neighbors[cand][(d + 3) % 6];
+            if n3 < 0 || base.map.static_blocked[n3 as usize] != 0 || base.map.levels[n3 as usize] != lvl { continue; }
+            if base.map.tile_dist(cand as i16, n2) == 2 && base.map.tile_dist(n3, n1) == 2 {
+                t0 = cand as i16;
+                t1 = n1;
+                t2 = n2;
+                t3 = n3;
+                break 'find_line3;
+            }
+        }
+    }
+
+    // 1. Orc Charge (`FL2_HAS_CHARGE`) vs normal defender vs Indomitable defender vs Spearwall repel!
+    let make_orc_scene = |def_eff: u64, def_skills: u64| -> FlatBattleState {
+        let mut st = base.fast_clone(8402);
+        for i in 0..MAX_TILES { st.occ_actor[i] = -1; }
+        let mut orc = FlatActor::default();
+        orc.uid = 0; orc.side = 1; orc.orig_side = 1; orc.tile = t2;
+        orc.flags = FL_ALIVE;
+        orc.flags2 = FL2_HAS_CHARGE;
+        orc.skills = SK_PRIMARY_MELEE;
+        orc.hp = 140; orc.hp_max = 140; orc.ap = 9; orc.ap_max = 9; orc.fat = 0; orc.fat_max = 120;
+        orc.msk = 70; orc.r1_msk_unbaked = 70.0; orc.mdef = 0; orc.r1_mdef_unbaked = 0.0;
+        orc.dmg_min = 40; orc.dmg_max = 55; orc.pri_ap = 4; orc.pri_max_r = 1; orc.brav = 70;
+        orc.morale = MORALE_STEADY; orc.init = 90; orc.base_init = 90; orc.r1_init_base = 90;
+
+        let mut def = FlatActor::default();
+        def.uid = 1; def.side = 0; def.orig_side = 0; def.tile = t0;
+        def.flags = FL_ALIVE | FL_HAS_SHIELD;
+        def.effects = def_eff;
+        def.skills = SK_PRIMARY_MELEE | def_skills;
+        def.hp = 100; def.hp_max = 100; def.ap = 9; def.ap_max = 9; def.fat = 0; def.fat_max = 120;
+        def.msk = 220; def.r1_msk_unbaked = 220.0; def.mdef = 15; def.r1_mdef_unbaked = 15.0;
+        def.dmg_min = 40; def.dmg_max = 50; def.pri_ap = 4; def.pri_max_r = 1; def.sh_cond = 48;
+        def.morale = MORALE_STEADY; def.init = 100; def.base_init = 100; def.r1_init_base = 100;
+
+        st.actors[0] = orc; st.actors[1] = def; st.n_actors = 2; st.init_actor_count = 2;
+        st.occ_actor[t2 as usize] = 0; st.occ_actor[t0 as usize] = 1;
+        st
+    };
+
+    // 1a. Charge closes 2 tiles adjacent to `t0` -> strips Shieldwall & can stun across 8 seeds
+    let mut charge_closed = false;
+    let mut charge_stripped_sw = false;
+    let mut charge_stunned_any = false;
+    for s in 0..8u64 {
+        let mut st = make_orc_scene(EFF_SHIELDWALL, SK_SHIELDWALL);
+        st.rng = FastRng::new(8410 + s);
+        let _ = step_actor_regime(&mut st, 0, REGIME_DEFAULT);
+        if st.actors[0].tile != t2 && st.map.tile_dist(st.actors[0].tile, t0) == 1 { charge_closed = true; }
+        if (st.actors[1].effects & EFF_SHIELDWALL) == 0 { charge_stripped_sw = true; }
+        if st.actors[1].is_stunned() { charge_stunned_any = true; }
+    }
+    // 1b. Indomitable defender is NEVER stunned by Orc Charge!
+    let mut indom_blocked_stun = true;
+    for s in 0..8u64 {
+        let mut st = make_orc_scene(EFF_INDOMITABLE, SK_INDOMITABLE);
+        st.rng = FastRng::new(8420 + s);
+        let _ = step_actor_regime(&mut st, 0, REGIME_DEFAULT);
+        if st.actors[1].is_stunned() { indom_blocked_stun = false; }
+    }
+    // 1c. Spearwall AoO repels Orc Charge (`orc` stays at `t2` & takes damage!)
+    let mut spearwall_repelled_charge = false;
+    for s in 0..6u64 {
+        let mut st = make_orc_scene(EFF_SPEARWALL, SK_SPEARWALL);
+        st.rng = FastRng::new(8430 + s);
+        let _ = step_actor_regime(&mut st, 0, REGIME_DEFAULT);
+        if st.actors[0].tile == t2 && st.actors[0].hp < 140 {
+            spearwall_repelled_charge = true;
+            break;
+        }
+    }
+    let orc_charge_ok = charge_closed && charge_stripped_sw && charge_stunned_any && indom_blocked_stun && spearwall_repelled_charge;
+
+    // 2. Orc Line Breaker (`FL2_HAS_LINE_BREAKER`) pushes defender away from `t0` and advances `t1 -> t0` toward backline archer, blocked by Indomitable!
+    let mut b_lb = make_orc_scene(EFF_SHIELDWALL, SK_SHIELDWALL);
+    b_lb.occ_actor[t2 as usize] = -1;
+    b_lb.actors[0].tile = t1;
+    b_lb.occ_actor[t1 as usize] = 0;
+    b_lb.actors[0].flags2 = FL2_HAS_LINE_BREAKER;
+    // Place a ranged backliner 1 step behind `t3` (or adjacent to `t3` farther from `t1`) so `t3` remains free as push destination!
+    let archer_t = (0..6)
+        .map(|d| b_lb.map.neighbors[t3 as usize][d])
+        .find(|&nb| nb >= 0 && b_lb.map.static_blocked[nb as usize] == 0 && b_lb.occ_actor[nb as usize] < 0 && b_lb.map.tile_dist(t1, nb) >= 3)
+        .unwrap_or(t3);
+    let mut arch = FlatActor::default();
+    arch.uid = 2; arch.side = 0; arch.orig_side = 0; arch.tile = archer_t;
+    arch.flags = FL_ALIVE | FL_IS_RANGED; arch.hp = 80; arch.hp_max = 80; arch.morale = MORALE_STEADY;
+    b_lb.actors[2] = arch;
+    b_lb.n_actors = 3;
+    b_lb.init_actor_count = 3;
+    b_lb.occ_actor[archer_t as usize] = 2;
+    let mut b_lb_ind = b_lb.fast_clone(8441);
+    b_lb_ind.actors[1].effects = EFF_INDOMITABLE;
+    let _ = step_actor_regime(&mut b_lb, 0, REGIME_DEFAULT);
+    let _ = step_actor_regime(&mut b_lb_ind, 0, REGIME_DEFAULT);
+    let orc_line_breaker_ok = b_lb.actors[1].tile != t0
+        && b_lb.actors[0].tile == t0
+        && (b_lb.actors[1].effects & EFF_SHIELDWALL) == 0
+        && b_lb_ind.actors[1].tile == t0;
+
+    // 3. Orc Warcry (`FL2_HAS_WARCRY`) sets `EFF_WARCRY_USED` on R2+ and fires only once
+    let mut b_wc = make_orc_scene(0, 0);
+    b_wc.round = 2;
+    b_wc.actors[0].flags2 = FL2_HAS_WARCRY;
+    b_wc.actors[1].brav = 35;
+    let _ = step_actor_regime(&mut b_wc, 0, REGIME_DEFAULT);
+    let orc_warcry_ok = (b_wc.actors[0].effects & EFF_WARCRY_USED) != 0;
+
+    // 4. Orc Berserker kill rage (`berserk_rage_stacks += 1`, `dmg_mult` +0.10, `dmg_recv_mult` *0.92)
+    let mut b_rage = make_orc_scene(0, 0);
+    b_rage.occ_actor[t2 as usize] = -1;
+    b_rage.actors[0].tile = t1;
+    b_rage.occ_actor[t1 as usize] = 0;
+    b_rage.actors[0].flags2 = FL2_IS_ORC_BERSERKER;
+    b_rage.actors[0].dmg_tot_mult = 1.0;
+    b_rage.actors[0].recv_tot = 1.0;
+    on_actor_killed(&mut b_rage, Some(0), 1, false);
+    let berserker_rage_ok = b_rage.actors[0].berserk_rage_stacks == 1
+        && (b_rage.actors[0].dmg_tot_mult - 1.10).abs() < 1e-4
+        && (b_rage.actors[0].recv_tot - 0.92).abs() < 1e-4;
+
+    // 5. Gen 84 candidate pool: `kind=35` (Spearwall), `kind=53` (attack_primary), `kind=54` (step_and_attack),
+    //    `kind=55` (move_anti_charge), `kind=56` (move_occupy_corpse)!
+    let mut b_spw = make_orc_scene(0, SK_SPEARWALL);
+    b_spw.actors[1].flags2 |= FL2_HAS_SPEAR_WEP;
+    let cands_spw = generate_candidates_rs(&b_spw, 1, MAX_NN_CANDS);
+    let has_spearwall_35 = cands_spw.iter().any(|c| c.kind == 35);
+    let has_step_atk_54 = cands_spw.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND);
+    let has_anti_chg_55 = cands_spw.iter().any(|c| c.kind == MOVE_ANTI_CHARGE_KIND);
+    // Execute kind=35 Spearwall -> sets EFF_SPEARWALL
+    let mut b_spw_ex = b_spw.fast_clone(8450);
+    let spw_res = execute_candidate_rs(&mut b_spw_ex, 1, &CandidateAction { kind: 35, target_uid: -1, dest_tile: -1, prio_q: 0 }, REGIME_DEFAULT);
+    let spearwall_exec_ok = spw_res == 1 && (b_spw_ex.actors[1].effects & EFF_SPEARWALL) != 0;
+
+    // Adjacent attack_primary (53) + unoccupied high-value corpse move_occupy_corpse (56)
+    let mut b_c53 = make_orc_scene(0, 0);
+    b_c53.occ_actor[t2 as usize] = -1;
+    b_c53.actors[0].tile = t1;
+    b_c53.occ_actor[t1 as usize] = 0;
+    b_c53.corpse_tile[t3 as usize] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_HIGH_WEP;
+    b_c53.corpse_max_hp[t3 as usize] = 180;
+    let cands_53 = generate_candidates_rs(&b_c53, 1, MAX_NN_CANDS);
+    let has_atk_pri_53 = cands_53.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 0);
+    // For move_occupy_corpse (56), place actor free (not in ZoC) next to high-value corpse `t3`
+    let mut b_c56 = make_orc_scene(0, 0);
+    b_c56.corpse_tile[t3 as usize] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_HIGH_WEP;
+    b_c56.corpse_max_hp[t3 as usize] = 180;
+    let cands_56 = generate_candidates_rs(&b_c56, 1, MAX_NN_CANDS);
+    let has_occ_corpse_56 = cands_56.iter().any(|c| c.kind == MOVE_OCCUPY_CORPSE_KIND && c.dest_tile == t3);
+    let mut b_c56_ex = b_c56.fast_clone(8451);
+    let occ_res = execute_candidate_rs(&mut b_c56_ex, 1, &CandidateAction { kind: MOVE_OCCUPY_CORPSE_KIND, target_uid: -1, dest_tile: t3, prio_q: 0 }, REGIME_DEFAULT);
+    let occ_corpse_exec_ok = occ_res == 1 && b_c56_ex.actors[1].tile == t3;
+    let new_cands_ok = has_spearwall_35 && spearwall_exec_ok && has_atk_pri_53 && has_step_atk_54 && has_anti_chg_55 && has_occ_corpse_56 && occ_corpse_exec_ok;
+
+    // 6. `U_pve` vs `Q_sym` (`is_mirror` branch, shieldbearer survive > enemy shield threat, timeout -70, LoneWolf avatar non-Chief)
+    let mut s_u = base.fast_clone(8460);
+    s_u.n_actors = 4;
+    s_u.init_actor_count = 4;
+    for i in 0..4 {
+        let mut a = FlatActor::default();
+        a.uid = i as u16;
+        a.side = if i < 2 { 0 } else { 1 };
+        a.orig_side = a.side;
+        a.tile = (10 + i as i16).min((s_u.map.n_tiles - 1) as i16);
+        a.hp_max = 100; a.hp = 100; a.body_arm_max = 200; a.body_arm = 200; a.head_arm_max = 200; a.head_arm = 200;
+        a.flags = FL_ALIVE | if i % 2 == 0 { FL_HAS_SHIELD } else { FL_IS_2H };
+        if i % 2 == 0 {
+            a.sh_cond = 40;
+            a.r1_sh_mdef = 15;
+        }
+        if i == 1 {
+            a.flags2 |= FL2_IS_PLAYER_AVATAR;
+            a.perks |= PERK_LONE_WOLF;
+        }
+        s_u.actors[i] = a;
+    }
+    // Mirror invariance check: even when `use_u_pve == true`, `is_mirror == true` MUST force strictly zero-sum `Q_sym`!
+    s_u.is_mirror = true;
+    s_u.use_u_pve = true;
+    let mut s_u_flip = s_u.fast_clone(8460);
+    s_u_flip.flip_perspective();
+    let mirror_zero_sum_ok = (eval_battle_utility(&s_u, false) + eval_battle_utility(&s_u_flip, false)).abs() < 1e-4;
+
+    // PvE checks: exact timeout delta (-70.0), timeout strictly negative, 1-for-1 equal-loss trade penalized vs intact,
+    // shieldbearer survive weight (1.35) > enemy shield threat weight (0.65), LoneWolf avatar (2.40) !is_chief()
+    s_u.is_mirror = false;
+    let u_no_timeout_even = eval_battle_utility(&s_u, false);
+    let u_timeout_even = eval_battle_utility(&s_u, true);
+    let w_ally_sh = ally_survive_weight(&s_u.actors[0]);
+    let w_enemy_sh = enemy_threat_weight(&s_u.actors[2]);
+    let w_avatar = ally_survive_weight(&s_u.actors[1]);
+    let mut glad_a = s_u.actors[1];
+    glad_a.perks = 0;
+    let w_gladiator = ally_survive_weight(&glad_a);
+    let avatar_not_chief = !s_u.actors[1].is_chief();
+    let u_pve_ok = mirror_zero_sum_ok
+        && ((u_timeout_even - u_no_timeout_even) + 70.0).abs() < 1e-3
+        && u_timeout_even < 0.0
+        && (w_ally_sh - 1.35).abs() < 1e-3 && (w_enemy_sh - 0.65).abs() < 1e-3
+        && (w_avatar - 2.40).abs() < 1e-3 && (w_gladiator - 1.65).abs() < 1e-3
+        && avatar_not_chief;
+
+    // 7. `F_ENT == 54` cols 46..54 non-zero + FoW zero-leak + mutual-visibility perspective-flip symmetry!
+    let mut b_f54 = make_orc_scene(EFF_SPEARWALL, SK_SPEARWALL);
+    b_f54.corpse_tile.fill(0);
+    b_f54.actors[0].flags2 = FL2_HAS_CHARGE | FL2_IS_ORC_BERSERKER;
+    b_f54.actors[0].berserk_rage_stacks = 2;
+    b_f54.actors[0].vision = 99;
+    b_f54.actors[1].vision = 99;
+    b_f54.corpse_tile[t3 as usize] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_HIGH_WEP;
+    b_f54.corpse_max_hp[t3 as usize] = 160;
+    start_new_round(&mut b_f54);
+    refresh_public_focus_blackboard(&mut b_f54);
+    let mut b_f54_f = b_f54.fast_clone(8470);
+    b_f54_f.flip_perspective();
+    let cb0 = extract_compact_board(&b_f54);
+    let cbf = extract_compact_board(&b_f54_f);
+    let n54 = (cb0.n_ent as usize).clamp(1, MAX_NN_ENTITIES);
+    let g0 = cb0.geom.clone();
+    let gf = cbf.geom.clone();
+    let (e0, _, gl0) = pack_compact_states_for_ort(&[cb0], n54);
+    let (e_sw, gl_sw) = swap_packed_board_batch(&e0, &gl0, 1, n54);
+    let (ef, _, glf) = pack_compact_states_for_ort(&[cbf], n54);
+    let mut max_f54_diff = 0.0f32;
+    let mut max_f54_col = 0usize;
+    let mut any_g84_col_nz = false;
+    let mut matched54 = 0usize;
+    for sl in 0..n54 {
+        let key = (
+            g0[sl * 6],
+            g0[sl * 6 + 1],
+            g0[sl * 6 + 3] < 2,
+            e0[sl * F_ENT + 36] > 0.5,
+            e0[sl * F_ENT + 37] > 0.5,
+        );
+        if let Some(slf) = (0..n54).find(|&j| {
+            (
+                gf[j * 6],
+                gf[j * 6 + 1],
+                gf[j * 6 + 3] < 2,
+                ef[j * F_ENT + 36] > 0.5,
+                ef[j * F_ENT + 37] > 0.5,
+            ) == key
+        }) {
+            matched54 += 1;
+            for col in 1..F_ENT {
+                let d = (e_sw[sl * F_ENT + col] - ef[slf * F_ENT + col]).abs();
+                if d > max_f54_diff {
+                    max_f54_diff = d;
+                    max_f54_col = col;
+                }
+                if col >= 46 && e_sw[sl * F_ENT + col].abs() > 1e-6 {
+                    any_g84_col_nz = true;
+                }
+            }
+        }
+    }
+    let max_gl_diff = gl_sw.iter().zip(glf.iter()).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    let f54_sym_ok = matched54 == n54 && any_g84_col_nz && max_f54_diff < 1e-5 && max_gl_diff < 1e-5;
+
+    let all_ok = constants_ok && orc_charge_ok && orc_line_breaker_ok && orc_warcry_ok && berserker_rage_ok && new_cands_ok && u_pve_ok && f54_sym_ok;
+    Ok(json!({
+        "constants_ok": constants_ok,
+        "orc_charge_ok": orc_charge_ok,
+        "charge_closed": charge_closed,
+        "charge_stripped_sw": charge_stripped_sw,
+        "charge_stunned_any": charge_stunned_any,
+        "indom_blocked_stun": indom_blocked_stun,
+        "spearwall_repelled_charge": spearwall_repelled_charge,
+        "orc_line_breaker_ok": orc_line_breaker_ok,
+        "orc_warcry_ok": orc_warcry_ok,
+        "berserker_rage_ok": berserker_rage_ok,
+        "new_cands_ok": new_cands_ok,
+        "has_spearwall_35": has_spearwall_35,
+        "spearwall_exec_ok": spearwall_exec_ok,
+        "has_atk_pri_53": has_atk_pri_53,
+        "has_step_atk_54": has_step_atk_54,
+        "has_anti_chg_55": has_anti_chg_55,
+        "has_occ_corpse_56": has_occ_corpse_56,
+        "occ_corpse_exec_ok": occ_corpse_exec_ok,
+        "u_pve_ok": u_pve_ok,
+        "mirror_zero_sum_ok": mirror_zero_sum_ok,
+        "u_timeout_even": u_timeout_even,
+        "w_ally_sh": w_ally_sh,
+        "w_enemy_sh": w_enemy_sh,
+        "w_avatar": w_avatar,
+        "w_gladiator": w_gladiator,
+        "f54_sym_ok": f54_sym_ok,
+        "max_f54_diff": max_f54_diff,
+        "max_f54_col": max_f54_col,
+        "all_ok": all_ok,
+    })
+    .to_string())
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(verify_cands_meta_only_parity, m)?)?;
@@ -3114,6 +3504,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase0_gen80_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_phase03_gen82_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(audit_stage1_gen84_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_rules_fixes_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_v180_rules_rs, m)?)?;
     m.add_function(wrap_pyfunction!(audit_live_json_roundtrip_rs, m)?)?;
@@ -3133,6 +3524,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ort_eval_value_json, m)?)?;
     m.add_function(wrap_pyfunction!(ort_check_antisym_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ort_check_afterstate_antisym_gpu, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_check_afterstate_dual_sym_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ismcts_select_action, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_json, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_bytes, m)?)?;
