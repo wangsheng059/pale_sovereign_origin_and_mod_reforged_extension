@@ -298,13 +298,98 @@ foreach (beastClass in ["ghoul", "direwolf", "hyena", "wolf", "alp", "schrat", "
 	};
 });
 
-// The native method derives an injury sprite ID from the original head name.
+// Guard upstream Reforged rf_zombie_orc injury layer & self-resurrection against custom/bound head brushes
+// and unset sprite brushes (`injury.HasBrush == false` -> `the index 'Name' does not exist` at lines 480/485).
+::BGP.HooksMod.hook("scripts/entity/tactical/enemies/rf_zombie_orc", function(q)
+{
+	q.generateCorpse = @(__original) function( _tile, _fatalityType, _killer )
+	{
+		local corpse = __original(_tile, _fatalityType, _killer);
+		if (corpse != null && ("Custom" in corpse) && corpse.Custom != null)
+		{
+			local flags = this.getFlags();
+			if (flags.has("bgp_bound_orc_injury"))
+				corpse.Custom.BGP_BoundOrcInjury <- flags.get("bgp_bound_orc_injury");
+		}
+		return corpse;
+	};
+
+	q.onResurrected = @(__original) function( _info )
+	{
+		if (_info != null && ("Custom" in _info) && _info.Custom != null)
+		{
+			if (("BGP_BoundOrcInjury" in _info.Custom) && _info.Custom.BGP_BoundOrcInjury != null)
+				this.getFlags().set("bgp_bound_orc_injury", _info.Custom.BGP_BoundOrcInjury);
+		}
+		__original(_info);
+	};
+
+	q.onUpdateInjuryLayer = @(__original) function()
+	{
+		if (!this.hasSprite("injury"))
+			return;
+		local injury = this.getSprite("injury");
+		local brushName = this.getZombifyBrushNameHead();
+		if (brushName == null || brushName == "")
+			return;
+
+		local targetBrush = this.getHitpointsPct() > 0.5 ? brushName : (brushName + "_injured");
+		if (this.getFlags().has("bgp_bound_variant"))
+		{
+			if (targetBrush in ::BGP.Necro.BoundBrushes)
+				targetBrush = ::BGP.Necro.BoundBrushes[targetBrush];
+			else if (::doesBrushExist("bgpu_" + targetBrush))
+				targetBrush = "bgpu_" + targetBrush;
+		}
+		if (!::doesBrushExist(targetBrush))
+		{
+			if (::doesBrushExist(brushName))
+				targetBrush = brushName;
+			else
+				return;
+		}
+
+		local curName = injury.HasBrush ? injury.getBrush().Name : "";
+		if (curName != targetBrush)
+			injury.setBrush(targetBrush);
+
+		this.setDirty(true);
+	};
+});
+
+// The native method derives an injury sprite ID by slicing 5 chars off the head brush name, which produces
+// a non-existent brush when the head uses `bgpv_orc_berserker_01..12` or another non-standard head brush.
 ::BGP.HooksMod.hook("scripts/entity/tactical/enemies/rf_zombie_orc_berserker", function(q)
 {
 	q.getZombifyBrushNameHead = @(__original) function()
 	{
 		local flags = this.getFlags();
-		return flags.has("bgp_bound_orc_injury") ? flags.get("bgp_bound_orc_injury") : __original();
+		if (flags.has("bgp_bound_orc_injury"))
+		{
+			local saved = flags.get("bgp_bound_orc_injury");
+			if (saved != null && ::doesBrushExist(saved))
+				return saved;
+		}
+
+		local injIdx = ::Math.max(1, ::Math.min(4, this.m.InjuryType));
+		local headIdx = 1;
+		if (this.hasSprite("head") && this.getSprite("head").HasBrush)
+		{
+			local headName = this.getSprite("head").getBrush().Name;
+			local rawHead = headName.find("bgpu_") == 0 ? headName.slice(5) : headName;
+			local stem = rawHead.find("bust_") == 0 ? rawHead.slice(5) : rawHead;
+			local cand = "rf_zombify_" + stem + (this.m.InjuryType < 10 ? "_0" : "_") + this.m.InjuryType;
+			if (::doesBrushExist(cand))
+				return cand;
+			if (headName.find("bgpv_orc_berserker_") == 0)
+			{
+				try { headIdx = ((headName.slice(19).tointeger() - 1) % 3) + 1; } catch (e) { headIdx = 1; }
+			}
+		}
+
+		local fallback = ::format("rf_zombify_orc_02_head_%02d_%02d", headIdx, injIdx);
+		flags.set("bgp_bound_orc_injury", fallback);
+		return fallback;
 	};
 });
 
