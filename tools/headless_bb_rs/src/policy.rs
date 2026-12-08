@@ -3542,17 +3542,17 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         let df = b.map.tile_dist(a.tile, e.tile);
         if df < min_foe_d_pre { min_foe_d_pre = df; }
         let e_zoc = zoc_count_at(b, e.tile, e.side);
-        if (e.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0 && df <= 6 {
+        if (e.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0 && df <= 8 {
             has_orc_charger_threat = true;
             if e_zoc == 0 && df < min_charger_d { min_charger_d = df; }
         }
-        if (e.flags & FL_BEAST) != 0 && df <= 5 {
+        if (e.flags & FL_BEAST) != 0 && df <= 6 {
             has_beast_rush_threat = true;
         }
     }
     // 2. Indomitable / Adrenaline / Shieldwall / Spearwall (including pre-contact Anti-Charge bracing!)
     if (a.skills & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(25) <= a.fat_max) {
-        let pre_charge_brace = my_zoc == 0 && min_charger_d >= 2 && min_charger_d <= 4;
+        let pre_charge_brace = my_zoc == 0 && min_charger_d >= 2 && min_charger_d <= 5;
         if my_zoc >= 1 || a.berserk_spent != 0 || a.hp_pct() < 0.75 || pre_charge_brace {
             push_cand_dedup(&mut alts, CandidateAction {
                 kind: 3,
@@ -3570,15 +3570,15 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     let (sw_ap_c, sw_fat_c_raw) = shieldwall_costs(b, uid);
     if a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
         && a.ap >= sw_ap_c && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(sw_fat_c_raw) <= a.fat_max)
-        && (my_zoc >= 1 || (b.round <= 2 && n_ranged_foes >= 2) || (my_zoc == 0 && min_charger_d >= 2 && min_charger_d <= 4) || b.squad_line_anchor == 2)
+        && (my_zoc >= 1 || (b.round <= 2 && n_ranged_foes >= 2) || (my_zoc == 0 && min_charger_d >= 2 && min_charger_d <= 5) || b.squad_line_anchor == 2)
     {
-        let sw_prio = if my_zoc >= 1 { 88 } else if min_charger_d <= 4 { 86 } else { 73 };
+        let sw_prio = if my_zoc >= 1 { 88 } else if min_charger_d <= 5 { 86 } else { 73 };
         push_cand_dedup(&mut alts, CandidateAction { kind: 5, dest_tile: a.tile, target_uid: -1, prio_q: sw_prio });
     }
     // 2b. Gen 84 FIX: Spearwall (`kind=35`) proactive generation vs Orc chargers / rushing melee / beasts!
     if (a.skills & SK_SPEARWALL) != 0 && (a.effects & EFF_SPEARWALL) == 0 && my_zoc == 0
         && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) <= a.fat_max)
-        && (2..=5).contains(&min_foe_d_pre)
+        && ((2..=6).contains(&min_foe_d_pre) || (has_orc_charger_threat && (2..=7).contains(&min_charger_d)))
     {
         let spw_prio = if has_orc_charger_threat || has_beast_rush_threat || b.squad_line_anchor == 2 { 93 } else { 85 };
         push_cand_dedup(&mut alts, CandidateAction { kind: 35, dest_tile: a.tile, target_uid: -1, prio_q: spw_prio });
@@ -4293,7 +4293,9 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         }
                         if (fe.flags2 & FL2_HAS_CHARGE) != 0 && e_zoc == 0 {
                             let cur_df = b.map.tile_dist(a.tile, fe.tile);
-                            if (2..=4).contains(&cur_df) && (df >= 5 || (t_lvl - b.map.levels[fe.tile as usize]).abs() >= 2) {
+                            if ((2..=4).contains(&cur_df) && (df >= 5 || (t_lvl - b.map.levels[fe.tile as usize]).abs() >= 2))
+                                || ((5..=7).contains(&cur_df) && df > cur_df && b.round <= 2)
+                            {
                                 escapes_chg_box = true;
                             }
                         }
@@ -4311,7 +4313,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         }
                     }
                 }
-                if escapes_chg_box || (tile_min_chg_d >= 5 && tile_min_chg_d <= 7 && (t_lvl > cur_lvl || backs_front_ally || b.squad_line_anchor == 3)) {
+                if escapes_chg_box || (tile_min_chg_d >= 5 && tile_min_chg_d <= 9 && (t_lvl > cur_lvl || backs_front_ally || b.squad_line_anchor == 3)) {
                     let sc_ac = if escapes_chg_box { 42.0 } else { 18.0 }
                         + ((t_lvl - cur_lvl) as f32) * 16.0
                         + if backs_front_ally { 18.0 } else { 0.0 }

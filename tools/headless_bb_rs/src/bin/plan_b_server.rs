@@ -669,9 +669,15 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             switched = true;
         }
     } else if !mode_macro && cand_diff.len() >= 2 && pure_plan_b_mode && res.total_sims >= 64 {
-        // Gen 84 Pillar 2: Pure Plan B unified command (abolishes the 7.6 Plan A privilege barrier online).
-        // Selects the highest empirical-Bayes-shrunk utility arm (with visits >= 8), favoring arm 0 only within `tie_eps`.
+        // Gen 84 Pillar 2: Variance-Aware Empirical-Bayes Pure Plan B unified command.
+        // Abolishes the 7.6 Plan A privilege barrier (`tie_eps` only) while guarding against K<=32 high-SE Winner's Curse!
         let k = cand_diff.len();
+        let m_tested = (1..k)
+            .filter(|&j| cand_visits.get(j).copied().unwrap_or(0) >= 8)
+            .count()
+            .max(1) as f64;
+        let z_pb = (if matches!(leaf_m, 3 | 5 | 6) { 0.95 } else { 0.90 }) + 0.08 * m_tested.ln();
+        let tau_sq = 64.0f64;
         let mut best_p_idx = 0usize;
         let mut best_p_score = 0.0f64;
         for i in 1..k {
@@ -679,14 +685,20 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             if v_cnt < 8 {
                 continue;
             }
+            let d_i = cand_diff[i];
+            let se_i = cand_se.get(i).copied().unwrap_or(0.0).max(0.5);
+            let lcb_i = d_i - z_pb * se_i;
+            if lcb_i <= tie_eps {
+                continue;
+            }
             let nf = v_cnt as f64;
-            let shrunk = cand_diff[i] * (nf / (nf + 4.0));
-            if shrunk > best_p_score + 1e-9 {
-                best_p_score = shrunk;
+            let eb_i = d_i * (tau_sq / (tau_sq + se_i * se_i)) * (nf / (nf + 4.0));
+            if eb_i > best_p_score + 1e-9 {
+                best_p_score = eb_i;
                 best_p_idx = i;
             }
         }
-        if best_p_idx > 0 && best_p_score > tie_eps {
+        if best_p_idx > 0 {
             best_idx = best_p_idx;
             gap = best_p_score;
             if let Some(c) = res.cands.get(best_idx) {

@@ -791,19 +791,31 @@ def compute_adaptive_margin_decision(
     if k < 2:
         return 0, 0.0
     if pure_plan_b_mode and int(total_sims) >= 64:
+        # True Variance-Aware Empirical-Bayes Pure Plan B:
+        # Abolishes the `7.6` Plan A privilege margin (retaining only `tie_eps` anti-jitter bias),
+        # while applying Normal-Normal Empirical-Bayes shrinkage + multiple-comparison LCB on `cand_se`
+        # so K<=32 high-variance rollout noise (P90 SE = 22-45) never triggers Winner's Curse.
+        m_tested = max(1, sum(1 for j in range(1, min(k, len(cand_visits))) if int(cand_visits[j]) >= 8))
+        z_pb = (0.95 if leaf_mode in (3, 5, 6) else 0.90) + 0.08 * math.log(float(m_tested))
+        tau_sq = 64.0
         best_p_idx = 0
         best_p_score = 0.0
         for i in range(1, k):
             vis_i = int(cand_visits[i]) if i < len(cand_visits) else 0
             if vis_i < 8:
                 continue
-            shrunk = float(cand_diff[i]) * (float(vis_i) / (float(vis_i) + 4.0))
-            if shrunk > best_p_score + 1e-9:
-                best_p_score = shrunk
+            d_i = float(cand_diff[i])
+            se_i = max(0.5, float(cand_se[i]) if i < len(cand_se) else 0.0)
+            lcb_i = d_i - z_pb * se_i
+            if lcb_i <= float(tie_eps):
+                continue
+            eb_i = d_i * (tau_sq / (tau_sq + se_i * se_i)) * (float(vis_i) / (float(vis_i) + 4.0))
+            if eb_i > best_p_score + 1e-9:
+                best_p_score = eb_i
                 best_p_idx = i
-        if best_p_idx > 0 and best_p_score > float(tie_eps):
+        if best_p_idx > 0:
             return best_p_idx, best_p_score
-        return 0, best_p_score
+        return 0, 0.0
     m_tested = max(1, sum(1 for j in range(1, min(k, len(cand_visits))) if int(cand_visits[j]) >= 8))
     z_base = 1.35 if leaf_mode == 1 else (1.18 if leaf_mode in (3, 5, 6) else 1.06)
     # Family-wise multiple-comparison correction across `m_tested` contenders (`cand_visits >= 8`)

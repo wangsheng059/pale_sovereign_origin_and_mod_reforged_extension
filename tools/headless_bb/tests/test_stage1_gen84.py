@@ -176,13 +176,14 @@ class TestStage1Gen84(unittest.TestCase):
             _recycle_files([tmp_onnx, tmp_head, str(tmp_onnx) + ".data"])
 
     def test_pure_plan_b_decision_and_protected_index(self):
-        # Pure Plan B accepts genuine +1.5 utility gain that Gen 83's 7.6 margin rejected!
+        # Variance-Aware Empirical-Bayes Pure Plan B: accepts genuine low-SE +3.2 utility gain that Gen 83's 7.6 margin rejected,
+        # while rejecting high-SE Winner's Curse noise (+5.0 with SE=20.0)!
         idx_pb, gap_pb = compute_adaptive_margin_decision(
-            [0.0, 1.5, -2.0],
-            [0.0, 1.2, 1.5],
-            [40, 20, 12],
-            [0, 55, 1],
-            [0.35, 0.45, 0.20],
+            [0.0, 3.2, 5.0, -2.0],
+            [0.0, 1.2, 20.0, 1.5],
+            [40, 20, 12, 12],
+            [0, 55, 10, 1],
+            [0.35, 0.35, 0.15, 0.15],
             base_m=7.6,
             leaf_mode=4,
             rem_budget_ms=435,
