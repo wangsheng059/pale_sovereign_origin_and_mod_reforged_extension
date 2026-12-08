@@ -103,9 +103,10 @@ class ProtectedMapIndex:
     @classmethod
     def from_data_dir(cls, data_dir: pathlib.Path = DATA_DIR) -> "ProtectedMapIndex":
         idx = cls()
-        # 1. ALL Blind suites, ALL Track D, ALL legacy Player 1 snapshots (100% protected)
+        # 1. ALL Blind suites, ALL Dev suites, ALL Track D, ALL legacy Player 1 snapshots (100% protected)
         full_protect_globs = (
             "snapshots_blind_*.json",
+            "snapshots_dev_*.json",
             "snapshots_track_d*.json",
             "snapshots_player1_*.json",
         )
@@ -300,11 +301,21 @@ def main() -> None:
     if args.out_json:
         out_p = pathlib.Path(args.out_json)
         out_p.parent.mkdir(parents=True, exist_ok=True)
+        src_manifest = []
+        if t_dir.exists():
+            for fp in sorted(list(t_dir.glob("*.jsonl.gz")) + list(t_dir.glob("*.jsonl"))):
+                src_manifest.append({
+                    "file": fp.name,
+                    "bytes": fp.stat().st_size,
+                    "sha256": hashlib.sha256(fp.read_bytes()).hexdigest(),
+                })
         out_p.write_text(
             json.dumps(
                 {
-                    "version": "live_telemetry_clean_v1",
+                    "version": "live_telemetry_clean_v2_gen83",
                     "protected_snapshots_checked": pidx.n_protected_snapshots,
+                    "protected_files_scanned": pidx.n_files_scanned,
+                    "source_manifest": src_manifest,
                     "stats": stats,
                     "records": kept,
                 },

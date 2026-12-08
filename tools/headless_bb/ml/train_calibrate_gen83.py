@@ -829,12 +829,11 @@ def train_gen83_pure_pytorch(args) -> None:
         py_tr.extend(tr_c)
 
     pure_shards = sorted(G83_DIR.glob("pure34_g83_*.zbin"))[: args.n_pure34_shards]
-    eg_sp = G83_DIR / "endgame_r20_32_g83.zbin"
     assert pure_shards, "Missing pure34_g83_*.zbin shards!"
     pure_replay = _sample_4way_from_shards(pure_shards, n_per_eco=args.pure_per_eco, pure_val_flag=1, seed=8384)
-    eg_recs = unpack_afterstate_binary(zlib.decompress(eg_sp.read_bytes())) if eg_sp.exists() else []
-    for r in eg_recs:
-        r["is_pure_val"] = 1
+    # Exclude unphysical synthetic clock-tampered `eg_recs` (which stamped R20..29 onto R5 full-army boards and taught clock-stalling);
+    # keep strictly natural trajectories from `pure34_g83` + `exact_py_6origin_gen83` (Rounds 1..32)!
+    eg_recs: List[Dict[str, object]] = []
 
     # Optional replay from Gen 82 EI-2 MCTS shards on disk (stabilizes deep tree policy head)
     mcts_replay: List[Dict[str, object]] = []
@@ -851,14 +850,41 @@ def train_gen83_pure_pytorch(args) -> None:
     init_ckpt = pathlib.Path(args.init_ckpt)
     assert init_ckpt.exists(), f"Missing warm-start checkpoint: {init_ckpt}"
     ck = torch.load(init_ckpt, map_location=device, weights_only=False)
-    cfg = ck["cfg"]
+    cfg = dict(ck["cfg"])
+    use_nw_aux = bool(args.nat_win_aux)
+    nw_weight = float(args.nat_win_weight) if use_nw_aux else 0.0
+    cfg["use_nat_win_aux"] = use_nw_aux
+    cfg["nat_win_weight"] = nw_weight
     model: HexAfterstateNetGen82 = build_gen82_afterstate_9m(
         dropout=args.dropout,
         f_ent=int(cfg.get("f_ent", F_ENT)),
         shared_pair_bias=bool(cfg.get("shared_pair_bias", True)),
+        use_nat_win_aux=use_nw_aux,
+        nat_win_weight=nw_weight,
     ).to(device)
-    model.load_state_dict(ck["state_dict"])
+    model.load_state_dict(ck["state_dict"], strict=not use_nw_aux)
+    if use_nw_aux and model.nat_win_head is not None:
+        # Zero-init final linear layer so step-0 `sigmoid(0) - sigmoid(0) == 0.0` (exact bit-for-bit Gen 82 start!)
+        torch.nn.init.zeros_(model.nat_win_head[-1].weight)
+        torch.nn.init.zeros_(model.nat_win_head[-1].bias)
+
+    teacher: HexAfterstateNetGen82 = build_gen82_afterstate_9m(
+        dropout=0.0,
+        f_ent=int(cfg.get("f_ent", F_ENT)),
+        shared_pair_bias=bool(cfg.get("shared_pair_bias", True)),
+    ).to(device)
+    teacher.load_state_dict(ck["state_dict"])
+    teacher.eval()
+    for p_t in teacher.parameters():
+        p_t.requires_grad = False
+
+    # Freeze entire 200k-board EI-2 Transformer `_encode_clean_board` so `h_board` representations never drift;
+    # calibrate only `val_head`, `aux_head`, optional `nat_win_head`, and teacher-KL-anchored `delta_` head!
+    trainable_prefixes = ("val_head.", "aux_head.", "nat_win_head.", "delta_")
+    for nm, p in model.named_parameters():
+        p.requires_grad = nm.startswith(trainable_prefixes)
     n_params = sum(p.numel() for p in model.parameters())
+    n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
 
     init_g83 = evaluate_afterstate_records_v3(model, val64_g83, device, microbatch=48)
     init_pyv = evaluate_afterstate_records_v3(model, py_val, device, microbatch=48)
@@ -867,19 +893,21 @@ def train_gen83_pure_pytorch(args) -> None:
         init_g82 = evaluate_afterstate_records_v3(model, val64_g82, device, microbatch=48)
         init_g82_s = f" | LegacyG82_CRN64={init_g82['pair_auc_10']:.2f}%"
     print(
-        f"[Init Frozen Gen82] params={n_params:,} | G83_Dev_CRN64={init_g83['pair_auc_10']:.2f}%"
+        f"[Init Frozen Gen82] params={n_params:,} (trainable={n_trainable:,}) | G83_Dev_CRN64={init_g83['pair_auc_10']:.2f}%"
         f"(con={init_g83['pair_auc_10_contested']:.2f}% snr={init_g83['pair_auc_snr']:.2f}% top1_gain={init_g83['top1_gain']:+.2f}) "
         f"ValMAE={init_g83['val_mae']:.4f} 1B2B={init_g83['mae_1b_vs_2b']:.4f} | "
         f"PyAudit={init_pyv['pair_auc_10']:.2f}%(top1_gain={init_pyv['top1_gain']:+.2f}){init_g82_s}",
         flush=True,
     )
 
-    target_py_per_cat = 1100
+    target_py_per_cat = 750
     est_ep_len = len(pure_replay) + len(mcts_replay) + len(eg_recs) * 2 + 4 * target_py_per_cat
     steps_per_ep = max(1, est_ep_len // (args.microbatch * args.grad_accum))
     tot_steps = steps_per_ep * args.epochs
-    warm_steps = max(15, int(0.10 * tot_steps))
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=2e-2, betas=(0.9, 0.98))
+    warm_steps = max(10, int(0.12 * tot_steps))
+    opt = torch.optim.AdamW(
+        [p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=1e-2, betas=(0.9, 0.98)
+    )
 
     def lr_fn(st: int) -> float:
         if st < warm_steps:
@@ -947,9 +975,72 @@ def train_gen83_pure_pytorch(args) -> None:
                 batch = collate_afterstate_microbatch_v3(ch, device)
                 h2d_ms += (time.perf_counter() - th0) * 1000.0
                 valid_boards += int(batch["ent"].size(0))
+
+                # Compute frozen EI-2 MCTS teacher policy distribution & value anchor!
+                pre_n_t = batch["pre_node_idx"]
+                post_n_t = batch["post_node_idx"]
+                km_t = batch["k_mask"]
+                with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+                    h_t, vr_t, ax_t = teacher.forward_board_1b(batch["ent"], batch["pair"], batch["glob"])
+                    v1b_t = torch.tanh(vr_t)
+                    lg_t = teacher.score_candidates_set(
+                        h_t[pre_n_t].unsqueeze(1),
+                        h_t[post_n_t],
+                        batch["cand_pad"],
+                        v1b_t[pre_n_t].unsqueeze(1),
+                        v1b_t[post_n_t],
+                        ax_t[post_n_t],
+                        km_t,
+                    )
+                p_teach = torch.softmax(lg_t.float().masked_fill(~km_t, -1e4), dim=-1)
+                # Only inject new policy targets (`alpha=0.35`) on targeted blind-spot records
+                # (Quick Hands kind=45, Rounds >= 20, or high-SNR K > 10 where rank 11..24 beats arm 0)!
+                pi_raw = batch["pi_pad"].float()
+                q_p_t = batch["q_pad"].float()
+                se_p_t = batch["se_pad"].float().clamp(min=4.0)
+                is_qh_t = torch.tensor(
+                    [bool(int(rec_c.get("has_qh45", 0)) == 1) for rec_c in ch], dtype=torch.bool, device=device
+                )
+                is_r20_t = batch["glob"][pre_n_t, 0].float() >= 0.78
+                if q_p_t.size(1) > 10:
+                    dq_hi = q_p_t[:, 10:] - q_p_t[:, 0:1]
+                    req_hi = torch.clamp(1.8 * se_p_t[:, 10:], min=10.0)
+                    is_hi_k_t = ((dq_hi >= req_hi) & km_t[:, 10:]).any(dim=-1)
+                else:
+                    is_hi_k_t = torch.zeros_like(is_r20_t)
+                alpha_t = torch.where(is_qh_t | is_r20_t | is_hi_k_t, 0.30, 0.0).unsqueeze(-1)
+                batch["pi_pad"] = (1.0 - alpha_t) * p_teach + alpha_t * pi_raw
+
                 loss, m = compute_afterstate_losses_gen82(
                     model, batch, use_bf16=(device.type == "cuda"), val_weight=args.val_weight, sym_mult=2.5, z_blend=0.0
                 )
+                # Direct Teacher Policy-KL & Value-Stability Anchor against frozen EI-2 MCTS Gen 82 teacher
+                with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+                    h_s_all, vr_s_all, ax_s_all = model.forward_board_1b(batch["ent"], batch["pair"], batch["glob"])
+                    v1b_s_all = torch.tanh(vr_s_all)
+                    lg_s = model.score_candidates_set(
+                        h_s_all[pre_n_t].unsqueeze(1),
+                        h_s_all[post_n_t],
+                        batch["cand_pad"],
+                        v1b_s_all[pre_n_t].unsqueeze(1),
+                        v1b_s_all[post_n_t],
+                        ax_s_all[post_n_t],
+                        km_t,
+                    )
+                    nw_aux_loss = torch.zeros((), device=device)
+                    if use_nw_aux and model.nat_win_head is not None:
+                        # Supervise natural-win (`q >= +130`) and natural-loss (`q <= -130`) probabilities;
+                        # non-finishing timeout draws (`q in (-130, +130)`) get `[0.0, 0.0]`, penalizing stall states!
+                        nw_post_logits = model.nat_win_head(h_s_all[batch["post_idx"]])
+                        q_fl = batch["q_flat"].float()
+                        y_nw = torch.stack([(q_fl >= 130.0).float(), (q_fl <= -130.0).float()], dim=-1)
+                        nw_aux_loss = F.binary_cross_entropy_with_logits(nw_post_logits.float(), y_nw)
+                log_ps = F.log_softmax(lg_s.float().masked_fill(~km_t, -1e4), dim=-1)
+                kl_teach_vec = (p_teach * (torch.log(p_teach.clamp(min=1e-7)) - log_ps.clamp(min=-20.0))).sum(dim=-1)
+                kl_w_vec = 12.0 * (1.0 - alpha_t.squeeze(-1)) + 1.2 * alpha_t.squeeze(-1)
+                kl_teach_loss = (kl_teach_vec * kl_w_vec).mean()
+                v_anc_loss = F.smooth_l1_loss(v1b_s_all[pre_n_t].float(), v1b_t[pre_n_t].float(), beta=0.04)
+                loss = loss + kl_teach_loss + 0.65 * v_anc_loss + 1.25 * nw_aux_loss
                 (loss * (float(len(ch)) / float(n_sub * args.grad_accum))).backward()
                 l_sum += m["tot"]
                 l_cnt += 1
@@ -1085,12 +1176,14 @@ def main() -> None:
     ap.add_argument("--out-ckpt", type=str, default=str(DATA_DIR / "gen83_afterstate_9m.pt"))
     ap.add_argument("--out-onnx", type=str, default=str(DATA_DIR / "gen83_afterstate_9m.onnx"))
     ap.add_argument("--out-head", type=str, default=str(DATA_DIR / "gen83_afterstate_head.bin"))
-    ap.add_argument("--epochs", type=int, default=4)
+    ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--microbatch", type=int, default=64)
     ap.add_argument("--grad-accum", type=int, default=3)
-    ap.add_argument("--lr", type=float, default=1.2e-4)
-    ap.add_argument("--val-weight", type=float, default=2.6)
-    ap.add_argument("--dropout", type=float, default=0.06)
+    ap.add_argument("--lr", type=float, default=2.5e-5)
+    ap.add_argument("--val-weight", type=float, default=2.2)
+    ap.add_argument("--dropout", type=float, default=0.02)
+    ap.add_argument("--nat-win-aux", action="store_true", help="Enable auxiliary natural-win probability head")
+    ap.add_argument("--nat-win-weight", type=float, default=0.25)
     args = ap.parse_args()
 
     if args.gen_only == args.train_only:

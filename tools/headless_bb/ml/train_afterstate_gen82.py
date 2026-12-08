@@ -539,7 +539,7 @@ def compute_afterstate_losses_gen82(
             torch.cat([batch["pair"], pair_s], dim=0),
             torch.cat([glob_clean, glob_s], dim=0),
         )
-        v_cat = model.val_head(h_cat).squeeze(-1)
+        v_cat = model._eval_val_raw(h_cat)
         h_all = h_cat[:B_main]
         v_pos_raw = v_cat[:B_main]
         v_neg_sub = v_cat[B_main:]

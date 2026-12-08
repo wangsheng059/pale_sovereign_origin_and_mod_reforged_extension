@@ -2058,7 +2058,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
     let cs_fat = (a.cshot_fat as i16).max(0);
-    if (a.skills & SK_PALE_CORPSE_SHOT) != 0 && b.corpse_pool > 0 && my_zoc == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(cs_fat) <= a.fat_max) {
+    if (a.skills & SK_PALE_CORPSE_SHOT) != 0 && b.corpse_pool > 0 && b.cshot_rem > 0 && !a.is_chief() && !a.is_ranged() && my_zoc == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(cs_fat) <= a.fat_max) {
         let mut best_cs: Option<usize> = None;
         let mut best_cv = 0.0f32;
         for &fi in &foes[..nf] {
@@ -2082,6 +2082,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             p.dmg_mult = 1.0;
             if execute_attack(b, uid, ti, &p) {
                 b.corpse_pool = b.corpse_pool.saturating_sub(1);
+                b.cshot_rem = b.cshot_rem.saturating_sub(1);
                 return 1;
             }
         }

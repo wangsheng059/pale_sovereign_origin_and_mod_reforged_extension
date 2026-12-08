@@ -235,9 +235,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local freeZomb = 0;
     local lichDep = false;
     local cPool = 0;
+    local csRem = 3;
     try {
         if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive())
+        {
             cPool = ::PaleSovereign.get("Reserve").tointeger();
+            local maxCS = ::Autopilot.conf("paleAutoCorpseShot") ? ::Autopilot.conf("paleAutoCorpseShotLimit").tointeger() : 0;
+            local usedCS = (::PaleSovereign.Battle != null && "CorpseShots" in ::PaleSovereign.Battle) ? ::PaleSovereign.Battle.CorpseShots.tointeger() : 0;
+            csRem = ::Math.max(0, maxCS - usedCS);
+        }
     } catch (eCP) {}
 
     local visIds = {};
@@ -886,6 +892,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"freeSkel\":" + freeSkel
         + ",\"freeZomb\":" + freeZomb
         + ",\"cPool\":" + cPool
+        + ",\"csRem\":" + csRem
         + ",\"lichDep\":" + (lichDep ? "true" : "false")
         + ",\"rootId\":" + rootID
         + ",\"rootUid\":" + rootUid

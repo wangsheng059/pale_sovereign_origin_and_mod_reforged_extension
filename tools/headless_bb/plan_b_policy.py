@@ -143,7 +143,7 @@ def get_shared_ranker(
     return _SHARED_RANKER
 
 
-def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tuple[str, int]:
+def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState, legacy_g82: bool = False) -> Tuple[str, int]:
     """Serialize strictly public battle state (visible units + local non-flat tiles) in 3-8 KB (<0.5 ms)."""
     my_side = root_actor.side
     actors_out = []
@@ -615,26 +615,46 @@ def serialize_public_live_json(b: HeadlessBattle, root_actor: ActorState) -> Tup
 
     p_pol_obj = getattr(b, "player_policy", None)
     g83_tac = int(p_pol_obj.g83_tac_mask()) if hasattr(p_pol_obj, "g83_tac_mask") else 0
-    obj = {
-        "w": int(b.width),
-        "h": int(b.height),
-        "round": int(b.round),
-        "night": bool(b.is_night),
-        "oath": int(b.oath),
-        "g82Living": bool(getattr(p_pol_obj, "use_gen82", False)),
-        "freeSkel": int(getattr(b, "skel_free_left", 0)),
-        "freeZomb": int(getattr(b, "zombie_free_left", 0)),
-        "cPool": int(getattr(b, "corpse_pool", 3)),
-        "lichDep": bool(getattr(b, "lich_deployed", False)),
-        "is_mirror": bool(getattr(b, "self_play_mode", False) or str(getattr(b, "kind", "")) == "mirror"),
-        "rootId": int(root_actor.uid),
-        "tq": tq_out,
-        "tqPart": bool(b.pub_has_undisc.get(my_side, False)),
-        "tiles": tiles_sparse,
-        "corpses": corpses_out,
-        "actors": actors_out,
-    }
-    if g83_tac > 0:
+    if legacy_g82:
+        obj = {
+            "w": int(b.width),
+            "h": int(b.height),
+            "round": int(b.round),
+            "night": bool(b.is_night),
+            "oath": int(b.oath),
+            "g82Living": bool(getattr(p_pol_obj, "use_gen82", False)),
+            "freeSkel": int(getattr(b, "skel_free_left", 0)),
+            "freeZomb": int(getattr(b, "zombie_free_left", 0)),
+            "lichDep": bool(getattr(b, "lich_deployed", False)),
+            "legacyG82": True,
+            "tiles": tiles_sparse,
+            "corpses": corpses_out,
+            "actors": actors_out,
+        }
+    else:
+        cs_lim = int(round(p_pol_obj.p.get("cshot_limit", 3))) if hasattr(p_pol_obj, "p") and isinstance(getattr(p_pol_obj, "p", None), dict) else 3
+        cs_rem = max(0, cs_lim - int(getattr(b, "corpse_shots_used", 0)))
+        obj = {
+            "w": int(b.width),
+            "h": int(b.height),
+            "round": int(b.round),
+            "night": bool(b.is_night),
+            "oath": int(b.oath),
+            "g82Living": bool(getattr(p_pol_obj, "use_gen82", False)),
+            "freeSkel": int(getattr(b, "skel_free_left", 0)),
+            "freeZomb": int(getattr(b, "zombie_free_left", 0)),
+            "cPool": int(getattr(b, "corpse_pool", 3)),
+            "csRem": int(cs_rem),
+            "lichDep": bool(getattr(b, "lich_deployed", False)),
+            "is_mirror": bool(getattr(b, "self_play_mode", False) or str(getattr(b, "kind", "")) == "mirror"),
+            "rootId": int(root_actor.uid),
+            "tq": tq_out,
+            "tqPart": bool(b.pub_has_undisc.get(my_side, False)),
+            "tiles": tiles_sparse,
+            "corpses": corpses_out,
+            "actors": actors_out,
+        }
+    if g83_tac > 0 and not legacy_g82:
         obj["g83Tac"] = g83_tac
     return json.dumps(obj, separators=(",", ":")), root_uid
 
@@ -879,6 +899,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.enable_enemy_min_nodes = bool(enable_enemy_min_nodes)
         self.internal_nn_max_depth = int(internal_nn_max_depth)
         self.enemy_aggro_mode = int(enemy_aggro_mode)
+        from tools.headless_bb.policies.params import GEN83_POLICY_VERSION as _G83_VER
+        self._legacy_g82: bool = (os.environ.get("BB_FORCE_GEN82", "").strip() == "1" or policy_version != _G83_VER)
         self._ranker = ranker if ranker is not None else (get_shared_ranker() if use_nn_prior else None)
         self.step_latencies_ms: List[float] = []
         self.payload_sizes_bytes: List[int] = []
@@ -895,7 +917,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
 
     def _dynamic_budget_ms(self, n_vis_enemies: int, is_crisis: bool) -> int:
         """Dynamically scale thinking time by active tactical density; guarantees worst-case <= 500ms hard cap!"""
-        base_b = min(485, self.budget_ms)
+        base_b = min(480, self.budget_ms)
         if base_b <= 230:
             if n_vis_enemies <= 4 and not is_crisis:
                 return max(85, min(base_b, int(base_b * 0.72)))
@@ -912,6 +934,8 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         vis_enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         if len(vis_enemies) <= 1 or b.round > 2:
             return
+        if getattr(b, "self_play_mode", False) or str(getattr(b, "kind", "")) == "mirror":
+            return
         is_pale_co = is_pale_company(b, actor.side)
         if (not is_pale_co) and self.non_pale_macro_mode == "off":
             return
@@ -919,7 +943,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         t0 = time.perf_counter()
         self.search_nodes += 1
 
-        live_json, root_uid = serialize_public_live_json(b, actor)
+        live_json, root_uid = serialize_public_live_json(b, actor, legacy_g82=self._legacy_g82)
         self.payload_sizes_bytes.append(len(live_json.encode("utf-8")))
 
         vis_q_cnt = sum(1 for q in b.turn_queue if b.actors[q].alive and not b.actors[q].is_turn_done)
@@ -1502,7 +1526,7 @@ class PlanBRustGPUISMCTSPolicy(OfflineCRNSearchPolicy):
         self.search_nodes += 1
         self.atomic_search_nodes += 1
 
-        live_json, root_uid = serialize_public_live_json(b, actor)
+        live_json, root_uid = serialize_public_live_json(b, actor, legacy_g82=self._legacy_g82)
         self.payload_sizes_bytes.append(len(live_json.encode("utf-8")))
         vis_enemies = [e for e in b.actors if e.alive and not e.is_non_combatant and e.side != actor.side]
         vis_q_cnt = sum(1 for q in b.turn_queue if b.actors[q].alive and not b.actors[q].is_turn_done)

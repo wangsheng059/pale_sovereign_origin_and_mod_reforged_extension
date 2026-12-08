@@ -896,6 +896,8 @@ class HexAfterstateNetGen79(nn.Module):
         f_cand: int = F_CAND,
         f_global: int = F_GLOBAL,
         shared_pair_bias: bool = False,
+        use_nat_win_aux: bool = False,
+        nat_win_weight: float = 0.0,
     ):
         super().__init__()
         self.d_model = d_model
@@ -907,6 +909,8 @@ class HexAfterstateNetGen79(nn.Module):
         self.f_cand = f_cand
         self.f_global = f_global
         self.shared_pair_bias = bool(shared_pair_bias)
+        self.use_nat_win_aux = bool(use_nat_win_aux)
+        self.nat_win_weight = float(nat_win_weight)
 
         self.ent_in = nn.Sequential(
             nn.Linear(f_ent, d_model),
@@ -963,6 +967,15 @@ class HexAfterstateNetGen79(nn.Module):
             nn.GELU(),
             nn.Linear(d_model // 2, 2),
         )
+        if self.use_nat_win_aux:
+            self.nat_win_head = nn.Sequential(
+                nn.Linear(d_model, d_model // 2),
+                nn.LayerNorm(d_model // 2),
+                nn.GELU(),
+                nn.Linear(d_model // 2, 2),
+            )
+        else:
+            self.nat_win_head = None
 
         # DeepSets Cross-Candidate Relative Delta Scorer (magic 0x47373949 "G79I", 1:1 with Rust CPU <0.12ms!)
         # Input per candidate k: [h_post - h_pre (D), h_post - h_post0 (D), h_post (D),
@@ -1017,6 +1030,13 @@ class HexAfterstateNetGen79(nn.Module):
         h_glob = self.glob_in(glob)
         return self.board_proj(torch.cat([a_mean, a_max, a_attn, f_mean, f_max, f_attn, h_glob], dim=-1))
 
+    def _eval_val_raw(self, h: torch.Tensor) -> torch.Tensor:
+        v_r = self.val_head(h).squeeze(-1)
+        if self.nat_win_head is not None and self.nat_win_weight != 0.0:
+            nw = torch.sigmoid(self.nat_win_head(h))
+            v_r = v_r + self.nat_win_weight * (nw[:, 0] - nw[:, 1])
+        return v_r
+
     def forward_board_1b(
         self, ent: torch.Tensor, pair: torch.Tensor, glob: torch.Tensor
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -1031,7 +1051,7 @@ class HexAfterstateNetGen79(nn.Module):
         glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
 
         h_pos = self._encode_clean_board(ent_clean, pair, glob_clean)
-        v_raw = self.val_head(h_pos).squeeze(-1)
+        v_raw = self._eval_val_raw(h_pos)
         aux_prob = torch.sigmoid(self.aux_head(h_pos))
         return h_pos, v_raw, aux_prob
 
@@ -1052,7 +1072,7 @@ class HexAfterstateNetGen79(nn.Module):
         glob_both = torch.cat([glob_clean, glob_s], dim=0)
 
         h_both = self._encode_clean_board(ent_both, pair_both, glob_both)
-        v_both = self.val_head(h_both).squeeze(-1)
+        v_both = self._eval_val_raw(h_both)
         h_pos, _h_neg = h_both.chunk(2, dim=0)
         v_pos, v_neg = v_both.chunk(2, dim=0)
         v_anti = torch.tanh(0.5 * (v_pos - v_neg))
@@ -1078,7 +1098,7 @@ class HexAfterstateNetGen79(nn.Module):
             torch.cat([pair, pair_s], dim=0),
             torch.cat([glob_clean, glob_s], dim=0),
         )
-        v_both = self.val_head(h_both).squeeze(-1)
+        v_both = self._eval_val_raw(h_both)
         h_pos, _ = h_both.chunk(2, dim=0)
         v_pos, v_neg = v_both.chunk(2, dim=0)
         v_anti = torch.tanh(0.5 * (v_pos - v_neg))
@@ -1286,8 +1306,10 @@ def build_gen82_afterstate_9m(
     dropout: float = 0.08,
     f_ent: int = 46,
     shared_pair_bias: bool = True,
+    use_nat_win_aux: bool = False,
+    nat_win_weight: float = 0.0,
 ) -> HexAfterstateNetGen79:
-    """Construct Gen 82 ~9M True Afterstate Network (`d_model=320, n_heads=8, n_layers=6, d_ff=1280, f_ent=46`)."""
+    """Construct Gen 82/83 ~9M True Afterstate Network (`d_model=320, n_heads=8, n_layers=6, d_ff=1280, f_ent=46`)."""
     return HexAfterstateNetGen79(
         d_model=320,
         n_heads=8,
@@ -1299,6 +1321,8 @@ def build_gen82_afterstate_9m(
         f_cand=F_CAND,
         f_global=F_GLOBAL,
         shared_pair_bias=shared_pair_bias,
+        use_nat_win_aux=use_nat_win_aux,
+        nat_win_weight=nat_win_weight,
     )
 
 

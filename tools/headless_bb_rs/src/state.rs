@@ -1385,6 +1385,7 @@ pub struct FlatBattleState {
     pub skel_free: u8,
     pub zombie_free: u8,
     pub corpse_pool: u8,
+    pub cshot_rem: u8,
     pub lich_deployed: u8,
     pub rng: FastRng,
     pub p_dmg: i32,
@@ -1403,6 +1404,7 @@ pub struct FlatBattleState {
     pub active_uid: i16,
     pub tq_partial: bool,
     pub is_mirror: bool,
+    pub legacy_g82: bool,
 }
 
 impl FlatBattleState {
@@ -1950,6 +1952,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         skel_free: v.get("freeSkel").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         zombie_free: v.get("freeZomb").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         corpse_pool: v.get("cPool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
+        cshot_rem: v.get("csRem").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
         lich_deployed: if v.get("lichDep").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 },
         rng: FastRng::new(rng_seed),
         p_dmg: 0,
@@ -1966,6 +1969,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         tq_partial: v.get("tqPart").and_then(|x| x.as_bool()).unwrap_or(false),
         is_mirror: v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
             || v.get("kind").and_then(|x| x.as_str()) == Some("mirror"),
+        legacy_g82: v.get("legacyG82").and_then(|x| x.as_bool()).unwrap_or(false),
     };
 
     // Parse strictly-public corpses, including the optional per-part remaining and maximum armor.
@@ -2394,46 +2398,54 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             state.occ_actor[a.tile as usize] = uid as i16;
             state.n_actors += 1;
         }
-        state.active_uid = if root_uid < state.n_actors { root_uid as i16 } else { -1 };
-        // Reconstruct remaining turn queue (`tq`) strictly from public payload when present;
-        // otherwise increment `LIVE_TQ_FALLBACK_COUNT` and sort pending non-root actors canonically by `(wait_spent, -init, ext_id)`.
-        if let Some(tq_arr) = v.get("tq").and_then(|x| x.as_array()) {
-            let mut seen_tq = [false; MAX_ACTORS];
-            if root_uid < MAX_ACTORS {
-                seen_tq[root_uid] = true;
+        if state.legacy_g82 {
+            // Exact ac6a0fd Frozen Gen 82 turn-queue construction for head-to-head blind comparisons
+            state.active_uid = -1;
+            for j in 0..state.n_actors {
+                state.push_tq(j as u16);
             }
-            for qv in tq_arr {
-                if let Some(qid) = qv.as_i64() {
-                    for j in 0..state.n_actors {
-                        if ext_ids[j] == qid {
-                            if !seen_tq[j] && state.actors[j].alive() && state.actors[j].is_turn_done == 0 {
-                                seen_tq[j] = true;
-                                state.push_tq(j as u16);
+        } else {
+            state.active_uid = if root_uid < state.n_actors { root_uid as i16 } else { -1 };
+            // Reconstruct remaining turn queue (`tq`) strictly from public payload when present;
+            // otherwise increment `LIVE_TQ_FALLBACK_COUNT` and sort pending non-root actors canonically by `(wait_spent, -init, ext_id)`.
+            if let Some(tq_arr) = v.get("tq").and_then(|x| x.as_array()) {
+                let mut seen_tq = [false; MAX_ACTORS];
+                if root_uid < MAX_ACTORS {
+                    seen_tq[root_uid] = true;
+                }
+                for qv in tq_arr {
+                    if let Some(qid) = qv.as_i64() {
+                        for j in 0..state.n_actors {
+                            if ext_ids[j] == qid {
+                                if !seen_tq[j] && state.actors[j].alive() && state.actors[j].is_turn_done == 0 {
+                                    seen_tq[j] = true;
+                                    state.push_tq(j as u16);
+                                }
+                                break;
                             }
-                            break;
                         }
                     }
                 }
-            }
-        } else {
-            LIVE_TQ_FALLBACK_COUNT.fetch_add(1, Ordering::Relaxed);
-            let mut pend: Vec<(u8, f32, i64, usize)> = Vec::with_capacity(state.n_actors);
-            for j in 0..state.n_actors {
-                if j == root_uid {
-                    continue;
+            } else {
+                LIVE_TQ_FALLBACK_COUNT.fetch_add(1, Ordering::Relaxed);
+                let mut pend: Vec<(u8, f32, i64, usize)> = Vec::with_capacity(state.n_actors);
+                for j in 0..state.n_actors {
+                    if j == root_uid {
+                        continue;
+                    }
+                    let aj = &state.actors[j];
+                    if aj.alive() && !aj.non_combatant() && aj.is_turn_done == 0 {
+                        pend.push((aj.wait_spent, aj.effective_initiative(), ext_ids[j], j));
+                    }
                 }
-                let aj = &state.actors[j];
-                if aj.alive() && !aj.non_combatant() && aj.is_turn_done == 0 {
-                    pend.push((aj.wait_spent, aj.effective_initiative(), ext_ids[j], j));
+                pend.sort_by(|x, y| {
+                    x.0.cmp(&y.0)
+                        .then_with(|| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal))
+                        .then(x.2.cmp(&y.2))
+                });
+                for (_, _, _, j) in pend {
+                    state.push_tq(j as u16);
                 }
-            }
-            pend.sort_by(|x, y| {
-                x.0.cmp(&y.0)
-                    .then_with(|| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal))
-                    .then(x.2.cmp(&y.2))
-            });
-            for (_, _, _, j) in pend {
-                state.push_tq(j as u16);
             }
         }
         // Second mini-pass: restore Reforged Reach `hit_enemies_mask` from visible external actor IDs (`hitIds`)
@@ -2539,6 +2551,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         skel_free: 0,
         zombie_free: 0,
         corpse_pool: v.get("corpsePool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
+        cshot_rem: 3,
         lich_deployed: 0,
         rng: FastRng::new(rng_seed),
         p_dmg: 0,
@@ -2555,6 +2568,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         tq_partial: v.get("tqPart").and_then(|x| x.as_bool()).unwrap_or(false),
         is_mirror: v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
             || v.get("kind").and_then(|x| x.as_str()) == Some("mirror"),
+        legacy_g82: false,
     };
 
     if let Some(raw_actors) = v.get("actors").and_then(|x| x.as_array()) {

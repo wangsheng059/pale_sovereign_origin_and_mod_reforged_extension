@@ -448,6 +448,8 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
             live_obj["cPool"] = int(payload["cPool"])
         elif "corpsePool" in payload and payload["corpsePool"] is not None:
             live_obj["cPool"] = int(payload["corpsePool"])
+        if "csRem" in payload and payload["csRem"] is not None:
+            live_obj["csRem"] = int(payload["csRem"])
         if "g83Tac" in payload and payload["g83Tac"] is not None:
             live_obj["g83Tac"] = int(payload["g83Tac"])
         if "tq" in payload and isinstance(payload["tq"], list):
@@ -535,6 +537,9 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
     cp_v = payload.get("cPool", cs.get("cPool", payload.get("corpsePool", cs.get("corpsePool"))))
     if cp_v is not None:
         live_obj["cPool"] = int(cp_v)
+    csr_v = payload.get("csRem", cs.get("csRem"))
+    if csr_v is not None:
+        live_obj["csRem"] = int(csr_v)
     tq_v = payload.get("tq", cs.get("tq"))
     if isinstance(tq_v, list):
         live_obj["tq"] = tq_v
@@ -628,7 +633,8 @@ def evaluate_plan_b_rust_gpu(payload: Dict[str, Any], default_budget_ms: int = 3
     live_json, root_uid, actors_list, map_w, map_h = _compact_to_rust_live_json(payload)
     oath_v = int(payload.get("oath", payload.get("compact_state", {}).get("oath", 0)))
     is_pale_co = _is_pale_company_json(oath_v, actors_list)
-    if mode_macro and (not is_pale_co) and non_pale_macro_mode == "off":
+    is_mir_req = bool(payload.get("is_mirror", payload.get("compact_state", {}).get("is_mirror", False)))
+    if mode_macro and (is_mir_req or ((not is_pale_co) and non_pale_macro_mode == "off")):
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return {
             "ok": True,
@@ -1432,23 +1438,43 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/health"):
             rk = get_ranker_inference()
             onnx_s = str(getattr(rk, "onnx_path", "")) if rk is not None else ""
+            onnx_name = os.path.basename(onnx_s) if onnx_s else "none"
             is_as_v4 = _RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False)
             eng = (
-                "gen81_rust_4090_afterstate_4m"
-                if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
+                "gen83_rust_4090_afterstate_9m"
+                if (is_as_v4 and "gen83_afterstate" in onnx_s)
                 else (
-                    "gen80_rust_4090_afterstate_4m"
-                    if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                    "gen82_rust_4090_afterstate_9m"
+                    if (is_as_v4 and ("gen82_afterstate" in onnx_s or "gen82_ei1" in onnx_s))
                     else (
-                        "gen79_rust_4090_afterstate_8m"
-                        if is_as_v4
-                        else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                        "gen81_rust_4090_afterstate_4m"
+                        if (is_as_v4 and "gen81_afterstate_4m" in onnx_s)
+                        else (
+                            "gen80_rust_4090_afterstate_4m"
+                            if (is_as_v4 and "gen80_afterstate_4m" in onnx_s)
+                            else (
+                                "gen79_rust_4090_afterstate_8m"
+                                if is_as_v4
+                                else ("gen79_rust_4090_puct_k12" if _RS_ENGINE is not None else "headless_bb_numba_mc")
+                            )
+                        )
                     )
                 )
             )
+            samples = list(RolloutRequestHandler.plan_b_lat_samples)
+            sims_samples = list(RolloutRequestHandler.plan_b_sims_samples)
+            samples.sort()
+            def _pct(arr: list[float], q: float) -> float:
+                if not arr:
+                    return 0.0
+                idx = min(len(arr) - 1, max(0, int((len(arr) - 1) * q)))
+                return round(float(arr[idx]), 2)
             self._send_json(200, {
                 "ok": True,
                 "engine": eng,
+                "model": onnx_name,
+                "protocol_version": "gen83.tq_qh_cshot_mirror.v1",
+                "rules_version": "gen83.1_9_0.v1",
                 "rust_ready": _RS_ENGINE is not None,
                 "ranker_ready": rk is not None,
                 "telemetry_enabled": _TELEMETRY_WRITER is not None,
@@ -1456,11 +1482,21 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 "hard_cap_ms": 500,
                 "default_rollouts": self.default_rollouts,
                 "default_horizon_rounds": self.default_horizon,
+                "requests_served": RolloutRequestHandler.plan_b_req_count,
+                "busy_count": RolloutRequestHandler.plan_b_busy_count,
+                "p50_ms": _pct(samples, 0.50),
+                "p95_ms": _pct(samples, 0.95),
+                "p99_ms": _pct(samples, 0.99),
+                "max_ms": _pct(samples, 1.00),
+                "avg_sims": round(sum(sims_samples) / len(sims_samples), 1) if sims_samples else 0.0,
             })
         else:
             self._send_json(404, {"ok": False, "error": "not_found"})
 
     plan_b_req_count: int = 0
+    plan_b_busy_count: int = 0
+    plan_b_lat_samples: list[float] = []
+    plan_b_sims_samples: list[int] = []
     trace_jsonl_path: Any = None
 
     def do_POST(self) -> None:
@@ -1479,6 +1515,7 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 t_start_wall = time.time()
                 t_start_perf = time.perf_counter()
                 if not _PLAN_B_LOCK.acquire(timeout=0.06):
+                    RolloutRequestHandler.plan_b_busy_count += 1
                     self._send_json(200, {"ok": False, "busy": True, "elapsed_ms": 60.0})
                     return
                 try:
@@ -1488,6 +1525,9 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 t_end_wall = time.time()
                 t_end_perf = time.perf_counter()
                 RolloutRequestHandler.plan_b_req_count += 1
+                RolloutRequestHandler.plan_b_lat_samples.append(float(res.get("elapsed_ms", 0.0)))
+                if not bool(res.get("mode_macro", False)):
+                    RolloutRequestHandler.plan_b_sims_samples.append(int(res.get("total_sims", 0)))
                 cnt = RolloutRequestHandler.plan_b_req_count
                 if RolloutRequestHandler.trace_jsonl_path:
                     try:

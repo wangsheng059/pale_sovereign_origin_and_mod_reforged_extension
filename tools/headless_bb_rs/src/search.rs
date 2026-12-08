@@ -1671,7 +1671,8 @@ fn descend_puct_to_frontier(
         depth += 1;
 
         let allow_next_min = enable_enemy_min_nodes && min_on_path < max_min_on_path;
-        let tree_max_r = belief_state.round.saturating_add(12).max(34);
+        let battle_max_r: u16 = if belief_state.is_mirror { 40 } else { 32 };
+        let tree_max_r = if belief_state.legacy_g82 { 24 } else { belief_state.round.saturating_add(12).min(battle_max_r) };
         let next_dec = step_and_advance_to_next_decision(
             &mut b, act_uid, &act_cand, fallback_regime, enemy_regime, sync_seed, allow_next_min, tree_max_r, t0, wall_cap_ms,
         );
@@ -1759,13 +1760,18 @@ fn run_wave_batched_puct_gen79(
         internal_nn_max_depth.min(max_depth)
     };
     let root_round = beliefs[0].round;
-    let playout_max_rounds: u16 = (root_round + 16).clamp(32, 44);
+    let battle_max_r: u16 = if beliefs[0].is_mirror { 40 } else { 32 };
+    let playout_max_rounds: u16 = if beliefs[0].legacy_g82 {
+        (root_round + 16).clamp(24, 34)
+    } else {
+        (root_round + 16).clamp(24, battle_max_r)
+    };
     let wall_cap_ms = if hard_ms <= 200 {
         (hard_ms + 24).min(215)
     } else if hard_ms <= 340 {
         (hard_ms + 10).min(350)
     } else {
-        (hard_ms + 4).min(466)
+        (hard_ms + 4).min(460)
     };
     let c_puct_root = 55.0f64;
 
@@ -1875,7 +1881,8 @@ fn run_wave_batched_puct_gen79(
                 return;
             }
             if let Some((nu, ref cand)) = jb.extra_step {
-                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.enemy_regime, jb.sync_seed, false, playout_max_rounds, t0, wall_cap_ms);
+                let extra_max_r = if jb.state.legacy_g82 { 24 } else { playout_max_rounds };
+                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.enemy_regime, jb.sync_seed, false, extra_max_r, t0, wall_cap_ms);
                 if let Some((na, na_min)) = next_d {
                     let rg = if na_min { jb.enemy_regime } else { fallback_regime };
                     finish_popped_actor_turn(&mut jb.state, na, rg, jb.sync_seed);
@@ -2875,7 +2882,7 @@ pub fn ismcts_search(
     } else if hard_ms <= 340 {
         (hard_ms + 10).min(350)
     } else {
-        (hard_ms + 4).min(466)
+        (hard_ms + 4).min(460)
     };
     let warmup_n = if state.n_actors >= 24 { nb.min(6) } else { nb.min(8) };
     let warm_scores: Vec<f32> = (0..(k * warmup_n))

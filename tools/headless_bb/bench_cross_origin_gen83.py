@@ -98,8 +98,8 @@ def run_eval(args) -> dict:
     snaps, jobs = load_cross_origin_split(args.split)
     g75_params = dict(load_gen75_anchor())
     tac_raw = str(getattr(args, "g83_tac", "") or "").strip().lower()
-    if args.policy_version == GEN83_POLICY_VERSION and not tac_raw:
-        tac_raw = "all"
+    if not tac_raw:
+        tac_raw = "none"
     if tac_raw and tac_raw != "none":
         toks = {t.strip() for t in tac_raw.split(",") if t.strip()}
         if "all" in toks or "cracked" in toks:

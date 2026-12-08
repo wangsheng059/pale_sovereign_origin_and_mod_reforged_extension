@@ -202,6 +202,9 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
         } else if let Some(cp2) = payload.get("corpsePool").and_then(|x| x.as_i64()) {
             live_obj["cPool"] = json!(cp2);
         }
+        if let Some(csr) = payload.get("csRem").and_then(|x| x.as_i64()) {
+            live_obj["csRem"] = json!(csr);
+        }
         if let Some(gt) = payload.get("g83Tac").and_then(|x| x.as_i64()) {
             live_obj["g83Tac"] = json!(gt);
         }
@@ -311,6 +314,9 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
     if let Some(cp) = payload.get("cPool").or_else(|| cs.get("cPool")).or_else(|| payload.get("corpsePool")).or_else(|| cs.get("corpsePool")).and_then(|x| x.as_i64()) {
         live_obj["cPool"] = json!(cp);
     }
+    if let Some(csr) = payload.get("csRem").or_else(|| cs.get("csRem")).and_then(|x| x.as_i64()) {
+        live_obj["csRem"] = json!(csr);
+    }
     if let Some(tq) = payload.get("tq").or_else(|| cs.get("tq")).filter(|x| x.is_array()) {
         live_obj["tq"] = tq.clone();
     }
@@ -391,8 +397,9 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let payload_bytes = live_json.len();
     let oath_v = val_i64(payload, "oath", val_i64(cs_ref, "oath", 0));
     let is_pale_co = is_pale_company_json(oath_v, &actors_list);
+    let is_mir_req = val_bool(payload, "is_mirror", val_bool(cs_ref, "is_mirror", false));
 
-    if mode_macro && !is_pale_co && non_pale_macro_mode == "off" {
+    if mode_macro && (is_mir_req || (!is_pale_co && non_pale_macro_mode == "off")) {
         let elapsed_ms = round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2);
         return json!({
             "ok": true,
@@ -1015,6 +1022,9 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                 let health = json!({
                     "ok": true,
                     "engine": st.engine_tag,
+                    "model": st.engine_tag,
+                    "protocol_version": "gen83.tq_qh_cshot_mirror.v1",
+                    "rules_version": "gen83.1_9_0.v1",
                     "ep": st.ep_name,
                     "rust_ready": true,
                     "ranker_ready": st.ranker_ready,
@@ -1022,6 +1032,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "telemetry_enabled": st.telemetry_tx.is_some(),
                     "pid": std::process::id(),
                     "hard_cap_ms": 500,
+                    "requests_served": st.req_count.load(Ordering::Relaxed),
                 });
                 send_http_json(&mut write_stream, 200, "OK", &health, keep_alive)
             }

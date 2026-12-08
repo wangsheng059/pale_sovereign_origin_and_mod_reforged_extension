@@ -34,7 +34,7 @@ from tools.headless_bb.cli_bench import (
     undead_gate_score,
 )
 from tools.headless_bb.engine import HeadlessBattle
-from tools.headless_bb.policies.params import GEN82_POLICY_VERSION
+from tools.headless_bb.policies.params import GEN82_POLICY_VERSION, GEN83_POLICY_VERSION
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
 
@@ -127,7 +127,9 @@ def run_arm(arm: str, budget_ms: int, rust_budget_ms: int, n_beliefs: int, out_j
     leaf_blend_w = 0.20
     leaf_horizon = 2
 
-    if arm == "planb_g82":
+    if arm in ("planb_g82", "planb_g83"):
+        import os as _os
+        from tools.headless_bb.ml.ranker_net import Gen79AfterstateInference
         from tools.headless_bb.plan_b_policy import (
             DEFAULT_ATOMIC_ACCEPT_MARGIN,
             DEFAULT_LEAF_BLEND_W,
@@ -135,13 +137,22 @@ def run_arm(arm: str, budget_ms: int, rust_budget_ms: int, n_beliefs: int, out_j
             DEFAULT_LEAF_MODE,
             DEFAULT_MENTOR_K_MULT,
             DEFAULT_PALE_ACCEPT_MARGIN,
-            get_shared_ranker,
         )
 
-        ranker = get_shared_ranker()
-        assert ranker is not None and "gen82_afterstate_9m" in str(getattr(ranker, "onnx_path", "")), (
-            f"Expected gen82_afterstate_9m ranker, got {getattr(ranker, 'onnx_path', None)}"
-        )
+        if arm == "planb_g82":
+            _os.environ["BB_FORCE_GEN82"] = "1"
+            ranker = Gen79AfterstateInference(
+                onnx_path=DATA_DIR / "gen82_afterstate_9m.onnx",
+                head_path=DATA_DIR / "gen82_afterstate_head.bin",
+                prefer_trt=True,
+            )
+        else:
+            _os.environ.pop("BB_FORCE_GEN82", None)
+            ranker = Gen79AfterstateInference(
+                onnx_path=DATA_DIR / "gen83_afterstate_9m.onnx",
+                head_path=DATA_DIR / "gen83_afterstate_head.bin",
+                prefer_trt=True,
+            )
         atomic_margin = DEFAULT_ATOMIC_ACCEPT_MARGIN
         pale_margin = DEFAULT_PALE_ACCEPT_MARGIN
         mentor_k_mult = DEFAULT_MENTOR_K_MULT
@@ -193,8 +204,10 @@ def run_arm(arm: str, budget_ms: int, rust_budget_ms: int, n_beliefs: int, out_j
                 leaf_blend_w=leaf_blend_w,
                 leaf_horizon=leaf_horizon,
                 puct_max_depth=6,
+                non_pale_macro_mode="off" if arm == "planb_g82" else "strict_lcb",
                 ranker=ranker,
                 enemy_aggro_mode=0,
+                policy_version=GEN82_POLICY_VERSION if arm == "planb_g82" else GEN83_POLICY_VERSION,
             )
             res = HeadlessBattle(snap, rng_seed=sd).run_battle(pol, opp, max_rounds=max_r, self_play_mode=is_mir)
             ov = int(pol.atomic_overrides_taken)
@@ -421,7 +434,7 @@ def summarize_three_way(p_g75: pathlib.Path, p_g82a: pathlib.Path, p_g82b: pathl
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", choices=["plana_g75", "plana_g82", "planb_g82"], default="")
+    ap.add_argument("--arm", choices=["plana_g75", "plana_g82", "planb_g82", "planb_g83"], default="")
     ap.add_argument("--budget-ms", type=int, default=220)
     ap.add_argument("--rust-budget-ms", type=int, default=205)
     ap.add_argument("--n-beliefs", type=int, default=14)
