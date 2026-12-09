@@ -1206,7 +1206,6 @@ impl FlatActor {
             let hitb = a.get(5).and_then(|x| x.as_i64()).unwrap_or(0).clamp(-30, 40) as i8;
             let fl = a.get(6).and_then(|x| x.as_u64()).unwrap_or(0) as u16;
             let dmg_pct: u8 = match sid {
-                "actives.overhead_strike" | "actives.smite" => 120,
                 "actives.aimed_shot" => 110,
                 _ => 100,
             };
@@ -1310,7 +1309,7 @@ impl FlatActor {
                 min_r: self.pri_min_r.max(1),
                 max_r: self.pri_max_r.max(1),
                 hit_bonus: self.pri_hit_b,
-                dmg_mult_pct: if self.pri_is_overhead != 0 { 120 } else { 100 },
+                dmg_mult_pct: 100,
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_USABLE | if self.is_ranged() { SSLOT_FL_RANGED } else { 0 },
                 _pad: 0,
@@ -3420,7 +3419,10 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     let sid = sk["id"].as_str().unwrap_or("");
                     let is_atk = sk["isAtk"].as_bool().unwrap_or(false);
                     let is_rng = sk["isRanged"].as_bool().unwrap_or(false);
-                    let is_aoe = sk["isAoE"].as_bool().unwrap_or(false);
+                    let is_aoe = sk["isAoE"]
+                        .as_bool()
+                        .or_else(|| sk["isAOE"].as_bool())
+                        .unwrap_or(false);
                     match sid {
                         "actives.aimed_shot" => a.skills |= SK_AIMED_SHOT,
                         "actives.reload_bolt" | "actives.reload_handgonne" => a.skills |= SK_RELOAD,

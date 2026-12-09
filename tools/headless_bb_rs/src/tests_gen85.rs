@@ -532,3 +532,66 @@ fn probe_25_ebc_mixed_step_and_playout_stability() {
     assert!(r >= 1);
     clear_enemy_bc_model();
 }
+
+#[test]
+fn probe_26_overhead_no_120_stacking_and_is_aoe_case_compat() {
+    use serde_json::json;
+
+    // 1. Live `parse_live_skill_slots`: smite/overhead_strike must use dmg_mult_pct=100 (+20 flat only), aimed_shot=110
+    let mut a_live = FlatActor::default();
+    a_live.parse_live_skill_slots(&[
+        json!(["actives.smite", 6, 12, 1, 1, 0, 9]),
+        json!(["actives.aimed_shot", 7, 20, 2, 7, 10, 13]),
+    ]);
+    assert_eq!(a_live.find_skill_slot(SSID_PRIMARY_MELEE).unwrap().dmg_mult_pct, 100);
+    assert_eq!(a_live.find_skill_slot(SSID_AIMED_SHOT).unwrap().dmg_mult_pct, 110);
+
+    // 2. Snapshot parsing + `hydrate_default_skill_slots`:
+    //    - `isAOE: true` (uppercase, enemy snapshot style) must NOT hijack primary attack slot!
+    //    - `smite` (`pri_is_overhead=1`, 60-90 dmg, armMult=2.0) must deal (75+20)*2.0 = 190.0 expected armor dmg (NOT 228.0!)
+    let snap = json!({
+        "map": {
+            "width": 8, "height": 8, "isNight": false,
+            "tiles": (0..64).map(|idx| {
+                let x = idx / 8;
+                let y = idx % 8;
+                json!([x, y, 0, 0, 0, 0, 0, []])
+            }).collect::<Vec<_>>()
+        },
+        "actors": [
+            {
+                "id": 0, "side": "P", "cls": "player", "x": 2, "y": 2,
+                "hp": 90, "hpMax": 90, "fat": 0, "fatMax": 80, "ap": 9, "apMax": 9, "morale": 3,
+                "baseProps": {"msk": 80, "rsk": 40, "mdef": 20, "rdef": 10, "brav": 60, "init": 100, "bodyArm": 0, "headArm": 0},
+                "props": {"msk": 80, "rsk": 40, "mdef": 20, "rdef": 10, "brav": 60, "init": 100, "dmgMin": 60, "dmgMax": 90, "dmgArmMult": 2.0, "dirMult": 1.0, "dmgTotMult": 1.0},
+                "items": {"main": {"id": "weapon.two_handed_hammer", "is2H": true, "dmgMin": 60, "dmgMax": 90, "armMult": 2.0, "dirMult": 0.5}},
+                "skills": [
+                    {"id": "actives.shatter", "ap": 6, "fat": 28, "minR": 1, "maxR": 1, "isAtk": true, "isAOE": true, "isRanged": false},
+                    {"id": "actives.smite", "ap": 6, "fat": 12, "minR": 1, "maxR": 1, "isAtk": true, "isAOE": false, "isRanged": false, "dirMult": 0.5}
+                ]
+            },
+            {
+                "id": 1, "side": "E", "cls": "orc_warrior", "x": 3, "y": 2,
+                "hp": 360, "hpMax": 360, "fat": 0, "fatMax": 150, "ap": 8, "apMax": 8, "morale": 3,
+                "baseProps": {"msk": 70, "rsk": 30, "mdef": 10, "rdef": 0, "brav": 75, "init": 100, "bodyArm": 0, "headArm": 0},
+                "props": {"msk": 70, "rsk": 30, "mdef": 10, "rdef": 0, "brav": 75, "init": 100, "dmgMin": 35, "dmgMax": 65, "dmgArmMult": 1.3, "dirMult": 1.0, "dmgTotMult": 1.0},
+                "items": {"body": {"cond": 400, "condMax": 400}, "head": {"cond": 400, "condMax": 400}},
+                "skills": [
+                    {"id": "actives.chop", "ap": 4, "fat": 18, "minR": 1, "maxR": 1, "isAtk": true, "isAOE": false, "isRanged": false, "dirMult": 0.3}
+                ]
+            }
+        ]
+    }).to_string();
+
+    let b = parse_snapshot_json(&snap, 85260).expect("parse snap");
+    let p0 = &b.actors[0];
+    assert_eq!(p0.pri_is_overhead, 1, "isAOE:true shatter must NOT hijack smite primary slot");
+    assert_eq!(p0.find_skill_slot(SSID_PRIMARY_MELEE).unwrap().dmg_mult_pct, 100);
+    let prof = AttackProfile::primary_of(p0);
+    assert!((prof.dmg_mult - 1.0).abs() < 1e-6, "smite prof.dmg_mult must be 1.0, got {}", prof.dmg_mult);
+    let (_ehp, earm) = expected_damage_against(&b, 0, 1, &prof);
+    assert!(
+        (earm - 190.0).abs() < 1e-3,
+        "Expected exact (75+20)*2.0=190.0 armor dmg (no 1.20x stacking), got {earm}"
+    );
+}
