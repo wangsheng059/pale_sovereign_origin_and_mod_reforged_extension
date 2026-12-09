@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-当前源码对应早期开发版本 V1.9.0（2026-12-07 更新），包含亡灵主宰 1.9.0、背景专属特技 1.6.20、死灵 × 配件兄弟 1.6.5、配件兄弟 × 潘多拉兼容补丁 1.2.6 以及自动战斗 AI Gen 83 正式版。
+当前源码对应早期开发版本 V1.9.0（2026-12-09 更新），包含亡灵主宰 1.9.0、背景专属特技 1.6.20、死灵 × 配件兄弟 1.6.5、配件兄弟 × 潘多拉兼容补丁 1.2.6 以及自动战斗 AI Gen 84 精简封板版。
 
 这是一个围绕《战场兄弟》（Battle Brothers）亡灵主宰起源及 Reforged（重铸）扩展制作的模组合集。玩家扮演一位重建战团的死灵法师，招募常驻亡灵，体验分支成长、原创事件、技能、美术和战役机制。
 
@@ -32,18 +32,18 @@
 
 V1.8.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，希望大家能点一个 GitHub star），详细说明见 [Readme.txt](Readme.txt)。推荐使用需启动器版（附带启动器、`zdata_cn.zip` 以及开箱即用的 **Gen 81 Plan B 独立 AI 后端 `plan_b_ai\` + `启动战场兄弟_含AI后端.bat`**）。预构建整合包及其第三方前置依赖不直接存放在源码树内，统一通过 Releases 随最近更新发布。V1.7.0 → V1.8.0 完整更新记录、环境要求与安装步骤请查阅 `Readme.txt`。
 
-## 自动战斗 AI：Plan A（Gen 82/83）与 Gen 83 Plan B 使用说明
+## 自动战斗 AI：Plan A（Gen 82–84）与 Gen 84 Plan B 使用说明
 
-**全起源通用**：自动战斗 AI（内置 Plan A 与 Gen 83 Plan B 均适用）**不限于「亡灵主宰」起源**，游玩任意**原版起源**、**Reforged（重铸）起源**或其他扩展起源（重建战团、农民起义军、角斗士、孤狼、达库尔、德鲁伊、剑宗等）均同样可以直接使用。
+**全起源通用**：自动战斗 AI（内置 Plan A 与 Gen 84 Plan B 均适用）**不限于「亡灵主宰」起源**，游玩任意**原版起源**、**Reforged（重铸）起源**或其他扩展起源（重建战团、农民起义军、角斗士、孤狼、达库尔、德鲁伊、剑宗等）均同样可以直接使用。
 
-*（注：2026-12-05 已发布的 `V1.8.0` 预构建分发包内嵌的是 Gen 81 权重；从当前源码树构建部署即启用 V1.9.0 模组合集与 Gen 83 正式版 Plan B。）*
+*（注：2026-12-05 已发布的 `V1.8.0` 预构建分发包内嵌的是 Gen 81 权重；从当前源码树构建部署即启用 V1.9.0 模组合集与 Gen 84 精简封板版 Plan B。）*
 
 | 模式 | 所在位置与依赖 | 启动方式 | 特点与适用人群 |
 | --- | --- | --- | --- |
-| **内置 Plan A（Gen 82/83）** | 已打入 `data\zz_local_rules.zip`（纯 Squirrel，零外部进程） | 直接双击 `bb-launcher-gog.exe` | 晋级活人战术底座（`G82LivingTactics = true`）+ 冻结五门全过 Gen 75 + `G78ShieldBashUnban` + `rf_second_wind` 同步 + 公开观测集火黑板 |
-| **Gen 83 Plan B 独立后端** | 原生 `plan_b_server.exe` + `onnxruntime.dll` + `gen83_afterstate_9m.onnx` / `gen83_afterstate_head.bin`（独立二进制**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（或直接运行 `plan_b_server.exe --port 18765`） | 完整 Gen 83 `K=24` 24 核 Rust IS-MCTS（`maxD=8`，`500 ms` 实机预算档模拟量提升 `+22%`，三端公开行动队列 `tq` 与快手 `-2..-6` 对齐，`strict_lcb` 开局宏策略）+ `8.87M` 真实后继网络；支持 **TensorRT FP16 / CUDA / CPU** 自动降级，中途关闭后端零延迟无感退回 Plan A |
+| **内置 Plan A（Gen 82–84）** | 已打入 `data\zz_local_rules.zip`（纯 Squirrel，零外部进程） | 直接双击 `bb-launcher-gog.exe` | 晋级活人战术底座（`G82LivingTactics = true`）+ 冻结五门全过 Gen 75 + `G78ShieldBashUnban` + `rf_second_wind` 同步 + 公开观测集火黑板 |
+| **Gen 84 Plan B 独立后端** | 原生 `plan_b_server.exe` + `onnxruntime.dll` + `gen84_afterstate_10m.onnx` / `gen84_afterstate_head.bin`（独立二进制**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（或直接运行 `plan_b_server.exe --port 18765`） | Gen 84 `K=32` 24 核 Rust IS-MCTS（`Q_sym`、`leaf_mode=4`、`m=7.6`、`500/780 ms` 动态预算、默认关闭只读 `--dump-live-diff` 审计开关）+ `10.0M` 双头反对称真实后继网络（`1.69M` EI-1+EI-2 节点、`B=64 P50=3.228 ms` TRT FP16，跨 6 起源 `24` 场真机自然胜 **`21/24 = 87.5%`**、`0` 超时、`0` 脚本报错）；支持 **TensorRT FP16 / CUDA / CPU** 自动降级，中途关闭后端零延迟无感退回 Plan A |
 
-- **验证 Plan B 已生效**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen83_rust_4090_afterstate_9m"`、`"model": "gen83_afterstate_9m.onnx"`、`"hard_cap_ms": 500`、`"ranker_ready": true` 即可（`"ep"` 显示当前执行的后端 `TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
+- **验证 Plan B 已生效**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen84_rust_4090_afterstate_10m"`、`"model": "gen84_afterstate_10m.onnx"`、`"ranker_ready": true` 即可（`"ep"` 显示当前执行的后端 `TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
 - **开发者自行编译与遥测模式**：
   - 自行编译零依赖独立服务端：在 `tools/headless_bb_rs` 下执行 `cargo build --release --no-default-features --bin plan_b_server`（生成 `target/release/plan_b_server.exe`）；
   - Python 遥测采集与评测模式：安装 `numpy / numba / torch / onnxruntime-gpu / maturin`，在 `tools/headless_bb_rs` 执行 `maturin develop --release`，再于仓库根目录运行 `python -m tools.headless_bb.rollout_server --port 18765 --dump-telemetry-dir tools/headless_bb/data/live_telemetry`。

@@ -56,7 +56,7 @@ SOFTMAX_TAU = 13.0
 PAIR_MIN_DQ = 6.0
 PAIR_MIN_SNR_Z = 0.75
 SE_FLOOR = 4.0
-CONTESTED_Q_MAX = 175.0
+CONTESTED_Q_MAX = 245.0
 EARLY_ROUND_GLOB_MAX = 7.5 / 15.0  # R1-R7 clash focus
 LATE_ROUND_GLOB_MIN = 17.5 / 15.0  # R18-R32 endgame focus
 
@@ -355,8 +355,8 @@ def generate_shards_g84(args) -> Tuple[List[pathlib.Path], pathlib.Path]:
         t0 = time.perf_counter()
         raw_v64, n_k64, _ = rs.generate_afterstate_dataset_bytes(
             dev_snaps,
-            160,    # ProcGen across all 4 ecosystems (eco_mode=5)
-            4,      # nodes_per_battle
+            180,    # ProcGen across all 4 ecosystems (eco_mode=5)
+            6,      # nodes_per_battle (~1,400 pure 64-CRN terminal nodes!)
             0,      # STRICT ZERO PRE-SCREENING
             64,     # Pure 64-CRN real terminal across all K<=32!
             0.0,
@@ -454,12 +454,14 @@ def generate_shards_g84(args) -> Tuple[List[pathlib.Path], pathlib.Path]:
 # Exact-Python K<=32 Hard-Case Calibration (`--gen-exact-py-only`, 100% CPU!)
 # ==============================================================================
 def _py_ally_survive_weight(a) -> float:
-    if a.is_summon or a.is_pet or a.is_non_combatant or a.is_lich:
+    if a.is_summon or a.is_pet or a.is_non_combatant or bool(getattr(a, "is_lich", False)):
         return 0.0
-    if a.is_chief or "perk.lone_wolf" in a.perks:
+    is_ch = "isChief" in a.flags
+    is_av = "IsPlayerCharacter" in a.flags or bool(getattr(a, "is_player_avatar", False))
+    if is_ch or "perk.lone_wolf" in a.perks:
         return 2.40
     if (
-        bool(getattr(a, "is_player_avatar", False))
+        is_av
         or "hvt_elite" in a.flags
         or "effects.champion" in a.effects
         or ("undead" not in a.flags and a.msk >= 84 and a.hp_max >= 85 and (a.body_armor_max >= 230 or "perk.duelist" in a.perks))
@@ -469,18 +471,18 @@ def _py_ally_survive_weight(a) -> float:
         return 1.35
     if "undead" not in a.flags:
         return 1.20
-    if a.hp_max >= 100 or a.body_armor_max >= 150 or getattr(a, "is_pale_ghost", False):
+    if a.hp_max >= 100 or a.body_armor_max >= 150 or bool(getattr(a, "is_pale_ghost", False)):
         return 0.95
     return 0.70
 
 
 def _py_enemy_threat_weight(e) -> float:
-    if e.is_summon or e.is_pet or e.is_non_combatant or e.is_lich:
+    if e.is_summon or e.is_pet or e.is_non_combatant or bool(getattr(e, "is_lich", False)):
         return 0.0
     sk = e.skills
     if "hvt_caster" in e.flags or any(x in sk for x in ("actives.raise_undead", "actives.root", "actives.insect_swarm")):
         return 1.60
-    tid = str(getattr(e, "type_id", "")).lower()
+    tid = str(getattr(e, "cls", getattr(e, "type_id", ""))).lower()
     if "berserker" in tid or "actives.fire_handgonne" in sk or "actives.rally_the_troops" in sk or "effects.champion" in e.effects:
         return 1.45
     if "warlord" in tid or (e.main is not None and e.main.is_2h and not e.has_shield) or ("hvt_elite" in e.flags and not e.has_shield):
@@ -500,11 +502,12 @@ def _eval_py_dual_terminal(cl, is_mirror: bool) -> Tuple[float, float, int, floa
     qp_i = qp_a = qe_i = qe_a = 0.0
     q_ch_p = q_ch_e = 0.0
     for a in cl.actors:
-        if a.is_non_combatant or a.is_summon or a.is_pet or a.is_lich:
+        if a.is_non_combatant or a.is_summon or a.is_pet or bool(getattr(a, "is_lich", False)):
             continue
+        is_ch = "isChief" in a.flags
         mv = float(max(1, a.hp_max + a.body_armor_max + a.head_armor_max))
         cv = float(max(0, a.hp) + max(0, a.body_armor) + max(0, a.head_armor)) if a.alive else 0.0
-        wq = 2.0 if a.is_chief else (0.8 if a.has_shield else (1.3 if ("hvt_caster" in a.flags or "hvt_elite" in a.flags) else 1.0))
+        wq = 2.0 if is_ch else (0.8 if a.has_shield else (1.3 if ("hvt_caster" in a.flags or "hvt_elite" in a.flags) else 1.0))
         if a.side == 0:
             wa = _py_ally_survive_weight(a)
             p_w_init += wa
@@ -514,9 +517,9 @@ def _eval_py_dual_terminal(cl, is_mirror: bool) -> Tuple[float, float, int, floa
             if a.alive:
                 p_w_alive += wa
                 qp_a += wq
-                if a.is_chief or "perk.lone_wolf" in a.perks:
+                if is_ch or "perk.lone_wolf" in a.perks:
                     chief_p = 1.0
-                if a.is_chief:
+                if is_ch:
                     q_ch_p = 1.0
         else:
             we = _py_enemy_threat_weight(a)
@@ -527,7 +530,7 @@ def _eval_py_dual_terminal(cl, is_mirror: bool) -> Tuple[float, float, int, floa
             if a.alive:
                 e_w_alive += we
                 qe_a += wq
-                if a.is_chief:
+                if is_ch:
                     q_ch_e = 1.0
     s_ally = p_w_alive / max(1.0, p_w_init)
     s_enemy = e_w_alive / max(1.0, e_w_init)
@@ -753,6 +756,8 @@ def _collect_py_nodes_worker_g84(job: Tuple[str, int, int, int, bool, str]) -> L
                             rec["z_outcome"] = int(np.argmax(pve_aux[int(np.argmax(pi_vals)), :3]))
                             rec["z_ally_loss"] = float(pve_aux[int(np.argmax(pi_vals)), 3])
                             rec["z_enemy_clr"] = float(pve_aux[int(np.argmax(pi_vals)), 4])
+                            rec["cand"] = rec["cand"][:k_eval].copy()
+                            rec["states"] = rec["states"][: 1 + k_eval]
                             rec["is_pure_val"] = 1
                             out.append(rec)
                             rnd_kept += 1
@@ -766,25 +771,33 @@ def _collect_py_nodes_worker_g84(job: Tuple[str, int, int, int, bool, str]) -> L
                                 )
                                 with b.public_decision_mask():
                                     res_best = exec_helper._execute_rust_atomic_action(b, a, dec_k, tgt_ext, dx, dy, base_pol)
-                                if res_best == "wait":
+                                if res_best in ("WAIT", "wait"):
                                     b.wait_actor_turn(a)
                                     continue
-                                if not res_best:
+                                if not res_best or res_best in ("END", "HOLD_END"):
                                     a.is_turn_done = True
                                     b.on_actor_turn_end(a)
                                     continue
 
-            with b.public_decision_mask():
-                pol = base_pol if a.side == 0 else opp_pol
-                while a.alive and not a.is_turn_done and not b.is_battle_over()[0]:
-                    r_step = pol._step_turn_public(b, a)
-                    if r_step == "wait":
-                        b.wait_actor_turn(a)
-                        break
-                    if not r_step:
-                        a.is_turn_done = True
-                        b.on_actor_turn_end(a)
-                        break
+            pol = base_pol if a.side == 0 else opp_pol
+            safety = 0
+            did_wait = False
+            while a.alive and not a.is_turn_done and a.can_continue_turn() and safety < 10:
+                safety += 1
+                if b.is_battle_over()[0]:
+                    break
+                r_step = pol.step_turn(b, a)
+                if r_step in ("WAIT", "wait"):
+                    b.wait_actor_turn(a)
+                    did_wait = True
+                    break
+                if not r_step or r_step in ("END", "HOLD_END"):
+                    a.is_turn_done = True
+                    break
+            if not did_wait and a.alive and not a.is_turn_done:
+                a.is_turn_done = True
+            if a.alive and a.is_turn_done:
+                b.on_actor_turn_end(a)
 
     if out:
         _, z_sym_end, z_oc, z_al, z_ec = _eval_py_dual_terminal(b, is_mirror)
@@ -838,6 +851,8 @@ def generate_exact_py_g84(args) -> pathlib.Path:
             jobs.append((mk, seed_ctr, args.py_n_seeds, 3, True, "Mirror"))
             seed_ctr += 101
 
+    rng_j = np.random.default_rng(8455)
+    rng_j.shuffle(jobs)
     if args.py_max_jobs > 0:
         jobs = jobs[: args.py_max_jobs]
     n_workers = min(args.py_workers, max(1, (os.cpu_count() or 8) - 2))
@@ -1310,9 +1325,10 @@ def _evaluate_val_v5(model, recs: List[Dict[str, object]], device, microbatch: i
             sub = recs[i : i + microbatch]
             batch = _collate_microbatch_v5(sub, device)
             with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
-                h_all, v_2b_all, v_pos_raw, _, aux_2b_all, _, aux_1b_all, _ = model.forward_board_train_g84(
+                h_all, v_2b_all, v_pos_raw, _, aux_2b_all, _, aux_pos_raw, _ = model.forward_board_train_g84(
                     batch["ent"], batch["pair"], batch["glob"]
                 )
+                aux_1b_all = model._activate_aux_1b(aux_pos_raw)
                 v_1b_all = torch.tanh(v_pos_raw)
                 pre_n = batch["pre_node_idx"]
                 post_n = batch["post_node_idx"]
@@ -1421,18 +1437,24 @@ def _warm_start_from_ckpt(model, ckpt_path: pathlib.Path, device) -> str:
         if v_src.shape == v_dst.shape:
             dst[k] = v_src.to(dtype=v_dst.dtype, device=v_dst.device).clone()
             copied += 1
-        elif k == "ent_proj.0.weight" and v_dst.shape[0] == v_src.shape[0] and v_dst.shape[1] >= v_src.shape[1]:
+        elif k == "ent_in.0.weight" and v_dst.shape[0] == v_src.shape[0] and v_dst.shape[1] >= v_src.shape[1]:
             w_new = torch.zeros_like(v_dst)
             w_new[:, : v_src.shape[1]] = v_src.to(dtype=v_dst.dtype, device=v_dst.device)
             dst[k] = w_new
             adapted.append(f"{k}:{tuple(v_src.shape)}->{tuple(v_dst.shape)}")
-        elif k == "delta_in.0.weight" and v_dst.shape[0] == v_src.shape[0] and v_dst.shape[1] >= v_src.shape[1]:
-            # Layout: [h_pre(320), h_post(320), h_diff(320), cand(32), v_pre(1), v_post(1), v_diff(1), aux(2->6), ...]
+        elif k == "delta_fc1.weight" and v_dst.shape[0] == v_src.shape[0] and v_dst.shape[1] >= v_src.shape[1]:
+            # Layout: [h_pre(320), h_post(320), h_diff(320), cand_k(32), cand_diff(32), v_pre(1), v_post(1), v_diff(1)] = 1027,
+            # followed by aux_k[aux_dim], aux_diff[aux_dim], and is_base_arm (last col!)
             w_new = torch.zeros_like(v_dst)
-            common = min(v_src.shape[1], v_dst.shape[1])
-            # Copy exact shared prefix `[0..995]` (h_pre, h_post, h_diff, cand, v_pre, v_post, v_diff); leave new aux cols zero-init!
-            prefix_n = min(995, common)
+            prefix_n = min(1027, v_src.shape[1] - 1, v_dst.shape[1] - 1)
             w_new[:, :prefix_n] = v_src[:, :prefix_n].to(dtype=v_dst.dtype, device=v_dst.device)
+            w_new[:, -1] = v_src[:, -1].to(dtype=v_dst.dtype, device=v_dst.device)
+            dst[k] = w_new
+            adapted.append(f"{k}:{tuple(v_src.shape)}->{tuple(v_dst.shape)}")
+        elif k in ("aux_head.3.weight", "aux_head.3.bias") and v_src.shape[0] == 2 and v_dst.shape[0] == 6:
+            # Preserve row 1 (`P_collapse_next_r`) into row 5; keep small init for new 3-way & loss/clear rows 0..4
+            w_new = v_dst.clone() * 0.1
+            w_new[5] = v_src[1].to(dtype=v_dst.dtype, device=v_dst.device)
             dst[k] = w_new
             adapted.append(f"{k}:{tuple(v_src.shape)}->{tuple(v_dst.shape)}")
     model.load_state_dict(dst)
@@ -1528,7 +1550,7 @@ def train_and_export_g84(args) -> None:
         "aux_dim": 6,
         "shared_pair_bias": True,
     }
-    model = build_gen84_afterstate_10m(dropout=args.dropout, shared_pair_bias=True).to(device)
+    model = build_gen84_afterstate_10m(dropout=args.dropout).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"[Model Gen84] Dual-Head Antisymmetric 320d/8H/6L/1280ff F_ENT={F_ENT} aux=6 | params={n_params:,} ({n_params/1e6:.2f}M)", flush=True)
 
@@ -1553,7 +1575,7 @@ def train_and_export_g84(args) -> None:
     fast_params = []
     base_params = []
     for nm, p in model.named_parameters():
-        if nm.startswith(("ent_proj.", "aux_head.", "delta_")):
+        if nm.startswith(("ent_in.", "aux_head.", "delta_")):
             fast_params.append(p)
         else:
             base_params.append(p)
@@ -1723,9 +1745,13 @@ def train_and_export_g84(args) -> None:
             for idxs in _bucketed_indices(recs_d, 64, rng):
                 b_d = _collate_microbatch_v5([recs_d[j] for j in idxs], device)
                 with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
-                    _, v_anti_d, v_pos_d, v_neg_d, aux_2b_d, sym_l3_d, aux_1b_d, ax_pos_d = model.forward_board_train_g84(
+                    _, v_anti_d, v_pos_d, v_neg_d, aux_2b_d, sym_l3_d, ax_pos_d, ax_neg_d = model.forward_board_train_g84(
                         b_d["ent"], b_d["pair"], b_d["glob"]
                     )
+                aux_1b_d = model._activate_aux_1b(ax_pos_d.float())
+                ax_pc = ax_pos_d[:, :3].float() - ax_pos_d[:, :3].float().mean(dim=-1, keepdim=True)
+                ax_nc = ax_neg_d[:, :3].float() - ax_neg_d[:, :3].float().mean(dim=-1, keepdim=True)
+                ax_nf = torch.stack([ax_nc[:, 2], ax_nc[:, 1], ax_nc[:, 0]], dim=-1)
                 v_1b_d = torch.tanh(v_pos_d.float())
                 pre_d = b_d["pre_node_idx"]
                 qp_d = b_d["q_pad"].float()
@@ -1737,7 +1763,8 @@ def train_and_export_g84(args) -> None:
                     3.0 * F.smooth_l1_loss(v_1b_d, v_anti_d.float().detach(), beta=0.02)
                     + 1.2 * F.smooth_l1_loss(v_anti_d.float()[pre_d], vt_d, beta=0.06)
                     + 1.0 * ((v_pos_d.float() + v_neg_d.float()) ** 2).mean()
-                    + 2.5 * F.smooth_l1_loss(aux_1b_d[:, :3].float(), aux_2b_d[:, :3].float().detach(), beta=0.02)
+                    + 2.5 * F.smooth_l1_loss(aux_1b_d[:, :3], aux_2b_d[:, :3].float().detach(), beta=0.02)
+                    + 1.0 * ((ax_pc - ax_nf) ** 2).mean()
                     + 1.0 * (-(b_d["aux6_pre"][:, :3].float() * F.log_softmax(ax_pos_d[pre_d, :3].float(), dim=-1)).sum(dim=-1).mean())
                 )
                 opt_vh.zero_grad(set_to_none=True)
@@ -1802,7 +1829,7 @@ def dump_pt_ref_g84(args) -> None:
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(pathlib.Path(args.out_ckpt), map_location=device, weights_only=False)
-    model = build_gen84_afterstate_10m(dropout=0.0, shared_pair_bias=True).to(device)
+    model = build_gen84_afterstate_10m(dropout=0.0).to(device)
     model.load_state_dict(ck["state_dict"])
     model.eval()
 
@@ -1830,72 +1857,145 @@ def dump_pt_ref_g84(args) -> None:
 
 
 def verify_onnx_trt_g84(args) -> None:
-    """`--verify-onnx-only`: Pure Rust ORT TRT FP16 pass (ZERO PyTorch CUDA!) verifying ALL Stage 3 model gates."""
+    """`--verify-onnx-only`: Pure Rust ORT TRT FP16 pass (ZERO PyTorch CUDA!) verifying latency & 5-eco GPU symmetry."""
     import headless_bb_rs as rs
     from tools.headless_bb.ml.ranker_net import Gen79AfterstateInference
 
     ox_p = pathlib.Path(args.out_onnx)
     hd_p = pathlib.Path(args.out_head)
-    vdir = pathlib.Path(args.val_dir)
     assert ox_p.exists() and hd_p.exists(), f"Missing exported ONNX/head: {ox_p}"
 
     inf = Gen79AfterstateInference(onnx_path=ox_p, head_path=hd_p, prefer_trt=True)
     print(f"[Verify TRT FP16] Loaded {ox_p.name} ({inf.ort_info})", flush=True)
 
     # 1. RTX 4090 TRT FP16 latency benchmark: N=64, B=64 (<= 4.5 ms) & N=64, B=128 (<= 8.8 ms)
-    b64 = json.loads(rs.ort_benchmark_gpu(64, 64, 30))
-    b128 = json.loads(rs.ort_benchmark_gpu(64, 128, 30))
-    p50_64 = float(b64.get("afterstate_p50_ms", b64.get("p50_ms", 99.0)))
-    p50_128 = float(b128.get("afterstate_p50_ms", b128.get("p50_ms", 99.0)))
-    print(f"  [Latency] N=64,B=64 P50={p50_64:.3f}ms (gate <=4.5ms) | N=64,B=128 P50={p50_128:.3f}ms (gate <=8.8ms)", flush=True)
+    _ = rs.ort_benchmark_gpu([64, 128], 64, 20, "afterstate")
+    b_res = json.loads(rs.ort_benchmark_gpu([1, 16, 64, 128], 64, 50, "afterstate"))["benchmarks"]
+    by_b = {int(r["B"]): r for r in b_res}
+    p50_64 = float(by_b[64]["p50_ms"])
+    p50_128 = float(by_b[128]["p50_ms"])
+    print(
+        f"  [Latency N=64] B=1:{by_b[1]['p50_ms']:.3f}ms | B=16:{by_b[16]['p50_ms']:.3f}ms | "
+        f"B=64 P50={p50_64:.3f}ms (gate <=4.5ms) | B=128 P50={p50_128:.3f}ms (gate <=8.8ms)",
+        flush=True,
+    )
 
     # 2. 5-eco GPU antisymmetry (`v_anti == 0.00e+00`) & 3-way symmetry (`< 1e-4` 2B exact + 1B check)
+    from tools.headless_bb.engine import HeadlessBattle
+    from tools.headless_bb.plan_b_policy import serialize_public_live_json
+
     dev_raw = json.loads((DATA_DIR / "snapshots_dev_gen84.json").read_text("utf-8"))
-    pick_snaps = []
+    snaps = dev_raw.get("snapshots", dev_raw)
+    if isinstance(snaps, dict):
+        items = list(sorted(snaps.items()))
+    else:
+        items = [(str(i), s) for i, s in enumerate(snaps)]
+
+    max_v_anti = 0.0
+    max_p3_2b = 0.0
+    max_pto_2b = 0.0
+    max_p3_1b = 0.0
+    max_psum = 0.0
+    aux_dim = 0
     seen_fams = set()
-    for k, s in sorted(dev_raw["snapshots"].items()):
-        fam = str(s.get("enemy_family", ""))
-        if fam not in seen_fams:
-            seen_fams.add(fam)
-            pick_snaps.append(json.dumps(s))
-        if len(pick_snaps) >= 5:
+    checked = 0
+    for k, s in items:
+        fam = str(s.get("enemy_family", s.get("meta", {}).get("enemy_family", f"fam_{checked}")))
+        if fam in seen_fams:
+            continue
+        seen_fams.add(fam)
+        b = HeadlessBattle(s, rng_seed=42)
+        actor = next((a for a in b.actors if a.alive and a.side == 0), b.actors[0])
+        live_json, _ = serialize_public_live_json(b, actor)
+        sym = json.loads(rs.ort_check_afterstate_dual_sym_gpu(live_json))
+        aux_dim = int(sym["aux_dim"])
+        max_v_anti = max(max_v_anti, float(sym["v_antisym_err"]))
+        max_p3_2b = max(max_p3_2b, float(sym["pwin_loss_sym_err"]))
+        max_pto_2b = max(max_pto_2b, float(sym["pto_sym_err"]))
+        max_p3_1b = max(max_p3_1b, float(sym["pwin_loss_1b_err"]))
+        max_psum = max(max_psum, float(sym["psum_err"]))
+        print(
+            f"  [5-Eco Sym #{checked+1} {fam}] aux_dim={aux_dim} v_anti={sym['v_antisym_err']:.2e} "
+            f"p3_2b={sym['pwin_loss_sym_err']:.2e} pto_2b={sym['pto_sym_err']:.2e} "
+            f"p3_1b={sym['pwin_loss_1b_err']:.4f} psum={sym['psum_err']:.2e}",
+            flush=True,
+        )
+        checked += 1
+        if checked >= 5:
             break
-    sym = json.loads(rs.ort_check_afterstate_dual_sym_gpu(pick_snaps))
-    print(f"  [5-Eco GPU Sym] {sym}", flush=True)
-
-    # 3. PyTorch FP32 vs TRT FP16 parity (`max_val_err <= 0.004`) via onnxruntime CUDA/TRT session directly on saved ref
-    ref_p = vdir / "pt_ref_g84.npz"
-    max_val_err = -1.0
-    max_aux_err = -1.0
-    if ref_p.exists():
-        import onnxruntime as ort
-
-        ref = np.load(ref_p)
-        ent_r = ref["ent"].astype(np.float32)
-        pair_r = ref["pair"].astype(np.float32)
-        glob_r = ref["glob"].astype(np.float32)
-        v_pt = ref["v_pt"].astype(np.float32)
-        ax_pt = ref["ax_pt"].astype(np.float32)
-        providers = [
-            (
-                "TensorrtExecutionProvider",
-                {"trt_fp16_enable": True, "trt_engine_cache_enable": True, "trt_engine_cache_path": str(ox_p.parent / ".trt_cache")},
-            ),
-            "CUDAExecutionProvider",
-            "CPUExecutionProvider",
-        ]
-        sess = ort.InferenceSession(str(ox_p), providers=providers)
-        _, vr_ort, ax_ort = sess.run(None, {"ent": ent_r, "pair": pair_r, "glob": glob_r})
-        v_ort = np.tanh(vr_ort.astype(np.float32))
-        max_val_err = float(np.abs(v_ort - v_pt).max())
-        max_aux_err = float(np.abs(ax_ort.astype(np.float32) - ax_pt).max())
-        print(f"  [PT vs TRT FP16 Parity] max_val_err={max_val_err:.5f} (gate <=0.004) | max_aux_err={max_aux_err:.5f}", flush=True)
 
     ok_lat = p50_64 <= 4.5 and p50_128 <= 8.8
-    ok_sym = float(sym["max_v_antisym_2b"]) == 0.0 and float(sym["max_3way_sym_2b"]) < 1e-4
-    ok_par = (max_val_err < 0.0) or (max_val_err <= 0.004)
-    print(f"=== [STAGE 3 MODEL GATES] lat={ok_lat} | sym={ok_sym} | parity={ok_par} ===", flush=True)
-    assert ok_lat and ok_sym and ok_par, "Stage 3 ONNX/TRT gate failed!"
+    ok_sym = (aux_dim == 6) and (max_v_anti == 0.0) and (max_p3_2b < 1e-4) and (max_pto_2b < 1e-4) and (max_psum < 2e-3)
+    print(
+        f"=== [STAGE 3.6a RUST TRT GATES] lat={ok_lat} | sym={ok_sym} (checked={checked}, aux_dim={aux_dim}, "
+        f"max_v_anti={max_v_anti:.2e}, max_p3_2b={max_p3_2b:.2e}, max_p3_1b={max_p3_1b:.4f}, max_psum={max_psum:.2e}) ===",
+        flush=True,
+    )
+    assert ok_lat and ok_sym, "Stage 3.6a Rust TRT gate failed!"
+
+
+def verify_parity_trt_g84(args) -> None:
+    """`--verify-parity-only`: Pure Python ORT TRT FP16 pass (ZERO Rust ORT / PyTorch!) verifying FP32-vs-TRT parity."""
+    import os
+
+    appdata = os.environ.get("APPDATA", "")
+    dll_dirs = []
+    if appdata:
+        for pyver in ("Python312", "Python311", "Python313"):
+            sp = pathlib.Path(appdata) / "Python" / pyver / "site-packages"
+            for rel in ("nvidia/cu13/bin/x86_64", "tensorrt_libs", "torch/lib"):
+                d = sp / rel
+                if d.is_dir():
+                    dll_dirs.append(str(d))
+                    try:
+                        os.add_dll_directory(str(d))
+                    except Exception:
+                        pass
+    if dll_dirs:
+        os.environ["PATH"] = os.pathsep.join(dll_dirs) + os.pathsep + os.environ.get("PATH", "")
+
+    import onnxruntime as ort
+
+    ox_p = pathlib.Path(args.out_onnx)
+    vdir = pathlib.Path(args.val_dir)
+    ref_p = vdir / "pt_ref_g84.npz"
+    assert ox_p.exists() and ref_p.exists(), f"Missing ONNX or PT ref: {ox_p} / {ref_p}"
+
+    ref = np.load(ref_p)
+    ent_r = ref["ent"].astype(np.float32)
+    pair_r = ref["pair"].astype(np.float32)
+    glob_r = ref["glob"].astype(np.float32)
+    v_pt = ref["v_pt"].astype(np.float32)
+    ax_pt = ref["ax_pt"].astype(np.float32)
+    providers = [
+        (
+            "TensorrtExecutionProvider",
+            {
+                "trt_fp16_enable": True,
+                "trt_layer_norm_fp32_fallback": True,
+                "trt_engine_cache_enable": False,
+            },
+        ),
+        "CUDAExecutionProvider",
+        "CPUExecutionProvider",
+    ]
+    sess = ort.InferenceSession(str(ox_p), providers=providers)
+    active_eps = sess.get_providers()
+    print(f"[Verify Parity] Active providers={active_eps}", flush=True)
+    assert "TensorrtExecutionProvider" in active_eps, f"Expected TensorrtExecutionProvider, got {active_eps}"
+    _, vr_ort, ax_ort = sess.run(None, {"ent": ent_r, "pair": pair_r, "glob": glob_r})
+    v_ort = np.tanh(vr_ort.astype(np.float32))
+    max_val_err = float(np.abs(v_ort - v_pt).max())
+    mean_val_err = float(np.abs(v_ort - v_pt).mean())
+    max_aux_err = float(np.abs(ax_ort.astype(np.float32) - ax_pt).max())
+    mean_aux_err = float(np.abs(ax_ort.astype(np.float32) - ax_pt).mean())
+    ok_par = max_val_err <= 0.004
+    print(
+        f"  [PT FP32 vs TRT FP16 Parity] max_val_err={max_val_err:.5f} (mean={mean_val_err:.5f}, gate <=0.004) | "
+        f"max_aux_err={max_aux_err:.5f} (mean={mean_aux_err:.5f}) | PASS={ok_par}",
+        flush=True,
+    )
+    assert ok_par, f"Stage 3.6b TRT parity gate failed: max_val_err={max_val_err:.5f} > 0.004!"
 
 
 def main() -> None:
@@ -1905,6 +2005,7 @@ def main() -> None:
     ap.add_argument("--train-only", action="store_true")
     ap.add_argument("--dump-pt-ref", action="store_true")
     ap.add_argument("--verify-onnx-only", action="store_true")
+    ap.add_argument("--verify-parity-only", action="store_true")
 
     ap.add_argument("--shard-dir", type=str, default=str(DEFAULT_EI1_DIR))
     ap.add_argument("--val-dir", type=str, default=str(DEFAULT_VAL_DIR))
@@ -1951,7 +2052,7 @@ def main() -> None:
     ap.add_argument("--dropout", type=float, default=0.06)
     args = ap.parse_args()
 
-    modes = [args.gen_only, args.gen_exact_py_only, args.train_only, args.dump_pt_ref, args.verify_onnx_only]
+    modes = [args.gen_only, args.gen_exact_py_only, args.train_only, args.dump_pt_ref, args.verify_onnx_only, args.verify_parity_only]
     if sum(1 for m in modes if m) != 1:
         raise SystemExit("ERROR: Specify exactly ONE mode flag (strict single-GPU-process isolation!).")
 
@@ -1965,6 +2066,8 @@ def main() -> None:
         dump_pt_ref_g84(args)
     elif args.verify_onnx_only:
         verify_onnx_trt_g84(args)
+    elif args.verify_parity_only:
+        verify_parity_trt_g84(args)
 
 
 if __name__ == "__main__":

@@ -57,8 +57,10 @@ const DEFAULT_ENABLE_ENEMY_MIN_NODES: bool = true;
 const DEFAULT_USE_INTERNAL_NN_PRIORS: bool = true;
 const DEFAULT_NON_PALE_MACRO_MODE: &str = "off";
 const DEFAULT_ATOMIC_ACCEPT_MARGIN: f64 = 7.6;
-const DEFAULT_PURE_PLAN_B_MODE: bool = true;
+const DEFAULT_PURE_PLAN_B_MODE: bool = false;
 const DEFAULT_PURE_PLAN_B_TIE_EPS: f64 = 0.35;
+const DEFAULT_USE_U_PVE: bool = false;
+const DEFAULT_MAX_CANDS: i64 = 32;
 const DEFAULT_CRITICAL_BUDGET_MS: i64 = 780;
 const DEFAULT_MENTOR_K_MULT: f64 = 1.65;
 const DEFAULT_ENEMY_AGGRO_MODE: u8 = 0;
@@ -71,6 +73,7 @@ struct ServerState {
     req_count: AtomicU64,
     shutdown: AtomicBool,
     telemetry_tx: Option<SyncSender<String>>,
+    live_diff_tx: Option<SyncSender<String>>,
 }
 
 fn atomic_kind_name(kind: u8) -> &'static str {
@@ -231,10 +234,12 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
             live_obj["useUPve"] = upve.clone();
         } else {
             let ism_b = val_bool(payload, "is_mirror", false);
-            live_obj["useUPve"] = json!(!ism_b);
+            live_obj["useUPve"] = json!(DEFAULT_USE_U_PVE && !ism_b);
         }
         if let Some(mc) = payload.get("maxCands").or_else(|| payload.get("max_cands")) {
             live_obj["maxCands"] = mc.clone();
+        } else {
+            live_obj["maxCands"] = json!(DEFAULT_MAX_CANDS);
         }
         if let Some(sf) = payload.get("squadFocusId") {
             live_obj["squadFocusId"] = sf.clone();
@@ -898,6 +903,41 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             let _ = tx.try_send(rec_line);
         }
     }
+    if let Some(ref dtx) = st.live_diff_tx {
+        if let Ok(live_val) = serde_json::from_str::<Value>(&live_json) {
+            let ts_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let root_ap = actors_list.get(root_uid).map(|ra| val_i64(ra, "ap", -1)).unwrap_or(-1);
+            let root_ext = actors_list.get(root_uid).map(|ra| val_i64(ra, "id", root_uid as i64)).unwrap_or(root_uid as i64);
+            let req_seq = st.req_count.load(Ordering::Relaxed);
+            let diff_line = json!({
+                "ts_ms": ts_ms,
+                "req_seq": req_seq,
+                "round": cur_round,
+                "root_uid": use_ruid,
+                "root_id": root_ext,
+                "root_ap": root_ap,
+                "mode_macro": mode_macro,
+                "override_active": override_active,
+                "action_kind_id": best_kind,
+                "action_kind": atomic_kind_name(best_kind),
+                "best_idx": best_idx,
+                "target_uid": best_target_uid,
+                "target_id": target_ext_id,
+                "dest_tile": best_dest_tile,
+                "dest_x": dest_x,
+                "dest_y": dest_y,
+                "crn_seed": rng_seed,
+                "total_sims": res.total_sims,
+                "elapsed_ms": round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2),
+                "live": live_val,
+            })
+            .to_string();
+            let _ = dtx.try_send(diff_line);
+        }
+    }
 
     let elapsed_ms = round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2);
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
@@ -1270,6 +1310,7 @@ fn main() {
     let mut head_arg: Option<String> = None;
     let mut dll_arg: Option<String> = None;
     let mut telemetry_dir_arg: Option<String> = None;
+    let mut live_diff_arg: Option<String> = std::env::var("BB_LIVE_DIFF_LOG").ok().filter(|s| !s.trim().is_empty());
     let mut force_cpu = false;
     let mut self_test_only = false;
 
@@ -1299,6 +1340,10 @@ fn main() {
             }
             "--dump-telemetry-dir" if i + 1 < args.len() => {
                 telemetry_dir_arg = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--dump-live-diff" if i + 1 < args.len() => {
+                live_diff_arg = Some(args[i + 1].clone());
                 i += 2;
             }
             "--cpu" => {
@@ -1473,6 +1518,32 @@ fn main() {
         }
     }
 
+    let mut live_diff_tx: Option<SyncSender<String>> = None;
+    let mut live_diff_handle: Option<thread::JoinHandle<()>> = None;
+    if !self_test_only {
+        if let Some(ref dpath) = live_diff_arg {
+            if !dpath.trim().is_empty() {
+                let dp = PathBuf::from(dpath);
+                if let Some(par) = dp.parent() {
+                    let _ = fs::create_dir_all(par);
+                }
+                if let Ok(fh) = OpenOptions::new().create(true).append(true).open(&dp) {
+                    let (tx, rx) = mpsc::sync_channel::<String>(2048);
+                    println!("[AI] Opt-in read-only Live-Replay Diff tap enabled -> {}", dp.display());
+                    live_diff_tx = Some(tx);
+                    live_diff_handle = Some(thread::spawn(move || {
+                        let mut writer = BufWriter::new(fh);
+                        while let Ok(line) = rx.recv() {
+                            let _ = writeln!(writer, "{line}");
+                            let _ = writer.flush();
+                        }
+                        let _ = writer.flush();
+                    }));
+                }
+            }
+        }
+    }
+
     let state = Arc::new(ServerState {
         engine_tag,
         ep_name,
@@ -1481,6 +1552,7 @@ fn main() {
         req_count: AtomicU64::new(0),
         shutdown: AtomicBool::new(false),
         telemetry_tx,
+        live_diff_tx,
     });
 
     if let Err(e) = run_self_test(&state) {
@@ -1526,6 +1598,9 @@ fn main() {
     }
     drop(state);
     if let Some(jh) = telemetry_handle {
+        let _ = jh.join();
+    }
+    if let Some(jh) = live_diff_handle {
         let _ = jh.join();
     }
     println!("[AI] Plan B server shut down cleanly.");

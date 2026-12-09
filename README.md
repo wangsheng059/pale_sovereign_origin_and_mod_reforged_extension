@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-The current source builds early development release V1.9.0 (updated 2026-12-07) with Pale Sovereign 1.9.0, Background Perks 1.6.20, Necromancy × Companions 1.6.5, Companions × Pandora 1.2.6, and Autopilot AI Gen 83.
+The current source builds early development release V1.9.0 (updated 2026-12-09) with Pale Sovereign 1.9.0, Background Perks 1.6.20, Necromancy × Companions 1.6.5, Companions × Pandora 1.2.6, and Autopilot AI Gen 84.
 
 A Battle Brothers mod collection built around the Pale Sovereign origin and extensions for Reforged. The origin follows a necromancer rebuilding a company with permanent undead, branching progression, original events, skills, artwork, and campaign mechanics.
 
@@ -32,18 +32,18 @@ The collection was developed for the GOG release of Battle Brothers 1.5.2.3 with
 
 The prebuilt V1.8.0 distribution package is published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project interesting, a GitHub star is much appreciated — 觉得有意思的话，希望大家能点一个 GitHub star) and documented in [Readme.txt](Readme.txt). The recommended launcher edition bundles the launcher, `zdata_cn.zip`, **and the zero-dependency standalone Gen 81 Plan B AI backend (`plan_b_ai\` + one-click `启动战场兄弟_含AI后端.bat`)**. These prebuilt packages and their third-party dependencies are not stored in the Git tree itself, but are uploaded to Releases alongside source updates. Refer to `Readme.txt` for the full V1.7.0 → V1.8.0 changelog, requirements, and installation steps.
 
-## Autopilot AI: Built-in Plan A & Gen 83 Plan B Backend
+## Autopilot AI: Built-in Plan A & Gen 84 Plan B Backend
 
-**Works with all origins**: both built-in Plan A and the Gen 83 Plan B AI backend work across **every campaign origin** — not just Pale Sovereign — including all **vanilla origins**, **Reforged origins**, and other expansion origins (Mercenaries, Peasant Militia, Gladiators, Lone Wolf, Rise of Davkul, Druid, Swordmaster, etc.).
+**Works with all origins**: both built-in Plan A and the Gen 84 Plan B AI backend work across **every campaign origin** — not just Pale Sovereign — including all **vanilla origins**, **Reforged origins**, and other expansion origins (Mercenaries, Peasant Militia, Gladiators, Lone Wolf, Rise of Davkul, Druid, Swordmaster, etc.).
 
-*(Note: the earlier prebuilt `V1.8.0` archive on GitHub Releases shipped with Gen 81 weights; building from current `main` upgrades the mod collection to V1.9.0 and Autopilot AI to Gen 83.)*
+*(Note: the earlier prebuilt `V1.8.0` archive on GitHub Releases shipped with Gen 81 weights; building from current `main` upgrades the mod collection to V1.9.0 and Autopilot AI to Gen 84.)*
 
 | Mode | Location & Dependencies | How to Launch | Highlights |
 | --- | --- | --- | --- |
-| **Built-in Plan A (Gen 82/83)** | Bundled inside `data\zz_local_rules.zip` (pure Squirrel, zero external process) | Double-click `bb-launcher-gog.exe` | Promoted living/squad tactics (`G82LivingTactics = true`) + five-gate Gen 75 foundation + `G78ShieldBashUnban` + `rf_second_wind` sync + public `Squad Focus Blackboard` |
-| **Gen 83 Plan B Backend** | Native `plan_b_server.exe` + `onnxruntime.dll` + `gen83_afterstate_9m.onnx` / `gen83_afterstate_head.bin` (**no Python, Rust, or PyTorch required** for standalone binary) | Launch via `启动战场兄弟_含AI后端.bat` (or run `plan_b_server.exe --port 18765`) | Full Gen 83 `K=24` 24-core Rust IS-MCTS (`maxD=8`, `500 ms` live budget tier with `+22%` sims/node, public turn-queue `tq` & Quick Hands `-2..-6` parity, `strict_lcb` opening macro) + `8.87M` 1B True Afterstate network; auto-accelerates via **TensorRT FP16 / CUDA** or falls back to **CPU**; seamlessly falls back to Plan A if closed mid-session |
+| **Built-in Plan A (Gen 82–84)** | Bundled inside `data\zz_local_rules.zip` (pure Squirrel, zero external process) | Double-click `bb-launcher-gog.exe` | Promoted living/squad tactics (`G82LivingTactics = true`) + five-gate Gen 75 foundation + `G78ShieldBashUnban` + `rf_second_wind` sync + public `Squad Focus Blackboard` |
+| **Gen 84 Plan B Backend** | Native `plan_b_server.exe` + `onnxruntime.dll` + `gen84_afterstate_10m.onnx` / `gen84_afterstate_head.bin` (**no Python, Rust, or PyTorch required** for standalone binary) | Launch via `启动战场兄弟_含AI后端.bat` (or run `plan_b_server.exe --port 18765`) | Gen 84 `K=32` 24-core Rust IS-MCTS (`Q_sym`, `leaf_mode=4`, `m=7.6`, `500/780 ms` dynamic budget, opt-in default-OFF `--dump-live-diff` audit hook) + `10.0M` dual-head antisymmetric True Afterstate network (`1.69M` EI-1+EI-2 nodes, `B=64 P50=3.228 ms` TRT FP16, `21/24 = 87.5%` live cross-origin natural wins, `0` timeouts / `0` script errors); auto-accelerates via **TensorRT FP16 / CUDA** or falls back to **CPU** |
 
-- **Verify Plan B is active**: visit `http://127.0.0.1:18765/health` after launch and confirm `"ok": true`, `"engine": "gen83_rust_4090_afterstate_9m"`, `"model": "gen83_afterstate_9m.onnx"`, `"hard_cap_ms": 500`, and `"ranker_ready": true` (`"ep"` shows the active execution provider).
+- **Verify Plan B is active**: visit `http://127.0.0.1:18765/health` after launch and confirm `"ok": true`, `"engine": "gen84_rust_4090_afterstate_10m"`, `"model": "gen84_afterstate_10m.onnx"`, and `"ranker_ready": true` (`"ep"` shows the active execution provider).
 - **Building from source (developers & telemetry)**:
   - Standalone zero-dependency binary: run `cargo build --release --no-default-features --bin plan_b_server` inside `tools/headless_bb_rs`;
   - Python telemetry & benchmark server: install `numpy`, `numba`, `torch`, `onnxruntime-gpu`, `maturin`, run `maturin develop --release` inside `tools/headless_bb_rs`, then run `python -m tools.headless_bb.rollout_server --port 18765 --dump-telemetry-dir tools/headless_bb/data/live_telemetry` from the repo root.

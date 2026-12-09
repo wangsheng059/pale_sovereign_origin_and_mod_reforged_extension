@@ -72,17 +72,18 @@ GEN77_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen77_ra
 GEN76_RANKER_CKPT = pathlib.Path(__file__).resolve().parent / "data" / "gen76_ranker_4090.pt"
 _RANKER_SINGLETON: Any = None
 DEFAULT_LEAF_MODE = 4
-DEFAULT_LEAF_BLEND_W = 0.20
-DEFAULT_LEAF_HORIZON = 2
+DEFAULT_LEAF_BLEND_W = 0.25
+DEFAULT_LEAF_HORIZON = 5
 DEFAULT_PUCT_MAX_DEPTH = 6
 DEFAULT_LIVE_PUCT_MAX_DEPTH = 8
 DEFAULT_ENABLE_ENEMY_MIN_NODES = True
 DEFAULT_USE_INTERNAL_NN_PRIORS = True
 DEFAULT_NON_PALE_MACRO_MODE = "off"
 DEFAULT_ATOMIC_ACCEPT_MARGIN = 7.6
-DEFAULT_PALE_ACCEPT_MARGIN = 7.2
-DEFAULT_PURE_PLAN_B_MODE = True
+DEFAULT_PALE_ACCEPT_MARGIN = 7.6
+DEFAULT_PURE_PLAN_B_MODE = False
 DEFAULT_PURE_PLAN_B_TIE_EPS = 0.35
+DEFAULT_USE_U_PVE = False
 DEFAULT_CRITICAL_BUDGET_MS = 780
 DEFAULT_MENTOR_K_MULT = 1.65
 DEFAULT_ENEMY_AGGRO_MODE = 0
@@ -479,11 +480,13 @@ def _compact_to_rust_live_json(payload: Dict[str, Any]) -> Tuple[str, int, List[
         if "corpses" in payload:
             live_obj["corpses"] = payload["corpses"]
         if "useUPve" in payload or "use_u_pve" in payload:
-            live_obj["useUPve"] = bool(payload.get("useUPve", payload.get("use_u_pve", True)))
+            live_obj["useUPve"] = bool(payload.get("useUPve", payload.get("use_u_pve", DEFAULT_USE_U_PVE)))
         else:
-            live_obj["useUPve"] = not bool(payload.get("is_mirror", False))
+            live_obj["useUPve"] = bool(DEFAULT_USE_U_PVE) and (not bool(payload.get("is_mirror", False)))
         if "maxCands" in payload or "max_cands" in payload:
             live_obj["maxCands"] = int(payload.get("maxCands", payload.get("max_cands", 32)))
+        else:
+            live_obj["maxCands"] = 32
         if "squadFocusId" in payload:
             live_obj["squadFocusId"] = int(payload["squadFocusId"])
         if "squadLine" in payload:
