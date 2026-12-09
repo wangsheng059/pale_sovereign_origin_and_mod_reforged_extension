@@ -5142,10 +5142,19 @@ fn eval_subset_rollouts_g85(
     let mut leaf_cands: Vec<usize> = Vec::new();
     let mut leaf_nmax: usize = 16;
 
+    // Stratified deterministic truncation: EVERY phase gets the EXACT same terminal-vs-truncated ratio
+    // so Successive Halving (`Top-12 -> Top-6 -> Top-3`) has mathematically ZERO cross-phase truncation bias!
+    let n_term = if !can_gpu || r_trunc >= max_rounds || trunc_prob <= 1e-4 {
+        n_roll
+    } else if trunc_prob >= 0.999 {
+        0
+    } else {
+        ((n_roll as f32) * (1.0 - trunc_prob)).round().clamp(1.0, n_roll as f32) as usize
+    };
+
     for ri in 0..n_roll {
         let sync_seed = base_seed ^ ((ri as u64 + 1).wrapping_mul(104_729));
-        let mut tr_rng = FastRng::new(sync_seed ^ 0x7123_9901);
-        let do_trunc = can_gpu && r_trunc < max_rounds && tr_rng.next_f32() < trunc_prob;
+        let do_trunc = can_gpu && r_trunc < max_rounds && ri >= n_term;
         let stop_r = if do_trunc { r_trunc } else { max_rounds };
         // Gen 85: when `enemy_bc_v1.bin` is loaded, `REGIME_ENEMY_BC` runs 80% Enemy BC + 20% Aggro!
         let e_rg = if crate::enemy_bc::get_enemy_bc_model().is_some() {
@@ -5456,7 +5465,7 @@ pub fn generate_afterstate_records_fast_g85(
                                             let mut pve_s = vec![0.0f64; k * 5];
 
                                             let r1 = n_screen.clamp(2, 6);
-                                            let r2 = (n_refine / 2).clamp(2, 6);
+                                            let r2 = (n_refine.saturating_sub(r1)).clamp(2, 6);
                                             let r3 = (n_tight.saturating_sub(r1 + r2)).clamp(3, 12);
                                             let bseed = nseed ^ 0x7777_8501;
 
@@ -5511,10 +5520,12 @@ pub fn generate_afterstate_records_fast_g85(
                                                     let mean = (q_sum[ci] / n_f) as f32;
                                                     let var = ((q_sq[ci] / n_f) - (mean as f64) * (mean as f64)).max(1.0);
                                                     let sd = var.sqrt() as f32;
+                                                    // Calibrated SE floor prevents low-count sample-variance flukes from dominating SNR pairwise loss
+                                                    let se_floor_n = 24.0 / (n_f.sqrt() as f32);
                                                     q_vals[ci] = mean;
                                                     q_sym_vals[ci] = mean;
-                                                    sd_vals[ci] = sd;
-                                                    se_vals[ci] = sd / (n_f.sqrt() as f32);
+                                                    sd_vals[ci] = sd.max(24.0);
+                                                    se_vals[ci] = (sd / (n_f.sqrt() as f32)).max(se_floor_n);
                                                     aux_risk[ci * 2] = (risk_s[ci * 2] / n_f) as f32;
                                                     aux_risk[ci * 2 + 1] = (risk_s[ci * 2 + 1] / n_f) as f32;
                                                     for d5 in 0..5 {
@@ -5524,8 +5535,8 @@ pub fn generate_afterstate_records_fast_g85(
                                                     let q_est = (nn_q[ci] + nn_offset).clamp(-350.0, 350.0);
                                                     q_vals[ci] = q_est;
                                                     q_sym_vals[ci] = q_est;
-                                                    sd_vals[ci] = 35.0;
-                                                    se_vals[ci] = 25.0;
+                                                    sd_vals[ci] = 55.0;
+                                                    se_vals[ci] = 45.0; // High uncertainty -> ignored by SNR pairwise loss!
                                                     if a_stride >= 5 {
                                                         let a0 = ci * a_stride;
                                                         for d5 in 0..5 {
@@ -5627,11 +5638,24 @@ pub fn generate_afterstate_records_fast_g85(
                                     }
                                     round_kept += 1;
                                     if b.round <= 6 { early_kept += 1; }
-                                    let qm = q_vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                                    let mut qm = f32::NEG_INFINITY;
+                                    for ci in 0..k {
+                                        if se_vals[ci] < 40.0 && q_vals[ci] > qm {
+                                            qm = q_vals[ci];
+                                        }
+                                    }
+                                    if !qm.is_finite() {
+                                        qm = q_vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                                    }
                                     let mut pi_vals = vec![0.0f32; k];
                                     let mut p_sum = 0.0f32;
                                     for ci in 0..k {
-                                        let e = ((q_vals[ci] - qm) / 13.0).clamp(-20.0, 0.0).exp();
+                                        let e = if se_vals[ci] >= 40.0 {
+                                            // Do not distill stale NN scores on un-evaluated tail candidates into policy KL!
+                                            1e-4
+                                        } else {
+                                            ((q_vals[ci] - qm) / 13.0).clamp(-20.0, 0.0).exp()
+                                        };
                                         pi_vals[ci] = e;
                                         p_sum += e;
                                     }
