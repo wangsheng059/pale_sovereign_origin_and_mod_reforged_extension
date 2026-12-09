@@ -123,9 +123,11 @@ def _load_protected_md5s() -> set:
     # Explicitly double-guard Dev-96, Dev-48, Blind300 Gen83, and Blind300 Gen84 with local canonical hash too
     for fn in (
         "snapshots_dev_gen84.json",
+        "snapshots_dev_gen85.json",
         "snapshots_dev_cross_origin_gen83.json",
         "snapshots_blind_cross_origin_gen83.json",
         "snapshots_blind_cross_origin_gen84.json",
+        "snapshots_blind_cross_origin_gen85.json",
     ):
         p = DATA_DIR / fn
         if p.exists():
@@ -1521,7 +1523,9 @@ def train_and_export_g84(args) -> None:
         print(f"[Replay] Mixed {len(rpaths)} replay shards -> total {len(shard_paths)} shards", flush=True)
     assert shard_paths, f"No shards found in {sdir}"
 
-    val64_path = vdir / "val_crn64_g84.zbin"
+    val64_path = vdir / "val_crn64_g85.zbin"
+    if not val64_path.exists():
+        val64_path = vdir / "val_crn64_g84.zbin"
     assert val64_path.exists(), f"Missing unbiased validation set: {val64_path}"
     val64_recs = unpack_afterstate_binary(zlib.decompress(val64_path.read_bytes()))
     print(f"[Val CRN64_G84] {len(val64_recs):,} nodes | {_summarize_shard_v5(val64_recs)}", flush=True)
@@ -1836,7 +1840,10 @@ def dump_pt_ref_g84(args) -> None:
     dev_raw = json.loads((DATA_DIR / "snapshots_dev_gen84.json").read_text("utf-8"))
     # Use val64_g84 records (32 boards) to verify exact PyTorch vs TRT FP16 parity
     vdir = pathlib.Path(args.val_dir)
-    val_recs = unpack_afterstate_binary(zlib.decompress((vdir / "val_crn64_g84.zbin").read_bytes()))[:32]
+    vpath = vdir / "val_crn64_g85.zbin"
+    if not vpath.exists():
+        vpath = vdir / "val_crn64_g84.zbin"
+    val_recs = unpack_afterstate_binary(zlib.decompress(vpath.read_bytes()))[:32]
     b = _collate_microbatch_v5(val_recs, device)
     pre_n = b["pre_node_idx"]
     with torch.inference_mode():

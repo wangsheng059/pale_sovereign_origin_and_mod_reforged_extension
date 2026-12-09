@@ -43,8 +43,12 @@ pub struct AttackProfile {
 impl AttackProfile {
     pub fn primary_of(a: &FlatActor) -> Self {
         let is_r = a.is_ranged();
-        let mut ap_c = a.pri_ap as i16;
-        let mut fat_c = a.pri_fat as i16;
+        let pri_ssid = if is_r { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
+        let (mut ap_c, mut fat_c) = a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16);
+        let (min_r_v, max_r_v) = a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32);
+        let slot_dmg_mult = a.find_skill_slot(pri_ssid)
+            .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 })
+            .unwrap_or(1.0);
         // Reforged `perk_mastery_spear`: 1st spear thrust costs 0 AP & half fatigue if moved <= (0 if 2H else 1)
         if !is_r
             && (a.perks & PERK_MAST_SPEAR) != 0
@@ -87,13 +91,13 @@ impl AttackProfile {
             cascade: a.pri_is_cascade,
             ap_cost: ap_c,
             fat_cost: fat_c,
-            min_r: a.pri_min_r as i32,
-            max_r: a.pri_max_r as i32,
+            min_r: min_r_v,
+            max_r: max_r_v,
             hit_bonus: a.pri_hit_b as i32,
             dist_pen: a.pri_dist_pen as i32,
             dir_mult: a.dir_mult,
             arm_mult: a.arm_mult,
-            dmg_mult: 1.0,
+            dmg_mult: slot_dmg_mult,
             use_shield: a.pri_use_sh != 0,
         }
     }
@@ -634,13 +638,42 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     )
 }
 
-/// Full directional morale check on `uid` (`change = -1` drop, `+1` boost; accounts for adjacent allies/foes,
-/// `perk.rf_menacing`, `perk.bgp_necro_fly_swarm`, `effects.rf_hold_steady`, and `effects.pale_bound_soul`).
+/// Vanilla/Reforged 4-hex Standard/Banner Passive Resolve Aura:
+/// Living allies within 4 tiles of an alive, non-fleeing banner bearer (`FL2_HAS_BANNER`)
+/// gain `+floor(0.10 * bearer.effective_bravery())` Resolve on morale checks
+/// (bearer does not buff self; multiple banners do not stack — takes max).
+#[inline]
+pub fn banner_resolve_aura_bonus(b: &FlatBattleState, uid: usize) -> i32 {
+    let a = &b.actors[uid];
+    if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE || a.tile < 0 {
+        return 0;
+    }
+    let mut best = 0i32;
+    for i in 0..b.n_actors {
+        if i == uid { continue; }
+        let o = &b.actors[i];
+        if !o.alive() || o.side != a.side || o.morale == MORALE_FLEEING || o.tile < 0 {
+            continue;
+        }
+        if (o.flags2 & FL2_HAS_BANNER) != 0 && b.map.tile_dist(a.tile, o.tile) <= 4 {
+            let bonus = (o.effective_bravery() * 0.10).floor() as i32;
+            if bonus > best {
+                best = bonus;
+            }
+        }
+    }
+    best
+}
+
+/// Full directional morale check on `uid` (`change = -1` drop, `+1` boost; accounts for 4-hex Banner
+/// `+10% Resolve` passive aura, adjacent allies/foes, `perk.rf_menacing`, `perk.bgp_necro_fly_swarm`,
+/// `effects.rf_hold_steady`, and `effects.pale_bound_soul`).
 pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val: i32) {
     let a = b.actors[uid];
     if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE {
         return;
     }
+    let banner_b = banner_resolve_aura_bonus(b, uid);
     if change < 0 {
         if a.morale <= MORALE_FLEEING || a.hold_steady_turns > 0 || (a.effects & EFF_HOLD_STEADY) != 0 {
             return;
@@ -666,7 +699,7 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
                 }
             }
         }
-        let brav = (a.effective_bravery().round() as i32 + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 - adj_fly * 3 + mod_val).clamp(5, 95);
+        let brav = (a.effective_bravery().round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 - adj_fly * 3 + mod_val).clamp(5, 95);
         if b.rng.randint(1, 100) > brav {
             let floor_m = if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { MORALE_BREAKING } else { MORALE_FLEEING };
             b.actors[uid].morale = (b.actors[uid].morale - 1).max(floor_m);
@@ -675,7 +708,7 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
         if a.morale >= MORALE_CONFIDENT {
             return;
         }
-        let brav = (a.effective_bravery().round() as i32 + mod_val).clamp(15, 95);
+        let brav = (a.effective_bravery().round() as i32 + banner_b + mod_val).clamp(15, 95);
         if b.rng.randint(1, 100) <= brav {
             b.actors[uid].morale = (b.actors[uid].morale + 1).min(MORALE_CONFIDENT);
         }
@@ -691,7 +724,7 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
     if a.morale == MORALE_IGNORE || !a.alive() {
         return false;
     }
-    let mut threshold = a.effective_bravery() as i32 + difficulty;
+    let mut threshold = a.effective_bravery() as i32 + banner_resolve_aura_bonus(b, uid) + difficulty;
     for tile in b.map.neighbors[a.tile as usize] {
         if tile < 0 || b.occ_actor[tile as usize] < 0 { continue; }
         let other = &b.actors[b.occ_actor[tile as usize] as usize];
@@ -699,7 +732,7 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
             threshold += if other.side == a.side { 3 } else { -3 };
         }
     }
-    b.rng.randint(1, 100) <= threshold.min(95)
+    b.rng.randint(1, 100) <= threshold.clamp(5, 95)
 }
 
 fn ghost_soul_fear_count(b: &FlatBattleState, uid: usize) -> u8 {

@@ -331,6 +331,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 try { dMin = mh.getRegularDamage(); dMax = mh.getRegularDamageMax(); } catch (eD2) {}
             }
 
+            local priFat = priSk != null ? priSk.getFatigueCost().tointeger() : 10;
+            local priHitB = 0;
+            try { if (priSk != null && "HitChanceBonus" in priSk.m) priHitB = priSk.m.HitChanceBonus.tointeger(); } catch (ePHB) {}
+            local armM = 1.0, dirM = 0.30;
+            if (mh != null)
+            {
+                try { armM = mh.m.ArmorDamageMult; } catch (eAM) { try { armM = mh.getArmorDamageMult(); } catch (eAM2) {} }
+                try { dirM = mh.m.DirectDamageMult; } catch (eDM) {}
+            }
             local s = "{\"id\":" + u.getID()
                 + ",\"side\":" + (isAlly ? 0 : 1)
                 + ",\"x\":" + tx
@@ -351,8 +360,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + ",\"init\":" + u.getInitiative().tointeger()
                 + ",\"dMin\":" + dMin
                 + ",\"dMax\":" + dMax
+                + ",\"armM\":" + (::Math.round(armM * 100.0) / 100.0)
+                + ",\"dirM\":" + (::Math.round(dirM * 100.0) / 100.0)
                 + ",\"mor\":" + u.getMoraleState().tointeger()
                 + ",\"pAp\":" + priAP
+                + ",\"pFat\":" + priFat
+                + ",\"pHitB\":" + priHitB
                 + ",\"pMaxR\":" + priMaxR;
             local apM = u.getActionPointsMax().tointeger();
             if (apM != 9) s += ",\"apMax\":" + apM;
@@ -475,7 +488,25 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.fling_back")) s += ",\"canFling\":true";
             if (uSk.hasSkill("actives.charge")) s += ",\"canChg\":true";
             if (uSk.hasSkill("actives.line_breaker") || uSk.hasSkill("actives.rf_line_breaker") || uSk.hasSkill("actives.rf_line_breaker_onslaught")) s += ",\"canLB\":true";
-            if (uSk.hasSkill("actives.warcry")) s += ",\"canWC\":true";
+            if (uSk.hasSkill("actives.warcry"))
+            {
+                s += ",\"canWC\":true";
+                try {
+                    local wcSk = uSk.getSkillByID("actives.warcry");
+                    if (wcSk != null && !wcSk.isUsable()) s += ",\"wcUsed\":true";
+                } catch (eWC) {}
+            }
+            try {
+                if (mh != null)
+                {
+                    local mhid = mh.getID();
+                    if ((mhid.find("banner") != null || mhid.find("standard") != null) && mhid.find("pale_battle_standard") == null)
+                        s += ",\"hasBan\":true";
+                }
+            } catch (eBn) {}
+            if (uSk.hasSkill("actives.horrific_scream")) s += ",\"canScream\":true";
+            if (uSk.hasSkill("actives.horror")) s += ",\"canHorror\":true";
+            if (uSk.hasSkill("actives.miasma")) s += ",\"canMiasma\":true";
             if (uFlags.has("IsPlayerCharacter")) s += ",\"isAvat\":true";
             if (uSk.hasSkill("perk.lone_wolf")) s += ",\"hasLW\":true";
             if (uSk.hasSkill("effects.indomitable")) s += ",\"isInd\":true";
@@ -774,6 +805,28 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("effects.bgp_necro_infusion")) s += ",\"infT\":1";
             if (uSk.hasSkill("effects.bgp_curse_of_ages")) s += ",\"curT\":1";
             if (uSk.hasSkill("effects.rf_arrow_to_the_knee") || uSk.hasSkill("effects.rf_arrow_to_the_knee_debuff")) s += ",\"kneeT\":1";
+            // Gen 85 Pillar 1: Direct runtime `[SkillSlot; 8]` active skill list (strictly public equipped/visible skills)
+            try {
+                local actList = uSk.getAllSkillsOfType(::Const.SkillType.Active);
+                local skBuf = "";
+                local skCnt = 0;
+                foreach (ask in actList)
+                {
+                    if (ask == null || ask.isHidden()) continue;
+                    local asid = ask.getID();
+                    if (asid == "" || asid == "actives.hand_to_hand") continue;
+                    local aap = ask.getActionPointCost().tointeger();
+                    local afat = ask.getFatigueCost().tointeger();
+                    local armin = ask.getMinRange().tointeger();
+                    local armax = ask.getMaxRange().tointeger();
+                    local ahb = 0;
+                    try { if ("HitChanceBonus" in ask.m) ahb = ask.m.HitChanceBonus.tointeger(); } catch (eAH) {}
+                    local afl = (ask.isAttack() ? 1 : 0) | (ask.isAOE() ? 2 : 0) | (ask.isRanged() ? 4 : 0) | ((ask.isUsable() && ask.isAffordable()) ? 8 : 0);
+                    skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "]";
+                    if (++skCnt >= 8) break;
+                }
+                if (skCnt > 0) s += ",\"skSlots\":[" + skBuf + "]";
+            } catch (eSkS) {}
             s += "}";
             actorParts.push(s);
         }

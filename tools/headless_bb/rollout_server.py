@@ -51,6 +51,9 @@ except Exception:
     _Gen79AfterstateInference = None
 
 BEST_PARAMS_FILE = pathlib.Path(__file__).resolve().parent / "data" / "best_crown_params.json"
+ENEMY_BC_MODEL_BIN = pathlib.Path(__file__).resolve().parent / "data" / "enemy_bc_v1.bin"
+GEN85_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen85_afterstate.onnx"
+GEN85_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen85_afterstate_head.bin"
 GEN84_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen84_afterstate_10m.onnx"
 GEN84_AFTERSTATE_HEAD = pathlib.Path(__file__).resolve().parent / "data" / "gen84_afterstate_head.bin"
 GEN83_AFTERSTATE_ONNX = pathlib.Path(__file__).resolve().parent / "data" / "gen83_afterstate_9m.onnx"
@@ -118,6 +121,7 @@ def get_ranker_inference() -> Any:
         force_g81 = os.environ.get("BB_FORCE_GEN81", "0") == "1"
         force_g82 = os.environ.get("BB_FORCE_GEN82", "0") == "1"
         force_g83 = os.environ.get("BB_FORCE_GEN83", "0") == "1"
+        force_g84 = os.environ.get("BB_FORCE_GEN84", "0") == "1"
         if (not force_g79) and (not force_g80) and (not force_g81) and _Gen79AfterstateInference is not None:
             cand_pairs = (
                 ((GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD), (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD))
@@ -129,10 +133,18 @@ def get_ranker_inference() -> Any:
                     )
                     if force_g83
                     else (
-                        (GEN84_AFTERSTATE_ONNX, GEN84_AFTERSTATE_HEAD),
-                        (GEN83_AFTERSTATE_ONNX, GEN83_AFTERSTATE_HEAD),
-                        (GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD),
-                        (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD),
+                        (
+                            (GEN84_AFTERSTATE_ONNX, GEN84_AFTERSTATE_HEAD),
+                            (GEN83_AFTERSTATE_ONNX, GEN83_AFTERSTATE_HEAD),
+                        )
+                        if force_g84
+                        else (
+                            (GEN85_AFTERSTATE_ONNX, GEN85_AFTERSTATE_HEAD),
+                            (GEN84_AFTERSTATE_ONNX, GEN84_AFTERSTATE_HEAD),
+                            (GEN83_AFTERSTATE_ONNX, GEN83_AFTERSTATE_HEAD),
+                            (GEN82_AFTERSTATE_ONNX, GEN82_AFTERSTATE_HEAD),
+                            (GEN82_EI1_AFTERSTATE_ONNX, GEN82_EI1_AFTERSTATE_HEAD),
+                        )
                     )
                 )
             )
@@ -1490,9 +1502,12 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
             onnx_name = os.path.basename(onnx_s) if onnx_s else "none"
             is_as_v4 = _RS_ENGINE is not None and rk is not None and getattr(rk, "supports_afterstate_v4", False)
             eng = (
-                "gen84_rust_4090_afterstate_10m"
-                if (is_as_v4 and "gen84_afterstate" in onnx_s)
+                "gen85_rust_4090_afterstate_10m"
+                if (is_as_v4 and "gen85_afterstate" in onnx_s)
                 else (
+                    "gen84_rust_4090_afterstate_10m"
+                    if (is_as_v4 and "gen84_afterstate" in onnx_s)
+                    else (
                     "gen83_rust_4090_afterstate_9m"
                     if (is_as_v4 and "gen83_afterstate" in onnx_s)
                     else (
@@ -1514,6 +1529,7 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                     )
                 )
             )
+            )
             samples = list(RolloutRequestHandler.plan_b_lat_samples)
             sims_samples = list(RolloutRequestHandler.plan_b_sims_samples)
             samples.sort()
@@ -1526,10 +1542,11 @@ class RolloutRequestHandler(BaseHTTPRequestHandler):
                 "ok": True,
                 "engine": eng,
                 "model": onnx_name,
-                "protocol_version": "gen84.pure_planb_k32_f54.v1",
-                "rules_version": "gen84.1_9_0.v1",
+                "protocol_version": "gen85.skillslot8_ebc.v1",
+                "rules_version": "gen85.1_9_0.v1",
                 "rust_ready": _RS_ENGINE is not None,
                 "ranker_ready": rk is not None,
+                "enemy_bc_loaded": bool(_RS_ENGINE.ebc_is_loaded()) if (_RS_ENGINE is not None and hasattr(_RS_ENGINE, "ebc_is_loaded")) else False,
                 "telemetry_enabled": _TELEMETRY_WRITER is not None,
                 "pid": os.getpid(),
                 "hard_cap_ms": 780,
@@ -1709,8 +1726,18 @@ def main() -> None:
     ap.add_argument("--leaf-mode", type=int, default=None, help="Optional override for MCTS leaf_mode (0/3/4/5)")
     ap.add_argument("--leaf-blend-w", type=float, default=None, help="Optional override for MCTS leaf_blend_w")
     ap.add_argument("--leaf-horizon", type=int, default=None, help="Optional override for MCTS leaf_horizon (H_cut)")
+    ap.add_argument("--enemy-bc", default="", help="Optional path to Enemy BC binary model (default: data/enemy_bc_v1.bin)")
+    ap.add_argument("--no-enemy-bc", action="store_true", help="Disable auto-loading Enemy BC model")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
+
+    if _RS_ENGINE is not None and hasattr(_RS_ENGINE, "ebc_load_model") and not args.no_enemy_bc and os.environ.get("BB_DISABLE_EBC", "0") != "1":
+        ebc_p = pathlib.Path(args.enemy_bc) if args.enemy_bc else ENEMY_BC_MODEL_BIN
+        if ebc_p.exists():
+            try:
+                print(f"[headless_bb] Enemy BC loaded: {_RS_ENGINE.ebc_load_model(str(ebc_p))}", flush=True)
+            except Exception as _ebc_exc:
+                print(f"[headless_bb] WARNING: Failed to load Enemy BC ({ebc_p}): {_ebc_exc}", flush=True)
 
     global _OVERRIDE_ATOMIC_MARGIN, _OVERRIDE_PALE_MARGIN, _OVERRIDE_MENTOR_K_MULT, _OVERRIDE_LEAF_MODE, _OVERRIDE_LEAF_BLEND_W, _OVERRIDE_LEAF_HORIZON, _TELEMETRY_WRITER
     if args.atomic_margin is not None:

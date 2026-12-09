@@ -50,8 +50,10 @@ DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
 SPLIT_FILES = {
     "dev48": "snapshots_dev_cross_origin_gen83.json",
     "dev96": "snapshots_dev_gen84.json",
+    "dev96_g85": "snapshots_dev_gen85.json",
     "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
+    "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
 }
 
 ENEMY_FAMILY_ORDER = ("Orcs", "Undead", "Nomads", "Nobles", "Southern", "Beasts")
@@ -167,6 +169,13 @@ def run_eval(args) -> dict:
     elif args.arm == "planb_g84":
         os.environ.pop("BB_FORCE_GEN82", None)
         os.environ.pop("BB_FORCE_GEN83", None)
+        os.environ["BB_FORCE_GEN84"] = "1"
+        eff_macro = "strict_lcb" if args.non_pale_macro == "auto" else args.non_pale_macro
+        eff_pol_ver = GEN83_POLICY_VERSION if args.policy_version == "auto" else args.policy_version
+    elif args.arm == "planb_g85":
+        os.environ.pop("BB_FORCE_GEN82", None)
+        os.environ.pop("BB_FORCE_GEN83", None)
+        os.environ.pop("BB_FORCE_GEN84", None)
         eff_macro = "strict_lcb" if args.non_pale_macro == "auto" else args.non_pale_macro
         eff_pol_ver = GEN83_POLICY_VERSION if args.policy_version == "auto" else args.policy_version
     else:
@@ -186,8 +195,15 @@ def run_eval(args) -> dict:
     ranker = None
     model_str = f"PlanA_CPU ({args.policy_version})"
 
-    if args.arm in ("planb_g82", "planb_g83", "planb_g84"):
+    if args.arm in ("planb_g82", "planb_g83", "planb_g84", "planb_g85"):
+        import headless_bb_rs as _rs
         from tools.headless_bb.ml.ranker_net import Gen79AfterstateInference
+
+        if args.enemy_bc:
+            if args.enemy_bc.upper() == "CLEAR":
+                _rs.ebc_clear_model()
+            elif pathlib.Path(args.enemy_bc).exists():
+                print(f"[Eval] Enemy BC loaded: {_rs.ebc_load_model(str(args.enemy_bc))}", flush=True)
 
         if args.onnx_path and args.head_path:
             ox_p, hd_p = pathlib.Path(args.onnx_path), pathlib.Path(args.head_path)
@@ -195,6 +211,8 @@ def run_eval(args) -> dict:
             ox_p, hd_p = DATA_DIR / "gen82_afterstate_9m.onnx", DATA_DIR / "gen82_afterstate_head.bin"
         elif args.arm == "planb_g83":
             ox_p, hd_p = DATA_DIR / "gen83_afterstate_9m.onnx", DATA_DIR / "gen83_afterstate_head.bin"
+        elif args.arm == "planb_g85":
+            ox_p, hd_p = DATA_DIR / "gen85_afterstate.onnx", DATA_DIR / "gen85_afterstate_head.bin"
         else:
             g84_ox = DATA_DIR / "gen84_afterstate_10m.onnx"
             g84_hd = DATA_DIR / "gen84_afterstate_head.bin"
@@ -210,9 +228,10 @@ def run_eval(args) -> dict:
         )
         model_str = f"{ox_p.name} (sha256={_sha256_file(ox_p)[:12]}) | {getattr(ranker, 'ort_info', '')}"
 
-    # Resolve Gen 84 ablation defaults cleanly
+    # Resolve Gen 84/85 ablation defaults cleanly (Gen 85 defaults to pure Q_sym + margin=7.6 + K=32)
     is_g84_arm = args.arm == "planb_g84"
-    eff_max_cands = int(args.max_cands) if args.max_cands > 0 else (32 if is_g84_arm else 24)
+    is_g85_arm = args.arm == "planb_g85"
+    eff_max_cands = int(args.max_cands) if args.max_cands > 0 else (32 if (is_g84_arm or is_g85_arm) else 24)
     eff_use_u_pve = (not args.no_u_pve) if (args.use_u_pve or is_g84_arm) else False
     eff_pure_plan_b = bool(args.pure_plan_b) if args.pure_plan_b is not None else is_g84_arm
     eff_tie_eps = float(args.tie_eps)
@@ -539,7 +558,7 @@ def run_eval(args) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", choices=list(SPLIT_FILES.keys()), default="dev96")
-    ap.add_argument("--arm", choices=["plana", "planb_g82", "planb_g83", "planb_g84"], required=True)
+    ap.add_argument("--arm", choices=["plana", "planb_g82", "planb_g83", "planb_g84", "planb_g85"], required=True)
     ap.add_argument("--label", default="")
     ap.add_argument("--budget-ms", type=int, default=485)
     ap.add_argument("--rust-budget-ms", type=int, default=435)
@@ -562,6 +581,7 @@ def main():
     ap.add_argument("--policy-version", default="auto")
     ap.add_argument("--onnx-path", default="")
     ap.add_argument("--head-path", default="")
+    ap.add_argument("--enemy-bc", default="", help="Optional path to enemy_bc_v1.bin (or CLEAR)")
     ap.add_argument("--no-trt", action="store_true")
     ap.add_argument("--family-filter", default="")
     ap.add_argument("--limit", type=int, default=0)

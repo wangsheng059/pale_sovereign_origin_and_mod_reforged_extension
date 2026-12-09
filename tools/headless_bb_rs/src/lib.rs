@@ -3,12 +3,16 @@
 #![recursion_limit = "256"]
 
 pub mod combat;
+pub mod enemy_bc;
 pub mod hex;
 pub mod ort_eval;
 pub mod policy;
 pub mod procgen;
 pub mod search;
 pub mod state;
+
+#[cfg(test)]
+mod tests_gen85;
 
 #[cfg(feature = "python")]
 include!("py_bindings.rs");

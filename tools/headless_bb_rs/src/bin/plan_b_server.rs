@@ -9,6 +9,7 @@
 //!   - 1:1 HTTP/1.1 protocol and decision-gating parity with `tools/headless_bb/rollout_server.py`.
 #![recursion_limit = "256"]
 
+use headless_bb_rs::enemy_bc;
 use headless_bb_rs::ort_eval;
 use headless_bb_rs::search::{eval_afterstate_single_node, ismcts_search, load_afterstate_head_file};
 use headless_bb_rs::state::parse_live_public_json;
@@ -69,6 +70,7 @@ struct ServerState {
     engine_tag: String,
     ep_name: String,
     ranker_ready: bool,
+    enemy_bc_loaded: bool,
     plan_b_lock: Mutex<()>,
     req_count: AtomicU64,
     shutdown: AtomicBool,
@@ -1157,11 +1159,12 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "ok": true,
                     "engine": st.engine_tag,
                     "model": st.engine_tag,
-                    "protocol_version": "gen84.pure_planb_k32_f54.v1",
-                    "rules_version": "gen84.1_9_0.v1",
+                    "protocol_version": "gen85.skillslot8_ebc.v1",
+                    "rules_version": "gen85.1_9_0.v1",
                     "ep": st.ep_name,
                     "rust_ready": true,
                     "ranker_ready": st.ranker_ready,
+                    "enemy_bc_loaded": st.enemy_bc_loaded,
                     "standalone": true,
                     "telemetry_enabled": st.telemetry_tx.is_some(),
                     "pid": std::process::id(),
@@ -1308,6 +1311,8 @@ fn main() {
     let mut port: u16 = 18765;
     let mut model_arg: Option<String> = None;
     let mut head_arg: Option<String> = None;
+    let mut ebc_arg: Option<String> = None;
+    let mut disable_ebc = std::env::var("BB_DISABLE_EBC").map(|s| s.trim() == "1").unwrap_or(false);
     let mut dll_arg: Option<String> = None;
     let mut telemetry_dir_arg: Option<String> = None;
     let mut live_diff_arg: Option<String> = std::env::var("BB_LIVE_DIFF_LOG").ok().filter(|s| !s.trim().is_empty());
@@ -1333,6 +1338,14 @@ fn main() {
             "--head" if i + 1 < args.len() => {
                 head_arg = Some(args[i + 1].clone());
                 i += 2;
+            }
+            "--enemy-bc" if i + 1 < args.len() => {
+                ebc_arg = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--no-enemy-bc" => {
+                disable_ebc = true;
+                i += 1;
             }
             "--dll" if i + 1 < args.len() => {
                 dll_arg = Some(args[i + 1].clone());
@@ -1366,16 +1379,19 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."));
 
     println!("=================================================================");
-    println!(" Battle Brothers Gen 84 Plan B AI Coprocessor (Standalone Rust)");
+    println!(" Battle Brothers Gen 85 Plan B AI Coprocessor (Standalone Rust)");
     println!("=================================================================");
 
     let force_g82 = std::env::var("BB_FORCE_GEN82").map(|s| s.trim() == "1").unwrap_or(false);
+    let force_g84 = std::env::var("BB_FORCE_GEN84").map(|s| s.trim() == "1").unwrap_or(false);
     let (model_path, head_path, gen_tag) = if model_arg.is_some() || head_arg.is_some() {
-        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen84_afterstate_10m.onnx")
+        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen85_afterstate.onnx")
+            .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen84_afterstate_10m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen83_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx"));
-        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen84_afterstate_head.bin")
+        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen85_afterstate_head.bin")
+            .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen84_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen83_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen82_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen81_afterstate_head.bin"));
@@ -1383,7 +1399,9 @@ fn main() {
             .as_ref()
             .map(|p| {
                 let s = p.to_string_lossy();
-                if s.contains("gen84") {
+                if s.contains("gen85") {
+                    "gen85"
+                } else if s.contains("gen84") {
                     "gen84"
                 } else if s.contains("gen83") {
                     "gen83"
@@ -1395,6 +1413,16 @@ fn main() {
             })
             .unwrap_or("gen81");
         (mp, hp, gt)
+    } else if !force_g82
+        && !force_g84
+        && find_model_file(None, &exe_dir, "gen85_afterstate.onnx").is_some()
+        && find_model_file(None, &exe_dir, "gen85_afterstate_head.bin").is_some()
+    {
+        (
+            find_model_file(None, &exe_dir, "gen85_afterstate.onnx"),
+            find_model_file(None, &exe_dir, "gen85_afterstate_head.bin"),
+            "gen85",
+        )
     } else if !force_g82
         && find_model_file(None, &exe_dir, "gen84_afterstate_10m.onnx").is_some()
         && find_model_file(None, &exe_dir, "gen84_afterstate_head.bin").is_some()
@@ -1461,6 +1489,7 @@ fn main() {
                         println!("[AI] Head loaded: {hmsg}");
                         ranker_ready = true;
                         engine_tag = match gen_tag {
+                            "gen85" => "gen85_rust_4090_afterstate_10m".to_string(),
                             "gen84" => "gen84_rust_4090_afterstate_10m".to_string(),
                             "gen83" => "gen83_rust_4090_afterstate_9m".to_string(),
                             "gen82" => "gen82_rust_4090_afterstate_9m".to_string(),
@@ -1544,10 +1573,27 @@ fn main() {
         }
     }
 
+    let mut enemy_bc_loaded = false;
+    if !disable_ebc {
+        if let Some(ep) = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v1.bin") {
+            let ep_s = ep.to_string_lossy().to_string();
+            match enemy_bc::load_enemy_bc_file(&ep_s) {
+                Ok(msg) => {
+                    println!("[AI] Enemy BC loaded: {msg}");
+                    enemy_bc_loaded = true;
+                }
+                Err(e) => {
+                    eprintln!("[AI] WARNING: Failed to load Enemy BC ({ep_s}): {e}");
+                }
+            }
+        }
+    }
+
     let state = Arc::new(ServerState {
         engine_tag,
         ep_name,
         ranker_ready,
+        enemy_bc_loaded,
         plan_b_lock: Mutex::new(()),
         req_count: AtomicU64::new(0),
         shutdown: AtomicBool::new(false),

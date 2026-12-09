@@ -3497,8 +3497,130 @@ fn audit_stage1_gen84_rs(snap_json: &str) -> PyResult<String> {
     .to_string())
 }
 
+static G85_CACHED_SNAPS: std::sync::OnceLock<std::sync::RwLock<std::sync::Arc<Vec<FlatBattleState>>>> =
+    std::sync::OnceLock::new();
+
+fn get_g85_cached_snaps() -> &'static std::sync::RwLock<std::sync::Arc<Vec<FlatBattleState>>> {
+    G85_CACHED_SNAPS.get_or_init(|| std::sync::RwLock::new(std::sync::Arc::new(Vec::new())))
+}
+
+#[pyfunction]
+fn g85_cache_train_snapshots(py: Python<'_>, snap_jsons: Vec<String>, base_seed: u64) -> PyResult<usize> {
+    let parsed: Vec<FlatBattleState> = py.allow_threads(|| {
+        snap_jsons
+            .par_iter()
+            .enumerate()
+            .filter_map(|(i, s)| parse_snapshot_json(s, base_seed + i as u64).ok())
+            .collect()
+    });
+    let n = parsed.len();
+    let mut g = get_g85_cached_snaps().write().map_err(|_| PyValueError::new_err("snap cache poisoned"))?;
+    *g = std::sync::Arc::new(parsed);
+    Ok(n)
+}
+
+#[pyfunction]
+#[pyo3(signature = (n_snap_use=0, snap_offset=0, n_procgen=200, nodes_per_battle=12, accel_mode=2, n_screen=4, n_refine=8, n_tight=16, hard_delta=20.0, quiet_keep_prob=0.18, base_seed=850001, q_abs_max=260.0, trunc_prob=0.80, trunc_rounds=3, dagger_prob=0.55))]
+#[allow(clippy::too_many_arguments)]
+fn g85_generate_afterstate_bytes<'py>(
+    py: Python<'py>,
+    n_snap_use: usize,
+    snap_offset: usize,
+    n_procgen: usize,
+    nodes_per_battle: usize,
+    accel_mode: u8,
+    n_screen: usize,
+    n_refine: usize,
+    n_tight: usize,
+    hard_delta: f32,
+    quiet_keep_prob: f32,
+    base_seed: u64,
+    q_abs_max: f32,
+    trunc_prob: f32,
+    trunc_rounds: u16,
+    dagger_prob: f32,
+) -> PyResult<(Bound<'py, PyBytes>, usize, usize, f64)> {
+    let t0 = std::time::Instant::now();
+    let cached = get_g85_cached_snaps()
+        .read()
+        .map_err(|_| PyValueError::new_err("snap cache poisoned"))?
+        .clone();
+    let (raw_bytes, n_recs, n_scanned) = py.allow_threads(|| {
+        let mut selected: Vec<FlatBattleState> = Vec::with_capacity(n_snap_use);
+        if n_snap_use > 0 && !cached.is_empty() {
+            let m = cached.len();
+            for i in 0..n_snap_use {
+                selected.push(cached[(snap_offset + i) % m].fast_clone(base_seed + i as u64));
+            }
+        }
+        let (recs, scanned) = generate_afterstate_records_fast_g85(
+            &selected,
+            n_procgen,
+            nodes_per_battle,
+            accel_mode,
+            n_screen,
+            n_refine,
+            n_tight,
+            hard_delta,
+            quiet_keep_prob,
+            base_seed,
+            q_abs_max,
+            trunc_prob,
+            trunc_rounds,
+            dagger_prob,
+        );
+        let nr = recs.len();
+        let bytes = pack_afterstate_records_binary(&recs);
+        (bytes, nr, scanned)
+    });
+    let elapsed = t0.elapsed().as_secs_f64();
+    Ok((PyBytes::new(py, &raw_bytes), n_recs, n_scanned, elapsed))
+}
+
+#[pyfunction]
+fn ebc_load_model(path: &str) -> PyResult<bool> {
+    crate::enemy_bc::load_enemy_bc_file(path).map_err(PyValueError::new_err)?;
+    Ok(true)
+}
+
+#[pyfunction]
+fn ebc_clear_model() -> PyResult<bool> {
+    crate::enemy_bc::clear_enemy_bc_model();
+    Ok(true)
+}
+
+#[pyfunction]
+fn ebc_is_loaded() -> PyResult<bool> {
+    Ok(crate::enemy_bc::get_enemy_bc_model().is_some())
+}
+
+#[pyfunction]
+fn ebc_extract_live_jsonl(py: Python<'_>, jsonl_path: &str, out_bin_path: &str) -> PyResult<String> {
+    py.allow_threads(|| crate::enemy_bc::extract_ebc_dataset_from_live_jsonl(jsonl_path, out_bin_path))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn ebc_extract_pretrain_procgen(py: Python<'_>, n_battles: usize, seed_base: u64, out_bin_path: &str) -> PyResult<String> {
+    py.allow_threads(|| crate::enemy_bc::extract_ebc_pretrain_from_procgen(n_battles, seed_base, out_bin_path))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn ebc_bench_throughput(py: Python<'_>, n_battles: usize, seed_base: u64) -> PyResult<String> {
+    Ok(py.allow_threads(|| crate::enemy_bc::bench_ebc_single_core_throughput(n_battles, seed_base)))
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(g85_cache_train_snapshots, m)?)?;
+    m.add_function(wrap_pyfunction!(g85_generate_afterstate_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_load_model, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_clear_model, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_is_loaded, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_extract_live_jsonl, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_extract_pretrain_procgen, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_bench_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(verify_cands_meta_only_parity, m)?)?;
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;

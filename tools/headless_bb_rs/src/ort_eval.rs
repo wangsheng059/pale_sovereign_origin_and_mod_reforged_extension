@@ -959,6 +959,7 @@ fn fill_compact_states_parallel(
     b_bucket: usize,
     n_bucket: usize,
     model_fe: usize,
+    allow_par: bool,
 ) {
     use rayon::prelude::*;
     let src_fe = crate::search::F_ENT;
@@ -1004,7 +1005,7 @@ fn fill_compact_states_parallel(
     // CRITICAL: Never enter Rayon's work-stealing scheduler while already on a Rayon worker thread
     // and holding `st.afterstate.lock()`, otherwise `latch.wait()` can steal an outer `par_iter` job
     // on the same thread and re-enter the non-reentrant `Mutex`!
-    if rayon::current_thread_index().is_none() && copy_b >= 32 {
+    if allow_par && rayon::current_thread_index().is_none() && copy_b >= 32 {
         dst_ent[..copy_b * ent_stride]
             .par_chunks_mut(ent_stride)
             .zip(dst_pair[..copy_b * pair_stride].par_chunks_mut(pair_stride))
@@ -1043,6 +1044,16 @@ pub fn eval_afterstate_compact_direct_ext(
     values_only: bool,
     want_aux: bool,
 ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), String> {
+    eval_afterstate_compact_direct_inner(states, n_in, values_only, want_aux, true)
+}
+
+fn eval_afterstate_compact_direct_inner(
+    states: &[crate::search::CompactBoardState],
+    n_in: usize,
+    values_only: bool,
+    want_aux: bool,
+    allow_par: bool,
+) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), String> {
     let batch_size = states.len();
     if batch_size == 0 {
         return Ok((Vec::new(), Vec::new(), Vec::new()));
@@ -1070,6 +1081,7 @@ pub fn eval_afterstate_compact_direct_ext(
                     b_bucket,
                     n_bucket,
                     model_fe,
+                    allow_par,
                 );
                 slot.io.bind_input("ent", &slot.t_ent).map_err(|e| format!("rebind ent err: {e}"))?;
                 slot.io.bind_input("pair", &slot.t_pair).map_err(|e| format!("rebind pair err: {e}"))?;
@@ -1125,4 +1137,185 @@ pub fn eval_afterstate_compact_direct_ext(
     drop(aft_guard);
     let (ent_b, pair_b, glob_b) = crate::search::pack_compact_states_for_ort(states, n_in);
     eval_afterstate_batch(&ent_b, &pair_b, &glob_b, batch_size, n_in)
+}
+
+// =================================================================================================
+// Gen 85 Stage 2 Layer A: Dedicated Single-Thread GPU Dynamic Batcher (Lockless 24-Worker Feed!)
+// =================================================================================================
+
+struct GpuBatchReq {
+    states: Vec<crate::search::CompactBoardState>,
+    n_bucket: usize,
+    want_aux: bool,
+    reply: std::sync::mpsc::SyncSender<Result<(Vec<f32>, Vec<f32>), String>>,
+}
+
+static GPU_BATCHER_TX: OnceLock<std::sync::mpsc::Sender<GpuBatchReq>> = OnceLock::new();
+
+fn flush_gpu_bucket(
+    reqs: &mut Vec<GpuBatchReq>,
+    n_bucket: usize,
+) {
+    if reqs.is_empty() {
+        return;
+    }
+    let mut all_states: Vec<crate::search::CompactBoardState> = Vec::with_capacity(128);
+    let mut lens: Vec<(usize, bool)> = Vec::with_capacity(reqs.len());
+    let mut any_aux = false;
+    for r in reqs.iter() {
+        lens.push((r.states.len(), r.want_aux));
+        if r.want_aux {
+            any_aux = true;
+        }
+        all_states.extend_from_slice(&r.states);
+    }
+    // CRITICAL: `allow_par = false` because all Rayon workers may be blocked in `rrx.recv()` waiting on this batcher!
+    let res = eval_afterstate_compact_direct_inner(&all_states, n_bucket, true, any_aux, false);
+    match res {
+        Ok((_, vals, aux)) => {
+            let tot = all_states.len().max(1);
+            let v_stride = vals.len() / tot;
+            let a_stride = if any_aux && !aux.is_empty() { aux.len() / tot } else { 0 };
+            let mut off = 0usize;
+            for (req, (len, want_a)) in reqs.drain(..).zip(lens.into_iter()) {
+                let v_slice = if v_stride > 0 {
+                    vals[off * v_stride..(off + len) * v_stride].to_vec()
+                } else {
+                    Vec::new()
+                };
+                let a_slice = if want_a && a_stride > 0 {
+                    aux[off * a_stride..(off + len) * a_stride].to_vec()
+                } else {
+                    Vec::new()
+                };
+                off += len;
+                let _ = req.reply.send(Ok((v_slice, a_slice)));
+            }
+        }
+        Err(e) => {
+            for req in reqs.drain(..) {
+                let _ = req.reply.send(Err(e.clone()));
+            }
+        }
+    }
+}
+
+fn get_gpu_batcher_tx() -> &'static std::sync::mpsc::Sender<GpuBatchReq> {
+    GPU_BATCHER_TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<GpuBatchReq>();
+        std::thread::Builder::new()
+            .name("g85_gpu_batcher".to_string())
+            .spawn(move || {
+                let mut q32: Vec<GpuBatchReq> = Vec::with_capacity(16);
+                let mut b32 = 0usize;
+                let mut q64: Vec<GpuBatchReq> = Vec::with_capacity(16);
+                let mut b64 = 0usize;
+                let max_b = 128usize;
+
+                while let Ok(first) = rx.recv() {
+                    let push_req = |req: GpuBatchReq,
+                                    q32: &mut Vec<GpuBatchReq>,
+                                    b32: &mut usize,
+                                    q64: &mut Vec<GpuBatchReq>,
+                                    b64: &mut usize| {
+                        let ln = req.states.len();
+                        if req.n_bucket <= BUCKET_N_SMALL {
+                            if *b32 > 0 && *b32 + ln > max_b {
+                                flush_gpu_bucket(q32, BUCKET_N_SMALL);
+                                *b32 = 0;
+                            }
+                            *b32 += ln;
+                            q32.push(req);
+                            if *b32 >= max_b {
+                                flush_gpu_bucket(q32, BUCKET_N_SMALL);
+                                *b32 = 0;
+                            }
+                        } else {
+                            if *b64 > 0 && *b64 + ln > max_b {
+                                flush_gpu_bucket(q64, BUCKET_N_LARGE);
+                                *b64 = 0;
+                            }
+                            *b64 += ln;
+                            q64.push(req);
+                            if *b64 >= max_b {
+                                flush_gpu_bucket(q64, BUCKET_N_LARGE);
+                                *b64 = 0;
+                            }
+                        }
+                    };
+
+                    push_req(first, &mut q32, &mut b32, &mut q64, &mut b64);
+
+                    // Coalesce concurrent worker requests within a 0.35 ms window to saturate RTX 4090 B=64/128 without idle bubbles!
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_micros(350);
+                    loop {
+                        while let Ok(nxt) = rx.try_recv() {
+                            push_req(nxt, &mut q32, &mut b32, &mut q64, &mut b64);
+                        }
+                        if b32 >= 112 || b64 >= 64 {
+                            break;
+                        }
+                        let now = std::time::Instant::now();
+                        if now >= deadline {
+                            break;
+                        }
+                        let rem = (deadline - now).min(std::time::Duration::from_micros(120));
+                        match rx.recv_timeout(rem) {
+                            Ok(nxt) => push_req(nxt, &mut q32, &mut b32, &mut q64, &mut b64),
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+                            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                        }
+                    }
+
+                    if !q32.is_empty() {
+                        flush_gpu_bucket(&mut q32, BUCKET_N_SMALL);
+                        b32 = 0;
+                    }
+                    if !q64.is_empty() {
+                        flush_gpu_bucket(&mut q64, BUCKET_N_LARGE);
+                        b64 = 0;
+                    }
+                }
+            })
+            .expect("spawn g85_gpu_batcher thread");
+        tx
+    })
+}
+
+/// Lockless batched GPU evaluation for concurrent Rayon sampling workers (`1` dedicated GPU thread, `B=64/128`).
+pub fn eval_afterstate_batched_gpu(
+    states: &[crate::search::CompactBoardState],
+    n_in: usize,
+    want_aux: bool,
+) -> Result<(Vec<f32>, Vec<f32>), String> {
+    if states.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    if !has_afterstate_model() {
+        return Err("afterstate model not loaded".to_string());
+    }
+    // Split oversized inputs (>128) cleanly into 128-board chunks
+    if states.len() > 128 {
+        let mut all_v = Vec::new();
+        let mut all_a = Vec::new();
+        for ch in states.chunks(128) {
+            let (v, a) = eval_afterstate_batched_gpu(ch, n_in, want_aux)?;
+            all_v.extend_from_slice(&v);
+            all_a.extend_from_slice(&a);
+        }
+        return Ok((all_v, all_a));
+    }
+    let n_bucket = select_n_bucket(n_in);
+    let (rtx, rrx) = std::sync::mpsc::sync_channel(1);
+    let req = GpuBatchReq {
+        states: states.to_vec(),
+        n_bucket,
+        want_aux,
+        reply: rtx,
+    };
+    get_gpu_batcher_tx()
+        .send(req)
+        .map_err(|_| "gpu_batcher channel closed".to_string())?;
+    rrx.recv()
+        .map_err(|_| "gpu_batcher reply dropped".to_string())?
 }

@@ -404,6 +404,7 @@ fn make_player_unit(uid: u16, side: u8, role: u8, tier: u8, rng: &mut FastRng, i
             a.ideal_range = 2;
             a.reach = 7;
             a.flags |= FL_IS_2H | FL_HAS_POLEARM_WEP | FL_BAG_WHIP | FL_BAG_NET;
+            a.flags2 |= FL2_HAS_BANNER;
             a.skills = SK_PRIMARY_MELEE | SK_RALLY | SK_DISARM | SK_ROTATION | SK_RECOVER;
             a.perks = PERK_QUICK_HANDS | PERK_NIMBLE | PERK_PATHFINDER | PERK_RECOVER | if t >= 1 { PERK_MAST_POLEARM } else { 0 };
         }
@@ -1067,6 +1068,7 @@ fn place_unit_column(state: &mut FlatBattleState, mut a: FlatActor, col_x: usize
     }
     a.uid = uid as u16;
     a.tile = t_idx;
+    a.hydrate_default_skill_slots();
     state.actors[uid] = a;
     state.occ_actor[t_idx as usize] = uid as i16;
     state.n_actors += 1;
@@ -1192,6 +1194,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
             // Add Bannerman (`SK_RALLY`) to Noble/Southern camp mirrors for authentic morale dynamics
             if (tmpl == 0 || tmpl == 3) && i == n_side - 3 {
                 u.skills |= SK_RALLY;
+                u.flags2 |= FL2_HAS_BANNER;
                 u.brav = 95;
             }
             let is_back = u.is_ranged() || (u.flags & FL_HVT_CASTER) != 0 || u.pri_max_r >= 2;
@@ -1211,10 +1214,10 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
             0 => [0, 0, 0, 1, 1, 2, 3, 6, 7, 4, 1, 2, 0, 1, 3, 4],     // Balanced Living + Banner + Thrower
             1 => [0, 0, 1, 1, 2, 2, 3, 6, 7, 4, 10, 9, 1, 2, 3, 7],    // Anatomist / High-Tempo Duelist + Thrower
             2 => [0, 0, 0, 3, 3, 6, 7, 8, 4, 4, 2, 4, 0, 3, 7, 8],     // Ranged-Heavy Skirmish + Handgonne + Thrower
-            3 => [0, 0, 0, 1, 1, 11, 1, 1, 2, 6, 3, 7, 0, 1, 11, 3],   // Solidified p_style=3 Heavy 2H Frontline!
-            8 => [0, 0, 0, 0, 11, 11, 9, 9, 2, 6, 3, 3, 8, 8, 7, 4],   // Gen 81 Peasant16 (14-16 Militia + 2x Handgonne + 2x Flail + 2x BF GS!)
-            9 => [0, 0, 1, 1, 11, 10, 10, 9, 9, 2, 6, 7, 1, 10, 9, 3], // Gen 81 GladElite12 (10-12 Elite Gladiators + Mace/Dagger + Flail Duelists!)
-            _ => [5, 5, 5, 0, 0, 1, 2, 3, 6, 7, 4, 5, 5, 0, 1, 5],     // Pale Sovereign Champion/Scourge
+            3 => [0, 0, 0, 1, 1, 11, 6, 1, 2, 1, 3, 7, 0, 1, 11, 3],   // Solidified p_style=3 Heavy 2H Frontline (Bannerman inside top 8!)
+            8 => [0, 0, 0, 0, 11, 11, 6, 9, 9, 2, 3, 3, 8, 8, 7, 4],   // Gen 81 Peasant16 (14-16 Militia + Bannerman + Handgonne + Flail + BF GS!)
+            9 => [0, 0, 1, 1, 11, 10, 6, 9, 9, 2, 10, 7, 1, 10, 9, 3], // Gen 85 GladElite12 (Bannerman at idx 6 so 9-man squads never lose Bannerman!)
+            _ => [5, 5, 5, 0, 0, 1, 6, 2, 3, 7, 4, 5, 5, 0, 1, 5],     // Pale Sovereign Champion/Scourge (living Bannerman inside 9-man squad!)
         }
     };
 
