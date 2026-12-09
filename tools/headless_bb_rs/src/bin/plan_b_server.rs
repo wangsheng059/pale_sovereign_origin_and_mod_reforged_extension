@@ -11,7 +11,15 @@
 
 use headless_bb_rs::enemy_bc;
 use headless_bb_rs::ort_eval;
-use headless_bb_rs::search::{eval_afterstate_single_node, ismcts_search, load_afterstate_head_file};
+use headless_bb_rs::plan_b_eval::{
+    decide_plan_b_on_state, PlanBDecisionConfig, ALL_REGIMES, DEFAULT_ATOMIC_ACCEPT_MARGIN,
+    DEFAULT_CRITICAL_BUDGET_MS, DEFAULT_ENABLE_ENEMY_MIN_NODES, DEFAULT_ENEMY_AGGRO_MODE,
+    DEFAULT_LEAF_BLEND_W, DEFAULT_LEAF_HORIZON, DEFAULT_LEAF_MODE, DEFAULT_LIVE_PUCT_MAX_DEPTH,
+    DEFAULT_MAX_CANDS, DEFAULT_MENTOR_K_MULT, DEFAULT_NON_PALE_MACRO_MODE, DEFAULT_PUCT_MAX_DEPTH,
+    DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_USE_INTERNAL_NN_PRIORS,
+    DEFAULT_USE_U_PVE,
+};
+use headless_bb_rs::search::load_afterstate_head_file;
 use headless_bb_rs::state::parse_live_public_json;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -24,13 +32,6 @@ use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-
-const ALL_REGIMES: [&str; 4] = [
-    "R0_gen75_default",
-    "R1_cover_screen",
-    "R2_aggressive_hvt",
-    "R3_counter_control",
-];
 
 const PALE_JSON_KEYS: [&str; 14] = [
     "canCE",
@@ -48,23 +49,6 @@ const PALE_JSON_KEYS: [&str; 14] = [
     "canCShot",
     "canSStrike",
 ];
-
-const DEFAULT_LEAF_MODE: u8 = 4;
-const DEFAULT_LEAF_BLEND_W: f32 = 0.25;
-const DEFAULT_LEAF_HORIZON: u16 = 5;
-const DEFAULT_PUCT_MAX_DEPTH: u8 = 6;
-const DEFAULT_LIVE_PUCT_MAX_DEPTH: u8 = 8;
-const DEFAULT_ENABLE_ENEMY_MIN_NODES: bool = true;
-const DEFAULT_USE_INTERNAL_NN_PRIORS: bool = true;
-const DEFAULT_NON_PALE_MACRO_MODE: &str = "off";
-const DEFAULT_ATOMIC_ACCEPT_MARGIN: f64 = 7.6;
-const DEFAULT_PURE_PLAN_B_MODE: bool = false;
-const DEFAULT_PURE_PLAN_B_TIE_EPS: f64 = 0.35;
-const DEFAULT_USE_U_PVE: bool = false;
-const DEFAULT_MAX_CANDS: i64 = 32;
-const DEFAULT_CRITICAL_BUDGET_MS: i64 = 780;
-const DEFAULT_MENTOR_K_MULT: f64 = 1.65;
-const DEFAULT_ENEMY_AGGRO_MODE: u8 = 0;
 
 struct ServerState {
     engine_tag: String,
@@ -364,7 +348,7 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
 fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerState) -> Value {
     let t0 = Instant::now();
-    let mut budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 780);
+    let budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 780);
     let n_beliefs = val_i64(payload, "n_beliefs", 16).clamp(2, 16) as usize;
     let mode_macro = val_bool(payload, "mode_macro", false);
     let fallback_regime = val_i64(payload, "fallback_regime", 0).clamp(0, 3) as usize;
@@ -483,26 +467,6 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         parsed_ruid
     };
 
-    // Dynamic budget scaling (matches rollout_server.py)
-    if !mode_macro && budget_ms >= 220 {
-        let n_vis_foes = actors_list
-            .iter()
-            .filter(|a| val_i64(a, "side", 0) == 1)
-            .count();
-        let root_a = actors_list.get(root_uid);
-        let r_hp_pct = root_a
-            .map(|ra| val_f64(ra, "hp", 100.0) / val_f64(ra, "hpMax", 100.0).max(1.0))
-            .unwrap_or(1.0);
-        let is_chief_or_crisis = root_a.map(is_pale_actor_json).unwrap_or(false) || r_hp_pct <= 0.55;
-        if !is_chief_or_crisis {
-            if n_vis_foes <= 4 {
-                budget_ms = budget_ms.min(180);
-            } else if n_vis_foes <= 7 {
-                budget_ms = budget_ms.min(280);
-            }
-        }
-    }
-
     let leaf_m = val_i64(payload, "leaf_mode", DEFAULT_LEAF_MODE as i64) as u8;
     let leaf_w = val_f64(payload, "leaf_blend_w", DEFAULT_LEAF_BLEND_W as f64) as f32;
     let leaf_h = val_i64(payload, "leaf_horizon", DEFAULT_LEAF_HORIZON as i64) as u16;
@@ -512,356 +476,45 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let en_min = val_bool(payload, "enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES);
     let en_aggro = val_i64(payload, "enemy_aggro_mode", DEFAULT_ENEMY_AGGRO_MODE as i64) as u8;
 
-    // Root True Afterstate neural prior: shared directly inside `ismcts_search` when `use_int_nn` is enabled!
-    let mut nn_probs: Option<Vec<f32>> = None;
-    let mut nn_val: f64 = 0.0;
-    let mut nn_ms: f64 = 0.0;
-    if st.ranker_ready && !use_int_nn {
-        let t_nn = Instant::now();
-        if let Ok((_logits, probs, v_pre, _vp, _ap, _cands, _nent)) =
-            eval_afterstate_single_node(&state, use_ruid, fallback_regime as u8, mode_macro, 1.15)
-        {
-            nn_probs = Some(probs);
-            nn_val = v_pre as f64;
-            nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
-        }
-    }
-    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 740) as u64;
-
-    let res = ismcts_search(
-        &state,
-        use_ruid,
-        rem_budget,
+    // Shared Rust Plan B decision core (1:1 identical with offline pure-Rust evaluator `plan_b_eval.rs`)!
+    let dec_cfg = PlanBDecisionConfig {
+        budget_ms,
+        max_sims: 0,
         n_beliefs,
-        nn_probs.as_deref(),
-        fallback_regime as u8,
-        rng_seed,
         mode_macro,
-        leaf_w,
-        leaf_h,
-        puct_d,
-        leaf_m,
-        use_int_nn,
-        en_min,
-        0,
-        en_aggro,
-    );
-    if nn_probs.is_none() && res.root_priors.is_some() {
-        nn_probs = res.root_priors.clone();
-        nn_val = res.root_v_pre as f64;
-        nn_ms = res.root_nn_ms;
-    }
-
-    let mut best_idx = res.best_idx;
-    let mut best_kind = res.best_cand.kind;
-    let mut best_target_uid = res.best_cand.target_uid as i64;
-    let mut best_dest_tile = res.best_cand.dest_tile as i64;
-
-    let cand_q: Vec<f64> = res.cand_q.iter().map(|&x| x as f64).collect();
-    let cand_diff: Vec<f64> = res.cand_diff.iter().map(|&x| x as f64).collect();
-    let cand_se: Vec<f64> = res.cand_se.iter().map(|&x| x as f64).collect();
-    let cand_visits: &[u32] = &res.cand_visits;
-
-    let n_vis_ranged = actors_list
-        .iter()
-        .filter(|a| val_i64(a, "side", 0) == 1 && val_bool(a, "isRng", false))
-        .count();
-    let n_vis_beasts = actors_list
-        .iter()
-        .filter(|a| {
-            val_i64(a, "side", 0) == 1
-                && (val_bool(a, "isBeast", false) || val_bool(a, "isUnhold", false))
-        })
-        .count();
-    let n_my_shields = actors_list
-        .iter()
-        .filter(|a| {
-            val_i64(a, "side", 1) == 0
-                && val_bool(a, "hasSh", false)
-                && !val_bool(a, "isSum", false)
-        })
-        .count();
-    let heavy_beast_rush = n_vis_beasts >= 4 && n_vis_ranged == 0 && n_my_shields >= 2;
-
-    let mut regime_idx = fallback_regime;
-    let mut active_regime = ALL_REGIMES[regime_idx];
-    let mut switched = false;
-    let mut override_active = false;
-    let mut gap = 0.0f64;
-    let mut combined = cand_diff.clone();
-
-    if mode_macro && cand_diff.len() == 4 && cur_round <= 2 {
-        let mut best_blend = fallback_regime;
-        let mut best_eff = -1e9f64;
-        for i in 0..4 {
-            if i == fallback_regime {
-                continue;
-            }
-            if is_pale_co {
-                if i == 2 || i == 3 {
-                    continue;
-                }
-                if i == 0 && fallback_regime != 0 {
-                    let lcb_0 = cand_diff[0] - 0.90 * cand_se[0];
-                    if lcb_0 >= 2.0 && lcb_0 > best_eff {
-                        best_eff = lcb_0;
-                        best_blend = 0;
-                    }
-                    continue;
-                }
-                if i == 1 {
-                    if n_vis_ranged >= 2 {
-                        let lcb_1 = cand_diff[1] - 0.90 * cand_se[1];
-                        if lcb_1 <= 0.0 {
-                            continue;
-                        }
-                        combined[1] = lcb_1;
-                        if lcb_1 >= 10.0 && lcb_1 > best_eff {
-                            best_eff = lcb_1;
-                            best_blend = 1;
-                        }
-                    } else if heavy_beast_rush {
-                        let lcb_1 = cand_diff[1] - 0.85 * cand_se[1];
-                        combined[1] = lcb_1;
-                        if lcb_1 >= 4.0 && lcb_1 > best_eff {
-                            best_eff = lcb_1;
-                            best_blend = 1;
-                        }
-                    }
-                }
-            } else if non_pale_macro_mode == "strict_lcb" {
-                if i == 2 {
-                    continue;
-                }
-                let n_my_ranged = actors_list
-                    .iter()
-                    .filter(|a| {
-                        val_i64(a, "side", 1) == 0
-                            && val_bool(a, "isRng", false)
-                            && !val_bool(a, "isSum", false)
-                    })
-                    .count();
-                if i == 1 {
-                    if n_vis_ranged < 3 || n_vis_ranged <= n_my_ranged {
-                        continue;
-                    }
-                    let lcb_1 = cand_diff[1] - 0.85 * cand_se[1];
-                    combined[1] = lcb_1;
-                    if lcb_1 >= 4.0 && lcb_1 > best_eff {
-                        best_eff = lcb_1;
-                        best_blend = 1;
-                    }
-                } else if i == 3 {
-                    let lcb_3 = cand_diff[3] - 0.95 * cand_se[3];
-                    combined[3] = lcb_3;
-                    if lcb_3 >= 6.0 && lcb_3 > best_eff {
-                        best_eff = lcb_3;
-                        best_blend = 3;
-                    }
-                } else if i == 0 && fallback_regime != 0 {
-                    let lcb_0 = cand_diff[0] - 1.10 * cand_se[0];
-                    combined[0] = lcb_0;
-                    if lcb_0 >= 14.0 && lcb_0 > best_eff {
-                        best_eff = lcb_0;
-                        best_blend = 0;
-                    }
-                }
-            }
-        }
-        best_idx = best_blend;
-        if best_blend != fallback_regime {
-            gap = best_eff;
-            regime_idx = best_blend;
-            active_regime = ALL_REGIMES[regime_idx];
-            switched = true;
-        }
-    } else if !mode_macro && cand_diff.len() >= 2 && pure_plan_b_mode && res.total_sims >= 64 {
-        // Gen 84 Pillar 2: Variance-Aware Empirical-Bayes Pure Plan B unified command.
-        // Abolishes the 7.6 Plan A privilege barrier (`tie_eps` only) while guarding against K<=32 high-SE Winner's Curse!
-        let k = cand_diff.len();
-        let m_tested = (1..k)
-            .filter(|&j| cand_visits.get(j).copied().unwrap_or(0) >= 8)
-            .count()
-            .max(1) as f64;
-        let z_pb = (if matches!(leaf_m, 3 | 5 | 6) { 0.95 } else { 0.90 }) + 0.08 * m_tested.ln();
-        let tau_sq = 64.0f64;
-        let mut best_p_idx = 0usize;
-        let mut best_p_score = 0.0f64;
-        for i in 1..k {
-            let v_cnt = cand_visits.get(i).copied().unwrap_or(0);
-            if v_cnt < 8 {
-                continue;
-            }
-            let d_i = cand_diff[i];
-            let se_i = cand_se.get(i).copied().unwrap_or(0.0).max(0.5);
-            let lcb_i = d_i - z_pb * se_i;
-            if lcb_i <= tie_eps {
-                continue;
-            }
-            let nf = v_cnt as f64;
-            let eb_i = d_i * (tau_sq / (tau_sq + se_i * se_i)) * (nf / (nf + 4.0));
-            if eb_i > best_p_score + 1e-9 {
-                best_p_score = eb_i;
-                best_p_idx = i;
-            }
-        }
-        if best_p_idx > 0 {
-            best_idx = best_p_idx;
-            gap = best_p_score;
-            if let Some(c) = res.cands.get(best_idx) {
-                best_kind = c.kind;
-                best_target_uid = c.target_uid as i64;
-                best_dest_tile = c.dest_tile as i64;
-            }
-            if best_kind != 0 {
-                override_active = true;
-            }
-        } else {
-            best_idx = 0;
-            gap = best_p_score;
-            best_kind = 0;
-            best_target_uid = -1;
-            best_dest_tile = -1;
-        }
-    } else if !mode_macro && cand_diff.len() >= 2 {
-        // Gen 82 Universal Adaptive Margin (1:1 parity with plan_b_policy.py & rollout_server.py; zero 2.5x/2.75x move/wait multipliers!)
-        let k = cand_diff.len();
-        let m_tested = (1..k.min(cand_visits.len()))
-            .filter(|&j| cand_visits[j] >= 8)
-            .count()
-            .max(1);
-        let z_base = if leaf_m == 1 {
-            1.35
-        } else if leaf_m == 3 || leaf_m == 5 {
-            1.18
-        } else {
-            1.06
-        };
-        let z_conf = z_base + 0.09 * (m_tested as f64).ln();
-        let se_floor = if rem_budget >= 250 {
-            1.60
-        } else if rem_budget >= 155 {
-            1.35
-        } else {
-            1.00
-        };
-        let tot_alt_vis: u32 = (1..k.min(cand_visits.len())).map(|j| cand_visits[j]).sum::<u32>().max(1);
-        let board_mult = (0.88 + 0.009 * ((actors_list.len() as f64 - 14.0).max(0.0))).clamp(0.88, 1.15);
-        let nn_slice = nn_probs.as_deref();
-        let has_nn = nn_slice.map(|s| s.len() >= k).unwrap_or(false);
-        let p0 = if has_nn { (nn_slice.unwrap()[0] as f64).max(1e-4) } else { 0.25 };
-
-        let is_root_chief = actors_list.get(root_uid).map(is_pale_actor_json).unwrap_or(false);
-        let ra = actors_list.get(root_uid);
-        let rx = ra.map(|a| val_i64(a, "x", 0)).unwrap_or(0);
-        let ry = ra.map(|a| val_i64(a, "y", 0)).unwrap_or(0);
-        let rq = rx;
-        let rr = ry - (rx >> 1);
-        let mut adj_foes = 0usize;
-        let mut adj_unhold = false;
-        for a_e in &actors_list {
-            if val_i64(a_e, "side", 0) != 1 {
-                continue;
-            }
-            let ex = val_i64(a_e, "x", -99);
-            let ey = val_i64(a_e, "y", -99);
-            let eq = ex;
-            let er = ey - (ex >> 1);
-            let dist = ((rq - eq).abs() + (rr - er).abs() + ((rq + rr) - (eq + er)).abs()) >> 1;
-            if dist == 1 {
-                adj_foes += 1;
-                if val_bool(a_e, "isUnhold", false)
-                    || (val_bool(a_e, "isBeast", false) && val_i64(a_e, "hpMax", 0) >= 350)
-                {
-                    adj_unhold = true;
-                }
-            }
-        }
-        let r_hp_pct = ra
-            .map(|a| val_f64(a, "hp", 100.0) / val_f64(a, "hpMax", 100.0).max(1.0))
-            .unwrap_or(1.0);
-        let healthy_solo_sw = adj_foes <= 1 && r_hp_pct >= 0.65;
-
-        let mut best_pass_idx = 0usize;
-        let mut best_pass_lcb = -1e9f64;
-        let mut best_pass_req = 1e9f64;
-        let mut max_any_lcb = -1e9f64;
-
-        for i in 1..k {
-            let v_cnt = cand_visits.get(i).copied().unwrap_or(0);
-            if v_cnt < 8 {
-                continue;
-            }
-            let se_i = cand_se.get(i).copied().unwrap_or(99.0);
-            let lcb_i = cand_diff[i] - z_conf * se_i.hypot(se_floor);
-            if lcb_i > max_any_lcb {
-                max_any_lcb = lcb_i;
-            }
-            if lcb_i <= 0.0 {
-                continue;
-            }
-            let cand_k = res.cands.get(i).map(|c| c.kind).unwrap_or(0);
-            let prior_mult: f64 = if has_nn {
-                let pr = nn_slice.unwrap();
-                let pi = pr[i] as f64;
-                let nn_rank = (0..k).filter(|&j| (pr[j] as f64) > pi + 1e-7).count();
-                let base_pm: f64 = if nn_rank <= 1 || pi >= p0 {
-                    0.55
-                } else if nn_rank <= 3 || pi >= 0.55 * p0 {
-                    0.85
-                } else {
-                    1.35
-                };
-                if matches!(cand_k, 1 | 15 | 16 | 45 | 46 | 47 | 48) {
-                    base_pm.max(if nn_rank == 0 { 1.0 } else { 1.18 })
-                } else {
-                    base_pm
-                }
-            } else {
-                1.0
-            };
-            let vis_share = (v_cnt as f64) / (tot_alt_vis as f64);
-            let vis_mult = if v_cnt >= 16 && vis_share >= 0.32 {
-                0.82
-            } else if v_cnt < 10 {
-                1.12
-            } else {
-                1.00
-            };
-            let unit_mult = if is_root_chief {
-                DEFAULT_MENTOR_K_MULT
-            } else if cand_k == 5 {
-                if adj_unhold { 3.5 } else if healthy_solo_sw { 1.65 } else { 1.0 }
-            } else {
-                1.0
-            };
-            let req_i = (accept_margin * board_mult * vis_mult * prior_mult * unit_mult).max(0.10);
-            if lcb_i >= req_i {
-                if lcb_i > best_pass_lcb + 1e-9 || ((lcb_i - best_pass_lcb).abs() <= 1e-9 && req_i < best_pass_req) {
-                    best_pass_idx = i;
-                    best_pass_lcb = lcb_i;
-                    best_pass_req = req_i;
-                }
-            }
-        }
-        best_idx = best_pass_idx;
-        if best_pass_idx > 0 {
-            gap = best_pass_lcb;
-            if let Some(c) = res.cands.get(best_idx) {
-                best_kind = c.kind;
-                best_target_uid = c.target_uid as i64;
-                best_dest_tile = c.dest_tile as i64;
-            }
-            if best_kind != 0 {
-                override_active = true;
-            }
-        } else {
-            gap = if max_any_lcb < -1e8 { 0.0 } else { max_any_lcb };
-            best_kind = 0;
-            best_target_uid = -1;
-            best_dest_tile = -1;
-        }
-    }
+        fallback_regime,
+        rng_seed,
+        pure_plan_b_mode,
+        tie_eps,
+        accept_margin,
+        non_pale_macro_mode: non_pale_macro_mode.to_string(),
+        leaf_mode: leaf_m,
+        leaf_blend_w: leaf_w,
+        leaf_horizon: leaf_h,
+        puct_max_depth: puct_d,
+        use_internal_nn_priors: use_int_nn,
+        enable_enemy_min_nodes: en_min,
+        enemy_aggro_mode: en_aggro,
+        mentor_k_mult: DEFAULT_MENTOR_K_MULT,
+        ranker_ready: st.ranker_ready,
+        scale_dynamic_budget: true,
+        is_crisis_override: false,
+    };
+    let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
+    let best_idx = dec.best_idx;
+    let best_kind = dec.best_cand.kind;
+    let best_target_uid = dec.best_cand.target_uid as i64;
+    let best_dest_tile = dec.best_cand.dest_tile as i64;
+    let regime_idx = dec.regime_idx;
+    let active_regime = dec.active_regime;
+    let switched = dec.switched;
+    let override_active = dec.override_active;
+    let gap = dec.gap;
+    let combined = dec.combined;
+    let cand_q = dec.cand_q;
+    let nn_probs = dec.nn_probs;
+    let nn_val = dec.nn_val;
+    let nn_ms = dec.nn_ms;
 
     let target_ext_id = if best_target_uid >= 0 && (best_target_uid as usize) < actors_list.len() {
         val_i64(&actors_list[best_target_uid as usize], "id", -1)
@@ -932,7 +585,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
                 "dest_x": dest_x,
                 "dest_y": dest_y,
                 "crn_seed": rng_seed,
-                "total_sims": res.total_sims,
+                "total_sims": dec.total_sims,
                 "elapsed_ms": round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2),
                 "live": live_val,
             })
@@ -974,17 +627,17 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         "dest_y": dest_y,
         "focus_target_id": focus_target_id,
         "line_anchor": line_anchor,
-        "critical_ext": res.critical_ext,
-        "max_depth": res.max_depth_reached,
-        "min_nodes_expanded": res.min_nodes_expanded,
+        "critical_ext": dec.critical_ext,
+        "max_depth": dec.max_depth_reached,
+        "min_nodes_expanded": dec.min_nodes_expanded,
         "gap": round_dec(gap, 3),
         "scores": scores_r,
         "cand_q": cand_q_r,
-        "cand_visits": res.cand_visits,
+        "cand_visits": dec.cand_visits,
         "nn_probs": nn_probs,
         "nn_value": round_dec(nn_val, 4),
         "nn_ms": round_dec(nn_ms, 2),
-        "total_sims": res.total_sims,
+        "total_sims": dec.total_sims,
         "payload_bytes": payload_bytes,
         "elapsed_ms": elapsed_ms,
     })
@@ -1578,8 +1231,8 @@ fn main() {
         if let Some(ep) = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v1.bin") {
             let ep_s = ep.to_string_lossy().to_string();
             match enemy_bc::load_enemy_bc_file(&ep_s) {
-                Ok(msg) => {
-                    println!("[AI] Enemy BC loaded: {msg}");
+                Ok(()) => {
+                    println!("[AI] Enemy BC loaded: {ep_s}");
                     enemy_bc_loaded = true;
                 }
                 Err(e) => {

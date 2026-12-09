@@ -8,8 +8,17 @@ use crate::policy::*;
 use crate::procgen::{generate_procedural_battle, GEN80_ENEMY_SCHED, GEN81_ENEMY_SCHED, GEN84_ENEMY_SCHED};
 use crate::state::*;
 use rayon::prelude::*;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
+
+/// Optional fixed-simulation cap for fast diagnostic evaluations (`0` = disabled, wall-clock budget only).
+static PUCT_SIM_CAP: AtomicU32 = AtomicU32::new(0);
+
+/// Set optional fixed-simulation cap (`0` = disabled) and return the previous value.
+pub fn set_puct_sim_cap(cap: u32) -> u32 {
+    PUCT_SIM_CAP.swap(cap, Ordering::Relaxed)
+}
 
 pub const MAX_NN_ACTORS: usize = 48;
 pub const MAX_NN_CORPSES: usize = 8;
@@ -2312,9 +2321,14 @@ fn run_wave_batched_puct_gen79(
         1u32
     };
 
+    let sim_cap = PUCT_SIM_CAP.load(Ordering::Relaxed);
+    let s1_sim_cap = if sim_cap > 0 { (sim_cap / 2).max(k as u32) } else { 0 };
     for wave in 0..s1_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
         if wave >= s1_warm_waves && elapsed_now >= stage1_budget_ms {
+            break;
+        }
+        if s1_sim_cap > 0 && wave > 0 && s1_tot >= s1_sim_cap {
             break;
         }
         if elapsed_now >= hard_ms {
@@ -2659,6 +2673,9 @@ fn run_wave_batched_puct_gen79(
             }
         }
         if wave > 0 && elapsed_now >= eff_hard_ms {
+            break;
+        }
+        if sim_cap > 0 && wave > 0 && total_sims >= sim_cap {
             break;
         }
 
@@ -3195,7 +3212,13 @@ pub fn ismcts_search(
     // 2. Paired-CRN PUCT waves: always pair `cur_rg` with the top UCB alternative on identical RNG & beliefs!
     let c_puct = 65.0f64;
     let batch_r = 12usize;
-    let max_macro_sims: u32 = if hard_ms >= 280 { 960 } else { 576 };
+    let macro_sim_cap = PUCT_SIM_CAP.load(Ordering::Relaxed);
+    let base_macro_sims: u32 = if hard_ms >= 280 { 960 } else { 576 };
+    let max_macro_sims: u32 = if macro_sim_cap > 0 {
+        base_macro_sims.min(macro_sim_cap.max(48))
+    } else {
+        base_macro_sims
+    };
     while (t0.elapsed().as_millis() as u64) < hard_ms && total_sims < max_macro_sims {
         wave += 1;
         let sqrt_n = (total_sims as f64).sqrt();

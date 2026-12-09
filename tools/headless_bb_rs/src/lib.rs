@@ -6,6 +6,7 @@ pub mod combat;
 pub mod enemy_bc;
 pub mod hex;
 pub mod ort_eval;
+pub mod plan_b_eval;
 pub mod policy;
 pub mod procgen;
 pub mod search;
