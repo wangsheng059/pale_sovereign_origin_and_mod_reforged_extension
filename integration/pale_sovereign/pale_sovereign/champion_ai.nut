@@ -342,7 +342,9 @@ S.planChampionEngagement <- function( _behavior, _actor )
             }
         }
     }
-    if (isChamp && smart && candPlans.len() >= 2 && ::Autopilot.conf("bgpMicroRollout"))
+    local planBOnline = ("BGP" in ::getroottable()) && ("Autopilot" in ::BGP) && ("Frontline" in ::BGP.Autopilot)
+        && ("Rollout" in ::BGP.Autopilot.Frontline) && ::BGP.Autopilot.Frontline.Rollout.ServerOnline;
+    if (isChamp && smart && candPlans.len() >= 2 && !planBOnline && ::Autopilot.conf("bgpMicroRollout"))
     {
         try
         {

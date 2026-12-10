@@ -156,7 +156,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         this.m.IsPlanBAtomic = false;
         // 0-PlanB. Gen 78 Live Plan B Coprocessor Executor (ZERO overhead when server offline or R0_gen75_default!).
-        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout"))
+        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline"))
         {
             local pbState = F.battleState();
             // Discard stale commands belonging to another round or actor

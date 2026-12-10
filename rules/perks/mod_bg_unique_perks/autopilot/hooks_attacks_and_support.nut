@@ -562,7 +562,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             done = __original(_entity);
         }
 
-        if (done && this.m.Score > 0 && smart && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
+        if (done && this.m.Score > 0 && smart && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
         {
             try {
                 local sk = this.m.Skill;

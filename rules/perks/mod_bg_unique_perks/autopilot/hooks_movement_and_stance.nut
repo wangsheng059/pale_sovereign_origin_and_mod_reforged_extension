@@ -575,7 +575,7 @@ local F = A.Frontline;
                 this.m.Score = 0;
             }
             else if (stopTile.ID != myTile.ID && stopTile.ID == this.m.TargetTile.ID
-                && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion")
+                && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion")
                 && !F.isRangedRole(_entity) && !F.isCasterRole(_entity) && _entity.getIdealRange() == 1)
             {
                 // Gen 62 Universal 1-Tile Melee Engagement Rollout (`g62_universal_rollout`):
@@ -1167,7 +1167,7 @@ local F = A.Frontline;
         }
         F.Rollout.SNHCands = [];
         local score = __original(_entity);
-        if (smart && score > 0 && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion") && F.Rollout.SNHCands.len() >= 2)
+        if (smart && score > 0 && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion") && F.Rollout.SNHCands.len() >= 2)
         {
             try {
                 F.Rollout.SNHCands.sort(@(a, b) b.Score <=> a.Score);
@@ -1325,7 +1325,7 @@ local F = A.Frontline;
         else if (exp.NearAllies2 == 0) s *= 0.62;
         if (exp.ThreatDist2 >= 2 && exp.AdjShieldAllies == 0 && scr.Blockers == 0) s *= 0.75;
         if (_apCost == 0 && dZoc == 0) s *= 1.06;
-        if (s > 0.0 && dZoc <= 1 && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
+        if (s > 0.0 && dZoc <= 1 && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
         {
             local skAP = ::Math.max(1, _skill.getActionPointCost());
             local remAP = ::Math.max(0, _entity.getActionPoints() - _apCost);

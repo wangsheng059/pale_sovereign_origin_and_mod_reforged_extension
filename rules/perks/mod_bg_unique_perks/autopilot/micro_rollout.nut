@@ -1860,7 +1860,7 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_default", function(q) {
     q.evaluate = @(__original) function( _entity ) {
         local done = __original(_entity);
-        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline") || !::Autopilot.conf("bgpMicroRollout"))
+        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline") || F.Rollout.ServerOnline || !::Autopilot.conf("bgpMicroRollout"))
             return done;
         local isChampGuard = ::BGP.Champion.isGuard(_entity);
         if (!::Autopilot.isUnderAIControl(_entity) && !isChampGuard)
@@ -2012,7 +2012,7 @@ if (::Hooks.hasMod("mod_reforged"))
 // When online, fires `/plan_b_decide` via CoherentUI and yields render frames until delivery (hard <= 285ms timeout).
 ::BGP.HooksMod.hook("scripts/ai/tactical/agent", function(q) {
     q.think = @(__original) function( _evaluateOnly = false ) {
-        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline") && ::Autopilot.conf("bgpMicroRollout"))
+        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline"))
         {
             local actor = this.getActor();
             if (actor != null && !::MSU.isNull(actor) && actor.isAlive() && actor.isPlacedOnMap()
