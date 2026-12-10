@@ -3595,6 +3595,13 @@ fn ebc_is_loaded() -> PyResult<bool> {
 }
 
 #[pyfunction]
+#[pyo3(signature = (temp=0.55, aggro_prob=0.30))]
+fn ebc_set_runtime_params(temp: f32, aggro_prob: f32) -> PyResult<(f32, f32)> {
+    crate::enemy_bc::set_ebc_runtime_params(temp, aggro_prob);
+    Ok((crate::enemy_bc::get_ebc_temp(), crate::enemy_bc::get_ebc_aggro_prob()))
+}
+
+#[pyfunction]
 fn ebc_extract_live_jsonl(py: Python<'_>, jsonl_path: &str, out_bin_path: &str) -> PyResult<String> {
     py.allow_threads(|| crate::enemy_bc::extract_ebc_dataset_from_live_jsonl(jsonl_path, out_bin_path))
         .map_err(PyValueError::new_err)
@@ -3637,6 +3644,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ebc_load_model, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_clear_model, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_is_loaded, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_set_runtime_params, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_extract_live_jsonl, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_extract_pretrain_procgen, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_bench_throughput, m)?)?;

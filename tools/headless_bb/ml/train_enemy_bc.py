@@ -30,7 +30,7 @@ FEAT_DIM = 48
 HIDDEN_DIM = 32
 NUM_FAM = 7
 NUM_ACT = 16
-MAX_CANDS = 12
+MAX_CANDS = 16
 FAM_NAMES = ["Orcs", "Necro", "Ancient", "Nobles", "Nomads", "Southern", "BeastsGoblins"]
 
 

@@ -1222,14 +1222,20 @@ pub fn run_full_battle_rs(
                     match e_mode {
                         EnemyRegimeMode::Ebc => {
                             if let Some(ref ebc) = ebc_arc {
-                                enemy_bc::step_enemy_bc_mixed(&mut b, uid, ebc, 0.70, 0.20)
+                                enemy_bc::step_enemy_bc_mixed(
+                                    &mut b,
+                                    uid,
+                                    ebc,
+                                    enemy_bc::get_ebc_temp(),
+                                    enemy_bc::get_ebc_aggro_prob(),
+                                )
                             } else {
                                 step_actor_regime(&mut b, uid, REGIME_ENEMY_AGGRO)
                             }
                         }
                         EnemyRegimeMode::EbcPure => {
                             if let Some(ref ebc) = ebc_arc {
-                                enemy_bc::step_enemy_bc_mixed(&mut b, uid, ebc, 0.70, 0.0)
+                                enemy_bc::step_enemy_bc_mixed(&mut b, uid, ebc, enemy_bc::get_ebc_temp(), 0.0)
                             } else {
                                 step_actor_regime(&mut b, uid, REGIME_ENEMY_AGGRO)
                             }

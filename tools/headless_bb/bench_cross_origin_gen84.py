@@ -51,12 +51,14 @@ SPLIT_FILES = {
     "dev48": "snapshots_dev_cross_origin_gen83.json",
     "dev96": "snapshots_dev_gen84.json",
     "dev96_g85": "snapshots_dev_gen85.json",
+    "dev96_g86": "snapshots_dev_gen86.json",
     "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
     "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
+    "blind300_gen86": "snapshots_blind_cross_origin_gen86.json",
 }
 
-ENEMY_FAMILY_ORDER = ("Orcs", "Undead", "Nomads", "Nobles", "Southern", "Beasts")
+ENEMY_FAMILY_ORDER = ("Orcs", "Undead", "Nomads", "Nobles", "Southern", "Beasts", "Goblins")
 
 
 def wilson_ci_95(wins: int, n: int) -> Tuple[float, float]:

@@ -1496,7 +1496,13 @@ fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, syn
             return;
         }
         let step_res = if let Some(ref ebc) = ebc_opt {
-            crate::enemy_bc::step_enemy_bc_mixed(b, uid, ebc, 0.70, 0.20)
+            crate::enemy_bc::step_enemy_bc_mixed(
+                b,
+                uid,
+                ebc,
+                crate::enemy_bc::get_ebc_temp(),
+                crate::enemy_bc::get_ebc_aggro_prob(),
+            )
         } else {
             step_actor_regime(b, uid, eff_rg)
         };

@@ -210,6 +210,9 @@ def _build_actor(
     imm_kb: bool = False,
     imm_root: bool = False,
     imm_disarm: bool = False,
+    nat_body_arm: int = 0,
+    nat_head_arm: int = 0,
+    morale: Optional[int] = None,
 ) -> dict:
     perks_l = list(perks or [])
     effects_l = list(effects or [])
@@ -217,11 +220,19 @@ def _build_actor(
     if side == "P" and "human" not in flags_l and "undead" not in flags_l:
         flags_l.append("human")
 
+    # Keep equipped armor strictly in `items.body/head` and natural hide strictly in `baseProps`,
+    # preventing double-counting in `state.rs::parse_snapshot_json` (`nat_arm + item_cond`).
+    is_unarmored_beast = ("beast" in flags_l) and ("armored" not in cls.lower())
+    eq_body_cond = 0 if is_unarmored_beast else body_cond
+    eq_head_cond = 0 if is_unarmored_beast else head_cond
+    bp_body_arm = (body_cond + nat_body_arm) if is_unarmored_beast else nat_body_arm
+    bp_head_arm = (head_cond + nat_head_arm) if is_unarmored_beast else nat_head_arm
+
     items: Dict[str, Any] = {
         "main": main,
         "off": off,
-        "body": _make_item("armor.body", "armor/body", cond=body_cond, stam=body_stam, slot=0) if body_cond > 0 else None,
-        "head": _make_item("armor.head", "helmets/head", cond=head_cond, stam=head_stam, slot=1) if head_cond > 0 else None,
+        "body": _make_item("armor.body", "armor/body", cond=eq_body_cond, stam=body_stam, slot=0) if eq_body_cond > 0 else None,
+        "head": _make_item("armor.head", "helmets/head", cond=eq_head_cond, stam=head_stam, slot=1) if eq_head_cond > 0 else None,
         "ammo": ammo,
         "acc": None,
         "bag": list(bag or []),
@@ -362,11 +373,14 @@ def _build_actor(
         "brav": brav,
         "init": init,
         "stam": fat_max,
-        "bodyArm": body_cond,
-        "bodyArmMax": body_cond,
-        "headArm": head_cond,
-        "headArmMax": head_cond,
+        "bodyArm": bp_body_arm,
+        "bodyArmMax": bp_body_arm,
+        "headArm": bp_head_arm,
+        "headArmMax": bp_head_arm,
     }
+
+    init_morale = morale if morale is not None else (5 if "undead" in flags_l else 3)
+    max_morale = 5 if init_morale == 5 else 4
 
     return {
         "id": uid,
@@ -386,8 +400,8 @@ def _build_actor(
         "fatRec": 15,
         "ap": ap_max,
         "apMax": ap_max,
-        "morale": 2,
-        "maxMorale": 3,
+        "morale": init_morale,
+        "maxMorale": max_morale,
         "vision": vision,
         "will": 0,
         "paleLeader": 0,

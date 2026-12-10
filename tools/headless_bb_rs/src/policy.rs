@@ -226,7 +226,7 @@ pub fn compute_public_focus_targets_for_side(b: &FlatBattleState, atk_side: u8) 
     let mut scored: Vec<(f32, usize)> = Vec::with_capacity(16);
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if !e.alive() || e.non_combatant() || e.side != tgt_side || e.tile < 0 || e.morale == MORALE_FLEEING {
+        if !e.alive() || e.non_combatant() || e.is_immobile_mortar() || e.side != tgt_side || e.tile < 0 || e.morale == MORALE_FLEEING {
             continue;
         }
         let mut near_atk = 0i32;
@@ -1378,7 +1378,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     let mut min_ed = 99i32;
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if e.alive() && !e.non_combatant() && e.side != side && e.tile >= 0 {
+        if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 {
             foes[nf] = i;
             nf += 1;
             if e.is_ranged() && e.morale != MORALE_FLEEING {
@@ -3442,7 +3442,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     let mut n_ranged_foes = 0i32;
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if e.alive() && !e.non_combatant() && e.side != side && e.tile >= 0 {
+        if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 {
             foes[nf] = i;
             nf += 1;
             if (e.skills & SK_RAISE_UNDEAD) != 0 { has_necro = true; }
@@ -5443,7 +5443,13 @@ pub fn playout_battle_with_deadline(
                 }
                 let step_res = if is_enemy_side {
                     if let Some(ref ebc) = ebc_arc {
-                        crate::enemy_bc::step_enemy_bc_mixed(b, uid, ebc, 0.70, 0.20)
+                        crate::enemy_bc::step_enemy_bc_mixed(
+                            b,
+                            uid,
+                            ebc,
+                            crate::enemy_bc::get_ebc_temp(),
+                            crate::enemy_bc::get_ebc_aggro_prob(),
+                        )
                     } else {
                         step_actor_regime(b, uid, rg)
                     }

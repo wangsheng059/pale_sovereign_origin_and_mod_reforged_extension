@@ -1098,6 +1098,13 @@ impl FlatActor {
         self.flags2 & FL2_PALE_GHOST != 0
     }
 
+    /// Indestructible siege engine (`cls == "mortar"`, 9999 HP/Armor): shoots on its own turn
+    /// while allied Southern troops live, but cannot be targeted and does not keep battle alive.
+    #[inline]
+    pub fn is_immobile_mortar(&self) -> bool {
+        (self.skills & SK_FIRE_MORTAR) != 0 && self.hp_max >= 2000
+    }
+
     fn parse_pale_combat(&mut self, v: &Value, is_ghost: bool) {
         self.pale = PaleCombatState::from_json(v);
         if is_ghost || v["pGhost"].as_i64() == Some(1) {

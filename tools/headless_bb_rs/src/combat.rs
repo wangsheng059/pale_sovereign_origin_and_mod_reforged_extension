@@ -2391,7 +2391,7 @@ pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
     }
     for i in 0..b.n_actors {
         let a = &b.actors[i];
-        if !a.alive() || a.non_combatant() {
+        if !a.alive() || a.non_combatant() || a.is_immobile_mortar() {
             continue;
         }
         if a.side == 0 {
@@ -2462,7 +2462,7 @@ pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
 
     for i in 0..b.init_actor_count.min(b.n_actors) {
         let a = &b.actors[i];
-        if a.non_combatant() || a.is_summon() || a.is_lich() {
+        if a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() {
             continue;
         }
         let w = endgame_unit_weight(a);
@@ -2512,7 +2512,7 @@ pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
 /// Fixes the Gen 83 `0.80` shieldbearer inversion by valuing living Shieldbearers at `1.35` and protecting irreplaceable cores.
 #[inline]
 pub fn ally_survive_weight(a: &FlatActor) -> f32 {
-    if a.is_summon() || a.is_lich() || a.non_combatant() {
+    if a.is_summon() || a.is_lich() || a.non_combatant() || a.is_immobile_mortar() {
         0.0
     } else if a.is_chief() || (a.perks & PERK_LONE_WOLF) != 0 {
         2.40
@@ -2541,7 +2541,7 @@ pub fn ally_survive_weight(a: &FlatActor) -> f32 {
 /// while keeping enemy shield tanks at `0.65` so firepower is never wasted grinding enemy shields.
 #[inline]
 pub fn enemy_threat_weight(e: &FlatActor) -> f32 {
-    if e.is_summon() || e.is_lich() || e.non_combatant() {
+    if e.is_summon() || e.is_lich() || e.non_combatant() || e.is_immobile_mortar() {
         0.0
     } else if (e.flags & FL_HVT_CASTER) != 0
         || (e.skills & (SK_RAISE_UNDEAD | SK_SHAMAN_ROOT | SK_INSECTS)) != 0
@@ -2573,7 +2573,7 @@ pub fn compute_pve_loss_and_clear_fracs(b: &FlatBattleState) -> (f32, f32) {
     let mut e_w_alive = 0.0f32;
     for i in 0..b.init_actor_count.min(b.n_actors) {
         let a = &b.actors[i];
-        if a.non_combatant() || a.is_summon() || a.is_lich() {
+        if a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() {
             continue;
         }
         if a.side == 0 {
@@ -2613,7 +2613,7 @@ pub fn eval_pve_utility_terminal(b: &FlatBattleState, timed_out: bool) -> f32 {
 
     for i in 0..b.init_actor_count.min(b.n_actors) {
         let a = &b.actors[i];
-        if a.non_combatant() || a.is_summon() || a.is_lich() {
+        if a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() {
             continue;
         }
         let max_v = (a.hp_max.max(0) + a.body_arm_max.max(0) + a.head_arm_max.max(0)).max(1) as f32;

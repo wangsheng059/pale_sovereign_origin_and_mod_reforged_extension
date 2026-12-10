@@ -151,15 +151,21 @@ def _adjust_built_actor(
     if abs(arm_scale - 1.0) > 1e-4:
         its = a.get("items", {})
         if isinstance(its, dict):
+            is_human = "human" in a.get("flags", []) or a.get("cls") == "player"
             for slot_k, bp_k, bp_mk in (("body", "bodyArm", "bodyArmMax"), ("head", "headArm", "headArmMax")):
                 it = its.get(slot_k)
                 if isinstance(it, dict) and int(it.get("cond", 0)) > 0:
-                    nc = max(55, int(round(int(it["cond"]) * arm_scale)))
+                    nc = max(35, int(round(int(it["cond"]) * arm_scale)))
                     it["cond"] = nc
                     it["condMax"] = nc
-                    if "baseProps" in a:
-                        a["baseProps"][bp_k] = nc
-                        a["baseProps"][bp_mk] = nc
+                    if "baseProps" in a and is_human:
+                        # Equipped human armor lives solely in `items`, never duplicated in `baseProps`.
+                        a["baseProps"][bp_k] = 0
+                        a["baseProps"][bp_mk] = 0
+                elif "baseProps" in a and int(a["baseProps"].get(bp_k, 0)) > 0:
+                    nc = max(20, int(round(int(a["baseProps"][bp_k]) * arm_scale)))
+                    a["baseProps"][bp_k] = nc
+                    a["baseProps"][bp_mk] = nc
     pks = a.setdefault("perks", [])
     for pk in add_perks:
         if pk not in pks:
