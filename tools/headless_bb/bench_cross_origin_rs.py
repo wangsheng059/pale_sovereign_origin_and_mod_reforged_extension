@@ -197,7 +197,7 @@ def run_eval_rs(args) -> dict:
         if args.gate_mode == "eb"
         else f"margin({args.atomic_margin}/{args.pale_margin})"
     )
-    fs_tag = f"FS(p0={args.fast_screen_p0})" if not args.no_fast_screen else "FS=OFF"
+    fs_tag = f"FS(p0={args.fast_screen_p0})" if rs_cfg["enable_fast_screen"] else "FS=OFF"
     print(
         f"=== [GEN86 PURE-RUST CROSS-ORIGIN EVAL] split={args.split} (n={len(jobs)}) | arm={args.arm} | "
         f"{mode_tag} | enemy={args.enemy_regime} ({ebc_tag}) | K={eff_max_cands} | {gate_tag} | {fs_tag} | "
