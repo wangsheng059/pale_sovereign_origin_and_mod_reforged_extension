@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-当前源码对应早期开发版本 V1.9.0（2026-12-09 更新），包含亡灵主宰 1.9.0、背景专属特技 1.6.20、死灵 × 配件兄弟 1.6.5、配件兄弟 × 潘多拉兼容补丁 1.2.6 以及自动战斗 AI Gen 84 精简封板版。
+当前源码对应早期开发版本 V1.9.0（2026-12-09 更新），包含亡灵主宰 1.9.0、背景专属特技 1.6.20、死灵 × 配件兄弟 1.6.5、配件兄弟 × 潘多拉兼容补丁 1.2.6 以及自动战斗 AI Gen 85 正式版。
 
 这是一个围绕《战场兄弟》（Battle Brothers）亡灵主宰起源及 Reforged（重铸）扩展制作的模组合集。玩家扮演一位重建战团的死灵法师，招募常驻亡灵，体验分支成长、原创事件、技能、美术和战役机制。
 
@@ -13,7 +13,7 @@
 - 迎战 V1.9.0 新增宿敌阵营**「净世圣教军」（`PaleCrusaders`）**并攻克唯一传奇总部**「净世圣廷」**：仅在亡灵主宰战役立誓后激活（零污染其他常规起源），按战役天数与恶名分 6 档（`150–500` 资源）派出讨伐巡逻队；包含 11 类专属兵种（含传奇首领大审判官·奥勒留与护教圣骑士冠军）、专属战术地块 `pale_holy_fire`（灼烧亡灵并压制不死再生）、12 项圣教军专属技能、10 件传奇/具名武器盾甲（带亡灵禁穿与古堡亵渎转化机制）与 4 项新吞魂特质；攻破 24 人终局守军的「净世圣廷」后奖励 3 枚古代魂玉与传奇红装三件套，并永久终结主动追猎。
 - 探索原创事件、野心、美术、技能及战役机制，包括建立亡灵古堡与 **79 张** `2560×1440`（2K）油画载入图（覆盖亡灵主宰全场景、全起源通用达库尔营地/野外教徒，以及 V1.9.0 圣教军野外讨伐与净世圣廷进退战）。
 - 野兽与亡灵宠物平衡（V1.6.0+）：野生野兽宠物与亡灵宠物默认生命上限相比模板降低 40%，且经「驯服」或「驱役亡灵」获得的新宠物均随机附带 1 处永久伤（支持在 MSU 设置「配件兄弟 → 驯兽」中开关 `PetTamePermanentInjury`，默认开启；独立红字展示，100% 兼容旧档；可在「亡者的营地」消耗 8 点防腐尸骸移除永久伤；商店战犬、炼金战狼/恐惧战狼、白灵及锁链单位不变）。
-- 使用整合包改进后的自动战斗（**Gen 83 跨起源 `500 ms` RTX 4090 架构**：`8.87M` 单轨 `1B` 真实后继网络 `HexAfterstateNetGen82(d=320, H=8, L=6, ff=1280)` TensorRT FP16 零分配并行 Pinned Direct Pack 引擎［`gen83_afterstate_9m.pt` / `gen83_afterstate_9m.onnx` / `gen83_afterstate_head.bin`，GPU 精确反对称 `0.00e+00`，FoW `4/4 PASS`］，打通三端公开回合行动队列 `tq`/`tqPart` 对齐［`150/150` 换序不变、`90/90` 等待一致］、快手 `kind=45`［`-2..-6`］三端统一解码［`0/26` 零错位］、按 `32R` PvE / `40R` 镜像对齐的相对回合视野、实时 `cPool` 与本场剩余自动尸弹配额 `csRem` 及显式 `is_mirror` 传输、`odd-q` 立方坐标 `hex::has_los` 视线对齐；落地 `extract_public_cands_meta_only` + 零拷贝棋盘批处理 + Python 静态几何与单步 `hc`/`ed` 缓存［`10/10` SHA-256 逐位等价，搜索吞吐提升 `+20%–32%`］及 `Dev-48` 配对消融晋级的 `strict_lcb` 非苍白开局宏策略；完整同步 V1.9.0 + Reforged 0.9.3 三端规则［`53/53` Rust 探针 + `27` 项 Python 规则审计全过］、异步遥测落盘 `--dump-telemetry-dir` 与保护集 MD5 隔离［`import_live_telemetry.py` 保护 `Train+Holdout+Dev+Blind`］、一键单 GPU 启动器 `启动战场兄弟_含AI后端.bat`、纯 Squirrel Plan A 正式底座［`G82LivingTactics = true`］与真机 CoherentGT HTTP/1.1 `plan_b_server.exe` / `rollout_server.py` 协处理器［历史基准：Holdout 162 `57.41%→60.49% (+4.76, CD 5.69→5.12, TrackC 早期苍白 56.25%)`、Track D 72 `44.44%→47.22% (+4.02, CD 5.18→4.93)`、封存 Blind82 `67.65% (天灾 77.78%, AvgSims 904.3 [+31.6%])`、500ms 压测 `P95=442.0 ms / Max=445.9 ms <= 500 ms / AvgSims=2,004.2 / maxD=8`；严格 ONE-SHOT `blind300` 300 场跨 6 大起源未见 PvE 盲测（`6 起源 × 50 场`、`36` 独立簇、与 44 份历史集 `overlap=0`，`500 ms`）：总胜率 `67.33%`（`202/300`，`Cluster95 [60.58%, 73.96%]`，非兽人 5 大敌族 `75.10%`［`187/249`］），永久阵亡 `CoreDead` 由 `4.540` 降至 `4.152 (-0.388/场)`，最弱起源下限由 `54.0%` 抬升至 `60.0% (+6.0pp)`（`Mercenaries 54%→60%`、`PaleSovereign 58%→62%`、`Gladiators 72% [CD 2.88]`、`PeasantMilitia 70% [CD 5.00]`、`DavkulCultists 80%`），平均模拟量由 `1,265.7` 升至 `1,545.4 (+22.1%)` 且 `Max=480.4 ms <= 500 ms`；`24+1` 场跨 6 起源单实例真机终验在线自然结算 `19/24 (79.17%)` 胜（`Mercenaries 4/4`、`PeasantMilitia 16人 4/4`、`DavkulCultists 4/4`、`LoneWolf 3/4`），服务器 `2,659/2,659 (100%)` 命中、`0` 超时、本地模组与 AI 脚本 `0` 报错、`P50=235.6 ms / P95=466.0 ms / Max=482.3 ms <= 500 ms`，离线回退 `planB=0 / stepMax=1.604 ms`］），支持严格零迷雾越界公开观测、多步跨回合微推演、首回合盾卫前顶挡箭诱射、零掉射速安全 1 格先移再射、2 格长柄防秒杀先移包围、平地纯近战首回合后退 2 格风筝、职责安全换位、前线热点召唤、智能脱困延后、安全导师回气破锁及多阵营专项反制。
+- 使用整合包改进后的自动战斗（**Gen 85 真机物理对齐 × 必选敌方 BC RTX 4090 架构**：`10.0M` 双头反对称真实后继网络 `HexAfterstateNetGen84(F_ENT=54)` TensorRT FP16 引擎［`gen85_afterstate.pt` / `gen85_afterstate.onnx` / `gen85_afterstate_head.bin`，GPU 精确反对称 `0.00e+00`，`B=64 P50=4.326 ms`，PyTorch vs TRT FP16 `max_val_err=0.00020`］，实装真机 `micro_rollout.nut` `[SkillSlot; 8]` 技能槽、武器破甲/穿甲倍率与 4 格活人战旗 `+10% Resolve` 光环直传［`protocol_version="gen85.skillslot8_ebc.v1"`］、80 场真机敌方金标［`9,438` 回合］训练的纯 CPU 敌方行为克隆 `enemy_bc_v1.bin`［Holdout Top-1 `+18.6 pp`，单核吞吐退化 `10.6%`］、无锁 `GpuBatcher` 分层零偏采样器［`186.5 nodes/s`］及纯 Rust 统一决策全战评测器 `plan_b_eval.rs`［`K=32`、`Q_sym`、`leaf_mode=4`、`m=7.6/7.2`，`30/30` Rust 单测全过］；严格一次性纯 Rust `blind300_gen85` 录得 `292/300 = 97.33%`［配对胜冻结 Gen 84 `+5` 净胜、永久阵亡 `-0.160`，`Pale +4.0pp`，`Beasts +7.5pp`，`TO=0`］；跨 6 起源 `24+1` 真机终验在线自然胜 `18/24 (75.0%)`［活人 5 起源 `16/20 = 80.0%`，`2,978/2,978` 命中、`0` HTTP 超时、`0` 本地模组/AI 报错；离线 Plan A `1/1`，`stepMax=1.303 ms`］，且 `2,991` 实机 `skSlots` 帧双向 Live-Replay Diff 证实 `Orcs_Enemy_Warcry` 误判 `106→0`、特殊技能硬错位 `-44.5%`、`Southern` `21.1%→44.0%`、`AncientUndead` `29.8%→45.5%`），配合纯 Squirrel Plan A 正式底座（`G82LivingTactics = true`，支持严格零迷雾越界公开观测、多步跨回合微推演、首回合盾卫前顶挡箭诱射、零掉射速安全 1 格先移再射、2 格长柄防秒杀先移包围、平地纯近战首回合后退 2 格风筝、职责安全换位、前线热点召唤、智能脱困延后、安全导师回气破锁及多阵营专项反制）。
 - 修复大地图可见的野兽/吸血鬼冠军（蛇、蜘蛛、吸血鬼、狂暴恐狼、3 阶食尸鬼、林德蠕龙）进战降级为普通怪的问题（已移除黑金字塔 200 天门槛与同场堆叠降级门槛）。
 - 提供 22 项内置模块 MSU 开关与 4 条分地形大地图视野滑块，可按需调整玩法规则、界面工具与战役模块。
 
@@ -32,18 +32,18 @@
 
 V1.8.0 预构建完整分发包同步发布于本仓库的 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，希望大家能点一个 GitHub star），详细说明见 [Readme.txt](Readme.txt)。推荐使用需启动器版（附带启动器、`zdata_cn.zip` 以及开箱即用的 **Gen 81 Plan B 独立 AI 后端 `plan_b_ai\` + `启动战场兄弟_含AI后端.bat`**）。预构建整合包及其第三方前置依赖不直接存放在源码树内，统一通过 Releases 随最近更新发布。V1.7.0 → V1.8.0 完整更新记录、环境要求与安装步骤请查阅 `Readme.txt`。
 
-## 自动战斗 AI：Plan A（Gen 82–84）与 Gen 84 Plan B 使用说明
+## 自动战斗 AI：Plan A（Gen 82–85）与 Gen 85 Plan B 使用说明
 
-**全起源通用**：自动战斗 AI（内置 Plan A 与 Gen 84 Plan B 均适用）**不限于「亡灵主宰」起源**，游玩任意**原版起源**、**Reforged（重铸）起源**或其他扩展起源（重建战团、农民起义军、角斗士、孤狼、达库尔、德鲁伊、剑宗等）均同样可以直接使用。
+**全起源通用**：自动战斗 AI（内置 Plan A 与 Gen 85 Plan B 均适用）**不限于「亡灵主宰」起源**，游玩任意**原版起源**、**Reforged（重铸）起源**或其他扩展起源（重建战团、农民起义军、角斗士、孤狼、达库尔、德鲁伊、剑宗等）均同样可以直接使用。
 
-*（注：2026-12-05 已发布的 `V1.8.0` 预构建分发包内嵌的是 Gen 81 权重；从当前源码树构建部署即启用 V1.9.0 模组合集与 Gen 84 精简封板版 Plan B。）*
+*（注：2026-12-05 已发布的 `V1.8.0` 预构建分发包内嵌的是 Gen 81 权重；从当前源码树构建部署即启用 V1.9.0 模组合集与 Gen 85 正式版 Plan B。）*
 
 | 模式 | 所在位置与依赖 | 启动方式 | 特点与适用人群 |
 | --- | --- | --- | --- |
-| **内置 Plan A（Gen 82–84）** | 已打入 `data\zz_local_rules.zip`（纯 Squirrel，零外部进程） | 直接双击 `bb-launcher-gog.exe` | 晋级活人战术底座（`G82LivingTactics = true`）+ 冻结五门全过 Gen 75 + `G78ShieldBashUnban` + `rf_second_wind` 同步 + 公开观测集火黑板 |
-| **Gen 84 Plan B 独立后端** | 原生 `plan_b_server.exe` + `onnxruntime.dll` + `gen84_afterstate_10m.onnx` / `gen84_afterstate_head.bin`（独立二进制**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（或直接运行 `plan_b_server.exe --port 18765`） | Gen 84 `K=32` 24 核 Rust IS-MCTS（`Q_sym`、`leaf_mode=4`、`m=7.6`、`500/780 ms` 动态预算、默认关闭只读 `--dump-live-diff` 审计开关）+ `10.0M` 双头反对称真实后继网络（`1.69M` EI-1+EI-2 节点、`B=64 P50=3.228 ms` TRT FP16，跨 6 起源 `24` 场真机自然胜 **`21/24 = 87.5%`**、`0` 超时、`0` 脚本报错）；支持 **TensorRT FP16 / CUDA / CPU** 自动降级，中途关闭后端零延迟无感退回 Plan A |
+| **内置 Plan A（Gen 82–85）** | 已打入 `data\zz_local_rules.zip`（纯 Squirrel，零外部进程） | 直接双击 `bb-launcher-gog.exe` | 晋级活人战术底座（`G82LivingTactics = true`）+ 冻结五门全过 Gen 75 + `G78ShieldBashUnban` + `rf_second_wind` 同步 + 公开观测集火黑板（离线 `stepMax ~1.3 ms`） |
+| **Gen 85 Plan B 独立后端** | 原生 `plan_b_server.exe` + `onnxruntime.dll` + `gen85_afterstate.onnx` / `gen85_afterstate_head.bin` + `enemy_bc_v1.bin`（独立二进制**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（或直接运行 `plan_b_server.exe --port 18765`） | Gen 85 `K=32` 24 核 Rust IS-MCTS（`[SkillSlot; 8]` 实机技能槽直传 + 4 格战旗光环 + 纯 CPU 敌方行为克隆 `enemy_bc_v1.bin`，`Q_sym`、`leaf_mode=4`、`m=7.6/7.2`、`500/780 ms` 动态预算、默认关闭只读 `--dump-live-diff` 审计开关）+ `10.0M` 双头反对称真实后继网络（`B=64 P50=4.326 ms` TRT FP16，纯 Rust `blind300_gen85` `292/300 = 97.33%`［配对胜 G84 `+5` 净胜、阵亡 `-0.160`］，真机 24 场 `18/24`［活人 `16/20 = 80.0%`］、`2,978/2,978` 命中、`0` 超时、`0` 脚本报错）；支持 **TensorRT FP16 / CUDA / CPU** 自动降级，中途关闭后端零延迟无感退回 Plan A |
 
-- **验证 Plan B 已生效**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen84_rust_4090_afterstate_10m"`、`"model": "gen84_afterstate_10m.onnx"`、`"ranker_ready": true` 即可（`"ep"` 显示当前执行的后端 `TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
+- **验证 Plan B 已生效**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen85_rust_4090_afterstate_10m"`、`"enemy_bc_loaded": true`、`"protocol_version": "gen85.skillslot8_ebc.v1"`、`"ranker_ready": true` 即可（`"ep"` 显示当前执行的后端 `TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
 - **开发者自行编译与遥测模式**：
   - 自行编译零依赖独立服务端：在 `tools/headless_bb_rs` 下执行 `cargo build --release --no-default-features --bin plan_b_server`（生成 `target/release/plan_b_server.exe`）；
   - Python 遥测采集与评测模式：安装 `numpy / numba / torch / onnxruntime-gpu / maturin`，在 `tools/headless_bb_rs` 执行 `maturin develop --release`，再于仓库根目录运行 `python -m tools.headless_bb.rollout_server --port 18765 --dump-telemetry-dir tools/headless_bb/data/live_telemetry`。
