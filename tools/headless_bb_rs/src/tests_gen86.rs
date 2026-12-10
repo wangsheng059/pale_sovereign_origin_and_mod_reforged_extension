@@ -1,0 +1,285 @@
+//! Gen 86 Stage 1 Deterministic Regression & Architecture Unit Tests (`tests_gen86`).
+
+use crate::plan_b_eval::*;
+use crate::policy::*;
+use crate::procgen::generate_procedural_battle;
+use crate::state::*;
+use serde_json::json;
+use std::sync::atomic::Ordering;
+
+#[test]
+fn test_g86_empty_tq_forces_fallback_queue_and_counter() {
+    let before = LIVE_TQ_FALLBACK_COUNT.load(Ordering::Relaxed);
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 100, "tq": [], "tiles": [],
+        "actors": [
+            {"id": 100, "side": 0, "x": 4, "y": 6, "hp": 70, "hpMax": 70, "bArm": 65, "bArmMax": 65, "hArm": 55, "hArmMax": 55, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 5, "init": 105, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 101, "side": 0, "x": 4, "y": 7, "hp": 70, "hpMax": 70, "bArm": 65, "bArmMax": 65, "hArm": 55, "hArmMax": 55, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 5, "init": 98, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 200, "side": 1, "x": 10, "y": 6, "hp": 80, "hpMax": 80, "bArm": 70, "bArmMax": 70, "hArm": 60, "hArmMax": 60, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 58, "rsk": 30, "mdef": 8, "rdef": 5, "init": 102, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+
+    let (st, ruid) = parse_live_public_json(&payload, 86001).expect("parse live empty tq");
+    assert_eq!(ruid, 0);
+    assert!(st.tq_head < st.tq_tail, "Empty tq:[] with unacted actors MUST trigger fallback queue!");
+    assert_eq!(st.tq_tail - st.tq_head, 2, "Both pending non-root actors must be queued");
+    // Init 102 (uid 2) should precede Init 98 (uid 1)
+    assert_eq!(st.turn_queue[st.tq_head], 2);
+    assert_eq!(st.turn_queue[st.tq_head + 1], 1);
+    assert!(LIVE_TQ_FALLBACK_COUNT.load(Ordering::Relaxed) > before, "LIVE_TQ_FALLBACK_COUNT must increment");
+
+    // When all other actors genuinely finished their turn, empty tq:[] must stay empty (no spurious re-queue!)
+    let payload_done = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 100, "tq": [], "tiles": [],
+        "actors": [
+            {"id": 100, "side": 0, "x": 4, "y": 6, "hp": 70, "hpMax": 70, "bArm": 65, "bArmMax": 65, "hArm": 55, "hArmMax": 55, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 5, "init": 105, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 200, "side": 1, "x": 10, "y": 6, "hp": 80, "hpMax": 80, "bArm": 70, "bArmMax": 70, "hArm": 60, "hArmMax": 60, "fat": 0, "fatMax": 100, "ap": 0, "apMax": 9, "msk": 58, "rsk": 30, "mdef": 8, "rdef": 5, "init": 102, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1}
+        ]
+    }).to_string();
+    let (st_done, _) = parse_live_public_json(&payload_done, 86002).expect("parse live all done");
+    assert_eq!(st_done.tq_head, st_done.tq_tail, "All other actors done -> tq stays empty");
+}
+
+#[test]
+fn test_g86_slot_ap_fat_parity_all_10_skills() {
+    let mut b = generate_procedural_battle(86010, 1, 0, 1);
+    let uid = 0usize;
+    let ally_uid = 1usize;
+    let foe_uid = (0..b.n_actors).find(|&i| b.actors[i].side == 1 && b.actors[i].alive()).unwrap();
+
+    // Place actor 0 and foe adjacent on flat tiles
+    let t0 = b.actors[uid].tile;
+    let nb_f = b.map.neighbors[t0 as usize].iter().copied().find(|&t| t >= 0 && b.occ_actor[t as usize] < 0).unwrap();
+    let old_ft = b.actors[foe_uid].tile;
+    if old_ft >= 0 { b.occ_actor[old_ft as usize] = -1; }
+    b.actors[foe_uid].tile = nb_f;
+    b.occ_actor[nb_f as usize] = foe_uid as i16;
+
+    // Place ally adjacent to uid for cover_ally
+    if let Some(nb_a) = b.map.neighbors[t0 as usize].iter().copied().find(|&t| t >= 0 && b.occ_actor[t as usize] < 0) {
+        let old_at = b.actors[ally_uid].tile;
+        if old_at >= 0 { b.occ_actor[old_at as usize] = -1; }
+        b.actors[ally_uid].tile = nb_a;
+        b.occ_actor[nb_a as usize] = ally_uid as i16;
+    }
+
+    // 1. Default Spearwall must cost exact 30 Fat (NOT legacy 20!)
+    let mut b_spw = b.fast_clone(86011);
+    b_spw.actors[uid].flags2 &= !FL2_LIVE_SKILLS;
+    b_spw.actors[uid].n_skill_slots = 0;
+    b_spw.actors[uid].skills |= SK_SPEARWALL;
+    b_spw.actors[uid].effects &= !EFF_SPEARWALL;
+    b_spw.actors[uid].ap = 9;
+    b_spw.actors[uid].fat = 0;
+    b_spw.actors[uid].fat_max = 120;
+    let (spw_ap, spw_fat) = b_spw.actors[uid].slot_ap_fat(SSID_SPEARWALL, 4, 30);
+    assert_eq!((spw_ap, spw_fat), (4, 30));
+    let r = execute_candidate_rs(&mut b_spw, uid, &CandidateAction { kind: 35, dest_tile: t0, target_uid: -1, prio_q: 90 }, 0);
+    assert_eq!(r, 1);
+    assert_eq!(b_spw.actors[uid].fat, 30, "Spearwall default fat deduction must be 30 (matching live game)");
+    assert_eq!(b_spw.actors[uid].ap, 5);
+
+    // 2. Live SkillSlot custom overrides across direct skills (Indomitable=3, Adrenaline=4, CoverAlly=18, Spearwall=35, Riposte=43)
+    for (kind, ssid, sk_bit, custom_ap, custom_fat, tgt) in [
+        (3u8, SSID_INDOMITABLE, SK_INDOMITABLE, 5i16, 19i16, -1i16),
+        (4u8, SSID_ADRENALINE, SK_ADRENALINE, 1i16, 15i16, -1i16),
+        (18u8, SSID_COVER_ALLY, SK_COVER_ALLY, 4i16, 17i16, ally_uid as i16),
+        (35u8, SSID_SPEARWALL, SK_SPEARWALL, 4i16, 23i16, -1i16),
+        (43u8, SSID_RIPOSTE, SK_RIPOSTE, 4i16, 21i16, -1i16),
+    ] {
+        let mut bx = b.fast_clone(86012 + kind as u64);
+        bx.actors[uid].flags |= FL_HAS_SHIELD;
+        bx.actors[uid].flags2 |= FL2_LIVE_SKILLS;
+        bx.actors[uid].skills |= sk_bit;
+        bx.actors[uid].effects &= !(EFF_INDOMITABLE | EFF_ADRENALINE | EFF_SPEARWALL | EFF_RIPOSTE);
+        bx.actors[uid].disarm_turns = 0;
+        bx.actors[uid].ap = 9;
+        bx.actors[uid].fat = 0;
+        bx.actors[uid].fat_max = 120;
+        bx.actors[uid].n_skill_slots = 0;
+        bx.actors[uid].push_skill_slot(SkillSlot {
+            ssid,
+            ap_cost: custom_ap as i8,
+            fat_cost: custom_fat as i8,
+            min_r: 0,
+            max_r: 1,
+            dmg_mult_pct: 100,
+            ..SkillSlot::default()
+        });
+        let r_ex = execute_candidate_rs(&mut bx, uid, &CandidateAction { kind, dest_tile: t0, target_uid: tgt, prio_q: 90 }, 0);
+        assert_eq!(r_ex, 1, "kind={kind} failed execution");
+        assert_eq!(bx.actors[uid].ap, 9 - custom_ap, "kind={kind} AP mismatch");
+        assert_eq!(bx.actors[uid].fat, custom_fat, "kind={kind} exact live SkillSlot Fat mismatch");
+    }
+
+    // 3. Fire Handgonne (`kind=41`) default slot fat = 4 (NOT legacy 10!)
+    let mut b_hg = b.fast_clone(86020);
+    b_hg.actors[uid].flags2 &= !FL2_LIVE_SKILLS;
+    b_hg.actors[uid].n_skill_slots = 0;
+    let (hg_ap, hg_fat) = b_hg.actors[uid].slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 4);
+    assert_eq!((hg_ap, hg_fat), (3, 4), "Fire Handgonne default AP/Fat must be (3, 4)");
+}
+
+#[test]
+fn test_g86_live_telemetry_regressions_03_11_22() {
+    // Construct early 7-bro Davkul-style opening scenario (enemies 6 hexes away, pure melee, no ranged)
+    let make_scene = |enemy_x: i32, wait_spent: bool| -> (FlatBattleState, usize) {
+        let j = json!({
+            "w": 20, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+            "rootId": 10, "tq": [11, 20, 21], "tiles": [],
+            "actors": [
+                {"id": 10, "side": 0, "x": 5, "y": 7, "hp": 65, "hpMax": 65, "bArm": 65, "bArmMax": 65, "hArm": 55, "hArmMax": 55, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 58, "rsk": 30, "mdef": 10, "rdef": 5, "init": 105, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "canSW": true, "canSpw": true, "ws": if wait_spent { 1 } else { 0 }},
+                {"id": 11, "side": 0, "x": 5, "y": 8, "hp": 65, "hpMax": 65, "bArm": 65, "bArmMax": 65, "hArm": 55, "hArmMax": 55, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 58, "rsk": 30, "mdef": 10, "rdef": 5, "init": 100, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "canSW": true},
+                {"id": 20, "side": 1, "x": enemy_x, "y": 7, "hp": 75, "hpMax": 75, "bArm": 55, "bArmMax": 55, "hArm": 45, "hArmMax": 45, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 8, "rdef": 5, "init": 95, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1},
+                {"id": 21, "side": 1, "x": enemy_x, "y": 8, "hp": 75, "hpMax": 75, "bArm": 55, "bArmMax": 55, "hArm": 45, "hArmMax": 45, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 8, "rdef": 5, "init": 94, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1}
+            ]
+        }).to_string();
+        parse_live_public_json(&j, 86030).expect("parse scene")
+    };
+
+    // #03 & #11: At distance 6 (x=11) and distance 5 (x=10), MUST NOT emit `spearwall (kind=35)`!
+    for ex in [11, 10] {
+        let (st, ruid) = make_scene(ex, false);
+        let cands = generate_candidates_rs(&st, ruid, 32);
+        assert!(
+            !cands.iter().any(|c| c.kind == 35),
+            "Regression #03/#11: Spearwall MUST NOT be emitted at dist {}!",
+            ex - 5
+        );
+        // Phase 1 MUST emit WAIT (kind=1)
+        assert!(cands.iter().any(|c| c.kind == 1), "Phase 1 must emit WAIT (kind=1)");
+        // #22: Pure-melee unengaged MUST NOT emit 0-AP solo `move_engage (kind=46)`!
+        assert!(
+            !cands.iter().any(|c| c.kind == MOVE_ENGAGE_KIND),
+            "Regression #22: Must NOT emit 0-AP unengaged solo move_engage at dist {}!",
+            ex - 5
+        );
+    }
+
+    // At distance 3 (x=8) with unacted melee enemy & adjacent ally, Spearwall IS legally emitted!
+    let (st3, ruid3) = make_scene(8, false);
+    let cands3 = generate_candidates_rs(&st3, ruid3, 32);
+    assert!(cands3.iter().any(|c| c.kind == 35), "Spearwall must be emitted at dist 3 with unacted melee enemy & ally support");
+
+    // Phase 2 (`wait_spent == true`) at distance 5: MUST emit `HOLD_PASS_KIND (57)` and execute cleanly in place!
+    let (mut st_p2, ruid_p2) = make_scene(10, true);
+    let cands_p2 = generate_candidates_rs(&st_p2, ruid_p2, 32);
+    let hp_cand = cands_p2.iter().find(|c| c.kind == HOLD_PASS_KIND).copied();
+    assert!(hp_cand.is_some(), "Phase 2 unengaged must emit HOLD_PASS_KIND (57)");
+    let orig_tile = st_p2.actors[ruid_p2].tile;
+    let res_hp = execute_candidate_rs(&mut st_p2, ruid_p2, &hp_cand.unwrap(), 0);
+    assert_eq!(res_hp, 0);
+    assert_eq!(st_p2.actors[ruid_p2].tile, orig_tile);
+    assert_eq!(st_p2.actors[ruid_p2].ap, 0);
+    assert_eq!(st_p2.actors[ruid_p2].is_turn_done, 1);
+}
+
+#[test]
+fn test_g86_tier7_summon_mastery_upgrade() {
+    let mut b_t4 = generate_procedural_battle(86040, 1, 0, 1);
+    let uid = 0usize;
+    let free_t = b_t4.map.neighbors[b_t4.actors[uid].tile as usize]
+        .iter()
+        .copied()
+        .find(|&t| t >= 0 && b_t4.occ_actor[t as usize] < 0)
+        .unwrap();
+    b_t4.actors[uid].skills |= SK_SUMMON_SKEL;
+    b_t4.actors[uid].perks2 &= !PERK2_BGP_SUMMON_MASTERY;
+    b_t4.actors[uid].ap = 9;
+    b_t4.skel_free = 1;
+
+    let mut b_t7 = b_t4.fast_clone(86040);
+    b_t7.actors[uid].perks2 |= PERK2_BGP_SUMMON_MASTERY;
+
+    let n_before = b_t4.n_actors;
+    let c = CandidateAction { kind: 24, dest_tile: free_t, target_uid: -1, prio_q: 95 };
+    assert_eq!(execute_candidate_rs(&mut b_t4, uid, &c, 0), 1);
+    assert_eq!(execute_candidate_rs(&mut b_t7, uid, &c, 0), 1);
+    assert_eq!(b_t4.n_actors, n_before + 1);
+    assert_eq!(b_t7.n_actors, n_before + 1);
+    let s4 = &b_t4.actors[n_before];
+    let s7 = &b_t7.actors[n_before];
+    assert_eq!((s4.hp_max, s4.body_arm_max), (75, 120));
+    assert_eq!((s7.hp_max, s7.body_arm_max), (110, 190));
+    assert!(s7.msk > s4.msk && s7.dmg_max > s4.dmg_max);
+}
+
+#[test]
+fn test_g86_eb_gate_and_fast_screen_safety_valves() {
+    // 1. Fast-Screen safety valves
+    let probs_clear = [0.82f32, 0.08, 0.05, 0.05];
+    assert!(check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 1, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    // Must NOT skip if low HP (< 0.55)
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.50, 1, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    // Must NOT skip if >= 2 ZoC
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 2, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    // Must NOT skip if Pale Mentor
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 0, false, true, false, 0.85, 0.72, 0.18, 0.94));
+    // Must NOT skip if Bannerman morale emergency
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 0, false, false, true, 0.85, 0.72, 0.18, 0.94));
+    // Must NOT skip if cand[0] is irreversible spearwall(35) or move_engage(46)
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 35, 0.90, 0, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 46, 0.90, 0, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    // Locked win (`v_pre >= 0.94`) skips ONLY if all allies healthy (`>= 0.45`)
+    let probs_split = [0.40f32, 0.35, 0.25];
+    assert!(check_fast_screen_eligible(&probs_split, 0.96, 0, 0.85, 0, false, false, false, 0.60, 0.72, 0.18, 0.94));
+    assert!(!check_fast_screen_eligible(&probs_split, 0.96, 0, 0.85, 0, false, false, false, 0.35, 0.72, 0.18, 0.94));
+
+    // 2. Pure-Q_sym Empirical-Bayes gate
+    let diffs = [0.0, 3.2, 1.0, 4.5];
+    let ses = [0.0, 1.1, 2.0, 1.2];
+    let vis = [120u32, 60, 30, 50];
+    let kinds = [0u8, 53, 1, 5]; // arm 3 is Shieldwall(5), arm 1 is primary attack(53)
+    // Without adjacent Unhold -> picks arm 3 (+4.5)
+    let (idx_no_u, score_no_u) = select_eb_contender(&diffs, &ses, &vis, &kinds, false, 0.75, 0.35, 0.50);
+    assert_eq!(idx_no_u, 3);
+    assert!(score_no_u > 1.5);
+    // With adjacent Unhold -> surgical guard blocks Shieldwall (4.5 - 1.5*1.2 = 2.7 <= 6.0), falls cleanly to arm 1 (+3.2)!
+    let (idx_u, _) = select_eb_contender(&diffs, &ses, &vis, &kinds, true, 0.75, 0.35, 0.50);
+    assert_eq!(idx_u, 1, "Adjacent Unhold guard must block weak Shieldwall and pick clean attack arm 1");
+    // Pure noise (`d=0.6, se=1.5`) -> stays on Plan A (idx 0)
+    let (idx_noise, _) = select_eb_contender(&[0.0, 0.6, 0.4], &[0.0, 1.5, 1.2], &[100, 40, 40], &[0, 53, 1], false, 0.75, 0.35, 0.50);
+    assert_eq!(idx_noise, 0, "Noisy contenders must not beat Plan A");
+}
+
+#[test]
+fn test_g86_eval_battles_batch_1_vs_4_worker_parity() {
+    let dev_path = std::path::Path::new("..")
+        .join("headless_bb")
+        .join("data")
+        .join("snapshots_dev_gen86.json");
+    if !dev_path.exists() {
+        return;
+    }
+    let txt = std::fs::read_to_string(&dev_path).expect("read dev_gen86");
+    let v: serde_json::Value = serde_json::from_str(&txt).expect("parse dev_gen86");
+    let snaps = v["snapshots"].as_object().expect("snapshots obj");
+    let mut keys: Vec<&String> = snaps.keys().collect();
+    keys.sort();
+    let snap_jsons: Vec<String> = keys.iter().take(4).map(|k| snaps[*k].to_string()).collect();
+    let seeds: Vec<u64> = vec![86101, 86102, 86103, 86104];
+    let cfg = BattleEvalConfig {
+        arm: "planb".to_string(),
+        rust_budget_ms: 80,
+        max_sims: 64,
+        n_beliefs: 4,
+        enemy_regime: "aggro".to_string(),
+        max_rounds: 32,
+        enable_fast_screen: false,
+        gate_mode: "eb".to_string(),
+        ..Default::default()
+    };
+    let r1 = eval_battles_batch_rs(&snap_jsons, &seeds, &cfg, 1).expect("1-worker batch");
+    let r4 = eval_battles_batch_rs(&snap_jsons, &seeds, &cfg, 4).expect("4-worker batch");
+    assert_eq!(r1.len(), 4);
+    assert_eq!(r4.len(), 4);
+    for i in 0..4 {
+        assert_eq!(r1[i].won, r4[i].won, "battle[{i}] won mismatch between 1 and 4 workers");
+        assert_eq!(r1[i].rounds, r4[i].rounds, "battle[{i}] rounds mismatch");
+        assert_eq!(r1[i].nodes, r4[i].nodes, "battle[{i}] nodes mismatch");
+        assert_eq!(r1[i].overrides, r4[i].overrides, "battle[{i}] overrides mismatch");
+        assert!((r1[i].core_dead - r4[i].core_dead).abs() < 1e-9, "battle[{i}] core_dead mismatch");
+    }
+}

@@ -1159,8 +1159,15 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         }
 
         // 6c. Fast greedy 2-step Retreat / Caster-Ghost 3-5 Hex Keep-Distance Kiting Prototype
+        // Safeguard: lone endgame casters past round 20 stop infinite backward kiting if no melee allies remain.
         let is_caster_or_ghost = (a.flags & FL_HVT_CASTER) != 0 || (a.flags2 & FL2_IS_ENEMY_GHOST) != 0;
-        if a.is_ranged() || is_caster_or_ghost || a.hp_pct() < 0.45 {
+        let has_melee_allies = (0..b.n_actors).any(|j| {
+            j != uid && b.actors[j].alive() && !b.actors[j].non_combatant()
+                && b.actors[j].side == side && !b.actors[j].is_ranged()
+                && (b.actors[j].flags & FL_HVT_CASTER) == 0 && (b.actors[j].flags2 & FL2_IS_ENEMY_GHOST) == 0
+        });
+        let allow_kite = a.hp_pct() < 0.45 || ((a.is_ranged() || is_caster_or_ghost) && (has_melee_allies || b.round <= 18));
+        if allow_kite {
             let mut cur = a.tile;
             let mut ap_used = 0i16;
             let mut cur_d = min_ed;

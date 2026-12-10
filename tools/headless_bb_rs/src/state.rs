@@ -104,6 +104,7 @@ pub const PERK2_MAST_DAGGER: u64 = 1 << 13;
 pub const PERK2_MAST_AXE: u64 = 1 << 14;
 pub const PERK2_JUGGERNAUT: u64 = 1 << 15;
 pub const PERK2_BGP_IRON_JUGGERNAUT: u64 = 1 << 16;
+pub const PERK2_BGP_SUMMON_MASTERY: u64 = 1 << 17;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -2215,6 +2216,7 @@ fn perk2_str_to_bit(s: &str) -> u64 {
         "perk.mastery.axe" => PERK2_MAST_AXE,
         "perk.rf_swordmaster_juggernaut" => PERK2_JUGGERNAUT,
         "perk.bgp_iron_juggernaut" => PERK2_BGP_IRON_JUGGERNAUT,
+        "perk.bgp_necro_summon_mastery" | "perk.bgp_summon_mastery" => PERK2_BGP_SUMMON_MASTERY,
         _ => 0,
     }
 }
@@ -2505,7 +2507,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             a.tiles_moved = av.get("tm").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             a.used_skill = av.get("us").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
-            a.is_turn_done = (av["turnDone"].as_i64() == Some(1)) as u8;
+            a.is_turn_done = (av["turnDone"].as_i64() == Some(1) || av["turnDone"].as_bool() == Some(true)) as u8;
             a.pri_is_cascade = av["pCascade"].as_bool().unwrap_or(false);
             a.turn_started = (av["turnStarted"].as_i64() == Some(1)) as u8;
             a.berserk_spent = av.get("bs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
@@ -2609,6 +2611,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("canJug").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_JUGGERNAUT_CHARGE;
                 a.perks2 |= PERK2_JUGGERNAUT;
+            }
+            if av.get("hasSumM").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_BGP_SUMMON_MASTERY;
             }
             if av.get("isFenc").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_FENCING_SWORD; }
             if av.get("canKnee").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ARROW_KNEE; }
@@ -2877,8 +2882,16 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             }
         } else {
             state.active_uid = if root_uid < state.n_actors { root_uid as i16 } else { -1 };
-            // Reconstruct remaining turn queue (`tq`) strictly from public payload when present;
-            // otherwise increment `LIVE_TQ_FALLBACK_COUNT` and sort pending non-root actors canonically by `(wait_spent, -init, ext_id)`.
+            // Reconstruct remaining turn queue (`tq`) strictly from public payload when non-empty;
+            // Gen 86 P0 fix: if `tq` is absent OR empty (`[]`) while other living combatants still have
+            // `is_turn_done == 0`, force canonical initiative fallback and increment `LIVE_TQ_FALLBACK_COUNT`.
+            let any_other_pending = (0..state.n_actors).any(|j| {
+                if j == root_uid {
+                    return false;
+                }
+                let aj = &state.actors[j];
+                aj.alive() && !aj.non_combatant() && aj.is_turn_done == 0
+            });
             if let Some(tq_arr) = v.get("tq").and_then(|x| x.as_array()) {
                 let mut seen_tq = [false; MAX_ACTORS];
                 if root_uid < MAX_ACTORS {
@@ -2897,7 +2910,8 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                         }
                     }
                 }
-            } else {
+            }
+            if state.tq_head == state.tq_tail && any_other_pending {
                 LIVE_TQ_FALLBACK_COUNT.fetch_add(1, Ordering::Relaxed);
                 let mut pend: Vec<(u8, f32, i64, usize)> = Vec::with_capacity(state.n_actors);
                 for j in 0..state.n_actors {

@@ -15,9 +15,29 @@ use std::time::Instant;
 /// Optional fixed-simulation cap for fast diagnostic evaluations (`0` = disabled, wall-clock budget only).
 static PUCT_SIM_CAP: AtomicU32 = AtomicU32::new(0);
 
-/// Set optional fixed-simulation cap (`0` = disabled) and return the previous value.
+thread_local! {
+    /// Per-thread fixed-simulation cap (takes precedence over `PUCT_SIM_CAP` for concurrent batch battles).
+    static TL_PUCT_SIM_CAP: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Set optional global fixed-simulation cap (`0` = disabled) and return the previous value.
 pub fn set_puct_sim_cap(cap: u32) -> u32 {
     PUCT_SIM_CAP.swap(cap, Ordering::Relaxed)
+}
+
+/// Set thread-local fixed-simulation cap (`0` = inherit global) and return the previous thread-local value.
+pub fn set_thread_puct_sim_cap(cap: u32) -> u32 {
+    TL_PUCT_SIM_CAP.with(|c| c.replace(cap))
+}
+
+#[inline]
+pub fn effective_puct_sim_cap() -> u32 {
+    let tl = TL_PUCT_SIM_CAP.with(|c| c.get());
+    if tl > 0 {
+        tl
+    } else {
+        PUCT_SIM_CAP.load(Ordering::Relaxed)
+    }
 }
 
 pub const MAX_NN_ACTORS: usize = 48;
@@ -2014,9 +2034,12 @@ fn run_wave_batched_puct_gen79(
     } else {
         (root_round + 16).clamp(24, battle_max_r)
     };
-    let crit_budget_ms = beliefs[0].critical_budget_ms as u64;
-    let mut eff_hard_ms = hard_ms;
-    let mut eff_wall_cap_ms = if hard_ms <= 200 {
+    let sim_cap = effective_puct_sim_cap();
+    let crit_budget_ms = if sim_cap > 0 { 0 } else { beliefs[0].critical_budget_ms as u64 };
+    let mut eff_hard_ms = if sim_cap > 0 { 60_000 } else { hard_ms };
+    let mut eff_wall_cap_ms = if sim_cap > 0 {
+        60_000
+    } else if hard_ms <= 200 {
         (hard_ms + 24).min(215)
     } else if hard_ms <= 340 {
         (hard_ms + 10).min(350)
@@ -2289,12 +2312,16 @@ fn run_wave_batched_puct_gen79(
     let mut s1_n = vec![0u32; k];
     let mut s1_tot = 0u32;
 
+    // Gen 86 §2 Stage-2 Budget Focus: Stage 1 scans full K <= 32 with ~20-24% budget,
+    // leaving ~76-80% simulation budget for Stage 2 Paired-CRN Top-6 verification (halving SE!).
     let stage1_budget_ms = if max_depth <= 1 {
         0u64
+    } else if sim_cap > 0 {
+        60_000u64
     } else if eff_leaf_mode >= 3 {
-        (hard_ms * 34 / 100).clamp(20, 155)
+        (hard_ms * 24 / 100).clamp(18, 110)
     } else {
-        (hard_ms * 46 / 100).clamp(24, 145)
+        (hard_ms * 34 / 100).clamp(20, 115)
     };
     let s1_max_waves: u32 = if max_depth <= 1 {
         0
@@ -2327,17 +2354,22 @@ fn run_wave_batched_puct_gen79(
         1u32
     };
 
-    let sim_cap = PUCT_SIM_CAP.load(Ordering::Relaxed);
-    let s1_sim_cap = if sim_cap > 0 { (sim_cap / 2).max(k as u32) } else { 0 };
+    let s1_sim_cap = if sim_cap >= 160 {
+        (sim_cap / 5).max((warm_k * 2) as u32)
+    } else if sim_cap > 0 {
+        (sim_cap / 2).max(k as u32)
+    } else {
+        0
+    };
     for wave in 0..s1_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
-        if wave >= s1_warm_waves && elapsed_now >= stage1_budget_ms {
+        if sim_cap == 0 && wave >= s1_warm_waves && elapsed_now >= stage1_budget_ms {
             break;
         }
         if s1_sim_cap > 0 && wave > 0 && s1_tot >= s1_sim_cap {
             break;
         }
-        if elapsed_now >= hard_ms {
+        if elapsed_now >= eff_hard_ms {
             break;
         }
 
@@ -2629,7 +2661,7 @@ fn run_wave_batched_puct_gen79(
     let mut g_q0_sum = 0.0f64;
     let mut g_total_pairs = 0u32;
 
-    let s2_max_waves: u32 = if eff_leaf_mode >= 3 {
+    let s2_max_waves_base: u32 = if eff_leaf_mode >= 3 {
         if crit_budget_ms > hard_ms { 240 } else if hard_ms >= 250 { 140 } else if hard_ms >= 130 { 72 } else { 48 }
     } else if crit_budget_ms > hard_ms {
         72
@@ -2639,6 +2671,11 @@ fn run_wave_batched_puct_gen79(
         16
     } else {
         10
+    };
+    let s2_max_waves: u32 = if sim_cap > 0 {
+        s2_max_waves_base.max((sim_cap / (n_pairs.max(1) as u32)) + 16)
+    } else {
+        s2_max_waves_base
     };
     let s2_warm_waves: u32 = (((3 * n_cont) + n_pairs - 1) / n_pairs).max(1) as u32;
     let t_s2 = Instant::now();
@@ -2690,7 +2727,11 @@ fn run_wave_batched_puct_gen79(
         // while contested tactical forks get full budget Paired-CRN verification!
         let early_min_ms = if hard_ms >= 145 { 35u64 } else { 18u64 };
         let early_win_ms = if hard_ms >= 145 { 55u64 } else { 28u64 };
-        let early_eligible = if eff_leaf_mode >= 3 {
+        // In fixed-sim concurrent mode (`sim_cap > 0`), gate early-stop strictly by wave count (not wall-clock ms)
+        // so 1-worker and 8-worker runs stay 100% deterministic and identical!
+        let early_eligible = if sim_cap > 0 {
+            wave >= s2_warm_waves.max(4)
+        } else if eff_leaf_mode >= 3 {
             hard_ms >= 75 && wave >= s2_warm_waves.max(3) && s2_elapsed >= early_min_ms
         } else {
             hard_ms >= 145 && wave >= s2_warm_waves.max(4) && s2_elapsed >= 35
@@ -2729,12 +2770,11 @@ fn run_wave_batched_puct_gen79(
                     }
                 }
             }
-            // Zero-regret routine early stop: every contender probed >=4 pairs, top-UCB contender has >=8 pairs
-            // (so pruned weak arms at 4-6 pairs no longer block early stop!), and NO arm has UCB >= 2.2!
-            if min_cn >= 4 && g_pair_n[max_ucb_a] >= 8 && max_ucb < 2.2 {
+            // Zero-regret routine early stop: lowered UCB ceiling (`< 0.8`) for Gen 86 low-threshold EB gate!
+            if min_cn >= 4 && g_pair_n[max_ucb_a] >= 8 && max_ucb < 0.8 {
                 break;
             }
-            if s2_elapsed >= early_win_ms && min_cn >= 4 && g_pair_n[best_a1] >= 18 && (best_m1 - 1.96 * best_se1) >= 16.0 {
+            if (sim_cap > 0 || s2_elapsed >= early_win_ms) && min_cn >= 4 && g_pair_n[best_a1] >= 18 && (best_m1 - 1.96 * best_se1) >= 16.0 {
                 let beats_second = if n_cont <= 1 {
                     true
                 } else {
@@ -3218,14 +3258,15 @@ pub fn ismcts_search(
     // 2. Paired-CRN PUCT waves: always pair `cur_rg` with the top UCB alternative on identical RNG & beliefs!
     let c_puct = 65.0f64;
     let batch_r = 12usize;
-    let macro_sim_cap = PUCT_SIM_CAP.load(Ordering::Relaxed);
+    let macro_sim_cap = effective_puct_sim_cap();
     let base_macro_sims: u32 = if hard_ms >= 280 { 960 } else { 576 };
     let max_macro_sims: u32 = if macro_sim_cap > 0 {
         base_macro_sims.min(macro_sim_cap.max(48))
     } else {
         base_macro_sims
     };
-    while (t0.elapsed().as_millis() as u64) < hard_ms && total_sims < max_macro_sims {
+    let macro_hard_ms = if macro_sim_cap > 0 { 60_000 } else { hard_ms };
+    while (t0.elapsed().as_millis() as u64) < macro_hard_ms && total_sims < max_macro_sims {
         wave += 1;
         let sqrt_n = (total_sims as f64).sqrt();
         let mut best_alt = (cur_rg + 1) % k;

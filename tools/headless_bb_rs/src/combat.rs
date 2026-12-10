@@ -30,6 +30,7 @@ pub struct AttackProfile {
     pub cascade: bool,
     pub ap_cost: i16,
     pub fat_cost: i16,
+    pub fat_is_final: bool,
     pub min_r: i32,
     pub max_r: i32,
     pub hit_bonus: i32,
@@ -91,6 +92,7 @@ impl AttackProfile {
             cascade: a.pri_is_cascade,
             ap_cost: ap_c,
             fat_cost: fat_c,
+            fat_is_final: false,
             min_r: min_r_v,
             max_r: max_r_v,
             hit_bonus: a.pri_hit_b as i32,
@@ -405,8 +407,16 @@ pub fn calc_hit_damage_received(
         ob_reg *= tgt.poise_hp;
         ob_arm *= tgt.poise_arm;
     }
-    if (tgt.flags & FL_SKELETON) != 0 && (prof.is_ranged || atk.pri_is_pierce != 0) {
-        ob_reg *= if prof.is_ranged { 0.33 } else { 0.50 };
+    if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
+        if prof.is_ranged {
+            if (atk.flags & FL_IS_THROW) == 0 {
+                ob_reg *= 0.15; // Arrows / bolts / slings vs Ancient Skeletons
+            } else if atk.pri_is_pierce != 0 {
+                ob_reg *= 0.25; // Javelins vs Ancient Skeletons (throwing axes bypass!)
+            }
+        } else if atk.pri_is_pierce != 0 {
+            ob_reg *= 0.50; // Spears / pikes / daggers vs Ancient Skeletons
+        }
     }
     if ((tgt.perks & PERK_SOFTEN_BLOWS) != 0 || (tgt.effects & EFF_SOFTEN_QUIRK) != 0)
         && tgt.soften_blows_used == 0
@@ -499,8 +509,16 @@ fn calc_expected_damage_part_f32(
         ob_reg *= tgt.poise_hp;
         ob_arm *= tgt.poise_arm;
     }
-    if (tgt.flags & FL_SKELETON) != 0 && (prof.is_ranged || atk.pri_is_pierce != 0) {
-        ob_reg *= if prof.is_ranged { 0.33 } else { 0.50 };
+    if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
+        if prof.is_ranged {
+            if (atk.flags & FL_IS_THROW) == 0 {
+                ob_reg *= 0.15; // Arrows / bolts / slings vs Ancient Skeletons
+            } else if atk.pri_is_pierce != 0 {
+                ob_reg *= 0.25; // Javelins vs Ancient Skeletons (throwing axes bypass!)
+            }
+        } else if atk.pri_is_pierce != 0 {
+            ob_reg *= 0.50; // Spears / pikes / daggers vs Ancient Skeletons
+        }
     }
     if ((tgt.perks & PERK_SOFTEN_BLOWS) != 0 || (tgt.effects & EFF_SOFTEN_QUIRK) != 0)
         && tgt.soften_blows_used == 0
@@ -996,7 +1014,8 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         return execute_attack_hit(b, atk_uid, tgt_uid, prof);
     }
     let a = &b.actors[atk_uid];
-    if a.ap < prof.ap_cost || (a.uses_fatigue() && a.fat + a.active_skill_fat_cost(prof.fat_cost) > a.fat_max) {
+    let chk_fat = if prof.fat_is_final { prof.fat_cost } else { a.active_skill_fat_cost(prof.fat_cost) };
+    if a.ap < prof.ap_cost || (a.uses_fatigue() && a.fat + chk_fat > a.fat_max) {
         return false;
     }
     let mut hit_profile = *prof;
@@ -1020,7 +1039,11 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if b.actors[atk_uid].ap < prof.ap_cost {
         return false;
     }
-    let eff_fat = b.actors[atk_uid].active_skill_fat_cost(prof.fat_cost);
+    let eff_fat = if prof.fat_is_final {
+        prof.fat_cost
+    } else {
+        b.actors[atk_uid].active_skill_fat_cost(prof.fat_cost)
+    };
     if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
         return false;
     }
@@ -1879,6 +1902,28 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     }
     b.actors[uid].tiles_moved += steps;
     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY);
+    // Authentic BB/Reforged engagement morale check: stepping newly adjacent to a living enemy
+    // that now faces >= 2 adjacent hostiles triggers a surround morale check (`-5 * (adj_foes - 1)`).
+    if b.actors[uid].has_zoc() {
+        for d in 0..6 {
+            let nb = b.map.neighbors[dest as usize][d];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let eu = b.occ_actor[nb as usize] as usize;
+                if b.actors[eu].alive()
+                    && b.actors[eu].side != side
+                    && !b.actors[eu].is_undead()
+                    && b.actors[eu].morale != MORALE_IGNORE
+                    && (old_t < 0 || b.map.tile_dist(old_t, nb) > 1)
+                {
+                    let adj_f = zoc_count_at(b, nb, b.actors[eu].side);
+                    if adj_f >= 2 {
+                        let pen = (-5 * (adj_f - 1)).max(-20);
+                        check_morale_dir(b, eu, -1, pen);
+                    }
+                }
+            }
+        }
+    }
     true
 }
 

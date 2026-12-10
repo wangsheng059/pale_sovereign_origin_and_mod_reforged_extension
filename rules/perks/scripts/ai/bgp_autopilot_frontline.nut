@@ -207,6 +207,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         return 5800.0;
                     }
                 }
+                else if (ck == "hold_pass" && !inZoC)
+                {
+                    this.m.IsPlanBAtomic = true;
+                    this.m.Mode = "planb_hold_pass";
+                    this.m.Skill = null;
+                    return 5650.0;
+                }
                 else if (ck == "indomitable" || ck == "adrenaline" || ck == "shieldwall" || ck == "spearwall" || ck == "riposte" || ck == "take_aim")
                 {
                     local sidSelf = ck == "take_aim" ? "actives.rf_take_aim" : ("actives." + ck);
@@ -2051,6 +2058,18 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     if (rot.getDelay() != 0)
                         this.getAgent().declareEvaluationDelay(rot.getDelay());
                 }
+            }
+            return true;
+        }
+
+        if (this.m.Mode == "planb_hold_pass")
+        {
+            this.m.Mode = null;
+            this.m.Skill = null;
+            local ag = this.getAgent();
+            if (ag != null)
+            {
+                try { ag.setFinished(true); } catch (eHP1) { try { ag.m.IsFinished = true; } catch (eHP2) {} }
             }
             return true;
         }

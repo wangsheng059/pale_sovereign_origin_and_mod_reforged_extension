@@ -100,7 +100,8 @@ def run_eval_rs(args) -> dict:
         assert ok, f"Failed to load Enemy BC model: {ep}"
         ebc_tag = f"{ep.name} ({_sha256_file(ep)[:12]})"
     elif args.enemy_regime in ("ebc", "ebc_pure"):
-        def_ebc = DATA_DIR / "enemy_bc_v1.bin"
+        def_name = "enemy_bc_v2.bin" if ("g86" in args.split or "gen86" in args.split) else "enemy_bc_v1.bin"
+        def_ebc = DATA_DIR / def_name
         assert def_ebc.exists(), f"Missing default Enemy BC model: {def_ebc}"
         ok = rs.ebc_load_model(str(def_ebc))
         assert ok, f"Failed to load default Enemy BC model: {def_ebc}"
@@ -120,6 +121,8 @@ def run_eval_rs(args) -> dict:
             ox_p, hd_p = DATA_DIR / "gen83_afterstate_9m.onnx", DATA_DIR / "gen83_afterstate_head.bin"
         elif args.arm == "planb_g84":
             ox_p, hd_p = DATA_DIR / "gen84_afterstate_10m.onnx", DATA_DIR / "gen84_afterstate_head.bin"
+        elif args.arm == "planb_g86":
+            ox_p, hd_p = DATA_DIR / "gen86_afterstate.onnx", DATA_DIR / "gen86_afterstate_head.bin"
         else:
             ox_p, hd_p = DATA_DIR / "gen85_afterstate.onnx", DATA_DIR / "gen85_afterstate_head.bin"
         assert ox_p.exists() and hd_p.exists(), f"Missing ONNX/head files: {ox_p} / {hd_p}"
@@ -165,19 +168,40 @@ def run_eval_rs(args) -> dict:
         "scale_dynamic_budget": not args.no_dynamic_budget_scale,
         "g82_living_tactics": True,
         "g83_tac_mask": 0,
+        "enable_fast_screen": not args.no_fast_screen,
+        "fast_screen_p0": float(args.fast_screen_p0),
+        "fast_screen_p2_max": float(args.fast_screen_p2_max),
+        "fast_screen_v_win": float(args.fast_screen_v_win),
+        "gate_mode": str(args.gate_mode),
+        "eb_z": float(args.eb_z),
+        "eb_min_adv": float(args.eb_min_adv),
     }
     rs_cfg_json = json.dumps(rs_cfg, separators=(",", ":"))
+    eff_workers = (
+        int(args.batch_workers)
+        if int(args.batch_workers) > 0
+        else (12 if (is_planb and int(args.max_sims) > 0) else 1)
+    )
 
     mode_tag = (
-        f"FAST(rs={args.rust_budget_ms}ms,max_sims={args.max_sims})"
-        if (args.max_sims > 0 or args.rust_budget_ms < 400)
-        else f"FORMAL_SERIAL_GPU(rs={args.rust_budget_ms}ms)"
+        f"CONCURRENT(w={eff_workers},sims={args.max_sims})"
+        if eff_workers > 1
+        else (
+            f"FAST(rs={args.rust_budget_ms}ms,max_sims={args.max_sims})"
+            if (args.max_sims > 0 or args.rust_budget_ms < 400)
+            else f"FORMAL_SERIAL_GPU(rs={args.rust_budget_ms}ms)"
+        )
     )
+    gate_tag = (
+        f"EB(z={args.eb_z},tie={args.tie_eps},min={args.eb_min_adv})"
+        if args.gate_mode == "eb"
+        else f"margin({args.atomic_margin}/{args.pale_margin})"
+    )
+    fs_tag = f"FS(p0={args.fast_screen_p0})" if not args.no_fast_screen else "FS=OFF"
     print(
-        f"=== [GEN85 PURE-RUST CROSS-ORIGIN EVAL] split={args.split} (n={len(jobs)}) | arm={args.arm} | "
-        f"{mode_tag} | enemy={args.enemy_regime} ({ebc_tag}) | K={eff_max_cands} | U_pve={eff_use_u_pve} | "
-        f"purePB={eff_pure_pb}(m={args.atomic_margin}/{args.pale_margin}) | leaf={args.leaf_mode}(w={args.leaf_blend_w},H={args.leaf_horizon}) | "
-        f"{model_str} ===",
+        f"=== [GEN86 PURE-RUST CROSS-ORIGIN EVAL] split={args.split} (n={len(jobs)}) | arm={args.arm} | "
+        f"{mode_tag} | enemy={args.enemy_regime} ({ebc_tag}) | K={eff_max_cands} | {gate_tag} | {fs_tag} | "
+        f"leaf={args.leaf_mode}(w={args.leaf_blend_w},H={args.leaf_horizon}) | {model_str} ===",
         flush=True,
     )
 
@@ -186,6 +210,7 @@ def run_eval_rs(args) -> dict:
     all_lats: List[float] = []
     all_sims: List[int] = []
     tot_nodes = 0
+    tot_fs_skips = 0
     tot_ov = 0
     tot_crit_ext = 0
     tot_fallbacks = 0
@@ -193,62 +218,73 @@ def run_eval_rs(args) -> dict:
     tot_2nd = 0
     max_depth_all = 0
 
-    for idx, (origin, k, sd) in enumerate(jobs):
-        snap = snaps[k]
-        snap_str = json.dumps(snap, separators=(",", ":"))
-        t0 = time.perf_counter()
-        raw = json.loads(rs.eval_battle_full_rs(snap_str, int(sd), rs_cfg_json))
-        dt = time.perf_counter() - t0
+    chunk_sz = max(eff_workers * 4, 48) if eff_workers > 1 else 1
+    for start_i in range(0, len(jobs), chunk_sz):
+        chunk_jobs = jobs[start_i : start_i + chunk_sz]
+        if eff_workers > 1:
+            s_strs = [json.dumps(snaps[k], separators=(",", ":")) for (_, k, _) in chunk_jobs]
+            s_sds = [int(sd) for (_, _, sd) in chunk_jobs]
+            raw_list = json.loads(rs.eval_battles_batch_rs(s_strs, s_sds, rs_cfg_json, eff_workers))
+        else:
+            origin0, k0, sd0 = chunk_jobs[0]
+            s_str0 = json.dumps(snaps[k0], separators=(",", ":"))
+            raw_list = [json.loads(rs.eval_battle_full_rs(s_str0, int(sd0), rs_cfg_json))]
 
-        lats = [float(x) for x in raw.pop("latencies_ms", [])]
-        sims = [int(x) for x in raw.pop("sims_per_node", [])]
-        nodes = int(raw.pop("nodes", 0))
-        ov = int(raw.pop("overrides", 0))
-        cext = int(raw.pop("critical_ext", 0))
-        afb = int(raw.pop("atomic_fallbacks", 0))
-        msw = int(raw.pop("macro_switches", 0))
-        s2 = int(raw.pop("second_action_searches", 0))
-        md = int(raw.pop("max_depth", 0))
-        _ws = float(raw.pop("wall_sec", dt))
+        for (origin, k, sd), raw in zip(chunk_jobs, raw_list):
+            snap = snaps[k]
+            lats = [float(x) for x in raw.pop("latencies_ms", [])]
+            sims = [int(x) for x in raw.pop("sims_per_node", [])]
+            nodes = int(raw.pop("nodes", 0))
+            fs_sk = int(raw.pop("fast_screen_skips", 0))
+            ov = int(raw.pop("overrides", 0))
+            cext = int(raw.pop("critical_ext", 0))
+            afb = int(raw.pop("atomic_fallbacks", 0))
+            msw = int(raw.pop("macro_switches", 0))
+            s2 = int(raw.pop("second_action_searches", 0))
+            md = int(raw.pop("max_depth", 0))
+            ws = float(raw.pop("wall_sec", 0.0))
 
-        all_lats.extend(lats)
-        all_sims.extend(sims)
-        tot_nodes += nodes
-        tot_ov += ov
-        tot_crit_ext += cext
-        tot_fallbacks += afb
-        tot_macro_sw += msw
-        tot_2nd += s2
-        max_depth_all = max(max_depth_all, md)
+            all_lats.extend(lats)
+            all_sims.extend(sims)
+            tot_nodes += nodes
+            tot_fs_skips += fs_sk
+            tot_ov += ov
+            tot_crit_ext += cext
+            tot_fallbacks += afb
+            tot_macro_sw += msw
+            tot_2nd += s2
+            max_depth_all = max(max_depth_all, md)
 
-        records.append(
-            {
-                "key": k,
-                "origin": origin,
-                "difficulty": str(snap.get("difficulty", "")),
-                "formation": str(snap.get("formation", "")),
-                "cluster_id": str(snap.get("cluster_id") or f"{origin}:{snap.get('formation', '')}"),
-                "enemy_family": str(snap.get("enemy_family", "")),
-                "seed": sd,
-                "res": raw,
-                "wall_sec": round(dt, 3),
-                "nodes": nodes,
-                "overrides": ov,
-                "macro_switches": msw,
-                "second_action_searches": s2,
-                "critical_ext": cext,
-                "atomic_fallbacks": afb,
-                "max_depth": md,
-            }
-        )
+            records.append(
+                {
+                    "key": k,
+                    "origin": origin,
+                    "difficulty": str(snap.get("difficulty", "")),
+                    "formation": str(snap.get("formation", "")),
+                    "cluster_id": str(snap.get("cluster_id") or f"{origin}:{snap.get('formation', '')}"),
+                    "enemy_family": str(snap.get("enemy_family", "")),
+                    "seed": sd,
+                    "res": raw,
+                    "wall_sec": round(ws, 3),
+                    "nodes": nodes,
+                    "fast_screen_skips": fs_sk,
+                    "overrides": ov,
+                    "macro_switches": msw,
+                    "second_action_searches": s2,
+                    "critical_ext": cext,
+                    "atomic_fallbacks": afb,
+                    "max_depth": md,
+                }
+            )
 
-        if (idx + 1) % 8 == 0 or (idx + 1) == len(jobs):
+        done_n = len(records)
+        if eff_workers > 1 or done_n % 8 == 0 or done_n == len(jobs):
             cur_w = sum(1 for r in records if float(r["res"].get("won", 0.0)) > 0.5)
             orc_r = [r for r in records if r["enemy_family"] == "Orcs"]
             orc_w = sum(1 for r in orc_r if float(r["res"].get("won", 0.0)) > 0.5)
-            cur_cd = sum(float(r["res"].get("core_dead", 0.0)) for r in records) / max(1, len(records))
+            cur_cd = sum(float(r["res"].get("core_dead", 0.0)) for r in records) / max(1, done_n)
             print(
-                f"  [{idx+1:3d}/{len(jobs)}] W={cur_w}/{idx+1} ({cur_w/(idx+1)*100:5.1f}%) | "
+                f"  [{done_n:3d}/{len(jobs)}] W={cur_w}/{done_n} ({cur_w/done_n*100:5.1f}%) | "
                 f"CD={cur_cd:.2f} | Orcs={orc_w}/{len(orc_r)} | elapsed={time.perf_counter()-t_all:.1f}s",
                 flush=True,
             )
@@ -285,6 +321,9 @@ def run_eval_rs(args) -> dict:
     weakest_orig = min(per_origin_summary.keys(), key=lambda o: per_origin_summary[o]["win_rate"])
     lat_st = summarize_latencies(all_lats, all_sims)
     ov_rate = tot_ov / max(1, tot_nodes)
+    fs_rate = tot_fs_skips / max(1, tot_nodes)
+    searched_nodes = max(1, tot_nodes - tot_fs_skips)
+    eff_ov_rate = tot_ov / searched_nodes
     crit_rate = tot_crit_ext / max(1, tot_nodes)
     fb_rate = tot_fallbacks / max(1, tot_ov)
 
@@ -315,10 +354,11 @@ def run_eval_rs(args) -> dict:
         f"({per_origin_summary[weakest_orig]['win_rate']*100:.1f}%) | MaxDepth={max_depth_all} | MacroSw={tot_macro_sw}"
     )
     print(
-        f"  Telemetry: nodes={lat_st['nodes']} P50={lat_st['p50_ms']:.1f}ms P95={lat_st['p95_ms']:.1f}ms "
+        f"  Telemetry: nodes={lat_st['nodes']} (FS_skip={tot_fs_skips} {fs_rate*100:.1f}%) "
+        f"P50={lat_st['p50_ms']:.1f}ms P95={lat_st['p95_ms']:.1f}ms "
         f"P99={lat_st['p99_ms']:.1f}ms Max={lat_st['max_ms']:.1f}ms AvgSims={lat_st['avg_sims']:.1f} | "
-        f"Override={ov_rate*100:.1f}% CritExt={crit_rate*100:.1f}% Fallback={tot_fallbacks} ({fb_rate*100:.2f}%) | "
-        f"Wall={time.perf_counter()-t_all:.1f}s"
+        f"EffOv={eff_ov_rate*100:.1f}% TotOv={ov_rate*100:.1f}% CritExt={crit_rate*100:.1f}% "
+        f"Fallback={tot_fallbacks} ({fb_rate*100:.2f}%) | Wall={time.perf_counter()-t_all:.1f}s"
     )
     if args.split.startswith("blind300"):
         print(
@@ -418,6 +458,13 @@ def run_eval_rs(args) -> dict:
         "macro_switches": tot_macro_sw,
         "second_action_searches": tot_2nd,
         "override_rate": round(ov_rate, 4),
+        "effective_override_rate": round(eff_ov_rate, 4),
+        "fast_screen_skips": tot_fs_skips,
+        "fast_screen_skip_rate": round(fs_rate, 4),
+        "gate_mode": str(args.gate_mode),
+        "eb_z": float(args.eb_z),
+        "eb_min_adv": float(args.eb_min_adv),
+        "batch_workers": eff_workers,
         "critical_ext_rate": round(crit_rate, 4),
         "atomic_fallbacks": tot_fallbacks,
         "atomic_fallback_rate": round(fb_rate, 5),
@@ -439,10 +486,18 @@ def run_eval_rs(args) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", choices=list(SPLIT_FILES.keys()), default="dev96_g85")
-    ap.add_argument("--arm", choices=["plana", "planb_g83", "planb_g84", "planb_g85"], required=True)
+    ap.add_argument("--arm", choices=["plana", "planb_g83", "planb_g84", "planb_g85", "planb_g86"], required=True)
     ap.add_argument("--label", default="")
     ap.add_argument("--rust-budget-ms", type=int, default=435)
     ap.add_argument("--max-sims", type=int, default=0, help="0 = wall-clock mode; >0 = fast fixed-sim diagnostic cap")
+    ap.add_argument("--batch-workers", type=int, default=0, help="0 = auto (8 when max-sims>0 & planb, else 1)")
+    ap.add_argument("--no-fast-screen", action="store_true")
+    ap.add_argument("--fast-screen-p0", type=float, default=0.72)
+    ap.add_argument("--fast-screen-p2-max", type=float, default=0.18)
+    ap.add_argument("--fast-screen-v-win", type=float, default=0.94)
+    ap.add_argument("--gate-mode", choices=["eb", "legacy_margin"], default="eb")
+    ap.add_argument("--eb-z", type=float, default=0.75)
+    ap.add_argument("--eb-min-adv", type=float, default=0.50)
     ap.add_argument("--dynamic-critical-budget", action="store_true")
     ap.add_argument("--critical-rust-budget-ms", type=int, default=720)
     ap.add_argument("--n-beliefs", type=int, default=16)

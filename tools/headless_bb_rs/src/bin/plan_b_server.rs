@@ -13,9 +13,11 @@ use headless_bb_rs::enemy_bc;
 use headless_bb_rs::ort_eval;
 use headless_bb_rs::plan_b_eval::{
     decide_plan_b_on_state, PlanBDecisionConfig, ALL_REGIMES, DEFAULT_ATOMIC_ACCEPT_MARGIN,
-    DEFAULT_CRITICAL_BUDGET_MS, DEFAULT_ENABLE_ENEMY_MIN_NODES, DEFAULT_ENEMY_AGGRO_MODE,
-    DEFAULT_LEAF_BLEND_W, DEFAULT_LEAF_HORIZON, DEFAULT_LEAF_MODE, DEFAULT_LIVE_PUCT_MAX_DEPTH,
-    DEFAULT_MAX_CANDS, DEFAULT_MENTOR_K_MULT, DEFAULT_NON_PALE_MACRO_MODE, DEFAULT_PUCT_MAX_DEPTH,
+    DEFAULT_CRITICAL_BUDGET_MS, DEFAULT_EB_MIN_ADV, DEFAULT_EB_Z, DEFAULT_ENABLE_ENEMY_MIN_NODES,
+    DEFAULT_ENABLE_FAST_SCREEN, DEFAULT_ENEMY_AGGRO_MODE, DEFAULT_FAST_SCREEN_P0,
+    DEFAULT_FAST_SCREEN_P2_MAX, DEFAULT_FAST_SCREEN_V_WIN, DEFAULT_GATE_MODE, DEFAULT_LEAF_BLEND_W,
+    DEFAULT_LEAF_HORIZON, DEFAULT_LEAF_MODE, DEFAULT_LIVE_PUCT_MAX_DEPTH, DEFAULT_MAX_CANDS,
+    DEFAULT_MENTOR_K_MULT, DEFAULT_NON_PALE_MACRO_MODE, DEFAULT_PUCT_MAX_DEPTH,
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_USE_INTERNAL_NN_PRIORS,
     DEFAULT_USE_U_PVE,
 };
@@ -60,6 +62,14 @@ struct ServerState {
     shutdown: AtomicBool,
     telemetry_tx: Option<SyncSender<String>>,
     live_diff_tx: Option<SyncSender<String>>,
+    enable_fast_screen: bool,
+    fast_screen_p0: f64,
+    fast_screen_p2_max: f64,
+    fast_screen_v_win: f64,
+    gate_mode: String,
+    eb_z: f64,
+    eb_min_adv: f64,
+    default_tie_eps: f64,
 }
 
 fn atomic_kind_name(kind: u8) -> &'static str {
@@ -116,6 +126,7 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         54 => "step_and_attack",
         55 => "move_anti_charge",
         56 => "move_occupy_corpse",
+        57 => "hold_pass",
         _ => "base",
     }
 }
@@ -354,7 +365,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let fallback_regime = val_i64(payload, "fallback_regime", 0).clamp(0, 3) as usize;
     let rng_seed = (val_i64(payload, "crn_seed", val_i64(payload, "rng_seed", 79001)) & 0x7FFF_FFFF) as u64;
     let pure_plan_b_mode = val_bool(payload, "pure_plan_b_mode", DEFAULT_PURE_PLAN_B_MODE);
-    let tie_eps = val_f64(payload, "tie_eps", DEFAULT_PURE_PLAN_B_TIE_EPS);
+    let tie_eps = val_f64(payload, "tie_eps", st.default_tie_eps);
 
     let raw_margin = val_f64(
         payload,
@@ -499,6 +510,17 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         ranker_ready: st.ranker_ready,
         scale_dynamic_budget: true,
         is_crisis_override: false,
+        enable_fast_screen: val_bool(payload, "enable_fast_screen", st.enable_fast_screen),
+        fast_screen_p0: val_f64(payload, "fast_screen_p0", st.fast_screen_p0),
+        fast_screen_p2_max: val_f64(payload, "fast_screen_p2_max", st.fast_screen_p2_max),
+        fast_screen_v_win: val_f64(payload, "fast_screen_v_win", st.fast_screen_v_win),
+        gate_mode: payload
+            .get("gate_mode")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&st.gate_mode)
+            .to_string(),
+        eb_z: val_f64(payload, "eb_z", st.eb_z),
+        eb_min_adv: val_f64(payload, "eb_min_adv", st.eb_min_adv),
     };
     let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
     let best_idx = dec.best_idx;
@@ -971,6 +993,14 @@ fn main() {
     let mut live_diff_arg: Option<String> = std::env::var("BB_LIVE_DIFF_LOG").ok().filter(|s| !s.trim().is_empty());
     let mut force_cpu = false;
     let mut self_test_only = false;
+    let mut enable_fast_screen = DEFAULT_ENABLE_FAST_SCREEN;
+    let mut fast_screen_p0 = DEFAULT_FAST_SCREEN_P0;
+    let mut fast_screen_p2_max = DEFAULT_FAST_SCREEN_P2_MAX;
+    let mut fast_screen_v_win = DEFAULT_FAST_SCREEN_V_WIN;
+    let mut gate_mode = DEFAULT_GATE_MODE.to_string();
+    let mut eb_z = DEFAULT_EB_Z;
+    let mut eb_min_adv = DEFAULT_EB_MIN_ADV;
+    let mut default_tie_eps = DEFAULT_PURE_PLAN_B_TIE_EPS;
 
     let args: Vec<String> = std::env::args().collect();
     let mut i = 1usize;
@@ -1020,6 +1050,38 @@ fn main() {
                 self_test_only = true;
                 i += 1;
             }
+            "--no-fast-screen" => {
+                enable_fast_screen = false;
+                i += 1;
+            }
+            "--fast-screen-p0" if i + 1 < args.len() => {
+                fast_screen_p0 = args[i + 1].parse().unwrap_or(DEFAULT_FAST_SCREEN_P0);
+                i += 2;
+            }
+            "--fast-screen-p2-max" if i + 1 < args.len() => {
+                fast_screen_p2_max = args[i + 1].parse().unwrap_or(DEFAULT_FAST_SCREEN_P2_MAX);
+                i += 2;
+            }
+            "--fast-screen-v-win" if i + 1 < args.len() => {
+                fast_screen_v_win = args[i + 1].parse().unwrap_or(DEFAULT_FAST_SCREEN_V_WIN);
+                i += 2;
+            }
+            "--gate-mode" if i + 1 < args.len() => {
+                gate_mode = args[i + 1].clone();
+                i += 2;
+            }
+            "--eb-z" if i + 1 < args.len() => {
+                eb_z = args[i + 1].parse().unwrap_or(DEFAULT_EB_Z);
+                i += 2;
+            }
+            "--eb-min-adv" if i + 1 < args.len() => {
+                eb_min_adv = args[i + 1].parse().unwrap_or(DEFAULT_EB_MIN_ADV);
+                i += 2;
+            }
+            "--tie-eps" if i + 1 < args.len() => {
+                default_tie_eps = args[i + 1].parse().unwrap_or(DEFAULT_PURE_PLAN_B_TIE_EPS);
+                i += 2;
+            }
             _ => {
                 i += 1;
             }
@@ -1032,18 +1094,21 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."));
 
     println!("=================================================================");
-    println!(" Battle Brothers Gen 85 Plan B AI Coprocessor (Standalone Rust)");
+    println!(" Battle Brothers Gen 86 Plan B AI Coprocessor (Standalone Rust)");
     println!("=================================================================");
 
     let force_g82 = std::env::var("BB_FORCE_GEN82").map(|s| s.trim() == "1").unwrap_or(false);
     let force_g84 = std::env::var("BB_FORCE_GEN84").map(|s| s.trim() == "1").unwrap_or(false);
+    let force_g85 = std::env::var("BB_FORCE_GEN85").map(|s| s.trim() == "1").unwrap_or(false);
     let (model_path, head_path, gen_tag) = if model_arg.is_some() || head_arg.is_some() {
-        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen85_afterstate.onnx")
+        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen86_afterstate.onnx")
+            .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen85_afterstate.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen84_afterstate_10m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen83_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx"));
-        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen85_afterstate_head.bin")
+        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen86_afterstate_head.bin")
+            .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen85_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen84_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen83_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen82_afterstate_head.bin"))
@@ -1052,7 +1117,9 @@ fn main() {
             .as_ref()
             .map(|p| {
                 let s = p.to_string_lossy();
-                if s.contains("gen85") {
+                if s.contains("gen86") {
+                    "gen86"
+                } else if s.contains("gen85") {
                     "gen85"
                 } else if s.contains("gen84") {
                     "gen84"
@@ -1066,6 +1133,17 @@ fn main() {
             })
             .unwrap_or("gen81");
         (mp, hp, gt)
+    } else if !force_g82
+        && !force_g84
+        && !force_g85
+        && find_model_file(None, &exe_dir, "gen86_afterstate.onnx").is_some()
+        && find_model_file(None, &exe_dir, "gen86_afterstate_head.bin").is_some()
+    {
+        (
+            find_model_file(None, &exe_dir, "gen86_afterstate.onnx"),
+            find_model_file(None, &exe_dir, "gen86_afterstate_head.bin"),
+            "gen86",
+        )
     } else if !force_g82
         && !force_g84
         && find_model_file(None, &exe_dir, "gen85_afterstate.onnx").is_some()
@@ -1142,6 +1220,7 @@ fn main() {
                         println!("[AI] Head loaded: {hmsg}");
                         ranker_ready = true;
                         engine_tag = match gen_tag {
+                            "gen86" => "gen86_rust_4090_afterstate_10m".to_string(),
                             "gen85" => "gen85_rust_4090_afterstate_10m".to_string(),
                             "gen84" => "gen84_rust_4090_afterstate_10m".to_string(),
                             "gen83" => "gen83_rust_4090_afterstate_9m".to_string(),
@@ -1228,7 +1307,9 @@ fn main() {
 
     let mut enemy_bc_loaded = false;
     if !disable_ebc {
-        if let Some(ep) = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v1.bin") {
+        let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v2.bin")
+            .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v1.bin"));
+        if let Some(ep) = ebc_found {
             let ep_s = ep.to_string_lossy().to_string();
             match enemy_bc::load_enemy_bc_file(&ep_s) {
                 Ok(()) => {
@@ -1252,6 +1333,14 @@ fn main() {
         shutdown: AtomicBool::new(false),
         telemetry_tx,
         live_diff_tx,
+        enable_fast_screen,
+        fast_screen_p0,
+        fast_screen_p2_max,
+        fast_screen_v_win,
+        gate_mode,
+        eb_z,
+        eb_min_adv,
+        default_tie_eps,
     });
 
     if let Err(e) = run_self_test(&state) {

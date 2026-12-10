@@ -591,6 +591,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.aimed_shot")) s += ",\"canAim\":true";
             if (uSk.hasSkill("actives.pale_summon_skeleton")) s += ",\"canSumS\":true";
             if (uSk.hasSkill("actives.pale_summon_zombie")) s += ",\"canSumZ\":true";
+            if (uSk.hasSkill("perk.bgp_necro_summon_mastery")) s += ",\"hasSumM\":true";
             if (uSk.hasSkill("actives.bgp_necro_raise"))
             {
                 s += ",\"canBgpRaise\":true";
@@ -920,42 +921,52 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     foreach (i, p in corpseParts) corpsesJson += (i > 0 ? "," : "") + p;
 
     // Strictly-public remaining turn queue (`tq`) from TurnSequenceBar after `rootID` (filtered by `visIds` -> 0 FoW leak!)
+    // Direct field read inside try/catch (never `"CurrentEntities" in bar.m`, which fails on BB prototype delegation!)
     local tqParts = [];
     local tqSeen = {};
     try {
         local bar = ::Tactical.TurnSequenceBar;
-        if (bar != null && ("m" in bar) && ("CurrentEntities" in bar.m) && bar.m.CurrentEntities != null)
+        if (bar != null)
         {
-            local foundRoot = false;
-            foreach (qe in bar.m.CurrentEntities)
+            local seq = null;
+            try { seq = bar.m.CurrentEntities; } catch (eTQ1) {}
+            if (seq == null || seq.len() == 0)
             {
-                if (qe == null || ::MSU.isNull(qe) || !qe.isAlive() || qe.isDying() || !qe.isPlacedOnMap())
-                    continue;
-                local qid = qe.getID();
-                if (qid == rootID)
-                {
-                    foundRoot = true;
-                    continue;
-                }
-                if (!foundRoot || qe.isTurnDone())
-                    continue;
-                if ((qid in visIds) && !(qid in tqSeen))
-                {
-                    tqSeen[qid] <- true;
-                    tqParts.push("" + qid);
-                }
+                try { seq = bar.m.AllEntities; } catch (eTQ2) {}
             }
-            if (!foundRoot)
+            if (seq != null && seq.len() > 0)
             {
-                foreach (qe2 in bar.m.CurrentEntities)
+                local foundRoot = false;
+                foreach (qe in seq)
                 {
-                    if (qe2 == null || ::MSU.isNull(qe2) || !qe2.isAlive() || qe2.isDying() || !qe2.isPlacedOnMap() || qe2.isTurnDone())
+                    if (qe == null || ::MSU.isNull(qe) || !qe.isAlive() || qe.isDying() || !qe.isPlacedOnMap())
                         continue;
-                    local qid2 = qe2.getID();
-                    if (qid2 != rootID && (qid2 in visIds) && !(qid2 in tqSeen))
+                    local qid = qe.getID();
+                    if (qid == rootID)
                     {
-                        tqSeen[qid2] <- true;
-                        tqParts.push("" + qid2);
+                        foundRoot = true;
+                        continue;
+                    }
+                    if (!foundRoot || qe.isTurnDone())
+                        continue;
+                    if ((qid in visIds) && !(qid in tqSeen))
+                    {
+                        tqSeen[qid] <- true;
+                        tqParts.push("" + qid);
+                    }
+                }
+                if (!foundRoot)
+                {
+                    foreach (qe2 in seq)
+                    {
+                        if (qe2 == null || ::MSU.isNull(qe2) || !qe2.isAlive() || qe2.isDying() || !qe2.isPlacedOnMap() || qe2.isTurnDone())
+                            continue;
+                        local qid2 = qe2.getID();
+                        if (qid2 != rootID && (qid2 in visIds) && !(qid2 in tqSeen))
+                        {
+                            tqSeen[qid2] <- true;
+                            tqParts.push("" + qid2);
+                        }
                     }
                 }
             }

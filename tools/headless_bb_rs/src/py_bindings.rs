@@ -3637,6 +3637,27 @@ fn eval_battle_full_rs(py: Python<'_>, snap_json: &str, seed: u64, cfg_json: &st
     }
 }
 
+#[pyfunction]
+fn eval_battles_batch_rs(
+    py: Python<'_>,
+    snap_jsons: Vec<String>,
+    seeds: Vec<u64>,
+    cfg_json: &str,
+    n_workers: usize,
+) -> PyResult<String> {
+    let cfg_owned = cfg_json.to_string();
+    let out_res: Result<String, String> = py.allow_threads(move || {
+        let cfg: crate::plan_b_eval::BattleEvalConfig = if cfg_owned.trim().is_empty() {
+            crate::plan_b_eval::BattleEvalConfig::default()
+        } else {
+            serde_json::from_str(&cfg_owned).map_err(|e| format!("Invalid BattleEvalConfig JSON: {e}"))?
+        };
+        let res_vec = crate::plan_b_eval::eval_battles_batch_rs(&snap_jsons, &seeds, &cfg, n_workers)?;
+        serde_json::to_string(&res_vec).map_err(|e| format!("Serialize Vec<BattleEvalResult> failed: {e}"))
+    });
+    out_res.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(g85_cache_train_snapshots, m)?)?;
@@ -3649,6 +3670,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ebc_extract_pretrain_procgen, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_bench_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_battle_full_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(eval_battles_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(verify_cands_meta_only_parity, m)?)?;
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;

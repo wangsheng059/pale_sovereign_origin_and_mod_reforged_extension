@@ -553,11 +553,20 @@ foreach (_k, _v in {
             return false;
         try {
             local bar = ::Tactical.TurnSequenceBar;
-            if (bar != null && ("m" in bar) && ("CurrentEntities" in bar.m) && bar.m.CurrentEntities != null)
+            local seq = null;
+            if (bar != null)
+            {
+                try { seq = bar.m.CurrentEntities; } catch (eW1) {}
+                if (seq == null || seq.len() == 0)
+                {
+                    try { seq = bar.m.AllEntities; } catch (eW2) {}
+                }
+            }
+            if (seq != null && seq.len() > 0)
             {
                 local myID = _actor.getID();
                 local foundMe = false;
-                foreach (e in bar.m.CurrentEntities)
+                foreach (e in seq)
                 {
                     if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap())
                         continue;
