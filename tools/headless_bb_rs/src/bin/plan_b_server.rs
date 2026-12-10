@@ -1050,6 +1050,10 @@ fn main() {
                 self_test_only = true;
                 i += 1;
             }
+            "--enable-fast-screen" => {
+                enable_fast_screen = true;
+                i += 1;
+            }
             "--no-fast-screen" => {
                 enable_fast_screen = false;
                 i += 1;
@@ -1363,7 +1367,7 @@ fn main() {
     };
     let _ = listener.set_nonblocking(true);
     println!(
-        "[AI] Gen 82 Plan B listening on http://{bind_addr} (engine={}, ep={}, pid={})",
+        "[AI] Gen 86 Plan B listening on http://{bind_addr} (engine={}, ep={}, pid={})",
         state.engine_tag,
         state.ep_name,
         std::process::id()

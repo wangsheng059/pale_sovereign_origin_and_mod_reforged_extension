@@ -168,7 +168,7 @@ def run_eval_rs(args) -> dict:
         "scale_dynamic_budget": not args.no_dynamic_budget_scale,
         "g82_living_tactics": True,
         "g83_tac_mask": 0,
-        "enable_fast_screen": not args.no_fast_screen,
+        "enable_fast_screen": bool(args.enable_fast_screen) and (not args.no_fast_screen),
         "fast_screen_p0": float(args.fast_screen_p0),
         "fast_screen_p2_max": float(args.fast_screen_p2_max),
         "fast_screen_v_win": float(args.fast_screen_v_win),
@@ -491,10 +491,11 @@ def main():
     ap.add_argument("--rust-budget-ms", type=int, default=435)
     ap.add_argument("--max-sims", type=int, default=0, help="0 = wall-clock mode; >0 = fast fixed-sim diagnostic cap")
     ap.add_argument("--batch-workers", type=int, default=0, help="0 = auto (8 when max-sims>0 & planb, else 1)")
+    ap.add_argument("--enable-fast-screen", action="store_true")
     ap.add_argument("--no-fast-screen", action="store_true")
     ap.add_argument("--fast-screen-p0", type=float, default=0.72)
-    ap.add_argument("--fast-screen-p2-max", type=float, default=0.18)
-    ap.add_argument("--fast-screen-v-win", type=float, default=0.94)
+    ap.add_argument("--fast-screen-p2-max", type=float, default=0.24)
+    ap.add_argument("--fast-screen-v-win", type=float, default=0.925)
     ap.add_argument("--gate-mode", choices=["eb", "legacy_margin"], default="eb")
     ap.add_argument("--eb-z", type=float, default=0.75)
     ap.add_argument("--eb-min-adv", type=float, default=0.50)
@@ -507,7 +508,7 @@ def main():
     ap.add_argument("--use-u-pve", action="store_true")
     ap.add_argument("--no-u-pve", action="store_true")
     ap.add_argument("--pure-plan-b", action="store_true")
-    ap.add_argument("--tie-eps", type=float, default=0.35)
+    ap.add_argument("--tie-eps", type=float, default=0.50)
     ap.add_argument("--atomic-margin", type=float, default=7.6)
     ap.add_argument("--pale-margin", type=float, default=7.2)
     ap.add_argument("--leaf-mode", type=int, default=4)

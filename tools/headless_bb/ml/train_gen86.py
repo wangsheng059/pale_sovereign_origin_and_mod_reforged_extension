@@ -53,7 +53,7 @@ def train_and_export_g86(args) -> None:
         VALUE_SCALE,
         _bucketed_indices,
         _collate_microbatch_v5,
-        _compute_gen84_loss,
+        _compute_losses_gen84,
         _evaluate_val_v5,
         _sha256_file,
         _summarize_shard_v5,
@@ -205,10 +205,10 @@ def train_and_export_g86(args) -> None:
 
                 for ch in chunks:
                     batch = _collate_microbatch_v5(ch, device)
-                    loss, m = _compute_gen84_loss(
+                    loss, m = _compute_losses_gen84(
                         model,
                         batch,
-                        device,
+                        use_bf16=(device.type == "cuda"),
                         val_weight=args.val_weight,
                         aux_weight=args.aux_weight,
                         sym_mult=args.sym_mult,

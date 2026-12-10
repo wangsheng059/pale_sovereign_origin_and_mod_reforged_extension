@@ -41,16 +41,16 @@ pub const DEFAULT_NON_PALE_MACRO_MODE: &str = "off";
 pub const DEFAULT_ATOMIC_ACCEPT_MARGIN: f64 = 7.6;
 pub const DEFAULT_PALE_ACCEPT_MARGIN: f64 = 7.2;
 pub const DEFAULT_PURE_PLAN_B_MODE: bool = false;
-pub const DEFAULT_PURE_PLAN_B_TIE_EPS: f64 = 0.35;
+pub const DEFAULT_PURE_PLAN_B_TIE_EPS: f64 = 0.50;
 pub const DEFAULT_USE_U_PVE: bool = false;
 pub const DEFAULT_MAX_CANDS: i64 = 32;
 pub const DEFAULT_CRITICAL_BUDGET_MS: i64 = 780;
 pub const DEFAULT_MENTOR_K_MULT: f64 = 1.65;
 pub const DEFAULT_ENEMY_AGGRO_MODE: u8 = 0;
-pub const DEFAULT_ENABLE_FAST_SCREEN: bool = true;
+pub const DEFAULT_ENABLE_FAST_SCREEN: bool = false;
 pub const DEFAULT_FAST_SCREEN_P0: f64 = 0.72;
-pub const DEFAULT_FAST_SCREEN_P2_MAX: f64 = 0.18;
-pub const DEFAULT_FAST_SCREEN_V_WIN: f64 = 0.94;
+pub const DEFAULT_FAST_SCREEN_P2_MAX: f64 = 0.24;
+pub const DEFAULT_FAST_SCREEN_V_WIN: f64 = 0.925;
 pub const DEFAULT_GATE_MODE: &str = "eb";
 pub const DEFAULT_EB_Z: f64 = 0.75;
 pub const DEFAULT_EB_MIN_ADV: f64 = 0.50;
@@ -280,8 +280,9 @@ pub fn check_fast_screen_eligible(
         .iter()
         .copied()
         .fold(0.0f32, f32::max) as f64;
-    let high_conf_base = p0 >= p0_skip && p_second <= p2_max;
-    let locked_win = v_pre >= v_win && min_ally_hp_pct >= 0.45;
+    // Never skip engaged melee combat (`adj_foes >= 1`) via 1-ply prior; protect multi-unit focus-fire chains!
+    let high_conf_base = adj_foes == 0 && p0 >= p0_skip && p_second <= p2_max;
+    let locked_win = v_pre >= v_win && min_ally_hp_pct >= 0.45 && r_hp_pct >= 0.65;
     high_conf_base || locked_win
 }
 
@@ -494,10 +495,11 @@ pub fn decide_plan_b_on_state(
             nn_val = v_pre as f64;
             nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
             let cand0_kind = cands_fs.first().map(|c| c.kind).unwrap_or(0);
-            // Fast-screen uses sharp temperature `T = 0.35` on raw logits (aligning SOFTMAX_TAU=13.0 to ~4.5 Q
-            // decisive dominance), while `ismcts_search` keeps smooth `probs` (`T = 1.15`) for PUCT exploration!
+            // Fast-screen uses calibrated sharp temperature `T = 0.14` on raw logits (empirical P50/P80 gap
+            // 0.097/0.381 on true-armor val_crn64 -> maps p0_skip in {0.65,0.72,0.80} to ~35%-50% skip),
+            // while `ismcts_search` keeps smooth `probs` (`T = 1.15`) for PUCT exploration!
             let screen_probs: Vec<f32> = if !logits.is_empty() {
-                let inv_t = 1.0f32 / 0.35f32;
+                let inv_t = 1.0f32 / 0.14f32;
                 let mx = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max) * inv_t;
                 let mut sp: Vec<f32> = logits.iter().map(|&l| (l * inv_t - mx).exp()).collect();
                 let sm: f32 = sp.iter().sum::<f32>().max(1e-9);
@@ -1841,6 +1843,334 @@ pub fn eval_battles_batch_rs(
         }
     }
     Ok(out)
+}
+
+/// RAII guard restoring `ort_eval::ACTIVE_AFTERSTATE_SLOT` cleanly even on panic/early-return.
+struct ModelSlotGuard {
+    prev: u8,
+}
+
+impl ModelSlotGuard {
+    fn new(slot: u8) -> Self {
+        Self {
+            prev: ort_eval::set_active_afterstate_slot(slot),
+        }
+    }
+}
+
+impl Drop for ModelSlotGuard {
+    fn drop(&mut self) {
+        let _ = ort_eval::set_active_afterstate_slot(self.prev);
+    }
+}
+
+/// Pure-Rust single-GPU-process Head-to-Head Home+Away Fair Mirror evaluator (`run_head_to_head_mirror_rs`).
+/// - Side 0 uses slot `0` (if `home_is_slot0`) or slot `1` (otherwise) with its exact `BattleEvalConfig`.
+/// - Side 1 flips perspective (`b.flip_perspective()`), switches to the opposing slot & config, enforces
+///   strict Side-1 Fog-of-War, executes in-place, and flips perspective back cleanly.
+/// - Result fields (`won`, `nat_win`, `p_alive`, `core_dead`, etc.) are always reported from **Side 0's** perspective!
+pub fn run_head_to_head_mirror_rs(
+    snap_json: &str,
+    seed: u64,
+    cfg_slot0: &BattleEvalConfig,
+    cfg_slot1: &BattleEvalConfig,
+    home_is_slot0: bool,
+) -> Result<BattleEvalResult, String> {
+    let _reset_guard = ModelSlotGuard::new(0);
+    let t_battle = Instant::now();
+    let mut b = parse_snapshot_json(snap_json, seed)?;
+    b.is_mirror = true;
+    b.gen82_living_tactics = true;
+    b.g83_tac_mask = 0;
+    b.use_u_pve = false;
+
+    let side_slots: [u8; 2] = if home_is_slot0 { [0, 1] } else { [1, 0] };
+    let side_cfgs: [&BattleEvalConfig; 2] = if home_is_slot0 {
+        [cfg_slot0, cfg_slot1]
+    } else {
+        [cfg_slot1, cfg_slot0]
+    };
+
+    struct SideRuntime {
+        active_regime: usize,
+        squad_round: u16,
+        squad_focus_uid: i16,
+        squad_line_anchor: i8,
+        seg_state: HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8)>,
+    }
+    let mut side_rt = [
+        SideRuntime {
+            active_regime: 0,
+            squad_round: 0,
+            squad_focus_uid: -1,
+            squad_line_anchor: 0,
+            seg_state: HashMap::new(),
+        },
+        SideRuntime {
+            active_regime: 0,
+            squad_round: 0,
+            squad_focus_uid: -1,
+            squad_line_anchor: 0,
+            seg_state: HashMap::new(),
+        },
+    ];
+
+    let max_rounds = cfg_slot0.max_rounds.max(cfg_slot1.max_rounds).max(1);
+    let mut nodes: usize = 0;
+    let mut fast_screen_skips: usize = 0;
+    let mut overrides: usize = 0;
+    let mut atomic_fallbacks: usize = 0;
+    let mut second_action_searches: usize = 0;
+    let mut max_depth: u8 = 0;
+    let mut latencies_ms: Vec<f64> = Vec::with_capacity(128);
+    let mut sims_per_node: Vec<u32> = Vec::with_capacity(128);
+
+    while b.round < max_rounds {
+        let (ended, _) = is_battle_over(&b);
+        if ended {
+            break;
+        }
+        if b.tq_head >= b.tq_tail {
+            start_new_round(&mut b);
+            refresh_public_focus_blackboard(&mut b);
+            continue;
+        }
+        while let Some(u16_id) = b.pop_tq() {
+            let (ended, _) = is_battle_over(&b);
+            if ended {
+                break;
+            }
+            let uid = u16_id as usize;
+            if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_turn_done != 0 {
+                continue;
+            }
+            if b.actors[uid].wait_spent == 0 {
+                if !on_actor_turn_start(&mut b, uid) {
+                    continue;
+                }
+            }
+            b.active_uid = uid as i16;
+            let acting_side = (b.actors[uid].side as usize).min(1);
+            let cfg = side_cfgs[acting_side];
+            let slot = side_slots[acting_side];
+            let is_planb = cfg.arm.eq_ignore_ascii_case("planb") || cfg.arm.to_ascii_lowercase().starts_with("planb");
+
+            // Flip perspective temporarily if Side 1 is acting so `decide_plan_b_on_state` sees actor as Side 0.
+            let flipped = acting_side == 1;
+            if flipped {
+                b.flip_perspective();
+            }
+            b.max_cands_override = cfg.max_cands;
+            let _slot_guard = ModelSlotGuard::new(slot);
+            let ranker_ready = is_planb && has_afterstate_scorer() && ort_eval::has_afterstate_model();
+
+            let mut safety = 0;
+            let mut did_wait = false;
+            while b.actors[uid].alive()
+                && b.actors[uid].is_turn_done == 0
+                && b.actors[uid].can_continue_turn()
+                && safety < 10
+            {
+                safety += 1;
+                let (e2, _) = is_battle_over(&b);
+                if e2 {
+                    break;
+                }
+                let rt = &mut side_rt[acting_side];
+                if b.round != rt.squad_round {
+                    rt.squad_round = b.round;
+                    rt.squad_focus_uid = -1;
+                    rt.squad_line_anchor = 0;
+                }
+                b.squad_focus_uid = rt.squad_focus_uid;
+                b.squad_line_anchor = rt.squad_line_anchor;
+
+                let step_res: u8 = if !is_planb {
+                    step_actor_regime(&mut b, uid, rt.active_regime as u8)
+                } else {
+                    let (do_atomic, is_crisis) = is_atomic_puct_trigger_rs(&b, uid, cfg, &rt.seg_state);
+                    if !do_atomic {
+                        step_actor_regime(&mut b, uid, rt.active_regime as u8)
+                    } else {
+                        let a_snap = b.actors[uid];
+                        let skey = (b.round, uid, a_snap.wait_spent, a_snap.berserk_spent);
+                        let new_cnt = rt.seg_state.get(&skey).map(|x| x.0 + 1).unwrap_or(1);
+                        if acting_side == 0 && new_cnt >= 2 {
+                            second_action_searches += 1;
+                        }
+                        rt.seg_state.insert(skey, (new_cnt, a_snap.ap, a_snap.tile, a_snap.quick_hands_spent));
+
+                        let is_pale_co = is_pale_company_rs(&b, 0);
+                        let eff_margin = if is_pale_co { cfg.pale_accept_margin } else { cfg.atomic_accept_margin };
+                        let rem_q = b.tq_tail.saturating_sub(b.tq_head);
+                        let d_seed = decision_seed_mix(
+                            seed ^ ((acting_side as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+                            b.round,
+                            uid,
+                            a_snap.ap,
+                            rem_q,
+                            0xC3C3_8603,
+                        );
+                        let d_cfg = PlanBDecisionConfig {
+                            budget_ms: cfg.rust_budget_ms,
+                            max_sims: cfg.max_sims,
+                            n_beliefs: cfg.n_beliefs,
+                            mode_macro: false,
+                            fallback_regime: rt.active_regime,
+                            rng_seed: d_seed,
+                            pure_plan_b_mode: cfg.pure_plan_b_mode,
+                            tie_eps: cfg.tie_eps,
+                            accept_margin: eff_margin,
+                            non_pale_macro_mode: "off".to_string(),
+                            leaf_mode: cfg.leaf_mode,
+                            leaf_blend_w: cfg.leaf_blend_w,
+                            leaf_horizon: cfg.leaf_horizon,
+                            puct_max_depth: cfg.puct_max_depth,
+                            use_internal_nn_priors: true,
+                            enable_enemy_min_nodes: true,
+                            enemy_aggro_mode: 0,
+                            mentor_k_mult: cfg.mentor_k_mult,
+                            ranker_ready,
+                            scale_dynamic_budget: cfg.scale_dynamic_budget,
+                            is_crisis_override: is_crisis,
+                            enable_fast_screen: cfg.enable_fast_screen,
+                            fast_screen_p0: cfg.fast_screen_p0,
+                            fast_screen_p2_max: cfg.fast_screen_p2_max,
+                            fast_screen_v_win: cfg.fast_screen_v_win,
+                            gate_mode: cfg.gate_mode.clone(),
+                            eb_z: cfg.eb_z,
+                            eb_min_adv: cfg.eb_min_adv,
+                        };
+                        let dec = decide_plan_b_on_state(&b, uid, &d_cfg);
+                        if acting_side == 0 {
+                            nodes += 1;
+                            if dec.fast_screened {
+                                fast_screen_skips += 1;
+                            }
+                            latencies_ms.push(dec.elapsed_ms);
+                            sims_per_node.push(dec.total_sims);
+                            max_depth = max_depth.max(dec.max_depth_reached);
+                        }
+                        if dec.best_cand.target_uid >= 0
+                            && (dec.best_cand.target_uid as usize) < b.n_actors
+                            && b.actors[dec.best_cand.target_uid as usize].side == 1
+                        {
+                            rt.squad_focus_uid = dec.best_cand.target_uid;
+                        }
+                        if dec.best_cand.dest_tile >= 0
+                            && (dec.best_cand.dest_tile as usize) < b.map.n_tiles
+                            && matches!(dec.best_cand.kind, 15 | 16 | 46 | 47 | 48 | 55 | 56)
+                        {
+                            rt.squad_line_anchor = b.map.pos_x[dec.best_cand.dest_tile as usize].clamp(-127, 127) as i8;
+                        }
+                        if dec.override_active && dec.best_cand.kind != 0 {
+                            if acting_side == 0 {
+                                overrides += 1;
+                            }
+                            let prev_ap = b.actors[uid].ap;
+                            let prev_tile = b.actors[uid].tile;
+                            let prev_used = b.actors[uid].used_skill;
+                            let r_exec = execute_candidate_rs(&mut b, uid, &dec.best_cand, rt.active_regime as u8);
+                            if acting_side == 0
+                                && r_exec == 0
+                                && b.actors[uid].ap == prev_ap
+                                && b.actors[uid].tile == prev_tile
+                                && b.actors[uid].used_skill == prev_used
+                            {
+                                atomic_fallbacks += 1;
+                            }
+                            r_exec
+                        } else {
+                            step_actor_regime(&mut b, uid, rt.active_regime as u8)
+                        }
+                    }
+                };
+                match step_res {
+                    2 => {
+                        wait_actor_turn(&mut b, uid);
+                        did_wait = true;
+                        break;
+                    }
+                    0 => {
+                        b.actors[uid].is_turn_done = 1;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            if !did_wait && b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 {
+                b.actors[uid].is_turn_done = 1;
+            }
+            if b.actors[uid].alive() && b.actors[uid].is_turn_done != 0 {
+                on_actor_turn_end(&mut b, uid);
+            }
+            b.active_uid = -1;
+            drop(_slot_guard);
+            if flipped {
+                b.flip_perspective();
+            }
+        }
+    }
+
+    let (ended, winner) = is_battle_over(&b);
+    let timed_out = if ended { 0 } else { 1 };
+    let nat_win = if ended && winner == 0 { 1 } else { 0 };
+    let nat_loss = if ended && winner == 1 { 1 } else { 0 };
+    let draw = if ended && winner == 2 { 1 } else { 0 };
+
+    let (p_start, p_alive, core_dead, chief_alive, p_hp_s, p_hp_r, p_vit_s, p_vit_r) = calc_core_dead_rs(&b, 0);
+    let (e_start, e_alive, e_core_dead, _, e_hp_s, e_hp_r, e_vit_s, e_vit_r) = calc_core_dead_rs(&b, 1);
+    let (won, legacy_won) = if nat_win == 1 {
+        (1.0, 1.0)
+    } else if nat_loss == 1 {
+        (0.0, 0.0)
+    } else if draw == 1 {
+        (0.5, 0.5)
+    } else {
+        let lw = if p_vit_r > e_vit_r {
+            1.0
+        } else if p_vit_r < e_vit_r {
+            0.0
+        } else {
+            0.5
+        };
+        (0.5, lw)
+    };
+
+    Ok(BattleEvalResult {
+        won,
+        legacy_won,
+        nat_win,
+        nat_loss,
+        draw,
+        timed_out,
+        rounds: b.round,
+        win_rounds: if nat_win == 1 { Some(b.round) } else { None },
+        p_init_start: p_start,
+        e_init_start: e_start,
+        p_alive,
+        p_dead: p_start.saturating_sub(p_alive),
+        core_dead,
+        e_core_dead,
+        chief_alive,
+        p_hp_frac: (p_hp_r as f64) / (p_hp_s.max(1) as f64),
+        e_hp_frac: (e_hp_r as f64) / (e_hp_s.max(1) as f64),
+        p_vital_frac: (p_vit_r as f64) / (p_vit_s.max(1) as f64),
+        e_vital_frac: (e_vit_r as f64) / (e_vit_s.max(1) as f64),
+        e_alive,
+        e_killed: e_start.saturating_sub(e_alive),
+        nodes,
+        fast_screen_skips,
+        macro_switches: 0,
+        overrides,
+        critical_ext: 0,
+        atomic_fallbacks,
+        second_action_searches,
+        max_depth,
+        wall_sec: t_battle.elapsed().as_secs_f64(),
+        latencies_ms,
+        sims_per_node,
+    })
 }
 
 #[cfg(test)]

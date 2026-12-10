@@ -5972,18 +5972,27 @@ pub struct AfterstateHead {
 }
 
 static AFTERSTATE_HEAD: OnceLock<Mutex<Option<AfterstateHead>>> = OnceLock::new();
+static AFTERSTATE_HEAD_ALT: OnceLock<Mutex<Option<AfterstateHead>>> = OnceLock::new();
+
+#[inline]
+fn active_head_cell() -> &'static OnceLock<Mutex<Option<AfterstateHead>>> {
+    if ort_eval::active_afterstate_slot() == 1 {
+        &AFTERSTATE_HEAD_ALT
+    } else {
+        &AFTERSTATE_HEAD
+    }
+}
 
 #[inline]
 pub fn has_afterstate_scorer() -> bool {
     ort_eval::has_afterstate_model()
-        && AFTERSTATE_HEAD
+        && active_head_cell()
             .get()
             .and_then(|m| m.lock().ok().map(|g| g.is_some()))
             .unwrap_or(false)
 }
 
-/// Load `gen79_afterstate_head.bin` (magic `0x47373949` = "G79I").
-pub fn load_afterstate_head_file(path: &str) -> Result<String, String> {
+fn parse_afterstate_head_file(path: &str) -> Result<(AfterstateHead, String), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read head {path}: {e}"))?;
     if bytes.len() < 20 {
         return Err("afterstate head file too short".to_string());
@@ -6038,9 +6047,24 @@ pub fn load_afterstate_head_file(path: &str) -> Result<String, String> {
         w3,
         b3,
     };
+    let msg = format!("loaded G79I DeepSets head d={d_model} in={dim_in} u={u_dim} hid={hidden}");
+    Ok((head, msg))
+}
+
+/// Load `gen79_afterstate_head.bin` (magic `0x47373949` = "G79I").
+pub fn load_afterstate_head_file(path: &str) -> Result<String, String> {
+    let (head, msg) = parse_afterstate_head_file(path)?;
     let cell = AFTERSTATE_HEAD.get_or_init(|| Mutex::new(None));
     *cell.lock().map_err(|_| "head lock poisoned")? = Some(head);
-    Ok(format!("loaded G79I DeepSets head d={d_model} in={dim_in} u={u_dim} hid={hidden}"))
+    Ok(msg)
+}
+
+/// Load secondary `afterstate_head.bin` into slot 1 for single-GPU-process Head-to-Head Fair Mirror.
+pub fn load_afterstate_head_alt_file(path: &str) -> Result<String, String> {
+    let (head, msg) = parse_afterstate_head_file(path)?;
+    let cell = AFTERSTATE_HEAD_ALT.get_or_init(|| Mutex::new(None));
+    *cell.lock().map_err(|_| "head_alt lock poisoned")? = Some(head);
+    Ok(format!("alt: {msg}"))
 }
 
 #[inline]
@@ -6425,7 +6449,7 @@ pub fn eval_afterstate_single_node_with_public(
         vec![0.0; k * aux_dim]
     };
 
-    let cell = AFTERSTATE_HEAD.get().ok_or_else(|| "afterstate head not loaded".to_string())?;
+    let cell = active_head_cell().get().ok_or_else(|| "afterstate head not loaded".to_string())?;
     let guard = cell.lock().map_err(|_| "head lock poisoned")?;
     let head = guard.as_ref().ok_or_else(|| "afterstate head is None".to_string())?;
     let h_pre = &emb_flat[0..d_model];
@@ -6522,7 +6546,7 @@ fn batch_eval_afterstate_priors_ort(
         pos = end;
     }
 
-    let cell = AFTERSTATE_HEAD.get()?;
+    let cell = active_head_cell().get()?;
     let guard = cell.lock().ok()?;
     let head = guard.as_ref()?;
     let temp = 1.25f32;

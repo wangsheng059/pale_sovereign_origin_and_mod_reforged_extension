@@ -210,9 +210,12 @@ fn test_g86_tier7_summon_mastery_upgrade() {
 fn test_g86_eb_gate_and_fast_screen_safety_valves() {
     // 1. Fast-Screen safety valves
     let probs_clear = [0.82f32, 0.08, 0.05, 0.05];
-    assert!(check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 1, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    assert!(check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 0, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    // Must NOT skip via 1-ply prior when engaged in melee ZoC (`adj_foes == 1`), unless `locked_win` (`v_pre >= v_win`)!
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 1, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    assert!(check_fast_screen_eligible(&probs_clear, 0.96, 0, 0.90, 1, false, false, false, 0.85, 0.72, 0.18, 0.94));
     // Must NOT skip if low HP (< 0.55)
-    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.50, 1, false, false, false, 0.85, 0.72, 0.18, 0.94));
+    assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.50, 0, false, false, false, 0.85, 0.72, 0.18, 0.94));
     // Must NOT skip if >= 2 ZoC
     assert!(!check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 2, false, false, false, 0.85, 0.72, 0.18, 0.94));
     // Must NOT skip if Pale Mentor
@@ -282,4 +285,72 @@ fn test_g86_eval_battles_batch_1_vs_4_worker_parity() {
         assert_eq!(r1[i].overrides, r4[i].overrides, "battle[{i}] overrides mismatch");
         assert!((r1[i].core_dead - r4[i].core_dead).abs() < 1e-9, "battle[{i}] core_dead mismatch");
     }
+}
+
+#[test]
+fn test_g86_head_to_head_mirror_roundtrip() {
+    let dev_path = std::path::Path::new("..")
+        .join("headless_bb")
+        .join("data")
+        .join("snapshots_dev_gen86.json");
+    if !dev_path.exists() {
+        return;
+    }
+    let txt = std::fs::read_to_string(&dev_path).expect("read dev_gen86");
+    let v: serde_json::Value = serde_json::from_str(&txt).expect("parse dev_gen86");
+    let snaps = v["snapshots"].as_object().expect("snapshots obj");
+    let mut keys: Vec<&String> = snaps.keys().collect();
+    keys.sort();
+    let mut snap = snaps[keys[0]].clone();
+    // Build a true symmetric mirror snapshot from side-0 roster across horizontal map center
+    let w = snap["map"]["w"].as_i64().unwrap_or(28);
+    let mut mirrored_actors: Vec<serde_json::Value> = Vec::new();
+    let mut next_id = 1000i64;
+    if let Some(arr) = snap["actors"].as_array() {
+        for a in arr {
+            let s = a.get("side");
+            let is_p = s == Some(&serde_json::json!(0)) || s == Some(&serde_json::json!("P"));
+            if is_p {
+                mirrored_actors.push(a.clone());
+                let mut e = a.clone();
+                e["side"] = if s == Some(&serde_json::json!("P")) { serde_json::json!("E") } else { serde_json::json!(1) };
+                e["id"] = serde_json::json!(next_id);
+                next_id += 1;
+                if let Some(ax) = a.get("x").and_then(|v| v.as_i64()) {
+                    e["x"] = serde_json::json!((w - 1 - ax).clamp(0, w - 1));
+                }
+                mirrored_actors.push(e);
+            }
+        }
+    }
+    snap["actors"] = serde_json::Value::Array(mirrored_actors);
+    snap["is_mirror"] = serde_json::json!(true);
+    let snap_str = snap.to_string();
+
+    let cfg_eb = BattleEvalConfig {
+        arm: "planb".to_string(),
+        rust_budget_ms: 40,
+        max_sims: 32,
+        n_beliefs: 4,
+        max_rounds: 32,
+        gate_mode: "eb".to_string(),
+        enable_fast_screen: false,
+        ..Default::default()
+    };
+    let cfg_leg = BattleEvalConfig {
+        arm: "planb".to_string(),
+        rust_budget_ms: 40,
+        max_sims: 32,
+        n_beliefs: 4,
+        max_rounds: 32,
+        gate_mode: "legacy_margin".to_string(),
+        enable_fast_screen: false,
+        ..Default::default()
+    };
+    let r_home = run_head_to_head_mirror_rs(&snap_str, 86401, &cfg_eb, &cfg_leg, true).expect("mirror home");
+    let r_away = run_head_to_head_mirror_rs(&snap_str, 86401, &cfg_eb, &cfg_leg, false).expect("mirror away");
+    assert_eq!(crate::ort_eval::active_afterstate_slot(), 0, "Slot must always reset to 0 after mirror");
+    assert_eq!(r_home.nat_win + r_home.nat_loss + r_home.draw + r_home.timed_out, 1);
+    assert_eq!(r_away.nat_win + r_away.nat_loss + r_away.draw + r_away.timed_out, 1);
+    assert!(r_home.nodes > 0 && r_away.nodes > 0, "Both Home ({}) and Away ({}) must trigger Plan B nodes", r_home.nodes, r_away.nodes);
 }

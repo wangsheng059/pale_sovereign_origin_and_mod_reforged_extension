@@ -3658,6 +3658,52 @@ fn eval_battles_batch_rs(
     out_res.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))
 }
 
+#[pyfunction]
+#[pyo3(signature = (afterstate_path, dll_path=None, use_gpu=true, prefer_trt=true))]
+fn ort_load_afterstate_alt(
+    afterstate_path: &str,
+    dll_path: Option<&str>,
+    use_gpu: bool,
+    prefer_trt: bool,
+) -> PyResult<String> {
+    ort_eval::load_afterstate_alt_onnx(afterstate_path, dll_path, use_gpu, prefer_trt)
+        .map_err(pyo3::exceptions::PyRuntimeError::new_err)
+}
+
+#[pyfunction]
+fn load_afterstate_head_alt(path: &str) -> PyResult<String> {
+    load_afterstate_head_alt_file(path).map_err(pyo3::exceptions::PyRuntimeError::new_err)
+}
+
+#[pyfunction]
+fn eval_mirror_h2h_rs(
+    py: Python<'_>,
+    snap_json: &str,
+    seed: u64,
+    cfg_slot0_json: &str,
+    cfg_slot1_json: &str,
+    home_is_slot0: bool,
+) -> PyResult<String> {
+    let snap_owned = snap_json.to_string();
+    let c0_owned = cfg_slot0_json.to_string();
+    let c1_owned = cfg_slot1_json.to_string();
+    let out_res: Result<String, String> = py.allow_threads(move || {
+        let c0: crate::plan_b_eval::BattleEvalConfig = if c0_owned.trim().is_empty() {
+            crate::plan_b_eval::BattleEvalConfig::default()
+        } else {
+            serde_json::from_str(&c0_owned).map_err(|e| format!("Invalid cfg_slot0 JSON: {e}"))?
+        };
+        let c1: crate::plan_b_eval::BattleEvalConfig = if c1_owned.trim().is_empty() {
+            crate::plan_b_eval::BattleEvalConfig::default()
+        } else {
+            serde_json::from_str(&c1_owned).map_err(|e| format!("Invalid cfg_slot1 JSON: {e}"))?
+        };
+        let res = crate::plan_b_eval::run_head_to_head_mirror_rs(&snap_owned, seed, &c0, &c1, home_is_slot0)?;
+        serde_json::to_string(&res).map_err(|e| format!("Serialize BattleEvalResult failed: {e}"))
+    });
+    out_res.map_err(pyo3::exceptions::PyRuntimeError::new_err)
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(g85_cache_train_snapshots, m)?)?;
@@ -3671,6 +3717,9 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ebc_bench_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(eval_battle_full_rs, m)?)?;
     m.add_function(wrap_pyfunction!(eval_battles_batch_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(eval_mirror_h2h_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_load_afterstate_alt, m)?)?;
+    m.add_function(wrap_pyfunction!(load_afterstate_head_alt, m)?)?;
     m.add_function(wrap_pyfunction!(verify_cands_meta_only_parity, m)?)?;
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;

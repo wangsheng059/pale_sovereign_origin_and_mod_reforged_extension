@@ -20,7 +20,20 @@ use ort::session::{IoBinding, Session};
 use ort::value::{Tensor, TensorRef};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering as AtomicOrd};
 use std::sync::{Mutex, OnceLock};
+
+static ACTIVE_AFTERSTATE_SLOT: AtomicU8 = AtomicU8::new(0);
+
+#[inline]
+pub fn set_active_afterstate_slot(slot: u8) -> u8 {
+    ACTIVE_AFTERSTATE_SLOT.swap(if slot == 1 { 1 } else { 0 }, AtomicOrd::SeqCst)
+}
+
+#[inline]
+pub fn active_afterstate_slot() -> u8 {
+    ACTIVE_AFTERSTATE_SLOT.load(AtomicOrd::Relaxed)
+}
 
 pub const BUCKET_N_SMALL: usize = 32;
 pub const BUCKET_N_LARGE: usize = 64;
@@ -66,6 +79,7 @@ struct OrtState {
     policy: Mutex<Option<BucketedModel>>,
     value: Mutex<Option<BucketedModel>>,
     afterstate: Mutex<Option<BucketedModel>>,
+    afterstate_alt: Mutex<Option<BucketedModel>>,
 }
 
 static ORT_STATE: OnceLock<OrtState> = OnceLock::new();
@@ -200,6 +214,7 @@ fn ensure_env(dll_path: Option<&str>, model_hint_path: Option<&str>) -> Result<&
         policy: Mutex::new(None),
         value: Mutex::new(None),
         afterstate: Mutex::new(None),
+        afterstate_alt: Mutex::new(None),
     });
     ORT_STATE.get().ok_or_else(|| "ORT_STATE init race".to_string())
 }
@@ -754,11 +769,42 @@ pub fn has_value_model() -> bool {
         .unwrap_or(false)
 }
 
+/// Load a secondary True Afterstate ONNX model into slot 1 for single-GPU-process Head-to-Head Fair Mirror.
+pub fn load_afterstate_alt_onnx(
+    afterstate_path: &str,
+    dll_path: Option<&str>,
+    use_gpu: bool,
+    prefer_trt: bool,
+) -> Result<String, String> {
+    if afterstate_path.is_empty() {
+        return Err("empty afterstate_alt path".to_string());
+    }
+    let st = ensure_env(dll_path, Some(afterstate_path))?;
+    let bm = build_bucketed_model(&st.env, afterstate_path, &st.cache_dir, ModelKind::Afterstate, use_gpu, prefer_trt)?;
+    let ep_name = bm.ep_name.clone();
+    *st.afterstate_alt.lock().map_err(|_| "afterstate_alt lock poisoned")? = Some(bm);
+    let prev = set_active_afterstate_slot(1);
+    for n in [BUCKET_N_SMALL, BUCKET_N_LARGE] {
+        for b in [1usize, 16usize, 64usize, 128usize] {
+            let ent = vec![0.0f32; b * n * crate::search::F_ENT];
+            let pair = vec![0.0f32; b * n * n * crate::search::F_PAIR];
+            let glob = vec![0.0f32; b * crate::search::F_GLOBAL];
+            let _ = eval_afterstate_batch(&ent, &pair, &glob, b, n);
+        }
+    }
+    set_active_afterstate_slot(prev);
+    Ok(format!("dll={} afterstate_alt_ep={}", st.dll_path, ep_name))
+}
+
 #[inline]
 pub fn has_afterstate_model() -> bool {
+    let use_alt = active_afterstate_slot() == 1;
     ORT_STATE
         .get()
-        .and_then(|st| st.afterstate.lock().ok().map(|g| g.is_some()))
+        .and_then(|st| {
+            let m = if use_alt { &st.afterstate_alt } else { &st.afterstate };
+            m.lock().ok().map(|g| g.is_some())
+        })
         .unwrap_or(false)
 }
 
@@ -926,7 +972,8 @@ pub fn eval_afterstate_batch(
         return Ok((Vec::new(), Vec::new(), Vec::new()));
     }
     let st = ORT_STATE.get().ok_or_else(|| "ORT not initialized".to_string())?;
-    let mut aft_guard = st.afterstate.lock().map_err(|_| "afterstate lock poisoned")?;
+    let aft_mutex = if active_afterstate_slot() == 1 { &st.afterstate_alt } else { &st.afterstate };
+    let mut aft_guard = aft_mutex.lock().map_err(|_| "afterstate lock poisoned")?;
     if let Some(bm) = aft_guard.as_mut() {
         let mut outs = run_board_bucketed(bm, ent, pair, glob, batch_size, n_ent)?;
         if outs.len() >= 3 {
@@ -1078,7 +1125,8 @@ fn eval_afterstate_compact_direct_inner(
         return Ok((Vec::new(), Vec::new(), Vec::new()));
     }
     let st = ORT_STATE.get().ok_or_else(|| "ORT not initialized".to_string())?;
-    let mut aft_guard = st.afterstate.lock().map_err(|_| "afterstate lock poisoned")?;
+    let aft_mutex = if active_afterstate_slot() == 1 { &st.afterstate_alt } else { &st.afterstate };
+    let mut aft_guard = aft_mutex.lock().map_err(|_| "afterstate lock poisoned")?;
     if let Some(bm) = aft_guard.as_mut() {
         let n_bucket = select_n_bucket(n_in);
         let model_fe = bm.model_fe;
