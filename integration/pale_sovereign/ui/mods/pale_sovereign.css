@@ -48,3 +48,140 @@
     vertical-align: -0.25rem;
     background: url("coui://gfx/ui/icons/pale_camp.png") center / contain no-repeat;
 }
+
+/* Plan-A permanent undead promotion animation overlay */
+@-webkit-keyframes palePromoPulse
+{
+    0%   { opacity: 0.42; }
+    50%  { opacity: 0.88; }
+    100% { opacity: 0.42; }
+}
+
+.pale-promo-overlay
+{
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95000;
+    display: -webkit-flex;
+    -webkit-flex-direction: column;
+    -webkit-align-items: center;
+    -webkit-justify-content: center;
+    background: -webkit-radial-gradient(center, ellipse cover, rgba(16, 18, 22, 0.86) 0%, rgba(5, 6, 8, 0.95) 75%);
+    opacity: 0;
+    -webkit-transition: opacity 0.22s ease;
+    cursor: pointer;
+    -webkit-user-select: none;
+}
+
+.pale-promo-overlay.is-visible
+{
+    opacity: 1;
+}
+
+.pale-promo-overlay.is-closing
+{
+    opacity: 0;
+    -webkit-transition: opacity 0.18s ease;
+    pointer-events: none;
+}
+
+.pale-promo-stage
+{
+    position: relative;
+    width: 760px;
+    height: 620px;
+    pointer-events: none;
+}
+
+.pale-promo-canvas
+{
+    display: block;
+    width: 760px;
+    height: 620px;
+}
+
+.pale-promo-header
+{
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 24px;
+    text-align: center;
+    color: #cfc3ab;
+    letter-spacing: 0.08em;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+    opacity: 0.92;
+    -webkit-transition: opacity 0.28s ease;
+}
+
+.pale-promo-header.is-hidden
+{
+    opacity: 0;
+}
+
+.pale-promo-reveal
+{
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 44px;
+    text-align: center;
+    opacity: 0;
+    -webkit-transform: translateY(18px);
+    -webkit-transition: opacity 0.32s ease, -webkit-transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pale-promo-reveal.is-shown
+{
+    opacity: 1;
+    -webkit-transform: translateY(0);
+}
+
+.pale-promo-badge
+{
+    display: inline-block;
+    padding: 3px 16px;
+    margin-bottom: 8px;
+    border: 1px solid rgba(225, 180, 121, 0.72);
+    background: rgba(14, 12, 10, 0.82);
+    color: #e8c78b;
+    font-size: 14px;
+    letter-spacing: 0.18em;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.pale-promo-newtitle
+{
+    font-size: 28px;
+    font-weight: bold;
+    color: #f6ebd6;
+    letter-spacing: 0.06em;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 18px rgba(255, 255, 255, 0.25);
+}
+
+.pale-promo-sub
+{
+    margin-top: 6px;
+    font-size: 15px;
+    color: #c5baa4;
+    letter-spacing: 0.04em;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.98);
+}
+
+.pale-promo-skip
+{
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 24px;
+    text-align: center;
+    font-size: 13px;
+    color: #b7ac96;
+    letter-spacing: 0.08em;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+    -webkit-animation: palePromoPulse 1.6s ease-in-out infinite;
+    pointer-events: none;
+}

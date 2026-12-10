@@ -1103,3 +1103,17 @@ S.Mod.hook("scripts/skills/actives/cascade_skill", function(q)
         return result;
     };
 });
+
+// Synchronized audio cue bridge for the Plan-A promotion animation overlay.
+S.Mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
+{
+    q.onPalePromoSound <- function( _phaseKey )
+    {
+        try
+        {
+            if ("playPromotionSound" in S)
+                S.playPromotionSound(_phaseKey);
+        }
+        catch (e) {}
+    };
+});

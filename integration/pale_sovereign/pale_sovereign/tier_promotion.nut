@@ -26,7 +26,7 @@ S.tierChoicesFor <- function( _background )
 
 S.tierNewLevel <- function( _bro, _background )
 {
-    return _background.m.PaleRanged ? 1 : _bro.getLevel() - this.tierLevelsSpent();
+    return ::Math.max(1, _bro.getLevel() - this.tierLevelsSpent());
 };
 
 S.restoreTierSkills <- function( _bro )
@@ -94,6 +94,104 @@ S.grantVisage <- function( _actor, _tree )
 
 // 1.7.0 活人转化为中阶亡灵时免费升阶（不检查等级与材料、不扣材料）
 S.FreeTier <- false;
+S.SuppressPromoAnim <- false;
+
+S.promoEscape <- function( _text )
+{
+    local s = _text == null ? "" : ("" + _text);
+    local out = "";
+    for (local i = 0; i < s.len(); ++i)
+    {
+        local ch = s.slice(i, i + 1);
+        out += (ch == "|" || ch == "\n" || ch == "\r") ? " " : ch;
+    }
+    return out;
+};
+
+S.prepPromotionPortrait <- function( _bro )
+{
+    if (this.SuppressPromoAnim || _bro == null)
+        return;
+    try
+    {
+        local st = ("State" in ::World) ? ::World.State : null;
+        if (st == null || st.m.EventScreen == null || st.m.EventScreen.m.JSHandle == null)
+            return;
+        local path = _bro.getImagePath();
+        if (typeof path == "string" && path.len() > 0)
+            st.m.EventScreen.m.JSHandle.asyncCall("palePromoPreload", path);
+    }
+    catch (e) {}
+};
+
+S.playPromotionSound <- function( _phaseKey )
+{
+    if (typeof _phaseKey != "string")
+        return;
+    try
+    {
+        switch (_phaseKey)
+        {
+            case "start_ghost":
+                ::Sound.play("sounds/enemies/horror_spell_01.wav", 0.95);
+                break;
+            case "start_skeleton":
+            case "start_ranged":
+                ::Sound.play("sounds/enemies/skeleton_rise_01.wav", 0.9);
+                ::Sound.play("sounds/enemies/necromancer_01.wav", 0.75);
+                break;
+            case "start_zombie":
+                ::Sound.play("sounds/enemies/necromancer_02.wav", 0.95);
+                break;
+            case "charge_ghost":
+                ::Sound.play("sounds/enemies/miasma_spell_01.wav", 0.9);
+                break;
+            case "charge":
+                ::Sound.play("sounds/enemies/possess_undead_01.wav", 0.95);
+                break;
+            case "burst_t2":
+                ::Sound.play("sounds/enemies/dlc6/lightning_impact_01.wav", 0.95);
+                break;
+            case "burst_t3":
+                ::Sound.play("sounds/combat/dlc2/legendary_lightning_01.wav", 1.0);
+                ::Sound.play("sounds/ambience/buildings/temple_bell_00.wav", 0.85);
+                break;
+        }
+    }
+    catch (e) {}
+};
+
+S.triggerPromotionAnimation <- function( _oldPath, _newPath, _unitName, _oldBgName, _newBgName, _family, _branchKey, _tier, _oldLevel, _newLevel )
+{
+    if (this.SuppressPromoAnim)
+        return false;
+    try
+    {
+        local st = ("State" in ::World) ? ::World.State : null;
+        if (st == null || st.m.EventScreen == null || st.m.EventScreen.m.JSHandle == null)
+            return false;
+        if (!st.m.EventScreen.isVisible() && !st.m.EventScreen.isAnimating())
+            return false;
+        local payload = this.promoEscape(_oldPath)
+            + "|" + this.promoEscape(_newPath)
+            + "|" + this.promoEscape(_unitName)
+            + "|" + this.promoEscape(_oldBgName)
+            + "|" + this.promoEscape(_newBgName)
+            + "|" + this.promoEscape(_family)
+            + "|" + this.promoEscape(_branchKey)
+            + "|" + _tier
+            + "|" + _oldLevel
+            + "|" + _newLevel;
+        st.m.EventScreen.m.JSHandle.asyncCall("palePlayPromotionAnim", payload);
+        this.playPromotionSound("start_" + _family);
+        return true;
+    }
+    catch (e)
+    {
+        ::logWarning("[PaleSovereign] triggerPromotionAnimation failed: " + e);
+        return false;
+    }
+};
 
 // Permanent undead tier ascension is exclusive to the Champion oath route.
 S.canUseTierSystem <- function()
@@ -232,6 +330,10 @@ S.tierPromote <- function( _bro, _branch )
     local oldBackground = _bro.getBackground();
     local oldLevel = _bro.getLevel();
     local oldHealth = _bro.getHitpointsPct();
+    local oldImgPath = "";
+    try { oldImgPath = _bro.getImagePath(); } catch (e) { oldImgPath = ""; }
+    local oldBgName = oldBackground.getName();
+    local oldFamily = oldBackground.m.PaleGhost ? "ghost" : (oldBackground.m.PaleRanged ? "ranged" : (oldBackground.m.PaleSkeleton ? "skeleton" : "zombie"));
     local next = this.TierBranches[_branch];
     local stash = ::World.Assets.getStash();
     local kit = null;
@@ -251,13 +353,9 @@ S.tierPromote <- function( _bro, _branch )
         Attributes = _bro.m.Attributes, Tree = _bro.m.PerkTree };
     local level = this.tierNewLevel(_bro, oldBackground);
     // Retain the fraction of progress within the level, using the new level's XP curve.
-    local progress = 0.0;
-    if (!oldBackground.m.PaleRanged)
-    {
-        local oldMinimum = ::Const.LevelXP[oldLevel - 1];
-        local oldInterval = ::Math.max(1, _bro.getXPForNextLevel() - oldMinimum);
-        progress = ::Math.maxf(0.0, ::Math.minf(1.0, (_bro.getXP() - oldMinimum).tofloat() / oldInterval));
-    }
+    local oldMinimum = ::Const.LevelXP[oldLevel - 1];
+    local oldInterval = ::Math.max(1, _bro.getXPForNextLevel() - oldMinimum);
+    local progress = ::Math.maxf(0.0, ::Math.minf(1.0, (_bro.getXP() - oldMinimum).tofloat() / oldInterval));
     local minimum = ::Const.LevelXP[level - 1];
     local interval = ::Const.LevelXP[level] - minimum;
     local statNames = ["Hitpoints", "MeleeSkill", "MeleeDefense", "RangedDefense", "Initiative", "ActionPoints"];
@@ -390,6 +488,9 @@ S.tierPromote <- function( _bro, _branch )
     }
     this.followerAwardXP("wight_captain", 2);
     ::World.State.updateTopbarAssets();
+    local newImgPath = "";
+    try { newImgPath = _bro.getImagePath(); } catch (e) { newImgPath = ""; }
+    this.triggerPromotionAnimation(oldImgPath, newImgPath, _bro.getName(), oldBgName, next.Name, oldFamily, _branch, next.Tier, oldLevel, level);
     return "法阵里的碧火熄灭时，旧骨已重锻为新的形骸。" + _bro.getName() + " 拄着兵刃缓缓起身，眼窝里的魂火比从前更冷、也更沉。\n\n（"
         + _bro.getName() + " 已升阶为【" + next.Name + "】。等级 " + oldLevel + " → " + level
         + "，可重新分配 " + _bro.getLevelUps() + " 次属性增长与 " + _bro.getPerkPoints() + " 点特技" + retainedNote + "）";
