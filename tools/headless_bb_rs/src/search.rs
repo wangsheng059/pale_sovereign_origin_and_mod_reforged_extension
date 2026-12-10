@@ -5793,9 +5793,16 @@ pub fn generate_afterstate_records_fast_g85(
                             }
                         }
 
-                        // Batched DAgger trajectory advancement via lockless `GpuBatcher` (lightweight K=6, 22% turns!)
-                        if !took_custom_action && use_dagger_job && active_contact && b.round <= 16 && rng.next_f32() < 0.22 {
-                            let cands = generate_candidates_rs(&pub_b, uid, 6);
+                        // Batched DAgger trajectory advancement via lockless `GpuBatcher`!
+                        // Gen 86 Stage 2: when `dagger_prob >= 0.70`, step 55% of turns with K=8 & threshold +0.010
+                        // to generate genuinely Plan-B on-policy trajectories free from Plan A distribution lock-in!
+                        let (dg_turn_p, dg_k, dg_thr) = if dagger_prob >= 0.70 {
+                            (0.55f32, 8usize, 0.010f32)
+                        } else {
+                            (0.22f32, 6usize, 0.025f32)
+                        };
+                        if !took_custom_action && use_dagger_job && active_contact && b.round <= 16 && rng.next_f32() < dg_turn_p {
+                            let cands = generate_candidates_rs(&pub_b, uid, dg_k);
                             if cands.len() >= 2 {
                                 let (_, pre_los) = extract_compact_board_cached(&pub_b, None);
                                 let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
@@ -5810,7 +5817,7 @@ pub fn generate_afterstate_records_fast_g85(
                                 }
                                 if let Ok((vr, _)) = ort_eval::eval_afterstate_batched_gpu(&pbs, nm, false) {
                                     if let Some((bi, &bv)) = vr.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)) {
-                                        if bi > 0 && bv > vr[0] + 0.025 {
+                                        if bi > 0 && bv > vr[0] + dg_thr {
                                             let r_act = execute_candidate_rs(&mut b, uid, &cands[bi], REGIME_DEFAULT);
                                             if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
                                             if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
@@ -6375,22 +6382,30 @@ pub fn eval_afterstate_single_node_with_public(
 
     let bsz = boards.len();
     let n_max = boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
-    let (mut ent_b, mut pair_b, mut glob_b) = pack_compact_states_for_ort(&boards, n_max);
-
-    let has_pre_swap = bsz < 64 && bsz != 16;
-    let bsz_eval = if has_pre_swap {
-        let ent_stride = n_max * F_ENT;
-        let pair_stride = n_max * n_max * F_PAIR;
-        let (e_sw, g_sw) = swap_packed_board_batch(&ent_b[..ent_stride], &glob_b[..F_GLOBAL], 1, n_max);
-        ent_b.extend_from_slice(&e_sw);
-        pair_b.extend_from_within(..pair_stride);
-        glob_b.extend_from_slice(&g_sw);
-        bsz + 1
+    // Gen 86: In concurrent multi-battle batch mode, route root priors & fast-screen locklessly through `GpuBatcher`
+    // via `eval_afterstate_compact_direct` (eliminating mutex serialization & heap pack across 12 battle threads)!
+    let (emb_flat, v_raw, aux_flat, bsz_eval, has_pre_swap) = if ort_eval::is_concurrent_batch_eval_active()
+        && ort_eval::has_afterstate_model()
+    {
+        let (ef, vr, af) = ort_eval::eval_afterstate_compact_direct(&boards, n_max, false)?;
+        (ef, vr, af, bsz, false)
     } else {
-        bsz
+        let (mut ent_b, mut pair_b, mut glob_b) = pack_compact_states_for_ort(&boards, n_max);
+        let hps = bsz < 64 && bsz != 16;
+        let be = if hps {
+            let ent_stride = n_max * F_ENT;
+            let pair_stride = n_max * n_max * F_PAIR;
+            let (e_sw, g_sw) = swap_packed_board_batch(&ent_b[..ent_stride], &glob_b[..F_GLOBAL], 1, n_max);
+            ent_b.extend_from_slice(&e_sw);
+            pair_b.extend_from_within(..pair_stride);
+            glob_b.extend_from_slice(&g_sw);
+            bsz + 1
+        } else {
+            bsz
+        };
+        let (ef, vr, af) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, be, n_max)?;
+        (ef, vr, af, be, hps)
     };
-
-    let (emb_flat, v_raw, aux_flat) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, bsz_eval, n_max)?;
     let d_model = emb_flat.len() / bsz_eval.max(1);
     let v_pre_1b = v_raw.first().copied().unwrap_or(0.0).tanh();
     let v_pre_anti = if has_pre_swap && v_raw.len() > bsz {

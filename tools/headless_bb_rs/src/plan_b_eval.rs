@@ -488,15 +488,29 @@ pub fn decide_plan_b_on_state(
     let want_root_screen = !cfg.mode_macro && cfg.enable_fast_screen && cfg.ranker_ready;
     if cfg.ranker_ready && (want_root_screen || !cfg.use_internal_nn_priors) {
         let t_nn = Instant::now();
-        if let Ok((_logits, probs, v_pre, _vp, _ap, cands_fs, _nent)) =
+        if let Ok((logits, probs, v_pre, _vp, _ap, cands_fs, _nent)) =
             eval_afterstate_single_node(state, root_uid, fallback_regime as u8, cfg.mode_macro, 1.15)
         {
             nn_val = v_pre as f64;
             nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
             let cand0_kind = cands_fs.first().map(|c| c.kind).unwrap_or(0);
+            // Fast-screen uses sharp temperature `T = 0.35` on raw logits (aligning SOFTMAX_TAU=13.0 to ~4.5 Q
+            // decisive dominance), while `ismcts_search` keeps smooth `probs` (`T = 1.15`) for PUCT exploration!
+            let screen_probs: Vec<f32> = if !logits.is_empty() {
+                let inv_t = 1.0f32 / 0.35f32;
+                let mx = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max) * inv_t;
+                let mut sp: Vec<f32> = logits.iter().map(|&l| (l * inv_t - mx).exp()).collect();
+                let sm: f32 = sp.iter().sum::<f32>().max(1e-9);
+                for x in &mut sp {
+                    *x /= sm;
+                }
+                sp
+            } else {
+                probs.clone()
+            };
             if want_root_screen
                 && check_fast_screen_eligible(
-                    &probs,
+                    &screen_probs,
                     nn_val,
                     cand0_kind,
                     r_hp_pct,
