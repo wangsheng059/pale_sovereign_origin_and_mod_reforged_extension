@@ -375,6 +375,36 @@ S.GhostBranchTints <- {
     void_walker = "#a6ffe8"
 };
 
+S.GhostVariantUnits <- {
+    ["base"] = true,
+    wailing_wraith = true,
+    soul_reaver = true,
+    frost_shade = true,
+    mourning_banshee = true,
+    nether_reaper = true,
+    void_walker = true
+};
+
+S.GhostBodyVariantCount <- 5;
+S.GhostHeadVariantCount <- 10;
+
+S.resolveGhostVariantBrushes <- function( _flags, _branchKey )
+{
+    local unitKey = (_branchKey != null && _branchKey in this.GhostVariantUnits) ? _branchKey : "base";
+    local bodyIdx = this.getOrRollUndeadIndex(_flags, "PaleBodyVariant", this.GhostBodyVariantCount);
+    local headIdx = this.getOrRollUndeadIndex(_flags, "PaleHeadVariant", this.GhostHeadVariantCount);
+    local bodyBrush = format("pale_ghost_%s_body_%02d", unitKey, bodyIdx + 1);
+    local headBrush = format("pale_ghost_%s_head_%02d", unitKey, headIdx + 1);
+    if (::doesBrushExist(bodyBrush) && ::doesBrushExist(headBrush))
+        return { Body = bodyBrush, Head = headBrush, Bespoke = true };
+    local fallback = "pale_ghost_body";
+    if (unitKey == "mourning_banshee")
+        fallback = ::doesBrushExist("pale_banshee_body") ? "pale_banshee_body" : (::doesBrushExist("bust_rf_banshee_01") ? "bust_rf_banshee_01" : "bust_ghost_01");
+    else if (!::doesBrushExist("pale_ghost_body"))
+        fallback = "bust_ghost_01";
+    return { Body = fallback, Head = null, Bespoke = false };
+};
+
 S.applyUndeadLook <- function( _bro )
 {
     local background = this.getUndeadBackground(_bro);
@@ -385,20 +415,36 @@ S.applyUndeadLook <- function( _bro )
         local body = _bro.getSprite("body");
         local head = _bro.getSprite("head");
         local branchKey = background.m.PaleBranch;
-        local brush = "pale_ghost_body";
-        if (branchKey == "mourning_banshee")
-            brush = ::doesBrushExist("pale_banshee_body") ? "pale_banshee_body" : (::doesBrushExist("bust_rf_banshee_01") ? "bust_rf_banshee_01" : "bust_ghost_01");
-        else if (!::doesBrushExist("pale_ghost_body"))
-            brush = "bust_ghost_01";
+        local resolved = this.resolveGhostVariantBrushes(_bro.getFlags(), branchKey);
         local dirty = false;
-        if (this.setSpriteBrushIfChanged(body, brush))
+        if (this.setSpriteBrushIfChanged(body, resolved.Body))
             dirty = true;
-        body.Visible = true;
-        body.Color = ::createColor(branchKey in this.GhostBranchTints ? this.GhostBranchTints[branchKey] : "#dceeff");
-        if (head.Visible)
+        if (!body.Visible)
         {
-            head.Visible = false;
+            body.Visible = true;
             dirty = true;
+        }
+        if (resolved.Bespoke && resolved.Head != null)
+        {
+            if (this.setSpriteBrushIfChanged(head, resolved.Head))
+                dirty = true;
+            if (!head.Visible)
+            {
+                head.Visible = true;
+                dirty = true;
+            }
+            local white = ::createColor("#ffffff");
+            body.Color = white;
+            head.Color = white;
+        }
+        else
+        {
+            body.Color = ::createColor(branchKey in this.GhostBranchTints ? this.GhostBranchTints[branchKey] : "#dceeff");
+            if (head.Visible)
+            {
+                head.Visible = false;
+                dirty = true;
+            }
         }
         local appearance = _bro.getItems().getAppearance();
         appearance.HideHair = true;
