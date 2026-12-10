@@ -995,7 +995,7 @@ local F = A.Frontline;
             local info = F.assessBattle(_entity, ag);
             local fl = ag != null ? ag.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
             local curRound = ::Time.getRound();
-            if (info.IsCrushing || F.isFlatRetreatKiteR1Active(info)
+            if (info.IsCrushing || F.isFlatRetreatKiteR1Active(info) || F.isOpeningFallbackActiveFor(_entity, info)
                 || (fl != null && ("FlatRetreatDoneRound" in fl.m) && fl.m.FlatRetreatDoneRound == curRound))
                 return ::Const.AI.Behavior.Score.Zero;
             if (F.countLocalUnengagedChargers(_entity, info.Enemies, 5) >= 2)

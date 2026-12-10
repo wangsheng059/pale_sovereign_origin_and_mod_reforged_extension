@@ -1514,7 +1514,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         // 3a. Early Spearwall opener against approaching unengaged, unscreened non-charger melee enemies.
         if (isShield && !inZoC && !info.IsCrushing && !_entity.getSkills().hasSkill("effects.spearwall") && !_entity.getSkills().hasSkill("effects.shieldwall")
-            && !F.isFlatRetreatKiteR1Active(info) && this.m.FlatRetreatDoneRound != ::Time.getRound()
+            && !F.isFlatRetreatKiteR1Active(info) && !F.isOpeningFallbackActiveFor(_entity, info)
+            && this.m.FlatRetreatDoneRound != ::Time.getRound()
             && info.EnemyProjectileRanged < 3.0 && ::Time.getRound() <= 3)
         {
             local spw = _entity.getSkills().getSkillByID("actives.spearwall");

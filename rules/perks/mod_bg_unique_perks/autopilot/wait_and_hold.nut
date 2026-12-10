@@ -199,7 +199,8 @@ foreach (_k, _v in {
             local plan = this.findSameTurnStrikePlan(_actor, info.Enemies);
             if (plan != null && !this.isBadOpeningProtrusionOrDescent(_actor, plan.Tile, plan.Enemy, info))
                 return { Hold = false, Info = info, StrikePlan = plan };
-            if (::BGP.hasShield(_actor) && !_actor.getSkills().hasSkill("effects.spearwall"))
+            if (::BGP.hasShield(_actor) && !_actor.getSkills().hasSkill("effects.spearwall")
+                && !this.isFlatRetreatKiteR1Active(info) && !this.isOpeningFallbackActiveFor(_actor, info))
             {
                 local spw = _actor.getSkills().getSkillByID("actives.spearwall");
                 if (spw != null && !spw.isHidden() && spw.isUsable() && spw.isAffordable()

@@ -1488,9 +1488,28 @@ foreach (_k, _v in {
         return n;
     },
 
+    // True while the company is actively executing a Round 1-2 FALLBACK_REAR retreat and this brother
+    // has not yet settled onto the rear high ground (prevents Spearwall from pinning one brother ahead of the retreating squad).
+    function isOpeningFallbackActiveFor( _actor, _info )
+    {
+        if (_actor == null || _info == null || ::Time.getRound() > 2 || _info.EngagedBrothers > 0 || _info.StallBroken)
+            return false;
+        if (_info.OpeningPlan == null || _info.OpeningPlan.Mode != "FALLBACK_REAR")
+            return false;
+        local myTile = _actor.getTile();
+        if (myTile == null)
+            return false;
+        local plan = _info.OpeningPlan;
+        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        local settledOnRidge = (myTile.Level >= plan.TargetLvl && myTile.Level > plan.SquadBaseLvl + 0.25
+            && curMetrics.Avg >= plan.SquadAvgDist + 0.35);
+        return !settledOnRidge;
+    },
+
     // Pure O(1) geometric Spearwall trigger potential:
     // Counts only UNENGAGED non-charger dangerous melee enemies at dist 2..3 that are NOT screened behind
     // a closer allied frontline unit AND have at least one passable empty adjacent hex facing them.
+    // Also enforces squad-line cohesion so an isolated/protruding spearman never pins himself in front of a retreating squad.
     function evaluateSpearwallPotential( _actor, _info )
     {
         local origin = _actor.getTile();
@@ -1511,7 +1530,21 @@ foreach (_k, _v in {
         if (openNbs.len() == 0)
             return { UnscreenedTotal = 0, UnscreenedDist2 = 0, OpenFacingHexes = 0 };
 
+        local myMinFoeDist = 99;
+        foreach (foe0 in _info.Enemies)
+        {
+            if (foe0.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local ft0 = foe0.getTile();
+            if (ft0 == null) continue;
+            local d0 = origin.getDistanceTo(ft0);
+            if (d0 < myMinFoeDist) myMinFoeDist = d0;
+        }
+
         local frontAllies = [];
+        local otherMeleeCount = 0;
+        local adjMelee1 = 0;
+        local nearMelee2 = 0;
+        local otherMeleeDistSum = 0.0;
         foreach (ally in allies)
         {
             if (ally == null || !ally.isAlive() || !ally.isPlacedOnMap() || ally.getID() == myID)
@@ -1521,8 +1554,37 @@ foreach (_k, _v in {
             if (this.isRangedRole(ally) || this.isCasterRole(ally))
                 continue;
             local at = ally.getTile();
-            if (at != null && origin.getDistanceTo(at) <= 4)
+            if (at == null)
+                continue;
+            local ad = origin.getDistanceTo(at);
+            if (ad <= 4)
                 frontAllies.push(at);
+            ++otherMeleeCount;
+            if (ad <= 1) ++adjMelee1;
+            if (ad <= 2) ++nearMelee2;
+            local aMinD = 99;
+            foreach (foe1 in _info.Enemies)
+            {
+                if (foe1.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local ft1 = foe1.getTile();
+                if (ft1 == null) continue;
+                local d1 = at.getDistanceTo(ft1);
+                if (d1 < aMinD) aMinD = d1;
+            }
+            if (aMinD < 99) otherMeleeDistSum += aMinD.tofloat();
+        }
+
+        // Prevent isolated forward Spearwall when the rest of the melee squad is retreating or positioned behind us.
+        if (otherMeleeCount >= 2 && myMinFoeDist < 99)
+        {
+            local avgOtherDist = otherMeleeDistSum / otherMeleeCount.tofloat();
+            if (nearMelee2 == 0 || (adjMelee1 == 0 && (avgOtherDist - myMinFoeDist.tofloat()) >= 1.75))
+                return { UnscreenedTotal = 0, UnscreenedDist2 = 0, OpenFacingHexes = 0 };
+        }
+        else if (otherMeleeCount == 1 && myMinFoeDist < 99)
+        {
+            if (nearMelee2 == 0 && (otherMeleeDistSum - myMinFoeDist.tofloat()) >= 2.0)
+                return { UnscreenedTotal = 0, UnscreenedDist2 = 0, OpenFacingHexes = 0 };
         }
 
         local facingUsed = {};
