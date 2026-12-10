@@ -22,7 +22,7 @@ this.pale_tier_background <- ::inherit("scripts/skills/backgrounds/pale_undead_b
     {
         local ret = this.pale_undead_background.getTooltip();
         ret.push({ id = 11, type = "text", icon = "ui/icons/pale_tier_" + this.m.PaleTier + ".png",
-            text = (this.m.PaleTier == 2 ? "中阶" : "高阶") + "常驻亡灵。升级属性增长减半，向下取整，最低 1 点。" });
+            text = (this.m.PaleTier == 2 ? "中阶" : "高阶") + "常驻亡灵。升级属性与天赋星按常规规则正常成长。" });
         return ret;
     }
 

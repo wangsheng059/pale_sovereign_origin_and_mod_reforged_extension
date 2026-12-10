@@ -135,7 +135,8 @@ S.isHolyDamageSkill <- function( _skill )
     return sid == "actives.pale_crusader_sanctify"
         || sid == "actives.pale_crusader_holy_smite"
         || sid == "actives.pale_crusader_mercy"
-        || sid == "actives.throw_holy_water";
+        || sid == "actives.throw_holy_water"
+        || sid == "effects.pale_crusader_sanctified";
 };
 
 S.applyDesecratedHolyPenalty <- function( _item, _skill, _properties )
@@ -308,9 +309,18 @@ S.desecrateCostSpec <- function( _item )
 {
     local raw = this.unwrapItem(_item);
     local isLeg = raw != null && raw.isItemType(::Const.Items.ItemType.Legendary);
-    if (isLeg)
-        return { Jade = 2, Gold = 3, Reserve = 30, Money = 12000, Hours = 24, IsLegendary = true };
-    return { Jade = 2, Gold = 2, Reserve = 25, Money = 8000, Hours = 24, IsLegendary = false };
+    local spec = isLeg
+        ? { Jade = 2, Gold = 3, Reserve = 30, Money = 12000, Hours = 24, IsLegendary = true }
+        : { Jade = 2, Gold = 2, Reserve = 25, Money = 8000, Hours = 24, IsLegendary = false };
+    // Completing "Avenge Sanctum" (报仇雪恨) halves all Desecrate material and crown costs.
+    if (this.ambitionDone("avenge_sanctum"))
+    {
+        spec.Jade = ::Math.max(1, ::Math.floor(spec.Jade * 0.5));
+        spec.Gold = ::Math.max(1, ::Math.floor(spec.Gold * 0.5));
+        spec.Reserve = ::Math.max(1, ::Math.floor(spec.Reserve * 0.5));
+        spec.Money = ::Math.max(1, ::Math.floor(spec.Money * 0.5));
+    }
+    return spec;
 };
 
 S.canAffordDesecrateItem <- function( _item )
@@ -457,7 +467,8 @@ if ("CastleJobs" in S)
         {
             local job = this.ForgeJob;
             local recipe = this.CastleJobs[job];
-            _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + "\n\n" + this.resourceLine()
+            local discountNote = this.ambitionDone("avenge_sanctum") ? "\n（野心【报仇雪恨】生效：全部亵渎重铸材料与克朗消耗已减半）" : "";
+            _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + discountNote + "\n\n" + this.resourceLine()
                 + "　金锭 " + this.countItems("loot.pale_gold_ingot") + "　克朗 " + ::World.Assets.getMoney();
             local candidates = this.desecratableStashItems();
             if (candidates.len() == 0)

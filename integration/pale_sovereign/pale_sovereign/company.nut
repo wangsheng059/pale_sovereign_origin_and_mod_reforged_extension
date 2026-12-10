@@ -99,7 +99,8 @@ S.permanentUndeadLimit <- function()
 S.reserveLimit <- function()
 {
     return this.ReserveLimit + (this.get("Ascended") == 1 && this.oath() == this.Oath.Scourge ? 20 : 0)
-        + (this.ambitionDone("laden_cart") ? 10 : 0) + this.castleReserveBonus() + this.conquestReserveBonus();
+        + (this.ambitionDone("laden_cart") ? 10 : 0) + (this.ambitionDone("avenge_sanctum") ? 15 : 0)
+        + this.castleReserveBonus() + this.conquestReserveBonus();
 };
 
 S.changeReserve <- function( _delta )

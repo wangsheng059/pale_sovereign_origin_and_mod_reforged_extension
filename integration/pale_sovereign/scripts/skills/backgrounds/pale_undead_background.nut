@@ -17,7 +17,7 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
     function getStartingBraveryAdjustment()
     {
         local defaultBravery = this.m.BaseAttributes.Bravery;
-        return [100 - defaultBravery[0], 100 - defaultBravery[1]];
+        return [75 - defaultBravery[0], 85 - defaultBravery[1]];
     }
 
     // 1.6.20 背景说明改由 undead_lore.nut 拼接（生前身世 + 形态 + 营中见闻），旧的固定文本留作兜底

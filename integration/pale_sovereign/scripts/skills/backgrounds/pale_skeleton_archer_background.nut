@@ -14,8 +14,8 @@ this.pale_skeleton_archer_background <- ::inherit("scripts/skills/backgrounds/pa
     function onChangeAttributes()
     {
         return {
-            Hitpoints = [-14, -10], Bravery = this.getStartingBraveryAdjustment(), Stamina = [0, 5],
-            MeleeSkill = [-10, -6], RangedSkill = [4, 8], MeleeDefense = [-2, 2],
+            Hitpoints = [-14, -10], Bravery = this.getStartingBraveryAdjustment(), Stamina = [-5, 0],
+            MeleeSkill = [-7, -3], RangedSkill = [4, 8], MeleeDefense = [-2, 2],
             RangedDefense = [0, 3], Initiative = [-2, 3]
         };
     }

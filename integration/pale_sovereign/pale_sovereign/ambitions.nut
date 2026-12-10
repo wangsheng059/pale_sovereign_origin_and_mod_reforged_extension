@@ -40,6 +40,13 @@ S.ambitionScore <- function( _key )
             if (!("Conquest" in ::getroottable()) || day < 30 || this.targetCastle() == null)
                 return 0;
             return ::World.Assets.getBusinessReputation() >= 1000 || ::Conquest.getOwnedSettlements().len() > 0 ? 20 : 10;
+        case "avenge_sanctum":
+            if (!("isCrusadersEnabled" in this) || !this.isCrusadersEnabled() || day < 100
+                || this.crusaderStage() >= 2 || this.get("CrusaderHQJadeDropped") != 0)
+                return 0;
+            if (this.findCrusaderHQ() == null)
+                return 0;
+            return this.crusaderStage() >= 1 ? 30 : 20;
     }
     return 0;
 };
@@ -106,6 +113,8 @@ S.ambitionComplete <- function( _key )
             return this.get("Legend.Hunt") != 0 || this.get("Legend.Goblin") != 0 || this.get("Legend.Monolith") != 0;
         case "castle_taken":
             return this.get("CastleConquests") > this.get("CastleGoalStart");
+        case "avenge_sanctum":
+            return this.crusaderStage() >= 2 || this.get("CrusaderHQJadeDropped") != 0;
     }
     return false;
 };
@@ -120,6 +129,7 @@ S.pendingItem <- function( _path, _count = 1 )
 S.RewardItems <- [
     "tools/pale_bone_lantern", "tools/pale_battle_standard", "accessory/pale_signet",
     "misc/pale_jade_item", "misc/pale_chain_item", "misc/pale_bound_undead_item", "misc/pale_bound_ghost_item",
+    "loot/pale_gold_ingot_item",
     "loot/ancient_gold_coins_item", "weapons/ancient/ancient_sword", "loot/signet_ring_item",
     "loot/golden_chalice_item", "loot/gemstones_item", "loot/ornate_tome_item",
     "loot/silver_bowl_item", "loot/jeweled_crown_item", "supplies/ground_grains_item"
@@ -289,10 +299,20 @@ S.rewardAmbition <- function( _ambition, _key )
                     this.amReward(_ambition, "获得" + labels[i] + "「" + name + "」");
             }
             break;
+        case "avenge_sanctum":
+            ::World.Assets.addMoney(3000);
+            this.pendingItem("loot/pale_gold_ingot_item", 2);
+            this.pendingItem("misc/pale_jade_item", 2);
+            this.pendingItem("misc/pale_chain_item", 2);
+            this.changeReserve(15);
+            this.amReward(_ambition, "获得 3000 克朗、2 块金锭、2 枚古代魂玉和 2 条缚魂锁链");
+            this.amReward(_ambition, "防腐尸骸上限 +15 并补充 15 点；古堡魂炉【亵渎重铸】全部材料与克朗消耗减半");
+            this.amReward(_ambition, "复仇余威：战团全员对圣教军伤害 +10%，承受圣火与祝圣伤害 −15%");
+            break;
     }
-    if (_key == "night_walker" || _key == "pale_banner" || _key == "castle_taken")
+    if (_key == "night_walker" || _key == "pale_banner" || _key == "castle_taken" || _key == "avenge_sanctum")
         foreach (bro in this.humans())
-            bro.improveMood(1.0, _ambition.getUIText() + "，野心达成");
+            bro.improveMood(_key == "avenge_sanctum" ? 1.5 : 1.0, _ambition.getUIText() + "，野心达成");
     if (!::World.Assets.getStash().hasEmptySlot())
         foreach (path in this.rewardPaths())
             if (this.get("Reward." + path) > 0)

@@ -40,6 +40,35 @@ S.crusaderIntensityMult <- function()
     return ::Math.maxf(0.5, ::Math.minf(2.0, v));
 };
 
+// Helper identifying Sanctified Crusader faction actors (for "Avenge Sanctum" ambition damage bonus).
+S.isCrusaderActor <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return false;
+    try
+    {
+        if (("PaleCrusaders" in ::Const.Faction) && _actor.getFaction() == ::Const.Faction.PaleCrusaders)
+            return true;
+    }
+    catch (e) {}
+    try
+    {
+        local cfac = this.getCrusaderFaction();
+        if (cfac != null && _actor.getFaction() == cfac.getID())
+            return true;
+    }
+    catch (e2) {}
+    try
+    {
+        local t = _actor.getType();
+        if (("PaleCrusaderMonk" in ::Const.EntityType) && t >= ::Const.EntityType.PaleCrusaderMonk
+            && ("PaleCrusaderBossChiefWitchHunter" in ::Const.EntityType) && t <= ::Const.EntityType.PaleCrusaderBossChiefWitchHunter)
+            return true;
+    }
+    catch (e3) {}
+    return false;
+};
+
 // Unified check for undead entities targeted by Crusader +25% Holy Bane and Righteousness Oath.
 // Living Necromancers and the living Mentor are intentionally excluded (hunted by Witch Hunter Champions instead).
 S.isUndeadTarget <- function( _target )

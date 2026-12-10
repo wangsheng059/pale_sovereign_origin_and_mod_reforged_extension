@@ -36,6 +36,16 @@ this.pale_ambition <- ::inherit("scripts/ambitions/ambition", {
             ::PaleSovereign.set("NightGoalStart", ::PaleSovereign.get("NightWins"));
         else if (this.m.Goal == "castle_taken")
             ::PaleSovereign.set("CastleGoalStart", ::PaleSovereign.get("CastleConquests"));
+        else if (this.m.Goal == "avenge_sanctum" && ("ensureCrusadersInitialized" in ::PaleSovereign))
+        {
+            local fac = ::PaleSovereign.ensureCrusadersInitialized(false);
+            local hq = ::PaleSovereign.ensureCrusaderHQ(fac);
+            if (hq != null)
+            {
+                hq.setDiscovered(true);
+                try { ::World.uncoverFogOfWar(hq.getTile().Pos, 450.0); } catch (e) {}
+            }
+        }
     }
 
     function onUpdateScore()

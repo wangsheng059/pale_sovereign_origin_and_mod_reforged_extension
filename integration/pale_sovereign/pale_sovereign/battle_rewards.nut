@@ -129,7 +129,7 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         if (S.Battle == null || !this.isPlacedOnMap())
             return;
         local chief = S.chief();
-        if (chief != null && this.isAlliedWith(chief) && S.isPaleUndeadActor(this))
+        if (chief != null && this.isAlliedWith(chief) && (S.isPaleUndeadActor(this) || S.ambitionDone("avenge_sanctum")))
             S.addBattleBoons(this);
     };
 });

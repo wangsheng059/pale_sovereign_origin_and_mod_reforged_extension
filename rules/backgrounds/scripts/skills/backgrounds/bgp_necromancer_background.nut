@@ -63,7 +63,7 @@ this.bgp_necromancer_background <- this.inherit("scripts/skills/backgrounds/char
 		return {
 			Hitpoints = [0, 0],
 			Bravery = [-5, 5],
-			Stamina = [-20, -5],
+			Stamina = [-25, -10],
 			MeleeSkill = [0, 0],
 			RangedSkill = [0, 0],
 			MeleeDefense = [0, 3],

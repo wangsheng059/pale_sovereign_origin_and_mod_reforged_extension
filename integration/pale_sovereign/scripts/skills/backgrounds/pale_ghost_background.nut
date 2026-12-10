@@ -19,14 +19,14 @@ this.pale_ghost_background <- ::inherit("scripts/skills/backgrounds/pale_undead_
     {
         local b = this.m.BaseAttributes;
         return {
-            Hitpoints = [45 - b.Hitpoints[0], 55 - b.Hitpoints[1]],
-            Bravery = [125 - b.Bravery[0], 135 - b.Bravery[1]],
-            Stamina = [95 - b.Stamina[0], 105 - b.Stamina[1]],
-            MeleeSkill = [60 - b.MeleeSkill[0], 70 - b.MeleeSkill[1]],
+            Hitpoints = [35 - b.Hitpoints[0], 45 - b.Hitpoints[1]],
+            Bravery = [75 - b.Bravery[0], 85 - b.Bravery[1]],
+            Stamina = [90 - b.Stamina[0], 100 - b.Stamina[1]],
+            MeleeSkill = [55 - b.MeleeSkill[0], 65 - b.MeleeSkill[1]],
             RangedSkill = [-b.RangedSkill[0], -b.RangedSkill[1]],
-            MeleeDefense = [25 - b.MeleeDefense[0], 35 - b.MeleeDefense[1]],
+            MeleeDefense = [20 - b.MeleeDefense[0], 30 - b.MeleeDefense[1]],
             RangedDefense = [999 - b.RangedDefense[0], 999 - b.RangedDefense[1]],
-            Initiative = [95 - b.Initiative[0], 105 - b.Initiative[1]]
+            Initiative = [85 - b.Initiative[0], 95 - b.Initiative[1]]
         };
     }
 

@@ -113,7 +113,7 @@
 	}
 
 	// Restore vanilla Battle Brothers Talent level-up rules for 2-star talents (fixed [Max, Max] instead of Reforged's +/-1 randomization).
-	// Runs in mod_local_rules (after mod_reforged, before pale_sovereign/tier_promotion.nut which halves rolls for Tier 2+ promoted undead).
+	// Runs in mod_local_rules (after mod_reforged); applies uniformly including promoted permanent undead.
 	q.fillAttributeLevelUpValues = @(__original) function( _amount, _maxOnly = false, _minOnly = false )
 	{
 		local former = [];
@@ -137,15 +137,11 @@
 	}
 
 	// Sanitize existing-save pending attribute rolls (fixes legacy Gambler dice +6/+7 rolls and Reforged 2-star +/-1 rolls on load).
-	// Promoted permanent undead (PaleUndeadTier >= 2) retain their halved rolls untouched.
 	q.onDeserialize = @(__original) function( _in )
 	{
 		__original(_in);
 		try
 		{
-			local flags = this.getFlags();
-			if (flags != null && flags.has("PaleUndeadTier") && flags.getAsInt("PaleUndeadTier") >= 2)
-				return;
 			for (local i = 0; i < ::Const.Attributes.COUNT && i < this.m.Talents.len() && i < this.m.Attributes.len(); ++i)
 			{
 				local talent = this.m.Talents[i];

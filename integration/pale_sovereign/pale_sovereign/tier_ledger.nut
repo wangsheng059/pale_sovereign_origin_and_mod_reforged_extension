@@ -100,7 +100,7 @@ S.tierBranchSummary <- function( _key )
     local isGhost = ("Ghost" in branch) && branch.Ghost;
     local rdText = isGhost ? "999" : fmt(this.statRange(stats[3], sp.RangedDefense, 0));
     local ini = this.statRange(stats[4], sp.Initiative, 1);
-    local brv = this.statRange("Bravery" in branch ? branch.Bravery : 100, sp.Bravery, 1);
+    local brv = this.statRange("Bravery" in branch ? branch.Bravery : (branch.Tier == 2 ? 90 : 100), sp.Bravery, 1);
     local text = "【" + branch.Name + "】" + branch.Description
         + "\n生命 " + fmt(hp) + "　疲劳 " + fmt(sta) + "　近战 " + fmt(ms)
         + ("RangedSkill" in branch ? "　远程 " + fmt(this.statRange(branch.RangedSkill, sp.RangedSkill, 1)) : "")

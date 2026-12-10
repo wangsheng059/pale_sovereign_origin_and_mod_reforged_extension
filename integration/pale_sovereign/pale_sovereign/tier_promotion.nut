@@ -277,7 +277,7 @@ S.tierPromote <- function( _bro, _branch )
         props.ActionPoints = next.Stats[5];
         _bro.m.ActionPoints = props.ActionPoints;
         _bro.getFlags().set("PaleAPv3", 1);
-        props.Bravery = this.rollStat("Bravery" in next ? next.Bravery : 100, sp.Bravery, 1);
+        props.Bravery = this.rollStat("Bravery" in next ? next.Bravery : (next.Tier == 2 ? 90 : 100), sp.Bravery, 1);
         props.Stamina = this.rollTierStamina();
         if (isGhostBranch)
         {
@@ -394,27 +394,3 @@ S.tierPromote <- function( _bro, _branch )
         + _bro.getName() + " 已升阶为【" + next.Name + "】。等级 " + oldLevel + " → " + level
         + "，可重新分配 " + _bro.getLevelUps() + " 次属性增长与 " + _bro.getPerkPoints() + " 点特技" + retainedNote + "）";
 };
-
-S.Mod.hook("scripts/entity/tactical/player", function(q)
-{
-    q.fillAttributeLevelUpValues = @(__original) function( _amount, _maxOnly = false, _minOnly = false )
-    {
-        local tier = S.getUndeadTier(this);
-        local former = [];
-        if (tier >= 2)
-            foreach (rolls in this.m.Attributes)
-                former.push(rolls.len());
-        local result = __original(_amount, _maxOnly, _minOnly);
-        if (tier >= 2)
-        {
-            foreach (i, rolls in this.m.Attributes)
-            {
-                // Vanilla prepends the newly rolled gains to the existing queue.
-                local added = rolls.len() - (i < former.len() ? former[i] : 0);
-                for (local j = 0; j < added; ++j)
-                    rolls[j] = ::Math.max(1, ::Math.floor(rolls[j] * 0.5));
-            }
-        }
-        return result;
-    };
-});

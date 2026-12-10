@@ -619,9 +619,9 @@
 	::BGP.Necro.addBannerEffect(_e);
 }
 
-// 1.6.7 我方僵尸类（复活、召唤、死灵宠物）：“压制”换成“恐惧”，决心降到 60
-// 1.6.9 有施法者时（复活、召唤）决心改为施法者当前决心的一半；没有施法者（倒下后自己爬起）仍按 60 封顶
-::BGP.Necro.ZombieFearBravery <- 60;
+// 1.6.7 我方僵尸类（复活、召唤、死灵宠物）：“压制”换成“恐惧”
+// Raised / friendly zombies use a fixed default Bravery of 80.
+::BGP.Necro.ZombieFearBravery <- 80;
 ::BGP.Necro.isZombieKind <- function( _e )
 {
 	try { if (::isKindOf(_e, "zombie")) return true; } catch (e) {}
@@ -648,25 +648,7 @@
 			changed = true;
 		}
 		local b = _e.getBaseProperties();
-		local half = null;
-		try
-		{
-			if (_user != null && !::MSU.isNull(_user))
-				half = ::Math.max(1, ::Math.floor(_user.getCurrentProperties().getBravery() / 2.0));
-		}
-		catch (err)
-		{
-			half = null;
-		}
-		if (half != null)
-		{
-			if (b.Bravery != half)
-			{
-				b.Bravery = half;
-				changed = true;
-			}
-		}
-		else if (b.Bravery > ::BGP.Necro.ZombieFearBravery)
+		if (b.Bravery != ::BGP.Necro.ZombieFearBravery)
 		{
 			b.Bravery = ::BGP.Necro.ZombieFearBravery;
 			changed = true;

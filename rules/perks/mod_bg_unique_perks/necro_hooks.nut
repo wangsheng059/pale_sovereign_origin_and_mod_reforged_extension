@@ -11,7 +11,7 @@
 		return __original(_info, _delay);
 	};
 
-	// 1.6.7 我方僵尸倒下后自己又爬起来时（不经过 markMinion），同样换成“恐惧”、决心 60
+	// Friendly zombies that auto-resurrect keep Fearsome and default 80 Bravery.
 	q.onResurrect = @(__original) function( _info, _force = false )
 	{
 		if (!::BGP.Necro.isValidResurrectCorpse(_info, _force))
