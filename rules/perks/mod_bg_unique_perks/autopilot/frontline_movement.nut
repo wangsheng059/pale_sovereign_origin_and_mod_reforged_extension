@@ -162,7 +162,9 @@ foreach (_k, _v in {
         local isCaster = this.isCasterRole(_actor);
         local isRanged = this.isRangedRole(_actor);
         local role = isShield ? "tank" : (isCaster ? "caster" : (isRanged ? "ranged" : "dps"));
-        local curDist = this.nearestDangerousMeleeDist(_actor, _info.Enemies);
+        local curDist = (_info.Enemies.len() > 0)
+            ? this.nearestDangerousMeleeDist(_actor, _info.Enemies)
+            : this.infoEnemyDistMetricsAt(myTile, _info).MinMelee;
         local maxCheckDist = ::Time.getRound() <= 2 ? 14 : 8;
         if (curDist > maxCheckDist || curDist <= 1)
             return null;
@@ -226,7 +228,9 @@ foreach (_k, _v in {
         {
             if (!dest.IsEmpty || dest.ID == myTile.ID || _behavior.hasNegativeTileEffect(dest, _actor)) continue;
             if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
-            local newDist = this.nearestDangerousMeleeDistAt(dest, _info.Enemies);
+            local newDist = (_info.Enemies.len() > 0)
+                ? this.nearestDangerousMeleeDistAt(dest, _info.Enemies)
+                : this.infoEnemyDistMetricsAt(dest, _info).MinMelee;
             // Never step closer into enemy range while repositioning as a fragile, ranged, or caster bro.
             if (isCaster && newDist < 4) continue;
             if ((isRanged || !isShield) && newDist <= 2) continue;

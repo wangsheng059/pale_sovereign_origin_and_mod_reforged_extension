@@ -3236,6 +3236,13 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 }
             }
         }
+        // Gen 86.2: Include live foe elevation so 100% of allies climbing onto Level=1 above Level=0 foes keeps `min_ally_lvl == 0`!
+        for &fi in &foes[..nf] {
+            let fe = &b.actors[fi];
+            if fe.tile >= 0 {
+                min_ally_lvl = min_ally_lvl.min(b.map.levels[fe.tile as usize] as i32);
+            }
+        }
         if min_ally_lvl >= 99 { min_ally_lvl = 0; }
         let mut elev_tiles = [0i16; MAX_ACTORS];
         let mut n_elev_allies = 0usize;
@@ -4464,6 +4471,31 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
         }
         let dodge_cramped = is_dodge_nim && cur_free_nbs <= 1;
+        let mut min_ally_lvl_c = 99i32;
+        for j in 0..b.n_actors {
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0 {
+                min_ally_lvl_c = min_ally_lvl_c.min(b.map.levels[al.tile as usize] as i32);
+            }
+        }
+        for &fi in &foes[..nf] {
+            let fe = &b.actors[fi];
+            if fe.tile >= 0 {
+                min_ally_lvl_c = min_ally_lvl_c.min(b.map.levels[fe.tile as usize] as i32);
+            }
+        }
+        if min_ally_lvl_c >= 99 { min_ally_lvl_c = 0; }
+        let mut n_elev_c = 0usize;
+        for j in 0..b.n_actors {
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0
+                && (b.map.levels[al.tile as usize] as i32) >= min_ally_lvl_c + 1
+            {
+                n_elev_c += 1;
+            }
+        }
+        let holding_hg_c = side == 0 && !b.is_mirror && b.round <= 6
+            && engaged_allies_pre == 0 && n_ranged_foes == 0 && n_elev_c >= 2;
         let mut cov_items: Vec<(f32, i16)> = Vec::new();
         let mut flk_items: Vec<(f32, i16)> = Vec::new();
         for ri in 0..rg.n_reach {
@@ -4497,7 +4529,10 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 }
             }
             // Offensive flank into enemy ranged/caster, corpse-camp, OR safe 2-tile Polearm strike tile
-            if !a.is_ranged() && ap_left >= pri.ap_cost {
+            // Gen 86.2: Never treat Pale Mentor (`is_chief`) 2-tile Staff as a frontline polearm flanker, and never step down off high ground under `holding_hg_c`!
+            if !a.is_ranged() && !a.is_chief() && ap_left >= pri.ap_cost
+                && !(holding_hg_c && (b.map.levels[tu] as i32) <= min_ally_lvl_c)
+            {
                 let mut dz_m = 0;
                 let mut dz_r = 0;
                 for d in 0..6 {
@@ -4562,27 +4597,6 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         let mut step_atk_items: Vec<(f32, i16, i16)> = Vec::new();
         let mut anti_chg_items: Vec<(f32, i16)> = Vec::new();
         let mut occ_corpse_items: Vec<(f32, i16)> = Vec::new();
-        let mut min_ally_lvl_c = 99i32;
-        for j in 0..b.n_actors {
-            let al = &b.actors[j];
-            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0 {
-                min_ally_lvl_c = min_ally_lvl_c.min(b.map.levels[al.tile as usize] as i32);
-            }
-        }
-        if min_ally_lvl_c >= 99 { min_ally_lvl_c = 0; }
-        let mut elev_tiles_c = [0i16; MAX_ACTORS];
-        let mut n_elev_c = 0usize;
-        for j in 0..b.n_actors {
-            let al = &b.actors[j];
-            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0
-                && (b.map.levels[al.tile as usize] as i32) >= min_ally_lvl_c + 1
-            {
-                elev_tiles_c[n_elev_c] = al.tile;
-                n_elev_c += 1;
-            }
-        }
-        let holding_hg_c = side == 0 && !b.is_mirror && b.round <= 6
-            && engaged_allies_pre == 0 && n_ranged_foes == 0 && n_elev_c >= 2;
         let can_pri_atk = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0 && a.disarm_turns == 0 && (!pri.is_ranged || has_usable_ammo(&a));
         for ri in 0..rg.n_reach {
             let t = rg.reachable[ri];
@@ -4597,7 +4611,10 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             let t_lvl = b.map.levels[tu];
 
             // (54) Gen 84 Pillar 2: Explicit `step_and_attack` (`dest_tile`, `target_uid`) when remaining AP/Fat supports primary strike!
+            // Gen 86.2: Exclude Pale Mentor (`is_chief`) outside late endgame cleanup (`nf <= 2 && round >= 6 && dz == 0`)
+            // and enforce `holding_hg_c` High-Ground Line Lock so elevated brothers never step down to poke healthy enemies!
             if can_pri_atk && ap_left >= pri.ap_cost
+                && (!a.is_chief() || (nf <= 2 && b.round >= 6 && dz == 0))
                 && (!a.uses_fatigue() || a.fat + mv_fat + a.active_skill_fat_cost(pri.fat_cost) <= a.fat_max)
                 && (!pri.is_ranged || dz == 0)
                 && (a.has_shield() || dz <= 2)
@@ -4608,6 +4625,11 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     let dl = (t_lvl - b.map.levels[fe.tile as usize]) as i32;
                     let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
                     if df >= pri.min_r && df <= max_r_eff && (pri.is_ranged || dl.abs() <= 1) && (!pri.is_ranged || has_los(&b.map, t, fe.tile)) {
+                        if holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c
+                            && !(fe.hp <= 25 || fe.hp_pct() <= 0.40)
+                        {
+                            continue;
+                        }
                         let is_bsk = (fe.flags2 & FL2_IS_ORC_BERSERKER) != 0;
                         let is_mv = !fe.is_undead() && (fe.morale == MORALE_WAVERING || fe.morale == MORALE_BREAKING);
                         let is_foc = is_side_focus_target(b, side, fi);
@@ -4672,7 +4694,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
 
             // (56) Gen 84 Pillar 1: Corpse & 2H-Weapon Denial (`move_occupy_corpse`) against self-resurrecting Zombie Orcs / Fallen Heroes / Necros!
-            if !a.is_ranged() && (a.has_shield() || dz <= 2) {
+            if !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
                 let cf = b.corpse_tile[tu];
                 let high_deny = (cf & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) != 0;
                 if high_deny || (has_necro && (cf & CORPSE_PRESENT) != 0) {
@@ -4697,7 +4719,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
 
             // (46) Engage / Surround Focus Target or Wounded HVT (prefers <=4 AP step so 2nd-action re-search can strike!)
-            if !a.is_ranged() && (a.has_shield() || dz <= 2) {
+            if !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
                 for &fi in &foes[..nf] {
                     let fe = &b.actors[fi];
                     let is_foc = is_side_focus_target(b, side, fi) || fe.hp_pct() <= 0.60 || (fe.flags & FL_HVT_CASTER) != 0;

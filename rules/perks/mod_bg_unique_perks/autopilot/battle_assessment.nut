@@ -880,6 +880,55 @@ foreach (_k, _v in {
             if (foe.isArmedWithRangedWeapon() || eProf.HasProjectileRanged)
                 enemyProjectileRanged += eProf.RangedThreatScore;
         }
+        // Gen 86.2: Wire recently-observed enemies from `pub.ObsEnemies` into ranged threat, geometry, and HoldLine/High-Ground memory
+        // so stepping back onto rear high ground never resets HoldLine/HoldingHighGroundDef when enemies slip 1 hex out of sight.
+        local obsEnemyTiles = [];
+        local obsEnemyRanged = 0.0;
+        local obsProjectileRanged = 0.0;
+        local minObsAge = 99;
+        foreach (oid, rec in pub.ObsEnemies)
+        {
+            if (oid in pub.VisSet)
+                continue;
+            local age = round - rec.LastSeenRound;
+            if (age < minObsAge)
+                minObsAge = age;
+            local cleared = ("ClearedLastTile" in rec) && rec.ClearedLastTile;
+            local isRecRanged = ("IsRanged" in rec) && rec.IsRanged;
+            local isRecCaster = ("IsCaster" in rec) && rec.IsCaster;
+            if (age <= 4)
+            {
+                local rDec = (!cleared && age <= 2) ? 1.0 : 0.75;
+                if (isRecRanged)
+                {
+                    obsProjectileRanged += 2.5 * rDec;
+                    obsEnemyRanged += 2.5 * rDec;
+                }
+                else if (isRecCaster)
+                {
+                    obsEnemyRanged += 2.5 * rDec;
+                }
+            }
+            local lst = null;
+            try {
+                if (("LastSeenX" in rec) && rec.LastSeenX >= 0)
+                    lst = ::Tactical.getTileSquare(rec.LastSeenX, rec.LastSeenY);
+            } catch (eObsT) { lst = null; }
+            if (lst != null && (!cleared || age <= 2))
+            {
+                obsEnemyTiles.push({
+                    Tile = lst,
+                    IsRanged = isRecRanged,
+                    IsCaster = isRecCaster,
+                    IsDangerousMelee = !(isRecRanged || isRecCaster),
+                    Reach = ("IdealRange" in rec) ? rec.IdealRange : 1,
+                    Age = age,
+                    Cleared = cleared
+                });
+            }
+        }
+        enemyRanged += obsEnemyRanged;
+        enemyProjectileRanged += obsProjectileRanged;
 
         local frontlineMinDist = 99;
         local engagedBrothers = 0;
@@ -972,6 +1021,19 @@ foreach (_k, _v in {
                     enemyPolearmInRange = true;
             }
         }
+        if (activeEnemies == 0 && obsEnemyTiles.len() > 0)
+        {
+            foreach (bro in brothers)
+            {
+                local btObs = bro.getTile();
+                foreach (oe in obsEnemyTiles)
+                {
+                    local dObs = btObs.getDistanceTo(oe.Tile);
+                    if (dObs < frontlineMinDist)
+                        frontlineMinDist = dObs;
+                }
+            }
+        }
 
         // Hold-line is an early-battle opener only: once real melee has joined (including enemy 2-tile Pikes poking our line from dist 2
         // OR our Lich King / >= 2 undead vanguard blockers actively clashing within 3-4 hexes of our human line against >= 3 close enemies!)
@@ -1047,6 +1109,23 @@ foreach (_k, _v in {
             curSquadXSum += btL.SquareCoords.X.tofloat();
             curSquadYSum += btL.SquareCoords.Y.tofloat();
         }
+        // Gen 86.2: Anchor high-ground baseline against visible/remembered enemies and initial OpeningPlan base level
+        // so 100% of our squad climbing onto Level=1 above Level=0 enemies keeps `squadMinLvl == 0` (`elevatedBrosCnt == 7`, not 0!).
+        foreach (foeMin in enemies)
+        {
+            if (foeMin.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local ftMin = foeMin.getTile();
+            if (ftMin != null && ftMin.Level < squadMinLvl) squadMinLvl = ftMin.Level;
+        }
+        foreach (oeMin in obsEnemyTiles)
+        {
+            if (oeMin.Tile != null && oeMin.Tile.Level < squadMinLvl) squadMinLvl = oeMin.Tile.Level;
+        }
+        if (state.OpeningPlan != null && state.OpeningPlan.Mode != "NONE")
+        {
+            local opBaseLvl = ::Math.floor(state.OpeningPlan.SquadBaseLvl + 0.01).tointeger();
+            if (opBaseLvl < squadMinLvl) squadMinLvl = opBaseLvl;
+        }
         if (squadMinLvl >= 99) squadMinLvl = 0;
         local elevatedBrosCnt = 0;
         foreach (broL in brothers)
@@ -1069,9 +1148,12 @@ foreach (_k, _v in {
         }
         local curEnemyAvgX = curEnemyCnt > 0 ? (curEnemyXSum / curEnemyCnt.tofloat()) : -1.0;
         local curEnemyAvgY = curEnemyCnt > 0 ? (curEnemyYSum / curEnemyCnt.tofloat()) : -1.0;
+        local freshFogLim = (elevatedBrosCnt >= 2 && engagedBrothers == 0 && !state.MeleeJoined) ? 3 : 2;
+        local freshFogHostiles = (pub.FogDiscovered > 0 && minObsAge <= freshFogLim && obsEnemyTiles.len() > 0);
+        local knownHostilesForHold = (activeEnemies > 0 || freshFogHostiles);
         local holdingHighGroundPre = (elevatedBrosCnt >= 2 && engagedBrothers == 0 && !state.MeleeJoined
             && enemyProjectileRanged <= playerProjectileRanged + 0.5 && enemyMiasmaPriests == 0 && enemyChargers < 3
-            && !::Tactical.Entities.isEnemyRetreating() && activeEnemies > 0);
+            && !::Tactical.Entities.isEnemyRetreating() && knownHostilesForHold);
 
         if (round > state.Round)
         {
@@ -1106,6 +1188,12 @@ foreach (_k, _v in {
                 if (state.StallRounds >= stallLim || (round >= 3 && frontlineMinDist <= 2 && !holdingHighGroundPre))
                     state.StallBroken = true;
             }
+            else if (state.Round >= 1 && activeEnemies == 0 && engagedBrothers == 0 && pub.FogDiscovered > 0 && minObsAge > freshFogLim)
+            {
+                // Gen 86.2: If remembered enemies stay passively hidden in fog beyond `freshFogLim` rounds (e.g. defensive camp guards),
+                // break passive hold for the whole squad simultaneously so melee advances cohesively instead of 1-by-1 yo-yoing.
+                state.StallBroken = true;
+            }
             else if (engagedBrothers > 0)
             {
                 state.StallRounds = 0;
@@ -1120,7 +1208,8 @@ foreach (_k, _v in {
             {
                 state.HillBaitRounds = 0;
             }
-            state.LastMinDist = frontlineMinDist;
+            if (activeEnemies > 0)
+                state.LastMinDist = frontlineMinDist;
             if (curSquadAvgX >= 0.0) { state.LastSquadAvgX = curSquadAvgX; state.LastSquadAvgY = curSquadAvgY; }
             if (curEnemyAvgX >= 0.0) { state.LastEnemyAvgX = curEnemyAvgX; state.LastEnemyAvgY = curEnemyAvgY; }
             state.Round = round;
@@ -1136,13 +1225,13 @@ foreach (_k, _v in {
         local casterPush = (enemyMiasmaPriests > 0);
         local holdingHighGroundDef = holdingHighGroundPre && !state.StallBroken;
         local pureMeleeVisibleNow = (enemyProjectileRanged <= 0.01 && enemyMiasmaPriests == 0 && enemyChargers < 3
-            && !state.StallBroken && !::Tactical.Entities.isEnemyRetreating() && activeEnemies > 0);
-        // Gen 86.1: In R1-R2 pre-contact openings (or when holding high ground), pure-melee visible hostiles keep HoldLine active
-        // even under small-camp fog so lone shieldbearers never break formation and charge into fog!
+            && !state.StallBroken && !::Tactical.Entities.isEnemyRetreating() && knownHostilesForHold);
+        // Gen 86.1/86.2: In R1-R2 pre-contact openings (or when holding high ground), pure-melee visible or recently-remembered hostiles
+        // keep HoldLine active even under small-camp fog so no brother or Mentor breaks formation into fog!
         local noEnemyRanged = ((!heavyFogUnknown || (round <= 2 && engagedBrothers == 0) || holdingHighGroundDef) && pureMeleeVisibleNow);
         local holdLine = (noEnemyRanged || (round == 1 && rangedAdvantage) || holdingHighGroundDef)
             && !(round >= 3 && frontlineMinDist <= 2 && !holdingHighGroundDef)
-            && enemyChargers < 3 && !casterPush && !state.StallBroken && !state.MeleeJoined && activeEnemies > 0;
+            && enemyChargers < 3 && !casterPush && !state.StallBroken && !state.MeleeJoined && knownHostilesForHold;
         // Distinguish pure light-melee archer swarms (e.g. Goblins: rush to silence bows) from hybrid heavy-ranged + elite-melee armies
         // (e.g. Nomads with Executioners/Desert Devils, Noble/Southern armies: advance cohesively behind Shieldwalls instead of scatter-sprinting!).
         local lightMeleeVolleyRush = (enemyProjectileRanged >= 10.0 && enemyStrongMelee <= 4);
@@ -1309,6 +1398,8 @@ foreach (_k, _v in {
             HasUndiscovered = pub.HasUndiscovered,
             HeavyFogUnknown = heavyFogUnknown,
             ObsEnemies = pub.ObsEnemies,
+            ObsEnemyTiles = obsEnemyTiles,
+            KnownHostilesForHold = knownHostilesForHold,
             EnemyCollapseRatio = enemyCollapseRatio,
             AllyFragileMorale = allyFragileMorale,
             PlayerRanged = playerRanged,
@@ -1566,7 +1657,7 @@ foreach (_k, _v in {
         if (myTile == null)
             return false;
         local plan = _info.OpeningPlan;
-        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        local curMetrics = this.infoEnemyDistMetricsAt(myTile, _info);
         local settledOnRidge = (myTile.Level >= plan.TargetLvl && myTile.Level > plan.SquadBaseLvl + 0.25
             && curMetrics.Avg >= plan.SquadAvgDist + 0.35);
         return !settledOnRidge;

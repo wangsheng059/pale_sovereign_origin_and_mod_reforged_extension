@@ -91,50 +91,6 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
         local decision = F.shouldActorHold(_entity, agent);
         local info = decision.Info;
-        if (info.Enemies.len() == 0)
-        {
-            if (F.FeatureSwitches.FoWParticles && (info.HasUndiscovered || info.FogDiscovered > 0))
-            {
-                local myT0 = _entity.getTile();
-                local parts0 = F.getBeliefParticles(_entity, info);
-                local hasCloseAmbush = false;
-                local hasObsClose2 = false;
-                foreach (p0 in parts0)
-                {
-                    local d0 = myT0 != null ? myT0.getDistanceTo(p0.Tile) : 99;
-                    if ((("FromObs" in p0) && p0.FromObs) || d0 <= 5)
-                        hasCloseAmbush = true;
-                    if (("FromObs" in p0) && p0.FromObs && d0 <= 2)
-                        hasObsClose2 = true;
-                }
-                if (hasCloseAmbush && myT0 != null && myT0.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
-                {
-                    local isSh0 = ::BGP.hasShield(_entity);
-                    if (!isSh0 && this.m.MovedTileID == -1 && F.canMeaningfullyWait(_entity) && _entity.getActionPoints() >= 4 && !_entity.getSkills().hasSkill("perk.rf_decisive"))
-                    {
-                        foreach (bro0 in info.Brothers)
-                        {
-                            if (bro0.getID() != _entity.getID() && !bro0.isTurnDone() && ::BGP.hasShield(bro0) && myT0.getDistanceTo(bro0.getTile()) <= 4)
-                            {
-                                this.m.Mode = "wait";
-                                return 505.0;
-                            }
-                        }
-                    }
-                    if (isSh0 && hasObsClose2 && this.m.MovedTileID != -1 && _entity.getActionPoints() <= 5)
-                    {
-                        local sw0 = _entity.getSkills().getSkillByID("actives.shieldwall");
-                        if (sw0 != null && !sw0.isHidden() && sw0.isUsable() && sw0.isAffordable() && !_entity.getSkills().hasSkill("effects.shieldwall"))
-                        {
-                            this.m.Mode = "shieldwall";
-                            this.m.Skill = sw0;
-                            return 850.0;
-                        }
-                    }
-                }
-            }
-            return ::Const.AI.Behavior.Score.Zero;
-        }
 
         local myTile = _entity.getTile();
         local inZoC = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0;
@@ -152,11 +108,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local isRanged = F.isRangedRole(_entity);
         local isCaster = F.isCasterRole(_entity);
         local canWait = F.canMeaningfullyWait(_entity);
-        local tacticalWait = canWait ? F.evaluateTacticalWait(_entity, info, agent) : null;
+        local tacticalWait = (canWait && info.Enemies.len() > 0) ? F.evaluateTacticalWait(_entity, info, agent) : null;
 
         this.m.IsPlanBAtomic = false;
         // 0-PlanB. Gen 78 Live Plan B Coprocessor Executor (ZERO overhead when server offline or R0_gen75_default!).
-        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline"))
+        if (info.Enemies.len() > 0 && F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline"))
         {
             local pbState = F.battleState();
             // Discard stale commands belonging to another round or actor
@@ -851,7 +807,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        if (_entity.getSkills().hasSkill("racial.pale_ghost"))
+        if (info.Enemies.len() > 0 && _entity.getSkills().hasSkill("racial.pale_ghost"))
         {
             local ghostAction = F.pickPaleGhostAction(_entity, info);
             if (ghostAction != null)
@@ -872,7 +828,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.Mode = "wait";
             return 565.0;
         }
-        if (!inZoC && !isRanged && !isCaster && canWait && ::Time.getRound() == 1
+        if (info.Enemies.len() > 0 && !inZoC && !isRanged && !isCaster && canWait && ::Time.getRound() == 1
             && F.isRangedBaitPhase1Active(info, _entity))
         {
             if (isShield && this.m.RangedBaitSteppedRound != 1
@@ -948,7 +904,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         // 0b-flat. Gen 70 (P6v3) Flat-ground R1 squad-wide 2-tile retreat kite (pure melee confirmed, !HasUndiscovered, no Necromancer):
         // ranged units with ap >= shootAP + 4 shoot first then retreat 2 tiles; Mentor retreats keeping Unleash+Summon (or Free Summon) AP!
-        if (!F.Rollout.ServerOnline && F.FeatureSwitches.G70FlatRetreatKite && !inZoC && !_entity.getCurrentProperties().IsRooted
+        if (info.Enemies.len() > 0 && !F.Rollout.ServerOnline && F.FeatureSwitches.G70FlatRetreatKite && !inZoC && !_entity.getCurrentProperties().IsRooted
             && ::Time.getRound() == 1 && this.m.FlatRetreatDoneRound != 1
             && this.m.BlockedRound != 1 && this.m.MovedTileID == -1
             && !_entity.getSkills().hasSkill("effects.shieldwall")
@@ -1002,6 +958,54 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 // Lower than attacks/summons/ranged shots (~100-2500), higher than ai_idle (~1).
                 this.m.Mode = "wait";
                 return 45.0;
+            }
+            return ::Const.AI.Behavior.Score.Zero;
+        }
+
+        // Gen 86.2: When 0 enemies are currently visible (`info.Enemies.len() == 0`), opening terrain climbs (`0b`),
+        // high-ground line regroup (`0c`), and hold-line wait (`1`) above already ran using `ObsEnemies` memory;
+        // only fall through to fog ambush wait/shieldwall and stop before attack/engage behaviors below.
+        if (info.Enemies.len() == 0)
+        {
+            if (F.FeatureSwitches.FoWParticles && (info.HasUndiscovered || info.FogDiscovered > 0))
+            {
+                local myT0 = _entity.getTile();
+                local parts0 = F.getBeliefParticles(_entity, info);
+                local hasCloseAmbush = false;
+                local hasObsClose2 = false;
+                foreach (p0 in parts0)
+                {
+                    local d0 = myT0 != null ? myT0.getDistanceTo(p0.Tile) : 99;
+                    if ((("FromObs" in p0) && p0.FromObs) || d0 <= 5)
+                        hasCloseAmbush = true;
+                    if (("FromObs" in p0) && p0.FromObs && d0 <= 2)
+                        hasObsClose2 = true;
+                }
+                if (hasCloseAmbush && myT0 != null && myT0.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+                {
+                    local isSh0 = ::BGP.hasShield(_entity);
+                    if (!isSh0 && this.m.MovedTileID == -1 && canWait && _entity.getActionPoints() >= 4 && !_entity.getSkills().hasSkill("perk.rf_decisive"))
+                    {
+                        foreach (bro0 in info.Brothers)
+                        {
+                            if (bro0.getID() != _entity.getID() && !bro0.isTurnDone() && ::BGP.hasShield(bro0) && myT0.getDistanceTo(bro0.getTile()) <= 4)
+                            {
+                                this.m.Mode = "wait";
+                                return 505.0;
+                            }
+                        }
+                    }
+                    if (isSh0 && hasObsClose2 && this.m.MovedTileID != -1 && _entity.getActionPoints() <= 5)
+                    {
+                        local sw0 = _entity.getSkills().getSkillByID("actives.shieldwall");
+                        if (sw0 != null && !sw0.isHidden() && sw0.isUsable() && sw0.isAffordable() && !_entity.getSkills().hasSkill("effects.shieldwall"))
+                        {
+                            this.m.Mode = "shieldwall";
+                            this.m.Skill = sw0;
+                            return 850.0;
+                        }
+                    }
+                }
             }
             return ::Const.AI.Behavior.Score.Zero;
         }
@@ -2455,7 +2459,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                     else if (this.m.Mode == "opening_terrain")
                     {
-                        this.m.OpeningSettled = true;
+                        // Gen 86.2: On 3-4 hex rear ridges (`FALLBACK_REAR`), keep `OpeningSettled` open after Round 1
+                        // for brothers still on flat ground (`Level < TargetLvl`) so they finish climbing in Round 2.
+                        local oPlanDone = true;
+                        try {
+                            local stOp = ::BGP.Autopilot.Frontline.battleState().OpeningPlan;
+                            if (stOp != null && stOp.Mode == "FALLBACK_REAR" && ::Time.getRound() == 1
+                                && _entity.getTile().Level < stOp.TargetLvl)
+                                oPlanDone = false;
+                        } catch (eOp) {}
+                        if (oPlanDone)
+                            this.m.OpeningSettled = true;
                         if (::BGP.Autopilot.Frontline.isRangedRole(_entity) && _entity.getTile().Level >= 1)
                             _entity.m.BGP_PerchRound <- ::Time.getRound();
                     }

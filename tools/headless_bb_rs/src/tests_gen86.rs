@@ -407,4 +407,89 @@ fn test_g86_hotfix_davkul_high_ground_line_lock() {
     let _res_flat = step_actor_regime(&mut st_flat, uid_flat, REGIME_DEFAULT);
     let end_x = st_flat.map.pos_x[st_flat.actors[uid_flat].tile as usize];
     assert!(end_x <= 11, "Flat brother 153053 must not charge forward off ridge (ended at x={})", end_x);
+
+    // 3. Gen 86.2 All-Elevated Ridge Lock: when 100% of allies stand on Level=1 above Level=0 enemies,
+    // `min_ally_lvl` MUST stay 0 (using foe elevation), so every brother keeps holding Level=1 with zero descent!
+    let all_elev_payload = json!({
+        "w": 24, "h": 24, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 153141,
+        "tq": [152685, 153035, 152683, 154904, 154905],
+        "tiles": [
+            [7, 14, 1, 0, 0, 0, 0], [8, 13, 1, 0, 0, 0, 0],
+            [8, 14, 1, 0, 0, 0, 0], [8, 15, 1, 0, 0, 0, 0]
+        ],
+        "actors": [
+            {"id": 153141, "side": 0, "x": 8,  "y": 15, "hp": 60, "hpMax": 60, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 0, "init": 103, "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 152685, "side": 0, "x": 8,  "y": 13, "hp": 64, "hpMax": 64, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 0, "init": 100, "dMin": 30, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 153035, "side": 0, "x": 8,  "y": 14, "hp": 60, "hpMax": 60, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 0, "init": 98,  "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 152683, "side": 0, "x": 7,  "y": 14, "hp": 64, "hpMax": 64, "bArm": 20, "bArmMax": 20, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 50, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 90,  "dMin": 20, "dMax": 30, "mor": 3, "pAp": 5, "pMaxR": 2, "is2H": true, "isChief": true, "turnDone": 0},
+            {"id": 154904, "side": 1, "x": 11, "y": 15, "hp": 70, "hpMax": 70, "bArm": 45, "bArmMax": 45, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 82,  "dMin": 25, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 154905, "side": 1, "x": 12, "y": 15, "hp": 70, "hpMax": 70, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 84,  "dMin": 20, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st_all, uid_all) = parse_live_public_json(&all_elev_payload, 86203).expect("parse all_elev");
+    let tile_all_before = st_all.actors[uid_all].tile;
+    let cands_all = generate_candidates_rs(&st_all, uid_all, 32);
+    for c in &cands_all {
+        if matches!(c.kind, 16 | MOVE_ENGAGE_KIND | STEP_AND_ATTACK_KIND) {
+            assert!(
+                st_all.map.levels[c.dest_tile as usize] >= 1,
+                "All-elevated ridge lock MUST forbid Level=0 descent via kind={} (dest_tile={})",
+                c.kind, c.dest_tile
+            );
+        }
+    }
+    let res_all = step_actor_regime(&mut st_all, uid_all, REGIME_DEFAULT);
+    assert!(res_all == 0 || res_all == 2, "All-elevated brother must Hold/Wait on Level=1, got {}", res_all);
+    assert_eq!(st_all.actors[uid_all].tile, tile_all_before, "All-elevated brother must remain on Level=1 ridge");
+}
+
+#[test]
+fn test_g86_hotfix_mentor_never_leads_off_high_ground() {
+    // High-ground defense scenario (Round 3): 2 allies on Level=1 ridge (x=8), Mentor (isChief, 2-tile pale_staff) at (10,15,L0),
+    // and healthy pure-melee cultists approaching at x=11..13 (within 2-3 hex step_and_attack / move_flank reach!).
+    let make_scene = |root_id: i64| -> String {
+        json!({
+            "w": 24, "h": 24, "round": 3, "night": false, "oath": 0, "g82Living": true,
+            "rootId": root_id,
+            "tq": [152685, 153035, 152683, 154904, 154905, 154906],
+            "tiles": [
+                [7, 14, 1, 0, 0, 0, 0], [7, 15, 1, 0, 0, 0, 0],
+                [8, 14, 1, 0, 0, 0, 0], [8, 15, 1, 0, 0, 0, 0]
+            ],
+            "corpses": [[11, 15, 70, 35, 0, 0, 0, 30, 35, 30, 35, 1, 1]],
+            "actors": [
+                {"id": 152685, "side": 0, "x": 8,  "y": 14, "hp": 64, "hpMax": 64, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 0, "init": 100, "dMin": 30, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 153035, "side": 0, "x": 8,  "y": 15, "hp": 60, "hpMax": 60, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 0, "init": 98,  "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 152683, "side": 0, "x": 9,  "y": 15, "hp": 64, "hpMax": 64, "bArm": 20, "bArmMax": 20, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 50, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 90,  "dMin": 20, "dMax": 30, "mor": 3, "pAp": 5, "pMaxR": 2, "is2H": true, "isChief": true, "turnDone": 0},
+                {"id": 154904, "side": 1, "x": 11, "y": 14, "hp": 70, "hpMax": 70, "bArm": 45, "bArmMax": 45, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 82,  "dMin": 25, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 154905, "side": 1, "x": 12, "y": 15, "hp": 70, "hpMax": 70, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 84,  "dMin": 20, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 154906, "side": 1, "x": 13, "y": 15, "hp": 70, "hpMax": 70, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 85,  "dMin": 20, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+            ]
+        }).to_string()
+    };
+
+    // 1. Pale Mentor (`152683`, `is_chief`) MUST NEVER generate melee offensive rush candidates (16, 46, 54, 56)
+    let (st_m, uid_m) = parse_live_public_json(&make_scene(152683), 86201).expect("parse mentor");
+    let cands_m = generate_candidates_rs(&st_m, uid_m, 32);
+    for c in &cands_m {
+        assert!(
+            !matches!(c.kind, 16 | MOVE_ENGAGE_KIND | STEP_AND_ATTACK_KIND | MOVE_OCCUPY_CORPSE_KIND),
+            "Mentor (is_chief) MUST NOT emit melee rush candidate kind={} (dest_tile={})",
+            c.kind, c.dest_tile
+        );
+    }
+
+    // 2. Elevated brother (`152685`, Level=1) MUST NOT emit downhill `STEP_AND_ATTACK_KIND (54)` onto flat ground against healthy enemies!
+    let (st_e, uid_e) = parse_live_public_json(&make_scene(152685), 86202).expect("parse elev");
+    let cands_e = generate_candidates_rs(&st_e, uid_e, 32);
+    for c in &cands_e {
+        if c.kind == STEP_AND_ATTACK_KIND || c.kind == 16 || c.kind == MOVE_ENGAGE_KIND {
+            assert!(
+                st_e.map.levels[c.dest_tile as usize] >= 1,
+                "High-ground brother MUST NOT descend to Level=0 via kind={} (dest_tile={})",
+                c.kind, c.dest_tile
+            );
+        }
+    }
 }

@@ -33,7 +33,7 @@ foreach (_k, _v in {
                 ++enemyCnt;
             }
         }
-        local refLvl = enemyCnt > 0 ? (enemyLvlSum / enemyCnt) : nearestLvl.tofloat();
+        local refLvl = enemyCnt > 0 ? (enemyLvlSum / enemyCnt) : ((_enemies.len() == 0 && _originTile != null) ? _originTile.Level.tofloat() : nearestLvl.tofloat());
         local dLvl = myLvl - refLvl;
         if (isRangedOrCaster)
         {
@@ -340,6 +340,38 @@ foreach (_k, _v in {
         };
     },
 
+    // Gen 86.2: Memory-aware enemy distance metrics falling back to remembered `ObsEnemyTiles` when all known enemies temporarily slip into fog.
+    function infoEnemyDistMetricsAt( _tile, _info )
+    {
+        if (_info != null && _info.Enemies.len() > 0)
+            return this.enemyDistMetricsAt(_tile, _info.Enemies);
+        local sum = 0.0;
+        local cnt = 0;
+        local minD = 99;
+        local minMeleeD = 99;
+        local nearestFoeLvl = _tile != null ? _tile.Level : 0;
+        if (_tile != null && _info != null && ("ObsEnemyTiles" in _info) && _info.ObsEnemyTiles != null)
+        {
+            foreach (oe in _info.ObsEnemyTiles)
+            {
+                local ft = oe.Tile;
+                if (ft == null) continue;
+                local d = _tile.getDistanceTo(ft);
+                sum += d;
+                ++cnt;
+                if (d < minD) { minD = d; nearestFoeLvl = ft.Level; }
+                if (oe.IsDangerousMelee && d < minMeleeD)
+                    minMeleeD = d;
+            }
+        }
+        return {
+            Avg = cnt > 0 ? (sum / cnt) : 99.0,
+            Min = minD,
+            MinMelee = minMeleeD,
+            NearestLvl = nearestFoeLvl
+        };
+    },
+
     // Check whether _tile has at least one walkable adjacent tile within 1 level step (not sealed behind sheer cliffs).
     function isClimbableElevationTile( _tile )
     {
@@ -574,7 +606,8 @@ foreach (_k, _v in {
     function getHighGroundAnchorInfo( _info )
     {
         local res = { HasAnchor = false, AnchorLvl = 0, BaseLvl = 0, FrontAvgDist = 99.0, AnchorTiles = [] };
-        if (_info == null || _info.Brothers.len() == 0 || _info.Enemies.len() == 0)
+        if (_info == null || _info.Brothers.len() == 0
+            || (_info.Enemies.len() == 0 && (!("ObsEnemyTiles" in _info) || _info.ObsEnemyTiles.len() == 0)))
             return res;
         local minBroLvl = 99;
         local maxMeleeLvl = -99;
@@ -586,6 +619,8 @@ foreach (_k, _v in {
                 maxMeleeLvl = bt.Level;
         }
         res.BaseLvl = minBroLvl < 99 ? minBroLvl : 0;
+        if (("SquadMinLvl" in _info) && _info.SquadMinLvl < res.BaseLvl)
+            res.BaseLvl = _info.SquadMinLvl;
         local plan = _info.OpeningPlan;
         local refBase = (plan != null && plan.Mode == "SEIZE_FORWARD") ? plan.SquadBaseLvl : res.BaseLvl.tofloat();
         if (maxMeleeLvl > refBase + 0.25)
@@ -599,7 +634,7 @@ foreach (_k, _v in {
                 if (bt.Level > refBase + 0.25)
                 {
                     res.AnchorTiles.push(bt);
-                    local m = this.enemyDistMetricsAt(bt, _info.Enemies);
+                    local m = this.infoEnemyDistMetricsAt(bt, _info);
                     if (m.Avg < res.FrontAvgDist) res.FrontAvgDist = m.Avg;
                 }
             }
@@ -611,7 +646,7 @@ foreach (_k, _v in {
             foreach (ft in plan.FwdTiles)
             {
                 res.AnchorTiles.push(ft);
-                local m = this.enemyDistMetricsAt(ft, _info.Enemies);
+                local m = this.infoEnemyDistMetricsAt(ft, _info);
                 if (m.Avg < res.FrontAvgDist) res.FrontAvgDist = m.Avg;
             }
         }
@@ -693,8 +728,8 @@ foreach (_k, _v in {
             local anchor = this.getHighGroundAnchorInfo(_info);
             if (anchor.HasAnchor && myTile.Level < anchor.AnchorLvl && _destTile.Level < anchor.AnchorLvl)
             {
-                local dm = this.enemyDistMetricsAt(_destTile, _info.Enemies);
-                local cm = this.enemyDistMetricsAt(myTile, _info.Enemies);
+                local dm = this.infoEnemyDistMetricsAt(_destTile, _info);
+                local cm = this.infoEnemyDistMetricsAt(myTile, _info);
                 if (dm.Avg < cm.Avg - 0.15 && dm.Avg < anchor.FrontAvgDist + 0.75)
                     return true;
             }
@@ -716,10 +751,10 @@ foreach (_k, _v in {
                 foreach (bro in _info.Brothers)
                 {
                     if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
-                    local bm = this.enemyDistMetricsAt(bro.getTile(), _info.Enemies);
+                    local bm = this.infoEnemyDistMetricsAt(bro.getTile(), _info);
                     if (bm.Avg < frontMeleeAvg) frontMeleeAvg = bm.Avg;
                 }
-                local dm2 = this.enemyDistMetricsAt(_destTile, _info.Enemies);
+                local dm2 = this.infoEnemyDistMetricsAt(_destTile, _info);
                 if (frontMeleeAvg < 90.0 && dm2.Avg < frontMeleeAvg - 1.25)
                     return true;
             }
@@ -750,7 +785,7 @@ foreach (_k, _v in {
         local isPolearm = (!isShield && !isCaster && !isRanged && _actor.getIdealRange() >= 2);
         local role = isShield ? "tank" : (isCaster ? "caster" : (isRanged ? "ranged" : "dps"));
 
-        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        local curMetrics = this.infoEnemyDistMetricsAt(myTile, _info);
         if (mode == "SEIZE_FORWARD")
         {
             if (curMetrics.MinMelee <= 2)
@@ -844,7 +879,7 @@ foreach (_k, _v in {
                 unactedFrontliners.push(bt);
             if (mode == "FALLBACK_REAR" && !bro.isTurnDone() && bd <= 2)
             {
-                local bm = this.enemyDistMetricsAt(bt, _info.Enemies);
+                local bm = this.infoEnemyDistMetricsAt(bt, _info);
                 if (bm.Avg > curMetrics.Avg + 0.35)
                     unactedRearAllyBlocking = true;
             }
@@ -872,7 +907,7 @@ foreach (_k, _v in {
             if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
             if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
 
-            local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
+            local dm = this.infoEnemyDistMetricsAt(dest, _info);
             local deltaFwd = curMetrics.Avg - dm.Avg;
             local climbs = dest.Level > myTile.Level;
 
@@ -1079,7 +1114,7 @@ foreach (_k, _v in {
                     if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
                     if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
                     if (dest.Level < myTile.Level) continue;
-                    local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
+                    local dm = this.infoEnemyDistMetricsAt(dest, _info);
                     if (dm.Avg <= curMetrics.Avg + 0.35 || dm.Min < curMetrics.Min) continue;
                     if (!navigator.findPath(myTile, dest, settings, 0)) continue;
                     local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
@@ -1135,7 +1170,8 @@ foreach (_k, _v in {
     {
         if (_actor == null || _info == null || !("HoldingHighGroundDef" in _info) || !_info.HoldingHighGroundDef)
             return null;
-        if (_actor.getCurrentProperties().IsRooted || _info.Enemies.len() == 0)
+        if (_actor.getCurrentProperties().IsRooted
+            || (_info.Enemies.len() == 0 && (!("ObsEnemyTiles" in _info) || _info.ObsEnemyTiles.len() == 0)))
             return null;
         local myTile = _actor.getTile();
         if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
@@ -1153,7 +1189,7 @@ foreach (_k, _v in {
             if (bt.Level >= _info.SquadMinLvl + 1)
             {
                 elevTiles.push(bt);
-                elevDistSum += this.enemyDistMetricsAt(bt, _info.Enemies).Avg;
+                elevDistSum += this.infoEnemyDistMetricsAt(bt, _info).Avg;
                 local de = myTile.getDistanceTo(bt);
                 if (de < curDistToElev) curDistToElev = de;
             }
@@ -1161,13 +1197,13 @@ foreach (_k, _v in {
         if (elevTiles.len() == 0)
             return null;
         local elevAvgEnemyDist = elevDistSum / elevTiles.len().tofloat();
-        local myMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        local myMetrics = this.infoEnemyDistMetricsAt(myTile, _info);
         if (myMetrics.Avg >= elevAvgEnemyDist - 0.50 && curDistToElev < 2)
             return null;
         // Never interrupt a non-protruding same-turn strike (though isBadOpeningProtrusionOrDescent blocks flat protrusions).
         local isCaster = this.isCasterRole(_actor);
         local isRanged = this.isRangedRole(_actor);
-        if (!isCaster && !isRanged)
+        if (!isCaster && !isRanged && _info.Enemies.len() > 0)
         {
             local sp = this.findSameTurnStrikePlan(_actor, _info.Enemies);
             if (sp != null && !this.isBadOpeningProtrusionOrDescent(_actor, sp.Tile, sp.Enemy, _info))
@@ -1196,7 +1232,7 @@ foreach (_k, _v in {
             if (dest.Level < myTile.Level) continue;
 
             local climbs = dest.Level >= _info.SquadMinLvl + 1;
-            local dm = this.enemyDistMetricsAt(dest, _info.Enemies);
+            local dm = this.infoEnemyDistMetricsAt(dest, _info);
             local newDistToElev = 99;
             foreach (et in elevTiles)
             {
@@ -1314,7 +1350,7 @@ foreach (_k, _v in {
         local _t0 = useG70 ? ::Time.getExactTime() : 0.0;
         local myTile = _actor.getTile();
         local ap = _actor.getActionPoints();
-        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        local curMetrics = this.infoEnemyDistMetricsAt(myTile, _info);
         local minAllowCur = useG70 ? 4 : 5;
         if (curMetrics.MinMelee < minAllowCur)
         {
@@ -1619,7 +1655,7 @@ foreach (_k, _v in {
             return null;
         }
 
-        local curMetrics = this.enemyDistMetricsAt(myTile, _info.Enemies);
+        local curMetrics = this.infoEnemyDistMetricsAt(myTile, _info);
         // Never allow melee frontliners to retreat strictly BEHIND an already-turn-done Caster/Ranged VIP (leaving them exposed in front!).
         // Also detect whether an unacted rear ally is temporarily blocking our retreat path.
         local maxDoneVipAvg = 999.0;
@@ -1763,17 +1799,31 @@ foreach (_k, _v in {
         local emptyPlan = { Assigned = {}, OwnerOfTile = {}, ReservedSummon = {}, BridgeTiles = {} };
         if (!this.FeatureSwitches.OpeningSlotMatch || _info == null || ::Time.getRound() > 2)
             return emptyPlan;
-        if (_info.EngagedBrothers > 0 || _info.Enemies.len() == 0 || _info.Brothers.len() == 0)
+        local hasObsSlot = ("ObsEnemyTiles" in _info) && _info.ObsEnemyTiles != null && _info.ObsEnemyTiles.len() > 0;
+        if (_info.EngagedBrothers > 0 || (_info.Enemies.len() == 0 && !hasObsSlot) || _info.Brothers.len() == 0)
             return emptyPlan;
         local minOpenED = 99;
-        // Gen 72 Perf: Pre-extract non-fleeing enemy tiles & IsDmgMelee once per call, and memoize enemyDistMetricsAt by tile ID.
+        // Gen 72 Perf + Gen 86.2 ObsEnemies fallback: Pre-extract non-fleeing enemy tiles & IsDmgMelee once per call, and memoize enemyDistMetricsAt by tile ID.
         local enData = [];
-        foreach (e0 in _info.Enemies)
+        if (_info.Enemies.len() > 0)
         {
-            if (e0.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-            enData.push({ Tile = e0.getTile(), IsDmgMelee = F.isDangerousMeleeEnemy(e0) });
+            foreach (e0 in _info.Enemies)
+            {
+                if (e0.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                enData.push({ Tile = e0.getTile(), IsDmgMelee = F.isDangerousMeleeEnemy(e0) });
+            }
+        }
+        else if (hasObsSlot)
+        {
+            foreach (oe0 in _info.ObsEnemyTiles)
+            {
+                if (oe0.Tile != null)
+                    enData.push({ Tile = oe0.Tile, IsDmgMelee = oe0.IsDangerousMelee });
+            }
         }
         local enCnt = enData.len();
+        if (enCnt == 0)
+            return emptyPlan;
         foreach (bro in _info.Brothers)
         {
             local bt0 = bro.getTile();
@@ -1783,18 +1833,18 @@ foreach (_k, _v in {
                 if (d0 < minOpenED) minOpenED = d0;
             }
         }
-        if (minOpenED > 11)
+        if (minOpenED > 11 && _info.Enemies.len() > 0)
             return emptyPlan;
         local skelCntS = 0;
         local hasEtChamp = false;
         foreach (e in _info.Enemies) if (e.getFlags().has("skeleton")) ++skelCntS;
         foreach (bro in _info.Brothers) if (bro.getSkills().hasSkill("perk.bgp_pale_champion")) { hasEtChamp = true; break; }
-        if (hasEtChamp && skelCntS * 2 >= _info.Enemies.len())
+        if (hasEtChamp && _info.Enemies.len() > 0 && skelCntS * 2 >= _info.Enemies.len())
             return emptyPlan;
 
         local state = this.battleState();
         local rnd = ::Time.getRound();
-        local sKey = rnd + ":" + _info.Enemies.len() + ":" + _info.Brothers.len();
+        local sKey = rnd + ":" + _info.Enemies.len() + ":" + _info.FogDiscovered + ":" + _info.Brothers.len();
         if (state.SlotPlanRound == rnd && state.SlotPlan != null && ("Key" in state.SlotPlan) && state.SlotPlan.Key == sKey)
             return state.SlotPlan;
 
@@ -1807,25 +1857,23 @@ foreach (_k, _v in {
             return emptyPlan;
         if (chief != null)
         {
-            local hotFoe = null;
+            local hotTile = null;
             local hotD = 999;
             local cTile = chief.getTile();
-            foreach (e in _info.Enemies)
+            foreach (edH in enData)
             {
-                if (e.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                local d = cTile.getDistanceTo(e.getTile());
-                if (d < hotD) { hotD = d; hotFoe = e; }
+                local d = cTile.getDistanceTo(edH.Tile);
+                if (d < hotD) { hotD = d; hotTile = edH.Tile; }
             }
-            if (hotFoe != null)
+            if (hotTile != null)
             {
                 local cNbs = [];
-                local hTile = hotFoe.getTile();
                 for (local dn = 0; dn < 6; ++dn)
                 {
                     if (!cTile.hasNextTile(dn)) continue;
                     local nb = cTile.getNextTile(dn);
                     if (nb.IsEmpty && ::Math.abs(nb.Level - cTile.Level) <= 1)
-                        cNbs.push({ ID = nb.ID, Sc = nb.getDistanceTo(hTile) - nb.Level * 0.5 });
+                        cNbs.push({ ID = nb.ID, Sc = nb.getDistanceTo(hotTile) - nb.Level * 0.5 });
                 }
                 cNbs.sort(@(a, b) a.Sc <=> b.Sc);
                 for (local k = 0; k < ::Math.min(2, cNbs.len()); ++k)

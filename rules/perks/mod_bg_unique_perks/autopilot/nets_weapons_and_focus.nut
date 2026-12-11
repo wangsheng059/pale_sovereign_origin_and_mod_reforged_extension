@@ -397,6 +397,10 @@ foreach (_k, _v in {
         local decision = this.shouldActorHold(_actor, _agent);
         if (decision.Hold)
             return true;
+        // Gen 86.2: Never let a caster/Mentor scout Fog of War using a 2-tile Staff via vanilla EngageMelee.
+        if (this.isCasterRole(_actor) && decision.Info.Enemies.len() == 0
+            && (decision.Info.FogDiscovered > 0 || decision.Info.HasUndiscovered))
+            return true;
         // Suppress EngageMelee across the entire squad while R1 flat-ground retreat kite is active so no brother charges forward.
         if (curRound == 1 && this.isFlatRetreatKiteR1Active(decision.Info))
             return true;
@@ -439,21 +443,54 @@ foreach (_k, _v in {
         if (myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
             return false;
         local decision = this.shouldActorHold(_actor, _agent);
+        local curRound = ::Time.getRound();
+        local fl = _agent != null ? _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
+        local holdingHG = ("HoldingHighGroundDef" in decision.Info) && decision.Info.HoldingHighGroundDef;
+        if (_targetTile.ID != myTile.ID)
+        {
+            // Gen 86.2: Never let vanilla EngageRanged undo a same-turn kite/opening/high-ground step (for BOTH Mentor and archers).
+            if (fl != null && (("KitedRound" in fl.m) && fl.m.KitedRound == curRound
+                || ("OpeningMovedRound" in fl.m) && fl.m.OpeningMovedRound == curRound
+                || ("FlatRetreatDoneRound" in fl.m) && fl.m.FlatRetreatDoneRound == curRound
+                || ((curRound <= 2 || holdingHG) && ("TerrainMovedRound" in fl.m) && fl.m.TerrainMovedRound == curRound)))
+                return true;
+            local oPlan = decision.Info.OpeningPlan;
+            if (curRound <= 2 && oPlan != null && oPlan.Mode != "NONE"
+                && decision.Info.EngagedBrothers == 0 && !decision.Info.StallBroken
+                && !decision.Info.LightMeleeVolleyRush && decision.Info.EnemyMiasmaPriests == 0)
+            {
+                if (oPlan.Mode == "FALLBACK_REAR" || (myTile.Level > oPlan.SquadBaseLvl + 0.25 && _targetTile.Level < myTile.Level))
+                    return true;
+            }
+        }
+        // Gen 86.2: Close the `Enemies.len() == 0 -> return false` fog loophole!
+        // Vanilla `ai_engage_ranged` reads `agent.getKnownOpponents()` without visibility filtering; Mentor MUST NEVER march into fog for pale_weaken,
+        // and ranged units must NEVER break HoldLine / High-Ground defense to chase invisible fog memories.
         if (decision.Info.Enemies.len() == 0)
+        {
+            if (_targetTile.ID == myTile.ID)
+                return false;
+            if (this.isCasterRole(_actor))
+                return true;
+            if (decision.Hold || holdingHG)
+                return true;
             return false;
+        }
         // Never allow Mentor (caster) to undo a same-turn kite, walk forward without enough AP to cast, or step closer into melee/sniper danger for pale_weaken!
         if (this.isCasterRole(_actor))
         {
             local liveCnt = 0;
             foreach (e in decision.Info.Enemies)
                 if (e.getMoraleState() != ::Const.MoraleState.Fleeing) ++liveCnt;
-            local isEndgame = (liveCnt <= 3 && (::Time.getRound() >= 5 || decision.Info.EngagedBrothers > 0 || this.battleState().MeleeJoined || decision.Info.StallBroken))
-                || (liveCnt <= 5 && ::Time.getRound() >= 11)
-                || (liveCnt <= 6 && ::Time.getRound() >= 17);
+            local totalKnownLive = liveCnt + decision.Info.FogDiscovered;
+            local isEndgame = !decision.Info.HasUndiscovered && (
+                (totalKnownLive <= 3 && (curRound >= 5 || decision.Info.EngagedBrothers > 0 || this.battleState().MeleeJoined || decision.Info.StallBroken))
+                || (totalKnownLive <= 5 && curRound >= 11)
+                || (totalKnownLive <= 6 && curRound >= 17)
+            );
             if (_targetTile.ID != myTile.ID)
             {
-                local fl = _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline);
-                if (fl != null && fl.m.KitedRound == ::Time.getRound())
+                if (fl != null && fl.m.KitedRound == curRound)
                     return true;
                 if (_skill != null && !isEndgame)
                 {
@@ -484,12 +521,27 @@ foreach (_k, _v in {
             }
             if (newMelee <= 2)
                 return true;
-            // Gen 86.1: Never walk Mentor closer to enemies while the squad holds formation or defends high ground!
-            if (_targetTile.ID != myTile.ID && (decision.Hold || (("HoldingHighGroundDef" in decision.Info) && decision.Info.HoldingHighGroundDef)) && newMelee < curMelee)
+            // Gen 86.1/86.2: Never walk Mentor closer to enemies while the squad holds formation or defends high ground!
+            if (_targetTile.ID != myTile.ID && (decision.Hold || holdingHG) && newMelee < curMelee)
                 return true;
-            // In endgame cleanup (<= 2 active enemies, or <= 3 from round 14+, healthy Mentor staying >= 3 tiles away),
+            // In endgame cleanup (<= 3 total known enemies with zero undiscovered fog, healthy Mentor staying >= 3 tiles away),
             // allow Mentor to walk into pale_weaken range (3-4 tiles) to finish armored/shielded holdouts!
             local endgameCleanup = (isEndgame && !lowHpMentor && newMelee >= 3);
+            // Gen 86.2: Before genuine endgame cleanup, NEVER let Mentor step abreast of or ahead of our human melee frontline!
+            if (!endgameCleanup && _targetTile.ID != myTile.ID && newMelee < curMelee && nearestThreatTile != null)
+            {
+                local frontMeleeDist = 99;
+                foreach (broM in decision.Info.Brothers)
+                {
+                    if (broM.getID() == _actor.getID() || this.isCasterRole(broM) || this.isRangedRole(broM))
+                        continue;
+                    local dBro = broM.getTile().getDistanceTo(nearestThreatTile);
+                    if (dBro < frontMeleeDist)
+                        frontMeleeDist = dBro;
+                }
+                if (frontMeleeDist < 99 && newMelee <= frontMeleeDist)
+                    return true;
+            }
             if (!endgameCleanup && _skill != null && _skill.getID() == "actives.pale_weaken" && _targetTile.ID != myTile.ID && newMelee <= 4 && newMelee < curMelee)
                 return true;
             if (!endgameCleanup && newMelee <= 4 && newMelee < curMelee && nearestThreatTile != null)
