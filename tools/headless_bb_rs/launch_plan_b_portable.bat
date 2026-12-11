@@ -12,7 +12,7 @@ set "STARTED_BY_US=0"
 set "SERVER_PID="
 
 echo =====================================================================
-echo  Battle Brothers + Gen 81 Plan B AI Backend (Standalone Rust + ONNX)
+echo  Battle Brothers + Gen 87 Plan B AI Backend (Standalone Rust + ONNX)
 echo =====================================================================
 
 :: 1. Probe 127.0.0.1:18765/health first to avoid duplicate server / GPU processes
@@ -23,7 +23,7 @@ if "%ERRORLEVEL%"=="0" (
     if not exist "%SERVER_EXE%" (
         echo [AI] WARNING: Missing "%SERVER_EXE%". Launching game in built-in Plan A mode.
     ) else (
-        echo [AI] Starting standalone Gen 81 Plan B backend ^(%SERVER_EXE%^)...
+        echo [AI] Starting standalone Gen 87 Plan B backend ^(%SERVER_EXE%^)...
         for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$p = Start-Process -FilePath '%SERVER_EXE%' -ArgumentList @('--port','18765') -WorkingDirectory '%AI_DIR%' -WindowStyle Minimized -PassThru; Write-Output $p.Id"`) do (
             set "SERVER_PID=%%P"
         )
@@ -58,7 +58,7 @@ if "%ERRORLEVEL%"=="0" (
 echo [GAME] Launching bb-launcher-gog.exe ...
 if not exist "%GAME_DIR%\bb-launcher-gog.exe" (
     echo [GAME] ERROR: bb-launcher-gog.exe not found in "%GAME_DIR%".
-    echo        Please extract all files from V1.8.0.zip to your Battle Brothers root folder.
+    echo        Please extract all files from V2.1.0.zip to your Battle Brothers root folder.
     pause
 ) else (
     pushd "%GAME_DIR%"
