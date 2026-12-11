@@ -14,7 +14,7 @@ this.pale_skeleton_background <- ::inherit("scripts/skills/backgrounds/pale_unde
     {
         return {
             Hitpoints = [-12, -8], Bravery = this.getStartingBraveryAdjustment(), Stamina = [-5, 0],
-            MeleeSkill = [-1, 3], RangedSkill = [-8, -4], MeleeDefense = [2, 5],
+            MeleeSkill = [-1, 3], RangedSkill = [-8, -4], MeleeDefense = [0, 0],
             RangedDefense = [0, 3], Initiative = [-5, 0]
         };
     }

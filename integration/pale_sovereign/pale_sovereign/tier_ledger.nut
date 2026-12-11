@@ -94,13 +94,13 @@ S.tierBranchSummary <- function( _key )
     local stats = branch.Stats;
     local sp = this.TierStatSpread;
     local fmt = @(r) r[0] + "–" + r[1];
-    local hp = this.statRange(stats[0], sp.Hitpoints, 10);
+    local hp = this.branchStatRange(branch, "Hitpoints", 0, sp.Hitpoints, 10);
     local sta = this.TierStaminaRange;
-    local ms = this.statRange(stats[1], sp.MeleeSkill, 1);
-    local md = this.statRange(stats[2], sp.MeleeDefense, -10);
+    local ms = this.branchStatRange(branch, "MeleeSkill", 1, sp.MeleeSkill, 1);
+    local md = this.branchStatRange(branch, "MeleeDefense", 2, sp.MeleeDefense, -10);
     local isGhost = ("Ghost" in branch) && branch.Ghost;
-    local rdText = isGhost ? "999" : fmt(this.statRange(stats[3], sp.RangedDefense, 0));
-    local ini = this.statRange(stats[4], sp.Initiative, 1);
+    local rdText = isGhost ? "999" : fmt(this.branchStatRange(branch, "RangedDefense", 3, sp.RangedDefense, 0));
+    local ini = this.branchStatRange(branch, "Initiative", 4, sp.Initiative, 1);
     local brv = this.statRange("Bravery" in branch ? branch.Bravery : (branch.Tier == 2 ? 90 : 100), sp.Bravery, 1);
     local text = "【" + branch.Name + "】" + branch.Description
         + "\n生命 " + fmt(hp) + "　疲劳 " + fmt(sta) + "　近战 " + fmt(ms)

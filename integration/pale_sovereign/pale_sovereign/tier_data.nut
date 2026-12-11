@@ -27,6 +27,18 @@ S.rollStat <- function( _base, _span, _floor = 1 )
     local r = this.statRange(_base, _span, _floor);
     return ::Math.rand(r[0], r[1]);
 };
+// Support per-branch exact [lo, hi] overrides via optional StatRanges table while falling back to TierStatSpread.
+S.branchStatRange <- function( _branch, _key, _idx, _span, _floor = 1 )
+{
+    if ("StatRanges" in _branch && _key in _branch.StatRanges)
+        return _branch.StatRanges[_key];
+    return this.statRange(_branch.Stats[_idx], _span, _floor);
+};
+S.rollBranchStat <- function( _branch, _key, _idx, _span, _floor = 1 )
+{
+    local r = this.branchStatRange(_branch, _key, _idx, _span, _floor);
+    return ::Math.rand(r[0], r[1]);
+};
 S.rollTierStamina <- function()
 {
     return ::Math.rand(this.TierStaminaRange[0], this.TierStaminaRange[1]);
@@ -47,14 +59,14 @@ S.TierBranches <- {
         Excluded = ["polearm", "swift", "light_armor"], Weighted = ["spear"]
     },
     tomb_halberdier = {
-        Name = "古墓戟卫", Tier = 2, Skeleton = true, Stats = [70, 54, 1, 0, 80, 9], Scale = 1.0,
+        Name = "古墓戟卫", Tier = 2, Skeleton = true, Stats = [70, 54, 5, 0, 80, 9], StatRanges = { MeleeDefense = [2, 8] }, Scale = 1.0,
         Description = "高冠之下，枯骨披着褪色的长袍。它习惯站在第二排，越过同伴的肩头递出长戟，一击便能砸散敌人的架势。",
         Skills = ["bone_break"],
         Groups = [["polearm", "axe"], ["power", "swift"], ["medium_armor", "heavy_armor"], ["trained", "vicious"], ["soldier"]],
         Excluded = ["shield"], Weighted = ["spear", "hammer"]
     },
     bone_blade = {
-        Name = "骨刃斗士", Tier = 2, Skeleton = true, Stats = [65, 59, 1, 10, 110, 9], Scale = 1.0,
+        Name = "骨刃斗士", Tier = 2, Skeleton = true, Stats = [65, 59, 5, 10, 110, 9], StatRanges = { MeleeDefense = [2, 8] }, Scale = 1.0,
         Description = "一条褪色的红布束在脊骨上，像是某场早已被人遗忘的角斗留下的彩头。它总抢在号角声落下前出刀，敌人一倒便踏前一步，去找下一个。",
         Skills = ["chain_slash"],
         Groups = [["sword", "cleaver"], ["swift", "power"], ["light_armor", "medium_armor"], ["fast", "vicious"], ["raider"]],
@@ -89,14 +101,14 @@ S.TierBranches <- {
         Excluded = ["swift", "agile", "fast", "light_armor"], Weighted = ["flail"]
     },
     fallen_hero = {
-        Name = "堕落英雄", Tier = 2, Skeleton = false, Stats = [165, 44, -1, 0, 60, 8], Scale = 1.0,
+        Name = "堕落英雄", Tier = 2, Skeleton = false, Stats = [165, 55, 4, 0, 60, 8], StatRanges = { MeleeSkill = [52, 58], MeleeDefense = [2, 6] }, Scale = 1.0,
         Description = "一张半腐的脸藏在旧骑士盔下。支撑它作战的黑线随着伤口一道道绷紧，伤得越重，它越难被彻底打倒。",
         Skills = ["unyielding"],
         Groups = [["sword", "axe"], ["shield", "power"], ["heavy_armor", "medium_armor"], ["tough", "trained"], ["soldier"]],
         Excluded = ["light_armor"], Weighted = ["hammer"]
     },
     frenzied_corpse = {
-        Name = "狂怒行尸", Tier = 2, Skeleton = false, Stats = [115, 59, -1, 0, 100, 8], Scale = 1.0,
+        Name = "狂怒行尸", Tier = 2, Skeleton = false, Stats = [115, 59, 1, 0, 100, 8], StatRanges = { MeleeDefense = [-2, 4] }, Scale = 1.0,
         Description = "额前的缝线还在渗血，来不及打结。它一闻到活人的气味就扑上去，身上越是血肉模糊，挥砍越是凶狠。",
         Skills = ["flesh_frenzy"],
         Groups = [["axe", "cleaver"], ["swift", "power"], ["light_armor", "medium_armor"], ["fast", "vicious"], ["wildling"]],

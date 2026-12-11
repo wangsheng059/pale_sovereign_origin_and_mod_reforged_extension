@@ -364,25 +364,47 @@ S.beginBattle = function( _night )
     this.set("ConvertNotice", 0);
 };
 
-// 生前契约仪式：带永久伤势的活人自愿入殓，转为低阶常驻亡灵
+// Living contract ritual: permanently injured living brothers with > 5 kills may enter the shroud as Tier-1 permanent undead.
+S.RitualMinKills <- 5; // Strictly greater than 5 kills (> 5, i.e., >= 6)
+
+S.broKills <- function( _bro )
+{
+    try
+    {
+        local stats = _bro.getLifetimeStats();
+        if (stats == null)
+            return 0;
+        local k = stats.Kills;
+        return typeof k == "integer" ? k : k.tointeger();
+    }
+    catch (e)
+    {
+        return 0;
+    }
+};
+
 S.injuredLiving <- function()
 {
-    return this.humans().filter(@(_, bro) S.isLivingBro(bro) && bro.getSkills().query(::Const.SkillType.PermanentInjury).len() > 0);
+    return this.humans().filter(@(_, bro) S.isLivingBro(bro)
+        && bro.getSkills().query(::Const.SkillType.PermanentInjury).len() > 0
+        && S.broKills(bro) > S.RitualMinKills);
 };
 
 S.ritualPanel <- function( _event, _screen )
 {
     _screen.Text = "有些伤一辈子也好不了。导师可以替愿意的人了结这副残躯，让他换一副不会疼的身体，继续跟着老弟兄们走。\n\n"
-        + "（转为低阶常驻亡灵：清除全部永久伤势，保留名字、击杀数、约 70% 的等级与较高的天赋星，继承 1 个生前特质，并获得【旧日同袍】。"
+        + "（仅限带永久伤势且击杀数大于 " + this.RitualMinKills + " 的活人兄弟。转为低阶常驻亡灵：清除全部永久伤势，保留名字、击杀数、约 70% 的等级与较高的天赋星，继承 1 个生前特质，并获得【旧日同袍】。"
         + "每名消耗 " + this.ConvertCost.Ritual + " 点防腐尸骸，身上的装备放回仓库）\n" + this.resourceLine();
     if (this.get("Reserve") < this.ConvertCost.Ritual)
         return;
     this.pagedUnits(_screen, this.injuredLiving(), this.EmbalmPage,
-        @(bro) bro.getName() + "（" + bro.getLevel() + " 级，永久伤势 " + bro.getSkills().query(::Const.SkillType.PermanentInjury).len() + " 处）",
+        @(bro) bro.getName() + "（" + bro.getLevel() + " 级，击杀 " + S.broKills(bro) + "，永久伤势 " + bro.getSkills().query(::Const.SkillType.PermanentInjury).len() + " 处）",
         function( bro )
         {
             if (bro == null || ::MSU.isNull(bro) || ::World.getPlayerRoster().getAll().find(bro) == null)
                 return "此人已不在队列之中。";
+            if (S.broKills(bro) <= S.RitualMinKills)
+                return "该兄弟击杀数尚未超过 " + S.RitualMinKills + "，无法进行生前契约仪式。";
             local stash = ::World.Assets.getStash();
             local need = bro.getItems().getAllItems().len();
             if (stash.getNumberOfEmptySlots() < need)

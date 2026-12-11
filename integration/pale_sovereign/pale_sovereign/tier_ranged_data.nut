@@ -16,37 +16,37 @@ S.RangedTierKits <- [
 
 local branches = {
     crypt_longbow = {
-        Name = "墓穴长弓手", Tier = 2, Stats = [65, 47, 0, 10, 100, 9], RangedSkill = 70,
+        Name = "墓穴长弓手", Tier = 2, Stats = [65, 47, 2, 10, 110, 9], StatRanges = { MeleeDefense = [0, 5] }, RangedSkill = 70,
         Description = "这具枯骨曾在空无一人的墓道里练习开弓。如今它能把一支箭送过两座坟丘，再钉进一块旧盾。",
         Skills = ["bone_piercing_arrow"], Groups = [["bow"], ["ranged"], ["light_armor"], ["trained"], ["soldier"]],
         Weapon = "weapons/hunting_bow", AllowedWeapons = weapon.Bow
     },
     tomb_arbalest = {
-        Name = "古墓重弩卫", Tier = 2, Stats = [70, 52, 5, 15, 100, 9], RangedSkill = 68,
+        Name = "古墓重弩卫", Tier = 2, Stats = [70, 52, 5, 15, 110, 9], RangedSkill = 68,
         Description = "它把弩托抵进肩窝，颌骨在弩弦松开以前一动不动。它生前想必守过一段漫长的城墙。",
         Skills = ["fixed_shot"], Groups = [["crossbow"], ["ranged"], ["medium_armor"], ["tough"], ["soldier"]],
         Weapon = "weapons/heavy_crossbow", AllowedWeapons = weapon.Crossbow | weapon.Firearm
     },
     barrow_skirmisher = {
-        Name = "荒冢掷矛手", Tier = 2, Stats = [60, 57, 5, 15, 100, 9], RangedSkill = 65,
+        Name = "荒冢掷矛手", Tier = 2, Stats = [60, 57, 5, 15, 110, 9], RangedSkill = 65,
         Description = "细骨削成矛尖，麻绳捆成一束。每当第一支矛离手，下一支已经落进指骨之间。",
         Skills = ["bone_spike_throw"], Groups = [["throwing"], ["ranged"], ["light_armor"], ["fast"], ["raider"]],
         Weapon = "weapons/javelin", AllowedWeapons = weapon.Throwing
     },
     death_omen = {
-        Name = "死兆猎手", Tier = 3, Stats = [75, 52, 5, 20, 120, 9], RangedSkill = 82,
+        Name = "死兆猎手", Tier = 3, Stats = [75, 52, 5, 20, 140, 9], RangedSkill = 82,
         Description = "夜色和距离都遮不住它眼窝里的冷火。导师的诅咒一旦攀上敌人，那支箭就有了落点。",
         Skills = ["soulfire_lock"], Groups = [["bow", "crossbow"], ["ranged"], ["light_armor", "medium_armor"], ["trained"], ["soldier"]],
         Weapon = "weapons/war_bow", AllowedWeapons = weapon.Bow | weapon.Crossbow
     },
     nether_bombardier = {
-        Name = "冥铁弩炮卫", Tier = 3, Stats = [100, 57, 10, 20, 120, 9], RangedSkill = 78,
+        Name = "冥铁弩炮卫", Tier = 3, Stats = [100, 57, 10, 20, 140, 9], RangedSkill = 78,
         Description = "它熟悉重弩绞盘的每一个齿，也知道火炮后坐时该把肩抵在哪里。被它击中的人总要多花片刻才能站稳。",
         Skills = ["armor_shattering_bolt"], Groups = [["crossbow"], ["ranged"], ["medium_armor"], ["tough", "trained"], ["soldier"]],
         Weapon = "weapons/oriental/handgonne", AllowedWeapons = weapon.Firearm
     },
     arrow_rain_weaver = {
-        Name = "箭雨织者", Tier = 3, Stats = [75, 52, 5, 25, 120, 9], RangedSkill = 75,
+        Name = "箭雨织者", Tier = 3, Stats = [75, 52, 5, 25, 140, 9], RangedSkill = 75,
         Description = "空洞的眼窝顺着一条看不见的弧线抬起。箭矢和短矛从高处落下，把一小片阵地织得密不透风。",
         Skills = ["arrow_rain"], Groups = [["bow", "throwing"], ["ranged"], ["light_armor"], ["fast"], ["raider"]],
         Weapon = "weapons/war_bow", AllowedWeapons = weapon.Bow | weapon.Throwing
