@@ -4,6 +4,11 @@ this.bgp_undead_bp_direwolf_champion <- this.inherit("scripts/entity/tactical/en
 		BGP_MinionName = "亡灵恐狼冠军",
 		BPChampionVariant = 4
 	},
+	function getName()
+	{
+		return this.m.Name != "" ? this.m.Name : this.m.BGP_MinionName;
+	}
+
 	function create()
 	{
 		this.direwolf_high.create();
