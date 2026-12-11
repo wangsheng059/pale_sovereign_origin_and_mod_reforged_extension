@@ -75,6 +75,26 @@
 {
 	local script = null;
 	try { script = ::IO.scriptFilenameByHash(_e.ClassNameHash); } catch (e) { script = null; }
+	if (script != null && _e != null)
+	{
+		local flags = null;
+		try { flags = _e.getFlags(); } catch (e) { flags = null; }
+		if (flags != null)
+		{
+			if (script == "scripts/entity/tactical/enemies/black_pyramid_mummy" && flags.has("isChampionMummy_confirmed"))
+			{
+				local mw = ::BGP.Necro.WrapperDir + "bgp_undead_bp_mummy_champion";
+				if (mw in ::BGP.NecroPet.Types)
+					return ::BGP.NecroPet.Types[mw];
+			}
+			else if (!_undeadOnly && script == "scripts/entity/tactical/enemies/black_pyramid_direwolf_champion" && flags.has("isChampionDirewolf"))
+			{
+				local dw = ::BGP.Necro.WrapperDir + "bgp_undead_bp_direwolf_champion";
+				if (dw in ::BGP.NecroPet.Types)
+					return ::BGP.NecroPet.Types[dw];
+			}
+		}
+	}
 	return ::BGP.NecroPet.getTypeForScript(script, _undeadOnly);
 }
 
@@ -101,6 +121,69 @@
 	try { _item.m.Name = _e.getName(); } catch (e) {}
 	try { _item.m.Wounds = ::Math.floor((1.0 - _e.getHitpointsPct()) * 100.0); } catch (e) {}
 	try { _item.m.BGP_Gear = ::BGP.NecroPet.captureGear(_e); } catch (e) { ::logError("mod_bg_unique_perks: 死灵宠物装备记录失败: " + e); }
+
+	// Preserve Black Pyramid champion visual variant (04/05 wolf pelt or 08..13 mummy skull) across unleash & save/load.
+	local bpVar = null;
+	try
+	{
+		local bv = _e.m.BPChampionVariant;
+		if (bv == 4 || bv == 5)
+			bpVar = bv;
+	}
+	catch (e)
+	{
+	}
+	if (bpVar == null)
+	{
+		try
+		{
+			if (_e.getFlags().has("isChampionDirewolf"))
+			{
+				local cv = _e.m.ChampionVariant;
+				if (cv == 4 || cv == 5)
+					bpVar = cv;
+			}
+		}
+		catch (e)
+		{
+		}
+	}
+	if (bpVar == null)
+	{
+		try
+		{
+			local bmh = _e.m.BPMummyHead;
+			if (bmh != null && bmh != "")
+			{
+				local mv = typeof bmh == "integer" ? bmh : bmh.tointeger();
+				if (mv >= 8 && mv <= 13)
+					bpVar = mv;
+			}
+		}
+		catch (e)
+		{
+		}
+	}
+	if (bpVar == null)
+	{
+		try
+		{
+			if (_e.getFlags().has("isChampionMummy_confirmed") && _e.m.MummyHead != null)
+			{
+				local mv = typeof _e.m.MummyHead == "integer" ? _e.m.MummyHead : _e.m.MummyHead.tointeger();
+				if (mv >= 8 && mv <= 13)
+					bpVar = mv;
+			}
+		}
+		catch (e)
+		{
+		}
+	}
+	if (bpVar != null)
+	{
+		try { _item.m.Variant = bpVar; } catch (e) {}
+	}
+
 	try { _item.updateCompanion(); } catch (e) {}
 }
 

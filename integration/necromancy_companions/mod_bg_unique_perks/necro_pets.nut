@@ -62,3 +62,6 @@
 ::BGP.NecroPet.addDef("rf_zombie_orc_warlord", "受缚僵尸兽人军阀", "undead", ::Const.Attributes.MeleeSkill);
 // 1.5.1 追加
 ::BGP.NecroPet.addDef("goblin_wolfrider", "地精狼骑死灵", "goblin", ::Const.Attributes.MeleeSkill);
+// Black Pyramid champions (dedicated undead sprites; appended at tail to preserve saved type indices)
+::BGP.NecroPet.addDef("bp_direwolf_champion", "亡灵恐狼冠军", "beast", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("bp_mummy_champion", "受缚古墓木乃伊", "undead", ::Const.Attributes.MeleeSkill);

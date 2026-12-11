@@ -190,7 +190,8 @@ S.isTameEliteScript <- function( _script )
 {
     return _script.find("skeleton_heavy_elite") != null || _script.find("skeleton_medium_elite") != null
         || _script.find("zombie_hero") != null || _script.find("zombie_knight") != null
-        || _script.find("vampire") != null || _script.find("black_pyramid_mummy") != null;
+        || _script.find("vampire") != null || _script.find("black_pyramid_mummy") != null
+        || _script.find("bp_mummy_champion") != null;
 };
 
 S.soulSpecies <- function( _script )

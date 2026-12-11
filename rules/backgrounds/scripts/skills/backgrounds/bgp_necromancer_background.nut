@@ -86,6 +86,12 @@ this.bgp_necromancer_background <- this.inherit("scripts/skills/backgrounds/char
 		}
 	}
 
+	function addResources()
+	{
+		this.character_background.addResources();
+		::Tactical.addResource("gfx/bgp_necro_bp_champions.png");
+	}
+
 	function onUpdate( _properties )
 	{
 		this.character_background.onUpdate(_properties);

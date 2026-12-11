@@ -7,6 +7,7 @@
 ::BGP.Necro.addRaise("enemies/direwolf_high", "bgp_undead_direwolf_high", "beast");
 // Black Pyramid replaces Const.World.Spawn.Troops.DirewolfHIGH.Script with this subclass for both regular & champion direwolves.
 ::BGP.Necro.addRaise("enemies/black_pyramid_direwolf_champion", "bgp_undead_direwolf_high", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_direwolf_champion", "bgp_undead_bp_direwolf_champion", "beast");
 ::BGP.Necro.addRaise("enemies/wolf", "bgp_undead_wolf", "beast");
 ::BGP.Necro.addRaise("enemies/ghoul", "bgp_undead_ghoul", "beast");
 ::BGP.Necro.addRaise("enemies/ghoul_medium", "bgp_undead_ghoul_medium", "beast");
@@ -55,6 +56,7 @@
 ::BGP.Necro.addRaise("enemies/vampire_low", "bgp_undead_vampire", "undead");
 // Black Pyramid replaces Const.World.Spawn.Troops.Vampire.Script with this subclass for both regular & mummy-champion vampires.
 ::BGP.Necro.addRaise("enemies/black_pyramid_mummy", "bgp_undead_vampire", "undead");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_mummy_champion", "bgp_undead_bp_mummy_champion", "undead");
 ::BGP.Necro.addRaise("enemies/lesser_flesh_golem", "bgp_undead_lesser_flesh_golem", "undead");
 ::BGP.Necro.addRaise("enemies/lesser_flesh_golem_unarmed", "bgp_undead_lesser_flesh_golem_unarmed", "undead");
 ::BGP.Necro.addRaise("enemies/lesser_flesh_golem_unarmed_bodyguard", "bgp_undead_lesser_flesh_golem_unarmed", "undead");

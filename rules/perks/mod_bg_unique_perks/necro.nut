@@ -147,7 +147,9 @@
 		MaxHP = 0,
 		Armor = 0,
 		HeadArmor = 0,
-		BodyArmor = 0
+		BodyArmor = 0,
+		BPChampion = false,
+		BPVariant = null
 	};
 	try { info.Script = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e) {}
 	try { info.IsHuman = ::isKindOf(_actor, "human"); } catch (e) {}
@@ -155,6 +157,65 @@
 	info.Armor = ::BGP.Necro.getArmorRemaining(_actor);
 	info.HeadArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Head, ::Const.BodyPart.Head);
 	info.BodyArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Body, ::Const.BodyPart.Body);
+
+	// Detect Black Pyramid champion variants (and fallen dedicated champion wrappers/pets).
+	// Read inherited Squirrel m-fields directly inside try blocks because `in _actor.m` is false on subclass instances.
+	local flags = null;
+	try { flags = _actor.getFlags(); } catch (e) { flags = null; }
+	if (flags != null && flags.has("isChampionDirewolf"))
+	{
+		local cv = 0;
+		try { cv = _actor.m.ChampionVariant; } catch (e) { cv = 0; }
+		if (cv == 4 || cv == 5)
+		{
+			info.BPChampion = true;
+			info.BPVariant = cv;
+		}
+	}
+	if (!info.BPChampion)
+	{
+		try
+		{
+			local bv = _actor.m.BPChampionVariant;
+			if (bv == 4 || bv == 5)
+			{
+				info.BPChampion = true;
+				info.BPVariant = bv;
+			}
+		}
+		catch (e)
+		{
+		}
+	}
+	if (!info.BPChampion && flags != null && flags.has("isChampionMummy_confirmed"))
+	{
+		local mh = "08";
+		try
+		{
+			if (_actor.m.MummyHead != null)
+				mh = _actor.m.MummyHead;
+		}
+		catch (e)
+		{
+		}
+		info.BPChampion = true;
+		info.BPVariant = mh;
+	}
+	if (!info.BPChampion)
+	{
+		try
+		{
+			local bmh = _actor.m.BPMummyHead;
+			if (bmh != null && bmh != "")
+			{
+				info.BPChampion = true;
+				info.BPVariant = bmh;
+			}
+		}
+		catch (e)
+		{
+		}
+	}
 	return info;
 }
 
@@ -347,6 +408,13 @@
 		return null;
 
 	local wrapper = ::BGP.Necro.RaiseMap[info.Script];
+	if (("BPChampion" in info) && info.BPChampion)
+	{
+		if (info.Script.find("black_pyramid_direwolf_champion") != null)
+			wrapper = ::BGP.Necro.WrapperDir + "bgp_undead_bp_direwolf_champion";
+		else if (info.Script.find("black_pyramid_mummy") != null)
+			wrapper = ::BGP.Necro.WrapperDir + "bgp_undead_bp_mummy_champion";
+	}
 	return { Mode = "spawn", Script = wrapper, Category = ::BGP.Necro.WrapperCategory[wrapper] };
 }
 
@@ -482,6 +550,11 @@
 		e = ::Tactical.spawnEntity(plan.Script, x, y);
 		if (e == null)
 			return null;
+		local bpInfo = ::BGP.Necro.getInfo(corpse);
+		if (bpInfo != null && ("BPVariant" in bpInfo) && bpInfo.BPVariant != null)
+		{
+			try { e.applyBPChampionLook(bpInfo.BPVariant); } catch (err) {}
+		}
 		try { e.setFaction(::Const.Faction.PlayerAnimals); } catch (err) {}
 		// 1.5.1 起野兽也调用（装甲巨魔的甲在这里生成；其他野兽父类没有装备，调用不生成东西）
 		try { e.assignRandomEquipment(); } catch (err) {}
