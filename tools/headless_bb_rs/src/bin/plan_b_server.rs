@@ -142,6 +142,7 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         69 => "ally_rescue",
         70 => "throw_bomb",
         71 => "unleash_pet",
+        79 => "mon_crusader",
         _ => "base",
     }
 }
@@ -566,7 +567,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     };
 
     let is_subtype_dest = (best_kind == 45 && best_dest_tile < -1)
-        || matches!(best_kind, 65 | 66 | 67 | 68 | 69);
+        || matches!(best_kind, 65 | 66 | 67 | 68 | 69 | 79);
     let (mut dest_x, mut dest_y) = if is_subtype_dest {
         (best_dest_tile, -1i64)
     } else if best_dest_tile >= 0 && (best_dest_tile as usize) < state.map.n_tiles {
@@ -643,7 +644,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
     let cand_q_r: Vec<f64> = cand_q.iter().map(|&x| round_dec(x, 3)).collect();
     let focus_target_id = if target_ext_id >= 0
-        && !matches!(best_kind, 14 | 18 | 66 | 69 | 70)
+        && !matches!(best_kind, 14 | 18 | 66 | 69 | 70 | 79)
     {
         target_ext_id
     } else {

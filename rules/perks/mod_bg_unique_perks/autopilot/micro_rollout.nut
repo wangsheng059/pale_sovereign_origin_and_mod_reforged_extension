@@ -204,6 +204,27 @@ F.isPlanBHvtCasterOrSniper <- function( _u )
     return false;
 };
 
+F.getSwordmasterStance <- function( _uSk )
+{
+    if (_uSk == null) return 0;
+    try {
+        local hs = _uSk.getSkillByID("actives.rf_swordmaster_stance_half_swording");
+        if (hs != null && hs.m.IsOn) return 1;
+    } catch (eSM1) {}
+    try {
+        local rg = _uSk.getSkillByID("actives.rf_swordmaster_stance_reverse_grip");
+        if (rg != null && rg.m.IsOn) return 2;
+    } catch (eSM2) {}
+    try {
+        local mh = _uSk.getSkillByID("actives.rf_swordmaster_stance_meisterhau");
+        if (mh != null && mh.m.IsOn) return 3;
+    } catch (eSM3) {}
+    if (_uSk.hasSkill("effects.rf_swordmaster_stance_half_swording")) return 1;
+    if (_uSk.hasSkill("effects.rf_swordmaster_stance_reverse_grip")) return 2;
+    if (_uSk.hasSkill("effects.rf_swordmaster_stance_meisterhau")) return 3;
+    return 0;
+};
+
 // Strictly-public live battle state serializer (1:1 schema with `serialize_public_live_json` & `state.rs::from_live_json`).
 // Emits a single flat JSON string to avoid CoherentUI C++ nested-table marshaling crashes!
 // ZERO Fog-of-War leakage: skips hidden enemies and undiscovered tiles; strictly public counts only.
@@ -560,7 +581,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.web")) s += ",\"canWeb\":true";
             if (uSk.hasSkill("actives.fling_back")) s += ",\"canFling\":true";
             if (uSk.hasSkill("actives.charge")) s += ",\"canChg\":true";
-            if (uSk.hasSkill("actives.line_breaker") || uSk.hasSkill("actives.rf_line_breaker") || uSk.hasSkill("actives.rf_line_breaker_onslaught")) s += ",\"canLB\":true";
+            if (uSk.hasSkill("actives.line_breaker") || uSk.hasSkill("actives.rf_line_breaker") || uSk.hasSkill("actives.rf_line_breaker_onslaught") || uSk.hasSkill("actives.rf_swordmaster_push_through")) s += ",\"canLB\":true";
             if (uSk.hasSkill("actives.warcry"))
             {
                 s += ",\"canWC\":true";
@@ -773,23 +794,29 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eRF) {}
             }
             if (this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlLich\":true";
-            else if (!this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlPet\":true";
+            else if ((!this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion"))
+                || uSk.hasSkill("actives.unleash_wardog") || uSk.hasSkill("actives.unleash_direwolf")
+                || uSk.hasSkill("actives.unleash_wolf") || uSk.hasSkill("actives.unleash_armored_wardog")
+                || uSk.hasSkill("actives.unleash_hound")) s += ",\"canUnlPet\":true";
             if (u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhostCls\":true";
             else if (u.ClassName == "orc_berserker") s += ",\"isBerserker\":true";
             try {
                 local bNet = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
                 local bombM = 0;
                 foreach (bPair in [
-                    [1, "actives.throw_fire_bomb", "actives.rf_sling_fire_bomb"],
-                    [2, "actives.throw_daze_bomb", "actives.rf_sling_daze_bomb"],
-                    [4, "actives.throw_smoke_bomb", "actives.rf_sling_smoke_bomb"],
-                    [8, "actives.throw_acid_flask", "actives.rf_sling_acid_flask"],
-                    [16, "actives.throw_holy_water", "actives.rf_sling_holy_water"]
+                    [1, "actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"],
+                    [2, "actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"],
+                    [4, "actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"],
+                    [8, "actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"],
+                    [16, "actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"]
                 ])
                 {
                     local bs1 = uSk.getSkillByID(bPair[1]);
                     local bs2 = uSk.getSkillByID(bPair[2]);
-                    if ((bs1 != null && !bs1.isHidden() && bs1.isUsable()) || (bs2 != null && !bs2.isHidden() && bs2.isUsable()))
+                    local bs3 = uSk.getSkillByID(bPair[3]);
+                    if ((bs1 != null && !bs1.isHidden() && bs1.isUsable())
+                        || (bs2 != null && !bs2.isHidden() && bs2.isUsable())
+                        || (bs3 != null && !bs3.isHidden() && bs3.isUsable()))
                         bombM = bombM | bPair[0];
                 }
                 local bagSlotArr = [];
@@ -939,9 +966,59 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_vigilant")) s += ",\"hasVig\":true";
             if (uSk.hasSkill("perk.rf_sweeping_strikes")) s += ",\"hasSwp\":true";
             if (uSk.hasSkill("perk.rf_sanguinary")) s += ",\"hasSng\":true";
-            if (uSk.hasSkill("perk.rf_bloodlust")) s += ",\"hasBld\":true";
+            if (uSk.hasSkill("perk.rf_bloodlust"))
+            {
+                s += ",\"hasBld\":true";
+                try {
+                    local blSk = uSk.getSkillByID("perk.rf_bloodlust");
+                    if (blSk != null && blSk.m.Stacks > 0) s += ",\"bldSt\":" + blSk.m.Stacks.tointeger();
+                } catch (eBld) {}
+            }
             if (uSk.hasSkill("perk.rf_swordmaster_juggernaut")) s += ",\"hasJug\":true";
-            if (uSk.hasSkill("perk.bgp_iron_juggernaut")) s += ",\"hasIJug\":true";
+            if (uSk.hasSkill("perk.bgp_iron_juggernaut"))
+            {
+                s += ",\"hasIJug\":true";
+                try {
+                    local ijSk = uSk.getSkillByID("perk.bgp_iron_juggernaut");
+                    if (ijSk != null)
+                    {
+                        try {
+                            local ijD = ijSk.getChargeDamage().tointeger();
+                            if (ijD > 0) s += ",\"ijDmg\":" + ijD;
+                        } catch (eIJD) {}
+                        try { if (ijSk.m.IsCharged) s += ",\"ijChg\":true"; } catch (eIJC) {}
+                    }
+                } catch (eIJ) {}
+            }
+            if (uSk.hasSkill("perk.pale_ud_regenerative")) s += ",\"hasPReg\":true";
+            if (uSk.hasSkill("perk.bgp_necro_regeneration")) s += ",\"hasNReg\":true";
+            if (uSk.hasSkill("perk.bgp_necro_flesh_of_iron")) s += ",\"hasFoI\":true";
+            if (uSk.hasSkill("effects.bgp_necro_minion"))
+            {
+                try {
+                    local minEff = uSk.getSkillByID("effects.bgp_necro_minion");
+                    if (minEff != null)
+                    {
+                        try {
+                            local mr = minEff.getHPRegen().tointeger();
+                            if (mr > 0) s += ",\"minReg\":" + mr;
+                        } catch (eMR1) {}
+                        try {
+                            local mar = minEff.getArmorRegen().tointeger();
+                            if (mar > 0) s += ",\"minAReg\":" + mar;
+                        } catch (eMR2) {}
+                    }
+                } catch (eMin) {}
+            }
+            if (uSk.hasSkill("perk.pale_ud_soften_blows") || uSk.hasSkill("quirk.soften_blows"))
+            {
+                s += ",\"hasSoft\":true";
+                try {
+                    local softSk = uSk.getSkillByID("perk.pale_ud_soften_blows");
+                    if (softSk == null) softSk = uSk.getSkillByID("quirk.soften_blows");
+                    if (softSk != null && softSk.m.IsUsed) s += ",\"softU\":1";
+                } catch (eSoft) {}
+            }
             if (uSk.hasSkill("perk.pale_ud_unlife"))
             {
                 s += ",\"hasUnl\":true";
@@ -980,7 +1057,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             }
             if (uSk.hasSkill("effects.bgp_graft_tendon")) s += ",\"gTend\":true";
             if (uSk.hasSkill("effects.pale_living_bond")) s += ",\"livBond\":true";
-            if (this.isCasterRole(u))
+            if (this.isCasterRole(u) || uSk.hasSkill("perk.bgp_necro_regeneration") || uSk.hasSkill("perk.bgp_necro_flesh_of_iron"))
             {
                 try {
                     local wVal = ::BGP.Necro.getWill(u).tointeger();
@@ -1003,9 +1080,35 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("effects.rf_hold_steady")) s += ",\"isHoldS\":true";
             if (uSk.hasSkill("effects.sleeping")) s += ",\"isSleep\":true";
             if (uSk.hasSkill("effects.charmed")) s += ",\"isCharm\":true";
-            if (uSk.hasSkill("effects.rf_swordmaster_stance_half_swording")) s += ",\"smSt\":1";
-            else if (uSk.hasSkill("effects.rf_swordmaster_stance_reverse_grip")) s += ",\"smSt\":2";
-            else if (uSk.hasSkill("effects.rf_swordmaster_stance_meisterhau")) s += ",\"smSt\":3";
+            if (uSk.hasSkill("effects.rf_commanded")) s += ",\"isCmd\":true";
+            if (uSk.hasSkill("effects.rf_dented_armor")) s += ",\"isDent\":true";
+            if (uSk.hasSkill("effects.bgp_seal_vanguard")) s += ",\"sealT\":1";
+            else if (uSk.hasSkill("effects.bgp_seal_center")) s += ",\"sealT\":2";
+            else if (uSk.hasSkill("effects.bgp_seal_shadow")) s += ",\"sealT\":3";
+            if (uSk.hasSkill("effects.bgp_vessel")) s += ",\"hasVes\":true";
+            try {
+                local discSk = uSk.getSkillByID("actives.bgp_discerning");
+                if (discSk != null)
+                {
+                    local dRem = -1;
+                    try { dRem = ::Math.max(0, 3 - discSk.m.Targets.len()); } catch (eD1) {}
+                    if (dRem < 0)
+                    {
+                        try { dRem = discSk.getRemainingUses().tointeger(); } catch (eD2) {}
+                    }
+                    if (dRem >= 0) s += ",\"discRem\":" + dRem;
+                }
+            } catch (eDisc) {}
+            try {
+                local sbH = uSk.getSkillByID("actives.sb_heal_skill");
+                if (sbH != null)
+                {
+                    local hC = sbH.m.Skillcharge.tointeger();
+                    s += ",\"sbHealC\":" + ::Math.max(0, hC);
+                }
+            } catch (eSBH) {}
+            local smStVal = this.getSwordmasterStance(uSk);
+            if (smStVal > 0) s += ",\"smSt\":" + smStVal;
             try {
                 local bleedN = 0;
                 foreach (skB in uSk.m.Skills)
@@ -1283,10 +1386,13 @@ F.planBStateSig <- function( _actor )
         if (sks.hasSkill("effects.rf_hold_steady")) effBits = effBits | 64;
         if (sks.hasSkill("effects.rf_between_the_eyes") || sks.hasSkill("effects.rf_cheap_trick")) effBits = effBits | 128;
         if (sks.hasSkill("effects.rf_sprint") || sks.hasSkill("effects.rf_blitzkrieg") || sks.hasSkill("effects.rf_onslaught")) effBits = effBits | 256;
-        if (sks.hasSkill("effects.rf_swordmaster_stance_half_swording")) effBits = effBits | 512;
-        else if (sks.hasSkill("effects.rf_swordmaster_stance_reverse_grip")) effBits = effBits | 1024;
-        else if (sks.hasSkill("effects.rf_swordmaster_stance_meisterhau")) effBits = effBits | 2048;
+        local smStSig = this.getSwordmasterStance(sks);
+        if (smStSig == 1) effBits = effBits | 512;
+        else if (smStSig == 2) effBits = effBits | 1024;
+        else if (smStSig == 3) effBits = effBits | 2048;
         if (_actor.getCurrentProperties().IsRooted) effBits = effBits | 4096;
+        if (sks.hasSkill("effects.rf_dented_armor")) effBits = effBits | 8192;
+        if (sks.hasSkill("effects.rf_commanded")) effBits = effBits | 16384;
         local pRdy = 0;
         foreach (psid in ["actives.rf_passing_step", "actives.rf_gain_ground", "actives.rf_move_under_cover"])
         {
@@ -1680,9 +1786,13 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         "actives.rf_command", "actives.rf_encourage", "actives.bgp_discerning",
                         "actives.rf_blitzkrieg", "actives.rf_onslaught", "actives.bgp_hunting_hour",
                         "actives.rf_hook_shield", "actives.rf_swordmaster_tackle", "actives.rf_line_breaker",
-                        "actives.line_breaker", "actives.rf_line_breaker_onslaught", "actives.voice_of_davkul",
-                        "actives.berserker_mushrooms", "actives.eat_mushrooms",
-                        "actives.unleash_wardog", "actives.unleash_wolf", "actives.unleash_armored_wardog", "actives.unleash_hound"
+                        "actives.line_breaker", "actives.rf_line_breaker_onslaught", "actives.rf_swordmaster_push_through",
+                        "actives.voice_of_davkul", "actives.berserker_mushrooms", "actives.eat_mushrooms",
+                        "actives.unleash_wardog", "actives.unleash_direwolf", "actives.unleash_wolf",
+                        "actives.unleash_armored_wardog", "actives.unleash_hound",
+                        "actives.sb_heal_skill", "actives.sb_miracle_skill", "actives.sb_puri_skill",
+                        "actives.pale_marrow_paste", "actives.rf_ancestral_summons",
+                        "actives.rf_adjust_dented_armor", "actives.rf_adjust_dented_armor_ally"
                     ])
                     {
                         local tSk = sks.getSkillByID(tacId);
@@ -1698,6 +1808,8 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                     foreach (bId in [
                         "actives.throw_fire_bomb", "actives.throw_daze_bomb", "actives.throw_smoke_bomb",
                         "actives.throw_acid_flask", "actives.throw_holy_water",
+                        "actives.sling_fire_bomb", "actives.sling_daze_bomb", "actives.sling_smoke_bomb",
+                        "actives.sling_acid_flask", "actives.sling_holy_water",
                         "actives.rf_sling_fire_bomb", "actives.rf_sling_daze_bomb", "actives.rf_sling_smoke_bomb",
                         "actives.rf_sling_acid_flask", "actives.rf_sling_holy_water"
                     ])
@@ -1905,6 +2017,7 @@ F.secondaryRolloutSkill <- function( _u )
         "actives.line_breaker": true,
         "actives.rf_line_breaker": true,
         "actives.rf_line_breaker_onslaught": true,
+        "actives.rf_swordmaster_push_through": true,
         "actives.rf_pocket_sand_skill": true,
         "actives.throw_dirt": true,
         "actives.fire_handgonne": true,
@@ -1914,11 +2027,19 @@ F.secondaryRolloutSkill <- function( _u )
         "actives.throw_smoke_bomb": true,
         "actives.throw_acid_flask": true,
         "actives.throw_holy_water": true,
+        "actives.sling_fire_bomb": true,
+        "actives.sling_daze_bomb": true,
+        "actives.sling_smoke_bomb": true,
+        "actives.sling_acid_flask": true,
+        "actives.sling_holy_water": true,
         "actives.rf_sling_fire_bomb": true,
         "actives.rf_sling_daze_bomb": true,
         "actives.rf_sling_smoke_bomb": true,
         "actives.rf_sling_acid_flask": true,
         "actives.rf_sling_holy_water": true,
+        "actives.pale_heavy_stomp": true,
+        "actives.pale_crusader_holy_smite": true,
+        "actives.pale_crusader_mercy": true,
         "actives.pale_corpse_shot": true,
         "actives.pale_soul_strike": true,
         "actives.pale_ghost_touch": true,
@@ -1928,27 +2049,7 @@ F.secondaryRolloutSkill <- function( _u )
         "actives.bgp_corpse_explosion": true,
         "actives.split_man": true
     };
-    local preferredSec = {
-        "actives.crush_armor": true,
-        "actives.demolish_armor": true,
-        "actives.deathblow": true,
-        "actives.lunge": true,
-        "actives.lash": true,
-        "actives.rf_lash_pole": true,
-        "actives.hail": true,
-        "actives.gash": true,
-        "actives.rf_gouge": true,
-        "actives.rupture": true,
-        "actives.pound": true,
-        "actives.rf_halberd_sunder": true,
-        "actives.rf_sword_thrust": true,
-        "actives.estoc_stab": true,
-        "actives.throw_spear": true,
-        "actives.bgp_devastating_blow": true,
-        "actives.rf_deep_impact": true,
-        "actives.rf_flaming_arrows": true
-    };
-    local fallback = null;
+    // Exact 1:1 order with Rust `parse_live_skill_slots` (first usable non-primary single-target attack in `Active` order wins!)
     try {
         foreach (sk in _u.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
         {
@@ -1956,11 +2057,10 @@ F.secondaryRolloutSkill <- function( _u )
             if (!sk.isUsable() || !sk.isAffordable()) continue;
             local sid = sk.getID();
             if (sid == "" || sid == priID || (sid in skipDedicated)) continue;
-            if (sid in preferredSec) return sk;
-            if (fallback == null) fallback = sk;
+            return sk;
         }
     } catch (eSec) {}
-    return fallback;
+    return null;
 };
 
 F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _nRootSwings = 1 )

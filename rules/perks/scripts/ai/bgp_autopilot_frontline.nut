@@ -214,12 +214,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
                 else if (ck == "reload" || ck == "hold_steady" || ck == "break_free"
-                    || ck == "sm_stance" || ck == "company_order" || ck == "tactical_buff")
+                    || ck == "sm_stance" || ck == "company_order" || ck == "tactical_buff"
+                    || (ck == "mon_crusader" && cmd.DestX == 10))
                 {
                     local candsSelf = [];
                     if (ck == "reload") candsSelf = ["actives.reload_bolt", "actives.reload_handgonne"];
                     else if (ck == "hold_steady") candsSelf = ["actives.rf_hold_steady"];
                     else if (ck == "break_free") candsSelf = ["actives.break_free"];
+                    else if (ck == "mon_crusader") candsSelf = ["actives.rf_ancestral_summons"];
                     else if (ck == "sm_stance")
                     {
                         if (cmd.DestX == 1) candsSelf = ["actives.rf_swordmaster_stance_half_swording"];
@@ -232,6 +234,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (cmd.DestX == 2) candsSelf = ["actives.rf_onslaught"];
                         else if (cmd.DestX == 3) candsSelf = ["actives.bgp_hunting_hour"];
                         else if (cmd.DestX == 4) candsSelf = ["actives.voice_of_davkul"];
+                        else if (cmd.DestX == 5) candsSelf = ["actives.sb_miracle_skill"];
                     }
                     else if (ck == "tactical_buff")
                     {
@@ -430,10 +433,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     || ck == "hook_shield" || ck == "line_breaker" || ck == "sm_tackle"
                     || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
                     || ck == "rotation" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
+                    || (ck == "mon_crusader" && cmd.DestX == 8)
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
                     local tgtActor = null;
                     local isAllyCmd = (ck == "rotation" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
+                        || (ck == "mon_crusader" && cmd.DestX == 8)
                         || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
                     if (isAllyCmd)
                     {
@@ -500,7 +505,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "hook_shield") useSk = sks.getSkillByID("actives.rf_hook_shield");
                         else if (ck == "line_breaker")
                         {
-                            foreach (lbSid in ["actives.rf_line_breaker", "actives.line_breaker", "actives.rf_line_breaker_onslaught"])
+                            foreach (lbSid in ["actives.rf_line_breaker", "actives.line_breaker", "actives.rf_line_breaker_onslaught", "actives.rf_swordmaster_push_through"])
                             {
                                 local lbCand = sks.getSkillByID(lbSid);
                                 if (lbCand != null && !lbCand.isHidden() && lbCand.isUsable() && lbCand.isAffordable() && lbCand.isUsableOn(tTile, myTile))
@@ -530,7 +535,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             if (cmd.DestX == 1) offSids = ["actives.rf_command"];
                             else if (cmd.DestX == 2) offSids = ["actives.rf_encourage"];
                             else if (cmd.DestX == 3) offSids = ["actives.bgp_discerning"];
-                            else if (cmd.DestX == 4) offSids = ["actives.bgp_seal_vanguard", "actives.bgp_seal_center", "actives.bgp_seal_shadow"];
+                            else if (cmd.DestX == 4) offSids = ["actives.bgp_seal_vanguard"];
+                            else if (cmd.DestX == 5) offSids = ["actives.bgp_seal_center"];
+                            else if (cmd.DestX == 6) offSids = ["actives.bgp_seal_shadow"];
                             foreach (oSid in offSids)
                             {
                                 local oCand = sks.getSkillByID(oSid);
@@ -547,13 +554,27 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             if (cmd.DestX == 1) resSids = (tgtActor.getID() == _entity.getID()) ? ["actives.break_free"] : ["actives.break_ally_free"];
                             else if (cmd.DestX == 2) resSids = ["actives.wake_ally"];
                             else if (cmd.DestX == 3) resSids = ["actives.bandage_ally", "actives.bandage"];
-                            else if (cmd.DestX == 4) resSids = (tgtActor.getID() == _entity.getID()) ? ["actives.rf_adjust_dented_armor"] : ["actives.rf_adjust_dented_armor_ally", "actives.rf_adjust_dented_armor"];
+                            else if (cmd.DestX == 4) resSids = (tgtActor.getID() == _entity.getID()) ? ["actives.rf_adjust_dented_armor"] : ["actives.rf_adjust_dented_armor_ally"];
+                            else if (cmd.DestX == 5) resSids = ["actives.sb_heal_skill"];
+                            else if (cmd.DestX == 6) resSids = ["actives.pale_marrow_paste"];
                             foreach (rSid in resSids)
                             {
                                 local rCand = sks.getSkillByID(rSid);
                                 if (rCand != null && !rCand.isHidden() && rCand.isUsable() && rCand.isAffordable() && rCand.isUsableOn(tTile, myTile))
                                 {
                                     useSk = rCand;
+                                    break;
+                                }
+                            }
+                        }
+                        else if (ck == "mon_crusader" && cmd.DestX == 8)
+                        {
+                            foreach (clSid in ["actives.sb_puri_skill", "actives.pale_crusader_cleanse_ally"])
+                            {
+                                local clCand = sks.getSkillByID(clSid);
+                                if (clCand != null && !clCand.isHidden() && clCand.isUsable() && clCand.isAffordable() && clCand.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = clCand;
                                     break;
                                 }
                             }
@@ -567,8 +588,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             useSk = sks.getSkillByID("actives." + ck);
                         else if (ck == "attack_alt")
                         {
+                            // Strict secondary-attack execution (never silently fall back to primaryRolloutSkill!)
                             useSk = F.secondaryRolloutSkill(_entity);
-                            if (useSk == null) useSk = F.primaryRolloutSkill(_entity);
                         }
                         else if (ck == "attack_primary") useSk = F.primaryRolloutSkill(_entity);
 
@@ -728,7 +749,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             else if (ck == "unleash_pet")
                             {
-                                foreach (upSid in ["actives.unleash_wardog", "actives.unleash_wolf", "actives.unleash_armored_wardog", "actives.unleash_hound"])
+                                local upList = ["actives.unleash_wardog", "actives.unleash_direwolf", "actives.unleash_wolf", "actives.unleash_armored_wardog", "actives.unleash_hound"];
+                                if (!isCaster) upList.push("actives.unleash_companion");
+                                foreach (upSid in upList)
                                 {
                                     local upC = sks.getSkillByID(upSid);
                                     if (upC != null && !upC.isHidden() && upC.isUsable() && upC.isAffordable() && upC.isUsableOn(destTile, myTile))
@@ -743,11 +766,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 local bSub = cmd.TargetExtID;
                                 local bSids = [];
                                 local bKey = "";
-                                if (bSub == 0) { bSids = ["actives.throw_fire_bomb", "actives.rf_sling_fire_bomb"]; bKey = "fire_bomb"; }
-                                else if (bSub == 1) { bSids = ["actives.throw_daze_bomb", "actives.rf_sling_daze_bomb"]; bKey = "daze_bomb"; }
-                                else if (bSub == 2) { bSids = ["actives.throw_smoke_bomb", "actives.rf_sling_smoke_bomb"]; bKey = "smoke_bomb"; }
-                                else if (bSub == 3) { bSids = ["actives.throw_acid_flask", "actives.rf_sling_acid_flask"]; bKey = "acid_flask"; }
-                                else if (bSub == 4) { bSids = ["actives.throw_holy_water", "actives.rf_sling_holy_water"]; bKey = "holy_water"; }
+                                if (bSub == 0) { bSids = ["actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"]; bKey = "fire_bomb"; }
+                                else if (bSub == 1) { bSids = ["actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"]; bKey = "daze_bomb"; }
+                                else if (bSub == 2) { bSids = ["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"]; bKey = "smoke_bomb"; }
+                                else if (bSub == 3) { bSids = ["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"]; bKey = "acid_flask"; }
+                                else if (bSub == 4) { bSids = ["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"]; bKey = "holy_water"; }
                                 foreach (bSid in bSids)
                                 {
                                     local bC = sks.getSkillByID(bSid);

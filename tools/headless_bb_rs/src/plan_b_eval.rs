@@ -1161,7 +1161,7 @@ pub fn is_atomic_puct_trigger_rs(
         && (a.skills & SK_PASSING_STEP) != 0
         && !a.is_rooted()
         && !a.has_shield();
-    let has_0ap_seal = (a.tac_abil_mask & TAC_BGP_SEAL) != 0 && b.round <= 1;
+    let has_0ap_seal = (a.tac_abil_mask & TAC_BGP_SEAL_ANY) != 0 && b.round <= 1;
     if !a.alive()
         || a.is_summon()
         || a.non_combatant()
@@ -1268,6 +1268,14 @@ pub fn is_atomic_puct_trigger_rs(
         return (true, my_zoc >= 2);
     }
     if has_0ap_seal {
+        return (true, false);
+    }
+    if (a.tac_abil_mask & (TAC_SB_HEAL | TAC_SB_MIRACLE | TAC_MARROW_PASTE | TAC_ANCESTRAL_SUMMONS | TAC_CRUS_CLEANSE)) != 0
+        && a.ap >= 3
+    {
+        return (true, false);
+    }
+    if (a.effects & EFF_DENTED_ARMOR) != 0 && (a.tac_abil_mask & TAC_ADJUST_ARMOR) != 0 && my_zoc == 0 && a.ap >= 7 {
         return (true, false);
     }
     if a.berserk_spent != 0 && a.ap >= 3 {

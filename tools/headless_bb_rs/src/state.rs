@@ -163,6 +163,17 @@ pub const EFF_HEX_MASTER: u64 = 1 << 50;
 pub const EFF_SWALLOWED: u64 = 1 << 51;
 pub const EFF_BGP_VESSEL: u64 = 1 << 52;
 pub const EFF_MUSHROOMS: u64 = 1 << 53;
+pub const EFF_RF_COMMANDED: u64 = 1 << 54;
+pub const EFF_DENTED_ARMOR: u64 = 1 << 55;
+pub const EFF_BGP_SEAL_VANGUARD: u64 = 1 << 56;
+pub const EFF_BGP_SEAL_CENTER: u64 = 1 << 57;
+pub const EFF_BGP_SEAL_SHADOW: u64 = 1 << 58;
+pub const EFF_BGP_SEAL_ANY: u64 = EFF_BGP_SEAL_VANGUARD | EFF_BGP_SEAL_CENTER | EFF_BGP_SEAL_SHADOW;
+pub const EFF_CRUS_INDICTED: u64 = 1 << 59;
+pub const EFF_CRUS_WARD: u64 = 1 << 60;
+pub const EFF_IJUG_CHARGED: u64 = 1 << 61;
+pub const EFF_ENCOURAGE_SPENT: u64 = 1 << 62;
+pub const EFF_VANGUARD_KILL_USED: u64 = 1 << 63;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;
@@ -173,7 +184,7 @@ pub const TAC_SM_STANCE_MH: u64 = 1 << 4;
 pub const TAC_RF_COMMAND: u64 = 1 << 5;
 pub const TAC_RF_ENCOURAGE: u64 = 1 << 6;
 pub const TAC_BGP_DISCERNING: u64 = 1 << 7;
-pub const TAC_BGP_SEAL: u64 = 1 << 8;
+pub const TAC_BGP_SEAL_VANGUARD: u64 = 1 << 8;
 pub const TAC_RF_BLITZKRIEG: u64 = 1 << 9;
 pub const TAC_RF_ONSLAUGHT: u64 = 1 << 10;
 pub const TAC_BGP_HUNTING_HOUR: u64 = 1 << 11;
@@ -201,6 +212,33 @@ pub const TAC_RF_MOVE_UNDER_COVER: u64 = 1 << 32;
 pub const TAC_ADJUST_ARMOR_ALLY: u64 = 1 << 33;
 pub const TAC_BGP_FEINT: u64 = 1 << 34;
 pub const TAC_SM_KICK: u64 = 1 << 35;
+pub const TAC_BGP_SEAL_CENTER: u64 = 1 << 36;
+pub const TAC_BGP_SEAL_SHADOW: u64 = 1 << 37;
+pub const TAC_BGP_SEAL_ANY: u64 = TAC_BGP_SEAL_VANGUARD | TAC_BGP_SEAL_CENTER | TAC_BGP_SEAL_SHADOW;
+pub const TAC_BGP_SEAL: u64 = TAC_BGP_SEAL_ANY;
+pub const TAC_SB_HEAL: u64 = 1 << 38;
+pub const TAC_SB_MIRACLE: u64 = 1 << 39;
+pub const TAC_MARROW_PASTE: u64 = 1 << 40;
+pub const TAC_ANCESTRAL_SUMMONS: u64 = 1 << 41;
+pub const TAC_CRUS_SANCTIFY: u64 = 1 << 42;
+pub const TAC_CRUS_HOLY_SMITE: u64 = 1 << 43;
+pub const TAC_CRUS_INDICTMENT: u64 = 1 << 44;
+pub const TAC_CRUS_REDEMPTION: u64 = 1 << 45;
+pub const TAC_CRUS_BLESSING: u64 = 1 << 46;
+pub const TAC_CRUS_INSPIRATION: u64 = 1 << 47;
+pub const TAC_CRUS_MERCY: u64 = 1 << 48;
+pub const TAC_CRUS_CLEANSE: u64 = 1 << 49;
+pub const TAC_CRUS_FLAGELLATE: u64 = 1 << 50;
+pub const TAC_CRUS_ANY: u64 = TAC_CRUS_SANCTIFY
+    | TAC_CRUS_HOLY_SMITE
+    | TAC_CRUS_INDICTMENT
+    | TAC_CRUS_REDEMPTION
+    | TAC_CRUS_BLESSING
+    | TAC_CRUS_INSPIRATION
+    | TAC_CRUS_MERCY
+    | TAC_CRUS_CLEANSE
+    | TAC_CRUS_FLAGELLATE
+    | TAC_ANCESTRAL_SUMMONS;
 
 // ---- Alchemy Bomb & Flask Bitmask (`FlatActor::bomb_mask: u8`) ----
 pub const BOMB_FIRE: u8 = 1 << 0;
@@ -444,12 +482,12 @@ pub const SSID_SECONDARY_ATTACK: u8 = 58;
 pub const SSID_SPLIT_MAN: u8 = 59;
 pub const SSID_HOOK_SHIELD: u8 = 60;
 pub const SSID_SM_TACKLE: u8 = 61;
-pub const SSID_SM_STANCE: u8 = 62;
-pub const SSID_OFFICER_CMD: u8 = 63;
-pub const SSID_COMPANY_ORDER: u8 = 64;
-pub const SSID_TACTICAL_BUFF: u8 = 65;
-pub const SSID_ALLY_RESCUE: u8 = 66;
-pub const SSID_THROW_BOMB: u8 = 67;
+pub const SSID_SM_STANCE_HS: u8 = 62;
+pub const SSID_RF_COMMAND: u8 = 63;
+pub const SSID_RF_BLITZKRIEG: u8 = 64;
+pub const SSID_BETWEEN_EYES: u8 = 65;
+pub const SSID_BREAK_ALLY_FREE: u8 = 66;
+pub const SSID_BOMB_FIRE: u8 = 67;
 pub const SSID_UNLEASH_PET: u8 = 68;
 pub const SSID_HEX: u8 = 69;
 pub const SSID_CHARM: u8 = 70;
@@ -458,6 +496,51 @@ pub const SSID_SWALLOW_WHOLE: u8 = 72;
 pub const SSID_SERPENT_HOOK: u8 = 73;
 pub const SSID_GROW_SHIELD: u8 = 74;
 pub const SSID_TAIL_SLAM: u8 = 75;
+// Dedicated per-subskill SSIDs (prevents push_skill_slot overwriting AP/Fat/range/usability across shared categories)
+pub const SSID_RF_ENCOURAGE: u8 = 76;
+pub const SSID_BGP_DISCERNING: u8 = 77;
+pub const SSID_BGP_SEAL_VANGUARD: u8 = 78;
+pub const SSID_BGP_SEAL_CENTER: u8 = 79;
+pub const SSID_BGP_SEAL_SHADOW: u8 = 80;
+pub const SSID_RF_ONSLAUGHT: u8 = 81;
+pub const SSID_BGP_HUNTING_HOUR: u8 = 82;
+pub const SSID_VOICE_DAVKUL: u8 = 83;
+pub const SSID_SM_STANCE_RG: u8 = 84;
+pub const SSID_SM_STANCE_MH: u8 = 85;
+pub const SSID_CHEAP_TRICK: u8 = 86;
+pub const SSID_RF_SPRINT: u8 = 87;
+pub const SSID_TAUNT: u8 = 88;
+pub const SSID_FALCON: u8 = 89;
+pub const SSID_MUSHROOMS: u8 = 90;
+pub const SSID_ANTIDOTE: u8 = 91;
+pub const SSID_ADJUST_ARMOR: u8 = 92;
+pub const SSID_WAKE_ALLY: u8 = 93;
+pub const SSID_BANDAGE_ALLY: u8 = 94;
+pub const SSID_ADJUST_ARMOR_ALLY: u8 = 95;
+pub const SSID_SB_HEAL: u8 = 96;
+pub const SSID_MARROW_PASTE: u8 = 97;
+pub const SSID_SB_MIRACLE: u8 = 98;
+pub const SSID_BOMB_DAZE: u8 = 99;
+pub const SSID_BOMB_SMOKE: u8 = 100;
+pub const SSID_BOMB_ACID: u8 = 101;
+pub const SSID_BOMB_HOLY: u8 = 102;
+pub const SSID_CRUS_SANCTIFY: u8 = 103;
+pub const SSID_CRUS_HOLY_SMITE: u8 = 104;
+pub const SSID_CRUS_INDICTMENT: u8 = 105;
+pub const SSID_CRUS_REDEMPTION: u8 = 106;
+pub const SSID_CRUS_BLESSING: u8 = 107;
+pub const SSID_CRUS_INSPIRATION: u8 = 108;
+pub const SSID_CRUS_MERCY: u8 = 109;
+pub const SSID_CRUS_CLEANSE: u8 = 110;
+pub const SSID_CRUS_FLAGELLATE: u8 = 111;
+pub const SSID_ANCESTRAL_SUMMONS: u8 = 112;
+// Backward-compatible group aliases
+pub const SSID_SM_STANCE: u8 = SSID_SM_STANCE_HS;
+pub const SSID_OFFICER_CMD: u8 = SSID_RF_COMMAND;
+pub const SSID_COMPANY_ORDER: u8 = SSID_RF_BLITZKRIEG;
+pub const SSID_TACTICAL_BUFF: u8 = SSID_BETWEEN_EYES;
+pub const SSID_ALLY_RESCUE: u8 = SSID_BREAK_ALLY_FREE;
+pub const SSID_THROW_BOMB: u8 = SSID_BOMB_FIRE;
 
 // ---- Universal secondary attack modifier flags (`SkillSlot::sec_flags: u8`) ----
 pub const SEC_FL_MIN10_ARMOR_ONLY: u8 = 1 << 0; // crush_armor / demolish_armor
@@ -536,7 +619,7 @@ pub fn sec_flags_from_sid(sid: &str) -> u8 {
         "actives.lash" | "actives.rf_lash_pole" => SEC_FL_FORCE_HEAD,
         "actives.hail" => SEC_FL_FORCE_HEAD | SEC_FL_CASCADE_3HIT,
         "actives.deathblow" => SEC_FL_DEATHBLOW,
-        "actives.lunge" => SEC_FL_LUNGE,
+        "actives.lunge" | "actives.pale_rending_pounce" => SEC_FL_LUNGE,
         "actives.gash" | "actives.rf_gouge" | "actives.rupture" => SEC_FL_BLEED_GASH,
         "actives.cascade" => SEC_FL_CASCADE_3HIT,
         "actives.throw_spear" | "actives.bgp_devastating_blow" => SEC_FL_SHIELD_BREAK,
@@ -557,11 +640,14 @@ pub fn tac_bit_from_sid(sid: &str) -> u64 {
         "actives.rf_command" => TAC_RF_COMMAND,
         "actives.rf_encourage" => TAC_RF_ENCOURAGE,
         "actives.bgp_discerning" => TAC_BGP_DISCERNING,
-        "actives.bgp_seal_vanguard" | "actives.bgp_seal_center" | "actives.bgp_seal_shadow" => TAC_BGP_SEAL,
+        "actives.bgp_seal_vanguard" => TAC_BGP_SEAL_VANGUARD,
+        "actives.bgp_seal_center" => TAC_BGP_SEAL_CENTER,
+        "actives.bgp_seal_shadow" => TAC_BGP_SEAL_SHADOW,
         "actives.rf_blitzkrieg" => TAC_RF_BLITZKRIEG,
         "actives.rf_onslaught" => TAC_RF_ONSLAUGHT,
         "actives.bgp_hunting_hour" => TAC_BGP_HUNTING_HOUR,
         "actives.voice_of_davkul" => TAC_VOICE_DAVKUL,
+        "actives.sb_miracle_skill" => TAC_SB_MIRACLE,
         "actives.rf_between_the_eyes" => TAC_BETWEEN_EYES,
         "actives.rf_cheap_trick" => TAC_CHEAP_TRICK,
         "actives.rf_sprint" => TAC_RF_SPRINT,
@@ -574,6 +660,18 @@ pub fn tac_bit_from_sid(sid: &str) -> u64 {
         "actives.break_ally_free" => TAC_BREAK_ALLY_FREE,
         "actives.wake_ally" => TAC_WAKE_ALLY,
         "actives.bandage_ally" | "actives.bandage" => TAC_BANDAGE_ALLY,
+        "actives.sb_heal_skill" => TAC_SB_HEAL,
+        "actives.pale_marrow_paste" => TAC_MARROW_PASTE,
+        "actives.rf_ancestral_summons" => TAC_ANCESTRAL_SUMMONS,
+        "actives.pale_crusader_sanctify" => TAC_CRUS_SANCTIFY,
+        "actives.pale_crusader_holy_smite" => TAC_CRUS_HOLY_SMITE,
+        "actives.pale_crusader_indictment" => TAC_CRUS_INDICTMENT,
+        "actives.pale_crusader_redemption" => TAC_CRUS_REDEMPTION,
+        "actives.pale_crusader_blessing" => TAC_CRUS_BLESSING,
+        "actives.pale_crusader_inspiration" => TAC_CRUS_INSPIRATION,
+        "actives.pale_crusader_mercy" => TAC_CRUS_MERCY,
+        "actives.pale_crusader_cleanse_ally" | "actives.sb_puri_skill" => TAC_CRUS_CLEANSE,
+        "actives.pale_crusader_flagellate" => TAC_CRUS_FLAGELLATE,
         "actives.hex" => TAC_MON_HEX,
         "actives.charm" => TAC_MON_CHARM,
         "actives.gruesome_feast" => TAC_MON_FEAST,
@@ -594,15 +692,15 @@ pub fn tac_bit_from_sid(sid: &str) -> u64 {
 pub fn bomb_bit_from_sid(sid: &str) -> u8 {
     match sid {
         "actives.throw_fire_bomb" => BOMB_FIRE,
-        "actives.rf_sling_fire_bomb" => BOMB_FIRE | BOMB_SLING_RANGE,
+        "actives.sling_fire_bomb" | "actives.rf_sling_fire_bomb" => BOMB_FIRE | BOMB_SLING_RANGE,
         "actives.throw_daze_bomb" => BOMB_DAZE,
-        "actives.rf_sling_daze_bomb" => BOMB_DAZE | BOMB_SLING_RANGE,
+        "actives.sling_daze_bomb" | "actives.rf_sling_daze_bomb" => BOMB_DAZE | BOMB_SLING_RANGE,
         "actives.throw_smoke_bomb" => BOMB_SMOKE,
-        "actives.rf_sling_smoke_bomb" => BOMB_SMOKE | BOMB_SLING_RANGE,
+        "actives.sling_smoke_bomb" | "actives.rf_sling_smoke_bomb" => BOMB_SMOKE | BOMB_SLING_RANGE,
         "actives.throw_acid_flask" => BOMB_ACID,
-        "actives.rf_sling_acid_flask" => BOMB_ACID | BOMB_SLING_RANGE,
+        "actives.sling_acid_flask" | "actives.rf_sling_acid_flask" => BOMB_ACID | BOMB_SLING_RANGE,
         "actives.throw_holy_water" => BOMB_HOLY,
-        "actives.rf_sling_holy_water" => BOMB_HOLY | BOMB_SLING_RANGE,
+        "actives.sling_holy_water" | "actives.rf_sling_holy_water" => BOMB_HOLY | BOMB_SLING_RANGE,
         _ => 0,
     }
 }
@@ -623,7 +721,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rotation" | "actives.rf_dynamic_duo_shuffle" | "actives.barbarian_fury" | "actives.bgp_feint" => SSID_ROTATION,
         "actives.footwork" => SSID_FOOTWORK,
         "actives.rally_the_troops" => SSID_RALLY,
-        "actives.knock_out" | "actives.strike_down" => SSID_STUN,
+        "actives.knock_out" | "actives.strike_down" | "actives.pale_heavy_stomp" => SSID_STUN,
         "actives.disarm" => SSID_DISARM,
         "actives.throw_net" => SSID_THROW_NET,
         "actives.throw_dirt" | "actives.rf_pocket_sand_skill" => SSID_THROW_DIRT,
@@ -636,11 +734,13 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.decapitate" => SSID_DECAPITATE,
         "actives.puncture" => SSID_PUNCTURE,
         "actives.shatter" | "actives.swing" | "actives.rf_cleaving_swing" | "actives.sweep"
-        | "actives.thresh" | "actives.round_swing" | "actives.reap" | "actives.bgp_devastating_sweep" => SSID_AOE_SWEEP,
+        | "actives.thresh" | "actives.round_swing" | "actives.reap" | "actives.bgp_devastating_sweep"
+        | "actives.pale_arrow_rain" => SSID_AOE_SWEEP,
         "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance" => SSID_AOE_SPLIT,
         "actives.charge" | "actives.unstoppable_charge" => SSID_CHARGE,
         "actives.rf_swordmaster_charge" | "actives.juggernaut_charge" | "actives.rf_juggernaut_charge" => SSID_SWORDMASTER_CHARGE,
-        "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught" | "actives.rf_swordmaster_push_through" => SSID_LINE_BREAKER,
+        "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught"
+        | "actives.rf_swordmaster_push_through" | "actives.rf_swordmaster_push" => SSID_LINE_BREAKER,
         "actives.warcry" => SSID_WARCRY,
         "actives.fire_handgonne" => SSID_FIRE_HANDGONNE,
         "actives.fire_mortar" => SSID_FIRE_MORTAR,
@@ -670,25 +770,55 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound"
         | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.rf_halberd_sunder"
         | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow"
-        | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" => SSID_SECONDARY_ATTACK,
+        | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.pale_rending_pounce" => SSID_SECONDARY_ATTACK,
         "actives.split_man" => SSID_SPLIT_MAN,
         "actives.rf_hook_shield" => SSID_HOOK_SHIELD,
         "actives.rf_swordmaster_tackle" => SSID_SM_TACKLE,
-        "actives.rf_swordmaster_stance_half_swording" | "actives.rf_swordmaster_stance_reverse_grip"
-        | "actives.rf_swordmaster_stance_meisterhau" => SSID_SM_STANCE,
-        "actives.rf_command" | "actives.rf_encourage" | "actives.bgp_discerning"
-        | "actives.bgp_seal_vanguard" | "actives.bgp_seal_center" | "actives.bgp_seal_shadow" => SSID_OFFICER_CMD,
-        "actives.rf_blitzkrieg" | "actives.rf_onslaught" | "actives.bgp_hunting_hour" | "actives.voice_of_davkul" => SSID_COMPANY_ORDER,
-        "actives.rf_between_the_eyes" | "actives.rf_cheap_trick" | "actives.rf_sprint"
-        | "actives.taunt" | "actives.release_falcon" | "actives.berserker_mushrooms" | "actives.eat_mushrooms"
-        | "actives.drink_antidote" | "actives.rf_adjust_dented_armor" => SSID_TACTICAL_BUFF,
-        "actives.break_ally_free" | "actives.wake_ally" | "actives.bandage_ally" | "actives.bandage"
-        | "actives.rf_adjust_dented_armor_ally" => SSID_ALLY_RESCUE,
-        "actives.throw_fire_bomb" | "actives.throw_daze_bomb" | "actives.throw_smoke_bomb"
-        | "actives.throw_acid_flask" | "actives.throw_holy_water"
-        | "actives.rf_sling_fire_bomb" | "actives.rf_sling_daze_bomb" | "actives.rf_sling_smoke_bomb"
-        | "actives.rf_sling_acid_flask" | "actives.rf_sling_holy_water" => SSID_THROW_BOMB,
-        "actives.unleash_wardog" | "actives.unleash_wolf" | "actives.unleash_direwolf" => SSID_UNLEASH_PET,
+        "actives.rf_swordmaster_stance_half_swording" => SSID_SM_STANCE_HS,
+        "actives.rf_swordmaster_stance_reverse_grip" => SSID_SM_STANCE_RG,
+        "actives.rf_swordmaster_stance_meisterhau" => SSID_SM_STANCE_MH,
+        "actives.rf_command" => SSID_RF_COMMAND,
+        "actives.rf_encourage" => SSID_RF_ENCOURAGE,
+        "actives.bgp_discerning" => SSID_BGP_DISCERNING,
+        "actives.bgp_seal_vanguard" => SSID_BGP_SEAL_VANGUARD,
+        "actives.bgp_seal_center" => SSID_BGP_SEAL_CENTER,
+        "actives.bgp_seal_shadow" => SSID_BGP_SEAL_SHADOW,
+        "actives.rf_blitzkrieg" => SSID_RF_BLITZKRIEG,
+        "actives.rf_onslaught" => SSID_RF_ONSLAUGHT,
+        "actives.bgp_hunting_hour" => SSID_BGP_HUNTING_HOUR,
+        "actives.voice_of_davkul" => SSID_VOICE_DAVKUL,
+        "actives.sb_miracle_skill" => SSID_SB_MIRACLE,
+        "actives.rf_between_the_eyes" => SSID_BETWEEN_EYES,
+        "actives.rf_cheap_trick" => SSID_CHEAP_TRICK,
+        "actives.rf_sprint" => SSID_RF_SPRINT,
+        "actives.taunt" => SSID_TAUNT,
+        "actives.release_falcon" => SSID_FALCON,
+        "actives.berserker_mushrooms" | "actives.eat_mushrooms" => SSID_MUSHROOMS,
+        "actives.drink_antidote" => SSID_ANTIDOTE,
+        "actives.rf_adjust_dented_armor" => SSID_ADJUST_ARMOR,
+        "actives.break_ally_free" => SSID_BREAK_ALLY_FREE,
+        "actives.wake_ally" => SSID_WAKE_ALLY,
+        "actives.bandage_ally" | "actives.bandage" => SSID_BANDAGE_ALLY,
+        "actives.rf_adjust_dented_armor_ally" => SSID_ADJUST_ARMOR_ALLY,
+        "actives.sb_heal_skill" => SSID_SB_HEAL,
+        "actives.pale_marrow_paste" => SSID_MARROW_PASTE,
+        "actives.throw_fire_bomb" | "actives.sling_fire_bomb" | "actives.rf_sling_fire_bomb" => SSID_BOMB_FIRE,
+        "actives.throw_daze_bomb" | "actives.sling_daze_bomb" | "actives.rf_sling_daze_bomb" => SSID_BOMB_DAZE,
+        "actives.throw_smoke_bomb" | "actives.sling_smoke_bomb" | "actives.rf_sling_smoke_bomb" => SSID_BOMB_SMOKE,
+        "actives.throw_acid_flask" | "actives.sling_acid_flask" | "actives.rf_sling_acid_flask" => SSID_BOMB_ACID,
+        "actives.throw_holy_water" | "actives.sling_holy_water" | "actives.rf_sling_holy_water" => SSID_BOMB_HOLY,
+        "actives.unleash_wardog" | "actives.unleash_wolf" | "actives.unleash_direwolf"
+        | "actives.unleash_armored_wardog" | "actives.unleash_hound" => SSID_UNLEASH_PET,
+        "actives.pale_crusader_sanctify" => SSID_CRUS_SANCTIFY,
+        "actives.pale_crusader_holy_smite" => SSID_CRUS_HOLY_SMITE,
+        "actives.pale_crusader_indictment" => SSID_CRUS_INDICTMENT,
+        "actives.pale_crusader_redemption" => SSID_CRUS_REDEMPTION,
+        "actives.pale_crusader_blessing" => SSID_CRUS_BLESSING,
+        "actives.pale_crusader_inspiration" => SSID_CRUS_INSPIRATION,
+        "actives.pale_crusader_mercy" => SSID_CRUS_MERCY,
+        "actives.pale_crusader_cleanse_ally" | "actives.sb_puri_skill" => SSID_CRUS_CLEANSE,
+        "actives.pale_crusader_flagellate" => SSID_CRUS_FLAGELLATE,
+        "actives.rf_ancestral_summons" => SSID_ANCESTRAL_SUMMONS,
         "actives.hex" => SSID_HEX,
         "actives.charm" => SSID_CHARM,
         "actives.gruesome_feast" => SSID_GRUESOME_FEAST,
@@ -1126,6 +1256,12 @@ pub struct FlatActor {
     pub charm_turns: i8,
     pub nach_tier: u8,
     pub swallowed_uid: i8,
+    pub discerning_uses_left: u8,
+    pub sb_heal_charges: u8,
+    pub ijug_dmg: u8,
+    pub minion_hp_regen: u8,
+    pub minion_arm_regen: u8,
+    pub crus_turns: u8,
 }
 
 impl Default for FlatActor {
@@ -1322,6 +1458,12 @@ impl Default for FlatActor {
             charm_turns: 0,
             nach_tier: 0,
             swallowed_uid: -1,
+            discerning_uses_left: 0,
+            sb_heal_charges: 0,
+            ijug_dmg: 0,
+            minion_hp_regen: 0,
+            minion_arm_regen: 0,
+            crus_turns: 0,
         }
     }
 }
@@ -1468,6 +1610,12 @@ impl FlatActor {
         let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
         for i in 0..n {
             if self.skill_slots[i].ssid == slot.ssid {
+                // Preserve an already-usable universal secondary attack slot over trailing secondary skills.
+                if slot.ssid == SSID_SECONDARY_ATTACK
+                    && (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0
+                {
+                    return;
+                }
                 self.skill_slots[i] = slot;
                 return;
             }
@@ -1732,17 +1880,34 @@ impl FlatActor {
                 .unwrap_or(0);
             if tac_b != 0 {
                 self.tac_abil_mask |= tac_b;
+                if (tac_b & TAC_BGP_DISCERNING) != 0 && self.discerning_uses_left == 0 {
+                    self.discerning_uses_left = 3;
+                }
+                if (tac_b & TAC_SB_HEAL) != 0 && self.sb_heal_charges == 0 {
+                    self.sb_heal_charges = 3;
+                }
             }
             if bomb_b != 0 {
                 self.bomb_mask |= bomb_b;
             }
             let is_non_aoe_atk = (fl & SSLOT_FL_ATK) != 0 && (fl & SSLOT_FL_AOE) == 0;
-            if ssid == SSID_NONE && is_non_aoe_atk && set_pri && !self.has_skill_slot(SSID_SECONDARY_ATTACK) {
-                ssid = SSID_SECONDARY_ATTACK;
-            } else if matches!(ssid, SSID_PRIMARY_MELEE | SSID_PRIMARY_RANGED)
-                && set_pri
-                && !self.has_skill_slot(SSID_SECONDARY_ATTACK)
-            {
+            let is_aoe_atk = (fl & (SSLOT_FL_ATK | SSLOT_FL_AOE)) == (SSLOT_FL_ATK | SSLOT_FL_AOE);
+            let need_sec = self
+                .find_skill_slot(SSID_SECONDARY_ATTACK)
+                .map_or(true, |ex| (ex.flags & SSLOT_FL_USABLE) == 0 && (fl & SSLOT_FL_USABLE) != 0);
+            if ssid == SSID_NONE && is_aoe_atk && !self.has_skill_slot(SSID_AOE_SWEEP) {
+                ssid = SSID_AOE_SWEEP;
+            } else if ssid == SSID_NONE && is_non_aoe_atk {
+                if !set_pri {
+                    ssid = if (fl & SSLOT_FL_RANGED) != 0 {
+                        SSID_PRIMARY_RANGED
+                    } else {
+                        SSID_PRIMARY_MELEE
+                    };
+                } else if need_sec {
+                    ssid = SSID_SECONDARY_ATTACK;
+                }
+            } else if matches!(ssid, SSID_PRIMARY_MELEE | SSID_PRIMARY_RANGED) && set_pri && need_sec {
                 ssid = SSID_SECONDARY_ATTACK;
             }
             if ssid == SSID_NONE { continue; }
@@ -2108,11 +2273,15 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_tgt_attr(&self) -> f32 {
-        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 3 {
+        let mut t = if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 3 {
             self.tgt_attr * 1.10
         } else {
             self.tgt_attr
+        };
+        if (self.effects & EFF_BGP_SEAL_CENTER) != 0 {
+            t *= 2.0;
         }
+        t
     }
 
     /// Exact Reforged `rf_reach.nut`: halves effective reach when rooted (`ReachMult = 0.5`),
@@ -2226,7 +2395,7 @@ impl FlatActor {
                 && (self.skills & SK_PASSING_STEP) != 0
                 && !self.is_rooted()
                 && !self.has_shield())
-            || (self.ap >= 0 && (self.tac_abil_mask & TAC_BGP_SEAL) != 0)
+            || (self.ap >= 0 && (self.tac_abil_mask & TAC_BGP_SEAL_ANY) != 0)
     }
 
     #[inline]
@@ -2273,6 +2442,9 @@ impl FlatActor {
         if (self.effects & EFF_DEEP_IMPACT) != 0 {
             v *= 0.85;
         }
+        if (self.effects & EFF_DENTED_ARMOR) != 0 {
+            v *= 0.90;
+        }
         v
     }
 
@@ -2283,7 +2455,11 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_rsk_float(&self) -> f32 {
-        (self.r1_rsk_unbaked - f32::from(self.weaken_penalty)) * self.skill_mult()
+        let mut v = (self.r1_rsk_unbaked - f32::from(self.weaken_penalty)) * self.skill_mult();
+        if (self.effects & EFF_DENTED_ARMOR) != 0 {
+            v *= 0.90;
+        }
+        v
     }
 
     #[inline]
@@ -2320,6 +2496,9 @@ impl FlatActor {
         }
         if (self.effects & EFF_MUSHROOMS) != 0 {
             v -= 15.0;
+        }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 {
+            v -= 20.0;
         }
         if self.is_sleeping() {
             return 0;
@@ -2374,6 +2553,12 @@ impl FlatActor {
         }
         if (self.effects & EFF_MUSHROOMS) != 0 {
             v -= 15.0;
+        }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 {
+            v -= 20.0;
+        }
+        if (self.effects & EFF_BGP_SEAL_VANGUARD) != 0 && !self.has_shield() {
+            return 0;
         }
         if self.is_sleeping() {
             return 0;
@@ -3071,7 +3256,12 @@ fn eff_str_to_bit(s: &str) -> u64 {
         "effects.charmed" => EFF_CHARMED,
         "effects.hex_master" => EFF_HEX_MASTER,
         "effects.swallowed_whole" => EFF_SWALLOWED,
-        "effects.bgp_vessel" | "effects.bgp_seal_vanguard" | "effects.bgp_seal_center" | "effects.bgp_seal_shadow" => EFF_BGP_VESSEL,
+        "effects.bgp_vessel" => EFF_BGP_VESSEL,
+        "effects.bgp_seal_vanguard" => EFF_BGP_SEAL_VANGUARD,
+        "effects.bgp_seal_center" => EFF_BGP_SEAL_CENTER,
+        "effects.bgp_seal_shadow" => EFF_BGP_SEAL_SHADOW,
+        "effects.rf_commanded" => EFF_RF_COMMANDED,
+        "effects.rf_dented_armor" => EFF_DENTED_ARMOR,
         "effects.berserker_mushrooms" => EFF_MUSHROOMS,
         _ => 0,
     }
@@ -3644,6 +3834,61 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("hasSwp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SWEEPING_STRIKES; }
             if av.get("hasSng").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_SANGUINARY; }
             if av.get("hasBld").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BLOODLUST; }
+            if let Some(bs) = av.get("bldSt").and_then(|x| x.as_u64()) {
+                a.bloodlust_stacks = bs.min(2) as u8;
+                if a.bloodlust_stacks > 0 {
+                    a.perks2 |= PERK2_BLOODLUST;
+                }
+            }
+            if av.get("hasJug").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_JUGGERNAUT; }
+            if av.get("hasIJug").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_BGP_IRON_JUGGERNAUT;
+                a.flags |= FL_IMM_KB;
+                if a.ijug_dmg == 0 {
+                    a.ijug_dmg = 8;
+                }
+            }
+            if let Some(ijd) = av.get("ijDmg").and_then(|x| x.as_u64()) {
+                a.ijug_dmg = ijd.min(60) as u8;
+            }
+            if av.get("ijChg").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_IJUG_CHARGED; }
+            if av.get("hasPReg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_REGEN; }
+            if av.get("hasNReg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_NECRO_REGEN; }
+            if av.get("hasFoI").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_FLESH_OF_IRON; }
+            if let Some(mr) = av.get("minReg").and_then(|x| x.as_u64()) {
+                a.minion_hp_regen = mr.min(120) as u8;
+            }
+            if let Some(mar) = av.get("minAReg").and_then(|x| x.as_u64()) {
+                a.minion_arm_regen = mar.min(120) as u8;
+            }
+            if av.get("hasSoft").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SOFTEN_BLOWS; }
+            if av.get("softU").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.soften_blows_used = 1;
+            }
+            if let Some(pks) = av.get("perks").and_then(|x| x.as_array()) {
+                for pk in pks {
+                    let ps = pk.as_str().unwrap_or("");
+                    a.perks |= perk_str_to_bit(ps);
+                    a.perks2 |= perk2_str_to_bit(ps);
+                    if ps == "perk.bgp_iron_juggernaut" {
+                        a.flags |= FL_IMM_KB;
+                        if a.ijug_dmg == 0 {
+                            a.ijug_dmg = 8;
+                        }
+                    }
+                }
+            }
+            if av.get("isCmd").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RF_COMMANDED; }
+            if av.get("isDent").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_DENTED_ARMOR; }
+            if let Some(st_seal) = av.get("sealT").and_then(|x| x.as_u64()) {
+                match st_seal {
+                    1 => a.effects |= EFF_BGP_SEAL_VANGUARD,
+                    2 => a.effects |= EFF_BGP_SEAL_CENTER,
+                    3 => a.effects |= EFF_BGP_SEAL_SHADOW,
+                    _ => {}
+                }
+            }
+            if av.get("hasVes").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_BGP_VESSEL; }
             if av.get("hasUnl").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.perks |= PERK_PALE_UNLIFE;
                 if av.get("unlUsed").and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -3663,7 +3908,16 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             let mut fat_init_m = 1.0f32;
             if (a.perks & PERK_RELENTLESS) != 0 { fat_init_m *= 0.50; }
             if (a.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
-            a.r1_init_base = ((a.init as i32) + ((a.fat as f32) * fat_init_m).round() as i32) as i16;
+            let mut init_unbaked = a.init as f32;
+            if (a.effects & EFF_BGP_VESSEL) != 0 {
+                init_unbaked -= 10.0;
+            }
+            if (a.perks2 & PERK2_BLOODLUST) != 0 && a.bloodlust_stacks > 0 {
+                let bl_m = 1.0 + 0.15 * (a.bloodlust_stacks as f32);
+                init_unbaked /= bl_m;
+                a.brav = ((a.brav as f32) / bl_m).round().clamp(1.0, 500.0) as i16;
+            }
+            a.r1_init_base = (init_unbaked.round() as i32 + ((a.fat as f32) * fat_init_m).round() as i32) as i16;
             if (a.perks & PERK_DODGE) != 0 {
                 a.r1_dodge_bonus = ((a.init.max(0) as f32) * 0.15).floor() as i16;
             }
@@ -3717,8 +3971,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             // Invert active dynamic multipliers/flat buffs so `effective_*()` returns the exact live stat
             // at parse time (0 double-counting!) and updates accurately as buffs expire during rollouts.
             a.parse_pale_combat(av, false);
-            let msk_live_m = a.skill_mult() * if a.daze_turns > 0 { 0.75 } else { 1.0 };
-            let rsk_live_m = a.skill_mult();
+            let dent_m = if (a.effects & EFF_DENTED_ARMOR) != 0 { 0.90 } else { 1.0 };
+            let msk_live_m = a.skill_mult() * if a.daze_turns > 0 { 0.75 } else { 1.0 } * dent_m;
+            let rsk_live_m = a.skill_mult() * dent_m;
             a.r1_msk_unbaked = (a.msk as f32) / msk_live_m.max(0.25)
                 + f32::from(a.weaken_penalty) - if a.wight_order { 10.0 } else { 0.0 };
             a.r1_rsk_unbaked = (a.rsk as f32) / rsk_live_m.max(0.25) + f32::from(a.weaken_penalty);
@@ -3737,6 +3992,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 let rm = if (a.effects & EFF_NET) != 0 && (a.effects & (EFF_ROOTED | EFF_WEB)) == 0 { 0.75 } else { 0.55 };
                 md_u /= rm;
             }
+            if (a.effects & EFF_BGP_VESSEL) != 0 { md_u -= 5.0; }
             if a.hold_steady_turns > 0 || (a.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
             if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { md_u += 10.0; }
             a.r1_mdef_unbaked = md_u + f32::from(a.weaken_penalty) - a.pale.melee_defense_modifier();
@@ -3756,6 +4012,12 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
 
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots(sk_slots);
+            }
+            if let Some(dr) = av.get("discRem").and_then(|x| x.as_u64()) {
+                a.discerning_uses_left = dr.min(10) as u8;
+            }
+            if let Some(sbh) = av.get("sbHealC").and_then(|x| x.as_u64()) {
+                a.sb_heal_charges = sbh.min(10) as u8;
             }
             if let Some(mvc) = av.get("mvC").and_then(|x| x.as_array()) {
                 if mvc.len() >= 6 {
@@ -4598,8 +4860,10 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         a.skills |= SK_KNOCK_BACK;
                     } else if sid == "actives.bgp_devastating_sweep" {
                         a.skills |= SK_AOE_SWEEP;
-                    } else if matches!(sid, "actives.unleash_wardog" | "actives.unleash_wolf" | "actives.unleash_direwolf") {
+                    } else if matches!(sid, "actives.unleash_wardog" | "actives.unleash_wolf" | "actives.unleash_direwolf" | "actives.unleash_armored_wardog" | "actives.unleash_hound") {
                         a.flags2 |= FL2_HAS_UNLEASH_PET;
+                    } else if matches!(sid, "actives.rf_swordmaster_push_through" | "actives.rf_swordmaster_push") {
+                        a.flags2 |= FL2_HAS_LINE_BREAKER;
                     }
                     let mut sl_ssid = ssid_from_name(sid);
                     let mut sl_sec_fl = sec_flags_from_sid(sid);

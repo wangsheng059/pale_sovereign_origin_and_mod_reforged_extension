@@ -1868,14 +1868,14 @@ fn test_g87_cat3_bombs_ally_rescue_pets_line_breaker_and_bgp() {
         assert_eq!(s.actors[0].tile, old_foe_t, "Line Breaker must advance into enemy's old tile");
         assert_ne!(s.actors[2].tile, old_foe_t);
     }
-    // 5. BGP Actives: 0-AP R1 Seal, Discerning (EFF_BGP_VESSEL), Hunting Hour (50% fat recovery), Feint (2-hex beast swap)
+    // 5. BGP Actives: 0-AP R1 Seal (separate from EFF_BGP_VESSEL), Discerning (EFF_BGP_VESSEL), Hunting Hour (50% fat recovery), Feint (2-hex beast swap)
     {
         let mut s = st.fast_clone(14);
-        assert!(execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_BGP_SEAL));
+        assert!(execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_BGP_SEAL_VANGUARD));
         assert_eq!(s.actors[0].ap, 9, "R1 bgp_seal must cost 0 AP");
-        assert_ne!(s.actors[1].effects & EFF_BGP_VESSEL, 0);
-        s.actors[1].effects &= !EFF_BGP_VESSEL;
-        assert!(execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_BGP_DISCERNING));
+        assert_ne!(s.actors[1].effects & EFF_BGP_SEAL_VANGUARD, 0);
+        assert_eq!(s.actors[1].effects & EFF_BGP_VESSEL, 0, "Seal must NOT occupy EFF_BGP_VESSEL");
+        assert!(execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_BGP_DISCERNING), "Discerning must succeed on an already-sealed brother");
         assert_ne!(s.actors[1].effects & EFF_BGP_VESSEL, 0);
         s.actors[0].ap = 9;
         s.actors[0].fat = 60;
@@ -2007,4 +2007,609 @@ fn test_g87_cat4_special_monsters_hexe_nachzehrer_schrat_serpent_lindwurm() {
         assert!(execute_mon_tail_slam_rs(&mut s, 1, aim_t));
         assert_eq!(s.actors[1].ap, 4);
     }
+}
+
+#[test]
+fn test_g87_audit_01_02_officer_command_encourage_slot_isolation_and_ap_cap() {
+    let make_officer_state = |cmd_first: bool, cmd_usable: u64, ally_ap: i64, ally_mor: i64, ally_x: i64| {
+        let cmd_slot = json!(["actives.rf_command", 5, 20, 1, 3, 0, cmd_usable, 100, 0, 0]);
+        let enc_slot = json!(["actives.rf_encourage", 4, 15, 1, 2, 0, 8, 100, 0, 0]);
+        let sk_slots = if cmd_first {
+            json!([["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25], cmd_slot, enc_slot])
+        } else {
+            json!([["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25], enc_slot, cmd_slot])
+        };
+        let payload = json!({
+            "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+            "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+            "actors": [
+                {
+                    "id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                    "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                    "msk": 80, "rsk": 50, "mdef": 15, "rdef": 10, "init": 100, "brav": 70,
+                    "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                    "skSlots": sk_slots
+                },
+                {
+                    "id": 2, "side": 0, "x": ally_x, "y": 6, "hp": 100, "hpMax": 100,
+                    "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                    "fat": 0, "fatMax": 120, "ap": ally_ap, "apMax": 9,
+                    "msk": 80, "rsk": 50, "mdef": 15, "rdef": 10, "init": 90, "brav": 55,
+                    "dMin": 45, "dMax": 65, "mor": ally_mor, "pAp": 4, "pMaxR": 1, "turnDone": 0
+                },
+                {
+                    "id": 10, "side": 1, "x": 9, "y": 6, "hp": 100, "hpMax": 100,
+                    "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                    "msk": 65, "rsk": 40, "mdef": 10, "rdef": 10, "init": 80,
+                    "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }
+            ]
+        })
+        .to_string();
+        parse_live_public_json(&payload, 87401).expect("officer state").0
+    };
+
+    // Audit 01: Both forward and reverse skSlots order charge exact (5,20) for rf_command & (4,15) for rf_encourage.
+    for cmd_first in [true, false] {
+        let mut s_cmd = make_officer_state(cmd_first, 8, 8, 3, 4);
+        assert!(execute_officer_cmd_rs(&mut s_cmd, 0, 1, OFF_SUB_COMMAND));
+        assert_eq!((s_cmd.actors[0].ap, s_cmd.actors[0].fat), (4, 20), "rf_command must deduct 5 AP / 20 Fat regardless of skSlots order");
+        assert_eq!(s_cmd.actors[1].ap, 9, "8/9 AP ally must recover +1 AP to 9");
+
+        let mut s_enc = make_officer_state(cmd_first, 8, 9, 2, 4);
+        assert!(execute_officer_cmd_rs(&mut s_enc, 0, 1, OFF_SUB_ENCOURAGE));
+        assert_eq!((s_enc.actors[0].ap, s_enc.actors[0].fat), (5, 15), "rf_encourage must deduct 4 AP / 15 Fat regardless of skSlots order");
+    }
+
+    // Audit 01: Root-unusable rf_command (flags=0 -> SSLOT_FL_LIVE_CHECKED without SSLOT_FL_USABLE) blocks both candidates & execution.
+    {
+        let mut s_un = make_officer_state(true, 0, 8, 3, 4);
+        let cands = generate_candidates_rs(&s_un, 0, 32);
+        assert!(
+            !cands.iter().any(|c| c.kind == OFFICER_CMD_KIND && c.dest_tile == OFF_SUB_COMMAND),
+            "Root-unusable rf_command must not generate candidates"
+        );
+        assert!(!execute_officer_cmd_rs(&mut s_un, 0, 1, OFF_SUB_COMMAND), "Root-unusable rf_command must fail execution");
+    }
+
+    // Audit 02: Full 9/9 AP target stays at 9 AP (never 10), sets EFF_RF_COMMANDED blocking 2nd command, rejects stunned/fleeing/turn-done.
+    {
+        let mut s = make_officer_state(true, 8, 9, 3, 4);
+        assert!(execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_COMMAND));
+        assert_eq!(s.actors[1].ap, 9, "Full 9/9 AP target MUST NOT exceed ap_max");
+        assert_ne!(s.actors[1].effects & EFF_RF_COMMANDED, 0);
+        s.actors[0].ap = 9;
+        assert!(!execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_COMMAND), "Already commanded ally cannot be commanded again in same round");
+
+        let mut s_st = make_officer_state(true, 8, 7, 3, 4);
+        s_st.actors[1].stun_turns = 1;
+        s_st.actors[1].effects |= EFF_STUNNED;
+        assert!(!execute_officer_cmd_rs(&mut s_st, 0, 1, OFF_SUB_COMMAND), "Stunned target must be rejected");
+
+        let mut s_fl = make_officer_state(true, 8, 7, 0, 4);
+        assert!(!execute_officer_cmd_rs(&mut s_fl, 0, 1, OFF_SUB_COMMAND), "Fleeing target must be rejected");
+
+        let mut s_dn = make_officer_state(true, 8, 7, 3, 4);
+        s_dn.actors[1].is_turn_done = 1;
+        assert!(!execute_officer_cmd_rs(&mut s_dn, 0, 1, OFF_SUB_COMMAND), "Turn-done target must be rejected");
+    }
+
+    // Audit 02: rf_encourage enforces actor.morale - target.morale >= dist AND 1/turn spent check.
+    {
+        // Caster morale=3 (Steady), ally morale=2 (Wavering), dist=2 (x=5 vs x=3): diff=1 < dist=2 -> rejected!
+        let mut s_far = make_officer_state(true, 8, 9, 2, 3);
+        assert!(!execute_officer_cmd_rs(&mut s_far, 0, 1, OFF_SUB_ENCOURAGE), "Encourage requires morale_diff >= dist");
+        // Raise caster morale to 4 (Confident): diff=2 >= dist=2 -> succeeds once, then blocked by EFF_ENCOURAGE_SPENT!
+        s_far.actors[0].morale = MORALE_CONFIDENT;
+        assert!(execute_officer_cmd_rs(&mut s_far, 0, 1, OFF_SUB_ENCOURAGE));
+        assert_ne!(s_far.actors[0].effects & EFF_ENCOURAGE_SPENT, 0);
+        s_far.actors[0].ap = 9;
+        s_far.actors[1].morale = MORALE_WAVERING;
+        assert!(!execute_officer_cmd_rs(&mut s_far, 0, 1, OFF_SUB_ENCOURAGE), "Encourage is strictly 1/turn");
+    }
+}
+
+#[test]
+fn test_g87_audit_03_adjust_dented_armor_no_durability_heal_and_candidates() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 45, "bArmMax": 150, "hArm": 35, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 54, "mdef": 15, "rdef": 10, "init": 100,
+                "dMin": 50, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "isDent": true, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25],
+                    ["actives.rf_adjust_dented_armor", 7, 30, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_adjust_dented_armor_ally", 7, 20, 1, 1, 0, 8, 100, 0, 0]
+                ]
+            },
+            {
+                "id": 2, "side": 0, "x": 4, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 45, "bArmMax": 150, "hArm": 35, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 54, "mdef": 15, "rdef": 10, "init": 95,
+                "dMin": 50, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "isDent": true, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 9, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 40, "mdef": 10, "rdef": 10, "init": 80,
+                "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, _) = parse_live_public_json(&payload, 87403).expect("dented armor state");
+
+    // Both self (68/8) and ally (69/4) must be generated when unengaged with EFF_DENTED_ARMOR.
+    let cands = generate_candidates_rs(&st, 0, 48);
+    assert!(
+        cands.iter().any(|c| c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_ADJUST_ARMOR),
+        "Self adjust_dented_armor (68/8) candidate must be generated"
+    );
+    assert!(
+        cands.iter().any(|c| c.kind == ALLY_RESCUE_KIND && c.dest_tile == RESC_SUB_ADJUST_ARMOR_ALLY && c.target_uid == 1),
+        "Ally adjust_dented_armor_ally (69/4) candidate must be generated"
+    );
+
+    // Self adjust: removes EFF_DENTED_ARMOR (msk rises 72 -> 80), keeps armor strictly 35/45!
+    {
+        let mut s = st.fast_clone(1);
+        assert_eq!(s.actors[0].effective_msk(), 72);
+        assert!(execute_tactical_buff_rs(&mut s, 0, BUFF_SUB_ADJUST_ARMOR));
+        assert_eq!(s.actors[0].effects & EFF_DENTED_ARMOR, 0);
+        assert_eq!((s.actors[0].head_arm, s.actors[0].body_arm), (35, 45), "Self adjust must NOT add armor durability");
+        assert_eq!((s.actors[0].ap, s.actors[0].fat), (2, 30));
+        assert_eq!(s.actors[0].effective_msk(), 80, "Removing EFF_DENTED_ARMOR must restore /0.90 MSk");
+    }
+
+    // Ally adjust: costs (7, 20), removes EFF_DENTED_ARMOR on ally, keeps ally armor strictly 35/45!
+    {
+        let mut s = st.fast_clone(2);
+        assert!(execute_ally_rescue_rs(&mut s, 0, 1, RESC_SUB_ADJUST_ARMOR_ALLY));
+        assert_eq!(s.actors[1].effects & EFF_DENTED_ARMOR, 0);
+        assert_eq!((s.actors[1].head_arm, s.actors[1].body_arm), (35, 45), "Ally adjust must NOT add armor durability");
+        assert_eq!((s.actors[0].ap, s.actors[0].fat), (2, 20));
+    }
+
+    // ZoC blocks both self & ally adjust_dented_armor.
+    {
+        let mut s = st.fast_clone(3);
+        let foe_old = s.actors[2].tile;
+        let adj_t = (6 * 16 + 6) as i16;
+        s.occ_actor[foe_old as usize] = -1;
+        s.actors[2].tile = adj_t;
+        s.occ_actor[adj_t as usize] = 2;
+        assert!(!execute_tactical_buff_rs(&mut s, 0, BUFF_SUB_ADJUST_ARMOR), "Self adjust must fail in ZoC");
+        assert!(!execute_ally_rescue_rs(&mut s, 0, 1, RESC_SUB_ADJUST_ARMOR_ALLY), "Ally adjust must fail when caster in ZoC");
+    }
+}
+
+#[test]
+fn test_g87_audit_04_05_swordmaster_meisterhau_push_through_and_direwolf() {
+    assert_eq!(ssid_from_name("actives.rf_swordmaster_push_through"), SSID_LINE_BREAKER);
+    assert_eq!(ssid_from_name("actives.unleash_direwolf"), SSID_UNLEASH_PET);
+    assert_eq!(ssid_from_name("actives.rf_swordmaster_stance_meisterhau"), SSID_SM_STANCE_MH);
+
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 95, "rsk": 40, "mdef": 35, "rdef": 15, "init": 115,
+                "dMin": 50, "dMax": 65, "mor": 3, "pAp": 4, "pMaxR": 1, "smSt": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25],
+                    ["actives.rf_swordmaster_stance_half_swording", 3, 1, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_swordmaster_stance_meisterhau", 3, 1, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_swordmaster_push_through", 4, 25, 1, 1, 0, 136, 100, 0, 0],
+                    ["actives.unleash_direwolf", 3, 10, 1, 1, 0, 8, 100, 0, 0]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 180, "bArmMax": 180, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 70, "rsk": 40, "mdef": 15, "rdef": 10, "init": 85,
+                "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87404).expect("sm state");
+    assert_ne!(st.actors[0].flags2 & FL2_HAS_LINE_BREAKER, 0);
+    assert_ne!(st.actors[0].flags2 & FL2_HAS_UNLEASH_PET, 0);
+
+    let cands = generate_candidates_rs(&st, 0, 48);
+    assert!(
+        cands.iter().any(|c| c.kind == SM_STANCE_KIND && c.dest_tile == SM_STANCE_MEISTERHAU),
+        "Meisterhau (65/3) candidate must be generated when sm_stance != 3"
+    );
+    assert!(execute_sm_stance_rs(&mut st, 0, SM_STANCE_MEISTERHAU));
+    assert_eq!(st.actors[0].sm_stance, SM_STANCE_MEISTERHAU as u8);
+    assert_eq!((st.actors[0].ap, st.actors[0].fat), (6, 1));
+    assert_ne!(st.actors[0].tac_abil_mask & TAC_SM_TACKLE, 0);
+    assert_ne!(st.actors[0].tac_abil_mask & TAC_SM_KICK, 0);
+    assert_ne!(st.actors[0].flags2 & FL2_HAS_LINE_BREAKER, 0);
+}
+
+#[test]
+fn test_g87_audit_06_three_bgp_seals_independent_from_discerning() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3, 4, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 50, "mdef": 15, "rdef": 10, "init": 100,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25],
+                    ["actives.bgp_seal_vanguard", 0, 0, 1, 8, 0, 8, 100, 0, 0],
+                    ["actives.bgp_seal_center", 0, 0, 1, 8, 0, 8, 100, 0, 0],
+                    ["actives.bgp_seal_shadow", 0, 0, 1, 8, 0, 8, 100, 0, 0],
+                    ["actives.bgp_discerning", 3, 8, 1, 4, 0, 8, 100, 0, 0]
+                ]
+            },
+            {"id": 2, "side": 0, "x": 4, "y": 6, "hp": 100, "hpMax": 100, "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 85, "rsk": 30, "mdef": 15, "rdef": 10, "init": 90, "dMin": 55, "dMax": 75, "mor": 3, "pAp": 6, "pMaxR": 1, "is2H": true, "turnDone": 0},
+            {"id": 3, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100, "bArm": 250, "bArmMax": 250, "hArm": 250, "hArmMax": 250, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 35, "rdef": 25, "init": 80, "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+            {"id": 4, "side": 0, "x": 5, "y": 7, "hp": 90, "hpMax": 90, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 85, "rsk": 80, "mdef": 20, "rdef": 20, "init": 125, "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 9, "y": 6, "hp": 100, "hpMax": 100, "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 65, "rsk": 40, "mdef": 10, "rdef": 10, "init": 75, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87406).expect("seals state");
+    assert_eq!(st.actors[0].discerning_uses_left, 3);
+
+    // Apply all 3 seals to 3 distinct brothers in Round 1 without wiping the other 2 seals!
+    assert!(execute_officer_cmd_rs(&mut st, 0, 1, OFF_SUB_BGP_SEAL_VANGUARD));
+    assert_ne!(st.actors[1].effects & EFF_BGP_SEAL_VANGUARD, 0);
+    assert_eq!(st.actors[0].tac_abil_mask & TAC_BGP_SEAL_VANGUARD, 0);
+    assert_ne!(st.actors[0].tac_abil_mask & TAC_BGP_SEAL_CENTER, 0);
+    assert_ne!(st.actors[0].tac_abil_mask & TAC_BGP_SEAL_SHADOW, 0);
+
+    // Cannot double-seal Ally 1, CAN seal Ally 2 & Ally 3!
+    assert!(!execute_officer_cmd_rs(&mut st, 0, 1, OFF_SUB_BGP_SEAL_CENTER));
+    assert!(execute_officer_cmd_rs(&mut st, 0, 2, OFF_SUB_BGP_SEAL_CENTER));
+    assert!(execute_officer_cmd_rs(&mut st, 0, 3, OFF_SUB_BGP_SEAL_SHADOW));
+    assert_ne!(st.actors[2].effects & EFF_BGP_SEAL_CENTER, 0);
+    assert_ne!(st.actors[3].effects & EFF_BGP_SEAL_SHADOW, 0);
+
+    // Discerning MUST succeed on already-sealed Ally 1 (independent state bit)!
+    assert!(execute_officer_cmd_rs(&mut st, 0, 1, OFF_SUB_BGP_DISCERNING));
+    assert_ne!(st.actors[1].effects & EFF_BGP_VESSEL, 0);
+    assert_eq!(st.actors[0].discerning_uses_left, 2);
+}
+
+#[test]
+fn test_g87_audit_07_five_sling_alchemy_bombs() {
+    let sling_cases = [
+        ("actives.sling_fire_bomb", SSID_BOMB_FIRE, BOMB_FIRE | BOMB_SLING_RANGE),
+        ("actives.sling_daze_bomb", SSID_BOMB_DAZE, BOMB_DAZE | BOMB_SLING_RANGE),
+        ("actives.sling_smoke_bomb", SSID_BOMB_SMOKE, BOMB_SMOKE | BOMB_SLING_RANGE),
+        ("actives.sling_acid_flask", SSID_BOMB_ACID, BOMB_ACID | BOMB_SLING_RANGE),
+        ("actives.sling_holy_water", SSID_BOMB_HOLY, BOMB_HOLY | BOMB_SLING_RANGE),
+    ];
+    for (sid, exp_ssid, exp_bit) in sling_cases {
+        assert_eq!(ssid_from_name(sid), exp_ssid, "sling sid {} must map to dedicated SSID", sid);
+        assert_eq!(bomb_bit_from_sid(sid), exp_bit, "sling sid {} must map to bomb bit + sling range", sid);
+    }
+
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 3, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 80, "mdef": 10, "rdef": 15, "init": 100,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 5, "pMaxR": 6, "isRng": true, "turnDone": 0,
+                "skSlots": [
+                    ["actives.sling_stone", 5, 15, 2, 6, 0, 13, 100, 100, 35],
+                    ["actives.sling_fire_bomb", 5, 25, 2, 6, 0, 12, 100, 0, 0],
+                    ["actives.sling_daze_bomb", 5, 25, 2, 6, 0, 12, 100, 0, 0],
+                    ["actives.sling_smoke_bomb", 5, 25, 2, 6, 0, 12, 100, 0, 0],
+                    ["actives.sling_acid_flask", 5, 25, 2, 6, 0, 12, 100, 0, 0],
+                    ["actives.sling_holy_water", 5, 25, 2, 6, 0, 12, 100, 0, 0]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 8, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 40, "mdef": 10, "rdef": 10, "init": 80,
+                "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "isUd": true, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87407).expect("sling bomb state");
+    assert_eq!(st.actors[0].bomb_mask & BOMB_ANY_MASK, BOMB_ANY_MASK);
+    assert_ne!(st.actors[0].bomb_mask & BOMB_SLING_RANGE, 0);
+    // Target at dist=5 (x=3 -> x=8): Sling Daze Bomb succeeds at range 5 and deducts (5, 25)!
+    let ft = st.actors[1].tile;
+    assert!(execute_throw_bomb_rs(&mut st, 0, ft, BOMB_SUB_DAZE));
+    assert_eq!((st.actors[0].ap, st.actors[0].fat), (4, 25));
+    assert_ne!(st.actors[1].effects & EFF_DAZED, 0);
+    // Sling bomb is blocked when engaged in melee ZoC!
+    st.actors[0].ap = 9;
+    let adj_t = (4 * 16 + 6) as i16;
+    st.occ_actor[ft as usize] = -1;
+    st.actors[1].tile = adj_t;
+    st.occ_actor[adj_t as usize] = 1;
+    assert!(!execute_throw_bomb_rs(&mut st, 0, (7 * 16 + 6) as i16, BOMB_SUB_FIRE), "Sling bomb must be blocked in melee ZoC");
+}
+
+#[test]
+fn test_g87_audit_08_09_crusader_skills_and_skillbook_heal_miracle() {
+    let crus_sids = [
+        ("actives.pale_crusader_sanctify", SSID_CRUS_SANCTIFY),
+        ("actives.pale_crusader_holy_smite", SSID_CRUS_HOLY_SMITE),
+        ("actives.pale_crusader_indictment", SSID_CRUS_INDICTMENT),
+        ("actives.pale_crusader_redemption", SSID_CRUS_REDEMPTION),
+        ("actives.pale_crusader_blessing", SSID_CRUS_BLESSING),
+        ("actives.pale_crusader_inspiration", SSID_CRUS_INSPIRATION),
+        ("actives.pale_crusader_mercy", SSID_CRUS_MERCY),
+        ("actives.pale_crusader_cleanse_ally", SSID_CRUS_CLEANSE),
+        ("actives.pale_crusader_flagellate", SSID_CRUS_FLAGELLATE),
+    ];
+    for (sid, exp_ssid) in crus_sids {
+        let got = ssid_from_name(sid);
+        assert_eq!(got, exp_ssid);
+        assert_ne!(got, SSID_PALE_SPECIAL, "Crusader active {} must not fall into dummy SSID_PALE_SPECIAL", sid);
+    }
+    assert_eq!(ssid_from_name("actives.sb_heal_skill"), SSID_SB_HEAL);
+    assert_eq!(ssid_from_name("actives.sb_miracle_skill"), SSID_SB_MIRACLE);
+    assert_eq!(ssid_from_name("actives.pale_marrow_paste"), SSID_MARROW_PASTE);
+
+    // Skillbook Heal + Miracle + Marrow Paste + Crusader Min-node Indictment/Sanctify/Mercy
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 80, "hpMax": 100,
+                "bArm": 100, "bArmMax": 200, "hArm": 100, "hArmMax": 200,
+                "fat": 30, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 50, "mdef": 15, "rdef": 10, "init": 100, "brav": 60,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "sbHealC": 3, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25],
+                    ["actives.sb_heal_skill", 3, 15, 1, 5, 0, 8, 100, 0, 0],
+                    ["actives.sb_miracle_skill", 4, 15, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.pale_marrow_paste", 4, 10, 1, 1, 0, 8, 100, 0, 0]
+                ]
+            },
+            {
+                "id": 2, "side": 0, "x": 4, "y": 6, "hp": 40, "hpMax": 100,
+                "bArm": 20, "bArmMax": 200, "hArm": 30, "hArmMax": 200,
+                "fat": 40, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 10, "rdef": 10, "init": 90,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "isUd": true, "bleedSt": 2, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 8, "y": 6, "hp": 120, "hpMax": 120,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 40, "mdef": 20, "rdef": 15, "init": 95,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25],
+                    ["actives.pale_crusader_indictment", 4, 15, 1, 5, 0, 8, 100, 0, 0],
+                    ["actives.pale_crusader_sanctify", 5, 20, 1, 3, 0, 8, 100, 0, 0]
+                ]
+            }
+        ]
+    })
+    .to_string();
+    let (st, _) = parse_live_public_json(&payload, 87408).expect("crusader+sb state");
+
+    // sb_heal_skill: brav=60 -> +50 HP (40->90) & +110 armor (20->130, 30->140), charges 3->2!
+    {
+        let mut s = st.fast_clone(1);
+        assert!(execute_ally_rescue_rs(&mut s, 0, 1, RESC_SUB_SB_HEAL));
+        assert_eq!(s.actors[1].hp, 90);
+        assert_eq!((s.actors[1].body_arm, s.actors[1].head_arm), (130, 140));
+        assert_eq!(s.actors[0].sb_heal_charges, 2);
+        assert_eq!((s.actors[0].ap, s.actors[0].fat), (6, 45));
+    }
+    // pale_marrow_paste: heals adjacent undead +25% HP (40->65) & clears bleed!
+    {
+        let mut s = st.fast_clone(2);
+        assert!(execute_ally_rescue_rs(&mut s, 0, 1, RESC_SUB_MARROW_PASTE));
+        assert_eq!(s.actors[1].hp, 65);
+        assert_eq!(s.actors[1].bleed_stacks, 0);
+    }
+    // sb_miracle_skill: heals 2-hex allies +20 HP / -20 Fat (living actor 0: 30 + 15 cost - 20 heal = 25)!
+    {
+        let mut s = st.fast_clone(3);
+        assert!(execute_company_order_rs(&mut s, 0, ORD_SUB_SB_MIRACLE));
+        assert_eq!(s.actors[0].hp, 100);
+        assert_eq!(s.actors[0].fat, 25);
+        assert_eq!(s.actors[1].hp, 60);
+    }
+    // Enemy Crusader Min-node generates & executes MON_CRUSADER_KIND (Indictment -> -20 MDef/RDef)
+    {
+        let mut s = st.fast_clone(4);
+        let ecands = generate_enemy_min_cands_rs(&s, 2, 12);
+        assert!(ecands.iter().any(|c| c.kind == MON_CRUSADER_KIND), "Enemy Crusader must generate MON_CRUSADER_KIND candidates");
+        let md0 = s.actors[0].effective_mdef(0);
+        assert!(execute_crusader_skill_rs(&mut s, 2, 0, CRUS_SUB_INDICTMENT));
+        assert_ne!(s.actors[0].effects & EFF_CRUS_INDICTED, 0);
+        assert_eq!(s.actors[0].effective_mdef(0), md0 - 20);
+    }
+}
+
+#[test]
+fn test_g87_audit_10_secondary_attack_first_usable_preserved() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 40, "mdef": 15, "rdef": 10, "init": 110,
+                "dMin": 35, "dMax": 50, "mor": 3, "pAp": 3, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.stab", 3, 6, 1, 1, 0, 9, 100, 100, 20],
+                    ["actives.deathblow", 3, 12, 1, 1, 0, 9, 100, 100, 20],
+                    ["actives.bgp_devastating_blow", 6, 25, 1, 1, 0, 1, 140, 100, 30]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 40, "mdef": 10, "rdef": 10, "init": 80,
+                "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, _) = parse_live_public_json(&payload, 87410).expect("sec order state");
+    let sec = st.actors[0].secondary_attack_slot().expect("secondary slot must exist");
+    assert_eq!(sec.ap_cost, 3, "First usable secondary attack (deathblow) must NOT be overwritten by trailing unusable secondary");
+    assert_ne!(sec.sec_flags & SEC_FL_DEATHBLOW, 0);
+    assert_ne!(sec.flags & SSLOT_FL_USABLE, 0);
+}
+
+#[test]
+fn test_g87_audit_11_12_undead_regen_and_soften_blows_once_per_turn() {
+    // Audit 11: hasPReg & perks[] string array heal 60/100 -> 68/100; minion minReg/minAReg heal directly.
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 60, "hpMax": 100,
+                "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 40, "mdef": 0, "rdef": 0, "init": 90,
+                "dMin": 20, "dMax": 20, "mor": 3, "pAp": 4, "pMaxR": 1,
+                "isUd": true, "hasPReg": true, "hasSoft": true, "turnDone": 0
+            },
+            {
+                "id": 2, "side": 0, "x": 4, "y": 6, "hp": 50, "hpMax": 100,
+                "bArm": 40, "bArmMax": 100, "hArm": 30, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 40, "mdef": 5, "rdef": 5, "init": 80,
+                "dMin": 20, "dMax": 20, "mor": 3, "pAp": 4, "pMaxR": 1,
+                "isUd": true, "isSum": true, "minReg": 13, "minAReg": 18, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 200, "rsk": 40, "mdef": 0, "rdef": 0, "init": 100,
+                "dMin": 20, "dMax": 20, "mor": 3, "pAp": 4, "pMaxR": 1,
+                "perks": ["perk.pale_ud_regenerative"], "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87411).expect("regen+soften state");
+    assert_ne!(st.actors[0].perks & PERK_PALE_REGEN, 0);
+    assert_ne!(st.actors[0].perks & PERK_SOFTEN_BLOWS, 0);
+    assert_ne!(st.actors[2].perks & PERK_PALE_REGEN, 0, "perks[] array must set PERK_PALE_REGEN");
+
+    assert!(on_actor_turn_start(&mut st, 0));
+    assert_eq!(st.actors[0].hp, 68, "pale_ud_regenerative must heal 60/100 -> 68/100 on turn start");
+
+    assert!(on_actor_turn_start(&mut st, 1));
+    assert_eq!(st.actors[1].hp, 63, "minion minReg=13 must heal 50 -> 63");
+    assert_eq!((st.actors[1].body_arm, st.actors[1].head_arm), (58, 48), "minion minAReg=18 must repair body & head armor");
+
+    // Audit 12: soften_blows reduces ONLY the 1st qualifying hit (-25%: 20 -> 15); 2nd hit in same turn deals full 20!
+    st.actors[0].hp = 100;
+    st.actors[0].soften_blows_used = 0;
+    st.actors[2].head_chance = 0;
+    let mut prof = AttackProfile::primary_of(&st.actors[2]);
+    prof.ap_cost = 0;
+    prof.fat_cost = 0;
+    prof.hit_bonus = 95;
+    assert!(execute_attack(&mut st, 2, 0, &prof));
+    assert_eq!(st.actors[0].hp, 85, "First hit with soften_blows must deal 15 (20 * 0.75)");
+    assert_eq!(st.actors[0].soften_blows_used, 1, "First qualifying hit must consume soften_blows_used");
+
+    assert!(execute_attack(&mut st, 2, 0, &prof));
+    assert_eq!(st.actors[0].hp, 65, "Second hit in same turn must deal full 20 (85 -> 65)");
+
+    // Resets on defender's own turn start!
+    assert!(on_actor_turn_start(&mut st, 0));
+    assert_eq!(st.actors[0].soften_blows_used, 0);
+}
+
+#[test]
+fn test_g87_audit_13_14_juggernaut_perks_and_bloodlust_stacks_unbake() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 3, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 200, "rsk": 40, "mdef": 15, "rdef": 10, "init": 130, "brav": 65,
+                "dMin": 30, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1,
+                "hasJug": true, "hasIJug": true, "ijDmg": 10, "hasBld": true, "bldSt": 2, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 0, "rdef": 0, "init": 80,
+                "dMin": 20, "dMax": 20, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87413).expect("jug+bld state");
+
+    // Audit 13: hasJug + hasIJug parsed cleanly & straight 2-hex ray move charges +10 flat melee damage!
+    assert_ne!(st.actors[0].perks2 & PERK2_JUGGERNAUT, 0);
+    assert_ne!(st.actors[0].perks2 & PERK2_BGP_IRON_JUGGERNAUT, 0);
+    assert_ne!(st.actors[0].flags & FL_IMM_KB, 0);
+    assert_eq!(st.actors[0].ijug_dmg, 10);
+
+    // Audit 14: bldSt=2 unbakes cleanly so root Initiative==130 and Bravery==65 (NO double x1.30!), then decays 2->1 on turn start.
+    assert_eq!(st.actors[0].bloodlust_stacks, 2);
+    assert_eq!(st.actors[0].stat_initiative().round() as i32, 130, "Root initiative must not double-multiply Bloodlust");
+    assert_eq!(st.actors[0].effective_bravery().round() as i32, 65, "Root bravery must not double-multiply Bloodlust");
+    assert!(on_actor_turn_start(&mut st, 0));
+    assert_eq!(st.actors[0].bloodlust_stacks, 1, "Bloodlust must decay 2 -> 1 at turn start");
+    assert_eq!(st.actors[0].stat_initiative().round() as i32, 115);
+
+    // Move 2 hexes straight along a true hex ray from (3,6) -> (3,7) -> (3,8), then attack adjacent enemy at (3,9)!
+    let foe_old = st.actors[1].tile;
+    let foe_t = (3 * 16 + 9) as i16;
+    st.occ_actor[foe_old as usize] = -1;
+    st.actors[1].tile = foe_t;
+    st.occ_actor[foe_t as usize] = 1;
+    let dest_t = (3 * 16 + 8) as i16;
+    assert!(move_actor_opts(&mut st, 0, dest_t, 4, 8, 2, false));
+    assert_ne!(st.actors[0].effects & EFF_IJUG_CHARGED, 0, "Straight 2-hex ray move must set EFF_IJUG_CHARGED");
+
+    st.actors[0].head_chance = 0;
+    let mut prof = AttackProfile::primary_of(&st.actors[0]);
+    prof.ap_cost = 0;
+    prof.fat_cost = 0;
+    prof.hit_bonus = 95;
+    assert!(execute_attack(&mut st, 0, 1, &prof));
+    assert_eq!(st.actors[1].hp, 60, "Charged Iron Juggernaut hit must deal 30 + 10 = 40 dmg (100 -> 60)");
+    assert_eq!(st.actors[0].effects & EFF_IJUG_CHARGED, 0, "Charge must be consumed on melee strike");
 }
