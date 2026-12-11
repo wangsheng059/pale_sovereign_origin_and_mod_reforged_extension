@@ -24,7 +24,7 @@ this.pale_ghost_background <- ::inherit("scripts/skills/backgrounds/pale_undead_
             Stamina = [90 - b.Stamina[0], 100 - b.Stamina[1]],
             MeleeSkill = [55 - b.MeleeSkill[0], 65 - b.MeleeSkill[1]],
             RangedSkill = [-b.RangedSkill[0], -b.RangedSkill[1]],
-            MeleeDefense = [20 - b.MeleeDefense[0], 30 - b.MeleeDefense[1]],
+            MeleeDefense = [10 - b.MeleeDefense[0], 20 - b.MeleeDefense[1]],
             RangedDefense = [999 - b.RangedDefense[0], 999 - b.RangedDefense[1]],
             Initiative = [85 - b.Initiative[0], 95 - b.Initiative[1]]
         };

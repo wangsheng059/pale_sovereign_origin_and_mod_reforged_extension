@@ -97,7 +97,7 @@ S.tierBranchSummary <- function( _key )
     local hp = this.statRange(stats[0], sp.Hitpoints, 10);
     local sta = this.TierStaminaRange;
     local ms = this.statRange(stats[1], sp.MeleeSkill, 1);
-    local md = this.statRange(stats[2], sp.MeleeDefense, 0);
+    local md = this.statRange(stats[2], sp.MeleeDefense, -10);
     local isGhost = ("Ghost" in branch) && branch.Ghost;
     local rdText = isGhost ? "999" : fmt(this.statRange(stats[3], sp.RangedDefense, 0));
     local ini = this.statRange(stats[4], sp.Initiative, 1);

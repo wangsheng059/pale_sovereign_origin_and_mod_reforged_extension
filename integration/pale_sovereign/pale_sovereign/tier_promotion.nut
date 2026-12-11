@@ -369,7 +369,7 @@ S.tierPromote <- function( _bro, _branch )
         local isGhostBranch = ("Ghost" in next) && next.Ghost;
         props.Hitpoints = this.rollStat(next.Stats[0], sp.Hitpoints, 10);
         props.MeleeSkill = this.rollStat(next.Stats[1], sp.MeleeSkill, 1);
-        props.MeleeDefense = this.rollStat(next.Stats[2], sp.MeleeDefense, 0);
+        props.MeleeDefense = this.rollStat(next.Stats[2], sp.MeleeDefense, -10);
         props.RangedDefense = isGhostBranch ? 999 : this.rollStat(next.Stats[3], sp.RangedDefense, 0);
         props.Initiative = this.rollStat(next.Stats[4], sp.Initiative, 1);
         props.ActionPoints = next.Stats[5];
