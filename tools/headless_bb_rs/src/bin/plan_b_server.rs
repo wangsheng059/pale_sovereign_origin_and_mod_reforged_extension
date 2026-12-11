@@ -1,9 +1,10 @@
-//! Standalone native Windows/Linux Gen 81 Plan B HTTP/1.1 Coprocessor (`plan_b_server`).
+//! Standalone native Windows/Linux Gen 87 Plan B HTTP/1.1 Coprocessor (`plan_b_server`).
 //!
 //! Zero Python / Rust / PyTorch runtime dependency for players:
 //!   - Embeds the exact Battle Brothers + Reforged 0.9.3 + Pale Sovereign Rust Belief-State IS-MCTS
-//!     engine (`leaf_mode=5 / H=8`, `puct_max_depth=6`, `use_internal_nn_priors=true`) and Gen 81
-//!     `~4.15M` 1B True Afterstate ONNX + G79I DeepSets head (`gen81_afterstate_4m.onnx` + `.bin`).
+//!     engine (`leaf_mode=5 / H=8`, `puct_max_depth=6`, `use_internal_nn_priors=true`, Stage 2 A-Class
+//!     Brake Slot, Dual-Head `G87H` + `phase_eb`, `enemy_bc_v3.bin`) and Gen 87 `~10M` 1B True
+//!     Afterstate ONNX + `G87H` Dual-Head (`gen87_afterstate.onnx` + `_head.bin`).
 //!   - Auto-selects the fastest available ONNX Runtime execution provider:
 //!     NVIDIA TensorRT FP16 -> NVIDIA CUDA EP -> bundled CPUExecutionProvider (zero-install fallback).
 //!   - 1:1 HTTP/1.1 protocol and decision-gating parity with `tools/headless_bb/rollout_server.py`.
@@ -22,7 +23,7 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
 use headless_bb_rs::search::load_afterstate_head_file;
-use headless_bb_rs::state::parse_live_public_json;
+use headless_bb_rs::state::{parse_live_public_json, GEN87_PROTOCOL_VERSION};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -837,8 +838,8 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "ok": true,
                     "engine": st.engine_tag,
                     "model": st.engine_tag,
-                    "protocol_version": "gen85.skillslot8_ebc.v1",
-                    "rules_version": "gen85.1_9_0.v1",
+                    "protocol_version": GEN87_PROTOCOL_VERSION,
+                    "rules_version": "gen87.0_9_3.v1",
                     "ep": st.ep_name,
                     "rust_ready": true,
                     "ranker_ready": st.ranker_ready,
@@ -972,7 +973,7 @@ fn run_self_test(st: &ServerState) -> Result<(), String> {
         return Err(format!("self-test failed: {r}"));
     }
     println!(
-        "[Self-Test] Gen 81 Plan B PASS: engine={} ep={} elapsed={}ms nn={}ms sims={} maxD={} act={}",
+        "[Self-Test] Gen 87 Plan B PASS: engine={} ep={} elapsed={}ms nn={}ms sims={} maxD={} act={}",
         r.get("engine").and_then(|v| v.as_str()).unwrap_or("?"),
         r.get("ep").and_then(|v| v.as_str()).unwrap_or("?"),
         val_f64(&r, "elapsed_ms", 0.0),
@@ -1101,20 +1102,23 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."));
 
     println!("=================================================================");
-    println!(" Battle Brothers Gen 86 Plan B AI Coprocessor (Standalone Rust)");
+    println!(" Battle Brothers Gen 87 Plan B AI Coprocessor (Standalone Rust)");
     println!("=================================================================");
 
     let force_g82 = std::env::var("BB_FORCE_GEN82").map(|s| s.trim() == "1").unwrap_or(false);
     let force_g84 = std::env::var("BB_FORCE_GEN84").map(|s| s.trim() == "1").unwrap_or(false);
     let force_g85 = std::env::var("BB_FORCE_GEN85").map(|s| s.trim() == "1").unwrap_or(false);
+    let force_g86 = std::env::var("BB_FORCE_GEN86").map(|s| s.trim() == "1").unwrap_or(false);
     let (model_path, head_path, gen_tag) = if model_arg.is_some() || head_arg.is_some() {
-        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen86_afterstate.onnx")
+        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen87_afterstate.onnx")
+            .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen86_afterstate.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen85_afterstate.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen84_afterstate_10m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen83_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx"));
-        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen86_afterstate_head.bin")
+        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen87_afterstate_head.bin")
+            .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen86_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen85_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen84_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen83_afterstate_head.bin"))
@@ -1124,7 +1128,9 @@ fn main() {
             .as_ref()
             .map(|p| {
                 let s = p.to_string_lossy();
-                if s.contains("gen86") {
+                if s.contains("gen87") {
+                    "gen87"
+                } else if s.contains("gen86") {
                     "gen86"
                 } else if s.contains("gen85") {
                     "gen85"
@@ -1140,6 +1146,18 @@ fn main() {
             })
             .unwrap_or("gen81");
         (mp, hp, gt)
+    } else if !force_g82
+        && !force_g84
+        && !force_g85
+        && !force_g86
+        && find_model_file(None, &exe_dir, "gen87_afterstate.onnx").is_some()
+        && find_model_file(None, &exe_dir, "gen87_afterstate_head.bin").is_some()
+    {
+        (
+            find_model_file(None, &exe_dir, "gen87_afterstate.onnx"),
+            find_model_file(None, &exe_dir, "gen87_afterstate_head.bin"),
+            "gen87",
+        )
     } else if !force_g82
         && !force_g84
         && !force_g85
@@ -1227,6 +1245,7 @@ fn main() {
                         println!("[AI] Head loaded: {hmsg}");
                         ranker_ready = true;
                         engine_tag = match gen_tag {
+                            "gen87" => "gen87_rust_4090_afterstate_10m".to_string(),
                             "gen86" => "gen86_rust_4090_afterstate_10m".to_string(),
                             "gen85" => "gen85_rust_4090_afterstate_10m".to_string(),
                             "gen84" => "gen84_rust_4090_afterstate_10m".to_string(),
@@ -1314,7 +1333,8 @@ fn main() {
 
     let mut enemy_bc_loaded = false;
     if !disable_ebc {
-        let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v2.bin")
+        let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v3.bin")
+            .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v2.bin"))
             .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v1.bin"));
         if let Some(ep) = ebc_found {
             let ep_s = ep.to_string_lossy().to_string();
@@ -1370,7 +1390,7 @@ fn main() {
     };
     let _ = listener.set_nonblocking(true);
     println!(
-        "[AI] Gen 86 Plan B listening on http://{bind_addr} (engine={}, ep={}, pid={})",
+        "[AI] Gen 87 Plan B listening on http://{bind_addr} (engine={}, ep={}, pid={})",
         state.engine_tag,
         state.ep_name,
         std::process::id()

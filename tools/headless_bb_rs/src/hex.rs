@@ -1,8 +1,10 @@
 //! Zero-allocation hex grid geometry: ZoC, Surrounded, LoS raycast, and stack-allocated Dijkstra reachability.
 
 use crate::state::{
-    FlatActor, FlatBattleState, FlatMap, EFF_SHIELDWALL, FL2_HAS_SPEAR_WEP, FL_HAS_POLEARM_WEP,
-    FOLLOWER_BANSHEE, MAX_TILES, PERK2_LONG_REACH, PERK2_PHALANX, PERK_SHIELD_SERGEANT,
+    FlatActor, FlatBattleState, FlatMap, EFF_SHIELDWALL, FL2_HAS_DAGGER_WEP, FL2_HAS_FIREARM,
+    FL2_HAS_FLAIL_WEP, FL2_HAS_HAMMER_WEP, FL2_HAS_MACE_WEP, FL2_HAS_SPEAR_WEP, FL2_HAS_SWORD_WEP,
+    FL_HAS_CLEAVER_WEP, FL_HAS_POLEARM_WEP, FOLLOWER_BANSHEE, MAX_TILES, PERK2_LONG_REACH,
+    PERK2_PHALANX, PERK_SHIELD_SERGEANT,
 };
 
 /// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
@@ -209,11 +211,18 @@ pub fn surrounded_count(b: &FlatBattleState, tgt_uid: usize) -> i32 {
             }
         }
     }
-    // Reforged `perk.rf_long_reach`: 2-tile hostile melee with ZoC and LoS counts toward surround
+    // Reforged `perk.rf_long_reach`: 2-tile hostile polearm melee with ZoC and LoS counts toward surround
     for i in 0..b.n_actors {
         let oa = &b.actors[i];
         if oa.alive() && oa.side != t.side && (oa.perks2 & PERK2_LONG_REACH) != 0 && oa.has_zoc() && oa.pri_max_r >= 2 && oa.tile >= 0 {
-            if b.map.tile_dist(t.tile, oa.tile) == 2 && (b.map.levels[oa.tile as usize] - t_lvl).abs() <= 1 && has_los(&b.map, oa.tile, t.tile) {
+            let any_wep_t = (oa.flags & (FL_HAS_POLEARM_WEP | FL_HAS_CLEAVER_WEP)) != 0
+                || (oa.flags2 & (FL2_HAS_MACE_WEP | FL2_HAS_HAMMER_WEP | FL2_HAS_SWORD_WEP | FL2_HAS_SPEAR_WEP | FL2_HAS_FLAIL_WEP | FL2_HAS_FIREARM | FL2_HAS_DAGGER_WEP)) != 0;
+            let valid_lr_wep = if any_wep_t {
+                (oa.flags & FL_HAS_POLEARM_WEP) != 0
+            } else {
+                !oa.is_ranged()
+            };
+            if valid_lr_wep && b.map.tile_dist(t.tile, oa.tile) == 2 && (b.map.levels[oa.tile as usize] - t_lvl).abs() <= 1 && has_los(&b.map, oa.tile, t.tile) {
                 cnt += 1;
             }
         }

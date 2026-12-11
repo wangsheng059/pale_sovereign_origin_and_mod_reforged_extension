@@ -1356,7 +1356,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
         b.actors[uid].ap -= 6;
         if a.uses_fatigue() { b.actors[uid].fat += a.active_skill_fat_cost(22); }
         b.actors[uid].used_skill = 1;
-        let extra = if a.perks & PERK_FEARSOME != 0 { ((a.effective_bravery() - 15.0) * 0.15).floor().max(0.0) as i32 } else { 0 }
+        let extra = if a.perks & PERK_FEARSOME != 0 { ((b.actor_effective_bravery(uid) - 15.0) * 0.15).floor().max(0.0) as i32 } else { 0 }
             + if a.pale.traits & GHOST_WAILING != 0 { 5 } else { 0 };
         for ti in 0..b.n_actors {
             let e = b.actors[ti];
@@ -1408,7 +1408,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
             b.actors[uid].ap -= 5;
             if a.uses_fatigue() { b.actors[uid].fat += a.active_skill_fat_cost(18); }
             b.actors[uid].used_skill = 1;
-            let brav = a.effective_bravery();
+            let brav = b.actor_effective_bravery(uid);
             let extra = if a.perks & PERK_FEARSOME != 0 {
                 ((brav - 15.0) * 0.20).floor().max(0.0) as i32
             } else { ((brav - 100.0) * 0.15).floor().max(0.0) as i32 }
@@ -1891,7 +1891,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     }
                 }
             }
-            let chance = (a.effective_msk() - 10 + adj_h).clamp(15, 95);
+            let bf_msk = apply_pos_mult_f32(a.effective_msk_float(), b.actor_swamp_stat_mult(uid) * b.actor_lone_wolf_stat_mult(uid)).max(5.0) as i32;
+            let chance = (bf_msk - 10 + adj_h).clamp(15, 95);
             if b.rng.randint(1, 100) <= chance {
                 b.actors[uid].effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB);
             }
@@ -2020,7 +2021,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             b.actors[uid].ap -= ral_ap;
             if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + ral_fat).min(b.actors[uid].fat_max); }
             b.actors[uid].used_skill = 1;
-            let rally_bonus = ((b.actors[uid].effective_bravery()) * 0.40).round() as i32;
+            let rally_bonus = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
             for i in 0..b.n_actors {
                 if i == uid { continue; }
                 if b.actors[i].alive() && b.actors[i].side == side && !b.actors[i].is_undead()
@@ -2029,7 +2030,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 {
                     let d = b.map.tile_dist(a.tile, b.actors[i].tile);
                     let ban_b = banner_resolve_aura_bonus(b, i);
-                    let chance = (b.actors[i].effective_bravery().round() as i32 + ban_b + rally_bonus - d * 10).clamp(5, 95);
+                    let chance = (b.actor_effective_bravery(i).round() as i32 + ban_b + rally_bonus - d * 10).clamp(5, 95);
                     if b.rng.randint(1, 100) <= chance {
                         b.actors[i].morale = (b.actors[i].morale + 1).min(MORALE_STEADY);
                     }
@@ -2053,7 +2054,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 if fe.is_undead() || fe.morale == MORALE_IGNORE || fe.morale == MORALE_FLEEING { continue; }
                 let d = b.map.tile_dist(a.tile, fe.tile);
                 if d < sc_rmin || d > sc_rmax { continue; }
-                let sc = (60.0 - fe.effective_bravery()) + (4 - fe.morale as i32) as f32 * 12.0 - d as f32 * 2.0;
+                let sc = (60.0 - b.actor_effective_bravery(fi)) + (4 - fe.morale as i32) as f32 * 12.0 - d as f32 * 2.0;
                 if sc > best_sc { best_sc = sc; best_ti = Some(fi); }
             }
             if let Some(ti) = best_ti {
@@ -3821,8 +3822,9 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             }
             return 0;
         }
-        // Case 3: Pure-melee pre-contact opening HoldLine (R1-R4)
-        if !a.is_chief() && b.round <= 4 && min_ed >= 4 {
+        // Case 3: Pure-melee pre-contact opening HoldLine (R1-R4); allow a crowded Lone Wolf to step out and activate +15%
+        let lw_needs_space = (a.perks & PERK_LONE_WOLF) != 0 && !b.actor_lone_wolf_valid_pos(uid);
+        if !a.is_chief() && !lw_needs_space && b.round <= 4 && min_ed >= 4 {
             let max_move_steps = ((a.ap - pri.ap_cost).max(0) / 2) as i32;
             let can_reach_and_hit = min_ed <= pri.max_r + max_move_steps;
             if n_ranged_foes <= n_ranged_allies_r && engaged_allies_r == 0 && !can_reach_and_hit && min_ed >= 5 {
@@ -3939,7 +3941,14 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             let mut best_sc = -1e9f32;
             let ideal = a.ideal_range.max(1) as i32;
             let cur_lvl = b.map.levels[a.tile as usize] as i32;
-            let cur_score = -((min_ed - ideal).abs() as f32) * 10.0 + (cur_lvl as f32) * 8.0;
+            let cur_lw_b = if (a.perks & PERK_LONE_WOLF) != 0 {
+                if b.actor_lone_wolf_valid_pos(uid) { 18.0 } else { -18.0 }
+            } else if b.tile_breaks_allied_lone_wolf(uid, a.tile) {
+                -18.0
+            } else {
+                0.0
+            };
+            let cur_score = -((min_ed - ideal).abs() as f32) * 10.0 + (cur_lvl as f32) * 8.0 + cur_lw_b;
             let is_aggro = regime == REGIME_ENEMY_AGGRO;
 
             for ri in 0..rg.n_reach {
@@ -4031,7 +4040,14 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                         10.0 * (3 - free_or_ally) as f32
                     }
                 } else { 0.0 };
-                let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + hit_b + flank_b + aggro_pos_b
+                let lw_tile_b = if (a.perks & PERK_LONE_WOLF) != 0 {
+                    if b.tile_satisfies_own_lone_wolf(uid, t) { 18.0 } else { -18.0 }
+                } else if b.tile_breaks_allied_lone_wolf(uid, t) {
+                    -20.0
+                } else {
+                    0.0
+                };
+                let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + hit_b + flank_b + aggro_pos_b + lw_tile_b
                     - zoc_pen - open_step_penalty - (rg.best_ap[tu] as f32) * 0.5;
                 if sc > cur_score + 1.0 && sc > best_sc {
                     best_sc = sc;
@@ -5103,6 +5119,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
         }
         let dodge_cramped = is_dodge_nim && cur_free_nbs <= 1;
+        let lw_cramped = (a.perks & PERK_LONE_WOLF) != 0 && !b.actor_lone_wolf_valid_pos(uid);
         let mut min_ally_lvl_c = 99i32;
         for j in 0..b.n_actors {
             let al = &b.actors[j];
@@ -5221,14 +5238,17 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     }
                 }
             }
-            // Defensive / high-ground / out-of-bow-box / cramped-Dodge escape ONLY (zero flat-plains drift!)
+            // Defensive / high-ground / out-of-bow-box / cramped-Dodge / crowded Lone Wolf spacing escape ONLY (zero flat-plains drift!)
             if dz == 0
-                && (n_ranged_foes >= 2 || a.is_ranged() || lvl_gain >= 1.0 || dodge_cramped)
+                && (n_ranged_foes >= 2 || a.is_ranged() || lvl_gain >= 1.0 || dodge_cramped || lw_cramped)
                 && (!has_ranged_shot_now || ap_left >= pri.ap_cost)
             {
                 let mut nr = 99;
+                let mut t_min_f = 99i32;
                 for &fi in &foes[..nf] {
-                    if b.actors[fi].is_ranged() { nr = nr.min(b.map.tile_dist(t, b.actors[fi].tile)); }
+                    let df = b.map.tile_dist(t, b.actors[fi].tile);
+                    t_min_f = t_min_f.min(df);
+                    if b.actors[fi].is_ranged() { nr = nr.min(df); }
                 }
                 let mut free_nbs = 0i32;
                 if dodge_cramped {
@@ -5240,7 +5260,16 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     }
                 }
                 let dodge_b = if dodge_cramped && free_nbs >= 3 { 14.0 } else { 0.0 };
-                let cov_sc = lvl_gain * 22.0 + if n_ranged_foes >= 2 && nr >= 9 { 18.0 } else { 0.0 } + dodge_b - (rg.best_ap[tu] as f32) * 0.4;
+                let lw_space_b = if lw_cramped && t != a.tile
+                    && !(holding_hg_c && (b.map.levels[tu] as i32) <= min_ally_lvl_c)
+                    && b.tile_satisfies_own_lone_wolf(uid, t)
+                {
+                    26.0 - ((t_min_f - min_foe_d).max(1) - 1) as f32 * 3.0
+                } else {
+                    0.0
+                };
+                let lw_crowd_pen = if (a.perks & PERK_LONE_WOLF) == 0 && b.tile_breaks_allied_lone_wolf(uid, t) { 22.0 } else { 0.0 };
+                let cov_sc = lvl_gain * 22.0 + if n_ranged_foes >= 2 && nr >= 9 { 18.0 } else { 0.0 } + dodge_b + lw_space_b - lw_crowd_pen - (rg.best_ap[tu] as f32) * 0.4;
                 if cov_sc > 12.0 {
                     cov_items.push((cov_sc, t));
                 }
@@ -5278,7 +5307,14 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         pole_reach_b = 24.0 + ((b.map.levels[tu] - cur_lvl) as f32) * 10.0;
                     }
                 }
-                let flank_sc = if dz_r > 0 && dz_m <= 1 { (dz_r as f32) * 30.0 } else { 0.0 } + corpse_b + pole_reach_b - (rg.best_ap[tu] as f32) * 0.4;
+                let lw_flk_d = if (a.perks & PERK_LONE_WOLF) != 0 {
+                    if b.tile_satisfies_own_lone_wolf(uid, t) { 16.0 } else { -16.0 }
+                } else if b.tile_breaks_allied_lone_wolf(uid, t) {
+                    -22.0
+                } else {
+                    0.0
+                };
+                let flank_sc = if dz_r > 0 && dz_m <= 1 { (dz_r as f32) * 30.0 } else { 0.0 } + corpse_b + pole_reach_b + lw_flk_d - (rg.best_ap[tu] as f32) * 0.4;
                 if flank_sc > 12.0 {
                     flk_items.push((flank_sc, t));
                 }
@@ -5351,6 +5387,13 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         let is_mv = !fe.is_undead() && (fe.morale == MORALE_WAVERING || fe.morale == MORALE_BREAKING);
                         let is_foc = is_side_focus_target(b, side, fi);
                         let is_leth = (fe.hp as f32) <= 0.75 * ((a.dmg_min + a.dmg_max) as f32);
+                        let lw_sa_d = if (a.perks & PERK_LONE_WOLF) != 0 {
+                            if b.tile_satisfies_own_lone_wolf(uid, t) { 16.0 } else { -16.0 }
+                        } else if b.tile_breaks_allied_lone_wolf(uid, t) {
+                            -22.0
+                        } else {
+                            0.0
+                        };
                         let sc_sa = enemy_threat_score(fe)
                             + if is_leth { 65.0 } else { 0.0 }
                             + if is_bsk { 40.0 } else { 0.0 }
@@ -5358,6 +5401,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             + if is_foc { 30.0 } else { 0.0 }
                             + (1.0 - fe.hp_pct()) * 35.0
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 10.0
+                            + lw_sa_d
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
                             - (mv_ap as f32) * 1.5;
                         step_atk_items.push((sc_sa, t, fi as i16));
@@ -5468,11 +5512,19 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         {
                             continue;
                         }
+                        let lw_eng_d = if (a.perks & PERK_LONE_WOLF) != 0 {
+                            if b.tile_satisfies_own_lone_wolf(uid, t) { 16.0 } else { -16.0 }
+                        } else if b.tile_breaks_allied_lone_wolf(uid, t) {
+                            -22.0
+                        } else {
+                            0.0
+                        };
                         let step4_b = if mv_ap <= 4 && ap_left >= 4 { 18.0 } else { 0.0 };
                         let sc = (if is_side_focus_target(b, side, fi) { 30.0 } else { 16.0 })
                             + (ally_surr as f32) * 12.0
                             + (if can_strike_now { 24.0 } else { 0.0 })
                             + step4_b
+                            + lw_eng_d
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 8.0
                             - (mv_ap as f32) * 1.2;
                         if sc > 18.0 {
@@ -5557,7 +5609,10 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             if al.has_shield() && (al.effects & EFF_SHIELDWALL) != 0 {
                                 adj_sw_ally += 1;
                             }
-                            if (al.is_chief() || al.is_ranged() || al.hp_pct() <= 0.55) && screens_fragile < 0 {
+                            if (al.is_chief() || al.is_ranged() || al.hp_pct() <= 0.55)
+                                && ((al.perks & PERK_LONE_WOLF) == 0 || al.hp_pct() <= 0.30)
+                                && screens_fragile < 0
+                            {
                                 // Must stand strictly closer to nearest foe than the fragile ally!
                                 let mut d_me = 99i32;
                                 let mut d_al = 99i32;

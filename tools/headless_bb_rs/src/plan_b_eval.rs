@@ -56,7 +56,7 @@ pub const DEFAULT_EB_Z: f64 = 0.75;
 pub const DEFAULT_EB_MIN_ADV: f64 = 0.50;
 pub const DEFAULT_S2_BRAKE_SLOT: bool = true;
 pub const DEFAULT_S2_HALVING: bool = false;
-pub const DEFAULT_PHASE_EB: bool = false;
+pub const DEFAULT_PHASE_EB: bool = true;
 
 /// Exact bitmask matching `plan_b_server.rs::PALE_JSON_KEYS` (14 Pale Sovereign active skills).
 pub const SK_PALE_ACTOR_MASK: u64 = SK_MENTOR_MASK | SK_PALE_CORPSE_SHOT | SK_PALE_SOUL_STRIKE;
@@ -375,6 +375,49 @@ pub fn select_eb_contender(
 }
 
 /// Pure gating helper separated out so unit tests can verify gating directly as well as end-to-end.
+/// Phase-adaptive EB opening tightness factor `go_eb in [0.0, 1.0]`:
+/// - Tighten (`eb_z + 0.30*go`, `tie_eps + 0.50*go`, `eb_min_adv + 0.50*go`) ONLY during pure-melee PvE
+///   pre-contact approaches so melee formations/high-ground ridges are protected from noisy overrides.
+/// - In symmetric Fair Mirror (`state.is_mirror`), for our own ranged actors (`actor.is_ranged()`),
+///   or when visible enemies field active ranged/artillery/caster threats (`>= 2` -> `0.0`; `1` -> `0.35 * go`),
+///   keep agile `EB(0.75, 0.50, 0.50)` so ranged duels, cover dodges, and mirror opening tempo are never choked!
+#[inline]
+pub fn effective_phase_eb_g_open(state: &FlatBattleState, root_uid: usize) -> f64 {
+    if state.is_mirror || root_uid >= state.n_actors {
+        return 0.0;
+    }
+    let actor = &state.actors[root_uid];
+    if actor.is_ranged() {
+        return 0.0;
+    }
+    let my_side = actor.side;
+    let mut foe_ranged_or_caster = 0u32;
+    for j in 0..state.n_actors {
+        let e = &state.actors[j];
+        if !e.alive() || e.non_combatant() || e.side == my_side || e.tile < 0 || e.morale == MORALE_FLEEING {
+            continue;
+        }
+        let is_proj_or_artillery = e.is_ranged()
+            || e.is_immobile_mortar()
+            || (e.flags2 & FL2_HAS_FIREARM) != 0
+            || (e.skills & (SK_FIRE_HANDGONNE | SK_FIRE_MORTAR | SK_SHAMAN_ROOT | SK_INSECTS | SK_RAISE_UNDEAD)) != 0
+            || e.has_skill_slot(SSID_MIASMA)
+            || e.has_skill_slot(SSID_HORROR);
+        if is_proj_or_artillery {
+            foe_ranged_or_caster += 1;
+            if foe_ranged_or_caster >= 2 {
+                return 0.0;
+            }
+        }
+    }
+    let go = compute_g_open_from_state(state, my_side) as f64;
+    if foe_ranged_or_caster == 1 {
+        0.35 * go
+    } else {
+        go
+    }
+}
+
 pub fn decide_plan_b_on_state(
     state: &FlatBattleState,
     root_uid: usize,
@@ -767,7 +810,7 @@ pub fn decide_plan_b_on_state(
     {
         // Gen 86 §2 Pure-Q_sym Empirical-Bayes Low-Threshold Gate + Gen 87 Scheme 1 Phase-Adaptive EB modulation
         let (eff_eb_z, eff_tie_eps, eff_eb_min_adv) = if cfg.phase_eb {
-            let go = compute_g_open_from_state(state, state.actors[root_uid].side) as f64;
+            let go = effective_phase_eb_g_open(state, root_uid);
             (cfg.eb_z + 0.30 * go, cfg.tie_eps + 0.50 * go, cfg.eb_min_adv + 0.50 * go)
         } else {
             (cfg.eb_z, cfg.tie_eps, cfg.eb_min_adv)

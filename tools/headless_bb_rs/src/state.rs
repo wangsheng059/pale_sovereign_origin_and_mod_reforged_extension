@@ -301,6 +301,25 @@ pub const GEN87_PROTOCOL_VERSION: &str = "gen87.skillslot16_bag2_ebc3.v1";
 pub const MAX_SKILL_SLOTS: usize = 16;
 pub const MAX_BAG_WEAPON_SLOTS: usize = 2;
 
+// ---- Dynamic positional buff/terrain state bitflags (`FlatActor::pos_buff_state: u8`) ----
+pub const POS_SWAMP_ROOT_BAKED: u8 = 1 << 0;
+pub const POS_SWAMP_IMMUNE: u8 = 1 << 1;
+pub const POS_LW_ROOT_BAKED: u8 = 1 << 2;
+pub const POS_LW_ROOT_KNOWN: u8 = 1 << 3;
+
+/// Apply Battle Brothers signed attribute multiplier (`val >= 0 -> floor(val * mult)`, `val < 0 -> floor(val / mult)`).
+/// Keeps identity when `mult == 1.0` and prevents a `< 1.0` penalty from buffing negative defenses.
+#[inline]
+pub fn apply_pos_mult_f32(val: f32, mult: f32) -> f32 {
+    if (mult - 1.0).abs() <= 1e-5 {
+        val
+    } else if val >= 0.0 {
+        (val * mult + 1e-4).floor()
+    } else {
+        (val / mult + 1e-4).floor()
+    }
+}
+
 pub const SSID_NONE: u8 = 0;
 pub const SSID_PRIMARY_MELEE: u8 = 1;
 pub const SSID_PRIMARY_RANGED: u8 = 2;
@@ -900,6 +919,7 @@ pub struct FlatActor {
     pub mv_fat: [u8; 3],
     pub live_tiles_moved_at_root: u8,
     pub live_spear_zero_baked: u8,
+    pub pos_buff_state: u8,
 }
 
 impl Default for FlatActor {
@@ -1088,6 +1108,7 @@ impl Default for FlatActor {
             mv_fat: [4, 6, 14],
             live_tiles_moved_at_root: 0,
             live_spear_zero_baked: 0,
+            pos_buff_state: 0,
         }
     }
 }
@@ -1170,6 +1191,32 @@ impl FlatActor {
     #[inline]
     pub fn is_immobile_mortar(&self) -> bool {
         (self.skills & SK_FIRE_MORTAR) != 0 && self.hp_max >= 2000
+    }
+
+    /// Units inherently unaffected by `terrain.swamp` (-25% MSk/MDef/RDef): ghosts, pale ghosts, immobile mortars.
+    #[inline]
+    pub fn is_natural_swamp_immune(&self) -> bool {
+        (self.effects & EFF_GHOST_RACIAL) != 0
+            || (self.flags2 & (FL2_PALE_GHOST | FL2_IS_ENEMY_GHOST)) != 0
+            || self.is_immobile_mortar()
+    }
+
+    /// Initialize `POS_SWAMP_ROOT_BAKED` / `POS_SWAMP_IMMUNE` from root tile + optional live tags (`inSwp`, `immSwp`).
+    #[inline]
+    pub fn init_swamp_state(&mut self, on_swamp_tile: bool, opt_in_swp: Option<bool>, opt_imm_swp: Option<bool>) {
+        self.pos_buff_state &= !(POS_SWAMP_ROOT_BAKED | POS_SWAMP_IMMUNE);
+        if opt_in_swp == Some(true) {
+            self.pos_buff_state |= POS_SWAMP_ROOT_BAKED;
+            return;
+        }
+        let inferred_imm = opt_imm_swp.unwrap_or(false)
+            || self.is_natural_swamp_immune()
+            || (on_swamp_tile && opt_in_swp == Some(false));
+        if inferred_imm {
+            self.pos_buff_state |= POS_SWAMP_IMMUNE;
+        } else if opt_in_swp.is_none() && on_swamp_tile {
+            self.pos_buff_state |= POS_SWAMP_ROOT_BAKED;
+        }
     }
 
     fn parse_pale_combat(&mut self, v: &Value, is_ghost: bool) {
@@ -2026,6 +2073,154 @@ impl FlatBattleState {
         }
     }
 
+    #[inline]
+    pub fn tile_is_swamp(&self, tile: i16) -> bool {
+        tile >= 0 && (tile as usize) < self.map.n_tiles && self.map.bad_terrain[tile as usize] == 2
+    }
+
+    #[inline]
+    pub fn actor_has_active_swamp_penalty(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        (a.pos_buff_state & POS_SWAMP_IMMUNE) == 0 && !a.is_natural_swamp_immune() && self.tile_is_swamp(a.tile)
+    }
+
+    /// Dynamic `terrain.swamp` (`bad_terrain == 2`) delta multiplier relative to root-serialized stats:
+    /// dry->swamp = `0.75`, swamp(baked)->dry = `1.0 / 0.75`, same-state or immune = `1.0`.
+    #[inline]
+    pub fn actor_swamp_stat_mult(&self, uid: usize) -> f32 {
+        let a = &self.actors[uid];
+        if (a.pos_buff_state & POS_SWAMP_IMMUNE) != 0 || a.is_natural_swamp_immune() {
+            return 1.0;
+        }
+        let root_baked = (a.pos_buff_state & POS_SWAMP_ROOT_BAKED) != 0;
+        let now_swamp = self.tile_is_swamp(a.tile);
+        match (root_baked, now_swamp) {
+            (false, true) => 0.75,
+            (true, false) => 1.0 / 0.75,
+            _ => 1.0,
+        }
+    }
+
+    /// Exact Reforged 0.9.3 `lone_wolf_effect.nut::isInValidPosition`:
+    /// 0 living same-faction allies at distance 1, and <= 1 living same-faction ally at distance 2 (distance >= 3 unlimited).
+    #[inline]
+    pub fn tile_satisfies_own_lone_wolf(&self, uid: usize, cand_tile: i16) -> bool {
+        if cand_tile < 0 {
+            return false;
+        }
+        let a = &self.actors[uid];
+        let mut d2_cnt = 0u8;
+        for j in 0..self.n_actors {
+            if j == uid {
+                continue;
+            }
+            let al = &self.actors[j];
+            if !al.alive() || al.tile < 0 || al.side != a.side || al.faction != a.faction {
+                continue;
+            }
+            match self.map.tile_dist(cand_tile, al.tile) {
+                1 => return false,
+                2 => {
+                    d2_cnt += 1;
+                    if d2_cnt > 1 {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
+    #[inline]
+    pub fn actor_lone_wolf_valid_pos(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        (a.perks & PERK_LONE_WOLF) != 0 && a.alive() && a.tile >= 0 && self.tile_satisfies_own_lone_wolf(uid, a.tile)
+    }
+
+    #[inline]
+    pub fn actor_has_active_lone_wolf(&self, uid: usize) -> bool {
+        self.actor_lone_wolf_valid_pos(uid)
+    }
+
+    /// Dynamic Reforged `perk.lone_wolf` (`1.15x`) delta multiplier relative to root-serialized stats:
+    /// broken->active = `1.15`, active(baked)->broken = `1.0 / 1.15`, same-state or no perk = `1.0`.
+    #[inline]
+    pub fn actor_lone_wolf_stat_mult(&self, uid: usize) -> f32 {
+        let a = &self.actors[uid];
+        if (a.perks & PERK_LONE_WOLF) == 0 || !a.alive() || a.tile < 0 {
+            return 1.0;
+        }
+        let root_baked = (a.pos_buff_state & POS_LW_ROOT_BAKED) != 0;
+        let now_act = self.tile_satisfies_own_lone_wolf(uid, a.tile);
+        match (root_baked, now_act) {
+            (false, true) => 1.15,
+            (true, false) => 1.0 / 1.15,
+            _ => 1.0,
+        }
+    }
+
+    #[inline]
+    pub fn actor_effective_bravery(&self, uid: usize) -> f32 {
+        let base_b = self.actors[uid].effective_bravery();
+        let lw_m = self.actor_lone_wolf_stat_mult(uid);
+        apply_pos_mult_f32(base_b, lw_m)
+    }
+
+    /// Returns `true` if moving `mover_uid` to `cand_tile` breaks ANY currently-valid allied Lone Wolf's +15% buff.
+    #[inline]
+    pub fn tile_breaks_allied_lone_wolf(&self, mover_uid: usize, cand_tile: i16) -> bool {
+        if cand_tile < 0 {
+            return false;
+        }
+        let m = &self.actors[mover_uid];
+        for j in 0..self.n_actors {
+            if j == mover_uid {
+                continue;
+            }
+            let lw = &self.actors[j];
+            if !lw.alive() || (lw.perks & PERK_LONE_WOLF) == 0 || lw.tile < 0 || lw.side != m.side || lw.faction != m.faction {
+                continue;
+            }
+            if !self.tile_satisfies_own_lone_wolf(j, lw.tile) {
+                continue;
+            }
+            let new_d = self.map.tile_dist(lw.tile, cand_tile);
+            if new_d == 1 {
+                return true;
+            }
+            if new_d == 2 {
+                let mut d2_other = 0u8;
+                for k in 0..self.n_actors {
+                    if k == j || k == mover_uid {
+                        continue;
+                    }
+                    let al = &self.actors[k];
+                    if al.alive() && al.tile >= 0 && al.side == lw.side && al.faction == lw.faction
+                        && self.map.tile_dist(lw.tile, al.tile) == 2
+                    {
+                        d2_other += 1;
+                    }
+                }
+                if d2_other >= 1 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Finalize root Lone Wolf baked flags after all actors are placed on the map.
+    pub fn finalize_lone_wolf_root_states(&mut self, explicit_lw: &[Option<bool>; MAX_ACTORS]) {
+        for uid in 0..self.n_actors {
+            if (self.actors[uid].perks & PERK_LONE_WOLF) != 0 {
+                let baked = explicit_lw[uid].unwrap_or_else(|| self.actor_lone_wolf_valid_pos(uid));
+                self.actors[uid].pos_buff_state &= !(POS_LW_ROOT_BAKED | POS_LW_ROOT_KNOWN);
+                self.actors[uid].pos_buff_state |= POS_LW_ROOT_KNOWN | if baked { POS_LW_ROOT_BAKED } else { 0 };
+            }
+        }
+    }
+
     /// Zero-heap-allocation `memcpy` state clone (only bumps 1 atomic refcount on `Arc<FlatMap>`!).
     #[inline]
     pub fn fast_clone(&self, new_seed: u64) -> Self {
@@ -2625,6 +2820,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
     let root_id_match = v.get("rootId").and_then(|x| x.as_i64()).unwrap_or(-1);
     let mut root_uid = 0usize;
     let mut ext_ids: [i64; MAX_ACTORS] = [-1; MAX_ACTORS];
+    let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
     if let Some(raw_a) = v.get("actors").and_then(|x| x.as_array()) {
         for av in raw_a.iter().take(MAX_ACTORS) {
             let uid = state.n_actors;
@@ -2677,6 +2873,8 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             a.arm_mult = av.get("armM").and_then(|x| x.as_f64()).unwrap_or(1.0) as f32;
             a.dir_mult = av.get("dirM").and_then(|x| x.as_f64()).unwrap_or(0.30) as f32;
             a.brav = av.get("brav").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
+            a.surr_bonus = av.get("surrB").and_then(|x| x.as_f64()).unwrap_or(5.0) as f32;
+            a.surr_def = av.get("surrD").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
             a.vision = av.get("vis").and_then(|x| x.as_i64()).unwrap_or(7) as i8;
             a.reach = av.get("reach").and_then(|x| x.as_i64()).unwrap_or(6) as i8;
             a.base_reach = av.get("bReach").and_then(|x| x.as_i64()).unwrap_or(2) as i8;
@@ -2964,6 +3162,8 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("hasShSgt").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SHIELD_SERGEANT; }
             if av.get("hasHOut").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_HOLD_OUT; }
             if av.get("hasHH").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_HEAD_HUNTER; }
+            if av.get("hasBStab").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BACKSTABBER; }
+            if av.get("hasLR").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_LONG_REACH; }
             if av.get("hasMSp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAST_SPEAR; }
             if av.get("hasSI").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SURVIVAL_INSTINCT; }
             if av.get("hasConc").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_CONCUSSIVE_STRIKES; }
@@ -3106,10 +3306,17 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 a.init_default_mv_costs();
             }
             a.hydrate_default_skill_slots();
+            a.init_swamp_state(
+                state.tile_is_swamp(a.tile),
+                av.get("inSwp").and_then(|x| x.as_bool()),
+                av.get("immSwp").and_then(|x| x.as_bool()),
+            );
+            explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.n_actors += 1;
         }
+        state.finalize_lone_wolf_root_states(&explicit_lw);
         if state.legacy_g82 {
             // Exact ac6a0fd Frozen Gen 82 turn-queue construction for head-to-head blind comparisons
             state.active_uid = -1;
@@ -3317,6 +3524,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(780) as u16,
     };
 
+    let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
     if let Some(raw_actors) = v.get("actors").and_then(|x| x.as_array()) {
         for a_val in raw_actors.iter().take(MAX_ACTORS) {
             let uid = state.n_actors;
@@ -3952,12 +4160,42 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             a.r1_rdef_unbaked *= unchill;
             a.init_default_mv_costs();
             a.hydrate_default_skill_slots();
+            let has_swamp_eff = a_val["effects"]
+                .as_array()
+                .is_some_and(|efs| efs.iter().any(|e| e.as_str() == Some("terrain.swamp")));
+            let cls_swamp_imm = cls_l.contains("kraken") || cls_l.contains("alp");
+            let opt_in_swp = a_val
+                .get("inSwp")
+                .and_then(|x| x.as_bool())
+                .or(if has_swamp_eff { Some(true) } else { None });
+            let opt_imm_swp = a_val
+                .get("immSwp")
+                .and_then(|x| x.as_bool())
+                .or(if cls_swamp_imm { Some(true) } else { None });
+            a.init_swamp_state(state.tile_is_swamp(a.tile), opt_in_swp, opt_imm_swp);
+            explicit_lw[uid] = a_val.get("lwAct").and_then(|x| x.as_bool()).or_else(|| {
+                if (a.perks & PERK_LONE_WOLF) != 0 {
+                    let mult0 = r1_mor * r1_ch;
+                    let exp_unbaked = ((b_msk as f32) * mult0 + 1e-4).floor() as i32;
+                    let exp_baked = ((b_msk as f32) * mult0 * 1.15 + 1e-4).floor() as i32;
+                    if (p_msk - exp_unbaked).abs() <= 1 && (p_msk - exp_baked).abs() >= 4 {
+                        Some(false)
+                    } else if (p_msk - exp_baked).abs() <= 2 {
+                        Some(true)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            });
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {
                 state.occ_actor[t_idx as usize] = uid as i16;
             }
             state.n_actors += 1;
         }
+        state.finalize_lone_wolf_root_states(&explicit_lw);
         // Resolve same-round Squad Coherence blackboard focus external ID if visible
         if let Some(sf_id) = v.get("squadFocusId").and_then(|x| x.as_i64()) {
             if sf_id >= 0 && (sf_id as usize) < state.n_actors {

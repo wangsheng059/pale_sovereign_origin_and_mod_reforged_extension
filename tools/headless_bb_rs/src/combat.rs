@@ -228,18 +228,22 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if atk.fa_stacks > 0 {
             rsk_add += (atk.fa_stacks as f32) * 10.0;
         }
-        let atk_val = atk.effective_rsk_float() + rsk_add * atk.skill_mult();
-        let mut def_val = tgt.effective_rdef(adj_sw) as f32 + wight_delta;
+        let atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float(), b.actor_lone_wolf_stat_mult(atk_uid));
+        let atk_val = atk_rsk + rsk_add * atk.skill_mult();
+        let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
+        let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
+            * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
+        let mut def_val = apply_pos_mult_f32(tgt.effective_rdef(adj_sw) as f32, tgt_pos_m) + wight_delta;
         if (tgt.perks & PERK_ANTICIPATION) != 0 && d > 0 {
             let ant = ((d as f32 * (1.0 + 0.10 * (tgt.base_rdef.max(0) as f32))).floor() as i32).max(10);
-            def_val += ((ant as f32) * tgt.champion_def_mult()).floor();
+            def_val += ((ant as f32) * tgt.champion_def_mult() * tgt_active_def_m).floor();
         }
         if (tgt.effects & EFF_GHOST_RACIAL) != 0 && d > 1 {
             def_val += ((d - 1) * 10) as f32;
         }
         if !prof.use_shield && tgt.has_shield() {
             let (_, live_sr) = tgt.shield_live_def();
-            def_val -= live_sr as f32;
+            def_val -= (live_sr as f32 * tgt_active_def_m + 1e-4).floor();
         }
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
@@ -360,8 +364,13 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 }
             }
         }
-        let atk_val = atk.effective_msk_float() + msk_add * atk.skill_mult();
-        let mut def_val = tgt.effective_mdef(adj_sw) as f32 + f32::from(ghost_soul_fear_count(b, tgt_uid)) * 2.0 + wight_delta;
+        let atk_pos_m = b.actor_swamp_stat_mult(atk_uid) * b.actor_lone_wolf_stat_mult(atk_uid);
+        let atk_msk = apply_pos_mult_f32(atk.effective_msk_float(), atk_pos_m);
+        let atk_val = atk_msk + msk_add * atk.skill_mult();
+        let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
+        let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
+            * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
+        let mut def_val = apply_pos_mult_f32(tgt.effective_mdef(adj_sw) as f32, tgt_pos_m) + f32::from(ghost_soul_fear_count(b, tgt_uid)) * 2.0 + wight_delta;
         if tgt.curse_turns > 0 || (tgt.effects & EFF_CURSED) != 0 {
             def_val -= 10.0;
         }
@@ -383,7 +392,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         }
         if !prof.use_shield && tgt.has_shield() {
             let (live_sm, _) = tgt.shield_live_def();
-            def_val -= live_sm as f32;
+            def_val -= (live_sm as f32 * tgt_active_def_m + 1e-4).floor();
         }
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
@@ -706,7 +715,7 @@ pub fn banner_resolve_aura_bonus(b: &FlatBattleState, uid: usize) -> i32 {
             continue;
         }
         if (o.flags2 & FL2_HAS_BANNER) != 0 && b.map.tile_dist(a.tile, o.tile) <= 4 {
-            let bonus = (o.effective_bravery() * 0.10).floor() as i32;
+            let bonus = (b.actor_effective_bravery(i) * 0.10).floor() as i32;
             if bonus > best {
                 best = bonus;
             }
@@ -749,7 +758,7 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
                 }
             }
         }
-        let brav = (a.effective_bravery().round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 - adj_fly * 3 + mod_val).clamp(5, 95);
+        let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 - adj_fly * 3 + mod_val).clamp(5, 95);
         if b.rng.randint(1, 100) > brav {
             let floor_m = if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { MORALE_BREAKING } else { MORALE_FLEEING };
             b.actors[uid].morale = (b.actors[uid].morale - 1).max(floor_m);
@@ -758,7 +767,7 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
         if a.morale >= MORALE_CONFIDENT {
             return;
         }
-        let brav = (a.effective_bravery().round() as i32 + banner_b + mod_val).clamp(15, 95);
+        let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + mod_val).clamp(15, 95);
         if b.rng.randint(1, 100) <= brav {
             b.actors[uid].morale = (b.actors[uid].morale + 1).min(MORALE_CONFIDENT);
         }
@@ -774,7 +783,7 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
     if a.morale == MORALE_IGNORE || !a.alive() {
         return false;
     }
-    let mut threshold = a.effective_bravery() as i32 + banner_resolve_aura_bonus(b, uid) + difficulty;
+    let mut threshold = b.actor_effective_bravery(uid) as i32 + banner_resolve_aura_bonus(b, uid) + difficulty;
     for tile in b.map.neighbors[a.tile as usize] {
         if tile < 0 || b.occ_actor[tile as usize] < 0 { continue; }
         let other = &b.actors[b.occ_actor[tile as usize] as usize];
@@ -1557,7 +1566,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         let a = &b.actors[atk_uid];
         let t = &b.actors[actual_tgt];
         let edge = if a.pale.traits & GHOST_GHASTLY_EDGE != 0 && a.pri_is_wep != 0 && !prof.nether_step {
-            (a.effective_bravery() * 0.08).floor() as i16
+            (b.actor_effective_bravery(atk_uid) * 0.08).floor() as i16
         } else { 0 };
         let cold = if a.pale.traits & GHOST_COLD_PIERCE != 0
             && (low_morale(t) || (t.turn_started == 0 && t.is_turn_done == 0)) { 12 } else { 0 };
@@ -1725,7 +1734,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)
     if hp_dmg >= 15 || ((b.actors[atk_uid].perks & PERK_FEARSOME) != 0 && hp_dmg >= 1) {
         let fearsome_pen = if (b.actors[atk_uid].perks & PERK_FEARSOME) != 0 {
-            (b.actors[atk_uid].effective_bravery() * 0.20).max(0.0)
+            (b.actor_effective_bravery(atk_uid) * 0.20).max(0.0)
         } else {
             0.0
         };

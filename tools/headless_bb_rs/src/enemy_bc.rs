@@ -2054,13 +2054,13 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 b.actors[uid].ap -= cand.ap_cost as i16;
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
-                let rb = (b.actors[uid].effective_bravery() * 0.40).round() as i32;
+                let rb = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
                 for i in 0..b.n_actors {
                     if i != uid && b.actors[i].alive() && b.actors[i].side == a.side && !b.actors[i].is_undead()
                         && b.actors[i].morale < MORALE_STEADY && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4
                     {
                         let d = b.map.tile_dist(a.tile, b.actors[i].tile);
-                        let ch = (b.actors[i].effective_bravery().round() as i32 + banner_resolve_aura_bonus(b, i) + rb - d * 10).clamp(5, 95);
+                        let ch = (b.actor_effective_bravery(i).round() as i32 + banner_resolve_aura_bonus(b, i) + rb - d * 10).clamp(5, 95);
                         if b.rng.randint(1, 100) <= ch {
                             b.actors[i].morale = (b.actors[i].morale + 1).min(MORALE_STEADY);
                         }

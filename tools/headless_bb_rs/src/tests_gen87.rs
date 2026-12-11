@@ -2,7 +2,7 @@
 
 use crate::combat::*;
 use crate::enemy_bc::*;
-use crate::hex::compute_reachable;
+use crate::hex::{compute_reachable, surrounded_count};
 use crate::policy::*;
 use crate::procgen::generate_procedural_battle;
 use crate::search::*;
@@ -801,4 +801,315 @@ fn test_g87_stage2_category_protected_brake_slot() {
     }
     let top3 = halve_stage2_contenders(&cont_8, &g_diff_sum, &g_diff_sq, &g_pair_n, 3);
     assert_eq!(top3, vec![7, 3, 8], "B-Class Sequential Halving must prune 8 contenders cleanly to exact Top-3!");
+}
+
+#[test]
+fn test_g87_swamp_dynamic_atk_def_penalty_and_escape() {
+    // Helper: move actor uid directly to (nx, ny) on an open test map
+    let move_to = |st: &mut FlatBattleState, uid: usize, nx: usize, ny: usize| {
+        let old = st.actors[uid].tile as usize;
+        if st.occ_actor[old] == uid as i16 {
+            st.occ_actor[old] = -1;
+        }
+        let nt = (nx * st.map.height + ny) as i16;
+        st.actors[uid].tile = nt;
+        st.occ_actor[nt as usize] = uid as i16;
+    };
+
+    // 1. Dry-root bro steps into Swamp (`bad == 2`): MSk/MDef/RDef x0.75, RSk unchanged!
+    let dry_payload = json!({
+        "w": 12, "h": 12, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3],
+        "tiles": [[5, 4, 0, 2, 0, 0, 0]], // (5,4) is Swamp (bad=2)
+        "actors": [
+            {"id": 1, "side": 0, "x": 4, "y": 4, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 80, "rsk": 70, "mdef": 20, "rdef": 20, "init": 100, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 2, "side": 1, "x": 5, "y": 5, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 70, "rsk": 70, "mdef": 10, "rdef": 10, "init": 90, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 3, "side": 1, "x": 8, "y": 4, "hp": 70, "hpMax": 70, "bArm": 50, "bArmMax": 50, "hArm": 50, "hArmMax": 50, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 50, "rsk": 80, "mdef": 10, "rdef": 10, "init": 95, "dMin": 30, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 7, "isRng": true, "isBow": true, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st, u0) = parse_live_public_json(&dry_payload, 87101).expect("parse dry swamp");
+    let melee_p = AttackProfile::primary_of(&st.actors[u0]);
+    let mut ranged_p = AttackProfile::primary_of(&st.actors[2]);
+    ranged_p.is_ranged = true;
+    ranged_p.dist_pen = 0;
+
+    // On dry (4,4): MSk=80 vs MDef=10 -> 70; Enemy melee 70 vs MDef=20 -> 50; Enemy ranged 80 vs RDef=20 -> 60
+    assert!((st.actor_swamp_stat_mult(u0) - 1.0).abs() < 1e-5);
+    assert_eq!(calc_hitchance(&st, u0, 1, &melee_p), 70);
+    assert_eq!(calc_hitchance(&st, 1, u0, &melee_p), 50);
+    assert_eq!(calc_hitchance(&st, 2, u0, &ranged_p), 60);
+    let rsk_hit_dry = calc_hitchance(&st, u0, 2, &ranged_p);
+
+    // Step into swamp (5,4): MSk 80->60 (-20), MDef 20->15 (+5 enemy hit), RDef 20->15 (+5 enemy hit), RSk unchanged!
+    move_to(&mut st, u0, 5, 4);
+    assert!((st.actor_swamp_stat_mult(u0) - 0.75).abs() < 1e-5);
+    assert_eq!(calc_hitchance(&st, u0, 1, &melee_p), 50, "Dry->Swamp attacker MSk must scale x0.75 (80->60)");
+    assert_eq!(calc_hitchance(&st, 1, u0, &melee_p), 55, "Dry->Swamp defender MDef must scale x0.75 (20->15)");
+    assert_eq!(calc_hitchance(&st, 2, u0, &ranged_p), 65, "Dry->Swamp defender RDef must scale x0.75 (20->15)");
+    assert_eq!(calc_hitchance(&st, u0, 2, &ranged_p), rsk_hit_dry, "terrain.swamp must NOT penalize attacker RSk");
+
+    // 2. Root ALREADY in Swamp (`inSwp: true`, already-baked stats 60/15/15): zero double-discount on swamp + exact restore on dry escape!
+    let baked_payload = json!({
+        "w": 12, "h": 12, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3],
+        "tiles": [[5, 4, 0, 2, 0, 0, 0]],
+        "actors": [
+            {"id": 1, "side": 0, "x": 5, "y": 4, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 60, "rsk": 70, "mdef": 15, "rdef": 15, "init": 100, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "inSwp": true, "turnDone": 0},
+            {"id": 2, "side": 1, "x": 5, "y": 5, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 70, "rsk": 70, "mdef": 10, "rdef": 10, "init": 90, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 3, "side": 1, "x": 8, "y": 4, "hp": 70, "hpMax": 70, "bArm": 50, "bArmMax": 50, "hArm": 50, "hArmMax": 50, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 50, "rsk": 80, "mdef": 10, "rdef": 10, "init": 95, "dMin": 30, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 7, "isRng": true, "isBow": true, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st_b, ub) = parse_live_public_json(&baked_payload, 87102).expect("parse baked swamp");
+    assert!((st_b.actor_swamp_stat_mult(ub) - 1.0).abs() < 1e-5, "Root inSwp=true on swamp must NOT double-discount");
+    assert_eq!(calc_hitchance(&st_b, ub, 1, &melee_p), 50);
+    assert_eq!(calc_hitchance(&st_b, 1, ub, &melee_p), 55);
+    assert_eq!(calc_hitchance(&st_b, 2, ub, &ranged_p), 65);
+    // Escape to dry land (4,4): stats divide by 0.75 -> exact 80 / 20 / 20!
+    move_to(&mut st_b, ub, 4, 4);
+    assert!((st_b.actor_swamp_stat_mult(ub) - (1.0 / 0.75)).abs() < 1e-4);
+    assert_eq!(calc_hitchance(&st_b, ub, 1, &melee_p), 70, "Swamp->Dry escape must restore MSk (60/0.75=80)");
+    assert_eq!(calc_hitchance(&st_b, 1, ub, &melee_p), 50, "Swamp->Dry escape must restore MDef (15/0.75=20)");
+    assert_eq!(calc_hitchance(&st_b, 2, ub, &ranged_p), 60, "Swamp->Dry escape must restore RDef (15/0.75=20)");
+
+    // 3. Terrain-immune units (`immSwp: true`, Ghost, or `inSwp: false` while standing on swamp): always 1.0x!
+    let imm_payload = json!({
+        "w": 12, "h": 12, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3],
+        "tiles": [[5, 4, 0, 2, 0, 0, 0], [6, 4, 0, 2, 0, 0, 0]],
+        "actors": [
+            {"id": 1, "side": 0, "x": 4, "y": 4, "hp": 80, "hpMax": 80, "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 40, "mdef": 20, "rdef": 20, "init": 100, "dMin": 20, "dMax": 30, "mor": 5, "pAp": 4, "pMaxR": 1, "immSwp": true, "turnDone": 0},
+            {"id": 2, "side": 1, "x": 6, "y": 4, "hp": 80, "hpMax": 80, "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 40, "mdef": 10, "rdef": 10, "init": 90, "dMin": 20, "dMax": 30, "mor": 5, "pAp": 4, "pMaxR": 1, "inSwp": false, "turnDone": 0},
+            {"id": 3, "side": 1, "x": 5, "y": 5, "hp": 40, "hpMax": 40, "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 40, "mdef": 30, "rdef": 30, "init": 110, "dMin": 15, "dMax": 25, "mor": 5, "pAp": 4, "pMaxR": 1, "isGhost": true, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st_i, _) = parse_live_public_json(&imm_payload, 87103).expect("parse immune swamp");
+    move_to(&mut st_i, 0, 5, 4); // explicit immSwp moving onto swamp
+    assert!((st_i.actor_swamp_stat_mult(0) - 1.0).abs() < 1e-5);
+    assert!(!st_i.actor_has_active_swamp_penalty(0));
+    move_to(&mut st_i, 1, 7, 4); // inferred immune (`inSwp: false` on swamp) moving to dry
+    assert!((st_i.actor_swamp_stat_mult(1) - 1.0).abs() < 1e-5);
+    move_to(&mut st_i, 2, 6, 4); // ghost moving onto swamp
+    assert!((st_i.actor_swamp_stat_mult(2) - 1.0).abs() < 1e-5);
+
+    // 4. Offline `parse_snapshot_json` with `tile_type = 6` (Swamp) and NO explicit live tags: auto-aligns!
+    let mut tiles_snap = Vec::new();
+    for x in 0..8 {
+        for y in 0..8 {
+            let tt = if x == 3 && y == 3 { 6 } else { 0 };
+            tiles_snap.push(json!([x, y, 0, tt, if tt == 6 { 1 } else { 0 }, 0, 0, 0]));
+        }
+    }
+    let snap = json!({
+        "map": {"width": 8, "height": 8, "isNight": false, "tiles": tiles_snap},
+        "actors": [
+            {"id": 1, "side": "P", "cls": "player", "x": 3, "y": 3, "hp": 80, "hpMax": 80, "fat": 0, "fatMax": 100, "fatRec": 15, "ap": 9, "apMax": 9, "morale": 3,
+             "baseProps": {"msk": 80, "rsk": 40, "mdef": 20, "rdef": 20, "brav": 55, "init": 100},
+             "props": {"msk": 60, "rsk": 40, "mdef": 15, "rdef": 15, "brav": 55, "init": 100, "dmgMin": 30, "dmgMax": 45},
+             "items": {}, "perks": [], "effects": [], "skills": []},
+            {"id": 2, "side": "E", "cls": "ghost", "x": 3, "y": 4, "hp": 40, "hpMax": 40, "fat": 0, "fatMax": 100, "fatRec": 15, "ap": 9, "apMax": 9, "morale": 5,
+             "baseProps": {"msk": 60, "rsk": 40, "mdef": 30, "rdef": 30, "brav": 90, "init": 100},
+             "props": {"msk": 60, "rsk": 40, "mdef": 30, "rdef": 30, "brav": 90, "init": 100, "dmgMin": 15, "dmgMax": 25},
+             "items": {}, "perks": [], "effects": ["racial.ghost"], "skills": []}
+        ]
+    }).to_string();
+    let mut st_sn = parse_snapshot_json(&snap, 87104).expect("parse swamp snapshot");
+    assert_eq!(st_sn.map.bad_terrain[st_sn.actors[0].tile as usize], 2);
+    assert!((st_sn.actor_swamp_stat_mult(0) - 1.0).abs() < 1e-5, "Snapshot swamp-spawn must auto-bake (1.0x in swamp)");
+    move_to(&mut st_sn, 0, 2, 3); // escape to dry
+    assert!((st_sn.actor_swamp_stat_mult(0) - (1.0 / 0.75)).abs() < 1e-4, "Snapshot swamp-spawn escape must restore /0.75");
+    move_to(&mut st_sn, 1, 3, 3); // ghost onto swamp
+    assert!((st_sn.actor_swamp_stat_mult(1) - 1.0).abs() < 1e-5, "Snapshot ghost on swamp must remain 1.0x immune");
+}
+
+#[test]
+fn test_g87_live_surround_backstabber_long_reach_and_surr_props() {
+    // Target at (5,5); adjacent attacker #0 at (4,5); adjacent helper #1 at (5,4); 2-hex Long Reach polearm #2 at (3,5)
+    let payload = json!({
+        "w": 12, "h": 12, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3, 4], "tiles": [],
+        "actors": [
+            {"id": 1, "side": 0, "x": 4, "y": 5, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 10, "init": 100, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "hasBStab": true, "surrB": 10, "turnDone": 0},
+            {"id": 2, "side": 0, "x": 5, "y": 4, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 10, "init": 95, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "surrB": 10, "turnDone": 0},
+            {"id": 3, "side": 0, "x": 3, "y": 5, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 10, "rdef": 10, "init": 90, "dMin": 40, "dMax": 55, "mor": 3, "pAp": 5, "pMaxR": 2, "wepM": 1, "hasLR": true, "turnDone": 0},
+            {"id": 4, "side": 1, "x": 5, "y": 5, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 20, "rdef": 10, "init": 85, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "surrD": 5, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87110).expect("parse surround live");
+    assert_ne!(st.actors[0].perks & PERK_BACKSTABBER, 0);
+    assert_eq!(st.actors[0].surr_bonus, 10.0);
+    assert_eq!(st.actors[1].surr_bonus, 10.0);
+    assert_ne!(st.actors[2].perks2 & PERK2_LONG_REACH, 0);
+    assert_eq!(st.actors[3].surr_def, 5.0);
+
+    // Target (5,5) is surrounded by 2 adjacent foes (#0, #1) + 1 2-hex Polearm Long Reach (#2) -> count = 3 -> surr_cnt = 2!
+    assert_eq!(surrounded_count(&st, 3), 3, "2 adjacent + 1 Polearm Long Reach at dist 2 must yield surround count 3");
+    let mut prof = AttackProfile::primary_of(&st.actors[0]);
+    prof.hit_bonus = 0;
+    // Neutralize Reach differential for exact arithmetic check
+    st.actors[0].aff_reach = 0;
+    st.actors[1].aff_reach = 0;
+    st.actors[3].aff_reach = 0;
+
+    // Attacker #0 (`hasBStab: true, surrB: 10`): eff_sb must be 10 (NOT 15 double-counted!), minus surrD 5 -> +5/stack * 2 = +10 -> 60 - 20 + 10 = 50!
+    assert_eq!(calc_hitchance(&st, 0, 3, &prof), 50, "Backstabber + surrB=10 must NOT double-count, and surrD=5 must subtract 5/stack");
+    // Attacker #1 (Wolf/Hyena innate `surrB: 10` without Backstabber): identical +5/stack * 2 = +10 -> 50!
+    assert_eq!(calc_hitchance(&st, 1, 3, &prof), 50, "Innate surrB=10 (Wolf/Hyena/Draugr) must yield +10/stack before surrD");
+
+    // Backstabber with omitted `surrB` (default 5.0) must still double to 10.0!
+    st.actors[0].surr_bonus = 5.0;
+    assert_eq!(calc_hitchance(&st, 0, 3, &prof), 50, "Backstabber with default surr_bonus=5 must upgrade to 10/stack");
+
+    // Remove target `surrD` -> +10/stack * 2 = +20 -> 60 - 20 + 20 = 60!
+    st.actors[3].surr_def = 0.0;
+    assert_eq!(calc_hitchance(&st, 0, 3, &prof), 60);
+
+    // Non-polearm weapon (`FL2_HAS_SWORD_WEP` without `FL_HAS_POLEARM_WEP`) must NOT count for Long Reach!
+    st.actors[2].flags &= !FL_HAS_POLEARM_WEP;
+    st.actors[2].flags2 |= FL2_HAS_SWORD_WEP;
+    assert_eq!(surrounded_count(&st, 3), 2, "Non-polearm weapon must NOT trigger Reforged perk.rf_long_reach");
+    assert_eq!(calc_hitchance(&st, 0, 3, &prof), 50, "With surr_cnt dropping from 2 to 1, hit chance must drop by 10 (60->50)");
+}
+
+#[test]
+fn test_g87_reforged_lone_wolf_dynamic_activate_and_break() {
+    let move_to = |st: &mut FlatBattleState, uid: usize, nx: usize, ny: usize| {
+        let old = st.actors[uid].tile as usize;
+        if st.occ_actor[old] == uid as i16 {
+            st.occ_actor[old] = -1;
+        }
+        let nt = (nx * st.map.height + ny) as i16;
+        st.actors[uid].tile = nt;
+        st.occ_actor[nt as usize] = uid as i16;
+    };
+
+    // 1. Root ACTIVE Lone Wolf (`hasLW: true, lwAct: true`, stats already x1.15 baked: 92/69/23/23/69):
+    //    - Ally #1 at dist=2 (allowed: <=1 at dist 2!), Allies #2/#3/#4 at dist=3 (unlimited!), Wardog #5 at dist=1 (different fac=2 -> allowed!)
+    let active_payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3, 10], "tiles": [],
+        "actors": [
+            {"id": 1, "side": 0, "fac": 1, "x": 6, "y": 6, "hp": 110, "hpMax": 110, "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 92, "rsk": 69, "mdef": 23, "rdef": 23, "brav": 69, "init": 100, "dMin": 50, "dMax": 70, "mor": 3, "pAp": 4, "pMaxR": 1, "hasLW": true, "lwAct": true, "turnDone": 0},
+            {"id": 2, "side": 0, "fac": 1, "x": 4, "y": 6, "hp": 80, "hpMax": 80, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 10, "brav": 55, "init": 95, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 3, "side": 0, "fac": 1, "x": 3, "y": 6, "hp": 80, "hpMax": 80, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 10, "brav": 55, "init": 92, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 4, "side": 0, "fac": 1, "x": 3, "y": 5, "hp": 80, "hpMax": 80, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 10, "brav": 55, "init": 90, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 5, "side": 0, "fac": 2, "x": 5, "y": 6, "hp": 50, "hpMax": 50, "bArm": 30, "bArmMax": 30, "hArm": 0, "hArmMax": 0, "fat": 0, "fatMax": 100, "ap": 12, "apMax": 12, "msk": 55, "rsk": 0, "mdef": 10, "rdef": 10, "brav": 60, "init": 120, "dMin": 20, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 10, "side": 1, "fac": 3, "x": 7, "y": 6, "hp": 90, "hpMax": 90, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 80, "mdef": 20, "rdef": 20, "brav": 55, "init": 88, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st, lw) = parse_live_public_json(&active_payload, 87120).expect("parse active lw");
+    st.actors[lw].aff_reach = 0;
+    st.actors[5].aff_reach = 0;
+    let mp = AttackProfile::primary_of(&st.actors[lw]);
+    let mut rp = AttackProfile::primary_of(&st.actors[5]);
+    rp.is_ranged = true;
+    rp.dist_pen = 0;
+
+    // Valid at root (0 same-fac at d=1, 1 at d=2, 2 at d=3, wardog fac=2 at d=1): mult MUST be 1.0 (zero double-mult!)
+    assert!(st.actor_lone_wolf_valid_pos(lw), "0 at d=1, 1 at d=2, 2 at d=3, different-fac dog at d=1 must satisfy Reforged Lone Wolf");
+    assert!((st.actor_lone_wolf_stat_mult(lw) - 1.0).abs() < 1e-5, "Root active Lone Wolf must NOT double-multiply!");
+    assert_eq!(calc_hitchance(&st, lw, 5, &mp), 72); // 92 - 20
+    assert_eq!(calc_hitchance(&st, lw, 5, &rp), 49); // 69 - 20
+    assert_eq!(calc_hitchance(&st, 5, lw, &mp), 57); // 80 - 23
+    assert_eq!(calc_hitchance(&st, 5, lw, &rp), 57); // 80 - 23
+    assert!((st.actor_effective_bravery(lw) - 69.0).abs() < 1e-4);
+    let g_before = extract_public_graph(&st, lw, false);
+    let msk_feat_active = g_before.ent_feats[8];
+
+    // Check `tile_breaks_allied_lone_wolf`: moving Ally #2 (uid=2) to (4,7) (dist=2 from (6,6), 2nd ally in d=2!) OR (6,5) (dist=1) breaks LW!
+    let t_d2_second = (4 * 16 + 7) as i16;
+    let t_d1_adj = (6 * 16 + 5) as i16;
+    let t_d3_safe = (3 * 16 + 7) as i16;
+    assert_eq!(st.map.tile_dist(st.actors[lw].tile, t_d2_second), 2);
+    assert!(st.tile_breaks_allied_lone_wolf(2, t_d2_second), "2nd ally entering dist=2 MUST break Reforged Lone Wolf!");
+    assert!(st.tile_breaks_allied_lone_wolf(2, t_d1_adj), "Ally entering dist=1 MUST break Reforged Lone Wolf!");
+    assert!(!st.tile_breaks_allied_lone_wolf(2, t_d3_safe), "Ally staying at dist=3 MUST NOT break Lone Wolf!");
+
+    // Move Ally #2 to (4,7) -> 2 allies at dist=2 -> BREAKS Lone Wolf -> stats drop by /1.15 (92->80, 69->60, 23->20, 23->20, 69->60)!
+    move_to(&mut st, 2, 4, 7);
+    assert!(!st.actor_lone_wolf_valid_pos(lw), "2 living allies at dist=2 must break Reforged Lone Wolf");
+    assert!((st.actor_lone_wolf_stat_mult(lw) - (1.0 / 1.15)).abs() < 1e-4);
+    assert_eq!(calc_hitchance(&st, lw, 5, &mp), 60, "Broken LW MSk must revoke 92/1.15=80 -> 80-20=60");
+    assert_eq!(calc_hitchance(&st, lw, 5, &rp), 40, "Broken LW RSk must revoke 69/1.15=60 -> 60-20=40");
+    assert_eq!(calc_hitchance(&st, 5, lw, &mp), 60, "Broken LW MDef must revoke 23/1.15=20 -> 80-20=60");
+    assert_eq!(calc_hitchance(&st, 5, lw, &rp), 60, "Broken LW RDef must revoke 23/1.15=20 -> 80-20=60");
+    assert!((st.actor_effective_bravery(lw) - 60.0).abs() < 1e-4, "Broken LW Bravery must revoke 69/1.15=60");
+    let g_broken = extract_public_graph(&st, lw, false);
+    assert!(g_broken.ent_feats[8] < msk_feat_active - 0.10, "Afterstate NN ent_feats must reflect Lone Wolf stat drop!");
+
+    // Killing that 2nd dist=2 ally restores Lone Wolf immediately (dead allies do not count)!
+    st.actors[2].flags &= !FL_ALIVE;
+    assert!(st.actor_lone_wolf_valid_pos(lw), "Dead ally at dist=2 must NOT break Lone Wolf");
+    assert!((st.actor_lone_wolf_stat_mult(lw) - 1.0).abs() < 1e-5);
+
+    // 2. Root BROKEN/CROWDED Lone Wolf (`hasLW: true, lwAct: false`, unbuffed 80/60/20/20/60, ally adjacent at d=1):
+    //    Stepping out activates x1.15 (92/69/23/23/69), AND `generate_candidates_rs` emits a Lone Wolf spacing candidate!
+    let crowded_payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {"id": 1, "side": 0, "fac": 1, "x": 6, "y": 6, "hp": 110, "hpMax": 110, "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 80, "rsk": 60, "mdef": 20, "rdef": 20, "brav": 60, "init": 100, "dMin": 50, "dMax": 70, "mor": 3, "pAp": 4, "pMaxR": 1, "hasLW": true, "lwAct": false, "turnDone": 0},
+            {"id": 2, "side": 0, "fac": 1, "x": 5, "y": 6, "hp": 80, "hpMax": 80, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 10, "brav": 55, "init": 95, "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 10, "side": 1, "fac": 3, "x": 11, "y": 6, "hp": 90, "hpMax": 90, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 80, "mdef": 20, "rdef": 20, "brav": 55, "init": 88, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st_c, lwc) = parse_live_public_json(&crowded_payload, 87121).expect("parse crowded lw");
+    st_c.actors[lwc].aff_reach = 0;
+    st_c.actors[2].aff_reach = 0;
+    assert!(!st_c.actor_lone_wolf_valid_pos(lwc));
+    assert!((st_c.actor_lone_wolf_stat_mult(lwc) - 1.0).abs() < 1e-5);
+    assert!((st_c.actor_effective_bravery(lwc) - 60.0).abs() < 1e-4);
+
+    // Candidate generator must offer at least one `move_cover` (kind=15) tile that activates Lone Wolf!
+    let cands_c = generate_candidates_rs(&st_c, lwc, 32);
+    assert!(
+        cands_c.iter().any(|c| c.kind == 15 && st_c.tile_satisfies_own_lone_wolf(lwc, c.dest_tile)),
+        "Crowded Lone Wolf MUST generate a valid-spacing move_cover candidate to activate +15% buff!"
+    );
+
+    // Step Lone Wolf out to (8,6) (dist=3 from ally (5,6), dist=3 from enemy (11,6) -> valid!)
+    move_to(&mut st_c, lwc, 8, 6);
+    assert!(st_c.actor_lone_wolf_valid_pos(lwc));
+    assert!((st_c.actor_lone_wolf_stat_mult(lwc) - 1.15).abs() < 1e-5);
+    assert!((st_c.actor_effective_bravery(lwc) - 69.0).abs() < 1e-4, "Activated LW Bravery must jump 60*1.15=69");
+    // Move enemy adjacent to (9,6) to verify exact melee/ranged hit & def +15% boost
+    move_to(&mut st_c, 2, 9, 6);
+    assert_eq!(calc_hitchance(&st_c, lwc, 2, &mp), 72, "Activated LW MSk 80*1.15=92 -> 92-20=72");
+    assert_eq!(calc_hitchance(&st_c, lwc, 2, &rp), 49, "Activated LW RSk 60*1.15=69 -> 69-20=49");
+    assert_eq!(calc_hitchance(&st_c, 2, lwc, &mp), 57, "Activated LW MDef 20*1.15=23 -> 80-23=57");
+    assert_eq!(calc_hitchance(&st_c, 2, lwc, &rp), 57, "Activated LW RDef 20*1.15=23 -> 80-23=57");
+}
+
+#[test]
+fn test_g87_phase_eb_mirror_and_ranged_shootout_gate() {
+    use crate::plan_b_eval::effective_phase_eb_g_open;
+
+    // 1. Pure-melee PvE opening (d_min = 6, 0 ranged/caster foes) -> full high g_open (> 0.90)
+    let payload_melee = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10, 11], "tiles": [],
+        "actors": [
+            {"id": 1, "side": 0, "x": 4, "y": 6, "hp": 80, "hpMax": 80, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 15, "rdef": 10, "init": 100, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 2, "side": 0, "x": 4, "y": 7, "hp": 70, "hpMax": 70, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 40, "rsk": 80, "mdef": 10, "rdef": 15, "init": 105, "dMin": 40, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 7, "isRng": true, "isBow": true, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 10, "y": 6, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 5, "init": 90, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 11, "side": 1, "x": 10, "y": 7, "hp": 80, "hpMax": 80, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 5, "init": 88, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st, _) = parse_live_public_json(&payload_melee, 87130).expect("parse phase_eb");
+    let go_pure_melee = effective_phase_eb_g_open(&st, 0);
+    assert!(go_pure_melee > 0.90, "Pure-melee PvE opening must keep high phase_eb g_open, got {go_pure_melee}");
+
+    // 2. Own ranged actor (uid=1) -> strictly 0.0 (never choke take_aim / aimed_shot / cover!)
+    assert_eq!(effective_phase_eb_g_open(&st, 1), 0.0, "Own ranged unit must use agile phase_eb=0.0");
+
+    // 3. Fair Mirror (`is_mirror == true`) -> strictly 0.0 (preserve agile Q_sym opening tempo!)
+    st.is_mirror = true;
+    assert_eq!(effective_phase_eb_g_open(&st, 0), 0.0, "Fair Mirror must bypass phase_eb tightening");
+    st.is_mirror = false;
+
+    // 4. Ranged shootout: 1 enemy archer -> attenuated (0.35x); 2 enemy ranged/casters -> strictly 0.0!
+    st.actors[2].flags |= FL_IS_RANGED | FL_IS_BOW;
+    let go_one_rng = effective_phase_eb_g_open(&st, 0);
+    assert!((go_one_rng - 0.35 * go_pure_melee).abs() < 1e-4, "1 enemy ranged should attenuate phase_eb to 0.35x");
+    st.actors[3].flags |= FL_IS_RANGED | FL_IS_XBOW;
+    assert_eq!(effective_phase_eb_g_open(&st, 0), 0.0, ">=2 enemy ranged/casters shootout must use agile phase_eb=0.0");
 }

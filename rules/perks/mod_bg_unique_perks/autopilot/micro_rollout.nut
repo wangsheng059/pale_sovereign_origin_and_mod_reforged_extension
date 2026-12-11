@@ -381,6 +381,17 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local frec = cp.getFatigueRecoveryRate().tointeger();
                 if (frec != 15) s += ",\"fatRec\":" + frec;
             } catch (eBV) {}
+            // Gen 87: Non-default surround bonus (SurroundedBonus * SurroundedBonusMult) & SurroundedDefense
+            try {
+                local sbMult = 1.0;
+                try { sbMult = cp.SurroundedBonusMult; } catch (eSBM) {}
+                local sbVal = ::Math.round(cp.SurroundedBonus * sbMult * 100.0) / 100.0;
+                if (::Math.abs(sbVal - 5.0) > 0.01) s += ",\"surrB\":" + sbVal;
+            } catch (eSB) {}
+            try {
+                local sdVal = ::Math.round(cp.SurroundedDefense * 100.0) / 100.0;
+                if (::Math.abs(sdVal) > 0.01) s += ",\"surrD\":" + sdVal;
+            } catch (eSD) {}
             if (u.isWaitActionSpent()) s += ",\"ws\":1";
             if (u.isTurnStarted()) s += ",\"turnStarted\":1";
             if (u.isTurnDone()) s += ",\"turnDone\":1";
@@ -540,9 +551,33 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.horror")) s += ",\"canHorror\":true";
             if (uSk.hasSkill("actives.miasma")) s += ",\"canMiasma\":true";
             if (uFlags.has("IsPlayerCharacter")) s += ",\"isAvat\":true";
-            if (uSk.hasSkill("perk.lone_wolf")) s += ",\"hasLW\":true";
+            if (uSk.hasSkill("perk.lone_wolf"))
+            {
+                s += ",\"hasLW\":true";
+                try {
+                    local lwSk = uSk.getSkillByID("effects.lone_wolf");
+                    if (lwSk != null) s += ",\"lwAct\":" + (!lwSk.isHidden() ? "true" : "false");
+                } catch (eLW) {}
+            }
             if (uSk.hasSkill("effects.indomitable")) s += ",\"isInd\":true";
             if (uSk.hasSkill("effects.spearwall")) s += ",\"isSpw\":true";
+            // Gen 87: Dynamic terrain.swamp (-25% MSk/MDef/RDef) root sync & terrain immunity tag
+            try {
+                local hasSwpEff = uSk.hasSkill("terrain.swamp");
+                local onSwpTile = (ut.Type == ::Const.Tactical.TerrainType.Swamp
+                    || ut.Type == ::Const.Tactical.TerrainType.ShallowWater
+                    || ut.Type == ::Const.Tactical.TerrainType.DeepWater);
+                local isSwpImm = false;
+                try { if (!u.m.IsAffectedByTerrain) isSwpImm = true; } catch (eSwI1) {}
+                if (onSwpTile && !hasSwpEff) isSwpImm = true;
+                if (!isSwpImm && (uSk.hasSkill("racial.ghost") || uSk.hasSkill("racial.pale_ghost")
+                    || u.ClassName == "ghost" || u.ClassName == "rf_banshee"
+                    || u.ClassName.find("kraken") != null || u.ClassName.find("alp") != null))
+                    isSwpImm = true;
+                if (hasSwpEff) s += ",\"inSwp\":true";
+                else if (onSwpTile) s += ",\"inSwp\":false";
+                if (isSwpImm) s += ",\"immSwp\":true";
+            } catch (eSwp) {}
             try {
                 local rageEff = uSk.getSkillByID("effects.berserker_rage");
                 if (rageEff != null)
@@ -804,6 +839,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_shield_sergeant")) s += ",\"hasShSgt\":true";
             if (uSk.hasSkill("perk.hold_out")) s += ",\"hasHOut\":true";
             if (uSk.hasSkill("perk.head_hunter")) s += ",\"hasHH\":true";
+            if (uSk.hasSkill("perk.backstabber")) s += ",\"hasBStab\":true";
+            if (uSk.hasSkill("perk.rf_long_reach")) s += ",\"hasLR\":true";
             if (uSk.hasSkill("perk.mastery.spear"))
             {
                 s += ",\"hasMSp\":true";
