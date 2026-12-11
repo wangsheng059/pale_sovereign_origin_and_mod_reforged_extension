@@ -439,6 +439,16 @@ local F = A.Frontline;
                 approxApAfter = ap - myTile.getDistanceTo(this.m.TargetTile) * stepCost;
             }
             local veto = F.isSuicidalDiveV2(_entity, stopTile, info, approxApAfter, effAtkAP);
+            // Never chase a fleeing enemy while active enemies remain, and abort mathematically unreachable map-edge pursuit in endgame!
+            if (!veto && this.m.TargetActor != null && !::MSU.isNull(this.m.TargetActor) && this.m.TargetActor.isAlive() && this.m.TargetActor.isPlacedOnMap())
+            {
+                local tgtM = this.m.TargetActor;
+                local dTgtM = myTile.getDistanceTo(tgtM.getTile());
+                if (info.ActiveEnemies > 0 && tgtM.getMoraleState() == ::Const.MoraleState.Fleeing && dTgtM > 1)
+                    veto = true;
+                else if (F.isUnreachableFleeingTarget(_entity, tgtM, info))
+                    veto = true;
+            }
             // Against melee-only enemies with NO ranged weapons and NO Miasma/Horror priests,
             // never walk into enemy melee strike range THIS TURN without AP left to strike first!
             if (!veto && F.isGivingMeleeFirstStrike(_entity, stopTile, info, approxApAfter, effAtkAP))

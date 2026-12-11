@@ -604,11 +604,31 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                         cands.sort(@(a, b) b.TV <=> a.TV);
                         local maxKB = F.isStepOverBudget65(_entity) ? 2 : 3;
                         local top3 = [];
+                        local best2H = null;
+                        local bestRng = null;
                         foreach (c in cands)
                         {
-                            if (top3.len() >= maxKB) break;
-                            if (c.TV >= cands[0].TV * 0.85)
+                            if (c.TV >= cands[0].TV * 0.55)
+                            {
+                                local cp = F.getUnitDynamicProfile(c.Target);
+                                if (best2H == null && !cp.HasShield && (cp.Has2HMelee || cp.MaxMeleeReach >= 2))
+                                    best2H = c;
+                                if (bestRng == null && (c.Target.isArmedWithRangedWeapon() || cp.HasProjectileRanged || cp.IsCaster))
+                                    bestRng = c;
+                            }
+                            if (top3.len() < maxKB && c.TV >= cands[0].TV * 0.85)
                                 top3.push(c);
+                        }
+                        foreach (hvtC in [best2H, bestRng])
+                        {
+                            if (hvtC == null) continue;
+                            local dupH = false;
+                            foreach (t0 in top3) if (t0.Target.getID() == hvtC.Target.getID()) { dupH = true; break; }
+                            if (!dupH)
+                            {
+                                if (top3.len() < maxKB) top3.push(hvtC);
+                                else if (top3.len() > 1) top3[top3.len() - 1] = hvtC;
+                            }
                         }
                         if (top3.len() >= 2)
                         {
@@ -878,15 +898,23 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
     local hasShield = ::BGP.hasShield(_actor);
 
     // 1. Parity Fix: Unshielded 2H / Polearm / Duelist / Fencer DPS must NOT run `ai_protect` (walking backward to bodyguard Banner/Marshal),
-    // and use headless-tuned flanking & formation weights (`flank_dps_mult = 2.25`, `OverallFormationMult = 0.85`).
+    // and use headless-tuned flanking & formation weights (except armor-shredding Hammers which stay in line to crack heavy-armor Knights/Footmen!).
     if (!hasShield && !isRanged && !isCaster)
     {
         if (::Const.AI.Behavior.ID.Protect < weights.len())
             weights[::Const.AI.Behavior.ID.Protect] = 0.0;
         if (::Const.AI.Behavior.ID.Protect < _agent.m.Properties.BehaviorMult.len())
             _agent.m.Properties.BehaviorMult[::Const.AI.Behavior.ID.Protect] = 0.0;
-        _agent.m.Properties.EngageFlankingMult = 1.95;
-        _agent.m.Properties.OverallFormationMult = 0.85;
+        if (this.isArmorShredder(_actor))
+        {
+            _agent.m.Properties.EngageFlankingMult = 1.05;
+            _agent.m.Properties.OverallFormationMult = 1.15;
+        }
+        else
+        {
+            _agent.m.Properties.EngageFlankingMult = 1.95;
+            _agent.m.Properties.OverallFormationMult = 0.85;
+        }
         _agent.m.Properties.EngageTargetMultipleOpponentsMult = 1.25;
     }
 

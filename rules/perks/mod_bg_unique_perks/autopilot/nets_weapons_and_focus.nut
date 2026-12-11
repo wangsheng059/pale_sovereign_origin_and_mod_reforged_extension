@@ -624,6 +624,21 @@ foreach (_k, _v in {
                         return true;
                 }
             }
+            if (!hasShotHere && decision.Info.Enemies.len() > 0)
+            {
+                local allUnreachR = true;
+                foreach (foeR in decision.Info.Enemies)
+                {
+                    if ((foeR.getMoraleState() != ::Const.MoraleState.Fleeing && !::Tactical.Entities.isEnemyRetreating())
+                        || !this.isUnreachableFleeingTarget(_actor, foeR, decision.Info))
+                    {
+                        allUnreachR = false;
+                        break;
+                    }
+                }
+                if (allUnreachR)
+                    return true;
+            }
             // Suppress premature forward stepping when ranged tactical Wait wants slower Phase-1 enemies to step into range first.
             local rWait = this.evaluateTacticalWait(_actor, decision.Info, _agent);
             if (rWait != null && rWait.SuppressMove)
@@ -661,12 +676,93 @@ foreach (_k, _v in {
         return newDist < curDist;
     },
 
+    // Kinematic escape-border intercept check for fleeing or globally retreating enemies:
+    // returns true when `_foe` is free of ZoC/CC, cannot be reached this turn, and will reach
+    // its nearest open map border tile and despawn before `_actor` can intercept it.
+    function isUnreachableFleeingTarget( _actor, _foe, _info = null )
+    {
+        if (_actor == null || _foe == null || ::MSU.isNull(_actor) || ::MSU.isNull(_foe))
+            return false;
+        if (!_actor.isAlive() || !_actor.isPlacedOnMap() || !_foe.isAlive() || _foe.isDying() || !_foe.isPlacedOnMap())
+            return false;
+        local isFleeing = _foe.getMoraleState() == ::Const.MoraleState.Fleeing;
+        local isGlobalRetreat = ::Tactical.Entities.isEnemyRetreating();
+        if (!isFleeing && !isGlobalRetreat)
+            return false;
+        if (_foe.getCurrentProperties().IsStunned || _foe.getCurrentProperties().IsRooted)
+            return false;
+        local myTile = _actor.getTile();
+        local ft = _foe.getTile();
+        if (myTile == null || ft == null)
+            return false;
+        if (ft.getZoneOfControlCountOtherThan(_foe.getAlliedFactions()) > 0)
+            return false;
+
+        local myDist = myTile.getDistanceTo(ft);
+        local myStepAP = 2;
+        try { myStepAP = ::Math.max(2, _actor.getActionPointCosts()[myTile.Type]); } catch (e) {}
+        local curTurnSteps = (_actor.getActionPoints() / myStepAP).tointeger();
+        local effReach = this.isRangedRole(_actor) ? 6 : ::Math.max(1, _actor.getIdealRange());
+        if (myDist <= curTurnSteps + effReach || myDist <= 4)
+            return false;
+
+        local mapSz = ::Tactical.getMapSize();
+        local mapW = mapSz.X;
+        local mapH = mapSz.Y;
+        local foeID = _foe.getID();
+        local bestBorder = null;
+        local dFoeEdge = 999;
+        for (local bx = 0; bx < mapW; ++bx)
+        {
+            foreach (by in [0, mapH - 1])
+            {
+                local bt = ::Tactical.getTileSquare(bx, by);
+                if (bt == null) continue;
+                if (!bt.IsEmpty && (!bt.IsOccupiedByActor || bt.getEntity().getID() != foeID)) continue;
+                local d = ft.getDistanceTo(bt);
+                if (d < dFoeEdge) { dFoeEdge = d; bestBorder = bt; }
+            }
+        }
+        for (local by = 1; by < mapH - 1; ++by)
+        {
+            foreach (bx in [0, mapW - 1])
+            {
+                local bt = ::Tactical.getTileSquare(bx, by);
+                if (bt == null) continue;
+                if (!bt.IsEmpty && (!bt.IsOccupiedByActor || bt.getEntity().getID() != foeID)) continue;
+                local d = ft.getDistanceTo(bt);
+                if (d < dFoeEdge) { dFoeEdge = d; bestBorder = bt; }
+            }
+        }
+        if (bestBorder == null)
+            return false;
+
+        local foeStepAP = 2;
+        try { foeStepAP = ::Math.max(2, _foe.getActionPointCosts()[ft.Type]); } catch (e) {}
+        local vMe = ::Math.max(1, (_actor.getActionPointsMax() / myStepAP).tointeger());
+        local vFoe = ::Math.max(2, (_foe.getActionPointsMax() / foeStepAP).tointeger());
+        local foeEscapeTurns = (dFoeEdge <= 0) ? 1 : (((dFoeEdge + vFoe - 1) / vFoe).tointeger() + 1);
+        local dMeEdge = myTile.getDistanceTo(bestBorder);
+        local meInterceptDist = ::Math.max(0, dMeEdge - effReach);
+        local meInterceptTurns = (meInterceptDist <= 0) ? 0 : (((meInterceptDist + vMe - 1) / vMe).tointeger());
+
+        if (dFoeEdge + 1 < dMeEdge
+            && (meInterceptTurns > foeEscapeTurns || (vMe <= vFoe && myDist >= 6 && dMeEdge >= dFoeEdge + 5)))
+            return true;
+        return false;
+    },
+
     // Focus-fire, lethal execution, weapon-matched ranged targeting, backline-breach peel, and riposte/shieldwall avoidance.
     function scoreFocusTarget( _score, _actor, _target, _skill )
     {
-        if (_score <= 0.0 || _skill == null || !_skill.isAttack() || _actor == null || _target == null)
+        if (_score <= 0.0 || _actor == null || _target == null)
             return _score;
         if (::MSU.isNull(_actor) || ::MSU.isNull(_target) || _target.isAlliedWith(_actor))
+            return _score;
+        local isEngageQuery = (_skill == null);
+        if (_skill == null)
+            _skill = this.isRangedRole(_actor) ? this.primaryRolloutSkill(_actor) : this.cheapestMeleeSkill(_actor, true);
+        if (_skill == null || !_skill.isAttack())
             return _score;
         if (!::Autopilot.conf("bgpSmartFrontline"))
             return _score;
@@ -683,13 +779,23 @@ foreach (_k, _v in {
         }
 
         local mult = 1.0;
-        local hit = 50;
+        local hit = 65;
         local expectedHP = 0.0;
-        try {
-            hit = _skill.getHitchance(_target);
-            local dmg = _skill.getExpectedDamage(_target);
-            expectedHP = dmg.HitpointDamage + dmg.DirectDamage;
-        } catch (e) {}
+        local inSkillRangeNow = !isEngageQuery;
+        if (isEngageQuery && _actor.getTile() != null && _target.getTile() != null)
+        {
+            local qDist = _actor.getTile().getDistanceTo(_target.getTile());
+            local qMaxR = ::Math.max(1, _skill.getMaxRange() + (_skill.isRanged() ? ::Math.max(0, _actor.getTile().Level - _target.getTile().Level) : 0));
+            inSkillRangeNow = (qDist <= qMaxR);
+        }
+        if (inSkillRangeNow)
+        {
+            try {
+                hit = _skill.getHitchance(_target);
+                local dmg = _skill.getExpectedDamage(_target);
+                expectedHP = dmg.HitpointDamage + dmg.DirectDamage;
+            } catch (e) {}
+        }
 
         local hp = _target.getHitpoints();
         local hpPct = _target.getHitpointsPct();
@@ -697,7 +803,37 @@ foreach (_k, _v in {
         local fleeing = (tMorale == ::Const.MoraleState.Fleeing);
         local breaking = (tMorale == ::Const.MoraleState.Breaking);
         local bodyArmor = _target.getArmor(::Const.BodyPart.Body);
-        local isLethal = !fleeing && expectedHP >= hp && hit >= 40;
+        local isLethal = !fleeing && inSkillRangeNow && expectedHP >= hp && hit >= 40;
+
+        // Movement-target pursuit guard (`ai_engage_melee` calls queryTargetValue with `_skill == null`):
+        // never abandon live enemies to chase a fleeing enemy, and return 0.0 for unreachable map-edge flee/retreat chases!
+        if (isEngageQuery)
+        {
+            if (fleeing)
+            {
+                local pubEng = this.updateAndGetPublicHostiles(_actor, null);
+                local anyActiveEng = pubEng.HasUndiscovered || pubEng.FogDiscovered > 0;
+                if (!anyActiveEng)
+                {
+                    foreach (feE in pubEng.Enemies)
+                    {
+                        if (feE.getMoraleState() != ::Const.MoraleState.Fleeing)
+                        {
+                            anyActiveEng = true;
+                            break;
+                        }
+                    }
+                }
+                if (anyActiveEng)
+                    return _score * 0.02;
+                if (this.isUnreachableFleeingTarget(_actor, _target, null))
+                    return 0.0;
+            }
+            else if (::Tactical.Entities.isEnemyRetreating() && this.isUnreachableFleeingTarget(_actor, _target, null))
+            {
+                return 0.0;
+            }
+        }
 
         // Gen 48 (User Doctrine): Adjacent multi-enemy morale priority with chain-white ("连锁白") exception!
         // When a melee actor has BOTH a Fleeing/Breaking enemy AND a higher-morale active enemy adjacent:
@@ -926,7 +1062,9 @@ foreach (_k, _v in {
             else if (_target.isArmedWithRangedWeapon() || tProf.HasProjectileRanged)
             {
                 local rBoost = ::Math.minf(0.25, ::Math.maxf(0.0, (tProf.RangedThreatScore - 1.4) * 0.14));
-                mult *= (_skill.isRanged() ? 1.42 : 1.28) + rBoost;
+                mult *= (_skill.isRanged() ? 1.58 : 1.28) + rBoost;
+                if (_skill.isRanged() && _actor.getSkills().hasSkill("effects.rf_take_aim"))
+                    mult *= 1.18;
             }
             else if (tProf.IsCommandSupport)
                 mult *= 1.48;
@@ -935,6 +1073,8 @@ foreach (_k, _v in {
                 local threatMult = tProf.HasShield ? 1.18 : 1.30;
                 if (tProf.OffenseScore >= fieldAvg.AvgOff * 1.22)
                     threatMult += ::Math.minf(0.18, (tProf.OffenseScore / fieldAvg.AvgOff - 1.15) * 0.28);
+                if (_skill.isRanged() && !tProf.HasShield && (tProf.Has2HMelee || tProf.MaxMeleeReach >= 2))
+                    threatMult *= 1.38;
                 mult *= threatMult;
             }
             else if (_target.getFlags().has("undead") && !_target.getFlags().has("skeleton") && !isLethal
@@ -1101,9 +1241,9 @@ foreach (_k, _v in {
                 else if (bodyArmor >= 170)
                     mult *= 0.66;
             }
-            else if (bodyArmor >= 220 && _target.isArmedWithShield())
+            else if (_target.isArmedWithShield() && bodyArmor >= 110)
             {
-                mult *= 0.65;
+                mult *= (bodyArmor >= 180 ? 0.52 : 0.66);
             }
             // Extra ranged snipe priority on light-armor high-damage chargers/berserkers & 2-shot kills (Goblins, Berserkers, Arbalesters, Shamans).
             if (bodyArmor <= 80 && !fleeing)
@@ -1126,8 +1266,11 @@ foreach (_k, _v in {
             // Relative hit-chance targeting via engine getHitchance (already fuses our MSk - foe.MDef + real-time surround bonus + height):
             // low-hit brothers pivot away from turtle walls, while high-MSk/surrounding attackers smash right through!
             local sid = _skill.getID();
-            local isArmorBreaker = sid == "actives.split_shield" || sid == "actives.destroy_armor" || sid == "actives.crush_armor"
-                || sid == "actives.smite" || sid == "actives.shatter" || sid == "actives.rf_pummel";
+            local actorArmorShred = this.isArmorShredder(_actor);
+            local isArmorBreaker = actorArmorShred
+                || sid == "actives.split_shield" || sid == "actives.destroy_armor" || sid == "actives.crush_armor"
+                || sid == "actives.hammer" || sid == "actives.batter" || sid == "actives.demolish_armor"
+                || sid == "actives.smite" || sid == "actives.shatter" || sid == "actives.rf_pummel" || sid == "actives.strike_down";
             if (sid != "actives.split_shield" && sid != "actives.knock_out")
             {
                 if (hit < 30)
@@ -1137,11 +1280,38 @@ foreach (_k, _v in {
                 else if (hit >= 70)
                     mult *= 1.15;
             }
-            // Deprioritize ultra-heavy armored shield tanks for normal blades/spears, EXCEPT armor-shredding Hammers (smite/shatter/rf_pummel) which LOVE heavy armor!
-            if (isArmorBreaker && bodyArmor >= 140)
-                mult *= 1.22;
+            // Deprioritize ultra-heavy armored shield tanks for normal blades/spears, EXCEPT armor-shredding Hammers which LOVE cracking Knights/Footmen!
+            if (isArmorBreaker && bodyArmor >= 130)
+                mult *= (bodyArmor >= 210 ? 1.52 : 1.36);
             else if (bodyArmor >= 200 && _target.isArmedWithShield() && !isArmorBreaker)
                 mult *= 0.72;
+            // Armor-shredder Knight-surround discipline: prioritize active heavy-armor melee threats engaged with our squad
+            // and never peel off across the map to chase enemy archers while heavy-armor elites are still fighting our line!
+            if (actorArmorShred && !fleeing)
+            {
+                local tgtTotArm = bodyArmor + _target.getArmor(::Const.BodyPart.Head);
+                local hasActiveHeavyMelee = false;
+                local pubH = this.updateAndGetPublicHostiles(_actor, null);
+                foreach (feH in pubH.Enemies)
+                {
+                    if (feH.getMoraleState() == ::Const.MoraleState.Fleeing || feH.isArmedWithRangedWeapon()) continue;
+                    if (feH.getArmor(::Const.BodyPart.Body) + feH.getArmor(::Const.BodyPart.Head) >= 220)
+                    {
+                        hasActiveHeavyMelee = true;
+                        break;
+                    }
+                }
+                if (!_target.isArmedWithRangedWeapon() && tgtTotArm >= 220)
+                {
+                    local tZocH = _target.getTile().getZoneOfControlCountOtherThan(_target.getAlliedFactions());
+                    mult *= (tZocH > 0 ? 1.65 : 1.38);
+                }
+                else if (isEngageQuery && hasActiveHeavyMelee && _target.isArmedWithRangedWeapon()
+                    && _actor.getTile().getDistanceTo(_target.getTile()) > 2)
+                {
+                    mult *= 0.28;
+                }
+            }
             // Gen 62 (`focus_cracked_armor` + `g62_necro_hills_tactics`):
             // Cleaver/Sword/Spear shred cracked/light armor (<= 60); melee units finish adjacent Necromancers (d == 1) & close Geists (d <= 2) cleanly!
             if (!fleeing && !isLethal)
@@ -1194,7 +1364,7 @@ foreach (_k, _v in {
                 {
                     if (this.isFragileHighThreat(_target, null) && targetElite < 1.8)
                         mult *= 1.22;
-                    else if (targetElite >= 1.8 && hp >= 100 && bodyArmor >= 75)
+                    else if (!isArmorBreaker && targetElite >= 1.8 && hp >= 100 && bodyArmor >= 75)
                         mult *= 0.86;
                 }
             }

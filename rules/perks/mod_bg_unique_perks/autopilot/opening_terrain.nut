@@ -602,6 +602,59 @@ foreach (_k, _v in {
         };
     },
 
+    // Compute non-Lone-Wolf allied melee formation centroid anchor tile and nearest backline-to-enemy distance.
+    function getMeleeFormationAnchor( _actor, _info )
+    {
+        local res = { Tile = null, Count = 0, MinBacklineFoeDist = 99 };
+        if (_actor == null || _info == null || _info.Brothers.len() == 0)
+            return res;
+        local myID = _actor.getID();
+        local meleeTiles = [];
+        local sx = 0.0;
+        local sy = 0.0;
+        foreach (bro in _info.Brothers)
+        {
+            if (bro == null || ::MSU.isNull(bro) || !bro.isAlive() || !bro.isPlacedOnMap() || bro.getID() == myID)
+                continue;
+            local bt = bro.getTile();
+            if (bt == null)
+                continue;
+            if (this.isRangedRole(bro) || this.isCasterRole(bro))
+            {
+                foreach (foe in _info.Enemies)
+                {
+                    if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local d = bt.getDistanceTo(foe.getTile());
+                    if (d < res.MinBacklineFoeDist) res.MinBacklineFoeDist = d;
+                }
+                continue;
+            }
+            if (bro.getSkills().hasSkill("perk.lone_wolf"))
+                continue;
+            meleeTiles.push(bt);
+            sx += bt.SquareCoords.X.tofloat();
+            sy += bt.SquareCoords.Y.tofloat();
+        }
+        res.Count = meleeTiles.len();
+        if (res.Count < 2)
+            return res;
+        local cx = sx / res.Count.tofloat();
+        local cy = sy / res.Count.tofloat();
+        local bestSq = 999999.0;
+        foreach (mt in meleeTiles)
+        {
+            local dx = mt.SquareCoords.X.tofloat() - cx;
+            local dy = mt.SquareCoords.Y.tofloat() - cy;
+            local d2 = dx * dx + dy * dy;
+            if (d2 < bestSq)
+            {
+                bestSq = d2;
+                res.Tile = mt;
+            }
+        }
+        return res;
+    },
+
     // Gen 41.2: Summarize our current high-ground frontline anchor (brothers holding elevated ground or claimed R1 FwdTiles).
     function getHighGroundAnchorInfo( _info )
     {
@@ -900,6 +953,9 @@ foreach (_k, _v in {
         local bestScore = 0.0;
         local bestClimbs = false;
         local broCount = _info.Brothers.len();
+        local isLWOpen = _actor.getSkills().hasSkill("perk.lone_wolf");
+        local mAnchorOpen = (!isRanged && !isCaster && !isLWOpen) ? this.getMeleeFormationAnchor(_actor, _info) : null;
+        local curAncDOpen = (mAnchorOpen != null && mAnchorOpen.Tile != null) ? myTile.getDistanceTo(mAnchorOpen.Tile) : 0;
 
         foreach (dest in candidates)
         {
@@ -910,6 +966,12 @@ foreach (_k, _v in {
             local dm = this.infoEnemyDistMetricsAt(dest, _info);
             local deltaFwd = curMetrics.Avg - dm.Avg;
             local climbs = dest.Level > myTile.Level;
+            if (mAnchorOpen != null && mAnchorOpen.Count >= 2 && mAnchorOpen.Tile != null)
+            {
+                local dstAncD = dest.getDistanceTo(mAnchorOpen.Tile);
+                if (dstAncD > 4 && dstAncD > curAncDOpen)
+                    continue;
+            }
 
             // Count ALL allied brothers nearby (works for tiny 3-bro early-game bands as well as 20-bro armies!).
             local nearAny2 = 0;
@@ -1024,7 +1086,10 @@ foreach (_k, _v in {
                 if (dm.Min < curMetrics.Min) continue; // Never back up into a flanker!
                 // Cap retreat depth to rear anchor ridge (or 1-2 tiles behind initial squad line) so company reaches 3-4 hex rear hills in R1-R2 without running to map edge.
                 local maxRearAvg = ::Math.maxf(plan.SquadAvgDist + plan.MaxFallbackSteps + 0.85, plan.RearAnchorDist + 0.50);
-                if (dm.Avg > maxRearAvg && !climbs) continue;
+                if (dm.Avg > (climbs ? (maxRearAvg + 1.0) : maxRearAvg)) continue;
+                if (isShield && _actor.getHitpointsPct() > 0.65 && mAnchorOpen != null && mAnchorOpen.MinBacklineFoeDist < 99
+                    && dm.Min > curMetrics.Min && dm.Min > mAnchorOpen.MinBacklineFoeDist && adjElevatedBackliner == 0)
+                    continue;
                 if (broCount > 2 && ((isRanged || isCaster) ? (nearAny3 == 0) : (nearAny2 == 0))) continue;
 
                 if (isRanged || isCaster)
@@ -2014,12 +2079,21 @@ foreach (_k, _v in {
             local isRng = this.isRangedRole(br);
             local isSh = ::BGP.hasShield(br);
             local isPole = !isSh && br.getIdealRange() >= 2;
+            local isLWSlot = br.getSkills().hasSkill("perk.lone_wolf");
+            local mAncSlot = (!isRng && !isLWSlot) ? this.getMeleeFormationAnchor(br, _info) : null;
+            local curAncDSlot = (mAncSlot != null && mAncSlot.Tile != null) ? bt.getDistanceTo(mAncSlot.Tile) : 0;
 
             local evalU = function( _t, _steps ) {
                 local dm = getDM(_t);
                 local uSc = 0.0;
                 if (_t.IsBadTerrain) uSc -= 18.0;
                 if (_t.ID in reservedSummon) uSc -= 24.0;
+                if (mAncSlot != null && mAncSlot.Count >= 2 && mAncSlot.Tile != null)
+                {
+                    local dstAncS = _t.getDistanceTo(mAncSlot.Tile);
+                    if (dstAncS > 4 && dstAncS > curAncDSlot)
+                        uSc -= 30.0;
+                }
                 local lvlGain = ::Math.maxf(0.0, _t.Level - baseLvl);
                 if (isRng)
                 {

@@ -39,6 +39,7 @@ foreach (_k, _v in {
         foreach (foe in _info.Enemies)
         {
             if (_info.ActiveEnemies > 0 && foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            if (this.isUnreachableFleeingTarget(_actor, foe, _info)) continue;
             local ft = foe.getTile();
             liveEnemyTiles.push(ft);
             local d = myTile.getDistanceTo(ft);
@@ -223,6 +224,11 @@ foreach (_k, _v in {
         local bestGain = 10.0; // Require clear meaningful terrain improvement (e.g. +1 elevation or leaving bad terrain).
         local bestHighPriority = false;
         local broCount = _info.Brothers.len();
+        local isLWTerr = _actor.getSkills().hasSkill("perk.lone_wolf");
+        local mAncTerr = (!isCaster && !isRanged && !isLWTerr) ? this.getMeleeFormationAnchor(_actor, _info) : null;
+        local curAncDTerr = (mAncTerr != null && mAncTerr.Tile != null) ? myTile.getDistanceTo(mAncTerr.Tile) : 0;
+        local allowShieldRearHill = (_info.OpeningPlan != null && _info.OpeningPlan.Mode == "FALLBACK_REAR")
+            || (("HoldingHighGroundDef" in _info) && _info.HoldingHighGroundDef);
 
         foreach (dest in candidates)
         {
@@ -235,6 +241,14 @@ foreach (_k, _v in {
             if (isCaster && newDist < 4) continue;
             if ((isRanged || !isShield) && newDist <= 2) continue;
             if (!isShield && newDist < curDist && curDist <= 4) continue;
+            // Formation cohesion cap: non-Lone-Wolf melee never detach >4 hexes from melee centroid to chase isolated corner hills,
+            // and healthy shieldbearers never back away from enemies outside FALLBACK_REAR / HoldingHighGroundDef!
+            if (mAncTerr != null && mAncTerr.Count >= 2 && mAncTerr.Tile != null)
+            {
+                local dstAncDT = dest.getDistanceTo(mAncTerr.Tile);
+                if (dstAncDT > 4 && dstAncDT > curAncDTerr) continue;
+            }
+            if (isShield && _actor.getHitpointsPct() > 0.65 && !allowShieldRearHill && newDist > curDist) continue;
             // Don't retreat farther away from the fight just to climb an even higher ridge once we already hold high ground above enemies.
             if (!isCaster && !isRanged && maxNearbyEnemyLvl > -99 && myTile.Level >= maxNearbyEnemyLvl + 1 && newDist > curDist) continue;
             if (!navigator.findPath(myTile, dest, settings, 0)) continue;
@@ -914,6 +928,8 @@ foreach (_k, _v in {
             if (myTile.getDistanceTo(ft) > 4)
                 continue;
             local fleeing = foe.getMoraleState() == ::Const.MoraleState.Fleeing;
+            if ((_info.ActiveEnemies > 0 && fleeing) || this.isUnreachableFleeingTarget(_actor, foe, _info))
+                continue;
             local foeElite = this.enemyEliteScore(foe, _info);
             local foeFragile = this.isFragileHighThreat(foe, _info);
             local foeEngaged = ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0;

@@ -2613,3 +2613,261 @@ fn test_g87_audit_13_14_juggernaut_perks_and_bloodlust_stacks_unbake() {
     assert_eq!(st.actors[1].hp, 60, "Charged Iron Juggernaut hit must deal 30 + 10 = 40 dmg (100 -> 60)");
     assert_eq!(st.actors[0].effects & EFF_IJUG_CHARGED, 0, "Charge must be consumed on melee strike");
 }
+
+#[test]
+fn test_g87_shieldman_high_ground_cohesion_blocks_corner_detachment() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3, 4, 5, 10, 11, 12, 13],
+        "tiles": [
+            [3, 3, 1, 0],
+            [6, 6, 1, 0]
+        ],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 5, "hp": 95, "hpMax": 95,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 35, "mdef": 35, "rdef": 25, "init": 95,
+                "hasSh": true, "shC": 48, "shM": 20, "shR": 20,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 2, "side": 0, "x": 6, "y": 8, "hp": 95, "hpMax": 95,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 30, "rdef": 20, "init": 90,
+                "hasSh": true, "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 3, "side": 0, "x": 7, "y": 8, "hp": 95, "hpMax": 95,
+                "bArm": 220, "bArmMax": 220, "hArm": 220, "hArmMax": 220,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 82, "rsk": 35, "mdef": 25, "rdef": 10, "init": 88,
+                "is2H": true, "dMin": 80, "dMax": 100, "mor": 3, "pAp": 6, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 4, "side": 0, "x": 7, "y": 9, "hp": 95, "hpMax": 95,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 30, "rdef": 20, "init": 86,
+                "hasSh": true, "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 5, "side": 0, "x": 5, "y": 8, "hp": 70, "hpMax": 70,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 85, "mdef": 10, "rdef": 15, "init": 105,
+                "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 10, "y": 8, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 35, "mdef": 30, "rdef": 20, "init": 85,
+                "hasSh": true, "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 1, "x": 10, "y": 9, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 35, "mdef": 30, "rdef": 20, "init": 84,
+                "hasSh": true, "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 12, "side": 1, "x": 12, "y": 8, "hp": 65, "hpMax": 65,
+                "bArm": 95, "bArmMax": 95, "hArm": 95, "hArmMax": 95,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 80, "mdef": 10, "rdef": 15, "init": 100,
+                "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            },
+            {
+                "id": 13, "side": 1, "x": 12, "y": 9, "hp": 65, "hpMax": 65,
+                "bArm": 95, "bArmMax": 95, "hArm": 95, "hArmMax": 95,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 80, "mdef": 10, "rdef": 15, "init": 99,
+                "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, _) = parse_live_public_json(&payload, 87501).expect("cohesion state");
+    let far_corner_t = (3 * 16 + 3) as i16;
+    let in_form_hill_t = (6 * 16 + 6) as i16;
+    assert_eq!(st.map.levels[far_corner_t as usize], 1);
+    assert_eq!(st.map.levels[in_form_hill_t as usize], 1);
+    let (anc_t, anc_cnt, _) = melee_formation_anchor_tile(&st, 0, 0);
+    assert!(anc_cnt >= 3 && anc_t >= 0);
+    assert!(st.map.tile_dist(far_corner_t, anc_t) > 4);
+    assert!(st.map.tile_dist(in_form_hill_t, anc_t) <= 3);
+
+    let cands = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        !cands.iter().any(|c| (c.kind == 15 || c.kind == MOVE_RETREAT_KIND) && c.dest_tile == far_corner_t),
+        "Shieldman must NOT detach to far bottom-left corner hill (3,3) via move_cover/move_retreat"
+    );
+    assert!(
+        cands.iter().any(|c| c.kind == 15 && c.dest_tile == in_form_hill_t),
+        "Shieldman should still consider cohesive in-formation hill (6,6)"
+    );
+}
+
+#[test]
+fn test_g87_crossbow_hvt_seats_and_take_aim_rollout_snipes_2h_and_ranged() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10, 11, 12, 13, 14], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 4, "y": 6, "hp": 70, "hpMax": 70,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 105, "ap": 9, "apMax": 9,
+                "msk": 55, "rsk": 92, "mdef": 10, "rdef": 15, "init": 105,
+                "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10,
+                "canTA": true,
+                "dMin": 50, "dMax": 70, "armM": 0.75, "dirM": 0.70,
+                "mor": 3, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 5, "hp": 52, "hpMax": 75,
+                "bArm": 185, "bArmMax": 195, "hArm": 185, "hArmMax": 195,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 35, "mdef": 32, "rdef": 25, "init": 85,
+                "hasSh": true, "shC": 48, "shM": 20, "shR": 20,
+                "dMin": 40, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 1, "x": 7, "y": 6, "hp": 54, "hpMax": 75,
+                "bArm": 185, "bArmMax": 195, "hArm": 185, "hArmMax": 195,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 35, "mdef": 32, "rdef": 25, "init": 84,
+                "hasSh": true, "shC": 48, "shM": 20, "shR": 20,
+                "dMin": 40, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 12, "side": 1, "x": 7, "y": 7, "hp": 53, "hpMax": 75,
+                "bArm": 185, "bArmMax": 195, "hArm": 185, "hArmMax": 195,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 35, "mdef": 32, "rdef": 25, "init": 83,
+                "hasSh": true, "shC": 48, "shM": 20, "shR": 20,
+                "dMin": 40, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 13, "side": 1, "x": 7, "y": 8, "hp": 95, "hpMax": 95,
+                "bArm": 240, "bArmMax": 240, "hArm": 240, "hArmMax": 240,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 22, "rdef": 10, "init": 88,
+                "is2H": true, "hasSh": false,
+                "dMin": 85, "dMax": 105, "mor": 3, "pAp": 6, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 14, "side": 1, "x": 8, "y": 6, "hp": 65, "hpMax": 65,
+                "bArm": 95, "bArmMax": 95, "hArm": 95, "hArmMax": 95,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 85, "mdef": 10, "rdef": 15, "init": 102,
+                "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87502).expect("xbow hvt state");
+    assert!(st.actors[0].is_ranged());
+    assert!(st.actors[1].has_shield() && st.actors[2].has_shield() && st.actors[3].has_shield());
+    assert!(st.actors[4].is_2h() && !st.actors[4].has_shield());
+    assert!(st.actors[5].is_ranged());
+    refresh_public_focus_blackboard(&mut st);
+
+    let cands = generate_candidates_rs(&st, 0, 24);
+    let pri_targets: Vec<i16> = cands
+        .iter()
+        .filter(|c| c.kind == ATTACK_PRIMARY_KIND)
+        .map(|c| c.target_uid)
+        .collect();
+    assert!(pri_targets.contains(&4), "2H Greatsword (uid=4) must have a guaranteed ATTACK_PRIMARY seat: {pri_targets:?}");
+    assert!(pri_targets.contains(&5), "Enemy Crossbowman (uid=5) must have a guaranteed ATTACK_PRIMARY seat: {pri_targets:?}");
+    let ta_cand = cands.iter().find(|c| c.kind == 12).expect("Take Aim (kind=12) must be generated for covered enemy xbow");
+    assert!(ta_cand.prio_q >= 90, "Take Aim with covered HVT must have high prio_q >= 90, got {}", ta_cand.prio_q);
+
+    // With Take Aim active, leaf rollout (REGIME_COUNTER_CONTROL) must snipe the 2H Greatsword or Enemy Crossbowman, NOT the 3 shielded Footmen!
+    st.actors[0].effects |= EFF_TAKE_AIM;
+    st.actors[0].rsk = 200;
+    let foot_hp_before = [st.actors[1].hp, st.actors[2].hp, st.actors[3].hp];
+    let hvt_hp_before = [st.actors[4].hp, st.actors[5].hp];
+    assert_eq!(step_actor_regime(&mut st, 0, REGIME_COUNTER_CONTROL), 1);
+    let foot_hit = st.actors[1].hp < foot_hp_before[0]
+        || st.actors[2].hp < foot_hp_before[1]
+        || st.actors[3].hp < foot_hp_before[2];
+    let hvt_hit = st.actors[4].hp < hvt_hp_before[0] || st.actors[5].hp < hvt_hp_before[1];
+    assert!(hvt_hit && !foot_hit, "Crossbow rollout with Take Aim must hit 2H Greatsword or Enemy Xbow, not shielded Footmen");
+}
+
+#[test]
+fn test_g87_hammer_ignores_fleeing_xbow_and_surrounds_active_knight() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 11, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10, 11], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180,
+                "fat": 20, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 25, "rdef": 10, "init": 95,
+                "hasSh": false, "armM": 2.0, "dirM": 0.50,
+                "dMin": 30, "dMax": 40,
+                "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 2, "side": 0, "x": 10, "y": 6, "hp": 80, "hpMax": 100,
+                "bArm": 250, "bArmMax": 280, "hArm": 250, "hArmMax": 280,
+                "fat": 30, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 82, "rsk": 35, "mdef": 38, "rdef": 20, "init": 80,
+                "hasSh": true, "dMin": 55, "dMax": 70,
+                "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 3, "y": 6, "hp": 20, "hpMax": 65,
+                "bArm": 40, "bArmMax": 95, "hArm": 40, "hArmMax": 95,
+                "fat": 40, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 45, "rsk": 75, "mdef": 5, "rdef": 10, "init": 100,
+                "isRng": true, "isXbow": true, "isLoad": false, "ammo": 5,
+                "dMin": 50, "dMax": 70, "mor": 0, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 1, "x": 11, "y": 6, "hp": 115, "hpMax": 120,
+                "bArm": 300, "bArmMax": 300, "hArm": 300, "hArmMax": 300,
+                "fat": 35, "fatMax": 125, "ap": 9, "apMax": 9,
+                "msk": 88, "rsk": 35, "mdef": 42, "rdef": 20, "init": 78,
+                "hasSh": true, "dMin": 55, "dMax": 75,
+                "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87503).expect("hammer vs knight/fleeing xbow");
+    assert!(is_armor_breaker_melee(&st.actors[0]));
+    refresh_public_focus_blackboard(&mut st);
+
+    let cands = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        !cands.iter().any(|c| (c.kind == MOVE_ENGAGE_KIND || c.kind == STEP_AND_ATTACK_KIND) && c.target_uid == 2),
+        "1H Hammer must NOT generate engage/step_and_attack toward fleeing crossbowman while active Royal Knight lives"
+    );
+    assert!(
+        !cands.iter().any(|c| c.kind == 16 && st.map.tile_dist(c.dest_tile, st.actors[2].tile) <= 1),
+        "1H Hammer must NOT flank fleeing crossbowman while active Royal Knight lives"
+    );
+
+    let d_knight_before = st.map.tile_dist(st.actors[0].tile, st.actors[3].tile);
+    let d_xbow_before = st.map.tile_dist(st.actors[0].tile, st.actors[2].tile);
+    assert_eq!(step_actor_regime(&mut st, 0, REGIME_COUNTER_CONTROL), 1);
+    let d_knight_after = st.map.tile_dist(st.actors[0].tile, st.actors[3].tile);
+    let d_xbow_after = st.map.tile_dist(st.actors[0].tile, st.actors[2].tile);
+    assert!(
+        d_knight_after < d_knight_before && d_xbow_after > d_xbow_before,
+        "1H Hammer rollout must move toward active Royal Knight ({d_knight_before} -> {d_knight_after}), NOT chase fleeing Xbow ({d_xbow_before} -> {d_xbow_after})"
+    );
+}

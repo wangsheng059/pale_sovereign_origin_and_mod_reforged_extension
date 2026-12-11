@@ -1790,10 +1790,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 2e. Gen 56.1 Sniper-Only Crossbow Take Aim (`2 AP + 3 AP Shoot + 4 AP Reload = 9 AP`, zeroes cover penalty & friendly fire):
-        // Keep `+ 24` stamina headroom so Arbalesters never stam-lock, skip ONLY when a Hybrid Crossbow+Thrower (`rf_hybridization` / `quick_hands`)
-        // has a non-skeleton target in Reforged's `2..3`-tile Javelin sweet spot (+20%/+5% hit & 1.3x/1.2x Throwing Mastery), and reserve strictly for obstructed HVTs!
-        if (isRanged && !inZoC && _entity.getActionPoints() >= 9 && !_entity.getSkills().hasSkill("effects.rf_take_aim")
+        // 2e. Gen 56.1+ Sniper Crossbow Take Aim (zeroes cover penalty & friendly fire):
+        // Allow whenever AP-lossless: either full `Take Aim + Shoot + Reload` (>= 9 AP) OR post-Reload `Take Aim + Shoot` (5..6 AP, where a 2nd Reload cannot fit),
+        // keeping `+ 24` stamina headroom, skipping Hybrid Crossbow+Thrower 2..3-tile Javelin sweet spot, and targeting obstructed HVTs (including armored 2H/polearms!).
+        if (isRanged && !inZoC && _entity.getActionPoints() >= 5 && !_entity.getSkills().hasSkill("effects.rf_take_aim")
             && F.nearestLiveBacklineThreatDist(_entity, info.Enemies) > 2)
         {
             local skipHybridBurst = false;
@@ -1829,8 +1829,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
             local takeAim = skipHybridBurst ? null : _entity.getSkills().getSkillByID("actives.rf_take_aim");
             local shoot = _entity.getSkills().getSkillByID("actives.shoot_bolt");
+            local relBolt = _entity.getSkills().getSkillByID("actives.reload_bolt");
+            local relAP = relBolt != null ? relBolt.getActionPointCost() : 4;
+            local curAPTA = _entity.getActionPoints();
+            local taAP = takeAim != null ? takeAim.getActionPointCost() : 2;
+            local shAP = shoot != null ? shoot.getActionPointCost() : 3;
+            local taApLossless = (curAPTA >= taAP + shAP) && (curAPTA >= taAP + shAP + relAP || curAPTA < shAP + relAP);
             local availFat = _entity.getFatigueMax() - _entity.getFatigue();
-            if (takeAim != null && shoot != null && !takeAim.isHidden() && takeAim.isUsable() && takeAim.isAffordable()
+            if (taApLossless && takeAim != null && shoot != null && !takeAim.isHidden() && takeAim.isUsable() && takeAim.isAffordable()
                 && !shoot.isHidden() && shoot.isUsable() && shoot.isAffordable()
                 && availFat >= takeAim.getFatigueCost() + shoot.getFatigueCost() + 24)
             {
@@ -1846,13 +1852,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local fs = foe.getSkills();
                     local isPriest = fs.hasSkill("actives.horror") || fs.hasSkill("actives.miasma");
                     if (foe.getFlags().has("skeleton") && !isPriest) continue;
+                    if (foe.ClassName == "rf_banshee" || foe.ClassName == "ghost") continue;
                     local foeProf = F.getUnitDynamicProfile(foe);
-                    local bArm = foe.getArmor(::Const.BodyPart.Body);
                     local isSniperHVT = isPriest || foe.isArmedWithRangedWeapon() || foeProf.HasProjectileRanged
                         || foeProf.IsCaster || foeProf.IsCommandSupport
-                        || foe.ClassName == "rf_banshee" || foe.ClassName == "ghost"
                         || foe.getHitpointsPct() <= 0.50
-                        || (bArm <= 145 && !foe.isArmedWithShield() && (foeProf.Has2HMelee || F.isFragileHighThreat(foe, info)));
+                        || (!foe.isArmedWithShield() && (foeProf.Has2HMelee || foeProf.MaxMeleeReach >= 2 || foe.getIdealRange() >= 2 || F.isFragileHighThreat(foe, info)));
                     if (!isSniperHVT) continue;
                     local blocked = false;
                     try {
