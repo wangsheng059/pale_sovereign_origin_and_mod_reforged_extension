@@ -16,6 +16,8 @@ pub mod state;
 mod tests_gen85;
 #[cfg(test)]
 mod tests_gen86;
+#[cfg(test)]
+mod tests_gen87;
 
 #[cfg(feature = "python")]
 include!("py_bindings.rs");

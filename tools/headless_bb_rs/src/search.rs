@@ -18,6 +18,10 @@ static PUCT_SIM_CAP: AtomicU32 = AtomicU32::new(0);
 thread_local! {
     /// Per-thread fixed-simulation cap (takes precedence over `PUCT_SIM_CAP` for concurrent batch battles).
     static TL_PUCT_SIM_CAP: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Gen 87 Pillar 3 #4 (A-Class, default ON): guarantee at least 1 brake/spacing candidate (`wait/hold_pass/move_cover/move_retreat`) in Stage-2 finalists.
+    static TL_S2_BRAKE_SLOT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// Gen 87 Pillar 3 #4 (B-Class, optional ablation `--s2-halving`): Stage-2 Sequential Halving (`Top-8 -> Top-3` after 25% Stage-2 budget).
+    static TL_S2_HALVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Set optional global fixed-simulation cap (`0` = disabled) and return the previous value.
@@ -28,6 +32,159 @@ pub fn set_puct_sim_cap(cap: u32) -> u32 {
 /// Set thread-local fixed-simulation cap (`0` = inherit global) and return the previous thread-local value.
 pub fn set_thread_puct_sim_cap(cap: u32) -> u32 {
     TL_PUCT_SIM_CAP.with(|c| c.replace(cap))
+}
+
+/// Toggle thread-local Stage-2 A-Class Category-Protected Brake Slot (default `true`) and return previous value.
+pub fn set_thread_s2_brake_slot(enabled: bool) -> bool {
+    TL_S2_BRAKE_SLOT.with(|c| c.replace(enabled))
+}
+
+#[inline]
+pub fn effective_s2_brake_slot() -> bool {
+    TL_S2_BRAKE_SLOT.with(|c| c.get())
+}
+
+/// Toggle thread-local Stage-2 B-Class Sequential Halving (`Top-8 -> Top-3`, default `false`) and return previous value.
+pub fn set_thread_s2_halving(enabled: bool) -> bool {
+    TL_S2_HALVING.with(|c| c.replace(enabled))
+}
+
+#[inline]
+pub fn effective_s2_halving() -> bool {
+    TL_S2_HALVING.with(|c| c.get())
+}
+
+/// Gen 87 Pillar 3 #4: Brake / spacing category (`Wait`, `Hold-Pass`, `Move Cover`, `Move Retreat`).
+#[inline]
+pub fn is_brake_or_spacing_kind(kind: u8) -> bool {
+    matches!(kind, 1 | HOLD_PASS_KIND | 15 | MOVE_RETREAT_KIND)
+}
+
+/// Gen 87 Pillar 3 #4 (A-Class): Select Stage-2 contender arm indices from sorted `scored_alts` (`desc`),
+/// replacing the last slot with the highest-ranked brake/spacing candidate if none made the cut and
+/// baseline `cands[0]` is not already an in-place brake (`Wait` / `Hold-Pass`).
+pub fn select_stage2_contenders(
+    cands: &[CandidateAction],
+    scored_alts: &[(f64, usize)],
+    max_contenders: usize,
+    enable_brake_slot: bool,
+) -> Vec<usize> {
+    let mut contenders: Vec<usize> = scored_alts.iter().take(max_contenders).map(|x| x.1).collect();
+    if !enable_brake_slot || contenders.is_empty() {
+        return contenders;
+    }
+    let base_is_idle = cands
+        .first()
+        .map(|c| matches!(c.kind, 1 | HOLD_PASS_KIND))
+        .unwrap_or(false);
+    if base_is_idle {
+        return contenders;
+    }
+    let has_brake = contenders
+        .iter()
+        .any(|&a| cands.get(a).map(|c| is_brake_or_spacing_kind(c.kind)).unwrap_or(false));
+    if !has_brake {
+        if let Some(&(_, best_brake_arm)) = scored_alts
+            .iter()
+            .find(|&&(_, a)| cands.get(a).map(|c| is_brake_or_spacing_kind(c.kind)).unwrap_or(false))
+        {
+            if let Some(last) = contenders.last_mut() {
+                *last = best_brake_arm;
+            }
+        }
+    }
+    contenders
+}
+
+/// Gen 87 Pillar 3 #4 (B-Class): Sequential Halving pruning (`Top-8 -> Top-3`) by paired-advantage UCB `d_i + 0.65 * se_i`.
+pub fn halve_stage2_contenders(
+    contenders: &[usize],
+    g_diff_sum: &[f64],
+    g_diff_sq: &[f64],
+    g_pair_n: &[u32],
+    keep_k: usize,
+) -> Vec<usize> {
+    let k_keep = keep_k.max(1).min(contenders.len());
+    if contenders.len() <= k_keep {
+        return contenders.to_vec();
+    }
+    let mut ranked: Vec<(f64, usize)> = contenders
+        .iter()
+        .map(|&a| {
+            let na = g_pair_n.get(a).copied().unwrap_or(0);
+            let sc = if na > 0 {
+                let nf = na as f64;
+                let md = g_diff_sum[a] / nf;
+                let se = if na > 1 {
+                    let vd = ((g_diff_sq[a] - nf * md * md) / (nf - 1.0)).max(0.0);
+                    (vd / nf).sqrt()
+                } else {
+                    25.0
+                };
+                md + 0.65 * se
+            } else {
+                -1e6
+            };
+            (sc, a)
+        })
+        .collect();
+    ranked.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
+    ranked.into_iter().take(k_keep).map(|x| x.1).collect()
+}
+
+/// Gen 87 Pillar 3 #2: Smooth continuous opening phase `g_open in (0, 1)` computed purely from
+/// public entity & global features (identical bit-for-bit in Python `ranker_net.py` and Rust!).
+#[inline]
+pub fn compute_g_open_from_compact(ent: &[f32], n_ent: usize, glob: &[f32]) -> f32 {
+    let mut n_melee = 0.0f32;
+    let mut n_eng = 0.0f32;
+    for i in 0..n_ent {
+        let off = i * F_ENT;
+        if off + 30 <= ent.len() && ent[off + 1] > 0.5 && ent[off + 15] < 0.5 {
+            n_melee += 1.0;
+            if ent[off + 29] > 0.01 {
+                n_eng += 1.0;
+            }
+        }
+    }
+    let r_eng = n_eng / n_melee.max(1.0);
+    let d_min = glob.get(10).copied().unwrap_or(0.0) * 15.0;
+    let z = 0.85 * (d_min - 2.2) - 5.0 * r_eng;
+    1.0 / (1.0 + (-z).exp())
+}
+
+/// Direct `FlatBattleState` counterpart of `compute_g_open_from_compact` for Phase-Adaptive EB gating.
+pub fn compute_g_open_from_state(b: &FlatBattleState, side: u8) -> f32 {
+    let mut n_melee = 0.0f32;
+    let mut n_eng = 0.0f32;
+    let mut min_d = 20.0f32;
+    for i in 0..b.n_actors {
+        let a = &b.actors[i];
+        if !a.alive() || a.non_combatant() || a.tile < 0 {
+            continue;
+        }
+        if a.side == side {
+            if !a.is_ranged() {
+                n_melee += 1.0;
+                if zoc_count_at(b, a.tile, side) > 0 {
+                    n_eng += 1.0;
+                }
+            }
+            for j in 0..b.n_actors {
+                let e = &b.actors[j];
+                if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 {
+                    let d = b.map.tile_dist(a.tile, e.tile) as f32;
+                    if d < min_d {
+                        min_d = d;
+                    }
+                }
+            }
+        }
+    }
+    let r_eng = n_eng / n_melee.max(1.0);
+    let d_min = min_d.min(22.5);
+    let z = 0.85 * (d_min - 2.2) - 5.0 * r_eng;
+    1.0 / (1.0 + (-z).exp())
 }
 
 #[inline]
@@ -2626,7 +2783,13 @@ fn run_wave_batched_puct_gen79(
     // STAGE 2: EXACT ZERO-BIAS PAIRED-CRN VERIFICATION (STAT-GATED EXPLOIT!)
     // =========================================================================
     let n_alt = k.saturating_sub(1);
-    let max_contenders = n_alt.min(if hard_ms >= 220 { 6 } else if hard_ms >= 130 { 5 } else { 4 });
+    let s2_brake_slot = effective_s2_brake_slot();
+    let s2_halving = effective_s2_halving();
+    let max_contenders = if s2_halving {
+        n_alt.min(if hard_ms >= 220 { 8 } else if hard_ms >= 130 { 6 } else { 5 })
+    } else {
+        n_alt.min(if hard_ms >= 220 { 6 } else if hard_ms >= 130 { 5 } else { 4 })
+    };
     let s1_q_base: f64 = if s1_n[0] > 0 {
         s1_q_sum[0] / (s1_n[0] as f64)
     } else if s1_tot > 0 {
@@ -2652,8 +2815,9 @@ fn run_wave_batched_puct_gen79(
         })
         .collect();
     scored_alts.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-    let contenders: Vec<usize> = scored_alts.into_iter().take(max_contenders).map(|x| x.1).collect();
-    let n_cont = contenders.len().max(1);
+    let mut contenders: Vec<usize> = select_stage2_contenders(&cands, &scored_alts, max_contenders, s2_brake_slot);
+    let mut n_cont = contenders.len().max(1);
+    let mut s2_halved = false;
 
     let mut g_diff_sum = vec![0.0f64; k];
     let mut g_diff_sq = vec![0.0f64; k];
@@ -2722,6 +2886,24 @@ fn run_wave_batched_puct_gen79(
             break;
         }
 
+        // Gen 87 Pillar 3 #4 (B-Class): Sequential Halving (`Top-8 -> Top-3`) after first 25% Stage-2 budget!
+        if s2_halving && !s2_halved && contenders.len() > 3 && wave >= s2_warm_waves {
+            let should_halve = if sim_cap > 0 {
+                let s2_budget_sims = sim_cap.saturating_sub(s1_tot).max(16);
+                let s2_done_sims = g_total_pairs.saturating_mul(2);
+                s2_done_sims >= (s2_budget_sims / 4).max((contenders.len() as u32) * 4)
+            } else {
+                let s1_ms = elapsed_now.saturating_sub(s2_elapsed);
+                let s2_budget_ms = eff_hard_ms.saturating_sub(s1_ms).max(40);
+                s2_elapsed >= (s2_budget_ms / 4) || g_total_pairs >= (contenders.len() as u32) * 12
+            };
+            if should_halve {
+                contenders = halve_stage2_contenders(&contenders, &g_diff_sum, &g_diff_sq, &g_pair_n, 3);
+                n_cont = contenders.len().max(1);
+                s2_halved = true;
+            }
+        }
+
         // Statistical Simple-Step Early Stop measured strictly on Stage-2 clock (`t_s2`)!
         // Ensures routine steps stop cleanly ONLY after real Stage-2 convergence (`min_cn >= 4, top_ucb >= 8`),
         // while contested tactical forks get full budget Paired-CRN verification!
@@ -2729,7 +2911,9 @@ fn run_wave_batched_puct_gen79(
         let early_win_ms = if hard_ms >= 145 { 55u64 } else { 28u64 };
         // In fixed-sim concurrent mode (`sim_cap > 0`), gate early-stop strictly by wave count (not wall-clock ms)
         // so 1-worker and 8-worker runs stay 100% deterministic and identical!
-        let early_eligible = if sim_cap > 0 {
+        let early_eligible = if s2_halving && !s2_halved {
+            false
+        } else if sim_cap > 0 {
             wave >= s2_warm_waves.max(4)
         } else if eff_leaf_mode >= 3 {
             hard_ms >= 75 && wave >= s2_warm_waves.max(3) && s2_elapsed >= early_min_ms
@@ -5952,8 +6136,19 @@ pub fn pack_afterstate_records_binary(recs: &[AfterstateNodeRecord]) -> Vec<u8> 
     buf
 }
 
-/// Lightweight FP32 DeepSets Cross-Candidate Relative Delta Scorer Head (`G79I`, magic 0x47373949, ~0.12ms CPU!).
-/// Exact numerical match (< 1e-6) with `HexAfterstateNetGen79.score_candidates_set()`.
+/// Optional secondary Pass-2 readout for Gen 87 Scheme 1 (`G87H` dual-expert CPU opening head).
+pub struct AfterstateReadout {
+    pub w2: Vec<f32>,    // [hidden, u_dim * 3]
+    pub b2: Vec<f32>,    // [hidden]
+    pub ln2_w: Vec<f32>, // [hidden]
+    pub ln2_b: Vec<f32>, // [hidden]
+    pub w3: Vec<f32>,    // [hidden]
+    pub b3: f32,
+}
+
+/// Lightweight FP32 DeepSets Cross-Candidate Relative Delta Scorer Head:
+/// - `G79I` (`0x47373949`): single readout head (~0.12 ms CPU)
+/// - `G87H` (`0x47383748`): dual-expert readout (`Head_combat` + `Head_open`) blended smoothly by `g_open` (~0.15 ms CPU)
 pub struct AfterstateHead {
     pub d_model: usize,
     pub dim_in: usize,
@@ -5969,6 +6164,7 @@ pub struct AfterstateHead {
     pub ln2_b: Vec<f32>, // [hidden]
     pub w3: Vec<f32>,    // [hidden]
     pub b3: f32,
+    pub open_readout: Option<AfterstateReadout>,
 }
 
 static AFTERSTATE_HEAD: OnceLock<Mutex<Option<AfterstateHead>>> = OnceLock::new();
@@ -6001,14 +6197,17 @@ fn parse_afterstate_head_file(path: &str) -> Result<(AfterstateHead, String), St
         u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
     };
     let magic = u32_at(0);
-    if magic != 0x4737_3949 {
-        return Err(format!("bad afterstate head magic: 0x{magic:08x} (expected 0x47373949 G79I)"));
-    }
+    let is_dual = match magic {
+        0x4737_3949 => false, // G79I single head
+        0x4738_3748 => true,  // G87H dual-expert head (combat + open readout)
+        _ => return Err(format!("bad afterstate head magic: 0x{magic:08x} (expected G79I or G87H)")),
+    };
     let d_model = u32_at(4) as usize;
     let dim_in = u32_at(8) as usize;
     let u_dim = u32_at(12) as usize;
     let hidden = u32_at(16) as usize;
-    let expected_f32 = u_dim * dim_in + u_dim * 3 + hidden * (u_dim * 3) + hidden * 4 + 1;
+    let readout_f32 = hidden * (u_dim * 3) + hidden * 4 + 1;
+    let expected_f32 = u_dim * dim_in + u_dim * 3 + readout_f32 * if is_dual { 2 } else { 1 };
     if bytes.len() < 20 + expected_f32 * 4 {
         return Err(format!("afterstate head truncated: {} < {}", bytes.len(), 20 + expected_f32 * 4));
     }
@@ -6031,6 +6230,24 @@ fn parse_afterstate_head_file(path: &str) -> Result<(AfterstateHead, String), St
     let ln2_b = read_vec(hidden);
     let w3 = read_vec(hidden);
     let b3 = read_vec(1)[0];
+    let open_readout = if is_dual {
+        let ow2 = read_vec(hidden * u_dim * 3);
+        let ob2 = read_vec(hidden);
+        let oln2_w = read_vec(hidden);
+        let oln2_b = read_vec(hidden);
+        let ow3 = read_vec(hidden);
+        let ob3 = read_vec(1)[0];
+        Some(AfterstateReadout {
+            w2: ow2,
+            b2: ob2,
+            ln2_w: oln2_w,
+            ln2_b: oln2_b,
+            w3: ow3,
+            b3: ob3,
+        })
+    } else {
+        None
+    };
     let head = AfterstateHead {
         d_model,
         dim_in,
@@ -6046,8 +6263,10 @@ fn parse_afterstate_head_file(path: &str) -> Result<(AfterstateHead, String), St
         ln2_b,
         w3,
         b3,
+        open_readout,
     };
-    let msg = format!("loaded G79I DeepSets head d={d_model} in={dim_in} u={u_dim} hid={hidden}");
+    let tag = if is_dual { "G87H Dual-Head" } else { "G79I" };
+    let msg = format!("loaded {tag} DeepSets head d={d_model} in={dim_in} u={u_dim} hid={hidden}");
     Ok((head, msg))
 }
 
@@ -6074,6 +6293,38 @@ fn gelu_exact(x: f32) -> f32 {
 }
 
 impl AfterstateHead {
+    #[inline]
+    fn eval_readout(
+        z_vec: &[f32],
+        z_dim: usize,
+        hidden: usize,
+        w2: &[f32],
+        b2: &[f32],
+        ln2_w: &[f32],
+        ln2_b: &[f32],
+        w3: &[f32],
+        b3: f32,
+        pre2: &mut [f32],
+    ) -> f32 {
+        for r in 0..hidden {
+            let row = &w2[r * z_dim..(r + 1) * z_dim];
+            let mut acc = b2[r];
+            for c in 0..z_dim {
+                acc += row[c] * z_vec[c];
+            }
+            pre2[r] = acc;
+        }
+        let mean = pre2.iter().sum::<f32>() / (hidden as f32);
+        let var = pre2.iter().map(|&v| (v - mean) * (v - mean)).sum::<f32>() / (hidden as f32);
+        let inv_std = 1.0 / (var + 1e-5).sqrt();
+        let mut out = b3;
+        for r in 0..hidden {
+            let zn = (pre2[r] - mean) * inv_std * ln2_w[r] + ln2_b[r];
+            out += w3[r] * gelu_exact(zn);
+        }
+        out
+    }
+
     /// Score ALL `K` competing candidates of a decision node jointly via DeepSets cross-candidate context!
     pub fn score_candidates_set(
         &self,
@@ -6083,6 +6334,20 @@ impl AfterstateHead {
         v_pre: f32,
         v_posts: &[f32],
         aux_posts: &[f32],
+    ) -> Vec<f32> {
+        self.score_candidates_set_phase(h_pre, h_posts, cand_feats, v_pre, v_posts, aux_posts, 0.0)
+    }
+
+    /// Gen 87 Scheme 1: Dual-expert phase-blended DeepSets scoring (`g_open in [0, 1]`; identical to single head for `G79I`).
+    pub fn score_candidates_set_phase(
+        &self,
+        h_pre: &[f32],
+        h_posts: &[&[f32]],
+        cand_feats: &[f32],
+        v_pre: f32,
+        v_posts: &[f32],
+        aux_posts: &[f32],
+        g_open: f32,
     ) -> Vec<f32> {
         let k = h_posts.len();
         if k == 0 {
@@ -6173,11 +6438,12 @@ impl AfterstateHead {
             }
         }
 
-        // Pass 2: `[u_k, u_k - u_mean, u_k - u_max] -> LN2 + GELU -> W3 -> logit_k`
+        // Pass 2: `[u_k, u_k - u_mean, u_k - u_max] -> LN2 + GELU -> W3 -> logit_k` (blended if G87H Dual-Head)
         let z_dim = u_d * 3;
         let mut z_vec = vec![0.0f32; z_dim];
         let mut pre2 = vec![0.0f32; self.hidden];
         let mut logits = Vec::with_capacity(k);
+        let go = g_open.clamp(0.0, 1.0);
         for ci in 0..k {
             let u_sl = &u_all[ci * u_d..(ci + 1) * u_d];
             for r in 0..u_d {
@@ -6185,22 +6451,17 @@ impl AfterstateHead {
                 z_vec[u_d + r] = u_sl[r] - u_mean[r];
                 z_vec[2 * u_d + r] = u_sl[r] - u_max[r];
             }
-            for r in 0..self.hidden {
-                let row = &self.w2[r * z_dim..(r + 1) * z_dim];
-                let mut acc = self.b2[r];
-                for c in 0..z_dim {
-                    acc += row[c] * z_vec[c];
-                }
-                pre2[r] = acc;
-            }
-            let mean = pre2.iter().sum::<f32>() / (self.hidden as f32);
-            let var = pre2.iter().map(|&v| (v - mean) * (v - mean)).sum::<f32>() / (self.hidden as f32);
-            let inv_std = 1.0 / (var + 1e-5).sqrt();
-            let mut out = self.b3;
-            for r in 0..self.hidden {
-                let zn = (pre2[r] - mean) * inv_std * self.ln2_w[r] + self.ln2_b[r];
-                out += self.w3[r] * gelu_exact(zn);
-            }
+            let out_combat = Self::eval_readout(
+                &z_vec, z_dim, self.hidden, &self.w2, &self.b2, &self.ln2_w, &self.ln2_b, &self.w3, self.b3, &mut pre2,
+            );
+            let out = if let Some(ref ro) = self.open_readout {
+                let out_open = Self::eval_readout(
+                    &z_vec, z_dim, self.hidden, &ro.w2, &ro.b2, &ro.ln2_w, &ro.ln2_b, &ro.w3, ro.b3, &mut pre2,
+                );
+                (1.0 - go) * out_combat + go * out_open
+            } else {
+                out_combat
+            };
             logits.push(out);
         }
         logits
@@ -6454,7 +6715,8 @@ pub fn eval_afterstate_single_node_with_public(
     let head = guard.as_ref().ok_or_else(|| "afterstate head is None".to_string())?;
     let h_pre = &emb_flat[0..d_model];
     let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb_flat[(1 + ci) * d_model..(2 + ci) * d_model]).collect();
-    let logits = head.score_candidates_set(h_pre, &h_post_slices, &cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts);
+    let g_open = compute_g_open_from_compact(&boards[0].ent, boards[0].n_ent as usize, &boards[0].glob);
+    let logits = head.score_candidates_set_phase(h_pre, &h_post_slices, &cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts, g_open);
 
     let temp = temperature.max(0.25);
     let mut mx = f32::NEG_INFINITY;
@@ -6560,7 +6822,8 @@ fn batch_eval_afterstate_priors_ort(
             .collect();
         let v_posts = &val_all[start + 1..start + 1 + k];
         let ax_posts = &aux_all[(start + 1) * aux_dim..(start + 1 + k) * aux_dim];
-        let logits = head.score_candidates_set(h_pre, &h_post_slices, cf_all, v_pre, v_posts, ax_posts);
+        let g_open = compute_g_open_from_compact(&all_boards[start].ent, all_boards[start].n_ent as usize, &all_boards[start].glob);
+        let logits = head.score_candidates_set_phase(h_pre, &h_post_slices, cf_all, v_pre, v_posts, ax_posts, g_open);
         let mut mx = f32::NEG_INFINITY;
         for &l in &logits { if l / temp > mx { mx = l / temp; } }
         let mut probs = Vec::with_capacity(k);

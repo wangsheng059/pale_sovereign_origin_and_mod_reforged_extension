@@ -136,7 +136,31 @@ S.formationThreats <- function(agent, group)
             || foe.isAlliedWith(agent.getActor()) || foe.isHiddenToPlayer() || !foe.getTile().IsVisibleForPlayer) continue;
         local at = foe.getTile(), front = 99;
         foreach (tile in group.Tiles) front = ::Math.min(front, tile.getDistanceTo(at));
-        threats.push({ Tile = at, Front = front });
+        local isRng = false;
+        try { isRng = foe.isArmedWithRangedWeapon(); } catch (eFR) {}
+        threats.push({ Tile = at, Front = front, IsRanged = isRng, IsFogMem = false });
+    }
+    // Gen 87 Pillar 0A: When all foes slip into Fog of War, reuse the 3-round public ObsEnemies memory
+    // so Barrow Guard & skill-summoned formation undead retain threat direction instead of scattering.
+    if (threats.len() == 0) {
+        try {
+            if ("BGP" in ::getroottable() && "Autopilot" in ::BGP && "Frontline" in ::BGP.Autopilot) {
+                local st = ::BGP.Autopilot.Frontline.battleState();
+                if (st != null && ("ObsEnemies" in st) && st.ObsEnemies != null) {
+                    local curR = ::Time.getRound();
+                    foreach (eid, rec in st.ObsEnemies) {
+                        if (rec == null || (curR - rec.Round) > 3) continue;
+                        if (!::Tactical.isValidTileSquare(rec.X, rec.Y)) continue;
+                        local mt = ::Tactical.getTileSquare(rec.X, rec.Y);
+                        if (mt == null) continue;
+                        local front = 99;
+                        foreach (tile in group.Tiles) front = ::Math.min(front, tile.getDistanceTo(mt));
+                        local isRng = ("IsRanged" in rec) ? rec.IsRanged : false;
+                        threats.push({ Tile = mt, Front = front, IsRanged = isRng, IsFogMem = true });
+                    }
+                }
+            }
+        } catch (eFM) {}
     }
     return threats;
 };
@@ -190,8 +214,13 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                     local group = S.formationGroup(brothers);
                     local threats = S.formationThreats(this, group);
                     local minFront = 99;
-                    foreach (th in threats) if (th.Front < minFront) minFront = th.Front;
-                    if (threats.len() >= 4 && minFront >= 4)
+                    local visThreatCnt = 0;
+                    foreach (th in threats) {
+                        if (("IsFogMem" in th) && th.IsFogMem) continue;
+                        ++visThreatCnt;
+                        if (th.Front < minFront) minFront = th.Front;
+                    }
+                    if (visThreatCnt >= 4 && minFront >= 4)
                         S.Battle.CompanyContact = false;
                 }
             }
@@ -218,9 +247,16 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
             local allowChampStrikeNow = false;
             if (!S.Battle.CompanyContact && ::Autopilot.conf("bgpSmartFrontline") && S.isChampionAI(actor)) {
                 local F = ::BGP.Autopilot.Frontline;
+                local holdRidgeLock = false;
+                try {
+                    local fInf = F.assessBattle(actor, this);
+                    if (fInf != null && (("HoldingHighGroundDef" in fInf && fInf.HoldingHighGroundDef)
+                        || (fInf.OpeningPlan != null && fInf.OpeningPlan.Mode == "FALLBACK_REAR")))
+                        holdRidgeLock = true;
+                } catch (eHR) {}
                 local enemies = F.collectEnemies(actor, this);
                 local atk = F.cheapestMeleeSkill(actor);
-                if (atk != null) {
+                if (atk != null && !holdRidgeLock) {
                     local myT = actor.getTile();
                     local maxStepTiles = ::Math.max(0, ((actor.getActionPoints() - atk.getActionPointCost()) / 2).tointeger());
                     foreach (foe in enemies) {

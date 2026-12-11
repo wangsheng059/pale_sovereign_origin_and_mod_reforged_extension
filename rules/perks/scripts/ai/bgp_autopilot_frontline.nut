@@ -175,7 +175,22 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local sidSelf = ck == "take_aim" ? "actives.rf_take_aim" : ("actives." + ck);
                     local effSelf = ck == "take_aim" ? "effects.rf_take_aim" : ("effects." + ck);
                     local sSelf = sks.getSkillByID(sidSelf);
-                    if (sSelf != null && !sSelf.isHidden() && sSelf.isUsable() && sSelf.isAffordable() && !sks.hasSkill(effSelf))
+                    local allowSelf = (sSelf != null && !sSelf.isHidden() && sSelf.isUsable() && sSelf.isAffordable() && !sks.hasSkill(effSelf));
+                    // Gen 87 Pillar 0B: Client-side geometric guard prevents blocked/screened backrow Spearwall overrides.
+                    if (allowSelf && ck == "spearwall")
+                    {
+                        local spPot = F.evaluateSpearwallPotential(_entity, info);
+                        local chargersNear = F.countLocalUnengagedChargers(_entity, info.Enemies, 3);
+                        local hasThreat = (spPot != null && spPot.OpenFacingHexes >= 1
+                            && (spPot.UnscreenedTotal >= 1 || chargersNear >= 1)
+                            && (info.EngagedBrothers == 0 || spPot.UnscreenedDist2 >= 1 || chargersNear >= 1));
+                        if (!hasThreat)
+                        {
+                            allowSelf = false;
+                            ++F.Perf.PlanBAtomicFallbacks;
+                        }
+                    }
+                    if (allowSelf)
                     {
                         this.m.IsPlanBAtomic = true;
                         this.m.Mode = (ck == "adrenaline") ? "planb_recover" : ck;

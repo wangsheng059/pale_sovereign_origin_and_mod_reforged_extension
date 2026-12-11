@@ -923,6 +923,8 @@ class HexAfterstateNetGen79(nn.Module):
         use_nat_win_aux: bool = False,
         nat_win_weight: float = 0.0,
         aux_dim: int = 2,
+        use_dual_policy_head: bool = False,
+        use_moe_val_head: bool = False,
     ):
         super().__init__()
         self.d_model = d_model
@@ -937,6 +939,8 @@ class HexAfterstateNetGen79(nn.Module):
         self.use_nat_win_aux = bool(use_nat_win_aux)
         self.nat_win_weight = float(nat_win_weight)
         self.aux_dim = int(aux_dim)
+        self.use_dual_policy_head = bool(use_dual_policy_head)
+        self.use_moe_val_head = bool(use_moe_val_head)
 
         self.ent_in = nn.Sequential(
             nn.Linear(f_ent, d_model),
@@ -987,6 +991,22 @@ class HexAfterstateNetGen79(nn.Module):
             nn.GELU(),
             nn.Linear(d_model // 2, 1),
         )
+        if self.use_moe_val_head:
+            # Gen 87 Scheme 2: secondary attrition value expert + strictly swap-invariant 8-dim phase gate
+            self.val_head_attr = nn.Sequential(
+                nn.Linear(d_model, d_model // 2),
+                nn.LayerNorm(d_model // 2),
+                nn.GELU(),
+                nn.Linear(d_model // 2, 1),
+            )
+            self.val_moe_gate = nn.Sequential(
+                nn.Linear(8, 16),
+                nn.GELU(),
+                nn.Linear(16, 1),
+            )
+        else:
+            self.val_head_attr = None
+            self.val_moe_gate = None
         self.aux_head = nn.Sequential(
             nn.Linear(d_model, d_model // 2),
             nn.LayerNorm(d_model // 2),
@@ -1015,6 +1035,15 @@ class HexAfterstateNetGen79(nn.Module):
         self.delta_ln2 = nn.LayerNorm(head_hidden)
         self.delta_drop = nn.Dropout(dropout)
         self.delta_fc3 = nn.Linear(head_hidden, 1)
+        if self.use_dual_policy_head:
+            # Gen 87 Scheme 1: secondary Pass-2 readout for pre-contact / opening phase (`G87H`, magic 0x47383748)
+            self.delta_fc2_open = nn.Linear(self.u_dim * 3, head_hidden)
+            self.delta_ln2_open = nn.LayerNorm(head_hidden)
+            self.delta_fc3_open = nn.Linear(head_hidden, 1)
+        else:
+            self.delta_fc2_open = None
+            self.delta_ln2_open = None
+            self.delta_fc3_open = None
 
     def _pool_group_multiscale(self, h: torch.Tensor, mask_f: torch.Tensor, attn_logits: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Multi-scale Mean + Max + Learned-Attention pooling over one side's tokens (FP16-safe ONNX/TRT native!)."""
@@ -1056,8 +1085,39 @@ class HexAfterstateNetGen79(nn.Module):
         h_glob = self.glob_in(glob)
         return self.board_proj(torch.cat([a_mean, a_max, a_attn, f_mean, f_max, f_attn, h_glob], dim=-1))
 
-    def _eval_val_raw(self, h: torch.Tensor) -> torch.Tensor:
+    @staticmethod
+    def _compute_phi_sym(ent_clean: torch.Tensor, glob_clean: torch.Tensor) -> torch.Tensor:
+        """Strictly swap-invariant 8-dim phase summary phi_sym(s) == phi_sym(swap(s)) bit-for-bit."""
+        any_actor = ((ent_clean[..., 1] + ent_clean[..., 2]) > 0.5).to(ent_clean.dtype)
+        any_melee = any_actor * (ent_clean[..., 15] < 0.5).to(ent_clean.dtype)
+        eng_melee = any_melee * (ent_clean[..., 29] > 0.01).to(ent_clean.dtype)
+        eng_frac = eng_melee.sum(dim=1) / any_melee.sum(dim=1).clamp(min=1.0)
+        return torch.stack(
+            [
+                glob_clean[..., 0],
+                glob_clean[..., 10],
+                glob_clean[..., 12],
+                eng_frac,
+                glob_clean[..., 2] + glob_clean[..., 3],
+                glob_clean[..., 4] + glob_clean[..., 5],
+                glob_clean[..., 6] + glob_clean[..., 7],
+                glob_clean[..., 8] + glob_clean[..., 9],
+            ],
+            dim=-1,
+        )
+
+    def _eval_val_raw(
+        self,
+        h: torch.Tensor,
+        ent_clean: Optional[torch.Tensor] = None,
+        glob_clean: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
         v_r = self.val_head(h).squeeze(-1)
+        if self.val_head_attr is not None and self.val_moe_gate is not None and ent_clean is not None and glob_clean is not None:
+            phi_sym = self._compute_phi_sym(ent_clean, glob_clean)
+            alpha = torch.sigmoid(self.val_moe_gate(phi_sym)).squeeze(-1)
+            v_attr = self.val_head_attr(h).squeeze(-1)
+            v_r = (1.0 - alpha) * v_r + alpha * v_attr
         if self.nat_win_head is not None and self.nat_win_weight != 0.0:
             nw = torch.sigmoid(self.nat_win_head(h))
             v_r = v_r + self.nat_win_weight * (nw[:, 0] - nw[:, 1])
@@ -1095,7 +1155,7 @@ class HexAfterstateNetGen79(nn.Module):
         glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
 
         h_pos = self._encode_clean_board(ent_clean, pair, glob_clean)
-        v_raw = self._eval_val_raw(h_pos)
+        v_raw = self._eval_val_raw(h_pos, ent_clean, glob_clean)
         aux_prob = self._activate_aux_1b(self.aux_head(h_pos))
         return h_pos, v_raw, aux_prob
 
@@ -1116,7 +1176,7 @@ class HexAfterstateNetGen79(nn.Module):
         glob_both = torch.cat([glob_clean, glob_s], dim=0)
 
         h_both = self._encode_clean_board(ent_both, pair_both, glob_both)
-        v_both = self._eval_val_raw(h_both)
+        v_both = self._eval_val_raw(h_both, ent_both, glob_both)
         aux_both = self.aux_head(h_both)
         h_pos, _h_neg = h_both.chunk(2, dim=0)
         v_pos, v_neg = v_both.chunk(2, dim=0)
@@ -1138,12 +1198,11 @@ class HexAfterstateNetGen79(nn.Module):
         glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
 
         ent_s, pair_s, glob_s = swap_perspective_tensors(ent_clean, pair, glob_clean)
-        h_both = self._encode_clean_board(
-            torch.cat([ent_clean, ent_s], dim=0),
-            torch.cat([pair, pair_s], dim=0),
-            torch.cat([glob_clean, glob_s], dim=0),
-        )
-        v_both = self._eval_val_raw(h_both)
+        ent_both = torch.cat([ent_clean, ent_s], dim=0)
+        pair_both = torch.cat([pair, pair_s], dim=0)
+        glob_both = torch.cat([glob_clean, glob_s], dim=0)
+        h_both = self._encode_clean_board(ent_both, pair_both, glob_both)
+        v_both = self._eval_val_raw(h_both, ent_both, glob_both)
         aux_both = self.aux_head(h_both)
         h_pos, _ = h_both.chunk(2, dim=0)
         v_pos, v_neg = v_both.chunk(2, dim=0)
@@ -1162,12 +1221,11 @@ class HexAfterstateNetGen79(nn.Module):
         glob_clean = torch.cat([glob_c[..., :13], torch.zeros_like(glob_c[..., 13:14]), glob_c[..., 14:]], dim=-1)
 
         ent_s, pair_s, glob_s = swap_perspective_tensors(ent_clean, pair, glob_clean)
-        h_both = self._encode_clean_board(
-            torch.cat([ent_clean, ent_s], dim=0),
-            torch.cat([pair, pair_s], dim=0),
-            torch.cat([glob_clean, glob_s], dim=0),
-        )
-        v_both = self._eval_val_raw(h_both)
+        ent_both = torch.cat([ent_clean, ent_s], dim=0)
+        pair_both = torch.cat([pair, pair_s], dim=0)
+        glob_both = torch.cat([glob_clean, glob_s], dim=0)
+        h_both = self._encode_clean_board(ent_both, pair_both, glob_both)
+        v_both = self._eval_val_raw(h_both, ent_both, glob_both)
         aux_both = self.aux_head(h_both)
         h_pos, _ = h_both.chunk(2, dim=0)
         v_pos, v_neg = v_both.chunk(2, dim=0)
@@ -1189,10 +1247,11 @@ class HexAfterstateNetGen79(nn.Module):
         cand_pad: torch.Tensor,      # [B_nd, K_max, F_CAND]
         v_pre_pad: torch.Tensor,     # [B_nd, 1]
         v_post_pad: torch.Tensor,    # [B_nd, K_max]
-        aux_post_pad: torch.Tensor,  # [B_nd, K_max, 2]
+        aux_post_pad: torch.Tensor,  # [B_nd, K_max, aux_dim]
         k_mask: torch.Tensor,        # [B_nd, K_max] bool
+        g_open: Optional[torch.Tensor] = None,  # [B_nd] optional continuous pre-contact weight in [0, 1]
     ) -> torch.Tensor:
-        """DeepSets Cross-Candidate Relative True Afterstate Scorer (1:1 exact match with Rust G79I head!).
+        """DeepSets Cross-Candidate Relative True Afterstate Scorer (1:1 exact match with Rust G79I / G87H head!).
         Explicitly contrasts each candidate `k` against pre-state `s`, Plan A baseline `s'_0`,
         and the mean/max of ALL competing candidates `0..K-1`!
         """
@@ -1243,16 +1302,24 @@ class HexAfterstateNetGen79(nn.Module):
         z = torch.cat([u, u - u_mean, u - u_max], dim=-1)
         h2 = F.gelu(self.delta_ln2(self.delta_fc2(z)), approximate="tanh")
         h2 = self.delta_drop(h2)
-        logits = self.delta_fc3(h2).squeeze(-1)
-        return logits
+        logits_combat = self.delta_fc3(h2).squeeze(-1)
+        if self.use_dual_policy_head and self.delta_fc2_open is not None and g_open is not None:
+            h2_open = F.gelu(self.delta_ln2_open(self.delta_fc2_open(z)), approximate="tanh")
+            h2_open = self.delta_drop(h2_open)
+            logits_open = self.delta_fc3_open(h2_open).squeeze(-1)
+            go = g_open.to(logits_combat.dtype).clamp(0.0, 1.0).unsqueeze(-1)
+            return (1.0 - go) * logits_combat + go * logits_open
+        return logits_combat
 
     def export_head_binary(self, out_path: pathlib.Path) -> pathlib.Path:
-        """Export DeepSets Cross-Candidate Scorer Head (`G79I`, magic 0x47373949) for Rust CPU (<0.12ms)."""
+        """Export DeepSets Cross-Candidate Scorer Head (`G79I` or Gen 87 dual-head `G87H`) for Rust CPU (<0.15ms)."""
         import struct
 
         out_path = pathlib.Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        header = struct.pack("<IIIII", 0x47373949, self.d_model, self.dim_in, self.u_dim, self.head_hidden)
+        is_dual = bool(self.use_dual_policy_head and self.delta_fc2_open is not None)
+        magic = 0x47383748 if is_dual else 0x47373949
+        header = struct.pack("<IIIII", magic, self.d_model, self.dim_in, self.u_dim, self.head_hidden)
         arrays = [
             self.delta_fc1.weight,
             self.delta_fc1.bias,
@@ -1265,6 +1332,17 @@ class HexAfterstateNetGen79(nn.Module):
             self.delta_fc3.weight,
             self.delta_fc3.bias,
         ]
+        if is_dual:
+            arrays.extend(
+                [
+                    self.delta_fc2_open.weight,
+                    self.delta_fc2_open.bias,
+                    self.delta_ln2_open.weight,
+                    self.delta_ln2_open.bias,
+                    self.delta_fc3_open.weight,
+                    self.delta_fc3_open.bias,
+                ]
+            )
         with open(out_path, "wb") as f:
             f.write(header)
             for arr in arrays:
@@ -1320,6 +1398,57 @@ def export_afterstate_gen79_to_onnx(
     )
     model_cpu.export_head_binary(head_path)
     return onnx_path, head_path
+
+
+def compute_g_open_torch(ent_pre: torch.Tensor, glob_pre: torch.Tensor) -> torch.Tensor:
+    """Bit-for-bit PyTorch mirror of Rust `search.rs::compute_g_open_from_compact`.
+    Uses ally melee (`ent[...,1]>0.5 & ent[...,15]<0.5`), engaged (`ent[...,29]>0.01`),
+    and `d_min = glob[...,10] * 15.0` -> `sigmoid(0.85 * (d_min - 2.2) - 5.0 * r_eng)`.
+    """
+    ally_melee = ((ent_pre[..., 1] > 0.5) & (ent_pre[..., 15] < 0.5)).to(torch.float32)
+    eng_melee = ally_melee * (ent_pre[..., 29] > 0.01).to(torch.float32)
+    r_eng = eng_melee.sum(dim=1) / ally_melee.sum(dim=1).clamp(min=1.0)
+    d_min = glob_pre[..., 10].to(torch.float32) * 15.0
+    z = 0.85 * (d_min - 2.2) - 5.0 * r_eng
+    return torch.sigmoid(z)
+
+
+def build_gen87_afterstate_10m(
+    dropout: float = 0.08,
+    use_dual_policy_head: bool = False,
+    use_moe_val_head: bool = False,
+) -> HexAfterstateNetGen79:
+    """Build Gen 87 ~9.4-9.7M antisymmetric afterstate network with optional Scheme 1 (G87H Dual-Head) & Scheme 2 (MoE Value)."""
+    return HexAfterstateNetGen79(
+        d_model=320,
+        n_heads=8,
+        n_layers=6,
+        d_ff=1280,
+        head_hidden=256,
+        dropout=dropout,
+        f_ent=54,
+        f_cand=F_CAND,
+        f_global=F_GLOBAL,
+        shared_pair_bias=True,
+        use_nat_win_aux=False,
+        nat_win_weight=0.0,
+        aux_dim=6,
+        use_dual_policy_head=use_dual_policy_head,
+        use_moe_val_head=use_moe_val_head,
+    )
+
+
+def init_gen87_optional_heads_from_base(model: HexAfterstateNetGen79) -> None:
+    """Zero-jump warm-start: clone combat policy readout -> open readout and single val_head -> val_head_attr."""
+    with torch.no_grad():
+        if model.use_dual_policy_head and model.delta_fc2_open is not None:
+            model.delta_fc2_open.load_state_dict(model.delta_fc2.state_dict())
+            model.delta_ln2_open.load_state_dict(model.delta_ln2.state_dict())
+            model.delta_fc3_open.load_state_dict(model.delta_fc3.state_dict())
+        if model.use_moe_val_head and model.val_head_attr is not None and model.val_moe_gate is not None:
+            model.val_head_attr.load_state_dict(model.val_head.state_dict())
+            for p in model.val_moe_gate.parameters():
+                p.mul_(0.1)
 
 
 def build_gen84_afterstate_10m(dropout: float = 0.08) -> HexAfterstateNetGen79:

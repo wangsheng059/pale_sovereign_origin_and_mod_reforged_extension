@@ -538,8 +538,9 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             local wPlan = F.evaluateTacticalWait(_entity, infoW, this.getAgent());
             if (wPlan != null && wPlan.SuppressAttack)
             {
-                this.m.TargetTile = null;
-                this.m.Skill = null;
+                try { this.m.TargetTile = null; } catch (eTT) {}
+                try { this.m.Skill = null; } catch (eSk) {}
+                try { this.m.SelectedSkill = null; } catch (eSSk) {}
                 this.m.Score = 0;
                 return true;
             }
@@ -566,7 +567,8 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
         if (done && this.m.Score > 0 && smart && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
         {
             try {
-                local sk = this.m.Skill;
+                local sk = null;
+                try { sk = this.m.Skill; } catch (eSk0) { try { sk = this.m.SelectedSkill; } catch (eSk0b) {} }
                 local curTT = this.m.TargetTile;
                 if (sk != null && curTT != null && curTT.IsOccupiedByActor && sk.isRanged() && !sk.m.IsAOE)
                 {

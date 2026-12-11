@@ -100,7 +100,12 @@ def run_eval_rs(args) -> dict:
         assert ok, f"Failed to load Enemy BC model: {ep}"
         ebc_tag = f"{ep.name} ({_sha256_file(ep)[:12]})"
     elif args.enemy_regime in ("ebc", "ebc_pure"):
-        def_name = "enemy_bc_v2.bin" if ("g86" in args.split or "gen86" in args.split) else "enemy_bc_v1.bin"
+        if "g87" in args.split or "gen87" in args.split or args.arm == "planb_g87":
+            def_name = "enemy_bc_v3.bin"
+        elif "g86" in args.split or "gen86" in args.split:
+            def_name = "enemy_bc_v2.bin"
+        else:
+            def_name = "enemy_bc_v1.bin"
         def_ebc = DATA_DIR / def_name
         assert def_ebc.exists(), f"Missing default Enemy BC model: {def_ebc}"
         ok = rs.ebc_load_model(str(def_ebc))
@@ -123,6 +128,8 @@ def run_eval_rs(args) -> dict:
             ox_p, hd_p = DATA_DIR / "gen84_afterstate_10m.onnx", DATA_DIR / "gen84_afterstate_head.bin"
         elif args.arm == "planb_g86":
             ox_p, hd_p = DATA_DIR / "gen86_afterstate.onnx", DATA_DIR / "gen86_afterstate_head.bin"
+        elif args.arm == "planb_g87":
+            ox_p, hd_p = DATA_DIR / "gen87_afterstate.onnx", DATA_DIR / "gen87_afterstate_head.bin"
         else:
             ox_p, hd_p = DATA_DIR / "gen85_afterstate.onnx", DATA_DIR / "gen85_afterstate_head.bin"
         assert ox_p.exists() and hd_p.exists(), f"Missing ONNX/head files: {ox_p} / {hd_p}"
@@ -175,6 +182,9 @@ def run_eval_rs(args) -> dict:
         "gate_mode": str(args.gate_mode),
         "eb_z": float(args.eb_z),
         "eb_min_adv": float(args.eb_min_adv),
+        "s2_brake_slot": not bool(args.no_s2_brake_slot),
+        "s2_halving": bool(args.s2_halving),
+        "phase_eb": bool(args.phase_eb),
     }
     rs_cfg_json = json.dumps(rs_cfg, separators=(",", ":"))
     eff_workers = (
@@ -464,6 +474,9 @@ def run_eval_rs(args) -> dict:
         "gate_mode": str(args.gate_mode),
         "eb_z": float(args.eb_z),
         "eb_min_adv": float(args.eb_min_adv),
+        "s2_brake_slot": not bool(args.no_s2_brake_slot),
+        "s2_halving": bool(args.s2_halving),
+        "phase_eb": bool(args.phase_eb),
         "batch_workers": eff_workers,
         "critical_ext_rate": round(crit_rate, 4),
         "atomic_fallbacks": tot_fallbacks,
@@ -486,7 +499,7 @@ def run_eval_rs(args) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", choices=list(SPLIT_FILES.keys()), default="dev96_g85")
-    ap.add_argument("--arm", choices=["plana", "planb_g83", "planb_g84", "planb_g85", "planb_g86"], required=True)
+    ap.add_argument("--arm", choices=["plana", "planb_g83", "planb_g84", "planb_g85", "planb_g86", "planb_g87"], required=True)
     ap.add_argument("--label", default="")
     ap.add_argument("--rust-budget-ms", type=int, default=435)
     ap.add_argument("--max-sims", type=int, default=0, help="0 = wall-clock mode; >0 = fast fixed-sim diagnostic cap")
@@ -499,6 +512,9 @@ def main():
     ap.add_argument("--gate-mode", choices=["eb", "legacy_margin"], default="eb")
     ap.add_argument("--eb-z", type=float, default=0.75)
     ap.add_argument("--eb-min-adv", type=float, default=0.50)
+    ap.add_argument("--no-s2-brake-slot", action="store_true", help="Disable Gen 87 Stage-2 A-Class Brake Slot (default ON)")
+    ap.add_argument("--s2-halving", action="store_true", help="Enable Gen 87 Stage-2 B-Class Sequential Halving (Top-8 -> Top-3)")
+    ap.add_argument("--phase-eb", action="store_true", help="Enable Gen 87 Scheme 1 continuous g_open phase-adaptive EB modulation")
     ap.add_argument("--dynamic-critical-budget", action="store_true")
     ap.add_argument("--critical-rust-budget-ms", type=int, default=720)
     ap.add_argument("--n-beliefs", type=int, default=16)

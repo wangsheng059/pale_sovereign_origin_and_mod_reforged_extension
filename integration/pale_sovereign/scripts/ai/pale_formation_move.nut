@@ -44,25 +44,58 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
     function regroup(actor, group, threats, settings)
     {
         local origin = actor.getTile(), nearest = 99;
-        foreach (t in group.Tiles) nearest = ::Math.min(nearest, t.getDistanceTo(origin));
+        local ridgeLevel = 0;
+        foreach (t in group.Tiles) {
+            nearest = ::Math.min(nearest, t.getDistanceTo(origin));
+            if (t.Level > ridgeLevel) ridgeLevel = t.Level;
+        }
         local smart = ::Autopilot.conf("bgpSmartFrontline");
         local isDisposable = !::PaleSovereign.isChampionAI(actor);
         local enemyRanged = 0;
         if (smart) {
             foreach (e in threats) {
-                if (e.Tile.IsOccupiedByActor && e.Tile.getEntity().isArmedWithRangedWeapon())
-                    ++enemyRanged;
+                local isR = ("IsRanged" in e) ? e.IsRanged : (e.Tile.IsOccupiedByActor && e.Tile.getEntity().isArmedWithRangedWeapon());
+                if (isR) ++enemyRanged;
             }
         }
-        // Gen 60: Disposable summons screen 1-2 hexes ahead (`maxLead = 1..2`) to absorb arrows & opening swings,
-        // while Lich King (`!isDisposable`) tucks right behind the summon/Shieldbearer screen (`maxLead = 0`) until contact!
-        local maxLead = 0;
+        // Gen 87 Pillar 0A: Synchronize Barrow Guard & skill-summoned formation undead with squad high-ground hold,
+        // FALLBACK_REAR, and StallBroken fog advance (never affects corpse-raised undead, which do not use PaleFormation).
+        local holdingHighGround = false;
+        local fallbackRear = false;
+        local fogStallAdvance = false;
         if (smart) {
-            if (isDisposable) maxLead = enemyRanged >= 3 ? 2 : 1;
+            try {
+                if ("BGP" in ::getroottable() && "Autopilot" in ::BGP && "Frontline" in ::BGP.Autopilot) {
+                    local F = ::BGP.Autopilot.Frontline;
+                    local fInfo = F.assessBattle(actor, this.getAgent());
+                    local fSt = F.battleState();
+                    if (fInfo != null) {
+                        if (("HoldingHighGroundDef" in fInfo) && fInfo.HoldingHighGroundDef)
+                            holdingHighGround = true;
+                        if (fInfo.OpeningPlan != null && fInfo.OpeningPlan.Mode == "FALLBACK_REAR")
+                            fallbackRear = true;
+                    }
+                    if (fSt != null && ("StallBroken" in fSt) && fSt.StallBroken)
+                        fogStallAdvance = true;
+                }
+            } catch (eHG) {}
+        }
+        local defensiveLineLock = (holdingHighGround || fallbackRear);
+        // Gen 60/87: Disposable summons screen 1-2 hexes ahead during standard advance,
+        // but under HoldingHighGroundDef / FALLBACK_REAR enforce maxLead = 0 and regroup onto the same ridge!
+        local maxLead = 0;
+        if (smart && !defensiveLineLock) {
+            if (isDisposable) maxLead = fogStallAdvance ? 1 : (enemyRanged >= 3 ? 2 : 1);
             else maxLead = 0;
         }
+        local maxAnchorDist = (smart && fogStallAdvance && !defensiveLineLock) ? (isDisposable ? 3 : 2) : 3;
         local lead = ::PaleSovereign.formationLead(origin, threats);
-        if (lead <= maxLead && nearest <= 2 && origin.getDistanceTo(group.Anchor) <= 3 && (!smart || !isDisposable || lead >= 1))
+        local levelSatisfied = (!holdingHighGround || ridgeLevel <= 0 || origin.Level >= ridgeLevel);
+        local nearestCap = (defensiveLineLock || fogStallAdvance) ? 1 : 2;
+        local fogCatchupDone = (!fogStallAdvance || defensiveLineLock || threats.len() == 0 || lead >= -1);
+        if (lead <= maxLead && nearest <= nearestCap && origin.getDistanceTo(group.Anchor) <= maxAnchorDist
+            && levelSatisfied && fogCatchupDone
+            && (!smart || !isDisposable || defensiveLineLock || fogStallAdvance || lead >= 1))
             return null;
 
         local seen = {}, candidates = [];
@@ -71,13 +104,24 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
             seen[t.ID] <- true;
             local tLead = ::PaleSovereign.formationLead(t, threats);
             if (tLead > maxLead || !::PaleSovereign.isSafeChampionStep(this, actor, t, origin, 0)) continue;
-            local screenPref = (smart && isDisposable && maxLead > 0 && tLead >= 1) ? (-2.4 * tLead) : 0.0;
-            candidates.push({ Tile = t, Cost = origin.getDistanceTo(t) + 0.75 * t.getDistanceTo(group.Anchor) + screenPref });
+            if (holdingHighGround && origin.Level >= ridgeLevel && t.Level < origin.Level) continue;
+            local screenPref = (smart && isDisposable && !defensiveLineLock && maxLead > 0 && tLead >= 1) ? (-2.4 * tLead) : 0.0;
+            local fogCatchPref = (smart && fogStallAdvance && !defensiveLineLock && threats.len() > 0) ? (-1.5 * tLead) : 0.0;
+            local elevPref = 0.0;
+            if (holdingHighGround && ridgeLevel > 0) {
+                if (t.Level >= ridgeLevel) elevPref = -3.5 * t.Level;
+                else if (t.Level < origin.Level) elevPref = 14.0;
+                else elevPref = 3.5 * (ridgeLevel - t.Level);
+            }
+            local ancD = t.getDistanceTo(group.Anchor);
+            local fogPen = (fogStallAdvance && !defensiveLineLock && ancD > maxAnchorDist) ? (4.5 * (ancD - maxAnchorDist)) : 0.0;
+            candidates.push({ Tile = t, Cost = origin.getDistanceTo(t) + 0.75 * ancD + screenPref + fogCatchPref + elevPref + fogPen });
         }
         candidates.sort(@(a, b) a.Cost != b.Cost ? a.Cost <=> b.Cost : a.Tile.ID <=> b.Tile.ID);
         foreach (candidate in candidates) {
             local first = this.firstStep(actor, settings, candidate.Tile, 0);
             if (first != null && ::PaleSovereign.formationLead(first, threats) <= ::Math.max(lead, maxLead)
+                && (!holdingHighGround || origin.Level < ridgeLevel || first.Level >= origin.Level)
                 && ::PaleSovereign.isSafeChampionStep(this, actor, first, origin, 0)) return first;
         }
         return null;

@@ -17,9 +17,9 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_ENABLE_FAST_SCREEN, DEFAULT_ENEMY_AGGRO_MODE, DEFAULT_FAST_SCREEN_P0,
     DEFAULT_FAST_SCREEN_P2_MAX, DEFAULT_FAST_SCREEN_V_WIN, DEFAULT_GATE_MODE, DEFAULT_LEAF_BLEND_W,
     DEFAULT_LEAF_HORIZON, DEFAULT_LEAF_MODE, DEFAULT_LIVE_PUCT_MAX_DEPTH, DEFAULT_MAX_CANDS,
-    DEFAULT_MENTOR_K_MULT, DEFAULT_NON_PALE_MACRO_MODE, DEFAULT_PUCT_MAX_DEPTH,
-    DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_USE_INTERNAL_NN_PRIORS,
-    DEFAULT_USE_U_PVE,
+    DEFAULT_MENTOR_K_MULT, DEFAULT_NON_PALE_MACRO_MODE, DEFAULT_PHASE_EB, DEFAULT_PUCT_MAX_DEPTH,
+    DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
+    DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
 use headless_bb_rs::search::load_afterstate_head_file;
 use headless_bb_rs::state::parse_live_public_json;
@@ -521,6 +521,9 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             .to_string(),
         eb_z: val_f64(payload, "eb_z", st.eb_z),
         eb_min_adv: val_f64(payload, "eb_min_adv", st.eb_min_adv),
+        s2_brake_slot: val_bool(payload, "s2_brake_slot", DEFAULT_S2_BRAKE_SLOT),
+        s2_halving: val_bool(payload, "s2_halving", DEFAULT_S2_HALVING),
+        phase_eb: val_bool(payload, "phase_eb", DEFAULT_PHASE_EB),
     };
     let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
     let best_idx = dec.best_idx;

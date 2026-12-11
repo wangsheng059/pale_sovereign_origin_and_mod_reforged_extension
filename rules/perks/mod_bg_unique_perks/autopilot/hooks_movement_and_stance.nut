@@ -1018,9 +1018,10 @@ local F = A.Frontline;
     q.evaluate = @(__original) function( _entity ) {
         if (::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline"))
         {
-            this.m.Thread = null;
-            this.m.TargetTile = null;
-            this.m.Skill = null;
+            try { this.m.Thread = null; } catch (eTh) {}
+            try { this.m.TargetTile = null; } catch (eTT) {}
+            try { this.m.Skill = null; } catch (eSk) {}
+            try { this.m.SelectedSkill = null; } catch (eSSk) {}
             this.m.Score = 0;
             return true;
         }

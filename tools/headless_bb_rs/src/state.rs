@@ -296,8 +296,10 @@ pub const FL2_HAS_BANNER: u32 = 1 << 29;
 pub const FL2_LIVE_SKILLS: u32 = 1 << 30;
 pub const FL2_HAS_HORRIFIC_SCREAM: u32 = 1 << 31;
 
-// ---- Gen 85 Fixed-Size Zero-Heap SkillSlot ([SkillSlot; 8] = 96 bytes/actor) ----
-pub const MAX_SKILL_SLOTS: usize = 8;
+// ---- Gen 87 Protocol Version & Fixed-Size Zero-Heap SkillSlot ([SkillSlot; 16]) + BagWeaponSlot ([BagWeaponSlot; 2]) ----
+pub const GEN87_PROTOCOL_VERSION: &str = "gen87.skillslot16_bag2_ebc3.v1";
+pub const MAX_SKILL_SLOTS: usize = 16;
+pub const MAX_BAG_WEAPON_SLOTS: usize = 2;
 
 pub const SSID_NONE: u8 = 0;
 pub const SSID_PRIMARY_MELEE: u8 = 1;
@@ -348,6 +350,15 @@ pub const SSID_HOLD_STEADY: u8 = 45;
 pub const SSID_TAKE_AIM: u8 = 46;
 pub const SSID_BREAK_FREE: u8 = 47;
 pub const SSID_PALE_SPECIAL: u8 = 48;
+pub const SSID_REPEL: u8 = 49;
+pub const SSID_PUMMEL: u8 = 50;
+pub const SSID_SHIELD_BASH: u8 = 51;
+pub const SSID_CORPSE_EXPLOSION: u8 = 52;
+pub const SSID_CURSE_AGES: u8 = 53;
+pub const SSID_NECRO_INFUSION: u8 = 54;
+pub const SSID_PALE_SUMMON: u8 = 55;
+pub const SSID_ARROW_KNEE: u8 = 56;
+pub const SSID_SWORDMASTER_CHARGE: u8 = 57;
 
 pub const SSLOT_FL_ATK: u16 = 1 << 0;
 pub const SSLOT_FL_AOE: u16 = 1 << 1;
@@ -371,6 +382,39 @@ pub struct SkillSlot {
     pub dmg_mult_pct: u8,
     pub arm_mult_pct: u8,
     pub flags: u16,
+    pub dir_mult_pct: u8,
+    pub _pad: u8,
+}
+
+pub const BAG_WEP_EMPTY: u8 = 0;
+pub const BAG_WEP_REACH_2H: u8 = 1;
+pub const BAG_WEP_THROWING: u8 = 2;
+pub const BAG_WEP_DAGGER: u8 = 3;
+pub const BAG_WEP_HANDGONNE: u8 = 4;
+pub const BAG_WEP_WHIP: u8 = 5;
+pub const BAG_WEP_OTHER_MELEE: u8 = 6;
+
+pub const BAG_FL_2H: u8 = 1 << 0;
+pub const BAG_FL_RANGED: u8 = 1 << 1;
+pub const BAG_FL_LOADED: u8 = 1 << 2;
+pub const BAG_FL_AOE: u8 = 1 << 3;
+
+/// Fixed-size 16-byte zero-heap swappable bag weapon descriptor (`Copy`, replaces hardcoded white-weapon swap stats).
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct BagWeaponSlot {
+    pub kind: u8,
+    pub ap_cost: i8,
+    pub fat_cost: i8,
+    pub min_r: u8,
+    pub max_r: u8,
+    pub hit_bonus: i8,
+    pub dmg_min: i16,
+    pub dmg_max: i16,
+    pub arm_mult_pct: u8,
+    pub dir_mult_pct: u8,
+    pub ammo: u8,
+    pub flags: u8,
     pub _pad: u16,
 }
 
@@ -394,7 +438,10 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.disarm" => SSID_DISARM,
         "actives.throw_net" => SSID_THROW_NET,
         "actives.throw_dirt" | "actives.rf_pocket_sand_skill" => SSID_THROW_DIRT,
-        "actives.knock_back" | "actives.repel" | "actives.rf_pummel" | "actives.rf_shield_bash" => SSID_KNOCK_BACK,
+        "actives.knock_back" => SSID_KNOCK_BACK,
+        "actives.repel" => SSID_REPEL,
+        "actives.rf_pummel" => SSID_PUMMEL,
+        "actives.rf_shield_bash" => SSID_SHIELD_BASH,
         "actives.split_shield" => SSID_SPLIT_SHIELD,
         "actives.hook" => SSID_HOOK,
         "actives.decapitate" => SSID_DECAPITATE,
@@ -403,6 +450,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.thresh" | "actives.round_swing" | "actives.reap" => SSID_AOE_SWEEP,
         "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance" => SSID_AOE_SPLIT,
         "actives.charge" | "actives.unstoppable_charge" => SSID_CHARGE,
+        "actives.rf_swordmaster_charge" | "actives.rf_swordmaster_push_through"
+        | "actives.juggernaut_charge" | "actives.rf_juggernaut_charge" => SSID_SWORDMASTER_CHARGE,
         "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught" => SSID_LINE_BREAKER,
         "actives.warcry" => SSID_WARCRY,
         "actives.fire_handgonne" => SSID_FIRE_HANDGONNE,
@@ -412,6 +461,11 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.ghastly_touch" => SSID_GHASTLY_TOUCH,
         "actives.raise_undead" | "actives.bgp_necro_raise" => SSID_RAISE_UNDEAD,
         "actives.possess_undead" => SSID_POSSESS_UNDEAD,
+        "actives.bgp_corpse_explosion" => SSID_CORPSE_EXPLOSION,
+        "actives.bgp_necro_curse_of_ages" | "actives.bgp_curse_of_ages" => SSID_CURSE_AGES,
+        "actives.bgp_necro_infusion" => SSID_NECRO_INFUSION,
+        "actives.pale_summon_skeleton" | "actives.pale_summon_zombie" => SSID_PALE_SUMMON,
+        "actives.rf_arrow_to_the_knee" => SSID_ARROW_KNEE,
         "actives.horror" => SSID_HORROR,
         "actives.miasma" => SSID_MIASMA,
         "actives.fling_back" => SSID_FLING_BACK,
@@ -840,6 +894,12 @@ pub struct FlatActor {
     pub berserk_rage_stacks: u8,
     pub skill_slots: [SkillSlot; MAX_SKILL_SLOTS],
     pub n_skill_slots: u8,
+    pub bag_weapons: [BagWeaponSlot; MAX_BAG_WEAPON_SLOTS],
+    pub n_bag_weapons: u8,
+    pub mv_ap: [u8; 3],
+    pub mv_fat: [u8; 3],
+    pub live_tiles_moved_at_root: u8,
+    pub live_spear_zero_baked: u8,
 }
 
 impl Default for FlatActor {
@@ -1022,6 +1082,12 @@ impl Default for FlatActor {
             berserk_rage_stacks: 0,
             skill_slots: [SkillSlot::default(); MAX_SKILL_SLOTS],
             n_skill_slots: 0,
+            bag_weapons: [BagWeaponSlot::default(); MAX_BAG_WEAPON_SLOTS],
+            n_bag_weapons: 0,
+            mv_ap: [2, 3, 4],
+            mv_fat: [4, 6, 14],
+            live_tiles_moved_at_root: 0,
+            live_spear_zero_baked: 0,
         }
     }
 }
@@ -1195,11 +1261,78 @@ impl FlatActor {
         }
     }
 
-    /// Hydrate `[SkillSlot; 8]` directly from live Squirrel `skSlots` payload.
-    /// Format per item: `[sid_str, ap, fat, rmin, rmax, hitb, flags]`.
+    /// Populate default per-actor terrain movement costs (`[flat, rough/forest, swamp]`) when `mvC` is absent.
+    #[inline]
+    pub fn init_default_mv_costs(&mut self) {
+        if (self.perks & PERK_PATHFINDER) != 0 {
+            self.mv_ap = [2, 2, 3];
+            self.mv_fat = [2, 3, 7];
+        } else {
+            self.mv_ap = [2, 3, 4];
+            self.mv_fat = [4, 6, 14];
+        }
+    }
+
+    /// Compute exact single-step `(ap, fat)` cost into a neighbor tile with terrain class (`0=flat, 1=rough/forest, 2=swamp`)
+    /// and elevation difference `dl = (nb_lvl - u_lvl)`.
+    #[inline]
+    pub fn step_ap_fat(&self, terr_bad: u8, dl: i8) -> (i16, i16) {
+        let has_pf = (self.perks & PERK_PATHFINDER) != 0;
+        let cls = match terr_bad {
+            0 => 0usize,
+            2 => 2usize,
+            _ => 1usize,
+        };
+        let dl_abs = dl.abs();
+        let base_ap = if self.is_pale_ghost() {
+            2i16
+        } else {
+            (self.mv_ap[cls] as i16).max(1)
+        };
+        let mut step_ap = base_ap
+            + if self.is_pale_ghost() {
+                dl.max(0) as i16
+            } else if dl_abs > 0 && !has_pf {
+                1
+            } else {
+                0
+            }
+            + i16::from(self.pale.chill_turns);
+        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
+            step_ap = (step_ap - 1).max(1);
+        }
+        if (self.effects & EFF_GRAFT_TENDON) != 0 {
+            step_ap = (step_ap - 1).max(1);
+        }
+        if self.knee_arrow_turns > 0 || (self.effects & EFF_KNEE_ARROW) != 0 {
+            step_ap += 2;
+        }
+        let base_fat = (self.mv_fat[cls] as i16).max(0);
+        let elev_fat = if dl_abs > 0 { if has_pf { 2 } else { 4 } } else { 0 };
+        let step_fat = if self.uses_fatigue() { base_fat + elev_fat } else { 0 };
+        (step_ap, step_fat)
+    }
+
+    /// Push a swappable bag weapon slot (capped at `MAX_BAG_WEAPON_SLOTS = 2`).
+    #[inline]
+    pub fn push_bag_weapon(&mut self, slot: BagWeaponSlot) {
+        if slot.kind == BAG_WEP_EMPTY {
+            return;
+        }
+        let n = (self.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS);
+        if n < MAX_BAG_WEAPON_SLOTS {
+            self.bag_weapons[n] = slot;
+            self.n_bag_weapons = (n + 1) as u8;
+        }
+    }
+
+    /// Hydrate `[SkillSlot; 16]` directly from live Squirrel `skSlots` payload.
+    /// Backward-compatible with both 7-tuple (Gen 85/86) and 10-tuple (Gen 87) formats:
+    /// `[sid_str, ap, fat, rmin, rmax, hitb, flags, dmgPct?, armPct?, dirPct?]`.
     pub fn parse_live_skill_slots(&mut self, arr: &[Value]) {
         self.n_skill_slots = 0;
         self.skill_slots = [SkillSlot::default(); MAX_SKILL_SLOTS];
+        self.live_spear_zero_baked = 0;
         let mut set_pri = false;
         for item in arr {
             let Some(a) = item.as_array() else { continue; };
@@ -1213,10 +1346,25 @@ impl FlatActor {
             let rmax = a[4].as_i64().unwrap_or(1).clamp(0, 16) as i8;
             let hitb = a.get(5).and_then(|x| x.as_i64()).unwrap_or(0).clamp(-30, 40) as i8;
             let fl = a.get(6).and_then(|x| x.as_u64()).unwrap_or(0) as u16;
-            let dmg_pct: u8 = match sid {
-                "actives.aimed_shot" => 110,
-                _ => 100,
-            };
+            let dmg_pct: u8 = a
+                .get(7)
+                .and_then(|x| x.as_u64())
+                .filter(|&v| v > 0)
+                .map(|v| v.min(255) as u8)
+                .unwrap_or_else(|| match sid {
+                    "actives.aimed_shot" => 110,
+                    _ => 100,
+                });
+            let arm_pct: u8 = a
+                .get(8)
+                .and_then(|x| x.as_u64())
+                .map(|v| v.min(255) as u8)
+                .unwrap_or(0);
+            let dir_pct: u8 = a
+                .get(9)
+                .and_then(|x| x.as_u64())
+                .map(|v| v.min(255) as u8)
+                .unwrap_or(0);
             self.push_skill_slot(SkillSlot {
                 ssid,
                 ap_cost: ap,
@@ -1225,8 +1373,9 @@ impl FlatActor {
                 max_r: rmax,
                 hit_bonus: hitb,
                 dmg_mult_pct: dmg_pct,
-                arm_mult_pct: 0,
+                arm_mult_pct: arm_pct,
                 flags: fl,
+                dir_mult_pct: dir_pct,
                 _pad: 0,
             });
             match ssid {
@@ -1244,6 +1393,9 @@ impl FlatActor {
                 SSID_THROW_NET => self.skills |= SK_THROW_NET,
                 SSID_THROW_DIRT => self.skills |= SK_THROW_DIRT,
                 SSID_KNOCK_BACK => self.skills |= SK_KNOCK_BACK,
+                SSID_REPEL => self.skills |= SK_KNOCK_BACK | SK_REPEL,
+                SSID_PUMMEL => self.skills |= SK_KNOCK_BACK | SK_PUMMEL,
+                SSID_SHIELD_BASH => self.skills |= SK_SHIELD_BASH,
                 SSID_SPLIT_SHIELD => self.skills |= SK_SPLIT_SHIELD,
                 SSID_HOOK => { self.skills |= SK_HOOK; self.hook_ap = ap; self.hook_fat = fat; }
                 SSID_DECAPITATE => self.skills |= SK_DECAPITATE,
@@ -1251,6 +1403,7 @@ impl FlatActor {
                 SSID_AOE_SWEEP => self.skills |= SK_AOE_SWEEP,
                 SSID_AOE_SPLIT => self.skills |= SK_AOE_SPLIT,
                 SSID_CHARGE => self.flags2 |= FL2_HAS_CHARGE,
+                SSID_SWORDMASTER_CHARGE => { self.skills |= SK_JUGGERNAUT_CHARGE; self.perks2 |= PERK2_JUGGERNAUT; }
                 SSID_LINE_BREAKER => self.flags2 |= FL2_HAS_LINE_BREAKER,
                 SSID_WARCRY => self.flags2 |= FL2_HAS_WARCRY,
                 SSID_FIRE_HANDGONNE => { self.skills |= SK_FIRE_HANDGONNE; self.flags2 |= FL2_HAS_FIREARM; }
@@ -1267,6 +1420,11 @@ impl FlatActor {
                 SSID_COVER_ALLY => self.skills |= SK_COVER_ALLY,
                 SSID_HOLD_STEADY => self.skills |= SK_HOLD_STEADY,
                 SSID_TAKE_AIM => self.skills |= SK_TAKE_AIM,
+                SSID_AIMED_SHOT => self.skills |= SK_AIMED_SHOT,
+                SSID_CORPSE_EXPLOSION => self.skills |= SK_CORPSE_EXP,
+                SSID_CURSE_AGES => self.skills |= SK_CURSE_AGES,
+                SSID_NECRO_INFUSION => self.skills |= SK_INFUSE,
+                SSID_ARROW_KNEE => self.skills |= SK_ARROW_KNEE,
                 SSID_PRIMARY_RANGED => {
                     self.skills |= SK_PRIMARY_RANGED;
                     if !set_pri || self.is_ranged() {
@@ -1280,9 +1438,14 @@ impl FlatActor {
                 }
                 SSID_PRIMARY_MELEE => {
                     self.skills |= SK_PRIMARY_MELEE;
+                    if ap == 0 && (self.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
+                        self.live_spear_zero_baked = 1;
+                    }
                     if !set_pri && !self.is_ranged() {
                         set_pri = true;
-                        self.pri_ap = ap.max(2);
+                        if ap > 0 {
+                            self.pri_ap = ap.max(2);
+                        }
                         self.pri_fat = fat.max(0);
                         self.pri_min_r = rmin.max(1);
                         self.pri_max_r = rmax.max(1);
@@ -1294,11 +1457,12 @@ impl FlatActor {
         }
         if self.n_skill_slots > 0 {
             self.flags2 |= FL2_LIVE_SKILLS;
+            self.live_tiles_moved_at_root = self.tiles_moved.max(0) as u8;
         }
     }
 
     /// Single-source-of-truth filler used by `procgen.rs`, `parse_snapshot_json`, and legacy live payloads:
-    /// populates missing `[SkillSlot; 8]` slots from bitmasks with authentic Reforged 0.9.3 AP/Fat defaults.
+    /// populates missing `[SkillSlot; 16]` slots from bitmasks with authentic Reforged 0.9.3 AP/Fat defaults.
     pub fn hydrate_default_skill_slots(&mut self) {
         let is_enemy = self.side == 1;
         let pri_ssid = if self.is_ranged() { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
@@ -1320,11 +1484,12 @@ impl FlatActor {
                 dmg_mult_pct: 100,
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_USABLE | if self.is_ranged() { SSLOT_FL_RANGED } else { 0 },
+                dir_mult_pct: 0,
                 _pad: 0,
             });
         }
-        let (sk, fl, fl2, is_2h, r_ap, r_fat, r_rng, p_ap, p_fat, p_rng) = (
-            self.skills, self.flags, self.flags2, self.is_2h(),
+        let (sk, fl, fl2, pk, pri_ap, is_2h, r_ap, r_fat, r_rng, p_ap, p_fat, p_rng) = (
+            self.skills, self.flags, self.flags2, self.perks, self.pri_ap, self.is_2h(),
             self.raise_ap, self.raise_fat, self.raise_range,
             self.possess_ap, self.possess_fat, self.possess_range,
         );
@@ -1340,6 +1505,7 @@ impl FlatActor {
                     dmg_mult_pct: 100,
                     arm_mult_pct: 0,
                     flags: sfl | SSLOT_FL_USABLE,
+                    dir_mult_pct: 0,
                     _pad: 0,
                 });
             }
@@ -1351,8 +1517,8 @@ impl FlatActor {
         add_if((fl2 & FL2_HAS_WARCRY) != 0, SSID_WARCRY, 6, 30, 0, 0, SSLOT_FL_MORALE);
         add_if((fl2 & FL2_HAS_HORRIFIC_SCREAM) != 0 || (fl2 & FL2_IS_ENEMY_GHOST) != 0, SSID_HORRIFIC_SCREAM, 6, 0, 1, 4, SSLOT_FL_MORALE);
         add_if((sk & SK_RALLY) != 0, SSID_RALLY, 5, 25, 0, 4, SSLOT_FL_MORALE);
-        add_if((sk & SK_THROW_DIRT) != 0 || (sk & SK_POCKET_SAND) != 0, SSID_THROW_DIRT, 3, 5, 1, 2, 0);
-        add_if((sk & SK_THROW_NET) != 0, SSID_THROW_NET, 5, 25, 1, 2, 0);
+        add_if((sk & SK_THROW_DIRT) != 0 || (sk & SK_POCKET_SAND) != 0, SSID_THROW_DIRT, 3, 5, 1, 1, 0);
+        add_if((sk & SK_THROW_NET) != 0, SSID_THROW_NET, 5, 15, 1, 2, 0);
         add_if((sk & SK_FLING_BACK) != 0, SSID_FLING_BACK, 4, 20, 1, 1, SSLOT_FL_MOVE);
         add_if((sk & SK_SHIELDWALL) != 0, SSID_SHIELDWALL, 4, if is_enemy { 12 } else { 20 }, 0, 0, 0);
         add_if((sk & SK_SPEARWALL) != 0, SSID_SPEARWALL, 4, 30, 0, 0, 0);
@@ -1371,9 +1537,25 @@ impl FlatActor {
         add_if((sk & SK_RELOAD) != 0 && (fl2 & FL2_HAS_FIREARM) == 0, SSID_RELOAD, 4, if is_enemy { 15 } else { 20 }, 0, 0, 0);
         add_if((sk & SK_AOE_SWEEP) != 0, SSID_AOE_SWEEP, if is_2h { 6 } else { 4 }, if (fl & FL_BEAST) != 0 { 20 } else { 30 }, 1, 1, SSLOT_FL_ATK | SSLOT_FL_AOE);
         add_if((sk & SK_AOE_SPLIT) != 0, SSID_AOE_SPLIT, 6, 30, 1, 2, SSLOT_FL_ATK | SSLOT_FL_AOE);
-        add_if((sk & SK_SPLIT_SHIELD) != 0, SSID_SPLIT_SHIELD, 4, 20, 1, 1, 0);
-        add_if((sk & SK_STUN) != 0, SSID_STUN, 4, 25, 1, 1, SSLOT_FL_ATK | SSLOT_FL_STUN);
-        add_if((sk & SK_ROTATION) != 0, SSID_ROTATION, 3, 20, 1, 1, SSLOT_FL_MOVE);
+        add_if((sk & SK_SPLIT_SHIELD) != 0, SSID_SPLIT_SHIELD, if is_2h { 6 } else { 4 }, 18, 1, 1, 0);
+        add_if((sk & SK_STUN) != 0, SSID_STUN, if is_2h { 6 } else { 4 }, 25, 1, 1, SSLOT_FL_ATK | SSLOT_FL_STUN);
+        add_if((sk & SK_ROTATION) != 0, SSID_ROTATION, 4, 25, 1, 1, SSLOT_FL_MOVE);
+        add_if((sk & SK_FOOTWORK) != 0, SSID_FOOTWORK, 3, 20, 1, 1, SSLOT_FL_MOVE);
+        add_if((sk & SK_DISARM) != 0, SSID_DISARM, 5, 20, 1, 3, SSLOT_FL_ATK);
+        add_if((sk & SK_REPEL) != 0, SSID_REPEL, 5, 20, 2, 2, SSLOT_FL_ATK | SSLOT_FL_MOVE);
+        add_if((sk & SK_PUMMEL) != 0, SSID_PUMMEL, 4, 20, 1, 1, SSLOT_FL_ATK | SSLOT_FL_MOVE);
+        add_if((sk & SK_KNOCK_BACK) != 0 && (sk & (SK_REPEL | SK_PUMMEL)) == 0, SSID_KNOCK_BACK, 4, 20, 1, 1, SSLOT_FL_MOVE);
+        let sb_def_fat = if (pk & PERK_SHIELD_MASTERY) != 0 { 11 } else { 15 };
+        add_if((sk & SK_SHIELD_BASH) != 0, SSID_SHIELD_BASH, 4, sb_def_fat, 1, 1, SSLOT_FL_ATK);
+        add_if((sk & SK_DECAPITATE) != 0, SSID_DECAPITATE, pri_ap.max(4), 20, 1, 1, SSLOT_FL_ATK);
+        add_if((sk & SK_TAKE_AIM) != 0, SSID_TAKE_AIM, 2, 10, 0, 0, 0);
+        add_if((sk & SK_AIMED_SHOT) != 0, SSID_AIMED_SHOT, 7, 20, 2, 8, SSLOT_FL_ATK | SSLOT_FL_RANGED);
+        add_if((sk & SK_CORPSE_EXP) != 0, SSID_CORPSE_EXPLOSION, 4, 12, 1, 6, SSLOT_FL_ATK | SSLOT_FL_AOE);
+        add_if((sk & SK_CURSE_AGES) != 0, SSID_CURSE_AGES, 4, 18, 1, 7, 0);
+        add_if((sk & SK_INFUSE) != 0, SSID_NECRO_INFUSION, 4, 18, 1, 6, 0);
+        add_if((sk & (SK_SUMMON_SKEL | SK_SUMMON_ZOMBIE)) != 0, SSID_PALE_SUMMON, 4, 0, 1, 1, 0);
+        add_if((sk & SK_ARROW_KNEE) != 0, SSID_ARROW_KNEE, 4, 15, 2, 7, SSLOT_FL_ATK | SSLOT_FL_RANGED);
+        add_if((sk & SK_JUGGERNAUT_CHARGE) != 0, SSID_SWORDMASTER_CHARGE, 5, 25, 1, 2, SSLOT_FL_MOVE);
         add_if((sk & SK_RECOVER) != 0, SSID_RECOVER, 9, 0, 0, 0, 0);
     }
     #[inline]
@@ -2489,6 +2671,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             a.r1_init_base = a.init;
             a.dmg_min = av.get("dMin").and_then(|x| x.as_i64()).unwrap_or(35) as i16;
             a.dmg_max = av.get("dMax").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
+            if let Some(sd) = av.get("shDmg").and_then(|x| x.as_i64()) {
+                if sd > 0 { a.sh_dmg = sd.clamp(1, 200) as i16; }
+            }
             a.arm_mult = av.get("armM").and_then(|x| x.as_f64()).unwrap_or(1.0) as f32;
             a.dir_mult = av.get("dirM").and_then(|x| x.as_f64()).unwrap_or(0.30) as f32;
             a.brav = av.get("brav").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
@@ -2569,10 +2754,10 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("hasBan").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_BANNER; }
             if av.get("canScream").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_HORRIFIC_SCREAM; }
             if av.get("canHorror").and_then(|x| x.as_bool()).unwrap_or(false) {
-                a.push_skill_slot(SkillSlot { ssid: SSID_HORROR, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_MORALE | SSLOT_FL_USABLE, _pad: 0 });
+                a.push_skill_slot(SkillSlot { ssid: SSID_HORROR, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_MORALE | SSLOT_FL_USABLE, dir_mult_pct: 0, _pad: 0 });
             }
             if av.get("canMiasma").and_then(|x| x.as_bool()).unwrap_or(false) {
-                a.push_skill_slot(SkillSlot { ssid: SSID_MIASMA, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_AOE | SSLOT_FL_USABLE, _pad: 0 });
+                a.push_skill_slot(SkillSlot { ssid: SSID_MIASMA, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_AOE | SSLOT_FL_USABLE, dir_mult_pct: 0, _pad: 0 });
             }
             if av.get("isAvat").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_PLAYER_AVATAR; }
             if av.get("hasLW").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_LONE_WOLF; }
@@ -2714,6 +2899,39 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("bagDag").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_DAGGER; }
             if av.get("bagTAxe").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_JAVELIN; a.flags2 |= FL2_BAG_THROW_AXE; }
             if av.get("bagHGon").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_HANDGONNE; }
+            if let Some(bs_arr) = av.get("bagSlots").and_then(|x| x.as_array()) {
+                for bitem in bs_arr.iter().take(MAX_BAG_WEAPON_SLOTS) {
+                    if let Some(ba) = bitem.as_array() {
+                        if ba.len() >= 10 {
+                            let kind = ba[0].as_u64().unwrap_or(0).min(6) as u8;
+                            let slot = BagWeaponSlot {
+                                kind,
+                                ap_cost: ba[1].as_i64().unwrap_or(4).clamp(1, 9) as i8,
+                                fat_cost: ba[2].as_i64().unwrap_or(10).clamp(0, 40) as i8,
+                                min_r: ba[3].as_u64().unwrap_or(1).clamp(1, 8) as u8,
+                                max_r: ba[4].as_u64().unwrap_or(1).clamp(1, 10) as u8,
+                                hit_bonus: ba[5].as_i64().unwrap_or(0).clamp(-30, 40) as i8,
+                                dmg_min: ba[6].as_i64().unwrap_or(30).clamp(1, 300) as i16,
+                                dmg_max: ba[7].as_i64().unwrap_or(45).clamp(1, 350) as i16,
+                                arm_mult_pct: ba[8].as_u64().unwrap_or(100).clamp(10, 255) as u8,
+                                dir_mult_pct: ba[9].as_u64().unwrap_or(30).clamp(0, 100) as u8,
+                                ammo: ba.get(10).and_then(|x| x.as_u64()).unwrap_or(0).min(30) as u8,
+                                flags: ba.get(11).and_then(|x| x.as_u64()).unwrap_or(0).min(255) as u8,
+                                _pad: 0,
+                            };
+                            match kind {
+                                BAG_WEP_REACH_2H => a.flags |= FL_BAG_POLEARM,
+                                BAG_WEP_THROWING => a.flags |= FL_BAG_JAVELIN,
+                                BAG_WEP_DAGGER => a.flags2 |= FL2_BAG_DAGGER,
+                                BAG_WEP_HANDGONNE if (slot.flags & BAG_FL_LOADED) != 0 => a.flags2 |= FL2_BAG_HANDGONNE,
+                                BAG_WEP_WHIP => a.flags |= FL_BAG_WHIP,
+                                _ => {}
+                            }
+                            a.push_bag_weapon(slot);
+                        }
+                    }
+                }
+            }
             if av.get("offNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_OFFHAND_NET; }
             if av.get("hasBF").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BATTLE_FORGED; }
             if av.get("hasNim").and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -2869,6 +3087,24 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots(sk_slots);
             }
+            if let Some(mvc) = av.get("mvC").and_then(|x| x.as_array()) {
+                if mvc.len() >= 6 {
+                    a.mv_ap = [
+                        mvc[0].as_u64().unwrap_or(2).clamp(1, 6) as u8,
+                        mvc[2].as_u64().unwrap_or(3).clamp(1, 6) as u8,
+                        mvc[4].as_u64().unwrap_or(4).clamp(1, 8) as u8,
+                    ];
+                    a.mv_fat = [
+                        mvc[1].as_u64().unwrap_or(4).clamp(0, 25) as u8,
+                        mvc[3].as_u64().unwrap_or(6).clamp(0, 30) as u8,
+                        mvc[5].as_u64().unwrap_or(14).clamp(0, 40) as u8,
+                    ];
+                } else {
+                    a.init_default_mv_costs();
+                }
+            } else {
+                a.init_default_mv_costs();
+            }
             a.hydrate_default_skill_slots();
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
@@ -3001,7 +3237,12 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         fmap.pos_y[idx] = y as i16;
         fmap.levels[idx] = arr[2].as_i64().unwrap_or(0) as i8;
         fmap.tile_types[idx] = arr[3].as_i64().unwrap_or(0).clamp(0, 15) as u8;
-        fmap.bad_terrain[idx] = arr[4].as_i64().unwrap_or(0) as u8;
+        let raw_bad = arr[4].as_i64().unwrap_or(0) as u8;
+        fmap.bad_terrain[idx] = if matches!(fmap.tile_types[idx], 6 | 8 | 9) {
+            2
+        } else {
+            raw_bad
+        };
         fmap.static_blocked[idx] = arr[5].as_i64().unwrap_or(0) as u8;
         fmap.blocks_los[idx] = arr[6].as_i64().unwrap_or(0) as u8;
         if arr.len() >= 9 {
@@ -3426,6 +3667,48 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     if bi.get("isMelee").and_then(|x| x.as_bool()).unwrap_or(false) && !bi.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) {
                         a.flags |= FL_BAG_1H_MELEE;
                     }
+                    let b_kind = if bid.contains("handgonne") || bid.contains("firelance") {
+                        BAG_WEP_HANDGONNE
+                    } else if bid.contains("billhook") || bid.contains("pike") || bid.contains("pole") || bid.contains("warscythe") || bid.contains("halberd") {
+                        BAG_WEP_REACH_2H
+                    } else if bid.contains("javelin") || bid.contains("throwing_axe") || bid.contains("throwing_spear") {
+                        BAG_WEP_THROWING
+                    } else if (bid.contains("dagger") || bid.contains("rondel") || bid.contains("qatal")) && !bid.contains("shield") {
+                        BAG_WEP_DAGGER
+                    } else if bid.contains("whip") {
+                        BAG_WEP_WHIP
+                    } else if bi.get("isMelee").and_then(|x| x.as_bool()).unwrap_or(false) {
+                        BAG_WEP_OTHER_MELEE
+                    } else {
+                        BAG_WEP_EMPTY
+                    };
+                    if b_kind != BAG_WEP_EMPTY && (a.n_bag_weapons as usize) < MAX_BAG_WEAPON_SLOTS {
+                        let b_2h = bi.get("is2H").and_then(|x| x.as_bool()).unwrap_or(matches!(b_kind, BAG_WEP_REACH_2H | BAG_WEP_HANDGONNE));
+                        let b_rng = bi.get("isRanged").and_then(|x| x.as_bool()).unwrap_or(matches!(b_kind, BAG_WEP_THROWING | BAG_WEP_HANDGONNE));
+                        let b_ld = bi.get("isLoaded").and_then(|x| x.as_bool()).unwrap_or(b_kind == BAG_WEP_HANDGONNE);
+                        let (b_ap, b_fat, b_rmin, b_rmax, b_hb, def_dmin, def_dmax, def_am, def_dm) = match b_kind {
+                            BAG_WEP_REACH_2H => (5, 12, 1, 2, 5, 55, 85, 130, 30),
+                            BAG_WEP_THROWING => (4, 10, 2, 4, 20, 35, 50, 95, 45),
+                            BAG_WEP_DAGGER => (4, 12, 1, 1, 0, 20, 40, 70, 20),
+                            BAG_WEP_HANDGONNE => (3, 4, 1, 2, 0, 35, 75, 90, 25),
+                            BAG_WEP_WHIP => (4, 12, 1, 3, 0, 15, 25, 25, 10),
+                            _ => (if b_2h { 6 } else { 4 }, if b_2h { 15 } else { 10 }, 1, 1, 0, 35, 55, 100, 30),
+                        };
+                        let dmin = bi.get("dmgMin").and_then(|x| x.as_i64()).unwrap_or(def_dmin).clamp(1, 300) as i16;
+                        let dmax = bi.get("dmgMax").and_then(|x| x.as_i64()).unwrap_or(def_dmax).clamp(1, 350) as i16;
+                        let am = bi.get("armMult").and_then(|x| x.as_f64()).map(|v| (v * 100.0).round() as i64).unwrap_or(def_am).clamp(10, 255) as u8;
+                        let dm = bi.get("dirMult").and_then(|x| x.as_f64()).map(|v| (v * 100.0).round() as i64).unwrap_or(def_dm).clamp(0, 100) as u8;
+                        let ammo = bi.get("ammo").and_then(|x| x.as_u64()).unwrap_or(if b_kind == BAG_WEP_THROWING { 5 } else { 0 }).min(30) as u8;
+                        let bfl = (if b_2h { BAG_FL_2H } else { 0 })
+                            | (if b_rng { BAG_FL_RANGED } else { 0 })
+                            | (if b_ld { BAG_FL_LOADED } else { 0 })
+                            | (if b_kind == BAG_WEP_HANDGONNE { BAG_FL_AOE } else { 0 });
+                        a.push_bag_weapon(BagWeaponSlot {
+                            kind: b_kind, ap_cost: b_ap, fat_cost: b_fat, min_r: b_rmin, max_r: b_rmax,
+                            hit_bonus: b_hb, dmg_min: dmin, dmg_max: dmax, arm_mult_pct: am, dir_mult_pct: dm,
+                            ammo, flags: bfl, _pad: 0,
+                        });
+                    }
                 }
             }
             let max_bag_slots: usize = if has_bags_belts { 4 } else { 2 };
@@ -3536,7 +3819,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             min_r: 1,
                             max_r: sk["maxR"].as_i64().unwrap_or(8).clamp(1, 12) as i8,
                             hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0,
-                            flags: SSLOT_FL_MORALE | SSLOT_FL_USABLE, _pad: 0,
+                            flags: SSLOT_FL_MORALE | SSLOT_FL_USABLE, dir_mult_pct: 0, _pad: 0,
                         }),
                         "actives.miasma" => a.push_skill_slot(SkillSlot {
                             ssid: SSID_MIASMA,
@@ -3545,7 +3828,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             min_r: 1,
                             max_r: sk["maxR"].as_i64().unwrap_or(8).clamp(1, 12) as i8,
                             hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0,
-                            flags: SSLOT_FL_AOE | SSLOT_FL_USABLE, _pad: 0,
+                            flags: SSLOT_FL_AOE | SSLOT_FL_USABLE, dir_mult_pct: 0, _pad: 0,
                         }),
                         "actives.spider_bite" | "actives.webknecht_bite" => a.skills |= SK_SPIDER_BITE,
                         "actives.hyena_bite" => a.skills |= SK_HYENA_BITE,
@@ -3594,6 +3877,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             dmg_mult_pct: 100,
                             arm_mult_pct: 0,
                             flags: sl_fl,
+                            dir_mult_pct: 0,
                             _pad: 0,
                         });
                     }
@@ -3666,6 +3950,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             a.r1_rsk_unbaked *= unchill;
             a.r1_mdef_unbaked = a.r1_mdef_unbaked * unchill - a.pale.melee_defense_modifier();
             a.r1_rdef_unbaked *= unchill;
+            a.init_default_mv_costs();
             a.hydrate_default_skill_slots();
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {

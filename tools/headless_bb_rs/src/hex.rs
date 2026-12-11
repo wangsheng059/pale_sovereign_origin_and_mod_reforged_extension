@@ -1,9 +1,8 @@
 //! Zero-allocation hex grid geometry: ZoC, Surrounded, LoS raycast, and stack-allocated Dijkstra reachability.
 
 use crate::state::{
-    FlatActor, FlatBattleState, FlatMap, EFF_GRAFT_TENDON, EFF_INFUSED, EFF_KNEE_ARROW,
-    EFF_SHIELDWALL, FL2_HAS_SPEAR_WEP, FL_HAS_POLEARM_WEP, FOLLOWER_BANSHEE, MAX_TILES, PERK2_LONG_REACH,
-    PERK2_PHALANX, PERK_PATHFINDER, PERK_SHIELD_SERGEANT,
+    FlatActor, FlatBattleState, FlatMap, EFF_SHIELDWALL, FL2_HAS_SPEAR_WEP, FL_HAS_POLEARM_WEP,
+    FOLLOWER_BANSHEE, MAX_TILES, PERK2_LONG_REACH, PERK2_PHALANX, PERK_SHIELD_SERGEANT,
 };
 
 /// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
@@ -245,7 +244,6 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
     if a.tile < 0 || max_ap < 2 || a.is_rooted() {
         return out;
     }
-    let has_pf = (a.perks & PERK_PATHFINDER) != 0;
     let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
     let start = a.tile as usize;
     out.best_ap[start] = 0;
@@ -278,19 +276,11 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             if b.map.static_blocked[nu] != 0 || b.occ_actor[nu] >= 0 {
                 continue;
             }
-            let dl = (b.map.levels[nu] - u_lvl).abs();
-            if dl > if a.is_pale_ghost() { 3 } else { 1 } {
+            let dl = b.map.levels[nu] - u_lvl;
+            if dl.abs() > if a.is_pale_ghost() { 3 } else { 1 } {
                 continue;
             }
-            let bad = b.map.bad_terrain[nu] != 0;
-            let mut step_ap: i16 = (if bad && !a.is_pale_ghost() && !has_pf { 3 } else { 2 })
-                + if a.is_pale_ghost() { (b.map.levels[nu] - u_lvl).max(0).into() }
-                    else if dl > 0 && !has_pf { 1 } else { 0 }
-                + i16::from(a.pale.chill_turns);
-            if a.infusion_turns > 0 || (a.effects & EFF_INFUSED) != 0 { step_ap = (step_ap - 1).max(1); }
-            if (a.effects & EFF_GRAFT_TENDON) != 0 { step_ap = (step_ap - 1).max(1); }
-            if a.knee_arrow_turns > 0 || (a.effects & EFF_KNEE_ARROW) != 0 { step_ap += 2; }
-            let step_fat: i16 = (if bad { if has_pf { 4 } else { 6 } } else { 4 }) + if dl > 0 { if has_pf { 1 } else { 2 } } else { 0 };
+            let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[nu], dl);
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
             if nap > max_ap || nfat > avail_fat {

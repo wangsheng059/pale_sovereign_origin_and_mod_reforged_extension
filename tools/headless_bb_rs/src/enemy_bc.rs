@@ -22,11 +22,15 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 
 pub const MAX_EBC_CANDS: usize = 16;
-pub const EBC_FEAT_DIM: usize = 48;
+pub const EBC_FEAT_DIM_V1: usize = 48;
+pub const EBC_FEAT_DIM: usize = 56;
 pub const EBC_HIDDEN_DIM: usize = 32;
 pub const EBC_NUM_FAMILIES: usize = 7;
 pub const EBC_NUM_ACT_TYPES: usize = 16;
-pub const EBC_MAGIC: &[u8; 4] = b"EBC1";
+pub const EBC_MAGIC_V1: &[u8; 4] = b"EBC1";
+pub const EBC_MAGIC: &[u8; 4] = b"EBC2";
+pub const EBC_PARAM_COUNT_V1: usize =
+    EBC_HIDDEN_DIM * EBC_FEAT_DIM_V1 + EBC_HIDDEN_DIM + EBC_HIDDEN_DIM + 1 + EBC_NUM_FAMILIES * EBC_NUM_ACT_TYPES;
 pub const EBC_PARAM_COUNT: usize =
     EBC_HIDDEN_DIM * EBC_FEAT_DIM + EBC_HIDDEN_DIM + EBC_HIDDEN_DIM + 1 + EBC_NUM_FAMILIES * EBC_NUM_ACT_TYPES;
 
@@ -101,6 +105,7 @@ pub struct EnemyBcCand {
 
 #[derive(Clone, Debug)]
 pub struct EnemyBcModel {
+    pub feat_dim: usize,
     pub w1: [[f32; EBC_FEAT_DIM]; EBC_HIDDEN_DIM],
     pub b1: [f32; EBC_HIDDEN_DIM],
     pub w2: [f32; EBC_HIDDEN_DIM],
@@ -111,6 +116,7 @@ pub struct EnemyBcModel {
 impl Default for EnemyBcModel {
     fn default() -> Self {
         Self {
+            feat_dim: EBC_FEAT_DIM,
             w1: [[0.0; EBC_FEAT_DIM]; EBC_HIDDEN_DIM],
             b1: [0.0; EBC_HIDDEN_DIM],
             w2: [0.0; EBC_HIDDEN_DIM],
@@ -122,16 +128,27 @@ impl Default for EnemyBcModel {
 
 impl EnemyBcModel {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let need = 8 + EBC_PARAM_COUNT * 4;
+        if bytes.len() < 8 {
+            return Err("enemy_bc bin too short (<8 bytes)".to_string());
+        }
+        let (fdim, need_params) = if &bytes[0..4] == EBC_MAGIC {
+            let ver = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+            if ver != 2 {
+                return Err(format!("enemy_bc EBC2 unsupported version {ver}"));
+            }
+            (EBC_FEAT_DIM, EBC_PARAM_COUNT)
+        } else if &bytes[0..4] == EBC_MAGIC_V1 {
+            let ver = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+            if ver != 1 {
+                return Err(format!("enemy_bc EBC1 unsupported version {ver}"));
+            }
+            (EBC_FEAT_DIM_V1, EBC_PARAM_COUNT_V1)
+        } else {
+            return Err("enemy_bc bad magic (expected EBC1 or EBC2)".to_string());
+        };
+        let need = 8 + need_params * 4;
         if bytes.len() < need {
             return Err(format!("enemy_bc bin too short: {} < {}", bytes.len(), need));
-        }
-        if &bytes[0..4] != EBC_MAGIC {
-            return Err("enemy_bc bad magic (expected EBC1)".to_string());
-        }
-        let ver = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
-        if ver != 1 {
-            return Err(format!("enemy_bc unsupported version {ver}"));
         }
         let mut off = 8usize;
         let mut next_f = || -> f32 {
@@ -140,8 +157,9 @@ impl EnemyBcModel {
             v
         };
         let mut m = Self::default();
+        m.feat_dim = fdim;
         for h in 0..EBC_HIDDEN_DIM {
-            for j in 0..EBC_FEAT_DIM {
+            for j in 0..fdim {
                 m.w1[h][j] = next_f();
             }
         }
@@ -161,11 +179,14 @@ impl EnemyBcModel {
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(8 + EBC_PARAM_COUNT * 4);
-        out.extend_from_slice(EBC_MAGIC);
-        out.extend_from_slice(&1u32.to_le_bytes());
+        let is_v1 = self.feat_dim == EBC_FEAT_DIM_V1;
+        let fdim = if is_v1 { EBC_FEAT_DIM_V1 } else { EBC_FEAT_DIM };
+        let params = if is_v1 { EBC_PARAM_COUNT_V1 } else { EBC_PARAM_COUNT };
+        let mut out = Vec::with_capacity(8 + params * 4);
+        out.extend_from_slice(if is_v1 { EBC_MAGIC_V1 } else { EBC_MAGIC });
+        out.extend_from_slice(&(if is_v1 { 1u32 } else { 2u32 }).to_le_bytes());
         for h in 0..EBC_HIDDEN_DIM {
-            for j in 0..EBC_FEAT_DIM {
+            for j in 0..fdim {
                 out.extend_from_slice(&self.w1[h][j].to_le_bytes());
             }
         }
@@ -184,17 +205,18 @@ impl EnemyBcModel {
         out
     }
 
-    /// Ultra-fast pure-CPU stack forward pass (~120 ns per candidate, zero allocations).
+    /// Ultra-fast pure-CPU stack forward pass (~130 ns per candidate, zero allocations).
     #[inline]
     pub fn score_cand(&self, fam: usize, act_type: usize, feat: &[f32; EBC_FEAT_DIM]) -> f32 {
         let mut acc = self.b2;
         if fam < EBC_NUM_FAMILIES && act_type < EBC_NUM_ACT_TYPES {
             acc += self.fam_act_bias[fam][act_type];
         }
+        let fdim = self.feat_dim.min(EBC_FEAT_DIM);
         for h in 0..EBC_HIDDEN_DIM {
             let mut z = self.b1[h];
             let row = &self.w1[h];
-            for j in 0..EBC_FEAT_DIM {
+            for j in 0..fdim {
                 z += row[j] * feat[j];
             }
             if z > 0.0 {
@@ -204,7 +226,7 @@ impl EnemyBcModel {
         acc
     }
 
-    /// Precompute the 21 actor+family hidden pre-activations ONCE per turn (4.4x faster, bit-exact with `score_cand`!).
+    /// Precompute the 21 actor+family hidden pre-activations ONCE per turn (4x faster, bit-exact with `score_cand`!).
     #[inline]
     pub fn precompute_turn_hidden(&self, base_f: &[f32; 21], fam: usize) -> [f32; EBC_HIDDEN_DIM] {
         let mut bz = [0.0f32; EBC_HIDDEN_DIM];
@@ -223,7 +245,7 @@ impl EnemyBcModel {
         bz
     }
 
-    /// Bit-exact fast candidate scoring reusing `precompute_turn_hidden` (only 11 FMAs + 1 bias add per hidden unit!).
+    /// Bit-exact fast candidate scoring reusing `precompute_turn_hidden` (19 FMAs for EBC2, 11 for EBC1!).
     #[inline]
     pub fn score_cand_with_base(
         &self,
@@ -237,13 +259,14 @@ impl EnemyBcModel {
             acc += self.fam_act_bias[fam][act_type];
         }
         let act_ok = act_type < EBC_NUM_ACT_TYPES;
+        let fdim = self.feat_dim.min(EBC_FEAT_DIM);
         for h in 0..EBC_HIDDEN_DIM {
             let row = &self.w1[h];
             let mut z = base_z[h];
             if act_ok {
                 z += row[21 + act_type];
             }
-            for j in 37..EBC_FEAT_DIM {
+            for j in 37..fdim {
                 z += row[j] * feat[j];
             }
             if z > 0.0 {
@@ -916,7 +939,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
     // 4. Primary Attack in place (up to 2 best targets: highest kill/damage & nearest/softest)
     let pri = AttackProfile::primary_of(&a);
     let can_pri = a.ap >= pri.ap_cost
-        && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(pri.fat_cost) <= a.fat_max)
+        && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max)
         && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)));
     if can_pri {
         let mut best_t1: i16 = -1;
@@ -977,18 +1000,11 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         });
     }
 
-    // 6. Zero-Dijkstra Fast Movement & Composite `Step + Attack` / `Step + Shieldwall` (O(36) neighbor checks!)
+    // 6. Zero-Dijkstra Fast Movement & Composite `Step + Attack` / `Step + Shieldwall` + Gen 87 Ancient/Beast Prototypes!
     if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
-        let has_pf = (a.perks & PERK_PATHFINDER) != 0;
-        let step_ap_of = |from_t: i16, to_t: i16| -> i16 {
-            let mut apc: i16 = 2;
-            if b.map.bad_terrain[to_t as usize] != 0 {
-                apc += if has_pf { 1 } else { 2 };
-            }
-            if b.map.levels[to_t as usize] > b.map.levels[from_t as usize] {
-                apc += if has_pf { 0 } else { 1 };
-            }
-            apc
+        let step_ap_fat_of = |from_t: i16, to_t: i16| -> (i16, i16) {
+            let dl = b.map.levels[to_t as usize] - b.map.levels[from_t as usize];
+            a.step_ap_fat(b.map.bad_terrain[to_t as usize], dl)
         };
         let can_step = |from_t: i16, to_t: i16| -> bool {
             to_t >= 0
@@ -999,18 +1015,31 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
 
         let mut best_adv_t = -1i16;
         let mut best_adv_ap = 0i16;
+        let mut best_adv_fat = 0i16;
         let mut best_flank_t = -1i16;
         let mut best_flank_sc = -1e9f32;
         let mut best_flank_ap = 0i16;
+        let mut best_flank_fat = 0i16;
         let mut best_ret_t = -1i16;
         let mut best_ret_ap = 0i16;
+        let mut best_ret_fat = 0i16;
         let mut best_sa_t = -1i16;
         let mut best_sa_tgt = -1i16;
         let mut best_sa_sc = -1e9f32;
         let mut best_sa_ap = 0i8;
+        let mut best_sa_fat = 0i8;
         let mut best_ssw_t = -1i16;
         let mut best_ssw_sc = -1e9f32;
         let mut best_ssw_ap = 0i8;
+        let mut best_ssw_fat = 0i8;
+
+        // Gen 87 Pillar 2: Ancient Skeleton phalanx / rear-pike & Beast wide-flank candidate slots
+        let is_skel = (a.flags & FL_SKELETON) != 0;
+        let is_beast = (a.flags & FL_BEAST) != 0;
+        let mut skel_form_t = -1i16;
+        let mut skel_form_sc = -1e9f32;
+        let mut skel_form_ap = 0i16;
+        let mut skel_form_fat = 0i16;
 
         let nearest_foe_tile = b.actors[nearest_foe].tile;
         let want_sa = a.ap >= pri.ap_cost + 2 && (!pri.is_ranged || has_usable_ammo(&a));
@@ -1019,17 +1048,20 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         // 6a. Fast 1-ring (+ best 1-tile 2-ring expansion) evaluation for Step+Attack, Step+Shieldwall, and Flank
         let mut cand_tiles = [-1i16; 12];
         let mut cand_aps = [0i16; 12];
+        let mut cand_fats = [0i16; 12];
         let mut n_ct = 0usize;
         let mut ring1_best = -1i16;
         let mut ring1_ap = 0i16;
+        let mut ring1_fat = 0i16;
         let mut ring1_d = 99i32;
         for dir in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][dir];
             if !can_step(a.tile, nb) { continue; }
-            let m_ap = step_ap_of(a.tile, nb);
-            if m_ap > a.ap { continue; }
+            let (m_ap, m_fat) = step_ap_fat_of(a.tile, nb);
+            if m_ap > a.ap || (a.uses_fatigue() && a.fat + m_fat > a.fat_max) { continue; }
             cand_tiles[n_ct] = nb;
             cand_aps[n_ct] = m_ap;
+            cand_fats[n_ct] = m_fat;
             n_ct += 1;
             if a.ap - m_ap >= 2 && zoc_count_at(b, nb, side) == 0 {
                 let dn = b.map.tile_dist(nb, nearest_foe_tile);
@@ -1037,6 +1069,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                     ring1_d = dn;
                     ring1_best = nb;
                     ring1_ap = m_ap;
+                    ring1_fat = m_fat;
                 }
             }
         }
@@ -1045,13 +1078,16 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                 if n_ct >= 12 { break; }
                 let nb2 = b.map.neighbors[ring1_best as usize][dir];
                 if nb2 == a.tile || !can_step(ring1_best, nb2) { continue; }
-                let ap2 = ring1_ap + step_ap_of(ring1_best, nb2);
-                if ap2 > a.ap { continue; }
+                let (s_ap, s_fat) = step_ap_fat_of(ring1_best, nb2);
+                let ap2 = ring1_ap + s_ap;
+                let fat2 = ring1_fat + s_fat;
+                if ap2 > a.ap || (a.uses_fatigue() && a.fat + fat2 > a.fat_max) { continue; }
                 let mut dup = false;
                 for j in 0..n_ct { if cand_tiles[j] == nb2 { dup = true; break; } }
                 if !dup {
                     cand_tiles[n_ct] = nb2;
                     cand_aps[n_ct] = ap2;
+                    cand_fats[n_ct] = fat2;
                     n_ct += 1;
                 }
             }
@@ -1060,17 +1096,24 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         for ci in 0..n_ct {
             let t = cand_tiles[ci];
             let m_ap = cand_aps[ci];
+            let m_fat = cand_fats[ci];
             let ap_rem = a.ap - m_ap;
             let mut d_near = b.map.tile_dist(t, nearest_foe_tile);
+            let mut near_ft_t = nearest_foe_tile;
             let mut best_local_foe: i16 = -1;
             let mut best_local_sc = -1e9f32;
-            if min_ed <= 6 || pri.is_ranged {
+            if min_ed <= 6 || pri.is_ranged || is_skel {
                 d_near = 99;
                 for &fi in &foes[..nf] {
                     let fe = &b.actors[fi];
                     let d = b.map.tile_dist(t, fe.tile);
-                    if d < d_near { d_near = d; }
-                    if want_sa && ap_rem >= pri.ap_cost && d >= pri.min_r && d <= pri.max_r
+                    if d < d_near {
+                        d_near = d;
+                        near_ft_t = fe.tile;
+                    }
+                    if want_sa && ap_rem >= pri.ap_cost
+                        && (!a.uses_fatigue() || a.fat + m_fat + pri.fat_cost <= a.fat_max)
+                        && d >= pri.min_r && d <= pri.max_r
                         && (pri.is_ranged || (b.map.levels[t as usize] - b.map.levels[fe.tile as usize]).abs() <= 1)
                     {
                         let sc = 100.0 - (fe.hp as f32) * 0.4 + if fe.is_ranged() || fe.is_chief() { 25.0 } else { 0.0 };
@@ -1084,28 +1127,61 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
             let elev = b.map.levels[t as usize] as f32;
             let dz = zoc_count_at(b, t, side) as f32;
             let mut adj_al = 0i32;
+            let mut adj_sh_al = 0i32;
+            let mut sh_in_front = false;
             for dir in 0..6 {
                 let nb = b.map.neighbors[t as usize][dir];
                 if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                     let ou = b.occ_actor[nb as usize] as usize;
-                    if ou != uid && b.actors[ou].alive() && b.actors[ou].side == side { adj_al += 1; }
+                    if ou != uid && b.actors[ou].alive() && b.actors[ou].side == side {
+                        adj_al += 1;
+                        if b.actors[ou].has_shield() {
+                            adj_sh_al += 1;
+                            if is_skel && b.map.tile_dist(b.actors[ou].tile, near_ft_t) < d_near {
+                                sh_in_front = true;
+                            }
+                        }
+                    }
                 }
             }
             if best_local_foe >= 0 && (!pri.is_ranged || dz == 0.0) {
-                let sc = best_local_sc + elev * 10.0 - dz * 8.0 + (adj_al as f32) * 3.0;
+                let pike_screen_b = if is_skel && !a.has_shield() && a.pri_max_r >= 2 && sh_in_front && dz == 0.0 { 28.0 } else { 0.0 };
+                let sc = best_local_sc + elev * 10.0 - dz * 8.0 + (adj_al as f32) * 3.0 + pike_screen_b;
                 if sc > best_sa_sc {
                     best_sa_sc = sc;
                     best_sa_t = t;
                     best_sa_tgt = best_local_foe;
-                    best_sa_ap = (m_ap + pri.ap_cost) as i8;
+                    best_sa_ap = (m_ap + pri.ap_cost).min(120) as i8;
+                    best_sa_fat = (m_fat + pri.fat_cost).min(120) as i8;
                 }
             }
-            if want_ssw && ap_rem >= sw_ap && d_near <= 4 {
-                let sc = (5 - d_near) as f32 * 12.0 + (adj_al as f32) * 10.0 + elev * 8.0 - dz * 3.0;
+            if want_ssw && ap_rem >= sw_ap && d_near <= 4
+                && (!a.uses_fatigue() || a.fat + m_fat + sw_fat <= a.fat_max)
+            {
+                let phalanx_b = if is_skel { (adj_sh_al as f32) * 18.0 } else { (adj_sh_al as f32) * 6.0 };
+                let sc = (5 - d_near) as f32 * 12.0 + (adj_al as f32) * 8.0 + phalanx_b + elev * 8.0 - dz * 3.0;
                 if sc > best_ssw_sc {
                     best_ssw_sc = sc;
                     best_ssw_t = t;
-                    best_ssw_ap = (m_ap + sw_ap) as i8;
+                    best_ssw_ap = (m_ap + sw_ap).min(120) as i8;
+                    best_ssw_fat = (m_fat + sw_fat).min(120) as i8;
+                }
+            }
+            // Gen 87 Pillar 2: Ancient Skeleton phalanx shield-line & rear-pike 1-hex-behind-shield formation prototype
+            if is_skel {
+                let sf_sc = if a.has_shield() && adj_sh_al >= 1 && d_near <= 4 {
+                    (adj_sh_al as f32) * 24.0 + (5 - d_near) as f32 * 8.0 + elev * 6.0
+                        + if ap_rem >= sw_ap { 10.0 } else { 0.0 }
+                } else if !a.has_shield() && a.pri_max_r >= 2 && sh_in_front && dz == 0.0 && (2..=3).contains(&d_near) {
+                    55.0 + if d_near == 2 { 25.0 } else { 0.0 } + elev * 6.0
+                } else {
+                    -1e9
+                };
+                if sf_sc > skel_form_sc {
+                    skel_form_sc = sf_sc;
+                    skel_form_t = t;
+                    skel_form_ap = m_ap;
+                    skel_form_fat = m_fat;
                 }
             }
             let flank_sc = elev * 14.0
@@ -1118,6 +1194,80 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                 best_flank_sc = flank_sc;
                 best_flank_t = t;
                 best_flank_ap = m_ap;
+                best_flank_fat = m_fat;
+            }
+        }
+
+        // 6a-2. Gen 87 Pillar 2: Beast wide-flank prototype (up to 2 side-bypass tiles avoiding frontline shield ZoC toward fragile/backline player targets!)
+        let mut beast_flank_ts = [-1i16; 2];
+        let mut beast_flank_aps = [0i16; 2];
+        let mut beast_flank_fats = [0i16; 2];
+        let mut n_bf = 0usize;
+        if is_beast && a.ap >= 4 {
+            let mut frag_t: i16 = -1;
+            let mut frag_best = -1e9f32;
+            for &fi in &foes[..nf] {
+                let fe = &b.actors[fi];
+                let arm = fe.body_arm + fe.head_arm;
+                let sc = if fe.is_ranged() || fe.is_chief() { 60.0 } else { 0.0 }
+                    + (250 - arm.min(250)) as f32 * 0.25
+                    - (b.map.tile_dist(a.tile, fe.tile) as f32) * 4.0;
+                if sc > frag_best {
+                    frag_best = sc;
+                    frag_t = fe.tile;
+                }
+            }
+            if frag_t >= 0 {
+                let fx = b.map.pos_x[frag_t as usize] as f32;
+                let fy = b.map.pos_y[frag_t as usize] as f32;
+                let ax = b.map.pos_x[a.tile as usize] as f32;
+                let ay = b.map.pos_y[a.tile as usize] as f32;
+                let vx = fx - ax;
+                let vy = fy - ay;
+                for &side_sign in &[1.0f32, -1.0f32] {
+                    let mut cur = a.tile;
+                    let mut ap_u = 0i16;
+                    let mut fat_u = 0i16;
+                    for _st in 0..4 {
+                        if zoc_count_at(b, cur, side) > 0 && cur != a.tile { break; }
+                        let cur_df = b.map.tile_dist(cur, frag_t);
+                        let mut nxt = -1i16;
+                        let mut nxt_ap = 0i16;
+                        let mut nxt_fat = 0i16;
+                        let mut nxt_sc = -1e9f32;
+                        for dir in 0..6 {
+                            let nb = b.map.neighbors[cur as usize][dir];
+                            if nb == a.tile || !can_step(cur, nb) { continue; }
+                            let (sa, sf) = step_ap_fat_of(cur, nb);
+                            if ap_u + sa > a.ap || (a.uses_fatigue() && a.fat + fat_u + sf > a.fat_max) { continue; }
+                            let nz = zoc_count_at(b, nb, side);
+                            // Avoid stepping into player shieldbearer ZoC mid-flank unless already adjacent to fragile target!
+                            let df = b.map.tile_dist(nb, frag_t);
+                            if nz > 0 && df > 1 { continue; }
+                            let nx = b.map.pos_x[nb as usize] as f32;
+                            let ny = b.map.pos_y[nb as usize] as f32;
+                            let cross = vx * (ny - ay) - vy * (nx - ax);
+                            let side_b = (cross * side_sign).clamp(-6.0, 6.0) * 1.4;
+                            let sc = (cur_df - df) as f32 * 14.0 + side_b - (nz as f32) * 12.0 - (sa as f32) * 1.0;
+                            if sc > nxt_sc {
+                                nxt_sc = sc;
+                                nxt = nb;
+                                nxt_ap = sa;
+                                nxt_fat = sf;
+                            }
+                        }
+                        if nxt < 0 { break; }
+                        cur = nxt;
+                        ap_u += nxt_ap;
+                        fat_u += nxt_fat;
+                    }
+                    if cur != a.tile && (n_bf == 0 || cur != beast_flank_ts[0]) {
+                        beast_flank_ts[n_bf] = cur;
+                        beast_flank_aps[n_bf] = ap_u;
+                        beast_flank_fats[n_bf] = fat_u;
+                        n_bf += 1;
+                    }
+                }
             }
         }
 
@@ -1125,18 +1275,20 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         {
             let mut cur = a.tile;
             let mut ap_used = 0i16;
+            let mut fat_used = 0i16;
             let mut cur_d = min_ed;
             for _step in 0..4 {
                 if zoc_count_at(b, cur, side) > 0 && cur != a.tile { break; }
                 let mut nxt = -1i16;
                 let mut nxt_ap = 0i16;
+                let mut nxt_fat = 0i16;
                 let mut nxt_sc = -1e9f32;
                 let mut nxt_d = cur_d;
                 for dir in 0..6 {
                     let nb = b.map.neighbors[cur as usize][dir];
                     if !can_step(cur, nb) { continue; }
-                    let sa = step_ap_of(cur, nb);
-                    if ap_used + sa > a.ap { continue; }
+                    let (sa, sf) = step_ap_fat_of(cur, nb);
+                    if ap_used + sa > a.ap || (a.uses_fatigue() && a.fat + fat_used + sf > a.fat_max) { continue; }
                     let d = b.map.tile_dist(nb, nearest_foe_tile);
                     if d >= cur_d { continue; }
                     let sc = (cur_d - d) as f32 * 14.0 + (b.map.levels[nb as usize] as f32) * 4.0 - (sa as f32) * 1.5;
@@ -1144,17 +1296,20 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                         nxt_sc = sc;
                         nxt = nb;
                         nxt_ap = sa;
+                        nxt_fat = sf;
                         nxt_d = d;
                     }
                 }
                 if nxt < 0 { break; }
                 cur = nxt;
                 ap_used += nxt_ap;
+                fat_used += nxt_fat;
                 cur_d = nxt_d;
             }
             if cur != a.tile {
                 best_adv_t = cur;
                 best_adv_ap = ap_used;
+                best_adv_fat = fat_used;
             }
         }
 
@@ -1170,6 +1325,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         if allow_kite {
             let mut cur = a.tile;
             let mut ap_used = 0i16;
+            let mut fat_used = 0i16;
             let mut cur_d = min_ed;
             let want_band = is_caster_or_ghost || a.is_ranged();
             let target_band_lo = if (a.flags2 & FL2_IS_ENEMY_GHOST) != 0 { 3 } else { 4 };
@@ -1177,13 +1333,14 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
             for _step in 0..2 {
                 let mut nxt = -1i16;
                 let mut nxt_ap = 0i16;
+                let mut nxt_fat = 0i16;
                 let mut nxt_sc = -1e9f32;
                 let mut nxt_d = cur_d;
                 for dir in 0..6 {
                     let nb = b.map.neighbors[cur as usize][dir];
                     if !can_step(cur, nb) { continue; }
-                    let sa = step_ap_of(cur, nb);
-                    if ap_used + sa > a.ap { continue; }
+                    let (sa, sf) = step_ap_fat_of(cur, nb);
+                    if ap_used + sa > a.ap || (a.uses_fatigue() && a.fat + fat_used + sf > a.fat_max) { continue; }
                     if zoc_count_at(b, nb, side) > 0 { continue; }
                     let mut d = 99i32;
                     for &fi in &foes[..nf] { d = d.min(b.map.tile_dist(nb, b.actors[fi].tile)); }
@@ -1220,48 +1377,72 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                         nxt_sc = sc;
                         nxt = nb;
                         nxt_ap = sa;
+                        nxt_fat = sf;
                         nxt_d = d;
                     }
                 }
                 if nxt < 0 { break; }
                 cur = nxt;
                 ap_used += nxt_ap;
+                fat_used += nxt_fat;
                 cur_d = nxt_d;
             }
             if cur != a.tile {
                 best_ret_t = cur;
                 best_ret_ap = ap_used;
+                best_ret_fat = fat_used;
             }
         }
 
         if best_sa_t >= 0 {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                 act_type: EACT_STEP_AND_ATTACK, sub_op: ESUB_NONE, dest_tile: best_sa_t, target_uid: best_sa_tgt,
-                ap_cost: best_sa_ap, fat_cost: (pri.fat_cost + 6) as i8, aux_tile: -1,
+                ap_cost: best_sa_ap, fat_cost: best_sa_fat, aux_tile: -1,
             });
         }
         if best_ssw_t >= 0 {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                 act_type: EACT_STEP_AND_SHIELDWALL, sub_op: ESUB_NONE, dest_tile: best_ssw_t, target_uid: -1,
-                ap_cost: best_ssw_ap, fat_cost: (sw_fat + 6) as i8, aux_tile: -1,
+                ap_cost: best_ssw_ap, fat_cost: best_ssw_fat, aux_tile: -1,
+            });
+        }
+        if skel_form_t >= 0 {
+            if a.has_shield() && can_sw && skel_form_ap + sw_ap <= a.ap
+                && (!a.uses_fatigue() || a.fat + skel_form_fat + sw_fat <= a.fat_max)
+            {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_STEP_AND_SHIELDWALL, sub_op: ESUB_NONE, dest_tile: skel_form_t, target_uid: -1,
+                    ap_cost: (skel_form_ap + sw_ap).min(120) as i8, fat_cost: (skel_form_fat + sw_fat).min(120) as i8, aux_tile: -1,
+                });
+            } else {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_MOVE_FLANK, sub_op: ESUB_NONE, dest_tile: skel_form_t, target_uid: nearest_foe as i16,
+                    ap_cost: skel_form_ap.min(120) as i8, fat_cost: skel_form_fat.min(120) as i8, aux_tile: -1,
+                });
+            }
+        }
+        for bfi in 0..n_bf {
+            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                act_type: EACT_MOVE_FLANK, sub_op: ESUB_NONE, dest_tile: beast_flank_ts[bfi], target_uid: nearest_foe as i16,
+                ap_cost: beast_flank_aps[bfi].min(120) as i8, fat_cost: beast_flank_fats[bfi].min(120) as i8, aux_tile: -1,
             });
         }
         if best_adv_t >= 0 {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                 act_type: EACT_MOVE_ADVANCE, sub_op: ESUB_NONE, dest_tile: best_adv_t, target_uid: nearest_foe as i16,
-                ap_cost: best_adv_ap as i8, fat_cost: (best_adv_ap * 2) as i8, aux_tile: -1,
+                ap_cost: best_adv_ap.min(120) as i8, fat_cost: best_adv_fat.min(120) as i8, aux_tile: -1,
             });
         }
         if best_flank_t >= 0 && best_flank_t != best_adv_t {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                 act_type: EACT_MOVE_FLANK, sub_op: ESUB_NONE, dest_tile: best_flank_t, target_uid: nearest_foe as i16,
-                ap_cost: best_flank_ap as i8, fat_cost: (best_flank_ap * 2) as i8, aux_tile: -1,
+                ap_cost: best_flank_ap.min(120) as i8, fat_cost: best_flank_fat.min(120) as i8, aux_tile: -1,
             });
         }
         if best_ret_t >= 0 {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                 act_type: EACT_MOVE_RETREAT, sub_op: ESUB_NONE, dest_tile: best_ret_t, target_uid: -1,
-                ap_cost: best_ret_ap as i8, fat_cost: (best_ret_ap * 2) as i8, aux_tile: -1,
+                ap_cost: best_ret_ap.min(120) as i8, fat_cost: best_ret_fat.min(120) as i8, aux_tile: -1,
             });
         }
     }
@@ -1288,14 +1469,23 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
     (out, n)
 }
 
-/// Stack-allocated per-turn context hoisted ONCE across all `K_e <= 12` candidates (zero heap!).
+/// Stack-allocated per-turn context hoisted ONCE across all `K_e <= 16` candidates (zero heap!).
 pub struct EbcTurnCtx {
     pub fam: usize,
     pub min_cur: i32,
     pub my_zoc: i32,
     pub my_allies: i32,
+    pub my_sh_allies: i32,
+    pub my_sh_in_front: bool,
+    pub n_foe_ranged: i32,
+    pub has_near_necro: bool,
     pub foe_tiles: [i16; MAX_ACTORS],
     pub n_foes: usize,
+    pub foe_fragile_tiles: [i16; MAX_ACTORS],
+    pub n_fragile: usize,
+    pub min_fragile_cur: i32,
+    pub foe_shield_tiles: [i16; MAX_ACTORS],
+    pub n_foe_shields: usize,
     pub base_f: [f32; 21],
 }
 
@@ -1307,8 +1497,17 @@ impl EbcTurnCtx {
             min_cur: 99,
             my_zoc: 0,
             my_allies: 0,
+            my_sh_allies: 0,
+            my_sh_in_front: false,
+            n_foe_ranged: 0,
+            has_near_necro: false,
             foe_tiles: [-1; MAX_ACTORS],
             n_foes: 0,
+            foe_fragile_tiles: [-1; MAX_ACTORS],
+            n_fragile: 0,
+            min_fragile_cur: 99,
+            foe_shield_tiles: [-1; MAX_ACTORS],
+            n_foe_shields: 0,
             base_f: [0.0; 21],
         };
         if uid >= b.n_actors {
@@ -1317,15 +1516,39 @@ impl EbcTurnCtx {
         let a = &b.actors[uid];
         let side = a.side;
         ctx.fam = fam_override.unwrap_or_else(|| infer_battle_enemy_family(b, uid));
+        let mut nearest_ft = -1i16;
         for i in 0..b.n_actors {
             let o = &b.actors[i];
-            if o.alive() && !o.non_combatant() && o.side != side {
+            if !o.alive() || o.non_combatant() || o.tile < 0 {
+                continue;
+            }
+            if o.side != side {
                 ctx.foe_tiles[ctx.n_foes] = o.tile;
                 ctx.n_foes += 1;
                 let d = b.map.tile_dist(a.tile, o.tile);
                 if d < ctx.min_cur {
                     ctx.min_cur = d;
+                    nearest_ft = o.tile;
                 }
+                if o.is_ranged() {
+                    ctx.n_foe_ranged += 1;
+                }
+                if o.is_ranged() || o.is_chief() || (o.body_arm + o.head_arm) <= 180 {
+                    ctx.foe_fragile_tiles[ctx.n_fragile] = o.tile;
+                    ctx.n_fragile += 1;
+                    if d < ctx.min_fragile_cur {
+                        ctx.min_fragile_cur = d;
+                    }
+                }
+                if o.has_shield() && !o.is_ranged() {
+                    ctx.foe_shield_tiles[ctx.n_foe_shields] = o.tile;
+                    ctx.n_foe_shields += 1;
+                }
+            } else if i != uid
+                && ((o.skills & (SK_RAISE_UNDEAD | SK_POSSESS)) != 0)
+                && b.map.tile_dist(a.tile, o.tile) <= 9
+            {
+                ctx.has_near_necro = true;
             }
         }
         ctx.my_zoc = zoc_count_at(b, a.tile, side);
@@ -1336,6 +1559,12 @@ impl EbcTurnCtx {
                     let ou = b.occ_actor[nb as usize] as usize;
                     if ou != uid && b.actors[ou].alive() && b.actors[ou].side == side {
                         ctx.my_allies += 1;
+                        if b.actors[ou].has_shield() {
+                            ctx.my_sh_allies += 1;
+                            if nearest_ft >= 0 && b.map.tile_dist(b.actors[ou].tile, nearest_ft) < ctx.min_cur {
+                                ctx.my_sh_in_front = true;
+                            }
+                        }
                     }
                 }
             }
@@ -1386,31 +1615,51 @@ pub fn extract_ebc_features_ctx(
         f[21 + at] = 1.0;
     }
 
-    // 37..48: Candidate tactical context (11)
+    // 37..48: Candidate tactical context (11) + 48..56: Gen 87 EBC2 8 directed public features
     let dst = if cand.dest_tile >= 0 && (cand.dest_tile as usize) < b.map.n_tiles { cand.dest_tile } else { a.tile };
     let moved = dst != a.tile;
-    let (d_moved, elev_diff, dst_zoc, dst_allies, min_dst) = if !moved {
-        (0i32, if a.tile >= 0 { b.map.levels[a.tile as usize] as f32 * 0.5 } else { 0.0 }, ctx.my_zoc, ctx.my_allies, ctx.min_cur)
+    let (d_moved, elev_diff, dst_zoc, dst_allies, dst_sh_allies, dst_sh_in_front, min_dst) = if !moved {
+        (
+            0i32,
+            if a.tile >= 0 { b.map.levels[a.tile as usize] as f32 * 0.5 } else { 0.0 },
+            ctx.my_zoc,
+            ctx.my_allies,
+            ctx.my_sh_allies,
+            ctx.my_sh_in_front,
+            ctx.min_cur,
+        )
     } else {
         let dm = b.map.tile_dist(a.tile, dst);
         let ed = if a.tile >= 0 { (b.map.levels[dst as usize] - b.map.levels[a.tile as usize]) as f32 } else { 0.0 };
         let dz = zoc_count_at(b, dst, side);
+        let mut md = 99i32;
+        let mut near_ft = -1i16;
+        for fi in 0..ctx.n_foes {
+            let d = b.map.tile_dist(dst, ctx.foe_tiles[fi]);
+            if d < md {
+                md = d;
+                near_ft = ctx.foe_tiles[fi];
+            }
+        }
         let mut da = 0i32;
+        let mut dsh = 0i32;
+        let mut sh_front = false;
         for dir in 0..6 {
             let nb = b.map.neighbors[dst as usize][dir];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let ou = b.occ_actor[nb as usize] as usize;
                 if ou != uid && b.actors[ou].alive() && b.actors[ou].side == side {
                     da += 1;
+                    if b.actors[ou].has_shield() {
+                        dsh += 1;
+                        if near_ft >= 0 && b.map.tile_dist(b.actors[ou].tile, near_ft) < md {
+                            sh_front = true;
+                        }
+                    }
                 }
             }
         }
-        let mut md = 99i32;
-        for fi in 0..ctx.n_foes {
-            let d = b.map.tile_dist(dst, ctx.foe_tiles[fi]);
-            if d < md { md = d; }
-        }
-        (dm, ed, dz, da, md)
+        (dm, ed, dz, da, dsh, sh_front, md)
     };
     f[37] = (d_moved as f32 / 4.0).clamp(0.0, 1.5);
     f[38] = (elev_diff / 2.0).clamp(-1.0, 1.0);
@@ -1488,6 +1737,73 @@ pub fn extract_ebc_features_ctx(
     }
     f[47] = ((a.ap as i32 - cand.ap_cost as i32).max(0) as f32 / 9.0).clamp(0.0, 1.0);
 
+    // 48..56: Gen 87 EBC2 8 directed public features (Ancient Undead, 2nd-act Shieldwall, Beasts flank, Necro/CC/terrain)
+    // 48. adj_shield_allies_at_dest
+    f[48] = (dst_sh_allies as f32 / 3.0).clamp(0.0, 1.0);
+    // 49. shield_ally_in_front_at_dest
+    f[49] = if dst_sh_in_front { 1.0 } else { 0.0 };
+    // 50. is_second_act_rem4ap interaction with Shieldwall / Wait
+    let is_sec_45 = (a.used_skill != 0 || a.tiles_moved > 0) && (4..=5).contains(&a.ap);
+    f[50] = if is_sec_45 {
+        if cand.act_type == EACT_SHIELDWALL {
+            1.0
+        } else if cand.act_type == EACT_WAIT_OR_PASS {
+            -0.5
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    // 51. shield_cond_x_player_ranged
+    f[51] = if a.has_shield() {
+        (a.sh_cond as f32 / 48.0).clamp(0.0, 1.0) * (ctx.n_foe_ranged as f32 / 4.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    // 52. flank_bypass_to_fragile
+    if moved && dst_zoc == 0 && ctx.n_fragile > 0 {
+        let mut min_fd = 99i32;
+        for fi in 0..ctx.n_fragile {
+            let d = b.map.tile_dist(dst, ctx.foe_fragile_tiles[fi]);
+            if d < min_fd { min_fd = d; }
+        }
+        if min_fd < ctx.min_fragile_cur {
+            let mut adj_fsh = false;
+            for si in 0..ctx.n_foe_shields {
+                if b.map.tile_dist(dst, ctx.foe_shield_tiles[si]) <= 1 {
+                    adj_fsh = true;
+                    break;
+                }
+            }
+            f[52] = ((ctx.min_fragile_cur - min_fd) as f32 / 4.0).clamp(0.0, 1.0) * if adj_fsh { 0.4 } else { 1.0 };
+        }
+    }
+    // 53. is_possessed_or_necro_near
+    f[53] = if (a.effects & EFF_POSSESSED) != 0 || a.possessed_turns > 0 {
+        1.0
+    } else if ctx.has_near_necro {
+        0.5
+    } else {
+        0.0
+    };
+    // 54. target_cc_vuln_window
+    if cand.target_uid >= 0 && (cand.target_uid as usize) < b.n_actors {
+        let tgt = &b.actors[cand.target_uid as usize];
+        if (tgt.effects & (EFF_DAZED | EFF_STAGGERED | EFF_NET | EFF_WEB | EFF_ROOTED | EFF_STUNNED)) != 0
+            || tgt.daze_turns > 0
+            || tgt.stagger_turns > 0
+            || tgt.morale <= MORALE_BREAKING
+        {
+            f[54] = 1.0;
+        }
+    }
+    // 55. move_terrain_fat_ratio
+    if moved && a.uses_fatigue() {
+        let rem_fat = (a.fat_max - a.fat).max(1) as f32;
+        f[55] = ((cand.fat_cost.max(0) as f32) / rem_fat).clamp(0.0, 1.5) * 0.5;
+    }
+
     f
 }
 
@@ -1560,9 +1876,10 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             let ti = cand.target_uid as usize;
             let prof = AttackProfile::primary_of(&b.actors[uid]);
             let m_ap = ((cand.ap_cost as i16) - prof.ap_cost).max(2);
+            let m_fat = ((cand.fat_cost as i16) - prof.fat_cost).max(2);
             let steps = b.map.tile_dist(a.tile, dst).clamp(1, 5) as i8;
             if dst >= 0 && dst != a.tile {
-                if !move_actor(b, uid, dst, m_ap, (steps as i16) * 2, steps) {
+                if !move_actor(b, uid, dst, m_ap, m_fat, steps) {
                     return if b.actors[uid].alive() { 1 } else { 0 };
                 }
             }
@@ -1576,9 +1893,10 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             let dst = cand.dest_tile;
             let (sw_ap, sw_fat) = shieldwall_costs(b, uid);
             let m_ap = ((cand.ap_cost as i16) - sw_ap).max(2);
+            let m_fat = ((cand.fat_cost as i16) - sw_fat).max(2);
             let steps = b.map.tile_dist(a.tile, dst).clamp(1, 5) as i8;
             if dst >= 0 && dst != a.tile {
-                if !move_actor(b, uid, dst, m_ap, (steps as i16) * 2, steps) {
+                if !move_actor(b, uid, dst, m_ap, m_fat, steps) {
                     return if b.actors[uid].alive() { 1 } else { 0 };
                 }
             }
@@ -1873,9 +2191,13 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         return 0;
     }
     let a = b.actors[uid];
-    // Enemy BC governs the primary/composite turn-start decision (1:1 aligned with live turn-start training data!);
-    // any follow-up sub-steps (`used_skill != 0 || tiles_moved > 0`) complete via fast `REGIME_ENEMY_AGGRO`.
-    if a.used_skill != 0 || a.tiles_moved > 0 {
+    // Enemy BC governs the primary/composite turn-start decision AND Gen 87 2nd-action remaining 4..5 AP Shieldwall decision!
+    let is_second_act_sw_choice = (a.used_skill != 0 || a.tiles_moved > 0)
+        && a.has_shield()
+        && (a.skills & SK_SHIELDWALL) != 0
+        && (a.effects & EFF_SHIELDWALL) == 0
+        && (4..=5).contains(&a.ap);
+    if (a.used_skill != 0 || a.tiles_moved > 0) && !is_second_act_sw_choice {
         return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
     }
     if aggro_prob > 0.0 && b.rng.next_f32() < aggro_prob {
@@ -2158,9 +2480,9 @@ fn match_handwritten_to_cand(b: &FlatBattleState, uid: usize, cands: &[EnemyBcCa
 }
 
 fn write_ebc_dataset_bin(samples: &[Box<EbcSample>], out_path: &str) -> Result<(), String> {
-    let mut buf = Vec::with_capacity(12 + samples.len() * 1200);
+    let mut buf = Vec::with_capacity(12 + samples.len() * 1600);
     buf.extend_from_slice(b"EBCD");
-    buf.extend_from_slice(&1u32.to_le_bytes());
+    buf.extend_from_slice(&2u32.to_le_bytes());
     buf.extend_from_slice(&(samples.len() as u32).to_le_bytes());
     for s in samples {
         buf.extend_from_slice(&s.bid_hash.to_le_bytes());
@@ -2194,11 +2516,12 @@ pub fn extract_ebc_dataset_from_live_jsonl(jsonl_path: &str, out_bin_path: &str)
     let samples: Vec<Box<EbcSample>> = pool.install(|| lines
         .par_iter()
         .enumerate()
-        .filter_map(|(li, line)| {
-            let v: Value = serde_json::from_str(line).ok()?;
-            let snap_val = v.get("snap")?;
-            let snap_str = serde_json::to_string(snap_val).ok()?;
-            let (mut b, _) = parse_live_public_json(&snap_str, 85_000 + li as u64).ok()?;
+        .flat_map(|(li, line)| {
+            let mut out_v: Vec<Box<EbcSample>> = Vec::with_capacity(2);
+            let Ok(v) = serde_json::from_str::<Value>(line) else { return out_v; };
+            let Some(snap_val) = v.get("snap") else { return out_v; };
+            let Ok(snap_str) = serde_json::to_string(snap_val) else { return out_v; };
+            let Ok((mut b, _)) = parse_live_public_json(&snap_str, 85_000 + li as u64) else { return out_v; };
 
             // Map external IDs in `snap.actors` to FlatBattleState UIDs
             let mut ext_to_uid: Vec<(i64, usize)> = Vec::with_capacity(MAX_ACTORS);
@@ -2254,9 +2577,9 @@ pub fn extract_ebc_dataset_from_live_jsonl(jsonl_path: &str, out_bin_path: &str)
                 }
             }
 
-            let target_eid = v["eid"].as_i64()?;
-            let uid = ext_to_uid.iter().find(|&&(e, _)| e == target_eid)?.1;
-            if !b.actors[uid].alive() { return None; }
+            let Some(target_eid) = v["eid"].as_i64() else { return out_v; };
+            let Some(&(_, uid)) = ext_to_uid.iter().find(|&&(e, _)| e == target_eid) else { return out_v; };
+            if !b.actors[uid].alive() { return out_v; }
 
             // Hydrate exact live acting enemy AP/Fat/Morale + `esk` weapon/skills!
             b.actors[uid].ap = v["ap0"].as_i64().unwrap_or(b.actors[uid].ap as i64) as i16;
@@ -2276,7 +2599,6 @@ pub fn extract_ebc_dataset_from_live_jsonl(jsonl_path: &str, out_bin_path: &str)
                     }
                 }
                 if let Some(sarr) = esk.get("s").and_then(|x| x.as_array()) {
-                    // Convert `[sid, ap, fat, rmin, rmax, hitb, atk, aoe, rng, usable]` -> `[sid, ap, fat, rmin, rmax, hitb, fl]`
                     let converted: Vec<Value> = sarr.iter().filter_map(|it| {
                         let a = it.as_array()?;
                         if a.len() < 10 { return None; }
@@ -2294,7 +2616,7 @@ pub fn extract_ebc_dataset_from_live_jsonl(jsonl_path: &str, out_bin_path: &str)
             }
 
             let (cands, nc) = generate_enemy_bc_cands(&b, uid);
-            if nc < 2 { return None; }
+            if nc < 2 { return out_v; }
             let fx = v["fx"].as_i64().unwrap_or(0) as i32;
             let fy = v["fy"].as_i64().unwrap_or(0) as i32;
             let ex = v["ex"].as_i64().unwrap_or(fx as i64) as i32;
@@ -2302,11 +2624,14 @@ pub fn extract_ebc_dataset_from_live_jsonl(jsonl_path: &str, out_bin_path: &str)
             let waited = v["w"].as_i64().unwrap_or(0) != 0;
             let acts = v.get("acts").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]);
 
-            let label_idx = classify_live_turn_target(&b, uid, &cands[..nc], &ext_to_uid, fx, fy, ex, ey, waited, acts)?;
+            let Some(label_idx) = classify_live_turn_target(&b, uid, &cands[..nc], &ext_to_uid, fx, fy, ex, ey, waited, acts) else {
+                return out_v;
+            };
             let hand_idx = match_handwritten_to_cand(&b, uid, &cands[..nc]);
             let camp = v["camp"].as_str().unwrap_or("");
             let fam = camp_str_to_fam(camp, infer_battle_enemy_family(&b, uid)) as u8;
             let bid = v["bid"].as_str().unwrap_or("unknown");
+            let bid_hash = hash_str_u32(bid);
 
             let ctx = EbcTurnCtx::build(&b, uid, Some(fam as usize));
             let mut act_types = [0u8; MAX_EBC_CANDS];
@@ -2315,15 +2640,72 @@ pub fn extract_ebc_dataset_from_live_jsonl(jsonl_path: &str, out_bin_path: &str)
                 act_types[ci] = cands[ci].act_type;
                 feats[ci] = extract_ebc_features_ctx(&b, uid, &ctx, &cands[ci]);
             }
-            Some(Box::new(EbcSample {
-                bid_hash: hash_str_u32(bid),
+            out_v.push(Box::new(EbcSample {
+                bid_hash,
                 fam,
                 n_cands: nc as u8,
                 label_idx: label_idx as u8,
                 hand_idx,
                 act_types,
                 feats,
-            }))
+            }));
+
+            // Gen 87 Pillar 2: Emit 2nd-action remaining 4..5 AP Shieldwall sub-decision sample for shieldbearers!
+            if b.actors[uid].has_shield() && (b.actors[uid].skills & SK_SHIELDWALL) != 0 && !waited {
+                let first_act_atk = acts.first().and_then(|av| av["sid"].as_str()).map(|s| {
+                    let ss = ssid_from_name(s);
+                    ss == SSID_PRIMARY_MELEE || ss == SSID_SPLIT_SHIELD || ss == SSID_STUN
+                }).unwrap_or(false);
+                let did_second_sw = acts.iter().skip(1).any(|av| {
+                    av["sid"].as_str().map(ssid_from_name) == Some(SSID_SHIELDWALL)
+                });
+                let did_second_atk = acts.iter().skip(1).any(|av| {
+                    matches!(av["sid"].as_str().map(ssid_from_name), Some(SSID_PRIMARY_MELEE | SSID_SPLIT_SHIELD | SSID_STUN))
+                });
+                let first_ap = b.actors[uid].pri_ap.clamp(4, 5) as i16;
+                let rem_ap = b.actors[uid].ap - first_ap;
+                let end_t = if ex >= 0 && ex < width as i32 && ey >= 0 && ey < height as i32 {
+                    (ex * height as i32 + ey) as i16
+                } else {
+                    b.actors[uid].tile
+                };
+                if first_act_atk && (4..=5).contains(&rem_ap) && end_t == b.actors[uid].tile {
+                    let mut b2 = b.fast_clone(85_500 + li as u64);
+                    b2.actors[uid].ap = rem_ap;
+                    b2.actors[uid].used_skill = 1;
+                    b2.actors[uid].fat = (b2.actors[uid].fat + b2.actors[uid].pri_fat as i16).min(b2.actors[uid].fat_max);
+                    let (c2, nc2) = generate_enemy_bc_cands(&b2, uid);
+                    if nc2 >= 2 && c2[..nc2].iter().any(|c| c.act_type == EACT_SHIELDWALL) {
+                        let lbl2 = if did_second_sw {
+                            c2[..nc2].iter().position(|c| c.act_type == EACT_SHIELDWALL)
+                        } else if did_second_atk {
+                            c2[..nc2].iter().position(|c| c.act_type == EACT_ATTACK_MELEE)
+                        } else {
+                            c2[..nc2].iter().position(|c| c.act_type == EACT_WAIT_OR_PASS)
+                        };
+                        if let Some(l2) = lbl2 {
+                            let h2 = match_handwritten_to_cand(&b2, uid, &c2[..nc2]);
+                            let ctx2 = EbcTurnCtx::build(&b2, uid, Some(fam as usize));
+                            let mut at2 = [0u8; MAX_EBC_CANDS];
+                            let mut ft2 = [[0.0f32; EBC_FEAT_DIM]; MAX_EBC_CANDS];
+                            for ci in 0..nc2 {
+                                at2[ci] = c2[ci].act_type;
+                                ft2[ci] = extract_ebc_features_ctx(&b2, uid, &ctx2, &c2[ci]);
+                            }
+                            out_v.push(Box::new(EbcSample {
+                                bid_hash,
+                                fam,
+                                n_cands: nc2 as u8,
+                                label_idx: l2 as u8,
+                                hand_idx: h2,
+                                act_types: at2,
+                                feats: ft2,
+                            }));
+                        }
+                    }
+                }
+            }
+            out_v
         })
         .collect());
 

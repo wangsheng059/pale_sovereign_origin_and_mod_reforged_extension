@@ -56,6 +56,7 @@ SPLIT_FILES = {
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
     "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
     "blind300_gen86": "snapshots_blind_cross_origin_gen86.json",
+    "blind300_gen87": "snapshots_blind_cross_origin_gen87.json",
 }
 
 ENEMY_FAMILY_ORDER = ("Orcs", "Undead", "Nomads", "Nobles", "Southern", "Beasts", "Goblins")

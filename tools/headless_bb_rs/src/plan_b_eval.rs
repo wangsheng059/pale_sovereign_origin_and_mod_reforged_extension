@@ -13,8 +13,8 @@ use crate::hex::zoc_count_at;
 use crate::ort_eval;
 use crate::policy::*;
 use crate::search::{
-    eval_afterstate_single_node, has_afterstate_scorer, ismcts_search, set_thread_puct_sim_cap,
-    ISMCTSResult,
+    compute_g_open_from_state, eval_afterstate_single_node, has_afterstate_scorer, ismcts_search,
+    set_thread_puct_sim_cap, set_thread_s2_brake_slot, set_thread_s2_halving, ISMCTSResult,
 };
 use crate::state::*;
 use serde::{Deserialize, Serialize};
@@ -54,6 +54,9 @@ pub const DEFAULT_FAST_SCREEN_V_WIN: f64 = 0.925;
 pub const DEFAULT_GATE_MODE: &str = "eb";
 pub const DEFAULT_EB_Z: f64 = 0.75;
 pub const DEFAULT_EB_MIN_ADV: f64 = 0.50;
+pub const DEFAULT_S2_BRAKE_SLOT: bool = true;
+pub const DEFAULT_S2_HALVING: bool = false;
+pub const DEFAULT_PHASE_EB: bool = false;
 
 /// Exact bitmask matching `plan_b_server.rs::PALE_JSON_KEYS` (14 Pale Sovereign active skills).
 pub const SK_PALE_ACTOR_MASK: u64 = SK_MENTOR_MASK | SK_PALE_CORPSE_SHOT | SK_PALE_SOUL_STRIKE;
@@ -74,6 +77,28 @@ impl SimCapGuard {
 impl Drop for SimCapGuard {
     fn drop(&mut self) {
         let _ = set_thread_puct_sim_cap(self.prev);
+    }
+}
+
+/// RAII guard restoring thread-local Stage-2 allocator flags (`TL_S2_BRAKE_SLOT`, `TL_S2_HALVING`).
+struct S2AllocGuard {
+    prev_brake: bool,
+    prev_halving: bool,
+}
+
+impl S2AllocGuard {
+    fn new(brake: bool, halving: bool) -> Self {
+        Self {
+            prev_brake: set_thread_s2_brake_slot(brake),
+            prev_halving: set_thread_s2_halving(halving),
+        }
+    }
+}
+
+impl Drop for S2AllocGuard {
+    fn drop(&mut self) {
+        let _ = set_thread_s2_brake_slot(self.prev_brake);
+        let _ = set_thread_s2_halving(self.prev_halving);
     }
 }
 
@@ -184,6 +209,9 @@ pub struct PlanBDecisionConfig {
     pub gate_mode: String,
     pub eb_z: f64,
     pub eb_min_adv: f64,
+    pub s2_brake_slot: bool,
+    pub s2_halving: bool,
+    pub phase_eb: bool,
 }
 
 impl Default for PlanBDecisionConfig {
@@ -217,6 +245,9 @@ impl Default for PlanBDecisionConfig {
             gate_mode: DEFAULT_GATE_MODE.to_string(),
             eb_z: DEFAULT_EB_Z,
             eb_min_adv: DEFAULT_EB_MIN_ADV,
+            s2_brake_slot: DEFAULT_S2_BRAKE_SLOT,
+            s2_halving: DEFAULT_S2_HALVING,
+            phase_eb: DEFAULT_PHASE_EB,
         }
     }
 }
@@ -563,6 +594,7 @@ pub fn decide_plan_b_on_state(
 
     let res: ISMCTSResult = {
         let _cap_guard = SimCapGuard::new(cfg.max_sims);
+        let _s2_guard = S2AllocGuard::new(cfg.s2_brake_slot, cfg.s2_halving);
         ismcts_search(
             state,
             root_uid,
@@ -733,7 +765,13 @@ pub fn decide_plan_b_on_state(
         && cfg.gate_mode.eq_ignore_ascii_case("eb")
         && res.total_sims >= 32
     {
-        // Gen 86 §2 Pure-Q_sym Empirical-Bayes Low-Threshold Gate (replaces 7.6 flat wall; retains 3 surgical guards!)
+        // Gen 86 §2 Pure-Q_sym Empirical-Bayes Low-Threshold Gate + Gen 87 Scheme 1 Phase-Adaptive EB modulation
+        let (eff_eb_z, eff_tie_eps, eff_eb_min_adv) = if cfg.phase_eb {
+            let go = compute_g_open_from_state(state, state.actors[root_uid].side) as f64;
+            (cfg.eb_z + 0.30 * go, cfg.tie_eps + 0.50 * go, cfg.eb_min_adv + 0.50 * go)
+        } else {
+            (cfg.eb_z, cfg.tie_eps, cfg.eb_min_adv)
+        };
         let cand_kinds: Vec<u8> = (0..cand_diff.len())
             .map(|i| res.cands.get(i).map(|c| c.kind).unwrap_or(0))
             .collect();
@@ -743,9 +781,9 @@ pub fn decide_plan_b_on_state(
             &cand_visits,
             &cand_kinds,
             adj_unhold,
-            cfg.eb_z,
-            cfg.tie_eps,
-            cfg.eb_min_adv,
+            eff_eb_z,
+            eff_tie_eps,
+            eff_eb_min_adv,
         );
         best_idx = eb_idx;
         gap = eb_score;
@@ -979,6 +1017,9 @@ pub struct BattleEvalConfig {
     pub gate_mode: String,
     pub eb_z: f64,
     pub eb_min_adv: f64,
+    pub s2_brake_slot: bool,
+    pub s2_halving: bool,
+    pub phase_eb: bool,
 }
 
 impl Default for BattleEvalConfig {
@@ -1019,6 +1060,9 @@ impl Default for BattleEvalConfig {
             gate_mode: DEFAULT_GATE_MODE.to_string(),
             eb_z: DEFAULT_EB_Z,
             eb_min_adv: DEFAULT_EB_MIN_ADV,
+            s2_brake_slot: DEFAULT_S2_BRAKE_SLOT,
+            s2_halving: DEFAULT_S2_HALVING,
+            phase_eb: DEFAULT_PHASE_EB,
         }
     }
 }
@@ -1563,6 +1607,9 @@ pub fn run_full_battle_rs(
                                 gate_mode: cfg.gate_mode.clone(),
                                 eb_z: cfg.eb_z,
                                 eb_min_adv: cfg.eb_min_adv,
+                                s2_brake_slot: cfg.s2_brake_slot,
+                                s2_halving: cfg.s2_halving,
+                                phase_eb: cfg.phase_eb,
                             };
                             let m_dec = decide_plan_b_on_state(&b, uid, &m_cfg);
                             if m_dec.total_sims > 0 {
@@ -1633,6 +1680,9 @@ pub fn run_full_battle_rs(
                             gate_mode: cfg.gate_mode.clone(),
                             eb_z: cfg.eb_z,
                             eb_min_adv: cfg.eb_min_adv,
+                            s2_brake_slot: cfg.s2_brake_slot,
+                            s2_halving: cfg.s2_halving,
+                            phase_eb: cfg.phase_eb,
                         };
                         let dec = decide_plan_b_on_state(&b, uid, &d_cfg);
                         if dec.fast_screened {
@@ -2040,6 +2090,9 @@ pub fn run_head_to_head_mirror_rs(
                             gate_mode: cfg.gate_mode.clone(),
                             eb_z: cfg.eb_z,
                             eb_min_adv: cfg.eb_min_adv,
+                            s2_brake_slot: cfg.s2_brake_slot,
+                            s2_halving: cfg.s2_halving,
+                            phase_eb: cfg.phase_eb,
                         };
                         let dec = decide_plan_b_on_state(&b, uid, &d_cfg);
                         if acting_side == 0 {

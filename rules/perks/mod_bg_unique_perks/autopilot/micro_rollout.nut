@@ -384,6 +384,33 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (u.isWaitActionSpent()) s += ",\"ws\":1";
             if (u.isTurnStarted()) s += ",\"turnStarted\":1";
             if (u.isTurnDone()) s += ",\"turnDone\":1";
+            // Gen 87 Pillar 1: Exact turn tiles moved (`tm`) and per-actor terrain movement costs (`mvC`: [fAp,fFat,rAp,rFat,sAp,sFat])
+            try {
+                local tmVal = 0;
+                local vaSkM = uSk.getSkillByID("perk.rf_vigorous_assault");
+                if (vaSkM != null)
+                {
+                    try { if (vaSkM.m.NumTilesMoved > tmVal) tmVal = vaSkM.m.NumTilesMoved.tointeger(); } catch (eTM1) {}
+                }
+                local spSkM = uSk.getSkillByID("perk.mastery.spear");
+                if (spSkM != null)
+                {
+                    try { if (spSkM.m.TilesMoved > tmVal) tmVal = spSkM.m.TilesMoved.tointeger(); } catch (eTM2) {}
+                }
+                try { if (u.m.TilesMoved > tmVal) tmVal = u.m.TilesMoved.tointeger(); } catch (eTM3) {}
+                if (tmVal > 0) s += ",\"tm\":" + tmVal;
+            } catch (eTM) {}
+            try {
+                local apC = u.getActionPointCosts();
+                local ftC = u.getFatigueCosts();
+                if (apC != null && ftC != null && apC.len() >= 7 && ftC.len() >= 7)
+                {
+                    local fAp = apC[2].tointeger(), fFat = ftC[2].tointeger();
+                    local rAp = apC[4].tointeger(), rFat = ftC[4].tointeger();
+                    local sAp = apC[6].tointeger(), sFat = ftC[6].tointeger();
+                    s += ",\"mvC\":[" + fAp + "," + fFat + "," + rAp + "," + rFat + "," + sAp + "," + sFat + "]";
+                }
+            } catch (eMVC) {}
             if (cascade) s += ",\"pCascade\":true";
             local paleCombat = this.capturePaleCombatState(u);
             foreach (key, value in paleCombat)
@@ -452,8 +479,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eWT) {}
             }
             try {
-                if (mh != null && (mh.getID().find("fencing_sword") != null || uSk.hasSkill("actives.lunge")))
-                    s += ",\"isFenc\":true";
+                if (mh != null)
+                {
+                    if (mh.getID().find("fencing_sword") != null || uSk.hasSkill("actives.lunge"))
+                        s += ",\"isFenc\":true";
+                    local shDmg = mh.getShieldDamage().tointeger();
+                    if (shDmg > 0 && shDmg != 24) s += ",\"shDmg\":" + shDmg;
+                }
                 local ohIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
                 if (ohIt != null && (ohIt.getID() == "tool.throwing_net" || ohIt.getID() == "tool.reinforced_throwing_net"))
                     s += ",\"offNet\":true";
@@ -608,7 +640,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (weaken != null)
             {
                 s += ",\"canWeaken\":true,\"wkAp\":" + weaken.getActionPointCost().tointeger()
-                    + ",\"wkFat\":" + weaken.m.FatigueCost.tointeger()
+                    + ",\"wkFat\":" + weaken.getFatigueCost().tointeger()
                     + ",\"wkRng\":" + weaken.getMaxRange().tointeger();
                 if (weaken.m.Scourge) s += ",\"wkAOE\":true";
                 if (weaken.m.Used) s += ",\"wkUsed\":true";
@@ -655,19 +687,60 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             else if (u.ClassName == "orc_berserker") s += ",\"isBerserker\":true";
             try {
                 local bNet = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
+                local bagSlotArr = [];
                 foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
                 {
                     if (bi == null) continue;
                     local bid = bi.getID();
+                    local isP = (bid.find("billhook") != null || bid.find("pike") != null || bid.find("pole") != null);
+                    local isJ = (bid.find("javelin") != null || bid.find("throwing_axe") != null);
+                    local isD = (bid.find("dagger") != null || bid.find("rondel") != null || bid.find("qatal") != null);
+                    local isW = (bid.find("whip") != null);
+                    local isHG = (bid.find("handgonne") != null || bid.find("firelance") != null);
+                    try { if (!isP && bi.isWeaponType(::Const.Items.WeaponType.Polearm)) isP = true; } catch (eBP1) {}
+                    try { if (!isJ && bi.isWeaponType(::Const.Items.WeaponType.Throwing)) isJ = true; } catch (eBP2) {}
+                    try { if (!isD && bi.isWeaponType(::Const.Items.WeaponType.Dagger)) isD = true; } catch (eBP3) {}
+                    try { if (!isHG && bi.isWeaponType(::Const.Items.WeaponType.Firearm)) isHG = true; } catch (eBP4) {}
                     if (!bNet && (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")) bNet = true;
-                    if (!bWhip && bid.find("whip") != null) bWhip = true;
-                    if (!bPole && (bid.find("billhook") != null || bid.find("pike") != null || bid.find("pole") != null)) bPole = true;
-                    if (!bJav && (bid.find("javelin") != null || bid.find("throwing_axe") != null)) bJav = true;
+                    if (!bWhip && isW) bWhip = true;
+                    if (!bPole && isP) bPole = true;
+                    if (!bJav && isJ) bJav = true;
                     if (!bTAxe && bid.find("throwing_axe") != null) bTAxe = true;
-                    if (!bDag && (bid.find("dagger") != null || bid.find("rondel") != null || bid.find("qatal") != null)) bDag = true;
-                    if (!bHGon && (bid.find("handgonne") != null || bid.find("firelance") != null))
+                    if (!bDag && isD) bDag = true;
+                    local hgLoaded = false;
+                    if (isHG)
                     {
-                        try { if (bi.isLoaded()) bHGon = true; } catch (eBHL) {}
+                        try { if (bi.isLoaded()) { bHGon = true; hgLoaded = true; } } catch (eBHL) {}
+                    }
+                    // Gen 87 Pillar 1: Capture top-2 real swappable bag weapons (`[kind,ap,fat,rmin,rmax,hitb,dMin,dMax,armPct,dirPct,ammo,bfl]`)
+                    local bKind = 0;
+                    if (isHG) bKind = 4;
+                    else if (isP) bKind = 1;
+                    else if (isJ) bKind = 2;
+                    else if (isD) bKind = 3;
+                    else if (isW) bKind = 5;
+                    else {
+                        try { if (bi.isItemType(::Const.Items.ItemType.Weapon)) bKind = 6; } catch (eBW) {}
+                    }
+                    if (bKind > 0 && bagSlotArr.len() < 2)
+                    {
+                        local bdMin = 30, bdMax = 45, bArmP = 100, bDirP = 30, bAmmo = 0;
+                        local bIs2H = 0, bIsRng = 0, bAp = 4, bFat = 10, bRMin = 1, bRMax = 1, bHitB = 0;
+                        try { bdMin = bi.getRegularDamage().tointeger(); } catch (eBD1) { try { bdMin = bi.m.RegularDamage.tointeger(); } catch (eBD1b) {} }
+                        try { bdMax = bi.getRegularDamageMax().tointeger(); } catch (eBD2) { try { bdMax = bi.m.RegularDamageMax.tointeger(); } catch (eBD2b) {} }
+                        try { bArmP = ::Math.round(bi.m.ArmorDamageMult * 100.0).tointeger(); } catch (eBA1) { try { bArmP = ::Math.round(bi.getArmorDamageMult() * 100.0).tointeger(); } catch (eBA2) {} }
+                        try { bDirP = ::Math.round(bi.m.DirectDamageMult * 100.0).tointeger(); } catch (eBDr) {}
+                        try { bAmmo = bi.getAmmo().tointeger(); } catch (eBAm) {}
+                        try { if (bi.isItemType(::Const.Items.ItemType.TwoHanded)) bIs2H = 1; } catch (eB2) {}
+                        try { if (bi.isItemType(::Const.Items.ItemType.RangedWeapon)) bIsRng = 1; } catch (eBR) {}
+                        if (bKind == 1) { bAp = 5; bFat = 12; bRMin = 1; bRMax = 2; bHitB = 5; bIs2H = 1; }
+                        else if (bKind == 2) { bAp = 4; bFat = 10; bRMin = 2; bRMax = 4; bIsRng = 1; }
+                        else if (bKind == 3) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 1; }
+                        else if (bKind == 4) { bAp = 3; bFat = 4; bRMin = 1; bRMax = 2; bIs2H = 1; bIsRng = 1; }
+                        else if (bKind == 5) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 3; }
+                        else if (bIs2H == 1) { bAp = 6; bFat = 15; }
+                        local bfl = (bIs2H ? 1 : 0) | (bIsRng ? 2 : 0) | (hgLoaded ? 4 : 0) | (bKind == 4 ? 8 : 0);
+                        bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "]");
                     }
                 }
                 if (bNet) s += ",\"bagNet\":true";
@@ -677,6 +750,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 if (bTAxe) s += ",\"bagTAxe\":true";
                 if (bDag) s += ",\"bagDag\":true";
                 if (bHGon) s += ",\"bagHGon\":true";
+                if (bagSlotArr.len() > 0)
+                {
+                    local bsBuf = "";
+                    foreach (bi2, bsItem in bagSlotArr) bsBuf += (bi2 > 0 ? "," : "") + bsItem;
+                    s += ",\"bagSlots\":[" + bsBuf + "]";
+                }
             } catch (eBg) {}
             if (uSk.hasSkill("perk.battle_forged")) s += ",\"hasBF\":true";
             if (uSk.hasSkill("perk.nimble"))
@@ -806,9 +885,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("effects.bgp_necro_infusion")) s += ",\"infT\":1";
             if (uSk.hasSkill("effects.bgp_curse_of_ages")) s += ",\"curT\":1";
             if (uSk.hasSkill("effects.rf_arrow_to_the_knee") || uSk.hasSkill("effects.rf_arrow_to_the_knee_debuff")) s += ",\"kneeT\":1";
-            // Gen 85 Pillar 1: Direct runtime `[SkillSlot; 8]` active skill list (strictly public equipped/visible skills)
+            // Gen 87 Pillar 1: Direct runtime `[SkillSlot; 16]` 10-tuple active skill list (strictly public equipped/visible skills)
             try {
                 local actList = uSk.getAllSkillsOfType(::Const.SkillType.Active);
+                local baseTotM = ::Math.maxf(0.01, cp.DamageRegularMult * cp.DamageTotalMult);
+                local baseArmM = ::Math.maxf(0.01, cp.DamageArmorMult);
                 local skBuf = "";
                 local skCnt = 0;
                 foreach (ask in actList)
@@ -821,10 +902,32 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     local armin = ask.getMinRange().tointeger();
                     local armax = ask.getMaxRange().tointeger();
                     local ahb = 0;
-                    try { if ("HitChanceBonus" in ask.m) ahb = ask.m.HitChanceBonus.tointeger(); } catch (eAH) {}
+                    try { ahb = ask.m.HitChanceBonus.tointeger(); } catch (eAH) {}
                     local afl = (ask.isAttack() ? 1 : 0) | (ask.isAOE() ? 2 : 0) | (ask.isRanged() ? 4 : 0) | ((ask.isUsable() && ask.isAffordable()) ? 8 : 0);
-                    skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "]";
-                    if (++skCnt >= 8) break;
+                    local dmgPct = 100;
+                    local armPct = 0;
+                    local dirPct = 0;
+                    if (ask.isAttack())
+                    {
+                        try {
+                            local pTmp = cp.getClone();
+                            ask.onAnySkillUsed(ask, null, pTmp);
+                            local curTotM = pTmp.DamageRegularMult * pTmp.DamageTotalMult;
+                            local dP = ::Math.round(100.0 * curTotM / baseTotM).tointeger();
+                            if (dP > 0 && dP <= 255) dmgPct = dP;
+                            local aP = ::Math.round(100.0 * pTmp.DamageArmorMult / baseArmM).tointeger();
+                            if (aP > 0 && aP != 100 && aP <= 255) armPct = aP;
+                            local drP = ::Math.round(100.0 * pTmp.DamageDirectMult).tointeger();
+                            if (drP > 0 && drP <= 255) dirPct = drP;
+                        } catch (eSkM) {
+                            try {
+                                local dmFallback = ::Math.round(ask.m.DirectDamageMult * 100.0).tointeger();
+                                if (dmFallback > 0 && dmFallback <= 255) dirPct = dmFallback;
+                            } catch (eSkM2) {}
+                        }
+                    }
+                    skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "]";
+                    if (++skCnt >= 16) break;
                 }
                 if (skCnt > 0) s += ",\"skSlots\":[" + skBuf + "]";
             } catch (eSkS) {}
@@ -852,7 +955,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (tileParts.len() < 480)
             {
                 local lvl = tl.Level;
-                local bad = tl.IsBadTerrain ? 1 : 0;
+                local tType = tl.Type;
+                local bad = (tType == ::Const.Tactical.TerrainType.Swamp
+                    || tType == ::Const.Tactical.TerrainType.ShallowWater
+                    || tType == ::Const.Tactical.TerrainType.DeepWater) ? 2 : (tl.IsBadTerrain ? 1 : 0);
                 local blk = (!tl.IsEmpty && !tl.IsOccupiedByActor) ? 1 : 0;
                 local blos = (blk == 1 && lvl >= 1) ? 1 : 0;
                 local hide = tl.IsHidingEntity ? 1 : 0;
@@ -985,6 +1091,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     }
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
+        + ",\"protocol_version\":\"gen87.skillslot16_bag2_ebc3.v1\""
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
         + ",\"budget_ms\":500"

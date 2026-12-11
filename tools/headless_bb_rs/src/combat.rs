@@ -47,24 +47,56 @@ impl AttackProfile {
         let pri_ssid = if is_r { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
         let (mut ap_c, mut fat_c) = a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16);
         let (min_r_v, max_r_v) = a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32);
-        let slot_dmg_mult = a.find_skill_slot(pri_ssid)
+        let pri_sl = a.find_skill_slot(pri_ssid);
+        let slot_dmg_mult = pri_sl
             .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 })
             .unwrap_or(1.0);
-        // Reforged `perk_mastery_spear`: 1st spear thrust costs 0 AP & half fatigue if moved <= (0 if 2H else 1)
-        if !is_r
-            && (a.perks & PERK_MAST_SPEAR) != 0
-            && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0
-            && a.spear_mastery_spent == 0
-            && a.tiles_moved <= if a.is_2h() { 0 } else { 1 }
-        {
-            ap_c = 0;
-            fat_c /= 2;
+        let slot_arm_mult = pri_sl
+            .and_then(|sl| if sl.arm_mult_pct > 0 { Some(a.arm_mult * (sl.arm_mult_pct as f32) * 0.01) } else { None })
+            .unwrap_or(a.arm_mult);
+        let slot_dir_mult = pri_sl
+            .and_then(|sl| if sl.dir_mult_pct > 0 { Some((sl.dir_mult_pct as f32) * 0.01) } else { None })
+            .unwrap_or(a.dir_mult);
+        let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
+        // Gen 87 Pillar 1: Zero Double-Discounting for Spear Mastery & Vigorous Assault when `FL2_LIVE_SKILLS` is active!
+        if !is_r && (a.perks & PERK_MAST_SPEAR) != 0 && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
+            let max_sp_mv = if a.is_2h() { 0 } else { 1 };
+            if is_live && a.live_spear_zero_baked != 0 {
+                // Live slot already carries 0 AP & half fatigue; un-bake on 2nd swing or excess movement inside MCTS.
+                if a.spear_mastery_spent != 0 || a.tiles_moved > max_sp_mv {
+                    ap_c = (a.pri_ap as i16).max(4);
+                    fat_c = (fat_c * 2).max(a.pri_fat as i16);
+                }
+            } else if !is_live && a.spear_mastery_spent == 0 && a.tiles_moved <= max_sp_mv {
+                ap_c = 0;
+                fat_c /= 2;
+            }
         }
-        // Reforged `perk_rf_vigorous_assault`: melee/throwing attack discount per 2 tiles moved
-        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 && a.tiles_moved >= 2 {
-            let red = (a.tiles_moved / 2) as i16;
-            ap_c = (ap_c - red).max(1);
-            fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
+        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 {
+            if is_live {
+                let red_root = (a.live_tiles_moved_at_root / 2) as i16;
+                if a.used_skill != 0 {
+                    // Vigorous Assault is consumed on first skill execution -> restore pre-VA root cost.
+                    if red_root > 0 {
+                        ap_c = (ap_c + red_root).min((a.pri_ap as i16).max(4));
+                        let inv = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                        fat_c = ((fat_c as f32) / inv).round() as i16;
+                    }
+                } else {
+                    let red_now = (a.tiles_moved / 2) as i16;
+                    let delta = red_now - red_root;
+                    if delta > 0 {
+                        ap_c = (ap_c - delta).max(1);
+                        let m_root = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                        let m_now = (1.0 - 0.10 * (red_now as f32)).max(0.5);
+                        fat_c = ((fat_c as f32) * (m_now / m_root)).floor() as i16;
+                    }
+                }
+            } else if a.used_skill == 0 && a.tiles_moved >= 2 {
+                let red = (a.tiles_moved / 2) as i16;
+                ap_c = (ap_c - red).max(1);
+                fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
+            }
         }
         Self {
             is_ranged: is_r,
@@ -92,13 +124,13 @@ impl AttackProfile {
             cascade: a.pri_is_cascade,
             ap_cost: ap_c,
             fat_cost: fat_c,
-            fat_is_final: false,
+            fat_is_final: true,
             min_r: min_r_v,
             max_r: max_r_v,
             hit_bonus: a.pri_hit_b as i32,
             dist_pen: a.pri_dist_pen as i32,
-            dir_mult: a.dir_mult,
-            arm_mult: a.arm_mult,
+            dir_mult: slot_dir_mult,
+            arm_mult: slot_arm_mult,
             dmg_mult: slot_dmg_mult,
             use_shield: a.pri_use_sh != 0,
         }
@@ -1116,6 +1148,16 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     let hc = calc_hitchance(b, atk_uid, actual_tgt, prof);
     let roll = b.rng.randint(1, 100);
     if roll > hc {
+        // Gen 87 Pillar 2: Authentic defender dodge / shield-block fatigue ledger (+5 dodge, +10 shield block on AoO/melee).
+        if !prof.is_ranged && b.actors[actual_tgt].uses_fatigue() {
+            let block_fat: i16 = if b.actors[actual_tgt].has_shield() && prof.use_shield {
+                let (sh_m, _) = b.actors[actual_tgt].shield_live_def();
+                if sh_m > 0 && roll <= (hc + sh_m).min(100) { 10 } else { 5 }
+            } else {
+                5
+            };
+            b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + block_fat).min(b.actors[actual_tgt].fat_max);
+        }
         if !prof.is_ranged {
             b.actors[atk_uid].pale.phase_turns = 0;
             let target = &mut b.actors[actual_tgt];
@@ -1195,6 +1237,9 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
 
     // Hit!
+    if b.actors[actual_tgt].uses_fatigue() {
+        b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
+    }
     b.actors[atk_uid].fa_stacks = 0;
     if (b.actors[atk_uid].perks & PERK_TEMPO) != 0 {
         b.actors[atk_uid].tempo_stacks = (b.actors[atk_uid].tempo_stacks + 1).min(6);
@@ -1960,6 +2005,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     b.actors[uid].effects &= !(EFF_SPEARWALL | EFF_RIPOSTE | EFF_INDOMITABLE | EFF_ADRENALINE | EFF_SWEEPING_ACTIVE);
     b.actors[uid].tiles_moved = 0;
+    b.actors[uid].live_tiles_moved_at_root = 0;
+    b.actors[uid].live_spear_zero_baked = 0;
     b.actors[uid].used_skill = 0;
     b.actors[uid].berserk_spent = 0;
     b.actors[uid].quick_hands_spent = 0;
