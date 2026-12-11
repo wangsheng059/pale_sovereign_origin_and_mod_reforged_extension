@@ -802,6 +802,13 @@ foreach (_k, _v in {
         else if (_ev.LethalKills >= 1 && (_single == null || _single.AnyKillID == -1))
             reqMult = ::Math.maxf(1.25, reqMult - 0.14);
 
+        // Reforged Sweeping Strikes grants +3 Reach against every AoE target (hit or miss); credit this tactical control value.
+        if ((_kind == "swing" || _kind == "split") && _actor.getSkills().hasSkill("perk.rf_sweeping_strikes"))
+        {
+            local sweepFloor = (_ev.ActiveEnemies >= 3) ? 1.12 : 1.18;
+            reqMult = ::Math.maxf(sweepFloor, reqMult - 0.18);
+        }
+
         return reqMult;
     },
 
@@ -889,10 +896,13 @@ foreach (_k, _v in {
                 if (ev.ActiveEnemies < 2)
                     continue;
             }
-            // Do not waste 2x fatigue grazing Shieldwall/Riposte turtles at poor hit chance with zero kills.
-            if (ev.LethalKills == 0 && ev.NonDefBuffEnemies == 0 && ev.AvgHit < 52)
+            // Do not waste 2x fatigue grazing Shieldwall/Riposte turtles at poor hit chance with zero kills,
+            // while allowing 3-target sweeps and Reforged Sweeping Strikes (+3 Reach debuff even on miss) against shield lines.
+            local hasSweeping = (_kind == "swing" || _kind == "split") && _actor.getSkills().hasSkill("perk.rf_sweeping_strikes");
+            local defFloor = (ev.ActiveEnemies >= 3) ? 34 : (hasSweeping ? 40 : 52);
+            if (ev.LethalKills == 0 && ev.NonDefBuffEnemies == 0 && ev.AvgHit < defFloor)
                 continue;
-            if (ev.ActiveEnemies == 2 && ev.LethalKills == 0 && ev.AvgHit < 38)
+            if (ev.ActiveEnemies == 2 && ev.LethalKills == 0 && ev.AvgHit < (hasSweeping ? 34 : 38))
                 continue;
             // Fatigue headroom gate for non-lethal 2-target AoEs.
             if (ev.ActiveEnemies == 2 && ev.LethalKills == 0 && fatAfter < 10)
@@ -905,7 +915,7 @@ foreach (_k, _v in {
             // while a multi-kill AoE or overwhelming 3-man sweep still cleanly wins over a routine single finish!
             local reqMult = this.computeAoERequiredMult(_actor, skill, single, ev, _kind, 0);
             if (single.UrgentKillID != -1 && ev.LethalKills == 0)
-                reqMult += 0.18;
+                reqMult += (hasSweeping || ev.ActiveEnemies >= 3) ? 0.08 : 0.18;
             if (single.BestCompVal > 0.0 && ev.CompVal < single.BestCompVal * reqMult)
                 continue;
 

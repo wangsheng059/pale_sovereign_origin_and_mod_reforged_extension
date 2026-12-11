@@ -112,18 +112,25 @@ fn test_g87_take_aim_gen_exec_parity_and_handgonne() {
     }).to_string();
 
     let (mut st, ruid) = parse_live_public_json(&payload, 87004).expect("parse handgonne take aim");
-    // At fat=95/100 (only 5 fat left < 10), Take Aim MUST NOT be generated!
+    // At fat=95/100 (only 5 fat left < 10 + 5), Take Aim MUST NOT be generated!
+    st.actors[ruid].ap = 5;
     st.actors[ruid].fat = 95;
     let cands_low_fat = generate_candidates_rs(&st, ruid, 32);
     assert!(!cands_low_fat.iter().any(|c| c.kind == 12), "Take Aim must check fatigue gate in candidate generation");
 
-    // At fat=10/100 and ap=4 (even < legacy 5 AP!), Handgonner MUST legally generate & execute Take Aim (2 AP / 10 Fat)!
+    // At ap=4 (< ta_ap(2) + fire_handgonne(3) = 5), Take Aim expires onTurnEnd() so MUST NOT be wasted!
     st.actors[ruid].fat = 10;
+    st.actors[ruid].ap = 4;
+    let cands_low_ap = generate_candidates_rs(&st, ruid, 32);
+    assert!(!cands_low_ap.iter().any(|c| c.kind == 12), "Take Aim must require ap >= ta_ap + fire_ap since effect expires onTurnEnd()");
+
+    // At fat=10/100 and ap=5 (exact 2 AP Take Aim + 3 AP Fire Handgonne), Handgonner MUST legally generate & execute Take Aim!
+    st.actors[ruid].ap = 5;
     let cands_ok = generate_candidates_rs(&st, ruid, 32);
     let ta_c = cands_ok.iter().copied().find(|c| c.kind == 12).expect("Loaded Handgonner must legally generate Take Aim");
     let res = execute_candidate_rs(&mut st, ruid, &ta_c, 0);
     assert_eq!(res, 1);
-    assert_eq!(st.actors[ruid].ap, 2);
+    assert_eq!(st.actors[ruid].ap, 3, "Take Aim (2 AP) leaves exact 3 AP to fire Handgonne this turn");
     assert_eq!(st.actors[ruid].fat, 20);
     assert_ne!(st.actors[ruid].effects & EFF_TAKE_AIM, 0);
 }
@@ -1112,4 +1119,162 @@ fn test_g87_phase_eb_mirror_and_ranged_shootout_gate() {
     assert!((go_one_rng - 0.35 * go_pure_melee).abs() < 1e-4, "1 enemy ranged should attenuate phase_eb to 0.35x");
     st.actors[3].flags |= FL_IS_RANGED | FL_IS_XBOW;
     assert_eq!(effective_phase_eb_g_open(&st, 0), 0.0, ">=2 enemy ranged/casters shootout must use agile phase_eb=0.0");
+}
+
+#[test]
+fn test_g87_unloaded_crossbow_reloads_and_preserves_reload_ap() {
+    let payload = json!({
+        "w": 14, "h": 14, "round": 4, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 100, "tq": [100, 200], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "x": 3, "y": 6,
+                "hp": 65, "hpMax": 65, "bArm": 115, "bArmMax": 115, "hArm": 105, "hArmMax": 105,
+                "fat": 10, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 75, "mdef": 10, "rdef": 15, "init": 95,
+                "dMin": 50, "dMax": 70, "mor": 3,
+                "pAp": 3, "pFat": 8, "pMinR": 2, "pMaxR": 6,
+                "is2H": true, "isRng": true, "isXbow": true, "isLoad": false,
+                "ammo": 9, "canTA": true, "hasQH": true, "turnDone": 0
+            },
+            {
+                "id": 200, "side": 1, "x": 7, "y": 6,
+                "hp": 85, "hpMax": 85, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "init": 90,
+                "dMin": 35, "dMax": 50, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1,
+                "hasSh": true, "turnDone": 0
+            }
+        ]
+    }).to_string();
+    let (st, root_uid) = parse_live_public_json(&payload, 87201).expect("parse unloaded xbow");
+    assert_eq!(root_uid, 0);
+    assert_eq!(st.actors[0].ammo, 9, "Live JSON ammo field must deserialize to 9");
+    assert_eq!(st.actors[0].flags & FL_IS_LOADED, 0, "Crossbow must start unloaded");
+
+    // 1. Unloaded crossbow with ammo > 0 and SK_RELOAD must NOT be treated as depleted
+    assert!(!is_ranged_ammo_depleted(&st.actors[0]), "Unloaded crossbow with 9 bolts must not be depleted");
+
+    // 2. Step 2b must NOT swap to 1H melee dagger; Step 3 must Reload the crossbow and decrement ammo
+    let mut sim = st.clone();
+    let r = step_actor_regime(&mut sim, 0, REGIME_DEFAULT);
+    assert_eq!(r, 1, "Unloaded crossbow should execute Reload step");
+    assert_ne!(sim.actors[0].flags & FL_IS_XBOW, 0, "Crossbowman must keep crossbow instead of swapping to dagger");
+    assert_ne!(sim.actors[0].flags & FL_IS_LOADED, 0, "Crossbow must become loaded after Step 3");
+    assert_eq!(sim.actors[0].ammo, 8, "Reload must consume 1 bolt from quiver");
+    assert_eq!(sim.actors[0].ap, 5, "Reload must spend 4 AP leaving 5 AP (enough to fire!)");
+
+    // 3. Candidate generation at dist=4 must NOT emit a MOVE_RETREAT_KIND that eats reload AP (leaves < 4 AP)
+    let cands = generate_candidates_rs(&st, 0, 12);
+    let rg = compute_reachable(&st, 0, st.actors[0].ap);
+    for c in &cands {
+        if c.kind == MOVE_RETREAT_KIND {
+            let mv_ap = rg.best_ap[c.dest_tile as usize];
+            assert!(
+                st.actors[0].ap - mv_ap >= 4,
+                "Unloaded crossbow retreat at dist=4 must reserve >=4 AP for reload (mv_ap={})",
+                mv_ap
+            );
+        }
+    }
+
+    // 4. When ammo == 0 and unloaded, crossbow IS depleted and cleanly switches to 1H sidearm
+    let mut empty_st = st.clone();
+    empty_st.actors[0].ammo = 0;
+    assert!(is_ranged_ammo_depleted(&empty_st.actors[0]), "0-ammo unloaded crossbow must be depleted");
+    let r2 = step_actor_regime(&mut empty_st, 0, REGIME_DEFAULT);
+    assert_eq!(r2, 1);
+    assert_eq!(empty_st.actors[0].flags & FL_IS_XBOW, 0, "0-ammo crossbow should switch to melee sidearm");
+}
+
+#[test]
+fn test_g87_take_aim_requires_same_turn_fire_ap_and_obstructed_xbow_target() {
+    let sk_slots = json!([
+        ["actives.shoot_bolt", 3, 8, 2, 6, 0, 9, 100, 75, 50],
+        ["actives.reload_bolt", 4, 20, 0, 0, 0, 8, 100, 0, 0],
+        ["actives.rf_take_aim", 2, 25, 0, 0, 0, 8, 100, 0, 0]
+    ]);
+    let payload = json!({
+        "w": 14, "h": 14, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 100, "tq": [100, 101, 200], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "x": 3, "y": 6,
+                "hp": 65, "hpMax": 65, "bArm": 115, "bArmMax": 115, "hArm": 105, "hArmMax": 105,
+                "fat": 10, "fatMax": 100, "ap": 4, "apMax": 9,
+                "msk": 50, "rsk": 75, "mdef": 10, "rdef": 15, "init": 95,
+                "dMin": 50, "dMax": 70, "mor": 3,
+                "pAp": 3, "pFat": 8, "pMinR": 2, "pMaxR": 6,
+                "is2H": true, "isRng": true, "isXbow": true, "isLoad": true,
+                "ammo": 9, "canTA": true, "skSlots": sk_slots, "turnDone": 0
+            },
+            {
+                "id": 101, "side": 0, "x": 6, "y": 6,
+                "hp": 90, "hpMax": 90, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "init": 92,
+                "dMin": 35, "dMax": 50, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1,
+                "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 200, "side": 1, "x": 7, "y": 6,
+                "hp": 80, "hpMax": 80, "bArm": 120, "bArmMax": 120, "hArm": 110, "hArmMax": 110,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "init": 90,
+                "dMin": 35, "dMax": 50, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1,
+                "turnDone": 0
+            }
+        ]
+    }).to_string();
+    let (mut st, root_uid) = parse_live_public_json(&payload, 87202).expect("parse take_aim xbow");
+    assert_eq!(root_uid, 0);
+    assert!(
+        find_ranged_cover_blocker(&st, 0, 2).is_some(),
+        "Friendly shield at (6,6) must provide ranged cover for enemy at (7,6) vs shooter at (3,6)"
+    );
+
+    // Case 1: ap=4 (< 2 + 3) -> MUST NOT emit kind=12 (Take Aim)
+    let cands_low_ap = generate_candidates_rs(&st, 0, 12);
+    assert!(
+        !cands_low_ap.iter().any(|c| c.kind == 12),
+        "Take Aim must be suppressed when ap=4 < ta_ap(2) + shoot_ap(3)"
+    );
+
+    // Case 2: ap=9, but avail_fat=25 (< ta_fat(25) + shoot_fat(8) = 33) -> MUST NOT emit kind=12
+    st.actors[0].ap = 9;
+    st.actors[0].fat = 75;
+    let cands_low_fat = generate_candidates_rs(&st, 0, 12);
+    assert!(
+        !cands_low_fat.iter().any(|c| c.kind == 12),
+        "Take Aim must be suppressed when avail_fat=25 < ta_fat(25) + shoot_fat(8)"
+    );
+
+    // Case 3: ap=9, fat=10, obstructed target -> MUST emit kind=12 (Take Aim)
+    st.actors[0].fat = 10;
+    let cands_blocked = generate_candidates_rs(&st, 0, 12);
+    assert!(
+        cands_blocked.iter().any(|c| c.kind == 12),
+        "Take Aim should be offered at ap=9 when enemy target is obstructed by cover"
+    );
+
+    // Case 4: Move blocker away from enemy (unobstructed open shot) -> MUST NOT waste 25 Fat on Take Aim
+    let old_b = st.actors[1].tile as usize;
+    if st.occ_actor[old_b] == 1 {
+        st.occ_actor[old_b] = -1;
+    }
+    let nt_b = (5 * st.map.height + 2) as i16;
+    st.actors[1].tile = nt_b;
+    st.occ_actor[nt_b as usize] = 1;
+    assert!(
+        find_ranged_cover_blocker(&st, 0, 2).is_none(),
+        "Enemy at (7,6) must now be unobstructed"
+    );
+    let cands_open = generate_candidates_rs(&st, 0, 12);
+    assert!(
+        !cands_open.iter().any(|c| c.kind == 12),
+        "Take Aim on crossbow must be suppressed when no in-range target is behind cover"
+    );
 }

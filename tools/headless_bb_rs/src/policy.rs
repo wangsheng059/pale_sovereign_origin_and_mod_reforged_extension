@@ -1854,6 +1854,24 @@ pub fn has_usable_ammo(a: &FlatActor) -> bool {
     }
 }
 
+/// Returns true ONLY when a ranged actor has permanently exhausted ranged ammunition
+/// (cannot fire now AND cannot reload a bolt/shot). An unloaded crossbow/handgonne with
+/// `SK_RELOAD` and quiver `ammo > 0` is NOT depleted and must proceed to Step 3 (Reload).
+#[inline]
+pub fn is_ranged_ammo_depleted(a: &FlatActor) -> bool {
+    if !a.is_ranged() {
+        return false;
+    }
+    if (a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0 {
+        if (a.flags & FL_IS_LOADED) != 0 {
+            return false;
+        }
+        (a.skills & SK_RELOAD) == 0 || a.ammo <= 0
+    } else {
+        a.ammo <= 0
+    }
+}
+
 /// Execute one step of an actor under `regime` (`0=default`, `1=cover_screen`, `2=aggressive_hvt`, `3=counter_control`).
 /// Returns `0=END`, `1=ACTED_CONTINUE`, `2=WAIT`.
 pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
@@ -1927,8 +1945,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         return 0;
     }
 
-    // 2b. Out-of-ammo ranged units switch to 1H melee sidearm (matches BB & Python engine.py; eliminates endless kiting!)
-    if a.is_ranged() && !has_usable_ammo(&a) {
+    // 2b. Out-of-ammo ranged units switch to 1H melee sidearm (never hijack unloaded reloadable crossbows/handgonnes!)
+    if a.is_ranged() && is_ranged_ammo_depleted(&a) {
         let qh_free = (a.perks & PERK_QUICK_HANDS) != 0 && a.quick_hands_spent == 0;
         let swap_ap: i16 = if qh_free { 0 } else { 4 };
         if a.ap >= swap_ap {
@@ -1954,7 +1972,12 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     }
 
     // 3. Reload crossbow / handgonne / mortar when unloaded & safe (uses SkillSlot live AP/Fat)
-    if (((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) && (a.flags & FL_IS_LOADED) == 0 && (a.skills & SK_RELOAD) != 0) && my_zoc == 0 {
+    if (((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
+        && (a.flags & FL_IS_LOADED) == 0
+        && (a.skills & SK_RELOAD) != 0
+        && a.ammo > 0)
+        && my_zoc == 0
+    {
         let is_fa = (a.flags2 & FL2_HAS_FIREARM) != 0;
         let (rl_ap, rl_fat) = a.slot_ap_fat(
             if is_fa { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD },
@@ -1965,6 +1988,9 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             b.actors[uid].ap -= rl_ap;
             if b.actors[uid].uses_fatigue() {
                 b.actors[uid].fat = (b.actors[uid].fat + rl_fat).min(b.actors[uid].fat_max);
+            }
+            if b.actors[uid].ammo > 0 {
+                b.actors[uid].ammo -= 1;
             }
             b.actors[uid].flags |= FL_IS_LOADED;
             b.actors[uid].used_skill = 1;
@@ -3300,11 +3326,29 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     }
 
     if regime == REGIME_AGGRESSIVE_HVT {
-        // Crossbow `rf_take_aim` before shooting HVT
-        if (a.skills & SK_TAKE_AIM) != 0 && (a.effects & EFF_TAKE_AIM) == 0 && (a.flags & FL_IS_XBOW) != 0 && (a.flags & FL_IS_LOADED) != 0 && my_zoc == 0 && a.ap >= 5 {
-            if foes[..nf].iter().any(|&fi| (b.actors[fi].flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 && b.map.tile_dist(a.tile, b.actors[fi].tile) <= 6) {
-                b.actors[uid].ap -= 2;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 10).min(b.actors[uid].fat_max); }
+        // Crossbow `rf_take_aim` before shooting an obstructed HVT (requires AP & Fat for same-turn shot)
+        let (ta_ap_r, ta_fat_r) = a.slot_ap_fat(SSID_TAKE_AIM, 2, 25);
+        let pri_r = AttackProfile::primary_of(&a);
+        if (a.skills & SK_TAKE_AIM) != 0
+            && (a.effects & EFF_TAKE_AIM) == 0
+            && (a.flags & FL_IS_XBOW) != 0
+            && (a.flags & FL_IS_LOADED) != 0
+            && my_zoc == 0
+            && a.ap >= ta_ap_r + pri_r.ap_cost
+            && (!a.uses_fatigue() || a.fat + ta_fat_r + pri_r.fat_cost + 10 <= a.fat_max)
+        {
+            if foes[..nf].iter().any(|&fi| {
+                let d = b.map.tile_dist(a.tile, b.actors[fi].tile);
+                (b.actors[fi].flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0
+                    && d >= pri_r.min_r
+                    && d <= pri_r.max_r
+                    && has_los(&b.map, a.tile, b.actors[fi].tile)
+                    && find_ranged_cover_blocker(b, uid, fi).is_some()
+            }) {
+                b.actors[uid].ap -= ta_ap_r;
+                if b.actors[uid].uses_fatigue() {
+                    b.actors[uid].fat = (b.actors[uid].fat + ta_fat_r).min(b.actors[uid].fat_max);
+                }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_TAKE_AIM;
                 return 1;
@@ -4697,16 +4741,39 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         push_top_targets(&mut alts, &mut items, 2, 11, a.tile, 91, 8);
     }
-    let (ta_ap_c, ta_fat_c) = a.slot_ap_fat(SSID_TAKE_AIM, 2, 10);
+    let (ta_ap_c, ta_fat_c) = a.slot_ap_fat(SSID_TAKE_AIM, 2, 25);
     if (a.skills & SK_TAKE_AIM) != 0
         && (a.effects & EFF_TAKE_AIM) == 0
         && ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
         && (a.flags & FL_IS_LOADED) != 0
         && my_zoc == 0
-        && a.ap >= ta_ap_c
-        && (!a.uses_fatigue() || a.fat + ta_fat_c <= a.fat_max)
     {
-        push_cand_dedup(&mut alts, CandidateAction { kind: 12, dest_tile: a.tile, target_uid: -1, prio_q: 83 });
+        let is_fa_ta = (a.flags2 & FL2_HAS_FIREARM) != 0;
+        let pri_ta = AttackProfile::primary_of(&a);
+        let (fire_ap_ta, fire_fat_ta) = if is_fa_ta {
+            a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 12)
+        } else {
+            (pri_ta.ap_cost, pri_ta.fat_cost)
+        };
+        let fat_headroom_ta = if is_fa_ta { 0 } else { 10 };
+        if a.ap >= ta_ap_c + fire_ap_ta
+            && (!a.uses_fatigue() || a.fat + ta_fat_c + fire_fat_ta + fat_headroom_ta <= a.fat_max)
+        {
+            let (f_min_r, f_max_r) = if is_fa_ta { (1, 3) } else { (pri_ta.min_r, pri_ta.max_r) };
+            let cur_lvl_ta = b.map.levels[a.tile as usize];
+            let has_ta_target = foes[..nf].iter().any(|&fi| {
+                let fe = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, fe.tile);
+                let elev_b = if is_fa_ta { 0 } else { ((cur_lvl_ta - b.map.levels[fe.tile as usize]) as i32).max(0) };
+                d >= f_min_r
+                    && d <= f_max_r + elev_b
+                    && has_los(&b.map, a.tile, fe.tile)
+                    && (is_fa_ta || find_ranged_cover_blocker(b, uid, fi).is_some())
+            });
+            if has_ta_target {
+                push_cand_dedup(&mut alts, CandidateAction { kind: 12, dest_tile: a.tile, target_uid: -1, prio_q: 83 });
+            }
+        }
     }
     let (as_ap_c, as_fat_c) = a.slot_ap_fat(SSID_AIMED_SHOT, 7, 20);
     let (as_rmin_c, as_rmax_c) = a.slot_range(SSID_AIMED_SHOT, 2, 8);
@@ -5535,7 +5602,26 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             }
 
             // (47) Tactical Retreat / Downhill-Lure Perimeter / Chokepoint
-            if dz == 0 {
+            // Reload/Shot AP discipline for Crossbows & Handgonnes: when not under immediate <=2-hex melee breach,
+            // never propose a full-AP retreat that starves same-turn Reload (when unloaded) or Shot (when loaded)!
+            let xbow_ret_ap_ok = if ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) && a.ammo > 0 {
+                if (a.flags & FL_IS_LOADED) == 0 && (a.skills & SK_RELOAD) != 0 {
+                    let is_fa_r = (a.flags2 & FL2_HAS_FIREARM) != 0;
+                    let (rl_ap_r, _) = a.slot_ap_fat(
+                        if is_fa_r { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD },
+                        if is_fa_r { 6 } else { 4 },
+                        15,
+                    );
+                    min_foe_d <= 2 || ap_left >= rl_ap_r
+                } else if (a.flags & FL_IS_LOADED) != 0 {
+                    min_foe_d <= 3 || ap_left >= pri.ap_cost
+                } else {
+                    true
+                }
+            } else {
+                true
+            };
+            if dz == 0 && xbow_ret_ap_ok {
                 let mut nm = 99i32;
                 let mut exact_uphill_bait = false;
                 let mut inside_uphill_trap = false;

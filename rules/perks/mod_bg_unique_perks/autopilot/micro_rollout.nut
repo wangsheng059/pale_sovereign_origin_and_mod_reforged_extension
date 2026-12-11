@@ -486,6 +486,36 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         }
                         if (mh.isWeaponType(::Const.Items.WeaponType.Bow)) s += ",\"isBow\":true";
                         if (mh.isWeaponType(::Const.Items.WeaponType.Throwing)) s += ",\"isThrow\":true";
+                        // Serialize real remaining ranged ammo (quiver + bag quivers for Bow/Xbow/Firearm; weapon ammo for Throwing)
+                        local remAmmo = 10;
+                        try {
+                            if (mh.isWeaponType(::Const.Items.WeaponType.Throwing))
+                            {
+                                remAmmo = mh.getAmmo().tointeger();
+                            }
+                            else
+                            {
+                                local wantAT = -1;
+                                if (mh.isWeaponType(::Const.Items.WeaponType.Bow)) wantAT = ::Const.Items.AmmoType.Arrows;
+                                else if (mh.isWeaponType(::Const.Items.WeaponType.Crossbow)) wantAT = ::Const.Items.AmmoType.Bolts;
+                                else if (mh.isWeaponType(::Const.Items.WeaponType.Firearm)) wantAT = ::Const.Items.AmmoType.Powder;
+                                if (wantAT >= 0)
+                                {
+                                    remAmmo = 0;
+                                    local eqAm = u.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+                                    if (eqAm != null && eqAm.getAmmoType() == wantAT)
+                                        remAmmo += eqAm.getAmmo().tointeger();
+                                    foreach (bAm in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                                    {
+                                        if (bAm != null && bAm.isItemType(::Const.Items.ItemType.Ammo) && bAm.getAmmoType() == wantAT)
+                                            remAmmo += bAm.getAmmo().tointeger();
+                                    }
+                                }
+                            }
+                        } catch (eAmS) {}
+                        if (remAmmo < 0) remAmmo = 0;
+                        if (remAmmo > 60) remAmmo = 60;
+                        s += ",\"ammo\":" + remAmmo;
                     }
                 } catch (eWT) {}
             }
@@ -2135,9 +2165,19 @@ if (::Hooks.hasMod("mod_reforged"))
                     local dZoc = dest.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
                     if (!::BGP.hasShield(_entity))
                     {
+                        local myT = _entity.getTile();
+                        local curZoc = myT != null ? myT.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) : 0;
+                        local stepAP = ::Math.max(0, sk.getActionPointCost());
+                        local apAfter = _entity.getActionPoints() - stepAP;
+                        local primSk = F.cheapestMeleeSkill(_entity);
+                        local minAtkAP = primSk != null ? ::Math.max(1, primSk.getActionPointCost()) : 4;
                         local info = F.assessBattle(_entity, this.getAgent());
                         local exp = F.evaluateTileExposure(_entity, dest, info);
-                        if (dZoc >= 3 || (dZoc >= 2 && (_entity.getHitpointsPct() < 0.72 || exp.AdjAllies == 0)))
+                        // Forbid pointless post-attack ZoC dives when remaining AP cannot execute another melee attack,
+                        // and forbid unshielded 2H brothers from diving deeper into >=2 enemy ZoC ahead of shield support.
+                        local noFollowUpDive = (myT != null && !myT.IsBadTerrain && curZoc >= 1 && apAfter < minAtkAP && dZoc >= curZoc);
+                        local deepZocDive = (dZoc >= 3) || (dZoc >= 2 && (dZoc > curZoc || _entity.getHitpointsPct() < 0.80 || exp.AdjAllies <= 1));
+                        if (noFollowUpDive || deepZocDive)
                         {
                             this.m.TargetTile = null;
                             this.m.Skill = null;

@@ -190,6 +190,20 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             ++F.Perf.PlanBAtomicFallbacks;
                         }
                     }
+                    // Client-side AP & Fatigue guard on Take Aim (effect expires on turn end, so same-turn shot must be affordable).
+                    if (allowSelf && ck == "take_aim")
+                    {
+                        local fireSk = sks.getSkillByID("actives.fire_handgonne");
+                        if (fireSk == null) fireSk = sks.getSkillByID("actives.shoot_bolt");
+                        local availFatTA = _entity.getFlags().has("undead") ? 999 : ::Math.max(0, _entity.getFatigueMax() - _entity.getFatigue());
+                        if (fireSk == null || fireSk.isHidden() || !fireSk.isUsable()
+                            || _entity.getActionPoints() < sSelf.getActionPointCost() + fireSk.getActionPointCost()
+                            || availFatTA < sSelf.getFatigueCost() + fireSk.getFatigueCost())
+                        {
+                            allowSelf = false;
+                            ++F.Perf.PlanBAtomicFallbacks;
+                        }
+                    }
                     if (allowSelf)
                     {
                         this.m.IsPlanBAtomic = true;
