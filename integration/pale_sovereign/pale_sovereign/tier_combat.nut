@@ -181,20 +181,43 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         appearance.HideHair = true;
         appearance.HideBeard = true;
         local skeleton = background.m.PaleSkeleton;
+        local isGhost = background.m.PaleGhost;
         local ghostBody = null;
         local ghostBrush = null;
-        if (background.m.PaleGhost)
+        local ghostHead = null;
+        local ghostHeadBrush = null;
+        local hadCorpseBefore = false;
+        local prevCorpse = null;
+        local unplacedBefore = 0;
+        local effectiveFatality = _fatality;
+        if (isGhost)
         {
-            // The player casualty stub adds "_dead" to the live brush name even when appearance.Corpse is set.
+            if (_tile != null)
+            {
+                hadCorpseBefore = _tile.IsCorpseSpawned;
+                if (hadCorpseBefore && _tile.Properties.has("Corpse"))
+                    prevCorpse = _tile.Properties.get("Corpse");
+            }
+            try
+            {
+                if (::Tactical.Entities != null && "UnplacedCorpses" in ::Tactical.Entities.m)
+                    unplacedBefore = ::Tactical.Entities.m.UnplacedCorpses.len();
+            }
+            catch (e) {}
+            // Swap both body and head to guaranteed "_dead"-backed brushes before vanilla onDeath runs,
+            // preventing missing-brush errors on two-layer pure-spirit sprites.
             ghostBody = this.getSprite("body");
             ghostBrush = ghostBody.HasBrush ? ghostBody.getBrush().Name : null;
             if (ghostBrush == null || !::doesBrushExist(ghostBrush + "_dead"))
                 ghostBody.setBrush("bust_naked_body_01");
-            // human.onDeath serializes the face brush even when the corpse head is hidden.
-            local head = this.getSprite("head");
-            if (!head.HasBrush || !("Name" in head.getBrush()))
-                head.setBrush("bgpu_bust_head_01");
+            ghostHead = this.getSprite("head");
+            ghostHeadBrush = (ghostHead.HasBrush && ("Name" in ghostHead.getBrush())) ? ghostHead.getBrush().Name : null;
+            if (ghostHeadBrush == null || !::doesBrushExist(ghostHeadBrush + "_dead"))
+                ghostHead.setBrush("bgpu_bust_head_01");
             appearance.HideCorpseHead = true;
+            // Suppress gore/decapitation flying heads on ethereal spirits (preserve Unconscious if rolled).
+            if (effectiveFatality == ::Const.FatalityType.Decapitated || effectiveFatality == ::Const.FatalityType.Smashed)
+                effectiveFatality = ::Const.FatalityType.None;
         }
         else if ((skeleton && !bound) || _fatality == ::Const.FatalityType.Decapitated || _fatality == ::Const.FatalityType.Smashed)
         {
@@ -209,13 +232,100 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         }
         // The engine derives its arrow and javelin overlays from this name.
         appearance.Corpse = "bust_naked_body_01_dead";
-        local result = __original(_killer, _skill, _tile, _fatality);
+        local result = __original(_killer, _skill, _tile, effectiveFatality);
         appearance.Corpse = before.Corpse;
         appearance.HideCorpseHead = before.Head;
         appearance.HideHair = before.Hair;
         appearance.HideBeard = before.Beard;
         if (ghostBrush != null && ghostBody.getBrush().Name != ghostBrush)
             ghostBody.setBrush(ghostBrush);
+        if (ghostHeadBrush != null && ghostHead != null && ghostHead.getBrush().Name != ghostHeadBrush)
+            ghostHead.setBrush(ghostHeadBrush);
+
+        if (isGhost)
+        {
+            // Spirits dissipate completely on death: zero corpse left on ground, impossible for any necromancer
+            // (mentor, player, or enemy) to resurrect or explode, while preserving equipped weapon drops on tile.
+            local scrubGhostCorpse = function( _c )
+            {
+                if (_c == null || typeof _c != "table")
+                    return;
+                if (_tile != null && _fatality != ::Const.FatalityType.Unconscious)
+                {
+                    try
+                    {
+                        if ("Items" in _c && _c.Items != null && ("getAllItems" in _c.Items) && _c.Items.getAllItems().len() > 0)
+                            _c.Items.dropAll(_tile, _killer, false);
+                    }
+                    catch (e) {}
+                }
+                try { _c.IsResurrectable = false; } catch (e) {}
+                try { _c.IsConsumable = false; } catch (e) {}
+                try { _c.Type = ""; } catch (e) {}
+                try { _c.PaleGhostDissipated <- true; } catch (e) {}
+                try { ::BGP.Necro.consumeCorpse(_c); } catch (e) {}
+            };
+
+            if (_tile != null)
+            {
+                local curCorpse = _tile.Properties.has("Corpse") ? _tile.Properties.get("Corpse") : null;
+                if (curCorpse != null && curCorpse != prevCorpse)
+                {
+                    scrubGhostCorpse(curCorpse);
+                    ::BGP.Necro.removeCorpse(_tile);
+                }
+                else if (hadCorpseBefore)
+                {
+                    try
+                    {
+                        if (::Tactical.Entities != null && "UnplacedCorpses" in ::Tactical.Entities.m)
+                        {
+                            local unplaced = ::Tactical.Entities.m.UnplacedCorpses;
+                            for (local i = unplaced.len() - 1; i >= unplacedBefore; --i)
+                            {
+                                scrubGhostCorpse(unplaced[i]);
+                                unplaced.remove(i);
+                            }
+                        }
+                    }
+                    catch (e) {}
+                }
+                // Spawn ethereal dissipation mist and sound.
+                try
+                {
+                    if ("GhostParticles" in ::Const.Tactical)
+                    {
+                        for (local i = 0; i < ::Const.Tactical.GhostParticles.len(); ++i)
+                        {
+                            local p = ::Const.Tactical.GhostParticles[i];
+                            ::Tactical.spawnParticleEffect(false, p.Brushes, _tile, p.Delay, p.Quantity, p.LifeTimeQuantity, p.SpawnRate, p.Stages);
+                        }
+                    }
+                    else
+                    {
+                        local mist = {
+                            Delay = 0,
+                            Quantity = 16,
+                            LifeTimeQuantity = 16,
+                            SpawnRate = 120,
+                            Brushes = ["bust_ghost_fog_02"],
+                            Stages = [
+                                { LifeTimeMin = 0.6, LifeTimeMax = 1.0, ColorMin = ::createColor("ffffff90"), ColorMax = ::createColor("9bd8ff90"), ScaleMin = 0.55, ScaleMax = 0.9, RotationMin = 0, RotationMax = 359, VelocityMin = 20, VelocityMax = 75, DirectionMin = ::createVec(-1.0, -0.4), DirectionMax = ::createVec(1.0, 1.0), SpawnOffsetMin = ::createVec(-18, -18), SpawnOffsetMax = ::createVec(18, 18), ForceMin = ::createVec(0, 0), ForceMax = ::createVec(0, 0) },
+                                { LifeTimeMin = 0.4, LifeTimeMax = 0.6, ColorMin = ::createColor("ffffff00"), ColorMax = ::createColor("9bd8ff00"), ScaleMin = 0.9, ScaleMax = 1.35, RotationMin = 0, RotationMax = 359, VelocityMin = 10, VelocityMax = 35, DirectionMin = ::createVec(-1.0, -0.4), DirectionMax = ::createVec(1.0, 1.0), ForceMin = ::createVec(0, 0), ForceMax = ::createVec(0, 0) }
+                            ]
+                        };
+                        ::Tactical.spawnParticleEffect(false, mist.Brushes, _tile, mist.Delay, mist.Quantity, mist.LifeTimeQuantity, mist.SpawnRate, mist.Stages);
+                    }
+                }
+                catch (e) {}
+                try
+                {
+                    local sfx = ::Math.rand(0, 1) == 0 ? "sounds/enemies/ghost_death_01.wav" : "sounds/enemies/ghost_death_02.wav";
+                    ::Sound.play(sfx, ::Const.Sound.Volume.Actor * 0.95, _tile.Pos);
+                }
+                catch (e) {}
+            }
+        }
         return result;
     };
 });

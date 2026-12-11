@@ -185,3 +185,10 @@
     -webkit-animation: palePromoPulse 1.6s ease-in-out infinite;
     pointer-events: none;
 }
+
+/* Keep empty campfire recruitment slots clickable above foreground followers (e.g. slot3 Embalmer over slot0 Banshee) */
+.world-campfire-screen > .l-main-dialog-container .content img[src$="free_slot.png"],
+.world-campfire-screen > .l-main-dialog-container .content img[src$="free_slot_b.png"]
+{
+    z-index: 20;
+}

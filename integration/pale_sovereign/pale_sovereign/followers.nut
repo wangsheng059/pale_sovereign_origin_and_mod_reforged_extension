@@ -99,7 +99,7 @@ S.FollowerData <- {
         Name = "掘墓人首领", Archetype = "Ranger", Image = "ui/campfire/pale_gravekeeper",
         BaseCost = 4500, Surcharge = 1000,
         Description = "他能从野草的颜色和地面的塌陷看出帝国旧墓的位置，也知道哪道墓门还没被人撬开过。",
-        XPHint = "发现新地点 +2 经验；攻破普通野外营地 +2 经验；攻破随从标记营地或传奇地点 +4 经验；按已发现传奇地点数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        XPHint = "发现新地点 +2 经验；攻破普通野外营地 +2 经验；攻破随从标记营地或传奇地点 +4 经验；标出亡灵营地线索 +1 经验；按已发现传奇地点数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
         Effects = [
             "昼大地图移速 +15%、夜 +50%；每 5 天标出 1 处未发现亡灵营地（含重铸墓穴尸鬼营地），攻破随从标记的亡灵营地必掉 1 锁链 + 1 魂玉",
             "标记冷却缩至 4 天；攻破随从标记的亡灵营地触发「遗址古藏」时，古币翻倍且额外必出 1 件高价值古董",
@@ -145,9 +145,20 @@ S.getFollowerObj <- function( _key )
 {
     if (!this.isActive() || !("Retinue" in ::World) || ::World.Retinue == null || !(_key in this.FollowerData))
         return null;
+    local targetID = "follower.pale_" + _key;
     local index = ::PandorasHobby.Follower.Archetype[this.FollowerData[_key].Archetype];
     local follower = ::World.Retinue.PH_getFollowerAtIndex(index);
-    return follower != null && follower.getID() == "follower.pale_" + _key ? follower : null;
+    if (follower != null && follower.getID() == targetID)
+        return follower;
+    // Fallback scan across all retinue slots in case a save/mod placed the follower outside its default archetype slot.
+    try
+    {
+        foreach (slot in ::World.Retinue.m.Slots)
+            if (slot != null && slot.getID() == targetID)
+                return slot;
+    }
+    catch (e) {}
+    return null;
 };
 
 S.followerRank = function( _key )
@@ -226,11 +237,35 @@ S.followerDailyXP <- function( _key )
                 ++gain;
             return ::Math.min(2, gain);
         case "gravekeeper":
+            local gain = 0;
+            // Catch up any newly discovered locations recorded in World.Statistics that bypassed onLocationDiscovered.
+            try
+            {
+                local f = this.getFollowerObj("gravekeeper");
+                if (f != null)
+                {
+                    local statLocs = ::World.Statistics.getFlags().getAsInt("LocationsDiscovered");
+                    local tracked = f.getFlag("PaleLocsTracked");
+                    if (f.getFlag("PaleLocsInit") == 0)
+                    {
+                        f.setFlag("PaleLocsInit", 1);
+                        f.setFlag("PaleLocsTracked", statLocs);
+                    }
+                    else if (statLocs > tracked)
+                    {
+                        gain += (statLocs - tracked) * 2;
+                        f.setFlag("PaleLocsTracked", statLocs);
+                    }
+                }
+            }
+            catch (e) {}
             local legs = 0;
             foreach (loc in ::World.EntityManager.getLocations())
                 if (loc != null && loc.isAlive() && loc.isDiscovered() && loc.isLocationType(::Const.World.LocationType.Unique))
                     ++legs;
-            return legs > 0 && ::Math.rand(1, 100) <= ::Math.min(80, legs * 15) ? 1 : 0;
+            if (legs > 0 && ::Math.rand(1, 100) <= ::Math.min(80, legs * 15))
+                ++gain;
+            return gain;
         case "wight_captain":
             local skels = this.countSkeletonUnits();
             return skels > 0 && ::Math.rand(1, 100) <= ::Math.min(75, skels * 12) ? 1 : 0;
@@ -283,11 +318,8 @@ S.followerVictory = function()
     if (this.Battle == null)
         return;
 
-    // Gravekeeper thematic XP
-    if (this.Battle.ClearedFollowerMarked || this.Battle.ClearedLegend)
-        this.followerAwardXP("gravekeeper", 4);
-    else if (this.Battle.ClearedCamp)
-        this.followerAwardXP("gravekeeper", 2);
+    // Gravekeeper camp/legend XP is awarded directly in sites.nut (queuePostCampLoot / markLegend / markMinorLegend),
+    // because location.onCombatLost() runs after tactical onCombatVictory().
 
     // Blood Steward thematic XP
     if (this.Battle.HumanKills > 0)
@@ -321,6 +353,7 @@ S.followerWorldTick = function()
             this.set("RangerLeadY", this.LastRevealedTile.Y);
             this.set("RangerArtStep", (this.get("RangerArtStep") + 1) % 4);
             this.set("RangerNotice", 1);
+            this.followerAwardXP("gravekeeper", 1);
         }
         local cdDays = rank >= 2 ? 4 : 5;
         this.set("NextRangerLead", age + cdDays * 24);
@@ -502,18 +535,25 @@ S.Mod.hook("scripts/states/world_state", function(q)
     };
 });
 
-// 掘墓人首领：发现新地点 +2 XP
-S.Mod.hook("scripts/entity/world/location", function(q)
+// 掘墓人首领：通过原版随从标准回调 onLocationDiscovered 即时加 +2 XP，并同步已发现计数避免每日重复计算
+S.followerOnLocationDiscovered <- function( _follower, _location )
 {
-    q.onDiscovered = @(__original) function()
+    if (!this.isActive() || _follower == null || _follower.m.PaleKey != "gravekeeper")
+        return;
+    local isGen = false;
+    try { isGen = ::World.State.m.IsGenerating; } catch (e) { isGen = false; }
+    if (isGen)
+        return;
+    try
     {
-        __original();
-        local isGen = false;
-        try { isGen = ::World.State.m.IsGenerating; } catch (e) { isGen = false; }
-        if (S.isActive() && !isGen && ("State" in ::World) && ::World.State != null && ::World.State.getPlayer() != null)
-            S.followerAwardXP("gravekeeper", 2);
-    };
-});
+        local statLocs = ::World.Statistics.getFlags().getAsInt("LocationsDiscovered");
+        local tracked = _follower.getFlag("PaleLocsTracked");
+        _follower.setFlag("PaleLocsInit", 1);
+        _follower.setFlag("PaleLocsTracked", ::Math.max(statLocs, tracked + 1));
+    }
+    catch (e) {}
+    _follower.addPaleXP(2);
+};
 
 // 女妖 3 级：贵族、南方城邦和民兵的队伍视野 −30%，更晚发现战团
 S.Mod.hook("scripts/entity/world/party", function(q)

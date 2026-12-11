@@ -21,7 +21,7 @@ this.pale_ghost_racial <- ::inherit("scripts/skills/skill", {
         local ret = this.skill.getTooltip();
         ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "受击时，距离攻击者每超过 1 格，近战防御与远程防御各 +10。" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/action_points.png", text = "全地形 2 AP 漂浮移动，可跨越 3 级高差。" });
-        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "免疫流血、毒素、击退与抓取、定身、昏迷、缴械、火焰、夜战惩罚、常规士气变化与临时创伤。" });
+        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "免疫流血、毒素、击退与抓取、定身、昏迷、缴械、火焰、夜战惩罚、常规士气变化与临时创伤；阵亡后直接化雾消散，不留尸骸且无法被复活。" });
         return ret;
     }
 
@@ -34,6 +34,7 @@ this.pale_ghost_racial <- ::inherit("scripts/skills/skill", {
             return;
         actor.m.ActionPointCosts = ::Const.SameMovementAPCost;
         actor.m.MaxTraversibleLevels = 3;
+        actor.m.BloodType = ::Const.BloodType.None;
     }
 
     function onAdded()

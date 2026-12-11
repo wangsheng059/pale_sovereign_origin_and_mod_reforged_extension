@@ -1646,7 +1646,10 @@
     "patches/bbfusion/weapon_reach_tooltip_label.json",
     "patches/bbfusion/weapon_reach_apply.json",
     "patches/bbfusion/weapon_reach_tooltip_sync.json",
-    "patches/bbfusion/weapon_reach_update_sync.json"
+    "patches/bbfusion/weapon_reach_update_sync.json",
+    "patches/eimo/smart_loot_null_guard.json",
+    "patches/eimo/smart_loot_button_null_guard.json",
+    "patches/hsc/recruit_force_formation.json"
   ],
   "omissions": [
     {

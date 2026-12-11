@@ -22,14 +22,14 @@
     SkillDir = "scripts/skills/"
 };
 
-::PaleSovereign.Mod <- ::Hooks.register("mod_pale_sovereign", "1.9.0", "亡灵主宰");
+::PaleSovereign.Mod <- ::Hooks.register("mod_pale_sovereign", "2.0.0", "亡灵主宰");
 ::PaleSovereign.Mod.require("mod_local_rules >= 1.6.9");
 ::Hooks.registerJS("ui/mods/pale_sovereign.js");
 ::Hooks.registerCSS("ui/mods/pale_sovereign.css");
 
 ::PaleSovereign.Mod.queue(">mod_msu", function()
 {
-    ::PaleSovereign.MSU <- ::MSU.Class.Mod("mod_pale_sovereign", "1.9.0", "亡灵主宰");
+    ::PaleSovereign.MSU <- ::MSU.Class.Mod("mod_pale_sovereign", "2.0.0", "亡灵主宰");
     local page = ::PaleSovereign.MSU.ModSettings.addPage("Crusaders", "圣教军扩展");
     page.addBooleanSetting("PaleCrusaders_Enabled", true,
         "启用圣教军阵营与净世圣廷",

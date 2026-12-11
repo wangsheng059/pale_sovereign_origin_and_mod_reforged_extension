@@ -1,0 +1,8 @@
+{
+  "source": "战利品管理(自动修理，一键出售).zip",
+  "member": "scripts/!mods_preload/mod_EIMO_smart_loot.nut",
+  "before": "a27dd533d94a8fcc66eb2ea68305fc2e60e8158edc40ca0f6264f2fd3df24064",
+  "after": "1e71bf187c7852b1fa0739b353e0863af5fd0b357f2e00d43c94280006d00818",
+  "old": "\t\t\tlocal si = 0, stash = Stash.getItems(), loot = Tactical.CombatResultLoot.getItems(), shrinkLoot = false, soundPlayed = false;",
+  "new": "\t\t\tlocal si = 0, stash = Stash.getItems(), loot = Tactical.CombatResultLoot.getItems(), shrinkLoot = false, soundPlayed = false;\r\n\t\t\tfor (local ci = loot.len() - 1; ci >= 0; --ci) if (loot[ci] == null) loot.remove(ci);"
+}

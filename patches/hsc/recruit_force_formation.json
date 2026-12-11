@@ -1,0 +1,8 @@
+{
+  "source": "捕奴modv5.zip",
+  "member": "scripts/!mods_preload/zzz_human_slave_capture.nut",
+  "before": "111087723806fd7b327b77b6908d1aaf1f59d29b67367fab5eeeeddcb8602896",
+  "after": "b5e411df1f72e0cca83644277d50a78c2824b8e8ce50914014f5567391c6110b",
+  "old": "\t// 放进队伍编制（未分配槽位的兄弟在部分 mod 中不算“已雇佣”）\r\n\ttry { ::World.Assets.updateFormation(); } catch (e) {}",
+  "new": "\t// 放进队伍编制（强制为超过 18 人的后备兄弟分配槽位，避免 PlaceInFormation 残留 255 导致点名册越界）\r\n\ttry { ::World.Assets.updateFormation(true); } catch (e) {}\r\n\ttry\r\n\t{\r\n\t\tlocal pos = bro.getPlaceInFormation();\r\n\t\tif (pos < 0 || pos >= 27)\r\n\t\t{\r\n\t\t\tlocal used = {};\r\n\t\t\tforeach (rb in roster.getAll())\r\n\t\t\t{\r\n\t\t\t\tif (rb != bro)\r\n\t\t\t\t{\r\n\t\t\t\t\tlocal rp = rb.getPlaceInFormation();\r\n\t\t\t\t\tif (rp >= 0 && rp < 27) used[rp] <- true;\r\n\t\t\t\t}\r\n\t\t\t}\r\n\t\t\tfor (local slot = 18; slot < 27; ++slot)\r\n\t\t\t\tif (!(slot in used)) { bro.setPlaceInFormation(slot); break; }\r\n\t\t\tif (bro.getPlaceInFormation() >= 27)\r\n\t\t\t\tfor (local slot = 0; slot < 18; ++slot)\r\n\t\t\t\t\tif (!(slot in used)) { bro.setPlaceInFormation(slot); break; }\r\n\t\t}\r\n\t}\r\n\tcatch (e) {}"
+}

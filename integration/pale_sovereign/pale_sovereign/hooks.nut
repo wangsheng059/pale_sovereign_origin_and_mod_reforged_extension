@@ -748,6 +748,8 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
 
     q.onResurrect = @(__original) function( _corpse, _force = false )
     {
+        if (_corpse != null && typeof _corpse == "table" && ("PaleGhostDissipated" in _corpse) && _corpse.PaleGhostDissipated)
+            return null;
         local actor = __original(_corpse, _force);
         if (actor != null && S.Battle != null)
         {
@@ -1115,5 +1117,86 @@ S.Mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
                 S.playPromotionSound(_phaseKey);
         }
         catch (e) {}
+    };
+});
+
+// Fix Reforged 0.9.3 typo in rf_draugr_fane_location.onDropLootForPlayer ("jeweled_crown_item" missing "loot/" prefix)
+// which otherwise injects null into Tactical.CombatResultLoot and crashes EIMO smart-loot sorting on combat result.
+S.Mod.hook("scripts/entity/world/locations/rf_draugr_fane_location", function(q)
+{
+    q.dropTreasure = @(__original) function( _num, _items, _lootTable )
+    {
+        if (typeof _items == "array")
+        {
+            for (local i = 0; i < _items.len(); ++i)
+            {
+                if (_items[i] == "jeweled_crown_item")
+                    _items[i] = "loot/jeweled_crown_item";
+            }
+        }
+        return __original(_num, _items, _lootTable);
+    };
+});
+
+// Self-healing guard for asset_manager.getFormation(): automatically assigns valid 0..26 slots to any roster brother
+// left at PlaceInFormation == 255 (or colliding/out-of-bounds), preventing CharacterScreen click lockups and repairing old saves.
+S.Mod.hook("scripts/states/world/asset_manager", function(q)
+{
+    q.getFormation = @(__original) function()
+    {
+        try
+        {
+            local roster = ::World.getPlayerRoster();
+            if (roster != null)
+            {
+                local all = roster.getAll();
+                local used = {};
+                local bad = [];
+                foreach (b in all)
+                {
+                    if (b == null)
+                        continue;
+                    local p = b.getPlaceInFormation();
+                    if (p >= 0 && p < 27 && !(p in used))
+                        used[p] <- true;
+                    else
+                        bad.push(b);
+                }
+                if (bad.len() > 0)
+                {
+                    foreach (b in bad)
+                    {
+                        local assigned = false;
+                        for (local s = 18; s < 27; ++s)
+                        {
+                            if (!(s in used))
+                            {
+                                b.setPlaceInFormation(s);
+                                used[s] <- true;
+                                assigned = true;
+                                break;
+                            }
+                        }
+                        if (!assigned)
+                        {
+                            for (local s = 0; s < 18; ++s)
+                            {
+                                if (!(s in used))
+                                {
+                                    b.setPlaceInFormation(s);
+                                    used[s] <- true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch (e)
+        {
+            ::logWarning("[PaleSovereign] getFormation self-heal: " + e);
+        }
+        return __original();
     };
 });

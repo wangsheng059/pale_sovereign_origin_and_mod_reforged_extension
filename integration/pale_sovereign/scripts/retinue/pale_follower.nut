@@ -153,7 +153,26 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
 
     function earnVictoryXP()
     {
-        // Replaced by thematic XP triggers in PaleSovereign.followerVictory().
+        // Replaced by thematic XP triggers in PaleSovereign.followerVictory() / sites.nut.
+    }
+
+    function updateValueTrackers()
+    {
+        if (this.m.PaleKey == "gravekeeper")
+        {
+            try
+            {
+                this.setFlag("PaleLocsInit", 1);
+                this.setFlag("PaleLocsTracked", ::World.Statistics.getFlags().getAsInt("LocationsDiscovered"));
+            }
+            catch (e) {}
+        }
+    }
+
+    function onLocationDiscovered( _location )
+    {
+        if ("followerOnLocationDiscovered" in ::PaleSovereign)
+            ::PaleSovereign.followerOnLocationDiscovered(this, _location);
     }
 
     function updateEffects()

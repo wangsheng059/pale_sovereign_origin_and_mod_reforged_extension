@@ -148,6 +148,7 @@ S.markLegend <- function( _key )
     this.set("Legend." + _key, 1);
     if (this.Battle != null)
         this.Battle.ClearedLegend = true;
+    this.followerAwardXP("gravekeeper", 4);
     this.pendingItem("misc/pale_jade_item", 2);
 };
 
@@ -159,6 +160,7 @@ S.markMinorLegend <- function( _key )
     this.set("LegendMinor." + _key, 1);
     if (this.Battle != null)
         this.Battle.ClearedLegend = true;
+    this.followerAwardXP("gravekeeper", 4);
     this.pendingItem("misc/pale_jade_item", 1);
 };
 
@@ -334,6 +336,7 @@ S.queuePostCampLoot <- function( _location )
         this.Battle.ClearedCamp = true;
         this.Battle.ClearedFollowerMarked = followerMarked;
         this.set("CampsCleared", this.get("CampsCleared") + 1);
+        this.followerAwardXP("gravekeeper", followerMarked ? 4 : 2);
 
         local baseChance = this.calcCampNamedChance(_location);
         local gkBonus = this.followerRank("gravekeeper") >= 3 ? 10 : 0;

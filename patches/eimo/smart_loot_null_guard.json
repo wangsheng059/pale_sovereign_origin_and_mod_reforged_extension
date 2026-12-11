@@ -1,0 +1,8 @@
+{
+  "source": "战利品管理(自动修理，一键出售).zip",
+  "member": "scripts/!mods_preload/mod_EIMO_smart_loot.nut",
+  "before": "18810aca8bc594b26c500e1dfd33125c063e08b29b4f8247db488ee70a25aa32",
+  "after": "a27dd533d94a8fcc66eb2ea68305fc2e60e8158edc40ca0f6264f2fd3df24064",
+  "old": "\t\t\tif (!isVisible())\r\n\t\t\t{\r\n\t\t\t\tlocal function foodValue(i) { return i.getAmount() * i.getSpoilInDays(); }\r\n\t\t\t\tTactical.CombatResultLoot.getItems().sort(function(a, b) // order loot value (but put some types at the beginning)",
+  "new": "\t\t\tif (!isVisible())\r\n\t\t\t{\r\n\t\t\t\tlocal lootItems = Tactical.CombatResultLoot.getItems();\r\n\t\t\t\tfor (local li = lootItems.len() - 1; li >= 0; --li)\r\n\t\t\t\t\tif (lootItems[li] == null) lootItems.remove(li);\r\n\t\t\t\tlocal function foodValue(i) { return i.getAmount() * i.getSpoilInDays(); }\r\n\t\t\t\tlootItems.sort(function(a, b) // order loot value (but put some types at the beginning)"
+}
