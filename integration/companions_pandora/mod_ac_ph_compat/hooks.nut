@@ -81,9 +81,109 @@
 	return { ID = pick[0], Script = script, Name = name };
 }
 
+// ---------- 0.5 驯兽虚弱状态（与亡灵法师驯化亡灵一致：3 天全属性 -50%、行动点 -3，互不叠乘） ----------
+::AC_PH_Compat.TamingBeastDays <- 3;
+
+::AC_PH_Compat.applyTamingBeastDebuff <- function( _actor )
+{
+	if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying())
+		return;
+	try
+	{
+		local days = ::AC_PH_Compat.TamingBeastDays;
+		local skills = _actor.getSkills();
+		// Never double-stack with Necromancer's "驯化亡灵"; refresh its duration if already present.
+		local undeadFx = skills.getSkillByID("effects.bgp_taming_undead");
+		if (undeadFx != null)
+		{
+			local nextDays = ::Math.max(days, undeadFx.getDays());
+			undeadFx.setDays(nextDays);
+			skills.update();
+			return;
+		}
+		_actor.getFlags().set("AC_TamingBeastDays", days);
+		local fx = skills.getSkillByID("effects.ac_taming_beast");
+		if (fx == null)
+		{
+			fx = ::new("scripts/skills/effects_world/ac_taming_beast_effect");
+			skills.add(fx);
+		}
+		fx.setDays(days);
+		skills.update();
+		if (_actor.getHitpoints() > _actor.getHitpointsMax())
+			_actor.setHitpoints(::Math.max(1, _actor.getHitpointsMax()));
+		try
+		{
+			if (::Tactical.isActive() && _actor.getActionPoints() > _actor.getActionPointsMax())
+				_actor.setActionPoints(::Math.max(0, _actor.getActionPointsMax()));
+		}
+		catch (e2)
+		{
+		}
+		try
+		{
+			if (::Tactical.isActive() && !_actor.isHiddenToPlayer())
+				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + "陷入【驯化野兽】状态（持续 " + days + " 天）");
+		}
+		catch (e3)
+		{
+		}
+	}
+	catch (e)
+	{
+		::logError("mod_ac_ph_compat: 施加驯化野兽状态失败: " + e);
+	}
+};
+
+// Restore active 3-day "驯化野兽" debuff from brother flags on save load.
+::AC_PH_Compat.HooksMod.hook("scripts/entity/tactical/player", function(q)
+{
+	q.onDeserialize = @(__original) function( _in )
+	{
+		__original(_in);
+		try
+		{
+			local days = this.getFlags().getAsInt("AC_TamingBeastDays");
+			if (days > 0)
+			{
+				if (this.getSkills().hasSkill("effects.bgp_taming_undead"))
+				{
+					this.getFlags().set("AC_TamingBeastDays", 0);
+				}
+				else if (!this.getSkills().hasSkill("effects.ac_taming_beast"))
+				{
+					local fx = ::new("scripts/skills/effects_world/ac_taming_beast_effect");
+					this.getSkills().add(fx);
+					fx.setDays(days);
+					this.getSkills().update();
+				}
+			}
+		}
+		catch (e)
+		{
+			::logError("mod_ac_ph_compat: 读档恢复驯化野兽状态失败: " + e);
+		}
+	};
+});
+
 // ---------- 1. 驯服冠军与随机永久伤：给驯服得到的宠物加上冠军特质与 1 处随机永久伤 ----------
 ::AC_PH_Compat.HooksMod.hook("scripts/companions/player/companions_tame", function(q)
 {
+	q.getTooltip = @(__original) function()
+	{
+		local ret = __original();
+		if (ret != null)
+		{
+			ret.push({
+				id = 14,
+				type = "text",
+				icon = "ui/icons/warning.png",
+				text = "驯服成功后进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化野兽」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）"
+			});
+		}
+		return ret;
+	};
+
 	q.onUse = @(__original) function( _user, _targetTile )
 	{
 		local actor = this.getContainer().getActor();
@@ -161,6 +261,17 @@
 				::logError("mod_ac_ph_compat: 给驯服宠物添加永久伤失败: " + e);
 			}
 		}
+
+		// Apply 3-day "驯化野兽" debuff for non-undead beast tames (undead tames use BGP.NecroPet.applyTamingUndeadDebuff).
+		local isUndeadPet = false;
+		try
+		{
+			if (newPet != null && ("BGP" in ::getroottable()) && ("NecroPet" in ::BGP) && ::BGP.NecroPet.isOwnType(newPet.getType()))
+				isUndeadPet = true;
+		}
+		catch (e) {}
+		if (!isUndeadPet)
+			::AC_PH_Compat.applyTamingBeastDebuff(actor);
 
 		if (key == null)
 			return ret;

@@ -172,7 +172,7 @@ page.addBooleanSetting("BGP_BannerBuff", true,
 
 page.addBooleanSetting("BGP_EagleEyesBuff", true,
 	"鹰眼特性强化",
-	"开启时，「鹰眼」特性额外提供 +5 远程技能、+20% 命中头部几率，并将视野加成提高至 +5；关闭后恢复原版 +1 视野。")
+	"开启时，「鹰眼」特性额外提供 +5 远程技能、+10% 命中头部几率，并将视野加成提高至 +5；关闭后恢复原版 +1 视野。")
 	.addAfterChangeCallback(function( _oldValue ) { ::BGP.refreshRosterSkills(); });
 
 ::BGP.applyVisionMult();

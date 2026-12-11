@@ -730,6 +730,12 @@
 		local days = ::BGP.NecroPet.TamingUndeadDays;
 		_actor.getFlags().set("BGP_TamingUndeadDays", days);
 		local skills = _actor.getSkills();
+		// Never double-stack with "驯化野兽": replace it cleanly with "驯化亡灵".
+		if (skills.hasSkill("effects.ac_taming_beast"))
+		{
+			skills.removeByID("effects.ac_taming_beast");
+			_actor.getFlags().set("AC_TamingBeastDays", 0);
+		}
 		local fx = skills.getSkillByID("effects.bgp_taming_undead");
 		if (fx == null)
 		{

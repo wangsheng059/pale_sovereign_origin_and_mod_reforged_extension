@@ -57,13 +57,39 @@ S.spawnCastleAttackers <- function( _contract )
     if (source != null)
         faction.copyLooks(source.Faction);
     local wave = 4 - _contract.m.AttacksRemaining;
-    local resources = (110 + (_contract.m.TargetLevel - 1) * 65 + (wave - 1) * 20) * _contract.getScaledDifficultyMult();
+    local resources = (130 + (_contract.m.TargetLevel - 1) * 75 + (wave - 1) * 35) * _contract.getScaledDifficultyMult();
     local fType = source != null ? source.Faction.getType() : (human ? ::Const.FactionType.NobleHouse : ::Const.FactionType.Bandits);
     local party = ("spawnCompactEliteSiegeParty" in faction)
         ? faction.spawnCompactEliteSiegeParty(origin, human ? "古堡讨伐军" : "强盗攻城队", false, template, resources, fType, 2)
         : faction.spawnEntity(origin, human ? "古堡讨伐军" : "强盗攻城队", false, template, resources);
     if (human)
     {
+        // Keep final headcount strictly within 20-30 by replacing up to 2 lowest-cost non-champion troops when near cap.
+        try
+        {
+            local troops = party.m.Troops;
+            while (troops != null && troops.len() > 28)
+            {
+                local lowIdx = -1;
+                local lowCost = 99999;
+                for (local i = 0; i < troops.len(); ++i)
+                {
+                    local tr = troops[i];
+                    if (("Variant" in tr) && tr.Variant > 0)
+                        continue;
+                    local c = ("Cost" in tr) ? tr.Cost : 0;
+                    if (c < lowCost)
+                    {
+                        lowCost = c;
+                        lowIdx = i;
+                    }
+                }
+                if (lowIdx < 0)
+                    break;
+                troops.remove(lowIdx);
+            }
+        }
+        catch (e) {}
         ::Const.World.Common.addTroop(party, { Type = this.holyTroop("scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran") }, false);
         ::Const.World.Common.addTroop(party, { Type = this.holyTroop("scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer") }, false);
         party.updateStrength();

@@ -5,7 +5,7 @@
 	Version = "1.1.0",
 
 	RangedSkill = 5,
-	HeadHitChance = 20,
+	HeadHitChance = 10,
 	VisionTotal = 5,
 	VanillaVision = 1
 };
