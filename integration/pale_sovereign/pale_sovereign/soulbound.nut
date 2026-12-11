@@ -95,9 +95,10 @@ S.SoulboundOrder <- ["legion", "knight", "barrow", "hex", "blood"];
 S.SoulboundStatKeys <- ["Hitpoints", "MeleeSkill", "MeleeDefense", "RangedDefense", "Initiative", "Stamina", "RangedSkill", "Bravery"];
 S.SoulboundStatNames <- ["生命", "近战技能", "近战防御", "远程防御", "主动值", "疲劳值", "远程技能", "决心"];
 S.SoulboundStatMult <- 0.8;
+S.SoulboundBraveryRange <- [85, 105];
 
 // Roll fluctuated Soulbound stats around 80% of fallen enemy base stats, enforcing >= 100 Stamina (100-125 for standard).
-// Non-blood Soulbound classes receive a flat post-roll bonus (+10 HP, +8 MeleeSkill, +5 MeleeDefense).
+// Post-roll class offsets: non-blood (+10 HP, +6 MeleeSkill, +0 MeleeDefense); blood (-2 MeleeSkill, -5 MeleeDefense); Bravery 85-105 for all.
 S.rollSoulboundStats <- function( _props, _class = "" )
 {
     local sp = this.TierStatSpread;
@@ -112,8 +113,12 @@ S.rollSoulboundStats <- function( _props, _class = "" )
     if (_class != "blood")
     {
         hp += 10;
-        ms += 8;
-        md += 5;
+        ms += 6;
+    }
+    else
+    {
+        ms = ::Math.max(1, ms - 2);
+        md -= 5;
     }
     return [
         hp,
@@ -123,7 +128,7 @@ S.rollSoulboundStats <- function( _props, _class = "" )
         this.rollStat(::Math.max(1, ::Math.floor(_props.Initiative * m)), sp.Initiative, 1),
         sta,
         this.rollStat(36, sp.RangedSkill, 1),
-        this.rollStat(120, sp.Bravery, 1)
+        ::Math.rand(this.SoulboundBraveryRange[0], this.SoulboundBraveryRange[1])
     ];
 };
 
@@ -407,7 +412,7 @@ S.recruitSoulbound <- function( _index )
     if (rec.Stats.len() <= 6)
         props.RangedSkill = this.rollStat(36, this.TierStatSpread.RangedSkill, 1);
     if (rec.Stats.len() <= 7)
-        props.Bravery = this.rollStat(120, this.TierStatSpread.Bravery, 1);
+        props.Bravery = ::Math.rand(this.SoulboundBraveryRange[0], this.SoulboundBraveryRange[1]);
     props.ActionPoints = 9;
     try { bro.fillTalentValues(); } catch (e) { ::logError("[PaleSovereign] 锁魂者天赋: " + e); }
     bro.m.Attributes = [];
