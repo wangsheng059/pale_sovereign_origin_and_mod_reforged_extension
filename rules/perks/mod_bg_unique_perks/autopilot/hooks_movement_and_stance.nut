@@ -1130,7 +1130,9 @@ local F = A.Frontline;
                 return true;
             throw e;
         }
-        if (done && this.m.Score > 0 && F.shouldSuppressEngageRanged(_entity, this.getAgent(), this.m.TargetTile, this.m.Skill))
+        local erSk = null;
+        try { erSk = this.m.Skill; } catch (eErSk) { erSk = null; }
+        if (done && this.m.Score > 0 && F.shouldSuppressEngageRanged(_entity, this.getAgent(), this.m.TargetTile, erSk))
         {
             this.m.TargetTile = null;
             this.m.Score = 0;

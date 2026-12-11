@@ -1221,7 +1221,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return bagNetPlan.Score;
         }
         // 2b-1d. P8 (`Quick Hands` 0-AP stow offhand net -> `Double Grip` `+25%` melee damage when engaged with no net target!)
-        if (F.FeatureSwitches.G82LivingTactics && inZoC && !isRanged && !isCaster && _entity.getActionPoints() >= 4)
+        if (F.FeatureSwitches.G82LivingTactics && inZoC && !isRanged && !isCaster && _entity.getActionPoints() >= 4
+            && !(("BGP_StowTriedRound" in _entity.m) && _entity.m.BGP_StowTriedRound == ::Time.getRound()))
         {
             local itStow = _entity.getItems();
             local mhStow = itStow.getItemAtSlot(::Const.ItemSlot.Mainhand);
@@ -1231,6 +1232,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 && F.emptyBagSlots(itStow) > 0 && itStow.getActionCost([ohStow]) == 0)
             {
                 this.m.Mode = "planb_stow_offhand";
+                this.m.WeaponToEquip = ohStow;
                 return 895.0;
             }
         }
@@ -2138,9 +2140,16 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             local offIt = this.m.WeaponToEquip;
             this.m.Mode = null;
             this.m.WeaponToEquip = null;
+            _entity.m.BGP_StowTriedRound <- ::Time.getRound();
+            local items = _entity.getItems();
+            if (offIt == null)
+            {
+                local curOh = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+                if (curOh != null && (curOh.getID() == "tool.throwing_net" || curOh.getID() == "tool.reinforced_throwing_net"))
+                    offIt = curOh;
+            }
             if (offIt != null)
             {
-                local items = _entity.getItems();
                 if (::BGP.Autopilot.Frontline.emptyBagSlots(items) > 0 && items.isActionAffordable([offIt]))
                 {
                     items.unequip(offIt);

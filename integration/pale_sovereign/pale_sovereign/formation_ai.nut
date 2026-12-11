@@ -251,7 +251,9 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                         case "ai_defend_shieldwall": case "ai_defend_spearwall": case "ai_defend_riposte":
                         case "ai_attack_bow": case "ai_attack_crossbow": case "ai_attack_handgonne": continue;
                         case "ai_attack_default":
-                            if (b.m.Skill != null && b.m.TargetTile != null && (b.m.Skill.isRanged()
+                            local bSk = null;
+                            try { bSk = b.m.Skill; } catch (eBSk) { bSk = null; }
+                            if (bSk != null && b.m.TargetTile != null && (bSk.isRanged()
                                 || actor.getTile().getDistanceTo(b.m.TargetTile) == 1)) continue;
                     }
                     b.m.Score = 0;

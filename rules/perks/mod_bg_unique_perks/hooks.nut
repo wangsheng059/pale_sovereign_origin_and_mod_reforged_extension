@@ -533,3 +533,42 @@ foreach (entry in [
 		return __original(_targetEntity);
 	};
 });
+
+// 3. Guard Reforged onAnySkillExecutedFully against 0-arg / 2-arg TimeUnit.Virtual callbacks (e.g. actives.hook)
+//    and dying/unplaced skill_container.onAnySkillExecutedFully setDirty errors so RF_Schedules / LastCallback never leak.
+::BGP.HooksMod.queue(">mod_reforged", function()
+{
+	local rfScheduleEvent = ::Time.scheduleEvent;
+	::Time.scheduleEvent = function( _timeUnit, _time, _func, _data )
+	{
+		local safeFunc = _func;
+		if (_timeUnit == ::TimeUnit.Virtual && _func != null)
+		{
+			safeFunc = function( _arg = null )
+			{
+				try
+				{
+					local finfo = _func.getinfos();
+					local nParams = ("parameters" in finfo && finfo.parameters != null) ? finfo.parameters.len() : 2;
+					local isVar = ("varargs" in finfo) && finfo.varargs != 0;
+					if (!isVar && nParams <= 1)
+						_func();
+					else if (!isVar && nParams >= 3)
+						_func(_arg, null);
+					else
+						_func(_arg);
+				}
+				catch (e) {}
+			};
+		}
+		rfScheduleEvent(_timeUnit, _time, safeFunc, _data);
+	};
+
+	::BGP.HooksMod.hook("scripts/skills/skill_container", function(q)
+	{
+		q.onAnySkillExecutedFully = @(__original) function( _skill, _targetTile, _targetEntity, _forFree )
+		{
+			try { return __original(_skill, _targetTile, _targetEntity, _forFree); } catch (e) {}
+		};
+	});
+}, ::Hooks.QueueBucket.AfterHooks);

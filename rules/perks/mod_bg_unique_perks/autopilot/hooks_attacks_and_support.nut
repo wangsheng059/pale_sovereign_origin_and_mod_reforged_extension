@@ -253,15 +253,16 @@ local F = A.Frontline;
 // Note: when empty-tile shift aiming is selected to avoid friendly fire, onExecute safely invokes skill.use(TargetTile) directly.
 local function safeEmptyTileAoEExecute( _behavior, _entity )
 {
+    local sk = null;
+    try { sk = _behavior.m.Skill; } catch (eAoESk) { sk = null; }
     if (::Autopilot.conf("bgpSmartFrontline")
         && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals)
         && _behavior.m.TargetTile != null && !_behavior.m.TargetTile.IsOccupiedByActor
-        && _behavior.m.Skill != null)
+        && sk != null)
     {
-        local sk = _behavior.m.Skill;
         local tt = _behavior.m.TargetTile;
         _behavior.m.TargetTile = null;
-        _behavior.m.Skill = null;
+        try { _behavior.m.Skill = null; } catch (eAoEClr) {}
         if (sk.isUsable() && sk.isAffordable() && sk.isUsableOn(tt, _entity.getTile()))
         {
             _behavior.getAgent().adjustCameraToTarget(tt);
@@ -659,8 +660,10 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
         if (!::Autopilot.isUnderAIControl(_entity) && _entity.getFaction() != ::Const.Faction.PlayerAnimals)
             return done;
         try {
-            local sk = ("Skill" in this.m) ? this.m.Skill : null;
-            local tt = ("TargetTile" in this.m) ? this.m.TargetTile : null;
+            local sk = null;
+            try { sk = this.m.Skill; } catch (eSk1) { sk = null; }
+            local tt = null;
+            try { tt = this.m.TargetTile; } catch (eTt1) { tt = null; }
             local foe = (tt != null && tt.IsOccupiedByActor) ? tt.getEntity() : null;
             if (foe == null && ("BestTarget" in this.m) && this.m.BestTarget != null)
                 foe = (typeof this.m.BestTarget == "table" && ("Target" in this.m.BestTarget)) ? this.m.BestTarget.Target : this.m.BestTarget;
@@ -706,8 +709,10 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
         if (!::Autopilot.isUnderAIControl(_entity) && _entity.getFaction() != ::Const.Faction.PlayerAnimals)
             return done;
         try {
-            local sk = ("Skill" in this.m) ? this.m.Skill : null;
-            local tt = ("TargetTile" in this.m) ? this.m.TargetTile : null;
+            local sk = null;
+            try { sk = this.m.Skill; } catch (eSk2) { sk = null; }
+            local tt = null;
+            try { tt = this.m.TargetTile; } catch (eTt2) { tt = null; }
             local foe = (tt != null && tt.IsOccupiedByActor) ? tt.getEntity() : null;
             if (foe == null && ("BestTarget" in this.m) && this.m.BestTarget != null)
                 foe = (typeof this.m.BestTarget == "table" && ("Target" in this.m.BestTarget)) ? this.m.BestTarget.Target : this.m.BestTarget;

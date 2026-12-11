@@ -448,8 +448,10 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
     {
         // Melee engagement is a generator. Inspect its plan only once the engine finishes evaluating it.
         local done = __original(_entity);
+        local hasBehSkill = false;
+        try { hasBehSkill = (this.m.Skill != null); } catch (eSk) { hasBehSkill = false; }
         if (!done || this.getID() != ::Const.AI.Behavior.ID.EngageMelee || this.getScore() <= 0
-            || (!S.isRaisedFighter(_entity) && !S.isChampionAI(_entity)) || this.m.Skill != null || this.m.TargetTile == null
+            || (!S.isRaisedFighter(_entity) && !S.isChampionAI(_entity)) || hasBehSkill || this.m.TargetTile == null
             || this.m.IsWaitingBeforeMove || this.m.IsWaitingAfterMove)
             return done;
 
