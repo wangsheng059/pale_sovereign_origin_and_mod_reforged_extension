@@ -30,6 +30,12 @@ this.pale_crusader_holy_smite_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxRange = 1;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function getWrath()
     {
         return this.getContainer().getSkillByID("effects.pale_crusader_wrath");
@@ -65,6 +71,7 @@ this.pale_crusader_holy_smite_skill <- ::inherit("scripts/skills/skill", {
 
         this.spawnAttackEffect(_targetTile, ::Const.Tactical.AttackEffectChop);
         local hit = this.attackEntity(_user, target);
+        ::PaleSovereign.playCrusaderSkillFX("holy_smite", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, { Hit = hit });
         if (hit && !::MSU.isNull(target) && target.isAlive() && !target.isDying())
         {
             local holyDmg = ::PaleSovereign.isUndeadTarget(target) ? 31 : 25;

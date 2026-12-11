@@ -40,6 +40,12 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function onCombatStarted() { this.m.CooldownLeft = 0; }
     function onTurnStart()
     {
@@ -111,16 +117,31 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.CooldownLeft = 2;
         local purified = 0;
+        local purifiedTiles = [];
         if (this.purifyCorpseTile(_targetTile))
+        {
             ++purified;
+            purifiedTiles.push(_targetTile);
+        }
         if (this.m.IsHighPriest && purified < 2)
         {
             for (local d = 0; d < 6 && purified < 2; ++d)
             {
-                if (_targetTile.hasNextTile(d) && this.purifyCorpseTile(_targetTile.getNextTile(d)))
-                    ++purified;
+                if (_targetTile.hasNextTile(d))
+                {
+                    local adj = _targetTile.getNextTile(d);
+                    if (this.purifyCorpseTile(adj))
+                    {
+                        ++purified;
+                        purifiedTiles.push(adj);
+                    }
+                }
             }
         }
+        ::PaleSovereign.playCrusaderSkillFX("sanctify", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, {
+            IsHighPriest = this.m.IsHighPriest,
+            PurifiedTiles = purifiedTiles
+        });
 
         if (_targetTile.IsOccupiedByActor)
         {

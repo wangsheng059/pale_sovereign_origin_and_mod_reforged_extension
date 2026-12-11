@@ -33,6 +33,12 @@ this.pale_crusader_inspiration_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function onCombatStarted() { this.m.UsesLeft = this.m.MaxUses; }
 
     function isUsable()
@@ -65,6 +71,7 @@ this.pale_crusader_inspiration_skill <- ::inherit("scripts/skills/skill", {
         else
             target.getSkills().add(::new("scripts/skills/effects/pale_crusader_holy_prayer_effect"));
         target.setDirty(true);
+        ::PaleSovereign.playCrusaderSkillFX("inspiration", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         return true;
     }
 });

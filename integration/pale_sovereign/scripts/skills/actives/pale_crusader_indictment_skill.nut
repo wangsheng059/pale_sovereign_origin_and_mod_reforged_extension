@@ -39,6 +39,12 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function isDesecratedCrossbowCast()
     {
         if (!this.m.FromJudgementCrossbow)
@@ -157,6 +163,9 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
                 + ::Const.UI.getColorizedEntityName(target) + " 降下「诉罪」（近防 -20、远防 -20，持续 2 回合）！");
         }
         this.spawnIcon("pale_crusader_indicted", _targetTile);
+        ::PaleSovereign.playCrusaderSkillFX("indictment", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, {
+            Desecrated = this.isDesecratedCrossbowCast()
+        });
         return true;
     }
 });

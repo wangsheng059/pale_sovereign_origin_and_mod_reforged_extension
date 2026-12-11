@@ -136,6 +136,7 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
         local name = this.m.Target == null ? "" : this.m.Target.getName();
         _vars.push(["zombie", name]);
         _vars.push(["skeleton", name]);
+        _vars.push(["ghost", name]);
         _vars.push(["living", this.m.Living == null ? "" : this.m.Living.getName()]);
         _vars.push(["townname", this.m.Town == null ? "附近的村镇" : this.m.Town.getName()]);
     }

@@ -65,7 +65,7 @@
         ::include("pale_sovereign/followers");
     if ("HumanSlaveCapture" in ::getroottable())
         ::include("pale_sovereign/captives");
-    foreach (file in ["crusader_config", "crusader_items", "crusader_world", "crusader_events", "crusader_davkul_buff"])
+    foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
 });
 

@@ -31,6 +31,12 @@ this.pale_crusader_mercy_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function onCombatStarted() { this.m.CooldownLeft = 0; }
     function onTurnStart()
     {
@@ -77,9 +83,11 @@ this.pale_crusader_mercy_skill <- ::inherit("scripts/skills/skill", {
             else
                 sk.add(::new("scripts/skills/effects/pale_crusader_light_shield_effect"));
             target.setDirty(true);
+            ::PaleSovereign.playCrusaderSkillFX("mercy_ally", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         }
         else
         {
+            ::PaleSovereign.playCrusaderSkillFX("mercy_undead", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
             ::PaleSovereign.directDamage(_user, this, target, 12);
             if (!::MSU.isNull(target) && target.isAlive() && !target.isDying())
             {

@@ -27,14 +27,14 @@ local scenes = {
     ],
     CrusaderRoam = [
         {
-            Covers = ["crusader_roam_in"],
+            Covers = ["crusader_roam_in", "crusader_roam_in_2"],
             Tips = [
                 "金红十字旗在官道前方展开。提防猎巫人冠军的零耗【诉罪】（双防 -20），用盾线或尸妖王护紧导师，同时留心附近北方贵族援军！",
                 "随军圣教牧师与大审判官会净化地上未用的尸骸，但无法驱散导师的【岁月诅咒】。优先突破侧翼斩断圣光光环。"
             ]
         },
         {
-            Covers = ["crusader_roam_out"],
+            Covers = ["crusader_roam_out", "crusader_roam_out_2"],
             Tips = [
                 "折断的金红战旗倒在血泊中。圣教祝圣装备可交给活人弟兄披挂，亦可运回古堡魂炉以幽火亵渎重铸。",
                 "把完好的遗骸封入盐桶，赶在北方领主第二波巡骑赶来前拔营转移。"

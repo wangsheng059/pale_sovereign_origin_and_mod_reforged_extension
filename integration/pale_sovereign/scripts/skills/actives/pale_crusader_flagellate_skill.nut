@@ -27,6 +27,12 @@ this.pale_crusader_flagellate_skill <- ::inherit("scripts/skills/skill", {
         this.m.FatigueCost = 0;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function onCombatStarted() { this.m.CooldownLeft = 0; }
     function onTurnStart()
     {
@@ -69,6 +75,7 @@ this.pale_crusader_flagellate_skill <- ::inherit("scripts/skills/skill", {
         else
             sk.add(::new("scripts/skills/effects/pale_crusader_flagellate_fervor_effect"));
         _user.setDirty(true);
+        ::PaleSovereign.playCrusaderSkillFX("flagellate", _user.isPlacedOnMap() ? _user.getTile() : null);
         return true;
     }
 });

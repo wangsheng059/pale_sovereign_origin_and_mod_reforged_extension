@@ -34,6 +34,12 @@ this.pale_crusader_redemption_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function onCombatStarted()
     {
         this.m.UsesLeft = this.m.MaxUses;
@@ -83,6 +89,7 @@ this.pale_crusader_redemption_skill <- ::inherit("scripts/skills/skill", {
                 sk.removeByID(id);
         }
         target.setDirty(true);
+        ::PaleSovereign.playCrusaderSkillFX("redemption", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
 
         if (!_user.isHiddenToPlayer() || !target.isHiddenToPlayer())
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 以【救赎圣言】为 " + ::Const.UI.getColorizedEntityName(target) + " 恢复了 " + heal + " 点生命值！");

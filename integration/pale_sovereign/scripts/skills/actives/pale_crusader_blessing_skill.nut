@@ -33,6 +33,12 @@ this.pale_crusader_blessing_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function onCombatStarted() { this.m.CooldownLeft = 0; }
     function onTurnStart()
     {
@@ -99,6 +105,7 @@ this.pale_crusader_blessing_skill <- ::inherit("scripts/skills/skill", {
             eff.m.MeleeBonus = ::Math.max(eff.m.MeleeBonus, this.m.IsHighPriest ? 18 : 14);
         }
         target.setDirty(true);
+        ::PaleSovereign.playCrusaderSkillFX("blessing", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
 
         if (!_user.isHiddenToPlayer() || !target.isHiddenToPlayer())
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 向 " + ::Const.UI.getColorizedEntityName(target) + " 诵下【圣佑祷文】！");

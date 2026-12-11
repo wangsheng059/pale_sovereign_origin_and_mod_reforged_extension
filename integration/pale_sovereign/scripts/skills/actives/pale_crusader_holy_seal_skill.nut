@@ -18,6 +18,12 @@ this.pale_crusader_holy_seal_skill <- ::inherit("scripts/skills/skill", {
         this.m.IsSerialized = false;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function tryBestowSeals()
     {
         if (this.m.Bestowed)
@@ -79,6 +85,10 @@ this.pale_crusader_holy_seal_skill <- ::inherit("scripts/skills/skill", {
             bestInquisitor.setDirty(true);
         }
         this.m.Bestowed = true;
+        ::PaleSovereign.playCrusaderSkillFX("holy_seal", actor.isPlacedOnMap() ? actor.getTile() : null, null, {
+            VanguardTile = bestVanguard != null && bestVanguard.isPlacedOnMap() ? bestVanguard.getTile() : null,
+            InquisitorTile = bestInquisitor != null && bestInquisitor.isPlacedOnMap() ? bestInquisitor.getTile() : null
+        });
         if (!actor.isHiddenToPlayer())
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 颁下【圣廷授印】，赐予先锋与审判圣辉！");
         return true;

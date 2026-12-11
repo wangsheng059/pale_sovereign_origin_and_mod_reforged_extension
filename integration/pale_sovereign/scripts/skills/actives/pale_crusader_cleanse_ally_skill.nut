@@ -31,6 +31,12 @@ this.pale_crusader_cleanse_ally_skill <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        ::Tactical.addResource("gfx/pale_crusader_fx.png");
+    }
+
     function onCombatStarted() { this.m.CooldownLeft = 0; }
     function onTurnStart()
     {
@@ -91,6 +97,7 @@ this.pale_crusader_cleanse_ally_skill <- ::inherit("scripts/skills/skill", {
         this.m.CooldownLeft = 3;
         this.purifyOne(_user);
         this.purifyOne(target);
+        ::PaleSovereign.playCrusaderSkillFX("cleanse_ally", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         return true;
     }
 });

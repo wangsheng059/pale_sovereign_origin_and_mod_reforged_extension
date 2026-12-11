@@ -80,7 +80,8 @@ this.pale_necromancer_background <- ::inherit("scripts/skills/backgrounds/bgp_ne
             "gfx/pale_undead_bodies.png",
             "gfx/pale_undead_injured.png",
             "gfx/pale_ghost_bodies.png",
-            "gfx/pale_ghost_heads.png"
+            "gfx/pale_ghost_heads.png",
+            "gfx/pale_crusader_fx.png"
         ])
         {
             ::Tactical.addResource(res);

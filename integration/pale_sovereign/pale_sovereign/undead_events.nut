@@ -11,7 +11,18 @@ S.uevtUnits <- function( _skeleton )
         if (!bro.isAlive() || bro.getFlags().has("PaleSoulbound"))
             return false;
         local background = S.getUndeadBackground(bro);
-        return background != null && background.m.PaleSkeleton == _skeleton;
+        return background != null && !background.m.PaleGhost && background.m.PaleSkeleton == _skeleton;
+    });
+};
+
+S.uevtGhosts <- function()
+{
+    return this.undead().filter(function( _, bro )
+    {
+        if (!bro.isAlive() || bro.getFlags().has("PaleSoulbound"))
+            return false;
+        local background = S.getUndeadBackground(bro);
+        return background != null && background.m.PaleGhost;
     });
 };
 
@@ -84,7 +95,9 @@ S.uevtStat <- function( _event, _bro, _key, _value )
         text = _bro.getName() + " " + this.AttributeNames[_key] + " [color=" + color + "]" + (_value >= 0 ? "+" : "") + _value + "[/color]" });
 };
 
-S.uevtTraitScript <- @(_key) "scripts/skills/traits/pale_undead_" + _key + "_trait";
+S.uevtTraitScript <- @(_key) _key.find("ghost_") == 0
+    ? ("scripts/skills/traits/pale_" + _key + "_trait")
+    : ("scripts/skills/traits/pale_undead_" + _key + "_trait");
 
 // 加一个亡灵专属特质；已有或与现有特质冲突时返回 false
 S.uevtGiveTrait <- function( _event, _bro, _key )
@@ -210,6 +223,24 @@ S.uevtItem <- function( _event, _script )
         this.pendingItem(_script);
         _event.m.Effects.push({ id = 10, icon = "ui/items/" + item.getIcon(), text = "仓库已满，" + item.getName() + " 将在腾出空位后自动入库" });
     }
+};
+
+S.uevtConsumeItem <- function( _event, _id )
+{
+    local stash = ::World.Assets.getStash();
+    foreach (item in stash.getItems())
+    {
+        if (item != null && item.getID() == _id)
+        {
+            local icon = "ui/items/" + item.getIcon();
+            local name = item.getName();
+            stash.remove(item);
+            _event.m.Effects.push({ id = 10, icon = icon,
+                text = "失去 [color=" + ::Const.UI.Color.NegativeEventValue + "]1[/color] " + name });
+            return true;
+        }
+    }
+    return false;
 };
 
 S.uevtRelation <- function( _event, _town, _change, _reason )
@@ -689,6 +720,262 @@ S.UndeadEvents.skeleton_picky_scavenger <- {
             {
                 S.uevtAsset(_event, "reserve", 2);
                 return "规矩就是规矩，谁也不能私吞战利品。你拿骨杖敲了敲它的头盖骨，把几块上好的骸骨统统收进尸车，%skeleton%只好空着手闷头走回队列。";
+            }
+        }
+    ]
+};
+
+// ---------------- Four Permanent Ghost World Events ----------------
+
+S.UndeadEvents.ghost_frost_hearth <- {
+    Title = "熄灭的营火", Image = "ghost_frost_hearth", Cooldown = 8, Living = true, LivingPrefer = true,
+    Text = "入夜后的林间冷得刺骨，活人弟兄们好不容易在石圈里点起一堆干柴，正围着铁锅等着肉汤烧开。可没过半刻，营火旁突然传来几声压抑的咒骂与牙齿打颤的咯咯声。你拄着骨杖走近一瞧，只见%ghost%正半悬在火堆上方，像生前的旅人一样，微微俯身把一双惨白的雾手伸到锅沿上烤火。\n\n鬼魂早已没了体温，它周身涌出的森寒灵雾一触到炭火，橘红的火舌便嘶嘶作响地萎缩下去。铁锅的提梁和支架转眼结出一排细密的白冰棱，连锅里原本咕嘟冒泡的肉汤都凝起了一层薄冰。%living%和身旁的弟兄冻得连连后退，一边哈着白气搓手，一边冲那团阴冷的幽影怒目而视。\n\n%ghost%却似乎并未察觉活人的怨气，只是空洞地望着逐渐熄灭的红炭，仿佛还在回忆某种早已遗忘的暖意。你眯起眼，打量着这股足以降霜灭焰的寒气，决定如何处置眼前的闹剧。",
+    Score = function( _event )
+    {
+        if (!S.uevtNight() || S.uevtLiving() == null)
+            return 0;
+        local units = S.uevtGhosts().filter(@(_, bro) S.uevtCount(bro, "frost_hearth") < 2);
+        return S.uevtWeight(_event, units, 8, ["trait.pale_ghost_cold_edge", "trait.pale_ghost_nightmist"], 1.8);
+    },
+    Options = [
+        {
+            Text = "顺势引出寒雾，替它的兵刃淬上一层霜锋。（3 工具、60 克朗）",
+            Usable = @(_event) ::World.Assets.getArmorParts() >= 3 && ::World.Assets.getMoney() >= 60,
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "frost_hearth");
+                S.uevtAsset(_event, "tools", -3);
+                S.uevtAsset(_event, "money", -60);
+                if (!S.uevtGiveTrait(_event, bro, "ghost_cold_edge"))
+                {
+                    S.uevtStat(_event, bro, "MeleeSkill", 2);
+                    S.uevtStat(_event, bro, "Initiative", 4);
+                }
+                return "你取来粗盐与磨石，将%ghost%散逸的阴寒死气一缕缕封进它的武器刃口。冰霜爬满冷铁的瞬间，营火虽彻底熄了，这缕游魂的杀意却比先前凌厉了数分。";
+            }
+        },
+        {
+            Text = "另起一堆干柴给活人暖身，令%ghost%改去营外夜巡。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "frost_hearth");
+                S.uevtMoodAll(_event, true, "喝上了重新烧热的肉汤");
+                if (::Math.rand(1, 100) <= 60 && S.uevtGiveTrait(_event, bro, "ghost_nightmist"))
+                {
+                }
+                else
+                {
+                    S.uevtStat(_event, bro, "MeleeDefense", 2);
+                    S.uevtXP(_event, bro, 150);
+                }
+                return "你喝令%ghost%远离营火，独自游弋到林缘雾气深处警戒。活人们很快重燃干柴、喝上了滚烫的热汤，而重归夜色的%ghost%在黑雾里反而愈发如鱼得水。";
+            }
+        },
+        {
+            Text = "由它贴着残炭静静凝思，趁寒夜打磨控魂之术。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "frost_hearth");
+                S.uevtXP(_event, S.chief(), 350);
+                S.uevtXP(_event, bro, 350);
+                S.uevtStat(_event, bro, "Bravery", 2);
+                return "你挥手让活人各回帐篷，自己留在寒气四溢的火堆旁静静诵念契约真言。待黎明将至，%ghost%散乱的执念已被彻底驯服，你对无根灵体的掌控也愈发纯熟。";
+            }
+        }
+    ]
+};
+
+S.UndeadEvents.ghost_mirror_echo <- {
+    Title = "井水中的倒影", Image = "ghost_mirror_echo", Cooldown = 12,
+    Text = "战团穿过一座长满青苔的荒废石院时，原本紧随队尾的%ghost%忽然停在了院中那口干裂的古井旁。它低俯着苍白的灵躯，定定凝视着井口深处一汪漆黑的积水，周身幽雾竟开始不受控制地向四周细细剥落。\n\n你提着枯骨法杖上前查看，借着晦暗的天光往井里一瞥，只见水面无风起皱，一圈圈涟漪中央隐约晃动着一张绝望而模糊的活人面孔。井底回荡起一阵低沉而尖厉的嗡鸣，像是临死前被死死掐断的呼救。站在一旁的几名骷髅与活人守卫都下意识握紧了兵刃，不敢靠前半步。\n\n无根游魂本就是靠执念维系形体，一旦被旧日记忆的回响牵动，轻则魂核动荡，重则溃散成无主冷风。你摸了摸怀里的灵材与骨杖，思忖着该借机重凝它的魂魄，还是干脆把这段残影一棒打散。",
+    Score = function( _event )
+    {
+        if (::World.Assets.isCamping())
+            return 0;
+        local units = S.uevtGhosts().filter(@(_, bro) S.uevtCount(bro, "mirror_echo") < 2);
+        return S.uevtWeight(_event, units, 8, ["trait.pale_ghost_frayed", "trait.pale_ghost_faint_echo", "trait.pale_ghost_stagnant"], 2.5);
+    },
+    Options = [
+        {
+            Text = "以一枚幽灵之泪重凝它的灵核。（1 幽灵之泪）",
+            Usable = @(_event) S.countItems("misc.rf_geist_tear") >= 1,
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "mirror_echo");
+                S.uevtConsumeItem(_event, "misc.rf_geist_tear");
+                S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_frayed", "trait.pale_ghost_faint_echo", "trait.pale_ghost_stagnant"]);
+                if (!S.uevtGiveTrait(_event, bro, "ghost_condensed"))
+                {
+                    S.uevtStat(_event, bro, "Hitpoints", 8);
+                    S.uevtStat(_event, bro, "MeleeDefense", 3);
+                }
+                return "你拔开瓶塞，将那滴冰冷晶莹的幽灵之泪倾入井水。幽蓝雾气骤然倒卷，尽数没入%ghost%的胸口；它涣散的轮廓瞬间收紧凝实，再无半分动摇之象。";
+            }
+        },
+        {
+            Text = "引爆井中的怨念回声，任其凝作刺骨哀嚎。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "mirror_echo");
+                S.uevtMoodAll(_event, false, "听了一整晚古井边凄厉的幽魂哀嚎");
+                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_faint_echo"]))
+                {
+                    if (!S.uevtGiveTrait(_event, bro, "ghost_wailing"))
+                    {
+                        S.uevtStat(_event, bro, "MeleeSkill", 3);
+                        S.uevtStat(_event, bro, "Bravery", 8);
+                    }
+                }
+                else
+                {
+                    S.uevtStat(_event, bro, "Bravery", 6);
+                }
+                return "你反向拨动契约咒纹，将那缕悲恸尽数扭作狂怒。一声震得石砖簌簌落灰的凄厉尖啸冲井而出，活人弟兄们捂着耳朵脸色发青，而%ghost%的怨毒却愈发彻骨。";
+            }
+        },
+        {
+            Text = "以枯骨法杖击碎水面，干脆斩断执念。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "mirror_echo");
+                S.uevtXP(_event, S.chief(), 400);
+                S.uevtXP(_event, bro, 300);
+                S.uevtStat(_event, S.chief(), "Bravery", 2);
+                return "死人没有资格回望过去。你一杖砸碎了漆黑的井面，水花四溅间，那张模糊的倒影顷刻化作泡影。%ghost%发出一声短促的低咽，旋即沉默地退回队列之中。";
+            }
+        }
+    ]
+};
+
+S.UndeadEvents.ghost_noon_haze <- {
+    Title = "烈日下的薄雾", Image = "ghost_noon_haze", Cooldown = 10,
+    Text = "正午的毒日头烤得官道尘土滚烫，连赶车的骡夫都躲到篷布阴凉下直抹汗。行至一片毫无遮蔽的开阔荒原时，队列后方忽然传来一阵细微的“滋滋”声——像是冷水泼上了滚烫的铁锅。\n\n你掀开车帘回头望去，只见炽白刺眼的日光正穿透%ghost%半透明的灵躯。它边缘的苍白幽雾在烈日炙烤下不断化作稀薄水汽向上蒸腾，原本清晰的身形肉眼可见地淡了一圈。它蜷缩着飘向棺车投下的那道窄长阴影，空洞的眼眶里透出本能的焦躁与不适。\n\n白昼行军本就是灵体大忌，若任凭烈日再晒上几个时辰，这缕好不容易收束成形的游魂怕是会元气大伤。你取出压箱底的浸盐黑布与黑铁灵匣，盘算着是花些工夫替它加固魂壳，还是干脆借酷日反过来磨砺它的灵核。",
+    Score = function( _event )
+    {
+        if (S.uevtNight())
+            return 0;
+        local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
+        if ([T.Plains, T.Steppe, T.Desert, T.Badlands, T.Hills, T.Tundra].find(t) == null)
+            return 0;
+        local units = S.uevtGhosts().filter(@(_, bro) S.uevtCount(bro, "noon_haze") == 0);
+        return S.uevtWeight(_event, units, 8, ["trait.pale_ghost_sun_shy", "trait.pale_ghost_frayed"], 2.5);
+    },
+    Options = [
+        {
+            Text = "以盐布与灵材为它重塑避光魂壳。（2 点防腐尸骸、80 克朗）",
+            Usable = @(_event) S.get("Reserve") >= 2 && ::World.Assets.getMoney() >= 80,
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "noon_haze");
+                S.uevtAsset(_event, "reserve", -2);
+                S.uevtAsset(_event, "money", -80);
+                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_sun_shy", "trait.pale_ghost_frayed"]))
+                {
+                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, "ghost_ethereal"))
+                    {
+                    }
+                    else
+                    {
+                        S.uevtStat(_event, bro, "MeleeDefense", 3);
+                        S.uevtStat(_event, bro, "Initiative", 6);
+                    }
+                }
+                return "你以粗盐黑布遮住骄阳，借防腐死气替%ghost%重新收束散逸的灵丝。待它再度飘出车影时，形体在日光下已不再发颤，飘忽难测的身法反倒更胜从前。";
+            }
+        },
+        {
+            Text = "逼它在烈日下行军，以炽光淬炼灵核。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "noon_haze");
+                S.uevtHurt(_event, bro, 0.15);
+                S.uevtStat(_event, bro, "Hitpoints", 5);
+                S.uevtStat(_event, bro, "Bravery", 5);
+                S.uevtXP(_event, bro, 350);
+                return "逃避阳光只会让它永远畏缩。你强令%ghost%顶着正午骄阳跟在队列外侧，炽光灼去了一层虚浮外雾，留下的灵核却如百炼冷铁般愈发坚韧不屈。";
+            }
+        },
+        {
+            Text = "令它躲进棺车阴影下歇到黄昏。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "noon_haze");
+                S.uevtXP(_event, bro, 200);
+                return "没必要在赶路时白白损耗战力。你掀开棺车篷布一角让%ghost%蛰伏其中，待暮色重新铺满荒原，它便无声无息地滑出阴影，完好无损地归了队。";
+            }
+        }
+    ]
+};
+
+S.UndeadEvents.ghost_silent_scout <- {
+    Title = "雾中引路人", Image = "ghost_silent_scout", Cooldown = 15,
+    Text = "暮霭低垂，前方林洼被一层湿冷的浓雾彻底吞没。腐泥与青苔覆盖着湿滑的乱石滩，重甲步兵与尸车若是贸然闯入，保不齐就会陷进泥潭，或是撞进盗匪设下的埋伏。\n\n正当提灯探路的斥候踌躇不前时，%ghost%悄无声息地滑出了队列。它贴着水面与泥沼上方三尺轻盈掠过，既不惊起水花，也不留半个脚印，只在浓雾里拖出一道若有似无的幽蓝尾迹。不多时，它便从密林深处折返，朝斜坡下一座半塌的古石冢微微颔首——顺着它指明的窄道望去，枯树盘根间竟卡着一只锈迹斑斑的包铁旧箱，四周却隐约传来枯枝折断的细响，不知是野兽还是暗哨。\n\n斥候压低嗓门请示：趁夜色跟上这缕幽影去起出那口古箱，还是让它先去惊散暗处的眼睛？",
+    Score = function( _event )
+    {
+        local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
+        local misty = [T.Swamp, T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest, T.Hills, T.Mountains].find(t) != null;
+        if (!misty && !S.uevtNight())
+            return 0;
+        local units = S.uevtGhosts();
+        return S.uevtWeight(_event, units, 7, ["trait.pale_ghost_silent_glide", "trait.pale_ghost_nightmist"], 1.6);
+    },
+    Options = [
+        {
+            Text = "顺着灵雾轨迹摸进泥洼，起出树根下的铁箱。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtAsset(_event, "money", ::Math.rand(110, 180));
+                if (::Math.rand(1, 100) <= 35)
+                    S.uevtItem(_event, "loot/rf_geist_tear_item");
+                else
+                    S.uevtItem(_event, "loot/ancient_gold_coins_item");
+                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_stagnant"]))
+                {
+                    if (::Math.rand(1, 100) <= 50 && S.uevtGiveTrait(_event, bro, "ghost_silent_glide"))
+                    {
+                    }
+                    else
+                        S.uevtStat(_event, bro, "Initiative", 5);
+                }
+                return "借着%ghost%留下的淡淡光痕，你带着几名好手踩着暗石稳稳绕过烂泥，撬开了那只尘封已久的包铁旧箱。满载而归时，雾里窥视的暗影早已不知所踪。";
+            }
+        },
+        {
+            Text = "命%ghost%抢先潜入雾中惊散暗处的伏兵与野兽。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtXP(_event, bro, 350);
+                if (::Math.rand(1, 100) <= 50 && (S.uevtGiveTrait(_event, bro, "ghost_silent_glide") || S.uevtGiveTrait(_event, bro, "ghost_ethereal")))
+                {
+                }
+                else
+                {
+                    S.uevtStat(_event, bro, "MeleeSkill", 2);
+                    S.uevtStat(_event, bro, "MeleeDefense", 2);
+                }
+                return "%ghost%如冷风般扑进树影深处，雾中很快响起一阵惊慌失措的惨叫与杂乱脚步声。等它飘然归队时，前路已彻底清净，它的猎杀本能也在夜雾里愈发老练。";
+            }
+        },
+        {
+            Text = "只让它沿途标出干路与路边残骸，稳妥绕行。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtAsset(_event, "reserve", 2);
+                S.uevtXP(_event, bro, 200);
+                S.uevtMoodAll(_event, true, "靠幽灵带路绕开了泥潭与伏击");
+                return "你不愿为一只来路不明的旧箱冒险。%ghost%在前头无声引路，带战团顺着高地干路安稳绕出浓雾，沿途还顺手收拢了几具尚可封存的路边残骸。";
             }
         }
     ]
