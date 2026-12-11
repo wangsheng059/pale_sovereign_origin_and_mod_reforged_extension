@@ -1007,6 +1007,25 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
             }
+            // Gen 86.3: When HoldLine & High-Ground defense have released and the melee squad marches into fog (`Enemies.len() == 0`),
+            // let Mentor safely follow 2-3 hexes behind the advancing melee pack instead of staying stranded on the old ridge!
+            if (isCaster && !inZoC && !decision.Hold
+                && !(("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef)
+                && !_entity.getCurrentProperties().IsRooted
+                && _entity.getActionPoints() >= 3
+                && this.m.BlockedRound != ::Time.getRound()
+                && this.m.KitedRound != ::Time.getRound()
+                && this.m.CasterReposRound != ::Time.getRound()
+                && this.m.MovedTileID == -1)
+            {
+                local fogFollowTile = F.findCasterRepositionTile(this, _entity, info);
+                if (fogFollowTile != null && fogFollowTile.ID != myTile.ID)
+                {
+                    this.m.Mode = "caster_reposition";
+                    this.m.TargetTile = fogFollowTile;
+                    return 65.0;
+                }
+            }
             return ::Const.AI.Behavior.Score.Zero;
         }
 
@@ -1983,12 +2002,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 5d. Gen 37 Safe Caster Reposition: when a healthy Mentor / Necromancer has no immediate spell in range
-        // and would otherwise Idle far behind Lich King / corpses / frontline, step 1-2 safe tiles closer (>= 4 from melee, covered from archers).
-        // Score 15 sits strictly below ALL spell-casting / raise / possess behaviors and strictly above ai_idle (1).
-        // Never reposition mid-turn after spending AP (e.g. after unleashing companion or casting a spell).
-        if (isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted
-            && _entity.getActionPoints() >= _entity.getActionPointsMax()
+        // 5d. Gen 37 + Gen 86.3 Safe Caster Squad-Cohesion Follow: when a healthy Mentor / Necromancer has no immediate spell in range
+        // and the squad is advancing (NOT holding line/high ground), follow 2-3 hexes behind the advancing melee pack (up to 3-4 hexes / 8 AP).
+        // Score 65 sits strictly below ALL spell-casting / raise / possess behaviors (>= 130) and kite (1750), strictly above ai_idle (1).
+        if (isCaster && !inZoC && !decision.Hold
+            && !(("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef)
+            && !_entity.getCurrentProperties().IsRooted
+            && _entity.getActionPoints() >= 3
             && this.m.BlockedRound != ::Time.getRound()
             && this.m.KitedRound != ::Time.getRound()
             && this.m.CasterReposRound != ::Time.getRound()
@@ -1999,7 +2019,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             {
                 this.m.Mode = "caster_reposition";
                 this.m.TargetTile = reposTile;
-                return 15.0;
+                return 65.0;
             }
         }
 

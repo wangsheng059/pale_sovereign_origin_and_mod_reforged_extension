@@ -447,12 +447,14 @@ foreach (_k, _v in {
     {
         if (!this.isCasterRole(_actor) || _actor.getCurrentProperties().IsRooted)
             return null;
+        if (_info == null || _info.HoldLine || (("HoldingHighGroundDef" in _info) && _info.HoldingHighGroundDef))
+            return null;
         local myTile = _actor.getTile();
         if (myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
             return null;
         local ap = _actor.getActionPoints();
         local availFat = _actor.getFatigueMax() - _actor.getFatigue();
-        if (ap < _actor.getActionPointsMax())
+        if (ap < 3)
             return null;
         local hpPct = _actor.getHitpointsPct();
         local isGoblinPoisoned = _actor.getSkills().hasSkill("effects.goblin_poison");
@@ -573,26 +575,60 @@ foreach (_k, _v in {
                     wantDist = 4;
                 }
             }
+            // Gen 86.3: Squad-cohesion melee-pack follow anchor (works identically with visible foes OR ObsEnemyTiles fog memory!).
+            // Anchor on the centroid of advancing melee brothers (or full melee pack) instead of the closest lagging/unacted ally!
+            local myED = this.infoEnemyDistMetricsAt(myTile, _info).Min;
+            local meleeBros = [];
+            local advMelee = [];
+            local frontMeleeED = 99;
+            foreach (bro in _info.Brothers)
+            {
+                if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
+                if (bro.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local bt = bro.getTile();
+                if (bt == null) continue;
+                local broED = this.infoEnemyDistMetricsAt(bt, _info).Min;
+                if (broED < frontMeleeED) frontMeleeED = broED;
+                meleeBros.push(bt);
+                if (myTile.getDistanceTo(bt) >= 3 && (myED >= 99 || broED <= myED - 2))
+                    advMelee.push(bt);
+            }
             if (anchorTile == null)
             {
-                local bestAlly = null;
-                local bestAllyD = 99;
-                foreach (bro in _info.Brothers)
+                local pack = advMelee.len() >= 2 ? advMelee : meleeBros;
+                if (pack.len() == 0)
                 {
-                    if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
-                    local d = myTile.getDistanceTo(bro.getTile());
-                    if (d < bestAllyD) { bestAllyD = d; bestAlly = bro.getTile(); }
+                    foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+                    {
+                        if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap()) continue;
+                        pack.push(u.getTile());
+                    }
                 }
-                foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
+                if (pack.len() > 0)
                 {
-                    if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap()) continue;
-                    local d = myTile.getDistanceTo(u.getTile());
-                    if (d < bestAllyD) { bestAllyD = d; bestAlly = u.getTile(); }
-                }
-                if (bestAlly != null && bestAllyD > 5)
-                {
-                    anchorTile = bestAlly;
-                    wantDist = 4;
+                    local sx = 0.0, sy = 0.0;
+                    foreach (pt in pack)
+                    {
+                        sx += pt.SquareCoords.X.tofloat();
+                        sy += pt.SquareCoords.Y.tofloat();
+                    }
+                    local cx = sx / pack.len().tofloat();
+                    local cy = sy / pack.len().tofloat();
+                    local bestCentTile = null;
+                    local bestCentSq = 999999.0;
+                    foreach (pt in pack)
+                    {
+                        local dx = pt.SquareCoords.X.tofloat() - cx;
+                        local dy = pt.SquareCoords.Y.tofloat() - cy;
+                        local d2 = dx * dx + dy * dy;
+                        if (d2 < bestCentSq) { bestCentSq = d2; bestCentTile = pt; }
+                    }
+                    local triggerDist = advMelee.len() >= 2 ? 3 : 4;
+                    if (bestCentTile != null && myTile.getDistanceTo(bestCentTile) >= triggerDist)
+                    {
+                        anchorTile = bestCentTile;
+                        wantDist = 2;
+                    }
                 }
             }
         }
@@ -603,16 +639,29 @@ foreach (_k, _v in {
         if (curAnchorDist <= wantDist)
             return null;
 
-        local maxMoveAP = ::Math.min(ap, 4);
+        local frontMeleeEDAll = 99;
+        foreach (broF in _info.Brothers)
+        {
+            if (broF.getID() == _actor.getID() || this.isCasterRole(broF) || this.isRangedRole(broF)) continue;
+            if (broF.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local btF = broF.getTile();
+            if (btF == null) continue;
+            local bED = this.infoEnemyDistMetricsAt(btF, _info).Min;
+            if (bED < frontMeleeEDAll) frontMeleeEDAll = bED;
+        }
+
+        local lagDist = curAnchorDist - wantDist;
+        local maxMoveAP = (lagDist >= 3) ? ::Math.min(ap, 8) : ::Math.min(ap, 5);
+        local maxSteps = ::Math.max(1, ::Math.min(4, (maxMoveAP / 2).tointeger()));
         local sniperRange = _info.EnemyProjectileRanged >= 5.0 ? 8 : 7;
         local coverSaturated = _info.EnemyProjectileRanged >= (this.FeatureSwitches.EliteVolleyFocus ? 8.0 : 10.0);
-        local minSafeMelee = (_info.ActiveEnemies <= 2 && hpPct >= 0.75)
+        local minSafeMelee = (_info.ActiveEnemies <= 2 && !_info.HasUndiscovered && hpPct >= 0.75)
             ? 3
             : ((_info.EnemyChargers >= 3 || (this.FeatureSwitches.EliteVolleyFocus && _info.EnemyProjectileRanged >= 6.0)) ? 5 : 4);
 
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
-        local candidates = this.tilesInRange(myTile, 1, maxMoveAP >= 4 ? 2 : 1);
+        local candidates = this.tilesInRange(myTile, 1, maxSteps);
         local bestTile = null;
         local bestScore = 0.0;
 
@@ -635,6 +684,13 @@ foreach (_k, _v in {
             }
             if (minMeleeDist < minSafeMelee)
                 continue;
+            // Strictly stay behind our human melee frontline (works with both visible foes and ObsEnemyTiles fog memory!).
+            if (frontMeleeEDAll < 99)
+            {
+                local destED = this.infoEnemyDistMetricsAt(dest, _info).Min;
+                if (destED < ::Math.max(minSafeMelee, frontMeleeEDAll + 1))
+                    continue;
+            }
 
             local newCover = true;
             if (_info.EnemyProjectileRanged >= 2.0)

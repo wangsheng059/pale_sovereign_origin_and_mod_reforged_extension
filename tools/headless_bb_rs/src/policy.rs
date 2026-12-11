@@ -3259,8 +3259,25 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 }
             }
         }
+        let mut n_flat_adv_melee = 0usize;
+        if n_elev_allies >= 2 {
+            let elev_avg_d_chk = elev_foe_d_sum / (n_elev_allies as i32);
+            for j in 0..b.n_actors {
+                let al = &b.actors[j];
+                if al.alive() && !al.non_combatant() && al.side == side
+                    && !al.is_summon() && !al.is_chief() && !al.is_ranged() && al.tile >= 0
+                    && (b.map.levels[al.tile as usize] as i32) <= min_ally_lvl
+                {
+                    let mut ad = 99i32;
+                    for &fi in &foes[..nf] { ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile)); }
+                    if ad <= elev_avg_d_chk - 2 {
+                        n_flat_adv_melee += 1;
+                    }
+                }
+            }
+        }
         let cur_lvl_h = b.map.levels[a.tile as usize] as i32;
-        let holding_hg_def = n_elev_allies >= 2 && engaged_allies_r == 0 && n_ranged_foes <= n_ranged_allies_r;
+        let holding_hg_def = n_elev_allies >= 2 && n_flat_adv_melee < 2 && engaged_allies_r == 0 && n_ranged_foes <= n_ranged_allies_r;
         // Case 1: Brother/Mentor already on elevated high ground holds ridge (never walks down onto flat ground in cand[0]!)
         if holding_hg_def && cur_lvl_h >= min_ally_lvl + 1 && min_ed > pri.max_r {
             if a.wait_spent == 0 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
@@ -3328,7 +3345,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     // 11. Tactical Movement (Chief safe-kite + melee/ranged movement with Rule #14 dz_melee/dz_ranged split + REGIME_ENEMY_AGGRO flanking/polearm snipe)
     if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
         if a.is_chief() {
-            // Keep Pale Mentor safely back at dist 5..7 behind front line
+            // Keep Pale Mentor safely back at dist 5..7 behind front line, AND follow 2-3 hexes behind an advancing melee squad!
             if min_ed <= 4 {
                 let rg = compute_reachable(b, uid, a.ap.min(6));
                 let mut best_t: i16 = -1;
@@ -3347,6 +3364,80 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     let bu = best_t as usize;
                     if move_actor(b, uid, best_t, rg.best_ap[bu], rg.best_fat[bu], rg.best_steps[bu]) {
                         return 1;
+                    }
+                }
+            } else if min_ed > 5 && a.ap >= 3 {
+                // Gen 86.3: Follow advancing melee pack (strictly staying behind `front_melee_d + 1` and >= 5 from enemies).
+                let mut all_melee: Vec<(i16, i32)> = Vec::new();
+                let mut adv_melee: Vec<(i16, i32)> = Vec::new();
+                let mut front_melee_d = 99i32;
+                for j in 0..b.n_actors {
+                    if j == uid { continue; }
+                    let al = &b.actors[j];
+                    if al.alive() && !al.non_combatant() && al.side == side
+                        && !al.is_summon() && !al.is_chief() && !al.is_ranged() && al.tile >= 0
+                    {
+                        let mut ad = 99i32;
+                        for &fi in &foes[..nf] { ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile)); }
+                        front_melee_d = front_melee_d.min(ad);
+                        all_melee.push((al.tile, ad));
+                        if b.map.tile_dist(a.tile, al.tile) >= 3 && ad <= min_ed - 2 {
+                            adv_melee.push((al.tile, ad));
+                        }
+                    }
+                }
+                let pack = if adv_melee.len() >= 2 { &adv_melee } else { &all_melee };
+                if !pack.is_empty() && front_melee_d < 99 && min_ed >= front_melee_d + 2 {
+                    let mut sx = 0.0f32;
+                    let mut sy = 0.0f32;
+                    for &(pt, _) in pack {
+                        sx += b.map.pos_x[pt as usize] as f32;
+                        sy += b.map.pos_y[pt as usize] as f32;
+                    }
+                    let cx = sx / (pack.len() as f32);
+                    let cy = sy / (pack.len() as f32);
+                    let mut pack_tile: i16 = -1;
+                    let mut best_sq = 1e9f32;
+                    for &(pt, _) in pack {
+                        let dx = b.map.pos_x[pt as usize] as f32 - cx;
+                        let dy = b.map.pos_y[pt as usize] as f32 - cy;
+                        let d2 = dx * dx + dy * dy;
+                        if d2 < best_sq {
+                            best_sq = d2;
+                            pack_tile = pt;
+                        }
+                    }
+                    let trig_d = if adv_melee.len() >= 2 { 3 } else { 4 };
+                    let cur_pack_d = if pack_tile >= 0 { b.map.tile_dist(a.tile, pack_tile) } else { 0 };
+                    if pack_tile >= 0 && cur_pack_d >= trig_d {
+                        let rg = compute_reachable(b, uid, a.ap.min(8));
+                        let mut best_t: i16 = -1;
+                        let mut best_sc = 0.0f32;
+                        let min_safe_ed = 5.max(front_melee_d + 1);
+                        for ri in 0..rg.n_reach {
+                            let t = rg.reachable[ri];
+                            if t == a.tile || zoc_count_at(b, t, side) > 0 { continue; }
+                            let tu = t as usize;
+                            let nd_pack = b.map.tile_dist(t, pack_tile);
+                            if nd_pack >= cur_pack_d { continue; }
+                            let mut nm = 99i32;
+                            for &fi in &foes[..nf] { nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile)); }
+                            if nm < min_safe_ed { continue; }
+                            let sc = ((cur_pack_d - nd_pack) as f32) * 14.0
+                                + if nd_pack >= 2 { 4.0 } else { 0.0 }
+                                + (b.map.levels[tu] as f32) * 2.0
+                                - (rg.best_ap[tu] as f32) * 0.5;
+                            if sc > best_sc {
+                                best_sc = sc;
+                                best_t = t;
+                            }
+                        }
+                        if best_t >= 0 {
+                            let bu = best_t as usize;
+                            if move_actor(b, uid, best_t, rg.best_ap[bu], rg.best_fat[bu], rg.best_steps[bu]) {
+                                return 1;
+                            }
+                        }
                     }
                 }
             }
@@ -4486,16 +4577,84 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         if min_ally_lvl_c >= 99 { min_ally_lvl_c = 0; }
         let mut n_elev_c = 0usize;
+        let mut elev_foe_d_sum_c = 0i32;
         for j in 0..b.n_actors {
             let al = &b.actors[j];
             if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0
                 && (b.map.levels[al.tile as usize] as i32) >= min_ally_lvl_c + 1
             {
                 n_elev_c += 1;
+                let mut ad = 99i32;
+                for &fi in &foes[..nf] { ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile)); }
+                elev_foe_d_sum_c += ad;
+            }
+        }
+        let mut n_flat_adv_melee_c = 0usize;
+        if n_elev_c >= 2 {
+            let elev_avg_dc = elev_foe_d_sum_c / (n_elev_c as i32);
+            for j in 0..b.n_actors {
+                let al = &b.actors[j];
+                if al.alive() && !al.non_combatant() && al.side == side
+                    && !al.is_summon() && !al.is_chief() && !al.is_ranged() && al.tile >= 0
+                    && (b.map.levels[al.tile as usize] as i32) <= min_ally_lvl_c
+                {
+                    let mut ad = 99i32;
+                    for &fi in &foes[..nf] { ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile)); }
+                    if ad <= elev_avg_dc - 2 {
+                        n_flat_adv_melee_c += 1;
+                    }
+                }
             }
         }
         let holding_hg_c = side == 0 && !b.is_mirror && b.round <= 6
-            && engaged_allies_pre == 0 && n_ranged_foes == 0 && n_elev_c >= 2;
+            && engaged_allies_pre == 0 && n_ranged_foes == 0 && n_elev_c >= 2 && n_flat_adv_melee_c < 2;
+        // Gen 86.3: Precompute melee-pack follow anchor for Pale Mentor (`is_chief`) when squad is advancing off the ridge.
+        let mut chief_pack_tile: i16 = -1;
+        let mut chief_cur_pack_d = 0i32;
+        let mut chief_front_melee_d = 99i32;
+        if a.is_chief() && !holding_hg_c && min_foe_d > 5 {
+            let mut all_m: Vec<i16> = Vec::new();
+            let mut adv_m: Vec<i16> = Vec::new();
+            for j in 0..b.n_actors {
+                if j == uid { continue; }
+                let al = &b.actors[j];
+                if al.alive() && !al.non_combatant() && al.side == side
+                    && !al.is_summon() && !al.is_chief() && !al.is_ranged() && al.tile >= 0
+                {
+                    let mut ad = 99i32;
+                    for &fi in &foes[..nf] { ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile)); }
+                    chief_front_melee_d = chief_front_melee_d.min(ad);
+                    all_m.push(al.tile);
+                    if b.map.tile_dist(a.tile, al.tile) >= 3 && ad <= min_foe_d - 2 {
+                        adv_m.push(al.tile);
+                    }
+                }
+            }
+            let pack = if adv_m.len() >= 2 { &adv_m } else { &all_m };
+            if !pack.is_empty() && chief_front_melee_d < 99 && min_foe_d >= chief_front_melee_d + 2 {
+                let mut sx = 0.0f32;
+                let mut sy = 0.0f32;
+                for &pt in pack {
+                    sx += b.map.pos_x[pt as usize] as f32;
+                    sy += b.map.pos_y[pt as usize] as f32;
+                }
+                let cx = sx / (pack.len() as f32);
+                let cy = sy / (pack.len() as f32);
+                let mut best_sq = 1e9f32;
+                for &pt in pack {
+                    let dx = b.map.pos_x[pt as usize] as f32 - cx;
+                    let dy = b.map.pos_y[pt as usize] as f32 - cy;
+                    let d2 = dx * dx + dy * dy;
+                    if d2 < best_sq {
+                        best_sq = d2;
+                        chief_pack_tile = pt;
+                    }
+                }
+                if chief_pack_tile >= 0 {
+                    chief_cur_pack_d = b.map.tile_dist(a.tile, chief_pack_tile);
+                }
+            }
+        }
         let mut cov_items: Vec<(f32, i16)> = Vec::new();
         let mut flk_items: Vec<(f32, i16)> = Vec::new();
         for ri in 0..rg.n_reach {
@@ -4504,6 +4663,23 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             let ap_left = a.ap - rg.best_ap[tu];
             let dz = zoc_count_at(b, t, side);
             let lvl_gain = (b.map.levels[tu] - cur_lvl) as f32;
+            // Gen 86.3: Safe Mentor squad-cohesion follow candidate (`move_cover`, kind=15) when squad advances ahead of Mentor!
+            if a.is_chief() && !holding_hg_c && dz == 0 && chief_pack_tile >= 0
+                && chief_cur_pack_d >= 3 && min_foe_d >= chief_front_melee_d + 2 && t != a.tile
+            {
+                let nd_pack = b.map.tile_dist(t, chief_pack_tile);
+                if nd_pack <= chief_cur_pack_d - 2 && nd_pack >= 1 {
+                    let mut nm = 99i32;
+                    for &fi in &foes[..nf] { nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile)); }
+                    if nm >= 5.max(chief_front_melee_d + 1) {
+                        let follow_sc = ((chief_cur_pack_d - nd_pack) as f32) * 16.0
+                            + if nd_pack >= 2 { 4.0 } else { 0.0 }
+                            + (b.map.levels[tu] as f32) * 2.0
+                            - (rg.best_ap[tu] as f32) * 0.4;
+                        cov_items.push((follow_sc, t));
+                    }
+                }
+            }
             // Defensive / high-ground / out-of-bow-box / cramped-Dodge escape ONLY (zero flat-plains drift!)
             if dz == 0
                 && (n_ranged_foes >= 2 || a.is_ranged() || lvl_gain >= 1.0 || dodge_cramped)

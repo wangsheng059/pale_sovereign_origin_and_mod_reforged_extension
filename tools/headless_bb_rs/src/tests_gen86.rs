@@ -493,3 +493,46 @@ fn test_g86_hotfix_mentor_never_leads_off_high_ground() {
         }
     }
 }
+
+#[test]
+fn test_g86_hotfix_mentor_follows_advancing_squad() {
+    // Exact Round-5 Davkul telemetry geometry (`telemetry_rs_1796962942_41200.jsonl` F#23):
+    // 4 melee brothers already marched east to x=12..13 (Level=0), 2 slower brothers still at (7,13)/(7,14,L1),
+    // Mentor 152683 (isChief) at (7,15,L1), cultists at (20,15)/(20,16).
+    let payload = json!({
+        "w": 24, "h": 24, "round": 5, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 152683,
+        "tq": [152684, 152685, 154897, 154899],
+        "tiles": [
+            [7, 13, 1, 0, 0, 0, 0], [7, 14, 1, 0, 0, 0, 0], [7, 15, 1, 0, 0, 0, 0],
+            [8, 13, 1, 0, 0, 0, 0], [8, 14, 1, 0, 0, 0, 0], [8, 15, 1, 0, 0, 0, 0]
+        ],
+        "actors": [
+            {"id": 152683, "side": 0, "x": 7,  "y": 15, "hp": 64, "hpMax": 64, "bArm": 20, "bArmMax": 20, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 50, "rsk": 30, "mdef": 5,  "rdef": 0, "init": 85,  "dMin": 20, "dMax": 30, "mor": 3, "pAp": 5, "pMaxR": 2, "is2H": true, "isChief": true, "turnDone": 0},
+            {"id": 152684, "side": 0, "x": 7,  "y": 13, "hp": 66, "hpMax": 66, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 58, "rsk": 30, "mdef": 15, "rdef": 10, "init": 80, "dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+            {"id": 152685, "side": 0, "x": 7,  "y": 14, "hp": 64, "hpMax": 64, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 5,  "rdef": 0,  "init": 82, "dMin": 30, "dMax": 50, "mor": 3, "pAp": 5, "pMaxR": 2, "is2H": true, "turnDone": 0},
+            {"id": 153035, "side": 0, "x": 12, "y": 14, "hp": 50, "hpMax": 50, "bArm": 15, "bArmMax": 15, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 0, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0,  "init": 95, "dMin": 20, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1},
+            {"id": 153041, "side": 0, "x": 12, "y": 13, "hp": 60, "hpMax": 60, "bArm": 15, "bArmMax": 15, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 0, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0,  "init": 97, "dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1},
+            {"id": 153053, "side": 0, "x": 13, "y": 13, "hp": 56, "hpMax": 56, "bArm": 15, "bArmMax": 15, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 0, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0,  "init": 98, "dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1},
+            {"id": 153141, "side": 0, "x": 12, "y": 16, "hp": 60, "hpMax": 60, "bArm": 15, "bArmMax": 15, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 0, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0,  "init": 103,"dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1},
+            {"id": 154897, "side": 1, "x": 20, "y": 15, "hp": 70, "hpMax": 70, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0,  "init": 84, "dMin": 20, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 154899, "side": 1, "x": 20, "y": 16, "hp": 70, "hpMax": 70, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5,  "rdef": 0,  "init": 82, "dMin": 20, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+
+    let (mut st, ruid) = parse_live_public_json(&payload, 86301).expect("parse r5 mentor follow");
+    // 1. generate_candidates_rs MUST emit a `move_cover (kind=15)` follow tile advancing to x in 9..12 (behind melee line!)
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    let has_follow_cand = cands.iter().any(|c| {
+        if c.kind != 15 { return false; }
+        let cx = st.map.pos_x[c.dest_tile as usize];
+        cx >= 9 && cx < 12
+    });
+    assert!(has_follow_cand, "Mentor must emit kind=15 follow candidate into x=9..11 behind advancing melee pack (cands={:?})", cands);
+
+    // 2. step_actor_regime MUST move Mentor east off the abandoned hill (x >= 9) while staying behind melee frontline (x < 12)
+    let res = step_actor_regime(&mut st, ruid, REGIME_DEFAULT);
+    assert_eq!(res, 1, "Mentor must actively follow advancing melee pack (got res={})", res);
+    let end_x = st.map.pos_x[st.actors[ruid].tile as usize];
+    assert!(end_x >= 9 && end_x < 12, "Mentor must follow into x=9..11 pocket behind melee pack (ended at x={})", end_x);
+}
