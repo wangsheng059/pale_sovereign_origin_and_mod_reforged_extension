@@ -76,7 +76,7 @@ S.SoulboundClasses <- {
     blood = {
         Name = "血族", Skeleton = false, Look = "tomb_blademaster",
         Description = "暗夜里的捕食者如今被锁在导师影子里。它照样嗜血，只是该扑向哪根喉咙，得听绳索那一头吩咐。",
-        Scripts = ["vampire", "vampire_low", "rf_vampire_lord"],
+        Scripts = ["vampire", "vampire_low", "rf_vampire_lord", "black_pyramid_mummy"],
         Groups = [["sword", "cleaver"], ["swift", "power"], ["light_armor", "medium_armor"], ["agile", "fast"]],
         Excluded = ["bow", "crossbow", "throwing", "ranged", "shield", "heavy_armor"],
         Weighted = ["dagger", "axe"],

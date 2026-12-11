@@ -13,7 +13,7 @@ S.Souls <- [
     { Name = "堕落英雄之魂", Icon = "skills/pale_fallen", Desc = "旧日悍将死后留下的蛮劲，挥起兵器又沉又狠。近战技能 +5，近战伤害 +10%。",
       Scripts = ["zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard", "zombie_betrayer", "zombie_boss", "rf_draugr_hero", "rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard"] },
     { Name = "血族之魂", Icon = "skills/pale_vampire", Desc = "暗夜猎手对鲜血的渴求渗进枯骨，见血就能续命。攻击造成生命伤害时，恢复相当于该生命伤害 25% 的生命。",
-      Scripts = ["vampire", "vampire_low", "rf_vampire_lord"] },
+      Scripts = ["vampire", "vampire_low", "rf_vampire_lord", "black_pyramid_mummy"] },
     { Name = "护驾遗志", Icon = "skills/pale_banner", Desc = "哪怕身躯化作枯骨，它依然记得自己曾立在君王身前。每场战斗首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半。",
       Scripts = [] },
     { Name = "军团统帅之魂", Icon = "skills/pale_soul_legate", Desc = "旧帝国军团长临阵的章法还在骨头里，进退都稳。近战技能 +5，近战防御 +5，决心 +10。",
@@ -39,7 +39,7 @@ S.Souls <- [
     { Name = "骑士之魂", Icon = "skills/pale_soul_knight", Desc = "重甲骑士顶着刀林箭雨冲阵的沉稳定力犹存，面对近身搏杀从容不迫。近战防御 +5，受到的近战伤害 −10%。",
       Scripts = ["knight", "hedge_knight", "rf_knight_anointed", "rf_marshal"] },
     { Name = "狼王之魂", Icon = "skills/pale_soul_wolf", Desc = "狂暴兽王扑杀猎物时的凌厉迅捷融入了肢节，动若奔雷。主动值 +20，近战技能 +3。",
-      Scripts = ["direwolf_high", "rf_hollenhund", "hyena_high"] },
+      Scripts = ["direwolf_high", "black_pyramid_direwolf_champion", "rf_hollenhund", "hyena_high"] },
     { Name = "上古神兽之魂", Icon = "skills/pale_soul_ancient", Desc = "上古巨兽的筋骨残意护住这具身躯，刀剑术法都难伤其根本。受到的所有伤害 −15%。",
       Scripts = ["trickster_god", "kraken"] },
     { Name = "圣殿骑士之魂", Icon = "skills/pale_soul_crusader_paladin", Desc = "圣殿骑士临死未折的守护圣印被黄铜锁链硬生生拽进了白骨胸腔。每回合首次遭受攻击时受到的总伤害 −15%，近战破甲伤害比例 +10%。",
@@ -190,7 +190,7 @@ S.isTameEliteScript <- function( _script )
 {
     return _script.find("skeleton_heavy_elite") != null || _script.find("skeleton_medium_elite") != null
         || _script.find("zombie_hero") != null || _script.find("zombie_knight") != null
-        || _script.find("vampire") != null;
+        || _script.find("vampire") != null || _script.find("black_pyramid_mummy") != null;
 };
 
 S.soulSpecies <- function( _script )
