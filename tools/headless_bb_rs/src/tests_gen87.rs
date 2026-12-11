@@ -233,6 +233,7 @@ fn test_g87_rotation_footwork_net_disarm_slot_parity() {
         s.actors[0].flags2 |= FL2_LIVE_SKILLS;
         s.actors[0].skills |= SK_DECAPITATE | SK_SHIELD_BASH | SK_THROW_DIRT;
         s.actors[0].flags |= FL_HAS_SHIELD;
+        s.actors[0].sh_cond = 40;
         s.actors[1].hp = 35;
         s.actors[0].push_skill_slot(SkillSlot { ssid: SSID_DECAPITATE, ap_cost: 3, fat_cost: 12, min_r: 1, max_r: 1, flags: SSLOT_FL_ATK | SSLOT_FL_USABLE, ..Default::default() });
         s.actors[0].push_skill_slot(SkillSlot { ssid: SSID_SHIELD_BASH, ap_cost: 3, fat_cost: 9, min_r: 1, max_r: 1, flags: SSLOT_FL_ATK | SSLOT_FL_USABLE, ..Default::default() });
@@ -1277,4 +1278,733 @@ fn test_g87_take_aim_requires_same_turn_fire_ap_and_obstructed_xbow_target() {
         !cands_open.iter().any(|c| c.kind == 12),
         "Take Aim on crossbow must be suppressed when no in-range target is behind cover"
     );
+}
+
+#[test]
+fn test_g87_crossbow_no_wander_when_foe_pinned_gt3_and_no_frontline_overrun() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 6, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 100, "tq": [100, 101, 200, 201, 202], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "x": 3, "y": 6,
+                "hp": 65, "hpMax": 65, "bArm": 115, "bArmMax": 115, "hArm": 105, "hArmMax": 105,
+                "fat": 10, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 75, "mdef": 10, "rdef": 15, "init": 95,
+                "dMin": 50, "dMax": 70, "mor": 3,
+                "pAp": 3, "pFat": 8, "pMinR": 2, "pMaxR": 6,
+                "is2H": true, "isRng": true, "isXbow": true, "isLoad": true,
+                "ammo": 10, "turnDone": 0
+            },
+            {
+                "id": 101, "side": 0, "x": 6, "y": 6,
+                "hp": 95, "hpMax": 95, "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 10, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 25, "rdef": 15, "init": 90,
+                "dMin": 45, "dMax": 60, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1,
+                "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 200, "side": 1, "x": 7, "y": 6,
+                "hp": 110, "hpMax": 110, "bArm": 250, "bArmMax": 250, "hArm": 250, "hArmMax": 250,
+                "fat": 15, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 25, "rdef": 15, "init": 88,
+                "dMin": 45, "dMax": 60, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1,
+                "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 201, "side": 1, "x": 10, "y": 5,
+                "hp": 65, "hpMax": 65, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 10, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 75, "mdef": 10, "rdef": 15, "init": 86,
+                "dMin": 50, "dMax": 70, "mor": 3,
+                "pAp": 3, "pMinR": 2, "pMaxR": 6,
+                "is2H": true, "isRng": true, "isXbow": true, "isLoad": true, "ammo": 8, "turnDone": 0
+            },
+            {
+                "id": 202, "side": 1, "x": 10, "y": 7,
+                "hp": 65, "hpMax": 65, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 10, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 75, "mdef": 10, "rdef": 15, "init": 85,
+                "dMin": 50, "dMax": 70, "mor": 3,
+                "pAp": 3, "pMinR": 2, "pMaxR": 6,
+                "is2H": true, "isRng": true, "isXbow": true, "isLoad": true, "ammo": 8, "turnDone": 0
+            }
+        ]
+    }).to_string();
+
+    let (mut st, root_uid) = parse_live_public_json(&payload, 87210).expect("parse xbow pinned");
+    assert_eq!(root_uid, 0);
+    let cands = generate_candidates_rs(&st, 0, 24);
+    // 1. Enemy Knight at (7,6) is dist=4 (>3) AND pinned in allied ZoC by shieldman at (6,6):
+    //    Healthy loaded crossbowman MUST NOT generate MOVE_RETREAT_KIND (47) or nr>=9 move_cover (15)!
+    assert!(
+        !cands.iter().any(|c| c.kind == MOVE_RETREAT_KIND),
+        "Healthy loaded crossbow with pinned dist-4 enemy must NOT emit MOVE_RETREAT_KIND"
+    );
+    assert!(
+        !cands.iter().any(|c| c.kind == 15),
+        "Healthy loaded crossbow on flat ground with in-range target must NOT drift via move_cover"
+    );
+    // 2. STEP_AND_ATTACK_KIND (54) must NOT burn >2 AP starving reload or step into <=3 hexes of melee!
+    let rg = compute_reachable(&st, 0, st.actors[0].ap);
+    for c in &cands {
+        if c.kind == STEP_AND_ATTACK_KIND {
+            let mv_ap = rg.best_ap[c.dest_tile as usize];
+            assert!(
+                mv_ap <= 2,
+                "Loaded crossbow with in-range shot must not spend >2 AP on step_and_attack (mv_ap={})",
+                mv_ap
+            );
+            let d_melee = st.map.tile_dist(c.dest_tile, st.actors[2].tile);
+            assert!(d_melee >= 3, "Crossbow step_and_attack must stay >=3 hexes from melee (d={})", d_melee);
+        }
+    }
+
+    // 3. Once the pinning ally dies and Enemy Knight steps unpinned to dist=3 (6,6), MOVE_RETREAT_KIND IS allowed!
+    let old_a1 = st.actors[1].tile as usize;
+    st.occ_actor[old_a1] = -1;
+    st.actors[1].flags &= !FL_ALIVE;
+    let old_e2 = st.actors[2].tile as usize;
+    st.occ_actor[old_e2] = -1;
+    let nt_e2 = (6 * st.map.height + 6) as i16;
+    st.actors[2].tile = nt_e2;
+    st.occ_actor[nt_e2 as usize] = 2;
+    let cands_free = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        cands_free.iter().any(|c| c.kind == MOVE_RETREAT_KIND),
+        "Unpinned dist-3 melee threat SHOULD allow ranged MOVE_RETREAT_KIND kite"
+    );
+}
+
+#[test]
+fn test_g87_high_ground_hold_active_in_equal_ranged_battle_and_blocks_screen_descent() {
+    // 2v2 Arbalester mirror where Player holds Level=1 ridge at x=3..4 vs Enemy on Level=0 at x=7..9
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3, 10, 11, 12, 13],
+        "tiles": [
+            [3, 5, 1, 0, 0, 0, 0], [3, 6, 1, 0, 0, 0, 0], [3, 7, 1, 0, 0, 0, 0],
+            [4, 5, 1, 0, 0, 0, 0], [4, 6, 1, 0, 0, 0, 0], [4, 7, 1, 0, 0, 0, 0]
+        ],
+        "actors": [
+            {"id": 1, "side": 0, "x": 3, "y": 6, "hp": 90, "hpMax": 90, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 25, "rdef": 15, "init": 95, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+            {"id": 2, "side": 0, "x": 4, "y": 5, "hp": 65, "hpMax": 65, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 45, "rsk": 75, "mdef": 10, "rdef": 15, "init": 98, "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 2, "pMaxR": 6, "is2H": true, "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10, "turnDone": 0},
+            {"id": 3, "side": 0, "x": 3, "y": 7, "hp": 65, "hpMax": 65, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 45, "rsk": 75, "mdef": 10, "rdef": 15, "init": 97, "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 2, "pMaxR": 6, "is2H": true, "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 7, "y": 6, "hp": 90, "hpMax": 90, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 25, "rdef": 15, "init": 90, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+            {"id": 11, "side": 1, "x": 7, "y": 7, "hp": 90, "hpMax": 90, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 25, "rdef": 15, "init": 89, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+            {"id": 12, "side": 1, "x": 9, "y": 5, "hp": 65, "hpMax": 65, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 45, "rsk": 75, "mdef": 10, "rdef": 15, "init": 88, "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 2, "pMaxR": 6, "is2H": true, "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10, "turnDone": 0},
+            {"id": 13, "side": 1, "x": 9, "y": 7, "hp": 65, "hpMax": 65, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 45, "rsk": 75, "mdef": 10, "rdef": 15, "init": 87, "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 2, "pMaxR": 6, "is2H": true, "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10, "turnDone": 0}
+        ]
+    }).to_string();
+
+    let (st, root_uid) = parse_live_public_json(&payload, 87211).expect("parse equal-ranged hg");
+    assert_eq!(root_uid, 0);
+    let cands = generate_candidates_rs(&st, 0, 32);
+    for c in &cands {
+        if matches!(c.kind, 15 | 16 | MOVE_ENGAGE_KIND | MOVE_SCREEN_KIND | STEP_AND_ATTACK_KIND) {
+            assert!(
+                st.map.levels[c.dest_tile as usize] >= 1,
+                "Shieldman holding Level=1 ridge in 2v2 ranged battle MUST NOT descend via kind={} to lvl={}",
+                c.kind,
+                st.map.levels[c.dest_tile as usize]
+            );
+        }
+    }
+    // Same-level Level=1 crest screening in front of elevated Arbalester at (4,5) SHOULD be offered!
+    assert!(
+        cands.iter().any(|c| c.kind == MOVE_SCREEN_KIND && st.map.levels[c.dest_tile as usize] >= 1),
+        "Elevated Shieldman should be offered high-ground front-crest MOVE_SCREEN_KIND tile on Level=1"
+    );
+}
+
+#[test]
+fn test_g87_bannerman_steps_closer_before_rally_the_troops() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 4, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 3, 10], "tiles": [],
+        "actors": [
+            {"id": 1, "side": 0, "x": 3, "y": 6, "hp": 85, "hpMax": 85, "bArm": 150, "bArmMax": 150, "hArm": 120, "hArmMax": 120, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "brav": 95, "init": 95, "dMin": 45, "dMax": 65, "mor": 3, "pAp": 5, "pMaxR": 2, "is2H": true, "hasBan": true, "canRally": true, "turnDone": 0},
+            {"id": 2, "side": 0, "x": 7, "y": 6, "hp": 60, "hpMax": 85, "bArm": 100, "bArmMax": 150, "hArm": 100, "hArmMax": 120, "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "brav": 55, "init": 90, "dMin": 35, "dMax": 50, "mor": 1, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+            {"id": 3, "side": 0, "x": 8, "y": 6, "hp": 45, "hpMax": 85, "bArm": 60, "bArmMax": 150, "hArm": 60, "hArmMax": 120, "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "brav": 55, "init": 88, "dMin": 35, "dMax": 50, "mor": 0, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 12, "y": 6, "hp": 90, "hpMax": 90, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 15, "rdef": 10, "init": 85, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+
+    let (mut st, root_uid) = parse_live_public_json(&payload, 87212).expect("parse bannerman pre-rally");
+    assert_eq!(root_uid, 0);
+    let orig_t = st.actors[0].tile;
+    let d_brk_before = st.map.tile_dist(orig_t, st.actors[1].tile);
+    let d_flee_before = st.map.tile_dist(orig_t, st.actors[2].tile);
+    assert_eq!(d_brk_before, 4);
+    assert_eq!(d_flee_before, 5);
+
+    // Step 1: Bannerman MUST move closer (spending <=4 AP so >=5 AP remains) BEFORE blowing Rally!
+    let r1 = step_actor_regime(&mut st, 0, REGIME_DEFAULT);
+    assert_eq!(r1, 1);
+    assert_ne!(st.actors[0].tile, orig_t, "Bannerman must step closer to distressed allies before Rally");
+    assert_eq!(st.actors[0].used_skill, 0, "Step 1 must move first, NOT blow Rally from distant tile");
+    assert!(st.actors[0].ap >= 5, "Pre-rally step must preserve >=5 AP to cast Rally this turn (ap={})", st.actors[0].ap);
+    let d_brk_after = st.map.tile_dist(st.actors[0].tile, st.actors[1].tile);
+    let d_flee_after = st.map.tile_dist(st.actors[0].tile, st.actors[2].tile);
+    assert!(d_brk_after < d_brk_before, "Distance to Breaking ally must strictly decrease");
+    assert!(d_flee_after <= 4, "Fleeing ally originally at dist=5 must now be inside 4-hex Rally range (d={})", d_flee_after);
+
+    // Step 2: Immediately blows Rally from the closer tile (spending 5 AP and setting used_skill=1)
+    let ap_before_rally = st.actors[0].ap;
+    let r2 = step_actor_regime(&mut st, 0, REGIME_DEFAULT);
+    assert_eq!(r2, 1);
+    assert_eq!(st.actors[0].used_skill, 1, "Step 2 must execute Rally the Troops from the closer tile");
+    assert_eq!(st.actors[0].ap, ap_before_rally - 5, "Rally must deduct 5 AP");
+}
+
+#[test]
+fn test_g87_blindspot_2nd_action_research_and_standalone_kinds() {
+    use crate::plan_b_eval::{is_atomic_puct_trigger_rs, BattleEvalConfig};
+    use std::collections::HashMap;
+
+    // 1. 2nd-action re-search fires after Take Aim (ap=3, EFF_TAKE_AIM toggled), Reload (FL_IS_LOADED toggled),
+    //    and at 0 AP when 0-AP Passing Step is ready!
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10, 11], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 3, "y": 6, "hp": 75, "hpMax": 75,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 5, "apMax": 9,
+                "msk": 50, "rsk": 80, "mdef": 10, "rdef": 15, "init": 95,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 2, "pMaxR": 6,
+                "is2H": true, "isRng": true, "isXbow": true, "isLoad": true, "ammo": 8,
+                "canTA": true, "canHold": true, "canPass": true, "turnDone": 0,
+                "skSlots": [
+                    ["actives.shoot_bolt", 3, 5, 2, 6, 5, 13, 100, 100, 50],
+                    ["actives.reload_bolt", 4, 15, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_take_aim", 2, 10, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_hold_steady", 7, 30, 0, 4, 0, 8, 100, 0, 0]
+                ]
+            },
+            {"id": 2, "side": 0, "x": 6, "y": 6, "hp": 90, "hpMax": 90, "bArm": 140, "bArmMax": 140, "hArm": 120, "hArmMax": 120, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 90, "dMin": 35, "dMax": 50, "mor": 2, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 7, "y": 6, "hp": 85, "hpMax": 85, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 10, "init": 85, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 11, "side": 1, "x": 7, "y": 7, "hp": 85, "hpMax": 85, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 65, "rsk": 30, "mdef": 10, "rdef": 10, "init": 84, "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87301).expect("parse blindspot1");
+    let cfg = BattleEvalConfig::default();
+    let mut seg: HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8, u64, u32)> = HashMap::new();
+    // Simulate 1st query recorded before Take Aim (ap=5, eff=0, fl=FL_IS_LOADED)
+    seg.insert((st.round, 0, 0, 0), (1, 5, st.actors[0].tile, 0, st.actors[0].effects, st.actors[0].flags));
+    // Now Take Aim executed: ap=3, EFF_TAKE_AIM set -> MUST re-trigger 2nd search!
+    st.actors[0].ap = 3;
+    st.actors[0].effects |= EFF_TAKE_AIM;
+    let (trig_ta, _) = is_atomic_puct_trigger_rs(&st, 0, &cfg, &seg);
+    assert!(trig_ta, "Take Aim (ap=3, EFF_TAKE_AIM toggled) must re-trigger 2nd-action Plan B search");
+
+    // 2. Standalone RELOAD_KIND (58) candidate when unloaded & ammo > 0
+    st.actors[0].ap = 4;
+    st.actors[0].flags &= !FL_IS_LOADED;
+    let cands_rld = generate_candidates_rs(&st, 0, 32);
+    let c_rld = cands_rld.iter().copied().find(|c| c.kind == RELOAD_KIND).expect("RELOAD_KIND (58)");
+    assert_eq!(execute_candidate_rs(&mut st, 0, &c_rld, 0), 1);
+    assert_ne!(st.actors[0].flags & FL_IS_LOADED, 0, "RELOAD_KIND must set FL_IS_LOADED");
+    assert_eq!(st.actors[0].ap, 0);
+
+    // 3. Standalone HOLD_STEADY_KIND (60)
+    st.actors[0].ap = 7;
+    st.actors[0].fat = 0;
+    let cands_hs = generate_candidates_rs(&st, 0, 32);
+    let c_hs = cands_hs.iter().copied().find(|c| c.kind == HOLD_STEADY_KIND).expect("HOLD_STEADY_KIND (60)");
+    assert_eq!(execute_candidate_rs(&mut st, 0, &c_hs, 0), 1);
+    assert_eq!(st.hold_steady_used[0], 1);
+    assert!(st.actors[0].hold_steady_turns >= 1);
+
+    // 4. Standalone BREAK_FREE_KIND (61) & PASSING_STEP_KIND (59) at 0 AP + SSLOT_FL_LIVE_CHECKED guard
+    let mut b2 = make_flat_arena(16, 16);
+    b2.actors[0].effects |= EFF_NET;
+    b2.actors[0].ap = 4;
+    b2.actors[0].msk = 150;
+    b2.actors[0].r1_msk_unbaked = 150.0;
+    let c_bf = generate_candidates_rs(&b2, 0, 32)
+        .into_iter()
+        .find(|c| c.kind == BREAK_FREE_KIND)
+        .expect("BREAK_FREE_KIND (61)");
+    assert_eq!(execute_candidate_rs(&mut b2, 0, &c_bf, 0), 1);
+    assert_eq!(b2.actors[0].effects & EFF_NET, 0, "BREAK_FREE_KIND must remove net");
+
+    b2.actors[0].skills |= SK_PASSING_STEP;
+    b2.actors[0].passing_step_ready = 1;
+    b2.actors[0].ap = 0;
+    let cands_ps = generate_candidates_rs(&b2, 0, 32);
+    let c_ps = cands_ps.iter().copied().find(|c| c.kind == PASSING_STEP_KIND).expect("0-AP PASSING_STEP_KIND (59)");
+    let orig_t = b2.actors[0].tile;
+    assert_eq!(execute_candidate_rs(&mut b2, 0, &c_ps, 0), 1);
+    assert_ne!(b2.actors[0].tile, orig_t);
+    assert_eq!(b2.actors[0].passing_step_ready, 0);
+
+    // 5. Blind Spot #6: |DeltaLevel| > 1 and SSLOT_FL_LIVE_CHECKED root-unusable guard
+    let lvl_payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2], "tiles": [[5, 4, 2, 0, 0, 0, 0]],
+        "actors": [
+            {"id": 1, "side": 0, "x": 4, "y": 4, "hp": 80, "hpMax": 80, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 75, "mdef": 10, "rdef": 10, "init": 100, "dMin": 40, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 2, "side": 1, "x": 5, "y": 4, "hp": 80, "hpMax": 80, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90, "dMin": 25, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+    let (b_lvl, _) = parse_live_public_json(&lvl_payload, 87311).expect("parse level diff");
+    let cands_lvl = generate_candidates_rs(&b_lvl, 0, 32);
+    assert!(
+        !cands_lvl.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 1),
+        "Melee primary attack MUST be blocked when |DeltaLevel| > 1"
+    );
+    let mut b3 = make_flat_arena(16, 16);
+    b3.actors[0].flags2 |= FL2_LIVE_SKILLS;
+    b3.actors[0].skills |= SK_STUN;
+    b3.actors[0].push_skill_slot(SkillSlot {
+        ssid: SSID_STUN, ap_cost: 4, fat_cost: 20, min_r: 1, max_r: 1,
+        flags: SSLOT_FL_ATK | SSLOT_FL_LIVE_CHECKED, // LIVE_CHECKED=1, USABLE=0!
+        ..Default::default()
+    });
+    let cands_nu = generate_candidates_rs(&b3, 0, 32);
+    assert!(
+        !cands_nu.iter().any(|c| c.kind == 8),
+        "Live slot with SSLOT_FL_LIVE_CHECKED and !SSLOT_FL_USABLE must not generate stun candidate"
+    );
+}
+
+#[test]
+fn test_g87_through_the_ranks_allied_cover_and_scatter_halving() {
+    // Archer at (2,6) shooting Enemy at (6,6) through Allied shieldman at (5,6) (adjacent to target, closer to archer)
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {"id": 1, "side": 0, "x": 2, "y": 6, "hp": 70, "hpMax": 70, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 40, "rsk": 80, "mdef": 10, "rdef": 10, "init": 95, "dMin": 40, "dMax": 60, "mor": 3, "pAp": 4, "pMinR": 2, "pMaxR": 7, "is2H": true, "isRng": true, "isLoad": true, "ammo": 12, "turnDone": 0},
+            {"id": 2, "side": 0, "x": 5, "y": 6, "hp": 90, "hpMax": 90, "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 90, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 6, "y": 6, "hp": 90, "hpMax": 90, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 30, "mdef": 10, "rdef": 10, "init": 85, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+        ]
+    }).to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87302).expect("parse ttr");
+    let prof = AttackProfile::primary_of(&st.actors[0]);
+
+    // Without Through the Ranks: allied blocker at (5,6) triggers ranged cover!
+    assert_eq!(find_ranged_cover_blocker(&st, 0, 2), Some(1));
+    let hc_ally_no_ttr = calc_hitchance(&st, 0, 1, &prof);
+
+    // With perk.rf_through_the_ranks: allied blocker is EXEMPT from cover, AND friendly scatter RSk is halved!
+    st.actors[0].perks2 |= PERK2_THROUGH_THE_RANKS;
+    assert_eq!(find_ranged_cover_blocker(&st, 0, 2), None, "Through the Ranks must exempt allied cover blocker");
+    let hc_ally_ttr = calc_hitchance(&st, 0, 1, &prof);
+    assert!(
+        hc_ally_ttr < hc_ally_no_ttr - 25,
+        "Through the Ranks must halve RSk on friendly scatter (no_ttr={}, ttr={})",
+        hc_ally_no_ttr,
+        hc_ally_ttr
+    );
+}
+
+#[test]
+fn test_g87_universal_secondary_attack_slot_all_weapons() {
+    // Verify ONE universal SSID_SECONDARY_ATTACK (kind=10: attack_alt) drives all weapon secondary skills!
+    let make_sec_state = |sec_slot: Value, x0: i32, x1: i32, foe_dazed: bool, foe_sh: bool| -> FlatBattleState {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+            "rootId": 1, "tq": [1, 2], "tiles": [],
+            "actors": [
+                {
+                    "id": 1, "side": 0, "x": x0, "y": 6, "hp": 90, "hpMax": 90,
+                    "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                    "msk": 95, "rsk": 80, "mdef": 15, "rdef": 10, "init": 140,
+                    "dMin": 40, "dMax": 55, "armM": 1.2, "dirM": 0.30, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                    "skSlots": [
+                        ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 30],
+                        sec_slot
+                    ]
+                },
+                {
+                    "id": 2, "side": 1, "x": x1, "y": 6, "hp": 120, "hpMax": 120,
+                    "bArm": 200, "bArmMax": 200, "hArm": 140, "hArmMax": 140,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                    "msk": 60, "rsk": 30, "mdef": if foe_sh { 25 } else { 0 }, "rdef": 0, "init": 80,
+                    "dMin": 30, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1,
+                    "dazeT": if foe_dazed { 1 } else { 0 },
+                    "hasSh": foe_sh, "shCond": if foe_sh { 40 } else { 0 }, "shM": if foe_sh { 20 } else { 0 },
+                    "turnDone": 0
+                }
+            ]
+        }).to_string();
+        parse_live_public_json(&payload, 87303).expect("parse universal sec").0
+    };
+
+    // 1. Warhammer `actives.crush_armor` (SEC_FL_MIN10_ARMOR_ONLY)
+    {
+        let mut s = make_sec_state(json!(["actives.crush_armor", 4, 15, 1, 1, 0, 9, 100, 200, 10]), 5, 6, false, false);
+        assert!(s.actors[0].secondary_attack_slot().is_some());
+        let p = AttackProfile::secondary_of(&s.actors[0]).expect("crush_armor profile");
+        assert_ne!(p.sec_flags & SEC_FL_MIN10_ARMOR_ONLY, 0);
+        let c10 = generate_candidates_rs(&s, 0, 32).into_iter().find(|c| c.kind == 10).expect("kind=10 crush_armor");
+        assert_eq!(execute_candidate_rs(&mut s, 0, &c10, 0), 1);
+        assert_eq!(s.actors[0].ap, 5);
+        assert!(s.actors[1].body_arm < 200 || s.actors[1].head_arm < 140, "crush_armor must shred armor");
+    }
+    // 2. Qatal `actives.deathblow` (SEC_FL_DEATHBLOW: huge bonus vs Dazed target!)
+    {
+        let s_clean = make_sec_state(json!(["actives.deathblow", 3, 12, 1, 1, 0, 9, 100, 100, 20]), 5, 6, false, false);
+        let s_dazed = make_sec_state(json!(["actives.deathblow", 3, 12, 1, 1, 0, 9, 100, 100, 20]), 5, 6, true, false);
+        let p_c = AttackProfile::secondary_of(&s_clean.actors[0]).expect("db clean");
+        let p_d = AttackProfile::secondary_of(&s_dazed.actors[0]).expect("db dazed");
+        let d_clean = expected_damage_against(&s_clean, 0, 1, &p_c).0;
+        let d_dazed = expected_damage_against(&s_dazed, 0, 1, &p_d).0;
+        assert!(d_dazed > d_clean * 1.25, "Deathblow vs Dazed must far exceed clean target ({} vs {})", d_dazed, d_clean);
+    }
+    // 3. Fencing Sword `actives.lunge` (SEC_FL_LUNGE: 2-hex leap adjacent + strike!)
+    {
+        let mut s = make_sec_state(json!(["actives.lunge", 4, 25, 2, 2, 0, 9, 100, 100, 20]), 4, 6, false, false);
+        let c10 = generate_candidates_rs(&s, 0, 32).into_iter().find(|c| c.kind == 10).expect("kind=10 lunge at dist=2");
+        let t0 = s.actors[0].tile;
+        assert_eq!(execute_candidate_rs(&mut s, 0, &c10, 0), 1);
+        assert_ne!(s.actors[0].tile, t0, "Lunge must teleport attacker adjacent to target");
+        assert_eq!(s.map.tile_dist(s.actors[0].tile, s.actors[1].tile), 1);
+    }
+    // 4. Flail `actives.lash` (SEC_FL_FORCE_HEAD + SSLOT_FL_IGNORE_SH)
+    {
+        let mut s = make_sec_state(json!(["actives.lash", 4, 25, 1, 1, 0, 25, 100, 100, 30]), 5, 6, false, true);
+        s.actors[0].msk = 70;
+        s.actors[0].r1_msk_unbaked = 70.0;
+        let p_pri = AttackProfile::primary_of(&s.actors[0]);
+        let p_lash = AttackProfile::secondary_of(&s.actors[0]).expect("lash profile");
+        assert_ne!(p_lash.sec_flags & SEC_FL_FORCE_HEAD, 0);
+        assert!(p_lash.is_lash, "Lash slot must set is_lash for dynamic shield bypass");
+        assert!(calc_hitchance(&s, 0, 1, &p_lash) > calc_hitchance(&s, 0, 1, &p_pri));
+    }
+    // 5. BGP `actives.bgp_devastating_blow` & Reforged `actives.rf_halberd_sunder`
+    {
+        let s_db = make_sec_state(json!(["actives.bgp_devastating_blow", 6, 35, 1, 1, 0, 9, 140, 125, 40]), 5, 6, false, true);
+        let p_db = AttackProfile::secondary_of(&s_db.actors[0]).expect("bgp_devastating_blow");
+        assert_ne!(p_db.sec_flags & SEC_FL_SHIELD_BREAK, 0);
+        assert!((p_db.dmg_mult - 1.40).abs() < 0.02);
+
+        let s_hs = make_sec_state(json!(["actives.rf_halberd_sunder", 6, 18, 1, 2, 0, 9, 125, 135, 30]), 4, 6, false, false);
+        let p_hs = AttackProfile::secondary_of(&s_hs.actors[0]).expect("rf_halberd_sunder");
+        assert_eq!(p_hs.max_r, 2);
+        assert!((p_hs.dmg_mult - 1.25).abs() < 0.02);
+        assert!(generate_candidates_rs(&s_hs, 0, 32).iter().any(|c| c.kind == 10 && c.target_uid == 1));
+    }
+}
+
+#[test]
+fn test_g87_cat2_reforged_class_officer_and_swordmaster_actions() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 30, "mdef": 25, "rdef": 10, "init": 110,
+                "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25],
+                    ["actives.rf_hook_shield", 3, 20, 1, 1, 0, 8, 100, 0, 0],
+                    ["actives.rf_swordmaster_tackle", 4, 20, 1, 2, 0, 136, 100, 0, 0],
+                    ["actives.rf_swordmaster_stance_half_swording", 2, 10, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_command", 3, 15, 1, 4, 0, 8, 100, 0, 0],
+                    ["actives.rf_blitzkrieg", 4, 20, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_onslaught", 4, 20, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_sprint", 2, 15, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.rf_dynamic_duo_shuffle", 2, 10, 1, 1, 0, 136, 100, 0, 0],
+                    ["actives.rf_swordmaster_kick", 3, 12, 1, 1, 0, 136, 100, 0, 0]
+                ]
+            },
+            {"id": 2, "side": 0, "x": 4, "y": 6, "hp": 85, "hpMax": 85, "bArm": 120, "bArmMax": 120, "hArm": 120, "hArmMax": 120, "fat": 30, "fatMax": 100, "ap": 4, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 15, "rdef": 10, "init": 95, "dMin": 40, "dMax": 55, "mor": 2, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 6, "y": 6, "hp": 95, "hpMax": 95, "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "init": 85, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "shCond": 48, "shM": 20, "shR": 20, "turnDone": 0}
+        ]
+    }).to_string();
+    let (st, _) = parse_live_public_json(&payload, 87304).expect("parse cat2");
+
+    // 1. rf_hook_shield halves live shield defense via EFF_HOOKED_SHIELD
+    {
+        let mut s = st.fast_clone(1);
+        let (md0, _) = s.actors[2].shield_live_def();
+        assert!(execute_hook_shield_rs(&mut s, 0, 2));
+        assert_ne!(s.actors[2].effects & EFF_HOOKED_SHIELD, 0);
+        let (md1, _) = s.actors[2].shield_live_def();
+        assert!(md1 <= md0 / 2, "Hook Shield must halve shield defense ({} -> {})", md0, md1);
+    }
+    // 2. Swordmaster stance (kind=65) sets sm_stance=1
+    {
+        let mut s = st.fast_clone(2);
+        let c = CandidateAction { kind: SM_STANCE_KIND, dest_tile: SM_STANCE_HALF_SWORD, target_uid: -1, prio_q: 80 };
+        assert_eq!(execute_candidate_rs(&mut s, 0, &c, 0), 1);
+        assert_eq!(s.actors[0].sm_stance, 1);
+    }
+    // 3. rf_command (kind=66, sub=1) grants +1 AP to ally 1 and promotes ally 1 to front of turn_queue
+    {
+        let mut s = st.fast_clone(3);
+        let c = CandidateAction { kind: OFFICER_CMD_KIND, dest_tile: OFF_SUB_COMMAND, target_uid: 1, prio_q: 85 };
+        assert_eq!(execute_candidate_rs(&mut s, 0, &c, 0), 1);
+        assert_eq!(s.actors[1].ap, 5);
+        assert_eq!(s.turn_queue[s.tq_head], 1);
+    }
+    // 4. rf_blitzkrieg & rf_onslaught (kind=67)
+    {
+        let mut s = st.fast_clone(4);
+        assert!(execute_company_order_rs(&mut s, 0, ORD_SUB_BLITZKRIEG));
+        assert_ne!(s.actors[1].effects & EFF_ADRENALINE, 0, "Blitzkrieg must grant EFF_ADRENALINE to nearby allies");
+        assert_eq!(s.actors[1].fat, 20, "Blitzkrieg must recover 10 Fatigue on nearby allies");
+        s.actors[0].ap = 9;
+        assert!(execute_company_order_rs(&mut s, 0, ORD_SUB_ONSLAUGHT));
+        assert_ne!(s.actors[1].effects & EFF_ONSLAUGHT, 0);
+    }
+    // 5. rf_sprint (kind=68) halves flat step AP from 2 to 1
+    {
+        let mut s = st.fast_clone(5);
+        assert!(execute_tactical_buff_rs(&mut s, 0, BUFF_SUB_SPRINT));
+        assert_ne!(s.actors[0].effects & EFF_SPRINT, 0);
+        let (sap, _) = s.actors[0].step_ap_fat(0, 0);
+        assert_eq!(sap, 1, "EFF_SPRINT must halve step AP cost");
+    }
+    // 6. rf_swordmaster_kick via Push (kind=9) WITHOUT shield & rf_dynamic_duo_shuffle via Rotation (kind=14)
+    {
+        let mut s = st.fast_clone(6);
+        s.actors[0].msk = 150;
+        s.actors[0].r1_msk_unbaked = 150.0;
+        let t_foe0 = s.actors[2].tile;
+        let c_push = CandidateAction { kind: 9, dest_tile: s.actors[0].tile, target_uid: 2, prio_q: 80 };
+        for _ in 0..5 {
+            s.actors[0].ap = 9;
+            assert_eq!(execute_candidate_rs(&mut s, 0, &c_push, 0), 1);
+            if s.actors[2].tile != t_foe0 { break; }
+        }
+        assert_ne!(s.actors[2].tile, t_foe0, "Swordmaster Kick must push foe without requiring shield");
+
+        let mut s2 = st.fast_clone(7);
+        let t0 = s2.actors[0].tile;
+        let t1 = s2.actors[1].tile;
+        let c_rot = CandidateAction { kind: 14, dest_tile: t0, target_uid: 1, prio_q: 80 };
+        assert_eq!(execute_candidate_rs(&mut s2, 0, &c_rot, 0), 1);
+        assert_eq!((s2.actors[0].tile, s2.actors[1].tile), (t1, t0));
+    }
+}
+
+#[test]
+fn test_g87_cat3_bombs_ally_rescue_pets_line_breaker_and_bgp() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 40, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 60, "mdef": 15, "rdef": 10, "init": 100,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1,
+                "bombs": 31, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 100, 25],
+                    ["actives.rf_line_breaker", 4, 25, 1, 1, 0, 136, 100, 0, 0],
+                    ["actives.break_ally_free", 4, 15, 1, 1, 0, 8, 100, 0, 0],
+                    ["actives.wake_ally", 4, 10, 1, 1, 0, 8, 100, 0, 0],
+                    ["actives.bandage_ally", 4, 10, 1, 1, 0, 8, 100, 0, 0],
+                    ["actives.unleash_wardog", 3, 10, 1, 1, 0, 8, 100, 0, 0],
+                    ["actives.bgp_seal_vanguard", 0, 0, 1, 8, 0, 8, 100, 0, 0],
+                    ["actives.bgp_discerning", 3, 8, 1, 4, 0, 8, 100, 0, 0],
+                    ["actives.bgp_hunting_hour", 4, 25, 0, 0, 0, 8, 100, 0, 0],
+                    ["actives.bgp_feint", 3, 15, 1, 2, 0, 136, 100, 0, 0]
+                ]
+            },
+            {"id": 2, "side": 0, "x": 4, "y": 6, "hp": 70, "hpMax": 90, "bArm": 100, "bArmMax": 120, "hArm": 100, "hArmMax": 120, "fat": 10, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 30, "mdef": 10, "rdef": 10, "init": 90, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "isNet": true, "isSleep": true, "bleedSt": 3, "turnDone": 0},
+            {"id": 10, "side": 1, "x": 6, "y": 6, "hp": 100, "hpMax": 100, "bArm": 180, "bArmMax": 180, "hArm": 150, "hArmMax": 150, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 70, "rsk": 30, "mdef": 10, "rdef": 10, "init": 85, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "isUd": true, "turnDone": 0}
+        ]
+    }).to_string();
+    let (st, _) = parse_live_public_json(&payload, 87305).expect("parse cat3");
+
+    // 1. Bombs: Daze Bomb (dazes target), Acid Flask (corrodes armor on occupied tile), Holy Water (burns undead)
+    {
+        let mut s = st.fast_clone(10);
+        let ft = s.actors[2].tile;
+        assert!(execute_throw_bomb_rs(&mut s, 0, ft, BOMB_SUB_DAZE));
+        assert_ne!(s.actors[2].effects & EFF_DAZED, 0, "Daze bomb must apply EFF_DAZED");
+        s.actors[0].ap = 9;
+        let arm0 = s.actors[2].body_arm;
+        assert!(execute_throw_bomb_rs(&mut s, 0, ft, BOMB_SUB_ACID));
+        assert!(s.actors[2].body_arm < arm0, "Acid flask must corrode enemy armor");
+        s.actors[0].ap = 9;
+        let hp0 = s.actors[2].hp;
+        assert!(execute_throw_bomb_rs(&mut s, 0, ft, BOMB_SUB_HOLY));
+        assert!(s.actors[2].hp < hp0, "Holy water must damage undead target");
+    }
+    // 2. Ally Rescue: break_ally_free + wake_ally + bandage_ally
+    {
+        let mut s = st.fast_clone(11);
+        assert!(execute_ally_rescue_rs(&mut s, 0, 1, RESC_SUB_BREAK_FREE));
+        assert_eq!(s.actors[1].effects & EFF_NET, 0);
+        s.actors[0].ap = 9;
+        assert!(execute_ally_rescue_rs(&mut s, 0, 1, RESC_SUB_WAKE_ALLY));
+        assert_eq!(s.actors[1].effects & EFF_SLEEPING, 0);
+        s.actors[0].ap = 9;
+        assert!(execute_ally_rescue_rs(&mut s, 0, 1, RESC_SUB_BANDAGE));
+        assert_eq!(s.actors[1].bleed_stacks, 0);
+    }
+    // 3. Unleash Pet spawns allied beast onto empty adjacent tile
+    {
+        let mut s = st.fast_clone(12);
+        let n0 = s.n_actors;
+        let empty_t = (5 * 16 + 5) as i16;
+        assert!(execute_unleash_pet_rs(&mut s, 0, empty_t));
+        assert_eq!(s.n_actors, n0 + 1);
+        assert_eq!(s.occ_actor[empty_t as usize], n0 as i16);
+        assert_eq!(s.actors[n0].side, 0);
+    }
+    // 4. Player Line Breaker pushes enemy and steps into vacated tile
+    {
+        let mut s = st.fast_clone(13);
+        let old_foe_t = s.actors[2].tile;
+        assert!(execute_line_breaker_rs(&mut s, 0, 2));
+        assert_eq!(s.actors[0].tile, old_foe_t, "Line Breaker must advance into enemy's old tile");
+        assert_ne!(s.actors[2].tile, old_foe_t);
+    }
+    // 5. BGP Actives: 0-AP R1 Seal, Discerning (EFF_BGP_VESSEL), Hunting Hour (50% fat recovery), Feint (2-hex beast swap)
+    {
+        let mut s = st.fast_clone(14);
+        assert!(execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_BGP_SEAL));
+        assert_eq!(s.actors[0].ap, 9, "R1 bgp_seal must cost 0 AP");
+        assert_ne!(s.actors[1].effects & EFF_BGP_VESSEL, 0);
+        s.actors[1].effects &= !EFF_BGP_VESSEL;
+        assert!(execute_officer_cmd_rs(&mut s, 0, 1, OFF_SUB_BGP_DISCERNING));
+        assert_ne!(s.actors[1].effects & EFF_BGP_VESSEL, 0);
+        s.actors[0].ap = 9;
+        s.actors[0].fat = 60;
+        assert!(execute_company_order_rs(&mut s, 0, ORD_SUB_HUNTING_HOUR));
+        assert!(s.actors[0].fat < 40, "Hunting Hour must recover 50% max fatigue");
+
+        // BGP Feint: swap caster with friendly beast at distance 2
+        let mut s2 = st.fast_clone(15);
+        s2.actors[1].flags |= FL_BEAST;
+        s2.actors[1].effects &= !(EFF_NET | EFF_SLEEPING);
+        let old1 = s2.actors[1].tile;
+        let t_dist2 = (3 * 16 + 6) as i16;
+        s2.occ_actor[old1 as usize] = -1;
+        s2.actors[1].tile = t_dist2;
+        s2.occ_actor[t_dist2 as usize] = 1;
+        let t0 = s2.actors[0].tile;
+        let c_feint = CandidateAction { kind: 14, dest_tile: t0, target_uid: 1, prio_q: 82 };
+        assert_eq!(execute_candidate_rs(&mut s2, 0, &c_feint, 0), 1);
+        assert_eq!((s2.actors[0].tile, s2.actors[1].tile), (t_dist2, t0), "bgp_feint must swap with friendly beast at dist=2");
+    }
+}
+
+#[test]
+fn test_g87_cat4_special_monsters_hexe_nachzehrer_schrat_serpent_lindwurm() {
+    // 1. Hexe Hex (HP reflection + death cleanup) & Charm (temporary side flip + restore on Hexe death)
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+            "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+            "actors": [
+                {"id": 1, "side": 0, "x": 5, "y": 6, "hp": 100, "hpMax": 100, "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 95, "rsk": 30, "mdef": 10, "rdef": 10, "brav": 55, "init": 95, "dMin": 30, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 2, "side": 0, "x": 4, "y": 6, "hp": 90, "hpMax": 90, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 75, "rsk": 30, "mdef": 10, "rdef": 10, "brav": 35, "init": 90, "dMin": 35, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 10, "side": 1, "x": 6, "y": 6, "hp": 90, "hpMax": 90, "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 50, "rsk": 30, "mdef": 0, "rdef": 0, "init": 85, "dMin": 15, "dMax": 20, "mor": 3, "pAp": 4, "pMaxR": 1, "canHex": true, "canCharm": true, "turnDone": 0}
+            ]
+        }).to_string();
+        let (mut st, _) = parse_live_public_json(&payload, 87306).expect("parse hexe");
+        assert!(execute_mon_hex_rs(&mut st, 2, 0));
+        assert_ne!(st.actors[2].effects & EFF_HEX_MASTER, 0);
+        assert_eq!(st.actors[2].hex_link_uid, 0);
+
+        // Hitting Hexed Hexe reflects HP damage onto linked brother 0!
+        let bro_hp0 = st.actors[0].hp;
+        st.actors[0].msk = 150;
+        let prof = AttackProfile::primary_of(&st.actors[0]);
+        for _ in 0..5 {
+            st.actors[0].ap = 9;
+            execute_attack(&mut st, 0, 2, &prof);
+            if st.actors[0].hp < bro_hp0 { break; }
+        }
+        assert!(st.actors[0].hp < bro_hp0, "Hexe hex_master must reflect HP damage onto linked brother");
+
+        // Charm flips brother 1 to enemy side, and killing Hexe restores orig_side=0!
+        st.actors[2].ap = 9;
+        st.actors[1].brav = 10; // ensure morale check fails deterministically
+        let mut charmed = false;
+        for _ in 0..8 {
+            st.actors[2].ap = 9;
+            if execute_mon_charm_rs(&mut st, 2, 1) && (st.actors[1].effects & EFF_CHARMED) != 0 {
+                charmed = true;
+                break;
+            }
+        }
+        assert!(charmed, "Hexe charm must flip low-resolve brother");
+        assert_eq!(st.actors[1].side, 1);
+        on_actor_killed_ext(&mut st, Some(0), 2, false, false, false);
+        assert_eq!(st.actors[1].side, 0, "Killing Hexe must immediately restore charmed brother's original side");
+        assert_eq!(st.actors[1].effects & EFF_CHARMED, 0);
+    }
+
+    // 2. Nachzehrer Gruesome Feast (evolve 1->2->3) + T3 Swallow Whole (detach & release on death!)
+    {
+        let mut s = make_flat_arena(16, 16);
+        s.actors[1].tac_abil_mask |= TAC_MON_FEAST | TAC_MON_SWALLOW;
+        s.actors[1].nach_tier = 2;
+        s.actors[1].hp = 60;
+        s.actors[1].hp_max = 120;
+        let corpse_t = s.actors[1].tile;
+        s.corpse_tile[corpse_t as usize] = CORPSE_PRESENT;
+        s.corpse_max_hp[corpse_t as usize] = 70;
+        assert!(execute_mon_feast_rs(&mut s, 1, corpse_t));
+        assert_eq!(s.actors[1].nach_tier, 3, "Gruesome Feast must evolve Nachzehrer T2->T3");
+        assert!(s.actors[1].hp > 60);
+        assert_eq!(s.corpse_tile[corpse_t as usize] & CORPSE_PRESENT, 0);
+
+        // T3 Swallow Whole detaches brother 0 and releases brother 0 onto Nachzehrer's tile upon death!
+        s.actors[1].ap = 9;
+        let nach_t = s.actors[1].tile;
+        assert!(execute_mon_swallow_rs(&mut s, 1, 0));
+        assert_ne!(s.actors[0].effects & EFF_SWALLOWED, 0);
+        assert_eq!(s.actors[0].tile, -1);
+        assert_eq!(s.actors[1].swallowed_uid, 0);
+        on_actor_killed_ext(&mut s, Some(0), 1, false, false, false);
+        assert_eq!(s.actors[0].effects & EFF_SWALLOWED, 0, "Killing Nachzehrer must release swallowed brother");
+        assert_eq!(s.actors[0].tile, nach_t);
+        assert_eq!(s.occ_actor[nach_t as usize], 0);
+    }
+
+    // 3. Serpent Hook, Schrat Grow Shield, and Lindwurm Tail Slam
+    {
+        let mut s = make_flat_arena(16, 16);
+        // Place brother at (3,4) and enemy monster at (6,4) -> dist=3
+        let t_bro = (3 * 16 + 4) as i16;
+        let t_mon = (6 * 16 + 4) as i16;
+        s.occ_actor[s.actors[0].tile as usize] = -1;
+        s.occ_actor[s.actors[1].tile as usize] = -1;
+        s.actors[0].tile = t_bro;
+        s.occ_actor[t_bro as usize] = 0;
+        s.actors[1].tile = t_mon;
+        s.occ_actor[t_mon as usize] = 1;
+        s.actors[1].tac_abil_mask |= TAC_MON_SERPENT_HOOK | TAC_MON_GROW_SHIELD | TAC_MON_TAIL_SLAM;
+
+        // Serpent Hook drags dist-3 brother adjacent to serpent & staggers!
+        assert!(execute_mon_serpent_hook_rs(&mut s, 1, 0));
+        assert_eq!(s.map.tile_dist(s.actors[0].tile, s.actors[1].tile), 1, "Serpent hook must drag brother adjacent");
+        assert!(s.actors[0].stagger_turns >= 1);
+
+        // Schrat Grow Shield regrows broken shield
+        s.actors[1].ap = 9;
+        s.actors[1].flags &= !FL_HAS_SHIELD;
+        s.actors[1].sh_cond = 0;
+        assert!(execute_mon_grow_shield_rs(&mut s, 1));
+        assert!(s.actors[1].has_shield());
+        assert_eq!(s.actors[1].sh_cond, 120);
+
+        // Lindwurm Tail Slam hits adjacent brother
+        s.actors[1].ap = 9;
+        s.actors[1].msk = 95;
+        let aim_t = s.actors[0].tile;
+        assert!(execute_mon_tail_slam_rs(&mut s, 1, aim_t));
+        assert_eq!(s.actors[1].ap, 4);
+    }
 }

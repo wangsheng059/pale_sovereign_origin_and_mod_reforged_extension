@@ -415,7 +415,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
     if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_stunned() {
         return (out, 0);
     }
-    let a = b.actors[uid];
+    let a = &b.actors[uid];
     let side = a.side;
     let my_zoc = zoc_count_at(b, a.tile, side);
 
@@ -2190,35 +2190,51 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     if uid >= b.n_actors || !b.actors[uid].alive() {
         return 0;
     }
-    let a = b.actors[uid];
-    // Enemy BC governs the primary/composite turn-start decision AND Gen 87 2nd-action remaining 4..5 AP Shieldwall decision!
-    let is_second_act_sw_choice = (a.used_skill != 0 || a.tiles_moved > 0)
-        && a.has_shield()
-        && (a.skills & SK_SHIELDWALL) != 0
-        && (a.effects & EFF_SHIELDWALL) == 0
-        && (4..=5).contains(&a.ap);
-    if (a.used_skill != 0 || a.tiles_moved > 0) && !is_second_act_sw_choice {
+    let (already_acted, is_second_act_sw_choice, can_fast_march, a_tile, a_side) = {
+        let a = &b.actors[uid];
+        let act = a.used_skill != 0 || a.tiles_moved > 0;
+        let sw2 = act
+            && a.has_shield()
+            && (a.skills & SK_SHIELDWALL) != 0
+            && (a.effects & EFF_SHIELDWALL) == 0
+            && (4..=5).contains(&a.ap);
+        let fm = !a.is_ranged()
+            && (a.flags & FL_HVT_CASTER) == 0
+            && (a.flags2 & (FL2_HAS_WARCRY | FL2_HAS_BANNER | FL2_HAS_FIREARM)) == 0
+            && (a.skills & SK_RALLY) == 0
+            && a.wait_spent != 0;
+        (act, sw2, fm, a.tile, a.side)
+    };
+    if already_acted && !is_second_act_sw_choice {
         return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
     }
     if aggro_prob > 0.0 && b.rng.next_f32() < aggro_prob {
         return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
     }
-    let ctx = EbcTurnCtx::build(b, uid, None);
-    // Fast-path pure distant march (far from contact, no ranged/caster/warcry/rally)
-    if ctx.my_zoc == 0
-        && ctx.min_cur >= 6
-        && !a.is_ranged()
-        && (a.flags & FL_HVT_CASTER) == 0
-        && (a.flags2 & (FL2_HAS_WARCRY | FL2_HAS_BANNER | FL2_HAS_FIREARM)) == 0
-        && (a.skills & SK_RALLY) == 0
-        && a.wait_spent != 0
-    {
-        return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
+    // Fast-path pure distant march BEFORE building EbcTurnCtx (min_cur >= 6 implies my_zoc == 0!)
+    if can_fast_march && a_tile >= 0 {
+        let mut far = true;
+        for i in 0..b.n_actors {
+            let o = &b.actors[i];
+            if o.alive() && !o.non_combatant() && o.side != a_side && o.tile >= 0 {
+                if b.map.tile_dist(a_tile, o.tile) < 6 {
+                    far = false;
+                    break;
+                }
+            }
+        }
+        if far {
+            return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
+        }
     }
     let (cands, nc) = generate_enemy_bc_cands(b, uid);
     if nc == 0 {
         return 0;
     }
+    if nc == 1 {
+        return execute_enemy_bc_cand(b, uid, &cands[0]);
+    }
+    let ctx = EbcTurnCtx::build(b, uid, None);
     let fam = ctx.fam;
     let base_z = model.precompute_turn_hidden(&ctx.base_f, fam);
     let mut logits = [0.0f32; MAX_EBC_CANDS];

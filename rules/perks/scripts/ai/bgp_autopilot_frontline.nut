@@ -24,6 +24,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         PolearmMovedRound = -1,
         SafeApproachRound = -1,
         PlanBPullRound = -1,
+        RallySteppedRound = -1,
         HybridSwapRound = -1,
         HybridSwapCount = 0,
         IsPlanBAtomic = false
@@ -212,6 +213,73 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         return 5800.0;
                     }
                 }
+                else if (ck == "reload" || ck == "hold_steady" || ck == "break_free"
+                    || ck == "sm_stance" || ck == "company_order" || ck == "tactical_buff")
+                {
+                    local candsSelf = [];
+                    if (ck == "reload") candsSelf = ["actives.reload_bolt", "actives.reload_handgonne"];
+                    else if (ck == "hold_steady") candsSelf = ["actives.rf_hold_steady"];
+                    else if (ck == "break_free") candsSelf = ["actives.break_free"];
+                    else if (ck == "sm_stance")
+                    {
+                        if (cmd.DestX == 1) candsSelf = ["actives.rf_swordmaster_stance_half_swording"];
+                        else if (cmd.DestX == 2) candsSelf = ["actives.rf_swordmaster_stance_reverse_grip"];
+                        else if (cmd.DestX == 3) candsSelf = ["actives.rf_swordmaster_stance_meisterhau"];
+                    }
+                    else if (ck == "company_order")
+                    {
+                        if (cmd.DestX == 1) candsSelf = ["actives.rf_blitzkrieg"];
+                        else if (cmd.DestX == 2) candsSelf = ["actives.rf_onslaught"];
+                        else if (cmd.DestX == 3) candsSelf = ["actives.bgp_hunting_hour"];
+                        else if (cmd.DestX == 4) candsSelf = ["actives.voice_of_davkul"];
+                    }
+                    else if (ck == "tactical_buff")
+                    {
+                        if (cmd.DestX == 1) candsSelf = ["actives.rf_between_the_eyes"];
+                        else if (cmd.DestX == 2) candsSelf = ["actives.rf_cheap_trick"];
+                        else if (cmd.DestX == 3) candsSelf = ["actives.rf_sprint"];
+                        else if (cmd.DestX == 4) candsSelf = ["actives.taunt"];
+                        else if (cmd.DestX == 5) candsSelf = ["actives.release_falcon"];
+                        else if (cmd.DestX == 6) candsSelf = ["actives.berserker_mushrooms", "actives.eat_mushrooms"];
+                        else if (cmd.DestX == 7) candsSelf = ["actives.drink_antidote"];
+                        else if (cmd.DestX == 8) candsSelf = ["actives.rf_adjust_dented_armor"];
+                    }
+                    foreach (csid in candsSelf)
+                    {
+                        local cSk = sks.getSkillByID(csid);
+                        if (cSk == null || cSk.isHidden() || !cSk.isUsable() || !cSk.isAffordable()) continue;
+                        if (csid == "actives.taunt" && cSk.isTargeted() && !cSk.isUsableOn(myTile, myTile))
+                        {
+                            local bestTauntTile = null;
+                            foreach (feT in info.Enemies)
+                            {
+                                if (feT != null && !::MSU.isNull(feT) && feT.isAlive() && feT.isPlacedOnMap()
+                                    && feT.getMoraleState() != ::Const.MoraleState.Fleeing
+                                    && cSk.isUsableOn(feT.getTile(), myTile))
+                                {
+                                    bestTauntTile = feT.getTile();
+                                    break;
+                                }
+                            }
+                            if (bestTauntTile != null)
+                            {
+                                this.m.IsPlanBAtomic = true;
+                                this.m.Mode = "planb_skill_target";
+                                this.m.Skill = cSk;
+                                this.m.TargetTile = bestTauntTile;
+                                return 5800.0;
+                            }
+                            continue;
+                        }
+                        if (!cSk.isTargeted() || cSk.isUsableOn(myTile, myTile))
+                        {
+                            this.m.IsPlanBAtomic = true;
+                            this.m.Mode = "planb_recover";
+                            this.m.Skill = cSk;
+                            return 5800.0;
+                        }
+                    }
+                }
                 else if (ck == "qh_swap" && cmd.DestX <= -2 && !isShield)
                 {
                     local subM = cmd.DestX;
@@ -320,7 +388,31 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else
                         {
                             local freeMoveSA = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
-                            if (freeMoveSA && !_entity.getCurrentProperties().IsRooted && destTileSA.IsEmpty)
+                            local allowSA = freeMoveSA && !_entity.getCurrentProperties().IsRooted && destTileSA.IsEmpty;
+                            // High-ground descent guard: never let non-lethal Plan B step_and_attack pull melee downhill off defended high ground!
+                            if (allowSA && !isRanged && !isCaster && !inZoC
+                                && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef
+                                && destTileSA.Level <= info.SquadMinLvl
+                                && tgtActorSA.getHitpoints() > 25 && tgtActorSA.getHitpointsPct() > 0.40)
+                            {
+                                allowSA = false;
+                            }
+                            // Ranged anti-overrun guard: never let ranged step_and_attack dive into <=2 melee or <=3 unpinned melee!
+                            if (allowSA && isRanged && !isCaster && !inZoC)
+                            {
+                                local dAnyM = 99, dFreeM = 99;
+                                foreach (efSA in info.Enemies)
+                                {
+                                    if (efSA.getMoraleState() == ::Const.MoraleState.Fleeing || efSA.isArmedWithRangedWeapon()) continue;
+                                    local eftSA = efSA.getTile();
+                                    local dmSA = destTileSA.getDistanceTo(eftSA);
+                                    if (dmSA < dAnyM) dAnyM = dmSA;
+                                    if (eftSA.getZoneOfControlCountOtherThan(efSA.getAlliedFactions()) == 0 && dmSA < dFreeM) dFreeM = dmSA;
+                                }
+                                if (dAnyM <= 2 || dFreeM <= 3)
+                                    allowSA = false;
+                            }
+                            if (allowSA)
                             {
                                 this.m.IsPlanBAtomic = true;
                                 this.m.Mode = "planb_step_attack";
@@ -335,12 +427,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "hook" || ck == "shield_bash"
                     || ck == "split_shield" || ck == "pocket_sand" || ck == "puncture"
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "attack_primary" || ck == "arrow_knee"
+                    || ck == "hook_shield" || ck == "line_breaker" || ck == "sm_tackle"
                     || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
-                    || ck == "rotation" || ck == "cover_ally"
+                    || ck == "rotation" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
                     local tgtActor = null;
-                    local isAllyCmd = (ck == "rotation" || ck == "cover_ally" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
+                    local isAllyCmd = (ck == "rotation" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
+                        || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
                     if (isAllyCmd)
                     {
                         // Search BOTH Faction.Player AND Faction.PlayerAnimals (Lich King, Bound Fallen Knight, Zombies, Skeletons!)
@@ -390,16 +484,80 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "hook") useSk = sks.getSkillByID("actives.hook");
                         else if (ck == "push")
                         {
-                            useSk = sks.getSkillByID("actives.knock_back");
-                            if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.repel");
-                            if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.rf_pummel");
-                            if (useSk == null || !useSk.isUsable()) useSk = sks.getSkillByID("actives.rf_shield_bash");
+                            foreach (psSid in ["actives.knock_back", "actives.repel", "actives.rf_pummel", "actives.rf_swordmaster_kick", "actives.rf_shield_bash"])
+                            {
+                                local psCand = sks.getSkillByID(psSid);
+                                if (psCand != null && !psCand.isHidden() && psCand.isUsable() && psCand.isAffordable() && psCand.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = psCand;
+                                    break;
+                                }
+                            }
                         }
                         else if (ck == "decapitate") useSk = sks.getSkillByID("actives.decapitate");
                         else if (ck == "aimed_shot") useSk = sks.getSkillByID("actives.aimed_shot");
                         else if (ck == "arrow_knee") useSk = sks.getSkillByID("actives.rf_arrow_to_the_knee");
-                        else if (ck == "rotation") useSk = sks.getSkillByID("actives.rotation");
+                        else if (ck == "hook_shield") useSk = sks.getSkillByID("actives.rf_hook_shield");
+                        else if (ck == "line_breaker")
+                        {
+                            foreach (lbSid in ["actives.rf_line_breaker", "actives.line_breaker", "actives.rf_line_breaker_onslaught"])
+                            {
+                                local lbCand = sks.getSkillByID(lbSid);
+                                if (lbCand != null && !lbCand.isHidden() && lbCand.isUsable() && lbCand.isAffordable() && lbCand.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = lbCand;
+                                    break;
+                                }
+                            }
+                        }
+                        else if (ck == "sm_tackle") useSk = sks.getSkillByID("actives.rf_swordmaster_tackle");
+                        else if (ck == "rotation")
+                        {
+                            foreach (rtSid in ["actives.rf_dynamic_duo_shuffle", "actives.bgp_feint", "actives.rotation", "actives.barbarian_fury"])
+                            {
+                                local rtCand = sks.getSkillByID(rtSid);
+                                if (rtCand != null && !rtCand.isHidden() && rtCand.isUsable() && rtCand.isAffordable() && rtCand.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = rtCand;
+                                    break;
+                                }
+                            }
+                        }
                         else if (ck == "cover_ally") useSk = sks.getSkillByID("actives.rf_cover_ally");
+                        else if (ck == "officer_cmd")
+                        {
+                            local offSids = [];
+                            if (cmd.DestX == 1) offSids = ["actives.rf_command"];
+                            else if (cmd.DestX == 2) offSids = ["actives.rf_encourage"];
+                            else if (cmd.DestX == 3) offSids = ["actives.bgp_discerning"];
+                            else if (cmd.DestX == 4) offSids = ["actives.bgp_seal_vanguard", "actives.bgp_seal_center", "actives.bgp_seal_shadow"];
+                            foreach (oSid in offSids)
+                            {
+                                local oCand = sks.getSkillByID(oSid);
+                                if (oCand != null && !oCand.isHidden() && oCand.isUsable() && oCand.isAffordable() && oCand.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = oCand;
+                                    break;
+                                }
+                            }
+                        }
+                        else if (ck == "ally_rescue")
+                        {
+                            local resSids = [];
+                            if (cmd.DestX == 1) resSids = (tgtActor.getID() == _entity.getID()) ? ["actives.break_free"] : ["actives.break_ally_free"];
+                            else if (cmd.DestX == 2) resSids = ["actives.wake_ally"];
+                            else if (cmd.DestX == 3) resSids = ["actives.bandage_ally", "actives.bandage"];
+                            else if (cmd.DestX == 4) resSids = (tgtActor.getID() == _entity.getID()) ? ["actives.rf_adjust_dented_armor"] : ["actives.rf_adjust_dented_armor_ally", "actives.rf_adjust_dented_armor"];
+                            foreach (rSid in resSids)
+                            {
+                                local rCand = sks.getSkillByID(rSid);
+                                if (rCand != null && !rCand.isHidden() && rCand.isUsable() && rCand.isAffordable() && rCand.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = rCand;
+                                    break;
+                                }
+                            }
+                        }
                         else if (ck == "mentor_curse") useSk = sks.getSkillByID("actives.bgp_necro_curse_of_ages");
                         else if (ck == "mentor_weaken") useSk = sks.getSkillByID("actives.pale_weaken");
                         else if (ck == "mentor_infuse") useSk = sks.getSkillByID("actives.bgp_necro_infusion");
@@ -407,7 +565,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "mentor_reforge") useSk = sks.getSkillByID("actives.bgp_necro_flesh_reforge");
                         else if (ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch")
                             useSk = sks.getSkillByID("actives." + ck);
-                        else if (ck == "attack_alt" || ck == "attack_primary") useSk = F.primaryRolloutSkill(_entity);
+                        else if (ck == "attack_alt")
+                        {
+                            useSk = F.secondaryRolloutSkill(_entity);
+                            if (useSk == null) useSk = F.primaryRolloutSkill(_entity);
+                        }
+                        else if (ck == "attack_primary") useSk = F.primaryRolloutSkill(_entity);
 
                         // Support Quick Hands / bag equip when Plan B selects throw_net or disarm while tool is in bag!
                         if (useSk == null && ck == "throw_net" && myTile.getDistanceTo(tTile) <= 2 && _entity.getActionPoints() >= 5)
@@ -451,9 +614,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         }
                     }
                 }
-                else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "move_cover" || ck == "move_flank"
+                else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "passing_step" || ck == "move_cover" || ck == "move_flank"
                     || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse" || ck == "juggernaut_charge"
                     || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne"
+                    || ck == "throw_bomb" || ck == "unleash_pet"
                     || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce"))
                 {
                     local destTile = null;
@@ -467,7 +631,50 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         if (ck == "move_cover" || ck == "move_flank" || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse")
                         {
                             local freeMove = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
-                            if (freeMove && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID)
+                            local allowMv = freeMove && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID;
+                            // High-ground descent guard: while HoldingHighGroundDef is active, refuse downhill Plan B move overrides!
+                            if (allowMv && !inZoC && !isRanged && !isCaster
+                                && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef
+                                && destTile.Level <= info.SquadMinLvl)
+                            {
+                                allowMv = false;
+                            }
+                            // Crossbow/Ranged anti-wander guard: when healthy and all melee foes are >=3 hexes (unpinned >3),
+                            // refuse move_retreat / move_cover overrides that waste an in-range shot or starve Reload!
+                            if (allowMv && isRanged && !isCaster && !inZoC && (ck == "move_retreat" || ck == "move_cover")
+                                && _entity.getHitpointsPct() > 0.50 && destTile.Level <= myTile.Level)
+                            {
+                                local curAnyM = 99, curFreeM = 99;
+                                foreach (efMv in info.Enemies)
+                                {
+                                    if (efMv.getMoraleState() == ::Const.MoraleState.Fleeing || efMv.isArmedWithRangedWeapon()) continue;
+                                    local eftMv = efMv.getTile();
+                                    local dmMv = myTile.getDistanceTo(eftMv);
+                                    if (dmMv < curAnyM) curAnyM = dmMv;
+                                    if (eftMv.getZoneOfControlCountOtherThan(efMv.getAlliedFactions()) == 0 && dmMv < curFreeM) curFreeM = dmMv;
+                                }
+                                if (curAnyM >= 3 && curFreeM > 3)
+                                {
+                                    local hasShotCur = F.hasRangedShotAvailable(_entity, info.Enemies);
+                                    local starvesRel = false;
+                                    local rwMv = _entity.getMainhandItem();
+                                    try {
+                                        if (rwMv != null && ("isLoaded" in rwMv) && !rwMv.isLoaded())
+                                        {
+                                            local rlMv = sks.getSkillByID("actives.reload_bolt");
+                                            if (rlMv == null) rlMv = sks.getSkillByID("actives.reload_handgonne");
+                                            if (rlMv != null && !rlMv.isHidden() && rlMv.isUsable() && rlMv.isAffordable())
+                                            {
+                                                if (_entity.getActionPoints() - myTile.getDistanceTo(destTile) * 2 < rlMv.getActionPointCost())
+                                                    starvesRel = true;
+                                            }
+                                        }
+                                    } catch (eRelMv) {}
+                                    if (hasShotCur || starvesRel)
+                                        allowMv = false;
+                                }
+                            }
+                            if (allowMv)
                             {
                                 this.m.IsPlanBAtomic = true;
                                 this.m.Mode = "planb_cover_pull";
@@ -478,7 +685,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne")
                         {
                             local aoeCands = [];
-                            if (ck == "aoe_swing") aoeCands = ["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep"];
+                            if (ck == "aoe_swing") aoeCands = ["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep", "actives.bgp_devastating_sweep"];
                             else if (ck == "aoe_split") aoeCands = ["actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance"];
                             else if (ck == "aoe_reap_thresh") aoeCands = ["actives.reap", "actives.thresh", "actives.round_swing"];
                             else aoeCands = ["actives.fire_handgonne"];
@@ -507,6 +714,65 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         {
                             local tileSk = null;
                             if (ck == "footwork") tileSk = sks.getSkillByID("actives.footwork");
+                            else if (ck == "passing_step")
+                            {
+                                foreach (psSid2 in ["actives.rf_gain_ground", "actives.rf_passing_step", "actives.rf_move_under_cover"])
+                                {
+                                    local psC2 = sks.getSkillByID(psSid2);
+                                    if (psC2 != null && !psC2.isHidden() && psC2.isUsable() && psC2.isAffordable() && psC2.isUsableOn(destTile, myTile))
+                                    {
+                                        tileSk = psC2;
+                                        break;
+                                    }
+                                }
+                            }
+                            else if (ck == "unleash_pet")
+                            {
+                                foreach (upSid in ["actives.unleash_wardog", "actives.unleash_wolf", "actives.unleash_armored_wardog", "actives.unleash_hound"])
+                                {
+                                    local upC = sks.getSkillByID(upSid);
+                                    if (upC != null && !upC.isHidden() && upC.isUsable() && upC.isAffordable() && upC.isUsableOn(destTile, myTile))
+                                    {
+                                        tileSk = upC;
+                                        break;
+                                    }
+                                }
+                            }
+                            else if (ck == "throw_bomb")
+                            {
+                                local bSub = cmd.TargetExtID;
+                                local bSids = [];
+                                local bKey = "";
+                                if (bSub == 0) { bSids = ["actives.throw_fire_bomb", "actives.rf_sling_fire_bomb"]; bKey = "fire_bomb"; }
+                                else if (bSub == 1) { bSids = ["actives.throw_daze_bomb", "actives.rf_sling_daze_bomb"]; bKey = "daze_bomb"; }
+                                else if (bSub == 2) { bSids = ["actives.throw_smoke_bomb", "actives.rf_sling_smoke_bomb"]; bKey = "smoke_bomb"; }
+                                else if (bSub == 3) { bSids = ["actives.throw_acid_flask", "actives.rf_sling_acid_flask"]; bKey = "acid_flask"; }
+                                else if (bSub == 4) { bSids = ["actives.throw_holy_water", "actives.rf_sling_holy_water"]; bKey = "holy_water"; }
+                                foreach (bSid in bSids)
+                                {
+                                    local bC = sks.getSkillByID(bSid);
+                                    if (bC != null && !bC.isHidden() && bC.isUsable() && bC.isAffordable() && bC.isUsableOn(destTile, myTile))
+                                    {
+                                        tileSk = bC;
+                                        break;
+                                    }
+                                }
+                                if (tileSk == null && bKey != "" && myTile.getDistanceTo(destTile) <= 3 && _entity.getActionPoints() >= 5)
+                                {
+                                    try {
+                                        foreach (biBm in _entity.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                                        {
+                                            if (biBm != null && biBm.getID().find(bKey) != null)
+                                            {
+                                                this.m.IsPlanBAtomic = true;
+                                                this.m.Mode = "unbag_net";
+                                                this.m.WeaponToEquip = biBm;
+                                                return 5800.0;
+                                            }
+                                        }
+                                    } catch (eBBm) {}
+                                }
+                            }
                             else if (ck == "juggernaut_charge") tileSk = sks.getSkillByID("actives.rf_swordmaster_charge");
                             else if (ck == "mentor_ce") tileSk = sks.getSkillByID("actives.bgp_corpse_explosion");
                             else if (ck == "mentor_raise")
@@ -848,6 +1114,22 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
+        // 0-rally. Bannerman Pre-Rally Approach: step 1-2 safe tiles closer to fleeing/breaking/wavering allies BEFORE blowing Rally!
+        if (!inZoC && !_entity.getCurrentProperties().IsRooted
+            && this.m.RallySteppedRound != ::Time.getRound()
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.MovedTileID == -1
+            && _entity.getSkills().hasSkill("actives.rally_the_troops"))
+        {
+            local ralTile = F.findBannermanPreRallyTile(this, _entity, info);
+            if (ralTile != null && ralTile.ID != myTile.ID)
+            {
+                this.m.Mode = "rally_pre_step";
+                this.m.TargetTile = ralTile;
+                return 1180.0;
+            }
+        }
+
         // 0a. Gen 43 + Gen 70 (P1v2) R1 Ranged-Bait Doctrine: when enemy ranged firepower outweighs/matches ours and enemies won't charge,
         // wait in Phase 1 (shieldbearers first step 1-2 safe tiles forward into VIP arrow-screen lanes then wait) so enemy shooters
         // fire at long range / shields before our melee wave engages in Phase 2!
@@ -960,22 +1242,36 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.FlatRetreatDoneRound = 1;
         }
 
-        // 0c. Gen 86.1 High-Ground Line Regroup: pull flat-ground brothers protruding ahead of our elevated line back onto/beside the ridge.
+        // 0c. Gen 86.1 High-Ground Line Regroup & Shield Crest Anchor:
+        //   (1) pull flat-ground brothers protruding ahead of our elevated line back onto/beside the ridge;
+        //   (2) step elevated Shieldbearers forward onto the high-ground front crest in front of elevated non-shielded/ranged allies!
         if (!inZoC && !_entity.getCurrentProperties().IsRooted
             && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef
-            && myTile.Level <= info.SquadMinLvl
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
             && this.m.BlockedRound != ::Time.getRound()
             && this.m.TerrainMovedRound != ::Time.getRound()
             && this.m.MovedTileID == -1)
         {
-            local hgRegroup = F.findHighGroundRegroupTile(this, _entity, info);
-            if (hgRegroup != null && hgRegroup.Tile != null && hgRegroup.Tile.ID != myTile.ID)
+            if (myTile.Level <= info.SquadMinLvl)
             {
-                this.m.Mode = "terrain_anchor";
-                this.m.TargetTile = hgRegroup.Tile;
-                return hgRegroup.Score;
+                local hgRegroup = F.findHighGroundRegroupTile(this, _entity, info);
+                if (hgRegroup != null && hgRegroup.Tile != null && hgRegroup.Tile.ID != myTile.ID)
+                {
+                    this.m.Mode = "terrain_anchor";
+                    this.m.TargetTile = hgRegroup.Tile;
+                    return hgRegroup.Score;
+                }
+            }
+            else if (isShield)
+            {
+                local hgCrest = F.findHighGroundCrestShieldTile(this, _entity, info);
+                if (hgCrest != null && hgCrest.Tile != null && hgCrest.Tile.ID != myTile.ID)
+                {
+                    this.m.Mode = "terrain_anchor";
+                    this.m.TargetTile = hgCrest.Tile;
+                    return hgCrest.Score;
+                }
             }
         }
 
@@ -2442,7 +2738,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
-        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "ranged_bait_step" || this.m.Mode == "flat_retreat_kite" || this.m.Mode == "ranged_pre_step" || this.m.Mode == "reach2_pre_surround" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2" || this.m.Mode == "safe_approach" || this.m.Mode == "planb_cover_pull")
+        if (this.m.Mode == "vanguard_move" || this.m.Mode == "uphill_bait" || this.m.Mode == "cohesive_advance" || this.m.Mode == "ranged_bait_step" || this.m.Mode == "flat_retreat_kite" || this.m.Mode == "ranged_pre_step" || this.m.Mode == "rally_pre_step" || this.m.Mode == "reach2_pre_surround" || this.m.Mode == "dynamic_melee_move" || this.m.Mode == "wounded_retreat" || this.m.Mode == "terrain_anchor" || this.m.Mode == "opening_terrain" || this.m.Mode == "step_attack" || this.m.Mode == "backline_kite" || this.m.Mode == "hazard_step" || this.m.Mode == "caster_reposition" || this.m.Mode == "polearm_row2" || this.m.Mode == "safe_approach" || this.m.Mode == "planb_cover_pull")
         {
             local navigator = ::Tactical.getNavigator();
             if (this.m.IsFirstExecuted)
@@ -2542,6 +2838,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         this.m.RangedPreStepRound = ::Time.getRound();
                         ++::BGP.Autopilot.Frontline.Perf.G70P2Triggers;
+                    }
+                    else if (this.m.Mode == "rally_pre_step")
+                    {
+                        this.m.RallySteppedRound = ::Time.getRound();
                     }
                     else if (this.m.Mode == "reach2_pre_surround")
                     {

@@ -1273,6 +1273,86 @@ foreach (_k, _v in {
         return null;
     },
 
+    // High-ground front-crest shield anchor: while HoldingHighGroundDef is active, let an elevated Shieldbearer
+    // step 1-2 tiles onto the front edge of the high ground (strictly dest.Level >= SquadMinLvl + 1 && dest.Level >= myTile.Level)
+    // in front of elevated non-shielded/ranged allies so shields hold the ridge crest rather than stepping downhill.
+    function findHighGroundCrestShieldTile( _behavior, _actor, _info )
+    {
+        if (_actor == null || _info == null || !("HoldingHighGroundDef" in _info) || !_info.HoldingHighGroundDef)
+            return null;
+        if (!::BGP.hasShield(_actor) || _actor.getCurrentProperties().IsRooted)
+            return null;
+        if (_info.Enemies.len() == 0 && (!("ObsEnemyTiles" in _info) || _info.ObsEnemyTiles.len() == 0))
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        if (myTile.Level < _info.SquadMinLvl + 1)
+            return null;
+
+        local myMetrics = this.infoEnemyDistMetricsAt(myTile, _info);
+        local exposedVips = [];
+        foreach (bro in _info.Brothers)
+        {
+            if (bro.getID() == _actor.getID()) continue;
+            if (::BGP.hasShield(bro) && !this.isRangedRole(bro) && !this.isCasterRole(bro)) continue;
+            local bt = bro.getTile();
+            if (bt.Level < _info.SquadMinLvl + 1) continue;
+            if (myTile.getDistanceTo(bt) > 3) continue;
+            local bm = this.infoEnemyDistMetricsAt(bt, _info);
+            if (bm.Min <= myMetrics.Min + 0.5 || bm.Avg <= myMetrics.Avg + 0.35)
+                exposedVips.push({ Tile = bt, Metrics = bm, Ranged = (this.isRangedRole(bro) || this.isCasterRole(bro)) });
+        }
+        if (exposedVips.len() == 0)
+            return null;
+
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        local maxMoveAP = ::Math.min(4, ap >= 6 ? ap - 2 : ap);
+        if (maxMoveAP < 2)
+            return null;
+        local maxSteps = maxMoveAP >= 4 ? 2 : 1;
+
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local candidates = this.tilesInRange(myTile, 1, maxSteps);
+        local bestTile = null;
+        local bestScore = 0.0;
+
+        foreach (dest in candidates)
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID || dest.IsBadTerrain) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            if (dest.Level < _info.SquadMinLvl + 1 || dest.Level < myTile.Level) continue;
+
+            local dm = this.infoEnemyDistMetricsAt(dest, _info);
+            if (dm.Min < 3) continue;
+            local screened = 0.0;
+            foreach (vp in exposedVips)
+            {
+                if (dest.getDistanceTo(vp.Tile) <= 2 && dm.Avg < vp.Metrics.Avg - 0.25)
+                    screened += vp.Ranged ? 18.0 : 12.0;
+            }
+            if (screened <= 0.0) continue;
+
+            if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxSteps || cost.ActionPointsRequired > maxMoveAP)
+                continue;
+
+            local sc = screened + (dest.Level - myTile.Level) * 14.0 + ::Math.maxf(0.0, myMetrics.Avg - dm.Avg) * 6.0 - cost.ActionPointsRequired * 0.8;
+            if (sc > bestScore)
+            {
+                bestScore = sc;
+                bestTile = dest;
+            }
+        }
+        if (bestTile != null)
+            return { Tile = bestTile, Score = 588.0 };
+        return null;
+    },
+
     // Gen 43 + Gen 70 (P1v2): Round-1 Phase-1 Ranged-Bait Doctrine.
     // Under G70R1ShieldBait, triggers whenever enemy ranged >= 2.0 and >= player ranged (outside FALLBACK_REAR),
     // counting both Phase-1 and waited Phase-2 enemy shooters; Shieldbearers step 1-2 safe hexes into VIP arrow-screen
@@ -1295,6 +1375,8 @@ foreach (_k, _v in {
 
         if (this.FeatureSwitches.G70R1ShieldBait)
         {
+            if (("HoldingHighGroundDef" in _info) && _info.HoldingHighGroundDef)
+                return false;
             if (_info.OpeningPlan != null && _info.OpeningPlan.Mode == "FALLBACK_REAR")
                 return false;
             if (_info.EnemyProjectileRanged < 2.0 || _info.EnemyProjectileRanged < _info.PlayerProjectileRanged)

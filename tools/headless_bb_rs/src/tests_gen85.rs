@@ -360,7 +360,7 @@ fn probe_17_ancient_priest_horror_and_miasma() {
     let mut b = flat_open_state(8517);
     let mut pr = FlatActor::default();
     pr.ap = 9; pr.ap_max = 9; pr.flags |= FL_UNDEAD | FL_SKELETON | FL_HVT_CASTER;
-    pr.push_skill_slot(SkillSlot { ssid: SSID_MIASMA, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_AOE | SSLOT_FL_USABLE, dir_mult_pct: 0, _pad: 0 });
+    pr.push_skill_slot(SkillSlot { ssid: SSID_MIASMA, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_AOE | SSLOT_FL_USABLE, dir_mult_pct: 0, sec_flags: 0 });
     let pu = add_unit(&mut b, 1, 11, 6, pr);
     let mut p1 = FlatActor::default(); p1.hp = 80; p1.hp_max = 80;
     let mut p2 = FlatActor::default(); p2.hp = 80; p2.hp_max = 80;

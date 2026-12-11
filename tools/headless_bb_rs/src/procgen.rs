@@ -1174,6 +1174,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         squad_focus_uid: -1,
         squad_line_anchor: 0,
         critical_budget_ms: 0,
+        recent_kill_tile: -1,
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===

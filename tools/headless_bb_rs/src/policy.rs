@@ -476,6 +476,63 @@ pub const STEP_AND_ATTACK_KIND: u8 = 54;
 pub const MOVE_ANTI_CHARGE_KIND: u8 = 55;
 pub const MOVE_OCCUPY_CORPSE_KIND: u8 = 56;
 pub const HOLD_PASS_KIND: u8 = 57;
+pub const RELOAD_KIND: u8 = 58;
+pub const PASSING_STEP_KIND: u8 = 59;
+pub const HOLD_STEADY_KIND: u8 = 60;
+pub const BREAK_FREE_KIND: u8 = 61;
+pub const HOOK_SHIELD_KIND: u8 = 62;
+pub const LINE_BREAKER_KIND: u8 = 63;
+pub const SM_TACKLE_KIND: u8 = 64;
+pub const SM_STANCE_KIND: u8 = 65;
+pub const OFFICER_CMD_KIND: u8 = 66;
+pub const COMPANY_ORDER_KIND: u8 = 67;
+pub const TACTICAL_BUFF_KIND: u8 = 68;
+pub const ALLY_RESCUE_KIND: u8 = 69;
+pub const THROW_BOMB_KIND: u8 = 70;
+pub const UNLEASH_PET_KIND: u8 = 71;
+// Enemy-only monster Min-node kinds (never emitted to player client)
+pub const MON_HEX_KIND: u8 = 72;
+pub const MON_CHARM_KIND: u8 = 73;
+pub const MON_FEAST_KIND: u8 = 74;
+pub const MON_SWALLOW_KIND: u8 = 75;
+pub const MON_SERPENT_HOOK_KIND: u8 = 76;
+pub const MON_TAIL_SLAM_KIND: u8 = 77;
+pub const MON_GROW_SHIELD_KIND: u8 = 78;
+
+// Subtype constants for compact subtype-bearing kinds
+pub const SM_STANCE_HALF_SWORD: i16 = 1;
+pub const SM_STANCE_REVERSE_GRIP: i16 = 2;
+pub const SM_STANCE_MEISTERHAU: i16 = 3;
+
+pub const OFF_SUB_COMMAND: i16 = 1;
+pub const OFF_SUB_ENCOURAGE: i16 = 2;
+pub const OFF_SUB_BGP_DISCERNING: i16 = 3;
+pub const OFF_SUB_BGP_SEAL: i16 = 4;
+
+pub const ORD_SUB_BLITZKRIEG: i16 = 1;
+pub const ORD_SUB_ONSLAUGHT: i16 = 2;
+pub const ORD_SUB_HUNTING_HOUR: i16 = 3;
+pub const ORD_SUB_VOICE_DAVKUL: i16 = 4;
+
+pub const BUFF_SUB_BETWEEN_EYES: i16 = 1;
+pub const BUFF_SUB_CHEAP_TRICK: i16 = 2;
+pub const BUFF_SUB_SPRINT: i16 = 3;
+pub const BUFF_SUB_TAUNT: i16 = 4;
+pub const BUFF_SUB_FALCON: i16 = 5;
+pub const BUFF_SUB_MUSHROOMS: i16 = 6;
+pub const BUFF_SUB_ANTIDOTE: i16 = 7;
+pub const BUFF_SUB_ADJUST_ARMOR: i16 = 8;
+
+pub const RESC_SUB_BREAK_FREE: i16 = 1;
+pub const RESC_SUB_WAKE_ALLY: i16 = 2;
+pub const RESC_SUB_BANDAGE: i16 = 3;
+pub const RESC_SUB_ADJUST_ARMOR_ALLY: i16 = 4;
+
+pub const BOMB_SUB_FIRE: i16 = 0;
+pub const BOMB_SUB_DAZE: i16 = 1;
+pub const BOMB_SUB_SMOKE: i16 = 2;
+pub const BOMB_SUB_ACID: i16 = 3;
+pub const BOMB_SUB_HOLY: i16 = 4;
 
 pub const QH_SUB_STOW_NET: i16 = -2;
 pub const QH_SUB_BAG_POLEARM: i16 = -3;
@@ -1006,7 +1063,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_USABLE,
                 dir_mult_pct: (act.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
-                _pad: 0,
+                sec_flags: 0,
             });
             act.quick_hands_spent = 1;
             true
@@ -1083,7 +1140,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_USABLE,
                 dir_mult_pct: (act.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
-                _pad: 0,
+                sec_flags: 0,
             });
             act.push_skill_slot(SkillSlot {
                 ssid: SSID_PUNCTURE,
@@ -1096,7 +1153,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_USABLE,
                 dir_mult_pct: 100,
-                _pad: 0,
+                sec_flags: 0,
             });
             if (act.skills & SK_THROW_NET) == 0 && (act.flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 && a.is_2h() {
                 act.melee_mult *= 1.25;
@@ -1185,7 +1242,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_RANGED | SSLOT_FL_USABLE,
                 dir_mult_pct: (act.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
-                _pad: 0,
+                sec_flags: 0,
             });
             act.quick_hands_spent = 1;
             true
@@ -1261,7 +1318,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_AOE | SSLOT_FL_RANGED | SSLOT_FL_USABLE,
                 dir_mult_pct: (act.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
-                _pad: 0,
+                sec_flags: 0,
             });
             act.push_skill_slot(SkillSlot {
                 ssid: SSID_PRIMARY_RANGED,
@@ -1274,7 +1331,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 arm_mult_pct: 0,
                 flags: SSLOT_FL_ATK | SSLOT_FL_RANGED | SSLOT_FL_USABLE,
                 dir_mult_pct: (act.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
-                _pad: 0,
+                sec_flags: 0,
             });
             act.quick_hands_spent = 1;
             true
@@ -1872,6 +1929,1276 @@ pub fn is_ranged_ammo_depleted(a: &FlatActor) -> bool {
     }
 }
 
+/// Compute the optimal safe pre-rally tile within `<= (ap - ral_ap).min(4)` AP that brings more
+/// distressed (`Fleeing/Breaking/Wavering`) living allies inside `ral_rng` (4 hexes) or strictly
+/// reduces Battle Brothers' `-10 * dist` Resolve falloff before blowing `Rally the Troops`.
+/// Returns `Some((tile, mv_ap, mv_fat, mv_steps))` when Rally utility improves by at least `+10.0`.
+pub fn best_pre_rally_step_tile(
+    b: &FlatBattleState,
+    uid: usize,
+    ral_ap: i16,
+    ral_fat: i16,
+    ral_rng: i32,
+) -> Option<(i16, i16, i16, i8)> {
+    let a = b.actors[uid];
+    let side = a.side;
+    if (a.skills & SK_RALLY) == 0
+        || a.tile < 0
+        || a.ap < ral_ap + 2
+        || a.is_rooted()
+        || zoc_count_at(b, a.tile, side) > 0
+        || (a.uses_fatigue() && a.fat + ral_fat + 4 > a.fat_max)
+    {
+        return None;
+    }
+
+    let mut distressed: Vec<(usize, f32)> = Vec::new();
+    for i in 0..b.n_actors {
+        if i == uid {
+            continue;
+        }
+        let al = &b.actors[i];
+        if al.alive()
+            && al.side == side
+            && !al.is_undead()
+            && al.tile >= 0
+            && al.morale != MORALE_IGNORE
+            && al.morale <= MORALE_WAVERING
+        {
+            let w = if al.morale <= MORALE_FLEEING {
+                3.2f32
+            } else if al.morale == MORALE_BREAKING {
+                2.4f32
+            } else {
+                1.0f32
+            };
+            distressed.push((i, w));
+        }
+    }
+    if distressed.is_empty() {
+        return None;
+    }
+
+    let rally_util_at = |tile: i16| -> (f32, i32, i32) {
+        let mut util = 0.0f32;
+        let mut n_brk = 0i32;
+        let mut n_wav = 0i32;
+        for &(ai, w) in &distressed {
+            let d = b.map.tile_dist(tile, b.actors[ai].tile);
+            if d <= ral_rng {
+                util += w * (55.0 - 10.0 * (d as f32));
+                if b.actors[ai].morale <= MORALE_BREAKING {
+                    n_brk += 1;
+                } else {
+                    n_wav += 1;
+                }
+            }
+        }
+        (util, n_brk, n_wav)
+    };
+
+    let (cur_util, _, _) = rally_util_at(a.tile);
+    let max_mv_ap = (a.ap - ral_ap).min(4);
+    if max_mv_ap < 2 {
+        return None;
+    }
+    let rg = compute_reachable(b, uid, max_mv_ap);
+    let cur_lvl = b.map.levels[a.tile as usize];
+    let mut best: Option<(f32, i16, i16, i16, i8)> = None;
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile {
+            continue;
+        }
+        let tu = t as usize;
+        if zoc_count_at(b, t, side) > 0 || b.map.bad_terrain[tu] != 0 {
+            continue;
+        }
+        let mv_ap = rg.best_ap[tu];
+        let mv_fat = rg.best_fat[tu];
+        if mv_ap <= 0 || mv_ap > max_mv_ap {
+            continue;
+        }
+        if a.uses_fatigue() && a.fat + mv_fat + ral_fat > a.fat_max {
+            continue;
+        }
+        let (new_util, n_brk, n_wav) = rally_util_at(t);
+        if n_brk == 0 && n_wav < 2 {
+            continue;
+        }
+        if new_util < cur_util + 10.0 {
+            continue;
+        }
+        let mut min_unpinned_foe = 99i32;
+        for j in 0..b.n_actors {
+            let fe = &b.actors[j];
+            if fe.alive()
+                && !fe.non_combatant()
+                && fe.side != side
+                && !fe.is_ranged()
+                && fe.has_zoc()
+                && fe.tile >= 0
+                && zoc_count_at(b, fe.tile, fe.side) == 0
+            {
+                min_unpinned_foe = min_unpinned_foe.min(b.map.tile_dist(t, fe.tile));
+            }
+        }
+        let danger_pen = if min_unpinned_foe <= 2 { 8.0 } else { 0.0 };
+        let sc = new_util - danger_pen + ((b.map.levels[tu] - cur_lvl) as f32) * 3.0 - (mv_ap as f32) * 0.8;
+        if best.map_or(true, |(bs, _, _, _, _)| sc > bs) {
+            best = Some((sc, t, mv_ap, mv_fat, rg.best_steps[tu]));
+        }
+    }
+    best.map(|(_, t, ma, mf, ms)| (t, ma, mf, ms))
+}
+
+/// Return true iff `tile` has at least one adjacent living combatant enemy with `|ΔLevel| <= 1`
+/// (exact Reforged `rf_passing_step_skill.nut::tileHasAdjacentEnemy`).
+#[inline]
+pub fn has_adjacent_hostile_within_lvl1(b: &FlatBattleState, tile: i16, my_side: u8) -> bool {
+    if tile < 0 || (tile as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let tl = b.map.levels[tile as usize];
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tile as usize][dir];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - tl).abs() <= 1 {
+            let eu = b.occ_actor[nb as usize] as usize;
+            let e = &b.actors[eu];
+            if e.alive() && !e.non_combatant() && e.side != my_side {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Return true iff there exists at least one legal empty pushback destination tile behind `tgt_tile`
+/// relative to `atk_tile` (`|ΔLevel| <= 1`, matching BB `knock_back`/`repel` `findTileToKnockBackTo`).
+#[inline]
+pub fn has_valid_knockback_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> bool {
+    if atk_tile < 0 || tgt_tile < 0 {
+        return false;
+    }
+    let cur_d = b.map.tile_dist(atk_tile, tgt_tile);
+    let tl = b.map.levels[tgt_tile as usize];
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tgt_tile as usize][dir];
+        if nb >= 0
+            && (nb as usize) < b.map.n_tiles
+            && b.occ_actor[nb as usize] < 0
+            && b.map.static_blocked[nb as usize] == 0
+            && (b.map.levels[nb as usize] - tl).abs() <= 1
+            && b.map.tile_dist(atk_tile, nb) > cur_d
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Shared execution of `actives.break_free` (`SSID_BREAK_FREE`, 4 AP / 15 Fat default).
+pub fn execute_break_free_rs(b: &mut FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || !b.actors[uid].is_rooted() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let (bf_ap, bf_fat) = a.slot_ap_fat(SSID_BREAK_FREE, 4, 15);
+    if a.ap < bf_ap || (a.uses_fatigue() && a.fat + bf_fat > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= bf_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + bf_fat).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].passing_step_ready = 0;
+    let mut adj_h = 0i32;
+    let side = a.side;
+    for d in 0..6 {
+        let nb = b.map.neighbors[a.tile as usize][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            let ou = b.occ_actor[nb as usize] as usize;
+            if b.actors[ou].alive() && b.actors[ou].side == side && !b.actors[ou].is_rooted() && !b.actors[ou].is_stunned() {
+                adj_h += 15;
+            }
+        }
+    }
+    let bf_msk = apply_pos_mult_f32(
+        a.effective_msk_float(),
+        b.actor_swamp_stat_mult(uid) * b.actor_lone_wolf_stat_mult(uid),
+    )
+    .max(5.0) as i32;
+    let chance = (bf_msk - 10 + adj_h).clamp(15, 95);
+    if b.rng.randint(1, 100) <= chance {
+        b.actors[uid].effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB);
+    }
+    true
+}
+
+/// Shared execution of Reforged `actives.rf_hold_steady` (`SSID_HOLD_STEADY`, 7 AP / 30 Fat, 4-hex aura, 1/battle company-wide).
+pub fn execute_hold_steady_rs(b: &mut FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let side = a.side;
+    if (a.skills & SK_HOLD_STEADY) == 0 || b.hold_steady_used[(side as usize).min(1)] != 0 {
+        return false;
+    }
+    let (hs_ap, hs_fat) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
+    if a.ap < hs_ap || (a.uses_fatigue() && a.fat + hs_fat > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= hs_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + hs_fat).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].passing_step_ready = 0;
+    b.hold_steady_used[(side as usize).min(1)] = 1;
+    let my_tile = a.tile;
+    for i in 0..b.n_actors {
+        let al = &mut b.actors[i];
+        if al.alive()
+            && !al.non_combatant()
+            && al.side == side
+            && al.morale != MORALE_FLEEING
+            && !al.is_stunned()
+            && al.tile >= 0
+            && b.map.tile_dist(my_tile, al.tile) <= 4
+        {
+            al.hold_steady_turns = al.hold_steady_turns.max(2);
+            al.effects |= EFF_HOLD_STEADY;
+        }
+    }
+    true
+}
+
+/// Return the furthest legal knockback destination behind `tgt_tile` relative to `atk_tile`.
+#[inline]
+pub fn find_knockback_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i16 {
+    if atk_tile < 0 || tgt_tile < 0 {
+        return -1;
+    }
+    let mut push_t: i16 = -1;
+    let mut best_d = b.map.tile_dist(atk_tile, tgt_tile);
+    let tl = b.map.levels[tgt_tile as usize];
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tgt_tile as usize][dir];
+        if nb >= 0
+            && (nb as usize) < b.map.n_tiles
+            && b.occ_actor[nb as usize] < 0
+            && b.map.static_blocked[nb as usize] == 0
+            && (b.map.levels[nb as usize] - tl).abs() <= 1
+        {
+            let nd = b.map.tile_dist(atk_tile, nb);
+            if nd > best_d {
+                best_d = nd;
+                push_t = nb;
+            }
+        }
+    }
+    push_t
+}
+
+/// Reforged `actives.rf_hook_shield`: 3 AP / 25 Fat, r=1, ignores shield & Shieldwall MDef; strips Shieldwall or halves shield defense.
+pub fn execute_hook_shield_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_HOOK_SHIELD) == 0 || a.disarm_turns != 0 || !b.actors[ti].has_shield() {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_HOOK_SHIELD, 3, 25);
+    let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
+    if d != 1 || (b.map.levels[a.tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() > 1 {
+        return false;
+    }
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    let mut p = AttackProfile::primary_of(&a);
+    p.is_ranged = false;
+    p.use_shield = false;
+    p.hit_bonus = 10;
+    let saved_sw = b.actors[ti].effects & EFF_SHIELDWALL;
+    b.actors[ti].effects &= !EFF_SHIELDWALL;
+    let hc = calc_hitchance(b, uid, ti, &p);
+    b.actors[ti].effects |= saved_sw;
+    if b.rng.randint(1, 100) <= hc {
+        if saved_sw != 0 {
+            b.actors[ti].effects &= !EFF_SHIELDWALL;
+        } else {
+            b.actors[ti].effects |= EFF_HOOKED_SHIELD;
+        }
+    }
+    true
+}
+
+/// Player/Reforged `line_breaker` / `rf_line_breaker` / `rf_line_breaker_onslaught`: pushes enemy back 1 tile & steps into vacated tile ignoring ZoC.
+pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.flags2 & FL2_HAS_LINE_BREAKER) == 0 && (a.effects & EFF_ONSLAUGHT) == 0 {
+        return false;
+    }
+    if a.is_rooted() {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    let at = a.tile;
+    let tt = b.actors[ti].tile;
+    if b.map.tile_dist(at, tt) != 1 || (b.map.levels[at as usize] - b.map.levels[tt as usize]).abs() > 1 {
+        return false;
+    }
+    if (b.actors[ti].flags & FL_IMM_KB) != 0
+        || b.actors[ti].is_rooted()
+        || (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
+    {
+        return false;
+    }
+    let push_t = find_knockback_dest(b, at, tt);
+    if push_t < 0 {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].passing_step_ready = 0;
+    b.occ_actor[at as usize] = -1;
+    b.occ_actor[tt as usize] = uid as i16;
+    b.occ_actor[push_t as usize] = ti as i16;
+    b.actors[uid].tile = tt;
+    b.actors[uid].tiles_moved += 1;
+    b.actors[ti].tile = push_t;
+    b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY);
+    true
+}
+
+/// Reforged `actives.rf_swordmaster_tackle`: 6 AP / 15 Fat, r=1, swaps tiles with enemy + free AoO strike + Stun.
+pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_SM_TACKLE) == 0 || a.is_rooted() || b.actors[ti].is_rooted() {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_SM_TACKLE, 6, 15);
+    let at = a.tile;
+    let tt = b.actors[ti].tile;
+    if b.map.tile_dist(at, tt) != 1 || (b.map.levels[at as usize] - b.map.levels[tt as usize]).abs() > 1 {
+        return false;
+    }
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].tile = tt;
+    b.actors[ti].tile = at;
+    b.occ_actor[tt as usize] = uid as i16;
+    b.occ_actor[at as usize] = ti as i16;
+    b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    if (b.actors[ti].flags & FL_IMM_STUN) == 0 && (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
+        b.actors[ti].stun_turns = b.actors[ti].stun_turns.max(1);
+        b.actors[ti].effects |= EFF_STUNNED;
+    }
+    if b.actors[uid].disarm_turns == 0 {
+        let mut p = AttackProfile::primary_of(&b.actors[uid]);
+        p.ap_cost = 0;
+        p.fat_cost = 0;
+        p.fat_is_final = true;
+        let _ = execute_attack(b, uid, ti, &p);
+    }
+    true
+}
+
+/// Reforged Swordmaster stance toggle (`1=Half-Swording`, `2=Reverse-Grip`, `3=Meisterhau`; 3 AP / 1 Fat).
+pub fn execute_sm_stance_rs(b: &mut FlatBattleState, uid: usize, stance_id: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || !(1..=3).contains(&stance_id) {
+        return false;
+    }
+    let a = b.actors[uid];
+    let want_bit = match stance_id {
+        SM_STANCE_HALF_SWORD => TAC_SM_STANCE_HS,
+        SM_STANCE_REVERSE_GRIP => TAC_SM_STANCE_RG,
+        _ => TAC_SM_STANCE_MH,
+    };
+    if (a.tac_abil_mask & want_bit) == 0 || a.sm_stance == stance_id as u8 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_SM_STANCE, 3, 1);
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].sm_stance = stance_id as u8;
+    match stance_id {
+        SM_STANCE_HALF_SWORD => {
+            b.actors[uid].skills |= SK_PUNCTURE;
+            b.actors[uid].puncture_ap = 4;
+            b.actors[uid].puncture_fat = 20;
+            b.actors[uid].skills &= !SK_STUN;
+        }
+        SM_STANCE_REVERSE_GRIP => {
+            b.actors[uid].skills |= SK_STUN;
+            b.actors[uid].perks |= PERK_CONCUSSIVE_STRIKES;
+            b.actors[uid].skills &= !SK_PUNCTURE;
+        }
+        _ => {
+            b.actors[uid].skills &= !(SK_PUNCTURE | SK_STUN);
+        }
+    }
+    true
+}
+
+/// Targeted officer/BGP ally command (`1=rf_command`, `2=rf_encourage`, `3=bgp_discerning`, `4=bgp_seal`).
+pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, sub: i16) -> bool {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive() || !b.actors[au].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if b.actors[au].side != a.side || b.actors[au].non_combatant() {
+        return false;
+    }
+    let d = b.map.tile_dist(a.tile, b.actors[au].tile);
+    match sub {
+        OFF_SUB_COMMAND => {
+            if (a.tac_abil_mask & TAC_RF_COMMAND) == 0 || b.actors[au].is_turn_done != 0 || !(1..=3).contains(&d) {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_OFFICER_CMD, 5, 20);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[au].ap = (b.actors[au].ap + 1).min(b.actors[au].dynamic_ap_max() + 1);
+            // Promote `au` to the very front of `turn_queue`!
+            let target_u16 = au as u16;
+            if let Some(pos) = (b.tq_head..b.tq_tail).find(|&idx| b.turn_queue[idx] == target_u16) {
+                for k in (b.tq_head..pos).rev() {
+                    b.turn_queue[k + 1] = b.turn_queue[k];
+                }
+                b.turn_queue[b.tq_head] = target_u16;
+            } else if b.tq_head > 0 {
+                b.tq_head -= 1;
+                b.turn_queue[b.tq_head] = target_u16;
+            } else if b.tq_tail < MAX_TQ {
+                for k in (b.tq_head..b.tq_tail).rev() {
+                    b.turn_queue[k + 1] = b.turn_queue[k];
+                }
+                b.turn_queue[b.tq_head] = target_u16;
+                b.tq_tail += 1;
+            }
+            true
+        }
+        OFF_SUB_ENCOURAGE => {
+            if (a.tac_abil_mask & TAC_RF_ENCOURAGE) == 0 || b.actors[au].is_undead() || b.actors[au].morale >= MORALE_CONFIDENT || !(1..=2).contains(&d) {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_OFFICER_CMD, 4, 15);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            let brv_bonus = (b.actor_effective_bravery(uid) * 0.50).floor() as i32;
+            check_morale_dir(b, au, 1, brv_bonus);
+            true
+        }
+        OFF_SUB_BGP_DISCERNING => {
+            if (a.tac_abil_mask & TAC_BGP_DISCERNING) == 0 || (b.actors[au].effects & EFF_BGP_VESSEL) != 0 || !(1..=4).contains(&d) {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_OFFICER_CMD, 3, 8);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[au].effects |= EFF_BGP_VESSEL;
+            true
+        }
+        OFF_SUB_BGP_SEAL => {
+            if (a.tac_abil_mask & TAC_BGP_SEAL) == 0 || b.round > 1 || (b.actors[au].effects & EFF_BGP_VESSEL) != 0 || !(1..=8).contains(&d) {
+                return false;
+            }
+            b.actors[uid].tac_abil_mask &= !TAC_BGP_SEAL;
+            b.actors[au].effects |= EFF_BGP_VESSEL;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Self-centered company-wide order / cry (`1=rf_blitzkrieg`, `2=rf_onslaught`, `3=bgp_hunting_hour`, `4=voice_of_davkul`).
+pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let side = a.side;
+    match sub {
+        ORD_SUB_BLITZKRIEG => {
+            if (a.tac_abil_mask & TAC_RF_BLITZKRIEG) == 0 {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_COMPANY_ORDER, 7, 30);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].tac_abil_mask &= !TAC_RF_BLITZKRIEG;
+            for i in 0..b.n_actors {
+                if b.actors[i].alive() && b.actors[i].side == side && b.actors[i].tile >= 0 && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4 {
+                    b.actors[i].effects |= EFF_ADRENALINE;
+                    if b.actors[i].uses_fatigue() {
+                        b.actors[i].fat = (b.actors[i].fat - 10).max(0);
+                    }
+                }
+            }
+            true
+        }
+        ORD_SUB_ONSLAUGHT => {
+            if (a.tac_abil_mask & TAC_RF_ONSLAUGHT) == 0 {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_COMPANY_ORDER, 7, 30);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].tac_abil_mask &= !TAC_RF_ONSLAUGHT;
+            for i in 0..b.n_actors {
+                if b.actors[i].alive() && b.actors[i].side == side && b.actors[i].tile >= 0 && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4 {
+                    b.actors[i].effects |= EFF_ONSLAUGHT;
+                    b.actors[i].flags2 |= FL2_HAS_LINE_BREAKER;
+                }
+            }
+            true
+        }
+        ORD_SUB_HUNTING_HOUR => {
+            if (a.tac_abil_mask & TAC_BGP_HUNTING_HOUR) == 0 {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_COMPANY_ORDER, 4, 25);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].tac_abil_mask &= !TAC_BGP_HUNTING_HOUR;
+            for i in 0..b.n_actors {
+                if b.actors[i].alive() && b.actors[i].side == side && (i == uid || (b.actors[i].flags & FL_BEAST) != 0) {
+                    b.actors[i].effects &= !(EFF_STUNNED | EFF_NET | EFF_WEB | EFF_DAZED | EFF_STAGGERED | EFF_DISTRACTED);
+                    b.actors[i].stun_turns = 0;
+                    b.actors[i].daze_turns = 0;
+                    b.actors[i].stagger_turns = 0;
+                    b.actors[i].distracted_turns = 0;
+                    let rec = b.actors[i].fat_max / 2;
+                    b.actors[i].fat = (b.actors[i].fat - rec).max(0);
+                    b.actors[i].r1_init_base += 50;
+                    if !b.actors[i].is_undead() && b.actors[i].morale != MORALE_IGNORE {
+                        b.actors[i].morale = MORALE_CONFIDENT;
+                    }
+                }
+            }
+            true
+        }
+        ORD_SUB_VOICE_DAVKUL => {
+            if (a.tac_abil_mask & TAC_VOICE_DAVKUL) == 0 {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_COMPANY_ORDER, 5, 15);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            for i in 0..b.n_actors {
+                if b.actors[i].alive() && b.actors[i].side == side && b.actors[i].uses_fatigue()
+                    && b.actors[i].tile >= 0 && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4
+                {
+                    b.actors[i].fat = (b.actors[i].fat - 20).max(0);
+                }
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Self tactical buff / toggle / consumable (`1=between_eyes`, `2=cheap_trick`, `3=sprint`, `4=taunt`, `5=falcon`, `6=mushrooms`, `7=antidote`, `8=adjust_armor`).
+pub fn execute_tactical_buff_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let (req_bit, def_ap, def_fat) = match sub {
+        BUFF_SUB_BETWEEN_EYES => (TAC_BETWEEN_EYES, 2i16, 10i16),
+        BUFF_SUB_CHEAP_TRICK => (TAC_CHEAP_TRICK, 0, 10),
+        BUFF_SUB_SPRINT => (TAC_RF_SPRINT, 0, 10),
+        BUFF_SUB_TAUNT => (TAC_TAUNT, 4, 15),
+        BUFF_SUB_FALCON => (TAC_FALCON, 3, 15),
+        BUFF_SUB_MUSHROOMS => (TAC_MUSHROOMS, 3, 5),
+        BUFF_SUB_ANTIDOTE => (TAC_ANTIDOTE, 3, 5),
+        BUFF_SUB_ADJUST_ARMOR => (TAC_ADJUST_ARMOR, 7, 30),
+        _ => return false,
+    };
+    if (a.tac_abil_mask & req_bit) == 0 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_TACTICAL_BUFF, def_ap, def_fat);
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    match sub {
+        BUFF_SUB_BETWEEN_EYES if (a.effects & EFF_BETWEEN_THE_EYES) != 0 => return false,
+        BUFF_SUB_CHEAP_TRICK if (a.effects & EFF_CHEAP_TRICK) != 0 => return false,
+        BUFF_SUB_SPRINT if (a.effects & EFF_SPRINT) != 0 => return false,
+        BUFF_SUB_MUSHROOMS if (a.effects & EFF_MUSHROOMS) != 0 => return false,
+        BUFF_SUB_ANTIDOTE if a.poison_turns == 0 && (a.effects & EFF_POISONED) == 0 => return false,
+        _ => {}
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    match sub {
+        BUFF_SUB_BETWEEN_EYES => b.actors[uid].effects |= EFF_BETWEEN_THE_EYES,
+        BUFF_SUB_CHEAP_TRICK => b.actors[uid].effects |= EFF_CHEAP_TRICK,
+        BUFF_SUB_SPRINT => b.actors[uid].effects |= EFF_SPRINT,
+        BUFF_SUB_TAUNT => b.actors[uid].tgt_attr = b.actors[uid].tgt_attr.max(3.0),
+        BUFF_SUB_FALCON => {
+            b.actors[uid].tac_abil_mask &= !TAC_FALCON;
+            b.actors[uid].r1_init_base += 20;
+        }
+        BUFF_SUB_MUSHROOMS => {
+            b.actors[uid].tac_abil_mask &= !TAC_MUSHROOMS;
+            b.actors[uid].effects |= EFF_MUSHROOMS;
+        }
+        BUFF_SUB_ANTIDOTE => {
+            b.actors[uid].tac_abil_mask &= !TAC_ANTIDOTE;
+            b.actors[uid].poison_turns = 0;
+            b.actors[uid].effects &= !EFF_POISONED;
+        }
+        BUFF_SUB_ADJUST_ARMOR => {
+            b.actors[uid].body_arm = (b.actors[uid].body_arm + 25).min(b.actors[uid].body_arm_max);
+            b.actors[uid].head_arm = (b.actors[uid].head_arm + 25).min(b.actors[uid].head_arm_max);
+        }
+        _ => {}
+    }
+    true
+}
+
+/// Ally rescue / first-aid (`1=break_ally_free`, `2=wake_ally`, `3=bandage_ally`, `4=rf_adjust_dented_armor_ally`).
+pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, sub: i16) -> bool {
+    if uid >= b.n_actors || au >= b.n_actors || !b.actors[uid].alive() || !b.actors[au].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if b.actors[au].side != a.side {
+        return false;
+    }
+    let d = b.map.tile_dist(a.tile, b.actors[au].tile);
+    if (b.map.levels[a.tile as usize] - b.map.levels[b.actors[au].tile as usize]).abs() > 1 {
+        return false;
+    }
+    match sub {
+        RESC_SUB_BREAK_FREE => {
+            if uid == au || d != 1 || !b.actors[au].is_rooted() {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_ALLY_RESCUE, 4, 15);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[au].effects &= !(EFF_NET | EFF_WEB | EFF_ROOTED);
+            true
+        }
+        RESC_SUB_WAKE_ALLY => {
+            if uid == au || d != 1 || !b.actors[au].is_sleeping() {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_ALLY_RESCUE, 4, 10);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[au].effects &= !EFF_SLEEPING;
+            true
+        }
+        RESC_SUB_BANDAGE => {
+            if (a.tac_abil_mask & TAC_BANDAGE_ALLY) == 0 || d > 1 || b.actors[au].bleed_stacks == 0 {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_ALLY_RESCUE, 4, 10);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[au].bleed_stacks = 0;
+            b.actors[au].bleed_turns = 0;
+            true
+        }
+        RESC_SUB_ADJUST_ARMOR_ALLY => {
+            if uid == au || (a.tac_abil_mask & TAC_ADJUST_ARMOR_ALLY) == 0 || d != 1 {
+                return false;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_ALLY_RESCUE, 7, 30);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return false;
+            }
+            b.actors[uid].ap -= ap_c;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+            }
+            b.actors[uid].used_skill = 1;
+            b.actors[au].body_arm = (b.actors[au].body_arm + 25).min(b.actors[au].body_arm_max);
+            b.actors[au].head_arm = (b.actors[au].head_arm + 25).min(b.actors[au].head_arm_max);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Alchemy bombs & flasks (`0=fire`, `1=daze`, `2=smoke`, `3=acid`, `4=holy`; hand-thrown 1..3 or Sling 2..6).
+/// Exact BB/Modular Vanilla legality: `acid` & `holy` require an occupied target tile; `fire`/`daze`/`smoke` accept any tile!
+pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16, bomb_sub: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let bit = match bomb_sub {
+        BOMB_SUB_FIRE => BOMB_FIRE,
+        BOMB_SUB_DAZE => BOMB_DAZE,
+        BOMB_SUB_SMOKE => BOMB_SMOKE,
+        BOMB_SUB_ACID => BOMB_ACID,
+        BOMB_SUB_HOLY => BOMB_HOLY,
+        _ => return false,
+    };
+    let a = b.actors[uid];
+    if (a.bomb_mask & bit) == 0 {
+        return false;
+    }
+    let has_sling = (a.bomb_mask & BOMB_SLING_RANGE) != 0;
+    let in_bag = (a.bomb_mask & BOMB_IN_BAG) != 0 && !has_sling;
+    let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_THROW_BOMB, 5, 20);
+    let min_r = if has_sling { 2 } else { 1 };
+    let max_r = if has_sling { 6 } else { 3 };
+    let d = b.map.tile_dist(a.tile, dest_tile);
+    if d < min_r || d > max_r || !has_los(&b.map, a.tile, dest_tile) {
+        return false;
+    }
+    if matches!(bomb_sub, BOMB_SUB_ACID | BOMB_SUB_HOLY) && b.occ_actor[dest_tile as usize] < 0 {
+        return false;
+    }
+    if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    if in_bag && sw_ap == 0 {
+        b.actors[uid].quick_hands_spent = 1;
+    }
+    b.actors[uid].ap -= sw_ap + ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].bomb_mask &= !bit;
+    let side = a.side;
+    let mut ring = [-1i16; 7];
+    ring[0] = dest_tile;
+    let mut nr = 1usize;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[dest_tile as usize][dir];
+        if nb >= 0 && (nb as usize) < b.map.n_tiles {
+            ring[nr] = nb;
+            nr += 1;
+        }
+    }
+    for (idx, &t) in ring[..nr].iter().enumerate() {
+        let occ = b.occ_actor[t as usize];
+        if occ < 0 {
+            continue;
+        }
+        let tu = occ as usize;
+        if !b.actors[tu].alive() || b.actors[tu].is_immobile_mortar() {
+            continue;
+        }
+        match bomb_sub {
+            BOMB_SUB_FIRE => {
+                let raw = b.rng.randint(22, 34);
+                let arm_d = (raw / 2).min(b.actors[tu].body_arm as i32);
+                b.actors[tu].body_arm = (b.actors[tu].body_arm - arm_d as i16).max(0);
+                let hp_d = (raw - arm_d / 2).max(8);
+                b.actors[tu].hp -= hp_d as i16;
+                if b.actors[tu].side != side {
+                    if side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
+                }
+                if b.actors[tu].hp <= 0 {
+                    on_actor_killed(b, Some(uid), tu, false);
+                }
+            }
+            BOMB_SUB_DAZE => {
+                if (b.actors[tu].flags2 & FL2_IMM_DAZE) == 0 {
+                    b.actors[tu].daze_turns = b.actors[tu].daze_turns.max(2);
+                    b.actors[tu].effects |= EFF_DAZED;
+                }
+                if !b.actors[tu].is_undead() {
+                    check_morale_dir(b, tu, -1, -10);
+                }
+            }
+            BOMB_SUB_SMOKE => {
+                if b.actors[tu].side == side {
+                    b.actors[tu].effects |= EFF_COVERED_BY_ALLY;
+                }
+            }
+            BOMB_SUB_ACID => {
+                let frac = if idx == 0 { 0.22f32 } else { 0.12f32 };
+                let min_d = if idx == 0 { 25i16 } else { 12i16 };
+                let bd = ((b.actors[tu].body_arm_max as f32) * frac).round().max(min_d as f32) as i16;
+                let hd = ((b.actors[tu].head_arm_max as f32) * frac).round().max((min_d / 2) as f32) as i16;
+                let b_loss = bd.min(b.actors[tu].body_arm);
+                let h_loss = hd.min(b.actors[tu].head_arm);
+                b.actors[tu].body_arm = (b.actors[tu].body_arm - b_loss).max(0);
+                b.actors[tu].head_arm = (b.actors[tu].head_arm - h_loss).max(0);
+                if b.actors[tu].side != side {
+                    if side == 0 { b.p_dmg += (b_loss + h_loss) as i32; } else { b.e_dmg += (b_loss + h_loss) as i32; }
+                }
+            }
+            BOMB_SUB_HOLY => {
+                if b.actors[tu].is_undead() {
+                    let hp_d = if idx == 0 { b.rng.randint(45, 60) } else { b.rng.randint(20, 30) };
+                    b.actors[tu].hp -= hp_d as i16;
+                    if b.actors[tu].side != side {
+                        if side == 0 { b.p_dmg += hp_d; } else { b.e_dmg += hp_d; }
+                    }
+                    if b.actors[tu].hp <= 0 {
+                        on_actor_killed(b, Some(uid), tu, false);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Unleash allied Wardog / Wolf / Direwolf on adjacent empty tile (`3 AP, 0 Fat, r=1`).
+pub fn execute_unleash_pet_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || b.n_actors >= MAX_ACTORS {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.flags2 & FL2_HAS_UNLEASH_PET) == 0 || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
+        return false;
+    }
+    if b.occ_actor[dest_tile as usize] >= 0 || b.map.static_blocked[dest_tile as usize] != 0 {
+        return false;
+    }
+    if b.map.tile_dist(a.tile, dest_tile) != 1 || (b.map.levels[a.tile as usize] - b.map.levels[dest_tile as usize]).abs() > 1 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_UNLEASH_PET, 3, 0);
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
+    let nu = b.n_actors;
+    let mut pet = FlatActor::default();
+    pet.uid = nu as u16;
+    pet.side = a.side;
+    pet.orig_side = a.side;
+    pet.faction = a.faction;
+    pet.tile = dest_tile;
+    pet.flags = FL_ALIVE | FL_SUMMON | FL_BEAST;
+    pet.skills = SK_PRIMARY_MELEE;
+    pet.hp_max = 60;
+    pet.hp = 60;
+    pet.body_arm_max = 35;
+    pet.body_arm = 35;
+    pet.head_arm_max = 25;
+    pet.head_arm = 25;
+    pet.ap_max = 12;
+    pet.ap = 12;
+    pet.msk = 65;
+    pet.r1_msk_unbaked = 65.0;
+    pet.mdef = 12;
+    pet.r1_mdef_unbaked = 12.0;
+    pet.rdef = 12;
+    pet.r1_rdef_unbaked = 12.0;
+    pet.init = 125;
+    pet.base_init = 125;
+    pet.r1_init_base = 125;
+    pet.dmg_min = 25;
+    pet.dmg_max = 40;
+    pet.pri_ap = 4;
+    pet.pri_fat = 8;
+    pet.hydrate_default_skill_slots();
+    b.actors[nu] = pet;
+    b.occ_actor[dest_tile as usize] = nu as i16;
+    b.push_tq(nu as u16);
+    b.n_actors += 1;
+    true
+}
+
+/// Category 4 Monster: Hexe `actives.hex` (4 AP, r=1..8, links Hexe HP damage onto cursed target).
+pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_MON_HEX) == 0 || (a.effects & EFF_HEX_MASTER) != 0 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_HEX, 4, 15);
+    let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
+    if !(1..=8).contains(&d) || a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].effects |= EFF_HEX_MASTER;
+    b.actors[uid].hex_link_uid = ti as i8;
+    true
+}
+
+/// Category 4 Monster: Hexe `actives.charm` (5 AP, r=1..7, 2 morale checks vs Bravery -> temporary side flip!).
+pub fn execute_mon_charm_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_MON_CHARM) == 0 || b.actors[ti].is_undead() || (b.actors[ti].effects & EFF_CHARMED) != 0 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_CHARM, 5, 20);
+    let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
+    if !(1..=7).contains(&d) || a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    let brv = (b.actor_effective_bravery(ti).round() as i32 + banner_resolve_aura_bonus(b, ti)).clamp(15, 95);
+    let fail1 = b.rng.randint(1, 100) > brv;
+    let fail2 = b.rng.randint(1, 100) > brv;
+    if fail1 || fail2 {
+        b.actors[ti].effects |= EFF_CHARMED;
+        b.actors[ti].charm_turns = 2;
+        b.actors[ti].side = a.side;
+    }
+    true
+}
+
+/// Category 4 Monster: Nachzehrer `actives.gruesome_feast` (consumes corpse -> full heal + tier 1->2->3 evolution).
+pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || corpse_t < 0 || (corpse_t as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_MON_FEAST) == 0 || (b.corpse_tile[corpse_t as usize] & CORPSE_PRESENT) == 0 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_GRUESOME_FEAST, 4, 15);
+    if corpse_t != a.tile {
+        if a.is_rooted() || b.occ_actor[corpse_t as usize] >= 0 {
+            return false;
+        }
+        let rg = compute_reachable(b, uid, a.ap - ap_c);
+        if rg.best_ap[corpse_t as usize] >= 99 {
+            return false;
+        }
+        if !move_actor(b, uid, corpse_t, rg.best_ap[corpse_t as usize], rg.best_fat[corpse_t as usize], rg.best_steps[corpse_t as usize]) {
+            return false;
+        }
+    }
+    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fat_c > b.actors[uid].fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.corpse_tile[corpse_t as usize] = 0;
+    b.corpse_max_hp[corpse_t as usize] = 0;
+    b.corpse_armor[corpse_t as usize] = 0;
+    b.corpse_armor_parts[corpse_t as usize] = [-1; 4];
+    if b.actors[uid].nach_tier < 3 {
+        b.actors[uid].nach_tier = (b.actors[uid].nach_tier + 1).min(3);
+        b.actors[uid].hp_max += 45;
+        b.actors[uid].dmg_min += 8;
+        b.actors[uid].dmg_max += 12;
+        if b.actors[uid].nach_tier >= 3 {
+            b.actors[uid].tac_abil_mask |= TAC_MON_SWALLOW;
+            b.actors[uid].flags |= FL_HVT_ELITE;
+        }
+    }
+    b.actors[uid].hp = b.actors[uid].hp_max;
+    true
+}
+
+/// Category 4 Monster: Tier-3 Nachzehrer `actives.swallow_whole` (6 AP, r=1; detaches target until Nachzehrer dies).
+pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_MON_SWALLOW) == 0 || a.nach_tier < 3 || a.swallowed_uid >= 0 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_SWALLOW_WHOLE, 6, 25);
+    let tt = b.actors[ti].tile;
+    if b.map.tile_dist(a.tile, tt) != 1 || (b.map.levels[a.tile as usize] - b.map.levels[tt as usize]).abs() > 1 {
+        return false;
+    }
+    if b.actors[ti].is_rooted()
+        || b.actors[ti].base_reach >= 9
+        || (b.actors[ti].flags & FL_IMM_KB) != 0
+        || (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
+    {
+        return false;
+    }
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].swallowed_uid = ti as i8;
+    if tt >= 0 && (tt as usize) < b.map.n_tiles && b.occ_actor[tt as usize] == ti as i16 {
+        b.occ_actor[tt as usize] = -1;
+    }
+    b.actors[ti].tile = -1;
+    b.actors[ti].effects |= EFF_SWALLOWED;
+    b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    if !b.actors[ti].is_undead() && b.actors[ti].morale != MORALE_IGNORE {
+        b.actors[ti].morale = MORALE_BREAKING;
+    }
+    true
+}
+
+/// Category 4 Monster: Serpent `actives.serpent_hook` (6 AP, r=2..3, pulls target adjacent to serpent + Stagger).
+pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_MON_SERPENT_HOOK) == 0 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_SERPENT_HOOK, 6, 20);
+    let at = a.tile;
+    let tt = b.actors[ti].tile;
+    let d = b.map.tile_dist(at, tt);
+    if !(2..=3).contains(&d)
+        || (b.actors[ti].flags & FL_IMM_KB) != 0
+        || b.actors[ti].is_rooted()
+        || (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
+        || a.ap < ap_c
+        || (a.uses_fatigue() && a.fat + fat_c > a.fat_max)
+    {
+        return false;
+    }
+    let mut pull_t: i16 = -1;
+    let mut best_adj = -1i32;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[at as usize][dir];
+        if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
+            && (b.map.levels[nb as usize] - b.map.levels[at as usize]).abs() <= 1
+        {
+            let adj_s = zoc_count_at(b, nb, b.actors[ti].side);
+            if adj_s > best_adj {
+                best_adj = adj_s;
+                pull_t = nb;
+            }
+        }
+    }
+    if pull_t < 0 {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.occ_actor[tt as usize] = -1;
+    b.occ_actor[pull_t as usize] = ti as i16;
+    b.actors[ti].tile = pull_t;
+    b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(2);
+    b.actors[ti].effects |= EFF_STAGGERED;
+    true
+}
+
+/// Category 4 Monster: Schrat `actives.grow_shield` (5 AP; regrows 120-durability wooden shield).
+pub fn execute_mon_grow_shield_rs(b: &mut FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_MON_GROW_SHIELD) == 0 || a.has_shield() {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_GROW_SHIELD, 5, 15);
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].flags |= FL_HAS_SHIELD;
+    b.actors[uid].sh_cond = 120;
+    b.actors[uid].sh_mdef = 20;
+    b.actors[uid].sh_rdef = 20;
+    true
+}
+
+/// Category 4 Monster: Lindwurm `actives.tail_slam` (5 AP, 3-tile arc AoE damage + Daze + knockback).
+pub fn execute_mon_tail_slam_rs(b: &mut FlatBattleState, uid: usize, aim_t: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || aim_t < 0 {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.tac_abil_mask & TAC_MON_TAIL_SLAM) == 0 {
+        return false;
+    }
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_TAIL_SLAM, 5, 25);
+    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim_t);
+    let side = a.side;
+    let mut tgts = [0usize; 6];
+    let mut nt = 0usize;
+    for &t in &arc[..na] {
+        if t >= 0 && b.occ_actor[t as usize] >= 0 {
+            let u = b.occ_actor[t as usize] as usize;
+            if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != side {
+                tgts[nt] = u;
+                nt += 1;
+            }
+        }
+    }
+    if nt == 0 {
+        return false;
+    }
+    let mut p = AttackProfile::primary_of(&a);
+    p.is_ranged = false;
+    p.is_aoe = true;
+    p.ap_cost = ap_c;
+    p.fat_cost = fat_c;
+    p.fat_is_final = true;
+    p.dmg_mult = 0.85;
+    for (idx, &tu) in tgts[..nt].iter().enumerate() {
+        if !b.actors[uid].alive() || !b.actors[tu].alive() {
+            continue;
+        }
+        let mut pi = p;
+        if idx > 0 {
+            pi.ap_cost = 0;
+            pi.fat_cost = 0;
+            pi.later_hit = true;
+        }
+        let hp_before = b.actors[tu].hp;
+        let arm_before = b.actors[tu].body_arm + b.actors[tu].head_arm;
+        execute_attack(b, uid, tu, &pi);
+        if b.actors[tu].alive() && (b.actors[tu].hp < hp_before || b.actors[tu].body_arm + b.actors[tu].head_arm < arm_before) {
+            if (b.actors[tu].flags2 & FL2_IMM_DAZE) == 0 {
+                b.actors[tu].daze_turns = b.actors[tu].daze_turns.max(2);
+                b.actors[tu].effects |= EFF_DAZED;
+            }
+            if (b.actors[tu].flags & FL_IMM_KB) == 0 && !b.actors[tu].is_rooted() && (b.actors[tu].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
+                let tt = b.actors[tu].tile;
+                let push_t = find_knockback_dest(b, b.actors[uid].tile, tt);
+                if push_t >= 0 {
+                    b.occ_actor[tt as usize] = -1;
+                    b.occ_actor[push_t as usize] = tu as i16;
+                    b.actors[tu].tile = push_t;
+                    b.actors[tu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                }
+            }
+        }
+    }
+    true
+}
+
 /// Execute one step of an actor under `regime` (`0=default`, `1=cover_screen`, `2=aggressive_hvt`, `3=counter_control`).
 /// Returns `0=END`, `1=ACTED_CONTINUE`, `2=WAIT`.
 pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
@@ -1884,37 +3211,42 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     if !a.alive() {
         return 0;
     }
-    if a.ap < 2 {
+    let has_0ap_ps = a.passing_step_ready != 0
+        && (a.skills & SK_PASSING_STEP) != 0
+        && !a.is_rooted()
+        && !a.has_shield();
+    if a.ap < 2 && !has_0ap_ps {
         return if a.can_second_wind_wait() { 2 } else { 0 };
     }
     let side = a.side;
     let my_zoc = zoc_count_at(b, a.tile, side);
 
-    // 1. Break free from Net / Root / Web
-    if a.is_rooted() && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
-        // Defer break_free if adjacent melee enemy can be killed or ranged can shoot safely
-        let defer = my_zoc == 0 && a.is_ranged() && has_usable_ammo(&a);
-        if !defer {
-            b.actors[uid].ap -= 4;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + 15).min(b.actors[uid].fat_max);
-            }
-            let mut adj_h = 0i32;
-            for d in 0..6 {
-                let nb = b.map.neighbors[a.tile as usize][d];
-                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                    let ou = b.occ_actor[nb as usize] as usize;
-                    if b.actors[ou].alive() && b.actors[ou].side == side && !b.actors[ou].is_rooted() && !b.actors[ou].is_stunned() {
-                        adj_h += 15;
+    // 1. Break free from Net / Root / Web (exact `SSID_BREAK_FREE` costs; defer when ranged can shoot or adjacent 1-hit kill!)
+    if a.is_rooted() {
+        let (bf_ap, bf_fat) = a.slot_ap_fat(SSID_BREAK_FREE, 4, 15);
+        if a.ap >= bf_ap && (!a.uses_fatigue() || a.fat + bf_fat <= a.fat_max) {
+            let mut defer = my_zoc == 0 && a.is_ranged() && has_usable_ammo(&a);
+            if !defer && !a.is_ranged() && a.disarm_turns == 0 {
+                let pri_ap = (a.pri_ap as i16).max(3);
+                if a.ap >= pri_ap && a.ap < bf_ap + pri_ap {
+                    for d in 0..6 {
+                        let nb = b.map.neighbors[a.tile as usize][d];
+                        if nb >= 0 && b.occ_actor[nb as usize] >= 0
+                            && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
+                        {
+                            let eu = b.occ_actor[nb as usize] as usize;
+                            let e = &b.actors[eu];
+                            if e.alive() && !e.non_combatant() && e.side != side && e.hp <= a.dmg_min {
+                                defer = true;
+                                break;
+                            }
+                        }
                     }
                 }
             }
-            let bf_msk = apply_pos_mult_f32(a.effective_msk_float(), b.actor_swamp_stat_mult(uid) * b.actor_lone_wolf_stat_mult(uid)).max(5.0) as i32;
-            let chance = (bf_msk - 10 + adj_h).clamp(15, 95);
-            if b.rng.randint(1, 100) <= chance {
-                b.actors[uid].effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB);
+            if !defer && execute_break_free_rs(b, uid) {
+                return 1;
             }
-            return 1;
         }
     }
 
@@ -2030,10 +3362,16 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     }
 
     // 4b. Bannerman / Enemy Officer `actives.rally_the_troops` (slot AP/Fat, default 5 AP / 25 Fat, range 4):
-    // rally Breaking/Fleeing/Wavering allies within 4 tiles (includes 4-hex Banner aura on target roll!).
+    // First step 1-2 hexes closer (within `ap - ral_ap`) to fleeing/breaking/wavering allies when that brings
+    // out-of-range allies into 4-hex radius or reduces BB's `-10 * dist` Resolve falloff; then blow Rally!
     let (ral_ap, ral_fat) = a.slot_ap_fat(SSID_RALLY, 5, 25);
     let (_, ral_rng) = a.slot_range(SSID_RALLY, 0, 4);
     if (a.skills & SK_RALLY) != 0 && a.ap >= ral_ap && (!a.uses_fatigue() || a.fat + ral_fat <= a.fat_max) {
+        if let Some((rt, mv_ap, mv_fat, mv_steps)) = best_pre_rally_step_tile(b, uid, ral_ap, ral_fat, ral_rng) {
+            if move_actor(b, uid, rt, mv_ap, mv_fat, mv_steps) {
+                return 1;
+            }
+        }
         let mut n_break = 0i32;
         let mut n_waver = 0i32;
         for i in 0..b.n_actors {
@@ -2771,41 +4109,147 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
 
-    // 5l. Reforged `rf_passing_step` (free 1-tile ZoC-ignoring step after sword hit) & `rf_hold_steady` (1/battle 4-tile morale aura)
-    if (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.is_rooted() && my_zoc >= 2 {
+    // 5l. Reforged `rf_passing_step` (ZoC-ignoring 1-tile step to enemy-adjacent tile, exact AP=max(0, mv-2) / Fat=mv+2)
+    //     & `rf_hold_steady` (1/battle company-wide 4-tile aura, exact 7 AP / 30 Fat)
+    if (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.is_rooted() && !a.has_shield() && my_zoc >= 2 {
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
                 && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
+                && has_adjacent_hostile_within_lvl1(b, nb, side)
                 && zoc_count_at(b, nb, side) < my_zoc
             {
-                b.actors[uid].passing_step_ready = 0;
-                if move_actor_opts(b, uid, nb, 0, 0, 1, true) { return 1; }
-                break;
+                let (mv_ap, mv_fat) = a.step_ap_fat(b.map.bad_terrain[nb as usize], b.map.levels[nb as usize] - b.map.levels[a.tile as usize]);
+                let ps_ap = (mv_ap - 2).max(0);
+                let ps_fat = if a.uses_fatigue() { mv_fat + 2 } else { 0 };
+                if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
+                    b.actors[uid].passing_step_ready = 0;
+                    if move_actor_opts(b, uid, nb, ps_ap, ps_fat, 1, true) {
+                        b.actors[uid].used_skill = 1;
+                        return 1;
+                    }
+                    break;
+                }
             }
         }
     }
-    if (a.skills & SK_HOLD_STEADY) != 0 && b.hold_steady_used[side as usize] == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) <= a.fat_max) {
+    let (hs_ap_b, hs_fat_b) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
+    if (a.skills & SK_HOLD_STEADY) != 0 && b.hold_steady_used[(side as usize).min(1)] == 0
+        && a.ap >= hs_ap_b && (!a.uses_fatigue() || a.fat + hs_fat_b <= a.fat_max)
+    {
         let mut n_pressured = 0i32;
         for i in 0..b.n_actors {
             let al = &b.actors[i];
-            if al.alive() && al.side == side && !al.is_undead() && b.map.tile_dist(a.tile, al.tile) <= 4 {
-                if al.morale <= MORALE_WAVERING || zoc_count_at(b, al.tile, side) >= 2 { n_pressured += 1; }
-            }
-        }
-        if n_pressured >= 2 {
-            let fc = a.active_skill_fat_cost(20);
-            b.actors[uid].ap -= 4;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
-            b.actors[uid].used_skill = 1;
-            b.hold_steady_used[side as usize] = 1;
-            for i in 0..b.n_actors {
-                if b.actors[i].alive() && b.actors[i].side == side && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4 {
-                    b.actors[i].hold_steady_turns = b.actors[i].hold_steady_turns.max(2);
-                    b.actors[i].effects |= EFF_HOLD_STEADY;
+            if al.alive() && !al.non_combatant() && al.side == side && al.morale != MORALE_FLEEING && !al.is_stunned()
+                && b.map.tile_dist(a.tile, al.tile) <= 4
+            {
+                if (!al.is_undead() && al.morale <= MORALE_WAVERING) || zoc_count_at(b, al.tile, side) >= 2 {
+                    n_pressured += 1;
                 }
             }
+        }
+        if n_pressured >= 2 && execute_hold_steady_rs(b, uid) {
             return 1;
+        }
+    }
+
+    // 5l-Monsters: Category 4 Special Monster Abilities (Hexe Hex/Charm, Nachzehrer Feast/Swallow, Serpent Hook, Schrat Grow Shield, Lindwurm Tail Slam, Assassin Bombs)
+    if (a.tac_abil_mask & TAC_MON_GROW_SHIELD) != 0 && !a.has_shield() && execute_mon_grow_shield_rs(b, uid) {
+        return 1;
+    }
+    if (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 4 {
+        let mut best_hx: Option<(f32, usize)> = None;
+        for &fi in &foes[..nf] {
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            if (1..=8).contains(&d) {
+                let sc = enemy_threat_score(e) + (e.dmg_max as f32) * 0.5;
+                if best_hx.map_or(true, |(bs, _)| sc > bs) {
+                    best_hx = Some((sc, fi));
+                }
+            }
+        }
+        if let Some((_, ti)) = best_hx {
+            if execute_mon_hex_rs(b, uid, ti) {
+                return 1;
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_MON_CHARM) != 0 && a.ap >= 5 {
+        let mut best_ch: Option<(f32, usize)> = None;
+        for &fi in &foes[..nf] {
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            if !e.is_undead() && (e.effects & EFF_CHARMED) == 0 && (1..=7).contains(&d) {
+                let sc = enemy_threat_score(e) - b.actor_effective_bravery(fi) * 0.7;
+                if best_ch.map_or(true, |(bs, _)| sc > bs) {
+                    best_ch = Some((sc, fi));
+                }
+            }
+        }
+        if let Some((_, ti)) = best_ch {
+            if execute_mon_charm_rs(b, uid, ti) {
+                return 1;
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_MON_FEAST) != 0 && a.ap >= 4 && (a.nach_tier < 3 || a.hp_pct() < 0.70) {
+        if (b.corpse_tile[a.tile as usize] & CORPSE_PRESENT) != 0 && execute_mon_feast_rs(b, uid, a.tile) {
+            return 1;
+        }
+        if my_zoc == 0 && !a.is_rooted() && a.ap >= 6 {
+            let rg_f = compute_reachable(b, uid, a.ap - 4);
+            for ri in 0..rg_f.n_reach {
+                let ct = rg_f.reachable[ri];
+                if (b.corpse_tile[ct as usize] & CORPSE_PRESENT) != 0 && execute_mon_feast_rs(b, uid, ct) {
+                    return 1;
+                }
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_MON_SWALLOW) != 0 && a.nach_tier >= 3 && a.swallowed_uid < 0 && a.ap >= 6 {
+        for &fi in &foes[..nf] {
+            if b.map.tile_dist(a.tile, b.actors[fi].tile) == 1 && execute_mon_swallow_rs(b, uid, fi) {
+                return 1;
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_MON_SERPENT_HOOK) != 0 && my_zoc == 0 && a.ap >= 6 {
+        for &fi in &foes[..nf] {
+            let d = b.map.tile_dist(a.tile, b.actors[fi].tile);
+            if (2..=3).contains(&d) && execute_mon_serpent_hook_rs(b, uid, fi) {
+                return 1;
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_MON_TAIL_SLAM) != 0 && a.ap >= 5 {
+        for dir in 0..6 {
+            let aim = b.map.neighbors[a.tile as usize][dir];
+            if aim < 0 { continue; }
+            let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
+            let (nf_hit, _, _, _) = eval_aoe_tiles(b, side, &arc[..na]);
+            if nf_hit >= 2 && execute_mon_tail_slam_rs(b, uid, aim) {
+                return 1;
+            }
+        }
+    }
+    if side == 1 && (a.bomb_mask & (BOMB_DAZE | BOMB_FIRE)) != 0 && a.ap >= 5 {
+        let sub_b = if (a.bomb_mask & BOMB_DAZE) != 0 { BOMB_SUB_DAZE } else { BOMB_SUB_FIRE };
+        for &fi in &foes[..nf] {
+            let ft = b.actors[fi].tile;
+            let d = b.map.tile_dist(a.tile, ft);
+            if (1..=3).contains(&d) && has_los(&b.map, a.tile, ft) {
+                let mut n_hit = 0;
+                let mut n_ally = 0;
+                for i in 0..b.n_actors {
+                    if b.actors[i].alive() && b.actors[i].tile >= 0 && b.map.tile_dist(ft, b.actors[i].tile) <= 1 {
+                        if b.actors[i].side == side { n_ally += 1; } else { n_hit += 1; }
+                    }
+                }
+                if n_hit >= 2 && n_ally == 0 && execute_throw_bomb_rs(b, uid, ft, sub_b) {
+                    return 1;
+                }
+            }
         }
     }
 
@@ -4189,7 +5633,11 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     if !a.alive() || a.tile < 0 {
         return out;
     }
-    if a.ap < 2 {
+    let has_0ap_ps_c = a.passing_step_ready != 0
+        && (a.skills & SK_PASSING_STEP) != 0
+        && !a.is_rooted()
+        && !a.has_shield();
+    if a.ap < 2 && !has_0ap_ps_c {
         if a.can_second_wind_wait() && out.len() < max_k {
             out.push(CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
         }
@@ -4553,9 +6001,142 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             push_cand_dedup(&mut alts, CandidateAction { kind: 35, dest_tile: a.tile, target_uid: -1, prio_q: spw_prio });
         }
     }
-    // 3. Throw Net (Top-2 unrooted high-value threats with base_reach < 9, unified `slot_ap_fat` + `slot_range`)
+    // 2c. Standalone Atomic Candidates for Break Free (61), Reload (58), Passing Step (59), and Hold Steady (60)
+    if a.is_rooted() && !a.is_live_slot_root_unusable(SSID_BREAK_FREE) {
+        let (bf_ap_c, bf_fat_c) = a.slot_ap_fat(SSID_BREAK_FREE, 4, 15);
+        if a.ap >= bf_ap_c && (!a.uses_fatigue() || a.fat + bf_fat_c <= a.fat_max) {
+            push_cand_dedup(&mut alts, CandidateAction { kind: BREAK_FREE_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 90 });
+        }
+    }
+    if (a.skills & SK_RELOAD) != 0
+        && (a.flags & FL_IS_LOADED) == 0
+        && !is_ranged_ammo_depleted(&a)
+        && my_zoc == 0
+    {
+        let is_fa_rl = (a.flags2 & FL2_HAS_FIREARM) != 0;
+        let rl_ssid = if is_fa_rl { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD };
+        if !a.is_live_slot_root_unusable(rl_ssid) {
+            let (rl_ap_c, rl_fat_c) = if is_fa_rl {
+                a.slot_ap_fat(SSID_RELOAD_HANDGONNE, 6, 15)
+            } else {
+                a.slot_ap_fat(SSID_RELOAD, 4, 15)
+            };
+            if a.ap >= rl_ap_c && (!a.uses_fatigue() || a.fat + rl_fat_c <= a.fat_max) {
+                push_cand_dedup(&mut alts, CandidateAction { kind: RELOAD_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 92 });
+            }
+        }
+    }
+    let has_gain_ground = (a.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0
+        && !a.is_rooted()
+        && b.recent_kill_tile >= 0
+        && (b.recent_kill_tile as usize) < b.map.n_tiles
+        && b.occ_actor[b.recent_kill_tile as usize] < 0
+        && b.map.tile_dist(a.tile, b.recent_kill_tile) == 1
+        && (b.map.levels[b.recent_kill_tile as usize] - b.map.levels[a.tile as usize]).abs() <= 1;
+    let has_move_under_cov = (a.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0
+        && !a.is_rooted()
+        && (0..6).any(|d| {
+            let nb = b.map.neighbors[a.tile as usize][d];
+            nb >= 0 && b.occ_actor[nb as usize] >= 0 && {
+                let al = &b.actors[b.occ_actor[nb as usize] as usize];
+                al.alive() && al.side == side && al.has_shield()
+            }
+        });
+    if (has_0ap_ps_c || has_gain_ground || has_move_under_cov) && !a.is_live_slot_root_unusable(SSID_PASSING_STEP) {
+        let mut ps_items: Vec<(f32, i16)> = Vec::new();
+        let cur_lvl_ps = b.map.levels[a.tile as usize];
+        let pri_ap_ps = (a.pri_ap as i16).max(4);
+        for d in 0..6 {
+            let nb = b.map.neighbors[a.tile as usize][d];
+            if nb >= 0
+                && b.occ_actor[nb as usize] < 0
+                && b.map.static_blocked[nb as usize] == 0
+                && (b.map.levels[nb as usize] - cur_lvl_ps).abs() <= 1
+                && ((has_0ap_ps_c && has_adjacent_hostile_within_lvl1(b, nb, side))
+                    || (has_gain_ground && nb == b.recent_kill_tile)
+                    || has_move_under_cov)
+            {
+                let (mv_ap, mv_fat) = a.step_ap_fat(b.map.bad_terrain[nb as usize], b.map.levels[nb as usize] - cur_lvl_ps);
+                let ps_ap = if has_0ap_ps_c || (has_gain_ground && nb == b.recent_kill_tile) { (mv_ap - 2).max(0) } else { mv_ap };
+                let ps_fat = if a.uses_fatigue() { mv_fat + if has_0ap_ps_c { 2 } else { 0 } } else { 0 };
+                if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
+                    let nz = zoc_count_at(b, nb, side);
+                    let rem_ap = a.ap - ps_ap;
+                    if nz >= 3 && rem_ap < pri_ap_ps {
+                        continue;
+                    }
+                    let mut sc = ((b.map.levels[nb as usize] - cur_lvl_ps) as f32) * 18.0;
+                    if has_gain_ground && nb == b.recent_kill_tile {
+                        sc += 28.0;
+                    }
+                    if my_zoc >= 2 && nz < my_zoc {
+                        sc += ((my_zoc - nz) as f32) * 32.0;
+                    }
+                    if rem_ap >= pri_ap_ps {
+                        for &fi in &foes[..nf] {
+                            let e = &b.actors[fi];
+                            if b.map.tile_dist(nb, e.tile) == 1
+                                && (b.map.levels[nb as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                            {
+                                let hvt_b = if e.is_ranged() || (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 { 36.0 } else { 0.0 };
+                                sc += (1.0 - e.hp_pct()) * 35.0 + hvt_b;
+                            }
+                        }
+                    }
+                    sc -= (nz as f32) * 10.0;
+                    ps_items.push((sc, nb));
+                }
+            }
+        }
+        push_top_tiles(&mut alts, &mut ps_items, 2, PASSING_STEP_KIND, 91, 7);
+    }
+    if (a.skills & SK_HOLD_STEADY) != 0
+        && b.hold_steady_used[(side as usize).min(1)] == 0
+        && (a.effects & EFF_HOLD_STEADY) == 0
+        && !a.is_live_slot_root_unusable(SSID_HOLD_STEADY)
+    {
+        let (hs_ap_c, hs_fat_c) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
+        if a.ap >= hs_ap_c && (!a.uses_fatigue() || a.fat + hs_fat_c <= a.fat_max) {
+            let mut n_eligible = 0i32;
+            let mut n_threatened = 0i32;
+            for j in 0..b.n_actors {
+                let al = &b.actors[j];
+                if al.alive()
+                    && !al.non_combatant()
+                    && al.side == side
+                    && al.morale != MORALE_FLEEING
+                    && !al.is_stunned()
+                    && al.tile >= 0
+                    && b.map.tile_dist(a.tile, al.tile) <= 4
+                {
+                    n_eligible += 1;
+                    let az = zoc_count_at(b, al.tile, side);
+                    let near_cc_or_chg = foes[..nf].iter().any(|&fi| {
+                        let e = &b.actors[fi];
+                        let df = b.map.tile_dist(al.tile, e.tile);
+                        df <= 3
+                            && ((e.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0
+                                || (e.effects & EFF_UNHOLD_RACIAL) != 0
+                                || (e.skills & (SK_STUN | SK_KNOCK_BACK | SK_HOOK | SK_FLING_BACK)) != 0)
+                    });
+                    if az >= 1 || (!al.is_undead() && al.morale <= MORALE_WAVERING) || near_cc_or_chg {
+                        n_threatened += 1;
+                    }
+                }
+            }
+            if n_eligible >= 2 && n_threatened >= 1 {
+                push_cand_dedup(&mut alts, CandidateAction {
+                    kind: HOLD_STEADY_KIND,
+                    dest_tile: a.tile,
+                    target_uid: -1,
+                    prio_q: if n_threatened >= 3 { 92 } else { 86 },
+                });
+            }
+        }
+    }
+    // 3. Throw Net (Top-2 unrooted high-value threats with base_reach < 9, unified `slot_ap_fat` + `slot_range` + `|ΔLevel| <= 1`)
     let can_bag_net = (a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield();
-    if (a.skills & SK_THROW_NET) != 0 || can_bag_net {
+    if ((a.skills & SK_THROW_NET) != 0 && !a.is_live_slot_root_unusable(SSID_THROW_NET)) || can_bag_net {
         let sw_ap = if (a.skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&a, false, false) };
         let (net_ap, net_fat) = a.slot_ap_fat(SSID_THROW_NET, 5, 15);
         let (net_rmin, net_rmax) = a.slot_range(SSID_THROW_NET, 1, 2);
@@ -4566,7 +6147,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 let is_swarm_fodder = e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
                 if !is_swarm_fodder && !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 {
                     let d = b.map.tile_dist(a.tile, e.tile);
-                    if d >= net_rmin && d <= net_rmax {
+                    if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
                         let bsk_b = if (e.flags2 & FL2_IS_ORC_BERSERKER) != 0 { 45.0 } else { 0.0 };
                         items.push((enemy_threat_score(e) + bsk_b, fi as i16));
                     }
@@ -4575,8 +6156,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             push_top_targets(&mut alts, &mut items, 2, 6, a.tile, 96, 10);
         }
     }
-    // 4. Stun / Disarm / Shield Bash / Split Shield / Pocket Sand / Hook / Push (all unified on `slot_ap_fat` + `slot_range`!)
-    if (a.skills & SK_STUN) != 0 {
+    // 4. Stun / Disarm / Shield Bash / Split Shield / Pocket Sand / Hook / Push (all unified on `slot_ap_fat` + `slot_range` + exact `|ΔLevel| <= 1`!)
+    if (a.skills & SK_STUN) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_STUN) {
         let (ap_st, fat_st) = a.slot_ap_fat(SSID_STUN, if a.is_2h() { 6 } else { 4 }, 25);
         let (rmin_st, rmax_st) = a.slot_range(SSID_STUN, 1, 1);
         if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + fat_st <= a.fat_max) {
@@ -4584,7 +6165,13 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             for &fi in &foes[..nf] {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
-                if !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0 && (e.effects & EFF_INDOMITABLE) == 0 && d >= rmin_st && d <= rmax_st {
+                if !e.is_stunned()
+                    && (e.flags & FL_IMM_STUN) == 0
+                    && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                    && d >= rmin_st
+                    && d <= rmax_st
+                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                {
                     items.push((enemy_threat_score(e), fi as i16));
                 }
             }
@@ -4592,7 +6179,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
     }
     let can_bag_whip = (a.flags & FL_BAG_WHIP) != 0 && !a.is_2h() && !a.has_shield();
-    if (a.skills & SK_DISARM) != 0 || can_bag_whip {
+    if a.disarm_turns == 0 && (((a.skills & SK_DISARM) != 0 && !a.is_live_slot_root_unusable(SSID_DISARM)) || can_bag_whip) {
         let sw_ap = if (a.skills & SK_DISARM) != 0 { 0 } else { quick_hands_swap_ap(&a, false, false) };
         let (dis_ap, dis_fat) = a.slot_ap_fat(SSID_DISARM, 5, 20);
         let (dis_rmin, dis_rmax) = a.slot_range(SSID_DISARM, 1, 3);
@@ -4602,7 +6189,11 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 let e = &b.actors[fi];
                 if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() {
                     let d = b.map.tile_dist(a.tile, e.tile);
-                    if d >= dis_rmin && d <= dis_rmax {
+                    if d >= dis_rmin
+                        && d <= dis_rmax
+                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                        && has_los(&b.map, a.tile, e.tile)
+                    {
                         items.push((enemy_threat_score(e), fi as i16));
                     }
                 }
@@ -4612,15 +6203,19 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     }
     let (sb_ap_c, sb_fat_c) = a.slot_ap_fat(SSID_SHIELD_BASH, 4, shield_bash_fat(&a));
     let (sb_rmin_c, sb_rmax_c) = a.slot_range(SSID_SHIELD_BASH, 1, 1);
-    if (a.skills & SK_SHIELD_BASH) != 0 && a.ap >= sb_ap_c && (!a.uses_fatigue() || a.fat + sb_fat_c <= a.fat_max)
+    if (a.skills & SK_SHIELD_BASH) != 0 && a.has_shield() && !a.is_live_slot_root_unusable(SSID_SHIELD_BASH)
+        && a.ap >= sb_ap_c && (!a.uses_fatigue() || a.fat + sb_fat_c <= a.fat_max)
         && (a.is_undead() || (a.fat_max - a.fat) >= 40)
     {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            // Exact Reforged `rf_shield_bash_skill.nut`: filters strictly by `!imm_daze` (rooted targets ARE valid!)
-            if d >= sb_rmin_c && d <= sb_rmax_c && !e.is_stunned() && (e.flags2 & FL2_IMM_DAZE) == 0 && e.daze_turns == 0 && (e.effects & EFF_DAZED) == 0 {
+            // Exact Reforged `rf_shield_bash_skill.nut`: filters strictly by `!imm_daze` & `|ΔLevel| <= 1`
+            if d >= sb_rmin_c && d <= sb_rmax_c
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                && !e.is_stunned() && (e.flags2 & FL2_IMM_DAZE) == 0 && e.daze_turns == 0 && (e.effects & EFF_DAZED) == 0
+            {
                 let s = ((e.dmg_min + e.dmg_max) as f32)
                     + if e.is_2h() { 45.0 } else { 0.0 }
                     + if (e.flags & FL_HVT_ELITE) != 0 { 50.0 } else { 0.0 };
@@ -4631,13 +6226,18 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     }
     let (ss_ap_c, ss_fat_c) = a.slot_ap_fat(SSID_SPLIT_SHIELD, if a.is_2h() { 6 } else { 4 }, 18);
     let (ss_rmin_c, ss_rmax_c) = a.slot_range(SSID_SPLIT_SHIELD, 1, 1);
-    if (a.skills & SK_SPLIT_SHIELD) != 0 && a.ap >= ss_ap_c && (!a.uses_fatigue() || a.fat + ss_fat_c <= a.fat_max) {
+    if (a.skills & SK_SPLIT_SHIELD) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_SPLIT_SHIELD)
+        && a.ap >= ss_ap_c && (!a.uses_fatigue() || a.fat + ss_fat_c <= a.fat_max)
+    {
         let mut items: Vec<(f32, i16)> = Vec::new();
         let eff_sh_dmg = if a.sh_dmg > 0 { a.sh_dmg } else if a.is_2h() { 36 } else { 24 };
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            if d >= ss_rmin_c && d <= ss_rmax_c && e.has_shield() && e.sh_cond > 0 {
+            if d >= ss_rmin_c && d <= ss_rmax_c
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                && e.has_shield() && e.sh_cond > 0
+            {
                 let high_sh = e.sh_mdef >= 15 || (e.effects & EFF_SHIELDWALL) != 0 || (e.flags & FL_HVT_ELITE) != 0 || (e.effects & EFF_CHAMPION) != 0;
                 if high_sh {
                     let s = (e.sh_mdef as f32) * 2.0
@@ -4655,12 +6255,15 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     let can_sand_cand = ((a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0) || (a.skills & SK_THROW_DIRT) != 0;
     let (td_ap_c, td_fat_c) = a.slot_ap_fat(SSID_THROW_DIRT, 3, 5);
     let (td_rmin_c, td_rmax_c) = a.slot_range(SSID_THROW_DIRT, 1, 1);
-    if can_sand_cand && a.ap >= td_ap_c && (!a.uses_fatigue() || a.fat + td_fat_c <= a.fat_max) {
+    if can_sand_cand && !a.is_live_slot_root_unusable(SSID_THROW_DIRT) && a.ap >= td_ap_c && (!a.uses_fatigue() || a.fat + td_fat_c <= a.fat_max) {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            if d >= td_rmin_c && d <= td_rmax_c && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged() {
+            if d >= td_rmin_c && d <= td_rmax_c
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
+            {
                 let s = enemy_threat_score(e)
                     + if a.hp_pct() < 0.60 || my_zoc >= 2 { 35.0 } else { 0.0 }
                     + if e.is_2h() { 25.0 } else { 0.0 };
@@ -4671,12 +6274,17 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     }
     let (hk_ap_c, hk_fat_c) = a.slot_ap_fat(SSID_HOOK, (a.hook_ap as i16).clamp(1, 9), (a.hook_fat as i16).max(0));
     let (hk_rmin_c, hk_rmax_c) = a.slot_range(SSID_HOOK, 2, 2);
-    if (a.skills & SK_HOOK) != 0 && a.ap >= hk_ap_c && (!a.uses_fatigue() || a.fat + hk_fat_c <= a.fat_max) {
+    if (a.skills & SK_HOOK) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_HOOK)
+        && a.ap >= hk_ap_c && (!a.uses_fatigue() || a.fat + hk_fat_c <= a.fat_max)
+    {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            if d >= hk_rmin_c && d <= hk_rmax_c && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0 {
+            if d >= hk_rmin_c && d <= hk_rmax_c
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+            {
                 let mut has_pull = false;
                 for dir in 0..6 {
                     let nb = b.map.neighbors[e.tile as usize][dir];
@@ -4705,12 +6313,26 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     };
     let (kb_ap_c, kb_fat_c) = a.slot_ap_fat(kb_ssid, if kb_ssid == SSID_REPEL { 5 } else { 4 }, 20);
     let (kb_rmin_c, kb_rmax_c) = a.slot_range(kb_ssid, if kb_ssid == SSID_REPEL { 2 } else { 1 }, if kb_ssid == SSID_REPEL { 2 } else { 1 });
-    if (a.skills & (SK_KNOCK_BACK | SK_REPEL | SK_PUMMEL)) != 0 && a.ap >= kb_ap_c && (!a.uses_fatigue() || a.fat + kb_fat_c <= a.fat_max) {
+    let kb_weapon_ok = kb_ssid == SSID_KNOCK_BACK || a.disarm_turns == 0;
+    let has_sm_kick = (a.tac_abil_mask & TAC_SM_KICK) != 0;
+    if ((a.skills & (SK_KNOCK_BACK | SK_REPEL | SK_PUMMEL)) != 0 || has_sm_kick)
+        && kb_weapon_ok
+        && (kb_ssid != SSID_KNOCK_BACK || a.has_shield() || has_sm_kick)
+        && !a.is_live_slot_root_unusable(kb_ssid)
+        && a.ap >= kb_ap_c && (!a.uses_fatigue() || a.fat + kb_fat_c <= a.fat_max)
+    {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            if !e.is_ranged() && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0 && d >= kb_rmin_c && d <= kb_rmax_c {
+            if !e.is_ranged()
+                && (e.flags & FL_IMM_KB) == 0
+                && !e.is_rooted()
+                && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                && d >= kb_rmin_c && d <= kb_rmax_c
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                && has_valid_knockback_dest(b, a.tile, e.tile)
+            {
                 let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
                 let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
                 if on_hg || has_stance || (e.flags & FL_HVT_ELITE) != 0 {
@@ -4721,16 +6343,21 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         push_top_targets(&mut alts, &mut items, 2, 9, a.tile, 87, 10);
     }
-    // 5. Decapitate / Take Aim / Aimed Shot / Arrow to the Knee (all unified on `slot_ap_fat` + `slot_range`!)
+    // 5. Decapitate / Take Aim / Aimed Shot / Arrow to the Knee (all unified on `slot_ap_fat` + `slot_range` + `|ΔLevel| <= 1`!)
     let (dec_ap_c, dec_fat_c) = a.slot_ap_fat(SSID_DECAPITATE, a.pri_ap as i16, 20);
     let (dec_rmin_c, dec_rmax_c) = a.slot_range(SSID_DECAPITATE, 1, 1);
-    if (a.skills & SK_DECAPITATE) != 0 && a.ap >= dec_ap_c && (!a.uses_fatigue() || a.fat + dec_fat_c <= a.fat_max) {
+    if (a.skills & SK_DECAPITATE) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_DECAPITATE)
+        && a.ap >= dec_ap_c && (!a.uses_fatigue() || a.fat + dec_fat_c <= a.fat_max)
+    {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
             let self_res_z = (e.flags & FL_IS_ZOMBIE) != 0 && (e.flags2 & FL2_HAS_SELF_RES) == 0 && e.hp_pct() <= 0.85;
-            if d >= dec_rmin_c && d <= dec_rmax_c && (e.hp_pct() <= 0.65 || self_res_z || (has_necro && e.is_undead())) {
+            if d >= dec_rmin_c && d <= dec_rmax_c
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                && (e.hp_pct() <= 0.65 || self_res_z || (has_necro && e.is_undead()))
+            {
                 let s = enemy_threat_score(e)
                     + (1.0 - e.hp_pct()) * 80.0
                     + if self_res_z { 45.0 } else { 0.0 }
@@ -4802,24 +6429,40 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         push_top_targets(&mut alts, &mut items, 2, 17, a.tile, 88, 9);
     }
-    // 6. Rotation rescue / Cover Ally (Law P3!) / Footwork disengage (Top-2 each!)
+    // 6. Rotation / Duo Shuffle / Barbarian Fury / BGP Feint (r=1..2 beast swap), Cover Ally, Footwork
     let (rot_ap_c, rot_fat_c) = a.slot_ap_fat(SSID_ROTATION, 4, 25);
-    if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && a.ap >= rot_ap_c && (!a.uses_fatigue() || a.fat + rot_fat_c <= a.fat_max) {
+    let (_, rot_rmax_c) = a.slot_range(SSID_ROTATION, 1, 1);
+    let is_feint = (a.tac_abil_mask & TAC_BGP_FEINT) != 0;
+    if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_ROTATION)
+        && a.ap >= rot_ap_c && (!a.uses_fatigue() || a.fat + rot_fat_c <= a.fat_max)
+    {
+        let max_rot_d = if is_feint { rot_rmax_c.max(2) } else { 1 };
         let mut items: Vec<(f32, i16, i16)> = Vec::new();
-        for d in 0..6 {
-            let nb = b.map.neighbors[a.tile as usize][d];
-            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                let au = b.occ_actor[nb as usize] as usize;
-                let al = &b.actors[au];
-                if al.alive() && al.side == side && !al.is_rooted() && !al.is_stunned()
-                    && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
-                {
-                    let az = zoc_count_at(b, al.tile, side);
-                    if az >= 1 && (al.hp_pct() < 0.58 || al.is_chief() || al.is_ranged()) {
-                        let s = (1.0 - al.hp_pct()) * 90.0 + (az as f32) * 18.0 + if al.is_chief() { 50.0 } else if al.is_ranged() { 35.0 } else { 0.0 };
-                        items.push((s, al.tile, au as i16));
-                    }
-                }
+        for au in 0..b.n_actors {
+            if au == uid { continue; }
+            let al = &b.actors[au];
+            if !al.alive() || al.side != side || al.tile < 0 || al.is_rooted() || al.is_stunned()
+                || al.is_immobile_mortar() || (al.effects & EFF_UNHOLD_RACIAL) != 0
+            {
+                continue;
+            }
+            let d = b.map.tile_dist(a.tile, al.tile);
+            if d < 1 || d > max_rot_d || (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() > 1 {
+                continue;
+            }
+            if is_feint && d == 2 && (al.flags & FL_BEAST) == 0 {
+                continue;
+            }
+            let az = zoc_count_at(b, al.tile, side);
+            let rescue_need = az >= 1 && (al.hp_pct() < 0.58 || al.is_chief() || al.is_ranged());
+            let cheap_swap = rot_ap_c <= 2 && (az >= 1 || my_zoc >= 1);
+            let feint_tactic = is_feint && (al.flags & FL_BEAST) != 0 && (az >= 1 || my_zoc >= 1);
+            if rescue_need || cheap_swap || feint_tactic {
+                let s = (1.0 - al.hp_pct()) * 90.0 + (az as f32) * 18.0
+                    + if al.is_chief() { 50.0 } else if al.is_ranged() { 35.0 } else { 0.0 }
+                    + if cheap_swap { 20.0 } else { 0.0 }
+                    + if feint_tactic { 22.0 } else { 0.0 };
+                items.push((s, al.tile, au as i16));
             }
         }
         items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.2.cmp(&y.2)));
@@ -4828,7 +6471,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
     }
     let (cov_ap_c, cov_fat_c) = a.slot_ap_fat(SSID_COVER_ALLY, 4, 20);
-    if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && a.hp_pct() >= 0.55 && a.ap >= cov_ap_c
+    if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_COVER_ALLY)
+        && a.hp_pct() >= 0.55 && a.ap >= cov_ap_c
         && (!a.uses_fatigue() || a.fat + cov_fat_c <= a.fat_max)
     {
         let mut items: Vec<(f32, i16, i16)> = Vec::new();
@@ -4837,7 +6481,10 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 let al = &b.actors[au];
-                if al.alive() && al.side == side && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au) {
+                if al.alive() && al.side == side && !al.is_rooted() && !al.is_stunned()
+                    && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
+                    && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au)
+                {
                     let az = zoc_count_at(b, al.tile, side);
                     let arm_cracked = al.body_arm_max > 0 && (al.body_arm as f32) < 0.35 * (al.body_arm_max as f32);
                     let qual = al.is_chief() || al.is_ranged()
@@ -4860,7 +6507,9 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
     }
     let (fw_ap_c, fw_fat_c) = a.slot_ap_fat(SSID_FOOTWORK, 3, 20);
-    if (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && a.ap >= fw_ap_c && (!a.uses_fatigue() || a.fat + fw_fat_c <= a.fat_max) {
+    if (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_FOOTWORK)
+        && a.ap >= fw_ap_c && (!a.uses_fatigue() || a.fat + fw_fat_c <= a.fat_max)
+    {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
@@ -5017,7 +6666,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         // 42. `puncture` armor-bypass strike against heavily armored / Shieldwall living enemies (zero double-discount!)
         let (punc_ap_c, punc_fat_c) = a.slot_ap_fat(SSID_PUNCTURE, i16::from(a.puncture_ap), i16::from(a.puncture_fat));
-        if (a.skills & SK_PUNCTURE) != 0 && a.ap >= punc_ap_c
+        if (a.skills & SK_PUNCTURE) != 0 && !a.is_live_slot_root_unusable(SSID_PUNCTURE) && a.ap >= punc_ap_c
             && (!a.uses_fatigue() || a.fat + punc_fat_c <= a.fat_max)
         {
             let p_prof = puncture_profile(&a);
@@ -5155,20 +6804,404 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         }
         if !atk_items.is_empty() {
             atk_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-            // Gen 84 Pillar 2: ALWAYS emit explicit `ATTACK_PRIMARY_KIND (53)` for top legal target so Pure Plan B executes 1:1!
-            push_cand_dedup(&mut alts, CandidateAction {
-                kind: ATTACK_PRIMARY_KIND,
-                dest_tile: a.tile,
-                target_uid: atk_items[0].1,
-                prio_q: 91,
-            });
-            if atk_items.len() >= 2 || any_hvt_or_lethal {
-                let mut alt_slice: Vec<(f32, i16)> = atk_items.iter().copied().skip(1).take(3).collect();
-                if alt_slice.is_empty() && any_hvt_or_lethal {
-                    alt_slice.push(atk_items[0]);
-                }
-                push_top_targets(&mut alts, &mut alt_slice, 3, 10, a.tile, 87, 6);
+            // Emit Top-3 distinct primary focus-fire targets strictly under `ATTACK_PRIMARY_KIND (53)` (0 duplicate on target #0!).
+            let cap_pri = if atk_items.len() >= 2 || any_hvt_or_lethal { 3 } else { 1 };
+            for (idx, &(_, tu)) in atk_items.iter().take(cap_pri).enumerate() {
+                push_cand_dedup(&mut alts, CandidateAction {
+                    kind: ATTACK_PRIMARY_KIND,
+                    dest_tile: a.tile,
+                    target_uid: tu,
+                    prio_q: 91 - (idx as i16) * 5,
+                });
             }
+        }
+    }
+    // 8b. Universal Secondary Single-Target Attack (`kind = 10`, `"attack_alt"`, driven by `SSID_SECONDARY_ATTACK` + `sec_flags`):
+    //     Unifies Hammer Crush/Demolish Armor, Qatal Deathblow, Fencing Lunge, Flail Lash/Hail/Pound, Halberd Sunder,
+    //     Gash/Gouge/Rupture, Estoc/Sword Thrust, Throw Spear, Reforged Deep Impact / Flaming Arrows, and BGP Devastating Blow!
+    if a.disarm_turns == 0 {
+        if let Some(alt_p) = AttackProfile::secondary_of(&a) {
+            let alt_sl_id = a.secondary_attack_slot().map(|s| s.ssid).unwrap_or(SSID_SECONDARY_ATTACK);
+            let ranged_ok = !alt_p.is_ranged || (my_zoc == 0 && has_usable_ammo(&a));
+            let lunge_ok = !alt_p.is_lunge || !a.is_rooted();
+            if !a.is_live_slot_root_unusable(alt_sl_id)
+                && ranged_ok
+                && lunge_ok
+                && a.ap >= alt_p.ap_cost
+                && (!a.uses_fatigue() || a.fat + alt_p.fat_cost <= a.fat_max)
+            {
+                let sf = alt_p.sec_flags;
+                let mut alt_items: Vec<(f32, i16)> = Vec::new();
+                for &fi in &foes[..nf] {
+                    let e = &b.actors[fi];
+                    let d = b.map.tile_dist(a.tile, e.tile);
+                    let dl_s = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
+                    let max_r_eff = alt_p.max_r + if alt_p.is_ranged { dl_s.max(0) } else { 0 };
+                    if d < alt_p.min_r || d > max_r_eff {
+                        continue;
+                    }
+                    if alt_p.is_lunge {
+                        let ldest = find_lunge_dest(b, a.tile, e.tile);
+                        if ldest < 0 || zoc_count_at(b, ldest, side) >= 3 {
+                            continue;
+                        }
+                    } else if alt_p.is_ranged {
+                        if !has_los(&b.map, a.tile, e.tile) {
+                            continue;
+                        }
+                    } else if dl_s.abs() > 1 {
+                        continue;
+                    }
+                    let hc = calc_hitchance(b, uid, fi, &alt_p) as f32 * 0.01;
+                    let (ehp, earm) = expected_damage_against(b, uid, fi, &alt_p);
+                    let focus_b = if is_side_focus_target(b, side, fi) { 24.0 } else { 0.0 };
+                    let s_opt = if (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0 {
+                        if e.body_arm >= 90 || e.head_arm >= 90 {
+                            Some(hc * earm * 0.85 + (e.body_arm.max(e.head_arm) as f32) * 0.22 + enemy_threat_score(e) * 0.45 + focus_b)
+                        } else {
+                            None
+                        }
+                    } else if (sf & SEC_FL_DEATHBLOW) != 0 {
+                        if deathblow_applies(e) {
+                            Some(hc * (ehp + 0.35 * earm) * 1.15 + 45.0 + enemy_threat_score(e) * 0.50 + focus_b)
+                        } else {
+                            None
+                        }
+                    } else if (sf & SEC_FL_FORCE_HEAD) != 0 {
+                        let soft_head = e.head_arm + 25 < e.body_arm || e.head_arm <= 55;
+                        let sh_bypass = e.has_shield() && (e.effects & EFF_SHIELDWALL) == 0;
+                        if soft_head || sh_bypass {
+                            Some(
+                                hc * (ehp + 0.30 * earm) * 0.90
+                                    + if e.head_arm <= 40 { 45.0 } else { 0.0 }
+                                    + if sh_bypass { 28.0 } else { 0.0 }
+                                    + enemy_threat_score(e) * 0.45
+                                    + focus_b,
+                            )
+                        } else {
+                            None
+                        }
+                    } else if (sf & SEC_FL_BLEED_GASH) != 0 {
+                        if !e.is_undead() && e.body_arm <= 85 {
+                            Some(hc * ehp * 0.90 + if (e.flags & FL_IMM_BLEED) == 0 { 32.0 } else { 0.0 } + enemy_threat_score(e) * 0.45 + focus_b)
+                        } else {
+                            None
+                        }
+                    } else if (sf & SEC_FL_LUNGE) != 0 {
+                        Some(
+                            hc * (ehp + 0.30 * earm) * 0.85
+                                + if e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 { 45.0 } else { 0.0 }
+                                + enemy_threat_score(e) * 0.45
+                                + focus_b,
+                        )
+                    } else if (sf & SEC_FL_SHIELD_BREAK) != 0 {
+                        let sh_b = if e.has_shield() { 38.0 } else { 0.0 };
+                        Some(hc * (ehp + 0.45 * earm) * 0.92 + sh_b + enemy_threat_score(e) * 0.45 + focus_b)
+                    } else if (sf & SEC_FL_DEEP_OR_POUND) != 0 {
+                        let deb_b = if e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 { 32.0 } else { 10.0 };
+                        Some(hc * (ehp + 0.40 * earm) * 0.90 + deb_b + enemy_threat_score(e) * 0.45 + focus_b)
+                    } else {
+                        Some(hc * (ehp + 0.45 * earm) * 0.88 + enemy_threat_score(e) * 0.45 + focus_b)
+                    };
+                    if let Some(sc) = s_opt {
+                        alt_items.push((sc, fi as i16));
+                    }
+                }
+                push_top_targets(&mut alts, &mut alt_items, 2, 10, a.tile, 91, 7);
+            }
+        }
+    }
+
+    // 8c. Category 2 & 3 Tactical Actives, Ally Rescue, Alchemy Bombs & Unleash Pets (`62..=71`)
+    // (62) `rf_hook_shield`: 3 AP vs shielded enemy
+    if (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_HOOK_SHIELD) {
+        let (hs_ap, hs_fat) = a.slot_ap_fat(SSID_HOOK_SHIELD, 3, 25);
+        if a.ap >= hs_ap && (!a.uses_fatigue() || a.fat + hs_fat <= a.fat_max) {
+            let mut items: Vec<(f32, i16)> = Vec::new();
+            for &fi in &foes[..nf] {
+                let e = &b.actors[fi];
+                if e.has_shield()
+                    && b.map.tile_dist(a.tile, e.tile) == 1
+                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                {
+                    let s = (e.sh_mdef as f32) * 2.5 + if (e.effects & EFF_SHIELDWALL) != 0 { 45.0 } else { 15.0 } + enemy_threat_score(e) * 0.35;
+                    items.push((s, fi as i16));
+                }
+            }
+            push_top_targets(&mut alts, &mut items, 2, HOOK_SHIELD_KIND, a.tile, 89, 8);
+        }
+    }
+    // (63) Player `line_breaker` / `rf_line_breaker` / `rf_line_breaker_onslaught`
+    if ((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.effects & EFF_ONSLAUGHT) != 0) && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_LINE_BREAKER) {
+        let (lb_ap, lb_fat) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
+        if a.ap >= lb_ap && (!a.uses_fatigue() || a.fat + lb_fat <= a.fat_max) {
+            let mut items: Vec<(f32, i16)> = Vec::new();
+            for &fi in &foes[..nf] {
+                let e = &b.actors[fi];
+                if b.map.tile_dist(a.tile, e.tile) == 1
+                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                    && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted()
+                    && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                    && has_valid_knockback_dest(b, a.tile, e.tile)
+                {
+                    let breaks = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
+                    if breaks || b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize] || e.has_shield() {
+                        let s = enemy_threat_score(e) + if breaks { 45.0 } else { 15.0 };
+                        items.push((s, fi as i16));
+                    }
+                }
+            }
+            push_top_targets(&mut alts, &mut items, 2, LINE_BREAKER_KIND, a.tile, 88, 8);
+        }
+    }
+    // (64) `rf_swordmaster_tackle`
+    if (a.tac_abil_mask & TAC_SM_TACKLE) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_SM_TACKLE) {
+        let (tc_ap, tc_fat) = a.slot_ap_fat(SSID_SM_TACKLE, 6, 15);
+        if a.ap >= tc_ap && (!a.uses_fatigue() || a.fat + tc_fat <= a.fat_max) {
+            let mut items: Vec<(f32, i16)> = Vec::new();
+            for &fi in &foes[..nf] {
+                let e = &b.actors[fi];
+                if b.map.tile_dist(a.tile, e.tile) == 1
+                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                    && !e.is_rooted()
+                {
+                    let s = enemy_threat_score(e)
+                        + if !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0 { 35.0 } else { 0.0 };
+                    items.push((s, fi as i16));
+                }
+            }
+            push_top_targets(&mut alts, &mut items, 2, SM_TACKLE_KIND, a.tile, 91, 8);
+        }
+    }
+    // (65) Swordmaster Stances (`half_swording` vs heavy armor, `reverse_grip` vs stunnable threat)
+    if (a.tac_abil_mask & (TAC_SM_STANCE_HS | TAC_SM_STANCE_RG | TAC_SM_STANCE_MH)) != 0 {
+        let (st_ap, st_fat) = a.slot_ap_fat(SSID_SM_STANCE, 3, 1);
+        if a.ap >= st_ap + 4 && (!a.uses_fatigue() || a.fat + st_fat <= a.fat_max) {
+            if (a.tac_abil_mask & TAC_SM_STANCE_HS) != 0 && a.sm_stance != SM_STANCE_HALF_SWORD as u8 {
+                let has_heavy = foes[..nf].iter().any(|&fi| b.map.tile_dist(a.tile, b.actors[fi].tile) <= 2 && b.actors[fi].body_arm >= 160);
+                if has_heavy {
+                    push_cand_dedup(&mut alts, CandidateAction { kind: SM_STANCE_KIND, dest_tile: SM_STANCE_HALF_SWORD, target_uid: -1, prio_q: 84 });
+                }
+            }
+            if (a.tac_abil_mask & TAC_SM_STANCE_RG) != 0 && a.sm_stance != SM_STANCE_REVERSE_GRIP as u8 {
+                let has_stun_t = foes[..nf].iter().any(|&fi| b.map.tile_dist(a.tile, b.actors[fi].tile) <= 2 && (b.actors[fi].flags & FL_IMM_STUN) == 0 && (b.actors[fi].flags & FL_HVT_ELITE) != 0);
+                if has_stun_t {
+                    push_cand_dedup(&mut alts, CandidateAction { kind: SM_STANCE_KIND, dest_tile: SM_STANCE_REVERSE_GRIP, target_uid: -1, prio_q: 83 });
+                }
+            }
+        }
+    }
+    // (66) Officer & BGP Targeted Ally Commands (`rf_command`, `rf_encourage`, `bgp_discerning`, `bgp_seal`)
+    if (a.tac_abil_mask & (TAC_RF_COMMAND | TAC_RF_ENCOURAGE | TAC_BGP_DISCERNING | TAC_BGP_SEAL)) != 0 {
+        if (a.tac_abil_mask & TAC_BGP_SEAL) != 0 && b.round <= 1 {
+            let mut best_seal: Option<(f32, i16)> = None;
+            for au in 0..b.n_actors {
+                if au == uid { continue; }
+                let al = &b.actors[au];
+                if al.alive() && al.side == side && !al.is_summon() && (al.effects & EFF_BGP_VESSEL) == 0 && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 8 {
+                    let sc = (al.dmg_max as f32) + if al.is_2h() { 35.0 } else if al.has_shield() { 25.0 } else { 20.0 };
+                    if best_seal.map_or(true, |(bs, _)| sc > bs) { best_seal = Some((sc, au as i16)); }
+                }
+            }
+            if let Some((_, au)) = best_seal {
+                push_cand_dedup(&mut alts, CandidateAction { kind: OFFICER_CMD_KIND, dest_tile: OFF_SUB_BGP_SEAL, target_uid: au, prio_q: 97 });
+            }
+        }
+        if (a.tac_abil_mask & TAC_RF_COMMAND) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
+            let mut best_cmd: Option<(f32, i16)> = None;
+            for au in 0..b.n_actors {
+                if au == uid { continue; }
+                let al = &b.actors[au];
+                if al.alive() && al.side == side && !al.is_summon() && al.is_turn_done == 0 && !al.is_stunned()
+                    && al.tile >= 0 && (1..=3).contains(&b.map.tile_dist(a.tile, al.tile))
+                {
+                    let sc = (al.dmg_max as f32) + if zoc_count_at(b, al.tile, side) >= 1 { 35.0 } else { 0.0 } + if al.is_2h() { 25.0 } else { 0.0 };
+                    if best_cmd.map_or(true, |(bs, _)| sc > bs) { best_cmd = Some((sc, au as i16)); }
+                }
+            }
+            if let Some((_, au)) = best_cmd {
+                push_cand_dedup(&mut alts, CandidateAction { kind: OFFICER_CMD_KIND, dest_tile: OFF_SUB_COMMAND, target_uid: au, prio_q: 89 });
+            }
+        }
+        if (a.tac_abil_mask & TAC_RF_ENCOURAGE) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
+            let mut best_enc: Option<(f32, i16)> = None;
+            for au in 0..b.n_actors {
+                if au == uid { continue; }
+                let al = &b.actors[au];
+                if al.alive() && al.side == side && !al.is_undead() && al.morale <= MORALE_WAVERING
+                    && al.tile >= 0 && (1..=2).contains(&b.map.tile_dist(a.tile, al.tile))
+                {
+                    let sc = (MORALE_STEADY - al.morale) as f32 * 40.0 + (al.dmg_max as f32) * 0.5;
+                    if best_enc.map_or(true, |(bs, _)| sc > bs) { best_enc = Some((sc, au as i16)); }
+                }
+            }
+            if let Some((_, au)) = best_enc {
+                push_cand_dedup(&mut alts, CandidateAction { kind: OFFICER_CMD_KIND, dest_tile: OFF_SUB_ENCOURAGE, target_uid: au, prio_q: 92 });
+            }
+        }
+        if (a.tac_abil_mask & TAC_BGP_DISCERNING) != 0 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 8 <= a.fat_max) {
+            let mut best_dis: Option<(f32, i16)> = None;
+            for au in 0..b.n_actors {
+                if au == uid { continue; }
+                let al = &b.actors[au];
+                if al.alive() && al.side == side && !al.is_summon() && (al.effects & EFF_BGP_VESSEL) == 0
+                    && al.tile >= 0 && (1..=4).contains(&b.map.tile_dist(a.tile, al.tile))
+                {
+                    let sc = (al.dmg_max as f32) + if al.is_2h() { 25.0 } else { 15.0 };
+                    if best_dis.map_or(true, |(bs, _)| sc > bs) { best_dis = Some((sc, au as i16)); }
+                }
+            }
+            if let Some((_, au)) = best_dis {
+                push_cand_dedup(&mut alts, CandidateAction { kind: OFFICER_CMD_KIND, dest_tile: OFF_SUB_BGP_DISCERNING, target_uid: au, prio_q: 86 });
+            }
+        }
+    }
+    // (67) Company-wide Orders / Cries (`rf_blitzkrieg`, `rf_onslaught`, `bgp_hunting_hour`, `voice_of_davkul`)
+    if (a.tac_abil_mask & TAC_RF_BLITZKRIEG) != 0 && a.ap >= 7 && (!a.uses_fatigue() || a.fat + 30 <= a.fat_max) && min_foe_d_pre <= 5 {
+        push_cand_dedup(&mut alts, CandidateAction { kind: COMPANY_ORDER_KIND, dest_tile: ORD_SUB_BLITZKRIEG, target_uid: -1, prio_q: 90 });
+    }
+    if (a.tac_abil_mask & TAC_RF_ONSLAUGHT) != 0 && a.ap >= 7 && (!a.uses_fatigue() || a.fat + 30 <= a.fat_max) && (engaged_allies_pre >= 2 || min_foe_d_pre <= 3) {
+        push_cand_dedup(&mut alts, CandidateAction { kind: COMPANY_ORDER_KIND, dest_tile: ORD_SUB_ONSLAUGHT, target_uid: -1, prio_q: 91 });
+    }
+    if (a.tac_abil_mask & TAC_BGP_HUNTING_HOUR) != 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) && (engaged_allies_pre >= 1 || a.fat >= a.fat_max / 2) {
+        push_cand_dedup(&mut alts, CandidateAction { kind: COMPANY_ORDER_KIND, dest_tile: ORD_SUB_HUNTING_HOUR, target_uid: -1, prio_q: 92 });
+    }
+    if (a.tac_abil_mask & TAC_VOICE_DAVKUL) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
+        let fatigued_n = (0..b.n_actors).filter(|&j| b.actors[j].alive() && b.actors[j].side == side && b.actors[j].tile >= 0 && b.map.tile_dist(a.tile, b.actors[j].tile) <= 4 && b.actors[j].fat >= 40).count();
+        if fatigued_n >= 2 {
+            push_cand_dedup(&mut alts, CandidateAction { kind: COMPANY_ORDER_KIND, dest_tile: ORD_SUB_VOICE_DAVKUL, target_uid: -1, prio_q: 87 });
+        }
+    }
+    // (68) Self Tactical Buffs / Consumables
+    if (a.tac_abil_mask & TAC_BETWEEN_EYES) != 0 && (a.effects & EFF_BETWEEN_THE_EYES) == 0 && a.ap >= 2 + (a.pri_ap as i16).max(4) && my_zoc >= 1 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
+        push_cand_dedup(&mut alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_BETWEEN_EYES, target_uid: -1, prio_q: 86 });
+    }
+    if (a.tac_abil_mask & TAC_CHEAP_TRICK) != 0 && (a.effects & EFF_CHEAP_TRICK) == 0 && my_zoc >= 1 && a.ap >= (a.pri_ap as i16).max(4) && (!a.uses_fatigue() || a.fat + 10 <= a.fat_max) {
+        let low_hp_adj = foes[..nf].iter().any(|&fi| b.map.tile_dist(a.tile, b.actors[fi].tile) == 1 && b.actors[fi].hp <= 22);
+        if low_hp_adj {
+            push_cand_dedup(&mut alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_CHEAP_TRICK, target_uid: -1, prio_q: 87 });
+        }
+    }
+    if (a.tac_abil_mask & TAC_RF_SPRINT) != 0 && (a.effects & EFF_SPRINT) == 0 && my_zoc == 0 && !a.is_rooted() && a.ap >= 6 && min_foe_d_pre >= 4 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
+        push_cand_dedup(&mut alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_SPRINT, target_uid: -1, prio_q: 82 });
+    }
+    if (a.tac_abil_mask & TAC_TAUNT) != 0 && a.has_shield() && my_zoc >= 1 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
+        push_cand_dedup(&mut alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_TAUNT, target_uid: -1, prio_q: 84 });
+    }
+    if (a.tac_abil_mask & TAC_FALCON) != 0 && b.round <= 2 && my_zoc == 0 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
+        push_cand_dedup(&mut alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_FALCON, target_uid: -1, prio_q: 85 });
+    }
+    if (a.tac_abil_mask & TAC_MUSHROOMS) != 0 && (a.effects & EFF_MUSHROOMS) == 0 && a.ap >= 3 && min_foe_d_pre <= 5 {
+        push_cand_dedup(&mut alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_MUSHROOMS, target_uid: -1, prio_q: 85 });
+    }
+    if (a.tac_abil_mask & TAC_ANTIDOTE) != 0 && (a.poison_turns > 0 || (a.effects & EFF_POISONED) != 0) && a.ap >= 3 {
+        push_cand_dedup(&mut alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_ANTIDOTE, target_uid: -1, prio_q: 93 });
+    }
+    // (69) Ally Rescue (`break_ally_free`, `wake_ally`, `bandage_ally`) — High Emergency Priority!
+    if a.ap >= 4 {
+        for d in 0..6 {
+            let nb = b.map.neighbors[a.tile as usize][d];
+            if nb < 0 || b.occ_actor[nb as usize] < 0 { continue; }
+            if (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() > 1 { continue; }
+            let au = b.occ_actor[nb as usize] as usize;
+            let al = &b.actors[au];
+            if !al.alive() || al.side != side || al.non_combatant() { continue; }
+            if al.is_sleeping() && (!a.uses_fatigue() || a.fat + 10 <= a.fat_max) {
+                push_cand_dedup(&mut alts, CandidateAction { kind: ALLY_RESCUE_KIND, dest_tile: RESC_SUB_WAKE_ALLY, target_uid: au as i16, prio_q: 97 });
+            } else if al.is_rooted() && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max)
+                && ((a.tac_abil_mask & TAC_BREAK_ALLY_FREE) != 0 || zoc_count_at(b, al.tile, side) >= 1 || al.hp_pct() < 0.70)
+            {
+                push_cand_dedup(&mut alts, CandidateAction { kind: ALLY_RESCUE_KIND, dest_tile: RESC_SUB_BREAK_FREE, target_uid: au as i16, prio_q: 95 });
+            } else if (a.tac_abil_mask & TAC_BANDAGE_ALLY) != 0 && al.bleed_stacks >= 2 && al.hp <= (al.bleed_stacks as i16) * 10 + 15 && (!a.uses_fatigue() || a.fat + 10 <= a.fat_max) {
+                push_cand_dedup(&mut alts, CandidateAction { kind: ALLY_RESCUE_KIND, dest_tile: RESC_SUB_BANDAGE, target_uid: au as i16, prio_q: 96 });
+            }
+        }
+        if (a.tac_abil_mask & TAC_BANDAGE_ALLY) != 0 && a.bleed_stacks >= 2 && a.hp <= (a.bleed_stacks as i16) * 10 + 15 && (!a.uses_fatigue() || a.fat + 10 <= a.fat_max) {
+            push_cand_dedup(&mut alts, CandidateAction { kind: ALLY_RESCUE_KIND, dest_tile: RESC_SUB_BANDAGE, target_uid: uid as i16, prio_q: 96 });
+        }
+    }
+    // (70) Alchemy Bombs & Flasks (`fire`, `daze`, `smoke`, `acid`, `holy`; equipped, Sling, or Quick Hands bag)
+    if (a.bomb_mask & BOMB_ANY_MASK) != 0 {
+        let has_sling = (a.bomb_mask & BOMB_SLING_RANGE) != 0;
+        let in_bag = (a.bomb_mask & BOMB_IN_BAG) != 0 && !has_sling;
+        let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
+        let (b_ap, b_fat) = a.slot_ap_fat(SSID_THROW_BOMB, 5, 20);
+        let b_rmin = if has_sling { 2 } else { 1 };
+        let b_rmax = if has_sling { 6 } else { 3 };
+        if a.ap >= sw_ap + b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+            for (bit, bsub) in [
+                (BOMB_FIRE, BOMB_SUB_FIRE),
+                (BOMB_DAZE, BOMB_SUB_DAZE),
+                (BOMB_ACID, BOMB_SUB_ACID),
+                (BOMB_HOLY, BOMB_SUB_HOLY),
+            ] {
+                if (a.bomb_mask & bit) == 0 { continue; }
+                let mut best_b: Option<(f32, i16)> = None;
+                for &fi in &foes[..nf] {
+                    let fe = &b.actors[fi];
+                    let ft = fe.tile;
+                    let d = b.map.tile_dist(a.tile, ft);
+                    if d < b_rmin || d > b_rmax || !has_los(&b.map, a.tile, ft) { continue; }
+                    if bsub == BOMB_SUB_HOLY && !fe.is_undead() { continue; }
+                    let mut n_foe = 0i32;
+                    let mut n_ally = 0i32;
+                    let mut arm_sum = 0i32;
+                    for j in 0..b.n_actors {
+                        let o = &b.actors[j];
+                        if !o.alive() || o.tile < 0 || b.map.tile_dist(ft, o.tile) > 1 { continue; }
+                        if o.side == side {
+                            n_ally += 1;
+                        } else if bsub != BOMB_SUB_HOLY || o.is_undead() {
+                            n_foe += 1;
+                            arm_sum += (o.body_arm + o.head_arm) as i32;
+                        }
+                    }
+                    if n_ally == 0 && (n_foe >= 2 || (bsub == BOMB_SUB_ACID && arm_sum >= 240) || (bsub == BOMB_SUB_HOLY && n_foe >= 1)) {
+                        let sc = (n_foe as f32) * 45.0 + (arm_sum as f32) * 0.08 + enemy_threat_score(fe) * 0.4;
+                        if best_b.map_or(true, |(bs, _)| sc > bs) { best_b = Some((sc, ft)); }
+                    }
+                }
+                if let Some((_, bt)) = best_b {
+                    push_cand_dedup(&mut alts, CandidateAction { kind: THROW_BOMB_KIND, dest_tile: bt, target_uid: bsub, prio_q: 94 });
+                }
+            }
+            // Smoke Bomb: rescue pinned low-HP ally (or self) from ZoC!
+            if (a.bomb_mask & BOMB_SMOKE) != 0 {
+                let mut best_sm: Option<(f32, i16)> = None;
+                for j in 0..b.n_actors {
+                    let al = &b.actors[j];
+                    if al.alive() && al.side == side && !al.is_summon() && al.tile >= 0
+                        && zoc_count_at(b, al.tile, side) >= 1 && al.hp_pct() < 0.50
+                    {
+                        let d = b.map.tile_dist(a.tile, al.tile);
+                        if (d == 0 || (d >= b_rmin && d <= b_rmax)) && (al.effects & EFF_COVERED_BY_ALLY) == 0 {
+                            let sc = (1.0 - al.hp_pct()) * 90.0 + if al.is_chief() || al.is_ranged() { 40.0 } else { 0.0 };
+                            if best_sm.map_or(true, |(bs, _)| sc > bs) { best_sm = Some((sc, al.tile)); }
+                        }
+                    }
+                }
+                if let Some((_, st)) = best_sm {
+                    push_cand_dedup(&mut alts, CandidateAction { kind: THROW_BOMB_KIND, dest_tile: st, target_uid: BOMB_SUB_SMOKE, prio_q: 93 });
+                }
+            }
+        }
+    }
+    // (71) Unleash Wardog / Wolf / Direwolf
+    if (a.flags2 & FL2_HAS_UNLEASH_PET) != 0 && !a.is_chief() && b.n_actors < MAX_ACTORS && a.ap >= 3 && (min_foe_d_pre <= 5 || my_zoc >= 1) {
+        let mut best_pt: Option<(f32, i16)> = None;
+        for d in 0..6 {
+            let nb = b.map.neighbors[a.tile as usize][d];
+            if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
+                && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
+            {
+                let mut md = 99i32;
+                for &fi in &foes[..nf] { md = md.min(b.map.tile_dist(nb, b.actors[fi].tile)); }
+                let sc = 40.0 - (md as f32) * 5.0;
+                if best_pt.map_or(true, |(bs, _)| sc > bs) { best_pt = Some((sc, nb)); }
+            }
+        }
+        if let Some((_, pt)) = best_pt {
+            push_cand_dedup(&mut alts, CandidateAction { kind: UNLEASH_PET_KIND, dest_tile: pt, target_uid: -1, prio_q: 84 });
         }
     }
     // 9. Tactical Movement Forks (Top-2 distinct tiles each):
@@ -5231,8 +7264,68 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 }
             }
         }
-        let holding_hg_c = side == 0 && !b.is_mirror && b.round <= 6
-            && engaged_allies_pre == 0 && n_ranged_foes == 0 && n_elev_c >= 2 && n_flat_adv_melee_c < 2;
+        let mut n_ranged_allies_c = 0i32;
+        let mut front_ally_melee_d = 99i32;
+        for j in 0..b.n_actors {
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0 {
+                if al.is_ranged() {
+                    n_ranged_allies_c += 1;
+                } else if !al.is_chief() {
+                    let mut ad = 99i32;
+                    for &fi in &foes[..nf] {
+                        ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                    }
+                    front_ally_melee_d = front_ally_melee_d.min(ad);
+                }
+            }
+        }
+        let mut n_priest_foes_c = 0usize;
+        let mut min_any_melee_foe_d = 99i32;
+        let mut min_free_melee_foe_d = 99i32;
+        for &fi in &foes[..nf] {
+            let fe = &b.actors[fi];
+            if fe.tile < 0 {
+                continue;
+            }
+            let df_me = b.map.tile_dist(a.tile, fe.tile);
+            if (fe.has_skill_slot(SSID_MIASMA) || fe.has_skill_slot(SSID_HORROR)) && df_me <= 7 {
+                n_priest_foes_c += 1;
+            }
+            if !fe.is_ranged() && fe.has_zoc() {
+                min_any_melee_foe_d = min_any_melee_foe_d.min(df_me);
+                if zoc_count_at(b, fe.tile, fe.side) == 0 {
+                    min_free_melee_foe_d = min_free_melee_foe_d.min(df_me);
+                }
+            }
+        }
+        let has_ranged_target_from = |tile: i16| -> bool {
+            let tl = b.map.levels[tile as usize];
+            for &fi in &foes[..nf] {
+                let fe = &b.actors[fi];
+                let d = b.map.tile_dist(tile, fe.tile);
+                let dl = ((tl - b.map.levels[fe.tile as usize]) as i32).max(0);
+                if d >= pri.min_r && d <= pri.max_r + dl && has_los(&b.map, tile, fe.tile) {
+                    return true;
+                }
+            }
+            false
+        };
+        let holding_hg_c = side == 0 && b.round <= 6
+            && engaged_allies_pre == 0
+            && n_ranged_foes <= n_ranged_allies_c
+            && n_priest_foes_c == 0
+            && !has_orc_charger_threat
+            && n_elev_c >= 2
+            && n_flat_adv_melee_c < 2;
+        // Bannerman Pre-Rally Approach (`move_cover`, kind=15): offer stepping closer to distressed allies before Rally.
+        if (a.skills & SK_RALLY) != 0 {
+            let (ral_ap_c, ral_fat_c) = a.slot_ap_fat(SSID_RALLY, 5, 25);
+            let (_, ral_rng_c) = a.slot_range(SSID_RALLY, 0, 4);
+            if let Some((rt, _, _, _)) = best_pre_rally_step_tile(b, uid, ral_ap_c, ral_fat_c, ral_rng_c) {
+                push_cand_dedup(&mut alts, CandidateAction { kind: 15, dest_tile: rt, target_uid: -1, prio_q: 94 });
+            }
+        }
         // Gen 86.3: Precompute melee-pack follow anchor for Pale Mentor (`is_chief`) when squad is advancing off the ridge.
         let mut chief_pack_tile: i16 = -1;
         let mut chief_cur_pack_d = 0i32;
@@ -5306,9 +7399,16 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 }
             }
             // Defensive / high-ground / out-of-bow-box / cramped-Dodge / crowded Lone Wolf spacing escape ONLY (zero flat-plains drift!)
+            // Also enforce High-Ground Line Lock (`holding_hg_c`) and forbid armed ranged units from drifting into a 9-hex out-of-range dead zone!
+            let armed_ranged_safe = a.is_ranged()
+                && !is_ranged_ammo_depleted(&a)
+                && min_any_melee_foe_d >= 3
+                && min_free_melee_foe_d > 3;
             if dz == 0
+                && !(holding_hg_c && (b.map.levels[tu] as i32) <= min_ally_lvl_c)
                 && (n_ranged_foes >= 2 || a.is_ranged() || lvl_gain >= 1.0 || dodge_cramped || lw_cramped)
                 && (!has_ranged_shot_now || ap_left >= pri.ap_cost)
+                && (!(armed_ranged_safe && has_ranged_shot_now) || has_ranged_target_from(t))
             {
                 let mut nr = 99;
                 let mut t_min_f = 99i32;
@@ -5336,7 +7436,12 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     0.0
                 };
                 let lw_crowd_pen = if (a.perks & PERK_LONE_WOLF) == 0 && b.tile_breaks_allied_lone_wolf(uid, t) { 22.0 } else { 0.0 };
-                let cov_sc = lvl_gain * 22.0 + if n_ranged_foes >= 2 && nr >= 9 { 18.0 } else { 0.0 } + dodge_b + lw_space_b - lw_crowd_pen - (rg.best_ap[tu] as f32) * 0.4;
+                let out_of_bow_b = if n_ranged_foes >= 2 && nr >= 9 && !(a.is_ranged() && !is_ranged_ammo_depleted(&a)) {
+                    18.0
+                } else {
+                    0.0
+                };
+                let cov_sc = lvl_gain * 22.0 + out_of_bow_b + dodge_b + lw_space_b - lw_crowd_pen - (rg.best_ap[tu] as f32) * 0.4;
                 if cov_sc > 12.0 {
                     cov_items.push((cov_sc, t));
                 }
@@ -5439,6 +7544,38 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 && (!pri.is_ranged || dz == 0)
                 && (a.has_shield() || dz <= 2)
             {
+                let mut ranged_sa_safe = true;
+                if pri.is_ranged {
+                    let mut t_min_any_m = 99i32;
+                    let mut t_min_free_m = 99i32;
+                    for &fi in &foes[..nf] {
+                        let fe = &b.actors[fi];
+                        if !fe.is_ranged() && fe.has_zoc() {
+                            let dm = b.map.tile_dist(t, fe.tile);
+                            t_min_any_m = t_min_any_m.min(dm);
+                            if zoc_count_at(b, fe.tile, fe.side) == 0 {
+                                t_min_free_m = t_min_free_m.min(dm);
+                            }
+                        }
+                    }
+                    if t_min_any_m <= 2
+                        || t_min_free_m <= 3
+                        || (front_ally_melee_d < 99 && t_min_any_m <= front_ally_melee_d)
+                    {
+                        ranged_sa_safe = false;
+                    }
+                    // Loaded Crossbow already in firing range: never burn >2 AP stepping sideways and starving same-turn 4-AP Reload!
+                    if ranged_sa_safe
+                        && (a.flags & FL_IS_XBOW) != 0
+                        && has_ranged_shot_now
+                        && a.ammo > 0
+                        && mv_ap > 2
+                        && ap_left < pri.ap_cost + 4
+                    {
+                        ranged_sa_safe = false;
+                    }
+                }
+                if ranged_sa_safe {
                 for &fi in &foes[..nf] {
                     let fe = &b.actors[fi];
                     let df = b.map.tile_dist(t, fe.tile);
@@ -5473,6 +7610,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             - (mv_ap as f32) * 1.5;
                         step_atk_items.push((sc_sa, t, fi as i16));
                     }
+                }
                 }
             }
 
@@ -5660,14 +7798,29 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             }
                         }
                     }
-                    let low_hp_kite = (a.hp_pct() <= 0.62 || a.is_ranged()) && nm > min_foe_d && nm <= 8;
+                    let ranged_threat_kite = a.is_ranged() && (
+                        min_any_melee_foe_d <= 2
+                        || min_free_melee_foe_d <= 3
+                        || (a.hp_pct() <= 0.50 && n_ranged_foes > 0)
+                    );
+                    let ranged_keep_shot_ok = !(a.is_ranged()
+                        && !is_ranged_ammo_depleted(&a)
+                        && has_ranged_shot_now
+                        && min_any_melee_foe_d >= 3
+                        && min_free_melee_foe_d > 3)
+                        || has_ranged_target_from(t);
+                    let low_hp_kite = ((!a.is_ranged() && a.hp_pct() <= 0.62) || ranged_threat_kite)
+                        && ranged_keep_shot_ok
+                        && nm > min_foe_d
+                        && nm <= 8;
                     let healthy_melee_kite = !a.is_ranged() && a.hp_pct() > 0.62
                         && b.round <= 2 && n_ranged_foes == 0 && engaged_allies_pre == 0
                         && (3..=6).contains(&min_foe_d) && nm > min_foe_d && nm <= min_foe_d + 2
                         && (t_lvl > cur_lvl || has_ally_within_2);
                     let hg_regroup = holding_hg_c && (cur_lvl as i32) <= min_ally_lvl_c
                         && nm > min_foe_d && (t_lvl > cur_lvl || has_elev_ally_within_2);
-                    let choke_or_lure = exact_uphill_bait || (adj_blk >= 2 && t_lvl >= cur_lvl && (2..=4).contains(&nm));
+                    let choke_or_lure = exact_uphill_bait
+                        || (!a.is_ranged() && adj_blk >= 2 && t_lvl >= cur_lvl && (2..=4).contains(&nm));
                     if low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure {
                         let sc = (if exact_uphill_bait { 28.0 } else { 0.0 })
                             + (if low_hp_kite { ((nm - min_foe_d) as f32) * 16.0 } else if healthy_melee_kite { ((nm - min_foe_d) as f32) * 14.0 } else { 0.0 })
@@ -5682,8 +7835,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 }
             }
 
-            // (48) Shieldwall Line Adjacency / Fragile-Ally Screen
-            if !a.is_ranged() && dz <= 1 {
+            // (48) Shieldwall Line Adjacency / Fragile-Ally Screen (respects High-Ground Line Lock & anchors high-ground crest!)
+            if !a.is_ranged() && dz <= 1 && !(holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c) {
                 let mut adj_sw_ally = 0i32;
                 let mut screens_fragile: i16 = -1;
                 for d0 in 0..6 {
@@ -5695,7 +7848,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             if al.has_shield() && (al.effects & EFF_SHIELDWALL) != 0 {
                                 adj_sw_ally += 1;
                             }
-                            if (al.is_chief() || al.is_ranged() || al.hp_pct() <= 0.55)
+                            if (al.is_chief() || al.is_ranged() || al.hp_pct() <= 0.55 || (holding_hg_c && !al.has_shield()))
                                 && ((al.perks & PERK_LONE_WOLF) == 0 || al.hp_pct() <= 0.30)
                                 && screens_fragile < 0
                             {
@@ -5706,7 +7859,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                                     d_me = d_me.min(b.map.tile_dist(t, b.actors[fi].tile));
                                     d_al = d_al.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
                                 }
-                                if d_me < d_al && d_me <= 3 {
+                                let crest_screen_ok = holding_hg_c && a.has_shield() && (t_lvl as i32) >= min_ally_lvl_c + 1 && d_me <= 7;
+                                if d_me < d_al && (d_me <= 3 || crest_screen_ok) {
                                     screens_fragile = au as i16;
                                 }
                             }
@@ -5714,9 +7868,11 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     }
                 }
                 if (a.has_shield() && adj_sw_ally >= 1) || screens_fragile >= 0 {
+                    let hg_crest_b = if holding_hg_c && (t_lvl as i32) >= min_ally_lvl_c + 1 { 14.0 } else { 0.0 };
                     let sc = (adj_sw_ally as f32) * 18.0
                         + (if screens_fragile >= 0 { 26.0 } else { 0.0 })
                         + (if a.has_shield() && ap_left >= 4 { 12.0 } else { 0.0 })
+                        + hg_crest_b
                         + ((t_lvl - cur_lvl) as f32) * 8.0
                         - (mv_ap as f32) * 0.8;
                     if sc > 16.0 {
@@ -5805,7 +7961,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
         let keep = matches!(
             c.kind,
             0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
-                | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54
+                | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54 | 62 | 63 | 64 | 70
         );
         if keep {
             out.push(c);
@@ -5814,7 +7970,8 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
             }
         }
     }
-    // Inject authentic Unhold `SK_FLING_BACK` (kind=36) as an adversarial Min-node counter-play!
+    // Inject authentic Enemy Monster adversarial Min-node counter-play (Unhold Fling Back, Hexe Hex/Charm,
+    // Nachzehrer Feast/Swallow, Serpent Hook, Schrat Grow Shield, Lindwurm Tail Slam)!
     if uid < b.n_actors && out.len() < lim {
         let a = b.actors[uid];
         if a.alive() && (a.skills & SK_FLING_BACK) != 0 && !a.is_rooted() && a.ap >= 4
@@ -5828,9 +7985,68 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                     && find_fling_dest(b, a.tile, e.tile) >= 0
                 {
                     push_cand_dedup(&mut out, CandidateAction { kind: 36, dest_tile: a.tile, target_uid: fi as i16, prio_q: 98 });
-                    if out.len() >= lim {
-                        break;
-                    }
+                    if out.len() >= lim { break; }
+                }
+            }
+        }
+        if a.alive() && (a.tac_abil_mask & TAC_MON_GROW_SHIELD) != 0 && !a.has_shield() && a.ap >= 5 && out.len() < lim {
+            push_cand_dedup(&mut out, CandidateAction { kind: MON_GROW_SHIELD_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 98 });
+        }
+        if a.alive() && (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 4 && out.len() < lim {
+            for fi in 0..b.n_actors {
+                let e = &b.actors[fi];
+                if e.alive() && !e.non_combatant() && e.side != a.side && (1..=8).contains(&b.map.tile_dist(a.tile, e.tile)) {
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_HEX_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 97 });
+                    if out.len() >= lim { break; }
+                }
+            }
+        }
+        if a.alive() && (a.tac_abil_mask & TAC_MON_CHARM) != 0 && a.ap >= 5 && out.len() < lim {
+            for fi in 0..b.n_actors {
+                let e = &b.actors[fi];
+                if e.alive() && !e.non_combatant() && e.side != a.side && !e.is_undead() && (e.effects & EFF_CHARMED) == 0 && (1..=7).contains(&b.map.tile_dist(a.tile, e.tile)) {
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_CHARM_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 97 });
+                    if out.len() >= lim { break; }
+                }
+            }
+        }
+        if a.alive() && (a.tac_abil_mask & TAC_MON_SWALLOW) != 0 && a.nach_tier >= 3 && a.swallowed_uid < 0 && a.ap >= 6 && out.len() < lim {
+            for fi in 0..b.n_actors {
+                let e = &b.actors[fi];
+                if e.alive() && !e.non_combatant() && e.side != a.side && b.map.tile_dist(a.tile, e.tile) == 1
+                    && !e.is_rooted() && e.base_reach < 9 && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                {
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_SWALLOW_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 98 });
+                    if out.len() >= lim { break; }
+                }
+            }
+        }
+        if a.alive() && (a.tac_abil_mask & TAC_MON_FEAST) != 0 && a.ap >= 4 && out.len() < lim {
+            if a.tile >= 0 && (b.corpse_tile[a.tile as usize] & CORPSE_PRESENT) != 0 {
+                push_cand_dedup(&mut out, CandidateAction { kind: MON_FEAST_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 97 });
+            }
+        }
+        if a.alive() && (a.tac_abil_mask & TAC_MON_SERPENT_HOOK) != 0 && a.ap >= 6 && out.len() < lim {
+            for fi in 0..b.n_actors {
+                let e = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, e.tile);
+                if e.alive() && !e.non_combatant() && e.side != a.side && (2..=3).contains(&d)
+                    && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                {
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_SERPENT_HOOK_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 96 });
+                    if out.len() >= lim { break; }
+                }
+            }
+        }
+        if a.alive() && (a.tac_abil_mask & TAC_MON_TAIL_SLAM) != 0 && a.ap >= 5 && out.len() < lim {
+            for dir in 0..6 {
+                let aim = b.map.neighbors[a.tile as usize][dir];
+                if aim < 0 { continue; }
+                let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
+                let (nf_hit, _, _, _) = eval_aoe_tiles(b, a.side, &arc[..na]);
+                if nf_hit >= 2 {
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_TAIL_SLAM_KIND, dest_tile: aim, target_uid: -1, prio_q: 97 });
+                    if out.len() >= lim { break; }
                 }
             }
         }
@@ -5887,8 +8103,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let sw_ap = if (b.actors[uid].skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&b.actors[uid], false, false) };
             let (net_ap, fc) = b.actors[uid].slot_ap_fat(SSID_THROW_NET, 5, 15);
             let (net_rmin, net_rmax) = b.actors[uid].slot_range(SSID_THROW_NET, 1, 2);
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[ti].base_reach < 9 && (b.actors[ti].flags & FL_IMM_ROOT) == 0
+            if ti < b.n_actors && b.actors[ti].alive() && !b.actors[ti].is_rooted() && b.actors[ti].base_reach < 9 && (b.actors[ti].flags & FL_IMM_ROOT) == 0
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= net_rmin && d <= net_rmax }
+                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= sw_ap + net_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
             {
                 if sw_ap == 0 && (b.actors[uid].skills & SK_THROW_NET) == 0 {
@@ -5915,7 +8132,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let sw_ap = if (b.actors[uid].skills & SK_DISARM) != 0 { 0 } else { quick_hands_swap_ap(&b.actors[uid], false, false) };
             let (dis_ap, dis_fat) = b.actors[uid].slot_ap_fat(SSID_DISARM, 5, 20);
             let (dis_rmin, dis_rmax) = b.actors[uid].slot_range(SSID_DISARM, 1, 3);
-            if ti < b.n_actors && b.actors[ti].alive()
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0
+                && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= dis_rmin && d <= dis_rmax }
+                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
                 && b.actors[uid].ap >= sw_ap + dis_ap
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + dis_fat <= b.actors[uid].fat_max)
             {
@@ -5938,18 +8158,21 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         8 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
                 let (st_ap, st_fat) = b.actors[uid].slot_ap_fat(SSID_STUN, if b.actors[uid].is_2h() { 6 } else { 4 }, 25);
                 let (st_rmin, st_rmax) = b.actors[uid].slot_range(SSID_STUN, 1, 1);
-                let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                p.is_stun = true;
-                p.ap_cost = st_ap;
-                p.fat_cost = st_fat;
-                p.fat_is_final = true;
-                p.min_r = st_rmin;
-                p.max_r = st_rmax;
-                p.dmg_mult = 0.50;
-                if execute_attack(b, uid, ti, &p) { return 1; }
+                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                if d >= st_rmin && d <= st_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
+                    let mut p = AttackProfile::primary_of(&b.actors[uid]);
+                    p.is_stun = true;
+                    p.ap_cost = st_ap;
+                    p.fat_cost = st_fat;
+                    p.fat_is_final = true;
+                    p.min_r = st_rmin;
+                    p.max_r = st_rmax;
+                    p.dmg_mult = 0.50;
+                    if execute_attack(b, uid, ti, &p) { return 1; }
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
@@ -5969,36 +8192,78 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 };
                 let (kb_ap, kb_fat) = b.actors[uid].slot_ap_fat(kb_ssid, if kb_ssid == SSID_REPEL { 5 } else { 4 }, 20);
                 let (kb_rmin, kb_rmax) = b.actors[uid].slot_range(kb_ssid, if kb_ssid == SSID_REPEL { 2 } else { 1 }, if kb_ssid == SSID_REPEL { 2 } else { 1 });
-                p.ap_cost = kb_ap;
-                p.fat_cost = kb_fat;
-                p.fat_is_final = true;
-                p.min_r = kb_rmin;
-                p.max_r = kb_rmax;
-                if execute_attack(b, uid, ti, &p) { return 1; }
+                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                let kb_wep_ok = kb_ssid == SSID_KNOCK_BACK || b.actors[uid].disarm_turns == 0;
+                let has_sm_kick = (b.actors[uid].tac_abil_mask & TAC_SM_KICK) != 0;
+                if kb_wep_ok
+                    && (kb_ssid != SSID_KNOCK_BACK || b.actors[uid].has_shield() || has_sm_kick)
+                    && d >= kb_rmin && d <= kb_rmax
+                    && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                    && has_valid_knockback_dest(b, b.actors[uid].tile, b.actors[ti].tile)
+                {
+                    p.ap_cost = kb_ap;
+                    p.fat_cost = kb_fat;
+                    p.fat_is_final = true;
+                    p.min_r = kb_rmin;
+                    p.max_r = kb_rmax;
+                    if execute_attack(b, uid, ti, &p) {
+                        if has_sm_kick && b.actors[ti].alive() {
+                            b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(1);
+                            b.actors[ti].effects |= EFF_STAGGERED;
+                        }
+                        return 1;
+                    }
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
-        10 | ATTACK_PRIMARY_KIND => {
+        10 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
+                let p = AttackProfile::secondary_of(&b.actors[uid])
+                    .unwrap_or_else(|| AttackProfile::primary_of(&b.actors[uid]));
+                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs();
+                let geom_ok = if p.is_lunge {
+                    !b.actors[uid].is_rooted() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
+                } else if p.is_ranged {
+                    let elev = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).max(0) as i32;
+                    d >= p.min_r && d <= p.max_r + elev && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
+                } else {
+                    d >= p.min_r && d <= p.max_r && dl <= 1
+                };
+                if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        ATTACK_PRIMARY_KIND => {
+            let ti = cand.target_uid as usize;
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
                 let p = AttackProfile::primary_of(&b.actors[uid]);
-                if execute_attack(b, uid, ti, &p) { return 1; }
+                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32;
+                let max_r_eff = p.max_r + if p.is_ranged { dl.max(0) } else { 0 };
+                let geom_ok = d >= p.min_r && d <= max_r_eff && (p.is_ranged || dl.abs() <= 1) && (!p.is_ranged || has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile));
+                if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
         11 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
                 let (dec_ap, dec_fat) = b.actors[uid].slot_ap_fat(SSID_DECAPITATE, b.actors[uid].pri_ap as i16, 20);
                 let (dec_rmin, dec_rmax) = b.actors[uid].slot_range(SSID_DECAPITATE, 1, 1);
-                let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                p.is_decap = true;
-                p.ap_cost = dec_ap;
-                p.fat_cost = dec_fat;
-                p.fat_is_final = true;
-                p.min_r = dec_rmin;
-                p.max_r = dec_rmax;
-                if execute_attack(b, uid, ti, &p) { return 1; }
+                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                if d >= dec_rmin && d <= dec_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
+                    let mut p = AttackProfile::primary_of(&b.actors[uid]);
+                    p.is_decap = true;
+                    p.ap_cost = dec_ap;
+                    p.fat_cost = dec_fat;
+                    p.fat_is_final = true;
+                    p.min_r = dec_rmin;
+                    p.max_r = dec_rmax;
+                    if execute_attack(b, uid, ti, &p) { return 1; }
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
@@ -6040,21 +8305,34 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         14 => {
             let au = cand.target_uid as usize;
             let (rot_ap, rot_fat) = b.actors[uid].slot_ap_fat(SSID_ROTATION, 4, 25);
-            if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == side && b.actors[uid].ap >= rot_ap
+            let is_feint = (b.actors[uid].tac_abil_mask & TAC_BGP_FEINT) != 0;
+            let max_d = if is_feint { 2 } else { 1 };
+            if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == side
+                && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted() && !b.actors[au].is_stunned()
+                && !b.actors[au].is_immobile_mortar() && (b.actors[au].effects & EFF_UNHOLD_RACIAL) == 0
+                && b.actors[uid].ap >= rot_ap
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + rot_fat <= b.actors[uid].fat_max)
             {
                 let t_me = b.actors[uid].tile;
                 let t_al = b.actors[au].tile;
-                if b.map.tile_dist(t_me, t_al) == 1 {
+                let d = b.map.tile_dist(t_me, t_al);
+                if (1..=max_d).contains(&d)
+                    && (d == 1 || (is_feint && (b.actors[au].flags & FL_BEAST) != 0))
+                    && (b.map.levels[t_me as usize] - b.map.levels[t_al as usize]).abs() <= 1
+                {
                     b.actors[uid].ap -= rot_ap;
                     if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + rot_fat).min(b.actors[uid].fat_max); }
                     b.actors[uid].used_skill = 1;
+                    b.actors[uid].passing_step_ready = 0;
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
                     b.occ_actor[t_al as usize] = uid as i16;
                     b.occ_actor[t_me as usize] = au as i16;
                     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                    if is_feint && (b.actors[au].flags & FL_BEAST) != 0 {
+                        b.actors[uid].r1_init_base += 30;
+                    }
                     return 1;
                 }
             }
@@ -6117,7 +8395,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         18 => {
             let au = cand.target_uid as usize;
             let (cov_ap, cov_fat) = b.actors[uid].slot_ap_fat(SSID_COVER_ALLY, 4, 20);
-            if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == side && b.actors[uid].ap >= cov_ap
+            if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == side
+                && b.actors[uid].has_shield()
+                && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted() && !b.actors[au].is_stunned()
+                && b.map.tile_dist(b.actors[uid].tile, b.actors[au].tile) == 1
+                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[au].tile as usize]).abs() <= 1
+                && b.actors[uid].ap >= cov_ap
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + cov_fat <= b.actors[uid].fat_max)
             {
                 b.actors[uid].ap -= cov_ap;
@@ -6131,7 +8414,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         19 => {
             let dest = cand.dest_tile;
             let (fw_ap, fw_fat) = b.actors[uid].slot_ap_fat(SSID_FOOTWORK, 3, 20);
+            let cur_t = b.actors[uid].tile;
             if dest >= 0 && (dest as usize) < b.map.n_tiles && b.occ_actor[dest as usize] < 0
+                && !b.actors[uid].is_rooted()
+                && zoc_count_at(b, cur_t, side) >= 1
+                && b.map.tile_dist(cur_t, dest) == 1
+                && (b.map.levels[dest as usize] - b.map.levels[cur_t as usize]).abs() <= 1
                 && b.actors[uid].ap >= fw_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fw_fat <= b.actors[uid].fat_max)
             {
                 if move_actor_opts(b, uid, dest, fw_ap, fw_fat, 1, true) {
@@ -6291,28 +8579,32 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         32 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && (b.actors[ti].flags2 & FL2_IMM_DAZE) == 0 {
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].has_shield() && (b.actors[ti].flags2 & FL2_IMM_DAZE) == 0 {
                 let (sb_ap, sb_fat) = b.actors[uid].slot_ap_fat(SSID_SHIELD_BASH, 4, shield_bash_fat(&b.actors[uid]));
                 let (sb_rmin, sb_rmax) = b.actors[uid].slot_range(SSID_SHIELD_BASH, 1, 1);
-                let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                p.is_shield_bash = true;
-                p.ap_cost = sb_ap;
-                p.fat_cost = sb_fat;
-                p.fat_is_final = true;
-                p.min_r = sb_rmin;
-                p.max_r = sb_rmax;
-                p.hit_bonus = 25;
-                if execute_attack(b, uid, ti, &p) { return 1; }
+                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                if d >= sb_rmin && d <= sb_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
+                    let mut p = AttackProfile::primary_of(&b.actors[uid]);
+                    p.is_shield_bash = true;
+                    p.ap_cost = sb_ap;
+                    p.fat_cost = sb_fat;
+                    p.fat_is_final = true;
+                    p.min_r = sb_rmin;
+                    p.max_r = sb_rmax;
+                    p.hit_bonus = 25;
+                    if execute_attack(b, uid, ti, &p) { return 1; }
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
         33 => {
-            // Split Shield: auto-hits target shield (`a.sh_dmg`), deals equal Fatigue to living target! Unified `slot_ap_fat` + `slot_range`!
+            // Split Shield: auto-hits target shield (`a.sh_dmg`), deals equal Fatigue to living target! Unified `slot_ap_fat` + `slot_range` + `|ΔLevel| <= 1`!
             let ti = cand.target_uid as usize;
             let (ss_ap, fc) = b.actors[uid].slot_ap_fat(SSID_SPLIT_SHIELD, if b.actors[uid].is_2h() { 6 } else { 4 }, 18);
             let (ss_rmin, ss_rmax) = b.actors[uid].slot_range(SSID_SPLIT_SHIELD, 1, 1);
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[ti].has_shield()
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 && b.actors[ti].has_shield()
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= ss_rmin && d <= ss_rmax }
+                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= ss_ap
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
             {
@@ -6337,7 +8629,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         34 => {
-            // Reforged Pocket Sand / Nomad Throw Dirt: unified `slot_ap_fat` + `slot_range`, applies Distracted!
+            // Reforged Pocket Sand / Nomad Throw Dirt: unified `slot_ap_fat` + `slot_range` + `|ΔLevel| <= 1`, applies Distracted!
             let ti = cand.target_uid as usize;
             let (td_ap, fc) = b.actors[uid].slot_ap_fat(SSID_THROW_DIRT, 3, 5);
             let (td_rmin, td_rmax) = b.actors[uid].slot_range(SSID_THROW_DIRT, 1, 1);
@@ -6345,6 +8637,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 || ((b.actors[uid].skills & SK_POCKET_SAND) != 0 && b.actors[uid].pocket_sand_uses > 0);
             if can_use && ti < b.n_actors && b.actors[ti].alive()
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= td_rmin && d <= td_rmax }
+                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= td_ap
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
             {
@@ -6390,22 +8683,27 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         37 => {
             // Billhook / Polearm `actives.hook`: pulls target from dist 2 to adjacent tile & staggers (zero double-discount!)
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
                 let (hk_ap, hk_fat) = b.actors[uid].slot_ap_fat(
                     SSID_HOOK,
                     (b.actors[uid].hook_ap as i16).clamp(1, 9),
                     (b.actors[uid].hook_fat as i16).max(0),
                 );
                 let (hk_rmin, hk_rmax) = b.actors[uid].slot_range(SSID_HOOK, 2, 2);
-                let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                p.is_ranged = false;
-                p.is_hook = true;
-                p.ap_cost = hk_ap;
-                p.fat_cost = hk_fat;
-                p.fat_is_final = true;
-                p.min_r = hk_rmin;
-                p.max_r = hk_rmax;
-                if execute_attack(b, uid, ti, &p) { return 1; }
+                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                if d >= hk_rmin && d <= hk_rmax
+                    && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                {
+                    let mut p = AttackProfile::primary_of(&b.actors[uid]);
+                    p.is_ranged = false;
+                    p.is_hook = true;
+                    p.ap_cost = hk_ap;
+                    p.fat_cost = hk_fat;
+                    p.fat_is_final = true;
+                    p.min_r = hk_rmin;
+                    p.max_r = hk_rmax;
+                    if execute_attack(b, uid, ti, &p) { return 1; }
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
@@ -6527,7 +8825,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         PUNCTURE_KIND => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && (b.actors[uid].skills & SK_PUNCTURE) != 0 {
+            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0
+                && (b.actors[uid].skills & SK_PUNCTURE) != 0
+                && b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) == 1
+                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+            {
                 let p = puncture_profile(&b.actors[uid]);
                 if execute_attack(b, uid, ti, &p) {
                     return 1;
@@ -6565,6 +8867,177 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         QH_SWAP_KIND => {
             if execute_qh_swap(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        RELOAD_KIND => {
+            let a = b.actors[uid];
+            if (a.skills & SK_RELOAD) != 0
+                && (a.flags & FL_IS_LOADED) == 0
+                && !is_ranged_ammo_depleted(&a)
+                && zoc_count_at(b, a.tile, side) == 0
+            {
+                let is_fa_rl = (a.flags2 & FL2_HAS_FIREARM) != 0;
+                let (rl_ap, rl_fat) = if is_fa_rl {
+                    a.slot_ap_fat(SSID_RELOAD_HANDGONNE, 6, 15)
+                } else {
+                    a.slot_ap_fat(SSID_RELOAD, 4, 15)
+                };
+                if a.ap >= rl_ap && (!a.uses_fatigue() || a.fat + rl_fat <= a.fat_max) {
+                    b.actors[uid].ap -= rl_ap;
+                    if b.actors[uid].uses_fatigue() {
+                        b.actors[uid].fat = (b.actors[uid].fat + rl_fat).min(b.actors[uid].fat_max);
+                    }
+                    b.actors[uid].flags |= FL_IS_LOADED;
+                    if b.actors[uid].ammo > 0 {
+                        b.actors[uid].ammo -= 1;
+                    }
+                    b.actors[uid].used_skill = 1;
+                    return 1;
+                }
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        PASSING_STEP_KIND => {
+            let a = b.actors[uid];
+            let dest = cand.dest_tile;
+            let ok_ps = (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.has_shield();
+            let ok_gg = (a.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0 && dest == b.recent_kill_tile;
+            let ok_mc = (a.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0;
+            if (ok_ps || ok_gg || ok_mc)
+                && !a.is_rooted()
+                && dest >= 0
+                && (dest as usize) < b.map.n_tiles
+                && b.occ_actor[dest as usize] < 0
+                && b.map.static_blocked[dest as usize] == 0
+                && b.map.tile_dist(a.tile, dest) == 1
+                && (b.map.levels[dest as usize] - b.map.levels[a.tile as usize]).abs() <= 1
+                && ((ok_ps && has_adjacent_hostile_within_lvl1(b, dest, side)) || ok_gg || ok_mc)
+            {
+                let (mv_ap, mv_fat) = a.step_ap_fat(b.map.bad_terrain[dest as usize], b.map.levels[dest as usize] - b.map.levels[a.tile as usize]);
+                let ps_ap = if ok_ps || ok_gg { (mv_ap - 2).max(0) } else { mv_ap };
+                let ps_fat = if a.uses_fatigue() { mv_fat + if ok_ps { 2 } else { 0 } } else { 0 };
+                if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
+                    b.actors[uid].passing_step_ready = 0;
+                    if move_actor_opts(b, uid, dest, ps_ap, ps_fat, 1, true) {
+                        b.actors[uid].used_skill = 1;
+                        return 1;
+                    }
+                }
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        HOLD_STEADY_KIND => {
+            if execute_hold_steady_rs(b, uid) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        BREAK_FREE_KIND => {
+            if execute_break_free_rs(b, uid) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        HOOK_SHIELD_KIND => {
+            if execute_hook_shield_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        LINE_BREAKER_KIND => {
+            if execute_line_breaker_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        SM_TACKLE_KIND => {
+            if execute_sm_tackle_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        SM_STANCE_KIND => {
+            if execute_sm_stance_rs(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        OFFICER_CMD_KIND => {
+            if execute_officer_cmd_rs(b, uid, cand.target_uid as usize, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        COMPANY_ORDER_KIND => {
+            if execute_company_order_rs(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        TACTICAL_BUFF_KIND => {
+            if execute_tactical_buff_rs(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        ALLY_RESCUE_KIND => {
+            if execute_ally_rescue_rs(b, uid, cand.target_uid as usize, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        THROW_BOMB_KIND => {
+            if execute_throw_bomb_rs(b, uid, cand.dest_tile, cand.target_uid) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UNLEASH_PET_KIND => {
+            if execute_unleash_pet_rs(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_HEX_KIND => {
+            if execute_mon_hex_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_CHARM_KIND => {
+            if execute_mon_charm_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_FEAST_KIND => {
+            if execute_mon_feast_rs(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_SWALLOW_KIND => {
+            if execute_mon_swallow_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_SERPENT_HOOK_KIND => {
+            if execute_mon_serpent_hook_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_TAIL_SLAM_KIND => {
+            if execute_mon_tail_slam_rs(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_GROW_SHIELD_KIND => {
+            if execute_mon_grow_shield_rs(b, uid) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)

@@ -1151,24 +1151,48 @@ pub fn is_atomic_puct_trigger_rs(
     b: &FlatBattleState,
     uid: usize,
     cfg: &BattleEvalConfig,
-    seg_state: &HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8)>,
+    seg_state: &HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8, u64, u32)>,
 ) -> (bool, bool) {
     if !cfg.enable_micro_search || b.round > cfg.search_max_round || uid >= b.n_actors {
         return (false, false);
     }
     let a = &b.actors[uid];
-    if !a.alive() || a.is_summon() || a.non_combatant() || (a.ap < 2 && !a.can_second_wind_wait()) {
+    let has_0ap_ps = a.passing_step_ready != 0
+        && (a.skills & SK_PASSING_STEP) != 0
+        && !a.is_rooted()
+        && !a.has_shield();
+    let has_0ap_seal = (a.tac_abil_mask & TAC_BGP_SEAL) != 0 && b.round <= 1;
+    if !a.alive()
+        || a.is_summon()
+        || a.non_combatant()
+        || (a.ap < 2 && !a.can_second_wind_wait() && !has_0ap_ps && !has_0ap_seal)
+    {
         return (false, false);
     }
 
     let seg_key = (b.round, uid, a.wait_spent, a.berserk_spent);
-    if let Some(&(cnt, prev_ap, prev_tile, prev_qhs)) = seg_state.get(&seg_key) {
+    if let Some(&(cnt, prev_ap, prev_tile, prev_qhs, prev_eff, prev_fl)) = seg_state.get(&seg_key) {
         let ap_spent = prev_ap - a.ap;
-        let progressed = a.ap < prev_ap || a.tile != prev_tile || a.quick_hands_spent > prev_qhs;
+        let state_changed = a.effects != prev_eff || (a.flags & FL_IS_LOADED) != (prev_fl & FL_IS_LOADED);
+        let progressed = a.ap < prev_ap || a.tile != prev_tile || a.quick_hands_spent > prev_qhs || state_changed;
+        let has_0ap_qh = (a.perks & (PERK_QUICK_HANDS | PERK_HYBRIDIZATION)) != 0
+            && a.quick_hands_spent == 0
+            && !a.has_shield();
+        let min_ap_2nd = if has_0ap_ps || has_0ap_qh || has_0ap_seal {
+            0
+        } else if ((a.skills & SK_TAKE_AIM) != 0
+            && (a.effects & EFF_TAKE_AIM) == 0
+            && (a.flags & FL_IS_LOADED) != 0)
+            || a.can_second_wind_wait()
+        {
+            2
+        } else {
+            3
+        };
         if is_pale_mentor_rs(a)
             || cnt >= 2
-            || a.ap < 4
-            || !(0..=4).contains(&ap_spent)
+            || a.ap < min_ap_2nd
+            || !(0..=7).contains(&ap_spent)
             || !progressed
         {
             return (false, false);
@@ -1176,8 +1200,12 @@ pub fn is_atomic_puct_trigger_rs(
         let hp_pct = (a.hp as f64) / (a.hp_max.max(1) as f64);
         let key_2nd = a.tile != prev_tile
             || a.quick_hands_spent > prev_qhs
+            || state_changed
+            || has_0ap_ps
+            || has_0ap_seal
             || hp_pct < 0.58
-            || zoc_count_at(b, a.tile, a.side) >= 2;
+            || zoc_count_at(b, a.tile, a.side) >= 1
+            || a.ap >= 3;
         if !key_2nd {
             return (false, false);
         }
@@ -1192,19 +1220,36 @@ pub fn is_atomic_puct_trigger_rs(
             vis_enemies.push(ei);
         }
     }
-    if vis_enemies.is_empty() || (vis_enemies.len() < 2 && b.round <= 4) {
+    if vis_enemies.is_empty() {
         return (false, false);
     }
-
     let my_zoc = zoc_count_at(&pub_b, a.tile, a.side);
+    if vis_enemies.len() == 1 && b.round <= 4 {
+        let e0 = &pub_b.actors[vis_enemies[0]];
+        let mut min_ally_d = 99i32;
+        for ai in 0..pub_b.n_actors {
+            let al = &pub_b.actors[ai];
+            if al.alive() && !al.non_combatant() && al.side == a.side && al.tile >= 0 {
+                min_ally_d = min_ally_d.min(pub_b.map.tile_dist(al.tile, e0.tile));
+            }
+        }
+        let sole_threat = e0.is_ranged()
+            || (e0.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) != 0
+            || (e0.effects & EFF_CHAMPION) != 0
+            || (e0.flags2 & (FL2_IS_ORC_BERSERKER | FL2_HAS_CHARGE)) != 0;
+        if my_zoc == 0 && min_ally_d > 7 && !sole_threat {
+            return (false, false);
+        }
+    }
+
     let hp_pct = (a.hp as f64) / (a.hp_max.max(1) as f64);
 
-    // Pale Mentor spell forks (preserve R1-R2 unengaged free summon / unleash)
+    // Pale Mentor spell forks (preserve R1-R2 unengaged free summon / unleash ONLY while charges remain)
     if is_pale_mentor_rs(a) {
-        if b.round <= 2
-            && my_zoc == 0
-            && ((a.skills & SK_UNLEASH_LICH) != 0 || b.zombie_free > 0 || b.skel_free > 0)
-        {
+        let has_free_open_sum = ((a.skills & SK_UNLEASH_LICH) != 0 && pub_b.lich_deployed == 0)
+            || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && pub_b.zombie_free > 0)
+            || ((a.skills & SK_SUMMON_SKEL) != 0 && pub_b.skel_free > 0);
+        if b.round <= 2 && my_zoc == 0 && has_free_open_sum {
             return (false, false);
         }
         return (a.ap >= 4, true);
@@ -1216,7 +1261,16 @@ pub fn is_atomic_puct_trigger_rs(
     if a.can_second_wind_wait() {
         return (true, false);
     }
-    if a.berserk_spent != 0 && a.ap >= 4 {
+    if a.is_rooted() && a.ap >= 4 {
+        return (true, true);
+    }
+    if has_0ap_ps {
+        return (true, my_zoc >= 2);
+    }
+    if has_0ap_seal {
+        return (true, false);
+    }
+    if a.berserk_spent != 0 && a.ap >= 3 {
         return (true, true);
     }
     if my_zoc >= 2 || (my_zoc >= 1 && hp_pct < 0.60) {
@@ -1388,6 +1442,73 @@ pub fn is_atomic_puct_trigger_rs(
             if (sk & SK_TAKE_AIM) != 0 && (a.effects & EFF_TAKE_AIM) == 0 && a.ap >= 5 {
                 return (true, false);
             }
+            if (a.effects & EFF_TAKE_AIM) != 0 && a.ap >= 3 {
+                return (true, false);
+            }
+            if (sk & SK_RELOAD) != 0
+                && (a.flags & FL_IS_LOADED) == 0
+                && !crate::policy::is_ranged_ammo_depleted(a)
+                && a.ap >= 4
+            {
+                return (true, false);
+            }
+        }
+        if (sk & SK_HOLD_STEADY) != 0 && pub_b.hold_steady_used[(a.side as usize).min(1)] == 0 && a.ap >= 7 {
+            return (true, false);
+        }
+        if a.disarm_turns == 0
+            && a.secondary_attack_slot().is_some()
+            && (my_zoc >= 1 || min_ed <= 2 || (is_rng && my_zoc == 0))
+            && a.ap >= 3
+        {
+            return (true, false);
+        }
+        // Reforged Class / Officer / BGP / Bomb / Ally Rescue tactical forks
+        if (a.tac_abil_mask & TAC_FALCON) != 0 && b.round <= 2 && my_zoc == 0 && a.ap >= 3 {
+            return (true, false);
+        }
+        if ((a.tac_abil_mask
+            & (TAC_RF_COMMAND
+                | TAC_RF_ENCOURAGE
+                | TAC_BGP_DISCERNING
+                | TAC_RF_BLITZKRIEG
+                | TAC_RF_ONSLAUGHT
+                | TAC_BGP_HUNTING_HOUR
+                | TAC_HOOK_SHIELD
+                | TAC_SM_TACKLE
+                | TAC_VOICE_DAVKUL
+                | TAC_MUSHROOMS))
+            != 0
+            || (a.flags2 & (FL2_HAS_LINE_BREAKER | FL2_HAS_UNLEASH_PET)) != 0
+            || a.has_skill_slot(SSID_LINE_BREAKER)
+            || a.has_skill_slot(SSID_UNLEASH_PET))
+            && a.ap >= 3
+        {
+            return (true, false);
+        }
+        if (a.bomb_mask & BOMB_ANY_MASK) != 0 && a.ap >= 5 {
+            return (true, false);
+        }
+        if (a.tac_abil_mask
+            & (TAC_BREAK_ALLY_FREE | TAC_WAKE_ALLY | TAC_BANDAGE_ALLY | TAC_ADJUST_ARMOR_ALLY))
+            != 0
+            && a.ap >= 4
+            && a.tile >= 0
+        {
+            for &nb in &pub_b.map.neighbors[a.tile as usize] {
+                if nb >= 0 {
+                    let oid = pub_b.occ_actor[nb as usize];
+                    if oid >= 0 {
+                        let al = &pub_b.actors[oid as usize];
+                        if al.alive()
+                            && al.side == a.side
+                            && (al.is_sleeping() || al.is_rooted() || al.bleed_stacks >= 2)
+                        {
+                            return (true, true);
+                        }
+                    }
+                }
+            }
         }
         // 4. Expanded tactical forks
         if a.ap >= 3 && min_ed <= 4 {
@@ -1434,8 +1555,16 @@ pub fn is_atomic_puct_trigger_rs(
         }
     }
 
-    if cfg.pure_plan_b_mode && a.ap >= 4 {
-        if my_zoc >= 1 || min_ed <= 5 || (sk & SK_SPEARWALL) != 0 {
+    let min_pure_ap = if a.is_ranged()
+        || (a.flags2 & (FL2_HAS_DAGGER_WEP | FL2_HAS_FIREARM)) != 0
+        || (sk & SK_FOOTWORK) != 0
+    {
+        3
+    } else {
+        4
+    };
+    if cfg.pure_plan_b_mode && a.ap >= min_pure_ap {
+        if my_zoc >= 1 || min_ed <= 5 || (a.is_ranged() && min_ed <= 8) || (sk & SK_SPEARWALL) != 0 {
             return (true, my_zoc >= 2 || hp_pct < 0.60);
         }
     }
@@ -1527,7 +1656,7 @@ pub fn run_full_battle_rs(
     let mut r1_had_undisc = false;
     let mut squad_round: u16 = 0;
 
-    let mut seg_state: HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8)> = HashMap::new();
+    let mut seg_state: HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8, u64, u32)> = HashMap::new();
     let mut nodes: usize = 0;
     let mut fast_screen_skips: usize = 0;
     let mut macro_switches: usize = 0;
@@ -1677,7 +1806,10 @@ pub fn run_full_battle_rs(
                         if new_cnt >= 2 {
                             second_action_searches += 1;
                         }
-                        seg_state.insert(skey, (new_cnt, a_snap.ap, a_snap.tile, a_snap.quick_hands_spent));
+                        seg_state.insert(
+                            skey,
+                            (new_cnt, a_snap.ap, a_snap.tile, a_snap.quick_hands_spent, a_snap.effects, a_snap.flags),
+                        );
 
                         if b.round != squad_round {
                             squad_round = b.round;
@@ -1989,7 +2121,7 @@ pub fn run_head_to_head_mirror_rs(
         squad_round: u16,
         squad_focus_uid: i16,
         squad_line_anchor: i8,
-        seg_state: HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8)>,
+        seg_state: HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8, u64, u32)>,
     }
     let mut side_rt = [
         SideRuntime {
@@ -2091,7 +2223,10 @@ pub fn run_head_to_head_mirror_rs(
                         if acting_side == 0 && new_cnt >= 2 {
                             second_action_searches += 1;
                         }
-                        rt.seg_state.insert(skey, (new_cnt, a_snap.ap, a_snap.tile, a_snap.quick_hands_spent));
+                        rt.seg_state.insert(
+                            skey,
+                            (new_cnt, a_snap.ap, a_snap.tile, a_snap.quick_hands_spent, a_snap.effects, a_snap.flags),
+                        );
 
                         let is_pale_co = is_pale_company_rs(&b, 0);
                         let eff_margin = if is_pale_co { cfg.pale_accept_margin } else { cfg.atomic_accept_margin };

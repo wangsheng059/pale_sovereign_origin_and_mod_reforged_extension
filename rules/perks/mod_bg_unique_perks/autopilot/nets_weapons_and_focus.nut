@@ -387,14 +387,22 @@ foreach (_k, _v in {
         // do not let vanilla EngageMelee spend leftover AP walking back off the hill or scattering!
         local fl = _agent != null ? _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
         local curRound = ::Time.getRound();
+        local decision = this.shouldActorHold(_actor, _agent);
+        local holdingHGMe = ("HoldingHighGroundDef" in decision.Info) && decision.Info.HoldingHighGroundDef;
         if (fl != null && (("CohesiveMovedRound" in fl.m) && fl.m.CohesiveMovedRound == curRound
             || ("UphillBaitRound" in fl.m) && fl.m.UphillBaitRound == curRound
             || ("OpeningMovedRound" in fl.m) && fl.m.OpeningMovedRound == curRound
             || ("FlatRetreatDoneRound" in fl.m) && fl.m.FlatRetreatDoneRound == curRound
             || ("PolearmMovedRound" in fl.m) && fl.m.PolearmMovedRound == curRound
-            || (curRound <= 2 && ("TerrainMovedRound" in fl.m) && fl.m.TerrainMovedRound == curRound)))
+            || ((curRound <= 2 || holdingHGMe) && ("TerrainMovedRound" in fl.m) && fl.m.TerrainMovedRound == curRound)))
             return true;
-        local decision = this.shouldActorHold(_actor, _agent);
+        // After a Bannerman pre-rally approach step, never let EngageMelee spend remaining AP before ai_rally blows the horn!
+        if (fl != null && ("RallySteppedRound" in fl.m) && fl.m.RallySteppedRound == curRound)
+        {
+            local rSkM = _actor.getSkills().getSkillByID("actives.rally_the_troops");
+            if (rSkM != null && !rSkM.isHidden() && rSkM.isUsable() && rSkM.isAffordable())
+                return true;
+        }
         if (decision.Hold)
             return true;
         // Gen 86.2: Never let a caster/Mentor scout Fog of War using a 2-tile Staff via vanilla EngageMelee.

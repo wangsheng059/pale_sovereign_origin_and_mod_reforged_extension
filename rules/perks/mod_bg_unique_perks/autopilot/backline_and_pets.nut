@@ -1621,5 +1621,107 @@ foreach (_k, _v in {
         }
         this.addStepNetElapsed(_actor, _t0);
         return bestDest;
+    },
+
+    // Bannerman Pre-Rally Approach: before blowing Rally the Troops (5 AP, 4-tile radius, -10 Resolve per hex),
+    // step 1-2 safe tiles closer using leftover AP (`<= ap - ralAP`, up to 4 AP) whenever that brings
+    // out-of-range fleeing/breaking allies inside 4 tiles or strictly cuts the `-10 * dist` penalty!
+    function findBannermanPreRallyTile( _behavior, _actor, _info )
+    {
+        if (_actor == null || _info == null || _actor.getCurrentProperties().IsRooted)
+            return null;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return null;
+        local ralSk = _actor.getSkills().getSkillByID("actives.rally_the_troops");
+        if (ralSk == null || ralSk.isHidden() || !ralSk.isUsable() || !ralSk.isAffordable())
+            return null;
+
+        local ralAP = ralSk.getActionPointCost();
+        local ralFat = ralSk.getFatigueCost();
+        local ap = _actor.getActionPoints();
+        local availFat = _actor.getFlags().has("undead") ? 999 : ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
+        if (ap < ralAP + 2 || availFat < ralFat + 4)
+            return null;
+
+        local distressed = [];
+        foreach (a in ::Tactical.Entities.getInstancesOfFaction(_actor.getFaction()))
+        {
+            if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || !a.isPlacedOnMap() || a.getID() == _actor.getID()) continue;
+            if (a.getFlags().has("undead")) continue;
+            local ms = a.getMoraleState();
+            if (ms == ::Const.MoraleState.Ignore || ms >= ::Const.MoraleState.Steady) continue;
+            local at = a.getTile();
+            if (myTile.getDistanceTo(at) > 7) continue;
+            local w = (ms == ::Const.MoraleState.Fleeing) ? 3.2 : ((ms == ::Const.MoraleState.Breaking) ? 2.4 : 1.0);
+            distressed.push({ Tile = at, Weight = w, Severe = (ms <= ::Const.MoraleState.Breaking) });
+        }
+        if (distressed.len() == 0)
+            return null;
+
+        local evalUtil = function( _tile ) {
+            local u = 0.0, nSev = 0, nWav = 0;
+            foreach (da in distressed)
+            {
+                local d = _tile.getDistanceTo(da.Tile);
+                if (d <= 4)
+                {
+                    u += da.Weight * (55.0 - 10.0 * d.tofloat());
+                    if (da.Severe) ++nSev;
+                    else ++nWav;
+                }
+            }
+            return { Util = u, Severe = nSev, Wavering = nWav };
+        };
+
+        local curRes = evalUtil(myTile);
+        local maxMoveAP = ::Math.min(4, ap - ralAP);
+        if (maxMoveAP < 2)
+            return null;
+        local maxSteps = maxMoveAP >= 4 ? 2 : 1;
+
+        local navigator = ::Tactical.getNavigator();
+        local settings = this.navSettings(_actor, navigator);
+        local candidates = this.tilesInRange(myTile, 1, maxSteps);
+        local bestTile = null;
+        local bestScore = -9999.0;
+
+        foreach (dest in candidates)
+        {
+            if (!dest.IsEmpty || dest.ID == myTile.ID || dest.IsBadTerrain) continue;
+            if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+
+            local nRes = evalUtil(dest);
+            if (nRes.Severe == 0 && nRes.Wavering < 2) continue;
+            if (nRes.Util < curRes.Util + 10.0) continue;
+
+            if (!navigator.findPath(myTile, dest, settings, 0)) continue;
+            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxSteps || cost.ActionPointsRequired > maxMoveAP)
+                continue;
+            if (availFat - cost.FatigueRequired < ralFat)
+                continue;
+
+            local minUnpinnedFoe = 99;
+            foreach (foe in _info.Enemies)
+            {
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.isArmedWithRangedWeapon() || foe.getCurrentProperties().IsStunned) continue;
+                local ft = foe.getTile();
+                if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+                {
+                    local df = dest.getDistanceTo(ft);
+                    if (df < minUnpinnedFoe) minUnpinnedFoe = df;
+                }
+            }
+            local dangerPen = (minUnpinnedFoe <= 2) ? 8.0 : 0.0;
+            local sc = nRes.Util - dangerPen + (dest.Level - myTile.Level) * 3.0 - cost.ActionPointsRequired * 0.8;
+            if (sc > bestScore)
+            {
+                bestScore = sc;
+                bestTile = dest;
+            }
+        }
+        return bestTile;
     }
 }) F[_k] <- _v;

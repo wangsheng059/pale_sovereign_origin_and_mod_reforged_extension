@@ -128,6 +128,20 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         55 => "move_anti_charge",
         56 => "move_occupy_corpse",
         57 => "hold_pass",
+        58 => "reload",
+        59 => "passing_step",
+        60 => "hold_steady",
+        61 => "break_free",
+        62 => "hook_shield",
+        63 => "line_breaker",
+        64 => "sm_tackle",
+        65 => "sm_stance",
+        66 => "officer_cmd",
+        67 => "company_order",
+        68 => "tactical_buff",
+        69 => "ally_rescue",
+        70 => "throw_bomb",
+        71 => "unleash_pet",
         _ => "base",
     }
 }
@@ -542,13 +556,18 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let nn_val = dec.nn_val;
     let nn_ms = dec.nn_ms;
 
-    let target_ext_id = if best_target_uid >= 0 && (best_target_uid as usize) < actors_list.len() {
+    let target_ext_id = if best_kind == 70 {
+        // Bomb subtype (0=fire, 1=daze, 2=smoke, 3=acid, 4=holy)
+        best_target_uid
+    } else if best_target_uid >= 0 && (best_target_uid as usize) < actors_list.len() {
         val_i64(&actors_list[best_target_uid as usize], "id", -1)
     } else {
         -1
     };
 
-    let (mut dest_x, mut dest_y) = if best_kind == 45 && best_dest_tile < -1 {
+    let is_subtype_dest = (best_kind == 45 && best_dest_tile < -1)
+        || matches!(best_kind, 65 | 66 | 67 | 68 | 69);
+    let (mut dest_x, mut dest_y) = if is_subtype_dest {
         (best_dest_tile, -1i64)
     } else if best_dest_tile >= 0 && (best_dest_tile as usize) < state.map.n_tiles {
         (
@@ -558,7 +577,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     } else {
         (-1i64, -1i64)
     };
-    if dest_x < 0 && best_dest_tile >= 0 && map_h > 0 {
+    if !is_subtype_dest && dest_x < 0 && best_dest_tile >= 0 && map_h > 0 {
         let cx = best_dest_tile / map_h;
         let cy = best_dest_tile % map_h;
         if cx >= 0 && cx < map_w && cy >= 0 && cy < map_h {
@@ -623,7 +642,9 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let elapsed_ms = round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2);
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
     let cand_q_r: Vec<f64> = cand_q.iter().map(|&x| round_dec(x, 3)).collect();
-    let focus_target_id = if target_ext_id >= 0 {
+    let focus_target_id = if target_ext_id >= 0
+        && !matches!(best_kind, 14 | 18 | 66 | 69 | 70)
+    {
         target_ext_id
     } else {
         val_i64(payload, "squadFocusId", -1)

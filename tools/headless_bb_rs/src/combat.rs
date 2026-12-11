@@ -24,6 +24,12 @@ pub struct AttackProfile {
     pub is_corpse_shot: bool,
     pub is_handgonne: bool,
     pub is_free_counter: bool,
+    pub is_crush_armor: bool,
+    pub is_lash: bool,
+    pub is_gash: bool,
+    pub is_lunge: bool,
+    pub is_split_man: bool,
+    pub sec_flags: u8,
     pub ghost_touch: bool,
     pub nether_step: bool,
     pub later_hit: bool,
@@ -44,7 +50,14 @@ pub struct AttackProfile {
 impl AttackProfile {
     pub fn primary_of(a: &FlatActor) -> Self {
         let is_r = a.is_ranged();
-        let pri_ssid = if is_r { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
+        let pri_is_sm = !is_r && (a.pri_is_split_man != 0 || (!a.has_skill_slot(SSID_PRIMARY_MELEE) && a.has_skill_slot(SSID_SPLIT_MAN)));
+        let pri_ssid = if is_r {
+            SSID_PRIMARY_RANGED
+        } else if !a.has_skill_slot(SSID_PRIMARY_MELEE) && a.has_skill_slot(SSID_SPLIT_MAN) {
+            SSID_SPLIT_MAN
+        } else {
+            SSID_PRIMARY_MELEE
+        };
         let (mut ap_c, mut fat_c) = a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16);
         let (min_r_v, max_r_v) = a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32);
         let pri_sl = a.find_skill_slot(pri_ssid);
@@ -118,6 +131,12 @@ impl AttackProfile {
             is_corpse_shot: false,
             is_handgonne: false,
             is_free_counter: false,
+            is_crush_armor: false,
+            is_lash: false,
+            is_gash: false,
+            is_lunge: false,
+            is_split_man: pri_is_sm,
+            sec_flags: pri_sl.map(|s| s.sec_flags).unwrap_or(0),
             ghost_touch: false,
             nether_step: false,
             later_hit: false,
@@ -135,9 +154,124 @@ impl AttackProfile {
             use_shield: a.pri_use_sh != 0,
         }
     }
+
+    /// Universal secondary single-target attack profile (`SSID_SECONDARY_ATTACK` or paired `SSID_SPLIT_MAN`),
+    /// driven dynamically by `SkillSlot` cost, range, hit bonus, dmg/armor/direct multipliers, and `SEC_FL_*` flags.
+    pub fn secondary_of(a: &FlatActor) -> Option<Self> {
+        let sl = a.secondary_attack_slot()?;
+        let mut p = Self::primary_of(a);
+        let is_r = (sl.flags & SSLOT_FL_RANGED) != 0;
+        let sf = sl.sec_flags;
+        p.is_ranged = is_r;
+        p.is_aoe = false;
+        p.is_split_man = sl.ssid == SSID_SPLIT_MAN;
+        p.sec_flags = sf;
+        p.is_crush_armor = (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0;
+        p.is_lash = (sf & SEC_FL_FORCE_HEAD) != 0;
+        p.is_gash = (sf & SEC_FL_BLEED_GASH) != 0;
+        p.is_lunge = (sf & SEC_FL_LUNGE) != 0;
+        p.cascade = (sf & SEC_FL_CASCADE_3HIT) != 0;
+        p.fat_is_final = true;
+
+        let (mut ap_c, mut fat_c) = a.slot_ap_fat(sl.ssid, sl.ap_cost as i16, sl.fat_cost as i16);
+        let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
+        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 {
+            if is_live {
+                let red_root = (a.live_tiles_moved_at_root / 2) as i16;
+                if a.used_skill != 0 && red_root > 0 {
+                    ap_c = (ap_c + red_root).min((sl.ap_cost as i16).max(4) + red_root);
+                    let inv = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                    fat_c = ((fat_c as f32) / inv).round() as i16;
+                } else if a.used_skill == 0 {
+                    let red_now = (a.tiles_moved / 2) as i16;
+                    let delta = red_now - red_root;
+                    if delta > 0 {
+                        ap_c = (ap_c - delta).max(1);
+                        let m_root = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                        let m_now = (1.0 - 0.10 * (red_now as f32)).max(0.5);
+                        fat_c = ((fat_c as f32) * (m_now / m_root)).floor() as i16;
+                    }
+                }
+            } else if a.used_skill == 0 && a.tiles_moved >= 2 {
+                let red = (a.tiles_moved / 2) as i16;
+                ap_c = (ap_c - red).max(1);
+                fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
+            }
+        }
+        let (min_r_v, max_r_v) = a.slot_range(sl.ssid, sl.min_r as i32, sl.max_r as i32);
+        p.ap_cost = ap_c;
+        p.fat_cost = fat_c;
+        p.min_r = min_r_v;
+        p.max_r = max_r_v;
+        p.hit_bonus = sl.hit_bonus as i32;
+        if p.is_gash && p.hit_bonus == 0 {
+            p.hit_bonus = 5;
+        }
+        p.dmg_mult = if p.is_lunge {
+            (a.stat_initiative() / 87.5).clamp(0.35, 2.0)
+        } else if sl.dmg_mult_pct > 0 {
+            (sl.dmg_mult_pct as f32) * 0.01
+        } else {
+            1.0
+        };
+        p.arm_mult = if sl.arm_mult_pct > 0 {
+            a.arm_mult * (sl.arm_mult_pct as f32) * 0.01
+        } else if p.is_crush_armor {
+            a.arm_mult * 2.0
+        } else {
+            a.arm_mult
+        };
+        p.dir_mult = if sl.dir_mult_pct > 0 {
+            (sl.dir_mult_pct as f32) * 0.01
+        } else {
+            a.dir_mult
+        };
+        p.use_shield = if p.is_lash {
+            true // Shield ignored dynamically in `calc_hitchance` unless target has EFF_SHIELDWALL!
+        } else {
+            (sl.flags & SSLOT_FL_IGNORE_SH) == 0
+        };
+        Some(p)
+    }
+}
+
+#[inline]
+pub fn deathblow_applies(tgt: &FlatActor) -> bool {
+    tgt.daze_turns > 0
+        || tgt.stun_turns > 0
+        || tgt.distracted_turns > 0
+        || tgt.is_rooted()
+        || (tgt.effects & (EFF_DAZED | EFF_STUNNED | EFF_NET | EFF_WEB | EFF_ROOTED | EFF_DISTRACTED | EFF_SLEEPING)) != 0
+}
+
+/// Find a legal landing tile for `actives.lunge` (empty unblocked neighbor of `tgt_tile` at distance 1 from `atk_tile`,
+/// with `|ΔLevel| <= 1` to both `atk_tile` and `tgt_tile`).
+#[inline]
+pub fn find_lunge_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i16 {
+    if atk_tile < 0 || tgt_tile < 0 || b.map.tile_dist(atk_tile, tgt_tile) != 2 {
+        return -1;
+    }
+    let al = b.map.levels[atk_tile as usize];
+    let tl = b.map.levels[tgt_tile as usize];
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tgt_tile as usize][dir];
+        if nb >= 0
+            && (nb as usize) < b.map.n_tiles
+            && b.occ_actor[nb as usize] < 0
+            && b.map.static_blocked[nb as usize] == 0
+            && b.map.tile_dist(atk_tile, nb) == 1
+        {
+            let nl = b.map.levels[nb as usize];
+            if (nl - al).abs() <= 1 && (nl - tl).abs() <= 1 {
+                return nb;
+            }
+        }
+    }
+    -1
 }
 
 /// Find an intervening actor adjacent to `tgt_uid` strictly closer to `atk_uid` (ranged cover blocker).
+/// Exempts allied units when attacker has `perk.rf_through_the_ranks` (`PERK2_THROUGH_THE_RANKS`).
 #[inline]
 pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize) -> Option<usize> {
     let at = b.actors[atk_uid].tile;
@@ -149,11 +283,16 @@ pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: u
     if d < 2 {
         return None;
     }
+    let has_ttr = (b.actors[atk_uid].perks2 & PERK2_THROUGH_THE_RANKS) != 0;
+    let atk_side = b.actors[atk_uid].side;
     for dir in 0..6 {
         let nb = b.map.neighbors[tt as usize][dir];
         if nb >= 0 && b.occ_actor[nb as usize] >= 0 && b.map.tile_dist(at, nb) < d {
             let bu = b.occ_actor[nb as usize] as usize;
             if bu != atk_uid && b.actors[bu].alive() {
+                if has_ttr && b.actors[bu].side == atk_side {
+                    continue;
+                }
                 return Some(bu);
             }
         }
@@ -228,7 +367,13 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if atk.fa_stacks > 0 {
             rsk_add += (atk.fa_stacks as f32) * 10.0;
         }
-        let atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float(), b.actor_lone_wolf_stat_mult(atk_uid));
+        if (atk.effects & EFF_CHEAP_TRICK) != 0 {
+            rsk_add += 25.0;
+        }
+        let mut atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float(), b.actor_lone_wolf_stat_mult(atk_uid));
+        if (atk.perks2 & PERK2_THROUGH_THE_RANKS) != 0 && atk.side == tgt.side {
+            atk_rsk = (atk_rsk * 0.50).floor();
+        }
         let atk_val = atk_rsk + rsk_add * atk.skill_mult();
         let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
@@ -252,6 +397,9 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
     } else {
         let mut dyn_hb = prof.hit_bonus;
         if d == 1 && prof.max_r >= 2 && (atk.flags & FL_HAS_POLEARM_WEP) != 0 && (atk.perks & PERK_MAST_POLEARM) == 0 {
+            dyn_hb -= 15;
+        }
+        if prof.is_lash && prof.max_r >= 2 && d == 1 && (atk.perks2 & PERK2_MAST_FLAIL) == 0 && dyn_hb > -15 {
             dyn_hb -= 15;
         }
         let mut msk_add = (dyn_hb + atk.acc_add as i32) as f32;
@@ -290,6 +438,9 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         }
         if atk.fa_stacks > 0 {
             msk_add += (atk.fa_stacks as f32) * 10.0;
+        }
+        if (atk.effects & EFF_CHEAP_TRICK) != 0 {
+            msk_add += 25.0;
         }
         let atk_eff_reach = atk.effective_reach(adj_phalanx_allies(b, atk_uid));
         let tgt_eff_reach = tgt.effective_reach(adj_phalanx_allies(b, tgt_uid));
@@ -390,7 +541,12 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (tgt.effects & EFF_GHOST_RACIAL) != 0 && d > 1 {
             def_val += ((d - 1) * 10) as f32;
         }
-        if !prof.use_shield && tgt.has_shield() {
+        let ignore_sh_lash = (prof.is_lash
+            || ((prof.sec_flags & SEC_FL_DEEP_OR_POUND) != 0
+                && (atk.flags2 & FL2_HAS_FLAIL_WEP) != 0
+                && (atk.perks2 & PERK2_MAST_FLAIL) != 0))
+            && (tgt.effects & EFF_SHIELDWALL) == 0;
+        if (!prof.use_shield || ignore_sh_lash) && tgt.has_shield() {
             let (live_sm, _) = tgt.shield_live_def();
             def_val -= (live_sm as f32 * tgt_active_def_m + 1e-4).floor();
         }
@@ -428,6 +584,20 @@ pub fn calc_hit_damage_received(
     raw_reg: f32,
     raw_arm: f32,
     dir_frac: f32,
+) -> (i32, i32) {
+    calc_hit_damage_received_opts(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, true)
+}
+
+#[inline]
+fn calc_hit_damage_received_opts(
+    tgt: &FlatActor,
+    atk: &FlatActor,
+    prof: &AttackProfile,
+    is_head: bool,
+    raw_reg: f32,
+    raw_arm: f32,
+    dir_frac: f32,
+    apply_head_mult: bool,
 ) -> (i32, i32) {
     let cur_arm = if is_head { tgt.head_arm } else { tgt.body_arm } as f32;
     let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
@@ -512,8 +682,15 @@ pub fn calc_hit_damage_received(
     if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
         h_m = h_m.max(2.0);
     }
-    if is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
+    if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
+        h_m *= 1.5;
+    }
+    if apply_head_mult && is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
         dmg *= h_m;
+    }
+    if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
+        let min_hp = (10.0 * recv_tot).floor().max(1.0);
+        dmg = min_hp;
     }
     let hp_dmg = (dmg.floor() as i32).max(0);
     (hp_dmg, arm_loss)
@@ -530,6 +707,7 @@ fn calc_expected_damage_part_f32(
     raw_reg: f32,
     raw_arm: f32,
     dir_frac: f32,
+    apply_head_mult: bool,
 ) -> (f32, f32) {
     let cur_arm = if is_head { tgt.head_arm } else { tgt.body_arm } as f32;
     let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
@@ -611,8 +789,14 @@ fn calc_expected_damage_part_f32(
     if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
         h_m = h_m.max(2.0);
     }
-    if is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
+    if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
+        h_m *= 1.5;
+    }
+    if apply_head_mult && is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
         dmg *= h_m;
+    }
+    if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
+        dmg = (10.0 * recv_tot).max(1.0);
     }
     (dmg.max(0.0), a_hit.max(0.0))
 }
@@ -622,12 +806,12 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     let atk = &b.actors[atk_uid];
     let tgt = &b.actors[tgt_uid];
     let mut avg_base = if prof.ghost_touch { 20.0 } else { 0.5 * ((atk.dmg_min + atk.dmg_max) as f32) };
-    if atk.pri_is_overhead != 0 {
+    if atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
         avg_base += 20.0;
     }
     let mut mult = prof.dmg_mult * atk.dmg_tot_mult * if prof.is_ranged { atk.ranged_mult } else { atk.melee_mult };
     mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof.is_ranged);
-    if atk.pri_is_split_man != 0 { mult *= 1.35; }
+    if !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     if (atk.effects & EFF_PALE_DEAD_CMD) != 0 && atk.side != tgt.side { mult *= 1.10; }
     if (atk.effects & EFF_PALE_FIRST_STRIKE) != 0 && atk.side != tgt.side && tgt.turn_started == 0 && tgt.is_turn_done == 0 { mult *= 1.25; }
     if (atk.effects & EFF_PALE_FLESH_FRENZY) != 0 {
@@ -642,6 +826,10 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     if atk.kf_turns > 0 { mult *= 1.25; }
     if (atk.perks & PERK_DECISIVE) != 0 && atk.decisive_stacks >= 3 { mult *= 1.15; }
     if (atk.effects & EFF_DISTRACTED) != 0 || atk.distracted_turns > 0 { mult *= 0.65; }
+    if (atk.effects & EFF_DEEP_IMPACT) != 0 { mult *= 0.70; }
+    if (atk.effects & EFF_CHEAP_TRICK) != 0 { mult *= 0.50; }
+    if !prof.is_ranged && (atk.effects & EFF_MUSHROOMS) != 0 { mult *= 1.40; }
+    if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) { mult *= 1.33; }
     if (atk.perks & PERK_COUP_DE_GRACE) != 0 && (tgt.injury_count > 0 || tgt.is_stunned() || tgt.is_rooted()) { mult *= 1.20; }
     let d = b.map.tile_dist(atk.tile, tgt.tile);
     if prof.is_ranged && (atk.flags & FL_IS_THROW) != 0 && (atk.perks & PERK_MAST_THROWING) != 0 {
@@ -649,6 +837,12 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     }
     let mut eff_dir_add = atk.dir_add + if prof.is_ranged { atk.dir_ranged_add } else { atk.dir_melee_add };
     eff_dir_add += pale_direct_bonus(atk, tgt, prof);
+    if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) {
+        eff_dir_add += 0.20;
+    }
+    if (atk.effects & EFF_BGP_VESSEL) != 0 {
+        eff_dir_add += 0.12;
+    }
     if !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
         if !atk.is_2h() {
             eff_dir_add += if atk.has_shield() { 0.35 } else { 0.25 };
@@ -674,7 +868,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     } else {
         raw_dir.min(1.0)
     };
-    let mut raw_reg = avg_base * mult * atk.dmg_reg_mult;
+    let mut raw_reg = if prof.is_crush_armor { 0.0 } else { avg_base * mult * atk.dmg_reg_mult };
     let mut raw_arm = avg_base * mult * prof.arm_mult;
     if tgt.bone_arm_pool > 0 && raw_reg > 0.0 {
         let absorb = (tgt.bone_arm_pool as f32).min(raw_reg);
@@ -682,14 +876,30 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         raw_reg -= absorb;
         raw_arm *= frac_rem;
     }
-    let (bh, ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m);
-    let (hh, ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m);
+    let (mut bh, mut ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, true);
+    let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true);
+    if prof.is_split_man {
+        // Exact vanilla/Reforged `split_man`: 100% primary bodypart + 50% opposite bodypart (no extra head crit mult on secondary hit).
+        let (sh_h, sh_a) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg * 0.50, raw_arm * 0.50, dir_m, false);
+        let (sb_h, sb_a) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg * 0.50, raw_arm * 0.50, dir_m, false);
+        bh += sh_h;
+        ba += sh_a;
+        hh += sb_h;
+        ha += sb_a;
+    }
     let p_head = if prof.is_knee_arrow {
         0.0
-    } else if atk.head_hunter_ready != 0 {
+    } else if prof.is_lash || atk.head_hunter_ready != 0 {
         1.0
     } else {
-        (atk.head_chance.clamp(0, 95) as f32) * 0.01
+        let mut hc_v = atk.head_chance as i32;
+        if !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
+            hc_v += (0.5 * atk.effective_msk_float()).round() as i32;
+        }
+        if !prof.is_ranged && (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 {
+            hc_v += 35;
+        }
+        (hc_v.clamp(0, 95) as f32) * 0.01
     };
     (
         bh * (1.0 - p_head) + hh * p_head,
@@ -930,12 +1140,36 @@ pub fn on_actor_killed_ext(
     }
     let v_arm = b.actors[victim_uid].body_arm.max(0);
     let v_valid_attr = b.actors[victim_uid].effective_tgt_attr() >= 0.5;
+    let v_was_charm_caster = (b.actors[victim_uid].tac_abil_mask & TAC_MON_CHARM) != 0;
+    let v_swallowed = b.actors[victim_uid].swallowed_uid;
 
     b.actors[victim_uid].flags &= !FL_ALIVE;
     b.actors[victim_uid].hp = 0;
     b.actors[victim_uid].is_turn_done = 1;
+    b.actors[victim_uid].effects &= !EFF_HEX_MASTER;
+    b.actors[victim_uid].hex_link_uid = -1;
+    b.actors[victim_uid].swallowed_uid = -1;
+    if v_tile >= 0 {
+        b.recent_kill_tile = v_tile;
+    }
+    if v_was_charm_caster {
+        for i in 0..b.n_actors {
+            if b.actors[i].alive() && (b.actors[i].effects & EFF_CHARMED) != 0 {
+                b.actors[i].effects &= !EFF_CHARMED;
+                b.actors[i].charm_turns = 0;
+                b.actors[i].side = b.actors[i].orig_side;
+            }
+        }
+    }
     if v_tile >= 0 && (v_tile as usize) < b.map.n_tiles && b.occ_actor[v_tile as usize] == victim_uid as i16 {
         b.occ_actor[v_tile as usize] = -1;
+        // Release brother swallowed by a Tier-3 Nachzehrer directly onto its vacated tile!
+        if v_swallowed >= 0 && (v_swallowed as usize) < b.n_actors && b.actors[v_swallowed as usize].alive() {
+            let sw = v_swallowed as usize;
+            b.actors[sw].effects &= !EFF_SWALLOWED;
+            b.actors[sw].tile = v_tile;
+            b.occ_actor[v_tile as usize] = sw as i16;
+        }
         if !decapitated && !v_ghost && !v_sum && (!v_skel || v_soulbound) {
             let victim = &b.actors[victim_uid];
             let is_self_res_corpse = (v_flags & FL_IS_ZOMBIE) != 0 && (v_flags2 & FL2_HAS_SELF_RES) == 0;
@@ -1088,12 +1322,34 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
         return false;
     }
+    // `actives.lunge`: verify unrooted + valid adjacent empty landing tile, teleport attacker ignoring ZoC before attack roll!
+    if prof.is_lunge {
+        if b.actors[atk_uid].is_rooted() {
+            return false;
+        }
+        let old_t = b.actors[atk_uid].tile;
+        let lunge_dest = find_lunge_dest(b, old_t, b.actors[tgt_uid].tile);
+        if lunge_dest < 0 {
+            return false;
+        }
+        if old_t >= 0 && (old_t as usize) < b.map.n_tiles {
+            b.occ_actor[old_t as usize] = -1;
+        }
+        b.occ_actor[lunge_dest as usize] = atk_uid as i16;
+        b.actors[atk_uid].tile = lunge_dest;
+        b.actors[atk_uid].tiles_moved += 1;
+        b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY);
+    }
 
     b.actors[atk_uid].ap -= prof.ap_cost;
     if b.actors[atk_uid].uses_fatigue() {
         b.actors[atk_uid].fat = (b.actors[atk_uid].fat + eff_fat).min(b.actors[atk_uid].fat_max);
     }
     b.actors[atk_uid].used_skill = 1;
+    b.actors[atk_uid].passing_step_ready = 0;
+    b.actors[atk_uid].effects &= !EFF_SPRINT;
+    let had_cheap_trick = (b.actors[atk_uid].effects & EFF_CHEAP_TRICK) != 0;
+    let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
 
     // Ammo / reload state
     if prof.is_ranged {
@@ -1155,6 +1411,12 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
 
     let hc = calc_hitchance(b, atk_uid, actual_tgt, prof);
+    if had_cheap_trick {
+        b.actors[atk_uid].effects &= !EFF_CHEAP_TRICK;
+    }
+    if had_between_eyes {
+        b.actors[atk_uid].effects &= !EFF_BETWEEN_THE_EYES;
+    }
     let roll = b.rng.randint(1, 100);
     if roll > hc {
         // Gen 87 Pillar 2: Authentic defender dodge / shield-block fatigue ledger (+5 dodge, +10 shield block on AoO/melee).
@@ -1246,6 +1508,17 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
 
     // Hit!
+    b.actors[actual_tgt].effects &= !EFF_SLEEPING;
+    if (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 && b.actors[actual_tgt].has_shield() {
+        let s_dmg = (b.actors[atk_uid].sh_dmg as i16).max(32);
+        b.actors[actual_tgt].sh_cond = (b.actors[actual_tgt].sh_cond - s_dmg).max(0);
+        if b.actors[actual_tgt].sh_cond <= 0 {
+            b.actors[actual_tgt].flags &= !FL_HAS_SHIELD;
+            b.actors[actual_tgt].effects &= !EFF_SHIELDWALL;
+            b.actors[actual_tgt].sh_mdef = 0;
+            b.actors[actual_tgt].sh_rdef = 0;
+        }
+    }
     if b.actors[actual_tgt].uses_fatigue() {
         b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
     }
@@ -1265,7 +1538,10 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         if (b.actors[atk_uid].flags2 & FL2_HAS_SPEAR_WEP) != 0 {
             b.actors[atk_uid].spear_mastery_spent = 1;
         }
-        if (b.actors[atk_uid].flags2 & FL2_HAS_SWORD_WEP) != 0 {
+        if (b.actors[atk_uid].flags2 & FL2_HAS_SWORD_WEP) != 0
+            && (b.actors[atk_uid].skills & SK_PASSING_STEP) != 0
+            && !b.actors[atk_uid].has_shield()
+        {
             b.actors[atk_uid].passing_step_ready = 1;
         }
         if prof.is_aoe && (b.actors[atk_uid].perks & PERK_SWEEPING_STRIKES) != 0 {
@@ -1301,7 +1577,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         return true;
     }
     if prof.is_knockback || prof.is_repel {
-        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
+        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
             let mut push_t: i16 = -1;
@@ -1339,7 +1615,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         return true;
     }
     if prof.is_hook {
-        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
+        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
             let mut pull_t: i16 = -1;
@@ -1381,14 +1657,14 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     } else {
         b.rng.randint(b.actors[atk_uid].dmg_min as i32, b.actors[atk_uid].dmg_max as i32) as f32
     };
-    if !prof.ghost_touch && !prof.nether_step && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe {
+    if !prof.ghost_touch && !prof.nether_step && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let mut mult = prof.dmg_mult
         * b.actors[atk_uid].dmg_tot_mult
         * if prof.is_ranged { b.actors[atk_uid].ranged_mult } else { b.actors[atk_uid].melee_mult };
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
-    if b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     if (b.actors[atk_uid].effects & EFF_PALE_DEAD_CMD) != 0 && b.actors[atk_uid].side != b.actors[actual_tgt].side { mult *= 1.10; }
     if (b.actors[atk_uid].effects & EFF_PALE_FIRST_STRIKE) != 0
         && b.actors[atk_uid].side != b.actors[actual_tgt].side
@@ -1423,6 +1699,10 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if (b.actors[atk_uid].perks & PERK_DECISIVE) != 0 && b.actors[atk_uid].decisive_stacks >= 3 { mult *= 1.15; }
     if (b.actors[atk_uid].effects & EFF_DISTRACTED) != 0 || b.actors[atk_uid].distracted_turns > 0 { mult *= 0.65; }
     if (b.actors[atk_uid].effects & EFF_DAZED) != 0 || b.actors[atk_uid].daze_turns > 0 { mult *= 0.75; }
+    if (b.actors[atk_uid].effects & EFF_DEEP_IMPACT) != 0 { mult *= 0.70; }
+    if had_cheap_trick { mult *= 0.50; }
+    if !prof.is_ranged && (b.actors[atk_uid].effects & EFF_MUSHROOMS) != 0 { mult *= 1.40; }
+    if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) { mult *= 1.33; }
     if (b.actors[atk_uid].perks & PERK_COUP_DE_GRACE) != 0
         && (b.actors[actual_tgt].injury_count > 0 || b.actors[actual_tgt].is_stunned() || b.actors[actual_tgt].is_rooted())
     {
@@ -1439,6 +1719,12 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     let mut eff_dir_add = b.actors[atk_uid].dir_add
         + if prof.is_ranged { b.actors[atk_uid].dir_ranged_add } else { b.actors[atk_uid].dir_melee_add };
     eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
+    if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) {
+        eff_dir_add += 0.20;
+    }
+    if (b.actors[atk_uid].effects & EFF_BGP_VESSEL) != 0 {
+        eff_dir_add += 0.12;
+    }
     if !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
         if !b.actors[atk_uid].is_2h() {
             eff_dir_add += if b.actors[atk_uid].has_shield() { 0.35 } else { 0.25 };
@@ -1467,11 +1753,19 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     };
     let is_head = if prof.is_knee_arrow {
         false
+    } else if prof.is_lash {
+        true
     } else if b.actors[atk_uid].head_hunter_ready != 0 {
         b.actors[atk_uid].head_hunter_ready = 0;
         true
     } else {
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
+        if had_between_eyes {
+            eff_hc += (0.5 * b.actors[atk_uid].effective_msk_float()).round() as i32;
+        }
+        if !prof.is_ranged && (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 {
+            eff_hc += 35;
+        }
         if !prof.is_ranged
             && (b.actors[atk_uid].perks2 & PERK2_WHIRLING_DEATH) != 0
             && b.actors[atk_uid].is_2h()
@@ -1487,13 +1781,17 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
         h
     };
-    let mut raw_reg = base_roll * mult * if prof.ghost_touch { 1.0 } else { b.actors[atk_uid].dmg_reg_mult };
+    let mut raw_reg = if prof.is_crush_armor {
+        0.0
+    } else {
+        base_roll * mult * if prof.ghost_touch { 1.0 } else { b.actors[atk_uid].dmg_reg_mult }
+    };
     if !prof.is_ranged {
         b.actors[atk_uid].pale.phase_turns = 0;
     }
     let adjacent_enemy = b.actors[atk_uid].side != b.actors[actual_tgt].side
         && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1;
-    if block_ghost_hit(b, atk_uid, actual_tgt, prof, raw_reg > 0.0) {
+    if block_ghost_hit(b, atk_uid, actual_tgt, prof, raw_reg > 0.0 || prof.is_crush_armor) {
         if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
             b.actors[atk_uid].pale.chill_turns = 2;
         }
@@ -1509,11 +1807,24 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         raw_arm *= frac_rem;
         b.actors[actual_tgt].bone_arm_pool = (b.actors[actual_tgt].bone_arm_pool - absorb.round() as i16).max(0);
     }
-    let (hp_dmg, arm_dmg) = calc_hit_damage_received(&b.actors[actual_tgt], &b.actors[atk_uid], prof, is_head, raw_reg, raw_arm, dir_m);
+    let (mut hp_dmg, mut arm_dmg) = {
+        let mut atk_tmp = b.actors[atk_uid];
+        if had_between_eyes {
+            atk_tmp.effects |= EFF_BETWEEN_THE_EYES;
+        }
+        calc_hit_damage_received_opts(&b.actors[actual_tgt], &atk_tmp, prof, is_head, raw_reg, raw_arm, dir_m, true)
+    };
+    let mut arm_dmg_secondary = 0i32;
+    if prof.is_split_man {
+        let (hp2, arm2) = calc_hit_damage_received_opts(&b.actors[actual_tgt], &b.actors[atk_uid], prof, !is_head, raw_reg * 0.50, raw_arm * 0.50, dir_m, false);
+        hp_dmg += hp2;
+        arm_dmg_secondary = arm2;
+    }
+    let total_arm_dmg = arm_dmg + arm_dmg_secondary;
     if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
         b.actors[atk_uid].pale.chill_turns = 2;
     }
-    if b.actors[actual_tgt].pale.traits & GHOST_ETHEREAL_VEIL != 0 && hp_dmg + arm_dmg > 0 {
+    if b.actors[actual_tgt].pale.traits & GHOST_ETHEREAL_VEIL != 0 && hp_dmg + total_arm_dmg > 0 {
         b.actors[actual_tgt].pale.ether_hit = true;
         b.actors[actual_tgt].pale.ether_stacks = 0;
         if adjacent_enemy && hp_dmg > 0 && b.actors[atk_uid].uses_fatigue() {
@@ -1521,7 +1832,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             b.actors[atk_uid].pale.numb_turns = b.actors[atk_uid].pale.numb_turns.max(turns);
         }
     }
-    if adjacent_enemy && hp_dmg + arm_dmg > 0 && b.actors[actual_tgt].pale.followers & FOLLOWER_EMBALMER_MASTER != 0 {
+    if adjacent_enemy && hp_dmg + total_arm_dmg > 0 && b.actors[actual_tgt].pale.followers & FOLLOWER_EMBALMER_MASTER != 0 {
         let owner_side = b.actors[actual_tgt].side;
         for tile in b.map.neighbors[b.actors[actual_tgt].tile as usize] {
             if tile >= 0 && b.occ_actor[tile as usize] >= 0 {
@@ -1535,15 +1846,40 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
 
     if is_head {
         b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - arm_dmg as i16).max(0);
+        if arm_dmg_secondary > 0 {
+            b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - arm_dmg_secondary as i16).max(0);
+        }
     } else {
         b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - arm_dmg as i16).max(0);
+        if arm_dmg_secondary > 0 {
+            b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - arm_dmg_secondary as i16).max(0);
+        }
     }
+    arm_dmg = total_arm_dmg;
     let pre_hp = b.actors[actual_tgt].hp as i32;
     b.actors[actual_tgt].hp -= hp_dmg as i16;
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg + arm_dmg;
     } else {
         b.e_dmg += hp_dmg + arm_dmg;
+    }
+    // Hexe `effects.hex_master` life-link reflection: mirrors HP damage dealt to Hexe onto linked brother!
+    if hp_dmg > 0
+        && (b.actors[actual_tgt].effects & EFF_HEX_MASTER) != 0
+        && b.actors[actual_tgt].hex_link_uid >= 0
+    {
+        let slave_uid = b.actors[actual_tgt].hex_link_uid as usize;
+        if slave_uid < b.n_actors && slave_uid != actual_tgt && b.actors[slave_uid].alive() {
+            b.actors[slave_uid].hp -= hp_dmg as i16;
+            if b.actors[slave_uid].side == 0 {
+                b.e_dmg += hp_dmg;
+            } else {
+                b.p_dmg += hp_dmg;
+            }
+            if b.actors[slave_uid].hp <= 0 {
+                on_actor_killed(b, Some(actual_tgt), slave_uid, false);
+            }
+        }
     }
 
     try_ghost_reform(&mut b.actors[actual_tgt]);
@@ -1620,7 +1956,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if prof.is_pummel {
         b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
         b.actors[actual_tgt].effects |= EFF_STAGGERED;
-        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
+        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
             let mut push_t: i16 = -1;
@@ -1652,7 +1988,51 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
 
     // Post-hit status effects: Stun / Concussive / Hammer Rattle / Flail From All Sides / Pale Plague / Bleed / Poison / Injuries / Morale
-    if prof.is_stun && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
+    if !prof.is_ranged
+        && (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0
+        && (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
+        && !b.actors[actual_tgt].is_rooted()
+        && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+    {
+        let at = b.actors[atk_uid].tile;
+        let tt = b.actors[actual_tgt].tile;
+        let mut push_t: i16 = -1;
+        let mut best_d = b.map.tile_dist(at, tt);
+        for dir in 0..6 {
+            let nb = b.map.neighbors[tt as usize][dir];
+            if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
+                && (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1
+            {
+                let nd = b.map.tile_dist(at, nb);
+                if nd > best_d {
+                    best_d = nd;
+                    push_t = nb;
+                }
+            }
+        }
+        if push_t >= 0 {
+            b.occ_actor[tt as usize] = -1;
+            b.occ_actor[push_t as usize] = actual_tgt as i16;
+            b.actors[actual_tgt].tile = push_t;
+            b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+        }
+    }
+    if (prof.sec_flags & SEC_FL_DEEP_OR_POUND) != 0 && hp_dmg > 0 {
+        if prof.is_ranged {
+            check_morale_dir(b, actual_tgt, -1, -10);
+        } else if (b.actors[atk_uid].flags2 & FL2_HAS_FLAIL_WEP) != 0 {
+            if is_head && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
+                && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+            {
+                b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
+                b.actors[actual_tgt].effects |= EFF_STUNNED;
+                b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+            }
+        } else {
+            b.actors[actual_tgt].effects |= EFF_DEEP_IMPACT;
+        }
+    }
+    if prof.is_stun && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
         b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(if b.actors[atk_uid].is_2h() { 2 } else { 1 });
         b.actors[actual_tgt].effects |= EFF_STUNNED;
         b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
@@ -1667,7 +2047,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
     if !prof.is_ranged && is_head && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0 && (b.actors[atk_uid].perks & PERK_CONCUSSIVE_STRIKES) != 0 {
         if b.actors[atk_uid].is_2h() || b.actors[actual_tgt].daze_turns > 0 {
-            if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & EFF_INDOMITABLE) == 0 {
+            if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
                 b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
                 b.actors[actual_tgt].effects |= EFF_STUNNED;
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
@@ -1698,20 +2078,27 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
     if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
         let mut added_bleed = false;
+        let mut bleed_add = 0i8;
         if (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 || prof.is_hyena_bite {
-            b.actors[actual_tgt].bleed_stacks = (b.actors[actual_tgt].bleed_stacks + 1).min(5);
+            bleed_add += 1;
+            b.actors[actual_tgt].bleed_turns = b.actors[actual_tgt].bleed_turns.max(2);
+            added_bleed = true;
+        }
+        if prof.is_gash {
+            bleed_add += 3;
             b.actors[actual_tgt].bleed_turns = b.actors[actual_tgt].bleed_turns.max(2);
             added_bleed = true;
         }
         if prof.is_spider_bite {
-            b.actors[actual_tgt].bleed_stacks = (b.actors[actual_tgt].bleed_stacks + 1).min(5);
+            bleed_add += 1;
             b.actors[actual_tgt].bleed_turns = b.actors[actual_tgt].bleed_turns.max(3);
             added_bleed = true;
         }
         if added_bleed {
-            b.actors[actual_tgt].bleed_added_this_turn = b.actors[actual_tgt].bleed_added_this_turn.saturating_add(1);
+            b.actors[actual_tgt].bleed_stacks = (b.actors[actual_tgt].bleed_stacks + bleed_add).min(5);
+            b.actors[actual_tgt].bleed_added_this_turn = b.actors[actual_tgt].bleed_added_this_turn.saturating_add(bleed_add.max(1) as u8);
             let bleed_thr = if (b.actors[actual_tgt].perks & PERK_HOLD_OUT) != 0 { 6 } else { 3 };
-            if b.actors[actual_tgt].bleed_added_this_turn == bleed_thr {
+            if b.actors[actual_tgt].bleed_added_this_turn >= bleed_thr {
                 check_morale_dir(b, actual_tgt, -1, -10);
             }
         }
@@ -1720,10 +2107,13 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             b.actors[actual_tgt].effects |= EFF_POISONED;
         }
     }
-    // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Undead 1.33x, Head 1.25x)
-    if hp_dmg >= 10 && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0 && b.actors[actual_tgt].injury_count < 3 {
+    // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Gash 0.67x/0.50x, Undead 1.33x, Head 1.25x)
+    if hp_dmg >= 10 && !prof.is_crush_armor && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0 && b.actors[actual_tgt].injury_count < 3 {
         let mut thr = 0.25f32;
         if (b.actors[atk_uid].perks & PERK_CRIPPLING) != 0 { thr *= 0.66; }
+        if prof.is_gash {
+            thr *= if (b.actors[atk_uid].perks & PERK_MAST_SWORD) != 0 { 0.50 } else { 0.67 };
+        }
         if b.actors[actual_tgt].is_undead() { thr *= 1.33; }
         if is_head { thr *= 1.25; }
         let ratio = (hp_dmg as f32) / (b.actors[actual_tgt].hp_max.max(1) as f32);
@@ -1811,7 +2201,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     }
     if (b.actors[tgt_uid].flags & FL_IMM_KB) != 0
         || b.actors[tgt_uid].is_rooted()
-        || (b.actors[tgt_uid].effects & EFF_INDOMITABLE) != 0
+        || (b.actors[tgt_uid].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
     {
         return false;
     }
@@ -1955,6 +2345,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         b.actors[uid].fat = (b.actors[uid].fat + fat_cost).min(b.actors[uid].fat_max);
     }
     b.actors[uid].tiles_moved += steps;
+    b.actors[uid].passing_step_ready = 0;
     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY);
     // Authentic BB/Reforged engagement morale check: stepping newly adjacent to a living enemy
     // that now faces >= 2 adjacent hostiles triggers a surround morale check (`-5 * (adj_foes - 1)`).
@@ -2012,7 +2403,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if !keep_sw {
         b.actors[uid].effects &= !EFF_SHIELDWALL;
     }
-    b.actors[uid].effects &= !(EFF_SPEARWALL | EFF_RIPOSTE | EFF_INDOMITABLE | EFF_ADRENALINE | EFF_SWEEPING_ACTIVE);
+    b.actors[uid].effects &= !(EFF_SPEARWALL | EFF_RIPOSTE | EFF_INDOMITABLE | EFF_ADRENALINE | EFF_SWEEPING_ACTIVE | EFF_HOOKED_SHIELD | EFF_DEEP_IMPACT | EFF_SPRINT);
     b.actors[uid].tiles_moved = 0;
     b.actors[uid].live_tiles_moved_at_root = 0;
     b.actors[uid].live_spear_zero_baked = 0;
@@ -2263,6 +2654,10 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].is_turn_done = 1;
         return false;
     }
+    if b.actors[uid].is_sleeping() || b.actors[uid].is_swallowed() {
+        b.actors[uid].is_turn_done = 1;
+        return false;
+    }
 
     // Fleeing step away from nearest enemy
     if b.actors[uid].morale == MORALE_FLEEING {
@@ -2322,7 +2717,14 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     } else {
         0
     };
-    a.effects &= !EFF_COVERED_BY_ALLY;
+    a.effects &= !(EFF_COVERED_BY_ALLY | EFF_SPRINT);
+    if a.charm_turns > 0 {
+        a.charm_turns -= 1;
+        if a.charm_turns <= 0 {
+            a.effects &= !EFF_CHARMED;
+            a.side = a.orig_side;
+        }
+    }
     a.pale.phase_turns = a.pale.phase_turns.saturating_sub(1);
     a.pale.numb_turns = a.pale.numb_turns.saturating_sub(1);
     if a.prey_turns > 0 {
