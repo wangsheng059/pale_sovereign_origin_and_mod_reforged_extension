@@ -36,6 +36,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// Stack size (16 MiB) for main server, HTTP request workers, and Rayon pool threads
+/// to safely accommodate TensorRT FP16 C++ execution frames + multi-ply `FlatBattleState`.
+const SERVER_THREAD_STACK_BYTES: usize = 16 * 1024 * 1024;
+
 const PALE_JSON_KEYS: [&str; 14] = [
     "canCE",
     "canRaise",
@@ -1008,6 +1012,23 @@ fn run_self_test(st: &ServerState) -> Result<(), String> {
 }
 
 fn main() {
+    let _ = rayon::ThreadPoolBuilder::new()
+        .stack_size(SERVER_THREAD_STACK_BYTES)
+        .build_global();
+
+    let handle = thread::Builder::new()
+        .name("plan_b_main".to_string())
+        .stack_size(SERVER_THREAD_STACK_BYTES)
+        .spawn(server_main)
+        .expect("failed to spawn 16 MiB plan_b_main thread");
+
+    if handle.join().is_err() {
+        eprintln!("[AI] FATAL: plan_b_main thread panicked.");
+        std::process::exit(1);
+    }
+}
+
+fn server_main() {
     let mut host = "127.0.0.1".to_string();
     let mut port: u16 = 18765;
     let mut model_arg: Option<String> = None;
@@ -1423,7 +1444,13 @@ fn main() {
             Ok((stream, _addr)) => {
                 let _ = stream.set_nonblocking(false);
                 let st_c = Arc::clone(&state);
-                thread::spawn(move || handle_client(stream, st_c));
+                if let Err(e) = thread::Builder::new()
+                    .name("plan_b_http".to_string())
+                    .stack_size(SERVER_THREAD_STACK_BYTES)
+                    .spawn(move || handle_client(stream, st_c))
+                {
+                    eprintln!("[AI] WARNING: Failed to spawn HTTP worker thread: {e}");
+                }
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(25));
