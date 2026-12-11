@@ -29,12 +29,13 @@
 - 修复掘墓人首领随从不加经验不升级：将清营/传奇经验结算前移至 `sites.nut`（`queuePostCampLoot` / `markLegend` / `markMinorLegend`）绕开 `location.onCombatLost` 晚于战斗胜利回调的时序缺陷；接入原版随从标准回调 `onLocationDiscovered`（发现新地点即时 +2 经验）、标记亡灵营地 +1 经验与每日 `LocationsDiscovered` 差值防漏补发（严防重复计分），并为 `getFollowerObj` 补齐跨槽位兜底扫描。
 - 修复营火女妖槽位被防腐师挡住并柔化全员随从贴图：裁除 5 名营火随从贴图（含 `_b` 共 10 张）的顶部多余透明空边并适度缩小（防腐师由 `276×349` 压至 `219×244`，顶端低于 `slot0` `+` 按钮 `39 px` 以上），在 `pale_sovereign.css` 为空槽 `free_slot.png` / `free_slot_b.png` 提升 `z-index: 20` 彻底杜绝前景遮挡；同步将 5 名随从笔触锐度由 `lapRMS 39.2–48.0` 柔和校准至 `22.0–23.0`（对齐原版油画随从基线）。
 - 补全全部 318 款自定义亡灵躯干 `*_injured` 受伤覆盖层：新增 `brushes/pale_undead_injured.brush` 与 `gfx/pale_undead_injured.png`（6 款骷髅骨裂烟熏 + 6 款行尸暗红斩痕），覆盖全部常驻/召唤/升阶/锁魂亡灵躯干，彻底消除 `Unknown Brush requested: pale_skeleton_archer_body_*_injured` 等报错。
+- 黑金字塔恐狼冠军与木乃伊冠军复活/驱役/锁魂及专属亡灵化贴图：修复 `black_pyramid_direwolf_champion` 与 `black_pyramid_mummy` 漏出 `RaiseMap`、`souls.nut`（狼王之魂 / 血族之魂）与 `soulbound.nut` 的问题；为两类真冠军单独绘制 23 条目专属亡灵图集（`gfx/bgp_necro_bp_champions.png` + `brushes/bgp_necro_bp_champions.brush`：04 黑曜 / 05 银鬃亡灵恐狼活体与倒地尸体；木乃伊寒灰绷带躯干、受伤覆盖层、倒地残躯及 6 款头骨 `08–13` 活体与倒地），并新增 4 套专属复活/宠物类（`bgp_undead_bp_direwolf_champion`、`bgp_undead_bp_mummy_champion`、`bgp_pet_bp_direwolf_champion`、`bgp_pet_bp_mummy_champion`，宠物末尾追加不破坏旧档索引），真冠军复活与封棺放出跨战斗/读档完整保留对应毛皮或头骨变体，普通狂狼与吸血鬼仍走原类互不干扰。
 
 4. 自动战斗 AI 跨越式进化至 Gen 86 正式版（10.0M 真甲网络 + 敌方行为克隆 v2 + 经验贝叶斯门控）
 - 架构升级（Gen 81 → Gen 86）：经 4 轮真实护甲自举训练（`EI-1 → EI-4`，融合权重 `gen86_soup55`）产出 `10.0M` 双头反对称真实后继网络 `HexAfterstateNetGen84(F_ENT=54)`（`gen86_afterstate.onnx` + `gen86_afterstate_head.bin`，5 生态 GPU 精确反对称 `0.00e+00`，TRT FP16 `B=64 P50=4.168 ms`）；新增纯 CPU 16 候选敌方行为克隆 v2 模型 `enemy_bc_v2.bin`（`6,860 B`，Top-1 命中 `62.55%` 较手写规则 `+20.73 pp`，Top-3 `92.58%`）；升级为 Top-6 配对公共随机数 Paired-CRN + 经验贝叶斯收缩门控 `EB(z=0.75, tie=0.50, min_adv=0.50)`，有效覆写率升至 `20.8%–27.3%` 并显著抑制赢家诅咒。
 - 实机物理修复与开关解耦：完成 7 项 P0–P2 实机/Rust 物理对齐（`tq` 继承修复使真机 `nonempty_tq` 由 `0% → 99.12%`、`HOLD_PASS`、枪墙 `2..=4` 格约束、纯近战 `HoldLine` 与 `0-AP` 孤冲拦截、卸副手防循环守卫、重铸 `TimeUnit.Virtual` 调度参数守卫）；**联机 Plan B 与 `bgpMicroRollout` 彻底解耦**（只要后端在线且开启 `bgpSmartFrontline` 即启用联机 Plan B，`bgpMicroRollout` 仅控后端离线时的内置微推演），Plan A 同步晋级活人战术底座（`G82LivingTactics = true`）。
 - 盲测与跨 6 起源实机验收：冻结后严格一次性零重叠真甲盲测 `blind300_gen86` 胜率 `78.00% (234/300, CD=4.375, 最弱起源 76.0%)`，较内置 Plan A `+32.00 pp` 且永久阵亡减少 `47.3%`；主客公平镜像 `21 胜 2 平 13 负 (61.1%)`；跨 6 起源 `24+1` 真机实测在线完赛 `24/24`（总自然胜 `18/24 = 75.0%`，`3,207/3,207` HTTP 全命中、0 超时、0 脚本报错）。
-- 随包零依赖独立后端已同步升级为 Gen 86（`plan_b_ai\plan_b_server.exe` + `onnxruntime.dll` + `gen86_afterstate.onnx` + `gen86_afterstate_head.bin` + `enemy_bc_v2.bin`），纯 CPU 自检 `175.6 ms (132 sims)`、本机 TensorRT FP16 自检 `162.4 ms (1,104 sims)`，解压后双击 `启动战场兄弟_含AI后端.bat` 即可一键开玩。
+- 随包零依赖独立后端已同步升级为 Gen 86（含 Gen 86.1–86.3 开局/迷雾记忆/高地防线锁与导师随队质心跟进热修：`plan_b_ai\plan_b_server.exe` + `onnxruntime.dll` + `gen86_afterstate.onnx` + `gen86_afterstate_head.bin` + `enemy_bc_v2.bin`），解压后双击 `启动战场兄弟_含AI后端.bat` 即可一键开玩。
 
 
 更新日志（V1.7.0 → V1.8.0）
