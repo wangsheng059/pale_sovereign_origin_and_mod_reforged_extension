@@ -67,4 +67,6 @@
 ::BGP.HooksMod.queue([">mod_reforged", ">mod_dynamic_perks"], function()
 {
 	::include("mod_bg_unique_perks/perk_groups");
+	if ("installReforgedScheduleGuards" in ::BGP)
+		::BGP.installReforgedScheduleGuards();
 }, ::Hooks.QueueBucket.AfterHooks);

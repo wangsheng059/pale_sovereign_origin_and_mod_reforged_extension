@@ -534,41 +534,110 @@ foreach (entry in [
 	};
 });
 
-// 3. Guard Reforged onAnySkillExecutedFully against 0-arg / 2-arg TimeUnit.Virtual callbacks (e.g. actives.hook)
-//    and dying/unplaced skill_container.onAnySkillExecutedFully setDirty errors so RF_Schedules / LastCallback never leak.
-::BGP.HooksMod.queue(">mod_reforged", function()
+// 3. Guard Reforged onAnySkillExecutedFully against dying/unplaced skill_container setDirty errors
+//    and against 0-arg / mismatched-arity callbacks in TimeUnit.Virtual scheduleEvent, teleport, and switchEntities
+//    so RF_Schedules and Reforged.LastCallback never leak across turns.
+::BGP.HooksMod.hook("scripts/skills/skill_container", function(q)
 {
-	local rfScheduleEvent = ::Time.scheduleEvent;
-	::Time.scheduleEvent = function( _timeUnit, _time, _func, _data )
-	{
-		local safeFunc = _func;
-		if (_timeUnit == ::TimeUnit.Virtual && _func != null)
-		{
-			safeFunc = function( _arg = null )
-			{
-				try
-				{
-					local finfo = _func.getinfos();
-					local nParams = ("parameters" in finfo && finfo.parameters != null) ? finfo.parameters.len() : 2;
-					local isVar = ("varargs" in finfo) && finfo.varargs != 0;
-					if (!isVar && nParams <= 1)
-						_func();
-					else if (!isVar && nParams >= 3)
-						_func(_arg, null);
-					else
-						_func(_arg);
-				}
-				catch (e) {}
-			};
-		}
-		rfScheduleEvent(_timeUnit, _time, safeFunc, _data);
-	};
-
-	::BGP.HooksMod.hook("scripts/skills/skill_container", function(q)
+	if ("onAnySkillExecutedFully" in q)
 	{
 		q.onAnySkillExecutedFully = @(__original) function( _skill, _targetTile, _targetEntity, _forFree )
 		{
 			try { return __original(_skill, _targetTile, _targetEntity, _forFree); } catch (e) {}
 		};
-	});
-}, ::Hooks.QueueBucket.AfterHooks);
+	}
+});
+
+::BGP.installReforgedScheduleGuards <- function()
+{
+	local function wrapCb1( _fn )
+	{
+		if (_fn == null)
+			return null;
+		return function( _arg = null )
+		{
+			try
+			{
+				local finfo = _fn.getinfos();
+				local nParams = ("parameters" in finfo && finfo.parameters != null) ? finfo.parameters.len() : 2;
+				local nDef = ("defparams" in finfo && finfo.defparams != null) ? finfo.defparams.len() : 0;
+				local isVar = ("varargs" in finfo) && finfo.varargs != 0;
+				local maxArgs = nParams - 1;
+				local minArgs = maxArgs - nDef;
+				if (!isVar && maxArgs <= 0)
+					_fn();
+				else if (!isVar && minArgs >= 2)
+					_fn(_arg, null);
+				else
+					_fn(_arg);
+			}
+			catch (e) {}
+		};
+	}
+
+	local function wrapCb2( _fn )
+	{
+		if (_fn == null)
+			return null;
+		return function( _arg1 = null, _arg2 = null )
+		{
+			try
+			{
+				local finfo = _fn.getinfos();
+				local nParams = ("parameters" in finfo && finfo.parameters != null) ? finfo.parameters.len() : 3;
+				local nDef = ("defparams" in finfo && finfo.defparams != null) ? finfo.defparams.len() : 0;
+				local isVar = ("varargs" in finfo) && finfo.varargs != 0;
+				local maxArgs = nParams - 1;
+				local minArgs = maxArgs - nDef;
+				if (!isVar && maxArgs <= 0)
+					_fn();
+				else if (!isVar && maxArgs == 1)
+					_fn(_arg1);
+				else if (!isVar && minArgs >= 3)
+					_fn(_arg1, _arg2, null);
+				else
+					_fn(_arg1, _arg2);
+			}
+			catch (e) {}
+		};
+	}
+
+	local rfScheduleEvent = ::Time.scheduleEvent;
+	::Time.scheduleEvent = { function scheduleEvent( _timeUnit, _time, _func, _data )
+	{
+		local safeFunc = (_timeUnit == ::TimeUnit.Virtual && _func != null) ? wrapCb1(_func) : _func;
+		rfScheduleEvent(_timeUnit, _time, safeFunc, _data);
+	}}.scheduleEvent;
+
+	try
+	{
+		local rfTeleport6 = ::TacticalNavigator["__sqrat_ol_ teleport_6"];
+		::TacticalNavigator["__sqrat_ol_ teleport_6"] <- { function teleport( _user, _targetTile, _func, _data, _bool, _float )
+		{
+			rfTeleport6(_user, _targetTile, wrapCb2(_func), _data, _bool, _float);
+		}}.teleport;
+	}
+	catch (e) {}
+
+	try
+	{
+		local rfTeleport5 = ::TacticalNavigator["__sqrat_ol_ teleport_5"];
+		::TacticalNavigator["__sqrat_ol_ teleport_5"] <- { function teleport( _user, _targetTile, _func, _data, _bool )
+		{
+			rfTeleport5(_user, _targetTile, wrapCb2(_func), _data, _bool);
+		}}.teleport;
+	}
+	catch (e) {}
+
+	try
+	{
+		local rfSwitchEntities = ::TacticalNavigator.switchEntities;
+		::TacticalNavigator.switchEntities <- { function switchEntities( _user, _targetEntity, _func, _data, _float )
+		{
+			rfSwitchEntities(_user, _targetEntity, wrapCb2(_func), _data, _float);
+		}}.switchEntities;
+	}
+	catch (e) {}
+
+	::logInfo("[BGP] Installed Reforged Virtual schedule/teleport arity guards in AfterHooks.");
+};
