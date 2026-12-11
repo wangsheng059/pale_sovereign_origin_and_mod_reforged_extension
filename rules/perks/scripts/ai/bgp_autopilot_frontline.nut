@@ -918,6 +918,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         this.m.Mode = "opening_terrain";
                         this.m.TargetTile = openPlan.Tile;
+                        if (isCaster && info.OpeningPlan.Mode == "FALLBACK_REAR" && _entity.getActionPoints() >= 8)
+                            return 4850.0;
                         return openPlan.Score;
                     }
                 }
@@ -946,7 +948,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         // 0b-flat. Gen 70 (P6v3) Flat-ground R1 squad-wide 2-tile retreat kite (pure melee confirmed, !HasUndiscovered, no Necromancer):
         // ranged units with ap >= shootAP + 4 shoot first then retreat 2 tiles; Mentor retreats keeping Unleash+Summon (or Free Summon) AP!
-        if (F.FeatureSwitches.G70FlatRetreatKite && !inZoC && !_entity.getCurrentProperties().IsRooted
+        if (!F.Rollout.ServerOnline && F.FeatureSwitches.G70FlatRetreatKite && !inZoC && !_entity.getCurrentProperties().IsRooted
             && ::Time.getRound() == 1 && this.m.FlatRetreatDoneRound != 1
             && this.m.BlockedRound != 1 && this.m.MovedTileID == -1
             && !_entity.getSkills().hasSkill("effects.shieldwall")
@@ -971,6 +973,25 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 }
             }
             this.m.FlatRetreatDoneRound = 1;
+        }
+
+        // 0c. Gen 86.1 High-Ground Line Regroup: pull flat-ground brothers protruding ahead of our elevated line back onto/beside the ridge.
+        if (!inZoC && !_entity.getCurrentProperties().IsRooted
+            && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef
+            && myTile.Level <= info.SquadMinLvl
+            && !_entity.getSkills().hasSkill("effects.shieldwall")
+            && !_entity.getSkills().hasSkill("effects.spearwall")
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.TerrainMovedRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local hgRegroup = F.findHighGroundRegroupTile(this, _entity, info);
+            if (hgRegroup != null && hgRegroup.Tile != null && hgRegroup.Tile.ID != myTile.ID)
+            {
+                this.m.Mode = "terrain_anchor";
+                this.m.TargetTile = hgRegroup.Tile;
+                return hgRegroup.Score;
+            }
         }
 
         // 1. Hold-line phase-1 Wait: hold formation when enemy has no or weaker ranged firepower.

@@ -200,6 +200,7 @@ foreach (_k, _v in {
             if (plan != null && !this.isBadOpeningProtrusionOrDescent(_actor, plan.Tile, plan.Enemy, info))
                 return { Hold = false, Info = info, StrikePlan = plan };
             if (::BGP.hasShield(_actor) && !_actor.getSkills().hasSkill("effects.spearwall")
+                && info.FrontlineMinDist <= 4
                 && !this.isFlatRetreatKiteR1Active(info) && !this.isOpeningFallbackActiveFor(_actor, info))
             {
                 local spw = _actor.getSkills().getSkillByID("actives.spearwall");
@@ -1026,7 +1027,9 @@ foreach (_k, _v in {
             return null;
         // Never delay endgame cleanup, routing chases, CRUSHING/FAVORABLE mop-up, or urgent backline rescues/wounded retreats.
         if (::Tactical.Entities.isEnemyRetreating() || _info.IsCrushing
-            || (_info.IsFavorable && _info.ActiveEnemies <= 4) || _info.ActiveEnemies <= 2 || ::Time.getRound() >= 10)
+            || (_info.IsFavorable && _info.ActiveEnemies <= 4)
+            || (_info.ActiveEnemies <= 2 && !_info.HasUndiscovered && (::Time.getRound() >= 4 || _info.EngagedBrothers > 0 || this.battleState().MeleeJoined))
+            || ::Time.getRound() >= 10)
             return null;
         if (this.hasBacklineBreach(_info) || this.shouldWoundedRetreat(_actor, _info))
             return null;

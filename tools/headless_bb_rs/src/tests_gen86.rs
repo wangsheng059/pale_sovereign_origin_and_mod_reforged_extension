@@ -354,3 +354,57 @@ fn test_g86_head_to_head_mirror_roundtrip() {
     assert_eq!(r_away.nat_win + r_away.nat_loss + r_away.draw + r_away.timed_out, 1);
     assert!(r_home.nodes > 0 && r_away.nodes > 0, "Both Home ({}) and Away ({}) must trigger Plan B nodes", r_home.nodes, r_away.nodes);
 }
+
+#[test]
+fn test_g86_hotfix_davkul_high_ground_line_lock() {
+    // Exact Round-4 Davkul telemetry geometry (`telemetry_rs_1796956857_70868.jsonl` F#15/F#16):
+    // 2 brothers holding `x=8` Level=1 ridge, 5 flat brothers at `x=10..13`, 3 pure-melee cultists at `x=17..19`.
+    let make_payload = |root_id: i64| -> String {
+        json!({
+            "w": 28, "h": 28, "round": 4, "night": false, "oath": 0, "g82Living": true,
+            "rootId": root_id,
+            "tq": [153035, 152685, 153053, 153041, 152683, 152684, 154904, 154905, 154906],
+            "tiles": [
+                [6, 12, 1, 0, 0, 0, 0], [6, 14, 1, 0, 0, 0, 1], [6, 15, 1, 0, 0, 0, 0], [6, 16, 1, 0, 0, 0, 0],
+                [7, 13, 1, 0, 0, 0, 0], [7, 14, 1, 0, 0, 0, 0], [7, 15, 1, 0, 0, 0, 0], [7, 16, 1, 0, 0, 0, 1],
+                [8, 12, 1, 0, 0, 0, 0], [8, 13, 1, 0, 0, 0, 0], [8, 14, 1, 0, 0, 0, 0], [8, 15, 1, 0, 0, 0, 0]
+            ],
+            "actors": [
+                {"id": 152685, "side": 0, "x": 8,  "y": 14, "hp": 64, "hpMax": 64, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 60, "rsk": 30, "mdef": 5, "rdef": 0, "init": 100, "dMin": 30, "dMax": 50, "mor": 3, "pAp": 5, "pMaxR": 2, "is2H": true, "turnDone": 0},
+                {"id": 153035, "side": 0, "x": 8,  "y": 15, "hp": 50, "hpMax": 50, "bArm": 5,  "bArmMax": 5,  "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5, "rdef": 0, "init": 95,  "dMin": 15, "dMax": 25, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 153141, "side": 0, "x": 10, "y": 17, "hp": 60, "hpMax": 60, "bArm": 10, "bArmMax": 10, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5, "rdef": 0, "init": 103, "dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 153053, "side": 0, "x": 11, "y": 17, "hp": 56, "hpMax": 56, "bArm": 10, "bArmMax": 10, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5, "rdef": 0, "init": 98,  "dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 153041, "side": 0, "x": 11, "y": 14, "hp": 60, "hpMax": 60, "bArm": 10, "bArmMax": 10, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5, "rdef": 0, "init": 97,  "dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 152683, "side": 0, "x": 10, "y": 15, "hp": 64, "hpMax": 64, "bArm": 20, "bArmMax": 20, "hArm": 0,  "hArmMax": 0,  "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 50, "rsk": 30, "mdef": 5, "rdef": 0, "init": 85,  "dMin": 20, "dMax": 30, "mor": 3, "pAp": 5, "pMaxR": 2, "is2H": true, "isChief": true, "turnDone": 0},
+                {"id": 152684, "side": 0, "x": 13, "y": 16, "hp": 66, "hpMax": 66, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 58, "rsk": 30, "mdef": 15, "rdef": 10, "init": 80, "dMin": 25, "dMax": 30, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0},
+                {"id": 154904, "side": 1, "x": 19, "y": 17, "hp": 70, "hpMax": 70, "bArm": 45, "bArmMax": 45, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5, "rdef": 0, "init": 82,  "dMin": 25, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 154905, "side": 1, "x": 18, "y": 17, "hp": 70, "hpMax": 70, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5, "rdef": 0, "init": 84,  "dMin": 20, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0},
+                {"id": 154906, "side": 1, "x": 17, "y": 17, "hp": 70, "hpMax": 70, "bArm": 35, "bArmMax": 35, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 55, "rsk": 30, "mdef": 5, "rdef": 0, "init": 85,  "dMin": 20, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}
+            ]
+        }).to_string()
+    };
+
+    // 1. Elevated brother 153035@(8,15,L1) MUST hold/wait on high ground (zero descent onto Level=0!)
+    let (mut st_elev, uid_elev) = parse_live_public_json(&make_payload(153035), 86101).expect("parse elev");
+    let tile_before = st_elev.actors[uid_elev].tile;
+    let res_elev = step_actor_regime(&mut st_elev, uid_elev, REGIME_DEFAULT);
+    assert!(res_elev == 0 || res_elev == 2, "Elevated brother must Hold/Wait, got step result {}", res_elev);
+    assert_eq!(st_elev.actors[uid_elev].tile, tile_before, "Elevated brother must stay on Level=1 tile");
+    assert_eq!(st_elev.map.levels[st_elev.actors[uid_elev].tile as usize], 1);
+
+    // 2. Flat-ground brother 153053@(11,17,L0) must NOT advance forward (`x > 11`) or generate flat `MOVE_ENGAGE_KIND`
+    let (mut st_flat, uid_flat) = parse_live_public_json(&make_payload(153053), 86102).expect("parse flat");
+    let cands_flat = generate_candidates_rs(&st_flat, uid_flat, 12);
+    for c in &cands_flat {
+        if c.kind == MOVE_ENGAGE_KIND {
+            assert!(
+                st_flat.map.levels[c.dest_tile as usize] >= 1,
+                "High-Ground Line Lock forbids non-lethal flat MOVE_ENGAGE_KIND (dest_tile={})",
+                c.dest_tile
+            );
+        }
+    }
+    let _res_flat = step_actor_regime(&mut st_flat, uid_flat, REGIME_DEFAULT);
+    let end_x = st_flat.map.pos_x[st_flat.actors[uid_flat].tile as usize];
+    assert!(end_x <= 11, "Flat brother 153053 must not charge forward off ridge (ended at x={})", end_x);
+}

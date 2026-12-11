@@ -429,6 +429,10 @@ foreach (_k, _v in {
     {
         if (_actor == null || _info == null || ::Time.getRound() > 2 || _actor.getHitpointsPct() < 0.80)
             return null;
+        if ((_info.OpeningPlan != null && _info.OpeningPlan.Mode == "FALLBACK_REAR")
+            || (("HoldingHighGroundDef" in _info) && _info.HoldingHighGroundDef)
+            || (::Time.getRound() == 1 && this.isFlatRetreatKiteR1Active(_info)))
+            return null;
         if (!("PaleSovereign" in ::getroottable()) || !::PaleSovereign.isChief(_actor))
             return null;
         local myTile = _actor.getTile();

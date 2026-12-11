@@ -3214,31 +3214,107 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
     }
 
-    // 10. Disciplined R1 Wait + Gen 86 P1 #5 Pure-Melee Opening HoldLine (`cand[0]` parity with live Plan A!)
+    // 10. Disciplined R1 Wait + Gen 86 P1 #5 Pure-Melee Opening HoldLine + Gen 86.1 High-Ground Line Lock (`cand[0]` parity with live Plan A!)
     if b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6 && (a.perks & PERK_DECISIVE) == 0
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && b.tq_head < b.tq_tail
     {
         return 2;
     }
-    if a.side == 0 && !b.is_mirror && b.round <= 3 && my_zoc == 0 && !a.is_ranged() && !a.is_chief()
-        && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && min_ed >= 4
+    if a.side == 0 && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()
+        && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO
     {
         let mut engaged_allies_r = 0usize;
         let mut n_ranged_allies_r = 0usize;
+        let mut min_ally_lvl = 99i32;
         for j in 0..b.n_actors {
             let al = &b.actors[j];
-            if al.alive() && !al.non_combatant() && al.side == side {
+            if al.alive() && !al.non_combatant() && al.side == side && al.tile >= 0 {
                 if al.is_ranged() { n_ranged_allies_r += 1; }
                 if zoc_count_at(b, al.tile, side) >= 1 { engaged_allies_r += 1; }
+                if !al.is_summon() {
+                    min_ally_lvl = min_ally_lvl.min(b.map.levels[al.tile as usize] as i32);
+                }
             }
         }
-        let max_move_steps = ((a.ap - pri.ap_cost).max(0) / 2) as i32;
-        let can_reach_and_hit = min_ed <= pri.max_r + max_move_steps;
-        if n_ranged_foes <= n_ranged_allies_r && engaged_allies_r == 0 && !can_reach_and_hit && min_ed >= 5 {
+        if min_ally_lvl >= 99 { min_ally_lvl = 0; }
+        let mut elev_tiles = [0i16; MAX_ACTORS];
+        let mut n_elev_allies = 0usize;
+        let mut elev_foe_d_sum = 0i32;
+        for j in 0..b.n_actors {
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0 {
+                if (b.map.levels[al.tile as usize] as i32) >= min_ally_lvl + 1 {
+                    elev_tiles[n_elev_allies] = al.tile;
+                    n_elev_allies += 1;
+                    let mut ad = 99i32;
+                    for &fi in &foes[..nf] { ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile)); }
+                    elev_foe_d_sum += ad;
+                }
+            }
+        }
+        let cur_lvl_h = b.map.levels[a.tile as usize] as i32;
+        let holding_hg_def = n_elev_allies >= 2 && engaged_allies_r == 0 && n_ranged_foes <= n_ranged_allies_r;
+        // Case 1: Brother/Mentor already on elevated high ground holds ridge (never walks down onto flat ground in cand[0]!)
+        if holding_hg_def && cur_lvl_h >= min_ally_lvl + 1 && min_ed > pri.max_r {
             if a.wait_spent == 0 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
                 return 2;
             }
             return 0;
+        }
+        // Case 2: Flat-ground brother protruding ahead of defended rear high ground regroups back onto/beside the ridge or holds!
+        if holding_hg_def && cur_lvl_h <= min_ally_lvl && !a.is_chief() && min_ed >= 3 {
+            let elev_avg_d = elev_foe_d_sum / (n_elev_allies as i32);
+            let mut cur_dist_elev = 99i32;
+            for k in 0..n_elev_allies {
+                cur_dist_elev = cur_dist_elev.min(b.map.tile_dist(a.tile, elev_tiles[k]));
+            }
+            if !a.is_rooted() && a.ap >= 3 && (min_ed + 1 <= elev_avg_d || cur_dist_elev >= 2) {
+                let rg_h = compute_reachable(b, uid, a.ap.min(6));
+                let mut best_ht: i16 = -1;
+                let mut best_hsc = 0.0f32;
+                for ri in 0..rg_h.n_reach {
+                    let t = rg_h.reachable[ri];
+                    if t == a.tile || zoc_count_at(b, t, side) > 0 { continue; }
+                    let tu = t as usize;
+                    let tlvl = b.map.levels[tu] as i32;
+                    if tlvl < cur_lvl_h { continue; }
+                    let mut nm = 99i32;
+                    for &fi in &foes[..nf] { nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile)); }
+                    let mut nd_elev = 99i32;
+                    for k in 0..n_elev_allies { nd_elev = nd_elev.min(b.map.tile_dist(t, elev_tiles[k])); }
+                    let climbs_hg = tlvl >= min_ally_lvl + 1;
+                    if !climbs_hg && !(nd_elev < cur_dist_elev && nm > min_ed) { continue; }
+                    let sc = if climbs_hg { 42.0 } else { 14.0 }
+                        + ((cur_dist_elev - nd_elev) as f32) * 12.0
+                        + ((nm - min_ed).max(0) as f32) * 5.0
+                        - (rg_h.best_ap[tu] as f32) * 0.8;
+                    if sc > best_hsc {
+                        best_hsc = sc;
+                        best_ht = t;
+                    }
+                }
+                if best_ht >= 0 {
+                    let bu = best_ht as usize;
+                    if move_actor(b, uid, best_ht, rg_h.best_ap[bu], rg_h.best_fat[bu], rg_h.best_steps[bu]) {
+                        return 1;
+                    }
+                }
+            }
+            if a.wait_spent == 0 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
+                return 2;
+            }
+            return 0;
+        }
+        // Case 3: Pure-melee pre-contact opening HoldLine (R1-R4)
+        if !a.is_chief() && b.round <= 4 && min_ed >= 4 {
+            let max_move_steps = ((a.ap - pri.ap_cost).max(0) / 2) as i32;
+            let can_reach_and_hit = min_ed <= pri.max_r + max_move_steps;
+            if n_ranged_foes <= n_ranged_allies_r && engaged_allies_r == 0 && !can_reach_and_hit && min_ed >= 5 {
+                if a.wait_spent == 0 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
+                    return 2;
+                }
+                return 0;
+            }
         }
     }
 
@@ -4486,6 +4562,27 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         let mut step_atk_items: Vec<(f32, i16, i16)> = Vec::new();
         let mut anti_chg_items: Vec<(f32, i16)> = Vec::new();
         let mut occ_corpse_items: Vec<(f32, i16)> = Vec::new();
+        let mut min_ally_lvl_c = 99i32;
+        for j in 0..b.n_actors {
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0 {
+                min_ally_lvl_c = min_ally_lvl_c.min(b.map.levels[al.tile as usize] as i32);
+            }
+        }
+        if min_ally_lvl_c >= 99 { min_ally_lvl_c = 0; }
+        let mut elev_tiles_c = [0i16; MAX_ACTORS];
+        let mut n_elev_c = 0usize;
+        for j in 0..b.n_actors {
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0
+                && (b.map.levels[al.tile as usize] as i32) >= min_ally_lvl_c + 1
+            {
+                elev_tiles_c[n_elev_c] = al.tile;
+                n_elev_c += 1;
+            }
+        }
+        let holding_hg_c = side == 0 && !b.is_mirror && b.round <= 6
+            && engaged_allies_pre == 0 && n_ranged_foes == 0 && n_elev_c >= 2;
         let can_pri_atk = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0 && a.disarm_turns == 0 && (!pri.is_ranged || has_usable_ammo(&a));
         for ri in 0..rg.n_reach {
             let t = rg.reachable[ri];
@@ -4626,6 +4723,12 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         {
                             continue;
                         }
+                        // Gen 86.1 High-Ground Line Lock: forbid solo downhill/flat charges ahead of our defended ridge unless executing a same-turn lethal!
+                        if holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c
+                            && !(can_strike_now && (fe.hp <= 25 || fe.hp_pct() <= 0.40))
+                        {
+                            continue;
+                        }
                         let step4_b = if mv_ap <= 4 && ap_left >= 4 { 18.0 } else { 0.0 };
                         let sc = (if is_side_focus_target(b, side, fi) { 30.0 } else { 16.0 })
                             + (ally_surr as f32) * 12.0
@@ -4666,14 +4769,32 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             adj_blk += 1;
                         }
                     }
+                    let mut has_ally_within_2 = false;
+                    let mut has_elev_ally_within_2 = false;
+                    for j in 0..b.n_actors {
+                        if j == uid { continue; }
+                        let al = &b.actors[j];
+                        if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.tile >= 0 {
+                            if b.map.tile_dist(t, al.tile) <= 2 {
+                                has_ally_within_2 = true;
+                                if (b.map.levels[al.tile as usize] as i32) >= min_ally_lvl_c + 1 {
+                                    has_elev_ally_within_2 = true;
+                                }
+                            }
+                        }
+                    }
                     let low_hp_kite = (a.hp_pct() <= 0.62 || a.is_ranged()) && nm > min_foe_d && nm <= 8;
                     let healthy_melee_kite = !a.is_ranged() && a.hp_pct() > 0.62
                         && b.round <= 2 && n_ranged_foes == 0 && engaged_allies_pre == 0
-                        && (3..=6).contains(&min_foe_d) && nm > min_foe_d && nm <= min_foe_d + 2;
+                        && (3..=6).contains(&min_foe_d) && nm > min_foe_d && nm <= min_foe_d + 2
+                        && (t_lvl > cur_lvl || has_ally_within_2);
+                    let hg_regroup = holding_hg_c && (cur_lvl as i32) <= min_ally_lvl_c
+                        && nm > min_foe_d && (t_lvl > cur_lvl || has_elev_ally_within_2);
                     let choke_or_lure = exact_uphill_bait || (adj_blk >= 2 && t_lvl >= cur_lvl && (2..=4).contains(&nm));
-                    if low_hp_kite || healthy_melee_kite || choke_or_lure {
+                    if low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure {
                         let sc = (if exact_uphill_bait { 28.0 } else { 0.0 })
                             + (if low_hp_kite { ((nm - min_foe_d) as f32) * 16.0 } else if healthy_melee_kite { ((nm - min_foe_d) as f32) * 14.0 } else { 0.0 })
+                            + (if hg_regroup { 24.0 + ((nm - min_foe_d) as f32) * 6.0 } else { 0.0 })
                             + (if adj_blk >= 2 { 14.0 } else { 0.0 })
                             + ((t_lvl - cur_lvl) as f32) * 10.0
                             - (mv_ap as f32) * 0.8;

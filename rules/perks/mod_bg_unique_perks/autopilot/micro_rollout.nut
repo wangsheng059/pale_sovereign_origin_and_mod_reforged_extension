@@ -839,10 +839,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     // Sparse non-flat / obstacle / bush tiles + strictly-visible corpses inside active combat bounding box
     local tileParts = [];
     local corpseParts = [];
-    local x0 = ::Math.max(0, minX - 2);
-    local x1 = ::Math.min(mapW - 1, maxX + 2);
-    local y0 = ::Math.max(0, minY - 2);
-    local y1 = ::Math.min(mapH - 1, maxY + 2);
+    local x0 = ::Math.max(0, minX - 6);
+    local x1 = ::Math.min(mapW - 1, maxX + 6);
+    local y0 = ::Math.max(0, minY - 5);
+    local y1 = ::Math.min(mapH - 1, maxY + 5);
     for (local px = x0; px <= x1; ++px)
     {
         for (local py = y0; py <= y1; ++py)
@@ -1323,9 +1323,9 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         } catch (eQHT) {}
                     }
                 }
-                if (!highLev && myZoc == 0 && apNow >= 4 && minFoeDist >= 2 && minFoeDist <= 6)
+                if (!highLev && myZoc == 0 && apNow >= 4 && minFoeDist >= 2 && minFoeDist <= 10)
                 {
-                    if ((curRound <= 5 && apNow >= 4) || (curRound >= 6 && minFoeDist <= 5 && (apNow >= 4 || hpPct < 0.62 || anyWoundedFoe)))
+                    if (curRound <= 5 || (minFoeDist <= 5 && (apNow >= 4 || hpPct < 0.62 || anyWoundedFoe)))
                         highLev = true;
                 }
                 // Gen 84 Pure Plan B coverage: any actionable brother in weapon or immediate clash range queries Plan B!

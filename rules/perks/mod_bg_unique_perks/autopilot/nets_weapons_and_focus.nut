@@ -447,7 +447,9 @@ foreach (_k, _v in {
             local liveCnt = 0;
             foreach (e in decision.Info.Enemies)
                 if (e.getMoraleState() != ::Const.MoraleState.Fleeing) ++liveCnt;
-            local isEndgame = (liveCnt <= 3) || (liveCnt <= 5 && ::Time.getRound() >= 11) || (liveCnt <= 6 && ::Time.getRound() >= 17);
+            local isEndgame = (liveCnt <= 3 && (::Time.getRound() >= 5 || decision.Info.EngagedBrothers > 0 || this.battleState().MeleeJoined || decision.Info.StallBroken))
+                || (liveCnt <= 5 && ::Time.getRound() >= 11)
+                || (liveCnt <= 6 && ::Time.getRound() >= 17);
             if (_targetTile.ID != myTile.ID)
             {
                 local fl = _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline);
@@ -481,6 +483,9 @@ foreach (_k, _v in {
                 if (nd < newMelee) { newMelee = nd; nearestThreatTile = ft; }
             }
             if (newMelee <= 2)
+                return true;
+            // Gen 86.1: Never walk Mentor closer to enemies while the squad holds formation or defends high ground!
+            if (_targetTile.ID != myTile.ID && (decision.Hold || (("HoldingHighGroundDef" in decision.Info) && decision.Info.HoldingHighGroundDef)) && newMelee < curMelee)
                 return true;
             // In endgame cleanup (<= 2 active enemies, or <= 3 from round 14+, healthy Mentor staying >= 3 tiles away),
             // allow Mentor to walk into pale_weaken range (3-4 tiles) to finish armored/shielded holdouts!

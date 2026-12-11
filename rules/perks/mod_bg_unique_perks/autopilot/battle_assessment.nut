@@ -1037,17 +1037,73 @@ foreach (_k, _v in {
                 }
             }
         }
+        local squadMinLvl = 99;
+        local curSquadXSum = 0.0;
+        local curSquadYSum = 0.0;
+        foreach (broL in brothers)
+        {
+            local btL = broL.getTile();
+            if (btL.Level < squadMinLvl) squadMinLvl = btL.Level;
+            curSquadXSum += btL.SquareCoords.X.tofloat();
+            curSquadYSum += btL.SquareCoords.Y.tofloat();
+        }
+        if (squadMinLvl >= 99) squadMinLvl = 0;
+        local elevatedBrosCnt = 0;
+        foreach (broL in brothers)
+        {
+            if (broL.getTile().Level >= squadMinLvl + 1)
+                ++elevatedBrosCnt;
+        }
+        local curSquadAvgX = brothers.len() > 0 ? (curSquadXSum / brothers.len().tofloat()) : -1.0;
+        local curSquadAvgY = brothers.len() > 0 ? (curSquadYSum / brothers.len().tofloat()) : -1.0;
+        local curEnemyXSum = 0.0;
+        local curEnemyYSum = 0.0;
+        local curEnemyCnt = 0;
+        foreach (foeL in enemies)
+        {
+            if (foeL.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local ftL = foeL.getTile();
+            curEnemyXSum += ftL.SquareCoords.X.tofloat();
+            curEnemyYSum += ftL.SquareCoords.Y.tofloat();
+            ++curEnemyCnt;
+        }
+        local curEnemyAvgX = curEnemyCnt > 0 ? (curEnemyXSum / curEnemyCnt.tofloat()) : -1.0;
+        local curEnemyAvgY = curEnemyCnt > 0 ? (curEnemyYSum / curEnemyCnt.tofloat()) : -1.0;
+        local holdingHighGroundPre = (elevatedBrosCnt >= 2 && engagedBrothers == 0 && !state.MeleeJoined
+            && enemyProjectileRanged <= playerProjectileRanged + 0.5 && enemyMiasmaPriests == 0 && enemyChargers < 3
+            && !::Tactical.Entities.isEnemyRetreating() && activeEnemies > 0);
+
         if (round > state.Round)
         {
             if (state.Round >= 1 && activeEnemies > 0 && engagedBrothers == 0)
             {
-                if (frontlineMinDist >= state.LastMinDist && state.LastOffenseRound < round - 1)
+                // Gen 86.1: Direction-invariant check so our own squad retreat onto rear high ground (or active enemy advance)
+                // is NEVER miscounted as enemy stalling!
+                local squadRetreated = false;
+                local enemyAdvanced = false;
+                if (state.LastSquadAvgX >= 0.0 && state.LastEnemyAvgX >= 0.0 && curSquadAvgX >= 0.0 && curEnemyAvgX >= 0.0)
+                {
+                    local ax = state.LastEnemyAvgX - state.LastSquadAvgX;
+                    local ay = state.LastEnemyAvgY - state.LastSquadAvgY;
+                    local lenSq = ax * ax + ay * ay;
+                    if (lenSq > 0.01)
+                    {
+                        local ourRetreatDot = -((curSquadAvgX - state.LastSquadAvgX) * ax + (curSquadAvgY - state.LastSquadAvgY) * ay);
+                        local foeAdvanceDot = -((curEnemyAvgX - state.LastEnemyAvgX) * ax + (curEnemyAvgY - state.LastEnemyAvgY) * ay);
+                        if (ourRetreatDot > 0.0 && (ourRetreatDot * ourRetreatDot) >= (0.4225 * lenSq))
+                            squadRetreated = true;
+                        if (foeAdvanceDot > 0.0 && (foeAdvanceDot * foeAdvanceDot) >= (0.2025 * lenSq))
+                            enemyAdvanced = true;
+                    }
+                }
+                if (frontlineMinDist >= state.LastMinDist && state.LastOffenseRound < round - 1 && !squadRetreated && !enemyAdvanced)
                     ++state.StallRounds;
-                else if (frontlineMinDist <= 2 && round >= 3)
+                else if (frontlineMinDist <= 2 && round >= 3 && !holdingHighGroundPre)
                     ++state.StallRounds;
                 else
                     state.StallRounds = 0;
-                if (state.StallRounds >= 2 || (round >= 3 && frontlineMinDist <= 2))
+                local stallLim = holdingHighGroundPre ? 3 : 2;
+                if (state.StallRounds >= stallLim || (round >= 3 && frontlineMinDist <= 2 && !holdingHighGroundPre))
                     state.StallBroken = true;
             }
             else if (engagedBrothers > 0)
@@ -1065,6 +1121,8 @@ foreach (_k, _v in {
                 state.HillBaitRounds = 0;
             }
             state.LastMinDist = frontlineMinDist;
+            if (curSquadAvgX >= 0.0) { state.LastSquadAvgX = curSquadAvgX; state.LastSquadAvgY = curSquadAvgY; }
+            if (curEnemyAvgX >= 0.0) { state.LastEnemyAvgX = curEnemyAvgX; state.LastEnemyAvgY = curEnemyAvgY; }
             state.Round = round;
         }
 
@@ -1076,12 +1134,14 @@ foreach (_k, _v in {
         // Only long-range AoE/CC punishers (Ancient Priests within 7 hexes) force immediate Round-1/2 charges;
         // enemy Necromancers behind slow Zombies do NOT force our melee brothers to charge into Zombies and gift first strike!
         local casterPush = (enemyMiasmaPriests > 0);
-        local noEnemyRanged = (!heavyFogUnknown && enemyProjectileRanged <= 0.01 && enemyMiasmaPriests == 0 && enemyChargers < 3
+        local holdingHighGroundDef = holdingHighGroundPre && !state.StallBroken;
+        local pureMeleeVisibleNow = (enemyProjectileRanged <= 0.01 && enemyMiasmaPriests == 0 && enemyChargers < 3
             && !state.StallBroken && !::Tactical.Entities.isEnemyRetreating() && activeEnemies > 0);
-        // Gen 52 + Gen 63: HoldLine applies past Round 1 ONLY against confirmed pure melee-only camps (`noEnemyRanged`),
-        // or on Round 1 when we see the enemy line (`!heavyFogUnknown`) and hold ranged advantage.
-        local holdLine = (noEnemyRanged || (round == 1 && rangedAdvantage))
-            && !(round >= 3 && frontlineMinDist <= 2)
+        // Gen 86.1: In R1-R2 pre-contact openings (or when holding high ground), pure-melee visible hostiles keep HoldLine active
+        // even under small-camp fog so lone shieldbearers never break formation and charge into fog!
+        local noEnemyRanged = ((!heavyFogUnknown || (round <= 2 && engagedBrothers == 0) || holdingHighGroundDef) && pureMeleeVisibleNow);
+        local holdLine = (noEnemyRanged || (round == 1 && rangedAdvantage) || holdingHighGroundDef)
+            && !(round >= 3 && frontlineMinDist <= 2 && !holdingHighGroundDef)
             && enemyChargers < 3 && !casterPush && !state.StallBroken && !state.MeleeJoined && activeEnemies > 0;
         // Distinguish pure light-melee archer swarms (e.g. Goblins: rush to silence bows) from hybrid heavy-ranged + elite-melee armies
         // (e.g. Nomads with Executioners/Desert Devils, Noble/Southern armies: advance cohesively behind Shieldwalls instead of scatter-sprinting!).
@@ -1200,9 +1260,12 @@ foreach (_k, _v in {
             || (knownActiveEnemies >= 7 && knownActiveEnemies >= effAllies * 1.45 && pressureIndex >= 1.08)
             || (allyFragileMorale >= 0.42 && (pBrk + pFlee) >= 2 && enemyCollapseRatio < 0.35)
         );
-        // Opening-discipline cutoff: do not trigger IsCrushing blitz during Rounds 1-3 (unless enemy is already routing)
-        // so opening HoldLine / flat-retreat / formation cohesion can never be split mid-round by a premature Crushing flip!
-        local allowCrushing = isRetreating || (round >= 4);
+        // Opening-discipline cutoff: do not trigger IsCrushing blitz during Rounds 1-3 (or pre-contact pure-melee / high-ground hold!)
+        // so opening HoldLine / high-ground defense cohesion can never be broken prematurely by a Round-4 Crushing flip before contact!
+        local preContactPureMeleeHold = !isRetreating && engagedBrothers == 0 && !state.MeleeJoined && !state.StallBroken
+            && enemyProjectileRanged <= 0.01 && enemyMiasmaPriests == 0 && enemyChargers < 3
+            && (round <= 5 || holdingHighGroundDef);
+        local allowCrushing = isRetreating || (round >= 4 && !preContactPureMeleeHold);
         local isCrushing = allowCrushing && !isPressure && !fogConcealed && !((pBrk + pFlee) >= 2 && knownActiveEnemies >= 3) && (
             isRetreating
             || pressureIndex <= 0.56
@@ -1268,6 +1331,9 @@ foreach (_k, _v in {
             RangedAdvantage = rangedAdvantage,
             HoldLine = holdLine,
             NoEnemyRanged = noEnemyRanged,
+            SquadMinLvl = squadMinLvl,
+            ElevatedBrosCount = elevatedBrosCnt,
+            HoldingHighGroundDef = holdingHighGroundDef,
             StallBroken = state.StallBroken,
             HillCampStall = state.HillCampStall,
             OpeningPlan = openingPlan
