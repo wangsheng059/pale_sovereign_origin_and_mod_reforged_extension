@@ -3736,3 +3736,203 @@ fn test_g87_low_hit_sergeant_skips_attack_into_enemy_riposte_and_waits_or_holds(
     assert_eq!(st_p2_step.actors[0].is_turn_done, 1, "Phase-2 Sergeant turn must be marked done");
     assert_eq!(st_p2_step.actors[0].hp, 45, "Sergeant must take zero Riposte counterattack damage in Phase 2");
 }
+
+#[test]
+fn test_g87_pure_living_corpse_zero_self_res_and_zero_nn_denial_pollution() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 8, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 6, "tq": [6, 10], "tiles": [],
+        "corpses": [[8, 7, 95, 210, 0, 0, 0, 120, 120, 200, 200, 0, 1]],
+        "actors": [
+            {
+                "id": 6, "side": 0, "x": 8, "y": 8, "hp": 100, "hpMax": 100,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 20, "fatMax": 115, "ap": 7, "apMax": 9,
+                "msk": 82, "rsk": 35, "mdef": 32, "rdef": 18, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 40, "dMax": 55, "armM": 1.15, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 11, "y": 8, "hp": 90, "hpMax": 90,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 20, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 35, "mdef": 28, "rdef": 15, "init": 70,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 40, "dMax": 55, "armM": 1.0, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87530).expect("pure living corpse scene");
+    let corpse_ti = (0..st.map.n_tiles).find(|&i| st.map.pos_x[i] == 8 && st.map.pos_y[i] == 7).unwrap();
+    assert_eq!(st.corpse_tile[corpse_ti] & CORPSE_SELF_RES, 0, "Ordinary dead human corpse must not set CORPSE_SELF_RES");
+    assert!(!battle_has_corpse_mechanics(&st), "Pure living battle must disable corpse mechanics");
+
+    let cands = generate_candidates_rs(&st, 0, 32);
+    assert!(
+        !cands.iter().any(|c| c.kind == MOVE_OCCUPY_CORPSE_KIND),
+        "Pure living battle must NOT emit move_occupy_corpse (kind=56)"
+    );
+
+    // Even when standing directly on an ordinary human corpse, pure living battles must emit 0 corpse tokens and col51 == 0.0.
+    let old_t = st.actors[0].tile;
+    st.occ_actor[old_t as usize] = -1;
+    st.actors[0].tile = corpse_ti as i16;
+    st.occ_actor[corpse_ti] = 0;
+    let cb_living = extract_compact_board(&st);
+    let n_ent_l = cb_living.n_ent as usize;
+    let mut n_corpse_toks = 0usize;
+    for r in 0..n_ent_l {
+        let row = &cb_living.ent[r * F_ENT..(r + 1) * F_ENT];
+        if row[36] > 0.5 {
+            n_corpse_toks += 1;
+        }
+        assert!(
+            row[51].abs() < 1e-6,
+            "Pure living battle must keep col51 == 0.0 on all tokens (got {} on row {})",
+            row[51],
+            r
+        );
+    }
+    assert_eq!(n_corpse_toks, 0, "Pure living battle must omit inert corpse tokens");
+
+    // Restore actor position and mark corpse as genuinely self-resurrecting: mechanics, candidate, and col51 MUST activate!
+    st.occ_actor[corpse_ti] = -1;
+    st.actors[0].tile = old_t;
+    st.occ_actor[old_t as usize] = 0;
+    st.corpse_tile[corpse_ti] |= CORPSE_SELF_RES;
+    assert!(battle_has_corpse_mechanics(&st), "Self-resurrecting zombie corpse must activate corpse mechanics");
+    let cands_sr = generate_candidates_rs(&st, 0, 32);
+    assert!(
+        cands_sr.iter().any(|c| c.kind == MOVE_OCCUPY_CORPSE_KIND && c.dest_tile == corpse_ti as i16),
+        "Genuine CORPSE_SELF_RES zombie corpse MUST emit move_occupy_corpse (kind=56)"
+    );
+    let cb_sr = extract_compact_board(&st);
+    let has_sr_tok = (0..cb_sr.n_ent as usize).any(|r| {
+        let row = &cb_sr.ent[r * F_ENT..(r + 1) * F_ENT];
+        row[36] > 0.5 && row[51] > 0.5
+    });
+    assert!(has_sr_tok, "Genuine CORPSE_SELF_RES battle must emit non-zero corpse denial token");
+}
+
+#[test]
+fn test_g87_pikeman_1step_impale_zoc_pinned_fleeing_roadblock_no_wander() {
+    // Reconstruct R6 Noble mirror: Pikeman on L1 hill (10,8) AP=9, ally Greatsword (11,6) pinning fleeing
+    // enemy Footman (12,6) in ZoC, active enemy Royal Knight unreachable at (14,6), plus an UNPINNED fleeing
+    // foe off to the southwest at (8,9) that must remain ignored.
+    let payload_ap9 = json!({
+        "w": 18, "h": 16, "round": 6, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 10, "tq": [10, 2, 20, 21, 22],
+        "tiles": [[10, 8, 1, 0, 0, 0, 0]],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 10, "y": 8, "hp": 85, "hpMax": 85,
+                "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140,
+                "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 84, "rsk": 35, "mdef": 18, "rdef": 12, "init": 75,
+                "hasSh": false, "is2H": true, "dMin": 60, "dMax": 80, "armM": 1.0, "dirM": 0.30,
+                "mor": 3, "pAp": 5, "pMinR": 1, "pMaxR": 2, "idealR": 2, "turnDone": 0,
+                "perks": ["perk.mastery.polearm"],
+                "skSlots": [["actives.impale", 5, 11, 1, 2, 10, 9, 100, 100, 30]]
+            },
+            {
+                "id": 2, "side": 0, "x": 11, "y": 6, "hp": 105, "hpMax": 105,
+                "bArm": 230, "bArmMax": 260, "hArm": 220, "hArmMax": 240,
+                "fat": 30, "fatMax": 115, "ap": 0, "apMax": 9,
+                "msk": 86, "rsk": 35, "mdef": 28, "rdef": 15, "init": 72,
+                "hasSh": false, "is2H": true, "dMin": 85, "dMax": 100, "mor": 3,
+                "pAp": 6, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 1
+            },
+            {
+                "id": 20, "side": 1, "x": 12, "y": 6, "hp": 42, "hpMax": 85,
+                "bArm": 60, "bArmMax": 200, "hArm": 80, "hArmMax": 190,
+                "fat": 45, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 22, "rdef": 15, "init": 68,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 35, "dMax": 50, "mor": 0,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 0
+            },
+            {
+                "id": 21, "side": 1, "x": 14, "y": 6, "hp": 110, "hpMax": 110,
+                "bArm": 280, "bArmMax": 300, "hArm": 260, "hArmMax": 300,
+                "fat": 25, "fatMax": 115, "ap": 0, "apMax": 9,
+                "msk": 90, "rsk": 35, "mdef": 38, "rdef": 20, "init": 70,
+                "hasSh": true, "shC": 32, "shM": 18, "shR": 18,
+                "dMin": 50, "dMax": 60, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 1
+            },
+            {
+                "id": 22, "side": 1, "x": 8, "y": 9, "hp": 50, "hpMax": 85,
+                "bArm": 80, "bArmMax": 150, "hArm": 80, "hArmMax": 150,
+                "fat": 40, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 70, "rsk": 30, "mdef": 12, "rdef": 10, "init": 65,
+                "hasSh": false, "dMin": 30, "dMax": 45, "mor": 0,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_ap9, _) = parse_live_public_json(&payload_ap9, 87531).expect("R6 pikeman AP=9 scene");
+    let cands_ap9 = generate_candidates_rs(&st_ap9, 0, 32);
+    let has_sa_pinned = cands_ap9.iter().any(|c| {
+        c.kind == STEP_AND_ATTACK_KIND
+            && c.target_uid == 2
+            && st_ap9.map.tile_dist(st_ap9.actors[0].tile, c.dest_tile) == 1
+    });
+    assert!(
+        has_sa_pinned,
+        "Pikeman at AP=9 with no reachable active foe MUST propose 1-step STEP_AND_ATTACK_KIND against ZoC-pinned fleeing roadblock (uid=2)"
+    );
+    let has_sa_unpinned = cands_ap9.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.target_uid == 4);
+    assert!(
+        !has_sa_unpinned,
+        "Unpinned fleeing enemy (uid=4, zoc=0) must STILL be excluded from STEP_AND_ATTACK_KIND while active foe remains"
+    );
+
+    // Stage 2: Pikeman already stepped to (11,7) with AP=6 (distance 2 from ZoC-pinned fleeing uid=2).
+    // Even if ATTACK_PRIMARY_KIND ties Plan A baseline under Paired-CRN, decide_plan_b_on_state MUST emit
+    // explicit `override_active == true` + `ATTACK_PRIMARY_KIND` targeting uid=2!
+    let mut st_ap6 = st_ap9.fast_clone(87532);
+    let t_old = st_ap6.actors[0].tile;
+    let t_step = (0..st_ap6.map.n_tiles).find(|&i| st_ap6.map.pos_x[i] == 11 && st_ap6.map.pos_y[i] == 7).unwrap();
+    st_ap6.occ_actor[t_old as usize] = -1;
+    st_ap6.actors[0].tile = t_step as i16;
+    st_ap6.occ_actor[t_step] = 0;
+    st_ap6.actors[0].ap = 6;
+    st_ap6.actors[0].wait_spent = 1;
+    // Move unpinned uid=4 far away so uid=2 is the sole standing target
+    let t4_old = st_ap6.actors[4].tile;
+    let t4_far = (0..st_ap6.map.n_tiles).find(|&i| st_ap6.map.pos_x[i] == 2 && st_ap6.map.pos_y[i] == 14).unwrap();
+    st_ap6.occ_actor[t4_old as usize] = -1;
+    st_ap6.actors[4].tile = t4_far as i16;
+    st_ap6.occ_actor[t4_far] = 4;
+
+    let cands_ap6 = generate_candidates_rs(&st_ap6, 0, 32);
+    assert!(
+        cands_ap6.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 2),
+        "Pikeman at (11,7) AP=6 must propose ATTACK_PRIMARY_KIND targeting ZoC-pinned fleeing uid=2"
+    );
+    let mut cfg = crate::plan_b_eval::PlanBDecisionConfig::default();
+    cfg.budget_ms = 300;
+    cfg.max_sims = 384;
+    cfg.n_beliefs = 4;
+    cfg.ranker_ready = false;
+    cfg.use_internal_nn_priors = false;
+    cfg.enable_fast_screen = false;
+    cfg.gate_mode = "eb".to_string();
+    let dec = crate::plan_b_eval::decide_plan_b_on_state(&st_ap6, 0, &cfg);
+    assert!(
+        dec.override_active && dec.best_cand.kind == ATTACK_PRIMARY_KIND && dec.best_cand.target_uid == 2,
+        "Paired-CRN Sim-to-Real tiebreak must explicitly emit ATTACK_PRIMARY_KIND on ZoC-pinned fleeing roadblock (got ov={} kind={} tgt={} gap={:.3} sims={} vis={:?} q={:?} diff={:?})",
+        dec.override_active,
+        dec.best_cand.kind,
+        dec.best_cand.target_uid,
+        dec.gap,
+        dec.total_sims,
+        dec.cand_visits,
+        dec.cand_q,
+        dec.combined
+    );
+}

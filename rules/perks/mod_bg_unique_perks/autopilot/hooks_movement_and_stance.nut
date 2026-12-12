@@ -617,6 +617,64 @@ local F = A.Frontline;
                     }
                 }
             }
+            // Yield 0-attack multi-turn detour walks (e.g. circling behind allied walls) when an immediate standing strike
+            // or non-retreating 1-step Reach-2 strike is available against a ZoC-pinned fleeing roadblock enemy.
+            if (!veto && stopTile.ID != myTile.ID && !F.isRangedRole(_entity) && !F.isCasterRole(_entity))
+            {
+                local atkChk = F.cheapestMeleeSkill(_entity, true);
+                if (atkChk != null)
+                {
+                    local reqAPChk = effAtkAP != null ? effAtkAP : atkChk.getActionPointCost();
+                    local canHitActiveAfterMove = false;
+                    local curMinActiveD = 99;
+                    foreach (feAct in info.Enemies)
+                    {
+                        if (feAct.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        local ftAct = feAct.getTile();
+                        local dAct = myTile.getDistanceTo(ftAct);
+                        if (dAct < curMinActiveD) curMinActiveD = dAct;
+                        if (approxApAfter >= reqAPChk && atkChk.isUsableOn(ftAct, stopTile))
+                            canHitActiveAfterMove = true;
+                    }
+                    if (!canHitActiveAfterMove)
+                    {
+                        local isUnshReach2Pin = !::BGP.hasShield(_entity) && _entity.getIdealRange() >= 2;
+                        foreach (fePin in info.Enemies)
+                        {
+                            if (fePin.getMoraleState() != ::Const.MoraleState.Fleeing) continue;
+                            local ftPin = fePin.getTile();
+                            if (ftPin.getZoneOfControlCountOtherThan(fePin.getAlliedFactions()) <= 0) continue;
+                            if (fePin.getSkills().hasSkill("effects.riposte")) continue;
+                            if (atkChk.isAffordable() && atkChk.isUsableOn(ftPin, myTile))
+                            {
+                                veto = true;
+                                break;
+                            }
+                            if (isUnshReach2Pin && myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+                            {
+                                local spPin = F.findSameTurnStrikePlan(_entity, [fePin]);
+                                if (spPin != null && spPin.Tile != null
+                                    && myTile.getDistanceTo(spPin.Tile) <= 1
+                                    && spPin.Tile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+                                {
+                                    local dstMinActiveD = 99;
+                                    foreach (feAct2 in info.Enemies)
+                                    {
+                                        if (feAct2.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                                        local dAct2 = spPin.Tile.getDistanceTo(feAct2.getTile());
+                                        if (dAct2 < dstMinActiveD) dstMinActiveD = dAct2;
+                                    }
+                                    if (dstMinActiveD <= curMinActiveD)
+                                    {
+                                        veto = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // High-ground discipline on `stopTile` (never step onto a low tile directly adjacent to an elevated melee enemy!).
             if (!veto && stopTile.ID != myTile.ID && !F.isRangedRole(_entity) && !F.isCasterRole(_entity))
             {

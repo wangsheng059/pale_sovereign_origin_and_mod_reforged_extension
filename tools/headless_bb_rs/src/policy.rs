@@ -9738,6 +9738,75 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         } else {
             0.0
         };
+        // Precompute whether any non-fleeing (active) enemy is melee-strikeable this turn (standing or via a reachable tile)
+        // plus current distance to nearest active enemy, so 1-step opportunistic strikes on ZoC-pinned fleeing roadblocks
+        // are allowed strictly when no active foe is reachable to hit this turn.
+        let mut cur_min_active_d = 99i32;
+        if n_active_foes > 0 {
+            for &fi_a in &foes[..nf] {
+                if b.actors[fi_a].morale != MORALE_FLEEING {
+                    cur_min_active_d = cur_min_active_d.min(b.map.tile_dist(a.tile, b.actors[fi_a].tile));
+                }
+            }
+        }
+        let can_melee_strike_active_now = if !pri.is_ranged && can_pri_atk && n_active_foes > 0 {
+            let is_unsh_r2_chk = !a.has_shield() && !a.is_chief() && pri.max_r >= 2;
+            let mut found_act = false;
+            if a.ap >= pri.ap_cost && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max) {
+                for &fi_a in &foes[..nf] {
+                    let fe_a = &b.actors[fi_a];
+                    if fe_a.morale == MORALE_FLEEING {
+                        continue;
+                    }
+                    let d_a = b.map.tile_dist(a.tile, fe_a.tile);
+                    let dl_a = (cur_lvl - b.map.levels[fe_a.tile as usize]).abs();
+                    if d_a >= pri.min_r && d_a <= pri.max_r && dl_a <= 1 && !riposte_counter_risk_rs(b, uid, fi_a, a.tile, &pri).0 {
+                        found_act = true;
+                        break;
+                    }
+                }
+            }
+            if !found_act {
+                'chk_tiles: for ri_c in 0..rg.n_reach {
+                    let tc = rg.reachable[ri_c];
+                    if tc == a.tile {
+                        continue;
+                    }
+                    let tcu = tc as usize;
+                    if b.occ_actor[tcu] >= 0 {
+                        continue;
+                    }
+                    let mv_ap_c = rg.best_ap[tcu];
+                    let mv_fat_c = rg.best_fat[tcu];
+                    if a.ap - mv_ap_c < pri.ap_cost || (a.uses_fatigue() && a.fat + mv_fat_c + pri.fat_cost > a.fat_max) {
+                        continue;
+                    }
+                    let dz_c = zoc_count_at(b, tc, side);
+                    if !a.has_shield() && dz_c > 2 {
+                        continue;
+                    }
+                    if is_unsh_r2_chk && dz_c > 0 {
+                        continue;
+                    }
+                    let t_lvl_c = b.map.levels[tcu];
+                    for &fi_a in &foes[..nf] {
+                        let fe_a = &b.actors[fi_a];
+                        if fe_a.morale == MORALE_FLEEING {
+                            continue;
+                        }
+                        let d_a = b.map.tile_dist(tc, fe_a.tile);
+                        let dl_a = (t_lvl_c - b.map.levels[fe_a.tile as usize]).abs();
+                        if d_a >= pri.min_r && d_a <= pri.max_r && dl_a <= 1 && !riposte_counter_risk_rs(b, uid, fi_a, tc, &pri).0 {
+                            found_act = true;
+                            break 'chk_tiles;
+                        }
+                    }
+                }
+            }
+            found_act
+        } else {
+            false
+        };
         for ri in 0..rg.n_reach {
             let t = rg.reachable[ri];
             if t == a.tile {
@@ -9806,9 +9875,26 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     });
                 for &fi in &foes[..nf] {
                     let fe = &b.actors[fi];
-                    if (n_active_foes > 0 && fe.morale == MORALE_FLEEING)
-                        || (n_active_foes == 0 && is_unreachable_fleeing_foe(b, uid, fi))
-                    {
+                    let mut is_pinned_flee_roadblock = false;
+                    if n_active_foes > 0 && fe.morale == MORALE_FLEEING {
+                        let allow_pinned_flee = !pri.is_ranged
+                            && !can_melee_strike_active_now
+                            && rg.best_steps[tu] <= 1
+                            && zoc_count_at(b, fe.tile, fe.side) >= 1
+                            && {
+                                let mut dst_min_act = 99i32;
+                                for &fi_a in &foes[..nf] {
+                                    if b.actors[fi_a].morale != MORALE_FLEEING {
+                                        dst_min_act = dst_min_act.min(b.map.tile_dist(t, b.actors[fi_a].tile));
+                                    }
+                                }
+                                dst_min_act <= cur_min_active_d
+                            };
+                        if !allow_pinned_flee {
+                            continue;
+                        }
+                        is_pinned_flee_roadblock = true;
+                    } else if n_active_foes == 0 && is_unreachable_fleeing_foe(b, uid, fi) {
                         continue;
                     }
                     let df = b.map.tile_dist(t, fe.tile);
@@ -9876,6 +9962,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             + lw_sa_d
                             - reach2_sa_pen
                             - rip_pen_sa
+                            - if is_pinned_flee_roadblock { 18.0 } else { 0.0 }
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
                             - (mv_ap as f32) * 1.5;
                         step_atk_items.push((sc_sa, t, fi as i16));

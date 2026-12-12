@@ -1222,7 +1222,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 {
                     local isRaisable = true;
                     try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
-                    if (isRaisable)
+                    local isGuardC = ::BGP.Necro.isGuardCorpse(cpObj);
+                    local isPendingSR = (!isGuardC && ::BGP.Necro.isPendingResurrection(cpObj));
+                    if (isRaisable || isPendingSR || isGuardC)
                     {
                         local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, cHeadMax = -1, cBodyMax = -1, isG = 0, isPS = 0, isSB = 0, isSR = 0, has2H = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);
@@ -1233,17 +1235,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             try { cHeadArm = cInfo.HeadArmor.tointeger(); cBodyArm = cInfo.BodyArmor.tointeger(); } catch (eSplit) {}
                             try { cHeadMax = cInfo.HeadArmorMax.tointeger(); cBodyMax = cInfo.BodyArmorMax.tointeger(); } catch (eSplitM) {}
                         }
-                        if (::BGP.Necro.isGuardCorpse(cpObj)) isG = 1;
+                        if (isGuardC) isG = 1;
+                        if (isPendingSR) isSR = 1;
                         try { if (("PaleShot" in cpObj) && cpObj.PaleShot) isPS = 1; } catch (eCP) {}
                         try {
                             if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.soulClassOfCorpse(cpObj) != null) isSB = 1;
                         } catch (eCSB) {}
                         try {
-                            if (("Type" in cpObj) && cpObj.Type != null)
-                            {
-                                local ctStr = "" + cpObj.Type;
-                                if (ctStr.find("zombie") != null) isSR = 1;
-                            }
                             if (("Tile" in cpObj) && cpObj.Tile != null && ("Items" in cpObj.Tile) && cpObj.Tile.Items != null)
                             {
                                 foreach (gIt in cpObj.Tile.Items)

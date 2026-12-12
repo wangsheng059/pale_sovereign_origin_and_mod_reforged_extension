@@ -972,6 +972,72 @@ pub fn decide_plan_b_on_state(
         }
     }
 
+    // Sim-to-Real Paired-CRN tiebreak guard: when no active (non-fleeing) foe is in standing melee range
+    // and an explicit standing ATTACK_PRIMARY_KIND against a ZoC-pinned fleeing roadblock foe tied or
+    // matched Rust's simulated Plan A baseline, emit explicit `attack_primary` so client Plan A
+    // (TargetPriorityFleeingMult) cannot drop the strike and wander.
+    if !cfg.mode_macro
+        && !override_active
+        && best_idx == 0
+        && root_uid < pub_state.n_actors
+        && res.cands.len() >= 2
+    {
+        let ra = &pub_state.actors[root_uid];
+        if ra.alive() && !ra.is_ranged() && !ra.is_chief() && ra.tile >= 0 {
+            let pri_r = AttackProfile::primary_of(ra);
+            let mut has_active_standing = false;
+            for j in 0..pub_state.n_actors {
+                let fe = &pub_state.actors[j];
+                if fe.alive()
+                    && !fe.non_combatant()
+                    && !fe.is_immobile_mortar()
+                    && fe.side != ra.side
+                    && fe.tile >= 0
+                    && fe.morale != MORALE_FLEEING
+                {
+                    let d = pub_state.map.tile_dist(ra.tile, fe.tile);
+                    let dl = (pub_state.map.levels[ra.tile as usize] - pub_state.map.levels[fe.tile as usize]).abs();
+                    if d >= pri_r.min_r && d <= pri_r.max_r && dl <= 1 {
+                        has_active_standing = true;
+                        break;
+                    }
+                }
+            }
+            if !has_active_standing {
+                let max_vis_q = (0..cand_q.len().min(cand_visits.len()))
+                    .filter(|&j| j == 0 || cand_visits[j] >= 8)
+                    .map(|j| cand_q[j])
+                    .fold(f64::NEG_INFINITY, f64::max);
+                let mut pick_i = 0usize;
+                let mut pick_q = f64::NEG_INFINITY;
+                for i in 1..res.cands.len().min(cand_diff.len()).min(cand_visits.len()) {
+                    let c = res.cands[i];
+                    if c.kind != ATTACK_PRIMARY_KIND || cand_visits[i] < 8 {
+                        continue;
+                    }
+                    let tu = c.target_uid as usize;
+                    if tu >= pub_state.n_actors || !pub_state.actors[tu].alive() || pub_state.actors[tu].tile < 0 {
+                        continue;
+                    }
+                    let fe = &pub_state.actors[tu];
+                    if fe.morale != MORALE_FLEEING || zoc_count_at(&pub_state, fe.tile, fe.side) < 1 {
+                        continue;
+                    }
+                    if cand_diff[i] >= -0.05 && cand_q[i] + 0.10 >= max_vis_q && cand_q[i] > pick_q {
+                        pick_q = cand_q[i];
+                        pick_i = i;
+                    }
+                }
+                if pick_i > 0 {
+                    best_idx = pick_i;
+                    best_cand = res.cands[pick_i];
+                    override_active = true;
+                    gap = cand_diff[pick_i].max(0.0);
+                }
+            }
+        }
+    }
+
     PlanBDecisionOutput {
         mode_macro: cfg.mode_macro,
         regime_idx,

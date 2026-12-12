@@ -1064,6 +1064,30 @@ foreach (_k, _v in {
             }
         }
 
+        // Compensate vanilla TargetPriorityFleeingMult when finishing a ZoC-pinned fleeing roadblock enemy
+        // with no non-fleeing enemy currently within weapon reach, preventing 0-attack detour wander.
+        if (fleeing && !isEngageQuery && !_skill.isRanged()
+            && _actor.getTile() != null && _target.getTile() != null
+            && _target.getTile().getZoneOfControlCountOtherThan(_target.getAlliedFactions()) > 0)
+        {
+            local myTFl = _actor.getTile();
+            local maxRFl = ::Math.max(1, _skill.getMaxRange());
+            local hasActiveInReach = false;
+            local pubFl = this.updateAndGetPublicHostiles(_actor, null);
+            foreach (feFl in pubFl.Enemies)
+            {
+                if (feFl.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local ftFl = feFl.getTile();
+                if (myTFl.getDistanceTo(ftFl) <= maxRFl && ::Math.abs(myTFl.Level - ftFl.Level) <= 1)
+                {
+                    hasActiveInReach = true;
+                    break;
+                }
+            }
+            if (!hasActiveInReach)
+                mult *= 2.2;
+        }
+
         // 1. Strongly prioritize guaranteed / likely kills on active enemies (extra weight for Berserk chaining & denying unacted enemy turns!).
         local stLive = this.enemyLiveStats(_target);
         if (isLethal)

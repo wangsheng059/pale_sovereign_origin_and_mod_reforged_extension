@@ -734,6 +734,39 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                         allowMv = false;
                                 }
                             }
+                            // Pure living-battle guard: never execute `move_occupy_corpse` unless the tile holds a pending
+                            // self-resurrecting corpse or the battle actually involves undead / Necromancers / Nachzehrers / Mentor.
+                            if (allowMv && ck == "move_occupy_corpse")
+                            {
+                                local cpMv = ::BGP.Necro.getCorpse(destTile);
+                                local hasCorpseThreat = (cpMv != null && !::BGP.Necro.isGuardCorpse(cpMv) && ::BGP.Necro.isPendingResurrection(cpMv));
+                                if (!hasCorpseThreat)
+                                {
+                                    foreach (efCp in info.Enemies)
+                                    {
+                                        if (efCp.getFlags().has("undead")
+                                            || efCp.getSkills().hasSkill("actives.raise_undead")
+                                            || efCp.getSkills().hasSkill("actives.gruesome_feast"))
+                                        {
+                                            hasCorpseThreat = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!hasCorpseThreat)
+                                {
+                                    foreach (broCp in info.Brothers)
+                                    {
+                                        if (F.isCasterRole(broCp))
+                                        {
+                                            hasCorpseThreat = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!hasCorpseThreat)
+                                    allowMv = false;
+                            }
                             if (allowMv)
                             {
                                 this.m.IsPlanBAtomic = true;

@@ -373,10 +373,49 @@ fn fill_gen82_synergy_cols(pub_s: &FlatBattleState, uid: usize, turn_rel: f32, d
     dst6[5] = if is_shaken || is_focus { 1.0 } else { 0.0 };
 }
 
+/// Side-neutral check for whether corpses carry real tactical mechanics in this battle
+/// (undead, Necromancers/Mentors, corpse-consuming Nachzehrers, Crusader Sanctify, or flagged special corpses).
+/// In pure living battles with only ordinary dead humans/beasts, corpses have zero gameplay effect.
+#[inline]
+pub(crate) fn battle_has_corpse_mechanics(pub_s: &FlatBattleState) -> bool {
+    for i in 0..pub_s.n_actors {
+        let a = &pub_s.actors[i];
+        if !a.alive() || a.non_combatant() {
+            continue;
+        }
+        if a.is_undead()
+            || a.is_chief()
+            || (a.skills
+                & (SK_RAISE_UNDEAD
+                    | SK_BGP_RAISE
+                    | SK_CORPSE_EXP
+                    | SK_PALE_SOUL_BIND
+                    | SK_PALE_CORPSE_SHOT
+                    | SK_SUMMON_ZOMBIE))
+                != 0
+            || (a.tac_abil_mask & TAC_MON_FEAST) != 0
+            || a.has_skill_slot(SSID_GRUESOME_FEAST)
+            || a.has_skill_slot(SSID_CRUS_SANCTIFY)
+            || a.has_skill_slot(SSID_PALE_SPECIAL)
+        {
+            return true;
+        }
+    }
+    for t in 0..pub_s.map.n_tiles {
+        if (pub_s.corpse_tile[t]
+            & (CORPSE_SELF_RES | CORPSE_GUARD | CORPSE_PALE_SHOT | CORPSE_SOULBIND))
+            != 0
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// Strictly side-neutral corpse denial feature in `[0, 1]` for corpse tokens (col 51).
 #[inline]
 fn corpse_denial_feat(pub_s: &FlatBattleState, tile: usize) -> f32 {
-    if tile >= pub_s.map.n_tiles || pub_s.corpse_tile[tile] == 0 {
+    if !battle_has_corpse_mechanics(pub_s) || tile >= pub_s.map.n_tiles || pub_s.corpse_tile[tile] == 0 {
         return 0.0;
     }
     let cf = pub_s.corpse_tile[tile];
@@ -465,11 +504,12 @@ fn fill_gen84_public_cols(pub_s: &FlatBattleState, uid: usize, dst8: &mut [f32])
     } else {
         0.0
     };
+    let has_corpse_mech = battle_has_corpse_mechanics(pub_s);
     let mut col51 = 0.0f32;
     let mut adj_allies = 0i32;
     if a.tile >= 0 && (a.tile as usize) < pub_s.map.n_tiles {
         let tu = a.tile as usize;
-        if pub_s.corpse_tile[tu] != 0 {
+        if has_corpse_mech && pub_s.corpse_tile[tu] != 0 {
             col51 = 1.0;
         }
         for dir in 0..6 {
@@ -478,7 +518,7 @@ fn fill_gen84_public_cols(pub_s: &FlatBattleState, uid: usize, dst8: &mut [f32])
                 continue;
             }
             let nbu = nb as usize;
-            if col51 < 0.5 && pub_s.corpse_tile[nbu] != 0 && pub_s.occ_actor[nbu] < 0 {
+            if has_corpse_mech && col51 < 0.5 && pub_s.corpse_tile[nbu] != 0 && pub_s.occ_actor[nbu] < 0 {
                 let cf = pub_s.corpse_tile[nbu];
                 if (cf & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) != 0 {
                     col51 = 0.5;
@@ -742,18 +782,20 @@ pub fn extract_public_graph_with_cands(
     // 3. Gen 78 v3: Append up to `MAX_NN_CORPSES = 8` strictly-visible highest-value corpse tokens (side-neutral!)
     //    Prioritize corpses with nearby enemies (high CE/Raise leverage) + high HP/armor.
     let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
-    for t in 0..pub_s.map.n_tiles {
-        if pub_s.corpse_tile[t] != 0 {
-            let mut adj_any = 0i32;
-            if pub_s.occ_actor[t] >= 0 { adj_any += 1; }
-            for dir in 0..6 {
-                let nb = pub_s.map.neighbors[t][dir];
-                if nb >= 0 && pub_s.occ_actor[nb as usize] >= 0 {
-                    adj_any += 1;
+    if battle_has_corpse_mechanics(&pub_s) {
+        for t in 0..pub_s.map.n_tiles {
+            if pub_s.corpse_tile[t] != 0 {
+                let mut adj_any = 0i32;
+                if pub_s.occ_actor[t] >= 0 { adj_any += 1; }
+                for dir in 0..6 {
+                    let nb = pub_s.map.neighbors[t][dir];
+                    if nb >= 0 && pub_s.occ_actor[nb as usize] >= 0 {
+                        adj_any += 1;
+                    }
                 }
+                let val = adj_any * 120 + (pub_s.corpse_max_hp[t] as i32) + (pub_s.corpse_armor[t] as i32) / 2;
+                vis_corpses.push((t as i16, val));
             }
-            let val = adj_any * 120 + (pub_s.corpse_max_hp[t] as i32) + (pub_s.corpse_armor[t] as i32) / 2;
-            vis_corpses.push((t as i16, val));
         }
     }
     let n_vis_corpses_total = vis_corpses.len() as f32;
@@ -4007,17 +4049,19 @@ pub fn extract_compact_board_from_public(
         }
     }
 
-    // Visible corpses (up to 8, side-neutral)
+    // Visible corpses (up to 8, side-neutral; omitted in pure living battles with no corpse mechanics)
     let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
-    for t in 0..pub_s.map.n_tiles {
-        if pub_s.corpse_tile[t] != 0 {
-            let mut adj_any = if pub_s.occ_actor[t] >= 0 { 1i32 } else { 0i32 };
-            for dir in 0..6 {
-                let nb = pub_s.map.neighbors[t][dir];
-                if nb >= 0 && pub_s.occ_actor[nb as usize] >= 0 { adj_any += 1; }
+    if battle_has_corpse_mechanics(&pub_s) {
+        for t in 0..pub_s.map.n_tiles {
+            if pub_s.corpse_tile[t] != 0 {
+                let mut adj_any = if pub_s.occ_actor[t] >= 0 { 1i32 } else { 0i32 };
+                for dir in 0..6 {
+                    let nb = pub_s.map.neighbors[t][dir];
+                    if nb >= 0 && pub_s.occ_actor[nb as usize] >= 0 { adj_any += 1; }
+                }
+                let val = adj_any * 120 + (pub_s.corpse_max_hp[t] as i32) + (pub_s.corpse_armor[t] as i32) / 2;
+                vis_corpses.push((t as i16, val));
             }
-            let val = adj_any * 120 + (pub_s.corpse_max_hp[t] as i32) + (pub_s.corpse_armor[t] as i32) / 2;
-            vis_corpses.push((t as i16, val));
         }
     }
     let n_vis_corpses_total = vis_corpses.len() as f32;
