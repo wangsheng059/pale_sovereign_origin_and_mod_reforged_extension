@@ -238,7 +238,7 @@ pub(super) fn add_wait_and_stances(
     alts: &mut Vec<CandidateAction>,
     min_foe_d: i32,
 ) {
-    let CandidateContext { b, uid, a, side, my_zoc, foes, has_unacted_melee_2_4, .. } = *ctx;
+    let CandidateContext { b, uid, a, side, my_zoc, foes, has_unacted_melee_2_4, is_wide_enum, .. } = *ctx;
 
     if a.can_second_wind_wait() {
         push_cand_dedup(alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
@@ -325,6 +325,8 @@ pub(super) fn add_wait_and_stances(
         }
         if allow_wait {
             push_cand_dedup(alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: wait_prio });
+        } else if is_wide_enum {
+            push_cand_dedup(alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 24 });
         }
     } else if a.wait_spent != 0 && my_zoc == 0 && min_foe_d >= 3 {
         // Gen 86 P0 #2: Explicit Phase-2 Hold/Pass candidate (`kind=57`) so Plan B can hold position cleanly
@@ -355,22 +357,32 @@ pub(super) fn add_wait_and_stances(
     }
     // 7b. Gen 82 Expanded Tactical Action Pool (`38..45`: unified on `slot_ap_fat`!)
     if a.disarm_turns == 0 {
-        // 38. 3-tile melee arc (`swing` / `rf_cleaving_swing` / `shatter` / `sweep`, zero friendly fire, >=2 foes hit)
+        // 38. 3-tile dist-1 melee arc (`swing` / `rf_cleaving_swing` / `shatter` / `sweep`, zero friendly fire)
+        let has_sweep = a.has_skill_slot(SSID_AOE_SWEEP)
+            || ((a.skills & SK_AOE_SWEEP) != 0 && a.n_skill_slots == 0);
         let (aoe_sw_ap, aoe_sw_fat) = a.slot_ap_fat(SSID_AOE_SWEEP, 6, 28);
-        if (a.skills & SK_AOE_SWEEP) != 0 && !a.is_ranged() && a.ap >= aoe_sw_ap && (!a.uses_fatigue() || a.fat + aoe_sw_fat <= a.fat_max) {
-            let mut sw_items: Vec<(f32, i16, i16)> = Vec::new();
+        if has_sweep
+            && !a.is_live_slot_root_unusable(SSID_AOE_SWEEP)
+            && !a.is_ranged()
+            && a.ap >= aoe_sw_ap
+            && (!a.uses_fatigue() || a.fat + aoe_sw_fat <= a.fat_max)
+        {
+            let mut sw_items: Vec<(f32, i16, i16, usize)> = Vec::new();
+            let min_hits: usize = if is_wide_enum { 1 } else { 2 };
             for d0 in 0..6 {
                 let aim = b.map.neighbors[a.tile as usize][d0];
                 if aim < 0 { continue; }
                 let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
                 let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
-                if nal_hit == 0 && nf_hit >= 2 && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
-                    sw_items.push((tsc + (nf_hit as f32) * 35.0, aim, p_foe));
+                if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
+                    sw_items.push((tsc + (nf_hit as f32) * 35.0, aim, p_foe, nf_hit));
                 }
             }
-            sw_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-            for (idx, &(_, aim, pf)) in sw_items.iter().take(2).enumerate() {
-                push_cand_dedup(alts, CandidateAction { kind: AOE_SWING_KIND, dest_tile: aim, target_uid: pf, prio_q: 94 - (idx as i16) * 7 });
+            sw_items.sort_by(|x, y| y.3.cmp(&x.3).then(y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal)).then(x.1.cmp(&y.1)));
+            let cap_aoe = if is_wide_enum { 6 } else { 2 };
+            for (idx, &(_, aim, pf, nfh)) in sw_items.iter().take(cap_aoe).enumerate() {
+                let pq = if nfh >= 2 { 94 - (idx as i16) * 7 } else { 38 - (idx as i16).min(6) };
+                push_cand_dedup(alts, CandidateAction { kind: AOE_SWING_KIND, dest_tile: aim, target_uid: pf, prio_q: pq });
             }
         }
         // 83. Gen 88 (#34): BGP Devastating Sweep (`actives.bgp_devastating_sweep`: 6/35, shared 3R CD, enemy-only 3-arc + shockwave)
@@ -394,68 +406,131 @@ pub(super) fn add_wait_and_stances(
                     }
                 }
                 ds_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-                for (idx, &(_, aim, pf)) in ds_items.iter().take(2).enumerate() {
+                for (idx, &(_, aim, pf)) in ds_items.iter().take(if is_wide_enum { 6 } else { 2 }).enumerate() {
                     push_cand_dedup(alts, CandidateAction { kind: DEVASTATING_SWEEP_KIND, dest_tile: aim, target_uid: pf, prio_q: 96 - (idx as i16) * 7 });
                 }
             }
         }
-        // 39. 2-tile melee line (`split` / `rf_cleaving_split` / `split_axe`, zero friendly fire, 2 foes hit)
+        // 39. 2-tile melee line (`split` / `rf_cleaving_split` / `split_axe`, zero friendly fire)
         let (aoe_sp_ap, aoe_sp_fat) = a.slot_ap_fat(SSID_AOE_SPLIT, 6, 28);
-        if (a.skills & SK_AOE_SPLIT) != 0 && !a.is_ranged() && a.ap >= aoe_sp_ap && (!a.uses_fatigue() || a.fat + aoe_sp_fat <= a.fat_max) {
-            let mut sp_items: Vec<(f32, i16, i16)> = Vec::new();
+        if (a.skills & SK_AOE_SPLIT) != 0
+            && !a.is_live_slot_root_unusable(SSID_AOE_SPLIT)
+            && !a.is_ranged()
+            && a.ap >= aoe_sp_ap
+            && (!a.uses_fatigue() || a.fat + aoe_sp_fat <= a.fat_max)
+        {
+            let mut sp_items: Vec<(f32, i16, i16, usize)> = Vec::new();
+            let min_hits: usize = if is_wide_enum { 1 } else { 2 };
             for d0 in 0..6 {
                 let aim = b.map.neighbors[a.tile as usize][d0];
                 if aim < 0 || b.occ_actor[aim as usize] < 0 { continue; }
                 let (line, nl) = aoe_split_tiles(&b.map, a.tile, aim);
                 let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &line[..nl]);
-                if nal_hit == 0 && nf_hit >= 2 && !aoe_has_unsafe_riposte_rs(b, uid, &line[..nl], aoe_sp_ap, aoe_sp_fat) {
-                    sp_items.push((tsc + 55.0, aim, p_foe));
+                if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &line[..nl], aoe_sp_ap, aoe_sp_fat) {
+                    sp_items.push((tsc + 55.0, aim, p_foe, nf_hit));
                 }
             }
-            sp_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-            for (idx, &(_, aim, pf)) in sp_items.iter().take(2).enumerate() {
-                push_cand_dedup(alts, CandidateAction { kind: AOE_SPLIT_KIND, dest_tile: aim, target_uid: pf, prio_q: 93 - (idx as i16) * 7 });
+            sp_items.sort_by(|x, y| y.3.cmp(&x.3).then(y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal)).then(x.1.cmp(&y.1)));
+            for (idx, &(_, aim, pf, nfh)) in sp_items.iter().take(if is_wide_enum { 6 } else { 2 }).enumerate() {
+                let pq = if nfh >= 2 { 93 - (idx as i16) * 7 } else { 38 - (idx as i16).min(6) };
+                push_cand_dedup(alts, CandidateAction { kind: AOE_SPLIT_KIND, dest_tile: aim, target_uid: pf, prio_q: pq });
             }
         }
-        // 40. Dist-2 `reap` arc OR Dist-1 360 `thresh` / `round_swing` (zero friendly fire, >=2 foes hit)
-        let (aoe_rt_ap, aoe_rt_fat) = a.slot_ap_fat(SSID_AOE_SWEEP, 6, 28);
-        if (a.skills & SK_AOE_THRESH_REAP) != 0 && !a.is_ranged() && a.ap >= aoe_rt_ap && (!a.uses_fatigue() || a.fat + aoe_rt_fat <= a.fat_max) {
-            let is_reap = (a.flags2 & FL2_AOE_IS_REAP) != 0;
-            if is_reap {
-                let mut rp_items: Vec<(f32, i16, i16)> = Vec::new();
+        // 40. Dist-2 `reap` 3-hex arc (`SSID_AOE_REAP`, separated from `swing` and `thresh`!)
+        let has_reap = a.has_skill_slot(SSID_AOE_REAP)
+            || ((a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) != 0 && a.n_skill_slots == 0);
+        if has_reap && !a.is_live_slot_root_unusable(SSID_AOE_REAP) && !a.is_ranged() {
+            let (aoe_rp_ap, aoe_rp_fat) = a.slot_ap_fat(SSID_AOE_REAP, 6, 28);
+            if a.ap >= aoe_rp_ap && (!a.uses_fatigue() || a.fat + aoe_rp_fat <= a.fat_max) {
+                let mut rp_items: Vec<(f32, i16, i16, usize)> = Vec::new();
+                let min_hits: usize = if is_wide_enum { 1 } else { 2 };
                 for &fi in foes {
                     let aim = b.actors[fi].tile;
                     let d = b.map.tile_dist(a.tile, aim);
                     if (1..=2).contains(&d) {
                         let (arc, na) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
                         let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
-                        if nal_hit == 0 && nf_hit >= 2 {
-                            rp_items.push((tsc + (nf_hit as f32) * 36.0, aim, p_foe));
+                        if nal_hit == 0 && nf_hit >= min_hits {
+                            rp_items.push((tsc + (nf_hit as f32) * 36.0, aim, p_foe, nf_hit));
                         }
                     }
                 }
-                rp_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-                for (idx, &(_, aim, pf)) in rp_items.iter().take(2).enumerate() {
-                    push_cand_dedup(alts, CandidateAction { kind: AOE_REAP_THRESH_KIND, dest_tile: aim, target_uid: pf, prio_q: 95 - (idx as i16) * 7 });
-                }
-            } else {
-                let (ring, nr) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
-                let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles(b, side, &ring[..nr]);
-                if nal_hit == 0 && nf_hit >= 2 && p_foe >= 0
-                    && !aoe_has_unsafe_riposte_rs(b, uid, &ring[..nr], aoe_rt_ap, aoe_rt_fat)
-                {
-                    let aim = b.actors[p_foe as usize].tile;
-                    push_cand_dedup(alts, CandidateAction { kind: AOE_REAP_THRESH_KIND, dest_tile: aim, target_uid: p_foe, prio_q: 93 });
+                rp_items.sort_by(|x, y| y.3.cmp(&x.3).then(y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal)).then(x.1.cmp(&y.1)));
+                for (idx, &(_, aim, pf, nfh)) in rp_items.iter().take(if is_wide_enum { 12 } else { 2 }).enumerate() {
+                    let pq = if nfh >= 2 { 95 - (idx as i16) * 7 } else { 38 - (idx as i16).min(6) };
+                    push_cand_dedup(alts, CandidateAction { kind: AOE_REAP_THRESH_KIND, dest_tile: aim, target_uid: pf, prio_q: pq });
                 }
             }
         }
-        // 41. `fire_handgonne` 6/9-tile cone pre-aim (zero friendly fire, >=2 foes hit; exact `slot_ap_fat(..., 3, 4)`)
+        // 94. Dist-1 360-degree `thresh` / `round_swing` ring (`SSID_AOE_THRESH`, separated from `reap` & `swing`!)
+        let has_thresh = a.has_skill_slot(SSID_AOE_THRESH)
+            || ((a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) == 0 && a.n_skill_slots == 0);
+        if has_thresh && !a.is_live_slot_root_unusable(SSID_AOE_THRESH) && !a.is_ranged() {
+            let (aoe_th_ap, aoe_th_fat) = a.slot_ap_fat(SSID_AOE_THRESH, 6, 28);
+            if a.ap >= aoe_th_ap && (!a.uses_fatigue() || a.fat + aoe_th_fat <= a.fat_max) {
+                let (ring, nr) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
+                let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles(b, side, &ring[..nr]);
+                let min_hits = if is_wide_enum { 1 } else { 2 };
+                if nal_hit == 0
+                    && nf_hit >= min_hits
+                    && p_foe >= 0
+                    && !aoe_has_unsafe_riposte_rs(b, uid, &ring[..nr], aoe_th_ap, aoe_th_fat)
+                {
+                    let aim = b.actors[p_foe as usize].tile;
+                    push_cand_dedup(alts, CandidateAction { kind: AOE_THRESH_KIND, dest_tile: aim, target_uid: p_foe, prio_q: if nf_hit >= 2 { 93 } else { 38 } });
+                }
+            }
+        }
+        // 92. Ranged 7-hex cluster `actives.pale_arrow_rain` (`SSID_PALE_ARROW_RAIN`, 5 AP / 25 Fat, r=2..7, 0.65x)
+        if a.has_skill_slot(SSID_PALE_ARROW_RAIN)
+            && !a.is_live_slot_root_unusable(SSID_PALE_ARROW_RAIN)
+            && my_zoc == 0
+            && (a.ammo > 0 || (a.flags & FL_IS_RANGED) == 0)
+        {
+            let (ar_ap, ar_fat) = a.slot_ap_fat(SSID_PALE_ARROW_RAIN, 5, 25);
+            let (ar_rmin, ar_rmax) = a.slot_range(SSID_PALE_ARROW_RAIN, 2, 7);
+            if a.ap >= ar_ap && (!a.uses_fatigue() || a.fat + ar_fat <= a.fat_max) {
+                let mut ar_items: Vec<(f32, i16, i16, usize)> = Vec::new();
+                let min_hits: usize = if is_wide_enum { 1 } else { 2 };
+                for &fi in foes {
+                    let center = b.actors[fi].tile;
+                    let d = b.map.tile_dist(a.tile, center);
+                    let dl = ((b.map.levels[a.tile as usize] - b.map.levels[center as usize]) as i32).max(0);
+                    if d < ar_rmin || d > ar_rmax + dl || !has_los(&b.map, a.tile, center) {
+                        continue;
+                    }
+                    let mut cluster = [-1i16; 7];
+                    cluster[0] = center;
+                    let mut nc = 1usize;
+                    for dir in 0..6 {
+                        let nb = b.map.neighbors[center as usize][dir];
+                        if nb >= 0 {
+                            cluster[nc] = nb;
+                            nc += 1;
+                        }
+                    }
+                    let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &cluster[..nc]);
+                    if nal_hit == 0 && nf_hit >= min_hits {
+                        ar_items.push((tsc + (nf_hit as f32) * 38.0, center, p_foe, nf_hit));
+                    }
+                }
+                ar_items.sort_by(|x, y| y.3.cmp(&x.3).then(y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal)).then(x.1.cmp(&y.1)));
+                for (idx, &(_, center, pf, nfh)) in ar_items.iter().take(if is_wide_enum { 8 } else { 2 }).enumerate() {
+                    let pq = if nfh >= 2 { 94 - (idx as i16) * 7 } else { 38 - (idx as i16).min(6) };
+                    push_cand_dedup(alts, CandidateAction { kind: PALE_ARROW_RAIN_KIND, dest_tile: center, target_uid: pf, prio_q: pq });
+                }
+            }
+        }
+        // 41. `fire_handgonne` 6/9-tile cone pre-aim (zero friendly fire; allow 1-target shot in wide root enum!)
         let (hg_ap_c, hg_fat_c) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 4);
-        if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0 && my_zoc == 0 && a.ap >= hg_ap_c
+        if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0 && my_zoc == 0
+            && !a.is_live_slot_root_unusable(SSID_FIRE_HANDGONNE)
+            && a.ap >= hg_ap_c
             && (!a.uses_fatigue() || a.fat + hg_fat_c <= a.fat_max)
         {
             let has_ta = (a.effects & EFF_TAKE_AIM) != 0;
-            let mut hg_items: Vec<(f32, i16, i16)> = Vec::new();
+            let mut hg_items: Vec<(f32, i16, i16, usize)> = Vec::new();
+            let min_hits: usize = if is_wide_enum { 1 } else { 2 };
             for d in 0..6 {
                 let mid = b.map.neighbors[a.tile as usize][d];
                 if mid < 0 { continue; }
@@ -463,14 +538,15 @@ pub(super) fn add_wait_and_stances(
                     if aim < 0 || b.map.tile_dist(a.tile, aim) != 2 { continue; }
                     let (cone, nc) = handgonne_cone_tiles(&b.map, a.tile, aim, has_ta);
                     let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &cone[..nc]);
-                    if nal_hit == 0 && nf_hit >= 2 {
-                        hg_items.push((tsc + (nf_hit as f32) * 42.0, aim, p_foe));
+                    if nal_hit == 0 && nf_hit >= min_hits {
+                        hg_items.push((tsc + (nf_hit as f32) * 42.0, aim, p_foe, nf_hit));
                     }
                 }
             }
-            hg_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-            for (idx, &(_, aim, pf)) in hg_items.iter().take(2).enumerate() {
-                push_cand_dedup(alts, CandidateAction { kind: FIRE_HANDGONNE_KIND, dest_tile: aim, target_uid: pf, prio_q: 97 - (idx as i16) * 7 });
+            hg_items.sort_by(|x, y| y.3.cmp(&x.3).then(y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal)).then(x.1.cmp(&y.1)));
+            for (idx, &(_, aim, pf, nfh)) in hg_items.iter().take(if is_wide_enum { 6 } else { 2 }).enumerate() {
+                let pq = if nfh >= 2 { 97 - (idx as i16) * 7 } else { 42 - (idx as i16).min(6) };
+                push_cand_dedup(alts, CandidateAction { kind: FIRE_HANDGONNE_KIND, dest_tile: aim, target_uid: pf, prio_q: pq });
             }
         }
         // 42. `puncture` armor-bypass strike against heavily armored / Shieldwall living enemies (zero double-discount!)
@@ -480,12 +556,14 @@ pub(super) fn add_wait_and_stances(
         {
             let p_prof = puncture_profile(&a);
             let mut pu_items: Vec<(f32, i16)> = Vec::new();
+            let mut pu_wide: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
+                if !b.is_root_skill_target_ok(uid, None, SSID_PUNCTURE, fi) {
+                    continue;
+                }
                 let e = &b.actors[fi];
                 if b.map.tile_dist(a.tile, e.tile) == 1
                     && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
-                    && (e.body_arm >= 95 || (e.effects & EFF_SHIELDWALL) != 0 || (e.effects & EFF_CHAMPION) != 0)
-                    && (e.flags & FL_SKELETON) == 0
                 {
                     let (rv_pu, rp_pu) = riposte_counter_risk_rs(b, uid, fi, a.tile, &p_prof);
                     if rv_pu {
@@ -496,10 +574,19 @@ pub(super) fn add_wait_and_stances(
                     let s = hc * ehp * 1.4 + (e.body_arm as f32) * 0.18 + enemy_threat_score(e) * 0.45
                         + if is_side_focus_target(b, side, fi) { 22.0 } else { 0.0 }
                         - rp_pu;
-                    pu_items.push((s, fi as i16));
+                    if (e.body_arm >= 95 || (e.effects & EFF_SHIELDWALL) != 0 || (e.effects & EFF_CHAMPION) != 0)
+                        && (e.flags & FL_SKELETON) == 0
+                    {
+                        pu_items.push((s, fi as i16));
+                    } else if is_wide_enum {
+                        pu_wide.push((s, fi as i16));
+                    }
                 }
             }
-            push_top_targets(alts, &mut pu_items, 2, PUNCTURE_KIND, a.tile, 90, 8);
+            push_top_targets(alts, &mut pu_items, if is_wide_enum { usize::MAX } else { 2 }, PUNCTURE_KIND, a.tile, 90, 8);
+            if is_wide_enum && !pu_wide.is_empty() {
+                push_top_targets(alts, &mut pu_wide, usize::MAX, PUNCTURE_KIND, a.tile, 40, 2);
+            }
         }
         // 43. `riposte` sword counter-stance strictly when enemies will actually swing at `uid` before next turn
         //     (suppresses manual cast when `perk.rf_en_garde` grants it for free, when nearby foes already acted &

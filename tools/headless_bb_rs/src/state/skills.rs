@@ -140,6 +140,10 @@ pub const SSID_VAMPIRE_BITE: u8 = 132;
 pub const SSID_DYNAMIC_DUO_SHUFFLE: u8 = 133;
 pub const SSID_DYNAMIC_DUO_SELECT: u8 = 134;
 pub const SSID_RUPTURE: u8 = 135;
+// Gen 88 Round 5.2: Separate AoE shape slots so swing/reap/thresh/arrow_rain never collide!
+pub const SSID_AOE_REAP: u8 = 136;
+pub const SSID_AOE_THRESH: u8 = 137;
+pub const SSID_PALE_ARROW_RAIN: u8 = 138;
 // Backward-compatible group aliases
 pub const SSID_SM_STANCE: u8 = SSID_SM_STANCE_HS;
 pub const SSID_OFFICER_CMD: u8 = SSID_RF_COMMAND;
@@ -416,8 +420,10 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.decapitate" => SSID_DECAPITATE,
         "actives.puncture" => SSID_PUNCTURE,
         "actives.shatter" | "actives.swing" | "actives.rf_cleaving_swing" | "actives.sweep"
-        | "actives.thresh" | "actives.round_swing" | "actives.reap"
-        | "actives.pale_arrow_rain" => SSID_AOE_SWEEP,
+        | "actives.rf_voulge_cleave" | "actives.censer_castigate" => SSID_AOE_SWEEP,
+        "actives.reap" => SSID_AOE_REAP,
+        "actives.thresh" | "actives.round_swing" => SSID_AOE_THRESH,
+        "actives.pale_arrow_rain" => SSID_PALE_ARROW_RAIN,
         "actives.bgp_devastating_sweep" => SSID_DEVASTATING_SWEEP,
         "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance" => SSID_AOE_SPLIT,
         "actives.charge" | "actives.unstoppable_charge" => SSID_CHARGE,

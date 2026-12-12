@@ -176,9 +176,12 @@ pub fn on_non_free_skill_executed(
         }
         a.opp_primed = 0;
     }
-    // #82 `perk.rf_battle_fervor`: any attack (hit or miss) marks HasAttackedThisTurn.
+    // #82 `perk.rf_battle_fervor` & Round 5.2 `perk.rf_unstoppable`: any attack marks turn attack flag.
     if is_attack {
         a.bfv_attacked_turn = 1;
+        if (a.perks2 & PERK2_UNSTOPPABLE) != 0 {
+            a.unstoppable_gaining = 1;
+        }
     }
 }
 

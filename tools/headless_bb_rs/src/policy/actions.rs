@@ -69,6 +69,10 @@ pub const MON_SCHRAT_SMALL_ROOT_KIND: u8 = 88;
 pub const VAMPIRE_BITE_KIND: u8 = 89;
 pub const DYNAMIC_DUO_SHUFFLE_KIND: u8 = 90;
 pub const DYNAMIC_DUO_SELECT_KIND: u8 = 91;
+// Gen 88 Round 5.2 dedicated atomic kinds (separated AoE shapes & standalone Rally)
+pub const PALE_ARROW_RAIN_KIND: u8 = 92;
+pub const RALLY_KIND: u8 = 93;
+pub const AOE_THRESH_KIND: u8 = 94;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;
@@ -243,6 +247,9 @@ pub fn atomic_kind_name(kind: u8) -> &'static str {
         89 => "vampire_bite",
         90 => "dynamic_duo_shuffle",
         91 => "dynamic_duo_select",
+        92 => "pale_arrow_rain",
+        93 => "rally",
+        94 => "aoe_thresh",
         _ => "base",
     }
 }

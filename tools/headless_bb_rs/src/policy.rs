@@ -21,7 +21,7 @@ mod tactics;
 mod threat;
 
 pub use actions::*;
-pub use candidates::{generate_candidates_rs, generate_enemy_min_cands_rs};
+pub use candidates::{generate_candidates_rs, generate_candidates_unpruned_rs, generate_enemy_min_cands_rs};
 pub use control::{
     best_pre_rally_step_tile, execute_break_free_rs, execute_hold_steady_rs,
     execute_hook_shield_rs, execute_line_breaker_rs, execute_sm_stance_rs, execute_sm_tackle_rs,

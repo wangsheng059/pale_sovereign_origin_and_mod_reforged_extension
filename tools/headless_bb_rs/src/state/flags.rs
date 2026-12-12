@@ -132,6 +132,7 @@ pub const PERK2_PHYS_STATUS_RES: u64 = 1 << 51;
 pub const PERK2_IMM_SURROUND: u64 = 1 << 52;
 pub const PERK2_IMM_INJURY: u64 = 1 << 53;
 pub const PERK2_PRI_QUICK_SHOT: u64 = 1 << 54;
+pub const PERK2_UNSTOPPABLE: u64 = 1 << 55;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;

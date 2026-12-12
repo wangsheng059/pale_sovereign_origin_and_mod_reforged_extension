@@ -26,9 +26,10 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if !prof.later_hit && !prof.is_whirl_extra {
         b.skill_exec_seq = b.skill_exec_seq.wrapping_add(1).max(1);
     }
+    let mut last_bb_hit: Option<(usize, i32, bool)> = None;
     let executed = if !prof.cascade || prof.nether_step || prof.ghost_touch || prof.is_aoe || prof.is_stun || prof.is_disarm
         || prof.is_decap || prof.is_knockback || prof.is_hook || prof.is_pummel || prof.is_repel || prof.is_puncture {
-        execute_attack_hit(b, atk_uid, tgt_uid, prof)
+        execute_attack_hit(b, atk_uid, tgt_uid, prof, &mut last_bb_hit)
     } else {
         let a = &b.actors[atk_uid];
         let chk_fat = if prof.fat_is_final { prof.fat_cost } else { a.active_skill_fat_cost(prof.fat_cost) };
@@ -39,13 +40,13 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         hit_profile.dmg_mult /= 3.0;
         hit_profile.use_shield = false;
         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
-        let mut hit = execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile);
+        let mut hit = execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit);
         hit_profile.ap_cost = 0;
         hit_profile.fat_cost = 0;
         hit_profile.later_hit = true;
         for _ in 1..3 {
             if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() { break; }
-            hit |= execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile);
+            hit |= execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit);
         }
         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
         if b.death_burst_defer_depth == 0 {
@@ -53,6 +54,40 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
         hit
     };
+    // Gen 88 (#81): `perk.rf_bone_breaker` executes once post-skill (`onAnySkillExecuted`) using the
+    // last landed hit's info, checking Mace + Blunt + 5-status target and rolling 1H 50% BEFORE
+    // registering `RF_isNewSkillUseOrEntity` (`bone_breaker_hit_mask`) and `__TargetsThisTurn`.
+    if executed {
+        if let Some((actual_tgt, hp_dmg, is_blunt_atk)) = last_bb_hit {
+            if hp_dmg >= 1
+                && !prof.is_crush_armor
+                && is_blunt_atk
+                && (b.actors[atk_uid].perks2 & PERK2_BONE_BREAKER) != 0
+                && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0
+                && b.actors[actual_tgt].alive()
+                && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
+                && (b.actors[actual_tgt].perks2 & PERK2_IMM_INJURY) == 0
+                && target_has_bone_breaker_status(&b.actors[actual_tgt])
+            {
+                let bb_bit = 1u64 << (actual_tgt.min(63));
+                if b.actors[atk_uid].bone_breaker_last_seq != b.skill_exec_seq {
+                    b.actors[atk_uid].bone_breaker_last_seq = b.skill_exec_seq;
+                    b.actors[atk_uid].bone_breaker_hit_mask = 0;
+                }
+                if (b.actors[atk_uid].bone_breaker_turn_mask & bb_bit) == 0 {
+                    if b.actors[atk_uid].is_2h() || b.rng.randint(1, 100) <= 50 {
+                        if (b.actors[atk_uid].bone_breaker_hit_mask & bb_bit) == 0 {
+                            b.actors[atk_uid].bone_breaker_hit_mask |= bb_bit;
+                            b.actors[atk_uid].bone_breaker_turn_mask |= bb_bit;
+                            if b.actors[actual_tgt].injury_count < 3 {
+                                b.actors[actual_tgt].injury_count += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // Gen 88 Round 5 (#73/#74/#75/#77/#82): Post-execution perk hooks on non-free active attacks
     if executed
         && !prof.later_hit
@@ -160,7 +195,13 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     executed
 }
 
-fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> bool {
+fn execute_attack_hit(
+    b: &mut FlatBattleState,
+    atk_uid: usize,
+    tgt_uid: usize,
+    prof: &AttackProfile,
+    bb_last_hit: &mut Option<(usize, i32, bool)>,
+) -> bool {
     if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
         return false;
     }
@@ -1490,7 +1531,6 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
     }
     // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Bear Down 0.66x, Gash Sword 0.50/0.67x, Gouge Cleaver 0.50/0.66x, Undead 1.33x, Head 1.25x)
-    let mut injured_this_hit = false;
     if hp_dmg >= 10
         && !prof.is_crush_armor
         && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
@@ -1510,36 +1550,12 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         let ratio = (hp_dmg as f32) / (b.actors[actual_tgt].hp_max.max(1) as f32);
         if ratio >= thr {
             b.actors[actual_tgt].injury_count += 1;
-            injured_this_hit = true;
         }
     }
-    // Gen 88 (#81): `perk.rf_bone_breaker` — Mace + Blunt hit on 5-status target (100% 2H / 50% 1H, 1/target/turn, deduped per cast)
-    if hp_dmg >= 1
-        && !prof.is_crush_armor
-        && is_blunt_atk
-        && (b.actors[atk_uid].perks2 & PERK2_BONE_BREAKER) != 0
-        && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0
-        && b.actors[actual_tgt].alive()
-        && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
-        && (b.actors[actual_tgt].perks2 & PERK2_IMM_INJURY) == 0
-        && target_has_bone_breaker_status(&b.actors[actual_tgt])
-    {
-        let bb_bit = 1u64 << (actual_tgt.min(63));
-        if b.actors[atk_uid].bone_breaker_last_seq != b.skill_exec_seq {
-            b.actors[atk_uid].bone_breaker_last_seq = b.skill_exec_seq;
-            b.actors[atk_uid].bone_breaker_hit_mask = 0;
-        }
-        if (b.actors[atk_uid].bone_breaker_turn_mask & bb_bit) == 0
-            && (b.actors[atk_uid].bone_breaker_hit_mask & bb_bit) == 0
-        {
-            b.actors[atk_uid].bone_breaker_hit_mask |= bb_bit;
-            if b.actors[atk_uid].is_2h() || b.rng.randint(1, 100) <= 50 {
-                b.actors[atk_uid].bone_breaker_turn_mask |= bb_bit;
-                if !injured_this_hit && b.actors[actual_tgt].injury_count < 3 {
-                    b.actors[actual_tgt].injury_count += 1;
-                }
-            }
-        }
+    // Gen 88 (#81): Record last landed hit (`onBeforeTargetHit`) so `execute_attack` evaluates
+    // `perk.rf_bone_breaker` once post-skill (`onAnySkillExecuted`) after checking 1H 50% roll.
+    if hp_dmg >= 1 && !prof.is_crush_armor && is_blunt_atk {
+        *bb_last_hit = Some((actual_tgt, hp_dmg, is_blunt_atk));
     }
     // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)
     if hp_dmg >= 15 || ((b.actors[atk_uid].perks & PERK_FEARSOME) != 0 && hp_dmg >= 1) {

@@ -1160,6 +1160,143 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             p.is_hook = true;
             Some(p)
         }
+        AOE_SWING_KIND | AOE_SPLIT_KIND | AOE_REAP_THRESH_KIND | AOE_THRESH_KIND => {
+            let aoe_ssid = match c.kind {
+                AOE_SPLIT_KIND => SSID_AOE_SPLIT,
+                AOE_REAP_THRESH_KIND => SSID_AOE_REAP,
+                AOE_THRESH_KIND => SSID_AOE_THRESH,
+                _ => SSID_AOE_SWEEP,
+            };
+            let (aoe_ap, fc) = a.slot_ap_fat(aoe_ssid, 6, 28);
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.is_aoe = true;
+            p.ap_cost = aoe_ap;
+            p.fat_cost = fc;
+            p.fat_is_final = true;
+            p.min_r = 1;
+            p.max_r = 2;
+            p.hit_bonus -= 15;
+            if let Some((_, dm)) = a.find_skill_slot_with_meta(aoe_ssid) {
+                p.dmg_meta = dm;
+                p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
+            }
+            Some(p)
+        }
+        FIRE_HANDGONNE_KIND => {
+            let (hg_ap, fc) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 4);
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = true;
+            p.is_aoe = true;
+            p.is_handgonne = true;
+            p.ap_cost = hg_ap;
+            p.fat_cost = fc;
+            p.fat_is_final = true;
+            p.min_r = 2;
+            p.max_r = 3;
+            p.hit_bonus += 10;
+            p.dist_pen = -10;
+            if let Some((_, dm)) = a.find_skill_slot_with_meta(SSID_FIRE_HANDGONNE) {
+                p.dmg_meta = dm;
+                p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
+            }
+            Some(p)
+        }
+        JUGGERNAUT_CHARGE_KIND => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.min_r = 1;
+            p.max_r = 1;
+            p.dmg_mult *= 1.5;
+            Some(p)
+        }
+        NETHER_STEP_KIND => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.min_r = 1;
+            p.max_r = 1;
+            p.nether_step = true;
+            Some(p)
+        }
+        GHOST_TOUCH_KIND => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.min_r = 1;
+            p.max_r = 1;
+            p.ghost_touch = true;
+            p.dir_mult = 1.0;
+            p.arm_mult = 0.0;
+            Some(p)
+        }
+        PALE_SOUL_STRIKE_KIND => {
+            let (ss_ap, ss_fat) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
+            let (ss_rmin, ss_rmax) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.is_soul_strike = true;
+            p.ap_cost = ss_ap;
+            p.fat_cost = ss_fat;
+            p.fat_is_final = true;
+            p.min_r = ss_rmin;
+            p.max_r = ss_rmax;
+            Some(p)
+        }
+        DEVASTATING_SWEEP_KIND => {
+            let (sw_ap, sw_fat) = a.slot_ap_fat(SSID_DEVASTATING_SWEEP, 6, 35);
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.is_aoe = true;
+            p.is_devastating = true;
+            p.sec_flags |= SEC_FL_DEVASTATING_BLOW;
+            p.ap_cost = sw_ap;
+            p.fat_cost = sw_fat;
+            p.fat_is_final = true;
+            p.min_r = 1;
+            p.max_r = 1;
+            p.dmg_mult = 1.40;
+            p.dir_mult = (p.dir_mult + 0.30).min(1.0);
+            if let Some((sl, dm)) = a.find_skill_slot_with_meta(SSID_DEVASTATING_SWEEP) {
+                if sl.dmg_mult_pct > 0 {
+                    p.dmg_mult = (sl.dmg_mult_pct as f32) * 0.01;
+                }
+                p.hit_bonus += sl.hit_bonus as i32;
+                p.dmg_meta = dm;
+                p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
+            }
+            Some(p)
+        }
+        PALE_ARROW_RAIN_KIND => {
+            let (ar_ap, fc) = a.slot_ap_fat(SSID_PALE_ARROW_RAIN, 5, 25);
+            let (ar_rmin, ar_rmax) = a.slot_range(SSID_PALE_ARROW_RAIN, 2, 7);
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = true;
+            p.is_aoe = true;
+            p.ap_cost = ar_ap;
+            p.fat_cost = fc;
+            p.fat_is_final = true;
+            p.min_r = ar_rmin;
+            p.max_r = ar_rmax;
+            p.dmg_mult *= 0.65;
+            Some(p)
+        }
+        MON_CRUSADER_KIND if matches!(c.dest_tile, CRUS_SUB_HOLY_SMITE | CRUS_SUB_MERCY) => {
+            let (sub_ssid, def_ap, def_fat, def_rmin, def_rmax) = if c.dest_tile == CRUS_SUB_HOLY_SMITE {
+                (SSID_CRUS_HOLY_SMITE, 6, 20, 1, 2)
+            } else {
+                (SSID_CRUS_MERCY, 4, 15, 1, 1)
+            };
+            let (ap_c, fat_c) = a.slot_ap_fat(sub_ssid, def_ap, def_fat);
+            let (rmin, rmax) = a.slot_range(sub_ssid, def_rmin, def_rmax);
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.ap_cost = ap_c;
+            p.fat_cost = fat_c;
+            p.fat_is_final = true;
+            p.min_r = rmin;
+            p.max_r = rmax.max(1);
+            p.dmg_mult = 1.25;
+            Some(p)
+        }
         _ => None,
     }
 }
@@ -1191,11 +1328,12 @@ fn fill_cand_feats_rs(
             5 | 14 | 15 | 16 | 18 | 19 | 35 | 43 | 46 | 47 | 48 | 55 | 56
             | PASSING_STEP_KIND | BGP_FEINT_KIND | DYNAMIC_DUO_SHUFFLE_KIND | DYNAMIC_DUO_SELECT_KIND => 4,
             6 | 17 | 34 | 45 | BREAK_FREE_KIND | OFFICER_CMD_KIND | ALLY_RESCUE_KIND
-            | THROW_BOMB_KIND | UNLEASH_PET_KIND | RF_NET_PULL_KIND => 5,
+            | THROW_BOMB_KIND | UNLEASH_PET_KIND | RF_NET_PULL_KIND | RALLY_KIND => 5,
             7 | 8 | 9 | 32 | 33 | HOOK_SHIELD_KIND | LINE_BREAKER_KIND | SM_TACKLE_KIND
             | PALE_SOUL_CHAIN_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND => 6,
             10 | 11 | 12 | 13 | 24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | 53 | 54
-            | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND | VAMPIRE_BITE_KIND => 7,
+            | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND | VAMPIRE_BITE_KIND
+            | PALE_ARROW_RAIN_KIND | AOE_THRESH_KIND => 7,
             MON_CRUSADER_KIND => if c.dest_tile == CRUS_SUB_CLEANSE { 5 } else { 7 },
             20 => 8,
             21 => 9,

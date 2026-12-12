@@ -294,6 +294,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     } catch (eCP) {}
 
     local visIds = {};
+    local visActors = [];
     foreach (fi0, fList0 in ::Tactical.Entities.getAllInstances())
     {
         foreach (u0 in fList0)
@@ -303,6 +304,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (ut0 == null) continue;
             if (!u0.isAlliedWith(_actor) && (u0.isHiddenToPlayer() || !ut0.IsVisibleForPlayer)) continue;
             visIds[u0.getID()] <- true;
+            visActors.push(u0);
         }
     }
 
@@ -420,11 +422,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             // deltas while `getBaseProperties().ActionPoints` omits equipment/injury modifiers; Rust unbakes dynamic deltas from `apMax`.
             try {
                 local brv = cp.getBravery().tointeger();
-                if (brv != 55) s += ",\"brav\":" + brv;
+                s += ",\"brav\":" + brv;
                 local vis = cp.getVision().tointeger();
-                if (vis != 7) s += ",\"vis\":" + vis;
+                s += ",\"vis\":" + vis;
                 local rch = cp.getReach().tointeger();
-                if (rch != 6) s += ",\"reach\":" + rch;
+                s += ",\"reach\":" + rch;
                 local brch = u.getBaseProperties().Reach.tointeger();
                 if (brch != 2) s += ",\"bReach\":" + brch;
                 local frec = cp.getFatigueRecoveryRate().tointeger();
@@ -1173,7 +1175,46 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eRatW) {}
             }
             if (uSk.hasSkill("perk.rf_rebuke")) s += ",\"hasReb\":true";
-            if (uSk.hasSkill("perk.rf_vigilant")) s += ",\"hasVig\":true";
+            if (uSk.hasSkill("perk.rf_vigilant"))
+            {
+                s += ",\"hasVig\":true";
+                try {
+                    local vigSk = uSk.getSkillByID("perk.rf_vigilant");
+                    if (vigSk != null)
+                    {
+                        local vb = vigSk.m.CurrBonus.tointeger();
+                        if (vb > 0) s += ",\"vigAp\":" + vb;
+                    }
+                } catch (eVig) {}
+            }
+            if (uSk.hasSkill("effects.bgp_frenzy"))
+            {
+                try {
+                    local frzEff = uSk.getSkillByID("effects.bgp_frenzy");
+                    if (frzEff != null)
+                    {
+                        try { if (frzEff.m.ApplyNow) s += ",\"frzAp\":2"; } catch (eFr1) {}
+                        try { if (frzEff.m.PendingAP) s += ",\"frzPendAp\":true"; } catch (eFr2) {}
+                    }
+                } catch (eFrz) {}
+            }
+            if (uSk.hasSkill("perk.rf_unstoppable"))
+            {
+                s += ",\"hasUnst\":true";
+                try {
+                    local unSk = uSk.getSkillByID("perk.rf_unstoppable");
+                    if (unSk != null)
+                    {
+                        try {
+                            local ust = unSk.m.Stacks.tointeger();
+                            if (ust > 0) s += ",\"unstSt\":" + ust;
+                        } catch (eUn1) {}
+                        try {
+                            if (unSk.m.IsGainingStackThisTurn) s += ",\"unstGain\":true";
+                        } catch (eUn2) {}
+                    }
+                } catch (eUnst) {}
+            }
             if (uSk.hasSkill("perk.rf_sweeping_strikes"))
             {
                 s += ",\"hasSwp\":true";
@@ -1989,26 +2030,35 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             // Prioritize usable/affordable skills before unusable ones (A1), snapshot/restore mutable fields around
             // `onAnySkillUsed` (#70 rf_vampire_bite HitChanceBonus leak), and emit `cmbMask` when Combo is active (#73).
             try {
+                local isRootAct = (u.getID() == rootID);
                 local rawActList = uSk.getAllSkillsOfType(::Const.SkillType.Active);
                 local actPri = [];
                 local actRem = [];
+                local actPet = [];
                 foreach (ask0 in rawActList)
                 {
                     if (ask0 == null || ask0.isHidden()) continue;
                     local asid0 = ask0.getID();
                     if (asid0 == "" || asid0 == "actives.hand_to_hand") continue;
-                    if (ask0.isUsable() && ask0.isAffordable()) actPri.push(ask0);
-                    else actRem.push(ask0);
+                    if (asid0 == "actives.companions_tame" || asid0 == "actives.leash_companion" || asid0 == "actives.unleash_companion")
+                        actPet.push(ask0);
+                    else if (ask0.isUsable() && ask0.isAffordable())
+                        actPri.push(ask0);
+                    else
+                        actRem.push(ask0);
                 }
                 local actList = [];
                 foreach (a1 in actPri) actList.push(a1);
                 foreach (a2 in actRem) actList.push(a2);
+                foreach (a3 in actPet) actList.push(a3);
                 local baseTotM = ::Math.maxf(0.01, cp.DamageRegularMult * cp.DamageTotalMult);
                 local baseAvg = ::Math.maxf(1.0, 0.5 * (cp.DamageRegularMin + cp.DamageRegularMax) * baseTotM);
                 local baseArmM = ::Math.maxf(0.01, cp.DamageArmorMult);
                 local skBuf = "";
                 local skCnt = 0;
+                local skMax = isRootAct ? 24 : 16;
                 local cmbMask = 0;
+                local skTgtBuf = "";
                 foreach (ask in actList)
                 {
                     local asid = ask.getID();
@@ -2016,7 +2066,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     local afat = ask.getFatigueCost().tointeger();
                     local armin = ask.getMinRange().tointeger();
                     local armax = ask.getMaxRange().tointeger();
-                    if (cmbIsActive)
+                    if (cmbIsActive && skCnt < 16)
                     {
                         local baseApChk = -1;
                         try { baseApChk = ask.getBaseValue("ActionPointCost").tointeger(); } catch (eCmbB) {}
@@ -2090,10 +2140,27 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         if (hasPrevFC) { try { ask.m.FatigueCost = prevFC; } catch (eRH3) {} }
                         if (hasPrevFCM) { try { ask.m.FatigueCostMult = prevFCM; } catch (eRH4) {} }
                     }
+                    if (isRootAct && (afl & 8) != 0)
+                    {
+                        try {
+                            if (ask.isTargeted())
+                            {
+                                local okIds = "";
+                                foreach (vu in visActors)
+                                {
+                                    local vt = vu.getTile();
+                                    if (vt != null && ask.isUsableOn(vt, ut))
+                                        okIds += (okIds.len() > 0 ? "," : "") + vu.getID();
+                                }
+                                skTgtBuf += (skTgtBuf.len() > 0 ? "," : "") + "\"" + asid + "\":[" + okIds + "]";
+                            }
+                        } catch (eTOk) {}
+                    }
                     skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
-                    if (++skCnt >= 16) break;
+                    if (++skCnt >= skMax) break;
                 }
                 if (skCnt > 0) s += ",\"skSlots\":[" + skBuf + "]";
+                if (isRootAct && skTgtBuf.len() > 0) s += ",\"skTgtOk\":{" + skTgtBuf + "}";
                 if (cmbIsActive && cmbMask != 0) s += ",\"cmbMask\":" + cmbMask;
             } catch (eSkS) {}
             s += "}";
@@ -2313,6 +2380,85 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"fireTiles\":[" + fireJson + "]"
         + ",\"corpses\":[" + corpsesJson + "]"
         + ",\"actors\":[" + actorsJson + "]}";
+};
+
+// Gen 88 Round 5.2 (Table 1): Enumerate all live legal active actions on the current tactical state
+// for 4-Table synchronization auditing (`Table 1 Live Legal -> Table 2 Rust Pre-Prune -> Table 3 Rust Post-Prune -> Table 4 Actual Exec`).
+F.enumerateLiveLegalActions <- function( _entity )
+{
+    local out = [];
+    if (_entity == null || ::MSU.isNull(_entity) || !_entity.isAlive() || _entity.isDying() || !_entity.isPlacedOnMap())
+        return out;
+    local myTile = _entity.getTile();
+    if (myTile == null)
+        return out;
+    local myPos = myTile.SquareCoords;
+    local myID = _entity.getID();
+    local mapSize = ::Tactical.getMapSize();
+    local mapW = mapSize.X;
+    local mapH = mapSize.Y;
+
+    // Collect living player-visible actors once
+    local visActors = [];
+    try {
+        local allInst = ::Tactical.Entities.getAllInstances();
+        foreach (facArr in allInst)
+        {
+            if (facArr == null) continue;
+            foreach (vu in facArr)
+            {
+                if (vu == null || ::MSU.isNull(vu) || !vu.isAlive() || vu.isDying() || !vu.isPlacedOnMap()) continue;
+                local vt = vu.getTile();
+                if (vt == null) continue;
+                if (vu.isAlliedWith(::Const.Faction.Player) || vt.IsVisibleForPlayer)
+                    visActors.push(vu);
+            }
+        }
+    } catch (eELA0) {}
+
+    try {
+        local sks = _entity.getSkills();
+        local allAct = sks.getAllSkillsOfType(::Const.SkillType.Active);
+        foreach (ask in allAct)
+        {
+            if (ask == null || ask.isHidden() || !ask.isUsable() || !ask.isAffordable()) continue;
+            local sid = ask.getID();
+            if (!ask.isTargeted())
+            {
+                out.push({ skill_id = sid, target_id = myID, tile_x = myPos.X, tile_y = myPos.Y });
+                continue;
+            }
+            foreach (vu in visActors)
+            {
+                local vt = vu.getTile();
+                if (vt != null && ask.isUsableOn(vt, myTile))
+                    out.push({ skill_id = sid, target_id = vu.getID(), tile_x = vt.SquareCoords.X, tile_y = vt.SquareCoords.Y });
+            }
+            local scanR = 2;
+            try { scanR = ::Math.min(10, ::Math.max(2, ask.getMaxRange() + 1)); } catch (eELAR) {}
+            local x0 = ::Math.max(0, myPos.X - scanR);
+            local x1 = ::Math.min(mapW - 1, myPos.X + scanR);
+            local y0 = ::Math.max(0, myPos.Y - scanR);
+            local y1 = ::Math.min(mapH - 1, myPos.Y + scanR);
+            for (local px = x0; px <= x1; ++px)
+            {
+                for (local py = y0; py <= y1; ++py)
+                {
+                    local tl = ::Tactical.getTileSquare(px, py);
+                    if (tl == null || !tl.IsVisibleForPlayer || tl.IsOccupiedByActor) continue;
+                    if (ask.isUsableOn(tl, myTile))
+                        out.push({ skill_id = sid, target_id = -1, tile_x = px, tile_y = py });
+                }
+            }
+        }
+    } catch (eELA1) {}
+
+    try {
+        if (::Tactical.TurnSequenceBar != null && ::Tactical.TurnSequenceBar.canEntityWait(_entity))
+            out.push({ skill_id = "__wait__", target_id = -1, tile_x = myPos.X, tile_y = myPos.Y });
+    } catch (eELAW) {}
+    out.push({ skill_id = "__end_turn__", target_id = -1, tile_x = myPos.X, tile_y = myPos.Y });
+    return out;
 };
 
 // Compact state signature for loop-proof 2nd-action re-search (tracks weapons, QH, loaded, buffs, passing-step & seals).
@@ -2866,6 +3012,52 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             return "atomic";
     }
     return null;
+};
+
+F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _actualTargetExtId, _actualTileX, _actualTileY, _reason )
+{
+    if (_pbState == null) return;
+    _pbState.PlanBLastExecAudit <- {
+        Round = ::Time.getRound(),
+        Status = _status != null ? _status : "",
+        ReqKind = (_cmd != null && ("Kind" in _cmd) && _cmd.Kind != null) ? _cmd.Kind : "",
+        ReqSkillID = (_cmd != null && ("SkillID" in _cmd) && _cmd.SkillID != null) ? _cmd.SkillID : "",
+        ReqTargetExtID = (_cmd != null && ("TargetExtID" in _cmd)) ? _cmd.TargetExtID : -1,
+        ReqDestX = (_cmd != null && ("DestX" in _cmd)) ? _cmd.DestX : -1,
+        ReqDestY = (_cmd != null && ("DestY" in _cmd)) ? _cmd.DestY : -1,
+        ActualSkillID = _actualSkillId != null ? _actualSkillId : "",
+        ActualTargetExtID = _actualTargetExtId,
+        ActualTileX = _actualTileX,
+        ActualTileY = _actualTileY,
+        Reason = _reason != null ? _reason : ""
+    };
+};
+
+// Gen 88 Round 5.2: Reject unusable Plan B commands cleanly without silent skill/target substitution,
+// record structured audit, and trigger at most 1 loop-guarded re-search per (round, actor, AP, tile).
+F.handlePlanBCommandRejected <- function( _actor, _agent, _pbState, _cmd, _reason )
+{
+    this.recordPlanBExecAudit(_pbState, "rejected", _cmd, "", -1, -1, -1, _reason);
+    if (_pbState != null)
+        _pbState.PlanBAtomicCmd = null;
+    if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || !_actor.isPlacedOnMap())
+        return false;
+    local myT = _actor.getTile();
+    if (myT == null) return false;
+    local rKey = ::Time.getRound() + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + myT.ID;
+    if (!("PlanBRejectRetryKey" in _pbState) || _pbState.PlanBRejectRetryKey != rKey)
+    {
+        _pbState.PlanBRejectRetryKey <- rKey;
+        _pbState.PlanBRejectRetryCount <- 0;
+    }
+    _pbState.PlanBRejectRetryCount += 1;
+    if (_pbState.PlanBRejectRetryCount <= 1 && this.Rollout.ServerOnline && this.PlanB.InFlightKey == "" && _agent != null && !::MSU.isNull(_agent))
+    {
+        local retryKey = "retry1:" + rKey;
+        if (!(retryKey in this.PlanB.DoneKeys))
+            return this.requestPlanBDecide(_actor, _agent, false, retryKey);
+    }
+    return false;
 };
 
 F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )

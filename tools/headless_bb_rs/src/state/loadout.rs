@@ -8,7 +8,9 @@ use crate::policy::{
     BOMB_SUB_HOLY, BOMB_SUB_SMOKE, BUFF_SUB_ADJUST_ARMOR, BUFF_SUB_ANTIDOTE,
     BUFF_SUB_BEARDED_BLADE, BUFF_SUB_BESTIAL_VIGOR, BUFF_SUB_BETWEEN_EYES, BUFF_SUB_CHEAP_TRICK,
     BUFF_SUB_FALCON, BUFF_SUB_FOLLOW_UP, BUFF_SUB_MUSHROOMS, BUFF_SUB_SPRINT, BUFF_SUB_TAUNT,
-    CRUS_SUB_ANCESTRAL_SUMMONS, CRUS_SUB_CLEANSE, OFF_SUB_BGP_DISCERNING, OFF_SUB_BGP_SEAL_CENTER,
+    CRUS_SUB_ANCESTRAL_SUMMONS, CRUS_SUB_BLESSING, CRUS_SUB_CLEANSE, CRUS_SUB_FLAGELLATE,
+    CRUS_SUB_HOLY_SMITE, CRUS_SUB_INDICTMENT, CRUS_SUB_INSPIRATION, CRUS_SUB_MERCY,
+    CRUS_SUB_REDEMPTION, CRUS_SUB_SANCTIFY, OFF_SUB_BGP_DISCERNING, OFF_SUB_BGP_SEAL_CENTER,
     OFF_SUB_BGP_SEAL_SHADOW, OFF_SUB_BGP_SEAL_VANGUARD, OFF_SUB_COMMAND, OFF_SUB_ENCOURAGE,
     ORD_SUB_BLITZKRIEG, ORD_SUB_HUNTING_HOUR, ORD_SUB_ONSLAUGHT, ORD_SUB_SB_MIRACLE,
     ORD_SUB_VOICE_DAVKUL, RESC_SUB_ADJUST_ARMOR_ALLY, RESC_SUB_BANDAGE, RESC_SUB_BREAK_FREE,
@@ -139,11 +141,15 @@ impl LiveActorSkillMap {
                 };
                 self.slot_sid_for_ssids(a, &order).unwrap_or_default()
             }
+            2 => self.slot_sid_for_ssids(a, &[SSID_RECOVER]).unwrap_or_else(|| "actives.recover".to_string()),
+            3 => self.slot_sid_for_ssids(a, &[SSID_INDOMITABLE]).unwrap_or_else(|| "actives.indomitable".to_string()),
+            4 => self.slot_sid_for_ssids(a, &[SSID_ADRENALINE]).unwrap_or_else(|| "actives.adrenaline".to_string()),
+            5 => self.slot_sid_for_ssids(a, &[SSID_SHIELDWALL]).unwrap_or_else(|| "actives.shieldwall".to_string()),
             6 => self.slot_sid_for_ssids(a, &[SSID_THROW_NET]).unwrap_or_else(|| "actives.throw_net".to_string()),
             7 => self.slot_sid_for_ssids(a, &[SSID_DISARM]).unwrap_or_else(|| "actives.disarm".to_string()),
             8 => self
                 .slot_sid_for_ssids(a, &[SSID_STUN])
-                .unwrap_or_else(|| self.pick_raw(a, &["actives.strike_down", "actives.knock_out"])),
+                .unwrap_or_else(|| self.pick_raw(a, &["actives.strike_down", "actives.knock_out", "actives.pale_heavy_stomp"])),
             9 => {
                 let pref = if (a.skills & SK_PUMMEL) != 0 {
                     [SSID_PUMMEL, SSID_REPEL, SSID_KNOCK_BACK, SSID_SHIELD_BASH]
@@ -166,23 +172,50 @@ impl LiveActorSkillMap {
                 })
             }
             11 => self.slot_sid_for_ssids(a, &[SSID_DECAPITATE]).unwrap_or_else(|| "actives.decapitate".to_string()),
+            12 => self.slot_sid_for_ssids(a, &[SSID_TAKE_AIM]).unwrap_or_else(|| "actives.rf_take_aim".to_string()),
             13 => self.slot_sid_for_ssids(a, &[SSID_AIMED_SHOT]).unwrap_or_else(|| "actives.aimed_shot".to_string()),
+            14 => self.slot_sid_for_ssids(a, &[SSID_ROTATION]).unwrap_or_else(|| self.pick_raw(a, &["actives.rotation", "actives.barbarian_fury"])),
             17 => self.slot_sid_for_ssids(a, &[SSID_ARROW_KNEE]).unwrap_or_else(|| "actives.rf_arrow_to_the_knee".to_string()),
             18 => self.slot_sid_for_ssids(a, &[SSID_COVER_ALLY]).unwrap_or_else(|| "actives.rf_cover_ally".to_string()),
+            19 => self.slot_sid_for_ssids(a, &[SSID_FOOTWORK]).unwrap_or_else(|| "actives.footwork".to_string()),
+            24 => self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON]).unwrap_or_else(|| {
+                self.pick_raw(a, &["actives.pale_summon_skeleton", "actives.pale_summon_zombie", "actives.unleash_companion", "actives.unleash_wardog"])
+            }),
+            25 => self.slot_sid_for_ssids(a, &[SSID_RAISE_UNDEAD]).unwrap_or_else(|| {
+                self.pick_raw(a, &["actives.bgp_necro_raise", "actives.raise_undead"])
+            }),
+            26 => self.slot_sid_for_ssids(a, &[SSID_CORPSE_EXPLOSION]).unwrap_or_else(|| "actives.bgp_corpse_explosion".to_string()),
+            27 => self.slot_sid_for_ssids(a, &[SSID_CURSE_AGES]).unwrap_or_else(|| {
+                self.pick_raw(a, &["actives.bgp_necro_curse_of_ages", "actives.bgp_curse_of_ages"])
+            }),
+            28 => "actives.pale_weaken".to_string(),
+            29 => self.slot_sid_for_ssids(a, &[SSID_NECRO_INFUSION]).unwrap_or_else(|| "actives.bgp_necro_infusion".to_string()),
+            30 => self.slot_sid_for_ssids(a, &[SSID_POSSESS_UNDEAD]).unwrap_or_else(|| "actives.possess_undead".to_string()),
+            31 => "actives.bgp_necro_flesh_reforge".to_string(),
             32 => self.slot_sid_for_ssids(a, &[SSID_SHIELD_BASH]).unwrap_or_else(|| "actives.rf_shield_bash".to_string()),
             33 => self.slot_sid_for_ssids(a, &[SSID_SPLIT_SHIELD]).unwrap_or_else(|| "actives.split_shield".to_string()),
             34 => self
                 .slot_sid_for_ssids(a, &[SSID_POCKET_SAND, SSID_THROW_DIRT])
                 .unwrap_or_else(|| self.pick_raw(a, &["actives.rf_pocket_sand_skill", "actives.throw_dirt"])),
+            35 => self.slot_sid_for_ssids(a, &[SSID_SPEARWALL]).unwrap_or_else(|| "actives.spearwall".to_string()),
             37 => self.slot_sid_for_ssids(a, &[SSID_HOOK]).unwrap_or_else(|| "actives.hook".to_string()),
-            38 => self.slot_sid_for_ssids(a, &[SSID_AOE_SWEEP]).unwrap_or_default(),
-            39 => self.slot_sid_for_ssids(a, &[SSID_AOE_SPLIT]).unwrap_or_default(),
+            38 => self.slot_sid_for_ssids(a, &[SSID_AOE_SWEEP]).unwrap_or_else(|| {
+                self.pick_raw(a, &["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep", "actives.rf_voulge_cleave", "actives.censer_castigate"])
+            }),
+            39 => self.slot_sid_for_ssids(a, &[SSID_AOE_SPLIT]).unwrap_or_else(|| {
+                self.pick_raw(a, &["actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance"])
+            }),
             40 => self
-                .slot_sid_for_ssids(a, &[SSID_AOE_SWEEP])
-                .unwrap_or_else(|| self.pick_raw(a, &["actives.reap", "actives.thresh", "actives.round_swing"])),
+                .slot_sid_for_ssids(a, &[SSID_AOE_REAP])
+                .unwrap_or_else(|| self.pick_raw(a, &["actives.reap"])),
             41 => self.slot_sid_for_ssids(a, &[SSID_FIRE_HANDGONNE]).unwrap_or_else(|| "actives.fire_handgonne".to_string()),
             42 => self.slot_sid_for_ssids(a, &[SSID_PUNCTURE]).unwrap_or_else(|| "actives.puncture".to_string()),
+            43 => self.slot_sid_for_ssids(a, &[SSID_RIPOSTE]).unwrap_or_else(|| "actives.riposte".to_string()),
             44 => self.slot_sid_for_ssids(a, &[SSID_SWORDMASTER_CHARGE]).unwrap_or_else(|| "actives.rf_swordmaster_charge".to_string()),
+            49 => "actives.pale_nether_step".to_string(),
+            50 => "actives.pale_banshee_wail".to_string(),
+            51 => "actives.pale_horrific_wail".to_string(),
+            52 => "actives.pale_ghost_touch".to_string(),
             58 => self
                 .slot_sid_for_ssids(a, &[SSID_RELOAD, SSID_RELOAD_HANDGONNE])
                 .unwrap_or_else(|| self.pick_raw(a, &["actives.reload_bolt", "actives.reload_handgonne"])),
@@ -198,6 +231,8 @@ impl LiveActorSkillMap {
                         ],
                     )
                 }),
+            60 => self.slot_sid_for_ssids(a, &[SSID_HOLD_STEADY]).unwrap_or_else(|| "actives.rf_hold_steady".to_string()),
+            61 => self.slot_sid_for_ssids(a, &[SSID_BREAK_FREE]).unwrap_or_else(|| "actives.break_free".to_string()),
             62 => self.slot_sid_for_ssids(a, &[SSID_HOOK_SHIELD]).unwrap_or_else(|| "actives.rf_hook_shield".to_string()),
             63 => self.slot_sid_for_ssids(a, &[SSID_LINE_BREAKER]).unwrap_or_else(|| {
                 self.pick_raw(
@@ -294,9 +329,17 @@ impl LiveActorSkillMap {
                 )
             }),
             79 => match cand.dest_tile {
+                CRUS_SUB_SANCTIFY => "actives.pale_crusader_sanctify".to_string(),
+                CRUS_SUB_HOLY_SMITE => "actives.pale_crusader_holy_smite".to_string(),
+                CRUS_SUB_INDICTMENT => "actives.pale_crusader_indictment".to_string(),
+                CRUS_SUB_REDEMPTION => "actives.pale_crusader_redemption".to_string(),
+                CRUS_SUB_BLESSING => "actives.pale_crusader_blessing".to_string(),
+                CRUS_SUB_INSPIRATION => "actives.pale_crusader_inspiration".to_string(),
+                CRUS_SUB_MERCY => "actives.pale_crusader_mercy".to_string(),
                 CRUS_SUB_CLEANSE => self
                     .slot_sid_for_ssids(a, &[SSID_CRUS_CLEANSE])
                     .unwrap_or_else(|| self.pick_raw(a, &["actives.sb_puri_skill", "actives.pale_crusader_cleanse_ally"])),
+                CRUS_SUB_FLAGELLATE => "actives.pale_crusader_flagellate".to_string(),
                 CRUS_SUB_ANCESTRAL_SUMMONS => "actives.rf_ancestral_summons".to_string(),
                 _ => String::new(),
             },
@@ -312,6 +355,15 @@ impl LiveActorSkillMap {
             89 => "actives.rf_vampire_bite".to_string(),
             90 => "actives.rf_dynamic_duo_shuffle".to_string(),
             91 => "actives.rf_dynamic_duo_select_partner".to_string(),
+            92 => self
+                .slot_sid_for_ssids(a, &[SSID_PALE_ARROW_RAIN])
+                .unwrap_or_else(|| "actives.pale_arrow_rain".to_string()),
+            93 => self
+                .slot_sid_for_ssids(a, &[SSID_RALLY])
+                .unwrap_or_else(|| "actives.rally_the_troops".to_string()),
+            94 => self
+                .slot_sid_for_ssids(a, &[SSID_AOE_THRESH])
+                .unwrap_or_else(|| self.pick_raw(a, &["actives.thresh", "actives.round_swing"])),
             _ => String::new(),
         }
     }
@@ -866,6 +918,12 @@ impl FlatActor {
                 SSID_DECAPITATE => self.skills |= SK_DECAPITATE,
                 SSID_PUNCTURE => { self.skills |= SK_PUNCTURE; self.puncture_ap = ap; self.puncture_fat = fat; }
                 SSID_AOE_SWEEP => self.skills |= SK_AOE_SWEEP,
+                SSID_AOE_REAP => {
+                    self.skills |= SK_AOE_THRESH_REAP;
+                    self.flags2 |= FL2_AOE_IS_REAP;
+                }
+                SSID_AOE_THRESH => self.skills |= SK_AOE_THRESH_REAP,
+                SSID_PALE_ARROW_RAIN => {}
                 SSID_AOE_SPLIT => self.skills |= SK_AOE_SPLIT,
                 SSID_CHARGE => self.flags2 |= FL2_HAS_CHARGE,
                 SSID_SWORDMASTER_CHARGE => { self.skills |= SK_JUGGERNAUT_CHARGE; self.perks2 |= PERK2_JUGGERNAUT; }
@@ -1080,6 +1138,8 @@ impl FlatActor {
         add_if((sk & SK_POSSESS) != 0, SSID_POSSESS_UNDEAD, po_ap, po_fat, 1, po_rng, 0);
         add_if((sk & SK_RELOAD) != 0 && (fl2 & FL2_HAS_FIREARM) == 0, SSID_RELOAD, 4, if is_enemy { 15 } else { 20 }, 0, 0, 0);
         add_if((sk & SK_AOE_SWEEP) != 0, SSID_AOE_SWEEP, if is_2h { 6 } else { 4 }, if (fl & FL_BEAST) != 0 { 20 } else { 30 }, 1, 1, SSLOT_FL_ATK | SSLOT_FL_AOE);
+        add_if((sk & SK_AOE_THRESH_REAP) != 0 && (fl2 & FL2_AOE_IS_REAP) != 0, SSID_AOE_REAP, 6, 30, 1, 2, SSLOT_FL_ATK | SSLOT_FL_AOE);
+        add_if((sk & SK_AOE_THRESH_REAP) != 0 && (fl2 & FL2_AOE_IS_REAP) == 0, SSID_AOE_THRESH, 6, 30, 1, 1, SSLOT_FL_ATK | SSLOT_FL_AOE);
         add_if((sk & SK_AOE_SPLIT) != 0, SSID_AOE_SPLIT, 6, 30, 1, 2, SSLOT_FL_ATK | SSLOT_FL_AOE);
         add_if((sk & SK_SPLIT_SHIELD) != 0, SSID_SPLIT_SHIELD, if is_2h { 6 } else { 4 }, 18, 1, 1, 0);
         add_if((sk & SK_STUN) != 0, SSID_STUN, if is_2h { 6 } else { 4 }, 25, 1, 1, SSLOT_FL_ATK | SSLOT_FL_STUN);

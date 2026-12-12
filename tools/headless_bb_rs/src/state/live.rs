@@ -163,6 +163,16 @@ pub fn parse_live_public_json_with_skill_maps(
         pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
         n_pending_death_bursts: 0,
         death_burst_defer_depth: 0,
+        live_has_sk_tgt_ok: false,
+        live_root_uid: 0,
+        live_root_orig_tile: -1,
+        live_root_orig_ap: 0,
+        live_root_orig_fat: 0,
+        live_root_orig_us: 0,
+        live_root_slot_tgt_mask: [0; MAX_SKILL_SLOTS],
+        live_root_slot_has_mask: 0,
+        live_root_ssid_tgt_masks: [(0, 0); 24],
+        n_live_root_ssid_tgt_masks: 0,
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -669,6 +679,25 @@ pub fn parse_live_public_json_with_skill_maps(
             if av.get("hasRat").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RATTLE; }
             if av.get("hasReb").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_REBUKE; }
             if av.get("hasVig").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_VIGILANT; }
+            if let Some(vap) = av.get("vigAp").and_then(|x| x.as_i64()) {
+                a.vigilant_ap_bonus = vap.clamp(0, 4) as i8;
+                if a.vigilant_ap_bonus > 0 { a.perks2 |= PERK2_VIGILANT; }
+            }
+            if let Some(fap) = av.get("frzAp").and_then(|x| x.as_i64()) {
+                a.frenzy_ap_bonus = fap.clamp(0, 4) as i8;
+            }
+            if av.get("frzPendAp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n > 0))).unwrap_or(false) {
+                a.frenzy_pending_ap = 1;
+            }
+            if av.get("hasUnst").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_UNSTOPPABLE; }
+            if let Some(ust) = av.get("unstSt").and_then(|x| x.as_u64()) {
+                a.unstoppable_stacks = ust.min(5) as u8;
+                if a.unstoppable_stacks > 0 { a.perks2 |= PERK2_UNSTOPPABLE; }
+            }
+            if av.get("unstGain").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_UNSTOPPABLE;
+                a.unstoppable_gaining = 1;
+            }
             if av.get("hasSwp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SWEEPING_STRIKES; }
             if av.get("swpAct").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SWEEPING_ACTIVE; }
             if av.get("hasWD").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_WHIRLING_DEATH; }
@@ -1048,6 +1077,11 @@ pub fn parse_live_public_json_with_skill_maps(
             let mut actor_skill_map = LiveActorSkillMap::default();
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots_with_map(sk_slots, &mut actor_skill_map);
+                if av.get("noWep").and_then(|x| x.as_bool()).unwrap_or(false)
+                    && !a.has_skill_slot(SSID_PRIMARY_MELEE)
+                {
+                    a.skills &= !SK_PRIMARY_MELEE;
+                }
                 if (a.perks2 & PERK2_OPPORTUNIST) != 0 && (a.flags & FL_IS_THROW) != 0 {
                     if a.opp_primed != 0 {
                         a.root_opp_state = 2;
@@ -1203,10 +1237,11 @@ pub fn parse_live_public_json_with_skill_maps(
             }
         }
         // Second mini-pass: restore cross-actor external ID references (`hitIds`, `expIds`, `hexTgt`, `charmBy`, `covTgt`, `covBy`, `hkLastTgt`, `masterId`, `soulMarkId`) & unbake live Fly Swarm aura
-        for (uid, av) in raw_a.iter().take(state.n_actors).enumerate() {
+        let n_act_snap = state.n_actors;
+        for (uid, av) in raw_a.iter().take(n_act_snap).enumerate() {
             let resolve_ext = |eid: i64| -> Option<usize> {
                 if eid < 0 { return None; }
-                (0..state.n_actors).find(|&j| ext_ids[j] == eid)
+                (0..n_act_snap).find(|&j| ext_ids[j] == eid)
             };
             if let Some(hids) = av.get("hitIds").and_then(|x| x.as_array()) {
                 for hv in hids {
@@ -1329,6 +1364,61 @@ pub fn parse_live_public_json_with_skill_maps(
             }
             if av.get("onsUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
                 state.mark_onslaught_spent_for(uid);
+            }
+            // Gen 88 Round 5.2: Parse live root per-skill/target legality map `"skTgtOk"`.
+            if uid == root_uid {
+                if let Some(tok_obj) = av.get("skTgtOk").and_then(|x| x.as_object()) {
+                    state.live_has_sk_tgt_ok = true;
+                    state.live_root_uid = root_uid as u16;
+                    state.live_root_orig_tile = state.actors[uid].tile;
+                    state.live_root_orig_ap = state.actors[uid].ap;
+                    state.live_root_orig_fat = state.actors[uid].fat;
+                    state.live_root_orig_us = state.actors[uid].used_skill;
+                    for (sid, arr_v) in tok_obj {
+                        let mut mask = 0u64;
+                        if let Some(arr) = arr_v.as_array() {
+                            for idv in arr {
+                                if let Some(j) = idv.as_i64().and_then(resolve_ext) {
+                                    if j < 64 {
+                                        mask |= 1u64 << j;
+                                    }
+                                }
+                            }
+                        }
+                        if uid < skill_maps.len() {
+                            for si in 0..MAX_SKILL_SLOTS {
+                                if skill_maps[uid].slot_sids[si] == *sid {
+                                    state.live_root_slot_tgt_mask[si] = mask;
+                                    state.live_root_slot_has_mask |= 1u16 << si;
+                                }
+                            }
+                        }
+                        let mut ss = ssid_from_name(sid);
+                        if ss == SSID_NONE && uid < skill_maps.len() {
+                            for si in 0..MAX_SKILL_SLOTS {
+                                if skill_maps[uid].slot_sids[si] == *sid {
+                                    ss = state.actors[uid].skill_slots[si].ssid;
+                                    break;
+                                }
+                            }
+                        }
+                        if ss != SSID_NONE {
+                            let mut merged = false;
+                            for k in 0..(state.n_live_root_ssid_tgt_masks as usize).min(24) {
+                                if state.live_root_ssid_tgt_masks[k].0 == ss {
+                                    state.live_root_ssid_tgt_masks[k].1 |= mask;
+                                    merged = true;
+                                    break;
+                                }
+                            }
+                            if !merged && (state.n_live_root_ssid_tgt_masks as usize) < 24 {
+                                let k = state.n_live_root_ssid_tgt_masks as usize;
+                                state.live_root_ssid_tgt_masks[k] = (ss, mask);
+                                state.n_live_root_ssid_tgt_masks += 1;
+                            }
+                        }
+                    }
+                }
             }
         }
         // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) and root Phalanx reach (+adj) after all actors/links are resolved

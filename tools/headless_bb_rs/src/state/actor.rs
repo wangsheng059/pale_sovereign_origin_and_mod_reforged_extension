@@ -293,6 +293,11 @@ pub struct FlatActor {
     pub iron_sights_hit_mask: u64,
     pub taunted_by_uid: i16,
     pub taunt_def_pen: i16,
+    // Gen 88 Round 5.2: Turn-scoped AP/Init dynamic modifiers (`effects.bgp_frenzy`, `perk.rf_unstoppable`)
+    pub frenzy_ap_bonus: i8,
+    pub frenzy_pending_ap: u8,
+    pub unstoppable_stacks: u8,
+    pub unstoppable_gaining: u8,
 }
 
 impl Default for FlatActor {
@@ -574,6 +579,10 @@ impl Default for FlatActor {
             iron_sights_hit_mask: 0,
             taunted_by_uid: -1,
             taunt_def_pen: 0,
+            frenzy_ap_bonus: 0,
+            frenzy_pending_ap: 0,
+            unstoppable_stacks: 0,
+            unstoppable_gaining: 0,
         }
     }
 }

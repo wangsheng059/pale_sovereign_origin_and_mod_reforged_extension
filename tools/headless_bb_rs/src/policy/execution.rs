@@ -700,15 +700,20 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             }
             step_actor_regime(b, uid, fallback_regime)
         }
-        AOE_SWING_KIND | AOE_SPLIT_KIND | AOE_REAP_THRESH_KIND => {
+        AOE_SWING_KIND | AOE_SPLIT_KIND | AOE_REAP_THRESH_KIND | AOE_THRESH_KIND => {
             let a = b.actors[uid];
             let aim = cand.dest_tile;
-            let aoe_ssid = if cand.kind == AOE_SPLIT_KIND { SSID_AOE_SPLIT } else { SSID_AOE_SWEEP };
+            let aoe_ssid = match cand.kind {
+                AOE_SPLIT_KIND => SSID_AOE_SPLIT,
+                AOE_REAP_THRESH_KIND => SSID_AOE_REAP,
+                AOE_THRESH_KIND => SSID_AOE_THRESH,
+                _ => SSID_AOE_SWEEP,
+            };
             let (aoe_ap, fc) = a.slot_ap_fat(aoe_ssid, 6, 28);
             if a.disarm_turns == 0 && a.ap >= aoe_ap && (!a.uses_fatigue() || a.fat + fc <= a.fat_max) {
                 let mut hit_tiles = [-1i16; 6];
                 let n_ht = match cand.kind {
-                    AOE_SWING_KIND if (a.skills & SK_AOE_SWEEP) != 0 => {
+                    AOE_SWING_KIND if a.has_skill_slot(SSID_AOE_SWEEP) || (a.skills & SK_AOE_SWEEP) != 0 => {
                         let (arc, n) = aoe_swing_tiles(&b.map, a.tile, aim);
                         hit_tiles[..n].copy_from_slice(&arc[..n]);
                         n
@@ -718,9 +723,13 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                         hit_tiles[..n].copy_from_slice(&ln[..n]);
                         n
                     }
-                    AOE_REAP_THRESH_KIND if (a.skills & SK_AOE_THRESH_REAP) != 0 => {
-                        let is_rp = (a.flags2 & FL2_AOE_IS_REAP) != 0;
-                        let (rt, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, is_rp);
+                    AOE_REAP_THRESH_KIND if a.has_skill_slot(SSID_AOE_REAP) || ((a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) != 0) => {
+                        let (rt, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
+                        hit_tiles[..n].copy_from_slice(&rt[..n]);
+                        n
+                    }
+                    AOE_THRESH_KIND if a.has_skill_slot(SSID_AOE_THRESH) || ((a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) == 0) => {
+                        let (rt, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
                         hit_tiles[..n].copy_from_slice(&rt[..n]);
                         n
                     }
@@ -1166,6 +1175,115 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         DYNAMIC_DUO_SELECT_KIND => {
             if execute_dynamic_duo_select_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        PALE_ARROW_RAIN_KIND => {
+            let a = b.actors[uid];
+            let center = cand.dest_tile;
+            let (ar_ap, fc) = a.slot_ap_fat(SSID_PALE_ARROW_RAIN, 5, 25);
+            let (ar_rmin, ar_rmax) = a.slot_range(SSID_PALE_ARROW_RAIN, 2, 7);
+            if a.has_skill_slot(SSID_PALE_ARROW_RAIN)
+                && center >= 0
+                && (center as usize) < b.map.n_tiles
+                && zoc_count_at(b, a.tile, side) == 0
+                && (a.ammo > 0 || (a.flags & FL_IS_RANGED) == 0)
+                && a.ap >= ar_ap
+                && (!a.uses_fatigue() || a.fat + fc <= a.fat_max)
+            {
+                let d = b.map.tile_dist(a.tile, center);
+                let dl = ((b.map.levels[a.tile as usize] - b.map.levels[center as usize]) as i32).max(0);
+                if d >= ar_rmin && d <= ar_rmax + dl && has_los(&b.map, a.tile, center) {
+                    let mut cluster = [-1i16; 7];
+                    cluster[0] = center;
+                    let mut nc = 1usize;
+                    for dir in 0..6 {
+                        let nb = b.map.neighbors[center as usize][dir];
+                        if nb >= 0 {
+                            cluster[nc] = nb;
+                            nc += 1;
+                        }
+                    }
+                    let (nf_hit, nal_hit, _, _) = eval_aoe_tiles(b, side, &cluster[..nc]);
+                    if nal_hit == 0 && nf_hit >= 1 {
+                        let mut tgts = [0usize; 7];
+                        let mut nt = 0usize;
+                        for &t in &cluster[..nc] {
+                            if t >= 0 && b.occ_actor[t as usize] >= 0 {
+                                let u = b.occ_actor[t as usize] as usize;
+                                if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != side {
+                                    tgts[nt] = u;
+                                    nt += 1;
+                                }
+                            }
+                        }
+                        if nt >= 1 {
+                            let mut p = AttackProfile::primary_of(&a);
+                            p.is_ranged = true;
+                            p.is_aoe = true;
+                            p.ap_cost = ar_ap;
+                            p.fat_cost = fc;
+                            p.fat_is_final = true;
+                            p.min_r = ar_rmin;
+                            p.max_r = ar_rmax;
+                            p.dmg_mult *= 0.65;
+                            b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+                            execute_attack(b, uid, tgts[0], &p);
+                            for &extra_u in &tgts[1..nt] {
+                                if b.actors[uid].alive() && b.actors[extra_u].alive() {
+                                    let mut p_free = p;
+                                    p_free.ap_cost = 0;
+                                    p_free.fat_cost = 0;
+                                    p_free.later_hit = true;
+                                    execute_attack(b, uid, extra_u, &p_free);
+                                }
+                            }
+                            b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+                            if b.death_burst_defer_depth == 0 {
+                                flush_pending_death_bursts(b);
+                            }
+                            return 1;
+                        }
+                    }
+                }
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        RALLY_KIND => {
+            let a = b.actors[uid];
+            let (ral_ap, ral_fat) = a.slot_ap_fat(SSID_RALLY, 5, 25);
+            let (_, ral_rng) = a.slot_range(SSID_RALLY, 0, 4);
+            if (a.skills & SK_RALLY) != 0 && a.ap >= ral_ap && (!a.uses_fatigue() || a.fat + ral_fat <= a.fat_max) {
+                b.actors[uid].ap -= ral_ap;
+                if b.actors[uid].uses_fatigue() {
+                    b.actors[uid].fat = (b.actors[uid].fat + ral_fat).min(b.actors[uid].fat_max);
+                }
+                b.actors[uid].used_skill = 1;
+                let rally_bonus = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
+                for i in 0..b.n_actors {
+                    if i == uid || !b.actors[i].alive() || b.actors[i].side != side || b.actors[i].tile < 0 {
+                        continue;
+                    }
+                    let d = b.map.tile_dist(a.tile, b.actors[i].tile);
+                    if d > ral_rng {
+                        continue;
+                    }
+                    if b.actors[i].is_sleeping() {
+                        b.actors[i].effects &= !EFF_SLEEPING;
+                    }
+                    if !b.actors[i].is_undead()
+                        && b.actors[i].morale != MORALE_IGNORE
+                        && b.actors[i].morale < MORALE_STEADY
+                    {
+                        let ban_b = banner_resolve_aura_bonus(b, i);
+                        let chance = (b.actor_effective_bravery(i).round() as i32 + ban_b + rally_bonus - d * 10).clamp(5, 95);
+                        if b.rng.randint(1, 100) <= chance {
+                            b.actors[i].morale = (b.actors[i].morale + 1).min(MORALE_STEADY);
+                        }
+                    }
+                }
+                on_non_free_skill_executed(b, uid, ral_ap, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)

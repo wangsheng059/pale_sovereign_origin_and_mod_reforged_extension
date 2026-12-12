@@ -8,21 +8,22 @@ pub(super) fn make_pale_mentor(uid: u16, side: u8, tier: u8, oath: u8, is_night:
     a.uid = uid;
     a.side = side;
     a.orig_side = side;
-    a.flags = FL_ALIVE | FL_CHIEF | FL_UNDEAD | FL_IMM_BLEED;
+    // Living human `pale_necromancer_background`: consumes fatigue, has morale, +3 FatRec (`18`).
+    a.flags = FL_ALIVE | FL_CHIEF;
     a.ap = 9;
     a.ap_max = 9;
     a.vision = 7;
-    a.morale = MORALE_IGNORE;
-    a.fat_rec = 15;
+    a.morale = MORALE_STEADY;
+    a.fat_rec = 18;
     let t = tier as i16;
-    a.hp_max = 105 + t * 15;
-    a.fat_max = 110;
+    a.hp_max = 72 + t * 10;
+    a.fat_max = 88 + t * 6;
     a.will = 70 + t * 12;
-    a.brav = 95;
+    a.brav = 65 + t * 8;
     a.msk = 55 + t * 6;
     a.mdef = 14 + t * 5;
     a.rdef = 14 + t * 4;
-    a.init = 96;
+    a.init = 100;
     a.body_arm_max = 140 + t * 40;
     a.head_arm_max = 130 + t * 35;
     a.dmg_min = 32;
@@ -48,16 +49,16 @@ pub(super) fn make_pale_mentor(uid: u16, side: u8, tier: u8, oath: u8, is_night:
     a
 }
 
-// V1.8.0 base ghost plus the six promotion branches from tier_data.nut.
+// V2.0 base ghost plus the six promotion branches from `pale_sovereign/tier_data.nut`.
 pub(super) fn make_pale_ghost(uid: u16, branch: usize) -> FlatActor {
     let (hp, msk, mdef, init, brav, talent, active) = match branch {
-        1 => (60, 72, 30, 105, 145, GHOST_GRIEF_ECHO, 0),
-        2 => (55, 80, 35, 120, 130, GHOST_COLD_PIERCE, 0),
-        3 => (75, 70, 40, 115, 130, GHOST_MIST_WARD, 0),
-        4 => (75, 82, 35, 120, 160, 0, SK_PALE_BANSHEE_WAIL),
-        5 => (70, 90, 40, 135, 140, 0, SK_PALE_NETHER_STEP),
-        6 => (95, 85, 45, 130, 140, GHOST_VOID_DUALITY, 0),
-        _ => (52, 65, 25, 105, 120, 0, 0),
+        1 => (55, 53, 8, 105, 90, GHOST_GRIEF_ECHO, 0),
+        2 => (50, 61, 13, 120, 90, GHOST_COLD_PIERCE, 0),
+        3 => (70, 51, 18, 115, 90, GHOST_MIST_WARD, 0),
+        4 => (75, 65, 13, 120, 100, 0, SK_PALE_BANSHEE_WAIL),
+        5 => (70, 73, 18, 135, 100, 0, SK_PALE_NETHER_STEP),
+        6 => (95, 68, 23, 130, 100, GHOST_VOID_DUALITY, 0),
+        _ => (40, 51, 7, 90, 80, 0, 0),
     };
     let mut actor = FlatActor::default();
     actor.uid = uid;

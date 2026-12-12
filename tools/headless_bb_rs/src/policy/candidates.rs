@@ -55,6 +55,7 @@ struct CandidateContext<'a> {
     min_charger_d: i32,
     has_unacted_melee_2_4: bool,
     engaged_allies_pre: i32,
+    is_wide_enum: bool,
 }
 
 /// Insert candidate into `alts`, deduplicating by `(kind, dest_tile, target_uid)` and keeping highest `prio_q`.
@@ -128,9 +129,18 @@ fn finish_candidates(
 }
 
 /// Generate up to `max_k` strictly Reforged-0.9.3-legal atomic candidates at a decision node.
-/// Gen 79 Phase 1: supports `K <= 12` root multi-target / multi-tile competition AND `K = 5` diverse internal nodes.
+/// Gen 79 Phase 1: supports `K <= 32` root multi-target / multi-tile competition AND `K = 6` diverse internal nodes.
 pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> Vec<CandidateAction> {
-    let mut out = Vec::with_capacity(max_k.max(4));
+    generate_candidates_inner(b, uid, max_k, max_k > 6)
+}
+
+/// Gen 88 Round 5.2 (4-Table Alignment): Generate all wide-enumerated candidates BEFORE `max_k` truncation (`Table 2`).
+pub fn generate_candidates_unpruned_rs(b: &FlatBattleState, uid: usize) -> Vec<CandidateAction> {
+    generate_candidates_inner(b, uid, usize::MAX, true)
+}
+
+fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_wide_enum: bool) -> Vec<CandidateAction> {
+    let mut out = Vec::with_capacity(max_k.min(64).max(4));
     let a = b.actors[uid];
     out.push(CandidateAction { kind: 0, dest_tile: a.tile, target_uid: -1, prio_q: 1000 });
     if !a.alive() || a.tile < 0 {
@@ -187,6 +197,55 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     // === A. Pale Sovereign Mentor Atomic Spell Forks (Kinds 24..31, Multi-Target/Multi-Tile!) ===
     if a.is_pale_mentor() {
         mentor::add_mentor_actions(b, uid, &foes[..nf], my_zoc, &mut alts);
+        if is_wide_enum {
+            let mut min_foe_d_m = 99i32;
+            for &fi in &foes[..nf] {
+                if n_active_foes == 0 || b.actors[fi].morale != MORALE_FLEEING {
+                    min_foe_d_m = min_foe_d_m.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
+                }
+            }
+            if can_use_recover(&a) && a.fat > 0 {
+                let rec_min_m = if my_zoc >= 1 { 0.65f32 } else { 0.45f32 };
+                let rec_p = if (a.fat as f32) >= (a.fat_max as f32) * rec_min_m {
+                    80 + ((a.fat * 20) / a.fat_max.max(1))
+                } else {
+                    28
+                };
+                push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: rec_p });
+            }
+            let ctx_m = CandidateContext {
+                b,
+                uid,
+                a,
+                side,
+                my_zoc,
+                foes: &foes[..nf],
+                n_active_foes,
+                n_ranged_foes,
+                has_necro,
+                has_active_heavy_melee_foe,
+                has_undead_foe,
+                all_flee_unreach,
+                min_foe_d_pre: min_foe_d_m,
+                has_orc_charger_threat: false,
+                has_beast_rush_threat: false,
+                min_charger_d: 99,
+                has_unacted_melee_2_4: false,
+                engaged_allies_pre: 0,
+                is_wide_enum,
+            };
+            // Include Mentor's legal support items (`pale_marrow_paste`, bandages, etc.), Wait, and explicit weapon/attack slots (e.g. `pale_corpse_shot` or staff)
+            support::add_support_and_items(&ctx_m, &mut alts);
+            let has_explicit_atk_slot = (0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS)).any(|si| {
+                let sl = &a.skill_slots[si];
+                (sl.flags & SSLOT_FL_ATK) != 0 && !a.is_live_slot_idx_root_unusable(si)
+            });
+            if has_explicit_atk_slot {
+                let pri_m = AttackProfile::primary_of(&a);
+                let _ = attacks::add_weapon_attacks(&ctx_m, &mut alts, pri_m, false);
+            }
+            utility::add_wait_and_stances(&ctx_m, &mut alts, min_foe_d_m);
+        }
         return finish_candidates(out, alts, max_k);
     }
 
@@ -258,8 +317,12 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     // === B. Standard Frontline / Flanker / Ranged / Hybrid Atomic Forks (Kinds 1..19, 32..48, Multi-Target/Multi-Tile!) ===
     // 1. Legal Reforged Recover (HARD CONSTRAINT: never after move/skill/Berserk; higher bar inside melee ZoC!)
     let rec_min_frac = if my_zoc >= 1 { 0.65f32 } else { 0.45f32 };
-    if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {
-        push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 80 + ((a.fat * 20) / a.fat_max.max(1)) });
+    if can_use_recover(&a) {
+        if (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {
+            push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 80 + ((a.fat * 20) / a.fat_max.max(1)) });
+        } else if is_wide_enum && a.fat > 0 {
+            push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 28 });
+        }
     }
     // Scan incoming Orc charge / Line Breaker / Beast rush envelope & squad engagement state
     let mut min_foe_d_pre = 99i32;
@@ -317,6 +380,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         min_charger_d,
         has_unacted_melee_2_4,
         engaged_allies_pre,
+        is_wide_enum,
     };
     let sw_ap_c = control::add_defensive_actions(&ctx, &mut alts);
     control::add_control_actions(&ctx, &mut alts);

@@ -4,9 +4,10 @@
 
 use crate::combat::*;
 use crate::policy::*;
-use crate::procgen::test_make_enemy_unit;
+use crate::procgen::{test_make_enemy_unit, test_make_pale_ghost, test_make_pale_mentor};
 use crate::search::{
-    extract_public_cands_meta_from_public, extract_public_graph_with_cands, F_CAND, F_ENT,
+    extract_public_cands_meta_from_public, extract_public_cands_meta_only,
+    extract_public_graph_with_cands, F_CAND, F_ENT,
 };
 use crate::state::*;
 use serde_json::json;
@@ -1657,4 +1658,478 @@ fn test_r5_24_batch2_research_and_combat_69_72_77_78_79_81() {
         }
         assert!(verified, "Expected a fixed RNG seed with Hit 1 fail (>66) and same-cast Hit 2 pass (<=66) applying Dent Armor");
     }
+}
+
+#[test]
+fn test_r5_25_audit81_bone_breaker_1h_roll_before_register_and_post_skill() {
+    // 1. 1H Mace vs stunned target: failed 50% roll must NOT register target in `bone_breaker_turn_mask`
+    //    or `bone_breaker_hit_mask`, so a subsequent 1H Mace attack in the same turn can still roll & apply injury!
+    let mut base = make_flat_state(8101);
+    let atk = add_actor(&mut base, 0, 5, 5);
+    let tgt = add_actor(&mut base, 1, 6, 5);
+    base.actors[atk].perks2 |= PERK2_BONE_BREAKER;
+    base.actors[atk].flags2 |= FL2_HAS_MACE_WEP; // 1H mace (FL_IS_2H NOT set)
+    base.actors[atk].msk = 160;
+    base.actors[atk].r1_msk_unbaked = 160.0;
+    base.actors[atk].dmg_min = 12;
+    base.actors[atk].dmg_max = 12; // small damage (< 25% of 400 HP -> cannot trigger normal combat injury)
+    base.actors[atk].ap = 9;
+    base.actors[atk].pri_ap = 4;
+    base.actors[tgt].hp = 400;
+    base.actors[tgt].hp_max = 400;
+    base.actors[tgt].body_arm = 0;
+    base.actors[tgt].head_arm = 0;
+    base.actors[tgt].effects |= EFF_STUNNED;
+    base.actors[tgt].stun_turns = 1;
+
+    let p = AttackProfile::primary_of(&base.actors[atk]);
+    let mut verified_1h = false;
+    for seed in 1..=256u64 {
+        let mut s = base.fast_clone(seed);
+        assert!(execute_attack(&mut s, atk, tgt, &p));
+        if s.actors[tgt].injury_count > 0 {
+            continue; // Attack 1 passed the 50% roll; search for a fail-then-pass seed
+        }
+        assert_eq!(
+            s.actors[atk].bone_breaker_turn_mask & (1u64 << tgt),
+            0,
+            "Failed 1H Bone Breaker 50% roll must NOT lock target in bone_breaker_turn_mask"
+        );
+        assert_eq!(
+            s.actors[atk].bone_breaker_hit_mask & (1u64 << tgt),
+            0,
+            "Failed 1H Bone Breaker 50% roll must NOT lock target in bone_breaker_hit_mask"
+        );
+        // Same turn, second 1H Mace skill execution against the same target
+        assert!(execute_attack(&mut s, atk, tgt, &p));
+        if s.actors[tgt].injury_count == 1 {
+            assert_ne!(
+                s.actors[atk].bone_breaker_turn_mask & (1u64 << tgt),
+                0,
+                "Successful 1H Bone Breaker proc must register target in bone_breaker_turn_mask"
+            );
+            verified_1h = true;
+            break;
+        }
+    }
+    assert!(verified_1h, "Expected seed with 1H Attack 1 fail (unlocked) -> Attack 2 pass (1 injury + locked)");
+
+    // 2. Non-status armor-0 target must NEVER trigger Bone Breaker (even with 2H Mace!)
+    let mut no_stat = base.fast_clone(8102);
+    no_stat.actors[atk].flags |= FL_IS_2H;
+    no_stat.actors[tgt].effects = 0;
+    no_stat.actors[tgt].stun_turns = 0;
+    let p2h = AttackProfile::primary_of(&no_stat.actors[atk]);
+    assert!(execute_attack(&mut no_stat, atk, tgt, &p2h));
+    assert_eq!(
+        no_stat.actors[tgt].injury_count, 0,
+        "Armor-0 target without stunned/sleeping/net/web/rooted must NOT trigger Bone Breaker"
+    );
+
+    // 3. Same-skill multi-hit (`later_hit = true`) with 2H Mace only registers & injures ONCE per skill execution.
+    let mut multi = base.fast_clone(8103);
+    multi.actors[atk].flags |= FL_IS_2H;
+    let p_m1 = AttackProfile::primary_of(&multi.actors[atk]);
+    let mut p_m2 = p_m1;
+    p_m2.ap_cost = 0;
+    p_m2.fat_cost = 0;
+    p_m2.later_hit = true;
+    assert!(execute_attack(&mut multi, atk, tgt, &p_m1));
+    assert_eq!(multi.actors[tgt].injury_count, 1);
+    assert!(execute_attack(&mut multi, atk, tgt, &p_m2));
+    assert_eq!(
+        multi.actors[tgt].injury_count, 1,
+        "Bone Breaker must not proc twice on the same target in one skill/turn"
+    );
+}
+
+#[test]
+fn test_r5_26_vigilant_frenzy_unstoppable_next_turn_ap_and_vis_reach_unbake() {
+    // 1. Vigilant (`apMax:11, vigAp:2, hasVig:true, ap:4`) -> base ap_max = 9, next turn AP = 11 (NOT 13!)
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+            "rootId": 1, "tq": [1], "tiles": [],
+            "actors": [{
+                "id": 1, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 4, "apMax": 11,
+                "msk": 75, "rsk": 40, "mdef": 15, "rdef": 10, "init": 100,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "hasVig": true, "vigAp": 2
+            }]
+        })
+        .to_string();
+        let (mut st, ruid) = parse_live_public_json(&payload, 101).expect("parse vigilant");
+        assert_eq!(st.actors[ruid].ap_max, 9, "vigAp=2 must be unbaked from apMax=11 to base 9");
+        assert_eq!(st.actors[ruid].vigilant_ap_bonus, 2);
+        assert_eq!(st.actors[ruid].dynamic_ap_max(), 11);
+        // End turn with 4 AP left -> grants new +2 Vigilant bonus (replaces old +2, does NOT stack to 13!)
+        st.actors[ruid].is_turn_done = 1;
+        on_actor_turn_end(&mut st, ruid);
+        assert_eq!(st.actors[ruid].vigilant_ap_bonus, 2);
+        st.actors[ruid].is_turn_done = 0;
+        st.actors[ruid].turn_started = 0;
+        on_actor_turn_start(&mut st, ruid);
+        assert_eq!(st.actors[ruid].ap, 11, "Next turn AP with Vigilant must be 11, not 13");
+        assert_eq!(st.actors[ruid].dynamic_ap_max(), 11);
+        // Spend all AP (0 left) -> next turn Vigilant bonus drops to 0 (back to 9 AP!)
+        st.actors[ruid].ap = 0;
+        st.actors[ruid].is_turn_done = 1;
+        on_actor_turn_end(&mut st, ruid);
+        assert_eq!(st.actors[ruid].vigilant_ap_bonus, 0);
+        st.actors[ruid].is_turn_done = 0;
+        st.actors[ruid].turn_started = 0;
+        on_actor_turn_start(&mut st, ruid);
+        assert_eq!(st.actors[ruid].ap, 9, "Spending all AP with Vigilant must revert next turn AP to 9");
+    }
+
+    // 2. BGP Frenzy (`frzAp:2, frzPendAp:0`) expires next turn back to 9; (`frzAp:0, frzPendAp:2`) activates to 11!
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+            "rootId": 1, "tq": [1, 2], "tiles": [],
+            "actors": [
+                {
+                    "id": 1, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 100, "ap": 0, "apMax": 11,
+                    "msk": 75, "rsk": 40, "mdef": 15, "rdef": 10, "init": 100,
+                    "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                    "frzAp": 2, "frzPendAp": 0
+                },
+                {
+                    "id": 2, "side": 0, "x": 5, "y": 7, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 100, "ap": 0, "apMax": 9,
+                    "msk": 75, "rsk": 40, "mdef": 15, "rdef": 10, "init": 100,
+                    "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                    "frzAp": 0, "frzPendAp": true
+                }
+            ]
+        })
+        .to_string();
+        let (mut st, _) = parse_live_public_json(&payload, 102).expect("parse frenzy");
+        assert_eq!(st.actors[0].ap_max, 9);
+        assert_eq!(st.actors[0].dynamic_ap_max(), 11);
+        st.actors[0].is_turn_done = 1;
+        on_actor_turn_end(&mut st, 0);
+        st.actors[0].is_turn_done = 0;
+        st.actors[0].turn_started = 0;
+        on_actor_turn_start(&mut st, 0);
+        assert_eq!(st.actors[0].dynamic_ap_max(), 9, "Active BGP Frenzy with no pending kill must expire to 9 AP");
+        assert_eq!(st.actors[0].ap, 9);
+
+        assert_eq!(st.actors[1].ap_max, 9);
+        assert_eq!(st.actors[1].dynamic_ap_max(), 9);
+        st.actors[1].is_turn_done = 1;
+        on_actor_turn_end(&mut st, 1);
+        st.actors[1].is_turn_done = 0;
+        st.actors[1].turn_started = 0;
+        on_actor_turn_start(&mut st, 1);
+        assert_eq!(st.actors[1].dynamic_ap_max(), 11, "Pending BGP Frenzy must activate +2 AP next turn");
+        assert_eq!(st.actors[1].ap, 11);
+    }
+
+    // 3. Unstoppable (`hasUnst:true, unstSt:2, unstGain:true, apMax:11, init:120`) unbakes AP & Init; waiting resets stacks to 0!
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+            "rootId": 1, "tq": [1], "tiles": [],
+            "actors": [{
+                "id": 1, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 11,
+                "msk": 75, "rsk": 40, "mdef": 15, "rdef": 10, "init": 120,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "hasUnst": true, "unstSt": 2, "unstGain": true
+            }]
+        })
+        .to_string();
+        let (mut st, ruid) = parse_live_public_json(&payload, 103).expect("parse unstoppable");
+        assert_eq!(st.actors[ruid].ap_max, 9, "Unstoppable 2 stacks must unbake apMax=11 to 9");
+        assert_eq!(st.actors[ruid].base_init, 100, "Unstoppable 2 stacks must unbake init=120 to 100");
+        assert_eq!(st.actors[ruid].dynamic_ap_max(), 11);
+        wait_actor_turn(&mut st, ruid);
+        assert_eq!(st.actors[ruid].unstoppable_stacks, 0, "Waiting must clear Unstoppable stacks");
+        assert_eq!(st.actors[ruid].dynamic_ap_max(), 9);
+    }
+
+    // 4. `vis: 7` under goblin `poisT: 2` (`-2` vision) and `reach: 6` under `ratT: 2` (`-3` reach) unbake cleanly!
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+            "rootId": 1, "tq": [1], "tiles": [],
+            "actors": [{
+                "id": 1, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 7, "apMax": 7,
+                "msk": 75, "rsk": 40, "mdef": 15, "rdef": 10, "init": 100,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "vis": 7, "poisT": 2, "reach": 6, "ratT": 2
+            }]
+        })
+        .to_string();
+        let (st, ruid) = parse_live_public_json(&payload, 104).expect("parse vis/reach unbake");
+        assert_eq!(st.actors[ruid].vision, 9, "vis=7 with poisT=2 must unbake base vision to 9");
+        assert_eq!(st.actors[ruid].effective_vision(), 7, "Effective vision under goblin poison must equal live 7");
+        assert_eq!(st.actors[ruid].reach, 9, "reach=6 with ratT=2 must unbake base reach to 9");
+        assert_eq!(st.actors[ruid].effective_reach(0), 6, "Effective reach under rattled must equal live 6");
+    }
+}
+
+#[test]
+fn test_r5_27_procgen_enemy_and_pale_raw_stats_alignment() {
+    let mut rng = FastRng::new(9001);
+    // Raw Reforged / snapshot HP + AP + FatRec baselines at tier=0 (OrcWarlord at tier=1)
+    let unhold = test_make_enemy_unit(0, 1, 4, 0, 0, false, &mut rng, false);
+    assert_eq!((unhold.hp_max, unhold.ap_max, unhold.fat_rec), (500, 9, 30));
+
+    let direwolf = test_make_enemy_unit(1, 1, 5, 0, 0, false, &mut rng, false);
+    assert_eq!((direwolf.hp_max, direwolf.ap_max, direwolf.fat_rec), (150, 12, 20));
+
+    let spider = test_make_enemy_unit(2, 1, 5, 1, 0, false, &mut rng, false);
+    assert_eq!((spider.hp_max, spider.ap_max, spider.fat_rec), (60, 11, 20));
+
+    let hyena = test_make_enemy_unit(3, 1, 6, 0, 0, false, &mut rng, false);
+    assert_eq!((hyena.hp_max, hyena.ap_max, hyena.fat_rec), (140, 14, 20));
+
+    let gob_skirm = test_make_enemy_unit(4, 1, 7, 0, 0, false, &mut rng, false);
+    assert_eq!((gob_skirm.hp_max, gob_skirm.ap_max, gob_skirm.fat_rec), (40, 9, 20));
+
+    let gob_amb = test_make_enemy_unit(5, 1, 7, 1, 0, false, &mut rng, false);
+    assert_eq!((gob_amb.hp_max, gob_amb.ap_max, gob_amb.fat_rec), (40, 9, 15));
+
+    let conscript = test_make_enemy_unit(6, 1, 8, 0, 0, false, &mut rng, false);
+    assert_eq!((conscript.hp_max, conscript.ap_max, conscript.fat_rec), (55, 9, 15));
+
+    let skel_hg = test_make_enemy_unit(7, 1, 9, 2, 0, false, &mut rng, false);
+    assert_eq!((skel_hg.hp_max, skel_hg.ap_max, skel_hg.fat_rec), (75, 9, 15));
+
+    // Orc Warlord at tier=1 (find the Warlord RNG branch)
+    let mut found_wl = false;
+    for s in 1..=32u64 {
+        let mut r2 = FastRng::new(s);
+        let u = test_make_enemy_unit(8, 1, 10, 2, 1, false, &mut r2, false);
+        if (u.flags2 & FL2_HAS_WARCRY) != 0 {
+            assert_eq!((u.hp_max, u.ap_max, u.fat_rec), (300, 8, 30));
+            found_wl = true;
+            break;
+        }
+    }
+    assert!(found_wl, "Expected Orc Warlord branch in family=10, sub=2, tier=1");
+
+    // Pale Sovereign Mentor (living human, uses fatigue, fat_rec=18, hp=72 at tier 0)
+    let mentor = test_make_pale_mentor(9, 0, 0, 2, false);
+    assert!(!mentor.is_undead(), "Pale Mentor must be a living human");
+    assert!(mentor.uses_fatigue(), "Pale Mentor must consume fatigue");
+    assert_eq!((mentor.hp_max, mentor.fat_rec, mentor.brav, mentor.morale), (72, 18, 65, MORALE_STEADY));
+
+    // Pale Sovereign Ghosts V2.0 (`亡灵主宰新单位基础属性表.csv`)
+    let g0 = test_make_pale_ghost(10, 0);
+    assert_eq!((g0.hp_max, g0.msk, g0.mdef, g0.init, g0.brav), (40, 51, 7, 90, 80));
+    let g1 = test_make_pale_ghost(11, 1);
+    assert_eq!((g1.hp_max, g1.brav), (55, 90));
+    let g4 = test_make_pale_ghost(12, 4);
+    assert_eq!((g4.hp_max, g4.brav), (75, 100));
+}
+
+#[test]
+fn test_r5_28_aoe_swing_reap_thresh_arrow_rain_slot_separation() {
+    // 1. Single melee actor carrying BOTH `actives.swing`, `actives.reap`, AND `actives.thresh` simultaneously!
+    //    All 3 must occupy distinct SSID slots, generate distinct candidate kinds (38 / 40 / 94), and resolve to their EXACT skill_id!
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+        "rootId": 100, "tq": [100], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 40, "mdef": 20, "rdef": 10, "init": 100,
+                "dMin": 60, "dMax": 80, "mor": 3, "pAp": 6, "pMaxR": 2, "is2H": true, "turnDone": 0,
+                "skSlots": [
+                    ["actives.strike", 6, 15, 1, 2, 0, 9, 100, 100, 30, 0],
+                    ["actives.swing", 6, 28, 1, 1, -15, 11, 100, 100, 30, 0],
+                    ["actives.reap", 6, 28, 1, 2, -15, 11, 100, 100, 30, 0],
+                    ["actives.thresh", 6, 30, 1, 1, -15, 11, 100, 100, 30, 0]
+                ]
+            },
+            {
+                "id": 201, "side": 1, "x": 7, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 202, "side": 1, "x": 6, "y": 7, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 203, "side": 1, "x": 8, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 204, "side": 1, "x": 7, "y": 7, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, ruid, smaps) = parse_live_public_json_with_skill_maps(&payload, 200).expect("parse multi-aoe");
+    let ra = &st.actors[ruid];
+    assert!(ra.has_skill_slot(SSID_AOE_SWEEP), "Expected distinct SSID_AOE_SWEEP slot");
+    assert!(ra.has_skill_slot(SSID_AOE_REAP), "Expected distinct SSID_AOE_REAP slot");
+    assert!(ra.has_skill_slot(SSID_AOE_THRESH), "Expected distinct SSID_AOE_THRESH slot");
+
+    let cands = generate_candidates_unpruned_rs(&st, ruid);
+    let c_swing = cands.iter().find(|c| c.kind == AOE_SWING_KIND).expect("AOE_SWING_KIND candidate");
+    let c_reap = cands.iter().find(|c| c.kind == AOE_REAP_THRESH_KIND).expect("AOE_REAP_THRESH_KIND candidate");
+    let c_thresh = cands.iter().find(|c| c.kind == AOE_THRESH_KIND).expect("AOE_THRESH_KIND candidate");
+    assert_eq!(smaps[ruid].resolve_selected_skill_id(ra, c_swing), "actives.swing");
+    assert_eq!(smaps[ruid].resolve_selected_skill_id(ra, c_reap), "actives.reap");
+    assert_eq!(smaps[ruid].resolve_selected_skill_id(ra, c_thresh), "actives.thresh");
+
+    // 2. Ranged actor with `actives.pale_arrow_rain` -> distinct `SSID_PALE_ARROW_RAIN` & `PALE_ARROW_RAIN_KIND (92)`!
+    let r_payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+        "rootId": 300, "tq": [300], "tiles": [],
+        "actors": [
+            {
+                "id": 300, "side": 0, "x": 3, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 88, "mdef": 10, "rdef": 15, "init": 115,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 4, "pMaxR": 7, "isRng": true, "is2H": true, "ammo": 12, "turnDone": 0,
+                "skSlots": [
+                    ["actives.quick_shot", 4, 10, 2, 7, 0, 13, 100, 60, 35, 0],
+                    ["actives.pale_arrow_rain", 5, 25, 2, 7, 0, 15, 65, 60, 35, 0]
+                ]
+            },
+            {
+                "id": 301, "side": 1, "x": 7, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 50, "bArmMax": 50, "hArm": 50, "hArmMax": 50,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 302, "side": 1, "x": 8, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 50, "bArmMax": 50, "hArm": 50, "hArmMax": 50,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (rst, r_ruid, r_smaps) = parse_live_public_json_with_skill_maps(&r_payload, 201).expect("parse arrow rain");
+    assert!(rst.actors[r_ruid].has_skill_slot(SSID_PALE_ARROW_RAIN));
+    let r_cands = generate_candidates_unpruned_rs(&rst, r_ruid);
+    let c_ar = r_cands.iter().find(|c| c.kind == PALE_ARROW_RAIN_KIND).expect("PALE_ARROW_RAIN_KIND candidate");
+    assert_eq!(r_smaps[r_ruid].resolve_selected_skill_id(&rst.actors[r_ruid], c_ar), "actives.pale_arrow_rain");
+}
+
+#[test]
+fn test_r5_29_pale_soul_strike_and_aoe_nonzero_cand_feats() {
+    // Frozen Gen 87 structural invariants MUST stay locked!
+    assert_eq!(F_ENT, 54);
+    assert_eq!(F_CAND, 32);
+    assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
+    assert_eq!(MAX_SKILL_SLOTS, 16);
+
+    let mut b = make_flat_state(929);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let tgt = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].msk = 85;
+    b.actors[atk].r1_msk_unbaked = 85.0;
+    b.actors[atk].rsk = 85;
+    b.actors[atk].dmg_min = 50;
+    b.actors[atk].dmg_max = 70;
+    b.actors[atk].skills |= SK_PALE_SOUL_STRIKE | SK_AOE_SWEEP | SK_AOE_THRESH_REAP;
+    b.actors[tgt].hp = 100;
+    b.actors[tgt].hp_max = 100;
+    b.actors[tgt].body_arm = 80;
+    b.actors[tgt].body_arm_max = 80;
+
+    let probe_cands = [
+        CandidateAction { kind: PALE_SOUL_STRIKE_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 95 },
+        CandidateAction { kind: AOE_SWING_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+        CandidateAction { kind: AOE_REAP_THRESH_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+        CandidateAction { kind: AOE_THRESH_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+        CandidateAction { kind: PALE_ARROW_RAIN_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+    ];
+    let (_cands, feats, n_valid, _pub_s) = extract_public_cands_meta_only(&b, atk, Some(&probe_cands), false);
+    assert_eq!(n_valid, probe_cands.len());
+    for (ci, c) in probe_cands.iter().enumerate() {
+        let base = ci * F_CAND;
+        assert_eq!(feats[base + 7], 1.0, "kind={} must map to attack bucket 7", c.kind);
+        assert!(feats[base + 18] > 0.05, "kind={} must have non-zero hit-chance feat[18], got {}", c.kind, feats[base + 18]);
+        assert!(feats[base + 19] > 0.05, "kind={} must have non-zero expected-damage feat[19], got {}", c.kind, feats[base + 19]);
+    }
+}
+
+#[test]
+fn test_r5_30_wide_candidate_completeness_and_root_sk_tgt_ok() {
+    // 7 reachable enemies within reach-2 + 1-target `swing` + full-HP `decapitate` + `skTgtOk` disallowing foe #200 on `actives.strike`!
+    let mut actors = vec![json!({
+        "id": 100, "side": 0, "x": 8, "y": 8, "hp": 120, "hpMax": 120,
+        "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+        "fat": 0, "fatMax": 140, "ap": 9, "apMax": 9,
+        "msk": 85, "rsk": 40, "mdef": 20, "rdef": 10, "init": 100,
+        "dMin": 55, "dMax": 75, "mor": 3, "pAp": 4, "pMaxR": 2, "turnDone": 0,
+        "skSlots": [
+            ["actives.strike", 4, 12, 1, 2, 0, 9, 100, 100, 30, 0],
+            ["actives.decapitate", 4, 18, 1, 2, 0, 9, 100, 100, 30, 0],
+            ["actives.swing", 6, 28, 1, 1, -15, 11, 100, 100, 30, 0]
+        ],
+        "skTgtOk": {
+            "actives.strike": [201, 202, 203, 204, 205, 206],
+            "actives.decapitate": [200, 201, 202, 203, 204, 205, 206]
+        }
+    })];
+    // Place 7 enemies: 1 adjacent at (9,8) [id=200] + 6 at dist 2 so swing hits only 1 foe (200) while primary/decap reach all 7!
+    let foe_coords = [(9, 8), (10, 8), (6, 8), (8, 10), (8, 6), (10, 7), (6, 9)];
+    for (idx, &(fx, fy)) in foe_coords.iter().enumerate() {
+        actors.push(json!({
+            "id": 200 + idx as i64, "side": 1, "x": fx, "y": fy, "hp": 120, "hpMax": 120,
+            "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+            "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+            "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+            "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+        }));
+    }
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+        "rootId": 100, "tq": [100], "tiles": [],
+        "actors": actors
+    })
+    .to_string();
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 300).expect("parse wide cands");
+    assert!(st.live_has_sk_tgt_ok);
+
+    let wide = generate_candidates_unpruned_rs(&st, ruid);
+    // 1. Primary attack (`kind = 0`) must strictly exclude uid=1 (ext id=200) per `skTgtOk["actives.strike"]`, while keeping all 6 allowed foes (uids 2..=7)!
+    let pri_uids: Vec<i16> = wide.iter().filter(|c| c.kind == ATTACK_PRIMARY_KIND).map(|c| c.target_uid).collect();
+    assert!(!pri_uids.contains(&1), "skTgtOk must block uid=1 (ext 200) from actives.strike");
+    assert_eq!(pri_uids.len(), 6, "All 6 legal primary targets must be retained in wide enumeration");
+
+    // 2. Decapitate (`kind = 11`) on full-HP targets must NOT be pre-dropped in wide enumeration, AND must exceed the old 6-target cap (all 7 targets present)!
+    let decap_uids: Vec<i16> = wide.iter().filter(|c| c.kind == 11).map(|c| c.target_uid).collect();
+    assert_eq!(decap_uids.len(), 7, "Wide root enumeration must include all 7 full-HP decapitate targets beyond old cap");
+
+    // 3. 1-target `actives.swing` (`AOE_SWING_KIND`) must be included in wide enumeration (at lower prio_q <= 40)!
+    let sw_1t = wide.iter().find(|c| c.kind == AOE_SWING_KIND);
+    assert!(sw_1t.is_some(), "Wide root enumeration must keep 1-target swing candidate instead of hard-dropping");
+    assert!(sw_1t.unwrap().prio_q <= 40, "1-target swing must have lower prio_q than multi-target AoE");
 }

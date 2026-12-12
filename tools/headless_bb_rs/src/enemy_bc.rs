@@ -885,7 +885,13 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         }
     }
     if (a.skills & (SK_AOE_SWEEP | SK_AOE_SPLIT | SK_AOE_THRESH_REAP)) != 0 && my_zoc >= 1 && a.ap >= 4 {
-        let (swp_ap, swp_fat) = a.slot_ap_fat(SSID_AOE_SWEEP, if a.is_2h() { 6 } else { 4 }, 25);
+        let (swp_ap, swp_fat) = if a.has_skill_slot(SSID_AOE_THRESH) {
+            a.slot_ap_fat(SSID_AOE_THRESH, if a.is_2h() { 6 } else { 4 }, 25)
+        } else if a.has_skill_slot(SSID_AOE_REAP) {
+            a.slot_ap_fat(SSID_AOE_REAP, 6, 25)
+        } else {
+            a.slot_ap_fat(SSID_AOE_SWEEP, if a.is_2h() { 6 } else { 4 }, 25)
+        };
         if a.ap >= swp_ap && (!a.uses_fatigue() || a.fat + swp_fat <= a.fat_max) {
             let mut adj_foes = 0i32;
             let mut first_foe: i16 = -1;
@@ -2416,7 +2422,9 @@ fn classify_live_turn_target(
             SSID_POSSESS_UNDEAD => c.act_type == EACT_NECRO_SUMMON && c.sub_op == ESUB_POSSESS,
             SSID_MIASMA => c.act_type == EACT_NECRO_SUMMON && c.sub_op == ESUB_MIASMA,
             SSID_FLING_BACK => c.act_type == EACT_AOE_OR_SPECIAL && c.sub_op == ESUB_FLING_BACK,
-            SSID_AOE_SWEEP | SSID_AOE_SPLIT => c.act_type == EACT_AOE_OR_SPECIAL && c.sub_op == ESUB_AOE_SWEEP,
+            SSID_AOE_SWEEP | SSID_AOE_REAP | SSID_AOE_THRESH | SSID_AOE_SPLIT | SSID_PALE_ARROW_RAIN => {
+                c.act_type == EACT_AOE_OR_SPECIAL && c.sub_op == ESUB_AOE_SWEEP
+            }
             SSID_SPLIT_SHIELD | SSID_PASSING_STEP => {
                 c.act_type == EACT_AOE_OR_SPECIAL || c.act_type == EACT_ATTACK_MELEE || c.act_type == EACT_STEP_AND_ATTACK
             }

@@ -2785,7 +2785,7 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     let cands_aoe = generate_candidates_rs(&b_aoe, 0, MAX_NN_CANDS);
     let has_swing = cands_aoe.iter().any(|c| c.kind == AOE_SWING_KIND);
     let has_split = cands_aoe.iter().any(|c| c.kind == AOE_SPLIT_KIND);
-    let has_thresh = cands_aoe.iter().any(|c| c.kind == AOE_REAP_THRESH_KIND);
+    let has_thresh = cands_aoe.iter().any(|c| c.kind == AOE_THRESH_KIND || c.kind == AOE_REAP_THRESH_KIND);
     // Put an ally in `(dir0 + 5) % 6` -> counterclockwise Swing `[d0, d0-1, d0-2]` aimed at `dir0` or `dir0+1` AND Thresh MUST be suppressed (`0` FF),
     // while Swing safely aimed at `(dir0 + 2) % 6` (covering `dir0+2, dir0+1, dir0`) hits both `f1` and `f2` and remains legal!
     let mut b_aoe_ff = b_aoe.fast_clone(8221);
@@ -2799,7 +2799,7 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     let safe_aim_t = nbs[(dir0 + 2) % 6];
     let ff_blocked_ok = !cands_aoe_ff.iter().any(|c| c.kind == AOE_SWING_KIND && (c.dest_tile == f1.tile || c.dest_tile == f2.tile))
         && cands_aoe_ff.iter().any(|c| c.kind == AOE_SWING_KIND && c.dest_tile == safe_aim_t)
-        && !cands_aoe_ff.iter().any(|c| c.kind == AOE_REAP_THRESH_KIND);
+        && !cands_aoe_ff.iter().any(|c| c.kind == AOE_THRESH_KIND || c.kind == AOE_REAP_THRESH_KIND);
     // Execute Split (`39`) on `f1` (up to 3 swings across seeds to eliminate 5% BB miss floor) -> verify both `f1` and linear `f3` take damage
     let mut split_hit_both = false;
     for tr in 0..4 {

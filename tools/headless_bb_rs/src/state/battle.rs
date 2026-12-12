@@ -5,7 +5,7 @@ use super::skills::{SSID_HOLD_STEADY, SSID_RF_BLITZKRIEG, SSID_RF_ONSLAUGHT, SSL
 use super::map::{FastRng, FlatMap};
 use super::actor::FlatActor;
 use super::stats::apply_pos_mult_f32;
-use super::{MAX_ACTORS, MAX_TILES, MAX_TQ};
+use super::{MAX_ACTORS, MAX_SKILL_SLOTS, MAX_TILES, MAX_TQ};
 use std::sync::Arc;
 
 /// Complete mutable tactical battle state (~16 KB contiguous stack-copyable struct!).
@@ -70,6 +70,17 @@ pub struct FlatBattleState {
     pub pending_death_bursts: [(u16, i16, u8, u8, i16, i16, i16); 8],
     pub n_pending_death_bursts: u8,
     pub death_burst_defer_depth: u8,
+    // Gen 88 Round 5.2: Live root per-skill/target legality masks from client `"skTgtOk"` (enforced only at unmutated root state).
+    pub live_has_sk_tgt_ok: bool,
+    pub live_root_uid: u16,
+    pub live_root_orig_tile: i16,
+    pub live_root_orig_ap: i16,
+    pub live_root_orig_fat: i16,
+    pub live_root_orig_us: u8,
+    pub live_root_slot_tgt_mask: [u64; MAX_SKILL_SLOTS],
+    pub live_root_slot_has_mask: u16,
+    pub live_root_ssid_tgt_masks: [(u8, u64); 24],
+    pub n_live_root_ssid_tgt_masks: u8,
 }
 
 impl FlatBattleState {
@@ -270,6 +281,36 @@ impl FlatBattleState {
                 self.actors[uid].pos_buff_state |= POS_LW_ROOT_KNOWN | if baked { POS_LW_ROOT_BAKED } else { 0 };
             }
         }
+    }
+
+    /// Gen 88 Round 5.2: Enforce live client `"skTgtOk"` per-skill/target legality ONLY at the unmutated root state.
+    #[inline]
+    pub fn is_root_skill_target_ok(&self, uid: usize, slot_idx: Option<usize>, ssid: u8, target_uid: usize) -> bool {
+        if !self.live_has_sk_tgt_ok || uid != self.live_root_uid as usize || target_uid >= 64 || uid >= self.n_actors {
+            return true;
+        }
+        let a = &self.actors[uid];
+        if a.tile != self.live_root_orig_tile
+            || a.ap != self.live_root_orig_ap
+            || a.fat != self.live_root_orig_fat
+            || a.used_skill != self.live_root_orig_us
+        {
+            return true;
+        }
+        let bit = 1u64 << target_uid;
+        if let Some(si) = slot_idx {
+            if si < MAX_SKILL_SLOTS && (self.live_root_slot_has_mask & (1u16 << si)) != 0 {
+                return (self.live_root_slot_tgt_mask[si] & bit) != 0;
+            }
+        }
+        if ssid != 0 {
+            for k in 0..(self.n_live_root_ssid_tgt_masks as usize).min(24) {
+                if self.live_root_ssid_tgt_masks[k].0 == ssid {
+                    return (self.live_root_ssid_tgt_masks[k].1 & bit) != 0;
+                }
+            }
+        }
+        true
     }
 
     /// Zero-heap-allocation `memcpy` state clone (only bumps 1 atomic refcount on `Arc<FlatMap>`!).

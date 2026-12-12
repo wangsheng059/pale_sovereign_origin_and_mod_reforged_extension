@@ -22,7 +22,9 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
     DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
-use headless_bb_rs::policy::atomic_kind_name;
+use headless_bb_rs::policy::{
+    atomic_kind_name, generate_candidates_rs, generate_candidates_unpruned_rs, CandidateAction,
+};
 use headless_bb_rs::search::load_afterstate_head_file;
 use headless_bb_rs::state::{parse_live_public_json_with_skill_maps, GEN88_PROTOCOL_VERSION};
 use serde_json::{json, Value};
@@ -612,7 +614,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         val_i64(payload, "squadLine", 0)
     };
 
-    json!({
+    let mut resp = json!({
         "ok": true,
         "engine": st.engine_tag,
         "ep": st.ep_name,
@@ -645,7 +647,84 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         "total_sims": dec.total_sims,
         "payload_bytes": payload_bytes,
         "elapsed_ms": elapsed_ms,
-    })
+    });
+    if val_bool(payload, "debug_4table", false) && !mode_macro && use_ruid < state.n_actors {
+        let ra = &state.actors[use_ruid];
+        let smap = skill_maps.get(use_ruid);
+        let cand_to_json = |c: &CandidateAction| -> Value {
+            let ck = c.kind;
+            let ctu = c.target_uid as i64;
+            let cdt = c.dest_tile as i64;
+            let tid_ext = if ck == 70 {
+                ctu
+            } else if ctu >= 0 && (ctu as usize) < actors_list.len() {
+                val_i64(&actors_list[ctu as usize], "id", -1)
+            } else {
+                -1
+            };
+            let is_sub_d = (ck == 10 && cdt >= 0)
+                || (ck == 45 && cdt < -1)
+                || matches!(ck, 65 | 66 | 67 | 68 | 69 | 79);
+            let (mut cx, mut cy) = if is_sub_d {
+                (cdt, -1i64)
+            } else if cdt >= 0 && (cdt as usize) < state.map.n_tiles {
+                (
+                    state.map.pos_x[cdt as usize] as i64,
+                    state.map.pos_y[cdt as usize] as i64,
+                )
+            } else {
+                (-1i64, -1i64)
+            };
+            if !is_sub_d && cx < 0 && cdt >= 0 && map_h > 0 {
+                let fx = cdt / map_h;
+                let fy = cdt % map_h;
+                if fx >= 0 && fx < map_w && fy >= 0 && fy < map_h {
+                    cx = fx;
+                    cy = fy;
+                }
+            }
+            let sid = smap
+                .map(|m| m.resolve_selected_skill_id(ra, c))
+                .unwrap_or_default();
+            json!({
+                "kind": ck,
+                "action": atomic_kind_name(ck),
+                "skill_id": sid,
+                "target_id": tid_ext,
+                "tile_x": cx,
+                "tile_y": cy,
+                "prio_q": c.prio_q,
+            })
+        };
+        let post_cap = if state.max_cands_override > 0 {
+            state.max_cands_override as usize
+        } else {
+            DEFAULT_MAX_CANDS.max(1) as usize
+        };
+        let pre_cands = generate_candidates_unpruned_rs(&state, use_ruid);
+        let post_cands = generate_candidates_rs(&state, use_ruid, post_cap);
+        resp["rust_pre_prune"] = json!(pre_cands.iter().map(&cand_to_json).collect::<Vec<_>>());
+        resp["rust_post_prune"] = json!(post_cands.iter().map(&cand_to_json).collect::<Vec<_>>());
+        resp["root_actor_parsed"] = json!({
+            "ap": ra.ap,
+            "ap_max": ra.ap_max,
+            "dynamic_ap_max": ra.dynamic_ap_max(),
+            "hp": ra.hp,
+            "hp_max": ra.hp_max,
+            "fat_rec": ra.fat_rec,
+            "vision": ra.vision,
+            "effective_vision": ra.effective_vision(),
+            "reach": ra.reach,
+            "effective_reach": ra.effective_reach(0),
+            "init": ra.init,
+            "base_init": ra.base_init,
+            "vigilant_ap_bonus": ra.vigilant_ap_bonus,
+            "frenzy_ap_bonus": ra.frenzy_ap_bonus,
+            "frenzy_pending_ap": ra.frenzy_pending_ap,
+            "unstoppable_stacks": ra.unstoppable_stacks,
+        });
+    }
+    resp
 }
 
 fn discover_best_ort_dll(explicit: Option<&str>, force_cpu: bool, exe_dir: &Path) -> Option<PathBuf> {

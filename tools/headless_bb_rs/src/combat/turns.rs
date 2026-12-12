@@ -306,6 +306,21 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].tempo_ap_bonus = 0;
         b.actors[uid].tempo_fat_stacks = 0;
     }
+    // Gen 88 Round 5.2: Promote pending BGP Frenzy AP (`PendingAP -> ApplyNow`) and gate Unstoppable BEFORE resetting AP.
+    if b.actors[uid].frenzy_pending_ap != 0 {
+        b.actors[uid].frenzy_ap_bonus = 2;
+        b.actors[uid].frenzy_pending_ap = 0;
+    }
+    b.actors[uid].unstoppable_gaining = 0;
+    if (b.actors[uid].perks2 & PERK2_UNSTOPPABLE) != 0
+        && (b.actors[uid].is_stunned()
+            || b.actors[uid].is_rooted()
+            || b.actors[uid].stagger_turns > 0
+            || (b.actors[uid].effects & EFF_STAGGERED) != 0
+            || b.actors[uid].morale == MORALE_FLEEING)
+    {
+        b.actors[uid].unstoppable_stacks = 0;
+    }
     b.actors[uid].ap = b.actors[uid].dynamic_ap_max();
     if b.actors[uid].uses_fatigue() {
         let mut eff_rec = b.actors[uid].fat_rec as f32;
@@ -399,9 +414,28 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
         a.decisive_stacks = (a.decisive_stacks + 1).min(3);
     }
+    // Gen 88 Round 5.2: `perk.rf_unstoppable` evaluates against current turn's `dynamic_ap_max() / 2`,
+    // then `effects.bgp_frenzy` clears its turn-scoped `+2` AP bonus (`ApplyNow = false`),
+    // and `perk.rf_vigilant` carries over half of unused AP onto the unbaked base `ap_max`.
+    if (a.perks2 & PERK2_UNSTOPPABLE) != 0 {
+        let half_ap = a.dynamic_ap_max() / 2;
+        if a.ap > half_ap
+            || a.is_stunned()
+            || a.is_rooted()
+            || a.stagger_turns > 0
+            || (a.effects & EFF_STAGGERED) != 0
+            || a.morale == MORALE_FLEEING
+        {
+            a.unstoppable_stacks = 0;
+        } else if a.unstoppable_gaining != 0 {
+            a.unstoppable_stacks = a.unstoppable_stacks.saturating_add(1).min(5);
+        }
+        a.unstoppable_gaining = 0;
+    }
+    a.frenzy_ap_bonus = 0;
     // Reforged `perk.rf_vigilant`: carry over half of unused AP to next turn
     a.vigilant_ap_bonus = if (a.perks2 & PERK2_VIGILANT) != 0 {
-        (a.ap / 2).max(0) as i8
+        (a.ap / 2).clamp(0, 4) as i8
     } else {
         0
     };
@@ -632,6 +666,8 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.actors[uid].combo_active = 0;
     b.actors[uid].double_strike_active = 0;
     b.actors[uid].opp_primed = 0;
+    b.actors[uid].unstoppable_stacks = 0;
+    b.actors[uid].unstoppable_gaining = 0;
     // Gen 88 (#28): Wait clears ONLY carried-over Tempo stacks, keeping this turn's newly gained stacks!
     if b.actors[uid].tempo_carry_over != 0 {
         b.actors[uid].tempo_stacks = 0;

@@ -359,9 +359,11 @@ impl FlatActor {
         if (self.perks & PERK_RELENTLESS) != 0 { fat_m *= 0.50; }
         if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_m *= 0.50; }
         let tempo_init = if self.is_tempo_enabled() { (self.tempo_stacks as f32) * 15.0 } else { 0.0 };
+        let unst_init = if (self.perks2 & PERK2_UNSTOPPABLE) != 0 { (self.unstoppable_stacks as f32) * 10.0 } else { 0.0 };
         let mut v = (self.r1_init_base as f32) * if self.pale.malaise { 0.5 } else { 1.0 }
             - (self.fat as f32) * fat_m * if self.pale.malaise { 1.2 } else { 1.0 }
-            + tempo_init;
+            + tempo_init
+            + unst_init;
         if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { v *= 1.15; }
         if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
             v *= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
@@ -737,7 +739,12 @@ impl FlatActor {
     #[inline]
     pub fn dynamic_ap_max(&self) -> i16 {
         let tempo_ap = if self.is_tempo_enabled() { self.tempo_ap_bonus as i16 } else { 0 };
-        let mut m = self.ap_max + (self.vigilant_ap_bonus as i16) + tempo_ap;
+        let unst_ap = if (self.perks2 & PERK2_UNSTOPPABLE) != 0 { self.unstoppable_stacks as i16 } else { 0 };
+        let mut m = self.ap_max
+            + (self.vigilant_ap_bonus as i16)
+            + (self.frenzy_ap_bonus as i16)
+            + unst_ap
+            + tempo_ap;
         if (self.effects & EFF_GRAFT_TENDON) != 0 {
             m += 2;
         }
@@ -799,6 +806,12 @@ impl FlatActor {
             }
             if self.vigilant_ap_bonus > 0 {
                 ap_u -= self.vigilant_ap_bonus as i16;
+            }
+            if self.frenzy_ap_bonus > 0 {
+                ap_u -= self.frenzy_ap_bonus as i16;
+            }
+            if (self.perks2 & PERK2_UNSTOPPABLE) != 0 && self.unstoppable_stacks > 0 {
+                ap_u -= self.unstoppable_stacks as i16;
             }
             self.ap_max = ap_u.max(2);
         }
@@ -894,9 +907,15 @@ impl FlatActor {
         if self.is_tempo_enabled() && self.tempo_stacks > 0 {
             init_u -= (self.tempo_stacks as f32) * 15.0;
         }
+        if (self.perks2 & PERK2_UNSTOPPABLE) != 0 && self.unstoppable_stacks > 0 {
+            init_u -= (self.unstoppable_stacks as f32) * 10.0;
+        }
         init_u += (self.fat as f32) * fat_init_m * if self.pale.malaise { 1.2 } else { 1.0 };
         if self.pale.malaise { init_u /= 0.5; }
         self.r1_init_base = init_u.round().clamp(-200.0, 600.0) as i16;
+        if (self.perks2 & PERK2_UNSTOPPABLE) != 0 && self.unstoppable_stacks > 0 {
+            self.base_init = self.base_init.saturating_sub(10 * (self.unstoppable_stacks as i16));
+        }
 
         // 4. Unbake Bravery (`effective_bravery()` inverse)
         let mut br_u = self.brav as f32;

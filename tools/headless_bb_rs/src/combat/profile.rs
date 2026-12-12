@@ -411,6 +411,8 @@ pub fn execute_recover(a: &mut FlatActor) -> bool {
     a.fat /= 2;
     a.ap = 0;
     a.used_skill = 1;
+    a.unstoppable_stacks = 0;
+    a.unstoppable_gaining = 0;
     a.is_turn_done = 1;
     true
 }

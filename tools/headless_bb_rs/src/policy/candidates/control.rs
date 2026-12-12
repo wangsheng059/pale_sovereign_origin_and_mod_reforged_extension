@@ -16,12 +16,15 @@ pub(super) fn add_defensive_actions(
         has_orc_charger_threat,
         has_beast_rush_threat,
         min_charger_d,
+        is_wide_enum,
         ..
     } = *ctx;
 
     // 2. Indomitable / Adrenaline / Shieldwall / Spearwall (all unified on `slot_ap_fat`!)
     let (ind_ap_c, ind_fat_c) = a.slot_ap_fat(SSID_INDOMITABLE, 5, 25);
-    if (a.skills & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0 && a.ap >= ind_ap_c && (!a.uses_fatigue() || a.fat + ind_fat_c <= a.fat_max) {
+    if (a.skills & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0 && !a.is_live_slot_root_unusable(SSID_INDOMITABLE)
+        && a.ap >= ind_ap_c && (!a.uses_fatigue() || a.fat + ind_fat_c <= a.fat_max)
+    {
         let pre_charge_brace = my_zoc == 0 && min_charger_d >= 2 && min_charger_d <= 5;
         if my_zoc >= 1 || a.berserk_spent != 0 || a.hp_pct() < 0.75 || pre_charge_brace {
             push_cand_dedup(alts, CandidateAction {
@@ -30,12 +33,18 @@ pub(super) fn add_defensive_actions(
                 target_uid: -1,
                 prio_q: if a.berserk_spent != 0 || my_zoc >= 2 || pre_charge_brace { 92 } else { 76 },
             });
+        } else if is_wide_enum {
+            push_cand_dedup(alts, CandidateAction { kind: 3, dest_tile: a.tile, target_uid: -1, prio_q: 32 });
         }
     }
     let (adr_ap_c, adr_fat_c) = a.slot_ap_fat(SSID_ADRENALINE, 1, 20);
-    if (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= adr_ap_c && (!a.uses_fatigue() || a.fat + adr_fat_c <= a.fat_max) {
+    if (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && !a.is_live_slot_root_unusable(SSID_ADRENALINE)
+        && a.ap >= adr_ap_c && (!a.uses_fatigue() || a.fat + adr_fat_c <= a.fat_max)
+    {
         if a.berserk_spent != 0 || my_zoc >= 1 {
             push_cand_dedup(alts, CandidateAction { kind: 4, dest_tile: a.tile, target_uid: -1, prio_q: if a.berserk_spent != 0 { 86 } else { 70 } });
+        } else if is_wide_enum {
+            push_cand_dedup(alts, CandidateAction { kind: 4, dest_tile: a.tile, target_uid: -1, prio_q: 34 });
         }
     }
     let (sw_ap_c, sw_fat_c) = shieldwall_costs(b, uid);
@@ -218,7 +227,8 @@ pub(super) fn add_control_actions(
     ctx: &CandidateContext<'_>,
     alts: &mut Vec<CandidateAction>,
 ) {
-    let CandidateContext { b, uid, a, my_zoc, foes, .. } = *ctx;
+    let CandidateContext { b, uid, a, my_zoc, foes, is_wide_enum, .. } = *ctx;
+    let tgt_cap = if is_wide_enum { usize::MAX } else { 2 };
 
     // 3. Throw Net (Top-2 unrooted high-value threats with base_reach < 9, unified `slot_ap_fat` + `slot_range` + `|ΔLevel| <= 1`)
     let can_bag_net = (a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield();
@@ -229,18 +239,30 @@ pub(super) fn add_control_actions(
         let (net_rmin, net_rmax) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax);
         if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
             let mut items: Vec<(f32, i16)> = Vec::new();
+            let mut wide_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
+                if (a.skills & SK_THROW_NET) != 0 && !b.is_root_skill_target_ok(uid, None, SSID_THROW_NET, fi) {
+                    continue;
+                }
                 let e = &b.actors[fi];
                 let is_swarm_fodder = e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
-                if !is_swarm_fodder && !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 {
+                if !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 {
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
                         let bsk_b = if (e.flags2 & FL2_IS_ORC_BERSERKER) != 0 { 45.0 } else { 0.0 };
-                        items.push((enemy_threat_score(e) + bsk_b, fi as i16));
+                        let sc = enemy_threat_score(e) + bsk_b;
+                        if !is_swarm_fodder {
+                            items.push((sc, fi as i16));
+                        } else if is_wide_enum {
+                            wide_items.push((sc, fi as i16));
+                        }
                     }
                 }
             }
-            push_top_targets(alts, &mut items, 2, 6, a.tile, 96, 10);
+            push_top_targets(alts, &mut items, tgt_cap, 6, a.tile, 96, 10);
+            if is_wide_enum && !wide_items.is_empty() {
+                push_top_targets(alts, &mut wide_items, usize::MAX, 6, a.tile, 40, 2);
+            }
         }
     }
     // 3b. Gen 88 (#56): Reforged `actives.rf_net_pull` (`RF_NET_PULL_KIND = 85`, 6/25, exact d=2, auto-hit pull + 6 AP net + Stagger)
@@ -251,6 +273,9 @@ pub(super) fn add_control_actions(
             let user_lvl = b.map.levels[a.tile as usize];
             let mut items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
+                if !b.is_root_skill_target_ok(uid, None, SSID_RF_NET_PULL, fi) {
+                    continue;
+                }
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
                 if !e.is_rooted()
@@ -276,7 +301,7 @@ pub(super) fn add_control_actions(
                     }
                 }
             }
-            push_top_targets(alts, &mut items, 2, RF_NET_PULL_KIND, a.tile, 95, 9);
+            push_top_targets(alts, &mut items, tgt_cap, RF_NET_PULL_KIND, a.tile, 95, 9);
         }
     }
     // 4. Stun / Disarm / Shield Bash / Split Shield / Pocket Sand / Hook / Push (all unified on `slot_ap_fat` + `slot_range` + exact `|ΔLevel| <= 1`!)
@@ -286,6 +311,9 @@ pub(super) fn add_control_actions(
         if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + fat_st <= a.fat_max) {
             let mut items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
+                if !b.is_root_skill_target_ok(uid, None, SSID_STUN, fi) {
+                    continue;
+                }
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
                 if !e.is_stunned()
@@ -306,7 +334,7 @@ pub(super) fn add_control_actions(
                     items.push((enemy_threat_score(e) - rp_st, fi as i16));
                 }
             }
-            push_top_targets(alts, &mut items, 2, 8, a.tile, 91, 9);
+            push_top_targets(alts, &mut items, tgt_cap, 8, a.tile, 91, 9);
         }
     }
     let can_bag_whip = (a.flags & FL_BAG_WHIP) != 0 && !a.is_2h() && !a.has_shield();
@@ -317,6 +345,9 @@ pub(super) fn add_control_actions(
         if a.ap >= sw_ap + dis_ap && (!a.uses_fatigue() || a.fat + dis_fat <= a.fat_max) {
             let mut items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
+                if (a.skills & SK_DISARM) != 0 && !b.is_root_skill_target_ok(uid, None, SSID_DISARM, fi) {
+                    continue;
+                }
                 let e = &b.actors[fi];
                 if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() {
                     let d = b.map.tile_dist(a.tile, e.tile);
@@ -329,17 +360,21 @@ pub(super) fn add_control_actions(
                     }
                 }
             }
-            push_top_targets(alts, &mut items, 2, 7, a.tile, 94, 10);
+            push_top_targets(alts, &mut items, tgt_cap, 7, a.tile, 94, 10);
         }
     }
     let (sb_ap_c, sb_fat_c) = a.slot_ap_fat(SSID_SHIELD_BASH, 4, shield_bash_fat(&a));
     let (sb_rmin_c, sb_rmax_c) = a.slot_range(SSID_SHIELD_BASH, 1, 1);
+    let sb_fat_pref_ok = a.is_undead() || (a.fat_max - a.fat) >= 40;
     if (a.skills & SK_SHIELD_BASH) != 0 && a.has_shield() && !a.is_live_slot_root_unusable(SSID_SHIELD_BASH)
         && a.ap >= sb_ap_c && (!a.uses_fatigue() || a.fat + sb_fat_c <= a.fat_max)
-        && (a.is_undead() || (a.fat_max - a.fat) >= 40)
+        && (sb_fat_pref_ok || is_wide_enum)
     {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in foes {
+            if !b.is_root_skill_target_ok(uid, None, SSID_SHIELD_BASH, fi) {
+                continue;
+            }
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
             // Exact Reforged `rf_shield_bash_skill.nut`: filters strictly by `!imm_daze` & `|ΔLevel| <= 1`
@@ -353,7 +388,8 @@ pub(super) fn add_control_actions(
                 items.push((s, fi as i16));
             }
         }
-        push_top_targets(alts, &mut items, 2, 32, a.tile, 90, 9);
+        let sb_bp = if sb_fat_pref_ok { 90 } else { 38 };
+        push_top_targets(alts, &mut items, tgt_cap, 32, a.tile, sb_bp, if sb_fat_pref_ok { 9 } else { 2 });
     }
     let (ss_ap_c, ss_fat_c) = a.slot_ap_fat(SSID_SPLIT_SHIELD, if a.is_2h() { 6 } else { 4 }, 18);
     let (ss_rmin_c, ss_rmax_c) = a.slot_range(SSID_SPLIT_SHIELD, 1, 1);
@@ -361,8 +397,12 @@ pub(super) fn add_control_actions(
         && a.ap >= ss_ap_c && (!a.uses_fatigue() || a.fat + ss_fat_c <= a.fat_max)
     {
         let mut items: Vec<(f32, i16)> = Vec::new();
+        let mut wide_items: Vec<(f32, i16)> = Vec::new();
         let eff_sh_dmg = if a.sh_dmg > 0 { a.sh_dmg } else if a.is_2h() { 36 } else { 24 };
         for &fi in foes {
+            if !b.is_root_skill_target_ok(uid, None, SSID_SPLIT_SHIELD, fi) {
+                continue;
+            }
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
             if d >= ss_rmin_c && d <= ss_rmax_c
@@ -370,18 +410,23 @@ pub(super) fn add_control_actions(
                 && e.has_shield() && e.sh_cond > 0
             {
                 let high_sh = e.sh_mdef >= 15 || (e.effects & EFF_SHIELDWALL) != 0 || (e.flags & FL_HVT_ELITE) != 0 || (e.effects & EFF_CHAMPION) != 0;
+                let s = (e.sh_mdef as f32) * 2.0
+                    + if (e.effects & EFF_SHIELDWALL) != 0 { 30.0 } else { 0.0 }
+                    + if (e.flags & FL_SKELETON) != 0 { 35.0 } else { 0.0 }
+                    + if (e.effects & EFF_CHAMPION) != 0 { 40.0 } else { 0.0 }
+                    + if e.sh_cond <= eff_sh_dmg { 35.0 } else { 0.0 };
                 if high_sh {
-                    let s = (e.sh_mdef as f32) * 2.0
-                        + if (e.effects & EFF_SHIELDWALL) != 0 { 30.0 } else { 0.0 }
-                        + if (e.flags & FL_SKELETON) != 0 { 35.0 } else { 0.0 }
-                        + if (e.effects & EFF_CHAMPION) != 0 { 40.0 } else { 0.0 }
-                        + if e.sh_cond <= eff_sh_dmg { 35.0 } else { 0.0 };
                     items.push((s, fi as i16));
+                } else if is_wide_enum {
+                    wide_items.push((s, fi as i16));
                 }
             }
         }
         let sh_prio = if foes.iter().any(|&fi| (b.actors[fi].flags & FL_SKELETON) != 0 && (b.actors[fi].effects & EFF_SHIELDWALL) != 0) { 88 } else { 80 };
-        push_top_targets(alts, &mut items, 2, 33, a.tile, sh_prio, 8);
+        push_top_targets(alts, &mut items, tgt_cap, 33, a.tile, sh_prio, 8);
+        if is_wide_enum && !wide_items.is_empty() {
+            push_top_targets(alts, &mut wide_items, usize::MAX, 33, a.tile, 38, 2);
+        }
     }
     let use_ps_cand = (a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0 && !a.is_live_slot_root_unusable(SSID_POCKET_SAND);
     let use_td_cand = !use_ps_cand && (a.skills & SK_THROW_DIRT) != 0 && !a.is_live_slot_root_unusable(SSID_THROW_DIRT);
@@ -391,6 +436,9 @@ pub(super) fn add_control_actions(
     if (use_ps_cand || use_td_cand) && a.ap >= td_ap_c && (!a.uses_fatigue() || a.fat + td_fat_c <= a.fat_max) {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in foes {
+            if !b.is_root_skill_target_ok(uid, None, sand_ssid_c, fi) {
+                continue;
+            }
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
             if d >= td_rmin_c && d <= td_rmax_c
@@ -403,7 +451,7 @@ pub(super) fn add_control_actions(
                 items.push((s, fi as i16));
             }
         }
-        push_top_targets(alts, &mut items, 2, 34, a.tile, 89, 9);
+        push_top_targets(alts, &mut items, tgt_cap, 34, a.tile, 89, 9);
     }
     let (hk_ap_c, hk_fat_c) = a.slot_ap_fat(SSID_HOOK, (a.hook_ap as i16).clamp(1, 9), (a.hook_fat as i16).max(0));
     let (hk_rmin_c, hk_rmax_c) = a.slot_range(SSID_HOOK, 2, 2);
@@ -412,6 +460,9 @@ pub(super) fn add_control_actions(
     {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for &fi in foes {
+            if !b.is_root_skill_target_ok(uid, None, SSID_HOOK, fi) {
+                continue;
+            }
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
             if d >= hk_rmin_c && d <= hk_rmax_c
@@ -435,7 +486,7 @@ pub(super) fn add_control_actions(
                 }
             }
         }
-        push_top_targets(alts, &mut items, 2, 37, a.tile, 88, 9);
+        push_top_targets(alts, &mut items, tgt_cap, 37, a.tile, 88, 9);
     }
     let kb_ssid = if (a.skills & SK_PUMMEL) != 0 {
         SSID_PUMMEL
@@ -464,14 +515,17 @@ pub(super) fn add_control_actions(
         && a.ap >= kb_ap_c && (!a.uses_fatigue() || a.fat + kb_fat_c <= a.fat_max)
     {
         let mut items: Vec<(f32, i16)> = Vec::new();
+        let mut wide_items: Vec<(f32, i16)> = Vec::new();
         for &fi in foes {
+            if !b.is_root_skill_target_ok(uid, None, kb_ssid, fi) {
+                continue;
+            }
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
             if d < kb_rmin_c || d > kb_rmax_c || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1 {
                 continue;
             }
             if kb_ssid == SSID_PUMMEL {
-                // Gen 88 (#41): Pummel is legal even when knockback is blocked or target is knockback-immune (still deals hit + Stagger)
                 let has_kb = (e.flags & FL_IMM_KB) == 0
                     && !e.is_rooted()
                     && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -484,20 +538,24 @@ pub(super) fn add_control_actions(
                     + if has_stance { 30.0 } else { 0.0 }
                     + if e.stagger_turns == 0 { 16.0 } else { 0.0 };
                 items.push((s, fi as i16));
-            } else if !e.is_ranged()
-                && (e.flags & FL_IMM_KB) == 0
+            } else if (e.flags & FL_IMM_KB) == 0
                 && !e.is_rooted()
                 && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                 && has_valid_knockback_dest(b, a.tile, e.tile)
             {
                 let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
                 let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
-                if on_hg || has_stance || (e.flags & FL_HVT_ELITE) != 0 {
-                    let s = enemy_threat_score(e) + if on_hg { 45.0 } else { 0.0 } + if has_stance { 35.0 } else { 0.0 };
+                let s = enemy_threat_score(e) + if on_hg { 45.0 } else { 0.0 } + if has_stance { 35.0 } else { 0.0 };
+                if !e.is_ranged() && (on_hg || has_stance || (e.flags & FL_HVT_ELITE) != 0) {
                     items.push((s, fi as i16));
+                } else if is_wide_enum {
+                    wide_items.push((s, fi as i16));
                 }
             }
         }
-        push_top_targets(alts, &mut items, 2, 9, a.tile, 87, 10);
+        push_top_targets(alts, &mut items, tgt_cap, 9, a.tile, 87, 10);
+        if is_wide_enum && !wide_items.is_empty() {
+            push_top_targets(alts, &mut wide_items, usize::MAX, 9, a.tile, 36, 2);
+        }
     }
 }

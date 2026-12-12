@@ -151,6 +151,16 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
         n_pending_death_bursts: 0,
         death_burst_defer_depth: 0,
+        live_has_sk_tgt_ok: false,
+        live_root_uid: 0,
+        live_root_orig_tile: -1,
+        live_root_orig_ap: 0,
+        live_root_orig_fat: 0,
+        live_root_orig_us: 0,
+        live_root_slot_tgt_mask: [0; MAX_SKILL_SLOTS],
+        live_root_slot_has_mask: 0,
+        live_root_ssid_tgt_masks: [(0, 0); 24],
+        n_live_root_ssid_tgt_masks: 0,
     };
 
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];

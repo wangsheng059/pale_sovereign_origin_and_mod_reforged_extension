@@ -38,6 +38,14 @@ pub fn test_make_enemy_unit(
     make_enemy_unit(uid, side, family, sub, tier, make_champ, rng, is_night)
 }
 use pale::{make_pale_ghost, make_pale_mentor};
+#[cfg(test)]
+pub fn test_make_pale_mentor(uid: u16, side: u8, tier: u8, oath: u8, is_night: bool) -> FlatActor {
+    make_pale_mentor(uid, side, tier, oath, is_night)
+}
+#[cfg(test)]
+pub fn test_make_pale_ghost(uid: u16, branch: usize) -> FlatActor {
+    make_pale_ghost(uid, branch)
+}
 use player::make_player_unit;
 pub use terrain::generate_procedural_map;
 
@@ -256,6 +264,16 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
         n_pending_death_bursts: 0,
         death_burst_defer_depth: 0,
+        live_has_sk_tgt_ok: false,
+        live_root_uid: 0,
+        live_root_orig_tile: -1,
+        live_root_orig_ap: 0,
+        live_root_orig_fat: 0,
+        live_root_orig_us: 0,
+        live_root_slot_tgt_mask: [0; MAX_SKILL_SLOTS],
+        live_root_slot_has_mask: 0,
+        live_root_ssid_tgt_masks: [(0, 0); 24],
+        n_live_root_ssid_tgt_masks: 0,
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===

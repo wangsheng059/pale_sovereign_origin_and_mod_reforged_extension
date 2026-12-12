@@ -223,6 +223,7 @@ pub(super) fn perk2_str_to_bit(s: &str) -> u64 {
         "perk.rf_death_dealer" => PERK2_DEATH_DEALER,
         "perk.rf_between_the_ribs" => PERK2_BETWEEN_THE_RIBS,
         "perk.rf_bully" => PERK2_BULLY,
+        "perk.rf_unstoppable" => PERK2_UNSTOPPABLE,
         _ => 0,
     }
 }
