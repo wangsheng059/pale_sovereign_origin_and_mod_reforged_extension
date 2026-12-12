@@ -3,7 +3,319 @@
 use super::flags::*;
 use super::skills::*;
 use super::actor::FlatActor;
+use crate::policy::{
+    CandidateAction, BOMB_SUB_ACID, BOMB_SUB_DAZE, BOMB_SUB_FIRE, BOMB_SUB_GRAVE_CHILL,
+    BOMB_SUB_HOLY, BOMB_SUB_SMOKE, BUFF_SUB_ADJUST_ARMOR, BUFF_SUB_ANTIDOTE,
+    BUFF_SUB_BEARDED_BLADE, BUFF_SUB_BESTIAL_VIGOR, BUFF_SUB_BETWEEN_EYES, BUFF_SUB_CHEAP_TRICK,
+    BUFF_SUB_FALCON, BUFF_SUB_FOLLOW_UP, BUFF_SUB_MUSHROOMS, BUFF_SUB_SPRINT, BUFF_SUB_TAUNT,
+    CRUS_SUB_ANCESTRAL_SUMMONS, CRUS_SUB_CLEANSE, OFF_SUB_BGP_DISCERNING, OFF_SUB_BGP_SEAL_CENTER,
+    OFF_SUB_BGP_SEAL_SHADOW, OFF_SUB_BGP_SEAL_VANGUARD, OFF_SUB_COMMAND, OFF_SUB_ENCOURAGE,
+    ORD_SUB_BLITZKRIEG, ORD_SUB_HUNTING_HOUR, ORD_SUB_ONSLAUGHT, ORD_SUB_SB_MIRACLE,
+    ORD_SUB_VOICE_DAVKUL, RESC_SUB_ADJUST_ARMOR_ALLY, RESC_SUB_BANDAGE, RESC_SUB_BREAK_FREE,
+    RESC_SUB_MARROW_PASTE, RESC_SUB_SB_HEAL, RESC_SUB_WAKE_ALLY, SM_STANCE_HALF_SWORD,
+    SM_STANCE_MEISTERHAU, SM_STANCE_REVERSE_GRIP,
+};
 use serde_json::Value;
+
+/// Per-actor mapping preserved at live JSON parse time so server responses look up exact
+/// post-deduplication / post-promotion `"actives.*"` skill IDs directly by slot index
+/// instead of re-scanning raw JSON rows.
+#[derive(Clone, Debug)]
+pub struct LiveActorSkillMap {
+    /// Exact original `"actives.*"` skill ID stored at each `FlatActor::skill_slots[i]`.
+    pub slot_sids: [String; MAX_SKILL_SLOTS],
+    /// Raw `(sid, ap, fat, flags_col6)` rows captured during `parse_live_skill_slots_with_map`
+    /// for `TAC_*` / `BOMB_*` skills that set bitmasks without occupying a `SkillSlot`.
+    pub raw_rows: Vec<(String, i8, i8, u16)>,
+}
+
+impl Default for LiveActorSkillMap {
+    fn default() -> Self {
+        Self {
+            slot_sids: std::array::from_fn(|_| String::new()),
+            raw_rows: Vec::new(),
+        }
+    }
+}
+
+impl LiveActorSkillMap {
+    #[inline]
+    fn slot_sid_for_ssids(&self, a: &FlatActor, ssids: &[u8]) -> Option<String> {
+        let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for &want in ssids {
+            for i in 0..n {
+                if a.skill_slots[i].ssid == want
+                    && (a.skill_slots[i].flags & SSLOT_FL_USABLE) != 0
+                    && !self.slot_sids[i].is_empty()
+                {
+                    return Some(self.slot_sids[i].clone());
+                }
+            }
+        }
+        for &want in ssids {
+            for i in 0..n {
+                if a.skill_slots[i].ssid == want && !self.slot_sids[i].is_empty() {
+                    return Some(self.slot_sids[i].clone());
+                }
+            }
+        }
+        None
+    }
+
+    fn pick_raw(&self, a: &FlatActor, cands: &[&str]) -> String {
+        let fat_headroom = if a.uses_fatigue() {
+            (a.fat_max - a.fat).max(0)
+        } else {
+            i16::MAX
+        };
+        let mut best_aff: Option<(i8, i8, &str)> = None;
+        for &cid in cands {
+            for (sid, ap, fat, fl) in &self.raw_rows {
+                if sid == cid
+                    && (*fl & SSLOT_FL_USABLE) != 0
+                    && a.ap >= (*ap as i16)
+                    && (*fat as i16) <= fat_headroom
+                {
+                    let key = (*ap, *fat);
+                    if best_aff.map_or(true, |(bap, bfat, _)| key < (bap, bfat)) {
+                        best_aff = Some((*ap, *fat, cid));
+                    }
+                }
+            }
+        }
+        if let Some((_, _, cid)) = best_aff {
+            return cid.to_string();
+        }
+        for &cid in cands {
+            if self
+                .raw_rows
+                .iter()
+                .any(|(sid, _, _, fl)| sid == cid && (*fl & SSLOT_FL_USABLE) != 0)
+            {
+                return cid.to_string();
+            }
+        }
+        for &cid in cands {
+            if self.raw_rows.iter().any(|(sid, _, _, _)| sid == cid) {
+                return cid.to_string();
+            }
+        }
+        cands.first().copied().unwrap_or("").to_string()
+    }
+
+    /// Resolve the exact original Battle Brothers `"actives.*"` skill ID for a selected `CandidateAction`
+    /// directly from the parser-preserved `slot_sids` mapping (and col-6 `raw_rows` for bitmask-only actions).
+    pub fn resolve_selected_skill_id(&self, a: &FlatActor, cand: &CandidateAction) -> String {
+        match cand.kind {
+            10 => {
+                // Direct O(1) lookup by `dest_tile == slot_idx` into parser-preserved `slot_sids`.
+                let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+                if cand.dest_tile >= 0 && (cand.dest_tile as usize) < n {
+                    let idx = cand.dest_tile as usize;
+                    if !self.slot_sids[idx].is_empty() {
+                        return self.slot_sids[idx].clone();
+                    }
+                    if a.skill_slots[idx].ssid == SSID_RUPTURE {
+                        return "actives.rupture".to_string();
+                    }
+                }
+                let (sec_idxs, sec_cnt) = a.secondary_attack_slot_indices();
+                if sec_cnt > 0 {
+                    let idx = sec_idxs[0];
+                    if !self.slot_sids[idx].is_empty() {
+                        return self.slot_sids[idx].clone();
+                    }
+                    if a.skill_slots[idx].ssid == SSID_RUPTURE {
+                        return "actives.rupture".to_string();
+                    }
+                }
+                String::new()
+            }
+            53 | 54 => {
+                let order = if a.is_ranged() {
+                    [SSID_PRIMARY_RANGED, SSID_PRIMARY_MELEE, SSID_SPLIT_MAN]
+                } else {
+                    [SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_PRIMARY_RANGED]
+                };
+                self.slot_sid_for_ssids(a, &order).unwrap_or_default()
+            }
+            6 => self.slot_sid_for_ssids(a, &[SSID_THROW_NET]).unwrap_or_else(|| "actives.throw_net".to_string()),
+            7 => self.slot_sid_for_ssids(a, &[SSID_DISARM]).unwrap_or_else(|| "actives.disarm".to_string()),
+            8 => self
+                .slot_sid_for_ssids(a, &[SSID_STUN])
+                .unwrap_or_else(|| self.pick_raw(a, &["actives.strike_down", "actives.knock_out"])),
+            9 => {
+                let pref = if (a.skills & SK_PUMMEL) != 0 {
+                    [SSID_PUMMEL, SSID_REPEL, SSID_KNOCK_BACK, SSID_SHIELD_BASH]
+                } else if (a.skills & SK_REPEL) != 0 {
+                    [SSID_REPEL, SSID_PUMMEL, SSID_KNOCK_BACK, SSID_SHIELD_BASH]
+                } else {
+                    [SSID_KNOCK_BACK, SSID_PUMMEL, SSID_REPEL, SSID_SHIELD_BASH]
+                };
+                self.slot_sid_for_ssids(a, &pref).unwrap_or_else(|| {
+                    self.pick_raw(
+                        a,
+                        &[
+                            "actives.rf_pummel",
+                            "actives.repel",
+                            "actives.knock_back",
+                            "actives.rf_swordmaster_kick",
+                            "actives.rf_shield_bash",
+                        ],
+                    )
+                })
+            }
+            11 => self.slot_sid_for_ssids(a, &[SSID_DECAPITATE]).unwrap_or_else(|| "actives.decapitate".to_string()),
+            13 => self.slot_sid_for_ssids(a, &[SSID_AIMED_SHOT]).unwrap_or_else(|| "actives.aimed_shot".to_string()),
+            17 => self.slot_sid_for_ssids(a, &[SSID_ARROW_KNEE]).unwrap_or_else(|| "actives.rf_arrow_to_the_knee".to_string()),
+            18 => self.slot_sid_for_ssids(a, &[SSID_COVER_ALLY]).unwrap_or_else(|| "actives.rf_cover_ally".to_string()),
+            32 => self.slot_sid_for_ssids(a, &[SSID_SHIELD_BASH]).unwrap_or_else(|| "actives.rf_shield_bash".to_string()),
+            33 => self.slot_sid_for_ssids(a, &[SSID_SPLIT_SHIELD]).unwrap_or_else(|| "actives.split_shield".to_string()),
+            34 => self
+                .slot_sid_for_ssids(a, &[SSID_POCKET_SAND, SSID_THROW_DIRT])
+                .unwrap_or_else(|| self.pick_raw(a, &["actives.rf_pocket_sand_skill", "actives.throw_dirt"])),
+            37 => self.slot_sid_for_ssids(a, &[SSID_HOOK]).unwrap_or_else(|| "actives.hook".to_string()),
+            38 => self.slot_sid_for_ssids(a, &[SSID_AOE_SWEEP]).unwrap_or_default(),
+            39 => self.slot_sid_for_ssids(a, &[SSID_AOE_SPLIT]).unwrap_or_default(),
+            40 => self
+                .slot_sid_for_ssids(a, &[SSID_AOE_SWEEP])
+                .unwrap_or_else(|| self.pick_raw(a, &["actives.reap", "actives.thresh", "actives.round_swing"])),
+            41 => self.slot_sid_for_ssids(a, &[SSID_FIRE_HANDGONNE]).unwrap_or_else(|| "actives.fire_handgonne".to_string()),
+            42 => self.slot_sid_for_ssids(a, &[SSID_PUNCTURE]).unwrap_or_else(|| "actives.puncture".to_string()),
+            44 => self.slot_sid_for_ssids(a, &[SSID_SWORDMASTER_CHARGE]).unwrap_or_else(|| "actives.rf_swordmaster_charge".to_string()),
+            58 => self
+                .slot_sid_for_ssids(a, &[SSID_RELOAD, SSID_RELOAD_HANDGONNE])
+                .unwrap_or_else(|| self.pick_raw(a, &["actives.reload_bolt", "actives.reload_handgonne"])),
+            59 => self
+                .slot_sid_for_ssids(a, &[SSID_GAIN_GROUND, SSID_PASSING_STEP, SSID_MOVE_UNDER_COVER])
+                .unwrap_or_else(|| {
+                    self.pick_raw(
+                        a,
+                        &[
+                            "actives.rf_gain_ground",
+                            "actives.rf_passing_step",
+                            "actives.rf_move_under_cover",
+                        ],
+                    )
+                }),
+            62 => self.slot_sid_for_ssids(a, &[SSID_HOOK_SHIELD]).unwrap_or_else(|| "actives.rf_hook_shield".to_string()),
+            63 => self.slot_sid_for_ssids(a, &[SSID_LINE_BREAKER]).unwrap_or_else(|| {
+                self.pick_raw(
+                    a,
+                    &[
+                        "actives.rf_line_breaker",
+                        "actives.line_breaker",
+                        "actives.rf_line_breaker_onslaught",
+                        "actives.rf_swordmaster_push_through",
+                    ],
+                )
+            }),
+            64 => self.slot_sid_for_ssids(a, &[SSID_SM_TACKLE]).unwrap_or_else(|| "actives.rf_swordmaster_tackle".to_string()),
+            65 => match cand.dest_tile {
+                SM_STANCE_HALF_SWORD => "actives.rf_swordmaster_stance_half_swording".to_string(),
+                SM_STANCE_REVERSE_GRIP => "actives.rf_swordmaster_stance_reverse_grip".to_string(),
+                SM_STANCE_MEISTERHAU => "actives.rf_swordmaster_stance_meisterhau".to_string(),
+                _ => String::new(),
+            },
+            66 => match cand.dest_tile {
+                OFF_SUB_COMMAND => "actives.rf_command".to_string(),
+                OFF_SUB_ENCOURAGE => "actives.rf_encourage".to_string(),
+                OFF_SUB_BGP_DISCERNING => "actives.bgp_discerning".to_string(),
+                OFF_SUB_BGP_SEAL_VANGUARD => "actives.bgp_seal_vanguard".to_string(),
+                OFF_SUB_BGP_SEAL_CENTER => "actives.bgp_seal_center".to_string(),
+                OFF_SUB_BGP_SEAL_SHADOW => "actives.bgp_seal_shadow".to_string(),
+                _ => String::new(),
+            },
+            67 => match cand.dest_tile {
+                ORD_SUB_BLITZKRIEG => "actives.rf_blitzkrieg".to_string(),
+                ORD_SUB_ONSLAUGHT => "actives.rf_onslaught".to_string(),
+                ORD_SUB_HUNTING_HOUR => "actives.bgp_hunting_hour".to_string(),
+                ORD_SUB_VOICE_DAVKUL => "actives.voice_of_davkul".to_string(),
+                ORD_SUB_SB_MIRACLE => "actives.sb_miracle_skill".to_string(),
+                _ => String::new(),
+            },
+            68 => match cand.dest_tile {
+                BUFF_SUB_TAUNT => "actives.taunt".to_string(),
+                BUFF_SUB_BESTIAL_VIGOR => "actives.rf_bestial_vigor".to_string(),
+                BUFF_SUB_BETWEEN_EYES => "actives.rf_between_the_eyes".to_string(),
+                BUFF_SUB_CHEAP_TRICK => "actives.rf_cheap_trick".to_string(),
+                BUFF_SUB_SPRINT => "actives.rf_sprint".to_string(),
+                BUFF_SUB_FALCON => "actives.release_falcon".to_string(),
+                BUFF_SUB_MUSHROOMS => self.pick_raw(a, &["actives.berserker_mushrooms", "actives.eat_mushrooms"]),
+                BUFF_SUB_ANTIDOTE => "actives.drink_antidote".to_string(),
+                BUFF_SUB_ADJUST_ARMOR => "actives.rf_adjust_dented_armor".to_string(),
+                BUFF_SUB_BEARDED_BLADE => "actives.rf_bearded_blade".to_string(),
+                BUFF_SUB_FOLLOW_UP => "actives.rf_follow_up".to_string(),
+                _ => String::new(),
+            },
+            69 => match cand.dest_tile {
+                RESC_SUB_BREAK_FREE => self.pick_raw(a, &["actives.break_ally_free", "actives.break_free"]),
+                RESC_SUB_WAKE_ALLY => "actives.wake_ally".to_string(),
+                RESC_SUB_BANDAGE => self.pick_raw(a, &["actives.bandage_ally", "actives.bandage"]),
+                RESC_SUB_ADJUST_ARMOR_ALLY => {
+                    self.pick_raw(a, &["actives.rf_adjust_dented_armor_ally", "actives.rf_adjust_dented_armor"])
+                }
+                RESC_SUB_SB_HEAL => "actives.sb_heal_skill".to_string(),
+                RESC_SUB_MARROW_PASTE => "actives.pale_marrow_paste".to_string(),
+                _ => String::new(),
+            },
+            70 => match cand.target_uid {
+                BOMB_SUB_FIRE => self
+                    .slot_sid_for_ssids(a, &[SSID_BOMB_FIRE])
+                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"])),
+                BOMB_SUB_DAZE => self
+                    .slot_sid_for_ssids(a, &[SSID_BOMB_DAZE])
+                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"])),
+                BOMB_SUB_SMOKE => self
+                    .slot_sid_for_ssids(a, &[SSID_BOMB_SMOKE])
+                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"])),
+                BOMB_SUB_ACID => self
+                    .slot_sid_for_ssids(a, &[SSID_BOMB_ACID])
+                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"])),
+                BOMB_SUB_HOLY => self
+                    .slot_sid_for_ssids(a, &[SSID_BOMB_HOLY])
+                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"])),
+                BOMB_SUB_GRAVE_CHILL => self
+                    .slot_sid_for_ssids(a, &[SSID_BOMB_GRAVE_CHILL])
+                    .unwrap_or_else(|| "actives.rf_throw_grave_chill_bomb".to_string()),
+                _ => String::new(),
+            },
+            71 => self.slot_sid_for_ssids(a, &[SSID_UNLEASH_PET]).unwrap_or_else(|| {
+                self.pick_raw(
+                    a,
+                    &[
+                        "actives.unleash_wardog",
+                        "actives.unleash_direwolf",
+                        "actives.unleash_wolf",
+                        "actives.unleash_armored_wardog",
+                        "actives.unleash_hound",
+                        "actives.unleash_companion",
+                    ],
+                )
+            }),
+            79 => match cand.dest_tile {
+                CRUS_SUB_CLEANSE => self
+                    .slot_sid_for_ssids(a, &[SSID_CRUS_CLEANSE])
+                    .unwrap_or_else(|| self.pick_raw(a, &["actives.sb_puri_skill", "actives.pale_crusader_cleanse_ally"])),
+                CRUS_SUB_ANCESTRAL_SUMMONS => "actives.rf_ancestral_summons".to_string(),
+                _ => String::new(),
+            },
+            80 => "actives.pale_soul_strike".to_string(),
+            81 => "actives.pale_soul_chain".to_string(),
+            82 => "actives.pale_soul_bind".to_string(),
+            83 => "actives.bgp_devastating_sweep".to_string(),
+            84 => "actives.bgp_feint".to_string(),
+            85 => "actives.rf_net_pull".to_string(),
+            86 => "actives.rf_sanguine_curse".to_string(),
+            87 => "actives.rf_wail".to_string(),
+            88 => "actives.rf_schrat_small_root".to_string(),
+            89 => "actives.rf_vampire_bite".to_string(),
+            90 => "actives.rf_dynamic_duo_shuffle".to_string(),
+            91 => "actives.rf_dynamic_duo_select_partner".to_string(),
+            _ => String::new(),
+        }
+    }
+}
 
 impl FlatActor {
     /// Push or update a fixed-size `SkillSlot` (deduplicated by `ssid`, max `MAX_SKILL_SLOTS` slots).
@@ -13,39 +325,108 @@ impl FlatActor {
     }
 
     /// Push or update a fixed-size `SkillSlot` along with its parallel `SDMG_*` metadata byte.
-    /// A3: Allows multiple distinct `SSID_SECONDARY_ATTACK` slots (differentiated by `sec_flags16`, AP, range, hit bonus).
+    /// A3: Allows multiple distinct `SSID_SECONDARY_ATTACK` slots (differentiated by `sec_flags16`, AP, fatigue, range, hit bonus).
     #[inline]
     pub fn push_skill_slot_with_meta(&mut self, slot: SkillSlot, dmg_meta: u8) {
+        let _ = self.push_skill_slot_with_meta_and_sid(slot, dmg_meta, "", None);
+    }
+
+    /// Push or update a fixed-size `SkillSlot`, preserving its exact original `"actives.*"` ID in `slot_sids`
+    /// so post-deduplication / post-promotion indices map 1:1 back to the original client skill ID.
+    pub fn push_skill_slot_with_meta_and_sid(
+        &mut self,
+        slot: SkillSlot,
+        dmg_meta: u8,
+        sid: &str,
+        mut slot_sids: Option<&mut [String; MAX_SKILL_SLOTS]>,
+    ) -> Option<usize> {
         if slot.ssid == SSID_NONE {
-            return;
+            return None;
         }
         let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        let fat_headroom = if self.uses_fatigue() {
+            (self.fat_max - self.fat).max(0)
+        } else {
+            i16::MAX
+        };
         for i in 0..n {
             if self.skill_slots[i].ssid == slot.ssid {
                 if slot.ssid == SSID_SECONDARY_ATTACK {
-                    let same_sec = self.skill_slots[i].sec_flags16() == slot.sec_flags16()
-                        && self.skill_slots[i].ap_cost == slot.ap_cost
-                        && self.skill_slots[i].min_r == slot.min_r
-                        && self.skill_slots[i].max_r == slot.max_r
-                        && self.skill_slots[i].hit_bonus == slot.hit_bonus
-                        && self.skill_slots[i].dmg_mult_pct == slot.dmg_mult_pct;
+                    let same_sec = if let Some(ref sids) = slot_sids {
+                        if !sid.is_empty() && !sids[i].is_empty() {
+                            sids[i] == sid
+                        } else {
+                            self.skill_slots[i].sec_flags16() == slot.sec_flags16()
+                                && self.skill_slots[i].ap_cost == slot.ap_cost
+                                && self.skill_slots[i].fat_cost == slot.fat_cost
+                                && self.skill_slots[i].min_r == slot.min_r
+                                && self.skill_slots[i].max_r == slot.max_r
+                                && self.skill_slots[i].hit_bonus == slot.hit_bonus
+                                && self.skill_slots[i].dmg_mult_pct == slot.dmg_mult_pct
+                                && self.skill_slots[i].arm_mult_pct == slot.arm_mult_pct
+                                && self.skill_slots[i].dir_mult_pct == slot.dir_mult_pct
+                                && self.slot_dmg_meta[i] == dmg_meta
+                        }
+                    } else {
+                        self.skill_slots[i].sec_flags16() == slot.sec_flags16()
+                            && self.skill_slots[i].ap_cost == slot.ap_cost
+                            && self.skill_slots[i].fat_cost == slot.fat_cost
+                            && self.skill_slots[i].min_r == slot.min_r
+                            && self.skill_slots[i].max_r == slot.max_r
+                            && self.skill_slots[i].hit_bonus == slot.hit_bonus
+                            && self.skill_slots[i].dmg_mult_pct == slot.dmg_mult_pct
+                            && self.skill_slots[i].arm_mult_pct == slot.arm_mult_pct
+                            && self.skill_slots[i].dir_mult_pct == slot.dir_mult_pct
+                            && self.slot_dmg_meta[i] == dmg_meta
+                    };
                     if !same_sec {
                         continue;
                     }
                     if (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0 {
-                        return;
+                        return Some(i);
+                    }
+                } else if slot_sids.is_some() {
+                    let old_u = (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0;
+                    let new_u = (slot.flags & SSLOT_FL_USABLE) != 0;
+                    if old_u && !new_u {
+                        return Some(i);
+                    }
+                    if old_u && new_u {
+                        let old_aff = self.ap >= (self.skill_slots[i].ap_cost as i16)
+                            && (self.skill_slots[i].fat_cost as i16) <= fat_headroom;
+                        let new_aff = self.ap >= (slot.ap_cost as i16)
+                            && (slot.fat_cost as i16) <= fat_headroom;
+                        let keep_old = (old_aff && !new_aff)
+                            || (old_aff == new_aff
+                                && (self.skill_slots[i].ap_cost, self.skill_slots[i].fat_cost)
+                                    <= (slot.ap_cost, slot.fat_cost));
+                        if keep_old {
+                            return Some(i);
+                        }
                     }
                 }
                 self.skill_slots[i] = slot;
                 self.slot_dmg_meta[i] = dmg_meta;
-                return;
+                if let Some(ref mut sids) = slot_sids {
+                    if !sid.is_empty() {
+                        sids[i] = sid.to_string();
+                    }
+                }
+                return Some(i);
             }
         }
         if n < MAX_SKILL_SLOTS {
             self.skill_slots[n] = slot;
             self.slot_dmg_meta[n] = dmg_meta;
+            if let Some(ref mut sids) = slot_sids {
+                if !sid.is_empty() {
+                    sids[n] = sid.to_string();
+                }
+            }
             self.n_skill_slots = (n + 1) as u8;
+            return Some(n);
         }
+        None
     }
 
     #[inline]
@@ -339,10 +720,18 @@ impl FlatActor {
     /// Backward-compatible with 7-tuple (Gen 85/86), 10-tuple (Gen 87), and 11-tuple (Gen 88 `dmg_meta`) formats:
     /// `[sid_str, ap, fat, rmin, rmax, hitb, flags, dmgPct?, armPct?, dirPct?, dmgMeta?]`.
     pub fn parse_live_skill_slots(&mut self, arr: &[Value]) {
+        let mut tmp_map = LiveActorSkillMap::default();
+        self.parse_live_skill_slots_with_map(arr, &mut tmp_map);
+    }
+
+    /// Hydrate `[SkillSlot; 16]` from live Squirrel `skSlots` and record the exact slot->`"actives.*"`
+    /// mapping (`map.slot_sids`) plus raw col-6 flags (`map.raw_rows`) in a single pass.
+    pub fn parse_live_skill_slots_with_map(&mut self, arr: &[Value], map: &mut LiveActorSkillMap) {
         self.n_skill_slots = 0;
         self.skill_slots = [SkillSlot::default(); MAX_SKILL_SLOTS];
         self.slot_dmg_meta = [0; MAX_SKILL_SLOTS];
         self.live_spear_zero_baked = 0;
+        *map = LiveActorSkillMap::default();
         let mut set_pri = false;
         for item in arr {
             let Some(a) = item.as_array() else { continue; };
@@ -358,6 +747,9 @@ impl FlatActor {
             let rmax = a[4].as_i64().unwrap_or(1).clamp(0, 16) as i8;
             let hitb = a.get(5).and_then(|x| x.as_i64()).unwrap_or(0).clamp(-30, 40) as i8;
             let fl = ((a.get(6).and_then(|x| x.as_u64()).unwrap_or(0) as u16) & SSLOT_FL_BASE_MASK) | SSLOT_FL_LIVE_CHECKED;
+            if !sid.is_empty() {
+                map.raw_rows.push((sid.to_string(), ap, fat, fl));
+            }
             let dmg_pct: u8 = a
                 .get(7)
                 .and_then(|x| x.as_u64())
@@ -419,7 +811,7 @@ impl FlatActor {
             if sid == "actives.rf_swordmaster_kick" {
                 sec_fl |= 1;
             }
-            self.push_skill_slot_with_meta(
+            let _ = self.push_skill_slot_with_meta_and_sid(
                 SkillSlot {
                     ssid,
                     ap_cost: ap,
@@ -435,6 +827,8 @@ impl FlatActor {
                 }
                 .with_sec_flags16(sec_fl),
                 dmg_meta,
+                sid,
+                Some(&mut map.slot_sids),
             );
             match ssid {
                 SSID_SHIELDWALL => self.skills |= SK_SHIELDWALL,

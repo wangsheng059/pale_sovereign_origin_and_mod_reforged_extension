@@ -22,18 +22,9 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
     DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
-use headless_bb_rs::policy::{
-    CandidateAction, BOMB_SUB_ACID, BOMB_SUB_DAZE, BOMB_SUB_FIRE, BOMB_SUB_GRAVE_CHILL,
-    BOMB_SUB_HOLY, BOMB_SUB_SMOKE, BUFF_SUB_ADJUST_ARMOR, BUFF_SUB_ANTIDOTE,
-    BUFF_SUB_BEARDED_BLADE, BUFF_SUB_BESTIAL_VIGOR, BUFF_SUB_BETWEEN_EYES, BUFF_SUB_CHEAP_TRICK,
-    BUFF_SUB_FALCON, BUFF_SUB_FOLLOW_UP, BUFF_SUB_MUSHROOMS, BUFF_SUB_SPRINT, BUFF_SUB_TAUNT,
-};
+use headless_bb_rs::policy::atomic_kind_name;
 use headless_bb_rs::search::load_afterstate_head_file;
-use headless_bb_rs::state::{
-    parse_live_public_json, ssid_from_name, FlatActor, GEN88_PROTOCOL_VERSION, SSID_PRIMARY_MELEE,
-    SSID_RUPTURE, SSID_SECONDARY_ATTACK, SSID_SPLIT_MAN, SSLOT_FL_AOE, SSLOT_FL_ATK,
-    SSLOT_FL_RANGED, SSLOT_FL_USABLE,
-};
+use headless_bb_rs::state::{parse_live_public_json_with_skill_maps, GEN88_PROTOCOL_VERSION};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -86,202 +77,6 @@ struct ServerState {
     eb_z: f64,
     eb_min_adv: f64,
     default_tie_eps: f64,
-}
-
-fn atomic_kind_name(kind: u8) -> &'static str {
-    match kind {
-        0 => "base",
-        1 => "wait",
-        2 => "recover",
-        3 => "indomitable",
-        4 => "adrenaline",
-        5 => "shieldwall",
-        6 => "throw_net",
-        7 => "disarm",
-        8 => "stun",
-        9 => "push",
-        10 => "attack_alt",
-        11 => "decapitate",
-        12 => "take_aim",
-        13 => "aimed_shot",
-        14 => "rotation",
-        15 => "move_cover",
-        16 => "move_flank",
-        17 => "arrow_knee",
-        18 => "cover_ally",
-        19 => "footwork",
-        24 => "mentor_summon",
-        25 => "mentor_raise",
-        26 => "mentor_ce",
-        27 => "mentor_curse",
-        28 => "mentor_weaken",
-        29 => "mentor_infuse",
-        30 => "mentor_possess",
-        31 => "mentor_reforge",
-        32 => "shield_bash",
-        33 => "split_shield",
-        34 => "pocket_sand",
-        35 => "spearwall",
-        37 => "hook",
-        38 => "aoe_swing",
-        39 => "aoe_split",
-        40 => "aoe_reap_thresh",
-        41 => "fire_handgonne",
-        42 => "puncture",
-        43 => "riposte",
-        44 => "juggernaut_charge",
-        45 => "qh_swap",
-        46 => "move_engage",
-        47 => "move_retreat",
-        48 => "move_screen",
-        49 => "pale_nether_step",
-        50 => "pale_banshee_wail",
-        51 => "pale_horrific_wail",
-        52 => "pale_ghost_touch",
-        53 => "attack_primary",
-        54 => "step_and_attack",
-        55 => "move_anti_charge",
-        56 => "move_occupy_corpse",
-        57 => "hold_pass",
-        58 => "reload",
-        59 => "passing_step",
-        60 => "hold_steady",
-        61 => "break_free",
-        62 => "hook_shield",
-        63 => "line_breaker",
-        64 => "sm_tackle",
-        65 => "sm_stance",
-        66 => "officer_cmd",
-        67 => "company_order",
-        68 => "tactical_buff",
-        69 => "ally_rescue",
-        70 => "throw_bomb",
-        71 => "unleash_pet",
-        79 => "mon_crusader",
-        80 => "pale_soul_strike",
-        81 => "pale_soul_chain",
-        82 => "pale_soul_bind",
-        83 => "bgp_devastating_sweep",
-        84 => "bgp_feint",
-        85 => "net_pull",
-        86 => "rf_sanguine_curse",
-        87 => "rf_wail",
-        88 => "schrat_small_root",
-        89 => "vampire_bite",
-        90 => "dynamic_duo_shuffle",
-        91 => "dynamic_duo_select",
-        _ => "base",
-    }
-}
-
-/// Gen 88 (A5): Resolve the exact original Battle Brothers `"actives.*"` skill ID from the root actor's live `skSlots`
-/// so the Squirrel frontline executor dispatches the exact selected secondary/push/line-breaker/buff skill without re-guessing.
-fn resolve_selected_skill_id(
-    root_json: Option<&Value>,
-    root_actor: &FlatActor,
-    cand: &CandidateAction,
-) -> String {
-    let raw_slots: Vec<(&str, i64, i64, u64)> = root_json
-        .and_then(|v| v.get("skSlots"))
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|item| {
-                    let row = item.as_array()?;
-                    let sid = row.first()?.as_str()?;
-                    let ap = row.get(1).and_then(|x| x.as_i64()).unwrap_or(0);
-                    let fat = row.get(2).and_then(|x| x.as_i64()).unwrap_or(0);
-                    let fl = row.get(8).and_then(|x| x.as_u64()).unwrap_or(0);
-                    Some((sid, ap, fat, fl))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let pick_from_list = |cands: &[&str]| -> String {
-        for &cid in cands {
-            if raw_slots.iter().any(|&(sid, _, _, fl)| sid == cid && (fl & (SSLOT_FL_USABLE as u64)) != 0) {
-                return cid.to_string();
-            }
-        }
-        for &cid in cands {
-            if raw_slots.iter().any(|&(sid, _, _, _)| sid == cid) {
-                return cid.to_string();
-            }
-        }
-        cands.first().copied().unwrap_or("").to_string()
-    };
-
-    match cand.kind {
-        10 => {
-            // Exact multi-secondary slot match using `dest_tile = slot_idx` into `root_actor.skill_slots`.
-            let (sec_idxs, sec_cnt) = root_actor.secondary_attack_slot_indices();
-            let target_ord = if cand.dest_tile >= 0 {
-                (0..sec_cnt).position(|k| sec_idxs[k] == cand.dest_tile as usize).unwrap_or(0)
-            } else {
-                0
-            };
-            let has_pri_melee = root_actor.has_skill_slot(SSID_PRIMARY_MELEE);
-            let mut seen_sec = 0usize;
-            for &(sid, _, _, fl) in &raw_slots {
-                let mut ssid = ssid_from_name(sid);
-                if ssid == 0 && (fl & (SSLOT_FL_ATK as u64)) != 0 && (fl & (SSLOT_FL_AOE as u64)) == 0 {
-                    if root_actor.is_ranged() == ((fl & (SSLOT_FL_RANGED as u64)) != 0) {
-                        ssid = SSID_SECONDARY_ATTACK;
-                    }
-                }
-                let is_sec = ssid == SSID_SECONDARY_ATTACK
-                    || ssid == SSID_RUPTURE
-                    || (!root_actor.is_ranged() && ssid == SSID_SPLIT_MAN && has_pri_melee);
-                if is_sec {
-                    if seen_sec == target_ord {
-                        return sid.to_string();
-                    }
-                    seen_sec += 1;
-                }
-            }
-            if cand.dest_tile >= 0 && (cand.dest_tile as usize) < (root_actor.n_skill_slots as usize) {
-                if root_actor.skill_slots[cand.dest_tile as usize].ssid == SSID_RUPTURE {
-                    return "actives.rupture".to_string();
-                }
-            }
-            String::new()
-        }
-        8 => pick_from_list(&["actives.strike_down", "actives.knock_out"]),
-        9 => pick_from_list(&["actives.rf_pummel", "actives.repel", "actives.knock_back", "actives.rf_swordmaster_kick", "actives.rf_shield_bash"]),
-        34 => pick_from_list(&["actives.rf_pocket_sand_skill", "actives.throw_dirt"]),
-        63 => pick_from_list(&["actives.rf_line_breaker", "actives.line_breaker", "actives.rf_line_breaker_onslaught", "actives.rf_swordmaster_push_through"]),
-        68 => match cand.dest_tile {
-            BUFF_SUB_TAUNT => "actives.taunt".to_string(),
-            BUFF_SUB_BESTIAL_VIGOR => "actives.rf_bestial_vigor".to_string(),
-            BUFF_SUB_BETWEEN_EYES => "actives.rf_between_the_eyes".to_string(),
-            BUFF_SUB_CHEAP_TRICK => "actives.rf_cheap_trick".to_string(),
-            BUFF_SUB_SPRINT => "actives.rf_sprint".to_string(),
-            BUFF_SUB_FALCON => "actives.release_falcon".to_string(),
-            BUFF_SUB_MUSHROOMS => pick_from_list(&["actives.berserker_mushrooms", "actives.eat_mushrooms"]),
-            BUFF_SUB_ANTIDOTE => "actives.drink_antidote".to_string(),
-            BUFF_SUB_ADJUST_ARMOR => "actives.rf_adjust_dented_armor".to_string(),
-            BUFF_SUB_BEARDED_BLADE => "actives.rf_bearded_blade".to_string(),
-            BUFF_SUB_FOLLOW_UP => "actives.rf_follow_up".to_string(),
-            _ => String::new(),
-        },
-        70 => match cand.target_uid {
-            BOMB_SUB_FIRE => pick_from_list(&["actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"]),
-            BOMB_SUB_DAZE => pick_from_list(&["actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"]),
-            BOMB_SUB_SMOKE => pick_from_list(&["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"]),
-            BOMB_SUB_ACID => pick_from_list(&["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"]),
-            BOMB_SUB_HOLY => pick_from_list(&["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"]),
-            BOMB_SUB_GRAVE_CHILL => "actives.rf_throw_grave_chill_bomb".to_string(),
-            _ => String::new(),
-        },
-        86 => "actives.rf_sanguine_curse".to_string(),
-        87 => "actives.rf_wail".to_string(),
-        88 => "actives.rf_schrat_small_root".to_string(),
-        89 => "actives.rf_vampire_bite".to_string(),
-        90 => "actives.rf_dynamic_duo_shuffle".to_string(),
-        91 => "actives.rf_dynamic_duo_select_partner".to_string(),
-        _ => String::new(),
-    }
 }
 
 fn val_i64(v: &Value, key: &str, default: i64) -> i64 {
@@ -626,7 +421,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         });
     }
 
-    let (mut state, parsed_ruid) = match parse_live_public_json(&live_json, rng_seed) {
+    let (mut state, parsed_ruid, skill_maps) = match parse_live_public_json_with_skill_maps(&live_json, rng_seed) {
         Ok(parsed) => parsed,
         Err(e) => return json!({"ok": false, "error": format!("parse_live_public_json: {e}")}),
     };
@@ -717,7 +512,10 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     };
 
     let selected_skill_id = if use_ruid < state.n_actors {
-        resolve_selected_skill_id(actors_list.get(use_ruid), &state.actors[use_ruid], &dec.best_cand)
+        skill_maps
+            .get(use_ruid)
+            .map(|m| m.resolve_selected_skill_id(&state.actors[use_ruid], &dec.best_cand))
+            .unwrap_or_default()
     } else {
         String::new()
     };

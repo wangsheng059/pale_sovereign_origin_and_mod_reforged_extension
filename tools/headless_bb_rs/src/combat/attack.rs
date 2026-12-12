@@ -23,7 +23,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if atk_uid >= b.n_actors || tgt_uid >= b.n_actors { return false; }
     let orig_tgt_tile = b.actors[tgt_uid].tile;
     let pre_ap_cost = prof.ap_cost;
-    if !prof.later_hit && !prof.is_whirl_extra && !prof.is_flail_spin_extra {
+    if !prof.later_hit && !prof.is_whirl_extra {
         b.skill_exec_seq = b.skill_exec_seq.wrapping_add(1).max(1);
     }
     let executed = if !prof.cascade || prof.nether_step || prof.ghost_touch || prof.is_aoe || prof.is_stun || prof.is_disarm
@@ -1476,7 +1476,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         && b.actors[actual_tgt].alive()
     {
         let hit_arm_max = if is_head { b.actors[actual_tgt].head_arm_max } else { b.actors[actual_tgt].body_arm_max };
-        if hit_arm_max > 210 {
+        if hit_arm_max > 210 && b.rng.randint(1, 100) <= 66 {
             let da_bit = 1u64 << (actual_tgt.min(63));
             if b.actors[atk_uid].dent_armor_last_seq != b.skill_exec_seq {
                 b.actors[atk_uid].dent_armor_last_seq = b.skill_exec_seq;
@@ -1484,10 +1484,8 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             }
             if (b.actors[atk_uid].dent_armor_hit_mask & da_bit) == 0 {
                 b.actors[atk_uid].dent_armor_hit_mask |= da_bit;
-                if b.rng.randint(1, 100) <= 66 {
-                    b.actors[actual_tgt].effects |= EFF_DENTED_ARMOR;
-                    b.actors[actual_tgt].tac_abil_mask |= TAC_ADJUST_ARMOR;
-                }
+                b.actors[actual_tgt].effects |= EFF_DENTED_ARMOR;
+                b.actors[actual_tgt].tac_abil_mask |= TAC_ADJUST_ARMOR;
             }
         }
     }

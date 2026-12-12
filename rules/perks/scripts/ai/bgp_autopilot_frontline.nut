@@ -289,6 +289,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (cmd.DestX == 10) candsSelf = ["actives.rf_follow_up"];
                         else if (cmd.DestX == 11) candsSelf = ["actives.rf_bestial_vigor"];
                     }
+                    // Gen 88 (A5): Prioritize exact server-dispatched SkillID when present.
+                    if (("SkillID" in cmd) && cmd.SkillID != null && cmd.SkillID != "")
+                    {
+                        local exactIdxSelf = candsSelf.find(cmd.SkillID);
+                        if (exactIdxSelf != null) candsSelf.remove(exactIdxSelf);
+                        candsSelf.insert(0, cmd.SkillID);
+                    }
                     foreach (csid in candsSelf)
                     {
                         local cSk = sks.getSkillByID(csid);
@@ -460,7 +467,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             break;
                         }
                     }
-                    local priSA = F.primaryRolloutSkill(_entity);
+                    local priSA = null;
+                    if (("SkillID" in cmd) && cmd.SkillID != null && cmd.SkillID != "")
+                    {
+                        local exactSA = sks.getSkillByID(cmd.SkillID);
+                        if (exactSA != null && !exactSA.isHidden() && exactSA.isUsable())
+                            priSA = exactSA;
+                    }
+                    if (priSA == null) priSA = F.primaryRolloutSkill(_entity);
                     if (destTileSA != null && destTileSA.IsDiscovered && tgtActorSA != null && tgtActorSA.isPlacedOnMap() && priSA != null && !priSA.isHidden() && priSA.isUsable())
                     {
                         local tTileSA = tgtActorSA.getTile();
@@ -520,7 +534,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     || ck == "hook_shield" || ck == "line_breaker" || ck == "sm_tackle"
                     || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
                     || ck == "pale_soul_strike" || ck == "pale_soul_chain"
-                    || ck == "rotation" || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
+                    || ck == "rotation" || ck == "dynamic_duo_shuffle" || ck == "dynamic_duo_select"
+                    || ck == "rf_sanguine_curse" || ck == "rf_wail" || ck == "schrat_small_root" || ck == "vampire_bite"
+                    || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
                     || (ck == "mon_crusader" && cmd.DestX == 8)
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
@@ -862,6 +878,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             else if (ck == "aoe_split") aoeCands = ["actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance"];
                             else if (ck == "aoe_reap_thresh") aoeCands = ["actives.reap", "actives.thresh", "actives.round_swing"];
                             else aoeCands = ["actives.fire_handgonne"];
+                            if (("SkillID" in cmd) && cmd.SkillID != null && cmd.SkillID != "")
+                            {
+                                local exactIdxAoe = aoeCands.find(cmd.SkillID);
+                                if (exactIdxAoe != null) aoeCands.remove(exactIdxAoe);
+                                aoeCands.insert(0, cmd.SkillID);
+                            }
                             foreach (asid in aoeCands)
                             {
                                 local ask = sks.getSkillByID(asid);
@@ -886,7 +908,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else
                         {
                             local tileSk = null;
-                            if (ck == "footwork")
+                            if (ck != "footwork" && ("SkillID" in cmd) && cmd.SkillID != null && cmd.SkillID != "")
+                            {
+                                local exactTileSk = sks.getSkillByID(cmd.SkillID);
+                                if (exactTileSk != null && !exactTileSk.isHidden() && exactTileSk.isUsable() && exactTileSk.isAffordable() && exactTileSk.isUsableOn(destTile, myTile))
+                                    tileSk = exactTileSk;
+                            }
+                            if (tileSk != null) {}
+                            else if (ck == "footwork")
                             {
                                 tileSk = sks.getSkillByID("actives.footwork");
                                 // Client-side guard: healthy 1-tile melee frontliners must not abandon frontline ZoC via Footwork.
@@ -2916,10 +2945,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             {
                 if (rot.use(dest))
                 {
-                    if (!_entity.isHiddenToPlayer())
-                        this.getAgent().declareAction();
-                    if (rot.getDelay() != 0)
-                        this.getAgent().declareEvaluationDelay(rot.getDelay());
+                    local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
+                    if (agPost != null && !::MSU.isNull(agPost))
+                    {
+                        if (!_entity.isHiddenToPlayer())
+                            agPost.declareAction();
+                        if (rot.getDelay() != 0)
+                            agPost.declareEvaluationDelay(rot.getDelay());
+                    }
                 }
             }
             return true;
@@ -2946,10 +2979,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             {
                 if (sw.use(_entity.getTile()))
                 {
-                    if (!_entity.isHiddenToPlayer())
-                        this.getAgent().declareAction();
-                    if (sw.getDelay() != 0)
-                        this.getAgent().declareEvaluationDelay(sw.getDelay());
+                    local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
+                    if (agPost != null && !::MSU.isNull(agPost))
+                    {
+                        if (!_entity.isHiddenToPlayer())
+                            agPost.declareAction();
+                        if (sw.getDelay() != 0)
+                            agPost.declareEvaluationDelay(sw.getDelay());
+                    }
                 }
             }
             return true;
@@ -2966,10 +3003,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             {
                 if (net.use(dest))
                 {
-                    if (!_entity.isHiddenToPlayer())
-                        this.getAgent().declareAction();
-                    if (net.getDelay() != 0)
-                        this.getAgent().declareEvaluationDelay(net.getDelay());
+                    local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
+                    if (agPost != null && !::MSU.isNull(agPost))
+                    {
+                        if (!_entity.isHiddenToPlayer())
+                            agPost.declareAction();
+                        if (net.getDelay() != 0)
+                            agPost.declareEvaluationDelay(net.getDelay());
+                    }
                 }
             }
             return true;
@@ -2987,10 +3028,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.BashedRound = ::Time.getRound();
                 if (bash.use(dest))
                 {
-                    if (!_entity.isHiddenToPlayer())
-                        this.getAgent().declareAction();
-                    if (bash.getDelay() != 0)
-                        this.getAgent().declareEvaluationDelay(bash.getDelay());
+                    local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
+                    if (agPost != null && !::MSU.isNull(agPost))
+                    {
+                        if (!_entity.isHiddenToPlayer())
+                            agPost.declareAction();
+                        if (bash.getDelay() != 0)
+                            agPost.declareEvaluationDelay(bash.getDelay());
+                    }
                 }
             }
             return true;
@@ -3219,10 +3264,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 {
                     if (skill.use(aim))
                     {
-                        if (!_entity.isHiddenToPlayer())
-                            this.getAgent().declareAction();
-                        if (skill.getDelay() != 0)
-                            this.getAgent().declareEvaluationDelay(skill.getDelay());
+                        local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
+                        if (agPost != null && !::MSU.isNull(agPost))
+                        {
+                            if (!_entity.isHiddenToPlayer())
+                                agPost.declareAction();
+                            if (skill.getDelay() != 0)
+                                agPost.declareEvaluationDelay(skill.getDelay());
+                        }
                     }
                 }
             }

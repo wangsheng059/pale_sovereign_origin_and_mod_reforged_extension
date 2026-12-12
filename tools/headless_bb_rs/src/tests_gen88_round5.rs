@@ -1114,3 +1114,547 @@ fn test_r5_20_a2_a3_a5_a6_candidates_and_search_features() {
         assert_eq!(g.cand_feats[5 * F_CAND + 18], 1.0);
     }
 }
+
+#[test]
+fn test_r5_21_frontline_dispatch_contract_and_6_new_actions() {
+    // 1. Static client dispatch contract: all 6 Round 5 action kinds MUST be permitted by the
+    //    outer `cmd.TargetExtID >= 0` gate AND handled in the inner dispatch switch.
+    let frontline_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("rules")
+        .join("perks")
+        .join("scripts")
+        .join("ai")
+        .join("bgp_autopilot_frontline.nut");
+    let frontline_src = std::fs::read_to_string(&frontline_path)
+        .expect("read bgp_autopilot_frontline.nut for client dispatch contract check");
+    let gate_start = frontline_src
+        .find("else if (cmd.TargetExtID >= 0")
+        .expect("outer TargetExtID dispatch gate must exist");
+    let gate_end = frontline_src[gate_start..]
+        .find("local isAllyCmd =")
+        .expect("isAllyCmd block must follow outer gate")
+        + gate_start;
+    let outer_gate = &frontline_src[gate_start..gate_end];
+    for kind_name in [
+        "dynamic_duo_shuffle",
+        "dynamic_duo_select",
+        "rf_sanguine_curse",
+        "rf_wail",
+        "schrat_small_root",
+        "vampire_bite",
+    ] {
+        let needle = format!("ck == \"{kind_name}\"");
+        assert!(
+            outer_gate.contains(&needle),
+            "Outer TargetExtID gate in bgp_autopilot_frontline.nut missing `{needle}`"
+        );
+        assert!(
+            frontline_src[gate_end..].contains(&needle),
+            "Inner dispatch branch in bgp_autopilot_frontline.nut missing `{needle}`"
+        );
+    }
+    // Every non-base wire action kind emitted by Rust must appear in frontline client.
+    for k in 1..=91u8 {
+        let nm = atomic_kind_name(k);
+        if nm == "base" {
+            continue;
+        }
+        assert!(
+            frontline_src.contains(&format!("\"{nm}\"")),
+            "Client frontline script missing handler for wire kind {k} (`{nm}`)"
+        );
+    }
+
+    // 2. End-to-end JSON -> parse_live_public_json_with_skill_maps -> generate_candidates_rs -> resolve_selected_skill_id
+    //    for all 6 action kinds, asserting exact (action_kind, skill_id, target_ext_id).
+    let ext_ids_of = |v: &serde_json::Value| -> Vec<i64> {
+        v["actors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["id"].as_i64().unwrap())
+            .collect()
+    };
+
+    // (a) dynamic_duo_select (same-faction ally 102 eligible; different-faction summon/animal 103 excluded!)
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 101, "tq": [101, 102, 103, 201], "tiles": [],
+            "actors": [
+                {
+                    "id": 101, "side": 0, "fac": 1, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 100, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0, "hasDuo": true,
+                    "skSlots": [["actives.rf_dynamic_duo_select_partner", 0, 0, 1, 99, 0, 8, 100, 0, 0, 0]]
+                },
+                {
+                    "id": 102, "side": 0, "fac": 1, "x": 4, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 95, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0
+                },
+                {
+                    "id": 103, "side": 0, "fac": 2, "x": 5, "y": 4, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 95, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0
+                },
+                {
+                    "id": 201, "side": 1, "fac": 3, "x": 7, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 70, "rsk": 40,
+                    "mdef": 10, "rdef": 10, "init": 80, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }
+            ]
+        });
+        let exts = ext_ids_of(&payload);
+        let (st, ruid, maps) = parse_live_public_json_with_skill_maps(&payload.to_string(), 601).unwrap();
+        let cands = generate_candidates_rs(&st, ruid, 32);
+        let sel_cands: Vec<&CandidateAction> = cands.iter().filter(|c| c.kind == DYNAMIC_DUO_SELECT_KIND).collect();
+        assert_eq!(sel_cands.len(), 1, "Only same-faction ally 102 should be selectable");
+        let c = sel_cands[0];
+        assert_eq!(atomic_kind_name(c.kind), "dynamic_duo_select");
+        assert_eq!(maps[ruid].resolve_selected_skill_id(&st.actors[ruid], c), "actives.rf_dynamic_duo_select_partner");
+        assert_eq!(exts[c.target_uid as usize], 102);
+    }
+
+    // (b) dynamic_duo_shuffle
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 101, "tq": [101, 102, 201], "tiles": [],
+            "actors": [
+                {
+                    "id": 101, "side": 0, "fac": 1, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 100, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0, "hasDuo": true, "duoPid": 102,
+                    "skSlots": [["actives.rf_dynamic_duo_shuffle", 3, 6, 1, 1, 0, 8, 100, 0, 0, 0]]
+                },
+                {
+                    "id": 102, "side": 0, "fac": 1, "x": 4, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 95, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0, "hasDuo": true, "duoPid": 101
+                },
+                {
+                    "id": 201, "side": 1, "fac": 3, "x": 6, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 70, "rsk": 40,
+                    "mdef": 10, "rdef": 10, "init": 80, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }
+            ]
+        });
+        let exts = ext_ids_of(&payload);
+        let (st, ruid, maps) = parse_live_public_json_with_skill_maps(&payload.to_string(), 602).unwrap();
+        let cands = generate_candidates_rs(&st, ruid, 32);
+        let c = cands.iter().find(|c| c.kind == DYNAMIC_DUO_SHUFFLE_KIND).expect("shuffle candidate");
+        assert_eq!(atomic_kind_name(c.kind), "dynamic_duo_shuffle");
+        assert_eq!(maps[ruid].resolve_selected_skill_id(&st.actors[ruid], c), "actives.rf_dynamic_duo_shuffle");
+        assert_eq!(exts[c.target_uid as usize], 102);
+    }
+
+    // (c) rf_sanguine_curse, rf_wail, schrat_small_root, vampire_bite
+    for (sid, ap, fat, rmin, rmax, want_kind, want_wire) in [
+        ("actives.rf_sanguine_curse", 3, 0, 1, 7, RF_SANGUINE_CURSE_KIND, "rf_sanguine_curse"),
+        ("actives.rf_wail", 6, 0, 1, 6, RF_WAIL_KIND, "rf_wail"),
+        ("actives.rf_schrat_small_root", 6, 25, 1, 1, MON_SCHRAT_SMALL_ROOT_KIND, "schrat_small_root"),
+        ("actives.rf_vampire_bite", 4, 10, 1, 1, VAMPIRE_BITE_KIND, "vampire_bite"),
+    ] {
+        let mut root_actor = json!({
+            "id": 101, "side": 0, "fac": 1, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+            "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+            "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 85, "rsk": 40,
+            "mdef": 15, "rdef": 10, "init": 100, "dMin": 20, "dMax": 35, "mor": 3,
+            "pAp": 4, "pMaxR": 1, "turnDone": 0,
+            "skSlots": [[sid, ap, fat, rmin, rmax, 0, 9, 100, 0, 0, 1]]
+        });
+        if want_kind == VAMPIRE_BITE_KIND {
+            root_actor["isDis"] = json!(true);
+        }
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 101, "tq": [101, 201], "tiles": [],
+            "actors": [
+                root_actor,
+                {
+                    "id": 201, "side": 1, "fac": 3, "x": 6, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 50, "bArmMax": 50, "hArm": 50, "hArmMax": 50,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 70, "rsk": 40,
+                    "mdef": 10, "rdef": 10, "init": 80, "dMin": 30, "dMax": 40, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }
+            ]
+        });
+        let exts = ext_ids_of(&payload);
+        let (st, ruid, maps) = parse_live_public_json_with_skill_maps(&payload.to_string(), 603).unwrap();
+        let cands = generate_candidates_rs(&st, ruid, 32);
+        let c = cands
+            .iter()
+            .find(|c| c.kind == want_kind)
+            .unwrap_or_else(|| panic!("expected candidate kind {want_kind} (`{want_wire}`)"));
+        assert_eq!(atomic_kind_name(c.kind), want_wire);
+        assert_eq!(maps[ruid].resolve_selected_skill_id(&st.actors[ruid], c), sid);
+        assert_eq!(exts[c.target_uid as usize], 201);
+    }
+}
+
+#[test]
+fn test_r5_22_u1_poison_ap_max_three_way_regression() {
+    // Capture the 9c3048d regression ({apMax:9, baseApMax:9, uPoisT:2}) AND compare against
+    // true unbaked base ({apMax:9, baseApMax:11, uPoisT:2}) and omitted base ({apMax:9, uPoisT:2}).
+    // All three paths MUST yield base ap_max == 11 and dynamic_ap_max() == 9 (never 7!).
+    let cases: [(&str, Option<i64>); 3] = [
+        ("legacy_buggy_base9_eq_live9", Some(9)),
+        ("true_unbaked_base11", Some(11)),
+        ("omitted_base_fixed_client", None),
+    ];
+    for (label, base_opt) in cases {
+        let mut actor = json!({
+            "id": 101, "side": 0, "x": 4, "y": 4, "hp": 100, "hpMax": 100,
+            "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+            "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "uPoisT": 2,
+            "msk": 70, "rsk": 40, "mdef": 10, "rdef": 10, "init": 100,
+            "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+        });
+        if let Some(b_ap) = base_opt {
+            actor["baseApMax"] = json!(b_ap);
+        }
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 101, "tq": [101], "tiles": [], "actors": [actor]
+        })
+        .to_string();
+        let (st, _) = parse_live_public_json(&payload, 604).expect("U1 3-way parse");
+        assert_eq!(st.actors[0].ap_max, 11, "U1 {label}: base ap_max must be 11");
+        assert_eq!(st.actors[0].dynamic_ap_max(), 9, "U1 {label}: dynamic_ap_max() must stay 9 (not 7)");
+    }
+
+    // Verify Squirrel serializer no longer emits `cp.ActionPoints` as `baseApMax`.
+    let micro_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("rules")
+        .join("perks")
+        .join("mod_bg_unique_perks")
+        .join("autopilot")
+        .join("micro_rollout.nut");
+    let micro_src = std::fs::read_to_string(&micro_path).expect("read micro_rollout.nut");
+    assert!(
+        !micro_src.contains("\"baseApMax\":"),
+        "micro_rollout.nut must not emit already-modified cp.ActionPoints as baseApMax"
+    );
+}
+
+#[test]
+fn test_r5_23_a5_skill_slot_flags_col6_dedup_and_promoted_secondary_exact_id_and_target() {
+    // Two same-category secondary attacks with different IDs/costs (including an extra primary
+    // promoted to secondary), PLUS a duplicate slot row, PLUS two same-category stun skills where
+    // col 6 = flags (1=unusable vs 9=usable) and col 8 = armPct (24 has bit 8 set to catch any col-8 bug!).
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+        "rootId": 101, "tq": [101, 201, 202], "tiles": [],
+        "actors": [
+            {
+                "id": 101, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 85, "rsk": 40,
+                "mdef": 15, "rdef": 10, "init": 100, "dMin": 40, "dMax": 50, "mor": 3,
+                "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 25, 3],
+                    ["actives.chop", 4, 15, 1, 1, 0, 9, 100, 150, 25, 3],
+                    ["actives.chop", 4, 15, 1, 1, 0, 9, 100, 150, 25, 3],
+                    ["actives.gash", 5, 22, 1, 1, 5, 9, 100, 80, 25, 3],
+                    ["actives.strike_down", 6, 30, 1, 1, 0, 1, 50, 24, 25, 5],
+                    ["actives.knock_out", 4, 20, 1, 1, 0, 9, 50, 100, 25, 5]
+                ]
+            },
+            {
+                "id": 201, "side": 1, "x": 6, "y": 5, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 65, "rsk": 40,
+                "mdef": 10, "rdef": 10, "init": 80, "dMin": 30, "dMax": 40, "mor": 3,
+                "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 202, "side": 1, "x": 5, "y": 6, "hp": 60, "hpMax": 90,
+                "bArm": 40, "bArmMax": 80, "hArm": 40, "hArmMax": 80,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 65, "rsk": 40,
+                "mdef": 10, "rdef": 10, "init": 75, "dMin": 30, "dMax": 40, "mor": 3,
+                "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    });
+    let exts = [101i64, 201i64, 202i64];
+    let (st, ruid, maps) = parse_live_public_json_with_skill_maps(&payload.to_string(), 605).unwrap();
+    let a = &st.actors[ruid];
+    let smap = &maps[ruid];
+    // Deduped slot layout: [0]=slash (primary), [1]=chop (promoted secondary), [2]=gash (secondary), [3]=knock_out (usable stun).
+    assert_eq!(a.n_skill_slots, 4, "Duplicate `actives.chop` and unusable `actives.strike_down` must deduplicate cleanly");
+    assert_eq!(smap.slot_sids[0], "actives.slash");
+    assert_eq!(smap.slot_sids[1], "actives.chop");
+    assert_eq!(smap.slot_sids[2], "actives.gash");
+    assert_eq!(smap.slot_sids[3], "actives.knock_out");
+
+    let cands = generate_candidates_rs(&st, ruid, 64);
+    let sec_chop_202 = cands
+        .iter()
+        .find(|c| c.kind == 10 && c.dest_tile == 1 && exts[c.target_uid as usize] == 202)
+        .expect("promoted secondary `actives.chop` targeting 202");
+    let sec_gash_201 = cands
+        .iter()
+        .find(|c| c.kind == 10 && c.dest_tile == 2 && exts[c.target_uid as usize] == 201)
+        .expect("second distinct secondary `actives.gash` targeting 201");
+    let stun_201 = cands
+        .iter()
+        .find(|c| c.kind == 8 && exts[c.target_uid as usize] == 201)
+        .expect("usable stun targeting 201");
+    assert_eq!(smap.resolve_selected_skill_id(a, sec_chop_202), "actives.chop");
+    assert_eq!(smap.resolve_selected_skill_id(a, sec_gash_201), "actives.gash");
+    assert_eq!(smap.resolve_selected_skill_id(a, stun_201), "actives.knock_out");
+
+    // At 4 AP, 5-AP `actives.gash` is unaffordable; only 4-AP `actives.chop` and `actives.knock_out` remain legal!
+    let mut st4 = st.fast_clone(606);
+    st4.actors[ruid].ap = 4;
+    let cands4 = generate_candidates_rs(&st4, ruid, 64);
+    let alt4: Vec<&CandidateAction> = cands4.iter().filter(|c| c.kind == 10).collect();
+    assert!(!alt4.is_empty());
+    for c in &alt4 {
+        assert_eq!(
+            smap.resolve_selected_skill_id(&st4.actors[ruid], c),
+            "actives.chop",
+            "At 4 AP only 4-AP `actives.chop` may be selected"
+        );
+        assert!(matches!(exts[c.target_uid as usize], 201 | 202));
+    }
+    let stun4 = cands4.iter().find(|c| c.kind == 8).expect("4-AP knock_out stun");
+    assert_eq!(smap.resolve_selected_skill_id(&st4.actors[ruid], stun4), "actives.knock_out");
+}
+
+#[test]
+fn test_r5_24_batch2_research_and_combat_69_72_77_78_79_81() {
+    // 1. #72 Dynamic Duo re-search: after pairing, both actors serialize & parse the exact pair symmetrically.
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 101, "tq": [101, 102, 201], "tiles": [],
+            "actors": [
+                {
+                    "id": 101, "side": 0, "fac": 1, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 100, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0, "hasDuo": true, "duoPid": 102,
+                    "skSlots": [["actives.rf_dynamic_duo_shuffle", 3, 6, 1, 1, 0, 8, 100, 0, 0, 0]]
+                },
+                {
+                    "id": 102, "side": 0, "fac": 1, "x": 4, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 75, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 95, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0, "hasDuo": true, "duoPid": 101,
+                    "skSlots": [["actives.rf_dynamic_duo_shuffle", 3, 6, 1, 1, 0, 8, 100, 0, 0, 0]]
+                },
+                {
+                    "id": 201, "side": 1, "fac": 3, "x": 6, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 70, "rsk": 40,
+                    "mdef": 10, "rdef": 10, "init": 80, "dMin": 40, "dMax": 50, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }
+            ]
+        })
+        .to_string();
+        let (st, ruid) = parse_live_public_json(&payload, 610).unwrap();
+        assert_eq!(st.actors[0].duo_partner_uid, 1);
+        assert_eq!(st.actors[1].duo_partner_uid, 0);
+        assert_eq!(st.is_dynamic_duo_enabled(0), Some(1));
+        assert_eq!(st.is_dynamic_duo_enabled(1), Some(0));
+        let cands = generate_candidates_rs(&st, ruid, 32);
+        assert!(!cands.iter().any(|c| c.kind == DYNAMIC_DUO_SELECT_KIND));
+        assert!(cands.iter().any(|c| c.kind == DYNAMIC_DUO_SHUFFLE_KIND && c.target_uid == 1));
+    }
+
+    // 2. #77 Opportunist re-search: corpse already marked `oppU = 1` (`WasUsedForOpportunist`) cannot be reused.
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 101, "tq": [101, 201], "tiles": [],
+            "corpses": [[5, 4, 95, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]],
+            "actors": [
+                {
+                    "id": 101, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 60, "rsk": 85,
+                    "mdef": 10, "rdef": 10, "init": 100, "dMin": 30, "dMax": 40, "mor": 3,
+                    "pAp": 4, "pMinR": 2, "pMaxR": 4, "turnDone": 0,
+                    "isRng": true, "isThr": true, "ammo": 2, "ammoMax": 5,
+                    "hasOpp": true, "oppPrm": false, "oppAtk": 0, "oppTrn": 2
+                },
+                {
+                    "id": 201, "side": 1, "x": 7, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 60, "rsk": 40,
+                    "mdef": 10, "rdef": 10, "init": 80, "dMin": 30, "dMax": 40, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }
+            ]
+        })
+        .to_string();
+        let (mut st, ruid) = parse_live_public_json(&payload, 611).unwrap();
+        let corpse_t = (5 * 16 + 4) as i16;
+        assert_ne!(st.corpse_tile[corpse_t as usize] & CORPSE_OPPORTUNIST_USED, 0);
+        assert!(move_actor(&mut st, ruid, corpse_t, 2, 4, 1));
+        assert_eq!(st.actors[ruid].ammo, 2, "Used corpse must NOT refill ammo on re-search");
+        assert_eq!(st.actors[ruid].opp_primed, 0, "Used corpse must NOT prime Opportunist on re-search");
+    }
+
+    // 3. #81 Bone Breaker same-turn re-search: `bbTurnIds: [201]` keeps foe 201 blocked while fresh netted foe 202 triggers.
+    {
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 101, "tq": [101, 201, 202], "tiles": [],
+            "actors": [
+                {
+                    "id": 101, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 150, "rsk": 40,
+                    "mdef": 15, "rdef": 10, "init": 100, "dMin": 10, "dMax": 10, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "is2H": true, "wepM": 4, "turnDone": 0,
+                    "hasBone": true, "bbTurnIds": [201]
+                },
+                {
+                    "id": 201, "side": 1, "x": 6, "y": 5, "hp": 100, "hpMax": 100,
+                    "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 60, "rsk": 40,
+                    "mdef": 0, "rdef": 0, "init": 80, "dMin": 20, "dMax": 20, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "isNet": true, "turnDone": 0
+                },
+                {
+                    "id": 202, "side": 1, "x": 5, "y": 6, "hp": 100, "hpMax": 100,
+                    "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0,
+                    "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9, "msk": 60, "rsk": 40,
+                    "mdef": 0, "rdef": 0, "init": 75, "dMin": 20, "dMax": 20, "mor": 3,
+                    "pAp": 4, "pMaxR": 1, "isNet": true, "turnDone": 0
+                }
+            ]
+        })
+        .to_string();
+        let (mut st, ruid) = parse_live_public_json(&payload, 612).unwrap();
+        let p = AttackProfile::primary_of(&st.actors[ruid]);
+        assert!(execute_attack(&mut st, ruid, 1, &p));
+        assert_eq!(st.actors[1].injury_count, 0, "Already-triggered target 201 must stay blocked on same-turn re-search");
+        st.actors[ruid].ap = 9;
+        assert!(execute_attack(&mut st, ruid, 2, &p));
+        assert_eq!(st.actors[2].injury_count, 1, "Fresh netted target 202 must still trigger Bone Breaker");
+    }
+
+    // 4. #69 Grave Chill refresh: remaining 3 turns + re-apply 1 turn (Resilient) -> retains max(3, 1) == 3!
+    {
+        let mut b = make_flat_state(613);
+        let tgt = add_actor(&mut b, 1, 6, 5);
+        b.actors[tgt].grave_chill_turns = 3;
+        b.actors[tgt].effects2 |= EFF2_GRAVE_CHILL;
+        b.actors[tgt].perks2 |= PERK2_RESILIENT; // new application duration = 2 - 1 = 1
+        assert!(try_apply_grave_chill(&mut b, tgt));
+        assert_eq!(b.actors[tgt].grave_chill_turns, 3, "Grave Chill refresh must take max(old=3, new=1) == 3");
+    }
+
+    // 5. #78 Flail Spinner extra attack increments `skill_exec_seq` (`::Const.SkillCounter++`),
+    //    so per-cast deduped effects (`From All Sides` / `Tempo`) count the extra spin hit as a new cast.
+    {
+        let mut b = make_flat_state(614);
+        let atk = add_actor(&mut b, 0, 5, 5);
+        let tgt = add_actor(&mut b, 1, 6, 5);
+        b.active_uid = atk as i16;
+        b.actors[atk].perks2 |= PERK2_FLAIL_SPINNER | PERK2_FROM_ALL_SIDES;
+        b.actors[atk].flags2 |= FL2_HAS_FLAIL_WEP;
+        b.actors[atk].msk = 150;
+        b.actors[atk].r1_msk_unbaked = 150.0;
+        b.actors[atk].head_chance = 0; // force body hits (+1 From All Sides per cast)
+        b.actors[atk].dmg_min = 20;
+        b.actors[atk].dmg_max = 20;
+        b.actors[tgt].hp = 400;
+        b.actors[tgt].hp_max = 400;
+        let p = AttackProfile::primary_of(&b.actors[atk]);
+
+        let mut verified = false;
+        for seed in 1..=64u64 {
+            let mut s = b.fast_clone(seed);
+            let pre_seq = s.skill_exec_seq;
+            assert!(execute_attack(&mut s, atk, tgt, &p));
+            if s.actors[tgt].hp == 370 {
+                // Both main hit (20) and Flail Spinner 0.5x extra hit (10) landed on the same target!
+                assert_eq!(s.skill_exec_seq, pre_seq + 2, "Flail Spinner extra attack must increment skill_exec_seq");
+                assert_eq!(
+                    s.actors[tgt].from_all_sides_stacks, 2,
+                    "Per-cast deduped From All Sides must count Flail Spinner extra attack as a new cast (2 stacks)"
+                );
+                verified = true;
+                break;
+            }
+        }
+        assert!(verified, "Expected a seed where both main hit and Flail Spinner extra hit land");
+    }
+
+    // 6. #79 Dent Armor rolls 66% BEFORE registering `(skill_exec_seq, target)`:
+    //    On a fixed RNG sequence where Hit 1 in a cast misses the 66% roll (`> 66`) and Hit 2 in the
+    //    SAME cast (`later_hit = true`, identical `skill_exec_seq`) passes (`<= 66`), Hit 2 MUST apply Dent Armor!
+    {
+        let mut b = make_flat_state(615);
+        let atk = add_actor(&mut b, 0, 5, 5);
+        let tgt = add_actor(&mut b, 1, 6, 5);
+        b.actors[atk].perks2 |= PERK2_DENT_ARMOR;
+        b.actors[atk].flags2 |= FL2_HAS_MACE_WEP;
+        b.actors[atk].msk = 150;
+        b.actors[atk].r1_msk_unbaked = 150.0;
+        b.actors[atk].head_chance = 0; // force body hits
+        b.actors[atk].dmg_min = 20;
+        b.actors[atk].dmg_max = 20;
+        b.actors[tgt].hp = 400;
+        b.actors[tgt].hp_max = 400;
+        b.actors[tgt].body_arm_max = 240;
+        b.actors[tgt].body_arm = 240;
+
+        let p1 = AttackProfile::primary_of(&b.actors[atk]);
+        let mut p2 = p1;
+        p2.ap_cost = 0;
+        p2.fat_cost = 0;
+        p2.later_hit = true; // shares the EXACT same `skill_exec_seq` as Hit 1!
+
+        let mut verified = false;
+        for seed in 1..=256u64 {
+            let mut s = b.fast_clone(seed);
+            assert!(execute_attack(&mut s, atk, tgt, &p1));
+            if (s.actors[tgt].effects & EFF_DENTED_ARMOR) != 0 {
+                continue; // Hit 1 passed 66%; keep looking for Hit-1-fail seed
+            }
+            // Hit 1 failed the 66% roll -> target must NOT yet be registered in `dent_armor_hit_mask`!
+            assert_eq!(
+                s.actors[atk].dent_armor_hit_mask & (1u64 << tgt),
+                0,
+                "Failed 66% Dent Armor roll must not register target in dent_armor_hit_mask"
+            );
+            let seq_before_hit2 = s.skill_exec_seq;
+            assert!(execute_attack(&mut s, atk, tgt, &p2));
+            assert_eq!(s.skill_exec_seq, seq_before_hit2, "Hit 2 must share the exact same skill_exec_seq");
+            if (s.actors[tgt].effects & EFF_DENTED_ARMOR) != 0 {
+                verified = true;
+                break;
+            }
+        }
+        assert!(verified, "Expected a fixed RNG seed with Hit 1 fail (>66) and same-cast Hit 2 pass (<=66) applying Dent Armor");
+    }
+}

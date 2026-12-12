@@ -5,6 +5,7 @@ use super::skills::*;
 use super::map::{FastRng, FlatMap};
 use super::actor::FlatActor;
 use super::battle::FlatBattleState;
+use super::loadout::LiveActorSkillMap;
 use super::names::{perk2_str_to_bit, perk_str_to_bit};
 use super::snapshot::parse_snapshot_json;
 use super::{LIVE_TQ_FALLBACK_COUNT, MAX_ACTORS, MAX_TILES, MAX_TQ};
@@ -16,12 +17,23 @@ use std::sync::atomic::Ordering;
 /// Unlike full snapshots, live JSON omits empty flat tiles and only passes `width`, `height`, `round`,
 /// `isNight`, `tiles_sparse` (`[x,y,lvl,bad,blk,blos,hide]`), and visible `actors` (zero hidden FoW data!).
 pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBattleState, usize), String> {
+    let (state, root_uid, _) = parse_live_public_json_with_skill_maps(json_str, rng_seed)?;
+    Ok((state, root_uid))
+}
+
+/// Same as `parse_live_public_json`, additionally returning each actor's parser-preserved
+/// `LiveActorSkillMap` (`slot_idx -> original "actives.*" skill ID` + col-6 raw flags).
+pub fn parse_live_public_json_with_skill_maps(
+    json_str: &str,
+    rng_seed: u64,
+) -> Result<(FlatBattleState, usize, Vec<LiveActorSkillMap>), String> {
     let v: Value = serde_json::from_str(json_str).map_err(|e| format!("live JSON error: {e}"))?;
     // If full snapshot `map.tiles` exists, delegate directly!
     if v.get("map").and_then(|m| m.get("tiles")).is_some() {
         let st = parse_snapshot_json(json_str, rng_seed)?;
         let ruid = v.get("rootUid").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
-        return Ok((st, ruid));
+        let maps = vec![LiveActorSkillMap::default(); st.n_actors];
+        return Ok((st, ruid, maps));
     }
     let width = v.get("w").or_else(|| v.get("width")).and_then(|x| x.as_u64()).unwrap_or(28).clamp(8, 32) as usize;
     let height = v.get("h").or_else(|| v.get("height")).and_then(|x| x.as_u64()).unwrap_or(24).clamp(8, 32) as usize;
@@ -208,6 +220,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
     let mut ext_ids: [i64; MAX_ACTORS] = [-1; MAX_ACTORS];
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
     let mut has_live_reach_arr: [bool; MAX_ACTORS] = [false; MAX_ACTORS];
+    let mut skill_maps: Vec<LiveActorSkillMap> = Vec::new();
     if let Some(raw_a) = v.get("actors").and_then(|x| x.as_array()) {
         for av in raw_a.iter().take(MAX_ACTORS) {
             let uid = state.n_actors;
@@ -959,6 +972,8 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("isWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_WEB; }
             if av.get("isRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_ROOTED; }
             if av.get("isStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_STUNNED; a.stun_turns = 1; }
+            if av.get("noWep").and_then(|x| x.as_bool()).unwrap_or(false) { a.pri_is_wep = 0; }
+            if av.get("isDis").and_then(|x| x.as_bool()).unwrap_or(false) { a.disarm_turns = 1; }
             if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
             if av.get("isRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RIPOSTE; }
             if av.get("hasEnG").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_EN_GARDE; }
@@ -1030,8 +1045,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
 
             a.parse_pale_combat(av, false);
 
+            let mut actor_skill_map = LiveActorSkillMap::default();
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
-                a.parse_live_skill_slots(sk_slots);
+                a.parse_live_skill_slots_with_map(sk_slots, &mut actor_skill_map);
                 if (a.perks2 & PERK2_OPPORTUNIST) != 0 && (a.flags & FL_IS_THROW) != 0 {
                     if a.opp_primed != 0 {
                         a.root_opp_state = 2;
@@ -1061,9 +1077,22 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if let Some(sbh) = av.get("sbHealC").and_then(|x| x.as_u64()) {
                 a.sb_heal_charges = sbh.min(10) as u8;
             }
+            let opt_live_ap_max = av.get("apMax").and_then(|x| x.as_i64()).map(|v| v.clamp(2, 20) as i16);
             let has_base_ap_max = if let Some(bam) = av.get("baseApMax").and_then(|x| x.as_i64()) {
-                a.ap_max = bam.clamp(2, 20) as i16;
-                true
+                let bam_c = bam.clamp(2, 20) as i16;
+                a.ap_max = bam_c;
+                if let Some(live_apm) = opt_live_ap_max {
+                    // Gen 88 (U1): Guard against legacy/broken clients sending already-modified `cp.ActionPoints`
+                    // as `baseApMax` (`baseApMax == apMax` while active dynamic AP modifiers change `dynamic_ap_max()`).
+                    if bam_c == live_apm && a.dynamic_ap_max() != live_apm {
+                        a.ap_max = live_apm;
+                        false
+                    } else {
+                        true
+                    }
+                } else {
+                    true
+                }
             } else {
                 false
             };
@@ -1111,6 +1140,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.n_actors += 1;
+            skill_maps.push(actor_skill_map);
         }
         state.finalize_lone_wolf_root_states(&explicit_lw);
         if state.legacy_g82 {
@@ -1351,5 +1381,5 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
     state.init_actor_count = state.n_actors;
     state.capture_wight_adjacency();
     crate::policy::refresh_public_focus_blackboard(&mut state);
-    Ok((state, root_uid))
+    Ok((state, root_uid, skill_maps))
 }

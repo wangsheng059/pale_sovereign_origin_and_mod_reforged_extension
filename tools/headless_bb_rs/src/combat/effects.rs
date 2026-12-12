@@ -245,7 +245,7 @@ pub fn try_apply_grave_chill(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
         + if (b.actors[tgt_uid].perks2 & PERK2_AILING) != 0 { 1 } else { 0 }
         - if (b.actors[tgt_uid].perks2 & PERK2_RESILIENT) != 0 && b.actors[tgt_uid].neg_status_dur == 0 { 1 } else { 0 })
         .max(1);
-    b.actors[tgt_uid].grave_chill_turns = dur;
+    b.actors[tgt_uid].grave_chill_turns = b.actors[tgt_uid].grave_chill_turns.max(dur);
     b.actors[tgt_uid].effects2 |= EFF2_GRAVE_CHILL;
     true
 }

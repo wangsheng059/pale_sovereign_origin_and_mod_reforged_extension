@@ -416,10 +416,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + ",\"pMaxR\":" + priMaxR;
             local apM = u.getActionPointsMax().tointeger();
             s += ",\"apMax\":" + apM;
-            try {
-                local bApM = cp.ActionPoints.tointeger();
-                s += ",\"baseApMax\":" + bApM;
-            } catch (eBAP) {}
+            // Gen 88 (U1): Omit `baseApMax` because `cp.ActionPoints` already includes live poison/buff/debuff
+            // deltas while `getBaseProperties().ActionPoints` omits equipment/injury modifiers; Rust unbakes dynamic deltas from `apMax`.
             try {
                 local brv = cp.getBravery().tointeger();
                 if (brv != 55) s += ",\"brav\":" + brv;
@@ -434,6 +432,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local bfrec = cp.FatigueRecoveryRate.tointeger();
                 s += ",\"baseFatRec\":" + bfrec;
             } catch (eBV) {}
+            if (mh == null) s += ",\"noWep\":true";
+            try { if (u.isDisarmed() || u.getSkills().hasSkill("effects.disarmed")) s += ",\"isDis\":true"; } catch (eDis) {}
             try {
                 if (mh != null)
                 {
@@ -1329,11 +1329,33 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             try {
                 local duoSk = uSk.getSkillByID("perk.rf_dynamic_duo");
                 if (duoSk == null) duoSk = uSk.getSkillByID("effects.rf_dynamic_duo_partner");
+                if (duoSk == null)
+                {
+                    try {
+                        foreach (addSk in uSk.m.SkillsToAdd)
+                        {
+                            if (addSk != null && (addSk.getID() == "perk.rf_dynamic_duo" || addSk.getID() == "effects.rf_dynamic_duo_partner"))
+                            {
+                                duoSk = addSk;
+                                break;
+                            }
+                        }
+                    } catch (eDDAdd) {}
+                }
                 if (duoSk != null)
                 {
                     s += ",\"hasDuo\":true";
                     try {
-                        local dP = duoSk.m.Partner;
+                        local dP = null;
+                        try { dP = duoSk.getPartner(); } catch (eDD1a) {}
+                        if (dP == null)
+                        {
+                            try {
+                                local pSk = duoSk.m.PartnerSkill;
+                                if (pSk != null && !::MSU.isNull(pSk) && !::MSU.isNull(pSk.getContainer()))
+                                    dP = pSk.getContainer().getActor();
+                            } catch (eDD1b) {}
+                        }
                         if (dP != null && !::MSU.isNull(dP))
                         {
                             local dPid = dP.getID();
@@ -1420,15 +1442,20 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 s += ",\"hasBone\":true";
                 try {
                     local bbSk = uSk.getSkillByID("perk.rf_bone_breaker");
-                    if (bbSk != null && bbSk.m.TargetsAppliedThisTurn != null && bbSk.m.TargetsAppliedThisTurn.len() > 0)
+                    if (bbSk != null)
                     {
-                        local bbBuf = "";
-                        foreach (bbIt in bbSk.m.TargetsAppliedThisTurn)
+                        local bbList = null;
+                        try { bbList = bbSk.m.__TargetsThisTurn; } catch (eBB1) { try { bbList = bbSk.m.TargetsAppliedThisTurn; } catch (eBB2) {} }
+                        if (bbList != null && bbList.len() > 0)
                         {
-                            local bbId = (typeof bbIt == "integer") ? bbIt : ((bbIt != null && !::MSU.isNull(bbIt)) ? bbIt.getID() : -1);
-                            if (typeof bbId == "integer" && (bbId in visIds)) bbBuf += (bbBuf.len() > 0 ? "," : "") + bbId;
+                            local bbBuf = "";
+                            foreach (bbIt in bbList)
+                            {
+                                local bbId = (typeof bbIt == "integer") ? bbIt : ((bbIt != null && !::MSU.isNull(bbIt)) ? bbIt.getID() : -1);
+                                if (typeof bbId == "integer" && (bbId in visIds)) bbBuf += (bbBuf.len() > 0 ? "," : "") + bbId;
+                            }
+                            if (bbBuf.len() > 0) s += ",\"bbTurnIds\":[" + bbBuf + "]";
                         }
-                        if (bbBuf.len() > 0) s += ",\"bbTurnIds\":[" + bbBuf + "]";
                     }
                 } catch (eBB0) {}
             }
@@ -2165,7 +2192,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             }
                         } catch (eCSR) {}
                         local oppU = 0, cSide = 1;
-                        try { if (("RF_IsOpportunistUsed" in cpObj) && cpObj.RF_IsOpportunistUsed) oppU = 1; } catch (eCOp) {}
+                        try { if (("WasUsedForOpportunist" in cpObj) || (("RF_IsOpportunistUsed" in cpObj) && cpObj.RF_IsOpportunistUsed)) oppU = 1; } catch (eCOp) {}
                         try {
                             if (("Faction" in cpObj) && ::Tactical.Entities.isAlliedWith(::Const.Faction.Player, cpObj.Faction))
                                 cSide = 0;

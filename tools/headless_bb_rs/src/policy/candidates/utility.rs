@@ -149,6 +149,7 @@ pub(super) fn add_rescues(
             let al = &b.actors[au];
             if al.alive()
                 && al.side == side
+                && al.faction == a.faction
                 && !al.non_combatant()
                 && !al.is_summon()
                 && al.tile >= 0
