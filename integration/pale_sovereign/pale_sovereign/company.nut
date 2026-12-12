@@ -148,8 +148,7 @@ S.castleDefenseLoot <- @(_properties, _count) false;
 S.CastlePage <- null;
 S.castleDaily <- function()
 {
-    if (this.oath() != this.Oath.None)
-        this.repairUndead();
+    this.repairUndead();
 };
 S.followerVictory <- @() null;
 S.followerWorldTick <- @() null;
@@ -164,12 +163,15 @@ S.followerLoot <- @(_loot) null;
 S.repairUndead <- function( _free = false )
 {
     local injured = this.undead().filter(@(_, bro) bro.getHitpoints() < bro.getHitpointsMax());
-    if (injured.len() == 0 || (!_free && !this.changeReserve(-1)))
+    if (injured.len() == 0)
         return;
-    // 1.6.33 修补量 20% → 40%，死者的队列 35% → 55%，防腐师 2 级 50% → 70%
+    // Prioritize most severely injured permanent undead when preserved corpse reserve is partially insufficient.
+    injured.sort(@(a, b) a.getHitpointsPct() <=> b.getHitpointsPct());
     local ratio = ::Math.maxf(this.ambitionDone("ranks_of_dead") ? 0.55 : 0.40, this.followerRank("embalmer") >= 2 ? 0.70 : 0.0);
     foreach (bro in injured)
     {
+        if (!_free && !this.changeReserve(-1))
+            break;
         local bonus = bro.getSkills().hasSkill("trait.pale_embalmed") ? 0.10 : 0.0;
         bro.setHitpoints(::Math.minf(bro.getHitpointsMax(), bro.getHitpoints() + bro.getHitpointsMax() * (ratio + bonus)));
     }

@@ -62,7 +62,7 @@ S.castleDaily = function()
     local present = this.castleHere(0);
     if (this.castleHas(present, "pale_salt_cellar"))
         this.repairUndead(true);
-    else if (this.oath() != this.Oath.None)
+    else
         this.repairUndead();
 
     foreach (town in this.castles())

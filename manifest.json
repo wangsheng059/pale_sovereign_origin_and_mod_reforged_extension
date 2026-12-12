@@ -1647,6 +1647,9 @@
     "patches/bbfusion/weapon_reach_apply.json",
     "patches/bbfusion/weapon_reach_tooltip_sync.json",
     "patches/bbfusion/weapon_reach_update_sync.json",
+    "patches/bbfusion/fix_enter_location_shop_ctx.json",
+    "patches/bbfusion/fix_town_gen_sticky_ctx.json",
+    "patches/bbfusion/sync_shop_ctx_depth.json",
     "patches/eimo/smart_loot_null_guard.json",
     "patches/eimo/smart_loot_button_null_guard.json",
     "patches/hsc/recruit_force_formation.json"

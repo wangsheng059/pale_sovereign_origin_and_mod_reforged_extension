@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_random_stats.nut",
+  "before": "16cee8efbfdebd8229a3a5e9aa22c9057031d63bdb2a66f7b5ed2bd10cd6f90e",
+  "after": "f2882e0a5f961932cd7acdbced9a78e5425481f28548a8f94100a25ec1ad2dcf",
+  "old": "\t\t\t// Town stash list is generated on town entry (before clicking shop). Keep a sticky SHOP window\r\n\t\t\t// so subsequent item property updates are treated as SHOP.\r\n\t\t\ttry { if (fnName == \"generateStashListInfo\") ::BBFusion.Diablo._CtxStickyStart(3600, \"TownGen\"); } catch(e1b) {}\r\n",
+  "new": "\t\t\t// Scoped via _CtxEnterShop / _CtxExitShop above; do not leave a permanent StickyRolls leak.\r\n"
+}

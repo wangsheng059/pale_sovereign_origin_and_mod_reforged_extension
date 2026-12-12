@@ -339,19 +339,30 @@ mod.hook("scripts/states/world/asset_manager", function(q)
         }
         this.m.HitpointsPerHourMult = recovery;
         S.BlockWorldHealing = false;
-        if (this.m.LastDayPaid != dayBefore)
+        // Track daily rollover directly via World.getTime().Days so zero-wage all-undead rosters never miss daily repair.
+        local today = ::World.getTime().Days;
+        local hours = ::World.getTime().Hours;
+        local lastDaily = S.get("LastDailyDay");
+        if (lastDaily == 0)
         {
+            lastDaily = this.m.LastDayPaid > 0 ? this.m.LastDayPaid : today;
+            S.set("LastDailyDay", lastDaily);
+        }
+        local dailyDue = (this.m.LastDayPaid != dayBefore && today > lastDaily)
+            || (today > lastDaily && hours > 8 && this.m.IsConsumingAssets);
+        if (dailyDue)
+        {
+            S.set("LastDailyDay", today);
             S.castleDaily();
             S.conquestDay();
             foreach (hook in S.DailyHooks)
             {
                 try { hook.call(S); } catch (e) { ::logError("[PaleSovereign] daily hook: " + e); }
             }
+            if (S.get("StenchUntil") > S.worldHours())
+                foreach (bro in S.humans())
+                    S.undeadMood(bro, 0.35, "受不了缝合台的气味");
         }
-
-        if (this.m.LastDayPaid != dayBefore && S.get("StenchUntil") > S.worldHours())
-            foreach (bro in S.humans())
-                S.undeadMood(bro, 0.35, "受不了缝合台的气味");
 
         local now = ::World.getTime().Days + ::World.getTime().Hours / 24.0;
         foreach (key in ["RitualUntil", "WhispersUntil", "RefineWeakUntil"])

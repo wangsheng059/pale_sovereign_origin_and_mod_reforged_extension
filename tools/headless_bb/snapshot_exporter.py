@@ -193,20 +193,34 @@ mod.queue(">mod_reforged", ">mod_autopilot_new", ">mod_local_rules", ">mod_pale_
 
     local function disableBBFusionForBench() {
         try {
+            // Pure in-memory disable only: NEVER call ModSettings.getSetting(...).set(false),
+            // which persists to MSU#mod_msu#ModSettings.sav and pollutes normal gameplay.
             if ("BBFusion" in ::getroottable()) {
-                if ("Diablo" in ::BBFusion && "MSU" in ::BBFusion.Diablo && "EnableRandomStats" in ::BBFusion.Diablo.MSU)
-                    ::BBFusion.Diablo.MSU.EnableRandomStats = false;
+                if ("Diablo" in ::BBFusion) {
+                    if ("MSU" in ::BBFusion.Diablo && "EnableRandomStats" in ::BBFusion.Diablo.MSU)
+                        ::BBFusion.Diablo.MSU.EnableRandomStats = false;
+                    if ("__ApplyMSUSettings" in ::BBFusion.Diablo && !("_BenchApplyWrapped" in ::BBFusion.Diablo)) {
+                        local origApply = ::BBFusion.Diablo.__ApplyMSUSettings;
+                        ::BBFusion.Diablo._BenchApplyWrapped <- true;
+                        ::BBFusion.Diablo.__ApplyMSUSettings = function(_phase = "early") {
+                            origApply(_phase);
+                            if ("MSU" in ::BBFusion.Diablo && "EnableRandomStats" in ::BBFusion.Diablo.MSU)
+                                ::BBFusion.Diablo.MSU.EnableRandomStats = false;
+                        };
+                    }
+                }
                 if ("Config" in ::BBFusion) {
                     if ("EnableWeapons" in ::BBFusion.Config) ::BBFusion.Config.EnableWeapons = false;
                     if ("EnableArmor" in ::BBFusion.Config) ::BBFusion.Config.EnableArmor = false;
                 }
-            }
-            if ("BBFusionFW" in ::getroottable() && "Mod" in ::BBFusionFW && ::BBFusionFW.Mod != null && "ModSettings" in ::BBFusionFW.Mod) {
-                local s = ::BBFusionFW.Mod.ModSettings.getSetting("EnableRandomStats");
-                if (s != null) s.set(false);
+                if ("IsEligible" in ::BBFusion && !("_BenchEligWrapped" in ::BBFusion)) {
+                    ::BBFusion._BenchEligWrapped <- true;
+                    ::BBFusion.IsEligible = function(_item) { return false; };
+                }
             }
         } catch (e) {}
     }
+    disableBBFusionForBench();
 
     local function troop(t, name, fallback) {
         if (name in t) return t[name];
