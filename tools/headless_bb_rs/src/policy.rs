@@ -2024,6 +2024,193 @@ pub fn is_armor_breaker_melee(a: &FlatActor) -> bool {
                 .map_or(false, |sl| (sl.sec_flags & SEC_FL_MIN10_ARMOR_ONLY) != 0))
 }
 
+/// Evaluate real pre-contact threats for a 0-ZoC Shieldbearer:
+/// returns `(imminent_melee, in_range_shooters)` using actual enemy weapon ranges,
+/// LoS, engagement state, and turn order (`is_turn_done == 0` or higher initiative).
+pub fn shieldwall_precontact_threat(b: &FlatBattleState, uid: usize, foes: &[usize]) -> (bool, usize) {
+    let a = &b.actors[uid];
+    if a.tile < 0 {
+        return (false, 0);
+    }
+    let my_lvl = b.map.levels[a.tile as usize] as i32;
+    let my_init = a.effective_initiative();
+    let mut imminent_melee = false;
+    let mut in_range_shooters = 0usize;
+    for &fi in foes {
+        let e = &b.actors[fi];
+        if !e.alive() || e.tile < 0 || e.morale == MORALE_FLEEING || e.is_stunned() {
+            continue;
+        }
+        let e_zoc = zoc_count_at(b, e.tile, e.side);
+        if e_zoc > 0 {
+            continue;
+        }
+        let acts_before_next = e.is_turn_done == 0 || e.effective_initiative() > my_init;
+        if !acts_before_next {
+            continue;
+        }
+        let df = b.map.tile_dist(a.tile, e.tile);
+        if e.is_ranged() {
+            if !is_ranged_ammo_depleted(e) {
+                let e_pri = AttackProfile::primary_of(e);
+                let elev_b = ((b.map.levels[e.tile as usize] as i32) - my_lvl).max(0);
+                let eff_rmax = (e_pri.max_r as i32) + elev_b;
+                if df >= (e_pri.min_r as i32) && df <= eff_rmax && has_los(&b.map, e.tile, a.tile) {
+                    in_range_shooters += 1;
+                }
+            }
+        } else {
+            let is_fast_rusher = (e.flags2 & FL2_HAS_CHARGE) != 0 || (e.flags & FL_BEAST) != 0 || e.ap_max > 9;
+            let melee_reach_ok = if b.round == 1 {
+                df <= 2 || (df <= 4 && is_fast_rusher)
+            } else {
+                df <= 3 || (df == 4 && is_fast_rusher)
+            };
+            if melee_reach_ok {
+                imminent_melee = true;
+            }
+        }
+    }
+    (imminent_melee, in_range_shooters)
+}
+
+/// Count unengaged dangerous enemy melee units at `dist == 2` from `dest` that are NOT screened
+/// by an allied non-ranged/non-chief unit on any shared adjacent hex between `dest` and `e.tile`.
+/// Returns `(unscreened_unacted_now, unscreened_acts_before_next)`.
+pub fn reach2_tile_turn_exposure(b: &FlatBattleState, uid: usize, dest: i16, foes: &[usize]) -> (usize, usize) {
+    let a = &b.actors[uid];
+    if dest < 0 {
+        return (0, 0);
+    }
+    let side = a.side;
+    let d_lvl = b.map.levels[dest as usize];
+    let my_init = a.effective_initiative();
+    let mut unacted_now = 0usize;
+    let mut acts_before_next = 0usize;
+    for &fi in foes {
+        let e = &b.actors[fi];
+        if !e.alive() || e.tile < 0 || e.morale == MORALE_FLEEING || e.is_stunned()
+            || e.is_ranged() || !e.has_zoc()
+        {
+            continue;
+        }
+        if b.map.tile_dist(dest, e.tile) != 2 || (d_lvl - b.map.levels[e.tile as usize]).abs() > 1 {
+            continue;
+        }
+        if zoc_count_at(b, e.tile, e.side) > 0 {
+            continue;
+        }
+        let mut screened = false;
+        for dir in 0..6 {
+            let nb = b.map.neighbors[dest as usize][dir];
+            if nb >= 0 && b.map.tile_dist(nb, e.tile) == 1 && b.occ_actor[nb as usize] >= 0 {
+                let au = b.occ_actor[nb as usize] as usize;
+                if au != uid {
+                    let al = &b.actors[au];
+                    if al.alive() && al.side == side && !al.is_ranged() && !al.is_chief() {
+                        screened = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if screened {
+            continue;
+        }
+        if e.is_turn_done == 0 {
+            unacted_now += 1;
+            acts_before_next += 1;
+        } else if e.effective_initiative() > my_init {
+            acts_before_next += 1;
+        }
+    }
+    (unacted_now, acts_before_next)
+}
+
+/// Returns true when `uid` (at `my_zoc == 0`) can directly walk <= 4 AP (e.g. 2 flat hexes)
+/// into attack range of an enemy adjacent to `ally_uid` and deliver at least as many swings
+/// as rotating (`rot_ap`) onto `ally_uid`'s tile — saving ~17 Fatigue without displacing `ally_uid`.
+pub fn can_walk_and_match_rotation_swings(
+    b: &FlatBattleState,
+    uid: usize,
+    ally_uid: usize,
+    pri: &AttackProfile,
+    rot_ap: i16,
+) -> bool {
+    let a = &b.actors[uid];
+    let al = &b.actors[ally_uid];
+    if a.tile < 0 || al.tile < 0 || a.is_ranged() || a.is_rooted() || a.disarm_turns > 0
+        || (a.skills & SK_PRIMARY_MELEE) == 0
+    {
+        return false;
+    }
+    let side = a.side;
+    if zoc_count_at(b, a.tile, side) > 0 {
+        return false;
+    }
+    let mut adj_foes = [0usize; 6];
+    let mut n_af = 0usize;
+    for d in 0..6 {
+        let nb = b.map.neighbors[al.tile as usize][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            let eu = b.occ_actor[nb as usize] as usize;
+            let fe = &b.actors[eu];
+            if fe.alive() && fe.side != side && fe.morale != MORALE_FLEEING
+                && (b.map.levels[al.tile as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
+            {
+                adj_foes[n_af] = eu;
+                n_af += 1;
+            }
+        }
+    }
+    if n_af == 0 {
+        return false;
+    }
+    let atk_ap = pri.ap_cost.max(1);
+    let rot_swings = if a.ap >= rot_ap + atk_ap {
+        ((a.ap - rot_ap) / atk_ap).min(2)
+    } else {
+        0
+    };
+    let need_swings = rot_swings.max(1);
+    let max_walk_ap = (a.ap - atk_ap).min(4);
+    if max_walk_ap < 2 {
+        return false;
+    }
+    let rg = compute_reachable(b, uid, max_walk_ap);
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile {
+            continue;
+        }
+        let tu = t as usize;
+        let mv_ap = rg.best_ap[tu];
+        let mv_fat = rg.best_fat[tu];
+        if mv_ap > max_walk_ap {
+            continue;
+        }
+        if a.uses_fatigue() && a.fat + mv_fat + pri.fat_cost > a.fat_max {
+            continue;
+        }
+        let walk_swings = ((a.ap - mv_ap) / atk_ap).min(2);
+        if walk_swings < need_swings {
+            continue;
+        }
+        if !a.has_shield() && zoc_count_at(b, t, side) > 2 {
+            continue;
+        }
+        let t_lvl = b.map.levels[tu];
+        for &eu in &adj_foes[..n_af] {
+            let fe = &b.actors[eu];
+            let df = b.map.tile_dist(t, fe.tile);
+            if df >= pri.min_r && df <= pri.max_r && (t_lvl - b.map.levels[fe.tile as usize]).abs() <= 1 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[inline]
 pub fn has_usable_ammo(a: &FlatActor) -> bool {
     if !a.is_ranged() {
@@ -5307,11 +5494,14 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     }
                 }
             }
-            b.actors[uid].ap -= sw_ap_c;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_c).min(b.actors[uid].fat_max); }
-            b.actors[uid].used_skill = 1;
-            b.actors[uid].effects |= EFF_SHIELDWALL;
-            return 1;
+            let (sw_imminent_r1, sw_shooters_r1) = shieldwall_precontact_threat(b, uid, &foes[..nf]);
+            if sw_imminent_r1 || sw_shooters_r1 >= 2 {
+                b.actors[uid].ap -= sw_ap_c;
+                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_c).min(b.actors[uid].fat_max); }
+                b.actors[uid].used_skill = 1;
+                b.actors[uid].effects |= EFF_SHIELDWALL;
+                return 1;
+            }
         }
     }
 
@@ -5804,14 +5994,23 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         && (nf <= 2 || (b.round >= 16 && nf <= 3)) && a.hp_pct() >= 0.48
         && a.uses_fatigue() && a.fat + sw_fat_s + 18 > a.fat_max;
     if !skip_sw_vs_unhold && !skip_sw_g83_eg && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max) {
+        let (sw_imm_m, sw_in_rng_s) = if a.side == 0 && my_zoc == 0 {
+            shieldwall_precontact_threat(b, uid, &foes[..nf])
+        } else {
+            (false, 0)
+        };
         let enemy_phalanx_sw = a.side == 1 && (
             ((a.flags & FL_SKELETON) != 0 && min_ed <= 4)
-            || (min_ed <= 3 && (!a.uses_fatigue() || a.fat + sw_fat_s + 12 <= a.fat_max))
+            || ((a.flags & FL_SKELETON) == 0
+                && (my_zoc >= 1 || min_ed == 3 || (min_ed == 2 && a.ap < 2 + pri.ap_cost))
+                && (!a.uses_fatigue() || a.fat + sw_fat_s + 12 <= a.fat_max))
         );
         let player_live_sw = a.side == 0 && (
             my_zoc >= 2
             || (my_zoc == 1 && (a.hp_pct() < 0.72 || a.ap < pri.ap_cost))
-            || (b.round <= 2 && n_ranged_foes >= 3 && (!a.uses_fatigue() || a.fat + sw_fat_s + 20 <= a.fat_max))
+            || (my_zoc == 0
+                && (sw_in_rng_s >= 3 || (b.round >= 2 && sw_imm_m && a.hp_pct() < 0.80))
+                && (!a.uses_fatigue() || a.fat + sw_fat_s + 20 <= a.fat_max))
         );
         if enemy_phalanx_sw || player_live_sw || (a.side == 1 && my_zoc >= 1) {
             b.actors[uid].ap -= sw_ap_s;
@@ -5976,6 +6175,41 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 }
                 return 0;
             }
+        }
+    }
+
+    // 10b. Turn-Order Sync Wait for unshielded Reach-2 Polearms / Bannermen (R1-R3 Phase 1):
+    // Let slower heavy-armor Shieldbearers and unacted enemy frontliners move first instead of walking to unscreened dist == 2!
+    let is_unsh_reach2_r = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri.max_r >= 2;
+    if a.side == 0 && is_unsh_reach2_r && my_zoc == 0 && min_ed > pri.max_r
+        && a.wait_spent == 0 && b.round <= 3 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail
+    {
+        let mut has_unacted_shield_near = false;
+        for j in 0..b.n_actors {
+            if j == uid { continue; }
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && al.has_shield()
+                && al.is_turn_done == 0 && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 4
+            {
+                has_unacted_shield_near = true;
+                break;
+            }
+        }
+        let mut has_unacted_melee_near = false;
+        for &fi in &foes[..nf] {
+            let fe = &b.actors[fi];
+            if !fe.is_ranged() && fe.has_zoc() && fe.morale != MORALE_FLEEING && fe.is_turn_done == 0
+                && zoc_count_at(b, fe.tile, fe.side) == 0
+            {
+                let df = b.map.tile_dist(a.tile, fe.tile);
+                if (2..=5).contains(&df) {
+                    has_unacted_melee_near = true;
+                    break;
+                }
+            }
+        }
+        if has_unacted_shield_near || has_unacted_melee_near {
+            return 2;
         }
     }
 
@@ -6154,6 +6388,21 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                         }
                     }
                 }
+                let mut reach2_exp_pen = 0.0f32;
+                if is_unsh_reach2_r {
+                    if dz_melee > 0 && !(can_hit_after && adj_soft_or_wounded > 0 && nf <= 3) {
+                        continue;
+                    }
+                    let (unact2, pend2) = reach2_tile_turn_exposure(b, uid, t, &foes[..nf]);
+                    if !can_hit_after && pend2 > 0 {
+                        continue;
+                    }
+                    if unact2 > 0 {
+                        reach2_exp_pen = (unact2 as f32) * 36.0;
+                    } else if pend2 > 0 {
+                        reach2_exp_pen = (pend2 as f32) * 14.0;
+                    }
+                }
                 let lvl_b = (b.map.levels[tu] as f32) * 8.0;
                 let hit_b = if can_hit_after { if is_aggro { 38.0 } else { 32.0 } } else { 0.0 };
                 let zoc_pen = if a.has_shield() {
@@ -6214,7 +6463,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     0.0
                 };
                 let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + hit_b + flank_b + arm_breaker_pos_b + aggro_pos_b + lw_tile_b
-                    - zoc_pen - coh_pen_m - open_step_penalty - (rg.best_ap[tu] as f32) * 0.5;
+                    - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - (rg.best_ap[tu] as f32) * 0.5;
                 if sc > cur_score + 1.0 && sc > best_sc {
                     best_sc = sc;
                     best_t = t;
@@ -6631,8 +6880,11 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         if !e.is_ranged() && e_zoc == 0 && e_pending && (2..=4).contains(&df) {
             has_unacted_melee_2_4 = true;
         }
-        if (e.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0 && df <= 8 {
+        if (e.flags2 & FL2_HAS_CHARGE) != 0 && df <= 8 {
             has_orc_charger_threat = true;
+            if e_zoc == 0 && df < min_charger_d { min_charger_d = df; }
+        } else if (e.flags2 & FL2_HAS_LINE_BREAKER) != 0 && df <= 3 {
+            // Line Breaker has 1-tile range (4 AP): max 1-turn envelope is 3 hexes, never a 5-hex Orc leap.
             if e_zoc == 0 && df < min_charger_d { min_charger_d = df; }
         }
         if (e.flags & FL_BEAST) != 0 && df <= 6 {
@@ -6670,13 +6922,19 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     let (sw_ap_c, sw_fat_c) = shieldwall_costs(b, uid);
     if a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
         && a.ap >= sw_ap_c && (!a.uses_fatigue() || a.fat + sw_fat_c <= a.fat_max)
-        && (my_zoc >= 1
-            || (b.round <= 2 && n_ranged_foes >= 2)
-            || (my_zoc == 0 && min_charger_d >= 2 && min_charger_d <= 5)
-            || (b.squad_line_anchor == 2 && (min_foe_d_pre <= 4 || n_ranged_foes >= 1)))
     {
-        let sw_prio = if my_zoc >= 1 { 88 } else if min_charger_d <= 5 { 86 } else { 73 };
-        push_cand_dedup(&mut alts, CandidateAction { kind: 5, dest_tile: a.tile, target_uid: -1, prio_q: sw_prio });
+        let (sw_imm_m, sw_in_rng_s) = if my_zoc == 0 {
+            shieldwall_precontact_threat(b, uid, &foes[..nf])
+        } else {
+            (false, 0)
+        };
+        let sw_precontact_ok = sw_imm_m
+            || sw_in_rng_s >= 3
+            || (sw_in_rng_s >= 2 && (a.hp_pct() < 0.80 || a.sh_rdef < 15 || b.squad_line_anchor == 2));
+        if my_zoc >= 1 || sw_precontact_ok {
+            let sw_prio = if my_zoc >= 1 { 88 } else if sw_imm_m { 85 } else { 73 };
+            push_cand_dedup(&mut alts, CandidateAction { kind: 5, dest_tile: a.tile, target_uid: -1, prio_q: sw_prio });
+        }
     }
     // 2b. Gen 87 Pillar 0 #5: 1:1 Spearwall (`kind=35`) geometric parity with Squirrel `evaluateSpearwallPotential`
     // (ally screening exclusion, open facing neighbor, and post-contact tightening when `engaged_allies_pre > 0`).
@@ -7157,10 +7415,23 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 continue;
             }
             let az = zoc_count_at(b, al.tile, side);
-            let rescue_need = az >= 1 && (al.hp_pct() < 0.58 || al.is_chief() || al.is_ranged());
+            let true_emergency = az >= 1 && (
+                al.is_chief()
+                || al.is_ranged()
+                || al.hp_pct() < 0.42
+                || (!al.has_shield() && al.hp_pct() < 0.52
+                    && (az >= 2 || (al.body_arm_max > 0 && (al.body_arm as f32) < 0.35 * (al.body_arm_max as f32))))
+            );
+            let rescue_need = true_emergency || (az >= 1 && (al.hp_pct() < 0.48 || (az >= 2 && al.hp_pct() < 0.55)));
             let cheap_swap = rot_ap_c <= 2 && (az >= 1 || my_zoc >= 1);
             let feint_tactic = is_feint && (al.flags & FL_BEAST) != 0 && (az >= 1 || my_zoc >= 1);
             if rescue_need || cheap_swap || feint_tactic {
+                if !true_emergency && !feint_tactic && my_zoc == 0 {
+                    let pri_rot = AttackProfile::primary_of(&a);
+                    if can_walk_and_match_rotation_swings(b, uid, au, &pri_rot, rot_ap_c) {
+                        continue;
+                    }
+                }
                 let s = (1.0 - al.hp_pct()) * 90.0 + (az as f32) * 18.0
                     + if al.is_chief() { 50.0 } else if al.is_ranged() { 35.0 } else { 0.0 }
                     + if cheap_swap { 20.0 } else { 0.0 }
@@ -7245,11 +7516,31 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         let mut allow_wait = false;
         let mut wait_prio: i16 = 76;
         if my_zoc == 0 {
+            let pri_w = AttackProfile::primary_of(&a);
+            let is_unsh_reach2_w = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri_w.max_r >= 2;
             if a.is_ranged() || (a.flags2 & FL2_HAS_FIREARM) != 0 {
                 // Ranged / Thrower / Handgonne waiting for enemies to enter sweet-spot range or cluster
                 if min_foe_d >= 2 && (b.round <= 3 || (a.flags & FL_IS_THROW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) {
                     allow_wait = true;
                     wait_prio = if (a.flags2 & FL2_HAS_FIREARM) != 0 || (a.flags & FL_IS_THROW) != 0 { 82 } else { 75 };
+                }
+            } else if is_unsh_reach2_w && min_foe_d >= 3 {
+                let mut sync_wait = has_unacted_melee_2_4;
+                if !sync_wait {
+                    for j in 0..b.n_actors {
+                        if j == uid { continue; }
+                        let al = &b.actors[j];
+                        if al.alive() && !al.non_combatant() && al.side == side && al.has_shield()
+                            && al.is_turn_done == 0 && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 4
+                        {
+                            sync_wait = true;
+                            break;
+                        }
+                    }
+                }
+                if sync_wait || b.round >= 2 || min_foe_d <= 7 {
+                    allow_wait = true;
+                    wait_prio = if sync_wait { 89 } else { 78 };
                 }
             } else if min_foe_d >= 2 && (b.round >= 2 || min_foe_d <= 7) {
                 allow_wait = true;
@@ -8516,13 +8807,21 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 }
                 let corpse_b = if has_necro && b.corpse_tile[tu] != 0 && dz_m <= 1 { 26.0 } else { 0.0 };
                 let mut pole_reach_b = 0.0f32;
+                let is_unsh_reach2_f = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri.max_r >= 2;
                 if pri.max_r >= 2 && dz_m == 0 {
+                    let (unact2_f, pend2_f) = if is_unsh_reach2_f {
+                        reach2_tile_turn_exposure(b, uid, t, &foes[..nf])
+                    } else {
+                        (0, 0)
+                    };
                     let mut can_hit_2 = false;
-                    for &fi in &foes[..nf] {
-                        let df = b.map.tile_dist(t, b.actors[fi].tile);
-                        if df >= pri.min_r && df <= pri.max_r && (b.map.levels[tu] - b.map.levels[b.actors[fi].tile as usize]).abs() <= 1 {
-                            can_hit_2 = true;
-                            break;
+                    if unact2_f == 0 && !(b.round <= 2 && engaged_allies_pre == 0 && pend2_f > 0) {
+                        for &fi in &foes[..nf] {
+                            let df = b.map.tile_dist(t, b.actors[fi].tile);
+                            if df >= pri.min_r && df <= pri.max_r && (b.map.levels[tu] - b.map.levels[b.actors[fi].tile as usize]).abs() <= 1 {
+                                can_hit_2 = true;
+                                break;
+                            }
                         }
                     }
                     if can_hit_2 {
@@ -8657,6 +8956,19 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         let is_mv = !fe.is_undead() && (fe.morale == MORALE_WAVERING || fe.morale == MORALE_BREAKING);
                         let is_foc = is_side_focus_target(b, side, fi);
                         let is_leth = (fe.hp as f32) <= 0.75 * ((a.dmg_min + a.dmg_max) as f32);
+                        let is_true_leth_r2 = is_leth && (fe.hp <= 28 || (fe.body_arm <= 40 && fe.hp_pct() <= 0.55));
+                        let is_unsh_reach2_sa = !a.has_shield() && !pri.is_ranged && !a.is_chief() && pri.max_r >= 2;
+                        let mut reach2_sa_pen = 0.0f32;
+                        if is_unsh_reach2_sa && !is_true_leth_r2 {
+                            if dz > 0 && !fe.is_ranged() {
+                                continue;
+                            }
+                            let (unact2_sa, pend2_sa) = reach2_tile_turn_exposure(b, uid, t, &foes[..nf]);
+                            if b.round <= 2 && engaged_allies_pre == 0 && unact2_sa > 0 {
+                                continue;
+                            }
+                            reach2_sa_pen = (unact2_sa as f32) * 38.0 + ((pend2_sa.saturating_sub(unact2_sa)) as f32) * 16.0;
+                        }
                         let rng_sa_adj = if pri.is_ranged {
                             ranged_snipe_adjust(&a, fe, is_leth, any_unsh_or_hvt_sa).2
                         } else {
@@ -8684,6 +8996,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             + (1.0 - fe.hp_pct()) * 35.0
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 10.0
                             + lw_sa_d
+                            - reach2_sa_pen
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
                             - (mv_ap as f32) * 1.5;
                         step_atk_items.push((sc_sa, t, fi as i16));
@@ -8799,6 +9112,24 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         {
                             continue;
                         }
+                        // Reach-2 Polearm/Bannerman turn-order discipline: forbid non-lethal ZoC dives and unscreened dist-2 parking vs unacted enemy melee!
+                        let is_unsh_reach2_e = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri.max_r >= 2;
+                        let mut reach2_eng_pen = 0.0f32;
+                        if is_unsh_reach2_e {
+                            if dz > 0 && !(can_strike_now && fe.hp <= 25) {
+                                continue;
+                            }
+                            let (unact2_e, pend2_e) = reach2_tile_turn_exposure(b, uid, t, &foes[..nf]);
+                            if !can_strike_now && pend2_e > 0 {
+                                continue;
+                            }
+                            if b.round <= 2 && engaged_allies_pre == 0 && unact2_e > 0 && fe.hp > 25 {
+                                continue;
+                            }
+                            if unact2_e > 0 {
+                                reach2_eng_pen = (unact2_e as f32) * 36.0;
+                            }
+                        }
                         let lw_eng_d = if (a.perks & PERK_LONE_WOLF) != 0 {
                             if b.tile_satisfies_own_lone_wolf(uid, t) { 16.0 } else { -16.0 }
                         } else if b.tile_breaks_allied_lone_wolf(uid, t) {
@@ -8814,6 +9145,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             + step4_b
                             + arm_eng_b
                             + lw_eng_d
+                            - reach2_eng_pen
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 8.0
                             - (mv_ap as f32) * 1.2;
                         if sc > 18.0 {

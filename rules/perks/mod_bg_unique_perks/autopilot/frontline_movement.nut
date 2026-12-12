@@ -997,6 +997,30 @@ foreach (_k, _v in {
                         continue;
                     if (exp.AdjAllies == 0 && !isLethalStrike && !foeNearChief && !urgentMentorPeel)
                         continue;
+                    if (_actor.getIdealRange() >= 2 && !::BGP.hasShield(_actor) && !isLethalStrike && !urgentMentorPeel)
+                    {
+                        if (exp.AdjEnemies >= 1)
+                            continue;
+                        local exposedR2Dps = false;
+                        if (::Time.getRound() <= 3 || !canStrike)
+                        {
+                            foreach (e2 in _info.Enemies)
+                            {
+                                if (e2.getMoraleState() == ::Const.MoraleState.Fleeing || e2.isTurnDone()) continue;
+                                if (!this.isDangerousMeleeEnemy(e2)) continue;
+                                local et2 = e2.getTile();
+                                if (et2.getZoneOfControlCountOtherThan(e2.getAlliedFactions()) > 0) continue;
+                                if (dest.getDistanceTo(et2) == 2 && ::Math.abs(dest.Level - et2.Level) <= 1
+                                    && this.countScreenBlockersBetween(dest, _actor, et2).Blockers == 0)
+                                {
+                                    exposedR2Dps = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (exposedR2Dps)
+                            continue;
+                    }
                 }
                 local score = 12.0;
                 if (canStrike)
@@ -1186,6 +1210,9 @@ foreach (_k, _v in {
             local destNearestFoe = null;
             local foesAt2 = 0;
             local unengagedMeleesAt2 = 0;
+            local unactedUnengMeleesAt2 = 0;
+            local myInitP = 0;
+            try { myInitP = _actor.getInitiative(); } catch (eIP) {}
             foreach (foe in _info.Enemies)
             {
                 if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
@@ -1196,7 +1223,16 @@ foreach (_k, _v in {
                 {
                     ++foesAt2;
                     if (this.isDangerousMeleeEnemy(foe) && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+                    {
                         ++unengagedMeleesAt2;
+                        local fInitP = 0;
+                        try { fInitP = foe.getInitiative(); } catch (eFIP) {}
+                        if (!foe.isTurnDone() || fInitP > myInitP)
+                        {
+                            if (this.countScreenBlockersBetween(dest, _actor, ft).Blockers == 0)
+                                ++unactedUnengMeleesAt2;
+                        }
+                    }
                 }
             }
             if (newDist <= 1 || destNearestFoe == null) continue;
@@ -1210,7 +1246,7 @@ foreach (_k, _v in {
             // Never park a 2-tile polearm isolated on a flank or exposed in front of unengaged melee killers without allied screen!
             if (exp.AdjAllies == 0 && exp.NearAllies2 < 2) continue;
             local scr = this.countScreenBlockersBetween(dest, _actor, destNearestFoe);
-            if (newDist == 2 && unengagedMeleesAt2 >= 1 && scr.Blockers == 0 && exp.AdjShieldAllies == 0)
+            if (newDist == 2 && (unactedUnengMeleesAt2 >= 1 || (unengagedMeleesAt2 >= 1 && scr.Blockers == 0 && exp.AdjShieldAllies == 0)))
                 continue;
             local uphillChk = this.isUphillMeleeTrap(dest, _actor, _info);
             if (uphillChk.IsTrap || uphillChk.PolearmTrap)

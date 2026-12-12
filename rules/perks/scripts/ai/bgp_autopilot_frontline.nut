@@ -957,9 +957,15 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             local swR1 = sksR.getSkillByID("actives.shieldwall");
                             if (swR1 != null && !swR1.isHidden() && swR1.isUsable() && swR1.isAffordable())
                             {
-                                this.m.Mode = "shieldwall";
-                                this.m.Skill = swR1;
-                                return 905.0;
+                                local swR1EV = F.evaluateShieldwallEV(_entity, swR1, info);
+                                if (F.countDangerousMeleeWithin(_entity, info.Enemies, 2) >= 1
+                                    || swR1EV.RangedDmgSaved >= 6.5
+                                    || swR1EV.DmgSaved >= 10.0)
+                                {
+                                    this.m.Mode = "shieldwall";
+                                    this.m.Skill = swR1;
+                                    return 905.0;
+                                }
                             }
                         }
                     }
@@ -1559,13 +1565,75 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if ((ally.getSkills().hasSkill("effects.shieldwall") || ally.getSkills().hasSkill("effects.spearwall")) && allyHP >= 0.38)
                     continue;
 
-                local proactivePoleExtract = isShield && myZone == 0 && myHP >= 0.50 && (allyReach2 || allyIsRanged) && allyZone >= 1;
+                local availFatRot = _entity.getFatigueMax() - _entity.getFatigue();
+                local trueEmergRot = isMentor || allyIsRanged || allyHP < 0.42
+                    || (!::BGP.hasShield(ally) && allyHP < 0.52 && (allyZone >= 2 || ally.getArmor(::Const.BodyPart.Body) < 60));
+                local canDirectWalkStrikeSame = false;
+                if (!trueEmergRot && myZone == 0 && !isRanged && !isCaster)
+                {
+                    local atkRot = F.cheapestMeleeSkill(_entity, true);
+                    if (atkRot != null && !atkRot.isHidden() && atkRot.isUsable())
+                    {
+                        local curAPRot = _entity.getActionPoints();
+                        local atkAPRot = ::Math.max(1, atkRot.getActionPointCost());
+                        local rotSwings = (curAPRot >= rot.getActionPointCost() + atkAPRot)
+                            ? ::Math.min(2, (curAPRot - rot.getActionPointCost()) / atkAPRot)
+                            : 0;
+                        local needSwings = ::Math.max(1, rotSwings);
+                        local maxWalkAP = ::Math.min(4, curAPRot - atkAPRot);
+                        if (maxWalkAP >= 2)
+                        {
+                            local navR = ::Tactical.getNavigator();
+                            local navStR = F.navSettings(_entity, navR);
+                            for (local df = 0; df < 6 && !canDirectWalkStrikeSame; ++df)
+                            {
+                                if (!nt.hasNextTile(df)) continue;
+                                local ftR = nt.getNextTile(df);
+                                if (!ftR.IsOccupiedByActor || ::Math.abs(nt.Level - ftR.Level) > 1) continue;
+                                local feR = ftR.getEntity();
+                                if (feR == null || ::MSU.isNull(feR) || !feR.isAlive() || feR.isDying()
+                                    || feR.isAlliedWith(_entity) || feR.getMoraleState() == ::Const.MoraleState.Fleeing)
+                                    continue;
+                                for (local dw = 0; dw < 6; ++dw)
+                                {
+                                    if (!ftR.hasNextTile(dw)) continue;
+                                    local wtR = ftR.getNextTile(dw);
+                                    if (!wtR.IsEmpty || wtR.ID == myTile.ID || ::Math.abs(wtR.Level - ftR.Level) > 1) continue;
+                                    if (this.hasNegativeTileEffect(wtR, _entity)) continue;
+                                    if (!isShield && wtR.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 2) continue;
+                                    if (!navR.findPath(myTile, wtR, navStR, 0)) continue;
+                                    local cW = navR.getCostForPath(_entity, navStR, maxWalkAP, availFatRot);
+                                    if (!cW.IsComplete || cW.End == null || cW.End.ID != wtR.ID || cW.ActionPointsRequired > maxWalkAP) continue;
+                                    local effW = F.previewSkillCostsAfterMove(_entity, atkRot, cW);
+                                    local apRemW = curAPRot - cW.ActionPointsRequired;
+                                    if (apRemW >= effW.AP && availFatRot - cW.FatigueRequired >= effW.Fat)
+                                    {
+                                        local wSwings = ::Math.min(2, apRemW / ::Math.max(1, effW.AP));
+                                        if (wSwings >= needSwings)
+                                        {
+                                            canDirectWalkStrikeSame = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!trueEmergRot && canDirectWalkStrikeSame)
+                    continue;
+
+                local proactivePoleExtract = isShield && myZone == 0 && myHP >= 0.50 && allyZone >= 1 && (
+                    allyIsRanged
+                    || (allyReach2 && (allyHP < 0.62 || ally.getArmor(::Const.BodyPart.Body) < 90 || allyZone >= 2)
+                        && !canDirectWalkStrikeSame && availFatRot >= rot.getFatigueCost() + 18)
+                );
                 local tankSwapDying = isShield && myHP >= (info.IsPressure ? 0.30 : 0.60) && myZone < allyZone
-                    && !::BGP.hasShield(ally) && allyZone >= 1 && allyHP <= (info.IsPressure ? 0.55 : 0.45);
-                local favSaveTank = !info.IsPressure && ::BGP.hasShield(ally) && allyHP <= 0.40 && allyZone >= 2
+                    && !::BGP.hasShield(ally) && allyZone >= 1 && allyHP <= (info.IsPressure ? 0.52 : 0.45);
+                local favSaveTank = !info.IsPressure && ::BGP.hasShield(ally) && allyHP <= 0.38 && allyZone >= 2
                     && myHP >= 0.72 && myZone == 0;
 
-                if (isMentor || proactivePoleExtract || tankSwapDying || favSaveTank || (myHP >= 0.58 && allyHP <= (info.IsFavorable ? 0.58 : 0.50)))
+                if (isMentor || proactivePoleExtract || tankSwapDying || favSaveTank || (myHP >= 0.58 && allyHP <= 0.46))
                 {
                     local s = (isMentor ? 1250.0 : (fragile ? 980.0 : (proactivePoleExtract ? 945.0 : 900.0)))
                         + (1.0 - allyHP) * 180.0 + (allyZone - myZone) * 35.0;
@@ -2063,12 +2131,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         needSW = true;
                     }
                     // Pre-contact Shieldwall ONLY when meaningful incoming damage is actually expected on THIS shieldbearer
-                    // (and never let 8-AP heavy Orc bruisers spam 0-ZoC Shieldwall on approach!).
+                    // (never burn 4 AP + 20 Fat on Round 1 when enemy melee is far away and enemy crossbows cannot even reach!).
                     else if (!isHeavyShieldBruiser)
                     {
-                        local preContactTrigger = (info.HoldLine && meleeWithin2 >= 2)
-                            || (::Time.getRound() <= 2 && info.HybridRangedHeavyMelee && (justIntercepted || _entity.getActionPoints() <= 5));
-                        if (preContactTrigger && (swEV.DmgSaved >= 9.0 || swEV.RangedDmgSaved >= 6.0 || meleeWithin2 >= 2))
+                        if ((info.HoldLine && meleeWithin2 >= 2)
+                            || (meleeWithin2 >= 1 && swEV.DmgSaved >= 9.0)
+                            || swEV.DmgSaved >= 12.0
+                            || swEV.RangedDmgSaved >= 7.5)
                             needSW = true;
                     }
                     else if (meleeWithin2 >= 2 && swEV.DmgSaved >= 16.0)

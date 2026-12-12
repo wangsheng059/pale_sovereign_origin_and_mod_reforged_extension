@@ -2049,12 +2049,32 @@ foreach (_k, _v in {
 
             if (isRangedFoe)
             {
-                if (foeZoc > 0 || dist > 8) continue;
+                local foeRMax = 0;
+                foreach (rs in foe.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+                {
+                    if (rs != null && !rs.isHidden() && rs.isAttack() && rs.isRanged())
+                    {
+                        local rmx = rs.getMaxRange();
+                        if (rmx > foeRMax) foeRMax = rmx;
+                    }
+                }
+                if (foeRMax <= 0)
+                {
+                    try {
+                        local rwR = foe.getMainhandItem();
+                        if (rwR != null) foeRMax = rwR.getRangeMax();
+                    } catch (eRM) {}
+                }
+                if (foeRMax <= 0) foeRMax = is2H ? 6 : 7;
+                foeRMax += ::Math.max(0, ft.Level - myTile.Level);
+                if (foeZoc > 0 || dist > foeRMax) continue;
                 local hitNoSW = this.enemyEffectiveHitOn(foe, _actor);
                 local hitWithSW = ::Math.max(5, hitNoSW - swBonus);
                 local deltaHit = (hitNoSW - hitWithSW) / 100.0;
                 if (deltaHit <= 0.0) continue;
                 local pTgt = (unshieldedAllies >= 2) ? 0.14 : (unshieldedAllies == 1 ? 0.30 : 0.65);
+                if (myHP > 0.85 && myArm >= 180 && unshieldedAllies >= 2 && !_actor.getCurrentProperties().IsRooted)
+                    pTgt *= 0.45;
                 if (_actor.getCurrentProperties().IsRooted || dist <= 4) pTgt = ::Math.minf(0.80, pTgt + 0.18);
                 local shots = is2H ? 1.0 : 1.25;
                 local raw = pTgt * shots * hitEqDmg;

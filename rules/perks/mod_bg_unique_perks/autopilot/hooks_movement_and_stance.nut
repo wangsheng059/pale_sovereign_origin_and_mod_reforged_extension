@@ -547,6 +547,42 @@ local F = A.Frontline;
                     }
                 }
             }
+            // Turn-order & Row-2 guard for unshielded Reach-2 Polearms & Bannermen:
+            // Never let vanilla `ai_engage_melee` walk them into dist-1 melee ZoC or unscreened dist-2 in front of an unacted enemy melee!
+            if (!veto && !::BGP.hasShield(_entity) && !F.isRangedRole(_entity) && !F.isCasterRole(_entity)
+                && _entity.getIdealRange() >= 2 && stopTile.ID != myTile.ID)
+            {
+                local tgtR2 = this.m.TargetActor;
+                local finishingDying = (tgtR2 != null && !::MSU.isNull(tgtR2) && tgtR2.getHitpoints() <= 25);
+                if (!finishingDying)
+                {
+                    local stopZocR2 = stopTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                    if (stopZocR2 > 0)
+                    {
+                        veto = true;
+                    }
+                    else
+                    {
+                        local reqAtkAPR2 = effAtkAP != null ? effAtkAP : 5;
+                        if (approxApAfter < reqAtkAPR2 || (::Time.getRound() <= 3 && info.EngagedBrothers == 0))
+                        {
+                            foreach (efR2 in info.Enemies)
+                            {
+                                if (efR2.getMoraleState() == ::Const.MoraleState.Fleeing || efR2.isTurnDone()) continue;
+                                if (!F.isDangerousMeleeEnemy(efR2)) continue;
+                                local eftR2 = efR2.getTile();
+                                if (eftR2.getZoneOfControlCountOtherThan(efR2.getAlliedFactions()) > 0) continue;
+                                if (stopTile.getDistanceTo(eftR2) == 2 && ::Math.abs(stopTile.Level - eftR2.Level) <= 1
+                                    && F.countScreenBlockersBetween(stopTile, _entity, eftR2).Blockers == 0)
+                                {
+                                    veto = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // High-ground discipline on `stopTile` (never step onto a low tile directly adjacent to an elevated melee enemy!).
             if (!veto && stopTile.ID != myTile.ID && !F.isRangedRole(_entity) && !F.isCasterRole(_entity))
             {
@@ -985,9 +1021,15 @@ local F = A.Frontline;
                     if (swEV.DmgSaved < minSave)
                         return ::Const.AI.Behavior.Score.Zero;
                 }
-                else if (!inZoC && isHeavyBruiser && swEV.DmgSaved < 16.0)
+                else if (!inZoC)
                 {
-                    return ::Const.AI.Behavior.Score.Zero;
+                    local minSavePre = isHeavyBruiser ? 16.0 : 9.0;
+                    if (swEV.DmgSaved < minSavePre
+                        && swEV.RangedDmgSaved < 7.5
+                        && F.countDangerousMeleeWithin(_entity, info.Enemies, 2) < 2)
+                    {
+                        return ::Const.AI.Behavior.Score.Zero;
+                    }
                 }
             }
         }

@@ -2871,3 +2871,221 @@ fn test_g87_hammer_ignores_fleeing_xbow_and_surrounds_active_knight() {
         "1H Hammer rollout must move toward active Royal Knight ({d_knight_before} -> {d_knight_after}), NOT chase fleeing Xbow ({d_xbow_before} -> {d_xbow_after})"
     );
 }
+
+#[test]
+fn test_g87_no_distant_shieldwall_when_enemies_out_of_reach() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10, 11, 12], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 4, "y": 10, "hp": 90, "hpMax": 90,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 32, "rdef": 25, "init": 78,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9],
+                    ["actives.shieldwall", 4, 20, 0, 0, 0, 8]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 10, "y": 10, "hp": 90, "hpMax": 90,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 30, "rdef": 25, "init": 78,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15, "canLB": true,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 1, "x": 12, "y": 9, "hp": 65, "hpMax": 65,
+                "bArm": 95, "bArmMax": 95, "hArm": 90, "hArmMax": 90,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 45, "rsk": 80, "mdef": 5, "rdef": 10, "init": 102,
+                "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            },
+            {
+                "id": 12, "side": 1, "x": 12, "y": 11, "hp": 65, "hpMax": 65,
+                "bArm": 95, "bArmMax": 95, "hArm": 90, "hArmMax": 90,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 45, "rsk": 80, "mdef": 5, "rdef": 10, "init": 101,
+                "isRng": true, "isXbow": true, "isLoad": true, "ammo": 10,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMaxR": 6, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87504).expect("distant shieldwall state");
+    assert_ne!(st.actors[0].skills & SK_SHIELDWALL, 0);
+    assert_eq!(st.map.tile_dist(st.actors[0].tile, st.actors[1].tile), 6);
+    assert_eq!(st.map.tile_dist(st.actors[0].tile, st.actors[2].tile), 8);
+
+    let cands = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        !cands.iter().any(|c| c.kind == 5),
+        "Shieldman 6 hexes from Footman (even with Line Breaker) and 8 hexes from range-6 Crossbows must NOT generate Shieldwall (kind=5)"
+    );
+    let mut st_hold = st.fast_clone(87504);
+    let _ = step_actor_regime(&mut st_hold, 0, REGIME_COVER_SCREEN);
+    assert_eq!(
+        st_hold.actors[0].effects & EFF_SHIELDWALL,
+        0,
+        "REGIME_COVER_SCREEN must NOT waste Round-1 Shieldwall when no enemy can reach"
+    );
+
+    // Once engaged in melee (`dist == 1`), Shieldwall (kind=5) MUST be generated!
+    let old_ft = st.actors[1].tile;
+    let adj_ft = st.map.neighbors[st.actors[0].tile as usize]
+        .iter()
+        .copied()
+        .find(|&nb| nb >= 0 && st.occ_actor[nb as usize] < 0)
+        .expect("adjacent empty tile");
+    st.occ_actor[old_ft as usize] = -1;
+    st.actors[1].tile = adj_ft;
+    st.occ_actor[adj_ft as usize] = 1;
+    assert_eq!(st.map.tile_dist(st.actors[0].tile, st.actors[1].tile), 1);
+    let cands_eng = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        cands_eng.iter().any(|c| c.kind == 5),
+        "Engaged Shieldman (my_zoc == 1) must still generate Shieldwall (kind=5)"
+    );
+}
+
+#[test]
+fn test_g87_polearm_bannerman_waits_instead_of_unscreened_dist2_vs_unacted_melee() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 85, "hpMax": 85,
+                "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 35, "mdef": 12, "rdef": 8, "init": 100,
+                "hasSh": false, "dMin": 55, "dMax": 85, "mor": 3,
+                "pAp": 5, "pMinR": 1, "pMaxR": 2, "idealR": 2, "turnDone": 0
+            },
+            {
+                "id": 2, "side": 0, "x": 4, "y": 7, "hp": 95, "hpMax": 95,
+                "bArm": 240, "bArmMax": 240, "hArm": 230, "hArmMax": 230,
+                "fat": 10, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 78, "rsk": 35, "mdef": 34, "rdef": 22, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 9, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180,
+                "fat": 10, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 22, "rdef": 10, "init": 85,
+                "hasSh": false, "dMin": 40, "dMax": 55, "mor": 3,
+                "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87505).expect("reach2 turn-sync state");
+    assert_eq!(st.map.tile_dist(st.actors[0].tile, st.actors[2].tile), 4);
+    refresh_public_focus_blackboard(&mut st);
+
+    let mut st_roll = st.fast_clone(87505);
+    assert_eq!(
+        step_actor_regime(&mut st_roll, 0, REGIME_DEFAULT),
+        2,
+        "Unshielded Reach-2 Polearm/Bannerman in R2 Phase 1 must Wait (res=2) instead of walking to unscreened dist-2 of an unacted enemy melee"
+    );
+
+    let cands = generate_candidates_rs(&st, 0, 24);
+    let wait_c = cands.iter().find(|c| c.kind == 1).expect("Wait (kind=1) must be generated for Reach-2 turn sync");
+    assert!(wait_c.prio_q >= 88, "Reach-2 sync Wait must have prio_q >= 88, got {}", wait_c.prio_q);
+    assert!(
+        !cands.iter().any(|c| (c.kind == STEP_AND_ATTACK_KIND || c.kind == MOVE_ENGAGE_KIND || c.kind == 16)
+            && st.map.tile_dist(c.dest_tile, st.actors[2].tile) <= 2),
+        "Must NOT propose unscreened dist <= 2 step/engage/flank into unacted enemy melee before allied Shieldbearer acts"
+    );
+
+    // Once our allied Shieldbearer stands adjacent to the enemy on the lane between Polearm and enemy, step_and_attack IS allowed!
+    let old_sh = st.actors[1].tile;
+    let foe_t = st.actors[2].tile;
+    let pole_t = st.actors[0].tile;
+    let scr_sh = st.map.neighbors[foe_t as usize]
+        .iter()
+        .copied()
+        .filter(|&nb| nb >= 0 && st.occ_actor[nb as usize] < 0)
+        .min_by_key(|&nb| st.map.tile_dist(nb, pole_t))
+        .expect("screening tile between polearm and enemy");
+    st.occ_actor[old_sh as usize] = -1;
+    st.actors[1].tile = scr_sh;
+    st.occ_actor[scr_sh as usize] = 1;
+    let cands_scr = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        cands_scr.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.target_uid == 2),
+        "Once allied Shieldbearer screens the enemy at (8, 6), Reach-2 step_and_attack must be allowed"
+    );
+}
+
+#[test]
+fn test_g87_shieldman_prefers_walk_2_hexes_over_high_fatigue_rotation_for_same_attack() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 4, "y": 7, "hp": 115, "hpMax": 115,
+                "bArm": 300, "bArmMax": 300, "hArm": 300, "hArmMax": 300,
+                "fat": 20, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 88, "rsk": 35, "mdef": 40, "rdef": 20, "init": 78,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 50, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9],
+                    ["actives.rotation", 3, 25, 1, 1, 0, 136]
+                ]
+            },
+            {
+                "id": 2, "side": 0, "x": 5, "y": 6, "hp": 52, "hpMax": 95,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 20, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 35, "mdef": 18, "rdef": 10, "init": 95,
+                "hasSh": false, "dMin": 50, "dMax": 70, "mor": 3,
+                "pAp": 5, "pMinR": 1, "pMaxR": 2, "idealR": 2, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 30, "rdef": 20, "init": 76,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87506).expect("rotation vs walk2 state");
+    assert_ne!(st.actors[0].skills & SK_ROTATION, 0);
+    assert!(!st.actors[0].is_live_slot_root_unusable(SSID_ROTATION));
+    assert_eq!(st.map.tile_dist(st.actors[0].tile, st.actors[1].tile), 1);
+    assert_eq!(st.map.tile_dist(st.actors[1].tile, st.actors[2].tile), 1);
+    assert_eq!(st.map.tile_dist(st.actors[0].tile, st.actors[2].tile), 2);
+    refresh_public_focus_blackboard(&mut st);
+
+    let cands = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        !cands.iter().any(|c| c.kind == 14),
+        "Knight at 9 AP with open 2-hex walk (4 AP / 8 Fat + 1 slash) must NOT burn 25-Fatigue Rotation (kind=14) on non-emergency ally (52/95 HP, 200 armor, 1 ZoC)"
+    );
+    assert!(
+        cands.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.target_uid == 2),
+        "Knight must propose direct step_and_attack (kind=54) walking 2 hexes to strike the enemy directly"
+    );
+
+    // True emergency rescue: if ally drops to critical 25/95 HP (< 42%), Rotation (kind=14) MUST still be generated!
+    st.actors[1].hp = 25;
+    let cands_emerg = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        cands_emerg.iter().any(|c| c.kind == 14 && c.target_uid == 1),
+        "Critically wounded ally (25/95 HP < 42%) must still receive emergency Rotation rescue (kind=14)"
+    );
+}

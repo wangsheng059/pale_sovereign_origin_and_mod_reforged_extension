@@ -1265,6 +1265,67 @@ foreach (_k, _v in {
             }
         }
 
+        // Reach-2 Turn-Order Sync Wait (`wait_reach2_turn_sync`, Rounds 1-3 Phase 1):
+        // Faster unshielded Polearms & Bannermen wait before stepping forward when no standing target exists
+        // and either an unacted Shieldbearer within 4 tiles has yet to form the front line, OR advancing would
+        // expose them at unscreened dist == 2 in front of an unengaged, unacted dangerous enemy melee unit!
+        if (!inZoC && !isShield && !isRanged && !this.isCasterRole(_actor) && _actor.getIdealRange() >= 2
+            && rnd <= 3 && (tb.ShootersBeforeSlot < 2 || this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8)))
+        {
+            local atkR2 = this.cheapestMeleeSkill(_actor, true);
+            local canHitStanding = (atkR2 != null && atkR2.isAffordable() && this.hasAdjacentTarget(_actor, atkR2, _info.Enemies));
+            if (!canHitStanding)
+            {
+                local hasUnactedShieldNear = false;
+                foreach (ally in _info.Brothers)
+                {
+                    if (ally.getID() != _actor.getID() && !ally.isTurnDone() && !ally.isWaitActionSpent()
+                        && ::BGP.hasShield(ally) && myTile.getDistanceTo(ally.getTile()) <= 4)
+                    {
+                        hasUnactedShieldNear = true;
+                        break;
+                    }
+                }
+                local strikeR2 = this.findSameTurnStrikePlan(_actor, _info.Enemies);
+                local strikeTileExposed = false;
+                if (strikeR2 != null && strikeR2.Tile != null)
+                {
+                    foreach (foe in _info.Enemies)
+                    {
+                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.isTurnDone()) continue;
+                        if (!this.isDangerousMeleeEnemy(foe)) continue;
+                        local ft = foe.getTile();
+                        if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0) continue;
+                        if (strikeR2.Tile.getDistanceTo(ft) == 2 && ::Math.abs(strikeR2.Tile.Level - ft.Level) <= 1
+                            && this.countScreenBlockersBetween(strikeR2.Tile, _actor, ft).Blockers == 0)
+                        {
+                            strikeTileExposed = true;
+                            break;
+                        }
+                    }
+                }
+                local hasUnactedMeleeApproach = false;
+                if (strikeR2 == null)
+                {
+                    foreach (foe in _info.Enemies)
+                    {
+                        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.isTurnDone()) continue;
+                        if (!this.isDangerousMeleeEnemy(foe)) continue;
+                        local ft = foe.getTile();
+                        if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0) continue;
+                        local df = myTile.getDistanceTo(ft);
+                        if (df >= 3 && df <= 5)
+                        {
+                            hasUnactedMeleeApproach = true;
+                            break;
+                        }
+                    }
+                }
+                if ((strikeR2 == null && (hasUnactedShieldNear || hasUnactedMeleeApproach)) || strikeTileExposed)
+                    return { Reason = "wait_reach2_turn_sync", Score = 522.0, SuppressMove = true, SuppressAttack = false };
+            }
+        }
+
         // --- Mode 2: Uphill & Pure-Melee First-Strike Bait Wait (with Pre-Slot Shooter & Self Next-Round Crossover Checks!) ---
         if (!inZoC && !_info.HillCampStall && !_info.StallBroken)
         {
