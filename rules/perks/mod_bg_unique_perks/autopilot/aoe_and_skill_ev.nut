@@ -108,6 +108,141 @@ foreach (_k, _v in {
         return out;
     },
 
+    // Evaluate enemy melee AoE exposure on a candidate Reach-2 tile (aligned 1:1 with Rust policy.rs):
+    //   1) Collinear 2-tile Split ray behind an engaged ally (+52) or open hex (+20)
+    //   2) 2-tile Reap arc hitting _tile + >=1 other ally (+34)
+    //   3) Unengaged enemy (>=8 AP) 1-step 2H Swing/Shatter/Thresh/Round Swing hitting _tile + >=1 other ally (+22)
+    function evaluateEnemyAoEReach2Risk( _actor, _tile, _info )
+    {
+        if (_actor == null || _tile == null || _info == null || !("Enemies" in _info))
+            return 0.0;
+        local myID = _actor.getID();
+        local risk = 0.0;
+        foreach (foe in _info.Enemies)
+        {
+            if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying() || !foe.isPlacedOnMap()) continue;
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned) continue;
+            local ft = foe.getTile();
+            if (ft == null) continue;
+            local d = ft.getDistanceTo(_tile);
+            if (d > 2) continue;
+            local fSk = foe.getSkills();
+
+            // (1) 2-tile line Split ray
+            if (d == 2 && (fSk.hasSkill("actives.split") || fSk.hasSkill("actives.rf_cleaving_split")
+                || fSk.hasSkill("actives.split_axe") || fSk.hasSkill("actives.ignite_firelance")
+                || fSk.hasSkill("actives.excalibur_split")))
+            {
+                for (local d0 = 0; d0 < 6; ++d0)
+                {
+                    if (!ft.hasNextTile(d0)) continue;
+                    local mid = ft.getNextTile(d0);
+                    if (::Math.abs(mid.Level - ft.Level) > 1 || !mid.hasNextTile(d0)) continue;
+                    local t2 = mid.getNextTile(d0);
+                    if (t2.ID == _tile.ID && ::Math.abs(t2.Level - ft.Level) <= 1)
+                    {
+                        if (mid.IsOccupiedByActor && mid.getEntity() != null && !::MSU.isNull(mid.getEntity())
+                            && mid.getEntity().isAlliedWith(_actor) && mid.getEntity().getID() != myID)
+                            risk += 52.0;
+                        else if (mid.IsEmpty)
+                            risk += 20.0;
+                        break;
+                    }
+                }
+            }
+
+            // (2) 2-tile Reap multi-ally arc
+            if (d == 2 && fSk.hasSkill("actives.reap") && ::Math.abs(_tile.Level - ft.Level) <= 1)
+            {
+                local reapHit = false;
+                local aims = [_tile];
+                if ("Brothers" in _info)
+                {
+                    foreach (bro in _info.Brothers)
+                    {
+                        if (bro == null || ::MSU.isNull(bro) || !bro.isAlive() || !bro.isPlacedOnMap() || bro.getID() == myID) continue;
+                        local bt = bro.getTile();
+                        if (bt != null && ft.getDistanceTo(bt) == 2)
+                            aims.push(bt);
+                    }
+                }
+                foreach (aimT in aims)
+                {
+                    local rTiles = this.getAoEAffectedTiles(ft, aimT, "actives.reap", 1, 2);
+                    local hitsMe = false;
+                    local hitsAlly = false;
+                    foreach (rt in rTiles)
+                    {
+                        if (rt.ID == _tile.ID) hitsMe = true;
+                        else if (rt.IsOccupiedByActor && rt.getEntity() != null && !::MSU.isNull(rt.getEntity())
+                            && rt.getEntity().isAlliedWith(_actor) && rt.getEntity().getID() != myID)
+                            hitsAlly = true;
+                    }
+                    if (hitsMe && hitsAlly)
+                    {
+                        reapHit = true;
+                        break;
+                    }
+                }
+                if (reapHit)
+                    risk += 34.0;
+            }
+
+            // (3) Unengaged 1-step 2H Swing/Shatter/Round Swing/Thresh hitting _tile + >=1 other ally
+            if (d == 2 && !foe.getCurrentProperties().IsRooted && foe.getActionPointsMax() >= 8
+                && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+            {
+                local has360 = fSk.hasSkill("actives.thresh") || fSk.hasSkill("actives.round_swing");
+                local hasArc = fSk.hasSkill("actives.swing") || fSk.hasSkill("actives.rf_cleaving_swing")
+                    || fSk.hasSkill("actives.shatter") || fSk.hasSkill("actives.sweep");
+                if (has360 || hasArc)
+                {
+                    local stepHit = false;
+                    for (local ds = 0; ds < 6 && !stepHit; ++ds)
+                    {
+                        if (!ft.hasNextTile(ds)) continue;
+                        local st = ft.getNextTile(ds);
+                        if (!st.IsEmpty || ::Math.abs(st.Level - ft.Level) > 1) continue;
+                        if (st.getDistanceTo(_tile) != 1 || ::Math.abs(st.Level - _tile.Level) > 1) continue;
+                        for (local da = 0; da < 6; ++da)
+                        {
+                            if (!st.hasNextTile(da)) continue;
+                            local nb = st.getNextTile(da);
+                            if (nb.ID == _tile.ID || ::Math.abs(nb.Level - st.Level) > 1) continue;
+                            if (!nb.IsOccupiedByActor || nb.getEntity() == null || ::MSU.isNull(nb.getEntity())) continue;
+                            local occ = nb.getEntity();
+                            if (!occ.isAlive() || !occ.isAlliedWith(_actor) || occ.getID() == myID) continue;
+                            if (has360)
+                            {
+                                stepHit = true;
+                                break;
+                            }
+                            foreach (arcAim in [_tile, nb])
+                            {
+                                local aTiles = this.getAoEAffectedTiles(st, arcAim, "actives.swing", 1, 2);
+                                local h1 = false, h2 = false;
+                                foreach (at in aTiles)
+                                {
+                                    if (at.ID == _tile.ID) h1 = true;
+                                    if (at.ID == nb.ID) h2 = true;
+                                }
+                                if (h1 && h2)
+                                {
+                                    stepHit = true;
+                                    break;
+                                }
+                            }
+                            if (stepHit) break;
+                        }
+                    }
+                    if (stepHit)
+                        risk += 22.0;
+                }
+            }
+        }
+        return ::Math.minf(85.0, risk);
+    },
+
     // Enumerate all candidate aim tiles in range around _origin for an AoE skill (including empty tiles for clean friendly-fire shift aiming).
     function collectAoEAimTiles( _origin, _skill )
     {

@@ -179,9 +179,10 @@ fn test_g87_rotation_footwork_net_disarm_slot_parity() {
         assert_eq!(execute_candidate_rs(&mut s, 0, &rc, 0), 1);
         assert_eq!((s.actors[0].ap, s.actors[0].fat), (0, 17));
     }
-    // 2. Footwork (19) custom 2 AP / 13 Fat
+    // 2. Footwork (19) custom 2 AP / 13 Fat (wounded frontliner <55% HP qualifies for Footwork escape)
     {
         let mut s = b.fast_clone(87011);
+        s.actors[0].hp = 35;
         s.actors[0].flags2 |= FL2_LIVE_SKILLS;
         s.actors[0].skills |= SK_FOOTWORK;
         s.actors[0].push_skill_slot(SkillSlot { ssid: SSID_FOOTWORK, ap_cost: 2, fat_cost: 13, min_r: 1, max_r: 1, flags: SSLOT_FL_MOVE | SSLOT_FL_USABLE, ..Default::default() });
@@ -3087,5 +3088,340 @@ fn test_g87_shieldman_prefers_walk_2_hexes_over_high_fatigue_rotation_for_same_a
     assert!(
         cands_emerg.iter().any(|c| c.kind == 14 && c.target_uid == 1),
         "Critically wounded ally (25/95 HP < 42%) must still receive emergency Rotation rescue (kind=14)"
+    );
+}
+
+#[test]
+fn test_g87_polearm_sidesteps_enemy_greatsword_split_collinear_ray() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 4, "y": 6, "hp": 85, "hpMax": 85,
+                "bArm": 180, "bArmMax": 180, "hArm": 170, "hArmMax": 170,
+                "fat": 15, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 16, "rdef": 10, "init": 95,
+                "hasSh": false, "is2H": true, "dMin": 55, "dMax": 85, "mor": 3,
+                "pAp": 5, "pMinR": 1, "pMaxR": 2, "idealR": 2, "turnDone": 0,
+                "skSlots": [["actives.impale", 5, 11, 1, 2, 10, 9]]
+            },
+            {
+                "id": 2, "side": 0, "x": 5, "y": 6, "hp": 105, "hpMax": 105,
+                "bArm": 260, "bArmMax": 260, "hArm": 250, "hArmMax": 250,
+                "fat": 20, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 35, "mdef": 38, "rdef": 20, "init": 70,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 240, "bArmMax": 240, "hArm": 210, "hArmMax": 210,
+                "fat": 15, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 22, "rdef": 10, "init": 80,
+                "hasSh": false, "is2H": true, "canSplit": true, "canAoe": true,
+                "dMin": 85, "dMax": 100, "mor": 3, "pAp": 6, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87507).expect("polearm split ray state");
+    let enemy_t = st.actors[2].tile;
+    let shield_t = st.actors[1].tile;
+    assert_eq!(st.map.tile_dist(enemy_t, shield_t), 1);
+    let d0 = (0..6)
+        .find(|&d| st.map.neighbors[enemy_t as usize][d] == shield_t)
+        .expect("shieldman adjacent to greatsword");
+    let col_t = st.map.neighbors[shield_t as usize][d0];
+    assert!(col_t >= 0, "collinear split tile must exist");
+    let off_t = st.map.neighbors[shield_t as usize][(d0 + 1) % 6];
+    assert!(off_t >= 0 && st.map.tile_dist(enemy_t, off_t) == 2 && off_t != col_t);
+    // Place polearm right on the collinear Split ray tile
+    let old_t = st.actors[0].tile;
+    st.occ_actor[old_t as usize] = -1;
+    st.actors[0].tile = col_t;
+    st.occ_actor[col_t as usize] = 0;
+
+    let foes = [2usize];
+    let col_pen = enemy_aoe_reach2_exposure_penalty(&st, 0, col_t, &foes);
+    let off_pen = enemy_aoe_reach2_exposure_penalty(&st, 0, off_t, &foes);
+    assert!(col_pen >= 45.0, "Collinear Split tile behind engaged shieldman must carry >=45 AoE penalty, got {col_pen}");
+    assert!(off_pen < 1.0, "Off-axis dist-2 tile must be Split-safe (0 penalty), got {off_pen}");
+
+    refresh_public_focus_blackboard(&mut st);
+    let cands = generate_candidates_rs(&st, 0, 24);
+    let best_sa = cands
+        .iter()
+        .find(|c| c.kind == STEP_AND_ATTACK_KIND && c.target_uid == 2)
+        .expect("Polearm on Split ray must propose off-axis step_and_attack");
+    assert_ne!(best_sa.dest_tile, col_t, "step_and_attack must move off collinear Split ray");
+    assert!(
+        enemy_aoe_reach2_exposure_penalty(&st, 0, best_sa.dest_tile, &foes) < 1.0,
+        "step_and_attack destination must dodge enemy Split ray"
+    );
+
+    // Rollout base policy must sidestep off the Split ray BEFORE striking while keeping attack AP!
+    let rc = step_actor_regime(&mut st, 0, REGIME_DEFAULT);
+    assert_eq!(rc, 1, "Polearm must execute 1-hex AoE sidestep before standing strike");
+    assert_ne!(st.actors[0].tile, col_t, "Polearm must move off the collinear Split tile");
+    assert!(
+        enemy_aoe_reach2_exposure_penalty(&st, 0, st.actors[0].tile, &foes) < 1.0,
+        "Post-sidestep tile must have 0 Split AoE exposure"
+    );
+    assert!(st.actors[0].ap >= 5, "1-hex sidestep must preserve >= 5 AP for Polearm strike");
+}
+
+#[test]
+fn test_g87_healthy_greatsword_skips_footwork_retreat_and_descends_rear_hill() {
+    // Part A: Healthy engaged 2H Greatsword with Footwork must NOT retreat out of ZoC; critically hurt (<55% HP) MUST be allowed.
+    let payload_a = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10], "tiles": [{"x": 5, "y": 6, "lvl": 1}],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 240, "bArmMax": 240, "hArm": 210, "hArmMax": 210,
+                "fat": 25, "fatMax": 115, "ap": 3, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 24, "rdef": 10, "init": 80,
+                "hasSh": false, "is2H": true, "dMin": 85, "dMax": 100, "mor": 3,
+                "pAp": 6, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.overhead_strike", 6, 15, 1, 1, 0, 9],
+                    ["actives.footwork", 3, 20, 1, 1, 0, 136]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 20, "rdef": 10, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st_a, _) = parse_live_public_json(&payload_a, 87508).expect("greatsword footwork state");
+    if let Some(rear_ti) = (0..st_a.map.n_tiles).find(|&i| st_a.map.pos_x[i] == 5 && st_a.map.pos_y[i] == 6) {
+        std::sync::Arc::make_mut(&mut st_a.map).levels[rear_ti] = 1;
+    }
+    assert_ne!(st_a.actors[0].skills & SK_FOOTWORK, 0);
+    let cands_healthy = generate_candidates_rs(&st_a, 0, 24);
+    assert!(
+        !cands_healthy.iter().any(|c| c.kind == 19),
+        "Healthy 1-tile 2H Greatsword (95/95 HP, 240 arm, 1 ZoC) must NOT propose Footwork retreat (kind=19)"
+    );
+    st_a.actors[0].hp = 40;
+    let cands_hurt = generate_candidates_rs(&st_a, 0, 24);
+    assert!(
+        cands_hurt.iter().any(|c| c.kind == 19),
+        "Critically wounded 2H Greatsword (40/95 HP < 55%) MUST still propose Footwork escape (kind=19)"
+    );
+
+    // Part B: Healthy 2H Greatsword stranded on a Level-1 rear hill at dist=3 (round=4) while an ally is engaged must descend!
+    let payload_b = json!({
+        "w": 16, "h": 16, "round": 4, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [{"x": 4, "y": 6, "lvl": 1}],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 4, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 240, "bArmMax": 240, "hArm": 210, "hArmMax": 210,
+                "fat": 20, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 24, "rdef": 10, "init": 80,
+                "hasSh": false, "is2H": true, "dMin": 85, "dMax": 100, "mor": 3,
+                "pAp": 6, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 0
+            },
+            {
+                "id": 2, "side": 0, "x": 6, "y": 6, "hp": 105, "hpMax": 105,
+                "bArm": 260, "bArmMax": 260, "hArm": 250, "hArmMax": 250,
+                "fat": 20, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 35, "mdef": 38, "rdef": 20, "init": 70,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 20, "rdef": 10, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st_b, _) = parse_live_public_json(&payload_b, 87509).expect("rear hill descent state");
+    let start_tile = st_b.actors[0].tile;
+    std::sync::Arc::make_mut(&mut st_b.map).levels[start_tile as usize] = 1;
+    let start_d = st_b.map.tile_dist(start_tile, st_b.actors[2].tile);
+    assert_eq!(st_b.map.levels[start_tile as usize], 1);
+    assert_eq!(start_d, 3);
+    let rc_b = step_actor_regime(&mut st_b, 0, REGIME_DEFAULT);
+    assert_eq!(rc_b, 1, "Stranded rear-hill Greatsword must step down to rejoin frontline combat");
+    let end_d = st_b.map.tile_dist(st_b.actors[0].tile, st_b.actors[2].tile);
+    assert!(end_d < start_d, "Greatsword must close distance from rear hill (start_d={start_d}, end_d={end_d})");
+}
+
+#[test]
+fn test_g87_endgame_no_futile_fleeing_chase_or_human_corpse_wander() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 9, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10], "tiles": [],
+        "corpses": [{"x": 8, "y": 7, "fl": 3, "hp": 95, "arm": 210}],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 8, "y": 8, "hp": 100, "hpMax": 100,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 20, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 35, "mdef": 25, "rdef": 10, "init": 75,
+                "hasSh": false, "dMin": 35, "dMax": 45, "armM": 2.25, "mor": 3,
+                "pAp": 4, "pMinR": 1, "pMaxR": 1, "idealR": 1, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 8, "y": 1, "hp": 60, "hpMax": 90,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 20, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 15, "rdef": 10, "init": 85,
+                "hasSh": false, "dMin": 45, "dMax": 65, "mor": 0,
+                "pAp": 5, "pMinR": 1, "pMaxR": 2, "idealR": 2, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87510).expect("endgame fleeing chase state");
+    let corpse_ti = (0..st.map.n_tiles).find(|&i| st.map.pos_x[i] == 8 && st.map.pos_y[i] == 7).unwrap();
+    st.corpse_tile[corpse_ti] = CORPSE_PRESENT | CORPSE_HIGH_WEP;
+    assert!(
+        is_unreachable_fleeing_foe(&st, 0, 1),
+        "Fleeing human 7 hexes away at (8,1) next to north border must be unreachable for 9-AP chaser at (8,8)"
+    );
+    let cands = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        !cands.iter().any(|c| c.kind == MOVE_OCCUPY_CORPSE_KIND),
+        "Living human battle with 0 undead/Necromancers must NOT emit move_occupy_corpse (kind=56)"
+    );
+    assert!(
+        !cands.iter().any(|c| c.kind == MOVE_ENGAGE_KIND),
+        "Must NOT emit move_engage (kind=46) chasing an unreachable fleeing enemy"
+    );
+    assert!(
+        cands.iter().any(|c| c.kind == HOLD_PASS_KIND),
+        "Must emit HOLD_PASS_KIND when all remaining foes are unreachable fleeing enemies"
+    );
+    let start_tile = st.actors[0].tile;
+    let rc = step_actor_regime(&mut st, 0, REGIME_DEFAULT);
+    assert_eq!(rc, 0, "Base rollout must hold instead of marching after an unreachable fleeing enemy");
+    assert_eq!(st.actors[0].tile, start_tile, "Actor must remain on start tile");
+}
+
+#[test]
+fn test_g87_arbalester_ap_lossless_reload_self_rotation_and_anti_knight_shield() {
+    // Subcase 1: Loaded Arbalester at 7 AP must NOT take Take Aim (would starve 4-AP Reload); at 9 AP with obstructed HVT, MUST propose Take Aim!
+    let payload_ta = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10, 11], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 3, "y": 6, "hp": 75, "hpMax": 75,
+                "bArm": 150, "bArmMax": 150, "hArm": 130, "hArmMax": 130,
+                "fat": 20, "fatMax": 110, "ap": 7, "apMax": 9,
+                "msk": 50, "rsk": 88, "mdef": 10, "rdef": 20, "init": 90,
+                "hasSh": false, "isRng": true, "isXbow": true, "isLoaded": true, "ammo": 8,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 1, "pMaxR": 6, "idealR": 6, "turnDone": 0,
+                "skSlots": [
+                    ["actives.shoot_bolt", 3, 5, 1, 6, 0, 9],
+                    ["actives.reload_bolt", 4, 15, 0, 0, 0, 136],
+                    ["actives.rf_take_aim", 2, 20, 0, 0, 0, 136]
+                ]
+            },
+            {
+                "id": 2, "side": 0, "x": 5, "y": 6, "hp": 105, "hpMax": 105,
+                "bArm": 260, "bArmMax": 260, "hArm": 250, "hArmMax": 250,
+                "fat": 15, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 35, "mdef": 38, "rdef": 20, "init": 70,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 115, "hpMax": 115,
+                "bArm": 300, "bArmMax": 300, "hArm": 300, "hArmMax": 300,
+                "fat": 15, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 88, "rsk": 35, "mdef": 40, "rdef": 20, "init": 76,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 50, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 1, "x": 7, "y": 6, "hp": 85, "hpMax": 85,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 82, "rsk": 35, "mdef": 15, "rdef": 10, "init": 82,
+                "hasSh": false, "is2H": true, "dMin": 55, "dMax": 85, "mor": 3,
+                "pAp": 5, "pMinR": 1, "pMaxR": 2, "idealR": 2, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st_ta, _) = parse_live_public_json(&payload_ta, 87511).expect("arbalester ta state");
+    let cands_7ap = generate_candidates_rs(&st_ta, 0, 24);
+    assert!(
+        !cands_7ap.iter().any(|c| c.kind == 12),
+        "Loaded Arbalester at 7 AP must NOT propose Take Aim (kind=12) because Shoot(3)+Reload(4)=7 AP fits cleanly"
+    );
+    st_ta.actors[0].ap = 9;
+    let cands_9ap = generate_candidates_rs(&st_ta, 0, 24);
+    assert!(
+        cands_9ap.iter().any(|c| c.kind == 12),
+        "Loaded Arbalester at 9 AP with obstructed target MUST propose AP-lossless Take Aim (kind=12)"
+    );
+
+    // Subcase 3: ranged_snipe_adjust heavily prefers unshielded Billman over 300/300 shielded Knight
+    let (_, _, adj_knight) = ranged_snipe_adjust(&st_ta.actors[0], &st_ta.actors[2], false, true);
+    let (_, _, adj_billman) = ranged_snipe_adjust(&st_ta.actors[0], &st_ta.actors[3], false, true);
+    assert!(
+        adj_billman - adj_knight >= 90.0,
+        "Unshielded Billman ({adj_billman}) must outscore 300/300 shielded Knight ({adj_knight}) by >=90 points"
+    );
+
+    // Subcase 2: Arbalester caught in 1 ZoC with Rotation next to 0-ZoC Shieldman proposes self-escape Rotation (kind=14)
+    let payload_rot = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 5, "y": 6, "hp": 75, "hpMax": 75,
+                "bArm": 150, "bArmMax": 150, "hArm": 130, "hArmMax": 130,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 88, "mdef": 10, "rdef": 20, "init": 90,
+                "hasSh": false, "isRng": true, "isXbow": true, "isLoaded": true, "ammo": 8,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 1, "pMaxR": 6, "idealR": 6, "turnDone": 0,
+                "skSlots": [
+                    ["actives.shoot_bolt", 3, 5, 1, 6, 0, 9],
+                    ["actives.rotation", 4, 25, 1, 1, 0, 136]
+                ]
+            },
+            {
+                "id": 2, "side": 0, "x": 4, "y": 6, "hp": 115, "hpMax": 115,
+                "bArm": 300, "bArmMax": 300, "hArm": 300, "hArmMax": 300,
+                "fat": 15, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 88, "rsk": 35, "mdef": 40, "rdef": 20, "init": 76,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 50, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 6, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 35, "mdef": 20, "rdef": 10, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_rot, _) = parse_live_public_json(&payload_rot, 87512).expect("arbalester self-rot state");
+    let cands_rot = generate_candidates_rs(&st_rot, 0, 24);
+    assert!(
+        cands_rot.iter().any(|c| c.kind == 14 && c.target_uid == 1),
+        "Engaged Arbalester with Rotation adjacent to 0-ZoC Shieldman must propose self-escape Rotation (kind=14)"
     );
 }

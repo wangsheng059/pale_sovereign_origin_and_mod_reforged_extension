@@ -112,6 +112,19 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local tacticalWait = (canWait && info.Enemies.len() > 0) ? F.evaluateTacticalWait(_entity, info, agent) : null;
 
         this.m.IsPlanBAtomic = false;
+        // 0-RestoreRanged: Once a ranged brother escapes ZoC holding a backup melee Dagger/Sword and has no <=2-hex breach,
+        // re-equip their primary Crossbow/Bow from bag BEFORE Plan B serializes them as a Dagger melee unit!
+        if (isRanged && !inZoC && !_entity.isArmedWithRangedWeapon() && !agent.getIntentions().IsChangingWeapons
+            && F.nearestLiveBacklineThreatDist(_entity, info.Enemies) > 2)
+        {
+            local earlyRestoreRng = F.findReequipMainWeapon(_entity, info, true);
+            if (earlyRestoreRng != null)
+            {
+                this.m.Mode = "reequip_main";
+                this.m.WeaponToEquip = earlyRestoreRng;
+                return 1120.0;
+            }
+        }
         // 0-PlanB. Gen 78 Live Plan B Coprocessor Executor (ZERO overhead when server offline or R0_gen75_default!).
         if (info.Enemies.len() > 0 && F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline"))
         {
@@ -191,7 +204,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             ++F.Perf.PlanBAtomicFallbacks;
                         }
                     }
-                    // Client-side AP & Fatigue guard on Take Aim (effect expires on turn end, so same-turn shot must be affordable).
+                    // Client-side AP & Fatigue guard on Take Aim (effect expires on turn end; Crossbows must stay AP/Fat-lossless w.r.t. same-turn Reload!).
                     if (allowSelf && ck == "take_aim")
                     {
                         local fireSk = sks.getSkillByID("actives.fire_handgonne");
@@ -203,6 +216,21 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         {
                             allowSelf = false;
                             ++F.Perf.PlanBAtomicFallbacks;
+                        }
+                        else if (fireSk.getID() == "actives.shoot_bolt")
+                        {
+                            local rlSkTA = sks.getSkillByID("actives.reload_bolt");
+                            if (rlSkTA != null && F.hasAnyRangedAmmoLeft(_entity)
+                                && _entity.getActionPoints() >= fireSk.getActionPointCost() + 4
+                                && availFatTA >= fireSk.getFatigueCost() + 15)
+                            {
+                                if (_entity.getActionPoints() < sSelf.getActionPointCost() + fireSk.getActionPointCost() + 4
+                                    || availFatTA < sSelf.getFatigueCost() + fireSk.getFatigueCost() + 15)
+                                {
+                                    allowSelf = false;
+                                    ++F.Perf.PlanBAtomicFallbacks;
+                                }
+                            }
                         }
                     }
                     if (allowSelf)
@@ -734,7 +762,24 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else
                         {
                             local tileSk = null;
-                            if (ck == "footwork") tileSk = sks.getSkillByID("actives.footwork");
+                            if (ck == "footwork")
+                            {
+                                tileSk = sks.getSkillByID("actives.footwork");
+                                // Client-side guard: healthy 1-tile melee frontliners must not abandon frontline ZoC via Footwork.
+                                if (tileSk != null && !isRanged && !isCaster && !(!isShield && _entity.getIdealRange() >= 2))
+                                {
+                                    local myZocFW = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                                    local hpFW = _entity.getHitpointsPct();
+                                    local bArmFW = _entity.getArmor(::Const.BodyPart.Body);
+                                    local endangeredFW = hpFW < 0.55
+                                        || (bArmFW < 45 && hpFW < 0.72)
+                                        || (myZocFW >= 3 && hpFW < 0.80)
+                                        || (!isShield && myZocFW >= 2 && hpFW < 0.68)
+                                        || (!_entity.getFlags().has("undead") && _entity.getMoraleState() <= ::Const.MoraleState.Breaking);
+                                    if (!endangeredFW && destTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+                                        tileSk = null;
+                                }
+                            }
                             else if (ck == "passing_step")
                             {
                                 foreach (psSid2 in ["actives.rf_gain_ground", "actives.rf_passing_step", "actives.rf_move_under_cover"])
@@ -985,10 +1030,22 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         local taR2 = sksR.getSkillByID("actives.rf_take_aim");
                         local sbR2 = sksR.getSkillByID("actives.shoot_bolt");
-                        if (taR2 != null && sbR2 != null && !sksR.hasSkill("effects.rf_take_aim")
+                        local rlR2 = sksR.getSkillByID("actives.reload_bolt");
+                        local availFatR2 = _entity.getFlags().has("undead") ? 999 : ::Math.max(0, _entity.getFatigueMax() - _entity.getFatigue());
+                        local taR2Lossless = true;
+                        if (taR2 != null && sbR2 != null && rlR2 != null && F.hasAnyRangedAmmoLeft(_entity)
+                            && _entity.getActionPoints() >= sbR2.getActionPointCost() + 4
+                            && availFatR2 >= sbR2.getFatigueCost() + 15)
+                        {
+                            if (_entity.getActionPoints() < taR2.getActionPointCost() + sbR2.getActionPointCost() + 4
+                                || availFatR2 < taR2.getFatigueCost() + sbR2.getFatigueCost() + 15)
+                                taR2Lossless = false;
+                        }
+                        if (taR2 != null && sbR2 != null && taR2Lossless && !sksR.hasSkill("effects.rf_take_aim")
                             && !taR2.isHidden() && taR2.isUsable() && taR2.isAffordable()
                             && !sbR2.isHidden() && sbR2.isUsable()
-                            && _entity.getActionPoints() >= taR2.getActionPointCost() + sbR2.getActionPointCost())
+                            && _entity.getActionPoints() >= taR2.getActionPointCost() + sbR2.getActionPointCost()
+                            && availFatR2 >= taR2.getFatigueCost() + sbR2.getFatigueCost())
                         {
                             foreach (hf in hvts)
                             {
@@ -1522,8 +1579,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (rot == null || rot.isHidden() || !rot.isUsable() || !rot.isAffordable())
             rot = _entity.getSkills().getSkillByID("actives.rf_dynamic_duo_shuffle");
         local minRotHP = (isShield && info.IsPressure) ? 0.25 : 0.40;
+        local canSelfEscRot = (isRanged || isCaster || (!isShield && _entity.getIdealRange() >= 2)) && inZoC;
         if (rot != null && !rot.isHidden() && rot.isUsable() && rot.isAffordable()
-            && _entity.getHitpointsPct() >= minRotHP && !_entity.getCurrentProperties().IsRooted)
+            && (_entity.getHitpointsPct() >= minRotHP || canSelfEscRot) && !_entity.getCurrentProperties().IsRooted)
         {
             local myZone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
             local myHP = _entity.getHitpointsPct();
@@ -1547,6 +1605,21 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local allyReach2 = !::BGP.hasShield(ally) && ally.getIdealRange() >= 2;
                 local fragile = isMentor || allyIsRanged;
                 local allyWantsZeroZoC = fragile || allyReach2;
+
+                // Mode B (Self-Escape Rotation): engaged Ranged / Caster / threatened Reach-2 swaps out of ZoC onto an adjacent 0-ZoC Shieldbearer / 1-tile frontliner!
+                local selfEscapeRot = (isRanged || isCaster || (selfReach2 && (myHP < 0.65 || myZone >= 2)))
+                    && myZone >= 1 && allyZone == 0
+                    && !allyIsRanged && !isMentor && !allyReach2
+                    && (::BGP.hasShield(ally) || ally.getIdealRange() <= 1)
+                    && allyHP >= 0.55
+                    && !ally.getSkills().hasSkill("effects.shieldwall")
+                    && !ally.getSkills().hasSkill("effects.spearwall");
+                if (selfEscapeRot)
+                {
+                    local sEsc = (isCaster ? 1260.0 : (isRanged ? 1160.0 : 960.0)) + myZone * 35.0 + allyHP * 40.0;
+                    if (sEsc > bestRotScore) { bestRotScore = sEsc; bestRotTile = nt; }
+                    continue;
+                }
 
                 // Never cancel our own active Shieldwall unless rescuing Mentor from immediate ZoC onto 0-ZoC!
                 if (myHasSW && !(isMentor && allyZone >= 1 && myZone == 0))
@@ -1811,6 +1884,26 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.Mode = "reequip_main";
                 this.m.WeaponToEquip = restoreRng;
                 return 795.0;
+            }
+        }
+
+        // 2d-0b. Out-of-Range Safe Reload: when a safe ranged brother holds an UNLOADED Crossbow/Handgonne out of firing range,
+        // reload immediately (4 AP) so leftover AP can step forward into range instead of idling unloaded!
+        if (isRanged && !inZoC && _entity.isArmedWithRangedWeapon() && !F.hasRangedShotAvailable(_entity, info.Enemies))
+        {
+            local rwOut = _entity.getMainhandItem();
+            local isUnloadedOut = false;
+            try { if (rwOut != null && ("isLoaded" in rwOut) && !rwOut.isLoaded()) isUnloadedOut = true; } catch (eRO) {}
+            if (isUnloadedOut)
+            {
+                local relOut = _entity.getSkills().getSkillByID("actives.reload_bolt");
+                if (relOut == null) relOut = _entity.getSkills().getSkillByID("actives.reload_handgonne");
+                if (relOut != null && !relOut.isHidden() && relOut.isUsable() && relOut.isAffordable())
+                {
+                    this.m.Mode = "planb_recover";
+                    this.m.Skill = relOut;
+                    return 785.0;
+                }
             }
         }
 
@@ -2342,6 +2435,92 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
+        // 4e-0. Reach-2 Polearm Pre-Attack 1-Hex AoE Sidestep (score 635.0, above AttackDefault/StepNHit):
+        // If standing on an enemy 2H Greatsword Split / Reap AoE ray at dist == 2, step 1 hex off-axis BEFORE attacking while preserving full swings!
+        if (!isShield && !isRanged && !isCaster && !inZoC && _entity.getIdealRange() >= 2
+            && !_entity.getCurrentProperties().IsRooted
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.MovedTileID == -1)
+        {
+            local curAoE4e = F.evaluateEnemyAoEReach2Risk(_entity, myTile, info);
+            if (curAoE4e >= 34.0)
+            {
+                local atk4e = F.cheapestMeleeSkill(_entity, true);
+                if (atk4e != null && !atk4e.isHidden() && atk4e.isUsable())
+                {
+                    local ap4e = _entity.getActionPoints();
+                    local fat4e = _entity.getFlags().has("undead") ? 999 : ::Math.max(0, _entity.getFatigueMax() - _entity.getFatigue());
+                    local atkAP4e = ::Math.max(1, atk4e.getActionPointCost());
+                    local swingsHere = 0;
+                    if (ap4e >= atkAP4e && fat4e >= atk4e.getFatigueCost())
+                    {
+                        foreach (fe4 in info.Enemies)
+                        {
+                            if (fe4.getMoraleState() == ::Const.MoraleState.Fleeing && info.ActiveEnemies > 0) continue;
+                            if (atk4e.isUsableOn(fe4.getTile(), myTile))
+                            {
+                                swingsHere = ::Math.min(2, ap4e / atkAP4e);
+                                break;
+                            }
+                        }
+                    }
+                    local nav4e = ::Tactical.getNavigator();
+                    local navSt4e = F.navSettings(_entity, nav4e);
+                    local myInit4e = 0;
+                    try { myInit4e = _entity.getInitiative(); } catch (eI4) {}
+                    local bestNt4e = null;
+                    local bestSc4e = -9999.0;
+                    for (local d4 = 0; d4 < 6; ++d4)
+                    {
+                        if (!myTile.hasNextTile(d4)) continue;
+                        local nt4 = myTile.getNextTile(d4);
+                        if (!nt4.IsEmpty || nt4.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0) continue;
+                        if (this.hasNegativeTileEffect(nt4, _entity)) continue;
+                        local up4 = F.isUphillMeleeTrap(nt4, _entity, info);
+                        if (up4.IsTrap || up4.PolearmTrap) continue;
+                        if (!nav4e.findPath(myTile, nt4, navSt4e, 0)) continue;
+                        local c4 = nav4e.getCostForPath(_entity, navSt4e, ap4e, fat4e);
+                        if (!c4.IsComplete || c4.End == null || c4.End.ID != nt4.ID) continue;
+                        local eff4 = F.previewSkillCostsAfterMove(_entity, atk4e, c4);
+                        local apRem4 = ap4e - c4.ActionPointsRequired;
+                        local fatRem4 = fat4e - c4.FatigueRequired;
+                        if (apRem4 < eff4.AP || fatRem4 < eff4.Fat) continue;
+                        local swingsAfter = ::Math.min(2, apRem4 / ::Math.max(1, eff4.AP));
+                        if (swingsAfter < ::Math.max(1, swingsHere)) continue;
+                        local hasTgt4 = false;
+                        local unactUnscr4 = false;
+                        foreach (fe4 in info.Enemies)
+                        {
+                            if (fe4.getMoraleState() == ::Const.MoraleState.Fleeing && info.ActiveEnemies > 0) continue;
+                            local ft4 = fe4.getTile();
+                            if (atk4e.isUsableOn(ft4, nt4)) hasTgt4 = true;
+                            if (nt4.getDistanceTo(ft4) == 2 && ::Math.abs(nt4.Level - ft4.Level) <= 1
+                                && F.isDangerousMeleeEnemy(fe4)
+                                && ft4.getZoneOfControlCountOtherThan(fe4.getAlliedFactions()) == 0)
+                            {
+                                local fInit4 = 0;
+                                try { fInit4 = fe4.getInitiative(); } catch (eFI4) {}
+                                if ((!fe4.isTurnDone() || fInit4 > myInit4e)
+                                    && F.countScreenBlockersBetween(nt4, _entity, ft4).Blockers == 0)
+                                    unactUnscr4 = true;
+                            }
+                        }
+                        if (!hasTgt4 || unactUnscr4) continue;
+                        local dstAoE4e = F.evaluateEnemyAoEReach2Risk(_entity, nt4, info);
+                        if (curAoE4e - dstAoE4e < 25.0) continue;
+                        local sc4 = (curAoE4e - dstAoE4e) + nt4.Level * 6.0 - c4.ActionPointsRequired * 1.5;
+                        if (sc4 > bestSc4e) { bestSc4e = sc4; bestNt4e = nt4; }
+                    }
+                    if (bestNt4e != null)
+                    {
+                        this.m.Mode = "step_attack";
+                        this.m.TargetTile = bestNt4e;
+                        return 635.0;
+                    }
+                }
+            }
+        }
+
         // 5. Urgent Chief Mentor peel & HoldLine same-turn strike (all routine melee/polearm flanking uses Vanilla+Reforged `ai_engage_melee` + `autopilot_step_n_hit`!).
         if (!isShield && !isRanged && !isCaster && !inZoC && !_entity.getCurrentProperties().IsRooted
             && this.m.BlockedRound != ::Time.getRound() && this.m.MovedTileID == -1)
@@ -2474,6 +2653,81 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.Mode = "safe_approach";
                 this.m.TargetTile = apprTile;
                 return 18.0;
+            }
+        }
+
+        // 7b. Out-of-Range Loaded Ranged Advance Fallback (score 16.0, strictly below EngageRanged/Attack/Wait, strictly above ai_idle 1):
+        // Prevents loaded Crossbows/Bows parked 7-8 hexes out of range from idling when Vanilla EngageRanged returns 0 due to bushes/LoS!
+        if (isRanged && !inZoC && !_entity.getCurrentProperties().IsRooted && _entity.isArmedWithRangedWeapon()
+            && _entity.getActionPoints() >= 4
+            && !decision.Hold && !(("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef)
+            && this.m.SafeApproachRound != ::Time.getRound()
+            && this.m.BlockedRound != ::Time.getRound()
+            && this.m.MovedTileID == -1
+            && !F.hasRangedShotAvailable(_entity, info.Enemies))
+        {
+            local rwAdv = _entity.getMainhandItem();
+            local isLoadedAdv = true;
+            try { if (rwAdv != null && ("isLoaded" in rwAdv) && !rwAdv.isLoaded()) isLoadedAdv = false; } catch (eRA) {}
+            if (isLoadedAdv)
+            {
+                local validFoesR = [];
+                local curMinDR = 99;
+                foreach (foeR in info.Enemies)
+                {
+                    if (info.ActiveEnemies > 0 && foeR.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    if (F.isUnreachableFleeingTarget(_entity, foeR, info)) continue;
+                    validFoesR.push(foeR);
+                    local dr0 = myTile.getDistanceTo(foeR.getTile());
+                    if (dr0 < curMinDR) curMinDR = dr0;
+                }
+                if (validFoesR.len() > 0 && curMinDR > 5)
+                {
+                    local maxMoveR = ::Math.min(_entity.getActionPoints(), 6);
+                    local availFatRA = _entity.getFlags().has("undead") ? 999 : ::Math.max(0, _entity.getFatigueMax() - _entity.getFatigue());
+                    local navRA = ::Tactical.getNavigator();
+                    local navStRA = F.navSettings(_entity, navRA);
+                    local bestRngTile = null;
+                    local bestRngSc = 0.0;
+                    foreach (destR in F.tilesInRange(myTile, 1, 2))
+                    {
+                        if (!destR.IsEmpty || destR.ID == myTile.ID) continue;
+                        if (destR.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0) continue;
+                        if (this.hasNegativeTileEffect(destR, _entity)) continue;
+                        local safeM = true;
+                        foreach (feM in info.Enemies)
+                        {
+                            if (!F.isDangerousMeleeEnemy(feM)) continue;
+                            local ftM = feM.getTile();
+                            local dmR = destR.getDistanceTo(ftM);
+                            local isFreeM = (ftM.getZoneOfControlCountOtherThan(feM.getAlliedFactions()) == 0);
+                            if ((isFreeM && dmR < 4) || (!isFreeM && dmR < 3)) { safeM = false; break; }
+                        }
+                        if (!safeM) continue;
+                        local newMinDR = 99;
+                        foreach (vf in validFoesR)
+                        {
+                            local dnR = destR.getDistanceTo(vf.getTile());
+                            if (dnR < newMinDR) newMinDR = dnR;
+                        }
+                        if (newMinDR >= curMinDR) continue;
+                        if (!navRA.findPath(myTile, destR, navStRA, 0)) continue;
+                        local cRA = navRA.getCostForPath(_entity, navStRA, maxMoveR, availFatRA);
+                        if (!cRA.IsComplete || cRA.End == null || cRA.End.ID != destR.ID || cRA.ActionPointsRequired > maxMoveR) continue;
+                        local apLeftRA = _entity.getActionPoints() - cRA.ActionPointsRequired;
+                        local scR = (curMinDR - newMinDR) * 12.0
+                            + (newMinDR <= 6 && apLeftRA >= 3 ? 25.0 : 0.0)
+                            + destR.Level * 5.0
+                            - cRA.ActionPointsRequired * 0.8;
+                        if (scR > bestRngSc) { bestRngSc = scR; bestRngTile = destR; }
+                    }
+                    if (bestRngTile != null)
+                    {
+                        this.m.Mode = "safe_approach";
+                        this.m.TargetTile = bestRngTile;
+                        return 16.0;
+                    }
+                }
             }
         }
 

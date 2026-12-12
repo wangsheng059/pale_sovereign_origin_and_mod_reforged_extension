@@ -16,14 +16,22 @@ foreach (_k, _v in {
         local minRange = skill.getMinRange();
         local maxRange = skill.getMaxRange();
 
-        // Already in strike range without moving.
+        // Already in strike range without moving (unless Reach-2 unshielded standing on an enemy Split/Reap ray, where we prefer a 1-step off-axis strike!).
+        local standingPlan = null;
+        local checkAoER2 = (maxRange >= 2 && !::BGP.hasShield(_actor));
+        local curAoERiskS = checkAoER2 ? this.evaluateEnemyAoEReach2Risk(_actor, myTile, { Enemies = _enemies }) : 0.0;
         if (ap >= atkAP && availFat >= atkFat)
         {
             foreach (foe in _enemies)
             {
                 if (skill.isUsableOn(foe.getTile(), myTile))
-                    return { Tile = myTile, Enemy = foe, Skill = skill, APAfter = ap, EffAP = atkAP };
+                {
+                    standingPlan = { Tile = myTile, Enemy = foe, Skill = skill, APAfter = ap, EffAP = atkAP };
+                    break;
+                }
             }
+            if (standingPlan != null && curAoERiskS < 34.0)
+                return standingPlan;
         }
         // Allow up to +2 AP optimistic move budget when movement-discount perks (Vigorous Assault / Vanquisher) exist.
         local skills = _actor.getSkills();
@@ -31,7 +39,7 @@ foreach (_k, _v in {
         local optimisticMinAP = hasMoveDiscount ? ::Math.max(1, atkAP - 2) : atkAP;
         local moveAPBudget = ap - optimisticMinAP;
         if (moveAPBudget < 2 || _actor.getCurrentProperties().IsRooted)
-            return null;
+            return standingPlan;
 
         local maxSteps = ::Math.max(1, (moveAPBudget / 2).tointeger()) + 1;
         local navigator = ::Tactical.getNavigator();
@@ -63,7 +71,9 @@ foreach (_k, _v in {
                 local apAfter = ap - cost.ActionPointsRequired;
                 if (apAfter < eff.AP || availFat - cost.FatigueRequired < eff.Fat)
                     continue;
+                local dstAoES = checkAoER2 ? this.evaluateEnemyAoEReach2Risk(_actor, dest, { Enemies = _enemies }) : 0.0;
                 local score = 10.0 + (eff.Bonus ? 2.5 : 0.0) + (dest.Level - ft.Level) * 2.0 - cost.ActionPointsRequired * 0.35
+                    - dstAoES * 0.35
                     - (dest.IsBadTerrain ? 1.5 : 0.0) - (dest.Properties.Effect != null && dest.Properties.Effect.IsPositive == false ? 6.0 : 0.0);
                 if (score > bestScore)
                 {
@@ -72,7 +82,7 @@ foreach (_k, _v in {
                 }
             }
         }
-        return bestPlan;
+        return bestPlan != null ? bestPlan : standingPlan;
     },
 
     function tilesInRange( _center, _minRange, _maxRange )

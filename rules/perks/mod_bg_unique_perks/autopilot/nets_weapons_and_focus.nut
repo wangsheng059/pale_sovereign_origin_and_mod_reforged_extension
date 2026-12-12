@@ -587,6 +587,19 @@ foreach (_k, _v in {
                 && myTile.Level > oPlanR.SquadBaseLvl + 0.25 && _targetTile.Level < myTile.Level)
                 return true;
             local hasShotHere = this.hasRangedShotAvailable(_actor, decision.Info.Enemies);
+            // Measure actual single-turn path AP to _targetTile (never inflate multi-turn distant goals via raw dist * 2).
+            local turnMoveAP = ::Math.min(_actor.getActionPoints(), myTile.getDistanceTo(_targetTile) * 2);
+            try {
+                local navR = ::Tactical.getNavigator();
+                local navStR = this.navSettings(_actor, navR);
+                local availFatR = _actor.getFlags().has("undead") ? 999 : ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
+                if (navR.findPath(myTile, _targetTile, navStR, 0))
+                {
+                    local cR = navR.getCostForPath(_actor, navStR, _actor.getActionPoints(), availFatR);
+                    if (cR != null && cR.ActionPointsRequired > 0)
+                        turnMoveAP = cR.ActionPointsRequired;
+                }
+            } catch (eNR) {}
             // Gen 47: Crossbow/Handgonne reload discipline — if mainhand ranged weapon is UNLOADED and Reload is usable & affordable,
             // never let Engage.Ranged spend AP walking and leave the weapon unloaded at end of turn!
             local rwReload = _actor.getMainhandItem();
@@ -598,8 +611,7 @@ foreach (_k, _v in {
                 if (relSk == null) relSk = _actor.getSkills().getSkillByID("actives.reload_handgonne");
                 if (relSk != null && !relSk.isHidden() && relSk.isUsable() && relSk.isAffordable())
                 {
-                    local minStepAP = myTile.getDistanceTo(_targetTile) * 2;
-                    if (_actor.getActionPoints() - minStepAP < relSk.getActionPointCost())
+                    if (_actor.getActionPoints() - turnMoveAP < relSk.getActionPointCost())
                         return true;
                 }
             }
@@ -612,15 +624,17 @@ foreach (_k, _v in {
                 local cheapAP = this.findCheapestUsableRangedAP(_actor, decision.Info);
                 if (cheapAP != null)
                 {
-                    local stepCost = 2;
-                    try { stepCost = ::Math.max(2, _actor.getActionPointCosts()[_targetTile.Type]); } catch (e) {}
-                    local minStepAP = myTile.getDistanceTo(_targetTile) * stepCost;
-                    // Gen 61 (`g61_oath_r23_tempo`): Strictly for Quick Shot bowmen (`actives.quick_shot`, 4+4 = 8 AP — NEVER 3-AP Crossbows which reload!),
-                    // preserve both shots (`cheapAP * 2 = 8 AP`) when already in firing range on firm ground unless stepping onto higher ground!
+                    // Gen 61: Quick Shot bowmen preserve 8 AP (4+4); Loaded Crossbows preserve shoot+reload (3+4 = 7 AP) on level/downhill ground!
                     local isQuickShotBow = _actor.getSkills().hasSkill("actives.quick_shot") && cheapAP == 4;
-                    local reqShotAP = (isQuickShotBow && _actor.getActionPoints() >= 8 && _targetTile.Level <= myTile.Level)
-                        ? 8 : cheapAP;
-                    if (_actor.getActionPoints() - minStepAP < reqShotAP)
+                    local relBolt = _actor.getSkills().getSkillByID("actives.reload_bolt");
+                    local isLoadedXbow = !isUnloadedR && relBolt != null && this.hasAnyRangedAmmoLeft(_actor);
+                    local xbowShotPlusReload = isLoadedXbow ? (cheapAP + 4) : cheapAP;
+                    local reqShotAP = cheapAP;
+                    if (isQuickShotBow && _actor.getActionPoints() >= 8 && _targetTile.Level <= myTile.Level)
+                        reqShotAP = 8;
+                    else if (isLoadedXbow && _actor.getActionPoints() >= xbowShotPlusReload && _targetTile.Level <= myTile.Level)
+                        reqShotAP = xbowShotPlusReload;
+                    if (_actor.getActionPoints() - turnMoveAP < reqShotAP)
                         return true;
                 }
             }
@@ -701,7 +715,8 @@ foreach (_k, _v in {
         local myDist = myTile.getDistanceTo(ft);
         local myStepAP = 2;
         try { myStepAP = ::Math.max(2, _actor.getActionPointCosts()[myTile.Type]); } catch (e) {}
-        local curTurnSteps = (_actor.getActionPoints() / myStepAP).tointeger();
+        local availFatF = _actor.getFlags().has("undead") ? 999 : ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
+        local curTurnSteps = ::Math.min((_actor.getActionPoints() / myStepAP).tointeger(), (availFatF / 4).tointeger());
         local effReach = this.isRangedRole(_actor) ? 6 : ::Math.max(1, _actor.getIdealRange());
         if (myDist <= curTurnSteps + effReach || myDist <= 4)
             return false;
@@ -737,17 +752,30 @@ foreach (_k, _v in {
         if (bestBorder == null)
             return false;
 
+        foreach (bro in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+        {
+            if (bro == null || ::MSU.isNull(bro) || !bro.isAlive() || bro.isDying() || !bro.isPlacedOnMap()) continue;
+            if (bro.getCurrentProperties().IsStunned || bro.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local btA = bro.getTile();
+            if (btA != null && (btA.getDistanceTo(bestBorder) <= dFoeEdge + 1 || btA.getDistanceTo(ft) <= 2))
+                return false;
+        }
+
         local foeStepAP = 2;
         try { foeStepAP = ::Math.max(2, _foe.getActionPointCosts()[ft.Type]); } catch (e) {}
         local vMe = ::Math.max(1, (_actor.getActionPointsMax() / myStepAP).tointeger());
         local vFoe = ::Math.max(2, (_foe.getActionPointsMax() / foeStepAP).tointeger());
-        local foeEscapeTurns = (dFoeEdge <= 0) ? 1 : (((dFoeEdge + vFoe - 1) / vFoe).tointeger() + 1);
+        local foeEscapeTurns = (dFoeEdge <= 0) ? 1 : (((dFoeEdge + vFoe - 1) / vFoe).tointeger());
         local dMeEdge = myTile.getDistanceTo(bestBorder);
         local meInterceptDist = ::Math.max(0, dMeEdge - effReach);
         local meInterceptTurns = (meInterceptDist <= 0) ? 0 : (((meInterceptDist + vMe - 1) / vMe).tointeger());
+        local myInitF = 0;
+        local foeInitF = 0;
+        try { myInitF = _actor.getInitiative(); foeInitF = _foe.getInitiative(); } catch (eIF) {}
+        local freePre = (_foe.isTurnDone() && myInitF > foeInitF) ? 1 : 0;
 
         if (dFoeEdge + 1 < dMeEdge
-            && (meInterceptTurns > foeEscapeTurns || (vMe <= vFoe && myDist >= 6 && dMeEdge >= dFoeEdge + 5)))
+            && (meInterceptTurns > foeEscapeTurns || (vMe <= vFoe && myDist > curTurnSteps + freePre * vMe + effReach)))
             return true;
         return false;
     },
@@ -825,7 +853,11 @@ foreach (_k, _v in {
                     }
                 }
                 if (anyActiveEng)
+                {
+                    if (_actor.getTile().getDistanceTo(_target.getTile()) > (this.isRangedRole(_actor) ? 6 : 1))
+                        return 0.0;
                     return _score * 0.02;
+                }
                 if (this.isUnreachableFleeingTarget(_actor, _target, null))
                     return 0.0;
             }
@@ -1243,7 +1275,31 @@ foreach (_k, _v in {
             }
             else if (_target.isArmedWithShield() && bodyArmor >= 110)
             {
-                mult *= (bodyArmor >= 180 ? 0.52 : 0.66);
+                local totArmR = bodyArmor + headArmor;
+                local anyUnshOrHvtInRange = false;
+                if (totArmR >= 240)
+                {
+                    local pubHost = this.updateAndGetPublicHostiles(_actor, null).Enemies;
+                    foreach (oe in pubHost)
+                    {
+                        if (oe == null || ::MSU.isNull(oe) || !oe.isAlive() || oe.isDying() || oe.getID() == _target.getID()) continue;
+                        if (oe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        if (oe.isArmedWithShield() && !oe.isArmedWithRangedWeapon() && oe.getHitpoints() > 35) continue;
+                        local otR = oe.getTile();
+                        if (otR == null) continue;
+                        local odR = myT.getDistanceTo(otR);
+                        if (odR >= _skill.getMinRange() && odR <= _skill.getMaxRange() + ::Math.max(0, myT.Level - otR.Level)
+                            && _skill.isUsableOn(otR, myT))
+                        {
+                            anyUnshOrHvtInRange = true;
+                            break;
+                        }
+                    }
+                }
+                if (anyUnshOrHvtInRange && totArmR >= 240)
+                    mult *= (totArmR >= 340 ? (tSkills.hasSkill("effects.shieldwall") ? 0.12 : 0.18) : 0.28);
+                else
+                    mult *= (bodyArmor >= 180 ? 0.52 : 0.66);
             }
             // Extra ranged snipe priority on light-armor high-damage chargers/berserkers & 2-shot kills (Goblins, Berserkers, Arbalesters, Shamans).
             if (bodyArmor <= 80 && !fleeing)

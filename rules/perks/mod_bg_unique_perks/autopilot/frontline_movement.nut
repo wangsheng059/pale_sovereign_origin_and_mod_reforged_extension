@@ -64,10 +64,37 @@ foreach (_k, _v in {
         if (liveEnemyTiles.len() == 0)
             return null;
 
-        local maxMoveAP = ::Math.min(ap, 6);
-        local maxSteps = maxMoveAP >= 4 ? 2 : 1;
+        local allowDetour = (::Time.getRound() >= 3 && _info.EngagedBrothers >= 1 && curMinDist >= 2);
+        local maxMoveAP = allowDetour ? ::Math.min(ap, 8) : ::Math.min(ap, 6);
+        local maxSteps = maxMoveAP >= 6 ? 3 : (maxMoveAP >= 4 ? 2 : 1);
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
+        local bestOpenGoal = null;
+        local curGoalPathSteps = 99;
+        if (allowDetour && openEnemyTiles.len() > 0)
+        {
+            local bestGoalStraight = 99;
+            foreach (oft in openEnemyTiles)
+            {
+                for (local og = 0; og < 6; ++og)
+                {
+                    if (!oft.hasNextTile(og)) continue;
+                    local ot = oft.getNextTile(og);
+                    if (!ot.IsEmpty || ::Math.abs(ot.Level - oft.Level) > 1) continue;
+                    local dg = myTile.getDistanceTo(ot);
+                    if (dg < bestGoalStraight)
+                    {
+                        bestGoalStraight = dg;
+                        bestOpenGoal = ot;
+                    }
+                }
+            }
+            if (bestOpenGoal != null && navigator.findPath(myTile, bestOpenGoal, settings, 0))
+            {
+                local gc0 = navigator.getCostForPath(_actor, settings, 99, 999);
+                if (gc0.IsComplete) curGoalPathSteps = gc0.Tiles;
+            }
+        }
         local candidates = this.tilesInRange(myTile, 1, maxSteps);
         local bestTile = null;
         local bestScore = 0.0;
@@ -93,7 +120,17 @@ foreach (_k, _v in {
             }
             local closerMain = (newMinDist < curMinDist);
             local closerFlank = (openEnemyTiles.len() > 0 && newOpenDist < curOpenDist && newMinDist <= curMinDist + 1);
-            if (!closerMain && !closerFlank) continue;
+            local detourGain = 0;
+            if (!closerMain && !closerFlank && allowDetour && bestOpenGoal != null && curGoalPathSteps < 99 && newMinDist <= curMinDist + 1)
+            {
+                if (navigator.findPath(dest, bestOpenGoal, settings, 0))
+                {
+                    local gcd = navigator.getCostForPath(_actor, settings, 99, 999);
+                    if (gcd.IsComplete && gcd.Tiles < curGoalPathSteps)
+                        detourGain = curGoalPathSteps - gcd.Tiles;
+                }
+            }
+            if (!closerMain && !closerFlank && detourGain <= 0) continue;
 
             if (this.isBadOpeningProtrusionOrDescent(_actor, dest, null, _info)) continue;
             local uphill = this.isUphillMeleeTrap(dest, _actor, _info);
@@ -136,11 +173,12 @@ foreach (_k, _v in {
             local sc = 10.0;
             if (closerMain) sc += (curMinDist - newMinDist) * 12.0;
             if (closerFlank) sc += (curOpenDist - newOpenDist) * 14.0;
+            if (detourGain > 0) sc += detourGain * 8.0;
             if (dZoc == 0) sc += 6.0;
             else if (dZoc == 1 && (isShield || (atk != null && apLeft >= atk.getActionPointCost()))) sc += 10.0;
             else sc -= dZoc * 8.0;
             sc += ::Math.min(2, exp.AdjAllies) * 5.0 + ::Math.min(2, exp.AdjShieldAllies) * 4.0
-                + (dest.Level - myTile.Level) * 8.0
+                + (dest.Level - myTile.Level) * (allowDetour && curMinDist >= 3 ? 2.0 : 8.0)
                 - (dest.IsBadTerrain ? 10.0 : 0.0)
                 - cost.ActionPointsRequired * 0.6;
             if (sc > bestScore)
@@ -1187,9 +1225,10 @@ foreach (_k, _v in {
         // Gen 44: Never burn leftover AP double-moving after EngageMelee already stepped within Row-2 striking vicinity!
         if (ap < _actor.getActionPointsMax() && curMeleeDist <= 3)
             return null;
-        // Already in ideal Row-2 striking pocket (dist == 2-3 behind allies) and not on bad ground? Keep position if screened.
+        // Already in ideal Row-2 striking pocket (dist == 2-3 behind allies) and not on bad ground or an enemy Split/Reap AoE ray? Keep position if screened.
         local curScreen = this.countScreenBlockersBetween(myTile, _actor, nearestFoeTile);
-        if (curMeleeDist == 2 && curScreen.Blockers > 0 && !myTile.IsBadTerrain && !_behavior.hasNegativeTileEffect(myTile, _actor))
+        local curAoERisk = this.evaluateEnemyAoEReach2Risk(_actor, myTile, _info);
+        if (curMeleeDist == 2 && curScreen.Blockers > 0 && curAoERisk < 30.0 && !myTile.IsBadTerrain && !_behavior.hasNegativeTileEffect(myTile, _actor))
             return null;
 
         local maxMoveAP = (curMeleeDist == 3 && ap >= 7) ? 3 : ::Math.min(ap, 6);
@@ -1236,10 +1275,12 @@ foreach (_k, _v in {
                 }
             }
             if (newDist <= 1 || destNearestFoe == null) continue;
-            // Require meaningful forward progress toward Row-2 (dist 2-3) or stepping onto high ground / behind screen at dist 2-3.
+            // Require meaningful forward progress toward Row-2 (dist 2-3), high ground / screen, or dodging an active enemy Split/Reap ray.
+            local dstAoERisk = this.evaluateEnemyAoEReach2Risk(_actor, dest, _info);
+            local dodgesAoE = (curAoERisk >= 30.0 && newDist == 2 && dstAoERisk + 20.0 <= curAoERisk);
             local improvedDist = (curMeleeDist > 3 && newDist < curMeleeDist) || (curMeleeDist == 3 && newDist == 2);
             local improvedPos = (newDist <= 3 && (dest.Level > myTile.Level || (curScreen.Blockers == 0 && this.countScreenBlockersBetween(dest, _actor, destNearestFoe).Blockers > 0)));
-            if (!improvedDist && !improvedPos)
+            if (!improvedDist && !improvedPos && !dodgesAoE)
                 continue;
 
             local exp = this.evaluateTileExposure(_actor, dest, _info);
@@ -1264,6 +1305,8 @@ foreach (_k, _v in {
             sc += ::Math.min(2, exp.AdjShieldAllies) * 9.0 + ::Math.min(2, exp.AdjAllies) * 5.0;
             if (exp.Polearms2 >= 1 && scr.Blockers == 0) sc -= 8.0;
             if (unengagedMeleesAt2 >= 1) sc -= unengagedMeleesAt2 * 6.0;
+            if (dodgesAoE) sc += 24.0;
+            sc -= dstAoERisk * 0.85;
             sc += (dest.Level - destNearestFoe.Level) * 6.0 + (dest.Level - myTile.Level) * 4.0
                 - (dest.IsBadTerrain ? 6.0 : 0.0) - cost.ActionPointsRequired * 0.7;
             if (sc > bestScore)

@@ -440,14 +440,48 @@ local F = A.Frontline;
             }
             local veto = F.isSuicidalDiveV2(_entity, stopTile, info, approxApAfter, effAtkAP);
             // Never chase a fleeing enemy while active enemies remain, and abort mathematically unreachable map-edge pursuit in endgame!
-            if (!veto && this.m.TargetActor != null && !::MSU.isNull(this.m.TargetActor) && this.m.TargetActor.isAlive() && this.m.TargetActor.isPlacedOnMap())
+            // Vanilla ai_engage_melee often leaves TargetActor == null while setting TargetTile, so inspect adjacent hostiles around TargetTile too.
+            if (!veto)
             {
-                local tgtM = this.m.TargetActor;
-                local dTgtM = myTile.getDistanceTo(tgtM.getTile());
-                if (info.ActiveEnemies > 0 && tgtM.getMoraleState() == ::Const.MoraleState.Fleeing && dTgtM > 1)
-                    veto = true;
-                else if (F.isUnreachableFleeingTarget(_entity, tgtM, info))
-                    veto = true;
+                if (this.m.TargetActor != null && !::MSU.isNull(this.m.TargetActor) && this.m.TargetActor.isAlive() && this.m.TargetActor.isPlacedOnMap())
+                {
+                    local tgtM = this.m.TargetActor;
+                    local dTgtM = myTile.getDistanceTo(tgtM.getTile());
+                    if (info.ActiveEnemies > 0 && tgtM.getMoraleState() == ::Const.MoraleState.Fleeing && dTgtM > 1)
+                        veto = true;
+                    else if (F.isUnreachableFleeingTarget(_entity, tgtM, info))
+                        veto = true;
+                }
+                else if (this.m.TargetTile != null)
+                {
+                    local adjHostiles = [];
+                    for (local dh = 0; dh < 6; ++dh)
+                    {
+                        if (!this.m.TargetTile.hasNextTile(dh)) continue;
+                        local nth = this.m.TargetTile.getNextTile(dh);
+                        if (!nth.IsOccupiedByActor || ::Math.abs(nth.Level - this.m.TargetTile.Level) > 1) continue;
+                        local ho = nth.getEntity();
+                        if (ho != null && !::MSU.isNull(ho) && ho.isAlive() && !ho.isDying() && !ho.isAlliedWith(_entity))
+                            adjHostiles.push(ho);
+                    }
+                    if (adjHostiles.len() > 0)
+                    {
+                        local allAdjVetoed = true;
+                        foreach (h in adjHostiles)
+                        {
+                            local hDist = myTile.getDistanceTo(h.getTile());
+                            local hVeto = (info.ActiveEnemies > 0 && h.getMoraleState() == ::Const.MoraleState.Fleeing && hDist > 1)
+                                || F.isUnreachableFleeingTarget(_entity, h, info);
+                            if (!hVeto)
+                            {
+                                allAdjVetoed = false;
+                                break;
+                            }
+                        }
+                        if (allAdjVetoed)
+                            veto = true;
+                    }
+                }
             }
             // Against melee-only enemies with NO ranged weapons and NO Miasma/Horror priests,
             // never walk into enemy melee strike range THIS TURN without AP left to strike first!
@@ -1379,6 +1413,12 @@ local F = A.Frontline;
         else if (exp.AdjAllies >= 1) s *= 1.10;
         else if (exp.NearAllies2 == 0) s *= 0.62;
         if (exp.ThreatDist2 >= 2 && exp.AdjShieldAllies == 0 && scr.Blockers == 0) s *= 0.75;
+        if (!::BGP.hasShield(_entity) && _skill != null && _skill.getMaxRange() >= 2 && dZoc == 0)
+        {
+            local aoeRisk = F.evaluateEnemyAoEReach2Risk(_entity, _tile, info);
+            if (aoeRisk >= 40.0) s *= 0.36;
+            else if (aoeRisk >= 20.0) s *= 0.62;
+        }
         if (_apCost == 0 && dZoc == 0) s *= 1.06;
         if (s > 0.0 && dZoc <= 1 && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
         {
