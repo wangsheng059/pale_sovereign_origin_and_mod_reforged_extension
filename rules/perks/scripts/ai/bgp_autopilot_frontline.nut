@@ -29,7 +29,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         HybridSwapCount = 0,
         IsPlanBAtomic = false,
         LastPlanBCmd = null,
-        PlanBBagStep2 = null
+        PlanBBagStep2 = null,
+        PlanBExecTrack = null
     },
 
     function create()
@@ -50,6 +51,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.MovedTileID = -1;
         this.m.IsPlanBAtomic = false;
         this.m.PlanBBagStep2 = null;
+        this.m.PlanBExecTrack = null;
     }
 
     function onTurnResumed()
@@ -63,6 +65,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.MovedTileID = -1;
         this.m.IsPlanBAtomic = false;
         this.m.PlanBBagStep2 = null;
+        this.m.PlanBExecTrack = null;
     }
 
     function onEvaluate( _entity )
@@ -117,6 +120,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local tacticalWait = (canWait && info.Enemies.len() > 0) ? F.evaluateTacticalWait(_entity, info, agent) : null;
 
         this.m.IsPlanBAtomic = false;
+        this.m.PlanBExecTrack = null;
         // 0-RestoreRanged: Once a ranged brother escapes ZoC holding a backup melee Dagger/Sword and has no <=2-hex breach,
         // re-equip their primary Crossbow/Bow from bag BEFORE Plan B serializes them as a Dagger melee unit!
         if (isRanged && !inZoC && !_entity.isArmedWithRangedWeapon() && !agent.getIntentions().IsChangingWeapons
@@ -3154,6 +3158,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 else if (actSid == "" && (this.m.Mode == "switch_melee" || this.m.Mode == "hybrid_ranged_swap" || this.m.Mode == "planb_stow_offhand")) actSid = "qh_swap";
                 local audTile = (this.m.Mode == "planb_step_attack" && this.m.ReapAimTile != null) ? this.m.ReapAimTile : this.m.TargetTile;
                 local actTgtId = -1, actX = -1, actY = -1;
+                local tgtEnt = null;
                 try {
                     if (audTile != null)
                     {
@@ -3162,17 +3167,62 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         if (audTile.IsOccupiedByActor)
                         {
                             local ae = audTile.getEntity();
-                            if (ae != null && !::MSU.isNull(ae)) actTgtId = ae.getID();
+                            if (ae != null && !::MSU.isNull(ae))
+                            {
+                                actTgtId = ae.getID();
+                                tgtEnt = ae;
+                            }
                         }
                     }
+                    if (tgtEnt == null && execCmd != null && ("TargetExtID" in execCmd) && execCmd.TargetExtID >= 0)
+                        tgtEnt = ::Tactical.getEntityByID(execCmd.TargetExtID);
                 } catch (eAud2) {}
-                ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbSt, "executed", execCmd, actSid, actTgtId, actX, actY, "");
+                this.m.PlanBExecTrack = {
+                    Cmd = execCmd,
+                    ActSid = actSid,
+                    ActTgtId = actTgtId,
+                    ActX = actX,
+                    ActY = actY,
+                    TgtEnt = tgtEnt,
+                    Pre = ::BGP.Autopilot.Frontline.capturePlanBExecSnap(_entity, tgtEnt)
+                };
                 ++::BGP.Autopilot.Frontline.Perf.PlanBAtomicOverrides;
             }
             this.m.LastPlanBCmd = null;
             if (pbSt.PlanBAtomicCmd != null && pbSt.PlanBAtomicCmd.ActorID == _entity.getID())
                 pbSt.PlanBAtomicCmd = null;
         }
+        local done = this._onExecuteInner(_entity);
+        if (done && this.m.PlanBExecTrack != null)
+        {
+            local trk = this.m.PlanBExecTrack;
+            this.m.PlanBExecTrack = null;
+            local post = ::BGP.Autopilot.Frontline.capturePlanBExecSnap(_entity, trk.TgtEnt);
+            local deltas = {
+                ap_before = trk.Pre.ap,
+                ap_after = post.ap,
+                fat_before = trk.Pre.fat,
+                fat_after = post.fat,
+                tile_before = trk.Pre.tile_id,
+                tile_after = post.tile_id,
+                tgt_hp_before = trk.Pre.tgt_hp,
+                tgt_hp_after = post.tgt_hp,
+                tgt_barm_before = trk.Pre.tgt_barm,
+                tgt_barm_after = post.tgt_barm,
+                tgt_harm_before = trk.Pre.tgt_harm,
+                tgt_harm_after = post.tgt_harm,
+                tgt_bleed_before = trk.Pre.tgt_bleed,
+                tgt_bleed_after = post.tgt_bleed,
+                tgt_inj_before = trk.Pre.tgt_inj,
+                tgt_inj_after = post.tgt_inj
+            };
+            ::BGP.Autopilot.Frontline.recordPlanBExecAudit(::BGP.Autopilot.Frontline.battleState(), "executed", trk.Cmd, trk.ActSid, trk.ActTgtId, trk.ActX, trk.ActY, "", deltas);
+        }
+        return done;
+    }
+
+    function _onExecuteInner( _entity )
+    {
         if (this.m.Mode == "wait")
         {
             this.m.Mode = null;
@@ -3387,7 +3437,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         Gap = step2.Gap,
                         ReqID = step2.ReqID,
                         FromBagStep2 = true,
-                        OrigSkillID = step2.OrigSkillID
+                        OrigSkillID = step2.OrigSkillID,
+                        StepKey = (step2.OrigCmd != null && ("StepKey" in step2.OrigCmd)) ? step2.OrigCmd.StepKey : "",
+                        PrevStepKey = (step2.OrigCmd != null && ("PrevStepKey" in step2.OrigCmd)) ? step2.OrigCmd.PrevStepKey : ""
                     };
                 }
                 else
@@ -3499,7 +3551,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         Gap = step2M.Gap,
                         ReqID = step2M.ReqID,
                         FromBagStep2 = true,
-                        OrigSkillID = step2M.OrigSkillID
+                        OrigSkillID = step2M.OrigSkillID,
+                        StepKey = (step2M.OrigCmd != null && ("StepKey" in step2M.OrigCmd)) ? step2M.OrigCmd.StepKey : "",
+                        PrevStepKey = (step2M.OrigCmd != null && ("PrevStepKey" in step2M.OrigCmd)) ? step2M.OrigCmd.PrevStepKey : ""
                     };
                 }
                 else

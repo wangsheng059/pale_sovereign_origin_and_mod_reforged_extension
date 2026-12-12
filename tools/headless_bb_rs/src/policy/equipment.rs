@@ -100,6 +100,8 @@ pub fn execute_juggernaut_charge(b: &mut FlatBattleState, uid: usize, dest_tile:
     b.occ_actor[dest_tile as usize] = uid as i16;
     b.actors[uid].tile = dest_tile;
     b.actors[uid].tiles_moved = b.actors[uid].tiles_moved.saturating_add(dist);
+    b.actors[uid].deep_cuts_target_uid = -1;
+    crate::combat::on_non_free_skill_executed(b, uid, jc_ap, true, false, false, false, false);
 
     let side = b.actors[uid].side;
     let du = dest_tile as usize;
@@ -161,6 +163,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             true
@@ -259,6 +262,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;
@@ -370,6 +374,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;
@@ -473,6 +478,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;
@@ -582,6 +588,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;

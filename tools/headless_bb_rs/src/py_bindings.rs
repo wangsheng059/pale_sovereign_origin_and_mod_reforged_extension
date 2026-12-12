@@ -1117,7 +1117,9 @@ fn ort_predict_afterstate_json(
 #[pyfunction]
 fn ort_check_afterstate_antisym_gpu(py: Python<'_>, snap_json: &str) -> PyResult<(f32, f32, f32)> {
     py.allow_threads(|| -> Result<(f32, f32, f32), String> {
-        let (state, _) = parse_live_public_json(snap_json, 42)?;
+        let state = parse_live_public_json(snap_json, 42)
+            .map(|(st, _)| st)
+            .or_else(|_| parse_snapshot_json(snap_json, 42))?;
         let c1 = extract_compact_board(&state);
         let n_ent = (c1.n_ent as usize).clamp(1, MAX_NN_ENTITIES);
         let (ent1, pair1, glob1) = pack_compact_states_for_ort(&[c1], n_ent);
@@ -1150,7 +1152,9 @@ fn ort_check_afterstate_antisym_gpu(py: Python<'_>, snap_json: &str) -> PyResult
 #[pyfunction]
 fn ort_check_afterstate_dual_sym_gpu(py: Python<'_>, snap_json: &str) -> PyResult<String> {
     let out = py.allow_threads(|| -> Result<serde_json::Value, String> {
-        let (state, _) = parse_live_public_json(snap_json, 42)?;
+        let state = parse_live_public_json(snap_json, 42)
+            .map(|(st, _)| st)
+            .or_else(|_| parse_snapshot_json(snap_json, 42))?;
         let c1 = extract_compact_board(&state);
         let n_ent = (c1.n_ent as usize).clamp(1, MAX_NN_ENTITIES);
         let (ent1, pair1, glob1) = pack_compact_states_for_ort(&[c1], n_ent);

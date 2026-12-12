@@ -6,7 +6,7 @@ use super::effects::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, clear_cover_ally_link,
     validate_cover_ally_links,
 };
-use super::death::{check_morale, on_actor_killed};
+use super::death::{check_morale, on_actor_killed, try_command_link_share_death};
 use super::attack::execute_attack;
 use crate::hex::zoc_count_at;
 use crate::state::*;
@@ -104,6 +104,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[tgt_uid].tile = dest;
     b.actors[atk_uid].tile = t_tile;
     b.actors[atk_uid].tiles_moved += 1;
+    b.actors[atk_uid].deep_cuts_target_uid = -1;
     b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
 
     // Strip target defensive stances & add +10 Fatigue (vanilla `fling_back_skill.nut` does NOT apply Stagger!)
@@ -143,6 +144,9 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
         b.actors[tgt_uid].hp = b.rng.randint(11, 15) as i16;
         b.actors[tgt_uid].bleed_stacks = 0;
         b.actors[tgt_uid].poison_turns = 0;
+    }
+    if b.actors[tgt_uid].hp <= 0 {
+        let _ = try_command_link_share_death(b, tgt_uid, hp_dmg);
     }
     if b.actors[tgt_uid].hp <= 0 {
         on_actor_killed(b, Some(atk_uid), tgt_uid, false);
@@ -237,6 +241,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[uid].passing_step_ready = 0;
     b.actors[uid].double_strike_active = 0;
+    b.actors[uid].deep_cuts_target_uid = -1;
     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     // Gen 88 (#77): `perk.rf_opportunist` stepping onto an unused hostile corpse restores +1 throwing ammo & primes 0-AP/0.5x-Fat throw!
     if b.active_uid == uid as i16

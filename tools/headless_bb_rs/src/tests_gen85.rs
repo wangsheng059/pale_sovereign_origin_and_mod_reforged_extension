@@ -523,6 +523,8 @@ fn probe_24_ebc_cands_and_48dim_features_all_6_families() {
 #[test]
 fn probe_25_ebc_mixed_step_and_playout_stability() {
     use crate::enemy_bc::*;
+    let _ebc_guard = lock_ebc_for_test();
+    set_ebc_runtime_params(0.55, 0.30);
     let m = EnemyBcModel::default();
     assert!(load_enemy_bc_bytes(&m.to_bytes()).is_ok());
     let mut b = generate_procedural_battle(85250, 1, 0, 3);

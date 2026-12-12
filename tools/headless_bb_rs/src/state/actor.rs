@@ -67,6 +67,7 @@ pub struct FlatActor {
     pub pri_is_split_man: u8,
     pub pri_is_cascade: bool,
     pub pri_is_axe_chop: u8,
+    pub pri_is_quick_shot: u8,
     pub acc_add: i8,
     pub off_ri: i8,
     pub def_ri: i8,
@@ -309,6 +310,42 @@ pub struct FlatActor {
     pub cultist_tier: i8,
     pub actor_level: u8,
     pub blunt_inj_avail: u8,
+    // Gen 88 Round 6 (#87-#98) runtime & live unbaking fields
+    pub wep_is_axe: u8,
+    pub wep_max_r: u8,
+    pub wep_head_add: i8,
+    pub wep_dir_add_pct: i8,
+    pub wep_reach: i8,
+    pub offhand_stam_mod: i8,
+    pub bag_net_light: u8,
+    pub bag_bomb_light_mask: u8,
+    pub faf_spent: u8,
+    pub faf_req_recover: u8,
+    pub offhand_train_spent: u8,
+    pub trip_artist_spent: u8,
+    pub root_trip_reach_bonus: i8,
+    pub root_offhand_train_disc_mask: u32,
+    pub slot_base_ap: [i8; MAX_SKILL_SLOTS],
+    pub slot_wep_meta: [u8; MAX_SKILL_SLOTS],
+    pub deep_cuts_target_uid: i16,
+    pub deep_cuts_last_seq: u32,
+    pub deep_cuts_hit_mask: u64,
+    pub sin_root_adj: i8,
+    pub retribution_stacks: u8,
+    pub root_retrib_stacks: u8,
+    pub retrib_last_seq: u32,
+    pub retrib_atk_mask: u64,
+    pub wtd_last_seq: u32,
+    pub wtd_hit_mask: u64,
+    pub root_worn_down_baked: u8,
+    pub mauler_last_seq: u32,
+    pub mauler_hit_mask: u64,
+    pub cut_inj_avail: u8,
+    pub dismantled_head: u8,
+    pub dismantled_body: u8,
+    pub dismantle_last_seq: u32,
+    pub dismantle_hit_mask: u64,
+    pub cmd_share_used: u8,
 }
 
 impl Default for FlatActor {
@@ -371,6 +408,7 @@ impl Default for FlatActor {
             pri_is_split_man: 0,
             pri_is_cascade: false,
             pri_is_axe_chop: 0,
+            pri_is_quick_shot: 0,
             acc_add: 0,
             off_ri: 0,
             def_ri: 0,
@@ -604,6 +642,41 @@ impl Default for FlatActor {
             cultist_tier: -1,
             actor_level: 1,
             blunt_inj_avail: 0x55,
+            wep_is_axe: 0,
+            wep_max_r: 1,
+            wep_head_add: 0,
+            wep_dir_add_pct: 0,
+            wep_reach: 0,
+            offhand_stam_mod: 0,
+            bag_net_light: 1,
+            bag_bomb_light_mask: 0xFF,
+            faf_spent: 0,
+            faf_req_recover: 0,
+            offhand_train_spent: 0,
+            trip_artist_spent: 0,
+            root_trip_reach_bonus: 0,
+            root_offhand_train_disc_mask: 0,
+            slot_base_ap: [-1; MAX_SKILL_SLOTS],
+            slot_wep_meta: [0; MAX_SKILL_SLOTS],
+            deep_cuts_target_uid: -1,
+            deep_cuts_last_seq: 0,
+            deep_cuts_hit_mask: 0,
+            sin_root_adj: -1,
+            retribution_stacks: 0,
+            root_retrib_stacks: 0,
+            retrib_last_seq: 0,
+            retrib_atk_mask: 0,
+            wtd_last_seq: 0,
+            wtd_hit_mask: 0,
+            root_worn_down_baked: 0,
+            mauler_last_seq: 0,
+            mauler_hit_mask: 0,
+            cut_inj_avail: 0x55,
+            dismantled_head: 0,
+            dismantled_body: 0,
+            dismantle_last_seq: 0,
+            dismantle_hit_mask: 0,
+            cmd_share_used: 0,
         }
     }
 }
@@ -782,6 +855,52 @@ impl FlatActor {
         } else {
             let b = (self.blunt_inj_avail & 0x0F) - 1;
             self.blunt_inj_avail = (self.blunt_inj_avail & 0xF0) | b;
+        }
+        self.injury_count = self.injury_count.saturating_add(1).min(3);
+        true
+    }
+
+    /// Initialize default Reforged per-body-part applicable Cutting/Piercing injury pool:
+    /// low nibble = `CuttingBody`, high nibble = `CuttingHead`.
+    #[inline]
+    pub fn init_default_cut_inj_avail(&mut self) {
+        if (self.effects & EFF_GHOST_RACIAL) != 0
+            || (self.perks2 & PERK2_IMM_INJURY) != 0
+            || (self.flags & FL_UNDEAD) != 0
+        {
+            self.cut_inj_avail = 0x00;
+        } else {
+            self.cut_inj_avail = 0x55;
+        }
+    }
+
+    #[inline]
+    pub fn has_avail_cutting_injury(&self, is_head: bool) -> bool {
+        if (self.effects & EFF_GHOST_RACIAL) != 0
+            || (self.perks2 & PERK2_IMM_INJURY) != 0
+            || (self.flags & FL_UNDEAD) != 0
+        {
+            return false;
+        }
+        let cnt = if is_head {
+            (self.cut_inj_avail >> 4) & 0x0F
+        } else {
+            self.cut_inj_avail & 0x0F
+        };
+        cnt > 0
+    }
+
+    #[inline]
+    pub fn consume_cutting_injury(&mut self, is_head: bool) -> bool {
+        if !self.has_avail_cutting_injury(is_head) {
+            return false;
+        }
+        if is_head {
+            let h = ((self.cut_inj_avail >> 4) & 0x0F) - 1;
+            self.cut_inj_avail = (self.cut_inj_avail & 0x0F) | (h << 4);
+        } else {
+            let b = (self.cut_inj_avail & 0x0F) - 1;
+            self.cut_inj_avail = (self.cut_inj_avail & 0xF0) | b;
         }
         self.injury_count = self.injury_count.saturating_add(1).min(3);
         true

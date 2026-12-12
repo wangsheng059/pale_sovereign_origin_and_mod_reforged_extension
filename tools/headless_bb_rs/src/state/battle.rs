@@ -221,10 +221,47 @@ impl FlatBattleState {
         cnt
     }
 
+    /// Gen 88 (#92): `perk.rf_strength_in_numbers` living allied combatant count at tile distance 1.
+    #[inline]
+    pub fn count_adj_sin_allies(&self, uid: usize) -> i32 {
+        let a = &self.actors[uid];
+        if !a.alive() || a.tile < 0 {
+            return 0;
+        }
+        let mut cnt = 0i32;
+        let tu = a.tile as usize;
+        for d in 0..6 {
+            let nb = self.map.neighbors[tu][d];
+            if nb >= 0 && self.occ_actor[nb as usize] >= 0 {
+                let ou = self.occ_actor[nb as usize] as usize;
+                if ou != uid {
+                    let oa = &self.actors[ou];
+                    if oa.alive() && !oa.non_combatant() && oa.side == a.side {
+                        cnt += 1;
+                    }
+                }
+            }
+        }
+        cnt
+    }
+
+    /// Dynamic `perk.rf_strength_in_numbers` adjacent-ally count delta relative to root snapshot (`0` if perk absent).
+    #[inline]
+    pub fn sin_stat_delta(&self, uid: usize) -> i32 {
+        let a = &self.actors[uid];
+        if (a.perks2 & PERK2_STRENGTH_IN_NUMBERS) == 0 || !a.alive() || a.tile < 0 {
+            return 0;
+        }
+        let cur = self.count_adj_sin_allies(uid);
+        let base = a.sin_root_adj.max(0) as i32;
+        cur - base
+    }
+
     #[inline]
     pub fn actor_effective_bravery(&self, uid: usize) -> f32 {
         let fly_pen = (self.fly_swarm_adj_minions(uid) * 3) as f32;
-        let base_b = (self.actors[uid].effective_bravery() - fly_pen).max(1.0);
+        let sin_add = (self.sin_stat_delta(uid) * 5) as f32;
+        let base_b = (self.actors[uid].effective_bravery_with_delta(sin_add) - fly_pen).max(1.0);
         let lw_m = self.actor_lone_wolf_stat_mult(uid);
         apply_pos_mult_f32(base_b, lw_m)
     }

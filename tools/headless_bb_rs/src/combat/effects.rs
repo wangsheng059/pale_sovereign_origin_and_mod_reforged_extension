@@ -1,7 +1,7 @@
 //! Direct damage, cover links, fatigue triggers and periodic effects.
 
 use super::ghost::try_ghost_reform;
-use super::death::on_actor_killed;
+use super::death::{on_actor_killed, try_command_link_share_death};
 use super::morale::check_morale_dir;
 use crate::state::*;
 
@@ -27,15 +27,20 @@ pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: 
         victim.effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     } else if trigger_nine_lives_if_eligible(b, target) {
     }
+    let saved_by_share = if b.actors[target].hp <= 0 {
+        try_command_link_share_death(b, target, i32::from(damage))
+    } else {
+        false
+    };
     let lost_hp = i32::from((original_hp - b.actors[target].hp).max(0));
     if b.actors[attacker].side == 0 {
         b.p_dmg += lost_hp;
     } else {
         b.e_dmg += lost_hp;
     }
-    if b.actors[target].hp == 0 {
+    if b.actors[target].hp <= 0 {
         on_actor_killed(b, Some(attacker), target, false);
-    } else if lost_hp > 0 {
+    } else if lost_hp > 0 && !saved_by_share {
         check_command_link_pain_trigger(b, target, false);
     }
 }
@@ -260,6 +265,33 @@ pub fn on_non_free_skill_executed(
         if (a.perks2 & PERK2_UNSTOPPABLE) != 0 {
             a.unstoppable_gaining = 1;
         }
+    } else {
+        // #91 `perk.rf_deep_cuts`: any non-attack active skill clears primed target.
+        a.deep_cuts_target_uid = -1;
+    }
+    // #89 `perk.rf_fresh_and_furious`: first non-free non-zero AP active skill refunds floor(AP * 0.5) capped at dynamic_ap_max.
+    // 0-AP skills do NOT consume IsSpent; Recover already sets faf_req_recover=0 & faf_spent=1 before reaching here.
+    if (a.perks2 & PERK2_FRESH_AND_FURIOUS) != 0
+        && a.faf_spent == 0
+        && a.faf_req_recover == 0
+        && pre_ap_cost > 0
+    {
+        a.faf_spent = 1;
+        let refund = pre_ap_cost / 2;
+        let max_ap = a.dynamic_ap_max();
+        a.ap = (a.ap + refund).min(max_ap);
+    }
+}
+
+/// Gen 88 (#90): Consume `perk.rf_offhand_training` once-per-turn charge when any non-free offhand item skill runs on own turn.
+#[inline]
+pub fn consume_offhand_training_if_active(b: &mut FlatBattleState, uid: usize) {
+    if uid < b.n_actors
+        && (b.actors[uid].perks2 & PERK2_OFFHAND_TRAINING) != 0
+        && b.actors[uid].offhand_train_spent == 0
+        && (b.active_uid < 0 || b.active_uid == uid as i16)
+    {
+        b.actors[uid].offhand_train_spent = 1;
     }
 }
 
@@ -423,11 +455,18 @@ pub fn tick_rf_bleeding_once(b: &mut FlatBattleState, uid: usize) -> bool {
         if trigger_nine_lives_if_eligible(b, uid) {
             break;
         }
+        let saved_by_share = if b.actors[uid].hp <= 0 {
+            try_command_link_share_death(b, uid, i32::from(chunk))
+        } else {
+            false
+        };
         if b.actors[uid].hp <= 0 {
             on_actor_killed(b, None, uid, false);
             return false;
         }
-        check_command_link_pain_trigger(b, uid, false);
+        if !saved_by_share {
+            check_command_link_pain_trigger(b, uid, false);
+        }
     }
     b.actors[uid].alive()
 }
@@ -474,11 +513,18 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     } else if trigger_nine_lives_if_eligible(b, uid) {
     }
+    let saved_by_share = if b.actors[uid].hp <= 0 {
+        try_command_link_share_death(b, uid, i32::from(dmg))
+    } else {
+        false
+    };
     if b.actors[uid].hp <= 0 {
         on_actor_killed(b, None, uid, false);
         return false;
     }
-    check_command_link_pain_trigger(b, uid, false);
+    if !saved_by_share {
+        check_command_link_pain_trigger(b, uid, false);
+    }
     b.actors[uid].alive()
 }
 
@@ -555,9 +601,14 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
             b.actors[uid].hp = ((b.actors[uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
         } else if trigger_nine_lives_if_eligible(b, uid) {
         }
+        let saved_by_share = if b.actors[uid].hp <= 0 {
+            try_command_link_share_death(b, uid, hp_dmg)
+        } else {
+            false
+        };
         if b.actors[uid].hp <= 0 {
             on_actor_killed(b, None, uid, false);
-        } else if hp_dmg > 0 {
+        } else if hp_dmg > 0 && !saved_by_share {
             check_command_link_pain_trigger(b, uid, false);
         }
     } else if hp_dmg > 0 {

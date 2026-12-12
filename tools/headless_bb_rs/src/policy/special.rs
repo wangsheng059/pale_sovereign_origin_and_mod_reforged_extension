@@ -3,9 +3,10 @@
 use super::geometry::aoe_swing_tiles;
 use crate::combat::{
     AttackProfile, apply_devastating_shockwave, apply_direct_hp_damage,
-    apply_fly_swarm_action_fatigue, check_morale_drop_did_drop, execute_attack,
-    flush_pending_death_bursts, on_actor_killed, on_actor_used_active_skill,
-    on_non_free_skill_executed, validate_cover_ally_links,
+    apply_fly_swarm_action_fatigue, check_morale_drop_did_drop,
+    consume_offhand_training_if_active, execute_attack, flush_pending_death_bursts,
+    on_actor_killed, on_actor_used_active_skill, on_non_free_skill_executed,
+    validate_cover_ally_links,
 };
 use crate::state::*;
 
@@ -76,6 +77,7 @@ pub fn execute_pale_soul_chain_rs(b: &mut FlatBattleState, uid: usize, ti: usize
         b.actors[uid].fat = (b.actors[uid].fat + sc_fat).min(b.actors[uid].fat_max);
     }
     on_actor_used_active_skill(b, uid, false);
+    on_non_free_skill_executed(b, uid, sc_ap, false, false, false, false, false);
     b.soul_chain_marked_uid = ti as i16;
     b.actors[ti].effects |= EFF_PALE_BOUND_SOUL;
     if b.actors[ti].morale == MORALE_FLEEING {
@@ -121,6 +123,7 @@ pub fn execute_pale_soul_bind_rs(b: &mut FlatBattleState, uid: usize, bt: i16) -
         b.actors[uid].fat = (b.actors[uid].fat + sb_fat).min(b.actors[uid].fat_max);
     }
     on_actor_used_active_skill(b, uid, false);
+    on_non_free_skill_executed(b, uid, sb_ap, false, false, false, false, false);
     b.soul_bind_used = 1;
     let nu = b.n_actors;
     let mut z = FlatActor::default();
@@ -241,6 +244,7 @@ pub fn execute_devastating_sweep_rs(b: &mut FlatBattleState, uid: usize, aim_til
         p.dmg_meta = dm;
         p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
     }
+    p.defer_aoe_retrib_clear = true;
     b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
     execute_attack(b, uid, tgts[0], &p);
     for &extra_u in &tgts[1..nt] {
@@ -252,6 +256,7 @@ pub fn execute_devastating_sweep_rs(b: &mut FlatBattleState, uid: usize, aim_til
             execute_attack(b, uid, extra_u, &p_free);
         }
     }
+    b.actors[uid].retribution_stacks = 0;
     if b.actors[uid].alive() {
         apply_devastating_shockwave(b, uid, aim_tile);
     }
@@ -301,6 +306,8 @@ pub fn execute_bgp_feint_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> b
     }
     on_actor_used_active_skill(b, uid, false);
     apply_fly_swarm_action_fatigue(b, uid);
+    b.actors[uid].deep_cuts_target_uid = -1;
+    on_non_free_skill_executed(b, uid, f_ap, false, false, false, false, false);
     b.actors[uid].tile = t_al;
     b.actors[au].tile = t_me;
     b.occ_actor[t_al as usize] = uid as i16;
@@ -406,6 +413,7 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
             }
         }
     }
+    consume_offhand_training_if_active(b, uid);
     on_non_free_skill_executed(b, uid, np_ap, false, false, false, false, false);
     true
 }
@@ -634,6 +642,7 @@ pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: u
     on_non_free_skill_executed(b, uid, sh_ap, false, false, false, false, false);
 
     b.actors[uid].tile = t_al;
+    b.actors[uid].deep_cuts_target_uid = -1;
     b.actors[au].tile = t_me;
     b.occ_actor[t_al as usize] = uid as i16;
     b.occ_actor[t_me as usize] = au as i16;
@@ -671,5 +680,6 @@ pub fn execute_dynamic_duo_select_rs(b: &mut FlatBattleState, uid: usize, au: us
     b.actors[uid].tac_abil_mask = (b.actors[uid].tac_abil_mask & !TAC_DYNAMIC_DUO_SELECT) | TAC_DYNAMIC_DUO_SHUFFLE;
     b.actors[au].tac_abil_mask |= TAC_DYNAMIC_DUO_SHUFFLE;
     b.actors[uid].used_skill = 1;
+    on_non_free_skill_executed(b, uid, 0, false, false, false, false, false);
     true
 }

@@ -1876,15 +1876,28 @@ fn sync_actor_rng(b: &mut FlatBattleState, sync_seed: u64, uid: usize) {
 /// so stopping PUCT descent at `max_depth` or unexpanded edges NEVER drops a popped ally's turn!
 #[inline]
 fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, sync_seed: u64) {
+    let ebc_snap = if !b.is_mirror && uid < b.n_actors && b.actors[uid].side == 1 && regime == REGIME_ENEMY_BC {
+        crate::enemy_bc::get_enemy_bc_snapshot()
+    } else {
+        None
+    };
+    let ebc_ref = ebc_snap.as_ref().map(|(m, t, p)| (m.as_ref(), *t, *p));
+    finish_popped_actor_turn_with_ebc(b, uid, regime, sync_seed, ebc_ref);
+}
+
+#[inline]
+fn finish_popped_actor_turn_with_ebc(
+    b: &mut FlatBattleState,
+    uid: usize,
+    regime: u8,
+    sync_seed: u64,
+    ebc_ref: Option<(&crate::enemy_bc::EnemyBcModel, f32, f32)>,
+) {
     if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_turn_done != 0 {
         return;
     }
     sync_actor_rng(b, sync_seed, uid);
-    let ebc_opt = if !b.is_mirror && b.actors[uid].side == 1 && regime == REGIME_ENEMY_BC {
-        crate::enemy_bc::get_enemy_bc_model()
-    } else {
-        None
-    };
+    let use_ebc = !b.is_mirror && b.actors[uid].side == 1 && regime == REGIME_ENEMY_BC;
     let eff_rg = if regime == REGIME_ENEMY_BC || regime == REGIME_ENEMY_AGGRO_PURE {
         REGIME_ENEMY_AGGRO
     } else {
@@ -1898,14 +1911,12 @@ fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, syn
         if e2 {
             return;
         }
-        let step_res = if let Some(ref ebc) = ebc_opt {
-            crate::enemy_bc::step_enemy_bc_mixed(
-                b,
-                uid,
-                ebc,
-                crate::enemy_bc::get_ebc_temp(),
-                crate::enemy_bc::get_ebc_aggro_prob(),
-            )
+        let step_res = if use_ebc {
+            if let Some((ebc, ebc_temp, ebc_aggro_prob)) = ebc_ref {
+                crate::enemy_bc::step_enemy_bc_mixed(b, uid, ebc, ebc_temp, ebc_aggro_prob)
+            } else {
+                step_actor_regime(b, uid, eff_rg)
+            }
         } else {
             step_actor_regime(b, uid, eff_rg)
         };
@@ -1930,7 +1941,7 @@ fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, syn
 pub fn resolve_enemy_regime(enemy_aggro_mode: u8, idx: usize) -> u8 {
     match enemy_aggro_mode {
         0 => {
-            if crate::enemy_bc::get_enemy_bc_model().is_some() {
+            if crate::enemy_bc::has_enemy_bc_model() {
                 REGIME_ENEMY_BC
             } else {
                 REGIME_DEFAULT
@@ -1938,7 +1949,7 @@ pub fn resolve_enemy_regime(enemy_aggro_mode: u8, idx: usize) -> u8 {
         }
         2 => REGIME_ENEMY_AGGRO,
         _ => {
-            if crate::enemy_bc::get_enemy_bc_model().is_some() {
+            if crate::enemy_bc::has_enemy_bc_model() {
                 REGIME_ENEMY_BC
             } else if (idx & 1) == 1 {
                 REGIME_ENEMY_AGGRO
@@ -1994,6 +2005,12 @@ fn step_and_advance_to_next_decision(
     }
 
     // Advance turn queue until next Side-0 tactical fork OR Side-1 Enemy HVT Min-node fork!
+    let ebc_snap = if !b.is_mirror && enemy_regime == REGIME_ENEMY_BC {
+        crate::enemy_bc::get_enemy_bc_snapshot()
+    } else {
+        None
+    };
+    let ebc_ref = ebc_snap.as_ref().map(|(m, t, p)| (m.as_ref(), *t, *p));
     let mut actors_stepped = 0usize;
     while actors_stepped < 36 {
         if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
@@ -2038,7 +2055,7 @@ fn step_and_advance_to_next_decision(
         }
         // Resolve non-HVT enemy (or trivial ally) cleanly
         let rg = if b.actors[nu].side == 0 { fallback_regime } else { enemy_regime };
-        finish_popped_actor_turn(b, nu, rg, sync_seed);
+        finish_popped_actor_turn_with_ebc(b, nu, rg, sync_seed, ebc_ref);
     }
     None
 }
@@ -5640,7 +5657,7 @@ fn eval_subset_rollouts_g85(
         let do_trunc = can_gpu && r_trunc < max_rounds && ri >= n_term;
         let stop_r = if do_trunc { r_trunc } else { max_rounds };
         // Gen 85: when `enemy_bc_v1.bin` is loaded, `REGIME_ENEMY_BC` runs 80% Enemy BC + 20% Aggro!
-        let e_rg = if crate::enemy_bc::get_enemy_bc_model().is_some() {
+        let e_rg = if crate::enemy_bc::has_enemy_bc_model() {
             REGIME_ENEMY_BC
         } else {
             resolve_enemy_regime(1, ri)
@@ -5765,7 +5782,7 @@ pub fn generate_afterstate_records_fast_g85(
     let total_jobs = train_states.len() + n_procgen;
     let has_gpu = ort_eval::has_afterstate_model();
     let use_layer_b = accel_mode >= 2 && has_gpu;
-    let use_ebc_traj = crate::enemy_bc::get_enemy_bc_model().is_some();
+    let use_ebc_traj = crate::enemy_bc::has_enemy_bc_model();
 
     let per_job: Vec<(Vec<AfterstateNodeRecord>, usize)> = (0..total_jobs)
         .into_par_iter()

@@ -4,9 +4,10 @@ use super::actions::*;
 use super::control::clear_angler_net_6ap;
 use crate::combat::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, check_morale_dir,
-    clear_cover_ally_link, consume_free_item_swap, flush_pending_death_bursts,
-    is_grave_chill_valid, on_actor_killed, on_actor_used_active_skill, on_non_free_skill_executed,
-    quick_hands_swap_ap, try_apply_grave_chill,
+    clear_cover_ally_link, consume_free_item_swap, consume_offhand_training_if_active,
+    flush_pending_death_bursts, is_grave_chill_valid, on_actor_killed,
+    on_actor_used_active_skill, on_non_free_skill_executed, quick_hands_swap_ap,
+    try_apply_grave_chill,
 };
 use crate::hex::{has_los, zoc_count_at};
 use crate::state::*;
@@ -40,6 +41,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             b.actors[uid].used_skill = 1;
             b.actors[au].effects &= !(EFF_NET | EFF_WEB | EFF_ROOTED);
             clear_angler_net_6ap(&mut b.actors[au]);
+            on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
         RESC_SUB_WAKE_ALLY => {
@@ -56,6 +58,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             }
             b.actors[uid].used_skill = 1;
             b.actors[au].effects &= !EFF_SLEEPING;
+            on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
         RESC_SUB_BANDAGE => {
@@ -73,6 +76,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             b.actors[uid].used_skill = 1;
             b.actors[au].bleed_stacks = 0;
             b.actors[au].bleed_turns = 0;
+            on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
         RESC_SUB_ADJUST_ARMOR_ALLY => {
@@ -98,6 +102,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             // Exact `rf_adjust_dented_armor_ally_skill.nut`: ONLY removes `effects.rf_dented_armor`; NEVER adds armor durability!
             b.actors[au].effects &= !EFF_DENTED_ARMOR;
             b.actors[au].tac_abil_mask &= !TAC_ADJUST_ARMOR;
+            on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
         RESC_SUB_SB_HEAL => {
@@ -138,6 +143,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             b.actors[au].head_arm = (b.actors[au].head_arm + arm_add).min(b.actors[au].head_arm_max);
             b.actors[au].bleed_stacks = 0;
             b.actors[au].bleed_turns = 0;
+            on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
         RESC_SUB_MARROW_PASTE => {
@@ -163,6 +169,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             b.actors[au].hp = (b.actors[au].hp + heal).min(b.actors[au].hp_max);
             b.actors[au].bleed_stacks = 0;
             b.actors[au].bleed_turns = 0;
+            on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
         _ => false,
@@ -219,7 +226,16 @@ impl BombAction {
         } else {
             20
         };
-        let (ap_c, fat_c) = a.slot_ap_fat(ssid, 5, def_fat);
+        let (mut ap_c, fat_c) = a.slot_ap_fat(ssid, 5, def_fat);
+        if in_bag
+            && (a.perks2 & PERK2_OFFHAND_TRAINING) != 0
+            && a.offhand_train_spent == 0
+            && !a.is_2h()
+            && !a.has_shield()
+            && (a.bag_bomb_light_mask & bit) != 0
+        {
+            ap_c = 0;
+        }
         if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
             return None;
         }
@@ -256,10 +272,13 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     }
     let Some(action) = BombAction::prepare(b, uid, bomb_sub) else { return false; };
     if !action.can_target(b, uid, dest_tile) { return false; }
-    let BombAction { bit, in_bag, sw_ap, ap_c, fat_c, .. } = action;
+    let BombAction { bit, in_bag, sling, sw_ap, ap_c, fat_c, .. } = action;
     let a = b.actors[uid];
-    if in_bag && sw_ap == 0 {
-        consume_free_item_swap(&mut b.actors[uid], false, false);
+    if in_bag {
+        if sw_ap == 0 {
+            consume_free_item_swap(&mut b.actors[uid], false, false);
+        }
+        b.actors[uid].deep_cuts_target_uid = -1;
     }
     b.actors[uid].ap -= sw_ap + ap_c;
     if b.actors[uid].uses_fatigue() {
@@ -267,6 +286,9 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     }
     b.actors[uid].used_skill = 1;
     on_actor_used_active_skill(b, uid, false);
+    if !sling {
+        consume_offhand_training_if_active(b, uid);
+    }
     on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     apply_fly_swarm_action_fatigue(b, uid);
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
@@ -406,6 +428,12 @@ pub fn execute_unleash_pet_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     }
     b.actors[uid].used_skill = 1;
     b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
+    for si in 0..(b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+        if b.actors[uid].skill_slots[si].ssid == SSID_UNLEASH_PET {
+            b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
+        }
+    }
+    on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     let nu = b.n_actors;
     let mut pet = FlatActor::default();
     pet.uid = nu as u16;
@@ -475,6 +503,8 @@ pub fn execute_cover_ally_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> 
         b.actors[uid].fat = (b.actors[uid].fat + cov_fat).min(b.actors[uid].fat_max);
     }
     on_actor_used_active_skill(b, uid, false);
+    consume_offhand_training_if_active(b, uid);
+    on_non_free_skill_executed(b, uid, cov_ap, false, false, false, false, false);
     clear_cover_ally_link(b, uid);
     clear_cover_ally_link(b, au);
     b.actors[uid].cover_ally_uid = au as i16;

@@ -18,7 +18,7 @@ use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 
 pub const MAX_EBC_CANDS: usize = 16;
@@ -278,10 +278,26 @@ impl EnemyBcModel {
 }
 
 static GLOBAL_EBC: RwLock<Option<Arc<EnemyBcModel>>> = RwLock::new(None);
+/// Fast lock-free presence bit paired with `GLOBAL_EBC` so regime checks avoid read-lock + Arc churn.
+static EBC_LOADED: AtomicBool = AtomicBool::new(false);
 /// Gen 86 runtime temperature (milli-units, default 550 = 0.55; sharper than Gen 85's 0.70).
 static EBC_TEMP_MILLIS: AtomicU32 = AtomicU32::new(550);
 /// Gen 86 runtime aggro mix ratio (milli-units, default 300 = 0.30 -> 70% EBC + 30% Aggro).
 static EBC_AGGRO_PROB_MILLIS: AtomicU32 = AtomicU32::new(300);
+
+/// Serializes unit tests that mutate/read global EBC state or measure single-core EBC overhead.
+#[cfg(test)]
+pub static EBC_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+pub fn lock_ebc_for_test() -> std::sync::MutexGuard<'static, ()> {
+    EBC_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[inline]
+pub fn has_enemy_bc_model() -> bool {
+    EBC_LOADED.load(Ordering::Acquire)
+}
 
 #[inline]
 pub fn get_ebc_temp() -> f32 {
@@ -309,18 +325,29 @@ pub fn load_enemy_bc_bytes(bytes: &[u8]) -> Result<(), String> {
     let m = EnemyBcModel::from_bytes(bytes)?;
     let mut guard = GLOBAL_EBC.write().map_err(|_| "GLOBAL_EBC poisoned".to_string())?;
     *guard = Some(Arc::new(m));
+    EBC_LOADED.store(true, Ordering::Release);
     Ok(())
 }
 
 pub fn clear_enemy_bc_model() {
     if let Ok(mut guard) = GLOBAL_EBC.write() {
         *guard = None;
+        EBC_LOADED.store(false, Ordering::Release);
     }
 }
 
 #[inline]
 pub fn get_enemy_bc_model() -> Option<Arc<EnemyBcModel>> {
+    if !EBC_LOADED.load(Ordering::Acquire) {
+        return None;
+    }
     GLOBAL_EBC.read().ok().and_then(|g| g.clone())
+}
+
+#[inline]
+pub fn get_enemy_bc_snapshot() -> Option<(Arc<EnemyBcModel>, f32, f32)> {
+    let m = get_enemy_bc_model()?;
+    Some((m, get_ebc_temp(), get_ebc_aggro_prob()))
 }
 
 /// Deterministic zero-string enemy family classifier (`0..=6`) from `FlatActor` flags/skills.
@@ -2862,9 +2889,11 @@ pub fn bench_ebc_single_core_throughput(n_battles: usize, seed_base: u64) -> Str
     let _ = run_pass(REGIME_ENEMY_AGGRO_PURE);
     let _ = run_pass(REGIME_ENEMY_BC);
 
-    // 5 interleaved paired passes (alternating order eliminates directional bias)
-    let mut samples: Vec<(f64, f64, f64, u64, u64)> = Vec::with_capacity(5);
-    for rep in 0..5usize {
+    // 9 interleaved paired passes (alternating order eliminates directional bias).
+    // Filter to the 3 pairs with lowest total elapsed time (`ms_p + ms_b`) to reject OS thread preemption spikes
+    // under parallel `cargo test`, then take the median `degradation_pct` of those 3 cleanest pairs.
+    let mut samples: Vec<(f64, f64, f64, u64, u64)> = Vec::with_capacity(9);
+    for rep in 0..9usize {
         let ((ms_p, rp), (ms_b, rb)) = if rep % 2 == 0 {
             (run_pass(REGIME_ENEMY_AGGRO_PURE), run_pass(REGIME_ENEMY_BC))
         } else {
@@ -2877,8 +2906,10 @@ pub fn bench_ebc_single_core_throughput(n_battles: usize, seed_base: u64) -> Str
         let deg = (mpr_b / mpr_p.max(1e-6) - 1.0) * 100.0;
         samples.push((deg, ms_p, ms_b, rp, rb));
     }
-    samples.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    let (deg_pct, ms_pure, ms_bc, sum_r_pure, sum_r_bc) = samples[2];
+    samples.sort_by(|a, b| (a.1 + a.2).partial_cmp(&(b.1 + b.2)).unwrap_or(std::cmp::Ordering::Equal));
+    let cleanest = &mut samples[..3];
+    cleanest.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let (deg_pct, ms_pure, ms_bc, sum_r_pure, sum_r_bc) = cleanest[1];
 
     // Also micro-benchmark pure MLP score_cand latency over 100,000 candidates
     let model = get_enemy_bc_model().unwrap_or_else(|| Arc::new(EnemyBcModel::default()));

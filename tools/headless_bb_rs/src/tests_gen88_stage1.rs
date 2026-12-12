@@ -42,7 +42,7 @@ fn test_g88_audit07_sling_alchemy_flask_ids_range_and_zoc_gate() {
     assert_eq!(F_CAND, 32, "Stage 1 must keep F_CAND == 32 unchanged");
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
-    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.audit44.v1");
+    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");
 
     // Verify all 5 live-probed Reforged sling alchemy flask IDs map cleanly to SSID_BOMB_* + BOMB_SLING_RANGE
     let all_five = [
@@ -1520,7 +1520,7 @@ fn test_g88_budget_500_crit_1000_no_780_clamp() {
 
     let mod_src = root.parent().unwrap().parent().unwrap();
     let mr_src = std::fs::read_to_string(mod_src.join("rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")).expect("micro_rollout.nut");
-    assert!(mr_src.contains(r#"\"protocol_version\":\"gen88.audit44.v1\""#), "micro_rollout must emit gen88.audit44.v1");
+    assert!(mr_src.contains(r#"\"protocol_version\":\"gen88.round6.v1\""#), "micro_rollout must emit gen88.round6.v1");
     assert!(mr_src.contains(r#"\"criticalBudgetMs\":1000"#), "micro_rollout must send criticalBudgetMs=1000");
     assert!(mr_src.contains("waitMs < 1500.0"), "micro_rollout waitMs safety cap must be 1500.0");
 

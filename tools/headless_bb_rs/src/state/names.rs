@@ -224,6 +224,15 @@ pub(super) fn perk2_str_to_bit(s: &str) -> u64 {
         "perk.rf_between_the_ribs" => PERK2_BETWEEN_THE_RIBS,
         "perk.rf_bully" => PERK2_BULLY,
         "perk.rf_unstoppable" => PERK2_UNSTOPPABLE,
+        "perk.rf_fresh_and_furious" => PERK2_FRESH_AND_FURIOUS,
+        "perk.rf_offhand_training" => PERK2_OFFHAND_TRAINING,
+        "perk.rf_deep_cuts" => PERK2_DEEP_CUTS,
+        "perk.rf_strength_in_numbers" => PERK2_STRENGTH_IN_NUMBERS,
+        "perk.rf_retribution" => PERK2_RETRIBUTION,
+        "perk.rf_leverage" => PERK2_LEVERAGE,
+        "perk.rf_wear_them_down" => PERK2_WEAR_THEM_DOWN,
+        "perk.rf_mauler" => PERK2_MAULER,
+        "perk.rf_dismantle" => PERK2_DISMANTLE,
         _ => 0,
     }
 }
@@ -245,6 +254,8 @@ pub(super) fn eff2_str_to_bit(s: &str) -> u64 {
         "effects.rf_grave_chill" => EFF2_GRAVE_CHILL,
         "effects.shellshocked" => EFF2_SHELLSHOCKED,
         "effects.taunted" => EFF2_TAUNTED,
+        "effects.rf_trip_artist" | "perk.rf_trip_artist" => EFF2_TRIP_ARTIST,
+        "effects.rf_worn_down" => EFF2_WORN_DOWN,
         _ => 0,
     }
 }

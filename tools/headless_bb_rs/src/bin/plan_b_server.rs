@@ -491,14 +491,14 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         capture_4table: want_4table,
     };
     let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
-    let best_idx = dec.best_idx;
-    let best_kind = dec.best_cand.kind;
-    let best_target_uid = dec.best_cand.target_uid as i64;
-    let best_dest_tile = dec.best_cand.dest_tile as i64;
+    let mut best_idx = dec.best_idx;
+    let mut best_kind = dec.best_cand.kind;
+    let mut best_target_uid = dec.best_cand.target_uid as i64;
+    let mut best_dest_tile = dec.best_cand.dest_tile as i64;
     let regime_idx = dec.regime_idx;
     let active_regime = dec.active_regime;
     let switched = dec.switched;
-    let override_active = dec.override_active;
+    let mut override_active = dec.override_active;
     let gap = dec.gap;
     let combined = dec.combined;
     let cand_q = dec.cand_q;
@@ -506,7 +506,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let nn_val = dec.nn_val;
     let nn_ms = dec.nn_ms;
 
-    let target_ext_id = if best_kind == 70 {
+    let mut target_ext_id = if best_kind == 70 {
         // Bomb subtype (0=fire, 1=daze, 2=smoke, 3=acid, 4=holy, 5=grave_chill)
         best_target_uid
     } else if best_target_uid >= 0 && (best_target_uid as usize) < actors_list.len() {
@@ -523,6 +523,15 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     } else {
         String::new()
     };
+    // Gen 88 Round 6: Never emit an empty/phantom pet-unleash skill command when no legal pet skill exists.
+    if override_active && best_kind == 71 && selected_skill_id.is_empty() {
+        override_active = false;
+        best_idx = 0;
+        best_kind = 0;
+        best_target_uid = -1;
+        best_dest_tile = -1;
+        target_ext_id = -1;
+    }
 
     let is_subtype_dest = (best_kind == 10 && best_dest_tile >= 0)
         || (best_kind == 45 && best_dest_tile < -1)

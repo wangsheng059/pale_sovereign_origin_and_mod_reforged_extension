@@ -74,6 +74,10 @@ impl FlatActor {
         if (self.effects & EFF_SPRINT) != 0 && self.uses_fatigue() {
             step_fat = (step_fat * 3 + 1) / 2;
         }
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 && self.uses_fatigue() && step_fat > 0 {
+            let raw = (step_fat as f32) * 1.1;
+            step_fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
+        }
         (step_ap, step_fat)
     }
 
@@ -347,6 +351,16 @@ impl FlatActor {
         if (self.perks2 & PERK2_PHALANX) != 0 && phalanx_allies > 0 {
             r += phalanx_allies;
         }
+        if (self.effects2 & EFF2_TRIP_ARTIST) != 0 {
+            let has_net = (self.flags2 & FL2_HAS_OFFHAND_NET) != 0
+                || (self.skills & SK_THROW_NET) != 0;
+            let cur_trip = if has_net && self.wep_reach > 0 && self.wep_reach < 4 {
+                (4 - self.wep_reach) as i32
+            } else {
+                0
+            };
+            r += cur_trip - (self.root_trip_reach_bonus as i32);
+        }
         if self.is_rooted() {
             r = ((r as f32) * 0.5).floor() as i32;
         }
@@ -381,13 +395,19 @@ impl FlatActor {
         if (self.effects2 & EFF2_FEINT_HASTE) != 0 { v += 30.0; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { v += 15.0; }
         if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 { v *= 0.80; }
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 { v *= 0.90; }
         v *= self.shellshocked_mult();
         v
     }
 
     #[inline]
     pub fn effective_bravery(&self) -> f32 {
-        let mut b = self.brav as f32;
+        self.effective_bravery_with_delta(0.0)
+    }
+
+    #[inline]
+    pub fn effective_bravery_with_delta(&self, flat_delta: f32) -> f32 {
+        let mut b = (self.brav as f32) + flat_delta;
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 {
             b += 10.0;
         }
@@ -408,7 +428,8 @@ impl FlatActor {
         b
     }
 
-    /// Exact Reforged `perk.rf_decisive` (2+ stacks: 0.85x) & `perk.rf_tempo` (locked `tempo_fat_stacks` from turn start).
+    /// Exact Reforged `perk.rf_decisive` (2+ stacks: 0.85x), `perk.rf_tempo` (locked `tempo_fat_stacks`),
+    /// and `effects.rf_worn_down` (#95: 1.1x FatigueEffectMult).
     #[inline]
     pub fn active_skill_fat_cost(&self, base_fat: i16) -> i16 {
         if base_fat <= 0 {
@@ -420,6 +441,9 @@ impl FlatActor {
         }
         if self.is_tempo_enabled() && self.tempo_fat_stacks > 0 {
             mult *= (1.0 - 0.05 * (self.tempo_fat_stacks as f32)).max(0.0);
+        }
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 {
+            mult *= 1.1;
         }
         if (mult - 1.0).abs() > 1e-4 {
             let raw = (base_fat as f32) * mult;
@@ -475,6 +499,11 @@ impl FlatActor {
             || (self.ap >= 0
                 && (self.tac_abil_mask & TAC_RF_SPRINT) != 0
                 && (self.effects & EFF_SPRINT) == 0)
+            || (self.ap >= 0
+                && self.has_free_offhand_skill_ready()
+                && (self.has_shield()
+                    || (self.skills & SK_THROW_NET) != 0
+                    || (self.bomb_mask & BOMB_ANY_MASK) != 0))
         {
             return true;
         }
@@ -878,6 +907,9 @@ impl FlatActor {
                 if has_spr && self.uses_fatigue() {
                     self.mv_fat[k] = (((self.mv_fat[k] as f32) / 1.5).round() as i32).clamp(0, 40) as u8;
                 }
+                if (self.effects2 & EFF2_WORN_DOWN) != 0 && self.uses_fatigue() {
+                    self.mv_fat[k] = (((self.mv_fat[k] as f32) / 1.1).floor() as i32).clamp(0, 40) as u8;
+                }
             }
         }
 
@@ -887,6 +919,10 @@ impl FlatActor {
         if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
         let mut init_u = self.init as f32;
         init_u /= self.shellshocked_mult().max(0.50);
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 {
+            init_u /= 0.90;
+            self.root_worn_down_baked = 1;
+        }
         if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 { init_u /= 0.80; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { init_u -= 15.0; }
         if (self.effects2 & EFF2_FEINT_HASTE) != 0 { init_u -= 30.0; }

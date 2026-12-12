@@ -233,8 +233,16 @@ pub(super) fn add_control_actions(
     // 3. Throw Net (Top-2 unrooted high-value threats with base_reach < 9, unified `slot_ap_fat` + `slot_range` + `|ΔLevel| <= 1`)
     let can_bag_net = (a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield();
     if ((a.skills & SK_THROW_NET) != 0 && !a.is_live_slot_root_unusable(SSID_THROW_NET)) || can_bag_net {
-        let sw_ap = if (a.skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&a, false, false) };
-        let (net_ap, net_fat) = a.slot_ap_fat(SSID_THROW_NET, 5, 15);
+        let eq_net = (a.skills & SK_THROW_NET) != 0;
+        let sw_ap = if eq_net { 0 } else { quick_hands_swap_ap(&a, false, false) };
+        let (mut net_ap, net_fat) = a.slot_ap_fat(SSID_THROW_NET, 5, 15);
+        if !eq_net
+            && (a.perks2 & PERK2_OFFHAND_TRAINING) != 0
+            && a.offhand_train_spent == 0
+            && a.bag_net_light != 0
+        {
+            net_ap = 0;
+        }
         let def_net_rmax = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
         let (net_rmin, net_rmax) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax);
         if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {

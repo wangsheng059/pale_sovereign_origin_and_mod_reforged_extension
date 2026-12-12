@@ -171,11 +171,27 @@ pub(super) fn add_weapon_attacks(
     let CandidateContext { b, uid, a, side, my_zoc, foes, n_active_foes, is_wide_enum, .. } = *ctx;
 
     let mut has_ranged_shot_now = false;
-    let pri_ssid = if pri.is_ranged { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
-    let pri_slot_idx = (0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS))
-        .find(|&si| a.skill_slots[si].ssid == pri_ssid || (!pri.is_ranged && a.skill_slots[si].ssid == SSID_SPLIT_MAN));
+    let pri_ssid = if pri.is_ranged {
+        SSID_PRIMARY_RANGED
+    } else if pri.is_zombie_orc_bite {
+        SSID_ZOMBIE_ORC_BITE
+    } else if pri.is_great_cleave {
+        SSID_RF_GREAT_CLEAVE
+    } else if pri.is_heavy_cleave {
+        SSID_RF_HEAVY_CLEAVE
+    } else {
+        SSID_PRIMARY_MELEE
+    };
+    let pri_slot_idx = (0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS)).find(|&si| {
+        a.skill_slots[si].ssid == pri_ssid
+            || (!pri.is_ranged
+                && matches!(
+                    a.skill_slots[si].ssid,
+                    SSID_SPLIT_MAN | SSID_RF_HEAVY_CLEAVE | SSID_RF_GREAT_CLEAVE | SSID_ZOMBIE_ORC_BITE
+                ))
+    });
     if (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
-        && a.disarm_turns == 0
+        && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost
         && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max)
         && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)))
@@ -301,9 +317,9 @@ pub(super) fn add_weapon_attacks(
         }
     }
     // 8b. Universal Secondary Single-Target Attacks (`kind = 10`, `"attack_alt"`):
-    //     Gen 88 (A3): Iterate ALL distinct secondary attack slots (`dest_tile = slot_idx >= 0`),
-    //     raise per-slot target cap to 4, and emit a lower baseline score when bonus triggers do not fire.
-    if a.disarm_turns == 0 {
+    //     Gen 88 (A3 & #87): Iterate ALL distinct secondary attack slots (`dest_tile = slot_idx >= 0`),
+    //     allow natural `SSID_ZOMBIE_ORC_BITE` even when disarmed, and emit a lower baseline score when bonus triggers do not fire.
+    {
         let (sec_idxs, sec_cnt) = a.secondary_attack_slot_indices();
         let n_sec_iter = if sec_cnt > 0 { sec_cnt } else if AttackProfile::secondary_of(&a).is_some() { 1 } else { 0 };
         for si in 0..n_sec_iter {
@@ -311,6 +327,9 @@ pub(super) fn add_weapon_attacks(
             let Some(alt_p) = AttackProfile::secondary_slot_of(&a, slot_dest) else {
                 continue;
             };
+            if a.disarm_turns != 0 && !alt_p.is_zombie_orc_bite {
+                continue;
+            }
             let slot_unusable = if slot_dest >= 0 {
                 a.is_live_slot_idx_root_unusable(slot_dest as usize)
             } else {

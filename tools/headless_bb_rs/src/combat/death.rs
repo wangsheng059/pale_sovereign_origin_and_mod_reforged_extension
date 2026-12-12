@@ -8,6 +8,58 @@ use super::effects::{
 };
 use crate::state::*;
 
+/// Gen 88 (#98): BGP Command Link ("千面归一·深渊同体", `Count >= 7`, 1/battle per victim).
+/// Runs AFTER Ghost Reform / Pale Unlife / Nine Lives and BEFORE `onLethal` / `on_actor_killed`.
+/// Picks adjacent living non-summon same-faction company ally with highest HP ratio strictly > 50%;
+/// sharer takes `ceil(dmg * 0.5)` (min 1 HP remaining), victim stays at 1 HP, and caller skips both death & pain trigger.
+pub fn try_command_link_share_death(
+    b: &mut FlatBattleState,
+    victim_uid: usize,
+    inflicted_hp_dmg: i32,
+) -> bool {
+    if victim_uid >= b.n_actors {
+        return false;
+    }
+    let v = b.actors[victim_uid];
+    if v.hp > 0 || v.cmd_link_count < 7 || v.cmd_share_used != 0 || v.tile < 0 {
+        return false;
+    }
+    let mut best_u: Option<usize> = None;
+    let mut best_ratio = 0.5f32;
+    for au in 0..b.n_actors {
+        if au == victim_uid {
+            continue;
+        }
+        let al = &b.actors[au];
+        if !al.alive()
+            || al.is_summon()
+            || al.non_combatant()
+            || al.tile < 0
+            || al.side != v.side
+            || al.faction != v.faction
+            || b.map.tile_dist(v.tile, al.tile) != 1
+        {
+            continue;
+        }
+        if (al.hp as i32) * 2 <= (al.hp_max.max(1) as i32) {
+            continue;
+        }
+        let r = (al.hp as f32) / (al.hp_max.max(1) as f32);
+        if r > best_ratio {
+            best_ratio = r;
+            best_u = Some(au);
+        }
+    }
+    let Some(sharer_uid) = best_u else {
+        return false;
+    };
+    let share = ((inflicted_hp_dmg.max(1) + 1) / 2) as i16;
+    b.actors[sharer_uid].hp = (b.actors[sharer_uid].hp - share).max(1);
+    b.actors[victim_uid].hp = 1;
+    b.actors[victim_uid].cmd_share_used = 1;
+    true
+}
+
 /// Shared exact corpse explosion stage (`necro.nut::applyBlast`) with Gen 88 (#18) once-per-blast Curse of Ages extra armor decay.
 pub fn apply_corpse_blast_stage(
     b: &mut FlatBattleState,
@@ -102,9 +154,14 @@ pub fn apply_corpse_blast_stage(
             b.actors[tgt_uid].hp = ((b.actors[tgt_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
         } else if trigger_nine_lives_if_eligible(b, tgt_uid) {
         }
+        let saved_by_share = if b.actors[tgt_uid].hp <= 0 {
+            try_command_link_share_death(b, tgt_uid, hp_dmg)
+        } else {
+            false
+        };
         if b.actors[tgt_uid].hp <= 0 {
             on_actor_killed(b, Some(caster_uid), tgt_uid, false);
-        } else if hp_dmg > 0 {
+        } else if hp_dmg > 0 && !saved_by_share {
             check_command_link_pain_trigger(b, tgt_uid, false);
         }
     } else if hp_dmg > 0 {

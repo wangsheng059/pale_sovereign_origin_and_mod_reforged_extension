@@ -402,6 +402,8 @@ pub fn execute_hook_shield_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
         b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
     }
     on_actor_used_active_skill(b, uid, false);
+    b.actors[uid].deep_cuts_target_uid = -1;
+    crate::combat::on_non_free_skill_executed(b, uid, ap_c, true, false, false, false, false);
     let mut p = AttackProfile::primary_of(&a);
     p.is_ranged = false;
     p.use_shield = false;
@@ -481,12 +483,14 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     b.occ_actor[push_t as usize] = ti as i16;
     b.actors[uid].tile = tt;
     b.actors[uid].tiles_moved += 1;
+    b.actors[uid].deep_cuts_target_uid = -1;
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[ti].tile = push_t;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY);
     clear_cover_ally_link(b, uid);
     validate_cover_ally_links(b, ti);
+    crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     true
 }
 
@@ -514,10 +518,12 @@ pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
     }
     b.actors[uid].used_skill = 1;
     b.actors[uid].tile = tt;
+    b.actors[uid].deep_cuts_target_uid = -1;
     b.actors[ti].tile = at;
     b.occ_actor[tt as usize] = uid as i16;
     b.occ_actor[at as usize] = ti as i16;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    crate::combat::on_non_free_skill_executed(b, uid, ap_c, true, false, false, false, false);
     if (b.actors[ti].flags & FL_IMM_STUN) == 0 && (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
         b.actors[ti].stun_turns = b.actors[ti].stun_turns.max(1);
         b.actors[ti].effects |= EFF_STUNNED;
@@ -588,5 +594,6 @@ pub fn execute_sm_stance_rs(b: &mut FlatBattleState, uid: usize, stance_id: i16)
             b.actors[uid].flags2 |= FL2_HAS_LINE_BREAKER;
         }
     }
+    crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     true
 }

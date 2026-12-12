@@ -84,6 +84,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
+                consume_offhand_training_if_active(b, uid);
                 on_non_free_skill_executed(b, uid, sw_ap, false, false, false, false, false);
                 return 1;
             }
@@ -91,8 +92,18 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         6 => {
             let ti = cand.target_uid as usize;
-            let sw_ap = if (b.actors[uid].skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&b.actors[uid], false, false) };
-            let (net_ap, fc) = b.actors[uid].slot_ap_fat(SSID_THROW_NET, 5, 15);
+            let had_eq_net = (b.actors[uid].skills & SK_THROW_NET) != 0;
+            let sw_ap = if had_eq_net { 0 } else { quick_hands_swap_ap(&b.actors[uid], false, false) };
+            let (mut net_ap, fc) = b.actors[uid].slot_ap_fat(SSID_THROW_NET, 5, 15);
+            if !had_eq_net
+                && (b.actors[uid].perks2 & PERK2_OFFHAND_TRAINING) != 0
+                && b.actors[uid].offhand_train_spent == 0
+                && b.actors[uid].bag_net_light != 0
+                && !b.actors[uid].is_2h()
+                && !b.actors[uid].has_shield()
+            {
+                net_ap = 0;
+            }
             let def_net_rmax = if (b.actors[uid].perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
             let (net_rmin, net_rmax) = b.actors[uid].slot_range(SSID_THROW_NET, 1, def_net_rmax);
             if ti < b.n_actors && b.actors[ti].alive() && !b.actors[ti].is_rooted() && b.actors[ti].base_reach < 9 && (b.actors[ti].flags & FL_IMM_ROOT) == 0
@@ -101,10 +112,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && b.actors[uid].ap >= sw_ap + net_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
             {
                 let d_net = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                if sw_ap == 0 && (b.actors[uid].skills & SK_THROW_NET) == 0 {
-                    consume_free_item_swap(&mut b.actors[uid], false, false);
+                if !had_eq_net {
+                    if sw_ap == 0 {
+                        consume_free_item_swap(&mut b.actors[uid], false, false);
+                    }
+                    b.actors[uid].deep_cuts_target_uid = -1;
                 }
-                let had_eq_net = (b.actors[uid].skills & SK_THROW_NET) != 0;
                 b.actors[uid].ap -= sw_ap + net_ap;
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
@@ -118,6 +131,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 }
                 b.actors[ti].effects |= EFF_NET;
                 apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                consume_offhand_training_if_active(b, uid);
                 on_non_free_skill_executed(b, uid, net_ap, false, false, false, false, false);
                 return 1;
             }
@@ -135,8 +149,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && b.actors[uid].ap >= sw_ap + dis_ap
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + dis_fat <= b.actors[uid].fat_max)
             {
-                if sw_ap == 0 && (b.actors[uid].skills & SK_DISARM) == 0 {
-                    consume_free_item_swap(&mut b.actors[uid], false, false);
+                if (b.actors[uid].skills & SK_DISARM) == 0 {
+                    if sw_ap == 0 {
+                        consume_free_item_swap(&mut b.actors[uid], false, false);
+                    }
+                    b.actors[uid].deep_cuts_target_uid = -1;
                 }
                 b.actors[uid].ap -= sw_ap;
                 let mut p = AttackProfile::primary_of(&b.actors[uid]);
@@ -228,34 +245,38 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         10 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
+            if ti < b.n_actors && b.actors[ti].alive() {
                 let p = AttackProfile::secondary_slot_of(&b.actors[uid], cand.dest_tile)
                     .unwrap_or_else(|| AttackProfile::primary_of(&b.actors[uid]));
-                let dev_cd_ok = (p.sec_flags & SEC_FL_DEVASTATING_BLOW) == 0
-                    || b.round > b.actors[uid].devastating_cd_until;
-                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs();
-                let geom_ok = if p.is_lunge {
-                    !b.actors[uid].is_rooted() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
-                } else if p.is_ranged {
-                    let elev = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).max(0) as i32;
-                    d >= p.min_r && d <= p.max_r + elev && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
-                } else {
-                    d >= p.min_r && d <= p.max_r && dl <= 1
-                };
-                if dev_cd_ok && geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
+                if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
+                    let dev_cd_ok = (p.sec_flags & SEC_FL_DEVASTATING_BLOW) == 0
+                        || b.round > b.actors[uid].devastating_cd_until;
+                    let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                    let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs();
+                    let geom_ok = if p.is_lunge {
+                        !b.actors[uid].is_rooted() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
+                    } else if p.is_ranged {
+                        let elev = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).max(0) as i32;
+                        d >= p.min_r && d <= p.max_r + elev && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
+                    } else {
+                        d >= p.min_r && d <= p.max_r && dl <= 1
+                    };
+                    if dev_cd_ok && geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
         ATTACK_PRIMARY_KIND => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
+            if ti < b.n_actors && b.actors[ti].alive() {
                 let p = AttackProfile::primary_of(&b.actors[uid]);
-                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32;
-                let max_r_eff = p.max_r + if p.is_ranged { dl.max(0) } else { 0 };
-                let geom_ok = d >= p.min_r && d <= max_r_eff && (p.is_ranged || dl.abs() <= 1) && (!p.is_ranged || has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile));
-                if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
+                if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
+                    let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                    let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32;
+                    let max_r_eff = p.max_r + if p.is_ranged { dl.max(0) } else { 0 };
+                    let geom_ok = d >= p.min_r && d <= max_r_eff && (p.is_ranged || dl.abs() <= 1) && (!p.is_ranged || has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile));
+                    if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
@@ -337,6 +358,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     apply_fly_swarm_action_fatigue(b, uid);
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
+                    b.actors[uid].deep_cuts_target_uid = -1;
                     b.occ_actor[t_al as usize] = uid as i16;
                     b.occ_actor[t_me as usize] = au as i16;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
@@ -445,6 +467,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 b.actors[uid].ap -= ps_ap;
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + ps_fat).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
+                on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
                 let nu = b.n_actors;
                 let mut m = FlatActor::default();
                 m.uid = nu as u16;
@@ -762,6 +785,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                             p.dmg_meta = dm;
                             p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
                         }
+                        p.defer_aoe_retrib_clear = true;
                         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
                         execute_attack(b, uid, tgts[0], &p);
                         for &extra_u in &tgts[1..nt] {
@@ -773,6 +797,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                                 execute_attack(b, uid, extra_u, &p_free);
                             }
                         }
+                        b.actors[uid].retribution_stacks = 0;
                         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
                         if b.death_burst_defer_depth == 0 {
                             flush_pending_death_bursts(b);
@@ -821,6 +846,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                             p.dmg_meta = dm;
                             p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
                         }
+                        p.defer_aoe_retrib_clear = true;
                         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
                         execute_attack(b, uid, tgts[0], &p);
                         b.actors[uid].flags &= !FL_IS_LOADED;
@@ -833,6 +859,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                                 execute_attack(b, uid, extra_u, &p_free);
                             }
                         }
+                        b.actors[uid].retribution_stacks = 0;
                         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
                         if b.death_burst_defer_depth == 0 {
                             flush_pending_death_bursts(b);
@@ -1228,6 +1255,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                             p.min_r = ar_rmin;
                             p.max_r = ar_rmax;
                             p.dmg_mult *= 0.65;
+                            p.defer_aoe_retrib_clear = true;
                             b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
                             execute_attack(b, uid, tgts[0], &p);
                             for &extra_u in &tgts[1..nt] {
@@ -1239,6 +1267,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                                     execute_attack(b, uid, extra_u, &p_free);
                                 }
                             }
+                            b.actors[uid].retribution_stacks = 0;
                             b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
                             if b.death_burst_defer_depth == 0 {
                                 flush_pending_death_bursts(b);

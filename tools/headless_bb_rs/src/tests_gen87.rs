@@ -673,6 +673,8 @@ fn test_g87_ebc_v3_ancient_shieldwall_and_beast_flank_cands() {
 
 #[test]
 fn test_g87_ebc_v3_single_core_overhead_under_15pct() {
+    let _ebc_guard = lock_ebc_for_test();
+    set_ebc_runtime_params(0.55, 0.30);
     // Validate 56-dim EBC2 model size < 8.5 KB, round-trip byte exactness, and single-core playout overhead < 15%!
     let mut m = EnemyBcModel::default();
     for h in 0..EBC_HIDDEN_DIM {
@@ -698,6 +700,7 @@ fn test_g87_ebc_v3_single_core_overhead_under_15pct() {
         load_enemy_bc_bytes(&bytes).expect("load synthetic EBC2");
     }
     let report_str = bench_ebc_single_core_throughput(24, 87012);
+    clear_enemy_bc_model();
     let rep: Value = serde_json::from_str(&report_str).expect("parse throughput json");
     let deg = rep["degradation_pct"].as_f64().unwrap_or(99.0);
     assert!(deg < 15.0, "EBC2 single-core overhead MUST stay < 15%, got {:.2}% ({})", deg, report_str);

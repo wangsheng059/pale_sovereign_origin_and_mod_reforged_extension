@@ -208,6 +208,7 @@ fn test_g86_tier7_summon_mastery_upgrade() {
 
 #[test]
 fn test_g86_eb_gate_and_fast_screen_safety_valves() {
+    let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
     // 1. Fast-Screen safety valves
     let probs_clear = [0.82f32, 0.08, 0.05, 0.05];
     assert!(check_fast_screen_eligible(&probs_clear, 0.20, 0, 0.90, 0, false, false, false, 0.85, 0.72, 0.18, 0.94));
@@ -249,6 +250,7 @@ fn test_g86_eb_gate_and_fast_screen_safety_valves() {
 
 #[test]
 fn test_g86_eval_battles_batch_1_vs_4_worker_parity() {
+    let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
     let dev_path = std::path::Path::new("..")
         .join("headless_bb")
         .join("data")
@@ -289,6 +291,7 @@ fn test_g86_eval_battles_batch_1_vs_4_worker_parity() {
 
 #[test]
 fn test_g86_head_to_head_mirror_roundtrip() {
+    let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
     let dev_path = std::path::Path::new("..")
         .join("headless_bb")
         .join("data")

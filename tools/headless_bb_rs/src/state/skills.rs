@@ -144,6 +144,10 @@ pub const SSID_RUPTURE: u8 = 135;
 pub const SSID_AOE_REAP: u8 = 136;
 pub const SSID_AOE_THRESH: u8 = 137;
 pub const SSID_PALE_ARROW_RAIN: u8 = 138;
+// Gen 88 Round 6 (#87-#88): Independent zombie orc bite & heavy/great cleave slots
+pub const SSID_ZOMBIE_ORC_BITE: u8 = 139;
+pub const SSID_RF_HEAVY_CLEAVE: u8 = 140;
+pub const SSID_RF_GREAT_CLEAVE: u8 = 141;
 // Backward-compatible group aliases
 pub const SSID_SM_STANCE: u8 = SSID_SM_STANCE_HS;
 pub const SSID_OFFICER_CMD: u8 = SSID_RF_COMMAND;
@@ -190,6 +194,12 @@ pub const SDMG_NO_HITCHANCE: u8 = 1 << 4;
 pub const SDMG_WEP_SWORD: u8 = 1 << 5;
 pub const SDMG_WEP_HAMMER: u8 = 1 << 6;
 pub const SDMG_IS_WEAPON: u8 = 1 << 7;
+
+// ---- Per-slot weapon/offhand item metadata (`FlatActor::slot_wep_meta`) ----
+// Keeps `size_of::<SkillSlot>() == 12` strictly invariant.
+pub const SWEP_AXE: u8 = 1 << 0;
+pub const SWEP_CLEAVER: u8 = 1 << 1;
+pub const SWEP_OFFHAND_ITEM: u8 = 1 << 2;
 
 // ---- Per-actor `actives.rf_passing_step` trigger config (`FlatActor::passing_step_cfg`) ----
 pub const PSCFG_REQ_SWORD: u8 = 1 << 0;
@@ -502,7 +512,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.throw_acid_flask" | "actives.sling_acid_flask" | "actives.rf_sling_acid_flask" => SSID_BOMB_ACID,
         "actives.throw_holy_water" | "actives.sling_holy_water" | "actives.rf_sling_holy_water" => SSID_BOMB_HOLY,
         "actives.unleash_wardog" | "actives.unleash_wolf" | "actives.unleash_direwolf"
-        | "actives.unleash_armored_wardog" | "actives.unleash_hound" => SSID_UNLEASH_PET,
+        | "actives.unleash_armored_wardog" | "actives.unleash_hound"
+        | "actives.unleash_companion" => SSID_UNLEASH_PET,
         "actives.pale_crusader_sanctify" => SSID_CRUS_SANCTIFY,
         "actives.pale_crusader_holy_smite" => SSID_CRUS_HOLY_SMITE,
         "actives.pale_crusader_indictment" => SSID_CRUS_INDICTMENT,
@@ -533,6 +544,9 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.whip" | "actives.hyena_bite" | "actives.werewolf_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" => SSID_PRIMARY_MELEE,
+        "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
+        "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
+        "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,
         s if s.starts_with("actives.pale_") || s.starts_with("actives.bgp_") => SSID_PALE_SPECIAL,
         _ => SSID_NONE,
     }

@@ -40,6 +40,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                     a.dmg_min = 32 + t * 9; a.dmg_max = 50 + t * 11; a.arm_mult = 0.65; a.dir_mult = 0.35;
                     a.pri_ap = 4; a.pri_fat = 10; a.pri_min_r = 2; a.pri_max_r = 7; a.pri_dist_pen = -4; a.ideal_range = 6;
                     a.flags |= FL_IS_2H | FL_IS_RANGED | FL_IS_BOW; a.skills = SK_PRIMARY_RANGED | SK_AIMED_SHOT; a.perks = PERK_DODGE | PERK_BULLSEYE;
+                    if make_champ { a.perks2 |= PERK2_FRESH_AND_FURIOUS; }
                 }
                 _ => {
                     a.hp_max = scale_enemy_hp(115, t, 24); a.fat_max = 115; a.msk = 70 + t * 9; a.mdef = 16 + t * 6; a.rdef = 14 + t * 5;
@@ -58,6 +59,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                     a.body_arm_max = 80 + t * 42; a.head_arm_max = 70 + t * 38;
                     a.dmg_min = 32 + t * 9; a.dmg_max = 48 + t * 10; a.pri_ap = 4; a.pri_fat = 10;
                     a.flags |= FL_UNDEAD | FL_IS_ZOMBIE | FL_IMM_BLEED; a.skills = SK_PRIMARY_MELEE;
+                    a.perks2 |= PERK2_WEAR_THEM_DOWN;
                 }
                 1 => {
                     a.hp_max = scale_enemy_hp(180, t, 32); a.fat_max = 120; a.ap = 7; a.ap_max = 7; a.msk = 68 + t * 10; a.mdef = 8 + t * 6; a.morale = MORALE_IGNORE; a.init = 50;
@@ -140,7 +142,8 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
             a.effects |= EFF_UNHOLD_RACIAL;
             a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_FLING_BACK;
             a.perks = PERK_STEEL_BROW | PERK_PATHFINDER | PERK_CRIPPLING;
-            a.perks2 |= PERK2_RATTLE | PERK2_RATTLE_ANY_WEP;
+            a.perks2 |= PERK2_RATTLE | PERK2_RATTLE_ANY_WEP | PERK2_DISMANTLE;
+            a.effects2 |= EFF2_DISMANTLE_ANY_WEP;
         }
         5 => {
             // Gen 80 Beasts Sub-type B: Webknecht Spider + Frenzied Direwolf Swarm
@@ -157,6 +160,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                 a.dmg_min = 28 + t * 8; a.dmg_max = 42 + t * 9; a.arm_mult = 0.78; a.dir_mult = 0.30; a.pri_ap = 4; a.pri_fat = 8;
                 a.flags |= FL_BEAST | FL_IMM_DISARM; a.skills = SK_PRIMARY_MELEE | SK_WEB | SK_SPIDER_BITE | SK_FOOTWORK;
                 a.perks = PERK_PATHFINDER | PERK_BACKSTABBER;
+                a.perks2 |= PERK2_STRENGTH_IN_NUMBERS; a.sin_root_adj = 0;
             }
         }
         6 => {
@@ -170,7 +174,8 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                 a.dmg_min = 44 + t * 11; a.dmg_max = 66 + t * 12; a.arm_mult = 1.15; a.dir_mult = 0.41; a.pri_ap = 4; a.pri_fat = 16;
                 a.flags |= FL_BEAST | FL_HVT_ELITE | FL_IMM_KB | FL_IMM_STUN | FL_IMM_DISARM | if is_arm { FL_IS_ARMORED_UNHOLD } else { 0 };
                 a.effects |= EFF_UNHOLD_RACIAL; a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_FLING_BACK; a.perks = PERK_STEEL_BROW | PERK_PATHFINDER;
-                a.perks2 |= PERK2_RATTLE | PERK2_RATTLE_ANY_WEP;
+                a.perks2 |= PERK2_RATTLE | PERK2_RATTLE_ANY_WEP | PERK2_DISMANTLE;
+                a.effects2 |= EFF2_DISMANTLE_ANY_WEP;
             } else {
                 // Frenzied Hyena (14 AP, 20 FatRec, high-Init bleed + Overwhelm)
                 a.hp_max = scale_enemy_hp(140, t, 26); a.fat_max = 160; a.ap = 14; a.ap_max = 14; a.fat_rec = 20; a.msk = 64 + t * 8; a.mdef = 12 + t * 4; a.rdef = 10; a.init = 156;
@@ -191,6 +196,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                     a.flags |= FL_IS_GOBLIN | FL_HAS_SHIELD | FL_BAG_NET; a.sh_cond = 24; a.sh_mdef = 15; a.sh_rdef = 20;
                     a.skills = SK_PRIMARY_MELEE | SK_THROW_NET | SK_FOOTWORK | SK_SHIELDWALL;
                     a.perks = PERK_DODGE | PERK_QUICK_HANDS | PERK_PATHFINDER;
+                    a.perks2 |= PERK2_STRENGTH_IN_NUMBERS; a.sin_root_adj = 0;
                 }
                 1 => {
                     // Goblin Ambusher (Poison Bow + Footwork + Bullseye)
@@ -201,7 +207,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                     a.flags |= FL_IS_GOBLIN | FL_IS_2H | FL_IS_RANGED | FL_IS_BOW;
                     a.skills = SK_PRIMARY_RANGED | SK_AIMED_SHOT | SK_FOOTWORK;
                     a.perks = PERK_DODGE | PERK_BULLSEYE | PERK_PATHFINDER;
-                    a.perks2 |= PERK2_GOBLIN_POISONER;
+                    a.perks2 |= PERK2_GOBLIN_POISONER | PERK2_STRENGTH_IN_NUMBERS; a.sin_root_adj = 0;
                 }
                 _ => {
                     if rng.randint(0, 1) == 0 {
@@ -212,6 +218,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                         a.flags |= FL_IS_GOBLIN | FL_HVT_CASTER;
                         a.skills = SK_PRIMARY_MELEE | SK_WEB | SK_FOOTWORK;
                         a.perks = PERK_NIMBLE | PERK_DODGE | PERK_PATHFINDER;
+                        a.perks2 |= PERK2_STRENGTH_IN_NUMBERS; a.sin_root_adj = 0;
                     } else {
                         // Goblin Overseer (`FL_HVT_ELITE` Heavy Xbow knockback sniper!)
                         a.hp_max = scale_enemy_hp(70, t, 18); a.fat_max = 115; a.rsk = 72 + t * 10; a.mdef = 16 + t * 6; a.rdef = 20 + t * 6; a.init = 122; a.ammo = 14;
@@ -221,6 +228,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                         a.flags |= FL_IS_GOBLIN | FL_HVT_ELITE | FL_IS_2H | FL_IS_RANGED | FL_IS_XBOW | FL_IS_LOADED;
                         a.skills = SK_PRIMARY_RANGED | SK_RELOAD | SK_FOOTWORK;
                         a.perks = PERK_NIMBLE | PERK_BULLSEYE | PERK_OVERWHELM;
+                        a.perks2 |= PERK2_STRENGTH_IN_NUMBERS; a.sin_root_adj = 0;
                     }
                 }
             }
@@ -235,8 +243,9 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                     a.body_arm_max = 105 + t * 40; a.head_arm_max = 95 + t * 35;
                     if is_pole {
                         a.dmg_min = 44 + t * 11; a.dmg_max = 64 + t * 13; a.arm_mult = 1.25; a.dir_mult = 0.30;
-                        a.pri_ap = 5; a.pri_fat = 14; a.pri_min_r = 1; a.pri_max_r = 2; a.ideal_range = 2; a.reach = 7;
+                        a.pri_ap = 5; a.pri_fat = 14; a.pri_min_r = 1; a.pri_max_r = 2; a.wep_max_r = 2; a.ideal_range = 2; a.reach = 7;
                         a.flags |= FL_IS_2H | FL_HAS_POLEARM_WEP; a.skills = SK_PRIMARY_MELEE; a.perks = PERK_NIMBLE | PERK_DODGE;
+                        a.perks2 |= PERK2_LEVERAGE;
                     } else {
                         a.dmg_min = 34 + t * 9; a.dmg_max = 50 + t * 11; a.pri_ap = 4; a.pri_fat = 10;
                         a.flags |= FL_HAS_SHIELD; a.sh_cond = 32; a.sh_mdef = 15; a.sh_rdef = 15;
@@ -286,11 +295,12 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
             a.dmg_max = if is_hg { 70 + t * 14 } else { 52 + t * 11 };
             a.arm_mult = 1.20; a.dir_mult = 0.35;
             a.pri_ap = if is_pike { 5 } else if is_hg { 6 } else { 4 };
-            a.pri_min_r = 1; a.pri_max_r = if is_pike { 2 } else { 1 }; a.ideal_range = a.pri_max_r;
+            a.pri_min_r = 1; a.pri_max_r = if is_pike { 2 } else { 1 }; a.wep_max_r = a.pri_max_r as u8; a.ideal_range = a.pri_max_r;
             a.flags |= FL_UNDEAD | FL_SKELETON | FL_IMM_BLEED | if is_pike || is_hg { FL_IS_2H } else { FL_HAS_SHIELD };
             if !is_pike && !is_hg { a.sh_cond = 38; a.sh_mdef = 18; a.sh_rdef = 18; }
             a.skills = SK_PRIMARY_MELEE | if !is_pike && !is_hg { SK_SHIELDWALL } else { 0 };
             a.perks = PERK_BATTLE_FORGED | PERK_SHIELD_MASTERY;
+            if is_pike { a.perks2 |= PERK2_LEVERAGE; }
         }
         10 => {
             // Gen 81 NEW: Heavy Armored Orc Assault Camp (Orc Warlord + Heavy Orc Warriors + Berserkers + Young!)

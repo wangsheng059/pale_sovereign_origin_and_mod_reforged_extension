@@ -331,6 +331,35 @@ pub fn parse_live_public_json_with_skill_maps(
                 if (wm & (1 << 7)) != 0 { a.flags2 |= FL2_HAS_FIREARM; }
                 if (wm & (1 << 8)) != 0 { a.flags2 |= FL2_HAS_DAGGER_WEP; }
             }
+            if av.get("isAxe").and_then(|x| x.as_bool()).unwrap_or(false) { a.wep_is_axe = 1; }
+            if let Some(wrm) = av.get("wepRMax").and_then(|x| x.as_u64()) {
+                a.wep_max_r = wrm.clamp(1, 12) as u8;
+            } else if !av.get("isRng").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.wep_max_r = a.pri_max_r.max(1) as u8;
+            }
+            if let Some(wh) = av.get("wepHead").and_then(|x| x.as_i64()) {
+                a.wep_head_add = wh.clamp(-50, 100) as i8;
+            }
+            if let Some(hc) = av.get("headC").and_then(|x| x.as_i64()) {
+                a.head_chance = hc.clamp(0, 100) as i16;
+            } else if a.wep_head_add != 0 {
+                a.head_chance = (25 + a.wep_head_add as i16).clamp(0, 100);
+            }
+            if let Some(wda) = av.get("wepDirAdd").and_then(|x| x.as_i64()) {
+                a.wep_dir_add_pct = wda.clamp(-50, 100) as i8;
+            }
+            if let Some(wr) = av.get("wepReach").and_then(|x| x.as_i64()) {
+                a.wep_reach = wr.clamp(0, 20) as i8;
+            }
+            if let Some(ost) = av.get("offStam").and_then(|x| x.as_i64()) {
+                a.offhand_stam_mod = ost.clamp(-60, 20) as i8;
+            }
+            if let Some(bnl) = av.get("bagNetLight").and_then(|x| x.as_bool()) {
+                a.bag_net_light = if bnl { 1 } else { 0 };
+            }
+            if let Some(bbl) = av.get("bagBombLight").and_then(|x| x.as_u64()) {
+                a.bag_bomb_light_mask = (bbl & 0xFF) as u8;
+            }
             if av.get("isSoulCol").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOUL_COLLECTIBLE; }
             if av.get("isSoulBnd").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOULBOUND_CORPSE_SRC; }
             a.skills = SK_PRIMARY_MELEE;
@@ -364,6 +393,7 @@ pub fn parse_live_public_json_with_skill_maps(
                 a.flags |= FL_BEAST | FL_HVT_ELITE | FL_IMM_KB | FL_IMM_DISARM;
                 a.effects |= EFF_UNHOLD_RACIAL;
                 a.perks2 |= PERK2_RATTLE_ANY_WEP;
+                a.effects2 |= EFF2_DISMANTLE_ANY_WEP;
             }
             if av.get("canWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_WEB; }
             if av.get("canFling").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FLING_BACK; }
@@ -719,6 +749,9 @@ pub fn parse_live_public_json_with_skill_maps(
             if av.get("cmdSwapSp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
                 a.cmd_swap_spent = 1;
             }
+            if av.get("cmdShareU").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.cmd_share_used = 1;
+            }
             if let Some(ct) = av.get("cultT").and_then(|x| x.as_i64()) {
                 a.cultist_tier = ct.clamp(-1, 10) as i8;
             }
@@ -807,6 +840,67 @@ pub fn parse_live_public_json_with_skill_maps(
             if av.get("hasDDeal").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DEATH_DEALER; }
             if av.get("hasRibs").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BETWEEN_THE_RIBS; }
             if av.get("hasBully").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BULLY; }
+            // Gen 88 Round 6 (#89-#97) live perks & runtime states
+            if av.get("hasFaF").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FRESH_AND_FURIOUS; }
+            if av.get("fafSp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.perks2 |= PERK2_FRESH_AND_FURIOUS;
+                a.faf_spent = 1;
+            }
+            if av.get("fafRec").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.perks2 |= PERK2_FRESH_AND_FURIOUS;
+                a.faf_req_recover = 1;
+            }
+            if av.get("hasOffTr").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_OFFHAND_TRAINING;
+                a.effects2 |= EFF2_TRIP_ARTIST;
+            }
+            if av.get("offTrSp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.perks2 |= PERK2_OFFHAND_TRAINING;
+                a.offhand_train_spent = 1;
+            }
+            if let Some(otm) = av.get("offTrMask").and_then(|x| x.as_u64()) {
+                a.root_offhand_train_disc_mask = (otm & 0x00FF_FFFF) as u32;
+            }
+            if av.get("hasTrip").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_TRIP_ARTIST; }
+            if av.get("tripSp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.effects2 |= EFF2_TRIP_ARTIST;
+                a.trip_artist_spent = 1;
+            }
+            if av.get("hasDCut").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DEEP_CUTS; }
+            if av.get("hasSiN").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_STRENGTH_IN_NUMBERS; }
+            if let Some(sa) = av.get("sinAdj").and_then(|x| x.as_i64()) {
+                a.perks2 |= PERK2_STRENGTH_IN_NUMBERS;
+                a.sin_root_adj = sa.clamp(0, 6) as i8;
+            }
+            if av.get("hasRetr").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RETRIBUTION; }
+            if let Some(rs) = av.get("retrSt").and_then(|x| x.as_u64()) {
+                a.perks2 |= PERK2_RETRIBUTION;
+                a.retribution_stacks = rs.min(60) as u8;
+                a.root_retrib_stacks = a.retribution_stacks;
+            }
+            if av.get("hasLev").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_LEVERAGE; }
+            if av.get("levForce").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_LEVERAGE;
+                a.effects2 |= EFF2_LEVERAGE_FORCED;
+            }
+            if av.get("hasWtD").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_WEAR_THEM_DOWN; }
+            if av.get("isWorn").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_WORN_DOWN; }
+            if av.get("hasMaul").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_MAULER; }
+            if av.get("maulAnyW").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_MAULER;
+                a.effects2 |= EFF2_MAULER_ANY_WEP;
+            }
+            if av.get("hasDism").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DISMANTLE; }
+            if av.get("dismAnyW").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_DISMANTLE;
+                a.effects2 |= EFF2_DISMANTLE_ANY_WEP;
+            }
+            if let Some(dh) = av.get("dismH").and_then(|x| x.as_u64()) {
+                a.dismantled_head = dh.min(20) as u8;
+            }
+            if let Some(db) = av.get("dismB").and_then(|x| x.as_u64()) {
+                a.dismantled_body = db.min(20) as u8;
+            }
             if av.get("bvSpent").and_then(|x| x.as_bool()).unwrap_or(false) { a.bestial_vigor_spent = 1; }
             if av.get("bvBonus").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_BESTIAL_VIGOR; }
             if let Some(sct) = av.get("sCurseT").and_then(|x| x.as_i64()) {
@@ -901,6 +995,8 @@ pub fn parse_live_public_json_with_skill_maps(
                         a.passing_step_cfg &= !PSCFG_REQ_CUTTING;
                     } else if ps == "perk.rf_swordmaster_blade_dancer" {
                         a.passing_step_cfg &= !PSCFG_REQ_OFFHAND_FREE;
+                    } else if ps == "perk.rf_offhand_training" || ps == "perk.rf_trip_artist" {
+                        a.effects2 |= EFF2_TRIP_ARTIST;
                     }
                 }
             }
@@ -1110,6 +1206,59 @@ pub fn parse_live_public_json_with_skill_maps(
             let mut actor_skill_map = LiveActorSkillMap::default();
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots_with_map(sk_slots, &mut actor_skill_map);
+                let raw_cmb = a.root_combo_disc_mask;
+                let raw_ot = a.root_offhand_train_disc_mask;
+                let mut remapped_cmb = 0u32;
+                let mut remapped_ot = 0u32;
+                let bap_arr = av.get("skBaseAp").and_then(|x| x.as_array());
+                let sw_arr = av.get("skWep").and_then(|x| x.as_array());
+                let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+                for idx in 0..n_sl {
+                    let ri_i8 = actor_skill_map.raw_row_idx[idx];
+                    if ri_i8 < 0 { continue; }
+                    let ri = ri_i8 as usize;
+                    if let Some(arr) = bap_arr {
+                        if let Some(v_ap) = arr.get(ri).and_then(|x| x.as_i64()) {
+                            a.slot_base_ap[idx] = v_ap.clamp(-1, 12) as i8;
+                        }
+                    }
+                    if let Some(arr) = sw_arr {
+                        if let Some(v_w) = arr.get(ri).and_then(|x| x.as_u64()) {
+                            a.slot_wep_meta[idx] = (v_w & 0xFF) as u8;
+                        }
+                    }
+                    if ri < 24 {
+                        if (raw_cmb & (1u32 << ri)) != 0 {
+                            remapped_cmb |= 1u32 << idx;
+                        }
+                        if (raw_ot & (1u32 << ri)) != 0 {
+                            remapped_ot |= 1u32 << idx;
+                        }
+                    }
+                }
+                if raw_cmb != 0 {
+                    a.root_combo_disc_mask = remapped_cmb;
+                }
+                if raw_ot != 0 {
+                    a.root_offhand_train_disc_mask = remapped_ot;
+                }
+                // Gen 88 Round 6 (live unleash bug): If live `skSlots` are present, strip stale `FL2_HAS_UNLEASH_PET`
+                // / `SK_UNLEASH_LICH` whenever no usable `unleash_*` skill was actually reported by the game!
+                let has_usable_pet_slot = a
+                    .find_skill_slot(SSID_UNLEASH_PET)
+                    .map_or(false, |s| (s.flags & SSLOT_FL_USABLE) != 0);
+                if !has_usable_pet_slot {
+                    a.flags2 &= !FL2_HAS_UNLEASH_PET;
+                }
+                if a.is_chief() {
+                    let has_usable_lich_row = actor_skill_map
+                        .raw_rows
+                        .iter()
+                        .any(|(sid, _, _, fl)| sid == "actives.unleash_companion" && (*fl & SSLOT_FL_USABLE) != 0);
+                    if !has_usable_lich_row {
+                        a.skills &= !SK_UNLEASH_LICH;
+                    }
+                }
                 if av.get("noWep").and_then(|x| x.as_bool()).unwrap_or(false)
                     && !a.has_skill_slot(SSID_PRIMARY_MELEE)
                 {
@@ -1217,6 +1366,10 @@ pub fn parse_live_public_json_with_skill_maps(
             a.init_default_blunt_inj_avail();
             if let Some(bbi) = av.get("bbInj").and_then(|x| x.as_u64()) {
                 a.blunt_inj_avail = (bbi & 0xFF) as u8;
+            }
+            a.init_default_cut_inj_avail();
+            if let Some(ci) = av.get("cutInj").and_then(|x| x.as_u64()) {
+                a.cut_inj_avail = (ci & 0xFF) as u8;
             }
             a.init_swamp_state(
                 state.tile_is_swamp(a.tile),
@@ -1408,6 +1561,9 @@ pub fn parse_live_public_json_with_skill_maps(
                 state.actors[uid].taunted_by_uid = j as i16;
                 state.actors[uid].effects2 |= EFF2_TAUNTED;
             }
+            if let Some(j) = av.get("dCutTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].deep_cuts_target_uid = j as i16;
+            }
             // Gen 88 (#16/#26): Per-actor / per-player-roster / per-faction `IsSpent` propagation AFTER `skSlots`!
             if av.get("holdUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
                 state.mark_hold_steady_spent_for(uid);
@@ -1493,6 +1649,16 @@ pub fn parse_live_public_json_with_skill_maps(
                 if phx > 0 {
                     state.actors[uid].reach = ((state.actors[uid].reach as i32) - phx).clamp(0, 60) as i8;
                 }
+            }
+            if has_live_reach_arr[uid] && (state.actors[uid].effects2 & EFF2_TRIP_ARTIST) != 0 {
+                let has_net = (state.actors[uid].flags2 & FL2_HAS_OFFHAND_NET) != 0
+                    || state.actors[uid].has_skill_slot(SSID_THROW_NET);
+                if has_net && state.actors[uid].wep_reach > 0 && state.actors[uid].wep_reach < 4 {
+                    state.actors[uid].root_trip_reach_bonus = 4 - state.actors[uid].wep_reach;
+                }
+            }
+            if (state.actors[uid].perks2 & PERK2_STRENGTH_IN_NUMBERS) != 0 && state.actors[uid].sin_root_adj < 0 {
+                state.actors[uid].sin_root_adj = state.count_adj_sin_allies(uid).min(6) as i8;
             }
         }
         if let Some(sm_id) = v.get("soulMarkId").and_then(|x| x.as_i64()) {

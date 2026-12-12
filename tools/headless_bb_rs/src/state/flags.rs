@@ -131,8 +131,17 @@ pub const PERK2_BULLY: u64 = 1 << 50;
 pub const PERK2_PHYS_STATUS_RES: u64 = 1 << 51;
 pub const PERK2_IMM_SURROUND: u64 = 1 << 52;
 pub const PERK2_IMM_INJURY: u64 = 1 << 53;
-pub const PERK2_PRI_QUICK_SHOT: u64 = 1 << 54;
+// Gen 88 Round 6 (#89-#97): All 9 Reforged perks packed directly in `perks2: u64`
+pub const PERK2_FRESH_AND_FURIOUS: u64 = 1 << 54;
 pub const PERK2_UNSTOPPABLE: u64 = 1 << 55;
+pub const PERK2_OFFHAND_TRAINING: u64 = 1 << 56;
+pub const PERK2_DEEP_CUTS: u64 = 1 << 57;
+pub const PERK2_STRENGTH_IN_NUMBERS: u64 = 1 << 58;
+pub const PERK2_RETRIBUTION: u64 = 1 << 59;
+pub const PERK2_LEVERAGE: u64 = 1 << 60;
+pub const PERK2_WEAR_THEM_DOWN: u64 = 1 << 61;
+pub const PERK2_MAULER: u64 = 1 << 62;
+pub const PERK2_DISMANTLE: u64 = 1 << 63;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -223,6 +232,12 @@ pub const EFF2_SANGUINE_CURSE: u64 = 1 << 17;
 pub const EFF2_GRAVE_CHILL: u64 = 1 << 18;
 pub const EFF2_SHELLSHOCKED: u64 = 1 << 19;
 pub const EFF2_TAUNTED: u64 = 1 << 20;
+// Gen 88 Round 6 (#90, #94-#97) status effects & monster perk overrides
+pub const EFF2_TRIP_ARTIST: u64 = 1 << 21;
+pub const EFF2_WORN_DOWN: u64 = 1 << 22;
+pub const EFF2_DISMANTLE_ANY_WEP: u64 = 1 << 23;
+pub const EFF2_LEVERAGE_FORCED: u64 = 1 << 24;
+pub const EFF2_MAULER_ANY_WEP: u64 = 1 << 25;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;
@@ -462,7 +477,7 @@ pub const FL2_HAS_HORRIFIC_SCREAM: u32 = 1 << 31;
 
 // ---- Gen 87/88 Protocol Version & Fixed-Size Zero-Heap SkillSlot ([SkillSlot; 16]) + BagWeaponSlot ([BagWeaponSlot; 2]) ----
 pub const GEN87_PROTOCOL_VERSION: &str = "gen87.skillslot16_bag2_ebc3.v1";
-pub const GEN88_PROTOCOL_VERSION: &str = "gen88.audit44.v1";
+pub const GEN88_PROTOCOL_VERSION: &str = "gen88.round6.v1";
 pub const MAX_SKILL_SLOTS: usize = 24;
 pub const MAX_BAG_WEAPON_SLOTS: usize = 2;
 

@@ -43,7 +43,7 @@ fn test_r4_01_abi_invariants_and_net_pull_feature_bucket() {
     assert_eq!(F_CAND, 32);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
-    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.audit44.v1");
+    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");
 
     let mut a0 = base_actor(1, 0, 5, 6);
     a0["hasAng"] = json!(true);
@@ -1641,5 +1641,5 @@ fn test_r4_40_hard_invariants_struct_sizes_and_protocol() {
     assert_eq!(F_CAND, 32);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
-    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.audit44.v1");
+    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");
 }

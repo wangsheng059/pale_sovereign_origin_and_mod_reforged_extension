@@ -20,13 +20,104 @@ F.Rollout <- {
 F.PlanB <- {
     NextReqID = 1,
     InFlightKey = "",
+    InFlightPrevKey = "",
     InFlightReqID = 0,
     InFlightStart = 0.0,
     InFlightActorID = -1,
     InFlightMacro = false,
+    InFlightRound = -1,
+    InFlightAP = -1,
+    InFlightTileID = -1,
     Audit4Table = false,
     DoneKeys = {},
     DoneRound = -1
+};
+
+F.isUnleashPetSkillID <- function( _sid )
+{
+    return _sid == "actives.unleash_companion"
+        || _sid == "actives.unleash_wardog"
+        || _sid == "actives.unleash_direwolf"
+        || _sid == "actives.unleash_wolf"
+        || _sid == "actives.unleash_armored_wardog"
+        || _sid == "actives.unleash_hound";
+};
+
+F.hasValidUnleashTile <- function( _skill, _originTile )
+{
+    if (_skill == null || _originTile == null) return false;
+    try {
+        if (_skill.isHidden() || !_skill.isUsable()) return false;
+        for (local ni = 0; ni < 6; ++ni)
+        {
+            if (!_originTile.hasNextTile(ni)) continue;
+            local nt = _originTile.getNextTile(ni);
+            if (nt != null && nt.IsEmpty && ::Math.abs(nt.Level - _originTile.Level) <= 1 && _skill.isUsableOn(nt, _originTile))
+                return true;
+        }
+    } catch (eUT) {}
+    return false;
+};
+
+F.capturePlanBExecSnap <- function( _actor, _target )
+{
+    local snap = {
+        ap = -1,
+        fat = -1,
+        tile_id = -1,
+        tgt_hp = -1,
+        tgt_barm = -1,
+        tgt_harm = -1,
+        tgt_bleed = -1,
+        tgt_inj = -1
+    };
+    try {
+        if (_actor != null && !::MSU.isNull(_actor) && _actor.isAlive())
+        {
+            snap.ap = _actor.getActionPoints().tointeger();
+            snap.fat = _actor.getFatigue().tointeger();
+            local at = _actor.isPlacedOnMap() ? _actor.getTile() : null;
+            if (at != null) snap.tile_id = at.ID;
+        }
+    } catch (eSnA) {}
+    try {
+        if (_target != null && !::MSU.isNull(_target))
+        {
+            if (_target.isAlive() && !_target.isDying())
+            {
+                snap.tgt_hp = _target.getHitpoints().tointeger();
+                snap.tgt_barm = _target.getArmor(::Const.BodyPart.Body).tointeger();
+                snap.tgt_harm = _target.getArmor(::Const.BodyPart.Head).tointeger();
+                local tsk = _target.getSkills();
+                local bN = 0, iN = 0;
+                foreach (sk in tsk.m.Skills)
+                {
+                    if (sk == null) continue;
+                    if (sk.getID() == "effects.bleeding")
+                    {
+                        local stB = 1;
+                        try { if (sk.m.Stacks > 1) stB = sk.m.Stacks.tointeger(); } catch (eSB1) {}
+                        bN += stB;
+                    }
+                    else if (sk.isType(::Const.SkillType.TemporaryInjury))
+                    {
+                        ++iN;
+                    }
+                }
+                snap.tgt_bleed = bN;
+                snap.tgt_inj = iN;
+            }
+            else
+            {
+                snap.tgt_hp = 0;
+                snap.tgt_barm = 0;
+                snap.tgt_harm = 0;
+                snap.tgt_bleed = 0;
+                snap.tgt_inj = 0;
+            }
+        }
+    } catch (eSnT) {}
+    return snap;
 };
 
 F.capturePaleCombatState <- function( _actor )
@@ -455,6 +546,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local sdVal = ::Math.round(cp.SurroundedDefense * 100.0) / 100.0;
                 if (::Math.abs(sdVal) > 0.01) s += ",\"surrD\":" + sdVal;
             } catch (eSD) {}
+            try {
+                local hcVal = 25;
+                try { hcVal = cp.getHitchance(::Const.BodyPart.Head).tointeger(); } catch (eHC1) { try { hcVal = cp.HitChance[::Const.BodyPart.Head].tointeger(); } catch (eHC2) {} }
+                if (hcVal != 25) s += ",\"headC\":" + hcVal;
+            } catch (eHC0) {}
             if (u.isWaitActionSpent()) s += ",\"ws\":1";
             if (u.isTurnStarted()) s += ",\"turnStarted\":1";
             if (u.isTurnDone()) s += ",\"turnDone\":1";
@@ -509,6 +605,24 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (mh.isWeaponType(::Const.Items.WeaponType.Firearm)) wm = wm | 128;
                     if (mh.isWeaponType(::Const.Items.WeaponType.Dagger)) wm = wm | 256;
                     if (wm != 0) s += ",\"wepM\":" + wm;
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Axe)) s += ",\"isAxe\":true";
+                    try {
+                        local wrm = mh.getRangeMax().tointeger();
+                        if (wrm > 0) s += ",\"wepRMax\":" + wrm;
+                    } catch (eWRM) {}
+                    try {
+                        local whc = mh.m.ChanceToHitHead.tointeger();
+                        if (whc != 0) s += ",\"wepHead\":" + whc;
+                    } catch (eWHC) {}
+                    try {
+                        local wda = ::Math.round(mh.m.DirectDamageAdd * 100.0).tointeger();
+                        if (wda != 0) s += ",\"wepDirAdd\":" + wda;
+                    } catch (eWDA) {}
+                    try {
+                        local wrch = 0;
+                        try { wrch = mh.getReach().tointeger(); } catch (eWR1) { try { wrch = mh.m.Reach.tointeger(); } catch (eWR2) {} }
+                        if (wrch > 0) s += ",\"wepReach\":" + wrch;
+                    } catch (eWRch) {}
                 }
             } catch (eWM) {}
             try {
@@ -592,8 +706,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (shDmg > 0 && shDmg != 24) s += ",\"shDmg\":" + shDmg;
                 }
                 local ohIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
-                if (ohIt != null && (ohIt.getID() == "tool.throwing_net" || ohIt.getID() == "tool.reinforced_throwing_net"))
-                    s += ",\"offNet\":true";
+                if (ohIt != null)
+                {
+                    if (ohIt.getID() == "tool.throwing_net" || ohIt.getID() == "tool.reinforced_throwing_net")
+                        s += ",\"offNet\":true";
+                    try {
+                        local ost = ohIt.getStaminaModifier().tointeger();
+                        s += ",\"offStam\":" + ost;
+                    } catch (eOSt) {}
+                }
                 local qhSp = uSk.getSkillByID("perk.quick_hands");
                 if (qhSp == null) qhSp = uSk.getSkillByID("perk.rf_hybridization");
                 if (qhSp != null && qhSp.m.IsSpent) s += ",\"qhs\":1";
@@ -926,18 +1047,31 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         s += ",\"rfAp\":" + rfSk.getActionPointCost().tointeger() + ",\"rfFat\":" + rfSk.getFatigueCost().tointeger() + ",\"rfRng\":" + rfSk.getMaxRange().tointeger();
                 } catch (eRF) {}
             }
-            if (this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion")) s += ",\"canUnlLich\":true";
-            else if ((!this.isCasterRole(u) && uSk.hasSkill("actives.unleash_companion"))
-                || uSk.hasSkill("actives.unleash_wardog") || uSk.hasSkill("actives.unleash_direwolf")
-                || uSk.hasSkill("actives.unleash_wolf") || uSk.hasSkill("actives.unleash_armored_wardog")
-                || uSk.hasSkill("actives.unleash_hound")) s += ",\"canUnlPet\":true";
+            if (this.isCasterRole(u))
+            {
+                local unlLSk = uSk.getSkillByID("actives.unleash_companion");
+                if (this.hasValidUnleashTile(unlLSk, ut)) s += ",\"canUnlLich\":true";
+            }
+            else
+            {
+                foreach (upSid in ["actives.unleash_companion", "actives.unleash_wardog", "actives.unleash_direwolf", "actives.unleash_wolf", "actives.unleash_armored_wardog", "actives.unleash_hound"])
+                {
+                    local upSk = uSk.getSkillByID(upSid);
+                    if (this.hasValidUnleashTile(upSk, ut))
+                    {
+                        s += ",\"canUnlPet\":true";
+                        break;
+                    }
+                }
+            }
             if (u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhostCls\":true";
             else if (u.ClassName == "orc_berserker") s += ",\"isBerserker\":true";
             try {
-                local bNet = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
+                local bNet = false, bNetLight = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
                 local equipBombM = 0;
                 local slingBombM = 0;
                 local bagBombM = 0;
+                local bagBombLightM = 0;
                 foreach (bPair in [
                     [1, "actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"],
                     [2, "actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"],
@@ -970,12 +1104,14 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 {
                     if (bi == null) continue;
                     local bid = bi.getID();
-                    if (bid.find("fire_bomb") != null) bagBombM = bagBombM | 1;
-                    else if (bid.find("daze_bomb") != null) bagBombM = bagBombM | 2;
-                    else if (bid.find("smoke_bomb") != null) bagBombM = bagBombM | 4;
-                    else if (bid.find("acid_flask") != null) bagBombM = bagBombM | 8;
-                    else if (bid.find("holy_water") != null) bagBombM = bagBombM | 16;
-                    else if (bid.find("grave_chill_bomb") != null) bagBombM = bagBombM | 128;
+                    local biLight = false;
+                    try { biLight = (bi.getStaminaModifier().tointeger() > -10); } catch (eBiL) {}
+                    if (bid.find("fire_bomb") != null) { bagBombM = bagBombM | 1; if (biLight) bagBombLightM = bagBombLightM | 1; }
+                    else if (bid.find("daze_bomb") != null) { bagBombM = bagBombM | 2; if (biLight) bagBombLightM = bagBombLightM | 2; }
+                    else if (bid.find("smoke_bomb") != null) { bagBombM = bagBombM | 4; if (biLight) bagBombLightM = bagBombLightM | 4; }
+                    else if (bid.find("acid_flask") != null) { bagBombM = bagBombM | 8; if (biLight) bagBombLightM = bagBombLightM | 8; }
+                    else if (bid.find("holy_water") != null) { bagBombM = bagBombM | 16; if (biLight) bagBombLightM = bagBombLightM | 16; }
+                    else if (bid.find("grave_chill_bomb") != null) { bagBombM = bagBombM | 128; if (biLight) bagBombLightM = bagBombLightM | 128; }
                     local isP = (bid.find("billhook") != null || bid.find("pike") != null || bid.find("pole") != null);
                     local isJ = (bid.find("javelin") != null || bid.find("throwing_axe") != null);
                     local isD = (bid.find("dagger") != null || bid.find("rondel") != null || bid.find("qatal") != null);
@@ -985,7 +1121,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     try { if (!isJ && bi.isWeaponType(::Const.Items.WeaponType.Throwing)) isJ = true; } catch (eBP2) {}
                     try { if (!isD && bi.isWeaponType(::Const.Items.WeaponType.Dagger)) isD = true; } catch (eBP3) {}
                     try { if (!isHG && bi.isWeaponType(::Const.Items.WeaponType.Firearm)) isHG = true; } catch (eBP4) {}
-                    if (!bNet && (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")) bNet = true;
+                    if (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")
+                    {
+                        bNet = true;
+                        if (biLight) bNetLight = true;
+                    }
                     if (!bWhip && isW) bWhip = true;
                     if (!bPole && isP) bPole = true;
                     if (!bJav && isJ) bJav = true;
@@ -1028,6 +1168,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     }
                 }
                 if (bNet) s += ",\"bagNet\":true";
+                if (bNetLight) s += ",\"bagNetLight\":true";
                 if (bWhip) s += ",\"bagWhip\":true";
                 if (bPole) s += ",\"bagPole\":true";
                 if (bJav) s += ",\"bagJav\":true";
@@ -1039,6 +1180,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 if (bombM != 0) s += ",\"bombs\":" + bombM;
                 if (slingBombM != 0) s += ",\"slingBombs\":" + slingBombM;
                 if (onlyInBagM != 0) s += ",\"bagBombs\":" + onlyInBagM;
+                if (bagBombLightM != 0) s += ",\"bagBombLight\":" + bagBombLightM;
                 if (bagSlotArr.len() > 0)
                 {
                     local bsBuf = "";
@@ -1238,6 +1380,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         if (cCnt > 0) s += ",\"cmdCnt\":" + cCnt;
                         try { if (cmdLk.m.PainDone) s += ",\"cmdPain\":1"; } catch (eCL2) {}
                         try { if (cmdLk.m.SwapSpent) s += ",\"cmdSwapSp\":1"; } catch (eCL3) {}
+                        try { if (cmdLk.m.ShareUsed) s += ",\"cmdShareU\":1"; } catch (eCL4) {}
                     }
                     if ("getCultistTier" in ::BGP)
                     {
@@ -1270,6 +1413,30 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 }
                 s += ",\"bbInj\":" + (bbBody | (bbHead << 4));
             } catch (eBBI) {}
+            // Gen 88 Round 6 (#96): Exact remaining applicable CuttingBody (low nibble) / CuttingHead (high nibble) injury counts
+            try {
+                local cutBody = 0, cutHead = 0;
+                if (cp.IsAffectedByInjuries)
+                {
+                    local exclInjC = null;
+                    try { exclInjC = u.getExcludedInjuries(); } catch (eExC1) { try { exclInjC = u.m.ExcludedInjuries; } catch (eExC2) {} }
+                    foreach (injCB in ::Const.Injury.CuttingBody)
+                    {
+                        if (!uSk.hasSkill(injCB.ID) && (exclInjC == null || exclInjC.find(injCB.ID) == null))
+                        {
+                            if (++cutBody >= 15) break;
+                        }
+                    }
+                    foreach (injCH in ::Const.Injury.CuttingHead)
+                    {
+                        if (!uSk.hasSkill(injCH.ID) && (exclInjC == null || exclInjC.find(injCH.ID) == null))
+                        {
+                            if (++cutHead >= 15) break;
+                        }
+                    }
+                }
+                s += ",\"cutInj\":" + (cutBody | (cutHead << 4));
+            } catch (eCutI) {}
             if (uSk.hasSkill("perk.rf_unstoppable"))
             {
                 s += ",\"hasUnst\":true";
@@ -1588,6 +1755,111 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_death_dealer")) s += ",\"hasDDeal\":true";
             if (uSk.hasSkill("perk.rf_between_the_ribs")) s += ",\"hasRibs\":true";
             if (uSk.hasSkill("perk.rf_bully")) s += ",\"hasBully\":true";
+            // Gen 88 Round 6 (#89-#97): serialize live perks & dynamic states
+            if (uSk.hasSkill("perk.rf_fresh_and_furious"))
+            {
+                s += ",\"hasFaF\":true";
+                try {
+                    local fafSk = uSk.getSkillByID("perk.rf_fresh_and_furious");
+                    if (fafSk != null)
+                    {
+                        try { if (fafSk.m.IsSpent) s += ",\"fafSp\":1"; } catch (eFaF1) {}
+                        try { if (fafSk.m.RequiresRecover) s += ",\"fafRec\":1"; } catch (eFaF2) {}
+                    }
+                } catch (eFaF0) {}
+            }
+            local offTrUnspent = false;
+            if (uSk.hasSkill("perk.rf_offhand_training"))
+            {
+                s += ",\"hasOffTr\":true";
+                try {
+                    local otSk = uSk.getSkillByID("perk.rf_offhand_training");
+                    if (otSk != null)
+                    {
+                        local otSp = false;
+                        try { otSp = otSk.m.IsSpent; } catch (eOT1) {}
+                        if (otSp) s += ",\"offTrSp\":1";
+                        else offTrUnspent = true;
+                    }
+                } catch (eOT0) {}
+            }
+            if (uSk.hasSkill("effects.rf_trip_artist"))
+            {
+                s += ",\"hasTrip\":true";
+                try {
+                    local trSk = uSk.getSkillByID("effects.rf_trip_artist");
+                    if (trSk != null && trSk.m.IsSpent) s += ",\"tripSp\":1";
+                } catch (eTr0) {}
+            }
+            if (uSk.hasSkill("perk.rf_deep_cuts"))
+            {
+                s += ",\"hasDCut\":true";
+                try {
+                    local dcSk = uSk.getSkillByID("perk.rf_deep_cuts");
+                    if (dcSk != null)
+                    {
+                        local dcTid = dcSk.m.__TargetID;
+                        if (dcTid != null && typeof dcTid == "integer" && (dcTid in visIds))
+                            s += ",\"dCutTgt\":" + dcTid;
+                    }
+                } catch (eDC0) {}
+            }
+            if (uSk.hasSkill("perk.rf_strength_in_numbers"))
+            {
+                s += ",\"hasSiN\":true";
+                try {
+                    local sinCnt = ::Tactical.Entities.getAlliedActors(u.getFaction(), ut, 1, true).len();
+                    s += ",\"sinAdj\":" + sinCnt;
+                } catch (eSiN) {}
+            }
+            if (uSk.hasSkill("perk.rf_retribution"))
+            {
+                s += ",\"hasRetr\":true";
+                try {
+                    local rtSk2 = uSk.getSkillByID("perk.rf_retribution");
+                    if (rtSk2 != null && rtSk2.m.Stacks > 0) s += ",\"retrSt\":" + rtSk2.m.Stacks.tointeger();
+                } catch (eRetr) {}
+            }
+            if (uSk.hasSkill("perk.rf_leverage"))
+            {
+                s += ",\"hasLev\":true";
+                try {
+                    local lvSk = uSk.getSkillByID("perk.rf_leverage");
+                    if (lvSk != null && lvSk.m.IsForceEnabled) s += ",\"levForce\":true";
+                } catch (eLev) {}
+            }
+            if (uSk.hasSkill("perk.rf_wear_them_down")) s += ",\"hasWtD\":true";
+            if (uSk.hasSkill("effects.rf_worn_down")) s += ",\"isWorn\":true";
+            if (uSk.hasSkill("perk.rf_mauler"))
+            {
+                s += ",\"hasMaul\":true";
+                try {
+                    local mlSk = uSk.getSkillByID("perk.rf_mauler");
+                    if (mlSk != null && mlSk.m.RequiredWeaponType == null) s += ",\"maulAnyW\":true";
+                } catch (eMaul) {}
+            }
+            if (uSk.hasSkill("perk.rf_dismantle"))
+            {
+                s += ",\"hasDism\":true";
+                try {
+                    local dmSk = uSk.getSkillByID("perk.rf_dismantle");
+                    if (dmSk != null && dmSk.m.RequiredWeaponType == null) s += ",\"dismAnyW\":true";
+                } catch (eDism) {}
+            }
+            if (uSk.hasSkill("effects.rf_dismantled"))
+            {
+                try {
+                    local dmEff = uSk.getSkillByID("effects.rf_dismantled");
+                    if (dmEff != null)
+                    {
+                        local dh = 0, db = 0;
+                        try { dh = dmEff.m.HeadHitCount.tointeger(); } catch (eDm1) {}
+                        try { db = dmEff.m.BodyHitCount.tointeger(); } catch (eDm2) {}
+                        if (dh > 0) s += ",\"dismH\":" + dh;
+                        if (db > 0) s += ",\"dismB\":" + db;
+                    }
+                } catch (eDmE) {}
+            }
             if (uSk.hasSkill("perk.rf_swordmaster_juggernaut")) s += ",\"hasJug\":true";
             if (uSk.hasSkill("perk.bgp_iron_juggernaut"))
             {
@@ -2112,8 +2384,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (ask0 == null || ask0.isHidden()) continue;
                     local asid0 = ask0.getID();
                     if (asid0 == "" || asid0 == "actives.hand_to_hand") continue;
-                    if (asid0 == "actives.companions_tame" || asid0 == "actives.leash_companion" || asid0 == "actives.unleash_companion")
+                    if (asid0 == "actives.companions_tame" || asid0 == "actives.leash_companion")
                         actPet.push(ask0);
+                    else if (this.isUnleashPetSkillID(asid0))
+                    {
+                        if (ask0.isUsable() && ask0.isAffordable() && this.hasValidUnleashTile(ask0, ut))
+                            actPri.push(ask0);
+                        else
+                            actPet.push(ask0);
+                    }
                     else if (ask0.isUsable() && ask0.isAffordable())
                         actPri.push(ask0);
                     else
@@ -2127,10 +2406,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local baseAvg = ::Math.maxf(1.0, 0.5 * (cp.DamageRegularMin + cp.DamageRegularMax) * baseTotM);
                 local baseArmM = ::Math.maxf(0.01, cp.DamageArmorMult);
                 local skBuf = "";
+                local skBaseApBuf = "";
+                local skWepBuf = "";
                 local skCnt = 0;
                 local skMax = isRootAct ? 24 : 16;
                 local cmbMask = 0;
+                local offTrMask = 0;
                 local skTgtBuf = "";
+                local ohItemSk = null;
+                try { ohItemSk = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand); } catch (eOHSk) {}
                 foreach (ask in actList)
                 {
                     local asid = ask.getID();
@@ -2138,18 +2422,39 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     local afat = ask.getFatigueCost().tointeger();
                     local armin = ask.getMinRange().tointeger();
                     local armax = ask.getMaxRange().tointeger();
+                    local baseApVal = -1;
+                    try { baseApVal = ask.getBaseValue("ActionPointCost").tointeger(); } catch (eBAp) {}
                     if (cmbIsActive && skCnt < 24)
                     {
-                        local baseApChk = -1;
-                        try { baseApChk = ask.getBaseValue("ActionPointCost").tointeger(); } catch (eCmbB) {}
-                        if (baseApChk > 3 || (baseApChk < 0 && aap >= 3 && asid != "actives.footwork" && asid != "actives.rf_sanguine_curse"))
+                        if (baseApVal > 3 || (baseApVal < 0 && aap >= 3 && asid != "actives.footwork" && asid != "actives.rf_sanguine_curse"))
                             cmbMask = cmbMask | (1 << skCnt);
                     }
+                    local swMeta = 0;
+                    try {
+                        local sIt = ask.getItem();
+                        if (sIt != null && !::MSU.isNull(sIt))
+                        {
+                            if (sIt.isItemType(::Const.Items.ItemType.Weapon))
+                            {
+                                if (sIt.isWeaponType(::Const.Items.WeaponType.Axe)) swMeta = swMeta | 1;
+                                if (sIt.isWeaponType(::Const.Items.WeaponType.Cleaver)) swMeta = swMeta | 2;
+                            }
+                            if (ohItemSk != null && !::MSU.isNull(ohItemSk) && sIt == ohItemSk)
+                            {
+                                swMeta = swMeta | 4;
+                                if (offTrUnspent && aap == 0 && skCnt < 24)
+                                    offTrMask = offTrMask | (1 << skCnt);
+                            }
+                        }
+                    } catch (eSWM) {}
                     local ahb = 0;
                     try { ahb = ask.m.HitChanceBonus.tointeger(); } catch (eAH) {}
                     local ignShBit = 0;
                     try { if (!ask.m.IsShieldRelevant) ignShBit = 16; } catch (eISh) {}
-                    local afl = (ask.isAttack() ? 1 : 0) | (ask.isAOE() ? 2 : 0) | (ask.isRanged() ? 4 : 0) | ((ask.isUsable() && ask.isAffordable()) ? 8 : 0) | ignShBit;
+                    local isUsableAff = (ask.isUsable() && ask.isAffordable());
+                    if (isUsableAff && this.isUnleashPetSkillID(asid) && !this.hasValidUnleashTile(ask, ut))
+                        isUsableAff = false;
+                    local afl = (ask.isAttack() ? 1 : 0) | (ask.isAOE() ? 2 : 0) | (ask.isRanged() ? 4 : 0) | (isUsableAff ? 8 : 0) | ignShBit;
                     local dmgPct = 100;
                     local armPct = 0;
                     local dirPct = 0;
@@ -2194,7 +2499,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             if (skDelta != 0 && skDelta != ahb)
                                 ahb = ::Math.max(-50, ::Math.min(50, ahb + skDelta));
                             local curTotM = pTmp.DamageRegularMult * pTmp.DamageTotalMult;
-                            local curAvg = 0.5 * (pTmp.DamageRegularMin + pTmp.DamageRegularMax) * curTotM;
+                            local pDMin = pTmp.DamageRegularMin;
+                            local pDMax = pTmp.DamageRegularMax;
+                            // #88: Strip rf_great_cleave's flat +20..+20 bonus before computing dmgPct so Rust adds exact +20 flat.
+                            if (asid == "actives.rf_great_cleave")
+                            {
+                                pDMin = ::Math.max(1, pDMin - 20);
+                                pDMax = ::Math.max(1, pDMax - 20);
+                            }
+                            local curAvg = 0.5 * (pDMin + pDMax) * curTotM;
                             local dP = ::Math.round(100.0 * (curAvg > 0.5 ? (curAvg / baseAvg) : (curTotM / baseTotM))).tointeger();
                             if (dP > 0 && dP <= 255) dmgPct = dP;
                             local aP = ::Math.round(100.0 * pTmp.DamageArmorMult / baseArmM).tointeger();
@@ -2229,11 +2542,19 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         } catch (eTOk) {}
                     }
                     skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
+                    skBaseApBuf += (skCnt > 0 ? "," : "") + baseApVal;
+                    skWepBuf += (skCnt > 0 ? "," : "") + swMeta;
                     if (++skCnt >= skMax) break;
                 }
-                if (skCnt > 0) s += ",\"skSlots\":[" + skBuf + "]";
+                if (skCnt > 0)
+                {
+                    s += ",\"skSlots\":[" + skBuf + "]";
+                    s += ",\"skBaseAp\":[" + skBaseApBuf + "]";
+                    s += ",\"skWep\":[" + skWepBuf + "]";
+                }
                 if (isRootAct && skTgtBuf.len() > 0) s += ",\"skTgtOk\":{" + skTgtBuf + "}";
                 if (cmbIsActive && cmbMask != 0) s += ",\"cmbMask\":" + cmbMask;
+                if (offTrUnspent && offTrMask != 0) s += ",\"offTrMask\":" + offTrMask;
             } catch (eSkS) {}
             s += "}";
             actorParts.push(s);
@@ -2431,7 +2752,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
 
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
-        + ",\"protocol_version\":\"gen88.audit44.v1\""
+        + ",\"protocol_version\":\"gen88.round6.v1\""
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
         + ",\"budget_ms\":500"
@@ -2561,17 +2882,25 @@ F.enumerateLiveLegalActions <- function( _entity )
         local fatMaxB = _entity.getFatigueMax();
         local isUndB = _entity.getFlags().has("undead");
         local estActApB = F.planBBagActionAP(sksBag);
+        local hasFreeOffTrB = false;
+        try {
+            local otB = sksBag.getSkillByID("perk.rf_offhand_training");
+            if (otB != null && !otB.m.IsSpent) hasFreeOffTrB = true;
+        } catch (eOTB) {}
         local bagItems = itemsBag.getAllItemsAtSlot(::Const.ItemSlot.Bag);
         local seenBagKind = {};
         foreach (bi in bagItems)
         {
             if (bi == null) continue;
             local bid = bi.getID();
+            local biLightB = false;
+            try { biLightB = (bi.getStaminaModifier().tointeger() > -10); } catch (eBiLB) {}
+            local effOffApB = (hasFreeOffTrB && biLightB) ? 0 : estActApB;
             if (!("net" in seenBagKind) && (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net") && sksBag.getSkillByID("actives.throw_net") == null)
             {
                 seenBagKind["net"] <- true;
                 local swL = needDropMainB ? [curMainB, bi] : [bi];
-                if (itemsBag.isActionAffordable(swL) && curApB >= itemsBag.getActionCost(swL) + estActApB && (isUndB || curFatB + 15 <= fatMaxB))
+                if (itemsBag.isActionAffordable(swL) && curApB >= itemsBag.getActionCost(swL) + effOffApB && (isUndB || curFatB + 15 <= fatMaxB))
                 {
                     local maxNetR = sksBag.hasSkill("perk.rf_angler") ? 3 : 2;
                     foreach (vu in visActors)
@@ -2623,7 +2952,7 @@ F.enumerateLiveLegalActions <- function( _entity )
                 seenBagKind[bk] <- true;
                 local swB = needDropMainB ? [curMainB, bi] : [bi];
                 local bFat = (bSpec[0] == 5 && sksBag.hasSkill("perk.mastery.throwing")) ? 15 : 20;
-                if (itemsBag.isActionAffordable(swB) && curApB >= itemsBag.getActionCost(swB) + estActApB && (isUndB || curFatB + bFat <= fatMaxB))
+                if (itemsBag.isActionAffordable(swB) && curApB >= itemsBag.getActionCost(swB) + effOffApB && (isUndB || curFatB + bFat <= fatMaxB))
                 {
                     local bx0 = ::Math.max(0, myPos.X - 3);
                     local bx1 = ::Math.min(mapW - 1, myPos.X + 3);
@@ -2704,7 +3033,47 @@ F.planBStateSig <- function( _actor )
             local slS = sks.getSkillByID(slid);
             if (slS != null && !slS.isHidden() && slS.isUsable() && slS.isAffordable()) ++sealC;
         }
-        sig = (mIt != null ? mIt.getID() : "") + "|" + (oIt != null ? oIt.getID() : "") + "|" + qBit + "|" + ldBit + "|" + effBits + "|" + pRdy + "|" + sealC;
+        // Gen 88 Round 6 (A7): dynamic perk/effect bits + fatigue so 0-AP state changes never collide on stepKey/rKey.
+        local dynBits = 0;
+        try { local skC = sks.getSkillByID("perk.rf_combo"); if (skC != null && skC.m.IsInEffect) dynBits = dynBits | 1; } catch (eS1) {}
+        try { local skD = sks.getSkillByID("perk.rf_double_strike"); if (skD != null && skD.m.IsInEffect) dynBits = dynBits | 2; } catch (eS2) {}
+        try { local skO = sks.getSkillByID("perk.rf_opportunist"); if (skO != null && skO.m.IsPrimed) dynBits = dynBits | 4; } catch (eS3) {}
+        try {
+            local skF = sks.getSkillByID("perk.rf_fresh_and_furious");
+            if (skF != null)
+            {
+                if (skF.m.IsSpent) dynBits = dynBits | 8;
+                if (skF.m.RequiresRecover) dynBits = dynBits | 16;
+            }
+        } catch (eS4) {}
+        try { local skOT = sks.getSkillByID("perk.rf_offhand_training"); if (skOT != null && skOT.m.IsSpent) dynBits = dynBits | 32; } catch (eS5) {}
+        try { local skTA = sks.getSkillByID("effects.rf_trip_artist"); if (skTA != null && skTA.m.IsSpent) dynBits = dynBits | 64; } catch (eS6) {}
+        try { local skBV = sks.getSkillByID("actives.rf_bestial_vigor"); if (skBV != null && skBV.m.IsSpent) dynBits = dynBits | 128; } catch (eS7) {}
+        local dcTgtSig = 0;
+        try { local skDC = sks.getSkillByID("perk.rf_deep_cuts"); if (skDC != null && skDC.m.__TargetID != null) dcTgtSig = skDC.m.__TargetID.tointeger(); } catch (eS8) {}
+        local retrSig = 0;
+        try { local skRt = sks.getSkillByID("perk.rf_retribution"); if (skRt != null && skRt.m.Stacks > 0) retrSig = skRt.m.Stacks.tointeger(); } catch (eS9) {}
+        local duoPidSig = 0;
+        try {
+            local skDu = sks.getSkillByID("perk.rf_dynamic_duo");
+            if (skDu == null) skDu = sks.getSkillByID("effects.rf_dynamic_duo_partner");
+            if (skDu != null)
+            {
+                local dpS = null;
+                try { dpS = skDu.getPartner(); } catch (eS10a) {}
+                if (dpS == null)
+                {
+                    try {
+                        local psS = skDu.m.PartnerSkill;
+                        if (psS != null && !::MSU.isNull(psS) && !::MSU.isNull(psS.getContainer()))
+                            dpS = psS.getContainer().getActor();
+                    } catch (eS10b) {}
+                }
+                if (dpS != null && !::MSU.isNull(dpS)) duoPidSig = dpS.getID();
+            }
+        } catch (eS10) {}
+        local fatSig = _actor.getFatigue().tointeger();
+        sig = (mIt != null ? mIt.getID() : "") + "|" + (oIt != null ? oIt.getID() : "") + "|" + qBit + "|" + ldBit + "|" + effBits + "|" + pRdy + "|" + sealC + "|" + dynBits + "|" + dcTgtSig + "|" + retrSig + "|" + duoPidSig + "|" + fatSig;
     } catch (eES) {}
     return sig;
 };
@@ -2747,18 +3116,23 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             }
         }
     }
-    // A2: Allow low-AP (< 2) Plan B queries whenever ANY usable & affordable active skill fits current AP
-    // (0-AP seals, rf_bestial_vigor, rf_opportunist primed throw, rf_dynamic_duo_select_partner, 1-AP adrenaline, 0-AP moves, etc.)
+    // A2 + Round 6: Allow low-AP (0-3 AP) Plan B queries whenever ANY usable & affordable active skill fits current AP
+    // (0-AP seals/Offhand Training/Bestial Vigor/Dynamic Duo/Opportunist, 1-AP Adrenaline, 2-3 AP follow-ups, etc.)
     local hasLowAPAct = canSWWait || has0APPass || has0APSeal;
-    if (!hasLowAPAct && _actor.getActionPoints() < 2)
+    local myTPre = _actor.getTile();
+    if (!hasLowAPAct && _actor.getActionPoints() <= 3)
     {
         try {
-            local curAP0 = _actor.getActionPoints();
+            local curAP0L = _actor.getActionPoints();
             foreach (askLow in sks0.getAllSkillsOfType(::Const.SkillType.Active))
             {
                 if (askLow != null && !askLow.isHidden() && askLow.isUsable() && askLow.isAffordable()
-                    && askLow.getActionPointCost() <= curAP0)
+                    && askLow.getActionPointCost() <= curAP0L)
                 {
+                    local lsid = askLow.getID();
+                    if (lsid == "" || lsid == "actives.hand_to_hand" || lsid == "actives.companions_tame"
+                        || lsid == "actives.leash_companion" || lsid == "actives.rf_en_garde_toggle") continue;
+                    if (this.isUnleashPetSkillID(lsid) && !this.hasValidUnleashTile(askLow, myTPre)) continue;
                     hasLowAPAct = true;
                     break;
                 }
@@ -2848,10 +3222,11 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         }
         else if (curAP0 > prevSeg.AP && !prevSeg.BskUsed)
         {
-            allowSegSearch = (curAP0 >= 3 || has0APPass || has0APSeal);
+            allowSegSearch = (curAP0 >= 3 || hasLowAPAct);
         }
         else
         {
+            local prevPaid0 = ("PaidCount" in prevSeg) ? prevSeg.PaidCount : prevSeg.Count;
             local apSpent0 = prevSeg.AP - curAP0;
             local progressed0 = (curAP0 < prevSeg.AP) || (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig);
             local myZocSeg = myT0 != null ? myT0.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
@@ -2862,11 +3237,14 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 if (qh0 != null && !qh0.m.IsSpent && !::BGP.hasShield(_actor)) has0APQH = true;
             } catch (eQ0) {}
             local minAP2nd = 3;
-            if (has0APPass || has0APQH || has0APSeal) minAP2nd = 0;
+            if (has0APPass || has0APQH || has0APSeal || hasLowAPAct) minAP2nd = 0;
             else if (canSWWait || (sks0.hasSkill("actives.rf_take_aim") && !sks0.hasSkill("effects.rf_take_aim"))) minAP2nd = 2;
-            local key2nd0 = (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig) || has0APPass || has0APSeal
+            local key2nd0 = (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig) || has0APPass || has0APSeal || hasLowAPAct
                 || (_actor.getHitpointsPct() < 0.58) || (myZocSeg >= 1) || (curAP0 >= 3);
-            if (isMentor || prevSeg.Count >= 2 || curAP0 < minAP2nd || apSpent0 < 0 || apSpent0 > 7 || !progressed0 || !key2nd0)
+            local underCountCap = isMentor
+                ? (prevPaid0 < 3 && prevSeg.Count < 4 && (curAP0 >= 3 || hasLowAPAct))
+                : (prevPaid0 < 3 && prevSeg.Count < 4);
+            if (!underCountCap || curAP0 < minAP2nd || apSpent0 < 0 || apSpent0 > 8 || !progressed0 || !key2nd0)
                 allowSegSearch = false;
         }
     }
@@ -2896,7 +3274,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             if (curRound <= 2 && myZoc == 0)
             {
                 local unlSk = sks.getSkillByID("actives.unleash_companion");
-                if (unlSk != null && !unlSk.isHidden() && unlSk.isUsable() && unlSk.isAffordable())
+                if (this.hasValidUnleashTile(unlSk, myT) && unlSk.isAffordable())
                     hasOpenSum = true;
                 if (!hasOpenSum)
                 {
@@ -2916,10 +3294,10 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                     }
                 }
             }
-            if (!hasOpenSum && _actor.getActionPoints() >= 4)
+            if (!hasOpenSum && (_actor.getActionPoints() >= 3 || hasLowAPAct))
                 highLev = true;
         }
-        else if (has0APPass || has0APSeal) highLev = true;
+        else if (has0APPass || has0APSeal || hasLowAPAct) highLev = true;
         else if (_actor.getCurrentProperties().IsRooted && _actor.getActionPoints() >= 4) highLev = true;
         else if (sks.hasSkill("racial.pale_ghost") && _actor.getActionPoints() >= 4) highLev = true;
         else if (!_actor.isWaitActionSpent() && sks.hasSkill("perk.rf_second_wind")
@@ -3115,6 +3493,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         local tSk = sks.getSkillByID(tacId);
                         if (tSk != null && !tSk.isHidden() && tSk.isUsable() && tSk.isAffordable())
                         {
+                            if (this.isUnleashPetSkillID(tacId) && !this.hasValidUnleashTile(tSk, myT)) continue;
                             highLev = true;
                             break;
                         }
@@ -3213,7 +3592,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
     return null;
 };
 
-F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _actualTargetExtId, _actualTileX, _actualTileY, _reason )
+F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _actualTargetExtId, _actualTileX, _actualTileY, _reason, _deltas = null )
 {
     if (_pbState == null) return;
     local reqId = (_cmd != null && ("ReqID" in _cmd)) ? _cmd.ReqID : -1;
@@ -3222,12 +3601,16 @@ F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _ac
     local reqSid = (_cmd != null && ("OrigSkillID" in _cmd) && _cmd.OrigSkillID != null && _cmd.OrigSkillID != "")
         ? _cmd.OrigSkillID
         : ((_cmd != null && ("SkillID" in _cmd) && _cmd.SkillID != null) ? _cmd.SkillID : "");
+    local stepKeyStr = (_cmd != null && ("StepKey" in _cmd) && _cmd.StepKey != null) ? _cmd.StepKey : "";
+    local prevStepKeyStr = (_cmd != null && ("PrevStepKey" in _cmd) && _cmd.PrevStepKey != null) ? _cmd.PrevStepKey : "";
     local rec = {
         ReqID = reqId,
         ActorID = actorId,
         Round = ::Time.getRound(),
         Status = _status != null ? _status : "",
         FromBag = fromBag,
+        StepKey = stepKeyStr,
+        PrevStepKey = prevStepKeyStr,
         ReqKind = (_cmd != null && ("Kind" in _cmd) && _cmd.Kind != null) ? _cmd.Kind : "",
         ReqSkillID = reqSid,
         ReqTargetExtID = (_cmd != null && ("TargetExtID" in _cmd)) ? _cmd.TargetExtID : -1,
@@ -3242,11 +3625,27 @@ F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _ac
     _pbState.PlanBLastExecAudit <- rec;
     if (this.PlanB.Audit4Table)
     {
+        local deltaJson = "";
+        if (_deltas != null && typeof _deltas == "table")
+        {
+            foreach (dk in [
+                "ap_before", "ap_after", "fat_before", "fat_after", "tile_before", "tile_after",
+                "tgt_hp_before", "tgt_hp_after", "tgt_barm_before", "tgt_barm_after",
+                "tgt_harm_before", "tgt_harm_after", "tgt_bleed_before", "tgt_bleed_after",
+                "tgt_inj_before", "tgt_inj_after"
+            ])
+            {
+                if (dk in _deltas)
+                    deltaJson += ",\"" + dk + "\":" + _deltas[dk];
+            }
+        }
         local audJson = "{\"req_id\":" + rec.ReqID
             + ",\"actor_id\":" + rec.ActorID
             + ",\"round\":" + rec.Round
             + ",\"status\":\"" + rec.Status + "\""
             + ",\"from_bag\":" + (rec.FromBag ? "true" : "false")
+            + ",\"step_key\":\"" + rec.StepKey + "\""
+            + ",\"prev_step_key\":\"" + rec.PrevStepKey + "\""
             + ",\"req_kind\":\"" + rec.ReqKind + "\""
             + ",\"req_skill_id\":\"" + rec.ReqSkillID + "\""
             + ",\"req_target_ext_id\":" + rec.ReqTargetExtID
@@ -3256,7 +3655,8 @@ F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _ac
             + ",\"actual_target_ext_id\":" + rec.ActualTargetExtID
             + ",\"actual_tile_x\":" + rec.ActualTileX
             + ",\"actual_tile_y\":" + rec.ActualTileY
-            + ",\"reason\":\"" + rec.Reason + "\"}";
+            + ",\"reason\":\"" + rec.Reason + "\""
+            + deltaJson + "}";
         ::Time.scheduleEvent(::TimeUnit.Real, 1, function( _payload ) {
             try {
                 if (::Tactical.State == null || ::MSU.isNull(::Tactical.State)) return;
@@ -3279,7 +3679,7 @@ F.handlePlanBCommandRejected <- function( _actor, _agent, _pbState, _cmd, _reaso
         return false;
     local myT = _actor.getTile();
     if (myT == null) return false;
-    local rKey = ::Time.getRound() + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + myT.ID;
+    local rKey = ::Time.getRound() + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + myT.ID + ":" + this.planBStateSig(_actor);
     if (!("PlanBRejectRetryKey" in _pbState) || _pbState.PlanBRejectRetryKey != rKey)
     {
         _pbState.PlanBRejectRetryKey <- rKey;
@@ -3317,34 +3717,49 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
             local equipSig1 = this.planBStateSig(_actor);
             local segKey = curRound + ":" + _actor.getID() + ":" + (_actor.isWaitActionSpent() ? 1 : 0);
             local nextCnt = 1;
+            local nextPaidCnt = 1;
             local bskUsed = false;
             if ((segKey in st.PlanBAtomicDone) && typeof st.PlanBAtomicDone[segKey] == "table")
             {
                 local pv = st.PlanBAtomicDone[segKey];
+                local pvPaid = ("PaidCount" in pv) ? pv.PaidCount : pv.Count;
                 if (curAP1 > pv.AP && !pv.BskUsed)
                 {
                     nextCnt = 1;
+                    nextPaidCnt = 1;
                     bskUsed = true;
                 }
                 else
                 {
                     nextCnt = pv.Count + 1;
+                    nextPaidCnt = (curAP1 < pv.AP) ? (pvPaid + 1) : pvPaid;
                     bskUsed = pv.BskUsed;
                 }
             }
             st.PlanBAtomicDone[segKey] <- {
                 Count = nextCnt,
+                PaidCount = nextPaidCnt,
                 AP = curAP1,
                 TileID = curTileID1,
                 EquipSig = equipSig1,
                 BskUsed = bskUsed
             };
         }
+        local aidInf = _actor.getID();
+        local prevSK = "";
+        if (!("PlanBLastStepKeyByActor" in st)) st.PlanBLastStepKeyByActor <- {};
+        if (aidInf in st.PlanBLastStepKeyByActor) prevSK = st.PlanBLastStepKeyByActor[aidInf];
+        st.PlanBLastStepKeyByActor[aidInf] <- _stepKey;
+        local myTInf = _actor.getTile();
         this.PlanB.InFlightKey = _stepKey;
+        this.PlanB.InFlightPrevKey = prevSK;
         this.PlanB.InFlightReqID = reqID;
         this.PlanB.InFlightStart = ::Time.getExactTime();
-        this.PlanB.InFlightActorID = _actor.getID();
+        this.PlanB.InFlightActorID = aidInf;
         this.PlanB.InFlightMacro = _modeMacro;
+        this.PlanB.InFlightRound = curRound;
+        this.PlanB.InFlightAP = _actor.getActionPoints();
+        this.PlanB.InFlightTileID = myTInf != null ? myTInf.ID : -1;
         ++this.Perf.PlanBCalls;
         // Dispatch via TimeUnit.Real (1 ms) outside onProcessAI/agent.think so CoherentUIGT never
         // re-enters JS synchronously on the AI evaluation stack (prevents native CoherentGT AV).
@@ -4056,13 +4471,8 @@ if (::Hooks.hasMod("mod_reforged"))
                 local myT = actor.getTile();
                 if (myT != null)
                 {
-                    local qBitS = 0;
-                    try {
-                        local qSkS = actor.getSkills().getSkillByID("perk.quick_hands");
-                        if (qSkS == null) qSkS = actor.getSkills().getSkillByID("perk.rf_hybridization");
-                        if (qSkS != null && qSkS.m.IsSpent) qBitS = 1;
-                    } catch (eQS) {}
-                    local stepKey = ::Time.getRound() + ":" + actor.getID() + ":" + actor.getActionPoints() + ":" + myT.ID + ":" + (actor.isWaitActionSpent() ? 1 : 0) + ":" + qBitS;
+                    local stateSigS = F.planBStateSig(actor);
+                    local stepKey = ::Time.getRound() + ":" + actor.getID() + ":" + actor.getActionPoints() + ":" + myT.ID + ":" + (actor.isWaitActionSpent() ? 1 : 0) + ":" + stateSigS;
                     local inFlightMatches = (F.PlanB.InFlightKey == ("macro:" + stepKey) || F.PlanB.InFlightKey == ("atomic:" + stepKey));
                     if (inFlightMatches)
                     {
@@ -4177,27 +4587,89 @@ if (::Hooks.hasMod("mod_reforged"))
         try {
             if (_data == null) return;
             local reqId = ("req_id" in _data) ? _data.req_id : -1;
-            local rttMs = 0.0;
-            if (reqId == F.PlanB.InFlightReqID && F.PlanB.InFlightKey != "")
+            local isMac = ("mode_macro" in _data) && _data.mode_macro == true;
+            local st = F.battleState();
+            // Gen 88 Round 6 (A8): Strictly drop stale async responses BEFORE mutating DoneKeys/Regime/Squad/Cmd!
+            if (reqId != F.PlanB.InFlightReqID || F.PlanB.InFlightKey == "")
             {
-                rttMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
-                if (rttMs < 0.0) rttMs = 0.0;
-                F.PlanB.DoneKeys[F.PlanB.InFlightKey] <- true;
-                F.PlanB.InFlightKey = "";
-                if (F.Perf.PlanBSamplesMs.len() < 1024)
-                    F.Perf.PlanBSamplesMs.push(rttMs);
-                if (rttMs > F.Perf.PlanBMaxMs)
-                    F.Perf.PlanBMaxMs = rttMs;
+                ++F.Perf.PlanBStaleDrops;
+                local staleCmd0 = {
+                    ReqID = reqId,
+                    ActorID = ("actor_id" in _data) ? _data.actor_id.tointeger() : F.PlanB.InFlightActorID,
+                    Kind = ("action_kind" in _data && _data.action_kind != null) ? _data.action_kind : (isMac ? "macro" : ""),
+                    SkillID = ("skill_id" in _data && _data.skill_id != null) ? _data.skill_id : "",
+                    TargetExtID = ("target_ext_id" in _data) ? _data.target_ext_id.tointeger() : -1,
+                    DestX = ("dest_x" in _data) ? _data.dest_x.tointeger() : -1,
+                    DestY = ("dest_y" in _data) ? _data.dest_y.tointeger() : -1,
+                    StepKey = F.PlanB.InFlightKey,
+                    PrevStepKey = F.PlanB.InFlightPrevKey
+                };
+                F.recordPlanBExecAudit(st, "stale_dropped", staleCmd0, "", -1, -1, -1, "req_id_mismatch");
+                return;
             }
+            local rttMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
+            if (rttMs < 0.0) rttMs = 0.0;
+            local deliveredKey = F.PlanB.InFlightKey;
+            local deliveredPrevKey = F.PlanB.InFlightPrevKey;
+            F.PlanB.InFlightKey = "";
+            if (F.Perf.PlanBSamplesMs.len() < 1024)
+                F.Perf.PlanBSamplesMs.push(rttMs);
+            if (rttMs > F.Perf.PlanBMaxMs)
+                F.Perf.PlanBMaxMs = rttMs;
             if (!("ok" in _data) || !_data.ok)
             {
+                F.PlanB.DoneKeys[deliveredKey] <- true;
                 if (("timeout" in _data) && _data.timeout)
                     ++F.Perf.PlanBTimeouts;
                 return;
             }
+            local staleReason = "";
+            if (::Tactical.State == null || ::MSU.isNull(::Tactical.State) || ::Tactical.State.isBattleEnded())
+            {
+                staleReason = "battle_ended";
+            }
+            else if (::Time.getRound() != F.PlanB.InFlightRound)
+            {
+                staleReason = "round_mismatch";
+            }
+            else if (!isMac)
+            {
+                local actLive = (::Tactical.TurnSequenceBar != null) ? ::Tactical.TurnSequenceBar.getActiveEntity() : null;
+                if (actLive == null || ::MSU.isNull(actLive) || !actLive.isAlive() || !actLive.isPlacedOnMap()
+                    || actLive.getID() != F.PlanB.InFlightActorID)
+                {
+                    staleReason = "actor_mismatch";
+                }
+                else if (actLive.getActionPoints() != F.PlanB.InFlightAP)
+                {
+                    staleReason = "ap_mismatch";
+                }
+                else
+                {
+                    local curTL = actLive.getTile();
+                    if (curTL == null || curTL.ID != F.PlanB.InFlightTileID)
+                        staleReason = "tile_mismatch";
+                }
+            }
+            if (staleReason != "")
+            {
+                ++F.Perf.PlanBStaleDrops;
+                local staleCmd = {
+                    ReqID = reqId,
+                    ActorID = F.PlanB.InFlightActorID,
+                    Kind = ("action_kind" in _data && _data.action_kind != null) ? _data.action_kind : (isMac ? "macro" : ""),
+                    SkillID = ("skill_id" in _data && _data.skill_id != null) ? _data.skill_id : "",
+                    TargetExtID = ("target_ext_id" in _data) ? _data.target_ext_id.tointeger() : -1,
+                    DestX = ("dest_x" in _data) ? _data.dest_x.tointeger() : -1,
+                    DestY = ("dest_y" in _data) ? _data.dest_y.tointeger() : -1,
+                    StepKey = deliveredKey,
+                    PrevStepKey = deliveredPrevKey
+                };
+                F.recordPlanBExecAudit(st, "stale_dropped", staleCmd, "", -1, -1, -1, staleReason);
+                return;
+            }
+            F.PlanB.DoneKeys[deliveredKey] <- true;
             ++F.Perf.PlanBHits;
-            local st = F.battleState();
-            local isMac = ("mode_macro" in _data) && _data.mode_macro == true;
             if (isMac)
             {
                 if (("active_regime" in _data) && ("regime_idx" in _data))
@@ -4236,7 +4708,9 @@ if (::Hooks.hasMod("mod_reforged"))
                         TargetExtID = ("target_ext_id" in _data) ? _data.target_ext_id.tointeger() : -1,
                         DestX = ("dest_x" in _data) ? _data.dest_x.tointeger() : -1,
                         DestY = ("dest_y" in _data) ? _data.dest_y.tointeger() : -1,
-                        Gap = ("gap" in _data) ? _data.gap.tofloat() : 0.0
+                        Gap = ("gap" in _data) ? _data.gap.tofloat() : 0.0,
+                        StepKey = deliveredKey,
+                        PrevStepKey = deliveredPrevKey
                     };
                 }
                 else if (F.PlanB.Audit4Table)
@@ -4249,7 +4723,9 @@ if (::Hooks.hasMod("mod_reforged"))
                         SkillID = "",
                         TargetExtID = -1,
                         DestX = -1,
-                        DestY = -1
+                        DestY = -1,
+                        StepKey = deliveredKey,
+                        PrevStepKey = deliveredPrevKey
                     };
                 }
             }
@@ -4265,7 +4741,9 @@ if (::Hooks.hasMod("mod_reforged"))
                     SkillID = "",
                     TargetExtID = -1,
                     DestX = -1,
-                    DestY = -1
+                    DestY = -1,
+                    StepKey = deliveredKey,
+                    PrevStepKey = deliveredPrevKey
                 };
             }
         } catch (e) {

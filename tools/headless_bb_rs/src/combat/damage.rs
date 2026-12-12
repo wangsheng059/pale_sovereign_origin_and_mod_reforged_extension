@@ -26,6 +26,30 @@ pub fn target_has_bone_breaker_status(tgt: &FlatActor) -> bool {
         || (tgt.effects & (EFF_SLEEPING | EFF_STUNNED | EFF_NET | EFF_WEB | EFF_ROOTED)) != 0
 }
 
+/// Gen 88 (#94): Exact `perk_rf_leverage.nut` check (`+20` head chance on non-ranged attack at exact `dist == 2`
+/// when `IsForceEnabled` or `!disarmed && 2H weapon && weapon_max_range == 2`).
+#[inline]
+pub fn leverage_applies(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> bool {
+    let atk = &b.actors[atk_uid];
+    let tgt = &b.actors[tgt_uid];
+    if prof.is_ranged
+        || (atk.perks2 & PERK2_LEVERAGE) == 0
+        || atk.tile < 0
+        || tgt.tile < 0
+        || b.map.tile_dist(atk.tile, tgt.tile) != 2
+    {
+        return false;
+    }
+    if (atk.effects2 & EFF2_LEVERAGE_FORCED) != 0 {
+        return true;
+    }
+    if atk.disarm_turns > 0 || !atk.is_2h() || atk.pri_is_wep == 0 {
+        return false;
+    }
+    let rmax = if atk.wep_max_r > 0 { atk.wep_max_r } else { atk.pri_max_r.max(0) as u8 };
+    rmax == 2
+}
+
 /// Gen 88 (#85): Exact `perk_rf_between_the_ribs.nut` multiplier (`1.0 + 0.10 * getSurroundedCount()`),
 /// returning `1.0` unless melee Dagger Piercing attack vs target not immune to surrounding.
 #[inline]
@@ -141,6 +165,13 @@ pub(super) fn calc_hit_damage_received_opts(
         let mos_pct = (cur_arm * 0.1).min(100.0);
         ob_dir *= (1.0 - mos_pct * 0.01).max(0.0);
     }
+    // Gen 88 (#97): `effects.rf_dismantled` increases incoming direct damage per head/body stack by +20% (external attacks only).
+    if atk.uid != tgt.uid {
+        let d_cnt = if is_head { tgt.dismantled_head } else { tgt.dismantled_body };
+        if d_cnt > 0 {
+            ob_dir *= 1.0 + 0.20 * (d_cnt as f32);
+        }
+    }
 
     let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot;
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
@@ -161,7 +192,7 @@ pub(super) fn calc_hit_damage_received_opts(
     };
 
     let r_in = raw_reg * tgt.recv_reg * ob_reg * recv_tot;
-    let eff_dir = dir_frac * ob_dir;
+    let eff_dir = (dir_frac * ob_dir).min(1.0);
     let mut dmg = (r_in * eff_dir - rem_a * 0.10).max(0.0);
     if rem_a <= 0.0 || dir_frac >= 1.0 {
         dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0);
@@ -257,6 +288,12 @@ fn calc_expected_damage_part_f32(
         let mos_pct = (cur_arm * 0.1).min(100.0);
         ob_dir *= (1.0 - mos_pct * 0.01).max(0.0);
     }
+    if atk.uid != tgt.uid {
+        let d_cnt = if is_head { tgt.dismantled_head } else { tgt.dismantled_body };
+        if d_cnt > 0 {
+            ob_dir *= 1.0 + 0.20 * (d_cnt as f32);
+        }
+    }
 
     let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot;
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
@@ -275,7 +312,7 @@ fn calc_expected_damage_part_f32(
     };
 
     let r_in = raw_reg * tgt.recv_reg * ob_reg * recv_tot;
-    let eff_dir = dir_frac * ob_dir;
+    let eff_dir = (dir_frac * ob_dir).min(1.0);
     let mut dmg = (r_in * eff_dir - rem_a * 0.10).max(0.0);
     if rem_a <= 0.0 || dir_frac >= 1.0 {
         dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0);
@@ -304,16 +341,26 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         20.0
     } else if prof.is_vampire_bite {
         27.5
+    } else if prof.is_zombie_orc_bite {
+        37.5
     } else {
         0.5 * ((atk.dmg_min + atk.dmg_max) as f32)
     };
-    if !prof.is_vampire_bite && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
+    if prof.is_great_cleave {
+        avg_base += 20.0;
+    }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
         avg_base += 20.0;
     }
     let mut mult = prof.dmg_mult * atk.dmg_tot_mult * if prof.is_ranged { atk.ranged_mult } else { atk.melee_mult };
+    if (atk.perks2 & PERK2_RETRIBUTION) != 0 && atk.retribution_stacks != atk.root_retrib_stacks {
+        let old_m = 1.0 + 0.25 * (atk.root_retrib_stacks as f32);
+        let new_m = 1.0 + 0.25 * (atk.retribution_stacks as f32);
+        mult *= new_m / old_m;
+    }
     mult *= atk.shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof.is_ranged);
-    if !prof.is_vampire_bite && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
     if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
         mult *= 1.20;
@@ -376,6 +423,9 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         if d <= 2 { mult *= 1.30; } else if d == 3 { mult *= 1.20; }
     }
     let mut eff_dir_add = atk.dir_add + if prof.is_ranged { atk.dir_ranged_add } else { atk.dir_melee_add };
+    if prof.is_zombie_orc_bite {
+        eff_dir_add -= (atk.wep_dir_add_pct as f32) * 0.01;
+    }
     eff_dir_add += pale_direct_bonus(atk, tgt, prof);
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) {
         eff_dir_add += 0.20;
@@ -390,7 +440,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
+    if !prof.is_zombie_orc_bite && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
         if !atk.is_2h() {
             eff_dir_add += if atk.has_shield() { 0.35 } else { 0.25 };
         } else if prof.ap_cost <= 4 {
@@ -456,6 +506,9 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         1.0
     } else {
         let mut hc_v = atk.head_chance as i32;
+        if prof.is_zombie_orc_bite {
+            hc_v = (hc_v - atk.wep_head_add as i32) + 15;
+        }
         if !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
             hc_v += (0.5 * atk.effective_msk_float()).round() as i32;
         }
@@ -464,6 +517,9 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         }
         if prof.is_vampire_bite {
             hc_v += 35;
+        }
+        if leverage_applies(b, atk_uid, tgt_uid, prof) {
+            hc_v += 20;
         }
         if prof.is_ranged
             && (atk.perks2 & PERK2_IRON_SIGHTS) != 0

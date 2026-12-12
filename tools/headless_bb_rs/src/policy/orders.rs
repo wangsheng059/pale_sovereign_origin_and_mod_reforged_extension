@@ -38,6 +38,7 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
             }
             b.actors[uid].used_skill = 1;
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             // Exact `rf_command_skill.nut`: recover at most +1 AP capped at target's dynamic AP max (never exceeds max AP!)
             let max_ap = b.actors[au].dynamic_ap_max();
             if b.actors[au].ap < max_ap {
@@ -88,6 +89,7 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             }
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_ENCOURAGE_SPENT;
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             let brv_bonus = (b.actor_effective_bravery(uid) * 0.50).floor() as i32;
             check_morale_dir(b, au, 1, brv_bonus);
             true
@@ -114,6 +116,7 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             }
             b.actors[uid].used_skill = 1;
             b.actors[au].effects |= EFF_BGP_VESSEL;
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             if b.actors[uid].discerning_uses_left > 0 {
                 b.actors[uid].discerning_uses_left -= 1;
                 if b.actors[uid].discerning_uses_left == 0 {
@@ -149,6 +152,7 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             }
             b.actors[uid].tac_abil_mask &= !tac_bit;
             b.actors[au].effects |= eff_bit;
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
         _ => false,
@@ -179,6 +183,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
             }
             on_actor_used_active_skill(b, uid, false);
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             // Gen 88 (#16): Exact `rf_blitzkrieg_skill.nut:387-397` spent sync (player roster if PC; self-only for AI/non-PC!)
             b.mark_blitzkrieg_spent_for(uid);
             // Caster gains Adrenaline only (no extra +/-10 fatigue)
@@ -234,6 +239,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
             }
             on_actor_used_active_skill(b, uid, false);
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             // Gen 88 (#26): Exact `rf_onslaught_skill.nut:618-628` spent sync (player roster if PC; self-only for AI/non-PC!), 2-round duration, temp LB
             b.mark_onslaught_spent_for(uid);
             for i in 0..b.n_actors {
@@ -269,6 +275,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
             }
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_BGP_HUNTING_HOUR;
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             for i in 0..b.n_actors {
                 if b.actors[i].alive() && b.actors[i].side == side && (i == uid || (b.actors[i].flags & FL_BEAST) != 0) {
                     b.actors[i].effects &= !(EFF_STUNNED | EFF_NET | EFF_WEB | EFF_DAZED | EFF_STAGGERED | EFF_DISTRACTED);
@@ -300,6 +307,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
             }
             b.actors[uid].used_skill = 1;
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             for i in 0..b.n_actors {
                 if b.actors[i].alive() && b.actors[i].side == side && b.actors[i].uses_fatigue()
                     && b.actors[i].tile >= 0 && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4
@@ -323,6 +331,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
             }
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_SB_MIRACLE;
+            crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             for i in 0..b.n_actors {
                 if b.actors[i].alive() && b.actors[i].side == side && b.actors[i].tile >= 0 && b.map.tile_dist(a.tile, b.actors[i].tile) <= 2 {
                     b.actors[i].hp = (b.actors[i].hp + 20).min(b.actors[i].hp_max);

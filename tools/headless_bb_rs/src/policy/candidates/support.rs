@@ -840,8 +840,22 @@ pub(super) fn add_support_and_items(
             }
         }
     }
-    // (71) Unleash Wardog / Wolf / Direwolf
-    if (a.flags2 & FL2_HAS_UNLEASH_PET) != 0 && !a.is_chief() && b.n_actors < MAX_ACTORS && a.ap >= 3 && (min_foe_d_pre <= 5 || my_zoc >= 1) {
+    // (71) Unleash Wardog / Wolf / Direwolf / Companion
+    let has_usable_pet_slot = if (a.flags2 & FL2_LIVE_SKILLS) != 0 {
+        a.find_skill_slot(SSID_UNLEASH_PET)
+            .is_some_and(|sl| (sl.flags & SSLOT_FL_USABLE) != 0)
+    } else {
+        true
+    };
+    let (pet_ap_c, pet_fat_c) = a.slot_ap_fat(SSID_UNLEASH_PET, 3, 0);
+    if (a.flags2 & FL2_HAS_UNLEASH_PET) != 0
+        && has_usable_pet_slot
+        && !a.is_chief()
+        && b.n_actors < MAX_ACTORS
+        && a.ap >= pet_ap_c
+        && (!a.uses_fatigue() || a.fat + pet_fat_c <= a.fat_max)
+        && (min_foe_d_pre <= 5 || my_zoc >= 1)
+    {
         let mut best_pt: Option<(f32, i16)> = None;
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];

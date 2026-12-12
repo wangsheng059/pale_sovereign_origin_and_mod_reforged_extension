@@ -1,22 +1,118 @@
 //! Resolve a skill use, including individual hits and follow-up attacks.
 
 use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_ranged_cover_blocker};
-use super::accuracy::calc_hitchance;
+use super::accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 use super::damage::{
-    between_the_ribs_mult, calc_hit_damage_received_opts, target_has_bear_down_status,
-    target_has_bone_breaker_status,
+    between_the_ribs_mult, calc_hit_damage_received_opts, leverage_applies,
+    target_has_bear_down_status, target_has_bone_breaker_status,
 };
 use super::morale::{check_morale_dir, low_morale, roll_morale_check};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
 use super::effects::{
     apply_direct_hp_damage, apply_fly_swarm_action_fatigue, check_command_link_pain_trigger,
-    clear_cover_ally_link, on_actor_used_active_skill, on_non_free_skill_executed,
-    trigger_nine_lives_if_eligible, try_apply_shellshocked, validate_cover_ally_links,
+    clear_cover_ally_link, consume_offhand_training_if_active, on_actor_used_active_skill,
+    on_non_free_skill_executed, trigger_nine_lives_if_eligible, try_apply_shellshocked,
+    validate_cover_ally_links,
 };
 use super::shockwave::apply_devastating_shockwave;
-use super::death::{flush_pending_death_bursts, on_actor_killed, on_actor_killed_ext};
+use super::death::{
+    flush_pending_death_bursts, on_actor_killed, on_actor_killed_ext,
+    try_command_link_share_death,
+};
 use crate::hex::{adj_phalanx_allies, zoc_count_at};
 use crate::state::*;
+
+/// Shared Reforged `effects.bleeding` stacking helper with per-stack Status Resistance and exact turn threshold morale check.
+#[inline]
+fn apply_rf_bleed_stacks(b: &mut FlatBattleState, tgt_uid: usize, bleed_add: i8) {
+    if bleed_add <= 0 || tgt_uid >= b.n_actors || !b.actors[tgt_uid].alive() {
+        return;
+    }
+    if (b.actors[tgt_uid].flags & FL_IMM_BLEED) != 0 || b.actors[tgt_uid].is_undead() {
+        return;
+    }
+    let has_st_res = (b.actors[tgt_uid].perks2 & PERK2_STATUS_RES) != 0;
+    let bleed_thr = (3.0 / b.actors[tgt_uid].rf_bleeding_mult()).floor().max(1.0) as u8;
+    for _ in 0..bleed_add {
+        if has_st_res && b.rng.randint(1, 100) <= 50 {
+            continue;
+        }
+        b.actors[tgt_uid].bleed_stacks = b.actors[tgt_uid].bleed_stacks.saturating_add(1).min(60);
+        b.actors[tgt_uid].bleed_turns = 1;
+        let prev_added = b.actors[tgt_uid].bleed_added_this_turn;
+        let new_added = prev_added.saturating_add(1);
+        b.actors[tgt_uid].bleed_added_this_turn = new_added;
+        if prev_added < bleed_thr && new_added >= bleed_thr {
+            let diff = (-40.0 * (1.0 - b.actors[tgt_uid].hp_pct())).round() as i32;
+            check_morale_dir(b, tgt_uid, -1, diff);
+        }
+    }
+}
+
+#[inline]
+fn is_cutting_attack(atk: &FlatActor, prof: &AttackProfile) -> bool {
+    if (prof.dmg_meta & SDMG_KNOWN) != 0 {
+        return (prof.dmg_meta & SDMG_CUTTING) != 0;
+    }
+    if prof.is_heavy_cleave
+        || prof.is_great_cleave
+        || prof.is_gash
+        || prof.is_gouge
+        || prof.is_decap
+        || prof.is_split_man
+    {
+        return true;
+    }
+    let non_cut_sec = SEC_FL_SWORD_THRUST
+        | SEC_FL_BLUNT_DMG
+        | SEC_FL_MIN10_ARMOR_ONLY
+        | SEC_FL_DEEP_OR_POUND
+        | SEC_FL_DEEP_IMPACT;
+    !prof.is_ranged
+        && !prof.is_stun
+        && !prof.is_knockback
+        && !prof.is_repel
+        && !prof.is_pummel
+        && !prof.is_puncture
+        && !prof.is_crush_armor
+        && !prof.is_lash
+        && !prof.is_shield_bash
+        && !prof.is_disarm
+        && !prof.is_hook
+        && !prof.is_vampire_bite
+        && !prof.is_zombie_orc_bite
+        && (prof.sec_flags & non_cut_sec) == 0
+        && atk.pri_is_pierce == 0
+        && ((atk.flags2 & FL2_HAS_SWORD_WEP) != 0
+            || (atk.flags & FL_HAS_CLEAVER_WEP) != 0
+            || atk.wep_is_axe != 0
+            || atk.pri_is_axe_chop != 0)
+}
+
+#[inline]
+fn is_cleaver_attack(atk: &FlatActor, prof: &AttackProfile) -> bool {
+    if (prof.slot_wep_meta & SWEP_CLEAVER) != 0 {
+        return true;
+    }
+    if prof.is_heavy_cleave || prof.is_great_cleave || prof.is_gouge || prof.is_decap {
+        return true;
+    }
+    atk.pri_is_wep != 0
+        && (atk.flags & FL_HAS_CLEAVER_WEP) != 0
+        && !prof.is_vampire_bite
+        && !prof.is_zombie_orc_bite
+}
+
+#[inline]
+fn is_axe_attack(atk: &FlatActor, prof: &AttackProfile) -> bool {
+    if (prof.slot_wep_meta & SWEP_AXE) != 0 {
+        return true;
+    }
+    atk.pri_is_wep != 0
+        && (atk.wep_is_axe != 0 || atk.pri_is_axe_chop != 0 || prof.is_split_man)
+        && !prof.is_vampire_bite
+        && !prof.is_zombie_orc_bite
+}
 
 /// Resolve one combat attack roll & damage application (consumes AP/Fatigue/Ammo).
 pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> bool {
@@ -88,7 +184,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             }
         }
     }
-    // Gen 88 Round 5 (#73/#74/#75/#77/#82): Post-execution perk hooks on non-free active attacks
+    // Gen 88 Round 5 (#73/#74/#75/#77/#82) & Round 6 (#89): Post-execution perk hooks on non-free active attacks
     if executed
         && !prof.later_hit
         && !prof.is_free_counter
@@ -107,6 +203,16 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             prof.is_quick_shot,
             is_throw_atk,
         );
+    }
+    // Gen 88 (#93): `perk.rf_retribution` clears after full attack skill execution (including misses);
+    // multi-target AoE loops set `defer_aoe_retrib_clear = true` and clear right after their target loop.
+    if executed
+        && !prof.defer_aoe_retrib_clear
+        && !prof.later_hit
+        && !prof.is_whirl_extra
+        && !prof.is_flail_spin_extra
+    {
+        b.actors[atk_uid].retribution_stacks = 0;
     }
     // Gen 88 (#49): `perk.rf_whirling_death` stacks uncapped even on miss (if both alive), and on active 1H flail turn
     // fires a free 0.50x attack against a random adjacent lower-reach enemy != primary target!
@@ -232,6 +338,7 @@ fn execute_attack_hit(
         b.occ_actor[lunge_dest as usize] = atk_uid as i16;
         b.actors[atk_uid].tile = lunge_dest;
         b.actors[atk_uid].tiles_moved += 1;
+        b.actors[atk_uid].deep_cuts_target_uid = -1;
         b.actors[atk_uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
         b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
         clear_cover_ally_link(b, atk_uid);
@@ -258,6 +365,35 @@ fn execute_attack_hit(
         b.actors[atk_uid].passing_step_ready = 0;
     }
     on_actor_used_active_skill(b, atk_uid, prof.is_free_counter || prof.later_hit);
+    // Gen 88 (#91): `perk.rf_deep_cuts` `onBeforeAnySkillExecuted` resets target on target switch, non-cutting skill, bleed-immune target, or off-turn.
+    if !prof.later_hit
+        && !prof.is_free_counter
+        && !prof.is_whirl_extra
+        && !prof.is_flail_spin_extra
+        && !prof.is_follow_up
+    {
+        if (b.actors[atk_uid].perks2 & PERK2_DEEP_CUTS) != 0 {
+            let active_ok = b.active_uid < 0 || b.active_uid == atk_uid as i16;
+            let cut_pre = is_cutting_attack(&b.actors[atk_uid], prof);
+            let tgt_bleed_imm = (b.actors[tgt_uid].flags & FL_IMM_BLEED) != 0 || b.actors[tgt_uid].is_undead();
+            if !active_ok
+                || !cut_pre
+                || tgt_bleed_imm
+                || b.actors[atk_uid].deep_cuts_target_uid != tgt_uid as i16
+            {
+                b.actors[atk_uid].deep_cuts_target_uid = -1;
+            }
+        }
+        // Gen 88 (#90): Consume `perk.rf_offhand_training` when any non-free offhand item attack skill runs on own turn.
+        if (prof.slot_wep_meta & SWEP_OFFHAND_ITEM) != 0
+            || prof.is_shield_bash
+            || (prof.is_knockback
+                && b.actors[atk_uid].has_shield()
+                && (b.actors[atk_uid].tac_abil_mask & TAC_SM_KICK) == 0)
+        {
+            consume_offhand_training_if_active(b, atk_uid);
+        }
+    }
     let had_cheap_trick = (b.actors[atk_uid].effects & EFF_CHEAP_TRICK) != 0;
     let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
 
@@ -374,7 +510,14 @@ fn execute_attack_hit(
             }
         }
     }
-    let roll = b.rng.randint(1, 100);
+    let mut final_roll = b.rng.randint(1, 100);
+    // Gen 88 (#95): `perk.rf_wear_them_down` defensive RerollDefenseChance (+20% per qualifying debuff on attacker).
+    if !prof.no_hitchance && final_roll <= hc {
+        let wtd_rr = wear_them_down_reroll_chance(&b.actors[atk_uid], &b.actors[actual_tgt]);
+        if wtd_rr > 0 && b.rng.randint(1, 100) <= wtd_rr {
+            final_roll = b.rng.randint(1, 100);
+        }
+    }
     // Gen 88 (#72): `perk.rf_dynamic_duo` registers melee attack/defense partner bonuses on both hit and miss!
     if !prof.is_ranged {
         if let Some(pu) = b.is_dynamic_duo_enabled(atk_uid) {
@@ -384,7 +527,7 @@ fn execute_attack_hit(
             b.actors[pu].duo_atk_mask |= 1u64 << (atk_uid.min(63));
         }
     }
-    if !prof.no_hitchance && roll > hc {
+    if !prof.no_hitchance && final_roll > hc {
         // Gen 88 (#74): Miss immediately clears `perk.rf_double_strike`
         b.actors[atk_uid].double_strike_active = 0;
         // Gen 88 (#54): Offensive Bearded Blade disarm roll runs even on miss!
@@ -415,7 +558,7 @@ fn execute_attack_hit(
         if !prof.is_ranged && b.actors[actual_tgt].uses_fatigue() {
             let block_fat: i16 = if b.actors[actual_tgt].has_shield() && prof.use_shield {
                 let (sh_m, _) = b.actors[actual_tgt].shield_live_def();
-                if sh_m > 0 && roll <= (hc + sh_m).min(100) { 10 } else { 5 }
+                if sh_m > 0 && final_roll <= (hc + sh_m).min(100) { 10 } else { 5 }
             } else {
                 5
             };
@@ -756,17 +899,22 @@ fn execute_attack_hit(
         }
     }
 
-    // Standard damage roll (1:1 synced with `expected_damage_against`; exact 20-30 for `pale_corpse_shot.nut`, 20-35 for `rf_vampire_bite`)
+    // Standard damage roll (1:1 synced with `expected_damage_against`; exact 20-30 for `pale_corpse_shot.nut`, 20-35 for `rf_vampire_bite`, 25-50 for `rf_zombie_orc_bite`)
     let mut base_roll = if prof.ghost_touch {
         b.rng.randint(15, 25) as f32
     } else if prof.is_vampire_bite {
         b.rng.randint(20, 35) as f32
+    } else if prof.is_zombie_orc_bite {
+        b.rng.randint(25, 50) as f32
     } else if prof.is_corpse_shot {
         b.rng.randint(20, 30) as f32
     } else {
         b.rng.randint(b.actors[atk_uid].dmg_min as i32, b.actors[atk_uid].dmg_max as i32) as f32
     };
-    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if prof.is_great_cleave {
+        base_roll += 20.0;
+    }
+    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -777,9 +925,17 @@ fn execute_attack_hit(
     let mut mult = prof.dmg_mult
         * b.actors[atk_uid].dmg_tot_mult
         * if prof.is_ranged { b.actors[atk_uid].ranged_mult } else { b.actors[atk_uid].melee_mult };
+    // Gen 88 (#93): `perk.rf_retribution` (+25%/stack delta relative to live root_retrib_stacks baked into dmg_tot_mult)
+    if (b.actors[atk_uid].perks2 & PERK2_RETRIBUTION) != 0
+        && b.actors[atk_uid].retribution_stacks != b.actors[atk_uid].root_retrib_stacks
+    {
+        let old_m = 1.0 + 0.25 * (b.actors[atk_uid].root_retrib_stacks as f32);
+        let new_m = 1.0 + 0.25 * (b.actors[atk_uid].retribution_stacks as f32);
+        mult *= new_m / old_m;
+    }
     mult *= b.actors[atk_uid].shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
-    if !prof.is_vampire_bite && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target damage)
     if had_double_strike {
         mult *= 1.20;
@@ -877,6 +1033,9 @@ fn execute_attack_hit(
     }
     let mut eff_dir_add = b.actors[atk_uid].dir_add
         + if prof.is_ranged { b.actors[atk_uid].dir_ranged_add } else { b.actors[atk_uid].dir_melee_add };
+    if prof.is_zombie_orc_bite {
+        eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01;
+    }
     eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) {
         eff_dir_add += 0.20;
@@ -891,7 +1050,7 @@ fn execute_attack_hit(
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
+    if !prof.is_zombie_orc_bite && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
         if !b.actors[atk_uid].is_2h() {
             eff_dir_add += if b.actors[atk_uid].has_shield() { 0.35 } else { 0.25 };
         } else if prof.ap_cost <= 4 {
@@ -943,6 +1102,9 @@ fn execute_attack_hit(
         true
     } else {
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
+        if prof.is_zombie_orc_bite {
+            eff_hc = (eff_hc - b.actors[atk_uid].wep_head_add as i32) + 15;
+        }
         if had_between_eyes {
             eff_hc += (0.5 * b.actors[atk_uid].effective_msk_float()).round() as i32;
         }
@@ -951,6 +1113,9 @@ fn execute_attack_hit(
         }
         if prof.is_vampire_bite {
             eff_hc += 35;
+        }
+        if leverage_applies(b, atk_uid, actual_tgt, prof) {
+            eff_hc += 20;
         }
         if prof.is_ranged
             && (b.actors[atk_uid].perks2 & PERK2_IRON_SIGHTS) != 0
@@ -998,6 +1163,19 @@ fn execute_attack_hit(
         }
         return true;
     }
+    // Gen 88 (#91 & #96): `onBeforeTargetHit` snapshots BEFORE current hit's damage, bleed, or injuries!
+    let is_cut_atk = is_cutting_attack(&b.actors[atk_uid], prof);
+    let deep_cuts_primed = (b.actors[atk_uid].perks2 & PERK2_DEEP_CUTS) != 0
+        && b.actors[atk_uid].deep_cuts_target_uid == actual_tgt as i16
+        && is_cut_atk
+        && (b.active_uid < 0 || b.active_uid == atk_uid as i16);
+    let deep_cuts_inj_before = b.actors[actual_tgt].injury_count;
+    let mauler_primed_inj = (b.actors[atk_uid].perks2 & PERK2_MAULER) != 0
+        && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
+        && (b.actors[actual_tgt].perks2 & PERK2_IMM_INJURY) == 0
+        && b.rng.randint(1, 100) <= 33
+        && b.actors[actual_tgt].bleed_stacks >= 3;
+
     let mut raw_arm = base_roll * mult * prof.arm_mult;
     // Local `bgp_graft_bone_effect`: Bone Armor pool absorbs regular damage and proportionally scales armor damage
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
@@ -1079,6 +1257,7 @@ fn execute_attack_hit(
             curse_arm_extra = d_a as i32;
         }
     }
+    let primary_arm_dmg = arm_dmg;
     arm_dmg = total_arm_dmg + curse_arm_extra;
     let pre_hp = b.actors[actual_tgt].hp as i32;
     b.actors[actual_tgt].hp -= hp_dmg as i16;
@@ -1086,6 +1265,21 @@ fn execute_attack_hit(
         b.p_dmg += hp_dmg + arm_dmg;
     } else {
         b.e_dmg += hp_dmg + arm_dmg;
+    }
+    // Gen 88 (#93): `perk.rf_retribution` stacks +1 on hostile non-self damage deduped by `(skill_exec_seq, atk_uid)`.
+    if (b.actors[actual_tgt].perks2 & PERK2_RETRIBUTION) != 0
+        && atk_uid != actual_tgt
+        && b.actors[atk_uid].side != b.actors[actual_tgt].side
+    {
+        let ret_bit = 1u64 << (atk_uid.min(63));
+        if b.actors[actual_tgt].retrib_last_seq != b.skill_exec_seq {
+            b.actors[actual_tgt].retrib_last_seq = b.skill_exec_seq;
+            b.actors[actual_tgt].retrib_atk_mask = 0;
+        }
+        if (b.actors[actual_tgt].retrib_atk_mask & ret_bit) == 0 {
+            b.actors[actual_tgt].retrib_atk_mask |= ret_bit;
+            b.actors[actual_tgt].retribution_stacks = b.actors[actual_tgt].retribution_stacks.saturating_add(1).min(60);
+        }
     }
     // Hexe `effects.hex_master` life-link reflection: mirrors HP damage dealt to Hexe onto linked brother!
     if hp_dmg > 0
@@ -1099,6 +1293,9 @@ fn execute_attack_hit(
                 b.e_dmg += hp_dmg;
             } else {
                 b.p_dmg += hp_dmg;
+            }
+            if b.actors[slave_uid].hp <= 0 {
+                let _ = try_command_link_share_death(b, slave_uid, hp_dmg);
             }
             if b.actors[slave_uid].hp <= 0 {
                 on_actor_killed(b, Some(actual_tgt), slave_uid, false);
@@ -1123,6 +1320,12 @@ fn execute_attack_hit(
     }
     // Nine Lives trigger (#25: 11-15 HP + clear bleed/poison + EFF2_NINE_LIVES_BUFF)
     trigger_nine_lives_if_eligible(b, actual_tgt);
+    // Gen 88 (#98): Command Link (`Count >= 7`) `tryShareDeath` AFTER cheat-deaths and BEFORE `onLethal` / `on_actor_killed`!
+    let saved_by_cmd_share = if b.actors[actual_tgt].hp <= 0 {
+        try_command_link_share_death(b, actual_tgt, hp_dmg)
+    } else {
+        false
+    };
 
     // Gen 88 (#17): Clear ALL tracked Exploit Opening targets after attack resolves
     if !prof.is_ranged && !prof.is_aoe {
@@ -1186,6 +1389,7 @@ fn execute_attack_hit(
                 b.occ_actor[at as usize] = -1;
                 b.occ_actor[tgt_tile_orig as usize] = atk_uid as i16;
                 b.actors[atk_uid].tile = tgt_tile_orig;
+                b.actors[atk_uid].deep_cuts_target_uid = -1;
                 validate_cover_ally_links(b, atk_uid);
             }
         }
@@ -1195,7 +1399,7 @@ fn execute_attack_hit(
         }
         return true;
     }
-    if hp_dmg > 0 {
+    if hp_dmg > 0 && !saved_by_cmd_share {
         check_command_link_pain_trigger(b, actual_tgt, false);
     }
 
@@ -1225,11 +1429,18 @@ fn execute_attack_hit(
             } else {
                 trigger_nine_lives_if_eligible(b, actual_tgt);
             }
+            let ss_saved_share = if b.actors[actual_tgt].hp <= 0 {
+                try_command_link_share_death(b, actual_tgt, i32::from(bonus_hp))
+            } else {
+                false
+            };
             if b.actors[actual_tgt].hp <= 0 {
                 on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, prof.is_decap);
                 return true;
             }
-            check_command_link_pain_trigger(b, actual_tgt, false);
+            if !ss_saved_share {
+                check_command_link_pain_trigger(b, actual_tgt, false);
+            }
         }
     }
 
@@ -1263,6 +1474,7 @@ fn execute_attack_hit(
                     b.occ_actor[at as usize] = -1;
                     b.occ_actor[tt as usize] = atk_uid as i16;
                     b.actors[atk_uid].tile = tt;
+                    b.actors[atk_uid].deep_cuts_target_uid = -1;
                 }
             }
         }
@@ -1405,11 +1617,14 @@ fn execute_attack_hit(
         b.actors[actual_tgt].knee_arrow_turns = b.actors[actual_tgt].knee_arrow_turns.max(k_dur);
         b.actors[actual_tgt].effects |= EFF_KNEE_ARROW;
     }
-    // Gen 88 (#32 & #33 & #60): Exact Reforged `effects.bleeding` single-object real stacks + per-stack Status Resistance + Gouge 3/4 + exact threshold morale (NO bleed on spider bite!)
+    // Gen 88 (#32 & #33 & #60 & #88): Exact Reforged `effects.bleeding` single-object real stacks + per-stack Status Resistance
+    // + Heavy/Great Cleave (2 without / 3 with Cleaver Mastery) + Gouge 3/4 + exact threshold morale (NO bleed on spider bite!)
     if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
         let mut bleed_add = 0i8;
         if prof.is_gouge {
             bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 4 } else { 3 };
+        } else if prof.is_heavy_cleave || prof.is_great_cleave {
+            bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 3 } else { 2 };
         } else {
             if (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 || prof.is_hyena_bite {
                 bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 { 2 } else { 1 };
@@ -1423,22 +1638,7 @@ fn execute_attack_hit(
             }
         }
         if bleed_add > 0 {
-            let has_st_res = (b.actors[actual_tgt].perks2 & PERK2_STATUS_RES) != 0;
-            let bleed_thr = (3.0 / b.actors[actual_tgt].rf_bleeding_mult()).floor().max(1.0) as u8;
-            for _ in 0..bleed_add {
-                if has_st_res && b.rng.randint(1, 100) <= 50 {
-                    continue;
-                }
-                b.actors[actual_tgt].bleed_stacks = b.actors[actual_tgt].bleed_stacks.saturating_add(1).min(60);
-                b.actors[actual_tgt].bleed_turns = 1;
-                let prev_added = b.actors[actual_tgt].bleed_added_this_turn;
-                let new_added = prev_added.saturating_add(1);
-                b.actors[actual_tgt].bleed_added_this_turn = new_added;
-                if prev_added < bleed_thr && new_added >= bleed_thr {
-                    let diff = (-40.0 * (1.0 - b.actors[actual_tgt].hp_pct())).round() as i32;
-                    check_morale_dir(b, actual_tgt, -1, diff);
-                }
-            }
+            apply_rf_bleed_stacks(b, actual_tgt, bleed_add);
         }
     }
     // Gen 88 (#60): Vanilla Goblin Poison (`PERK2_GOBLIN_POISONER` only!) vs Spider Poison
@@ -1535,7 +1735,7 @@ fn execute_attack_hit(
             }
         }
     }
-    // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Bear Down 0.66x, Gash Sword 0.50/0.67x, Gouge Cleaver 0.50/0.66x, Undead 1.33x, Head 1.25x)
+    // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Bear Down 0.66x, Deep Cuts 0.66x, Gash Sword 0.50/0.67x, Gouge Cleaver 0.50/0.66x, Undead 1.33x, Head 1.25x)
     if hp_dmg >= 10
         && !prof.is_crush_armor
         && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
@@ -1545,6 +1745,7 @@ fn execute_attack_hit(
         let mut thr = 0.25f32;
         if (b.actors[atk_uid].perks & PERK_CRIPPLING) != 0 { thr *= 0.66; }
         if bear_down_ok { thr *= 0.66; }
+        if deep_cuts_primed { thr *= 0.66; }
         if prof.is_gouge {
             thr *= if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 0.50 } else { 0.66 };
         } else if prof.is_gash {
@@ -1556,10 +1757,118 @@ fn execute_attack_hit(
         if ratio >= thr {
             if is_blunt_atk {
                 b.actors[actual_tgt].consume_blunt_injury(is_head);
+            } else if is_cut_atk {
+                b.actors[actual_tgt].consume_cutting_injury(is_head);
             } else {
                 b.actors[actual_tgt].injury_count += 1;
             }
         }
+    }
+    // Gen 88 (#91): `perk.rf_deep_cuts` consecutive active-turn cutting hits on same target (+1 bleed, +1 more if new injury).
+    if (b.actors[atk_uid].perks2 & PERK2_DEEP_CUTS) != 0
+        && is_cut_atk
+        && (b.active_uid < 0 || b.active_uid == atk_uid as i16)
+    {
+        if b.actors[atk_uid].deep_cuts_target_uid != actual_tgt as i16 {
+            b.actors[atk_uid].deep_cuts_target_uid = actual_tgt as i16;
+        } else if b.actors[actual_tgt].alive() && hp_dmg >= 6 {
+            let dc_bit = 1u64 << (actual_tgt.min(63));
+            if b.actors[atk_uid].deep_cuts_last_seq != b.skill_exec_seq {
+                b.actors[atk_uid].deep_cuts_last_seq = b.skill_exec_seq;
+                b.actors[atk_uid].deep_cuts_hit_mask = 0;
+            }
+            if (b.actors[atk_uid].deep_cuts_hit_mask & dc_bit) == 0 {
+                b.actors[atk_uid].deep_cuts_hit_mask |= dc_bit;
+                let extra_bleed = if b.actors[actual_tgt].injury_count > deep_cuts_inj_before { 2 } else { 1 };
+                apply_rf_bleed_stacks(b, actual_tgt, extra_bleed);
+            }
+        }
+    }
+    // Gen 88 (#96): `perk.rf_mauler` cutting+cleaver (or `EFF2_MAULER_ANY_WEP`) deduped `+1` bleed on hp_dmg>=6,
+    // and if pre-hit 33% & `bleed_stacks >= 3` check passed & hp_dmg>=1, apply cutting injury with 0.0001x threshold.
+    if (b.actors[atk_uid].perks2 & PERK2_MAULER) != 0
+        && b.actors[actual_tgt].alive()
+        && is_cut_atk
+        && ((b.actors[atk_uid].effects2 & EFF2_MAULER_ANY_WEP) != 0
+            || is_cleaver_attack(&b.actors[atk_uid], prof))
+    {
+        let m_bit = 1u64 << (actual_tgt.min(63));
+        if b.actors[atk_uid].mauler_last_seq != b.skill_exec_seq {
+            b.actors[atk_uid].mauler_last_seq = b.skill_exec_seq;
+            b.actors[atk_uid].mauler_hit_mask = 0;
+        }
+        if (b.actors[atk_uid].mauler_hit_mask & m_bit) == 0 {
+            b.actors[atk_uid].mauler_hit_mask |= m_bit;
+            if hp_dmg >= 6 {
+                apply_rf_bleed_stacks(b, actual_tgt, 1);
+            }
+            if mauler_primed_inj
+                && hp_dmg >= 1
+                && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
+                && (b.actors[actual_tgt].perks2 & PERK2_IMM_INJURY) == 0
+                && b.actors[actual_tgt].has_avail_cutting_injury(is_head)
+            {
+                b.actors[actual_tgt].consume_cutting_injury(is_head);
+            }
+        }
+    }
+    // Gen 88 (#97): `perk.rf_dismantle` post-armor-subtraction on alive target (`primary_arm_dmg > 0`, cutting+axe or `EFF2_DISMANTLE_ANY_WEP`),
+    // rolls `rem_arm <= 0 || rand(1,100) <= 100 * arm_loss / rem_arm` BEFORE dedup, then increments head/body counter separately.
+    if (b.actors[atk_uid].perks2 & PERK2_DISMANTLE) != 0
+        && b.actors[actual_tgt].alive()
+        && primary_arm_dmg > 0
+        && is_cut_atk
+        && ((b.actors[atk_uid].effects2 & EFF2_DISMANTLE_ANY_WEP) != 0
+            || is_axe_attack(&b.actors[atk_uid], prof))
+    {
+        let rem_part_arm = if is_head { b.actors[actual_tgt].head_arm } else { b.actors[actual_tgt].body_arm };
+        let proc_ok = if rem_part_arm <= 0 {
+            true
+        } else {
+            (b.rng.randint(1, 100) as f32) <= 100.0 * (primary_arm_dmg as f32) / (rem_part_arm as f32)
+        };
+        if proc_ok {
+            let d_bit = 1u64 << (actual_tgt.min(63));
+            if b.actors[atk_uid].dismantle_last_seq != b.skill_exec_seq {
+                b.actors[atk_uid].dismantle_last_seq = b.skill_exec_seq;
+                b.actors[atk_uid].dismantle_hit_mask = 0;
+            }
+            if (b.actors[atk_uid].dismantle_hit_mask & d_bit) == 0 {
+                b.actors[atk_uid].dismantle_hit_mask |= d_bit;
+                if is_head {
+                    b.actors[actual_tgt].dismantled_head = b.actors[actual_tgt].dismantled_head.saturating_add(1).min(20);
+                } else {
+                    b.actors[actual_tgt].dismantled_body = b.actors[actual_tgt].dismantled_body.saturating_add(1).min(20);
+                }
+            }
+        }
+    }
+    // Gen 88 (#95): `perk.rf_wear_them_down` offensive non-ranged hit deduped applies `EFF2_WORN_DOWN`.
+    if !prof.is_ranged
+        && (b.actors[atk_uid].perks2 & PERK2_WEAR_THEM_DOWN) != 0
+        && b.actors[actual_tgt].alive()
+    {
+        let w_bit = 1u64 << (actual_tgt.min(63));
+        if b.actors[atk_uid].wtd_last_seq != b.skill_exec_seq {
+            b.actors[atk_uid].wtd_last_seq = b.skill_exec_seq;
+            b.actors[atk_uid].wtd_hit_mask = 0;
+        }
+        if (b.actors[atk_uid].wtd_hit_mask & w_bit) == 0 {
+            b.actors[atk_uid].wtd_hit_mask |= w_bit;
+            b.actors[actual_tgt].effects2 |= EFF2_WORN_DOWN;
+        }
+    }
+    // Gen 88 (#90): `effects.rf_trip_artist` first adjacent non-ranged melee hit while holding net staggers target.
+    if !prof.is_ranged
+        && (b.actors[atk_uid].effects2 & EFF2_TRIP_ARTIST) != 0
+        && b.actors[atk_uid].trip_artist_spent == 0
+        && (b.actors[atk_uid].skills & SK_THROW_NET) != 0
+        && b.actors[actual_tgt].alive()
+        && atk_dist <= 1
+    {
+        b.actors[atk_uid].trip_artist_spent = 1;
+        b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
+        b.actors[actual_tgt].effects |= EFF_STAGGERED;
     }
     // Gen 88 (#81): Record last landed hit (`onBeforeTargetHit`) so `execute_attack` evaluates
     // `perk.rf_bone_breaker` once post-skill (`onAnySkillExecuted`) after checking 1H 50% roll & body-part injury pool.

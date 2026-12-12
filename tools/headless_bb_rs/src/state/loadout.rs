@@ -26,6 +26,8 @@ use serde_json::Value;
 pub struct LiveActorSkillMap {
     /// Exact original `"actives.*"` skill ID stored at each `FlatActor::skill_slots[i]`.
     pub slot_sids: [String; MAX_SKILL_SLOTS],
+    /// Original raw JSON row index in `skSlots` for each packed `FlatActor::skill_slots[i]` (`-1` if unused).
+    pub raw_row_idx: [i8; MAX_SKILL_SLOTS],
     /// Raw `(sid, ap, fat, flags_col6)` rows captured during `parse_live_skill_slots_with_map`
     /// for `TAC_*` / `BOMB_*` skills that set bitmasks without occupying a `SkillSlot`.
     pub raw_rows: Vec<(String, i8, i8, u16)>,
@@ -35,6 +37,7 @@ impl Default for LiveActorSkillMap {
     fn default() -> Self {
         Self {
             slot_sids: std::array::from_fn(|_| String::new()),
+            raw_row_idx: [-1; MAX_SKILL_SLOTS],
             raw_rows: Vec::new(),
         }
     }
@@ -59,6 +62,53 @@ impl LiveActorSkillMap {
                 if a.skill_slots[i].ssid == want && !self.slot_sids[i].is_empty() {
                     return Some(self.slot_sids[i].clone());
                 }
+            }
+        }
+        None
+    }
+
+    #[inline]
+    fn usable_slot_sid_for_ssids(&self, a: &FlatActor, ssids: &[u8]) -> Option<String> {
+        let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for &want in ssids {
+            for i in 0..n {
+                if a.skill_slots[i].ssid == want
+                    && (a.skill_slots[i].flags & SSLOT_FL_USABLE) != 0
+                    && !self.slot_sids[i].is_empty()
+                {
+                    return Some(self.slot_sids[i].clone());
+                }
+            }
+        }
+        None
+    }
+
+    /// Return a skill ID from `self.raw_rows` ONLY if present AND flagged `SSLOT_FL_USABLE`.
+    fn usable_equipped_raw(&self, a: &FlatActor, cands: &[&str]) -> Option<String> {
+        let mut best_aff: Option<(i8, i8, &str)> = None;
+        for &cid in cands {
+            for (sid, ap, fat, fl) in &self.raw_rows {
+                if sid == cid
+                    && (*fl & SSLOT_FL_USABLE) != 0
+                    && a.ap >= (*ap as i16)
+                    && (!a.uses_fatigue() || a.fat + (*fat as i16) <= a.fat_max)
+                {
+                    if best_aff.map_or(true, |(bap, bfat, _)| (*ap, *fat) < (bap, bfat)) {
+                        best_aff = Some((*ap, *fat, cid));
+                    }
+                }
+            }
+        }
+        if let Some((_, _, cid)) = best_aff {
+            return Some(cid.to_string());
+        }
+        for &cid in cands {
+            if self
+                .raw_rows
+                .iter()
+                .any(|(sid, _, _, fl)| sid == cid && (*fl & SSLOT_FL_USABLE) != 0)
+            {
+                return Some(cid.to_string());
             }
         }
         None
@@ -157,6 +207,15 @@ impl LiveActorSkillMap {
                     if a.skill_slots[idx].ssid == SSID_RUPTURE {
                         return "actives.rupture".to_string();
                     }
+                    if a.skill_slots[idx].ssid == SSID_ZOMBIE_ORC_BITE {
+                        return "actives.rf_zombie_orc_bite".to_string();
+                    }
+                    if a.skill_slots[idx].ssid == SSID_RF_HEAVY_CLEAVE {
+                        return "actives.rf_heavy_cleave".to_string();
+                    }
+                    if a.skill_slots[idx].ssid == SSID_RF_GREAT_CLEAVE {
+                        return "actives.rf_great_cleave".to_string();
+                    }
                 }
                 let (sec_idxs, sec_cnt) = a.secondary_attack_slot_indices();
                 if sec_cnt > 0 {
@@ -167,16 +226,25 @@ impl LiveActorSkillMap {
                     if a.skill_slots[idx].ssid == SSID_RUPTURE {
                         return "actives.rupture".to_string();
                     }
+                    if a.skill_slots[idx].ssid == SSID_ZOMBIE_ORC_BITE {
+                        return "actives.rf_zombie_orc_bite".to_string();
+                    }
+                    if a.skill_slots[idx].ssid == SSID_RF_HEAVY_CLEAVE {
+                        return "actives.rf_heavy_cleave".to_string();
+                    }
+                    if a.skill_slots[idx].ssid == SSID_RF_GREAT_CLEAVE {
+                        return "actives.rf_great_cleave".to_string();
+                    }
                 }
                 String::new()
             }
             53 | 54 => {
-                let order = if a.is_ranged() {
-                    [SSID_PRIMARY_RANGED, SSID_PRIMARY_MELEE, SSID_SPLIT_MAN]
+                let order: &[u8] = if a.is_ranged() {
+                    &[SSID_PRIMARY_RANGED, SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_RF_HEAVY_CLEAVE, SSID_RF_GREAT_CLEAVE, SSID_ZOMBIE_ORC_BITE]
                 } else {
-                    [SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_PRIMARY_RANGED]
+                    &[SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_RF_HEAVY_CLEAVE, SSID_RF_GREAT_CLEAVE, SSID_ZOMBIE_ORC_BITE, SSID_PRIMARY_RANGED]
                 };
-                self.slot_sid_for_ssids(a, &order).unwrap_or_default()
+                self.slot_sid_for_ssids(a, order).unwrap_or_default()
             }
             2 => self.slot_sid_for_ssids(a, &[SSID_RECOVER]).unwrap_or_else(|| "actives.recover".to_string()),
             3 => self.slot_sid_for_ssids(a, &[SSID_INDOMITABLE]).unwrap_or_else(|| "actives.indomitable".to_string()),
@@ -405,19 +473,33 @@ impl LiveActorSkillMap {
                     _ => String::new(),
                 }
             }
-            71 => self.slot_sid_for_ssids(a, &[SSID_UNLEASH_PET]).unwrap_or_else(|| {
-                self.pick_raw(
-                    a,
-                    &[
-                        "actives.unleash_wardog",
-                        "actives.unleash_direwolf",
-                        "actives.unleash_wolf",
-                        "actives.unleash_armored_wardog",
-                        "actives.unleash_hound",
-                        "actives.unleash_companion",
-                    ],
-                )
-            }),
+            71 => {
+                if let Some(sid) = self
+                    .usable_slot_sid_for_ssids(a, &[SSID_UNLEASH_PET])
+                    .or_else(|| {
+                        self.usable_equipped_raw(
+                            a,
+                            &[
+                                "actives.unleash_companion",
+                                "actives.unleash_wardog",
+                                "actives.unleash_direwolf",
+                                "actives.unleash_wolf",
+                                "actives.unleash_armored_wardog",
+                                "actives.unleash_hound",
+                            ],
+                        )
+                    })
+                {
+                    sid
+                } else if (a.flags2 & FL2_LIVE_SKILLS) == 0
+                    && self.raw_rows.is_empty()
+                    && (a.flags2 & FL2_HAS_UNLEASH_PET) != 0
+                {
+                    "actives.unleash_wardog".to_string()
+                } else {
+                    String::new()
+                }
+            }
             79 => match cand.dest_tile {
                 CRUS_SUB_SANCTIFY => "actives.pale_crusader_sanctify".to_string(),
                 CRUS_SUB_HOLY_SMITE => "actives.pale_crusader_holy_smite".to_string(),
@@ -609,18 +691,26 @@ impl FlatActor {
         self.find_skill_slot(ssid).is_some()
     }
 
-    /// Return all equipped secondary attack slot indices (`SSID_SECONDARY_ATTACK`, `SSID_RUPTURE`, or paired `SSID_SPLIT_MAN`).
+    /// Return all equipped secondary attack slot indices (`SSID_SECONDARY_ATTACK`, `SSID_RUPTURE`,
+    /// `SSID_ZOMBIE_ORC_BITE`, or paired `SSID_SPLIT_MAN` / `SSID_RF_HEAVY_CLEAVE` / `SSID_RF_GREAT_CLEAVE`).
     #[inline]
     pub fn secondary_attack_slot_indices(&self) -> ([usize; MAX_SKILL_SLOTS], usize) {
         let mut out = [0usize; MAX_SKILL_SLOTS];
         let mut cnt = 0usize;
         let has_pri_melee = self.has_skill_slot(SSID_PRIMARY_MELEE);
+        let has_other_melee = has_pri_melee
+            || self.has_skill_slot(SSID_SPLIT_MAN)
+            || self.has_skill_slot(SSID_RF_HEAVY_CLEAVE)
+            || self.has_skill_slot(SSID_RF_GREAT_CLEAVE);
         let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
         for i in 0..n {
             let ssid = self.skill_slots[i].ssid;
             if ssid == SSID_SECONDARY_ATTACK
                 || ssid == SSID_RUPTURE
-                || (!self.is_ranged() && ssid == SSID_SPLIT_MAN && has_pri_melee)
+                || (!self.is_ranged()
+                    && matches!(ssid, SSID_SPLIT_MAN | SSID_RF_HEAVY_CLEAVE | SSID_RF_GREAT_CLEAVE)
+                    && has_pri_melee)
+                || (ssid == SSID_ZOMBIE_ORC_BITE && (has_other_melee || self.disarm_turns > 0))
             {
                 out[cnt] = i;
                 cnt += 1;
@@ -746,7 +836,42 @@ impl FlatActor {
         (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 && (sl.flags & SSLOT_FL_USABLE) == 0
     }
 
-    /// Centralized dynamic AP/Fatigue pricing for #73 Combo, #75 Hip Shooter, and #77 Opportunist.
+    /// True when the given `(slot_idx, ssid)` is granted by an equipped offhand item (`perk.rf_offhand_training` #90).
+    #[inline]
+    pub fn is_offhand_skill_slot(&self, slot_idx: Option<usize>, ssid: u8) -> bool {
+        if let Some(idx) = slot_idx {
+            if idx < MAX_SKILL_SLOTS && (self.slot_wep_meta[idx] & SWEP_OFFHAND_ITEM) != 0 {
+                return true;
+            }
+        }
+        match ssid {
+            SSID_THROW_NET | SSID_RF_NET_PULL => (self.skills & SK_THROW_NET) != 0 || (self.flags2 & FL2_HAS_OFFHAND_NET) != 0,
+            SSID_SHIELDWALL | SSID_SHIELD_BASH | SSID_COVER_ALLY => self.has_shield(),
+            SSID_KNOCK_BACK => {
+                self.has_shield()
+                    && slot_idx.map_or(true, |idx| {
+                        idx >= MAX_SKILL_SLOTS || (self.skill_slots[idx].sec_flags & 1) == 0
+                    })
+            }
+            SSID_BOMB_FIRE => (self.bomb_mask & BOMB_FIRE) != 0 && (self.sling_bomb_mask & BOMB_FIRE) == 0 && (self.bag_bomb_mask & BOMB_FIRE) == 0,
+            SSID_BOMB_DAZE => (self.bomb_mask & BOMB_DAZE) != 0 && (self.sling_bomb_mask & BOMB_DAZE) == 0 && (self.bag_bomb_mask & BOMB_DAZE) == 0,
+            SSID_BOMB_SMOKE => (self.bomb_mask & BOMB_SMOKE) != 0 && (self.sling_bomb_mask & BOMB_SMOKE) == 0 && (self.bag_bomb_mask & BOMB_SMOKE) == 0,
+            SSID_BOMB_ACID => (self.bomb_mask & BOMB_ACID) != 0 && (self.sling_bomb_mask & BOMB_ACID) == 0 && (self.bag_bomb_mask & BOMB_ACID) == 0,
+            SSID_BOMB_HOLY => (self.bomb_mask & BOMB_HOLY) != 0 && (self.sling_bomb_mask & BOMB_HOLY) == 0 && (self.bag_bomb_mask & BOMB_HOLY) == 0,
+            SSID_BOMB_GRAVE_CHILL => (self.bomb_mask & BOMB_GRAVE_CHILL) != 0 && (self.bag_bomb_mask & BOMB_GRAVE_CHILL) == 0,
+            _ => false,
+        }
+    }
+
+    #[inline]
+    pub fn has_free_offhand_skill_ready(&self) -> bool {
+        (self.perks2 & PERK2_OFFHAND_TRAINING) != 0
+            && self.offhand_train_spent == 0
+            && self.offhand_stam_mod > -10
+    }
+
+    /// Centralized dynamic AP/Fatigue pricing for #73 Combo, #75 Hip Shooter, #77 Opportunist,
+    /// #90 Offhand Training, and #95 Worn Down fatigue multiplier.
     /// First unbakes root dynamic discounts from live slots, then applies current rollout perk state.
     #[inline]
     pub fn adjust_dynamic_skill_ap_fat(&self, slot_idx: Option<usize>, ssid: u8, raw_ap: i16, raw_fat: i16) -> (i16, i16) {
@@ -759,12 +884,36 @@ impl FlatActor {
         };
         let is_quick_shot = ssid == SSID_PRIMARY_RANGED
             && (self.flags & FL_IS_BOW) != 0
-            && ((self.perks2 & PERK2_PRI_QUICK_SHOT) != 0 || (!is_live && (self.perks2 & PERK2_HIP_SHOOTER) != 0));
+            && (self.pri_is_quick_shot != 0 || (!is_live && (self.perks2 & PERK2_HIP_SHOOTER) != 0));
         let is_throw_atk = (self.flags & FL_IS_THROW) != 0
             && matches!(ssid, SSID_PRIMARY_RANGED | SSID_SECONDARY_ATTACK);
 
-        // Step 1: Unbake root dynamic perk modifiers from live slots so mid-turn state flips stay exact.
+        // Step 1: Unbake root dynamic perk/effect modifiers from live slots so mid-turn state flips stay exact.
         if is_live {
+            if self.root_worn_down_baked != 0 && (self.effects2 & EFF2_WORN_DOWN) == 0 && fat > 0 {
+                fat = ((fat as f32) / 1.1).floor().max(0.0) as i16;
+            } else if self.root_worn_down_baked == 0 && (self.effects2 & EFF2_WORN_DOWN) != 0 && fat > 0 {
+                let raw = (fat as f32) * 1.1;
+                fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
+            }
+            if (self.perks2 & PERK2_OFFHAND_TRAINING) != 0 {
+                if let Some(idx) = slot_idx {
+                    if idx < MAX_SKILL_SLOTS && (self.root_offhand_train_disc_mask & (1u32 << idx)) != 0 {
+                        let base_ap = if self.slot_base_ap[idx] > 0 {
+                            self.slot_base_ap[idx] as i16
+                        } else {
+                            match ssid {
+                                SSID_THROW_NET => if (self.effects2 & EFF2_ANGLER_NET_6AP) != 0 { 6 } else { 4 },
+                                SSID_RF_NET_PULL => 6,
+                                SSID_BOMB_FIRE | SSID_BOMB_DAZE | SSID_BOMB_SMOKE | SSID_BOMB_ACID | SSID_BOMB_HOLY | SSID_BOMB_GRAVE_CHILL => 5,
+                                SSID_COVER_ALLY => 4,
+                                _ => 4,
+                            }
+                        };
+                        ap = base_ap;
+                    }
+                }
+            }
             if (self.perks2 & PERK2_OPPORTUNIST) != 0 && is_throw_atk {
                 if self.root_opp_state == 2 {
                     ap = (self.pri_ap as i16).max(4);
@@ -792,7 +941,7 @@ impl FlatActor {
             }
         }
 
-        // Step 2: Apply current dynamic rollout modifiers (#75 Hip Shooter -> #73 Combo -> #77 Opportunist).
+        // Step 2: Apply current dynamic rollout modifiers (#75 Hip Shooter -> #73 Combo -> #77 Opportunist -> #90 Offhand Training).
         if (self.perks2 & PERK2_HIP_SHOOTER) != 0 && is_quick_shot {
             ap = (ap - 1).max(0);
             if self.hip_shooter_cnt > 0 {
@@ -809,6 +958,9 @@ impl FlatActor {
             } else if self.opp_attacks_rem > 0 && self.opp_turns_rem > 0 && ap > 1 {
                 ap /= 2;
             }
+        }
+        if self.has_free_offhand_skill_ready() && self.is_offhand_skill_slot(slot_idx, ssid) {
+            ap = 0;
         }
         (ap, fat)
     }
@@ -875,7 +1027,7 @@ impl FlatActor {
         self.live_spear_zero_baked = 0;
         *map = LiveActorSkillMap::default();
         let mut set_pri = false;
-        for item in arr {
+        for (raw_i, item) in arr.iter().enumerate() {
             let Some(a) = item.as_array() else { continue; };
             if a.len() < 5 { continue; }
             let sid = a[0].as_str().unwrap_or("");
@@ -947,7 +1099,7 @@ impl FlatActor {
                 ssid = SSID_SECONDARY_ATTACK;
             }
             if sid == "actives.quick_shot" {
-                self.perks2 |= PERK2_PRI_QUICK_SHOT;
+                self.pri_is_quick_shot = 1;
             }
             if ssid == SSID_NONE { continue; }
             if sid == "actives.rf_swordmaster_kick" {
@@ -972,6 +1124,11 @@ impl FlatActor {
                 sid,
                 Some(&mut map.slot_sids),
             );
+            if let Some(idx) = selected {
+                if idx < MAX_SKILL_SLOTS {
+                    map.raw_row_idx[idx] = raw_i.min(127) as i8;
+                }
+            }
             // The winning live slot determines the source, including duplicate hand/sling rows.
             if bomb_b != 0 {
                 if let Some(idx) = selected {
@@ -1084,7 +1241,28 @@ impl FlatActor {
                 SSID_CURSE_AGES => self.skills |= SK_CURSE_AGES,
                 SSID_NECRO_INFUSION => self.skills |= SK_INFUSE,
                 SSID_ARROW_KNEE => self.skills |= SK_ARROW_KNEE,
-                SSID_UNLEASH_PET => self.flags2 |= FL2_HAS_UNLEASH_PET,
+                SSID_UNLEASH_PET => {
+                    if (fl & SSLOT_FL_USABLE) != 0 && !self.is_chief() {
+                        self.flags2 |= FL2_HAS_UNLEASH_PET;
+                    }
+                }
+                SSID_ZOMBIE_ORC_BITE => {
+                    self.skills |= SK_PRIMARY_MELEE;
+                }
+                SSID_RF_HEAVY_CLEAVE | SSID_RF_GREAT_CLEAVE => {
+                    self.skills |= SK_PRIMARY_MELEE;
+                    self.flags |= FL_HAS_CLEAVER_WEP;
+                    if !set_pri && !self.is_ranged() {
+                        set_pri = true;
+                        if ap > 0 {
+                            self.pri_ap = ap.max(2);
+                        }
+                        self.pri_fat = fat.max(0);
+                        self.pri_min_r = rmin.max(1);
+                        self.pri_max_r = rmax.max(1);
+                        if hitb != 0 { self.pri_hit_b = hitb; }
+                    }
+                }
                 SSID_SECONDARY_ATTACK | SSID_RUPTURE => {
                     if (fl & SSLOT_FL_RANGED) != 0 {
                         self.skills |= SK_PRIMARY_RANGED;
@@ -1163,7 +1341,11 @@ impl FlatActor {
     pub fn hydrate_default_skill_slots(&mut self) {
         let is_enemy = self.side == 1;
         let pri_ssid = if self.is_ranged() { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
-        let has_split_man_pri = !self.is_ranged() && self.has_skill_slot(SSID_SPLIT_MAN);
+        let has_split_man_pri = !self.is_ranged()
+            && (self.has_skill_slot(SSID_SPLIT_MAN)
+                || self.has_skill_slot(SSID_RF_HEAVY_CLEAVE)
+                || self.has_skill_slot(SSID_RF_GREAT_CLEAVE)
+                || self.has_skill_slot(SSID_ZOMBIE_ORC_BITE));
         if !self.has_skill_slot(pri_ssid) && !has_split_man_pri {
             let def_fat = if is_enemy && (self.flags & FL_BEAST) == 0 {
                 self.pri_fat.min(if self.is_2h() { 15 } else { 11 })

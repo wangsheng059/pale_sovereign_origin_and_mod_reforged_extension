@@ -109,6 +109,9 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].duo_shuffle_spent = 0;
     b.actors[uid].bone_breaker_turn_mask = 0;
     b.actors[uid].bfv_attacked_turn = 0;
+    b.actors[uid].faf_spent = 0;
+    b.actors[uid].offhand_train_spent = 0;
+    b.actors[uid].trip_artist_spent = 0;
     b.actors[uid].effects &= !(EFF_ENCOURAGE_SPENT | EFF_VANGUARD_KILL_USED);
     // Gen 88 (#69): Patched `rf_grave_chill_effect.onTurnStart` (`--TurnsLeft <= 0` removes effect)
     if b.actors[uid].grave_chill_turns > 0 {
@@ -340,6 +343,58 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         let rec_i = eff_rec.floor() as i16;
         let cap_f = (b.actors[uid].fat_max - 15).max(0);
         b.actors[uid].fat = (b.actors[uid].fat - rec_i).min(cap_f).max(0);
+        // Gen 88 (#89): `perk.rf_fresh_and_furious` checks post-recovery fatigue >= 30% -> sets RequiresRecover (never auto-cleared!).
+        if (b.actors[uid].perks2 & PERK2_FRESH_AND_FURIOUS) != 0
+            && (b.actors[uid].fat as i32) * 100 >= 30 * (b.actors[uid].fat_max.max(1) as i32)
+        {
+            b.actors[uid].faf_req_recover = 1;
+        }
+        // Gen 88 (#98): BGP Command Link (`Count >= 7`) `shareFatigue` transfers excess fatigue above floor(0.8 * fat_max)
+        // to the living non-summon same-faction company ally within 4 hexes having lowest fatigue ratio with spare capacity.
+        if b.actors[uid].cmd_link_count >= 7 && b.actors[uid].tile >= 0 {
+            let f_max = b.actors[uid].fat_max.max(1);
+            let f_cur = b.actors[uid].fat;
+            let limit = ((f_max as f32) * 0.8).floor() as i16;
+            if f_cur > limit {
+                let u_tile = b.actors[uid].tile;
+                let u_side = b.actors[uid].side;
+                let u_fac = b.actors[uid].faction;
+                let mut best_u: Option<usize> = None;
+                let mut best_ratio = 2.0f32;
+                for au in 0..b.n_actors {
+                    if au == uid {
+                        continue;
+                    }
+                    let al = &b.actors[au];
+                    if !al.alive()
+                        || al.is_summon()
+                        || al.non_combatant()
+                        || !al.uses_fatigue()
+                        || al.tile < 0
+                        || al.side != u_side
+                        || al.faction != u_fac
+                        || al.fat_max <= 0
+                        || al.fat >= al.fat_max
+                        || b.map.tile_dist(u_tile, al.tile) > 4
+                    {
+                        continue;
+                    }
+                    let r = (al.fat as f32) / (al.fat_max as f32);
+                    if r < best_ratio {
+                        best_ratio = r;
+                        best_u = Some(au);
+                    }
+                }
+                if let Some(bu) = best_u {
+                    let spare = b.actors[bu].fat_max - b.actors[bu].fat;
+                    let amount = (f_cur - limit).min(spare);
+                    if amount > 0 {
+                        b.actors[uid].fat = f_cur - amount;
+                        b.actors[bu].fat += amount;
+                    }
+                }
+            }
+        }
     }
     if b.actors[uid].bloodlust_stacks > 0 {
         b.actors[uid].bloodlust_stacks -= 1;
@@ -451,15 +506,17 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     {
         a.effects |= EFF_RIPOSTE;
     }
-    // Gen 88 (#27 & Round 5 #65/#72-#77/#82/A5): Clear turn-end buffs, stances, and dynamic perk states
+    // Gen 88 (#27 & Round 5 #65/#72-#77/#82/A5 & Round 6 #91/#93/#95): Clear turn-end buffs, stances, and dynamic perk states
     a.effects &= !(EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT);
-    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED);
+    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN);
     a.taunted_by_uid = -1;
     a.taunt_def_pen = 0;
     a.duo_atk_mask = 0;
     a.duo_def_mask = 0;
     a.combo_active = 0;
     a.double_strike_active = 0;
+    a.deep_cuts_target_uid = -1;
+    a.retribution_stacks = 0;
     a.hip_shooter_cnt = 0;
     a.opp_primed = 0;
     a.opp_turns_rem = a.opp_turns_rem.saturating_sub(1);
@@ -667,6 +724,8 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.actors[uid].combo_active = 0;
     b.actors[uid].double_strike_active = 0;
     b.actors[uid].opp_primed = 0;
+    b.actors[uid].faf_spent = 1;
+    b.actors[uid].deep_cuts_target_uid = -1;
     b.actors[uid].unstoppable_stacks = 0;
     b.actors[uid].unstoppable_gaining = 0;
     // Gen 88 (#28): Wait clears ONLY carried-over Tempo stacks, keeping this turn's newly gained stacks!

@@ -1744,11 +1744,12 @@ pub fn run_full_battle_rs(
     let is_planb = cfg.arm.eq_ignore_ascii_case("planb") || cfg.arm.to_ascii_lowercase().starts_with("planb");
     let ranker_ready = is_planb && has_afterstate_scorer() && ort_eval::has_afterstate_model();
     let e_mode = EnemyRegimeMode::from_str_opt(&cfg.enemy_regime);
-    let ebc_arc = if !b.is_mirror && matches!(e_mode, EnemyRegimeMode::Ebc | EnemyRegimeMode::EbcPure) {
-        enemy_bc::get_enemy_bc_model()
+    let ebc_snap = if !b.is_mirror && matches!(e_mode, EnemyRegimeMode::Ebc | EnemyRegimeMode::EbcPure) {
+        enemy_bc::get_enemy_bc_snapshot()
     } else {
         None
     };
+    let ebc_ref = ebc_snap.as_ref().map(|(m, t, p)| (m.as_ref(), *t, *p));
 
     let mut active_regime: usize = 0;
     let mut macro_r1_done = false;
@@ -1810,21 +1811,15 @@ pub fn run_full_battle_rs(
                 let step_res: u8 = if is_enemy {
                     match e_mode {
                         EnemyRegimeMode::Ebc => {
-                            if let Some(ref ebc) = ebc_arc {
-                                enemy_bc::step_enemy_bc_mixed(
-                                    &mut b,
-                                    uid,
-                                    ebc,
-                                    enemy_bc::get_ebc_temp(),
-                                    enemy_bc::get_ebc_aggro_prob(),
-                                )
+                            if let Some((ebc, ebc_temp, ebc_aggro_prob)) = ebc_ref {
+                                enemy_bc::step_enemy_bc_mixed(&mut b, uid, ebc, ebc_temp, ebc_aggro_prob)
                             } else {
                                 step_actor_regime(&mut b, uid, REGIME_ENEMY_AGGRO)
                             }
                         }
                         EnemyRegimeMode::EbcPure => {
-                            if let Some(ref ebc) = ebc_arc {
-                                enemy_bc::step_enemy_bc_mixed(&mut b, uid, ebc, enemy_bc::get_ebc_temp(), 0.0)
+                            if let Some((ebc, ebc_temp, _)) = ebc_ref {
+                                enemy_bc::step_enemy_bc_mixed(&mut b, uid, ebc, ebc_temp, 0.0)
                             } else {
                                 step_actor_regime(&mut b, uid, REGIME_ENEMY_AGGRO)
                             }
@@ -2515,6 +2510,7 @@ mod tests {
 
     #[test]
     fn test_shared_decision_server_vs_inmemory_exact_parity() {
+        let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
         // Verify that `decide_plan_b_on_state` produces deterministic bit-exact identical
         // decisions on a live-JSON parsed state and an identical in-memory `FlatBattleState`.
         let live_json = json!({
@@ -2646,6 +2642,7 @@ mod tests {
 
     #[test]
     fn test_run_full_battle_rs_plana_and_planb_fast_mode() {
+        let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
         // Load a real snapshot from `snapshots_dev_gen85.json` if present (otherwise construct minimal valid snapshot)
         let dev_path = std::path::Path::new("..")
             .join("headless_bb")

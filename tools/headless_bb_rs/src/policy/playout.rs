@@ -24,11 +24,12 @@ pub fn playout_battle_with_deadline(
     t0_opt: Option<std::time::Instant>,
     max_wall_ms: u64,
 ) -> (i8, f32, u16) {
-    let ebc_arc = if !b.is_mirror && e_regime == REGIME_ENEMY_BC {
-        crate::enemy_bc::get_enemy_bc_model()
+    let ebc_snap = if !b.is_mirror && e_regime == REGIME_ENEMY_BC {
+        crate::enemy_bc::get_enemy_bc_snapshot()
     } else {
         None
     };
+    let ebc_ref = ebc_snap.as_ref().map(|(m, t, p)| (m.as_ref(), *t, *p));
     let eff_e_rg = if e_regime == REGIME_ENEMY_AGGRO_PURE || e_regime == REGIME_ENEMY_BC { REGIME_ENEMY_AGGRO } else { e_regime };
     while b.round < max_rounds {
         if let Some(t0) = t0_opt {
@@ -79,14 +80,8 @@ pub fn playout_battle_with_deadline(
                     return (w2, eval_battle_utility(b, false), b.round);
                 }
                 let step_res = if is_enemy_side {
-                    if let Some(ref ebc) = ebc_arc {
-                        crate::enemy_bc::step_enemy_bc_mixed(
-                            b,
-                            uid,
-                            ebc,
-                            crate::enemy_bc::get_ebc_temp(),
-                            crate::enemy_bc::get_ebc_aggro_prob(),
-                        )
+                    if let Some((ebc, ebc_temp, ebc_aggro_prob)) = ebc_ref {
+                        crate::enemy_bc::step_enemy_bc_mixed(b, uid, ebc, ebc_temp, ebc_aggro_prob)
                     } else {
                         step_actor_regime(b, uid, rg)
                     }

@@ -41,7 +41,8 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (atk.effects & EFF_CHEAP_TRICK) != 0 {
             rsk_add += 25.0;
         }
-        let mut atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float(), b.actor_lone_wolf_stat_mult(atk_uid));
+        let sin_atk_r = (b.sin_stat_delta(atk_uid) * 2) as f32 * atk.skill_mult();
+        let mut atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float() + sin_atk_r, b.actor_lone_wolf_stat_mult(atk_uid));
         if (atk.perks2 & PERK2_THROUGH_THE_RANKS) != 0 && atk.side == tgt.side {
             atk_rsk = (atk_rsk * 0.50).floor();
         }
@@ -49,7 +50,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
             * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
-        let mut def_val = apply_pos_mult_f32(tgt.effective_rdef(adj_sw) as f32, tgt_pos_m) + wight_delta;
+        let mut def_val = apply_pos_mult_f32((tgt.effective_rdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + wight_delta;
         if (tgt.perks & PERK_ANTICIPATION) != 0 && d > 0 {
             let ant = ((d as f32 * (1.0 + 0.10 * (tgt.base_rdef.max(0) as f32))).floor() as i32).max(10);
             def_val += ((ant as f32) * tgt.champion_def_mult() * tgt_active_def_m).floor();
@@ -222,12 +223,13 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             }
         }
         let atk_pos_m = b.actor_swamp_stat_mult(atk_uid) * b.actor_lone_wolf_stat_mult(atk_uid);
-        let atk_msk = apply_pos_mult_f32(atk.effective_msk_float(), atk_pos_m);
+        let sin_atk_m = (b.sin_stat_delta(atk_uid) * 2) as f32 * atk.skill_mult();
+        let atk_msk = apply_pos_mult_f32(atk.effective_msk_float() + sin_atk_m, atk_pos_m);
         let atk_val = atk_msk + msk_add * atk.skill_mult();
         let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
             * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
-        let mut def_val = apply_pos_mult_f32(tgt.effective_mdef(adj_sw) as f32, tgt_pos_m) + f32::from(ghost_soul_fear_count(b, tgt_uid)) * 2.0 + wight_delta;
+        let mut def_val = apply_pos_mult_f32((tgt.effective_mdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + f32::from(ghost_soul_fear_count(b, tgt_uid)) * 2.0 + wight_delta;
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
         if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
             def_val += 10.0;
@@ -274,4 +276,24 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         to_hit -= 10.0 * (lvl_diff as f32);
     }
     (to_hit + 1e-6).floor().clamp(5.0, 95.0) as i32
+}
+
+/// Gen 88 (#95): Exact `perk_rf_wear_them_down.nut::onBeingAttacked` defensive reroll chance (`+20%` per active valid status on attacker).
+/// Counts the 9 exact statuses: stunned, dazed, rf_rattled, net, sleeping, staggered, rooted, web, rf_worn_down.
+#[inline]
+pub fn wear_them_down_reroll_chance(atk: &FlatActor, tgt: &FlatActor) -> i32 {
+    if (tgt.perks2 & PERK2_WEAR_THEM_DOWN) == 0 {
+        return 0;
+    }
+    let mut cnt = 0i32;
+    if atk.is_stunned() { cnt += 1; }
+    if atk.daze_turns > 0 || (atk.effects & EFF_DAZED) != 0 { cnt += 1; }
+    if atk.rattled_turns > 0 || (atk.effects & EFF_RATTLED) != 0 { cnt += 1; }
+    if (atk.effects & EFF_NET) != 0 { cnt += 1; }
+    if atk.is_sleeping() { cnt += 1; }
+    if atk.stagger_turns > 0 || (atk.effects & EFF_STAGGERED) != 0 { cnt += 1; }
+    if (atk.effects & EFF_ROOTED) != 0 { cnt += 1; }
+    if (atk.effects & EFF_WEB) != 0 { cnt += 1; }
+    if (atk.effects2 & EFF2_WORN_DOWN) != 0 { cnt += 1; }
+    (cnt * 20).min(100)
 }

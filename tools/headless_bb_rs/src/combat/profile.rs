@@ -32,8 +32,12 @@ pub struct AttackProfile {
     pub is_lunge: bool,
     pub is_split_man: bool,
     pub is_vampire_bite: bool,
+    pub is_zombie_orc_bite: bool,
+    pub is_heavy_cleave: bool,
+    pub is_great_cleave: bool,
     pub is_quick_shot: bool,
     pub sec_flags: u16,
+    pub slot_wep_meta: u8,
     pub ghost_touch: bool,
     pub nether_step: bool,
     pub later_hit: bool,
@@ -41,6 +45,7 @@ pub struct AttackProfile {
     pub is_whirl_extra: bool,
     pub is_flail_spin_extra: bool,
     pub is_follow_up: bool,
+    pub defer_aoe_retrib_clear: bool,
     pub no_hitchance: bool,
     pub dmg_meta: u8,
     pub ap_cost: i16,
@@ -56,32 +61,73 @@ pub struct AttackProfile {
     pub use_shield: bool,
 }
 
+#[inline]
+fn unbake_great_cleave_dmg_mult(a: &FlatActor, dmg_mult_pct: u8) -> f32 {
+    if dmg_mult_pct == 0 || dmg_mult_pct == 100 {
+        return 1.0;
+    }
+    let avg = 0.5 * ((a.dmg_min + a.dmg_max) as f32);
+    if avg > 1.0 {
+        let baked_pct = ((avg + 20.0) / avg * 100.0).round();
+        if ((dmg_mult_pct as f32) - baked_pct).abs() <= 2.5 {
+            return 1.0;
+        }
+    }
+    (dmg_mult_pct as f32) * 0.01
+}
+
 impl AttackProfile {
     pub fn primary_of(a: &FlatActor) -> Self {
         let is_r = a.is_ranged();
-        let pri_is_sm = !is_r && (a.pri_is_split_man != 0 || (!a.has_skill_slot(SSID_PRIMARY_MELEE) && a.has_skill_slot(SSID_SPLIT_MAN)));
         let pri_ssid = if is_r {
             SSID_PRIMARY_RANGED
-        } else if !a.has_skill_slot(SSID_PRIMARY_MELEE) && a.has_skill_slot(SSID_SPLIT_MAN) {
+        } else if a.has_skill_slot(SSID_PRIMARY_MELEE) {
+            SSID_PRIMARY_MELEE
+        } else if a.has_skill_slot(SSID_SPLIT_MAN) {
             SSID_SPLIT_MAN
+        } else if a.has_skill_slot(SSID_RF_GREAT_CLEAVE) {
+            SSID_RF_GREAT_CLEAVE
+        } else if a.has_skill_slot(SSID_RF_HEAVY_CLEAVE) {
+            SSID_RF_HEAVY_CLEAVE
+        } else if a.has_skill_slot(SSID_ZOMBIE_ORC_BITE) {
+            SSID_ZOMBIE_ORC_BITE
         } else {
             SSID_PRIMARY_MELEE
         };
+        let pri_is_sm = !is_r && (a.pri_is_split_man != 0 || pri_ssid == SSID_SPLIT_MAN);
+        let pri_is_zob = !is_r && pri_ssid == SSID_ZOMBIE_ORC_BITE;
+        let pri_is_hc = !is_r && pri_ssid == SSID_RF_HEAVY_CLEAVE;
+        let pri_is_gc = !is_r && pri_ssid == SSID_RF_GREAT_CLEAVE;
         let (mut ap_c, mut fat_c) = a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16);
         let (min_r_v, max_r_v) = a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32);
-        let (pri_sl, pri_dm) = match a.find_skill_slot_with_meta(pri_ssid) {
-            Some((sl, dm)) => (Some(sl), dm),
-            None => (None, 0),
+        let pri_idx = a.find_skill_slot_idx(pri_ssid);
+        let (pri_sl, pri_dm, pri_wmeta) = match pri_idx {
+            Some(idx) => (Some(&a.skill_slots[idx]), a.slot_dmg_meta[idx], a.slot_wep_meta[idx]),
+            None => (None, 0, 0),
         };
-        let slot_dmg_mult = pri_sl
-            .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 })
-            .unwrap_or(1.0);
-        let slot_arm_mult = pri_sl
-            .and_then(|sl| if sl.arm_mult_pct > 0 { Some(a.arm_mult * (sl.arm_mult_pct as f32) * 0.01) } else { None })
-            .unwrap_or(a.arm_mult);
-        let slot_dir_mult = pri_sl
-            .and_then(|sl| if sl.dir_mult_pct > 0 { Some((sl.dir_mult_pct as f32) * 0.01) } else { None })
-            .unwrap_or(a.dir_mult);
+        let slot_dmg_mult = if pri_is_zob {
+            1.0
+        } else if pri_is_gc {
+            pri_sl.map(|sl| unbake_great_cleave_dmg_mult(a, sl.dmg_mult_pct)).unwrap_or(1.0)
+        } else {
+            pri_sl
+                .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 })
+                .unwrap_or(1.0)
+        };
+        let slot_arm_mult = if pri_is_zob {
+            0.70
+        } else {
+            pri_sl
+                .and_then(|sl| if sl.arm_mult_pct > 0 { Some(a.arm_mult * (sl.arm_mult_pct as f32) * 0.01) } else { None })
+                .unwrap_or(a.arm_mult)
+        };
+        let slot_dir_mult = if pri_is_zob {
+            0.30
+        } else {
+            pri_sl
+                .and_then(|sl| if sl.dir_mult_pct > 0 { Some((sl.dir_mult_pct as f32) * 0.01) } else { None })
+                .unwrap_or(a.dir_mult)
+        };
         let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
         // Gen 87 Pillar 1: Zero Double-Discounting for Spear Mastery & Vigorous Assault when `FL2_LIVE_SKILLS` is active!
         if !is_r && (a.perks & PERK_MAST_SPEAR) != 0 && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
@@ -152,11 +198,15 @@ impl AttackProfile {
             is_lunge: false,
             is_split_man: pri_is_sm,
             is_vampire_bite: false,
+            is_zombie_orc_bite: pri_is_zob,
+            is_heavy_cleave: pri_is_hc,
+            is_great_cleave: pri_is_gc,
             is_quick_shot: is_r
                 && (a.flags & FL_IS_BOW) != 0
-                && ((a.perks2 & PERK2_PRI_QUICK_SHOT) != 0
+                && (a.pri_is_quick_shot != 0
                     || (!is_live && (a.perks2 & PERK2_HIP_SHOOTER) != 0)),
             sec_flags: pri_sl.map(|s| s.sec_flags16()).unwrap_or(0),
+            slot_wep_meta: pri_wmeta,
             ghost_touch: false,
             nether_step: false,
             later_hit: false,
@@ -164,6 +214,7 @@ impl AttackProfile {
             is_whirl_extra: false,
             is_flail_spin_extra: false,
             is_follow_up: false,
+            defer_aoe_retrib_clear: false,
             no_hitchance: (pri_dm & SDMG_NO_HITCHANCE) != 0,
             dmg_meta: pri_dm,
             ap_cost: ap_c,
@@ -190,8 +241,12 @@ impl AttackProfile {
         p.is_quick_shot = false;
         p.is_split_man = false;
         p.is_vampire_bite = true;
+        p.is_zombie_orc_bite = false;
+        p.is_heavy_cleave = false;
+        p.is_great_cleave = false;
         p.cascade = false;
         p.sec_flags = 0;
+        p.slot_wep_meta = 0;
         p.dmg_meta = SDMG_KNOWN | SDMG_PIERCING;
         p.no_hitchance = false;
         p.ap_cost = ap_c;
@@ -217,8 +272,15 @@ impl AttackProfile {
         p.is_aoe = false;
         p.is_quick_shot = false;
         p.is_split_man = sl.ssid == SSID_SPLIT_MAN;
+        p.is_zombie_orc_bite = sl.ssid == SSID_ZOMBIE_ORC_BITE;
+        p.is_heavy_cleave = sl.ssid == SSID_RF_HEAVY_CLEAVE;
+        p.is_great_cleave = sl.ssid == SSID_RF_GREAT_CLEAVE;
         p.is_rupture = sl.ssid == SSID_RUPTURE;
         p.sec_flags = sf;
+        p.slot_wep_meta = slot_idx
+            .filter(|&i| i < MAX_SKILL_SLOTS)
+            .map(|i| a.slot_wep_meta[i])
+            .unwrap_or(0);
         p.dmg_meta = sec_dm;
         p.no_hitchance = (sec_dm & SDMG_NO_HITCHANCE) != 0;
         p.is_crush_armor = (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0;
@@ -267,7 +329,11 @@ impl AttackProfile {
         if (p.is_gash && !p.is_gouge && p.hit_bonus == 0) || (p.is_rupture && p.hit_bonus == 0) {
             p.hit_bonus = 5;
         }
-        p.dmg_mult = if p.is_lunge {
+        p.dmg_mult = if p.is_zombie_orc_bite {
+            1.0
+        } else if p.is_great_cleave {
+            unbake_great_cleave_dmg_mult(a, sl.dmg_mult_pct)
+        } else if p.is_lunge {
             (a.stat_initiative() / 87.5).clamp(0.35, 2.0)
         } else if sl.dmg_mult_pct > 0 {
             (sl.dmg_mult_pct as f32) * 0.01
@@ -276,14 +342,18 @@ impl AttackProfile {
         } else {
             1.0
         };
-        p.arm_mult = if sl.arm_mult_pct > 0 {
+        p.arm_mult = if p.is_zombie_orc_bite {
+            0.70
+        } else if sl.arm_mult_pct > 0 {
             a.arm_mult * (sl.arm_mult_pct as f32) * 0.01
         } else if p.is_crush_armor {
             a.arm_mult * 2.0
         } else {
             a.arm_mult
         };
-        p.dir_mult = if sl.dir_mult_pct > 0 {
+        p.dir_mult = if p.is_zombie_orc_bite {
+            0.30
+        } else if sl.dir_mult_pct > 0 {
             (sl.dir_mult_pct as f32) * 0.01
         } else if p.is_devastating {
             (a.dir_mult + 0.30).min(1.0)
@@ -292,8 +362,8 @@ impl AttackProfile {
         } else {
             a.dir_mult
         };
-        p.use_shield = if p.is_lash {
-            true // Shield ignored dynamically in `calc_hitchance` unless target has EFF_SHIELDWALL!
+        p.use_shield = if p.is_zombie_orc_bite || p.is_lash {
+            true // Shield ignored dynamically in `calc_hitchance` for lash unless target has EFF_SHIELDWALL!
         } else {
             (sl.flags & SSLOT_FL_IGNORE_SH) == 0
         };
@@ -306,7 +376,15 @@ impl AttackProfile {
             let idx = slot_idx as usize;
             if idx < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
                 let sl = a.skill_slots[idx];
-                if matches!(sl.ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN) {
+                if matches!(
+                    sl.ssid,
+                    SSID_SECONDARY_ATTACK
+                        | SSID_RUPTURE
+                        | SSID_SPLIT_MAN
+                        | SSID_ZOMBIE_ORC_BITE
+                        | SSID_RF_HEAVY_CLEAVE
+                        | SSID_RF_GREAT_CLEAVE
+                ) {
                     return Some(Self::from_secondary_slot(a, sl, a.slot_dmg_meta[idx], Some(idx)));
                 }
             }
@@ -413,6 +491,9 @@ pub fn execute_recover(a: &mut FlatActor) -> bool {
     a.used_skill = 1;
     a.unstoppable_stacks = 0;
     a.unstoppable_gaining = 0;
+    a.faf_req_recover = 0;
+    a.faf_spent = 1;
+    a.deep_cuts_target_uid = -1;
     a.is_turn_done = 1;
     true
 }
