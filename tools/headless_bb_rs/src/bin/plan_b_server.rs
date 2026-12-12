@@ -29,10 +29,11 @@ use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -798,7 +799,7 @@ fn send_http_json(stream: &mut TcpStream, status_code: u16, reason: &str, body: 
 
 fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
     let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let peer_is_loopback = stream
         .peer_addr()
@@ -931,7 +932,12 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                                     guard_opt = Some(g);
                                     break;
                                 }
-                                Err(_) => {
+                                Err(TryLockError::Poisoned(pe)) => {
+                                    eprintln!("[PlanB] WARNING: recovered poisoned plan_b_lock");
+                                    guard_opt = Some(pe.into_inner());
+                                    break;
+                                }
+                                Err(TryLockError::WouldBlock) => {
                                     if Instant::now() >= deadline {
                                         break;
                                     }
@@ -940,7 +946,27 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                             }
                         }
                         if let Some(_guard) = guard_opt {
-                            let out = evaluate_plan_b_gen81(&payload, default_budget, &st);
+                            let eval_t0 = Instant::now();
+                            let out = match panic::catch_unwind(AssertUnwindSafe(|| {
+                                evaluate_plan_b_gen81(&payload, default_budget, &st)
+                            })) {
+                                Ok(val) => val,
+                                Err(panic_payload) => {
+                                    let msg = if let Some(s) = panic_payload.downcast_ref::<&str>() {
+                                        (*s).to_string()
+                                    } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+                                        s.clone()
+                                    } else {
+                                        "unknown_panic".to_string()
+                                    };
+                                    eprintln!("[PlanB] ERROR: recovered panic in evaluate_plan_b_gen81: {msg}");
+                                    json!({
+                                        "ok": false,
+                                        "error": format!("internal_panic: {msg}"),
+                                        "elapsed_ms": round_dec(eval_t0.elapsed().as_secs_f64() * 1000.0, 2),
+                                    })
+                                }
+                            };
                             let cnt = st.req_count.fetch_add(1, Ordering::Relaxed) + 1;
                             if cnt <= 10 || cnt % 10 == 0 {
                                 println!(

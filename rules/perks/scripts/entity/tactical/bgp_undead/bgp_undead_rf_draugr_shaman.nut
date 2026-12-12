@@ -15,6 +15,15 @@ this.bgp_undead_rf_draugr_shaman <- this.inherit("scripts/entity/tactical/enemie
 	{
 		this.rf_draugr_shaman.onInit();
 		::BGP.Necro.onMinionInit(this);
+		// Remove Ancestral Summons from raised and pet Draugr Shamans to prevent infinite full-HP barrow summons
+		// while preserving Barrow Chant, Unnerving Presence, and melee combat capabilities.
+		try { this.m.Skills.removeByID("actives.rf_ancestral_summons"); } catch (e) {}
+		try
+		{
+			if (this.m.AIAgent != null && "RF_AncestralSummons" in ::Const.AI.Behavior.ID)
+				this.m.AIAgent.removeBehavior(::Const.AI.Behavior.ID.RF_AncestralSummons);
+		}
+		catch (e) {}
 	}
 
 	function onBeforeCombatResult()

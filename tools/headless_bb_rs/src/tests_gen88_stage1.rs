@@ -1526,4 +1526,37 @@ fn test_g88_budget_500_crit_1000_no_780_clamp() {
 
     let js_src = std::fs::read_to_string(mod_src.join("rules/perks/ui/mods/bgp_rollout/rollout_bridge.js")).expect("rollout_bridge.js");
     assert!(js_src.contains("xhr.timeout = 1500;"), "rollout_bridge.js xhr.timeout must be 1500");
+    assert!(srv_src.contains("panic::catch_unwind"), "plan_b_server.rs must isolate request panics via catch_unwind");
+    assert!(srv_src.contains("TryLockError::Poisoned"), "plan_b_server.rs must recover from poisoned plan_b_lock");
+}
+
+#[test]
+fn test_gen88_ancestral_summons_spawn_integrity() {
+    let mut shaman = make_base_actor(1, 0, 6, 6);
+    shaman["isUd"] = json!(true);
+    shaman["isSum"] = json!(true);
+    shaman["nonPC"] = json!(true);
+    shaman["skSlots"] = json!([
+        ["actives.cudgel", 6, 0, 1, 1, 0, 9, 140, 0, 100, 133],
+        ["actives.rf_ancestral_summons", 5, 0, 1, 99, 0, 8, 100, 0, 0, 0]
+    ]);
+    let foe = make_base_actor(2, 1, 10, 6);
+    let payload = json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 16, "h": 16, "round": 2, "oath": 1, "g82Living": true,
+        "rootId": 1, "tq": [1, 2], "tiles": [],
+        "actors": [shaman, foe]
+    })
+    .to_string();
+    let (mut st, ruid) = parse_live_public_json(&payload, 8865).expect("parse revived shaman state");
+    assert_eq!(st.n_actors, 2);
+    let ok = execute_crusader_skill_rs(&mut st, ruid, -1, CRUS_SUB_ANCESTRAL_SUMMONS);
+    assert!(ok, "CRUS_SUB_ANCESTRAL_SUMMONS must execute cleanly");
+    assert_eq!(st.n_actors, 3, "ancestral summons must spawn a 3rd actor");
+    let sp = st.actors[2];
+    assert!(sp.alive() && sp.is_undead() && sp.side == 0);
+    assert_eq!(sp.morale, MORALE_IGNORE, "spawned draugr must have MORALE_IGNORE, not MORALE_FLEEING");
+    assert!(sp.fat_max >= 100 && sp.base_stamina >= 100, "spawned draugr must have valid stamina");
+    assert!(sp.arm_mult >= 0.99 && sp.dir_mult >= 0.25, "spawned draugr must have valid weapon multipliers");
+    assert!(sp.init > 0 && sp.reach > 0 && sp.vision > 0, "spawned draugr must have initialized init/reach/vision");
 }

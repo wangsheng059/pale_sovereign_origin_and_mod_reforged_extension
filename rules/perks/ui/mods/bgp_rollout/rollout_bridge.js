@@ -3,6 +3,7 @@
     var SIDECAR_URL = "http://127.0.0.1:18765";
     var sidecarOnline = false;
     var lastProbeMs = 0;
+    var reconnectTimer = null;
 
     // Prevent recording-script duplicate HUD injection; live mod owns #bgp-noble-hud & bgpHud* hooks.
     window.__bgpNobleHudLoaded = true;
@@ -585,23 +586,43 @@
         } catch (e) {}
     }
 
+    function scheduleReconnectProbe() {
+        if (sidecarOnline || reconnectTimer !== null) return;
+        if (!S.autopilotOn && !S.visible && !S.recordingMode) return;
+        reconnectTimer = setTimeout(function () {
+            reconnectTimer = null;
+            if (!sidecarOnline && (S.autopilotOn || S.visible || S.recordingMode)) {
+                probeSidecar(true);
+            }
+        }, 5000);
+    }
+
+    function clearReconnectProbe() {
+        if (reconnectTimer !== null) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+    }
+
     function probeSidecar(force) {
         var now = Date.now();
-        if (!force && now - lastProbeMs < 10000) return;
+        if (!force && now - lastProbeMs < 5000) return;
         lastProbeMs = now;
         try {
             var xhr = new XMLHttpRequest();
             xhr.open("GET", SIDECAR_URL + "/health", true);
-            xhr.timeout = 150;
+            xhr.timeout = 800;
             xhr.onload = function () {
                 if (xhr.status === 200) {
                     sidecarOnline = true;
                     S.online = true;
+                    clearReconnectProbe();
                     notifyBackend("bgpRolloutSetStatus", { online: true });
                 } else {
                     sidecarOnline = false;
                     S.online = false;
                     notifyBackend("bgpRolloutSetStatus", { online: false });
+                    scheduleReconnectProbe();
                 }
                 if (S.visible) renderHud();
             };
@@ -609,18 +630,21 @@
                 sidecarOnline = false;
                 S.online = false;
                 notifyBackend("bgpRolloutSetStatus", { online: false });
+                scheduleReconnectProbe();
                 if (S.visible) renderHud();
             };
             xhr.ontimeout = function () {
                 sidecarOnline = false;
                 S.online = false;
                 notifyBackend("bgpRolloutSetStatus", { online: false });
+                scheduleReconnectProbe();
                 if (S.visible) renderHud();
             };
             xhr.send(null);
         } catch (e) {
             sidecarOnline = false;
             S.online = false;
+            scheduleReconnectProbe();
         }
     }
 
@@ -765,6 +789,7 @@
                 S.inFlight = false;
                 if (!S.recordingMode) {
                     S.visible = false;
+                    clearReconnectProbe();
                 }
                 renderHud();
             } catch (e5) {}
@@ -786,6 +811,7 @@
                 S.visible = false;
                 S.autopilotOn = false;
                 S.recordingMode = false;
+                clearReconnectProbe();
                 resetBattleHudState();
                 renderHud();
                 return origHide.apply(this, arguments);
@@ -829,65 +855,74 @@
             }
             onPlanBRequestPayload(jsonStr);
             var t0 = Date.now();
-            try {
-                var xhr = new XMLHttpRequest();
-                xhr.open("POST", SIDECAR_URL + "/plan_b_decide", true);
-                xhr.setRequestHeader("Content-Type", "text/plain;charset=UTF-8");
-                xhr.timeout = 1500;
-                xhr.onload = function () {
-                    var rtt = Date.now() - t0;
-                    if (xhr.status === 200 && xhr.responseText) {
-                        try {
-                            var data = JSON.parse(xhr.responseText);
-                            if (data && data.ok) {
-                                onPlanBResponseObj(data);
-                                // Send strictly flat primitive fields back to Squirrel (CoherentUI C++ safe!)
-                                notifyBackend("bgpPlanBDeliver", {
-                                    ok: true,
-                                    req_id: meta.req_id,
-                                    actor_id: meta.rootId,
-                                    round: meta.round,
-                                    mode_macro: !!data.mode_macro,
-                                    active_regime: String(data.active_regime || "R0_gen75_default"),
-                                    regime_idx: Number(data.regime_idx || 0),
-                                    switched: !!data.switched,
-                                    override_active: !!data.override_active,
-                                    action_kind: String(data.action_kind || "base"),
-                                    target_ext_id: Number(data.target_ext_id !== undefined ? data.target_ext_id : -1),
-                                    dest_x: Number(data.dest_x !== undefined ? data.dest_x : -1),
-                                    dest_y: Number(data.dest_y !== undefined ? data.dest_y : -1),
-                                    focus_target_id: Number(data.focus_target_id !== undefined ? data.focus_target_id : -1),
-                                    line_anchor: Number(data.line_anchor !== undefined ? data.line_anchor : 0),
-                                    gap: Number(data.gap || 0.0),
-                                    rtt_ms: rtt
-                                });
-                                return;
-                            }
-                        } catch (e2) {}
-                    }
+            function sendPlanBAttempt(attempt) {
+                try {
+                    var xhr = new XMLHttpRequest();
+                    xhr.open("POST", SIDECAR_URL + "/plan_b_decide", true);
+                    xhr.setRequestHeader("Content-Type", "text/plain;charset=UTF-8");
+                    xhr.timeout = 1500;
+                    xhr.onload = function () {
+                        var rtt = Date.now() - t0;
+                        if (xhr.status === 200 && xhr.responseText) {
+                            try {
+                                var data = JSON.parse(xhr.responseText);
+                                if (data && data.ok) {
+                                    onPlanBResponseObj(data);
+                                    // Send strictly flat primitive fields back to Squirrel (CoherentUI C++ safe!)
+                                    notifyBackend("bgpPlanBDeliver", {
+                                        ok: true,
+                                        req_id: meta.req_id,
+                                        actor_id: meta.rootId,
+                                        round: meta.round,
+                                        mode_macro: !!data.mode_macro,
+                                        active_regime: String(data.active_regime || "R0_gen75_default"),
+                                        regime_idx: Number(data.regime_idx || 0),
+                                        switched: !!data.switched,
+                                        override_active: !!data.override_active,
+                                        action_kind: String(data.action_kind || "base"),
+                                        target_ext_id: Number(data.target_ext_id !== undefined ? data.target_ext_id : -1),
+                                        dest_x: Number(data.dest_x !== undefined ? data.dest_x : -1),
+                                        dest_y: Number(data.dest_y !== undefined ? data.dest_y : -1),
+                                        focus_target_id: Number(data.focus_target_id !== undefined ? data.focus_target_id : -1),
+                                        line_anchor: Number(data.line_anchor !== undefined ? data.line_anchor : 0),
+                                        gap: Number(data.gap || 0.0),
+                                        rtt_ms: rtt
+                                    });
+                                    return;
+                                }
+                            } catch (e2) {}
+                        }
+                        S.inFlight = false;
+                        if (S.visible) renderHud();
+                        notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, status: xhr.status, rtt_ms: rtt });
+                    };
+                    xhr.onerror = function () {
+                        // Retry once on transient loopback keep-alive reset before declaring sidecar offline.
+                        if (attempt === 0 && (Date.now() - t0) < 400) {
+                            setTimeout(function () { sendPlanBAttempt(1); }, 25);
+                            return;
+                        }
+                        sidecarOnline = false;
+                        S.online = false;
+                        S.inFlight = false;
+                        if (S.visible) renderHud();
+                        notifyBackend("bgpRolloutSetStatus", { online: false });
+                        notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, error: true, rtt_ms: Date.now() - t0 });
+                        scheduleReconnectProbe();
+                    };
+                    xhr.ontimeout = function () {
+                        S.inFlight = false;
+                        if (S.visible) renderHud();
+                        notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, timeout: true, rtt_ms: Date.now() - t0 });
+                    };
+                    xhr.send(jsonStr);
+                } catch (e) {
                     S.inFlight = false;
                     if (S.visible) renderHud();
-                    notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, status: xhr.status, rtt_ms: rtt });
-                };
-                xhr.onerror = function () {
-                    sidecarOnline = false;
-                    S.online = false;
-                    S.inFlight = false;
-                    if (S.visible) renderHud();
-                    notifyBackend("bgpRolloutSetStatus", { online: false });
                     notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, error: true, rtt_ms: Date.now() - t0 });
-                };
-                xhr.ontimeout = function () {
-                    S.inFlight = false;
-                    if (S.visible) renderHud();
-                    notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, timeout: true, rtt_ms: Date.now() - t0 });
-                };
-                xhr.send(jsonStr);
-            } catch (e) {
-                S.inFlight = false;
-                if (S.visible) renderHud();
-                notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, error: true, rtt_ms: Date.now() - t0 });
+                }
             }
+            sendPlanBAttempt(0);
         };
 
         // Legacy candidate evaluation bridge (now explicitly enables Rust IS-MCTS when server supports it)

@@ -427,3 +427,152 @@ foreach (beastClass in ["ghoul", "direwolf", "hyena", "wolf", "alp", "schrat", "
 		try { ::BGP.Necro.ensureGrandmasterInPerkTrees(); } catch (e) {}
 	};
 });
+
+// Fix Reforged rf_draugr_shaman skills when revived onto player's side (bgp_undead_rf_draugr_shaman / bgp_pet_rf_draugr_shaman):
+// 1. Disallow actives.rf_ancestral_summons for player-allied shamans (also stripped in bgp_undead_rf_draugr_shaman.onInit)
+//    and guard enemy setupPossibleSpawns() against WeightedContainer.remove(null) when allied draugrs have XP=0.
+// 2. rf_barrow_chant_effect.onActorSpawned() applies rf_barrow_chant_debuff to ALL actors including friendly player brothers.
+local function bgpIsPlayerAlliedActor( _actor )
+{
+	if (_actor == null || ::MSU.isNull(_actor))
+		return false;
+	try
+	{
+		if (_actor.isAlliedWith(::Const.Faction.Player))
+			return true;
+		local fac = _actor.getFaction();
+		if (fac == ::Const.Faction.Player || fac == ::Const.Faction.PlayerAnimals)
+			return true;
+		if (_actor.getFlags().has("bgp_necro_minion"))
+			return true;
+	}
+	catch (e) {}
+	return false;
+}
+
+::BGP.HooksMod.hook("scripts/skills/actives/rf_ancestral_summons_skill", function(q)
+{
+	q.isUsable = @(__original) function()
+	{
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (bgpIsPlayerAlliedActor(actor))
+			return false;
+		return __original();
+	};
+
+	q.onActorSpawned = @(__original) function( _actor )
+	{
+		local owner = null;
+		try { owner = this.getContainer().getActor(); } catch (e) { owner = null; }
+		if (bgpIsPlayerAlliedActor(owner))
+		{
+			this.m.Barrows.clear();
+			this.m.PossibleSpawns = ::MSU.Class.WeightedContainer();
+			return;
+		}
+		return __original(_actor);
+	};
+
+	q.setupPossibleSpawns = @(__original) function()
+	{
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (bgpIsPlayerAlliedActor(actor))
+		{
+			this.m.PossibleSpawns = ::MSU.Class.WeightedContainer();
+			return;
+		}
+		try
+		{
+			return __original();
+		}
+		catch (err)
+		{
+			this.m.PossibleSpawns = ::MSU.Class.WeightedContainer();
+			this.m.PossibleSpawns.addMany(1, [
+				"scripts/entity/tactical/enemies/rf_draugr_thrall",
+				"scripts/entity/tactical/enemies/rf_draugr_warrior",
+				"scripts/entity/tactical/enemies/rf_draugr_huskarl"
+			]);
+		}
+	};
+
+	q.spawnUndead = @(__original) function( _user, _tile )
+	{
+		if (bgpIsPlayerAlliedActor(_user))
+			return;
+		if (this.m.PossibleSpawns == null || this.m.PossibleSpawns.len() == 0)
+			this.setupPossibleSpawns();
+		return __original(_user, _tile);
+	};
+});
+
+::BGP.HooksMod.hook("scripts/skills/effects/rf_barrow_chant_effect", function(q)
+{
+	q.onActorSpawned = @(__original) function( _actor )
+	{
+		local owner = null;
+		try { owner = this.getContainer().getActor(); } catch (e) { owner = null; }
+		if (owner == null || ::MSU.isNull(owner))
+			return;
+
+		if (::MSU.isEqual(_actor, owner))
+		{
+			foreach (a in ::Tactical.Entities.getAllInstancesAsArray())
+			{
+				if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isAlliedWith(owner))
+					continue;
+				if (!a.getSkills().hasSkill("effects.rf_barrow_chant_debuff"))
+					a.getSkills().add(::new("scripts/skills/effects/rf_barrow_chant_debuff_effect"));
+			}
+		}
+		else if (_actor != null && !::MSU.isNull(_actor) && _actor.isAlive() && !_actor.isAlliedWith(owner))
+		{
+			if (!_actor.getSkills().hasSkill("effects.rf_barrow_chant_debuff"))
+				_actor.getSkills().add(::new("scripts/skills/effects/rf_barrow_chant_debuff_effect"));
+		}
+	};
+
+	q.onDeath = @(__original) function( _fatalityType )
+	{
+		local owner = null;
+		try { owner = this.getContainer().getActor(); } catch (e) { owner = null; }
+		if (owner == null || ::MSU.isNull(owner))
+			return;
+
+		local allActors = ::Tactical.Entities.getAllInstancesAsArray();
+		local otherChantCasters = [];
+		foreach (a in allActors)
+		{
+			if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || ::MSU.isEqual(a, owner))
+				continue;
+			if (a.getSkills().hasSkill("effects.rf_barrow_chant"))
+				otherChantCasters.push(a);
+		}
+
+		foreach (a in allActors)
+		{
+			if (a == null || ::MSU.isNull(a) || !a.isAlive())
+				continue;
+			if (!a.isAlliedWith(owner))
+			{
+				local stillAffected = false;
+				foreach (caster in otherChantCasters)
+				{
+					if (!a.isAlliedWith(caster))
+					{
+						stillAffected = true;
+						break;
+					}
+				}
+				if (!stillAffected)
+					a.getSkills().removeByID("effects.rf_barrow_chant_debuff");
+			}
+			else if (!::MSU.isEqual(a, owner) && ::MSU.isKindOf(a, "rf_draugr") && ::Math.rand(1, 100) <= this.m.RestlessnessChance)
+			{
+				a.getSkills().add(::new("scripts/skills/effects/rf_draugr_restless_effect"));
+			}
+		}
+	};
+});

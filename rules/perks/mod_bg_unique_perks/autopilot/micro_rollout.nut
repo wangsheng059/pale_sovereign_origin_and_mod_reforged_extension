@@ -3476,7 +3476,8 @@ F.Hud <- {
     LastTurnKey = "",
     BattleTag = "",
     PMax = 0,
-    EMax = 0
+    EMax = 0,
+    LastReprobeAt = 0.0
 };
 
 local function bgpHudEscJson( _val )
@@ -3631,6 +3632,15 @@ local function bgpHudTotalsJson()
             return;
         }
         if (!F.Hud.Visible || bar == null) return;
+        if (!F.Rollout.ServerOnline && this.m.TacticalScreen != null && this.m.TacticalScreen.m.JSHandle != null)
+        {
+            local nowProbe = ::Time.getExactTime();
+            if (nowProbe - F.Hud.LastReprobeAt >= 6.0)
+            {
+                F.Hud.LastReprobeAt = nowProbe;
+                try { this.m.TacticalScreen.m.JSHandle.asyncCall("bgpRolloutProbe", null); } catch (eHPb2) {}
+            }
+        }
         local active = bar.getActiveEntity();
         if (active == null || ::MSU.isNull(active) || !active.isAlive() || !active.isPlacedOnMap()) return;
         local rNow = ::Math.max(1, ::Time.getRound());

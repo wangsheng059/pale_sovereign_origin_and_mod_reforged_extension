@@ -292,6 +292,35 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         local cSk = sks.getSkillByID(csid);
                         if (cSk == null || cSk.isHidden() || !cSk.isUsable() || !cSk.isAffordable()) continue;
+                        if (csid == "actives.rf_ancestral_summons" && cSk.isTargeted())
+                        {
+                            local bestBarrowTile = null;
+                            try {
+                                local barrows = cSk.getBarrows();
+                                if (barrows != null)
+                                {
+                                    foreach (barObj in barrows)
+                                    {
+                                        if (barObj == null || ::MSU.isNull(barObj) || barObj.isSpent()) continue;
+                                        local bt = barObj.getTile();
+                                        if (bt != null && cSk.isUsableOn(bt, myTile))
+                                        {
+                                            bestBarrowTile = bt;
+                                            break;
+                                        }
+                                    }
+                                }
+                            } catch (eBar) {}
+                            if (bestBarrowTile != null)
+                            {
+                                this.m.IsPlanBAtomic = true;
+                                this.m.Mode = "planb_skill_target";
+                                this.m.Skill = cSk;
+                                this.m.TargetTile = bestBarrowTile;
+                                return 5800.0;
+                            }
+                            continue;
+                        }
                         if (csid == "actives.taunt" && cSk.isTargeted() && !cSk.isUsableOn(myTile, myTile))
                         {
                             local bestTauntTile = null;
