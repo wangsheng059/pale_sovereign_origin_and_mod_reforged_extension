@@ -10,11 +10,16 @@
 
 更新日志（V2.0.0 → V2.1.0）
 
-1. 自动战斗 AI 正式封板至 Gen 87（16 槽全技能协议 + 沼泽/围攻/重铸独狼动态物理 + `G87H` 双头阶段软解耦 + 敌方行为克隆 v3）
-- 协议与搜索树物理升级（Gen 86 → Gen 87）：全链路升级至 `protocol_version="gen87.skillslot16_bag2_ebc3.v1"`，落地 `[SkillSlot; 16]` 13+ 技能零截断、`[BagWeaponSlot; 2]` 背包具名副武器真实属性、逐角色 `mvC` 地形步耗、零二次折算、`terrain.swamp` 浅水/沼泽跨格动态 `×0.75`/`÷0.75` 攻防与脱困还原（`inSwp`/`immSwp`）、围攻实机协议补传（`hasBStab`/`hasLR` 含长柄要求/`surrB`/`surrD`）与 Reforged 0.9.3 `perk.lone_wolf` 搜索树内动态 `×1.15`/`÷1.15` 激活/破功（`lwAct`），**`58/58` Rust 确定性单测全过**。
-- `G87H` 双头阶段软解耦、A 类刹车席位与敌方行为克隆 v3：升级为 `10.0M` 双头反对称真实后继网络 + **`G87H` 纯 CPU 双专家先验头**（`gen87_afterstate.onnx` + `gen87_afterstate_head.bin`，开局/接敌软插值 `effective_phase_eb_g_open`，镜像/远程/强远程威胁自动归零，5 生态 + 独狼 GPU 精确反对称 `0.00e+00`，TRT FP16 `B=64 P50=3.196 ms`）；新增 **Stage 2 类别保护 A 类刹车保底席位**与纯 CPU 56 维 `EBC2` 敌方行为克隆 v3 `enemy_bc_v3.bin`（`7,884 B`，117 场 / 10,440 样本，Holdout Top-1 `61.93% [+20.20 pp vs 手写]`、Top-3 `92.58%`、古亡灵真机落点精确命中 `24.8% → 34.8%`）。
-- 阵线协同与验收成绩：新增 `isFormationUndead` 让荒坟守卫/尸妖王及技能召唤骷髅/僵尸协同高地守坡与迷雾破守推进（尸体复活亡灵保持自由冲锋），双端补齐接敌后二排禁架矛；同口径真甲 `dev96` 胜率 **`87.50% (84/96, CD=3.078, 6-0 vs G86)`**，严格一次性零重叠真甲盲测 `blind300_gen87` 胜率 **`77.00% (231/300, CD=4.474, 最弱起源 LoneWolf 70.0% [+10.0 pp vs G86], 较 Plan A +33.33 pp / +100 胜)`**，单场 `435 ms` 延迟 `90.62% (29/32, P50=265.4 ms, Max=443.1 ms)`，跨 6 起源 `24+1` 真机在线完赛 `24/24`、总自然胜 **`19/24 = 79.17% (+4.17 pp vs G86)`**（活人 `micro=0` 下 `15/20` + 亡灵主宰 `4/4`，`3,312/3,312` HTTP 全命中、0 超时、0 模组/AI 报错）。
-- 随包零依赖独立后端同步升级为 Gen 87（`plan_b_ai\plan_b_server.exe` + `onnxruntime.dll` + `gen87_afterstate.onnx` + `gen87_afterstate_head.bin` + `enemy_bc_v3.bin`），解压后双击 `启动战场兄弟_含AI后端.bat` 即可一键开玩。
+1. 自动战斗 AI 正式封板至 Gen 87 + 实机战术深度精修、全技能 14 项审计、反击/接战势同步与实时运算 HUD
+- 协议、全技能扩充与 14 项审计全修复（`91/91` Rust 确定性单测全过）：全链路升级至 `protocol_version="gen87.skillslot16_bag2_ebc3.v1"`，落地 `[SkillSlot; 16]` 13+ 技能零截断、`[BagWeaponSlot; 2]` 背包具名副武器真实属性、逐角色 `mvC` 地形步耗、零二次折算、`terrain.swamp` 浅水/沼泽跨格动态 `×0.75`/`÷0.75` 攻防与脱困还原（`inSwp`/`immSwp`）、围攻实机协议补传（`hasBStab`/`hasLR` 含长柄要求/`surrB`/`surrD`）与 Reforged 0.9.3 `perk.lone_wolf` 搜索树内动态 `×1.15`/`÷1.15` 激活/破功（`lwAct`）；打通通用副攻槽 `SSID_SECONDARY_ATTACK (58)` 与独立子技能槽 `SSID_* (76..=112)` / `kinds 58..=79`（覆盖全系武器 2 号攻击、军官号令/激励、剑圣三姿态、统帅三印与审视解耦、5 种投掷/投石索炼金瓶、圣教军 9 项主动与技能书治疗、女巫/食尸鬼/毒蛇/树精/林德虫敌方 Min 节点），并完成 14 项技能与物理核查修复（柔化首击、不死再生、铁巨像直线冲锋与嗜血层数反解防双重乘算等）及 `EBC2` 热路径提速。
+- `G87H` 双头阶段软解耦、A 类刹车席位、敌方行为克隆 v3 与 16 MiB 栈容加固：升级为 `10.0M` 双头反对称真实后继网络 + **`G87H` 纯 CPU 双专家先验头**（`gen87_afterstate.onnx` + `gen87_afterstate_head.bin`，开局/接敌软插值 `effective_phase_eb_g_open`，镜像/远程/强远程威胁自动归零，5 生态 + 独狼 GPU 精确反对称 `0.00e+00`，TRT FP16 `B=64 P50=3.196 ms`）；新增 **Stage 2 类别保护 A 类刹车保底席位**与纯 CPU 56 维 `EBC2` 敌方行为克隆 v3 `enemy_bc_v3.bin`（`7,884 B`，117 场 / 10,440 样本，Holdout Top-1 `61.93% [+20.20 pp vs 手写]`、Top-3 `92.58%`、古亡灵真机落点精确命中 `24.8% → 34.8%`）；`plan_b_server.exe` PE 与全线程池统一扩容至 **`16 MiB` 栈容**，根治 Windows 默认 1 MiB 栈在 TensorRT FP16 下的栈溢出崩溃。
+- 双端实机战术精修与左下角实时运算 HUD：
+  - 新增 `isFormationUndead` 让荒坟守卫/尸妖王及技能召唤骷髅/僵尸协同高地守坡与迷雾破守推进（尸体复活亡灵保持自由冲锋），双端补齐接敌后二排禁架矛；
+  - 盾卫高地合阵防角落脱节、按敌方真实射程/先手轮次举盾（禁超远空举盾）与 2 格直走替代高体耗换位；
+  - **接战势（`perk.rf_en_garde`）协议同步与反击攻防优化**：同步回合结束免费反击物理，剑盾按敌方行动窗口/1 格武器距离/软队友诱饵精准判定开反击（有免费接战势时禁浪费 4AP/25Fat 手动开反击）；新增**低命中避敌方反击**（动态 `48/58/68%` 命中底线 + 交战区 `Wait` / `Hold-Pass` 原地结束出口，豁免破盾/钩盾/投网/2 格长柄与稳杀处决）；
+  - 长柄/旗手 Phase-1 轮次同步 `Wait`、无掩护 2 格防贴脸、敌方 `Split/Reap/Swing` 范围技错位预判（含攻前 1 格零降刀侧移）与旗手先靠拢再吹号；健康 1 格近战禁 `Footwork` 脱战/禁后坡回撤与中盘 3 步路径绕行；单手锤抗重甲合围与残局运动学防徒劳追逃/禁踩人类尸；重弩五维输出保障（修复 `scoreFocusTarget` 漏声明 `headArmor` 导致的 R1 远程卡顿，平地保 `shoot+reload=7 AP`、无损 `Take Aim`、未装填禁 `Wait`、被贴身自救换位并优先换回重弩、重盾骑士压权点杀无盾高危）；
+  - **实机左下角实时运算 HUD（MSU 开关 `bgpShowPlanBHud` 默认开启）**：开启自动战斗后自动在左下角弹出，实时显示双方动态兵力血甲、AI 胜势评估、推演次数、Top-3 搜索候选（`Q` 分）与实时决策流（自适应联机 Gen 87 / 离线 Plan A 双态与任意编制规模），取消自动战斗、进入结算或退出战场后自动隐藏。
+- 基准验收与随包独立后端：同口径真甲 `dev96` 胜率 **`87.50% (84/96, CD=3.078, 6-0 vs G86)`**，严格一次性零重叠真甲盲测 `blind300_gen87` 胜率 **`77.00% (231/300, CD=4.474, 最弱起源 LoneWolf 70.0% [+10.0 pp vs G86], 较 Plan A +33.33 pp / +100 胜)`**，单场 `435 ms` 延迟 `90.62% (29/32, P50=265.4 ms, Max=443.1 ms)`，跨 6 起源 `24+1` 真机在线完赛 `24/24`、总自然胜 **`19/24 = 79.17% (+4.17 pp vs G86)`**（活人 `micro=0` 下 `15/20` + 亡灵主宰 `4/4`，`3,312/3,312` HTTP 全命中、0 超时、0 模组/AI 报错）；随包零依赖独立后端同步升级为最新 Gen 87（`plan_b_ai\plan_b_server.exe` + `onnxruntime.dll` + `gen87_afterstate.onnx` + `gen87_afterstate_head.bin` + `enemy_bc_v3.bin`），解压后双击 `启动战场兄弟_含AI后端.bat` 即可一键开玩。
 
 2. 亡灵主宰美术大升级与内容扩充
 - 7 类常驻幽灵原版画风重制：对照原版 `bust_ghost_01` 与重铸 `bust_rf_banshee_01` 桌面胸像比例与灵雾笔触，重制全部 7 类常驻幽灵双层图集（`pale_ghost_bodies.brush` + `pale_ghost_heads.brush`，每类 10 款头部 × 5 款无甲无袍纯灵体胸像，共 105 独立部件 / 350 组合），彻底去除金面具/金环/光翼等违和装饰，清晰呈现 T1 灰青薄雾 → T2 凝实元素魂火 → T3 齐平女妖体量的阶梯压迫感。
@@ -252,12 +257,13 @@
     - 远程评估等待与盾卫前顶（`bgpSmartFrontline`，默认开）：智能评估双方远程与推进时机、盾卫前顶举盾/挡箭与平地风筝；**后端在线时同时作为联机 Plan B 的主开关**；
     - 自动投掷已手持投网（`bgpAutoEquippedNet`，默认开）：副手已拿投网时自动网住高威胁精英；
     - 启用多步跨回合战局推演（`bgpMicroRollout`，默认开）：**仅控制后端离线时的内置 Plan A 微推演**，与联机 Plan B 彻底解耦；
+    - 显示自动战斗实时运算面板（`bgpShowPlanBHud`，默认开）：开启自动战斗时在战场左下角实时展示兵力血甲、胜势评估、推演次数、Top-3 搜索候选与决策流（联机 Gen 87 与离线 Plan A 自适应），取消自动战斗或进入结算后自动隐藏；
     - 自动收服敌方亡灵（`bgpAutoBind`，默认关）：有空位时自动用「驱役亡灵」收服合格濒死敌方亡灵；
     - 其余亡灵主宰专用项（自动放出勇士、导师自动耗骸续召、自动投掷尸弹及每场次数上限 `0–20` 默认 `3`、自动缚魂锁链）也在同一设置页可调。
 
   （2）随包一键启用模式：Gen 87 Plan B 独立 AI 后端（已打包进本 V2.1.0.zip，零依赖开箱即用）
   - **包内文件清单**（位于解压后的 `plan_b_ai\` 文件夹，全部免安装、无需 Python / Rust / PyTorch）：
-    - `plan_b_server.exe`（约 1.82 MiB，原生 64 位 Windows Rust 服务端，内嵌 Gen 87 24 核 Belief-State IS-MCTS 搜索引擎、16 槽全技能与沼泽/围攻/重铸独狼动态物理、Stage 2 A 类刹车保底席位 + Top-6 Paired-CRN 阶段软解耦门控与 HTTP/1.1 网关）；
+    - `plan_b_server.exe`（约 2.02 MiB，PE 与全线程池统一 `16 MiB` 栈容，原生 64 位 Windows Rust 服务端，内嵌 Gen 87 24 核 Belief-State IS-MCTS 搜索引擎、16 槽全技能与沼泽/围攻/重铸独狼/接战势反击动态物理、Stage 2 A 类刹车保底席位 + Top-6 Paired-CRN 阶段软解耦门控与 HTTP/1.1 网关）；
     - `onnxruntime.dll` 与 `onnxruntime_providers_shared.dll`（ONNX Runtime 推理核心）；
     - `gen87_afterstate.onnx`（31.72 MiB，Gen 87 `10.0M` 真甲双头反对称后继网络）、`gen87_afterstate_head.bin`（3.16 MiB，`G87H` 双专家跨候选评分头）与 `enemy_bc_v3.bin`（7.7 KiB，纯 CPU 56 维 `EBC2` 敌方行为克隆 v3）；
     - 根目录配套 `启动战场兄弟_含AI后端.bat`（采用相对路径 `%~dp0`，游戏装在任意盘符或中文路径下均可直接双击使用）。
@@ -266,8 +272,8 @@
     2) 以后游玩时直接双击 `启动战场兄弟_含AI后端.bat`：脚本会自动在后台最小化拉起 `plan_b_ai\plan_b_server.exe`，等待模型预热（CPU 模式不到 1 秒，首次 TensorRT 缓存构建约 30–60 秒），随后自动启动 `bb-launcher-gog.exe`；游戏关闭后脚本会自动向后端发送优雅退出信号并释放全部内存/显存。
     3) 进游戏后保持 MSU「自动化战斗（新）→ 背景与亡灵 → 远程评估等待与盾卫前顶」处于开启状态即可。战斗中点击自动战斗按钮，客户端会自动连接 `127.0.0.1:18765` 并由 Gen 87 Plan B 接管关键回合宏观策略与高杠杆战术决策。
   - **硬件适配与自动加速分级**：
-    - **自动优先调用本机 GPU 加速**：若你的电脑已装有 NVIDIA 独立显卡与 CUDA 13 + TensorRT 10 / Python `onnxruntime-gpu` 运行库（或手动配置 `ORT_DYLIB_PATH` / `ORT_DLL_DIRS`），`plan_b_server.exe` 会自动优先启用 **TensorRT FP16**（RTX 4090 独立自检单步约 160.7 ms / 600 次模拟、435 ms 实战均值 1,325.5 次模拟）→ 回退 **CUDA EP**；
-    - **普通电脑零配置纯 CPU 无缝运行**：未装 CUDA/TensorRT 或使用 AMD/核显的电脑会自动回退至随包 `onnxruntime.dll` 的 **CPUExecutionProvider**，无需任何配置，独立自检单步仅约 `172.7 ms`（132 次模拟），远低于游戏超时阈值；即便老旧 CPU 偶发超时，游戏也会自动由内置 Plan A 接管本步，绝不卡死。
+    - **自动优先调用本机 GPU 加速**：若你的电脑已装有 NVIDIA 独立显卡与 CUDA 13 + TensorRT 10 / Python `onnxruntime-gpu` 运行库（或手动配置 `ORT_DYLIB_PATH` / `ORT_DLL_DIRS`），`plan_b_server.exe` 会自动优先启用 **TensorRT FP16**（RTX 4090 独立自检单步约 161.9 ms / `nn=4.27 ms` / 948 次模拟、435 ms 实战均值 1,325.5 次模拟）→ 回退 **CUDA EP**；
+    - **普通电脑零配置纯 CPU 无缝运行**：未装 CUDA/TensorRT 或使用 AMD/核显的电脑会自动回退至随包 `onnxruntime.dll` 的 **CPUExecutionProvider**，无需任何配置，独立自检单步仅约 `167 ms`（84 次模拟），远低于游戏超时阈值；即便老旧 CPU 偶发超时，游戏也会自动由内置 Plan A 接管本步，绝不卡死。
   - **验证生效与常用命令行参数**：
     - 启动后用浏览器访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen87_rust_4090_afterstate_10m"`、`"enemy_bc_loaded": true`、`"protocol_version": "gen87.skillslot16_bag2_ebc3.v1"`、`"ranker_ready": true` 即确认 Gen 87 权重与搜索引擎已正常就绪，`"ep"` 字段会显示当前实际使用的执行后端（`TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
     - 手动命令行支持：`plan_b_server.exe --cpu`（强制纯 CPU 模式）、`plan_b_server.exe --self-test`（独立自检并打印耗时与模拟量）、`plan_b_server.exe --port 18765`（自定义端口）。
