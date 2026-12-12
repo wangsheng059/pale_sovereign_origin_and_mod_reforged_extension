@@ -121,6 +121,8 @@ pub const PERK2_ANGLER: u64 = 1 << 30;
 pub const PERK2_FOLLOW_UP: u64 = 1 << 31;
 pub const PERK2_AILING: u64 = 1 << 32;
 pub const PERK2_RESILIENT: u64 = 1 << 33;
+pub const PERK2_GOBLIN_POISONER: u64 = 1 << 34; // racial.goblin_ambusher / effects.goblin_poison_coat
+pub const PERK2_RATTLE_ANY_WEP: u64 = 1 << 35;  // Unhold perk.rf_rattle with RequiredWeaponType == null
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -623,6 +625,23 @@ pub const SSLOT_FL_MORALE: u16 = 1 << 6;
 pub const SSLOT_FL_MOVE: u16 = 1 << 7;
 pub const SSLOT_FL_LIVE_CHECKED: u16 = 1 << 8;
 pub const SSLOT_FL_BASE_MASK: u16 = 0x01FF;
+
+// ---- Per-slot live damage / weapon-type / hitchance metadata (`FlatActor::slot_dmg_meta`) ----
+// Stored parallel to `skill_slots` so `size_of::<SkillSlot>() == 12` stays strictly invariant.
+pub const SDMG_KNOWN: u8 = 1 << 0;
+pub const SDMG_CUTTING: u8 = 1 << 1;
+pub const SDMG_BLUNT: u8 = 1 << 2;
+pub const SDMG_PIERCING: u8 = 1 << 3;
+pub const SDMG_NO_HITCHANCE: u8 = 1 << 4;
+pub const SDMG_WEP_SWORD: u8 = 1 << 5;
+pub const SDMG_WEP_HAMMER: u8 = 1 << 6;
+pub const SDMG_IS_WEAPON: u8 = 1 << 7;
+
+// ---- Per-actor `actives.rf_passing_step` trigger config (`FlatActor::passing_step_cfg`) ----
+pub const PSCFG_REQ_SWORD: u8 = 1 << 0;
+pub const PSCFG_REQ_CUTTING: u8 = 1 << 1;
+pub const PSCFG_REQ_OFFHAND_FREE: u8 = 1 << 2;
+pub const PSCFG_DEFAULT: u8 = PSCFG_REQ_SWORD | PSCFG_REQ_CUTTING | PSCFG_REQ_OFFHAND_FREE;
 
 /// Fixed-size 12-byte zero-heap active skill descriptor (`Copy`, L1/L2 cache-resident).
 #[repr(C)]
@@ -1410,6 +1429,11 @@ pub struct FlatActor {
     pub rattle_hit_mask_seq: u64,
     pub fas_last_seq: u32,
     pub fas_hit_mask_seq: u64,
+    // Gen 88 Round 4 review-closure fields (#39, #48, #52, #60)
+    pub slot_dmg_meta: [u8; MAX_SKILL_SLOTS],
+    pub spider_coat_attacks: u8,
+    pub spider_poison_unticked: u8,
+    pub passing_step_cfg: u8,
 }
 
 impl Default for FlatActor {
@@ -1654,6 +1678,10 @@ impl Default for FlatActor {
             rattle_hit_mask_seq: 0,
             fas_last_seq: 0,
             fas_hit_mask_seq: 0,
+            slot_dmg_meta: [0; MAX_SKILL_SLOTS],
+            spider_coat_attacks: 0,
+            spider_poison_unticked: 0,
+            passing_step_cfg: PSCFG_DEFAULT,
         }
     }
 }
@@ -1791,9 +1819,15 @@ impl FlatActor {
         (self.flags & FL_ALIVE) != 0
     }
 
-    /// Push or update a fixed-size `SkillSlot` (deduplicated by `ssid`, max 8 slots).
+    /// Push or update a fixed-size `SkillSlot` (deduplicated by `ssid`, max `MAX_SKILL_SLOTS` slots).
     #[inline]
     pub fn push_skill_slot(&mut self, slot: SkillSlot) {
+        self.push_skill_slot_with_meta(slot, 0);
+    }
+
+    /// Push or update a fixed-size `SkillSlot` along with its parallel `SDMG_*` metadata byte.
+    #[inline]
+    pub fn push_skill_slot_with_meta(&mut self, slot: SkillSlot, dmg_meta: u8) {
         if slot.ssid == SSID_NONE {
             return;
         }
@@ -1807,11 +1841,13 @@ impl FlatActor {
                     return;
                 }
                 self.skill_slots[i] = slot;
+                self.slot_dmg_meta[i] = dmg_meta;
                 return;
             }
         }
         if n < MAX_SKILL_SLOTS {
             self.skill_slots[n] = slot;
+            self.slot_dmg_meta[n] = dmg_meta;
             self.n_skill_slots = (n + 1) as u8;
         }
     }
@@ -1828,8 +1864,33 @@ impl FlatActor {
     }
 
     #[inline]
+    pub fn find_skill_slot_with_meta(&self, ssid: u8) -> Option<(&SkillSlot, u8)> {
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for i in 0..n {
+            if self.skill_slots[i].ssid == ssid {
+                return Some((&self.skill_slots[i], self.slot_dmg_meta[i]));
+            }
+        }
+        None
+    }
+
+    #[inline]
     pub fn has_skill_slot(&self, ssid: u8) -> bool {
         self.find_skill_slot(ssid).is_some()
+    }
+
+    /// Return the equipped actor's secondary single-target attack slot paired with its `SDMG_*` metadata.
+    #[inline]
+    pub fn secondary_attack_slot_with_meta(&self) -> Option<(SkillSlot, u8)> {
+        if let Some((sl, dm)) = self.find_skill_slot_with_meta(SSID_SECONDARY_ATTACK) {
+            return Some((*sl, dm));
+        }
+        if !self.is_ranged() && self.has_skill_slot(SSID_SPLIT_MAN) && self.has_skill_slot(SSID_PRIMARY_MELEE) {
+            if let Some((sl, dm)) = self.find_skill_slot_with_meta(SSID_SPLIT_MAN) {
+                return Some((*sl, dm));
+            }
+        }
+        self.secondary_attack_slot().map(|sl| (sl, 0))
     }
 
     /// Return the equipped actor's universal secondary single-target attack slot (`SSID_SECONDARY_ATTACK`),
@@ -2028,11 +2089,12 @@ impl FlatActor {
     }
 
     /// Hydrate `[SkillSlot; 16]` directly from live Squirrel `skSlots` payload.
-    /// Backward-compatible with both 7-tuple (Gen 85/86) and 10-tuple (Gen 87) formats:
-    /// `[sid_str, ap, fat, rmin, rmax, hitb, flags, dmgPct?, armPct?, dirPct?]`.
+    /// Backward-compatible with 7-tuple (Gen 85/86), 10-tuple (Gen 87), and 11-tuple (Gen 88 `dmg_meta`) formats:
+    /// `[sid_str, ap, fat, rmin, rmax, hitb, flags, dmgPct?, armPct?, dirPct?, dmgMeta?]`.
     pub fn parse_live_skill_slots(&mut self, arr: &[Value]) {
         self.n_skill_slots = 0;
         self.skill_slots = [SkillSlot::default(); MAX_SKILL_SLOTS];
+        self.slot_dmg_meta = [0; MAX_SKILL_SLOTS];
         self.live_spear_zero_baked = 0;
         let mut set_pri = false;
         for item in arr {
@@ -2068,6 +2130,11 @@ impl FlatActor {
                 .get(9)
                 .and_then(|x| x.as_u64())
                 .map(|v| v.min(255) as u8)
+                .unwrap_or(0);
+            let dmg_meta: u8 = a
+                .get(10)
+                .and_then(|x| x.as_u64())
+                .map(|v| (v & 0xFF) as u8)
                 .unwrap_or(0);
             if tac_b != 0 {
                 self.tac_abil_mask |= tac_b;
@@ -2105,7 +2172,7 @@ impl FlatActor {
             if sid == "actives.rf_swordmaster_kick" {
                 sec_fl |= 1;
             }
-            self.push_skill_slot(
+            self.push_skill_slot_with_meta(
                 SkillSlot {
                     ssid,
                     ap_cost: ap,
@@ -2120,6 +2187,7 @@ impl FlatActor {
                     sec_flags: 0,
                 }
                 .with_sec_flags16(sec_fl),
+                dmg_meta,
             );
             match ssid {
                 SSID_SHIELDWALL => self.skills |= SK_SHIELDWALL,
@@ -3250,6 +3318,10 @@ pub struct FlatBattleState {
     pub soul_chain_thr: u8,
     pub soul_bind_avail: u8,
     pub skill_exec_seq: u32,
+    // Gen 88 (#31): Deferred Pale Death Burst FIFO queue: (dead_uid, tile, dead_side, flags, will, c_hp, c_arm)
+    pub pending_death_bursts: [(u16, i16, u8, u8, i16, i16, i16); 8],
+    pub n_pending_death_bursts: u8,
+    pub death_burst_defer_depth: u8,
 }
 
 impl FlatBattleState {
@@ -3516,8 +3588,91 @@ impl FlatBattleState {
         self.blitzkrieg_used.swap(0, 1);
         self.onslaught_used.swap(0, 1);
         self.focus_targets.swap(0, 1);
+        let n_pb = (self.n_pending_death_bursts as usize).min(self.pending_death_bursts.len());
+        for i in 0..n_pb {
+            self.pending_death_bursts[i].2 = 1 - self.pending_death_bursts[i].2;
+        }
         self.squad_focus_uid = -1;
         self.squad_line_anchor = 0;
+    }
+
+    #[inline]
+    pub fn actor_is_player_controlled(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        a.side == 0 && (a.effects2 & EFF2_NON_PLAYER_CTRL) == 0
+    }
+
+    #[inline]
+    pub fn clear_actor_skill_slot_usable(a: &mut FlatActor, ssid: u8) {
+        let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for i in 0..n {
+            if a.skill_slots[i].ssid == ssid {
+                a.skill_slots[i].flags &= !SSLOT_FL_USABLE;
+            }
+        }
+    }
+
+    /// Exact Reforged `rf_hold_steady_skill.nut:507-528` `IsSpent` propagation:
+    /// marks `_user`, all player-controlled roster allies (if `_user` is player-controlled),
+    /// AND all non-noncombatant units of `_user.faction` (never touches another allied faction).
+    pub fn mark_hold_steady_spent_for(&mut self, uid: usize) {
+        if uid >= self.n_actors {
+            return;
+        }
+        let is_pc = self.actor_is_player_controlled(uid);
+        let fac = self.actors[uid].faction;
+        if is_pc {
+            self.hold_steady_used[(self.actors[uid].side as usize).min(1)] = 1;
+        }
+        for j in 0..self.n_actors {
+            let aj = &mut self.actors[j];
+            let same_roster = is_pc && aj.side == 0 && (aj.effects2 & EFF2_NON_PLAYER_CTRL) == 0;
+            let same_fac = !aj.non_combatant() && aj.faction == fac;
+            if j == uid || same_roster || same_fac {
+                aj.skills &= !SK_HOLD_STEADY;
+                Self::clear_actor_skill_slot_usable(aj, SSID_HOLD_STEADY);
+            }
+        }
+    }
+
+    /// Exact Reforged `rf_blitzkrieg_skill.nut:387-397` `IsSpent` propagation:
+    /// marks `_user` and (ONLY if player-controlled) all player-controlled roster allies; AI/non-PC marks ONLY `_user`.
+    pub fn mark_blitzkrieg_spent_for(&mut self, uid: usize) {
+        if uid >= self.n_actors {
+            return;
+        }
+        let is_pc = self.actor_is_player_controlled(uid);
+        if is_pc {
+            self.blitzkrieg_used[(self.actors[uid].side as usize).min(1)] = 1;
+        }
+        for j in 0..self.n_actors {
+            let aj = &mut self.actors[j];
+            let same_roster = is_pc && aj.side == 0 && (aj.effects2 & EFF2_NON_PLAYER_CTRL) == 0;
+            if j == uid || same_roster {
+                aj.tac_abil_mask &= !TAC_RF_BLITZKRIEG;
+                Self::clear_actor_skill_slot_usable(aj, SSID_RF_BLITZKRIEG);
+            }
+        }
+    }
+
+    /// Exact Reforged `rf_onslaught_skill.nut:618-628` `IsSpent` propagation:
+    /// marks `_user` and (ONLY if player-controlled) all player-controlled roster allies; AI/non-PC marks ONLY `_user`.
+    pub fn mark_onslaught_spent_for(&mut self, uid: usize) {
+        if uid >= self.n_actors {
+            return;
+        }
+        let is_pc = self.actor_is_player_controlled(uid);
+        if is_pc {
+            self.onslaught_used[(self.actors[uid].side as usize).min(1)] = 1;
+        }
+        for j in 0..self.n_actors {
+            let aj = &mut self.actors[j];
+            let same_roster = is_pc && aj.side == 0 && (aj.effects2 & EFF2_NON_PLAYER_CTRL) == 0;
+            if j == uid || same_roster {
+                aj.tac_abil_mask &= !TAC_RF_ONSLAUGHT;
+                Self::clear_actor_skill_slot_usable(aj, SSID_RF_ONSLAUGHT);
+            }
+        }
     }
 
     /// Build a strictly public-observation clone for search rollouts (strips all enemies outside Side-0 vision!).
@@ -3837,6 +3992,7 @@ fn perk2_str_to_bit(s: &str) -> u64 {
         "perk.resilient" => PERK2_RESILIENT,
         "trait.bleeder" => PERK2_BLEEDER,
         "effects.rf_status_resistance" => PERK2_STATUS_RES,
+        "racial.goblin_ambusher" | "effects.poison_coat" | "effects.goblin_poison_coat" | "effects.goblin_poison_potion" => PERK2_GOBLIN_POISONER,
         _ => 0,
     }
 }
@@ -4072,6 +4228,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
         soul_chain_thr: v.get("sChainThr").and_then(|x| x.as_u64()).unwrap_or(30).clamp(1, 100) as u8,
         soul_bind_avail: if v.get("canSBind").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 },
         skill_exec_seq: 1,
+        pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
+        n_pending_death_bursts: 0,
+        death_burst_defer_depth: 0,
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -4255,6 +4414,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("isUnhold").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.flags |= FL_BEAST | FL_HVT_ELITE | FL_IMM_KB | FL_IMM_DISARM;
                 a.effects |= EFF_UNHOLD_RACIAL;
+                a.perks2 |= PERK2_RATTLE_ANY_WEP;
             }
             if av.get("canWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_WEB; }
             if av.get("canFling").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FLING_BACK; }
@@ -4368,15 +4528,11 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 }
             }
             if av.get("canHold").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_HOLD_STEADY; }
-            if av.get("holdUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
-                state.hold_steady_used[(a.side as usize).min(1)] = 1;
+            if av.get("hasGPois").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_GOBLIN_POISONER; }
+            if let Some(spc) = av.get("spCoat").and_then(|x| x.as_u64()) {
+                a.spider_coat_attacks = spc.min(10) as u8;
             }
-            if av.get("blitzUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
-                state.blitzkrieg_used[(a.side as usize).min(1)] = 1;
-            }
-            if av.get("onsUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
-                state.onslaught_used[(a.side as usize).min(1)] = 1;
-            }
+            if av.get("ratNoWep").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RATTLE_ANY_WEP; }
             if let Some(bm) = av.get("bombs").and_then(|x| x.as_u64()) {
                 a.bomb_mask |= (bm & 0xFF) as u8;
             }
@@ -4420,7 +4576,6 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             }
             if av.get("canSHook").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_SERPENT_HOOK; }
             if av.get("canGrowSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_GROW_SHIELD; }
-            if av.get("canTail").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_TAIL_SLAM; }
             if av.get("canShRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SHAMAN_ROOT; }
             if av.get("canIns").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INSECTS; }
             if av.get("canGWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_GOBLIN_WHIP; }
@@ -4657,8 +4812,15 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                         if a.ijug_dmg == 0 {
                             a.ijug_dmg = 8;
                         }
+                    } else if ps == "perk.rf_fencer" {
+                        a.passing_step_cfg &= !PSCFG_REQ_CUTTING;
+                    } else if ps == "perk.rf_swordmaster_blade_dancer" {
+                        a.passing_step_cfg &= !PSCFG_REQ_OFFHAND_FREE;
                     }
                 }
+            }
+            if let Some(psc) = av.get("psCfg").and_then(|x| x.as_u64()) {
+                a.passing_step_cfg = (psc & 0x07) as u8;
             }
             if (a.perks2 & PERK2_RESILIENT) != 0 && av.get("negDur").is_none() {
                 a.neg_status_dur = -1;
@@ -4852,6 +5014,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("sPoisTick").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
                 a.spider_poison_ticked_round = state.round.max(1);
             }
+            if let Some(rem) = av.get("sPoisRemSt").and_then(|x| x.as_u64()) {
+                a.spider_poison_unticked = rem.min(8) as u8;
+            }
 
             a.parse_pale_combat(av, false);
 
@@ -4864,6 +5029,12 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                         }
                     }
                 }
+            }
+            // Gen 88 (#63): Only fall back to base `TAC_MON_TAIL_SLAM` from legacy `canTail` when `skSlots` supplied no variant.
+            if (a.tac_abil_mask & TAC_MON_TAIL_SLAM_ANY) == 0
+                && av.get("canTail").and_then(|x| x.as_bool()).unwrap_or(false)
+            {
+                a.tac_abil_mask |= TAC_MON_TAIL_SLAM;
             }
             if let Some(dr) = av.get("discRem").and_then(|x| x.as_u64()) {
                 a.discerning_uses_left = dr.min(10) as u8;
@@ -5045,6 +5216,16 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                     state.actors[uid].perks2 |= PERK2_FLY_SWARM_MINION;
                 }
             }
+            // Gen 88 (#16/#26): Per-actor / per-player-roster / per-faction `IsSpent` propagation AFTER `skSlots`!
+            if av.get("holdUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                state.mark_hold_steady_spent_for(uid);
+            }
+            if av.get("blitzUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                state.mark_blitzkrieg_spent_for(uid);
+            }
+            if av.get("onsUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                state.mark_onslaught_spent_for(uid);
+            }
         }
         // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) and root Phalanx reach (+adj) after all actors/links are resolved
         for uid in 0..state.n_actors {
@@ -5220,6 +5401,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         soul_chain_thr: 30,
         soul_bind_avail: 1,
         skill_exec_seq: 1,
+        pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
+        n_pending_death_bursts: 0,
+        death_burst_defer_depth: 0,
     };
 
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
@@ -5261,12 +5445,19 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             if cls_l.contains("unhold") {
                 a.flags |= FL_BEAST | FL_HVT_ELITE;
                 a.effects |= EFF_UNHOLD_RACIAL;
+                a.perks2 |= PERK2_RATTLE_ANY_WEP;
                 if cls_l.contains("armored") {
                     a.flags |= FL_IS_ARMORED_UNHOLD;
                 }
             }
             if cls_l.contains("goblin") {
                 a.flags |= FL_IS_GOBLIN;
+                if cls_l.contains("ambusher") {
+                    a.perks2 |= PERK2_GOBLIN_POISONER;
+                }
+            }
+            if cls_l.contains("assassin") || cls_l.contains("desert_devil") || cls_l.contains("goblin_fighter") {
+                a.passing_step_cfg = 0;
             }
             if matches!(cls, "necromancer" | "rf_banshee" | "ghost" | "skeleton_priest" | "goblin_shaman" | "goblin_overseer" | "desert_stalker") {
                 a.flags |= FL_HVT_CASTER;
@@ -5347,6 +5538,11 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     }
                     a.perks |= perk_str_to_bit(ps);
                     a.perks2 |= perk2_str_to_bit(ps);
+                    if ps == "perk.rf_fencer" {
+                        a.passing_step_cfg &= !PSCFG_REQ_CUTTING;
+                    } else if ps == "perk.rf_swordmaster_blade_dancer" {
+                        a.passing_step_cfg &= !PSCFG_REQ_OFFHAND_FREE;
+                    }
                 }
             }
             if a_val.get("unlifeSpent").or_else(|| a_val.get("unlUsed")).and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -5363,6 +5559,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     let es = ef.as_str().unwrap_or("");
                     a.effects |= eff_str_to_bit(es);
                     a.effects2 |= eff2_str_to_bit(es);
+                    a.perks2 |= perk2_str_to_bit(es);
                 }
             }
             if (a.effects & EFF_CHAMPION) != 0 {

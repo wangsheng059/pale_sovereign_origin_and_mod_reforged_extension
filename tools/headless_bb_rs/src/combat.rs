@@ -39,6 +39,7 @@ pub struct AttackProfile {
     pub is_whirl_extra: bool,
     pub is_follow_up: bool,
     pub no_hitchance: bool,
+    pub dmg_meta: u8,
     pub ap_cost: i16,
     pub fat_cost: i16,
     pub fat_is_final: bool,
@@ -65,7 +66,10 @@ impl AttackProfile {
         };
         let (mut ap_c, mut fat_c) = a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16);
         let (min_r_v, max_r_v) = a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32);
-        let pri_sl = a.find_skill_slot(pri_ssid);
+        let (pri_sl, pri_dm) = match a.find_skill_slot_with_meta(pri_ssid) {
+            Some((sl, dm)) => (Some(sl), dm),
+            None => (None, 0),
+        };
         let slot_dmg_mult = pri_sl
             .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 })
             .unwrap_or(1.0);
@@ -150,7 +154,8 @@ impl AttackProfile {
             cascade: a.pri_is_cascade,
             is_whirl_extra: false,
             is_follow_up: false,
-            no_hitchance: false,
+            no_hitchance: (pri_dm & SDMG_NO_HITCHANCE) != 0,
+            dmg_meta: pri_dm,
             ap_cost: ap_c,
             fat_cost: fat_c,
             fat_is_final: true,
@@ -168,7 +173,7 @@ impl AttackProfile {
     /// Universal secondary single-target attack profile (`SSID_SECONDARY_ATTACK` or paired `SSID_SPLIT_MAN`),
     /// driven dynamically by `SkillSlot` cost, range, hit bonus, dmg/armor/direct multipliers, and `SEC_FL_*` flags.
     pub fn secondary_of(a: &FlatActor) -> Option<Self> {
-        let sl = a.secondary_attack_slot()?;
+        let (sl, sec_dm) = a.secondary_attack_slot_with_meta()?;
         let mut p = Self::primary_of(a);
         let is_r = (sl.flags & SSLOT_FL_RANGED) != 0;
         let sf = sl.sec_flags16();
@@ -176,6 +181,8 @@ impl AttackProfile {
         p.is_aoe = false;
         p.is_split_man = sl.ssid == SSID_SPLIT_MAN;
         p.sec_flags = sf;
+        p.dmg_meta = sec_dm;
+        p.no_hitchance = (sec_dm & SDMG_NO_HITCHANCE) != 0;
         p.is_crush_armor = (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0;
         p.is_lash = (sf & SEC_FL_FORCE_HEAD) != 0;
         p.is_gash = (sf & SEC_FL_BLEED_GASH) != 0;
@@ -1132,6 +1139,7 @@ fn try_ghost_reform(actor: &mut FlatActor) {
         actor.corpse_poison_turns = 0;
         actor.spider_poison_turns = 0;
         actor.spider_poison_stacks = 0;
+        actor.spider_poison_unticked = 0;
         actor.effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         actor.effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
         actor.pale.ward = (actor.pale.ward + 1).min(3);
@@ -1176,6 +1184,7 @@ pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: 
         victim.corpse_poison_turns = 0;
         victim.spider_poison_turns = 0;
         victim.spider_poison_stacks = 0;
+        victim.spider_poison_unticked = 0;
         victim.effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         victim.effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     } else if trigger_nine_lives_if_eligible(b, target) {
@@ -1308,6 +1317,7 @@ pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bo
         b.actors[uid].corpse_poison_turns = 0;
         b.actors[uid].spider_poison_turns = 0;
         b.actors[uid].spider_poison_stacks = 0;
+        b.actors[uid].spider_poison_unticked = 0;
         b.actors[uid].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         b.actors[uid].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
         b.actors[uid].effects2 |= EFF2_NINE_LIVES_BUFF;
@@ -1346,6 +1356,7 @@ pub fn tick_rf_bleeding_once(b: &mut FlatBattleState, uid: usize) -> bool {
             b.actors[uid].corpse_poison_turns = 0;
             b.actors[uid].spider_poison_turns = 0;
             b.actors[uid].spider_poison_stacks = 0;
+            b.actors[uid].spider_poison_unticked = 0;
             b.actors[uid].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
             b.actors[uid].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
             break;
@@ -1361,7 +1372,8 @@ pub fn tick_rf_bleeding_once(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].alive()
 }
 
-/// Gen 88 (#60): Vanilla `effects.spider_poison` single-tick-per-round DoT (`5 * stacks` direct body HP on Wait or TurnEnd).
+/// Gen 88 (#60): Vanilla `effects.spider_poison` per-instance single-tick-per-round DoT
+/// (`5 * stacks` direct body HP on Wait or TurnEnd, plus partial-round ticking for newly added coated stacks).
 pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
     if uid >= b.n_actors || !b.actors[uid].alive() {
         return false;
@@ -1373,11 +1385,19 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
         return true;
     }
     let cur_r = b.round.max(1);
-    if b.actors[uid].spider_poison_ticked_round == cur_r {
-        return true;
-    }
-    b.actors[uid].spider_poison_ticked_round = cur_r;
-    let dmg = 5i16 * (b.actors[uid].spider_poison_stacks.max(1) as i16);
+    let stacks_to_tick: u8 = if b.actors[uid].spider_poison_ticked_round == cur_r {
+        if b.actors[uid].spider_poison_unticked == 0 {
+            return true;
+        }
+        let rem = b.actors[uid].spider_poison_unticked.min(b.actors[uid].spider_poison_stacks.max(1));
+        b.actors[uid].spider_poison_unticked = 0;
+        rem
+    } else {
+        b.actors[uid].spider_poison_ticked_round = cur_r;
+        b.actors[uid].spider_poison_unticked = 0;
+        b.actors[uid].spider_poison_stacks.max(1)
+    };
+    let dmg = 5i16 * (stacks_to_tick as i16);
     b.actors[uid].hp -= dmg;
     try_ghost_reform(&mut b.actors[uid]);
     if b.actors[uid].hp <= 0 && (b.actors[uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[uid].unlife_used == 0 {
@@ -1389,6 +1409,7 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].corpse_poison_turns = 0;
         b.actors[uid].spider_poison_turns = 0;
         b.actors[uid].spider_poison_stacks = 0;
+        b.actors[uid].spider_poison_unticked = 0;
         b.actors[uid].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         b.actors[uid].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     } else if trigger_nine_lives_if_eligible(b, uid) {
@@ -1694,9 +1715,17 @@ pub fn apply_corpse_blast_stage(
     }
 }
 
-/// Gen 88 (#31): `effects.pale_death_burst` immediate 2-hex double corpse explosion (2x Blunt + 2x Cutting + Stagger + Morale)
-/// using the DYING ACTOR'S OWN WILL, skipping guard / pending-self-resurrection corpses, and consuming the corpse.
-fn trigger_pale_death_burst(b: &mut FlatBattleState, victim_uid: usize, v_tile: i16, v_side: u8, c_hp: f32, c_arm: f32) {
+/// Gen 88 (#31): `effects.pale_death_burst` deferred 2-hex double corpse explosion (2x Blunt + 2x Cutting + Tier Stagger + Morale)
+/// using the DYING ACTOR'S SNAPSHOTTED OWN WILL, re-checking corpse presence / guard / pending-self-resurrection at burst time.
+fn trigger_pale_death_burst(
+    b: &mut FlatBattleState,
+    victim_uid: usize,
+    v_tile: i16,
+    v_side: u8,
+    w: i32,
+    c_hp: f32,
+    c_arm: f32,
+) {
     if v_tile < 0 || (v_tile as usize) >= b.map.n_tiles {
         return;
     }
@@ -1714,12 +1743,6 @@ fn trigger_pale_death_burst(b: &mut FlatBattleState, victim_uid: usize, v_tile: 
     b.corpse_armor[ctu] = 0;
     b.corpse_armor_parts[ctu] = [-1; 4];
 
-    // Exact `pale_tier_body_effect.nut:47,49`: uses the dying actor's OWN Will (`::BGP.Necro.getWill(actor)`), NOT Chief's!
-    let w = if b.actors[victim_uid].will > 0 {
-        b.actors[victim_uid].will as i32
-    } else {
-        (b.actors[victim_uid].brav as i32 - 20).max(0)
-    };
     let blunt_raw = 2 * ((c_hp * (0.20 + (w as f32) / 400.0)).floor().max(1.0) as i32);
     let cut_raw = 2 * ((c_arm * 0.25).floor().max(0.0) as i32);
     let mut targets: [usize; MAX_ACTORS] = [0; MAX_ACTORS];
@@ -1741,10 +1764,40 @@ fn trigger_pale_death_burst(b: &mut FlatBattleState, victim_uid: usize, v_tile: 
             apply_corpse_blast_stage(b, victim_uid, ti, cut_raw, 1.5, false);
         }
         if b.actors[ti].alive() {
-            b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(2);
+            // Exact `tier_combat.nut:108-120` (`applyTierStagger`): 1 turn if unacted, 2 turns if turn already started/done.
+            let stag_t: i8 = if b.actors[ti].turn_started != 0 || b.actors[ti].is_turn_done != 0 { 2 } else { 1 };
+            b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(stag_t);
             b.actors[ti].effects |= EFF_STAGGERED;
             check_morale_dir(b, ti, -1, mor_diff);
         }
+    }
+}
+
+/// Gen 88 (#31): Drain deferred Pale Death Burst queue in strict FIFO order (matches `+1 ms` `Time.scheduleEvent`).
+pub fn flush_pending_death_bursts(b: &mut FlatBattleState) {
+    let mut guard = 0usize;
+    while b.n_pending_death_bursts > 0 && guard < 16 {
+        guard += 1;
+        let entry = b.pending_death_bursts[0];
+        let rem = (b.n_pending_death_bursts as usize).min(b.pending_death_bursts.len());
+        for k in 1..rem {
+            b.pending_death_bursts[k - 1] = b.pending_death_bursts[k];
+        }
+        b.pending_death_bursts[rem - 1] = (0, -1, 0, 0, 0, 0, 0);
+        b.n_pending_death_bursts = (rem - 1) as u8;
+
+        let (dead_uid, v_tile, v_side, _flags, w, c_hp, c_arm) = entry;
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+        trigger_pale_death_burst(
+            b,
+            dead_uid as usize,
+            v_tile,
+            v_side,
+            w as i32,
+            c_hp.max(1) as f32,
+            c_arm.max(0) as f32,
+        );
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
     }
 }
 
@@ -1898,7 +1951,24 @@ pub fn on_actor_killed_ext(
     }
     if v_had_death_burst && dropped_corpse && v_tile >= 0 {
         b.actors[victim_uid].death_burst_used = 1;
-        trigger_pale_death_burst(b, victim_uid, v_tile, v_side, v_hp_max.max(1) as f32, v_arm as f32);
+        let n_pb = b.n_pending_death_bursts as usize;
+        if n_pb < b.pending_death_bursts.len() {
+            let w_snap = if b.actors[victim_uid].will > 0 {
+                b.actors[victim_uid].will
+            } else {
+                (b.actors[victim_uid].brav - 20).max(0)
+            };
+            b.pending_death_bursts[n_pb] = (
+                victim_uid as u16,
+                v_tile,
+                v_side,
+                0,
+                w_snap,
+                v_hp_max.max(1),
+                v_arm,
+            );
+            b.n_pending_death_bursts = (n_pb + 1) as u8;
+        }
     }
 
     if let Some(ku) = killer_uid {
@@ -1976,6 +2046,9 @@ pub fn on_actor_killed_ext(
             }
         }
     }
+    if b.death_burst_defer_depth == 0 && b.n_pending_death_bursts > 0 {
+        flush_pending_death_bursts(b);
+    }
 }
 
 #[inline]
@@ -2001,6 +2074,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         let mut hit_profile = *prof;
         hit_profile.dmg_mult /= 3.0;
         hit_profile.use_shield = false;
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
         let mut hit = execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile);
         hit_profile.ap_cost = 0;
         hit_profile.fat_cost = 0;
@@ -2008,6 +2082,10 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         for _ in 1..3 {
             if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() { break; }
             hit |= execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile);
+        }
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+        if b.death_burst_defer_depth == 0 {
+            flush_pending_death_bursts(b);
         }
         hit
     };
@@ -2181,6 +2259,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                 b.actors[atk_uid].corpse_poison_turns = 0;
                 b.actors[atk_uid].spider_poison_turns = 0;
                 b.actors[atk_uid].spider_poison_stacks = 0;
+                b.actors[atk_uid].spider_poison_unticked = 0;
                 b.actors[atk_uid].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
                 b.actors[atk_uid].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
             } else if trigger_nine_lives_if_eligible(b, atk_uid) {
@@ -2243,7 +2322,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
     }
     let roll = b.rng.randint(1, 100);
-    if roll > hc {
+    if !prof.no_hitchance && roll > hc {
         // Gen 88 (#54): Offensive Bearded Blade disarm roll runs even on miss!
         if had_atk_bearded
             && b.actors[actual_tgt].alive()
@@ -2469,30 +2548,58 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         if (b.actors[atk_uid].flags2 & FL2_HAS_SPEAR_WEP) != 0 {
             b.actors[atk_uid].spear_mastery_spent = 1;
         }
-        // Gen 88 (#39): `rf_passing_step` requires non-ranged Cutting melee damage (excludes sword_thrust/blunt/pierce skills)!
-        let non_cut_sec = SEC_FL_SWORD_THRUST
-            | SEC_FL_BLUNT_DMG
-            | SEC_FL_MIN10_ARMOR_ONLY
-            | SEC_FL_DEEP_OR_POUND
-            | SEC_FL_DEEP_IMPACT;
-        let is_cutting_melee = !prof.is_stun
-            && !prof.is_knockback
-            && !prof.is_repel
-            && !prof.is_pummel
-            && !prof.is_puncture
-            && !prof.is_crush_armor
-            && !prof.is_lash
-            && (prof.sec_flags & non_cut_sec) == 0
-            && (((prof.sec_flags & (SEC_FL_BLEED_GASH | SEC_FL_GOUGE)) != 0)
-                || (b.actors[atk_uid].pri_is_pierce == 0
-                    && (((b.actors[atk_uid].flags2 & FL2_HAS_SWORD_WEP) != 0)
-                        || ((b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0)
-                        || b.actors[atk_uid].pri_is_axe_chop != 0)));
-        if is_cutting_melee
-            && (b.actors[atk_uid].skills & SK_PASSING_STEP) != 0
-            && !b.actors[atk_uid].has_shield()
+        // Gen 88 (#39): Exact `rf_passing_step_skill.nut` trigger:
+        // own active turn only, no free counter/follow-up/whirling extra, respects `passing_step_cfg`
+        // (ReqSword / ReqCutting / ReqOffhandFree incl. offhand net, modified by Fencer / Blade Dancer / Assassin/DD/GoblinFighter)
+        // and uses live `SDMG_*` metadata when available (no bogus Cleaver/Axe fallback when ReqSword is set).
+        if (b.actors[atk_uid].skills & SK_PASSING_STEP) != 0
+            && !prof.is_free_counter
+            && !prof.is_follow_up
+            && !prof.is_whirl_extra
+            && (b.active_uid < 0 || b.active_uid == atk_uid as i16)
         {
-            b.actors[atk_uid].passing_step_ready = 1;
+            let ps_cfg = b.actors[atk_uid].passing_step_cfg;
+            let req_sword = (ps_cfg & PSCFG_REQ_SWORD) != 0;
+            let req_cutting = (ps_cfg & PSCFG_REQ_CUTTING) != 0;
+            let req_offhand_free = (ps_cfg & PSCFG_REQ_OFFHAND_FREE) != 0;
+            let has_sdmg = (prof.dmg_meta & SDMG_KNOWN) != 0;
+            let sword_ok = if !req_sword {
+                true
+            } else if has_sdmg {
+                (prof.dmg_meta & SDMG_IS_WEAPON) != 0 && (prof.dmg_meta & SDMG_WEP_SWORD) != 0
+            } else {
+                b.actors[atk_uid].pri_is_wep != 0 && (b.actors[atk_uid].flags2 & FL2_HAS_SWORD_WEP) != 0
+            };
+            let cutting_ok = if !req_cutting {
+                true
+            } else if has_sdmg {
+                (prof.dmg_meta & SDMG_CUTTING) != 0
+            } else {
+                let non_cut_sec = SEC_FL_SWORD_THRUST
+                    | SEC_FL_BLUNT_DMG
+                    | SEC_FL_MIN10_ARMOR_ONLY
+                    | SEC_FL_DEEP_OR_POUND
+                    | SEC_FL_DEEP_IMPACT;
+                !prof.is_stun
+                    && !prof.is_knockback
+                    && !prof.is_repel
+                    && !prof.is_pummel
+                    && !prof.is_puncture
+                    && !prof.is_crush_armor
+                    && !prof.is_lash
+                    && (prof.sec_flags & non_cut_sec) == 0
+                    && (((prof.sec_flags & (SEC_FL_BLEED_GASH | SEC_FL_GOUGE)) != 0)
+                        || (b.actors[atk_uid].pri_is_pierce == 0
+                            && (((b.actors[atk_uid].flags2 & FL2_HAS_SWORD_WEP) != 0)
+                                || (!req_sword
+                                    && (((b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0)
+                                        || b.actors[atk_uid].pri_is_axe_chop != 0)))))
+            };
+            let offhand_ok = !req_offhand_free
+                || (!b.actors[atk_uid].has_shield() && (b.actors[atk_uid].flags2 & FL2_HAS_OFFHAND_NET) == 0);
+            if sword_ok && cutting_ok && offhand_ok {
+                b.actors[atk_uid].passing_step_ready = 1;
+            }
         }
     }
 
@@ -2891,6 +2998,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         b.actors[actual_tgt].corpse_poison_turns = 0;
         b.actors[actual_tgt].spider_poison_turns = 0;
         b.actors[actual_tgt].spider_poison_stacks = 0;
+        b.actors[actual_tgt].spider_poison_unticked = 0;
         b.actors[actual_tgt].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         b.actors[actual_tgt].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     }
@@ -3074,23 +3182,42 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
         validate_cover_ally_links(b, actual_tgt);
     }
-    // Gen 88 (#48): `perk.rf_rattle` on blunt hammer melee hit, deduped per (skill_exec_seq, actual_tgt); clears at target turn END!
+    // Gen 88 (#48): `perk.rf_rattle` on Blunt + Hammer melee hit (or any-weapon Blunt on Unhold `PERK2_RATTLE_ANY_WEP`),
+    // deduped per (skill_exec_seq, actual_tgt); clears at target turn END!
     if !prof.is_ranged
         && (b.actors[atk_uid].perks2 & PERK2_RATTLE) != 0
-        && (b.actors[atk_uid].flags2 & FL2_HAS_HAMMER_WEP) != 0
-        && !prof.is_puncture
-        && (prof.sec_flags & SEC_FL_SWORD_THRUST) == 0
         && b.actors[actual_tgt].alive()
     {
-        let r_bit = 1u64 << (actual_tgt.min(63));
-        if b.actors[atk_uid].rattle_last_seq != b.skill_exec_seq {
-            b.actors[atk_uid].rattle_last_seq = b.skill_exec_seq;
-            b.actors[atk_uid].rattle_hit_mask_seq = 0;
-        }
-        if (b.actors[atk_uid].rattle_hit_mask_seq & r_bit) == 0 {
-            b.actors[atk_uid].rattle_hit_mask_seq |= r_bit;
-            b.actors[actual_tgt].rattled_turns = b.actors[actual_tgt].rattled_turns.max(1);
-            b.actors[actual_tgt].effects |= EFF_RATTLED;
+        let any_wep = (b.actors[atk_uid].perks2 & PERK2_RATTLE_ANY_WEP) != 0;
+        let has_sdmg = (prof.dmg_meta & SDMG_KNOWN) != 0;
+        let wep_ok = if any_wep {
+            true
+        } else if has_sdmg {
+            (prof.dmg_meta & SDMG_IS_WEAPON) != 0 && (prof.dmg_meta & SDMG_WEP_HAMMER) != 0
+        } else {
+            b.actors[atk_uid].pri_is_wep != 0 && (b.actors[atk_uid].flags2 & FL2_HAS_HAMMER_WEP) != 0
+        };
+        let blunt_ok = if has_sdmg {
+            (prof.dmg_meta & SDMG_BLUNT) != 0
+        } else if any_wep {
+            !prof.is_puncture && (prof.sec_flags & SEC_FL_SWORD_THRUST) == 0
+        } else {
+            !prof.is_puncture
+                && (prof.sec_flags & (SEC_FL_SWORD_THRUST | SEC_FL_BLEED_GASH | SEC_FL_GOUGE)) == 0
+                && (b.actors[atk_uid].pri_is_pierce == 0
+                    || (prof.sec_flags & (SEC_FL_BLUNT_DMG | SEC_FL_MIN10_ARMOR_ONLY | SEC_FL_DEEP_IMPACT)) != 0)
+        };
+        if wep_ok && blunt_ok {
+            let r_bit = 1u64 << (actual_tgt.min(63));
+            if b.actors[atk_uid].rattle_last_seq != b.skill_exec_seq {
+                b.actors[atk_uid].rattle_last_seq = b.skill_exec_seq;
+                b.actors[atk_uid].rattle_hit_mask_seq = 0;
+            }
+            if (b.actors[atk_uid].rattle_hit_mask_seq & r_bit) == 0 {
+                b.actors[atk_uid].rattle_hit_mask_seq |= r_bit;
+                b.actors[actual_tgt].rattled_turns = b.actors[actual_tgt].rattled_turns.max(1);
+                b.actors[actual_tgt].effects |= EFF_RATTLED;
+            }
         }
     }
     // Gen 88 (#50): `perk.rf_from_all_sides` uncapped stacks, deduped per (skill_exec_seq, actual_tgt)!
@@ -3187,7 +3314,8 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             }
         }
     }
-    // Gen 88 (#60): Vanilla Goblin Poison vs Spider Poison split OUTSIDE `FL_IMM_BLEED` guard!
+    // Gen 88 (#60): Vanilla Goblin Poison (`PERK2_GOBLIN_POISONER` only!) vs Spider Poison
+    // (`spider_racial` refreshes duration without adding stacks; `spider_poison_coat` adds stack + tracks same-round unticked).
     if hp_dmg >= 6
         && b.actors[actual_tgt].alive()
         && !b.actors[actual_tgt].is_undead()
@@ -3197,12 +3325,35 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             + b.actors[actual_tgt].neg_status_dur
             + if (b.actors[actual_tgt].perks2 & PERK2_AILING) != 0 { 1 } else { 0 })
         .max(1);
+        let cur_r = b.round.max(1);
         if prof.is_spider_bite {
-            b.actors[actual_tgt].spider_poison_turns = p_dur;
-            b.actors[actual_tgt].spider_poison_stacks = b.actors[actual_tgt].spider_poison_stacks.saturating_add(1).min(8);
-            b.actors[actual_tgt].effects2 |= EFF2_SPIDER_POISON;
+            if b.actors[actual_tgt].spider_poison_turns > 0
+                && (b.actors[actual_tgt].effects2 & EFF2_SPIDER_POISON) != 0
+            {
+                // Exact `spider_racial.onTargetHit`: `poison.resetTime()` ONLY (never stacks!)
+                b.actors[actual_tgt].spider_poison_turns = p_dur;
+            } else {
+                b.actors[actual_tgt].spider_poison_turns = p_dur;
+                b.actors[actual_tgt].spider_poison_stacks = 1;
+                b.actors[actual_tgt].effects2 |= EFF2_SPIDER_POISON;
+                if b.actors[actual_tgt].spider_poison_ticked_round == cur_r {
+                    b.actors[actual_tgt].spider_poison_unticked =
+                        b.actors[actual_tgt].spider_poison_unticked.saturating_add(1).min(8);
+                }
+            }
         }
-        if (b.actors[atk_uid].flags & FL_IS_GOBLIN) != 0 {
+        if b.actors[atk_uid].spider_coat_attacks > 0 {
+            b.actors[atk_uid].spider_coat_attacks -= 1;
+            b.actors[actual_tgt].spider_poison_turns = b.actors[actual_tgt].spider_poison_turns.max(p_dur);
+            b.actors[actual_tgt].spider_poison_stacks =
+                b.actors[actual_tgt].spider_poison_stacks.saturating_add(1).min(8);
+            b.actors[actual_tgt].effects2 |= EFF2_SPIDER_POISON;
+            if b.actors[actual_tgt].spider_poison_ticked_round == cur_r {
+                b.actors[actual_tgt].spider_poison_unticked =
+                    b.actors[actual_tgt].spider_poison_unticked.saturating_add(1).min(8);
+            }
+        }
+        if (b.actors[atk_uid].perks2 & PERK2_GOBLIN_POISONER) != 0 {
             b.actors[actual_tgt].poison_turns = b.actors[actual_tgt].poison_turns.max(p_dur);
             b.actors[actual_tgt].effects |= EFF_POISONED;
         }
@@ -3826,6 +3977,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         let mt = b.actors[uid].mortar_target_tile;
         b.actors[uid].mortar_target_tile = -1;
         let m_side = b.actors[uid].side;
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
         for i in 0..b.n_actors {
             if b.actors[i].alive() && b.map.tile_dist(mt, b.actors[i].tile) <= 1 {
                 let dmg = b.rng.randint(25, 45);
@@ -3844,6 +3996,10 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                     on_actor_killed(b, Some(uid), i, false);
                 }
             }
+        }
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+        if b.death_burst_defer_depth == 0 {
+            flush_pending_death_bursts(b);
         }
     }
 
@@ -4110,6 +4266,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         b.actors[uid].spider_poison_turns -= 1;
         if b.actors[uid].spider_poison_turns <= 0 {
             b.actors[uid].spider_poison_stacks = 0;
+            b.actors[uid].spider_poison_unticked = 0;
             b.actors[uid].effects2 &= !EFF2_SPIDER_POISON;
         }
     }
@@ -4205,6 +4362,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
                     a.corpse_poison_turns = 0;
                     a.spider_poison_turns = 0;
                     a.spider_poison_stacks = 0;
+                    a.spider_poison_unticked = 0;
                     a.effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
                     a.effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
                 }

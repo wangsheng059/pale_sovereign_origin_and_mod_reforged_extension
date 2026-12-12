@@ -1,4 +1,4 @@
-//! Gen 88 Stage 1 Round 2–4 Residual & Audit #45..=#64 Deterministic Unit Test Suite (31 tests).
+//! Gen 88 Stage 1 Round 2–4 Residual & Audit #45..=#64 + Review-Closure Deterministic Unit Test Suite (40 tests).
 //! Verifies all 18 residual Round 2/3 items, all 20 Round 4 items (#45..=#64), ABI invariants,
 //! and static Squirrel client roundtrip / dispatcher / `return 1100.0;` guards.
 
@@ -1136,8 +1136,23 @@ fn test_r4_31_squirrel_client_roundtrip_dispatch_and_1100_guard() {
         "++ggCnt >= 8",
         "effects.rf_bearded_blade",
         "effects.rf_follow_up",
+        r#"\"hasGPois\""#,
+        r#"\"spCoat\""#,
+        r#"\"sPoisRemSt\""#,
+        r#"\"psCfg\""#,
+        r#"\"ratNoWep\""#,
+        "LastRoundApplied",
+        "isUsingHitchance",
+        "getDamageType",
     ] {
         assert!(mr.contains(needle), "micro_rollout.nut missing required sync token: {needle}");
+    }
+    for forbidden in [
+        "\"LastRoundApplied\" in",
+        "\"IsInEffect\" in",
+        "\"IsShieldRelevant\" in",
+    ] {
+        assert!(!mr.contains(forbidden), "micro_rollout.nut must NOT use Squirrel `in` on inherited m field: {forbidden}");
     }
 
     for needle in [
@@ -1149,4 +1164,482 @@ fn test_r4_31_squirrel_client_roundtrip_dispatch_and_1100_guard() {
     ] {
         assert!(fl.contains(needle), "bgp_autopilot_frontline.nut missing required token: {needle}");
     }
+}
+
+#[test]
+fn test_r4_32_audit60_spider_racial_no_stack_coated_stack_and_partial_wait_tick() {
+    // 1. Innate spider bite refreshes turns without stacking; coated spider poison adds stacks!
+    let mut spider = base_actor(1, 1, 5, 6);
+    spider["canPois"] = json!(true);
+    spider["msk"] = json!(200);
+    spider["dMin"] = json!(20);
+    spider["dMax"] = json!(20);
+    spider["dirM"] = json!(1.0);
+    let mut coated = base_actor(2, 1, 6, 5);
+    coated["spCoat"] = json!(2);
+    coated["msk"] = json!(200);
+    coated["dMin"] = json!(15);
+    coated["dMax"] = json!(15);
+    coated["dirM"] = json!(1.0);
+    let mut vic = base_actor(3, 0, 6, 6);
+    vic["bArm"] = json!(0);
+    vic["hArm"] = json!(0);
+    vic["mdef"] = json!(0);
+    let mut st = parse_scene(vec![vic, spider, coated], vec![], 9040);
+
+    let p_sp = AttackProfile::primary_of(&st.actors[1]);
+    assert!(execute_attack(&mut st, 1, 0, &p_sp));
+    assert_eq!(st.actors[0].spider_poison_turns, 3);
+    assert_eq!(st.actors[0].spider_poison_stacks, 1);
+
+    // Second innate spider bite refreshes duration to 3 but keeps stacks at 1!
+    st.actors[0].spider_poison_turns = 1;
+    st.actors[1].ap = 9;
+    assert!(execute_attack(&mut st, 1, 0, &p_sp));
+    assert_eq!(st.actors[0].spider_poison_turns, 3, "2nd spider bite must refresh duration");
+    assert_eq!(st.actors[0].spider_poison_stacks, 1, "Innate spider_racial must NOT stack spider_poison");
+
+    // Coated spider poison attack DOES add a new stack and decrements spCoat
+    let p_ct = AttackProfile::primary_of(&st.actors[2]);
+    assert!(execute_attack(&mut st, 2, 0, &p_ct));
+    assert_eq!(st.actors[0].spider_poison_stacks, 2, "Coated spider poison must add stack");
+    assert_eq!(st.actors[2].spider_coat_attacks, 1);
+
+    // 2. Partial Wait tick: 1 stack ticks on Wait, then +1 new coated stack added -> TurnEnd ticks ONLY the 1 new stack (5 HP)!
+    let mut v2 = base_actor(1, 0, 6, 6);
+    v2["hp"] = json!(100);
+    v2["bArm"] = json!(0);
+    v2["hArm"] = json!(0);
+    v2["mdef"] = json!(0);
+    v2["sPoisT"] = json!(3);
+    v2["sPoisSt"] = json!(1);
+    let mut c2 = base_actor(2, 1, 5, 6);
+    c2["spCoat"] = json!(1);
+    c2["msk"] = json!(200);
+    c2["dMin"] = json!(10);
+    c2["dMax"] = json!(10);
+    c2["dirM"] = json!(1.0);
+    let mut st2 = parse_scene(vec![v2, c2], vec![], 9041);
+
+    wait_actor_turn(&mut st2, 0);
+    assert_eq!(st2.actors[0].hp, 95, "1 stack ticks for 5 HP on Wait");
+    assert_eq!(st2.actors[0].spider_poison_unticked, 0);
+
+    let p_c2 = AttackProfile::primary_of(&st2.actors[1]);
+    assert!(execute_attack(&mut st2, 1, 0, &p_c2));
+    assert_eq!(st2.actors[0].spider_poison_stacks, 2);
+    assert_eq!(st2.actors[0].spider_poison_unticked, 1, "New coated stack in same round must mark 1 unticked stack");
+    let hp_before_eot = st2.actors[0].hp;
+    st2.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut st2, 0);
+    assert_eq!(hp_before_eot - st2.actors[0].hp, 5, "TurnEnd must tick ONLY the 1 newly added stack (5 HP), not 10 HP");
+    assert_eq!(st2.actors[0].spider_poison_unticked, 0);
+}
+
+#[test]
+fn test_r4_33_audit60_goblin_poison_ambusher_only_not_skirmisher_or_shaman() {
+    let mut skirm = base_actor(1, 1, 5, 6);
+    skirm["msk"] = json!(200);
+    skirm["dMin"] = json!(20);
+    skirm["dMax"] = json!(20);
+    skirm["dirM"] = json!(1.0);
+    let mut amb = base_actor(2, 1, 6, 5);
+    amb["hasGPois"] = json!(true);
+    amb["msk"] = json!(200);
+    amb["dMin"] = json!(20);
+    amb["dMax"] = json!(20);
+    amb["dirM"] = json!(1.0);
+    let mut vic = base_actor(3, 0, 6, 6);
+    vic["bArm"] = json!(0);
+    vic["hArm"] = json!(0);
+    vic["mdef"] = json!(0);
+    let mut st = parse_scene(vec![vic, skirm, amb], vec![], 9042);
+    st.actors[1].flags |= FL_IS_GOBLIN; // Generic goblin without PERK2_GOBLIN_POISONER!
+    st.actors[2].flags |= FL_IS_GOBLIN;
+
+    let p_sk = AttackProfile::primary_of(&st.actors[1]);
+    assert!(execute_attack(&mut st, 1, 0, &p_sk));
+    assert_eq!(st.actors[0].poison_turns, 0, "Generic FL_IS_GOBLIN (Skirmisher/Shaman/Overseer) must NOT apply goblin poison");
+    assert_eq!(st.actors[0].effects & EFF_POISONED, 0);
+
+    let p_am = AttackProfile::primary_of(&st.actors[2]);
+    assert!(execute_attack(&mut st, 2, 0, &p_am));
+    assert_eq!(st.actors[0].poison_turns, 3, "Goblin Ambusher / Poison Coat must apply goblin poison");
+    assert_ne!(st.actors[0].effects & EFF_POISONED, 0);
+
+    // Procgen family 7 Goblins: ONLY Bow Ambushers get PERK2_GOBLIN_POISONER
+    let gb = generate_procedural_battle(777, 1, 0, 7);
+    let mut n_amb = 0usize;
+    let mut n_non_amb = 0usize;
+    for i in 0..gb.n_actors {
+        let a = &gb.actors[i];
+        if a.side == 1 && (a.flags & FL_IS_GOBLIN) != 0 {
+            if (a.flags & FL_IS_BOW) != 0 {
+                assert_ne!(a.perks2 & PERK2_GOBLIN_POISONER, 0, "Procgen Goblin Ambusher must have PERK2_GOBLIN_POISONER");
+                n_amb += 1;
+            } else {
+                assert_eq!(a.perks2 & PERK2_GOBLIN_POISONER, 0, "Non-Ambusher procgen Goblin must NOT have PERK2_GOBLIN_POISONER");
+                n_non_amb += 1;
+            }
+        }
+    }
+    assert!(n_amb > 0 && n_non_amb > 0);
+}
+
+#[test]
+fn test_r4_34_audit63_coexisting_tail_slam_variants_affordability_and_min_cands() {
+    // 1. Coexisting tail_slam (4/20) + tail_slam_big (4/25) + tail_slam_split (4/25) at fat=78/100:
+    //    big & split are unaffordable (103 > 100), so std tail_slam (98 <= 100) MUST succeed & appear in min cands!
+    let mut b1 = base_actor(1, 0, 5, 6);
+    b1["mdef"] = json!(0);
+    let mut b2 = base_actor(2, 0, 6, 5);
+    b2["mdef"] = json!(0);
+    let mut tail = base_actor(3, 1, 6, 6);
+    tail["isLind"] = json!(true);
+    tail["canTail"] = json!(true);
+    tail["msk"] = json!(150);
+    tail["ap"] = json!(9);
+    tail["fat"] = json!(78);
+    tail["fatMax"] = json!(100);
+    tail["skSlots"] = json!([
+        ["actives.tail_slam", 4, 20, 1, 1, -5, 11, 100, 150, 35, 1],
+        ["actives.tail_slam_big", 4, 25, 1, 1, -5, 11, 100, 150, 35, 1],
+        ["actives.tail_slam_split", 4, 25, 1, 2, 0, 11, 100, 150, 35, 1]
+    ]);
+    let mut st = parse_scene(vec![b1, b2, tail], vec![], 9043);
+    assert_ne!(st.actors[2].tac_abil_mask & TAC_MON_TAIL_SLAM, 0);
+    assert_ne!(st.actors[2].tac_abil_mask & TAC_MON_TAIL_SLAM_BIG, 0);
+    assert_ne!(st.actors[2].tac_abil_mask & TAC_MON_TAIL_SLAM_SPLIT, 0);
+
+    let cands = generate_enemy_min_cands_rs(&st, 2, 16);
+    assert!(
+        cands.iter().any(|c| c.kind == MON_TAIL_SLAM_KIND && c.target_uid == TAIL_SUB_STD),
+        "Min cands must emit affordable TAIL_SUB_STD when BIG/SPLIT are unaffordable"
+    );
+    assert!(
+        !cands.iter().any(|c| c.kind == MON_TAIL_SLAM_KIND && c.target_uid == TAIL_SUB_BIG),
+        "Min cands must NOT emit unaffordable TAIL_SUB_BIG at fat=78/100"
+    );
+
+    let aim = st.actors[0].tile;
+    assert!(execute_mon_tail_slam_rs(&mut st, 2, aim), "AUTO Tail Slam must fall back to affordable tail_slam");
+    assert_eq!(st.actors[2].ap, 5, "tail_slam costs 4 AP");
+    assert_eq!(st.actors[2].fat, 98, "tail_slam costs 20 Fat (78 -> 98)");
+
+    // 2. `canTail: true` with ONLY `tail_slam_big` in `skSlots` must NOT spuriously set `TAC_MON_TAIL_SLAM`!
+    let mut tail_big_only = base_actor(10, 1, 6, 6);
+    tail_big_only["isLind"] = json!(true);
+    tail_big_only["canTail"] = json!(true);
+    tail_big_only["skSlots"] = json!([
+        ["actives.tail_slam_big", 4, 25, 1, 1, -5, 11, 100, 150, 35, 1]
+    ]);
+    let st2 = parse_scene(vec![base_actor(1, 0, 5, 6), tail_big_only], vec![], 9044);
+    assert_eq!(st2.actors[1].tac_abil_mask & TAC_MON_TAIL_SLAM, 0, "canTail fallback must NOT pollute TAC_MON_TAIL_SLAM when skSlots has big variant");
+    assert_ne!(st2.actors[1].tac_abil_mask & TAC_MON_TAIL_SLAM_BIG, 0);
+}
+
+#[test]
+fn test_r4_35_audit16_26_faction_and_player_roster_spent_isolation() {
+    // 1. Player Hold Steady (fac=1, nonPC=false) spends player roster + fac=1, NOT allied NPC (side=0, nonPC=true, fac=4)!
+    let mut pc1 = base_actor(1, 0, 5, 6);
+    pc1["fac"] = json!(1);
+    pc1["nonPC"] = json!(false);
+    pc1["canHold"] = json!(true);
+    let mut pc2 = base_actor(2, 0, 5, 7);
+    pc2["fac"] = json!(1);
+    pc2["nonPC"] = json!(false);
+    pc2["canHold"] = json!(true);
+    let mut npc_ally = base_actor(3, 0, 4, 6);
+    npc_ally["fac"] = json!(4);
+    npc_ally["nonPC"] = json!(true);
+    npc_ally["canHold"] = json!(true);
+    let mut e_off1 = base_actor(4, 1, 8, 6);
+    e_off1["fac"] = json!(5);
+    e_off1["nonPC"] = json!(true);
+    e_off1["canHold"] = json!(true);
+    e_off1["skSlots"] = json!([
+        ["actives.rf_blitzkrieg", 7, 30, 0, 4, 0, 8, 100, 0, 0],
+        ["actives.rf_onslaught", 7, 30, 0, 4, 0, 8, 100, 0, 0],
+        ["actives.rf_hold_steady", 7, 30, 0, 4, 0, 8, 100, 0, 0]
+    ]);
+    let mut e_off2 = base_actor(5, 1, 8, 7);
+    e_off2["fac"] = json!(5);
+    e_off2["nonPC"] = json!(true);
+    e_off2["canHold"] = json!(true);
+    e_off2["skSlots"] = json!([
+        ["actives.rf_blitzkrieg", 7, 30, 0, 4, 0, 8, 100, 0, 0],
+        ["actives.rf_onslaught", 7, 30, 0, 4, 0, 8, 100, 0, 0],
+        ["actives.rf_hold_steady", 7, 30, 0, 4, 0, 8, 100, 0, 0]
+    ]);
+    let mut e_fac6 = base_actor(6, 1, 9, 6);
+    e_fac6["fac"] = json!(6);
+    e_fac6["nonPC"] = json!(true);
+    e_fac6["canHold"] = json!(true);
+    let mut st = parse_scene(vec![pc1, pc2, npc_ally, e_off1, e_off2, e_fac6], vec![], 9045);
+
+    assert!(execute_hold_steady_rs(&mut st, 0));
+    assert!(!execute_hold_steady_rs(&mut st, 1), "Same player roster brother must be spent");
+    assert!(execute_hold_steady_rs(&mut st, 2), "Allied NPC in different faction (fac=4) must still be able to cast Hold Steady");
+
+    // 2. AI Blitzkrieg & Onslaught mark ONLY self spent (second enemy officer in same faction can still cast!)
+    assert!(execute_company_order_rs(&mut st, 3, ORD_SUB_BLITZKRIEG));
+    assert!(!execute_company_order_rs(&mut st, 3, ORD_SUB_BLITZKRIEG), "Caster itself is spent");
+    assert!(execute_company_order_rs(&mut st, 4, ORD_SUB_BLITZKRIEG), "AI Blitzkrieg must NOT spend other enemy officers");
+
+    st.actors[3].ap = 9;
+    st.actors[3].fat = 0;
+    st.actors[4].ap = 9;
+    st.actors[4].fat = 0;
+    assert!(execute_company_order_rs(&mut st, 3, ORD_SUB_ONSLAUGHT));
+    assert!(execute_company_order_rs(&mut st, 4, ORD_SUB_ONSLAUGHT), "AI Onslaught must NOT spend other enemy officers");
+
+    // 3. AI Hold Steady spends same faction (fac=5), NOT different enemy faction (fac=6)!
+    st.actors[3].ap = 9;
+    st.actors[3].fat = 0;
+    st.actors[4].ap = 9;
+    st.actors[4].fat = 0;
+    assert!(execute_hold_steady_rs(&mut st, 3));
+    assert!(!execute_hold_steady_rs(&mut st, 4), "AI Hold Steady must spend same-faction officer (fac=5)");
+    assert!(execute_hold_steady_rs(&mut st, 5), "AI Hold Steady must NOT spend another enemy faction (fac=6)");
+}
+
+#[test]
+fn test_r4_36_audit31_deferred_death_burst_after_aoe_fifo_and_tier_stagger() {
+    // Attacker at (5,6) has only 40 HP (will die from the first Death Burst = 80 raw dmg),
+    // yet AoE Swing aiming at (6,6) hits BOTH (6,7) and (6,6) BEFORE deferred Death Bursts execute FIFO!
+    let mut atk = base_actor(1, 0, 5, 6);
+    atk["hp"] = json!(40);
+    atk["hpMax"] = json!(200);
+    atk["bArm"] = json!(0);
+    atk["hArm"] = json!(0);
+    atk["msk"] = json!(200);
+    atk["dMin"] = json!(120);
+    atk["dMax"] = json!(120);
+    atk["dirM"] = json!(1.0);
+    atk["is2H"] = json!(true);
+    atk["canAoe"] = json!(true);
+    atk["skSlots"] = json!([
+        ["actives.swing", 6, 25, 1, 1, 0, 11, 100, 100, 100, 1]
+    ]);
+    let mut ud1 = base_actor(2, 1, 6, 7);
+    ud1["isUd"] = json!(true);
+    ud1["isDBurst"] = json!(true);
+    ud1["will"] = json!(80);
+    ud1["hp"] = json!(50);
+    ud1["hpMax"] = json!(100);
+    ud1["bArm"] = json!(0);
+    ud1["hArm"] = json!(0);
+    ud1["mdef"] = json!(0);
+    let mut ud2 = base_actor(3, 1, 6, 6);
+    ud2["isUd"] = json!(true);
+    ud2["isDBurst"] = json!(true);
+    ud2["will"] = json!(80);
+    ud2["hp"] = json!(50);
+    ud2["hpMax"] = json!(100);
+    ud2["bArm"] = json!(0);
+    ud2["hArm"] = json!(0);
+    ud2["mdef"] = json!(0);
+    let mut unacted_ally = base_actor(4, 0, 5, 7); // dist 1 from ud1 & ud2, unacted -> 1T stagger
+    unacted_ally["hp"] = json!(300);
+    unacted_ally["hpMax"] = json!(300);
+    unacted_ally["turnStarted"] = json!(0);
+    unacted_ally["turnDone"] = json!(0);
+    let mut acted_ally = base_actor(5, 0, 4, 6); // dist 2 from ud2, already acted -> 2T stagger
+    acted_ally["hp"] = json!(300);
+    acted_ally["hpMax"] = json!(300);
+    acted_ally["turnDone"] = json!(1);
+
+    let mut st = parse_scene(vec![atk, ud1, ud2, unacted_ally, acted_ally], vec![], 9046);
+    let aim_t = st.actors[2].tile; // (6,6): arc around (5,6) covers (6,7), (6,6), (5,5)
+    let cand = CandidateAction {
+        kind: AOE_SWING_KIND,
+        dest_tile: aim_t,
+        target_uid: -1,
+        prio_q: 90,
+    };
+    assert_eq!(execute_candidate_rs(&mut st, 0, &cand, 0), 1);
+    assert!(!st.actors[1].alive() && !st.actors[2].alive(), "Deferred Death Burst must let AoE finish killing BOTH undead before firing");
+    assert_eq!(st.actors[1].death_burst_used, 1);
+    assert_eq!(st.actors[2].death_burst_used, 1);
+    assert_eq!(st.n_pending_death_bursts, 0, "Deferred queue must be fully drained after AoE");
+    assert_eq!(st.actors[3].stagger_turns, 1, "applyTierStagger: unacted victim gets 1 turn of Staggered");
+    assert_eq!(st.actors[4].stagger_turns, 2, "applyTierStagger: already-acted victim gets 2 turns of Staggered");
+}
+
+#[test]
+fn test_r4_37_audit39_passing_step_sword_fencer_blade_dancer_offhand_net_and_active_turn() {
+    let mut foe = base_actor(10, 1, 6, 6);
+    foe["hp"] = json!(500);
+    foe["hpMax"] = json!(500);
+    foe["mdef"] = json!(0);
+
+    // 1. Cleaver (non-sword) with default psCfg=7 MUST NOT arm Passing Step!
+    let mut clv = base_actor(1, 0, 5, 6);
+    clv["msk"] = json!(200);
+    clv["wepM"] = json!(2); // Cleaver
+    clv["canPass"] = json!(true);
+    let mut st1 = parse_scene(vec![clv, foe.clone()], vec![], 9047);
+    let p1 = AttackProfile::primary_of(&st1.actors[0]);
+    assert!(execute_attack(&mut st1, 0, 1, &p1));
+    assert_eq!(st1.actors[0].passing_step_ready, 0, "Cleaver must NOT arm default sword-only Passing Step");
+
+    // 2. Sword + offhand net blocks Passing Step unless `perk.rf_swordmaster_blade_dancer`!
+    let mut sw_net = base_actor(1, 0, 5, 6);
+    sw_net["msk"] = json!(200);
+    sw_net["wepM"] = json!(16); // Sword
+    sw_net["offNet"] = json!(true);
+    sw_net["canPass"] = json!(true);
+    let mut st2 = parse_scene(vec![sw_net.clone(), foe.clone()], vec![], 9048);
+    let p2 = AttackProfile::primary_of(&st2.actors[0]);
+    assert!(execute_attack(&mut st2, 0, 1, &p2));
+    assert_eq!(st2.actors[0].passing_step_ready, 0, "Offhand net must block Passing Step when RequireOffhandFree is set");
+
+    sw_net["perks"] = json!(["perk.rf_swordmaster_blade_dancer"]);
+    let mut st2b = parse_scene(vec![sw_net, foe.clone()], vec![], 9049);
+    let p2b = AttackProfile::primary_of(&st2b.actors[0]);
+    assert!(execute_attack(&mut st2b, 0, 1, &p2b));
+    assert_eq!(st2b.actors[0].passing_step_ready, 1, "Blade Dancer must allow Passing Step with offhand occupied");
+
+    // 3. `rf_sword_thrust` (piercing) blocked by default, ALLOWED with `perk.rf_fencer`!
+    let mut fenc = base_actor(1, 0, 5, 6);
+    fenc["msk"] = json!(200);
+    fenc["wepM"] = json!(16);
+    fenc["canPass"] = json!(true);
+    fenc["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 5, 9, 100, 100, 20, 163],
+        ["actives.rf_sword_thrust", 4, 15, 1, 1, 0, 9, 100, 100, 30, 169]
+    ]);
+    let mut st3a = parse_scene(vec![fenc.clone(), foe.clone()], vec![], 9050);
+    let p3a = AttackProfile::secondary_of(&st3a.actors[0]).unwrap();
+    assert!(execute_attack(&mut st3a, 0, 1, &p3a));
+    assert_eq!(st3a.actors[0].passing_step_ready, 0, "rf_sword_thrust without Fencer must NOT arm Passing Step");
+
+    fenc["perks"] = json!(["perk.rf_fencer"]);
+    let mut st3b = parse_scene(vec![fenc, foe.clone()], vec![], 9051);
+    let p3b = AttackProfile::secondary_of(&st3b.actors[0]).unwrap();
+    assert!(execute_attack(&mut st3b, 0, 1, &p3b));
+    assert_eq!(st3b.actors[0].passing_step_ready, 1, "Fencer must allow piercing rf_sword_thrust to arm Passing Step");
+
+    // 4. Assassin (`psCfg=0`, dagger) arms Passing Step; out-of-turn (`active_uid != atk_uid`) does NOT; QH clears ready & sword flag!
+    let mut assn = base_actor(1, 0, 5, 6);
+    assn["msk"] = json!(200);
+    assn["wepM"] = json!(256); // Dagger
+    assn["canPass"] = json!(true);
+    assn["psCfg"] = json!(0);
+    let mut st4 = parse_scene(vec![assn, foe.clone()], vec![], 9052);
+    let p4 = AttackProfile::primary_of(&st4.actors[0]);
+    st4.active_uid = 1; // NOT attacker's turn!
+    assert!(execute_attack(&mut st4, 0, 1, &p4));
+    assert_eq!(st4.actors[0].passing_step_ready, 0, "Out-of-turn attack must NOT arm Passing Step");
+    st4.active_uid = 0;
+    st4.actors[0].ap = 9;
+    assert!(execute_attack(&mut st4, 0, 1, &p4));
+    assert_eq!(st4.actors[0].passing_step_ready, 1, "Assassin (psCfg=0) must arm Passing Step with dagger on own turn");
+
+    // QH swap clears passing_step_ready and stale FL2_HAS_SWORD_WEP
+    let mut qh_sw = base_actor(1, 0, 5, 6);
+    qh_sw["wepM"] = json!(16); // Sword
+    qh_sw["hasQH"] = json!(true);
+    qh_sw["bagPole"] = json!(true);
+    qh_sw["canPass"] = json!(true);
+    qh_sw["psRdy"] = json!(1);
+    let mut st5 = parse_scene(vec![qh_sw, foe], vec![], 9053);
+    assert_eq!(st5.actors[0].passing_step_ready, 1);
+    assert_ne!(st5.actors[0].flags2 & FL2_HAS_SWORD_WEP, 0);
+    assert!(execute_qh_swap(&mut st5, 0, QH_SUB_BAG_POLEARM));
+    assert_eq!(st5.actors[0].passing_step_ready, 0, "QH swap must clear passing_step_ready");
+    assert_eq!(st5.actors[0].flags2 & FL2_HAS_SWORD_WEP, 0, "QH swap to Polearm must clear stale FL2_HAS_SWORD_WEP");
+}
+
+#[test]
+fn test_r4_38_audit48_rattle_blunt_hammer_vs_pierce_hammer_and_unhold() {
+    let mut foe = base_actor(10, 1, 6, 6);
+    foe["hp"] = json!(300);
+    foe["hpMax"] = json!(300);
+    foe["mdef"] = json!(0);
+
+    // 1. Live Hammer Blunt (SDMG_KNOWN|BLUNT|WEP_HAMMER|IS_WEAPON = 197) applies Rattled
+    let mut ham_b = base_actor(1, 0, 5, 6);
+    ham_b["msk"] = json!(200);
+    ham_b["wepM"] = json!(8);
+    ham_b["hasRat"] = json!(true);
+    ham_b["hasQH"] = json!(true);
+    ham_b["bagPole"] = json!(true);
+    ham_b["skSlots"] = json!([["actives.hammer", 4, 10, 1, 1, 0, 9, 100, 100, 40, 197]]);
+    let mut st1 = parse_scene(vec![ham_b, foe.clone()], vec![], 9054);
+    let p1 = AttackProfile::primary_of(&st1.actors[0]);
+    assert!(execute_attack(&mut st1, 0, 1, &p1));
+    assert_ne!(st1.actors[1].effects & EFF_RATTLED, 0, "Blunt Hammer attack must apply Rattled");
+
+    // QH swap from Hammer to Polearm clears FL2_HAS_HAMMER_WEP
+    assert!(execute_qh_swap(&mut st1, 0, QH_SUB_BAG_POLEARM));
+    assert_eq!(st1.actors[0].flags2 & FL2_HAS_HAMMER_WEP, 0, "QH swap must clear stale FL2_HAS_HAMMER_WEP");
+
+    // 2. Live Hammer Piercing-only (SDMG_KNOWN|PIERCING|WEP_HAMMER|IS_WEAPON = 201) MUST NOT apply Rattled
+    let mut ham_p = base_actor(1, 0, 5, 6);
+    ham_p["msk"] = json!(200);
+    ham_p["wepM"] = json!(8);
+    ham_p["hasRat"] = json!(true);
+    ham_p["skSlots"] = json!([["actives.hammer", 4, 10, 1, 1, 0, 9, 100, 100, 40, 201]]);
+    let mut st2 = parse_scene(vec![ham_p, foe.clone()], vec![], 9055);
+    let p2 = AttackProfile::primary_of(&st2.actors[0]);
+    assert!(execute_attack(&mut st2, 0, 1, &p2));
+    assert_eq!(st2.actors[1].effects & EFF_RATTLED, 0, "Piercing-only Hammer attack must NOT apply Rattled");
+
+    // 3. Unhold (`isUnhold: true`, `ratNoWep: true`, no hammer, SDMG_KNOWN|BLUNT = 5) DOES apply Rattled!
+    let mut unh = base_actor(1, 1, 5, 6);
+    unh["isUnhold"] = json!(true);
+    unh["hasRat"] = json!(true);
+    unh["ratNoWep"] = json!(true);
+    unh["msk"] = json!(200);
+    unh["skSlots"] = json!([["actives.sweep", 4, 16, 1, 1, 0, 9, 100, 100, 40, 5]]);
+    let mut bro = foe;
+    bro["side"] = json!(0);
+    bro["fac"] = json!(0);
+    let mut st3 = parse_scene(vec![bro, unh], vec![], 9056);
+    let p3 = AttackProfile::primary_of(&st3.actors[1]);
+    assert!(execute_attack(&mut st3, 1, 0, &p3));
+    assert_ne!(st3.actors[0].effects & EFF_RATTLED, 0, "Unhold with ratNoWep + Blunt attack must apply Rattled without hammer");
+}
+
+#[test]
+fn test_r4_39_audit52_live_skslots_no_hitchance_bypasses_miss_and_man_of_steel() {
+    let mut atk = base_actor(1, 0, 5, 6);
+    atk["msk"] = json!(1);
+    atk["dMin"] = json!(100);
+    atk["dMax"] = json!(100);
+    atk["dirM"] = json!(0.50);
+    atk["armM"] = json!(1.0);
+    // 11th element = SDMG_KNOWN (1) | SDMG_NO_HITCHANCE (16) = 17
+    atk["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 50, 17]]);
+    let mut def_mos = base_actor(2, 1, 6, 6);
+    def_mos["mdef"] = json!(999);
+    def_mos["hp"] = json!(200);
+    def_mos["hpMax"] = json!(200);
+    def_mos["bArm"] = json!(200);
+    def_mos["bArmMax"] = json!(200);
+    def_mos["hArm"] = json!(200);
+    def_mos["hArmMax"] = json!(200);
+    def_mos["hasMoS"] = json!(true);
+
+    let mut st_mos = parse_scene(vec![atk.clone(), def_mos.clone()], vec![], 9057);
+    let mut def_no = def_mos;
+    def_no["hasMoS"] = json!(false);
+    let mut st_no = parse_scene(vec![atk, def_no], vec![], 9057);
+
+    let p = AttackProfile::primary_of(&st_mos.actors[0]);
+    assert!(p.no_hitchance, "SDMG_NO_HITCHANCE from skSlots must set AttackProfile.no_hitchance");
+    assert!(execute_attack(&mut st_mos, 0, 1, &p));
+    assert!(execute_attack(&mut st_no, 0, 1, &p));
+    assert!(st_mos.actors[1].hp < 200, "no_hitchance attack must auto-hit even against 999 MDef");
+    assert_eq!(st_mos.actors[1].hp, st_no.actors[1].hp, "no_hitchance attack must bypass Man of Steel direct damage reduction");
+}
+
+#[test]
+fn test_r4_40_hard_invariants_struct_sizes_and_protocol() {
+    assert_eq!(F_ENT, 54);
+    assert_eq!(F_CAND, 32);
+    assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
+    assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
+    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.audit44.v1");
 }

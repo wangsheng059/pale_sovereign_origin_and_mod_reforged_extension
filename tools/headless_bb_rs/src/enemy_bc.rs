@@ -2832,29 +2832,45 @@ pub fn extract_ebc_pretrain_from_procgen(n_battles: usize, seed_base: u64, out_b
 }
 
 /// Measure exact single-core Rust playout throughput: Pure Aggro vs 80% Enemy BC + 20% Aggro (gate: degradation < 15%).
+/// Uses 1 warmup pass + 5 interleaved paired passes and reports the median pair to eliminate cold-start/OS clock jitter.
 pub fn bench_ebc_single_core_throughput(n_battles: usize, seed_base: u64) -> String {
     let fams: [u8; 6] = [0, 1, 2, 3, 4, 8];
     let states: Vec<FlatBattleState> = (0..n_battles)
         .map(|i| generate_procedural_battle(seed_base + i as u64 * 31, (i % 3) as u8, (i % 4) as u8, fams[i % 6]))
         .collect();
 
-    let t0 = std::time::Instant::now();
-    let mut sum_r_pure = 0u64;
-    for (i, st) in states.iter().enumerate() {
-        let mut b = st.fast_clone(seed_base + 1000 + i as u64);
-        let (_, _, r) = playout_battle(&mut b, REGIME_DEFAULT, REGIME_ENEMY_AGGRO_PURE, 24, seed_base + 1000 + i as u64);
-        sum_r_pure += r as u64;
-    }
-    let ms_pure = t0.elapsed().as_secs_f64() * 1000.0;
+    let run_pass = |enemy_regime: u8| -> (f64, u64) {
+        let t0 = std::time::Instant::now();
+        let mut sum_r = 0u64;
+        for (i, st) in states.iter().enumerate() {
+            let mut b = st.fast_clone(seed_base + 1000 + i as u64);
+            let (_, _, r) = playout_battle(&mut b, REGIME_DEFAULT, enemy_regime, 24, seed_base + 1000 + i as u64);
+            sum_r += r as u64;
+        }
+        (t0.elapsed().as_secs_f64() * 1000.0, sum_r)
+    };
 
-    let t1 = std::time::Instant::now();
-    let mut sum_r_bc = 0u64;
-    for (i, st) in states.iter().enumerate() {
-        let mut b = st.fast_clone(seed_base + 1000 + i as u64);
-        let (_, _, r) = playout_battle(&mut b, REGIME_DEFAULT, REGIME_ENEMY_BC, 24, seed_base + 1000 + i as u64);
-        sum_r_bc += r as u64;
+    // Warmup both code paths so caches and CPU boost state settle before timing
+    let _ = run_pass(REGIME_ENEMY_AGGRO_PURE);
+    let _ = run_pass(REGIME_ENEMY_BC);
+
+    // 5 interleaved paired passes (alternating order eliminates directional bias)
+    let mut samples: Vec<(f64, f64, f64, u64, u64)> = Vec::with_capacity(5);
+    for rep in 0..5usize {
+        let ((ms_p, rp), (ms_b, rb)) = if rep % 2 == 0 {
+            (run_pass(REGIME_ENEMY_AGGRO_PURE), run_pass(REGIME_ENEMY_BC))
+        } else {
+            let b_res = run_pass(REGIME_ENEMY_BC);
+            let p_res = run_pass(REGIME_ENEMY_AGGRO_PURE);
+            (p_res, b_res)
+        };
+        let mpr_p = ms_p / rp.max(1) as f64;
+        let mpr_b = ms_b / rb.max(1) as f64;
+        let deg = (mpr_b / mpr_p.max(1e-6) - 1.0) * 100.0;
+        samples.push((deg, ms_p, ms_b, rp, rb));
     }
-    let ms_bc = t1.elapsed().as_secs_f64() * 1000.0;
+    samples.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let (deg_pct, ms_pure, ms_bc, sum_r_pure, sum_r_bc) = samples[2];
 
     // Also micro-benchmark pure MLP score_cand latency over 100,000 candidates
     let model = get_enemy_bc_model().unwrap_or_else(|| Arc::new(EnemyBcModel::default()));
@@ -2867,7 +2883,6 @@ pub fn bench_ebc_single_core_throughput(n_battles: usize, seed_base: u64) -> Str
     let ns_per_cand = tm.elapsed().as_nanos() as f64 / 100_000.0;
     let ms_per_round_pure = ms_pure / sum_r_pure.max(1) as f64;
     let ms_per_round_bc = ms_bc / sum_r_bc.max(1) as f64;
-    let deg_pct = (ms_per_round_bc / ms_per_round_pure.max(1e-6) - 1.0) * 100.0;
 
     json!({
         "n_battles": n_battles,

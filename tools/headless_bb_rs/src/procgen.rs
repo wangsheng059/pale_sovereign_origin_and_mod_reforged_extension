@@ -802,6 +802,7 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
             a.effects |= EFF_UNHOLD_RACIAL;
             a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_FLING_BACK;
             a.perks = PERK_STEEL_BROW | PERK_PATHFINDER | PERK_CRIPPLING;
+            a.perks2 |= PERK2_RATTLE | PERK2_RATTLE_ANY_WEP;
         }
         5 => {
             // Gen 80 Beasts Sub-type B: Webknecht Spider + Frenzied Direwolf Swarm
@@ -831,6 +832,7 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
                 a.dmg_min = 44 + t * 11; a.dmg_max = 66 + t * 12; a.arm_mult = 1.15; a.dir_mult = 0.41; a.pri_ap = 4; a.pri_fat = 16;
                 a.flags |= FL_BEAST | FL_HVT_ELITE | FL_IMM_KB | FL_IMM_STUN | FL_IMM_DISARM | if is_arm { FL_IS_ARMORED_UNHOLD } else { 0 };
                 a.effects |= EFF_UNHOLD_RACIAL; a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_FLING_BACK; a.perks = PERK_STEEL_BROW | PERK_PATHFINDER;
+                a.perks2 |= PERK2_RATTLE | PERK2_RATTLE_ANY_WEP;
             } else {
                 // Frenzied Hyena (12 AP high-Init bleed + Overwhelm)
                 a.hp_max = 108 + t * 26; a.fat_max = 160; a.ap = 12; a.ap_max = 12; a.msk = 64 + t * 8; a.mdef = 12 + t * 4; a.rdef = 10; a.init = 156;
@@ -861,6 +863,7 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
                     a.flags |= FL_IS_GOBLIN | FL_IS_2H | FL_IS_RANGED | FL_IS_BOW;
                     a.skills = SK_PRIMARY_RANGED | SK_AIMED_SHOT | SK_FOOTWORK;
                     a.perks = PERK_DODGE | PERK_BULLSEYE | PERK_PATHFINDER;
+                    a.perks2 |= PERK2_GOBLIN_POISONER;
                 }
                 _ => {
                     if rng.randint(0, 1) == 0 {
@@ -1183,6 +1186,9 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         soul_chain_thr: 30,
         soul_bind_avail: 1,
         skill_exec_seq: 1,
+        pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
+        n_pending_death_bursts: 0,
+        death_burst_defer_depth: 0,
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===
