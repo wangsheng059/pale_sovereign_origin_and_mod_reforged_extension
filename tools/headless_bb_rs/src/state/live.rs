@@ -184,7 +184,13 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                             let is_sb = if arr.len() >= 7 && arr[6].as_i64().unwrap_or(0) != 0 { CORPSE_SOULBIND } else { 0u8 };
                             let is_sr = if arr.len() >= 12 && arr[11].as_i64().unwrap_or(0) != 0 { CORPSE_SELF_RES } else { 0u8 };
                             let is_2h = if arr.len() >= 13 && arr[12].as_i64().unwrap_or(0) != 0 { CORPSE_HIGH_WEP } else { 0u8 };
-                            state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb | is_sr | is_2h;
+                            let opp_used = if arr.len() >= 14 && arr[13].as_i64().unwrap_or(0) != 0 { CORPSE_OPPORTUNIST_USED } else { 0u8 };
+                            let is_side1 = if arr.len() >= 15 {
+                                if arr[14].as_i64().unwrap_or(1) != 0 { CORPSE_SIDE1 } else { 0u8 }
+                            } else {
+                                CORPSE_SIDE1
+                            };
+                            state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb | is_sr | is_2h | opp_used | is_side1;
                             state.corpse_max_hp[idx] = arr.get(2).and_then(|x| x.as_i64()).unwrap_or(95).clamp(1, i16::MAX.into()) as i16;
                             state.corpse_armor[idx] = arr.get(3).and_then(|x| x.as_i64()).unwrap_or(80).clamp(0, 800) as i16;
                             for (part, dst) in state.corpse_armor_parts[idx].iter_mut().enumerate() {
@@ -673,6 +679,90 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("angNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_ANGLER_NET_6AP; }
             if av.get("isBBlade").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_BEARDED_BLADE; }
             if av.get("isTA").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_TAKE_AIM; }
+            // Gen 88 Round 5 (#65-#86, A5) live perks, immunities, and status state
+            if av.get("immSurr").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IMM_SURROUND; }
+            if av.get("immInj").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IMM_INJURY; }
+            if av.get("physStRes").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_PHYS_STATUS_RES; }
+            if let Some(amx) = av.get("ammoMax").and_then(|x| x.as_i64()) {
+                a.ammo_max = amx.clamp(0, 60) as i8;
+            }
+            if av.get("hasDuo").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DYNAMIC_DUO; }
+            if av.get("duoSp").and_then(|x| x.as_bool()).unwrap_or(false) { a.duo_shuffle_spent = 1; }
+            if av.get("hasCmb").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_COMBO; }
+            if av.get("cmbAct").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_COMBO;
+                a.combo_active = 1;
+                a.root_combo_active = 1;
+            }
+            if let Some(cm) = av.get("cmbMask").and_then(|x| x.as_u64()) {
+                a.root_combo_disc_mask = (cm & 0xFFFF) as u16;
+            }
+            if av.get("hasDStk").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DOUBLE_STRIKE; }
+            if av.get("dsAct").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_DOUBLE_STRIKE;
+                a.double_strike_active = 1;
+            }
+            if av.get("hasHip").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_HIP_SHOOTER; }
+            if let Some(hc) = av.get("hipCnt").and_then(|x| x.as_u64()) {
+                a.perks2 |= PERK2_HIP_SHOOTER;
+                a.hip_shooter_cnt = hc.min(10) as u8;
+                a.root_hip_cnt = a.hip_shooter_cnt;
+            }
+            if av.get("hasISgt").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IRON_SIGHTS; }
+            if av.get("hasOpp").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_OPPORTUNIST;
+                a.opp_attacks_rem = av.get("oppAtk").and_then(|x| x.as_u64()).unwrap_or(2).min(5) as u8;
+                a.opp_turns_rem = av.get("oppTrn").and_then(|x| x.as_u64()).unwrap_or(2).min(5) as u8;
+            }
+            if av.get("oppPrm").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_OPPORTUNIST;
+                a.opp_primed = 1;
+            }
+            if av.get("hasFlSp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FLAIL_SPINNER; }
+            if av.get("hasDent").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DENT_ARMOR; }
+            if av.get("hasBear").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BEAR_DOWN; }
+            if av.get("hasBone").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BONE_BREAKER; }
+            if av.get("hasBFv").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BATTLE_FERVOR; }
+            if let Some(bs) = av.get("bfvSt").and_then(|x| x.as_u64()) {
+                a.perks2 |= PERK2_BATTLE_FERVOR;
+                a.battle_fervor_stacks = bs.min(4) as u8;
+            }
+            if av.get("bfvAtk").and_then(|x| x.as_bool()).unwrap_or(false) { a.bfv_attacked_turn = 1; }
+            if av.get("hasCalc").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_CALCULATED_STRIKES; }
+            if av.get("hasDDeal").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DEATH_DEALER; }
+            if av.get("hasRibs").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BETWEEN_THE_RIBS; }
+            if av.get("hasBully").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BULLY; }
+            if av.get("bvSpent").and_then(|x| x.as_bool()).unwrap_or(false) { a.bestial_vigor_spent = 1; }
+            if av.get("bvBonus").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_BESTIAL_VIGOR; }
+            if let Some(sct) = av.get("sCurseT").and_then(|x| x.as_i64()) {
+                if sct > 0 {
+                    a.sanguine_turns = sct.clamp(1, 5) as i8;
+                    a.effects2 |= EFF2_SANGUINE_CURSE;
+                    a.sanguine_saved_fat_max = ((a.fat_max as f32) / 0.80).round().max(1.0) as i16;
+                }
+            }
+            if let Some(gct) = av.get("gChlT").and_then(|x| x.as_i64()) {
+                if gct > 0 {
+                    a.grave_chill_turns = gct.clamp(1, 5) as i8;
+                    a.effects2 |= EFF2_GRAVE_CHILL;
+                }
+            }
+            if let Some(sht) = av.get("shlT").and_then(|x| x.as_i64()) {
+                if sht > 0 {
+                    a.shellshocked_turns = sht.clamp(1, 5) as i8;
+                    a.effects2 |= EFF2_SHELLSHOCKED;
+                }
+            }
+            if av.get("isTaunt").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_TAUNTED;
+            }
+            if let Some(tdp) = av.get("tauntDef").and_then(|x| x.as_i64()) {
+                let p = tdp.abs().min(100) as i16;
+                if p > 0 {
+                    a.effects2 |= EFF2_TAUNTED;
+                    a.taunt_def_pen = p;
+                }
+            }
             if let Some(rt) = av.get("ratT").and_then(|x| x.as_i64()) {
                 if rt > 0 {
                     a.effects |= EFF_RATTLED;
@@ -942,6 +1032,15 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
 
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots(sk_slots);
+                if (a.perks2 & PERK2_OPPORTUNIST) != 0 && (a.flags & FL_IS_THROW) != 0 {
+                    if a.opp_primed != 0 {
+                        a.root_opp_state = 2;
+                        if a.pri_ap < 4 { a.pri_ap = 4; }
+                    } else if a.opp_attacks_rem > 0 && a.opp_turns_rem > 0 {
+                        a.root_opp_state = 1;
+                        if a.pri_ap <= 2 { a.pri_ap = (a.pri_ap * 2).max(4); }
+                    }
+                }
                 if (a.effects & EFF_TAKE_AIM) != 0 {
                     for si in 0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
                         if a.skill_slots[si].ssid == SSID_FIRE_HANDGONNE && a.skill_slots[si].max_r >= 3 {
@@ -962,10 +1061,23 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if let Some(sbh) = av.get("sbHealC").and_then(|x| x.as_u64()) {
                 a.sb_heal_charges = sbh.min(10) as u8;
             }
-            let has_live_ap_max = av.get("apMax").is_some();
+            let has_base_ap_max = if let Some(bam) = av.get("baseApMax").and_then(|x| x.as_i64()) {
+                a.ap_max = bam.clamp(2, 20) as i16;
+                true
+            } else {
+                false
+            };
             let has_live_vis = av.get("vis").is_some();
-            let has_live_fat_rec = av.get("fatRec").is_some();
+            let has_base_fat_rec = if let Some(bfr) = av.get("baseFatRec").and_then(|x| x.as_i64()) {
+                a.fat_rec = bfr.clamp(1, 80) as i16;
+                true
+            } else {
+                false
+            };
             let has_live_reach = av.get("reach").is_some();
+            if a.ammo_max < a.ammo {
+                a.ammo_max = a.ammo.max(if (a.flags & FL_IS_THROW) != 0 { 5 } else { 0 });
+            }
             has_live_reach_arr[uid] = has_live_reach;
             let mut has_live_mvc = false;
             if let Some(mvc) = av.get("mvC").and_then(|x| x.as_array()) {
@@ -987,8 +1099,8 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             } else {
                 a.init_default_mv_costs();
             }
-            // Gen 88 (#20): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
-            a.unbake_live_actor_stats(has_live_ap_max, has_live_mvc, has_live_vis, has_live_fat_rec, has_live_reach);
+            // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
+            a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
             a.hydrate_default_skill_slots();
             a.init_swamp_state(
                 state.tile_is_swamp(a.tile),
@@ -1135,6 +1247,48 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 {
                     state.actors[uid].perks2 |= PERK2_FLY_SWARM_MINION;
                 }
+            }
+            // Gen 88 Round 5 (#66, #72, #81, A5): cross-actor external ID references
+            if let Some(j) = av.get("sCurseBy").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].sanguine_caster_uid = j as i16;
+                state.actors[j].sanguine_victim_uid = uid as i16;
+            }
+            if let Some(j) = av.get("sCurseVic").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].sanguine_victim_uid = j as i16;
+                if state.actors[j].sanguine_caster_uid < 0 {
+                    state.actors[j].sanguine_caster_uid = uid as i16;
+                }
+            }
+            if let Some(j) = av.get("duoPid").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].duo_partner_uid = j as i16;
+                if state.actors[j].duo_partner_uid < 0 {
+                    state.actors[j].duo_partner_uid = uid as i16;
+                }
+            }
+            if let Some(dids) = av.get("duoAtkIds").and_then(|x| x.as_array()) {
+                for dv in dids {
+                    if let Some(j) = dv.as_i64().and_then(resolve_ext) {
+                        state.actors[uid].duo_atk_mask |= 1u64 << (j.min(63));
+                    }
+                }
+            }
+            if let Some(dids) = av.get("duoDefIds").and_then(|x| x.as_array()) {
+                for dv in dids {
+                    if let Some(j) = dv.as_i64().and_then(resolve_ext) {
+                        state.actors[uid].duo_def_mask |= 1u64 << (j.min(63));
+                    }
+                }
+            }
+            if let Some(bids) = av.get("bbTurnIds").and_then(|x| x.as_array()) {
+                for bv in bids {
+                    if let Some(j) = bv.as_i64().and_then(resolve_ext) {
+                        state.actors[uid].bone_breaker_turn_mask |= 1u64 << (j.min(63));
+                    }
+                }
+            }
+            if let Some(j) = av.get("tauntBy").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].taunted_by_uid = j as i16;
+                state.actors[uid].effects2 |= EFF2_TAUNTED;
             }
             // Gen 88 (#16/#26): Per-actor / per-player-roster / per-faction `IsSpent` propagation AFTER `skSlots`!
             if av.get("holdUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {

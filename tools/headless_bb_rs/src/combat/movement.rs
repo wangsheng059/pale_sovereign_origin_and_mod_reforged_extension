@@ -236,7 +236,26 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     b.actors[uid].tiles_moved += steps;
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[uid].passing_step_ready = 0;
+    b.actors[uid].double_strike_active = 0;
     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    // Gen 88 (#77): `perk.rf_opportunist` stepping onto an unused hostile corpse restores +1 throwing ammo & primes 0-AP/0.5x-Fat throw!
+    if b.active_uid == uid as i16
+        && (b.actors[uid].perks2 & PERK2_OPPORTUNIST) != 0
+        && (b.actors[uid].flags & FL_IS_THROW) != 0
+        && b.actors[uid].ammo_max > 0
+    {
+        let ct = b.corpse_tile[dest as usize];
+        let corpse_is_ally = if b.actors[uid].side == 0 {
+            (ct & CORPSE_SIDE1) == 0
+        } else {
+            (ct & CORPSE_SIDE1) != 0
+        };
+        if (ct & CORPSE_PRESENT) != 0 && (ct & CORPSE_OPPORTUNIST_USED) == 0 && !corpse_is_ally {
+            b.corpse_tile[dest as usize] |= CORPSE_OPPORTUNIST_USED;
+            b.actors[uid].ammo = (b.actors[uid].ammo + 1).min(b.actors[uid].ammo_max);
+            b.actors[uid].opp_primed = 1;
+        }
+    }
     // Gen 88 (#37): Leaving tile immediately breaks covered-by-ally link; provider moving >1 breaks covering link!
     if covered || b.actors[uid].covered_by_uid >= 0 {
         clear_cover_ally_link(b, uid);

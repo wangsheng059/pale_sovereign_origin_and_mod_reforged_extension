@@ -5,7 +5,7 @@ use crate::combat::{AttackProfile, calc_hitchance, execute_attack, expected_dama
 use crate::hex::zoc_count_at;
 use crate::state::*;
 
-pub(super) fn puncture_profile(a: &FlatActor) -> AttackProfile {
+pub fn puncture_profile(a: &FlatActor) -> AttackProfile {
     let mut profile = AttackProfile::primary_of(a);
     let (p_ap, p_fat) = a.slot_ap_fat(SSID_PUNCTURE, i16::from(a.puncture_ap), i16::from(a.puncture_fat));
     let (p_rmin, p_rmax) = a.slot_range(SSID_PUNCTURE, 1, 1);

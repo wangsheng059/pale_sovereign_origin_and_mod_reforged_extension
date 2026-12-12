@@ -48,13 +48,13 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
             // Undead Necro Camp (Zombie / Fallen Hero / Necromancer)
             match sub {
                 0 => {
-                    a.hp_max = 92 + t * 22; a.fat_max = 100; a.msk = 52 + t * 8; a.mdef = 2 + t * 4; a.morale = MORALE_IGNORE; a.init = 45;
+                    a.hp_max = 92 + t * 22; a.fat_max = 100; a.ap = 6; a.ap_max = 6; a.msk = 52 + t * 8; a.mdef = 2 + t * 4; a.morale = MORALE_IGNORE; a.init = 45;
                     a.body_arm_max = 80 + t * 42; a.head_arm_max = 70 + t * 38;
                     a.dmg_min = 32 + t * 9; a.dmg_max = 48 + t * 10; a.pri_ap = 4; a.pri_fat = 10;
                     a.flags |= FL_UNDEAD | FL_IS_ZOMBIE | FL_IMM_BLEED; a.skills = SK_PRIMARY_MELEE;
                 }
                 1 => {
-                    a.hp_max = 155 + t * 32; a.fat_max = 120; a.msk = 68 + t * 10; a.mdef = 8 + t * 6; a.morale = MORALE_IGNORE; a.init = 50;
+                    a.hp_max = 155 + t * 32; a.fat_max = 120; a.ap = 7; a.ap_max = 7; a.msk = 68 + t * 10; a.mdef = 8 + t * 6; a.morale = MORALE_IGNORE; a.init = 50;
                     a.body_arm_max = 210 + t * 55; a.head_arm_max = 190 + t * 50;
                     a.dmg_min = 58 + t * 13; a.dmg_max = 82 + t * 15; a.arm_mult = 1.32; a.dir_mult = 0.40; a.pri_ap = 6; a.pri_fat = 15;
                     a.flags |= FL_UNDEAD | FL_IS_ZOMBIE | FL_IS_2H | FL_HVT_ELITE | FL_IMM_BLEED; a.perks = PERK_BATTLE_FORGED | PERK_STEEL_BROW;
@@ -123,7 +123,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
             // Gen 80 Beasts Sub-type A: Pure Unholds (Normal + Armored Unholds WITH REAL `SK_FLING_BACK`!)
             let is_arm = sub >= 2;
             a.hp_max = if is_arm { 398 + t * 65 } else { 330 + t * 56 };
-            a.fat_max = 220; a.msk = 63 + t * 7 + if is_arm { 4 } else { 0 };
+            a.fat_max = 400; a.fat_rec = 30; a.msk = 63 + t * 7 + if is_arm { 4 } else { 0 };
             a.mdef = 8 + t * 3; a.brav = 120; a.init = 78;
             a.body_arm_max = if is_arm { 205 + t * 70 } else { 0 };
             a.head_arm_max = if is_arm { 185 + t * 65 } else { 0 };
@@ -139,14 +139,14 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
         5 => {
             // Gen 80 Beasts Sub-type B: Webknecht Spider + Frenzied Direwolf Swarm
             if sub == 0 {
-                // Frenzied Direwolf (12 AP, 3-bite + Overwhelm)
-                a.hp_max = 120 + t * 32; a.fat_max = 160; a.ap = 12; a.ap_max = 12; a.msk = 65 + t * 8; a.mdef = 11 + t * 4; a.init = 148;
+                // Frenzied Direwolf (12 AP, 20 FatRec, 3-bite + Overwhelm)
+                a.hp_max = 120 + t * 32; a.fat_max = 160; a.ap = 12; a.ap_max = 12; a.fat_rec = 20; a.msk = 65 + t * 8; a.mdef = 11 + t * 4; a.init = 148;
                 a.body_arm_max = 28 + t * 18; a.head_arm_max = 28 + t * 18;
                 a.dmg_min = 32 + t * 9; a.dmg_max = 48 + t * 10; a.arm_mult = 0.82; a.dir_mult = 0.29; a.pri_ap = 4; a.pri_fat = 8;
                 a.flags |= FL_BEAST | FL_IMM_DISARM; a.skills = SK_PRIMARY_MELEE; a.perks = PERK_OVERWHELM | PERK_PATHFINDER | if t >= 1 { PERK_NIMBLE } else { 0 };
             } else {
-                // Webknecht Spider (Web Root + Poison Bite)
-                a.hp_max = 76 + t * 20; a.fat_max = 150; a.ap = 10; a.ap_max = 10; a.msk = 63 + t * 8; a.mdef = 15 + t * 4; a.rdef = 16; a.init = 140;
+                // Webknecht Spider (11 AP, 20 FatRec, Web Root + Poison Bite)
+                a.hp_max = 76 + t * 20; a.fat_max = 150; a.ap = 11; a.ap_max = 11; a.fat_rec = 20; a.msk = 63 + t * 8; a.mdef = 15 + t * 4; a.rdef = 16; a.init = 140;
                 a.body_arm_max = 22 + t * 10; a.head_arm_max = 22 + t * 10;
                 a.dmg_min = 28 + t * 8; a.dmg_max = 42 + t * 9; a.arm_mult = 0.78; a.dir_mult = 0.30; a.pri_ap = 4; a.pri_fat = 8;
                 a.flags |= FL_BEAST | FL_IMM_DISARM; a.skills = SK_PRIMARY_MELEE | SK_WEB | SK_SPIDER_BITE | SK_FOOTWORK;
@@ -158,7 +158,7 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
             if sub >= 2 {
                 let is_arm = t >= 1;
                 a.hp_max = if is_arm { 392 + t * 62 } else { 328 + t * 55 };
-                a.fat_max = 220; a.msk = 63 + t * 7; a.mdef = 9 + t * 3; a.brav = 120; a.init = 80;
+                a.fat_max = 400; a.fat_rec = 30; a.msk = 63 + t * 7; a.mdef = 9 + t * 3; a.brav = 120; a.init = 80;
                 a.body_arm_max = if is_arm { 195 + t * 65 } else { 0 };
                 a.head_arm_max = if is_arm { 175 + t * 60 } else { 0 };
                 a.dmg_min = 44 + t * 11; a.dmg_max = 66 + t * 12; a.arm_mult = 1.15; a.dir_mult = 0.41; a.pri_ap = 4; a.pri_fat = 16;
@@ -166,8 +166,8 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                 a.effects |= EFF_UNHOLD_RACIAL; a.skills = SK_PRIMARY_MELEE | SK_AOE_SWEEP | SK_FLING_BACK; a.perks = PERK_STEEL_BROW | PERK_PATHFINDER;
                 a.perks2 |= PERK2_RATTLE | PERK2_RATTLE_ANY_WEP;
             } else {
-                // Frenzied Hyena (12 AP high-Init bleed + Overwhelm)
-                a.hp_max = 108 + t * 26; a.fat_max = 160; a.ap = 12; a.ap_max = 12; a.msk = 64 + t * 8; a.mdef = 12 + t * 4; a.rdef = 10; a.init = 156;
+                // Frenzied Hyena (14 AP, 20 FatRec, high-Init bleed + Overwhelm)
+                a.hp_max = 108 + t * 26; a.fat_max = 160; a.ap = 14; a.ap_max = 14; a.fat_rec = 20; a.msk = 64 + t * 8; a.mdef = 12 + t * 4; a.rdef = 10; a.init = 156;
                 a.body_arm_max = 20 + t * 12; a.head_arm_max = 20 + t * 12;
                 a.dmg_min = 28 + t * 8; a.dmg_max = 44 + t * 10; a.arm_mult = 0.80; a.dir_mult = 0.32; a.pri_ap = 4; a.pri_fat = 8;
                 a.flags |= FL_BEAST | FL_IMM_DISARM; a.skills = SK_PRIMARY_MELEE | SK_HYENA_BITE;
@@ -178,8 +178,8 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
             // Gen 80 NEW: Goblins (Skirmisher w/ Net + Ambusher Poison Bow + Shaman Root + Overseer Heavy Xbow!)
             match sub {
                 0 => {
-                    // Goblin Skirmisher (Spear + Shield + Throw Net + Footwork)
-                    a.hp_max = 52 + t * 11; a.fat_max = 98; a.msk = 60 + t * 9; a.mdef = 15 + t * 6; a.rdef = 18 + t * 6; a.init = 130;
+                    // Goblin Skirmisher (Spear + Shield + Throw Net + Footwork, 20 FatRec)
+                    a.hp_max = 52 + t * 11; a.fat_max = 98; a.fat_rec = 20; a.msk = 60 + t * 9; a.mdef = 15 + t * 6; a.rdef = 18 + t * 6; a.init = 130;
                     a.body_arm_max = 70 + t * 24; a.head_arm_max = 60 + t * 22;
                     a.dmg_min = 30 + t * 7; a.dmg_max = 45 + t * 9; a.arm_mult = 0.86; a.dir_mult = 0.32; a.pri_ap = 4; a.pri_fat = 10;
                     a.flags |= FL_IS_GOBLIN | FL_HAS_SHIELD | FL_BAG_NET; a.sh_cond = 24; a.sh_mdef = 15; a.sh_rdef = 20;
@@ -290,16 +290,16 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
             // Gen 81 NEW: Heavy Armored Orc Assault Camp (Orc Warlord + Heavy Orc Warriors + Berserkers + Young!)
             match sub {
                 0 => {
-                    // Orc Young Charger (authentic `actives.charge` leap + stun!)
-                    a.hp_max = 115 + t * 18; a.fat_max = 135; a.msk = 56 + t * 8; a.mdef = 4 + t * 4; a.init = 96;
+                    // Orc Young Charger (9 AP, 25 FatRec, authentic `actives.charge` leap + stun!)
+                    a.hp_max = 115 + t * 18; a.fat_max = 135; a.fat_rec = 25; a.msk = 56 + t * 8; a.mdef = 4 + t * 4; a.init = 96;
                     a.body_arm_max = 75 + t * 35; a.head_arm_max = 65 + t * 30;
                     a.dmg_min = 38 + t * 9; a.dmg_max = 56 + t * 11; a.arm_mult = 1.15; a.dir_mult = 0.35;
                     a.pri_ap = 4; a.pri_fat = 12; a.flags |= FL_HAS_SHIELD; a.flags2 |= FL2_HAS_CHARGE; a.sh_cond = 30; a.sh_mdef = 14; a.sh_rdef = 14;
                     a.skills = SK_PRIMARY_MELEE | SK_STUN; a.perks = PERK_PATHFINDER;
                 }
                 1 => {
-                    // Heavy Armored Orc Warrior (High armor + Split Shield + Line Breaker!)
-                    a.hp_max = 185 + t * 30; a.fat_max = 150; a.msk = 66 + t * 8; a.mdef = 8 + t * 5; a.init = 76;
+                    // Heavy Armored Orc Warrior (8 AP, 30 FatRec, High armor + Split Shield + Line Breaker!)
+                    a.hp_max = 185 + t * 30; a.fat_max = 150; a.ap = 8; a.ap_max = 8; a.fat_rec = 30; a.msk = 66 + t * 8; a.mdef = 8 + t * 5; a.init = 76;
                     a.body_arm_max = 220 + t * 65; a.head_arm_max = 195 + t * 60;
                     a.dmg_min = 52 + t * 12; a.dmg_max = 74 + t * 14; a.arm_mult = 1.35; a.dir_mult = 0.36;
                     a.pri_ap = 4; a.pri_fat = 14; a.flags |= FL_HAS_SHIELD | FL_HVT_ELITE; a.flags2 |= FL2_HAS_LINE_BREAKER; a.sh_cond = 48; a.sh_mdef = 16; a.sh_rdef = 16;
@@ -307,9 +307,12 @@ pub(super) fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8,
                     a.perks = PERK_BATTLE_FORGED | PERK_STEEL_BROW | PERK_PATHFINDER;
                 }
                 _ => {
-                    // Orc Berserker / Orc Warlord (Heavy 2H armor-crushing elite + Charge/Rage or Warcry/Line Breaker!)
+                    // Orc Berserker (9 AP / 35 FatRec) / Orc Warlord (8 AP / 30 FatRec)
                     let is_wl = t >= 1 && rng.randint(0, 2) == 0;
                     a.hp_max = if is_wl { 290 + t * 40 } else { 205 + t * 35 };
+                    a.ap = if is_wl { 8 } else { 9 };
+                    a.ap_max = a.ap;
+                    a.fat_rec = if is_wl { 30 } else { 35 };
                     a.fat_max = 175; a.msk = 70 + t * 8; a.mdef = 10 + t * 5; a.brav = 90; a.init = 88;
                     a.body_arm_max = if is_wl { 290 + t * 65 } else { 85 + t * 35 };
                     a.head_arm_max = if is_wl { 260 + t * 60 } else { 75 + t * 30 };

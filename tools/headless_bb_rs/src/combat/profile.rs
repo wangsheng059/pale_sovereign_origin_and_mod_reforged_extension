@@ -26,16 +26,20 @@ pub struct AttackProfile {
     pub is_crush_armor: bool,
     pub is_lash: bool,
     pub is_gash: bool,
+    pub is_rupture: bool,
     pub is_gouge: bool,
     pub is_devastating: bool,
     pub is_lunge: bool,
     pub is_split_man: bool,
+    pub is_vampire_bite: bool,
+    pub is_quick_shot: bool,
     pub sec_flags: u16,
     pub ghost_touch: bool,
     pub nether_step: bool,
     pub later_hit: bool,
     pub cascade: bool,
     pub is_whirl_extra: bool,
+    pub is_flail_spin_extra: bool,
     pub is_follow_up: bool,
     pub no_hitchance: bool,
     pub dmg_meta: u8,
@@ -142,16 +146,23 @@ impl AttackProfile {
             is_crush_armor: false,
             is_lash: false,
             is_gash: false,
+            is_rupture: false,
             is_gouge: false,
             is_devastating: false,
             is_lunge: false,
             is_split_man: pri_is_sm,
+            is_vampire_bite: false,
+            is_quick_shot: is_r
+                && (a.flags & FL_IS_BOW) != 0
+                && ((a.perks2 & PERK2_PRI_QUICK_SHOT) != 0
+                    || (!is_live && (a.perks2 & PERK2_HIP_SHOOTER) != 0)),
             sec_flags: pri_sl.map(|s| s.sec_flags16()).unwrap_or(0),
             ghost_touch: false,
             nether_step: false,
             later_hit: false,
             cascade: a.pri_is_cascade,
             is_whirl_extra: false,
+            is_flail_spin_extra: false,
             is_follow_up: false,
             no_hitchance: (pri_dm & SDMG_NO_HITCHANCE) != 0,
             dmg_meta: pri_dm,
@@ -169,16 +180,44 @@ impl AttackProfile {
         }
     }
 
-    /// Universal secondary single-target attack profile (`SSID_SECONDARY_ATTACK` or paired `SSID_SPLIT_MAN`),
-    /// driven dynamically by `SkillSlot` cost, range, hit bonus, dmg/armor/direct multipliers, and `SEC_FL_*` flags.
-    pub fn secondary_of(a: &FlatActor) -> Option<Self> {
-        let (sl, sec_dm) = a.secondary_attack_slot_with_meta()?;
+    /// Gen 88 (#70): `actives.rf_vampire_bite` (weaponless/disarmed 4 AP / 10 Fat, 20-35 base dmg, 0.5 arm/dir, +15 MSk, +35 head).
+    pub fn vampire_bite_of(a: &FlatActor) -> Self {
+        let (ap_c, fat_c) = a.slot_ap_fat(SSID_VAMPIRE_BITE, 4, 10);
+        let (min_r_v, max_r_v) = a.slot_range(SSID_VAMPIRE_BITE, 1, 1);
+        let mut p = Self::primary_of(a);
+        p.is_ranged = false;
+        p.is_aoe = false;
+        p.is_quick_shot = false;
+        p.is_split_man = false;
+        p.is_vampire_bite = true;
+        p.cascade = false;
+        p.sec_flags = 0;
+        p.dmg_meta = SDMG_KNOWN | SDMG_PIERCING;
+        p.no_hitchance = false;
+        p.ap_cost = ap_c;
+        p.fat_cost = fat_c;
+        p.fat_is_final = true;
+        p.min_r = min_r_v;
+        p.max_r = max_r_v;
+        p.hit_bonus = 15;
+        p.dist_pen = 0;
+        p.dir_mult = 0.50;
+        p.arm_mult = 0.50;
+        p.dmg_mult = 1.0;
+        p.use_shield = true;
+        p
+    }
+
+    /// Build a secondary single-target attack profile from a specific `(SkillSlot, dmg_meta)` + optional slot index (A3).
+    pub fn from_secondary_slot(a: &FlatActor, sl: SkillSlot, sec_dm: u8, slot_idx: Option<usize>) -> Self {
         let mut p = Self::primary_of(a);
         let is_r = (sl.flags & SSLOT_FL_RANGED) != 0;
         let sf = sl.sec_flags16();
         p.is_ranged = is_r;
         p.is_aoe = false;
+        p.is_quick_shot = false;
         p.is_split_man = sl.ssid == SSID_SPLIT_MAN;
+        p.is_rupture = sl.ssid == SSID_RUPTURE;
         p.sec_flags = sf;
         p.dmg_meta = sec_dm;
         p.no_hitchance = (sec_dm & SDMG_NO_HITCHANCE) != 0;
@@ -191,7 +230,11 @@ impl AttackProfile {
         p.cascade = (sf & SEC_FL_CASCADE_3HIT) != 0;
         p.fat_is_final = true;
 
-        let (mut ap_c, mut fat_c) = a.slot_ap_fat(sl.ssid, sl.ap_cost as i16, sl.fat_cost as i16);
+        let (mut ap_c, mut fat_c) = if let Some(idx) = slot_idx {
+            a.slot_ap_fat_by_idx(idx)
+        } else {
+            a.slot_ap_fat(sl.ssid, sl.ap_cost as i16, sl.fat_cost as i16)
+        };
         let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
         if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 {
             if is_live {
@@ -216,13 +259,12 @@ impl AttackProfile {
                 fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
             }
         }
-        let (min_r_v, max_r_v) = a.slot_range(sl.ssid, sl.min_r as i32, sl.max_r as i32);
         p.ap_cost = ap_c;
         p.fat_cost = fat_c;
-        p.min_r = min_r_v;
-        p.max_r = max_r_v;
+        p.min_r = (sl.min_r as i32).max(0);
+        p.max_r = (sl.max_r as i32).max(0);
         p.hit_bonus = sl.hit_bonus as i32;
-        if p.is_gash && !p.is_gouge && p.hit_bonus == 0 {
+        if (p.is_gash && !p.is_gouge && p.hit_bonus == 0) || (p.is_rupture && p.hit_bonus == 0) {
             p.hit_bonus = 5;
         }
         p.dmg_mult = if p.is_lunge {
@@ -245,6 +287,8 @@ impl AttackProfile {
             (sl.dir_mult_pct as f32) * 0.01
         } else if p.is_devastating {
             (a.dir_mult + 0.30).min(1.0)
+        } else if p.is_rupture {
+            0.25
         } else {
             a.dir_mult
         };
@@ -253,7 +297,33 @@ impl AttackProfile {
         } else {
             (sl.flags & SSLOT_FL_IGNORE_SH) == 0
         };
-        Some(p)
+        p
+    }
+
+    /// A3: Resolve an explicit secondary slot index (`dest_tile >= 0`) or fallback to default `secondary_of(a)`.
+    pub fn secondary_slot_of(a: &FlatActor, slot_idx: i16) -> Option<Self> {
+        if slot_idx >= 0 {
+            let idx = slot_idx as usize;
+            if idx < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                let sl = a.skill_slots[idx];
+                if matches!(sl.ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN) {
+                    return Some(Self::from_secondary_slot(a, sl, a.slot_dmg_meta[idx], Some(idx)));
+                }
+            }
+        }
+        Self::secondary_of(a)
+    }
+
+    /// Universal secondary single-target attack profile (`SSID_SECONDARY_ATTACK`, `SSID_RUPTURE`, or paired `SSID_SPLIT_MAN`),
+    /// driven dynamically by `SkillSlot` cost, range, hit bonus, dmg/armor/direct multipliers, and `SEC_FL_*` flags.
+    pub fn secondary_of(a: &FlatActor) -> Option<Self> {
+        let (idxs, cnt) = a.secondary_attack_slot_indices();
+        if cnt > 0 {
+            let idx = idxs[0];
+            return Some(Self::from_secondary_slot(a, a.skill_slots[idx], a.slot_dmg_meta[idx], Some(idx)));
+        }
+        let (sl, sec_dm) = a.secondary_attack_slot_with_meta()?;
+        Some(Self::from_secondary_slot(a, sl, sec_dm, None))
     }
 }
 

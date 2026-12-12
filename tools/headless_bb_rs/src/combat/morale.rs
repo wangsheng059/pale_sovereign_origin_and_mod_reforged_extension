@@ -68,6 +68,10 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
         if b.rng.randint(1, 100) > brav {
             let floor_m = if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { MORALE_BREAKING } else { MORALE_FLEEING };
             b.actors[uid].morale = (b.actors[uid].morale - 1).max(floor_m);
+            // Gen 88 (#82): `perk.rf_battle_fervor` loses all stacks immediately upon leaving Confident morale!
+            if b.actors[uid].morale != MORALE_CONFIDENT {
+                b.actors[uid].battle_fervor_stacks = 0;
+            }
             if b.actors[uid].morale == MORALE_FLEEING {
                 b.actors[uid].effects2 &= !(EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP);
                 b.actors[uid].follow_up_procs = 0;
@@ -103,4 +107,15 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
         }
     }
     b.rng.randint(1, 100) <= threshold.clamp(5, 95)
+}
+
+/// Gen 88 (#67): Run a negative morale check and return `true` iff target's morale state strictly dropped.
+#[inline]
+pub fn check_morale_drop_did_drop(b: &mut FlatBattleState, uid: usize, mod_val: i32) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_undead() || b.actors[uid].morale == MORALE_IGNORE {
+        return false;
+    }
+    let before = b.actors[uid].morale;
+    check_morale_dir(b, uid, -1, mod_val);
+    b.actors[uid].morale < before
 }

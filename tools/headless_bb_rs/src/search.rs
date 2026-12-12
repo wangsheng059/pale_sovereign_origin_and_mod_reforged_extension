@@ -919,121 +919,17 @@ pub fn extract_public_graph_with_cands(
 
     let mut cand_feats = vec![0.0f32; MAX_NN_CANDS * F_CAND];
     let n_valid = cands.len().min(MAX_NN_CANDS);
-    let root_a = &pub_s.actors[eff_root.min(pub_s.n_actors.saturating_sub(1))];
-    let pri = AttackProfile::primary_of(root_a);
-
-    for ci in 0..n_valid {
-        let c = &cands[ci];
-        let base = ci * F_CAND;
-        let bucket = match c.kind {
-            0 => 0,                  // default base
-            1 => 1,                  // wait
-            2 => 2,                  // recover
-            3 | 4 => 3,              // indom / adren
-            5 | 14 | 18 | 19 | 35 | BGP_FEINT_KIND => 4, // shieldwall / rotation / cover_ally / footwork / spearwall / bgp_feint
-            6 | 17 | 34 | RF_NET_PULL_KIND => 5,        // net / arrow_knee / pocket_sand / net_pull
-            7 | 8 | 9 | 32 | 33 => 6,// disarm / stun / push / shield_bash / split_shield
-            10 | 11 | 12 | 13 | 53 | 54 => 7, // alt/primary attack / step_and_attack / decap / take_aim / aimed_shot
-            20 => 8,                 // macro R0
-            21 => 9,                 // macro R1
-            22 => 10,                // macro R2
-            23 => 11,                // macro R3
-            15 | 16 | 43 | 46 | 47 | 48 | 55 | 56 => 4, // move_cover / move_flank / riposte / engage / retreat / screen / anti_charge / occupy_corpse
-            45 => 5,                 // 0-AP quick hands swap
-            24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND => 7, // mentor summon/raise/CE + 2H AoEs + handgonne + puncture + juggernaut + pale/devastating
-            _ => 6,                  // mentor curse / weaken / infuse / possess / reforge / ghost skills 49..52
-        };
-        cand_feats[base + bucket] = 1.0;
-        cand_feats[base + 12] = 1.0; // valid flag
-
-        let mut tgt_slot: i16 = -1;
-        let mut is_corpse_tgt: f32 = 0.0;
-        let mut geom_tile: i16 = c.dest_tile;
-
-        if c.target_uid >= 0 && (c.target_uid as usize) < pub_s.n_actors && root_a.tile >= 0 {
-            let tu = c.target_uid as usize;
-            let ta = &pub_s.actors[tu];
-            if ta.alive() && ta.tile >= 0 {
-                let d = pub_s.map.tile_dist(root_a.tile, ta.tile);
-                let hc = calc_hitchance(&pub_s, eff_root, tu, &pri) as f32 * 0.01;
-                let (ehp, earm) = expected_damage_against(&pub_s, eff_root, tu, &pri);
-                cand_feats[base + 13] = 1.0;
-                cand_feats[base + 14] = ta.hp_pct().clamp(0.0, 2.0);
-                cand_feats[base + 15] = ((ta.body_arm + ta.head_arm) as f32 / 500.0).clamp(0.0, 1.5);
-                cand_feats[base + 16] = (enemy_threat_score(ta) / 100.0).clamp(0.0, 1.5);
-                cand_feats[base + 17] = (d as f32 / 10.0).clamp(0.0, 1.5);
-                cand_feats[base + 18] = hc.clamp(0.0, 1.0);
-                cand_feats[base + 19] = ((ehp + earm * 0.3) / (ta.hp.max(1) as f32)).clamp(0.0, 2.0);
-                if tu < MAX_ACTORS && uid_to_slot[tu] >= 0 {
-                    tgt_slot = uid_to_slot[tu];
-                }
-                if geom_tile < 0 || geom_tile == root_a.tile {
-                    geom_tile = ta.tile;
-                }
-            }
-        }
-        if c.dest_tile >= 0 && (c.dest_tile as usize) < pub_s.map.n_tiles {
-            let dtu = c.dest_tile as usize;
-            cand_feats[base + 20] = ((pub_s.map.levels[dtu] as f32 - rl) / 3.0).clamp(-1.5, 1.5);
-            cand_feats[base + 21] = ((zoc_count_at(&pub_s, c.dest_tile, root_a.side) as f32) / 4.0).clamp(0.0, 2.0);
-            cand_feats[base + 22] = if pub_s.corpse_tile[dtu] != 0 {
-                ((pub_s.corpse_max_hp[dtu] as f32) / 200.0).clamp(0.2, 2.0)
-            } else {
-                0.0
-            };
-            // For corpse-targeted actions (mentor_raise=25, mentor_ce=26, move_occupy_corpse=56), bind exact corpse token slot!
-            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND || c.kind == PALE_SOUL_BIND_KIND) {
-                for &(ct, sl) in &corpse_slots {
-                    if ct == c.dest_tile {
-                        tgt_slot = sl;
-                        is_corpse_tgt = 1.0;
-                        break;
-                    }
-                }
-            }
-        }
-        cand_feats[base + 23] = ((c.kind.min(56)) as f32) / 56.0;
-        // Gen 78 v3: Exact Target Token Gather index + Destination Geometry features!
-        cand_feats[base + 24] = if tgt_slot >= 0 { (tgt_slot as f32) / 64.0 } else { 0.0 };
-        cand_feats[base + 25] = if tgt_slot >= 0 { 1.0 } else { 0.0 };
-        if geom_tile >= 0 && (geom_tile as usize) < pub_s.map.n_tiles {
-            let gtu = geom_tile as usize;
-            let gx = pub_s.map.pos_x[gtu] as f32;
-            let gy = pub_s.map.pos_y[gtu] as f32;
-            cand_feats[base + 26] = ((gx - rx) / 15.0).clamp(-1.5, 1.5);
-            cand_feats[base + 27] = ((gy - ry) / 15.0).clamp(-1.5, 1.5);
-            let mut adj_allies = 0i32;
-            let mut adj_foes = 0i32;
-            let mut free_nbs = 0i32;
-            if pub_s.occ_actor[gtu] >= 0 {
-                let ou = pub_s.occ_actor[gtu] as usize;
-                if pub_s.actors[ou].alive() && pub_s.actors[ou].side != root_a.side {
-                    adj_foes += 1;
-                }
-            }
-            for dir in 0..6 {
-                let nb = pub_s.map.neighbors[gtu][dir];
-                if nb < 0 { continue; }
-                let nbu = nb as usize;
-                if pub_s.occ_actor[nbu] >= 0 {
-                    let ou = pub_s.occ_actor[nbu] as usize;
-                    if pub_s.actors[ou].alive() {
-                        if pub_s.actors[ou].side == root_a.side {
-                            if ou != eff_root { adj_allies += 1; }
-                        } else {
-                            adj_foes += 1;
-                        }
-                    }
-                } else if pub_s.map.static_blocked[nbu] == 0 {
-                    free_nbs += 1;
-                }
-            }
-            cand_feats[base + 28] = (adj_allies as f32 / 4.0).clamp(0.0, 1.5);
-            cand_feats[base + 29] = (adj_foes as f32 / 4.0).clamp(0.0, 2.0);
-            cand_feats[base + 30] = (free_nbs as f32 / 6.0).clamp(0.0, 1.0);
-        }
-        cand_feats[base + 31] = is_corpse_tgt;
-    }
+    fill_cand_feats_rs(
+        &pub_s,
+        eff_root,
+        &cands[..n_valid],
+        &uid_to_slot,
+        &corpse_slots,
+        rx,
+        ry,
+        rl,
+        &mut cand_feats,
+    );
 
     GraphSample {
         ent_feats,
@@ -1179,51 +1075,171 @@ pub fn extract_public_cands_meta_from_public(
 
     let n_valid = cands.len().min(MAX_NN_CANDS);
     let mut cand_feats = vec![0.0f32; MAX_NN_CANDS * F_CAND];
-    let root_a = &pub_s.actors[eff_root.min(pub_s.n_actors.saturating_sub(1))];
-    let pri = AttackProfile::primary_of(root_a);
+    fill_cand_feats_rs(
+        pub_s,
+        eff_root,
+        &cands[..n_valid],
+        &uid_to_slot,
+        &corpse_slots,
+        rx,
+        ry,
+        rl,
+        &mut cand_feats,
+    );
+    (cands, cand_feats, n_valid)
+}
 
-    for ci in 0..n_valid {
-        let c = &cands[ci];
+/// Gen 88 (A6): Resolve the candidate's true `AttackProfile` for `[18..=19]` hit-chance / damage features.
+/// Returns `None` for non-damage debuffs, buffs, and utility skills so they never inherit the primary weapon profile.
+fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Option<AttackProfile> {
+    match c.kind {
+        ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND => Some(AttackProfile::primary_of(a)),
+        10 => AttackProfile::secondary_slot_of(a, c.dest_tile),
+        11 => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_decap = true;
+            Some(p)
+        }
+        13 => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = true;
+            p.is_aimed = true;
+            p.hit_bonus += 10;
+            if let Some(sl) = a.find_skill_slot(SSID_AIMED_SHOT) {
+                if sl.dmg_mult_pct > 0 {
+                    p.dmg_mult = (sl.dmg_mult_pct as f32) * 0.01;
+                }
+            } else {
+                p.dmg_mult = 1.10;
+            }
+            Some(p)
+        }
+        17 => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = true;
+            p.is_knee_arrow = true;
+            p.hit_bonus = -10;
+            p.dist_pen = -4;
+            p.dmg_mult = 1.0;
+            Some(p)
+        }
+        42 => Some(puncture_profile(a)),
+        VAMPIRE_BITE_KIND => Some(AttackProfile::vampire_bite_of(a)),
+        7 => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_disarm = true;
+            p.hit_bonus = if (a.perks & PERK_MAST_CLEAVER) != 0 { -10 } else { -20 };
+            Some(p)
+        }
+        8 => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_stun = true;
+            p.dmg_mult = 0.50;
+            Some(p)
+        }
+        9 => {
+            let mut p = AttackProfile::primary_of(a);
+            if (a.skills & SK_PUMMEL) != 0 {
+                p.is_pummel = true;
+            } else if (a.skills & SK_REPEL) != 0 {
+                p.is_repel = true;
+            } else {
+                p.is_knockback = true;
+            }
+            Some(p)
+        }
+        32 => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_shield_bash = true;
+            p.hit_bonus = 25;
+            Some(p)
+        }
+        37 => {
+            let mut p = AttackProfile::primary_of(a);
+            p.is_ranged = false;
+            p.is_hook = true;
+            Some(p)
+        }
+        _ => None,
+    }
+}
+
+/// Shared bit-for-bit identical 32-dim candidate feature encoder used by both full graph and fast meta extraction.
+/// Preserves `F_CAND == 32` and keeps `kind <= 56` scalar encoding identical to frozen Gen 87 weights while fixing
+/// `A6` subtype dest/target misreads, per-candidate attack profiles, and distinct buckets/IDs for `kind >= 57`.
+#[allow(clippy::too_many_arguments)]
+fn fill_cand_feats_rs(
+    pub_s: &FlatBattleState,
+    eff_root: usize,
+    cands: &[CandidateAction],
+    uid_to_slot: &[i16; MAX_ACTORS],
+    corpse_slots: &[(i16, i16)],
+    rx: f32,
+    ry: f32,
+    rl: f32,
+    cand_feats: &mut [f32],
+) {
+    let root_a = &pub_s.actors[eff_root.min(pub_s.n_actors.saturating_sub(1))];
+    for (ci, c) in cands.iter().enumerate() {
         let base = ci * F_CAND;
         let bucket = match c.kind {
             0 => 0,
-            1 => 1,
-            2 => 2,
-            3 | 4 => 3,
-            5 | 14 | 18 | 19 | 35 | BGP_FEINT_KIND => 4,
-            6 | 17 | 34 | RF_NET_PULL_KIND => 5,
-            7 | 8 | 9 | 32 | 33 => 6,
-            10 | 11 | 12 | 13 | 53 | 54 => 7,
+            1 | HOLD_PASS_KIND => 1,
+            2 | RELOAD_KIND => 2,
+            3 | 4 | HOLD_STEADY_KIND | SM_STANCE_KIND | COMPANY_ORDER_KIND => 3,
+            TACTICAL_BUFF_KIND => if c.dest_tile == BUFF_SUB_TAUNT { 6 } else { 3 },
+            5 | 14 | 15 | 16 | 18 | 19 | 35 | 43 | 46 | 47 | 48 | 55 | 56
+            | PASSING_STEP_KIND | BGP_FEINT_KIND | DYNAMIC_DUO_SHUFFLE_KIND | DYNAMIC_DUO_SELECT_KIND => 4,
+            6 | 17 | 34 | 45 | BREAK_FREE_KIND | OFFICER_CMD_KIND | ALLY_RESCUE_KIND
+            | THROW_BOMB_KIND | UNLEASH_PET_KIND | RF_NET_PULL_KIND => 5,
+            7 | 8 | 9 | 32 | 33 | HOOK_SHIELD_KIND | LINE_BREAKER_KIND | SM_TACKLE_KIND
+            | PALE_SOUL_CHAIN_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND => 6,
+            10 | 11 | 12 | 13 | 24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | 53 | 54
+            | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND | VAMPIRE_BITE_KIND => 7,
+            MON_CRUSADER_KIND => if c.dest_tile == CRUS_SUB_CLEANSE { 5 } else { 7 },
             20 => 8,
             21 => 9,
             22 => 10,
             23 => 11,
-            15 | 16 | 43 | 46 | 47 | 48 | 55 | 56 => 4,
-            45 => 5,
-            24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND => 7,
             _ => 6,
         };
         cand_feats[base + bucket] = 1.0;
         cand_feats[base + 12] = 1.0;
 
+        let is_subtype_dest = (c.kind == 10 && c.dest_tile >= 0)
+            || (c.kind == 45 && c.dest_tile < 0)
+            || matches!(c.kind, 65 | 66 | 67 | 68 | 69 | 79);
+        let is_subtype_target = matches!(c.kind, 70 | 77);
+
         let mut tgt_slot: i16 = -1;
         let mut is_corpse_tgt: f32 = 0.0;
-        let mut geom_tile: i16 = c.dest_tile;
+        let mut geom_tile: i16 = if is_subtype_dest { -1 } else { c.dest_tile };
 
-        if c.target_uid >= 0 && (c.target_uid as usize) < pub_s.n_actors && root_a.tile >= 0 {
+        if !is_subtype_target && c.target_uid >= 0 && (c.target_uid as usize) < pub_s.n_actors && root_a.tile >= 0 {
             let tu = c.target_uid as usize;
             let ta = &pub_s.actors[tu];
             if ta.alive() && ta.tile >= 0 {
                 let d = pub_s.map.tile_dist(root_a.tile, ta.tile);
-                let hc = calc_hitchance(pub_s, eff_root, tu, &pri) as f32 * 0.01;
-                let (ehp, earm) = expected_damage_against(pub_s, eff_root, tu, &pri);
                 cand_feats[base + 13] = 1.0;
                 cand_feats[base + 14] = ta.hp_pct().clamp(0.0, 2.0);
                 cand_feats[base + 15] = ((ta.body_arm + ta.head_arm) as f32 / 500.0).clamp(0.0, 1.5);
                 cand_feats[base + 16] = (enemy_threat_score(ta) / 100.0).clamp(0.0, 1.5);
                 cand_feats[base + 17] = (d as f32 / 10.0).clamp(0.0, 1.5);
-                cand_feats[base + 18] = hc.clamp(0.0, 1.0);
-                cand_feats[base + 19] = ((ehp + earm * 0.3) / (ta.hp.max(1) as f32)).clamp(0.0, 2.0);
+                if ta.side != root_a.side {
+                    if let Some(atk_p) = candidate_attack_profile_for_feats(root_a, c) {
+                        let hc = calc_hitchance(pub_s, eff_root, tu, &atk_p) as f32 * 0.01;
+                        let (ehp, earm) = expected_damage_against(pub_s, eff_root, tu, &atk_p);
+                        cand_feats[base + 18] = hc.clamp(0.0, 1.0);
+                        cand_feats[base + 19] = ((ehp + earm * 0.3) / (ta.hp.max(1) as f32)).clamp(0.0, 2.0);
+                    } else if matches!(
+                        c.kind,
+                        6 | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
+                    ) || (c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_TAUNT)
+                    {
+                        cand_feats[base + 18] = 1.0;
+                        cand_feats[base + 19] = 0.0;
+                    }
+                }
                 if tu < MAX_ACTORS && uid_to_slot[tu] >= 0 {
                     tgt_slot = uid_to_slot[tu];
                 }
@@ -1231,8 +1247,31 @@ pub fn extract_public_cands_meta_from_public(
                     geom_tile = ta.tile;
                 }
             }
+        } else if is_subtype_target
+            && !is_subtype_dest
+            && c.dest_tile >= 0
+            && (c.dest_tile as usize) < pub_s.map.n_tiles
+            && root_a.tile >= 0
+        {
+            let occ = pub_s.occ_actor[c.dest_tile as usize];
+            if occ >= 0 && (occ as usize) < pub_s.n_actors {
+                let ou = occ as usize;
+                let ta = &pub_s.actors[ou];
+                if ta.alive() && ta.side != root_a.side && ta.tile >= 0 {
+                    let d = pub_s.map.tile_dist(root_a.tile, ta.tile);
+                    cand_feats[base + 13] = 1.0;
+                    cand_feats[base + 14] = ta.hp_pct().clamp(0.0, 2.0);
+                    cand_feats[base + 15] = ((ta.body_arm + ta.head_arm) as f32 / 500.0).clamp(0.0, 1.5);
+                    cand_feats[base + 16] = (enemy_threat_score(ta) / 100.0).clamp(0.0, 1.5);
+                    cand_feats[base + 17] = (d as f32 / 10.0).clamp(0.0, 1.5);
+                    cand_feats[base + 18] = 1.0;
+                    if ou < MAX_ACTORS && uid_to_slot[ou] >= 0 {
+                        tgt_slot = uid_to_slot[ou];
+                    }
+                }
+            }
         }
-        if c.dest_tile >= 0 && (c.dest_tile as usize) < pub_s.map.n_tiles {
+        if !is_subtype_dest && c.dest_tile >= 0 && (c.dest_tile as usize) < pub_s.map.n_tiles {
             let dtu = c.dest_tile as usize;
             cand_feats[base + 20] = ((pub_s.map.levels[dtu] as f32 - rl) / 3.0).clamp(-1.5, 1.5);
             cand_feats[base + 21] = ((zoc_count_at(pub_s, c.dest_tile, root_a.side) as f32) / 4.0).clamp(0.0, 2.0);
@@ -1242,7 +1281,7 @@ pub fn extract_public_cands_meta_from_public(
                 0.0
             };
             if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND || c.kind == PALE_SOUL_BIND_KIND) {
-                for &(ct, sl) in &corpse_slots {
+                for &(ct, sl) in corpse_slots {
                     if ct == c.dest_tile {
                         tgt_slot = sl;
                         is_corpse_tgt = 1.0;
@@ -1251,7 +1290,14 @@ pub fn extract_public_cands_meta_from_public(
                 }
             }
         }
-        cand_feats[base + 23] = ((c.kind.min(56)) as f32) / 56.0;
+        if geom_tile < 0 && root_a.tile >= 0 {
+            geom_tile = root_a.tile;
+        }
+        cand_feats[base + 23] = if c.kind <= 56 {
+            (c.kind as f32) / 56.0
+        } else {
+            (1.0 + ((c.kind - 56) as f32) / 64.0).clamp(0.0, 2.0)
+        };
         cand_feats[base + 24] = if tgt_slot >= 0 { (tgt_slot as f32) / 64.0 } else { 0.0 };
         cand_feats[base + 25] = if tgt_slot >= 0 { 1.0 } else { 0.0 };
         if geom_tile >= 0 && (geom_tile as usize) < pub_s.map.n_tiles {
@@ -1296,7 +1342,6 @@ pub fn extract_public_cands_meta_from_public(
         }
         cand_feats[base + 31] = is_corpse_tgt;
     }
-    (cands, cand_feats, n_valid)
 }
 
 pub fn extract_public_cands_meta_only(

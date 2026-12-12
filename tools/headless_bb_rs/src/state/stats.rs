@@ -53,7 +53,8 @@ impl FlatActor {
             } else {
                 0
             }
-            + i16::from(self.pale.chill_turns);
+            + i16::from(self.pale.chill_turns)
+            + i16::from(self.grave_chill_turns.max(0));
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
             step_ap -= 1;
         }
@@ -229,6 +230,39 @@ impl FlatActor {
         (pct as f32) * 0.01
     }
 
+    /// Gen 88 (#69): `effects.rf_grave_chill` (`1.0 - 0.15 * TurnsLeft`) across MSk/RSk/MDef/RDef.
+    #[inline]
+    pub fn grave_chill_mult(&self) -> f32 {
+        if self.grave_chill_turns > 0 {
+            (1.0 - 0.15 * (self.grave_chill_turns as f32)).max(0.10)
+        } else {
+            1.0
+        }
+    }
+
+    /// Gen 88 (#76): `effects.shellshocked` (`1.0 - 0.05 * TurnsLeft`) across Damage/Init/Brav/MSk/RSk/MDef/RDef.
+    #[inline]
+    pub fn shellshocked_mult(&self) -> f32 {
+        if self.shellshocked_turns > 0 {
+            (1.0 - 0.05 * (self.shellshocked_turns as f32)).max(0.50)
+        } else {
+            1.0
+        }
+    }
+
+    /// Gen 88 (#82): `perk.rf_battle_fervor` (`1.0 + 0.05 * stacks`, Confident-only) across Brav/MSk/RSk/MDef/RDef.
+    #[inline]
+    pub fn battle_fervor_mult(&self) -> f32 {
+        if (self.perks2 & PERK2_BATTLE_FERVOR) != 0
+            && self.morale == MORALE_CONFIDENT
+            && self.battle_fervor_stacks > 0
+        {
+            1.0 + 0.05 * (self.battle_fervor_stacks.min(4) as f32)
+        } else {
+            1.0
+        }
+    }
+
     /// Exact Reforged `perk_rf_tempo.nut::isEnabled`: requires perk, not disarmed, sword mainhand.
     #[inline]
     pub fn is_tempo_enabled(&self) -> bool {
@@ -344,6 +378,8 @@ impl FlatActor {
         if (self.effects & EFF_BGP_VESSEL) != 0 { v += 10.0; }
         if (self.effects2 & EFF2_FEINT_HASTE) != 0 { v += 30.0; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { v += 15.0; }
+        if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 { v *= 0.80; }
+        v *= self.shellshocked_mult();
         v
     }
 
@@ -362,6 +398,8 @@ impl FlatActor {
         if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
             b *= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
         }
+        b *= self.battle_fervor_mult();
+        b *= self.shellshocked_mult();
         if self.bleed_stacks > 0 {
             b *= self.bleed_malus_mult();
         }
@@ -398,18 +436,21 @@ impl FlatActor {
             && self.ap < 4i16.min(self.dynamic_ap_max())
     }
 
-    /// Single-actor turn-loop continuation condition (decouples `ap >= 2` for unwaited Second Wind, 0-AP Passing Step / Gain Ground / Move Under Cover / Cheap Trick / Seal).
+    /// Single-actor turn-loop continuation condition (A2: decouples `ap >= 2` for ANY affordable 0/1-AP action,
+    /// including Adrenaline, Bestial Vigor, Opportunist primed throw, Dynamic Duo select, Cheap Trick, Sprint, Seal,
+    /// Second Wind wait, 0-AP moves, or any usable affordable live `SkillSlot`).
     #[inline]
     pub fn can_continue_turn(&self) -> bool {
         if self.is_sleeping() || self.is_swallowed() {
             return false;
         }
-        self.ap >= 2
-            || self.can_second_wind_wait()
-            || (self.passing_step_ready != 0
-                && (self.skills & SK_PASSING_STEP) != 0
-                && !self.is_rooted()
-                && !self.has_shield())
+        if self.ap >= 2 || self.can_second_wind_wait() {
+            return true;
+        }
+        if (self.passing_step_ready != 0
+            && (self.skills & SK_PASSING_STEP) != 0
+            && !self.is_rooted()
+            && !self.has_shield())
             || (self.n_gain_ground_tiles > 0
                 && (self.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0
                 && !self.is_rooted())
@@ -417,6 +458,48 @@ impl FlatActor {
                 && (self.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0
                 && !self.is_rooted())
             || (self.ap >= 0 && (self.tac_abil_mask & TAC_BGP_SEAL_ANY) != 0)
+            || (self.ap >= 0 && (self.tac_abil_mask & TAC_RF_BESTIAL_VIGOR) != 0 && self.bestial_vigor_spent == 0)
+            || (self.ap >= 0 && (self.tac_abil_mask & TAC_DYNAMIC_DUO_SELECT) != 0 && self.duo_partner_uid < 0)
+            || (self.ap >= 0
+                && (self.perks2 & PERK2_OPPORTUNIST) != 0
+                && self.opp_primed != 0
+                && (self.flags & FL_IS_THROW) != 0
+                && self.ammo > 0)
+            || (self.ap >= 1 && (self.skills & SK_ADRENALINE) != 0 && (self.effects & EFF_ADRENALINE) == 0)
+            || (self.ap >= 0
+                && (self.tac_abil_mask & TAC_CHEAP_TRICK) != 0
+                && self.cheap_trick_spent == 0
+                && (self.effects & EFF_CHEAP_TRICK) == 0)
+            || (self.ap >= 0
+                && (self.tac_abil_mask & TAC_RF_SPRINT) != 0
+                && (self.effects & EFF_SPRINT) == 0)
+        {
+            return true;
+        }
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for i in 0..n {
+            let sl = &self.skill_slots[i];
+            if sl.ssid == super::skills::SSID_NONE
+                || sl.ssid == super::skills::SSID_RECOVER
+                || sl.ssid == super::skills::SSID_PASSING_STEP
+                || sl.ssid == super::skills::SSID_GAIN_GROUND
+                || sl.ssid == super::skills::SSID_MOVE_UNDER_COVER
+            {
+                continue;
+            }
+            if (sl.flags & super::skills::SSLOT_FL_LIVE_CHECKED) != 0
+                && (sl.flags & super::skills::SSLOT_FL_USABLE) == 0
+                && self.used_skill == 0
+                && self.tiles_moved == (self.live_tiles_moved_at_root as i8)
+            {
+                continue;
+            }
+            let (ap_c, fat_c) = self.slot_ap_fat_by_idx(i);
+            if ap_c <= self.ap && (!self.uses_fatigue() || self.fat + fat_c <= self.fat_max) {
+                return true;
+            }
+        }
+        false
     }
 
     #[inline]
@@ -475,6 +558,7 @@ impl FlatActor {
         }
         v *= self.skill_mult();
         v *= self.deep_impact_mult();
+        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
         if (self.effects & EFF_DENTED_ARMOR) != 0 {
             v *= 0.90;
         }
@@ -497,6 +581,7 @@ impl FlatActor {
         }
         v *= self.skill_mult();
         v *= self.deep_impact_mult();
+        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
         if (self.effects & EFF_DENTED_ARMOR) != 0 {
             v *= 0.90;
         }
@@ -550,6 +635,9 @@ impl FlatActor {
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 {
             v += 15.0;
         }
+        if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 {
+            v -= self.taunt_def_pen as f32;
+        }
         if self.is_sleeping() {
             return 0;
         }
@@ -579,6 +667,7 @@ impl FlatActor {
             v *= 0.65;
         }
         v *= self.deep_impact_mult();
+        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
         (v * self.pale.chill_mult() + 1e-6).floor() as i32
     }
 
@@ -614,6 +703,9 @@ impl FlatActor {
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 {
             v += 15.0;
         }
+        if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 {
+            v -= self.taunt_def_pen as f32;
+        }
         if (self.effects & EFF_BGP_SEAL_VANGUARD) != 0 && !self.has_shield() {
             return 0;
         }
@@ -638,6 +730,7 @@ impl FlatActor {
             v *= 0.65;
         }
         v *= self.deep_impact_mult();
+        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
         (v * self.pale.chill_mult() + 1e-6).floor() as i32
     }
 
@@ -666,10 +759,13 @@ impl FlatActor {
         if self.poison_turns > 0 && !self.is_undead() {
             m = (m - (self.poison_turns as i16)).max(2);
         }
+        if (self.effects2 & EFF2_BESTIAL_VIGOR) != 0 {
+            m += 3;
+        }
         m
     }
 
-    /// Centralized Gen 88 (#20) live-state unbaking: call ONLY AFTER every perk, effect, turn counter, and skill slot is parsed.
+    /// Centralized Gen 88 (#20 & U1-U3) live-state unbaking: call ONLY AFTER every perk, effect, turn counter, and skill slot is parsed.
     /// Inverts live-baked AP max, terrain movement costs, initiative, bravery, MSk/RSk/MDef/RDef, Dodge, Vision, FatRec, Reach, and Shield baselines
     /// so `dynamic_ap_max()`, `step_ap_fat()`, `stat_initiative()`, `effective_*()` match live stats at root with ZERO double-counting.
     pub fn unbake_live_actor_stats(
@@ -678,6 +774,7 @@ impl FlatActor {
         has_live_mvc: bool,
         has_live_vis: bool,
         has_live_fat_rec: bool,
+        has_base_fat_rec: bool,
         has_live_reach: bool,
     ) {
         // 1. Unbake AP max (`getActionPointsMax()` already includes active buffs/debuffs in live payloads)
@@ -686,6 +783,7 @@ impl FlatActor {
             if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { ap_u -= 4; }
             if (self.effects & EFF_GRAFT_TENDON) != 0 { ap_u -= 2; }
             if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { ap_u -= 3; }
+            if (self.effects2 & EFF2_BESTIAL_VIGOR) != 0 { ap_u -= 3; }
             if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { ap_u += 1; }
             if (self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {
                 ap_u += 2;
@@ -705,12 +803,34 @@ impl FlatActor {
             self.ap_max = ap_u.max(2);
         }
 
-        // 1b. Unbake Vision (goblin poison -n), FatRec (pale corpse poison -5), and Reach (Sweeping/WD/Rattle/Root)
+        // 1b. Unbake Vision (goblin poison -n), FatRec (U2/U3: bloodlust mult, corpse poison -5, sanguine curse -3), and Reach
         if has_live_vis && self.poison_turns > 0 && !self.is_undead() {
             self.vision = ((self.vision as i16) + (self.poison_turns as i16)).clamp(1, 16) as i8;
         }
-        if has_live_fat_rec && (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
-            self.fat_rec = (self.fat_rec + 5).clamp(1, 80);
+        if has_base_fat_rec {
+            // `baseFatRec` is `cp.FatigueRecoveryRate` (pre-Bloodlust multiplier, still has flat -5/-3 debuffs)
+            let mut fr = self.fat_rec;
+            if (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+                fr += 5;
+            }
+            if self.sanguine_turns > 0 || (self.effects2 & EFF2_SANGUINE_CURSE) != 0 {
+                fr += 3;
+            }
+            self.fat_rec = fr.clamp(1, 80);
+        } else if has_live_fat_rec {
+            let mut fr = self.fat_rec;
+            // U3: invert `floor(base * (1 + 0.15 * bloodlust_stacks))` before restoring flat debuffs
+            if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
+                let bm = 1.0 + 0.15 * (self.bloodlust_stacks as f32);
+                fr = (((fr as f32) + 0.999) / bm).floor() as i16;
+            }
+            if (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+                fr += 5;
+            }
+            if self.sanguine_turns > 0 || (self.effects2 & EFF2_SANGUINE_CURSE) != 0 {
+                fr += 3;
+            }
+            self.fat_rec = fr.clamp(1, 80);
         }
         if has_live_reach && self.disarm_turns == 0 && !self.is_ranged() {
             let mut r_u = self.reach as i32;
@@ -733,10 +853,12 @@ impl FlatActor {
             let has_tend = (self.effects & EFF_GRAFT_TENDON) != 0;
             let has_knee = self.knee_arrow_turns > 0 || (self.effects & EFF_KNEE_ARROW) != 0;
             let has_spr = (self.effects & EFF_SPRINT) != 0;
+            let gc_add = self.grave_chill_turns.max(0) as i16;
             for k in 0..3 {
                 let mut ap_k = self.mv_ap[k] as i16;
                 if has_spr { ap_k += 1; }
                 if has_knee { ap_k -= 2; }
+                if gc_add > 0 { ap_k -= gc_add; }
                 if has_tend { ap_k += 1; }
                 if has_inf { ap_k += 1; }
                 self.mv_ap[k] = ap_k.clamp(1, 8) as u8;
@@ -751,6 +873,8 @@ impl FlatActor {
         if (self.perks & PERK_RELENTLESS) != 0 { fat_init_m *= 0.50; }
         if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
         let mut init_u = self.init as f32;
+        init_u /= self.shellshocked_mult().max(0.50);
+        if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 { init_u /= 0.80; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { init_u -= 15.0; }
         if (self.effects2 & EFF2_FEINT_HASTE) != 0 { init_u -= 30.0; }
         if (self.effects & EFF_BGP_VESSEL) != 0 { init_u -= 10.0; }
@@ -777,6 +901,8 @@ impl FlatActor {
         // 4. Unbake Bravery (`effective_bravery()` inverse)
         let mut br_u = self.brav as f32;
         if self.bleed_stacks > 0 { br_u /= self.bleed_malus_mult().max(0.25); }
+        br_u /= self.shellshocked_mult().max(0.50);
+        br_u /= self.battle_fervor_mult();
         if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
             br_u /= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
         }
@@ -803,7 +929,8 @@ impl FlatActor {
         // 6. Unbake MSk / RSk / MDef / RDef (`effective_*()` exact inverse)
         let dent_m = if (self.effects & EFF_DENTED_ARMOR) != 0 { 0.90 } else { 1.0 };
         let di_m = self.deep_impact_mult();
-        let sk_m = (self.skill_mult() * di_m * dent_m).max(0.20);
+        let r5_m = self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
+        let sk_m = (self.skill_mult() * di_m * dent_m * r5_m).max(0.15);
         let poss_msk = if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             if self.possess_will > 0 { (self.possess_will / 5) as f32 } else { 15.0 }
         } else {
@@ -821,7 +948,7 @@ impl FlatActor {
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
             + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 };
 
-        let mut md_u = (self.mdef as f32) / (self.pale.chill_mult() * di_m).max(0.20);
+        let mut md_u = (self.mdef as f32) / (self.pale.chill_mult() * di_m * r5_m).max(0.15);
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
         md_u /= self.morale_mult().max(0.50);
@@ -835,6 +962,7 @@ impl FlatActor {
             let rm = if (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0 { 0.75 } else { 0.55 };
             md_u /= rm;
         }
+        if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { md_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { md_u -= 15.0; }
         if (self.effects2 & EFF2_FEINT_GUARD) != 0 { md_u -= 15.0; }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { md_u += 15.0; }
@@ -846,7 +974,7 @@ impl FlatActor {
         if self.from_all_sides_stacks > 0 { md_u += 5.0 * (self.from_all_sides_stacks as f32); }
         self.r1_mdef_unbaked = md_u + f32::from(self.weaken_penalty) - self.pale.melee_defense_modifier();
 
-        let mut rd_u = (self.rdef as f32) / (self.pale.chill_mult() * di_m).max(0.20);
+        let mut rd_u = (self.rdef as f32) / (self.pale.chill_mult() * di_m * r5_m).max(0.15);
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { rd_u /= 0.65; }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
         rd_u /= self.morale_mult().max(0.50);
@@ -856,6 +984,7 @@ impl FlatActor {
             rd_u -= ((self.sh_rdef as f32 * sm).floor() * dm).floor();
         }
         if self.is_rooted() { rd_u /= 0.55; }
+        if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { rd_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { rd_u -= 15.0; }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { rd_u += 15.0; }
         if (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 20.0; }

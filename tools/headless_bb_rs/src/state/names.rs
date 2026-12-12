@@ -208,6 +208,21 @@ pub(super) fn perk2_str_to_bit(s: &str) -> u64 {
         "trait.bleeder" => PERK2_BLEEDER,
         "effects.rf_status_resistance" => PERK2_STATUS_RES,
         "racial.goblin_ambusher" | "effects.poison_coat" | "effects.goblin_poison_coat" | "effects.goblin_poison_potion" => PERK2_GOBLIN_POISONER,
+        "perk.rf_dynamic_duo" | "effects.rf_dynamic_duo_partner" => PERK2_DYNAMIC_DUO,
+        "perk.rf_combo" => PERK2_COMBO,
+        "perk.rf_double_strike" => PERK2_DOUBLE_STRIKE,
+        "perk.rf_hip_shooter" => PERK2_HIP_SHOOTER,
+        "perk.rf_iron_sights" => PERK2_IRON_SIGHTS,
+        "perk.rf_opportunist" => PERK2_OPPORTUNIST,
+        "perk.rf_flail_spinner" => PERK2_FLAIL_SPINNER,
+        "perk.rf_dent_armor" => PERK2_DENT_ARMOR,
+        "perk.rf_bear_down" => PERK2_BEAR_DOWN,
+        "perk.rf_bone_breaker" => PERK2_BONE_BREAKER,
+        "perk.rf_battle_fervor" => PERK2_BATTLE_FERVOR,
+        "perk.rf_calculated_strikes" => PERK2_CALCULATED_STRIKES,
+        "perk.rf_death_dealer" => PERK2_DEATH_DEALER,
+        "perk.rf_between_the_ribs" => PERK2_BETWEEN_THE_RIBS,
+        "perk.rf_bully" => PERK2_BULLY,
         _ => 0,
     }
 }
@@ -225,6 +240,10 @@ pub(super) fn eff2_str_to_bit(s: &str) -> u64 {
         "effects.spider_poison" => EFF2_SPIDER_POISON,
         "effects.rf_bearded_blade" => EFF2_BEARDED_BLADE,
         "effects.rf_follow_up" => EFF2_FOLLOW_UP,
+        "effects.rf_sanguine_curse" => EFF2_SANGUINE_CURSE,
+        "effects.rf_grave_chill" => EFF2_GRAVE_CHILL,
+        "effects.shellshocked" => EFF2_SHELLSHOCKED,
+        "effects.taunted" => EFF2_TAUNTED,
         _ => 0,
     }
 }

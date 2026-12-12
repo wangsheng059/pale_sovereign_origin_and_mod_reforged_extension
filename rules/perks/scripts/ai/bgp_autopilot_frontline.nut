@@ -287,6 +287,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (cmd.DestX == 8) candsSelf = ["actives.rf_adjust_dented_armor"];
                         else if (cmd.DestX == 9) candsSelf = ["actives.rf_bearded_blade"];
                         else if (cmd.DestX == 10) candsSelf = ["actives.rf_follow_up"];
+                        else if (cmd.DestX == 11) candsSelf = ["actives.rf_bestial_vigor"];
                     }
                     foreach (csid in candsSelf)
                     {
@@ -324,14 +325,30 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         if (csid == "actives.taunt" && cSk.isTargeted() && !cSk.isUsableOn(myTile, myTile))
                         {
                             local bestTauntTile = null;
-                            foreach (feT in info.Enemies)
+                            if (cmd.TargetExtID >= 0)
                             {
-                                if (feT != null && !::MSU.isNull(feT) && feT.isAlive() && feT.isPlacedOnMap()
-                                    && feT.getMoraleState() != ::Const.MoraleState.Fleeing
-                                    && cSk.isUsableOn(feT.getTile(), myTile))
+                                foreach (feExact in info.Enemies)
                                 {
-                                    bestTauntTile = feT.getTile();
-                                    break;
+                                    if (feExact != null && !::MSU.isNull(feExact) && feExact.isAlive() && feExact.isPlacedOnMap()
+                                        && feExact.getID() == cmd.TargetExtID
+                                        && cSk.isUsableOn(feExact.getTile(), myTile))
+                                    {
+                                        bestTauntTile = feExact.getTile();
+                                        break;
+                                    }
+                                }
+                            }
+                            if (bestTauntTile == null)
+                            {
+                                foreach (feT in info.Enemies)
+                                {
+                                    if (feT != null && !::MSU.isNull(feT) && feT.isAlive() && feT.isPlacedOnMap()
+                                        && feT.getMoraleState() != ::Const.MoraleState.Fleeing
+                                        && cSk.isUsableOn(feT.getTile(), myTile))
+                                    {
+                                        bestTauntTile = feT.getTile();
+                                        break;
+                                    }
                                 }
                             }
                             if (bestTauntTile != null)
@@ -508,7 +525,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
                     local tgtActor = null;
-                    local isAllyCmd = (ck == "rotation" || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
+                    local isAllyCmd = (ck == "rotation" || ck == "dynamic_duo_shuffle" || ck == "dynamic_duo_select"
+                        || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
                         || (ck == "mon_crusader" && cmd.DestX == 8)
                         || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
                     if (isAllyCmd)
@@ -542,7 +560,15 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         local tTile = tgtActor.getTile();
                         local useSk = null;
-                        if (ck == "throw_net") useSk = sks.getSkillByID("actives.throw_net");
+                        // Gen 88 (A5): Prefer the exact server-dispatched skill ID when present and legal on target.
+                        if (("SkillID" in cmd) && cmd.SkillID != null && cmd.SkillID != "" && ck != "step_and_attack")
+                        {
+                            local exactSk = sks.getSkillByID(cmd.SkillID);
+                            if (exactSk != null && !exactSk.isHidden() && exactSk.isUsable() && exactSk.isAffordable() && exactSk.isUsableOn(tTile, myTile))
+                                useSk = exactSk;
+                        }
+                        if (useSk != null) {}
+                        else if (ck == "throw_net") useSk = sks.getSkillByID("actives.throw_net");
                         else if (ck == "net_pull") useSk = sks.getSkillByID("actives.rf_net_pull");
                         else if (ck == "disarm") useSk = sks.getSkillByID("actives.disarm");
                         else if (ck == "stun")
@@ -600,6 +626,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 }
                             }
                         }
+                        else if (ck == "dynamic_duo_shuffle") useSk = sks.getSkillByID("actives.rf_dynamic_duo_shuffle");
+                        else if (ck == "dynamic_duo_select") useSk = sks.getSkillByID("actives.rf_dynamic_duo_select_partner");
+                        else if (ck == "rf_sanguine_curse") useSk = sks.getSkillByID("actives.rf_sanguine_curse");
+                        else if (ck == "rf_wail") useSk = sks.getSkillByID("actives.rf_wail");
+                        else if (ck == "schrat_small_root") useSk = sks.getSkillByID("actives.rf_schrat_small_root");
+                        else if (ck == "vampire_bite") useSk = sks.getSkillByID("actives.rf_vampire_bite");
                         else if (ck == "bgp_feint") useSk = sks.getSkillByID("actives.bgp_feint");
                         else if (ck == "pale_soul_strike") useSk = sks.getSkillByID("actives.pale_soul_strike");
                         else if (ck == "pale_soul_chain") useSk = sks.getSkillByID("actives.pale_soul_chain");
@@ -908,6 +940,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 else if (bSub == 2) { bSids = ["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"]; bKey = "smoke_bomb"; }
                                 else if (bSub == 3) { bSids = ["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"]; bKey = "acid_flask"; }
                                 else if (bSub == 4) { bSids = ["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"]; bKey = "holy_water"; }
+                                else if (bSub == 5) { bSids = ["actives.rf_throw_grave_chill_bomb"]; bKey = "grave_chill_bomb"; }
                                 foreach (bSid in bSids)
                                 {
                                     local bC = sks.getSkillByID(bSid);

@@ -1785,10 +1785,12 @@ fn test_g87_cat2_reforged_class_officer_and_swordmaster_actions() {
         assert_ne!(s.actors[2].tile, t_foe0, "Swordmaster Kick must push foe without requiring shield");
 
         let mut s2 = st.fast_clone(7);
+        s2.actors[0].duo_partner_uid = 1;
+        s2.actors[1].duo_partner_uid = 0;
         let t0 = s2.actors[0].tile;
         let t1 = s2.actors[1].tile;
-        let c_rot = CandidateAction { kind: 14, dest_tile: t0, target_uid: 1, prio_q: 80 };
-        assert_eq!(execute_candidate_rs(&mut s2, 0, &c_rot, 0), 1);
+        let c_duo = CandidateAction { kind: DYNAMIC_DUO_SHUFFLE_KIND, dest_tile: t1, target_uid: 1, prio_q: 80 };
+        assert_eq!(execute_candidate_rs(&mut s2, 0, &c_duo, 0), 1);
         assert_eq!((s2.actors[0].tile, s2.actors[1].tile), (t1, t0));
     }
 }
@@ -2340,7 +2342,8 @@ fn test_g87_audit_07_five_sling_alchemy_bombs() {
     })
     .to_string();
     let (mut st, _) = parse_live_public_json(&payload, 87407).expect("sling bomb state");
-    assert_eq!(st.actors[0].bomb_mask & BOMB_ANY_MASK, BOMB_ANY_MASK);
+    let five_sling_mask = BOMB_FIRE | BOMB_DAZE | BOMB_SMOKE | BOMB_ACID | BOMB_HOLY;
+    assert_eq!(st.actors[0].bomb_mask & five_sling_mask, five_sling_mask);
     assert_ne!(st.actors[0].bomb_mask & BOMB_SLING_RANGE, 0);
     // Target at dist=5 (x=3 -> x=8): Sling Daze Bomb succeeds at range 5 and deducts (5, 25)!
     let ft = st.actors[1].tile;

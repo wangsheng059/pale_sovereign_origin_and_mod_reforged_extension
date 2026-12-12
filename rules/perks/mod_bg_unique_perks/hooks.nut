@@ -509,6 +509,19 @@ foreach (entry in [
 	};
 });
 
+// 2b. Fix Reforged rf_grave_chill_effect.onTurnStart missing `<= 0` check
+//     (upstream `--this.m.TurnsLeft` removes at 2->1 and leaks at 1->0; align with tooltip 2-turn decay).
+::BGP.HooksMod.hook("scripts/skills/effects/rf_grave_chill_effect", function(q)
+{
+	q.onTurnStart = @(__original) function()
+	{
+		if (--this.m.TurnsLeft <= 0)
+		{
+			this.removeSelf();
+		}
+	};
+});
+
 // 3. Guard Reforged onAnySkillExecutedFully against dying/unplaced skill_container setDirty errors
 //    and against 0-arg / mismatched-arity callbacks in TimeUnit.Virtual scheduleEvent, teleport, and switchEntities
 //    so RF_Schedules and Reforged.LastCallback never leak across turns.

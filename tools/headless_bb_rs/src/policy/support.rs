@@ -4,8 +4,9 @@ use super::actions::*;
 use super::control::clear_angler_net_6ap;
 use crate::combat::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, check_morale_dir,
-    clear_cover_ally_link, flush_pending_death_bursts, on_actor_killed,
-    on_actor_used_active_skill, quick_hands_swap_ap,
+    clear_cover_ally_link, flush_pending_death_bursts, is_grave_chill_valid, on_actor_killed,
+    on_actor_used_active_skill, on_non_free_skill_executed, quick_hands_swap_ap,
+    try_apply_grave_chill,
 };
 use crate::hex::{has_los, zoc_count_at};
 use crate::state::*;
@@ -168,8 +169,8 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
     }
 }
 
-/// Alchemy bombs & flasks (`0=fire`, `1=daze`, `2=smoke`, `3=acid`, `4=holy`; hand-thrown 1..3 or Sling 2..6).
-/// Exact BB/Modular Vanilla legality: `acid` & `holy` require an occupied target tile; `fire`/`daze`/`smoke` accept any tile!
+/// Alchemy bombs & flasks (`0=fire`, `1=daze`, `2=smoke`, `3=acid`, `4=holy`, `5=rf_grave_chill`; hand-thrown 1..3 or Sling 2..6).
+/// Exact BB/Modular Vanilla/Reforged legality: `acid`/`holy`/`grave_chill` require occupied target tile; `grave_chill` cannot throw uphill!
 pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16, bomb_sub: i16) -> bool {
     if uid >= b.n_actors || !b.actors[uid].alive() || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
         return false;
@@ -180,6 +181,7 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
         BOMB_SUB_SMOKE => BOMB_SMOKE,
         BOMB_SUB_ACID => BOMB_ACID,
         BOMB_SUB_HOLY => BOMB_HOLY,
+        BOMB_SUB_GRAVE_CHILL => BOMB_GRAVE_CHILL,
         _ => return false,
     };
     let a = b.actors[uid];
@@ -191,11 +193,19 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     if slot_opt.is_some() && a.is_live_slot_root_unusable(b_ssid) {
         return false;
     }
-    let has_sling = (a.bomb_mask & BOMB_SLING_RANGE) != 0
-        || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5);
+    let has_sling = bomb_sub != BOMB_SUB_GRAVE_CHILL
+        && ((a.bomb_mask & BOMB_SLING_RANGE) != 0
+            || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5));
     let in_bag = (a.bomb_mask & BOMB_IN_BAG) != 0 && slot_opt.is_none() && !has_sling;
     let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
-    let (ap_c, fat_c) = a.slot_ap_fat(b_ssid, 5, if has_sling { 25 } else { 20 });
+    let def_fat = if has_sling {
+        25
+    } else if bomb_sub == BOMB_SUB_GRAVE_CHILL && (a.perks & PERK_MAST_THROWING) != 0 {
+        15
+    } else {
+        20
+    };
+    let (ap_c, fat_c) = a.slot_ap_fat(b_ssid, 5, def_fat);
     let (min_r, base_max_r) = a.slot_range(b_ssid, if has_sling { 2 } else { 1 }, if has_sling { 6 } else { 3 });
     if has_sling && zoc_count_at(b, a.tile, a.side) > 0 {
         return false;
@@ -210,7 +220,19 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     if d < min_r || d > max_r || !has_los(&b.map, a.tile, dest_tile) {
         return false;
     }
-    if matches!(bomb_sub, BOMB_SUB_ACID | BOMB_SUB_HOLY) && b.occ_actor[dest_tile as usize] < 0 {
+    if bomb_sub == BOMB_SUB_GRAVE_CHILL {
+        // Gen 88 (#69): `rf_throw_grave_chill_bomb_skill.nut` forbids throwing uphill (`dest.Level > orig.Level`),
+        // requires `|dL| <= 3`, and requires an occupied valid target actor!
+        let orig_lvl = b.map.levels[a.tile as usize];
+        let dest_lvl = b.map.levels[dest_tile as usize];
+        if dest_lvl > orig_lvl || (orig_lvl - dest_lvl).abs() > 3 {
+            return false;
+        }
+        let occ = b.occ_actor[dest_tile as usize];
+        if occ < 0 || !is_grave_chill_valid(&b.actors[occ as usize]) {
+            return false;
+        }
+    } else if matches!(bomb_sub, BOMB_SUB_ACID | BOMB_SUB_HOLY) && b.occ_actor[dest_tile as usize] < 0 {
         return false;
     }
     if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
@@ -223,10 +245,35 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
     }
+    b.actors[uid].used_skill = 1;
     on_actor_used_active_skill(b, uid, false);
+    on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     apply_fly_swarm_action_fatigue(b, uid);
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[uid].bomb_mask &= !bit;
+    if bomb_sub == BOMB_SUB_GRAVE_CHILL {
+        // Offhand consumption grants Double Grip (+25% melee) when holding 1H mainhand without shield
+        if !in_bag && !a.is_2h() && !a.has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
+            b.actors[uid].melee_mult *= 1.25;
+            b.actors[uid].flags2 |= FL2_GAINED_DOUBLE_GRIP;
+        }
+        let center_u = b.occ_actor[dest_tile as usize] as usize;
+        try_apply_grave_chill(b, center_u);
+        let dest_lvl = b.map.levels[dest_tile as usize];
+        for dir in 0..6 {
+            let nb = b.map.neighbors[dest_tile as usize][dir];
+            if nb < 0 || (nb as usize) >= b.map.n_tiles {
+                continue;
+            }
+            if b.rng.randint(1, 100) <= 33 && b.map.levels[nb as usize] <= dest_lvl {
+                let nb_occ = b.occ_actor[nb as usize];
+                if nb_occ >= 0 {
+                    try_apply_grave_chill(b, nb_occ as usize);
+                }
+            }
+        }
+        return true;
+    }
     let side = a.side;
     let mut ring = [-1i16; 7];
     ring[0] = dest_tile;

@@ -337,8 +337,13 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
     }
 }
 
-/// Self tactical buff / toggle / consumable (`1=between_eyes`, `2=cheap_trick`, `3=sprint`, `4=taunt`, `5=falcon`, `6=mushrooms`, `7=antidote`, `8=adjust_armor`, `9=rf_bearded_blade`, `10=rf_follow_up`).
+/// Self tactical buff / toggle / consumable (`1=between_eyes`, `2=cheap_trick`, `3=sprint`, `4=taunt`, `5=falcon`, `6=mushrooms`, `7=antidote`, `8=adjust_armor`, `9=rf_bearded_blade`, `10=rf_follow_up`, `11=rf_bestial_vigor`).
 pub fn execute_tactical_buff_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -> bool {
+    execute_tactical_buff_targeted_rs(b, uid, sub, -1)
+}
+
+/// Targeted variant supporting `BUFF_SUB_TAUNT` (`target_uid >= 0`, A5) and `#65` `BUFF_SUB_BESTIAL_VIGOR`.
+pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, sub: i16, target_uid: i16) -> bool {
     if uid >= b.n_actors || !b.actors[uid].alive() {
         return false;
     }
@@ -354,6 +359,7 @@ pub fn execute_tactical_buff_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
         BUFF_SUB_ADJUST_ARMOR => (TAC_ADJUST_ARMOR, SSID_ADJUST_ARMOR, 7, 30),
         BUFF_SUB_BEARDED_BLADE => (TAC_RF_BEARDED_BLADE, SSID_RF_BEARDED_BLADE, 3, 15),
         BUFF_SUB_FOLLOW_UP => (TAC_RF_FOLLOW_UP, SSID_RF_FOLLOW_UP, 4, 30),
+        BUFF_SUB_BESTIAL_VIGOR => (TAC_RF_BESTIAL_VIGOR, SSID_RF_BESTIAL_VIGOR, 0, 0),
         _ => return false,
     };
     if (a.tac_abil_mask & req_bit) == 0 || a.is_live_slot_root_unusable(sub_ssid) {
@@ -363,10 +369,37 @@ pub fn execute_tactical_buff_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
     if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
         return false;
     }
+    let mut taunt_ti: Option<(usize, i32)> = None;
     match sub {
         BUFF_SUB_BETWEEN_EYES if (a.effects & EFF_BETWEEN_THE_EYES) != 0 => return false,
         BUFF_SUB_CHEAP_TRICK if (a.effects & EFF_CHEAP_TRICK) != 0 || a.cheap_trick_spent != 0 => return false,
         BUFF_SUB_SPRINT if (a.effects & EFF_SPRINT) != 0 => return false,
+        BUFF_SUB_TAUNT => {
+            let (t_rmin, t_rmax) = a.slot_range(SSID_TAUNT, 1, 3);
+            if target_uid >= 0 {
+                let ti = target_uid as usize;
+                if ti >= b.n_actors || !b.actors[ti].alive() || b.actors[ti].side == a.side || (b.actors[ti].effects2 & EFF2_TAUNTED) != 0 {
+                    return false;
+                }
+                let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
+                if d < t_rmin || d > t_rmax || (b.map.levels[a.tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() > 4 {
+                    return false;
+                }
+                taunt_ti = Some((ti, d));
+            } else {
+                // Legacy untargeted fallback: bind closest eligible enemy within range if present
+                for j in 0..b.n_actors {
+                    if b.actors[j].alive() && b.actors[j].side != a.side && (b.actors[j].effects2 & EFF2_TAUNTED) == 0 && b.actors[j].tile >= 0 {
+                        let d = b.map.tile_dist(a.tile, b.actors[j].tile);
+                        if d >= t_rmin && d <= t_rmax && (b.map.levels[a.tile as usize] - b.map.levels[b.actors[j].tile as usize]).abs() <= 4 {
+                            if taunt_ti.map_or(true, |(_, bd)| d < bd) {
+                                taunt_ti = Some((j, d));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         BUFF_SUB_MUSHROOMS if (a.effects & EFF_MUSHROOMS) != 0 => return false,
         BUFF_SUB_ANTIDOTE
             if a.poison_turns == 0
@@ -390,13 +423,16 @@ pub fn execute_tactical_buff_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
         {
             return false;
         }
+        BUFF_SUB_BESTIAL_VIGOR if a.bestial_vigor_spent != 0 => return false,
         _ => {}
     }
     b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
     }
+    b.actors[uid].used_skill = 1;
     on_actor_used_active_skill(b, uid, false);
+    crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     match sub {
         BUFF_SUB_BETWEEN_EYES => b.actors[uid].effects |= EFF_BETWEEN_THE_EYES,
         BUFF_SUB_CHEAP_TRICK => {
@@ -404,7 +440,19 @@ pub fn execute_tactical_buff_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
             b.actors[uid].cheap_trick_spent = 1;
         }
         BUFF_SUB_SPRINT => b.actors[uid].effects |= EFF_SPRINT,
-        BUFF_SUB_TAUNT => b.actors[uid].tgt_attr = b.actors[uid].tgt_attr.max(3.0),
+        BUFF_SUB_TAUNT => {
+            b.actors[uid].tgt_attr = b.actors[uid].tgt_attr.max(3.0);
+            if let Some((ti, d)) = taunt_ti {
+                let def_pen = if d <= 1 {
+                    (0.20 * b.actor_effective_bravery(uid)).floor().max(0.0) as i16
+                } else {
+                    0
+                };
+                b.actors[ti].effects2 |= EFF2_TAUNTED;
+                b.actors[ti].taunted_by_uid = uid as i16;
+                b.actors[ti].taunt_def_pen = def_pen;
+            }
+        }
         BUFF_SUB_FALCON => {
             b.actors[uid].tac_abil_mask &= !TAC_FALCON;
             b.actors[uid].r1_init_base += 20;
@@ -435,6 +483,15 @@ pub fn execute_tactical_buff_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
         BUFF_SUB_FOLLOW_UP => {
             b.actors[uid].effects2 |= EFF2_FOLLOW_UP;
             b.actors[uid].follow_up_procs = 0;
+        }
+        BUFF_SUB_BESTIAL_VIGOR => {
+            // Gen 88 (#65): `actives.rf_bestial_vigor` (0 AP / 0 Fat, 1/battle): halves fatigue, +3 AP & +3 max AP for this turn!
+            b.actors[uid].bestial_vigor_spent = 1;
+            b.actors[uid].effects2 |= EFF2_BESTIAL_VIGOR;
+            if b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = ((b.actors[uid].fat as f32) * 0.5).floor().max(0.0) as i16;
+            }
+            b.actors[uid].ap += 3;
         }
         _ => {}
     }

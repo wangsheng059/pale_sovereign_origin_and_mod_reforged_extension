@@ -292,10 +292,46 @@ pub(super) fn add_support_and_items(
             push_cand_dedup(alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_SPRINT, target_uid: -1, prio_q: 82 });
         }
     }
+    // Gen 88 (A5): Targeted Taunt (r=1..3, |dL|<=4, rejects already-taunted; Reforged adjacent -20%*Resolve defense strip).
     if (a.tac_abil_mask & TAC_TAUNT) != 0 && !a.is_live_slot_root_unusable(SSID_TAUNT) {
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_TAUNT, 4, 15);
-        if a.has_shield() && my_zoc >= 1 && a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
-            push_cand_dedup(alts, CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_TAUNT, target_uid: -1, prio_q: 84 });
+        let (t_rmin, t_rmax) = a.slot_range(SSID_TAUNT, 1, 3);
+        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+            let mut t_items: Vec<(f32, i16)> = Vec::new();
+            for &fi in foes {
+                let e = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, e.tile);
+                if (e.effects2 & EFF2_TAUNTED) == 0
+                    && e.morale != MORALE_FLEEING
+                    && d >= t_rmin
+                    && d <= t_rmax
+                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+                {
+                    let adj_def_strip = if d == 1 { 42.0 + (a.brav as f32) * 0.20 } else { 0.0 };
+                    let sc = adj_def_strip + enemy_threat_score(e) * 0.60 - (d as f32) * 8.0;
+                    t_items.push((sc, fi as i16));
+                }
+            }
+            push_top_targets(alts, &mut t_items, 3, TACTICAL_BUFF_KIND, BUFF_SUB_TAUNT, 85, 4);
+        }
+    }
+    // Gen 88 (#65): Bestial Vigor (0 AP / 0 Fat, 1/battle, halves current fatigue & grants +3 AP / +3 dynamic_ap_max).
+    if (a.tac_abil_mask & TAC_RF_BESTIAL_VIGOR) != 0
+        && a.bestial_vigor_spent == 0
+        && (a.effects2 & EFF2_BESTIAL_VIGOR) == 0
+        && !a.is_live_slot_root_unusable(SSID_RF_BESTIAL_VIGOR)
+    {
+        let (b_ap, b_fat) = a.slot_ap_fat(SSID_RF_BESTIAL_VIGOR, 0, 0);
+        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+            push_cand_dedup(
+                alts,
+                CandidateAction {
+                    kind: TACTICAL_BUFF_KIND,
+                    dest_tile: BUFF_SUB_BESTIAL_VIGOR,
+                    target_uid: -1,
+                    prio_q: 93,
+                },
+            );
         }
     }
     if (a.tac_abil_mask & TAC_FALCON) != 0 && !a.is_live_slot_root_unusable(SSID_FALCON) {
@@ -366,7 +402,7 @@ pub(super) fn add_support_and_items(
         }
     }
     // (69) Ally Rescue & Heals (`break_ally_free`, `wake_ally`, `bandage_ally`, `adjust_dented_armor_ally`, `sb_heal_skill`, `pale_marrow_paste`)
-    if a.ap >= 3 {
+    {
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb < 0 || b.occ_actor[nb as usize] < 0 { continue; }
@@ -527,6 +563,140 @@ pub(super) fn add_support_and_items(
                     push_cand_dedup(alts, CandidateAction { kind: THROW_BOMB_KIND, dest_tile: st, target_uid: BOMB_SUB_SMOKE, prio_q: 93 });
                 }
             }
+        }
+        // Gen 88 (#69): Reforged Grave Chill Bomb (`actives.rf_throw_grave_chill_bomb`, 5 AP / 20 Fat, r=1..3, no uphill throw!)
+        if (a.bomb_mask & BOMB_GRAVE_CHILL) != 0 && !a.is_live_slot_root_unusable(SSID_BOMB_GRAVE_CHILL) {
+            let (gc_ap, gc_fat) = a.slot_ap_fat(SSID_BOMB_GRAVE_CHILL, 5, 20);
+            let (gc_rmin, gc_rmax) = a.slot_range(SSID_BOMB_GRAVE_CHILL, 1, 3);
+            if a.ap >= gc_ap && (!a.uses_fatigue() || a.fat + gc_fat <= a.fat_max) {
+                let my_lvl = b.map.levels[a.tile as usize];
+                let mut best_gc: Option<(f32, i16)> = None;
+                for &fi in foes {
+                    let fe = &b.actors[fi];
+                    if !is_grave_chill_valid(fe) {
+                        continue;
+                    }
+                    let ft = fe.tile;
+                    let d = b.map.tile_dist(a.tile, ft);
+                    let ft_lvl = b.map.levels[ft as usize];
+                    if d < gc_rmin || d > gc_rmax || ft_lvl > my_lvl || (my_lvl - ft_lvl).abs() > 3 || !has_los(&b.map, a.tile, ft) {
+                        continue;
+                    }
+                    let mut n_foe_v = 1.0f32;
+                    let mut n_ally_v = 0.0f32;
+                    for dir in 0..6 {
+                        let nb = b.map.neighbors[ft as usize][dir];
+                        if nb >= 0 && b.map.levels[nb as usize] <= ft_lvl && b.occ_actor[nb as usize] >= 0 {
+                            let ou = b.occ_actor[nb as usize] as usize;
+                            let o = &b.actors[ou];
+                            if is_grave_chill_valid(o) {
+                                if o.side == side {
+                                    n_ally_v += 1.0;
+                                } else {
+                                    n_foe_v += 0.33;
+                                }
+                            }
+                        }
+                    }
+                    let sc = n_foe_v * 48.0 - n_ally_v * 32.0 + enemy_threat_score(fe) * 0.45;
+                    if sc > 15.0 && best_gc.map_or(true, |(bs, _)| sc > bs) {
+                        best_gc = Some((sc, ft));
+                    }
+                }
+                if let Some((_, bt)) = best_gc {
+                    push_cand_dedup(
+                        alts,
+                        CandidateAction {
+                            kind: THROW_BOMB_KIND,
+                            dest_tile: bt,
+                            target_uid: BOMB_SUB_GRAVE_CHILL,
+                            prio_q: 93,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    // Gen 88 (#66): Reforged Sanguine Curse (`actives.rf_sanguine_curse`, 3 AP / 0 Fat, r=1..7, |dL|<=4, single victim lock)
+    if (a.tac_abil_mask & TAC_RF_SANGUINE_CURSE) != 0 && !a.is_live_slot_root_unusable(SSID_RF_SANGUINE_CURSE) {
+        let has_active_victim = a.sanguine_victim_uid >= 0
+            && (a.sanguine_victim_uid as usize) < b.n_actors
+            && b.actors[a.sanguine_victim_uid as usize].alive()
+            && ((b.actors[a.sanguine_victim_uid as usize].effects2 & EFF2_SANGUINE_CURSE) != 0
+                || b.actors[a.sanguine_victim_uid as usize].sanguine_turns > 0);
+        if !has_active_victim {
+            let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_RF_SANGUINE_CURSE, 3, 0);
+            let (sc_rmin, sc_rmax) = a.slot_range(SSID_RF_SANGUINE_CURSE, 1, 7);
+            if a.ap >= sc_ap && (!a.uses_fatigue() || a.fat + sc_fat <= a.fat_max) {
+                let mut sc_items: Vec<(f32, i16)> = Vec::new();
+                for &fi in foes {
+                    let e = &b.actors[fi];
+                    let d = b.map.tile_dist(a.tile, e.tile);
+                    if (e.effects2 & EFF2_SANGUINE_CURSE) == 0
+                        && e.sanguine_turns <= 0
+                        && d >= sc_rmin
+                        && d <= sc_rmax
+                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+                    {
+                        let sc = enemy_threat_score(e) + (if e.uses_fatigue() { 25.0 } else { 5.0 }) + if a.hp < a.hp_max { 20.0 } else { 0.0 };
+                        sc_items.push((sc, fi as i16));
+                    }
+                }
+                push_top_targets(alts, &mut sc_items, 2, RF_SANGUINE_CURSE_KIND, a.tile, 92, 6);
+            }
+        }
+    }
+    // Gen 88 (#67): Reforged Wail (`actives.rf_wail`, 6 AP / 0 Fat, caster-centered r=1..6 morale scream)
+    if (a.tac_abil_mask & TAC_RF_WAIL) != 0 && !a.is_live_slot_root_unusable(SSID_RF_WAIL) {
+        let (w_ap, w_fat) = a.slot_ap_fat(SSID_RF_WAIL, 6, 0);
+        let (w_rmin, w_rmax) = a.slot_range(SSID_RF_WAIL, 1, 6);
+        if a.ap >= w_ap && (!a.uses_fatigue() || a.fat + w_fat <= a.fat_max) {
+            let mut best_w: Option<(f32, i16)> = None;
+            let mut n_vuln = 0i32;
+            for &fi in foes {
+                let e = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, e.tile);
+                if d >= w_rmin && d <= w_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4 {
+                    if e.morale != MORALE_IGNORE && e.morale != MORALE_FLEEING {
+                        n_vuln += 1;
+                    }
+                    let sc = enemy_threat_score(e) + ((w_rmax + 1 - d) as f32) * 8.0;
+                    if best_w.map_or(true, |(bs, _)| sc > bs) {
+                        best_w = Some((sc, fi as i16));
+                    }
+                }
+            }
+            if n_vuln >= 1 {
+                if let Some((_, wt)) = best_w {
+                    push_cand_dedup(
+                        alts,
+                        CandidateAction {
+                            kind: RF_WAIL_KIND,
+                            dest_tile: a.tile,
+                            target_uid: wt,
+                            prio_q: 92,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    // Gen 88 (#68): Reforged Schrat Sapling Root (`actives.rf_schrat_small_root`, 6 AP / 25 Fat, d=1, self-sacrifice root)
+    if (a.tac_abil_mask & TAC_SCHRAT_SMALL_ROOT) != 0 && !a.is_live_slot_root_unusable(SSID_SCHRAT_SMALL_ROOT) {
+        let (r_ap, r_fat) = a.slot_ap_fat(SSID_SCHRAT_SMALL_ROOT, 6, 25);
+        if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
+            let mut r_items: Vec<(f32, i16)> = Vec::new();
+            for &fi in foes {
+                let e = &b.actors[fi];
+                if !e.is_rooted()
+                    && (e.flags & FL_IMM_ROOT) == 0
+                    && b.map.tile_dist(a.tile, e.tile) == 1
+                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                {
+                    r_items.push((enemy_threat_score(e) + 25.0, fi as i16));
+                }
+            }
+            push_top_targets(alts, &mut r_items, 2, MON_SCHRAT_SMALL_ROOT_KIND, a.tile, 91, 6);
         }
     }
     // (79) Skillbook Cleanse (`sb_puri_skill`) & `rf_ancestral_summons` / Crusader player-side actives

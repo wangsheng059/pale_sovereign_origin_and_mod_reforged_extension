@@ -162,7 +162,6 @@ pub(super) fn add_weapon_attacks(
         let mut atk_items: Vec<(f32, i16)> = Vec::new();
         let mut best_rng_caster_hvt: Option<(f32, i16)> = None;
         let mut best_unsh_2h_hvt: Option<(f32, i16)> = None;
-        let mut any_hvt_or_lethal = false;
         for &fi in foes {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
@@ -183,9 +182,6 @@ pub(super) fn add_weapon_attacks(
                 let is_morale_vuln = !e.is_undead() && (e.morale == MORALE_WAVERING || e.morale == MORALE_BREAKING);
                 let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
                 let is_focus = is_side_focus_target(b, side, fi);
-                if is_lethal || is_hvt || is_regen_injured || is_focus || is_berserker || is_morale_vuln {
-                    any_hvt_or_lethal = true;
-                }
                 let (is_rc_hvt, is_2h_hvt, rng_adj) = if pri.is_ranged {
                     ranged_snipe_adjust(&a, e, is_lethal, any_unsh_or_hvt_c)
                 } else {
@@ -228,14 +224,8 @@ pub(super) fn add_weapon_attacks(
         }
         if !atk_items.is_empty() {
             atk_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-            // Emit Top-3 melee or Top-4 ranged focus-fire targets strictly under `ATTACK_PRIMARY_KIND (53)` with guaranteed HVT seats!
-            let cap_pri = if pri.is_ranged && (best_rng_caster_hvt.is_some() || best_unsh_2h_hvt.is_some()) {
-                4
-            } else if atk_items.len() >= 2 || any_hvt_or_lethal {
-                3
-            } else {
-                1
-            };
+            // Gen 88 (A3): Keep up to 6 primary targets (preserving ranged HVT seat priority).
+            let cap_pri = atk_items.len().min(6);
             let mut picked_pri: Vec<i16> = Vec::with_capacity(cap_pri);
             if pri.is_ranged {
                 for &(_, tu) in atk_items.iter().take(2) {
@@ -272,16 +262,27 @@ pub(super) fn add_weapon_attacks(
             }
         }
     }
-    // 8b. Universal Secondary Single-Target Attack (`kind = 10`, `"attack_alt"`, driven by `SSID_SECONDARY_ATTACK` + `sec_flags`):
-    //     Unifies Hammer Crush/Demolish Armor, Qatal Deathblow, Fencing Lunge, Flail Lash/Hail/Pound, Halberd Sunder,
-    //     Gash/Gouge/Rupture, Estoc/Sword Thrust, Throw Spear, Reforged Deep Impact / Flaming Arrows, and BGP Devastating Blow!
+    // 8b. Universal Secondary Single-Target Attacks (`kind = 10`, `"attack_alt"`):
+    //     Gen 88 (A3): Iterate ALL distinct secondary attack slots (`dest_tile = slot_idx >= 0`),
+    //     raise per-slot target cap to 4, and emit a lower baseline score when bonus triggers do not fire.
     if a.disarm_turns == 0 {
-        if let Some(alt_p) = AttackProfile::secondary_of(&a) {
-            let alt_sl_id = a.secondary_attack_slot().map(|s| s.ssid).unwrap_or(SSID_SECONDARY_ATTACK);
+        let (sec_idxs, sec_cnt) = a.secondary_attack_slot_indices();
+        let n_sec_iter = if sec_cnt > 0 { sec_cnt } else if AttackProfile::secondary_of(&a).is_some() { 1 } else { 0 };
+        for si in 0..n_sec_iter {
+            let slot_dest: i16 = if sec_cnt > 0 { sec_idxs[si] as i16 } else { -1 };
+            let Some(alt_p) = AttackProfile::secondary_slot_of(&a, slot_dest) else {
+                continue;
+            };
+            let slot_unusable = if slot_dest >= 0 {
+                a.is_live_slot_idx_root_unusable(slot_dest as usize)
+            } else {
+                let alt_sl_id = a.secondary_attack_slot().map(|s| s.ssid).unwrap_or(SSID_SECONDARY_ATTACK);
+                a.is_live_slot_root_unusable(alt_sl_id)
+            };
             let ranged_ok = !alt_p.is_ranged || (my_zoc == 0 && has_usable_ammo(&a));
             let lunge_ok = !alt_p.is_lunge || !a.is_rooted();
             let dev_cd_ok = (alt_p.sec_flags & SEC_FL_DEVASTATING_BLOW) == 0 || b.round > a.devastating_cd_until;
-            if !a.is_live_slot_root_unusable(alt_sl_id)
+            if !slot_unusable
                 && ranged_ok
                 && lunge_ok
                 && dev_cd_ok
@@ -321,71 +322,89 @@ pub(super) fn add_weapon_attacks(
                     let hc = calc_hitchance(b, uid, fi, &alt_p) as f32 * 0.01;
                     let (ehp, earm) = expected_damage_against(b, uid, fi, &alt_p);
                     let focus_b = if is_side_focus_target(b, side, fi) { 24.0 } else { 0.0 };
-                    let s_opt = if (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0 {
+                    let fallback_sc = hc * (ehp + 0.30 * earm) * 0.72 + enemy_threat_score(e) * 0.35 + focus_b * 0.5;
+                    let sc = if (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0 {
                         if e.body_arm >= 90 || e.head_arm >= 90 {
-                            Some(hc * earm * 0.85 + (e.body_arm.max(e.head_arm) as f32) * 0.22 + enemy_threat_score(e) * 0.45 + focus_b)
+                            hc * earm * 0.85 + (e.body_arm.max(e.head_arm) as f32) * 0.22 + enemy_threat_score(e) * 0.45 + focus_b
                         } else {
-                            None
+                            fallback_sc
                         }
                     } else if (sf & SEC_FL_DEATHBLOW) != 0 {
                         if deathblow_applies(e) {
-                            Some(hc * (ehp + 0.35 * earm) * 1.15 + 45.0 + enemy_threat_score(e) * 0.50 + focus_b)
+                            hc * (ehp + 0.35 * earm) * 1.15 + 45.0 + enemy_threat_score(e) * 0.50 + focus_b
                         } else {
-                            None
+                            fallback_sc
                         }
                     } else if (sf & SEC_FL_FORCE_HEAD) != 0 {
                         let soft_head = e.head_arm + 25 < e.body_arm || e.head_arm <= 55;
                         let sh_bypass = e.has_shield() && (e.effects & EFF_SHIELDWALL) == 0;
                         if soft_head || sh_bypass {
-                            Some(
-                                hc * (ehp + 0.30 * earm) * 0.90
-                                    + if e.head_arm <= 40 { 45.0 } else { 0.0 }
-                                    + if sh_bypass { 28.0 } else { 0.0 }
-                                    + enemy_threat_score(e) * 0.45
-                                    + focus_b,
-                            )
+                            hc * (ehp + 0.30 * earm) * 0.90
+                                + if e.head_arm <= 40 { 45.0 } else { 0.0 }
+                                + if sh_bypass { 28.0 } else { 0.0 }
+                                + enemy_threat_score(e) * 0.45
+                                + focus_b
                         } else {
-                            None
+                            fallback_sc
                         }
-                    } else if (sf & SEC_FL_BLEED_GASH) != 0 {
+                    } else if (sf & SEC_FL_BLEED_GASH) != 0 || alt_p.is_rupture {
                         if !e.is_undead() && e.body_arm <= 85 {
-                            Some(hc * ehp * 0.90 + if (e.flags & FL_IMM_BLEED) == 0 { 32.0 } else { 0.0 } + enemy_threat_score(e) * 0.45 + focus_b)
+                            let bl_w = if alt_p.is_rupture { 18.0 } else { 32.0 };
+                            hc * ehp * 0.90 + if (e.flags & FL_IMM_BLEED) == 0 { bl_w } else { 0.0 } + enemy_threat_score(e) * 0.45 + focus_b
                         } else {
-                            None
+                            fallback_sc
                         }
                     } else if (sf & SEC_FL_LUNGE) != 0 {
-                        Some(
-                            hc * (ehp + 0.30 * earm) * 0.85
-                                + if e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 { 45.0 } else { 0.0 }
-                                + enemy_threat_score(e) * 0.45
-                                + focus_b,
-                        )
+                        hc * (ehp + 0.30 * earm) * 0.85
+                            + if e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 { 45.0 } else { 0.0 }
+                            + enemy_threat_score(e) * 0.45
+                            + focus_b
                     } else if (sf & SEC_FL_SHIELD_BREAK) != 0 {
                         let sh_b = if e.has_shield() { 38.0 } else { 0.0 };
-                        Some(hc * (ehp + 0.45 * earm) * 0.92 + sh_b + enemy_threat_score(e) * 0.45 + focus_b)
+                        hc * (ehp + 0.45 * earm) * 0.92 + sh_b + enemy_threat_score(e) * 0.45 + focus_b
                     } else if (sf & SEC_FL_DEVASTATING_BLOW) != 0 {
-                        Some(hc * (ehp + 0.45 * earm) * 1.10 + 48.0 + enemy_threat_score(e) * 0.50 + focus_b)
+                        hc * (ehp + 0.45 * earm) * 1.10 + 48.0 + enemy_threat_score(e) * 0.50 + focus_b
                     } else if (sf & SEC_FL_GOUGE) != 0 {
                         let bl_b = if !e.is_undead() && (e.flags & FL_IMM_BLEED) == 0 { 36.0 } else { 0.0 };
-                        Some(hc * (ehp + 0.35 * earm) * 0.92 + bl_b + enemy_threat_score(e) * 0.45 + focus_b)
+                        hc * (ehp + 0.35 * earm) * 0.92 + bl_b + enemy_threat_score(e) * 0.45 + focus_b
                     } else if (sf & SEC_FL_DEEP_IMPACT) != 0 {
                         let deb_b = if e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 { 38.0 } else { 14.0 };
-                        Some(hc * (ehp + 0.40 * earm) * 0.92 + deb_b + enemy_threat_score(e) * 0.45 + focus_b)
+                        hc * (ehp + 0.40 * earm) * 0.92 + deb_b + enemy_threat_score(e) * 0.45 + focus_b
                     } else if (sf & SEC_FL_FLAMING_ARROWS) != 0 {
                         let mor_b = if !e.is_undead() && e.morale != MORALE_IGNORE { 34.0 } else { 8.0 };
-                        Some(hc * (ehp + 0.35 * earm) * 0.90 + mor_b + enemy_threat_score(e) * 0.45 + focus_b)
+                        hc * (ehp + 0.35 * earm) * 0.90 + mor_b + enemy_threat_score(e) * 0.45 + focus_b
                     } else if (sf & SEC_FL_DEEP_OR_POUND) != 0 {
                         let deb_b = if e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 { 32.0 } else { 10.0 };
-                        Some(hc * (ehp + 0.40 * earm) * 0.90 + deb_b + enemy_threat_score(e) * 0.45 + focus_b)
+                        hc * (ehp + 0.40 * earm) * 0.90 + deb_b + enemy_threat_score(e) * 0.45 + focus_b
                     } else {
-                        Some(hc * (ehp + 0.45 * earm) * 0.88 + enemy_threat_score(e) * 0.45 + focus_b)
+                        hc * (ehp + 0.45 * earm) * 0.88 + enemy_threat_score(e) * 0.45 + focus_b
                     };
-                    if let Some(sc) = s_opt {
-                        alt_items.push((sc - rip_pen_a, fi as i16));
-                    }
+                    alt_items.push((sc - rip_pen_a, fi as i16));
                 }
-                push_top_targets(alts, &mut alt_items, 2, 10, a.tile, 91, 7);
+                let out_dest = if slot_dest >= 0 { slot_dest } else { a.tile };
+                push_top_targets(alts, &mut alt_items, 4, 10, out_dest, 91, 5);
             }
+        }
+    }
+    // 8b1. Gen 88 (#70): Reforged Vampire Bite (`VAMPIRE_BITE_KIND = 89`, unarmed or disarmed only, 4 AP / 10 Fat, d=1)
+    if (a.tac_abil_mask & TAC_VAMPIRE_BITE) != 0
+        && (a.pri_is_wep == 0 || a.disarm_turns > 0)
+        && !a.is_live_slot_root_unusable(SSID_VAMPIRE_BITE)
+    {
+        let vb_p = AttackProfile::vampire_bite_of(&a);
+        if a.ap >= vb_p.ap_cost && (!a.uses_fatigue() || a.fat + vb_p.fat_cost <= a.fat_max) {
+            let mut vb_items: Vec<(f32, i16)> = Vec::new();
+            for &fi in foes {
+                let e = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, e.tile);
+                if d == 1 && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                    let hc = calc_hitchance(b, uid, fi, &vb_p) as f32 * 0.01;
+                    let (ehp, earm) = expected_damage_against(b, uid, fi, &vb_p);
+                    let sc = hc * (ehp + 0.25 * earm) + enemy_threat_score(e) * 0.40;
+                    vb_items.push((sc, fi as i16));
+                }
+            }
+            push_top_targets(alts, &mut vb_items, 4, VAMPIRE_BITE_KIND, a.tile, 91, 5);
         }
     }
 

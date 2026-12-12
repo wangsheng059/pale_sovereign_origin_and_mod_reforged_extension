@@ -2,7 +2,60 @@
 
 use super::profile::{AttackProfile, deathblow_applies, find_ranged_cover_blocker};
 use super::ghost::{pale_attack_mult, pale_direct_bonus};
+use crate::hex::surrounded_count;
 use crate::state::*;
+
+/// Gen 88 (#80): Exact `perk_rf_bear_down.nut` 8-status eligibility check.
+#[inline]
+pub fn target_has_bear_down_status(tgt: &FlatActor) -> bool {
+    tgt.is_stunned()
+        || tgt.daze_turns > 0
+        || tgt.stagger_turns > 0
+        || tgt.rattled_turns > 0
+        || tgt.is_rooted()
+        || tgt.is_sleeping()
+        || (tgt.effects & (EFF_STUNNED | EFF_DAZED | EFF_RATTLED | EFF_NET | EFF_SLEEPING | EFF_STAGGERED | EFF_ROOTED | EFF_WEB)) != 0
+}
+
+/// Gen 88 (#81): Exact `perk_rf_bone_breaker.nut` 5-status eligibility check.
+#[inline]
+pub fn target_has_bone_breaker_status(tgt: &FlatActor) -> bool {
+    tgt.is_stunned()
+        || tgt.is_sleeping()
+        || tgt.is_rooted()
+        || (tgt.effects & (EFF_SLEEPING | EFF_STUNNED | EFF_NET | EFF_WEB | EFF_ROOTED)) != 0
+}
+
+/// Gen 88 (#85): Exact `perk_rf_between_the_ribs.nut` multiplier (`1.0 + 0.10 * getSurroundedCount()`),
+/// returning `1.0` unless melee Dagger Piercing attack vs target not immune to surrounding.
+#[inline]
+pub fn between_the_ribs_mult(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> f32 {
+    let atk = &b.actors[atk_uid];
+    let tgt = &b.actors[tgt_uid];
+    if prof.is_ranged
+        || (atk.perks2 & PERK2_BETWEEN_THE_RIBS) == 0
+        || (atk.flags2 & FL2_HAS_DAGGER_WEP) == 0
+        || (tgt.perks & PERK_UNDERDOG) != 0
+        || (tgt.perks2 & PERK2_IMM_SURROUND) != 0
+    {
+        return 1.0;
+    }
+    let has_sdmg = (prof.dmg_meta & SDMG_KNOWN) != 0;
+    let is_pierce = if has_sdmg {
+        (prof.dmg_meta & SDMG_PIERCING) != 0
+    } else {
+        atk.pri_is_pierce != 0 || prof.is_puncture
+    };
+    if !is_pierce {
+        return 1.0;
+    }
+    let sc = (surrounded_count(b, tgt_uid) - 1).max(0);
+    if sc > 0 {
+        1.0 + 0.10 * (sc as f32)
+    } else {
+        1.0
+    }
+}
 
 /// Exact Reforged `onDamageReceived` (Armor + HP resolution) matching `engine.py:calc_hit_damage_received`.
 #[inline]
@@ -247,13 +300,43 @@ fn calc_expected_damage_part_f32(
 pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32) {
     let atk = &b.actors[atk_uid];
     let tgt = &b.actors[tgt_uid];
-    let mut avg_base = if prof.ghost_touch { 20.0 } else { 0.5 * ((atk.dmg_min + atk.dmg_max) as f32) };
-    if atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
+    let mut avg_base = if prof.ghost_touch {
+        20.0
+    } else if prof.is_vampire_bite {
+        27.5
+    } else {
+        0.5 * ((atk.dmg_min + atk.dmg_max) as f32)
+    };
+    if !prof.is_vampire_bite && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
         avg_base += 20.0;
     }
     let mut mult = prof.dmg_mult * atk.dmg_tot_mult * if prof.is_ranged { atk.ranged_mult } else { atk.melee_mult };
+    mult *= atk.shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof.is_ranged);
-    if !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
+    if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
+        mult *= 1.20;
+    }
+    // Gen 88 (#83): `perk.rf_calculated_strikes` (+20% dmg vs targets that have NOT started or finished turn; Wait keeps turn_started==1)
+    if (atk.perks2 & PERK2_CALCULATED_STRIKES) != 0 && tgt.turn_started == 0 && tgt.is_turn_done == 0 {
+        mult *= 1.20;
+    }
+    // Gen 88 (#84): `perk.rf_death_dealer` (+10% total dmg on melee AoE)
+    if !prof.is_ranged && prof.is_aoe && (atk.perks2 & PERK2_DEATH_DEALER) != 0 {
+        mult *= 1.10;
+    }
+    // Gen 88 (#86): `perk.rf_bully` (+10% melee dmg per positive morale tier lead)
+    if !prof.is_ranged
+        && (atk.perks2 & PERK2_BULLY) != 0
+        && atk.morale != MORALE_IGNORE
+        && tgt.morale != MORALE_IGNORE
+    {
+        let m_diff = (atk.morale as i32) - (tgt.morale as i32);
+        if m_diff > 0 {
+            mult *= 1.0 + 0.10 * (m_diff as f32);
+        }
+    }
     if (atk.effects & EFF_PALE_DEAD_CMD) != 0 && atk.side != tgt.side { mult *= 1.10; }
     if (atk.effects & EFF_PALE_FIRST_STRIKE) != 0 && atk.side != tgt.side && tgt.turn_started == 0 && tgt.is_turn_done == 0 { mult *= 1.25; }
     if (atk.effects & EFF_PALE_FLESH_FRENZY) != 0 {
@@ -329,8 +412,9 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
             eff_dir_add += if (atk.flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
         }
     }
-    // Exact Reforged `special.rf_direct_damage_limiter`: cap at 0.95 with excess converted to chance for 1.0
-    let raw_dir = (prof.dir_mult + eff_dir_add).max(0.0);
+    // Exact Reforged `special.rf_direct_damage_limiter` + Gen 88 (#85) `perk.rf_between_the_ribs` (DamageRegularMult & DamageDirectMult)
+    let rib_m = between_the_ribs_mult(b, atk_uid, tgt_uid, prof);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = (raw_dir - 0.95).min(0.95);
         0.95 * (1.0 - p_full) + 1.0 * p_full
@@ -341,7 +425,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     if !prof.is_ranged && (atk.effects & EFF_IJUG_CHARGED) != 0 {
         eff_avg_base += (atk.ijug_dmg.max(6)) as f32;
     }
-    let mut raw_reg = if prof.is_crush_armor { 0.0 } else { eff_avg_base * mult * atk.dmg_reg_mult };
+    let mut raw_reg = if prof.is_crush_armor { 0.0 } else { eff_avg_base * mult * atk.dmg_reg_mult * rib_m };
     let mut raw_arm = eff_avg_base * mult * prof.arm_mult;
     if tgt.bone_arm_pool > 0 && raw_reg > 0.0 {
         let absorb = (tgt.bone_arm_pool as f32).min(raw_reg);
@@ -377,6 +461,22 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         }
         if !prof.is_ranged && (prof.is_devastating || (prof.sec_flags & SEC_FL_DEVASTATING_BLOW) != 0) {
             hc_v += 35;
+        }
+        if prof.is_vampire_bite {
+            hc_v += 35;
+        }
+        if prof.is_ranged
+            && (atk.perks2 & PERK2_IRON_SIGHTS) != 0
+            && ((atk.flags & FL_IS_XBOW) != 0 || (atk.flags2 & FL2_HAS_FIREARM) != 0)
+        {
+            hc_v += 25;
+        }
+        if !prof.is_ranged
+            && (atk.perks2 & PERK2_BEAR_DOWN) != 0
+            && (atk.flags2 & FL2_HAS_MACE_WEP) != 0
+            && target_has_bear_down_status(tgt)
+        {
+            hc_v += 15;
         }
         (hc_v.clamp(0, 95) as f32) * 0.01
     };

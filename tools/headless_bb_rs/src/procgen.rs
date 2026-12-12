@@ -24,6 +24,19 @@ mod player;
 mod terrain;
 
 use enemy::make_enemy_unit;
+#[cfg(test)]
+pub fn test_make_enemy_unit(
+    uid: u16,
+    side: u8,
+    family: u8,
+    sub: u8,
+    tier: u8,
+    make_champ: bool,
+    rng: &mut FastRng,
+    is_night: bool,
+) -> FlatActor {
+    make_enemy_unit(uid, side, family, sub, tier, make_champ, rng, is_night)
+}
 use pale::{make_pale_ghost, make_pale_mentor};
 use player::make_player_unit;
 pub use terrain::generate_procedural_map;

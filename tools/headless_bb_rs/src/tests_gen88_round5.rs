@@ -1,0 +1,1116 @@
+//! Gen 88 Round 5 audit remediation tests (`#65-#86`, `U1-U3`, Section 3 procgen, `A1-A6`).
+//! Covers all 22 Round 5 skill/perk rules, live stat unbaking, enemy template AP/FatRec alignment,
+//! low-AP / multi-secondary / targeted-Taunt candidate generation, and 32-dim search feature fidelity.
+
+use crate::combat::*;
+use crate::policy::*;
+use crate::procgen::test_make_enemy_unit;
+use crate::search::{
+    extract_public_cands_meta_from_public, extract_public_graph_with_cands, F_CAND, F_ENT,
+};
+use crate::state::*;
+use serde_json::json;
+
+fn make_flat_state(seed: u64) -> FlatBattleState {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+        "rootId": 1, "tq": [], "tiles": [],
+        "actors": [{
+            "id": 1, "side": 0, "x": 0, "y": 0, "hp": 100, "hpMax": 100,
+            "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0,
+            "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+            "msk": 60, "rsk": 40, "mdef": 0, "rdef": 0, "init": 100,
+            "dMin": 20, "dMax": 20, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+        }]
+    })
+    .to_string();
+    let (mut b, _) = parse_live_public_json(&payload, seed).expect("make_flat_state");
+    b.n_actors = 0;
+    b.occ_actor = [-1; MAX_TILES];
+    b.tq_head = 0;
+    b.tq_tail = 0;
+    b
+}
+
+fn add_actor(b: &mut FlatBattleState, side: u8, x: i32, y: i32) -> usize {
+    let uid = b.n_actors;
+    let tile = (x * 16 + y) as i16;
+    let mut a = FlatActor::default();
+    a.uid = uid as u16;
+    a.side = side;
+    a.orig_side = side;
+    a.tile = tile;
+    a.flags = FL_ALIVE;
+    a.ap = 9;
+    a.ap_max = 9;
+    a.hp = 100;
+    a.hp_max = 100;
+    a.fat = 0;
+    a.fat_max = 140;
+    a.fat_rec = 15;
+    a.brav = 60;
+    a.init = 100;
+    a.msk = 80;
+    a.rsk = 80;
+    a.mdef = 10;
+    a.rdef = 10;
+    a.dmg_min = 40;
+    a.dmg_max = 40;
+    a.arm_mult = 1.0;
+    a.dir_mult = 0.30;
+    a.pri_ap = 4;
+    a.pri_fat = 10;
+    a.pri_min_r = 1;
+    a.pri_max_r = 1;
+    a.pri_is_wep = 1;
+    a.ideal_range = 1;
+    a.morale = MORALE_STEADY;
+    a.skills = SK_PRIMARY_MELEE;
+    a.r1_msk_unbaked = 80.0;
+    a.r1_rsk_unbaked = 80.0;
+    a.r1_mdef_unbaked = 10.0;
+    a.r1_rdef_unbaked = 10.0;
+    b.actors[uid] = a;
+    b.occ_actor[tile as usize] = uid as i16;
+    b.n_actors += 1;
+    uid
+}
+
+#[test]
+fn test_r5_00_invariants_f_ent_f_cand_skill_slot_size() {
+    assert_eq!(F_ENT, 54, "Gen 87 ONNX entity feature width must remain 54");
+    assert_eq!(F_CAND, 32, "Gen 87 ONNX candidate feature width must remain 32");
+    assert_eq!(
+        std::mem::size_of::<SkillSlot>(),
+        12,
+        "SkillSlot binary size must remain 12 bytes"
+    );
+}
+
+#[test]
+fn test_r5_01_u1_u2_u3_live_unbaking_and_bloodlust_fatigue() {
+    // U1: Poisoned unit with apMax=9 (and even legacy omitted apMax) + uPoisT=2 -> ap_max=11, dynamic_ap_max=9.
+    for omit_ap_max in [false, true] {
+        let mut actor = json!({
+            "id": 1, "side": 0, "x": 4, "y": 4, "hp": 100, "hpMax": 100,
+            "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+            "fat": 0, "fatMax": 120, "ap": 9, "uPoisT": 2,
+            "msk": 70, "rsk": 40, "mdef": 10, "rdef": 10, "init": 100,
+            "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+        });
+        if !omit_ap_max {
+            actor["apMax"] = json!(9);
+        }
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 1, "tq": [1], "tiles": [], "actors": [actor]
+        })
+        .to_string();
+        let (st, _) = parse_live_public_json(&payload, 501).expect("U1 parse");
+        assert_eq!(st.actors[0].ap_max, 11, "U1 omit={omit_ap_max}: base ap_max must unbake 9+2=11");
+        assert_eq!(st.actors[0].dynamic_ap_max(), 9, "U1 omit={omit_ap_max}: dynamic AP max must stay 9");
+    }
+
+    // U2: Corpse-poisoned non-undead with fatRec=15 (and omitted fatRec) + cPoisT=2 -> base 20, next recovery 15 (60 -> 45).
+    for omit_fat_rec in [false, true] {
+        let mut actor = json!({
+            "id": 1, "side": 0, "x": 4, "y": 4, "hp": 100, "hpMax": 100,
+            "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+            "fat": 60, "fatMax": 160, "ap": 9, "apMax": 9, "cPoisT": 2,
+            "msk": 70, "rsk": 40, "mdef": 10, "rdef": 10, "init": 100,
+            "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+        });
+        if !omit_fat_rec {
+            actor["fatRec"] = json!(15);
+        }
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 1, "tq": [1], "tiles": [], "actors": [actor]
+        })
+        .to_string();
+        let (mut st, _) = parse_live_public_json(&payload, 502).expect("U2 parse");
+        assert_eq!(st.actors[0].fat_rec, 20, "U2 omit={omit_fat_rec}: base fat_rec must unbake 15+5=20");
+        on_actor_turn_start(&mut st, 0);
+        assert_eq!(st.actors[0].fat, 45, "U2 omit={omit_fat_rec}: next turn recovery must be 15 (60->45)");
+    }
+
+    // U3: Bloodlust stacks must NOT double-multiply fatRec (20 w/ 2 stacks -> 26 / 23 / 20; 15 w/ 2 stacks -> 19 / 17 / 15).
+    for (base_rec, cur_rec, bld_st, expected_recs, pass_base) in [
+        (20, 26, 2, [26, 23, 20], true),
+        (20, 26, 2, [26, 23, 20], false),
+        (15, 19, 2, [19, 17, 15], true),
+        (15, 19, 2, [19, 17, 15], false),
+    ] {
+        let mut actor = json!({
+            "id": 1, "side": 0, "x": 4, "y": 4, "hp": 100, "hpMax": 100,
+            "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+            "fat": 100, "fatMax": 180, "ap": 9, "apMax": 9,
+            "fatRec": cur_rec, "bldSt": bld_st,
+            "msk": 70, "rsk": 40, "mdef": 10, "rdef": 10, "init": 100,
+            "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+        });
+        if pass_base {
+            actor["baseFatRec"] = json!(base_rec);
+        }
+        let payload = json!({
+            "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+            "rootId": 1, "tq": [1], "tiles": [], "actors": [actor]
+        })
+        .to_string();
+        let (mut st, _) = parse_live_public_json(&payload, 503).expect("U3 parse");
+        assert_eq!(st.actors[0].fat_rec, base_rec, "U3 base_rec mismatch (pass_base={pass_base})");
+        for (turn_i, &exp_rec) in expected_recs.iter().enumerate() {
+            st.actors[0].fat = 100;
+            on_actor_turn_start(&mut st, 0);
+            assert_eq!(
+                100 - st.actors[0].fat,
+                exp_rec,
+                "U3 turn {turn_i} (base={base_rec}, pass_base={pass_base}) recovery mismatch"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_r5_02_audit65_bestial_vigor() {
+    let mut b = make_flat_state(504);
+    let u0 = add_actor(&mut b, 0, 5, 5);
+    let _e0 = add_actor(&mut b, 1, 6, 5);
+    b.actors[u0].ap = 1;
+    b.actors[u0].fat = 80;
+    b.actors[u0].tac_abil_mask |= TAC_RF_BESTIAL_VIGOR;
+    b.actors[u0].push_skill_slot(SkillSlot {
+        ssid: SSID_RF_BESTIAL_VIGOR,
+        ap_cost: 0,
+        fat_cost: 0,
+        min_r: 0,
+        max_r: 0,
+        hit_bonus: 0,
+        dmg_mult_pct: 100,
+        arm_mult_pct: 0,
+        flags: SSLOT_FL_USABLE,
+        dir_mult_pct: 0,
+        sec_flags: 0,
+    });
+
+    let cands = generate_candidates_rs(&b, u0, 32);
+    let bv = cands
+        .iter()
+        .find(|c| c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_BESTIAL_VIGOR)
+        .copied()
+        .expect("#65 Bestial Vigor must be emitted even at 1 AP");
+
+    assert_eq!(execute_candidate_rs(&mut b, u0, &bv, 0), 1);
+    assert_eq!(b.actors[u0].ap, 4, "1 AP + 3 AP = 4 AP");
+    assert_eq!(b.actors[u0].fat, 40, "80 Fat halved to 40");
+    assert_eq!(b.actors[u0].dynamic_ap_max(), 12, "Turn AP max boosted by +3");
+    assert_eq!(b.actors[u0].bestial_vigor_spent, 1);
+    assert_ne!(b.actors[u0].effects2 & EFF2_BESTIAL_VIGOR, 0);
+
+    b.actors[u0].is_turn_done = 1;
+    on_actor_turn_end(&mut b, u0);
+    assert_eq!(b.actors[u0].effects2 & EFF2_BESTIAL_VIGOR, 0, "Turn-end clears temporary AP bonus");
+    assert_eq!(b.actors[u0].dynamic_ap_max(), 9);
+    assert_eq!(b.actors[u0].bestial_vigor_spent, 1, "Spent flag persists for battle");
+    assert!(!execute_tactical_buff_targeted_rs(&mut b, u0, BUFF_SUB_BESTIAL_VIGOR, -1));
+}
+
+#[test]
+fn test_r5_03_audit66_sanguine_curse() {
+    let mut b = make_flat_state(505);
+    let caster = add_actor(&mut b, 1, 5, 5);
+    let v1 = add_actor(&mut b, 0, 8, 5);
+    let v2 = add_actor(&mut b, 0, 9, 5);
+    b.actors[caster].hp = 95;
+    b.actors[caster].hp_max = 100;
+    b.actors[caster].tac_abil_mask |= TAC_RF_SANGUINE_CURSE;
+    b.actors[v1].fat_max = 100;
+    b.actors[v1].fat = 30;
+    b.actors[v1].fat_rec = 15;
+
+    assert!(execute_rf_sanguine_curse_rs(&mut b, caster, v1));
+    assert_eq!(b.actors[caster].ap, 6, "3 AP cost");
+    assert_eq!(b.actors[caster].sanguine_victim_uid, v1 as i16);
+    assert_eq!(b.actors[v1].sanguine_caster_uid, caster as i16);
+    assert_eq!(b.actors[v1].fat_max, 80, "StaminaMult *= 0.80");
+    assert_eq!(b.actors[v1].sanguine_turns, 2);
+    // Single-victim lock rejects casting on v2 while v1 is cursed.
+    assert!(!execute_rf_sanguine_curse_rs(&mut b, caster, v2));
+
+    // Victim turn start recovers 15 - 3 = 12 fatigue.
+    on_actor_turn_start(&mut b, v1);
+    assert_eq!(b.actors[v1].fat, 18, "Fatigue recovery reduced 15 -> 12 (30 -> 18)");
+
+    // Victim turn end: 10 direct HP drain + 10 caster heal capped at hp_max (95 -> 100).
+    b.actors[v1].is_turn_done = 1;
+    on_actor_turn_end(&mut b, v1);
+    assert_eq!(b.actors[v1].hp, 90);
+    assert_eq!(b.actors[caster].hp, 100, "Caster heal capped at hp_max");
+    assert_eq!(b.actors[v1].sanguine_turns, 1);
+
+    // Caster early death immediately clears victim curse & restores fat_max!
+    b.actors[caster].hp = 0;
+    on_actor_killed(&mut b, Some(v1), caster, false);
+    assert_eq!(b.actors[v1].effects2 & EFF2_SANGUINE_CURSE, 0);
+    assert_eq!(b.actors[v1].sanguine_turns, 0);
+    assert_eq!(b.actors[v1].fat_max, 100, "fat_max restored on caster death");
+}
+
+#[test]
+fn test_r5_04_audit67_rf_wail() {
+    let mut b = make_flat_state(506);
+    let caster = add_actor(&mut b, 1, 5, 5);
+    let near_foe = add_actor(&mut b, 0, 6, 5); // d=1 -> penalty -30
+    let far_foe = add_actor(&mut b, 0, 11, 5); // d=6 -> penalty -5
+    b.actors[caster].tac_abil_mask |= TAC_RF_WAIL;
+    b.actors[near_foe].brav = 35;
+    b.actors[far_foe].brav = 95;
+
+    let mut near_dropped = 0;
+    let mut far_dropped = 0;
+    for seed in 1..=30u64 {
+        let mut s = b.fast_clone(seed);
+        assert!(execute_rf_wail_rs(&mut s, caster, near_foe));
+        assert_eq!(s.actors[caster].ap, 3, "6 AP cost");
+        if s.actors[near_foe].pale.malaise {
+            near_dropped += 1;
+            assert!(s.actors[near_foe].morale < MORALE_STEADY);
+        }
+        if s.actors[far_foe].pale.malaise {
+            far_dropped += 1;
+        }
+    }
+    assert!(near_dropped > 15, "Adjacent low-bravery foe should frequently drop morale & gain malaise (got {near_dropped})");
+    assert!(near_dropped > far_dropped, "Distance scaling -30 vs -5 must hit adjacent foe harder");
+}
+
+#[test]
+fn test_r5_05_audit68_schrat_small_root() {
+    let mut b = make_flat_state(507);
+    let sapling = add_actor(&mut b, 1, 5, 5);
+    let _other_foe = add_actor(&mut b, 1, 9, 5);
+    let victim = add_actor(&mut b, 0, 6, 5);
+    b.actors[sapling].tac_abil_mask |= TAC_SCHRAT_SMALL_ROOT;
+    b.push_tq(sapling as u16);
+    b.push_tq(victim as u16);
+
+    let sap_tile = b.actors[sapling].tile;
+    assert!(execute_schrat_small_root_rs(&mut b, sapling, victim));
+    assert!(!b.actors[sapling].alive(), "Sapling sacrifices itself");
+    assert_eq!(b.occ_actor[sap_tile as usize], -1, "Sapling tile freed");
+    assert!(b.actors[victim].is_rooted(), "Victim is rooted");
+
+    // Victim generates & can execute break_free.
+    let cands = generate_candidates_rs(&b, victim, 32);
+    assert!(cands.iter().any(|c| c.kind == BREAK_FREE_KIND));
+    b.actors[victim].msk = 150;
+    b.actors[victim].r1_msk_unbaked = 150.0;
+    assert!(execute_break_free_rs(&mut b, victim));
+    // Dead sapling cannot start a turn and is skipped when advancing the turn queue.
+    assert!(!on_actor_turn_start(&mut b, sapling));
+    let mut next_alive = None;
+    while let Some(u) = b.pop_tq() {
+        if b.actors[u as usize].alive() {
+            next_alive = Some(u);
+            break;
+        }
+    }
+    assert_eq!(next_alive, Some(victim as u16), "Dead sapling must not be activated from turn queue");
+}
+
+#[test]
+fn test_r5_06_audit69_grave_chill_bomb() {
+    let mut b = make_flat_state(508);
+    let up_tile = (6 * 16 + 5) as usize;
+    std::sync::Arc::make_mut(&mut b.map).levels[up_tile] = 1;
+
+    let thrower = add_actor(&mut b, 0, 5, 5);
+    let up_foe = add_actor(&mut b, 1, 6, 5);
+    let flat_foe = add_actor(&mut b, 1, 7, 5);
+    let adj_foe = add_actor(&mut b, 1, 8, 5);
+    b.actors[thrower].bomb_mask |= BOMB_GRAVE_CHILL;
+
+    let up_foe_t = b.actors[up_foe].tile;
+    let flat_foe_t = b.actors[flat_foe].tile;
+
+    // Uphill throw is strictly forbidden.
+    assert!(!execute_throw_bomb_rs(&mut b, thrower, up_foe_t, BOMB_SUB_GRAVE_CHILL));
+
+    // Flat throw consumes bomb, grants Double Grip (1.25x), applies 2-turn Grave Chill.
+    let pre_mult = b.actors[thrower].melee_mult;
+    let mut splash_hits = 0;
+    for seed in 1..=30u64 {
+        let mut s = b.fast_clone(seed);
+        assert!(execute_throw_bomb_rs(&mut s, thrower, flat_foe_t, BOMB_SUB_GRAVE_CHILL));
+        assert_eq!(s.actors[thrower].bomb_mask & BOMB_GRAVE_CHILL, 0);
+        assert!((s.actors[thrower].melee_mult - pre_mult * 1.25).abs() < 1e-4);
+        assert_eq!(s.actors[flat_foe].grave_chill_turns, 2);
+        if s.actors[adj_foe].grave_chill_turns > 0 {
+            splash_hits += 1;
+        }
+    }
+    assert!(splash_hits > 0 && splash_hits < 30, "33% neighbor splash expected (got {splash_hits}/30)");
+
+    // Verify 2 -> 1 -> 0 turn decay & stat/AP multipliers (`0.70 / +2`, `0.85 / +1`, `1.00 / +0`).
+    assert!(execute_throw_bomb_rs(&mut b, thrower, flat_foe_t, BOMB_SUB_GRAVE_CHILL));
+    assert!((b.actors[flat_foe].grave_chill_mult() - 0.70).abs() < 1e-4);
+    assert_eq!(b.actors[flat_foe].step_ap_fat(0, 0).0, 4);
+    on_actor_turn_start(&mut b, flat_foe);
+    assert_eq!(b.actors[flat_foe].grave_chill_turns, 1);
+    assert!((b.actors[flat_foe].grave_chill_mult() - 0.85).abs() < 1e-4);
+    assert_eq!(b.actors[flat_foe].step_ap_fat(0, 0).0, 3);
+    on_actor_turn_start(&mut b, flat_foe);
+    assert_eq!(b.actors[flat_foe].grave_chill_turns, 0);
+    assert_eq!(b.actors[flat_foe].effects2 & EFF2_GRAVE_CHILL, 0);
+    assert!((b.actors[flat_foe].grave_chill_mult() - 1.00).abs() < 1e-4);
+    assert_eq!(b.actors[flat_foe].step_ap_fat(0, 0).0, 2);
+}
+
+#[test]
+fn test_r5_07_audit70_vampire_bite() {
+    let mut b = make_flat_state(509);
+    let vamp = add_actor(&mut b, 1, 5, 5);
+    let tgt = add_actor(&mut b, 0, 6, 5);
+    b.actors[vamp].tac_abil_mask |= TAC_VAMPIRE_BITE;
+    b.actors[vamp].dmg_min = 60;
+    b.actors[vamp].dmg_max = 80;
+    b.actors[vamp].pri_is_wep = 1;
+    b.actors[tgt].body_arm = 100;
+    b.actors[tgt].body_arm_max = 100;
+
+    // Armed & not disarmed: Vampire Bite is unusable.
+    assert!(!execute_vampire_bite_rs(&mut b, vamp, tgt));
+
+    // Disarmed: Vampire Bite IS usable and uses 20..35 dmg, 0.5x arm, +35 head, +15 MSk.
+    b.actors[vamp].disarm_turns = 1;
+    let vp = AttackProfile::vampire_bite_of(&b.actors[vamp]);
+    assert!(vp.is_vampire_bite);
+    assert_eq!((vp.ap_cost, vp.fat_cost, vp.hit_bonus), (4, 10, 15));
+    let hc_bite = calc_hitchance(&b, vamp, tgt, &vp);
+    let mut base_p = AttackProfile::primary_of(&b.actors[vamp]);
+    base_p.hit_bonus = 0;
+    let hc_base = calc_hitchance(&b, vamp, tgt, &base_p);
+    assert_eq!(hc_bite, (hc_base + 15).clamp(5, 95));
+    assert!(execute_vampire_bite_rs(&mut b, vamp, tgt));
+    assert_eq!(b.actors[vamp].ap, 5);
+    assert_eq!(b.actors[vamp].fat, 10);
+}
+
+#[test]
+fn test_r5_08_audit71_rupture_vs_gash() {
+    let mut b = make_flat_state(510);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let tgt = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].msk = 95;
+    b.actors[atk].r1_msk_unbaked = 95.0;
+    b.actors[atk].dmg_min = 40;
+    b.actors[atk].dmg_max = 40;
+    b.actors[tgt].mdef = 20;
+    b.actors[tgt].r1_mdef_unbaked = 20.0;
+    b.actors[tgt].body_arm = 0;
+    b.actors[tgt].head_arm = 0;
+
+    b.actors[atk].push_skill_slot(SkillSlot {
+        ssid: SSID_RUPTURE,
+        ap_cost: 5,
+        fat_cost: 12,
+        min_r: 1,
+        max_r: 2,
+        hit_bonus: 5,
+        dmg_mult_pct: 100,
+        arm_mult_pct: 100,
+        flags: SSLOT_FL_ATK | SSLOT_FL_USABLE,
+        dir_mult_pct: 25,
+        sec_flags: 0,
+    });
+    let rp = AttackProfile::secondary_slot_of(&b.actors[atk], 0).expect("rupture profile");
+    assert!(rp.is_rupture);
+    // At d=1 without Polearm Mastery: +5 - 15 = -10 net -> 95 - 20 - 10 = 65%.
+    assert_eq!(calc_hitchance(&b, atk, tgt, &rp), 65);
+    b.actors[atk].perks |= PERK_MAST_POLEARM;
+    assert_eq!(calc_hitchance(&b, atk, tgt, &rp), 80);
+
+    // Hit applies exactly 1 bleed stack (NOT Gash's 3 stacks).
+    b.actors[atk].msk = 150;
+    b.actors[atk].r1_msk_unbaked = 150.0;
+    assert!(execute_attack(&mut b, atk, tgt, &rp));
+    assert_eq!(b.actors[tgt].bleed_stacks, 1, "Rupture must inflict 1 bleed stack, not Gash's 3");
+}
+
+#[test]
+fn test_r5_09_audit72_dynamic_duo() {
+    let mut b = make_flat_state(511);
+    let a0 = add_actor(&mut b, 0, 5, 5);
+    let a1 = add_actor(&mut b, 0, 6, 5);
+    let a2 = add_actor(&mut b, 0, 5, 7);
+    let foe = add_actor(&mut b, 1, 6, 6);
+    b.actors[a0].tac_abil_mask |= TAC_DYNAMIC_DUO_SELECT;
+    b.push_tq(a2 as u16);
+    b.push_tq(foe as u16);
+    b.push_tq(a1 as u16);
+
+    // 0 AP Select Partner binds a0 <-> a1.
+    assert!(execute_dynamic_duo_select_rs(&mut b, a0, a1));
+    assert_eq!(b.actors[a0].ap, 9);
+    assert_eq!(b.actors[a0].duo_partner_uid, a1 as i16);
+    assert_eq!(b.actors[a1].duo_partner_uid, a0 as i16);
+    assert_ne!(b.actors[a0].tac_abil_mask & TAC_DYNAMIC_DUO_SHUFFLE, 0);
+
+    // Non-partner rejected; valid partner swaps & moves a1 to TQ front; 2nd use same turn blocked.
+    assert!(!execute_dynamic_duo_shuffle_rs(&mut b, a0, a2));
+    let (t0, t1) = (b.actors[a0].tile, b.actors[a1].tile);
+    assert!(execute_dynamic_duo_shuffle_rs(&mut b, a0, a1));
+    assert_eq!((b.actors[a0].tile, b.actors[a1].tile), (t1, t0));
+    assert_eq!(b.turn_queue[b.tq_head], a1 as u16, "Partner moved to TQ front");
+    assert!(!execute_dynamic_duo_shuffle_rs(&mut b, a0, a1), "1/turn limit");
+
+    // Lone pair (+10 MSk / +10 MDef) active when 3rd ally is NOT adjacent, disabled when 3rd ally steps adjacent!
+    b.actors[a0].duo_atk_mask |= 1u64 << foe;
+    b.actors[a0].duo_def_mask |= 1u64 << foe;
+    assert!(b.is_dynamic_duo_enabled(a0).is_some());
+    let p_a0 = AttackProfile::primary_of(&b.actors[a0]);
+    let hc_on = calc_hitchance(&b, a0, foe, &p_a0);
+    // Move a2 adjacent to a0 on the side away from foe (6,6) so surround bonus on foe stays unchanged!
+    let adj_t = b.map.neighbors[b.actors[a0].tile as usize]
+        .iter()
+        .copied()
+        .find(|&nt| nt >= 0 && b.occ_actor[nt as usize] < 0 && b.map.tile_dist(nt, b.actors[foe].tile) > 1)
+        .unwrap();
+    let old_a2 = b.actors[a2].tile;
+    b.occ_actor[old_a2 as usize] = -1;
+    b.actors[a2].tile = adj_t;
+    b.occ_actor[adj_t as usize] = a2 as i16;
+    assert!(b.is_dynamic_duo_enabled(a0).is_none());
+    let hc_off = calc_hitchance(&b, a0, foe, &p_a0);
+    assert_eq!(hc_on - hc_off, 10, "Dynamic Duo +10 MSk requires lone pair");
+}
+
+#[test]
+fn test_r5_10_audit73_combo() {
+    let mut b = make_flat_state(512);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let tgt = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].perks2 |= PERK2_COMBO;
+    b.actors[atk].ap = 9;
+    b.actors[atk].pri_ap = 4;
+    b.actors[tgt].hp = 300;
+    b.actors[tgt].hp_max = 300;
+
+    // 9 AP -> 1st 4 AP slash leaves 5 AP & arms combo -> 2nd slash costs 3 AP -> 2 AP remaining!
+    let p1 = AttackProfile::primary_of(&b.actors[atk]);
+    assert_eq!(p1.ap_cost, 4);
+    assert!(execute_attack(&mut b, atk, tgt, &p1));
+    assert_eq!(b.actors[atk].ap, 5);
+    assert_eq!(b.actors[atk].combo_active, 1);
+
+    let p2 = AttackProfile::primary_of(&b.actors[atk]);
+    assert_eq!(p2.ap_cost, 3, "Combo discounts >3 AP attack by 1");
+    assert!(execute_attack(&mut b, atk, tgt, &p2));
+    assert_eq!(b.actors[atk].ap, 2, "9 -> 5 -> 2 AP");
+    assert_eq!(b.actors[atk].combo_active, 0, "Combo consumed on follow-up skill");
+
+    // 3 AP boundary is NOT discounted to 2 AP; wait clears combo_active.
+    b.actors[atk].combo_active = 1;
+    b.actors[atk].pri_ap = 3;
+    assert_eq!(AttackProfile::primary_of(&b.actors[atk]).ap_cost, 3);
+    wait_actor_turn(&mut b, atk);
+    assert_eq!(b.actors[atk].combo_active, 0);
+}
+
+#[test]
+fn test_r5_11_audit74_double_strike() {
+    let mut b = make_flat_state(513);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let tgt = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].perks2 |= PERK2_DOUBLE_STRIKE;
+    b.actors[atk].msk = 150;
+    b.actors[atk].r1_msk_unbaked = 150.0;
+    b.actors[tgt].hp = 300;
+    b.actors[tgt].hp_max = 300;
+
+    let p = AttackProfile::primary_of(&b.actors[atk]);
+    let (ehp_base, _) = expected_damage_against(&b, atk, tgt, &p);
+    assert!(execute_attack(&mut b, atk, tgt, &p));
+    assert_eq!(b.actors[atk].double_strike_active, 1);
+    let (ehp_ds, _) = expected_damage_against(&b, atk, tgt, &p);
+    assert!((ehp_ds / ehp_base - 1.20).abs() < 0.03, "Double Strike must give 1.20x melee damage");
+
+    // Moving clears Double Strike.
+    let dest = (4 * 16 + 5) as i16;
+    assert!(move_actor(&mut b, atk, dest, 2, 4, 1));
+    assert_eq!(b.actors[atk].double_strike_active, 0);
+
+    // Miss clears Double Strike.
+    b.actors[atk].tile = (5 * 16 + 5) as i16;
+    b.actors[atk].double_strike_active = 1;
+    b.actors[atk].msk = 1;
+    b.actors[atk].r1_msk_unbaked = 1.0;
+    b.actors[tgt].mdef = 150;
+    b.actors[tgt].r1_mdef_unbaked = 150.0;
+    b.actors[atk].ap = 9;
+    let mut missed = false;
+    for seed in 1..=20u64 {
+        let mut s = b.fast_clone(seed);
+        let hp_before = s.actors[tgt].hp;
+        execute_attack(&mut s, atk, tgt, &p);
+        if s.actors[tgt].hp == hp_before {
+            assert_eq!(s.actors[atk].double_strike_active, 0, "Miss must clear Double Strike");
+            missed = true;
+            break;
+        }
+    }
+    assert!(missed);
+}
+
+#[test]
+fn test_r5_12_audit75_hip_shooter() {
+    let payload = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+        "rootId": 1, "tq": [1, 2], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 3, "y": 5, "hp": 100, "hpMax": 100,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 90, "mdef": 10, "rdef": 10, "init": 100,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 3, "pFat": 10, "pMinR": 2, "pMaxR": 7,
+                "isRng": true, "isBow": true, "ammo": 10, "turnDone": 0,
+                "hasHip": true, "hipCnt": 0,
+                "perks": ["perk.rf_hip_shooter"],
+                "skSlots": [["actives.quick_shot", 3, 10, 2, 7, 0, 0, 100, 100, 11]]
+            },
+            {
+                "id": 2, "side": 1, "x": 7, "y": 5, "hp": 300, "hpMax": 300,
+                "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 10, "rdef": 5, "init": 80,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 514).expect("Hip Shooter parse");
+    let p1 = AttackProfile::primary_of(&st.actors[0]);
+    assert_eq!((p1.ap_cost, p1.fat_cost), (3, 10), "Live 3 AP slot must NOT double-discount to 2 AP");
+    assert!(execute_attack(&mut st, 0, 1, &p1));
+    assert_eq!((st.actors[0].ap, st.actors[0].fat, st.actors[0].hip_shooter_cnt), (6, 10, 1));
+
+    let p2 = AttackProfile::primary_of(&st.actors[0]);
+    assert_eq!((p2.ap_cost, p2.fat_cost), (3, 11), "2nd quick_shot costs 10 * 1.10 = 11 Fat");
+    assert!(execute_attack(&mut st, 0, 1, &p2));
+    assert_eq!((st.actors[0].ap, st.actors[0].fat), (3, 21), "Cumulative fatigue = 21");
+
+    st.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut st, 0);
+    assert_eq!(st.actors[0].hip_shooter_cnt, 0);
+}
+
+#[test]
+fn test_r5_13_audit76_iron_sights_and_shellshocked() {
+    let mut b = make_flat_state(515);
+    let gunner = add_actor(&mut b, 0, 3, 5);
+    let living = add_actor(&mut b, 1, 6, 5);
+    let undead = add_actor(&mut b, 1, 6, 6);
+    b.actors[gunner].perks2 |= PERK2_IRON_SIGHTS;
+    b.actors[gunner].flags |= FL_IS_RANGED | FL_IS_LOADED;
+    b.actors[gunner].flags2 |= FL2_HAS_FIREARM;
+    b.actors[gunner].ammo = 10;
+    b.actors[gunner].pri_min_r = 1;
+    b.actors[gunner].pri_max_r = 5;
+    b.actors[gunner].rsk = 150;
+    b.actors[gunner].r1_rsk_unbaked = 150.0;
+    b.actors[gunner].head_chance = 75; // +25 from Iron Sights = 100% head hit!
+    b.actors[gunner].dmg_min = 15;
+    b.actors[gunner].dmg_max = 15;
+    b.actors[living].hp = 200;
+    b.actors[living].hp_max = 200;
+    b.actors[undead].hp = 200;
+    b.actors[undead].hp_max = 200;
+    b.actors[undead].morale = MORALE_IGNORE;
+
+    let p = AttackProfile::primary_of(&b.actors[gunner]);
+    assert!(execute_attack(&mut b, gunner, living, &p));
+    assert_eq!(b.actors[living].shellshocked_turns, 3, "Firearm head hit applies 3-turn Shellshocked");
+    assert!((b.actors[living].shellshocked_mult() - 0.85).abs() < 1e-4);
+
+    // MORALE_IGNORE target is immune to Shellshocked.
+    b.actors[gunner].ap = 9;
+    b.actors[gunner].flags |= FL_IS_LOADED;
+    assert!(execute_attack(&mut b, gunner, undead, &p));
+    assert_eq!(b.actors[undead].shellshocked_turns, 0);
+
+    // Crossbow does NOT apply Shellshocked (only +25 head chance).
+    b.actors[living].shellshocked_turns = 0;
+    b.actors[living].effects2 &= !EFF2_SHELLSHOCKED;
+    b.actors[gunner].flags2 &= !FL2_HAS_FIREARM;
+    b.actors[gunner].flags |= FL_IS_XBOW | FL_IS_LOADED;
+    b.actors[gunner].ap = 9;
+    let px = AttackProfile::primary_of(&b.actors[gunner]);
+    assert!(execute_attack(&mut b, gunner, living, &px));
+    assert_eq!(b.actors[living].shellshocked_turns, 0, "Crossbow must not apply Shellshocked");
+}
+
+#[test]
+fn test_r5_14_audit77_opportunist() {
+    let mut b = make_flat_state(516);
+    let thrower = add_actor(&mut b, 0, 5, 5);
+    let foe = add_actor(&mut b, 1, 7, 5);
+    b.actors[thrower].perks2 |= PERK2_OPPORTUNIST;
+    b.actors[thrower].opp_attacks_rem = 2;
+    b.actors[thrower].opp_turns_rem = 2;
+    b.actors[thrower].flags |= FL_IS_RANGED | FL_IS_THROW;
+    b.actors[thrower].ammo = 3;
+    b.actors[thrower].ammo_max = 5;
+    b.actors[thrower].pri_ap = 4;
+    b.actors[thrower].pri_fat = 10;
+    b.actors[thrower].pri_min_r = 2;
+    b.actors[thrower].pri_max_r = 4;
+    b.actors[foe].hp = 300;
+    b.actors[foe].hp_max = 300;
+
+    // First 2 throws in R1-2 halve AP: 4 -> 2 AP.
+    let p1 = AttackProfile::primary_of(&b.actors[thrower]);
+    assert_eq!(p1.ap_cost, 2);
+    assert!(execute_attack(&mut b, thrower, foe, &p1));
+    let p2 = AttackProfile::primary_of(&b.actors[thrower]);
+    assert_eq!(p2.ap_cost, 2);
+    assert!(execute_attack(&mut b, thrower, foe, &p2));
+    // 3rd throw returns to full 4 AP.
+    let p3 = AttackProfile::primary_of(&b.actors[thrower]);
+    assert_eq!(p3.ap_cost, 4);
+
+    // Place an unused enemy corpse at (5, 4) -> stepping onto it refills +1 ammo & primes 0 AP / 0.5x Fat!
+    let corpse_t = (5 * 16 + 4) as i16;
+    b.corpse_tile[corpse_t as usize] = CORPSE_PRESENT | CORPSE_SIDE1;
+    let ammo_pre = b.actors[thrower].ammo;
+    b.actors[thrower].ap = 2; // after 2-AP step, 0 AP remains!
+    assert!(move_actor(&mut b, thrower, corpse_t, 2, 4, 1));
+    assert_eq!(b.actors[thrower].ap, 0);
+    assert_eq!(b.actors[thrower].ammo, ammo_pre + 1);
+    assert_eq!(b.actors[thrower].opp_primed, 1);
+    assert_ne!(b.corpse_tile[corpse_t as usize] & CORPSE_OPPORTUNIST_USED, 0);
+
+    // Primed throw is 0 AP / 5 Fat and works even at 0 AP!
+    let p_primed = AttackProfile::primary_of(&b.actors[thrower]);
+    assert_eq!((p_primed.ap_cost, p_primed.fat_cost), (0, 5));
+    let cands = generate_candidates_rs(&b, thrower, 32);
+    assert!(cands.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == foe as i16));
+    assert!(execute_attack(&mut b, thrower, foe, &p_primed));
+    assert_eq!(b.actors[thrower].opp_primed, 0);
+}
+
+#[test]
+fn test_r5_15_audit78_flail_spinner() {
+    let mut b = make_flat_state(517);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let tgt = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].perks2 |= PERK2_FLAIL_SPINNER;
+    b.actors[atk].flags2 |= FL2_HAS_FLAIL_WEP;
+    b.actors[atk].msk = 55;
+    b.actors[atk].r1_msk_unbaked = 55.0;
+    b.actors[tgt].mdef = 45;
+    b.actors[tgt].r1_mdef_unbaked = 45.0; // 10% hit chance so initial misses are common
+    b.actors[tgt].hp = 400;
+    b.actors[tgt].hp_max = 400;
+    b.actors[atk].dmg_min = 40;
+    b.actors[atk].dmg_max = 40;
+
+    let p = AttackProfile::primary_of(&b.actors[atk]);
+    let mut half_dmg_hits = 0;
+    for seed in 1..=120u64 {
+        let mut s = b.fast_clone(seed);
+        execute_attack(&mut s, atk, tgt, &p);
+        let lost = 400 - s.actors[tgt].hp;
+        // Exact 0.50x follow-up hit after an initial miss deals ~20 HP (strictly < 30).
+        if lost > 0 && lost <= 28 {
+            half_dmg_hits += 1;
+        }
+    }
+    assert!(half_dmg_hits > 0, "Flail Spinner must trigger 50% free 0.5x follow-up even on initial miss");
+}
+
+#[test]
+fn test_r5_16_audit79_dent_armor() {
+    let mut b = make_flat_state(518);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let tgt = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].perks2 |= PERK2_DENT_ARMOR;
+    b.actors[atk].flags2 |= FL2_HAS_MACE_WEP;
+    b.actors[atk].msk = 150;
+    b.actors[atk].r1_msk_unbaked = 150.0;
+    b.actors[atk].head_chance = 0; // force body hits
+    b.actors[atk].dmg_min = 20;
+    b.actors[atk].dmg_max = 20;
+    b.actors[tgt].hp = 300;
+    b.actors[tgt].hp_max = 300;
+
+    // Boundary max_arm == 210: NEVER triggers Dent Armor.
+    b.actors[tgt].body_arm_max = 210;
+    b.actors[tgt].body_arm = 210;
+    let p = AttackProfile::primary_of(&b.actors[atk]);
+    for seed in 1..=25u64 {
+        let mut s = b.fast_clone(seed);
+        execute_attack(&mut s, atk, tgt, &p);
+        assert_eq!(s.actors[tgt].effects & EFF_DENTED_ARMOR, 0, "max_arm == 210 must not trigger Dent Armor");
+    }
+
+    // max_arm == 211 even with stripped current armor == 40: triggers (~66%).
+    b.actors[tgt].body_arm_max = 211;
+    b.actors[tgt].body_arm = 40;
+    let mut procs = 0;
+    for seed in 1..=30u64 {
+        let mut s = b.fast_clone(seed);
+        execute_attack(&mut s, atk, tgt, &p);
+        if (s.actors[tgt].effects & EFF_DENTED_ARMOR) != 0 {
+            procs += 1;
+        }
+    }
+    assert!(procs >= 10, "max_arm == 211 should trigger Dent Armor ~66% (got {procs}/30)");
+}
+
+#[test]
+fn test_r5_17_audit80_81_bear_down_and_bone_breaker() {
+    let mut b = make_flat_state(519);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let clean_foe = add_actor(&mut b, 1, 6, 5);
+    let net_foe = add_actor(&mut b, 1, 5, 6);
+    b.actors[atk].perks2 |= PERK2_BEAR_DOWN | PERK2_BONE_BREAKER;
+    b.actors[atk].flags2 |= FL2_HAS_MACE_WEP;
+    b.actors[atk].flags |= FL_IS_2H;
+    b.actors[atk].msk = 150;
+    b.actors[atk].r1_msk_unbaked = 150.0;
+    b.actors[atk].dmg_min = 10;
+    b.actors[atk].dmg_max = 10;
+    b.actors[clean_foe].hp = 100;
+    b.actors[clean_foe].hp_max = 100;
+    b.actors[net_foe].hp = 100;
+    b.actors[net_foe].hp_max = 100;
+    b.actors[net_foe].effects |= EFF_NET;
+    b.actors[net_foe].body_arm = 0;
+    b.actors[net_foe].head_arm = 0;
+
+    let p = AttackProfile::primary_of(&b.actors[atk]);
+    // 2H Bone Breaker forces injury on netted foe (low 10 dmg would normally fail 25% HP threshold),
+    // while clean foe gets 0 injuries at 10 dmg!
+    assert!(execute_attack(&mut b, atk, clean_foe, &p));
+    assert_eq!(b.actors[clean_foe].injury_count, 0);
+    b.actors[atk].ap = 9;
+    assert!(execute_attack(&mut b, atk, net_foe, &p));
+    assert_eq!(b.actors[net_foe].injury_count, 1, "2H Bone Breaker forces injury check on netted foe");
+    assert_ne!(b.actors[atk].bone_breaker_turn_mask & (1u64 << net_foe), 0, "Once per target per turn");
+}
+
+#[test]
+fn test_r5_18_audit82_83_84_85_86_perks() {
+    // #82 Battle Fervor
+    {
+        let mut b = make_flat_state(520);
+        let u = add_actor(&mut b, 0, 5, 5);
+        b.actors[u].perks2 |= PERK2_BATTLE_FERVOR;
+        b.actors[u].morale = MORALE_CONFIDENT;
+        b.actors[u].brav = 120;
+        on_actor_turn_start(&mut b, u);
+        assert_eq!(b.actors[u].battle_fervor_stacks, 1);
+        assert!((b.actors[u].battle_fervor_mult() - 1.05).abs() < 1e-4);
+        // No attack during turn -> loses 1 stack on turn end.
+        b.actors[u].is_turn_done = 1;
+        on_actor_turn_end(&mut b, u);
+        assert_eq!(b.actors[u].battle_fervor_stacks, 0);
+        // Losing Confident clears stacks immediately.
+        b.actors[u].battle_fervor_stacks = 3;
+        b.actors[u].brav = 10;
+        for _ in 0..10 {
+            check_morale_dir(&mut b, u, -1, -80);
+            if b.actors[u].morale != MORALE_CONFIDENT {
+                break;
+            }
+        }
+        assert_ne!(b.actors[u].morale, MORALE_CONFIDENT);
+        assert_eq!(b.actors[u].battle_fervor_stacks, 0);
+    }
+
+    // #83 Calculated Strikes
+    {
+        let mut b = make_flat_state(521);
+        let atk = add_actor(&mut b, 0, 5, 5);
+        let tgt = add_actor(&mut b, 1, 6, 5);
+        b.actors[atk].perks2 |= PERK2_CALCULATED_STRIKES;
+        assert!((b.actors[atk].effective_initiative() - 80.0).abs() < 1.0, "0.80x initiative");
+        let p = AttackProfile::primary_of(&b.actors[atk]);
+        let (ehp_pre, _) = expected_damage_against(&b, atk, tgt, &p);
+        // Target starts turn & waits -> turn_started == 1 -> Calculated Strikes NO LONGER applies!
+        on_actor_turn_start(&mut b, tgt);
+        wait_actor_turn(&mut b, tgt);
+        let (ehp_waited, _) = expected_damage_against(&b, atk, tgt, &p);
+        assert!((ehp_pre / ehp_waited - 1.20).abs() < 0.03, "Calculated Strikes 1.20x before target first activation only");
+    }
+
+    // #84 Death Dealer
+    {
+        let mut b = make_flat_state(522);
+        let atk = add_actor(&mut b, 0, 5, 5);
+        let tgt = add_actor(&mut b, 1, 6, 5);
+        b.actors[atk].perks2 |= PERK2_DEATH_DEALER;
+        let p_single = AttackProfile::primary_of(&b.actors[atk]);
+        let mut p_aoe = p_single;
+        p_aoe.is_aoe = true;
+        assert_eq!(calc_hitchance(&b, atk, tgt, &p_aoe) - calc_hitchance(&b, atk, tgt, &p_single), 10);
+        let (ehp_s, _) = expected_damage_against(&b, atk, tgt, &p_single);
+        let (ehp_a, _) = expected_damage_against(&b, atk, tgt, &p_aoe);
+        assert!((ehp_a / ehp_s - 1.10).abs() < 0.03);
+    }
+
+    // #85 Between the Ribs (+10% * surr_cnt on raw_reg & raw_dir, NOT raw_arm; 0 vs Underdog)
+    {
+        let mut b = make_flat_state(523);
+        let atk = add_actor(&mut b, 0, 5, 5);
+        let _al1 = add_actor(&mut b, 0, 7, 5);
+        let _al2 = add_actor(&mut b, 0, 6, 4);
+        let tgt = add_actor(&mut b, 1, 6, 5); // 3 adjacent allies -> surr_cnt = 2 (+20%)
+        b.actors[tgt].body_arm = 100;
+        b.actors[tgt].body_arm_max = 100;
+        b.actors[tgt].head_arm = 100;
+        b.actors[tgt].head_arm_max = 100;
+        let p = AttackProfile::primary_of(&b.actors[atk]);
+        let (ehp0, earm0) = expected_damage_against(&b, atk, tgt, &p);
+        b.actors[atk].perks2 |= PERK2_BETWEEN_THE_RIBS;
+        // Non-dagger / non-piercing attack must NOT receive Between the Ribs bonus.
+        let (ehp_non_pierce, _) = expected_damage_against(&b, atk, tgt, &p);
+        assert!((ehp_non_pierce - ehp0).abs() < 1e-4, "Non-dagger/non-piercing attack must not trigger Between the Ribs");
+        b.actors[atk].flags2 |= FL2_HAS_DAGGER_WEP;
+        b.actors[atk].pri_is_pierce = 1;
+        let (ehp1, earm1) = expected_damage_against(&b, atk, tgt, &p);
+        assert!(ehp1 > ehp0 * 1.20, "Between the Ribs boosts raw_dir by +20% above fixed armor mitigation (ehp0={ehp0}, ehp1={ehp1})");
+        assert!((earm1 - earm0).abs() < 0.05, "Between the Ribs must NOT boost armor damage");
+        b.actors[tgt].perks |= PERK_UNDERDOG;
+        let (ehp_ud, _) = expected_damage_against(&b, atk, tgt, &p);
+        assert!((ehp_ud - ehp0).abs() < 0.05, "Underdog zeroes surround count");
+        // On 0 armor, exact +20% HP damage ratio holds directly.
+        b.actors[tgt].perks &= !PERK_UNDERDOG;
+        b.actors[tgt].body_arm = 0;
+        b.actors[tgt].head_arm = 0;
+        b.actors[atk].perks2 &= !PERK2_BETWEEN_THE_RIBS;
+        let (ehp_u0, _) = expected_damage_against(&b, atk, tgt, &p);
+        b.actors[atk].perks2 |= PERK2_BETWEEN_THE_RIBS;
+        let (ehp_u1, _) = expected_damage_against(&b, atk, tgt, &p);
+        assert!((ehp_u1 / ehp_u0 - 1.20).abs() < 0.03, "Between the Ribs +20% exact on unarmored target");
+    }
+
+    // #86 Bully (+10% per morale tier below Steady)
+    {
+        let mut b = make_flat_state(524);
+        let atk = add_actor(&mut b, 0, 5, 5);
+        let tgt = add_actor(&mut b, 1, 6, 5);
+        b.actors[atk].perks2 |= PERK2_BULLY;
+        let p = AttackProfile::primary_of(&b.actors[atk]);
+        b.actors[tgt].morale = MORALE_STEADY;
+        let (ehp_st, _) = expected_damage_against(&b, atk, tgt, &p);
+        b.actors[tgt].morale = MORALE_BREAKING; // 2 tiers below Steady -> 1.20x
+        let (ehp_br, _) = expected_damage_against(&b, atk, tgt, &p);
+        assert!((ehp_br / ehp_st - 1.20).abs() < 0.03);
+    }
+}
+
+#[test]
+fn test_r5_19_procgen_enemy_attributes_section3() {
+    let mut rng = FastRng::new(525);
+    let zombie = test_make_enemy_unit(1, 1, 1, 0, 1, false, &mut rng, false);
+    assert_eq!(zombie.ap_max, 6);
+    let fallen = test_make_enemy_unit(2, 1, 1, 1, 1, false, &mut rng, false);
+    assert_eq!(fallen.ap_max, 7);
+    let unhold = test_make_enemy_unit(3, 1, 4, 0, 1, false, &mut rng, false);
+    assert_eq!((unhold.fat_rec, unhold.fat_max), (30, 400));
+    let wolf = test_make_enemy_unit(4, 1, 5, 0, 1, false, &mut rng, false);
+    assert_eq!((wolf.ap_max, wolf.fat_rec), (12, 20));
+    let spider = test_make_enemy_unit(5, 1, 5, 1, 1, false, &mut rng, false);
+    assert_eq!((spider.ap_max, spider.fat_rec), (11, 20));
+    let hyena = test_make_enemy_unit(6, 1, 6, 0, 1, false, &mut rng, false);
+    assert_eq!((hyena.ap_max, hyena.fat_rec), (14, 20));
+    let gob_skirm = test_make_enemy_unit(7, 1, 7, 0, 1, false, &mut rng, false);
+    assert_eq!((gob_skirm.ap_max, gob_skirm.fat_rec), (9, 20));
+    let orc_y = test_make_enemy_unit(8, 1, 10, 0, 1, false, &mut rng, false);
+    assert_eq!((orc_y.ap_max, orc_y.fat_rec), (9, 25));
+    let orc_w = test_make_enemy_unit(9, 1, 10, 1, 1, false, &mut rng, false);
+    assert_eq!((orc_w.ap_max, orc_w.fat_rec), (8, 30));
+
+    let mut seen_bers = false;
+    let mut seen_wl = false;
+    for s in 1..=30u64 {
+        let mut r2 = FastRng::new(s);
+        let o2 = test_make_enemy_unit(10, 1, 10, 2, 2, false, &mut r2, false);
+        if (o2.flags2 & FL2_HAS_WARCRY) != 0 {
+            assert_eq!((o2.ap_max, o2.fat_rec), (8, 30));
+            seen_wl = true;
+        } else {
+            assert_eq!((o2.ap_max, o2.fat_rec), (9, 35));
+            seen_bers = true;
+        }
+    }
+    assert!(seen_bers && seen_wl);
+}
+
+#[test]
+fn test_r5_20_a2_a3_a5_a6_candidates_and_search_features() {
+    // A2: 0 AP & 1 AP candidates must NOT be dropped by early return.
+    {
+        let mut b = make_flat_state(526);
+        let u0 = add_actor(&mut b, 0, 5, 5);
+        let _al = add_actor(&mut b, 0, 4, 5);
+        let _foe = add_actor(&mut b, 1, 6, 5);
+        b.actors[u0].skills |= SK_THROW_NET | SK_ADRENALINE;
+        b.actors[u0].tac_abil_mask |= TAC_BGP_SEAL_VANGUARD | TAC_RF_BESTIAL_VIGOR;
+        b.actors[u0].push_skill_slot(SkillSlot {
+            ssid: SSID_THROW_NET,
+            ap_cost: 0,
+            fat_cost: 25,
+            min_r: 1,
+            max_r: 2,
+            hit_bonus: 0,
+            dmg_mult_pct: 100,
+            arm_mult_pct: 0,
+            flags: SSLOT_FL_USABLE,
+            dir_mult_pct: 0,
+            sec_flags: 0,
+        });
+        b.actors[u0].push_skill_slot(SkillSlot {
+            ssid: SSID_BGP_SEAL_VANGUARD,
+            ap_cost: 0,
+            fat_cost: 0,
+            min_r: 1,
+            max_r: 6,
+            hit_bonus: 0,
+            dmg_mult_pct: 100,
+            arm_mult_pct: 0,
+            flags: SSLOT_FL_USABLE,
+            dir_mult_pct: 0,
+            sec_flags: 0,
+        });
+        b.actors[u0].push_skill_slot(SkillSlot {
+            ssid: SSID_ADRENALINE,
+            ap_cost: 1,
+            fat_cost: 20,
+            min_r: 0,
+            max_r: 0,
+            hit_bonus: 0,
+            dmg_mult_pct: 100,
+            arm_mult_pct: 0,
+            flags: SSLOT_FL_USABLE,
+            dir_mult_pct: 0,
+            sec_flags: 0,
+        });
+        b.actors[u0].ap = 0;
+        let c0 = generate_candidates_rs(&b, u0, 32);
+        assert!(c0.iter().any(|c| c.kind == OFFICER_CMD_KIND && c.dest_tile == OFF_SUB_BGP_SEAL_VANGUARD));
+        assert!(c0.iter().any(|c| c.kind == 6));
+        assert!(c0.iter().any(|c| c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_BESTIAL_VIGOR));
+        b.actors[u0].ap = 1;
+        let c1 = generate_candidates_rs(&b, u0, 32);
+        assert!(c1.iter().any(|c| c.kind == 4), "1 AP Adrenaline must be emitted");
+    }
+
+    // A3: 6 adjacent foes -> 6 primary targets + multiple distinct secondary slots + softened deathblow gate.
+    {
+        let mut b = make_flat_state(527);
+        let u0 = add_actor(&mut b, 0, 5, 5);
+        for d in 0..6 {
+            let nb = b.map.neighbors[b.actors[u0].tile as usize][d];
+            let fx = (nb / 16) as i32;
+            let fy = (nb % 16) as i32;
+            add_actor(&mut b, 1, fx, fy);
+        }
+        b.actors[u0].push_skill_slot(SkillSlot {
+            ssid: SSID_SECONDARY_ATTACK,
+            ap_cost: 4,
+            fat_cost: 12,
+            min_r: 1,
+            max_r: 1,
+            hit_bonus: 0,
+            dmg_mult_pct: 100,
+            arm_mult_pct: 100,
+            flags: SSLOT_FL_ATK | SSLOT_FL_USABLE,
+            dir_mult_pct: 25,
+            sec_flags: SEC_FL_DEATHBLOW as u8,
+        });
+        b.actors[u0].push_skill_slot(SkillSlot {
+            ssid: SSID_SECONDARY_ATTACK,
+            ap_cost: 4,
+            fat_cost: 15,
+            min_r: 1,
+            max_r: 1,
+            hit_bonus: 0,
+            dmg_mult_pct: 100,
+            arm_mult_pct: 100,
+            flags: SSLOT_FL_ATK | SSLOT_FL_USABLE,
+            dir_mult_pct: 25,
+            sec_flags: SEC_FL_BLEED_GASH as u8,
+        });
+        let cands = generate_candidates_rs(&b, u0, 64);
+        let n_pri = cands.iter().filter(|c| c.kind == ATTACK_PRIMARY_KIND).count();
+        assert_eq!(n_pri, 6, "All 6 adjacent enemies should be retained for primary attack");
+        let has_slot0 = cands.iter().any(|c| c.kind == 10 && c.dest_tile == 0);
+        let has_slot1 = cands.iter().any(|c| c.kind == 10 && c.dest_tile == 1);
+        assert!(has_slot0 && has_slot1, "Both distinct secondary attack slots (deathblow + gash) must be emitted");
+    }
+
+    // A5: Targeted Taunt emits distinct enemy targets & strips adjacent floor(0.20 * Brav) MDef/RDef.
+    {
+        let mut b = make_flat_state(528);
+        let tank = add_actor(&mut b, 0, 5, 5);
+        let f1 = add_actor(&mut b, 1, 6, 5);
+        let f2 = add_actor(&mut b, 1, 7, 5);
+        b.actors[tank].flags |= FL_HAS_SHIELD;
+        b.actors[tank].sh_cond = 32;
+        b.actors[tank].brav = 75; // floor(0.20 * 75) = 15
+        b.actors[tank].tac_abil_mask |= TAC_TAUNT;
+        b.actors[f1].mdef = 30;
+        b.actors[f1].r1_mdef_unbaked = 30.0;
+        let cands = generate_candidates_rs(&b, tank, 32);
+        let taunts: Vec<i16> = cands
+            .iter()
+            .filter(|c| c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_TAUNT)
+            .map(|c| c.target_uid)
+            .collect();
+        assert!(taunts.contains(&(f1 as i16)) && taunts.contains(&(f2 as i16)));
+        assert!(execute_tactical_buff_targeted_rs(&mut b, tank, BUFF_SUB_TAUNT, f1 as i16));
+        assert_ne!(b.actors[f1].effects2 & EFF2_TAUNTED, 0);
+        assert_eq!(b.actors[f1].taunt_def_pen, 15);
+        assert_eq!(b.actors[f1].effective_mdef(0), 15);
+    }
+
+    // A6: Candidate features do not misread subtype dest/target, separate kinds >= 57, and use per-candidate profile.
+    {
+        let mut b = make_flat_state(529);
+        std::sync::Arc::make_mut(&mut b.map).levels[BUFF_SUB_TAUNT as usize] = 3; // bogus high-ground at map tile index 4!
+        let u0 = add_actor(&mut b, 0, 5, 5);
+        let f1 = add_actor(&mut b, 1, 6, 5);
+        b.actors[u0].skills |= SK_PUNCTURE;
+        b.actors[f1].body_arm = 300;
+        b.actors[f1].body_arm_max = 300;
+        let custom = vec![
+            CandidateAction { kind: ATTACK_PRIMARY_KIND, dest_tile: b.actors[u0].tile, target_uid: f1 as i16, prio_q: 90 },
+            CandidateAction { kind: PUNCTURE_KIND, dest_tile: b.actors[u0].tile, target_uid: f1 as i16, prio_q: 90 },
+            CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_TAUNT, target_uid: f1 as i16, prio_q: 90 },
+            CandidateAction { kind: HOLD_STEADY_KIND, dest_tile: b.actors[u0].tile, target_uid: -1, prio_q: 90 },
+            CandidateAction { kind: RELOAD_KIND, dest_tile: b.actors[u0].tile, target_uid: -1, prio_q: 90 },
+            CandidateAction { kind: THROW_BOMB_KIND, dest_tile: b.actors[f1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 },
+        ];
+        let g = extract_public_graph_with_cands(&b, u0, Some(&custom), false);
+        let pub_s = b.clone_public_belief(0, false);
+        let (_, meta_f, nv) = extract_public_cands_meta_from_public(&pub_s, u0, Some(&custom), false);
+        assert_eq!(nv, custom.len());
+        assert_eq!(g.cand_feats, meta_f, "Full graph and fast meta cand_feats must be bit-for-bit identical");
+        // Puncture [18] hit chance must be strictly lower (-15%) than primary [18], and [19] HP damage strictly higher!
+        assert!(g.cand_feats[F_CAND + 18] < g.cand_feats[18]);
+        assert!(g.cand_feats[F_CAND + 19] > g.cand_feats[19]);
+        // Subtype dest_tile=4 (BUFF_SUB_TAUNT) must NOT read bogus level=3 at map tile 4 -> [20] == 0.0!
+        assert_eq!(g.cand_feats[2 * F_CAND + 20], 0.0);
+        // Kinds 60 (HOLD_STEADY) vs 58 (RELOAD) must have distinct feature vectors!
+        assert_ne!(
+            &g.cand_feats[3 * F_CAND..4 * F_CAND],
+            &g.cand_feats[4 * F_CAND..5 * F_CAND]
+        );
+        // Bomb target_uid=5 (subtype) must NOT read actor 5 (doesn't exist); reads occupant f1 at dest_tile!
+        assert_eq!(g.cand_feats[5 * F_CAND + 13], 1.0);
+        assert_eq!(g.cand_feats[5 * F_CAND + 18], 1.0);
+    }
+}

@@ -83,10 +83,22 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if prof.is_gouge && d == 1 && (atk.perks & PERK_MAST_CLEAVER) == 0 {
             dyn_hb -= 15;
         }
+        // Gen 88 (#71): `actives.rupture` incurs -15 MSk at d == 1 without Polearm Mastery (on top of +5 base -> net -10)
+        if prof.is_rupture && d == 1 && (atk.perks & PERK_MAST_POLEARM) == 0 && (atk.flags & FL_HAS_POLEARM_WEP) == 0 && dyn_hb > -10 {
+            dyn_hb -= 15;
+        }
         if prof.is_lash && prof.max_r >= 2 && d == 1 && (atk.perks2 & PERK2_MAST_FLAIL) == 0 && dyn_hb > -15 {
             dyn_hb -= 15;
         }
         let mut msk_add = (dyn_hb + atk.acc_add as i32) as f32;
+        // Gen 88 (#84): `perk.rf_death_dealer` (+10 MSk on melee AoE attacks)
+        if prof.is_aoe && (atk.perks2 & PERK2_DEATH_DEALER) != 0 {
+            msk_add += 10.0;
+        }
+        // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MSk vs enemy that attacked partner, only when lone pair is enabled)
+        if (atk.duo_atk_mask & (1u64 << (tgt_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(atk_uid).is_some() {
+            msk_add += 10.0;
+        }
         // Local `perk.bgp_necro_fly_swarm` (#43): living attacker loses -3 MSk per adjacent eligible enemy minion
         if !atk.is_undead() {
             msk_add -= (b.fly_swarm_adj_minions(atk_uid) * 3) as f32;
@@ -216,6 +228,10 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
             * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
         let mut def_val = apply_pos_mult_f32(tgt.effective_mdef(adj_sw) as f32, tgt_pos_m) + f32::from(ghost_soul_fear_count(b, tgt_uid)) * 2.0 + wight_delta;
+        // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
+        if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
+            def_val += 10.0;
+        }
         // Local `perk.bgp_necro_fly_swarm` (#43): adjacent eligible enemy minions (NOT master!) reduce living defender MDef by 3 each
         if !tgt.is_undead() {
             def_val -= (b.fly_swarm_adj_minions(tgt_uid) * 3) as f32;

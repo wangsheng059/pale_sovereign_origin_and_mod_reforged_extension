@@ -267,6 +267,7 @@ pub fn execute_break_free_rs(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB);
         clear_angler_net_6ap(&mut b.actors[uid]);
     }
+    crate::combat::on_non_free_skill_executed(b, uid, bf_ap, false, false, false, false, false);
     true
 }
 
@@ -290,6 +291,7 @@ pub fn execute_hold_steady_rs(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].fat = (b.actors[uid].fat + hs_fat).min(b.actors[uid].fat_max);
     }
     on_actor_used_active_skill(b, uid, false);
+    crate::combat::on_non_free_skill_executed(b, uid, hs_ap, false, false, false, false, false);
     // Gen 88 (#26): Exact `rf_hold_steady_skill.nut:507-528` spent sync (self + player roster if PC + same-faction non-noncombatants)
     b.mark_hold_steady_spent_for(uid);
     let my_tile = a.tile;

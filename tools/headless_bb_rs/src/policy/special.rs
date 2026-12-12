@@ -3,8 +3,9 @@
 use super::geometry::aoe_swing_tiles;
 use crate::combat::{
     AttackProfile, apply_devastating_shockwave, apply_direct_hp_damage,
-    apply_fly_swarm_action_fatigue, execute_attack, flush_pending_death_bursts,
-    on_actor_used_active_skill, validate_cover_ally_links,
+    apply_fly_swarm_action_fatigue, check_morale_drop_did_drop, execute_attack,
+    flush_pending_death_bursts, on_actor_killed, on_actor_used_active_skill,
+    on_non_free_skill_executed, validate_cover_ally_links,
 };
 use crate::state::*;
 
@@ -405,5 +406,270 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
             }
         }
     }
+    on_non_free_skill_executed(b, uid, np_ap, false, false, false, false, false);
+    true
+}
+
+/// Gen 88 (#66): Reforged Sanguine Curse (`actives.rf_sanguine_curse`, 3 AP / 0 Fat, r=1..7, |dL|<=4, single-victim lock).
+pub fn execute_rf_sanguine_curse_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let t = b.actors[ti];
+    if (a.tac_abil_mask & TAC_RF_SANGUINE_CURSE) == 0
+        || t.side == a.side
+        || t.non_combatant()
+        || (t.effects2 & EFF2_SANGUINE_CURSE) != 0
+        || t.sanguine_turns > 0
+        || a.is_live_slot_root_unusable(SSID_RF_SANGUINE_CURSE)
+    {
+        return false;
+    }
+    // Single active victim per caster (Reforged `isUsable(): ::MSU.isNull(this.m.Victim)`).
+    if a.sanguine_victim_uid >= 0 {
+        let vu = a.sanguine_victim_uid as usize;
+        if vu < b.n_actors
+            && b.actors[vu].alive()
+            && ((b.actors[vu].effects2 & EFF2_SANGUINE_CURSE) != 0 || b.actors[vu].sanguine_turns > 0)
+        {
+            return false;
+        }
+        b.actors[uid].sanguine_victim_uid = -1;
+    }
+    let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_RF_SANGUINE_CURSE, 3, 0);
+    let (sc_rmin, sc_rmax) = a.slot_range(SSID_RF_SANGUINE_CURSE, 1, 7);
+    let d = b.map.tile_dist(a.tile, t.tile);
+    if d < sc_rmin
+        || d > sc_rmax
+        || (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 4
+        || a.ap < sc_ap
+        || (a.uses_fatigue() && a.fat + sc_fat > a.fat_max)
+    {
+        return false;
+    }
+    b.actors[uid].ap -= sc_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + sc_fat).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].sanguine_victim_uid = ti as i16;
+    on_actor_used_active_skill(b, uid, false);
+    apply_fly_swarm_action_fatigue(b, uid);
+    on_non_free_skill_executed(b, uid, sc_ap, true, false, false, false, false);
+
+    // Apply `effects.rf_sanguine_curse` (2 turns, StaminaMult *= 0.8, FatigueRecoveryRate -= 3, 10 direct drain / 10 heal).
+    let prev_fmax = b.actors[ti].fat_max;
+    b.actors[ti].sanguine_saved_fat_max = prev_fmax;
+    if prev_fmax > 0 {
+        b.actors[ti].fat_max = ((prev_fmax as f32) * 0.80).floor().max(1.0) as i16;
+        if b.actors[ti].fat > b.actors[ti].fat_max {
+            b.actors[ti].fat = b.actors[ti].fat_max;
+        }
+    }
+    b.actors[ti].sanguine_caster_uid = uid as i16;
+    b.actors[ti].sanguine_turns = 2;
+    b.actors[ti].effects2 |= EFF2_SANGUINE_CURSE;
+    true
+}
+
+/// Gen 88 (#67): Reforged Wail (`actives.rf_wail`, 6 AP / 0 Fat, caster-centered 1..=6 morale checks with -5*(7-d) penalty -> Grieving Malaise).
+pub fn execute_rf_wail_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let t = b.actors[ti];
+    if (a.tac_abil_mask & TAC_RF_WAIL) == 0
+        || t.side == a.side
+        || t.non_combatant()
+        || a.is_live_slot_root_unusable(SSID_RF_WAIL)
+    {
+        return false;
+    }
+    let (w_ap, w_fat) = a.slot_ap_fat(SSID_RF_WAIL, 6, 0);
+    let (w_rmin, w_rmax) = a.slot_range(SSID_RF_WAIL, 1, 6);
+    let d_tgt = b.map.tile_dist(a.tile, t.tile);
+    if d_tgt < w_rmin
+        || d_tgt > w_rmax
+        || (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 4
+        || a.ap < w_ap
+        || (a.uses_fatigue() && a.fat + w_fat > a.fat_max)
+    {
+        return false;
+    }
+    b.actors[uid].ap -= w_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + w_fat).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    on_actor_used_active_skill(b, uid, false);
+    apply_fly_swarm_action_fatigue(b, uid);
+    on_non_free_skill_executed(b, uid, w_ap, true, false, false, false, false);
+
+    let at = a.tile;
+    let side = a.side;
+    for j in 0..b.n_actors {
+        if !b.actors[j].alive() || b.actors[j].non_combatant() || b.actors[j].side == side {
+            continue;
+        }
+        let dj = b.map.tile_dist(at, b.actors[j].tile);
+        if dj >= 1 && dj <= w_rmax {
+            // Exact Reforged `rf_wail_skill.nut`: difficulty = -5 * maxRange - (-5) * (d - 1) = -5 * (maxRange + 1 - d).
+            let pen = -5 * (w_rmax + 1 - dj);
+            if check_morale_drop_did_drop(b, j, pen) {
+                b.actors[j].pale.malaise = true;
+            }
+        }
+    }
+    true
+}
+
+/// Gen 88 (#68): Reforged Schrat Sapling Root (`actives.rf_schrat_small_root`, 6 AP / 25 Fat, r=1, |dL|<=1, roots target & sacrifices caster).
+pub fn execute_schrat_small_root_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let t = b.actors[ti];
+    if (a.tac_abil_mask & TAC_SCHRAT_SMALL_ROOT) == 0
+        || t.side == a.side
+        || t.non_combatant()
+        || t.is_rooted()
+        || (t.flags & FL_IMM_ROOT) != 0
+        || a.is_live_slot_root_unusable(SSID_SCHRAT_SMALL_ROOT)
+    {
+        return false;
+    }
+    let (r_ap, r_fat) = a.slot_ap_fat(SSID_SCHRAT_SMALL_ROOT, 6, 25);
+    let (r_rmin, r_rmax) = a.slot_range(SSID_SCHRAT_SMALL_ROOT, 1, 1);
+    let d = b.map.tile_dist(a.tile, t.tile);
+    if d < r_rmin
+        || d > r_rmax
+        || (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 1
+        || a.ap < r_ap
+        || (a.uses_fatigue() && a.fat + r_fat > a.fat_max)
+    {
+        return false;
+    }
+    b.actors[uid].ap -= r_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + r_fat).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    // Root target (entrapment enables `execute_break_free_rs` via `is_rooted()`).
+    b.actors[ti].effects |= EFF_ROOTED;
+    validate_cover_ally_links(b, ti);
+    // Sapling sacrifices itself: clears tile, marks dead, drops from future turn activations.
+    b.actors[uid].hp = 0;
+    on_actor_killed(b, None, uid, false);
+    true
+}
+
+/// Gen 88 (#70): Reforged Vampire Bite (`actives.rf_vampire_bite`, 4 AP / 10 Fat, unarmed or disarmed, 20-35 dmg, 0.5x arm, +35 head, +15 MSk).
+pub fn execute_vampire_bite_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let t = b.actors[ti];
+    if (a.tac_abil_mask & TAC_VAMPIRE_BITE) == 0
+        || (a.pri_is_wep != 0 && a.disarm_turns == 0)
+        || t.side == a.side
+        || t.non_combatant()
+        || a.is_live_slot_root_unusable(SSID_VAMPIRE_BITE)
+    {
+        return false;
+    }
+    let d = b.map.tile_dist(a.tile, t.tile);
+    if d != 1 || (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 1 {
+        return false;
+    }
+    let p = AttackProfile::vampire_bite_of(&a);
+    execute_attack(b, uid, ti, &p)
+}
+
+/// Gen 88 (#72): Reforged Dynamic Duo Shuffle (`actives.rf_dynamic_duo_shuffle`, 1+step AP / 2+step Fat, 1/turn, partner only, moves partner to TQ front).
+pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> bool {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive() || !b.actors[au].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let al = b.actors[au];
+    if (a.tac_abil_mask & TAC_DYNAMIC_DUO_SHUFFLE) == 0
+        || a.duo_shuffle_spent != 0
+        || a.duo_partner_uid != au as i16
+        || al.side != a.side
+        || a.is_rooted()
+        || al.is_rooted()
+        || al.is_stunned()
+        || al.is_immobile_mortar()
+        || (al.effects & EFF_UNHOLD_RACIAL) != 0
+        || a.is_live_slot_root_unusable(SSID_DYNAMIC_DUO_SHUFFLE)
+    {
+        return false;
+    }
+    let t_me = a.tile;
+    let t_al = al.tile;
+    if b.map.tile_dist(t_me, t_al) != 1 || (b.map.levels[t_me as usize] - b.map.levels[t_al as usize]).abs() > 1 {
+        return false;
+    }
+    let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[t_me as usize], 0);
+    let (sh_ap, sh_fat) = if a.tiles_moved == 0 {
+        a.slot_ap_fat(SSID_DYNAMIC_DUO_SHUFFLE, step_ap + 1, if a.uses_fatigue() { step_fat + 2 } else { 0 })
+    } else {
+        a.adjust_dynamic_skill_ap_fat(None, SSID_DYNAMIC_DUO_SHUFFLE, step_ap + 1, if a.uses_fatigue() { step_fat + 2 } else { 0 })
+    };
+    if a.ap < sh_ap || (a.uses_fatigue() && a.fat + sh_fat > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= sh_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + sh_fat).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].duo_shuffle_spent = 1;
+    on_actor_used_active_skill(b, uid, false);
+    apply_fly_swarm_action_fatigue(b, uid);
+    on_non_free_skill_executed(b, uid, sh_ap, false, false, false, false, false);
+
+    b.actors[uid].tile = t_al;
+    b.actors[au].tile = t_me;
+    b.occ_actor[t_al as usize] = uid as i16;
+    b.occ_actor[t_me as usize] = au as i16;
+    b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
+    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    validate_cover_ally_links(b, uid);
+    validate_cover_ally_links(b, au);
+    // Reforged `TurnSequenceBar.moveEntityToFront(partner.getID())` (no-op if partner already finished turn).
+    b.move_actor_to_tq_front(au);
+    true
+}
+
+/// Gen 88 (#72): Reforged Dynamic Duo Select Partner (`actives.rf_dynamic_duo_select_partner`, 0 AP / 0 Fat, binds unbound same-side ally).
+pub fn execute_dynamic_duo_select_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> bool {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive() || !b.actors[au].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let al = b.actors[au];
+    if (a.tac_abil_mask & TAC_DYNAMIC_DUO_SELECT) == 0
+        || a.duo_partner_uid >= 0
+        || al.side != a.side
+        || al.non_combatant()
+        || al.duo_partner_uid >= 0
+        || (al.perks2 & PERK2_DYNAMIC_DUO) != 0
+        || a.is_live_slot_root_unusable(SSID_DYNAMIC_DUO_SELECT)
+    {
+        return false;
+    }
+    b.actors[uid].duo_partner_uid = au as i16;
+    b.actors[au].duo_partner_uid = uid as i16;
+    b.actors[uid].perks2 |= PERK2_DYNAMIC_DUO;
+    b.actors[au].perks2 |= PERK2_DYNAMIC_DUO;
+    b.actors[uid].tac_abil_mask = (b.actors[uid].tac_abil_mask & !TAC_DYNAMIC_DUO_SELECT) | TAC_DYNAMIC_DUO_SHUFFLE;
+    b.actors[au].tac_abil_mask |= TAC_DYNAMIC_DUO_SHUFFLE;
+    b.actors[uid].used_skill = 1;
     true
 }

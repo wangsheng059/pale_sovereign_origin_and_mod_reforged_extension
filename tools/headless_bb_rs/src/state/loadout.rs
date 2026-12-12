@@ -13,6 +13,7 @@ impl FlatActor {
     }
 
     /// Push or update a fixed-size `SkillSlot` along with its parallel `SDMG_*` metadata byte.
+    /// A3: Allows multiple distinct `SSID_SECONDARY_ATTACK` slots (differentiated by `sec_flags16`, AP, range, hit bonus).
     #[inline]
     pub fn push_skill_slot_with_meta(&mut self, slot: SkillSlot, dmg_meta: u8) {
         if slot.ssid == SSID_NONE {
@@ -21,11 +22,19 @@ impl FlatActor {
         let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
         for i in 0..n {
             if self.skill_slots[i].ssid == slot.ssid {
-                // Preserve an already-usable universal secondary attack slot over trailing secondary skills.
-                if slot.ssid == SSID_SECONDARY_ATTACK
-                    && (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0
-                {
-                    return;
+                if slot.ssid == SSID_SECONDARY_ATTACK {
+                    let same_sec = self.skill_slots[i].sec_flags16() == slot.sec_flags16()
+                        && self.skill_slots[i].ap_cost == slot.ap_cost
+                        && self.skill_slots[i].min_r == slot.min_r
+                        && self.skill_slots[i].max_r == slot.max_r
+                        && self.skill_slots[i].hit_bonus == slot.hit_bonus
+                        && self.skill_slots[i].dmg_mult_pct == slot.dmg_mult_pct;
+                    if !same_sec {
+                        continue;
+                    }
+                    if (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0 {
+                        return;
+                    }
                 }
                 self.skill_slots[i] = slot;
                 self.slot_dmg_meta[i] = dmg_meta;
@@ -37,6 +46,17 @@ impl FlatActor {
             self.slot_dmg_meta[n] = dmg_meta;
             self.n_skill_slots = (n + 1) as u8;
         }
+    }
+
+    #[inline]
+    pub fn find_skill_slot_idx(&self, ssid: u8) -> Option<usize> {
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for i in 0..n {
+            if self.skill_slots[i].ssid == ssid {
+                return Some(i);
+            }
+        }
+        None
     }
 
     #[inline]
@@ -66,32 +86,44 @@ impl FlatActor {
         self.find_skill_slot(ssid).is_some()
     }
 
+    /// Return all equipped secondary attack slot indices (`SSID_SECONDARY_ATTACK`, `SSID_RUPTURE`, or paired `SSID_SPLIT_MAN`).
+    #[inline]
+    pub fn secondary_attack_slot_indices(&self) -> ([usize; MAX_SKILL_SLOTS], usize) {
+        let mut out = [0usize; MAX_SKILL_SLOTS];
+        let mut cnt = 0usize;
+        let has_pri_melee = self.has_skill_slot(SSID_PRIMARY_MELEE);
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for i in 0..n {
+            let ssid = self.skill_slots[i].ssid;
+            if ssid == SSID_SECONDARY_ATTACK
+                || ssid == SSID_RUPTURE
+                || (!self.is_ranged() && ssid == SSID_SPLIT_MAN && has_pri_melee)
+            {
+                out[cnt] = i;
+                cnt += 1;
+            }
+        }
+        (out, cnt)
+    }
+
     /// Return the equipped actor's secondary single-target attack slot paired with its `SDMG_*` metadata.
     #[inline]
     pub fn secondary_attack_slot_with_meta(&self) -> Option<(SkillSlot, u8)> {
-        if let Some((sl, dm)) = self.find_skill_slot_with_meta(SSID_SECONDARY_ATTACK) {
-            return Some((*sl, dm));
-        }
-        if !self.is_ranged() && self.has_skill_slot(SSID_SPLIT_MAN) && self.has_skill_slot(SSID_PRIMARY_MELEE) {
-            if let Some((sl, dm)) = self.find_skill_slot_with_meta(SSID_SPLIT_MAN) {
-                return Some((*sl, dm));
-            }
+        let (idxs, cnt) = self.secondary_attack_slot_indices();
+        if cnt > 0 {
+            let i = idxs[0];
+            return Some((self.skill_slots[i], self.slot_dmg_meta[i]));
         }
         self.secondary_attack_slot().map(|sl| (sl, 0))
     }
 
-    /// Return the equipped actor's universal secondary single-target attack slot (`SSID_SECONDARY_ATTACK`),
-    /// or `SSID_SPLIT_MAN` when paired with a separate primary melee attack, or a legacy weapon fallback when
-    /// `FL2_LIVE_SKILLS` is absent.
+    /// Return the equipped actor's universal secondary single-target attack slot (`SSID_SECONDARY_ATTACK`,
+    /// `SSID_RUPTURE`), or `SSID_SPLIT_MAN` when paired with a separate primary melee attack, or a legacy weapon fallback.
     #[inline]
     pub fn secondary_attack_slot(&self) -> Option<SkillSlot> {
-        if let Some(sl) = self.find_skill_slot(SSID_SECONDARY_ATTACK) {
-            return Some(*sl);
-        }
-        if !self.is_ranged() && self.has_skill_slot(SSID_SPLIT_MAN) && self.has_skill_slot(SSID_PRIMARY_MELEE) {
-            if let Some(sl) = self.find_skill_slot(SSID_SPLIT_MAN) {
-                return Some(*sl);
-            }
+        let (idxs, cnt) = self.secondary_attack_slot_indices();
+        if cnt > 0 {
+            return Some(self.skill_slots[idxs[0]]);
         }
         if (self.flags2 & FL2_LIVE_SKILLS) == 0 && !self.is_ranged() {
             if (self.flags2 & FL2_FENCING_SWORD) != 0 {
@@ -176,21 +208,108 @@ impl FlatActor {
         }
     }
 
+    /// Root-only live usability guard for an explicit slot index.
+    #[inline]
+    pub fn is_live_slot_idx_root_unusable(&self, idx: usize) -> bool {
+        if (self.flags2 & FL2_LIVE_SKILLS) == 0
+            || self.used_skill != 0
+            || self.quick_hands_spent != 0
+            || self.tiles_moved != (self.live_tiles_moved_at_root as i8)
+            || idx >= (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS)
+        {
+            return false;
+        }
+        let sl = &self.skill_slots[idx];
+        (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 && (sl.flags & SSLOT_FL_USABLE) == 0
+    }
+
+    /// Centralized dynamic AP/Fatigue pricing for #73 Combo, #75 Hip Shooter, and #77 Opportunist.
+    /// First unbakes root dynamic discounts from live slots, then applies current rollout perk state.
+    #[inline]
+    pub fn adjust_dynamic_skill_ap_fat(&self, slot_idx: Option<usize>, ssid: u8, raw_ap: i16, raw_fat: i16) -> (i16, i16) {
+        let is_live = (self.flags2 & FL2_LIVE_SKILLS) != 0 && slot_idx.is_some();
+        let mut ap = raw_ap.max(0);
+        let mut fat = if is_live {
+            raw_fat.max(0)
+        } else {
+            self.active_skill_fat_cost(raw_fat.max(0))
+        };
+        let is_quick_shot = ssid == SSID_PRIMARY_RANGED
+            && (self.flags & FL_IS_BOW) != 0
+            && ((self.perks2 & PERK2_PRI_QUICK_SHOT) != 0 || (!is_live && (self.perks2 & PERK2_HIP_SHOOTER) != 0));
+        let is_throw_atk = (self.flags & FL_IS_THROW) != 0
+            && matches!(ssid, SSID_PRIMARY_RANGED | SSID_SECONDARY_ATTACK);
+
+        // Step 1: Unbake root dynamic perk modifiers from live slots so mid-turn state flips stay exact.
+        if is_live {
+            if (self.perks2 & PERK2_OPPORTUNIST) != 0 && is_throw_atk {
+                if self.root_opp_state == 2 {
+                    ap = (self.pri_ap as i16).max(4);
+                    fat = (fat * 2).max(self.pri_fat as i16);
+                } else if self.root_opp_state == 1 {
+                    ap = (ap * 2).max(self.pri_ap as i16);
+                }
+            }
+            if (self.perks2 & PERK2_HIP_SHOOTER) != 0 && is_quick_shot {
+                ap += 1;
+                if self.root_hip_cnt > 0 {
+                    let hm0 = 1.0 + 0.10 * (self.root_hip_cnt as f32);
+                    fat = ((fat as f32) / hm0).round() as i16;
+                }
+            }
+            if (self.perks2 & PERK2_COMBO) != 0 && self.root_combo_active != 0 {
+                let was_disc = if self.root_combo_disc_mask != 0 {
+                    slot_idx.map_or(false, |idx| idx < 16 && (self.root_combo_disc_mask & (1u16 << idx)) != 0)
+                } else {
+                    ap >= 3
+                };
+                if was_disc {
+                    ap += 1;
+                }
+            }
+        }
+
+        // Step 2: Apply current dynamic rollout modifiers (#75 Hip Shooter -> #73 Combo -> #77 Opportunist).
+        if (self.perks2 & PERK2_HIP_SHOOTER) != 0 && is_quick_shot {
+            ap = (ap - 1).max(0);
+            if self.hip_shooter_cnt > 0 {
+                fat = ((fat as f32) * (1.0 + 0.10 * (self.hip_shooter_cnt as f32))).floor() as i16;
+            }
+        }
+        if (self.perks2 & PERK2_COMBO) != 0 && self.combo_active != 0 && ap > 3 {
+            ap -= 1;
+        }
+        if (self.perks2 & PERK2_OPPORTUNIST) != 0 && is_throw_atk {
+            if self.opp_primed != 0 {
+                ap = 0;
+                fat = ((fat as f32) * 0.5).floor() as i16;
+            } else if self.opp_attacks_rem > 0 && self.opp_turns_rem > 0 && ap > 1 {
+                ap /= 2;
+            }
+        }
+        (ap, fat)
+    }
+
+    #[inline]
+    pub fn slot_ap_fat_by_idx(&self, idx: usize) -> (i16, i16) {
+        if idx < (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+            let sl = &self.skill_slots[idx];
+            self.adjust_dynamic_skill_ap_fat(Some(idx), sl.ssid, sl.ap_cost as i16, sl.fat_cost as i16)
+        } else {
+            (4, 10)
+        }
+    }
+
     /// Single source of truth for skill `(ap_cost, fat_cost)`:
     /// Uses live/hydrated `SkillSlot` directly when present (avoiding double-discounting),
-    /// falling back to template defaults + `active_skill_fat_cost`.
+    /// falling back to template defaults + dynamic perk pricing (#73/#75/#77).
     #[inline]
     pub fn slot_ap_fat(&self, ssid: u8, def_ap: i16, def_fat: i16) -> (i16, i16) {
-        if let Some(sl) = self.find_skill_slot(ssid) {
-            let ap = (sl.ap_cost as i16).max(0);
-            let fat = if (self.flags2 & FL2_LIVE_SKILLS) != 0 {
-                (sl.fat_cost as i16).max(0)
-            } else {
-                self.active_skill_fat_cost((sl.fat_cost as i16).max(0))
-            };
-            (ap, fat)
+        if let Some(idx) = self.find_skill_slot_idx(ssid) {
+            let sl = &self.skill_slots[idx];
+            self.adjust_dynamic_skill_ap_fat(Some(idx), ssid, sl.ap_cost as i16, sl.fat_cost as i16)
         } else {
-            (def_ap, self.active_skill_fat_cost(def_fat))
+            self.adjust_dynamic_skill_ap_fat(None, ssid, def_ap, def_fat)
         }
     }
 
@@ -278,9 +397,6 @@ impl FlatActor {
             }
             let is_non_aoe_atk = (fl & SSLOT_FL_ATK) != 0 && (fl & SSLOT_FL_AOE) == 0;
             let is_aoe_atk = (fl & (SSLOT_FL_ATK | SSLOT_FL_AOE)) == (SSLOT_FL_ATK | SSLOT_FL_AOE);
-            let need_sec = self
-                .find_skill_slot(SSID_SECONDARY_ATTACK)
-                .map_or(true, |ex| (ex.flags & SSLOT_FL_USABLE) == 0 && (fl & SSLOT_FL_USABLE) != 0);
             if ssid == SSID_NONE && is_aoe_atk && !self.has_skill_slot(SSID_AOE_SWEEP) {
                 ssid = SSID_AOE_SWEEP;
             } else if ssid == SSID_NONE && is_non_aoe_atk {
@@ -290,11 +406,14 @@ impl FlatActor {
                     } else {
                         SSID_PRIMARY_MELEE
                     };
-                } else if need_sec {
+                } else {
                     ssid = SSID_SECONDARY_ATTACK;
                 }
-            } else if matches!(ssid, SSID_PRIMARY_MELEE | SSID_PRIMARY_RANGED) && set_pri && need_sec {
+            } else if matches!(ssid, SSID_PRIMARY_MELEE | SSID_PRIMARY_RANGED) && set_pri {
                 ssid = SSID_SECONDARY_ATTACK;
+            }
+            if sid == "actives.quick_shot" {
+                self.perks2 |= PERK2_PRI_QUICK_SHOT;
             }
             if ssid == SSID_NONE { continue; }
             if sid == "actives.rf_swordmaster_kick" {
@@ -413,7 +532,7 @@ impl FlatActor {
                 SSID_NECRO_INFUSION => self.skills |= SK_INFUSE,
                 SSID_ARROW_KNEE => self.skills |= SK_ARROW_KNEE,
                 SSID_UNLEASH_PET => self.flags2 |= FL2_HAS_UNLEASH_PET,
-                SSID_SECONDARY_ATTACK => {
+                SSID_SECONDARY_ATTACK | SSID_RUPTURE => {
                     if (fl & SSLOT_FL_RANGED) != 0 {
                         self.skills |= SK_PRIMARY_RANGED;
                     } else {
@@ -423,6 +542,14 @@ impl FlatActor {
                         self.flags2 |= FL2_FENCING_SWORD;
                     }
                 }
+                SSID_RF_BESTIAL_VIGOR => self.tac_abil_mask |= TAC_RF_BESTIAL_VIGOR,
+                SSID_RF_SANGUINE_CURSE => self.tac_abil_mask |= TAC_RF_SANGUINE_CURSE,
+                SSID_RF_WAIL => self.tac_abil_mask |= TAC_RF_WAIL,
+                SSID_SCHRAT_SMALL_ROOT => self.tac_abil_mask |= TAC_SCHRAT_SMALL_ROOT,
+                SSID_VAMPIRE_BITE => self.tac_abil_mask |= TAC_VAMPIRE_BITE,
+                SSID_DYNAMIC_DUO_SHUFFLE => self.tac_abil_mask |= TAC_DYNAMIC_DUO_SHUFFLE,
+                SSID_DYNAMIC_DUO_SELECT => self.tac_abil_mask |= TAC_DYNAMIC_DUO_SELECT,
+                SSID_BOMB_GRAVE_CHILL => self.bomb_mask |= BOMB_GRAVE_CHILL,
                 SSID_SPLIT_MAN => {
                     self.skills |= SK_PRIMARY_MELEE;
                     self.pri_is_split_man = 1;
@@ -584,6 +711,13 @@ impl FlatActor {
         add_if((tac & TAC_RF_BEARDED_BLADE) != 0, SSID_RF_BEARDED_BLADE, 3, 15, 0, 0, 0);
         add_if((tac & TAC_RF_FOLLOW_UP) != 0, SSID_RF_FOLLOW_UP, 4, 30, 0, 0, 0);
         add_if((tac & TAC_RF_NET_PULL) != 0, SSID_RF_NET_PULL, 6, 25, 2, 2, SSLOT_FL_ATK | SSLOT_FL_MOVE);
+        add_if((tac & TAC_RF_BESTIAL_VIGOR) != 0, SSID_RF_BESTIAL_VIGOR, 0, 0, 0, 0, 0);
+        add_if((tac & TAC_RF_SANGUINE_CURSE) != 0, SSID_RF_SANGUINE_CURSE, 3, 0, 1, 7, 0);
+        add_if((tac & TAC_RF_WAIL) != 0, SSID_RF_WAIL, 6, 0, 1, 6, SSLOT_FL_MORALE);
+        add_if((tac & TAC_SCHRAT_SMALL_ROOT) != 0, SSID_SCHRAT_SMALL_ROOT, 6, 25, 1, 1, 0);
+        add_if((tac & TAC_VAMPIRE_BITE) != 0, SSID_VAMPIRE_BITE, 4, 10, 1, 1, SSLOT_FL_ATK);
+        add_if((tac & TAC_DYNAMIC_DUO_SHUFFLE) != 0, SSID_DYNAMIC_DUO_SHUFFLE, 3, 6, 1, 1, SSLOT_FL_MOVE);
+        add_if((tac & TAC_DYNAMIC_DUO_SELECT) != 0, SSID_DYNAMIC_DUO_SELECT, 0, 0, 1, 99, 0);
         add_if((tac & TAC_MON_SWALLOW) != 0, SSID_SWALLOW_WHOLE, 9, 25, 1, 1, SSLOT_FL_ATK);
         add_if((tac & TAC_MON_SERPENT_HOOK) != 0, SSID_SERPENT_HOOK, 6, 20, 1, 3, SSLOT_FL_ATK | SSLOT_FL_MOVE);
         add_if((tac & TAC_MON_GROW_SHIELD) != 0, SSID_GROW_SHIELD, 5, 50, 0, 0, 0);

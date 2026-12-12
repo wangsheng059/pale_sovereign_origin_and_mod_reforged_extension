@@ -53,16 +53,22 @@ pub use necromancy::{
     execute_necro_infusion_rs, execute_possess_skill, execute_raise_undead_skill, execute_weaken,
     find_adj_or_self_corpse,
 };
-pub use orders::{execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_rs};
+pub use orders::{
+    execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_rs,
+    execute_tactical_buff_targeted_rs,
+};
 pub use playout::{playout_battle, playout_battle_with_deadline};
 pub use regime::step_actor_regime;
 pub use special::{
-    execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_pale_soul_bind_rs,
-    execute_pale_soul_chain_rs, execute_pale_soul_strike_rs, execute_rf_net_pull_rs,
+    execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_dynamic_duo_select_rs,
+    execute_dynamic_duo_shuffle_rs, execute_pale_soul_bind_rs, execute_pale_soul_chain_rs,
+    execute_pale_soul_strike_rs, execute_rf_net_pull_rs, execute_rf_sanguine_curse_rs,
+    execute_rf_wail_rs, execute_schrat_small_root_rs, execute_vampire_bite_rs,
 };
 pub use support::{
     execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_rs, execute_unleash_pet_rs,
 };
+pub use tactics::puncture_profile;
 pub use threat::{
     enemy_aoe_reach2_exposure_penalty, enemy_threat_score, is_armor_breaker_melee,
     is_unreachable_fleeing_foe, melee_1tile_needs_footwork_escape, melee_formation_anchor_tile,

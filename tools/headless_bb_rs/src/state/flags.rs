@@ -112,6 +112,26 @@ pub const PERK2_AILING: u64 = 1 << 32;
 pub const PERK2_RESILIENT: u64 = 1 << 33;
 pub const PERK2_GOBLIN_POISONER: u64 = 1 << 34; // racial.goblin_ambusher / effects.goblin_poison_coat
 pub const PERK2_RATTLE_ANY_WEP: u64 = 1 << 35;  // Unhold perk.rf_rattle with RequiredWeaponType == null
+// Gen 88 Round 5 (#72-#86 & #69/#81/#85) secondary perks & immunities
+pub const PERK2_DYNAMIC_DUO: u64 = 1 << 36;
+pub const PERK2_COMBO: u64 = 1 << 37;
+pub const PERK2_DOUBLE_STRIKE: u64 = 1 << 38;
+pub const PERK2_HIP_SHOOTER: u64 = 1 << 39;
+pub const PERK2_IRON_SIGHTS: u64 = 1 << 40;
+pub const PERK2_OPPORTUNIST: u64 = 1 << 41;
+pub const PERK2_FLAIL_SPINNER: u64 = 1 << 42;
+pub const PERK2_DENT_ARMOR: u64 = 1 << 43;
+pub const PERK2_BEAR_DOWN: u64 = 1 << 44;
+pub const PERK2_BONE_BREAKER: u64 = 1 << 45;
+pub const PERK2_BATTLE_FERVOR: u64 = 1 << 46;
+pub const PERK2_CALCULATED_STRIKES: u64 = 1 << 47;
+pub const PERK2_DEATH_DEALER: u64 = 1 << 48;
+pub const PERK2_BETWEEN_THE_RIBS: u64 = 1 << 49;
+pub const PERK2_BULLY: u64 = 1 << 50;
+pub const PERK2_PHYS_STATUS_RES: u64 = 1 << 51;
+pub const PERK2_IMM_SURROUND: u64 = 1 << 52;
+pub const PERK2_IMM_INJURY: u64 = 1 << 53;
+pub const PERK2_PRI_QUICK_SHOT: u64 = 1 << 54;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -197,6 +217,11 @@ pub const EFF2_ANGLER_NET_6AP: u64 = 1 << 12;
 pub const EFF2_LINDWURM_FLAG: u64 = 1 << 13;
 pub const EFF2_NON_PLAYER_CTRL: u64 = 1 << 14;
 pub const EFF2_IMM_FIRE: u64 = 1 << 15;
+pub const EFF2_BESTIAL_VIGOR: u64 = 1 << 16;
+pub const EFF2_SANGUINE_CURSE: u64 = 1 << 17;
+pub const EFF2_GRAVE_CHILL: u64 = 1 << 18;
+pub const EFF2_SHELLSHOCKED: u64 = 1 << 19;
+pub const EFF2_TAUNTED: u64 = 1 << 20;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;
@@ -258,6 +283,13 @@ pub const TAC_RF_NET_PULL: u64 = 1 << 53;
 pub const TAC_MON_TAIL_SLAM_BIG: u64 = 1 << 54;
 pub const TAC_MON_TAIL_SLAM_SPLIT: u64 = 1 << 55;
 pub const TAC_MON_TAIL_SLAM_ZOC: u64 = 1 << 56;
+pub const TAC_RF_BESTIAL_VIGOR: u64 = 1 << 57;
+pub const TAC_RF_SANGUINE_CURSE: u64 = 1 << 58;
+pub const TAC_RF_WAIL: u64 = 1 << 59;
+pub const TAC_SCHRAT_SMALL_ROOT: u64 = 1 << 60;
+pub const TAC_VAMPIRE_BITE: u64 = 1 << 61;
+pub const TAC_DYNAMIC_DUO_SHUFFLE: u64 = 1 << 62;
+pub const TAC_DYNAMIC_DUO_SELECT: u64 = 1 << 63;
 pub const TAC_MON_TAIL_SLAM_ANY: u64 = TAC_MON_TAIL_SLAM | TAC_MON_TAIL_SLAM_BIG | TAC_MON_TAIL_SLAM_SPLIT;
 pub const TAC_CRUS_ANY: u64 = TAC_CRUS_SANCTIFY
     | TAC_CRUS_HOLY_SMITE
@@ -278,7 +310,8 @@ pub const BOMB_ACID: u8 = 1 << 3;
 pub const BOMB_HOLY: u8 = 1 << 4;
 pub const BOMB_SLING_RANGE: u8 = 1 << 5;
 pub const BOMB_IN_BAG: u8 = 1 << 6;
-pub const BOMB_ANY_MASK: u8 = BOMB_FIRE | BOMB_DAZE | BOMB_SMOKE | BOMB_ACID | BOMB_HOLY;
+pub const BOMB_GRAVE_CHILL: u8 = 1 << 7;
+pub const BOMB_ANY_MASK: u8 = BOMB_FIRE | BOMB_DAZE | BOMB_SMOKE | BOMB_ACID | BOMB_HOLY | BOMB_GRAVE_CHILL;
 
 // ---- Actor skill capability bitmasks (u64) ----
 pub const SK_PRIMARY_MELEE: u64 = 1 << 0;
@@ -464,3 +497,5 @@ pub const CORPSE_PALE_SHOT: u8 = 1 << 2;
 pub const CORPSE_SOULBIND: u8 = 1 << 3;
 pub const CORPSE_SELF_RES: u8 = 1 << 4;
 pub const CORPSE_HIGH_WEP: u8 = 1 << 5;
+pub const CORPSE_OPPORTUNIST_USED: u8 = 1 << 6;
+pub const CORPSE_SIDE1: u8 = 1 << 7;

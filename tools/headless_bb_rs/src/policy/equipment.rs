@@ -160,6 +160,8 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             }
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
+            act.double_strike_active = 0;
+            act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             true
         }
@@ -256,6 +258,8 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             });
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
+            act.double_strike_active = 0;
+            act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;
             act.whirling_death_stacks = 0;
@@ -365,6 +369,8 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             }
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
+            act.double_strike_active = 0;
+            act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;
             act.whirling_death_stacks = 0;
@@ -466,6 +472,8 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             });
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
+            act.double_strike_active = 0;
+            act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;
             act.whirling_death_stacks = 0;
@@ -573,6 +581,8 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             });
             act.quick_hands_spent = 1;
             act.passing_step_ready = 0;
+            act.double_strike_active = 0;
+            act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
             act.effects2 &= !EFF2_BEARDED_BLADE;
             act.whirling_death_stacks = 0;

@@ -98,6 +98,81 @@ pub(super) fn add_rescues(
             }
         }
     }
+    // 6c. Gen 88 (#72): Reforged Dynamic Duo Shuffle (`DYNAMIC_DUO_SHUFFLE_KIND = 90`, 1/turn, partner only) & Select Partner (`91`, 0 AP)
+    if (a.tac_abil_mask & TAC_DYNAMIC_DUO_SHUFFLE) != 0
+        && a.duo_shuffle_spent == 0
+        && a.duo_partner_uid >= 0
+        && (a.duo_partner_uid as usize) < b.n_actors
+        && !a.is_rooted()
+        && !a.is_live_slot_root_unusable(SSID_DYNAMIC_DUO_SHUFFLE)
+    {
+        let au = a.duo_partner_uid as usize;
+        let al = &b.actors[au];
+        if al.alive()
+            && al.side == side
+            && al.tile >= 0
+            && !al.is_rooted()
+            && !al.is_stunned()
+            && !al.is_immobile_mortar()
+            && (al.effects & EFF_UNHOLD_RACIAL) == 0
+            && b.map.tile_dist(a.tile, al.tile) == 1
+            && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
+        {
+            let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[a.tile as usize], 0);
+            let (sh_ap, sh_fat) = if a.tiles_moved == 0 {
+                a.slot_ap_fat(SSID_DYNAMIC_DUO_SHUFFLE, step_ap + 1, if a.uses_fatigue() { step_fat + 2 } else { 0 })
+            } else {
+                a.adjust_dynamic_skill_ap_fat(None, SSID_DYNAMIC_DUO_SHUFFLE, step_ap + 1, if a.uses_fatigue() { step_fat + 2 } else { 0 })
+            };
+            if a.ap >= sh_ap && (!a.uses_fatigue() || a.fat + sh_fat <= a.fat_max) {
+                push_cand_dedup(
+                    alts,
+                    CandidateAction {
+                        kind: DYNAMIC_DUO_SHUFFLE_KIND,
+                        dest_tile: al.tile,
+                        target_uid: au as i16,
+                        prio_q: 88,
+                    },
+                );
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_DYNAMIC_DUO_SELECT) != 0
+        && a.duo_partner_uid < 0
+        && !a.is_live_slot_root_unusable(SSID_DYNAMIC_DUO_SELECT)
+    {
+        let mut duo_items: Vec<(f32, i16, i16)> = Vec::new();
+        for au in 0..b.n_actors {
+            if au == uid {
+                continue;
+            }
+            let al = &b.actors[au];
+            if al.alive()
+                && al.side == side
+                && !al.non_combatant()
+                && !al.is_summon()
+                && al.tile >= 0
+                && al.duo_partner_uid < 0
+                && (al.perks2 & PERK2_DYNAMIC_DUO) == 0
+            {
+                let d = b.map.tile_dist(a.tile, al.tile);
+                let sc = 60.0 - (d as f32) * 6.0 + if !al.is_ranged() { 18.0 } else { 0.0 } + al.hp_pct() * 12.0;
+                duo_items.push((sc, al.tile, au as i16));
+            }
+        }
+        duo_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.2.cmp(&y.2)));
+        for (idx, &(_, dt, au)) in duo_items.iter().take(2).enumerate() {
+            push_cand_dedup(
+                alts,
+                CandidateAction {
+                    kind: DYNAMIC_DUO_SELECT_KIND,
+                    dest_tile: dt,
+                    target_uid: au,
+                    prio_q: 89 - (idx as i16) * 6,
+                },
+            );
+        }
+    }
     let (cov_ap_c, cov_fat_c) = a.slot_ap_fat(SSID_COVER_ALLY, 4, 20);
     if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_COVER_ALLY)
         && a.hp_pct() >= 0.55 && a.ap >= cov_ap_c
@@ -166,7 +241,8 @@ pub(super) fn add_wait_and_stances(
 
     if a.can_second_wind_wait() {
         push_cand_dedup(alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
-    } else if a.wait_spent == 0
+    } else if a.ap >= 2
+        && a.wait_spent == 0
         && (a.perks & PERK_DECISIVE == 0 || b.round == 1)
         && b.tq_head < b.tq_tail
     {

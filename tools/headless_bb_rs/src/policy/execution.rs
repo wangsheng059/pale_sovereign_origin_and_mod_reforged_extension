@@ -18,13 +18,17 @@ use super::control::{
     execute_hook_shield_rs, execute_line_breaker_rs, execute_sm_stance_rs, execute_sm_tackle_rs,
     has_adjacent_hostile_within_lvl1, has_valid_knockback_dest, is_ranged_ammo_depleted,
 };
-use super::orders::{execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_rs};
+use super::orders::{
+    execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_targeted_rs,
+};
 use super::support::{
     execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_rs, execute_unleash_pet_rs,
 };
 use super::special::{
-    execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_pale_soul_bind_rs,
-    execute_pale_soul_chain_rs, execute_pale_soul_strike_rs, execute_rf_net_pull_rs,
+    execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_dynamic_duo_select_rs,
+    execute_dynamic_duo_shuffle_rs, execute_pale_soul_bind_rs, execute_pale_soul_chain_rs,
+    execute_pale_soul_strike_rs, execute_rf_net_pull_rs, execute_rf_sanguine_curse_rs,
+    execute_rf_wail_rs, execute_schrat_small_root_rs, execute_vampire_bite_rs,
 };
 use super::monsters::{
     execute_mon_charm_rs, execute_mon_feast_rs, execute_mon_grow_shield_rs, execute_mon_hex_rs,
@@ -42,7 +46,13 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     match cand.kind {
         0 => step_actor_regime(b, uid, fallback_regime),
         1 => if b.actors[uid].wait_spent == 0 { 2 } else { 0 },
-        2 => if execute_recover(&mut b.actors[uid]) { 0 } else { 0 },
+        2 => {
+            let pre_ap = b.actors[uid].ap;
+            if execute_recover(&mut b.actors[uid]) {
+                on_non_free_skill_executed(b, uid, pre_ap, false, false, false, false, false);
+            }
+            0
+        }
         3 => {
             let (ap_c, fc) = b.actors[uid].slot_ap_fat(SSID_INDOMITABLE, 5, 25);
             if b.actors[uid].ap >= ap_c && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
@@ -50,6 +60,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_INDOMITABLE;
+                on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -61,6 +72,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_ADRENALINE;
+                on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -72,6 +84,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
+                on_non_free_skill_executed(b, uid, sw_ap, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -105,6 +118,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 }
                 b.actors[ti].effects |= EFF_NET;
                 apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                on_non_free_skill_executed(b, uid, net_ap, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -215,7 +229,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         10 => {
             let ti = cand.target_uid as usize;
             if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
-                let p = AttackProfile::secondary_of(&b.actors[uid])
+                let p = AttackProfile::secondary_slot_of(&b.actors[uid], cand.dest_tile)
                     .unwrap_or_else(|| AttackProfile::primary_of(&b.actors[uid]));
                 let dev_cd_ok = (p.sec_flags & SEC_FL_DEVASTATING_BLOW) == 0
                     || b.round > b.actors[uid].devastating_cd_until;
@@ -273,6 +287,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + ta_fat).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_TAKE_AIM;
+                on_non_free_skill_executed(b, uid, ta_ap, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -316,7 +331,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if d == 1 && (b.map.levels[t_me as usize] - b.map.levels[t_al as usize]).abs() <= 1 {
                     b.actors[uid].ap -= rot_ap;
                     if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + rot_fat).min(b.actors[uid].fat_max); }
+                    b.actors[uid].used_skill = 1;
                     on_actor_used_active_skill(b, uid, false);
+                    on_non_free_skill_executed(b, uid, rot_ap, false, false, false, false, false);
                     apply_fly_swarm_action_fatigue(b, uid);
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
@@ -408,6 +425,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             {
                 if move_actor_opts(b, uid, dest, fw_ap, fw_fat, 1, true) {
                     b.actors[uid].used_skill = 1;
+                    on_non_free_skill_executed(b, uid, fw_ap, false, false, false, false, false);
                     return 1;
                 }
             }
@@ -579,6 +597,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 }
                 b.actors[uid].used_skill = 1;
                 apply_fly_swarm_action_fatigue(b, uid);
+                on_non_free_skill_executed(b, uid, ss_ap, true, false, false, false, false);
                 let sh_dmg: i16 = if b.actors[uid].sh_dmg > 0 { b.actors[uid].sh_dmg } else if b.actors[uid].is_2h() { 36 } else { 24 };
                 b.actors[ti].sh_cond = (b.actors[ti].sh_cond - sh_dmg).max(0);
                 if b.actors[ti].uses_fatigue() {
@@ -626,6 +645,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 }
                 b.actors[ti].effects |= EFF_DISTRACTED;
                 b.actors[ti].distracted_turns = b.actors[ti].distracted_turns.max(1);
+                on_non_free_skill_executed(b, uid, td_ap, true, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -640,6 +660,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SPEARWALL;
+                on_non_free_skill_executed(b, uid, spw_ap, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -839,6 +860,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 }
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_RIPOSTE;
+                on_non_free_skill_executed(b, uid, rip_ap, false, false, false, false, false);
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -885,6 +907,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                         b.actors[uid].ammo -= 1;
                     }
                     b.actors[uid].used_skill = 1;
+                    on_non_free_skill_executed(b, uid, rl_ap, false, false, false, false, false);
                     return 1;
                 }
             }
@@ -937,6 +960,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     }
                     if move_actor_opts(b, uid, dest, ps_ap, ps_fat, 1, true) {
                         on_actor_used_active_skill(b, uid, false);
+                        on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
                         if mode == 3 {
                             clear_cover_ally_link(b, uid);
                             b.actors[uid].move_under_cover_ready = 0;
@@ -996,7 +1020,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         TACTICAL_BUFF_KIND => {
-            if execute_tactical_buff_rs(b, uid, cand.dest_tile) {
+            if execute_tactical_buff_targeted_rs(b, uid, cand.dest_tile, cand.target_uid) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -1106,6 +1130,42 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         RF_NET_PULL_KIND => {
             if execute_rf_net_pull_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        RF_SANGUINE_CURSE_KIND => {
+            if execute_rf_sanguine_curse_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        RF_WAIL_KIND => {
+            if execute_rf_wail_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        MON_SCHRAT_SMALL_ROOT_KIND => {
+            if execute_schrat_small_root_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        VAMPIRE_BITE_KIND => {
+            if execute_vampire_bite_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        DYNAMIC_DUO_SHUFFLE_KIND => {
+            if execute_dynamic_duo_shuffle_rs(b, uid, cand.target_uid as usize) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        DYNAMIC_DUO_SELECT_KIND => {
+            if execute_dynamic_duo_select_rs(b, uid, cand.target_uid as usize) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)

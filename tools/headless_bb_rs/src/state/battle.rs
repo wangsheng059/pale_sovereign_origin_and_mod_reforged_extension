@@ -301,6 +301,84 @@ impl FlatBattleState {
         }
     }
 
+    /// Gen 88 (#72): `TurnSequenceBar.moveEntityToFront(partner)` for `actives.rf_dynamic_duo_shuffle`.
+    /// Moves an unacted living `uid` within `turn_queue[tq_head..tq_tail]` directly to `tq_head`
+    /// (or prepends it if unacted and pending).
+    #[inline]
+    pub fn move_actor_to_tq_front(&mut self, uid: usize) {
+        if uid >= self.n_actors || !self.actors[uid].alive() || self.actors[uid].is_turn_done != 0 {
+            return;
+        }
+        let target = uid as u16;
+        for qi in self.tq_head..self.tq_tail {
+            if self.turn_queue[qi] == target {
+                for k in (self.tq_head + 1..=qi).rev() {
+                    self.turn_queue[k] = self.turn_queue[k - 1];
+                }
+                self.turn_queue[self.tq_head] = target;
+                return;
+            }
+        }
+        if self.tq_head > 0 {
+            self.tq_head -= 1;
+            self.turn_queue[self.tq_head] = target;
+        } else if self.tq_tail < MAX_TQ {
+            for k in (self.tq_head..self.tq_tail).rev() {
+                self.turn_queue[k + 1] = self.turn_queue[k];
+            }
+            self.turn_queue[self.tq_head] = target;
+            self.tq_tail += 1;
+        }
+    }
+
+    /// Gen 88 (#72): Count living placed same-side allies adjacent (`d == 1`) to `uid` (excluding `uid`).
+    #[inline]
+    pub fn same_side_adj_count(&self, uid: usize) -> i32 {
+        if uid >= self.n_actors || !self.actors[uid].alive() || self.actors[uid].tile < 0 {
+            return 0;
+        }
+        let a = &self.actors[uid];
+        let tu = a.tile as usize;
+        let mut cnt = 0i32;
+        for d in 0..6 {
+            let nb = self.map.neighbors[tu][d];
+            if nb >= 0 && self.occ_actor[nb as usize] >= 0 {
+                let ou = self.occ_actor[nb as usize] as usize;
+                if ou != uid && self.actors[ou].alive() && self.actors[ou].side == a.side && self.actors[ou].faction == a.faction {
+                    cnt += 1;
+                }
+            }
+        }
+        cnt
+    }
+
+    /// Gen 88 (#72): Exact `perk_rf_dynamic_duo_abstract.nut::isEnabled()`:
+    /// partner is alive, placed, same side/faction, distance == 1, AND neither actor has any other adjacent ally!
+    #[inline]
+    pub fn is_dynamic_duo_enabled(&self, uid: usize) -> Option<usize> {
+        if uid >= self.n_actors || !self.actors[uid].alive() || self.actors[uid].tile < 0 {
+            return None;
+        }
+        let pid = self.actors[uid].duo_partner_uid;
+        if pid < 0 || (pid as usize) >= self.n_actors || (pid as usize) == uid {
+            return None;
+        }
+        let pu = pid as usize;
+        let a = &self.actors[uid];
+        let p = &self.actors[pu];
+        if !p.alive() || p.tile < 0 || p.side != a.side || p.faction != a.faction {
+            return None;
+        }
+        if self.map.tile_dist(a.tile, p.tile) != 1 {
+            return None;
+        }
+        if self.same_side_adj_count(uid) == 1 && self.same_side_adj_count(pu) == 1 {
+            Some(pu)
+        } else {
+            None
+        }
+    }
+
     /// Insert a fog-belief spawned enemy into `turn_queue[tq_head..tq_tail]` at a belief-sampled slot
     /// consistent with `sampled_init`, strictly preserving the relative order of all visible units!
     #[inline]

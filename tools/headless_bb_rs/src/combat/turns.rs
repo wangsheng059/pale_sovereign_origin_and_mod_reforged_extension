@@ -2,8 +2,8 @@
 
 use super::morale::roll_morale_check;
 use super::effects::{
-    apply_fire_tile_damage, clear_cover_ally_link, tick_rf_bleeding_once,
-    tick_spider_poison_once,
+    apply_direct_hp_damage, apply_fire_tile_damage, clear_cover_ally_link,
+    clear_sanguine_curse_link, tick_rf_bleeding_once, tick_spider_poison_once,
 };
 use super::death::{flush_pending_death_bursts, on_actor_killed};
 use super::movement::move_actor;
@@ -104,7 +104,26 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].passing_step_ready = 0;
     b.actors[uid].reach_adv_stacks = 0;
     b.actors[uid].soften_blows_used = 0;
+    b.actors[uid].double_strike_active = 0;
+    b.actors[uid].duo_shuffle_spent = 0;
+    b.actors[uid].bone_breaker_turn_mask = 0;
+    b.actors[uid].bfv_attacked_turn = 0;
     b.actors[uid].effects &= !(EFF_ENCOURAGE_SPENT | EFF_VANGUARD_KILL_USED);
+    // Gen 88 (#69): Patched `rf_grave_chill_effect.onTurnStart` (`--TurnsLeft <= 0` removes effect)
+    if b.actors[uid].grave_chill_turns > 0 {
+        b.actors[uid].grave_chill_turns -= 1;
+        if b.actors[uid].grave_chill_turns <= 0 {
+            b.actors[uid].effects2 &= !EFF2_GRAVE_CHILL;
+        }
+    }
+    // Gen 88 (#82): `perk.rf_battle_fervor` gains +1 stack (up to 4) on turn start morale check while Confident
+    if (b.actors[uid].perks2 & PERK2_BATTLE_FERVOR) != 0 {
+        if b.actors[uid].morale != MORALE_CONFIDENT {
+            b.actors[uid].battle_fervor_stacks = 0;
+        } else if b.actors[uid].battle_fervor_stacks < 4 && roll_morale_check(b, uid, 0) {
+            b.actors[uid].battle_fervor_stacks += 1;
+        }
+    }
     b.actors[uid].turn_started = 1;
     let a = &mut b.actors[uid];
     a.pale.chill_turns = a.pale.chill_turns.saturating_sub(1);
@@ -290,11 +309,14 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].ap = b.actors[uid].dynamic_ap_max();
     if b.actors[uid].uses_fatigue() {
         let mut eff_rec = b.actors[uid].fat_rec as f32;
-        // Gen 88 (#44): `effects.pale_corpse_poison` reduces FatigueRecoveryRate by -5 (NO damage penalty!)
+        // Gen 88 (#44 & #66): `pale_corpse_poison` (-5) & `rf_sanguine_curse` (-3) reduce FatigueRecoveryRate before multipliers
         if (b.actors[uid].corpse_poison_turns > 0 || (b.actors[uid].effects2 & EFF2_PALE_CORPSE_POISON) != 0)
             && !b.actors[uid].is_undead()
         {
             eff_rec = (eff_rec - 5.0).max(0.0);
+        }
+        if b.actors[uid].sanguine_turns > 0 || (b.actors[uid].effects2 & EFF2_SANGUINE_CURSE) != 0 {
+            eff_rec = (eff_rec - 3.0).max(0.0);
         }
         if (b.actors[uid].perks2 & PERK2_BLOODLUST) != 0 && b.actors[uid].bloodlust_stacks > 0 {
             eff_rec *= 1.0 + 0.15 * (b.actors[uid].bloodlust_stacks as f32);
@@ -394,8 +416,31 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     {
         a.effects |= EFF_RIPOSTE;
     }
-    // Gen 88 (#27): Clear Between the Eyes, Cheap Trick, Sprint on turn end
+    // Gen 88 (#27 & Round 5 #65/#72-#77/#82/A5): Clear turn-end buffs, stances, and dynamic perk states
     a.effects &= !(EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT);
+    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED);
+    a.taunted_by_uid = -1;
+    a.taunt_def_pen = 0;
+    a.duo_atk_mask = 0;
+    a.duo_def_mask = 0;
+    a.combo_active = 0;
+    a.double_strike_active = 0;
+    a.hip_shooter_cnt = 0;
+    a.opp_primed = 0;
+    a.opp_turns_rem = a.opp_turns_rem.saturating_sub(1);
+    if (a.perks2 & PERK2_BATTLE_FERVOR) != 0 {
+        if a.morale != MORALE_CONFIDENT {
+            a.battle_fervor_stacks = 0;
+        } else if a.battle_fervor_stacks > 0 && a.bfv_attacked_turn == 0 {
+            a.battle_fervor_stacks -= 1;
+        }
+    }
+    if a.shellshocked_turns > 0 {
+        a.shellshocked_turns -= 1;
+        if a.shellshocked_turns <= 0 {
+            a.effects2 &= !EFF2_SHELLSHOCKED;
+        }
+    }
     // Gen 88 (#42): Feint Guard ends on beast's turn end; Feint Haste ends on caster's turn end in a LATER round!
     a.effects2 &= !EFF2_FEINT_GUARD;
     if (a.effects2 & EFF2_FEINT_HASTE) != 0 && b.round > a.feint_haste_round {
@@ -544,6 +589,26 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
             b.actors[uid].effects2 &= !EFF2_SPIDER_POISON;
         }
     }
+    // Gen 88 (#66): `effects.rf_sanguine_curse` drains 10 direct HP & heals living caster by 10 at victim turn end!
+    if b.actors[uid].sanguine_turns > 0 {
+        let cu = b.actors[uid].sanguine_caster_uid;
+        if cu >= 0 && (cu as usize) < b.n_actors && b.actors[cu as usize].alive() {
+            let cu_u = cu as usize;
+            let recv_m = b.actors[uid].recv_tot
+                * b.actors[uid].recv_reg
+                * if (b.actors[uid].effects & EFF_INDOMITABLE) != 0 { 0.50 } else { 1.0 };
+            let dmg = (10.0 * recv_m).floor().max(1.0) as i16;
+            apply_direct_hp_damage(b, cu_u, uid, dmg);
+            b.actors[cu_u].hp = (b.actors[cu_u].hp + 10).min(b.actors[cu_u].hp_max);
+            if !b.actors[uid].alive() {
+                return;
+            }
+        }
+        b.actors[uid].sanguine_turns -= 1;
+        if b.actors[uid].sanguine_turns <= 0 {
+            clear_sanguine_curse_link(b, uid);
+        }
+    }
     // Gen 88 (#36): Ground fire tile deals burn damage at turn end to non-fire-immune actors!
     apply_fire_tile_damage(b, uid);
 }
@@ -562,8 +627,11 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.actors[uid].decisive_stacks = 0;
     b.actors[uid].hit_enemies_mask = 0;
     b.actors[uid].exploit_mask = 0;
-    // Gen 88 (#27): Wait clears Between the Eyes, Cheap Trick, Sprint
+    // Gen 88 (#27 & Round 5 #73/#74/#77): Wait clears Between the Eyes, Cheap Trick, Sprint, Combo, Double Strike, Opportunist IsPrimed
     b.actors[uid].effects &= !(EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT);
+    b.actors[uid].combo_active = 0;
+    b.actors[uid].double_strike_active = 0;
+    b.actors[uid].opp_primed = 0;
     // Gen 88 (#28): Wait clears ONLY carried-over Tempo stacks, keeping this turn's newly gained stacks!
     if b.actors[uid].tempo_carry_over != 0 {
         b.actors[uid].tempo_stacks = 0;

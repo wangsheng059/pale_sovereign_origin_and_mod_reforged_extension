@@ -1,6 +1,9 @@
 //! Candidate layout and stable action, subtype and regime identifiers.
 
-use crate::state::{SSID_BOMB_ACID, SSID_BOMB_DAZE, SSID_BOMB_FIRE, SSID_BOMB_HOLY, SSID_BOMB_SMOKE};
+use crate::state::{
+    SSID_BOMB_ACID, SSID_BOMB_DAZE, SSID_BOMB_FIRE, SSID_BOMB_GRAVE_CHILL, SSID_BOMB_HOLY,
+    SSID_BOMB_SMOKE,
+};
 
 pub const REGIME_DEFAULT: u8 = 0;
 pub const REGIME_COVER_SCREEN: u8 = 1;
@@ -59,6 +62,13 @@ pub const PALE_SOUL_BIND_KIND: u8 = 82;
 pub const DEVASTATING_SWEEP_KIND: u8 = 83;
 pub const BGP_FEINT_KIND: u8 = 84;
 pub const RF_NET_PULL_KIND: u8 = 85;
+// Gen 88 Round 5 (#66-#72) dedicated atomic action kinds
+pub const RF_SANGUINE_CURSE_KIND: u8 = 86;
+pub const RF_WAIL_KIND: u8 = 87;
+pub const MON_SCHRAT_SMALL_ROOT_KIND: u8 = 88;
+pub const VAMPIRE_BITE_KIND: u8 = 89;
+pub const DYNAMIC_DUO_SHUFFLE_KIND: u8 = 90;
+pub const DYNAMIC_DUO_SELECT_KIND: u8 = 91;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;
@@ -89,6 +99,7 @@ pub const BUFF_SUB_ANTIDOTE: i16 = 7;
 pub const BUFF_SUB_ADJUST_ARMOR: i16 = 8;
 pub const BUFF_SUB_BEARDED_BLADE: i16 = 9;
 pub const BUFF_SUB_FOLLOW_UP: i16 = 10;
+pub const BUFF_SUB_BESTIAL_VIGOR: i16 = 11;
 
 pub const RESC_SUB_BREAK_FREE: i16 = 1;
 pub const RESC_SUB_WAKE_ALLY: i16 = 2;
@@ -102,6 +113,7 @@ pub const BOMB_SUB_DAZE: i16 = 1;
 pub const BOMB_SUB_SMOKE: i16 = 2;
 pub const BOMB_SUB_ACID: i16 = 3;
 pub const BOMB_SUB_HOLY: i16 = 4;
+pub const BOMB_SUB_GRAVE_CHILL: i16 = 5;
 
 pub const CRUS_SUB_SANCTIFY: i16 = 1;
 pub const CRUS_SUB_HOLY_SMITE: i16 = 2;
@@ -128,6 +140,7 @@ pub fn bomb_ssid_from_sub(sub: i16) -> u8 {
         BOMB_SUB_SMOKE => SSID_BOMB_SMOKE,
         BOMB_SUB_ACID => SSID_BOMB_ACID,
         BOMB_SUB_HOLY => SSID_BOMB_HOLY,
+        BOMB_SUB_GRAVE_CHILL => SSID_BOMB_GRAVE_CHILL,
         _ => SSID_BOMB_FIRE,
     }
 }

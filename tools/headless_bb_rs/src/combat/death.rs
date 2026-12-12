@@ -2,7 +2,7 @@
 
 use super::morale::check_morale_dir;
 use super::ghost::try_ghost_reform;
-use super::effects::{clear_cover_ally_link, trigger_nine_lives_if_eligible};
+use super::effects::{clear_cover_ally_link, clear_sanguine_curse_link, trigger_nine_lives_if_eligible};
 use crate::state::*;
 
 /// Shared exact corpse explosion stage (`necro.nut::applyBlast`) with Gen 88 (#18) once-per-blast Curse of Ages extra armor decay.
@@ -242,8 +242,16 @@ pub fn on_actor_killed_ext(
     let v_had_death_burst = (b.actors[victim_uid].effects2 & EFF2_PALE_DEATH_BURST) != 0 && b.actors[victim_uid].death_burst_used == 0;
     let v_swallowed = b.actors[victim_uid].swallowed_uid;
 
-    // Gen 88 (#37): Unlink Cover Ally before clearing alive flag
+    // Gen 88 (#37 & #66 & A5): Unlink Cover Ally, Sanguine Curse, and Taunt source before clearing alive flag
     clear_cover_ally_link(b, victim_uid);
+    clear_sanguine_curse_link(b, victim_uid);
+    for i in 0..b.n_actors {
+        if b.actors[i].taunted_by_uid == victim_uid as i16 {
+            b.actors[i].taunted_by_uid = -1;
+            b.actors[i].taunt_def_pen = 0;
+            b.actors[i].effects2 &= !EFF2_TAUNTED;
+        }
+    }
 
     b.actors[victim_uid].flags &= !FL_ALIVE;
     b.actors[victim_uid].hp = 0;
@@ -304,7 +312,8 @@ pub fn on_actor_killed_ext(
             b.corpse_tile[v_tile as usize] = CORPSE_PRESENT
                 | if v_soulbound { CORPSE_SOULBIND } else { 0 }
                 | if is_self_res_corpse { CORPSE_SELF_RES } else { 0 }
-                | if is_high_wep { CORPSE_HIGH_WEP } else { 0 };
+                | if is_high_wep { CORPSE_HIGH_WEP } else { 0 }
+                | if v_side != 0 { CORPSE_SIDE1 } else { 0 };
             b.corpse_max_hp[v_tile as usize] = v_hp_max.max(1);
             b.corpse_armor[v_tile as usize] = v_arm;
             b.corpse_armor_parts[v_tile as usize] = [

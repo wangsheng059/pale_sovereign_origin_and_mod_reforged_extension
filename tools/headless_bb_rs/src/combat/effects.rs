@@ -2,6 +2,7 @@
 
 use super::ghost::try_ghost_reform;
 use super::death::on_actor_killed;
+use super::morale::check_morale_dir;
 use crate::state::*;
 
 pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: usize, damage: i16) {
@@ -134,6 +135,146 @@ pub fn on_actor_used_active_skill(b: &mut FlatBattleState, uid: usize, keep_gain
     if !keep_gain_ground {
         b.actors[uid].clear_gain_ground_tiles();
     }
+}
+
+/// Gen 88 Round 5 (#73/#74/#75/#77/#82): Centralized post-execution perk hook for non-free active skills.
+#[inline]
+pub fn on_non_free_skill_executed(
+    b: &mut FlatBattleState,
+    uid: usize,
+    pre_ap_cost: i16,
+    is_attack: bool,
+    is_ranged: bool,
+    is_aoe: bool,
+    is_quick_shot: bool,
+    is_throwing_attack: bool,
+) {
+    if uid >= b.n_actors {
+        return;
+    }
+    let a = &mut b.actors[uid];
+    // #73 `perk.rf_combo`: toggles off on discounted skill; else activates if pre-execution AP cost != 0.
+    if (a.perks2 & PERK2_COMBO) != 0 {
+        if a.combo_active != 0 {
+            a.combo_active = 0;
+        } else if pre_ap_cost > 0 {
+            a.combo_active = 1;
+        }
+    }
+    // #74 `perk.rf_double_strike`: non-attack or ranged/AoE skills clear Double Strike immediately.
+    if !is_attack || is_ranged || is_aoe {
+        a.double_strike_active = 0;
+    }
+    // #75 `perk.rf_hip_shooter`: increments fatigue escalation count after each `actives.quick_shot`.
+    if is_quick_shot && (a.perks2 & PERK2_HIP_SHOOTER) != 0 {
+        a.hip_shooter_cnt = a.hip_shooter_cnt.saturating_add(1).min(10);
+    }
+    // #77 `perk.rf_opportunist`: valid throwing attack decrements AttacksRemaining; ANY skill clears IsPrimed.
+    if (a.perks2 & PERK2_OPPORTUNIST) != 0 {
+        if is_throwing_attack && a.opp_attacks_rem > 0 {
+            a.opp_attacks_rem -= 1;
+        }
+        a.opp_primed = 0;
+    }
+    // #82 `perk.rf_battle_fervor`: any attack (hit or miss) marks HasAttackedThisTurn.
+    if is_attack {
+        a.bfv_attacked_turn = 1;
+    }
+}
+
+/// Gen 88 (#66): Bidirectional `effects.rf_sanguine_curse` unlink & `StaminaMult` (`fat_max`) restoration.
+pub fn clear_sanguine_curse_link(b: &mut FlatBattleState, uid: usize) {
+    if uid >= b.n_actors {
+        return;
+    }
+    let caster = b.actors[uid].sanguine_caster_uid;
+    if caster >= 0 {
+        b.actors[uid].sanguine_caster_uid = -1;
+        let cu = caster as usize;
+        if cu < b.n_actors && b.actors[cu].sanguine_victim_uid == uid as i16 {
+            b.actors[cu].sanguine_victim_uid = -1;
+        }
+    }
+    if b.actors[uid].sanguine_turns > 0 || (b.actors[uid].effects2 & EFF2_SANGUINE_CURSE) != 0 {
+        b.actors[uid].sanguine_turns = 0;
+        b.actors[uid].effects2 &= !EFF2_SANGUINE_CURSE;
+        if b.actors[uid].sanguine_saved_fat_max > 0 {
+            b.actors[uid].fat_max = b.actors[uid].sanguine_saved_fat_max;
+            b.actors[uid].sanguine_saved_fat_max = 0;
+        }
+    }
+    let vic = b.actors[uid].sanguine_victim_uid;
+    if vic >= 0 {
+        b.actors[uid].sanguine_victim_uid = -1;
+        let vu = vic as usize;
+        if vu < b.n_actors && b.actors[vu].sanguine_caster_uid == uid as i16 {
+            // Reforged `rf_sanguine_curse_skill::onDeath -> onRemoved` removes the curse effect from the victim immediately.
+            b.actors[vu].sanguine_caster_uid = -1;
+            b.actors[vu].sanguine_turns = 0;
+            b.actors[vu].effects2 &= !EFF2_SANGUINE_CURSE;
+            if b.actors[vu].sanguine_saved_fat_max > 0 {
+                b.actors[vu].fat_max = b.actors[vu].sanguine_saved_fat_max;
+                b.actors[vu].sanguine_saved_fat_max = 0;
+            }
+        }
+    }
+}
+
+/// Gen 88 (#69): Eligibility check matching `rf_throw_grave_chill_bomb_skill.nut::isActorValid`.
+#[inline]
+pub fn is_grave_chill_valid(a: &FlatActor) -> bool {
+    a.alive() && !a.is_undead() && a.uses_fatigue() && (a.perks2 & PERK2_IMM_POISON) == 0
+}
+
+/// Gen 88 (#69): Apply/refresh `effects.rf_grave_chill` with status resistance (`50%` status, `33%` physical).
+pub fn try_apply_grave_chill(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
+    if tgt_uid >= b.n_actors || !is_grave_chill_valid(&b.actors[tgt_uid]) {
+        return false;
+    }
+    let already = b.actors[tgt_uid].grave_chill_turns > 0 || (b.actors[tgt_uid].effects2 & EFF2_GRAVE_CHILL) != 0;
+    if !already {
+        if (b.actors[tgt_uid].perks2 & PERK2_STATUS_RES) != 0 && b.rng.randint(1, 100) <= 50 {
+            return false;
+        }
+        if (b.actors[tgt_uid].perks2 & PERK2_PHYS_STATUS_RES) != 0 && b.rng.randint(1, 100) <= 33 {
+            return false;
+        }
+    }
+    let dur = (2
+        + b.actors[tgt_uid].neg_status_dur
+        + if (b.actors[tgt_uid].perks2 & PERK2_AILING) != 0 { 1 } else { 0 }
+        - if (b.actors[tgt_uid].perks2 & PERK2_RESILIENT) != 0 && b.actors[tgt_uid].neg_status_dur == 0 { 1 } else { 0 })
+        .max(1);
+    b.actors[tgt_uid].grave_chill_turns = dur;
+    b.actors[tgt_uid].effects2 |= EFF2_GRAVE_CHILL;
+    true
+}
+
+/// Gen 88 (#76): Apply/refresh vanilla `effects.shellshocked` (3-turn -5%*t 7-stat malus + initial morale check).
+pub fn try_apply_shellshocked(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
+    if tgt_uid >= b.n_actors
+        || !b.actors[tgt_uid].alive()
+        || b.actors[tgt_uid].morale == MORALE_IGNORE
+    {
+        return false;
+    }
+    let dur = (3
+        + b.actors[tgt_uid].neg_status_dur
+        - if (b.actors[tgt_uid].perks2 & PERK2_RESILIENT) != 0 && b.actors[tgt_uid].neg_status_dur == 0 { 1 } else { 0 })
+        .max(1);
+    let already = b.actors[tgt_uid].shellshocked_turns > 0 || (b.actors[tgt_uid].effects2 & EFF2_SHELLSHOCKED) != 0;
+    if already {
+        b.actors[tgt_uid].shellshocked_turns = dur;
+        b.actors[tgt_uid].effects2 |= EFF2_SHELLSHOCKED;
+        return true;
+    }
+    if (b.actors[tgt_uid].perks2 & PERK2_STATUS_RES) != 0 && b.rng.randint(1, 100) <= 50 {
+        return false;
+    }
+    b.actors[tgt_uid].shellshocked_turns = dur;
+    b.actors[tgt_uid].effects2 |= EFF2_SHELLSHOCKED;
+    check_morale_dir(b, tgt_uid, -1, 0);
+    true
 }
 
 /// Gen 88 (#25): Nine Lives cheat-death trigger (11..=15 HP, clears bleed/poison, grants +15 MDef/RDef/Brav/Init buff).

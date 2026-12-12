@@ -2,12 +2,16 @@
 
 use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_ranged_cover_blocker};
 use super::accuracy::calc_hitchance;
-use super::damage::calc_hit_damage_received_opts;
+use super::damage::{
+    between_the_ribs_mult, calc_hit_damage_received_opts, target_has_bear_down_status,
+    target_has_bone_breaker_status,
+};
 use super::morale::{check_morale_dir, low_morale, roll_morale_check};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
 use super::effects::{
     apply_direct_hp_damage, apply_fly_swarm_action_fatigue, clear_cover_ally_link,
-    on_actor_used_active_skill, trigger_nine_lives_if_eligible, validate_cover_ally_links,
+    on_actor_used_active_skill, on_non_free_skill_executed, trigger_nine_lives_if_eligible,
+    try_apply_shellshocked, validate_cover_ally_links,
 };
 use super::shockwave::apply_devastating_shockwave;
 use super::death::{flush_pending_death_bursts, on_actor_killed, on_actor_killed_ext};
@@ -17,7 +21,9 @@ use crate::state::*;
 /// Resolve one combat attack roll & damage application (consumes AP/Fatigue/Ammo).
 pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> bool {
     if atk_uid >= b.n_actors || tgt_uid >= b.n_actors { return false; }
-    if !prof.later_hit && !prof.is_whirl_extra {
+    let orig_tgt_tile = b.actors[tgt_uid].tile;
+    let pre_ap_cost = prof.ap_cost;
+    if !prof.later_hit && !prof.is_whirl_extra && !prof.is_flail_spin_extra {
         b.skill_exec_seq = b.skill_exec_seq.wrapping_add(1).max(1);
     }
     let executed = if !prof.cascade || prof.nether_step || prof.ghost_touch || prof.is_aoe || prof.is_stun || prof.is_disarm
@@ -47,12 +53,33 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
         hit
     };
+    // Gen 88 Round 5 (#73/#74/#75/#77/#82): Post-execution perk hooks on non-free active attacks
+    if executed
+        && !prof.later_hit
+        && !prof.is_free_counter
+        && !prof.is_follow_up
+        && !prof.is_whirl_extra
+        && !prof.is_flail_spin_extra
+    {
+        let is_throw_atk = prof.is_ranged && (b.actors[atk_uid].flags & FL_IS_THROW) != 0;
+        on_non_free_skill_executed(
+            b,
+            atk_uid,
+            pre_ap_cost,
+            true,
+            prof.is_ranged,
+            prof.is_aoe,
+            prof.is_quick_shot,
+            is_throw_atk,
+        );
+    }
     // Gen 88 (#49): `perk.rf_whirling_death` stacks uncapped even on miss (if both alive), and on active 1H flail turn
     // fires a free 0.50x attack against a random adjacent lower-reach enemy != primary target!
     if executed
         && !prof.is_ranged
         && !prof.later_hit
         && !prof.is_whirl_extra
+        && !prof.is_flail_spin_extra
         && (b.actors[atk_uid].perks2 & PERK2_WHIRLING_DEATH) != 0
         && (b.actors[atk_uid].flags2 & FL2_HAS_FLAIL_WEP) != 0
         && b.actors[atk_uid].alive()
@@ -103,6 +130,32 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                 }
             }
         }
+    }
+    // Gen 88 (#78): `perk.rf_flail_spinner` — on active-turn non-free Flail attack (hit OR miss),
+    // 50% chance to fire the same skill for free at 0.50x damage against the same target (if alive & on same tile).
+    if executed
+        && !prof.is_ranged
+        && !prof.later_hit
+        && !prof.is_free_counter
+        && !prof.is_follow_up
+        && !prof.is_whirl_extra
+        && !prof.is_flail_spin_extra
+        && b.active_uid == atk_uid as i16
+        && (b.actors[atk_uid].perks2 & PERK2_FLAIL_SPINNER) != 0
+        && (b.actors[atk_uid].flags2 & FL2_HAS_FLAIL_WEP) != 0
+        && b.actors[atk_uid].alive()
+        && b.actors[tgt_uid].alive()
+        && b.actors[tgt_uid].tile == orig_tgt_tile
+        && b.rng.randint(1, 100) <= 50
+    {
+        let mut p_fs = *prof;
+        p_fs.ap_cost = 0;
+        p_fs.fat_cost = 0;
+        p_fs.fat_is_final = true;
+        p_fs.dmg_mult *= 0.50;
+        p_fs.is_flail_spin_extra = true;
+        p_fs.later_hit = false;
+        let _ = execute_attack(b, atk_uid, tgt_uid, &p_fs);
     }
     executed
 }
@@ -280,7 +333,18 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
     }
     let roll = b.rng.randint(1, 100);
+    // Gen 88 (#72): `perk.rf_dynamic_duo` registers melee attack/defense partner bonuses on both hit and miss!
+    if !prof.is_ranged {
+        if let Some(pu) = b.is_dynamic_duo_enabled(atk_uid) {
+            b.actors[pu].duo_def_mask |= 1u64 << (actual_tgt.min(63));
+        }
+        if let Some(pu) = b.is_dynamic_duo_enabled(actual_tgt) {
+            b.actors[pu].duo_atk_mask |= 1u64 << (atk_uid.min(63));
+        }
+    }
     if !prof.no_hitchance && roll > hc {
+        // Gen 88 (#74): Miss immediately clears `perk.rf_double_strike`
+        b.actors[atk_uid].double_strike_active = 0;
         // Gen 88 (#54): Offensive Bearded Blade disarm roll runs even on miss!
         if had_atk_bearded
             && b.actors[actual_tgt].alive()
@@ -448,6 +512,13 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
 
     // Hit!
+    let had_double_strike = !prof.is_ranged
+        && !prof.is_aoe
+        && (b.actors[atk_uid].perks2 & PERK2_DOUBLE_STRIKE) != 0
+        && b.actors[atk_uid].double_strike_active != 0;
+    if (b.actors[atk_uid].perks2 & PERK2_DOUBLE_STRIKE) != 0 {
+        b.actors[atk_uid].double_strike_active = if !prof.is_ranged && !prof.is_aoe { 1 } else { 0 };
+    }
     b.actors[actual_tgt].effects &= !EFF_SLEEPING;
     // Gen 88 (#54): Offensive Bearded Blade independent disarm roll on hit!
     if had_atk_bearded
@@ -643,13 +714,17 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         }
     }
 
-    // Standard damage roll (1:1 synced with `expected_damage_against`; exact 20-30 for `pale_corpse_shot.nut`)
-    let mut base_roll = if prof.ghost_touch { b.rng.randint(15, 25) as f32 } else if prof.is_corpse_shot {
+    // Standard damage roll (1:1 synced with `expected_damage_against`; exact 20-30 for `pale_corpse_shot.nut`, 20-35 for `rf_vampire_bite`)
+    let mut base_roll = if prof.ghost_touch {
+        b.rng.randint(15, 25) as f32
+    } else if prof.is_vampire_bite {
+        b.rng.randint(20, 35) as f32
+    } else if prof.is_corpse_shot {
         b.rng.randint(20, 30) as f32
     } else {
         b.rng.randint(b.actors[atk_uid].dmg_min as i32, b.actors[atk_uid].dmg_max as i32) as f32
     };
-    if !prof.ghost_touch && !prof.nether_step && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -660,8 +735,35 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     let mut mult = prof.dmg_mult
         * b.actors[atk_uid].dmg_tot_mult
         * if prof.is_ranged { b.actors[atk_uid].ranged_mult } else { b.actors[atk_uid].melee_mult };
+    mult *= b.actors[atk_uid].shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
-    if !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target damage)
+    if had_double_strike {
+        mult *= 1.20;
+    }
+    // Gen 88 (#83): `perk.rf_calculated_strikes` (+20% damage vs unacted target; Wait keeps turn_started==1)
+    if (b.actors[atk_uid].perks2 & PERK2_CALCULATED_STRIKES) != 0
+        && b.actors[actual_tgt].turn_started == 0
+        && b.actors[actual_tgt].is_turn_done == 0
+    {
+        mult *= 1.20;
+    }
+    // Gen 88 (#84): `perk.rf_death_dealer` (+10% total damage on melee AoE)
+    if !prof.is_ranged && prof.is_aoe && (b.actors[atk_uid].perks2 & PERK2_DEATH_DEALER) != 0 {
+        mult *= 1.10;
+    }
+    // Gen 88 (#86): `perk.rf_bully` (+10% melee damage per positive morale tier lead)
+    if !prof.is_ranged
+        && (b.actors[atk_uid].perks2 & PERK2_BULLY) != 0
+        && b.actors[atk_uid].morale != MORALE_IGNORE
+        && b.actors[actual_tgt].morale != MORALE_IGNORE
+    {
+        let m_diff = (b.actors[atk_uid].morale as i32) - (b.actors[actual_tgt].morale as i32);
+        if m_diff > 0 {
+            mult *= 1.0 + 0.10 * (m_diff as f32);
+        }
+    }
     if (b.actors[atk_uid].effects & EFF_PALE_DEAD_CMD) != 0 && b.actors[atk_uid].side != b.actors[actual_tgt].side { mult *= 1.10; }
     if (b.actors[atk_uid].effects & EFF_PALE_FIRST_STRIKE) != 0
         && b.actors[atk_uid].side != b.actors[actual_tgt].side
@@ -766,14 +868,19 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if prof.is_ranged && (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 && ranged_unobstructed {
         eff_dir_add += if (b.actors[atk_uid].flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
     }
-    // Exact Reforged `special.rf_direct_damage_limiter`
-    let raw_dir = (prof.dir_mult + eff_dir_add).max(0.0);
+    // Exact Reforged `special.rf_direct_damage_limiter` + Gen 88 (#85) `perk.rf_between_the_ribs` (DamageRegularMult & DamageDirectMult)
+    let rib_m = between_the_ribs_mult(b, atk_uid, actual_tgt, prof);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = ((raw_dir - 0.95).min(0.95) * 100.0).round() as i32;
         if b.rng.randint(1, 100) <= p_full { 1.0 } else { 0.95 }
     } else {
         raw_dir.min(1.0)
     };
+    let bear_down_ok = !prof.is_ranged
+        && (b.actors[atk_uid].perks2 & PERK2_BEAR_DOWN) != 0
+        && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0
+        && target_has_bear_down_status(&b.actors[actual_tgt]);
     let tgt_imm_head = (b.actors[actual_tgt].perks2 & PERK2_IMM_HEAD) != 0;
     let mut consumed_hh = false;
     let is_head = if prof.is_knee_arrow {
@@ -800,6 +907,18 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         if !prof.is_ranged && is_devastating_blow {
             eff_hc += 35;
         }
+        if prof.is_vampire_bite {
+            eff_hc += 35;
+        }
+        if prof.is_ranged
+            && (b.actors[atk_uid].perks2 & PERK2_IRON_SIGHTS) != 0
+            && ((b.actors[atk_uid].flags & FL_IS_XBOW) != 0 || (b.actors[atk_uid].flags2 & FL2_HAS_FIREARM) != 0)
+        {
+            eff_hc += 25;
+        }
+        if bear_down_ok {
+            eff_hc += 15;
+        }
         if !prof.is_ranged
             && (b.actors[atk_uid].perks2 & PERK2_WHIRLING_DEATH) != 0
             && b.actors[atk_uid].is_2h()
@@ -824,7 +943,7 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     let mut raw_reg = if prof.is_crush_armor {
         0.0
     } else {
-        base_roll * mult * if prof.ghost_touch { 1.0 } else { b.actors[atk_uid].dmg_reg_mult }
+        base_roll * mult * rib_m * if prof.ghost_touch { 1.0 } else { b.actors[atk_uid].dmg_reg_mult }
     };
     if !prof.is_ranged {
         b.actors[atk_uid].pale.phase_turns = 0;
@@ -1252,6 +1371,10 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             if prof.is_gash {
                 bleed_add += 3;
             }
+            // Gen 88 (#71): `actives.rupture` adds 1 bleed stack on hp_dmg >= 6 (NOT 3 like Reforged gash!)
+            if prof.is_rupture {
+                bleed_add += 1;
+            }
         }
         if bleed_add > 0 {
             let has_st_res = (b.actors[actual_tgt].perks2 & PERK2_STATUS_RES) != 0;
@@ -1316,10 +1439,69 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             b.actors[actual_tgt].effects |= EFF_POISONED;
         }
     }
-    // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Gash Sword 0.50/0.67x, Gouge Cleaver 0.50/0.66x, Undead 1.33x, Head 1.25x)
-    if hp_dmg >= 10 && !prof.is_crush_armor && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0 && b.actors[actual_tgt].injury_count < 3 {
+    // Gen 88 (#76): `perk.rf_iron_sights` Firearm headshot applies `effects.shellshocked` (deduped per cast & target)
+    if is_head
+        && prof.is_ranged
+        && (b.actors[atk_uid].perks2 & PERK2_IRON_SIGHTS) != 0
+        && (b.actors[atk_uid].flags2 & FL2_HAS_FIREARM) != 0
+        && b.actors[actual_tgt].alive()
+    {
+        let is_bit = 1u64 << (actual_tgt.min(63));
+        if b.actors[atk_uid].iron_sights_last_seq != b.skill_exec_seq {
+            b.actors[atk_uid].iron_sights_last_seq = b.skill_exec_seq;
+            b.actors[atk_uid].iron_sights_hit_mask = 0;
+        }
+        if (b.actors[atk_uid].iron_sights_hit_mask & is_bit) == 0 {
+            b.actors[atk_uid].iron_sights_hit_mask |= is_bit;
+            try_apply_shellshocked(b, actual_tgt);
+        }
+    }
+    // Gen 88 (#79): `perk.rf_dent_armor` — Blunt attack hitting bodypart with max armor > 210 has 66% chance to apply `EFF_DENTED_ARMOR`
+    let has_sdmg_cur = (prof.dmg_meta & SDMG_KNOWN) != 0;
+    let is_blunt_atk = if has_sdmg_cur {
+        (prof.dmg_meta & SDMG_BLUNT) != 0
+    } else {
+        !prof.is_puncture
+            && !prof.is_gash
+            && !prof.is_rupture
+            && !prof.is_gouge
+            && (prof.sec_flags & SEC_FL_SWORD_THRUST) == 0
+            && (((prof.sec_flags & (SEC_FL_BLUNT_DMG | SEC_FL_MIN10_ARMOR_ONLY | SEC_FL_DEEP_OR_POUND | SEC_FL_DEEP_IMPACT)) != 0)
+                || prof.is_stun
+                || prof.is_pummel
+                || (b.actors[atk_uid].flags2 & (FL2_HAS_HAMMER_WEP | FL2_HAS_MACE_WEP | FL2_HAS_FLAIL_WEP)) != 0)
+    };
+    if is_blunt_atk
+        && (b.actors[atk_uid].perks2 & PERK2_DENT_ARMOR) != 0
+        && b.actors[actual_tgt].alive()
+    {
+        let hit_arm_max = if is_head { b.actors[actual_tgt].head_arm_max } else { b.actors[actual_tgt].body_arm_max };
+        if hit_arm_max > 210 {
+            let da_bit = 1u64 << (actual_tgt.min(63));
+            if b.actors[atk_uid].dent_armor_last_seq != b.skill_exec_seq {
+                b.actors[atk_uid].dent_armor_last_seq = b.skill_exec_seq;
+                b.actors[atk_uid].dent_armor_hit_mask = 0;
+            }
+            if (b.actors[atk_uid].dent_armor_hit_mask & da_bit) == 0 {
+                b.actors[atk_uid].dent_armor_hit_mask |= da_bit;
+                if b.rng.randint(1, 100) <= 66 {
+                    b.actors[actual_tgt].effects |= EFF_DENTED_ARMOR;
+                    b.actors[actual_tgt].tac_abil_mask |= TAC_ADJUST_ARMOR;
+                }
+            }
+        }
+    }
+    // MV / Reforged Combat Injuries (>=10 HP, Crippling 0.66x, Bear Down 0.66x, Gash Sword 0.50/0.67x, Gouge Cleaver 0.50/0.66x, Undead 1.33x, Head 1.25x)
+    let mut injured_this_hit = false;
+    if hp_dmg >= 10
+        && !prof.is_crush_armor
+        && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
+        && (b.actors[actual_tgt].perks2 & PERK2_IMM_INJURY) == 0
+        && b.actors[actual_tgt].injury_count < 3
+    {
         let mut thr = 0.25f32;
         if (b.actors[atk_uid].perks & PERK_CRIPPLING) != 0 { thr *= 0.66; }
+        if bear_down_ok { thr *= 0.66; }
         if prof.is_gouge {
             thr *= if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 0.50 } else { 0.66 };
         } else if prof.is_gash {
@@ -1330,6 +1512,35 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         let ratio = (hp_dmg as f32) / (b.actors[actual_tgt].hp_max.max(1) as f32);
         if ratio >= thr {
             b.actors[actual_tgt].injury_count += 1;
+            injured_this_hit = true;
+        }
+    }
+    // Gen 88 (#81): `perk.rf_bone_breaker` — Mace + Blunt hit on 5-status target (100% 2H / 50% 1H, 1/target/turn, deduped per cast)
+    if hp_dmg >= 1
+        && !prof.is_crush_armor
+        && is_blunt_atk
+        && (b.actors[atk_uid].perks2 & PERK2_BONE_BREAKER) != 0
+        && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0
+        && b.actors[actual_tgt].alive()
+        && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
+        && (b.actors[actual_tgt].perks2 & PERK2_IMM_INJURY) == 0
+        && target_has_bone_breaker_status(&b.actors[actual_tgt])
+    {
+        let bb_bit = 1u64 << (actual_tgt.min(63));
+        if b.actors[atk_uid].bone_breaker_last_seq != b.skill_exec_seq {
+            b.actors[atk_uid].bone_breaker_last_seq = b.skill_exec_seq;
+            b.actors[atk_uid].bone_breaker_hit_mask = 0;
+        }
+        if (b.actors[atk_uid].bone_breaker_turn_mask & bb_bit) == 0
+            && (b.actors[atk_uid].bone_breaker_hit_mask & bb_bit) == 0
+        {
+            b.actors[atk_uid].bone_breaker_hit_mask |= bb_bit;
+            if b.actors[atk_uid].is_2h() || b.rng.randint(1, 100) <= 50 {
+                b.actors[atk_uid].bone_breaker_turn_mask |= bb_bit;
+                if !injured_this_hit && b.actors[actual_tgt].injury_count < 3 {
+                    b.actors[actual_tgt].injury_count += 1;
+                }
+            }
         }
     }
     // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)

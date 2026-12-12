@@ -136,17 +136,6 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     if !a.alive() || a.tile < 0 {
         return out;
     }
-    let has_0ap_ps_c = (a.passing_step_ready != 0
-        && (a.skills & SK_PASSING_STEP) != 0
-        && !a.is_rooted()
-        && !a.has_shield())
-        || ((a.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0 && a.n_gain_ground_tiles > 0 && !a.is_rooted());
-    if a.ap < 2 && !has_0ap_ps_c {
-        if a.can_second_wind_wait() && out.len() < max_k {
-            out.push(CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
-        }
-        return out;
-    }
     let side = a.side;
     let my_zoc = zoc_count_at(b, a.tile, side);
     let mut alts = Vec::with_capacity(28);

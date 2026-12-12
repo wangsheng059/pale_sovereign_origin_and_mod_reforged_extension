@@ -415,7 +415,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + ",\"pHitB\":" + priHitB
                 + ",\"pMaxR\":" + priMaxR;
             local apM = u.getActionPointsMax().tointeger();
-            if (apM != 9) s += ",\"apMax\":" + apM;
+            s += ",\"apMax\":" + apM;
+            try {
+                local bApM = cp.ActionPoints.tointeger();
+                s += ",\"baseApMax\":" + bApM;
+            } catch (eBAP) {}
             try {
                 local brv = cp.getBravery().tointeger();
                 if (brv != 55) s += ",\"brav\":" + brv;
@@ -426,8 +430,17 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local brch = u.getBaseProperties().Reach.tointeger();
                 if (brch != 2) s += ",\"bReach\":" + brch;
                 local frec = cp.getFatigueRecoveryRate().tointeger();
-                if (frec != 15) s += ",\"fatRec\":" + frec;
+                s += ",\"fatRec\":" + frec;
+                local bfrec = cp.FatigueRecoveryRate.tointeger();
+                s += ",\"baseFatRec\":" + bfrec;
             } catch (eBV) {}
+            try {
+                if (mh != null)
+                {
+                    local amx = mh.getAmmoMax().tointeger();
+                    if (amx > 0) s += ",\"ammoMax\":" + amx;
+                }
+            } catch (eAMX) {}
             // Gen 87: Non-default surround bonus (SurroundedBonus * SurroundedBonusMult) & SurroundedDefense
             try {
                 local sbMult = 1.0;
@@ -683,6 +696,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             try { if (cp.IsImmuneToPoison) s += ",\"immPois\":true"; } catch (eIPo) {}
             try { if (cp.IsImmuneToHeadshots) s += ",\"immHead\":true"; } catch (eIHd) {}
             try { if (cp.IsImmuneToFire) s += ",\"immFire\":true"; } catch (eIFi) {}
+            try { if (cp.IsImmuneToSurrounding) s += ",\"immSurr\":true"; } catch (eISr) {}
+            try { if (!cp.IsAffectedByInjuries) s += ",\"immInj\":true"; } catch (eIIn) {}
+            try { if (cp.IsResistantToPhysicalStatuses) s += ",\"physStRes\":true"; } catch (ePSR) {}
             if (uFlags.has("lindwurm") || u.ClassName.find("lindwurm") != null) s += ",\"isLind\":true";
             try {
                 local nDur = cp.NegativeStatusEffectDuration.tointeger();
@@ -1236,6 +1252,202 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (blSk != null && blSk.m.Stacks > 0) s += ",\"bldSt\":" + blSk.m.Stacks.tointeger();
                 } catch (eBld) {}
             }
+            // Gen 88 Round 5 (#65-#86, A5): serialize active states & passive perks
+            try {
+                local bvSk = uSk.getSkillByID("actives.rf_bestial_vigor");
+                if (bvSk != null)
+                {
+                    try { if (bvSk.m.IsSpent) s += ",\"bvSpent\":true"; } catch (eBV1) {}
+                    try { if (bvSk.m.IsBonusActive) s += ",\"bvBonus\":true"; } catch (eBV2) {}
+                }
+            } catch (eBV0) {}
+            try {
+                local scEff = uSk.getSkillByID("effects.rf_sanguine_curse");
+                if (scEff != null)
+                {
+                    local scT = 2;
+                    try { scT = ::Math.max(1, scEff.m.TurnsLeft.tointeger()); } catch (eSC1) {}
+                    s += ",\"sCurseT\":" + scT;
+                    try {
+                        local scC = scEff.m.Caster;
+                        if (scC != null && !::MSU.isNull(scC))
+                        {
+                            local scCid = scC.getID();
+                            if (scCid in visIds) s += ",\"sCurseBy\":" + scCid;
+                        }
+                    } catch (eSC2) {}
+                }
+                local scSk = uSk.getSkillByID("actives.rf_sanguine_curse");
+                if (scSk != null)
+                {
+                    try {
+                        local scV = scSk.m.Victim;
+                        if (scV != null && !::MSU.isNull(scV))
+                        {
+                            local scVid = scV.getID();
+                            if (scVid in visIds) s += ",\"sCurseVic\":" + scVid;
+                        }
+                    } catch (eSC3) {}
+                }
+            } catch (eSC0) {}
+            try {
+                local gcEff = uSk.getSkillByID("effects.rf_grave_chill");
+                if (gcEff != null)
+                {
+                    local gcT = 2;
+                    try { gcT = ::Math.max(1, gcEff.m.TurnsLeft.tointeger()); } catch (eGC1) {}
+                    s += ",\"gChlT\":" + gcT;
+                }
+            } catch (eGC0) {}
+            try {
+                local shlEff = uSk.getSkillByID("effects.shellshocked");
+                if (shlEff != null)
+                {
+                    local shlT = 3;
+                    try { shlT = ::Math.max(1, shlEff.m.TurnsLeft.tointeger()); } catch (eSH1) {}
+                    s += ",\"shlT\":" + shlT;
+                }
+            } catch (eSH0) {}
+            try {
+                local tntEff = uSk.getSkillByID("effects.taunted");
+                if (tntEff != null)
+                {
+                    local tSrc = null;
+                    try { tSrc = tntEff.getTauntSource(); } catch (eTN1) {}
+                    if (tSrc != null && !::MSU.isNull(tSrc))
+                    {
+                        s += ",\"isTaunt\":true";
+                        local tSid = tSrc.getID();
+                        if (tSid in visIds) s += ",\"tauntBy\":" + tSid;
+                        try {
+                            local tDef = tntEff.getMeleeDefenseModifier().tointeger();
+                            if (tDef != 0) s += ",\"tauntDef\":" + ::Math.abs(tDef);
+                        } catch (eTN2) {}
+                    }
+                }
+            } catch (eTN0) {}
+            try {
+                local duoSk = uSk.getSkillByID("perk.rf_dynamic_duo");
+                if (duoSk == null) duoSk = uSk.getSkillByID("effects.rf_dynamic_duo_partner");
+                if (duoSk != null)
+                {
+                    s += ",\"hasDuo\":true";
+                    try {
+                        local dP = duoSk.m.Partner;
+                        if (dP != null && !::MSU.isNull(dP))
+                        {
+                            local dPid = dP.getID();
+                            if (dPid in visIds) s += ",\"duoPid\":" + dPid;
+                        }
+                    } catch (eDD1) {}
+                    try {
+                        local dAtk = duoSk.m.AttackBonusEnemies;
+                        if (dAtk != null && dAtk.len() > 0)
+                        {
+                            local daBuf = "";
+                            foreach (daIt in dAtk)
+                            {
+                                local daId = (typeof daIt == "integer") ? daIt : ((daIt != null && !::MSU.isNull(daIt)) ? daIt.getID() : -1);
+                                if (typeof daId == "integer" && (daId in visIds)) daBuf += (daBuf.len() > 0 ? "," : "") + daId;
+                            }
+                            if (daBuf.len() > 0) s += ",\"duoAtkIds\":[" + daBuf + "]";
+                        }
+                    } catch (eDD2) {}
+                    try {
+                        local dDef = duoSk.m.DefenseBonusEnemies;
+                        if (dDef != null && dDef.len() > 0)
+                        {
+                            local ddBuf = "";
+                            foreach (ddIt in dDef)
+                            {
+                                local ddId = (typeof ddIt == "integer") ? ddIt : ((ddIt != null && !::MSU.isNull(ddIt)) ? ddIt.getID() : -1);
+                                if (typeof ddId == "integer" && (ddId in visIds)) ddBuf += (ddBuf.len() > 0 ? "," : "") + ddId;
+                            }
+                            if (ddBuf.len() > 0) s += ",\"duoDefIds\":[" + ddBuf + "]";
+                        }
+                    } catch (eDD3) {}
+                }
+                local dShuf = uSk.getSkillByID("actives.rf_dynamic_duo_shuffle");
+                if (dShuf != null)
+                {
+                    try { if (dShuf.m.IsSpent) s += ",\"duoSp\":true"; } catch (eDD4) {}
+                }
+            } catch (eDD0) {}
+            local cmbIsActive = false;
+            if (uSk.hasSkill("perk.rf_combo"))
+            {
+                s += ",\"hasCmb\":true";
+                try {
+                    local cmbSk = uSk.getSkillByID("perk.rf_combo");
+                    if (cmbSk != null && cmbSk.m.IsInEffect) { cmbIsActive = true; s += ",\"cmbAct\":true"; }
+                } catch (eCmb) {}
+            }
+            if (uSk.hasSkill("perk.rf_double_strike"))
+            {
+                s += ",\"hasDStk\":true";
+                try {
+                    local dsSk = uSk.getSkillByID("perk.rf_double_strike");
+                    if (dsSk != null && dsSk.m.IsInEffect) s += ",\"dsAct\":true";
+                } catch (eDStk) {}
+            }
+            if (uSk.hasSkill("perk.rf_hip_shooter"))
+            {
+                s += ",\"hasHip\":true";
+                try {
+                    local hipSk = uSk.getSkillByID("perk.rf_hip_shooter");
+                    if (hipSk != null && hipSk.m.Count > 0) s += ",\"hipCnt\":" + hipSk.m.Count.tointeger();
+                } catch (eHip) {}
+            }
+            if (uSk.hasSkill("perk.rf_iron_sights")) s += ",\"hasISgt\":true";
+            if (uSk.hasSkill("perk.rf_opportunist"))
+            {
+                s += ",\"hasOpp\":true";
+                try {
+                    local oppSk = uSk.getSkillByID("perk.rf_opportunist");
+                    if (oppSk != null)
+                    {
+                        try { if (oppSk.m.IsPrimed) s += ",\"oppPrm\":true"; } catch (eOp1) {}
+                        try { s += ",\"oppAtk\":" + ::Math.max(0, oppSk.m.AttacksRemaining.tointeger()); } catch (eOp2) {}
+                        try { s += ",\"oppTrn\":" + ::Math.max(0, oppSk.m.TurnsRemaining.tointeger()); } catch (eOp3) {}
+                    }
+                } catch (eOp0) {}
+            }
+            if (uSk.hasSkill("perk.rf_flail_spinner")) s += ",\"hasFlSp\":true";
+            if (uSk.hasSkill("perk.rf_dent_armor")) s += ",\"hasDent\":true";
+            if (uSk.hasSkill("perk.rf_bear_down")) s += ",\"hasBear\":true";
+            if (uSk.hasSkill("perk.rf_bone_breaker"))
+            {
+                s += ",\"hasBone\":true";
+                try {
+                    local bbSk = uSk.getSkillByID("perk.rf_bone_breaker");
+                    if (bbSk != null && bbSk.m.TargetsAppliedThisTurn != null && bbSk.m.TargetsAppliedThisTurn.len() > 0)
+                    {
+                        local bbBuf = "";
+                        foreach (bbIt in bbSk.m.TargetsAppliedThisTurn)
+                        {
+                            local bbId = (typeof bbIt == "integer") ? bbIt : ((bbIt != null && !::MSU.isNull(bbIt)) ? bbIt.getID() : -1);
+                            if (typeof bbId == "integer" && (bbId in visIds)) bbBuf += (bbBuf.len() > 0 ? "," : "") + bbId;
+                        }
+                        if (bbBuf.len() > 0) s += ",\"bbTurnIds\":[" + bbBuf + "]";
+                    }
+                } catch (eBB0) {}
+            }
+            if (uSk.hasSkill("perk.rf_battle_fervor"))
+            {
+                s += ",\"hasBFv\":true";
+                try {
+                    local bfvSk = uSk.getSkillByID("perk.rf_battle_fervor");
+                    if (bfvSk != null)
+                    {
+                        try { if (bfvSk.m.Stacks > 0) s += ",\"bfvSt\":" + bfvSk.m.Stacks.tointeger(); } catch (eBF1) {}
+                        try { if (bfvSk.m.HasAttackedThisTurn) s += ",\"bfvAtk\":true"; } catch (eBF2) {}
+                    }
+                } catch (eBF0) {}
+            }
+            if (uSk.hasSkill("perk.rf_calculated_strikes")) s += ",\"hasCalc\":true";
+            if (uSk.hasSkill("perk.rf_death_dealer")) s += ",\"hasDDeal\":true";
+            if (uSk.hasSkill("perk.rf_between_the_ribs")) s += ",\"hasRibs\":true";
+            if (uSk.hasSkill("perk.rf_bully")) s += ",\"hasBully\":true";
             if (uSk.hasSkill("perk.rf_swordmaster_juggernaut")) s += ",\"hasJug\":true";
             if (uSk.hasSkill("perk.bgp_iron_juggernaut"))
             {
@@ -1746,23 +1958,44 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     }
                 } catch (eHx) {}
             }
-            // Gen 87 Pillar 1: Direct runtime `[SkillSlot; 16]` 10-tuple active skill list (strictly public equipped/visible skills)
+            // Gen 87 Pillar 1 + Gen 88 A1/#70/#73: Direct runtime `[SkillSlot; 16]` 11-tuple active skill list.
+            // Prioritize usable/affordable skills before unusable ones (A1), snapshot/restore mutable fields around
+            // `onAnySkillUsed` (#70 rf_vampire_bite HitChanceBonus leak), and emit `cmbMask` when Combo is active (#73).
             try {
-                local actList = uSk.getAllSkillsOfType(::Const.SkillType.Active);
+                local rawActList = uSk.getAllSkillsOfType(::Const.SkillType.Active);
+                local actPri = [];
+                local actRem = [];
+                foreach (ask0 in rawActList)
+                {
+                    if (ask0 == null || ask0.isHidden()) continue;
+                    local asid0 = ask0.getID();
+                    if (asid0 == "" || asid0 == "actives.hand_to_hand") continue;
+                    if (ask0.isUsable() && ask0.isAffordable()) actPri.push(ask0);
+                    else actRem.push(ask0);
+                }
+                local actList = [];
+                foreach (a1 in actPri) actList.push(a1);
+                foreach (a2 in actRem) actList.push(a2);
                 local baseTotM = ::Math.maxf(0.01, cp.DamageRegularMult * cp.DamageTotalMult);
                 local baseAvg = ::Math.maxf(1.0, 0.5 * (cp.DamageRegularMin + cp.DamageRegularMax) * baseTotM);
                 local baseArmM = ::Math.maxf(0.01, cp.DamageArmorMult);
                 local skBuf = "";
                 local skCnt = 0;
+                local cmbMask = 0;
                 foreach (ask in actList)
                 {
-                    if (ask == null || ask.isHidden()) continue;
                     local asid = ask.getID();
-                    if (asid == "" || asid == "actives.hand_to_hand") continue;
                     local aap = ask.getActionPointCost().tointeger();
                     local afat = ask.getFatigueCost().tointeger();
                     local armin = ask.getMinRange().tointeger();
                     local armax = ask.getMaxRange().tointeger();
+                    if (cmbIsActive)
+                    {
+                        local baseApChk = -1;
+                        try { baseApChk = ask.getBaseValue("ActionPointCost").tointeger(); } catch (eCmbB) {}
+                        if (baseApChk > 3 || (baseApChk < 0 && aap >= 3 && asid != "actives.footwork" && asid != "actives.rf_sanguine_curse"))
+                            cmbMask = cmbMask | (1 << skCnt);
+                    }
                     local ahb = 0;
                     try { ahb = ask.m.HitChanceBonus.tointeger(); } catch (eAH) {}
                     local ignShBit = 0;
@@ -1794,6 +2027,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                                 if (awep.isWeaponType(::Const.Items.WeaponType.Hammer)) admg = admg | 64;
                             }
                         } catch (eAW) {}
+                        // #70: Snapshot mutable fields before `onAnySkillUsed` so live skills (e.g. rf_vampire_bite) are NEVER mutated!
+                        local prevHCB = null; local hasPrevHCB = false;
+                        local prevAPC = null; local hasPrevAPC = false;
+                        local prevFC = null; local hasPrevFC = false;
+                        local prevFCM = null; local hasPrevFCM = false;
+                        try { prevHCB = ask.m.HitChanceBonus; hasPrevHCB = true; } catch (eSH1) {}
+                        try { prevAPC = ask.m.ActionPointCost; hasPrevAPC = true; } catch (eSH2) {}
+                        try { prevFC = ask.m.FatigueCost; hasPrevFC = true; } catch (eSH3) {}
+                        try { prevFCM = ask.m.FatigueCostMult; hasPrevFCM = true; } catch (eSH4) {}
                         try {
                             local pTmp = cp.getClone();
                             ask.onAnySkillUsed(ask, null, pTmp);
@@ -1816,11 +2058,16 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                                 if (dmFallback > 0 && dmFallback <= 255) dirPct = dmFallback;
                             } catch (eSkM2) {}
                         }
+                        if (hasPrevHCB) { try { ask.m.HitChanceBonus = prevHCB; } catch (eRH1) {} }
+                        if (hasPrevAPC) { try { ask.m.ActionPointCost = prevAPC; } catch (eRH2) {} }
+                        if (hasPrevFC) { try { ask.m.FatigueCost = prevFC; } catch (eRH3) {} }
+                        if (hasPrevFCM) { try { ask.m.FatigueCostMult = prevFCM; } catch (eRH4) {} }
                     }
                     skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
                     if (++skCnt >= 16) break;
                 }
                 if (skCnt > 0) s += ",\"skSlots\":[" + skBuf + "]";
+                if (cmbIsActive && cmbMask != 0) s += ",\"cmbMask\":" + cmbMask;
             } catch (eSkS) {}
             s += "}";
             actorParts.push(s);
@@ -1917,7 +2164,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                                 }
                             }
                         } catch (eCSR) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "]");
+                        local oppU = 0, cSide = 1;
+                        try { if (("RF_IsOpportunistUsed" in cpObj) && cpObj.RF_IsOpportunistUsed) oppU = 1; } catch (eCOp) {}
+                        try {
+                            if (("Faction" in cpObj) && ::Tactical.Entities.isAlliedWith(::Const.Faction.Player, cpObj.Faction))
+                                cSide = 0;
+                        } catch (eCSd) {}
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "]");
                     }
                 }
             }
@@ -2122,7 +2375,25 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             }
         }
     }
-    if (_actor.getCurrentProperties().IsStunned || (_actor.getActionPoints() < 2 && !canSWWait && !has0APPass && !has0APSeal)) return null;
+    // A2: Allow low-AP (< 2) Plan B queries whenever ANY usable & affordable active skill fits current AP
+    // (0-AP seals, rf_bestial_vigor, rf_opportunist primed throw, rf_dynamic_duo_select_partner, 1-AP adrenaline, 0-AP moves, etc.)
+    local hasLowAPAct = canSWWait || has0APPass || has0APSeal;
+    if (!hasLowAPAct && _actor.getActionPoints() < 2)
+    {
+        try {
+            local curAP0 = _actor.getActionPoints();
+            foreach (askLow in sks0.getAllSkillsOfType(::Const.SkillType.Active))
+            {
+                if (askLow != null && !askLow.isHidden() && askLow.isUsable() && askLow.isAffordable()
+                    && askLow.getActionPointCost() <= curAP0)
+                {
+                    hasLowAPAct = true;
+                    break;
+                }
+            }
+        } catch (eLowAP) {}
+    }
+    if (_actor.getCurrentProperties().IsStunned || (_actor.getActionPoints() < 2 && !hasLowAPAct)) return null;
 
     local info = this.assessBattle(_actor, _agent);
     local visActive = 0;
@@ -3456,6 +3727,7 @@ if (::Hooks.hasMod("mod_reforged"))
                         ActorID = ("actor_id" in _data) ? _data.actor_id.tointeger() : F.PlanB.InFlightActorID,
                         Round = dRound,
                         Kind = actKind,
+                        SkillID = ("skill_id" in _data && _data.skill_id != null) ? _data.skill_id : "",
                         TargetExtID = ("target_ext_id" in _data) ? _data.target_ext_id.tointeger() : -1,
                         DestX = ("dest_x" in _data) ? _data.dest_x.tointeger() : -1,
                         DestY = ("dest_y" in _data) ? _data.dest_y.tointeger() : -1,

@@ -130,6 +130,16 @@ pub const SSID_RF_NET_PULL: u8 = 123;
 pub const SSID_TAIL_SLAM_BIG: u8 = 124;
 pub const SSID_TAIL_SLAM_SPLIT: u8 = 125;
 pub const SSID_TAIL_SLAM_ZOC: u8 = 126;
+// Gen 88 Round 5 (#65-#72) dedicated SSIDs (size_of::<SkillSlot>() == 12 preserved!)
+pub const SSID_RF_BESTIAL_VIGOR: u8 = 127;
+pub const SSID_RF_SANGUINE_CURSE: u8 = 128;
+pub const SSID_RF_WAIL: u8 = 129;
+pub const SSID_SCHRAT_SMALL_ROOT: u8 = 130;
+pub const SSID_BOMB_GRAVE_CHILL: u8 = 131;
+pub const SSID_VAMPIRE_BITE: u8 = 132;
+pub const SSID_DYNAMIC_DUO_SHUFFLE: u8 = 133;
+pub const SSID_DYNAMIC_DUO_SELECT: u8 = 134;
+pub const SSID_RUPTURE: u8 = 135;
 // Backward-compatible group aliases
 pub const SSID_SM_STANCE: u8 = SSID_SM_STANCE_HS;
 pub const SSID_OFFICER_CMD: u8 = SSID_RF_COMMAND;
@@ -257,7 +267,8 @@ pub fn sec_flags_from_sid(sid: &str) -> u16 {
         "actives.hail" => SEC_FL_FORCE_HEAD | SEC_FL_CASCADE_3HIT | SEC_FL_IGNORE_RIPOSTE,
         "actives.deathblow" => SEC_FL_DEATHBLOW,
         "actives.lunge" | "actives.pale_rending_pounce" => SEC_FL_LUNGE,
-        "actives.gash" | "actives.rupture" => SEC_FL_BLEED_GASH,
+        "actives.gash" => SEC_FL_BLEED_GASH,
+        "actives.rupture" => 0,
         "actives.rf_gouge" => SEC_FL_GOUGE,
         "actives.cascade" => SEC_FL_CASCADE_3HIT,
         "actives.throw_spear" => SEC_FL_SHIELD_BREAK,
@@ -332,6 +343,13 @@ pub fn tac_bit_from_sid(sid: &str) -> u64 {
         "actives.rf_bearded_blade" => TAC_RF_BEARDED_BLADE,
         "actives.rf_follow_up" => TAC_RF_FOLLOW_UP,
         "actives.rf_net_pull" => TAC_RF_NET_PULL,
+        "actives.rf_bestial_vigor" => TAC_RF_BESTIAL_VIGOR,
+        "actives.rf_sanguine_curse" => TAC_RF_SANGUINE_CURSE,
+        "actives.rf_wail" => TAC_RF_WAIL,
+        "actives.rf_schrat_small_root" => TAC_SCHRAT_SMALL_ROOT,
+        "actives.rf_vampire_bite" => TAC_VAMPIRE_BITE,
+        "actives.rf_dynamic_duo_shuffle" => TAC_DYNAMIC_DUO_SHUFFLE,
+        "actives.rf_dynamic_duo_select_partner" => TAC_DYNAMIC_DUO_SELECT,
         _ => 0,
     }
 }
@@ -350,6 +368,7 @@ pub fn bomb_bit_from_sid(sid: &str) -> u8 {
         "actives.sling_acid_flask" | "actives.rf_sling_acid_flask" => BOMB_ACID | BOMB_SLING_RANGE,
         "actives.throw_holy_water" => BOMB_HOLY,
         "actives.sling_holy_water" | "actives.rf_sling_holy_water" => BOMB_HOLY | BOMB_SLING_RANGE,
+        "actives.rf_throw_grave_chill_bomb" => BOMB_GRAVE_CHILL,
         _ => 0,
     }
 }
@@ -367,7 +386,16 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.indomitable" => SSID_INDOMITABLE,
         "actives.adrenaline" => SSID_ADRENALINE,
         "actives.recover" => SSID_RECOVER,
-        "actives.rotation" | "actives.rf_dynamic_duo_shuffle" | "actives.barbarian_fury" => SSID_ROTATION,
+        "actives.rotation" | "actives.barbarian_fury" => SSID_ROTATION,
+        "actives.rf_dynamic_duo_shuffle" => SSID_DYNAMIC_DUO_SHUFFLE,
+        "actives.rf_dynamic_duo_select_partner" => SSID_DYNAMIC_DUO_SELECT,
+        "actives.rf_bestial_vigor" => SSID_RF_BESTIAL_VIGOR,
+        "actives.rf_sanguine_curse" => SSID_RF_SANGUINE_CURSE,
+        "actives.rf_wail" => SSID_RF_WAIL,
+        "actives.rf_schrat_small_root" => SSID_SCHRAT_SMALL_ROOT,
+        "actives.rf_vampire_bite" => SSID_VAMPIRE_BITE,
+        "actives.rf_throw_grave_chill_bomb" => SSID_BOMB_GRAVE_CHILL,
+        "actives.rupture" => SSID_RUPTURE,
         "actives.bgp_feint" => SSID_BGP_FEINT,
         "actives.footwork" => SSID_FOOTWORK,
         "actives.rally_the_troops" => SSID_RALLY,
@@ -428,7 +456,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.break_free" => SSID_BREAK_FREE,
         "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lunge"
         | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound"
-        | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.rf_halberd_sunder"
+        | "actives.gash" | "actives.rf_gouge" | "actives.rf_halberd_sunder"
         | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow"
         | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.pale_rending_pounce" => SSID_SECONDARY_ATTACK,
         "actives.split_man" => SSID_SPLIT_MAN,

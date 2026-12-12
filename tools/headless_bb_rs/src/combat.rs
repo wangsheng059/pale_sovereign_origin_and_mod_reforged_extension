@@ -22,10 +22,15 @@ pub use death::{
 };
 pub use effects::{
     apply_direct_hp_damage, apply_fire_tile_damage, apply_fly_swarm_action_fatigue,
-    clear_cover_ally_link, on_actor_used_active_skill, tick_rf_bleeding_once,
-    tick_spider_poison_once, trigger_nine_lives_if_eligible, validate_cover_ally_links,
+    clear_cover_ally_link, clear_sanguine_curse_link, is_grave_chill_valid,
+    on_actor_used_active_skill, on_non_free_skill_executed, tick_rf_bleeding_once,
+    tick_spider_poison_once, trigger_nine_lives_if_eligible, try_apply_grave_chill,
+    try_apply_shellshocked, validate_cover_ally_links,
 };
-pub use morale::{banner_resolve_aura_bonus, check_morale_dir, low_morale, roll_morale_check};
+pub use morale::{
+    banner_resolve_aura_bonus, check_morale_dir, check_morale_drop_did_drop, low_morale,
+    roll_morale_check,
+};
 pub use movement::{execute_fling_back, find_fling_dest, move_actor, move_actor_opts};
 pub use outcome::{
     ally_survive_weight, compute_pve_loss_and_clear_fracs, endgame_unit_weight,
