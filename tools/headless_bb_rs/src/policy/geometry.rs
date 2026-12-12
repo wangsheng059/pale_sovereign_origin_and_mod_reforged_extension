@@ -178,7 +178,7 @@ pub fn handgonne_cone_tiles(map: &FlatMap, origin: i16, aim_tile: i16, has_take_
 }
 
 /// Count `(foes_hit, non_summon_allies_hit, primary_foe_uid, total_foe_score)` on an AoE tile set.
-pub(super) fn eval_aoe_tiles(b: &FlatBattleState, side: u8, tiles: &[i16]) -> (usize, usize, i16, f32) {
+pub fn eval_aoe_tiles(b: &FlatBattleState, side: u8, tiles: &[i16]) -> (usize, usize, i16, f32) {
     let mut n_foes = 0usize;
     let mut n_allies = 0usize;
     let mut best_foe: i16 = -1;

@@ -8,20 +8,41 @@ use crate::policy::*;
 use crate::procgen::{generate_procedural_battle, GEN80_ENEMY_SCHED, GEN81_ENEMY_SCHED, GEN84_ENEMY_SCHED};
 use crate::state::*;
 use rayon::prelude::*;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 /// Optional fixed-simulation cap for fast diagnostic evaluations (`0` = disabled, wall-clock budget only).
 static PUCT_SIM_CAP: AtomicU32 = AtomicU32::new(0);
+/// Gen 88 Stage 2: Global deterministic expected-afterstate prior toggle (`false` for frozen Gen 87 baseline, `true` for Gen 88 sampling & inference).
+static EXPECTED_AFTERSTATE_PRIOR: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     /// Per-thread fixed-simulation cap (takes precedence over `PUCT_SIM_CAP` for concurrent batch battles).
     static TL_PUCT_SIM_CAP: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Per-thread expected-afterstate prior override (`Some(b)` takes precedence over `EXPECTED_AFTERSTATE_PRIOR`).
+    static TL_EXPECTED_AFTERSTATE_PRIOR: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     /// Gen 87 Pillar 3 #4 (A-Class, default ON): guarantee at least 1 brake/spacing candidate (`wait/hold_pass/move_cover/move_retreat`) in Stage-2 finalists.
     static TL_S2_BRAKE_SLOT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     /// Gen 87 Pillar 3 #4 (B-Class, optional ablation `--s2-halving`): Stage-2 Sequential Halving (`Top-8 -> Top-3` after 25% Stage-2 budget).
     static TL_S2_HALVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Set global deterministic expected-afterstate prior flag and return previous value.
+pub fn set_expected_afterstate_prior(enabled: bool) -> bool {
+    EXPECTED_AFTERSTATE_PRIOR.swap(enabled, Ordering::Relaxed)
+}
+
+/// Set thread-local deterministic expected-afterstate prior override (`None` = inherit global) and return previous override.
+pub fn set_thread_expected_afterstate_prior(enabled: Option<bool>) -> Option<bool> {
+    TL_EXPECTED_AFTERSTATE_PRIOR.with(|c| c.replace(enabled))
+}
+
+#[inline]
+pub fn effective_expected_afterstate_prior() -> bool {
+    TL_EXPECTED_AFTERSTATE_PRIOR
+        .with(|c| c.get())
+        .unwrap_or_else(|| EXPECTED_AFTERSTATE_PRIOR.load(Ordering::Relaxed))
 }
 
 /// Set optional global fixed-simulation cap (`0` = disabled) and return the previous value.
@@ -4476,6 +4497,8 @@ pub fn rebuild_pair_from_compact(geom: &[i8], los_u64: &[u64], n_ent: usize) -> 
 
 /// Shared Rust True Afterstate forward simulator (`< 10 microseconds` per candidate!).
 /// Identical between Phase 3 training shard generation AND RTX 4090 ONNX real-time inference -> ZERO train/serve skew!
+/// When `expected_afterstate` is `true`, stochastic attacks resolve via deterministic expected hit/bodypart HP & armor loss
+/// (eliminating single-seed miss/headshot lottery noise in neural prior boards while leaving MCTS/CRN rollouts 100% stochastic).
 pub fn compute_afterstate_rs(
     base: &FlatBattleState,
     root_uid: usize,
@@ -4483,12 +4506,15 @@ pub fn compute_afterstate_rs(
     fallback_regime: u8,
     det_seed: u64,
     mode_macro: bool,
+    expected_afterstate: bool,
 ) -> FlatBattleState {
     let mut s = base.fast_clone(det_seed);
+    s.expected_afterstate_mode = expected_afterstate;
     if mode_macro {
         let rg = cand.kind.saturating_sub(20).min(3);
         let target_r = s.round.saturating_add(1);
         let _ = playout_battle(&mut s, rg, REGIME_DEFAULT, target_r, det_seed);
+        s.expected_afterstate_mode = false;
         return s;
     }
     if root_uid < s.n_actors && s.actors[root_uid].alive() {
@@ -4504,6 +4530,7 @@ pub fn compute_afterstate_rs(
             finish_popped_actor_turn(&mut s, root_uid, act_rg, det_seed);
         }
     }
+    s.expected_afterstate_mode = false;
     s
 }
 
@@ -5491,8 +5518,9 @@ pub fn generate_afterstate_records_ext(
                                     let (pre_state, pre_los_cache) = extract_compact_board_cached(&pub_b, None);
                                     let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
                                     let mut post_states = Vec::with_capacity(cands.len());
+                                    let use_exp_afterstate = effective_expected_afterstate_prior();
                                     for c in &cands {
-                                        let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false);
+                                        let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
                                         post_states.push(extract_compact_board_cached(&s_post, Some(&pre_los_cache)).0);
                                     }
                                     let cand_feats = g_meta.cand_feats[..cands.len() * F_CAND].to_vec();
@@ -5929,8 +5957,9 @@ pub fn generate_afterstate_records_fast_g85(
                                 let mut post_nmax: usize = (pre_state.n_ent as usize).max(16);
                                 if use_layer_b {
                                     post_states.reserve(k);
+                                    let use_exp_afterstate = effective_expected_afterstate_prior();
                                     for c in &cands {
-                                        let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false);
+                                        let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
                                         let cb = extract_compact_board_cached(&s_post, Some(&pre_los_cache)).0;
                                         let ne = cb.n_ent as usize;
                                         if ne > post_nmax { post_nmax = ne; }
@@ -6153,8 +6182,9 @@ pub fn generate_afterstate_records_fast_g85(
                                 if keep {
                                     if post_states.is_empty() {
                                         post_states.reserve(k);
+                                        let use_exp_afterstate = effective_expected_afterstate_prior();
                                         for c in &cands {
-                                            let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false);
+                                            let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
                                             let cb = extract_compact_board_cached(&s_post, Some(&pre_los_cache)).0;
                                             post_states.push(cb);
                                         }
@@ -6261,8 +6291,9 @@ pub fn generate_afterstate_records_fast_g85(
                                 let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
                                 let mut pbs = Vec::with_capacity(cands.len());
                                 let mut nm = 16usize;
+                                let use_exp_afterstate = effective_expected_afterstate_prior();
                                 for c in &cands {
-                                    let sp = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, dseed, false);
+                                    let sp = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, dseed, false, use_exp_afterstate);
                                     let cb = extract_compact_board_cached(&sp, Some(&pre_los)).0;
                                     let ne = cb.n_ent as usize;
                                     if ne > nm { nm = ne; }
@@ -6925,10 +6956,11 @@ pub fn eval_afterstate_single_node_with_public(
     let mut boards: Vec<CompactBoardState> = Vec::with_capacity(1 + k);
     let (pre_board, pre_los_cache) = extract_compact_board_from_public(pub_s, None);
     boards.push(pre_board);
+    let use_exp_afterstate = effective_expected_afterstate_prior();
     let posts: Vec<CompactBoardState> = cands
         .par_iter()
         .map(|c| {
-            let sp = compute_afterstate_rs(pub_s, root_uid, c, fallback_regime, det_seed, mode_macro);
+            let sp = compute_afterstate_rs(pub_s, root_uid, c, fallback_regime, det_seed, mode_macro, use_exp_afterstate);
             extract_compact_board_cached(&sp, Some(&pre_los_cache)).0
         })
         .collect();
@@ -7010,6 +7042,7 @@ fn batch_eval_afterstate_priors_ort(
     if n_req == 0 {
         return Some(Vec::new());
     }
+    let use_exp_afterstate = effective_expected_afterstate_prior();
     let per_req: Vec<(Vec<CompactBoardState>, Vec<f32>, usize)> = reqs
         .par_iter()
         .map(|&(st, uid, cands, is_min)| {
@@ -7028,7 +7061,7 @@ fn batch_eval_afterstate_priors_ort(
             let (pre_b, pre_los_cache) = extract_compact_board_from_public(&pub_s, None);
             boards.push(pre_b);
             for c in &cands[..k] {
-                let sp = compute_afterstate_rs(&pub_s, uid, c, REGIME_DEFAULT, det_seed, false);
+                let sp = compute_afterstate_rs(&pub_s, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
                 boards.push(extract_compact_board_cached(&sp, Some(&pre_los_cache)).0);
             }
             (boards, cand_feats[..k * F_CAND].to_vec(), k)

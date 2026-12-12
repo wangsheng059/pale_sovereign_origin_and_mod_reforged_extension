@@ -219,7 +219,7 @@ pub(super) fn calc_hit_damage_received_opts(
 /// Exact continuous-float expected `(hp_dmg, arm_dmg)` helper matching `engine.py:expected_damage_against`
 /// (avoids integer `ceil`/`floor` truncation bias on armor & HP preview!).
 #[inline]
-fn calc_expected_damage_part_f32(
+pub(super) fn calc_expected_damage_part_f32(
     tgt: &FlatActor,
     atk: &FlatActor,
     prof: &AttackProfile,

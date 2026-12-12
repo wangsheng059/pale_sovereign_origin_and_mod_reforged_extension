@@ -162,6 +162,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         live_root_ssid_tgt_masks: [(0, 0); 24],
         n_live_root_ssid_tgt_masks: 0,
         live_root_ssid_ambig_mask: 0,
+        expected_afterstate_mode: false,
     };
 
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];

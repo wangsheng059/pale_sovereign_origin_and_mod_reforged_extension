@@ -401,7 +401,7 @@ pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bo
         && b.actors[uid].nine_lives_used == 0
     {
         b.actors[uid].nine_lives_used = 1;
-        b.actors[uid].hp = b.rng.randint(11, 15) as i16;
+        b.actors[uid].hp = if b.expected_afterstate_mode { 13 } else { b.rng.randint(11, 15) as i16 };
         b.actors[uid].bleed_stacks = 0;
         b.actors[uid].poison_turns = 0;
         b.actors[uid].undead_poison_turns = 0;
@@ -541,8 +541,8 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if tile < 0 || (tile as usize) >= b.map.n_tiles || b.fire_tile_turns[tile as usize] == 0 {
         return;
     }
-    let raw_reg = b.rng.randint(15, 30) as f32;
-    let raw_arm = b.rng.randint(15, 30) as f32;
+    let raw_reg = if b.expected_afterstate_mode { 22.5 } else { b.rng.randint(15, 30) as f32 };
+    let raw_arm = if b.expected_afterstate_mode { 22.5 } else { b.rng.randint(15, 30) as f32 };
     let tgt = &b.actors[uid];
     let cur_arm = tgt.body_arm as f32;
     let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;

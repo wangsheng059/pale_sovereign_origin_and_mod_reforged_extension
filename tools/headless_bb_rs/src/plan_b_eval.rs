@@ -14,7 +14,8 @@ use crate::ort_eval;
 use crate::policy::*;
 use crate::search::{
     compute_g_open_from_state, eval_afterstate_single_node, has_afterstate_scorer, ismcts_search,
-    set_thread_puct_sim_cap, set_thread_s2_brake_slot, set_thread_s2_halving, ISMCTSResult,
+    set_thread_expected_afterstate_prior, set_thread_puct_sim_cap, set_thread_s2_brake_slot,
+    set_thread_s2_halving, ISMCTSResult,
 };
 use crate::state::*;
 use serde::{Deserialize, Serialize};
@@ -99,6 +100,25 @@ impl Drop for S2AllocGuard {
     fn drop(&mut self) {
         let _ = set_thread_s2_brake_slot(self.prev_brake);
         let _ = set_thread_s2_halving(self.prev_halving);
+    }
+}
+
+/// RAII guard restoring thread-local `TL_EXPECTED_AFTERSTATE_PRIOR` override cleanly even on unwind.
+struct ExpectedAfterstateGuard {
+    prev: Option<bool>,
+}
+
+impl ExpectedAfterstateGuard {
+    fn new(enabled: Option<bool>) -> Self {
+        Self {
+            prev: set_thread_expected_afterstate_prior(enabled),
+        }
+    }
+}
+
+impl Drop for ExpectedAfterstateGuard {
+    fn drop(&mut self) {
+        let _ = set_thread_expected_afterstate_prior(self.prev);
     }
 }
 
@@ -213,6 +233,7 @@ pub struct PlanBDecisionConfig {
     pub s2_halving: bool,
     pub phase_eb: bool,
     pub capture_4table: bool,
+    pub expected_afterstate: Option<bool>,
 }
 
 impl Default for PlanBDecisionConfig {
@@ -250,6 +271,7 @@ impl Default for PlanBDecisionConfig {
             s2_halving: DEFAULT_S2_HALVING,
             phase_eb: DEFAULT_PHASE_EB,
             capture_4table: false,
+            expected_afterstate: None,
         }
     }
 }
@@ -561,6 +583,9 @@ pub fn decide_plan_b_on_state(
             }
         }
     }
+
+    // Gen 88 Stage 2: Ensure BOTH root prior fast-screen AND internal tree priors share the exact same expected-afterstate setting!
+    let _exp_guard = ExpectedAfterstateGuard::new(cfg.expected_afterstate);
 
     let mut nn_probs: Option<Vec<f32>> = None;
     let pre_prune_cands = if !cfg.mode_macro && cfg.capture_4table && root_uid < pub_state.n_actors {
@@ -1144,6 +1169,7 @@ pub struct BattleEvalConfig {
     pub s2_brake_slot: bool,
     pub s2_halving: bool,
     pub phase_eb: bool,
+    pub expected_afterstate: Option<bool>,
 }
 
 impl Default for BattleEvalConfig {
@@ -1187,6 +1213,7 @@ impl Default for BattleEvalConfig {
             s2_brake_slot: DEFAULT_S2_BRAKE_SLOT,
             s2_halving: DEFAULT_S2_HALVING,
             phase_eb: DEFAULT_PHASE_EB,
+            expected_afterstate: None,
         }
     }
 }
@@ -1878,6 +1905,7 @@ pub fn run_full_battle_rs(
                                 s2_halving: cfg.s2_halving,
                                 phase_eb: cfg.phase_eb,
                                 capture_4table: false,
+                                expected_afterstate: cfg.expected_afterstate,
                             };
                             let m_dec = decide_plan_b_on_state(&b, uid, &m_cfg);
                             if m_dec.total_sims > 0 {
@@ -1955,6 +1983,7 @@ pub fn run_full_battle_rs(
                             s2_halving: cfg.s2_halving,
                             phase_eb: cfg.phase_eb,
                             capture_4table: false,
+                            expected_afterstate: cfg.expected_afterstate,
                         };
                         let dec = decide_plan_b_on_state(&b, uid, &d_cfg);
                         if dec.fast_screened {
@@ -2369,6 +2398,7 @@ pub fn run_head_to_head_mirror_rs(
                             s2_halving: cfg.s2_halving,
                             phase_eb: cfg.phase_eb,
                             capture_4table: false,
+                            expected_afterstate: cfg.expected_afterstate,
                         };
                         let dec = decide_plan_b_on_state(&b, uid, &d_cfg);
                         if acting_side == 0 {

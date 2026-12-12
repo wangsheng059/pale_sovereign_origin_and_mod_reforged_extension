@@ -1037,8 +1037,9 @@ fn extract_afterstate_batch_bytes<'py>(
     let pre_state = extract_compact_board(&state);
     let det_seed = ((state.round as u64).wrapping_mul(1_000_003)) ^ ((use_ruid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
     let mut post_states = Vec::with_capacity(k);
+    let use_exp_afterstate = effective_expected_afterstate_prior();
     for c in &cands {
-        let sp = compute_afterstate_rs(&state, use_ruid, c, fallback_regime, det_seed, mode_macro);
+        let sp = compute_afterstate_rs(&state, use_ruid, c, fallback_regime, det_seed, mode_macro, use_exp_afterstate);
         post_states.push(extract_compact_board(&sp));
     }
     let rec = AfterstateNodeRecord {
@@ -2567,9 +2568,10 @@ fn audit_los_cache_exact(snap_json: &str) -> PyResult<String> {
         .unwrap_or(0);
     let cands = generate_candidates_rs(&base, root_uid, MAX_NN_CANDS);
     let det_seed = 0x5A5A_8181u64;
+    let use_exp_afterstate = effective_expected_afterstate_prior();
     let posts: Vec<FlatBattleState> = cands
         .iter()
-        .map(|c| compute_afterstate_rs(&base, root_uid, c, REGIME_DEFAULT, det_seed, false))
+        .map(|c| compute_afterstate_rs(&base, root_uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate))
         .collect();
 
     let (pre_b, pre_cache) = extract_compact_board_cached(&base, None);
@@ -3606,9 +3608,17 @@ fn ebc_set_runtime_params(temp: f32, aggro_prob: f32) -> PyResult<(f32, f32)> {
 }
 
 #[pyfunction]
-fn ebc_extract_live_jsonl(py: Python<'_>, jsonl_path: &str, out_bin_path: &str) -> PyResult<String> {
-    py.allow_threads(|| crate::enemy_bc::extract_ebc_dataset_from_live_jsonl(jsonl_path, out_bin_path))
-        .map_err(PyValueError::new_err)
+#[pyo3(signature = (jsonl_path, out_bin_path, require_clean_g88=false))]
+fn ebc_extract_live_jsonl(
+    py: Python<'_>,
+    jsonl_path: &str,
+    out_bin_path: &str,
+    require_clean_g88: bool,
+) -> PyResult<String> {
+    py.allow_threads(|| {
+        crate::enemy_bc::extract_ebc_dataset_from_live_jsonl_opts(jsonl_path, out_bin_path, require_clean_g88)
+    })
+    .map_err(PyValueError::new_err)
 }
 
 #[pyfunction]
@@ -3708,8 +3718,21 @@ fn eval_mirror_h2h_rs(
     out_res.map_err(pyo3::exceptions::PyRuntimeError::new_err)
 }
 
+/// Gen 88 Stage 2: Toggle global deterministic expected-afterstate prior mode (`false` for frozen Gen 87 baseline, `true` for Gen 88).
+#[pyfunction]
+fn set_expected_afterstate_prior_rs(enabled: bool) -> bool {
+    set_expected_afterstate_prior(enabled)
+}
+
+#[pyfunction]
+fn get_expected_afterstate_prior_rs() -> bool {
+    effective_expected_afterstate_prior()
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(set_expected_afterstate_prior_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(get_expected_afterstate_prior_rs, m)?)?;
     m.add_function(wrap_pyfunction!(g85_cache_train_snapshots, m)?)?;
     m.add_function(wrap_pyfunction!(g85_generate_afterstate_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_load_model, m)?)?;

@@ -14,11 +14,62 @@ pub(super) fn try_attacks_and_walls(
     let StepContext { uid, regime, a, side, my_zoc, foes, n_active_foes, min_ed, .. } = *ctx;
 
     let pri_eff_fat = a.active_skill_fat_cost(pri.fat_cost);
-    let can_use_pri = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
-        && a.disarm_turns == 0
-        && a.ap >= pri.ap_cost
-        && (!a.uses_fatigue() || a.fat + pri_eff_fat <= a.fat_max)
-        && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)));
+    // Gen 88 Round 6 (#87): `rf_zombie_orc_bite` stays legal even when disarmed or weaponless!
+    let zob_slot_prof: Option<AttackProfile> = a.find_skill_slot_idx(SSID_ZOMBIE_ORC_BITE).and_then(|idx| {
+        if a.is_live_slot_root_unusable(SSID_ZOMBIE_ORC_BITE) {
+            return None;
+        }
+        let p_z = AttackProfile::from_secondary_slot(&a, a.skill_slots[idx], a.slot_dmg_meta[idx], Some(idx));
+        let f_z = a.active_skill_fat_cost(p_z.fat_cost);
+        if a.ap >= p_z.ap_cost && (!a.uses_fatigue() || a.fat + f_z <= a.fat_max) {
+            Some(p_z)
+        } else {
+            None
+        }
+    });
+    // Gen 88 Round 6 (#88): `rf_heavy_cleave` / `rf_great_cleave` secondary slot execution upgrade
+    let r6_cleave_prof: Option<AttackProfile> = if a.disarm_turns == 0 {
+        a.find_skill_slot_idx(SSID_RF_GREAT_CLEAVE)
+            .or_else(|| a.find_skill_slot_idx(SSID_RF_HEAVY_CLEAVE))
+            .and_then(|idx| {
+                let sl = a.skill_slots[idx];
+                if a.is_live_slot_root_unusable(sl.ssid) {
+                    return None;
+                }
+                let p_c = AttackProfile::from_secondary_slot(&a, sl, a.slot_dmg_meta[idx], Some(idx));
+                let f_c = a.active_skill_fat_cost(p_c.fat_cost);
+                if a.ap >= p_c.ap_cost && (!a.uses_fatigue() || a.fat + f_c <= a.fat_max) {
+                    Some(p_c)
+                } else {
+                    None
+                }
+            })
+    } else {
+        None
+    };
+    let use_zob_fallback = zob_slot_prof.is_some()
+        && (a.disarm_turns > 0 || (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) == 0);
+    let active_pri = if use_zob_fallback {
+        zob_slot_prof.unwrap()
+    } else {
+        pri
+    };
+    let active_pri_eff_fat = if use_zob_fallback {
+        a.active_skill_fat_cost(active_pri.fat_cost)
+    } else {
+        pri_eff_fat
+    };
+    let can_use_pri = if use_zob_fallback {
+        true
+    } else {
+        (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
+            && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
+            && a.ap >= pri.ap_cost
+            && (!a.uses_fatigue() || a.fat + pri_eff_fat <= a.fat_max)
+            && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)))
+    };
+    let pri = active_pri;
+    let pri_eff_fat = active_pri_eff_fat;
     // 8a-Pre. Reach-2 Polearm 1-hex zero-attack-loss AoE sidestep off an enemy Split/Reap ray before striking!
     if can_use_pri
         && !pri.is_ranged
@@ -243,6 +294,19 @@ pub(super) fn try_attacks_and_walls(
                         if b.death_burst_defer_depth == 0 {
                             flush_pending_death_bursts(b);
                         }
+                        return Some(1);
+                    }
+                }
+            }
+            // Gen 88 Round 6 (#88): prefer `rf_great_cleave` / `rf_heavy_cleave` when it deals strictly higher damage or bleed execution!
+            if let Some(p_clv) = r6_cleave_prof {
+                let d_ti = b.map.tile_dist(a.tile, b.actors[ti].tile);
+                if d_ti >= p_clv.min_r && d_ti <= p_clv.max_r && !pri.is_ranged {
+                    let (ehp_p, earm_p) = expected_damage_against(b, uid, ti, &pri);
+                    let (ehp_c, earm_c) = expected_damage_against(b, uid, ti, &p_clv);
+                    let bleed_b = if (b.actors[ti].flags & FL_IMM_BLEED) == 0 && b.actors[ti].body_arm <= 80 { 8.0 } else { 0.0 };
+                    if ehp_c + earm_c * 0.35 + bleed_b > ehp_p + earm_p * 0.35 {
+                        execute_attack(b, uid, ti, &p_clv);
                         return Some(1);
                     }
                 }

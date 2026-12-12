@@ -675,12 +675,12 @@ fn test_g87_ebc_v3_ancient_shieldwall_and_beast_flank_cands() {
 fn test_g87_ebc_v3_single_core_overhead_under_15pct() {
     let _ebc_guard = lock_ebc_for_test();
     set_ebc_runtime_params(0.55, 0.30);
-    // Validate 56-dim EBC2 model size < 8.5 KB, round-trip byte exactness, and single-core playout overhead < 15%!
-    let mut m = EnemyBcModel::default();
-    for h in 0..EBC_HIDDEN_DIM {
+    // Validate legacy 56-dim EBC2 model size < 8.5 KB, round-trip byte exactness, and single-core playout overhead < 15%!
+    let mut m = EnemyBcModel::new_v2();
+    for h in 0..EBC_HIDDEN_DIM_V12 {
         m.b1[h] = 0.05 * ((h as f32) - 16.0) * 0.01;
         m.w2[h] = if h % 2 == 0 { 0.12 } else { -0.10 };
-        for j in 0..EBC_FEAT_DIM {
+        for j in 0..EBC_FEAT_DIM_V2 {
             m.w1[h][j] = ((h * 7 + j * 13) % 19) as f32 * 0.005 - 0.045;
         }
     }
@@ -689,6 +689,8 @@ fn test_g87_ebc_v3_single_core_overhead_under_15pct() {
     assert!(bytes.len() < 8500);
     let m2 = EnemyBcModel::from_bytes(&bytes).expect("parse EBC2 bytes");
     assert_eq!(m2.feat_dim, 56);
+    assert_eq!(m2.hidden_dim, 32);
+    assert_eq!(m2.num_families, 7);
     let test_f = [0.25f32; EBC_FEAT_DIM];
     assert!((m.score_cand(2, 6, &test_f) - m2.score_cand(2, 6, &test_f)).abs() < 1e-6);
 

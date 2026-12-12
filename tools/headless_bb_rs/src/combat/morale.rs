@@ -65,7 +65,8 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
         }
         // `actor_effective_bravery(uid)` already includes `-3 * fly_swarm_adj_minions(uid)` (#43)
         let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 + mod_val).clamp(5, 95);
-        if b.rng.randint(1, 100) > brav {
+        let failed = if b.expected_afterstate_mode { brav < 50 } else { b.rng.randint(1, 100) > brav };
+        if failed {
             let floor_m = if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { MORALE_BREAKING } else { MORALE_FLEEING };
             b.actors[uid].morale = (b.actors[uid].morale - 1).max(floor_m);
             // Gen 88 (#82): `perk.rf_battle_fervor` loses all stacks immediately upon leaving Confident morale!
@@ -83,7 +84,8 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
             return;
         }
         let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + mod_val).clamp(15, 95);
-        if b.rng.randint(1, 100) <= brav {
+        let passed = if b.expected_afterstate_mode { brav >= 50 } else { b.rng.randint(1, 100) <= brav };
+        if passed {
             b.actors[uid].morale = (b.actors[uid].morale + 1).min(MORALE_CONFIDENT);
         }
     }
@@ -106,7 +108,12 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
             threshold += if other.side == a.side { 3 } else { -3 };
         }
     }
-    b.rng.randint(1, 100) <= threshold.clamp(5, 95)
+    let thr = threshold.clamp(5, 95);
+    if b.expected_afterstate_mode {
+        thr >= 50
+    } else {
+        b.rng.randint(1, 100) <= thr
+    }
 }
 
 /// Gen 88 (#67): Run a negative morale check and return `true` iff target's morale state strictly dropped.

@@ -40,7 +40,7 @@ pub use focus::{
     compute_public_focus_targets_for_side, is_side_focus_target, refresh_public_focus_blackboard,
 };
 pub use geometry::{
-    aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, handgonne_cone_tiles,
+    aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles, handgonne_cone_tiles,
 };
 pub use ghost::{execute_ghost_skill, spread_ghost_grief};
 pub use monsters::{

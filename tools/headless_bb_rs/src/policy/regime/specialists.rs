@@ -210,6 +210,27 @@ pub(super) fn try_special_actions(
                 }
             }
         }
+        if (a.tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0 && a.ap >= 6 {
+            let mut best_hs: Option<(f32, usize)> = None;
+            for &fi in foes {
+                let e = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, e.tile);
+                if (1..=2).contains(&d) && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                    let sc = enemy_threat_score(e)
+                        + if e.is_undead() { 28.0 } else { 0.0 }
+                        + (1.0 - e.hp_pct()) * 30.0
+                        - (d as f32) * 4.0;
+                    if best_hs.map_or(true, |(bs, _)| sc > bs) {
+                        best_hs = Some((sc, fi));
+                    }
+                }
+            }
+            if let Some((_, ti)) = best_hs {
+                if execute_crusader_skill_rs(b, uid, ti as i16, CRUS_SUB_HOLY_SMITE) {
+                    return Some(1);
+                }
+            }
+        }
         if (a.tac_abil_mask & TAC_CRUS_REDEMPTION) != 0 && a.ap >= 4 {
             for i in 0..b.n_actors {
                 if i != uid && b.actors[i].alive() && b.actors[i].side == side && b.actors[i].hp_pct() < 0.65 && (1..=4).contains(&b.map.tile_dist(a.tile, b.actors[i].tile)) {
@@ -219,27 +240,275 @@ pub(super) fn try_special_actions(
                 }
             }
         }
+        if (a.tac_abil_mask & TAC_CRUS_BLESSING) != 0 && a.ap >= 4 {
+            let mut best_bl: Option<(f32, usize)> = None;
+            for i in 0..b.n_actors {
+                let al = &b.actors[i];
+                if al.alive() && !al.non_combatant() && al.side == side && (al.effects & EFF_CRUS_WARD) == 0 {
+                    let d = b.map.tile_dist(a.tile, al.tile);
+                    if d <= 3 {
+                        let az = zoc_count_at(b, al.tile, side);
+                        let low_mor = !al.is_undead() && al.morale != MORALE_IGNORE && al.morale < MORALE_CONFIDENT;
+                        if az >= 1 || low_mor || min_ed <= 4 {
+                            let sc = (az as f32) * 20.0
+                                + if low_mor { (4 - al.morale as i32) as f32 * 14.0 } else { 0.0 }
+                                + (1.0 - al.hp_pct()) * 25.0;
+                            if best_bl.map_or(true, |(bs, _)| sc > bs) {
+                                best_bl = Some((sc, i));
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some((_, ai)) = best_bl {
+                if execute_crusader_skill_rs(b, uid, ai as i16, CRUS_SUB_BLESSING) {
+                    return Some(1);
+                }
+            }
+        }
+        if (a.tac_abil_mask & TAC_CRUS_INSPIRATION) != 0 && a.ap >= 4 {
+            let mut best_in: Option<(f32, usize)> = None;
+            for i in 0..b.n_actors {
+                if i == uid { continue; }
+                let al = &b.actors[i];
+                if al.alive() && !al.non_combatant() && al.side == side && !al.is_stunned() {
+                    let d = b.map.tile_dist(a.tile, al.tile);
+                    if (1..=3).contains(&d) && (al.is_turn_done == 0 || (al.uses_fatigue() && al.fat >= 25)) {
+                        let az = zoc_count_at(b, al.tile, side);
+                        if az >= 1 || min_ed <= 4 {
+                            let sc = (if al.is_turn_done == 0 { 25.0 } else { 0.0 })
+                                + (al.fat as f32) * 0.4
+                                + (az as f32) * 12.0;
+                            if best_in.map_or(true, |(bs, _)| sc > bs) {
+                                best_in = Some((sc, i));
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some((_, ai)) = best_in {
+                if execute_crusader_skill_rs(b, uid, ai as i16, CRUS_SUB_INSPIRATION) {
+                    return Some(1);
+                }
+            }
+        }
         if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0 && a.hp > 35 && a.fat >= 40 && a.ap >= 2 {
             if execute_crusader_skill_rs(b, uid, -1, CRUS_SUB_FLAGELLATE) {
                 return Some(1);
             }
         }
+        if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && a.ap >= 5 && min_ed <= 7 {
+            if execute_crusader_skill_rs(b, uid, -1, CRUS_SUB_ANCESTRAL_SUMMONS) {
+                return Some(1);
+            }
+        }
     }
-    if side == 1 && (a.bomb_mask & (BOMB_DAZE | BOMB_FIRE)) != 0 && a.ap >= 5 {
-        let sub_b = if (a.bomb_mask & BOMB_DAZE) != 0 { BOMB_SUB_DAZE } else { BOMB_SUB_FIRE };
+
+    // Gen 88 Round 4-5 enemy active skills dual-channel closure (#52/#54/#55/#65-#70/A5 Taunt/Hook Shield)
+    if (a.tac_abil_mask & TAC_RF_BESTIAL_VIGOR) != 0
+        && a.bestial_vigor_spent == 0
+        && (my_zoc >= 1 || min_ed <= 3)
+        && ((a.uses_fatigue() && a.fat >= 25) || a.ap <= 5)
+    {
+        if execute_tactical_buff_targeted_rs(b, uid, BUFF_SUB_BESTIAL_VIGOR, -1) {
+            return Some(1);
+        }
+    }
+    if (a.tac_abil_mask & TAC_RF_SANGUINE_CURSE) != 0 && a.ap >= 3 {
+        let mut best_sc_t: Option<(f32, usize)> = None;
         for &fi in foes {
-            let ft = b.actors[fi].tile;
-            let d = b.map.tile_dist(a.tile, ft);
-            if (1..=3).contains(&d) && has_los(&b.map, a.tile, ft) {
-                let mut n_hit = 0;
-                let mut n_ally = 0;
-                for i in 0..b.n_actors {
-                    if b.actors[i].alive() && b.actors[i].tile >= 0 && b.map.tile_dist(ft, b.actors[i].tile) <= 1 {
-                        if b.actors[i].side == side { n_ally += 1; } else { n_hit += 1; }
-                    }
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            if (1..=7).contains(&d)
+                && (e.effects2 & EFF2_SANGUINE_CURSE) == 0
+                && e.sanguine_turns == 0
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+            {
+                let sc = enemy_threat_score(e) + if e.uses_fatigue() { 20.0 } else { 0.0 } - (d as f32) * 2.0;
+                if best_sc_t.map_or(true, |(bs, _)| sc > bs) {
+                    best_sc_t = Some((sc, fi));
                 }
-                if n_hit >= 2 && n_ally == 0 && execute_throw_bomb_rs(b, uid, ft, sub_b) {
-                    return Some(1);
+            }
+        }
+        if let Some((_, ti)) = best_sc_t {
+            if execute_rf_sanguine_curse_rs(b, uid, ti) {
+                return Some(1);
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_RF_WAIL) != 0 && a.ap >= 6 {
+        let mut n_wail_targets = 0i32;
+        let mut best_wt: Option<(i32, usize)> = None;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            if (1..=6).contains(&d)
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+            {
+                if !e.is_undead() && e.morale != MORALE_IGNORE && e.morale != MORALE_FLEEING {
+                    n_wail_targets += 1;
+                }
+                if best_wt.map_or(true, |(bd, _)| d < bd) {
+                    best_wt = Some((d, fi));
+                }
+            }
+        }
+        if let Some((best_d, ti)) = best_wt {
+            if (n_wail_targets >= 2 || (n_wail_targets >= 1 && best_d <= 3)) && execute_rf_wail_rs(b, uid, ti) {
+                return Some(1);
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_SCHRAT_SMALL_ROOT) != 0 && a.ap >= 6 {
+        let mut best_sr: Option<(f32, usize)> = None;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            if b.map.tile_dist(a.tile, e.tile) == 1
+                && !e.is_rooted()
+                && (e.flags & FL_IMM_ROOT) == 0
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+            {
+                let sc = enemy_threat_score(e) + if e.is_2h() || e.is_chief() { 25.0 } else { 0.0 };
+                if best_sr.map_or(true, |(bs, _)| sc > bs) {
+                    best_sr = Some((sc, fi));
+                }
+            }
+        }
+        if let Some((_, ti)) = best_sr {
+            if execute_schrat_small_root_rs(b, uid, ti) {
+                return Some(1);
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_VAMPIRE_BITE) != 0 && (a.pri_is_wep == 0 || a.disarm_turns > 0) && a.ap >= 4 {
+        let mut best_vb: Option<(f32, usize)> = None;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            if b.map.tile_dist(a.tile, e.tile) == 1
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+            {
+                let sc = 100.0 - (e.hp as f32) * 0.5 + if !e.has_shield() { 15.0 } else { 0.0 };
+                if best_vb.map_or(true, |(bs, _)| sc > bs) {
+                    best_vb = Some((sc, fi));
+                }
+            }
+        }
+        if let Some((_, ti)) = best_vb {
+            if execute_vampire_bite_rs(b, uid, ti) {
+                return Some(1);
+            }
+        }
+    }
+    if (a.tac_abil_mask & TAC_RF_NET_PULL) != 0 && a.ap >= 6 {
+        let mut best_np: Option<(f32, usize)> = None;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            if b.map.tile_dist(a.tile, e.tile) == 2
+                && !e.is_rooted()
+                && (e.flags & (FL_IMM_ROOT | FL_IMM_KB)) == 0
+                && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                && e.base_reach < 9
+                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+            {
+                let sc = enemy_threat_score(e) + if e.is_ranged() || e.is_2h() || e.is_chief() { 30.0 } else { 0.0 };
+                if best_np.map_or(true, |(bs, _)| sc > bs) {
+                    best_np = Some((sc, fi));
+                }
+            }
+        }
+        if let Some((_, ti)) = best_np {
+            if execute_rf_net_pull_rs(b, uid, ti) {
+                return Some(1);
+            }
+        }
+    }
+    if side == 1 && (a.tac_abil_mask & TAC_RF_BEARDED_BLADE) != 0
+        && (a.effects2 & EFF2_BEARDED_BLADE) == 0
+        && a.disarm_turns == 0
+        && my_zoc >= 1
+        && a.ap >= 3
+        && (a.ap >= 7 || a.ap < a.pri_ap as i16)
+    {
+        if execute_tactical_buff_targeted_rs(b, uid, BUFF_SUB_BEARDED_BLADE, -1) {
+            return Some(1);
+        }
+    }
+    if side == 1 && (a.tac_abil_mask & TAC_RF_FOLLOW_UP) != 0
+        && (a.effects2 & EFF2_FOLLOW_UP) == 0
+        && a.disarm_turns == 0
+        && a.is_2h()
+        && !a.is_ranged()
+        && my_zoc == 0
+        && min_ed <= 2
+        && a.ap >= 4
+        && a.ap < a.pri_ap as i16
+    {
+        if execute_tactical_buff_targeted_rs(b, uid, BUFF_SUB_FOLLOW_UP, -1) {
+            return Some(1);
+        }
+    }
+    if side == 1 && (a.tac_abil_mask & TAC_TAUNT) != 0 && a.has_shield() && a.hp_pct() >= 0.45 && a.ap >= 4 {
+        let mut best_tt: Option<(f32, usize)> = None;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            if (1..=3).contains(&d)
+                && !e.is_ranged()
+                && !e.is_stunned()
+                && (e.effects2 & EFF2_TAUNTED) == 0
+                && (e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || d == 1)
+            {
+                let sc = enemy_threat_score(e) + if d == 1 { 25.0 } else { 0.0 };
+                if best_tt.map_or(true, |(bs, _)| sc > bs) {
+                    best_tt = Some((sc, fi));
+                }
+            }
+        }
+        if let Some((_, ti)) = best_tt {
+            if execute_tactical_buff_targeted_rs(b, uid, BUFF_SUB_TAUNT, ti as i16) {
+                return Some(1);
+            }
+        }
+    }
+    if side == 1 && (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && a.disarm_turns == 0 && a.ap >= 3 {
+        for &fi in foes {
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            if d >= 1 && d <= (a.pri_max_r as i32).clamp(1, 2)
+                && e.has_shield()
+                && (e.effects & EFF_HOOKED_SHIELD) == 0
+                && ((e.effects & EFF_SHIELDWALL) != 0 || e.sh_mdef >= 15)
+                && execute_hook_shield_rs(b, uid, fi)
+            {
+                return Some(1);
+            }
+        }
+    }
+    if side == 1 && (a.bomb_mask & (BOMB_GRAVE_CHILL | BOMB_DAZE | BOMB_FIRE | BOMB_ACID | BOMB_HOLY)) != 0 && a.ap >= 5 {
+        for &(bit, sub_b) in &[
+            (BOMB_GRAVE_CHILL, BOMB_SUB_GRAVE_CHILL),
+            (BOMB_DAZE, BOMB_SUB_DAZE),
+            (BOMB_FIRE, BOMB_SUB_FIRE),
+            (BOMB_ACID, BOMB_SUB_ACID),
+            (BOMB_HOLY, BOMB_SUB_HOLY),
+        ] {
+            if (a.bomb_mask & bit) == 0 { continue; }
+            for &fi in foes {
+                let ft = b.actors[fi].tile;
+                let d = b.map.tile_dist(a.tile, ft);
+                let max_r = if (a.bomb_mask & BOMB_SLING_RANGE) != 0 && sub_b != BOMB_SUB_GRAVE_CHILL { 6 } else { 3 };
+                if (1..=max_r).contains(&d) && has_los(&b.map, a.tile, ft) {
+                    let mut n_hit = 0;
+                    let mut n_ally = 0;
+                    for i in 0..b.n_actors {
+                        if b.actors[i].alive() && b.actors[i].tile >= 0 && b.map.tile_dist(ft, b.actors[i].tile) <= 1 {
+                            if b.actors[i].side == side { n_ally += 1; } else { n_hit += 1; }
+                        }
+                    }
+                    let min_req = if sub_b == BOMB_SUB_GRAVE_CHILL && (b.actors[fi].is_2h() || (b.actors[fi].flags & FL_HVT_ELITE) != 0) { 1 } else { 2 };
+                    if n_hit >= min_req && n_ally == 0 && execute_throw_bomb_rs(b, uid, ft, sub_b) {
+                        return Some(1);
+                    }
                 }
             }
         }

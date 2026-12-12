@@ -27,12 +27,47 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 FEAT_DIM_V1 = 48
-FEAT_DIM = 56
-HIDDEN_DIM = 32
-NUM_FAM = 7
+FEAT_DIM_V2 = 56
+FEAT_DIM_V3 = 64
+HIDDEN_DIM_V12 = 32
+HIDDEN_DIM_V3 = 48
+NUM_FAM_V12 = 7
+NUM_FAM_V3 = 11
 NUM_ACT = 16
 MAX_CANDS = 16
-FAM_NAMES = ["Orcs", "Necro", "Ancient", "Nobles", "Nomads", "Southern", "BeastsGoblins"]
+FAM_NAMES_V12 = ["Orcs", "Necro", "Ancient", "Nobles", "Nomads", "Southern", "BeastsGoblins"]
+FAM_NAMES_V3 = [
+    "Orcs",
+    "Necro",
+    "Ancient",
+    "Nobles",
+    "Nomads",
+    "Southern",
+    "Beasts",
+    "Goblins",
+    "Barbarians",
+    "Brigands",
+    "PaleCrusaders",
+]
+
+
+def coarse_fam_idx(fam: int) -> int:
+    # Exact mirror of Rust `enemy_bc::ebc_coarse_fam`
+    if fam in (0, 8):
+        return 0
+    if fam == 1:
+        return 1
+    if fam == 2:
+        return 2
+    if fam in (3, 9, 10):
+        return 3
+    if fam == 4:
+        return 4
+    if fam == 5:
+        return 5
+    if fam in (6, 7):
+        return 6
+    return 3
 
 
 def load_ebcd(path: pathlib.Path) -> dict[str, np.ndarray]:
@@ -40,9 +75,11 @@ def load_ebcd(path: pathlib.Path) -> dict[str, np.ndarray]:
     assert raw[:4] == b"EBCD", f"Bad EBCD magic in {path}"
     ver, n_samples = struct.unpack_from("<II", raw, 4)
     if ver == 1:
-        fdim = FEAT_DIM_V1
+        fdim, n_fam = FEAT_DIM_V1, NUM_FAM_V12
     elif ver == 2:
-        fdim = FEAT_DIM
+        fdim, n_fam = FEAT_DIM_V2, NUM_FAM_V12
+    elif ver == 3:
+        fdim, n_fam = FEAT_DIM_V3, NUM_FAM_V3
     else:
         raise ValueError(f"Unsupported EBCD version {ver}")
     off = 12
@@ -75,7 +112,9 @@ def load_ebcd(path: pathlib.Path) -> dict[str, np.ndarray]:
 
     assert off == len(raw), f"Trailing bytes in {path}: {off} != {len(raw)}"
     return {
+        "version": ver,
         "feat_dim": fdim,
+        "num_fam": n_fam,
         "bid_hash": bid_hash,
         "fam": fam,
         "n_cands": n_cands,
@@ -113,38 +152,85 @@ def split_battle_grouped_holdout(ds: dict[str, np.ndarray], holdout_frac: float 
 
 
 class EnemyBcMLP(nn.Module):
-    def __init__(self, feat_dim: int = FEAT_DIM) -> None:
+    def __init__(self, feat_dim: int = FEAT_DIM_V3, hidden_dim: int | None = None, num_fam: int | None = None) -> None:
         super().__init__()
         self.feat_dim = int(feat_dim)
-        self.fc1 = nn.Linear(self.feat_dim, HIDDEN_DIM)
-        self.fc2 = nn.Linear(HIDDEN_DIM, 1)
-        self.fam_act_bias = nn.Parameter(torch.zeros(NUM_FAM, NUM_ACT))
+        if hidden_dim is None:
+            hidden_dim = HIDDEN_DIM_V3 if self.feat_dim >= FEAT_DIM_V3 else HIDDEN_DIM_V12
+        if num_fam is None:
+            num_fam = NUM_FAM_V3 if self.feat_dim >= FEAT_DIM_V3 else NUM_FAM_V12
+        self.hidden_dim = int(hidden_dim)
+        self.num_fam = int(num_fam)
+        self.fc1 = nn.Linear(self.feat_dim, self.hidden_dim)
+        self.fc2 = nn.Linear(self.hidden_dim, 1)
+        self.fam_act_bias = nn.Parameter(torch.zeros(self.num_fam, NUM_ACT))
         nn.init.kaiming_uniform_(self.fc1.weight, nonlinearity="relu")
         nn.init.zeros_(self.fc1.bias)
         nn.init.xavier_uniform_(self.fc2.weight)
         nn.init.zeros_(self.fc2.bias)
 
     def forward(self, feats: torch.Tensor, fam: torch.Tensor, act_types: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        # feats: [B, K, feat_dim], fam: [B], act_types: [B, K], mask: [B, K]
         x = feats[..., : self.feat_dim]
         h = F.relu(self.fc1(x))
         logits = self.fc2(h).squeeze(-1)  # [B, K]
-        bias = self.fam_act_bias[fam.unsqueeze(1), act_types]  # [B, K]
+        if self.num_fam <= NUM_FAM_V12:
+            eff_fam = torch.tensor([coarse_fam_idx(int(f)) for f in fam.tolist()], dtype=torch.long, device=fam.device)
+        else:
+            eff_fam = fam
+        bias = self.fam_act_bias[eff_fam.unsqueeze(1), act_types]  # [B, K]
         logits = logits + bias
         logits = logits.masked_fill(~mask, -1e9)
         return logits
 
+    @classmethod
+    def from_bin(cls, bin_path: pathlib.Path) -> "EnemyBcMLP":
+        raw = bin_path.read_bytes()
+        magic = raw[:4]
+        ver = struct.unpack_from("<I", raw, 4)[0]
+        if magic == b"EBC1" and ver == 1:
+            fdim, hdim, nfam = FEAT_DIM_V1, HIDDEN_DIM_V12, NUM_FAM_V12
+        elif magic == b"EBC2" and ver == 2:
+            fdim, hdim, nfam = FEAT_DIM_V2, HIDDEN_DIM_V12, NUM_FAM_V12
+        elif magic == b"EBC3" and ver == 3:
+            fdim, hdim, nfam = FEAT_DIM_V3, HIDDEN_DIM_V3, NUM_FAM_V3
+        else:
+            raise ValueError(f"Unsupported EBC bin: {magic!r} ver={ver}")
+        m = cls(feat_dim=fdim, hidden_dim=hdim, num_fam=nfam)
+        off = 8
+        n_w1 = hdim * fdim
+        w1 = np.frombuffer(raw, dtype="<f4", count=n_w1, offset=off).reshape(hdim, fdim).copy()
+        off += n_w1 * 4
+        b1 = np.frombuffer(raw, dtype="<f4", count=hdim, offset=off).copy()
+        off += hdim * 4
+        w2 = np.frombuffer(raw, dtype="<f4", count=hdim, offset=off).reshape(1, hdim).copy()
+        off += hdim * 4
+        b2 = np.frombuffer(raw, dtype="<f4", count=1, offset=off).copy()
+        off += 4
+        fab = np.frombuffer(raw, dtype="<f4", count=nfam * NUM_ACT, offset=off).reshape(nfam, NUM_ACT).copy()
+        with torch.no_grad():
+            m.fc1.weight.copy_(torch.from_numpy(w1))
+            m.fc1.bias.copy_(torch.from_numpy(b1))
+            m.fc2.weight.copy_(torch.from_numpy(w2))
+            m.fc2.bias.copy_(torch.from_numpy(b2))
+            m.fam_act_bias.copy_(torch.from_numpy(fab))
+        return m
+
     def export_bin(self, out_path: pathlib.Path) -> None:
-        w1 = self.fc1.weight.detach().cpu().numpy().astype("<f4")  # [32, feat_dim]
-        b1 = self.fc1.bias.detach().cpu().numpy().astype("<f4")    # [32]
-        w2 = self.fc2.weight.detach().cpu().numpy().reshape(HIDDEN_DIM).astype("<f4")  # [32]
-        b2 = self.fc2.bias.detach().cpu().numpy().reshape(1).astype("<f4")             # [1]
-        fab = self.fam_act_bias.detach().cpu().numpy().astype("<f4")                   # [7, 16]
-        is_v2 = self.feat_dim == FEAT_DIM
+        w1 = self.fc1.weight.detach().cpu().numpy().astype("<f4")
+        b1 = self.fc1.bias.detach().cpu().numpy().astype("<f4")
+        w2 = self.fc2.weight.detach().cpu().numpy().reshape(self.hidden_dim).astype("<f4")
+        b2 = self.fc2.bias.detach().cpu().numpy().reshape(1).astype("<f4")
+        fab = self.fam_act_bias.detach().cpu().numpy().astype("<f4")
+        if self.feat_dim == FEAT_DIM_V1 and self.hidden_dim == HIDDEN_DIM_V12:
+            magic, ver = b"EBC1", 1
+        elif self.feat_dim == FEAT_DIM_V2 and self.hidden_dim == HIDDEN_DIM_V12 and self.num_fam == NUM_FAM_V12:
+            magic, ver = b"EBC2", 2
+        else:
+            magic, ver = b"EBC3", 3
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with out_path.open("wb") as f:
-            f.write(b"EBC2" if is_v2 else b"EBC1")
-            f.write(struct.pack("<I", 2 if is_v2 else 1))
+            f.write(magic)
+            f.write(struct.pack("<I", ver))
             f.write(w1.tobytes())
             f.write(b1.tobytes())
             f.write(w2.tobytes())
@@ -201,7 +287,10 @@ def evaluate_model(model: EnemyBcMLP, batch: dict[str, torch.Tensor]) -> dict:
 
     by_fam = {}
     all_fam_nll_better = True
-    for fi in range(NUM_FAM):
+    n_fam_eval = int(fams.max().item()) + 1 if fams.numel() > 0 else NUM_FAM_V3
+    n_fam_eval = max(n_fam_eval, NUM_FAM_V3 if model.num_fam >= NUM_FAM_V3 else NUM_FAM_V12)
+    fam_names = FAM_NAMES_V3 if n_fam_eval > NUM_FAM_V12 else FAM_NAMES_V12
+    for fi in range(len(fam_names)):
         sel = fams == fi
         cnt = int(sel.sum().item())
         if cnt == 0:
@@ -214,7 +303,7 @@ def evaluate_model(model: EnemyBcMLP, batch: dict[str, torch.Tensor]) -> dict:
         better = f_bc_nll < f_hd_nll
         if not better:
             all_fam_nll_better = False
-        by_fam[FAM_NAMES[fi]] = {
+        by_fam[fam_names[fi]] = {
             "n": cnt,
             "bc_top1": round(f_bc_t1, 2),
             "hand_top1": round(f_hd_t1, 2),
@@ -323,6 +412,7 @@ def main() -> None:
     ap.add_argument("--ft-epochs", type=int, default=80)
     ap.add_argument("--lr", type=float, default=4e-3)
     ap.add_argument("--holdout-frac", type=float, default=0.15)
+    ap.add_argument("--compare-v3-bin", default="", help="Optional frozen enemy_bc_v3.bin to evaluate on the exact same holdout")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -389,6 +479,11 @@ def main() -> None:
     model.export_bin(out_bin)
     bin_sz = out_bin.stat().st_size
 
+    v3_ev = None
+    if args.compare_v3_bin and pathlib.Path(args.compare_v3_bin).exists():
+        v3_model = EnemyBcMLP.from_bin(pathlib.Path(args.compare_v3_bin))
+        v3_ev = evaluate_model(v3_model, live_ho)
+
     report = {
         "pretrain_samples": int(len(pre_ds["label"])),
         "live_total_samples": int(len(live_ds["label"])),
@@ -399,10 +494,14 @@ def main() -> None:
         "bin_bytes": bin_sz,
         "after_pretrain": pre_ev,
         "final_holdout": final_ev,
+        "v3_same_holdout": v3_ev,
         "gates": {
+            "bin_under_15kb": bin_sz < 15 * 1024,
             "top1_gain_ge_15pp": final_ev["delta_top1_pp"] >= 15.0,
             "top3_ge_85pct": final_ev["bc_top3_pct"] >= 85.0,
             "all_families_nll_better": final_ev["all_fam_nll_better"],
+            "beats_v3_nll": (v3_ev is None) or (final_ev["bc_nll"] < v3_ev["bc_nll"]),
+            "beats_v3_top1": (v3_ev is None) or (final_ev["bc_top1_pct"] > v3_ev["bc_top1_pct"]),
         },
         "wall_sec": round(time.perf_counter() - t0, 2),
     }

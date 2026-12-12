@@ -28,6 +28,8 @@ mod tests_gen88_round5;
 mod tests_gen88_round5_4;
 #[cfg(test)]
 mod tests_gen88_round6;
+#[cfg(test)]
+mod tests_gen88_stage2;
 
 #[cfg(feature = "python")]
 include!("py_bindings.rs");

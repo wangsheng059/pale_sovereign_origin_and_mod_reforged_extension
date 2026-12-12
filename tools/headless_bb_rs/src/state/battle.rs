@@ -82,6 +82,8 @@ pub struct FlatBattleState {
     pub live_root_ssid_tgt_masks: [(u8, u64); 24],
     pub n_live_root_ssid_tgt_masks: u8,
     pub live_root_ssid_ambig_mask: u32, // Bit k set when live_root_ssid_tgt_masks[k] was hit by >1 distinct skill IDs
+    // Gen 88 Stage 2: Deterministic expected-damage prior afterstate flag (ONLY active inside `compute_afterstate_rs(..., true)`).
+    pub expected_afterstate_mode: bool,
 }
 
 impl FlatBattleState {

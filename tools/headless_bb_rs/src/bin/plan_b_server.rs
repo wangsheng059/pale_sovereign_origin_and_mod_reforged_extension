@@ -489,6 +489,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         s2_halving: val_bool(payload, "s2_halving", DEFAULT_S2_HALVING),
         phase_eb: val_bool(payload, "phase_eb", DEFAULT_PHASE_EB),
         capture_4table: want_4table,
+        expected_afterstate: payload.get("expected_afterstate").and_then(|v| v.as_bool()),
     };
     let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
     let mut best_idx = dec.best_idx;

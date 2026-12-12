@@ -174,6 +174,7 @@ pub fn parse_live_public_json_with_skill_maps(
         live_root_ssid_tgt_masks: [(0, 0); 24],
         n_live_root_ssid_tgt_masks: 0,
         live_root_ssid_ambig_mask: 0,
+        expected_afterstate_mode: false,
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {

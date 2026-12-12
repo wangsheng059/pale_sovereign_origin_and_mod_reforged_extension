@@ -21,12 +21,15 @@ use super::threat::{
 };
 use super::control::{
     apply_angler_net_6ap_if_eligible, best_pre_rally_step_tile, execute_break_free_rs,
-    execute_hold_steady_rs, has_adjacent_hostile_within_lvl1, has_usable_ammo,
-    is_ranged_ammo_depleted,
+    execute_hold_steady_rs, execute_hook_shield_rs, has_adjacent_hostile_within_lvl1,
+    has_usable_ammo, is_ranged_ammo_depleted,
 };
+use super::orders::execute_tactical_buff_targeted_rs;
 use super::support::{execute_cover_ally_rs, execute_throw_bomb_rs};
 use super::special::{
     execute_pale_soul_bind_rs, execute_pale_soul_chain_rs, execute_pale_soul_strike_rs,
+    execute_rf_net_pull_rs, execute_rf_sanguine_curse_rs, execute_rf_wail_rs,
+    execute_schrat_small_root_rs, execute_vampire_bite_rs,
 };
 use super::monsters::{
     execute_mon_charm_rs, execute_mon_feast_rs, execute_mon_grow_shield_rs, execute_mon_hex_rs,
@@ -76,7 +79,10 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         && !a.is_rooted()
         && !a.has_shield())
         || ((a.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0 && a.n_gain_ground_tiles > 0 && !a.is_rooted());
-    if a.ap < 2 && !has_0ap_ps {
+    let has_0ap_bv = (a.tac_abil_mask & TAC_RF_BESTIAL_VIGOR) != 0
+        && a.bestial_vigor_spent == 0
+        && !a.is_live_slot_root_unusable(SSID_RF_BESTIAL_VIGOR);
+    if a.ap < 2 && !has_0ap_ps && !has_0ap_bv {
         return if a.can_second_wind_wait() { 2 } else { 0 };
     }
     let side = a.side;
