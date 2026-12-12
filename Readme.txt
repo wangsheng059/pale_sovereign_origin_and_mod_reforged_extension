@@ -1,11 +1,33 @@
-亡灵主宰起源和重铸扩展（早期开发版本 V2.1.0 · 内置模块开关版）
-2026-12-11　｜　亡灵主宰 2.0.0，背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 87 正式版，基于 Reforged（重铸）0.9.3
+亡灵主宰起源和重铸扩展（早期开发版本 V2.2 · 内置模块开关版）
+2026-12-12　｜　亡灵主宰 2.0.0，背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 87 正式版（含 Gen 88 Stage 1 协议与物理审计闭环），基于 Reforged（重铸）0.9.3
 
 这个包里有亡灵主宰起源、它依赖的全部模组、22 项内置模块 MSU 开关、中文汉化（zdata_cn.zip）、补丁启动器（bb-launcher-gog.exe）以及开箱即用的 Gen 87 类 AlphaZero 神经网络 + MCTS 自动战斗独立后端。
 
 开源仓库与更新发布地址：
 - GitHub 仓库：https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension 觉得有意思的话，希望大家能点一个 GitHub star
-- 该仓库会持续同步最近的源码与文档更新，并将完整分发包作为 GitHub Release 发布。
+- 该仓库会持续同步最近的源码与文档更新，并将完整分发包、自动战斗 AI 技术报告 PDF 与美术总档案 PDF 一并作为 GitHub Release 发布。
+
+
+更新日志（V2.1.0 → V2.2）
+
+1. 亡灵主宰起源事件与野心稳定性集中修复
+- 修复「满载的尸车」（`wagon_ambition`）完成后炸档：新增 `S.growStash` 仓库容量上限保护，并修正既有货车升级（`laden_cart` / `CartUpgrades`）重复计数导致的越界异常。
+- 修复「净世宗教裁判」（`event.pale_crusader_inquisition`）选项卡死与报错：移除选项 A 过早调用 `popAll` 导致的事件界面冻结，修正选项 B 误调 `addReserve`（应为 `changeReserve`）触发的脚本报错。
+- 修复多项事件边界缺陷：将 `loot/rf_geist_tear_item` 补入 `S.RewardItems` 以确保幽魂事件满仓奖励正常发放；在「失灵的祷告」「发薪日怨言」中排除无根幽魂防串入行尸筛选；修复天灾线「提前卖身契」选项 2 异常跳级、界面目标刷新及双击重入，并用 `canUseTierSystem()` 保护 `convertToUndead`；修复捕奴冠军决斗事件（`hsc_event_10_champion_duel`）重触时选项重复叠加；并在多处事件、营地与征服脚本补齐空值与边界守卫。
+
+2. 复活/宠物墓穴先知（寒霜巫师）与自动战斗闪退修复
+- 移除复活版（`bgp_undead_rf_draugr_shaman`）与宠物版（`bgp_pet_rf_draugr_shaman`）墓穴先知的「先祖召唤」：彻底杜绝在古冢地图套娃刷出大量满血寒霜士兵及 Reforged 原版 `setupPossibleSpawns()` 在我方复活亡灵 `XP = 0` 时抛出的 `WeightedContainer.remove(null)` 脚本崩溃；保留「墓穴挽歌」「令人不安的存在」与自身近战能力（敌方野生墓穴先知不受影响）。
+- 修复「墓穴挽歌」（`rf_barrow_chant_effect`）友军误伤：改为仅对非盟友目标施加“禁止自信 + 降伤”减益，并在先知阵亡时安全检查场上其余先知状态。
+- 修复自动战斗 `AssessCache` 目标碰撞导致的 `getDistanceTo(null)` 崩溃（`autopilot.nut` 及各评估/钩子模块同步加固）。
+
+3. 自动战斗 AI 协议审计闭环、Plan B 断连自愈与启动器体验完善
+- Gen 88 Stage 1 `#01–#64` 物理、特技与实机回传协议全闭环：同步升级至 `protocol_version="gen88.audit44.v1"`，补齐 5 种重铸投石索炼金瓶真实 ID、双毒拆轨、特技解烘与特殊怪物参数校准，常规 `500 ms` / 危急帧 `1000 ms` 动态搜索预算与前端 `1500 ms` 超时，零改动兼容冻结 Gen 87 神经网络权重（`165/165` Rust 确定性单测全过）。
+- 修复活人尸体误标自复活导致的神经网络 `col 51` 污染，补齐对被 `ZoC` 卡住的溃逃堵路敌军的顺手补刀。
+- 强化 Plan B 连接稳定性：`plan_b_server.exe` 新增 `catch_unwind` 防推理线程异常导致断连、互斥锁防毒化及 `120 s` 空闲读超时；前端 `rollout_bridge.js` 与 `micro_rollout.nut` 新增单次请求失败重试及断线后每 5–6 秒自动重连探测，不再永久掉线。
+- 完善 `启动战场兄弟_含AI后端.bat`：退出游戏窗口后自动清理整棵 `bb-launcher-gog.exe` 进程树并优雅关闭 Plan B 后端与命令行窗口，不再残留孤儿启动器进程。
+
+4. 重铸升级规则对齐
+- 恢复 Reforged 原生 2 星天赋升级波动规则（读档仅钳制旧档异常溢出待加点），并开放亡灵法师背景主动值出星。
 
 
 更新日志（V2.0.0 → V2.1.0）

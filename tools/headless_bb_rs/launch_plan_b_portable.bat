@@ -67,7 +67,7 @@ if not "!SERVER_PID!"=="" (
 echo [GAME] Launching bb-launcher-gog.exe ...
 if not exist "%GAME_DIR%\bb-launcher-gog.exe" (
     echo [GAME] ERROR: bb-launcher-gog.exe not found in "%GAME_DIR%".
-    echo        Please extract all files from V2.1.0.zip to your Battle Brothers root folder.
+    echo        Please extract all files from the V2.2 modpack archive to your Battle Brothers root folder.
     pause
 ) else (
     pushd "%GAME_DIR%"
