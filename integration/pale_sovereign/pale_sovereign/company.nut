@@ -112,6 +112,18 @@ S.changeReserve <- function( _delta )
     return true;
 };
 
+// Safely grow stash capacity from the larger of getCapacity() and items.len() so a mismatched
+// capacity value from external mods or deserialization can never truncate existing items.
+S.growStash <- function( _delta )
+{
+    local stash = ::World.Assets.getStash();
+    if (stash == null || _delta <= 0)
+        return false;
+    local current = ::Math.max(stash.getCapacity(), stash.getItems().len());
+    stash.resize(current + _delta);
+    return true;
+};
+
 // 1.7.0 其他模块追加的每日处理（world_state 每天第一次结算时调用）
 S.DailyHooks <- [];
 

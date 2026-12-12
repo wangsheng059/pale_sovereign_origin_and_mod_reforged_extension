@@ -653,6 +653,13 @@ S.renderEvent <- function( _event, _screen )
         case "soul":
             title = "锁链里的余魂";
             closing = false;
+            if (pet == null)
+            {
+                this.set("PendingSoul", 0);
+                _screen.Text = "残魂在夜风里缓缓消散，导师身旁眼下没有可供注魂的勇士。";
+                closing = true;
+                break;
+            }
             local species = this.get("SoulSpecies");
             local soul = species > 0 && species < this.Souls.len() ? this.Souls[species] : null;
             _screen.Text = "硝烟尚未散尽，" + flags.get("Pale.SoulName") + " 残破的遗骸仍躺在血泊之中，缠绕其上的黄铜锁链正发出急促而尖锐的嗡鸣。马车里的旧棺随之剧烈震颤，" + pet.m.Name + " 仿佛闻到了某种令它渴望已久的古老气息。\n\n趁这缕残魂尚未彻底消散，你握紧法杖，决定如何将其彻底榨干并注入勇士体内。（选定注魂方式后消耗 1 条缚魂锁链）";
@@ -742,6 +749,11 @@ S.renderEvent <- function( _event, _screen )
 
         case "crown":
             title = "王座的余烬";
+            if (pet == null)
+            {
+                _screen.Text = "营地边缘只剩冷白的月光，旧棺里眼下没有可重铸战意的勇士。";
+                break;
+            }
             _screen.Text = "深夜，守夜的兄弟轻手轻脚地叫醒了你。顺着他颤抖的手指望去，月光下的营地边缘，" + pet.m.Name + " 正独自站在一块空地上，手中握着兵刃，一遍又一遍地演练着一套早已被世人遗忘的皇家战技。\n\n它的动作起初僵硬生涩，随着每一次劈砍与转身，那具枯骨却仿佛重新找回了昔日驰骋沙场的韵律。你走近几步，清晰地感觉到一缕残存的王室武艺记忆正盘踞在它的颅骨深处，蠢蠢欲动。";
             if (assets.getMoney() >= 400)
                 this.option(_screen, "“以我的魂火，为你重铸昔日的战意。”（400 金币，导师 2 天内全属性 −15%）", function()
@@ -828,6 +840,11 @@ S.renderEvent <- function( _event, _screen )
 
         case "whispers":
             title = "棺中低语";
+            if (pet == null)
+            {
+                _screen.Text = "夜深人静，旧棺里早已归于沉寂，再没有异样的低语传出。";
+                break;
+            }
             _screen.Text = "半夜的营地安静得反常，连虫鸣都停了。唯独马车里的旧棺剧烈地晃动起来，铜箍发出不堪重负的吱嘎声。\n\n你掀开油布走近，听见两种截然不同的声音正从棺缝里争先恐后地挤出来——一声低沉威严，仿佛在沙场上厉声号令军阵；另一声却尖锐疯狂，夹杂着令人毛骨悚然的磨牙声。被你强行塞进同一具躯壳里的数道残魂，正在为争夺主导权互相撕咬。";
             this.option(_screen, "“都给我闭嘴！这具躯壳只听我一人的号令。”", function()
             {
@@ -866,7 +883,7 @@ S.renderEvent <- function( _event, _screen )
             title = "封死的停尸间";
             _screen.Text = "在古战场边缘扎营时，斥候在半塌的石砌地窖里发现了一间被木板封死的停尸间。门缝里飘出熟悉的粗盐与防腐药草味，里面整齐码放着一批尚未腐烂的遗骸。\n\n可就在你们准备撬门时，几个衣衫褴褛的乡民抱着发黄的名册找了过来。他们站在火光边缘不敢靠近，只哽咽着说里面躺着他们的父兄，恳求你们行行好，让他们把亲人带回去入土为安。";
             local site = this.localSite(2, true);
-            if (assets.getArmorParts() >= 5)
+            if (site != null && assets.getArmorParts() >= 5)
                 this.option(_screen, "“死人归我管，把门撬开。”（5 点工具，在此扎营半天）", function()
                 {
                     assets.addArmorParts(-5);
@@ -878,7 +895,8 @@ S.renderEvent <- function( _event, _screen )
             this.option(_screen, "“把名册和门钥匙留给他们，我们走。”", function()
             {
                 S.adjustTownRelation(S.nearTown(10000), 3, "交还遗骸名册");
-                S.set(site.Key + "Mortuary", 1);
+                if (site != null)
+                    S.set(site.Key + "Mortuary", 1);
                 return "你拦住了蠢蠢欲动的盗墓贼。那些乡民千恩万谢地接过名册，临走前反复念叨着这支怪异的佣兵团倒还有几分良心。\n\n（附近定居点的关系改善）";
             });
             break;
@@ -888,9 +906,11 @@ S.renderEvent <- function( _event, _screen )
             _screen.Text = "连日征战下来，马车里囤积的防腐尸骸早已堆得快要顶破帆布。趁着今夜扎营，你在火堆旁支起两张厚重的木板当作缝合台，将精心挑选出来的粗壮股骨、完好肋排与浸过药水的柔韧筋腱一字排开。暗红的火光下，几名常驻亡灵像木桩般安静地排成一列，任由你拿着沾满黑油的弯针、铁钳与铜钉在它们身上反复比划。\n\n刺鼻的腐臭混合着浓烈的粗盐气味顺风飘散，铁钩刮过骨面的尖锐摩擦声更是让人头皮发麻。几个正在啃干粮的活人兄弟终于彻底忍受不住，黑着脸骂骂咧咧地拎起铺盖，默不作声地往逆风处又挪了好几丈远。";
             this.option(_screen, "“挑最好的料子，把它的躯干再加固一层。”（5 点防腐尸骸）", function()
             {
+                local units = S.undead();
+                if (units.len() == 0)
+                    return "营地里眼下没有可强化的常驻亡灵。";
                 if (!S.changeReserve(-5))
                     return null;
-                local units = S.undead();
                 local bro = units[::Math.rand(0, units.len() - 1)];
                 local hp = ::Math.rand(0, 1) != 0;
                 if (hp)
@@ -923,9 +943,11 @@ S.renderEvent <- function( _event, _screen )
             _screen.Text = "天还没彻底黑透，营地中央就爆发出一阵激烈的争吵。原本贴在马车辕上的搬运轮班表，不知被谁用一把生锈的匕首狠狠钉回了旧棺的盖子上。篝火旁，两名负责替战团搬运防腐尸骸的活人兄弟正梗着脖子互相推搡，谁也不肯先伸手去碰地上那具又沉又胖、裹尸布还不断往外渗着浑浊盐水的尸弹。\n\n“上回就是老子背着它走了五里烂泥路，连裤裆都腌透了！”其中一人气急败坏地吼道，“今天轮也该轮到你扛着它上战场了！”另一个也不甘示弱，当场撸起袖子破口大骂。周围的兄弟们纷纷捂着鼻子看热闹，眼看两人就要抄起家伙动真格的。";
             this.option(_screen, "“蠢货，连尸体都不会搬。看好了。”（1 点防腐尸骸）", function()
             {
+                local porters = S.porters();
+                if (porters.len() < 2)
+                    return "眼下搬运人手不足。";
                 if (!S.changeReserve(-1))
                     return null;
-                local porters = S.porters();
                 local lines = [];
                 for (local i = 0; i < 2; ++i)
                 {
@@ -988,10 +1010,12 @@ S.renderEvent <- function( _event, _screen )
             this.option(_screen, "“随他们去吧，习惯了死人，上战场才不会腿软。”", function()
             {
                 local bro = S.diceBrother();
+                S.set("Dice", 1);
+                if (bro == null)
+                    return "喧闹声很快在夜风里散去了。";
                 bro.improveMood(0.75, "和亡灵一起掷骰子");
                 bro.getBaseProperties().Bravery += 2;
                 bro.getSkills().update();
-                S.set("Dice", 1);
                 return "你没有打断这场荒诞的赌局。那天晚上，" + bro.getName() + " 输光了兜里的铜板，胆子却比从前壮了不少。\n\n（" + bro.getName() + " 心情变好，永久 +2 决心）";
             });
             this.option(_screen, "“够了！战团不是酒馆，滚回去守夜。”", function()
@@ -1011,6 +1035,8 @@ S.renderEvent <- function( _event, _screen )
             if (assets.getMoney() >= 250 && ::World.getPlayerRoster().getSize() < assets.getBrothersMax())
                 this.option(_screen, "“付你一笔安家费。拿好提灯，替我分担些杂活。”（250 金币）", function()
                 {
+                    if (S.get("Apprentice") != 0 || assets.getMoney() < 250 || ::World.getPlayerRoster().getSize() >= assets.getBrothersMax())
+                        return null;
                     local apprentice = S.spawnBrother("bgp_necromancer_background", ["armor/wizard_robe", "weapons/wooden_stick"]);
                     apprentice.m.Attributes = [];
                     apprentice.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
@@ -1022,6 +1048,8 @@ S.renderEvent <- function( _event, _screen )
             if (assets.getMoney() >= 75)
                 this.option(_screen, "“我不需要学徒。拿上盘缠，把你知道的遗址消息留下。”（75 金币）", function()
                 {
+                    if (S.get("Apprentice") != 0 || assets.getMoney() < 75)
+                        return null;
                     local lead = S.revealAncient();
                     if (lead == null)
                         return "他想了很久，却没能指出一处新的遗址。（未花费金币）";

@@ -28,6 +28,10 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 
 			function start( _event )
 			{
+				this.Options = [];
+				this.Characters = [];
+				this.List = [];
+
 				if (_event.m.ChampA == null || _event.m.ChampB == null)
 				{
 					_event.prepare();
@@ -130,13 +134,21 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 
 			function start( _event )
 			{
+				this.Characters = [];
+				this.List = [];
+
 				local L = ::HumanSlaveCapture.L;
 				this.Options[0].Text = L("收拾残局。", "Clean up the mess.");
 
 				local a = _event.m.ChampA;
 				local b = _event.m.ChampB;
 
-				if (a == null || b == null) return;
+				if (a == null || b == null)
+				{
+					this.Text = L("[img]gfx/ui/events/event_06.png[/img]{营地里很快恢复了平静。}",
+						"[img]gfx/ui/events/event_06.png[/img]{Calm soon returns to the camp.}");
+					return;
+				}
 
 				local res = _event.resolveDuelWinner(a, b);
 				local winner = res.Winner;
@@ -228,13 +240,21 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 
 			function start( _event )
 			{
+				this.Characters = [];
+				this.List = [];
+
 				local L = ::HumanSlaveCapture.L;
 				this.Options[0].Text = L("舔舐伤口。", "Tend the wounded.");
 
 				local a = _event.m.ChampA;
 				local b = _event.m.ChampB;
 
-				if (a == null || b == null) return;
+				if (a == null || b == null)
+				{
+					this.Text = L("[img]gfx/ui/events/event_06.png[/img]{营地里很快恢复了平静。}",
+						"[img]gfx/ui/events/event_06.png[/img]{Calm soon returns to the camp.}");
+					return;
+				}
 
 				local res = _event.resolveDuelWinner(a, b);
 				local winner = res.Winner;
@@ -370,13 +390,21 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 
 			function start( _event )
 			{
+				this.Characters = [];
+				this.List = [];
+
 				local L = ::HumanSlaveCapture.L;
 				this.Options[0].Text = L("埋掉尸体。", "Bury the body.");
 
 				local winner = _event.m.PickedWinner;
 				local loser = _event.m.PickedLoser;
 
-				if (winner == null || loser == null) return;
+				if (winner == null || loser == null)
+				{
+					this.Text = L("[img]gfx/ui/events/event_06.png[/img]{营地里很快恢复了平静。}",
+						"[img]gfx/ui/events/event_06.png[/img]{Calm soon returns to the camp.}");
+					return;
+				}
 
 				local wName = winner.getName();
 				local lName = loser.getName();

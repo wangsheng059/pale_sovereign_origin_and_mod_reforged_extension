@@ -21,6 +21,8 @@ S.isSkeletonUnit <- function( _bro )
 
 S.giveLivingTrait <- function( _event, _bro, _key )
 {
+    if (_bro == null || ::MSU.isNull(_bro))
+        return false;
     local id = "trait.pale_" + _key;
     if (_bro.getSkills().hasSkill(id))
         return false;
@@ -33,6 +35,8 @@ S.giveLivingTrait <- function( _event, _bro, _key )
 
 S.moodBig <- function( _event, _bro, _reason )
 {
+    if (_bro == null || ::MSU.isNull(_bro))
+        return;
     _bro.improveMood(3.0, _reason);
     _event.m.Effects.push({ id = 10, icon = ::Const.MoodStateIcon[_bro.getMoodState()], text = _bro.getName() + ::Const.MoodStateEvent[_bro.getMoodState()] });
 };
@@ -114,7 +118,7 @@ S.UndeadEvents.living_payday_grumble <- {
             return 0;
         local living = S.livingBros();
         local complainers = living.filter(@(_, bro) !S.isProDeath(bro) && (!S.isAcclimated(bro) || bro.getMoodState() < ::Const.MoodState.Euphoric));
-        local zombies = S.residents(@(bro) !S.isSkeletonUnit(bro) && bro.getItems().getItemAtSlot(::Const.ItemSlot.Body) != null);
+        local zombies = S.residents(@(bro) !S.isSkeletonUnit(bro) && !S.isGhost(bro) && bro.getItems().getItemAtSlot(::Const.ItemSlot.Body) != null);
         if (living.len() < 2 || complainers.len() == 0 || zombies.len() == 0)
             return 0;
         zombies.sort(@(a, b) b.getItems().getItemAtSlot(::Const.ItemSlot.Body).getCondition() <=> a.getItems().getItemAtSlot(::Const.ItemSlot.Body).getCondition());
@@ -190,11 +194,19 @@ S.UndeadEvents.living_early_indenture <- {
         },
         {
             Text = "何必苦熬残躯？今夜便替你了断痛楚，重入队列。（4 点防腐尸骸、1 枚古代魂玉）",
-            Usable = @(_event) S.get("Reserve") >= 4 && S.countItems("misc.pale_jade") >= 1
-                && ::World.Assets.getStash().getNumberOfEmptySlots() >= _event.role("veteran").getItems().getAllItems().len(),
+            Usable = function( _event )
+            {
+                local veteran = _event.role("veteran");
+                return veteran != null && !::MSU.isNull(veteran) && S.isLivingBro(veteran) && S.get("Reserve") >= 4 && S.countItems("misc.pale_jade") >= 1
+                    && ::World.Assets.getStash().getNumberOfEmptySlots() >= veteran.getItems().getAllItems().len();
+            },
             Apply = function( _event )
             {
                 local veteran = _event.role("veteran");
+                if (veteran == null || ::MSU.isNull(veteran) || !S.isLivingBro(veteran) || ::World.getPlayerRoster().getAll().find(veteran) == null)
+                    return "这名老兵已不在队列之中。（未消耗材料）";
+                if (S.get("Reserve") < 4 || S.countItems("misc.pale_jade") < 1)
+                    return "所需材料不足，你挥手让%veteran%先退了下去。（未消耗材料）";
                 local stash = ::World.Assets.getStash();
                 local need = veteran.getItems().getAllItems().len();
                 if (stash.getNumberOfEmptySlots() < need)
@@ -205,8 +217,12 @@ S.UndeadEvents.living_early_indenture <- {
                 local rec = S.snapshotBro(veteran);
                 veteran.getItems().transferToStash(stash);
                 ::World.getPlayerRoster().remove(veteran);
-                local undead = S.convertToUndead(rec, true);
-                _event.m.Effects.push({ id = 10, icon = "ui/icons/special.png", text = undead.getName() + " 转为中阶常驻亡灵【" + undead.getBackground().getName() + "】，" + undead.getLevel() + " 级，获得【旧日同袍】" });
+                local tier2 = S.canUseTierSystem();
+                local undead = S.convertToUndead(rec, tier2);
+                _event.m.Target = undead;
+                if (_event.m.Roles != null)
+                    _event.m.Roles["veteran"] <- undead;
+                _event.m.Effects.push({ id = 10, icon = "ui/icons/special.png", text = undead.getName() + " 转为" + (tier2 ? "中阶" : "") + "常驻亡灵【" + undead.getBackground().getName() + "】，" + undead.getLevel() + " 级，获得【旧日同袍】" });
                 S.uevtXP(_event, S.chief(), 500);
                 return "你没有拖泥带水。冰冷的魂玉与死灵黑气很快吞没了最后一声闷哼，黎明破晓时，一具不再知晓疲惫与痛楚的熟悉身影重新站进了队列里，稳稳接回了自己用惯的旧兵刃。";
             }
@@ -236,7 +252,7 @@ S.UndeadEvents.living_broken_prayer <- {
         if (!S.uevtNight())
             return 0;
         local pious = S.livingBros().filter(@(_, bro) S.isPious(bro) && !bro.getSkills().hasSkill("trait.pale_fallen_saint"));
-        local zombies = S.residents(@(bro) !S.isSkeletonUnit(bro));
+        local zombies = S.residents(@(bro) !S.isSkeletonUnit(bro) && !S.isGhost(bro));
         if (pious.len() == 0 || zombies.len() == 0)
             return 0;
         _event.m.Pools = { pious = pious, zombie = zombies };

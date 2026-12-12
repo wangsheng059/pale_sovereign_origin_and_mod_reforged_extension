@@ -165,8 +165,7 @@ S.reserveWorkshopPanel <- function( _event, _screen )
                 return null;
             ::World.Assets.addMoney(-S.CartCost.Money);
             ::World.Assets.addArmorParts(-S.CartCost.Tools);
-            local stash = ::World.Assets.getStash();
-            stash.resize(stash.getCapacity() + S.CartCost.Slots);
+            S.growStash(S.CartCost.Slots);
             S.set("CartUpgrades", S.get("CartUpgrades") + 1);
             ::World.State.updateTopbarAssets();
             return "你用尸骸里拆出的长骨给尸车加了一层骨架，又钉上新的挡板。\n\n（物品栏 +15 格，已加固 " + S.get("CartUpgrades") + " / " + S.CartCost.Limit + " 次）";

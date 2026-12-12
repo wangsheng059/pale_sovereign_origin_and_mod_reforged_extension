@@ -466,7 +466,10 @@ S.revealLegendarySites <- function()
     {
         if (site == null || !site.isAlive())
             continue;
-        local name = this.scriptBase(::IO.scriptFilenameByHash(site.ClassNameHash));
+        local script = ::IO.scriptFilenameByHash(site.ClassNameHash);
+        if (script == null)
+            continue;
+        local name = this.scriptBase(script);
         if (name in this.LegendSites && (site.m.LocationType & ::Const.World.LocationType.Unique) != 0
             && this.get("Legend." + this.LegendSites[name]) == 0)
             site.setDiscovered(true);

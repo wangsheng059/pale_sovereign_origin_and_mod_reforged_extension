@@ -54,14 +54,13 @@ S.applyCrusaderEdictChoice <- function( _revealHQ )
         {
             hq.setDiscovered(true);
             try { ::World.uncoverFogOfWar(hq.getTile().Pos, 550.0); } catch (e) {}
-            try { ::World.State.getMenuStack().popAll(true); } catch (e2) {}
             try { ::World.getCamera().moveTo(hq); } catch (e3) {}
         }
     }
     else
     {
         if (this.isActive())
-            this.addReserve(6);
+            this.changeReserve(6);
         try
         {
             foreach (bro in ::World.getPlayerRoster().getAll())

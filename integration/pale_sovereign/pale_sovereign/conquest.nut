@@ -105,7 +105,9 @@ S.conquestResultScreen <- function()
     return {
         ID = "PaleConquestResult",
         Text = "",
+        Image = "",
         Banner = "",
+        List = [],
         Characters = [],
         Options = [{
             Text = "就这么办。",

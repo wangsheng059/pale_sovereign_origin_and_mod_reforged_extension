@@ -132,13 +132,14 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
     {
         if (this.m.Roles != null)
             foreach (role, bro in this.m.Roles)
-                _vars.push([role, bro.getName()]);
-        local name = this.m.Target == null ? "" : this.m.Target.getName();
+                if (bro != null && !::MSU.isNull(bro))
+                    _vars.push([role, bro.getName()]);
+        local name = this.m.Target == null || ::MSU.isNull(this.m.Target) ? "" : this.m.Target.getName();
         _vars.push(["zombie", name]);
         _vars.push(["skeleton", name]);
         _vars.push(["ghost", name]);
-        _vars.push(["living", this.m.Living == null ? "" : this.m.Living.getName()]);
-        _vars.push(["townname", this.m.Town == null ? "附近的村镇" : this.m.Town.getName()]);
+        _vars.push(["living", this.m.Living == null || ::MSU.isNull(this.m.Living) ? "" : this.m.Living.getName()]);
+        _vars.push(["townname", this.m.Town == null || ::MSU.isNull(this.m.Town) ? "附近的村镇" : this.m.Town.getName()]);
     }
 
     function onClear()

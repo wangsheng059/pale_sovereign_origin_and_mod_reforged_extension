@@ -129,7 +129,7 @@ S.pendingItem <- function( _path, _count = 1 )
 S.RewardItems <- [
     "tools/pale_bone_lantern", "tools/pale_battle_standard", "accessory/pale_signet",
     "misc/pale_jade_item", "misc/pale_chain_item", "misc/pale_bound_undead_item", "misc/pale_bound_ghost_item",
-    "loot/pale_gold_ingot_item",
+    "loot/pale_gold_ingot_item", "loot/rf_geist_tear_item",
     "loot/ancient_gold_coins_item", "weapons/ancient/ancient_sword", "loot/signet_ring_item",
     "loot/golden_chalice_item", "loot/gemstones_item", "loot/ornate_tome_item",
     "loot/silver_bowl_item", "loot/jeweled_crown_item", "supplies/ground_grains_item"
@@ -253,8 +253,7 @@ S.rewardAmbition <- function( _ambition, _key )
             break;
         case "laden_cart":
             this.changeReserve(6);
-            local stash = ::World.Assets.getStash();
-            stash.resize(stash.getCapacity() + 9);
+            this.growStash(9);
             this.amReward(_ambition, "尸骸上限 +10，补充 6 点尸骸。仓库 +9 格，尸弹疲劳消耗 20 → 16");
             break;
         case "ranks_of_dead":
@@ -338,19 +337,16 @@ S.Mod.hook("scripts/ambitions/ambitions/wagon_ambition", function(q)
     q.onReward = @(__original) function()
     {
         local stash = ::World.Assets.getStash();
-        local before = stash.getCapacity();
-        local saved = S.isActive() ? clone stash.getItems() : null;
+        local before = stash != null ? ::Math.max(stash.getCapacity(), stash.getItems().len()) : 0;
+        local saved = S.isActive() && stash != null ? clone stash.getItems() : null;
         __original();
-        if (!S.isActive())
+        if (!S.isActive() || stash == null)
             return;
-        local cartSlots = "CartCost" in S ? S.get("CartUpgrades") * S.CartCost.Slots : 0;
-        local extra = (S.ambitionDone("laden_cart") ? 9 : 0) + cartSlots;
-        if (extra > 0)
-        {
-            local target = ::Math.max(before + 18, stash.getCapacity() + extra);
-            if (stash.getCapacity() < target)
-                stash.resize(target);
-        }
+        // Vanilla wagon_ambition adds +27 relative to current capacity; only intervene if a third-party
+        // override hardcoded a smaller target and shrank Pale Sovereign's prior stash upgrades.
+        local target = before + 27;
+        if (stash.getCapacity() < target)
+            stash.resize(target);
         if (saved != null)
         {
             local current = stash.getItems();

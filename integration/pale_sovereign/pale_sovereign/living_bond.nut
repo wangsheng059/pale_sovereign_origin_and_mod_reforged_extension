@@ -254,7 +254,7 @@ S.convertToUndead <- function( _rec, _tier2 )
     local level = 1;
     try { level = typeof _rec.Level == "integer" ? _rec.Level : _rec.Level.tointeger(); } catch (e) { level = 1; }
     local target = ::Math.max(3, ::Math.floor(level * 0.7));
-    if (_tier2)
+    if (_tier2 && this.canUseTierSystem())
     {
         local branch = this.convertBranch(kind, _rec);
         if (kind != "archer")

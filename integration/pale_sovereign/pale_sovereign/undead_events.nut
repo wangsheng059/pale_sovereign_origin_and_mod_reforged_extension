@@ -420,8 +420,11 @@ S.UndeadEvents.zombie_familiar_face <- {
             Apply = function( _event )
             {
                 local living = _event.m.Living;
-                S.uevtMood(_event, living, false, "认出了变成行尸的同乡");
-                S.uevtStat(_event, living, "Bravery", 2);
+                if (living != null && !::MSU.isNull(living))
+                {
+                    S.uevtMood(_event, living, false, "认出了变成行尸的同乡");
+                    S.uevtStat(_event, living, "Bravery", 2);
+                }
                 S.uevtStat(_event, _event.m.Target, "MeleeDefense", 2);
                 if (::Math.rand(1, 100) <= 50)
                     S.uevtGiveTrait(_event, _event.m.Target, "deathgrip");

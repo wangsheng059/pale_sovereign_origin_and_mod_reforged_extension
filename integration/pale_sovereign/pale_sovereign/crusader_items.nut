@@ -284,7 +284,7 @@ S.sanitizeConsecratedRosterOnLoad <- function()
                     stash.add(it);
                 else if (stash != null)
                 {
-                    stash.resize(stash.getCapacity() + 1);
+                    this.growStash(1);
                     stash.add(it);
                 }
             }
