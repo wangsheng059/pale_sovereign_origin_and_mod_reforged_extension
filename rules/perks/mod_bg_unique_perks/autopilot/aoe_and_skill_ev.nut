@@ -114,7 +114,7 @@ foreach (_k, _v in {
     //   3) Unengaged enemy (>=8 AP) 1-step 2H Swing/Shatter/Thresh/Round Swing hitting _tile + >=1 other ally (+22)
     function evaluateEnemyAoEReach2Risk( _actor, _tile, _info )
     {
-        if (_actor == null || _tile == null || _info == null || !("Enemies" in _info))
+        if (_actor == null || _tile == null || _info == null || !("Enemies" in _info) || _info.Enemies == null)
             return 0.0;
         local myID = _actor.getID();
         local risk = 0.0;

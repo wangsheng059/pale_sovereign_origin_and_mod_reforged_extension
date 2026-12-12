@@ -831,6 +831,7 @@ foreach (_k, _v in {
         local fleeing = (tMorale == ::Const.MoraleState.Fleeing);
         local breaking = (tMorale == ::Const.MoraleState.Breaking);
         local bodyArmor = _target.getArmor(::Const.BodyPart.Body);
+        local headArmor = _target.getArmor(::Const.BodyPart.Head);
         local isLethal = !fleeing && inSkillRangeNow && expectedHP >= hp && hit >= 40;
 
         // Movement-target pursuit guard (`ai_engage_melee` calls queryTargetValue with `_skill == null`):
@@ -854,7 +855,8 @@ foreach (_k, _v in {
                 }
                 if (anyActiveEng)
                 {
-                    if (_actor.getTile().getDistanceTo(_target.getTile()) > (this.isRangedRole(_actor) ? 6 : 1))
+                    if (_actor.getTile() != null && _target.getTile() != null
+                        && _actor.getTile().getDistanceTo(_target.getTile()) > (this.isRangedRole(_actor) ? 6 : 1))
                         return 0.0;
                     return _score * 0.02;
                 }
