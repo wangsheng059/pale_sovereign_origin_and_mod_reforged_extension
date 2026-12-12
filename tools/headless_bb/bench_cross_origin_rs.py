@@ -32,15 +32,98 @@ if str(MOD_SRC) not in sys.path:
     sys.path.insert(0, str(MOD_SRC))
 
 from tools.headless_bb.build_cross_origin_gen83 import ALL_SIX_ORIGINS
-from tools.headless_bb.bench_cross_origin_gen84 import (
-    DATA_DIR,
-    ENEMY_FAMILY_ORDER,
-    SPLIT_FILES,
-    _sha256_file,
-    stratified_cluster_bootstrap_ci_95,
-    summarize_latencies,
-    wilson_ci_95,
-)
+
+DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
+
+SPLIT_FILES = {
+    "dev48": "snapshots_dev_cross_origin_gen83.json",
+    "dev96": "snapshots_dev_gen84.json",
+    "dev96_g85": "snapshots_dev_gen85.json",
+    "dev96_g86": "snapshots_dev_gen86.json",
+    "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
+    "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
+    "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
+    "blind300_gen86": "snapshots_blind_cross_origin_gen86.json",
+    "blind300_gen87": "snapshots_blind_cross_origin_gen87.json",
+}
+
+ENEMY_FAMILY_ORDER = ("Orcs", "Undead", "Nomads", "Nobles", "Southern", "Beasts", "Goblins")
+
+
+def wilson_ci_95(wins: int, n: int) -> Tuple[float, float]:
+    if n <= 0:
+        return 0.0, 0.0
+    z = 1.959963984540054
+    phat = wins / n
+    denom = 1.0 + (z * z) / n
+    center = (phat + (z * z) / (2.0 * n)) / denom
+    half = (z * math.sqrt((phat * (1.0 - phat) + (z * z) / (4.0 * n)) / n)) / denom
+    return max(0.0, center - half), min(1.0, center + half)
+
+
+def stratified_cluster_bootstrap_ci_95(
+    records: List[dict], n_boot: int = 10000, seed: int = 84095
+) -> Tuple[float, float]:
+    """Stratified cluster bootstrap across origins, clustering by campaign cluster (`cluster_id` or `formation`)."""
+    if not records:
+        return 0.0, 0.0
+    rng = np.random.default_rng(seed)
+    by_origin_clusters: Dict[str, List[List[float]]] = {}
+    for orig in ALL_SIX_ORIGINS:
+        cmap: Dict[str, List[float]] = defaultdict(list)
+        for r in records:
+            if r["origin"] != orig:
+                continue
+            cid = str(r.get("cluster_id") or r.get("formation") or r["key"])
+            cmap[cid].append(1.0 if float(r["res"].get("won", 0.0)) > 0.5 else 0.0)
+        if cmap:
+            by_origin_clusters[orig] = list(cmap.values())
+
+    if not by_origin_clusters:
+        return 0.0, 0.0
+
+    strata = []
+    for _orig, clist in by_origin_clusters.items():
+        c_wins = np.array([sum(v) for v in clist], dtype=np.float64)
+        c_ns = np.array([len(v) for v in clist], dtype=np.float64)
+        strata.append((c_wins, c_ns))
+
+    boot_means = np.zeros(n_boot, dtype=np.float64)
+    for c_wins, c_ns in strata:
+        m = len(c_wins)
+        idx = rng.integers(0, m, size=(n_boot, m))
+        w_s = c_wins[idx].sum(axis=1)
+        n_s = c_ns[idx].sum(axis=1)
+        boot_means += w_s / np.maximum(1.0, n_s)
+    boot_means /= float(len(strata))
+    lo = float(np.quantile(boot_means, 0.025))
+    hi = float(np.quantile(boot_means, 0.975))
+    return lo, hi
+
+
+def summarize_latencies(lats: List[float], sims: List[int]) -> dict:
+    if not lats:
+        return {"nodes": 0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "max_ms": 0.0, "avg_sims": 0.0}
+    s = sorted(lats)
+    return {
+        "nodes": len(s),
+        "p50_ms": round(s[len(s) // 2], 2),
+        "p95_ms": round(s[min(len(s) - 1, int(len(s) * 0.95))], 2),
+        "p99_ms": round(s[min(len(s) - 1, int(len(s) * 0.99))], 2),
+        "max_ms": round(s[-1], 2),
+        "avg_sims": round(sum(sims) / max(1, len(sims)), 1),
+    }
+
+
+def _sha256_file(p: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        while True:
+            b = f.read(1 << 20)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest().upper()
 
 
 def load_cross_origin_split_rs(split: str) -> Tuple[Dict[str, dict], List[Tuple[str, str, int]]]:

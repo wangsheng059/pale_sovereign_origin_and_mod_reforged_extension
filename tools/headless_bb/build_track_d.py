@@ -37,10 +37,6 @@ MOD_SRC = pathlib.Path(__file__).resolve().parents[2]
 if str(MOD_SRC) not in sys.path:
     sys.path.insert(0, str(MOD_SRC))
 
-from tools.headless_bb.ai_policies import CrownJewelsAutopilotPolicy, VanillaReforgedPolicy
-from tools.headless_bb.cli_bench import load_gen75_anchor
-from tools.headless_bb.engine import HeadlessBattle
-
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
 OUT_PATH = DATA_DIR / "snapshots_track_d.json"
 
@@ -893,18 +889,19 @@ def main():
     print("Counts by axis:", dict(Counter(v["axis"] for v in snaps.values())))
     print("Counts by camp:", dict(Counter(v["camp"] for v in snaps.values())))
 
-    # Smoke-test every single Track D snapshot in HeadlessBattle to guarantee 0 runtime errors!
-    g75 = load_gen75_anchor()
+    # Smoke-test every single Track D snapshot in pure Rust headless_bb_rs to guarantee 0 runtime errors!
+    import headless_bb_rs as rs
+
+    cfg_json = json.dumps({"use_plan_b": False, "max_rounds": 32}, separators=(",", ":"))
     ok_cnt = 0
     wins_by_axis: Counter = Counter()
     tot_by_axis: Counter = Counter()
-    for k, sn in snaps.items():
-        hb = HeadlessBattle(sn, rng_seed=1001)
-        res = hb.run_battle(CrownJewelsAutopilotPolicy(g75), VanillaReforgedPolicy(), max_rounds=32)
+    for _k, sn in snaps.items():
+        res = json.loads(rs.eval_battle_full_rs(json.dumps(sn, separators=(",", ":")), 1001, cfg_json))
         ok_cnt += 1
-        wins_by_axis[sn["axis"]] += int(res["won"] > 0.5)
+        wins_by_axis[sn["axis"]] += int(float(res.get("won", 0.0)) > 0.5)
         tot_by_axis[sn["axis"]] += 1
-    print(f"\nSmoke-test PASSED {ok_cnt}/{len(snaps)} Track D battles with Gen 75 baseline:")
+    print(f"\nSmoke-test PASSED {ok_cnt}/{len(snaps)} Track D battles with pure-Rust Plan A:")
     for ax in sorted(tot_by_axis):
         w, t = wins_by_axis[ax], tot_by_axis[ax]
         print(f"  {ax:<20}: {w:2d}/{t:2d} ({w/max(1,t)*100:5.1f}%)")

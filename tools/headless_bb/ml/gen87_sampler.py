@@ -44,7 +44,7 @@ def _find_ort_dll() -> Optional[str]:
 
 
 def _load_protected_md5s_g87() -> Set[str]:
-    from tools.headless_bb.ml.train_gen84 import _load_protected_md5s, _map_md5_from_snap_or_live
+    from tools.headless_bb.ml.train_gen87 import _load_protected_md5s, _map_md5_from_snap_or_live
 
     md5s = _load_protected_md5s()
     for fn in (
@@ -97,7 +97,7 @@ def load_gen87_real_train_pool(
     telemetry_clean_json: Optional[pathlib.Path] = None,
 ) -> Tuple[List[str], Dict[str, object]]:
     """Build strictly single-armor, zero-leakage Gen 87 training snapshot pool."""
-    from tools.headless_bb.ml.train_gen84 import _map_md5_from_snap_or_live
+    from tools.headless_bb.ml.train_gen87 import _map_md5_from_snap_or_live
 
     protected = _load_protected_md5s_g87()
     g86_tr_path = DATA_DIR / "snapshots_train_gen86.json"

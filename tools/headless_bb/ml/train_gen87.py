@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import hashlib
 import json
 import math
 import os
@@ -34,6 +35,293 @@ if str(MOD_SRC) not in sys.path:
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
 
+VALUE_SCALE = 175.0
+SOFTMAX_TAU = 13.0
+PAIR_MIN_DQ = 6.0
+PAIR_MIN_SNR_Z = 0.75
+SE_FLOOR = 4.0
+CONTESTED_Q_MAX = 245.0
+EARLY_ROUND_GLOB_MAX = 7.5 / 15.0  # R1-R7 clash focus
+LATE_ROUND_GLOB_MIN = 17.5 / 15.0  # R18-R32 endgame focus
+
+
+def _sha256_file(p: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        while True:
+            b = f.read(1 << 20)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest().upper()
+
+
+def _map_md5_from_snap_or_live(obj: dict) -> str:
+    if "map" in obj and isinstance(obj["map"], dict) and "tiles" in obj["map"]:
+        m = obj["map"]
+        w, h = int(m["width"]), int(m["height"])
+        sparse = []
+        for r in m["tiles"]:
+            lvl, bad, blk, blos = int(r[2]), int(r[4]), int(r[5]), int(r[6])
+            hide = int(r[8]) if len(r) >= 9 else 0
+            if lvl != 0 or bad != 0 or blk != 0 or blos != 0 or hide != 0:
+                sparse.append([int(r[0]), int(r[1]), lvl, bad, blk, blos, hide])
+        sparse.sort()
+    else:
+        w = int(obj.get("w", obj.get("width", 28)))
+        h = int(obj.get("h", obj.get("height", 24)))
+        sparse = sorted(
+            [
+                [
+                    int(r[0]),
+                    int(r[1]),
+                    int(r[2]),
+                    int(r[3]) if len(r) > 3 else 0,
+                    int(r[4]) if len(r) > 4 else 0,
+                    int(r[5]) if len(r) > 5 else 0,
+                    int(r[6]) if len(r) > 6 else 0,
+                ]
+                for r in obj.get("tiles", [])
+                if len(r) >= 3
+                and (
+                    int(r[2]) != 0
+                    or (len(r) > 3 and int(r[3]) != 0)
+                    or (len(r) > 4 and int(r[4]) != 0)
+                    or (len(r) > 5 and int(r[5]) != 0)
+                    or (len(r) > 6 and int(r[6]) != 0)
+                )
+            ]
+        )
+    canon = json.dumps({"w": w, "h": h, "s": sparse}, separators=(",", ":"))
+    return hashlib.md5(canon.encode("utf-8")).hexdigest()
+
+
+def _load_protected_md5s() -> set:
+    from tools.headless_bb.import_live_telemetry import ProtectedMapIndex
+
+    pidx = ProtectedMapIndex.from_data_dir(DATA_DIR)
+    md5s = set(pidx.exact_md5s)
+    for fn in (
+        "snapshots_dev_gen84.json",
+        "snapshots_dev_gen85.json",
+        "snapshots_dev_cross_origin_gen83.json",
+        "snapshots_blind_cross_origin_gen83.json",
+        "snapshots_blind_cross_origin_gen84.json",
+        "snapshots_blind_cross_origin_gen85.json",
+    ):
+        p = DATA_DIR / fn
+        if p.exists():
+            raw = json.loads(p.read_text("utf-8"))
+            snaps = raw.get("snapshots", raw)
+            if isinstance(snaps, dict):
+                for s in snaps.values():
+                    if isinstance(s, dict):
+                        md5s.add(_map_md5_from_snap_or_live(s))
+    return md5s
+
+
+def _summarize_shard_v5(recs: List[Dict[str, object]]) -> str:
+    n = max(1, len(recs))
+    eco = [0, 0, 0, 0]
+    k_sum = 0
+    r_early = 0
+    r_late = 0
+    pwin_sum = 0.0
+    pto_sum = 0.0
+    ploss_sum = 0.0
+    for r in recs:
+        e = int(r["eco_id"])
+        if 0 <= e < 4:
+            eco[e] += 1
+        k_sum += int(r["k"])
+        rg = float(r["states"][0][4][0])
+        if rg <= EARLY_ROUND_GLOB_MAX:
+            r_early += 1
+        if rg >= LATE_ROUND_GLOB_MIN:
+            r_late += 1
+        pa = r.get("pve_aux")
+        if pa is not None and pa.shape[0] > 0:
+            pwin_sum += float(pa[0, 0])
+            pto_sum += float(pa[0, 1])
+            ploss_sum += float(pa[0, 2])
+    return (
+        f"avgK={k_sum/n:.1f} eco[P={100*eco[0]/n:.1f}% L={100*eco[1]/n:.1f}% B={100*eco[2]/n:.1f}% M={100*eco[3]/n:.1f}%] "
+        f"R1-7={100*r_early/n:.1f}% R18+={100*r_late/n:.1f}% P(W/T/L)=({pwin_sum/n:.2f}/{pto_sum/n:.2f}/{ploss_sum/n:.2f})"
+    )
+
+
+def _collate_microbatch_v5(recs: List[Dict[str, object]], device) -> Dict[str, object]:
+    import torch
+    from tools.headless_bb.ml.ranker_net import F_CAND, F_ENT, F_GLOBAL, reconstruct_pair_from_compact
+
+    flat_states = []
+    post_indices: List[int] = []
+    cand_list: List[np.ndarray] = []
+    q_list: List[np.ndarray] = []
+    q_sym_list: List[np.ndarray] = []
+    pi_list: List[np.ndarray] = []
+    se_list: List[np.ndarray] = []
+    aux_risk_list: List[np.ndarray] = []
+    pve_aux_list: List[np.ndarray] = []
+    v_root_list: List[float] = []
+    z_sym_list: List[float] = []
+    z_out_list: List[int] = []
+    z_aloss_list: List[float] = []
+    z_eclr_list: List[float] = []
+    z_post_list: List[np.ndarray] = []
+    k_list: List[int] = []
+    eco_list: List[int] = []
+    pre_pve_aux_list: List[np.ndarray] = []
+    pre_coll_list: List[float] = []
+
+    for r in recs:
+        k = int(r["k"])
+        st_list = r["states"]
+        pre_idx = len(flat_states)
+        flat_states.extend(st_list)
+        post_indices.extend(range(pre_idx + 1, pre_idx + 1 + k))
+        cand_list.append(r["cand"])
+        qv = np.asarray(r["q"], dtype=np.float32)
+        qsv = np.asarray(r.get("q_sym", qv), dtype=np.float32)
+        q_list.append(qv)
+        q_sym_list.append(qsv)
+
+        pv = r.get("pi")
+        if pv is not None and len(pv) == k and float(np.sum(pv)) > 0.5:
+            pi_arr = np.clip(np.asarray(pv, dtype=np.float32), 0.0, 1.0)
+            pi_arr = pi_arr / max(1e-9, float(pi_arr.sum()))
+        else:
+            ex = np.exp(np.clip((qv - float(np.max(qv))) / SOFTMAX_TAU, -20.0, 0.0))
+            pi_arr = (ex / max(1e-9, float(ex.sum()))).astype(np.float32)
+        pi_list.append(pi_arr)
+
+        se_arr = r.get("se")
+        se_list.append(np.asarray(se_arr, dtype=np.float32) if se_arr is not None else np.zeros(k, dtype=np.float32))
+        ar = np.asarray(r["aux"], dtype=np.float32)
+        aux_risk_list.append(ar)
+
+        pa = r.get("pve_aux")
+        if pa is not None and pa.shape == (k, 5):
+            pa_f = np.asarray(pa, dtype=np.float32)
+        else:
+            pa_f = np.zeros((k, 5), dtype=np.float32)
+            pa_f[:, 0] = (qsv >= 130.0).astype(np.float32)
+            pa_f[:, 2] = (qsv <= -130.0).astype(np.float32)
+            pa_f[:, 1] = 1.0 - pa_f[:, 0] - pa_f[:, 2]
+        pve_aux_list.append(pa_f)
+        pre_pve_aux_list.append((pi_arr[:, None] * pa_f).sum(axis=0))
+        pre_coll_list.append(float(np.dot(pi_arr, ar[:, 1])))
+
+        vr = float(r.get("v_root", float(np.dot(pi_arr, qsv))))
+        zs = float(r.get("z_sym", vr))
+        v_root_list.append(vr)
+        z_sym_list.append(zs)
+        z_out_list.append(int(r.get("z_outcome", 0 if zs >= 130.0 else (2 if zs <= -130.0 else 1))))
+        z_aloss_list.append(float(r.get("z_ally_loss", float(pre_pve_aux_list[-1][3]))))
+        z_eclr_list.append(float(r.get("z_enemy_clr", float(pre_pve_aux_list[-1][4]))))
+        z_post_list.append(np.full((k,), zs, dtype=np.float32))
+        k_list.append(k)
+        eco_list.append(int(r["eco_id"]))
+
+    B_st = len(flat_states)
+    n_max = max(1, min(64, max(st[0] for st in flat_states)))
+    ent_np = np.zeros((B_st, n_max, F_ENT), dtype=np.float16)
+    geom_np = np.zeros((B_st, n_max, 6), dtype=np.int8)
+    los_np = np.zeros((B_st, n_max), dtype=np.uint64)
+    glob_np = np.zeros((B_st, F_GLOBAL), dtype=np.float16)
+    vm_np = np.zeros((B_st, n_max), dtype=np.float32)
+    for bi, (ne, e_a, g_a, l_a, gl_a) in enumerate(flat_states):
+        ni = min(ne, n_max)
+        ef = min(F_ENT, int(e_a.shape[1]))
+        ent_np[bi, :ni, :ef] = e_a[:ni, :ef]
+        geom_np[bi, :ni] = g_a[:ni]
+        los_np[bi, :ni] = l_a[:ni]
+        glob_np[bi] = gl_a
+        vm_np[bi, :ni] = 1.0
+
+    ent_t = torch.from_numpy(ent_np).to(device, dtype=torch.float32, non_blocking=True)
+    geom_t = torch.from_numpy(geom_np).to(device, non_blocking=True)
+    los_i64 = torch.from_numpy(los_np.view(np.int64)).to(device, non_blocking=True)
+    bit_idx = torch.arange(n_max, dtype=torch.int64, device=device).view(1, 1, n_max)
+    los_bits = ((los_i64.unsqueeze(-1) >> bit_idx) & 1).to(torch.float32)
+    vm_t = torch.from_numpy(vm_np).to(device, non_blocking=True)
+    pair_t = reconstruct_pair_from_compact(geom_t, los_bits, vm_t)
+    glob_t = torch.from_numpy(glob_np).to(device, dtype=torch.float32, non_blocking=True)
+
+    B_nd = len(recs)
+    K_max = max(k_list)
+    q_pad = np.zeros((B_nd, K_max), dtype=np.float32)
+    q_sym_pad = np.zeros((B_nd, K_max), dtype=np.float32)
+    se_pad = np.zeros((B_nd, K_max), dtype=np.float32)
+    pi_pad = np.zeros((B_nd, K_max), dtype=np.float32)
+    k_mask = np.zeros((B_nd, K_max), dtype=np.bool_)
+    cand_pad = np.zeros((B_nd, K_max, F_CAND), dtype=np.float16)
+    pre_node_idx = np.zeros((B_nd,), dtype=np.int64)
+    post_node_idx = np.zeros((B_nd, K_max), dtype=np.int64)
+    post_eco_list: List[int] = []
+    off = 0
+    for ni_idx in range(B_nd):
+        ki = k_list[ni_idx]
+        pre_node_idx[ni_idx] = off
+        post_node_idx[ni_idx, :ki] = np.arange(off + 1, off + 1 + ki, dtype=np.int64)
+        post_node_idx[ni_idx, ki:] = off + 1
+        off += 1 + ki
+        q_pad[ni_idx, :ki] = q_list[ni_idx]
+        q_sym_pad[ni_idx, :ki] = q_sym_list[ni_idx]
+        se_pad[ni_idx, :ki] = np.nan_to_num(se_list[ni_idx][:ki], nan=0.0, posinf=50.0, neginf=0.0)
+        pi_pad[ni_idx, :ki] = pi_list[ni_idx]
+        cand_pad[ni_idx, :ki] = cand_list[ni_idx]
+        k_mask[ni_idx, :ki] = True
+        post_eco_list.extend([eco_list[ni_idx]] * ki)
+
+    aux6_post = np.concatenate(
+        [np.concatenate([pa, ar[:, 1:2]], axis=-1) for pa, ar in zip(pve_aux_list, aux_risk_list)],
+        axis=0,
+    )
+    aux6_pre = np.stack(
+        [np.concatenate([pa, np.array([cl], dtype=np.float32)]) for pa, cl in zip(pre_pve_aux_list, pre_coll_list)],
+        axis=0,
+    )
+
+    return {
+        "ent": ent_t,
+        "pair": pair_t,
+        "glob": glob_t,
+        "pre_node_idx": torch.from_numpy(pre_node_idx).to(device, non_blocking=True),
+        "post_node_idx": torch.from_numpy(post_node_idx).to(device, non_blocking=True),
+        "post_idx": torch.tensor(post_indices, dtype=torch.int64, device=device),
+        "cand_pad": torch.from_numpy(cand_pad).to(device, dtype=torch.float32, non_blocking=True),
+        "q_pad": torch.from_numpy(q_pad).to(device, non_blocking=True),
+        "q_sym_pad": torch.from_numpy(q_sym_pad).to(device, non_blocking=True),
+        "q_sym_flat": torch.from_numpy(np.concatenate(q_sym_list, axis=0)).to(device, non_blocking=True),
+        "z_post_flat": torch.from_numpy(np.concatenate(z_post_list, axis=0)).to(device, non_blocking=True),
+        "se_pad": torch.from_numpy(se_pad).to(device, non_blocking=True),
+        "pi_pad": torch.from_numpy(pi_pad).to(device, non_blocking=True),
+        "aux6_pre": torch.from_numpy(aux6_pre).to(device, non_blocking=True),
+        "aux6_post": torch.from_numpy(aux6_post).to(device, non_blocking=True),
+        "v_root": torch.tensor(v_root_list, dtype=torch.float32, device=device),
+        "z_sym": torch.tensor(z_sym_list, dtype=torch.float32, device=device),
+        "z_outcome": torch.tensor(z_out_list, dtype=torch.int64, device=device),
+        "z_ally_loss": torch.tensor(z_aloss_list, dtype=torch.float32, device=device),
+        "z_enemy_clr": torch.tensor(z_eclr_list, dtype=torch.float32, device=device),
+        "k_mask": torch.from_numpy(k_mask).to(device, non_blocking=True),
+        "eco": torch.tensor(eco_list, dtype=torch.int64, device=device),
+        "post_eco": torch.tensor(post_eco_list, dtype=torch.int64, device=device),
+    }
+
+
+def _bucketed_indices(recs: List[Dict[str, object]], microbatch: int, rng: np.random.Generator) -> List[List[int]]:
+    keys = []
+    for idx, r in enumerate(recs):
+        n_ent = int(r["states"][0][0])
+        k_v = int(r["k"])
+        keys.append(((n_ent + 7) // 8, (k_v + 3) // 4, float(rng.random()), idx))
+    keys.sort()
+    ordered = [x[3] for x in keys]
+    batches = [ordered[i : i + microbatch] for i in range(0, len(ordered), microbatch) if len(ordered[i : i + microbatch]) >= 8]
+    rng.shuffle(batches)
+    return batches
+
 
 def _compute_losses_gen87(
     model,
@@ -49,15 +337,6 @@ def _compute_losses_gen87(
     import torch
     import torch.nn.functional as F
     from tools.headless_bb.ml.ranker_net import compute_g_open_torch, swap_perspective_tensors
-    from tools.headless_bb.ml.train_gen84 import (
-        EARLY_ROUND_GLOB_MAX,
-        LATE_ROUND_GLOB_MIN,
-        PAIR_MIN_DQ,
-        PAIR_MIN_SNR_Z,
-        SE_FLOOR,
-        SOFTMAX_TAU,
-        VALUE_SCALE,
-    )
 
     with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
         pre_n = batch["pre_node_idx"]
@@ -288,7 +567,6 @@ def _evaluate_val_v5_g87(model, recs: List[Dict[str, object]], device, microbatc
     """Unbiased CRN64 validator passing `g_open` cleanly to `score_candidates_set` and tracking pre-contact PairAUC."""
     import torch
     from tools.headless_bb.ml.ranker_net import compute_g_open_torch, swap_perspective_tensors
-    from tools.headless_bb.ml.train_gen84 import CONTESTED_Q_MAX, SOFTMAX_TAU, VALUE_SCALE, _collate_microbatch_v5
 
     model.eval()
     pair10_ok = pair10_tot = pair10_con_ok = pair10_con_tot = 0.0
@@ -438,7 +716,6 @@ def _load_ckpt_into_model_g87(model, ckpt_path: pathlib.Path, device) -> str:
 def _export_and_check_pt_sym(model, ckpt: dict, val64_recs: list, device, ckpt_out: pathlib.Path, onnx_out: pathlib.Path, head_out: pathlib.Path) -> None:
     import torch
     from tools.headless_bb.ml.ranker_net import export_afterstate_gen79_to_onnx, swap_perspective_tensors
-    from tools.headless_bb.ml.train_gen84 import _collate_microbatch_v5, _sha256_file
 
     trt_cache = onnx_out.parent / ".trt_cache"
     if trt_cache.exists():
@@ -506,13 +783,8 @@ def train_and_export_g87(args) -> None:
         build_gen87_afterstate_10m,
         unpack_afterstate_binary,
     )
-    from tools.headless_bb.ml.train_gen84 import (
-        SOFTMAX_TAU,
-        VALUE_SCALE,
-        _bucketed_indices,
-        _collate_microbatch_v5,
-        _summarize_shard_v5,
-    )
+
+    assert args.val_zbin, "--val-zbin is required for --train-only"
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(
@@ -841,6 +1113,7 @@ def run_soup_g87(args) -> None:
     model = build_gen87_afterstate_10m(dropout=0.0, use_dual_policy_head=dual_p, use_moe_val_head=moe_v).to(device)
     model.load_state_dict(avg_sd)
 
+    assert args.val_zbin, "--val-zbin is required for --soup-only"
     val64_recs = unpack_afterstate_binary(zlib.decompress(pathlib.Path(args.val_zbin).read_bytes()))
     v64 = _evaluate_val_v5_g87(model, val64_recs, device, microbatch=48)
 
@@ -868,7 +1141,8 @@ def dump_pt_ref_g87(args) -> None:
     """`--dump-pt-ref`: Pure PyTorch CUDA pass dumping 32-board FP32 reference values on `val_crn64_gen87.zbin`."""
     import torch
     from tools.headless_bb.ml.ranker_net import build_gen87_afterstate_10m, unpack_afterstate_binary
-    from tools.headless_bb.ml.train_gen84 import _collate_microbatch_v5
+
+    assert args.val_zbin, "--val-zbin is required for --dump-pt-ref"
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(pathlib.Path(args.out_ckpt), map_location=device, weights_only=False)
@@ -907,9 +1181,7 @@ def dump_pt_ref_g87(args) -> None:
 def verify_onnx_trt_g87(args) -> None:
     """`--verify-onnx-only`: Pure Rust ORT TRT FP16 pass (ZERO PyTorch CUDA!) checking latency & 5-eco GPU symmetry."""
     import headless_bb_rs as rs
-    from tools.headless_bb.engine import HeadlessBattle
     from tools.headless_bb.ml.ranker_net import Gen79AfterstateInference
-    from tools.headless_bb.plan_b_policy import serialize_public_live_json
 
     ox_p = pathlib.Path(args.out_onnx)
     hd_p = pathlib.Path(args.out_head)
@@ -946,10 +1218,7 @@ def verify_onnx_trt_g87(args) -> None:
         if fam in seen_fams:
             continue
         seen_fams.add(fam)
-        b = HeadlessBattle(s, rng_seed=42)
-        actor = next((a for a in b.actors if a.alive and a.side == 0), b.actors[0])
-        live_json, _ = serialize_public_live_json(b, actor)
-        sym = json.loads(rs.ort_check_afterstate_dual_sym_gpu(live_json))
+        sym = json.loads(rs.ort_check_afterstate_dual_sym_gpu(json.dumps(s, separators=(",", ":"))))
         aux_dim = int(sym["aux_dim"])
         max_v_anti = max(max_v_anti, float(sym["v_antisym_err"]))
         max_p3_2b = max(max_p3_2b, float(sym["pwin_loss_sym_err"]))
@@ -1053,7 +1322,7 @@ def main() -> None:
     ap.add_argument("--max-shards", type=int, default=0)
     ap.add_argument("--replay-dir", default="", help="Comma-separated replay shard directories")
     ap.add_argument("--replay-shards", type=int, default=0)
-    ap.add_argument("--val-zbin", required=True)
+    ap.add_argument("--val-zbin", default="")
     ap.add_argument("--pt-ref-out", default="")
 
     ap.add_argument("--soup-ckpts", default="", help="Comma-separated .pt paths for Model Soup")

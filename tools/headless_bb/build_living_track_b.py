@@ -30,7 +30,6 @@ MOD_SRC = pathlib.Path(__file__).resolve().parents[2]
 if str(MOD_SRC) not in sys.path:
     sys.path.insert(0, str(MOD_SRC))
 
-from tools.headless_bb.ai_policies import CrownJewelsAutopilotPolicy, VanillaReforgedPolicy
 from tools.headless_bb.build_track_d import (
     _ammo_arrows,
     _ammo_bolts,
@@ -66,8 +65,6 @@ from tools.headless_bb.build_track_d import (
     _w_pitchfork,
     _w_warbow,
 )
-from tools.headless_bb.cli_bench import load_gen75_anchor, summarize_results, undead_gate_score
-from tools.headless_bb.engine import HeadlessBattle
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
 OUT_PATH = DATA_DIR / "snapshots_living_track_b_v1.json"
@@ -308,11 +305,19 @@ def _build_enemy_camp(camp: str, tiles: List[Tuple[int, int]], start_uid: int, e
 
 
 def _eval_one(args):
-    k, sn, sd, g75 = args
-    res = HeadlessBattle(sn, rng_seed=sd).run_battle(
-        CrownJewelsAutopilotPolicy(g75), VanillaReforgedPolicy(), max_rounds=25
-    )
+    import headless_bb_rs as rs
+
+    k, sn, sd = args
+    cfg_json = json.dumps({"use_plan_b": False, "max_rounds": 25}, separators=(",", ":"))
+    res = json.loads(rs.eval_battle_full_rs(json.dumps(sn, separators=(",", ":")), int(sd), cfg_json))
     return k, sn["split"], sn["track_b_tier"], sn["camp"], res
+
+
+def _summarize_rs_rows(rows: List[dict]) -> dict:
+    n = max(1, len(rows))
+    wins = sum(1 for r in rows if float(r.get("won", 0.0)) > 0.5)
+    cd = sum(float(r.get("core_dead", 0.0)) for r in rows) / n
+    return {"win_rate": wins / n, "core_dead": cd}
 
 
 def build_living_track_b() -> dict:
@@ -827,31 +832,29 @@ def main():
         flush=True,
     )
 
-    g75 = load_gen75_anchor()
     jobs = [
-        (k, sn, (int(hashlib.md5(f"planb:{k}".encode()).hexdigest()[:8], 16) % 900000) + 1000, g75)
+        (k, sn, (int(hashlib.md5(f"planb:{k}".encode()).hexdigest()[:8], 16) % 900000) + 1000)
         for k, sn in sorted(snaps.items())
     ]
     by_split = defaultdict(list)
     by_tier = defaultdict(list)
     by_camp = defaultdict(list)
-    with concurrent.futures.ProcessPoolExecutor(max_workers=16) as ex:
-        for k, sp, tr, cp, res in ex.map(_eval_one, jobs):
-            by_split[sp].append(res)
-            by_tier[(sp, tr)].append(res)
-            by_camp[(tr, cp)].append(res)
+    for job in jobs:
+        k, sp, tr, cp, res = _eval_one(job)
+        by_split[sp].append(res)
+        by_tier[(sp, tr)].append(res)
+        by_camp[(tr, cp)].append(res)
 
-    print("\n=== Plan A Gen 75 Baseline Calibration Audit (Target WR: 45%-70%) ===")
+    print("\n=== Pure-Rust Plan A Baseline Calibration Audit (Target WR: 45%-70%) ===")
     for sp in ("train", "holdout"):
-        st = summarize_results(by_split[sp])
-        sc = undead_gate_score(st)
-        print(f"  SPLIT {sp:<8} (n={len(by_split[sp]):2d}): Win={st['win_rate']*100:5.1f}% | Score={sc:6.2f} | CD={st['core_dead']:.2f} | Vit={st['p_vital_frac']*100:4.1f}%")
+        st = _summarize_rs_rows(by_split[sp])
+        print(f"  SPLIT {sp:<8} (n={len(by_split[sp]):2d}): Win={st['win_rate']*100:5.1f}% | CD={st['core_dead']:.2f}")
     for (sp, tr), rows in sorted(by_tier.items()):
-        st = summarize_results(rows)
+        st = _summarize_rs_rows(rows)
         print(f"    {sp:<7} {tr:<18} (n={len(rows):2d}): Win={st['win_rate']*100:5.1f}% | CD={st['core_dead']:.2f}")
     print("\n  Per-Camp Breakdown (Train+Holdout combined, n=10 each):")
     for (tr, cp), rows in sorted(by_camp.items()):
-        st = summarize_results(rows)
+        st = _summarize_rs_rows(rows)
         print(f"    {tr:<18} {cp:<18}: Win={st['win_rate']*100:5.1f}% | CD={st['core_dead']:.2f}")
 
 

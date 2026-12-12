@@ -27,7 +27,27 @@ MOD_SRC = pathlib.Path(__file__).resolve().parents[2]
 if str(MOD_SRC) not in sys.path:
     sys.path.insert(0, str(MOD_SRC))
 
-from tools.headless_bb.rollout_server import compute_live_map_md5
+def compute_live_map_md5(live_obj: Dict[str, Any]) -> str:
+    """Compute a deterministic MD5 signature for a live public JSON map `(w, h, night, sorted non-flat tiles)`."""
+    w = int(live_obj.get("w", 32))
+    h = int(live_obj.get("h", 32))
+    night = bool(live_obj.get("night", False))
+    raw_tiles = live_obj.get("tiles", [])
+    norm_tiles = []
+    if isinstance(raw_tiles, list):
+        for t in raw_tiles:
+            if isinstance(t, (list, tuple)) and len(t) >= 6:
+                x, y, lvl, bad, blk, blos = int(t[0]), int(t[1]), int(t[2]), int(t[3]), int(t[4]), int(t[5])
+                if lvl != 0 or bad != 0 or blk != 0 or blos != 0:
+                    norm_tiles.append((x, y, lvl, bad, blk, blos))
+            elif isinstance(t, dict) and "x" in t and "y" in t:
+                x, y = int(t["x"]), int(t["y"])
+                lvl = int(t.get("lvl", 0))
+                if lvl != 0:
+                    norm_tiles.append((x, y, lvl, 0, 0, 0))
+    norm_tiles.sort()
+    blob = json.dumps({"w": w, "h": h, "n": night, "t": norm_tiles}, separators=(",", ":")).encode("utf-8")
+    return hashlib.md5(blob).hexdigest()
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
 HOLDOUT_SEEDS = ("101", "202", "303", "404", "505")
