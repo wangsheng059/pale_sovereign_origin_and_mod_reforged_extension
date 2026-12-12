@@ -4,9 +4,9 @@ use super::actions::*;
 use super::control::clear_angler_net_6ap;
 use crate::combat::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, check_morale_dir,
-    clear_cover_ally_link, flush_pending_death_bursts, is_grave_chill_valid, on_actor_killed,
-    on_actor_used_active_skill, on_non_free_skill_executed, quick_hands_swap_ap,
-    try_apply_grave_chill,
+    clear_cover_ally_link, consume_free_item_swap, flush_pending_death_bursts,
+    is_grave_chill_valid, on_actor_killed, on_actor_used_active_skill, on_non_free_skill_executed,
+    quick_hands_swap_ap, try_apply_grave_chill,
 };
 use crate::hex::{has_los, zoc_count_at};
 use crate::state::*;
@@ -196,7 +196,7 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     let has_sling = bomb_sub != BOMB_SUB_GRAVE_CHILL
         && ((a.bomb_mask & BOMB_SLING_RANGE) != 0
             || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5));
-    let in_bag = (a.bomb_mask & BOMB_IN_BAG) != 0 && slot_opt.is_none() && !has_sling;
+    let in_bag = slot_opt.is_none() && !has_sling && ((a.bag_bomb_mask & bit) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
     let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
     let def_fat = if has_sling {
         25
@@ -239,7 +239,7 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
         return false;
     }
     if in_bag && sw_ap == 0 {
-        b.actors[uid].quick_hands_spent = 1;
+        consume_free_item_swap(&mut b.actors[uid], false, false);
     }
     b.actors[uid].ap -= sw_ap + ap_c;
     if b.actors[uid].uses_fatigue() {
@@ -251,6 +251,10 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     apply_fly_swarm_action_fatigue(b, uid);
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[uid].bomb_mask &= !bit;
+    b.actors[uid].bag_bomb_mask &= !bit;
+    if b.actors[uid].bag_bomb_mask == 0 {
+        b.actors[uid].bomb_mask &= !BOMB_IN_BAG;
+    }
     if bomb_sub == BOMB_SUB_GRAVE_CHILL {
         // Offhand consumption grants Double Grip (+25% melee) when holding 1H mainhand without shield
         if !in_bag && !a.is_2h() && !a.has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {

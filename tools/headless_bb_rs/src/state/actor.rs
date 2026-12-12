@@ -272,7 +272,7 @@ pub struct FlatActor {
     pub duo_def_mask: u64,
     pub combo_active: u8,
     pub root_combo_active: u8,
-    pub root_combo_disc_mask: u16,
+    pub root_combo_disc_mask: u32,
     pub double_strike_active: u8,
     pub hip_shooter_cnt: u8,
     pub root_hip_cnt: u8,
@@ -298,6 +298,15 @@ pub struct FlatActor {
     pub frenzy_pending_ap: u8,
     pub unstoppable_stacks: u8,
     pub unstoppable_gaining: u8,
+    // Gen 88 Round 5.3: Bag-bomb subtype mask, Command Link -> Frenzy rollout state, and #81 body-part blunt injury pool
+    pub bag_bomb_mask: u8,
+    pub frenzy_stacks: u8,
+    pub cmd_link_count: u8,
+    pub cmd_pain_done: u8,
+    pub cmd_swap_spent: u8,
+    pub cultist_tier: i8,
+    pub actor_level: u8,
+    pub blunt_inj_avail: u8,
 }
 
 impl Default for FlatActor {
@@ -583,6 +592,14 @@ impl Default for FlatActor {
             frenzy_pending_ap: 0,
             unstoppable_stacks: 0,
             unstoppable_gaining: 0,
+            bag_bomb_mask: 0,
+            frenzy_stacks: 0,
+            cmd_link_count: 0,
+            cmd_pain_done: 0,
+            cmd_swap_spent: 0,
+            cultist_tier: -1,
+            actor_level: 1,
+            blunt_inj_avail: 0x55,
         }
     }
 }
@@ -718,5 +735,51 @@ impl FlatActor {
     #[inline]
     pub fn alive(&self) -> bool {
         (self.flags & FL_ALIVE) != 0
+    }
+
+    /// Initialize default Reforged per-body-part applicable Blunt injury pool:
+    /// low nibble = `BluntBody`, high nibble = `BluntHead`.
+    #[inline]
+    pub fn init_default_blunt_inj_avail(&mut self) {
+        if (self.effects & EFF_GHOST_RACIAL) != 0 || (self.perks2 & PERK2_IMM_INJURY) != 0 {
+            self.blunt_inj_avail = 0x00;
+        } else if (self.flags & FL_SKELETON) != 0 {
+            // `RF_Skeleton`: 1 head (`fractured_skull`), 2 body (`broken_ribs`, `fractured_elbow` / etc.)
+            self.blunt_inj_avail = 0x12;
+        } else if (self.flags & FL_UNDEAD) != 0 {
+            // `RF_Undead`: 1 head (`fractured_skull`), 3 body
+            self.blunt_inj_avail = 0x13;
+        } else {
+            self.blunt_inj_avail = 0x55;
+        }
+    }
+
+    #[inline]
+    pub fn has_avail_blunt_injury(&self, is_head: bool) -> bool {
+        if (self.effects & EFF_GHOST_RACIAL) != 0 || (self.perks2 & PERK2_IMM_INJURY) != 0 {
+            return false;
+        }
+        let cnt = if is_head {
+            (self.blunt_inj_avail >> 4) & 0x0F
+        } else {
+            self.blunt_inj_avail & 0x0F
+        };
+        cnt > 0
+    }
+
+    #[inline]
+    pub fn consume_blunt_injury(&mut self, is_head: bool) -> bool {
+        if !self.has_avail_blunt_injury(is_head) {
+            return false;
+        }
+        if is_head {
+            let h = ((self.blunt_inj_avail >> 4) & 0x0F) - 1;
+            self.blunt_inj_avail = (self.blunt_inj_avail & 0x0F) | (h << 4);
+        } else {
+            let b = (self.blunt_inj_avail & 0x0F) - 1;
+            self.blunt_inj_avail = (self.blunt_inj_avail & 0xF0) | b;
+        }
+        self.injury_count = self.injury_count.saturating_add(1).min(3);
+        true
     }
 }

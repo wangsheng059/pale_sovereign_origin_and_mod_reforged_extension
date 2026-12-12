@@ -22,10 +22,10 @@ pub use death::{
 };
 pub use effects::{
     apply_direct_hp_damage, apply_fire_tile_damage, apply_fly_swarm_action_fatigue,
-    clear_cover_ally_link, clear_sanguine_curse_link, is_grave_chill_valid,
-    on_actor_used_active_skill, on_non_free_skill_executed, tick_rf_bleeding_once,
-    tick_spider_poison_once, trigger_nine_lives_if_eligible, try_apply_grave_chill,
-    try_apply_shellshocked, validate_cover_ally_links,
+    check_command_link_pain_trigger, clear_cover_ally_link, clear_sanguine_curse_link,
+    is_grave_chill_valid, on_actor_used_active_skill, on_non_free_skill_executed,
+    tick_rf_bleeding_once, tick_spider_poison_once, trigger_nine_lives_if_eligible,
+    try_apply_grave_chill, try_apply_shellshocked, validate_cover_ally_links,
 };
 pub use morale::{
     banner_resolve_aura_bonus, check_morale_dir, check_morale_drop_did_drop, low_morale,
@@ -38,8 +38,8 @@ pub use outcome::{
     is_battle_over,
 };
 pub use profile::{
-    AttackProfile, can_use_recover, deathblow_applies, execute_recover, find_lunge_dest,
-    find_ranged_cover_blocker, quick_hands_swap_ap,
+    AttackProfile, can_use_recover, consume_free_item_swap, deathblow_applies, execute_recover,
+    find_lunge_dest, find_ranged_cover_blocker, quick_hands_swap_ap,
 };
 pub use shockwave::apply_devastating_shockwave;
 pub use turns::{on_actor_turn_end, on_actor_turn_start, start_new_round, wait_actor_turn};

@@ -53,7 +53,7 @@ fn test_g87_skillslot16_no_truncation_13_skills() {
     let a = &st.actors[ruid];
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12, "SkillSlot must stay exact 12 bytes");
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16, "BagWeaponSlot must stay exact 16 bytes");
-    assert_eq!(MAX_SKILL_SLOTS, 16);
+    assert_eq!(MAX_SKILL_SLOTS, 24);
     assert!(a.n_skill_slots >= 13, "All 13 live skills must fit without 8-slot truncation, got {}", a.n_skill_slots);
     // Verify 9th..13th skills survived intact with 10-tuple multipliers!
     assert_eq!(a.slot_ap_fat(SSID_SPLIT_SHIELD, 4, 18), (6, 14));

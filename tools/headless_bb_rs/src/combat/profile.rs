@@ -417,8 +417,9 @@ pub fn execute_recover(a: &mut FlatActor) -> bool {
     true
 }
 
-/// Exact Reforged 0.9.3 `perk_quick_hands` AP cost:
-/// 1 free swap/turn (`quick_hands_spent == 0`), NEVER Shields, NEVER 2H melee <-> 2H melee.
+/// Exact Reforged 0.9.3 `perk_quick_hands` + BGP Command Link (`Count >= 3`) item-swap AP cost:
+/// Quick Hands grants 1 free swap/turn (`quick_hands_spent == 0`, NEVER Shields, NEVER 2H melee <-> 2H melee);
+/// Command Link (`cmd_link_count >= 3 && cmd_swap_spent == 0`) also grants 1 free swap/turn!
 #[inline]
 pub fn quick_hands_swap_ap(a: &FlatActor, new_is_shield: bool, new_is_2h_melee: bool) -> i16 {
     let has_qh = (a.perks & (PERK_QUICK_HANDS | PERK_HYBRIDIZATION)) != 0;
@@ -427,7 +428,23 @@ pub fn quick_hands_swap_ap(a: &FlatActor, new_is_shield: bool, new_is_2h_melee: 
     let need_drop_off = new_is_2h_melee && a.has_shield();
     if has_qh && a.quick_hands_spent == 0 && !new_is_shield && !both_2h_melee && !need_drop_off {
         0
+    } else if a.cmd_link_count >= 3 && a.cmd_swap_spent == 0 {
+        0
     } else {
         4
+    }
+}
+
+/// Consume whichever 0-AP swap charge (`quick_hands_spent` or `cmd_swap_spent`) funded an item swap.
+#[inline]
+pub fn consume_free_item_swap(a: &mut FlatActor, new_is_shield: bool, new_is_2h_melee: bool) {
+    let has_qh = (a.perks & (PERK_QUICK_HANDS | PERK_HYBRIDIZATION)) != 0;
+    let old_is_2h_melee = a.is_2h() && !a.is_ranged();
+    let both_2h_melee = old_is_2h_melee && new_is_2h_melee;
+    let need_drop_off = new_is_2h_melee && a.has_shield();
+    if has_qh && a.quick_hands_spent == 0 && !new_is_shield && !both_2h_melee && !need_drop_off {
+        a.quick_hands_spent = 1;
+    } else if a.cmd_link_count >= 3 && a.cmd_swap_spent == 0 {
+        a.cmd_swap_spent = 1;
     }
 }

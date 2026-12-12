@@ -614,14 +614,21 @@
             xhr.timeout = 800;
             xhr.onload = function () {
                 if (xhr.status === 200) {
+                    var audit4 = false;
+                    try {
+                        if (xhr.responseText) {
+                            var hData = JSON.parse(xhr.responseText);
+                            audit4 = !!(hData && hData.audit_4table);
+                        }
+                    } catch (eH) {}
                     sidecarOnline = true;
                     S.online = true;
                     clearReconnectProbe();
-                    notifyBackend("bgpRolloutSetStatus", { online: true });
+                    notifyBackend("bgpRolloutSetStatus", { online: true, audit_4table: audit4 });
                 } else {
                     sidecarOnline = false;
                     S.online = false;
-                    notifyBackend("bgpRolloutSetStatus", { online: false });
+                    notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false });
                     scheduleReconnectProbe();
                 }
                 if (S.visible) renderHud();
@@ -629,14 +636,14 @@
             xhr.onerror = function () {
                 sidecarOnline = false;
                 S.online = false;
-                notifyBackend("bgpRolloutSetStatus", { online: false });
+                notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false });
                 scheduleReconnectProbe();
                 if (S.visible) renderHud();
             };
             xhr.ontimeout = function () {
                 sidecarOnline = false;
                 S.online = false;
-                notifyBackend("bgpRolloutSetStatus", { online: false });
+                notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false });
                 scheduleReconnectProbe();
                 if (S.visible) renderHud();
             };
@@ -880,6 +887,8 @@
                                         switched: !!data.switched,
                                         override_active: !!data.override_active,
                                         action_kind: String(data.action_kind || "base"),
+                                        skill_id: String(data.skill_id || ""),
+                                        best_kind: Number(data.best_kind !== undefined ? data.best_kind : 0),
                                         target_ext_id: Number(data.target_ext_id !== undefined ? data.target_ext_id : -1),
                                         dest_x: Number(data.dest_x !== undefined ? data.dest_x : -1),
                                         dest_y: Number(data.dest_y !== undefined ? data.dest_y : -1),
@@ -906,7 +915,7 @@
                         S.online = false;
                         S.inFlight = false;
                         if (S.visible) renderHud();
-                        notifyBackend("bgpRolloutSetStatus", { online: false });
+                        notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false });
                         notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, error: true, rtt_ms: Date.now() - t0 });
                         scheduleReconnectProbe();
                     };
@@ -923,6 +932,18 @@
                 }
             }
             sendPlanBAttempt(0);
+        };
+
+        // Gen 88 Round 5.3: Export Table 4 execution audit JSON asynchronously to /plan_b_audit.
+        TacticalScreen.prototype.bgpPlanBAudit = function (jsonStr) {
+            try {
+                if (!sidecarOnline || typeof jsonStr !== "string" || jsonStr.length < 2) return;
+                var xhr = new XMLHttpRequest();
+                xhr.open("POST", SIDECAR_URL + "/plan_b_audit", true);
+                xhr.setRequestHeader("Content-Type", "application/json;charset=UTF-8");
+                xhr.timeout = 1500;
+                xhr.send(jsonStr);
+            } catch (eAudPost) {}
         };
 
         // Legacy candidate evaluation bridge (now explicitly enables Rust IS-MCTS when server supports it)

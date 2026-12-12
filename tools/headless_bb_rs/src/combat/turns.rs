@@ -91,6 +91,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].used_skill = 0;
     b.actors[uid].berserk_spent = 0;
     b.actors[uid].quick_hands_spent = 0;
+    b.actors[uid].cmd_swap_spent = 0;
     b.actors[uid].spear_mastery_spent = 0;
     b.actors[uid].battle_flow_spent = 0;
     b.actors[uid].sanguinary_uses = 2;
@@ -433,9 +434,9 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         a.unstoppable_gaining = 0;
     }
     a.frenzy_ap_bonus = 0;
-    // Reforged `perk.rf_vigilant`: carry over half of unused AP to next turn
+    // Reforged `perk.rf_vigilant`: carry over half of unused AP to next turn (uncapped in live Reforged!)
     a.vigilant_ap_bonus = if (a.perks2 & PERK2_VIGILANT) != 0 {
-        (a.ap / 2).clamp(0, 4) as i8
+        (a.ap / 2).clamp(0, 30) as i8
     } else {
         0
     };

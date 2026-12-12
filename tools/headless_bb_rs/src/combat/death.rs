@@ -2,7 +2,10 @@
 
 use super::morale::check_morale_dir;
 use super::ghost::try_ghost_reform;
-use super::effects::{clear_cover_ally_link, clear_sanguine_curse_link, trigger_nine_lives_if_eligible};
+use super::effects::{
+    check_command_link_pain_trigger, clear_cover_ally_link, clear_sanguine_curse_link,
+    trigger_nine_lives_if_eligible,
+};
 use crate::state::*;
 
 /// Shared exact corpse explosion stage (`necro.nut::applyBlast`) with Gen 88 (#18) once-per-blast Curse of Ages extra armor decay.
@@ -101,7 +104,11 @@ pub fn apply_corpse_blast_stage(
         }
         if b.actors[tgt_uid].hp <= 0 {
             on_actor_killed(b, Some(caster_uid), tgt_uid, false);
+        } else if hp_dmg > 0 {
+            check_command_link_pain_trigger(b, tgt_uid, false);
         }
+    } else if hp_dmg > 0 {
+        check_command_link_pain_trigger(b, tgt_uid, false);
     }
 }
 
@@ -207,6 +214,8 @@ pub fn on_actor_killed_ext(
     is_cleaver_melee: bool,
     is_fatality: bool,
 ) {
+    // Gen 88 Round 5.3: Trigger BGP Command Link lethal pain transference before clearing victim alive flag.
+    check_command_link_pain_trigger(b, victim_uid, true);
     let v_tile = b.actors[victim_uid].tile;
     let v_side = b.actors[victim_uid].side;
     let v_fac = b.actors[victim_uid].faction;

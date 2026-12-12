@@ -485,6 +485,15 @@ pub fn parse_live_public_json_with_skill_maps(
             if let Some(bm) = av.get("bombs").and_then(|x| x.as_u64()) {
                 a.bomb_mask |= (bm & 0xFF) as u8;
             }
+            let has_explicit_bag_bombs = if let Some(bbm) = av.get("bagBombs").and_then(|x| x.as_u64()) {
+                a.bag_bomb_mask = (bbm as u8) & BOMB_ANY_MASK;
+                if a.bag_bomb_mask != 0 {
+                    a.bomb_mask |= a.bag_bomb_mask | BOMB_IN_BAG;
+                }
+                true
+            } else {
+                false
+            };
             if let Some(st_v) = av.get("smSt").and_then(|x| x.as_u64()) {
                 a.sm_stance = st_v.min(3) as u8;
             }
@@ -680,14 +689,32 @@ pub fn parse_live_public_json_with_skill_maps(
             if av.get("hasReb").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_REBUKE; }
             if av.get("hasVig").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_VIGILANT; }
             if let Some(vap) = av.get("vigAp").and_then(|x| x.as_i64()) {
-                a.vigilant_ap_bonus = vap.clamp(0, 4) as i8;
+                a.vigilant_ap_bonus = vap.clamp(0, 30) as i8;
                 if a.vigilant_ap_bonus > 0 { a.perks2 |= PERK2_VIGILANT; }
+            }
+            if let Some(fst) = av.get("frzSt").and_then(|x| x.as_u64()) {
+                a.frenzy_stacks = fst.min(2) as u8;
             }
             if let Some(fap) = av.get("frzAp").and_then(|x| x.as_i64()) {
                 a.frenzy_ap_bonus = fap.clamp(0, 4) as i8;
             }
             if av.get("frzPendAp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n > 0))).unwrap_or(false) {
                 a.frenzy_pending_ap = 1;
+            }
+            if let Some(lvl) = av.get("lvl").and_then(|x| x.as_u64()) {
+                a.actor_level = lvl.clamp(1, 255) as u8;
+            }
+            if let Some(cc) = av.get("cmdCnt").and_then(|x| x.as_u64()) {
+                a.cmd_link_count = cc.min(16) as u8;
+            }
+            if av.get("cmdPain").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.cmd_pain_done = 1;
+            }
+            if av.get("cmdSwapSp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.cmd_swap_spent = 1;
+            }
+            if let Some(ct) = av.get("cultT").and_then(|x| x.as_i64()) {
+                a.cultist_tier = ct.clamp(-1, 10) as i8;
             }
             if av.get("hasUnst").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_UNSTOPPABLE; }
             if let Some(ust) = av.get("unstSt").and_then(|x| x.as_u64()) {
@@ -737,7 +764,7 @@ pub fn parse_live_public_json_with_skill_maps(
                 a.root_combo_active = 1;
             }
             if let Some(cm) = av.get("cmbMask").and_then(|x| x.as_u64()) {
-                a.root_combo_disc_mask = (cm & 0xFFFF) as u16;
+                a.root_combo_disc_mask = (cm & 0x00FF_FFFF) as u32;
             }
             if av.get("hasDStk").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_DOUBLE_STRIKE; }
             if av.get("dsAct").and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -1165,6 +1192,26 @@ pub fn parse_live_public_json_with_skill_maps(
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
             a.hydrate_default_skill_slots();
+            if !has_explicit_bag_bombs && (a.bomb_mask & BOMB_IN_BAG) != 0 {
+                let mut infer_bag = 0u8;
+                for (bit, ssid) in [
+                    (BOMB_FIRE, SSID_BOMB_FIRE),
+                    (BOMB_DAZE, SSID_BOMB_DAZE),
+                    (BOMB_SMOKE, SSID_BOMB_SMOKE),
+                    (BOMB_ACID, SSID_BOMB_ACID),
+                    (BOMB_HOLY, SSID_BOMB_HOLY),
+                    (BOMB_GRAVE_CHILL, SSID_BOMB_GRAVE_CHILL),
+                ] {
+                    if (a.bomb_mask & bit) != 0 && a.find_skill_slot(ssid).is_none() {
+                        infer_bag |= bit;
+                    }
+                }
+                a.bag_bomb_mask = infer_bag;
+            }
+            a.init_default_blunt_inj_avail();
+            if let Some(bbi) = av.get("bbInj").and_then(|x| x.as_u64()) {
+                a.blunt_inj_avail = (bbi & 0xFF) as u8;
+            }
             a.init_swamp_state(
                 state.tile_is_swamp(a.tile),
                 av.get("inSwp").and_then(|x| x.as_bool()),
@@ -1389,7 +1436,7 @@ pub fn parse_live_public_json_with_skill_maps(
                             for si in 0..MAX_SKILL_SLOTS {
                                 if skill_maps[uid].slot_sids[si] == *sid {
                                     state.live_root_slot_tgt_mask[si] = mask;
-                                    state.live_root_slot_has_mask |= 1u16 << si;
+                                    state.live_root_slot_has_mask |= 1u32 << si;
                                 }
                             }
                         }

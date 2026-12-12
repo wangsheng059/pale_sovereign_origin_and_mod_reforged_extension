@@ -105,6 +105,43 @@ impl LiveActorSkillMap {
         cands.first().copied().unwrap_or("").to_string()
     }
 
+    /// Return an equipped skill ID from `self.raw_rows` ONLY if actually present on the actor
+    /// (returns `None` when the item/skill is not equipped, e.g. still inside the bag!).
+    fn equipped_raw(&self, a: &FlatActor, cands: &[&str]) -> Option<String> {
+        let mut best_aff: Option<(i8, i8, &str)> = None;
+        for &cid in cands {
+            for (sid, ap, fat, fl) in &self.raw_rows {
+                if sid == cid
+                    && (*fl & SSLOT_FL_USABLE) != 0
+                    && a.ap >= (*ap as i16)
+                    && (!a.uses_fatigue() || a.fat + (*fat as i16) <= a.fat_max)
+                {
+                    if best_aff.map_or(true, |(bap, bfat, _)| (*ap, *fat) < (bap, bfat)) {
+                        best_aff = Some((*ap, *fat, cid));
+                    }
+                }
+            }
+        }
+        if let Some((_, _, cid)) = best_aff {
+            return Some(cid.to_string());
+        }
+        for &cid in cands {
+            if self
+                .raw_rows
+                .iter()
+                .any(|(sid, _, _, fl)| sid == cid && (*fl & SSLOT_FL_USABLE) != 0)
+            {
+                return Some(cid.to_string());
+            }
+        }
+        for &cid in cands {
+            if self.raw_rows.iter().any(|(sid, _, _, _)| sid == cid) {
+                return Some(cid.to_string());
+            }
+        }
+        None
+    }
+
     /// Resolve the exact original Battle Brothers `"actives.*"` skill ID for a selected `CandidateAction`
     /// directly from the parser-preserved `slot_sids` mapping (and col-6 `raw_rows` for bitmask-only actions).
     pub fn resolve_selected_skill_id(&self, a: &FlatActor, cand: &CandidateAction) -> String {
@@ -145,8 +182,26 @@ impl LiveActorSkillMap {
             3 => self.slot_sid_for_ssids(a, &[SSID_INDOMITABLE]).unwrap_or_else(|| "actives.indomitable".to_string()),
             4 => self.slot_sid_for_ssids(a, &[SSID_ADRENALINE]).unwrap_or_else(|| "actives.adrenaline".to_string()),
             5 => self.slot_sid_for_ssids(a, &[SSID_SHIELDWALL]).unwrap_or_else(|| "actives.shieldwall".to_string()),
-            6 => self.slot_sid_for_ssids(a, &[SSID_THROW_NET]).unwrap_or_else(|| "actives.throw_net".to_string()),
-            7 => self.slot_sid_for_ssids(a, &[SSID_DISARM]).unwrap_or_else(|| "actives.disarm".to_string()),
+            6 => self
+                .slot_sid_for_ssids(a, &[SSID_THROW_NET])
+                .or_else(|| self.equipped_raw(a, &["actives.throw_net"]))
+                .unwrap_or_else(|| {
+                    if (a.flags & FL_BAG_NET) != 0 && (a.skills & SK_THROW_NET) == 0 {
+                        "bag:throw_net".to_string()
+                    } else {
+                        "actives.throw_net".to_string()
+                    }
+                }),
+            7 => self
+                .slot_sid_for_ssids(a, &[SSID_DISARM])
+                .or_else(|| self.equipped_raw(a, &["actives.disarm"]))
+                .unwrap_or_else(|| {
+                    if (a.flags & FL_BAG_WHIP) != 0 && (a.skills & SK_DISARM) == 0 {
+                        "bag:disarm".to_string()
+                    } else {
+                        "actives.disarm".to_string()
+                    }
+                }),
             8 => self
                 .slot_sid_for_ssids(a, &[SSID_STUN])
                 .unwrap_or_else(|| self.pick_raw(a, &["actives.strike_down", "actives.knock_out", "actives.pale_heavy_stomp"])),
@@ -294,27 +349,62 @@ impl LiveActorSkillMap {
                 RESC_SUB_MARROW_PASTE => "actives.pale_marrow_paste".to_string(),
                 _ => String::new(),
             },
-            70 => match cand.target_uid {
-                BOMB_SUB_FIRE => self
-                    .slot_sid_for_ssids(a, &[SSID_BOMB_FIRE])
-                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"])),
-                BOMB_SUB_DAZE => self
-                    .slot_sid_for_ssids(a, &[SSID_BOMB_DAZE])
-                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"])),
-                BOMB_SUB_SMOKE => self
-                    .slot_sid_for_ssids(a, &[SSID_BOMB_SMOKE])
-                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"])),
-                BOMB_SUB_ACID => self
-                    .slot_sid_for_ssids(a, &[SSID_BOMB_ACID])
-                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"])),
-                BOMB_SUB_HOLY => self
-                    .slot_sid_for_ssids(a, &[SSID_BOMB_HOLY])
-                    .unwrap_or_else(|| self.pick_raw(a, &["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"])),
-                BOMB_SUB_GRAVE_CHILL => self
-                    .slot_sid_for_ssids(a, &[SSID_BOMB_GRAVE_CHILL])
-                    .unwrap_or_else(|| "actives.rf_throw_grave_chill_bomb".to_string()),
-                _ => String::new(),
-            },
+            70 => {
+                let bomb_res = |ssid: u8, eq_cands: &[&str], bit: u8, bag_cmd: &str, def_sid: &str| -> String {
+                    if let Some(sid) = self.slot_sid_for_ssids(a, &[ssid]).or_else(|| self.equipped_raw(a, eq_cands)) {
+                        sid
+                    } else if (a.bag_bomb_mask & bit) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0 {
+                        bag_cmd.to_string()
+                    } else {
+                        def_sid.to_string()
+                    }
+                };
+                match cand.target_uid {
+                    BOMB_SUB_FIRE => bomb_res(
+                        SSID_BOMB_FIRE,
+                        &["actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"],
+                        BOMB_FIRE,
+                        "bag:fire_bomb",
+                        "actives.throw_fire_bomb",
+                    ),
+                    BOMB_SUB_DAZE => bomb_res(
+                        SSID_BOMB_DAZE,
+                        &["actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"],
+                        BOMB_DAZE,
+                        "bag:daze_bomb",
+                        "actives.throw_daze_bomb",
+                    ),
+                    BOMB_SUB_SMOKE => bomb_res(
+                        SSID_BOMB_SMOKE,
+                        &["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"],
+                        BOMB_SMOKE,
+                        "bag:smoke_bomb",
+                        "actives.throw_smoke_bomb",
+                    ),
+                    BOMB_SUB_ACID => bomb_res(
+                        SSID_BOMB_ACID,
+                        &["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"],
+                        BOMB_ACID,
+                        "bag:acid_flask",
+                        "actives.throw_acid_flask",
+                    ),
+                    BOMB_SUB_HOLY => bomb_res(
+                        SSID_BOMB_HOLY,
+                        &["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"],
+                        BOMB_HOLY,
+                        "bag:holy_water",
+                        "actives.throw_holy_water",
+                    ),
+                    BOMB_SUB_GRAVE_CHILL => bomb_res(
+                        SSID_BOMB_GRAVE_CHILL,
+                        &["actives.rf_throw_grave_chill_bomb"],
+                        BOMB_GRAVE_CHILL,
+                        "bag:grave_chill_bomb",
+                        "actives.rf_throw_grave_chill_bomb",
+                    ),
+                    _ => String::new(),
+                }
+            }
             71 => self.slot_sid_for_ssids(a, &[SSID_UNLEASH_PET]).unwrap_or_else(|| {
                 self.pick_raw(
                     a,
@@ -692,7 +782,7 @@ impl FlatActor {
             }
             if (self.perks2 & PERK2_COMBO) != 0 && self.root_combo_active != 0 {
                 let was_disc = if self.root_combo_disc_mask != 0 {
-                    slot_idx.map_or(false, |idx| idx < 16 && (self.root_combo_disc_mask & (1u16 << idx)) != 0)
+                    slot_idx.map_or(false, |idx| idx < MAX_SKILL_SLOTS && (self.root_combo_disc_mask & (1u32 << idx)) != 0)
                 } else {
                     ap >= 3
                 };

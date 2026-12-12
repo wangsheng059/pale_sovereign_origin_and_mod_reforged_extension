@@ -517,7 +517,7 @@ pub(super) fn add_support_and_items(
             let has_sling = (a.bomb_mask & BOMB_SLING_RANGE) != 0
                 || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5);
             if has_sling && my_zoc > 0 { continue; }
-            let in_bag = (a.bomb_mask & BOMB_IN_BAG) != 0 && slot_opt.is_none() && !has_sling;
+            let in_bag = slot_opt.is_none() && !has_sling && ((a.bag_bomb_mask & bit) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
             let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
             let (b_ap, b_fat) = a.slot_ap_fat(b_ssid, 5, if has_sling { 25 } else { 20 });
             let (b_rmin, b_rmax_base) = a.slot_range(b_ssid, if has_sling { 2 } else { 1 }, if has_sling { 6 } else { 3 });
@@ -557,7 +557,7 @@ pub(super) fn add_support_and_items(
             let slot_opt = a.find_skill_slot(SSID_BOMB_SMOKE);
             let has_sling = (a.bomb_mask & BOMB_SLING_RANGE) != 0
                 || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5);
-            let in_bag = (a.bomb_mask & BOMB_IN_BAG) != 0 && slot_opt.is_none() && !has_sling;
+            let in_bag = slot_opt.is_none() && !has_sling && ((a.bag_bomb_mask & BOMB_SMOKE) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
             let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
             let (b_ap, b_fat) = a.slot_ap_fat(SSID_BOMB_SMOKE, 5, if has_sling { 25 } else { 20 });
             let (b_rmin, b_rmax_base) = a.slot_range(SSID_BOMB_SMOKE, if has_sling { 2 } else { 1 }, if has_sling { 6 } else { 3 });
@@ -585,55 +585,61 @@ pub(super) fn add_support_and_items(
                 }
             }
         }
-        // Gen 88 (#69): Reforged Grave Chill Bomb (`actives.rf_throw_grave_chill_bomb`, 5 AP / 20 Fat, r=1..3, no uphill throw!)
-        if (a.bomb_mask & BOMB_GRAVE_CHILL) != 0 && !a.is_live_slot_root_unusable(SSID_BOMB_GRAVE_CHILL) {
-            let (gc_ap, gc_fat) = a.slot_ap_fat(SSID_BOMB_GRAVE_CHILL, 5, 20);
-            let (gc_rmin, gc_rmax) = a.slot_range(SSID_BOMB_GRAVE_CHILL, 1, 3);
-            if a.ap >= gc_ap && (!a.uses_fatigue() || a.fat + gc_fat <= a.fat_max) {
-                let my_lvl = b.map.levels[a.tile as usize];
-                let mut best_gc: Option<(f32, i16)> = None;
-                for &fi in foes {
-                    let fe = &b.actors[fi];
-                    if !is_grave_chill_valid(fe) {
-                        continue;
-                    }
-                    let ft = fe.tile;
-                    let d = b.map.tile_dist(a.tile, ft);
-                    let ft_lvl = b.map.levels[ft as usize];
-                    if d < gc_rmin || d > gc_rmax || ft_lvl > my_lvl || (my_lvl - ft_lvl).abs() > 3 || !has_los(&b.map, a.tile, ft) {
-                        continue;
-                    }
-                    let mut n_foe_v = 1.0f32;
-                    let mut n_ally_v = 0.0f32;
-                    for dir in 0..6 {
-                        let nb = b.map.neighbors[ft as usize][dir];
-                        if nb >= 0 && b.map.levels[nb as usize] <= ft_lvl && b.occ_actor[nb as usize] >= 0 {
-                            let ou = b.occ_actor[nb as usize] as usize;
-                            let o = &b.actors[ou];
-                            if is_grave_chill_valid(o) {
-                                if o.side == side {
-                                    n_ally_v += 1.0;
-                                } else {
-                                    n_foe_v += 0.33;
+        // Gen 88 (#69 & Round 5.3): Reforged Grave Chill Bomb (`actives.rf_throw_grave_chill_bomb`, 5 AP / 20 Fat, r=1..3, no uphill throw!, bag swap AP aware!)
+        if (a.bomb_mask & BOMB_GRAVE_CHILL) != 0 {
+            let slot_opt = a.find_skill_slot(SSID_BOMB_GRAVE_CHILL);
+            if !(slot_opt.is_some() && a.is_live_slot_root_unusable(SSID_BOMB_GRAVE_CHILL)) {
+                let in_bag = slot_opt.is_none() && ((a.bag_bomb_mask & BOMB_GRAVE_CHILL) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
+                let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
+                let def_gc_fat = if (a.perks & PERK_MAST_THROWING) != 0 { 15 } else { 20 };
+                let (gc_ap, gc_fat) = a.slot_ap_fat(SSID_BOMB_GRAVE_CHILL, 5, def_gc_fat);
+                let (gc_rmin, gc_rmax) = a.slot_range(SSID_BOMB_GRAVE_CHILL, 1, 3);
+                if a.ap >= sw_ap + gc_ap && (!a.uses_fatigue() || a.fat + gc_fat <= a.fat_max) {
+                    let my_lvl = b.map.levels[a.tile as usize];
+                    let mut best_gc: Option<(f32, i16)> = None;
+                    for &fi in foes {
+                        let fe = &b.actors[fi];
+                        if !is_grave_chill_valid(fe) {
+                            continue;
+                        }
+                        let ft = fe.tile;
+                        let d = b.map.tile_dist(a.tile, ft);
+                        let ft_lvl = b.map.levels[ft as usize];
+                        if d < gc_rmin || d > gc_rmax || ft_lvl > my_lvl || (my_lvl - ft_lvl).abs() > 3 || !has_los(&b.map, a.tile, ft) {
+                            continue;
+                        }
+                        let mut n_foe_v = 1.0f32;
+                        let mut n_ally_v = 0.0f32;
+                        for dir in 0..6 {
+                            let nb = b.map.neighbors[ft as usize][dir];
+                            if nb >= 0 && b.map.levels[nb as usize] <= ft_lvl && b.occ_actor[nb as usize] >= 0 {
+                                let ou = b.occ_actor[nb as usize] as usize;
+                                let o = &b.actors[ou];
+                                if is_grave_chill_valid(o) {
+                                    if o.side == side {
+                                        n_ally_v += 1.0;
+                                    } else {
+                                        n_foe_v += 0.33;
+                                    }
                                 }
                             }
                         }
+                        let sc = n_foe_v * 48.0 - n_ally_v * 32.0 + enemy_threat_score(fe) * 0.45;
+                        if sc > 15.0 && best_gc.map_or(true, |(bs, _)| sc > bs) {
+                            best_gc = Some((sc, ft));
+                        }
                     }
-                    let sc = n_foe_v * 48.0 - n_ally_v * 32.0 + enemy_threat_score(fe) * 0.45;
-                    if sc > 15.0 && best_gc.map_or(true, |(bs, _)| sc > bs) {
-                        best_gc = Some((sc, ft));
+                    if let Some((_, bt)) = best_gc {
+                        push_cand_dedup(
+                            alts,
+                            CandidateAction {
+                                kind: THROW_BOMB_KIND,
+                                dest_tile: bt,
+                                target_uid: BOMB_SUB_GRAVE_CHILL,
+                                prio_q: 93,
+                            },
+                        );
                     }
-                }
-                if let Some((_, bt)) = best_gc {
-                    push_cand_dedup(
-                        alts,
-                        CandidateAction {
-                            kind: THROW_BOMB_KIND,
-                            dest_tile: bt,
-                            target_uid: BOMB_SUB_GRAVE_CHILL,
-                            prio_q: 93,
-                        },
-                    );
                 }
             }
         }

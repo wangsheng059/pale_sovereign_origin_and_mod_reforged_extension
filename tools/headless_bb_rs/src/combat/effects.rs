@@ -35,6 +35,82 @@ pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: 
     }
     if b.actors[target].hp == 0 {
         on_actor_killed(b, Some(attacker), target, false);
+    } else if lost_hp > 0 {
+        check_command_link_pain_trigger(b, target, false);
+    }
+}
+
+/// Gen 88 Round 5.3: Exact BGP `effects.bgp_command_link` ("千面归一·苦痛转嫁", `Count >= 5`) -> `effects.bgp_frenzy`.
+/// Triggers once per victim per battle when HP drops strictly below 25% (`0 < hp < hp_max * 0.25`) or on lethal death.
+/// Recipient rule: if any other living company bro has `cultist_tier >= 4`, grant to them (unless victim itself has `>= 4`);
+/// otherwise sort all living company bros (including victim) by `actor_level` descending and grant to top 3 (unless victim is in top 3).
+pub fn check_command_link_pain_trigger(b: &mut FlatBattleState, victim_uid: usize, is_lethal: bool) {
+    if victim_uid >= b.n_actors {
+        return;
+    }
+    let v = b.actors[victim_uid];
+    if v.cmd_link_count < 5 || v.cmd_pain_done != 0 || v.is_summon() {
+        return;
+    }
+    let hp_trig = !is_lethal && v.hp > 0 && (v.hp as i32) * 4 < (v.hp_max.max(1) as i32);
+    if !is_lethal && !hp_trig {
+        return;
+    }
+    b.actors[victim_uid].cmd_pain_done = 1;
+    let v_side = v.side;
+    let mut others = [0usize; MAX_ACTORS];
+    let mut n_others = 0usize;
+    let mut high = [0usize; MAX_ACTORS];
+    let mut n_high = 0usize;
+    for u in 0..b.n_actors {
+        if u == victim_uid {
+            continue;
+        }
+        let a = &b.actors[u];
+        if a.alive() && a.side == v_side && !a.is_summon() && a.cmd_link_count > 0 {
+            others[n_others] = u;
+            n_others += 1;
+            if a.cultist_tier >= 4 {
+                high[n_high] = u;
+                n_high += 1;
+            }
+        }
+    }
+    let mut recip = [0usize; MAX_ACTORS];
+    let mut n_recip = 0usize;
+    if n_high > 0 {
+        if v.cultist_tier >= 4 {
+            return;
+        }
+        recip[..n_high].copy_from_slice(&high[..n_high]);
+        n_recip = n_high;
+    } else {
+        let mut all = [0usize; MAX_ACTORS];
+        all[..n_others].copy_from_slice(&others[..n_others]);
+        all[n_others] = victim_uid;
+        let n_all = n_others + 1;
+        all[..n_all].sort_by(|&u1, &u2| {
+            b.actors[u2].actor_level.cmp(&b.actors[u1].actor_level).then_with(|| u1.cmp(&u2))
+        });
+        let top_k = n_all.min(3);
+        for &u in &all[..top_k] {
+            if u == victim_uid {
+                return;
+            }
+            recip[n_recip] = u;
+            n_recip += 1;
+        }
+    }
+    for &ru in &recip[..n_recip] {
+        let old_s = b.actors[ru].frenzy_stacks;
+        let new_s = (old_s + 1).min(2);
+        if new_s > old_s {
+            let old_m = 1.0 + 0.10 * (old_s as f32);
+            let new_m = 1.0 + 0.10 * (new_s as f32);
+            b.actors[ru].dmg_tot_mult *= new_m / old_m;
+            b.actors[ru].frenzy_stacks = new_s;
+        }
+        b.actors[ru].frenzy_pending_ap = 1;
     }
 }
 
@@ -349,6 +425,7 @@ pub fn tick_rf_bleeding_once(b: &mut FlatBattleState, uid: usize) -> bool {
             on_actor_killed(b, None, uid, false);
             return false;
         }
+        check_command_link_pain_trigger(b, uid, false);
     }
     b.actors[uid].alive()
 }
@@ -399,6 +476,7 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
         on_actor_killed(b, None, uid, false);
         return false;
     }
+    check_command_link_pain_trigger(b, uid, false);
     b.actors[uid].alive()
 }
 
@@ -477,6 +555,10 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
         }
         if b.actors[uid].hp <= 0 {
             on_actor_killed(b, None, uid, false);
+        } else if hp_dmg > 0 {
+            check_command_link_pain_trigger(b, uid, false);
         }
+    } else if hp_dmg > 0 {
+        check_command_link_pain_trigger(b, uid, false);
     }
 }

@@ -22,9 +22,7 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
     DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
-use headless_bb_rs::policy::{
-    atomic_kind_name, generate_candidates_rs, generate_candidates_unpruned_rs, CandidateAction,
-};
+use headless_bb_rs::policy::{atomic_kind_name, CandidateAction};
 use headless_bb_rs::search::load_afterstate_head_file;
 use headless_bb_rs::state::{parse_live_public_json_with_skill_maps, GEN88_PROTOCOL_VERSION};
 use serde_json::{json, Value};
@@ -71,6 +69,7 @@ struct ServerState {
     shutdown: AtomicBool,
     telemetry_tx: Option<SyncSender<String>>,
     live_diff_tx: Option<SyncSender<String>>,
+    audit_4table_tx: Option<SyncSender<String>>,
     enable_fast_screen: bool,
     fast_screen_p0: f64,
     fast_screen_p2_max: f64,
@@ -450,6 +449,8 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let en_min = val_bool(payload, "enable_enemy_min_nodes", DEFAULT_ENABLE_ENEMY_MIN_NODES);
     let en_aggro = val_i64(payload, "enemy_aggro_mode", DEFAULT_ENEMY_AGGRO_MODE as i64) as u8;
 
+    let debug_4table = val_bool(payload, "debug_4table", false) || val_bool(payload, "dump_4table", false);
+    let want_4table = !mode_macro && (debug_4table || st.audit_4table_tx.is_some());
     // Shared Rust Plan B decision core (1:1 identical with offline pure-Rust evaluator `plan_b_eval.rs`)!
     let dec_cfg = PlanBDecisionConfig {
         budget_ms,
@@ -487,6 +488,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         s2_brake_slot: val_bool(payload, "s2_brake_slot", DEFAULT_S2_BRAKE_SLOT),
         s2_halving: val_bool(payload, "s2_halving", DEFAULT_S2_HALVING),
         phase_eb: val_bool(payload, "phase_eb", DEFAULT_PHASE_EB),
+        capture_4table: want_4table,
     };
     let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
     let best_idx = dec.best_idx;
@@ -648,7 +650,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         "payload_bytes": payload_bytes,
         "elapsed_ms": elapsed_ms,
     });
-    if val_bool(payload, "debug_4table", false) && !mode_macro && use_ruid < state.n_actors {
+    if want_4table && use_ruid < state.n_actors {
         let ra = &state.actors[use_ruid];
         let smap = skill_maps.get(use_ruid);
         let cand_to_json = |c: &CandidateAction| -> Value {
@@ -696,33 +698,74 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
                 "prio_q": c.prio_q,
             })
         };
-        let post_cap = if state.max_cands_override > 0 {
-            state.max_cands_override as usize
-        } else {
-            DEFAULT_MAX_CANDS.max(1) as usize
-        };
-        let pre_cands = generate_candidates_unpruned_rs(&state, use_ruid);
-        let post_cands = generate_candidates_rs(&state, use_ruid, post_cap);
-        resp["rust_pre_prune"] = json!(pre_cands.iter().map(&cand_to_json).collect::<Vec<_>>());
-        resp["rust_post_prune"] = json!(post_cands.iter().map(&cand_to_json).collect::<Vec<_>>());
-        resp["root_actor_parsed"] = json!({
-            "ap": ra.ap,
-            "ap_max": ra.ap_max,
-            "dynamic_ap_max": ra.dynamic_ap_max(),
-            "hp": ra.hp,
-            "hp_max": ra.hp_max,
-            "fat_rec": ra.fat_rec,
-            "vision": ra.vision,
-            "effective_vision": ra.effective_vision(),
-            "reach": ra.reach,
-            "effective_reach": ra.effective_reach(0),
-            "init": ra.init,
-            "base_init": ra.base_init,
-            "vigilant_ap_bonus": ra.vigilant_ap_bonus,
-            "frenzy_ap_bonus": ra.frenzy_ap_bonus,
-            "frenzy_pending_ap": ra.frenzy_pending_ap,
-            "unstoppable_stacks": ra.unstoppable_stacks,
-        });
+        let pre_json: Vec<Value> = dec.pre_prune_cands.iter().map(&cand_to_json).collect();
+        let search_json: Vec<Value> = dec.search_cands.iter().map(&cand_to_json).collect();
+        if let Some(ref atx) = st.audit_4table_tx {
+            let ts_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let root_ext = actors_list
+                .get(root_uid)
+                .map(|ra_v| val_i64(ra_v, "id", root_uid as i64))
+                .unwrap_or(root_uid as i64);
+            let live_legal = payload
+                .get("liveLegal")
+                .or_else(|| payload.get("compact_state").and_then(|cs| cs.get("liveLegal")))
+                .cloned()
+                .unwrap_or_else(|| json!([]));
+            let rec_4t = json!({
+                "type": "decision",
+                "ts_ms": ts_ms,
+                "req_id": val_i64(payload, "req_id", -1),
+                "round": cur_round,
+                "actor_id": root_ext,
+                "root_uid": use_ruid,
+                "root_ap": ra.ap,
+                "root_n_slots": ra.n_skill_slots,
+                "override_active": override_active,
+                "fast_screened": dec.fast_screened,
+                "chosen": {
+                    "kind": best_kind,
+                    "action": atomic_kind_name(best_kind),
+                    "skill_id": selected_skill_id,
+                    "target_id": target_ext_id,
+                    "tile_x": dest_x,
+                    "tile_y": dest_y,
+                    "gap": round_dec(gap, 3),
+                },
+                "total_sims": dec.total_sims,
+                "elapsed_ms": elapsed_ms,
+                "table1_live_legal": live_legal,
+                "table2_rust_pre_prune": pre_json,
+                "table3_rust_search_cands": search_json,
+            })
+            .to_string();
+            let _ = atx.try_send(rec_4t);
+        }
+        if debug_4table {
+            resp["rust_pre_prune"] = json!(pre_json);
+            resp["rust_post_prune"] = json!(search_json);
+            resp["root_actor_parsed"] = json!({
+                "ap": ra.ap,
+                "ap_max": ra.ap_max,
+                "dynamic_ap_max": ra.dynamic_ap_max(),
+                "hp": ra.hp,
+                "hp_max": ra.hp_max,
+                "fat_rec": ra.fat_rec,
+                "vision": ra.vision,
+                "effective_vision": ra.effective_vision(),
+                "reach": ra.reach,
+                "effective_reach": ra.effective_reach(0),
+                "init": ra.init,
+                "base_init": ra.base_init,
+                "vigilant_ap_bonus": ra.vigilant_ap_bonus,
+                "frenzy_ap_bonus": ra.frenzy_ap_bonus,
+                "frenzy_pending_ap": ra.frenzy_pending_ap,
+                "unstoppable_stacks": ra.unstoppable_stacks,
+                "n_skill_slots": ra.n_skill_slots,
+            });
+        }
     }
     resp
 }
@@ -904,6 +947,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "enemy_bc_loaded": st.enemy_bc_loaded,
                     "standalone": true,
                     "telemetry_enabled": st.telemetry_tx.is_some(),
+                    "audit_4table": st.audit_4table_tx.is_some(),
                     "pid": std::process::id(),
                     "hard_cap_ms": 1000,
                     "requests_served": st.req_count.load(Ordering::Relaxed),
@@ -929,6 +973,36 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                         false,
                     );
                     break;
+                }
+            }
+            "POST" if path.starts_with("/plan_b_audit") => {
+                match serde_json::from_slice::<Value>(&body_bytes) {
+                    Ok(audit_val) => {
+                        if let Some(ref atx) = st.audit_4table_tx {
+                            let ts_ms = SystemTime::now()
+                                .duration_since(UNIX_EPOCH)
+                                .map(|d| d.as_millis() as u64)
+                                .unwrap_or(0);
+                            let line = json!({
+                                "type": "exec_audit",
+                                "ts_ms": ts_ms,
+                                "req_id": val_i64(&audit_val, "req_id", -1),
+                                "actor_id": val_i64(&audit_val, "actor_id", -1),
+                                "round": val_i64(&audit_val, "round", 0),
+                                "table4_actual_exec": audit_val,
+                            })
+                            .to_string();
+                            let _ = atx.try_send(line);
+                        }
+                        send_http_json(&mut write_stream, 200, "OK", &json!({"ok": true}), keep_alive)
+                    }
+                    Err(e) => send_http_json(
+                        &mut write_stream,
+                        400,
+                        "Bad Request",
+                        &json!({"ok": false, "error": format!("invalid audit json: {e}")}),
+                        keep_alive,
+                    ),
                 }
             }
             "POST" if path.starts_with("/plan_b_decide") || path.starts_with("/rollout_eval") => {
@@ -1095,6 +1169,7 @@ fn server_main() {
     let mut dll_arg: Option<String> = None;
     let mut telemetry_dir_arg: Option<String> = None;
     let mut live_diff_arg: Option<String> = std::env::var("BB_LIVE_DIFF_LOG").ok().filter(|s| !s.trim().is_empty());
+    let mut audit_4table_arg: Option<String> = std::env::var("BB_AUDIT_4TABLE_LOG").ok().filter(|s| !s.trim().is_empty());
     let mut force_cpu = false;
     let mut self_test_only = false;
     let mut enable_fast_screen = DEFAULT_ENABLE_FAST_SCREEN;
@@ -1144,6 +1219,10 @@ fn server_main() {
             }
             "--dump-live-diff" if i + 1 < args.len() => {
                 live_diff_arg = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--audit-4table" if i + 1 < args.len() => {
+                audit_4table_arg = Some(args[i + 1].clone());
                 i += 2;
             }
             "--cpu" => {
@@ -1431,6 +1510,32 @@ fn server_main() {
         }
     }
 
+    let mut audit_4table_tx: Option<SyncSender<String>> = None;
+    let mut audit_4table_handle: Option<thread::JoinHandle<()>> = None;
+    if !self_test_only {
+        if let Some(ref apath) = audit_4table_arg {
+            if !apath.trim().is_empty() {
+                let ap = PathBuf::from(apath);
+                if let Some(par) = ap.parent() {
+                    let _ = fs::create_dir_all(par);
+                }
+                if let Ok(fh) = OpenOptions::new().create(true).append(true).open(&ap) {
+                    let (tx, rx) = mpsc::sync_channel::<String>(4096);
+                    println!("[AI] 4-Table live sync audit enabled -> {}", ap.display());
+                    audit_4table_tx = Some(tx);
+                    audit_4table_handle = Some(thread::spawn(move || {
+                        let mut writer = BufWriter::new(fh);
+                        while let Ok(line) = rx.recv() {
+                            let _ = writeln!(writer, "{line}");
+                            let _ = writer.flush();
+                        }
+                        let _ = writer.flush();
+                    }));
+                }
+            }
+        }
+    }
+
     let mut enemy_bc_loaded = false;
     if !disable_ebc {
         let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v3.bin")
@@ -1460,6 +1565,7 @@ fn server_main() {
         shutdown: AtomicBool::new(false),
         telemetry_tx,
         live_diff_tx,
+        audit_4table_tx,
         enable_fast_screen,
         fast_screen_p0,
         fast_screen_p2_max,
@@ -1522,6 +1628,9 @@ fn server_main() {
         let _ = jh.join();
     }
     if let Some(jh) = live_diff_handle {
+        let _ = jh.join();
+    }
+    if let Some(jh) = audit_4table_handle {
         let _ = jh.join();
     }
     println!("[AI] Plan B server shut down cleanly.");

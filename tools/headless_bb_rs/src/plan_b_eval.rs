@@ -212,6 +212,7 @@ pub struct PlanBDecisionConfig {
     pub s2_brake_slot: bool,
     pub s2_halving: bool,
     pub phase_eb: bool,
+    pub capture_4table: bool,
 }
 
 impl Default for PlanBDecisionConfig {
@@ -248,6 +249,7 @@ impl Default for PlanBDecisionConfig {
             s2_brake_slot: DEFAULT_S2_BRAKE_SLOT,
             s2_halving: DEFAULT_S2_HALVING,
             phase_eb: DEFAULT_PHASE_EB,
+            capture_4table: false,
         }
     }
 }
@@ -276,6 +278,8 @@ pub struct PlanBDecisionOutput {
     pub critical_ext: bool,
     pub elapsed_ms: f64,
     pub eff_budget_ms: i64,
+    pub pre_prune_cands: Vec<CandidateAction>,
+    pub search_cands: Vec<CandidateAction>,
 }
 
 /// Pure fast-screen eligibility helper (enforces all Gen 86 §2 safety valves; directly unit-testable!).
@@ -464,6 +468,8 @@ pub fn decide_plan_b_on_state(
             critical_ext: false,
             elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
             eff_budget_ms: 0,
+            pre_prune_cands: Vec::new(),
+            search_cands: Vec::new(),
         };
     }
 
@@ -557,6 +563,11 @@ pub fn decide_plan_b_on_state(
     }
 
     let mut nn_probs: Option<Vec<f32>> = None;
+    let pre_prune_cands = if !cfg.mode_macro && cfg.capture_4table && root_uid < pub_state.n_actors {
+        generate_candidates_unpruned_rs(&pub_state, root_uid)
+    } else {
+        Vec::new()
+    };
     let mut nn_val: f64 = 0.0;
     let mut nn_ms: f64 = 0.0;
     // Gen 86 §2 Pre-Search ~1 ms Root Afterstate Fast-Screen (zero double-eval: `nn_probs` is reused by `ismcts_search` if search proceeds!)
@@ -628,6 +639,8 @@ pub fn decide_plan_b_on_state(
                     critical_ext: false,
                     elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
                     eff_budget_ms: budget_ms,
+                    pre_prune_cands,
+                    search_cands: cands_fs,
                 };
             }
             nn_probs = Some(probs);
@@ -1060,6 +1073,8 @@ pub fn decide_plan_b_on_state(
         critical_ext: res.critical_ext,
         elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
         eff_budget_ms: budget_ms,
+        pre_prune_cands,
+        search_cands: if cfg.capture_4table { res.cands } else { Vec::new() },
     }
 }
 
@@ -1867,6 +1882,7 @@ pub fn run_full_battle_rs(
                                 s2_brake_slot: cfg.s2_brake_slot,
                                 s2_halving: cfg.s2_halving,
                                 phase_eb: cfg.phase_eb,
+                                capture_4table: false,
                             };
                             let m_dec = decide_plan_b_on_state(&b, uid, &m_cfg);
                             if m_dec.total_sims > 0 {
@@ -1943,6 +1959,7 @@ pub fn run_full_battle_rs(
                             s2_brake_slot: cfg.s2_brake_slot,
                             s2_halving: cfg.s2_halving,
                             phase_eb: cfg.phase_eb,
+                            capture_4table: false,
                         };
                         let dec = decide_plan_b_on_state(&b, uid, &d_cfg);
                         if dec.fast_screened {
@@ -2356,6 +2373,7 @@ pub fn run_head_to_head_mirror_rs(
                             s2_brake_slot: cfg.s2_brake_slot,
                             s2_halving: cfg.s2_halving,
                             phase_eb: cfg.phase_eb,
+                            capture_4table: false,
                         };
                         let dec = decide_plan_b_on_state(&b, uid, &d_cfg);
                         if acting_side == 0 {

@@ -102,7 +102,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             {
                 let d_net = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                 if sw_ap == 0 && (b.actors[uid].skills & SK_THROW_NET) == 0 {
-                    b.actors[uid].quick_hands_spent = 1;
+                    consume_free_item_swap(&mut b.actors[uid], false, false);
                 }
                 let had_eq_net = (b.actors[uid].skills & SK_THROW_NET) != 0;
                 b.actors[uid].ap -= sw_ap + net_ap;
@@ -136,7 +136,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + dis_fat <= b.actors[uid].fat_max)
             {
                 if sw_ap == 0 && (b.actors[uid].skills & SK_DISARM) == 0 {
-                    b.actors[uid].quick_hands_spent = 1;
+                    consume_free_item_swap(&mut b.actors[uid], false, false);
                 }
                 b.actors[uid].ap -= sw_ap;
                 let mut p = AttackProfile::primary_of(&b.actors[uid]);

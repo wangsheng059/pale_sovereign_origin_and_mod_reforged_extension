@@ -2046,7 +2046,7 @@ fn test_r5_29_pale_soul_strike_and_aoe_nonzero_cand_feats() {
     assert_eq!(F_ENT, 54);
     assert_eq!(F_CAND, 32);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
-    assert_eq!(MAX_SKILL_SLOTS, 16);
+    assert_eq!(MAX_SKILL_SLOTS, 24);
 
     let mut b = make_flat_state(929);
     let atk = add_actor(&mut b, 0, 5, 5);
@@ -2132,4 +2132,373 @@ fn test_r5_30_wide_candidate_completeness_and_root_sk_tgt_ok() {
     let sw_1t = wide.iter().find(|c| c.kind == AOE_SWING_KIND);
     assert!(sw_1t.is_some(), "Wide root enumeration must keep 1-target swing candidate instead of hard-dropping");
     assert!(sw_1t.unwrap().prio_q <= 40, "1-target swing must have lower prio_q than multi-target AoE");
+}
+
+#[test]
+fn test_r5_31_bag_two_step_skill_ids_and_grave_chill_swap_ap() {
+    // Part A: Unequipped bag items (`bagNet`, `bagWhip`, `bagBombs`) must resolve to explicit `"bag:*"` commands,
+    // while equipped skills in `skSlots` resolve to exact `"actives.*"`.
+    let bag_payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 100, "tq": [100, 200], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 5, "apMax": 9,
+                "msk": 85, "rsk": 40, "mdef": 20, "rdef": 10, "init": 100,
+                "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "bagNet": true, "bagWhip": true, "bombs": 1 | 64 | 128, "bagBombs": 1 | 128,
+                "skSlots": [["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 30, 0]]
+            },
+            {
+                "id": 200, "side": 1, "x": 7, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, ruid, smaps) = parse_live_public_json_with_skill_maps(&bag_payload, 310).expect("parse bag actor");
+    let ra = &st.actors[ruid];
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 6, dest_tile: -1, target_uid: 1, prio_q: 90 }),
+        "bag:throw_net"
+    );
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 7, dest_tile: -1, target_uid: 1, prio_q: 90 }),
+        "bag:disarm"
+    );
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 70, dest_tile: st.actors[1].tile, target_uid: BOMB_SUB_FIRE, prio_q: 90 }),
+        "bag:fire_bomb"
+    );
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 70, dest_tile: st.actors[1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 }),
+        "bag:grave_chill_bomb"
+    );
+
+    // Without Quick Hands at 5 AP, bag Grave Chill Bomb requires 4+5=9 AP -> NOT legal!
+    let foe_tile = st.actors[1].tile;
+    let cands_5ap = generate_candidates_unpruned_rs(&st, ruid);
+    assert!(
+        !cands_5ap.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_GRAVE_CHILL),
+        "Bag Grave Chill Bomb without QH must require 9 AP, not 5 AP"
+    );
+    assert!(!execute_throw_bomb_rs(&mut st, ruid, foe_tile, BOMB_SUB_GRAVE_CHILL));
+
+    // At 9 AP without QH -> legal, consumes 4 + 5 = 9 AP!
+    st.actors[ruid].ap = 9;
+    let cands_9ap = generate_candidates_unpruned_rs(&st, ruid);
+    assert!(
+        cands_9ap.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_GRAVE_CHILL),
+        "Bag Grave Chill Bomb at 9 AP must be generated"
+    );
+    let mut st_no_qh = st.clone();
+    assert!(execute_throw_bomb_rs(&mut st_no_qh, ruid, foe_tile, BOMB_SUB_GRAVE_CHILL));
+    assert_eq!(st_no_qh.actors[ruid].ap, 0, "4 AP swap + 5 AP throw must consume 9 AP");
+
+    // With Quick Hands at 5 AP -> legal, consumes 0 + 5 = 5 AP and marks quick_hands_spent = 1!
+    st.actors[ruid].ap = 5;
+    st.actors[ruid].perks |= PERK_QUICK_HANDS;
+    let cands_qh = generate_candidates_unpruned_rs(&st, ruid);
+    assert!(cands_qh.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_GRAVE_CHILL));
+    assert!(execute_throw_bomb_rs(&mut st, ruid, foe_tile, BOMB_SUB_GRAVE_CHILL));
+    assert_eq!(st.actors[ruid].ap, 0);
+    assert_eq!(st.actors[ruid].quick_hands_spent, 1);
+
+    // Part B: Equipped items in `skSlots` must resolve to `"actives.*"`, NOT `"bag:*"`!
+    let eq_payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 100, "tq": [100, 200], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 40, "mdef": 20, "rdef": 10, "init": 100,
+                "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "bombs": 1 | 128,
+                "skSlots": [
+                    ["actives.throw_net", 5, 15, 1, 2, 0, 8, 100, 100, 0, 0],
+                    ["actives.disarm", 5, 20, 1, 3, -20, 9, 100, 100, 0, 0],
+                    ["actives.throw_fire_bomb", 5, 20, 1, 3, 0, 10, 100, 100, 0, 0],
+                    ["actives.rf_throw_grave_chill_bomb", 5, 20, 1, 3, 0, 10, 100, 100, 0, 0]
+                ]
+            },
+            {
+                "id": 200, "side": 1, "x": 7, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_eq, eq_uid, eq_maps) = parse_live_public_json_with_skill_maps(&eq_payload, 311).expect("parse equipped actor");
+    let ea = &st_eq.actors[eq_uid];
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 6, dest_tile: -1, target_uid: 1, prio_q: 90 }), "actives.throw_net");
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 7, dest_tile: -1, target_uid: 1, prio_q: 90 }), "actives.disarm");
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 70, dest_tile: st_eq.actors[1].tile, target_uid: BOMB_SUB_FIRE, prio_q: 90 }), "actives.throw_fire_bomb");
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 70, dest_tile: st_eq.actors[1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 }), "actives.rf_throw_grave_chill_bomb");
+}
+
+#[test]
+fn test_r5_32_vigilant_uncapped_5ap_boundary() {
+    // Live Vigilant has NO cap of 4: base 9 AP + vigAp 5 -> wire apMax = 14 must unbake to base ap_max = 9 (NOT 10!).
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 20], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 5, "y": 5, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 120, "ap": 14, "apMax": 14,
+                "msk": 80, "rsk": 40, "mdef": 20, "rdef": 10, "init": 100,
+                "dMin": 40, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "hasVig": true, "vigAp": 5
+            },
+            {
+                "id": 20, "side": 1, "x": 9, "y": 9, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, ruid) = parse_live_public_json(&payload, 320).expect("parse vigilant 5ap");
+    assert_eq!(st.actors[ruid].vigilant_ap_bonus, 5, "vigilant_ap_bonus must not be clamped to 4");
+    assert_eq!(st.actors[ruid].ap_max, 9, "unbaked base ap_max must be 14 - 5 = 9");
+    assert_eq!(st.actors[ruid].dynamic_ap_max(), 14);
+
+    // Spend all AP -> next turn must be base 9 AP (zero +1 drift!)
+    st.actors[ruid].ap = 0;
+    st.actors[ruid].is_turn_done = 1;
+    on_actor_turn_end(&mut st, ruid);
+    assert_eq!(st.actors[ruid].vigilant_ap_bonus, 0);
+    st.round += 1;
+    st.actors[ruid].is_turn_done = 0;
+    on_actor_turn_start(&mut st, ruid);
+    assert_eq!(st.actors[ruid].ap, 9, "spending all AP must restore exact base 9 AP");
+
+    // End turn with 10 AP remaining -> Vigilant must grant +5 AP (10/2 = 5), next turn = 14 AP!
+    st.actors[ruid].ap = 10;
+    st.actors[ruid].is_turn_done = 1;
+    on_actor_turn_end(&mut st, ruid);
+    assert_eq!(st.actors[ruid].vigilant_ap_bonus, 5, "ending with 10 AP must grant +5 Vigilant AP");
+    st.round += 1;
+    st.actors[ruid].is_turn_done = 0;
+    on_actor_turn_start(&mut st, ruid);
+    assert_eq!(st.actors[ruid].ap, 14, "next turn AP must be 9 + 5 = 14");
+}
+
+#[test]
+fn test_r5_33_command_link_rollout_frenzy_stacks_and_free_swap() {
+    // Part A: Count >= 3 free swap (1/turn, resets on turn start)
+    let mut b = make_flat_state(330);
+    let u0 = add_actor(&mut b, 0, 4, 4);
+    b.actors[u0].cmd_link_count = 3;
+    assert_eq!(quick_hands_swap_ap(&b.actors[u0], true, true), 0, "Command Link Count>=3 grants 0-AP swap");
+    consume_free_item_swap(&mut b.actors[u0], true, true);
+    assert_eq!(b.actors[u0].cmd_swap_spent, 1);
+    assert_eq!(quick_hands_swap_ap(&b.actors[u0], true, true), 4, "Second swap in same turn costs 4 AP");
+    on_actor_turn_start(&mut b, u0);
+    assert_eq!(b.actors[u0].cmd_swap_spent, 0);
+    assert_eq!(quick_hands_swap_ap(&b.actors[u0], false, false), 0);
+
+    // Part B: Count >= 5 High-Cultist branch (`cultist_tier >= 4` recipients)
+    let mut b_cult = make_flat_state(331);
+    let low_vic = add_actor(&mut b_cult, 0, 5, 5);
+    let hi_c1 = add_actor(&mut b_cult, 0, 5, 6);
+    let hi_c2 = add_actor(&mut b_cult, 0, 5, 7);
+    let foe = add_actor(&mut b_cult, 1, 6, 5);
+    for u in [low_vic, hi_c1, hi_c2] {
+        b_cult.actors[u].cmd_link_count = 5;
+        b_cult.actors[u].hp = 100;
+        b_cult.actors[u].hp_max = 100;
+        b_cult.actors[u].ap_max = 9;
+        b_cult.actors[u].dmg_tot_mult = 1.0;
+    }
+    b_cult.actors[low_vic].cultist_tier = 1;
+    b_cult.actors[hi_c1].cultist_tier = 4;
+    b_cult.actors[hi_c2].cultist_tier = 5;
+    // Drop low_vic to 20/100 (< 25%) via direct HP damage -> triggers Frenzy on hi_c1 & hi_c2!
+    apply_direct_hp_damage(&mut b_cult, foe, low_vic, 80);
+    assert_eq!(b_cult.actors[low_vic].cmd_pain_done, 1);
+    assert_eq!(b_cult.actors[hi_c1].frenzy_stacks, 1);
+    assert_eq!(b_cult.actors[hi_c2].frenzy_stacks, 1);
+    assert!((b_cult.actors[hi_c1].dmg_tot_mult - 1.10).abs() < 1e-4);
+    assert_eq!(b_cult.actors[hi_c1].frenzy_pending_ap, 1);
+    // Next turn of hi_c1 gets +2 AP (9 -> 11), and turn after reverts to 9!
+    on_actor_turn_start(&mut b_cult, hi_c1);
+    assert_eq!(b_cult.actors[hi_c1].ap, 11);
+    assert_eq!(b_cult.actors[hi_c1].frenzy_ap_bonus, 2);
+    assert_eq!(b_cult.actors[hi_c1].frenzy_pending_ap, 0);
+    b_cult.actors[hi_c1].is_turn_done = 1;
+    on_actor_turn_end(&mut b_cult, hi_c1);
+    b_cult.actors[hi_c1].is_turn_done = 0;
+    on_actor_turn_start(&mut b_cult, hi_c1);
+    assert_eq!(b_cult.actors[hi_c1].ap, 9);
+    // High-cultist victim (hi_c2 dies) must NOT grant Frenzy to anyone!
+    let prev_s = b_cult.actors[hi_c1].frenzy_stacks;
+    apply_direct_hp_damage(&mut b_cult, foe, hi_c2, 120);
+    assert_eq!(b_cult.actors[hi_c2].cmd_pain_done, 1);
+    assert_eq!(b_cult.actors[hi_c1].frenzy_stacks, prev_s, "high-cultist victim must not grant Frenzy");
+    assert_eq!(b_cult.actors[hi_c1].frenzy_pending_ap, 0);
+
+    // Part C: Count >= 5 Top-3 Level branch (no cultist_tier >= 4)
+    let mut b_lvl = make_flat_state(332);
+    let lv_top1 = add_actor(&mut b_lvl, 0, 4, 4);
+    let lv_top2 = add_actor(&mut b_lvl, 0, 4, 5);
+    let lv_top3 = add_actor(&mut b_lvl, 0, 4, 6);
+    let lv_low = add_actor(&mut b_lvl, 0, 4, 7);
+    let foe2 = add_actor(&mut b_lvl, 1, 5, 7);
+    for (u, lv) in [(lv_top1, 14u8), (lv_top2, 12), (lv_top3, 10), (lv_low, 3)] {
+        b_lvl.actors[u].cmd_link_count = 5;
+        b_lvl.actors[u].actor_level = lv;
+        b_lvl.actors[u].hp = 100;
+        b_lvl.actors[u].hp_max = 100;
+        b_lvl.actors[u].dmg_tot_mult = 1.0;
+    }
+    // Lethal kill on lv_low grants Frenzy to top-3 (lv_top1..3), NOT to lv_low!
+    apply_direct_hp_damage(&mut b_lvl, foe2, lv_low, 150);
+    for u in [lv_top1, lv_top2, lv_top3] {
+        assert_eq!(b_lvl.actors[u].frenzy_stacks, 1);
+        assert_eq!(b_lvl.actors[u].frenzy_pending_ap, 1);
+    }
+    // Lethal kill on lv_top1 (who IS in top 3) grants NO additional stacks!
+    b_lvl.actors[lv_top2].frenzy_pending_ap = 0;
+    apply_direct_hp_damage(&mut b_lvl, foe2, lv_top1, 150);
+    assert_eq!(b_lvl.actors[lv_top2].frenzy_stacks, 1, "top-3 victim must not trigger Frenzy on peers");
+    assert_eq!(b_lvl.actors[lv_top2].frenzy_pending_ap, 0);
+}
+
+#[test]
+fn test_r5_34_bone_breaker_blunt_injury_pool_per_body_part() {
+    let mut b = make_flat_state(340);
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let tgt = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].flags |= FL_IS_2H;
+    b.actors[atk].flags2 |= FL2_HAS_MACE_WEP;
+    b.actors[atk].perks2 |= PERK2_BONE_BREAKER;
+    b.actors[atk].msk = 200;
+    b.actors[atk].r1_msk_unbaked = 200.0;
+    b.actors[atk].dmg_min = 6;
+    b.actors[atk].dmg_max = 6;
+    b.actors[atk].dir_mult = 1.0;
+
+    b.actors[tgt].hp = 200;
+    b.actors[tgt].hp_max = 200;
+    b.actors[tgt].stun_turns = 2;
+    b.actors[tgt].effects |= EFF_STUNNED;
+    // 0 head blunt injuries left (e.g. skeleton already has fractured_skull), 2 body blunt injuries left!
+    b.actors[tgt].blunt_inj_avail = 0x02;
+
+    b.actors[atk].head_chance = 100;
+    let mut p_head = AttackProfile::primary_of(&b.actors[atk]);
+    p_head.dmg_meta = SDMG_KNOWN | SDMG_BLUNT | SDMG_IS_WEAPON;
+    p_head.is_lash = true;
+    p_head.no_hitchance = true;
+    assert!(execute_attack(&mut b, atk, tgt, &p_head));
+    assert!(b.actors[tgt].hp < 200, "Headshot must land HP damage");
+    assert_eq!(b.actors[tgt].injury_count, 0, "Headshot with 0 available BluntHead injuries must apply 0 injuries");
+    assert_eq!(b.actors[tgt].blunt_inj_avail, 0x02);
+    assert_ne!(b.actors[atk].bone_breaker_turn_mask & (1u64 << tgt), 0, "Target still registered for this turn");
+
+    // Next turn, forced body shot with 2 BluntBody injuries available -> applies exactly 1 injury and decrements body nibble!
+    on_actor_turn_start(&mut b, atk);
+    b.actors[atk].head_chance = 0;
+    let mut p_body = AttackProfile::primary_of(&b.actors[atk]);
+    p_body.dmg_meta = SDMG_KNOWN | SDMG_BLUNT | SDMG_IS_WEAPON;
+    p_body.no_hitchance = true;
+    assert!(execute_attack(&mut b, atk, tgt, &p_body));
+    assert_eq!(b.actors[tgt].injury_count, 1, "Body hit with 2 available BluntBody injuries must apply 1 injury");
+    assert_eq!(b.actors[tgt].blunt_inj_avail, 0x01, "Body nibble must decrement 2 -> 1");
+}
+
+#[test]
+fn test_r5_35_max_skill_slots_24_and_authentic_search_4table() {
+    // 22 distinct active skills on root actor: slots #20 (`actives.decapitate`) and #21 (`actives.rf_pummel`)
+    // must NOT be truncated at the old 16-slot limit!
+    let mut sk_slots = vec![
+        json!(["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 30, 0]),
+        json!(["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.indomitable", 5, 25, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.adrenaline", 1, 20, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.recover", 9, 0, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.footwork", 3, 20, 1, 1, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rotation", 3, 25, 1, 1, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.taunt", 3, 15, 1, 1, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rally_the_troops", 5, 25, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.riposte", 4, 25, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.spearwall", 4, 30, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rf_hold_steady", 3, 15, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rf_cover_ally", 4, 15, 1, 1, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rf_between_the_eyes", 2, 10, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rf_follow_up", 3, 15, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rf_bearded_blade", 3, 15, 0, 0, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.rf_hook_shield", 4, 15, 1, 1, 0, 8, 100, 0, 0, 0]),
+        json!(["actives.split_shield", 4, 15, 1, 1, 0, 8, 100, 100, 0, 0]),
+        json!(["actives.puncture", 4, 20, 1, 1, -15, 9, 100, 0, 100, 0]),
+        json!(["actives.knock_out", 4, 25, 1, 1, 0, 9, 50, 100, 30, 0]),
+        json!(["actives.decapitate", 4, 18, 1, 1, 0, 9, 100, 100, 30, 0]),
+        json!(["actives.rf_pummel", 4, 16, 1, 1, 0, 9, 100, 100, 30, 0]),
+    ];
+    assert_eq!(sk_slots.len(), 22);
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 20], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 6, "y": 6, "hp": 110, "hpMax": 110,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 140, "ap": 9, "apMax": 9,
+                "msk": 88, "rsk": 40, "mdef": 25, "rdef": 10, "init": 100,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": sk_slots.drain(..).collect::<Vec<_>>()
+            },
+            {
+                "id": 20, "side": 1, "x": 7, "y": 6, "hp": 80, "hpMax": 100,
+                "bArm": 80, "bArmMax": 100, "hArm": 80, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, ruid, smaps) = parse_live_public_json_with_skill_maps(&payload, 350).expect("parse 22 skills");
+    assert_eq!(st.actors[ruid].n_skill_slots, 22, "All 22 root skill slots must be preserved (MAX_SKILL_SLOTS=24)");
+    assert!(st.actors[ruid].has_skill_slot(SSID_DECAPITATE), "slot #20 decapitate must survive");
+    assert!(st.actors[ruid].has_skill_slot(SSID_PUMMEL), "slot #21 rf_pummel must survive");
+
+    let cfg = crate::plan_b_eval::PlanBDecisionConfig {
+        budget_ms: 40,
+        max_sims: 48,
+        n_beliefs: 4,
+        mode_macro: false,
+        rng_seed: 35001,
+        ranker_ready: false,
+        use_internal_nn_priors: false,
+        scale_dynamic_budget: false,
+        capture_4table: true,
+        ..Default::default()
+    };
+    let dec = crate::plan_b_eval::decide_plan_b_on_state(&st, ruid, &cfg);
+    assert!(!dec.pre_prune_cands.is_empty(), "capture_4table must populate Table 2 pre_prune_cands");
+    assert!(!dec.search_cands.is_empty(), "capture_4table must populate Table 3 search_cands directly from search");
+    assert_eq!(
+        dec.search_cands.len(),
+        dec.cand_visits.len(),
+        "Table 3 search_cands must match exact candidates searched by ismcts_search"
+    );
+    let c_dec = dec.pre_prune_cands.iter().find(|c| c.kind == 11).expect("decapitate from slot #20");
+    assert_eq!(smaps[ruid].resolve_selected_skill_id(&st.actors[ruid], c_dec), "actives.decapitate");
+    let c_pum = dec.pre_prune_cands.iter().find(|c| c.kind == 9).expect("rf_pummel from slot #21");
+    assert_eq!(smaps[ruid].resolve_selected_skill_id(&st.actors[ruid], c_pum), "actives.rf_pummel");
 }

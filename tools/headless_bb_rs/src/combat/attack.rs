@@ -9,9 +9,9 @@ use super::damage::{
 use super::morale::{check_morale_dir, low_morale, roll_morale_check};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
 use super::effects::{
-    apply_direct_hp_damage, apply_fly_swarm_action_fatigue, clear_cover_ally_link,
-    on_actor_used_active_skill, on_non_free_skill_executed, trigger_nine_lives_if_eligible,
-    try_apply_shellshocked, validate_cover_ally_links,
+    apply_direct_hp_damage, apply_fly_swarm_action_fatigue, check_command_link_pain_trigger,
+    clear_cover_ally_link, on_actor_used_active_skill, on_non_free_skill_executed,
+    trigger_nine_lives_if_eligible, try_apply_shellshocked, validate_cover_ally_links,
 };
 use super::shockwave::apply_devastating_shockwave;
 use super::death::{flush_pending_death_bursts, on_actor_killed, on_actor_killed_ext};
@@ -26,7 +26,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if !prof.later_hit && !prof.is_whirl_extra {
         b.skill_exec_seq = b.skill_exec_seq.wrapping_add(1).max(1);
     }
-    let mut last_bb_hit: Option<(usize, i32, bool)> = None;
+    let mut last_bb_hit: Option<(usize, i32, bool, bool)> = None;
     let executed = if !prof.cascade || prof.nether_step || prof.ghost_touch || prof.is_aoe || prof.is_stun || prof.is_disarm
         || prof.is_decap || prof.is_knockback || prof.is_hook || prof.is_pummel || prof.is_repel || prof.is_puncture {
         execute_attack_hit(b, atk_uid, tgt_uid, prof, &mut last_bb_hit)
@@ -58,7 +58,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     // last landed hit's info, checking Mace + Blunt + 5-status target and rolling 1H 50% BEFORE
     // registering `RF_isNewSkillUseOrEntity` (`bone_breaker_hit_mask`) and `__TargetsThisTurn`.
     if executed {
-        if let Some((actual_tgt, hp_dmg, is_blunt_atk)) = last_bb_hit {
+        if let Some((actual_tgt, hp_dmg, is_blunt_atk, last_is_head)) = last_bb_hit {
             if hp_dmg >= 1
                 && !prof.is_crush_armor
                 && is_blunt_atk
@@ -79,8 +79,9 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                         if (b.actors[atk_uid].bone_breaker_hit_mask & bb_bit) == 0 {
                             b.actors[atk_uid].bone_breaker_hit_mask |= bb_bit;
                             b.actors[atk_uid].bone_breaker_turn_mask |= bb_bit;
-                            if b.actors[actual_tgt].injury_count < 3 {
-                                b.actors[actual_tgt].injury_count += 1;
+                            // Gen 88 Round 5.3 (#81): Exact per-body-part Blunt injury pool (`MV_selectInjury` / `ExcludedInjuries`)
+                            if b.actors[actual_tgt].has_avail_blunt_injury(last_is_head) {
+                                b.actors[actual_tgt].consume_blunt_injury(last_is_head);
                             }
                         }
                     }
@@ -200,7 +201,7 @@ fn execute_attack_hit(
     atk_uid: usize,
     tgt_uid: usize,
     prof: &AttackProfile,
-    bb_last_hit: &mut Option<(usize, i32, bool)>,
+    bb_last_hit: &mut Option<(usize, i32, bool, bool)>,
 ) -> bool {
     if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
         return false;
@@ -321,6 +322,7 @@ fn execute_attack_hit(
                 return true;
             }
         }
+        check_command_link_pain_trigger(b, atk_uid, false);
     }
 
     // Gen 88 (#17): Lock Exploit Opening hit/damage eligibility BEFORE any mask clearing!
@@ -1194,6 +1196,9 @@ fn execute_attack_hit(
         }
         return true;
     }
+    if hp_dmg > 0 {
+        check_command_link_pain_trigger(b, actual_tgt, false);
+    }
 
     // Pale Soul Strike bonus effects (#29: unique global Prey clearing old prey first, +5 Fat, Daze 2T, Will*0.20 direct HP dmg)
     if prof.is_soul_strike {
@@ -1225,6 +1230,7 @@ fn execute_attack_hit(
                 on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, prof.is_decap);
                 return true;
             }
+            check_command_link_pain_trigger(b, actual_tgt, false);
         }
     }
 
@@ -1549,13 +1555,17 @@ fn execute_attack_hit(
         if is_head { thr *= 1.25; }
         let ratio = (hp_dmg as f32) / (b.actors[actual_tgt].hp_max.max(1) as f32);
         if ratio >= thr {
-            b.actors[actual_tgt].injury_count += 1;
+            if is_blunt_atk {
+                b.actors[actual_tgt].consume_blunt_injury(is_head);
+            } else {
+                b.actors[actual_tgt].injury_count += 1;
+            }
         }
     }
     // Gen 88 (#81): Record last landed hit (`onBeforeTargetHit`) so `execute_attack` evaluates
-    // `perk.rf_bone_breaker` once post-skill (`onAnySkillExecuted`) after checking 1H 50% roll.
+    // `perk.rf_bone_breaker` once post-skill (`onAnySkillExecuted`) after checking 1H 50% roll & body-part injury pool.
     if hp_dmg >= 1 && !prof.is_crush_armor && is_blunt_atk {
-        *bb_last_hit = Some((actual_tgt, hp_dmg, is_blunt_atk));
+        *bb_last_hit = Some((actual_tgt, hp_dmg, is_blunt_atk, is_head));
     }
     // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)
     if hp_dmg >= 15 || ((b.actors[atk_uid].perks & PERK_FEARSOME) != 0 && hp_dmg >= 1) {

@@ -61,7 +61,7 @@ fn probe_01_skill_slot_size_and_copy() {
 #[test]
 fn probe_02_skill_slot_dedup_and_cap_8() {
     let mut a = FlatActor::default();
-    for ssid in 1u8..=20u8 {
+    for ssid in 1u8..=28u8 {
         a.push_skill_slot(SkillSlot { ssid, ap_cost: 4, fat_cost: 10, ..SkillSlot::default() });
     }
     assert_eq!(a.n_skill_slots as usize, MAX_SKILL_SLOTS);

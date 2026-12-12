@@ -28,7 +28,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         HybridSwapRound = -1,
         HybridSwapCount = 0,
         IsPlanBAtomic = false,
-        LastPlanBCmd = null
+        LastPlanBCmd = null,
+        PlanBBagStep2 = null
     },
 
     function create()
@@ -48,6 +49,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.IsMoving = false;
         this.m.MovedTileID = -1;
         this.m.IsPlanBAtomic = false;
+        this.m.PlanBBagStep2 = null;
     }
 
     function onTurnResumed()
@@ -60,6 +62,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.IsMoving = false;
         this.m.MovedTileID = -1;
         this.m.IsPlanBAtomic = false;
+        this.m.PlanBBagStep2 = null;
     }
 
     function onEvaluate( _entity )
@@ -77,6 +80,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.Skill = null;
         this.m.WeaponToEquip = null;
         this.m.IsMoving = false;
+        this.m.PlanBBagStep2 = null;
 
         if (::Tactical.State.isAutoRetreat() || _entity.getMoraleState() == ::Const.MoraleState.Fleeing)
             return ::Const.AI.Behavior.Score.Zero;
@@ -149,6 +153,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local matched = false;
                 local rejectReason = "cmd_unexecutable";
                 local hasExactSid = ("SkillID" in cmd) && cmd.SkillID != null && cmd.SkillID != "";
+                local isBagCmd = hasExactSid && cmd.SkillID.len() > 4 && cmd.SkillID.slice(0, 4) == "bag:";
                 this.m.LastPlanBCmd = cmd;
                 local canSecondWindWait = (!_entity.isWaitActionSpent() && sks.hasSkill("perk.rf_second_wind")
                     && _entity.getActionPoints() < ::Math.min(4, _entity.getActionPointsMax()));
@@ -594,8 +599,125 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         local tTile = tgtActor.getTile();
                         local useSk = null;
-                        // Gen 88 Round 5.2: Strict exact-SkillID execution — never substitute another skill when SkillID is supplied!
-                        if (hasExactSid)
+                        // Gen 88 Round 5.3: Strict exact-SkillID execution for equipped skills;
+                        // explicit two-step `bag:*` protocol ONLY for matching bag:throw_net / bag:disarm!
+                        if (isBagCmd)
+                        {
+                            if (ck == "throw_net" && cmd.SkillID == "bag:throw_net")
+                            {
+                                local eqNet = sks.getSkillByID("actives.throw_net");
+                                if (eqNet != null && !eqNet.isHidden() && eqNet.isUsable() && eqNet.isAffordable() && eqNet.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = eqNet;
+                                }
+                                else
+                                {
+                                    local maxNetR = sks.hasSkill("perk.rf_angler") ? 3 : 2;
+                                    local dNet = myTile.getDistanceTo(tTile);
+                                    local tPropsN = tgtActor.getCurrentProperties();
+                                    if (dNet >= 1 && dNet <= maxNetR && ::Math.abs(myTile.Level - tTile.Level) <= 1
+                                        && !tPropsN.IsRooted && !tPropsN.IsImmuneToRoot)
+                                    {
+                                        try {
+                                            local itemsBN = _entity.getItems();
+                                            local curMainBN = itemsBN.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                                            local needDropMainBN = (curMainBN != null && curMainBN.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                                            local estNetAp = sks.hasSkill("effects.rf_combo") ? 4 : 5;
+                                            foreach (bi in itemsBN.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                                            {
+                                                if (bi != null && (bi.getID() == "tool.throwing_net" || bi.getID() == "tool.reinforced_throwing_net"))
+                                                {
+                                                    local swapListBN = needDropMainBN ? [curMainBN, bi] : [bi];
+                                                    if (itemsBN.isActionAffordable(swapListBN) && _entity.getActionPoints() >= itemsBN.getActionCost(swapListBN) + estNetAp)
+                                                    {
+                                                        this.m.IsPlanBAtomic = true;
+                                                        this.m.Mode = "unbag_net";
+                                                        this.m.WeaponToEquip = bi;
+                                                        this.m.PlanBBagStep2 = {
+                                                            ActorID = _entity.getID(),
+                                                            Round = cmd.Round,
+                                                            Kind = ck,
+                                                            BKey = "",
+                                                            TargetExtID = cmd.TargetExtID,
+                                                            DestX = cmd.DestX,
+                                                            DestY = cmd.DestY,
+                                                            Gap = cmd.Gap,
+                                                            ReqID = ("ReqID" in cmd) ? cmd.ReqID : -1,
+                                                            OrigSkillID = cmd.SkillID,
+                                                            OrigCmd = cmd
+                                                        };
+                                                        return 5800.0;
+                                                    }
+                                                }
+                                            }
+                                        } catch (eBN) {}
+                                    }
+                                    rejectReason = "bag_cmd_unusable:" + cmd.SkillID;
+                                }
+                            }
+                            else if (ck == "disarm" && cmd.SkillID == "bag:disarm")
+                            {
+                                local eqDis = sks.getSkillByID("actives.disarm");
+                                if (eqDis != null && !eqDis.isHidden() && eqDis.isUsable() && eqDis.isAffordable() && eqDis.isUsableOn(tTile, myTile))
+                                {
+                                    useSk = eqDis;
+                                }
+                                else
+                                {
+                                    local dDis = myTile.getDistanceTo(tTile);
+                                    if (!_entity.getCurrentProperties().IsDisarmed && dDis >= 1 && dDis <= 3
+                                        && ::Math.abs(myTile.Level - tTile.Level) <= 1
+                                        && myTile.hasLineOfSightTo(tTile, _entity.getCurrentProperties().getVision()))
+                                    {
+                                        try {
+                                            local itemsBW = _entity.getItems();
+                                            local curMainBW = itemsBW.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                                            local curOffBW = itemsBW.getItemAtSlot(::Const.ItemSlot.Offhand);
+                                            local estDisAp = sks.hasSkill("effects.rf_combo") ? 4 : 5;
+                                            foreach (bi in itemsBW.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                                            {
+                                                if (bi != null && bi.getID().find("whip") != null)
+                                                {
+                                                    local needDropOffBW = (curOffBW != null && bi.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                                                    local swapListBW = [];
+                                                    if (curMainBW != null) swapListBW.push(curMainBW);
+                                                    if (needDropOffBW) swapListBW.push(curOffBW);
+                                                    swapListBW.push(bi);
+                                                    if (itemsBW.isActionAffordable(swapListBW)
+                                                        && (curMainBW == null || !needDropOffBW || F.emptyBagSlots(itemsBW) > 0)
+                                                        && _entity.getActionPoints() >= itemsBW.getActionCost(swapListBW) + estDisAp)
+                                                    {
+                                                        this.m.IsPlanBAtomic = true;
+                                                        this.m.Mode = "switch_melee";
+                                                        this.m.WeaponToEquip = bi;
+                                                        this.m.PlanBBagStep2 = {
+                                                            ActorID = _entity.getID(),
+                                                            Round = cmd.Round,
+                                                            Kind = ck,
+                                                            BKey = "",
+                                                            TargetExtID = cmd.TargetExtID,
+                                                            DestX = cmd.DestX,
+                                                            DestY = cmd.DestY,
+                                                            Gap = cmd.Gap,
+                                                            ReqID = ("ReqID" in cmd) ? cmd.ReqID : -1,
+                                                            OrigSkillID = cmd.SkillID,
+                                                            OrigCmd = cmd
+                                                        };
+                                                        return 5800.0;
+                                                    }
+                                                }
+                                            }
+                                        } catch (eBW) {}
+                                    }
+                                    rejectReason = "bag_cmd_unusable:" + cmd.SkillID;
+                                }
+                            }
+                            else
+                            {
+                                rejectReason = "bag_cmd_mismatch:" + cmd.SkillID;
+                            }
+                        }
+                        else if (hasExactSid)
                         {
                             local exactSk = sks.getSkillByID(cmd.SkillID);
                             if (exactSk != null && !exactSk.isHidden() && exactSk.isUsable() && exactSk.isAffordable() && exactSk.isUsableOn(tTile, myTile))
@@ -745,38 +867,6 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             useSk = F.secondaryRolloutSkill(_entity);
                         }
                         else if (ck == "attack_primary") useSk = F.primaryRolloutSkill(_entity);
-
-                        // Support Quick Hands / bag equip when Plan B selects throw_net or disarm while tool is in bag (not when exact SkillID was rejected!).
-                        if (useSk == null && !hasExactSid && ck == "throw_net" && myTile.getDistanceTo(tTile) <= 2 && _entity.getActionPoints() >= 5)
-                        {
-                            try {
-                                foreach (bi in _entity.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
-                                {
-                                    if (bi != null && (bi.getID() == "tool.throwing_net" || bi.getID() == "tool.reinforced_throwing_net"))
-                                    {
-                                        this.m.IsPlanBAtomic = true;
-                                        this.m.Mode = "unbag_net";
-                                        this.m.WeaponToEquip = bi;
-                                        return 5800.0;
-                                    }
-                                }
-                            } catch (eBN) {}
-                        }
-                        if (useSk == null && !hasExactSid && ck == "disarm" && myTile.getDistanceTo(tTile) <= 3 && _entity.getActionPoints() >= 5)
-                        {
-                            try {
-                                foreach (bi in _entity.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
-                                {
-                                    if (bi != null && bi.getID().find("whip") != null)
-                                    {
-                                        this.m.IsPlanBAtomic = true;
-                                        this.m.Mode = "switch_melee";
-                                        this.m.WeaponToEquip = bi;
-                                        return 5800.0;
-                                    }
-                                }
-                            } catch (eBW) {}
-                        }
 
                         if (useSk != null && !useSk.isHidden() && useSk.isUsable() && useSk.isAffordable() && useSk.isUsableOn(tTile, myTile))
                         {
@@ -967,7 +1057,90 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else
                         {
                             local tileSk = null;
-                            if (ck != "footwork" && hasExactSid)
+                            if (ck != "footwork" && isBagCmd)
+                            {
+                                if (ck == "throw_bomb")
+                                {
+                                    local bSubB = cmd.TargetExtID;
+                                    local bKeyB = "";
+                                    local bEqSids = [];
+                                    if (bSubB == 0) { bKeyB = "fire_bomb"; bEqSids = ["actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"]; }
+                                    else if (bSubB == 1) { bKeyB = "daze_bomb"; bEqSids = ["actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"]; }
+                                    else if (bSubB == 2) { bKeyB = "smoke_bomb"; bEqSids = ["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"]; }
+                                    else if (bSubB == 3) { bKeyB = "acid_flask"; bEqSids = ["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"]; }
+                                    else if (bSubB == 4) { bKeyB = "holy_water"; bEqSids = ["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"]; }
+                                    else if (bSubB == 5) { bKeyB = "grave_chill_bomb"; bEqSids = ["actives.rf_throw_grave_chill_bomb"]; }
+                                    if (bKeyB != "" && cmd.SkillID == ("bag:" + bKeyB))
+                                    {
+                                        foreach (eqBSid in bEqSids)
+                                        {
+                                            local eqBC = sks.getSkillByID(eqBSid);
+                                            if (eqBC != null && !eqBC.isHidden() && eqBC.isUsable() && eqBC.isAffordable() && eqBC.isUsableOn(destTile, myTile))
+                                            {
+                                                tileSk = eqBC;
+                                                break;
+                                            }
+                                        }
+                                        if (tileSk == null)
+                                        {
+                                            local dBm = myTile.getDistanceTo(destTile);
+                                            local tgtOkBm = (dBm >= 1 && dBm <= 3 && myTile.hasLineOfSightTo(destTile, _entity.getCurrentProperties().getVision()));
+                                            if (tgtOkBm && bSubB == 5)
+                                                tgtOkBm = (destTile.Level <= myTile.Level && ::Math.abs(myTile.Level - destTile.Level) <= 3 && destTile.IsOccupiedByActor);
+                                            else if (tgtOkBm && (bSubB == 3 || bSubB == 4))
+                                                tgtOkBm = destTile.IsOccupiedByActor;
+                                            else if (!tgtOkBm && bSubB == 2 && dBm == 0)
+                                                tgtOkBm = true;
+                                            if (tgtOkBm)
+                                            {
+                                                try {
+                                                    local itemsBB = _entity.getItems();
+                                                    local curMainBB = itemsBB.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                                                    local needDropMainBB = (curMainBB != null && curMainBB.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                                                    local estBmAp = sks.hasSkill("effects.rf_combo") ? 4 : 5;
+                                                    foreach (biBm in itemsBB.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                                                    {
+                                                        if (biBm != null && biBm.getID().find(bKeyB) != null)
+                                                        {
+                                                            local swapListBB = needDropMainBB ? [curMainBB, biBm] : [biBm];
+                                                            if (itemsBB.isActionAffordable(swapListBB) && _entity.getActionPoints() >= itemsBB.getActionCost(swapListBB) + estBmAp)
+                                                            {
+                                                                this.m.IsPlanBAtomic = true;
+                                                                this.m.Mode = "unbag_net";
+                                                                this.m.WeaponToEquip = biBm;
+                                                                this.m.PlanBBagStep2 = {
+                                                                    ActorID = _entity.getID(),
+                                                                    Round = cmd.Round,
+                                                                    Kind = ck,
+                                                                    BKey = bKeyB,
+                                                                    TargetExtID = cmd.TargetExtID,
+                                                                    DestX = cmd.DestX,
+                                                                    DestY = cmd.DestY,
+                                                                    Gap = cmd.Gap,
+                                                                    ReqID = ("ReqID" in cmd) ? cmd.ReqID : -1,
+                                                                    OrigSkillID = cmd.SkillID,
+                                                                    OrigCmd = cmd
+                                                                };
+                                                                return 5800.0;
+                                                            }
+                                                        }
+                                                    }
+                                                } catch (eBBm2) {}
+                                            }
+                                            rejectReason = "bag_cmd_unusable:" + cmd.SkillID;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        rejectReason = "bag_bomb_mismatch:" + cmd.SkillID;
+                                    }
+                                }
+                                else
+                                {
+                                    rejectReason = "bag_cmd_mismatch:" + cmd.SkillID;
+                                }
+                            }
+                            else if (ck != "footwork" && hasExactSid)
                             {
                                 local exactTileSk = sks.getSkillByID(cmd.SkillID);
                                 if (exactTileSk != null && !exactTileSk.isHidden() && exactTileSk.isUsable() && exactTileSk.isAffordable() && exactTileSk.isUsableOn(destTile, myTile))
@@ -1039,21 +1212,6 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                         tileSk = bC;
                                         break;
                                     }
-                                }
-                                if (tileSk == null && bKey != "" && myTile.getDistanceTo(destTile) <= 3 && _entity.getActionPoints() >= 5)
-                                {
-                                    try {
-                                        foreach (biBm in _entity.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
-                                        {
-                                            if (biBm != null && biBm.getID().find(bKey) != null)
-                                            {
-                                                this.m.IsPlanBAtomic = true;
-                                                this.m.Mode = "unbag_net";
-                                                this.m.WeaponToEquip = biBm;
-                                                return 5800.0;
-                                            }
-                                        }
-                                    } catch (eBBm) {}
                                 }
                             }
                             else if (ck == "juggernaut_charge") tileSk = sks.getSkillByID("actives.rf_swordmaster_charge");
@@ -2982,32 +3140,38 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         {
             this.m.IsPlanBAtomic = false;
             local pbSt = ::BGP.Autopilot.Frontline.battleState();
-            local execCmd = this.m.LastPlanBCmd;
-            if (execCmd == null && pbSt.PlanBAtomicCmd != null && pbSt.PlanBAtomicCmd.ActorID == _entity.getID())
-                execCmd = pbSt.PlanBAtomicCmd;
-            local actSid = "";
-            try { if (this.m.Skill != null) actSid = this.m.Skill.getID(); } catch (eAud1) {}
-            if (actSid == "" && this.m.Mode == "wait") actSid = "wait";
-            else if (actSid == "" && this.m.Mode == "planb_hold_pass") actSid = "hold_pass";
-            local audTile = (this.m.Mode == "planb_step_attack" && this.m.ReapAimTile != null) ? this.m.ReapAimTile : this.m.TargetTile;
-            local actTgtId = -1, actX = -1, actY = -1;
-            try {
-                if (audTile != null)
-                {
-                    actX = audTile.SquareCoords.X;
-                    actY = audTile.SquareCoords.Y;
-                    if (audTile.IsOccupiedByActor)
+            local isBagStep1 = (this.m.PlanBBagStep2 != null);
+            if (!isBagStep1)
+            {
+                local execCmd = this.m.LastPlanBCmd;
+                if (execCmd == null && pbSt.PlanBAtomicCmd != null && pbSt.PlanBAtomicCmd.ActorID == _entity.getID())
+                    execCmd = pbSt.PlanBAtomicCmd;
+                local actSid = "";
+                try { if (this.m.Skill != null) actSid = this.m.Skill.getID(); } catch (eAud1) {}
+                if (actSid == "" && this.m.Mode == "wait") actSid = "wait";
+                else if (actSid == "" && this.m.Mode == "planb_hold_pass") actSid = "hold_pass";
+                else if (actSid == "" && this.m.Mode == "planb_cover_pull") actSid = "move";
+                else if (actSid == "" && (this.m.Mode == "switch_melee" || this.m.Mode == "hybrid_ranged_swap" || this.m.Mode == "planb_stow_offhand")) actSid = "qh_swap";
+                local audTile = (this.m.Mode == "planb_step_attack" && this.m.ReapAimTile != null) ? this.m.ReapAimTile : this.m.TargetTile;
+                local actTgtId = -1, actX = -1, actY = -1;
+                try {
+                    if (audTile != null)
                     {
-                        local ae = audTile.getEntity();
-                        if (ae != null && !::MSU.isNull(ae)) actTgtId = ae.getID();
+                        actX = audTile.SquareCoords.X;
+                        actY = audTile.SquareCoords.Y;
+                        if (audTile.IsOccupiedByActor)
+                        {
+                            local ae = audTile.getEntity();
+                            if (ae != null && !::MSU.isNull(ae)) actTgtId = ae.getID();
+                        }
                     }
-                }
-            } catch (eAud2) {}
-            ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbSt, "executed", execCmd, actSid, actTgtId, actX, actY, "");
+                } catch (eAud2) {}
+                ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbSt, "executed", execCmd, actSid, actTgtId, actX, actY, "");
+                ++::BGP.Autopilot.Frontline.Perf.PlanBAtomicOverrides;
+            }
             this.m.LastPlanBCmd = null;
             if (pbSt.PlanBAtomicCmd != null && pbSt.PlanBAtomicCmd.ActorID == _entity.getID())
                 pbSt.PlanBAtomicCmd = null;
-            ++::BGP.Autopilot.Frontline.Perf.PlanBAtomicOverrides;
         }
         if (this.m.Mode == "wait")
         {
@@ -3155,8 +3319,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (this.m.Mode == "unbag_net")
         {
             local net = this.m.WeaponToEquip;
+            local step2 = this.m.PlanBBagStep2;
             this.m.Mode = null;
             this.m.WeaponToEquip = null;
+            this.m.PlanBBagStep2 = null;
+            local equippedOk = false;
             if (net != null)
             {
                 local items = _entity.getItems();
@@ -3180,6 +3347,52 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     items.equip(net);
                     items.payForAction(swapList);
                     this.getAgent().getIntentions().IsChangingWeapons = true;
+                    equippedOk = true;
+                }
+            }
+            if (step2 != null)
+            {
+                local pbSt2 = ::BGP.Autopilot.Frontline.battleState();
+                local resolvedSid = "";
+                if (equippedOk)
+                {
+                    local wl = [];
+                    if (step2.OrigSkillID == "bag:throw_net") wl = ["actives.throw_net"];
+                    else if (step2.OrigSkillID == "bag:fire_bomb") wl = ["actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"];
+                    else if (step2.OrigSkillID == "bag:daze_bomb") wl = ["actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"];
+                    else if (step2.OrigSkillID == "bag:smoke_bomb") wl = ["actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"];
+                    else if (step2.OrigSkillID == "bag:acid_flask") wl = ["actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"];
+                    else if (step2.OrigSkillID == "bag:holy_water") wl = ["actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"];
+                    else if (step2.OrigSkillID == "bag:grave_chill_bomb") wl = ["actives.rf_throw_grave_chill_bomb"];
+                    local sksPost = _entity.getSkills();
+                    foreach (candSid in wl)
+                    {
+                        if (sksPost.getSkillByID(candSid) != null)
+                        {
+                            resolvedSid = candSid;
+                            break;
+                        }
+                    }
+                }
+                if (equippedOk && resolvedSid != "")
+                {
+                    pbSt2.PlanBAtomicCmd = {
+                        ActorID = _entity.getID(),
+                        Round = step2.Round,
+                        Kind = step2.Kind,
+                        SkillID = resolvedSid,
+                        TargetExtID = step2.TargetExtID,
+                        DestX = step2.DestX,
+                        DestY = step2.DestY,
+                        Gap = step2.Gap,
+                        ReqID = step2.ReqID,
+                        FromBagStep2 = true,
+                        OrigSkillID = step2.OrigSkillID
+                    };
+                }
+                else
+                {
+                    ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbSt2, "rejected", step2.OrigCmd, "", -1, -1, -1, "bag_step1_equip_failed");
                 }
             }
             return true;
@@ -3190,8 +3403,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             local isHybrid = (this.m.Mode == "hybrid_ranged_swap");
             local isOutOfAmmo = (this.m.Mode == "out_of_ammo_melee");
             local w = this.m.WeaponToEquip;
+            local step2M = this.m.PlanBBagStep2;
             this.m.Mode = null;
             this.m.WeaponToEquip = null;
+            this.m.PlanBBagStep2 = null;
+            local equippedOkM = false;
             if (w != null)
             {
                 local items = _entity.getItems();
@@ -3219,6 +3435,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     items.payForAction(swapList);
                     local ag = this.getAgent();
                     ag.getIntentions().IsChangingWeapons = true;
+                    equippedOkM = true;
                     if (isOutOfAmmo)
                     {
                         if ("_autopilot" in _entity.m)
@@ -3258,6 +3475,36 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                         }
                     }
+                }
+            }
+            if (step2M != null)
+            {
+                local pbSt2M = ::BGP.Autopilot.Frontline.battleState();
+                local resolvedSidM = "";
+                if (equippedOkM && step2M.OrigSkillID == "bag:disarm")
+                {
+                    if (_entity.getSkills().getSkillByID("actives.disarm") != null)
+                        resolvedSidM = "actives.disarm";
+                }
+                if (equippedOkM && resolvedSidM != "")
+                {
+                    pbSt2M.PlanBAtomicCmd = {
+                        ActorID = _entity.getID(),
+                        Round = step2M.Round,
+                        Kind = step2M.Kind,
+                        SkillID = resolvedSidM,
+                        TargetExtID = step2M.TargetExtID,
+                        DestX = step2M.DestX,
+                        DestY = step2M.DestY,
+                        Gap = step2M.Gap,
+                        ReqID = step2M.ReqID,
+                        FromBagStep2 = true,
+                        OrigSkillID = step2M.OrigSkillID
+                    };
+                }
+                else
+                {
+                    ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbSt2M, "rejected", step2M.OrigCmd, "", -1, -1, -1, "bag_step1_equip_failed");
                 }
             }
             return true;

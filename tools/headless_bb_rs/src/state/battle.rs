@@ -78,7 +78,7 @@ pub struct FlatBattleState {
     pub live_root_orig_fat: i16,
     pub live_root_orig_us: u8,
     pub live_root_slot_tgt_mask: [u64; MAX_SKILL_SLOTS],
-    pub live_root_slot_has_mask: u16,
+    pub live_root_slot_has_mask: u32,
     pub live_root_ssid_tgt_masks: [(u8, u64); 24],
     pub n_live_root_ssid_tgt_masks: u8,
 }
@@ -299,7 +299,7 @@ impl FlatBattleState {
         }
         let bit = 1u64 << target_uid;
         if let Some(si) = slot_idx {
-            if si < MAX_SKILL_SLOTS && (self.live_root_slot_has_mask & (1u16 << si)) != 0 {
+            if si < MAX_SKILL_SLOTS && (self.live_root_slot_has_mask & (1u32 << si)) != 0 {
                 return (self.live_root_slot_tgt_mask[si] & bit) != 0;
             }
         }
