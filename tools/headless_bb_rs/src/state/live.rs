@@ -485,6 +485,9 @@ pub fn parse_live_public_json_with_skill_maps(
             if let Some(bm) = av.get("bombs").and_then(|x| x.as_u64()) {
                 a.bomb_mask |= (bm & 0xFF) as u8;
             }
+            // Legacy "bombs" has only a global sling bit. Never spread it across subtypes.
+            a.sling_bomb_mask = av.get("slingBombs").and_then(Value::as_u64).unwrap_or(0) as u8
+                & (BOMB_ANY_MASK & !BOMB_GRAVE_CHILL);
             let has_explicit_bag_bombs = if let Some(bbm) = av.get("bagBombs").and_then(|x| x.as_u64()) {
                 a.bag_bomb_mask = (bbm as u8) & BOMB_ANY_MASK;
                 if a.bag_bomb_mask != 0 {
@@ -694,6 +697,8 @@ pub fn parse_live_public_json_with_skill_maps(
             }
             if let Some(fst) = av.get("frzSt").and_then(|x| x.as_u64()) {
                 a.frenzy_stacks = fst.min(2) as u8;
+                // dMin/dMax are raw rolls. The live slot ratio cancels common DamageTotalMult.
+                a.dmg_tot_mult *= 1.0 + 0.10 * f32::from(a.frenzy_stacks);
             }
             if let Some(fap) = av.get("frzAp").and_then(|x| x.as_i64()) {
                 a.frenzy_ap_bonus = fap.clamp(0, 4) as i8;
@@ -704,6 +709,7 @@ pub fn parse_live_public_json_with_skill_maps(
             if let Some(lvl) = av.get("lvl").and_then(|x| x.as_u64()) {
                 a.actor_level = lvl.clamp(1, 255) as u8;
             }
+            a.cmd_owner_count = av.get("cmdOwnerCnt").and_then(Value::as_u64).unwrap_or(0).min(16) as u8;
             if let Some(cc) = av.get("cmdCnt").and_then(|x| x.as_u64()) {
                 a.cmd_link_count = cc.min(16) as u8;
             }

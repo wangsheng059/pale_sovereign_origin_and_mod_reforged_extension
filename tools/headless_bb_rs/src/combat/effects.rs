@@ -49,7 +49,7 @@ pub fn check_command_link_pain_trigger(b: &mut FlatBattleState, victim_uid: usiz
         return;
     }
     let v = b.actors[victim_uid];
-    if v.cmd_link_count < 5 || v.cmd_pain_done != 0 || v.is_summon() {
+    if v.cmd_link_count < 5 || v.cmd_pain_done != 0 {
         return;
     }
     let hp_trig = !is_lethal && v.hp > 0 && (v.hp as i32) * 4 < (v.hp_max.max(1) as i32);
@@ -67,7 +67,9 @@ pub fn check_command_link_pain_trigger(b: &mut FlatBattleState, victim_uid: usiz
             continue;
         }
         let a = &b.actors[u];
-        if a.alive() && a.side == v_side && !a.is_summon() && a.cmd_link_count > 0 {
+        // getCompany considers living, placed faction members, not the whole allied side.
+        // Recipients need not own the triggering effect themselves.
+        if a.alive() && a.tile >= 0 && a.side == v_side && a.faction == v.faction {
             others[n_others] = u;
             n_others += 1;
             if a.cultist_tier >= 4 {

@@ -936,6 +936,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             try {
                 local bNet = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
                 local equipBombM = 0;
+                local slingBombM = 0;
                 local bagBombM = 0;
                 foreach (bPair in [
                     [1, "actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"],
@@ -954,7 +955,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (hasThrowB || hasSlingB)
                     {
                         equipBombM = equipBombM | bPair[0];
-                        if (hasSlingB) equipBombM = equipBombM | 32;
+                        if (hasSlingB)
+                        {
+                            slingBombM = slingBombM | bPair[0];
+                            equipBombM = equipBombM | 32;
+                        }
                     }
                 }
                 local gcEqSk = uSk.getSkillByID("actives.rf_throw_grave_chill_bomb");
@@ -1032,6 +1037,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local onlyInBagM = bagBombM & (~(equipBombM & 159));
                 local bombM = equipBombM | bagBombM | (onlyInBagM != 0 ? 64 : 0);
                 if (bombM != 0) s += ",\"bombs\":" + bombM;
+                if (slingBombM != 0) s += ",\"slingBombs\":" + slingBombM;
                 if (onlyInBagM != 0) s += ",\"bagBombs\":" + onlyInBagM;
                 if (bagSlotArr.len() > 0)
                 {
@@ -1215,6 +1221,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local uLvl = u.getLevel().tointeger();
                 if (uLvl > 1) s += ",\"lvl\":" + uLvl;
             } catch (eLvl) {}
+            // The holder's opening tally is fixed. Do not count current weapons after swaps.
+            try {
+                local fleshOwner = uSk.getSkillByID("perk.bgp_one_flesh");
+                if (fleshOwner != null && u.getFaction() == ::Const.Faction.Player)
+                    s += ",\"cmdOwnerCnt\":" + fleshOwner.getCount().tointeger();
+            } catch (eOwnerCnt) {}
             if (uSk.hasSkill("effects.bgp_command_link"))
             {
                 try {
@@ -2459,6 +2471,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
 
 // Gen 88 Round 5.2 (Table 1): Enumerate all live legal active actions on the current tactical state
 // for 4-Table synchronization auditing (`Table 1 Live Legal -> Table 2 Rust Pre-Prune -> Table 3 Rust Post-Prune -> Table 4 Actual Exec`).
+// Reforged stores Combo on the perk, including while it is hidden.
+F.planBBagActionAP <- function( _skills )
+{
+    local combo = _skills.getSkillByID("perk.rf_combo");
+    return (combo != null && combo.m.IsInEffect) ? 4 : 5;
+}
+
 F.enumerateLiveLegalActions <- function( _entity )
 {
     local out = [];
@@ -2541,7 +2560,7 @@ F.enumerateLiveLegalActions <- function( _entity )
         local curFatB = _entity.getFatigue();
         local fatMaxB = _entity.getFatigueMax();
         local isUndB = _entity.getFlags().has("undead");
-        local estActApB = sksBag.hasSkill("effects.rf_combo") ? 4 : 5;
+        local estActApB = F.planBBagActionAP(sksBag);
         local bagItems = itemsBag.getAllItemsAtSlot(::Const.ItemSlot.Bag);
         local seenBagKind = {};
         foreach (bi in bagItems)

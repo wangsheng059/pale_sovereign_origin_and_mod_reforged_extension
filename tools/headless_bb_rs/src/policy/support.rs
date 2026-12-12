@@ -169,75 +169,95 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
     }
 }
 
-/// Alchemy bombs & flasks (`0=fire`, `1=daze`, `2=smoke`, `3=acid`, `4=holy`, `5=rf_grave_chill`; hand-thrown 1..3 or Sling 2..6).
-/// Exact BB/Modular Vanilla/Reforged legality: `acid`/`holy`/`grave_chill` require occupied target tile; `grave_chill` cannot throw uphill!
+/// Source, cost and targeting must agree between search and the simulated action.
+pub(super) struct BombAction {
+    bit: u8,
+    sub: i16,
+    in_bag: bool,
+    sling: bool,
+    sw_ap: i16,
+    ap_c: i16,
+    fat_c: i16,
+    min_r: i32,
+    max_r: i32,
+}
+
+impl BombAction {
+    pub(super) fn prepare(b: &FlatBattleState, uid: usize, sub: i16) -> Option<Self> {
+        let a = &b.actors[uid];
+        let bit = match sub {
+            BOMB_SUB_FIRE => BOMB_FIRE,
+            BOMB_SUB_DAZE => BOMB_DAZE,
+            BOMB_SUB_SMOKE => BOMB_SMOKE,
+            BOMB_SUB_ACID => BOMB_ACID,
+            BOMB_SUB_HOLY => BOMB_HOLY,
+            BOMB_SUB_GRAVE_CHILL => BOMB_GRAVE_CHILL,
+            _ => return None,
+        };
+        if a.bomb_mask & bit == 0 || a.tile < 0 {
+            return None;
+        }
+        let ssid = bomb_ssid_from_sub(sub);
+        let slot = a.find_skill_slot(ssid);
+        if slot.is_some() && a.is_live_slot_root_unusable(ssid) {
+            return None;
+        }
+        let in_bag = slot.is_none() && a.bag_bomb_mask & bit != 0;
+        // Old payloads with no slot may identify a single equipped sling subtype.
+        let equipped = a.bomb_mask & BOMB_ANY_MASK & !a.bag_bomb_mask & !BOMB_GRAVE_CHILL;
+        let legacy_sling = slot.is_none() && a.sling_bomb_mask == 0
+            && equipped == bit && a.bomb_mask & BOMB_SLING_RANGE != 0;
+        let sling = !in_bag && sub != BOMB_SUB_GRAVE_CHILL
+            && (a.sling_bomb_mask & bit != 0 || legacy_sling
+                || slot.is_some_and(|s| s.flags & SSLOT_FL_LIVE_CHECKED == 0 && (s.min_r >= 2 || s.max_r >= 5)));
+        if sling && zoc_count_at(b, a.tile, a.side) > 0 {
+            return None;
+        }
+        let sw_ap = if in_bag { quick_hands_swap_ap(a, false, false) } else { 0 };
+        let def_fat = if sling { 25 } else if sub == BOMB_SUB_GRAVE_CHILL && a.perks & PERK_MAST_THROWING != 0 {
+            15
+        } else {
+            20
+        };
+        let (ap_c, fat_c) = a.slot_ap_fat(ssid, 5, def_fat);
+        if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            return None;
+        }
+        let (min_r, max_r) = a.slot_range(ssid, if sling { 2 } else { 1 }, if sling { 6 } else { 3 });
+        Some(Self { bit, sub, in_bag, sling, sw_ap, ap_c, fat_c, min_r, max_r })
+    }
+
+    pub(super) fn can_target(&self, b: &FlatBattleState, uid: usize, tile: i16) -> bool {
+        if tile < 0 || tile as usize >= b.map.n_tiles {
+            return false;
+        }
+        let origin = b.actors[uid].tile;
+        if tile == origin {
+            return self.sub == BOMB_SUB_SMOKE && !self.sling;
+        }
+        let delta = b.map.levels[origin as usize] - b.map.levels[tile as usize];
+        let extra = if self.sling { delta.max(0) as i32 } else { 0 };
+        let d = b.map.tile_dist(origin, tile);
+        if d < self.min_r || d > self.max_r + extra || !has_los(&b.map, origin, tile) {
+            return false;
+        }
+        let occ = b.occ_actor[tile as usize];
+        match self.sub {
+            BOMB_SUB_GRAVE_CHILL => (0..=3).contains(&delta) && occ >= 0 && is_grave_chill_valid(&b.actors[occ as usize]),
+            BOMB_SUB_ACID | BOMB_SUB_HOLY => occ >= 0,
+            _ => true,
+        }
+    }
+}
+
 pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16, bomb_sub: i16) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive() || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
+    if uid >= b.n_actors || !b.actors[uid].alive() {
         return false;
     }
-    let bit = match bomb_sub {
-        BOMB_SUB_FIRE => BOMB_FIRE,
-        BOMB_SUB_DAZE => BOMB_DAZE,
-        BOMB_SUB_SMOKE => BOMB_SMOKE,
-        BOMB_SUB_ACID => BOMB_ACID,
-        BOMB_SUB_HOLY => BOMB_HOLY,
-        BOMB_SUB_GRAVE_CHILL => BOMB_GRAVE_CHILL,
-        _ => return false,
-    };
+    let Some(action) = BombAction::prepare(b, uid, bomb_sub) else { return false; };
+    if !action.can_target(b, uid, dest_tile) { return false; }
+    let BombAction { bit, in_bag, sw_ap, ap_c, fat_c, .. } = action;
     let a = b.actors[uid];
-    if (a.bomb_mask & bit) == 0 {
-        return false;
-    }
-    let b_ssid = bomb_ssid_from_sub(bomb_sub);
-    let slot_opt = a.find_skill_slot(b_ssid);
-    if slot_opt.is_some() && a.is_live_slot_root_unusable(b_ssid) {
-        return false;
-    }
-    let has_sling = bomb_sub != BOMB_SUB_GRAVE_CHILL
-        && ((a.bomb_mask & BOMB_SLING_RANGE) != 0
-            || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5));
-    let in_bag = slot_opt.is_none() && !has_sling && ((a.bag_bomb_mask & bit) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
-    let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
-    let def_fat = if has_sling {
-        25
-    } else if bomb_sub == BOMB_SUB_GRAVE_CHILL && (a.perks & PERK_MAST_THROWING) != 0 {
-        15
-    } else {
-        20
-    };
-    let (ap_c, fat_c) = a.slot_ap_fat(b_ssid, 5, def_fat);
-    let (min_r, base_max_r) = a.slot_range(b_ssid, if has_sling { 2 } else { 1 }, if has_sling { 6 } else { 3 });
-    if has_sling && zoc_count_at(b, a.tile, a.side) > 0 {
-        return false;
-    }
-    let elev_b = if has_sling {
-        (b.map.levels[a.tile as usize] - b.map.levels[dest_tile as usize]).max(0) as i32
-    } else {
-        0
-    };
-    let max_r = base_max_r + elev_b;
-    let d = b.map.tile_dist(a.tile, dest_tile);
-    if d < min_r || d > max_r || !has_los(&b.map, a.tile, dest_tile) {
-        return false;
-    }
-    if bomb_sub == BOMB_SUB_GRAVE_CHILL {
-        // Gen 88 (#69): `rf_throw_grave_chill_bomb_skill.nut` forbids throwing uphill (`dest.Level > orig.Level`),
-        // requires `|dL| <= 3`, and requires an occupied valid target actor!
-        let orig_lvl = b.map.levels[a.tile as usize];
-        let dest_lvl = b.map.levels[dest_tile as usize];
-        if dest_lvl > orig_lvl || (orig_lvl - dest_lvl).abs() > 3 {
-            return false;
-        }
-        let occ = b.occ_actor[dest_tile as usize];
-        if occ < 0 || !is_grave_chill_valid(&b.actors[occ as usize]) {
-            return false;
-        }
-    } else if matches!(bomb_sub, BOMB_SUB_ACID | BOMB_SUB_HOLY) && b.occ_actor[dest_tile as usize] < 0 {
-        return false;
-    }
-    if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
-        return false;
-    }
     if in_bag && sw_ap == 0 {
         consume_free_item_swap(&mut b.actors[uid], false, false);
     }
@@ -251,6 +271,10 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     apply_fly_swarm_action_fatigue(b, uid);
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[uid].bomb_mask &= !bit;
+    b.actors[uid].sling_bomb_mask &= !bit;
+    if b.actors[uid].sling_bomb_mask == 0 {
+        b.actors[uid].bomb_mask &= !BOMB_SLING_RANGE;
+    }
     b.actors[uid].bag_bomb_mask &= !bit;
     if b.actors[uid].bag_bomb_mask == 0 {
         b.actors[uid].bomb_mask &= !BOMB_IN_BAG;

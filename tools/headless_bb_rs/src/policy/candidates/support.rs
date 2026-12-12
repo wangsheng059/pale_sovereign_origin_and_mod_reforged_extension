@@ -1,6 +1,7 @@
 //! Tactical utility, ally support and consumables.
 
 use super::*;
+use crate::policy::support::BombAction;
 
 pub(super) fn add_support_and_items(
     ctx: &CandidateContext<'_>,
@@ -504,31 +505,13 @@ pub(super) fn add_support_and_items(
     }
     // (70) Alchemy Bombs & Flasks (`fire`, `daze`, `smoke`, `acid`, `holy`; equipped, Sling, or Quick Hands bag)
     if (a.bomb_mask & BOMB_ANY_MASK) != 0 {
-        for (bit, bsub) in [
-            (BOMB_FIRE, BOMB_SUB_FIRE),
-            (BOMB_DAZE, BOMB_SUB_DAZE),
-            (BOMB_ACID, BOMB_SUB_ACID),
-            (BOMB_HOLY, BOMB_SUB_HOLY),
-        ] {
-            if (a.bomb_mask & bit) == 0 { continue; }
-            let b_ssid = bomb_ssid_from_sub(bsub);
-            let slot_opt = a.find_skill_slot(b_ssid);
-            if slot_opt.is_some() && a.is_live_slot_root_unusable(b_ssid) { continue; }
-            let has_sling = (a.bomb_mask & BOMB_SLING_RANGE) != 0
-                || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5);
-            if has_sling && my_zoc > 0 { continue; }
-            let in_bag = slot_opt.is_none() && !has_sling && ((a.bag_bomb_mask & bit) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
-            let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
-            let (b_ap, b_fat) = a.slot_ap_fat(b_ssid, 5, if has_sling { 25 } else { 20 });
-            let (b_rmin, b_rmax_base) = a.slot_range(b_ssid, if has_sling { 2 } else { 1 }, if has_sling { 6 } else { 3 });
-            if a.ap < sw_ap + b_ap || (a.uses_fatigue() && a.fat + b_fat > a.fat_max) { continue; }
+        for bsub in [BOMB_SUB_FIRE, BOMB_SUB_DAZE, BOMB_SUB_ACID, BOMB_SUB_HOLY] {
+            let Some(action) = BombAction::prepare(b, uid, bsub) else { continue; };
             let mut best_b: Option<(f32, i16)> = None;
             for &fi in foes {
                 let fe = &b.actors[fi];
                 let ft = fe.tile;
-                let d = b.map.tile_dist(a.tile, ft);
-                let elev_b = if has_sling { (b.map.levels[a.tile as usize] - b.map.levels[ft as usize]).max(0) as i32 } else { 0 };
-                if d < b_rmin || d > b_rmax_base + elev_b || !has_los(&b.map, a.tile, ft) { continue; }
+                if !action.can_target(b, uid, ft) { continue; }
                 if bsub == BOMB_SUB_HOLY && !fe.is_undead() { continue; }
                 let mut n_foe = 0i32;
                 let mut n_ally = 0i32;
@@ -553,94 +536,62 @@ pub(super) fn add_support_and_items(
             }
         }
         // Smoke Bomb: rescue pinned low-HP ally (or self) from ZoC!
-        if (a.bomb_mask & BOMB_SMOKE) != 0 {
-            let slot_opt = a.find_skill_slot(SSID_BOMB_SMOKE);
-            let has_sling = (a.bomb_mask & BOMB_SLING_RANGE) != 0
-                || slot_opt.map_or(false, |sl| sl.min_r >= 2 || sl.max_r >= 5);
-            let in_bag = slot_opt.is_none() && !has_sling && ((a.bag_bomb_mask & BOMB_SMOKE) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
-            let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
-            let (b_ap, b_fat) = a.slot_ap_fat(SSID_BOMB_SMOKE, 5, if has_sling { 25 } else { 20 });
-            let (b_rmin, b_rmax_base) = a.slot_range(SSID_BOMB_SMOKE, if has_sling { 2 } else { 1 }, if has_sling { 6 } else { 3 });
-            if !(slot_opt.is_some() && a.is_live_slot_root_unusable(SSID_BOMB_SMOKE))
-                && !(has_sling && my_zoc > 0)
-                && a.ap >= sw_ap + b_ap
-                && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max)
-            {
-                let mut best_sm: Option<(f32, i16)> = None;
-                for j in 0..b.n_actors {
-                    let al = &b.actors[j];
-                    if al.alive() && al.side == side && !al.is_summon() && al.tile >= 0
-                        && zoc_count_at(b, al.tile, side) >= 1 && al.hp_pct() < 0.50
-                    {
-                        let d = b.map.tile_dist(a.tile, al.tile);
-                        let elev_b = if has_sling { (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).max(0) as i32 } else { 0 };
-                        if ((!has_sling && d == 0) || (d >= b_rmin && d <= b_rmax_base + elev_b)) && (al.effects & EFF_COVERED_BY_ALLY) == 0 {
-                            let sc = (1.0 - al.hp_pct()) * 90.0 + if al.is_chief() || al.is_ranged() { 40.0 } else { 0.0 };
-                            if best_sm.map_or(true, |(bs, _)| sc > bs) { best_sm = Some((sc, al.tile)); }
-                        }
+        if let Some(action) = BombAction::prepare(b, uid, BOMB_SUB_SMOKE) {
+            let mut best_sm: Option<(f32, i16)> = None;
+            for j in 0..b.n_actors {
+                let al = &b.actors[j];
+                if al.alive() && al.side == side && !al.is_summon() && al.tile >= 0
+                    && zoc_count_at(b, al.tile, side) >= 1 && al.hp_pct() < 0.50
+                {
+                    if action.can_target(b, uid, al.tile) && (al.effects & EFF_COVERED_BY_ALLY) == 0 {
+                        let sc = (1.0 - al.hp_pct()) * 90.0 + if al.is_chief() || al.is_ranged() { 40.0 } else { 0.0 };
+                        if best_sm.map_or(true, |(bs, _)| sc > bs) { best_sm = Some((sc, al.tile)); }
                     }
                 }
-                if let Some((_, st)) = best_sm {
-                    push_cand_dedup(alts, CandidateAction { kind: THROW_BOMB_KIND, dest_tile: st, target_uid: BOMB_SUB_SMOKE, prio_q: 93 });
-                }
+            }
+            if let Some((_, st)) = best_sm {
+                push_cand_dedup(alts, CandidateAction { kind: THROW_BOMB_KIND, dest_tile: st, target_uid: BOMB_SUB_SMOKE, prio_q: 93 });
             }
         }
         // Gen 88 (#69 & Round 5.3): Reforged Grave Chill Bomb (`actives.rf_throw_grave_chill_bomb`, 5 AP / 20 Fat, r=1..3, no uphill throw!, bag swap AP aware!)
-        if (a.bomb_mask & BOMB_GRAVE_CHILL) != 0 {
-            let slot_opt = a.find_skill_slot(SSID_BOMB_GRAVE_CHILL);
-            if !(slot_opt.is_some() && a.is_live_slot_root_unusable(SSID_BOMB_GRAVE_CHILL)) {
-                let in_bag = slot_opt.is_none() && ((a.bag_bomb_mask & BOMB_GRAVE_CHILL) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0);
-                let sw_ap = if in_bag { quick_hands_swap_ap(&a, false, false) } else { 0 };
-                let def_gc_fat = if (a.perks & PERK_MAST_THROWING) != 0 { 15 } else { 20 };
-                let (gc_ap, gc_fat) = a.slot_ap_fat(SSID_BOMB_GRAVE_CHILL, 5, def_gc_fat);
-                let (gc_rmin, gc_rmax) = a.slot_range(SSID_BOMB_GRAVE_CHILL, 1, 3);
-                if a.ap >= sw_ap + gc_ap && (!a.uses_fatigue() || a.fat + gc_fat <= a.fat_max) {
-                    let my_lvl = b.map.levels[a.tile as usize];
-                    let mut best_gc: Option<(f32, i16)> = None;
-                    for &fi in foes {
-                        let fe = &b.actors[fi];
-                        if !is_grave_chill_valid(fe) {
-                            continue;
-                        }
-                        let ft = fe.tile;
-                        let d = b.map.tile_dist(a.tile, ft);
-                        let ft_lvl = b.map.levels[ft as usize];
-                        if d < gc_rmin || d > gc_rmax || ft_lvl > my_lvl || (my_lvl - ft_lvl).abs() > 3 || !has_los(&b.map, a.tile, ft) {
-                            continue;
-                        }
-                        let mut n_foe_v = 1.0f32;
-                        let mut n_ally_v = 0.0f32;
-                        for dir in 0..6 {
-                            let nb = b.map.neighbors[ft as usize][dir];
-                            if nb >= 0 && b.map.levels[nb as usize] <= ft_lvl && b.occ_actor[nb as usize] >= 0 {
-                                let ou = b.occ_actor[nb as usize] as usize;
-                                let o = &b.actors[ou];
-                                if is_grave_chill_valid(o) {
-                                    if o.side == side {
-                                        n_ally_v += 1.0;
-                                    } else {
-                                        n_foe_v += 0.33;
-                                    }
-                                }
+        if let Some(action) = BombAction::prepare(b, uid, BOMB_SUB_GRAVE_CHILL) {
+            let mut best_gc: Option<(f32, i16)> = None;
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                let ft = fe.tile;
+                if !action.can_target(b, uid, ft) { continue; }
+                let ft_lvl = b.map.levels[ft as usize];
+                let mut n_foe_v = 1.0f32;
+                let mut n_ally_v = 0.0f32;
+                for dir in 0..6 {
+                    let nb = b.map.neighbors[ft as usize][dir];
+                    if nb >= 0 && b.map.levels[nb as usize] <= ft_lvl && b.occ_actor[nb as usize] >= 0 {
+                        let ou = b.occ_actor[nb as usize] as usize;
+                        let o = &b.actors[ou];
+                        if is_grave_chill_valid(o) {
+                            if o.side == side {
+                                n_ally_v += 1.0;
+                            } else {
+                                n_foe_v += 0.33;
                             }
                         }
-                        let sc = n_foe_v * 48.0 - n_ally_v * 32.0 + enemy_threat_score(fe) * 0.45;
-                        if sc > 15.0 && best_gc.map_or(true, |(bs, _)| sc > bs) {
-                            best_gc = Some((sc, ft));
-                        }
-                    }
-                    if let Some((_, bt)) = best_gc {
-                        push_cand_dedup(
-                            alts,
-                            CandidateAction {
-                                kind: THROW_BOMB_KIND,
-                                dest_tile: bt,
-                                target_uid: BOMB_SUB_GRAVE_CHILL,
-                                prio_q: 93,
-                            },
-                        );
                     }
                 }
+                let sc = n_foe_v * 48.0 - n_ally_v * 32.0 + enemy_threat_score(fe) * 0.45;
+                if sc > 15.0 && best_gc.map_or(true, |(bs, _)| sc > bs) {
+                    best_gc = Some((sc, ft));
+                }
+            }
+            if let Some((_, bt)) = best_gc {
+                push_cand_dedup(
+                    alts,
+                    CandidateAction {
+                        kind: THROW_BOMB_KIND,
+                        dest_tile: bt,
+                        target_uid: BOMB_SUB_GRAVE_CHILL,
+                        prio_q: 93,
+                    },
+                );
             }
         }
     }

@@ -59,8 +59,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     // registering `RF_isNewSkillUseOrEntity` (`bone_breaker_hit_mask`) and `__TargetsThisTurn`.
     if executed {
         if let Some((actual_tgt, hp_dmg, is_blunt_atk, last_is_head)) = last_bb_hit {
-            if hp_dmg >= 1
-                && !prof.is_crush_armor
+            if !prof.is_crush_armor
                 && is_blunt_atk
                 && (b.actors[atk_uid].perks2 & PERK2_BONE_BREAKER) != 0
                 && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0
@@ -80,7 +79,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
                             b.actors[atk_uid].bone_breaker_hit_mask |= bb_bit;
                             b.actors[atk_uid].bone_breaker_turn_mask |= bb_bit;
                             // Gen 88 Round 5.3 (#81): Exact per-body-part Blunt injury pool (`MV_selectInjury` / `ExcludedInjuries`)
-                            if b.actors[actual_tgt].has_avail_blunt_injury(last_is_head) {
+                            if hp_dmg > 0 && b.actors[actual_tgt].has_avail_blunt_injury(last_is_head) {
                                 b.actors[actual_tgt].consume_blunt_injury(last_is_head);
                             }
                         }
@@ -1564,9 +1563,8 @@ fn execute_attack_hit(
     }
     // Gen 88 (#81): Record last landed hit (`onBeforeTargetHit`) so `execute_attack` evaluates
     // `perk.rf_bone_breaker` once post-skill (`onAnySkillExecuted`) after checking 1H 50% roll & body-part injury pool.
-    if hp_dmg >= 1 && !prof.is_crush_armor && is_blunt_atk {
-        *bb_last_hit = Some((actual_tgt, hp_dmg, is_blunt_atk, is_head));
-    }
+    // onBeforeTargetHit replaces the prior record even when only armor was damaged.
+    *bb_last_hit = Some((actual_tgt, hp_dmg, is_blunt_atk, is_head));
     // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)
     if hp_dmg >= 15 || ((b.actors[atk_uid].perks & PERK_FEARSOME) != 0 && hp_dmg >= 1) {
         let fearsome_pen = if (b.actors[atk_uid].perks & PERK_FEARSOME) != 0 {
@@ -1631,4 +1629,29 @@ fn execute_attack_hit(
         }
     }
     true
+}
+
+// Keep this test next to the private multi-hit accumulator.
+#[test]
+fn test_r54_last_blunt_hit_replaces_earlier_hp_damage() {
+    let mut b = crate::tests_gen88_round5_4::blunt_scene();
+    let mut p = AttackProfile::primary_of(&b.actors[0]);
+    p.no_hitchance = true;
+    p.dmg_meta = SDMG_KNOWN | SDMG_BLUNT | SDMG_IS_WEAPON;
+    let mut last = None;
+    assert!(execute_attack_hit(&mut b, 0, 1, &p, &mut last));
+    assert!(last.is_some_and(|(target, hp, blunt, _)| target == 1 && hp > 0 && blunt));
+    let hp = b.actors[1].hp;
+    b.actors[1].body_arm = 300;
+    b.actors[1].body_arm_max = 300;
+    b.actors[1].head_arm = 300;
+    b.actors[1].head_arm_max = 300;
+    p.ap_cost = 0;
+    p.fat_cost = 0;
+    p.later_hit = true;
+    assert!(execute_attack_hit(&mut b, 0, 1, &p, &mut last));
+    assert_eq!(b.actors[1].hp, hp);
+    assert!(b.actors[1].body_arm < 300 || b.actors[1].head_arm < 300);
+    assert!(last.is_some_and(|(target, hp, blunt, _)| target == 1 && hp == 0 && blunt),
+        "an armor-only final hit must replace earlier HP damage, got {last:?}");
 }

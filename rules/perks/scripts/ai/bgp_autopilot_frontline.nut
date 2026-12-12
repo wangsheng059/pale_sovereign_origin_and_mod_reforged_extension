@@ -622,7 +622,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                             local itemsBN = _entity.getItems();
                                             local curMainBN = itemsBN.getItemAtSlot(::Const.ItemSlot.Mainhand);
                                             local needDropMainBN = (curMainBN != null && curMainBN.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
-                                            local estNetAp = sks.hasSkill("effects.rf_combo") ? 4 : 5;
+                                            local estNetAp = F.planBBagActionAP(sks);
                                             foreach (bi in itemsBN.getAllItemsAtSlot(::Const.ItemSlot.Bag))
                                             {
                                                 if (bi != null && (bi.getID() == "tool.throwing_net" || bi.getID() == "tool.reinforced_throwing_net"))
@@ -673,7 +673,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                             local itemsBW = _entity.getItems();
                                             local curMainBW = itemsBW.getItemAtSlot(::Const.ItemSlot.Mainhand);
                                             local curOffBW = itemsBW.getItemAtSlot(::Const.ItemSlot.Offhand);
-                                            local estDisAp = sks.hasSkill("effects.rf_combo") ? 4 : 5;
+                                            local estDisAp = F.planBBagActionAP(sks);
                                             foreach (bi in itemsBW.getAllItemsAtSlot(::Const.ItemSlot.Bag))
                                             {
                                                 if (bi != null && bi.getID().find("whip") != null)
@@ -1097,7 +1097,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                                     local itemsBB = _entity.getItems();
                                                     local curMainBB = itemsBB.getItemAtSlot(::Const.ItemSlot.Mainhand);
                                                     local needDropMainBB = (curMainBB != null && curMainBB.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
-                                                    local estBmAp = sks.hasSkill("effects.rf_combo") ? 4 : 5;
+                                                    local estBmAp = F.planBBagActionAP(sks);
                                                     foreach (biBm in itemsBB.getAllItemsAtSlot(::Const.ItemSlot.Bag))
                                                     {
                                                         if (biBm != null && biBm.getID().find(bKeyB) != null)

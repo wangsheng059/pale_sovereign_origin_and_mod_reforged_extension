@@ -353,7 +353,7 @@ impl LiveActorSkillMap {
                 let bomb_res = |ssid: u8, eq_cands: &[&str], bit: u8, bag_cmd: &str, def_sid: &str| -> String {
                     if let Some(sid) = self.slot_sid_for_ssids(a, &[ssid]).or_else(|| self.equipped_raw(a, eq_cands)) {
                         sid
-                    } else if (a.bag_bomb_mask & bit) != 0 || (a.bomb_mask & BOMB_IN_BAG) != 0 {
+                    } else if (a.bag_bomb_mask & bit) != 0 {
                         bag_cmd.to_string()
                     } else {
                         def_sid.to_string()
@@ -953,7 +953,7 @@ impl FlatActor {
             if sid == "actives.rf_swordmaster_kick" {
                 sec_fl |= 1;
             }
-            let _ = self.push_skill_slot_with_meta_and_sid(
+            let selected = self.push_skill_slot_with_meta_and_sid(
                 SkillSlot {
                     ssid,
                     ap_cost: ap,
@@ -972,6 +972,17 @@ impl FlatActor {
                 sid,
                 Some(&mut map.slot_sids),
             );
+            // The winning live slot determines the source, including duplicate hand/sling rows.
+            if bomb_b != 0 {
+                if let Some(idx) = selected {
+                    let bit = bomb_b & BOMB_ANY_MASK;
+                    if bomb_bit_from_sid(&map.slot_sids[idx]) & BOMB_SLING_RANGE != 0 {
+                        self.sling_bomb_mask |= bit;
+                    } else {
+                        self.sling_bomb_mask &= !bit;
+                    }
+                }
+            }
             match ssid {
                 SSID_SHIELDWALL => self.skills |= SK_SHIELDWALL,
                 SSID_SPEARWALL => self.skills |= SK_SPEARWALL,

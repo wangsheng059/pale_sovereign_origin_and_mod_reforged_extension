@@ -264,6 +264,20 @@ pub fn on_actor_killed_ext(
 
     b.actors[victim_uid].flags &= !FL_ALIVE;
     b.actors[victim_uid].hp = 0;
+    // One Flesh stores an opening tally per holder. Only losing a holder can change
+    // the maximum; the dying unit's own pain trigger has already used the old value.
+    if b.actors[victim_uid].cmd_owner_count > 0 {
+        let faction = b.actors[victim_uid].faction;
+        let remaining = b.actors[..b.n_actors].iter()
+            .filter(|a| a.alive() && a.tile >= 0 && a.faction == faction)
+            .map(|a| a.cmd_owner_count)
+            .max().unwrap_or(0);
+        for a in &mut b.actors[..b.n_actors] {
+            if a.faction == faction && a.cmd_link_count != 0 {
+                a.cmd_link_count = remaining;
+            }
+        }
+    }
     b.actors[victim_uid].is_turn_done = 1;
     b.actors[victim_uid].effects &= !EFF_HEX_MASTER;
     b.actors[victim_uid].hex_link_uid = -1;
