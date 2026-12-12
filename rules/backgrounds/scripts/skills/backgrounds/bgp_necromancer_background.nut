@@ -17,7 +17,6 @@ this.bgp_necromancer_background <- this.inherit("scripts/skills/backgrounds/char
 		this.m.HiringCost = 1500;
 		this.m.DailyCost = 25;
 		this.m.ExcludedTalents = [
-			::Const.Attributes.Initiative,
 			::Const.Attributes.RangedSkill
 		];
 		this.m.Excluded = [
