@@ -780,6 +780,126 @@ foreach (_k, _v in {
         return false;
     },
 
+    // Evaluate enemy Riposte counterattack risk for a melee skill strike from `_fromTile` against `_target`.
+    // Mirrors Rust `riposte_counter_risk_rs` (48/58/68 dynamic hit floor + safe lethal exemption).
+    function evaluateRiposteAttackSafety( _actor, _target, _skill, _fromTile = null )
+    {
+        local pass = { Allow = true, Triggered = false, Mult = 1.0 };
+        if (_actor == null || _target == null || _skill == null || _skill.isRanged())
+            return pass;
+        try { if (_skill.isIgnoringRiposte()) return pass; } catch (eIR) {}
+        local sid = "";
+        try { sid = _skill.getID(); } catch (eS) { sid = ""; }
+        if (sid == "actives.split_shield" || sid == "actives.rf_hook_shield"
+            || sid == "actives.knock_back" || sid == "actives.repel" || sid == "actives.hook"
+            || sid == "actives.throw_net" || sid == "actives.throw_dirt" || sid == "actives.rf_pocket_sand_skill"
+            || sid == "actives.line_breaker" || sid == "actives.rf_line_breaker" || sid == "actives.rf_line_breaker_onslaught")
+            return pass;
+        local tSkills = _target.getSkills();
+        if (!tSkills.hasSkill("effects.riposte") || !_target.hasZoneOfControl())
+            return pass;
+        local origT = _fromTile != null ? _fromTile : _actor.getTile();
+        local tgtT = _target.getTile();
+        if (origT == null || tgtT == null || origT.getDistanceTo(tgtT) != 1)
+            return pass;
+
+        local ed = this.computeSkillExpectedDamage(_actor, _skill, _target, origT);
+        local hc = ed.Hit;
+        local tHP = _target.getHitpoints();
+        local isSafeKill = (ed.OnHitRawHP >= tHP * 0.95 && hc >= 52) || (tHP <= 12 && hc >= 42);
+
+        local ripHit = 55;
+        local ripEHP = 30.0;
+        local eSk = this.cheapestMeleeSkill(_target, true);
+        if (eSk != null)
+        {
+            try {
+                ripHit = eSk.getHitchance(_actor);
+                if (!tSkills.hasSkill("perk.mastery.sword"))
+                    ripHit -= 10;
+                ripHit = ::Math.max(5, ::Math.min(95, ripHit));
+                local eExp = eSk.getExpectedDamage(_actor);
+                ripEHP = (eExp.HitpointDamage + eExp.DirectDamage).tofloat();
+            } catch (eRE) {}
+        }
+        else
+        {
+            try {
+                local eMSk = _target.getCurrentProperties().getMeleeSkill();
+                local myMDef = _actor.getCurrentProperties().getMeleeDefense();
+                ripHit = ::Math.max(5, ::Math.min(95, eMSk - (tSkills.hasSkill("perk.mastery.sword") ? 0 : 10) - myMDef));
+            } catch (eRE2) {}
+        }
+        local myHP = _actor.getHitpoints().tofloat();
+        local myHpPct = _actor.getHitpointsPct();
+        local counterLethal = (ripEHP >= myHP * 0.65) || (myHP <= 28.0);
+        local counterDangerous = counterLethal || (ripEHP >= myHP * 0.35) || (myHpPct <= 0.58)
+            || (!::BGP.hasShield(_actor) && ripHit >= 50);
+        local minHC = counterLethal ? 68 : (counterDangerous ? 58 : 48);
+        if (!isSafeKill && hc < minHC)
+            return { Allow = false, Triggered = true, Mult = 0.0 };
+
+        local missF = (100.0 - hc) * 0.01;
+        local mult = ::Math.maxf(0.22, 1.0 - missF * (ripHit * 0.01) * (counterDangerous ? 1.15 : 0.80));
+        return { Allow = true, Triggered = true, Mult = mult };
+    },
+
+    // Returns true when an engaged melee brother has at least one in-range Riposting target blocked as unsafe,
+    // ZERO safely attackable melee targets in range, and no immediate safe Riposte-breaking utility skill usable.
+    function allInRangeMeleeBlockedByRiposte( _actor, _info )
+    {
+        if (_actor == null || _info == null || _info.Enemies == null || _info.Enemies.len() == 0)
+            return false;
+        if (this.isRangedRole(_actor) || this.isCasterRole(_actor) || _actor.isDisarmed())
+            return false;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0)
+            return false;
+        local priSk = this.cheapestMeleeSkill(_actor, true);
+        if (priSk == null)
+            return false;
+        local minR = priSk.getMinRange();
+        local maxR = priSk.getMaxRange();
+        local anyBlocked = false;
+        local anySafe = false;
+        local ripFoes = [];
+        foreach (foe in _info.Enemies)
+        {
+            if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying()) continue;
+            local ft = foe.getTile();
+            if (ft == null) continue;
+            local d = myTile.getDistanceTo(ft);
+            if (d < minR || d > maxR || ::Math.abs(myTile.Level - ft.Level) > 1) continue;
+            local safe = this.evaluateRiposteAttackSafety(_actor, foe, priSk, myTile);
+            if (!safe.Allow)
+            {
+                anyBlocked = true;
+                ripFoes.push(foe);
+            }
+            else
+            {
+                anySafe = true;
+            }
+        }
+        if (!anyBlocked || anySafe)
+            return false;
+        // Allow safe Riposte-breaking utilities (Hook Shield, Split Shield, Throw Net, Pocket Sand, Throw Dirt) to act first!
+        local sks = _actor.getSkills();
+        foreach (bid in ["actives.rf_hook_shield", "actives.split_shield", "actives.throw_net", "actives.rf_pocket_sand_skill", "actives.throw_dirt"])
+        {
+            local bsk = sks.getSkillByID(bid);
+            if (bsk == null || bsk.isHidden() || !bsk.isUsable() || !bsk.isAffordable()) continue;
+            foreach (rf in ripFoes)
+            {
+                try {
+                    if (bsk.isUsableOn(rf.getTile(), myTile))
+                        return false;
+                } catch (eBU) {}
+            }
+        }
+        return true;
+    },
+
     // Focus-fire, lethal execution, weapon-matched ranged targeting, backline-breach peel, and riposte/shieldwall avoidance.
     function scoreFocusTarget( _score, _actor, _target, _skill )
     {
@@ -1315,10 +1435,16 @@ foreach (_k, _v in {
         }
 
         // 5. Avoid feeding free Riposte counterattacks or wasting melee swings on Shieldwall / ultra-heavy shielded tanks; boost Knock Out stuns on heavy threats.
+        if (!_skill.isRanged())
+        {
+            local ripSafe = this.evaluateRiposteAttackSafety(_actor, _target, _skill);
+            if (!ripSafe.Allow)
+                return 0.0;
+            if (ripSafe.Triggered)
+                mult *= ripSafe.Mult;
+        }
         if (!_skill.isRanged() && !isLethal)
         {
-            if (tSkills.hasSkill("effects.riposte"))
-                mult *= 0.48;
             if (tSkills.hasSkill("effects.shieldwall") && _skill.getID() != "actives.split_shield" && hit < 60)
                 mult *= 0.46;
             // Relative hit-chance targeting via engine getHitchance (already fuses our MSk - foe.MDef + real-time surround bonus + height):

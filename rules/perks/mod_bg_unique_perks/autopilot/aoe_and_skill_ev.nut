@@ -675,6 +675,7 @@ foreach (_k, _v in {
         local totalValue = 0.0;
         local hitSum = 0.0;
         local nonDefBuffEnemies = 0;
+        local unsafeRiposteHits = 0;
         local hitIDs = {};
 
         local chiefTile = null;
@@ -735,7 +736,13 @@ foreach (_k, _v in {
             // Compute tactical value per enemy hit using focus-target multipliers.
             local baseVal = ed.ExpVal + ed.PKill * killEq * 0.65;
             if (kills) baseVal *= 1.35;
-            if (os.hasSkill("effects.riposte")) baseVal *= 0.45;
+            if (os.hasSkill("effects.riposte"))
+            {
+                local ripSafeAoE = this.evaluateRiposteAttackSafety(_actor, occ, _skill, _originTile);
+                if (!ripSafeAoE.Allow)
+                    ++unsafeRiposteHits;
+                baseVal *= ripSafeAoE.Mult;
+            }
             else if (os.hasSkill("effects.shieldwall") && ed.Hit < 55) baseVal *= 0.55;
             if (os.hasSkill("racial.champion") || os.hasSkill("effects.berserker_rage")
                 || os.hasSkill("actives.raise_undead") || os.hasSkill("actives.horror") || os.hasSkill("actives.miasma"))
@@ -781,6 +788,7 @@ foreach (_k, _v in {
             ExpKills = totalExpKills,
             AvgHit = avgHit,
             NonDefBuffEnemies = nonDefBuffEnemies,
+            UnsafeRiposteHits = unsafeRiposteHits,
             TotalValue = totalValue,
             HitIDs = hitIDs
         };
@@ -1019,6 +1027,9 @@ foreach (_k, _v in {
             local ev = this.evaluateAoEStrike(_actor, myTile, aimTile, skill, info, lineLen);
             // HARD ZERO FRIENDLY-FIRE RULE: never hit ANY ally (brothers, Mentor, Lich King, pets, undead allies)!
             if (ev.AlliesHit > 0)
+                continue;
+            // Do not swing/split/thresh at dist 1 into an active enemy Riposte at unsafe hit chance (2-tile Reap is exempt).
+            if (_kind != "reap" && ("UnsafeRiposteHits" in ev) && ev.UnsafeRiposteHits > 0)
                 continue;
             // Require at least 2 active non-fleeing enemies hit (3+ for 360-degree thresh/round_swing unless multi-kill).
             if (_kind == "thresh")
@@ -1538,5 +1549,186 @@ foreach (_k, _v in {
         if (isEmergencyPeel || isApexKiller || isCancelStance)
             return ::Math.maxf(_origScore, 340.0);
         return _origScore * 0.85;
+    },
+
+    // Predict whether enemies will actually make 1-tile melee swings against `_actor` before `_actor`'s next turn.
+    // Mirrors Rust `evaluate_riposte_window_rs`: suppresses manual 4-AP/25-Fat Riposte when `perk.rf_en_garde`
+    // triggers it for free on turn end, when nearby enemies already acted & are slower next round, against dist-2
+    // polearms, or when adjacent enemies have a softer unshielded/low-MDef ally decoy to focus instead.
+    function evaluateRiposteThreatWindow( _actor, _info )
+    {
+        if (_actor == null || _info == null || _info.Enemies == null || _info.Enemies.len() == 0)
+            return { Allow = false, Swings = 0.0, Misses = 0.0, Reason = "no_foes" };
+        local myTile = _actor.getTile();
+        if (myTile == null)
+            return { Allow = false, Swings = 0.0, Misses = 0.0, Reason = "no_tile" };
+        local sks = _actor.getSkills();
+        local ripSk = sks.getSkillByID("actives.riposte");
+        if (ripSk == null || ripSk.isHidden() || !ripSk.isUsable() || !ripSk.isAffordable() || sks.hasSkill("effects.riposte"))
+            return { Allow = false, Swings = 0.0, Misses = 0.0, Reason = "unusable" };
+
+        local isUndead = _actor.getFlags().has("undead");
+        local availFat = isUndead ? 999 : ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
+        local isMeisterhau = false;
+        try {
+            local mhSt = sks.getSkillByID("actives.rf_swordmaster_stance_meisterhau");
+            if (mhSt != null && ("IsOn" in mhSt.m) && mhSt.m.IsOn) isMeisterhau = true;
+        } catch (eMH) {}
+        try {
+            local egSk = sks.getSkillByID("actives.rf_en_garde_toggle");
+            if (egSk != null && ("IsOn" in egSk.m) && egSk.m.IsOn && egSk.isEnabled()
+                && (isUndead || availFat >= 15 || isMeisterhau))
+                return { Allow = false, Swings = 0.0, Misses = 0.0, Reason = "en_garde_free" };
+        } catch (eEG) {}
+
+        local ripAP = ripSk.getActionPointCost();
+        local ripFat = ripSk.getFatigueCost();
+        local isShield = ::BGP.hasShield(_actor);
+        local myZoc = myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+        local myMDef = 0;
+        try { myMDef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMD) { myMDef = 0; }
+        local myHpPct = _actor.getHitpointsPct();
+        local myFatRec = 15;
+        try { myFatRec = _actor.getCurrentProperties().getFatigueRecoveryRate(); } catch (eFR) { myFatRec = 15; }
+        local myFatM = sks.hasSkill("perk.relentless") ? 0.5 : 1.0;
+        local fatAfterRip = isUndead ? _actor.getFatigue() : ::Math.min(_actor.getFatigueMax(), _actor.getFatigue() + ripFat);
+        local myNextInit = _actor.getInitiative().tofloat()
+            - (fatAfterRip - _actor.getFatigue()).tofloat() * myFatM
+            + ::Math.min(fatAfterRip, myFatRec).tofloat() * myFatM;
+
+        local expectedSwings = 0.0;
+        local expectedMisses = 0.0;
+        local maxDedEHit = 0.0;
+
+        foreach (foe in _info.Enemies)
+        {
+            if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying() || !foe.isPlacedOnMap()) continue;
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            if (foe.getCurrentProperties().IsStunned || foe.isDisarmed() || foe.isArmedWithRangedWeapon() || !foe.hasZoneOfControl())
+                continue;
+            local ft = foe.getTile();
+            if (ft == null) continue;
+            local eFatRec = 15;
+            try { eFatRec = foe.getCurrentProperties().getFatigueRecoveryRate(); } catch (eEFR) { eEFR = 15; }
+            local eFatM = foe.getSkills().hasSkill("perk.relentless") ? 0.5 : 1.0;
+            local eNextInit = foe.getInitiative().tofloat()
+                + ::Math.min(foe.getFatigue(), eFatRec).tofloat() * eFatM
+                + (foe.getSkills().hasSkill("effects.adrenaline") ? 200.0 : 0.0);
+            local actsBeforeNext = !foe.isTurnDone() || (eNextInit > myNextInit + 2.0);
+            if (!actsBeforeNext) continue;
+
+            local eSk = this.cheapestMeleeSkill(foe, true);
+            local eMinR = eSk != null ? eSk.getMinRange() : 1;
+            local eMaxR = eSk != null ? eSk.getMaxRange() : foe.getIdealRange();
+            local eAtkAP = eSk != null ? eSk.getActionPointCost() : 4;
+            local df = myTile.getDistanceTo(ft);
+            local dl = ::Math.abs(myTile.Level - ft.Level);
+
+            if (df == 1 && dl <= 1)
+            {
+                if (eMinR > 1) continue;
+                local hasSofterDecoy = false;
+                for (local d = 0; d < 6; ++d)
+                {
+                    if (!ft.hasNextTile(d)) continue;
+                    local nt = ft.getNextTile(d);
+                    if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - ft.Level) > 1) continue;
+                    local al = nt.getEntity();
+                    if (al == null || ::MSU.isNull(al) || !al.isAlive() || al.getID() == _actor.getID() || !al.isAlliedWith(_actor))
+                        continue;
+                    local alMDef = 0;
+                    try { alMDef = al.getCurrentProperties().getMeleeDefense(); } catch (eAMD) { alMDef = 0; }
+                    if ((isShield && !::BGP.hasShield(al)) || alMDef <= myMDef - 12 || al.getHitpointsPct() + 0.25 < myHpPct)
+                    {
+                        hasSofterDecoy = true;
+                        break;
+                    }
+                }
+                local swings = (isShield && hasSofterDecoy) ? 0.20
+                    : ((eAtkAP <= 4 && (foe.isTurnDone() || foe.getActionPoints() >= 8)) ? 1.35 : 1.0);
+                local eHit = 0.50;
+                if (eSk != null)
+                {
+                    try { eHit = ::Math.maxf(0.05, ::Math.minf(0.95, eSk.getHitchance(_actor) * 0.01)); } catch (eEH) {}
+                }
+                else
+                {
+                    local eMSk = 60;
+                    try { eMSk = foe.getCurrentProperties().getMeleeSkill(); } catch (eEM) {}
+                    eHit = ::Math.maxf(0.05, ::Math.minf(0.95, (eMSk - myMDef) * 0.01));
+                }
+                expectedSwings += swings;
+                expectedMisses += swings * (1.0 - eHit);
+                if (!hasSofterDecoy && eHit > maxDedEHit)
+                    maxDedEHit = eHit;
+            }
+            else if (myZoc == 0 && df == 2 && !foe.isTurnDone()
+                && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0
+                && eMaxR == 1)
+            {
+                local closerOrSofter = false;
+                foreach (al in _info.Brothers)
+                {
+                    if (al == null || ::MSU.isNull(al) || !al.isAlive() || al.getID() == _actor.getID()) continue;
+                    local at = al.getTile();
+                    if (at == null) continue;
+                    local da = at.getDistanceTo(ft);
+                    if (da <= 1) { closerOrSofter = true; break; }
+                    if (da == 2 && isShield)
+                    {
+                        local alMDef2 = 0;
+                        try { alMDef2 = al.getCurrentProperties().getMeleeDefense(); } catch (eAMD2) {}
+                        if (!::BGP.hasShield(al) || alMDef2 <= myMDef - 12)
+                        {
+                            closerOrSofter = true;
+                            break;
+                        }
+                    }
+                }
+                if (!closerOrSofter)
+                {
+                    local eHit2 = 0.50;
+                    if (eSk != null)
+                    {
+                        try { eHit2 = ::Math.maxf(0.05, ::Math.minf(0.95, eSk.getHitchance(_actor) * 0.01)); } catch (eEH2) {}
+                    }
+                    expectedSwings += 0.75;
+                    expectedMisses += 0.75 * (1.0 - eHit2);
+                    if (eHit2 > maxDedEHit) maxDedEHit = eHit2;
+                }
+            }
+        }
+
+        local minSwings = isShield ? 0.95 : 0.70;
+        local minMisses = isShield ? 0.35 : 0.30;
+        if (expectedSwings < minSwings || expectedMisses < minMisses)
+            return { Allow = false, Swings = expectedSwings, Misses = expectedMisses, Reason = "low_incoming_swings" };
+
+        if (isShield && myZoc == 1 && expectedSwings < 1.5)
+        {
+            if (!isUndead && availFat < ripFat + 12)
+                return { Allow = false, Swings = expectedSwings, Misses = expectedMisses, Reason = "low_fat_1v1" };
+            local priSk = this.cheapestMeleeSkill(_actor, true);
+            if (priSk != null && _actor.getActionPoints() < ripAP + priSk.getActionPointCost() && myHpPct >= 0.60 && maxDedEHit > 0.38)
+            {
+                local hasGoodSwing = false;
+                foreach (foe in _info.Enemies)
+                {
+                    if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying()) continue;
+                    local ft = foe.getTile();
+                    if (ft == null || myTile.getDistanceTo(ft) != 1 || ::Math.abs(myTile.Level - ft.Level) > 1) continue;
+                    if (!this.evaluateRiposteAttackSafety(_actor, foe, priSk, myTile).Allow) continue;
+                    local ed = this.computeSkillExpectedDamage(_actor, priSk, foe, myTile);
+                    if (ed.Hit >= 52 || (ed.OnHitRawHP >= foe.getHitpoints() * 0.90 && ed.Hit >= 40))
+                    {
+                        hasGoodSwing = true;
+                        break;
+                    }
+                }
+                if (hasGoodSwing)
+                    return { Allow = false, Swings = expectedSwings, Misses = expectedMisses, Reason = "prefer_attack_1v1" };
+            }
+        }
+        return { Allow = true, Swings = expectedSwings, Misses = expectedMisses, Reason = "ok" };
     }
 }) F[_k] <- _v;

@@ -990,6 +990,21 @@ local F = A.Frontline;
     };
 });
 
+// Prevent sword-and-shield brothers from wasting 4 AP + 25 Fatigue on vanilla Riposte when En Garde
+// already grants it for free at turn end or when no enemy will melee-attack them before their next turn.
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_defend_riposte", function(q) {
+    q.onEvaluate = @(__original) function( _entity ) {
+        if (::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline"))
+        {
+            local info = F.assessBattle(_entity, this.getAgent());
+            local ripWin = F.evaluateRiposteThreatWindow(_entity, info);
+            if (!ripWin.Allow)
+                return ::Const.AI.Behavior.Score.Zero;
+        }
+        return __original(_entity);
+    };
+});
+
 // Prevent unengaged brothers who just raised Spearwall from burning 20 extra fatigue stacking vanilla Shieldwall on the same turn,
 // prevent shieldbearers peeling a melee enemy off Mentor from wasting attack AP on Shieldwall,
 // and skip pointless Shieldwall when ZERO adjacent/reach enemies can attack before our next turn!

@@ -177,7 +177,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         return 5800.0;
                     }
                 }
-                else if (ck == "hold_pass" && !inZoC)
+                else if (ck == "hold_pass" && (!inZoC || F.allInRangeMeleeBlockedByRiposte(_entity, info)))
                 {
                     this.m.IsPlanBAtomic = true;
                     this.m.Mode = "planb_hold_pass";
@@ -199,6 +199,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             && (spPot.UnscreenedTotal >= 1 || chargersNear >= 1)
                             && (info.EngagedBrothers == 0 || spPot.UnscreenedDist2 >= 1 || chargersNear >= 1));
                         if (!hasThreat)
+                        {
+                            allowSelf = false;
+                            ++F.Perf.PlanBAtomicFallbacks;
+                        }
+                    }
+                    // Client-side Riposte timing guard: skip manual 4-AP/25-Fat Riposte when En Garde grants it for free
+                    // or when enemies will not melee-attack `_entity` before `_entity`'s next turn.
+                    if (allowSelf && ck == "riposte")
+                    {
+                        local ripWinPB = F.evaluateRiposteThreatWindow(_entity, info);
+                        if (!ripWinPB.Allow)
                         {
                             allowSelf = false;
                             ++F.Perf.PlanBAtomicFallbacks;
@@ -2363,6 +2374,20 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         {
             this.m.Mode = "wait";
             return tacticalWait.Score;
+        }
+        // Anti-Riposte in-ZoC Wait / Hold-Pass fallback: when every reachable melee target is an active Riposte trap
+        // at unsafe hit chance (and no higher-priority rescue/Shieldwall/stance-breaker fired), Wait in Phase 1 or
+        // cleanly end turn in place in Phase 2 instead of swinging into Riposte or walking out of ZoC into AoO!
+        if (inZoC && !isRanged && !isCaster && F.allInRangeMeleeBlockedByRiposte(_entity, info))
+        {
+            if (canWait && !_entity.getSkills().hasSkill("perk.rf_decisive"))
+            {
+                this.m.Mode = "wait";
+                return 545.0;
+            }
+            this.m.Mode = "planb_hold_pass";
+            this.m.Skill = null;
+            return 540.0;
         }
 
         // 4c. High-priority terrain positioning (climb high ground or leave Swamp/bad terrain) BEFORE waiting/holding (at most once per round).

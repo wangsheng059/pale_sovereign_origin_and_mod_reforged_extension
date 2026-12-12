@@ -107,6 +107,7 @@ pub const PERK2_BGP_IRON_JUGGERNAUT: u64 = 1 << 16;
 pub const PERK2_BGP_SUMMON_MASTERY: u64 = 1 << 17;
 pub const PERK2_THROUGH_THE_RANKS: u64 = 1 << 18;
 pub const PERK2_MAST_FLAIL: u64 = 1 << 19;
+pub const PERK2_EN_GARDE: u64 = 1 << 20;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -3199,6 +3200,7 @@ fn perk2_str_to_bit(s: &str) -> u64 {
         "perk.bgp_necro_summon_mastery" | "perk.bgp_summon_mastery" => PERK2_BGP_SUMMON_MASTERY,
         "perk.rf_through_the_ranks" => PERK2_THROUGH_THE_RANKS,
         "perk.mastery.flail" => PERK2_MAST_FLAIL,
+        "perk.rf_en_garde" => PERK2_EN_GARDE,
         _ => 0,
     }
 }
@@ -3933,6 +3935,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("isStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_STUNNED; a.stun_turns = 1; }
             if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
             if av.get("isRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RIPOSTE; }
+            if av.get("hasEnG").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_EN_GARDE; }
             if av.get("isHoldS").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects |= EFF_HOLD_STEADY;
                 a.hold_steady_turns = a.hold_steady_turns.max(2);

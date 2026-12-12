@@ -1391,7 +1391,18 @@ pub fn is_atomic_puct_trigger_rs(
     }
 
     if cfg.broad_atomic_triggers {
-        // 1. Stance vs Attack fork
+        // 1. Stance vs Attack fork (including facing an adjacent active Riposte threat)
+        if my_zoc >= 1 && a.ap >= 3 {
+            for &ei in &vis_enemies {
+                let e = &pub_b.actors[ei];
+                if pub_b.map.tile_dist(a.tile, e.tile) == 1
+                    && (e.effects & EFF_RIPOSTE) != 0
+                    && e.has_zoc()
+                {
+                    return (true, false);
+                }
+            }
+        }
         if my_zoc >= 1 && a.ap >= 4 {
             if (a.has_shield() && (sk & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0)
                 || ((sk & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0 && a.ap >= 5)

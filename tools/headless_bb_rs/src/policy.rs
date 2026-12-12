@@ -2334,6 +2334,248 @@ pub fn shieldwall_precontact_threat(b: &FlatBattleState, uid: usize, foes: &[usi
     (imminent_melee, in_range_shooters)
 }
 
+/// Predict whether enemies will actually make 1-tile melee swings against `uid` before `uid`'s next turn,
+/// preventing Sword-and-Shield tanks from wasting 4 AP + 25 Fatigue on Riposte when:
+/// - `perk.rf_en_garde` already grants free Riposte on turn end (>= 15 Fatigue remaining or Meisterhau),
+/// - nearby enemies already acted this round and act AFTER `uid` next round,
+/// - enemies at dist 2 are 2-tile polearms that strike from dist 2 without triggering Riposte, or
+/// - adjacent enemies also border a softer unshielded/low-MDef ally decoy they will focus instead.
+/// Returns `(allow_riposte, expected_swings, expected_misses)`.
+pub fn evaluate_riposte_window_rs(b: &FlatBattleState, uid: usize, foes: &[usize]) -> (bool, f32, f32) {
+    let a = &b.actors[uid];
+    if !a.alive() || a.tile < 0 || a.disarm_turns > 0 {
+        return (false, 0.0, 0.0);
+    }
+    let (rip_ap_c, rip_fat_c) = a.slot_ap_fat(SSID_RIPOSTE, 4, 25);
+    // Reforged `perk.rf_en_garde`: auto-triggers free Riposte at turn end when >= 15 Fatigue remains (or Meisterhau).
+    if (a.perks2 & PERK2_EN_GARDE) != 0
+        && ((a.flags2 & FL2_HAS_SWORD_WEP) != 0 || (a.flags2 & FL2_HAS_SPEAR_WEP) == 0)
+        && (!a.uses_fatigue() || (a.fat_max - a.fat) >= 15 || a.sm_stance == 3)
+    {
+        return (false, 0.0, 0.0);
+    }
+    let side = a.side;
+    let my_zoc = zoc_count_at(b, a.tile, side);
+    let my_lvl = b.map.levels[a.tile as usize];
+    let my_mdef = a.effective_mdef(0);
+    let my_hp_pct = a.hp_pct();
+    let my_fat_m = if (a.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+    let fat_after_rip = if a.uses_fatigue() { (a.fat + rip_fat_c).min(a.fat_max) } else { a.fat };
+    let my_next_init = a.effective_initiative()
+        - ((fat_after_rip - a.fat) as f32) * my_fat_m
+        + (fat_after_rip.min(15) as f32) * my_fat_m;
+
+    let mut expected_swings = 0.0f32;
+    let mut expected_misses = 0.0f32;
+    let mut max_ded_e_hc = 0.0f32;
+
+    for &fi in foes {
+        let e = &b.actors[fi];
+        if !e.alive() || e.tile < 0 || e.morale == MORALE_FLEEING || e.is_stunned()
+            || e.disarm_turns > 0 || e.is_ranged() || !e.has_zoc()
+        {
+            continue;
+        }
+        let e_fat_m = if (e.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+        let e_next_init = e.effective_initiative()
+            + (e.fat.min(15) as f32) * e_fat_m
+            + if (e.effects & EFF_ADRENALINE) != 0 { 200.0 } else { 0.0 };
+        let acts_before_next = e.is_turn_done == 0 || e_next_init > my_next_init + 2.0;
+        if !acts_before_next {
+            continue;
+        }
+        let e_pri = AttackProfile::primary_of(e);
+        let df = b.map.tile_dist(a.tile, e.tile);
+        let dl = (my_lvl - b.map.levels[e.tile as usize]).abs();
+        if df == 1 && dl <= 1 {
+            if e_pri.min_r > 1 {
+                continue;
+            }
+            let e_lvl = b.map.levels[e.tile as usize];
+            let mut has_softer_decoy = false;
+            for d in 0..6 {
+                let nb = b.map.neighbors[e.tile as usize][d];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - e_lvl).abs() <= 1 {
+                    let ou = b.occ_actor[nb as usize] as usize;
+                    if ou != uid && b.actors[ou].alive() && !b.actors[ou].non_combatant() && b.actors[ou].side == side {
+                        let al = &b.actors[ou];
+                        if (a.has_shield() && !al.has_shield())
+                            || al.effective_mdef(0) <= my_mdef - 12
+                            || al.hp_pct() + 0.25 < my_hp_pct
+                        {
+                            has_softer_decoy = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            let swings = if a.has_shield() && has_softer_decoy {
+                0.20
+            } else if e_pri.ap_cost <= 4 && (e.is_turn_done != 0 || e.ap >= 8) {
+                1.35
+            } else {
+                1.0
+            };
+            let e_hc = (calc_hitchance(b, fi, uid, &e_pri) as f32 * 0.01).clamp(0.05, 0.95);
+            expected_swings += swings;
+            expected_misses += swings * (1.0 - e_hc);
+            if !has_softer_decoy && e_hc > max_ded_e_hc {
+                max_ded_e_hc = e_hc;
+            }
+        } else if my_zoc == 0
+            && df == 2
+            && e.is_turn_done == 0
+            && zoc_count_at(b, e.tile, e.side) == 0
+            && e_pri.max_r == 1
+        {
+            // Only count unengaged 1-tile melee foes at dist 2 when `uid` is their closest target
+            // and no softer ally is also within dist 2 to divert them.
+            let mut closer_or_softer_ally = false;
+            for j in 0..b.n_actors {
+                if j == uid { continue; }
+                let al = &b.actors[j];
+                if !al.alive() || al.non_combatant() || al.side != side || al.tile < 0 { continue; }
+                let da = b.map.tile_dist(al.tile, e.tile);
+                if da <= 1 {
+                    closer_or_softer_ally = true;
+                    break;
+                }
+                if da == 2 && a.has_shield() && (!al.has_shield() || al.effective_mdef(0) <= my_mdef - 12) {
+                    closer_or_softer_ally = true;
+                    break;
+                }
+            }
+            if !closer_or_softer_ally {
+                let e_hc = (calc_hitchance(b, fi, uid, &e_pri) as f32 * 0.01).clamp(0.05, 0.95);
+                expected_swings += 0.75;
+                expected_misses += 0.75 * (1.0 - e_hc);
+                if e_hc > max_ded_e_hc {
+                    max_ded_e_hc = e_hc;
+                }
+            }
+        }
+    }
+
+    let min_swings = if a.has_shield() { 0.95 } else { 0.70 };
+    let min_misses = if a.has_shield() { 0.35 } else { 0.30 };
+    if expected_swings < min_swings || expected_misses < min_misses {
+        return (false, expected_swings, expected_misses);
+    }
+
+    // Shielded 1v1 stamina & attack-first discipline: avoid gassing out or skipping a solid sword swing
+    // when facing only 1 attacker who still has > 38% hit chance on us.
+    if a.has_shield() && my_zoc == 1 && expected_swings < 1.5 {
+        if a.uses_fatigue() && (a.fat_max - a.fat) < rip_fat_c + 12 {
+            return (false, expected_swings, expected_misses);
+        }
+        let pri = AttackProfile::primary_of(a);
+        if a.ap < rip_ap_c + pri.ap_cost && my_hp_pct >= 0.60 && max_ded_e_hc > 0.38 {
+            let mut has_good_swing = false;
+            for &fi in foes {
+                let e = &b.actors[fi];
+                if !e.alive() || e.tile < 0 { continue; }
+                if b.map.tile_dist(a.tile, e.tile) == 1 && (my_lvl - b.map.levels[e.tile as usize]).abs() <= 1 {
+                    let (rv, _) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);
+                    if rv { continue; }
+                    let hc = calc_hitchance(b, uid, fi, &pri);
+                    let (ehp, _) = expected_damage_against(b, uid, fi, &pri);
+                    if hc >= 52 || (ehp >= (e.hp as f32) * 0.90 && hc >= 40) {
+                        has_good_swing = true;
+                        break;
+                    }
+                }
+            }
+            if has_good_swing {
+                return (false, expected_swings, expected_misses);
+            }
+        }
+    }
+    (true, expected_swings, expected_misses)
+}
+
+/// Evaluate enemy Riposte counterattack risk for a melee attack from `atk_tile` against `fi`.
+/// Returns `(veto_low_hit, expected_counter_loss_penalty)`.
+pub fn riposte_counter_risk_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    fi: usize,
+    atk_tile: i16,
+    prof: &AttackProfile,
+) -> (bool, f32) {
+    if prof.is_ranged || (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 {
+        return (false, 0.0);
+    }
+    let a = &b.actors[uid];
+    let e = &b.actors[fi];
+    if !a.alive() || !e.alive() || atk_tile < 0 || e.tile < 0 {
+        return (false, 0.0);
+    }
+    if (e.effects & EFF_RIPOSTE) == 0 || !e.has_zoc() || b.map.tile_dist(atk_tile, e.tile) != 1 {
+        return (false, 0.0);
+    }
+    let lvl_adj = if a.tile >= 0 && atk_tile != a.tile {
+        ((b.map.levels[atk_tile as usize] - b.map.levels[a.tile as usize]) as i32) * 10
+    } else {
+        0
+    };
+    let hc = (calc_hitchance(b, uid, fi, prof) + lvl_adj).clamp(5, 95);
+    let (ehp, _) = expected_damage_against(b, uid, fi, prof);
+    let is_safe_kill = (ehp >= (e.hp as f32) * 0.95 && hc >= 52) || (e.hp <= 12 && hc >= 42);
+
+    let mut p_rip = AttackProfile::primary_of(e);
+    p_rip.ap_cost = 0;
+    p_rip.fat_cost = 0;
+    p_rip.is_free_counter = true;
+    if (e.perks & PERK_MAST_SWORD) == 0 {
+        p_rip.hit_bonus -= 10;
+    }
+    let rip_hc = ((calc_hitchance(b, fi, uid, &p_rip) - lvl_adj).clamp(5, 95) as f32) * 0.01;
+    let (rip_ehp, rip_earm) = expected_damage_against(b, fi, uid, &p_rip);
+
+    let counter_lethal = rip_ehp >= (a.hp as f32) * 0.65 || a.hp <= 28;
+    let counter_dangerous = counter_lethal
+        || rip_ehp >= (a.hp as f32) * 0.35
+        || a.hp_pct() <= 0.58
+        || (!a.has_shield() && rip_hc >= 0.50);
+    let min_hc = if counter_lethal {
+        68
+    } else if counter_dangerous {
+        58
+    } else {
+        48
+    };
+    let veto = !is_safe_kill && hc < min_hc;
+    let danger_mult = if counter_lethal { 1.85 } else if counter_dangerous { 1.45 } else { 1.0 };
+    let ev_pen = (1.0 - (hc as f32) * 0.01) * rip_hc * (rip_ehp * 1.55 + rip_earm * 0.45) * danger_mult;
+    (veto, ev_pen)
+}
+
+fn aoe_has_unsafe_riposte_rs(b: &FlatBattleState, uid: usize, tiles: &[i16], ap_cost: i16, fat_cost: i16) -> bool {
+    let a = &b.actors[uid];
+    if a.tile < 0 {
+        return false;
+    }
+    let mut aoe_p = AttackProfile::primary_of(a);
+    aoe_p.is_aoe = true;
+    aoe_p.ap_cost = ap_cost;
+    aoe_p.fat_cost = fat_cost;
+    for &t in tiles {
+        if t < 0 || b.map.tile_dist(a.tile, t) != 1 {
+            continue;
+        }
+        let oid = b.occ_actor[t as usize];
+        if oid >= 0 {
+            let fi = oid as usize;
+            if b.actors[fi].alive() && b.actors[fi].side != a.side {
+                if riposte_counter_risk_rs(b, uid, fi, a.tile, &aoe_p).0 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Count unengaged dangerous enemy melee units at `dist == 2` from `dest` that are NOT screened
 /// by an allied non-ranged/non-chief unit on any shared adjacent hex between `dest` and `e.tile`.
 /// Returns `(unscreened_unacted_now, unscreened_acts_before_next)`.
@@ -6226,6 +6468,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             });
         let mut best_ti: Option<usize> = None;
         let mut best_ev = -1e9f32;
+        let mut riposte_vetoed_any_s = false;
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
@@ -6235,6 +6478,11 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 continue;
             }
             if pri.is_ranged && !has_los(&b.map, a.tile, e.tile) {
+                continue;
+            }
+            let (rip_veto_s, rip_pen_s) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);
+            if rip_veto_s {
+                riposte_vetoed_any_s = true;
                 continue;
             }
             let hc = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
@@ -6317,7 +6565,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 + arm_break_b
                 + focus_b
                 + g83_crack_b
-                - flee_pen;
+                - flee_pen
+                - rip_pen_s;
             if ev > best_ev {
                 best_ev = ev;
                 best_ti = Some(fi);
@@ -6339,20 +6588,44 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                     let mut p_aoe = pri;
                     p_aoe.is_aoe = true;
                     p_aoe.fat_cost = 25;
-                    execute_attack(b, uid, adj_foes[0], &p_aoe);
-                    for &extra_fi in &adj_foes[1..na] {
-                        if b.actors[uid].alive() && b.actors[extra_fi].alive() {
-                            let mut p_free = p_aoe;
-                            p_free.ap_cost = 0;
-                            p_free.fat_cost = 0;
-                            execute_attack(b, uid, extra_fi, &p_free);
+                    let aoe_rip_unsafe = adj_foes[..na].iter().any(|&efi| riposte_counter_risk_rs(b, uid, efi, a.tile, &p_aoe).0);
+                    if !aoe_rip_unsafe {
+                        execute_attack(b, uid, adj_foes[0], &p_aoe);
+                        for &extra_fi in &adj_foes[1..na] {
+                            if b.actors[uid].alive() && b.actors[extra_fi].alive() {
+                                let mut p_free = p_aoe;
+                                p_free.ap_cost = 0;
+                                p_free.fat_cost = 0;
+                                execute_attack(b, uid, extra_fi, &p_free);
+                            }
                         }
+                        return 1;
                     }
-                    return 1;
                 }
             }
             execute_attack(b, uid, ti, &pri);
             return 1;
+        }
+        if my_zoc >= 1 && !pri.is_ranged && riposte_vetoed_any_s {
+            // All reachable melee targets are active Riposte threats at unsafe hit chance:
+            // raise Shieldwall if shielded & affordable, otherwise Wait (Phase 1) or cleanly Hold/Pass (Phase 2).
+            let skip_sw_rip = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
+            if !skip_sw_rip && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
+                && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max)
+            {
+                b.actors[uid].ap -= sw_ap_s;
+                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_s).min(b.actors[uid].fat_max); }
+                b.actors[uid].used_skill = 1;
+                b.actors[uid].effects |= EFF_SHIELDWALL;
+                return 1;
+            }
+            if a.wait_spent == 0 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
+                return 2;
+            }
+            b.actors[uid].ap = 0;
+            b.actors[uid].is_turn_done = 1;
+            on_actor_turn_end(b, uid);
+            return 0;
         }
     }
 
@@ -7564,7 +7837,15 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     && d <= rmax_st
                     && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
                 {
-                    items.push((enemy_threat_score(e), fi as i16));
+                    let mut st_p = AttackProfile::primary_of(&a);
+                    st_p.ap_cost = ap_st;
+                    st_p.fat_cost = fat_st;
+                    st_p.dmg_mult *= 0.50;
+                    let (rv_st, rp_st) = riposte_counter_risk_rs(b, uid, fi, a.tile, &st_p);
+                    if rv_st {
+                        continue;
+                    }
+                    items.push((enemy_threat_score(e) - rp_st, fi as i16));
                 }
             }
             push_top_targets(&mut alts, &mut items, 2, 8, a.tile, 91, 9);
@@ -7750,11 +8031,19 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
                 && (e.hp_pct() <= 0.65 || self_res_z || (has_necro && e.is_undead()))
             {
+                let mut dec_p = AttackProfile::primary_of(&a);
+                dec_p.ap_cost = dec_ap_c;
+                dec_p.fat_cost = dec_fat_c;
+                let (rv_dc, rp_dc) = riposte_counter_risk_rs(b, uid, fi, a.tile, &dec_p);
+                if rv_dc {
+                    continue;
+                }
                 let s = enemy_threat_score(e)
                     + (1.0 - e.hp_pct()) * 80.0
                     + if self_res_z { 45.0 } else { 0.0 }
                     + if self_res_z && (e.is_2h() || (e.flags2 & FL2_ZOMBIE_HERO) != 0) { 25.0 } else { 0.0 }
-                    + if has_necro && e.is_undead() { 35.0 } else { 0.0 };
+                    + if has_necro && e.is_undead() { 35.0 } else { 0.0 }
+                    - rp_dc;
                 items.push((s, fi as i16));
             }
         }
@@ -8023,16 +8312,39 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 allow_wait = true;
                 wait_prio = 78;
             }
-        } else if !a.is_ranged() && (my_zoc == 1 || a.hp_pct() >= 0.70) {
-            // Engaged melee waiting for an unacted teammate within 3 hexes to shred armor, finish, CC, or build surround!
-            for j in 0..b.n_actors {
-                if j == uid { continue; }
-                let al = &b.actors[j];
-                if al.alive() && !al.non_combatant() && al.side == side && al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned() {
-                    if b.map.tile_dist(al.tile, a.tile) <= 3 {
-                        allow_wait = true;
-                        wait_prio = 77;
-                        break;
+        } else if !a.is_ranged() {
+            // Check whether adjacent melee targets are blocked by active enemy Riposte at low hit chance
+            let pri_rip_chk = AttackProfile::primary_of(&a);
+            let mut any_rip_veto_w = false;
+            let mut any_safe_melee_w = false;
+            if a.disarm_turns == 0 {
+                for &fi in &foes[..nf] {
+                    let e = &b.actors[fi];
+                    let d = b.map.tile_dist(a.tile, e.tile);
+                    let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs();
+                    if d >= pri_rip_chk.min_r && d <= pri_rip_chk.max_r && dl <= 1 {
+                        if riposte_counter_risk_rs(b, uid, fi, a.tile, &pri_rip_chk).0 {
+                            any_rip_veto_w = true;
+                        } else {
+                            any_safe_melee_w = true;
+                        }
+                    }
+                }
+            }
+            if any_rip_veto_w && !any_safe_melee_w {
+                allow_wait = true;
+                wait_prio = 93;
+            } else if my_zoc == 1 || a.hp_pct() >= 0.70 {
+                // Engaged melee waiting for an unacted teammate within 3 hexes to shred armor, finish, CC, or build surround!
+                for j in 0..b.n_actors {
+                    if j == uid { continue; }
+                    let al = &b.actors[j];
+                    if al.alive() && !al.non_combatant() && al.side == side && al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned() {
+                        if b.map.tile_dist(al.tile, a.tile) <= 3 {
+                            allow_wait = true;
+                            wait_prio = 77;
+                            break;
+                        }
                     }
                 }
             }
@@ -8045,6 +8357,28 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
         // without abusing Spearwall/Shieldwall as an expensive brake!
         push_cand_dedup(&mut alts, CandidateAction { kind: HOLD_PASS_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 76 });
     }
+    // Unlock in-ZoC Hold/Pass (`kind=57`) when every reachable melee target is an unsafe Riposte trap!
+    if my_zoc >= 1 && !a.is_ranged() && a.disarm_turns == 0 {
+        let pri_hp_chk = AttackProfile::primary_of(&a);
+        let mut any_rip_veto_hp = false;
+        let mut any_safe_melee_hp = false;
+        for &fi in &foes[..nf] {
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs();
+            if d >= pri_hp_chk.min_r && d <= pri_hp_chk.max_r && dl <= 1 {
+                if riposte_counter_risk_rs(b, uid, fi, a.tile, &pri_hp_chk).0 {
+                    any_rip_veto_hp = true;
+                } else {
+                    any_safe_melee_hp = true;
+                }
+            }
+        }
+        if any_rip_veto_hp && !any_safe_melee_hp {
+            let hp_prio = if a.wait_spent != 0 { 93 } else { 85 };
+            push_cand_dedup(&mut alts, CandidateAction { kind: HOLD_PASS_KIND, dest_tile: a.tile, target_uid: -1, prio_q: hp_prio });
+        }
+    }
     // 7b. Gen 82 Expanded Tactical Action Pool (`38..45`: unified on `slot_ap_fat`!)
     if a.disarm_turns == 0 {
         // 38. 3-tile melee arc (`swing` / `rf_cleaving_swing` / `shatter` / `sweep`, zero friendly fire, >=2 foes hit)
@@ -8056,7 +8390,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 if aim < 0 { continue; }
                 let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
                 let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
-                if nal_hit == 0 && nf_hit >= 2 {
+                if nal_hit == 0 && nf_hit >= 2 && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
                     sw_items.push((tsc + (nf_hit as f32) * 35.0, aim, p_foe));
                 }
             }
@@ -8074,7 +8408,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                 if aim < 0 || b.occ_actor[aim as usize] < 0 { continue; }
                 let (line, nl) = aoe_split_tiles(&b.map, a.tile, aim);
                 let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &line[..nl]);
-                if nal_hit == 0 && nf_hit >= 2 {
+                if nal_hit == 0 && nf_hit >= 2 && !aoe_has_unsafe_riposte_rs(b, uid, &line[..nl], aoe_sp_ap, aoe_sp_fat) {
                     sp_items.push((tsc + 55.0, aim, p_foe));
                 }
             }
@@ -8107,7 +8441,9 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             } else {
                 let (ring, nr) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
                 let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles(b, side, &ring[..nr]);
-                if nal_hit == 0 && nf_hit >= 2 && p_foe >= 0 {
+                if nal_hit == 0 && nf_hit >= 2 && p_foe >= 0
+                    && !aoe_has_unsafe_riposte_rs(b, uid, &ring[..nr], aoe_rt_ap, aoe_rt_fat)
+                {
                     let aim = b.actors[p_foe as usize].tile;
                     push_cand_dedup(&mut alts, CandidateAction { kind: AOE_REAP_THRESH_KIND, dest_tile: aim, target_uid: p_foe, prio_q: 93 });
                 }
@@ -8151,27 +8487,37 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     && (e.body_arm >= 95 || (e.effects & EFF_SHIELDWALL) != 0 || (e.effects & EFF_CHAMPION) != 0)
                     && (e.flags & FL_SKELETON) == 0
                 {
+                    let (rv_pu, rp_pu) = riposte_counter_risk_rs(b, uid, fi, a.tile, &p_prof);
+                    if rv_pu {
+                        continue;
+                    }
                     let hc = calc_hitchance(b, uid, fi, &p_prof) as f32 * 0.01;
                     let (ehp, _) = expected_damage_against(b, uid, fi, &p_prof);
                     let s = hc * ehp * 1.4 + (e.body_arm as f32) * 0.18 + enemy_threat_score(e) * 0.45
-                        + if is_side_focus_target(b, side, fi) { 22.0 } else { 0.0 };
+                        + if is_side_focus_target(b, side, fi) { 22.0 } else { 0.0 }
+                        - rp_pu;
                     pu_items.push((s, fi as i16));
                 }
             }
             push_top_targets(&mut alts, &mut pu_items, 2, PUNCTURE_KIND, a.tile, 90, 8);
         }
-        // 43. `riposte` sword counter-stance when engaged (or unacted melee foe ready to step in from dist 2)
+        // 43. `riposte` sword counter-stance strictly when enemies will actually swing at `uid` before next turn
+        //     (suppresses manual cast when `perk.rf_en_garde` grants it for free, when nearby foes already acted &
+        //     are slower next round, against dist-2 polearms, or when softer allies draw aggro off our shield tank!)
         let (rip_ap_c, rip_fat_c) = a.slot_ap_fat(SSID_RIPOSTE, 4, 25);
         if (a.skills & SK_RIPOSTE) != 0 && (a.effects & EFF_RIPOSTE) == 0 && a.ap >= rip_ap_c
             && (!a.uses_fatigue() || a.fat + rip_fat_c <= a.fat_max)
-            && (my_zoc >= 1 || (min_foe_d <= 2 && has_unacted_melee_2_4))
         {
-            push_cand_dedup(&mut alts, CandidateAction {
-                kind: RIPOSTE_KIND,
-                dest_tile: a.tile,
-                target_uid: -1,
-                prio_q: if my_zoc >= 2 { 89 } else { 81 },
-            });
+            let (rip_ok, _, rip_exp_misses) = evaluate_riposte_window_rs(b, uid, &foes[..nf]);
+            if rip_ok {
+                let rip_prio = (78.0 + (rip_exp_misses * 9.0).min(12.0)).round() as i16;
+                push_cand_dedup(&mut alts, CandidateAction {
+                    kind: RIPOSTE_KIND,
+                    dest_tile: a.tile,
+                    target_uid: -1,
+                    prio_q: rip_prio,
+                });
+            }
         }
         // 44. `juggernaut_charge` (`actives.rf_swordmaster_charge`: Indomitable + adjacent Stagger + 1.5x melee strike; unified `slot_ap_fat` + fatigue gate!)
         let (jc_ap_c, jc_fat_c) = a.slot_ap_fat(SSID_SWORDMASTER_CHARGE, 5, 25);
@@ -8269,6 +8615,10 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
             let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
             if d >= pri.min_r && d <= max_r_eff && (pri.is_ranged || dl.abs() <= 1) && (!pri.is_ranged || has_los(&b.map, a.tile, e.tile)) {
                 if pri.is_ranged { has_ranged_shot_now = true; }
+                let (rip_veto_p, rip_pen_p) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);
+                if rip_veto_p {
+                    continue;
+                }
                 let hc = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
                 let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
                 let is_lethal = (e.hp as f32) <= 0.70 * ((a.dmg_min + a.dmg_max) as f32);
@@ -8307,7 +8657,8 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     + hc * (ehp + 0.35 * earm) * 0.55
                     + rng_adj
                     + arm_brk_b
-                    - flee_pen_c;
+                    - flee_pen_c
+                    - rip_pen_p;
                 let fu = fi as i16;
                 atk_items.push((s, fu));
                 if pri.is_ranged {
@@ -8390,16 +8741,24 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                     if d < alt_p.min_r || d > max_r_eff {
                         continue;
                     }
-                    if alt_p.is_lunge {
+                    let alt_atk_tile = if alt_p.is_lunge {
                         let ldest = find_lunge_dest(b, a.tile, e.tile);
                         if ldest < 0 || zoc_count_at(b, ldest, side) >= 3 {
                             continue;
                         }
-                    } else if alt_p.is_ranged {
-                        if !has_los(&b.map, a.tile, e.tile) {
+                        ldest
+                    } else {
+                        if alt_p.is_ranged {
+                            if !has_los(&b.map, a.tile, e.tile) {
+                                continue;
+                            }
+                        } else if dl_s.abs() > 1 {
                             continue;
                         }
-                    } else if dl_s.abs() > 1 {
+                        a.tile
+                    };
+                    let (rip_veto_a, rip_pen_a) = riposte_counter_risk_rs(b, uid, fi, alt_atk_tile, &alt_p);
+                    if rip_veto_a {
                         continue;
                     }
                     let hc = calc_hitchance(b, uid, fi, &alt_p) as f32 * 0.01;
@@ -8454,7 +8813,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         Some(hc * (ehp + 0.45 * earm) * 0.88 + enemy_threat_score(e) * 0.45 + focus_b)
                     };
                     if let Some(sc) = s_opt {
-                        alt_items.push((sc, fi as i16));
+                        alt_items.push((sc - rip_pen_a, fi as i16));
                     }
                 }
                 push_top_targets(&mut alts, &mut alt_items, 2, 10, a.tile, 91, 7);
@@ -9500,6 +9859,10 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                         } else {
                             0.0
                         };
+                        let (rip_veto_sa, rip_pen_sa) = riposte_counter_risk_rs(b, uid, fi, t, &pri);
+                        if rip_veto_sa {
+                            continue;
+                        }
                         let sc_sa = enemy_threat_score(fe)
                             + if is_leth { 65.0 } else { 0.0 }
                             + if is_bsk { 40.0 } else { 0.0 }
@@ -9512,6 +9875,7 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 10.0
                             + lw_sa_d
                             - reach2_sa_pen
+                            - rip_pen_sa
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
                             - (mv_ap as f32) * 1.5;
                         step_atk_items.push((sc_sa, t, fi as i16));
@@ -10886,9 +11250,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         HOLD_PASS_KIND => {
-            // Gen 86 P0 #2: Clean in-place Phase-2 Hold/Pass ending turn without advancing or wasting stance fatigue.
+            // Gen 86 P0 #2 / Gen 87 Riposte Hold: Clean in-place Hold/Pass ending turn without advancing or feeding Riposte.
             b.actors[uid].ap = 0;
             b.actors[uid].is_turn_done = 1;
+            on_actor_turn_end(b, uid);
             0
         }
         JUGGERNAUT_CHARGE_KIND => {

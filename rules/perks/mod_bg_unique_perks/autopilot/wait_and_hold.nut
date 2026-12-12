@@ -1035,6 +1035,17 @@ foreach (_k, _v in {
             return null;
         if (::Time.getRound() >= 2 && _actor.getSkills().hasSkill("perk.rf_decisive"))
             return null;
+        // Mode 4b (Anti-Riposte Wait): Even during favorable/endgame cleanup (e.g. final surviving Riposting Knight),
+        // wait in Phase 1 rather than feeding low-hit melee swings into enemy Riposte (lets Riposte expire or allies soften/surround first).
+        if (_actor.getTile() != null
+            && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0
+            && !this.isRangedRole(_actor)
+            && this.allInRangeMeleeBlockedByRiposte(_actor, _info))
+        {
+            local tbRip = this.inspectTurnBar(_actor, _info);
+            if (tbRip.HasAnyoneLeftInPhase1 && tbRip.TotalAfterMe > 0 && !this.canKillActiveTargetNow(_actor, _info))
+                return { Reason = "wait_riposte_avoid", Score = 545.0, SuppressMove = true, SuppressAttack = true };
+        }
         // Never delay endgame cleanup, routing chases, CRUSHING/FAVORABLE mop-up, or urgent backline rescues/wounded retreats.
         if (::Tactical.Entities.isEnemyRetreating() || _info.IsCrushing
             || (_info.IsFavorable && _info.ActiveEnemies <= 4)

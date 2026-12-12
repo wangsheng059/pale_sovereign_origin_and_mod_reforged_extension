@@ -1541,17 +1541,25 @@ fn execute_attack_hit(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
             execute_attack(b, actual_tgt, atk_uid, &p_rip);
         } else if !prof.is_ranged
             && !prof.is_free_counter
-            && (b.actors[actual_tgt].perks2 & PERK2_REBUKE) != 0
             && b.actors[actual_tgt].has_zoc()
             && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1
         {
-            let reb_ch = if b.actors[actual_tgt].has_shield() { 40 } else { 25 };
-            if b.rng.randint(1, 100) <= reb_ch {
-                let mut p_reb = AttackProfile::primary_of(&b.actors[actual_tgt]);
-                p_reb.ap_cost = 0;
-                p_reb.fat_cost = 0;
-                p_reb.is_free_counter = true;
-                execute_attack(b, actual_tgt, atk_uid, &p_reb);
+            let tgt_a = &b.actors[actual_tgt];
+            let eg_2h_active = (tgt_a.perks2 & PERK2_EN_GARDE) != 0
+                && tgt_a.is_2h()
+                && (tgt_a.flags2 & FL2_HAS_SWORD_WEP) != 0
+                && tgt_a.is_turn_done != 0
+                && (!tgt_a.uses_fatigue() || (tgt_a.fat_max - tgt_a.fat) >= 15 || tgt_a.sm_stance == 3);
+            if (tgt_a.perks2 & PERK2_REBUKE) != 0 || eg_2h_active {
+                let base_reb = if tgt_a.has_shield() { 40 } else { 25 };
+                let reb_ch = (base_reb + if eg_2h_active { 15 } else { 0 }).min(100);
+                if b.rng.randint(1, 100) <= reb_ch {
+                    let mut p_reb = AttackProfile::primary_of(&b.actors[actual_tgt]);
+                    p_reb.ap_cost = 0;
+                    p_reb.fat_cost = 0;
+                    p_reb.is_free_counter = true;
+                    execute_attack(b, actual_tgt, atk_uid, &p_reb);
+                }
             }
         }
         return true;
@@ -2847,9 +2855,10 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         b.active_uid = -1;
     }
     let a = &mut b.actors[uid];
-    if !a.alive() || a.is_turn_done == 0 {
+    if !a.alive() || a.is_turn_done == 0 || a.turn_started == 2 {
         return;
     }
+    a.turn_started = 2;
     if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
         a.decisive_stacks = (a.decisive_stacks + 1).min(3);
     }
@@ -2859,6 +2868,17 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     } else {
         0
     };
+    // Reforged `perk.rf_en_garde`: auto-activates free Riposte on turn end when holding a Riposte sword
+    // with >= 15 remaining fatigue (or Meisterhau stance).
+    if (a.perks2 & PERK2_EN_GARDE) != 0
+        && a.has_zoc()
+        && a.disarm_turns == 0
+        && (a.skills & SK_RIPOSTE) != 0
+        && ((a.flags2 & FL2_HAS_SWORD_WEP) != 0 || (a.flags2 & FL2_HAS_SPEAR_WEP) == 0)
+        && (!a.uses_fatigue() || (a.fat_max - a.fat) >= 15 || a.sm_stance == 3)
+    {
+        a.effects |= EFF_RIPOSTE;
+    }
     a.effects &= !(EFF_COVERED_BY_ALLY | EFF_SPRINT);
     if a.charm_turns > 0 {
         a.charm_turns -= 1;

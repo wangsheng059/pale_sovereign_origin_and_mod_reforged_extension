@@ -3425,3 +3425,314 @@ fn test_g87_arbalester_ap_lossless_reload_self_rotation_and_anti_knight_shield()
         "Engaged Arbalester with Rotation adjacent to 0-ZoC Shieldman must propose self-escape Rotation (kind=14)"
     );
 }
+
+#[test]
+fn test_g87_en_garde_free_turn_end_riposte_and_manual_suppress() {
+    // Royal Knight with `hasEnG: true` + `actives.riposte` engaged by 2 enemies:
+    // 1) `hasEnG` parses into `PERK2_EN_GARDE`;
+    // 2) manual 4-AP/25-Fat `RIPOSTE_KIND (43)` is suppressed while >= 15 fatigue remains;
+    // 3) `on_actor_turn_end` auto-activates free `EFF_RIPOSTE` (0 AP, 0 Fat) at turn end;
+    // 4) when fatigue headroom < 15, En Garde does NOT auto-activate.
+    let payload = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10, 11], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 115, "hpMax": 115,
+                "bArm": 300, "bArmMax": 300, "hArm": 300, "hArmMax": 300,
+                "fat": 20, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 88, "rsk": 35, "mdef": 45, "rdef": 25, "init": 78,
+                "hasSh": true, "shC": 32, "shM": 20, "shR": 20,
+                "canRip": true, "hasEnG": true,
+                "dMin": 50, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9],
+                    ["actives.riposte", 4, 25, 0, 0, 0, 136]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 1, "x": 6, "y": 7, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 74,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87520).expect("en garde state");
+    assert_ne!(
+        st.actors[0].perks2 & PERK2_EN_GARDE,
+        0,
+        "hasEnG must parse into PERK2_EN_GARDE"
+    );
+    let cands = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        !cands.iter().any(|c| c.kind == RIPOSTE_KIND),
+        "En Garde sword user with >=15 fatigue headroom must NOT waste 4 AP/25 Fat on manual RIPOSTE_KIND"
+    );
+
+    let fat_before = st.actors[0].fat;
+    st.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut st, 0);
+    assert_ne!(
+        st.actors[0].effects & EFF_RIPOSTE,
+        0,
+        "En Garde must auto-activate free EFF_RIPOSTE at on_actor_turn_end"
+    );
+    assert_eq!(st.actors[0].fat, fat_before, "Free En Garde Riposte must cost 0 fatigue");
+
+    // Subcase: exhausted knight (< 15 fatigue headroom) does NOT trigger free En Garde Riposte
+    let (mut st_ex, _) = parse_live_public_json(&payload, 87521).expect("en garde exhausted state");
+    st_ex.actors[0].fat = 105; // 115 - 105 = 10 < 15
+    st_ex.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut st_ex, 0);
+    assert_eq!(
+        st_ex.actors[0].effects & EFF_RIPOSTE,
+        0,
+        "En Garde must NOT activate when remaining fatigue < 15"
+    );
+}
+
+#[test]
+fn test_g87_sword_shield_skips_riposte_when_enemies_wont_attack() {
+    // Subcase 1: Sword-and-shield Footman adjacent to 1 enemy who ALREADY finished turn & is slower next round -> skip Riposte
+    let payload_done = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 76, "rsk": 30, "mdef": 42, "rdef": 20, "init": 92,
+                "hasSh": true, "shC": 32, "shM": 18, "shR": 18, "canRip": true,
+                "dMin": 45, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9],
+                    ["actives.riposte", 4, 25, 0, 0, 0, 136]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 45, "fatMax": 110, "ap": 0, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 50,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1
+            }
+        ]
+    })
+    .to_string();
+    let (st_done, _) = parse_live_public_json(&payload_done, 87522).expect("acted slower foe");
+    let cands_done = generate_candidates_rs(&st_done, 0, 24);
+    assert!(
+        !cands_done.iter().any(|c| c.kind == RIPOSTE_KIND),
+        "Must NOT cast Riposte when adjacent enemy already acted and acts AFTER us next round"
+    );
+
+    // Subcase 2: Unengaged Sword-and-shield facing a dist-2 Billhook (max_r=2) -> skip Riposte (polearms never trigger Riposte!)
+    let payload_pole = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 76, "rsk": 30, "mdef": 42, "rdef": 20, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 18, "shR": 18, "canRip": true,
+                "dMin": 45, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9],
+                    ["actives.riposte", 4, 25, 0, 0, 0, 136]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 8, "y": 6, "hp": 85, "hpMax": 85,
+                "bArm": 180, "bArmMax": 180, "hArm": 160, "hArmMax": 160,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 15, "rdef": 10, "init": 80,
+                "hasSh": false, "is2H": true,
+                "dMin": 55, "dMax": 85, "mor": 3, "pAp": 5, "pMinR": 1, "pMaxR": 2, "idealR": 2, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_pole, _) = parse_live_public_json(&payload_pole, 87523).expect("dist2 polearm");
+    let cands_pole = generate_candidates_rs(&st_pole, 0, 24);
+    assert!(
+        !cands_pole.iter().any(|c| c.kind == RIPOSTE_KIND),
+        "Must NOT cast Riposte against a dist-2 2-tile polearm that attacks from dist 2"
+    );
+
+    // Subcase 3: Adjacent enemy ALSO borders an unshielded low-MDef ally decoy -> high-MDef shield tank skips Riposte
+    let payload_decoy = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 76, "rsk": 30, "mdef": 52, "rdef": 20, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 20, "shR": 20, "canRip": true,
+                "dMin": 45, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9],
+                    ["actives.riposte", 4, 25, 0, 0, 0, 136]
+                ]
+            },
+            {
+                "id": 2, "side": 0, "x": 7, "y": 7, "hp": 70, "hpMax": 90,
+                "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 30, "mdef": 12, "rdef": 10, "init": 80,
+                "hasSh": false, "is2H": true,
+                "dMin": 70, "dMax": 95, "mor": 3, "pAp": 6, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_decoy, _) = parse_live_public_json(&payload_decoy, 87524).expect("decoy state");
+    let cands_decoy = generate_candidates_rs(&st_decoy, 0, 24);
+    assert!(
+        !cands_decoy.iter().any(|c| c.kind == RIPOSTE_KIND),
+        "High-MDef sword-and-shield tank must skip Riposte when the single adjacent enemy also borders an unshielded low-MDef decoy"
+    );
+
+    // Subcase 4: Sword-and-shield tank genuinely pinned by 2 unacted 1-tile melee enemies (no softer decoy) -> MUST offer RIPOSTE_KIND!
+    let payload_ok = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 10, 11], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 76, "rsk": 30, "mdef": 50, "rdef": 20, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 20, "shR": 20, "canRip": true,
+                "dMin": 45, "dMax": 50, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9],
+                    ["actives.riposte", 4, 25, 0, 0, 0, 136]
+                ]
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 75,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 1, "x": 6, "y": 7, "hp": 100, "hpMax": 100,
+                "bArm": 200, "bArmMax": 200, "hArm": 180, "hArmMax": 180,
+                "fat": 10, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 74,
+                "hasSh": true, "shC": 32, "shM": 15, "shR": 15,
+                "dMin": 45, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_ok, _) = parse_live_public_json(&payload_ok, 87525).expect("genuine 2v1 riposte");
+    let cands_ok = generate_candidates_rs(&st_ok, 0, 24);
+    assert!(
+        cands_ok.iter().any(|c| c.kind == RIPOSTE_KIND),
+        "Sword-and-shield tank focused by 2 unacted 1-tile melee foes MUST still offer RIPOSTE_KIND"
+    );
+}
+
+#[test]
+fn test_g87_low_hit_sergeant_skips_attack_into_enemy_riposte_and_waits_or_holds() {
+    // Reproduces bruised unshielded Noble Sergeant (1H Warhammer, hit < 58%) adjacent to shielded Sword-Mastery
+    // Enemy Knight with active `effects.riposte` (`isRip: true`):
+    // 1) Both primary (`hammer`, kind=53) and secondary (`crush_armor`, kind=10) against Riposting Knight are suppressed;
+    // 2) Phase 1 (`wait_spent == 0`) offers `Wait (kind=1)`;
+    // 3) Phase 2 (`wait_spent == 1`, in ZoC!) offers `HOLD_PASS_KIND (57)`;
+    // 4) `step_actor_regime` waits in Phase 1 and cleanly ends turn in Phase 2 without taking Riposte damage!
+    let payload = json!({
+        "w": 16, "h": 16, "round": 7, "night": false, "oath": 0, "g82Living": true,
+        "rootId": 1, "tq": [1, 2, 10], "tiles": [],
+        "actors": [
+            {
+                "id": 1, "side": 0, "x": 6, "y": 6, "hp": 45, "hpMax": 100,
+                "bArm": 90, "bArmMax": 210, "hArm": 80, "hArmMax": 180,
+                "fat": 30, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 78, "rsk": 30, "mdef": 14, "rdef": 10, "init": 72,
+                "hasSh": false, "wepCat": 3,
+                "dMin": 30, "dMax": 40, "armM": 2.25, "dirM": 0.50,
+                "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.hammer", 4, 13, 1, 1, 0, 9],
+                    ["actives.crush_armor", 4, 18, 1, 1, 0, 9]
+                ]
+            },
+            {
+                "id": 2, "side": 0, "x": 3, "y": 6, "hp": 75, "hpMax": 75,
+                "bArm": 150, "bArmMax": 150, "hArm": 130, "hArmMax": 130,
+                "fat": 15, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 88, "mdef": 10, "rdef": 20, "init": 65,
+                "hasSh": false, "isRng": true, "isXbow": true, "isLoaded": true, "ammo": 6,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMinR": 1, "pMaxR": 6, "idealR": 6, "turnDone": 0
+            },
+            {
+                "id": 10, "side": 1, "x": 7, "y": 6, "hp": 110, "hpMax": 115,
+                "bArm": 260, "bArmMax": 300, "hArm": 260, "hArmMax": 300,
+                "fat": 20, "fatMax": 115, "ap": 0, "apMax": 9,
+                "msk": 90, "rsk": 35, "mdef": 48, "rdef": 25, "init": 76,
+                "hasSh": true, "shC": 32, "shM": 20, "shR": 20,
+                "isRip": true, "perks": ["perk.mastery.sword"],
+                "dMin": 50, "dMax": 60, "armM": 0.85, "dirM": 0.25,
+                "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 1
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, _) = parse_live_public_json(&payload, 87526).expect("sergeant vs riposte knight");
+    let cands_p1 = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        !cands_p1.iter().any(|c| (c.kind == ATTACK_PRIMARY_KIND || c.kind == 10) && c.target_uid == 2),
+        "Low-hit bruised Sergeant must NOT propose primary or secondary melee attack into Riposting Knight"
+    );
+    assert!(
+        cands_p1.iter().any(|c| c.kind == 1),
+        "Phase-1 Sergeant blocked by enemy Riposte MUST propose Wait (kind=1)"
+    );
+    let mut st_p1_step = st.fast_clone(87527);
+    let r_p1 = step_actor_regime(&mut st_p1_step, 0, REGIME_DEFAULT);
+    assert_eq!(r_p1, 2, "Phase-1 step_actor_regime must Wait (2) rather than swinging into enemy Riposte");
+    assert_eq!(st_p1_step.actors[0].hp, 45, "Sergeant must take zero Riposte counterattack damage in Phase 1");
+
+    // Phase 2 (`wait_spent = 1`): must propose in-ZoC `HOLD_PASS_KIND (57)` and cleanly end turn without swinging!
+    st.actors[0].wait_spent = 1;
+    let cands_p2 = generate_candidates_rs(&st, 0, 24);
+    assert!(
+        cands_p2.iter().any(|c| c.kind == HOLD_PASS_KIND),
+        "Phase-2 Sergeant in ZoC blocked by enemy Riposte MUST propose HOLD_PASS_KIND (57)"
+    );
+    let mut st_p2_step = st.fast_clone(87528);
+    let r_p2 = step_actor_regime(&mut st_p2_step, 0, REGIME_DEFAULT);
+    assert_eq!(r_p2, 0, "Phase-2 step_actor_regime must cleanly end turn (0) instead of feeding Riposte");
+    assert_eq!(st_p2_step.actors[0].is_turn_done, 1, "Phase-2 Sergeant turn must be marked done");
+    assert_eq!(st_p2_step.actors[0].hp, 45, "Sergeant must take zero Riposte counterattack damage in Phase 2");
+}

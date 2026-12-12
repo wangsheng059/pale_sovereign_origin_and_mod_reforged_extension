@@ -56,6 +56,7 @@ page.addElement(::MSU.Class.BooleanSetting("bgpAutoBind", false, "自动收服�
 page.addElement(::MSU.Class.BooleanSetting("bgpSmartFrontline", true, "远程评估等待与盾卫前顶", "战斗前期敌人无远程或远程弱于我方时原地等待，敌人进入 2 格内或同回合移动后即可攻击时再接敌，并优先由盾卫顶上举盾；本地 Plan B AI 后端在线时自动启用深层蒙特卡洛与神经网络推演。"));
 page.addElement(::MSU.Class.BooleanSetting("bgpAutoEquippedNet", true, "自动投掷已手持投网", "开启智能前线时，即使关闭自动掏网，已直接装备在副手的投网仍会择机投向精锐或高威胁敌人。"));
 page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout", true, "启用多步跨回合战局推演（离线）", "仅控制 AI 后端离线时的内置 Squirrel 跨回合衰减连续推演（γ=0.52，零延迟）；联机 Plan B 由后端在线状态与「远程评估等待与盾卫前顶」直接启用，不受此开关影响。"));
+page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示 AI 实时运算面板", "开启自动战斗后在左下角弹出实时运算面板，展示胜势评估、搜索次数、Top-3 候选评分与战术决策流。"));
 
 
 // Tactical ranged assessment, hold-line gating, and shieldbearer vanguard helpers for Autopilot.

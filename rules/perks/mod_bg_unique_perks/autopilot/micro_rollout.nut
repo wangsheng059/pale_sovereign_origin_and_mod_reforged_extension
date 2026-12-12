@@ -728,6 +728,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.fire_mortar")) s += ",\"canMort\":true";
             if (uSk.hasSkill("actives.load_mortar")) s += ",\"canLMort\":true";
             if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
+            try {
+                local egSk = uSk.getSkillByID("actives.rf_en_garde_toggle");
+                if (egSk != null && ("IsOn" in egSk.m) && egSk.m.IsOn && egSk.isEnabled())
+                    s += ",\"hasEnG\":true";
+            } catch (eEG) {}
             if (uSk.hasSkill("actives.rally_the_troops")) s += ",\"canRally\":true";
             if (uSk.hasSkill("actives.spider_bite") || uSk.hasSkill("actives.webknecht_bite")) s += ",\"canPois\":true";
             if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
@@ -2792,5 +2797,262 @@ if (::Hooks.hasMod("mod_reforged"))
         } catch (e) {
             F.PlanB.InFlightKey = "";
         }
+    };
+});
+
+// Live Autopilot bottom-left real-time computation HUD telemetry (auto-opens on Autopilot ON, auto-hides on OFF/battle end;
+// zero overhead during manual play and yields automatically to temporary recording script when active).
+F.Hud <- {
+    Visible = false,
+    LastTurnKey = "",
+    BattleTag = "",
+    PMax = 0,
+    EMax = 0
+};
+
+local function bgpHudEscJson( _val )
+{
+    if (_val == null) return "";
+    local s = "" + _val;
+    local out = "";
+    for (local i = 0; i < s.len(); ++i)
+    {
+        local c = s.slice(i, i + 1);
+        if (c == "\\") out += "\\\\";
+        else if (c == "\"") out += "\\\"";
+        else if (c == "\n" || c == "\r" || c == "\t") out += " ";
+        else out += c;
+    }
+    return out;
+}
+
+local function bgpHudIsRecordingMode()
+{
+    try {
+        local rt = ::getroottable();
+        return ("__BGP_NobleRec" in rt) && rt.__BGP_NobleRec != null
+            && ("CombatActive" in rt.__BGP_NobleRec) && rt.__BGP_NobleRec.CombatActive;
+    } catch (eRM) {}
+    return false;
+}
+
+local function bgpHudSpeed()
+{
+    try {
+        local rt = ::getroottable();
+        if ("Quicker" in rt && rt.Quicker != null && ("TacticalSpeed" in rt.Quicker))
+        {
+            local sp = rt.Quicker.TacticalSpeed.tofloat();
+            if (sp > 0.1) return sp;
+        }
+    } catch (eHS) {}
+    return 1.0;
+}
+
+local function bgpHudPushRaw( _jsonStr )
+{
+    try {
+        if (::Tactical.State != null && ::Tactical.State.m.TacticalScreen != null
+            && ::Tactical.State.m.TacticalScreen.m.JSHandle != null)
+        {
+            ::Tactical.State.m.TacticalScreen.m.JSHandle.asyncCall("bgpHudJson", _jsonStr);
+        }
+    } catch (eHP) {}
+}
+
+local function bgpHudTotalsJson()
+{
+    local pAlive = 0, eAlive = 0;
+    local pHp = 0, pHpMax = 0, pArm = 0, pArmMax = 0;
+    local eHp = 0, eHpMax = 0, eArm = 0, eArmMax = 0;
+    try {
+        foreach (fi, fList in ::Tactical.Entities.getAllInstances())
+        {
+            if (fList == null || fList.len() == 0) continue;
+            local isPlayerSide = (fi == ::Const.Faction.Player || fi == ::Const.Faction.PlayerAnimals);
+            foreach (e in fList)
+            {
+                if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap()) continue;
+                if (e.isNonCombatant()) continue;
+                if (isPlayerSide || e.isAlliedWith(::Const.Faction.Player))
+                {
+                    ++pAlive;
+                    pHp += ::Math.max(0, e.getHitpoints());
+                    pHpMax += ::Math.max(1, e.getHitpointsMax());
+                    pArm += ::Math.max(0, e.getArmor(::Const.BodyPart.Head) + e.getArmor(::Const.BodyPart.Body));
+                    pArmMax += ::Math.max(0, e.getArmorMax(::Const.BodyPart.Head) + e.getArmorMax(::Const.BodyPart.Body));
+                }
+                else
+                {
+                    if (e.isHiddenToPlayer()) continue;
+                    local et = e.getTile();
+                    if (et != null && !et.IsVisibleForPlayer) continue;
+                    ++eAlive;
+                    eHp += ::Math.max(0, e.getHitpoints());
+                    eHpMax += ::Math.max(1, e.getHitpointsMax());
+                    eArm += ::Math.max(0, e.getArmor(::Const.BodyPart.Head) + e.getArmor(::Const.BodyPart.Body));
+                    eArmMax += ::Math.max(0, e.getArmorMax(::Const.BodyPart.Head) + e.getArmorMax(::Const.BodyPart.Body));
+                }
+            }
+        }
+    } catch (eHT) {}
+    if (pAlive > F.Hud.PMax) F.Hud.PMax = pAlive;
+    if (eAlive > F.Hud.EMax) F.Hud.EMax = eAlive;
+    return "\"pAlive\":" + pAlive + ",\"pMax\":" + F.Hud.PMax
+        + ",\"eAlive\":" + eAlive + ",\"eMax\":" + F.Hud.EMax
+        + ",\"pHp\":" + pHp + ",\"pHpMax\":" + ::Math.max(1, pHpMax)
+        + ",\"pArm\":" + pArm + ",\"pArmMax\":" + ::Math.max(1, pArmMax)
+        + ",\"eHp\":" + eHp + ",\"eHpMax\":" + ::Math.max(1, eHpMax)
+        + ",\"eArm\":" + eArm + ",\"eArmMax\":" + ::Math.max(1, eArmMax);
+}
+
+::BGP.HooksMod.hook("scripts/states/tactical_state", function(q) {
+    q.onUpdate = @(__original) function() {
+        __original();
+        if (bgpHudIsRecordingMode()) return;
+        local bar = ::Tactical.TurnSequenceBar;
+        local wantVis = false;
+        if (!this.isInLoadingScreen() && !this.isBattleEnded() && bar != null && ("IsOnAI" in bar.m) && bar.m.IsOnAI)
+        {
+            local cfgOn = true;
+            try { cfgOn = ::Autopilot.conf("bgpShowPlanBHud"); } catch (eHC) { cfgOn = true; }
+            if (cfgOn) wantVis = true;
+        }
+        local bTag = bar != null ? ("" + bar) : "";
+        local newBattle = (bTag != "" && F.Hud.BattleTag != bTag);
+        if (newBattle)
+        {
+            F.Hud.BattleTag = bTag;
+            F.Hud.PMax = 0;
+            F.Hud.EMax = 0;
+            F.Hud.LastTurnKey = "";
+        }
+        if (wantVis != F.Hud.Visible)
+        {
+            F.Hud.Visible = wantVis;
+            F.Hud.LastTurnKey = "";
+            if (wantVis)
+            {
+                if (!F.Rollout.ServerOnline && this.m.TacticalScreen != null && this.m.TacticalScreen.m.JSHandle != null)
+                {
+                    try { this.m.TacticalScreen.m.JSHandle.asyncCall("bgpRolloutProbe", null); } catch (eHPb) {}
+                }
+                local active = bar.getActiveEntity();
+                local aid = -1, side = 0, apNow = 0, zoc = 0, aname = "";
+                if (active != null && !::MSU.isNull(active) && active.isAlive() && active.isPlacedOnMap())
+                {
+                    aid = active.getID();
+                    aname = bgpHudEscJson(active.getName());
+                    side = active.isAlliedWith(::Const.Faction.Player) ? 0 : 1;
+                    apNow = active.getActionPoints();
+                    local mt0 = active.getTile();
+                    if (mt0 != null) zoc = mt0.getZoneOfControlCountOtherThan(active.getAlliedFactions());
+                }
+                bgpHudPushRaw("{\"hudMethod\":\"bgpHudAutopilotState\",\"visible\":true,\"reset\":" + (newBattle ? "true" : "false")
+                    + ",\"online\":" + (F.Rollout.ServerOnline ? "true" : "false")
+                    + ",\"speed\":" + bgpHudSpeed()
+                    + ",\"round\":" + ::Math.max(1, ::Time.getRound())
+                    + ",\"activeId\":" + aid + ",\"aname\":\"" + aname + "\",\"side\":" + side
+                    + ",\"ap\":" + apNow + ",\"zoc\":" + zoc + "," + bgpHudTotalsJson() + "}");
+            }
+            else
+            {
+                bgpHudPushRaw("{\"hudMethod\":\"bgpHudAutopilotState\",\"visible\":false,\"reset\":" + (this.isBattleEnded() ? "true" : "false") + "}");
+            }
+            return;
+        }
+        if (!F.Hud.Visible || bar == null) return;
+        local active = bar.getActiveEntity();
+        if (active == null || ::MSU.isNull(active) || !active.isAlive() || !active.isPlacedOnMap()) return;
+        local rNow = ::Math.max(1, ::Time.getRound());
+        local apNow = active.getActionPoints();
+        local mt = active.getTile();
+        local tx = mt != null ? mt.SquareCoords.X : -1;
+        local ty = mt != null ? mt.SquareCoords.Y : -1;
+        local tKey = rNow + ":" + active.getID() + ":" + apNow + ":" + tx + ":" + ty + ":" + (F.Rollout.ServerOnline ? 1 : 0);
+        if (tKey != F.Hud.LastTurnKey)
+        {
+            F.Hud.LastTurnKey = tKey;
+            local side = active.isAlliedWith(::Const.Faction.Player) ? 0 : 1;
+            local zoc = mt != null ? mt.getZoneOfControlCountOtherThan(active.getAlliedFactions()) : 0;
+            bgpHudPushRaw("{\"hudMethod\":\"bgpHudTurn\",\"round\":" + rNow
+                + ",\"online\":" + (F.Rollout.ServerOnline ? "true" : "false")
+                + ",\"speed\":" + bgpHudSpeed()
+                + ",\"activeId\":" + active.getID()
+                + ",\"aname\":\"" + bgpHudEscJson(active.getName()) + "\""
+                + ",\"side\":" + side + ",\"ap\":" + apNow + ",\"zoc\":" + zoc
+                + ",\"pCalls\":" + F.Perf.PlanBCalls
+                + ",\"pOverrides\":" + F.Perf.PlanBAtomicOverrides
+                + ",\"pFallbacks\":" + F.Perf.PlanBAtomicFallbacks
+                + "," + bgpHudTotalsJson() + "}");
+        }
+    };
+});
+
+::BGP.HooksMod.hook("scripts/skills/skill", function(q) {
+    q.use = @(__original) function( _targetTile, _forFree = false ) {
+        if (!F.Hud.Visible || bgpHudIsRecordingMode())
+            return __original(_targetTile, _forFree);
+        local actor = null, sid = "", sname = "", side = -1, aid = -1, aname = "", tid = -1, tname = "";
+        try {
+            sid = this.getID();
+            sname = this.getName();
+            local c = this.getContainer();
+            if (c != null && !::MSU.isNull(c)) actor = c.getActor();
+            if (actor != null && !::MSU.isNull(actor) && actor.isPlacedOnMap())
+            {
+                aid = actor.getID();
+                aname = actor.getName();
+                side = actor.isAlliedWith(::Const.Faction.Player) ? 0 : 1;
+                if (_targetTile != null && _targetTile.IsOccupiedByActor)
+                {
+                    local te = _targetTile.getEntity();
+                    if (te != null && !::MSU.isNull(te) && te.getID() != aid)
+                    {
+                        tid = te.getID();
+                        tname = te.getName();
+                    }
+                }
+            }
+        } catch (eHS0) { actor = null; }
+        local ret = __original(_targetTile, _forFree);
+        if (ret && actor != null && F.Hud.Visible && !bgpHudIsRecordingMode())
+        {
+            bgpHudPushRaw("{\"hudMethod\":\"bgpHudAction\",\"round\":" + ::Math.max(1, ::Time.getRound())
+                + ",\"side\":" + side + ",\"aid\":" + aid
+                + ",\"aname\":\"" + bgpHudEscJson(aname) + "\""
+                + ",\"tid\":" + tid + ",\"tname\":\"" + bgpHudEscJson(tname) + "\""
+                + ",\"sid\":\"" + bgpHudEscJson(sid) + "\""
+                + ",\"sname\":\"" + bgpHudEscJson(sname) + "\"}");
+        }
+        return ret;
+    };
+});
+
+::BGP.HooksMod.hook("scripts/entity/tactical/actor", function(q) {
+    q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo ) {
+        if (!F.Hud.Visible || bgpHudIsRecordingMode())
+            return __original(_attacker, _skill, _hitInfo);
+        local preHP = this.getHitpoints();
+        local preArm = this.getArmor(::Const.BodyPart.Head) + this.getArmor(::Const.BodyPart.Body);
+        local ret = __original(_attacker, _skill, _hitInfo);
+        try {
+            local killed = (!this.isAlive() || this.isDying()) ? 1 : 0;
+            local postArm = this.getArmor(::Const.BodyPart.Head) + this.getArmor(::Const.BodyPart.Body);
+            if (killed == 1 || preHP != this.getHitpoints() || preArm != postArm)
+            {
+                local aid = -1, aname = "";
+                if (_attacker != null && !::MSU.isNull(_attacker))
+                {
+                    aid = _attacker.getID();
+                    aname = _attacker.getName();
+                }
+                bgpHudPushRaw("{\"hudMethod\":\"bgpHudDmg\",\"round\":" + ::Math.max(1, ::Time.getRound())
+                    + ",\"aid\":" + aid + ",\"aname\":\"" + bgpHudEscJson(aname) + "\""
+                    + ",\"vid\":" + this.getID() + ",\"vname\":\"" + bgpHudEscJson(this.getName()) + "\""
+                    + ",\"killed\":" + killed + "," + bgpHudTotalsJson() + "}");
+            }
+        } catch (eHD) {}
+        return ret;
     };
 });
