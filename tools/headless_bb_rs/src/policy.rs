@@ -67,6 +67,7 @@ pub use special::{
 };
 pub use support::{
     execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_rs, execute_unleash_pet_rs,
+    execute_unleash_pet_slot_rs, spawn_pet_from_profile,
 };
 pub use tactics::puncture_profile;
 pub use threat::{

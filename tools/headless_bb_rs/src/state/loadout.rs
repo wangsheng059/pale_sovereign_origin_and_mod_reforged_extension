@@ -195,6 +195,16 @@ impl LiveActorSkillMap {
     /// Resolve the exact original Battle Brothers `"actives.*"` skill ID for a selected `CandidateAction`
     /// directly from the parser-preserved `slot_sids` mapping (and col-6 `raw_rows` for bitmask-only actions).
     pub fn resolve_selected_skill_id(&self, a: &FlatActor, cand: &CandidateAction) -> String {
+        if cand.slot_idx >= 0 {
+            let si = cand.slot_idx as usize;
+            let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+            if si < n && !self.slot_sids[si].is_empty() {
+                if cand.kind == 71 && (a.skill_slots[si].flags & SSLOT_FL_USABLE) == 0 {
+                    return String::new();
+                }
+                return self.slot_sids[si].clone();
+            }
+        }
         match cand.kind {
             10 => {
                 // Direct O(1) lookup by `dest_tile == slot_idx` into parser-preserved `slot_sids`.
@@ -482,10 +492,19 @@ impl LiveActorSkillMap {
                             &[
                                 "actives.unleash_companion",
                                 "actives.unleash_wardog",
-                                "actives.unleash_direwolf",
-                                "actives.unleash_wolf",
                                 "actives.unleash_armored_wardog",
+                                "actives.unleash_heavy_wardog",
+                                "actives.unleash_heavily_armored_wardog",
                                 "actives.unleash_hound",
+                                "actives.unleash_warhound",
+                                "actives.unleash_armored_warhound",
+                                "actives.unleash_heavy_warhound",
+                                "actives.unleash_heavily_armored_warhound",
+                                "actives.unleash_wolf",
+                                "actives.unleash_warwolf",
+                                "actives.unleash_wolfhound",
+                                "actives.unleash_direwolf",
+                                "actives.unleash_hyena",
                             ],
                         )
                     })
@@ -609,13 +628,27 @@ impl FlatActor {
                     if (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0 {
                         return Some(i);
                     }
-                } else if slot_sids.is_some() {
+                } else if let Some(ref sids) = slot_sids {
                     let old_u = (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0;
                     let new_u = (slot.flags & SSLOT_FL_USABLE) != 0;
                     if old_u && !new_u {
                         return Some(i);
                     }
                     if old_u && new_u {
+                        // Preserve distinct usable concrete skill IDs sharing the same SSID (e.g. knock_out vs strike_down),
+                        // except bomb subtypes where the single cheapest winning live slot controls hand vs sling source.
+                        let is_bomb_ssid = matches!(
+                            slot.ssid,
+                            SSID_BOMB_FIRE
+                                | SSID_BOMB_DAZE
+                                | SSID_BOMB_SMOKE
+                                | SSID_BOMB_ACID
+                                | SSID_BOMB_HOLY
+                                | SSID_BOMB_GRAVE_CHILL
+                        );
+                        if !is_bomb_ssid && !sid.is_empty() && !sids[i].is_empty() && sids[i] != sid {
+                            continue;
+                        }
                         let old_aff = self.ap >= (self.skill_slots[i].ap_cost as i16)
                             && (self.skill_slots[i].fat_cost as i16) <= fat_headroom;
                         let new_aff = self.ap >= (slot.ap_cost as i16)
@@ -689,6 +722,33 @@ impl FlatActor {
     #[inline]
     pub fn has_skill_slot(&self, ssid: u8) -> bool {
         self.find_skill_slot(ssid).is_some()
+    }
+
+    /// Return all concrete slot indices whose `ssid` matches any entry in `ssids`.
+    #[inline]
+    pub fn matching_skill_slot_indices(&self, ssids: &[u8]) -> ([usize; MAX_SKILL_SLOTS], usize) {
+        let mut out = [0usize; MAX_SKILL_SLOTS];
+        let mut cnt = 0usize;
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for i in 0..n {
+            if ssids.contains(&self.skill_slots[i].ssid) {
+                out[cnt] = i;
+                cnt += 1;
+            }
+        }
+        (out, cnt)
+    }
+
+    /// Return `(min_r, max_r)` for an explicit slot index, falling back to `(def_min, def_max)`.
+    #[inline]
+    pub fn slot_range_by_idx(&self, idx: usize, def_min: i32, def_max: i32) -> (i32, i32) {
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        if idx < n {
+            let sl = &self.skill_slots[idx];
+            ((sl.min_r as i32).max(0), (sl.max_r as i32).max(0))
+        } else {
+            (def_min, def_max)
+        }
     }
 
     /// Return all equipped secondary attack slot indices (`SSID_SECONDARY_ATTACK`, `SSID_RUPTURE`,
@@ -876,11 +936,14 @@ impl FlatActor {
     #[inline]
     pub fn adjust_dynamic_skill_ap_fat(&self, slot_idx: Option<usize>, ssid: u8, raw_ap: i16, raw_fat: i16) -> (i16, i16) {
         let is_live = (self.flags2 & FL2_LIVE_SKILLS) != 0 && slot_idx.is_some();
+        let fat_add = slot_idx
+            .and_then(|idx| (idx < MAX_SKILL_SLOTS).then_some(self.slot_fat_add[idx] as i16))
+            .unwrap_or(self.skill_fat_add as i16);
         let mut ap = raw_ap.max(0);
         let mut fat = if is_live {
             raw_fat.max(0)
         } else {
-            self.active_skill_fat_cost(raw_fat.max(0))
+            self.active_skill_fat_cost_with_add(raw_fat.max(0), fat_add)
         };
         let is_quick_shot = ssid == SSID_PRIMARY_RANGED
             && (self.flags & FL_IS_BOW) != 0
@@ -889,11 +952,16 @@ impl FlatActor {
             && matches!(ssid, SSID_PRIMARY_RANGED | SSID_SECONDARY_ATTACK);
 
         // Step 1: Unbake root dynamic perk/effect modifiers from live slots so mid-turn state flips stay exact.
+        // Flat fatigue adjustments (`FatigueOnSkillUse + SkillCostAdjustments.FatigueAdjust`) sit OUTSIDE the
+        // multiplicative `FatigueEffectMult` term (`base * 1.1 + flat_add`, never `(base + flat_add) * 1.1`).
         if is_live {
             if self.root_worn_down_baked != 0 && (self.effects2 & EFF2_WORN_DOWN) == 0 && fat > 0 {
-                fat = ((fat as f32) / 1.1).floor().max(0.0) as i16;
+                let mult_fat = (fat - fat_add).max(0);
+                let unbaked_mult = ((mult_fat as f32) / 1.1).floor().max(0.0) as i16;
+                fat = (unbaked_mult + fat_add).max(0);
             } else if self.root_worn_down_baked == 0 && (self.effects2 & EFF2_WORN_DOWN) != 0 && fat > 0 {
-                let raw = (fat as f32) * 1.1;
+                let mult_fat = (fat - fat_add).max(0);
+                let raw = (mult_fat as f32) * 1.1 + (fat_add as f32);
                 fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
             }
             if (self.perks2 & PERK2_OFFHAND_TRAINING) != 0 {
@@ -1024,6 +1092,7 @@ impl FlatActor {
         self.n_skill_slots = 0;
         self.skill_slots = [SkillSlot::default(); MAX_SKILL_SLOTS];
         self.slot_dmg_meta = [0; MAX_SKILL_SLOTS];
+        self.slot_fat_add = [self.skill_fat_add; MAX_SKILL_SLOTS];
         self.live_spear_zero_baked = 0;
         *map = LiveActorSkillMap::default();
         let mut set_pri = false;
@@ -1127,6 +1196,9 @@ impl FlatActor {
             if let Some(idx) = selected {
                 if idx < MAX_SKILL_SLOTS {
                     map.raw_row_idx[idx] = raw_i.min(127) as i8;
+                    if let Some(v_fa) = a.get(11).and_then(|x| x.as_i64()) {
+                        self.slot_fat_add[idx] = v_fa.clamp(-40, 40) as i8;
+                    }
                 }
             }
             // The winning live slot determines the source, including duplicate hand/sling rows.

@@ -148,7 +148,7 @@ pub(super) fn add_movement_actions(
             let (ral_ap_c, ral_fat_c) = a.slot_ap_fat(SSID_RALLY, 5, 25);
             let (_, ral_rng_c) = a.slot_range(SSID_RALLY, 0, 4);
             if let Some((rt, _, _, _)) = best_pre_rally_step_tile(b, uid, ral_ap_c, ral_fat_c, ral_rng_c) {
-                push_cand_dedup(alts, CandidateAction { kind: 15, dest_tile: rt, target_uid: -1, prio_q: 94 });
+                push_cand_dedup(alts, CandidateAction { kind: 15, slot_idx: -1, dest_tile: rt, target_uid: -1, prio_q: 94 });
             }
         }
         // Gen 86.3: Precompute melee-pack follow anchor for Pale Mentor (`is_chief`) when squad is advancing off the ridge.
@@ -413,7 +413,7 @@ pub(super) fn add_movement_actions(
         for &(_, t) in &cov_items {
             if cov_picked.len() >= 2 { break; }
             if cov_picked.is_empty() || b.map.tile_dist(cov_picked[0], t) >= 2 {
-                push_cand_dedup(alts, CandidateAction { kind: 15, dest_tile: t, target_uid: -1, prio_q: 79 - (cov_picked.len() as i16) * 8 });
+                push_cand_dedup(alts, CandidateAction { kind: 15, slot_idx: -1, dest_tile: t, target_uid: -1, prio_q: 79 - (cov_picked.len() as i16) * 8 });
                 cov_picked.push(t);
             }
         }
@@ -422,7 +422,7 @@ pub(super) fn add_movement_actions(
         for &(_, t) in &flk_items {
             if flk_picked.len() >= 2 { break; }
             if flk_picked.is_empty() || b.map.tile_dist(flk_picked[0], t) >= 2 {
-                push_cand_dedup(alts, CandidateAction { kind: 16, dest_tile: t, target_uid: -1, prio_q: 85 - (flk_picked.len() as i16) * 8 });
+                push_cand_dedup(alts, CandidateAction { kind: 16, slot_idx: -1, dest_tile: t, target_uid: -1, prio_q: 85 - (flk_picked.len() as i16) * 8 });
                 flk_picked.push(t);
             }
         }
@@ -995,7 +995,7 @@ pub(super) fn add_movement_actions(
         for &(_, t, fu) in &eng_items {
             if n_eng >= 2 { break; }
             if !used_mv_tiles.contains(&t) {
-                push_cand_dedup(alts, CandidateAction { kind: MOVE_ENGAGE_KIND, dest_tile: t, target_uid: fu, prio_q: 84 - (n_eng as i16) * 6 });
+                push_cand_dedup(alts, CandidateAction { kind: MOVE_ENGAGE_KIND, slot_idx: -1, dest_tile: t, target_uid: fu, prio_q: 84 - (n_eng as i16) * 6 });
                 used_mv_tiles.push(t);
                 n_eng += 1;
             }
@@ -1005,7 +1005,7 @@ pub(super) fn add_movement_actions(
         for &(_, t) in &ret_items {
             if n_ret >= 2 { break; }
             if !used_mv_tiles.contains(&t) {
-                push_cand_dedup(alts, CandidateAction { kind: MOVE_RETREAT_KIND, dest_tile: t, target_uid: -1, prio_q: 80 - (n_ret as i16) * 6 });
+                push_cand_dedup(alts, CandidateAction { kind: MOVE_RETREAT_KIND, slot_idx: -1, dest_tile: t, target_uid: -1, prio_q: 80 - (n_ret as i16) * 6 });
                 used_mv_tiles.push(t);
                 n_ret += 1;
             }
@@ -1015,7 +1015,7 @@ pub(super) fn add_movement_actions(
         for &(_, t, au) in &scr_items {
             if n_scr >= 2 { break; }
             if !used_mv_tiles.contains(&t) {
-                push_cand_dedup(alts, CandidateAction { kind: MOVE_SCREEN_KIND, dest_tile: t, target_uid: au, prio_q: 81 - (n_scr as i16) * 6 });
+                push_cand_dedup(alts, CandidateAction { kind: MOVE_SCREEN_KIND, slot_idx: -1, dest_tile: t, target_uid: au, prio_q: 81 - (n_scr as i16) * 6 });
                 used_mv_tiles.push(t);
                 n_scr += 1;
             }
@@ -1025,7 +1025,7 @@ pub(super) fn add_movement_actions(
         for &(_, t, fu) in &step_atk_items {
             if sa_seen.len() >= 2 { break; }
             if !sa_seen.iter().any(|&(st, sf)| st == t && sf == fu) {
-                push_cand_dedup(alts, CandidateAction { kind: STEP_AND_ATTACK_KIND, dest_tile: t, target_uid: fu, prio_q: 92 - (sa_seen.len() as i16) * 6 });
+                push_cand_dedup(alts, CandidateAction { kind: STEP_AND_ATTACK_KIND, slot_idx: -1, dest_tile: t, target_uid: fu, prio_q: 92 - (sa_seen.len() as i16) * 6 });
                 sa_seen.push((t, fu));
             }
         }
@@ -1034,7 +1034,7 @@ pub(super) fn add_movement_actions(
         for &(_, t) in &anti_chg_items {
             if ac_picked.len() >= 2 { break; }
             if ac_picked.is_empty() || b.map.tile_dist(ac_picked[0], t) >= 2 {
-                push_cand_dedup(alts, CandidateAction { kind: MOVE_ANTI_CHARGE_KIND, dest_tile: t, target_uid: -1, prio_q: 90 - (ac_picked.len() as i16) * 6 });
+                push_cand_dedup(alts, CandidateAction { kind: MOVE_ANTI_CHARGE_KIND, slot_idx: -1, dest_tile: t, target_uid: -1, prio_q: 90 - (ac_picked.len() as i16) * 6 });
                 ac_picked.push(t);
             }
         }
@@ -1043,7 +1043,7 @@ pub(super) fn add_movement_actions(
         for &(_, t) in &occ_corpse_items {
             if oc_picked.len() >= 2 { break; }
             if !oc_picked.contains(&t) {
-                push_cand_dedup(alts, CandidateAction { kind: MOVE_OCCUPY_CORPSE_KIND, dest_tile: t, target_uid: -1, prio_q: 91 - (oc_picked.len() as i16) * 6 });
+                push_cand_dedup(alts, CandidateAction { kind: MOVE_OCCUPY_CORPSE_KIND, slot_idx: -1, dest_tile: t, target_uid: -1, prio_q: 91 - (oc_picked.len() as i16) * 6 });
                 oc_picked.push(t);
             }
         }

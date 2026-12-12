@@ -42,6 +42,7 @@ pub(super) fn make_pale_mentor(uid: u16, side: u8, tier: u8, oath: u8, is_night:
         | SK_CURSE_AGES | SK_INFUSE | SK_POSSESS | SK_FLESH_REFORGE
         | SK_SUMMON_SKEL | SK_SUMMON_ZOMBIE | SK_RECOVER
         | if oath >= 2 { SK_CORPSE_EXP } else { 0 };
+    a.pet_profile = PetSpawnProfile::from_kind(PetTemplateKind::UndeadLichGuard);
     a.perks = PERK_NIMBLE | PERK_RECOVER | PERK_NECRO_GRANDMASTER;
     finalize_proc_actor(&mut a, is_night);
     a.nimble_hp = 0.55;

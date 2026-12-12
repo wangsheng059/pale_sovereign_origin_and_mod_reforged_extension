@@ -76,7 +76,7 @@ fn test_g86_slot_ap_fat_parity_all_10_skills() {
     b_spw.actors[uid].fat_max = 120;
     let (spw_ap, spw_fat) = b_spw.actors[uid].slot_ap_fat(SSID_SPEARWALL, 4, 30);
     assert_eq!((spw_ap, spw_fat), (4, 30));
-    let r = execute_candidate_rs(&mut b_spw, uid, &CandidateAction { kind: 35, dest_tile: t0, target_uid: -1, prio_q: 90 }, 0);
+    let r = execute_candidate_rs(&mut b_spw, uid, &CandidateAction { kind: 35, slot_idx: -1, dest_tile: t0, target_uid: -1, prio_q: 90 }, 0);
     assert_eq!(r, 1);
     assert_eq!(b_spw.actors[uid].fat, 30, "Spearwall default fat deduction must be 30 (matching live game)");
     assert_eq!(b_spw.actors[uid].ap, 5);
@@ -108,7 +108,7 @@ fn test_g86_slot_ap_fat_parity_all_10_skills() {
             dmg_mult_pct: 100,
             ..SkillSlot::default()
         });
-        let r_ex = execute_candidate_rs(&mut bx, uid, &CandidateAction { kind, dest_tile: t0, target_uid: tgt, prio_q: 90 }, 0);
+        let r_ex = execute_candidate_rs(&mut bx, uid, &CandidateAction { slot_idx: -1, kind, dest_tile: t0, target_uid: tgt, prio_q: 90 }, 0);
         assert_eq!(r_ex, 1, "kind={kind} failed execution");
         assert_eq!(bx.actors[uid].ap, 9 - custom_ap, "kind={kind} AP mismatch");
         assert_eq!(bx.actors[uid].fat, custom_fat, "kind={kind} exact live SkillSlot Fat mismatch");
@@ -194,7 +194,7 @@ fn test_g86_tier7_summon_mastery_upgrade() {
     b_t7.actors[uid].perks2 |= PERK2_BGP_SUMMON_MASTERY;
 
     let n_before = b_t4.n_actors;
-    let c = CandidateAction { kind: 24, dest_tile: free_t, target_uid: -1, prio_q: 95 };
+    let c = CandidateAction { kind: 24, slot_idx: -1, dest_tile: free_t, target_uid: -1, prio_q: 95 };
     assert_eq!(execute_candidate_rs(&mut b_t4, uid, &c, 0), 1);
     assert_eq!(execute_candidate_rs(&mut b_t7, uid, &c, 0), 1);
     assert_eq!(b_t4.n_actors, n_before + 1);

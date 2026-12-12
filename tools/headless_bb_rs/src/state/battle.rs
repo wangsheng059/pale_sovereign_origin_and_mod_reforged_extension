@@ -81,6 +81,7 @@ pub struct FlatBattleState {
     pub live_root_slot_has_mask: u32,
     pub live_root_ssid_tgt_masks: [(u8, u64); 24],
     pub n_live_root_ssid_tgt_masks: u8,
+    pub live_root_ssid_ambig_mask: u32, // Bit k set when live_root_ssid_tgt_masks[k] was hit by >1 distinct skill IDs
 }
 
 impl FlatBattleState {
@@ -336,13 +337,27 @@ impl FlatBattleState {
         }
         let bit = 1u64 << target_uid;
         if let Some(si) = slot_idx {
-            if si < MAX_SKILL_SLOTS && (self.live_root_slot_has_mask & (1u32 << si)) != 0 {
-                return (self.live_root_slot_tgt_mask[si] & bit) != 0;
+            if si < MAX_SKILL_SLOTS {
+                if (self.live_root_slot_has_mask & (1u32 << si)) != 0 {
+                    return (self.live_root_slot_tgt_mask[si] & bit) != 0;
+                }
+                if (a.flags2 & FL2_LIVE_SKILLS) != 0 {
+                    if a.is_live_slot_idx_root_unusable(si) {
+                        return false;
+                    }
+                    // When live per-slot legality maps exist, never let a concrete slot borrow another slot's SSID mask.
+                    if self.live_root_slot_has_mask != 0 {
+                        return true;
+                    }
+                }
             }
         }
         if ssid != 0 {
             for k in 0..(self.n_live_root_ssid_tgt_masks as usize).min(24) {
                 if self.live_root_ssid_tgt_masks[k].0 == ssid {
+                    if (self.live_root_ssid_ambig_mask & (1u32 << k)) != 0 {
+                        return false;
+                    }
                     return (self.live_root_ssid_tgt_masks[k].1 & bit) != 0;
                 }
             }

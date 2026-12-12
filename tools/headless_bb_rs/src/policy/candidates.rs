@@ -58,11 +58,15 @@ struct CandidateContext<'a> {
     is_wide_enum: bool,
 }
 
-/// Insert candidate into `alts`, deduplicating by `(kind, dest_tile, target_uid)` and keeping highest `prio_q`.
+/// Insert candidate into `alts`, deduplicating by `(kind, slot_idx, dest_tile, target_uid)` and keeping highest `prio_q`.
 #[inline]
 fn push_cand_dedup(alts: &mut Vec<CandidateAction>, cand: CandidateAction) {
     for existing in alts.iter_mut() {
-        if existing.kind == cand.kind && existing.dest_tile == cand.dest_tile && existing.target_uid == cand.target_uid {
+        if existing.kind == cand.kind
+            && existing.slot_idx == cand.slot_idx
+            && existing.dest_tile == cand.dest_tile
+            && existing.target_uid == cand.target_uid
+        {
             if cand.prio_q > existing.prio_q {
                 existing.prio_q = cand.prio_q;
             }
@@ -72,12 +76,13 @@ fn push_cand_dedup(alts: &mut Vec<CandidateAction>, cand: CandidateAction) {
     alts.push(cand);
 }
 
-/// Sort scored `(score, target_uid)` pairs descending and push up to `cap` candidates with stepped priority.
-fn push_top_targets(
+/// Sort scored `(score, target_uid)` pairs descending and push up to `cap` candidates bound to `slot_idx`.
+fn push_top_targets_slot(
     alts: &mut Vec<CandidateAction>,
     items: &mut Vec<(f32, i16)>,
     cap: usize,
     kind: u8,
+    slot_idx: i8,
     dest_tile: i16,
     base_prio: i16,
     step_drop: i16,
@@ -89,16 +94,30 @@ fn push_top_targets(
     });
     for (idx, &(_, tgt)) in items.iter().take(cap).enumerate() {
         let p = base_prio - (idx as i16) * step_drop;
-        push_cand_dedup(alts, CandidateAction { kind, dest_tile, target_uid: tgt, prio_q: p });
+        push_cand_dedup(alts, CandidateAction { kind, slot_idx, dest_tile, target_uid: tgt, prio_q: p });
     }
 }
 
-/// Sort scored `(score, tile)` pairs descending and push up to `cap` distinct tile candidates.
-fn push_top_tiles(
+/// Sort scored `(score, target_uid)` pairs descending and push up to `cap` candidates with `slot_idx = -1`.
+fn push_top_targets(
     alts: &mut Vec<CandidateAction>,
     items: &mut Vec<(f32, i16)>,
     cap: usize,
     kind: u8,
+    dest_tile: i16,
+    base_prio: i16,
+    step_drop: i16,
+) {
+    push_top_targets_slot(alts, items, cap, kind, -1, dest_tile, base_prio, step_drop);
+}
+
+/// Sort scored `(score, tile)` pairs descending and push up to `cap` distinct tile candidates bound to `slot_idx`.
+fn push_top_tiles_slot(
+    alts: &mut Vec<CandidateAction>,
+    items: &mut Vec<(f32, i16)>,
+    cap: usize,
+    kind: u8,
+    slot_idx: i8,
     base_prio: i16,
     step_drop: i16,
 ) {
@@ -109,8 +128,20 @@ fn push_top_tiles(
     });
     for (idx, &(_, tile)) in items.iter().take(cap).enumerate() {
         let p = base_prio - (idx as i16) * step_drop;
-        push_cand_dedup(alts, CandidateAction { kind, dest_tile: tile, target_uid: -1, prio_q: p });
+        push_cand_dedup(alts, CandidateAction { kind, slot_idx, dest_tile: tile, target_uid: -1, prio_q: p });
     }
+}
+
+/// Sort scored `(score, tile)` pairs descending and push up to `cap` distinct tile candidates with `slot_idx = -1`.
+fn push_top_tiles(
+    alts: &mut Vec<CandidateAction>,
+    items: &mut Vec<(f32, i16)>,
+    cap: usize,
+    kind: u8,
+    base_prio: i16,
+    step_drop: i16,
+) {
+    push_top_tiles_slot(alts, items, cap, kind, -1, base_prio, step_drop);
 }
 
 fn finish_candidates(
@@ -118,7 +149,14 @@ fn finish_candidates(
     mut alts: Vec<CandidateAction>,
     max_k: usize,
 ) -> Vec<CandidateAction> {
-    alts.sort_by(|x, y| y.prio_q.cmp(&x.prio_q).then(x.kind.cmp(&y.kind)).then(x.target_uid.cmp(&y.target_uid)).then(x.dest_tile.cmp(&y.dest_tile)));
+    alts.sort_by(|x, y| {
+        y.prio_q
+            .cmp(&x.prio_q)
+            .then(x.kind.cmp(&y.kind))
+            .then(x.slot_idx.cmp(&y.slot_idx))
+            .then(x.target_uid.cmp(&y.target_uid))
+            .then(x.dest_tile.cmp(&y.dest_tile))
+    });
     for c in alts {
         if out.len() >= max_k {
             break;
@@ -142,7 +180,7 @@ pub fn generate_candidates_unpruned_rs(b: &FlatBattleState, uid: usize) -> Vec<C
 fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_wide_enum: bool) -> Vec<CandidateAction> {
     let mut out = Vec::with_capacity(max_k.min(64).max(4));
     let a = b.actors[uid];
-    out.push(CandidateAction { kind: 0, dest_tile: a.tile, target_uid: -1, prio_q: 1000 });
+    out.push(CandidateAction::new(0, a.tile, -1, 1000));
     if !a.alive() || a.tile < 0 {
         return out;
     }
@@ -190,7 +228,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                 d >= pri_chk.min_r && d <= pri_chk.max_r + dl && has_los(&b.map, a.tile, fe.tile)
             });
         if !has_shot_now {
-            push_cand_dedup(&mut alts, CandidateAction { kind: HOLD_PASS_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 96 });
+            push_cand_dedup(&mut alts, CandidateAction::new(HOLD_PASS_KIND, a.tile, -1, 96));
         }
     }
 
@@ -211,7 +249,8 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                 } else {
                     28
                 };
-                push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: rec_p });
+                let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
+                push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, rec_p));
             }
             let ctx_m = CandidateContext {
                 b,
@@ -256,12 +295,12 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         if !a.pale.banshee_used && ghost_can_act(&a, SK_PALE_BANSHEE_WAIL, 6, 22) {
             let n_wail = ghost_wail_targets(b, uid, 4).take(4).count();
             if n_wail >= 2 {
-                push_cand_dedup(&mut alts, CandidateAction {
-                    kind: BANSHEE_WAIL_KIND,
-                    dest_tile: a.tile,
-                    target_uid: -1,
-                    prio_q: 92 + (n_wail as i16) * 4,
-                });
+                push_cand_dedup(&mut alts, CandidateAction::new(
+                    BANSHEE_WAIL_KIND,
+                    a.tile,
+                    -1,
+                    92 + (n_wail as i16) * 4,
+                ));
             }
         }
         if ghost_can_act(&a, SK_PALE_NETHER_STEP, 4, 18) && !a.is_rooted() && a.pale.nether_round != b.round as i16 {
@@ -280,12 +319,12 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
             }
             ns_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.2.cmp(&y.2)));
             for (idx, &(_, land, fu)) in ns_items.iter().take(2).enumerate() {
-                push_cand_dedup(&mut alts, CandidateAction {
-                    kind: NETHER_STEP_KIND,
-                    dest_tile: land,
-                    target_uid: fu,
-                    prio_q: 96 - (idx as i16) * 8,
-                });
+                push_cand_dedup(&mut alts, CandidateAction::new(
+                    NETHER_STEP_KIND,
+                    land,
+                    fu,
+                    96 - (idx as i16) * 8,
+                ));
             }
         }
         if ghost_can_act(&a, SK_PALE_HORRIFIC_WAIL, 5, 18) {
@@ -318,10 +357,11 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     // 1. Legal Reforged Recover (HARD CONSTRAINT: never after move/skill/Berserk; higher bar inside melee ZoC!)
     let rec_min_frac = if my_zoc >= 1 { 0.65f32 } else { 0.45f32 };
     if can_use_recover(&a) {
+        let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
         if (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {
-            push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 80 + ((a.fat * 20) / a.fat_max.max(1)) });
+            push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 80 + ((a.fat * 20) / a.fat_max.max(1))));
         } else if is_wide_enum && a.fat > 0 {
-            push_cand_dedup(&mut alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 28 });
+            push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 28));
         }
     }
     // Scan incoming Orc charge / Line Breaker / Beast rush envelope & squad engagement state
@@ -438,19 +478,19 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                     && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0
                     && find_fling_dest(b, a.tile, e.tile) >= 0
                 {
-                    push_cand_dedup(&mut out, CandidateAction { kind: 36, dest_tile: a.tile, target_uid: fi as i16, prio_q: 98 });
+                    push_cand_dedup(&mut out, CandidateAction { kind: 36, slot_idx: -1, dest_tile: a.tile, target_uid: fi as i16, prio_q: 98 });
                     if out.len() >= lim { break; }
                 }
             }
         }
         if a.alive() && (a.tac_abil_mask & TAC_MON_GROW_SHIELD) != 0 && !a.has_shield() && a.ap >= 5 && out.len() < lim {
-            push_cand_dedup(&mut out, CandidateAction { kind: MON_GROW_SHIELD_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 98 });
+            push_cand_dedup(&mut out, CandidateAction { kind: MON_GROW_SHIELD_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: -1, prio_q: 98 });
         }
         if a.alive() && (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 4 && out.len() < lim {
             for fi in 0..b.n_actors {
                 let e = &b.actors[fi];
                 if e.alive() && !e.non_combatant() && e.side != a.side && (1..=8).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                    push_cand_dedup(&mut out, CandidateAction { kind: MON_HEX_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 97 });
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_HEX_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: fi as i16, prio_q: 97 });
                     if out.len() >= lim { break; }
                 }
             }
@@ -459,7 +499,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
             for fi in 0..b.n_actors {
                 let e = &b.actors[fi];
                 if e.alive() && !e.non_combatant() && e.side != a.side && !e.is_undead() && (e.effects & EFF_CHARMED) == 0 && (1..=7).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                    push_cand_dedup(&mut out, CandidateAction { kind: MON_CHARM_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 97 });
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_CHARM_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: fi as i16, prio_q: 97 });
                     if out.len() >= lim { break; }
                 }
             }
@@ -474,7 +514,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                         && b.map.tile_dist(a.tile, e.tile) == 1
                         && !e.is_rooted() && e.base_reach < 9 && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                     {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_SWALLOW_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 98 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_SWALLOW_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: fi as i16, prio_q: 98 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -482,7 +522,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
         }
         if a.alive() && (a.tac_abil_mask & TAC_MON_FEAST) != 0 && a.ap >= 4 && out.len() < lim {
             if a.tile >= 0 && (b.corpse_tile[a.tile as usize] & CORPSE_PRESENT) != 0 {
-                push_cand_dedup(&mut out, CandidateAction { kind: MON_FEAST_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 97 });
+                push_cand_dedup(&mut out, CandidateAction { kind: MON_FEAST_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: -1, prio_q: 97 });
             }
         }
         if a.alive() && (a.tac_abil_mask & TAC_MON_SERPENT_HOOK) != 0 && !a.is_rooted() && a.ap >= 6 && out.len() < lim {
@@ -493,7 +533,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 if e.alive() && !e.non_combatant() && e.side != a.side && d >= sh_rmin_m && d <= sh_rmax_m
                     && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                 {
-                    push_cand_dedup(&mut out, CandidateAction { kind: MON_SERPENT_HOOK_KIND, dest_tile: a.tile, target_uid: fi as i16, prio_q: 96 });
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_SERPENT_HOOK_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: fi as i16, prio_q: 96 });
                     if out.len() >= lim { break; }
                 }
             }
@@ -513,7 +553,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                         }
                     }
                     if n_ring_m >= 2 {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_TAIL_SLAM_KIND, dest_tile: a.tile, target_uid: TAIL_SUB_BIG, prio_q: 97 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_TAIL_SLAM_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: TAIL_SUB_BIG, prio_q: 97 });
                     }
                 }
             }
@@ -525,7 +565,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                         if aim < 0 { continue; }
                         let (ln, nl) = aoe_split_tiles(&b.map, a.tile, aim);
                         if eval_aoe_tiles(b, a.side, &ln[..nl]).0 >= 2 {
-                            push_cand_dedup(&mut out, CandidateAction { kind: MON_TAIL_SLAM_KIND, dest_tile: aim, target_uid: TAIL_SUB_SPLIT, prio_q: 97 });
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_TAIL_SLAM_KIND, slot_idx: -1, dest_tile: aim, target_uid: TAIL_SUB_SPLIT, prio_q: 97 });
                             if out.len() >= lim { break; }
                         }
                     }
@@ -539,7 +579,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                         if aim < 0 { continue; }
                         let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
                         if eval_aoe_tiles(b, a.side, &arc[..na]).0 >= 2 {
-                            push_cand_dedup(&mut out, CandidateAction { kind: MON_TAIL_SLAM_KIND, dest_tile: aim, target_uid: TAIL_SUB_STD, prio_q: 97 });
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_TAIL_SLAM_KIND, slot_idx: -1, dest_tile: aim, target_uid: TAIL_SUB_STD, prio_q: 97 });
                             if out.len() >= lim { break; }
                         }
                     }
@@ -552,7 +592,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 for fi in 0..b.n_actors {
                     let e = &b.actors[fi];
                     if e.alive() && !e.non_combatant() && e.side != a.side && (1..=3).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_SANCTIFY, target_uid: fi as i16, prio_q: 97 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_SANCTIFY, target_uid: fi as i16, prio_q: 97 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -561,7 +601,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 for fi in 0..b.n_actors {
                     let e = &b.actors[fi];
                     if e.alive() && !e.non_combatant() && e.side != a.side && (e.effects & EFF_CRUS_INDICTED) == 0 && (1..=5).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_INDICTMENT, target_uid: fi as i16, prio_q: 96 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_INDICTMENT, target_uid: fi as i16, prio_q: 96 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -570,7 +610,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 for fi in 0..b.n_actors {
                     let e = &b.actors[fi];
                     if e.alive() && !e.non_combatant() && e.side != a.side && (1..=2).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_HOLY_SMITE, target_uid: fi as i16, prio_q: 96 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_HOLY_SMITE, target_uid: fi as i16, prio_q: 96 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -579,7 +619,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 for fi in 0..b.n_actors {
                     let e = &b.actors[fi];
                     if e.alive() && !e.non_combatant() && e.side != a.side && e.hp_pct() < 0.50 && b.map.tile_dist(a.tile, e.tile) == 1 {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_MERCY, target_uid: fi as i16, prio_q: 98 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_MERCY, target_uid: fi as i16, prio_q: 98 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -588,7 +628,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 for ai in 0..b.n_actors {
                     let al = &b.actors[ai];
                     if ai != uid && al.alive() && al.side == a.side && al.hp_pct() < 0.70 && (1..=4).contains(&b.map.tile_dist(a.tile, al.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_REDEMPTION, target_uid: ai as i16, prio_q: 95 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_REDEMPTION, target_uid: ai as i16, prio_q: 95 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -606,7 +646,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                             || al.corpse_poison_turns > 0
                             || al.curse_turns > 0)
                     {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_CLEANSE, target_uid: ai as i16, prio_q: 96 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_CLEANSE, target_uid: ai as i16, prio_q: 96 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -615,7 +655,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 for ai in 0..b.n_actors {
                     let al = &b.actors[ai];
                     if ai != uid && al.alive() && al.side == a.side && al.is_turn_done == 0 && (1..=3).contains(&b.map.tile_dist(a.tile, al.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_INSPIRATION, target_uid: ai as i16, prio_q: 94 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_INSPIRATION, target_uid: ai as i16, prio_q: 94 });
                         if out.len() >= lim { break; }
                     }
                 }
@@ -624,13 +664,13 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 for ai in 0..b.n_actors {
                     let al = &b.actors[ai];
                     if al.alive() && al.side == a.side && (al.effects & EFF_CRUS_WARD) == 0 && b.map.tile_dist(a.tile, al.tile) <= 3 {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_BLESSING, target_uid: ai as i16, prio_q: 93 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_BLESSING, target_uid: ai as i16, prio_q: 93 });
                         if out.len() >= lim { break; }
                     }
                 }
             }
             if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0 && a.hp > 25 && a.ap >= 2 && !a.is_live_slot_root_unusable(SSID_CRUS_FLAGELLATE) && out.len() < lim {
-                push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, dest_tile: CRUS_SUB_FLAGELLATE, target_uid: -1, prio_q: 92 });
+                push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_FLAGELLATE, target_uid: -1, prio_q: 92 });
             }
         }
         if a.alive() && (a.tac_abil_mask & TAC_MARROW_PASTE) != 0 && a.ap >= 4 && out.len() < lim {
@@ -639,7 +679,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                     let au = b.occ_actor[nb as usize] as usize;
                     if b.actors[au].alive() && b.actors[au].side == a.side && b.actors[au].is_undead() && b.actors[au].hp_pct() < 0.75 {
-                        push_cand_dedup(&mut out, CandidateAction { kind: ALLY_RESCUE_KIND, dest_tile: RESC_SUB_MARROW_PASTE, target_uid: au as i16, prio_q: 94 });
+                        push_cand_dedup(&mut out, CandidateAction { kind: ALLY_RESCUE_KIND, slot_idx: -1, dest_tile: RESC_SUB_MARROW_PASTE, target_uid: au as i16, prio_q: 94 });
                         break;
                     }
                 }
@@ -648,7 +688,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
     }
     if out.is_empty() {
         let rt = if uid < b.n_actors { b.actors[uid].tile } else { 0 };
-        out.push(CandidateAction { kind: 0, dest_tile: rt, target_uid: -1, prio_q: 100 });
+        out.push(CandidateAction { kind: 0, slot_idx: -1, dest_tile: rt, target_uid: -1, prio_q: 100 });
     }
     out
 }

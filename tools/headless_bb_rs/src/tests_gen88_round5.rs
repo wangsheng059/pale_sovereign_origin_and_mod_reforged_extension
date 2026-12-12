@@ -1088,12 +1088,12 @@ fn test_r5_20_a2_a3_a5_a6_candidates_and_search_features() {
         b.actors[f1].body_arm = 300;
         b.actors[f1].body_arm_max = 300;
         let custom = vec![
-            CandidateAction { kind: ATTACK_PRIMARY_KIND, dest_tile: b.actors[u0].tile, target_uid: f1 as i16, prio_q: 90 },
-            CandidateAction { kind: PUNCTURE_KIND, dest_tile: b.actors[u0].tile, target_uid: f1 as i16, prio_q: 90 },
-            CandidateAction { kind: TACTICAL_BUFF_KIND, dest_tile: BUFF_SUB_TAUNT, target_uid: f1 as i16, prio_q: 90 },
-            CandidateAction { kind: HOLD_STEADY_KIND, dest_tile: b.actors[u0].tile, target_uid: -1, prio_q: 90 },
-            CandidateAction { kind: RELOAD_KIND, dest_tile: b.actors[u0].tile, target_uid: -1, prio_q: 90 },
-            CandidateAction { kind: THROW_BOMB_KIND, dest_tile: b.actors[f1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 },
+            CandidateAction { kind: ATTACK_PRIMARY_KIND, slot_idx: -1, dest_tile: b.actors[u0].tile, target_uid: f1 as i16, prio_q: 90 },
+            CandidateAction { kind: PUNCTURE_KIND, slot_idx: -1, dest_tile: b.actors[u0].tile, target_uid: f1 as i16, prio_q: 90 },
+            CandidateAction { kind: TACTICAL_BUFF_KIND, slot_idx: -1, dest_tile: BUFF_SUB_TAUNT, target_uid: f1 as i16, prio_q: 90 },
+            CandidateAction { kind: HOLD_STEADY_KIND, slot_idx: -1, dest_tile: b.actors[u0].tile, target_uid: -1, prio_q: 90 },
+            CandidateAction { kind: RELOAD_KIND, slot_idx: -1, dest_tile: b.actors[u0].tile, target_uid: -1, prio_q: 90 },
+            CandidateAction { kind: THROW_BOMB_KIND, slot_idx: -1, dest_tile: b.actors[f1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 },
         ];
         let g = extract_public_graph_with_cands(&b, u0, Some(&custom), false);
         let pub_s = b.clone_public_belief(0, false);
@@ -2063,11 +2063,11 @@ fn test_r5_29_pale_soul_strike_and_aoe_nonzero_cand_feats() {
     b.actors[tgt].body_arm_max = 80;
 
     let probe_cands = [
-        CandidateAction { kind: PALE_SOUL_STRIKE_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 95 },
-        CandidateAction { kind: AOE_SWING_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
-        CandidateAction { kind: AOE_REAP_THRESH_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
-        CandidateAction { kind: AOE_THRESH_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
-        CandidateAction { kind: PALE_ARROW_RAIN_KIND, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+        CandidateAction { kind: PALE_SOUL_STRIKE_KIND, slot_idx: -1, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 95 },
+        CandidateAction { kind: AOE_SWING_KIND, slot_idx: -1, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+        CandidateAction { kind: AOE_REAP_THRESH_KIND, slot_idx: -1, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+        CandidateAction { kind: AOE_THRESH_KIND, slot_idx: -1, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
+        CandidateAction { kind: PALE_ARROW_RAIN_KIND, slot_idx: -1, dest_tile: b.actors[tgt].tile, target_uid: tgt as i16, prio_q: 90 },
     ];
     let (_cands, feats, n_valid, _pub_s) = extract_public_cands_meta_only(&b, atk, Some(&probe_cands), false);
     assert_eq!(n_valid, probe_cands.len());
@@ -2164,19 +2164,19 @@ fn test_r5_31_bag_two_step_skill_ids_and_grave_chill_swap_ap() {
     let (mut st, ruid, smaps) = parse_live_public_json_with_skill_maps(&bag_payload, 310).expect("parse bag actor");
     let ra = &st.actors[ruid];
     assert_eq!(
-        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 6, dest_tile: -1, target_uid: 1, prio_q: 90 }),
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 6, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 90 }),
         "bag:throw_net"
     );
     assert_eq!(
-        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 7, dest_tile: -1, target_uid: 1, prio_q: 90 }),
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 7, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 90 }),
         "bag:disarm"
     );
     assert_eq!(
-        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 70, dest_tile: st.actors[1].tile, target_uid: BOMB_SUB_FIRE, prio_q: 90 }),
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 70, slot_idx: -1, dest_tile: st.actors[1].tile, target_uid: BOMB_SUB_FIRE, prio_q: 90 }),
         "bag:fire_bomb"
     );
     assert_eq!(
-        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 70, dest_tile: st.actors[1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 }),
+        smaps[ruid].resolve_selected_skill_id(ra, &CandidateAction { kind: 70, slot_idx: -1, dest_tile: st.actors[1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 }),
         "bag:grave_chill_bomb"
     );
 
@@ -2240,10 +2240,10 @@ fn test_r5_31_bag_two_step_skill_ids_and_grave_chill_swap_ap() {
     .to_string();
     let (st_eq, eq_uid, eq_maps) = parse_live_public_json_with_skill_maps(&eq_payload, 311).expect("parse equipped actor");
     let ea = &st_eq.actors[eq_uid];
-    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 6, dest_tile: -1, target_uid: 1, prio_q: 90 }), "actives.throw_net");
-    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 7, dest_tile: -1, target_uid: 1, prio_q: 90 }), "actives.disarm");
-    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 70, dest_tile: st_eq.actors[1].tile, target_uid: BOMB_SUB_FIRE, prio_q: 90 }), "actives.throw_fire_bomb");
-    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 70, dest_tile: st_eq.actors[1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 }), "actives.rf_throw_grave_chill_bomb");
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 6, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 90 }), "actives.throw_net");
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 7, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 90 }), "actives.disarm");
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 70, slot_idx: -1, dest_tile: st_eq.actors[1].tile, target_uid: BOMB_SUB_FIRE, prio_q: 90 }), "actives.throw_fire_bomb");
+    assert_eq!(eq_maps[eq_uid].resolve_selected_skill_id(ea, &CandidateAction { kind: 70, slot_idx: -1, dest_tile: st_eq.actors[1].tile, target_uid: BOMB_SUB_GRAVE_CHILL, prio_q: 90 }), "actives.rf_throw_grave_chill_bomb");
 }
 
 #[test]

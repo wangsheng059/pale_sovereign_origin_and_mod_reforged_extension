@@ -52,7 +52,7 @@ fn test_r4_01_abi_invariants_and_net_pull_feature_bucket() {
     e1["isNet"] = json!(true);
     let st = parse_scene(vec![a0, e1], vec![], 9001);
     let cand = CandidateAction {
-        kind: RF_NET_PULL_KIND,
+        kind: RF_NET_PULL_KIND, slot_idx: -1,
         dest_tile: -1,
         target_uid: 1,
         prio_q: 85,
@@ -167,13 +167,13 @@ fn test_r4_04_audit21_arrow_knee_neg_status_dur_and_imm_leg() {
     // Leg-immune target must NOT get arrow_knee candidate nor knee_arrow_turns on execution
     let cands = generate_candidates_rs(&st, 0, 32);
     assert!(!cands.iter().any(|c| c.kind == 17 && c.target_uid == 2), "Must not generate arrow_knee for immLeg target");
-    let c_imm = CandidateAction { kind: 17, dest_tile: -1, target_uid: 2, prio_q: 80 };
+    let c_imm = CandidateAction { kind: 17, slot_idx: -1, dest_tile: -1, target_uid: 2, prio_q: 80 };
     let mut s_imm = st.fast_clone(1);
     let _ = execute_candidate_rs(&mut s_imm, 0, &c_imm, 0);
     assert_eq!(s_imm.actors[2].knee_arrow_turns, 0, "Leg-immune target must never receive knee_arrow_turns");
 
     // Resilient target (`negDur = -1`) receives `max(1, 2 + (-1)) == 1` turn
-    let c_res = CandidateAction { kind: 17, dest_tile: -1, target_uid: 1, prio_q: 80 };
+    let c_res = CandidateAction { kind: 17, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 80 };
     let mut hit = false;
     for seed in 1..20u64 {
         let mut s = st.fast_clone(seed);
@@ -496,7 +496,7 @@ fn test_r4_17_audit43_fly_swarm_exempts_support_enforces_attacks() {
 
     // Attack Split Shield MUST pay Fly Swarm +4 fatigue (15 + 4 = 19)
     let mut s2 = st.fast_clone(2);
-    let c_sp = CandidateAction { kind: 33, dest_tile: -1, target_uid: 1, prio_q: 70 };
+    let c_sp = CandidateAction { kind: 33, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 70 };
     assert_eq!(execute_candidate_rs(&mut s2, 0, &c_sp, 0), 1);
     assert_eq!(s2.actors[0].fat, 19, "Split Shield must pay Fly Swarm +4 fatigue (15 + 4 = 19), got {}", s2.actors[0].fat);
 }
@@ -929,7 +929,7 @@ fn test_r4_29_audit56_57_58_59_angler_pocket_sand_take_aim_nonpc_thrust() {
 
     let mut st_pull = st.fast_clone(2);
     st_pull.actors[1].effects |= EFF_SHIELDWALL;
-    let c_net = CandidateAction { kind: 6, dest_tile: -1, target_uid: 1, prio_q: 80 };
+    let c_net = CandidateAction { kind: 6, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 80 };
     assert_eq!(execute_candidate_rs(&mut st, 0, &c_net, 0), 1);
     assert_ne!(st.actors[1].effects & EFF_NET, 0);
     assert_ne!(st.actors[1].effects2 & EFF2_ANGLER_NET_6AP, 0, "Angler net at d<=2 must set 6 AP break free");
@@ -955,7 +955,7 @@ fn test_r4_29_audit56_57_58_59_angler_pocket_sand_take_aim_nonpc_thrust() {
     nomad["sandU"] = json!(1);
     let e_s = base_actor(2, 1, 6, 6);
     let mut st_s = parse_scene(vec![nomad, e_s], vec![], 9032);
-    let c_ps = CandidateAction { kind: 34, dest_tile: -1, target_uid: 1, prio_q: 80 };
+    let c_ps = CandidateAction { kind: 34, slot_idx: -1, dest_tile: -1, target_uid: 1, prio_q: 80 };
     assert_eq!(execute_candidate_rs(&mut st_s, 0, &c_ps, 0), 1);
     assert_eq!(st_s.actors[0].pocket_sand_uses, 0, "Pocket Sand must decrement uses");
     assert!(!generate_candidates_rs(&st_s, 0, 32).iter().any(|c| c.kind == 34), "0 uses left must suppress Pocket Sand candidate");
@@ -1452,7 +1452,7 @@ fn test_r4_36_audit31_deferred_death_burst_after_aoe_fifo_and_tier_stagger() {
     let mut st = parse_scene(vec![atk, ud1, ud2, unacted_ally, acted_ally], vec![], 9046);
     let aim_t = st.actors[2].tile; // (6,6): arc around (5,6) covers (6,7), (6,6), (5,5)
     let cand = CandidateAction {
-        kind: AOE_SWING_KIND,
+        kind: AOE_SWING_KIND, slot_idx: -1,
         dest_tile: aim_t,
         target_uid: -1,
         prio_q: 90,

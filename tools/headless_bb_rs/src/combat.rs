@@ -17,8 +17,8 @@ pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 pub use attack::execute_attack;
 pub use damage::{calc_hit_damage_received, expected_damage_against, leverage_applies};
 pub use death::{
-    apply_corpse_blast_stage, check_morale, flush_pending_death_bursts, on_actor_killed,
-    on_actor_killed_ext, try_command_link_share_death,
+    apply_corpse_blast_stage, apply_gods_gaze_on_kill, check_morale, flush_pending_death_bursts,
+    on_actor_killed, on_actor_killed_ext, try_command_link_share_death,
 };
 pub use effects::{
     apply_direct_hp_damage, apply_fire_tile_damage, apply_fly_swarm_action_fatigue,

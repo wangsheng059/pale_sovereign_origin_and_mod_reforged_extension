@@ -3,7 +3,7 @@
 use super::flags::*;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
-use super::actor::FlatActor;
+use super::actor::{FlatActor, PetSpawnProfile, PetTemplateKind};
 use super::battle::FlatBattleState;
 use super::names::{
     eff2_str_to_bit, eff_str_to_bit, is_soul_species_cls, is_soulbound_cls, perk2_str_to_bit,
@@ -161,6 +161,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         live_root_slot_has_mask: 0,
         live_root_ssid_tgt_masks: [(0, 0); 24],
         n_live_root_ssid_tgt_masks: 0,
+        live_root_ssid_ambig_mask: 0,
     };
 
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
@@ -694,8 +695,19 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             a.reforge_fat = sk["fat"].as_i64().unwrap_or(15).clamp(0, 40) as i8;
                             a.reforge_range = sk["maxR"].as_i64().unwrap_or(5).clamp(1, 9) as i8;
                         }
-                        "actives.unleash_companion" if (a.flags & FL_CHIEF) != 0 => a.skills |= SK_UNLEASH_LICH,
-                        "actives.unleash_companion" => a.flags2 |= FL2_HAS_UNLEASH_PET,
+                        "actives.unleash_companion" if (a.flags & FL_CHIEF) != 0 => {
+                            a.skills |= SK_UNLEASH_LICH;
+                            a.flags2 |= FL2_HAS_UNLEASH_PET;
+                            if !a.pet_profile.is_present() {
+                                a.pet_profile = PetSpawnProfile::from_kind(PetTemplateKind::UndeadLichGuard);
+                            }
+                        }
+                        "actives.unleash_companion" => {
+                            a.flags2 |= FL2_HAS_UNLEASH_PET;
+                            if !a.pet_profile.is_present() {
+                                a.pet_profile = PetSpawnProfile::from_kind(PetTemplateKind::Wardog);
+                            }
+                        }
                         "actives.footwork" => a.skills |= SK_FOOTWORK,
                         "actives.rf_arrow_to_the_knee" => a.skills |= SK_ARROW_KNEE,
                         "actives.rf_cover_ally" => a.skills |= SK_COVER_ALLY,
@@ -776,8 +788,28 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         a.skills |= SK_KNOCK_BACK;
                     } else if sid == "actives.bgp_devastating_sweep" {
                         a.perks2 |= PERK2_BGP_DEVASTATING_BLOW;
-                    } else if matches!(sid, "actives.unleash_wardog" | "actives.unleash_wolf" | "actives.unleash_direwolf" | "actives.unleash_armored_wardog" | "actives.unleash_hound") {
+                    } else if matches!(
+                        sid,
+                        "actives.unleash_wardog"
+                            | "actives.unleash_armored_wardog"
+                            | "actives.unleash_heavy_wardog"
+                            | "actives.unleash_heavily_armored_wardog"
+                            | "actives.unleash_hound"
+                            | "actives.unleash_warhound"
+                            | "actives.unleash_armored_warhound"
+                            | "actives.unleash_heavy_warhound"
+                            | "actives.unleash_heavily_armored_warhound"
+                            | "actives.unleash_wolf"
+                            | "actives.unleash_warwolf"
+                            | "actives.unleash_wolfhound"
+                            | "actives.unleash_direwolf"
+                            | "actives.unleash_hyena"
+                    ) {
                         a.flags2 |= FL2_HAS_UNLEASH_PET;
+                        let pk = PetTemplateKind::from_tag_or_skill(sid);
+                        if pk != PetTemplateKind::None {
+                            a.pet_profile = PetSpawnProfile::from_kind_and_owner(pk, &a);
+                        }
                     } else if matches!(sid, "actives.rf_swordmaster_push_through" | "actives.rf_swordmaster_push") {
                         a.flags2 |= FL2_HAS_LINE_BREAKER;
                     }

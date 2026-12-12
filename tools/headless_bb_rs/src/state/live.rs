@@ -3,7 +3,7 @@
 use super::flags::*;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
-use super::actor::FlatActor;
+use super::actor::{FlatActor, PetSpawnProfile, PetTemplateKind};
 use super::battle::FlatBattleState;
 use super::loadout::LiveActorSkillMap;
 use super::names::{perk2_str_to_bit, perk_str_to_bit};
@@ -173,6 +173,7 @@ pub fn parse_live_public_json_with_skill_maps(
         live_root_slot_has_mask: 0,
         live_root_ssid_tgt_masks: [(0, 0); 24],
         n_live_root_ssid_tgt_masks: 0,
+        live_root_ssid_ambig_mask: 0,
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -907,7 +908,26 @@ pub fn parse_live_public_json_with_skill_maps(
                 if sct > 0 {
                     a.sanguine_turns = sct.clamp(1, 5) as i8;
                     a.effects2 |= EFF2_SANGUINE_CURSE;
-                    a.sanguine_saved_fat_max = ((a.fat_max as f32) / 0.80).round().max(1.0) as i16;
+                    let exact_pre_curse = av
+                        .get("sCurseFatMax")
+                        .or_else(|| av.get("baseFatMax"))
+                        .or_else(|| av.get("rawFatMax"))
+                        .or_else(|| av.get("uncursedFatMax"))
+                        .and_then(|x| x.as_i64())
+                        .map(|v| v.clamp(1, 500) as i16);
+                    a.sanguine_saved_fat_max = match exact_pre_curse {
+                        Some(raw_fm) if raw_fm > a.fat_max => raw_fm,
+                        _ => ((a.fat_max as f32) / 0.80).round().max(1.0) as i16,
+                    };
+                }
+            }
+            if av.get("hasGG").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_GODS_GAZE;
+            }
+            if let Some(ggs) = av.get("ggStun").and_then(|x| x.as_u64()) {
+                a.gods_gaze_stun_charges = ggs.min(20) as u8;
+                if a.gods_gaze_stun_charges > 0 {
+                    a.effects2 |= EFF2_GODS_GAZE;
                 }
             }
             if let Some(gct) = av.get("gChlT").and_then(|x| x.as_i64()) {
@@ -997,6 +1017,8 @@ pub fn parse_live_public_json_with_skill_maps(
                         a.passing_step_cfg &= !PSCFG_REQ_OFFHAND_FREE;
                     } else if ps == "perk.rf_offhand_training" || ps == "perk.rf_trip_artist" {
                         a.effects2 |= EFF2_TRIP_ARTIST;
+                    } else if ps == "perk.bgp_gods_gaze" {
+                        a.effects2 |= EFF2_GODS_GAZE;
                     }
                 }
             }
@@ -1203,6 +1225,15 @@ pub fn parse_live_public_json_with_skill_maps(
 
             a.parse_pale_combat(av, false);
 
+            if let Some(fos) = av
+                .get("fatOnSk")
+                .or_else(|| av.get("fatAdd"))
+                .or_else(|| av.get("skillFatAdd"))
+                .and_then(|x| x.as_i64())
+            {
+                a.skill_fat_add = fos.clamp(-40, 40) as i8;
+                a.slot_fat_add = [a.skill_fat_add; MAX_SKILL_SLOTS];
+            }
             let mut actor_skill_map = LiveActorSkillMap::default();
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots_with_map(sk_slots, &mut actor_skill_map);
@@ -1212,6 +1243,7 @@ pub fn parse_live_public_json_with_skill_maps(
                 let mut remapped_ot = 0u32;
                 let bap_arr = av.get("skBaseAp").and_then(|x| x.as_array());
                 let sw_arr = av.get("skWep").and_then(|x| x.as_array());
+                let sfa_arr = av.get("skFatAdd").and_then(|x| x.as_array());
                 let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 for idx in 0..n_sl {
                     let ri_i8 = actor_skill_map.raw_row_idx[idx];
@@ -1225,6 +1257,11 @@ pub fn parse_live_public_json_with_skill_maps(
                     if let Some(arr) = sw_arr {
                         if let Some(v_w) = arr.get(ri).and_then(|x| x.as_u64()) {
                             a.slot_wep_meta[idx] = (v_w & 0xFF) as u8;
+                        }
+                    }
+                    if let Some(arr) = sfa_arr {
+                        if let Some(v_fa) = arr.get(ri).and_then(|x| x.as_i64()) {
+                            a.slot_fat_add[idx] = v_fa.clamp(-40, 40) as i8;
                         }
                     }
                     if ri < 24 {
@@ -1281,6 +1318,121 @@ pub fn parse_live_public_json_with_skill_maps(
                     }
                 }
             }
+            // Gen 88 Round 6.2: Populate differentiated living & undead pet spawn profile (`petStats` / `petType` / skill ID fallback).
+            let pet_type_kind = av
+                .get("petType")
+                .and_then(|x| x.as_str())
+                .map(PetTemplateKind::from_tag_or_skill)
+                .unwrap_or(PetTemplateKind::None);
+            if let Some(ps) = av.get("petStats").and_then(|x| x.as_array()) {
+                if ps.len() >= 14 {
+                    let g = |idx: usize, def: i64| -> i64 {
+                        ps.get(idx).and_then(|x| x.as_i64()).unwrap_or(def)
+                    };
+                    let kind = if pet_type_kind != PetTemplateKind::None {
+                        pet_type_kind
+                    } else {
+                        PetTemplateKind::Wardog
+                    };
+                    let base_p = PetSpawnProfile::from_kind(kind);
+                    let hp_max = g(1, i64::from(base_p.hp_max.max(1))).clamp(1, 5000) as i16;
+                    let hp = g(0, i64::from(hp_max)).clamp(1, i64::from(hp_max)) as i16;
+                    let b_arm = g(2, i64::from(base_p.body_arm)).clamp(0, 3000) as i16;
+                    let h_arm = g(3, i64::from(base_p.head_arm)).clamp(0, 3000) as i16;
+                    let ap_max = g(4, i64::from(base_p.ap_max.max(4))).clamp(4, 20) as i8;
+                    let fat_max = g(5, i64::from(base_p.fat_max.max(40))).clamp(40, 600) as i16;
+                    let msk = g(6, i64::from(base_p.msk)).clamp(20, 150) as i16;
+                    let (rsk, mdef, rdef, init, brav, d_min, d_max, pri_ap, pri_fat, max_r, sh_mdef, pflags) =
+                        if ps.len() >= 19 {
+                            let rsk_v = g(7, i64::from(base_p.rsk)).clamp(0, 150) as i16;
+                            let mdef_v = g(8, i64::from(base_p.mdef)).clamp(-20, 120) as i16;
+                            let rdef_v = g(9, i64::from(base_p.rdef)).clamp(-20, 999) as i16;
+                            let init_v = g(10, i64::from(base_p.init)).clamp(10, 300) as i16;
+                            let brav_v = g(11, i64::from(base_p.brav)).clamp(10, 300) as i16;
+                            let dmin_v = g(12, i64::from(base_p.dmg_min)).clamp(5, 300) as i16;
+                            let dmax_v = g(13, i64::from(base_p.dmg_max)).clamp(i64::from(dmin_v), 400) as i16;
+                            let pap_v = g(14, i64::from(base_p.pri_ap)).clamp(2, 9) as i8;
+                            let pfat_v = g(15, i64::from(base_p.pri_fat)).clamp(0, 40) as i8;
+                            let mr_v = g(16, i64::from(base_p.pri_max_r)).clamp(1, 9) as i8;
+                            let sh_v = g(17, i64::from(base_p.sh_mdef)).clamp(0, 60) as i8;
+                            let pf_v = (g(18, i64::from(base_p.pflags)) as i32) as u32;
+                            (rsk_v, mdef_v, rdef_v, init_v, brav_v, dmin_v, dmax_v, pap_v, pfat_v, mr_v, sh_v, pf_v)
+                        } else {
+                            // 14-int compact layout: [hp, hpMax, bArm, hArm, ap, fatMax, msk, mdef, rdef, init, brav, dMin, dMax, pFlags]
+                            let mdef_v = g(7, i64::from(base_p.mdef)).clamp(-20, 120) as i16;
+                            let rdef_v = g(8, i64::from(base_p.rdef)).clamp(-20, 999) as i16;
+                            let init_v = g(9, i64::from(base_p.init)).clamp(10, 300) as i16;
+                            let brav_v = g(10, i64::from(base_p.brav)).clamp(10, 300) as i16;
+                            let dmin_v = g(11, i64::from(base_p.dmg_min)).clamp(5, 300) as i16;
+                            let dmax_v = g(12, i64::from(base_p.dmg_max)).clamp(i64::from(dmin_v), 400) as i16;
+                            let pf_v = (g(13, i64::from(base_p.pflags)) as i32) as u32;
+                            (
+                                base_p.rsk,
+                                mdef_v,
+                                rdef_v,
+                                init_v,
+                                brav_v,
+                                dmin_v,
+                                dmax_v,
+                                base_p.pri_ap.max(3),
+                                base_p.pri_fat,
+                                base_p.pri_max_r.max(1),
+                                base_p.sh_mdef,
+                                pf_v,
+                            )
+                        };
+                    a.pet_profile = PetSpawnProfile {
+                        kind,
+                        hp,
+                        hp_max,
+                        body_arm: b_arm,
+                        head_arm: h_arm,
+                        ap_max,
+                        fat_max,
+                        msk,
+                        rsk,
+                        mdef,
+                        rdef,
+                        init,
+                        brav,
+                        dmg_min: d_min,
+                        dmg_max: d_max,
+                        pri_ap,
+                        pri_fat,
+                        pri_max_r: max_r,
+                        sh_mdef,
+                        pflags,
+                    };
+                }
+            }
+            if !a.pet_profile.is_present() {
+                let mut fallback_kind = pet_type_kind;
+                if fallback_kind == PetTemplateKind::None {
+                    if let Some(si) = a.find_skill_slot_idx(SSID_UNLEASH_PET) {
+                        if let Some(sid) = actor_skill_map.slot_sids.get(si).filter(|s| !s.is_empty()) {
+                            let k_sid = PetTemplateKind::from_tag_or_skill(sid);
+                            if k_sid != PetTemplateKind::None {
+                                fallback_kind = k_sid;
+                            }
+                        }
+                    }
+                }
+                if fallback_kind == PetTemplateKind::None && a.is_chief() && (a.skills & SK_UNLEASH_LICH) != 0 {
+                    fallback_kind = PetTemplateKind::UndeadLichGuard;
+                } else if fallback_kind == PetTemplateKind::Wardog
+                    && a.is_chief()
+                    && (a.skills & SK_UNLEASH_LICH) != 0
+                    && pet_type_kind == PetTemplateKind::None
+                {
+                    // Legacy chief payload sending `actives.unleash_companion` without `petType` / `petStats`.
+                    fallback_kind = PetTemplateKind::UndeadLichGuard;
+                } else if fallback_kind == PetTemplateKind::None && (a.flags2 & FL2_HAS_UNLEASH_PET) != 0 {
+                    fallback_kind = PetTemplateKind::Wardog;
+                }
+                if fallback_kind != PetTemplateKind::None {
+                    a.pet_profile = PetSpawnProfile::from_kind_and_owner(fallback_kind, &a);
+                }
+            }
             // Gen 88 (#63): Only fall back to base `TAC_MON_TAIL_SLAM` from legacy `canTail` when `skSlots` supplied no variant.
             if (a.tac_abil_mask & TAC_MON_TAIL_SLAM_ANY) == 0
                 && av.get("canTail").and_then(|x| x.as_bool()).unwrap_or(false)
@@ -1293,9 +1445,9 @@ pub fn parse_live_public_json_with_skill_maps(
             if let Some(sbh) = av.get("sbHealC").and_then(|x| x.as_u64()) {
                 a.sb_heal_charges = sbh.min(10) as u8;
             }
-            let opt_live_ap_max = av.get("apMax").and_then(|x| x.as_i64()).map(|v| v.clamp(2, 20) as i16);
+            let opt_live_ap_max = av.get("apMax").and_then(|x| x.as_i64()).map(|v| v.clamp(2, 30) as i16);
             let has_base_ap_max = if let Some(bam) = av.get("baseApMax").and_then(|x| x.as_i64()) {
-                let bam_c = bam.clamp(2, 20) as i16;
+                let bam_c = bam.clamp(2, 30) as i16;
                 a.ap_max = bam_c;
                 if let Some(live_apm) = opt_live_ap_max {
                     // Gen 88 (U1): Guard against legacy/broken clients sending already-modified `cp.ActionPoints`
@@ -1612,15 +1764,18 @@ pub fn parse_live_public_json_with_skill_maps(
                             }
                         }
                         if ss != SSID_NONE {
-                            let mut merged = false;
+                            let mut seen = false;
                             for k in 0..(state.n_live_root_ssid_tgt_masks as usize).min(24) {
                                 if state.live_root_ssid_tgt_masks[k].0 == ss {
-                                    state.live_root_ssid_tgt_masks[k].1 |= mask;
-                                    merged = true;
+                                    // Two distinct concrete skill IDs share this SSID: mark ambiguous instead of
+                                    // OR-merging their legal target masks across different skills!
+                                    state.live_root_ssid_tgt_masks[k].1 = 0;
+                                    state.live_root_ssid_ambig_mask |= 1u32 << k;
+                                    seen = true;
                                     break;
                                 }
                             }
-                            if !merged && (state.n_live_root_ssid_tgt_masks as usize) < 24 {
+                            if !seen && (state.n_live_root_ssid_tgt_masks as usize) < 24 {
                                 let k = state.n_live_root_ssid_tgt_masks as usize;
                                 state.live_root_ssid_tgt_masks[k] = (ss, mask);
                                 state.n_live_root_ssid_tgt_masks += 1;

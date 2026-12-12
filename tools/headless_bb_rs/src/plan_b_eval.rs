@@ -450,7 +450,7 @@ pub fn decide_plan_b_on_state(
             fast_screened: false,
             best_idx: fallback_regime,
             best_cand: CandidateAction {
-                kind: 0,
+                kind: 0, slot_idx: -1,
                 dest_tile: -1,
                 target_uid: -1,
                 prio_q: 0,
@@ -621,7 +621,7 @@ pub fn decide_plan_b_on_state(
                     fast_screened: true,
                     best_idx: 0,
                     best_cand: CandidateAction {
-                        kind: 0,
+                        kind: 0, slot_idx: -1,
                         dest_tile: -1,
                         target_uid: -1,
                         prio_q: 0,
@@ -809,7 +809,7 @@ pub fn decide_plan_b_on_state(
             best_idx = 0;
             gap = best_p_score;
             best_cand = CandidateAction {
-                kind: 0,
+                kind: 0, slot_idx: -1,
                 dest_tile: -1,
                 target_uid: -1,
                 prio_q: 0,
@@ -852,7 +852,7 @@ pub fn decide_plan_b_on_state(
             }
         } else {
             best_cand = CandidateAction {
-                kind: 0,
+                kind: 0, slot_idx: -1,
                 dest_tile: -1,
                 target_uid: -1,
                 prio_q: 0,
@@ -977,7 +977,7 @@ pub fn decide_plan_b_on_state(
         } else {
             gap = if max_any_lcb < -1e8 { 0.0 } else { max_any_lcb };
             best_cand = CandidateAction {
-                kind: 0,
+                kind: 0, slot_idx: -1,
                 dest_tile: -1,
                 target_uid: -1,
                 prio_q: 0,

@@ -180,7 +180,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
 pub(super) struct BombAction {
     bit: u8,
     sub: i16,
-    in_bag: bool,
+    pub(super) in_bag: bool,
     sling: bool,
     sw_ap: i16,
     ap_c: i16,
@@ -403,13 +403,246 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     true
 }
 
-/// Unleash allied Wardog / Wolf / Direwolf on adjacent empty tile (`3 AP, 0 Fat, r=1`).
-pub fn execute_unleash_pet_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16) -> bool {
+/// Spawn an allied living or undead pet onto `dest_tile` from `b.actors[uid].pet_profile`
+/// (falling back to a mod-accurate Wardog or Pale Lich Guard template if unpopulated).
+pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i16) -> bool {
+    if uid >= b.n_actors
+        || b.n_actors >= MAX_ACTORS
+        || dest_tile < 0
+        || (dest_tile as usize) >= b.map.n_tiles
+        || b.occ_actor[dest_tile as usize] >= 0
+        || b.map.static_blocked[dest_tile as usize] != 0
+    {
+        return false;
+    }
+    let owner = b.actors[uid];
+    let prof = if owner.pet_profile.is_present() {
+        owner.pet_profile
+    } else if owner.is_chief() && (owner.skills & SK_UNLEASH_LICH) != 0 {
+        PetSpawnProfile::from_kind_and_owner(PetTemplateKind::UndeadLichGuard, &owner)
+    } else {
+        PetSpawnProfile::from_kind_and_owner(PetTemplateKind::Wardog, &owner)
+    };
+    let pf = prof.pflags;
+    let is_undead = (pf & PFLAG_UNDEAD) != 0;
+    let is_lich = (pf & PFLAG_LICH) != 0;
+    let is_ranged = (pf & PFLAG_RANGED) != 0;
+
+    let nu = b.n_actors;
+    let mut pet = FlatActor::default();
+    pet.uid = nu as u16;
+    pet.side = owner.side;
+    pet.orig_side = owner.orig_side;
+    pet.faction = if owner.faction != 0 { owner.faction } else { 2 };
+    pet.tile = dest_tile;
+    pet.flags = FL_ALIVE | if is_lich { 0 } else { FL_SUMMON };
+    if (pf & PFLAG_BEAST) != 0 {
+        pet.flags |= FL_BEAST;
+    }
+    if (pf & PFLAG_GOBLIN) != 0 {
+        pet.flags |= FL_IS_GOBLIN;
+    }
+    if (pf & PFLAG_2H) != 0 {
+        pet.flags |= FL_IS_2H;
+    }
+    if (pf & PFLAG_IMM_STUN) != 0 {
+        pet.flags |= FL_IMM_STUN;
+    }
+    if (pf & PFLAG_IMM_KB) != 0 {
+        pet.flags |= FL_IMM_KB;
+    }
+    if (pf & PFLAG_UNHOLD_REGEN) != 0 {
+        pet.effects |= EFF_UNHOLD_RACIAL;
+    }
+    if (pf & PFLAG_LINDWURM) != 0 {
+        pet.effects2 |= EFF2_LINDWURM_FLAG;
+    }
+    if (pf & PFLAG_PATHFINDER) != 0 {
+        pet.perks |= PERK_PATHFINDER;
+    }
+    if (pf & PFLAG_STEEL_BROW) != 0 {
+        pet.perks |= PERK_STEEL_BROW;
+    }
+    if (pf & PFLAG_FEARSOME) != 0 {
+        pet.perks |= PERK_FEARSOME;
+    }
+    if (pf & PFLAG_BATTLE_FORGED) != 0 {
+        pet.perks |= PERK_BATTLE_FORGED;
+    }
+    if (pf & PFLAG_NIMBLE) != 0 {
+        pet.perks |= PERK_NIMBLE;
+    }
+    if (pf & PFLAG_UNDERDOG) != 0 {
+        pet.perks |= PERK_UNDERDOG;
+    }
+    if (pf & PFLAG_NINE_LIVES) != 0 {
+        pet.perks |= PERK_NINE_LIVES;
+    }
+    if (pf & PFLAG_SHIELD_EXP) != 0 {
+        pet.perks |= PERK_SHIELD_MASTERY;
+    }
+    if (pf & PFLAG_DODGE) != 0 {
+        pet.perks |= PERK_DODGE;
+    }
+
+    if is_undead {
+        pet.flags |= FL_UNDEAD | FL_IMM_BLEED;
+        pet.perks2 |= PERK2_IMM_POISON;
+        pet.morale = MORALE_IGNORE;
+        if (pf & PFLAG_SKELETON) != 0 {
+            pet.flags |= FL_SKELETON;
+        }
+        if (pf & PFLAG_ZOMBIE) != 0 {
+            pet.flags |= FL_IS_ZOMBIE;
+        }
+        if is_lich {
+            pet.flags |= FL_LICH;
+            pet.effects |= EFF_UNYIELDING;
+            b.lich_deployed = 1;
+        }
+        if (pf & PFLAG_GHOST) != 0 {
+            pet.effects |= EFF_GHOST_RACIAL;
+            pet.flags |= FL_IMM_ROOT | FL_IMM_DISARM;
+        }
+        if (pf & PFLAG_VAMPIRE) != 0 {
+            pet.perks2 |= PERK2_SANGUINARY;
+            pet.perks |= PERK_MAST_CLEAVER;
+        }
+        if (pf & PFLAG_NECRO_MINION) != 0 {
+            pet.master_uid = uid as i16;
+            if (owner.perks & PERK_NECRO_FLY_SWARM) != 0 {
+                pet.perks2 |= PERK2_FLY_SWARM_MINION;
+            }
+        }
+        if (pf & PFLAG_UNDYING_FLESH) != 0 {
+            pet.recv_tot *= 0.9;
+        }
+        if (pf & PFLAG_UNLIFE) != 0 {
+            pet.perks |= PERK_PALE_UNLIFE;
+        }
+        if (pf & PFLAG_PLAGUE) != 0 {
+            pet.perks |= PERK_PALE_PLAGUE;
+        }
+        if (pf & PFLAG_ROT_STENCH) != 0 {
+            pet.perks |= PERK_PALE_ROT_STENCH;
+        }
+        if (pf & PFLAG_SOUL_SIPHON) != 0 {
+            pet.perks |= PERK_PALE_SOUL_SIPHON;
+        }
+        if (pf & PFLAG_NECRO_REGEN) != 0 {
+            pet.perks2 |= PERK2_NECRO_REGEN;
+        }
+    } else {
+        pet.morale = if (pf & PFLAG_CONFIDENT) != 0 {
+            MORALE_CONFIDENT
+        } else {
+            MORALE_STEADY
+        };
+        if b.map.is_night {
+            pet.effects |= EFF_SPECIAL_NIGHT;
+            pet.vision = (pet.vision - 2).max(2);
+        }
+    }
+
+    pet.hp_max = prof.hp_max.max(1);
+    pet.hp = prof.hp.clamp(1, pet.hp_max);
+    pet.body_arm_max = prof.body_arm.max(0);
+    pet.body_arm = pet.body_arm_max;
+    pet.head_arm_max = prof.head_arm.max(0);
+    pet.head_arm = pet.head_arm_max;
+    pet.ap_max = i16::from(prof.ap_max.clamp(4, 20));
+    pet.ap = pet.ap_max;
+    pet.fat_max = prof.fat_max.clamp(40, 600);
+    pet.base_stamina = pet.fat_max;
+    pet.fat_rec = 15;
+    pet.msk = prof.msk.clamp(20, 150);
+    pet.rsk = prof.rsk.clamp(0, 150);
+    pet.mdef = prof.mdef.clamp(-20, 120);
+    pet.rdef = prof.rdef.clamp(-20, 999);
+    pet.base_mdef = pet.mdef;
+    pet.base_rdef = pet.rdef;
+    pet.r1_msk_unbaked = pet.msk as f32;
+    pet.r1_rsk_unbaked = pet.rsk as f32;
+    pet.r1_mdef_unbaked = pet.mdef as f32;
+    pet.r1_rdef_unbaked = pet.rdef as f32;
+    pet.init = prof.init.clamp(10, 300);
+    pet.base_init = pet.init;
+    pet.r1_init_base = pet.init;
+    pet.brav = prof.brav.clamp(10, 300);
+    pet.dmg_min = prof.dmg_min.max(5);
+    pet.dmg_max = prof.dmg_max.max(pet.dmg_min);
+    pet.pri_ap = prof.pri_ap.clamp(2, 9);
+    pet.pri_fat = prof.pri_fat.clamp(0, 40);
+
+    if prof.sh_mdef > 0 {
+        let sm = i16::from(prof.sh_mdef);
+        pet.flags |= FL_HAS_SHIELD;
+        pet.sh_cond = if is_lich { 60 } else { 32 };
+        pet.sh_mdef = sm;
+        pet.sh_rdef = sm;
+        pet.r1_sh_mdef = sm;
+        pet.r1_sh_rdef = sm;
+        pet.r1_mdef_unbaked += sm as f32;
+        pet.r1_rdef_unbaked += sm as f32;
+        pet.skills |= SK_SHIELDWALL;
+    }
+
+    if is_ranged {
+        pet.flags |= FL_IS_RANGED | FL_IS_BOW;
+        pet.skills |= SK_PRIMARY_RANGED | SK_PRIMARY_MELEE;
+        pet.pri_min_r = 2;
+        pet.pri_max_r = prof.pri_max_r.clamp(4, 9);
+        pet.ideal_range = pet.pri_max_r;
+        pet.ammo = 10;
+        pet.ammo_max = 10;
+        if (pf & PFLAG_GOBLIN) != 0 {
+            pet.perks2 |= PERK2_GOBLIN_POISONER;
+        }
+    } else {
+        pet.skills |= SK_PRIMARY_MELEE;
+        pet.pri_min_r = 1;
+        pet.pri_max_r = prof.pri_max_r.clamp(1, 2);
+        pet.ideal_range = pet.pri_max_r;
+        if pet.pri_max_r == 2 {
+            pet.flags |= FL_HAS_POLEARM_WEP;
+        }
+    }
+
+    if is_lich {
+        pet.arm_mult = 1.15;
+        pet.dir_mult = 0.35;
+    } else if is_undead {
+        pet.arm_mult = 0.90;
+        pet.dir_mult = 0.25;
+    } else {
+        pet.arm_mult = 0.60;
+        pet.dir_mult = 0.25;
+    }
+    pet.init_default_blunt_inj_avail();
+    pet.init_default_cut_inj_avail();
+    pet.hydrate_default_skill_slots();
+
+    b.actors[nu] = pet;
+    b.occ_actor[dest_tile as usize] = nu as i16;
+    b.push_tq(nu as u16);
+    b.n_actors += 1;
+    true
+}
+
+/// Unleash allied living or undead pet on adjacent empty tile using concrete `slot_opt` when present.
+pub fn execute_unleash_pet_slot_rs(
+    b: &mut FlatBattleState,
+    uid: usize,
+    dest_tile: i16,
+    slot_opt: Option<usize>,
+) -> bool {
     if uid >= b.n_actors || !b.actors[uid].alive() || b.n_actors >= MAX_ACTORS {
         return false;
     }
     let a = b.actors[uid];
-    if (a.flags2 & FL2_HAS_UNLEASH_PET) == 0 || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
+    let can_pet = (a.flags2 & FL2_HAS_UNLEASH_PET) != 0
+        || (a.is_chief() && (a.skills & SK_UNLEASH_LICH) != 0 && b.lich_deployed == 0);
+    if !can_pet || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
         return false;
     }
     if b.occ_actor[dest_tile as usize] >= 0 || b.map.static_blocked[dest_tile as usize] != 0 {
@@ -418,8 +651,14 @@ pub fn execute_unleash_pet_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     if b.map.tile_dist(a.tile, dest_tile) != 1 || (b.map.levels[a.tile as usize] - b.map.levels[dest_tile as usize]).abs() > 1 {
         return false;
     }
-    let (ap_c, fat_c) = a.slot_ap_fat(SSID_UNLEASH_PET, 3, 0);
+    let (ap_c, fat_c) = match slot_opt {
+        Some(si) if si < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) => a.slot_ap_fat_by_idx(si),
+        _ => a.slot_ap_fat(SSID_UNLEASH_PET, 3, 0),
+    };
     if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        return false;
+    }
+    if !spawn_pet_from_profile(b, uid, dest_tile) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
@@ -428,48 +667,19 @@ pub fn execute_unleash_pet_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     }
     b.actors[uid].used_skill = 1;
     b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
+    b.actors[uid].skills &= !SK_UNLEASH_LICH;
     for si in 0..(b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
         if b.actors[uid].skill_slots[si].ssid == SSID_UNLEASH_PET {
             b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
         }
     }
     on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
-    let nu = b.n_actors;
-    let mut pet = FlatActor::default();
-    pet.uid = nu as u16;
-    pet.side = a.side;
-    pet.orig_side = a.side;
-    pet.faction = a.faction;
-    pet.tile = dest_tile;
-    pet.flags = FL_ALIVE | FL_SUMMON | FL_BEAST;
-    pet.skills = SK_PRIMARY_MELEE;
-    pet.hp_max = 60;
-    pet.hp = 60;
-    pet.body_arm_max = 35;
-    pet.body_arm = 35;
-    pet.head_arm_max = 25;
-    pet.head_arm = 25;
-    pet.ap_max = 12;
-    pet.ap = 12;
-    pet.msk = 65;
-    pet.r1_msk_unbaked = 65.0;
-    pet.mdef = 12;
-    pet.r1_mdef_unbaked = 12.0;
-    pet.rdef = 12;
-    pet.r1_rdef_unbaked = 12.0;
-    pet.init = 125;
-    pet.base_init = 125;
-    pet.r1_init_base = 125;
-    pet.dmg_min = 25;
-    pet.dmg_max = 40;
-    pet.pri_ap = 4;
-    pet.pri_fat = 8;
-    pet.hydrate_default_skill_slots();
-    b.actors[nu] = pet;
-    b.occ_actor[dest_tile as usize] = nu as i16;
-    b.push_tq(nu as u16);
-    b.n_actors += 1;
     true
+}
+
+/// Unleash allied living or undead pet on adjacent empty tile (`3 AP, 0/15 Fat, r=1`).
+pub fn execute_unleash_pet_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16) -> bool {
+    execute_unleash_pet_slot_rs(b, uid, dest_tile, None)
 }
 
 /// Gen 88 (#37): Reforged `actives.rf_cover_ally` — bidirectional binding, provider -15 four-stat penalty,

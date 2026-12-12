@@ -911,7 +911,7 @@ pub fn extract_public_graph_with_cands(
         co.iter().copied().take(MAX_NN_CANDS).collect()
     } else if mode_macro {
         (0..4u8)
-            .map(|rg| CandidateAction { kind: 20 + rg, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
+            .map(|rg| CandidateAction { kind: 20 + rg, slot_idx: -1, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
             .collect()
     } else {
         generate_candidates_rs(&pub_s, eff_root, eff_k)
@@ -1067,7 +1067,7 @@ pub fn extract_public_cands_meta_from_public(
         co.iter().copied().take(MAX_NN_CANDS).collect()
     } else if mode_macro {
         (0..4u8)
-            .map(|rg| CandidateAction { kind: 20 + rg, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
+            .map(|rg| CandidateAction { kind: 20 + rg, slot_idx: -1, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
             .collect()
     } else {
         generate_candidates_rs(pub_s, eff_root, eff_k)
@@ -1135,11 +1135,30 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             let mut p = AttackProfile::primary_of(a);
             p.is_stun = true;
             p.dmg_mult = 0.50;
+            if c.slot_idx >= 0 && (c.slot_idx as usize) < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                let si = c.slot_idx as usize;
+                let (ap, fat) = a.slot_ap_fat_by_idx(si);
+                p.ap_cost = ap;
+                p.fat_cost = fat;
+                p.fat_is_final = true;
+            }
             Some(p)
         }
         9 => {
             let mut p = AttackProfile::primary_of(a);
-            if (a.skills & SK_PUMMEL) != 0 {
+            let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+            if c.slot_idx >= 0 && (c.slot_idx as usize) < n_sl {
+                let si = c.slot_idx as usize;
+                match a.skill_slots[si].ssid {
+                    SSID_PUMMEL => p.is_pummel = true,
+                    SSID_REPEL => p.is_repel = true,
+                    _ => p.is_knockback = true,
+                }
+                let (ap, fat) = a.slot_ap_fat_by_idx(si);
+                p.ap_cost = ap;
+                p.fat_cost = fat;
+                p.fat_is_final = true;
+            } else if (a.skills & SK_PUMMEL) != 0 {
                 p.is_pummel = true;
             } else if (a.skills & SK_REPEL) != 0 {
                 p.is_repel = true;
@@ -1167,7 +1186,11 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
                 AOE_THRESH_KIND => SSID_AOE_THRESH,
                 _ => SSID_AOE_SWEEP,
             };
-            let (aoe_ap, fc) = a.slot_ap_fat(aoe_ssid, 6, 28);
+            let (aoe_ap, fc) = if c.slot_idx >= 0 && (c.slot_idx as usize) < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                a.slot_ap_fat_by_idx(c.slot_idx as usize)
+            } else {
+                a.slot_ap_fat(aoe_ssid, 6, 28)
+            };
             let mut p = AttackProfile::primary_of(a);
             p.is_ranged = false;
             p.is_aoe = true;
@@ -3527,7 +3550,7 @@ pub fn ismcts_search(
     let eff_k = effective_max_cands(&pub_root);
     let cands: Vec<CandidateAction> = if mode_macro {
         let rt = if root_uid < pub_root.n_actors { pub_root.actors[root_uid].tile } else { 0 };
-        (0..4u8).map(|rg| CandidateAction { kind: 20 + rg, dest_tile: rt, target_uid: -1, prio_q: 100 }).collect()
+        (0..4u8).map(|rg| CandidateAction { kind: 20 + rg, slot_idx: -1, dest_tile: rt, target_uid: -1, prio_q: 100 }).collect()
     } else {
         generate_candidates_rs(&pub_root, root_uid, eff_k)
     };

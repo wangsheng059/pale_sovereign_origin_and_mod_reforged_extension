@@ -1,6 +1,7 @@
 //! Tactical actions for melee specialists, support and companions.
 
 use super::defense::shield_bash_fat;
+use super::support::spawn_pet_from_profile;
 use crate::combat::{AttackProfile, calc_hitchance, execute_attack, expected_damage_against};
 use crate::hex::zoc_count_at;
 use crate::state::*;
@@ -42,58 +43,15 @@ pub(super) fn can_ally_escape_under_cover(b: &FlatBattleState, au: usize) -> boo
     })
 }
 
-fn spawn_warhound_companion(b: &mut FlatBattleState, owner_uid: usize, tile: i16) -> bool {
-    if b.n_actors >= MAX_ACTORS || tile < 0 || b.occ_actor[tile as usize] >= 0 || b.map.static_blocked[tile as usize] != 0 {
-        return false;
-    }
-    let side = b.actors[owner_uid].side;
-    let orig_side = b.actors[owner_uid].orig_side;
-    let nu = b.n_actors;
-    let mut m = FlatActor::default();
-    m.uid = nu as u16;
-    m.side = side;
-    m.orig_side = orig_side;
-    m.faction = 2;
-    m.tile = tile;
-    m.flags = FL_ALIVE | FL_SUMMON | FL_BEAST;
-    m.morale = MORALE_STEADY;
-    m.hp_max = 60;
-    m.hp = 60;
-    m.body_arm_max = 30;
-    m.body_arm = 30;
-    m.ap_max = 10;
-    m.ap = 10;
-    m.fat_max = 120;
-    m.msk = 55;
-    m.r1_msk_unbaked = 55.0;
-    m.mdef = 20;
-    m.r1_mdef_unbaked = 20.0;
-    m.rdef = 15;
-    m.r1_rdef_unbaked = 15.0;
-    m.init = 125;
-    m.dmg_min = 20;
-    m.dmg_max = 35;
-    m.arm_mult = 0.60;
-    m.dir_mult = 0.25;
-    m.pri_ap = 3;
-    m.pri_fat = 6;
-    m.skills = SK_PRIMARY_MELEE;
-    b.actors[nu] = m;
-    b.occ_actor[tile as usize] = nu as i16;
-    b.push_tq(nu as u16);
-    b.n_actors += 1;
-    true
-}
-
 pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[usize], zoc: i32, _nearest: i32) -> Option<u8> {
     let a = b.actors[uid];
     if a.is_rooted() || (a.effects & EFF_COVERED_BY_ALLY) != 0 {
         return None;
     }
-    // P10: Companion warhound unleash vs Ghost/Banshee (<=2 tiles) or unacted Orc Berserker threatening fragile ally!
-    if (a.flags2 & FL2_HAS_UNLEASH_PET) != 0 && b.n_actors < MAX_ACTORS && a.ap >= 3 {
-        let pet_fat = a.active_skill_fat_cost(15);
-        if !a.uses_fatigue() || a.fat + pet_fat <= a.fat_max {
+    // P10: Companion pet unleash vs Ghost/Banshee (<=2 tiles) or unacted Orc Berserker threatening fragile ally!
+    if (a.flags2 & FL2_HAS_UNLEASH_PET) != 0 && b.n_actors < MAX_ACTORS {
+        let (pet_ap, pet_fat) = a.slot_ap_fat(SSID_UNLEASH_PET, 3, 15);
+        if a.ap >= pet_ap && (!a.uses_fatigue() || a.fat + pet_fat <= a.fat_max) {
             let mut urgent_foes: [usize; 8] = [0; 8];
             let mut n_urg = 0usize;
             for &fi in foes {
@@ -152,13 +110,19 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
                         best_pt = nb;
                     }
                 }
-                if best_pt >= 0 && spawn_warhound_companion(b, uid, best_pt) {
-                    b.actors[uid].ap -= 3;
+                if best_pt >= 0 && spawn_pet_from_profile(b, uid, best_pt) {
+                    b.actors[uid].ap -= pet_ap;
                     if b.actors[uid].uses_fatigue() {
                         b.actors[uid].fat = (b.actors[uid].fat + pet_fat).min(b.actors[uid].fat_max);
                     }
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
+                    b.actors[uid].skills &= !SK_UNLEASH_LICH;
+                    for si in 0..(b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                        if b.actors[uid].skill_slots[si].ssid == SSID_UNLEASH_PET {
+                            b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
+                        }
+                    }
                     return Some(1);
                 }
             }

@@ -67,8 +67,16 @@ impl FlatActor {
         if (self.effects & EFF_SPRINT) != 0 {
             step_ap -= 1;
         }
+        if self.gods_gaze_new_move_stacks > 0 {
+            step_ap -= i16::from(self.gods_gaze_new_move_stacks);
+        }
         step_ap = step_ap.max(1);
-        let base_fat = (self.mv_fat[cls] as i16).max(0);
+        let mut base_fat = (self.mv_fat[cls] as i16).max(0);
+        if self.gods_gaze_new_move_stacks > 0 && base_fat > 0 {
+            let min_mv_fat = self.mv_fat.iter().copied().min().unwrap_or(2).max(1) as i16;
+            let fat_red = (2 * i16::from(self.gods_gaze_new_move_stacks)).min((min_mv_fat - 1).max(0));
+            base_fat = (base_fat - fat_red).max(1);
+        }
         let elev_fat = if dl_abs > 0 { if has_pf { 2 } else { 4 } } else { 0 };
         let mut step_fat = if self.uses_fatigue() { base_fat + elev_fat } else { 0 };
         if (self.effects & EFF_SPRINT) != 0 && self.uses_fatigue() {
@@ -428,11 +436,12 @@ impl FlatActor {
         b
     }
 
-    /// Exact Reforged `perk.rf_decisive` (2+ stacks: 0.85x), `perk.rf_tempo` (locked `tempo_fat_stacks`),
-    /// and `effects.rf_worn_down` (#95: 1.1x FatigueEffectMult).
+    /// Exact BB/Reforged `skill.getFatigueCost()`: multiplies ONLY the multiplicative base (`base_fat`)
+    /// by `FatigueEffectMult` (`perk.rf_decisive` 0.85x, `perk.rf_tempo`, `effects.rf_worn_down` 1.1x)
+    /// and adds flat `flat_add` (`FatigueOnSkillUse + SkillCostAdjustments.FatigueAdjust`) OUTSIDE the product.
     #[inline]
-    pub fn active_skill_fat_cost(&self, base_fat: i16) -> i16 {
-        if base_fat <= 0 {
+    pub fn active_skill_fat_cost_with_add(&self, base_fat: i16, flat_add: i16) -> i16 {
+        if base_fat <= 0 && flat_add <= 0 {
             return 0;
         }
         let mut mult = 1.0f32;
@@ -446,12 +455,19 @@ impl FlatActor {
             mult *= 1.1;
         }
         if (mult - 1.0).abs() > 1e-4 {
-            let raw = (base_fat as f32) * mult;
+            let raw = (base_fat.max(0) as f32) * mult + (flat_add as f32);
             let rounded = (raw * 10.0).round() / 10.0;
             rounded.ceil().max(0.0) as i16
         } else {
-            base_fat
+            (base_fat.max(0) + flat_add).max(0)
         }
+    }
+
+    /// Exact Reforged `perk.rf_decisive` (2+ stacks: 0.85x), `perk.rf_tempo` (locked `tempo_fat_stacks`),
+    /// and `effects.rf_worn_down` (#95: 1.1x FatigueEffectMult), keeping actor flat `skill_fat_add` outside the product.
+    #[inline]
+    pub fn active_skill_fat_cost(&self, base_fat: i16) -> i16 {
+        self.active_skill_fat_cost_with_add(base_fat, self.skill_fat_add as i16)
     }
 
     /// Reforged `perk.rf_second_wind`: waiting recovers AP up to `min(4, dynamic_ap_max())` even when last in queue.

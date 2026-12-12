@@ -274,6 +274,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         live_root_slot_has_mask: 0,
         live_root_ssid_tgt_masks: [(0, 0); 24],
         n_live_root_ssid_tgt_masks: 0,
+        live_root_ssid_ambig_mask: 0,
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===

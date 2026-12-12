@@ -37,10 +37,405 @@ F.isUnleashPetSkillID <- function( _sid )
 {
     return _sid == "actives.unleash_companion"
         || _sid == "actives.unleash_wardog"
-        || _sid == "actives.unleash_direwolf"
-        || _sid == "actives.unleash_wolf"
         || _sid == "actives.unleash_armored_wardog"
-        || _sid == "actives.unleash_hound";
+        || _sid == "actives.unleash_heavy_wardog"
+        || _sid == "actives.unleash_heavily_armored_wardog"
+        || _sid == "actives.unleash_hound"
+        || _sid == "actives.unleash_warhound"
+        || _sid == "actives.unleash_armored_warhound"
+        || _sid == "actives.unleash_heavy_warhound"
+        || _sid == "actives.unleash_heavily_armored_warhound"
+        || _sid == "actives.unleash_wolf"
+        || _sid == "actives.unleash_warwolf"
+        || _sid == "actives.unleash_wolfhound"
+        || _sid == "actives.unleash_direwolf"
+        || _sid == "actives.unleash_hyena";
+};
+
+F.PetGearCache <- {};
+
+F.getPetGearInfo <- function( _script )
+{
+    if (_script == null || _script == "") return null;
+    if (_script in this.PetGearCache) return this.PetGearCache[_script];
+    local info = {
+        slot = -1,
+        armMax = 0,
+        dMin = 0,
+        dMax = 0,
+        maxR = 1,
+        is2H = false,
+        isRanged = false,
+        shMdef = 0
+    };
+    try {
+        local it = ::new(_script);
+        if (it != null)
+        {
+            try { info.slot = it.getSlotType(); } catch (e0) {}
+            try {
+                if (info.slot == ::Const.ItemSlot.Head || info.slot == ::Const.ItemSlot.Body)
+                    info.armMax = ::Math.max(0, ::Math.floor(it.getArmorMax()).tointeger());
+            } catch (e1) {}
+            try {
+                if (it.isItemType(::Const.Items.ItemType.Shield))
+                    info.shMdef = ::Math.max(0, ::Math.floor(it.getMeleeDefense()).tointeger());
+            } catch (e2) {}
+            try {
+                if (it.isItemType(::Const.Items.ItemType.Weapon))
+                {
+                    info.dMin = ::Math.max(0, ::Math.floor(it.m.RegularDamage).tointeger());
+                    info.dMax = ::Math.max(info.dMin, ::Math.floor(it.m.RegularDamageMax).tointeger());
+                    info.maxR = ::Math.max(1, ::Math.floor(it.m.RangeMax).tointeger());
+                    info.is2H = it.isItemType(::Const.Items.ItemType.TwoHanded);
+                    info.isRanged = it.isItemType(::Const.Items.ItemType.RangedWeapon);
+                }
+            } catch (e3) {}
+        }
+    } catch (eG) {}
+    this.PetGearCache[_script] <- info;
+    return info;
+};
+
+F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
+{
+    try {
+        local acc = _u.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+        if (acc == null) return "";
+        // Skip already-unleashed pets (entity currently alive on map).
+        local ent = null;
+        try { ent = acc.m.Entity; } catch (eEnt) { ent = null; }
+        if (ent != null && !::MSU.isNull(ent)) return "";
+        local isUnlFlag = false;
+        try { if ("isUnleashed" in acc) isUnlFlag = acc.isUnleashed(); } catch (eUnl) {}
+        if (isUnlFlag) return "";
+
+        local accId = "";
+        try { accId = acc.getID(); } catch (eId) { accId = ""; }
+        local petType = "";
+        local petScript = "";
+        local hasAC = false;
+        local accType = null;
+        try { if ("getType" in acc) accType = acc.getType(); } catch (eT) { accType = null; }
+        local attrs = null;
+        try { attrs = acc.m.Attributes; } catch (eA) { attrs = null; }
+        if (accType != null && attrs != null && typeof attrs == "table") hasAC = true;
+
+        local hpMax = 50, hp = 50, bArm = 0, hArm = 0, apMax = 12, fatMax = 130;
+        local msk = 50, rsk = 0, mdef = 20, rdef = 25, init = 130, brav = 40;
+        local dMin = 20, dMax = 35, priAp = 3, priFat = 6, maxR = 1, shMdef = 0;
+        local pFlags = 0;
+        local wounds = 0;
+        try { wounds = ::Math.max(0, ::Math.min(99, acc.m.Wounds.tointeger())); } catch (eW) { wounds = 0; }
+
+        local isNecroPet = false;
+        try {
+            if (accType != null && ("NecroPet" in ::BGP) && ::BGP.NecroPet.isOwnType(accType))
+                isNecroPet = true;
+        } catch (eNP) { isNecroPet = false; }
+
+        if (hasAC)
+        {
+            try { petScript = acc.getScript(); } catch (eSc) { petScript = ""; }
+            if (petScript != null && petScript != "")
+            {
+                local spParts = split(petScript, "/");
+                if (spParts.len() > 0) petType = spParts[spParts.len() - 1];
+            }
+            if (petType == "") petType = accId;
+            local ptL = petType.tolower();
+
+            try { hpMax = ::Math.max(1, attrs.Hitpoints.tointeger()); } catch (e1) {}
+            try { fatMax = ::Math.max(40, attrs.Stamina.tointeger()); } catch (e2) {}
+            try { brav = ::Math.max(10, attrs.Bravery.tointeger()); } catch (e3) {}
+            try { init = ::Math.max(10, attrs.Initiative.tointeger()); } catch (e4) {}
+            try { msk = ::Math.max(20, attrs.MeleeSkill.tointeger()); } catch (e5) {}
+            try { rsk = ::Math.max(0, attrs.RangedSkill.tointeger()); } catch (e6) {}
+            try { mdef = attrs.MeleeDefense.tointeger(); } catch (e7) {}
+            try { rdef = attrs.RangedDefense.tointeger(); } catch (e8) {}
+
+            // Armor from Companions armor script (e.g. wardog_armor 40, wardog_heavy_armor 70).
+            local armSc = null;
+            try { armSc = acc.getArmorScript(); } catch (eAS) { armSc = null; }
+            if (armSc != null && armSc != "")
+            {
+                local aInfo = this.getPetGearInfo(armSc);
+                if (aInfo != null && aInfo.armMax > 0) bArm += aInfo.armMax;
+                else if (armSc.find("heavy") != null) bArm += 70;
+                else bArm += 40;
+            }
+
+            if (isNecroPet)
+            {
+                pFlags = pFlags | 1 | 1048576; // PFLAG_UNDEAD | PFLAG_NECRO_MINION
+                apMax = 9;
+                priAp = 4;
+                priFat = 10;
+                dMin = 30;
+                dMax = 45;
+                if (ptL.find("hollenhund") != null)
+                {
+                    apMax = 12; priAp = 3; priFat = 6; dMin = 28; dMax = 42;
+                    pFlags = pFlags | 2 | 16 | 131072 | 512; // SKELETON | BEAST | GHOST | PATHFINDER
+                }
+                else if (ptL.find("skeleton") != null || ptL.find("mummy") != null)
+                {
+                    pFlags = pFlags | 2; // SKELETON
+                    if (ptL.find("polearm") != null) { priAp = 5; priFat = 12; maxR = 2; dMin = 55; dMax = 75; pFlags = pFlags | 128; }
+                    else if (ptL.find("heavy") != null || ptL.find("centurion") != null || ptL.find("legatus") != null || ptL.find("medium_elite") != null)
+                    { dMin = 45; dMax = 65; pFlags = pFlags | 2048 | 4096; }
+                    else { dMin = 28; dMax = 42; }
+                }
+                else if (ptL.find("vampire") != null)
+                {
+                    dMin = 45; dMax = 70;
+                    pFlags = pFlags | 65536 | 32768 | 2048 | 512; // VAMPIRE | NINE_LIVES | FEARSOME | PATHFINDER
+                }
+                else if (ptL.find("flesh_golem") != null)
+                {
+                    dMin = 50; dMax = 80; priFat = 14;
+                    pFlags = pFlags | 4 | 128 | 2048 | 262144; // ZOMBIE | 2H | FEARSOME | IMM_STUN
+                }
+                else if (ptL.find("zombie") != null || ptL.find("draugr") != null)
+                {
+                    if (ptL.find("zombie") != null) apMax = 7;
+                    brav = 80;
+                    pFlags = pFlags | 4 | 2048; // ZOMBIE | FEARSOME
+                    if (ptL.find("knight") != null || ptL.find("hero") != null || ptL.find("huskarl") != null || ptL.find("orc") != null)
+                    { dMin = 52; dMax = 78; pFlags = pFlags | 128 | 4096; }
+                }
+                else if (ptL.find("goblin") != null)
+                {
+                    pFlags = pFlags | 32 | 512; // GOBLIN | PATHFINDER
+                    if (ptL.find("ambusher") != null)
+                    { dMin = 25; dMax = 45; maxR = 6; pFlags = pFlags | 64; } // RANGED
+                    else { dMin = 28; dMax = 42; }
+                }
+                else if (ptL.find("orc") != null)
+                {
+                    dMin = 48; dMax = 80; priFat = 12;
+                    pFlags = pFlags | 128 | 4096 | 262144; // 2H | BATTLE_FORGED | IMM_STUN
+                }
+                else if (ptL.find("unhold") != null || ptL.find("schrat") != null)
+                {
+                    dMin = 45; dMax = 85; priFat = 15;
+                    if (ptL.find("schrat") != null) { apMax = 7; maxR = 2; }
+                    pFlags = pFlags | 16 | 128 | 262144 | 524288; // BEAST | 2H | IMM_STUN | IMM_KB
+                }
+                else
+                {
+                    pFlags = pFlags | 16 | 512; // Undead beast
+                    if (ptL.find("hyena") != null) { apMax = 14; dMin = 25; dMax = 40; }
+                    else if (ptL.find("direwolf") != null || ptL.find("wolf") != null) { apMax = 12; dMin = 30; dMax = 50; }
+                    else if (ptL.find("spider") != null) { apMax = 11; dMin = 20; dMax = 30; bArm = 20; hArm = 20; }
+                    else if (ptL.find("serpent") != null) { apMax = 9; dMin = 40; dMax = 60; bArm = 40; hArm = 40; }
+                    else if (ptL.find("ghoul") != null) { apMax = 9; dMin = 30; dMax = 50; }
+                }
+
+                // Read exact recorded `BGP_Gear` weapon / shield / armor stats via cache!
+                local gearStr = null;
+                try { gearStr = acc.m.BGP_Gear; } catch (eGS) { gearStr = null; }
+                if (gearStr != null && gearStr != "")
+                {
+                    local gHead = 0, gBody = 0, gSh = 0;
+                    foreach (gEnt in split(gearStr, ";"))
+                    {
+                        if (gEnt.len() < 3 || gEnt.slice(0, 2) != "S:") continue;
+                        local gInfo = this.getPetGearInfo(gEnt.slice(2));
+                        if (gInfo == null) continue;
+                        if (gInfo.slot == ::Const.ItemSlot.Head && gInfo.armMax > 0) gHead = gInfo.armMax;
+                        else if (gInfo.slot == ::Const.ItemSlot.Body && gInfo.armMax > 0) gBody = gInfo.armMax;
+                        else if (gInfo.shMdef > 0) gSh = gInfo.shMdef;
+                        else if (gInfo.slot == ::Const.ItemSlot.Mainhand && gInfo.dMax > 0)
+                        {
+                            dMin = gInfo.dMin;
+                            dMax = gInfo.dMax;
+                            maxR = gInfo.maxR;
+                            if (gInfo.is2H) pFlags = pFlags | 128;
+                            if (gInfo.isRanged) pFlags = pFlags | 64;
+                        }
+                    }
+                    if (gHead > 0) hArm = gHead;
+                    if (gBody > 0) bArm = gBody;
+                    if (gSh > 0) shMdef = gSh;
+                }
+
+                // Pale Sovereign Lich King & Elite Raised checks.
+                try {
+                    if ("PaleSovereign" in ::getroottable())
+                    {
+                        local PS = ::PaleSovereign;
+                        if (PS.isActive() && PS.isLich(acc))
+                            pFlags = pFlags | 8 | 2 | 4096 | 16384; // LICH | SKELETON | BF | UNDERDOG
+                        local shortName = ptL.find("bgp_pet_") == 0 ? ptL.slice(8) : ptL;
+                        if (shortName in PS.EliteRaisedKinds)
+                            pFlags = pFlags | 2048; // FEARSOME (Terrifying Visage)
+                    }
+                } catch (ePS) {}
+
+                // Owner Necromancer minion perks (`necro_ac.nut::applyScaling` & `necro_champion.nut::promotePet`).
+                local isOwnerNecro = _uSk.hasSkill("background.bgp_necromancer") || this.isCasterRole(_u);
+                if (isOwnerNecro)
+                {
+                    if (_uSk.hasSkill("perk.bgp_necro_undying_champion"))
+                    {
+                        hpMax = ::Math.round(hpMax * 1.1).tointeger();
+                        fatMax = ::Math.round(fatMax * 1.1).tointeger();
+                        brav = ::Math.round(brav * 1.1).tointeger();
+                        init = ::Math.round(init * 1.1).tointeger();
+                        msk = ::Math.round(msk * 1.1).tointeger();
+                        rsk = ::Math.round(rsk * 1.1).tointeger();
+                        mdef = ::Math.round(mdef * 1.1).tointeger();
+                        rdef = ::Math.round(rdef * 1.1).tointeger();
+                    }
+                    local willVal = 0;
+                    try { willVal = ::BGP.Necro.getWill(_u); } catch (eWl) { willVal = ::Math.max(0, ::Math.floor(_cp.getBravery()).tointeger() - 20); }
+                    if (_uSk.hasSkill("perk.bgp_necro_flesh_of_iron"))
+                    {
+                        local ironB = 20 + ::Math.floor(willVal / 4.0).tointeger();
+                        hArm += ironB;
+                        bArm += ironB;
+                    }
+                    if (_uSk.hasSkill("perk.bgp_necro_regeneration")) pFlags = pFlags | 1073741824; // NECRO_REGEN
+                    if (_uSk.hasSkill("perk.bgp_necro_blood_sucking")) pFlags = pFlags | 65536; // VAMPIRE
+                    if (_uSk.hasSkill("perk.bgp_necro_mind_meld"))
+                    {
+                        if (_uSk.hasSkill("perk.colossus")) hpMax = ::Math.floor(hpMax * 1.25).tointeger();
+                        if (_uSk.hasSkill("perk.steel_brow")) pFlags = pFlags | 1024;
+                        if (_uSk.hasSkill("perk.nimble")) pFlags = pFlags | 8192;
+                        if (_uSk.hasSkill("perk.underdog")) pFlags = pFlags | 16384;
+                        if (_uSk.hasSkill("perk.dodge")) pFlags = pFlags | 536870912;
+                        if (_uSk.hasSkill("perk.nine_lives")) pFlags = pFlags | 32768;
+                    }
+                }
+            }
+            else
+            {
+                // Living Companions mod pet (or `companions_rf_hollenhund`).
+                if (ptL.find("hollenhund") != null)
+                {
+                    apMax = 12; priAp = 3; priFat = 6; dMin = 28; dMax = 42;
+                    pFlags = pFlags | 1 | 2 | 16 | 131072 | 512; // UNDEAD | SKELETON | BEAST | GHOST | PATHFINDER
+                }
+                else
+                {
+                    pFlags = pFlags | 16; // BEAST
+                    if (ptL.find("hyena") != null) { apMax = 14; priAp = 4; priFat = 8; dMin = 25; dMax = 40; pFlags = pFlags | 512; }
+                    else if (ptL.find("direwolf") != null || ptL.find("dreadwolf") != null || ptL.find("ne_ghost") != null) { apMax = 12; priAp = 4; priFat = 8; dMin = 30; dMax = 50; pFlags = pFlags | 512; }
+                    else if (ptL.find("warwolf") != null) { apMax = 12; priAp = 3; priFat = 6; dMin = 30; dMax = 50; }
+                    else if (ptL.find("warhound") != null || ptL.find("hound") != null) { apMax = 11; priAp = 3; priFat = 6; dMin = 25; dMax = 40; }
+                    else if (ptL.find("spider") != null) { apMax = 11; priAp = 4; priFat = 8; dMin = 20; dMax = 30; bArm = ::Math.max(bArm, 20); hArm = 20; pFlags = pFlags | 512; }
+                    else if (ptL.find("serpent") != null) { apMax = 9; priAp = 4; priFat = 10; dMin = 40; dMax = 60; bArm = ::Math.max(bArm, 40); hArm = 40; pFlags = pFlags | 512; }
+                    else if (ptL.find("ghoul") != null) { apMax = 9; priAp = 4; priFat = 8; dMin = 25; dMax = 40; }
+                    else if (ptL.find("lindwurm") != null) { apMax = 7; priAp = 4; priFat = 15; maxR = 2; dMin = 80; dMax = 140; bArm = ::Math.max(bArm, 400); hArm = 200; pFlags = pFlags | 128 | 134217728 | 262144 | 524288; }
+                    else if (ptL.find("schrat") != null) { apMax = 7; priAp = 4; priFat = 15; maxR = 2; dMin = 60; dMax = 100; pFlags = pFlags | 128 | 262144 | 524288; }
+                    else if (ptL.find("unhold") != null)
+                    {
+                        apMax = 9; priAp = 4; priFat = 15; dMin = 40; dMax = 80;
+                        pFlags = pFlags | 128 | 67108864 | 262144 | 524288;
+                        local uVar = 0;
+                        try { uVar = acc.m.Variant.tointeger(); } catch (eUV) { uVar = 0; }
+                        if (uVar == 1 || uVar == 5 || ptL.find("frost") != null)
+                        {
+                            hpMax += 100; init += 10; msk += 5; dMin = 45; dMax = 90;
+                            if (ptL.find("armor") != null || uVar == 5) { bArm = ::Math.max(bArm, 190); hArm = ::Math.max(hArm, 90); }
+                        }
+                    }
+                    else { apMax = 12; priAp = 3; priFat = 6; dMin = 20; dMax = 35; }
+                }
+            }
+
+            // Scan Companions / Undead Pet quirks & level scaling.
+            local petLvl = 1;
+            try { petLvl = ::Math.max(1, acc.m.Level.tointeger()); } catch (eLv) { petLvl = 1; }
+            local quirks = null;
+            try { quirks = acc.m.Quirks; } catch (eQ) { quirks = null; }
+            if (quirks != null)
+            {
+                foreach (q in quirks)
+                {
+                    if (typeof q != "string") continue;
+                    if (q.find("perk_colossus") != null) hpMax = ::Math.floor(hpMax * 1.25).tointeger();
+                    else if (q.find("weakened_heart") != null) hpMax = ::Math.max(1, ::Math.floor(hpMax * 0.70).tointeger());
+                    else if (q.find("bgp_quirk_undying_flesh") != null) pFlags = pFlags | 2097152;
+                    else if (q.find("bgp_quirk_unlife") != null) pFlags = pFlags | 4194304;
+                    else if (q.find("bgp_quirk_plague") != null) pFlags = pFlags | 8388608;
+                    else if (q.find("bgp_quirk_rot_stench") != null) pFlags = pFlags | 16777216;
+                    else if (q.find("bgp_quirk_soul_siphon") != null) pFlags = pFlags | 33554432;
+                    else if (q.find("companions_good_boy") != null || q.find("bgp_quirk_necro_pact") != null)
+                    {
+                        local lvB = ::Math.max(0, petLvl - 10);
+                        dMin += ::Math.floor(0.5 * lvB).tointeger();
+                        dMax += lvB;
+                    }
+                    else if (q.find("perk_battle_forged") != null) pFlags = pFlags | 4096;
+                    else if (q.find("perk_nimble") != null) pFlags = pFlags | 8192;
+                    else if (q.find("perk_steel_brow") != null) pFlags = pFlags | 1024;
+                    else if (q.find("perk_pathfinder") != null) pFlags = pFlags | 512;
+                    else if (q.find("perk_underdog") != null) pFlags = pFlags | 16384;
+                    else if (q.find("perk_nine_lives") != null) pFlags = pFlags | 32768;
+                    else if (q.find("perk_shield_expert") != null) pFlags = pFlags | 268435456;
+                    else if (q.find("perk_dodge") != null) pFlags = pFlags | 536870912;
+                }
+            }
+            hp = ::Math.max(1, ::Math.floor((100.0 - wounds) / 100.0 * hpMax).tointeger());
+        }
+        else
+        {
+            // Vanilla / Reforged Wardog / Warhound / Warwolf / Direwolf / Hyena accessory without Companions mod.
+            petType = accId;
+            local aL = accId.tolower();
+            pFlags = 16; // BEAST
+            if (aL.find("warhound") != null || aL.find("hound") != null)
+            {
+                hpMax = 70; hp = 70; fatMax = 140; msk = 55; mdef = 20; rdef = 20; init = 110; brav = 50; dMin = 25; dMax = 40;
+                if (aL.find("heav") != null) bArm = 70;
+                else if (aL.find("armor") != null) bArm = 40;
+            }
+            else if (aL.find("warwolf") != null)
+            {
+                hpMax = 90; hp = 90; fatMax = 150; msk = 65; mdef = 25; rdef = 25; init = 135; brav = 60; dMin = 30; dMax = 50;
+            }
+            else if (aL.find("direwolf") != null || aL.find("wolf") != null)
+            {
+                hpMax = 130; hp = 130; fatMax = 180; msk = 60; mdef = 10; rdef = 10; init = 150; brav = 50; dMin = 30; dMax = 50; priAp = 4; priFat = 8; pFlags = pFlags | 512;
+            }
+            else if (aL.find("hyena") != null)
+            {
+                hpMax = 120; hp = 120; apMax = 14; fatMax = 180; msk = 60; mdef = 10; rdef = 10; init = 90; brav = 50; dMin = 25; dMax = 40; priAp = 4; priFat = 8; pFlags = pFlags | 512;
+            }
+            else if (aL.find("wardog") != null || aL.find("dog") != null)
+            {
+                hpMax = 50; hp = 50; fatMax = 130; msk = 50; mdef = 20; rdef = 25; init = 130; brav = 40; dMin = 20; dMax = 35;
+                if (aL.find("heav") != null) bArm = 70;
+                else if (aL.find("armor") != null) bArm = 40;
+            }
+            else
+            {
+                return "";
+            }
+        }
+
+        // Houndmaster / Beastmaster confident morale bonus for living beasts.
+        if ((pFlags & 1) == 0 && (_uSk.hasSkill("background.houndmaster") || _uSk.hasSkill("background.beast_hunter")))
+            pFlags = pFlags | 256; // PFLAG_CONFIDENT
+
+        // Sanitize `petType` for JSON output.
+        local cleanType = "";
+        for (local ci = 0; ci < petType.len(); ++ci)
+        {
+            local ch = petType.slice(ci, ci + 1);
+            if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_" || ch == "." || ch == "-")
+                cleanType += ch;
+        }
+        local ret = "";
+        if (cleanType != "") ret += ",\"petType\":\"" + cleanType + "\"";
+        ret += ",\"petStats\":[" + hp + "," + hpMax + "," + bArm + "," + hArm + "," + apMax + "," + fatMax
+            + "," + msk + "," + rsk + "," + mdef + "," + rdef + "," + init + "," + brav
+            + "," + dMin + "," + dMax + "," + priAp + "," + priFat + "," + maxR + "," + shMdef + "," + pFlags + "]";
+        return ret;
+    } catch (ePet) {}
+    return "";
 };
 
 F.hasValidUnleashTile <- function( _skill, _originTile )
@@ -1047,22 +1442,28 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         s += ",\"rfAp\":" + rfSk.getActionPointCost().tointeger() + ",\"rfFat\":" + rfSk.getFatigueCost().tointeger() + ",\"rfRng\":" + rfSk.getMaxRange().tointeger();
                 } catch (eRF) {}
             }
-            if (this.isCasterRole(u))
-            {
-                local unlLSk = uSk.getSkillByID("actives.unleash_companion");
-                if (this.hasValidUnleashTile(unlLSk, ut)) s += ",\"canUnlLich\":true";
-            }
-            else
-            {
-                foreach (upSid in ["actives.unleash_companion", "actives.unleash_wardog", "actives.unleash_direwolf", "actives.unleash_wolf", "actives.unleash_armored_wardog", "actives.unleash_hound"])
+            local hasValidUnleash = false;
+            try {
+                foreach (skP in uSk.m.Skills)
                 {
-                    local upSk = uSk.getSkillByID(upSid);
-                    if (this.hasValidUnleashTile(upSk, ut))
+                    if (skP == null) continue;
+                    local pSid = skP.getID();
+                    if (this.isUnleashPetSkillID(pSid) && this.hasValidUnleashTile(skP, ut))
                     {
-                        s += ",\"canUnlPet\":true";
+                        hasValidUnleash = true;
                         break;
                     }
                 }
+            } catch (eUP) {}
+            if (hasValidUnleash)
+            {
+                s += ",\"canUnlPet\":true";
+                if (this.isCasterRole(u))
+                {
+                    local unlLSk = uSk.getSkillByID("actives.unleash_companion");
+                    if (this.hasValidUnleashTile(unlLSk, ut)) s += ",\"canUnlLich\":true";
+                }
+                s += this.serializeEquippedPetStats(u, uSk, cp);
             }
             if (u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhostCls\":true";
             else if (u.ClassName == "orc_berserker") s += ",\"isBerserker\":true";
@@ -1549,6 +1950,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     try { scT = ::Math.max(1, scEff.m.TurnsLeft.tointeger()); } catch (eSC1) {}
                     s += ",\"sCurseT\":" + scT;
                     try {
+                        if (!u.getFlags().has("undead") || cp.FatigueEffectMult != 0)
+                        {
+                            local preCurseFat = ::Math.max(1, ::Math.floor(cp.Stamina * (cp.StaminaMult / 0.8) + 0.0001).tointeger());
+                            s += ",\"sCurseFatMax\":" + preCurseFat;
+                        }
+                    } catch (eSC1b) {}
+                    try {
                         local scC = scEff.m.Caster;
                         if (scC != null && !::MSU.isNull(scC))
                         {
@@ -1570,6 +1978,16 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     } catch (eSC3) {}
                 }
             } catch (eSC0) {}
+            try {
+                local ggSk = uSk.getSkillByID("perk.bgp_gods_gaze");
+                if (ggSk != null)
+                {
+                    s += ",\"hasGG\":true";
+                    local ggSt = 0;
+                    try { ggSt = ::Math.max(0, ggSk.m.StunCharges.tointeger()); } catch (eGG1) {}
+                    if (ggSt > 0) s += ",\"ggStun\":" + ggSt;
+                }
+            } catch (eGG0) {}
             try {
                 local gcEff = uSk.getSkillByID("effects.rf_grave_chill");
                 if (gcEff != null)
@@ -2408,6 +2826,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local skBuf = "";
                 local skBaseApBuf = "";
                 local skWepBuf = "";
+                local skFatAddBuf = "";
+                local actorFatOnSk = 0;
+                try { actorFatOnSk = cp.FatigueOnSkillUse.tointeger(); } catch (eAFos) {}
+                if (actorFatOnSk != 0) s += ",\"fatOnSk\":" + actorFatOnSk;
                 local skCnt = 0;
                 local skMax = isRootAct ? 24 : 16;
                 local cmbMask = 0;
@@ -2541,9 +2963,18 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             }
                         } catch (eTOk) {}
                     }
+                    local fatAdjVal = actorFatOnSk;
+                    try {
+                        foreach (cAdj in cp.SkillCostAdjustments)
+                        {
+                            if (cAdj != null && ("FatigueAdjust" in cAdj) && ask.isAdjustmentApplicable(cAdj))
+                                fatAdjVal += cAdj.FatigueAdjust.tointeger();
+                        }
+                    } catch (eFA1) {}
                     skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
                     skBaseApBuf += (skCnt > 0 ? "," : "") + baseApVal;
                     skWepBuf += (skCnt > 0 ? "," : "") + swMeta;
+                    skFatAddBuf += (skCnt > 0 ? "," : "") + fatAdjVal;
                     if (++skCnt >= skMax) break;
                 }
                 if (skCnt > 0)
@@ -2551,6 +2982,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     s += ",\"skSlots\":[" + skBuf + "]";
                     s += ",\"skBaseAp\":[" + skBaseApBuf + "]";
                     s += ",\"skWep\":[" + skWepBuf + "]";
+                    s += ",\"skFatAdd\":[" + skFatAddBuf + "]";
                 }
                 if (isRootAct && skTgtBuf.len() > 0) s += ",\"skTgtOk\":{" + skTgtBuf + "}";
                 if (cmbIsActive && cmbMask != 0) s += ",\"cmbMask\":" + cmbMask;
@@ -3072,8 +3504,14 @@ F.planBStateSig <- function( _actor )
                 if (dpS != null && !::MSU.isNull(dpS)) duoPidSig = dpS.getID();
             }
         } catch (eS10) {}
+        local ggSig = "";
+        try {
+            local skGG = sks.getSkillByID("perk.bgp_gods_gaze");
+            if (skGG != null)
+                ggSig = "|" + skGG.m.APStacks + "," + skGG.m.MoveStacks + "," + skGG.m.ShellStacks + "," + skGG.m.StunCharges;
+        } catch (eS11) {}
         local fatSig = _actor.getFatigue().tointeger();
-        sig = (mIt != null ? mIt.getID() : "") + "|" + (oIt != null ? oIt.getID() : "") + "|" + qBit + "|" + ldBit + "|" + effBits + "|" + pRdy + "|" + sealC + "|" + dynBits + "|" + dcTgtSig + "|" + retrSig + "|" + duoPidSig + "|" + fatSig;
+        sig = (mIt != null ? mIt.getID() : "") + "|" + (oIt != null ? oIt.getID() : "") + "|" + qBit + "|" + ldBit + "|" + effBits + "|" + pRdy + "|" + sealC + "|" + dynBits + "|" + dcTgtSig + "|" + retrSig + "|" + duoPidSig + "|" + fatSig + ggSig;
     } catch (eES) {}
     return sig;
 };

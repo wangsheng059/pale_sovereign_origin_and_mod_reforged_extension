@@ -167,7 +167,7 @@ pub(super) fn ghost_policy_action(b: &FlatBattleState, uid: usize, foes: &[usize
     let a = &b.actors[uid];
     if !a.pale.banshee_used && ghost_can_act(a, SK_PALE_BANSHEE_WAIL, 6, 22)
         && ghost_wail_targets(b, uid, 4).take(3).count() >= 3 {
-        return Some(CandidateAction { kind: BANSHEE_WAIL_KIND, dest_tile: a.tile, target_uid: -1, prio_q: 135 });
+        return Some(CandidateAction { kind: BANSHEE_WAIL_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: -1, prio_q: 135 });
     }
     let mut best: Option<CandidateAction> = None;
     for &target in foes {
@@ -186,7 +186,7 @@ pub(super) fn ghost_policy_action(b: &FlatBattleState, uid: usize, foes: &[usize
         } else { None };
         if let Some((kind, prio_q)) = candidate {
             if best.is_none_or(|prior| prio_q > prior.prio_q) {
-                best = Some(CandidateAction { kind, dest_tile: a.tile, target_uid: target as i16, prio_q });
+                best = Some(CandidateAction { slot_idx: -1, kind, dest_tile: a.tile, target_uid: target as i16, prio_q });
             }
         }
     }

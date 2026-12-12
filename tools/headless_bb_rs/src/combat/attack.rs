@@ -1517,6 +1517,19 @@ fn execute_attack_hit(
         b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
         validate_cover_ally_links(b, actual_tgt);
     }
+    // Gen 88 Round 6.2: `perk.bgp_gods_gaze` pending stun charge (consumed unconditionally on any attack hit against alive target)
+    if b.actors[actual_tgt].hp > 0 && b.actors[atk_uid].gods_gaze_stun_charges > 0 {
+        b.actors[atk_uid].gods_gaze_stun_charges -= 1;
+        if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
+            && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+        {
+            b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
+            b.actors[actual_tgt].effects |= EFF_STUNNED;
+            b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+            b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
+            validate_cover_ally_links(b, actual_tgt);
+        }
+    }
     // Gen 88 (#48): `perk.rf_rattle` on Blunt + Hammer melee hit (or any-weapon Blunt on Unhold `PERK2_RATTLE_ANY_WEP`),
     // deduped per (skill_exec_seq, actual_tgt); clears at target turn END!
     if !prof.is_ranged

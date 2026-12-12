@@ -512,7 +512,11 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.throw_acid_flask" | "actives.sling_acid_flask" | "actives.rf_sling_acid_flask" => SSID_BOMB_ACID,
         "actives.throw_holy_water" | "actives.sling_holy_water" | "actives.rf_sling_holy_water" => SSID_BOMB_HOLY,
         "actives.unleash_wardog" | "actives.unleash_wolf" | "actives.unleash_direwolf"
-        | "actives.unleash_armored_wardog" | "actives.unleash_hound"
+        | "actives.unleash_armored_wardog" | "actives.unleash_heavy_wardog"
+        | "actives.unleash_heavily_armored_wardog" | "actives.unleash_hound"
+        | "actives.unleash_warhound" | "actives.unleash_armored_warhound"
+        | "actives.unleash_heavy_warhound" | "actives.unleash_heavily_armored_warhound"
+        | "actives.unleash_warwolf" | "actives.unleash_wolfhound" | "actives.unleash_hyena"
         | "actives.unleash_companion" => SSID_UNLEASH_PET,
         "actives.pale_crusader_sanctify" => SSID_CRUS_SANCTIFY,
         "actives.pale_crusader_holy_smite" => SSID_CRUS_HOLY_SMITE,

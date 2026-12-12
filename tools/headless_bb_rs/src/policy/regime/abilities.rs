@@ -8,67 +8,49 @@ pub(super) fn try_mentor_skills(
 ) -> Option<u8> {
     let StepContext { uid, a, side, foes, min_ed, .. } = *ctx;
 
-    // 5a. Pale Mentor: Unleash Lich Guard (4 AP, once per battle when enemies approaching)
-    if a.is_chief() && (a.skills & SK_UNLEASH_LICH) != 0 && b.lich_deployed == 0 && b.n_actors < MAX_ACTORS && a.ap >= 4 && (b.round <= 2 || min_ed <= 11) {
-        let mut best_lt: i16 = -1;
-        let mut best_ed = 99i32;
-        for d in 0..6 {
-            let nb = b.map.neighbors[a.tile as usize][d];
-            if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                let mut nd = 99;
-                for &fi in foes {
-                    nd = nd.min(b.map.tile_dist(nb, b.actors[fi].tile));
-                }
-                if nd < best_ed {
-                    best_ed = nd;
-                    best_lt = nb;
+    // 5a. Pale Mentor / Necromancer: Unleash equipped undead/living coffin pet (uses exact `pet_profile` or Pale Lich Guard in procgen)
+    if a.is_chief() && (a.skills & SK_UNLEASH_LICH) != 0 && b.lich_deployed == 0 && b.n_actors < MAX_ACTORS && (b.round <= 2 || min_ed <= 11) {
+        let (u_ap, u_fat) = if (a.flags2 & FL2_LIVE_SKILLS) != 0 {
+            a.slot_ap_fat(SSID_UNLEASH_PET, 3, 15)
+        } else {
+            a.slot_ap_fat(SSID_UNLEASH_PET, 4, 0)
+        };
+        if a.ap >= u_ap && (!a.uses_fatigue() || a.fat + u_fat <= a.fat_max) {
+            let mut best_lt: i16 = -1;
+            let mut best_ed = 99i32;
+            for d in 0..6 {
+                let nb = b.map.neighbors[a.tile as usize][d];
+                if nb >= 0
+                    && b.occ_actor[nb as usize] < 0
+                    && b.map.static_blocked[nb as usize] == 0
+                    && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
+                {
+                    let mut nd = 99;
+                    for &fi in foes {
+                        nd = nd.min(b.map.tile_dist(nb, b.actors[fi].tile));
+                    }
+                    if nd < best_ed {
+                        best_ed = nd;
+                        best_lt = nb;
+                    }
                 }
             }
-        }
-        if best_lt >= 0 {
-            b.lich_deployed = 1;
-            b.actors[uid].ap -= 4;
-            b.actors[uid].used_skill = 1;
-            b.actors[uid].skills &= !SK_UNLEASH_LICH;
-            let nu = b.n_actors;
-            let mut l = FlatActor::default();
-            l.uid = nu as u16;
-            l.side = side;
-            l.orig_side = side;
-            l.tile = best_lt;
-            l.flags = FL_ALIVE | FL_UNDEAD | FL_LICH | FL_HAS_SHIELD;
-            l.effects = EFF_UNYIELDING;
-            l.perks = PERK_BATTLE_FORGED | PERK_SHIELD_MASTERY | PERK_UNDERDOG;
-            l.morale = MORALE_IGNORE;
-            l.hp_max = 175;
-            l.hp = 175;
-            l.body_arm_max = 260;
-            l.body_arm = 260;
-            l.head_arm_max = 240;
-            l.head_arm = 240;
-            l.msk = 80;
-            l.r1_msk_unbaked = 80.0;
-            l.mdef = 22;
-            l.r1_mdef_unbaked = 37.0;
-            l.rdef = 18;
-            l.r1_rdef_unbaked = 33.0;
-            l.sh_cond = 60;
-            l.sh_mdef = 20;
-            l.sh_rdef = 20;
-            l.r1_sh_mdef = 20;
-            l.r1_sh_rdef = 20;
-            l.dmg_min = 45;
-            l.dmg_max = 65;
-            l.arm_mult = 1.15;
-            l.dir_mult = 0.35;
-            l.pri_ap = 4;
-            l.pri_fat = 10;
-            l.skills = SK_PRIMARY_MELEE | SK_SHIELDWALL;
-            b.actors[nu] = l;
-            b.occ_actor[best_lt as usize] = nu as i16;
-            b.push_tq(nu as u16);
-            b.n_actors += 1;
-            return Some(1);
+            if best_lt >= 0 && crate::policy::spawn_pet_from_profile(b, uid, best_lt) {
+                b.lich_deployed = 1;
+                b.actors[uid].ap -= u_ap;
+                if b.actors[uid].uses_fatigue() {
+                    b.actors[uid].fat = (b.actors[uid].fat + u_fat).min(b.actors[uid].fat_max);
+                }
+                b.actors[uid].used_skill = 1;
+                b.actors[uid].skills &= !SK_UNLEASH_LICH;
+                b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
+                for si in 0..(b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                    if b.actors[uid].skill_slots[si].ssid == SSID_UNLEASH_PET {
+                        b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
+                    }
+                }
+                return Some(1);
+            }
         }
     }
 

@@ -13,7 +13,15 @@ mod skills;
 mod snapshot;
 mod stats;
 
-pub use actor::{FlatActor, PaleCombatState};
+pub use actor::{
+    FlatActor, PaleCombatState, PetSpawnProfile, PetTemplateKind,
+    PFLAG_2H, PFLAG_BATTLE_FORGED, PFLAG_BEAST, PFLAG_CONFIDENT, PFLAG_DODGE, PFLAG_FEARSOME,
+    PFLAG_GHOST, PFLAG_GOBLIN, PFLAG_IMM_KB, PFLAG_IMM_STUN, PFLAG_LICH, PFLAG_LINDWURM,
+    PFLAG_NECRO_MINION, PFLAG_NECRO_REGEN, PFLAG_NIMBLE, PFLAG_NINE_LIVES, PFLAG_PATHFINDER,
+    PFLAG_PLAGUE, PFLAG_RANGED, PFLAG_ROT_STENCH, PFLAG_SHIELD_EXP, PFLAG_SKELETON,
+    PFLAG_SOUL_SIPHON, PFLAG_STEEL_BROW, PFLAG_UNDEAD, PFLAG_UNDERDOG, PFLAG_UNDYING_FLESH,
+    PFLAG_UNHOLD_REGEN, PFLAG_UNLIFE, PFLAG_VAMPIRE, PFLAG_ZOMBIE,
+};
 pub use battle::FlatBattleState;
 pub use flags::*;
 pub use live::{parse_live_public_json, parse_live_public_json_with_skill_maps};

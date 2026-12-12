@@ -2016,7 +2016,7 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     // Now add corpse on ally tile and cast via action 31
     b6.actors[0].ap = 9; b6.actors[0].fat = 0;
     b6.corpse_tile[t_t as usize] = 1; b6.corpse_max_hp[t_t as usize] = 90;
-    let c31 = CandidateAction { kind: 31, dest_tile: u_t, target_uid: 1, prio_q: 95 };
+    let c31 = CandidateAction { kind: 31, slot_idx: -1, dest_tile: u_t, target_uid: 1, prio_q: 95 };
     let _ = execute_candidate_rs(&mut b6, 0, &c31, REGIME_DEFAULT);
     let fr_with_corpse_ok = b6.corpse_tile[t_t as usize] == 0
         && b6.actors[1].hp == 20
@@ -2116,7 +2116,7 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     sgt8.perks = PERK_SHIELD_SERGEANT; sgt8.hp = 80; sgt8.hp_max = 80;
     b8.actors[0] = s8; b8.actors[1] = sgt8; b8.n_actors = 2;
     b8.occ_actor[t_t as usize] = 0; b8.occ_actor[r_t as usize] = 1;
-    let c5 = CandidateAction { kind: 5, dest_tile: t_t, target_uid: -1, prio_q: 88 };
+    let c5 = CandidateAction { kind: 5, slot_idx: -1, dest_tile: t_t, target_uid: -1, prio_q: 88 };
     let _ = execute_candidate_rs(&mut b8, 0, &c5, REGIME_DEFAULT);
     let shield_sgt_ok = b8.actors[0].ap == 7 && b8.actors[0].fat == 10 && (b8.actors[0].effects & EFF_SHIELDWALL) != 0;
 
@@ -2179,13 +2179,13 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     let pale_unlife_ok = b11.actors[1].alive() && b11.actors[1].hp == 30 && b11.actors[1].unlife_used == 1;
 
     // Throw Dirt unlimited
-    let c34 = CandidateAction { kind: 34, dest_tile: u_t, target_uid: 1, prio_q: 89 };
+    let c34 = CandidateAction { kind: 34, slot_idx: -1, dest_tile: u_t, target_uid: 1, prio_q: 89 };
     let _ = execute_candidate_rs(&mut b11, 0, &c34, REGIME_DEFAULT);
     let throw_dirt_ok = (b11.actors[0].skills & SK_THROW_DIRT) != 0 && (b11.actors[1].effects & EFF_DISTRACTED) != 0;
 
     // Split Shield fatigue on living target
     b11.actors[1].flags &= !FL_UNDEAD; b11.actors[1].fat = 10; b11.actors[1].fat_max = 100; b11.actors[0].ap = 9;
-    let c33 = CandidateAction { kind: 33, dest_tile: u_t, target_uid: 1, prio_q: 79 };
+    let c33 = CandidateAction { kind: 33, slot_idx: -1, dest_tile: u_t, target_uid: 1, prio_q: 79 };
     let _ = execute_candidate_rs(&mut b11, 0, &c33, REGIME_DEFAULT);
     let split_shield_fat_ok = b11.actors[1].sh_cond == 16 && b11.actors[1].fat == 34;
 
@@ -2202,7 +2202,7 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     b12.occ_actor[t_t as usize] = 0; b12.occ_actor[r_t as usize] = 1;
     let cands12 = generate_candidates_rs(&b12, 0, 12);
     let has_hook_cand = cands12.iter().any(|c| c.kind == 37 && c.target_uid == 1);
-    let c37 = CandidateAction { kind: 37, dest_tile: t_t, target_uid: 1, prio_q: 88 };
+    let c37 = CandidateAction { kind: 37, slot_idx: -1, dest_tile: t_t, target_uid: 1, prio_q: 88 };
     let _ = execute_candidate_rs(&mut b12, 0, &c37, REGIME_DEFAULT);
     let hook_ok = has_hook_cand
         && b12.actors[1].tile == u_t
@@ -2409,7 +2409,7 @@ fn audit_rules_fixes_rs(json_str: &str) -> PyResult<String> {
     ally_diff_fac.perks = PERK_SHIELD_SERGEANT; ally_diff_fac.hp = 80; ally_diff_fac.hp_max = 80;
     b21.actors[0] = ps21; b21.actors[1] = foe21; b21.actors[2] = ally_diff_fac; b21.n_actors = 3;
     b21.occ_actor[u_t as usize] = 0; b21.occ_actor[t_t as usize] = 1; b21.occ_actor[r_t as usize] = 2;
-    let c34_1 = CandidateAction { kind: 34, dest_tile: u_t, target_uid: 1, prio_q: 89 };
+    let c34_1 = CandidateAction { kind: 34, slot_idx: -1, dest_tile: u_t, target_uid: 1, prio_q: 89 };
     let _ = execute_candidate_rs(&mut b21, 0, &c34_1, REGIME_DEFAULT);
     let sand_after_1 = b21.actors[0].pocket_sand_uses == 1 && (b21.actors[0].skills & SK_POCKET_SAND) != 0;
     b21.actors[1].effects &= !EFF_DISTRACTED; b21.actors[1].distracted_turns = 0;
@@ -2809,7 +2809,7 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     for tr in 0..4 {
         let mut b_split_exec = b_aoe.fast_clone(8222 + tr);
         b_split_exec.actors[0].msk = 200; b_split_exec.actors[0].r1_msk_unbaked = 200.0;
-        let split_cand = CandidateAction { kind: AOE_SPLIT_KIND, target_uid: 1, dest_tile: f1.tile, prio_q: 0 };
+        let split_cand = CandidateAction { kind: AOE_SPLIT_KIND, slot_idx: -1, target_uid: 1, dest_tile: f1.tile, prio_q: 0 };
         let split_res = execute_candidate_rs(&mut b_split_exec, 0, &split_cand, REGIME_DEFAULT);
         if split_res == 1 && b_split_exec.actors[1].hp < 200 && b_split_exec.actors[3].hp < 200 {
             split_hit_both = true;
@@ -2843,7 +2843,7 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     let cands_hg = generate_candidates_rs(&b_hg, 0, MAX_NN_CANDS);
     let has_hg_cand = cands_hg.iter().any(|c| c.kind == FIRE_HANDGONNE_KIND);
     let hg_cand = cands_hg.iter().copied().find(|c| c.kind == FIRE_HANDGONNE_KIND).unwrap_or(CandidateAction {
-        kind: FIRE_HANDGONNE_KIND, target_uid: 1, dest_tile: lin2_t, prio_q: 0,
+        kind: FIRE_HANDGONNE_KIND, slot_idx: -1, target_uid: 1, dest_tile: lin2_t, prio_q: 0,
     });
     let hg_exec = execute_candidate_rs(&mut b_hg, 0, &hg_cand, REGIME_DEFAULT);
     let handgonne_ok = cone6_n > 0
@@ -2873,10 +2873,10 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     let cands_pr = generate_candidates_rs(&b_pr, 0, MAX_NN_CANDS);
     let has_puncture = cands_pr.iter().any(|c| c.kind == PUNCTURE_KIND);
     let has_riposte = cands_pr.iter().any(|c| c.kind == RIPOSTE_KIND);
-    let p_cand = CandidateAction { kind: PUNCTURE_KIND, target_uid: 1, dest_tile: -1, prio_q: 0 };
+    let p_cand = CandidateAction { kind: PUNCTURE_KIND, slot_idx: -1, target_uid: 1, dest_tile: -1, prio_q: 0 };
     let _ = execute_candidate_rs(&mut b_pr, 0, &p_cand, REGIME_DEFAULT);
     let puncture_bypassed_armor = b_pr.actors[1].hp < 60 && b_pr.actors[1].body_arm == 300 && b_pr.actors[1].head_arm == 300;
-    let r_cand = CandidateAction { kind: RIPOSTE_KIND, target_uid: -1, dest_tile: -1, prio_q: 0 };
+    let r_cand = CandidateAction { kind: RIPOSTE_KIND, slot_idx: -1, target_uid: -1, dest_tile: -1, prio_q: 0 };
     let _ = execute_candidate_rs(&mut b_pr, 0, &r_cand, REGIME_DEFAULT);
     let rip_active = (b_pr.actors[0].effects & EFF_RIPOSTE) != 0;
     // Let enemy swing repeatedly at `msk=5 vs mdef=85` (`5%` hit cap -> almost certain miss) and trigger Riposte!
@@ -2913,7 +2913,7 @@ fn audit_phase03_gen82_rs(snap_json: &str) -> PyResult<String> {
     let cands_jug = generate_candidates_rs(&b_jug, 0, MAX_NN_CANDS);
     let has_jug_cand = cands_jug.iter().any(|c| c.kind == JUGGERNAUT_CHARGE_KIND);
     let jug_cand = cands_jug.iter().copied().find(|c| c.kind == JUGGERNAUT_CHARGE_KIND).unwrap_or(CandidateAction {
-        kind: JUGGERNAUT_CHARGE_KIND, target_uid: 1, dest_tile: lin2_t, prio_q: 0,
+        kind: JUGGERNAUT_CHARGE_KIND, slot_idx: -1, target_uid: 1, dest_tile: lin2_t, prio_q: 0,
     });
     let jug_exec = execute_candidate_rs(&mut b_jug, 0, &jug_cand, REGIME_DEFAULT);
     let juggernaut_ok = has_jug_cand
@@ -3337,7 +3337,7 @@ fn audit_stage1_gen84_rs(snap_json: &str) -> PyResult<String> {
     let has_anti_chg_55 = cands_spw.iter().any(|c| c.kind == MOVE_ANTI_CHARGE_KIND);
     // Execute kind=35 Spearwall -> sets EFF_SPEARWALL
     let mut b_spw_ex = b_spw.fast_clone(8450);
-    let spw_res = execute_candidate_rs(&mut b_spw_ex, 1, &CandidateAction { kind: 35, target_uid: -1, dest_tile: -1, prio_q: 0 }, REGIME_DEFAULT);
+    let spw_res = execute_candidate_rs(&mut b_spw_ex, 1, &CandidateAction { kind: 35, slot_idx: -1, target_uid: -1, dest_tile: -1, prio_q: 0 }, REGIME_DEFAULT);
     let spearwall_exec_ok = spw_res == 1 && (b_spw_ex.actors[1].effects & EFF_SPEARWALL) != 0;
 
     // Adjacent attack_primary (53) + unoccupied high-value corpse move_occupy_corpse (56)
@@ -3356,7 +3356,7 @@ fn audit_stage1_gen84_rs(snap_json: &str) -> PyResult<String> {
     let cands_56 = generate_candidates_rs(&b_c56, 1, MAX_NN_CANDS);
     let has_occ_corpse_56 = cands_56.iter().any(|c| c.kind == MOVE_OCCUPY_CORPSE_KIND && c.dest_tile == t3);
     let mut b_c56_ex = b_c56.fast_clone(8451);
-    let occ_res = execute_candidate_rs(&mut b_c56_ex, 1, &CandidateAction { kind: MOVE_OCCUPY_CORPSE_KIND, target_uid: -1, dest_tile: t3, prio_q: 0 }, REGIME_DEFAULT);
+    let occ_res = execute_candidate_rs(&mut b_c56_ex, 1, &CandidateAction { kind: MOVE_OCCUPY_CORPSE_KIND, slot_idx: -1, target_uid: -1, dest_tile: t3, prio_q: 0 }, REGIME_DEFAULT);
     let occ_corpse_exec_ok = occ_res == 1 && b_c56_ex.actors[1].tile == t3;
     let new_cands_ok = has_spearwall_35 && spearwall_exec_ok && has_atk_pri_53 && has_step_atk_54 && has_anti_chg_55 && has_occ_corpse_56 && occ_corpse_exec_ok;
 

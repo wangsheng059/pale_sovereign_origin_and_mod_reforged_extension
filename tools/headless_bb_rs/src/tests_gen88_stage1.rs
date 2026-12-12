@@ -383,7 +383,7 @@ fn test_g88_audit21_real_turns_end_of_turn_tick_and_arrow_to_knee_no_stagger() {
     assert_eq!(st.actors[3].knee_arrow_turns, 1, "knee_arrow_turns must tick at turn end");
 
     // Arrow to the Knee hits ghoul: applies 2T knee_arrow, NO stagger!
-    let c_ghoul = CandidateAction { kind: 17, dest_tile: st.actors[0].tile, target_uid: 1, prio_q: 90 };
+    let c_ghoul = CandidateAction { kind: 17, slot_idx: -1, dest_tile: st.actors[0].tile, target_uid: 1, prio_q: 90 };
     assert_eq!(execute_candidate_rs(&mut st, 0, &c_ghoul, 0), 1);
     assert_ne!(st.actors[1].effects & EFF_KNEE_ARROW, 0, "Ghoul must receive EFF_KNEE_ARROW");
     assert_eq!(st.actors[1].knee_arrow_turns, 2);
@@ -393,7 +393,7 @@ fn test_g88_audit21_real_turns_end_of_turn_tick_and_arrow_to_knee_no_stagger() {
     // Arrow to the Knee vs leg-immune skeleton: deals damage but NO knee_arrow effect
     st.actors[0].ap = 9;
     st.actors[0].fat = 0;
-    let c_skel = CandidateAction { kind: 17, dest_tile: st.actors[0].tile, target_uid: 2, prio_q: 90 };
+    let c_skel = CandidateAction { kind: 17, slot_idx: -1, dest_tile: st.actors[0].tile, target_uid: 2, prio_q: 90 };
     assert_eq!(execute_candidate_rs(&mut st, 0, &c_skel, 0), 1);
     assert_eq!(st.actors[2].effects & EFF_KNEE_ARROW, 0, "Leg-immune skeleton must NOT receive EFF_KNEE_ARROW");
 }
@@ -1171,7 +1171,7 @@ fn test_g88_audit38_passing_step_gain_ground_move_under_cover_standing_tile_cost
     .to_string();
     let (base, _) = parse_live_public_json(&payload, 8838).unwrap();
     let dest = (6 * 16 + 6) as i16;
-    let cand = CandidateAction { kind: PASSING_STEP_KIND, dest_tile: dest, target_uid: -1, prio_q: 91 };
+    let cand = CandidateAction { kind: PASSING_STEP_KIND, slot_idx: -1, dest_tile: dest, target_uid: -1, prio_q: 91 };
 
     // 1. Gain Ground: standing flat (2/4) -> max(0, 2-2)=0 AP, 4 Fat
     let mut s_gg = base.fast_clone(1);
@@ -1344,7 +1344,7 @@ fn test_g88_audit41_rf_pummel_allows_attack_and_stagger_when_knockback_blocked()
     assert!(cands.iter().any(|c| c.kind == 9 && c.target_uid == 1), "Pummel must be generated even when knockback is blocked");
 
     // Execution MUST succeed, deal damage, and apply EFF_STAGGERED!
-    let c_pum = CandidateAction { kind: 9, dest_tile: st.actors[0].tile, target_uid: 1, prio_q: 87 };
+    let c_pum = CandidateAction { kind: 9, slot_idx: -1, dest_tile: st.actors[0].tile, target_uid: 1, prio_q: 87 };
     assert_eq!(execute_candidate_rs(&mut st, 0, &c_pum, 0), 1);
     assert!(st.actors[1].hp < 120, "Blocked Pummel must still strike target");
     assert_ne!(st.actors[1].effects & EFF_STAGGERED, 0, "Blocked Pummel must still apply Stagger");

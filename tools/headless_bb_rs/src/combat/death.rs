@@ -261,6 +261,41 @@ pub fn check_morale(b: &mut FlatBattleState, uid: usize, mod_val: i32) {
     check_morale_dir(b, uid, -1, mod_val);
 }
 
+/// Apply one of the 4 exact `perk.bgp_gods_gaze` (`perk_bgp_gods_gaze.nut:85-147`) kill rewards:
+/// 1: +2 max AP (future turns, clamped <= 30, does not refill current AP)
+/// 2: +1 MoveStack (-1 step AP min 1, -2 step Fat min 1)
+/// 3: +20 HP / HP Max and +20 current/max armor on equipped Head & Body armor slots
+/// 4: +1 next-attack-hit stun charge
+pub fn apply_gods_gaze_on_kill(b: &mut FlatBattleState, k: usize, roll_1_to_4: u32) {
+    if k >= b.n_actors || !b.actors[k].alive() {
+        return;
+    }
+    match roll_1_to_4 {
+        1 => {
+            b.actors[k].ap_max = (b.actors[k].ap_max + 2).min(30);
+        }
+        2 => {
+            b.actors[k].gods_gaze_new_move_stacks = b.actors[k].gods_gaze_new_move_stacks.saturating_add(1);
+        }
+        3 => {
+            b.actors[k].hp_max = b.actors[k].hp_max.saturating_add(20);
+            b.actors[k].hp = (b.actors[k].hp + 20).min(b.actors[k].hp_max);
+            // Live payloads clamp unequipped 0-max armor to sentinel `1` with `arm == 0`; only buff equipped armor slots.
+            if b.actors[k].head_arm_max > 1 || b.actors[k].head_arm > 0 {
+                b.actors[k].head_arm_max = b.actors[k].head_arm_max.saturating_add(20);
+                b.actors[k].head_arm = (b.actors[k].head_arm + 20).min(b.actors[k].head_arm_max);
+            }
+            if b.actors[k].body_arm_max > 1 || b.actors[k].body_arm > 0 {
+                b.actors[k].body_arm_max = b.actors[k].body_arm_max.saturating_add(20);
+                b.actors[k].body_arm = (b.actors[k].body_arm + 20).min(b.actors[k].body_arm_max);
+            }
+        }
+        _ => {
+            b.actors[k].gods_gaze_stun_charges = b.actors[k].gods_gaze_stun_charges.saturating_add(1);
+        }
+    }
+}
+
 /// Handle actor death, corpse drop, Berserk/KF/BattleFlow/SoulSiphon/Sanguinary/Bloodlust,
 /// undead self-resurrection scheduling, and morale cascade.
 pub fn on_actor_killed_ext(
@@ -502,6 +537,11 @@ pub fn on_actor_killed_ext(
                 b.actors[ku].berserk_rage_stacks = b.actors[ku].berserk_rage_stacks.saturating_add(1).min(6);
                 b.actors[ku].dmg_tot_mult = (b.actors[ku].dmg_tot_mult + 0.10).min(1.60);
                 b.actors[ku].recv_tot = (b.actors[ku].recv_tot * 0.92).max(0.55);
+            }
+            // Gen 88 Round 6.2: `perk.bgp_gods_gaze` (诸神注视) non-allied kill reward (4 equal branches)
+            if ku != victim_uid && (b.actors[ku].effects2 & EFF2_GODS_GAZE) != 0 {
+                let roll = b.rng.randint(1, 4) as u32;
+                apply_gods_gaze_on_kill(b, ku, roll);
             }
         }
     }

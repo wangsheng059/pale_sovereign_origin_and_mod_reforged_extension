@@ -325,7 +325,7 @@ fn test_g87_zero_double_discount_primary_shieldwall_hook_puncture() {
         let (sw_ap, sw_fat) = shieldwall_costs(&s, 0);
         assert_eq!((sw_ap, sw_fat), (4, 15));
         let t0 = s.actors[0].tile;
-        assert_eq!(execute_candidate_rs(&mut s, 0, &CandidateAction { kind: 5, dest_tile: t0, target_uid: -1, prio_q: 90 }, 0), 1);
+        assert_eq!(execute_candidate_rs(&mut s, 0, &CandidateAction { kind: 5, slot_idx: -1, dest_tile: t0, target_uid: -1, prio_q: 90 }, 0), 1);
         assert_eq!(s.actors[0].fat, 15, "Shieldwall live slot must NOT double-discount fatigue!");
     }
     // 3. Hook (37) with Polearm Mastery & live 5 AP / 19 Fat -> MUST deduct exact 19 Fat (NOT 14!)
@@ -343,7 +343,7 @@ fn test_g87_zero_double_discount_primary_shieldwall_hook_puncture() {
         s.actors[0].hook_fat = 19;
         s.actors[0].push_skill_slot(SkillSlot { ssid: SSID_HOOK, ap_cost: 5, fat_cost: 19, min_r: 2, max_r: 2, flags: SSLOT_FL_ATK | SSLOT_FL_USABLE, ..Default::default() });
         let t0 = s.actors[0].tile;
-        assert_eq!(execute_candidate_rs(&mut s, 0, &CandidateAction { kind: 37, dest_tile: t0, target_uid: 1, prio_q: 90 }, 0), 1);
+        assert_eq!(execute_candidate_rs(&mut s, 0, &CandidateAction { kind: 37, slot_idx: -1, dest_tile: t0, target_uid: 1, prio_q: 90 }, 0), 1);
         assert_eq!(s.actors[0].ap, 4);
         assert_eq!(s.actors[0].fat, 19, "Hook live slot must NOT double-discount fatigue!");
     }
@@ -357,7 +357,7 @@ fn test_g87_zero_double_discount_primary_shieldwall_hook_puncture() {
         s.actors[0].puncture_fat = 15;
         s.actors[0].push_skill_slot(SkillSlot { ssid: SSID_PUNCTURE, ap_cost: 3, fat_cost: 15, min_r: 1, max_r: 1, flags: SSLOT_FL_ATK | SSLOT_FL_USABLE, ..Default::default() });
         let t0 = s.actors[0].tile;
-        assert_eq!(execute_candidate_rs(&mut s, 0, &CandidateAction { kind: PUNCTURE_KIND, dest_tile: t0, target_uid: 1, prio_q: 90 }, 0), 1);
+        assert_eq!(execute_candidate_rs(&mut s, 0, &CandidateAction { kind: PUNCTURE_KIND, slot_idx: -1, dest_tile: t0, target_uid: 1, prio_q: 90 }, 0), 1);
         assert_eq!(s.actors[0].ap, 6);
         assert_eq!(s.actors[0].fat, 15, "Puncture live slot must NOT double-discount fatigue!");
     }
@@ -766,16 +766,16 @@ fn test_g87_stage2_category_protected_brake_slot() {
     //   8: move_retreat (kind=47) ranked #8
     //   9: move_cover (kind=15) ranked #9
     let cands = vec![
-        CandidateAction { kind: 0, dest_tile: 0, target_uid: -1, prio_q: 100 },
-        CandidateAction { kind: ATTACK_PRIMARY_KIND, dest_tile: 0, target_uid: 1, prio_q: 95 },
-        CandidateAction { kind: STEP_AND_ATTACK_KIND, dest_tile: 1, target_uid: 1, prio_q: 94 },
-        CandidateAction { kind: MOVE_ENGAGE_KIND, dest_tile: 2, target_uid: 1, prio_q: 93 },
-        CandidateAction { kind: 16, dest_tile: 3, target_uid: -1, prio_q: 92 },
-        CandidateAction { kind: 10, dest_tile: 0, target_uid: 2, prio_q: 91 },
-        CandidateAction { kind: AOE_SWING_KIND, dest_tile: 1, target_uid: 1, prio_q: 90 },
-        CandidateAction { kind: 1, dest_tile: 0, target_uid: -1, prio_q: 80 },             // Wait (best brake)
-        CandidateAction { kind: MOVE_RETREAT_KIND, dest_tile: 4, target_uid: -1, prio_q: 78 },
-        CandidateAction { kind: 15, dest_tile: 5, target_uid: -1, prio_q: 75 },
+        CandidateAction { kind: 0, slot_idx: -1, dest_tile: 0, target_uid: -1, prio_q: 100 },
+        CandidateAction { kind: ATTACK_PRIMARY_KIND, slot_idx: -1, dest_tile: 0, target_uid: 1, prio_q: 95 },
+        CandidateAction { kind: STEP_AND_ATTACK_KIND, slot_idx: -1, dest_tile: 1, target_uid: 1, prio_q: 94 },
+        CandidateAction { kind: MOVE_ENGAGE_KIND, slot_idx: -1, dest_tile: 2, target_uid: 1, prio_q: 93 },
+        CandidateAction { kind: 16, slot_idx: -1, dest_tile: 3, target_uid: -1, prio_q: 92 },
+        CandidateAction { kind: 10, slot_idx: -1, dest_tile: 0, target_uid: 2, prio_q: 91 },
+        CandidateAction { kind: AOE_SWING_KIND, slot_idx: -1, dest_tile: 1, target_uid: 1, prio_q: 90 },
+        CandidateAction { kind: 1, slot_idx: -1, dest_tile: 0, target_uid: -1, prio_q: 80 },             // Wait (best brake)
+        CandidateAction { kind: MOVE_RETREAT_KIND, slot_idx: -1, dest_tile: 4, target_uid: -1, prio_q: 78 },
+        CandidateAction { kind: 15, slot_idx: -1, dest_tile: 5, target_uid: -1, prio_q: 75 },
     ];
     let scored_alts = vec![
         (100.0, 1usize), (98.0, 2), (96.0, 3), (94.0, 4), (92.0, 5), (90.0, 6),
@@ -1743,14 +1743,14 @@ fn test_g87_cat2_reforged_class_officer_and_swordmaster_actions() {
     // 2. Swordmaster stance (kind=65) sets sm_stance=1
     {
         let mut s = st.fast_clone(2);
-        let c = CandidateAction { kind: SM_STANCE_KIND, dest_tile: SM_STANCE_HALF_SWORD, target_uid: -1, prio_q: 80 };
+        let c = CandidateAction { kind: SM_STANCE_KIND, slot_idx: -1, dest_tile: SM_STANCE_HALF_SWORD, target_uid: -1, prio_q: 80 };
         assert_eq!(execute_candidate_rs(&mut s, 0, &c, 0), 1);
         assert_eq!(s.actors[0].sm_stance, 1);
     }
     // 3. rf_command (kind=66, sub=1) grants +1 AP to ally 1 and promotes ally 1 to front of turn_queue
     {
         let mut s = st.fast_clone(3);
-        let c = CandidateAction { kind: OFFICER_CMD_KIND, dest_tile: OFF_SUB_COMMAND, target_uid: 1, prio_q: 85 };
+        let c = CandidateAction { kind: OFFICER_CMD_KIND, slot_idx: -1, dest_tile: OFF_SUB_COMMAND, target_uid: 1, prio_q: 85 };
         assert_eq!(execute_candidate_rs(&mut s, 0, &c, 0), 1);
         assert_eq!(s.actors[1].ap, 5);
         assert_eq!(s.turn_queue[s.tq_head], 1);
@@ -1779,7 +1779,7 @@ fn test_g87_cat2_reforged_class_officer_and_swordmaster_actions() {
         s.actors[0].msk = 150;
         s.actors[0].r1_msk_unbaked = 150.0;
         let t_foe0 = s.actors[2].tile;
-        let c_push = CandidateAction { kind: 9, dest_tile: s.actors[0].tile, target_uid: 2, prio_q: 80 };
+        let c_push = CandidateAction { kind: 9, slot_idx: -1, dest_tile: s.actors[0].tile, target_uid: 2, prio_q: 80 };
         for _ in 0..5 {
             s.actors[0].ap = 9;
             assert_eq!(execute_candidate_rs(&mut s, 0, &c_push, 0), 1);
@@ -1792,7 +1792,7 @@ fn test_g87_cat2_reforged_class_officer_and_swordmaster_actions() {
         s2.actors[1].duo_partner_uid = 0;
         let t0 = s2.actors[0].tile;
         let t1 = s2.actors[1].tile;
-        let c_duo = CandidateAction { kind: DYNAMIC_DUO_SHUFFLE_KIND, dest_tile: t1, target_uid: 1, prio_q: 80 };
+        let c_duo = CandidateAction { kind: DYNAMIC_DUO_SHUFFLE_KIND, slot_idx: -1, dest_tile: t1, target_uid: 1, prio_q: 80 };
         assert_eq!(execute_candidate_rs(&mut s2, 0, &c_duo, 0), 1);
         assert_eq!((s2.actors[0].tile, s2.actors[1].tile), (t1, t0));
     }
@@ -1900,7 +1900,7 @@ fn test_g87_cat3_bombs_ally_rescue_pets_line_breaker_and_bgp() {
         s2.actors[1].tile = t_dist2;
         s2.occ_actor[t_dist2 as usize] = 1;
         let t0 = s2.actors[0].tile;
-        let c_feint = CandidateAction { kind: BGP_FEINT_KIND, dest_tile: t0, target_uid: 1, prio_q: 82 };
+        let c_feint = CandidateAction { kind: BGP_FEINT_KIND, slot_idx: -1, dest_tile: t0, target_uid: 1, prio_q: 82 };
         assert_eq!(execute_candidate_rs(&mut s2, 0, &c_feint, 0), 1);
         assert_eq!((s2.actors[0].tile, s2.actors[1].tile), (t_dist2, t0), "bgp_feint must swap with friendly beast at dist=2");
     }

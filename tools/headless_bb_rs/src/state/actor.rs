@@ -327,6 +327,8 @@ pub struct FlatActor {
     pub root_offhand_train_disc_mask: u32,
     pub slot_base_ap: [i8; MAX_SKILL_SLOTS],
     pub slot_wep_meta: [u8; MAX_SKILL_SLOTS],
+    pub skill_fat_add: i8,
+    pub slot_fat_add: [i8; MAX_SKILL_SLOTS],
     pub deep_cuts_target_uid: i16,
     pub deep_cuts_last_seq: u32,
     pub deep_cuts_hit_mask: u64,
@@ -346,6 +348,11 @@ pub struct FlatActor {
     pub dismantle_last_seq: u32,
     pub dismantle_hit_mask: u64,
     pub cmd_share_used: u8,
+    // Gen 88 Round 6.2: Differentiated living & undead pet spawn profile (template + live `petStats`)
+    pub pet_profile: PetSpawnProfile,
+    // Gen 88 Round 6.2: `perk.bgp_gods_gaze` rollout-gained move stacks & pending next-hit stun charges
+    pub gods_gaze_new_move_stacks: u8,
+    pub gods_gaze_stun_charges: u8,
 }
 
 impl Default for FlatActor {
@@ -658,6 +665,8 @@ impl Default for FlatActor {
             root_offhand_train_disc_mask: 0,
             slot_base_ap: [-1; MAX_SKILL_SLOTS],
             slot_wep_meta: [0; MAX_SKILL_SLOTS],
+            skill_fat_add: 0,
+            slot_fat_add: [0; MAX_SKILL_SLOTS],
             deep_cuts_target_uid: -1,
             deep_cuts_last_seq: 0,
             deep_cuts_hit_mask: 0,
@@ -677,7 +686,525 @@ impl Default for FlatActor {
             dismantle_last_seq: 0,
             dismantle_hit_mask: 0,
             cmd_share_used: 0,
+            pet_profile: PetSpawnProfile::default(),
+            gods_gaze_new_move_stacks: 0,
+            gods_gaze_stun_charges: 0,
         }
+    }
+}
+
+// ---- Gen 88 Round 6.2: Differentiated Living & Undead Pet Spawn Templates & Live `petStats` ----
+pub const PFLAG_UNDEAD: u32 = 1 << 0;
+pub const PFLAG_SKELETON: u32 = 1 << 1;
+pub const PFLAG_ZOMBIE: u32 = 1 << 2;
+pub const PFLAG_LICH: u32 = 1 << 3;
+pub const PFLAG_BEAST: u32 = 1 << 4;
+pub const PFLAG_GOBLIN: u32 = 1 << 5;
+pub const PFLAG_RANGED: u32 = 1 << 6;
+pub const PFLAG_2H: u32 = 1 << 7;
+pub const PFLAG_CONFIDENT: u32 = 1 << 8;
+pub const PFLAG_PATHFINDER: u32 = 1 << 9;
+pub const PFLAG_STEEL_BROW: u32 = 1 << 10;
+pub const PFLAG_FEARSOME: u32 = 1 << 11;
+pub const PFLAG_BATTLE_FORGED: u32 = 1 << 12;
+pub const PFLAG_NIMBLE: u32 = 1 << 13;
+pub const PFLAG_UNDERDOG: u32 = 1 << 14;
+pub const PFLAG_NINE_LIVES: u32 = 1 << 15;
+pub const PFLAG_VAMPIRE: u32 = 1 << 16;
+pub const PFLAG_GHOST: u32 = 1 << 17;
+pub const PFLAG_IMM_STUN: u32 = 1 << 18;
+pub const PFLAG_IMM_KB: u32 = 1 << 19;
+pub const PFLAG_NECRO_MINION: u32 = 1 << 20;
+pub const PFLAG_UNDYING_FLESH: u32 = 1 << 21;
+pub const PFLAG_UNLIFE: u32 = 1 << 22;
+pub const PFLAG_PLAGUE: u32 = 1 << 23;
+pub const PFLAG_ROT_STENCH: u32 = 1 << 24;
+pub const PFLAG_SOUL_SIPHON: u32 = 1 << 25;
+pub const PFLAG_UNHOLD_REGEN: u32 = 1 << 26;
+pub const PFLAG_LINDWURM: u32 = 1 << 27;
+pub const PFLAG_SHIELD_EXP: u32 = 1 << 28;
+pub const PFLAG_DODGE: u32 = 1 << 29;
+pub const PFLAG_NECRO_REGEN: u32 = 1 << 30;
+
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum PetTemplateKind {
+    #[default]
+    None = 0,
+    // Living pets (vanilla / Reforged / Companions mod)
+    Wardog = 1,
+    ArmoredWardog = 2,
+    HeavyWardog = 3,
+    Warhound = 4,
+    ArmoredWarhound = 5,
+    HeavyWarhound = 6,
+    Warwolf = 7,
+    Direwolf = 8,
+    Hyena = 9,
+    LivingSpider = 10,
+    LivingSerpent = 11,
+    LivingGhoul = 12,
+    LivingUnhold = 13,
+    LivingFrostUnhold = 14,
+    LivingSchrat = 15,
+    LivingLindwurm = 16,
+    // Undead pets (necromancy_companions 62 `bgp_pet_*` types + `companions_rf_hollenhund` + Pale Lich Guard)
+    UndeadZombieLight = 17,
+    UndeadZombieMedium = 18,
+    UndeadZombieElite = 19,
+    UndeadZombieOrc = 20,
+    UndeadSkeletonLight = 21,
+    UndeadSkeletonMedium = 22,
+    UndeadSkeletonPolearm = 23,
+    UndeadSkeletonHeavy = 24,
+    UndeadVampire = 25,
+    UndeadHollenhund = 26,
+    UndeadFleshGolem = 27,
+    UndeadBeastFast = 28,
+    UndeadGhoul = 29,
+    UndeadUnhold = 30,
+    UndeadGoblinMelee = 31,
+    UndeadGoblinAmbusher = 32,
+    UndeadOrc = 33,
+    UndeadLichGuard = 34,
+}
+
+impl PetTemplateKind {
+    /// Resolve a pet template from a skill ID (`actives.unleash_*`), accessory ID, entity script path,
+    /// or `BGP.NecroPet` short type tag (`bgp_pet_<short>` / `<short>`).
+    pub fn from_tag_or_skill(raw: &str) -> Self {
+        let s = raw.trim().to_ascii_lowercase();
+        if s.is_empty() {
+            return Self::None;
+        }
+        // Normalize common prefixes (`scripts/.../`, `accessory.`, `actives.`)
+        let base = s.rsplit('/').next().unwrap_or(&s);
+        let base = base
+            .strip_prefix("accessory.")
+            .or_else(|| base.strip_prefix("actives."))
+            .unwrap_or(base);
+
+        // 1. Explicit Pale Lich Guard / Lich King tag
+        if base.contains("lich_guard") || base.contains("lich_king") || base == "lich" || base == "skeleton_lich" {
+            return Self::UndeadLichGuard;
+        }
+        // 2. Spectral / undead Hollenhund (`bgp_pet_rf_hollenhund`, `companions_rf_hollenhund`, `rf_hollenhund`)
+        if base.contains("hollenhund") {
+            return Self::UndeadHollenhund;
+        }
+        // 3. Explicit BGP NecroPet undead coffin prefixes (`bgp_pet_*`, `bgp_undead_*`, `undead_*`)
+        if let Some(rest) = base
+            .strip_prefix("bgp_pet_")
+            .or_else(|| base.strip_prefix("bgp_undead_"))
+            .or_else(|| base.strip_prefix("undead_"))
+        {
+            return Self::from_undead_short(rest);
+        }
+        // 4. Direct undead species names without prefix (e.g. `petType: "skeleton_heavy"`, `"zombie_knight"`, `"rf_vampire_lord"`)
+        if base.contains("skeleton")
+            || base.contains("zombie")
+            || base.contains("draugr")
+            || base.contains("vampire")
+            || base.contains("flesh_golem")
+            || base.contains("mummy")
+        {
+            return Self::from_undead_short(base);
+        }
+        // 5. Living Companions / Reforged / Vanilla pets
+        if base.contains("warhound") || base.contains("hound") {
+            if base.contains("heav") {
+                return Self::HeavyWarhound;
+            } else if base.contains("armor") {
+                return Self::ArmoredWarhound;
+            }
+            return Self::Warhound;
+        }
+        if base.contains("wardog") || base.contains("dog") {
+            if base.contains("heav") {
+                return Self::HeavyWardog;
+            } else if base.contains("armor") {
+                return Self::ArmoredWardog;
+            }
+            return Self::Wardog;
+        }
+        if base.contains("warwolf") || base.contains("wolfhound") {
+            return Self::Warwolf;
+        }
+        if base.contains("direwolf") || base.contains("dreadwolf") || base.contains("ne_ghost") || base.contains("wolf") {
+            return Self::Direwolf;
+        }
+        if base.contains("hyena") {
+            return Self::Hyena;
+        }
+        if base.contains("spider") {
+            return Self::LivingSpider;
+        }
+        if base.contains("serpent") || base.contains("snake") {
+            return Self::LivingSerpent;
+        }
+        if base.contains("ghoul") || base.contains("nacho") {
+            return Self::LivingGhoul;
+        }
+        if base.contains("lindwurm") {
+            return Self::LivingLindwurm;
+        }
+        if base.contains("schrat") {
+            return Self::LivingSchrat;
+        }
+        if base.contains("unhold") {
+            if base.contains("frost") || base.contains("armor") {
+                return Self::LivingFrostUnhold;
+            }
+            return Self::LivingUnhold;
+        }
+        if base == "unleash_companion" || base == "companion" {
+            return Self::Wardog;
+        }
+        Self::None
+    }
+
+    fn from_undead_short(short: &str) -> Self {
+        if short.contains("hollenhund") {
+            return Self::UndeadHollenhund;
+        }
+        if short.contains("vampire") {
+            return Self::UndeadVampire;
+        }
+        if short.contains("flesh_golem") {
+            return Self::UndeadFleshGolem;
+        }
+        if short.contains("skeleton") || short.contains("mummy") {
+            if short.contains("polearm") {
+                return Self::UndeadSkeletonPolearm;
+            }
+            if short.contains("heavy")
+                || short.contains("centurion")
+                || short.contains("legatus")
+                || short.contains("medium_elite")
+            {
+                return Self::UndeadSkeletonHeavy;
+            }
+            if short.contains("light") {
+                return Self::UndeadSkeletonLight;
+            }
+            return Self::UndeadSkeletonMedium;
+        }
+        if short.contains("zombie_orc") {
+            return Self::UndeadZombieOrc;
+        }
+        if short.contains("zombie") || short.contains("draugr") {
+            if short.contains("knight") || short.contains("hero") || short.contains("huskarl") {
+                return Self::UndeadZombieElite;
+            }
+            if short.contains("yeoman")
+                || short.contains("nomad")
+                || short.contains("treasure_hunter")
+                || short.contains("warrior")
+                || short.contains("shaman")
+            {
+                return Self::UndeadZombieMedium;
+            }
+            return Self::UndeadZombieLight;
+        }
+        if short.contains("goblin") {
+            if short.contains("ambusher") {
+                return Self::UndeadGoblinAmbusher;
+            }
+            return Self::UndeadGoblinMelee;
+        }
+        if short.contains("orc") {
+            return Self::UndeadOrc;
+        }
+        if short.contains("unhold") || short.contains("schrat") {
+            return Self::UndeadUnhold;
+        }
+        if short.contains("ghoul") || short.contains("serpent") {
+            return Self::UndeadGhoul;
+        }
+        if short.contains("wolf")
+            || short.contains("hyena")
+            || short.contains("spider")
+            || short.contains("alp")
+        {
+            return Self::UndeadBeastFast;
+        }
+        Self::UndeadZombieLight
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub struct PetSpawnProfile {
+    pub kind: PetTemplateKind,
+    pub hp: i16,
+    pub hp_max: i16,
+    pub body_arm: i16,
+    pub head_arm: i16,
+    pub ap_max: i8,
+    pub fat_max: i16,
+    pub msk: i16,
+    pub rsk: i16,
+    pub mdef: i16,
+    pub rdef: i16,
+    pub init: i16,
+    pub brav: i16,
+    pub dmg_min: i16,
+    pub dmg_max: i16,
+    pub pri_ap: i8,
+    pub pri_fat: i8,
+    pub pri_max_r: i8,
+    pub sh_mdef: i8,
+    pub pflags: u32,
+}
+
+impl PetSpawnProfile {
+    #[inline]
+    pub fn is_present(&self) -> bool {
+        self.hp_max > 0
+    }
+
+    pub fn from_kind(kind: PetTemplateKind) -> Self {
+        let mut p = Self {
+            kind,
+            hp: 50,
+            hp_max: 50,
+            body_arm: 0,
+            head_arm: 0,
+            ap_max: 12,
+            fat_max: 130,
+            msk: 50,
+            rsk: 0,
+            mdef: 20,
+            rdef: 25,
+            init: 130,
+            brav: 40,
+            dmg_min: 20,
+            dmg_max: 35,
+            pri_ap: 3,
+            pri_fat: 6,
+            pri_max_r: 1,
+            sh_mdef: 0,
+            pflags: PFLAG_BEAST,
+        };
+        match kind {
+            PetTemplateKind::None => return Self::default(),
+            PetTemplateKind::Wardog => {}
+            PetTemplateKind::ArmoredWardog => {
+                p.body_arm = 40;
+            }
+            PetTemplateKind::HeavyWardog => {
+                p.body_arm = 70;
+            }
+            PetTemplateKind::Warhound => {
+                p.hp = 70; p.hp_max = 70; p.fat_max = 140; p.msk = 55; p.mdef = 20; p.rdef = 20;
+                p.init = 110; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40;
+            }
+            PetTemplateKind::ArmoredWarhound => {
+                p.hp = 70; p.hp_max = 70; p.body_arm = 40; p.fat_max = 140; p.msk = 55; p.mdef = 20; p.rdef = 20;
+                p.init = 110; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40;
+            }
+            PetTemplateKind::HeavyWarhound => {
+                p.hp = 70; p.hp_max = 70; p.body_arm = 70; p.fat_max = 140; p.msk = 55; p.mdef = 20; p.rdef = 20;
+                p.init = 110; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40;
+            }
+            PetTemplateKind::Warwolf => {
+                p.hp = 90; p.hp_max = 90; p.fat_max = 150; p.msk = 65; p.mdef = 25; p.rdef = 25;
+                p.init = 135; p.brav = 60; p.dmg_min = 30; p.dmg_max = 50;
+            }
+            PetTemplateKind::Direwolf => {
+                p.hp = 130; p.hp_max = 130; p.fat_max = 180; p.msk = 60; p.mdef = 10; p.rdef = 10;
+                p.init = 150; p.brav = 50; p.dmg_min = 30; p.dmg_max = 50; p.pri_ap = 4; p.pri_fat = 8;
+                p.pflags = PFLAG_BEAST | PFLAG_PATHFINDER;
+            }
+            PetTemplateKind::Hyena => {
+                p.hp = 120; p.hp_max = 120; p.ap_max = 14; p.fat_max = 180; p.msk = 60; p.mdef = 10; p.rdef = 10;
+                p.init = 90; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40; p.pri_ap = 4; p.pri_fat = 8;
+                p.pflags = PFLAG_BEAST | PFLAG_PATHFINDER;
+            }
+            PetTemplateKind::LivingSpider => {
+                p.hp = 60; p.hp_max = 60; p.body_arm = 20; p.head_arm = 20; p.ap_max = 11; p.fat_max = 100;
+                p.msk = 60; p.mdef = 15; p.rdef = 25; p.init = 150; p.brav = 40; p.dmg_min = 20; p.dmg_max = 30;
+                p.pri_ap = 4; p.pri_fat = 8; p.pflags = PFLAG_BEAST | PFLAG_PATHFINDER;
+            }
+            PetTemplateKind::LivingSerpent => {
+                p.hp = 130; p.hp_max = 130; p.body_arm = 40; p.head_arm = 40; p.ap_max = 9; p.fat_max = 180;
+                p.msk = 70; p.mdef = 10; p.rdef = 20; p.init = 120; p.brav = 80; p.dmg_min = 40; p.dmg_max = 60;
+                p.pri_ap = 4; p.pri_fat = 10; p.pflags = PFLAG_BEAST | PFLAG_PATHFINDER;
+            }
+            PetTemplateKind::LivingGhoul => {
+                p.hp = 135; p.hp_max = 135; p.ap_max = 9; p.fat_max = 120;
+                p.msk = 60; p.mdef = 10; p.rdef = 15; p.init = 115; p.brav = 60; p.dmg_min = 25; p.dmg_max = 40;
+                p.pri_ap = 4; p.pri_fat = 8; p.pflags = PFLAG_BEAST;
+            }
+            PetTemplateKind::LivingUnhold => {
+                p.hp = 500; p.hp_max = 500; p.ap_max = 9; p.fat_max = 300;
+                p.msk = 70; p.mdef = 10; p.rdef = 5; p.init = 80; p.brav = 80; p.dmg_min = 40; p.dmg_max = 80;
+                p.pri_ap = 4; p.pri_fat = 15;
+                p.pflags = PFLAG_BEAST | PFLAG_2H | PFLAG_UNHOLD_REGEN | PFLAG_IMM_STUN | PFLAG_IMM_KB;
+            }
+            PetTemplateKind::LivingFrostUnhold => {
+                p.hp = 600; p.hp_max = 600; p.body_arm = 190; p.head_arm = 90; p.ap_max = 9; p.fat_max = 400;
+                p.msk = 75; p.mdef = 10; p.rdef = 10; p.init = 90; p.brav = 90; p.dmg_min = 45; p.dmg_max = 90;
+                p.pri_ap = 4; p.pri_fat = 15;
+                p.pflags = PFLAG_BEAST | PFLAG_2H | PFLAG_UNHOLD_REGEN | PFLAG_IMM_STUN | PFLAG_IMM_KB;
+            }
+            PetTemplateKind::LivingSchrat => {
+                p.hp = 600; p.hp_max = 600; p.ap_max = 7; p.fat_max = 400;
+                p.msk = 70; p.mdef = 5; p.rdef = 5; p.init = 60; p.brav = 100; p.dmg_min = 60; p.dmg_max = 100;
+                p.pri_ap = 4; p.pri_fat = 15; p.pri_max_r = 2;
+                p.pflags = PFLAG_BEAST | PFLAG_2H | PFLAG_IMM_STUN | PFLAG_IMM_KB;
+            }
+            PetTemplateKind::LivingLindwurm => {
+                p.hp = 1100; p.hp_max = 1100; p.body_arm = 400; p.head_arm = 200; p.ap_max = 7; p.fat_max = 400;
+                p.msk = 75; p.mdef = 10; p.rdef = -5; p.init = 80; p.brav = 180; p.dmg_min = 80; p.dmg_max = 140;
+                p.pri_ap = 4; p.pri_fat = 15; p.pri_max_r = 2;
+                p.pflags = PFLAG_BEAST | PFLAG_2H | PFLAG_LINDWURM | PFLAG_IMM_STUN | PFLAG_IMM_KB;
+            }
+            // ---- Undead Pets (`necromancy_companions` 62 `bgp_pet_*` + `rf_hollenhund` + Pale Lich Guard) ----
+            PetTemplateKind::UndeadZombieLight => {
+                p.hp = 60; p.hp_max = 60; p.body_arm = 55; p.head_arm = 40; p.ap_max = 7; p.fat_max = 100;
+                p.msk = 50; p.mdef = 5; p.rdef = 5; p.init = 45; p.brav = 80; p.dmg_min = 25; p.dmg_max = 40;
+                p.pri_ap = 4; p.pri_fat = 8;
+                p.pflags = PFLAG_UNDEAD | PFLAG_ZOMBIE | PFLAG_FEARSOME | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadZombieMedium => {
+                p.hp = 80; p.hp_max = 80; p.body_arm = 115; p.head_arm = 95; p.ap_max = 7; p.fat_max = 115;
+                p.msk = 58; p.mdef = 8; p.rdef = 8; p.init = 55; p.brav = 80; p.dmg_min = 35; p.dmg_max = 55;
+                p.pri_ap = 4; p.pri_fat = 10; p.sh_mdef = 15;
+                p.pflags = PFLAG_UNDEAD | PFLAG_ZOMBIE | PFLAG_FEARSOME | PFLAG_BATTLE_FORGED | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadZombieElite => {
+                p.hp = 115; p.hp_max = 115; p.body_arm = 230; p.head_arm = 210; p.ap_max = 7; p.fat_max = 135;
+                p.msk = 68; p.mdef = 10; p.rdef = 5; p.init = 60; p.brav = 80; p.dmg_min = 55; p.dmg_max = 80;
+                p.pri_ap = 6; p.pri_fat = 15;
+                p.pflags = PFLAG_UNDEAD | PFLAG_ZOMBIE | PFLAG_2H | PFLAG_FEARSOME | PFLAG_BATTLE_FORGED | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadZombieOrc => {
+                p.hp = 140; p.hp_max = 140; p.body_arm = 220; p.head_arm = 180; p.ap_max = 7; p.fat_max = 160;
+                p.msk = 68; p.mdef = 8; p.rdef = 5; p.init = 65; p.brav = 80; p.dmg_min = 55; p.dmg_max = 85;
+                p.pri_ap = 4; p.pri_fat = 12;
+                p.pflags = PFLAG_UNDEAD | PFLAG_ZOMBIE | PFLAG_2H | PFLAG_FEARSOME | PFLAG_BATTLE_FORGED | PFLAG_IMM_STUN | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadSkeletonLight => {
+                p.hp = 45; p.hp_max = 45; p.body_arm = 45; p.head_arm = 35; p.ap_max = 9; p.fat_max = 100;
+                p.msk = 55; p.mdef = 5; p.rdef = 5; p.init = 75; p.brav = 99; p.dmg_min = 25; p.dmg_max = 35;
+                p.pri_ap = 4; p.pri_fat = 8; p.sh_mdef = 15;
+                p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadSkeletonMedium => {
+                p.hp = 55; p.hp_max = 55; p.body_arm = 115; p.head_arm = 115; p.ap_max = 9; p.fat_max = 100;
+                p.msk = 62; p.mdef = 10; p.rdef = 10; p.init = 80; p.brav = 99; p.dmg_min = 32; p.dmg_max = 45;
+                p.pri_ap = 4; p.pri_fat = 10; p.sh_mdef = 18;
+                p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_BATTLE_FORGED | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadSkeletonPolearm => {
+                p.hp = 65; p.hp_max = 65; p.body_arm = 150; p.head_arm = 140; p.ap_max = 9; p.fat_max = 100;
+                p.msk = 70; p.mdef = 8; p.rdef = 5; p.init = 75; p.brav = 99; p.dmg_min = 55; p.dmg_max = 75;
+                p.pri_ap = 5; p.pri_fat = 12; p.pri_max_r = 2;
+                p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_2H | PFLAG_FEARSOME | PFLAG_BATTLE_FORGED | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadSkeletonHeavy => {
+                p.hp = 80; p.hp_max = 80; p.body_arm = 210; p.head_arm = 190; p.ap_max = 9; p.fat_max = 100;
+                p.msk = 75; p.mdef = 15; p.rdef = 10; p.init = 75; p.brav = 99; p.dmg_min = 45; p.dmg_max = 65;
+                p.pri_ap = 4; p.pri_fat = 10; p.sh_mdef = 20;
+                p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_FEARSOME | PFLAG_BATTLE_FORGED | PFLAG_SHIELD_EXP | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadVampire => {
+                p.hp = 90; p.hp_max = 90; p.body_arm = 60; p.head_arm = 45; p.ap_max = 9; p.fat_max = 120;
+                p.msk = 80; p.mdef = 24; p.rdef = 15; p.init = 120; p.brav = 99; p.dmg_min = 45; p.dmg_max = 70;
+                p.pri_ap = 4; p.pri_fat = 10;
+                p.pflags = PFLAG_UNDEAD | PFLAG_VAMPIRE | PFLAG_NINE_LIVES | PFLAG_FEARSOME | PFLAG_PATHFINDER | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadHollenhund => {
+                p.hp = 65; p.hp_max = 65; p.ap_max = 12; p.fat_max = 140;
+                p.msk = 68; p.mdef = 25; p.rdef = 250; p.init = 135; p.brav = 99; p.dmg_min = 28; p.dmg_max = 42;
+                p.pri_ap = 3; p.pri_fat = 6;
+                p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_BEAST | PFLAG_GHOST | PFLAG_PATHFINDER | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadFleshGolem => {
+                p.hp = 180; p.hp_max = 180; p.body_arm = 130; p.head_arm = 110; p.ap_max = 9; p.fat_max = 160;
+                p.msk = 66; p.mdef = 8; p.rdef = 5; p.init = 65; p.brav = 99; p.dmg_min = 50; p.dmg_max = 80;
+                p.pri_ap = 4; p.pri_fat = 14;
+                p.pflags = PFLAG_UNDEAD | PFLAG_ZOMBIE | PFLAG_2H | PFLAG_FEARSOME | PFLAG_BATTLE_FORGED | PFLAG_IMM_STUN | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadBeastFast => {
+                p.hp = 78; p.hp_max = 78; p.ap_max = 12; p.fat_max = 160;
+                p.msk = 62; p.mdef = 14; p.rdef = 14; p.init = 140; p.brav = 80; p.dmg_min = 28; p.dmg_max = 46;
+                p.pri_ap = 4; p.pri_fat = 8;
+                p.pflags = PFLAG_UNDEAD | PFLAG_BEAST | PFLAG_PATHFINDER | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadGhoul => {
+                p.hp = 95; p.hp_max = 95; p.body_arm = 20; p.head_arm = 20; p.ap_max = 9; p.fat_max = 140;
+                p.msk = 64; p.mdef = 12; p.rdef = 15; p.init = 115; p.brav = 80; p.dmg_min = 30; p.dmg_max = 50;
+                p.pri_ap = 4; p.pri_fat = 8;
+                p.pflags = PFLAG_UNDEAD | PFLAG_BEAST | PFLAG_PATHFINDER | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadUnhold => {
+                p.hp = 330; p.hp_max = 330; p.body_arm = 150; p.head_arm = 80; p.ap_max = 9; p.fat_max = 300;
+                p.msk = 72; p.mdef = 10; p.rdef = 8; p.init = 85; p.brav = 99; p.dmg_min = 45; p.dmg_max = 85;
+                p.pri_ap = 4; p.pri_fat = 15;
+                p.pflags = PFLAG_UNDEAD | PFLAG_BEAST | PFLAG_2H | PFLAG_IMM_STUN | PFLAG_IMM_KB | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadGoblinMelee => {
+                p.hp = 42; p.hp_max = 42; p.body_arm = 75; p.head_arm = 65; p.ap_max = 9; p.fat_max = 110;
+                p.msk = 64; p.mdef = 16; p.rdef = 18; p.init = 115; p.brav = 70; p.dmg_min = 28; p.dmg_max = 42;
+                p.pri_ap = 4; p.pri_fat = 8;
+                p.pflags = PFLAG_UNDEAD | PFLAG_GOBLIN | PFLAG_PATHFINDER | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadGoblinAmbusher => {
+                p.hp = 36; p.hp_max = 36; p.body_arm = 45; p.head_arm = 35; p.ap_max = 9; p.fat_max = 105;
+                p.msk = 50; p.rsk = 66; p.mdef = 10; p.rdef = 22; p.init = 115; p.brav = 65; p.dmg_min = 25; p.dmg_max = 45;
+                p.pri_ap = 4; p.pri_fat = 10; p.pri_max_r = 6;
+                p.pflags = PFLAG_UNDEAD | PFLAG_GOBLIN | PFLAG_RANGED | PFLAG_PATHFINDER | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadOrc => {
+                p.hp = 135; p.hp_max = 135; p.body_arm = 200; p.head_arm = 170; p.ap_max = 9; p.fat_max = 175;
+                p.msk = 68; p.mdef = 10; p.rdef = 6; p.init = 80; p.brav = 85; p.dmg_min = 48; p.dmg_max = 80;
+                p.pri_ap = 4; p.pri_fat = 12;
+                p.pflags = PFLAG_UNDEAD | PFLAG_2H | PFLAG_BATTLE_FORGED | PFLAG_IMM_STUN | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadLichGuard => {
+                p.hp = 175; p.hp_max = 175; p.body_arm = 260; p.head_arm = 240; p.ap_max = 9; p.fat_max = 140;
+                p.msk = 80; p.mdef = 22; p.rdef = 18; p.init = 90; p.brav = 99; p.dmg_min = 45; p.dmg_max = 65;
+                p.pri_ap = 4; p.pri_fat = 10; p.sh_mdef = 20;
+                p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_LICH | PFLAG_BATTLE_FORGED | PFLAG_UNDERDOG | PFLAG_SHIELD_EXP | PFLAG_NECRO_MINION;
+            }
+        }
+        p
+    }
+
+    /// Build a fallback template adjusted for the owner's Necromancer minion perks (Flesh of Iron armor, Regen)
+    /// when live `"petStats"` was not provided by the client.
+    pub fn from_kind_and_owner(kind: PetTemplateKind, owner: &FlatActor) -> Self {
+        let mut p = Self::from_kind(kind);
+        if !p.is_present() {
+            return p;
+        }
+        if (p.pflags & PFLAG_UNDEAD) != 0 && (p.pflags & PFLAG_NECRO_MINION) != 0 {
+            if (owner.perks & PERK_FLESH_OF_IRON) != 0 {
+                let w = if owner.will > 0 { owner.will } else { (owner.brav - 20).max(0) };
+                let bonus = 20 + (w / 4);
+                p.head_arm = p.head_arm.saturating_add(bonus);
+                p.body_arm = p.body_arm.saturating_add(bonus);
+            }
+            if (owner.perks2 & PERK2_NECRO_REGEN) != 0 {
+                p.pflags |= PFLAG_NECRO_REGEN;
+            }
+        }
+        p
+    }
+
+    /// Priority score (`78..=93`) for `UNLEASH_PET_KIND` root candidate sorting based on pet combat power.
+    #[inline]
+    pub fn combat_power_prio(&self) -> i16 {
+        if !self.is_present() {
+            return 84;
+        }
+        let eff_hp = (self.hp.max(1) as f32) + ((self.body_arm.max(0) + self.head_arm.max(0)) as f32) * 0.45;
+        let avg_dmg = ((self.dmg_min.max(1) + self.dmg_max.max(1)) as f32) * 0.5;
+        let swings = (self.ap_max.max(4) as f32) / (self.pri_ap.max(2) as f32);
+        let power = eff_hp * 0.14 + avg_dmg * swings * 0.35 + (self.sh_mdef.max(0) as f32) * 0.6;
+        let bonus = ((power - 35.0) * 0.12).clamp(0.0, 15.0) as i16;
+        (78 + bonus).clamp(78, 93)
     }
 }
 

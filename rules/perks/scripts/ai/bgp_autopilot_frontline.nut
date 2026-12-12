@@ -1185,8 +1185,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             else if (ck == "unleash_pet")
                             {
-                                local upList = ["actives.unleash_wardog", "actives.unleash_direwolf", "actives.unleash_wolf", "actives.unleash_armored_wardog", "actives.unleash_hound"];
-                                if (!isCaster) upList.push("actives.unleash_companion");
+                                local upList = [
+                                    "actives.unleash_companion",
+                                    "actives.unleash_wardog",
+                                    "actives.unleash_armored_wardog",
+                                    "actives.unleash_heavy_wardog",
+                                    "actives.unleash_heavily_armored_wardog",
+                                    "actives.unleash_hound",
+                                    "actives.unleash_warhound",
+                                    "actives.unleash_armored_warhound",
+                                    "actives.unleash_heavy_warhound",
+                                    "actives.unleash_heavily_armored_warhound",
+                                    "actives.unleash_wolf",
+                                    "actives.unleash_warwolf",
+                                    "actives.unleash_wolfhound",
+                                    "actives.unleash_direwolf",
+                                    "actives.unleash_hyena"
+                                ];
                                 foreach (upSid in upList)
                                 {
                                     local upC = sks.getSkillByID(upSid);

@@ -11,6 +11,12 @@ pub(super) fn add_mentor_actions(
 ) {
     let a = b.actors[uid];
     let side = a.side;
+    // 71. Mentor / Necromancer equipped undead or living pet coffin unleash (concrete slot binding!)
+    let mut min_foe_d_un = 99i32;
+    for &fi in foes {
+        min_foe_d_un = min_foe_d_un.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
+    }
+    support::add_unleash_pet_candidates(b, uid, foes, my_zoc, min_foe_d_un, false, alts);
     // 24. Summon Skeleton/Zombie on Top-2 distinct adjacent open tiles (frontline screen vs flank/cover)
     let (ps_ap_c, ps_fat_c) = a.slot_ap_fat(SSID_PALE_SUMMON, 4, 0);
     if b.n_actors < MAX_ACTORS && a.ap >= ps_ap_c && (!a.uses_fatigue() || a.fat + ps_fat_c <= a.fat_max)
@@ -109,9 +115,7 @@ pub(super) fn add_mentor_actions(
             .collect();
         targets.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
         for (index, &(_, target)) in targets.iter().take(2).enumerate() {
-            push_cand_dedup(alts, CandidateAction {
-                kind: 28, dest_tile: a.tile, target_uid: target as i16, prio_q: 98 - index as i16 * 9,
-            });
+            push_cand_dedup(alts, CandidateAction::new(28, a.tile, target as i16, 98 - index as i16 * 9));
         }
     }
     // 29. Necro Infusion (Gen 88 #19: 4/12 [3/9], r=1..8, heal+fat restore, refreshable)
@@ -253,9 +257,10 @@ pub(super) fn add_mentor_actions(
         }
     }
     if a.can_second_wind_wait() {
-        push_cand_dedup(alts, CandidateAction { kind: 1, dest_tile: a.tile, target_uid: -1, prio_q: 94 });
+        push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 94));
     }
     if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * 0.50 {
-        push_cand_dedup(alts, CandidateAction { kind: 2, dest_tile: a.tile, target_uid: -1, prio_q: 88 });
+        let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
+        push_cand_dedup(alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 88));
     }
 }

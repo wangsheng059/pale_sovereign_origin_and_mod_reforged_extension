@@ -156,12 +156,51 @@ pub const QH_SUB_BAG_THROW: i16 = -5;
 pub const QH_SUB_BAG_HANDGONNE: i16 = -6;
 
 /// Atomic candidate action representation for Phase D Ranking Network & Plan B IS-MCTS.
+/// `slot_idx` occupies the 1-byte alignment pad after `kind`, preserving `size_of::<CandidateAction>() == 8`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CandidateAction {
     pub kind: u8, // 0=base, 1=wait, 2=recover, 3=indom, 4=adren, 5=shieldwall, 6=net, 7=disarm, 8=stun, 9=push, 10=attack_alt, 11=decap, 12=take_aim, 13=aimed_shot, 14=rotation, 15=move_cover, 16=move_adv
+    pub slot_idx: i8, // -1 when non-slot/bag/movement/template, 0..MAX_SKILL_SLOTS when bound to a concrete SkillSlot
     pub dest_tile: i16,
     pub target_uid: i16,
     pub prio_q: i16,
+}
+
+impl Default for CandidateAction {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            kind: 0,
+            slot_idx: -1,
+            dest_tile: -1,
+            target_uid: -1,
+            prio_q: 0,
+        }
+    }
+}
+
+impl CandidateAction {
+    #[inline]
+    pub const fn new(kind: u8, dest_tile: i16, target_uid: i16, prio_q: i16) -> Self {
+        Self {
+            kind,
+            slot_idx: -1,
+            dest_tile,
+            target_uid,
+            prio_q,
+        }
+    }
+
+    #[inline]
+    pub const fn with_slot(kind: u8, slot_idx: i8, dest_tile: i16, target_uid: i16, prio_q: i16) -> Self {
+        Self {
+            kind,
+            slot_idx,
+            dest_tile,
+            target_uid,
+            prio_q,
+        }
+    }
 }
 
 /// Canonical wire name for a `CandidateAction::kind` shared by `plan_b_server` and end-to-end contract tests.

@@ -238,6 +238,8 @@ pub const EFF2_WORN_DOWN: u64 = 1 << 22;
 pub const EFF2_DISMANTLE_ANY_WEP: u64 = 1 << 23;
 pub const EFF2_LEVERAGE_FORCED: u64 = 1 << 24;
 pub const EFF2_MAULER_ANY_WEP: u64 = 1 << 25;
+// Gen 88 Round 6.2: `perk.bgp_gods_gaze` (诸神注视)
+pub const EFF2_GODS_GAZE: u64 = 1 << 26;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;
