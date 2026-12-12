@@ -117,6 +117,10 @@ pub const PERK2_IMM_LEG: u64 = 1 << 26;
 pub const PERK2_IMM_HEAD: u64 = 1 << 27;
 pub const PERK2_FRIENDLY_BEAST: u64 = 1 << 28;
 pub const PERK2_BGP_DEVASTATING_BLOW: u64 = 1 << 29;
+pub const PERK2_ANGLER: u64 = 1 << 30;
+pub const PERK2_FOLLOW_UP: u64 = 1 << 31;
+pub const PERK2_AILING: u64 = 1 << 32;
+pub const PERK2_RESILIENT: u64 = 1 << 33;
 
 // ---- Active status effect bitmasks (u64) ----
 pub const EFF_SHIELDWALL: u64 = 1 << 0;
@@ -193,6 +197,15 @@ pub const EFF2_PALE_ROT_REGEN: u64 = 1 << 3;
 pub const EFF2_PALE_DEATH_BURST: u64 = 1 << 4;
 pub const EFF2_HYENA_POTION: u64 = 1 << 5;
 pub const EFF2_NINE_LIVES_BUFF: u64 = 1 << 6;
+pub const EFF2_PALE_CORPSE_POISON: u64 = 1 << 7;
+pub const EFF2_SPIDER_POISON: u64 = 1 << 8;
+pub const EFF2_BEARDED_BLADE: u64 = 1 << 9;
+pub const EFF2_FOLLOW_UP: u64 = 1 << 10;
+pub const EFF2_STEADY_BRACE_BROKEN: u64 = 1 << 11;
+pub const EFF2_ANGLER_NET_6AP: u64 = 1 << 12;
+pub const EFF2_LINDWURM_FLAG: u64 = 1 << 13;
+pub const EFF2_NON_PLAYER_CTRL: u64 = 1 << 14;
+pub const EFF2_IMM_FIRE: u64 = 1 << 15;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;
@@ -248,6 +261,13 @@ pub const TAC_CRUS_INSPIRATION: u64 = 1 << 47;
 pub const TAC_CRUS_MERCY: u64 = 1 << 48;
 pub const TAC_CRUS_CLEANSE: u64 = 1 << 49;
 pub const TAC_CRUS_FLAGELLATE: u64 = 1 << 50;
+pub const TAC_RF_BEARDED_BLADE: u64 = 1 << 51;
+pub const TAC_RF_FOLLOW_UP: u64 = 1 << 52;
+pub const TAC_RF_NET_PULL: u64 = 1 << 53;
+pub const TAC_MON_TAIL_SLAM_BIG: u64 = 1 << 54;
+pub const TAC_MON_TAIL_SLAM_SPLIT: u64 = 1 << 55;
+pub const TAC_MON_TAIL_SLAM_ZOC: u64 = 1 << 56;
+pub const TAC_MON_TAIL_SLAM_ANY: u64 = TAC_MON_TAIL_SLAM | TAC_MON_TAIL_SLAM_BIG | TAC_MON_TAIL_SLAM_SPLIT;
 pub const TAC_CRUS_ANY: u64 = TAC_CRUS_SANCTIFY
     | TAC_CRUS_HOLY_SMITE
     | TAC_CRUS_INDICTMENT
@@ -561,6 +581,13 @@ pub const SSID_DEVASTATING_SWEEP: u8 = 116;
 pub const SSID_BGP_FEINT: u8 = 117;
 pub const SSID_GAIN_GROUND: u8 = 118;
 pub const SSID_MOVE_UNDER_COVER: u8 = 119;
+pub const SSID_POCKET_SAND: u8 = 120;
+pub const SSID_RF_BEARDED_BLADE: u8 = 121;
+pub const SSID_RF_FOLLOW_UP: u8 = 122;
+pub const SSID_RF_NET_PULL: u8 = 123;
+pub const SSID_TAIL_SLAM_BIG: u8 = 124;
+pub const SSID_TAIL_SLAM_SPLIT: u8 = 125;
+pub const SSID_TAIL_SLAM_ZOC: u8 = 126;
 // Backward-compatible group aliases
 pub const SSID_SM_STANCE: u8 = SSID_SM_STANCE_HS;
 pub const SSID_OFFICER_CMD: u8 = SSID_RF_COMMAND;
@@ -582,6 +609,9 @@ pub const SEC_FL_GOUGE: u16 = 1 << 8;            // actives.rf_gouge
 pub const SEC_FL_DEEP_IMPACT: u16 = 1 << 9;      // actives.rf_deep_impact
 pub const SEC_FL_FLAMING_ARROWS: u16 = 1 << 10;  // actives.rf_flaming_arrows
 pub const SEC_FL_DEVASTATING_BLOW: u16 = 1 << 11;// actives.bgp_devastating_blow
+pub const SEC_FL_SWORD_THRUST: u16 = 1 << 12;    // actives.rf_sword_thrust (piercing, non-cutting, -20 MSk if non-player-ctrl)
+pub const SEC_FL_IGNORE_RIPOSTE: u16 = 1 << 13;  // actives.lash / rf_lash_pole / hail
+pub const SEC_FL_BLUNT_DMG: u16 = 1 << 14;       // explicit blunt secondary skills (hammer rattle gate / passing step exclusion)
 
 pub const SSLOT_FL_ATK: u16 = 1 << 0;
 pub const SSLOT_FL_AOE: u16 = 1 << 1;
@@ -663,9 +693,9 @@ pub struct BagWeaponSlot {
 #[inline]
 pub fn sec_flags_from_sid(sid: &str) -> u16 {
     match sid {
-        "actives.crush_armor" | "actives.demolish_armor" => SEC_FL_MIN10_ARMOR_ONLY,
-        "actives.lash" | "actives.rf_lash_pole" => SEC_FL_FORCE_HEAD,
-        "actives.hail" => SEC_FL_FORCE_HEAD | SEC_FL_CASCADE_3HIT,
+        "actives.crush_armor" | "actives.demolish_armor" => SEC_FL_MIN10_ARMOR_ONLY | SEC_FL_BLUNT_DMG,
+        "actives.lash" | "actives.rf_lash_pole" => SEC_FL_FORCE_HEAD | SEC_FL_IGNORE_RIPOSTE,
+        "actives.hail" => SEC_FL_FORCE_HEAD | SEC_FL_CASCADE_3HIT | SEC_FL_IGNORE_RIPOSTE,
         "actives.deathblow" => SEC_FL_DEATHBLOW,
         "actives.lunge" | "actives.pale_rending_pounce" => SEC_FL_LUNGE,
         "actives.gash" | "actives.rupture" => SEC_FL_BLEED_GASH,
@@ -673,8 +703,10 @@ pub fn sec_flags_from_sid(sid: &str) -> u16 {
         "actives.cascade" => SEC_FL_CASCADE_3HIT,
         "actives.throw_spear" => SEC_FL_SHIELD_BREAK,
         "actives.bgp_devastating_blow" => SEC_FL_DEVASTATING_BLOW,
-        "actives.pound" => SEC_FL_DEEP_OR_POUND,
-        "actives.rf_deep_impact" => SEC_FL_DEEP_IMPACT,
+        "actives.pound" => SEC_FL_DEEP_OR_POUND | SEC_FL_BLUNT_DMG,
+        "actives.rf_deep_impact" => SEC_FL_DEEP_IMPACT | SEC_FL_BLUNT_DMG,
+        "actives.knock_out" | "actives.strike_down" | "actives.rf_pummel" => SEC_FL_BLUNT_DMG,
+        "actives.rf_sword_thrust" => SEC_FL_SWORD_THRUST,
         "actives.rf_flaming_arrows" => SEC_FL_FLAMING_ARROWS,
         _ => 0,
     }
@@ -730,11 +762,17 @@ pub fn tac_bit_from_sid(sid: &str) -> u64 {
         "actives.swallow_whole" => TAC_MON_SWALLOW,
         "actives.serpent_hook" => TAC_MON_SERPENT_HOOK,
         "actives.grow_shield" => TAC_MON_GROW_SHIELD,
-        "actives.tail_slam" | "actives.tail_slam_big" | "actives.tail_slam_split" => TAC_MON_TAIL_SLAM,
+        "actives.tail_slam" => TAC_MON_TAIL_SLAM,
+        "actives.tail_slam_big" => TAC_MON_TAIL_SLAM_BIG,
+        "actives.tail_slam_split" => TAC_MON_TAIL_SLAM_SPLIT,
+        "actives.tail_slam_zoc" => TAC_MON_TAIL_SLAM_ZOC,
         "actives.rf_gain_ground" => TAC_RF_GAIN_GROUND,
         "actives.rf_move_under_cover" => TAC_RF_MOVE_UNDER_COVER,
         "actives.bgp_feint" => TAC_BGP_FEINT,
         "actives.rf_swordmaster_kick" => TAC_SM_KICK,
+        "actives.rf_bearded_blade" => TAC_RF_BEARDED_BLADE,
+        "actives.rf_follow_up" => TAC_RF_FOLLOW_UP,
+        "actives.rf_net_pull" => TAC_RF_NET_PULL,
         _ => 0,
     }
 }
@@ -777,7 +815,11 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.knock_out" | "actives.strike_down" | "actives.pale_heavy_stomp" => SSID_STUN,
         "actives.disarm" => SSID_DISARM,
         "actives.throw_net" => SSID_THROW_NET,
-        "actives.throw_dirt" | "actives.rf_pocket_sand_skill" => SSID_THROW_DIRT,
+        "actives.rf_pocket_sand_skill" => SSID_POCKET_SAND,
+        "actives.throw_dirt" | "actives.rf_throw_dirt" => SSID_THROW_DIRT,
+        "actives.rf_bearded_blade" => SSID_RF_BEARDED_BLADE,
+        "actives.rf_follow_up" => SSID_RF_FOLLOW_UP,
+        "actives.rf_net_pull" => SSID_RF_NET_PULL,
         "actives.knock_back" | "actives.rf_swordmaster_kick" => SSID_KNOCK_BACK,
         "actives.repel" => SSID_REPEL,
         "actives.rf_pummel" => SSID_PUMMEL,
@@ -884,7 +926,10 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.swallow_whole" => SSID_SWALLOW_WHOLE,
         "actives.serpent_hook" => SSID_SERPENT_HOOK,
         "actives.grow_shield" => SSID_GROW_SHIELD,
-        "actives.tail_slam" | "actives.tail_slam_big" | "actives.tail_slam_split" => SSID_TAIL_SLAM,
+        "actives.tail_slam" => SSID_TAIL_SLAM,
+        "actives.tail_slam_big" => SSID_TAIL_SLAM_BIG,
+        "actives.tail_slam_split" => SSID_TAIL_SLAM_SPLIT,
+        "actives.tail_slam_zoc" => SSID_TAIL_SLAM_ZOC,
         "actives.shoot_bolt" | "actives.quick_shot" | "actives.sling_stone"
         | "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls"
         | "actives.throw_spear" | "actives.shoot_stake" => SSID_PRIMARY_RANGED,
@@ -1342,7 +1387,7 @@ pub struct FlatActor {
     pub cover_ally_uid: i16,
     pub covered_by_uid: i16,
     pub move_under_cover_ready: u8,
-    pub gain_ground_tiles: [i16; 4],
+    pub gain_ground_tiles: [i16; 8],
     pub n_gain_ground_tiles: u8,
     pub hook_last_target_uid: i16,
     pub hook_ap_refund_used: u8,
@@ -1350,6 +1395,21 @@ pub struct FlatActor {
     pub master_uid: i16,
     pub fly_swarm_root_k: u8,
     pub nine_lives_buff_turns: i8,
+    // Gen 88 Round 2/3 & Round 4 audit fields
+    pub corpse_poison_turns: i8,
+    pub spider_poison_turns: i8,
+    pub spider_poison_stacks: u8,
+    pub spider_poison_ticked_round: u16,
+    pub neg_status_dur: i8,
+    pub sweeping_targets_mask: u64,
+    pub follow_up_procs: u8,
+    pub follow_up_proccer_seq: u32,
+    pub bolster_last_seq: u32,
+    pub rebuke_last_seq: u32,
+    pub rattle_last_seq: u32,
+    pub rattle_hit_mask_seq: u64,
+    pub fas_last_seq: u32,
+    pub fas_hit_mask_seq: u64,
 }
 
 impl Default for FlatActor {
@@ -1572,7 +1632,7 @@ impl Default for FlatActor {
             cover_ally_uid: -1,
             covered_by_uid: -1,
             move_under_cover_ready: 0,
-            gain_ground_tiles: [-1; 4],
+            gain_ground_tiles: [-1; 8],
             n_gain_ground_tiles: 0,
             hook_last_target_uid: -1,
             hook_ap_refund_used: 0,
@@ -1580,6 +1640,20 @@ impl Default for FlatActor {
             master_uid: -1,
             fly_swarm_root_k: 0,
             nine_lives_buff_turns: 0,
+            corpse_poison_turns: 0,
+            spider_poison_turns: 0,
+            spider_poison_stacks: 0,
+            spider_poison_ticked_round: 0,
+            neg_status_dur: 0,
+            sweeping_targets_mask: 0,
+            follow_up_procs: 0,
+            follow_up_proccer_seq: 0,
+            bolster_last_seq: 0,
+            rebuke_last_seq: 0,
+            rattle_last_seq: 0,
+            rattle_hit_mask_seq: 0,
+            fas_last_seq: 0,
+            fas_hit_mask_seq: 0,
         }
     }
 }
@@ -2060,7 +2134,20 @@ impl FlatActor {
                 SSID_STUN => self.skills |= SK_STUN,
                 SSID_DISARM => self.skills |= SK_DISARM,
                 SSID_THROW_NET => self.skills |= SK_THROW_NET,
+                SSID_POCKET_SAND => {
+                    self.skills |= SK_POCKET_SAND;
+                    if (fl & SSLOT_FL_USABLE) != 0 && self.pocket_sand_uses == 0 {
+                        self.pocket_sand_uses = 1;
+                    }
+                }
                 SSID_THROW_DIRT => self.skills |= SK_THROW_DIRT,
+                SSID_RF_BEARDED_BLADE => self.tac_abil_mask |= TAC_RF_BEARDED_BLADE,
+                SSID_RF_FOLLOW_UP => self.tac_abil_mask |= TAC_RF_FOLLOW_UP,
+                SSID_RF_NET_PULL => self.tac_abil_mask |= TAC_RF_NET_PULL,
+                SSID_TAIL_SLAM => self.tac_abil_mask |= TAC_MON_TAIL_SLAM,
+                SSID_TAIL_SLAM_BIG => self.tac_abil_mask |= TAC_MON_TAIL_SLAM_BIG,
+                SSID_TAIL_SLAM_SPLIT => self.tac_abil_mask |= TAC_MON_TAIL_SLAM_SPLIT,
+                SSID_TAIL_SLAM_ZOC => self.tac_abil_mask |= TAC_MON_TAIL_SLAM_ZOC,
                 SSID_KNOCK_BACK => self.skills |= SK_KNOCK_BACK,
                 SSID_REPEL => self.skills |= SK_KNOCK_BACK | SK_REPEL,
                 SSID_PUMMEL => self.skills |= SK_KNOCK_BACK | SK_PUMMEL,
@@ -2225,6 +2312,7 @@ impl FlatActor {
         }
         let is_rt = self.is_rooted();
         let tac = self.tac_abil_mask;
+        let (pk2, ef2) = (self.perks2, self.effects2);
         let (sk, fl, fl2, pk, pri_ap, is_2h, r_ap, r_fat, r_rng, p_ap, p_fat, p_rng) = (
             self.skills, self.flags, self.flags2, self.perks, self.pri_ap, self.is_2h(),
             self.raise_ap, self.raise_fat, self.raise_range,
@@ -2254,8 +2342,10 @@ impl FlatActor {
         add_if((fl2 & FL2_HAS_WARCRY) != 0, SSID_WARCRY, 6, 30, 0, 0, SSLOT_FL_MORALE);
         add_if((fl2 & FL2_HAS_HORRIFIC_SCREAM) != 0 || (fl2 & FL2_IS_ENEMY_GHOST) != 0, SSID_HORRIFIC_SCREAM, 6, 0, 1, 4, SSLOT_FL_MORALE);
         add_if((sk & SK_RALLY) != 0, SSID_RALLY, 5, 25, 0, 4, SSLOT_FL_MORALE);
-        add_if((sk & SK_THROW_DIRT) != 0 || (sk & SK_POCKET_SAND) != 0, SSID_THROW_DIRT, 3, 5, 1, 1, 0);
-        add_if((sk & SK_THROW_NET) != 0, SSID_THROW_NET, 5, 15, 1, 2, 0);
+        add_if((sk & SK_THROW_DIRT) != 0, SSID_THROW_DIRT, 3, 5, 1, 1, 0);
+        add_if((sk & SK_POCKET_SAND) != 0, SSID_POCKET_SAND, 3, 5, 1, 1, 0);
+        let net_max_r = if (pk2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
+        add_if((sk & SK_THROW_NET) != 0, SSID_THROW_NET, 5, 15, 1, net_max_r, 0);
         add_if((sk & SK_FLING_BACK) != 0, SSID_FLING_BACK, 4, 20, 1, 1, SSLOT_FL_MOVE);
         add_if((sk & SK_SHIELDWALL) != 0, SSID_SHIELDWALL, 4, if is_enemy { 12 } else { 20 }, 0, 0, 0);
         add_if((sk & SK_SPEARWALL) != 0, SSID_SPEARWALL, 4, 30, 0, 0, 0);
@@ -2285,7 +2375,7 @@ impl FlatActor {
         let sb_def_fat = if (pk & PERK_SHIELD_MASTERY) != 0 { 11 } else { 15 };
         add_if((sk & SK_SHIELD_BASH) != 0, SSID_SHIELD_BASH, 4, sb_def_fat, 1, 1, SSLOT_FL_ATK);
         add_if((sk & SK_DECAPITATE) != 0, SSID_DECAPITATE, pri_ap.max(4), 20, 1, 1, SSLOT_FL_ATK);
-        add_if((sk & SK_TAKE_AIM) != 0, SSID_TAKE_AIM, 2, 10, 0, 0, 0);
+        add_if((sk & SK_TAKE_AIM) != 0, SSID_TAKE_AIM, 2, 25, 0, 0, 0);
         add_if((sk & SK_AIMED_SHOT) != 0, SSID_AIMED_SHOT, 7, 20, 2, 8, SSLOT_FL_ATK | SSLOT_FL_RANGED);
         add_if((sk & SK_CORPSE_EXP) != 0, SSID_CORPSE_EXPLOSION, 4, 12, 1, 6, SSLOT_FL_ATK | SSLOT_FL_AOE);
         add_if((sk & SK_CURSE_AGES) != 0, SSID_CURSE_AGES, 6, 24, 1, 7, 0);
@@ -2295,10 +2385,21 @@ impl FlatActor {
         add_if((sk & SK_PALE_SOUL_CHAIN) != 0, SSID_PALE_SOUL_CHAIN, 4, 16, 1, 6, 0);
         add_if((sk & SK_PALE_SOUL_BIND) != 0, SSID_PALE_SOUL_BIND, 4, 20, 1, 99, 0);
         add_if((tac & TAC_BGP_FEINT) != 0, SSID_BGP_FEINT, 3, 15, 1, 2, SSLOT_FL_MOVE);
+        add_if((tac & TAC_RF_BEARDED_BLADE) != 0, SSID_RF_BEARDED_BLADE, 3, 15, 0, 0, 0);
+        add_if((tac & TAC_RF_FOLLOW_UP) != 0, SSID_RF_FOLLOW_UP, 4, 30, 0, 0, 0);
+        add_if((tac & TAC_RF_NET_PULL) != 0, SSID_RF_NET_PULL, 6, 25, 2, 2, SSLOT_FL_ATK | SSLOT_FL_MOVE);
+        add_if((tac & TAC_MON_SWALLOW) != 0, SSID_SWALLOW_WHOLE, 9, 25, 1, 1, SSLOT_FL_ATK);
+        add_if((tac & TAC_MON_SERPENT_HOOK) != 0, SSID_SERPENT_HOOK, 6, 20, 1, 3, SSLOT_FL_ATK | SSLOT_FL_MOVE);
+        add_if((tac & TAC_MON_GROW_SHIELD) != 0, SSID_GROW_SHIELD, 5, 50, 0, 0, 0);
+        add_if((tac & TAC_MON_TAIL_SLAM) != 0, SSID_TAIL_SLAM, 4, 20, 1, 1, SSLOT_FL_ATK | SSLOT_FL_AOE);
+        add_if((tac & TAC_MON_TAIL_SLAM_BIG) != 0, SSID_TAIL_SLAM_BIG, 4, 25, 1, 1, SSLOT_FL_ATK | SSLOT_FL_AOE);
+        add_if((tac & TAC_MON_TAIL_SLAM_SPLIT) != 0, SSID_TAIL_SLAM_SPLIT, 4, 25, 1, 2, SSLOT_FL_ATK | SSLOT_FL_AOE);
+        add_if((tac & TAC_MON_TAIL_SLAM_ZOC) != 0, SSID_TAIL_SLAM_ZOC, 4, 10, 1, 1, SSLOT_FL_ATK);
         add_if((sk & SK_ARROW_KNEE) != 0, SSID_ARROW_KNEE, 4, 20, 2, 7, SSLOT_FL_ATK | SSLOT_FL_RANGED);
         add_if((sk & SK_JUGGERNAUT_CHARGE) != 0, SSID_SWORDMASTER_CHARGE, 5, 25, 1, 2, SSLOT_FL_MOVE);
         add_if((sk & SK_HOLD_STEADY) != 0, SSID_HOLD_STEADY, 7, 30, 0, 4, SSLOT_FL_MORALE);
-        add_if(is_rt, SSID_BREAK_FREE, 4, 15, 0, 0, 0);
+        let bf_ap = if (ef2 & EFF2_ANGLER_NET_6AP) != 0 { 6 } else { 4 };
+        add_if(is_rt, SSID_BREAK_FREE, bf_ap, 15, 0, 0, 0);
         add_if((sk & SK_RECOVER) != 0, SSID_RECOVER, 9, 0, 0, 0, 0);
     }
     #[inline]
@@ -2465,13 +2566,13 @@ impl FlatActor {
         if tile < 0 {
             return;
         }
-        let n = (self.n_gain_ground_tiles as usize).min(4);
+        let n = (self.n_gain_ground_tiles as usize).min(8);
         for i in 0..n {
             if self.gain_ground_tiles[i] == tile {
                 return;
             }
         }
-        if n < 4 {
+        if n < 8 {
             self.gain_ground_tiles[n] = tile;
             self.n_gain_ground_tiles = (n + 1) as u8;
         }
@@ -2479,7 +2580,7 @@ impl FlatActor {
 
     #[inline]
     pub fn clear_gain_ground_tiles(&mut self) {
-        self.gain_ground_tiles = [-1; 4];
+        self.gain_ground_tiles = [-1; 8];
         self.n_gain_ground_tiles = 0;
     }
 
@@ -2488,13 +2589,23 @@ impl FlatActor {
         if tile < 0 {
             return false;
         }
-        let n = (self.n_gain_ground_tiles as usize).min(4);
+        let n = (self.n_gain_ground_tiles as usize).min(8);
         for i in 0..n {
             if self.gain_ground_tiles[i] == tile {
                 return true;
             }
         }
         false
+    }
+
+    #[inline]
+    pub fn effective_vision(&self) -> i32 {
+        let g_pen = if self.poison_turns > 0 && !self.is_undead() {
+            self.poison_turns as i32
+        } else {
+            0
+        };
+        ((self.vision as i32) - g_pen).max(1)
     }
 
     #[inline]
@@ -2551,7 +2662,7 @@ impl FlatActor {
         if self.daze_turns > 0 { v *= 0.75; }
         if self.stagger_turns > 0 { v *= 0.50; }
         if self.is_rooted() { v *= 0.55; }
-        if self.poison_turns > 0 && !self.is_undead() { v -= 30.0; }
+        if self.poison_turns > 0 && !self.is_undead() { v -= 10.0 * (self.poison_turns as f32); }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { v += 50.0; }
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { v += 75.0; }
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { v -= 50.0; }
@@ -2872,16 +2983,29 @@ impl FlatActor {
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
             m = (m - 1).max(2);
         }
-        if (self.poison_turns > 0 || self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {
+        if (self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {
             m = (m - 2).max(2);
+        }
+        if (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+            m = (m - 2).max(2);
+        }
+        if self.poison_turns > 0 && !self.is_undead() {
+            m = (m - (self.poison_turns as i16)).max(2);
         }
         m
     }
 
     /// Centralized Gen 88 (#20) live-state unbaking: call ONLY AFTER every perk, effect, turn counter, and skill slot is parsed.
-    /// Inverts live-baked AP max, terrain movement costs, initiative, bravery, MSk/RSk/MDef/RDef, Dodge, and Shield baselines
+    /// Inverts live-baked AP max, terrain movement costs, initiative, bravery, MSk/RSk/MDef/RDef, Dodge, Vision, FatRec, Reach, and Shield baselines
     /// so `dynamic_ap_max()`, `step_ap_fat()`, `stat_initiative()`, `effective_*()` match live stats at root with ZERO double-counting.
-    pub fn unbake_live_actor_stats(&mut self, has_live_ap_max: bool, has_live_mvc: bool) {
+    pub fn unbake_live_actor_stats(
+        &mut self,
+        has_live_ap_max: bool,
+        has_live_mvc: bool,
+        has_live_vis: bool,
+        has_live_fat_rec: bool,
+        has_live_reach: bool,
+    ) {
         // 1. Unbake AP max (`getActionPointsMax()` already includes active buffs/debuffs in live payloads)
         if has_live_ap_max {
             let mut ap_u = self.ap_max;
@@ -2889,8 +3013,14 @@ impl FlatActor {
             if (self.effects & EFF_GRAFT_TENDON) != 0 { ap_u -= 2; }
             if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { ap_u -= 3; }
             if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { ap_u += 1; }
-            if (self.poison_turns > 0 || self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {
+            if (self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {
                 ap_u += 2;
+            }
+            if (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+                ap_u += 2;
+            }
+            if self.poison_turns > 0 && !self.is_undead() {
+                ap_u += self.poison_turns as i16;
             }
             if self.is_tempo_enabled() && self.tempo_ap_bonus > 0 {
                 ap_u -= self.tempo_ap_bonus as i16;
@@ -2899,6 +3029,28 @@ impl FlatActor {
                 ap_u -= self.vigilant_ap_bonus as i16;
             }
             self.ap_max = ap_u.max(2);
+        }
+
+        // 1b. Unbake Vision (goblin poison -n), FatRec (pale corpse poison -5), and Reach (Sweeping/WD/Rattle/Root)
+        if has_live_vis && self.poison_turns > 0 && !self.is_undead() {
+            self.vision = ((self.vision as i16) + (self.poison_turns as i16)).clamp(1, 16) as i8;
+        }
+        if has_live_fat_rec && (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+            self.fat_rec = (self.fat_rec + 5).clamp(1, 80);
+        }
+        if has_live_reach && self.disarm_turns == 0 && !self.is_ranged() {
+            let mut r_u = self.reach as i32;
+            if self.is_rooted() {
+                r_u *= 2;
+            }
+            r_u -= self.whirling_death_stacks as i32;
+            if (self.effects & EFF_SWEEPING_ACTIVE) != 0 {
+                r_u -= 3;
+            }
+            if self.rattled_turns > 0 || (self.effects & EFF_RATTLED) != 0 {
+                r_u += 3;
+            }
+            self.reach = r_u.clamp(0, 60) as i8;
         }
 
         // 2. Unbake per-terrain movement AP/Fat costs (`mvC` from `getActionPointCosts` / `getFatigueCosts`)
@@ -2932,7 +3084,7 @@ impl FlatActor {
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { init_u += 50.0; }
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { init_u -= 75.0; }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { init_u -= 50.0; }
-        if self.poison_turns > 0 && !self.is_undead() { init_u += 30.0; }
+        if self.poison_turns > 0 && !self.is_undead() { init_u += 10.0 * (self.poison_turns as f32); }
         if self.is_rooted() { init_u /= 0.55; }
         if self.stagger_turns > 0 { init_u /= 0.50; }
         if self.daze_turns > 0 { init_u /= 0.75; }
@@ -3017,6 +3169,7 @@ impl FlatActor {
         if (self.effects & EFF_BGP_VESSEL) != 0 { md_u -= 5.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
         if (self.effects & EFF_PALE_BOUND_SOUL) != 0 { md_u += 10.0; }
+        if self.from_all_sides_stacks > 0 { md_u += 5.0 * (self.from_all_sides_stacks as f32); }
         self.r1_mdef_unbaked = md_u + f32::from(self.weaken_penalty) - self.pale.melee_defense_modifier();
 
         let mut rd_u = (self.rdef as f32) / (self.pale.chill_mult() * di_m).max(0.20);
@@ -3034,6 +3187,7 @@ impl FlatActor {
         if (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 20.0; }
         if (self.effects & EFF_MUSHROOMS) != 0 { rd_u += 15.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { rd_u -= 10.0; }
+        if self.from_all_sides_stacks > 0 { rd_u += 5.0 * (self.from_all_sides_stacks as f32); }
         self.r1_rdef_unbaked = rd_u;
     }
 }
@@ -3387,7 +3541,7 @@ impl FlatBattleState {
                     }
                     let d = c.map.tile_dist(a.tile, e.tile);
                     let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[e.tile as usize]).max(0) as i32;
-                    let ev = (a.vision as i32).max(1) + lvl_b;
+                    let ev = a.effective_vision() + lvl_b;
                     if d <= ev && crate::hex::has_los(&c.map, a.tile, e.tile) {
                         if c.map.hides_entity[e.tile as usize] == 0 || d <= 1 {
                             seen = true;
@@ -3430,7 +3584,7 @@ impl FlatBattleState {
                 }
                 let d = c.map.tile_dist(a.tile, t as i16);
                 let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[t]).max(0) as i32;
-                let ev = (a.vision as i32).max(1) + lvl_b;
+                let ev = a.effective_vision() + lvl_b;
                 if d <= ev && crate::hex::has_los(&c.map, a.tile, t as i16) {
                     tile_vis = true;
                     break;
@@ -3513,7 +3667,7 @@ impl FlatBattleState {
                         let a = &c.actors[ai];
                         if a.alive() && a.side == 0 && a.tile >= 0 {
                             let d = c.map.tile_dist(t as i16, a.tile);
-                            if d <= (a.vision as i32) + 1 {
+                            if d <= a.effective_vision() + 1 {
                                 out_vis = false;
                                 break;
                             }
@@ -3677,6 +3831,10 @@ fn perk2_str_to_bit(s: &str) -> u64 {
         "perk.mastery.flail" => PERK2_MAST_FLAIL,
         "perk.rf_en_garde" => PERK2_EN_GARDE,
         "perk.bgp_devastating_blow" => PERK2_BGP_DEVASTATING_BLOW,
+        "perk.rf_angler" => PERK2_ANGLER,
+        "perk.rf_follow_up" => PERK2_FOLLOW_UP,
+        "trait.ailing" => PERK2_AILING,
+        "perk.resilient" => PERK2_RESILIENT,
         "trait.bleeder" => PERK2_BLEEDER,
         "effects.rf_status_resistance" => PERK2_STATUS_RES,
         _ => 0,
@@ -3692,6 +3850,10 @@ fn eff2_str_to_bit(s: &str) -> u64 {
         "effects.pale_death_burst" => EFF2_PALE_DEATH_BURST,
         "effects.hyena_fur_potion" | "effects.potion_of_hyena_blood" | "effects.hyena_potion" | "effects.rf_hyena_potion" => EFF2_HYENA_POTION,
         "effects.nine_lives" => EFF2_NINE_LIVES_BUFF,
+        "effects.pale_corpse_poison" => EFF2_PALE_CORPSE_POISON,
+        "effects.spider_poison" => EFF2_SPIDER_POISON,
+        "effects.rf_bearded_blade" => EFF2_BEARDED_BLADE,
+        "effects.rf_follow_up" => EFF2_FOLLOW_UP,
         _ => 0,
     }
 }
@@ -3960,6 +4122,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
     let mut root_uid = 0usize;
     let mut ext_ids: [i64; MAX_ACTORS] = [-1; MAX_ACTORS];
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
+    let mut has_live_reach_arr: [bool; MAX_ACTORS] = [false; MAX_ACTORS];
     if let Some(raw_a) = v.get("actors").and_then(|x| x.as_array()) {
         for av in raw_a.iter().take(MAX_ACTORS) {
             let uid = state.n_actors;
@@ -3980,6 +4143,14 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             a.flags = FL_ALIVE;
             if a.side != 0 {
                 a.flags2 |= FL2_PUBLIC_VIS_ROUND;
+                a.effects2 |= EFF2_NON_PLAYER_CTRL;
+            }
+            if let Some(npc) = av.get("nonPC").and_then(|x| x.as_bool()) {
+                if npc {
+                    a.effects2 |= EFF2_NON_PLAYER_CTRL;
+                } else {
+                    a.effects2 &= !EFF2_NON_PLAYER_CTRL;
+                }
             }
             a.hp = av.get("hp").and_then(|x| x.as_i64()).unwrap_or(60) as i16;
             a.hp_max = av.get("hpMax").and_then(|x| x.as_i64()).unwrap_or(a.hp as i64).max(1) as i16;
@@ -4183,7 +4354,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 a.move_under_cover_ready = 1;
             }
             if let Some(gg_arr) = av.get("ggTiles").and_then(|x| x.as_array()) {
-                for ggt in gg_arr.iter().take(4) {
+                for ggt in gg_arr.iter().take(8) {
                     if let Some(xy) = ggt.as_array() {
                         if xy.len() >= 2 {
                             let gx = xy[0].as_i64().unwrap_or(-1);
@@ -4233,6 +4404,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             }
             if av.get("bleedTurn").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
                 a.bleed_ticked_round = state.round;
+            }
+            if let Some(bn) = av.get("bleedNew").and_then(|x| x.as_u64()) {
+                a.bleed_added_this_turn = bn.min(60) as u8;
             }
             if av.get("canHex").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_HEX; }
             if av.get("canCharm").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_CHARM; }
@@ -4402,6 +4576,44 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if av.get("hasReb").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_REBUKE; }
             if av.get("hasVig").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_VIGILANT; }
             if av.get("hasSwp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SWEEPING_STRIKES; }
+            if av.get("swpAct").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SWEEPING_ACTIVE; }
+            if av.get("hasWD").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_WHIRLING_DEATH; }
+            if let Some(wds) = av.get("wdSt").and_then(|x| x.as_u64()) {
+                a.whirling_death_stacks = wds.min(60) as u8;
+                if a.whirling_death_stacks > 0 { a.perks2 |= PERK2_WHIRLING_DEATH; }
+            }
+            if av.get("hasFAS").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FROM_ALL_SIDES; }
+            if let Some(fas) = av.get("fasSt").and_then(|x| x.as_u64()) {
+                a.from_all_sides_stacks = fas.min(60) as u8;
+            }
+            if av.get("hasSBrc").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_STEADY_BRACE; }
+            if av.get("sbrcBrk").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_STEADY_BRACE_BROKEN; }
+            if av.get("hasMoS").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAN_OF_STEEL; }
+            if av.get("hasFUp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FOLLOW_UP; }
+            if av.get("isFUp").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_FOLLOW_UP; }
+            if let Some(fup) = av.get("fUpP").and_then(|x| x.as_u64()) {
+                a.follow_up_procs = fup.min(20) as u8;
+            }
+            if av.get("hasAng").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_ANGLER; }
+            if av.get("angNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_ANGLER_NET_6AP; }
+            if av.get("isBBlade").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_BEARDED_BLADE; }
+            if av.get("isTA").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_TAKE_AIM; }
+            if let Some(rt) = av.get("ratT").and_then(|x| x.as_i64()) {
+                if rt > 0 {
+                    a.effects |= EFF_RATTLED;
+                    a.rattled_turns = rt.clamp(1, 5) as i8;
+                }
+            } else if av.get("isRat").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_RATTLED;
+                a.rattled_turns = a.rattled_turns.max(1);
+            }
+            if av.get("isLind").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_LINDWURM_FLAG; }
+            if av.get("immFire").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_IMM_FIRE; }
+            if av.get("hasRes").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RESILIENT; }
+            if av.get("hasAil").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_AILING; }
+            if let Some(nd) = av.get("negDur").and_then(|x| x.as_i64()) {
+                a.neg_status_dur = nd.clamp(-4, 4) as i8;
+            }
             if av.get("hasSng").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_SANGUINARY; }
             if av.get("hasBld").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BLOODLUST; }
             if let Some(bs) = av.get("bldSt").and_then(|x| x.as_u64()) {
@@ -4447,6 +4659,9 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                         }
                     }
                 }
+            }
+            if (a.perks2 & PERK2_RESILIENT) != 0 && av.get("negDur").is_none() {
+                a.neg_status_dur = -1;
             }
             if av.get("isCmd").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RF_COMMANDED; }
             if av.get("isDent").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_DENTED_ARMOR; }
@@ -4618,13 +4833,37 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
             if a.stagger_turns > 0 { a.effects |= EFF_STAGGERED; }
             a.undead_poison_turns = av.get("uPoisT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             if a.undead_poison_turns > 0 { a.effects |= EFF_UNDEAD_POISON; }
-            a.poison_turns = av.get("poisT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
-            if a.poison_turns > 0 { a.effects |= EFF_POISONED; }
+            a.corpse_poison_turns = av.get("cPoisT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.corpse_poison_turns > 0 { a.effects2 |= EFF2_PALE_CORPSE_POISON; }
+            if let Some(gp) = av.get("gPoisT").and_then(|x| x.as_i64()) {
+                a.poison_turns = gp.clamp(0, 20) as i8;
+                if a.poison_turns > 0 { a.effects |= EFF_POISONED; }
+            } else if av.get("sPoisT").is_none() {
+                a.poison_turns = av.get("poisT").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, 20) as i8;
+                if a.poison_turns > 0 { a.effects |= EFF_POISONED; }
+            }
+            if let Some(sp) = av.get("sPoisT").and_then(|x| x.as_i64()) {
+                if sp > 0 {
+                    a.spider_poison_turns = sp.clamp(1, 20) as i8;
+                    a.spider_poison_stacks = av.get("sPoisSt").and_then(|x| x.as_u64()).unwrap_or(1).clamp(1, 8) as u8;
+                    a.effects2 |= EFF2_SPIDER_POISON;
+                }
+            }
+            if av.get("sPoisTick").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.spider_poison_ticked_round = state.round.max(1);
+            }
 
             a.parse_pale_combat(av, false);
 
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots(sk_slots);
+                if (a.effects & EFF_TAKE_AIM) != 0 {
+                    for si in 0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                        if a.skill_slots[si].ssid == SSID_FIRE_HANDGONNE && a.skill_slots[si].max_r >= 3 {
+                            a.skill_slots[si].max_r -= 1;
+                        }
+                    }
+                }
             }
             if let Some(dr) = av.get("discRem").and_then(|x| x.as_u64()) {
                 a.discerning_uses_left = dr.min(10) as u8;
@@ -4633,6 +4872,10 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 a.sb_heal_charges = sbh.min(10) as u8;
             }
             let has_live_ap_max = av.get("apMax").is_some();
+            let has_live_vis = av.get("vis").is_some();
+            let has_live_fat_rec = av.get("fatRec").is_some();
+            let has_live_reach = av.get("reach").is_some();
+            has_live_reach_arr[uid] = has_live_reach;
             let mut has_live_mvc = false;
             if let Some(mvc) = av.get("mvC").and_then(|x| x.as_array()) {
                 if mvc.len() >= 6 {
@@ -4654,7 +4897,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 a.init_default_mv_costs();
             }
             // Gen 88 (#20): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
-            a.unbake_live_actor_stats(has_live_ap_max, has_live_mvc);
+            a.unbake_live_actor_stats(has_live_ap_max, has_live_mvc, has_live_vis, has_live_fat_rec, has_live_reach);
             a.hydrate_default_skill_slots();
             a.init_swamp_state(
                 state.tile_is_swamp(a.tile),
@@ -4746,6 +4989,13 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                     }
                 }
             }
+            if let Some(sids) = av.get("swpIds").and_then(|x| x.as_array()) {
+                for sv in sids {
+                    if let Some(j) = sv.as_i64().and_then(resolve_ext) {
+                        state.actors[uid].sweeping_targets_mask |= 1u64 << (j.min(63));
+                    }
+                }
+            }
             if let Some(j) = av.get("hexTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].effects |= EFF_HEX_MASTER;
                 state.actors[uid].hex_link_uid = j as i8;
@@ -4796,7 +5046,7 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 }
             }
         }
-        // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) after master/minion links are resolved
+        // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) and root Phalanx reach (+adj) after all actors/links are resolved
         for uid in 0..state.n_actors {
             let k = state.fly_swarm_adj_minions(uid);
             if k > 0 {
@@ -4806,12 +5056,26 @@ pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBatt
                 state.actors[uid].r1_mdef_unbaked += add;
                 state.actors[uid].brav = (state.actors[uid].brav + (k * 3) as i16).min(500);
             }
+            if has_live_reach_arr[uid]
+                && state.actors[uid].disarm_turns == 0
+                && !state.actors[uid].is_ranged()
+                && (state.actors[uid].perks2 & PERK2_PHALANX) != 0
+            {
+                let phx = crate::hex::adj_phalanx_allies(&state, uid);
+                if phx > 0 {
+                    state.actors[uid].reach = ((state.actors[uid].reach as i32) - phx).clamp(0, 60) as i8;
+                }
+            }
         }
         if let Some(sm_id) = v.get("soulMarkId").and_then(|x| x.as_i64()) {
             if sm_id >= 0 {
                 for j in 0..state.n_actors {
                     if ext_ids[j] == sm_id && state.actors[j].alive() {
                         state.soul_chain_marked_uid = j as i16;
+                        if (state.actors[j].effects & EFF_PALE_BOUND_SOUL) == 0 {
+                            state.actors[j].effects |= EFF_PALE_BOUND_SOUL;
+                            state.actors[j].r1_mdef_unbaked += 10.0;
+                        }
                         break;
                     }
                 }

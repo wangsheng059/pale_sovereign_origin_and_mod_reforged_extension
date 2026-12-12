@@ -152,6 +152,7 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         82 => "pale_soul_bind",
         83 => "bgp_devastating_sweep",
         84 => "bgp_feint",
+        85 => "net_pull",
         _ => "base",
     }
 }

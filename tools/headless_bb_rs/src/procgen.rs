@@ -694,7 +694,7 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
                     a.body_arm_max = 95 + t * 42; a.head_arm_max = 85 + t * 38; a.init = 112;
                     a.dmg_min = 32 + t * 8; a.dmg_max = 48 + t * 10; a.pri_ap = 4; a.pri_fat = 10;
                     a.flags |= FL_HAS_SHIELD | FL_BAG_NET; a.sh_cond = 32; a.sh_mdef = 15; a.sh_rdef = 15;
-                    a.skills = SK_PRIMARY_MELEE | SK_SHIELDWALL | SK_POCKET_SAND; a.perks = PERK_DODGE | PERK_NIMBLE;
+                    a.skills = SK_PRIMARY_MELEE | SK_SHIELDWALL | SK_POCKET_SAND; a.pocket_sand_uses = 2; a.perks = PERK_DODGE | PERK_NIMBLE;
                 }
                 1 => {
                     a.hp_max = 58 + t * 10; a.fat_max = 95; a.rsk = 58 + t * 11; a.mdef = 6 + t * 4; a.rdef = 14 + t * 5;
@@ -919,6 +919,7 @@ fn make_enemy_unit(uid: u16, side: u8, family: u8, sub: u8, tier: u8, make_champ
                         a.dmg_min = 44 + t * 11; a.dmg_max = 66 + t * 13; a.arm_mult = 0.95; a.dir_mult = 0.42; a.pri_ap = 4; a.pri_fat = 10;
                         a.flags |= FL_HVT_ELITE | FL_BAG_NET;
                         a.skills = SK_PRIMARY_MELEE | SK_POCKET_SAND | SK_THROW_NET | SK_FOOTWORK;
+                        a.pocket_sand_uses = 2;
                         a.perks = PERK_NIMBLE | PERK_DODGE | PERK_RELENTLESS | PERK_OVERWHELM | PERK_DUELIST;
                     } else {
                         // Southern Officer (`FL_HVT_ELITE`, Champion-eligible!)

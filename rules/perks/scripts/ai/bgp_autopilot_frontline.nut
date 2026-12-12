@@ -285,6 +285,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (cmd.DestX == 6) candsSelf = ["actives.berserker_mushrooms", "actives.eat_mushrooms"];
                         else if (cmd.DestX == 7) candsSelf = ["actives.drink_antidote"];
                         else if (cmd.DestX == 8) candsSelf = ["actives.rf_adjust_dented_armor"];
+                        else if (cmd.DestX == 9) candsSelf = ["actives.rf_bearded_blade"];
+                        else if (cmd.DestX == 10) candsSelf = ["actives.rf_follow_up"];
                     }
                     foreach (csid in candsSelf)
                     {
@@ -466,7 +468,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         }
                     }
                 }
-                else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "hook" || ck == "shield_bash"
+                else if (cmd.TargetExtID >= 0 && (ck == "throw_net" || ck == "net_pull" || ck == "disarm" || ck == "stun" || ck == "push" || ck == "hook" || ck == "shield_bash"
                     || ck == "split_shield" || ck == "pocket_sand" || ck == "puncture"
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "attack_primary" || ck == "arrow_knee"
                     || ck == "hook_shield" || ck == "line_breaker" || ck == "sm_tackle"
@@ -512,6 +514,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         local tTile = tgtActor.getTile();
                         local useSk = null;
                         if (ck == "throw_net") useSk = sks.getSkillByID("actives.throw_net");
+                        else if (ck == "net_pull") useSk = sks.getSkillByID("actives.rf_net_pull");
                         else if (ck == "disarm") useSk = sks.getSkillByID("actives.disarm");
                         else if (ck == "stun")
                         {

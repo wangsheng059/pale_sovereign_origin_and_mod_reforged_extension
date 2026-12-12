@@ -753,7 +753,7 @@ pub fn extract_public_graph_with_cands(
         ent_feats[base + 36] = 0.0; // is_corpse_token
         ent_feats[base + 37] = 0.0; // is_terrain_token
         ent_feats[base + 38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
-        ent_feats[base + 39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || a.spider_poison_turns > 0 || a.corpse_poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
         fill_gen82_synergy_cols(&pub_s, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut ent_feats[base + 40..base + 46]);
         fill_gen84_public_cols(&pub_s, uid, &mut ent_feats[base + 46..base + 54]);
 
@@ -931,7 +931,7 @@ pub fn extract_public_graph_with_cands(
             2 => 2,                  // recover
             3 | 4 => 3,              // indom / adren
             5 | 14 | 18 | 19 | 35 | BGP_FEINT_KIND => 4, // shieldwall / rotation / cover_ally / footwork / spearwall / bgp_feint
-            6 | 17 | 34 => 5,        // net / arrow_knee / pocket_sand
+            6 | 17 | 34 | RF_NET_PULL_KIND => 5,        // net / arrow_knee / pocket_sand / net_pull
             7 | 8 | 9 | 32 | 33 => 6,// disarm / stun / push / shield_bash / split_shield
             10 | 11 | 12 | 13 | 53 | 54 => 7, // alt/primary attack / step_and_attack / decap / take_aim / aimed_shot
             20 => 8,                 // macro R0
@@ -1191,7 +1191,7 @@ pub fn extract_public_cands_meta_from_public(
             2 => 2,
             3 | 4 => 3,
             5 | 14 | 18 | 19 | 35 | BGP_FEINT_KIND => 4,
-            6 | 17 | 34 => 5,
+            6 | 17 | 34 | RF_NET_PULL_KIND => 5,
             7 | 8 | 9 | 32 | 33 => 6,
             10 | 11 | 12 | 13 | 53 | 54 => 7,
             20 => 8,
@@ -4017,7 +4017,7 @@ pub fn extract_compact_board_from_public(
         row[36] = 0.0;
         row[37] = 0.0;
         row[38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
-        row[39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
+        row[39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || a.spider_poison_turns > 0 || a.corpse_poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
         fill_gen82_synergy_cols(&pub_s, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut row[40..46]);
         fill_gen84_public_cols(&pub_s, uid, &mut row[46..54]);
         ent.extend_from_slice(&row);

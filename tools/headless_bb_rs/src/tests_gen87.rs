@@ -1887,6 +1887,7 @@ fn test_g87_cat3_bombs_ally_rescue_pets_line_breaker_and_bgp() {
         // BGP Feint: swap caster with friendly beast at distance 2
         let mut s2 = st.fast_clone(15);
         s2.actors[1].flags |= FL_BEAST;
+        s2.actors[1].perks2 |= PERK2_FRIENDLY_BEAST;
         s2.actors[1].effects &= !(EFF_NET | EFF_SLEEPING);
         let old1 = s2.actors[1].tile;
         let t_dist2 = (3 * 16 + 6) as i16;
@@ -1994,20 +1995,20 @@ fn test_g87_cat4_special_monsters_hexe_nachzehrer_schrat_serpent_lindwurm() {
         assert_eq!(s.map.tile_dist(s.actors[0].tile, s.actors[1].tile), 1, "Serpent hook must drag brother adjacent");
         assert!(s.actors[0].stagger_turns >= 1);
 
-        // Schrat Grow Shield regrows broken shield
+        // Schrat Grow Shield regrows broken shield (live-probed vanilla `schrat_shield`: 32 cond, 20/20 MDef/RDef)
         s.actors[1].ap = 9;
         s.actors[1].flags &= !FL_HAS_SHIELD;
         s.actors[1].sh_cond = 0;
         assert!(execute_mon_grow_shield_rs(&mut s, 1));
         assert!(s.actors[1].has_shield());
-        assert_eq!(s.actors[1].sh_cond, 120);
+        assert_eq!(s.actors[1].sh_cond, 32);
 
-        // Lindwurm Tail Slam hits adjacent brother
+        // Lindwurm Tail Slam hits adjacent brother (live-probed vanilla `tail_slam_skill`: 4 AP)
         s.actors[1].ap = 9;
         s.actors[1].msk = 95;
         let aim_t = s.actors[0].tile;
         assert!(execute_mon_tail_slam_rs(&mut s, 1, aim_t));
-        assert_eq!(s.actors[1].ap, 4);
+        assert_eq!(s.actors[1].ap, 5);
     }
 }
 

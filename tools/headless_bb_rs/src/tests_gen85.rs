@@ -465,7 +465,7 @@ fn probe_22_ssid_from_name_covers_live_reforged_skills() {
         ("actives.fire_handgonne", SSID_FIRE_HANDGONNE),
         ("actives.reload_handgonne", SSID_RELOAD_HANDGONNE),
         ("actives.throw_dirt", SSID_THROW_DIRT),
-        ("actives.rf_pocket_sand_skill", SSID_THROW_DIRT),
+        ("actives.rf_pocket_sand_skill", SSID_POCKET_SAND),
         ("actives.horrific_scream", SSID_HORRIFIC_SCREAM),
         ("actives.horror", SSID_HORROR),
         ("actives.miasma", SSID_MIASMA),

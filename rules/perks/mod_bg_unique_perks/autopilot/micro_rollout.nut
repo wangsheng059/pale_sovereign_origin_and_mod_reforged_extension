@@ -279,8 +279,14 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     canSBindB = !sbUsedB && (::PaleSovereign.countItems("misc.pale_chain") > 0);
                     if ("Mark" in ::PaleSovereign.Battle && ::PaleSovereign.Battle.Mark != null && !::MSU.isNull(::PaleSovereign.Battle.Mark))
                     {
-                        local mkId = ::PaleSovereign.Battle.Mark.getID();
-                        if (typeof mkId == "integer") soulMarkIdB = mkId;
+                        local mkObj = ::PaleSovereign.Battle.Mark;
+                        if (typeof mkObj == "table" && ("Target" in mkObj) && typeof mkObj.Target == "integer")
+                            soulMarkIdB = mkObj.Target;
+                        else
+                        {
+                            local mkId = mkObj.getID();
+                            if (typeof mkId == "integer") soulMarkIdB = mkId;
+                        }
                     }
                 }
             } catch (ePS3) {}
@@ -509,6 +515,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (::PaleSovereign.soulClassOfScript(uScr) != null) s += ",\"isSoulBnd\":true";
                 }
             } catch (ePS) {}
+            try { if (!u.isPlayerControlled()) s += ",\"nonPC\":true"; } catch (eNPC) {}
             if (is2H) s += ",\"is2H\":true";
             if (isRng)
             {
@@ -597,7 +604,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uFlags.has("pale_lich") || u.ClassName.find("lich") != null) s += ",\"isLich\":true";
             if (uFlags.has("bgp_necro_minion")) s += ",\"isSum\":true";
             if (uFlags.has("beast") || u.ClassName.find("unhold") != null || u.ClassName.find("hyena") != null || u.ClassName.find("spider") != null || u.ClassName.find("direwolf") != null) s += ",\"isBeast\":true";
-            if (isAlly && (uFlags.has("beast") || (!uFlags.has("undead") && u.getFaction() == ::Const.Faction.PlayerAnimals))) s += ",\"isFBeast\":true";
+            try {
+                local isFB = false;
+                try { isFB = ::BGP.isFriendlyBeast(u); } catch (eFB1) {
+                    isFB = isAlly && !uFlags.has("undead") && u.getFaction() == ::Const.Faction.PlayerAnimals;
+                }
+                if (isFB) s += ",\"isFBeast\":true";
+            } catch (eFB) {}
             if (uSk.hasSkill("racial.unhold") || u.ClassName.find("unhold") != null) s += ",\"isUnhold\":true";
             if (uSk.hasSkill("actives.web")) s += ",\"canWeb\":true";
             if (uSk.hasSkill("actives.fling_back")) s += ",\"canFling\":true";
@@ -669,13 +682,29 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (cp.IsImmuneToBleeding) s += ",\"immBleed\":true";
             try { if (cp.IsImmuneToPoison) s += ",\"immPois\":true"; } catch (eIPo) {}
             try { if (cp.IsImmuneToHeadshots) s += ",\"immHead\":true"; } catch (eIHd) {}
+            try { if (cp.IsImmuneToFire) s += ",\"immFire\":true"; } catch (eIFi) {}
+            if (uFlags.has("lindwurm") || u.ClassName.find("lindwurm") != null) s += ",\"isLind\":true";
             try {
-                local isLegImm = (cp.FatigueEffectMult <= 0.0)
-                    || uSk.hasSkill("racial.ghost") || uSk.hasSkill("racial.pale_ghost")
-                    || u.ClassName == "ghost" || u.ClassName == "rf_banshee"
-                    || u.ClassName.find("serpent") != null || u.ClassName.find("lindwurm") != null
-                    || u.ClassName.find("schrat") != null || u.ClassName.find("kraken") != null
-                    || u.ClassName.find("alp") != null;
+                local nDur = cp.NegativeStatusEffectDuration.tointeger();
+                if (nDur != 0) s += ",\"negDur\":" + nDur;
+            } catch (eND) {}
+            try {
+                local isLegImm = !cp.IsAffectedByInjuries
+                    || (uFlags.has("undead") && u.m.BaseProperties.FatigueEffectMult == 0.0);
+                if (!isLegImm)
+                {
+                    try {
+                        local legInj = ::Const.Injury.ExcludedInjuries.get(::Const.Injury.ExcludedInjuries.Leg);
+                        isLegImm = (legInj.filter(@(_, _id) u.m.ExcludedInjuries.find(_id) == null).len() == 0);
+                    } catch (eILg2) {
+                        isLegImm = (cp.FatigueEffectMult <= 0.0)
+                            || uSk.hasSkill("racial.ghost") || uSk.hasSkill("racial.pale_ghost")
+                            || u.ClassName == "ghost" || u.ClassName == "rf_banshee"
+                            || u.ClassName.find("serpent") != null || u.ClassName.find("lindwurm") != null
+                            || u.ClassName.find("schrat") != null || u.ClassName.find("kraken") != null
+                            || u.ClassName.find("alp") != null;
+                    }
+                }
                 if (isLegImm) s += ",\"immLeg\":true";
             } catch (eILg) {}
             if (this.isCasterRole(u)) s += ",\"isChief\":true";
@@ -769,7 +798,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             if (ggt != null && ggt.IsEmpty)
                             {
                                 ggBuf += (ggCnt > 0 ? "," : "") + "[" + ggt.SquareCoords.X + "," + ggt.SquareCoords.Y + "]";
-                                if (++ggCnt >= 4) break;
+                                if (++ggCnt >= 8) break;
                             }
                         }
                         if (ggCnt > 0) s += ",\"ggTiles\":[" + ggBuf + "]";
@@ -782,7 +811,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.swallow_whole")) s += ",\"canSwallow\":true";
             if (uSk.hasSkill("actives.serpent_hook")) s += ",\"canSHook\":true";
             if (uSk.hasSkill("actives.grow_shield")) s += ",\"canGrowSh\":true";
-            if (uSk.hasSkill("actives.tail_slam") || uSk.hasSkill("actives.tail_slam_big") || uSk.hasSkill("actives.tail_slam_split")) s += ",\"canTail\":true";
+            if (uSk.hasSkill("actives.tail_slam") || uSk.hasSkill("actives.tail_slam_big") || uSk.hasSkill("actives.tail_slam_split") || uSk.hasSkill("actives.tail_slam_zoc")) s += ",\"canTail\":true";
             if (uSk.hasSkill("actives.gruesome_feast") || uSk.hasSkill("actives.swallow_whole") || u.ClassName == "ghoul" || u.ClassName == "ghoul_high")
             {
                 local nTier = uSk.hasSkill("actives.swallow_whole") ? 3 : 1;
@@ -1075,6 +1104,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         try { if (tmpSk.m.Stacks > 0) s += ",\"tmpSt\":" + tmpSk.m.Stacks.tointeger(); } catch (eTm1) {}
                         try { if (tmpSk.m.HasCarriedOverInitiative) s += ",\"tmpCarry\":true"; } catch (eTm2) {}
                         try { if (tmpSk.m.APBonusThisTurn > 0) s += ",\"tmpApB\":" + tmpSk.m.APBonusThisTurn.tointeger(); } catch (eTm3) {}
+                        try {
+                            local fB = tmpSk.m.FatBonusThisTurn;
+                            if (fB < 0.999) s += ",\"tmpFatSt\":" + ::Math.max(0, ::Math.round((1.0 - fB) / 0.05).tointeger());
+                        } catch (eTm4) {}
                     }
                 } catch (eTm) {}
             }
@@ -1108,7 +1141,68 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.rf_rattle")) s += ",\"hasRat\":true";
             if (uSk.hasSkill("perk.rf_rebuke")) s += ",\"hasReb\":true";
             if (uSk.hasSkill("perk.rf_vigilant")) s += ",\"hasVig\":true";
-            if (uSk.hasSkill("perk.rf_sweeping_strikes")) s += ",\"hasSwp\":true";
+            if (uSk.hasSkill("perk.rf_sweeping_strikes"))
+            {
+                s += ",\"hasSwp\":true";
+                try {
+                    local swpSk = uSk.getSkillByID("perk.rf_sweeping_strikes");
+                    if (swpSk != null)
+                    {
+                        try { if (swpSk.m.IsInEffect) s += ",\"swpAct\":true"; } catch (eSw1) {}
+                        try {
+                            local sArr = swpSk.m.TargetsAffected;
+                            if (sArr != null && sArr.len() > 0)
+                            {
+                                local sBuf = "";
+                                foreach (sIt in sArr)
+                                {
+                                    local sid = (typeof sIt == "integer") ? sIt : ((sIt != null && !::MSU.isNull(sIt)) ? sIt.getID() : -1);
+                                    if (typeof sid == "integer" && (sid in visIds))
+                                        sBuf += (sBuf.len() > 0 ? "," : "") + sid;
+                                }
+                                if (sBuf.len() > 0) s += ",\"swpIds\":[" + sBuf + "]";
+                            }
+                        } catch (eSw2) {}
+                    }
+                } catch (eSwpS) {}
+            }
+            if (uSk.hasSkill("perk.rf_whirling_death"))
+            {
+                s += ",\"hasWD\":true";
+                try {
+                    local wdSk = uSk.getSkillByID("perk.rf_whirling_death");
+                    if (wdSk != null && wdSk.m.Stacks > 0) s += ",\"wdSt\":" + wdSk.m.Stacks.tointeger();
+                } catch (eWD) {}
+            }
+            if (uSk.hasSkill("perk.rf_from_all_sides")) s += ",\"hasFAS\":true";
+            try {
+                local fasEff = uSk.getSkillByID("effects.rf_from_all_sides");
+                if (fasEff != null && fasEff.m.Stacks > 0) s += ",\"fasSt\":" + fasEff.m.Stacks.tointeger();
+            } catch (eFAS) {}
+            if (uSk.hasSkill("perk.rf_steady_brace"))
+            {
+                s += ",\"hasSBrc\":true";
+                try {
+                    local sbSk = uSk.getSkillByID("perk.rf_steady_brace");
+                    if (sbSk != null && ("IsInEffect" in sbSk.m) && !sbSk.m.IsInEffect) s += ",\"sbrcBrk\":true";
+                } catch (eSBr) {}
+            }
+            if (uSk.hasSkill("perk.rf_man_of_steel")) s += ",\"hasMoS\":true";
+            if (uSk.hasSkill("perk.rf_follow_up")) s += ",\"hasFUp\":true";
+            if (uSk.hasSkill("effects.rf_follow_up"))
+            {
+                s += ",\"isFUp\":true";
+                try {
+                    local fuEff = uSk.getSkillByID("effects.rf_follow_up");
+                    if (fuEff != null && fuEff.m.ProcCount > 0) s += ",\"fUpP\":" + fuEff.m.ProcCount.tointeger();
+                } catch (eFUp) {}
+            }
+            if (uSk.hasSkill("perk.rf_angler")) s += ",\"hasAng\":true";
+            if (uSk.hasSkill("effects.rf_bearded_blade")) s += ",\"isBBlade\":true";
+            if (uSk.hasSkill("effects.rf_take_aim")) s += ",\"isTA\":true";
+            if (uSk.hasSkill("effects.rf_rattled")) s += ",\"ratT\":1";
+            if (uSk.hasSkill("perk.resilient")) s += ",\"hasRes\":true";
+            if (uSk.hasSkill("trait.ailing")) s += ",\"hasAil\":true";
             if (uSk.hasSkill("perk.rf_sanguinary"))
             {
                 s += ",\"hasSng\":true";
@@ -1247,8 +1341,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     local diP = 85;
                     if (diEff != null)
                     {
-                        try { diP = ::Math.round(diEff.m.DamageMult * 100.0).tointeger(); } catch (eDI1) {
-                            try { diP = ::Math.round(diEff.m.Mult * 100.0).tointeger(); } catch (eDI2) {}
+                        try { diP = ::Math.round(diEff.m.DamageTotalMult * 100.0).tointeger(); } catch (eDI0a) {
+                            try { diP = ::Math.round(diEff.m.SkillMult * 100.0).tointeger(); } catch (eDI0b) {
+                                try { diP = ::Math.round(diEff.m.DamageMult * 100.0).tointeger(); } catch (eDI1) {
+                                    try { diP = ::Math.round(diEff.m.Mult * 100.0).tointeger(); } catch (eDI2) {}
+                                }
+                            }
                         }
                     }
                     s += ",\"diPct\":" + ::Math.max(50, ::Math.min(100, diP));
@@ -1263,16 +1361,24 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         if (hkSh.m.LastTargetID != null && typeof hkSh.m.LastTargetID == "integer" && (hkSh.m.LastTargetID in visIds))
                             s += ",\"hkLastTgt\":" + hkSh.m.LastTargetID;
                     } catch (eHK1) {}
-                    try { if (hkSh.m.IsAPRefunded || hkSh.m.HasRefundedAP) s += ",\"hkRefUsed\":true"; } catch (eHK2) {}
+                    try {
+                        if (hkSh.m.IsSpent) s += ",\"hkRefUsed\":true";
+                    } catch (eHK2a) {
+                        try { if (hkSh.m.IsAPRefunded || hkSh.m.HasRefundedAP) s += ",\"hkRefUsed\":true"; } catch (eHK2b) {}
+                    }
                 }
             } catch (eHK) {}
-            if (uSk.hasSkill("effects.rf_cover_ally"))
+            if (uSk.hasSkill("effects.rf_covering_ally") || uSk.hasSkill("effects.rf_cover_ally"))
             {
                 s += ",\"isCovAlly\":true";
                 try {
-                    local caEff = uSk.getSkillByID("effects.rf_cover_ally");
+                    local caEff = uSk.getSkillByID("effects.rf_covering_ally");
+                    if (caEff == null) caEff = uSk.getSkillByID("effects.rf_cover_ally");
                     local caTgt = null;
-                    try { caTgt = caEff.m.Target; } catch (eCA1) {}
+                    if (caEff != null)
+                    {
+                        try { caTgt = caEff.m.Ally; } catch (eCA0) { try { caTgt = caEff.m.Target; } catch (eCA1) {} }
+                    }
                     if (caTgt != null && !::MSU.isNull(caTgt))
                     {
                         local caId = caTgt.getID();
@@ -1286,7 +1392,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 try {
                     local cbEff = uSk.getSkillByID("effects.rf_covered_by_ally");
                     local cbProv = null;
-                    try { cbProv = cbEff.m.Provider; } catch (eCB1) { try { cbProv = cbEff.m.Coverer; } catch (eCB2) {} }
+                    if (cbEff != null)
+                    {
+                        try { cbProv = cbEff.m.CoverProvider; } catch (eCB0) {
+                            try { cbProv = cbEff.m.Provider; } catch (eCB1) { try { cbProv = cbEff.m.Coverer; } catch (eCB2) {} }
+                        }
+                    }
                     if (cbProv != null && !::MSU.isNull(cbProv))
                     {
                         local cbId = cbProv.getID();
@@ -1323,8 +1434,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             }
             if (uSk.hasSkill("effects.hyena_potion") || uSk.hasSkill("effects.rf_hyena_potion") || uSk.hasSkill("effects.hyena_fur_potion")) s += ",\"hasHyenaP\":true";
             if (uSk.hasSkill("trait.bleeder")) s += ",\"hasBleeder\":true";
-            if (uSk.hasSkill("perk.rf_status_resistance") || uSk.hasSkill("perk.resilient")) s += ",\"hasStRes\":true";
-            if (uSk.hasSkill("effects.net")) s += ",\"isNet\":true";
+            if (uSk.hasSkill("perk.rf_status_resistance")) s += ",\"hasStRes\":true";
+            if (uSk.hasSkill("effects.net"))
+            {
+                s += ",\"isNet\":true";
+                try {
+                    local bfSkN = uSk.getSkillByID("actives.break_free");
+                    if (bfSkN != null && bfSkN.getActionPointCost() >= 6) s += ",\"angNet\":true";
+                } catch (eAN) {}
+            }
             if (uSk.hasSkill("effects.web")) s += ",\"isWeb\":true";
             if (uSk.hasSkill("effects.rooted") || (cp.IsRooted && !uSk.hasSkill("effects.net") && !uSk.hasSkill("effects.web"))) s += ",\"isRoot\":true";
             if (cp.IsStunned) s += ",\"isStun\":true";
@@ -1419,25 +1537,59 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eKn) {}
                 s += ",\"kneeT\":" + knT;
             }
-            if (uSk.hasSkill("effects.pale_corpse_poison"))
+            if (uSk.hasSkill("effects.bgp_undead_poison"))
             {
                 local upT = 1;
                 try {
-                    local upE = uSk.getSkillByID("effects.pale_corpse_poison");
+                    local upE = uSk.getSkillByID("effects.bgp_undead_poison");
                     if (upE != null) upT = ::Math.max(1, upE.m.TurnsLeft.tointeger());
                 } catch (eUP) {}
                 s += ",\"uPoisT\":" + upT;
             }
-            if (uSk.hasSkill("effects.goblin_poison") || uSk.hasSkill("effects.spider_poison"))
+            if (uSk.hasSkill("effects.pale_corpse_poison"))
             {
-                local gpT = 1;
+                local cpT = 1;
                 try {
-                    local gpE = uSk.getSkillByID("effects.goblin_poison");
-                    if (gpE == null) gpE = uSk.getSkillByID("effects.spider_poison");
-                    if (gpE != null) gpT = ::Math.max(1, gpE.m.TurnsLeft.tointeger());
-                } catch (eGP) {}
-                s += ",\"poisT\":" + gpT;
+                    local cpE = uSk.getSkillByID("effects.pale_corpse_poison");
+                    if (cpE != null) cpT = ::Math.max(1, cpE.m.TurnsLeft.tointeger());
+                } catch (eCPo) {}
+                s += ",\"cPoisT\":" + cpT;
             }
+            try {
+                local gpT = 0;
+                local spT = 0;
+                local spSt = 0;
+                local spTick = false;
+                foreach (skP in uSk.m.Skills)
+                {
+                    if (skP == null) continue;
+                    local pid = skP.getID();
+                    if (pid == "effects.goblin_poison")
+                    {
+                        local tP = 1;
+                        try { tP = ::Math.max(1, skP.m.TurnsLeft.tointeger()); } catch (eGP1) {}
+                        if (tP > gpT) gpT = tP;
+                    }
+                    else if (pid == "effects.spider_poison")
+                    {
+                        local tS = 1;
+                        try { tS = ::Math.max(1, skP.m.TurnsLeft.tointeger()); } catch (eSP1) {}
+                        if (tS > spT) spT = tS;
+                        spSt += 1;
+                        try {
+                            if (("HasDealtDamageThisTurn" in skP.m && skP.m.HasDealtDamageThisTurn)
+                                || ("LastRoundDamaged" in skP.m && skP.m.LastRoundDamaged == curRound))
+                                spTick = true;
+                        } catch (eSP2) {}
+                    }
+                }
+                if (gpT > 0) s += ",\"gPoisT\":" + gpT;
+                if (spT > 0)
+                {
+                    s += ",\"sPoisT\":" + spT + ",\"sPoisSt\":" + spSt;
+                    if (spTick) s += ",\"sPoisTick\":true";
+                }
+            } catch (ePois) {}
             if (uSk.hasSkill("effects.rf_hold_steady"))
             {
                 local hsR = 1;
@@ -1461,6 +1613,14 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             if (typeof origF == "integer")
                             {
                                 local oSide = (origF == ::Const.Faction.Player || origF == ::Const.Faction.PlayerAnimals) ? 0 : 1;
+                                if (oSide == 1)
+                                {
+                                    try {
+                                        if (_actor.isAlliedWith(origF)) oSide = 0;
+                                    } catch (eCh2b) {
+                                        try { if (::World.FactionManager.isAlliedWithPlayer(origF)) oSide = 0; } catch (eCh2c) {}
+                                    }
+                                }
                                 s += ",\"origSide\":" + oSide;
                             }
                         } catch (eCh2) {}
@@ -1508,6 +1668,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             try {
                 local bleedN = 0;
                 local bleedTicked = false;
+                local bleedNewN = 0;
                 foreach (skB in uSk.m.Skills)
                 {
                     if (skB != null && skB.getID() == "effects.bleeding")
@@ -1515,11 +1676,21 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         local stB = 1;
                         try { if (skB.m.Stacks > 0) stB = skB.m.Stacks.tointeger(); } catch (eBS1) {}
                         bleedN += stB;
-                        try { if (skB.m.HasDealtDamageThisTurn || skB.m.LastRoundDamaged == curRound) bleedTicked = true; } catch (eBS2) {}
+                        try {
+                            if (("LastRoundApplied" in skB.m && skB.m.LastRoundApplied == curRound)
+                                || ("HasDealtDamageThisTurn" in skB.m && skB.m.HasDealtDamageThisTurn)
+                                || ("LastRoundDamaged" in skB.m && skB.m.LastRoundDamaged == curRound))
+                                bleedTicked = true;
+                        } catch (eBS2) {}
+                        try {
+                            if ("StacksThisTurn" in skB.m && skB.m.StacksThisTurn > 0)
+                                bleedNewN += skB.m.StacksThisTurn.tointeger();
+                        } catch (eBS3) {}
                     }
                 }
                 if (bleedN > 0) s += ",\"bleedSt\":" + bleedN;
                 if (bleedTicked) s += ",\"bleedTurn\":true";
+                if (bleedNewN > 0) s += ",\"bleedNew\":" + bleedNewN;
             } catch (eBldSt) {}
             if (uSk.hasSkill("effects.hex_master"))
             {
@@ -1576,6 +1747,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         try {
                             local pTmp = cp.getClone();
                             ask.onAnySkillUsed(ask, null, pTmp);
+                            local skDelta = ask.isRanged()
+                                ? (pTmp.RangedSkill - cp.RangedSkill).tointeger()
+                                : (pTmp.MeleeSkill - cp.MeleeSkill).tointeger();
+                            if (skDelta != 0 && skDelta != ahb)
+                                ahb = ::Math.max(-50, ::Math.min(50, ahb + skDelta));
                             local curTotM = pTmp.DamageRegularMult * pTmp.DamageTotalMult;
                             local curAvg = 0.5 * (pTmp.DamageRegularMin + pTmp.DamageRegularMax) * curTotM;
                             local dP = ::Math.round(100.0 * (curAvg > 0.5 ? (curAvg / baseAvg) : (curTotM / baseTotM))).tointeger();
@@ -1839,6 +2015,8 @@ F.planBStateSig <- function( _actor )
         if (_actor.getCurrentProperties().IsRooted) effBits = effBits | 4096;
         if (sks.hasSkill("effects.rf_dented_armor")) effBits = effBits | 8192;
         if (sks.hasSkill("effects.rf_commanded")) effBits = effBits | 16384;
+        if (sks.hasSkill("effects.rf_bearded_blade")) effBits = effBits | 32768;
+        if (sks.hasSkill("effects.rf_follow_up")) effBits = effBits | 65536;
         local pRdy = 0;
         foreach (psid in ["actives.rf_passing_step", "actives.rf_gain_ground", "actives.rf_move_under_cover"])
         {
