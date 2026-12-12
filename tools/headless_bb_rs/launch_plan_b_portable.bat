@@ -10,15 +10,19 @@ set "HEALTH_URL=http://127.0.0.1:18765/health"
 set "SHUTDOWN_URL=http://127.0.0.1:18765/shutdown"
 set "STARTED_BY_US=0"
 set "SERVER_PID="
+set "SHOULD_STOP_SERVER=0"
 
 echo =====================================================================
 echo  Battle Brothers + Gen 87 Plan B AI Backend (Standalone Rust + ONNX)
 echo =====================================================================
 
 :: 1. Probe 127.0.0.1:18765/health first to avoid duplicate server / GPU processes
-powershell -NoProfile -Command "try { $r = Invoke-RestMethod -Uri '%HEALTH_URL%' -TimeoutSec 2; if ($r.ok) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
-if "%ERRORLEVEL%"=="0" (
-    echo [AI] Detected existing Plan B server on 127.0.0.1:18765. Reusing it.
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "try { $r = Invoke-RestMethod -Uri '%HEALTH_URL%' -TimeoutSec 2; if ($r.ok) { if ($r.pid) { Write-Output $r.pid } else { Write-Output 'REUSED' } } } catch {}"`) do (
+    set "SERVER_PID=%%P"
+)
+if not "!SERVER_PID!"=="" (
+    set "SHOULD_STOP_SERVER=1"
+    echo [AI] Detected existing Plan B server on 127.0.0.1:18765 ^(PID=!SERVER_PID!^). Reusing it.
 ) else (
     if not exist "%SERVER_EXE%" (
         echo [AI] WARNING: Missing "%SERVER_EXE%". Launching game in built-in Plan A mode.
@@ -31,6 +35,7 @@ if "%ERRORLEVEL%"=="0" (
             echo [AI] WARNING: Failed to start plan_b_server.exe. Launching game in built-in Plan A mode.
         ) else (
             set "STARTED_BY_US=1"
+            set "SHOULD_STOP_SERVER=1"
             echo [AI] Backend PID=!SERVER_PID!. Waiting for model warmup ^(/health^)...
             set "READY=0"
             for /L %%I in (1,1,60) do (
@@ -54,7 +59,11 @@ if "%ERRORLEVEL%"=="0" (
     )
 )
 
-:: 2. Launch Battle Brothers via bb-launcher-gog.exe and wait for BOTH launcher and game child process to exit
+:: 2. Launch Battle Brothers via bb-launcher-gog.exe and watch the real SFML_Window.
+::    When the player exits the game, Battle Brothers destroys SFML_Window, while the
+::    third-party bb-launcher-gog.exe wrapper often hangs in background and holds locks.
+::    Wait 3 consecutive seconds after SFML_Window disappears (immune to Alt-Tab/minimize
+::    and fullscreen switches), then clean up any lingering bb-launcher-gog.exe processes.
 echo [GAME] Launching bb-launcher-gog.exe ...
 if not exist "%GAME_DIR%\bb-launcher-gog.exe" (
     echo [GAME] ERROR: bb-launcher-gog.exe not found in "%GAME_DIR%".
@@ -64,21 +73,21 @@ if not exist "%GAME_DIR%\bb-launcher-gog.exe" (
     pushd "%GAME_DIR%"
     start "" "%GAME_DIR%\bb-launcher-gog.exe"
     popd
-    powershell -NoProfile -Command "Start-Sleep -Seconds 3; while (Get-Process -Name 'bb-launcher-gog','BattleBrothers' -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 2 }"
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -TypeDefinition 'using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; public static class BBWinWatch { delegate bool EnumProc(IntPtr h, IntPtr l); [DllImport(\"user32.dll\")] static extern bool EnumWindows(EnumProc cb, IntPtr l); [DllImport(\"user32.dll\")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int c); [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int c); [DllImport(\"user32.dll\")] static extern bool IsWindowVisible(IntPtr h); [DllImport(\"user32.dll\")] static extern bool IsIconic(IntPtr h); public static bool HasGameWindow(uint[] pids) { var set = new HashSet<uint>(pids); bool ok = false; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (set.Contains(p) == false) return true; if (IsWindowVisible(h) == false && IsIconic(h) == false) return true; var cls = new StringBuilder(128); GetClassName(h, cls, 128); if (cls.ToString() == \"SFML_Window\") { ok = true; return false; } var t = new StringBuilder(256); GetWindowText(h, t, 256); if (t.ToString().StartsWith(\"Battle Brothers\", StringComparison.OrdinalIgnoreCase)) { ok = true; return false; } return true; }, IntPtr.Zero); return ok; } }'; Start-Sleep -Seconds 2; $seen = $false; $miss = 0; $wait = 0; while ($true) { $procs = @(Get-Process -Name 'bb-launcher-gog','BattleBrothers' -ErrorAction SilentlyContinue); if ($procs.Count -eq 0) { break }; $pids = [uint32[]]@($procs | ForEach-Object { [uint32]$_.Id }); if ([BBWinWatch]::HasGameWindow($pids)) { $seen = $true; $miss = 0 } elseif ($seen) { $miss++; if ($miss -ge 3) { Start-Sleep -Seconds 1; $procs2 = @(Get-Process -Name 'bb-launcher-gog','BattleBrothers' -ErrorAction SilentlyContinue); if ($procs2.Count -gt 0) { $pids2 = [uint32[]]@($procs2 | ForEach-Object { [uint32]$_.Id }); if ([BBWinWatch]::HasGameWindow($pids2)) { $miss = 0; continue }; Write-Host '[GAME] Game window closed; terminating lingering bb-launcher-gog.exe ...'; $procs2 | Stop-Process -Force -ErrorAction SilentlyContinue }; break } } else { $wait++; if ($wait -ge 180) { break } }; Start-Sleep -Seconds 1 }"
     echo [GAME] Battle Brothers exited.
 )
 
-:: 3. Gracefully shut down the backend WE started to release RAM/VRAM
-if "%STARTED_BY_US%"=="1" (
-    if not "%SERVER_PID%"=="" (
-        echo [AI] Shutting down Plan B backend PID=%SERVER_PID% ...
-        powershell -NoProfile -Command "try { Invoke-RestMethod -Method Post -Uri '%SHUTDOWN_URL%' -TimeoutSec 3 | Out-Null } catch {}" >nul 2>&1
-        powershell -NoProfile -Command "for ($i=0; $i -lt 16; $i++) { if (-not (Get-Process -Id %SERVER_PID% -ErrorAction SilentlyContinue)) { exit 0 }; Start-Sleep -Milliseconds 500 }; exit 1" >nul 2>&1
+:: 3. Gracefully shut down Plan B backend to release RAM/VRAM
+if "!SHOULD_STOP_SERVER!"=="1" (
+    echo [AI] Shutting down Plan B backend ^(PID=!SERVER_PID!^)...
+    powershell -NoProfile -Command "try { Invoke-RestMethod -Method Post -Uri '%SHUTDOWN_URL%' -TimeoutSec 3 | Out-Null } catch {}" >nul 2>&1
+    if not "!SERVER_PID!"=="" if /I not "!SERVER_PID!"=="REUSED" (
+        powershell -NoProfile -Command "for ($i=0; $i -lt 16; $i++) { if (-not (Get-Process -Id !SERVER_PID! -ErrorAction SilentlyContinue)) { exit 0 }; Start-Sleep -Milliseconds 500 }; exit 1" >nul 2>&1
         if not "!ERRORLEVEL!"=="0" (
-            taskkill /F /PID %SERVER_PID% >nul 2>&1
+            taskkill /F /T /PID !SERVER_PID! >nul 2>&1
         )
-        echo [AI] Plan B backend stopped cleanly.
     )
+    echo [AI] Plan B backend stopped cleanly.
 )
 
 endlocal
