@@ -1,0 +1,640 @@
+//! Battle storage, turn order, positional effects and public belief sampling.
+
+use super::flags::*;
+use super::skills::{SSID_HOLD_STEADY, SSID_RF_BLITZKRIEG, SSID_RF_ONSLAUGHT, SSLOT_FL_USABLE};
+use super::map::{FastRng, FlatMap};
+use super::actor::FlatActor;
+use super::stats::apply_pos_mult_f32;
+use super::{MAX_ACTORS, MAX_TILES, MAX_TQ};
+use std::sync::Arc;
+
+/// Complete mutable tactical battle state (~16 KB contiguous stack-copyable struct!).
+#[derive(Clone)]
+pub struct FlatBattleState {
+    pub map: Arc<FlatMap>,
+    pub actors: [FlatActor; MAX_ACTORS],
+    pub n_actors: usize,
+    pub init_actor_count: usize,
+    pub occ_actor: [i16; MAX_TILES],
+    pub corpse_tile: [u8; MAX_TILES],      // bit0=usable, bit1=isGuard, bit2=isPaleShot, bit3=isSoulbound
+    pub corpse_max_hp: [i16; MAX_TILES],
+    pub corpse_armor: [i16; MAX_TILES],
+    // Head remaining, body remaining, head max, body max. -1 indicates a legacy aggregate.
+    pub corpse_armor_parts: [[i16; 4]; MAX_TILES],
+    pub turn_queue: [u16; MAX_TQ],
+    pub tq_head: usize,
+    pub tq_tail: usize,
+    pub round: u16,
+    pub oath: u8,
+    pub gen82_living_tactics: bool,
+    pub g83_tac_mask: u8,
+    pub skel_free: u8,
+    pub zombie_free: u8,
+    pub corpse_pool: u8,
+    pub cshot_rem: u8,
+    pub lich_deployed: u8,
+    pub rng: FastRng,
+    pub p_dmg: i32,
+    pub e_dmg: i32,
+    pub p_kills: i16,
+    pub e_kills: i16,
+    pub soul_chain_marked_uid: i16,
+    pub soul_bind_used: u8,
+    pub hold_steady_used: [u8; 2],
+    // Compact scheduled undead self-resurrection queue: (due_round, tile, orig_uid, flags: bit0=decap)
+    pub self_res: [(u16, i16, i16, u8); 16],
+    pub n_self_res: u8,
+    // Gen 82 Squad Focus Blackboard: up to 2 public focus targets per side (`focus_targets[side]` targets `1 - side`)
+    pub focus_targets: [[i16; 2]; 2],
+    // Gen 83: Explicit active actor UID (`-1` when between turns), partial FoW queue marker, and mirror battle tag
+    pub active_uid: i16,
+    pub tq_partial: bool,
+    pub is_mirror: bool,
+    pub legacy_g82: bool,
+    // Gen 84: PvE asymmetric utility toggle (`is_mirror` always overrides to pure Q_sym), ablation cand cap, and same-round squad coherence blackboard
+    pub use_u_pve: bool,
+    pub max_cands_override: u8,
+    pub squad_focus_uid: i16,
+    pub squad_line_anchor: i8,
+    pub critical_budget_ms: u16,
+    pub recent_kill_tile: i16,
+    // Gen 88 Stage 1: Fire ground tiles, team-wide 1/battle trackers, Pale resource gates & per-skill dedup seq
+    pub fire_tile_turns: [u8; MAX_TILES],
+    pub blitzkrieg_used: [u8; 2],
+    pub onslaught_used: [u8; 2],
+    pub soul_chain_avail: u8,
+    pub soul_chain_thr: u8,
+    pub soul_bind_avail: u8,
+    pub skill_exec_seq: u32,
+    // Gen 88 (#31): Deferred Pale Death Burst FIFO queue: (dead_uid, tile, dead_side, flags, will, c_hp, c_arm)
+    pub pending_death_bursts: [(u16, i16, u8, u8, i16, i16, i16); 8],
+    pub n_pending_death_bursts: u8,
+    pub death_burst_defer_depth: u8,
+}
+
+impl FlatBattleState {
+    pub fn wight_adjacent_allies(&self, uid: usize) -> u8 {
+        let actor = &self.actors[uid];
+        if actor.pale.followers & FOLLOWER_WIGHT == 0 || actor.tile < 0 {
+            return 0;
+        }
+        self.map.neighbors[actor.tile as usize].iter().copied().filter(|&tile| {
+            if tile < 0 || self.occ_actor[tile as usize] < 0 { return false; }
+            let ally = &self.actors[self.occ_actor[tile as usize] as usize];
+            ally.alive() && ally.side == actor.side && ally.is_undead()
+        }).take(3).count() as u8
+    }
+
+    pub(super) fn capture_wight_adjacency(&mut self) {
+        for uid in 0..self.n_actors {
+            self.actors[uid].pale.wight_adjacency_at_capture = self.wight_adjacent_allies(uid);
+        }
+    }
+
+    #[inline]
+    pub fn tile_is_swamp(&self, tile: i16) -> bool {
+        tile >= 0 && (tile as usize) < self.map.n_tiles && self.map.bad_terrain[tile as usize] == 2
+    }
+
+    #[inline]
+    pub fn actor_has_active_swamp_penalty(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        (a.pos_buff_state & POS_SWAMP_IMMUNE) == 0 && !a.is_natural_swamp_immune() && self.tile_is_swamp(a.tile)
+    }
+
+    /// Dynamic `terrain.swamp` (`bad_terrain == 2`) delta multiplier relative to root-serialized stats:
+    /// dry->swamp = `0.75`, swamp(baked)->dry = `1.0 / 0.75`, same-state or immune = `1.0`.
+    #[inline]
+    pub fn actor_swamp_stat_mult(&self, uid: usize) -> f32 {
+        let a = &self.actors[uid];
+        if (a.pos_buff_state & POS_SWAMP_IMMUNE) != 0 || a.is_natural_swamp_immune() {
+            return 1.0;
+        }
+        let root_baked = (a.pos_buff_state & POS_SWAMP_ROOT_BAKED) != 0;
+        let now_swamp = self.tile_is_swamp(a.tile);
+        match (root_baked, now_swamp) {
+            (false, true) => 0.75,
+            (true, false) => 1.0 / 0.75,
+            _ => 1.0,
+        }
+    }
+
+    /// Exact Reforged 0.9.3 `lone_wolf_effect.nut::isInValidPosition`:
+    /// 0 living same-faction allies at distance 1, and <= 1 living same-faction ally at distance 2 (distance >= 3 unlimited).
+    #[inline]
+    pub fn tile_satisfies_own_lone_wolf(&self, uid: usize, cand_tile: i16) -> bool {
+        if cand_tile < 0 {
+            return false;
+        }
+        let a = &self.actors[uid];
+        let mut d2_cnt = 0u8;
+        for j in 0..self.n_actors {
+            if j == uid {
+                continue;
+            }
+            let al = &self.actors[j];
+            if !al.alive() || al.tile < 0 || al.side != a.side || al.faction != a.faction {
+                continue;
+            }
+            match self.map.tile_dist(cand_tile, al.tile) {
+                1 => return false,
+                2 => {
+                    d2_cnt += 1;
+                    if d2_cnt > 1 {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
+    #[inline]
+    pub fn actor_lone_wolf_valid_pos(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        (a.perks & PERK_LONE_WOLF) != 0 && a.alive() && a.tile >= 0 && self.tile_satisfies_own_lone_wolf(uid, a.tile)
+    }
+
+    #[inline]
+    pub fn actor_has_active_lone_wolf(&self, uid: usize) -> bool {
+        self.actor_lone_wolf_valid_pos(uid)
+    }
+
+    /// Dynamic Reforged `perk.lone_wolf` (`1.15x`) delta multiplier relative to root-serialized stats:
+    /// broken->active = `1.15`, active(baked)->broken = `1.0 / 1.15`, same-state or no perk = `1.0`.
+    #[inline]
+    pub fn actor_lone_wolf_stat_mult(&self, uid: usize) -> f32 {
+        let a = &self.actors[uid];
+        if (a.perks & PERK_LONE_WOLF) == 0 || !a.alive() || a.tile < 0 {
+            return 1.0;
+        }
+        let root_baked = (a.pos_buff_state & POS_LW_ROOT_BAKED) != 0;
+        let now_act = self.tile_satisfies_own_lone_wolf(uid, a.tile);
+        match (root_baked, now_act) {
+            (false, true) => 1.15,
+            (true, false) => 1.0 / 1.15,
+            _ => 1.0,
+        }
+    }
+
+    /// Exact BGP `perk.bgp_necro_fly_swarm` (#43): count living eligible enemy minions (NOT master!) adjacent to `uid`.
+    #[inline]
+    pub fn fly_swarm_adj_minions(&self, uid: usize) -> i32 {
+        let a = &self.actors[uid];
+        if !a.alive() || a.is_undead() || a.tile < 0 {
+            return 0;
+        }
+        let mut cnt = 0i32;
+        let tu = a.tile as usize;
+        for d in 0..6 {
+            let nb = self.map.neighbors[tu][d];
+            if nb >= 0 && self.occ_actor[nb as usize] >= 0 {
+                let ou = self.occ_actor[nb as usize] as usize;
+                let oa = &self.actors[ou];
+                if oa.alive() && oa.side != a.side && (oa.perks2 & PERK2_FLY_SWARM_MINION) != 0 {
+                    let master_ok = if oa.master_uid < 0 {
+                        true
+                    } else {
+                        let mu = oa.master_uid as usize;
+                        mu < self.n_actors
+                            && self.actors[mu].alive()
+                            && (self.actors[mu].perks & PERK_NECRO_FLY_SWARM) != 0
+                    };
+                    if master_ok {
+                        cnt += 1;
+                    }
+                }
+            }
+        }
+        cnt
+    }
+
+    #[inline]
+    pub fn actor_effective_bravery(&self, uid: usize) -> f32 {
+        let fly_pen = (self.fly_swarm_adj_minions(uid) * 3) as f32;
+        let base_b = (self.actors[uid].effective_bravery() - fly_pen).max(1.0);
+        let lw_m = self.actor_lone_wolf_stat_mult(uid);
+        apply_pos_mult_f32(base_b, lw_m)
+    }
+
+    /// Returns `true` if moving `mover_uid` to `cand_tile` breaks ANY currently-valid allied Lone Wolf's +15% buff.
+    #[inline]
+    pub fn tile_breaks_allied_lone_wolf(&self, mover_uid: usize, cand_tile: i16) -> bool {
+        if cand_tile < 0 {
+            return false;
+        }
+        let m = &self.actors[mover_uid];
+        for j in 0..self.n_actors {
+            if j == mover_uid {
+                continue;
+            }
+            let lw = &self.actors[j];
+            if !lw.alive() || (lw.perks & PERK_LONE_WOLF) == 0 || lw.tile < 0 || lw.side != m.side || lw.faction != m.faction {
+                continue;
+            }
+            if !self.tile_satisfies_own_lone_wolf(j, lw.tile) {
+                continue;
+            }
+            let new_d = self.map.tile_dist(lw.tile, cand_tile);
+            if new_d == 1 {
+                return true;
+            }
+            if new_d == 2 {
+                let mut d2_other = 0u8;
+                for k in 0..self.n_actors {
+                    if k == j || k == mover_uid {
+                        continue;
+                    }
+                    let al = &self.actors[k];
+                    if al.alive() && al.tile >= 0 && al.side == lw.side && al.faction == lw.faction
+                        && self.map.tile_dist(lw.tile, al.tile) == 2
+                    {
+                        d2_other += 1;
+                    }
+                }
+                if d2_other >= 1 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Finalize root Lone Wolf baked flags after all actors are placed on the map.
+    pub fn finalize_lone_wolf_root_states(&mut self, explicit_lw: &[Option<bool>; MAX_ACTORS]) {
+        for uid in 0..self.n_actors {
+            if (self.actors[uid].perks & PERK_LONE_WOLF) != 0 {
+                let baked = explicit_lw[uid].unwrap_or_else(|| self.actor_lone_wolf_valid_pos(uid));
+                self.actors[uid].pos_buff_state &= !(POS_LW_ROOT_BAKED | POS_LW_ROOT_KNOWN);
+                self.actors[uid].pos_buff_state |= POS_LW_ROOT_KNOWN | if baked { POS_LW_ROOT_BAKED } else { 0 };
+            }
+        }
+    }
+
+    /// Zero-heap-allocation `memcpy` state clone (only bumps 1 atomic refcount on `Arc<FlatMap>`!).
+    #[inline]
+    pub fn fast_clone(&self, new_seed: u64) -> Self {
+        let mut c = self.clone();
+        c.rng = FastRng::new(new_seed);
+        c
+    }
+
+    #[inline]
+    pub fn push_tq(&mut self, uid: u16) {
+        if self.tq_tail < MAX_TQ {
+            self.turn_queue[self.tq_tail] = uid;
+            self.tq_tail += 1;
+        }
+    }
+
+    #[inline]
+    pub fn pop_tq(&mut self) -> Option<u16> {
+        if self.tq_head < self.tq_tail {
+            let u = self.turn_queue[self.tq_head];
+            self.tq_head += 1;
+            self.active_uid = u as i16;
+            Some(u)
+        } else {
+            self.active_uid = -1;
+            None
+        }
+    }
+
+    /// Insert a fog-belief spawned enemy into `turn_queue[tq_head..tq_tail]` at a belief-sampled slot
+    /// consistent with `sampled_init`, strictly preserving the relative order of all visible units!
+    #[inline]
+    pub fn insert_tq_belief_sampled(&mut self, uid: u16, sampled_init: f32) {
+        if self.tq_tail >= MAX_TQ {
+            return;
+        }
+        let mut ins = self.tq_tail;
+        for qi in self.tq_head..self.tq_tail {
+            let u = self.turn_queue[qi] as usize;
+            if u < self.n_actors && self.actors[u].alive() {
+                if self.actors[u].wait_spent != 0 || self.actors[u].effective_initiative() < sampled_init {
+                    ins = qi;
+                    break;
+                }
+            }
+        }
+        for qi in (ins..self.tq_tail).rev() {
+            self.turn_queue[qi + 1] = self.turn_queue[qi];
+        }
+        self.turn_queue[ins] = uid;
+        self.tq_tail += 1;
+    }
+
+    /// Flip Side 0 <-> Side 1 in-place for exact mirror perspective symmetry.
+    pub fn flip_perspective(&mut self) {
+        for i in 0..self.n_actors {
+            self.actors[i].side = 1 - self.actors[i].side;
+        }
+        std::mem::swap(&mut self.p_dmg, &mut self.e_dmg);
+        std::mem::swap(&mut self.p_kills, &mut self.e_kills);
+        self.hold_steady_used.swap(0, 1);
+        self.blitzkrieg_used.swap(0, 1);
+        self.onslaught_used.swap(0, 1);
+        self.focus_targets.swap(0, 1);
+        let n_pb = (self.n_pending_death_bursts as usize).min(self.pending_death_bursts.len());
+        for i in 0..n_pb {
+            self.pending_death_bursts[i].2 = 1 - self.pending_death_bursts[i].2;
+        }
+        self.squad_focus_uid = -1;
+        self.squad_line_anchor = 0;
+    }
+
+    #[inline]
+    pub fn actor_is_player_controlled(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        a.side == 0 && (a.effects2 & EFF2_NON_PLAYER_CTRL) == 0
+    }
+
+    #[inline]
+    pub fn clear_actor_skill_slot_usable(a: &mut FlatActor, ssid: u8) {
+        let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for i in 0..n {
+            if a.skill_slots[i].ssid == ssid {
+                a.skill_slots[i].flags &= !SSLOT_FL_USABLE;
+            }
+        }
+    }
+
+    /// Exact Reforged `rf_hold_steady_skill.nut:507-528` `IsSpent` propagation:
+    /// marks `_user`, all player-controlled roster allies (if `_user` is player-controlled),
+    /// AND all non-noncombatant units of `_user.faction` (never touches another allied faction).
+    pub fn mark_hold_steady_spent_for(&mut self, uid: usize) {
+        if uid >= self.n_actors {
+            return;
+        }
+        let is_pc = self.actor_is_player_controlled(uid);
+        let fac = self.actors[uid].faction;
+        if is_pc {
+            self.hold_steady_used[(self.actors[uid].side as usize).min(1)] = 1;
+        }
+        for j in 0..self.n_actors {
+            let aj = &mut self.actors[j];
+            let same_roster = is_pc && aj.side == 0 && (aj.effects2 & EFF2_NON_PLAYER_CTRL) == 0;
+            let same_fac = !aj.non_combatant() && aj.faction == fac;
+            if j == uid || same_roster || same_fac {
+                aj.skills &= !SK_HOLD_STEADY;
+                Self::clear_actor_skill_slot_usable(aj, SSID_HOLD_STEADY);
+            }
+        }
+    }
+
+    /// Exact Reforged `rf_blitzkrieg_skill.nut:387-397` `IsSpent` propagation:
+    /// marks `_user` and (ONLY if player-controlled) all player-controlled roster allies; AI/non-PC marks ONLY `_user`.
+    pub fn mark_blitzkrieg_spent_for(&mut self, uid: usize) {
+        if uid >= self.n_actors {
+            return;
+        }
+        let is_pc = self.actor_is_player_controlled(uid);
+        if is_pc {
+            self.blitzkrieg_used[(self.actors[uid].side as usize).min(1)] = 1;
+        }
+        for j in 0..self.n_actors {
+            let aj = &mut self.actors[j];
+            let same_roster = is_pc && aj.side == 0 && (aj.effects2 & EFF2_NON_PLAYER_CTRL) == 0;
+            if j == uid || same_roster {
+                aj.tac_abil_mask &= !TAC_RF_BLITZKRIEG;
+                Self::clear_actor_skill_slot_usable(aj, SSID_RF_BLITZKRIEG);
+            }
+        }
+    }
+
+    /// Exact Reforged `rf_onslaught_skill.nut:618-628` `IsSpent` propagation:
+    /// marks `_user` and (ONLY if player-controlled) all player-controlled roster allies; AI/non-PC marks ONLY `_user`.
+    pub fn mark_onslaught_spent_for(&mut self, uid: usize) {
+        if uid >= self.n_actors {
+            return;
+        }
+        let is_pc = self.actor_is_player_controlled(uid);
+        if is_pc {
+            self.onslaught_used[(self.actors[uid].side as usize).min(1)] = 1;
+        }
+        for j in 0..self.n_actors {
+            let aj = &mut self.actors[j];
+            let same_roster = is_pc && aj.side == 0 && (aj.effects2 & EFF2_NON_PLAYER_CTRL) == 0;
+            if j == uid || same_roster {
+                aj.tac_abil_mask &= !TAC_RF_ONSLAUGHT;
+                Self::clear_actor_skill_slot_usable(aj, SSID_RF_ONSLAUGHT);
+            }
+        }
+    }
+
+    /// Build a strictly public-observation clone for search rollouts (strips all enemies outside Side-0 vision!).
+    pub fn clone_public_belief(&self, rng_seed: u64, sample_fog_belief: bool) -> Self {
+        let mut c = self.fast_clone(rng_seed);
+        let mut vis_mask = [false; MAX_ACTORS];
+        let mut n_vis_e = 0usize;
+        let mut had_hidden = false;
+
+        for ei in 0..c.n_actors {
+            let e = &c.actors[ei];
+            if !e.alive() || e.non_combatant() || e.side == 0 {
+                continue;
+            }
+            let mut seen = (e.flags2 & FL2_PUBLIC_VIS_ROUND) != 0;
+            if !seen {
+                for ai in 0..c.n_actors {
+                    let a = &c.actors[ai];
+                    if !a.alive() || a.side != 0 || a.tile < 0 {
+                        continue;
+                    }
+                    let d = c.map.tile_dist(a.tile, e.tile);
+                    let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[e.tile as usize]).max(0) as i32;
+                    let ev = a.effective_vision() + lvl_b;
+                    if d <= ev && crate::hex::has_los(&c.map, a.tile, e.tile) {
+                        if c.map.hides_entity[e.tile as usize] == 0 || d <= 1 {
+                            seen = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if seen {
+                vis_mask[ei] = true;
+                n_vis_e += 1;
+            } else {
+                had_hidden = true;
+            }
+        }
+
+        // Permanently strip every fog-hidden enemy so ZERO hidden data survives
+        for ei in 0..c.n_actors {
+            if c.actors[ei].side != 0 && !vis_mask[ei] && c.actors[ei].alive() {
+                let t = c.actors[ei].tile;
+                if t >= 0 && (t as usize) < c.map.n_tiles && c.occ_actor[t as usize] == ei as i16 {
+                    c.occ_actor[t as usize] = -1;
+                }
+                c.actors[ei] = FlatActor::default();
+                c.actors[ei].uid = ei as u16;
+                c.actors[ei].side = 1;
+                c.actors[ei].flags = FL_NON_COMBATANT;
+            }
+        }
+        // Strictly strip any corpse outside Side-0 public vision (zero FoW leakage!)
+        for t in 0..c.map.n_tiles {
+            if c.corpse_tile[t] == 0 {
+                continue;
+            }
+            let mut tile_vis = false;
+            for ai in 0..c.n_actors {
+                let a = &c.actors[ai];
+                if !a.alive() || a.side != 0 || a.tile < 0 {
+                    continue;
+                }
+                let d = c.map.tile_dist(a.tile, t as i16);
+                let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[t]).max(0) as i32;
+                let ev = a.effective_vision() + lvl_b;
+                if d <= ev && crate::hex::has_los(&c.map, a.tile, t as i16) {
+                    tile_vis = true;
+                    break;
+                }
+            }
+            if !tile_vis {
+                c.corpse_tile[t] = 0;
+                c.corpse_max_hp[t] = 0;
+                c.corpse_armor[t] = 0;
+                c.corpse_armor_parts[t] = [-1; 4];
+            }
+        }
+        // Compact turn queue to living visible actors only
+        let mut ntq = [0u16; MAX_TQ];
+        let mut nt = 0usize;
+        for qi in c.tq_head..c.tq_tail {
+            let u = c.turn_queue[qi] as usize;
+            if u < c.n_actors && c.actors[u].alive() {
+                ntq[nt] = u as u16;
+                nt += 1;
+            }
+        }
+        c.turn_queue = ntq;
+        c.tq_head = 0;
+        c.tq_tail = nt;
+        if c.active_uid >= 0 {
+            let au = c.active_uid as usize;
+            if au >= c.n_actors || !c.actors[au].alive() || c.actors[au].non_combatant() {
+                c.active_uid = -1;
+            }
+        }
+        crate::policy::refresh_public_focus_blackboard(&mut c);
+
+        // Public rear-guard belief prior strictly from visible enemies (0 hidden data -> 100% FoW invariant!)
+        if sample_fog_belief && had_hidden && c.round <= 4 && n_vis_e > 0 {
+            let mut my_core = 0usize;
+            let mut vis_e_idxs = [0usize; MAX_ACTORS];
+            let mut nv = 0usize;
+            let mut is_zombie_front = false;
+            let mut has_necro_vis = false;
+            let mut e_cx = 0.0f32;
+            let mut e_cy = 0.0f32;
+            for i in 0..c.n_actors {
+                let a = &c.actors[i];
+                if !a.alive() || a.non_combatant() {
+                    continue;
+                }
+                if a.side == 0 && !a.is_summon() {
+                    my_core += 1;
+                } else if a.side == 1 {
+                    vis_e_idxs[nv] = i;
+                    nv += 1;
+                    if (a.flags & FL_IS_ZOMBIE) != 0 {
+                        is_zombie_front = true;
+                    }
+                    if (a.skills & SK_RAISE_UNDEAD) != 0 {
+                        has_necro_vis = true;
+                    }
+                    e_cx += c.map.pos_x[a.tile as usize] as f32;
+                    e_cy += c.map.pos_y[a.tile as usize] as f32;
+                }
+            }
+            if nv > 0 {
+                e_cx /= nv as f32;
+                e_cy /= nv as f32;
+                let zf = is_zombie_front && !has_necro_vis;
+                let target_tot = ((my_core as f32) * if zf { 2.0 } else { 1.65 }).round() as usize;
+                let n_bel = target_tot.saturating_sub(nv).clamp(2, 7).min(MAX_ACTORS - c.n_actors);
+                let mut fog_ts = [0i16; 64];
+                let mut nf = 0usize;
+                for t in 0..c.map.n_tiles {
+                    if nf >= 64 {
+                        break;
+                    }
+                    if c.occ_actor[t] >= 0 || c.map.static_blocked[t] != 0 {
+                        continue;
+                    }
+                    let mut out_vis = true;
+                    for ai in 0..c.n_actors {
+                        let a = &c.actors[ai];
+                        if a.alive() && a.side == 0 && a.tile >= 0 {
+                            let d = c.map.tile_dist(t as i16, a.tile);
+                            if d <= a.effective_vision() + 1 {
+                                out_vis = false;
+                                break;
+                            }
+                        }
+                    }
+                    if out_vis {
+                        let dx = (c.map.pos_x[t] as f32) - e_cx;
+                        let dy = (c.map.pos_y[t] as f32) - e_cy;
+                        if dx * dx + dy * dy <= 121.0 {
+                            fog_ts[nf] = t as i16;
+                            nf += 1;
+                        }
+                    }
+                }
+                let mut brng = FastRng::new(rng_seed ^ 0x4B1D_9F33);
+                for b_i in 0..n_bel.min(nf) {
+                    let pick = (brng.next_u64() as usize) % (nf - b_i);
+                    let ft = fog_ts[b_i + pick];
+                    fog_ts.swap(b_i, b_i + pick);
+                    let proto_i = vis_e_idxs[(brng.next_u64() as usize) % nv];
+                    let mut na = c.actors[proto_i];
+                    let nuid = c.n_actors;
+                    na.uid = nuid as u16;
+                    na.tile = ft;
+                    na.fat = 0;
+                    na.is_turn_done = 0;
+                    na.wait_spent = 0;
+                    if zf && b_i == 0 {
+                        na.hp_max = 95;
+                        na.hp = 95;
+                        na.mdef = 15;
+                        na.rdef = 15;
+                        na.skills |= SK_RAISE_UNDEAD;
+                        na.flags |= FL_HVT_CASTER;
+                    } else if zf && b_i <= 4 {
+                        na.hp_max = 180;
+                        na.hp = 180;
+                        na.msk = na.msk.max(75);
+                        na.body_arm_max = 240;
+                        na.body_arm = 240;
+                        na.head_arm_max = 220;
+                        na.head_arm = 220;
+                        na.dmg_min = 75;
+                        na.dmg_max = 100;
+                        na.arm_mult = 1.40;
+                        na.dir_mult = 0.45;
+                        na.pri_ap = 6;
+                        na.flags |= FL_IS_2H | FL_HVT_ELITE;
+                        na.perks |= PERK_BATTLE_FORGED;
+                    } else {
+                        na.hp_max = ((na.hp_max as f32) * 1.25).round() as i16;
+                        na.hp = na.hp_max;
+                        na.msk += 8;
+                        na.mdef += 5;
+                    }
+                    let sampled_init = na.effective_initiative() + (brng.randint(-12, 12) as f32);
+                    c.actors[nuid] = na;
+                    c.occ_actor[ft as usize] = nuid as i16;
+                    c.insert_tq_belief_sampled(nuid as u16, sampled_init);
+                    c.n_actors += 1;
+                }
+                c.init_actor_count = c.n_actors;
+            }
+        }
+        c
+    }
+}

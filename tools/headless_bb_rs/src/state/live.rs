@@ -1,0 +1,1201 @@
+//! Reconstruct the search position from the compact public client payload.
+
+use super::flags::*;
+use super::skills::*;
+use super::map::{FastRng, FlatMap};
+use super::actor::FlatActor;
+use super::battle::FlatBattleState;
+use super::names::{perk2_str_to_bit, perk_str_to_bit};
+use super::snapshot::parse_snapshot_json;
+use super::{LIVE_TQ_FALLBACK_COUNT, MAX_ACTORS, MAX_TILES, MAX_TQ};
+use serde_json::Value;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+/// Parse a compact live public-state JSON (3-8 KB from Squirrel Plan B client!) into `FlatBattleState`.
+/// Unlike full snapshots, live JSON omits empty flat tiles and only passes `width`, `height`, `round`,
+/// `isNight`, `tiles_sparse` (`[x,y,lvl,bad,blk,blos,hide]`), and visible `actors` (zero hidden FoW data!).
+pub fn parse_live_public_json(json_str: &str, rng_seed: u64) -> Result<(FlatBattleState, usize), String> {
+    let v: Value = serde_json::from_str(json_str).map_err(|e| format!("live JSON error: {e}"))?;
+    // If full snapshot `map.tiles` exists, delegate directly!
+    if v.get("map").and_then(|m| m.get("tiles")).is_some() {
+        let st = parse_snapshot_json(json_str, rng_seed)?;
+        let ruid = v.get("rootUid").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+        return Ok((st, ruid));
+    }
+    let width = v.get("w").or_else(|| v.get("width")).and_then(|x| x.as_u64()).unwrap_or(28).clamp(8, 32) as usize;
+    let height = v.get("h").or_else(|| v.get("height")).and_then(|x| x.as_u64()).unwrap_or(24).clamp(8, 32) as usize;
+    let n_tiles = (width * height).min(MAX_TILES);
+    let is_night = v.get("night").or_else(|| v.get("isNight")).and_then(|x| x.as_bool()).unwrap_or(false);
+
+    let mut fmap = FlatMap {
+        width,
+        height,
+        n_tiles,
+        is_night,
+        pos_x: [0; MAX_TILES],
+        pos_y: [0; MAX_TILES],
+        levels: [0; MAX_TILES],
+        tile_types: [0; MAX_TILES],
+        bad_terrain: [0; MAX_TILES],
+        static_blocked: [0; MAX_TILES],
+        blocks_los: [0; MAX_TILES],
+        hides_entity: [0; MAX_TILES],
+        neighbors: [[-1; 6]; MAX_TILES],
+        dist_mat: Vec::new(),
+    };
+    // Exact Battle Brothers even-q hex neighbor topology (verified bit-exact against snapshots_multi_v3.json!)
+    let even_dirs: [(i32, i32); 6] = [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)];
+    let odd_dirs: [(i32, i32); 6] = [(0, 1), (1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1)];
+    for x in 0..width {
+        let dirs = if x % 2 == 0 { &even_dirs } else { &odd_dirs };
+        for y in 0..height {
+            let idx = x * height + y;
+            if idx >= n_tiles { continue; }
+            fmap.pos_x[idx] = x as i16;
+            fmap.pos_y[idx] = y as i16;
+            for d in 0..6 {
+                let nx = x as i32 + dirs[d].0;
+                let ny = y as i32 + dirs[d].1;
+                if nx >= 0 && ny >= 0 && (nx as usize) < width && (ny as usize) < height {
+                    fmap.neighbors[idx][d] = ((nx as usize) * height + (ny as usize)) as i16;
+                }
+            }
+        }
+    }
+    if let Some(stiles) = v.get("tiles").and_then(|x| x.as_array()) {
+        for row in stiles {
+            if let Some(arr) = row.as_array() {
+                if arr.len() >= 3 {
+                    let x = arr[0].as_i64().unwrap_or(-1);
+                    let y = arr[1].as_i64().unwrap_or(-1);
+                    if x >= 0 && y >= 0 && (x as usize) < width && (y as usize) < height {
+                        let idx = (x as usize) * height + (y as usize);
+                        if idx < n_tiles {
+                            fmap.levels[idx] = arr[2].as_i64().unwrap_or(0) as i8;
+                            if arr.len() >= 4 { fmap.bad_terrain[idx] = arr[3].as_i64().unwrap_or(0) as u8; }
+                            if arr.len() >= 5 { fmap.static_blocked[idx] = arr[4].as_i64().unwrap_or(0) as u8; }
+                            if arr.len() >= 6 { fmap.blocks_los[idx] = arr[5].as_i64().unwrap_or(0) as u8; }
+                            if arr.len() >= 7 { fmap.hides_entity[idx] = arr[6].as_i64().unwrap_or(0) as u8; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fmap.precompute_dist_mat();
+
+    let mut state = FlatBattleState {
+        map: Arc::new(fmap),
+        actors: [FlatActor::default(); MAX_ACTORS],
+        n_actors: 0,
+        init_actor_count: 0,
+        occ_actor: [-1; MAX_TILES],
+        corpse_tile: [0; MAX_TILES],
+        corpse_max_hp: [0; MAX_TILES],
+        corpse_armor: [0; MAX_TILES],
+        corpse_armor_parts: [[-1; 4]; MAX_TILES],
+        turn_queue: [0; MAX_TQ],
+        tq_head: 0,
+        tq_tail: 0,
+        round: v.get("round").and_then(|x| x.as_u64()).unwrap_or(1) as u16,
+        oath: v.get("oath").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        gen82_living_tactics: v["g82Living"].as_bool().unwrap_or(false),
+        g83_tac_mask: v.get("g83Tac").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        skel_free: v.get("freeSkel").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        zombie_free: v.get("freeZomb").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+        corpse_pool: v.get("cPool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
+        cshot_rem: v.get("csRem").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
+        lich_deployed: if v.get("lichDep").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 },
+        rng: FastRng::new(rng_seed),
+        p_dmg: 0,
+        e_dmg: 0,
+        p_kills: 0,
+        e_kills: 0,
+        soul_chain_marked_uid: -1,
+        soul_bind_used: if v.get("sbUsed").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 },
+        hold_steady_used: [0, 0],
+        self_res: [(0, -1, -1, 0); 16],
+        n_self_res: 0,
+        focus_targets: [[-1, -1], [-1, -1]],
+        active_uid: -1,
+        tq_partial: v.get("tqPart").and_then(|x| x.as_bool()).unwrap_or(false),
+        is_mirror: v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
+            || v.get("kind").and_then(|x| x.as_str()) == Some("mirror"),
+        legacy_g82: v.get("legacyG82").and_then(|x| x.as_bool()).unwrap_or(false),
+        use_u_pve: {
+            let ism = v.get("is_mirror").and_then(|x| x.as_bool()).unwrap_or(false)
+                || v.get("kind").and_then(|x| x.as_str()) == Some("mirror");
+            let lg = v.get("legacyG82").and_then(|x| x.as_bool()).unwrap_or(false);
+            v.get("useUPve").and_then(|x| x.as_bool()).unwrap_or(!ism && !lg)
+        },
+        max_cands_override: {
+            let lg = v.get("legacyG82").and_then(|x| x.as_bool()).unwrap_or(false);
+            if lg {
+                24
+            } else {
+                v.get("maxCands").and_then(|x| x.as_u64()).unwrap_or(0).min(64) as u8
+            }
+        },
+        squad_focus_uid: -1,
+        squad_line_anchor: v.get("squadLine").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-3, 3) as i8,
+        critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(1050) as u16,
+        recent_kill_tile: -1,
+        fire_tile_turns: [0; MAX_TILES],
+        blitzkrieg_used: [0, 0],
+        onslaught_used: [0, 0],
+        soul_chain_avail: if v.get("canSChain").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 },
+        soul_chain_thr: v.get("sChainThr").and_then(|x| x.as_u64()).unwrap_or(30).clamp(1, 100) as u8,
+        soul_bind_avail: if v.get("canSBind").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 },
+        skill_exec_seq: 1,
+        pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
+        n_pending_death_bursts: 0,
+        death_burst_defer_depth: 0,
+    };
+    if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
+        for row in ft_arr {
+            if let Some(arr) = row.as_array() {
+                if arr.len() >= 2 {
+                    let fx = arr[0].as_i64().unwrap_or(-1);
+                    let fy = arr[1].as_i64().unwrap_or(-1);
+                    if fx >= 0 && fy >= 0 && (fx as usize) < width && (fy as usize) < height {
+                        let idx = (fx as usize) * height + (fy as usize);
+                        if idx < n_tiles {
+                            state.fire_tile_turns[idx] = arr.get(2).and_then(|x| x.as_u64()).unwrap_or(2).clamp(1, 10) as u8;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Parse strictly-public corpses, including optional per-part armor and Gen 84 self-res / 2H-weapon flags.
+    if let Some(corpses) = v.get("corpses").and_then(|x| x.as_array()) {
+        for row in corpses {
+            if let Some(arr) = row.as_array() {
+                if arr.len() >= 2 {
+                    let cx = arr[0].as_i64().unwrap_or(-1);
+                    let cy = arr[1].as_i64().unwrap_or(-1);
+                    if cx >= 0 && cy >= 0 && (cx as usize) < width && (cy as usize) < height {
+                        let idx = (cx as usize) * height + (cy as usize);
+                        if idx < n_tiles {
+                            let is_g = if arr.len() >= 5 && arr[4].as_i64().unwrap_or(0) != 0 { CORPSE_GUARD } else { 0u8 };
+                            let is_ps = if arr.len() >= 6 && arr[5].as_i64().unwrap_or(0) != 0 { CORPSE_PALE_SHOT } else { 0u8 };
+                            let is_sb = if arr.len() >= 7 && arr[6].as_i64().unwrap_or(0) != 0 { CORPSE_SOULBIND } else { 0u8 };
+                            let is_sr = if arr.len() >= 12 && arr[11].as_i64().unwrap_or(0) != 0 { CORPSE_SELF_RES } else { 0u8 };
+                            let is_2h = if arr.len() >= 13 && arr[12].as_i64().unwrap_or(0) != 0 { CORPSE_HIGH_WEP } else { 0u8 };
+                            state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb | is_sr | is_2h;
+                            state.corpse_max_hp[idx] = arr.get(2).and_then(|x| x.as_i64()).unwrap_or(95).clamp(1, i16::MAX.into()) as i16;
+                            state.corpse_armor[idx] = arr.get(3).and_then(|x| x.as_i64()).unwrap_or(80).clamp(0, 800) as i16;
+                            for (part, dst) in state.corpse_armor_parts[idx].iter_mut().enumerate() {
+                                *dst = arr.get(7 + part).and_then(Value::as_i64).unwrap_or(-1).clamp(-1, i16::MAX.into()) as i16;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let root_id_match = v.get("rootId").and_then(|x| x.as_i64()).unwrap_or(-1);
+    let mut root_uid = 0usize;
+    let mut ext_ids: [i64; MAX_ACTORS] = [-1; MAX_ACTORS];
+    let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
+    let mut has_live_reach_arr: [bool; MAX_ACTORS] = [false; MAX_ACTORS];
+    if let Some(raw_a) = v.get("actors").and_then(|x| x.as_array()) {
+        for av in raw_a.iter().take(MAX_ACTORS) {
+            let uid = state.n_actors;
+            let ext_id = av.get("id").and_then(|x| x.as_i64()).unwrap_or(-2);
+            ext_ids[uid] = ext_id;
+            if root_id_match >= 0 && ext_id == root_id_match {
+                root_uid = uid;
+            }
+            let mut a = FlatActor::default();
+            a.uid = uid as u16;
+            a.side = if av.get("side").and_then(|x| x.as_i64()).unwrap_or(1) == 0 { 0 } else { 1 };
+            a.orig_side = a.side;
+            a.faction = av.get("fac").and_then(|x| x.as_u64()).unwrap_or(a.side as u64) as u8;
+            a.xp_val = av.get("xp").and_then(|x| x.as_i64()).unwrap_or(200).clamp(1, 3000) as i16;
+            let ax = av.get("x").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (width - 1) as i64) as usize;
+            let ay = av.get("y").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (height - 1) as i64) as usize;
+            a.tile = (ax * height + ay) as i16;
+            a.flags = FL_ALIVE;
+            if a.side != 0 {
+                a.flags2 |= FL2_PUBLIC_VIS_ROUND;
+                a.effects2 |= EFF2_NON_PLAYER_CTRL;
+            }
+            if let Some(npc) = av.get("nonPC").and_then(|x| x.as_bool()) {
+                if npc {
+                    a.effects2 |= EFF2_NON_PLAYER_CTRL;
+                } else {
+                    a.effects2 &= !EFF2_NON_PLAYER_CTRL;
+                }
+            }
+            a.hp = av.get("hp").and_then(|x| x.as_i64()).unwrap_or(60) as i16;
+            a.hp_max = av.get("hpMax").and_then(|x| x.as_i64()).unwrap_or(a.hp as i64).max(1) as i16;
+            a.body_arm = av.get("bArm").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+            a.body_arm_max = av.get("bArmMax").and_then(|x| x.as_i64()).unwrap_or(a.body_arm as i64).max(1) as i16;
+            a.head_arm = av.get("hArm").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+            a.head_arm_max = av.get("hArmMax").and_then(|x| x.as_i64()).unwrap_or(a.head_arm as i64).max(1) as i16;
+            a.fat = av.get("fat").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+            a.fat_max = av.get("fatMax").and_then(|x| x.as_i64()).unwrap_or(100).max(1) as i16;
+            a.ap = av.get("ap").and_then(|x| x.as_i64()).unwrap_or(9) as i16;
+            a.ap_max = av.get("apMax").and_then(|x| x.as_i64()).unwrap_or(9) as i16;
+            a.msk = av.get("msk").and_then(|x| x.as_i64()).unwrap_or(65) as i16;
+            a.rsk = av.get("rsk").and_then(|x| x.as_i64()).unwrap_or(45) as i16;
+            a.mdef = av.get("mdef").and_then(|x| x.as_i64()).unwrap_or(10) as i16;
+            a.rdef = av.get("rdef").and_then(|x| x.as_i64()).unwrap_or(10) as i16;
+            a.base_mdef = a.mdef;
+            a.base_rdef = a.rdef;
+            a.r1_msk_unbaked = a.msk as f32;
+            a.r1_rsk_unbaked = a.rsk as f32;
+            a.r1_mdef_unbaked = a.mdef as f32;
+            a.r1_rdef_unbaked = a.rdef as f32;
+            a.init = av.get("init").and_then(|x| x.as_i64()).unwrap_or(100) as i16;
+            a.base_init = a.init;
+            a.r1_init_base = a.init;
+            a.dmg_min = av.get("dMin").and_then(|x| x.as_i64()).unwrap_or(35) as i16;
+            a.dmg_max = av.get("dMax").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
+            if let Some(sd) = av.get("shDmg").and_then(|x| x.as_i64()) {
+                if sd > 0 { a.sh_dmg = sd.clamp(1, 200) as i16; }
+            }
+            a.arm_mult = av.get("armM").and_then(|x| x.as_f64()).unwrap_or(1.0) as f32;
+            a.dir_mult = av.get("dirM").and_then(|x| x.as_f64()).unwrap_or(0.30) as f32;
+            a.brav = av.get("brav").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
+            a.surr_bonus = av.get("surrB").and_then(|x| x.as_f64()).unwrap_or(5.0) as f32;
+            a.surr_def = av.get("surrD").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+            a.vision = av.get("vis").and_then(|x| x.as_i64()).unwrap_or(7) as i8;
+            a.reach = av.get("reach").and_then(|x| x.as_i64()).unwrap_or(6) as i8;
+            a.base_reach = av.get("bReach").and_then(|x| x.as_i64()).unwrap_or(2) as i8;
+            a.fat_rec = av.get("fatRec").and_then(|x| x.as_i64()).unwrap_or(15) as i16;
+            a.base_stamina = av.get("baseStam").and_then(|x| x.as_i64()).unwrap_or(a.fat_max as i64).clamp(1, 500) as i16;
+            if let Some(os) = av.get("origSide").and_then(|x| x.as_i64()) {
+                a.orig_side = if os == 0 { 0 } else { 1 };
+            }
+            a.morale = av.get("mor").and_then(|x| x.as_i64()).unwrap_or(3) as i8;
+            a.pri_ap = av.get("pAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(2, 9) as i8;
+            a.pri_fat = av.get("pFat").and_then(|x| x.as_i64()).unwrap_or(10).clamp(0, 40) as i8;
+            a.pri_max_r = av.get("pMaxR").and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, 10) as i8;
+            a.pri_hit_b = av.get("pHitB").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            a.pri_dist_pen = av.get("pDistP").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            a.ideal_range = a.pri_max_r.max(1);
+            a.tiles_moved = av.get("tm").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            a.used_skill = av.get("us").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.is_turn_done = (av["turnDone"].as_i64() == Some(1) || av["turnDone"].as_bool() == Some(true)) as u8;
+            a.pri_is_cascade = av["pCascade"].as_bool().unwrap_or(false);
+            a.turn_started = (av["turnStarted"].as_i64() == Some(1)) as u8;
+            a.berserk_spent = av.get("bs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.quick_hands_spent = av.get("qhs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.spear_mastery_spent = if av.get("spUsed").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 };
+            if let Some(pp) = av.get("pPierce").and_then(|x| x.as_u64()) {
+                a.pri_is_pierce = if pp != 0 { 1 } else { 0 };
+            }
+            if let Some(wm) = av.get("wepM").and_then(|x| x.as_u64()) {
+                if (wm & (1 << 0)) != 0 { a.flags |= FL_HAS_POLEARM_WEP; }
+                if (wm & (1 << 1)) != 0 { a.flags |= FL_HAS_CLEAVER_WEP; }
+                if (wm & (1 << 2)) != 0 { a.flags2 |= FL2_HAS_MACE_WEP; }
+                if (wm & (1 << 3)) != 0 { a.flags2 |= FL2_HAS_HAMMER_WEP; }
+                if (wm & (1 << 4)) != 0 { a.flags2 |= FL2_HAS_SWORD_WEP; }
+                if (wm & (1 << 5)) != 0 { a.flags2 |= FL2_HAS_SPEAR_WEP; a.pri_is_pierce = 1; }
+                if (wm & (1 << 6)) != 0 { a.flags2 |= FL2_HAS_FLAIL_WEP; }
+                if (wm & (1 << 7)) != 0 { a.flags2 |= FL2_HAS_FIREARM; }
+                if (wm & (1 << 8)) != 0 { a.flags2 |= FL2_HAS_DAGGER_WEP; }
+            }
+            if av.get("isSoulCol").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOUL_COLLECTIBLE; }
+            if av.get("isSoulBnd").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOULBOUND_CORPSE_SRC; }
+            a.skills = SK_PRIMARY_MELEE;
+            if av.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_2H; }
+            if av.get("isRng").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.flags |= FL_IS_RANGED;
+                if av.get("isLoad").and_then(|x| x.as_bool()).unwrap_or(true) { a.flags |= FL_IS_LOADED; }
+                if av.get("isXbow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_XBOW; a.skills |= SK_RELOAD; }
+                if av.get("isBow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_BOW; }
+                if av.get("isThrow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_THROW; }
+                a.ammo = av.get("ammo").and_then(|x| x.as_i64()).unwrap_or(10) as i8;
+                a.skills |= SK_PRIMARY_RANGED;
+            }
+            if av.get("isZomb").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_ZOMBIE | FL_UNDEAD; }
+            if av.get("canDecap").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_DECAPITATE; }
+            if av.get("canTA").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_TAKE_AIM; }
+            if av.get("canAim").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AIMED_SHOT; }
+            if av.get("hasSh").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.flags |= FL_HAS_SHIELD;
+                a.sh_cond = av.get("shC").and_then(|x| x.as_i64()).unwrap_or(32).clamp(1, 120) as i16;
+                a.sh_mdef = av.get("shM").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 45) as i16;
+                a.sh_rdef = av.get("shR").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 45) as i16;
+                a.skills |= SK_SHIELDWALL;
+            }
+            if av.get("isUd").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_UNDEAD; }
+            if av.get("isSkel").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_SKELETON | FL_UNDEAD; }
+            if av.get("isLich").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_LICH | FL_UNDEAD; state.lich_deployed = 1; }
+            if av.get("isSum").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_SUMMON; }
+            if av.get("isBeast").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BEAST; }
+            if av.get("isUnhold").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.flags |= FL_BEAST | FL_HVT_ELITE | FL_IMM_KB | FL_IMM_DISARM;
+                a.effects |= EFF_UNHOLD_RACIAL;
+                a.perks2 |= PERK2_RATTLE_ANY_WEP;
+            }
+            if av.get("canWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_WEB; }
+            if av.get("canFling").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FLING_BACK; }
+            if av.get("canChg").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_CHARGE; }
+            if av.get("canLB").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_LINE_BREAKER; }
+            if av.get("canWC").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_WARCRY; }
+            if av.get("wcUsed").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_WARCRY_USED; }
+            if av.get("hasBan").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_BANNER; }
+            if av.get("canScream").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_HORRIFIC_SCREAM; }
+            if av.get("canHorror").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.push_skill_slot(SkillSlot { ssid: SSID_HORROR, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_MORALE | SSLOT_FL_USABLE, dir_mult_pct: 0, sec_flags: 0 });
+            }
+            if av.get("canMiasma").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.push_skill_slot(SkillSlot { ssid: SSID_MIASMA, ap_cost: 6, fat_cost: 0, min_r: 1, max_r: 8, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0, flags: SSLOT_FL_AOE | SSLOT_FL_USABLE, dir_mult_pct: 0, sec_flags: 0 });
+            }
+            if av.get("isAvat").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_PLAYER_AVATAR; }
+            if av.get("hasLW").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_LONE_WOLF; }
+            if av.get("isInd").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_INDOMITABLE; }
+            if av.get("isSpw").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SPEARWALL; }
+            if let Some(rs) = av.get("rageSt").and_then(|x| x.as_u64()) {
+                if rs > 0 {
+                    a.effects |= EFF_BERSERKER_RAGE;
+                    a.berserk_rage_stacks = rs.min(6) as u8;
+                }
+            }
+            if av.get("immStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_STUN; }
+            if av.get("immKB").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_KB; }
+            if av.get("immRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_ROOT; }
+            if av.get("immDis").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_DISARM; }
+            if av.get("immDaze").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IMM_DAZE; }
+            if av.get("immBleed").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IMM_BLEED; }
+            if av.get("immPois").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IMM_POISON; }
+            if av.get("immLeg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IMM_LEG; }
+            if av.get("immHead").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IMM_HEAD; }
+            if av.get("isFBeast").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FRIENDLY_BEAST; }
+            if av.get("hasFlyMinion").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FLY_SWARM_MINION; }
+            if av.get("hasHyenaP").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_HYENA_POTION; }
+            if av.get("hasBleeder").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BLEEDER; }
+            if av.get("hasStRes").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_STATUS_RES; }
+            if av.get("isChief").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_CHIEF; }
+            if av.get("isCaster").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HVT_CASTER; }
+            if av.get("isHvt").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HVT_ELITE; }
+            if av.get("isGhost").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_GHOST_RACIAL; a.flags |= FL_HVT_CASTER; }
+            if av.get("isChamp").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_CHAMPION; a.flags |= FL_HVT_ELITE; }
+            if av.get("canRec").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RECOVER; }
+            if av.get("canInd").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INDOMITABLE; }
+            if av.get("canAdr").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ADRENALINE; }
+            if av.get("canNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_THROW_NET; }
+            if av.get("canStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_STUN; }
+            if av.get("canDis").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_DISARM; }
+            if av.get("canRot").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ROTATION; }
+            if av.get("canFw").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FOOTWORK; }
+            if av.get("canSpw").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPEARWALL; }
+            if av.get("canAoe").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_SWEEP; }
+            if av.get("canSplit").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_SPLIT; }
+            if av.get("canThresh").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_THRESH_REAP; }
+            if av.get("canReap").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AOE_THRESH_REAP; a.flags2 |= FL2_AOE_IS_REAP; }
+            if av.get("canJug").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_JUGGERNAUT_CHARGE;
+                a.perks2 |= PERK2_JUGGERNAUT;
+            }
+            if av.get("hasSumM").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_BGP_SUMMON_MASTERY;
+            }
+            if av.get("isFenc").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_FENCING_SWORD; }
+            if av.get("canKnee").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ARROW_KNEE; }
+            if av.get("canCov").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_COVER_ALLY; }
+            if av["canPuncture"].as_bool().unwrap_or(false) {
+                a.skills |= SK_PUNCTURE;
+                a.puncture_ap = av["puAp"].as_i64().unwrap_or(4).clamp(1, 9) as i8;
+                a.puncture_fat = av["puFat"].as_i64().unwrap_or(20).clamp(0, 50) as i8;
+            }
+            if av.get("canKB").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_KNOCK_BACK; }
+            if av.get("canRepel").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_REPEL; }
+            if av.get("canPummel").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PUMMEL; }
+            if av.get("canHook").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_HOOK;
+                a.hook_ap = av.get("hkAp").and_then(|x| x.as_i64()).unwrap_or(5).clamp(1, 9) as i8;
+                a.hook_fat = av.get("hkFat").and_then(|x| x.as_i64()).unwrap_or(19).clamp(0, 40) as i8;
+            }
+            if av.get("canShBash").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SHIELD_BASH; }
+            if av.get("canSplitSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPLIT_SHIELD; }
+            if av.get("canSand").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_POCKET_SAND;
+                a.pocket_sand_uses = av.get("sandU").and_then(|x| x.as_u64()).unwrap_or(2).min(8) as u8;
+            }
+            if av.get("canDirt").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_THROW_DIRT; }
+            if av.get("canPass").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PASSING_STEP; }
+            if av.get("psRdy").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.passing_step_ready = 1;
+            } else if av.get("psRdy").is_none()
+                && av.get("passRdy").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false)
+            {
+                a.passing_step_ready = 1;
+            }
+            if av.get("mcRdy").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.move_under_cover_ready = 1;
+            }
+            if let Some(gg_arr) = av.get("ggTiles").and_then(|x| x.as_array()) {
+                for ggt in gg_arr.iter().take(8) {
+                    if let Some(xy) = ggt.as_array() {
+                        if xy.len() >= 2 {
+                            let gx = xy[0].as_i64().unwrap_or(-1);
+                            let gy = xy[1].as_i64().unwrap_or(-1);
+                            if gx >= 0 && gy >= 0 && (gx as usize) < width && (gy as usize) < height {
+                                let gidx = ((gx as usize) * height + (gy as usize)) as i16;
+                                a.add_gain_ground_tile(gidx);
+                            }
+                        }
+                    }
+                }
+            }
+            if av.get("canHold").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_HOLD_STEADY; }
+            if av.get("hasGPois").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_GOBLIN_POISONER; }
+            if let Some(spc) = av.get("spCoat").and_then(|x| x.as_u64()) {
+                a.spider_coat_attacks = spc.min(10) as u8;
+            }
+            if av.get("ratNoWep").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RATTLE_ANY_WEP; }
+            if let Some(bm) = av.get("bombs").and_then(|x| x.as_u64()) {
+                a.bomb_mask |= (bm & 0xFF) as u8;
+            }
+            if let Some(st_v) = av.get("smSt").and_then(|x| x.as_u64()) {
+                a.sm_stance = st_v.min(3) as u8;
+            }
+            if let Some(nt) = av.get("nachT").and_then(|x| x.as_u64()) {
+                a.nach_tier = nt.min(3) as u8;
+            }
+            if av.get("isSleep").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SLEEPING; }
+            if let Some(ct) = av.get("charmT").and_then(|x| x.as_i64()) {
+                if ct > 0 {
+                    a.effects |= EFF_CHARMED;
+                    a.charm_turns = ct.clamp(1, 20) as i8;
+                }
+            } else if av.get("isCharm").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_CHARMED;
+                a.charm_turns = 1;
+            }
+            if let Some(bs) = av.get("bleedSt").and_then(|x| x.as_u64()) {
+                if bs > 0 {
+                    a.bleed_stacks = bs.min(60) as i8;
+                    a.bleed_turns = 1;
+                }
+            }
+            if av.get("bleedTurn").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.bleed_ticked_round = state.round;
+            }
+            if let Some(bn) = av.get("bleedNew").and_then(|x| x.as_u64()) {
+                a.bleed_added_this_turn = bn.min(60) as u8;
+            }
+            if av.get("canHex").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_HEX; }
+            if av.get("canCharm").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_CHARM; }
+            if av.get("canFeast").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.tac_abil_mask |= TAC_MON_FEAST;
+                if a.nach_tier == 0 { a.nach_tier = 1; }
+            }
+            if av.get("canSwallow").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.tac_abil_mask |= TAC_MON_SWALLOW | TAC_MON_FEAST;
+                a.nach_tier = a.nach_tier.max(3);
+            }
+            if av.get("canSHook").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_SERPENT_HOOK; }
+            if av.get("canGrowSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.tac_abil_mask |= TAC_MON_GROW_SHIELD; }
+            if av.get("canShRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SHAMAN_ROOT; }
+            if av.get("canIns").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INSECTS; }
+            if av.get("canGWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_GOBLIN_WHIP; }
+            if av.get("canHGon").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FIRE_HANDGONNE; a.flags2 |= FL2_HAS_FIREARM; }
+            if av.get("canMort").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_FIRE_MORTAR;
+                a.mortar_loaded = if av.get("mLoad").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 };
+            }
+            if av.get("canLMort").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_LOAD_MORTAR; }
+            if av.get("canRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RIPOSTE; }
+            if av.get("canRally").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_RALLY;
+                if !a.is_undead() && (a.flags & FL_HAS_POLEARM_WEP) != 0 && av.get("hasBan").is_none() {
+                    a.flags2 |= FL2_HAS_BANNER;
+                }
+            }
+            if av.get("canPois").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPIDER_BITE; }
+            if av.get("canSumS").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_SKEL; }
+            if av.get("canSumZ").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_ZOMBIE; }
+            if av.get("canBgpRaise").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_BGP_RAISE;
+                a.raise_ap = av.get("rAp").and_then(|x| x.as_i64()).unwrap_or(3).clamp(1, 9) as i8;
+                a.raise_fat = av.get("rFat").and_then(|x| x.as_i64()).unwrap_or(14).clamp(0, 40) as i8;
+                a.raise_range = av.get("rRng").and_then(|x| x.as_i64()).unwrap_or(99).clamp(1, 99) as i8;
+            }
+            if av.get("canRaise").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RAISE_UNDEAD; }
+            if av.get("canCE").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_CORPSE_EXP; }
+            if av.get("canCurse").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_CURSE_AGES; }
+            if av.get("canWeaken").and_then(Value::as_bool).unwrap_or(false) {
+                a.skills |= SK_PALE_WEAKEN;
+                a.weaken_aoe = av["wkAOE"].as_bool().unwrap_or(state.oath == 2);
+                a.weaken_ap = av["wkAp"].as_i64().unwrap_or(if a.weaken_aoe { 4 } else { 5 }).clamp(1, 9) as i8;
+                a.weaken_fat = av["wkFat"].as_i64().unwrap_or(12).clamp(0, 40) as i8;
+                a.weaken_range = av["wkRng"].as_i64().unwrap_or(if a.weaken_aoe { 6 } else { 5 }).clamp(2, 99) as i8;
+                if av["wkUsed"].as_bool().unwrap_or(false) {
+                    a.weaken_cast_round = state.round;
+                }
+            }
+            a.weaken_turns = av["wkTurns"].as_i64().unwrap_or(0).clamp(0, 20) as i8;
+            if a.weaken_turns > 0 {
+                a.weaken_penalty = av["wkPenalty"].as_i64().unwrap_or(2).clamp(0, 100) as i8;
+            }
+            a.wight_order = av["wightOrder"].as_bool().unwrap_or(false) && state.round <= 5;
+            if av.get("canCShot").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_PALE_CORPSE_SHOT;
+                a.cshot_fat = av.get("csFat").and_then(|x| x.as_i64()).unwrap_or(20).clamp(0, 40) as i8;
+            }
+            if av.get("canSStrike").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_SOUL_STRIKE; }
+            if av.get("canSChain").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_SOUL_CHAIN; }
+            if av.get("canSBind").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PALE_SOUL_BIND; }
+            if av.get("canPoss").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_POSSESS;
+                a.possess_ap = av.get("posAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(1, 9) as i8;
+                a.possess_fat = av.get("posFat").and_then(|x| x.as_i64()).unwrap_or(16).clamp(0, 40) as i8;
+                a.possess_range = av.get("posRng").and_then(|x| x.as_i64()).unwrap_or(99).clamp(1, 99) as i8;
+            }
+            if av.get("canInf").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INFUSE; }
+            if av.get("canReforge").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.skills |= SK_FLESH_REFORGE;
+                a.reforge_ap = av.get("rfAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(1, 9) as i8;
+                a.reforge_fat = av.get("rfFat").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 40) as i8;
+                a.reforge_range = av.get("rfRng").and_then(|x| x.as_i64()).unwrap_or(5).clamp(1, 9) as i8;
+            }
+            if av.get("canUnlLich").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_UNLEASH_LICH; }
+            if av.get("canUnlPet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_UNLEASH_PET; }
+            if av.get("isGhostCls").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_ENEMY_GHOST; }
+            if av.get("isBerserker").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_ORC_BERSERKER; }
+            if av.get("bagNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_NET; }
+            if av.get("bagWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_WHIP; }
+            if av.get("bagPole").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_POLEARM; }
+            if av.get("bagJav").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_JAVELIN; }
+            if av.get("bagDag").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_DAGGER; }
+            if av.get("bagTAxe").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_JAVELIN; a.flags2 |= FL2_BAG_THROW_AXE; }
+            if av.get("bagHGon").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_HANDGONNE; }
+            if let Some(bs_arr) = av.get("bagSlots").and_then(|x| x.as_array()) {
+                for bitem in bs_arr.iter().take(MAX_BAG_WEAPON_SLOTS) {
+                    if let Some(ba) = bitem.as_array() {
+                        if ba.len() >= 10 {
+                            let kind = ba[0].as_u64().unwrap_or(0).min(6) as u8;
+                            let slot = BagWeaponSlot {
+                                kind,
+                                ap_cost: ba[1].as_i64().unwrap_or(4).clamp(1, 9) as i8,
+                                fat_cost: ba[2].as_i64().unwrap_or(10).clamp(0, 40) as i8,
+                                min_r: ba[3].as_u64().unwrap_or(1).clamp(1, 8) as u8,
+                                max_r: ba[4].as_u64().unwrap_or(1).clamp(1, 10) as u8,
+                                hit_bonus: ba[5].as_i64().unwrap_or(0).clamp(-30, 40) as i8,
+                                dmg_min: ba[6].as_i64().unwrap_or(30).clamp(1, 300) as i16,
+                                dmg_max: ba[7].as_i64().unwrap_or(45).clamp(1, 350) as i16,
+                                arm_mult_pct: ba[8].as_u64().unwrap_or(100).clamp(10, 255) as u8,
+                                dir_mult_pct: ba[9].as_u64().unwrap_or(30).clamp(0, 100) as u8,
+                                ammo: ba.get(10).and_then(|x| x.as_u64()).unwrap_or(0).min(30) as u8,
+                                flags: ba.get(11).and_then(|x| x.as_u64()).unwrap_or(0).min(255) as u8,
+                                _pad: 0,
+                            };
+                            match kind {
+                                BAG_WEP_REACH_2H => a.flags |= FL_BAG_POLEARM,
+                                BAG_WEP_THROWING => a.flags |= FL_BAG_JAVELIN,
+                                BAG_WEP_DAGGER => a.flags2 |= FL2_BAG_DAGGER,
+                                BAG_WEP_HANDGONNE if (slot.flags & BAG_FL_LOADED) != 0 => a.flags2 |= FL2_BAG_HANDGONNE,
+                                BAG_WEP_WHIP => a.flags |= FL_BAG_WHIP,
+                                _ => {}
+                            }
+                            a.push_bag_weapon(slot);
+                        }
+                    }
+                }
+            }
+            if av.get("offNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_OFFHAND_NET; }
+            if av.get("hasBF").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BATTLE_FORGED; }
+            if av.get("hasNim").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks |= PERK_NIMBLE;
+                a.nimble_hp = av.get("nimHp").and_then(|x| x.as_f64()).unwrap_or(0.52).clamp(0.50, 1.0) as f32;
+                a.nimble_arm = av.get("nimArm").and_then(|x| x.as_f64()).unwrap_or(0.77).clamp(0.75, 1.0) as f32;
+            }
+            if av.get("hasQH").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_QUICK_HANDS; }
+            if av.get("hasUnd").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_UNDERDOG; }
+            if av.get("hasPoise").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks |= PERK_POISE;
+                a.poise_hp = av.get("poiHp").and_then(|x| x.as_f64()).unwrap_or(0.72).clamp(0.70, 1.0) as f32;
+                a.poise_arm = av.get("poiArm").and_then(|x| x.as_f64()).unwrap_or(0.80).clamp(0.80, 1.0) as f32;
+            }
+            if av.get("hasVA").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_VIGOROUS_ASSAULT; }
+            if av.get("hasDuel").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DUELIST; }
+            if av.get("hasDec").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DECISIVE; }
+            if av.get("hasSWind").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SECOND_WIND; }
+            if av.get("hasBsk").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BERSERK; }
+            if av.get("hasKF").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_KILLING_FRENZY; }
+            if av.get("hasDod").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_DODGE; }
+            if av.get("hasRel").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_RELENTLESS; }
+            if av.get("hasFear").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_FEARSOME; }
+            if av.get("hasMen").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MENACING; }
+            if av.get("hasBull").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BULLSEYE; }
+            if av.get("hasTTR").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_THROUGH_THE_RANKS; }
+            if av.get("hasMFl").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_MAST_FLAIL; }
+            if av.get("hasCrip").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_CRIPPLING; }
+            if av.get("hasCdG").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_COUP_DE_GRACE; }
+            if av.get("hasBFlow").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BATTLE_FLOW; }
+            if av.get("hasExude").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_EXUDE_CONFIDENCE; }
+            if av.get("hasShSgt").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SHIELD_SERGEANT; }
+            if av.get("hasHOut").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_HOLD_OUT; }
+            if av.get("hasHH").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_HEAD_HUNTER; }
+            if av.get("hasBStab").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_BACKSTABBER; }
+            if av.get("hasLR").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_LONG_REACH; }
+            if av.get("hasMSp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAST_SPEAR; }
+            if av.get("hasSI").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SURVIVAL_INSTINCT; }
+            if av.get("hasConc").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_CONCUSSIVE_STRIKES; }
+            if av.get("hasTmp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_TEMPO; }
+            if av.get("hasExp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_EXPLOIT_OPENING; }
+            if av.get("hasSkr").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_SKIRMISHER; }
+            if av.get("hasBls").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BOLSTER; }
+            if av.get("hasPhx").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_PHALANX; }
+            if av.get("hasRat").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RATTLE; }
+            if av.get("hasReb").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_REBUKE; }
+            if av.get("hasVig").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_VIGILANT; }
+            if av.get("hasSwp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SWEEPING_STRIKES; }
+            if av.get("swpAct").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SWEEPING_ACTIVE; }
+            if av.get("hasWD").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_WHIRLING_DEATH; }
+            if let Some(wds) = av.get("wdSt").and_then(|x| x.as_u64()) {
+                a.whirling_death_stacks = wds.min(60) as u8;
+                if a.whirling_death_stacks > 0 { a.perks2 |= PERK2_WHIRLING_DEATH; }
+            }
+            if av.get("hasFAS").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FROM_ALL_SIDES; }
+            if let Some(fas) = av.get("fasSt").and_then(|x| x.as_u64()) {
+                a.from_all_sides_stacks = fas.min(60) as u8;
+            }
+            if av.get("hasSBrc").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_STEADY_BRACE; }
+            if av.get("sbrcBrk").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_STEADY_BRACE_BROKEN; }
+            if av.get("hasMoS").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAN_OF_STEEL; }
+            if av.get("hasFUp").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_FOLLOW_UP; }
+            if av.get("isFUp").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_FOLLOW_UP; }
+            if let Some(fup) = av.get("fUpP").and_then(|x| x.as_u64()) {
+                a.follow_up_procs = fup.min(20) as u8;
+            }
+            if av.get("hasAng").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_ANGLER; }
+            if av.get("angNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_ANGLER_NET_6AP; }
+            if av.get("isBBlade").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_BEARDED_BLADE; }
+            if av.get("isTA").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_TAKE_AIM; }
+            if let Some(rt) = av.get("ratT").and_then(|x| x.as_i64()) {
+                if rt > 0 {
+                    a.effects |= EFF_RATTLED;
+                    a.rattled_turns = rt.clamp(1, 5) as i8;
+                }
+            } else if av.get("isRat").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_RATTLED;
+                a.rattled_turns = a.rattled_turns.max(1);
+            }
+            if av.get("isLind").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_LINDWURM_FLAG; }
+            if av.get("immFire").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_IMM_FIRE; }
+            if av.get("hasRes").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RESILIENT; }
+            if av.get("hasAil").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_AILING; }
+            if let Some(nd) = av.get("negDur").and_then(|x| x.as_i64()) {
+                a.neg_status_dur = nd.clamp(-4, 4) as i8;
+            }
+            if av.get("hasSng").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_SANGUINARY; }
+            if av.get("hasBld").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_BLOODLUST; }
+            if let Some(bs) = av.get("bldSt").and_then(|x| x.as_u64()) {
+                a.bloodlust_stacks = bs.min(2) as u8;
+                if a.bloodlust_stacks > 0 {
+                    a.perks2 |= PERK2_BLOODLUST;
+                }
+            }
+            if av.get("hasJug").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_JUGGERNAUT; }
+            if av.get("hasIJug").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks2 |= PERK2_BGP_IRON_JUGGERNAUT;
+                a.flags |= FL_IMM_KB;
+                if a.ijug_dmg == 0 {
+                    a.ijug_dmg = 8;
+                }
+            }
+            if let Some(ijd) = av.get("ijDmg").and_then(|x| x.as_u64()) {
+                a.ijug_dmg = ijd.min(60) as u8;
+            }
+            if av.get("ijChg").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_IJUG_CHARGED; }
+            if av.get("hasPReg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_REGEN; }
+            if av.get("hasNReg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_NECRO_REGEN; }
+            if av.get("hasFoI").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_FLESH_OF_IRON; }
+            if let Some(mr) = av.get("minReg").and_then(|x| x.as_u64()) {
+                a.minion_hp_regen = mr.min(120) as u8;
+            }
+            if let Some(mar) = av.get("minAReg").and_then(|x| x.as_u64()) {
+                a.minion_arm_regen = mar.min(120) as u8;
+            }
+            if av.get("hasSoft").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SOFTEN_BLOWS; }
+            if av.get("softU").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.soften_blows_used = 1;
+            }
+            if let Some(pks) = av.get("perks").and_then(|x| x.as_array()) {
+                for pk in pks {
+                    let ps = pk.as_str().unwrap_or("");
+                    a.perks |= perk_str_to_bit(ps);
+                    a.perks2 |= perk2_str_to_bit(ps);
+                    if ps == "perk.bgp_iron_juggernaut" {
+                        a.flags |= FL_IMM_KB;
+                        if a.ijug_dmg == 0 {
+                            a.ijug_dmg = 8;
+                        }
+                    } else if ps == "perk.rf_fencer" {
+                        a.passing_step_cfg &= !PSCFG_REQ_CUTTING;
+                    } else if ps == "perk.rf_swordmaster_blade_dancer" {
+                        a.passing_step_cfg &= !PSCFG_REQ_OFFHAND_FREE;
+                    }
+                }
+            }
+            if let Some(psc) = av.get("psCfg").and_then(|x| x.as_u64()) {
+                a.passing_step_cfg = (psc & 0x07) as u8;
+            }
+            if (a.perks2 & PERK2_RESILIENT) != 0 && av.get("negDur").is_none() {
+                a.neg_status_dur = -1;
+            }
+            if av.get("isCmd").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RF_COMMANDED; }
+            if av.get("isDent").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_DENTED_ARMOR; }
+            if let Some(st_seal) = av.get("sealT").and_then(|x| x.as_u64()) {
+                match st_seal {
+                    1 => a.effects |= EFF_BGP_SEAL_VANGUARD,
+                    2 => a.effects |= EFF_BGP_SEAL_CENTER,
+                    3 => a.effects |= EFF_BGP_SEAL_SHADOW,
+                    _ => {}
+                }
+            }
+            if av.get("hasVes").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_BGP_VESSEL; }
+            if av.get("hasUnl").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.perks |= PERK_PALE_UNLIFE;
+                if av.get("unlUsed").and_then(|x| x.as_bool()).unwrap_or(false) {
+                    a.unlife_used = 1;
+                }
+            }
+            if av.get("hasPlg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_PLAGUE; }
+            if av.get("hasRot").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_ROT_STENCH; }
+            if av.get("hasSip").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_SOUL_SIPHON; }
+            if av.get("hasFly").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NECRO_FLY_SWARM; }
+            if av.get("hasNGM").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NECRO_GRANDMASTER; }
+            if av.get("hasPath").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PATHFINDER; }
+            if av.get("hasOvw").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_OVERWHELM; }
+            if av.get("has9L").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NINE_LIVES; }
+            if av.get("hasSB").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_STEEL_BROW; }
+            if av.get("nlUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.nine_lives_used = 1;
+            }
+            if av.get("is9LBuff").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_NINE_LIVES_BUFF;
+                a.nine_lives_buff_turns = 1;
+            }
+            if av.get("bfUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.battle_flow_spent = 1;
+            }
+            if let Some(kft) = av.get("kfT").and_then(|x| x.as_i64()) {
+                a.kf_turns = kft.clamp(0, 10) as i8;
+            }
+            if let Some(sngu) = av.get("sngU").and_then(|x| x.as_u64()) {
+                a.sanguinary_uses = sngu.min(4) as u8;
+            }
+            if let Some(hh) = av.get("hhSt").and_then(|x| x.as_u64()) {
+                if hh > 0 { a.head_hunter_ready = 1; }
+            }
+            if av.get("isBtE").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_BETWEEN_THE_EYES; }
+            if av.get("isCT").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_CHEAP_TRICK; }
+            if av.get("ctUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.cheap_trick_spent = 1;
+            }
+            if av.get("isSpr").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SPRINT; }
+            if let Some(tst) = av.get("tmpSt").and_then(|x| x.as_u64()) {
+                a.tempo_stacks = tst.min(20) as u8;
+            }
+            if av.get("tmpCarry").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.tempo_carry_over = 1;
+            }
+            if let Some(tap) = av.get("tmpApB").and_then(|x| x.as_i64()) {
+                a.tempo_ap_bonus = tap.clamp(0, 6) as i8;
+            }
+            if let Some(tfat) = av.get("tmpFatSt").and_then(|x| x.as_u64()) {
+                a.tempo_fat_stacks = tfat.min(20) as u8;
+            } else if a.tempo_carry_over != 0 || a.tempo_ap_bonus > 0 {
+                a.tempo_fat_stacks = a.tempo_stacks;
+            }
+            if av.get("isRotReg").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_PALE_ROT_REGEN; }
+            if av.get("isDBurst").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_PALE_DEATH_BURST; }
+            if av.get("dbUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.death_burst_used = 1;
+            }
+            if av.get("isFirstS").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_PALE_FIRST_STRIKE; }
+            if av.get("isUny").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_UNYIELDING; }
+            if av.get("isFleshF").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_PALE_FLESH_FRENZY; }
+            if av.get("isDeadCmd").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_PALE_DEAD_CMD; }
+            if let Some(dcd) = av.get("devCd").and_then(|x| x.as_u64()) {
+                a.devastating_cd_until = dcd.min(u16::MAX as u64) as u16;
+            }
+            if let Some(dip) = av.get("diPct").and_then(|x| x.as_u64()) {
+                if dip > 0 && dip < 100 {
+                    a.effects |= EFF_DEEP_IMPACT;
+                    a.deep_impact_pct = dip.clamp(50, 100) as u8;
+                }
+            } else if av.get("isDI").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_DEEP_IMPACT;
+                a.deep_impact_pct = 85;
+            }
+            if av.get("isHookSh").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_HOOKED_SHIELD; }
+            if av.get("hkRefUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.hook_ap_refund_used = 1;
+            }
+            if av.get("isCovAlly").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_COVERING_ALLY; }
+            if av.get("isCovBy").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_COVERED_BY_ALLY; }
+            if av.get("isFGuard").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_FEINT_GUARD; }
+            if av.get("isFHaste").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_FEINT_HASTE;
+                a.feint_haste_round = av.get("fHasteR").and_then(|x| x.as_u64()).unwrap_or(state.round as u64).min(u16::MAX as u64) as u16;
+            }
+            if av.get("tempLB").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_ONSLAUGHT_TEMP_LB; }
+            if let Some(onsr) = av.get("onsR").and_then(|x| x.as_i64()) {
+                if onsr > 0 {
+                    a.effects |= EFF_ONSLAUGHT;
+                    a.onslaught_rounds = onsr.clamp(1, 10) as i8;
+                }
+            } else if av.get("isOns").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_ONSLAUGHT;
+                a.onslaught_rounds = 1;
+            }
+            if let Some(adr_t) = av.get("adrT").and_then(|x| x.as_i64()) {
+                if adr_t > 0 {
+                    a.effects |= EFF_ADRENALINE;
+                    a.adrenaline_turns = adr_t.clamp(1, 3) as i8;
+                }
+            } else if av.get("isAdr").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_ADRENALINE;
+                a.adrenaline_turns = 1;
+            }
+            if let Some(hxt) = av.get("hexT").and_then(|x| x.as_i64()) {
+                a.hex_turns = hxt.clamp(0, 10) as i8;
+            }
+            a.decisive_stacks = av.get("decSt").and_then(|x| x.as_u64()).unwrap_or(0).min(3) as u8;
+            if av.get("isNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_NET; }
+            if av.get("isWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_WEB; }
+            if av.get("isRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_ROOTED; }
+            if av.get("isStun").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_STUNNED; a.stun_turns = 1; }
+            if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
+            if av.get("isRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RIPOSTE; }
+            if av.get("hasEnG").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_EN_GARDE; }
+            if let Some(hstr) = av.get("hstR").and_then(|x| x.as_i64()) {
+                if hstr > 0 {
+                    a.effects |= EFF_HOLD_STEADY;
+                    a.hold_steady_turns = hstr.clamp(1, 10) as i8;
+                }
+            } else if av.get("isHoldS").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_HOLD_STEADY;
+                a.hold_steady_turns = a.hold_steady_turns.max(2);
+            }
+            if av.get("gBone").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects |= EFF_GRAFT_BONE;
+                a.bone_arm_pool = av.get("gBoneP").and_then(|x| x.as_i64()).unwrap_or(60).max(0) as i16;
+                a.bone_thorns = if a.bone_arm_pool > 0 {
+                    av.get("gBoneT").and_then(|x| x.as_i64()).unwrap_or(15).max(0) as i16
+                } else {
+                    0
+                };
+            }
+            if av.get("gTend").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_GRAFT_TENDON; }
+            if av.get("livBond").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_PALE_LIVING_BOND; }
+            a.will = av.get("will").and_then(|x| x.as_i64()).unwrap_or(65) as i16;
+            a.possessed_turns = av.get("posT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.possessed_turns > 0 {
+                a.effects |= EFF_POSSESSED;
+                a.possess_will = av.get("posW").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
+            }
+            a.infusion_turns = av.get("infT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.infusion_turns > 0 { a.effects |= EFF_INFUSED; }
+            a.curse_turns = av.get("curT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.curse_turns > 0 {
+                a.effects |= EFF_CURSED;
+                a.curse_decay = av.get("curD").and_then(|x| x.as_i64()).unwrap_or(10).clamp(0, 100) as i8;
+            }
+            a.prey_turns = av.get("preyT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.prey_turns > 0 { a.effects |= EFF_PALE_PREY; }
+            a.knee_arrow_turns = av.get("kneeT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.knee_arrow_turns > 0 { a.effects |= EFF_KNEE_ARROW; }
+            a.daze_turns = av.get("dazeT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.daze_turns > 0 { a.effects |= EFF_DAZED; }
+            a.stagger_turns = av.get("stagT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.stagger_turns > 0 { a.effects |= EFF_STAGGERED; }
+            a.undead_poison_turns = av.get("uPoisT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.undead_poison_turns > 0 { a.effects |= EFF_UNDEAD_POISON; }
+            a.corpse_poison_turns = av.get("cPoisT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            if a.corpse_poison_turns > 0 { a.effects2 |= EFF2_PALE_CORPSE_POISON; }
+            if let Some(gp) = av.get("gPoisT").and_then(|x| x.as_i64()) {
+                a.poison_turns = gp.clamp(0, 20) as i8;
+                if a.poison_turns > 0 { a.effects |= EFF_POISONED; }
+            } else if av.get("sPoisT").is_none() {
+                a.poison_turns = av.get("poisT").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, 20) as i8;
+                if a.poison_turns > 0 { a.effects |= EFF_POISONED; }
+            }
+            if let Some(sp) = av.get("sPoisT").and_then(|x| x.as_i64()) {
+                if sp > 0 {
+                    a.spider_poison_turns = sp.clamp(1, 20) as i8;
+                    a.spider_poison_stacks = av.get("sPoisSt").and_then(|x| x.as_u64()).unwrap_or(1).clamp(1, 8) as u8;
+                    a.effects2 |= EFF2_SPIDER_POISON;
+                }
+            }
+            if av.get("sPoisTick").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                a.spider_poison_ticked_round = state.round.max(1);
+            }
+            if let Some(rem) = av.get("sPoisRemSt").and_then(|x| x.as_u64()) {
+                a.spider_poison_unticked = rem.min(8) as u8;
+            }
+
+            a.parse_pale_combat(av, false);
+
+            if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
+                a.parse_live_skill_slots(sk_slots);
+                if (a.effects & EFF_TAKE_AIM) != 0 {
+                    for si in 0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                        if a.skill_slots[si].ssid == SSID_FIRE_HANDGONNE && a.skill_slots[si].max_r >= 3 {
+                            a.skill_slots[si].max_r -= 1;
+                        }
+                    }
+                }
+            }
+            // Gen 88 (#63): Only fall back to base `TAC_MON_TAIL_SLAM` from legacy `canTail` when `skSlots` supplied no variant.
+            if (a.tac_abil_mask & TAC_MON_TAIL_SLAM_ANY) == 0
+                && av.get("canTail").and_then(|x| x.as_bool()).unwrap_or(false)
+            {
+                a.tac_abil_mask |= TAC_MON_TAIL_SLAM;
+            }
+            if let Some(dr) = av.get("discRem").and_then(|x| x.as_u64()) {
+                a.discerning_uses_left = dr.min(10) as u8;
+            }
+            if let Some(sbh) = av.get("sbHealC").and_then(|x| x.as_u64()) {
+                a.sb_heal_charges = sbh.min(10) as u8;
+            }
+            let has_live_ap_max = av.get("apMax").is_some();
+            let has_live_vis = av.get("vis").is_some();
+            let has_live_fat_rec = av.get("fatRec").is_some();
+            let has_live_reach = av.get("reach").is_some();
+            has_live_reach_arr[uid] = has_live_reach;
+            let mut has_live_mvc = false;
+            if let Some(mvc) = av.get("mvC").and_then(|x| x.as_array()) {
+                if mvc.len() >= 6 {
+                    has_live_mvc = true;
+                    a.mv_ap = [
+                        mvc[0].as_u64().unwrap_or(2).clamp(1, 8) as u8,
+                        mvc[2].as_u64().unwrap_or(3).clamp(1, 8) as u8,
+                        mvc[4].as_u64().unwrap_or(4).clamp(1, 8) as u8,
+                    ];
+                    a.mv_fat = [
+                        mvc[1].as_u64().unwrap_or(4).clamp(0, 40) as u8,
+                        mvc[3].as_u64().unwrap_or(6).clamp(0, 40) as u8,
+                        mvc[5].as_u64().unwrap_or(14).clamp(0, 40) as u8,
+                    ];
+                } else {
+                    a.init_default_mv_costs();
+                }
+            } else {
+                a.init_default_mv_costs();
+            }
+            // Gen 88 (#20): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
+            a.unbake_live_actor_stats(has_live_ap_max, has_live_mvc, has_live_vis, has_live_fat_rec, has_live_reach);
+            a.hydrate_default_skill_slots();
+            a.init_swamp_state(
+                state.tile_is_swamp(a.tile),
+                av.get("inSwp").and_then(|x| x.as_bool()),
+                av.get("immSwp").and_then(|x| x.as_bool()),
+            );
+            explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
+            state.actors[uid] = a;
+            state.occ_actor[a.tile as usize] = uid as i16;
+            state.n_actors += 1;
+        }
+        state.finalize_lone_wolf_root_states(&explicit_lw);
+        if state.legacy_g82 {
+            // Exact ac6a0fd Frozen Gen 82 turn-queue construction for head-to-head blind comparisons
+            state.active_uid = -1;
+            for j in 0..state.n_actors {
+                state.push_tq(j as u16);
+            }
+        } else {
+            state.active_uid = if root_uid < state.n_actors { root_uid as i16 } else { -1 };
+            // Reconstruct remaining turn queue (`tq`) strictly from public payload when non-empty;
+            // Gen 86 P0 fix: if `tq` is absent OR empty (`[]`) while other living combatants still have
+            // `is_turn_done == 0`, force canonical initiative fallback and increment `LIVE_TQ_FALLBACK_COUNT`.
+            let any_other_pending = (0..state.n_actors).any(|j| {
+                if j == root_uid {
+                    return false;
+                }
+                let aj = &state.actors[j];
+                aj.alive() && !aj.non_combatant() && aj.is_turn_done == 0
+            });
+            if let Some(tq_arr) = v.get("tq").and_then(|x| x.as_array()) {
+                let mut seen_tq = [false; MAX_ACTORS];
+                if root_uid < MAX_ACTORS {
+                    seen_tq[root_uid] = true;
+                }
+                for qv in tq_arr {
+                    if let Some(qid) = qv.as_i64() {
+                        for j in 0..state.n_actors {
+                            if ext_ids[j] == qid {
+                                if !seen_tq[j] && state.actors[j].alive() && state.actors[j].is_turn_done == 0 {
+                                    seen_tq[j] = true;
+                                    state.push_tq(j as u16);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if state.tq_head == state.tq_tail && any_other_pending {
+                LIVE_TQ_FALLBACK_COUNT.fetch_add(1, Ordering::Relaxed);
+                let mut pend: Vec<(u8, f32, i64, usize)> = Vec::with_capacity(state.n_actors);
+                for j in 0..state.n_actors {
+                    if j == root_uid {
+                        continue;
+                    }
+                    let aj = &state.actors[j];
+                    if aj.alive() && !aj.non_combatant() && aj.is_turn_done == 0 {
+                        pend.push((aj.wait_spent, aj.effective_initiative(), ext_ids[j], j));
+                    }
+                }
+                pend.sort_by(|x, y| {
+                    x.0.cmp(&y.0)
+                        .then_with(|| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal))
+                        .then(x.2.cmp(&y.2))
+                });
+                for (_, _, _, j) in pend {
+                    state.push_tq(j as u16);
+                }
+            }
+        }
+        // Second mini-pass: restore cross-actor external ID references (`hitIds`, `expIds`, `hexTgt`, `charmBy`, `covTgt`, `covBy`, `hkLastTgt`, `masterId`, `soulMarkId`) & unbake live Fly Swarm aura
+        for (uid, av) in raw_a.iter().take(state.n_actors).enumerate() {
+            let resolve_ext = |eid: i64| -> Option<usize> {
+                if eid < 0 { return None; }
+                (0..state.n_actors).find(|&j| ext_ids[j] == eid)
+            };
+            if let Some(hids) = av.get("hitIds").and_then(|x| x.as_array()) {
+                for hv in hids {
+                    if let Some(j) = hv.as_i64().and_then(resolve_ext) {
+                        state.actors[uid].hit_enemies_mask |= 1u64 << (j.min(63));
+                    }
+                }
+            }
+            if let Some(eids) = av.get("expIds").and_then(|x| x.as_array()) {
+                for ev in eids {
+                    if let Some(j) = ev.as_i64().and_then(resolve_ext) {
+                        state.actors[uid].exploit_mask |= 1u64 << (j.min(63));
+                    }
+                }
+            }
+            if let Some(sids) = av.get("swpIds").and_then(|x| x.as_array()) {
+                for sv in sids {
+                    if let Some(j) = sv.as_i64().and_then(resolve_ext) {
+                        state.actors[uid].sweeping_targets_mask |= 1u64 << (j.min(63));
+                    }
+                }
+            }
+            if let Some(j) = av.get("hexTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].effects |= EFF_HEX_MASTER;
+                state.actors[uid].hex_link_uid = j as i8;
+                if state.actors[uid].hex_turns <= 0 {
+                    state.actors[uid].hex_turns = 1;
+                }
+            }
+            if let Some(j) = av.get("charmBy").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].charmed_by_uid = j as i16;
+            }
+            if let Some(j) = av.get("covTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                let had_cov = (state.actors[uid].effects2 & EFF2_COVERING_ALLY) != 0;
+                state.actors[uid].cover_ally_uid = j as i16;
+                state.actors[uid].effects2 |= EFF2_COVERING_ALLY;
+                if !had_cov {
+                    state.actors[uid].r1_msk_unbaked += 15.0;
+                    state.actors[uid].r1_rsk_unbaked += 15.0;
+                    state.actors[uid].r1_mdef_unbaked += 15.0;
+                    state.actors[uid].r1_rdef_unbaked += 15.0;
+                }
+                state.actors[j].covered_by_uid = uid as i16;
+                state.actors[j].effects |= EFF_COVERED_BY_ALLY;
+            }
+            if let Some(j) = av.get("covBy").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].covered_by_uid = j as i16;
+                state.actors[uid].effects |= EFF_COVERED_BY_ALLY;
+                if state.actors[j].cover_ally_uid < 0 {
+                    state.actors[j].cover_ally_uid = uid as i16;
+                    if (state.actors[j].effects2 & EFF2_COVERING_ALLY) == 0 {
+                        state.actors[j].effects2 |= EFF2_COVERING_ALLY;
+                        state.actors[j].r1_msk_unbaked += 15.0;
+                        state.actors[j].r1_rsk_unbaked += 15.0;
+                        state.actors[j].r1_mdef_unbaked += 15.0;
+                        state.actors[j].r1_rdef_unbaked += 15.0;
+                    }
+                }
+            }
+            if let Some(j) = av.get("hkLastTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].hook_last_target_uid = j as i16;
+            }
+            if let Some(j) = av.get("masterId").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].master_uid = j as i16;
+                if state.actors[uid].is_undead()
+                    && state.actors[j].alive()
+                    && (state.actors[j].perks & PERK_NECRO_FLY_SWARM) != 0
+                {
+                    state.actors[uid].perks2 |= PERK2_FLY_SWARM_MINION;
+                }
+            }
+            // Gen 88 (#16/#26): Per-actor / per-player-roster / per-faction `IsSpent` propagation AFTER `skSlots`!
+            if av.get("holdUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                state.mark_hold_steady_spent_for(uid);
+            }
+            if av.get("blitzUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                state.mark_blitzkrieg_spent_for(uid);
+            }
+            if av.get("onsUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                state.mark_onslaught_spent_for(uid);
+            }
+        }
+        // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) and root Phalanx reach (+adj) after all actors/links are resolved
+        for uid in 0..state.n_actors {
+            let k = state.fly_swarm_adj_minions(uid);
+            if k > 0 {
+                state.actors[uid].fly_swarm_root_k = k.min(6) as u8;
+                let add = (k * 3) as f32;
+                state.actors[uid].r1_msk_unbaked += add;
+                state.actors[uid].r1_mdef_unbaked += add;
+                state.actors[uid].brav = (state.actors[uid].brav + (k * 3) as i16).min(500);
+            }
+            if has_live_reach_arr[uid]
+                && state.actors[uid].disarm_turns == 0
+                && !state.actors[uid].is_ranged()
+                && (state.actors[uid].perks2 & PERK2_PHALANX) != 0
+            {
+                let phx = crate::hex::adj_phalanx_allies(&state, uid);
+                if phx > 0 {
+                    state.actors[uid].reach = ((state.actors[uid].reach as i32) - phx).clamp(0, 60) as i8;
+                }
+            }
+        }
+        if let Some(sm_id) = v.get("soulMarkId").and_then(|x| x.as_i64()) {
+            if sm_id >= 0 {
+                for j in 0..state.n_actors {
+                    if ext_ids[j] == sm_id && state.actors[j].alive() {
+                        state.soul_chain_marked_uid = j as i16;
+                        if (state.actors[j].effects & EFF_PALE_BOUND_SOUL) == 0 {
+                            state.actors[j].effects |= EFF_PALE_BOUND_SOUL;
+                            state.actors[j].r1_mdef_unbaked += 10.0;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        // Resolve same-round Squad Coherence blackboard focus external ID if visible
+        if let Some(sf_id) = v.get("squadFocusId").and_then(|x| x.as_i64()) {
+            if sf_id >= 0 {
+                for j in 0..state.n_actors {
+                    if ext_ids[j] == sf_id && state.actors[j].alive() && state.actors[j].side == 1 {
+                        state.squad_focus_uid = j as i16;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    state.init_actor_count = state.n_actors;
+    state.capture_wight_adjacency();
+    crate::policy::refresh_public_focus_blackboard(&mut state);
+    Ok((state, root_uid))
+}

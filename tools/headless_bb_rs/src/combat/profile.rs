@@ -1,0 +1,361 @@
+//! Attack selection, approach tiles and action costs.
+
+use crate::state::*;
+
+#[derive(Copy, Clone, Debug)]
+pub struct AttackProfile {
+    pub is_ranged: bool,
+    pub is_aoe: bool,
+    pub is_stun: bool,
+    pub is_disarm: bool,
+    pub is_decap: bool,
+    pub is_knockback: bool,
+    pub is_repel: bool,
+    pub is_pummel: bool,
+    pub is_puncture: bool,
+    pub is_hook: bool,
+    pub is_aimed: bool,
+    pub is_spider_bite: bool,
+    pub is_hyena_bite: bool,
+    pub is_knee_arrow: bool,
+    pub is_shield_bash: bool,
+    pub is_soul_strike: bool,
+    pub is_corpse_shot: bool,
+    pub is_handgonne: bool,
+    pub is_free_counter: bool,
+    pub is_crush_armor: bool,
+    pub is_lash: bool,
+    pub is_gash: bool,
+    pub is_gouge: bool,
+    pub is_devastating: bool,
+    pub is_lunge: bool,
+    pub is_split_man: bool,
+    pub sec_flags: u16,
+    pub ghost_touch: bool,
+    pub nether_step: bool,
+    pub later_hit: bool,
+    pub cascade: bool,
+    pub is_whirl_extra: bool,
+    pub is_follow_up: bool,
+    pub no_hitchance: bool,
+    pub dmg_meta: u8,
+    pub ap_cost: i16,
+    pub fat_cost: i16,
+    pub fat_is_final: bool,
+    pub min_r: i32,
+    pub max_r: i32,
+    pub hit_bonus: i32,
+    pub dist_pen: i32,
+    pub dir_mult: f32,
+    pub arm_mult: f32,
+    pub dmg_mult: f32,
+    pub use_shield: bool,
+}
+
+impl AttackProfile {
+    pub fn primary_of(a: &FlatActor) -> Self {
+        let is_r = a.is_ranged();
+        let pri_is_sm = !is_r && (a.pri_is_split_man != 0 || (!a.has_skill_slot(SSID_PRIMARY_MELEE) && a.has_skill_slot(SSID_SPLIT_MAN)));
+        let pri_ssid = if is_r {
+            SSID_PRIMARY_RANGED
+        } else if !a.has_skill_slot(SSID_PRIMARY_MELEE) && a.has_skill_slot(SSID_SPLIT_MAN) {
+            SSID_SPLIT_MAN
+        } else {
+            SSID_PRIMARY_MELEE
+        };
+        let (mut ap_c, mut fat_c) = a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16);
+        let (min_r_v, max_r_v) = a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32);
+        let (pri_sl, pri_dm) = match a.find_skill_slot_with_meta(pri_ssid) {
+            Some((sl, dm)) => (Some(sl), dm),
+            None => (None, 0),
+        };
+        let slot_dmg_mult = pri_sl
+            .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 })
+            .unwrap_or(1.0);
+        let slot_arm_mult = pri_sl
+            .and_then(|sl| if sl.arm_mult_pct > 0 { Some(a.arm_mult * (sl.arm_mult_pct as f32) * 0.01) } else { None })
+            .unwrap_or(a.arm_mult);
+        let slot_dir_mult = pri_sl
+            .and_then(|sl| if sl.dir_mult_pct > 0 { Some((sl.dir_mult_pct as f32) * 0.01) } else { None })
+            .unwrap_or(a.dir_mult);
+        let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
+        // Gen 87 Pillar 1: Zero Double-Discounting for Spear Mastery & Vigorous Assault when `FL2_LIVE_SKILLS` is active!
+        if !is_r && (a.perks & PERK_MAST_SPEAR) != 0 && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
+            let max_sp_mv = if a.is_2h() { 0 } else { 1 };
+            if is_live && a.live_spear_zero_baked != 0 {
+                // Live slot already carries 0 AP & half fatigue; un-bake on 2nd swing or excess movement inside MCTS.
+                if a.spear_mastery_spent != 0 || a.tiles_moved > max_sp_mv {
+                    ap_c = (a.pri_ap as i16).max(4);
+                    fat_c = (fat_c * 2).max(a.pri_fat as i16);
+                }
+            } else if !is_live && a.spear_mastery_spent == 0 && a.tiles_moved <= max_sp_mv {
+                ap_c = 0;
+                fat_c /= 2;
+            }
+        }
+        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 {
+            if is_live {
+                let red_root = (a.live_tiles_moved_at_root / 2) as i16;
+                if a.used_skill != 0 {
+                    // Vigorous Assault is consumed on first skill execution -> restore pre-VA root cost.
+                    if red_root > 0 {
+                        ap_c = (ap_c + red_root).min((a.pri_ap as i16).max(4));
+                        let inv = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                        fat_c = ((fat_c as f32) / inv).round() as i16;
+                    }
+                } else {
+                    let red_now = (a.tiles_moved / 2) as i16;
+                    let delta = red_now - red_root;
+                    if delta > 0 {
+                        ap_c = (ap_c - delta).max(1);
+                        let m_root = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                        let m_now = (1.0 - 0.10 * (red_now as f32)).max(0.5);
+                        fat_c = ((fat_c as f32) * (m_now / m_root)).floor() as i16;
+                    }
+                }
+            } else if a.used_skill == 0 && a.tiles_moved >= 2 {
+                let red = (a.tiles_moved / 2) as i16;
+                ap_c = (ap_c - red).max(1);
+                fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
+            }
+        }
+        Self {
+            is_ranged: is_r,
+            is_aoe: false,
+            is_stun: false,
+            is_disarm: false,
+            is_decap: false,
+            is_knockback: false,
+            is_repel: false,
+            is_pummel: false,
+            is_puncture: false,
+            is_hook: false,
+            is_aimed: false,
+            is_spider_bite: (a.skills & SK_SPIDER_BITE) != 0,
+            is_hyena_bite: (a.skills & SK_HYENA_BITE) != 0,
+            is_knee_arrow: false,
+            is_shield_bash: false,
+            is_soul_strike: false,
+            is_corpse_shot: false,
+            is_handgonne: false,
+            is_free_counter: false,
+            is_crush_armor: false,
+            is_lash: false,
+            is_gash: false,
+            is_gouge: false,
+            is_devastating: false,
+            is_lunge: false,
+            is_split_man: pri_is_sm,
+            sec_flags: pri_sl.map(|s| s.sec_flags16()).unwrap_or(0),
+            ghost_touch: false,
+            nether_step: false,
+            later_hit: false,
+            cascade: a.pri_is_cascade,
+            is_whirl_extra: false,
+            is_follow_up: false,
+            no_hitchance: (pri_dm & SDMG_NO_HITCHANCE) != 0,
+            dmg_meta: pri_dm,
+            ap_cost: ap_c,
+            fat_cost: fat_c,
+            fat_is_final: true,
+            min_r: min_r_v,
+            max_r: max_r_v,
+            hit_bonus: a.pri_hit_b as i32,
+            dist_pen: a.pri_dist_pen as i32,
+            dir_mult: slot_dir_mult,
+            arm_mult: slot_arm_mult,
+            dmg_mult: slot_dmg_mult,
+            use_shield: a.pri_use_sh != 0,
+        }
+    }
+
+    /// Universal secondary single-target attack profile (`SSID_SECONDARY_ATTACK` or paired `SSID_SPLIT_MAN`),
+    /// driven dynamically by `SkillSlot` cost, range, hit bonus, dmg/armor/direct multipliers, and `SEC_FL_*` flags.
+    pub fn secondary_of(a: &FlatActor) -> Option<Self> {
+        let (sl, sec_dm) = a.secondary_attack_slot_with_meta()?;
+        let mut p = Self::primary_of(a);
+        let is_r = (sl.flags & SSLOT_FL_RANGED) != 0;
+        let sf = sl.sec_flags16();
+        p.is_ranged = is_r;
+        p.is_aoe = false;
+        p.is_split_man = sl.ssid == SSID_SPLIT_MAN;
+        p.sec_flags = sf;
+        p.dmg_meta = sec_dm;
+        p.no_hitchance = (sec_dm & SDMG_NO_HITCHANCE) != 0;
+        p.is_crush_armor = (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0;
+        p.is_lash = (sf & SEC_FL_FORCE_HEAD) != 0;
+        p.is_gash = (sf & SEC_FL_BLEED_GASH) != 0;
+        p.is_gouge = (sf & SEC_FL_GOUGE) != 0;
+        p.is_devastating = (sf & SEC_FL_DEVASTATING_BLOW) != 0;
+        p.is_lunge = (sf & SEC_FL_LUNGE) != 0;
+        p.cascade = (sf & SEC_FL_CASCADE_3HIT) != 0;
+        p.fat_is_final = true;
+
+        let (mut ap_c, mut fat_c) = a.slot_ap_fat(sl.ssid, sl.ap_cost as i16, sl.fat_cost as i16);
+        let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
+        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 {
+            if is_live {
+                let red_root = (a.live_tiles_moved_at_root / 2) as i16;
+                if a.used_skill != 0 && red_root > 0 {
+                    ap_c = (ap_c + red_root).min((sl.ap_cost as i16).max(4) + red_root);
+                    let inv = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                    fat_c = ((fat_c as f32) / inv).round() as i16;
+                } else if a.used_skill == 0 {
+                    let red_now = (a.tiles_moved / 2) as i16;
+                    let delta = red_now - red_root;
+                    if delta > 0 {
+                        ap_c = (ap_c - delta).max(1);
+                        let m_root = (1.0 - 0.10 * (red_root as f32)).max(0.5);
+                        let m_now = (1.0 - 0.10 * (red_now as f32)).max(0.5);
+                        fat_c = ((fat_c as f32) * (m_now / m_root)).floor() as i16;
+                    }
+                }
+            } else if a.used_skill == 0 && a.tiles_moved >= 2 {
+                let red = (a.tiles_moved / 2) as i16;
+                ap_c = (ap_c - red).max(1);
+                fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
+            }
+        }
+        let (min_r_v, max_r_v) = a.slot_range(sl.ssid, sl.min_r as i32, sl.max_r as i32);
+        p.ap_cost = ap_c;
+        p.fat_cost = fat_c;
+        p.min_r = min_r_v;
+        p.max_r = max_r_v;
+        p.hit_bonus = sl.hit_bonus as i32;
+        if p.is_gash && !p.is_gouge && p.hit_bonus == 0 {
+            p.hit_bonus = 5;
+        }
+        p.dmg_mult = if p.is_lunge {
+            (a.stat_initiative() / 87.5).clamp(0.35, 2.0)
+        } else if sl.dmg_mult_pct > 0 {
+            (sl.dmg_mult_pct as f32) * 0.01
+        } else if p.is_devastating {
+            1.40
+        } else {
+            1.0
+        };
+        p.arm_mult = if sl.arm_mult_pct > 0 {
+            a.arm_mult * (sl.arm_mult_pct as f32) * 0.01
+        } else if p.is_crush_armor {
+            a.arm_mult * 2.0
+        } else {
+            a.arm_mult
+        };
+        p.dir_mult = if sl.dir_mult_pct > 0 {
+            (sl.dir_mult_pct as f32) * 0.01
+        } else if p.is_devastating {
+            (a.dir_mult + 0.30).min(1.0)
+        } else {
+            a.dir_mult
+        };
+        p.use_shield = if p.is_lash {
+            true // Shield ignored dynamically in `calc_hitchance` unless target has EFF_SHIELDWALL!
+        } else {
+            (sl.flags & SSLOT_FL_IGNORE_SH) == 0
+        };
+        Some(p)
+    }
+}
+
+#[inline]
+pub fn deathblow_applies(tgt: &FlatActor) -> bool {
+    tgt.daze_turns > 0
+        || tgt.stun_turns > 0
+        || tgt.distracted_turns > 0
+        || tgt.is_rooted()
+        || (tgt.effects & (EFF_DAZED | EFF_STUNNED | EFF_NET | EFF_WEB | EFF_ROOTED | EFF_DISTRACTED | EFF_SLEEPING)) != 0
+}
+
+/// Find a legal landing tile for `actives.lunge` (empty unblocked neighbor of `tgt_tile` at distance 1 from `atk_tile`,
+/// with `|ΔLevel| <= 1` to both `atk_tile` and `tgt_tile`).
+#[inline]
+pub fn find_lunge_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i16 {
+    if atk_tile < 0 || tgt_tile < 0 || b.map.tile_dist(atk_tile, tgt_tile) != 2 {
+        return -1;
+    }
+    let al = b.map.levels[atk_tile as usize];
+    let tl = b.map.levels[tgt_tile as usize];
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tgt_tile as usize][dir];
+        if nb >= 0
+            && (nb as usize) < b.map.n_tiles
+            && b.occ_actor[nb as usize] < 0
+            && b.map.static_blocked[nb as usize] == 0
+            && b.map.tile_dist(atk_tile, nb) == 1
+        {
+            let nl = b.map.levels[nb as usize];
+            if (nl - al).abs() <= 1 && (nl - tl).abs() <= 1 {
+                return nb;
+            }
+        }
+    }
+    -1
+}
+
+/// Find an intervening actor adjacent to `tgt_uid` strictly closer to `atk_uid` (ranged cover blocker).
+/// Exempts allied units when attacker has `perk.rf_through_the_ranks` (`PERK2_THROUGH_THE_RANKS`).
+#[inline]
+pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize) -> Option<usize> {
+    let at = b.actors[atk_uid].tile;
+    let tt = b.actors[tgt_uid].tile;
+    if at < 0 || tt < 0 {
+        return None;
+    }
+    let d = b.map.tile_dist(at, tt);
+    if d < 2 {
+        return None;
+    }
+    let has_ttr = (b.actors[atk_uid].perks2 & PERK2_THROUGH_THE_RANKS) != 0;
+    let atk_side = b.actors[atk_uid].side;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tt as usize][dir];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && b.map.tile_dist(at, nb) < d {
+            let bu = b.occ_actor[nb as usize] as usize;
+            if bu != atk_uid && b.actors[bu].alive() {
+                if has_ttr && b.actors[bu].side == atk_side {
+                    continue;
+                }
+                return Some(bu);
+            }
+        }
+    }
+    None
+}
+
+/// Exact Reforged 0.9.3 `actives.recover` Hard Constraint:
+/// Legal iff `tiles_moved == 0 && used_skill == 0 && ap >= min(9, ap_max)` (`Wait -> Recover` allowed;
+/// `Berserk / Move / Attack -> Recover` strictly forbidden!).
+#[inline]
+pub fn can_use_recover(a: &FlatActor) -> bool {
+    if (a.skills & SK_RECOVER) == 0 || !a.uses_fatigue() {
+        return false;
+    }
+    a.tiles_moved == 0 && a.used_skill == 0 && a.ap >= a.ap_max.min(9)
+}
+
+#[inline]
+pub fn execute_recover(a: &mut FlatActor) -> bool {
+    if !can_use_recover(a) {
+        return false;
+    }
+    a.fat /= 2;
+    a.ap = 0;
+    a.used_skill = 1;
+    a.is_turn_done = 1;
+    true
+}
+
+/// Exact Reforged 0.9.3 `perk_quick_hands` AP cost:
+/// 1 free swap/turn (`quick_hands_spent == 0`), NEVER Shields, NEVER 2H melee <-> 2H melee.
+#[inline]
+pub fn quick_hands_swap_ap(a: &FlatActor, new_is_shield: bool, new_is_2h_melee: bool) -> i16 {
+    let has_qh = (a.perks & (PERK_QUICK_HANDS | PERK_HYBRIDIZATION)) != 0;
+    let old_is_2h_melee = a.is_2h() && !a.is_ranged();
+    let both_2h_melee = old_is_2h_melee && new_is_2h_melee;
+    let need_drop_off = new_is_2h_melee && a.has_shield();
+    if has_qh && a.quick_hands_spent == 0 && !new_is_shield && !both_2h_melee && !need_drop_off {
+        0
+    } else {
+        4
+    }
+}

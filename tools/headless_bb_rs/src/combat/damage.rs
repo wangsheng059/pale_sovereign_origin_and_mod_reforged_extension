@@ -1,0 +1,387 @@
+//! Armor, direct damage and expected damage calculations.
+
+use super::profile::{AttackProfile, deathblow_applies, find_ranged_cover_blocker};
+use super::ghost::{pale_attack_mult, pale_direct_bonus};
+use crate::state::*;
+
+/// Exact Reforged `onDamageReceived` (Armor + HP resolution) matching `engine.py:calc_hit_damage_received`.
+#[inline]
+pub fn calc_hit_damage_received(
+    tgt: &FlatActor,
+    atk: &FlatActor,
+    prof: &AttackProfile,
+    is_head: bool,
+    raw_reg: f32,
+    raw_arm: f32,
+    dir_frac: f32,
+) -> (i32, i32) {
+    calc_hit_damage_received_opts(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, true)
+}
+
+#[inline]
+pub(super) fn calc_hit_damage_received_opts(
+    tgt: &FlatActor,
+    atk: &FlatActor,
+    prof: &AttackProfile,
+    is_head: bool,
+    raw_reg: f32,
+    raw_arm: f32,
+    dir_frac: f32,
+    apply_head_mult: bool,
+) -> (i32, i32) {
+    let cur_arm = if is_head { tgt.head_arm } else { tgt.body_arm } as f32;
+    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
+
+    let mut ob_tot = 1.0f32;
+    let mut ob_reg = 1.0f32;
+    let mut ob_arm = 1.0f32;
+    let mut ob_dir = 1.0f32;
+
+    if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
+        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
+    }
+    if (tgt.perks & PERK_NIMBLE) != 0 {
+        ob_reg *= tgt.nimble_hp;
+        ob_arm *= tgt.nimble_arm;
+    }
+    if (tgt.perks & PERK_POISE) != 0 {
+        ob_reg *= tgt.poise_hp;
+        ob_arm *= tgt.poise_arm;
+    }
+    if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
+        if prof.is_ranged {
+            if (atk.flags & FL_IS_THROW) == 0 {
+                ob_reg *= 0.15; // Arrows / bolts / slings vs Ancient Skeletons
+            } else if atk.pri_is_pierce != 0 {
+                ob_reg *= 0.25; // Javelins vs Ancient Skeletons (throwing axes bypass!)
+            }
+        } else if atk.pri_is_pierce != 0 {
+            ob_reg *= 0.50; // Spears / pikes / daggers vs Ancient Skeletons
+        }
+    }
+    if ((tgt.perks & PERK_SOFTEN_BLOWS) != 0 || (tgt.effects & EFF_SOFTEN_QUIRK) != 0)
+        && tgt.soften_blows_used == 0
+        && !tgt.is_stunned()
+        && tgt.morale != MORALE_FLEEING
+        && atk.uid != tgt.uid
+    {
+        ob_tot *= 0.75;
+    }
+    if (tgt.effects & EFF_UNYIELDING) != 0 && tgt.hp_pct() < 0.5 {
+        ob_tot *= 0.85;
+    }
+    if (tgt.effects & EFF_BGP_SEAL_CENTER) != 0 {
+        ob_tot *= 0.90;
+    }
+    if (tgt.effects & EFF_CRUS_WARD) != 0 {
+        ob_tot *= 0.85;
+    }
+    if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
+        if tgt.possess_will > 0 {
+            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
+            ob_tot *= 1.0 - red;
+        } else {
+            ob_tot *= 0.75;
+        }
+    }
+    if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 && atk.uid != tgt.uid && !prof.no_hitchance {
+        let mos_pct = (cur_arm * 0.1).min(100.0);
+        ob_dir *= (1.0 - mos_pct * 0.01).max(0.0);
+    }
+
+    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot;
+    if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
+        recv_tot *= 1.10;
+    }
+    if (tgt.effects & EFF_INDOMITABLE) != 0 {
+        recv_tot *= 0.50;
+    }
+
+    let a_in = raw_arm * tgt.recv_arm * ob_arm * recv_tot;
+    let (a_hit, rem_a, arm_loss) = if dir_frac < 1.0 {
+        let ah = a_in.max(0.0).min(cur_arm);
+        let ra = cur_arm - ah;
+        let al = if ah > 0.0 { (ah.ceil() as i32).min(cur_arm as i32) } else { 0 };
+        (ah, ra, al)
+    } else {
+        (0.0, 0.0, 0)
+    };
+
+    let r_in = raw_reg * tgt.recv_reg * ob_reg * recv_tot;
+    let eff_dir = dir_frac * ob_dir;
+    let mut dmg = (r_in * eff_dir - rem_a * 0.10).max(0.0);
+    if rem_a <= 0.0 || dir_frac >= 1.0 {
+        dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0);
+    }
+
+    let mut h_m = atk.head_mult;
+    if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
+        h_m = h_m.max(2.0);
+    }
+    if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
+        h_m *= 1.5;
+    }
+    if apply_head_mult && is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
+        dmg *= h_m;
+    }
+    if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
+        let min_hp = (10.0 * recv_tot).floor().max(1.0);
+        dmg = min_hp;
+    }
+    let hp_dmg = (dmg.floor() as i32).max(0);
+    (hp_dmg, arm_loss)
+}
+
+/// Exact continuous-float expected `(hp_dmg, arm_dmg)` helper matching `engine.py:expected_damage_against`
+/// (avoids integer `ceil`/`floor` truncation bias on armor & HP preview!).
+#[inline]
+fn calc_expected_damage_part_f32(
+    tgt: &FlatActor,
+    atk: &FlatActor,
+    prof: &AttackProfile,
+    is_head: bool,
+    raw_reg: f32,
+    raw_arm: f32,
+    dir_frac: f32,
+    apply_head_mult: bool,
+) -> (f32, f32) {
+    let cur_arm = if is_head { tgt.head_arm } else { tgt.body_arm } as f32;
+    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
+
+    let mut ob_tot = 1.0f32;
+    let mut ob_reg = 1.0f32;
+    let mut ob_arm = 1.0f32;
+    let mut ob_dir = 1.0f32;
+
+    if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
+        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
+    }
+    if (tgt.perks & PERK_NIMBLE) != 0 {
+        ob_reg *= tgt.nimble_hp;
+        ob_arm *= tgt.nimble_arm;
+    }
+    if (tgt.perks & PERK_POISE) != 0 {
+        ob_reg *= tgt.poise_hp;
+        ob_arm *= tgt.poise_arm;
+    }
+    if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
+        if prof.is_ranged {
+            if (atk.flags & FL_IS_THROW) == 0 {
+                ob_reg *= 0.15; // Arrows / bolts / slings vs Ancient Skeletons
+            } else if atk.pri_is_pierce != 0 {
+                ob_reg *= 0.25; // Javelins vs Ancient Skeletons (throwing axes bypass!)
+            }
+        } else if atk.pri_is_pierce != 0 {
+            ob_reg *= 0.50; // Spears / pikes / daggers vs Ancient Skeletons
+        }
+    }
+    if ((tgt.perks & PERK_SOFTEN_BLOWS) != 0 || (tgt.effects & EFF_SOFTEN_QUIRK) != 0)
+        && tgt.soften_blows_used == 0
+        && !tgt.is_stunned()
+        && tgt.morale != MORALE_FLEEING
+        && atk.uid != tgt.uid
+    {
+        ob_tot *= 0.75;
+    }
+    if (tgt.effects & EFF_UNYIELDING) != 0 && tgt.hp_pct() < 0.5 {
+        ob_tot *= 0.85;
+    }
+    if (tgt.effects & EFF_BGP_SEAL_CENTER) != 0 {
+        ob_tot *= 0.90;
+    }
+    if (tgt.effects & EFF_CRUS_WARD) != 0 {
+        ob_tot *= 0.85;
+    }
+    if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
+        if tgt.possess_will > 0 {
+            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
+            ob_tot *= 1.0 - red;
+        } else {
+            ob_tot *= 0.75;
+        }
+    }
+    if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 && atk.uid != tgt.uid && !prof.no_hitchance {
+        let mos_pct = (cur_arm * 0.1).min(100.0);
+        ob_dir *= (1.0 - mos_pct * 0.01).max(0.0);
+    }
+
+    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot;
+    if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
+        recv_tot *= 1.10;
+    }
+    if (tgt.effects & EFF_INDOMITABLE) != 0 {
+        recv_tot *= 0.50;
+    }
+
+    let a_in = raw_arm * tgt.recv_arm * ob_arm * recv_tot;
+    let (a_hit, rem_a) = if dir_frac < 1.0 {
+        let ah = a_in.max(0.0).min(cur_arm);
+        (ah, cur_arm - ah)
+    } else {
+        (0.0, 0.0)
+    };
+
+    let r_in = raw_reg * tgt.recv_reg * ob_reg * recv_tot;
+    let eff_dir = dir_frac * ob_dir;
+    let mut dmg = (r_in * eff_dir - rem_a * 0.10).max(0.0);
+    if rem_a <= 0.0 || dir_frac >= 1.0 {
+        dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0);
+    }
+    let mut h_m = atk.head_mult;
+    if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
+        h_m = h_m.max(2.0);
+    }
+    if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
+        h_m *= 1.5;
+    }
+    if apply_head_mult && is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
+        dmg *= h_m;
+    }
+    if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
+        dmg = (10.0 * recv_tot).max(1.0);
+    }
+    (dmg.max(0.0), a_hit.max(0.0))
+}
+
+/// Deterministic expected `(hp_dmg, arm_dmg)` preview matching `engine.py:expected_damage_against`.
+pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32) {
+    let atk = &b.actors[atk_uid];
+    let tgt = &b.actors[tgt_uid];
+    let mut avg_base = if prof.ghost_touch { 20.0 } else { 0.5 * ((atk.dmg_min + atk.dmg_max) as f32) };
+    if atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
+        avg_base += 20.0;
+    }
+    let mut mult = prof.dmg_mult * atk.dmg_tot_mult * if prof.is_ranged { atk.ranged_mult } else { atk.melee_mult };
+    mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof.is_ranged);
+    if !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if (atk.effects & EFF_PALE_DEAD_CMD) != 0 && atk.side != tgt.side { mult *= 1.10; }
+    if (atk.effects & EFF_PALE_FIRST_STRIKE) != 0 && atk.side != tgt.side && tgt.turn_started == 0 && tgt.is_turn_done == 0 { mult *= 1.25; }
+    if (atk.effects & EFF_PALE_FLESH_FRENZY) != 0 {
+        let st = (((1.0 - atk.hp_pct()) * 10.0 + 1e-4).floor() as i32).clamp(0, 6);
+        mult *= 1.0 + (st as f32) * 0.05;
+    }
+    if !prof.is_ranged && (atk.possessed_turns > 0 || (atk.effects & EFF_POSSESSED) != 0) { mult *= 1.25; }
+    if atk.curse_turns > 0 || (atk.effects & EFF_CURSED) != 0 { mult *= 0.80; }
+    if !prof.is_ranged && (atk.perks2 & PERK2_EXPLOIT_OPENING) != 0 && (atk.exploit_mask & (1u64 << (tgt_uid.min(63)))) != 0 { mult *= 1.20; }
+    if (atk.effects & EFF_PALE_BOUND_SOUL) != 0 && tgt.is_chief() { mult *= 0.80; }
+    if (atk.undead_poison_turns > 0 || (atk.effects & EFF_UNDEAD_POISON) != 0) && !atk.is_undead() { mult *= 0.85; }
+    if atk.kf_turns > 0 { mult *= 1.25; }
+    if (atk.perks & PERK_DECISIVE) != 0 && atk.decisive_stacks >= 3 { mult *= 1.15; }
+    if (atk.effects & EFF_DISTRACTED) != 0 || atk.distracted_turns > 0 { mult *= 0.65; }
+    if (atk.effects & EFF_DAZED) != 0 || atk.daze_turns > 0 { mult *= 0.75; }
+    if (atk.effects & EFF_DEEP_IMPACT) != 0 { mult *= atk.deep_impact_mult(); }
+    if (atk.effects & EFF_CHEAP_TRICK) != 0 { mult *= 0.50; }
+    if (atk.effects & EFF_DENTED_ARMOR) != 0 { mult *= 0.80; }
+    if !prof.is_ranged && (atk.effects & EFF_MUSHROOMS) != 0 { mult *= 1.40; }
+    if (tgt.effects & EFF_BGP_SEAL_CENTER) == 0 && (tgt.flags & (FL_BEAST | FL_SUMMON)) == 0 && tgt.tile >= 0 {
+        for dir in 0..6 {
+            let nb = b.map.neighbors[tgt.tile as usize][dir];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let ou = b.occ_actor[nb as usize] as usize;
+                let oa = &b.actors[ou];
+                if oa.alive() && oa.side == tgt.side && !oa.is_stunned() && oa.morale != MORALE_FLEEING && (oa.effects & EFF_BGP_SEAL_CENTER) != 0 {
+                    mult *= 0.80;
+                    break;
+                }
+            }
+        }
+    }
+    if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) { mult *= 1.33; }
+    if (atk.perks & PERK_COUP_DE_GRACE) != 0 && (tgt.injury_count > 0 || tgt.is_stunned() || tgt.is_rooted()) { mult *= 1.20; }
+    let d = b.map.tile_dist(atk.tile, tgt.tile);
+    if prof.is_ranged && (atk.flags & FL_IS_THROW) != 0 && (atk.perks & PERK_MAST_THROWING) != 0 {
+        if d <= 2 { mult *= 1.30; } else if d == 3 { mult *= 1.20; }
+    }
+    let mut eff_dir_add = atk.dir_add + if prof.is_ranged { atk.dir_ranged_add } else { atk.dir_melee_add };
+    eff_dir_add += pale_direct_bonus(atk, tgt, prof);
+    if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) {
+        eff_dir_add += 0.20;
+    }
+    if (atk.effects & EFF_BGP_VESSEL) != 0 {
+        eff_dir_add += 0.12;
+    }
+    if (atk.effects & EFF_BGP_SEAL_SHADOW) != 0
+        && tgt.hp >= tgt.hp_max
+        && tgt.body_arm >= tgt.body_arm_max
+        && tgt.head_arm >= tgt.head_arm_max
+    {
+        eff_dir_add += 0.20;
+    }
+    if !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
+        if !atk.is_2h() {
+            eff_dir_add += if atk.has_shield() { 0.35 } else { 0.25 };
+        } else if prof.ap_cost <= 4 {
+            eff_dir_add += 0.15;
+        }
+    }
+    if prof.is_ranged
+        && (atk.perks & PERK_STEADY_BRACE) != 0
+        && (atk.flags & FL_IS_XBOW) != 0
+        && atk.tiles_moved == 0
+        && (atk.effects2 & EFF2_STEADY_BRACE_BROKEN) == 0
+    {
+        eff_dir_add += 0.10;
+    }
+    // Exact Reforged `perk_bullseye`: unobstructed ranged shot gains +0.10 (Bow) or +0.20 (other ranged) direct damage
+    if prof.is_ranged && (atk.perks & PERK_BULLSEYE) != 0 {
+        let used_ta = (atk.effects & EFF_TAKE_AIM) != 0 && (atk.flags & FL_IS_XBOW) != 0;
+        if used_ta || find_ranged_cover_blocker(b, atk_uid, tgt_uid).is_none() {
+            eff_dir_add += if (atk.flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
+        }
+    }
+    // Exact Reforged `special.rf_direct_damage_limiter`: cap at 0.95 with excess converted to chance for 1.0
+    let raw_dir = (prof.dir_mult + eff_dir_add).max(0.0);
+    let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
+        let p_full = (raw_dir - 0.95).min(0.95);
+        0.95 * (1.0 - p_full) + 1.0 * p_full
+    } else {
+        raw_dir.min(1.0)
+    };
+    let mut eff_avg_base = avg_base;
+    if !prof.is_ranged && (atk.effects & EFF_IJUG_CHARGED) != 0 {
+        eff_avg_base += (atk.ijug_dmg.max(6)) as f32;
+    }
+    let mut raw_reg = if prof.is_crush_armor { 0.0 } else { eff_avg_base * mult * atk.dmg_reg_mult };
+    let mut raw_arm = eff_avg_base * mult * prof.arm_mult;
+    if tgt.bone_arm_pool > 0 && raw_reg > 0.0 {
+        let absorb = (tgt.bone_arm_pool as f32).min(raw_reg);
+        let frac_rem = ((raw_reg - absorb) / raw_reg).max(0.0);
+        raw_reg -= absorb;
+        raw_arm *= frac_rem;
+    }
+    let (mut bh, mut ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, true);
+    let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true);
+    if prof.is_split_man {
+        // Exact vanilla/Reforged `split_man`: 100% primary bodypart + 50% opposite bodypart (no extra head crit mult on secondary hit).
+        let (sh_h, sh_a) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg * 0.50, raw_arm * 0.50, dir_m, false);
+        let (sb_h, sb_a) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg * 0.50, raw_arm * 0.50, dir_m, false);
+        bh += sh_h;
+        ba += sh_a;
+        hh += sb_h;
+        ha += sb_a;
+    }
+    let p_head = if prof.is_knee_arrow {
+        0.0
+    } else if prof.is_lash
+        || (atk.head_hunter_ready != 0 && (tgt.perks2 & PERK2_IMM_HEAD) == 0)
+        || ((atk.effects & EFF_PALE_FIRST_STRIKE) != 0
+            && atk.side != tgt.side
+            && tgt.hp_pct() < 0.50
+            && (tgt.perks2 & PERK2_IMM_HEAD) == 0)
+    {
+        1.0
+    } else {
+        let mut hc_v = atk.head_chance as i32;
+        if !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
+            hc_v += (0.5 * atk.effective_msk_float()).round() as i32;
+        }
+        if !prof.is_ranged && (prof.is_devastating || (prof.sec_flags & SEC_FL_DEVASTATING_BLOW) != 0) {
+            hc_v += 35;
+        }
+        (hc_v.clamp(0, 95) as f32) * 0.01
+    };
+    (
+        bh * (1.0 - p_head) + hh * p_head,
+        ba * (1.0 - p_head) + ha * p_head,
+    )
+}

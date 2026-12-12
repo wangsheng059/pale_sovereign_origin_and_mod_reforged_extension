@@ -1,0 +1,867 @@
+//! Movement costs, derived actor properties and normalization of live values.
+
+use super::flags::*;
+use super::actor::FlatActor;
+
+/// Apply Battle Brothers signed attribute multiplier (`val >= 0 -> floor(val * mult)`, `val < 0 -> floor(val / mult)`).
+/// Keeps identity when `mult == 1.0` and prevents a `< 1.0` penalty from buffing negative defenses.
+#[inline]
+pub fn apply_pos_mult_f32(val: f32, mult: f32) -> f32 {
+    if (mult - 1.0).abs() <= 1e-5 {
+        val
+    } else if val >= 0.0 {
+        (val * mult + 1e-4).floor()
+    } else {
+        (val / mult + 1e-4).floor()
+    }
+}
+
+impl FlatActor {
+    /// Populate default per-actor terrain movement costs (`[flat, rough/forest, swamp]`) when `mvC` is absent.
+    #[inline]
+    pub fn init_default_mv_costs(&mut self) {
+        if (self.perks & PERK_PATHFINDER) != 0 {
+            self.mv_ap = [2, 2, 3];
+            self.mv_fat = [2, 3, 7];
+        } else {
+            self.mv_ap = [2, 3, 4];
+            self.mv_fat = [4, 6, 14];
+        }
+    }
+
+    /// Compute exact single-step `(ap, fat)` cost into a neighbor tile with terrain class (`0=flat, 1=rough/forest, 2=swamp`)
+    /// and elevation difference `dl = (nb_lvl - u_lvl)`.
+    #[inline]
+    pub fn step_ap_fat(&self, terr_bad: u8, dl: i8) -> (i16, i16) {
+        let has_pf = (self.perks & PERK_PATHFINDER) != 0;
+        let cls = match terr_bad {
+            0 => 0usize,
+            2 => 2usize,
+            _ => 1usize,
+        };
+        let dl_abs = dl.abs();
+        let base_ap = if self.is_pale_ghost() {
+            2i16
+        } else {
+            (self.mv_ap[cls] as i16).max(1)
+        };
+        let mut step_ap = base_ap
+            + if self.is_pale_ghost() {
+                dl.max(0) as i16
+            } else if dl_abs > 0 && !has_pf {
+                1
+            } else {
+                0
+            }
+            + i16::from(self.pale.chill_turns);
+        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
+            step_ap -= 1;
+        }
+        if (self.effects & EFF_GRAFT_TENDON) != 0 {
+            step_ap -= 1;
+        }
+        if self.knee_arrow_turns > 0 || (self.effects & EFF_KNEE_ARROW) != 0 {
+            step_ap += 2;
+        }
+        if (self.effects & EFF_SPRINT) != 0 {
+            step_ap -= 1;
+        }
+        step_ap = step_ap.max(1);
+        let base_fat = (self.mv_fat[cls] as i16).max(0);
+        let elev_fat = if dl_abs > 0 { if has_pf { 2 } else { 4 } } else { 0 };
+        let mut step_fat = if self.uses_fatigue() { base_fat + elev_fat } else { 0 };
+        if (self.effects & EFF_SPRINT) != 0 && self.uses_fatigue() {
+            step_fat = (step_fat * 3 + 1) / 2;
+        }
+        (step_ap, step_fat)
+    }
+
+    #[inline]
+    pub fn non_combatant(&self) -> bool {
+        (self.flags & FL_NON_COMBATANT) != 0
+    }
+    #[inline]
+    pub fn is_undead(&self) -> bool {
+        (self.flags & FL_UNDEAD) != 0
+    }
+    #[inline]
+    pub fn is_summon(&self) -> bool {
+        (self.flags & FL_SUMMON) != 0
+    }
+    #[inline]
+    pub fn is_lich(&self) -> bool {
+        (self.flags & FL_LICH) != 0
+    }
+    #[inline]
+    pub fn is_chief(&self) -> bool {
+        (self.flags & FL_CHIEF) != 0
+    }
+    #[inline]
+    pub fn is_pale_mentor(&self) -> bool {
+        self.is_chief() && (self.skills & SK_MENTOR_MASK) != 0
+    }
+    #[inline]
+    pub fn is_ranged(&self) -> bool {
+        (self.flags & FL_IS_RANGED) != 0
+    }
+    #[inline]
+    pub fn is_2h(&self) -> bool {
+        (self.flags & FL_IS_2H) != 0
+    }
+    #[inline]
+    pub fn has_shield(&self) -> bool {
+        (self.flags & FL_HAS_SHIELD) != 0 && self.sh_cond > 0
+    }
+    #[inline]
+    pub fn is_rooted(&self) -> bool {
+        (self.effects & (EFF_NET | EFF_ROOTED | EFF_WEB)) != 0
+    }
+    #[inline]
+    pub fn is_stunned(&self) -> bool {
+        self.stun_turns > 0 || (self.effects & EFF_STUNNED) != 0
+    }
+    #[inline]
+    pub fn is_sleeping(&self) -> bool {
+        (self.effects & EFF_SLEEPING) != 0
+    }
+    #[inline]
+    pub fn is_swallowed(&self) -> bool {
+        (self.effects & EFF_SWALLOWED) != 0
+    }
+    #[inline]
+    pub fn uses_fatigue(&self) -> bool {
+        !self.is_undead() || self.is_pale_ghost()
+    }
+    #[inline]
+    pub fn hp_pct(&self) -> f32 {
+        (self.hp.max(0) as f32) / (self.hp_max.max(1) as f32)
+    }
+    #[inline]
+    pub fn has_zoc(&self) -> bool {
+        if !self.alive() || self.non_combatant() || self.morale == MORALE_FLEEING || self.is_stunned() || self.is_sleeping() || self.is_swallowed() || self.disarm_turns > 0 {
+            return false;
+        }
+        if self.is_ranged() {
+            return false;
+        }
+        true
+    }
+
+    #[inline]
+    pub fn morale_mult(&self) -> f32 {
+        if self.is_undead() || self.morale == MORALE_IGNORE {
+            return 1.0;
+        }
+        match self.morale {
+            MORALE_CONFIDENT => 1.10,
+            MORALE_WAVERING => 0.90,
+            MORALE_BREAKING => 0.80,
+            MORALE_FLEEING => 0.70,
+            _ => 1.0,
+        }
+    }
+
+    #[inline]
+    pub fn champion_def_mult(&self) -> f32 {
+        if (self.effects & EFF_CHAMPION) == 0 {
+            return 1.0;
+        }
+        if self.base_mdef >= 20 || self.base_rdef >= 20 || (self.base_mdef >= 15 && self.base_rdef >= 15) {
+            1.5625
+        } else {
+            1.25
+        }
+    }
+
+    #[inline]
+    pub fn shield_live_def(&self) -> (i32, i32) {
+        if !self.has_shield() {
+            return (0, 0);
+        }
+        let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+        let rf = if (self.effects & EFF_SHIELDWALL) != 0 {
+            1.0
+        } else {
+            let pen = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 0.25 } else { 0.50 };
+            (1.0 - pen * (self.fat as f32) / (self.fat_max.max(1) as f32)).max(0.0)
+        };
+        let mut md = ((self.sh_mdef as f32 * rf).floor() * sm).floor() as i32;
+        let mut rd = ((self.sh_rdef as f32 * rf).floor() * sm).floor() as i32;
+        // Exact Reforged `rf_hooked_shield_effect.nut`: reduces shield MDef/RDef by floor(def * 0.75) (leaving 25%).
+        if (self.effects & EFF_HOOKED_SHIELD) != 0 {
+            md -= ((md as f32) * 0.75).floor() as i32;
+            rd -= ((rd as f32) * 0.75).floor() as i32;
+        }
+        (md.max(0), rd.max(0))
+    }
+
+    /// Exact Reforged `bleeding_effect.nut` damage/debuff multiplier: Hold Out (0.5x) * Hyena Potion (0.5x) * Bleeder (2.0x).
+    #[inline]
+    pub fn rf_bleeding_mult(&self) -> f32 {
+        let mut m = 1.0f32;
+        if (self.perks & PERK_HOLD_OUT) != 0 { m *= 0.5; }
+        if (self.effects2 & EFF2_HYENA_POTION) != 0 { m *= 0.5; }
+        if (self.perks2 & PERK2_BLEEDER) != 0 { m *= 2.0; }
+        m
+    }
+
+    #[inline]
+    pub fn bleed_malus_mult(&self) -> f32 {
+        if self.bleed_stacks <= 0 {
+            return 1.0;
+        }
+        let bm = self.rf_bleeding_mult();
+        let debuff = (2.0 * (self.bleed_stacks as f32) / (self.hp.max(1) as f32)).min(0.50) * bm;
+        (1.0 - debuff).clamp(0.0, 1.0)
+    }
+
+    /// Dynamic `effects.rf_deep_impact` multiplier across all 5 stats (MSk, RSk, MDef, RDef, TotalDamage).
+    #[inline]
+    pub fn deep_impact_mult(&self) -> f32 {
+        if (self.effects & EFF_DEEP_IMPACT) == 0 {
+            return 1.0;
+        }
+        let pct = if self.deep_impact_pct == 0 || self.deep_impact_pct > 100 {
+            85
+        } else {
+            self.deep_impact_pct.max(50)
+        };
+        (pct as f32) * 0.01
+    }
+
+    /// Exact Reforged `perk_rf_tempo.nut::isEnabled`: requires perk, not disarmed, sword mainhand.
+    #[inline]
+    pub fn is_tempo_enabled(&self) -> bool {
+        (self.perks & PERK_TEMPO) != 0 && self.disarm_turns == 0 && (self.flags2 & FL2_HAS_SWORD_WEP) != 0
+    }
+
+    #[inline]
+    pub fn add_gain_ground_tile(&mut self, tile: i16) {
+        if tile < 0 {
+            return;
+        }
+        let n = (self.n_gain_ground_tiles as usize).min(8);
+        for i in 0..n {
+            if self.gain_ground_tiles[i] == tile {
+                return;
+            }
+        }
+        if n < 8 {
+            self.gain_ground_tiles[n] = tile;
+            self.n_gain_ground_tiles = (n + 1) as u8;
+        }
+    }
+
+    #[inline]
+    pub fn clear_gain_ground_tiles(&mut self) {
+        self.gain_ground_tiles = [-1; 8];
+        self.n_gain_ground_tiles = 0;
+    }
+
+    #[inline]
+    pub fn has_gain_ground_tile(&self, tile: i16) -> bool {
+        if tile < 0 {
+            return false;
+        }
+        let n = (self.n_gain_ground_tiles as usize).min(8);
+        for i in 0..n {
+            if self.gain_ground_tiles[i] == tile {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[inline]
+    pub fn effective_vision(&self) -> i32 {
+        let g_pen = if self.poison_turns > 0 && !self.is_undead() {
+            self.poison_turns as i32
+        } else {
+            0
+        };
+        ((self.vision as i32) - g_pen).max(1)
+    }
+
+    #[inline]
+    pub fn effective_tgt_attr(&self) -> f32 {
+        let mut t = if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 3 {
+            self.tgt_attr * 1.10
+        } else {
+            self.tgt_attr
+        };
+        if (self.effects & EFF_BGP_SEAL_CENTER) != 0 {
+            t *= 2.0;
+        }
+        t
+    }
+
+    /// Exact Reforged `rf_reach.nut`: halves effective reach when rooted (`ReachMult = 0.5`),
+    /// adds `rf_sweeping_strikes` (+3), `rf_whirling_death`, `rf_phalanx`, subtracts `rf_rattled` (-3),
+    /// and zeroes when disarmed or unable to AoO (ranged).
+    #[inline]
+    pub fn effective_reach(&self, phalanx_allies: i32) -> i32 {
+        if !self.alive() || self.non_combatant() || self.disarm_turns > 0 || self.is_ranged() {
+            return 0;
+        }
+        let mut r = (self.reach as i32) + (self.whirling_death_stacks as i32);
+        if (self.effects & EFF_SWEEPING_ACTIVE) != 0 {
+            r += 3;
+        }
+        if self.rattled_turns > 0 || (self.effects & EFF_RATTLED) != 0 {
+            r -= 3;
+        }
+        if (self.perks2 & PERK2_PHALANX) != 0 && phalanx_allies > 0 {
+            r += phalanx_allies;
+        }
+        if self.is_rooted() {
+            r = ((r as f32) * 0.5).floor() as i32;
+        }
+        r.max(0)
+    }
+
+    #[inline]
+    pub fn stat_initiative(&self) -> f32 {
+        let mut fat_m = 1.0f32;
+        if (self.perks & PERK_RELENTLESS) != 0 { fat_m *= 0.50; }
+        if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_m *= 0.50; }
+        let tempo_init = if self.is_tempo_enabled() { (self.tempo_stacks as f32) * 15.0 } else { 0.0 };
+        let mut v = (self.r1_init_base as f32) * if self.pale.malaise { 0.5 } else { 1.0 }
+            - (self.fat as f32) * fat_m * if self.pale.malaise { 1.2 } else { 1.0 }
+            + tempo_init;
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { v *= 1.15; }
+        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
+            v *= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
+        }
+        if self.bleed_stacks > 0 { v *= self.bleed_malus_mult(); }
+        if self.daze_turns > 0 { v *= 0.75; }
+        if self.stagger_turns > 0 { v *= 0.50; }
+        if self.is_rooted() { v *= 0.55; }
+        if self.poison_turns > 0 && !self.is_undead() { v -= 10.0 * (self.poison_turns as f32); }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { v += 50.0; }
+        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { v += 75.0; }
+        if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { v -= 50.0; }
+        if (self.effects & EFF_ONSLAUGHT) != 0 { v += 20.0; }
+        if (self.effects & EFF_BGP_VESSEL) != 0 { v += 10.0; }
+        if (self.effects2 & EFF2_FEINT_HASTE) != 0 { v += 30.0; }
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { v += 15.0; }
+        v
+    }
+
+    #[inline]
+    pub fn effective_bravery(&self) -> f32 {
+        let mut b = self.brav as f32;
+        if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 {
+            b += 10.0;
+        }
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 {
+            b += 15.0;
+        }
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 {
+            b *= 1.15;
+        }
+        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
+            b *= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
+        }
+        if self.bleed_stacks > 0 {
+            b *= self.bleed_malus_mult();
+        }
+        b
+    }
+
+    /// Exact Reforged `perk.rf_decisive` (2+ stacks: 0.85x) & `perk.rf_tempo` (locked `tempo_fat_stacks` from turn start).
+    #[inline]
+    pub fn active_skill_fat_cost(&self, base_fat: i16) -> i16 {
+        if base_fat <= 0 {
+            return 0;
+        }
+        let mut mult = 1.0f32;
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 2 {
+            mult *= 0.85;
+        }
+        if self.is_tempo_enabled() && self.tempo_fat_stacks > 0 {
+            mult *= (1.0 - 0.05 * (self.tempo_fat_stacks as f32)).max(0.0);
+        }
+        if (mult - 1.0).abs() > 1e-4 {
+            let raw = (base_fat as f32) * mult;
+            let rounded = (raw * 10.0).round() / 10.0;
+            rounded.ceil().max(0.0) as i16
+        } else {
+            base_fat
+        }
+    }
+
+    /// Reforged `perk.rf_second_wind`: waiting recovers AP up to `min(4, dynamic_ap_max())` even when last in queue.
+    #[inline]
+    pub fn can_second_wind_wait(&self) -> bool {
+        (self.perks & PERK_SECOND_WIND) != 0
+            && self.wait_spent == 0
+            && self.ap < 4i16.min(self.dynamic_ap_max())
+    }
+
+    /// Single-actor turn-loop continuation condition (decouples `ap >= 2` for unwaited Second Wind, 0-AP Passing Step / Gain Ground / Move Under Cover / Cheap Trick / Seal).
+    #[inline]
+    pub fn can_continue_turn(&self) -> bool {
+        if self.is_sleeping() || self.is_swallowed() {
+            return false;
+        }
+        self.ap >= 2
+            || self.can_second_wind_wait()
+            || (self.passing_step_ready != 0
+                && (self.skills & SK_PASSING_STEP) != 0
+                && !self.is_rooted()
+                && !self.has_shield())
+            || (self.n_gain_ground_tiles > 0
+                && (self.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0
+                && !self.is_rooted())
+            || (self.move_under_cover_ready != 0
+                && (self.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0
+                && !self.is_rooted())
+            || (self.ap >= 0 && (self.tac_abil_mask & TAC_BGP_SEAL_ANY) != 0)
+    }
+
+    #[inline]
+    pub fn effective_initiative(&self) -> f32 {
+        // Reforged `rf_covered_by_ally_effect.nut`: +5000 initiative for turn-order priority!
+        if (self.effects & EFF_COVERED_BY_ALLY) != 0 {
+            return 5000.0 + self.stat_initiative().max(0.0);
+        }
+        if (self.effects & EFF_ADRENALINE) != 0 {
+            return 2000.0 + (self.base_init as f32);
+        }
+        self.stat_initiative().max(0.0)
+    }
+
+    #[inline]
+    pub fn dodge_bonus(&self) -> i32 {
+        if (self.perks & PERK_DODGE) == 0 || self.morale == MORALE_FLEEING || self.is_stunned() {
+            return 0;
+        }
+        (self.stat_initiative().max(0.0) * 0.15).floor() as i32
+    }
+
+    #[inline]
+    pub fn skill_mult(&self) -> f32 {
+        let mut m = self.morale_mult() * self.pale.chill_mult();
+        if (self.effects & EFF_CHAMPION) != 0 {
+            m *= 1.15;
+        }
+        if self.overwhelm_stacks > 0 {
+            m *= (1.0 - 0.10 * (self.overwhelm_stacks as f32)).max(0.30);
+        }
+        m
+    }
+
+    #[inline]
+    pub fn effective_msk_float(&self) -> f32 {
+        let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty);
+        if self.wight_order {
+            v += 10.0;
+        }
+        if (self.effects & EFF_ONSLAUGHT) != 0 {
+            v += 10.0;
+        }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
+            v += if self.possess_will > 0 {
+                (self.possess_will / 5) as f32
+            } else {
+                15.0
+            };
+        }
+        if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
+            v -= 10.0;
+        }
+        if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
+            v -= 15.0;
+        }
+        v *= self.skill_mult();
+        v *= self.deep_impact_mult();
+        if (self.effects & EFF_DENTED_ARMOR) != 0 {
+            v *= 0.90;
+        }
+        v
+    }
+
+    #[inline]
+    pub fn effective_msk(&self) -> i32 {
+        (self.effective_msk_float() + 1e-6).floor().max(5.0) as i32
+    }
+
+    #[inline]
+    pub fn effective_rsk_float(&self) -> f32 {
+        let mut v = self.r1_rsk_unbaked - f32::from(self.weaken_penalty);
+        if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
+            v -= 10.0;
+        }
+        if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
+            v -= 15.0;
+        }
+        v *= self.skill_mult();
+        v *= self.deep_impact_mult();
+        if (self.effects & EFF_DENTED_ARMOR) != 0 {
+            v *= 0.90;
+        }
+        v
+    }
+
+    #[inline]
+    pub fn effective_rsk(&self) -> i32 {
+        (self.effective_rsk_float() + 1e-6).floor().max(5.0) as i32
+    }
+
+    #[inline]
+    pub fn effective_mdef(&self, adj_sw_allies: i32) -> i32 {
+        let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0
+            - f32::from(self.weaken_penalty) + self.pale.melee_defense_modifier();
+        if self.has_shield() {
+            let (live_sm, _) = self.shield_live_def();
+            v += (live_sm - self.r1_sh_mdef as i32) as f32;
+        }
+        if (self.perks & PERK_DODGE) != 0 {
+            v += (self.dodge_bonus() - self.r1_dodge_bonus as i32) as f32;
+        }
+        if (self.perks & PERK_SURVIVAL_INSTINCT) != 0 {
+            let si = (self.si_miss_stacks as f32) * 2.0 + (self.si_hit_stacks as f32) * 5.0;
+            v += si * self.champion_def_mult();
+        }
+        if self.from_all_sides_stacks > 0 {
+            v -= 5.0 * (self.from_all_sides_stacks as f32);
+        }
+        if (self.effects & EFF_PALE_BOUND_SOUL) != 0 {
+            v -= 10.0;
+        }
+        if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 {
+            v += 10.0;
+        }
+        if (self.effects & EFF_BGP_VESSEL) != 0 {
+            v += 5.0;
+        }
+        if (self.effects & EFF_MUSHROOMS) != 0 {
+            v -= 15.0;
+        }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 {
+            v -= 20.0;
+        }
+        if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
+            v -= 15.0;
+        }
+        if (self.effects2 & EFF2_FEINT_GUARD) != 0 {
+            v += 15.0;
+        }
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 {
+            v += 15.0;
+        }
+        if self.is_sleeping() {
+            return 0;
+        }
+        if self.is_rooted() {
+            // Exact Reforged `net_effect.nut`: MeleeDefenseMult = 0.75 (roots/web remain 0.55)
+            let rm = if (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0 {
+                0.75
+            } else {
+                0.55
+            };
+            v *= rm;
+        }
+        if self.is_stunned() {
+            v *= 0.50;
+        }
+        if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
+            let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+            let dm = self.champion_def_mult();
+            let sw_b = (((self.sh_mdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
+            v += sw_b;
+        }
+        v *= self.morale_mult();
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
+            v += 10.0;
+        }
+        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 {
+            v *= 0.65;
+        }
+        v *= self.deep_impact_mult();
+        (v * self.pale.chill_mult() + 1e-6).floor() as i32
+    }
+
+    #[inline]
+    pub fn effective_rdef(&self, adj_sw_allies: i32) -> i32 {
+        let mut v = self.r1_rdef_unbaked;
+        if self.has_shield() {
+            let (_, live_sr) = self.shield_live_def();
+            v += (live_sr - self.r1_sh_rdef as i32) as f32;
+        }
+        if (self.perks & PERK_DODGE) != 0 {
+            v += (self.dodge_bonus() - self.r1_dodge_bonus as i32) as f32;
+        }
+        if (self.perks & PERK_SURVIVAL_INSTINCT) != 0 {
+            let si = (self.si_miss_stacks as f32) * 2.0 + (self.si_hit_stacks as f32) * 5.0;
+            v += si * self.champion_def_mult();
+        }
+        if self.from_all_sides_stacks > 0 {
+            v -= 5.0 * (self.from_all_sides_stacks as f32);
+        }
+        if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 {
+            v += 10.0;
+        }
+        if (self.effects & EFF_MUSHROOMS) != 0 {
+            v -= 15.0;
+        }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 {
+            v -= 20.0;
+        }
+        if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
+            v -= 15.0;
+        }
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 {
+            v += 15.0;
+        }
+        if (self.effects & EFF_BGP_SEAL_VANGUARD) != 0 && !self.has_shield() {
+            return 0;
+        }
+        if self.is_sleeping() {
+            return 0;
+        }
+        if self.is_rooted() {
+            // Exact Reforged `net_effect.nut`: RangedDefenseMult = 0.55 (NOT 0.75!)
+            v *= 0.55;
+        }
+        if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
+            let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+            let dm = self.champion_def_mult();
+            let sw_b = (((self.sh_rdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
+            v += sw_b;
+        }
+        v *= self.morale_mult();
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
+            v += 10.0;
+        }
+        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 {
+            v *= 0.65;
+        }
+        v *= self.deep_impact_mult();
+        (v * self.pale.chill_mult() + 1e-6).floor() as i32
+    }
+
+    #[inline]
+    pub fn dynamic_ap_max(&self) -> i16 {
+        let tempo_ap = if self.is_tempo_enabled() { self.tempo_ap_bonus as i16 } else { 0 };
+        let mut m = self.ap_max + (self.vigilant_ap_bonus as i16) + tempo_ap;
+        if (self.effects & EFF_GRAFT_TENDON) != 0 {
+            m += 2;
+        }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
+            m += 3;
+        }
+        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
+            m += 4;
+        }
+        if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
+            m = (m - 1).max(2);
+        }
+        if (self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {
+            m = (m - 2).max(2);
+        }
+        if (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+            m = (m - 2).max(2);
+        }
+        if self.poison_turns > 0 && !self.is_undead() {
+            m = (m - (self.poison_turns as i16)).max(2);
+        }
+        m
+    }
+
+    /// Centralized Gen 88 (#20) live-state unbaking: call ONLY AFTER every perk, effect, turn counter, and skill slot is parsed.
+    /// Inverts live-baked AP max, terrain movement costs, initiative, bravery, MSk/RSk/MDef/RDef, Dodge, Vision, FatRec, Reach, and Shield baselines
+    /// so `dynamic_ap_max()`, `step_ap_fat()`, `stat_initiative()`, `effective_*()` match live stats at root with ZERO double-counting.
+    pub fn unbake_live_actor_stats(
+        &mut self,
+        has_live_ap_max: bool,
+        has_live_mvc: bool,
+        has_live_vis: bool,
+        has_live_fat_rec: bool,
+        has_live_reach: bool,
+    ) {
+        // 1. Unbake AP max (`getActionPointsMax()` already includes active buffs/debuffs in live payloads)
+        if has_live_ap_max {
+            let mut ap_u = self.ap_max;
+            if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { ap_u -= 4; }
+            if (self.effects & EFF_GRAFT_TENDON) != 0 { ap_u -= 2; }
+            if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { ap_u -= 3; }
+            if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { ap_u += 1; }
+            if (self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {
+                ap_u += 2;
+            }
+            if (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+                ap_u += 2;
+            }
+            if self.poison_turns > 0 && !self.is_undead() {
+                ap_u += self.poison_turns as i16;
+            }
+            if self.is_tempo_enabled() && self.tempo_ap_bonus > 0 {
+                ap_u -= self.tempo_ap_bonus as i16;
+            }
+            if self.vigilant_ap_bonus > 0 {
+                ap_u -= self.vigilant_ap_bonus as i16;
+            }
+            self.ap_max = ap_u.max(2);
+        }
+
+        // 1b. Unbake Vision (goblin poison -n), FatRec (pale corpse poison -5), and Reach (Sweeping/WD/Rattle/Root)
+        if has_live_vis && self.poison_turns > 0 && !self.is_undead() {
+            self.vision = ((self.vision as i16) + (self.poison_turns as i16)).clamp(1, 16) as i8;
+        }
+        if has_live_fat_rec && (self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0) && !self.is_undead() {
+            self.fat_rec = (self.fat_rec + 5).clamp(1, 80);
+        }
+        if has_live_reach && self.disarm_turns == 0 && !self.is_ranged() {
+            let mut r_u = self.reach as i32;
+            if self.is_rooted() {
+                r_u *= 2;
+            }
+            r_u -= self.whirling_death_stacks as i32;
+            if (self.effects & EFF_SWEEPING_ACTIVE) != 0 {
+                r_u -= 3;
+            }
+            if self.rattled_turns > 0 || (self.effects & EFF_RATTLED) != 0 {
+                r_u += 3;
+            }
+            self.reach = r_u.clamp(0, 60) as i8;
+        }
+
+        // 2. Unbake per-terrain movement AP/Fat costs (`mvC` from `getActionPointCosts` / `getFatigueCosts`)
+        if has_live_mvc {
+            let has_inf = self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0;
+            let has_tend = (self.effects & EFF_GRAFT_TENDON) != 0;
+            let has_knee = self.knee_arrow_turns > 0 || (self.effects & EFF_KNEE_ARROW) != 0;
+            let has_spr = (self.effects & EFF_SPRINT) != 0;
+            for k in 0..3 {
+                let mut ap_k = self.mv_ap[k] as i16;
+                if has_spr { ap_k += 1; }
+                if has_knee { ap_k -= 2; }
+                if has_tend { ap_k += 1; }
+                if has_inf { ap_k += 1; }
+                self.mv_ap[k] = ap_k.clamp(1, 8) as u8;
+                if has_spr && self.uses_fatigue() {
+                    self.mv_fat[k] = (((self.mv_fat[k] as f32) / 1.5).round() as i32).clamp(0, 40) as u8;
+                }
+            }
+        }
+
+        // 3. Unbake Initiative (`stat_initiative()` inverse)
+        let mut fat_init_m = 1.0f32;
+        if (self.perks & PERK_RELENTLESS) != 0 { fat_init_m *= 0.50; }
+        if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
+        let mut init_u = self.init as f32;
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { init_u -= 15.0; }
+        if (self.effects2 & EFF2_FEINT_HASTE) != 0 { init_u -= 30.0; }
+        if (self.effects & EFF_BGP_VESSEL) != 0 { init_u -= 10.0; }
+        if (self.effects & EFF_ONSLAUGHT) != 0 { init_u -= 20.0; }
+        if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { init_u += 50.0; }
+        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { init_u -= 75.0; }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { init_u -= 50.0; }
+        if self.poison_turns > 0 && !self.is_undead() { init_u += 10.0 * (self.poison_turns as f32); }
+        if self.is_rooted() { init_u /= 0.55; }
+        if self.stagger_turns > 0 { init_u /= 0.50; }
+        if self.daze_turns > 0 { init_u /= 0.75; }
+        if self.bleed_stacks > 0 { init_u /= self.bleed_malus_mult().max(0.25); }
+        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
+            init_u /= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
+        }
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { init_u /= 1.15; }
+        if self.is_tempo_enabled() && self.tempo_stacks > 0 {
+            init_u -= (self.tempo_stacks as f32) * 15.0;
+        }
+        init_u += (self.fat as f32) * fat_init_m * if self.pale.malaise { 1.2 } else { 1.0 };
+        if self.pale.malaise { init_u /= 0.5; }
+        self.r1_init_base = init_u.round().clamp(-200.0, 600.0) as i16;
+
+        // 4. Unbake Bravery (`effective_bravery()` inverse)
+        let mut br_u = self.brav as f32;
+        if self.bleed_stacks > 0 { br_u /= self.bleed_malus_mult().max(0.25); }
+        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
+            br_u /= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
+        }
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { br_u /= 1.15; }
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { br_u -= 15.0; }
+        if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { br_u -= 10.0; }
+        self.brav = br_u.round().clamp(1.0, 500.0) as i16;
+
+        // 5. Record Dodge & live Shield root anchors AFTER all effects (including EFF_HOOKED_SHIELD) are known
+        if (self.perks & PERK_DODGE) != 0 && self.morale != MORALE_FLEEING && !self.is_stunned() {
+            self.r1_dodge_bonus = ((self.init.max(0) as f32) * 0.15).floor() as i16;
+        } else {
+            self.r1_dodge_bonus = 0;
+        }
+        if self.has_shield() {
+            let (sh_m0, sh_r0) = self.shield_live_def();
+            self.r1_sh_mdef = sh_m0 as i16;
+            self.r1_sh_rdef = sh_r0 as i16;
+        } else {
+            self.r1_sh_mdef = 0;
+            self.r1_sh_rdef = 0;
+        }
+
+        // 6. Unbake MSk / RSk / MDef / RDef (`effective_*()` exact inverse)
+        let dent_m = if (self.effects & EFF_DENTED_ARMOR) != 0 { 0.90 } else { 1.0 };
+        let di_m = self.deep_impact_mult();
+        let sk_m = (self.skill_mult() * di_m * dent_m).max(0.20);
+        let poss_msk = if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
+            if self.possess_will > 0 { (self.possess_will / 5) as f32 } else { 15.0 }
+        } else {
+            0.0
+        };
+        self.r1_msk_unbaked = (self.msk as f32) / sk_m
+            + f32::from(self.weaken_penalty)
+            - if self.wight_order { 10.0 } else { 0.0 }
+            - if (self.effects & EFF_ONSLAUGHT) != 0 { 10.0 } else { 0.0 }
+            + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
+            + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
+            - poss_msk;
+        self.r1_rsk_unbaked = (self.rsk as f32) / sk_m
+            + f32::from(self.weaken_penalty)
+            + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
+            + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 };
+
+        let mut md_u = (self.mdef as f32) / (self.pale.chill_mult() * di_m).max(0.20);
+        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
+        md_u /= self.morale_mult().max(0.50);
+        if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
+            let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+            let dm = self.champion_def_mult();
+            md_u -= ((self.sh_mdef as f32 * sm).floor() * dm).floor();
+        }
+        if self.is_stunned() { md_u /= 0.50; }
+        if self.is_rooted() {
+            let rm = if (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0 { 0.75 } else { 0.55 };
+            md_u /= rm;
+        }
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { md_u -= 15.0; }
+        if (self.effects2 & EFF2_FEINT_GUARD) != 0 { md_u -= 15.0; }
+        if (self.effects2 & EFF2_COVERING_ALLY) != 0 { md_u += 15.0; }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 { md_u += 20.0; }
+        if (self.effects & EFF_MUSHROOMS) != 0 { md_u += 15.0; }
+        if (self.effects & EFF_BGP_VESSEL) != 0 { md_u -= 5.0; }
+        if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
+        if (self.effects & EFF_PALE_BOUND_SOUL) != 0 { md_u += 10.0; }
+        if self.from_all_sides_stacks > 0 { md_u += 5.0 * (self.from_all_sides_stacks as f32); }
+        self.r1_mdef_unbaked = md_u + f32::from(self.weaken_penalty) - self.pale.melee_defense_modifier();
+
+        let mut rd_u = (self.rdef as f32) / (self.pale.chill_mult() * di_m).max(0.20);
+        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { rd_u /= 0.65; }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
+        rd_u /= self.morale_mult().max(0.50);
+        if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
+            let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
+            let dm = self.champion_def_mult();
+            rd_u -= ((self.sh_rdef as f32 * sm).floor() * dm).floor();
+        }
+        if self.is_rooted() { rd_u /= 0.55; }
+        if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { rd_u -= 15.0; }
+        if (self.effects2 & EFF2_COVERING_ALLY) != 0 { rd_u += 15.0; }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 20.0; }
+        if (self.effects & EFF_MUSHROOMS) != 0 { rd_u += 15.0; }
+        if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { rd_u -= 10.0; }
+        if self.from_all_sides_stacks > 0 { rd_u += 5.0 * (self.from_all_sides_stacks as f32); }
+        self.r1_rdef_unbaked = rd_u;
+    }
+}

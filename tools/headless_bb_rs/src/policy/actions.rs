@@ -1,0 +1,148 @@
+//! Candidate layout and stable action, subtype and regime identifiers.
+
+use crate::state::{SSID_BOMB_ACID, SSID_BOMB_DAZE, SSID_BOMB_FIRE, SSID_BOMB_HOLY, SSID_BOMB_SMOKE};
+
+pub const REGIME_DEFAULT: u8 = 0;
+pub const REGIME_COVER_SCREEN: u8 = 1;
+pub const REGIME_AGGRESSIVE_HVT: u8 = 2;
+pub const REGIME_COUNTER_CONTROL: u8 = 3;
+pub const REGIME_ENEMY_AGGRO: u8 = 4; // Reforged Native Enemy AI alignment: high-aggression focus fire, flanking & 2-tile polearm sniping
+pub const REGIME_ENEMY_BC: u8 = 5;    // Gen 85: 80% Enemy BC (pure-CPU MLP) + 20% REGIME_ENEMY_AGGRO
+pub const REGIME_ENEMY_AGGRO_PURE: u8 = 6; // Explicit pure handwritten Aggro (bypassing Enemy BC for A/B benchmarks)
+
+pub const AOE_SWING_KIND: u8 = 38;
+pub const AOE_SPLIT_KIND: u8 = 39;
+pub const AOE_REAP_THRESH_KIND: u8 = 40;
+pub const FIRE_HANDGONNE_KIND: u8 = 41;
+pub const PUNCTURE_KIND: u8 = 42;
+pub const RIPOSTE_KIND: u8 = 43;
+pub const JUGGERNAUT_CHARGE_KIND: u8 = 44;
+pub const QH_SWAP_KIND: u8 = 45;
+pub const MOVE_ENGAGE_KIND: u8 = 46;
+pub const MOVE_RETREAT_KIND: u8 = 47;
+pub const MOVE_SCREEN_KIND: u8 = 48;
+pub const NETHER_STEP_KIND: u8 = 49;
+pub const BANSHEE_WAIL_KIND: u8 = 50;
+pub const HORRIFIC_WAIL_KIND: u8 = 51;
+pub const GHOST_TOUCH_KIND: u8 = 52;
+pub const ATTACK_PRIMARY_KIND: u8 = 53;
+pub const STEP_AND_ATTACK_KIND: u8 = 54;
+pub const MOVE_ANTI_CHARGE_KIND: u8 = 55;
+pub const MOVE_OCCUPY_CORPSE_KIND: u8 = 56;
+pub const HOLD_PASS_KIND: u8 = 57;
+pub const RELOAD_KIND: u8 = 58;
+pub const PASSING_STEP_KIND: u8 = 59;
+pub const HOLD_STEADY_KIND: u8 = 60;
+pub const BREAK_FREE_KIND: u8 = 61;
+pub const HOOK_SHIELD_KIND: u8 = 62;
+pub const LINE_BREAKER_KIND: u8 = 63;
+pub const SM_TACKLE_KIND: u8 = 64;
+pub const SM_STANCE_KIND: u8 = 65;
+pub const OFFICER_CMD_KIND: u8 = 66;
+pub const COMPANY_ORDER_KIND: u8 = 67;
+pub const TACTICAL_BUFF_KIND: u8 = 68;
+pub const ALLY_RESCUE_KIND: u8 = 69;
+pub const THROW_BOMB_KIND: u8 = 70;
+pub const UNLEASH_PET_KIND: u8 = 71;
+// Enemy-only monster Min-node kinds (never emitted to player client)
+pub const MON_HEX_KIND: u8 = 72;
+pub const MON_CHARM_KIND: u8 = 73;
+pub const MON_FEAST_KIND: u8 = 74;
+pub const MON_SWALLOW_KIND: u8 = 75;
+pub const MON_SERPENT_HOOK_KIND: u8 = 76;
+pub const MON_TAIL_SLAM_KIND: u8 = 77;
+pub const MON_GROW_SHIELD_KIND: u8 = 78;
+pub const MON_CRUSADER_KIND: u8 = 79;
+pub const PALE_SOUL_STRIKE_KIND: u8 = 80;
+pub const PALE_SOUL_CHAIN_KIND: u8 = 81;
+pub const PALE_SOUL_BIND_KIND: u8 = 82;
+pub const DEVASTATING_SWEEP_KIND: u8 = 83;
+pub const BGP_FEINT_KIND: u8 = 84;
+pub const RF_NET_PULL_KIND: u8 = 85;
+
+// Subtype constants for compact subtype-bearing kinds
+pub const SM_STANCE_HALF_SWORD: i16 = 1;
+pub const SM_STANCE_REVERSE_GRIP: i16 = 2;
+pub const SM_STANCE_MEISTERHAU: i16 = 3;
+
+pub const OFF_SUB_COMMAND: i16 = 1;
+pub const OFF_SUB_ENCOURAGE: i16 = 2;
+pub const OFF_SUB_BGP_DISCERNING: i16 = 3;
+pub const OFF_SUB_BGP_SEAL_VANGUARD: i16 = 4;
+pub const OFF_SUB_BGP_SEAL_CENTER: i16 = 5;
+pub const OFF_SUB_BGP_SEAL_SHADOW: i16 = 6;
+pub const OFF_SUB_BGP_SEAL: i16 = OFF_SUB_BGP_SEAL_VANGUARD;
+
+pub const ORD_SUB_BLITZKRIEG: i16 = 1;
+pub const ORD_SUB_ONSLAUGHT: i16 = 2;
+pub const ORD_SUB_HUNTING_HOUR: i16 = 3;
+pub const ORD_SUB_VOICE_DAVKUL: i16 = 4;
+pub const ORD_SUB_SB_MIRACLE: i16 = 5;
+
+pub const BUFF_SUB_BETWEEN_EYES: i16 = 1;
+pub const BUFF_SUB_CHEAP_TRICK: i16 = 2;
+pub const BUFF_SUB_SPRINT: i16 = 3;
+pub const BUFF_SUB_TAUNT: i16 = 4;
+pub const BUFF_SUB_FALCON: i16 = 5;
+pub const BUFF_SUB_MUSHROOMS: i16 = 6;
+pub const BUFF_SUB_ANTIDOTE: i16 = 7;
+pub const BUFF_SUB_ADJUST_ARMOR: i16 = 8;
+pub const BUFF_SUB_BEARDED_BLADE: i16 = 9;
+pub const BUFF_SUB_FOLLOW_UP: i16 = 10;
+
+pub const RESC_SUB_BREAK_FREE: i16 = 1;
+pub const RESC_SUB_WAKE_ALLY: i16 = 2;
+pub const RESC_SUB_BANDAGE: i16 = 3;
+pub const RESC_SUB_ADJUST_ARMOR_ALLY: i16 = 4;
+pub const RESC_SUB_SB_HEAL: i16 = 5;
+pub const RESC_SUB_MARROW_PASTE: i16 = 6;
+
+pub const BOMB_SUB_FIRE: i16 = 0;
+pub const BOMB_SUB_DAZE: i16 = 1;
+pub const BOMB_SUB_SMOKE: i16 = 2;
+pub const BOMB_SUB_ACID: i16 = 3;
+pub const BOMB_SUB_HOLY: i16 = 4;
+
+pub const CRUS_SUB_SANCTIFY: i16 = 1;
+pub const CRUS_SUB_HOLY_SMITE: i16 = 2;
+pub const CRUS_SUB_INDICTMENT: i16 = 3;
+pub const CRUS_SUB_REDEMPTION: i16 = 4;
+pub const CRUS_SUB_BLESSING: i16 = 5;
+pub const CRUS_SUB_INSPIRATION: i16 = 6;
+pub const CRUS_SUB_MERCY: i16 = 7;
+pub const CRUS_SUB_CLEANSE: i16 = 8;
+pub const CRUS_SUB_FLAGELLATE: i16 = 9;
+
+// Lindwurm multi-variant Tail Slam sub-modes stored in `CandidateAction::target_uid` on `MON_TAIL_SLAM_KIND = 77`
+pub const TAIL_SUB_AUTO: i16 = -1;
+pub const TAIL_SUB_STD: i16 = 0;
+pub const TAIL_SUB_BIG: i16 = 1;
+pub const TAIL_SUB_SPLIT: i16 = 2;
+pub const CRUS_SUB_ANCESTRAL_SUMMONS: i16 = 10;
+
+#[inline]
+pub fn bomb_ssid_from_sub(sub: i16) -> u8 {
+    match sub {
+        BOMB_SUB_FIRE => SSID_BOMB_FIRE,
+        BOMB_SUB_DAZE => SSID_BOMB_DAZE,
+        BOMB_SUB_SMOKE => SSID_BOMB_SMOKE,
+        BOMB_SUB_ACID => SSID_BOMB_ACID,
+        BOMB_SUB_HOLY => SSID_BOMB_HOLY,
+        _ => SSID_BOMB_FIRE,
+    }
+}
+
+pub const QH_SUB_STOW_NET: i16 = -2;
+pub const QH_SUB_BAG_POLEARM: i16 = -3;
+pub const QH_SUB_BAG_DAGGER: i16 = -4;
+pub const QH_SUB_BAG_THROW: i16 = -5;
+pub const QH_SUB_BAG_HANDGONNE: i16 = -6;
+
+/// Atomic candidate action representation for Phase D Ranking Network & Plan B IS-MCTS.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct CandidateAction {
+    pub kind: u8, // 0=base, 1=wait, 2=recover, 3=indom, 4=adren, 5=shieldwall, 6=net, 7=disarm, 8=stun, 9=push, 10=attack_alt, 11=decap, 12=take_aim, 13=aimed_shot, 14=rotation, 15=move_cover, 16=move_adv
+    pub dest_tile: i16,
+    pub target_uid: i16,
+    pub prio_q: i16,
+}

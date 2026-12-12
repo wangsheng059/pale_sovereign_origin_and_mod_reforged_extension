@@ -1,0 +1,464 @@
+//! Corpse actions, weakening, possession and mentor spells.
+
+use super::threat::enemy_threat_score;
+use crate::combat::{
+    apply_corpse_blast_stage, apply_direct_hp_damage, apply_fly_swarm_action_fatigue,
+    check_morale_dir, flush_pending_death_bursts, on_actor_used_active_skill,
+};
+use crate::state::*;
+
+/// Apply one `::BGP.Necro.applyBlast` hit (`DamageDirect = 0.0`, `BodyDamageMult = 1.0`, 25% head / 75% body).
+/// Gen 87 Pillar 1 #4 + Gen 88 (#18/#43): Exact 1:1 `bgp_corpse_explosion_skill.nut` + `necro.nut::applyBlast` execution.
+/// Reads `slot_ap_fat(SSID_CORPSE_EXPLOSION, 4, 12)` & `slot_range(..., 1, 6)`, allows occupied corpses,
+/// never hits allies, applies Stage-1 Blunt (`floor(max_hp * (0.20 + W/400))`, `1.0x` armor, `0.0` direct, once-per-blast Curse decay) +
+/// Stage-2 Cutting (`floor(rem_armor * 0.25)`, `1.5x` armor, `0.0` direct), Staggers 2 turns, and checks morale `-W/5`.
+pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || (b.actors[uid].skills & SK_CORPSE_EXP) == 0 {
+        return false;
+    }
+    if ct < 0 || (ct as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let ctu = ct as usize;
+    if (b.corpse_tile[ctu] & CORPSE_PRESENT) == 0 {
+        return false;
+    }
+    let (ce_ap, ce_fat) = b.actors[uid].slot_ap_fat(SSID_CORPSE_EXPLOSION, 4, 12);
+    let (ce_rmin, ce_rmax) = b.actors[uid].slot_range(SSID_CORPSE_EXPLOSION, 1, 6);
+    let d = b.map.tile_dist(b.actors[uid].tile, ct);
+    if d < ce_rmin || d > ce_rmax {
+        return false;
+    }
+    if b.actors[uid].ap < ce_ap || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + ce_fat > b.actors[uid].fat_max) {
+        return false;
+    }
+    let side = b.actors[uid].side;
+    let w = if b.actors[uid].will > 0 {
+        b.actors[uid].will as i32
+    } else {
+        (b.actors[uid].brav as i32 - 20).max(0)
+    };
+    let c_hp = b.corpse_max_hp[ctu].max(1) as f32;
+    let c_arm = b.corpse_armor[ctu].max(0) as f32;
+    let blunt_dmg = (c_hp * (0.20 + (w as f32) * 0.0025)).floor() as i32;
+    let cutting_dmg = if c_arm > 0.0 { (c_arm * 0.25).floor() as i32 } else { 0 };
+
+    b.corpse_tile[ctu] = 0;
+    b.corpse_max_hp[ctu] = 0;
+    b.corpse_armor[ctu] = 0;
+    b.corpse_armor_parts[ctu] = [-1; 4];
+    b.actors[uid].ap -= ce_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + ce_fat).min(b.actors[uid].fat_max);
+    }
+    on_actor_used_active_skill(b, uid, false);
+    apply_fly_swarm_action_fatigue(b, uid);
+
+    let morale_pen = -(w / 5);
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+    for i in 0..b.n_actors {
+        if b.actors[i].alive()
+            && !b.actors[i].non_combatant()
+            && !b.actors[i].is_immobile_mortar()
+            && b.actors[i].side != side
+            && b.actors[i].tile >= 0
+            && b.map.tile_dist(ct, b.actors[i].tile) <= 1
+        {
+            apply_corpse_blast_stage(b, uid, i, blunt_dmg, 1.0, true);
+            if cutting_dmg > 0 && b.actors[i].alive() {
+                apply_corpse_blast_stage(b, uid, i, cutting_dmg, 1.5, false);
+            }
+            if b.actors[i].alive() {
+                b.actors[i].effects |= EFF_STAGGERED;
+                b.actors[i].stagger_turns = b.actors[i].stagger_turns.max(2);
+                check_morale_dir(b, i, -1, morale_pen);
+            }
+        }
+    }
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+    if b.death_burst_defer_depth == 0 {
+        flush_pending_death_bursts(b);
+    }
+    true
+}
+
+/// Find a usable non-guard corpse on `tile` or any of its 6 neighbors (returns `-1` if none).
+/// Exact `necro_champion.nut:794` (`isGraftableCorpse`): explicitly excludes `CORPSE_GUARD` (`isGuardCorpse`)!
+#[inline]
+pub fn find_adj_or_self_corpse(b: &FlatBattleState, tile: i16) -> i16 {
+    if tile < 0 || (tile as usize) >= b.map.n_tiles {
+        return -1;
+    }
+    let c0 = b.corpse_tile[tile as usize];
+    if (c0 & CORPSE_PRESENT) != 0 && (c0 & CORPSE_GUARD) == 0 {
+        return tile;
+    }
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tile as usize][dir];
+        if nb >= 0 && (nb as usize) < b.map.n_tiles {
+            let cn = b.corpse_tile[nb as usize];
+            if (cn & CORPSE_PRESENT) != 0 && (cn & CORPSE_GUARD) == 0 {
+                return nb;
+            }
+        }
+    }
+    -1
+}
+
+/// Exact local `bgp_necro_flesh_reforge_skill.nut` + `bgp_graft_bone_effect.nut`:
+/// Uses per-actor `reforge_ap / reforge_fat / reforge_range` (base 4 AP / 15 Fat / Range 5;
+/// with `perk.bgp_necro_mastery`: 3 AP / 11 Fat / Range 5). REQUIRES & consumes corpse on target or adjacent tile.
+/// 1st graft: Bone Armor (`40 + floor(W/2)`) & Bone Thorns (`5 + floor(W/4)`), leaves HP & regular armor UNCHANGED!
+/// 2nd graft: Tendon (`+2 AP`, `-1 AP/tile`, `+15%` head hit), leaves HP & regular armor UNCHANGED!
+pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    if (b.actors[uid].skills & SK_FLESH_REFORGE) == 0 {
+        return false;
+    }
+    let has_bone = (b.actors[ti].effects & EFF_GRAFT_BONE) != 0;
+    let has_tendon = (b.actors[ti].effects & EFF_GRAFT_TENDON) != 0;
+    if has_bone && has_tendon {
+        return false;
+    }
+    let ap_c = (b.actors[uid].reforge_ap as i16).clamp(1, 9);
+    let raw_fat = (b.actors[uid].reforge_fat as i16).max(0);
+    let max_rng = (b.actors[uid].reforge_range as i32).max(1);
+    if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
+        return false;
+    }
+    let fc = b.actors[uid].active_skill_fat_cost(raw_fat);
+    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+        return false;
+    }
+    let use_ct = find_adj_or_self_corpse(b, b.actors[ti].tile);
+    if use_ct < 0 {
+        return false;
+    }
+    let cu = use_ct as usize;
+    b.corpse_tile[cu] = 0;
+    b.corpse_max_hp[cu] = 0;
+    b.corpse_armor[cu] = 0;
+    b.corpse_armor_parts[cu] = [-1; 4];
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    let w = if b.actors[uid].will > 0 { b.actors[uid].will } else { (b.actors[uid].brav - 20).max(0) };
+    if !has_bone {
+        b.actors[ti].effects |= EFF_GRAFT_BONE;
+        b.actors[ti].bone_arm_pool = 40 + (w / 2);
+        b.actors[ti].bone_thorns = 5 + (w / 4);
+    } else {
+        b.actors[ti].effects |= EFF_GRAFT_TENDON;
+        if b.actors[ti].is_turn_done == 0 {
+            b.actors[ti].ap += 2;
+        }
+        b.actors[ti].head_chance = (b.actors[ti].head_chance + 15).min(100);
+    }
+    true
+}
+
+/// Exact Raise Undead execution distinguishing local `bgp_necro_raise` (`raise_ap/fat/range`, 45% HP and remaining armor
+/// on ordinary corpses, full HP on Pale Corpse Shot) vs vanilla enemy `raise_undead` (5 AP / 20 Fat / 9R).
+pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, is_bgp: bool) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || b.n_actors >= MAX_ACTORS {
+        return false;
+    }
+    if rt < 0 || (rt as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let rtu = rt as usize;
+    if (b.corpse_tile[rtu] & CORPSE_PRESENT) == 0 || (b.corpse_tile[rtu] & CORPSE_GUARD) != 0 || b.occ_actor[rtu] >= 0 {
+        return false;
+    }
+    let (ap_c, fc, max_rng) = if is_bgp {
+        (b.actors[uid].raise_ap as i16, b.actors[uid].active_skill_fat_cost(b.actors[uid].raise_fat as i16), b.actors[uid].raise_range as i32)
+    } else {
+        let (ra, rf) = b.actors[uid].slot_ap_fat(SSID_RAISE_UNDEAD, 3, 10);
+        let (_, rr) = b.actors[uid].slot_range(SSID_RAISE_UNDEAD, 1, 9);
+        (ra, rf, rr.max(9))
+    };
+    if b.map.tile_dist(b.actors[uid].tile, rt) > max_rng {
+        return false;
+    }
+    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+        return false;
+    }
+    let side = b.actors[uid].side;
+    let is_pale_shot = b.corpse_tile[rtu] & CORPSE_PALE_SHOT != 0;
+    let raw_hp = b.corpse_max_hp[rtu].max(1);
+    let [head, body, head_max, body_max] = b.corpse_armor_parts[rtu];
+    let legacy = b.corpse_armor[rtu].max(0);
+    let (r_hp, r_hp_max, r_arm, r_arm_max, r_head, r_head_max) = if is_bgp && is_pale_shot {
+        (100, 100, 0, 0, 0, 0)
+    } else if is_bgp {
+        let r_head = if head >= 0 { head } else { legacy * 3 / 4 };
+        let r_body = if body >= 0 { body } else { legacy };
+        (((i32::from(raw_hp) * 45 / 100) as i16).max(1), raw_hp,
+         r_body, body_max.max(r_body), r_head, head_max.max(r_head))
+    } else {
+        let hp = raw_hp.clamp(85, 220);
+        let body = legacy.min(260);
+        (hp, hp, body, body, body * 3 / 4, body * 3 / 4)
+    };
+    b.corpse_tile[rtu] = 0;
+    b.corpse_max_hp[rtu] = 0;
+    b.corpse_armor[rtu] = 0;
+    b.corpse_armor_parts[rtu] = [-1; 4];
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    let nu = b.n_actors;
+    let mut z = FlatActor::default();
+    z.uid = nu as u16;
+    z.side = side;
+    z.orig_side = side;
+    z.tile = rt;
+    z.flags = FL_ALIVE | FL_UNDEAD | FL_IS_ZOMBIE | FL_SUMMON;
+    z.skills = SK_PRIMARY_MELEE;
+    z.morale = MORALE_IGNORE;
+    z.hp_max = r_hp_max;
+    z.hp = r_hp;
+    z.body_arm_max = r_arm_max;
+    z.body_arm = r_arm;
+    z.head_arm_max = r_head_max;
+    z.head_arm = r_head;
+    z.msk = if r_arm_max >= 120 { 66 } else { 58 };
+    z.r1_msk_unbaked = z.msk as f32;
+    z.mdef = if r_arm_max >= 120 { 8 } else { 4 };
+    z.r1_mdef_unbaked = z.mdef as f32;
+    z.dmg_min = if r_arm_max >= 120 { 45 } else { 35 };
+    z.dmg_max = if r_arm_max >= 120 { 65 } else { 50 };
+    z.pri_ap = 4;
+    z.pri_fat = 8;
+    z.master_uid = uid as i16;
+    if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
+        z.perks2 |= PERK2_FLY_SWARM_MINION;
+    }
+    b.actors[nu] = z;
+    b.occ_actor[rtu] = nu as i16;
+    b.push_tq(nu as u16);
+    b.n_actors += 1;
+    true
+}
+
+pub(super) fn can_cast_weaken(a: &FlatActor, round: u16) -> bool {
+    a.skills & SK_PALE_WEAKEN != 0 && a.ap >= i16::from(a.weaken_ap)
+        && a.weaken_cast_round != round
+        && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(i16::from(a.weaken_fat)) <= a.fat_max)
+}
+
+pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
+    if uid >= b.n_actors || target >= b.n_actors {
+        return false;
+    }
+    let a = &b.actors[uid];
+    let t = &b.actors[target];
+    if !a.alive() || !t.alive() || a.side == t.side || !can_cast_weaken(a, b.round)
+        || !(2..=i32::from(a.weaken_range)).contains(&b.map.tile_dist(a.tile, t.tile)) {
+        return false;
+    }
+    let side = a.side;
+    let aoe = a.weaken_aoe;
+    let duration = if a.perks & PERK_NECRO_GRANDMASTER != 0 { 3 } else { 2 };
+    let will = if a.will > 0 { a.will } else { (a.brav - 20).max(0) };
+    let penalty = (2 + will / 20).min(100) as i8;
+    let adjacent = b.map.neighbors[t.tile as usize];
+    let caster = &mut b.actors[uid];
+    caster.ap -= i16::from(caster.weaken_ap);
+    if caster.uses_fatigue() {
+        caster.fat += caster.active_skill_fat_cost(i16::from(caster.weaken_fat));
+    }
+    caster.weaken_cast_round = b.round;
+    caster.used_skill = 1;
+    let damage = b.rng.randint(12, 20) as i16;
+    apply_direct_hp_damage(b, uid, target, damage);
+    if b.actors[target].alive() {
+        b.actors[target].weaken_turns = duration;
+        b.actors[target].weaken_penalty = penalty;
+        for (i, actor) in b.actors[..b.n_actors].iter_mut().enumerate() {
+            if i == target {
+                actor.prey_turns = duration;
+                actor.effects |= EFF_PALE_PREY;
+            } else {
+                actor.prey_turns = 0;
+                actor.effects &= !EFF_PALE_PREY;
+            }
+        }
+    }
+    if aoe {
+        for tile in adjacent.into_iter().filter(|&tile| tile >= 0) {
+            let neighbor = b.occ_actor[tile as usize];
+            if neighbor < 0 || b.actors[neighbor as usize].side == side {
+                continue;
+            }
+            let neighbor = neighbor as usize;
+            apply_direct_hp_damage(b, uid, neighbor, damage / 2);
+            if b.actors[neighbor].alive() {
+                b.actors[neighbor].weaken_turns = duration;
+                b.actors[neighbor].weaken_penalty = penalty;
+            }
+        }
+    }
+    true
+}
+
+pub(super) fn weaken_target_score(b: &FlatBattleState, uid: usize, target: usize) -> f32 {
+    let caster = &b.actors[uid];
+    let enemy = &b.actors[target];
+    let dist = b.map.tile_dist(caster.tile, enemy.tile);
+    if !(2..=i32::from(caster.weaken_range)).contains(&dist) {
+        return 0.0;
+    }
+    let splash = if caster.weaken_aoe {
+        b.map.neighbors[enemy.tile as usize].iter()
+            .any(|&t| t >= 0 && b.occ_actor[t as usize] >= 0
+                && b.actors[b.occ_actor[t as usize] as usize].side != caster.side)
+    } else {
+        false
+    };
+    if enemy.hp <= 16 || splash || enemy.prey_turns == 0 {
+        enemy_threat_score(enemy) + if splash { 25.0 } else { 0.0 }
+            + if enemy.hp <= 16 { 25.0 } else { 0.0 }
+    } else {
+        0.0
+    }
+}
+
+/// Exact BGP Possess Undead execution (uses per-actor `possess_ap / possess_fat / possess_range`:
+/// base 4 AP / 16 Fat / 99R; mastered 3 AP / 12 Fat / 99R; stores caster Will `possess_will`, +1 turn for Grandmaster).
+pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let (ap_c, fc) = if b.actors[uid].is_chief() {
+        ((b.actors[uid].possess_ap as i16).clamp(1, 9), b.actors[uid].active_skill_fat_cost((b.actors[uid].possess_fat as i16).max(0)))
+    } else {
+        b.actors[uid].slot_ap_fat(SSID_POSSESS_UNDEAD, 3, 10)
+    };
+    let max_rng = (b.actors[uid].possess_range as i32).max(1);
+    if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
+        return false;
+    }
+    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+        return false;
+    }
+    let dur = 2 + if (b.actors[uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 1 } else { 0 };
+    let caster_w = if b.actors[uid].will > 0 { b.actors[uid].will } else { (b.actors[uid].brav - 20).max(0) };
+    b.actors[uid].ap -= ap_c;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    b.actors[ti].possessed_turns = dur;
+    b.actors[ti].possess_will = if b.actors[uid].is_chief() { caster_w } else { 0 };
+    b.actors[ti].effects |= EFF_POSSESSED;
+    if b.actors[ti].is_turn_done == 0 {
+        b.actors[ti].ap += 3;
+    }
+    true
+}
+
+/// Gen 88 (#18): Pale/BGP Curse of Ages — 6 AP / 24 Fat (5/18 mastered), r=1..7 (8 Scourge),
+/// 7-hex AoE (center + 6 neighbors), refreshable, 3/4 turns, armor decay `10 + W/4` per hit.
+pub fn execute_curse_of_ages_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    if (a.skills & SK_CURSE_AGES) == 0
+        || b.actors[ti].side == a.side
+        || a.is_live_slot_root_unusable(SSID_CURSE_AGES)
+    {
+        return false;
+    }
+    let (cu_ap, cu_fat) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
+    let (cu_rmin, cu_rmax) = a.slot_range(SSID_CURSE_AGES, 1, 7);
+    let ct = b.actors[ti].tile;
+    let d = b.map.tile_dist(a.tile, ct);
+    if d < cu_rmin || d > cu_rmax || a.ap < cu_ap || (a.uses_fatigue() && a.fat + cu_fat > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= cu_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + cu_fat).min(b.actors[uid].fat_max);
+    }
+    on_actor_used_active_skill(b, uid, false);
+    let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 4 } else { 3 };
+    let w = if a.will > 0 { a.will as i32 } else { (a.brav as i32 - 20).max(0) };
+    let decay: i8 = (10 + w / 4).clamp(1, 120) as i8;
+    let mut ring = [-1i16; 7];
+    ring[0] = ct;
+    let mut nr = 1usize;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[ct as usize][dir];
+        if nb >= 0 && (nb as usize) < b.map.n_tiles {
+            ring[nr] = nb;
+            nr += 1;
+        }
+    }
+    for &t in &ring[..nr] {
+        let occ = b.occ_actor[t as usize];
+        if occ < 0 {
+            continue;
+        }
+        let tu = occ as usize;
+        if b.actors[tu].alive() && !b.actors[tu].non_combatant() && b.actors[tu].side != a.side {
+            b.actors[tu].curse_turns = dur;
+            // Gen 88 (#18): Exact `bgp_curse_of_ages_effect.nut:40-45` directly overwrites `Decay` on refresh!
+            b.actors[tu].curse_decay = decay;
+            b.actors[tu].effects |= EFF_CURSED;
+        }
+    }
+    true
+}
+
+/// Gen 88 (#19): Pale/BGP Necro Infusion — 4 AP / 12 Fat (3/9 mastered), r=1..8, 2/3 turns,
+/// refreshable; heals `10 + W/4` HP & restores `10 + W/6` Fatigue every cast;
+/// grants up to `+4 AP` ONLY on initial application (`!had_infusion`) when target has not ended turn.
+pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let al = b.actors[ti];
+    if (a.skills & SK_INFUSE) == 0
+        || al.side != a.side
+        || !al.is_undead()
+        || a.is_live_slot_root_unusable(SSID_NECRO_INFUSION)
+    {
+        return false;
+    }
+    let (inf_ap, inf_fat) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 12);
+    let (inf_rmin, inf_rmax) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
+    let d = b.map.tile_dist(a.tile, al.tile);
+    if d < inf_rmin || d > inf_rmax || a.ap < inf_ap || (a.uses_fatigue() && a.fat + inf_fat > a.fat_max) {
+        return false;
+    }
+    b.actors[uid].ap -= inf_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + inf_fat).min(b.actors[uid].fat_max);
+    }
+    on_actor_used_active_skill(b, uid, false);
+    let had_infusion = b.actors[ti].infusion_turns > 0 || (b.actors[ti].effects & EFF_INFUSED) != 0;
+    let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };
+    let w = if a.will > 0 { a.will as i32 } else { (a.brav as i32 - 20).max(0) };
+    let heal_hp = (10 + w / 4) as i16;
+    b.actors[ti].hp = (b.actors[ti].hp + heal_hp).min(b.actors[ti].hp_max);
+    if b.actors[ti].fat > 0 {
+        let rec_fat = (10 + w / 6) as i16;
+        b.actors[ti].fat = (b.actors[ti].fat - rec_fat).max(0);
+    }
+    b.actors[ti].infusion_turns = dur;
+    b.actors[ti].effects |= EFF_INFUSED;
+    if !had_infusion && b.actors[ti].is_turn_done == 0 {
+        let ap_cap = b.actors[ti].dynamic_ap_max();
+        b.actors[ti].ap = (b.actors[ti].ap + 4).min(ap_cap);
+    }
+    true
+}

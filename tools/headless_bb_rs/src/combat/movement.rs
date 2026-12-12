@@ -1,0 +1,307 @@
+//! Forced movement, movement costs and reaction attacks.
+
+use super::profile::AttackProfile;
+use super::morale::check_morale_dir;
+use super::effects::{
+    apply_fire_tile_damage, apply_fly_swarm_action_fatigue, clear_cover_ally_link,
+    validate_cover_ally_links,
+};
+use super::death::{check_morale, on_actor_killed};
+use super::attack::execute_attack;
+use crate::hex::zoc_count_at;
+use crate::state::*;
+
+/// Find legal Unhold `actives.fling_back` destination BEHIND THE UNHOLD (`u_tile`), NOT behind the target!
+/// Exact `fling_back_skill.nut`: `d_back = (dir(unhold -> target) + 3) % 6`; tries straight-rear `d_back` then
+/// side-rear `(d_back+1)%6` and `(d_back+5)%6` around `u_tile` (`|dest.lvl - unhold.lvl| <= 1`, empty/unblocked).
+#[inline]
+pub fn find_fling_dest(b: &FlatBattleState, u_tile: i16, t_tile: i16) -> i16 {
+    if u_tile < 0 || t_tile < 0 {
+        return -1;
+    }
+    let uu = u_tile as usize;
+    let tu = t_tile as usize;
+    if uu >= b.map.n_tiles || tu >= b.map.n_tiles {
+        return -1;
+    }
+    if (b.map.levels[tu] - b.map.levels[uu]).abs() > 1 {
+        return -1;
+    }
+    let mut dir_ut: Option<usize> = None;
+    for d in 0..6 {
+        if b.map.neighbors[uu][d] == t_tile {
+            dir_ut = Some(d);
+            break;
+        }
+    }
+    let d0 = match dir_ut {
+        Some(d) => d,
+        None => return -1,
+    };
+    let d_back = (d0 + 3) % 6;
+    let cand_dirs = [d_back, (d_back + 1) % 6, (d_back + 5) % 6];
+    for &cd in &cand_dirs {
+        let dest = b.map.neighbors[uu][cd];
+        if dest < 0 {
+            continue;
+        }
+        let du = dest as usize;
+        if du < b.map.n_tiles
+            && b.occ_actor[du] < 0
+            && b.map.static_blocked[du] == 0
+            && (b.map.levels[du] - b.map.levels[uu]).abs() <= 1
+        {
+            return dest;
+        }
+    }
+    -1
+}
+
+/// Exact Battle Brothers + Reforged 0.9.3 Unhold `actives.fling_back` execution:
+/// - Auto-hits (completely bypasses MDef & Shieldwall!);
+/// - Flings adjacent defender behind the Unhold (`u_tile`'s rear or side-rear tile), stripping Shieldwall/Spearwall/Riposte;
+/// - Unhold immediately steps into defender's vacated tile ignoring ZoC;
+/// - Applies +10 Fatigue, Stagger, and base `10 + drop_lvl * 10` HP damage through `DamageReceivedTotalMult`.
+pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize) -> bool {
+    if atk_uid >= b.n_actors || tgt_uid >= b.n_actors || atk_uid == tgt_uid {
+        return false;
+    }
+    if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
+        return false;
+    }
+    if (b.actors[atk_uid].skills & SK_FLING_BACK) == 0 || b.actors[atk_uid].is_rooted() || b.actors[atk_uid].ap < 4 {
+        return false;
+    }
+    let eff_fat = b.actors[atk_uid].active_skill_fat_cost(20);
+    if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
+        return false;
+    }
+    if (b.actors[tgt_uid].flags & FL_IMM_KB) != 0
+        || b.actors[tgt_uid].is_rooted()
+        || (b.actors[tgt_uid].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
+    {
+        return false;
+    }
+    let u_tile = b.actors[atk_uid].tile;
+    let t_tile = b.actors[tgt_uid].tile;
+    let dest = find_fling_dest(b, u_tile, t_tile);
+    if dest < 0 {
+        return false;
+    }
+
+    // Spend Unhold AP & Fatigue
+    b.actors[atk_uid].ap -= 4;
+    if b.actors[atk_uid].uses_fatigue() {
+        b.actors[atk_uid].fat = (b.actors[atk_uid].fat + eff_fat).min(b.actors[atk_uid].fat_max);
+    }
+    b.actors[atk_uid].used_skill = 1;
+
+    // Displace defender behind Unhold & Unhold steps into vacated tile ignoring ZoC
+    let lvl_diff = (b.map.levels[dest as usize] - b.map.levels[t_tile as usize]).abs() as i32;
+    b.occ_actor[u_tile as usize] = -1;
+    b.occ_actor[t_tile as usize] = atk_uid as i16;
+    b.occ_actor[dest as usize] = tgt_uid as i16;
+    b.actors[tgt_uid].tile = dest;
+    b.actors[atk_uid].tile = t_tile;
+    b.actors[atk_uid].tiles_moved += 1;
+    b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+
+    // Strip target defensive stances & add +10 Fatigue (vanilla `fling_back_skill.nut` does NOT apply Stagger!)
+    b.actors[tgt_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    if b.actors[tgt_uid].uses_fatigue() {
+        b.actors[tgt_uid].fat = (b.actors[tgt_uid].fat + 10).min(b.actors[tgt_uid].fat_max);
+    }
+
+    // Exact vanilla `fling_back_skill.nut:143` + `config/character.nut:80`: `10 + 10 * max(0, |dest_lvl - src_lvl| - 1)`
+    let raw_dmg = 10 + (lvl_diff - 1).max(0) * 10;
+    let mut recv_m = b.actors[tgt_uid].recv_tot;
+    if (b.actors[tgt_uid].effects & EFF_UNYIELDING) != 0 && b.actors[tgt_uid].hp_pct() < 0.5 {
+        recv_m *= 0.85;
+    }
+    let hp_dmg = ((raw_dmg as f32) * recv_m).floor().max(1.0) as i32;
+    b.actors[tgt_uid].hp -= hp_dmg as i16;
+    if b.actors[atk_uid].side == 0 {
+        b.p_dmg += hp_dmg;
+    } else {
+        b.e_dmg += hp_dmg;
+    }
+
+    if b.actors[tgt_uid].hp <= 0
+        && (b.actors[tgt_uid].perks & PERK_PALE_UNLIFE) != 0
+        && b.actors[tgt_uid].unlife_used == 0
+    {
+        b.actors[tgt_uid].unlife_used = 1;
+        b.actors[tgt_uid].hp = ((b.actors[tgt_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        b.actors[tgt_uid].bleed_stacks = 0;
+        b.actors[tgt_uid].poison_turns = 0;
+    }
+    if b.actors[tgt_uid].hp <= 0
+        && (b.actors[tgt_uid].perks & PERK_NINE_LIVES) != 0
+        && b.actors[tgt_uid].nine_lives_used == 0
+    {
+        b.actors[tgt_uid].nine_lives_used = 1;
+        b.actors[tgt_uid].hp = b.rng.randint(11, 15) as i16;
+        b.actors[tgt_uid].bleed_stacks = 0;
+        b.actors[tgt_uid].poison_turns = 0;
+    }
+    if b.actors[tgt_uid].hp <= 0 {
+        on_actor_killed(b, Some(atk_uid), tgt_uid, false);
+        return true;
+    }
+    if hp_dmg >= 15 {
+        let diff = (-40.0 * (1.0 - b.actors[tgt_uid].hp_pct())).round() as i32;
+        check_morale(b, tgt_uid, diff);
+    }
+    true
+}
+
+/// Move actor to reachable tile `dest` (costs AP/Fatigue; clears stances; triggers enemy ZoC AoOs unless covered/footwork).
+pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: i16, fat_cost: i16, steps: i8, ignore_zoc: bool) -> bool {
+    if dest < 0 || (dest as usize) >= b.map.n_tiles || b.occ_actor[dest as usize] >= 0 {
+        return false;
+    }
+    let old_t = b.actors[uid].tile;
+    if old_t == dest {
+        return false;
+    }
+    let covered = (b.actors[uid].effects & EFF_COVERED_BY_ALLY) != 0;
+    // Gen 88 (#43): Fly Swarm +4 Fatigue upon starting movement
+    apply_fly_swarm_action_fatigue(b, uid);
+    // Gen 88 (#39): Moving clears Gain Ground tiles
+    b.actors[uid].clear_gain_ground_tiles();
+    // Check ZoC AoO if leaving hostile ZoC (bypassed by Footwork or `rf_cover_ally`)
+    if !ignore_zoc && !covered && b.actors[uid].pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, old_t, b.actors[uid].side) > 0 {
+        let side = b.actors[uid].side;
+        for d in 0..6 {
+            let nb = b.map.neighbors[old_t as usize][d];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let eu = b.occ_actor[nb as usize] as usize;
+                if b.actors[eu].side != side && b.actors[eu].has_zoc() {
+                    let mut p = AttackProfile::primary_of(&b.actors[eu]);
+                    p.ap_cost = 0;
+                    p.fat_cost = 0;
+                    execute_attack(b, eu, uid, &p);
+                    if !b.actors[uid].alive() {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    // Check hostile Spearwall trigger upon stepping adjacent to a Spearwall unit
+    let side = b.actors[uid].side;
+    for d in 0..6 {
+        let nb = b.map.neighbors[dest as usize][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            let eu = b.occ_actor[nb as usize] as usize;
+            if b.actors[eu].alive() && b.actors[eu].side != side && (b.actors[eu].effects & EFF_SPEARWALL) != 0 {
+                let mut p = AttackProfile::primary_of(&b.actors[eu]);
+                p.ap_cost = 0;
+                p.fat_cost = 0;
+                let hp_before = b.actors[uid].hp;
+                let arm_before = b.actors[uid].body_arm + b.actors[uid].head_arm;
+                execute_attack(b, eu, uid, &p);
+                if !b.actors[uid].alive() {
+                    return false;
+                }
+                // Spearwall hit repels the stepping actor back to `old_t` (still spends AP/fat)!
+                if b.actors[uid].hp < hp_before || (b.actors[uid].body_arm + b.actors[uid].head_arm) < arm_before {
+                    b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
+                    if b.actors[uid].uses_fatigue() {
+                        b.actors[uid].fat = (b.actors[uid].fat + fat_cost).min(b.actors[uid].fat_max);
+                    }
+                    b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
+                    return false;
+                }
+            }
+        }
+    }
+    if old_t >= 0 {
+        b.occ_actor[old_t as usize] = -1;
+    }
+    b.occ_actor[dest as usize] = uid as i16;
+    b.actors[uid].tile = dest;
+    let eff_fat_cost = if (b.actors[uid].effects & EFF_BGP_SEAL_VANGUARD) != 0
+        && !b.actors[uid].has_shield()
+        && fat_cost > 0
+    {
+        (fat_cost / 2).max(1)
+    } else {
+        fat_cost
+    };
+    b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + eff_fat_cost).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].tiles_moved += steps;
+    b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
+    b.actors[uid].passing_step_ready = 0;
+    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    // Gen 88 (#37): Leaving tile immediately breaks covered-by-ally link; provider moving >1 breaks covering link!
+    if covered || b.actors[uid].covered_by_uid >= 0 {
+        clear_cover_ally_link(b, uid);
+    }
+    if b.actors[uid].cover_ally_uid >= 0 {
+        validate_cover_ally_links(b, uid);
+    }
+    // Local `perk.bgp_iron_juggernaut`: straight-line movement >= 2 hexes charges next melee hit (+flat dmg & 50% stagger)
+    if (b.actors[uid].perks2 & PERK2_BGP_IRON_JUGGERNAUT) != 0 {
+        let mut is_straight = false;
+        if steps >= 2 && old_t >= 0 {
+            let max_s = (steps as usize).max(2).min(6);
+            'ray: for dir in 0..6 {
+                let mut cur = old_t;
+                for step_i in 1..=max_s {
+                    let nb = b.map.neighbors[cur as usize][dir];
+                    if nb < 0 {
+                        break;
+                    }
+                    cur = nb;
+                    if cur == dest {
+                        if step_i >= 2 {
+                            is_straight = true;
+                        }
+                        break 'ray;
+                    }
+                }
+            }
+        }
+        if is_straight {
+            b.actors[uid].effects |= EFF_IJUG_CHARGED;
+        } else {
+            b.actors[uid].effects &= !EFF_IJUG_CHARGED;
+        }
+    }
+    // Authentic BB/Reforged engagement morale check: stepping newly adjacent to a living enemy
+    // that now faces >= 2 adjacent hostiles triggers a surround morale check (`-5 * (adj_foes - 1)`).
+    if b.actors[uid].has_zoc() {
+        for d in 0..6 {
+            let nb = b.map.neighbors[dest as usize][d];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let eu = b.occ_actor[nb as usize] as usize;
+                if b.actors[eu].alive()
+                    && b.actors[eu].side != side
+                    && !b.actors[eu].is_undead()
+                    && b.actors[eu].morale != MORALE_IGNORE
+                    && (old_t < 0 || b.map.tile_dist(old_t, nb) > 1)
+                {
+                    let adj_f = zoc_count_at(b, nb, b.actors[eu].side);
+                    if adj_f >= 2 {
+                        let pen = (-5 * (adj_f - 1)).max(-20);
+                        check_morale_dir(b, eu, -1, pen);
+                    }
+                }
+            }
+        }
+    }
+    // Gen 88 (#36): Stepping onto a burning ground fire tile immediately deals fire damage!
+    if b.fire_tile_turns[dest as usize] > 0 {
+        apply_fire_tile_damage(b, uid);
+    }
+    true
+}
+
+#[inline]
+pub fn move_actor(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: i16, fat_cost: i16, steps: i8) -> bool {
+    move_actor_opts(b, uid, dest, ap_cost, fat_cost, steps, false)
+}

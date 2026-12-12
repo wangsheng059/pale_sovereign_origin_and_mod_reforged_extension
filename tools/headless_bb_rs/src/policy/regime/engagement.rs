@@ -1,0 +1,340 @@
+//! Attack selection, holding the line and movement.
+
+use super::*;
+
+pub(super) fn try_attacks_and_walls(
+    b: &mut FlatBattleState,
+    ctx: &StepContext<'_>,
+    pri: AttackProfile,
+    living_tactics: bool,
+    adj_unhold_fling: bool,
+    sw_ap_s: i16,
+    sw_fat_s: i16,
+) -> Option<u8> {
+    let StepContext { uid, regime, a, side, my_zoc, foes, n_active_foes, min_ed, .. } = *ctx;
+
+    let pri_eff_fat = a.active_skill_fat_cost(pri.fat_cost);
+    let can_use_pri = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
+        && a.disarm_turns == 0
+        && a.ap >= pri.ap_cost
+        && (!a.uses_fatigue() || a.fat + pri_eff_fat <= a.fat_max)
+        && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)));
+    // 8a-Pre. Reach-2 Polearm 1-hex zero-attack-loss AoE sidestep off an enemy Split/Reap ray before striking!
+    if can_use_pri
+        && !pri.is_ranged
+        && !a.has_shield()
+        && !a.is_chief()
+        && pri.max_r >= 2
+        && my_zoc == 0
+        && !a.is_rooted()
+        && a.ap >= pri.ap_cost + 2
+    {
+        let cur_aoe_p = enemy_aoe_reach2_exposure_penalty(b, uid, a.tile, foes);
+        if cur_aoe_p >= 34.0 {
+            let has_tgt_here = foes.iter().any(|&fi| {
+                let fe = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, fe.tile);
+                d >= pri.min_r && d <= pri.max_r && (b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
+            });
+            if has_tgt_here {
+                let rg_s = compute_reachable(b, uid, (a.ap - pri.ap_cost).min(4));
+                let mut best_st: i16 = -1;
+                let mut best_ssc = -1e9f32;
+                for ri in 0..rg_s.n_reach {
+                    let t = rg_s.reachable[ri];
+                    let tu = t as usize;
+                    if t == a.tile || rg_s.best_steps[tu] != 1 || zoc_count_at(b, t, side) > 0 {
+                        continue;
+                    }
+                    if a.uses_fatigue() && a.fat + rg_s.best_fat[tu] + pri_eff_fat > a.fat_max {
+                        continue;
+                    }
+                    let t_lvl_s = b.map.levels[tu];
+                    let has_tgt_t = foes.iter().any(|&fi| {
+                        let fe = &b.actors[fi];
+                        if n_active_foes > 0 && fe.morale == MORALE_FLEEING {
+                            return false;
+                        }
+                        let d = b.map.tile_dist(t, fe.tile);
+                        d >= pri.min_r && d <= pri.max_r && (t_lvl_s - b.map.levels[fe.tile as usize]).abs() <= 1
+                    });
+                    if !has_tgt_t {
+                        continue;
+                    }
+                    let (unact_s, _) = reach2_tile_turn_exposure(b, uid, t, foes);
+                    if unact_s > 0 {
+                        continue;
+                    }
+                    let dst_aoe_p = enemy_aoe_reach2_exposure_penalty(b, uid, t, foes);
+                    if cur_aoe_p - dst_aoe_p < 25.0 {
+                        continue;
+                    }
+                    let sc = (cur_aoe_p - dst_aoe_p) + (t_lvl_s as f32) * 6.0 - (rg_s.best_ap[tu] as f32) * 1.0;
+                    if sc > best_ssc {
+                        best_ssc = sc;
+                        best_st = t;
+                    }
+                }
+                if best_st >= 0 {
+                    let bu = best_st as usize;
+                    if move_actor(b, uid, best_st, rg_s.best_ap[bu], rg_s.best_fat[bu], rg_s.best_steps[bu]) {
+                        return Some(1);
+                    }
+                }
+            }
+        }
+    }
+    if can_use_pri {
+        let arm_breaker_s = is_armor_breaker_melee(&a);
+        let any_unsh_or_hvt_in_rng = pri.is_ranged
+            && foes.iter().any(|&fi| {
+                let e = &b.actors[fi];
+                if e.morale == MORALE_FLEEING {
+                    return false;
+                }
+                let d = b.map.tile_dist(a.tile, e.tile);
+                let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
+                let max_r_eff = pri.max_r + dl.max(0);
+                d >= pri.min_r
+                    && d <= max_r_eff
+                    && has_los(&b.map, a.tile, e.tile)
+                    && (!e.has_shield() || e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0)
+            });
+        let mut best_ti: Option<usize> = None;
+        let mut best_ev = -1e9f32;
+        let mut riposte_vetoed_any_s = false;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            let d = b.map.tile_dist(a.tile, e.tile);
+            let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
+            let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
+            if d < pri.min_r || d > max_r_eff || (!pri.is_ranged && dl.abs() > 1) {
+                continue;
+            }
+            if pri.is_ranged && !has_los(&b.map, a.tile, e.tile) {
+                continue;
+            }
+            let (rip_veto_s, rip_pen_s) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);
+            if rip_veto_s {
+                riposte_vetoed_any_s = true;
+                continue;
+            }
+            let hc = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
+            let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
+            let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
+            let base_kill_pts = if regime == REGIME_ENEMY_AGGRO { 85.0 } else { 55.0 };
+            let is_kill_s = ehp * 1.15 >= (e.hp as f32);
+            let kill_b = if is_kill_s {
+                base_kill_pts + if is_regen_injured { 45.0 } else { 0.0 }
+            } else if is_regen_injured && ehp * 1.45 >= (e.hp as f32) {
+                45.0
+            } else {
+                0.0
+            };
+            // Unhold/Troll regeneration suppression: strictly focus-fire an injured regenerative foe to prevent 15%/turn HP stall!
+            let regen_focus_b = if is_regen_injured {
+                (1.0 - e.hp_pct()) * 78.0 + 28.0
+            } else {
+                0.0
+            };
+            let hvt_m = if regime == REGIME_AGGRESSIVE_HVT && (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 { 1.45 } else { 1.0 };
+            let net_m = if e.is_rooted() { 1.30 } else { 1.0 };
+            let aggro_focus_b = if regime == REGIME_ENEMY_AGGRO {
+                let wounded_b = (1.0 - e.hp_pct()) * 54.0;
+                let cracked_b = if e.body_arm < 45 || e.head_arm < 35 { 24.0 } else { 0.0 };
+                let soft_hvt_b = if e.is_ranged() || e.is_chief() || (e.flags & FL_HVT_CASTER) != 0 {
+                    36.0
+                } else if !e.has_shield() {
+                    18.0
+                } else {
+                    0.0
+                };
+                // 2-tile polearms aggressively snipe exposed backliners / low-MDef targets behind shields!
+                let pole_snipe_b = if !pri.is_ranged && pri.max_r >= 2 && (!e.has_shield() || e.hp_pct() < 0.72) {
+                    36.0
+                } else {
+                    0.0
+                };
+                (wounded_b + cracked_b + soft_hvt_b + pole_snipe_b) * hc.max(0.25)
+            } else {
+                0.0
+            };
+            let ranged_hvt_b = if pri.is_ranged {
+                let (_, _, adj) = ranged_snipe_adjust(&a, e, is_kill_s, any_unsh_or_hvt_in_rng);
+                adj * hc.max(0.30)
+            } else {
+                0.0
+            };
+            let arm_break_b = if !pri.is_ranged && arm_breaker_s && e.morale != MORALE_FLEEING && (e.body_arm + e.head_arm) >= 180 {
+                24.0 * hc.max(0.30)
+            } else {
+                0.0
+            };
+            let flee_pen = if n_active_foes > 0 && e.morale == MORALE_FLEEING && ehp < (e.hp as f32) {
+                45.0
+            } else {
+                0.0
+            };
+            let focus_b = if living_tactics && is_side_focus_target(b, side, fi) {
+                18.0 * hc.max(0.25)
+            } else {
+                0.0
+            };
+            let g83_crack_b = if (b.g83_tac_mask & 1) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1 {
+                let is_crk = (e.body_arm_max > 50 && e.body_arm <= 55)
+                    || (e.body_arm_max >= 130 && (e.body_arm as i32) * 100 <= (e.body_arm_max as i32) * 45);
+                if is_crk {
+                    (20.0 + if e.hp_pct() <= 0.80 && !e.is_stunned() { 10.0 } else { 0.0 }) * hc.max(0.25)
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
+            let ev = (ehp + earm * 0.32 + kill_b) * hc * hvt_m * net_m
+                + enemy_threat_score(e) * 0.45
+                + regen_focus_b * hc.max(0.25)
+                + aggro_focus_b
+                + ranged_hvt_b
+                + arm_break_b
+                + focus_b
+                + g83_crack_b
+                - flee_pen
+                - rip_pen_s;
+            if ev > best_ev {
+                best_ev = ev;
+                best_ti = Some(fi);
+            }
+        }
+        if let Some(ti) = best_ti {
+            // Check 3-tile AoE sweep for Unholds / 2H Hammer when >=2 adjacent foes
+            if (a.skills & SK_AOE_SWEEP) != 0 && !pri.is_ranged && a.ap >= pri.ap_cost {
+                let mut adj_foes = [0usize; 6];
+                let mut na = 0usize;
+                for &fi in foes {
+                    if b.map.tile_dist(a.tile, b.actors[fi].tile) == 1 && (b.map.levels[a.tile as usize] - b.map.levels[b.actors[fi].tile as usize]).abs() <= 1 {
+                        adj_foes[na] = fi;
+                        na += 1;
+                        if na >= 3 { break; }
+                    }
+                }
+                if na >= 2 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
+                    let mut p_aoe = pri;
+                    p_aoe.is_aoe = true;
+                    p_aoe.fat_cost = 25;
+                    let aoe_rip_unsafe = adj_foes[..na].iter().any(|&efi| riposte_counter_risk_rs(b, uid, efi, a.tile, &p_aoe).0);
+                    if !aoe_rip_unsafe {
+                        if let Some((_, dm)) = a.find_skill_slot_with_meta(SSID_AOE_SWEEP) {
+                            p_aoe.dmg_meta = dm;
+                            p_aoe.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
+                        }
+                        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+                        execute_attack(b, uid, adj_foes[0], &p_aoe);
+                        for &extra_fi in &adj_foes[1..na] {
+                            if b.actors[uid].alive() && b.actors[extra_fi].alive() {
+                                let mut p_free = p_aoe;
+                                p_free.ap_cost = 0;
+                                p_free.fat_cost = 0;
+                                p_free.later_hit = true;
+                                execute_attack(b, uid, extra_fi, &p_free);
+                            }
+                        }
+                        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+                        if b.death_burst_defer_depth == 0 {
+                            flush_pending_death_bursts(b);
+                        }
+                        return Some(1);
+                    }
+                }
+            }
+            execute_attack(b, uid, ti, &pri);
+            return Some(1);
+        }
+        if my_zoc >= 1 && !pri.is_ranged && riposte_vetoed_any_s {
+            // All reachable melee targets are active Riposte threats at unsafe hit chance:
+            // raise Shieldwall if shielded & affordable, otherwise Wait (Phase 1) or cleanly Hold/Pass (Phase 2).
+            let skip_sw_rip = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
+            if !skip_sw_rip && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
+                && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max)
+            {
+                b.actors[uid].ap -= sw_ap_s;
+                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_s).min(b.actors[uid].fat_max); }
+                b.actors[uid].used_skill = 1;
+                b.actors[uid].effects |= EFF_SHIELDWALL;
+                return Some(1);
+            }
+            if a.wait_spent == 0 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail {
+                return Some(2);
+            }
+            b.actors[uid].ap = 0;
+            b.actors[uid].is_turn_done = 1;
+            on_actor_turn_end(b, uid);
+            return Some(0);
+        }
+    }
+
+    // 9. Shieldwall / Spearwall aligned with Gen 84 Live-Replay Diff (#08/#09/#10/#11/#15):
+    // - Never waste AP on Shieldwall in a 1v1 against an adjacent Unhold (SK_FLING_BACK strips Shieldwall)
+    // - Enemy Ancient Undead & shielded frontline infantry proactively phalanx-Shieldwall when closing (min_ed <= 3)
+    // - Player base_plan_a Spearwall uses exact 30 Fat and conservative R<=3 multi-foe trigger (eliminates 98/106 spam!)
+    let skip_sw_vs_unhold = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
+    let skip_sw_g83_eg = (b.g83_tac_mask & 4) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1
+        && (foes.len() <= 2 || (b.round >= 16 && foes.len() <= 3)) && a.hp_pct() >= 0.48
+        && a.uses_fatigue() && a.fat + sw_fat_s + 18 > a.fat_max;
+    if !skip_sw_vs_unhold && !skip_sw_g83_eg && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max) {
+        let (sw_imm_m, sw_in_rng_s) = if a.side == 0 && my_zoc == 0 {
+            shieldwall_precontact_threat(b, uid, foes)
+        } else {
+            (false, 0)
+        };
+        let enemy_phalanx_sw = a.side == 1 && (
+            ((a.flags & FL_SKELETON) != 0 && min_ed <= 4)
+            || ((a.flags & FL_SKELETON) == 0
+                && (my_zoc >= 1 || min_ed == 3 || (min_ed == 2 && a.ap < 2 + pri.ap_cost))
+                && (!a.uses_fatigue() || a.fat + sw_fat_s + 12 <= a.fat_max))
+        );
+        let player_live_sw = a.side == 0 && (
+            my_zoc >= 2
+            || (my_zoc == 1 && (a.hp_pct() < 0.72 || a.ap < pri.ap_cost))
+            || (my_zoc == 0
+                && (sw_in_rng_s >= 3 || (b.round >= 2 && sw_imm_m && a.hp_pct() < 0.80))
+                && (!a.uses_fatigue() || a.fat + sw_fat_s + 20 <= a.fat_max))
+        );
+        if enemy_phalanx_sw || player_live_sw || (a.side == 1 && my_zoc >= 1) {
+            b.actors[uid].ap -= sw_ap_s;
+            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_s).min(b.actors[uid].fat_max); }
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].effects |= EFF_SHIELDWALL;
+            return Some(1);
+        }
+    }
+    let (spw_ap, spw_fat) = a.slot_ap_fat(SSID_SPEARWALL, 4, 30);
+    if (a.skills & SK_SPEARWALL) != 0 && (a.effects & EFF_SPEARWALL) == 0 && my_zoc == 0 && a.ap >= spw_ap
+        && (!a.uses_fatigue() || a.fat + spw_fat <= a.fat_max)
+    {
+        let spw = evaluate_spearwall_potential_rs(b, uid);
+        let spw_ok = if a.side == 0 {
+            spw.valid_for_cand
+                && b.round <= 3
+                && min_ed >= 2
+                && min_ed <= 3
+                && (spw.unscreened_total >= 2
+                    || (spw.engaged_allies_pre == 0 && spw.unscreened_dist2 >= 1 && spw.has_charger_or_beast_threat))
+                && (!a.uses_fatigue() || a.fat + spw_fat + 10 <= a.fat_max)
+        } else {
+            spw.open_facing_hexes >= 1
+                && spw.unscreened_total >= 1
+                && (spw.engaged_allies_pre == 0 || spw.unscreened_dist2 >= 1 || spw.unscreened_charger_dist3 >= 1)
+                && min_ed >= 2
+                && min_ed <= 3
+        };
+        if spw_ok {
+            b.actors[uid].ap -= spw_ap;
+            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + spw_fat).min(b.actors[uid].fat_max); }
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].effects |= EFF_SPEARWALL;
+            return Some(1);
+        }
+    }
+    None
+}
