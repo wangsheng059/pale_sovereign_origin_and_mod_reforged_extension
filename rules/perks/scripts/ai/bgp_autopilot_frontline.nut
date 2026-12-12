@@ -471,12 +471,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "attack_primary" || ck == "arrow_knee"
                     || ck == "hook_shield" || ck == "line_breaker" || ck == "sm_tackle"
                     || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
-                    || ck == "rotation" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
+                    || ck == "pale_soul_strike" || ck == "pale_soul_chain"
+                    || ck == "rotation" || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
                     || (ck == "mon_crusader" && cmd.DestX == 8)
                     || ck == "mentor_curse" || ck == "mentor_weaken" || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge"))
                 {
                     local tgtActor = null;
-                    local isAllyCmd = (ck == "rotation" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
+                    local isAllyCmd = (ck == "rotation" || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
                         || (ck == "mon_crusader" && cmd.DestX == 8)
                         || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
                     if (isAllyCmd)
@@ -557,7 +558,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "sm_tackle") useSk = sks.getSkillByID("actives.rf_swordmaster_tackle");
                         else if (ck == "rotation")
                         {
-                            foreach (rtSid in ["actives.rf_dynamic_duo_shuffle", "actives.bgp_feint", "actives.rotation", "actives.barbarian_fury"])
+                            foreach (rtSid in ["actives.rf_dynamic_duo_shuffle", "actives.rotation", "actives.barbarian_fury"])
                             {
                                 local rtCand = sks.getSkillByID(rtSid);
                                 if (rtCand != null && !rtCand.isHidden() && rtCand.isUsable() && rtCand.isAffordable() && rtCand.isUsableOn(tTile, myTile))
@@ -567,6 +568,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 }
                             }
                         }
+                        else if (ck == "bgp_feint") useSk = sks.getSkillByID("actives.bgp_feint");
+                        else if (ck == "pale_soul_strike") useSk = sks.getSkillByID("actives.pale_soul_strike");
+                        else if (ck == "pale_soul_chain") useSk = sks.getSkillByID("actives.pale_soul_chain");
                         else if (ck == "cover_ally") useSk = sks.getSkillByID("actives.rf_cover_ally");
                         else if (ck == "officer_cmd")
                         {
@@ -676,9 +680,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 }
                 else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "passing_step" || ck == "move_cover" || ck == "move_flank"
                     || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse" || ck == "juggernaut_charge"
-                    || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne"
+                    || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne" || ck == "bgp_devastating_sweep"
                     || ck == "throw_bomb" || ck == "unleash_pet"
-                    || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce"))
+                    || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce" || ck == "pale_soul_bind"))
                 {
                     local destTile = null;
                     try {
@@ -775,10 +779,22 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 return 5600.0;
                             }
                         }
+                        else if (ck == "bgp_devastating_sweep")
+                        {
+                            local dsSk = sks.getSkillByID("actives.bgp_devastating_sweep");
+                            if (dsSk != null && !dsSk.isHidden() && dsSk.isUsable() && dsSk.isAffordable() && dsSk.isUsableOn(destTile, myTile))
+                            {
+                                this.m.IsPlanBAtomic = true;
+                                this.m.Mode = "planb_skill_target";
+                                this.m.Skill = dsSk;
+                                this.m.TargetTile = destTile;
+                                return 5800.0;
+                            }
+                        }
                         else if (ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "fire_handgonne")
                         {
                             local aoeCands = [];
-                            if (ck == "aoe_swing") aoeCands = ["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep", "actives.bgp_devastating_sweep"];
+                            if (ck == "aoe_swing") aoeCands = ["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep"];
                             else if (ck == "aoe_split") aoeCands = ["actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance"];
                             else if (ck == "aoe_reap_thresh") aoeCands = ["actives.reap", "actives.thresh", "actives.round_swing"];
                             else aoeCands = ["actives.fire_handgonne"];
@@ -887,6 +903,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             else if (ck == "juggernaut_charge") tileSk = sks.getSkillByID("actives.rf_swordmaster_charge");
                             else if (ck == "mentor_ce") tileSk = sks.getSkillByID("actives.bgp_corpse_explosion");
+                            else if (ck == "pale_soul_bind") tileSk = sks.getSkillByID("actives.pale_soul_bind");
                             else if (ck == "mentor_raise")
                             {
                                 tileSk = sks.getSkillByID("actives.bgp_necro_raise");

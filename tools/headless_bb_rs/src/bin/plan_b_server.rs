@@ -23,7 +23,7 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
 use headless_bb_rs::search::load_afterstate_head_file;
-use headless_bb_rs::state::{parse_live_public_json, GEN87_PROTOCOL_VERSION};
+use headless_bb_rs::state::{parse_live_public_json, GEN88_PROTOCOL_VERSION};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -147,6 +147,11 @@ fn atomic_kind_name(kind: u8) -> &'static str {
         70 => "throw_bomb",
         71 => "unleash_pet",
         79 => "mon_crusader",
+        80 => "pale_soul_strike",
+        81 => "pale_soul_chain",
+        82 => "pale_soul_bind",
+        83 => "bgp_devastating_sweep",
+        84 => "bgp_feint",
         _ => "base",
     }
 }
@@ -267,6 +272,19 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
         if let Some(cb) = payload.get("criticalBudgetMs").or_else(|| payload.get("critical_budget_ms")) {
             live_obj["criticalBudgetMs"] = cb.clone();
         }
+        for k in [
+            "protocol_version",
+            "canSChain",
+            "sChainThr",
+            "canSBind",
+            "sbUsed",
+            "soulMarkId",
+            "fireTiles",
+        ] {
+            if let Some(val) = payload.get(k) {
+                live_obj[k] = val.clone();
+            }
+        }
         return (live_obj.to_string(), root_uid, actors_arr.clone(), w, h);
     }
 
@@ -379,7 +397,7 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
 fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerState) -> Value {
     let t0 = Instant::now();
-    let budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 780);
+    let budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 1050);
     let n_beliefs = val_i64(payload, "n_beliefs", 16).clamp(2, 16) as usize;
     let mode_macro = val_bool(payload, "mode_macro", false);
     let fallback_regime = val_i64(payload, "fallback_regime", 0).clamp(0, 3) as usize;
@@ -487,7 +505,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     if !mode_macro && state.critical_budget_ms == 0 && budget_ms >= 480 {
         let req_crit = val_i64(payload, "critical_budget_ms", val_i64(payload, "criticalBudgetMs", DEFAULT_CRITICAL_BUDGET_MS));
         if req_crit > budget_ms {
-            state.critical_budget_ms = req_crit.clamp(0, 820) as u16;
+            state.critical_budget_ms = req_crit.clamp(0, 1050) as u16;
         }
     }
     let use_ruid = if root_uid < state.n_actors && live_json.contains("\"tiles\":[") && live_json.contains("\"map\"") {
@@ -648,7 +666,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
     let cand_q_r: Vec<f64> = cand_q.iter().map(|&x| round_dec(x, 3)).collect();
     let focus_target_id = if target_ext_id >= 0
-        && !matches!(best_kind, 14 | 18 | 66 | 69 | 70 | 79)
+        && !matches!(best_kind, 14 | 18 | 66 | 69 | 70 | 79 | 84)
     {
         target_ext_id
     } else {
@@ -864,8 +882,8 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "ok": true,
                     "engine": st.engine_tag,
                     "model": st.engine_tag,
-                    "protocol_version": GEN87_PROTOCOL_VERSION,
-                    "rules_version": "gen87.0_9_3.v1",
+                    "protocol_version": GEN88_PROTOCOL_VERSION,
+                    "rules_version": "gen88.0_9_3.v1",
                     "ep": st.ep_name,
                     "rust_ready": true,
                     "ranker_ready": st.ranker_ready,
@@ -873,7 +891,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "standalone": true,
                     "telemetry_enabled": st.telemetry_tx.is_some(),
                     "pid": std::process::id(),
-                    "hard_cap_ms": 780,
+                    "hard_cap_ms": 1000,
                     "requests_served": st.req_count.load(Ordering::Relaxed),
                 });
                 send_http_json(&mut write_stream, 200, "OK", &health, keep_alive)
@@ -900,7 +918,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                 }
             }
             "POST" if path.starts_with("/plan_b_decide") || path.starts_with("/rollout_eval") => {
-                let default_budget = if path.starts_with("/rollout_eval") { 360 } else { 300 };
+                let default_budget = if path.starts_with("/rollout_eval") { 360 } else { 500 };
                 match serde_json::from_slice::<Value>(&body_bytes) {
                     Ok(payload) => {
                         // Single-slot execution lock with 60ms wait (matches rollout_server.py)

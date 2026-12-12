@@ -44,7 +44,7 @@ pub const DEFAULT_PURE_PLAN_B_MODE: bool = false;
 pub const DEFAULT_PURE_PLAN_B_TIE_EPS: f64 = 0.50;
 pub const DEFAULT_USE_U_PVE: bool = false;
 pub const DEFAULT_MAX_CANDS: i64 = 32;
-pub const DEFAULT_CRITICAL_BUDGET_MS: i64 = 780;
+pub const DEFAULT_CRITICAL_BUDGET_MS: i64 = 1000;
 pub const DEFAULT_MENTOR_K_MULT: f64 = 1.65;
 pub const DEFAULT_ENEMY_AGGRO_MODE: u8 = 0;
 pub const DEFAULT_ENABLE_FAST_SCREEN: bool = false;
@@ -217,7 +217,7 @@ pub struct PlanBDecisionConfig {
 impl Default for PlanBDecisionConfig {
     fn default() -> Self {
         Self {
-            budget_ms: 435,
+            budget_ms: 500,
             max_sims: 0,
             n_beliefs: 16,
             mode_macro: false,
@@ -544,7 +544,7 @@ pub fn decide_plan_b_on_state(
         };
 
     // Dynamic budget scaling (1:1 with `plan_b_server.rs` lines 487-504)
-    let mut budget_ms = cfg.budget_ms.clamp(15, 780);
+    let mut budget_ms = cfg.budget_ms.clamp(15, 1050);
     if cfg.scale_dynamic_budget && !cfg.mode_macro && budget_ms >= 220 {
         let is_chief_or_crisis = is_root_chief || r_hp_pct <= 0.55 || cfg.is_crisis_override;
         if !is_chief_or_crisis {
@@ -633,7 +633,7 @@ pub fn decide_plan_b_on_state(
             nn_probs = Some(probs);
         }
     }
-    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 740) as u64;
+    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 960) as u64;
 
     let res: ISMCTSResult = {
         let _cap_guard = SimCapGuard::new(cfg.max_sims);
@@ -1135,7 +1135,7 @@ impl Default for BattleEvalConfig {
     fn default() -> Self {
         Self {
             arm: "planb".to_string(),
-            rust_budget_ms: 435,
+            rust_budget_ms: 500,
             max_sims: 0,
             n_beliefs: 16,
             max_cands: 32,
@@ -1151,7 +1151,7 @@ impl Default for BattleEvalConfig {
             puct_max_depth: DEFAULT_LIVE_PUCT_MAX_DEPTH,
             non_pale_macro_mode: "strict_lcb".to_string(),
             dynamic_critical_budget: false,
-            critical_rust_budget_ms: 720,
+            critical_rust_budget_ms: 1000,
             max_rounds: 32,
             search_max_round: 99,
             enemy_regime: "ebc".to_string(),
@@ -1721,7 +1721,7 @@ pub fn run_full_battle_rs(
     b.use_u_pve = cfg.use_u_pve && !b.is_mirror;
     b.max_cands_override = cfg.max_cands;
     b.critical_budget_ms = if cfg.dynamic_critical_budget && cfg.rust_budget_ms >= 380 {
-        cfg.critical_rust_budget_ms.saturating_add(55).min(780)
+        cfg.critical_rust_budget_ms.saturating_add(55).min(1000)
     } else {
         0
     };

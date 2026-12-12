@@ -930,7 +930,7 @@ pub fn extract_public_graph_with_cands(
             1 => 1,                  // wait
             2 => 2,                  // recover
             3 | 4 => 3,              // indom / adren
-            5 | 14 | 18 | 19 | 35 => 4, // shieldwall / rotation / cover_ally / footwork / spearwall
+            5 | 14 | 18 | 19 | 35 | BGP_FEINT_KIND => 4, // shieldwall / rotation / cover_ally / footwork / spearwall / bgp_feint
             6 | 17 | 34 => 5,        // net / arrow_knee / pocket_sand
             7 | 8 | 9 | 32 | 33 => 6,// disarm / stun / push / shield_bash / split_shield
             10 | 11 | 12 | 13 | 53 | 54 => 7, // alt/primary attack / step_and_attack / decap / take_aim / aimed_shot
@@ -940,7 +940,7 @@ pub fn extract_public_graph_with_cands(
             23 => 11,                // macro R3
             15 | 16 | 43 | 46 | 47 | 48 | 55 | 56 => 4, // move_cover / move_flank / riposte / engage / retreat / screen / anti_charge / occupy_corpse
             45 => 5,                 // 0-AP quick hands swap
-            24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 => 7, // mentor summon/raise/CE + 2H AoEs + handgonne + puncture + juggernaut
+            24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND => 7, // mentor summon/raise/CE + 2H AoEs + handgonne + puncture + juggernaut + pale/devastating
             _ => 6,                  // mentor curse / weaken / infuse / possess / reforge / ghost skills 49..52
         };
         cand_feats[base + bucket] = 1.0;
@@ -982,7 +982,7 @@ pub fn extract_public_graph_with_cands(
                 0.0
             };
             // For corpse-targeted actions (mentor_raise=25, mentor_ce=26, move_occupy_corpse=56), bind exact corpse token slot!
-            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND) {
+            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND || c.kind == PALE_SOUL_BIND_KIND) {
                 for &(ct, sl) in &corpse_slots {
                     if ct == c.dest_tile {
                         tgt_slot = sl;
@@ -1190,7 +1190,7 @@ pub fn extract_public_cands_meta_from_public(
             1 => 1,
             2 => 2,
             3 | 4 => 3,
-            5 | 14 | 18 | 19 | 35 => 4,
+            5 | 14 | 18 | 19 | 35 | BGP_FEINT_KIND => 4,
             6 | 17 | 34 => 5,
             7 | 8 | 9 | 32 | 33 => 6,
             10 | 11 | 12 | 13 | 53 | 54 => 7,
@@ -1200,7 +1200,7 @@ pub fn extract_public_cands_meta_from_public(
             23 => 11,
             15 | 16 | 43 | 46 | 47 | 48 | 55 | 56 => 4,
             45 => 5,
-            24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 => 7,
+            24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND => 7,
             _ => 6,
         };
         cand_feats[base + bucket] = 1.0;
@@ -1241,7 +1241,7 @@ pub fn extract_public_cands_meta_from_public(
             } else {
                 0.0
             };
-            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND) {
+            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND || c.kind == PALE_SOUL_BIND_KIND) {
                 for &(ct, sl) in &corpse_slots {
                     if ct == c.dest_tile {
                         tgt_slot = sl;
@@ -2246,7 +2246,7 @@ fn run_wave_batched_puct_gen79(
     } else if hard_ms <= 470 {
         (hard_ms + 4).min(475)
     } else {
-        (hard_ms + 10).min(765)
+        (hard_ms + 10).min(985)
     };
     let mut critical_ext = false;
     let c_puct_root = 55.0f64;
@@ -2917,8 +2917,8 @@ fn run_wave_batched_puct_gen79(
                 arm_means.sort_by(|x, y| y.partial_cmp(x).unwrap_or(std::cmp::Ordering::Equal));
                 if (arm_means[0] - arm_means[1]).abs() < 4.0 {
                     critical_ext = true;
-                    eff_hard_ms = crit_budget_ms.saturating_sub(55).clamp(hard_ms, 725);
-                    eff_wall_cap_ms = crit_budget_ms.saturating_sub(25).clamp(eff_wall_cap_ms, 755);
+                    eff_hard_ms = crit_budget_ms.saturating_sub(55).clamp(hard_ms, 945);
+                    eff_wall_cap_ms = crit_budget_ms.saturating_sub(25).clamp(eff_wall_cap_ms, 975);
                 }
             }
         }
@@ -3320,7 +3320,7 @@ pub fn ismcts_search(
     enemy_aggro_mode: u8,
 ) -> ISMCTSResult {
     let t0 = Instant::now();
-    let hard_ms = budget_ms.clamp(5, 760); // Supports <=500ms routine & <=780ms critical budgets
+    let hard_ms = budget_ms.clamp(5, 980); // Supports <=500ms routine & <=1000ms critical budgets
 
     // Single public-observation root scrub shared across candidate generation, root NN prior scoring, and search!
     let pub_root = state.clone_public_belief(0, false);

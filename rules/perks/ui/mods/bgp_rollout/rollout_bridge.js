@@ -833,7 +833,7 @@
                 var xhr = new XMLHttpRequest();
                 xhr.open("POST", SIDECAR_URL + "/plan_b_decide", true);
                 xhr.setRequestHeader("Content-Type", "text/plain;charset=UTF-8");
-                xhr.timeout = 1100;
+                xhr.timeout = 1500;
                 xhr.onload = function () {
                     var rtt = Date.now() - t0;
                     if (xhr.status === 200 && xhr.responseText) {

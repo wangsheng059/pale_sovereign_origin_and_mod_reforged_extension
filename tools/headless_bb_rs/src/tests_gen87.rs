@@ -1685,7 +1685,8 @@ fn test_g87_universal_secondary_attack_slot_all_weapons() {
     {
         let s_db = make_sec_state(json!(["actives.bgp_devastating_blow", 6, 35, 1, 1, 0, 9, 140, 125, 40]), 5, 6, false, true);
         let p_db = AttackProfile::secondary_of(&s_db.actors[0]).expect("bgp_devastating_blow");
-        assert_ne!(p_db.sec_flags & SEC_FL_SHIELD_BREAK, 0);
+        assert_ne!(p_db.sec_flags & SEC_FL_DEVASTATING_BLOW, 0);
+        assert_eq!(p_db.sec_flags & SEC_FL_SHIELD_BREAK, 0);
         assert!((p_db.dmg_mult - 1.40).abs() < 0.02);
 
         let s_hs = make_sec_state(json!(["actives.rf_halberd_sunder", 6, 18, 1, 2, 0, 9, 125, 135, 30]), 4, 6, false, false);
@@ -1756,7 +1757,7 @@ fn test_g87_cat2_reforged_class_officer_and_swordmaster_actions() {
         let mut s = st.fast_clone(4);
         assert!(execute_company_order_rs(&mut s, 0, ORD_SUB_BLITZKRIEG));
         assert_ne!(s.actors[1].effects & EFF_ADRENALINE, 0, "Blitzkrieg must grant EFF_ADRENALINE to nearby allies");
-        assert_eq!(s.actors[1].fat, 20, "Blitzkrieg must recover 10 Fatigue on nearby allies");
+        assert_eq!(s.actors[1].fat, 40, "Blitzkrieg must add +10 Fatigue on nearby allies");
         s.actors[0].ap = 9;
         assert!(execute_company_order_rs(&mut s, 0, ORD_SUB_ONSLAUGHT));
         assert_ne!(s.actors[1].effects & EFF_ONSLAUGHT, 0);
@@ -1893,7 +1894,7 @@ fn test_g87_cat3_bombs_ally_rescue_pets_line_breaker_and_bgp() {
         s2.actors[1].tile = t_dist2;
         s2.occ_actor[t_dist2 as usize] = 1;
         let t0 = s2.actors[0].tile;
-        let c_feint = CandidateAction { kind: 14, dest_tile: t0, target_uid: 1, prio_q: 82 };
+        let c_feint = CandidateAction { kind: BGP_FEINT_KIND, dest_tile: t0, target_uid: 1, prio_q: 82 };
         assert_eq!(execute_candidate_rs(&mut s2, 0, &c_feint, 0), 1);
         assert_eq!((s2.actors[0].tile, s2.actors[1].tile), (t_dist2, t0), "bgp_feint must swap with friendly beast at dist=2");
     }
@@ -2485,7 +2486,7 @@ fn test_g87_audit_10_secondary_attack_first_usable_preserved() {
     let (st, _) = parse_live_public_json(&payload, 87410).expect("sec order state");
     let sec = st.actors[0].secondary_attack_slot().expect("secondary slot must exist");
     assert_eq!(sec.ap_cost, 3, "First usable secondary attack (deathblow) must NOT be overwritten by trailing unusable secondary");
-    assert_ne!(sec.sec_flags & SEC_FL_DEATHBLOW, 0);
+    assert_ne!(sec.sec_flags16() & SEC_FL_DEATHBLOW, 0);
     assert_ne!(sec.flags & SSLOT_FL_USABLE, 0);
 }
 
