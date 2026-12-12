@@ -692,9 +692,10 @@ foreach (_k, _v in {
                 continue;
             foreach (e in list)
             {
-                if (::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable() || e.isNonCombatant())
+                if (!this.isLivePlacedActor(e) || !e.isAttackable() || e.isNonCombatant())
                     continue;
-                if (e.isHiddenToPlayer() || !e.getTile().IsVisibleForPlayer)
+                local et = e.getTile();
+                if (e.isHiddenToPlayer() || !et.IsVisibleForPlayer)
                     continue;
                 local id = e.getID();
                 if (!(id in seen))
@@ -709,9 +710,10 @@ foreach (_k, _v in {
             foreach (entry in _agent.getKnownOpponents())
             {
                 local e = entry.Actor;
-                if (::MSU.isNull(e) || !e.isAlive() || e.isDying() || !e.isPlacedOnMap() || !e.isAttackable() || e.isNonCombatant())
+                if (!this.isLivePlacedActor(e) || !e.isAttackable() || e.isNonCombatant())
                     continue;
-                if (e.isAlliedWith(_actor) || e.isHiddenToPlayer() || !e.getTile().IsVisibleForPlayer)
+                local et = e.getTile();
+                if (e.isAlliedWith(_actor) || e.isHiddenToPlayer() || !et.IsVisibleForPlayer)
                     continue;
                 local id = e.getID();
                 if (!(id in seen))
@@ -731,12 +733,16 @@ foreach (_k, _v in {
         local state = this.battleState();
         local round = ::Time.getRound();
         local visEnemies = (_actor != null && !::MSU.isNull(_actor)) ? this.collectEnemies(_actor, _agent) : [];
+        local liveVisEnemies = [];
         local visSet = {};
         foreach (ve in visEnemies)
         {
+            if (!this.isLivePlacedActor(ve))
+                continue;
+            local vt = ve.getTile();
             local vid = ve.getID();
             visSet[vid] <- true;
-            local vt = ve.getTile();
+            liveVisEnemies.push(ve);
             local vp = this.getUnitDynamicProfile(ve);
             state.ObsEnemies[vid] <- {
                 ID = vid,
@@ -813,9 +819,9 @@ foreach (_k, _v in {
         foreach (dk in deadKeys)
             delete state.ObsEnemies[dk];
 
-        local fogDisc = ::Math.max(0, discAlive - visEnemies.len());
+        local fogDisc = ::Math.max(0, discAlive - liveVisEnemies.len());
         return {
-            Enemies = visEnemies,
+            Enemies = liveVisEnemies,
             VisSet = visSet,
             DiscoveredAlive = discAlive,
             FogDiscovered = fogDisc,
@@ -830,33 +836,46 @@ foreach (_k, _v in {
         local round = ::Time.getRound();
         local pub = this.updateAndGetPublicHostiles(_actor, _agent);
         local enemies = pub.Enemies;
-        // Gen 36 + Gen 65 public-only O(1) cache: keyed strictly on public hostile observation header!
-        local cKey = null;
-        if (state.Round == round && _actor != null && !::MSU.isNull(_actor) && _actor.isPlacedOnMap())
-        {
-            local cTile = _actor.getTile();
-            local pCnt = 0;
-            try { pCnt = ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player).len(); } catch (e) {}
-            cKey = round + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + cTile.ID + ":"
-                + enemies.len() + ":" + pub.DiscoveredAlive + ":" + (pub.HasUndiscovered ? 1 : 0) + ":" + pCnt + ":" + (_agent != null ? 1 : 0);
-            if (state.AssessCache != null && state.AssessCache.Key == cKey)
-                return state.AssessCache.Info;
-        }
         local brothers = [];
         local allAllies = [];
-        local all = ::Tactical.Entities.getAllInstances();
-        foreach (factionIdx, list in all)
+        local allySig = "";
+        if (_actor != null && !::MSU.isNull(_actor))
         {
-            if (list.len() == 0 || (factionIdx != _actor.getFaction() && !_actor.isAlliedWith(factionIdx)))
-                continue;
-            foreach (ally in list)
+            local all = ::Tactical.Entities.getAllInstances();
+            foreach (factionIdx, list in all)
             {
-                if (::MSU.isNull(ally) || !ally.isAlive() || ally.isDying() || !ally.isPlacedOnMap())
+                if (list.len() == 0 || (factionIdx != _actor.getFaction() && !_actor.isAlliedWith(factionIdx)))
                     continue;
-                allAllies.push(ally);
-                if (factionIdx == ::Const.Faction.Player)
-                    brothers.push(ally);
+                foreach (ally in list)
+                {
+                    if (!this.isLivePlacedActor(ally))
+                        continue;
+                    allAllies.push(ally);
+                    if (factionIdx == ::Const.Faction.Player)
+                        brothers.push(ally);
+                    local at = ally.getTile();
+                    allySig += ally.getID() + "@" + at.ID + ":" + ally.getHitpoints() + ",";
+                }
             }
+        }
+        // Key AssessCache on exact live enemy and ally ID/tile/HP signatures plus actor AP/Fatigue so
+        // Berserk kills + simultaneous zombie resurrections can never collide and return stale dead actors.
+        local cKey = null;
+        if (state.Round == round && this.isLivePlacedActor(_actor))
+        {
+            local cTile = _actor.getTile();
+            local enemySig = "";
+            foreach (fe in enemies)
+            {
+                local fet = fe.getTile();
+                if (fet != null)
+                    enemySig += fe.getID() + "@" + fet.ID + ":" + fe.getHitpoints() + ",";
+            }
+            cKey = round + ":" + _actor.getID() + ":" + _actor.getActionPoints() + ":" + _actor.getFatigue() + ":" + cTile.ID + ":"
+                + enemies.len() + ":" + pub.DiscoveredAlive + ":" + (pub.HasUndiscovered ? 1 : 0) + ":" + (_agent != null ? 1 : 0)
+                + "|E=" + enemySig + "|A=" + allySig;
+            if (state.AssessCache != null && state.AssessCache.Key == cKey && this.isAssessInfoValid(state.AssessCache.Info))
+                return state.AssessCache.Info;
         }
 
         local playerRanged = 0.0;
@@ -951,15 +970,20 @@ foreach (_k, _v in {
         }
         foreach (foe in enemies)
         {
+            if (!this.isLivePlacedActor(foe))
+                continue;
             if (foe.getMoraleState() != ::Const.MoraleState.Fleeing)
             {
                 ++activeEnemies;
                 local fs = foe.getSkills();
                 local ft = foe.getTile();
+                if (ft == null) continue;
                 local minBroDist = 99;
                 foreach (bro in brothers)
                 {
-                    local bd = ft.getDistanceTo(bro.getTile());
+                    local bt = bro.getTile();
+                    if (bt == null) continue;
+                    local bd = ft.getDistanceTo(bt);
                     if (bd < minBroDist) minBroDist = bd;
                 }
                 local minAllyDist = minBroDist;
@@ -967,7 +991,9 @@ foreach (_k, _v in {
                 {
                     foreach (ally in allAllies)
                     {
-                        local ad = ft.getDistanceTo(ally.getTile());
+                        local at = ally.getTile();
+                        if (at == null) continue;
+                        local ad = ft.getDistanceTo(at);
                         if (ad < minAllyDist) minAllyDist = ad;
                     }
                 }
@@ -1010,9 +1036,10 @@ foreach (_k, _v in {
             }
             foreach (foe in enemies)
             {
-                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
                     continue;
                 local ft = foe.getTile();
+                if (ft == null) continue;
                 local d = bt.getDistanceTo(ft);
                 if (d < frontlineMinDist)
                     frontlineMinDist = d;
@@ -1081,14 +1108,16 @@ foreach (_k, _v in {
         {
             foreach (foe in enemies)
             {
-                if (!this.isDangerousMeleeEnemy(foe)) continue;
+                if (!this.isLivePlacedActor(foe) || !this.isDangerousMeleeEnemy(foe)) continue;
                 local ft = foe.getTile();
+                if (ft == null) continue;
                 local nearBroDist = 99;
                 local nearBroLvl = ft.Level;
                 foreach (bro in brothers)
                 {
-                    if (this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
+                    if (!this.isLivePlacedActor(bro) || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
                     local bt = bro.getTile();
+                    if (bt == null) continue;
                     local d = ft.getDistanceTo(bt);
                     if (d < nearBroDist) { nearBroDist = d; nearBroLvl = bt.Level; }
                 }
@@ -1436,13 +1465,18 @@ foreach (_k, _v in {
 
     function nearestActiveEnemyDist( _actor, _enemies )
     {
+        if (!this.isLivePlacedActor(_actor))
+            return 99;
         local origin = _actor.getTile();
         local best = 99;
         foreach (foe in _enemies)
         {
-            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned)
+            if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned)
                 continue;
-            local d = origin.getDistanceTo(foe.getTile());
+            local ft = foe.getTile();
+            if (ft == null)
+                continue;
+            local d = origin.getDistanceTo(ft);
             if (d < best)
                 best = d;
         }

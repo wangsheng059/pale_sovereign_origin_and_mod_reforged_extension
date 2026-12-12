@@ -608,13 +608,17 @@ foreach (_k, _v in {
             val += 14.0;
             if (_info != null && "Enemies" in _info)
             {
-                local ft = _foe.getTile();
+                local ft = _foe.isPlacedOnMap() ? _foe.getTile() : null;
                 local nearLiving = 0;
-                foreach (e in _info.Enemies)
+                if (ft != null)
                 {
-                    if (e.getID() == _foe.getID() || e.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                    if (!e.getFlags().has("undead") && ft.getDistanceTo(e.getTile()) <= 4)
-                        ++nearLiving;
+                    foreach (e in _info.Enemies)
+                    {
+                        if (!this.isLivePlacedActor(e) || e.getID() == _foe.getID() || e.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                        local et = e.getTile();
+                        if (et != null && !e.getFlags().has("undead") && ft.getDistanceTo(et) <= 4)
+                            ++nearLiving;
+                    }
                 }
                 val += ::Math.min(3, nearLiving) * 4.0;
             }
@@ -637,13 +641,18 @@ foreach (_k, _v in {
             || fs.hasSkill("effects.berserker_rage") || _foe.ClassName == "orc_berserker";
         if (!isHigh && _info != null && "Brothers" in _info)
         {
-            local ft = _foe.getTile();
-            foreach (bro in _info.Brothers)
+            local ft = _foe.isPlacedOnMap() ? _foe.getTile() : null;
+            if (ft != null)
             {
-                if (this.isCasterRole(bro) && ft.getDistanceTo(bro.getTile()) <= 2)
+                foreach (bro in _info.Brothers)
                 {
-                    isHigh = true;
-                    break;
+                    if (!this.isLivePlacedActor(bro)) continue;
+                    local bt = bro.getTile();
+                    if (bt != null && this.isCasterRole(bro) && ft.getDistanceTo(bt) <= 2)
+                    {
+                        isHigh = true;
+                        break;
+                    }
                 }
             }
         }
@@ -849,8 +858,9 @@ foreach (_k, _v in {
 
             foreach (foe in enemies)
             {
-                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                if (_originTile == null || !this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                 local ft = foe.getTile();
+                if (ft == null) continue;
                 local d = _originTile.getDistanceTo(ft);
                 if (d < minR || d > maxR) continue;
                 local ok = false;
@@ -964,7 +974,8 @@ foreach (_k, _v in {
     {
         _behavior.m.TargetTile = null;
         _behavior.m.Skill = null;
-        if (_actor.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP
+        if (!this.isLivePlacedActor(_actor)
+            || _actor.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP
             || _actor.getMoraleState() == ::Const.MoraleState.Fleeing
             || _actor.getCurrentProperties().IsStunned)
             return ::Const.AI.Behavior.Score.Zero;
@@ -1229,7 +1240,8 @@ foreach (_k, _v in {
     {
         _behavior.m.TargetTile = null;
         _behavior.m.Skill = null;
-        if (_actor.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP
+        if (!this.isLivePlacedActor(_actor)
+            || _actor.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP
             || _actor.getMoraleState() == ::Const.MoraleState.Fleeing
             || _actor.getCurrentProperties().IsStunned)
             return ::Const.AI.Behavior.Score.Zero;
@@ -1254,6 +1266,8 @@ foreach (_k, _v in {
             cleave = null;
 
         local myTile = _actor.getTile();
+        if (myTile == null)
+            return ::Const.AI.Behavior.Score.Zero;
         local ap = _actor.getActionPoints();
         local decapAP = decap.getActionPointCost();
         local decapFat = decap.getFatigueCost();
@@ -1277,8 +1291,9 @@ foreach (_k, _v in {
 
         foreach (foe in info.Enemies)
         {
-            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
             local ft = foe.getTile();
+            if (ft == null) continue;
             local d = myTile.getDistanceTo(ft);
             if (d < decap.getMinRange() || d > decap.getMaxRange()) continue;
             local usable = false;
@@ -1406,7 +1421,7 @@ foreach (_k, _v in {
         }
 
         local veto = false;
-        if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying()
+        if (!this.isLivePlacedActor(foe)
             || foe.getMoraleState() == ::Const.MoraleState.Fleeing
             || foe.getCurrentProperties().IsStunned
             || foe.getCurrentProperties().IsImmuneToStun)
@@ -1437,7 +1452,9 @@ foreach (_k, _v in {
             // Check emergency peel: enemy breaching Mentor (dist <= 2) or adjacent to a ranged / wounded (<48% HP) unshielded brother.
             foreach (bro in info.Brothers)
             {
+                if (!this.isLivePlacedActor(bro)) continue;
                 local bt = bro.getTile();
+                if (bt == null || ft == null) continue;
                 local bd = ft.getDistanceTo(bt);
                 if (this.isCasterRole(bro) && bd <= 2)
                 {

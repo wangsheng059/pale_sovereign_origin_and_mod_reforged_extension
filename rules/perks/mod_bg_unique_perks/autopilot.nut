@@ -288,6 +288,30 @@ local F = A.Frontline <- {
         if (barTag != "" && this.State.TurnBarTag == "")
             this.State.TurnBarTag = barTag;
         return this.State;
+    },
+
+    function invalidateAssessCache()
+    {
+        if (this.State != null)
+            this.State.AssessCache = null;
+    },
+
+    function isLivePlacedActor( _a )
+    {
+        return _a != null && !::MSU.isNull(_a) && _a.isAlive() && !_a.isDying() && _a.isPlacedOnMap() && _a.getTile() != null;
+    },
+
+    function isAssessInfoValid( _info )
+    {
+        if (_info == null)
+            return false;
+        foreach (foe in _info.Enemies)
+            if (!this.isLivePlacedActor(foe))
+                return false;
+        foreach (ally in _info.AllAllies)
+            if (!this.isLivePlacedActor(ally))
+                return false;
+        return true;
     }
 };
 

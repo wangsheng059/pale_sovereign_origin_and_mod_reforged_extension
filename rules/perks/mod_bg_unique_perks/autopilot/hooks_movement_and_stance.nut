@@ -267,15 +267,25 @@ local F = A.Frontline;
     };
 });
 
-// Track offensive hits from player side for the hold-line stall-breaker.
+// Track offensive hits from player side and invalidate AssessCache on damage, death, or map placement.
 ::BGP.HooksMod.hook("scripts/entity/tactical/actor", function(q) {
     q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo ) {
         local ret = __original(_attacker, _skill, _hitInfo);
+        F.invalidateAssessCache();
         if (_attacker != null && !::MSU.isNull(_attacker) && (_attacker.getFaction() == ::Const.Faction.Player || _attacker.getFaction() == ::Const.Faction.PlayerAnimals)
             && !this.isAlliedWith(_attacker))
         {
             F.battleState().LastOffenseRound = ::Time.getRound();
         }
+        return ret;
+    };
+    q.onDeath = @(__original) function( _killer, _skill, _tile, _fatalityType ) {
+        F.invalidateAssessCache();
+        return __original(_killer, _skill, _tile, _fatalityType);
+    };
+    q.onPlacedOnMap = @(__original) function() {
+        local ret = __original();
+        F.invalidateAssessCache();
         return ret;
     };
 });

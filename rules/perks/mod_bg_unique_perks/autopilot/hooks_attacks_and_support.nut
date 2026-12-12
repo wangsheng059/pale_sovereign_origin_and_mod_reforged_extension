@@ -285,7 +285,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
         {
             try { this.m.Thread = null; } catch (e) {}
-            this.m.Score = F.evaluateSmartMeleeAoE(this, _entity, 0.0, "reap");
+            this.m.Score = F.isLivePlacedActor(_entity) ? F.evaluateSmartMeleeAoE(this, _entity, 0.0, "reap") : ::Const.AI.Behavior.Score.Zero;
             return true;
         }
         return __original(_entity);
@@ -303,7 +303,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
         {
             try { this.m.Thread = null; } catch (e) {}
-            this.m.Score = F.evaluateSmartMeleeAoE(this, _entity, 0.0, "swing");
+            this.m.Score = F.isLivePlacedActor(_entity) ? F.evaluateSmartMeleeAoE(this, _entity, 0.0, "swing") : ::Const.AI.Behavior.Score.Zero;
             return true;
         }
         return __original(_entity);
@@ -321,7 +321,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
         {
             try { this.m.Thread = null; } catch (e) {}
-            this.m.Score = F.evaluateSmartMeleeAoE(this, _entity, 0.0, "split");
+            this.m.Score = F.isLivePlacedActor(_entity) ? F.evaluateSmartMeleeAoE(this, _entity, 0.0, "split") : ::Const.AI.Behavior.Score.Zero;
             return true;
         }
         return __original(_entity);
@@ -339,7 +339,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
         {
             try { this.m.Thread = null; } catch (e) {}
-            this.m.Score = F.evaluateSmartMeleeAoE(this, _entity, 0.0, "thresh");
+            this.m.Score = F.isLivePlacedActor(_entity) ? F.evaluateSmartMeleeAoE(this, _entity, 0.0, "thresh") : ::Const.AI.Behavior.Score.Zero;
             return true;
         }
         return __original(_entity);
@@ -352,7 +352,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
         {
             try { this.m.Thread = null; } catch (e) {}
-            this.m.Score = F.evaluateSmartDecapitate(this, _entity, 0.0);
+            this.m.Score = F.isLivePlacedActor(_entity) ? F.evaluateSmartDecapitate(this, _entity, 0.0) : ::Const.AI.Behavior.Score.Zero;
             return true;
         }
         return __original(_entity);
@@ -456,8 +456,8 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                 foreach (ze in zocEnemies)
                 {
                     if (!ze.isTurnDone()) hasLiveThreat = true;
-                    local zt = ze.getTile();
-                    if (myTileC.getDistanceTo(zt) == 1 && ::Math.abs(myTileC.Level - zt.Level) <= 1)
+                    local zt = ze.isPlacedOnMap() ? ze.getTile() : null;
+                    if (myTileC != null && zt != null && myTileC.getDistanceTo(zt) == 1 && ::Math.abs(myTileC.Level - zt.Level) <= 1)
                     {
                         if (priC != null && priC.isUsable() && priC.isAffordable() && priC.getHitchance(ze) >= 50)
                         {
@@ -583,8 +583,9 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                     try {
                         foreach (foe in enemies)
                         {
-                            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                            if (myT == null || !F.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                             local ft = foe.getTile();
+                            if (ft == null) continue;
                             local d = myT.getDistanceTo(ft);
                             if (d < minR || d > maxR) continue;
                             local usable = false;
