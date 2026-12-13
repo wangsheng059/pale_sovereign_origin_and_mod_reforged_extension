@@ -329,6 +329,10 @@ pub struct FlatActor {
     pub slot_wep_meta: [u8; MAX_SKILL_SLOTS],
     pub skill_fat_add: i8,
     pub slot_fat_add: [i8; MAX_SKILL_SLOTS],
+    /// Unrounded pre-Worn-Down multiplicative fatigue cost * 100 per live skill slot (`-1` = absent -> legacy fallback).
+    pub slot_fat_raw_x100: [i16; MAX_SKILL_SLOTS],
+    /// Sum of abs(head + body armor StaminaModifier) for `pale_heavy_stomp` (`-1` = absent -> max-armor estimate).
+    pub armor_weight: i16,
     pub deep_cuts_target_uid: i16,
     pub deep_cuts_last_seq: u32,
     pub deep_cuts_hit_mask: u64,
@@ -667,6 +671,8 @@ impl Default for FlatActor {
             slot_wep_meta: [0; MAX_SKILL_SLOTS],
             skill_fat_add: 0,
             slot_fat_add: [0; MAX_SKILL_SLOTS],
+            slot_fat_raw_x100: [-1; MAX_SKILL_SLOTS],
+            armor_weight: -1,
             deep_cuts_target_uid: -1,
             deep_cuts_last_seq: 0,
             deep_cuts_hit_mask: 0,
@@ -954,6 +960,19 @@ pub struct PetSpawnProfile {
     pub pri_max_r: i8,
     pub sh_mdef: i8,
     pub pflags: u32,
+    pub fat_rec: i8,
+}
+
+impl PetTemplateKind {
+    /// Default live per-turn fatigue recovery rate by pet kind (Unholds 30, Spider/Hyena/Direwolf 20, Wardogs/others 15).
+    #[inline]
+    pub fn default_fat_rec(self) -> i8 {
+        match self {
+            Self::LivingUnhold | Self::LivingFrostUnhold | Self::UndeadUnhold => 30,
+            Self::LivingSpider | Self::Hyena | Self::Direwolf | Self::UndeadBeastFast => 20,
+            _ => 15,
+        }
+    }
 }
 
 impl PetSpawnProfile {
@@ -984,6 +1003,7 @@ impl PetSpawnProfile {
             pri_max_r: 1,
             sh_mdef: 0,
             pflags: PFLAG_BEAST,
+            fat_rec: kind.default_fat_rec(),
         };
         match kind {
             PetTemplateKind::None => return Self::default(),

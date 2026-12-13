@@ -343,13 +343,15 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         27.5
     } else if prof.is_zombie_orc_bite {
         37.5
+    } else if prof.is_heavy_stomp {
+        atk.pale_heavy_stomp_damage()
     } else {
         0.5 * ((atk.dmg_min + atk.dmg_max) as f32)
     };
     if prof.is_great_cleave {
         avg_base += 20.0;
     }
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
         avg_base += 20.0;
     }
     let mut mult = prof.dmg_mult * atk.dmg_tot_mult * if prof.is_ranged { atk.ranged_mult } else { atk.melee_mult };
@@ -360,7 +362,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     }
     mult *= atk.shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof.is_ranged);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
     if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
         mult *= 1.20;
@@ -423,7 +425,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         if d <= 2 { mult *= 1.30; } else if d == 3 { mult *= 1.20; }
     }
     let mut eff_dir_add = atk.dir_add + if prof.is_ranged { atk.dir_ranged_add } else { atk.dir_melee_add };
-    if prof.is_zombie_orc_bite {
+    if prof.is_zombie_orc_bite || prof.is_heavy_stomp {
         eff_dir_add -= (atk.wep_dir_add_pct as f32) * 0.01;
     }
     eff_dir_add += pale_direct_bonus(atk, tgt, prof);
@@ -440,7 +442,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_zombie_orc_bite && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
+    if !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
         if !atk.is_2h() {
             eff_dir_add += if atk.has_shield() { 0.35 } else { 0.25 };
         } else if prof.ap_cost <= 4 {

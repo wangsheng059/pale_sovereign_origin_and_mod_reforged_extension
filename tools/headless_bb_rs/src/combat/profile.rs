@@ -7,6 +7,7 @@ pub struct AttackProfile {
     pub is_ranged: bool,
     pub is_aoe: bool,
     pub is_stun: bool,
+    pub is_heavy_stomp: bool,
     pub is_disarm: bool,
     pub is_decap: bool,
     pub is_knockback: bool,
@@ -78,29 +79,42 @@ fn unbake_great_cleave_dmg_mult(a: &FlatActor, dmg_mult_pct: u8) -> f32 {
 
 impl AttackProfile {
     pub fn primary_of(a: &FlatActor) -> Self {
-        let is_r = a.is_ranged();
-        let pri_ssid = if is_r {
-            SSID_PRIMARY_RANGED
-        } else if a.has_skill_slot(SSID_PRIMARY_MELEE) {
-            SSID_PRIMARY_MELEE
-        } else if a.has_skill_slot(SSID_SPLIT_MAN) {
-            SSID_SPLIT_MAN
-        } else if a.has_skill_slot(SSID_RF_GREAT_CLEAVE) {
-            SSID_RF_GREAT_CLEAVE
-        } else if a.has_skill_slot(SSID_RF_HEAVY_CLEAVE) {
-            SSID_RF_HEAVY_CLEAVE
-        } else if a.has_skill_slot(SSID_ZOMBIE_ORC_BITE) {
-            SSID_ZOMBIE_ORC_BITE
+        Self::primary_slot_of(a, -1)
+    }
+
+    /// Build a primary attack profile bound to an explicit `slot_idx >= 0`, or resolve via the
+    /// canonical `FlatActor::primary_attack_slot_idx()` priority when `slot_idx < 0`.
+    pub fn primary_slot_of(a: &FlatActor, slot_idx: i8) -> Self {
+        let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        let bound_idx = if slot_idx >= 0 && (slot_idx as usize) < n_sl {
+            Some(slot_idx as usize)
         } else {
-            SSID_PRIMARY_MELEE
+            a.primary_attack_slot_idx()
         };
-        let pri_is_sm = !is_r && (a.pri_is_split_man != 0 || pri_ssid == SSID_SPLIT_MAN);
+        let (pri_idx, pri_ssid, is_r) = if let Some(idx) = bound_idx {
+            let sl = a.skill_slots[idx];
+            let sl_r = sl.ssid == SSID_PRIMARY_RANGED
+                || ((sl.flags & SSLOT_FL_RANGED) != 0 && sl.ssid != SSID_PRIMARY_MELEE);
+            (Some(idx), sl.ssid, sl_r)
+        } else {
+            let is_r_def = a.is_ranged();
+            let def_ssid = if is_r_def { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
+            (None, def_ssid, is_r_def)
+        };
+        let pri_is_sm = !is_r && (pri_ssid == SSID_SPLIT_MAN || (pri_idx.is_none() && a.pri_is_split_man != 0));
         let pri_is_zob = !is_r && pri_ssid == SSID_ZOMBIE_ORC_BITE;
         let pri_is_hc = !is_r && pri_ssid == SSID_RF_HEAVY_CLEAVE;
         let pri_is_gc = !is_r && pri_ssid == SSID_RF_GREAT_CLEAVE;
-        let (mut ap_c, mut fat_c) = a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16);
-        let (min_r_v, max_r_v) = a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32);
-        let pri_idx = a.find_skill_slot_idx(pri_ssid);
+        let (mut ap_c, mut fat_c) = if let Some(idx) = pri_idx {
+            a.slot_ap_fat_by_idx(idx)
+        } else {
+            a.slot_ap_fat(pri_ssid, a.pri_ap as i16, a.pri_fat as i16)
+        };
+        let (min_r_v, max_r_v) = if let Some(idx) = pri_idx {
+            a.slot_range_by_idx(idx, a.pri_min_r as i32, a.pri_max_r as i32)
+        } else {
+            a.slot_range(pri_ssid, a.pri_min_r as i32, a.pri_max_r as i32)
+        };
         let (pri_sl, pri_dm, pri_wmeta) = match pri_idx {
             Some(idx) => (Some(&a.skill_slots[idx]), a.slot_dmg_meta[idx], a.slot_wep_meta[idx]),
             None => (None, 0, 0),
@@ -173,6 +187,7 @@ impl AttackProfile {
             is_ranged: is_r,
             is_aoe: false,
             is_stun: false,
+            is_heavy_stomp: false,
             is_disarm: false,
             is_decap: false,
             is_knockback: false,
@@ -222,13 +237,64 @@ impl AttackProfile {
             fat_is_final: true,
             min_r: min_r_v,
             max_r: max_r_v,
-            hit_bonus: a.pri_hit_b as i32,
+            hit_bonus: pri_sl.map(|s| s.hit_bonus as i32).unwrap_or(a.pri_hit_b as i32),
             dist_pen: a.pri_dist_pen as i32,
             dir_mult: slot_dir_mult,
             arm_mult: slot_arm_mult,
             dmg_mult: slot_dmg_mult,
-            use_shield: a.pri_use_sh != 0,
+            use_shield: pri_sl.map(|s| (s.flags & SSLOT_FL_IGNORE_SH) == 0).unwrap_or(a.pri_use_sh != 0),
         }
+    }
+
+    /// Exact `pale_heavy_stomp.nut` profile:
+    /// `6 AP / 25 Fat / r=1..1`, base dmg = `floor(hpMax / 4) + armorWeight` (weaponless, strips weapon direct/head/duelist),
+    /// `ArmorEfficiency = 1.4`, `DirectDamageMult = 0.45`, Blunt, ignores half of target's shield MDef,
+    /// Stuns primary target for 1 turn, and deals 50% Body Blunt splash + Stagger to 1 adjacent enemy!
+    pub fn pale_heavy_stomp_of(a: &FlatActor, slot_idx: i8) -> Self {
+        let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        let sl_opt = if slot_idx >= 0 && (slot_idx as usize) < n_sl && a.skill_slots[slot_idx as usize].ssid == SSID_PALE_HEAVY_STOMP {
+            Some(slot_idx as usize)
+        } else {
+            a.find_skill_slot_idx(SSID_PALE_HEAVY_STOMP)
+        };
+        let (ap_c, fat_c) = match sl_opt {
+            Some(idx) => a.slot_ap_fat_by_idx(idx),
+            None => a.slot_ap_fat(SSID_PALE_HEAVY_STOMP, 6, 25),
+        };
+        let (min_r_v, max_r_v) = match sl_opt {
+            Some(idx) => a.slot_range_by_idx(idx, 1, 1),
+            None => a.slot_range(SSID_PALE_HEAVY_STOMP, 1, 1),
+        };
+        let hit_b = sl_opt.map(|idx| a.skill_slots[idx].hit_bonus as i32).unwrap_or(0);
+        let dm_raw = sl_opt.map(|idx| a.slot_dmg_meta[idx]).unwrap_or(0);
+        let mut p = Self::primary_of(a);
+        p.is_ranged = false;
+        p.is_aoe = false;
+        p.is_stun = true;
+        p.is_heavy_stomp = true;
+        p.is_quick_shot = false;
+        p.is_split_man = false;
+        p.is_vampire_bite = false;
+        p.is_zombie_orc_bite = false;
+        p.is_heavy_cleave = false;
+        p.is_great_cleave = false;
+        p.cascade = false;
+        p.sec_flags = 0;
+        p.slot_wep_meta = 0;
+        p.dmg_meta = (dm_raw & !SDMG_IS_WEAPON) | SDMG_KNOWN | SDMG_BLUNT;
+        p.no_hitchance = (dm_raw & SDMG_NO_HITCHANCE) != 0;
+        p.ap_cost = ap_c;
+        p.fat_cost = fat_c;
+        p.fat_is_final = true;
+        p.min_r = min_r_v;
+        p.max_r = max_r_v;
+        p.hit_bonus = hit_b;
+        p.dist_pen = 0;
+        p.dir_mult = 0.45;
+        p.arm_mult = 1.40;
+        p.dmg_mult = 1.0;
+        p.use_shield = true;
+        p
     }
 
     /// Gen 88 (#70): `actives.rf_vampire_bite` (weaponless/disarmed 4 AP / 10 Fat, 20-35 base dmg, 0.5 arm/dir, +15 MSk, +35 head).

@@ -380,12 +380,17 @@ pub(super) fn add_control_actions(
             }
         }
     }
-    // 4. Stun (`kind=8`): iterate EVERY concrete `SSID_STUN` slot independently so `knock_out` and `strike_down`
-    //    never cross-pollinate legal targets, AP/Fatigue costs, ranges, or resolved skill IDs!
-    if a.disarm_turns == 0 {
-        let (st_slots, n_st_slots) = a.matching_skill_slot_indices(&[SSID_STUN]);
+    // 4. Stun (`kind=8`): iterate EVERY concrete `SSID_STUN` / `SSID_PALE_HEAVY_STOMP` slot independently so
+    //    `knock_out`, `strike_down`, and `pale_heavy_stomp` never cross-pollinate costs, damage, or skill IDs!
+    {
+        let (st_slots, n_st_slots) = a.matching_skill_slot_indices(&[SSID_STUN, SSID_PALE_HEAVY_STOMP]);
         if n_st_slots > 0 {
             for &si in &st_slots[..n_st_slots] {
+                let sl_ssid = a.skill_slots[si].ssid;
+                let is_stomp = sl_ssid == SSID_PALE_HEAVY_STOMP;
+                if !is_stomp && a.disarm_turns != 0 {
+                    continue;
+                }
                 if a.is_live_slot_idx_root_unusable(si) {
                     continue;
                 }
@@ -394,33 +399,51 @@ pub(super) fn add_control_actions(
                 if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + fat_st <= a.fat_max) {
                     let mut items: Vec<(f32, i16)> = Vec::new();
                     for &fi in foes {
-                        if !b.is_root_skill_target_ok(uid, Some(si), SSID_STUN, fi) {
+                        if !b.is_root_skill_target_ok(uid, Some(si), sl_ssid, fi) {
                             continue;
                         }
                         let e = &b.actors[fi];
                         let d = b.map.tile_dist(a.tile, e.tile);
-                        if !e.is_stunned()
+                        let can_stun_tgt = !e.is_stunned()
                             && (e.flags & FL_IMM_STUN) == 0
-                            && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                            && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0;
+                        if (can_stun_tgt || is_stomp)
                             && d >= rmin_st
                             && d <= rmax_st
                             && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
                         {
-                            let mut st_p = AttackProfile::primary_of(&a);
-                            st_p.ap_cost = ap_st;
-                            st_p.fat_cost = fat_st;
-                            st_p.dmg_mult *= 0.50;
+                            let st_p = if is_stomp {
+                                AttackProfile::pale_heavy_stomp_of(&a, si as i8)
+                            } else {
+                                let mut p = AttackProfile::primary_of(&a);
+                                p.ap_cost = ap_st;
+                                p.fat_cost = fat_st;
+                                p.dmg_mult *= 0.50;
+                                p
+                            };
                             let (rv_st, rp_st) = riposte_counter_risk_rs(b, uid, fi, a.tile, &st_p);
                             if rv_st {
                                 continue;
                             }
-                            items.push((enemy_threat_score(e) - rp_st, fi as i16));
+                            let mut sc = enemy_threat_score(e) - rp_st;
+                            if is_stomp {
+                                let has_adj_splash = (0..6).any(|dir| {
+                                    let nb = b.map.neighbors[e.tile as usize][dir];
+                                    nb >= 0 && b.occ_actor[nb as usize] >= 0 && {
+                                        let ou = b.occ_actor[nb as usize] as usize;
+                                        ou != fi && b.actors[ou].alive() && b.actors[ou].side != a.side
+                                    }
+                                });
+                                if can_stun_tgt { sc += 30.0; }
+                                if has_adj_splash { sc += 22.0; }
+                            }
+                            items.push((sc, fi as i16));
                         }
                     }
                     push_top_targets_slot(alts, &mut items, tgt_cap, 8, si as i8, a.tile, 91, 9);
                 }
             }
-        } else if (a.skills & SK_STUN) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0 {
+        } else if a.disarm_turns == 0 && (a.skills & SK_STUN) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0 {
             let (ap_st, fat_st) = a.slot_ap_fat(SSID_STUN, if a.is_2h() { 6 } else { 4 }, 25);
             let (rmin_st, rmax_st) = a.slot_range(SSID_STUN, 1, 1);
             if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + fat_st <= a.fat_max) {

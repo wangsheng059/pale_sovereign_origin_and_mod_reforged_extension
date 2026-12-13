@@ -121,7 +121,7 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
         try { attrs = acc.m.Attributes; } catch (eA) { attrs = null; }
         if (accType != null && attrs != null && typeof attrs == "table") hasAC = true;
 
-        local hpMax = 50, hp = 50, bArm = 0, hArm = 0, apMax = 12, fatMax = 130;
+        local hpMax = 50, hp = 50, bArm = 0, hArm = 0, apMax = 12, fatMax = 130, fatRec = 15;
         local msk = 50, rsk = 0, mdef = 20, rdef = 25, init = 130, brav = 40;
         local dMin = 20, dMax = 35, priAp = 3, priFat = 6, maxR = 1, shMdef = 0;
         local pFlags = 0;
@@ -219,15 +219,16 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                 else if (ptL.find("unhold") != null || ptL.find("schrat") != null)
                 {
                     dMin = 45; dMax = 85; priFat = 15;
+                    if (ptL.find("unhold") != null) fatRec = 30;
                     if (ptL.find("schrat") != null) { apMax = 7; maxR = 2; }
                     pFlags = pFlags | 16 | 128 | 262144 | 524288; // BEAST | 2H | IMM_STUN | IMM_KB
                 }
                 else
                 {
                     pFlags = pFlags | 16 | 512; // Undead beast
-                    if (ptL.find("hyena") != null) { apMax = 14; dMin = 25; dMax = 40; }
-                    else if (ptL.find("direwolf") != null || ptL.find("wolf") != null) { apMax = 12; dMin = 30; dMax = 50; }
-                    else if (ptL.find("spider") != null) { apMax = 11; dMin = 20; dMax = 30; bArm = 20; hArm = 20; }
+                    if (ptL.find("hyena") != null) { apMax = 14; dMin = 25; dMax = 40; fatRec = 20; }
+                    else if (ptL.find("direwolf") != null || ptL.find("wolf") != null) { apMax = 12; dMin = 30; dMax = 50; fatRec = 20; }
+                    else if (ptL.find("spider") != null) { apMax = 11; dMin = 20; dMax = 30; bArm = 20; hArm = 20; fatRec = 20; }
                     else if (ptL.find("serpent") != null) { apMax = 9; dMin = 40; dMax = 60; bArm = 40; hArm = 40; }
                     else if (ptL.find("ghoul") != null) { apMax = 9; dMin = 30; dMax = 50; }
                 }
@@ -320,18 +321,18 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                 else
                 {
                     pFlags = pFlags | 16; // BEAST
-                    if (ptL.find("hyena") != null) { apMax = 14; priAp = 4; priFat = 8; dMin = 25; dMax = 40; pFlags = pFlags | 512; }
-                    else if (ptL.find("direwolf") != null || ptL.find("dreadwolf") != null || ptL.find("ne_ghost") != null) { apMax = 12; priAp = 4; priFat = 8; dMin = 30; dMax = 50; pFlags = pFlags | 512; }
+                    if (ptL.find("hyena") != null) { apMax = 14; priAp = 4; priFat = 8; fatRec = 20; dMin = 25; dMax = 40; pFlags = pFlags | 512; }
+                    else if (ptL.find("direwolf") != null || ptL.find("dreadwolf") != null || ptL.find("ne_ghost") != null) { apMax = 12; priAp = 4; priFat = 8; fatRec = 20; dMin = 30; dMax = 50; pFlags = pFlags | 512; }
                     else if (ptL.find("warwolf") != null) { apMax = 12; priAp = 3; priFat = 6; dMin = 30; dMax = 50; }
                     else if (ptL.find("warhound") != null || ptL.find("hound") != null) { apMax = 11; priAp = 3; priFat = 6; dMin = 25; dMax = 40; }
-                    else if (ptL.find("spider") != null) { apMax = 11; priAp = 4; priFat = 8; dMin = 20; dMax = 30; bArm = ::Math.max(bArm, 20); hArm = 20; pFlags = pFlags | 512; }
+                    else if (ptL.find("spider") != null) { apMax = 11; priAp = 4; priFat = 8; fatRec = 20; dMin = 20; dMax = 30; bArm = ::Math.max(bArm, 20); hArm = 20; pFlags = pFlags | 512; }
                     else if (ptL.find("serpent") != null) { apMax = 9; priAp = 4; priFat = 10; dMin = 40; dMax = 60; bArm = ::Math.max(bArm, 40); hArm = 40; pFlags = pFlags | 512; }
                     else if (ptL.find("ghoul") != null) { apMax = 9; priAp = 4; priFat = 8; dMin = 25; dMax = 40; }
                     else if (ptL.find("lindwurm") != null) { apMax = 7; priAp = 4; priFat = 15; maxR = 2; dMin = 80; dMax = 140; bArm = ::Math.max(bArm, 400); hArm = 200; pFlags = pFlags | 128 | 134217728 | 262144 | 524288; }
                     else if (ptL.find("schrat") != null) { apMax = 7; priAp = 4; priFat = 15; maxR = 2; dMin = 60; dMax = 100; pFlags = pFlags | 128 | 262144 | 524288; }
                     else if (ptL.find("unhold") != null)
                     {
-                        apMax = 9; priAp = 4; priFat = 15; dMin = 40; dMax = 80;
+                        apMax = 9; priAp = 4; priFat = 15; fatRec = 30; dMin = 40; dMax = 80;
                         pFlags = pFlags | 128 | 67108864 | 262144 | 524288;
                         local uVar = 0;
                         try { uVar = acc.m.Variant.tointeger(); } catch (eUV) { uVar = 0; }
@@ -378,6 +379,10 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                     else if (q.find("perk_dodge") != null) pFlags = pFlags | 536870912;
                 }
             }
+            try {
+                if ("FatigueRecoveryRate" in attrs && attrs.FatigueRecoveryRate.tointeger() > 0)
+                    fatRec = attrs.FatigueRecoveryRate.tointeger();
+            } catch (eFR) {}
             hp = ::Math.max(1, ::Math.floor((100.0 - wounds) / 100.0 * hpMax).tointeger());
         }
         else
@@ -398,11 +403,11 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
             }
             else if (aL.find("direwolf") != null || aL.find("wolf") != null)
             {
-                hpMax = 130; hp = 130; fatMax = 180; msk = 60; mdef = 10; rdef = 10; init = 150; brav = 50; dMin = 30; dMax = 50; priAp = 4; priFat = 8; pFlags = pFlags | 512;
+                hpMax = 130; hp = 130; fatMax = 180; fatRec = 20; msk = 60; mdef = 10; rdef = 10; init = 150; brav = 50; dMin = 30; dMax = 50; priAp = 4; priFat = 8; pFlags = pFlags | 512;
             }
             else if (aL.find("hyena") != null)
             {
-                hpMax = 120; hp = 120; apMax = 14; fatMax = 180; msk = 60; mdef = 10; rdef = 10; init = 90; brav = 50; dMin = 25; dMax = 40; priAp = 4; priFat = 8; pFlags = pFlags | 512;
+                hpMax = 120; hp = 120; apMax = 14; fatMax = 180; fatRec = 20; msk = 60; mdef = 10; rdef = 10; init = 90; brav = 50; dMin = 25; dMax = 40; priAp = 4; priFat = 8; pFlags = pFlags | 512;
             }
             else if (aL.find("wardog") != null || aL.find("dog") != null)
             {
@@ -432,7 +437,7 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
         if (cleanType != "") ret += ",\"petType\":\"" + cleanType + "\"";
         ret += ",\"petStats\":[" + hp + "," + hpMax + "," + bArm + "," + hArm + "," + apMax + "," + fatMax
             + "," + msk + "," + rsk + "," + mdef + "," + rdef + "," + init + "," + brav
-            + "," + dMin + "," + dMax + "," + priAp + "," + priFat + "," + maxR + "," + shMdef + "," + pFlags + "]";
+            + "," + dMin + "," + dMax + "," + priAp + "," + priFat + "," + maxR + "," + shMdef + "," + pFlags + "," + fatRec + "]";
         return ret;
     } catch (ePet) {}
     return "";
@@ -1110,6 +1115,16 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         s += ",\"offStam\":" + ost;
                     } catch (eOSt) {}
                 }
+                local armWt = 0;
+                try {
+                    local hIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Head);
+                    if (hIt != null) armWt += ::Math.abs(hIt.getStaminaModifier().tointeger());
+                } catch (eAW1) {}
+                try {
+                    local bIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+                    if (bIt != null) armWt += ::Math.abs(bIt.getStaminaModifier().tointeger());
+                } catch (eAW2) {}
+                if (armWt > 0) s += ",\"armWt\":" + armWt;
                 local qhSp = uSk.getSkillByID("perk.quick_hands");
                 if (qhSp == null) qhSp = uSk.getSkillByID("perk.rf_hybridization");
                 if (qhSp != null && qhSp.m.IsSpent) s += ",\"qhs\":1";
@@ -2827,6 +2842,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local skBaseApBuf = "";
                 local skWepBuf = "";
                 local skFatAddBuf = "";
+                local skFatRawBuf = "";
+                local hasWornDownAct = uSk.hasSkill("effects.rf_worn_down");
                 local actorFatOnSk = 0;
                 try { actorFatOnSk = cp.FatigueOnSkillUse.tointeger(); } catch (eAFos) {}
                 if (actorFatOnSk != 0) s += ",\"fatOnSk\":" + actorFatOnSk;
@@ -2964,17 +2981,38 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         } catch (eTOk) {}
                     }
                     local fatAdjVal = actorFatOnSk;
+                    local fatMultAdj = 1.0;
                     try {
                         foreach (cAdj in cp.SkillCostAdjustments)
                         {
-                            if (cAdj != null && ("FatigueAdjust" in cAdj) && ask.isAdjustmentApplicable(cAdj))
-                                fatAdjVal += cAdj.FatigueAdjust.tointeger();
+                            if (cAdj == null) continue;
+                            local adjOk = false;
+                            try { adjOk = ask.isAdjustmentApplicable(cAdj); } catch (eFA0) {
+                                try { adjOk = ("ID" in cAdj) && cAdj.ID == asid; } catch (eFA0b) {}
+                            }
+                            if (adjOk)
+                            {
+                                if ("FatigueAdjust" in cAdj) fatAdjVal += cAdj.FatigueAdjust.tointeger();
+                                if ("FatigueMultAdjust" in cAdj) fatMultAdj *= cAdj.FatigueMultAdjust;
+                            }
                         }
                     } catch (eFA1) {}
+                    local rawFatStr = "-1";
+                    try {
+                        local rawF = ask.m.FatigueCost * ask.m.FatigueCostMult * cp.FatigueEffectMult * fatMultAdj;
+                        if (hasWornDownAct && rawF > 0.0)
+                            rawF = rawF / 1.1;
+                        local rawCents = ::Math.max(0, ::Math.round(rawF * 100.0).tointeger());
+                        local rawWhole = (rawCents / 100).tointeger();
+                        local rawFrac = rawCents - rawWhole * 100;
+                        if (rawFrac == 0) rawFatStr = "" + rawWhole;
+                        else rawFatStr = rawWhole + "." + (rawFrac < 10 ? "0" : "") + rawFrac;
+                    } catch (eFRaw) { rawFatStr = "-1"; }
                     skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
                     skBaseApBuf += (skCnt > 0 ? "," : "") + baseApVal;
                     skWepBuf += (skCnt > 0 ? "," : "") + swMeta;
                     skFatAddBuf += (skCnt > 0 ? "," : "") + fatAdjVal;
+                    skFatRawBuf += (skCnt > 0 ? "," : "") + rawFatStr;
                     if (++skCnt >= skMax) break;
                 }
                 if (skCnt > 0)
@@ -2983,6 +3021,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     s += ",\"skBaseAp\":[" + skBaseApBuf + "]";
                     s += ",\"skWep\":[" + skWepBuf + "]";
                     s += ",\"skFatAdd\":[" + skFatAddBuf + "]";
+                    s += ",\"skFatRaw\":[" + skFatRawBuf + "]";
                 }
                 if (isRootAct && skTgtBuf.len() > 0) s += ",\"skTgtOk\":{" + skTgtBuf + "}";
                 if (cmbIsActive && cmbMask != 0) s += ",\"cmbMask\":" + cmbMask;
@@ -4225,6 +4264,7 @@ F.primaryRolloutSkill <- function( _u )
 {
     local best = null;
     local bestAP = 99;
+    local bestRank = -1;
     try {
         foreach (sk in _u.getSkills().m.Skills)
         {
@@ -4235,7 +4275,16 @@ F.primaryRolloutSkill <- function( _u )
                 || sid == "actives.split_shield" || sid == "actives.knock_out" || sid == "actives.strike_down")
                 continue;
             local ap = sk.getActionPointCost();
-            if (ap < bestAP) { bestAP = ap; best = sk; }
+            // Align dual Cleave tie-break with Rust `PRIMARY_MELEE_SSID_ORDER` (`rf_great_cleave` > `rf_heavy_cleave`).
+            local rank = 0;
+            if (sid == "actives.rf_great_cleave") rank = 2;
+            else if (sid == "actives.rf_heavy_cleave") rank = 1;
+            if (ap < bestAP || (ap == bestAP && rank > bestRank))
+            {
+                bestAP = ap;
+                bestRank = rank;
+                best = sk;
+            }
         }
     } catch (e) {}
     return best;

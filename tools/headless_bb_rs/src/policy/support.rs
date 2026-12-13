@@ -177,11 +177,13 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
 }
 
 /// Source, cost and targeting must agree between search and the simulated action.
+#[derive(Copy, Clone)]
 pub(super) struct BombAction {
     bit: u8,
     sub: i16,
     pub(super) in_bag: bool,
-    sling: bool,
+    pub(super) sling: bool,
+    pub(super) slot_idx: Option<usize>,
     sw_ap: i16,
     ap_c: i16,
     fat_c: i16,
@@ -190,33 +192,79 @@ pub(super) struct BombAction {
 }
 
 impl BombAction {
-    pub(super) fn prepare(b: &FlatBattleState, uid: usize, sub: i16) -> Option<Self> {
+    #[inline]
+    fn bit_from_sub(sub: i16) -> Option<u8> {
+        match sub {
+            BOMB_SUB_FIRE => Some(BOMB_FIRE),
+            BOMB_SUB_DAZE => Some(BOMB_DAZE),
+            BOMB_SUB_SMOKE => Some(BOMB_SMOKE),
+            BOMB_SUB_ACID => Some(BOMB_ACID),
+            BOMB_SUB_HOLY => Some(BOMB_HOLY),
+            BOMB_SUB_GRAVE_CHILL => Some(BOMB_GRAVE_CHILL),
+            _ => None,
+        }
+    }
+
+    pub(super) fn prepare_for_slot(
+        b: &FlatBattleState,
+        uid: usize,
+        sub: i16,
+        slot_opt: Option<usize>,
+    ) -> Option<Self> {
         let a = &b.actors[uid];
-        let bit = match sub {
-            BOMB_SUB_FIRE => BOMB_FIRE,
-            BOMB_SUB_DAZE => BOMB_DAZE,
-            BOMB_SUB_SMOKE => BOMB_SMOKE,
-            BOMB_SUB_ACID => BOMB_ACID,
-            BOMB_SUB_HOLY => BOMB_HOLY,
-            BOMB_SUB_GRAVE_CHILL => BOMB_GRAVE_CHILL,
-            _ => return None,
-        };
+        let bit = Self::bit_from_sub(sub)?;
         if a.bomb_mask & bit == 0 || a.tile < 0 {
             return None;
         }
         let ssid = bomb_ssid_from_sub(sub);
-        let slot = a.find_skill_slot(ssid);
-        if slot.is_some() && a.is_live_slot_root_unusable(ssid) {
-            return None;
+        if let Some(si) = slot_opt {
+            let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+            if si >= n_sl || a.skill_slots[si].ssid != ssid {
+                return None;
+            }
+            if a.is_live_slot_idx_root_unusable(si) {
+                return None;
+            }
+            let sl = a.skill_slots[si];
+            if (a.flags2 & FL2_LIVE_SKILLS) != 0 && (sl.flags & SSLOT_FL_USABLE) == 0 {
+                return None;
+            }
+            let sling = sub != BOMB_SUB_GRAVE_CHILL
+                && ((sl.sec_flags & BOMB_SLOT_FL_SLING) != 0
+                    || ((sl.flags & SSLOT_FL_LIVE_CHECKED) == 0 && (sl.min_r >= 2 || sl.max_r >= 5)));
+            if sling && zoc_count_at(b, a.tile, a.side) > 0 {
+                return None;
+            }
+            let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+                return None;
+            }
+            let (min_r, max_r) = a.slot_range_by_idx(si, if sling { 2 } else { 1 }, if sling { 6 } else { 3 });
+            return Some(Self {
+                bit,
+                sub,
+                in_bag: false,
+                sling,
+                slot_idx: Some(si),
+                sw_ap: 0,
+                ap_c,
+                fat_c,
+                min_r,
+                max_r,
+            });
         }
-        let in_bag = slot.is_none() && a.bag_bomb_mask & bit != 0;
+
+        let slot = a.find_skill_slot_idx(ssid);
+        if let Some(si) = slot {
+            return Self::prepare_for_slot(b, uid, sub, Some(si));
+        }
+        let in_bag = a.bag_bomb_mask & bit != 0;
         // Old payloads with no slot may identify a single equipped sling subtype.
         let equipped = a.bomb_mask & BOMB_ANY_MASK & !a.bag_bomb_mask & !BOMB_GRAVE_CHILL;
-        let legacy_sling = slot.is_none() && a.sling_bomb_mask == 0
+        let legacy_sling = a.sling_bomb_mask == 0
             && equipped == bit && a.bomb_mask & BOMB_SLING_RANGE != 0;
         let sling = !in_bag && sub != BOMB_SUB_GRAVE_CHILL
-            && (a.sling_bomb_mask & bit != 0 || legacy_sling
-                || slot.is_some_and(|s| s.flags & SSLOT_FL_LIVE_CHECKED == 0 && (s.min_r >= 2 || s.max_r >= 5)));
+            && (a.sling_bomb_mask & bit != 0 || legacy_sling);
         if sling && zoc_count_at(b, a.tile, a.side) > 0 {
             return None;
         }
@@ -240,7 +288,39 @@ impl BombAction {
             return None;
         }
         let (min_r, max_r) = a.slot_range(ssid, if sling { 2 } else { 1 }, if sling { 6 } else { 3 });
-        Some(Self { bit, sub, in_bag, sling, sw_ap, ap_c, fat_c, min_r, max_r })
+        Some(Self { bit, sub, in_bag, sling, slot_idx: None, sw_ap, ap_c, fat_c, min_r, max_r })
+    }
+
+    pub(super) fn prepare(b: &FlatBattleState, uid: usize, sub: i16) -> Option<Self> {
+        let (all, cnt) = Self::prepare_all(b, uid, sub);
+        if cnt > 0 { all[0] } else { None }
+    }
+
+    /// Return all distinct delivery actions for bomb subtype `sub` (hand-thrown 1-3 AND sling 2-6 when both coexist,
+    /// or bag/legacy fallback when no concrete equipped slot exists).
+    pub(super) fn prepare_all(b: &FlatBattleState, uid: usize, sub: i16) -> ([Option<Self>; 3], usize) {
+        let mut out: [Option<Self>; 3] = [None; 3];
+        let mut cnt = 0usize;
+        let a = &b.actors[uid];
+        let ssid = bomb_ssid_from_sub(sub);
+        let (slots, n_slots) = a.matching_skill_slot_indices(&[ssid]);
+        if n_slots > 0 {
+            for &si in &slots[..n_slots] {
+                if cnt >= out.len() {
+                    break;
+                }
+                if let Some(act) = Self::prepare_for_slot(b, uid, sub, Some(si)) {
+                    out[cnt] = Some(act);
+                    cnt += 1;
+                }
+            }
+            return (out, cnt);
+        }
+        if let Some(act) = Self::prepare_for_slot(b, uid, sub, None) {
+            out[0] = Some(act);
+            cnt = 1;
+        }
+        (out, cnt)
     }
 
     pub(super) fn can_target(&self, b: &FlatBattleState, uid: usize, tile: i16) -> bool {
@@ -267,11 +347,35 @@ impl BombAction {
 }
 
 pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16, bomb_sub: i16) -> bool {
+    execute_throw_bomb_slot_rs(b, uid, dest_tile, bomb_sub, None)
+}
+
+pub fn execute_throw_bomb_slot_rs(
+    b: &mut FlatBattleState,
+    uid: usize,
+    dest_tile: i16,
+    bomb_sub: i16,
+    slot_opt: Option<usize>,
+) -> bool {
     if uid >= b.n_actors || !b.actors[uid].alive() {
         return false;
     }
-    let Some(action) = BombAction::prepare(b, uid, bomb_sub) else { return false; };
-    if !action.can_target(b, uid, dest_tile) { return false; }
+    let action = if let Some(si) = slot_opt {
+        let Some(act) = BombAction::prepare_for_slot(b, uid, bomb_sub, Some(si)) else { return false; };
+        if !act.can_target(b, uid, dest_tile) { return false; }
+        act
+    } else {
+        let (acts, n_acts) = BombAction::prepare_all(b, uid, bomb_sub);
+        let mut chosen: Option<BombAction> = None;
+        for act in acts[..n_acts].iter().flatten() {
+            if act.can_target(b, uid, dest_tile) {
+                chosen = Some(*act);
+                break;
+            }
+        }
+        let Some(act) = chosen else { return false; };
+        act
+    };
     let BombAction { bit, in_bag, sling, sw_ap, ap_c, fat_c, .. } = action;
     let a = b.actors[uid];
     if in_bag {
@@ -300,6 +404,13 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     b.actors[uid].bag_bomb_mask &= !bit;
     if b.actors[uid].bag_bomb_mask == 0 {
         b.actors[uid].bomb_mask &= !BOMB_IN_BAG;
+    }
+    let bomb_ssid = bomb_ssid_from_sub(bomb_sub);
+    let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+    for i in 0..n_sl {
+        if b.actors[uid].skill_slots[i].ssid == bomb_ssid {
+            b.actors[uid].skill_slots[i].flags &= !SSLOT_FL_USABLE;
+        }
     }
     if bomb_sub == BOMB_SUB_GRAVE_CHILL {
         // Offhand consumption grants Double Grip (+25% melee) when holding 1H mainhand without shield
@@ -554,7 +665,8 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     pet.ap = pet.ap_max;
     pet.fat_max = prof.fat_max.clamp(40, 600);
     pet.base_stamina = pet.fat_max;
-    pet.fat_rec = 15;
+    let rec_def = prof.kind.default_fat_rec();
+    pet.fat_rec = i16::from(if prof.fat_rec > 0 { prof.fat_rec } else { rec_def }.clamp(5, 60));
     pet.msk = prof.msk.clamp(20, 150);
     pet.rsk = prof.rsk.clamp(0, 150);
     pet.mdef = prof.mdef.clamp(-20, 120);

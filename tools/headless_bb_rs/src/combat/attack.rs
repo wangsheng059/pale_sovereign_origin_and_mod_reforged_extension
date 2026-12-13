@@ -327,6 +327,148 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     executed
 }
 
+/// Exact `pale_heavy_stomp.nut::onTargetHit` 50% adjacent Body Blunt splash + Stagger:
+/// picks 1 random living enemy adjacent to `hit_tile` (excluding `primary_tgt`) in stochastic mode,
+/// or distributes `p_eff / victims.len()` deterministically in `expected_afterstate` mode.
+fn apply_pale_heavy_stomp_splash(
+    b: &mut FlatBattleState,
+    atk_uid: usize,
+    primary_tgt: usize,
+    hit_tile: i16,
+    prof: &AttackProfile,
+    raw_reg: f32,
+    raw_arm: f32,
+    dir_m: f32,
+    expected_prob: Option<f32>,
+) {
+    if atk_uid >= b.n_actors || hit_tile < 0 || (hit_tile as usize) >= b.map.n_tiles {
+        return;
+    }
+    let atk_side = b.actors[atk_uid].side;
+    let mut victims: [usize; 6] = [0; 6];
+    let mut n_vic = 0usize;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[hit_tile as usize][dir];
+        if nb < 0 || (nb as usize) >= b.map.n_tiles {
+            continue;
+        }
+        let occ = b.occ_actor[nb as usize];
+        if occ < 0 {
+            continue;
+        }
+        let vu = occ as usize;
+        if vu < b.n_actors && vu != primary_tgt && b.actors[vu].alive() && b.actors[vu].side != atk_side {
+            victims[n_vic] = vu;
+            n_vic += 1;
+        }
+    }
+    if n_vic == 0 {
+        return;
+    }
+    let atk_snap = b.actors[atk_uid];
+    if let Some(p_eff) = expected_prob {
+        let w = p_eff / (n_vic as f32);
+        for &vu in &victims[..n_vic] {
+            if !b.actors[vu].alive() {
+                continue;
+            }
+            let (sp_hp_f, sp_arm_f) = calc_expected_damage_part_f32(
+                &b.actors[vu],
+                &atk_snap,
+                prof,
+                false,
+                raw_reg * 0.50,
+                raw_arm * 0.50,
+                dir_m,
+                false,
+            );
+            let arm_d = (sp_arm_f * w).round() as i32;
+            let hp_d = (sp_hp_f * w).round() as i32;
+            let applied_arm = (b.actors[vu].body_arm as i32).min(arm_d.max(0));
+            b.actors[vu].body_arm = (b.actors[vu].body_arm - applied_arm as i16).max(0);
+            b.actors[vu].hp -= hp_d as i16;
+            if atk_side == 0 {
+                b.p_dmg += hp_d + applied_arm;
+            } else {
+                b.e_dmg += hp_d + applied_arm;
+            }
+            try_ghost_reform(&mut b.actors[vu]);
+            if b.actors[vu].hp <= 0 && (b.actors[vu].perks & PERK_PALE_UNLIFE) != 0 && b.actors[vu].unlife_used == 0 {
+                b.actors[vu].unlife_used = 1;
+                b.actors[vu].hp = ((b.actors[vu].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            }
+            trigger_nine_lives_if_eligible(b, vu);
+            if b.actors[vu].hp <= 0 {
+                let _ = try_command_link_share_death(b, vu, hp_d);
+            }
+            if b.actors[vu].hp <= 0 {
+                on_actor_killed_ext(b, Some(atk_uid), vu, false, false, false);
+            } else if (p_eff >= 0.50 && n_vic == 1) || w >= 0.35 {
+                b.actors[vu].stagger_turns = b.actors[vu].stagger_turns.max(1);
+                b.actors[vu].effects |= EFF_STAGGERED;
+            }
+        }
+    } else {
+        let pick = if n_vic == 1 {
+            0usize
+        } else {
+            b.rng.randint(0, (n_vic - 1) as i32) as usize
+        };
+        let vu = victims[pick];
+        if !b.actors[vu].alive() {
+            return;
+        }
+        let mut s_reg = raw_reg * 0.50;
+        let mut s_arm = raw_arm * 0.50;
+        if b.actors[vu].bone_arm_pool > 0 && s_reg > 0.0 {
+            let pool = b.actors[vu].bone_arm_pool as f32;
+            let absorb = pool.min(s_reg);
+            let frac_rem = ((s_reg - absorb) / s_reg).max(0.0);
+            s_reg -= absorb;
+            s_arm *= frac_rem;
+            b.actors[vu].bone_arm_pool = (b.actors[vu].bone_arm_pool - absorb.round() as i16).max(0);
+        }
+        let (sp_hp, sp_arm) = calc_hit_damage_received_opts(
+            &b.actors[vu],
+            &atk_snap,
+            prof,
+            false,
+            s_reg,
+            s_arm,
+            dir_m,
+            false,
+        );
+        let applied_arm = (b.actors[vu].body_arm as i32).min(sp_arm.max(0));
+        b.actors[vu].body_arm = (b.actors[vu].body_arm - applied_arm as i16).max(0);
+        let pre_hp = b.actors[vu].hp as i32;
+        b.actors[vu].hp -= sp_hp as i16;
+        if atk_side == 0 {
+            b.p_dmg += sp_hp + applied_arm;
+        } else {
+            b.e_dmg += sp_hp + applied_arm;
+        }
+        try_ghost_reform(&mut b.actors[vu]);
+        if b.actors[vu].hp <= 0 && (b.actors[vu].perks & PERK_PALE_UNLIFE) != 0 && b.actors[vu].unlife_used == 0 {
+            b.actors[vu].unlife_used = 1;
+            b.actors[vu].hp = ((b.actors[vu].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        }
+        trigger_nine_lives_if_eligible(b, vu);
+        if b.actors[vu].hp <= 0 {
+            let _ = try_command_link_share_death(b, vu, sp_hp);
+        }
+        if b.actors[vu].hp <= 0 {
+            on_actor_killed_ext(b, Some(atk_uid), vu, false, false, false);
+        } else {
+            b.actors[vu].stagger_turns = b.actors[vu].stagger_turns.max(1);
+            b.actors[vu].effects |= EFF_STAGGERED;
+            if sp_hp >= 15 && pre_hp > 0 {
+                let pen = -((sp_hp as f32 / (b.actors[vu].hp_max.max(1) as f32)) * 40.0).round() as i32;
+                check_morale_dir(b, vu, -1, pen);
+            }
+        }
+    }
+}
+
 /// Gen 88 Stage 2: Deterministic expected-damage attack resolution for neural prior afterstate construction
 /// (`compute_afterstate_rs(..., expected_afterstate = true)`). Eliminates single-seed hit/miss & head/body
 /// lottery variance while preserving exact AP/Fat/Ammo costs, ranged cover expectation, Riposte risk,
@@ -781,6 +923,8 @@ fn execute_attack_hit_expected(
         27.5f32
     } else if prof.is_zombie_orc_bite {
         37.5f32
+    } else if prof.is_heavy_stomp {
+        b.actors[atk_uid].pale_heavy_stomp_damage()
     } else if prof.is_corpse_shot {
         25.0f32
     } else {
@@ -793,6 +937,7 @@ fn execute_attack_hit_expected(
         && !prof.nether_step
         && !prof.is_vampire_bite
         && !prof.is_zombie_orc_bite
+        && !prof.is_heavy_stomp
         && b.actors[atk_uid].pri_is_overhead != 0
         && !prof.is_ranged
         && !prof.is_stun
@@ -822,6 +967,7 @@ fn execute_attack_hit_expected(
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
     if !prof.is_vampire_bite
         && !prof.is_zombie_orc_bite
+        && !prof.is_heavy_stomp
         && !prof.is_split_man
         && b.actors[atk_uid].pri_is_split_man != 0
         && !prof.is_ranged
@@ -908,7 +1054,7 @@ fn execute_attack_hit_expected(
 
     let mut eff_dir_add = b.actors[atk_uid].dir_add
         + if prof.is_ranged { b.actors[atk_uid].dir_ranged_add } else { b.actors[atk_uid].dir_melee_add };
-    if prof.is_zombie_orc_bite {
+    if prof.is_zombie_orc_bite || prof.is_heavy_stomp {
         eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01;
     }
     eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
@@ -922,6 +1068,7 @@ fn execute_attack_hit_expected(
         eff_dir_add += 0.20;
     }
     if !prof.is_zombie_orc_bite
+        && !prof.is_heavy_stomp
         && !prof.is_puncture
         && !prof.is_ranged
         && !prof.is_aoe
@@ -979,6 +1126,8 @@ fn execute_attack_hit_expected(
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
         if prof.is_zombie_orc_bite {
             eff_hc = (eff_hc - b.actors[atk_uid].wep_head_add as i32) + 15;
+        } else if prof.is_heavy_stomp {
+            eff_hc -= b.actors[atk_uid].wep_head_add as i32;
         }
         if had_between_eyes {
             eff_hc += (0.5 * b.actors[atk_uid].effective_msk_float()).round() as i32;
@@ -1029,6 +1178,8 @@ fn execute_attack_hit_expected(
     }
 
     let mut raw_arm = base_roll * mult * prof.arm_mult;
+    let stomp_splash_reg = raw_reg;
+    let stomp_splash_arm = raw_arm;
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
         let pool = b.actors[actual_tgt].bone_arm_pool as f32;
         let absorb = pool.min(raw_reg);
@@ -1182,11 +1333,17 @@ fn execute_attack_hit_expected(
         if is_devastating_blow && !prof.is_aoe && b.actors[atk_uid].alive() {
             apply_devastating_shockwave(b, atk_uid, tgt_tile_orig);
         }
+        if prof.is_heavy_stomp {
+            apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, Some(p_eff));
+        }
         return true;
     }
 
     if hp_dmg > 0 && !saved_by_cmd_share {
         check_command_link_pain_trigger(b, actual_tgt, false);
+    }
+    if prof.is_heavy_stomp {
+        apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, Some(p_eff));
     }
 
     // Post-hit deterministic status effects when `p_eff >= 0.50`.
@@ -1258,7 +1415,8 @@ fn execute_attack_hit_expected(
             && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
         {
-            b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(if b.actors[atk_uid].is_2h() { 2 } else { 1 });
+            let st_t = if prof.is_heavy_stomp { 1 } else if b.actors[atk_uid].is_2h() { 2 } else { 1 };
+            b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(st_t);
             b.actors[actual_tgt].effects |= EFF_STUNNED;
             b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
             b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
@@ -2042,6 +2200,8 @@ fn execute_attack_hit(
         b.rng.randint(20, 35) as f32
     } else if prof.is_zombie_orc_bite {
         b.rng.randint(25, 50) as f32
+    } else if prof.is_heavy_stomp {
+        b.actors[atk_uid].pale_heavy_stomp_damage()
     } else if prof.is_corpse_shot {
         b.rng.randint(20, 30) as f32
     } else {
@@ -2050,7 +2210,7 @@ fn execute_attack_hit(
     if prof.is_great_cleave {
         base_roll += 20.0;
     }
-    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -2071,7 +2231,7 @@ fn execute_attack_hit(
     }
     mult *= b.actors[atk_uid].shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target damage)
     if had_double_strike {
         mult *= 1.20;
@@ -2169,7 +2329,7 @@ fn execute_attack_hit(
     }
     let mut eff_dir_add = b.actors[atk_uid].dir_add
         + if prof.is_ranged { b.actors[atk_uid].dir_ranged_add } else { b.actors[atk_uid].dir_melee_add };
-    if prof.is_zombie_orc_bite {
+    if prof.is_zombie_orc_bite || prof.is_heavy_stomp {
         eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01;
     }
     eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
@@ -2186,7 +2346,7 @@ fn execute_attack_hit(
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_zombie_orc_bite && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
+    if !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
         if !b.actors[atk_uid].is_2h() {
             eff_dir_add += if b.actors[atk_uid].has_shield() { 0.35 } else { 0.25 };
         } else if prof.ap_cost <= 4 {
@@ -2240,6 +2400,8 @@ fn execute_attack_hit(
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
         if prof.is_zombie_orc_bite {
             eff_hc = (eff_hc - b.actors[atk_uid].wep_head_add as i32) + 15;
+        } else if prof.is_heavy_stomp {
+            eff_hc -= b.actors[atk_uid].wep_head_add as i32;
         }
         if had_between_eyes {
             eff_hc += (0.5 * b.actors[atk_uid].effective_msk_float()).round() as i32;
@@ -2313,6 +2475,8 @@ fn execute_attack_hit(
         && b.actors[actual_tgt].bleed_stacks >= 3;
 
     let mut raw_arm = base_roll * mult * prof.arm_mult;
+    let stomp_splash_reg = raw_reg;
+    let stomp_splash_arm = raw_arm;
     // Local `bgp_graft_bone_effect`: Bone Armor pool absorbs regular damage and proportionally scales armor damage
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
         let pool = b.actors[actual_tgt].bone_arm_pool as f32;
@@ -2533,6 +2697,9 @@ fn execute_attack_hit(
         if is_devastating_blow && !prof.is_aoe && b.actors[atk_uid].alive() {
             apply_devastating_shockwave(b, atk_uid, tgt_tile_orig);
         }
+        if prof.is_heavy_stomp {
+            apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, None);
+        }
         return true;
     }
     if hp_dmg > 0 && !saved_by_cmd_share {
@@ -2647,11 +2814,15 @@ fn execute_attack_hit(
         }
     }
     if prof.is_stun && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
-        b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(if b.actors[atk_uid].is_2h() { 2 } else { 1 });
+        let st_t = if prof.is_heavy_stomp { 1 } else if b.actors[atk_uid].is_2h() { 2 } else { 1 };
+        b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(st_t);
         b.actors[actual_tgt].effects |= EFF_STUNNED;
         b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
         b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
         validate_cover_ally_links(b, actual_tgt);
+    }
+    if prof.is_heavy_stomp {
+        apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, None);
     }
     // Gen 88 Round 6.2: `perk.bgp_gods_gaze` pending stun charge (consumed unconditionally on any attack hit against alive target)
     if b.actors[actual_tgt].hp > 0 && b.actors[atk_uid].gods_gaze_stun_charges > 0 {

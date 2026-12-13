@@ -253,6 +253,10 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (!prof.use_shield || ignore_sh_lash || ignore_sh_shadow) && tgt.has_shield() {
             let (live_sm, _) = tgt.shield_live_def();
             def_val -= (live_sm as f32 * tgt_active_def_m + 1e-4).floor();
+        } else if prof.is_heavy_stomp && tgt.has_shield() {
+            // Exact `pale_heavy_stomp.nut:59-62`: ignores half of target's shield MDef bonus.
+            let (live_sm, _) = tgt.shield_live_def();
+            def_val -= (live_sm as f32 * 0.5 * tgt_active_def_m + 1e-4).floor();
         }
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;

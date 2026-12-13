@@ -797,3 +797,394 @@ fn test_g88_f_ent_60_public_symmetric_and_zero_skew() {
         }
     }
 }
+
+fn align_live_actor(id: i64, side: i64, x: i64, y: i64) -> serde_json::Value {
+    serde_json::json!({
+        "id": id,
+        "side": side,
+        "fac": side + 1,
+        "x": x,
+        "y": y,
+        "hp": 120,
+        "hpMax": 120,
+        "bArm": 100,
+        "bArmMax": 100,
+        "hArm": 100,
+        "hArmMax": 100,
+        "ap": 9,
+        "apMax": 9,
+        "fat": 0,
+        "fatMax": 120,
+        "msk": 95,
+        "rsk": 40,
+        "mdef": 5,
+        "rdef": 5,
+        "brav": 70,
+        "init": 100,
+        "dMin": 20,
+        "dMax": 20,
+        "pAp": 4,
+        "pFat": 10,
+        "pMinR": 1,
+        "pMaxR": 1,
+        "armM": 1.0,
+        "dirM": 0.25,
+        "mor": 3,
+        "turnDone": 0
+    })
+}
+
+fn align_parse_live(actors: Vec<serde_json::Value>, seed: u64) -> (FlatBattleState, usize, Vec<LiveActorSkillMap>) {
+    let payload = serde_json::json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "round": 2,
+        "w": 16,
+        "h": 16,
+        "night": false,
+        "oath": 0,
+        "rootId": actors[0]["id"],
+        "tq": actors.iter().map(|a| a["id"].clone()).collect::<Vec<_>>(),
+        "actors": actors,
+        "tiles": [],
+        "corpses": []
+    });
+    parse_live_public_json_with_skill_maps(&payload.to_string(), seed)
+        .expect("parse live state for alignment test")
+}
+
+#[test]
+fn test_gen88_align1_pale_heavy_stomp_damage_splash_and_shield_bypass() {
+    // ABI invariants stay untouched across all 5 alignment fixes.
+    assert_eq!(crate::F_ENT, 60);
+    assert_eq!(crate::F_CAND, 32);
+    assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
+    assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
+    assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
+    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");
+    assert_eq!(ssid_from_name("actives.pale_heavy_stomp"), SSID_PALE_HEAVY_STOMP);
+
+    // Attacker: 120 hpMax, armWt=36 -> stomp dmg = floor(120/4) + 36 = 66 (weapon is tiny 10..10 and actor is 2H + disarmed!).
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["hpMax"] = serde_json::json!(120);
+    a0["hp"] = serde_json::json!(120);
+    a0["armWt"] = serde_json::json!(36);
+    a0["dMin"] = serde_json::json!(10);
+    a0["dMax"] = serde_json::json!(10);
+    a0["is2H"] = serde_json::json!(true);
+    a0["isDis"] = serde_json::json!(true);
+    a0["msk"] = serde_json::json!(95);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.pale_heavy_stomp", 6, 25, 1, 1, 0, 9, 100, 0, 45, 5]
+    ]);
+
+    // Primary target at (7, 6) wearing a 20 MDef shield; adjacent splash enemy at (8, 6) with 0 body armor.
+    let mut e1 = align_live_actor(20, 1, 7, 6);
+    e1["hp"] = serde_json::json!(200);
+    e1["hpMax"] = serde_json::json!(200);
+    e1["bArm"] = serde_json::json!(0);
+    e1["bArmMax"] = serde_json::json!(0);
+    e1["hArm"] = serde_json::json!(0);
+    e1["hArmMax"] = serde_json::json!(0);
+    e1["mdef"] = serde_json::json!(25); // 5 base + 20 shield
+    e1["hasSh"] = serde_json::json!(true);
+    e1["shM"] = serde_json::json!(20);
+
+    let mut e2 = align_live_actor(21, 1, 8, 6);
+    e2["hp"] = serde_json::json!(200);
+    e2["hpMax"] = serde_json::json!(200);
+    e2["bArm"] = serde_json::json!(0);
+    e2["bArmMax"] = serde_json::json!(0);
+    e2["hArm"] = serde_json::json!(0);
+    e2["hArmMax"] = serde_json::json!(0);
+
+    let (base_st, ruid, smap) = align_parse_live(vec![a0.clone(), e1.clone(), e2.clone()], 88901);
+    assert_eq!(base_st.actors[ruid].armor_weight, 36);
+    assert!((base_st.actors[ruid].pale_heavy_stomp_damage() - 66.0).abs() < 1e-4);
+
+    // Half-shield bypass: stomp gets +10 hit chance over a full-shield attack against a 20 MDef shield.
+    let stomp_p = AttackProfile::pale_heavy_stomp_of(&base_st.actors[ruid], 0);
+    assert!(stomp_p.is_heavy_stomp && stomp_p.is_stun);
+    assert!((stomp_p.arm_mult - 1.4).abs() < 1e-4 && (stomp_p.dir_mult - 0.45).abs() < 1e-4);
+    let mut norm_p = AttackProfile::primary_of(&base_st.actors[ruid]);
+    norm_p.use_shield = true;
+    let hc_stomp = calc_hitchance(&base_st, ruid, 1, &stomp_p);
+    let hc_norm = calc_hitchance(&base_st, ruid, 1, &norm_p);
+    assert_eq!(hc_stomp - hc_norm, 10, "pale_heavy_stomp must ignore half of 20 MDef shield (+10 hit)");
+
+    // Candidate generation works even when disarmed and binds exact slot -> "actives.pale_heavy_stomp".
+    let cands = generate_candidates_rs(&base_st, ruid, 32);
+    let sc = cands
+        .iter()
+        .find(|c| c.kind == 8 && c.target_uid == 1)
+        .expect("pale_heavy_stomp candidate must be generated even while disarmed");
+    assert_eq!(sc.slot_idx, 0);
+    assert_eq!(smap[ruid].resolve_selected_skill_id(&base_st.actors[ruid], sc), "actives.pale_heavy_stomp");
+
+    // Stochastic execution across 20 seeds: every landed hit deals >=66 HP + 1T stun (NOT 2T!), splash foe loses 33 HP + Stagger!
+    let mut landed = 0usize;
+    for s in 0..20u64 {
+        let mut st = base_st.fast_clone(88902 + s);
+        st.actors[ruid].msk = 150;
+        st.actors[ruid].r1_msk_unbaked = 150.0;
+        assert_eq!(execute_candidate_rs(&mut st, ruid, sc, REGIME_ENEMY_AGGRO), 1);
+        let pri_dmg = 200 - st.actors[1].hp;
+        if pri_dmg > 0 {
+            landed += 1;
+            let spl_dmg = 200 - st.actors[2].hp;
+            assert!(pri_dmg >= 66, "seed={s}: primary stomp damage must use 66 base (not 10*0.5=5), got {pri_dmg}");
+            assert_eq!(st.actors[1].stun_turns, 1, "seed={s}: pale_heavy_stomp must stun for 1 turn even on 2H actor");
+            assert_eq!(spl_dmg, 33, "seed={s}: adjacent enemy must take 50% Body splash (33 dmg), got {spl_dmg}");
+            assert!(st.actors[2].stagger_turns >= 1 && (st.actors[2].effects & EFF_STAGGERED) != 0, "seed={s}: splash enemy must be Staggered");
+        }
+    }
+    assert!(landed >= 15, "expected >=15/20 hits at 95% hitchance, got {landed}");
+
+    // Deterministic expected_afterstate mode also applies stomp damage + 50% splash + Stagger!
+    let mut st_exp = base_st.fast_clone(88903);
+    st_exp.expected_afterstate_mode = true;
+    st_exp.actors[ruid].msk = 150;
+    st_exp.actors[ruid].r1_msk_unbaked = 150.0;
+    assert_eq!(execute_candidate_rs(&mut st_exp, ruid, sc, REGIME_ENEMY_AGGRO), 1);
+    assert!(200 - st_exp.actors[1].hp >= 60, "expected mode primary stomp dmg too low");
+    assert!(200 - st_exp.actors[2].hp >= 28, "expected mode splash dmg too low: {}", 200 - st_exp.actors[2].hp);
+    assert!((st_exp.actors[2].effects & EFF_STAGGERED) != 0);
+
+    // Legacy payload without `armWt` falls back cleanly to max-armor estimate.
+    let mut a_leg = a0.clone();
+    a_leg.as_object_mut().unwrap().remove("armWt");
+    a_leg["hArmMax"] = serde_json::json!(200);
+    a_leg["bArmMax"] = serde_json::json!(200);
+    let (st_leg, r_leg, _) = align_parse_live(vec![a_leg, e1, e2], 88904);
+    assert_eq!(st_leg.actors[r_leg].armor_weight, -1);
+    assert!((st_leg.actors[r_leg].pale_heavy_stomp_damage() - 70.0).abs() < 1e-4);
+}
+
+#[test]
+fn test_gen88_align2_unleashed_pet_fatigue_recovery() {
+    // Helper that unleashes a pet from live payload and returns spawned pet's `fat_rec`.
+    let run_pet = |pet_type: &str, pet_stats: serde_json::Value| -> i16 {
+        let mut a0 = align_live_actor(10, 0, 6, 6);
+        a0["canUnlPet"] = serde_json::json!(true);
+        a0["petType"] = serde_json::json!(pet_type);
+        a0["petStats"] = pet_stats;
+        a0["skSlots"] = serde_json::json!([
+            ["actives.unleash_companion", 3, 15, 1, 1, 0, 8, 100, 0, 0, 0]
+        ]);
+        let e0 = align_live_actor(20, 1, 10, 10);
+        let (mut st, ruid, _) = align_parse_live(vec![a0, e0], 88911);
+        let spawn_tile = st.map.neighbors[st.actors[ruid].tile as usize][0];
+        let n_before = st.n_actors;
+        assert!(execute_unleash_pet_slot_rs(&mut st, ruid, spawn_tile, Some(0)));
+        assert_eq!(st.n_actors, n_before + 1);
+        st.actors[n_before].fat_rec
+    };
+
+    // 1. Explicit 20-int `petStats` with custom `fatRec = 26` overrides default.
+    let ps20 = serde_json::json!([120, 120, 0, 0, 12, 160, 65, 0, 15, 15, 130, 60, 30, 50, 4, 8, 1, 0, 16, 26]);
+    assert_eq!(run_pet("wardog", ps20), 26);
+
+    // 2. Legacy 19-int `petStats` (no 20th field) falls back cleanly by `petType`!
+    let ps19 = serde_json::json!([500, 500, 0, 0, 9, 300, 70, 0, 10, 5, 80, 80, 40, 80, 4, 15, 1, 0, 16]);
+    assert_eq!(run_pet("companions_unhold", ps19.clone()), 30, "Unhold must default to 30 fat_rec");
+    assert_eq!(run_pet("companions_spider", ps19.clone()), 20, "Spider must default to 20 fat_rec");
+    assert_eq!(run_pet("companions_hyena", ps19.clone()), 20, "Hyena must default to 20 fat_rec");
+    assert_eq!(run_pet("companions_direwolf", ps19.clone()), 20, "Direwolf must default to 20 fat_rec");
+    assert_eq!(run_pet("wardog", ps19), 15, "Wardog must default to 15 fat_rec");
+}
+
+#[test]
+fn test_gen88_align3_worn_down_fractional_fatigue_precision() {
+    // 1. Clean root (`isWorn = false`), rounded live cost = 13, unrounded pre-Worn-Down base = 12.75 (`skFatRaw`).
+    //    When Worn Down turns ON mid-turn: 12.75 * 1.1 = 14.025 -> roundToDec(1) = 14.0 -> ceil = 14 (NOT 13*1.1 = 15!).
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 13, 1, 1, 0, 9, 100, 0, 25, 131]
+    ]);
+    a0["skFatAdd"] = serde_json::json!([0]);
+    a0["skFatRaw"] = serde_json::json!([12.75]);
+    let e0 = align_live_actor(20, 1, 7, 6);
+    let (mut st, ruid, _) = align_parse_live(vec![a0, e0.clone()], 88921);
+    assert_eq!(st.actors[ruid].slot_fat_raw_x100[0], 1275);
+    assert_eq!(st.actors[ruid].slot_ap_fat_by_idx(0).1, 13);
+    st.actors[ruid].effects2 |= EFF2_WORN_DOWN;
+    assert_eq!(st.actors[ruid].slot_ap_fat_by_idx(0).1, 14, "12.75 * 1.1 must be 14, not 15");
+
+    // 2. Root WITH Worn Down baked (`isWorn = true`, live cost = 14, `skFatRaw = [12.75]`).
+    //    Clearing Worn Down must restore exact 13 (NOT legacy floor(14 / 1.1) = 12!).
+    let mut a1 = align_live_actor(10, 0, 6, 6);
+    a1["isWorn"] = serde_json::json!(true);
+    a1["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 14, 1, 1, 0, 9, 100, 0, 25, 131]
+    ]);
+    a1["skFatAdd"] = serde_json::json!([0]);
+    a1["skFatRaw"] = serde_json::json!([12.75]);
+    let (mut st1, r1, _) = align_parse_live(vec![a1, e0.clone()], 88922);
+    assert_eq!(st1.actors[r1].slot_ap_fat_by_idx(0).1, 14);
+    st1.actors[r1].effects2 &= !EFF2_WORN_DOWN;
+    assert_eq!(st1.actors[r1].slot_ap_fat_by_idx(0).1, 13, "clearing Worn Down on 12.75 base must restore 13");
+
+    // 3. Flat fatigue add sits OUTSIDE the 1.1x multiplier: 12.75 * 1.1 + 5 = 19.025 -> 19!
+    let mut a2 = align_live_actor(10, 0, 6, 6);
+    a2["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 18, 1, 1, 0, 9, 100, 0, 25, 131]
+    ]);
+    a2["skFatAdd"] = serde_json::json!([5]);
+    a2["skFatRaw"] = serde_json::json!([12.75]);
+    let (mut st2, r2, _) = align_parse_live(vec![a2, e0.clone()], 88923);
+    st2.actors[r2].effects2 |= EFF2_WORN_DOWN;
+    assert_eq!(st2.actors[r2].slot_ap_fat_by_idx(0).1, 19);
+
+    // 4. Legacy payload omitting `skFatRaw` falls back identically to integer logic (`20 + 5 -> 27`).
+    let mut a3 = align_live_actor(10, 0, 6, 6);
+    a3["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 25, 1, 1, 0, 9, 100, 0, 25, 131]
+    ]);
+    a3["skFatAdd"] = serde_json::json!([5]);
+    let (mut st3, r3, _) = align_parse_live(vec![a3, e0], 88924);
+    assert_eq!(st3.actors[r3].slot_fat_raw_x100[0], -1);
+    st3.actors[r3].effects2 |= EFF2_WORN_DOWN;
+    assert_eq!(st3.actors[r3].slot_ap_fat_by_idx(0).1, 27);
+}
+
+#[test]
+fn test_gen88_align4_step_and_attack_slot_binding_and_dual_cleave_priority() {
+    // Actor has BOTH Heavy Cleave (slot 0) AND Great Cleave (slot 1) at 6 AP / 15 Fat, 2 tiles away from enemy.
+    let mut a0 = align_live_actor(10, 0, 5, 6);
+    a0["dMin"] = serde_json::json!(30);
+    a0["dMax"] = serde_json::json!(30);
+    a0["msk"] = serde_json::json!(150);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.rf_heavy_cleave", 6, 15, 1, 1, 0, 9, 100, 0, 25, 131],
+        ["actives.rf_great_cleave", 6, 15, 1, 1, 0, 9, 100, 0, 25, 131]
+    ]);
+    let mut e0 = align_live_actor(20, 1, 7, 6);
+    e0["hp"] = serde_json::json!(200);
+    e0["hpMax"] = serde_json::json!(200);
+    e0["bArm"] = serde_json::json!(0);
+    e0["bArmMax"] = serde_json::json!(0);
+    e0["hArm"] = serde_json::json!(0);
+    e0["hArmMax"] = serde_json::json!(0);
+
+    let (base_st, ruid, smap) = align_parse_live(vec![a0, e0], 88931);
+    assert_eq!(base_st.actors[ruid].primary_attack_slot_idx(), Some(1), "Great Cleave must strictly outrank Heavy Cleave");
+
+    let cands = generate_candidates_rs(&base_st, ruid, 32);
+    let sa = cands
+        .iter()
+        .find(|c| c.kind == STEP_AND_ATTACK_KIND && c.target_uid == 1)
+        .expect("step_and_attack candidate must be generated");
+    assert_eq!(sa.slot_idx, 1, "STEP_AND_ATTACK_KIND must bind concrete Great Cleave slot_idx=1");
+    assert_eq!(
+        smap[ruid].resolve_selected_skill_id(&base_st.actors[ruid], sa),
+        "actives.rf_great_cleave"
+    );
+    // Legacy unbound `slot_idx = -1` also aligns to `actives.rf_great_cleave` (Great > Heavy)!
+    let sa_unbound = CandidateAction { slot_idx: -1, ..*sa };
+    assert_eq!(
+        smap[ruid].resolve_selected_skill_id(&base_st.actors[ruid], &sa_unbound),
+        "actives.rf_great_cleave"
+    );
+
+    // Executing bound Great Cleave (`slot_idx = 1`) deals >= 50 HP (30 + 20 flat),
+    // while explicitly binding Heavy Cleave (`slot_idx = 0`) executes Heavy Cleave (30 body or 45 head, never >= 50)!
+    let mut st_gc = base_st.fast_clone(88932);
+    st_gc.expected_afterstate_mode = true;
+    assert_eq!(execute_candidate_rs(&mut st_gc, ruid, sa, REGIME_ENEMY_AGGRO), 1);
+    let dmg_gc = 200 - st_gc.actors[1].hp;
+
+    let sa_hc = CandidateAction { slot_idx: 0, ..*sa };
+    assert_eq!(
+        smap[ruid].resolve_selected_skill_id(&base_st.actors[ruid], &sa_hc),
+        "actives.rf_heavy_cleave"
+    );
+    let mut st_hc = base_st.fast_clone(88932);
+    st_hc.expected_afterstate_mode = true;
+    assert_eq!(execute_candidate_rs(&mut st_hc, ruid, &sa_hc, REGIME_ENEMY_AGGRO), 1);
+    let dmg_hc = 200 - st_hc.actors[1].hp;
+
+    assert!(
+        dmg_gc >= dmg_hc + 15,
+        "bound Great Cleave ({dmg_gc}) must deal ~+20 more expected dmg than bound Heavy Cleave ({dmg_hc})"
+    );
+}
+
+#[test]
+fn test_gen88_align5_hand_and_sling_same_subtype_bomb_coexistence() {
+    // Test BOTH slot orders (hand-first and sling-first) so deduplication NEVER drops either delivery mode!
+    for reverse in [false, true] {
+        let mut a0 = align_live_actor(10, 0, 5, 6);
+        a0["bombM"] = serde_json::json!(1 | 32);
+        a0["slingBombM"] = serde_json::json!(1);
+        a0["perks"] = serde_json::json!(["perk.rf_offhand_training"]);
+        a0["offStam"] = serde_json::json!(0);
+        let hand_row = serde_json::json!(["actives.throw_fire_bomb", 0, 20, 1, 3, 0, 10, 100, 0, 0, 0]);
+        let sling_row = serde_json::json!(["actives.sling_fire_bomb", 5, 25, 2, 6, 0, 14, 100, 0, 0, 0]);
+        a0["skSlots"] = if reverse {
+            serde_json::json!([sling_row, hand_row])
+        } else {
+            serde_json::json!([hand_row, sling_row])
+        };
+
+        // Close cluster at dist 1-2 (within hand 1-3, note dist 1 is OUT of sling 2-6!)
+        // Wait: put close cluster at dist 2 & 3? No, put close cluster at dist 1 (no ZoC? Wait: foe at dist 1 puts actor in ZoC,
+        // which blocks sling! So put close pair at dist 1 (enemy1 at (6,6) and enemy2 at (7,6)) for ZoC test,
+        // and ALSO test a no-ZoC setup with dist 2 close pair + dist 5 far pair!)
+        // Setup A (no ZoC): close cluster at dist 2-3 `(7,6)` & `(8,6)`, far cluster at dist 5-6 `(10,6)` & `(11,6)` -> BOTH hand & sling available!
+        let e_near1 = align_live_actor(20, 1, 7, 6);
+        let e_near2 = align_live_actor(21, 1, 8, 6);
+        let e_far1 = align_live_actor(22, 1, 10, 6);
+        let e_far2 = align_live_actor(23, 1, 11, 6);
+
+        let (base_st, ruid, smap) = align_parse_live(vec![a0.clone(), e_near1, e_near2, e_far1, e_far2], 88941);
+        let (b_slots, n_bs) = base_st.actors[ruid].matching_skill_slot_indices(&[SSID_BOMB_FIRE]);
+        assert_eq!(n_bs, 2, "reverse={reverse}: both hand (1-3) and sling (2-6) fire bomb slots must coexist");
+
+        let hand_si = b_slots[..n_bs]
+            .iter()
+            .copied()
+            .find(|&si| (base_st.actors[ruid].skill_slots[si].sec_flags & BOMB_SLOT_FL_SLING) == 0)
+            .expect("hand fire bomb slot must exist");
+        let sling_si = b_slots[..n_bs]
+            .iter()
+            .copied()
+            .find(|&si| (base_st.actors[ruid].skill_slots[si].sec_flags & BOMB_SLOT_FL_SLING) != 0)
+            .expect("sling fire bomb slot must exist");
+
+        assert_eq!(base_st.actors[ruid].slot_range_by_idx(hand_si, 1, 3), (1, 3));
+        assert_eq!(base_st.actors[ruid].slot_range_by_idx(sling_si, 2, 6), (2, 6));
+        assert!(base_st.actors[ruid].is_offhand_skill_slot(Some(hand_si), SSID_BOMB_FIRE));
+        assert!(!base_st.actors[ruid].is_offhand_skill_slot(Some(sling_si), SSID_BOMB_FIRE));
+
+        // Verify candidate generator emits BOTH concrete slots, and exact skill ID resolution distinguishes them!
+        let cands = generate_candidates_rs(&base_st, ruid, 32);
+        let hand_c = cands
+            .iter()
+            .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE && c.slot_idx == hand_si as i8)
+            .expect("hand fire bomb candidate must be emitted");
+        let sling_c = cands
+            .iter()
+            .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE && c.slot_idx == sling_si as i8)
+            .expect("sling fire bomb candidate must be emitted");
+        assert_eq!(smap[ruid].resolve_selected_skill_id(&base_st.actors[ruid], hand_c), "actives.throw_fire_bomb");
+        assert_eq!(smap[ruid].resolve_selected_skill_id(&base_st.actors[ruid], sling_c), "actives.sling_fire_bomb");
+
+        // Verify range enforcement per slot:
+        // - Hand slot CANNOT throw to dist 5 (`e_far1`), CAN throw to dist 2 (`e_near1`)!
+        // - Sling slot CAN throw to dist 5 (`e_far1`), CANNOT throw to dist 1!
+        let far_tile = base_st.actors[3].tile;
+        let near_tile = base_st.actors[1].tile;
+        let d1_tile = base_st.map.neighbors[base_st.actors[ruid].tile as usize][0];
+        let mut st_bad_hand = base_st.fast_clone(88942);
+        assert!(!execute_throw_bomb_slot_rs(&mut st_bad_hand, ruid, far_tile, BOMB_SUB_FIRE, Some(hand_si)));
+        let mut st_ok_hand = base_st.fast_clone(88943);
+        assert!(execute_throw_bomb_slot_rs(&mut st_ok_hand, ruid, near_tile, BOMB_SUB_FIRE, Some(hand_si)));
+        assert_eq!(st_ok_hand.actors[ruid].fat, 20);
+
+        let mut st_bad_sling = base_st.fast_clone(88944);
+        assert!(!execute_throw_bomb_slot_rs(&mut st_bad_sling, ruid, d1_tile, BOMB_SUB_FIRE, Some(sling_si)));
+        let mut st_ok_sling = base_st.fast_clone(88945);
+        assert!(execute_throw_bomb_slot_rs(&mut st_ok_sling, ruid, far_tile, BOMB_SUB_FIRE, Some(sling_si)));
+        assert_eq!(st_ok_sling.actors[ruid].fat, 25);
+        assert!(st_ok_sling.fire_tile_turns[far_tile as usize] > 0);
+    }
+}

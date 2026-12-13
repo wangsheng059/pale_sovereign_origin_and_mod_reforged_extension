@@ -1373,7 +1373,7 @@ pub fn extract_public_cands_meta_from_public(
 /// Returns `None` for non-damage debuffs, buffs, and utility skills so they never inherit the primary weapon profile.
 fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Option<AttackProfile> {
     match c.kind {
-        ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND => Some(AttackProfile::primary_of(a)),
+        ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND => Some(AttackProfile::primary_slot_of(a, c.slot_idx)),
         10 => AttackProfile::secondary_slot_of(a, c.dest_tile),
         11 => {
             let mut p = AttackProfile::primary_of(a);
@@ -1412,10 +1412,19 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             Some(p)
         }
         8 => {
+            let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+            let is_stomp = if c.slot_idx >= 0 && (c.slot_idx as usize) < n_sl {
+                a.skill_slots[c.slot_idx as usize].ssid == SSID_PALE_HEAVY_STOMP
+            } else {
+                !a.has_skill_slot(SSID_STUN) && a.has_skill_slot(SSID_PALE_HEAVY_STOMP)
+            };
+            if is_stomp {
+                return Some(AttackProfile::pale_heavy_stomp_of(a, c.slot_idx));
+            }
             let mut p = AttackProfile::primary_of(a);
             p.is_stun = true;
             p.dmg_mult = 0.50;
-            if c.slot_idx >= 0 && (c.slot_idx as usize) < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+            if c.slot_idx >= 0 && (c.slot_idx as usize) < n_sl {
                 let si = c.slot_idx as usize;
                 let (ap, fat) = a.slot_ap_fat_by_idx(si);
                 p.ap_cost = ap;

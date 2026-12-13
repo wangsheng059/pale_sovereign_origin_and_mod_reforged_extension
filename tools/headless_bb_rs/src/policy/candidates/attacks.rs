@@ -217,25 +217,22 @@ pub(super) fn add_weapon_attacks(
     let CandidateContext { b, uid, a, side, my_zoc, foes, n_active_foes, is_wide_enum, .. } = *ctx;
 
     let mut has_ranged_shot_now = false;
-    let pri_ssid = if pri.is_ranged {
-        SSID_PRIMARY_RANGED
-    } else if pri.is_zombie_orc_bite {
-        SSID_ZOMBIE_ORC_BITE
-    } else if pri.is_great_cleave {
-        SSID_RF_GREAT_CLEAVE
-    } else if pri.is_heavy_cleave {
-        SSID_RF_HEAVY_CLEAVE
-    } else {
-        SSID_PRIMARY_MELEE
-    };
-    let pri_slot_idx = (0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS)).find(|&si| {
-        a.skill_slots[si].ssid == pri_ssid
-            || (!pri.is_ranged
-                && matches!(
-                    a.skill_slots[si].ssid,
-                    SSID_SPLIT_MAN | SSID_RF_HEAVY_CLEAVE | SSID_RF_GREAT_CLEAVE | SSID_ZOMBIE_ORC_BITE
-                ))
-    });
+    let pri_slot_idx = a.primary_attack_slot_idx();
+    let pri_ssid = pri_slot_idx
+        .map(|si| a.skill_slots[si].ssid)
+        .unwrap_or_else(|| {
+            if pri.is_ranged {
+                SSID_PRIMARY_RANGED
+            } else if pri.is_zombie_orc_bite {
+                SSID_ZOMBIE_ORC_BITE
+            } else if pri.is_great_cleave {
+                SSID_RF_GREAT_CLEAVE
+            } else if pri.is_heavy_cleave {
+                SSID_RF_HEAVY_CLEAVE
+            } else {
+                SSID_PRIMARY_MELEE
+            }
+        });
     if (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
         && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost

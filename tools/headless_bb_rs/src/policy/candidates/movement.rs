@@ -1021,11 +1021,12 @@ pub(super) fn add_movement_actions(
             }
         }
         step_atk_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
+        let sa_pri_slot = a.primary_attack_slot_idx().map_or(-1, |i| i as i8);
         let mut sa_seen: Vec<(i16, i16)> = Vec::with_capacity(2);
         for &(_, t, fu) in &step_atk_items {
             if sa_seen.len() >= 2 { break; }
             if !sa_seen.iter().any(|&(st, sf)| st == t && sf == fu) {
-                push_cand_dedup(alts, CandidateAction { kind: STEP_AND_ATTACK_KIND, slot_idx: -1, dest_tile: t, target_uid: fu, prio_q: 92 - (sa_seen.len() as i16) * 6 });
+                push_cand_dedup(alts, CandidateAction { kind: STEP_AND_ATTACK_KIND, slot_idx: sa_pri_slot, dest_tile: t, target_uid: fu, prio_q: 92 - (sa_seen.len() as i16) * 6 });
                 sa_seen.push((t, fu));
             }
         }

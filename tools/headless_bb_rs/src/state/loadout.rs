@@ -250,9 +250,9 @@ impl LiveActorSkillMap {
             }
             53 | 54 => {
                 let order: &[u8] = if a.is_ranged() {
-                    &[SSID_PRIMARY_RANGED, SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_RF_HEAVY_CLEAVE, SSID_RF_GREAT_CLEAVE, SSID_ZOMBIE_ORC_BITE]
+                    &[SSID_PRIMARY_RANGED, SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_RF_GREAT_CLEAVE, SSID_RF_HEAVY_CLEAVE, SSID_ZOMBIE_ORC_BITE]
                 } else {
-                    &[SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_RF_HEAVY_CLEAVE, SSID_RF_GREAT_CLEAVE, SSID_ZOMBIE_ORC_BITE, SSID_PRIMARY_RANGED]
+                    &[SSID_PRIMARY_MELEE, SSID_SPLIT_MAN, SSID_RF_GREAT_CLEAVE, SSID_RF_HEAVY_CLEAVE, SSID_ZOMBIE_ORC_BITE, SSID_PRIMARY_RANGED]
                 };
                 self.slot_sid_for_ssids(a, order).unwrap_or_default()
             }
@@ -281,7 +281,7 @@ impl LiveActorSkillMap {
                     }
                 }),
             8 => self
-                .slot_sid_for_ssids(a, &[SSID_STUN])
+                .slot_sid_for_ssids(a, &[SSID_STUN, SSID_PALE_HEAVY_STOMP])
                 .unwrap_or_else(|| self.pick_raw(a, &["actives.strike_down", "actives.knock_out", "actives.pale_heavy_stomp"])),
             9 => {
                 let pref = if (a.skills & SK_PUMMEL) != 0 {
@@ -594,6 +594,22 @@ impl FlatActor {
         };
         for i in 0..n {
             if self.skill_slots[i].ssid == slot.ssid {
+                let is_bomb_ssid = matches!(
+                    slot.ssid,
+                    SSID_BOMB_FIRE
+                        | SSID_BOMB_DAZE
+                        | SSID_BOMB_SMOKE
+                        | SSID_BOMB_ACID
+                        | SSID_BOMB_HOLY
+                        | SSID_BOMB_GRAVE_CHILL
+                );
+                // Keep hand-thrown (1-3) and sling-launched (2-6) bombs of the same subtype as distinct slots!
+                if is_bomb_ssid
+                    && ((self.skill_slots[i].sec_flags & BOMB_SLOT_FL_SLING)
+                        != (slot.sec_flags & BOMB_SLOT_FL_SLING))
+                {
+                    continue;
+                }
                 if slot.ssid == SSID_SECONDARY_ATTACK {
                     let same_sec = if let Some(ref sids) = slot_sids {
                         if !sid.is_empty() && !sids[i].is_empty() {
@@ -636,16 +652,7 @@ impl FlatActor {
                     }
                     if old_u && new_u {
                         // Preserve distinct usable concrete skill IDs sharing the same SSID (e.g. knock_out vs strike_down),
-                        // except bomb subtypes where the single cheapest winning live slot controls hand vs sling source.
-                        let is_bomb_ssid = matches!(
-                            slot.ssid,
-                            SSID_BOMB_FIRE
-                                | SSID_BOMB_DAZE
-                                | SSID_BOMB_SMOKE
-                                | SSID_BOMB_ACID
-                                | SSID_BOMB_HOLY
-                                | SSID_BOMB_GRAVE_CHILL
-                        );
+                        // while same-delivery-mode bomb duplicates deduplicate cleanly (hand vs sling are already separated above).
                         if !is_bomb_ssid && !sid.is_empty() && !sids[i].is_empty() && sids[i] != sid {
                             continue;
                         }
@@ -751,14 +758,51 @@ impl FlatActor {
         }
     }
 
+    /// Canonical primary melee attack SSID priority order shared by `AttackProfile::primary_of`,
+    /// `ATTACK_PRIMARY_KIND (53)`, `STEP_AND_ATTACK_KIND (54)`, `resolve_selected_skill_id`, and client `primaryRolloutSkill`.
+    /// When both `actives.rf_great_cleave` and `actives.rf_heavy_cleave` exist, Great Cleave strictly precedes Heavy Cleave.
+    pub const PRIMARY_MELEE_SSID_ORDER: [u8; 5] = [
+        SSID_PRIMARY_MELEE,
+        SSID_SPLIT_MAN,
+        SSID_RF_GREAT_CLEAVE,
+        SSID_RF_HEAVY_CLEAVE,
+        SSID_ZOMBIE_ORC_BITE,
+    ];
+
+    /// Resolve the canonical primary attack `SkillSlot` index using the unified priority order.
+    #[inline]
+    pub fn primary_attack_slot_idx(&self) -> Option<usize> {
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        if self.is_ranged() {
+            return (0..n)
+                .find(|&i| self.skill_slots[i].ssid == SSID_PRIMARY_RANGED && (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0)
+                .or_else(|| (0..n).find(|&i| self.skill_slots[i].ssid == SSID_PRIMARY_RANGED));
+        }
+        // Pass 1: usable slots in exact canonical priority order
+        for &want in &Self::PRIMARY_MELEE_SSID_ORDER {
+            if let Some(i) = (0..n).find(|&i| {
+                self.skill_slots[i].ssid == want && (self.skill_slots[i].flags & SSLOT_FL_USABLE) != 0
+            }) {
+                return Some(i);
+            }
+        }
+        // Pass 2: fallback to any matching slot in exact canonical priority order
+        for &want in &Self::PRIMARY_MELEE_SSID_ORDER {
+            if let Some(i) = (0..n).find(|&i| self.skill_slots[i].ssid == want) {
+                return Some(i);
+            }
+        }
+        None
+    }
+
     /// Return all equipped secondary attack slot indices (`SSID_SECONDARY_ATTACK`, `SSID_RUPTURE`,
-    /// `SSID_ZOMBIE_ORC_BITE`, or paired `SSID_SPLIT_MAN` / `SSID_RF_HEAVY_CLEAVE` / `SSID_RF_GREAT_CLEAVE`).
+    /// `SSID_ZOMBIE_ORC_BITE`, or non-primary `SSID_SPLIT_MAN` / `SSID_RF_HEAVY_CLEAVE` / `SSID_RF_GREAT_CLEAVE`).
     #[inline]
     pub fn secondary_attack_slot_indices(&self) -> ([usize; MAX_SKILL_SLOTS], usize) {
         let mut out = [0usize; MAX_SKILL_SLOTS];
         let mut cnt = 0usize;
-        let has_pri_melee = self.has_skill_slot(SSID_PRIMARY_MELEE);
-        let has_other_melee = has_pri_melee
+        let pri_idx = self.primary_attack_slot_idx();
+        let has_other_melee = self.has_skill_slot(SSID_PRIMARY_MELEE)
             || self.has_skill_slot(SSID_SPLIT_MAN)
             || self.has_skill_slot(SSID_RF_HEAVY_CLEAVE)
             || self.has_skill_slot(SSID_RF_GREAT_CLEAVE);
@@ -769,7 +813,8 @@ impl FlatActor {
                 || ssid == SSID_RUPTURE
                 || (!self.is_ranged()
                     && matches!(ssid, SSID_SPLIT_MAN | SSID_RF_HEAVY_CLEAVE | SSID_RF_GREAT_CLEAVE)
-                    && has_pri_melee)
+                    && pri_idx.is_some()
+                    && pri_idx != Some(i))
                 || (ssid == SSID_ZOMBIE_ORC_BITE && (has_other_melee || self.disarm_turns > 0))
             {
                 out[cnt] = i;
@@ -913,11 +958,21 @@ impl FlatActor {
                         idx >= MAX_SKILL_SLOTS || (self.skill_slots[idx].sec_flags & 1) == 0
                     })
             }
-            SSID_BOMB_FIRE => (self.bomb_mask & BOMB_FIRE) != 0 && (self.sling_bomb_mask & BOMB_FIRE) == 0 && (self.bag_bomb_mask & BOMB_FIRE) == 0,
-            SSID_BOMB_DAZE => (self.bomb_mask & BOMB_DAZE) != 0 && (self.sling_bomb_mask & BOMB_DAZE) == 0 && (self.bag_bomb_mask & BOMB_DAZE) == 0,
-            SSID_BOMB_SMOKE => (self.bomb_mask & BOMB_SMOKE) != 0 && (self.sling_bomb_mask & BOMB_SMOKE) == 0 && (self.bag_bomb_mask & BOMB_SMOKE) == 0,
-            SSID_BOMB_ACID => (self.bomb_mask & BOMB_ACID) != 0 && (self.sling_bomb_mask & BOMB_ACID) == 0 && (self.bag_bomb_mask & BOMB_ACID) == 0,
-            SSID_BOMB_HOLY => (self.bomb_mask & BOMB_HOLY) != 0 && (self.sling_bomb_mask & BOMB_HOLY) == 0 && (self.bag_bomb_mask & BOMB_HOLY) == 0,
+            SSID_BOMB_FIRE | SSID_BOMB_DAZE | SSID_BOMB_SMOKE | SSID_BOMB_ACID | SSID_BOMB_HOLY => {
+                if let Some(idx) = slot_idx {
+                    if idx < MAX_SKILL_SLOTS {
+                        return (self.skill_slots[idx].sec_flags & BOMB_SLOT_FL_SLING) == 0;
+                    }
+                }
+                let bit = match ssid {
+                    SSID_BOMB_FIRE => BOMB_FIRE,
+                    SSID_BOMB_DAZE => BOMB_DAZE,
+                    SSID_BOMB_SMOKE => BOMB_SMOKE,
+                    SSID_BOMB_ACID => BOMB_ACID,
+                    _ => BOMB_HOLY,
+                };
+                (self.bomb_mask & bit) != 0 && (self.sling_bomb_mask & bit) == 0 && (self.bag_bomb_mask & bit) == 0
+            }
             SSID_BOMB_GRAVE_CHILL => (self.bomb_mask & BOMB_GRAVE_CHILL) != 0 && (self.bag_bomb_mask & BOMB_GRAVE_CHILL) == 0,
             _ => false,
         }
@@ -954,15 +1009,30 @@ impl FlatActor {
         // Step 1: Unbake root dynamic perk/effect modifiers from live slots so mid-turn state flips stay exact.
         // Flat fatigue adjustments (`FatigueOnSkillUse + SkillCostAdjustments.FatigueAdjust`) sit OUTSIDE the
         // multiplicative `FatigueEffectMult` term (`base * 1.1 + flat_add`, never `(base + flat_add) * 1.1`).
+        // When `slot_fat_raw_x100[idx] >= 0` is provided (`skFatRaw`), compute from exact unrounded pre-Worn-Down base
+        // so fractional products match live `skill.getFatigueCost()` (`12.75 * 1.1 = 14.025 -> 14`, never `13 * 1.1 -> 15`).
         if is_live {
-            if self.root_worn_down_baked != 0 && (self.effects2 & EFF2_WORN_DOWN) == 0 && fat > 0 {
-                let mult_fat = (fat - fat_add).max(0);
-                let unbaked_mult = ((mult_fat as f32) / 1.1).floor().max(0.0) as i16;
-                fat = (unbaked_mult + fat_add).max(0);
-            } else if self.root_worn_down_baked == 0 && (self.effects2 & EFF2_WORN_DOWN) != 0 && fat > 0 {
-                let mult_fat = (fat - fat_add).max(0);
-                let raw = (mult_fat as f32) * 1.1 + (fat_add as f32);
-                fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
+            let raw_mult_opt = slot_idx
+                .filter(|&idx| idx < MAX_SKILL_SLOTS && self.slot_fat_raw_x100[idx] >= 0)
+                .map(|idx| (self.slot_fat_raw_x100[idx] as f32) * 0.01);
+            if self.root_worn_down_baked != 0 && (self.effects2 & EFF2_WORN_DOWN) == 0 && (fat > 0 || raw_mult_opt.is_some()) {
+                if let Some(base_f) = raw_mult_opt {
+                    let raw = base_f + (fat_add as f32);
+                    fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
+                } else {
+                    let mult_fat = (fat - fat_add).max(0);
+                    let unbaked_mult = ((mult_fat as f32) / 1.1).floor().max(0.0) as i16;
+                    fat = (unbaked_mult + fat_add).max(0);
+                }
+            } else if self.root_worn_down_baked == 0 && (self.effects2 & EFF2_WORN_DOWN) != 0 && (fat > 0 || raw_mult_opt.is_some()) {
+                if let Some(base_f) = raw_mult_opt {
+                    let raw = base_f * 1.1 + (fat_add as f32);
+                    fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
+                } else {
+                    let mult_fat = (fat - fat_add).max(0);
+                    let raw = (mult_fat as f32) * 1.1 + (fat_add as f32);
+                    fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
+                }
             }
             if (self.perks2 & PERK2_OFFHAND_TRAINING) != 0 {
                 if let Some(idx) = slot_idx {
@@ -1174,6 +1244,9 @@ impl FlatActor {
             if sid == "actives.rf_swordmaster_kick" {
                 sec_fl |= 1;
             }
+            if (bomb_b & BOMB_SLING_RANGE) != 0 {
+                sec_fl |= BOMB_SLOT_FL_SLING as u16;
+            }
             let selected = self.push_skill_slot_with_meta_and_sid(
                 SkillSlot {
                     ssid,
@@ -1201,15 +1274,14 @@ impl FlatActor {
                     }
                 }
             }
-            // The winning live slot determines the source, including duplicate hand/sling rows.
+            // Track live bomb slots cleanly: hand-thrown (1-3) and sling-launched (2-6) coexist as separate slots,
+            // so seeing a hand bomb must NEVER clear `sling_bomb_mask` for a coexisting sling bomb of the same subtype.
             if bomb_b != 0 {
-                if let Some(idx) = selected {
-                    let bit = bomb_b & BOMB_ANY_MASK;
-                    if bomb_bit_from_sid(&map.slot_sids[idx]) & BOMB_SLING_RANGE != 0 {
-                        self.sling_bomb_mask |= bit;
-                    } else {
-                        self.sling_bomb_mask &= !bit;
-                    }
+                let bit = bomb_b & BOMB_ANY_MASK;
+                self.bomb_mask |= bit;
+                if (bomb_b & BOMB_SLING_RANGE) != 0 {
+                    self.sling_bomb_mask |= bit;
+                    self.bomb_mask |= BOMB_SLING_RANGE;
                 }
             }
             match ssid {
@@ -1222,7 +1294,7 @@ impl FlatActor {
                 SSID_ROTATION => self.skills |= SK_ROTATION,
                 SSID_FOOTWORK => self.skills |= SK_FOOTWORK,
                 SSID_RALLY => self.skills |= SK_RALLY,
-                SSID_STUN => self.skills |= SK_STUN,
+                SSID_STUN | SSID_PALE_HEAVY_STOMP => self.skills |= SK_STUN,
                 SSID_DISARM => self.skills |= SK_DISARM,
                 SSID_THROW_NET => self.skills |= SK_THROW_NET,
                 SSID_POCKET_SAND => {
@@ -1405,6 +1477,34 @@ impl FlatActor {
         if self.n_skill_slots > 0 {
             self.flags2 |= FL2_LIVE_SKILLS;
             self.live_tiles_moved_at_root = self.tiles_moved.max(0) as u8;
+            // Reconcile `sling_bomb_mask` strictly from retained live bomb slots when live bomb slots exist.
+            let n_fin = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+            let mut seen_live_bomb_bits = 0u8;
+            let mut live_sling_bits = 0u8;
+            for i in 0..n_fin {
+                let bit = match self.skill_slots[i].ssid {
+                    SSID_BOMB_FIRE => BOMB_FIRE,
+                    SSID_BOMB_DAZE => BOMB_DAZE,
+                    SSID_BOMB_SMOKE => BOMB_SMOKE,
+                    SSID_BOMB_ACID => BOMB_ACID,
+                    SSID_BOMB_HOLY => BOMB_HOLY,
+                    _ => 0,
+                };
+                if bit != 0 {
+                    seen_live_bomb_bits |= bit;
+                    if (self.skill_slots[i].sec_flags & BOMB_SLOT_FL_SLING) != 0 {
+                        live_sling_bits |= bit;
+                    }
+                }
+            }
+            if seen_live_bomb_bits != 0 {
+                self.sling_bomb_mask = (self.sling_bomb_mask & !seen_live_bomb_bits) | live_sling_bits;
+                if self.sling_bomb_mask != 0 {
+                    self.bomb_mask |= BOMB_SLING_RANGE;
+                } else {
+                    self.bomb_mask &= !BOMB_SLING_RANGE;
+                }
+            }
         }
     }
 

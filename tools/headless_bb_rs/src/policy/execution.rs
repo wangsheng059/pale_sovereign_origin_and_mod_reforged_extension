@@ -22,7 +22,7 @@ use super::orders::{
     execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_targeted_rs,
 };
 use super::support::{
-    execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_rs,
+    execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_slot_rs,
     execute_unleash_pet_slot_rs,
 };
 use super::special::{
@@ -198,34 +198,52 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         8 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
-                let (st_ap, st_fat, st_rmin, st_rmax) = resolve_cand_slot_cost_range(
-                    &b.actors[uid],
-                    cand.slot_idx,
-                    SSID_STUN,
-                    if b.actors[uid].is_2h() { 6 } else { 4 },
-                    25,
-                    1,
-                    1,
-                );
-                let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                if d >= st_rmin && d <= st_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
-                    let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                    p.is_stun = true;
-                    p.ap_cost = st_ap;
-                    p.fat_cost = st_fat;
-                    p.fat_is_final = true;
-                    p.min_r = st_rmin;
-                    p.max_r = st_rmax;
-                    p.dmg_mult = 0.50;
-                    if cand.slot_idx >= 0 && (cand.slot_idx as usize) < (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
-                        let dm = b.actors[uid].slot_dmg_meta[cand.slot_idx as usize];
-                        if dm != 0 {
-                            p.dmg_meta = dm;
-                            p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
-                        }
+            if ti < b.n_actors && b.actors[ti].alive() {
+                let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+                let is_heavy_stomp = if cand.slot_idx >= 0 && (cand.slot_idx as usize) < n_sl {
+                    b.actors[uid].skill_slots[cand.slot_idx as usize].ssid == SSID_PALE_HEAVY_STOMP
+                } else {
+                    !b.actors[uid].has_skill_slot(SSID_STUN) && b.actors[uid].has_skill_slot(SSID_PALE_HEAVY_STOMP)
+                };
+                if is_heavy_stomp {
+                    let p = AttackProfile::pale_heavy_stomp_of(&b.actors[uid], cand.slot_idx);
+                    let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                    if d >= p.min_r
+                        && d <= p.max_r
+                        && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                        && execute_attack(b, uid, ti, &p)
+                    {
+                        return 1;
                     }
-                    if execute_attack(b, uid, ti, &p) { return 1; }
+                } else if b.actors[uid].disarm_turns == 0 {
+                    let (st_ap, st_fat, st_rmin, st_rmax) = resolve_cand_slot_cost_range(
+                        &b.actors[uid],
+                        cand.slot_idx,
+                        SSID_STUN,
+                        if b.actors[uid].is_2h() { 6 } else { 4 },
+                        25,
+                        1,
+                        1,
+                    );
+                    let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                    if d >= st_rmin && d <= st_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
+                        let mut p = AttackProfile::primary_of(&b.actors[uid]);
+                        p.is_stun = true;
+                        p.ap_cost = st_ap;
+                        p.fat_cost = st_fat;
+                        p.fat_is_final = true;
+                        p.min_r = st_rmin;
+                        p.max_r = st_rmax;
+                        p.dmg_mult = 0.50;
+                        if cand.slot_idx >= 0 && (cand.slot_idx as usize) < n_sl {
+                            let dm = b.actors[uid].slot_dmg_meta[cand.slot_idx as usize];
+                            if dm != 0 {
+                                p.dmg_meta = dm;
+                                p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
+                            }
+                        }
+                        if execute_attack(b, uid, ti, &p) { return 1; }
+                    }
                 }
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -332,7 +350,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         ATTACK_PRIMARY_KIND => {
             let ti = cand.target_uid as usize;
             if ti < b.n_actors && b.actors[ti].alive() {
-                let p = AttackProfile::primary_of(&b.actors[uid]);
+                let p = AttackProfile::primary_slot_of(&b.actors[uid], cand.slot_idx);
                 if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                     let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32;
@@ -474,8 +492,16 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 }
             }
             if moved && b.actors[uid].alive() && ti < b.n_actors && b.actors[ti].alive() {
-                let p = AttackProfile::primary_of(&b.actors[uid]);
-                let _ = execute_attack(b, uid, ti, &p);
+                let p = AttackProfile::primary_slot_of(&b.actors[uid], cand.slot_idx);
+                if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
+                    let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
+                    let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32;
+                    let max_r_eff = p.max_r + if p.is_ranged { dl.max(0) } else { 0 };
+                    let geom_ok = d >= p.min_r && d <= max_r_eff && (p.is_ranged || dl.abs() <= 1) && (!p.is_ranged || has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile));
+                    if geom_ok {
+                        let _ = execute_attack(b, uid, ti, &p);
+                    }
+                }
                 return 1;
             }
             if moved {
@@ -1175,7 +1201,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         THROW_BOMB_KIND => {
-            if execute_throw_bomb_rs(b, uid, cand.dest_tile, cand.target_uid) {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_throw_bomb_slot_rs(b, uid, cand.dest_tile, cand.target_uid, slot_opt) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)

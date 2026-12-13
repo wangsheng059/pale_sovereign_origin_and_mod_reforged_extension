@@ -148,6 +148,12 @@ pub const SSID_PALE_ARROW_RAIN: u8 = 138;
 pub const SSID_ZOMBIE_ORC_BITE: u8 = 139;
 pub const SSID_RF_HEAVY_CLEAVE: u8 = 140;
 pub const SSID_RF_GREAT_CLEAVE: u8 = 141;
+// Gen 88 alignment: Independent Pale Heavy Stomp slot (hpMax/4 + armorWeight + 50% adjacent splash + stagger)
+pub const SSID_PALE_HEAVY_STOMP: u8 = 142;
+
+/// Delivery mode bit in `SkillSlot::sec_flags` for `SSID_BOMB_*` slots so hand-thrown (1-3)
+/// and sling-launched (2-6) bombs of the same subtype coexist cleanly without colliding.
+pub const BOMB_SLOT_FL_SLING: u8 = 1 << 0;
 // Backward-compatible group aliases
 pub const SSID_SM_STANCE: u8 = SSID_SM_STANCE_HS;
 pub const SSID_OFFICER_CMD: u8 = SSID_RF_COMMAND;
@@ -413,7 +419,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.bgp_feint" => SSID_BGP_FEINT,
         "actives.footwork" => SSID_FOOTWORK,
         "actives.rally_the_troops" => SSID_RALLY,
-        "actives.knock_out" | "actives.strike_down" | "actives.pale_heavy_stomp" => SSID_STUN,
+        "actives.knock_out" | "actives.strike_down" => SSID_STUN,
+        "actives.pale_heavy_stomp" => SSID_PALE_HEAVY_STOMP,
         "actives.disarm" => SSID_DISARM,
         "actives.throw_net" => SSID_THROW_NET,
         "actives.rf_pocket_sand_skill" => SSID_POCKET_SAND,

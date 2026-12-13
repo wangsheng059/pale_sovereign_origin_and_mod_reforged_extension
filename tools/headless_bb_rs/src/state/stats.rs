@@ -436,6 +436,31 @@ impl FlatActor {
         b
     }
 
+    /// Exact BB/Reforged `skill.getFatigueCost()` from unrounded multiplicative base (`base_fat`):
+    /// multiplies ONLY the multiplicative base by `FatigueEffectMult` (`perk.rf_decisive` 0.85x,
+    /// `perk.rf_tempo`, `effects.rf_worn_down` 1.1x), adds flat `flat_add` OUTSIDE the product,
+    /// rounds to 1 decimal place (`roundToDec(x, 1)`), then takes `ceil`.
+    #[inline]
+    pub fn active_skill_fat_cost_f32_with_add(&self, base_fat: f32, flat_add: i16) -> i16 {
+        let base_c = base_fat.max(0.0);
+        if base_c <= 0.0 && flat_add <= 0 {
+            return 0;
+        }
+        let mut mult = 1.0f32;
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 2 {
+            mult *= 0.85;
+        }
+        if self.is_tempo_enabled() && self.tempo_fat_stacks > 0 {
+            mult *= (1.0 - 0.05 * (self.tempo_fat_stacks as f32)).max(0.0);
+        }
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 {
+            mult *= 1.1;
+        }
+        let raw = base_c * mult + (flat_add as f32);
+        let rounded = (raw * 10.0).round() / 10.0;
+        rounded.ceil().max(0.0) as i16
+    }
+
     /// Exact BB/Reforged `skill.getFatigueCost()`: multiplies ONLY the multiplicative base (`base_fat`)
     /// by `FatigueEffectMult` (`perk.rf_decisive` 0.85x, `perk.rf_tempo`, `effects.rf_worn_down` 1.1x)
     /// and adds flat `flat_add` (`FatigueOnSkillUse + SkillCostAdjustments.FatigueAdjust`) OUTSIDE the product.
@@ -461,6 +486,19 @@ impl FlatActor {
         } else {
             (base_fat.max(0) + flat_add).max(0)
         }
+    }
+
+    /// Exact `pale_heavy_stomp.nut::getStompDamage`: `floor(hpMax / 4.0) + armorWeight`
+    /// where `armorWeight` is the sum of `abs(item.getStaminaModifier())` across Head & Body armor
+    /// (falls back to `floor((head_arm_max + body_arm_max) * 0.10)` when legacy payloads omit `armWt`).
+    #[inline]
+    pub fn pale_heavy_stomp_damage(&self) -> f32 {
+        let wt = if self.armor_weight >= 0 {
+            self.armor_weight as f32
+        } else {
+            ((self.head_arm_max.max(0) as f32 + self.body_arm_max.max(0) as f32) * 0.10).floor()
+        };
+        ((self.hp_max.max(0) as f32) / 4.0).floor() + wt
     }
 
     /// Exact Reforged `perk.rf_decisive` (2+ stacks: 0.85x), `perk.rf_tempo` (locked `tempo_fat_stacks`),

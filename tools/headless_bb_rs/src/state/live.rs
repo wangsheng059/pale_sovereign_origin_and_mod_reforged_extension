@@ -1226,6 +1226,9 @@ pub fn parse_live_public_json_with_skill_maps(
 
             a.parse_pale_combat(av, false);
 
+            if let Some(aw) = av.get("armWt").and_then(|x| x.as_i64()) {
+                a.armor_weight = aw.clamp(0, 200) as i16;
+            }
             if let Some(fos) = av
                 .get("fatOnSk")
                 .or_else(|| av.get("fatAdd"))
@@ -1245,6 +1248,7 @@ pub fn parse_live_public_json_with_skill_maps(
                 let bap_arr = av.get("skBaseAp").and_then(|x| x.as_array());
                 let sw_arr = av.get("skWep").and_then(|x| x.as_array());
                 let sfa_arr = av.get("skFatAdd").and_then(|x| x.as_array());
+                let sfr_arr = av.get("skFatRaw").and_then(|x| x.as_array());
                 let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 for idx in 0..n_sl {
                     let ri_i8 = actor_skill_map.raw_row_idx[idx];
@@ -1263,6 +1267,13 @@ pub fn parse_live_public_json_with_skill_maps(
                     if let Some(arr) = sfa_arr {
                         if let Some(v_fa) = arr.get(ri).and_then(|x| x.as_i64()) {
                             a.slot_fat_add[idx] = v_fa.clamp(-40, 40) as i8;
+                        }
+                    }
+                    if let Some(arr) = sfr_arr {
+                        if let Some(v_fr) = arr.get(ri).and_then(|x| x.as_f64()) {
+                            if v_fr >= 0.0 {
+                                a.slot_fat_raw_x100[idx] = (v_fr * 100.0).round().clamp(0.0, 30000.0) as i16;
+                            }
                         }
                     }
                     if ri < 24 {
@@ -1382,6 +1393,11 @@ pub fn parse_live_public_json_with_skill_maps(
                                 pf_v,
                             )
                         };
+                    let fat_rec = if ps.len() >= 20 {
+                        g(19, i64::from(base_p.fat_rec.max(5))).clamp(5, 60) as i8
+                    } else {
+                        base_p.fat_rec.max(5)
+                    };
                     a.pet_profile = PetSpawnProfile {
                         kind,
                         hp,
@@ -1403,6 +1419,7 @@ pub fn parse_live_public_json_with_skill_maps(
                         pri_max_r: max_r,
                         sh_mdef,
                         pflags,
+                        fat_rec,
                     };
                 }
             }
