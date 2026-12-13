@@ -2356,7 +2356,7 @@ fn execute_attack_hit(
             b.actors[atk_uid].pale.numb_turns = b.actors[atk_uid].pale.numb_turns.max(turns);
         }
     }
-    if adjacent_enemy && hp_dmg + total_arm_dmg > 0 && b.actors[actual_tgt].pale.followers & FOLLOWER_EMBALMER_MASTER != 0 {
+    if adjacent_enemy && hp_dmg + total_arm_dmg > 0 && b.actors[actual_tgt].pale.followers & FOLLOWER_EMBALMER_MASTER != 0 && b.actors[actual_tgt].tile >= 0 {
         let owner_side = b.actors[actual_tgt].side;
         for tile in b.map.neighbors[b.actors[actual_tgt].tile as usize] {
             if tile >= 0 && b.occ_actor[tile as usize] >= 0 {

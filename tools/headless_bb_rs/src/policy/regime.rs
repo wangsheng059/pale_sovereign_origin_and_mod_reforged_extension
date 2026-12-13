@@ -71,7 +71,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         regime
     };
     let a = b.actors[uid];
-    if !a.alive() {
+    if !a.alive() || a.tile < 0 || a.is_swallowed() {
         return 0;
     }
     let has_0ap_ps = (a.passing_step_ready != 0

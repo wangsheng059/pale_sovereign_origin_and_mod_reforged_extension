@@ -1286,6 +1286,7 @@ fn get_gpu_batcher_tx() -> &'static std::sync::mpsc::Sender<GpuBatchReq> {
         let (tx, rx) = std::sync::mpsc::channel::<GpuBatchReq>();
         std::thread::Builder::new()
             .name("g85_gpu_batcher".to_string())
+            .stack_size(16 * 1024 * 1024)
             .spawn(move || {
                 let mut q32: Vec<GpuBatchReq> = Vec::with_capacity(16);
                 let mut b32 = 0usize;

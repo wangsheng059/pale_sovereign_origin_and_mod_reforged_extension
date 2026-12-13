@@ -691,7 +691,7 @@ fn push_ebc_dedup(buf: &mut [EnemyBcCand; MAX_EBC_CANDS], n: &mut usize, c: Enem
 pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand; MAX_EBC_CANDS], usize) {
     let mut out = [EnemyBcCand::default(); MAX_EBC_CANDS];
     let mut n = 0usize;
-    if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_stunned() {
+    if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].tile < 0 || b.actors[uid].is_stunned() {
         return (out, 0);
     }
     let a = &b.actors[uid];
@@ -704,7 +704,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
     let mut nearest_foe: usize = 0;
     for i in 0..b.n_actors {
         let o = &b.actors[i];
-        if o.alive() && !o.non_combatant() && o.side != side {
+        if o.alive() && !o.non_combatant() && o.side != side && o.tile >= 0 {
             foes[nf] = i;
             nf += 1;
             let d = b.map.tile_dist(a.tile, o.tile);
@@ -3893,7 +3893,7 @@ pub fn extract_ebc_dataset_from_live_jsonl_opts(
     let total_lines = lines.len();
 
     let pool = rayon::ThreadPoolBuilder::new()
-        .stack_size(8 * 1024 * 1024)
+        .stack_size(16 * 1024 * 1024)
         .build()
         .map_err(|e| format!("rayon pool: {e}"))?;
     let samples: Vec<Box<EbcSample>> = pool.install(|| lines
@@ -4128,7 +4128,7 @@ pub fn extract_ebc_dataset_from_live_jsonl_opts(
 pub fn extract_ebc_pretrain_from_procgen(n_battles: usize, seed_base: u64, out_bin_path: &str) -> Result<String, String> {
     let fams: [u8; 7] = [0, 1, 2, 3, 4, 8, 10]; // Nomads, Ancient, Nobles, Orcs, Necro, Southern, Heavy Orcs/Beasts
     let pool = rayon::ThreadPoolBuilder::new()
-        .stack_size(8 * 1024 * 1024)
+        .stack_size(16 * 1024 * 1024)
         .build()
         .map_err(|e| format!("rayon pool: {e}"))?;
     let samples: Vec<Box<EbcSample>> = pool.install(|| (0..n_battles)

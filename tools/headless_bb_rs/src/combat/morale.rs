@@ -101,11 +101,13 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
         return false;
     }
     let mut threshold = b.actor_effective_bravery(uid) as i32 + banner_resolve_aura_bonus(b, uid) + difficulty;
-    for tile in b.map.neighbors[a.tile as usize] {
-        if tile < 0 || b.occ_actor[tile as usize] < 0 { continue; }
-        let other = &b.actors[b.occ_actor[tile as usize] as usize];
-        if other.alive() && other.morale != MORALE_FLEEING {
-            threshold += if other.side == a.side { 3 } else { -3 };
+    if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
+        for tile in b.map.neighbors[a.tile as usize] {
+            if tile < 0 || b.occ_actor[tile as usize] < 0 { continue; }
+            let other = &b.actors[b.occ_actor[tile as usize] as usize];
+            if other.alive() && other.morale != MORALE_FLEEING {
+                threshold += if other.side == a.side { 3 } else { -3 };
+            }
         }
     }
     let thr = threshold.clamp(5, 95);

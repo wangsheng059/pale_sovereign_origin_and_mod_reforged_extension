@@ -3731,6 +3731,10 @@ fn get_expected_afterstate_prior_rs() -> bool {
 
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // Ensure Rayon global worker threads get 16 MiB stacks on Windows (default python.exe stack is 1-2 MiB).
+    let _ = rayon::ThreadPoolBuilder::new()
+        .stack_size(16 * 1024 * 1024)
+        .build_global();
     m.add_function(wrap_pyfunction!(set_expected_afterstate_prior_rs, m)?)?;
     m.add_function(wrap_pyfunction!(get_expected_afterstate_prior_rs, m)?)?;
     m.add_function(wrap_pyfunction!(g85_cache_train_snapshots, m)?)?;

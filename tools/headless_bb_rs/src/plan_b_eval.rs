@@ -2180,11 +2180,21 @@ pub fn eval_battles_batch_rs(
     }
     let nw = n_workers.clamp(1, 16).min(n);
     if nw <= 1 {
-        let mut out = Vec::with_capacity(n);
-        for i in 0..n {
-            out.push(run_full_battle_rs(&snap_jsons[i], seeds[i], cfg)?);
-        }
-        return Ok(out);
+        let snaps_owned = snap_jsons.to_vec();
+        let seeds_owned = seeds.to_vec();
+        let cfg_owned = cfg.clone();
+        let h = std::thread::Builder::new()
+            .name("g88_eval_serial".to_string())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || -> Result<Vec<BattleEvalResult>, String> {
+                let mut out = Vec::with_capacity(snaps_owned.len());
+                for i in 0..snaps_owned.len() {
+                    out.push(run_full_battle_rs(&snaps_owned[i], seeds_owned[i], &cfg_owned)?);
+                }
+                Ok(out)
+            })
+            .map_err(|e| format!("spawn g88_eval_serial failed: {e}"))?;
+        return h.join().map_err(|_| "g88_eval_serial panicked".to_string())?;
     }
 
     let _batch_guard = ConcurrentBatchGuard::new(true);
@@ -2204,7 +2214,7 @@ pub fn eval_battles_batch_rs(
         let ca = Arc::clone(&cfg_arc);
         let h = std::thread::Builder::new()
             .name(format!("g86_eval_w{wi}"))
-            .stack_size(8 * 1024 * 1024)
+            .stack_size(16 * 1024 * 1024)
             .spawn(move || loop {
                 let idx = q.fetch_add(1, Ordering::Relaxed);
                 if idx >= sa.len() {

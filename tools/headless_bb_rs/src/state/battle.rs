@@ -605,7 +605,7 @@ impl FlatBattleState {
 
         for ei in 0..c.n_actors {
             let e = &c.actors[ei];
-            if !e.alive() || e.non_combatant() || e.side == 0 {
+            if !e.alive() || e.non_combatant() || e.side == 0 || e.tile < 0 {
                 continue;
             }
             let mut seen = (e.flags2 & FL2_PUBLIC_VIS_ROUND) != 0;
@@ -636,7 +636,7 @@ impl FlatBattleState {
 
         // Permanently strip every fog-hidden enemy so ZERO hidden data survives
         for ei in 0..c.n_actors {
-            if c.actors[ei].side != 0 && !vis_mask[ei] && c.actors[ei].alive() {
+            if c.actors[ei].side != 0 && !vis_mask[ei] && c.actors[ei].alive() && c.actors[ei].tile >= 0 {
                 let t = c.actors[ei].tile;
                 if t >= 0 && (t as usize) < c.map.n_tiles && c.occ_actor[t as usize] == ei as i16 {
                     c.occ_actor[t as usize] = -1;
@@ -705,7 +705,7 @@ impl FlatBattleState {
             let mut e_cy = 0.0f32;
             for i in 0..c.n_actors {
                 let a = &c.actors[i];
-                if !a.alive() || a.non_combatant() {
+                if !a.alive() || a.non_combatant() || a.tile < 0 {
                     continue;
                 }
                 if a.side == 0 && !a.is_summon() {
