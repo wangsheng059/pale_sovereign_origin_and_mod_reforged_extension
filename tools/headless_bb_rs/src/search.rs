@@ -5950,21 +5950,59 @@ fn eval_subset_rollouts_g85(
     risk_sum: &mut [f64],
     pve_aux_sum: &mut [f64],
 ) {
+    eval_subset_rollouts_g85_ext(
+        state,
+        root_uid,
+        cands,
+        active_cands,
+        n_roll,
+        max_rounds,
+        base_seed,
+        trunc_prob,
+        trunc_rounds,
+        true,
+        q_sum,
+        q_sq,
+        cnt,
+        risk_sum,
+        pve_aux_sum,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_subset_rollouts_g85_ext(
+    state: &FlatBattleState,
+    root_uid: usize,
+    cands: &[CandidateAction],
+    active_cands: &[usize],
+    n_roll: usize,
+    max_rounds: u16,
+    base_seed: u64,
+    trunc_prob: f32,
+    trunc_rounds: u16,
+    allow_gpu_leaf: bool,
+    q_sum: &mut [f64],
+    q_sq: &mut [f64],
+    cnt: &mut [usize],
+    risk_sum: &mut [f64],
+    pve_aux_sum: &mut [f64],
+) {
     if active_cands.is_empty() || n_roll == 0 {
         return;
     }
     let (init_core, init_brk) = count_side0_core_and_broken(state);
     let r_next = (state.round + 1).min(max_rounds);
     let r_trunc = (state.round + trunc_rounds.max(1)).min(max_rounds);
-    let can_gpu = trunc_prob > 1e-4 && ort_eval::has_afterstate_model();
+    let use_gpu_leaf = allow_gpu_leaf && trunc_prob > 1e-4 && ort_eval::has_afterstate_model();
+    let can_trunc = trunc_prob > 1e-4 && (use_gpu_leaf || !allow_gpu_leaf);
 
     let mut leaf_boards: Vec<CompactBoardState> = Vec::new();
     let mut leaf_cands: Vec<usize> = Vec::new();
     let mut leaf_nmax: usize = 16;
 
     // Stratified deterministic truncation: EVERY phase gets the EXACT same terminal-vs-truncated ratio
-    // so Successive Halving (`Top-12 -> Top-6 -> Top-3`) has mathematically ZERO cross-phase truncation bias!
-    let n_term = if !can_gpu || r_trunc >= max_rounds || trunc_prob <= 1e-4 {
+    // so Successive Halving (`Top-10 -> Top-5 -> Top-3`) has mathematically ZERO cross-phase truncation bias!
+    let n_term = if !can_trunc || r_trunc >= max_rounds || trunc_prob <= 1e-4 {
         n_roll
     } else if trunc_prob >= 0.999 {
         0
@@ -5974,7 +6012,7 @@ fn eval_subset_rollouts_g85(
 
     for ri in 0..n_roll {
         let sync_seed = base_seed ^ ((ri as u64 + 1).wrapping_mul(104_729));
-        let do_trunc = can_gpu && r_trunc < max_rounds && ri >= n_term;
+        let do_trunc = can_trunc && r_trunc < max_rounds && ri >= n_term;
         let stop_r = if do_trunc { r_trunc } else { max_rounds };
         // Gen 85: when `enemy_bc_v1.bin` is loaded, `REGIME_ENEMY_BC` runs 80% Enemy BC + 20% Aggro!
         let e_rg = if crate::enemy_bc::has_enemy_bc_model() {
@@ -6016,7 +6054,7 @@ fn eval_subset_rollouts_g85(
                 winner = if e2 { w2b } else { w2 };
             }
 
-            if !ended && do_trunc {
+            if !ended && do_trunc && use_gpu_leaf {
                 let cb = extract_compact_board(&b);
                 let ne = cb.n_ent as usize;
                 if ne > leaf_nmax {
@@ -6159,6 +6197,7 @@ pub fn generate_afterstate_records_fast_g85(
 
             let mut rng = FastRng::new(jseed ^ 0x1234_5678);
             let mut local_recs = Vec::with_capacity(nodes_per_battle);
+            let mut local_rec_flipped: Vec<bool> = Vec::with_capacity(nodes_per_battle);
             let mut scanned = 0usize;
             let explore_reg = (rng.next_u64() % 4) as u8;
             let traj_enemy_reg = if use_ebc_traj && !b.is_mirror {
@@ -6169,7 +6208,11 @@ pub fn generate_afterstate_records_fast_g85(
             let use_dagger_job = has_gpu && dagger_prob > 1e-4 && rng.next_f32() < dagger_prob;
             let eco_id = proc_eco_override.unwrap_or_else(|| classify_eco_id(&b));
             let term_max_r: u16 = if b.is_mirror { 40 } else { 32 };
-            let early_cap: usize = (nodes_per_battle + 1) / 2;
+            let early_cap: usize = if use_layer_b {
+                (nodes_per_battle * 3 + 3) / 4
+            } else {
+                (nodes_per_battle + 1) / 2
+            };
             let mut early_kept = 0usize;
 
             for _step_round in 0..24 {
@@ -6193,7 +6236,13 @@ pub fn generate_afterstate_records_fast_g85(
                     }
 
                     let mut took_custom_action = false;
-                    if b.actors[uid].side == 0 && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
+                    let mut skip_mirror_selfplay = false;
+                    let is_mirror_s1_sample = b.is_mirror && use_layer_b && b.actors[uid].side == 1;
+                    let is_sample_side = b.actors[uid].side == 0 || is_mirror_s1_sample;
+                    if is_sample_side && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
+                        if is_mirror_s1_sample {
+                            b.flip_perspective();
+                        }
                         let pub_b = b.clone_public_belief(0, false);
                         let mut n_vis_e = 0usize;
                         for ei in 0..pub_b.n_actors {
@@ -6203,38 +6252,53 @@ pub fn generate_afterstate_records_fast_g85(
                             }
                         }
                         let mut n_tot_e = 0usize;
+                        let mut n_act_p = 0usize;
+                        let mut n_act_e = 0usize;
                         for ei in 0..b.n_actors {
                             let ea = &b.actors[ei];
-                            if ea.alive() && ea.side == 1 && !ea.non_combatant() {
-                                n_tot_e += 1;
+                            if ea.alive() && !ea.non_combatant() {
+                                if ea.side == 1 {
+                                    n_tot_e += 1;
+                                    if ea.morale != MORALE_FLEEING {
+                                        n_act_e += 1;
+                                    }
+                                } else if ea.morale != MORALE_FLEEING {
+                                    n_act_p += 1;
+                                }
                             }
                         }
                         let active_contact = n_vis_e >= 2 || (n_vis_e >= 1 && n_tot_e <= 2);
                         let round_eligible = b.round > 6 || early_kept < early_cap;
+                        let max_round_kept = if use_layer_b { 3usize } else { 1usize };
 
-                        if round_kept < 1 && active_contact && round_eligible {
-                            let cands = generate_candidates_rs(&pub_b, uid, MAX_NN_CANDS);
+                        if round_kept < max_round_kept && active_contact && round_eligible {
                             let sample_p = if use_layer_b {
-                                if b.round <= 6 { 0.18f32 } else { 0.24f32 }
+                                if b.round <= 6 { 0.50f32 } else { 0.60f32 }
                             } else if b.round <= 6 {
                                 0.36f32
                             } else {
                                 0.42f32
                             };
-                            let pregate_ok = if use_layer_b && q_abs_max > 0.0 {
+                            // Filter one-sided garbage time & roll `sample_p` BEFORE candidate gen and afterstate work!
+                            let pregate_ok = if use_layer_b {
                                 let quick_sc = eval_endgame_score(&b).abs();
-                                quick_sc <= (q_abs_max + 35.0) || rng.next_f32() < 0.14
+                                let blowout = (q_abs_max > 0.0 && quick_sc > (q_abs_max - 20.0))
+                                    || (n_act_p <= 1 && n_act_e >= 5)
+                                    || (n_act_e <= 1 && n_act_p >= 5);
+                                !blowout || rng.next_f32() < 0.06
                             } else {
                                 true
                             };
-                            if pregate_ok && cands.len() >= 2 && rng.next_f32() < sample_p {
+                            if pregate_ok && rng.next_f32() < sample_p {
+                                let cand_cap = if use_layer_b { 16usize } else { MAX_NN_CANDS };
+                                let cands = generate_candidates_rs(&pub_b, uid, cand_cap);
+                                if cands.len() >= 2 {
                                 scanned += 1;
                                 let k = cands.len();
                                 let nseed = jseed ^ ((b.round as u64) * 1009 + (uid as u64) * 37 + (scanned as u64) * 13);
 
-                                // Layer A2: Compute `pre_state` & `post_states` ONCE per node; in Layer A (!use_layer_b),
-                                // defer `post_states` until `keep == true` to skip rejected nodes completely!
-                                let (pre_state, pre_los_cache) = extract_compact_board_cached(&pub_b, None);
+                                // Layer A2: Extract directly from ALREADY-masked `pub_b` & `s_post` (zero redundant `clone_public_belief`!)
+                                let (pre_state, pre_los_cache) = extract_compact_board_from_public(&pub_b, None);
                                 let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
                                 let mut post_states: Vec<CompactBoardState> = Vec::new();
                                 let mut post_nmax: usize = (pre_state.n_ent as usize).max(16);
@@ -6243,7 +6307,7 @@ pub fn generate_afterstate_records_fast_g85(
                                     let use_exp_afterstate = effective_expected_afterstate_prior();
                                     for c in &cands {
                                         let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
-                                        let cb = extract_compact_board_cached(&s_post, Some(&pre_los_cache)).0;
+                                        let cb = extract_compact_board_from_public(&s_post, Some(&pre_los_cache)).0;
                                         let ne = cb.n_ent as usize;
                                         if ne > post_nmax { post_nmax = ne; }
                                         post_states.push(cb);
@@ -6276,21 +6340,21 @@ pub fn generate_afterstate_records_fast_g85(
                                         let is_clutch = !is_contested && nn_q[0].abs() <= 245.0 && spread_a >= 35.0 && rng.next_f32() < 0.35;
                                         let is_hard = is_clutch || spread_a >= hard_delta;
                                         let keep_node = if !is_contested && !is_clutch {
-                                            rng.next_f32() < 0.14
+                                            rng.next_f32() < 0.10
                                         } else {
                                             is_hard || rng.next_f32() < quiet_keep_prob
                                         };
 
                                         if keep_node {
                                             keep = true;
-                                            // === LAYER B2: Successive Halving (`Top-12 -> Top-6 -> Top-3`) + Staged 3R Truncation ===
+                                            // === LAYER B2: Streamlined Successive Halving (`Top-10 -> Top-5 -> Top-3`) + Staged Truncation ===
                                             let mut order: Vec<usize> = (0..k).collect();
                                             order.sort_by(|&i, &j| nn_q[j].partial_cmp(&nn_q[i]).unwrap_or(std::cmp::Ordering::Equal));
-                                            let mut top12: Vec<usize> = Vec::with_capacity(12.min(k));
-                                            top12.push(0); // Always anchor cand[0] (Plan A)
+                                            let mut top10: Vec<usize> = Vec::with_capacity(10.min(k));
+                                            top10.push(0); // Always anchor cand[0] (Plan A)
                                             for &ci in &order {
-                                                if ci != 0 && top12.len() < 12.min(k) {
-                                                    top12.push(ci);
+                                                if ci != 0 && top10.len() < 10.min(k) {
+                                                    top10.push(ci);
                                                 }
                                             }
                                             let mut q_sum = vec![0.0f64; k];
@@ -6304,27 +6368,40 @@ pub fn generate_afterstate_records_fast_g85(
                                             let r3 = (n_tight.saturating_sub(r1 + r2)).clamp(3, 12);
                                             let bseed = nseed ^ 0x7777_8501;
 
-                                            // Phase 1: Top-12 × r1 rollouts
+                                            // Phase 1: Top-10 × r1 rollouts
                                             eval_subset_rollouts_g85(
-                                                &b, uid, &cands, &top12, r1, term_max_r, bseed,
+                                                &b, uid, &cands, &top10, r1, term_max_r, bseed,
                                                 trunc_prob, trunc_rounds, &mut q_sum, &mut q_sq, &mut cnt, &mut risk_s, &mut pve_s,
                                             );
-                                            // Phase 2: Top-6 × r2 rollouts
-                                            let mut top6 = top12.clone();
-                                            top6.sort_by(|&i, &j| {
+                                            // Phase 2: Top-5 × r2 rollouts
+                                            let mut top5 = top10.clone();
+                                            top5.sort_by(|&i, &j| {
                                                 let mi = q_sum[i] / (cnt[i].max(1) as f64);
                                                 let mj = q_sum[j] / (cnt[j].max(1) as f64);
                                                 mj.partial_cmp(&mi).unwrap_or(std::cmp::Ordering::Equal)
                                             });
-                                            top6.truncate(6.min(top6.len()));
-                                            if !top6.contains(&0) { top6.push(0); }
+                                            top5.truncate(5.min(top5.len()));
+                                            if !top5.contains(&0) { top5.push(0); }
                                             eval_subset_rollouts_g85(
-                                                &b, uid, &cands, &top6, r2, term_max_r, bseed ^ 0x1111_2222,
+                                                &b, uid, &cands, &top5, r2, term_max_r, bseed ^ 0x1111_2222,
                                                 trunc_prob, trunc_rounds, &mut q_sum, &mut q_sq, &mut cnt, &mut risk_s, &mut pve_s,
                                             );
-                                            // Phase 3: Top-3 × r3 rollouts (always keeps cand[0])
-                                            if is_hard || top6.len() >= 3 {
-                                                let mut top3 = top6.clone();
+                                            // Phase 3: Top-3 × r3 rollouts strictly on tactical fork / hard / clutch nodes
+                                            // (quiet flat nodes already have 6 CRN rollouts per Top-5 candidate!)
+                                            let p2_spread = if top5.len() >= 2 {
+                                                let mut hi = f64::NEG_INFINITY;
+                                                let mut lo = f64::INFINITY;
+                                                for &ci in &top5 {
+                                                    let m = q_sum[ci] / (cnt[ci].max(1) as f64);
+                                                    if m > hi { hi = m; }
+                                                    if m < lo { lo = m; }
+                                                }
+                                                (hi - lo) as f32
+                                            } else {
+                                                0.0
+                                            };
+                                            if (is_hard || p2_spread >= hard_delta * 0.75) && top5.len() >= 2 {
+                                                let mut top3 = top5.clone();
                                                 top3.sort_by(|&i, &j| {
                                                     let mi = q_sum[i] / (cnt[i].max(1) as f64);
                                                     let mj = q_sum[j] / (cnt[j].max(1) as f64);
@@ -6338,10 +6415,10 @@ pub fn generate_afterstate_records_fast_g85(
                                                 );
                                             }
 
-                                            // Compute mean calibration offset between rollout Q and NN Q on evaluated Top-12
+                                            // Compute mean calibration offset between rollout Q and NN Q on evaluated Top-10
                                             let mut off_sum = 0.0f64;
                                             let mut off_cnt = 0usize;
-                                            for &ci in &top12 {
+                                            for &ci in &top10 {
                                                 if cnt[ci] > 0 {
                                                     off_sum += (q_sum[ci] / cnt[ci] as f64) - (nn_q[ci] as f64);
                                                     off_cnt += 1;
@@ -6389,7 +6466,7 @@ pub fn generate_afterstate_records_fast_g85(
                                     let all_idx: Vec<usize> = (0..k).collect();
                                     let mut qa = vec![0.0f32; k];
                                     let (keep_node, is_hard) = if n_screen == 0 {
-                                        // Unbiased pure-terminal validation mode (e.g., `val_crn64_g85.zbin`): zero screening!
+                                        // Unbiased pure-terminal validation mode (e.g., `val_crn64_gen88.zbin`): zero screening!
                                         (true, false)
                                     } else {
                                         let mut qa_s = vec![0.0f64; k];
@@ -6549,51 +6626,66 @@ pub fn generate_afterstate_records_fast_g85(
                                         z_ally_loss: 0.0,
                                         z_enemy_clr: 0.0,
                                     });
+                                    local_rec_flipped.push(is_mirror_s1_sample);
+                                    if is_mirror_s1_sample {
+                                        skip_mirror_selfplay = true;
+                                    }
                                     if best_ci > 0 {
                                         let r_act = execute_candidate_rs(&mut b, uid, &cands[best_ci], REGIME_DEFAULT);
                                         took_custom_action = true;
+                                        if is_mirror_s1_sample {
+                                            b.flip_perspective();
+                                        }
                                         if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
                                         if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
                                     }
                                 }
+                                }
                             }
                         }
 
-                        // Batched DAgger trajectory advancement via lockless `GpuBatcher`!
-                        // Gen 86 Stage 2: when `dagger_prob >= 0.70`, step 55% of turns with K=8 & threshold +0.010
-                        // to generate genuinely Plan-B on-policy trajectories free from Plan A distribution lock-in!
-                        let (dg_turn_p, dg_k, dg_thr) = if dagger_prob >= 0.70 {
-                            (0.55f32, 8usize, 0.010f32)
-                        } else {
-                            (0.22f32, 6usize, 0.025f32)
-                        };
-                        if !took_custom_action && use_dagger_job && active_contact && b.round <= 16 && rng.next_f32() < dg_turn_p {
-                            let cands = generate_candidates_rs(&pub_b, uid, dg_k);
-                            if cands.len() >= 2 {
-                                let (_, pre_los) = extract_compact_board_cached(&pub_b, None);
-                                let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
-                                let mut pbs = Vec::with_capacity(cands.len());
-                                let mut nm = 16usize;
-                                let use_exp_afterstate = effective_expected_afterstate_prior();
-                                for c in &cands {
-                                    let sp = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, dseed, false, use_exp_afterstate);
-                                    let cb = extract_compact_board_cached(&sp, Some(&pre_los)).0;
-                                    let ne = cb.n_ent as usize;
-                                    if ne > nm { nm = ne; }
-                                    pbs.push(cb);
-                                }
-                                if let Ok((vr, _)) = ort_eval::eval_afterstate_batched_gpu(&pbs, nm, false) {
-                                    if let Some((bi, &bv)) = vr.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)) {
-                                        if bi > 0 && bv > vr[0] + dg_thr {
-                                            let r_act = execute_candidate_rs(&mut b, uid, &cands[bi], REGIME_DEFAULT);
-                                            if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
-                                            if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                        if !is_mirror_s1_sample {
+                            // Streamlined DAgger trajectory advancement via Ping-Pong `GpuBatcher`:
+                            // `dg_turn_p = 0.25, dg_k = 6` keeps on-policy Plan-B coverage without flooding GPU!
+                            let (dg_turn_p, dg_k, dg_thr) = if dagger_prob >= 0.70 {
+                                (0.25f32, 6usize, 0.012f32)
+                            } else {
+                                (0.18f32, 6usize, 0.025f32)
+                            };
+                            if !took_custom_action && use_dagger_job && active_contact && b.round <= 16 && rng.next_f32() < dg_turn_p {
+                                let cands = generate_candidates_rs(&pub_b, uid, dg_k);
+                                if cands.len() >= 2 {
+                                    let (_, pre_los) = extract_compact_board_from_public(&pub_b, None);
+                                    let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+                                    let mut pbs = Vec::with_capacity(cands.len());
+                                    let mut nm = 16usize;
+                                    let use_exp_afterstate = effective_expected_afterstate_prior();
+                                    for c in &cands {
+                                        let sp = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, dseed, false, use_exp_afterstate);
+                                        let cb = extract_compact_board_from_public(&sp, Some(&pre_los)).0;
+                                        let ne = cb.n_ent as usize;
+                                        if ne > nm { nm = ne; }
+                                        pbs.push(cb);
+                                    }
+                                    if let Ok((vr, _)) = ort_eval::eval_afterstate_batched_gpu(&pbs, nm, false) {
+                                        if let Some((bi, &bv)) = vr.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)) {
+                                            if bi > 0 && bv > vr[0] + dg_thr {
+                                                let r_act = execute_candidate_rs(&mut b, uid, &cands[bi], REGIME_DEFAULT);
+                                                if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
+                                                if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                                            }
                                         }
                                     }
                                 }
                             }
+                        } else if !took_custom_action {
+                            // Unsampled mirror `side == 1` turn: flip back before mirror opponent self-play block below.
+                            b.flip_perspective();
                         }
-                    } else if b.is_mirror
+                    }
+                    if !took_custom_action
+                        && !skip_mirror_selfplay
+                        && b.is_mirror
                         && b.actors[uid].side == 1
                         && has_gpu
                         && has_afterstate_scorer()
@@ -6604,8 +6696,8 @@ pub fn generate_afterstate_records_fast_g85(
                         && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait())
                     {
                         // Gen 88 Stage 3: Fast symmetric Plan-B self-play for mirror opponent:
-                        // Uses `Afterstate + G87H/G88H` neural prior on ALL contacted mirror turns (`min_foe_d <= 7`),
-                        // plus `128..=192 sims` (Top-4 × 32..=48 3R-truncated Paired-CRN rollouts) on tactical clash forks!
+                        // Uses `Afterstate + G87H/G88H` neural prior on contacted mirror turns (`min_foe_d <= 7`),
+                        // plus pure-CPU `128..=192 sims` (Top-4 × 32..=48 3R-truncated Paired-CRN, zero GPU leaf flood!) on clash forks.
                         let my_t = b.actors[uid].tile;
                         let mut min_foe_d = 99i32;
                         if my_t >= 0 {
@@ -6622,9 +6714,9 @@ pub fn generate_afterstate_records_fast_g85(
                                 b.flip_perspective();
                                 let mut out_act = None;
                                 let pub_m = b.clone_public_belief(jseed ^ (uid as u64), false);
-                                let cands = generate_candidates_rs(&pub_m, uid, 12);
+                                let cands = generate_candidates_rs(&pub_m, uid, 10);
                                 if cands.len() >= 2 {
-                                    let (pre_cb, pre_los) = extract_compact_board_cached(&pub_m, None);
+                                    let (pre_cb, pre_los) = extract_compact_board_from_public(&pub_m, None);
                                     let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_8888;
                                     let mut all_cbs = Vec::with_capacity(1 + cands.len());
                                     let mut nm = (pre_cb.n_ent as usize).max(16);
@@ -6632,7 +6724,7 @@ pub fn generate_afterstate_records_fast_g85(
                                     all_cbs.push(pre_cb);
                                     for c in &cands {
                                         let sp = compute_afterstate_rs(&pub_m, uid, c, REGIME_DEFAULT, dseed, false, use_exp);
-                                        let cb = extract_compact_board_cached(&sp, Some(&pre_los)).0;
+                                        let cb = extract_compact_board_from_public(&sp, Some(&pre_los)).0;
                                         let ne = cb.n_ent as usize;
                                         if ne > nm { nm = ne; }
                                         all_cbs.push(cb);
@@ -6673,8 +6765,8 @@ pub fn generate_afterstate_records_fast_g85(
                                         };
                                         let mut order: Vec<usize> = (0..k).collect();
                                         order.sort_by(|&i, &j| prior_logits[j].partial_cmp(&prior_logits[i]).unwrap_or(std::cmp::Ordering::Equal));
-                                        let chosen_ci = if min_foe_d <= 4 && rng.next_f32() < 0.25 {
-                                            // `128..=192` total sims = Top-4 prior candidates × 32..=48 3R-truncated Paired-CRN rollouts!
+                                        let chosen_ci = if min_foe_d <= 4 && rng.next_f32() < 0.14 {
+                                            // Pure-CPU `128..=192` sims = Top-4 prior candidates × 32..=48 3R-truncated Paired-CRN (`allow_gpu_leaf=false`)!
                                             let mut top4 = vec![0usize];
                                             for &ci in &order {
                                                 if ci != 0 && top4.len() < 4.min(k) { top4.push(ci); }
@@ -6685,10 +6777,10 @@ pub fn generate_afterstate_records_fast_g85(
                                             let mut cnt = vec![0usize; k];
                                             let mut risk_s = vec![0.0f64; k * 2];
                                             let mut pve_s = vec![0.0f64; k * 5];
-                                            eval_subset_rollouts_g85(
+                                            eval_subset_rollouts_g85_ext(
                                                 &b, uid, &cands, &top4, sims_per, 18,
                                                 jseed ^ ((b.round as u64) << 16) ^ (uid as u64),
-                                                1.0, 3, &mut q_sum, &mut q_sq, &mut cnt, &mut risk_s, &mut pve_s,
+                                                1.0, 3, false, &mut q_sum, &mut q_sq, &mut cnt, &mut risk_s, &mut pve_s,
                                             );
                                             let q0 = q_sum[0] / (cnt[0].max(1) as f64);
                                             let mut best_i = 0usize;
@@ -6745,11 +6837,18 @@ pub fn generate_afterstate_records_fast_g85(
                 let z_term = eval_endgame_score(&b);
                 let z_out_code: u8 = if winner == 0 { 0 } else if winner == 1 { 2 } else { 1 };
                 let (z_al, z_ec) = compute_pve_loss_and_clear_fracs(&b);
-                for rec in &mut local_recs {
-                    rec.z_sym = z_term;
-                    rec.z_outcome = z_out_code;
-                    rec.z_ally_loss = z_al;
-                    rec.z_enemy_clr = z_ec;
+                for (rec, &flipped) in local_recs.iter_mut().zip(local_rec_flipped.iter()) {
+                    if flipped {
+                        rec.z_sym = -z_term;
+                        rec.z_outcome = if winner == 1 { 0 } else if winner == 0 { 2 } else { 1 };
+                        rec.z_ally_loss = z_ec;
+                        rec.z_enemy_clr = z_al;
+                    } else {
+                        rec.z_sym = z_term;
+                        rec.z_outcome = z_out_code;
+                        rec.z_ally_loss = z_al;
+                        rec.z_enemy_clr = z_ec;
+                    }
                 }
             }
             (local_recs, scanned)
