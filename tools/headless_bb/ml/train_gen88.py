@@ -22,6 +22,7 @@ import math
 import os
 import pathlib
 import queue
+import struct
 import sys
 import threading
 import time
@@ -207,8 +208,17 @@ def train_and_export_g88(args) -> None:
         flush=True,
     )
 
-    s0_n = len(unpack_afterstate_binary(zlib.decompress(shard_paths[0].read_bytes())))
-    est_ep_nodes = len(shard_paths) * s0_n
+    def _peek_zbin_n_recs(sp: pathlib.Path) -> int:
+        with sp.open("rb") as f:
+            head = f.read(256)
+        raw_hdr = zlib.decompressobj().decompress(head, 16)
+        if len(raw_hdr) >= 12:
+            _magic, _ver, n_recs = struct.unpack_from("<3I", raw_hdr, 0)
+            if _magic == 0x5A423832 and n_recs > 0:
+                return int(n_recs)
+        return len(unpack_afterstate_binary(zlib.decompress(sp.read_bytes())))
+
+    est_ep_nodes = sum(_peek_zbin_n_recs(sp) for sp in shard_paths)
     steps_per_ep = max(1, est_ep_nodes // (args.microbatch * args.grad_accum))
     total_steps = max(100, steps_per_ep * args.epochs)
     warmup_steps = max(20, int(0.06 * total_steps))
