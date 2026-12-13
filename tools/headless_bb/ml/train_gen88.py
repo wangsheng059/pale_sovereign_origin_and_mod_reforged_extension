@@ -267,7 +267,36 @@ def train_and_export_g88(args) -> None:
     onnx_out.parent.mkdir(parents=True, exist_ok=True)
     head_out.parent.mkdir(parents=True, exist_ok=True)
 
+    def _calc_sel_score(m: Dict[str, float]) -> float:
+        ev = [x for x in (m["pale_auc_10"], m["liv_auc_10"], m["beast_auc_10"], m["mirror_auc_10"]) if x > 1.0]
+        emin = min(ev) if ev else m["pair_auc_10"]
+        return (
+            0.55 * (0.5 * m["pair_auc_10"] + 0.5 * m["pair_auc_10_contested"])
+            + 0.25 * emin
+            + 0.10 * m["top1_gain"]
+            - 60.0 * m["val_mae"]
+            - 45.0 * m["p3_mae"]
+            - 120.0 * max(0.0, m["mae_1b_vs_2b"] - 0.0045)
+        )
+
+    ep2_ref_metrics = None
+    ep2_ref_sel = None
+    if args.ep2_prune_ref_ckpt and pathlib.Path(args.ep2_prune_ref_ckpt).exists():
+        ref_ck = torch.load(args.ep2_prune_ref_ckpt, map_location="cpu", weights_only=False)
+        if "val64_metrics" in ref_ck:
+            ep2_ref_metrics = ref_ck["val64_metrics"]
+            ep2_ref_sel = _calc_sel_score(ep2_ref_metrics)
+            print(
+                f"[Ep02-Prune] Ref={pathlib.Path(args.ep2_prune_ref_ckpt).name} | "
+                f"ref_sel={ep2_ref_sel:.3f} ref_CRN64={ep2_ref_metrics['pair_auc_10']:.2f}% "
+                f"ref_ValMAE={ep2_ref_metrics['val_mae']:.4f}",
+                flush=True,
+            )
+
     best_score = -1e9
+    best_v64_seen = None
+    best_crn64_seen = -1e9
+    best_val_mae_seen = 1e9
     rng = np.random.default_rng(args.seed)
     t_train0 = time.perf_counter()
     global_opt_step = 0
@@ -385,18 +414,12 @@ def train_and_export_g88(args) -> None:
             flush=True,
         )
 
-        eco_vals = [x for x in (v64["pale_auc_10"], v64["liv_auc_10"], v64["beast_auc_10"], v64["mirror_auc_10"]) if x > 1.0]
-        eco_min = min(eco_vals) if eco_vals else v64["pair_auc_10"]
-        sel = (
-            0.55 * (0.5 * v64["pair_auc_10"] + 0.5 * v64["pair_auc_10_contested"])
-            + 0.25 * eco_min
-            + 0.10 * v64["top1_gain"]
-            - 60.0 * v64["val_mae"]
-            - 45.0 * v64["p3_mae"]
-            - 120.0 * max(0.0, v64["mae_1b_vs_2b"] - 0.0045)
-        )
+        sel = _calc_sel_score(v64)
+        best_crn64_seen = max(best_crn64_seen, float(v64["pair_auc_10"]))
+        best_val_mae_seen = min(best_val_mae_seen, float(v64["val_mae"]))
         if sel > best_score:
             best_score = sel
+            best_v64_seen = dict(v64)
             torch.save(
                 {
                     "version": 12,
@@ -413,10 +436,28 @@ def train_and_export_g88(args) -> None:
                 ckpt_out,
             )
             print(
-                f"  -> Saved NEW BEST Gen88 ({ckpt_out.name}: CRN64={v64['pair_auc_10']:.2f}%, "
+                f"  -> Saved NEW BEST Gen88 ({ckpt_out.name}: sel={sel:.3f}, CRN64={v64['pair_auc_10']:.2f}%, "
                 f"Mirror={v64['mirror_auc_10']:.1f}%, ValMAE={v64['val_mae']:.4f}, 1B2B={v64['mae_1b_vs_2b']:.4f})",
                 flush=True,
             )
+
+        if ep == 2 and ep2_ref_metrics is not None and ep2_ref_sel is not None:
+            ref_crn = float(ep2_ref_metrics["pair_auc_10"])
+            ref_mae = float(ep2_ref_metrics["val_mae"])
+            b_crn = float(best_v64_seen["pair_auc_10"]) if best_v64_seen else best_crn64_seen
+            b_mae = float(best_v64_seen["val_mae"]) if best_v64_seen else best_val_mae_seen
+            sel_lag = ep2_ref_sel - best_score
+            crn_lag = ref_crn - b_crn
+            prune_hit = (sel_lag > 0.3) or (crn_lag >= 0.4 and b_mae >= ref_mae)
+            print(
+                f"[Ep02-Prune-Check] best_sel={best_score:.3f} vs ref={ep2_ref_sel:.3f} (lag={sel_lag:+.3f}) | "
+                f"best_CRN64={b_crn:.2f}% vs ref={ref_crn:.2f}% (lag={crn_lag:+.2f}pp) | "
+                f"best_ValMAE={b_mae:.4f} vs ref={ref_mae:.4f} -> {'PRUNE' if prune_hit else 'KEEP'}",
+                flush=True,
+            )
+            if prune_hit:
+                print("[Ep02-Prune] Pruning arm cleanly after Ep 02 (exit code 42).", flush=True)
+                sys.exit(42)
 
     # Frozen-backbone 1B-vs-2B symmetry polish if needed
     ckpt = torch.load(ckpt_out, map_location=device, weights_only=False)
@@ -711,6 +752,7 @@ def main() -> None:
     ap.add_argument("--sym-mult", type=float, default=1.6)
     ap.add_argument("--z-blend", type=float, default=0.30)
     ap.add_argument("--dropout", type=float, default=0.06)
+    ap.add_argument("--ep2-prune-ref-ckpt", default="", help="Optional reference ckpt for Ep02 pruning gate (exits 42 if pruned)")
     ap.add_argument("--seed", type=int, default=8801)
     args = ap.parse_args()
 
