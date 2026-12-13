@@ -6094,14 +6094,17 @@ pub fn generate_afterstate_records_fast_g85(
     let has_gpu = ort_eval::has_afterstate_model();
     let use_layer_b = accel_mode >= 2 && has_gpu;
     let use_ebc_traj = crate::enemy_bc::has_enemy_bc_model();
-    struct ConcurrentGpuGuard(bool);
+    struct ConcurrentGpuGuard(bool, bool);
     impl Drop for ConcurrentGpuGuard {
         fn drop(&mut self) {
             ort_eval::set_concurrent_batch_eval_active(self.0);
+            ort_eval::set_rayon_sampling_active(self.1);
         }
     }
     let _gpu_conc_guard = if has_gpu {
-        Some(ConcurrentGpuGuard(ort_eval::set_concurrent_batch_eval_active(true)))
+        let prev_r = ort_eval::set_rayon_sampling_active(true);
+        let prev_c = ort_eval::set_concurrent_batch_eval_active(true);
+        Some(ConcurrentGpuGuard(prev_c, prev_r))
     } else {
         None
     };
@@ -6587,43 +6590,125 @@ pub fn generate_afterstate_records_fast_g85(
                         && has_afterstate_scorer()
                         && use_dagger_job
                         && b.round <= 16
+                        && b.actors[uid].tiles_moved == 0
+                        && b.actors[uid].used_skill == 0
                         && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait())
                     {
-                        // Gen 88 Stage 3: Symmetric Plan-B self-play for mirror opponent (`128..=192 sims`)!
-                        let mirror_sims = 128u32 + ((jseed ^ (uid as u64).wrapping_mul(31) ^ (b.round as u64).wrapping_mul(17)) % 65) as u32;
-                        let sym_act: Option<u8> = {
-                            b.flip_perspective();
-                            let d_cfg = crate::plan_b_eval::PlanBDecisionConfig {
-                                budget_ms: 350,
-                                max_sims: mirror_sims,
-                                n_beliefs: 4,
-                                mode_macro: false,
-                                fallback_regime: 0,
-                                rng_seed: jseed ^ ((b.round as u64) << 16) ^ (uid as u64),
-                                pure_plan_b_mode: false,
-                                leaf_mode: 4,
-                                leaf_blend_w: 0.25,
-                                leaf_horizon: 5,
-                                puct_max_depth: 6,
-                                use_internal_nn_priors: true,
-                                enable_enemy_min_nodes: true,
-                                enemy_aggro_mode: 0,
-                                enable_fast_screen: true,
-                                expected_afterstate: Some(effective_expected_afterstate_prior()),
-                                ..crate::plan_b_eval::PlanBDecisionConfig::default()
-                            };
-                            let dec = crate::plan_b_eval::decide_plan_b_on_state(&b, uid, &d_cfg);
-                            let mut out_act = None;
-                            if dec.override_active && dec.best_cand.kind != 0 {
-                                let r_act = execute_candidate_rs(&mut b, uid, &dec.best_cand, REGIME_DEFAULT);
-                                out_act = Some(r_act);
+                        // Gen 88 Stage 3: Fast symmetric Plan-B self-play for mirror opponent:
+                        // Uses `Afterstate + G87H/G88H` neural prior on ALL contacted mirror turns (`min_foe_d <= 7`),
+                        // plus `128..=192 sims` (Top-4 × 32..=48 3R-truncated Paired-CRN rollouts) on tactical clash forks!
+                        let my_t = b.actors[uid].tile;
+                        let mut min_foe_d = 99i32;
+                        if my_t >= 0 {
+                            for oi in 0..b.n_actors {
+                                let o = &b.actors[oi];
+                                if o.alive() && !o.non_combatant() && o.side == 0 && o.tile >= 0 {
+                                    let d = b.map.tile_dist(my_t, o.tile);
+                                    if d < min_foe_d { min_foe_d = d; }
+                                }
                             }
-                            b.flip_perspective();
-                            out_act
-                        };
-                        if let Some(r_act) = sym_act {
-                            if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
-                            if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                        }
+                        if min_foe_d <= 7 {
+                            let sym_act: Option<u8> = {
+                                b.flip_perspective();
+                                let mut out_act = None;
+                                let pub_m = b.clone_public_belief(jseed ^ (uid as u64), false);
+                                let cands = generate_candidates_rs(&pub_m, uid, 12);
+                                if cands.len() >= 2 {
+                                    let (pre_cb, pre_los) = extract_compact_board_cached(&pub_m, None);
+                                    let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_8888;
+                                    let mut all_cbs = Vec::with_capacity(1 + cands.len());
+                                    let mut nm = (pre_cb.n_ent as usize).max(16);
+                                    let use_exp = effective_expected_afterstate_prior();
+                                    all_cbs.push(pre_cb);
+                                    for c in &cands {
+                                        let sp = compute_afterstate_rs(&pub_m, uid, c, REGIME_DEFAULT, dseed, false, use_exp);
+                                        let cb = extract_compact_board_cached(&sp, Some(&pre_los)).0;
+                                        let ne = cb.n_ent as usize;
+                                        if ne > nm { nm = ne; }
+                                        all_cbs.push(cb);
+                                    }
+                                    if let Ok((emb, vr, aux)) = ort_eval::eval_afterstate_batched_gpu_full(&all_cbs, nm, true, true) {
+                                        let k = cands.len();
+                                        let d_m = if emb.len() >= (1 + k) { emb.len() / (1 + k) } else { 0 };
+                                        let a_s = if !aux.is_empty() { aux.len() / (1 + k) } else { 0 };
+                                        let (_, cand_feats_full, _) = extract_public_cands_meta_from_public(&pub_m, uid, Some(&cands), false);
+                                        let g_open = compute_g_open_from_compact(&all_cbs[0].ent, all_cbs[0].n_ent as usize, &all_cbs[0].glob);
+                                        let v_posts: Vec<f32> = vr[1..1 + k].iter().map(|&x| x.tanh()).collect();
+                                        let aux_posts: &[f32] = if a_s > 0 && aux.len() >= (1 + k) * a_s {
+                                            &aux[a_s..(1 + k) * a_s]
+                                        } else {
+                                            &[]
+                                        };
+                                        let prior_logits: Vec<f32> = if d_m > 0 {
+                                            let mut scored = None;
+                                            if let Some(cell) = active_head_cell().get() {
+                                                if let Ok(guard) = cell.lock() {
+                                                    if let Some(head) = guard.as_ref() {
+                                                        let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb[(1 + ci) * d_m..(2 + ci) * d_m]).collect();
+                                                        scored = Some(head.score_candidates_set_phase(
+                                                            &emb[..d_m],
+                                                            &h_post_slices,
+                                                            &cand_feats_full[..k * F_CAND],
+                                                            vr[0].tanh(),
+                                                            &v_posts,
+                                                            aux_posts,
+                                                            g_open,
+                                                        ));
+                                                    }
+                                                }
+                                            }
+                                            scored.unwrap_or_else(|| v_posts.clone())
+                                        } else {
+                                            v_posts.clone()
+                                        };
+                                        let mut order: Vec<usize> = (0..k).collect();
+                                        order.sort_by(|&i, &j| prior_logits[j].partial_cmp(&prior_logits[i]).unwrap_or(std::cmp::Ordering::Equal));
+                                        let chosen_ci = if min_foe_d <= 4 && rng.next_f32() < 0.25 {
+                                            // `128..=192` total sims = Top-4 prior candidates × 32..=48 3R-truncated Paired-CRN rollouts!
+                                            let mut top4 = vec![0usize];
+                                            for &ci in &order {
+                                                if ci != 0 && top4.len() < 4.min(k) { top4.push(ci); }
+                                            }
+                                            let sims_per = (32usize + ((jseed ^ (uid as u64).wrapping_mul(31) ^ (b.round as u64).wrapping_mul(17)) % 17) as usize).min(48);
+                                            let mut q_sum = vec![0.0f64; k];
+                                            let mut q_sq = vec![0.0f64; k];
+                                            let mut cnt = vec![0usize; k];
+                                            let mut risk_s = vec![0.0f64; k * 2];
+                                            let mut pve_s = vec![0.0f64; k * 5];
+                                            eval_subset_rollouts_g85(
+                                                &b, uid, &cands, &top4, sims_per, 18,
+                                                jseed ^ ((b.round as u64) << 16) ^ (uid as u64),
+                                                1.0, 3, &mut q_sum, &mut q_sq, &mut cnt, &mut risk_s, &mut pve_s,
+                                            );
+                                            let q0 = q_sum[0] / (cnt[0].max(1) as f64);
+                                            let mut best_i = 0usize;
+                                            let mut best_q = q0;
+                                            for &ci in &top4 {
+                                                let qi = q_sum[ci] / (cnt[ci].max(1) as f64);
+                                                if ci > 0 && qi > best_q + 3.0 {
+                                                    best_q = qi;
+                                                    best_i = ci;
+                                                }
+                                            }
+                                            best_i
+                                        } else {
+                                            let bi = order[0];
+                                            if bi > 0 && prior_logits[bi] > prior_logits[0] + 0.15 { bi } else { 0 }
+                                        };
+                                        if chosen_ci > 0 {
+                                            let r_act = execute_candidate_rs(&mut b, uid, &cands[chosen_ci], REGIME_DEFAULT);
+                                            out_act = Some(r_act);
+                                        }
+                                    }
+                                }
+                                b.flip_perspective();
+                                out_act
+                            };
+                            if let Some(r_act) = sym_act {
+                                if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
+                                if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                            }
                         }
                     }
 

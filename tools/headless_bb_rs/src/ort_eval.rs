@@ -1080,6 +1080,8 @@ fn fill_compact_states_parallel(
 /// across worker threads via `GpuBatcher` (`B=64/128`); serial live `plan_b_server.exe` runs direct zero-wait!
 static CONCURRENT_BATCH_EVAL_ACTIVE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+static RAYON_SAMPLING_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Toggle concurrent multi-battle GPU batching and return the previous flag state.
 pub fn set_concurrent_batch_eval_active(active: bool) -> bool {
@@ -1089,6 +1091,16 @@ pub fn set_concurrent_batch_eval_active(active: bool) -> bool {
 #[inline]
 pub fn is_concurrent_batch_eval_active() -> bool {
     CONCURRENT_BATCH_EVAL_ACTIVE.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// Mark that callers of `g85_gpu_batcher` are Rayon global-pool workers (so the batcher must NOT re-enter Rayon!).
+pub fn set_rayon_sampling_active(active: bool) -> bool {
+    RAYON_SAMPLING_ACTIVE.swap(active, std::sync::atomic::Ordering::AcqRel)
+}
+
+#[inline]
+pub fn is_rayon_sampling_active() -> bool {
+    RAYON_SAMPLING_ACTIVE.load(std::sync::atomic::Ordering::Acquire)
 }
 
 pub fn eval_afterstate_compact_direct(
@@ -1241,10 +1253,10 @@ fn flush_gpu_bucket(
         }
         all_states.extend_from_slice(&r.states);
     }
-    // When `CONCURRENT_BATCH_EVAL_ACTIVE` is true, battle workers are dedicated OS threads (NOT Rayon workers),
-    // so enabling `allow_par = true` on `g85_gpu_batcher` is 100% deadlock-free and accelerates B=128 packing ~8x!
-    // During Rayon-worker sampling (`CONCURRENT_BATCH_EVAL_ACTIVE == false`), keep `allow_par = false`.
-    let allow_par = is_concurrent_batch_eval_active();
+    // When `CONCURRENT_BATCH_EVAL_ACTIVE` is true AND callers are NOT Rayon workers (`!is_rayon_sampling_active()`),
+    // enabling `allow_par = true` on `g85_gpu_batcher` is 100% deadlock-free and accelerates B=128 packing ~8x.
+    // During Rayon-worker sampling (`is_rayon_sampling_active() == true`), keep `allow_par = false` to prevent Rayon deadlock!
+    let allow_par = is_concurrent_batch_eval_active() && !is_rayon_sampling_active();
     let res = eval_afterstate_compact_direct_inner(&all_states, n_bucket, !any_emb, any_aux, allow_par);
     match res {
         Ok((emb, vals, aux)) => {

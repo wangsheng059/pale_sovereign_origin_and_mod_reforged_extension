@@ -3516,7 +3516,12 @@ fn g85_cache_train_snapshots(py: Python<'_>, snap_jsons: Vec<String>, base_seed:
         snap_jsons
             .par_iter()
             .enumerate()
-            .filter_map(|(i, s)| parse_snapshot_json(s, base_seed + i as u64).ok())
+            .filter_map(|(i, s)| {
+                let sd = base_seed + i as u64;
+                parse_snapshot_json(s, sd)
+                    .or_else(|_| parse_live_public_json(s, sd).map(|(st, _)| st))
+                    .ok()
+            })
             .collect()
     });
     let n = parsed.len();
