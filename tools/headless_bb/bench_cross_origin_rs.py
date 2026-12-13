@@ -184,6 +184,10 @@ def run_eval_rs(args) -> dict:
     if args.family_filter:
         fset = {x.strip().lower() for x in args.family_filter.split(",") if x.strip()}
         jobs = [j for j in jobs if str(snaps[j[1]].get("enemy_family", "")).lower() in fset]
+    if args.key_filter_json:
+        kf_raw = json.loads(pathlib.Path(args.key_filter_json).read_text("utf-8"))
+        kset = set(kf_raw["snapshots"].keys()) if isinstance(kf_raw, dict) and "snapshots" in kf_raw else set(kf_raw)
+        jobs = [j for j in jobs if j[1] in kset]
     if args.limit > 0:
         jobs = jobs[: args.limit]
 
@@ -661,6 +665,7 @@ def main():
     ap.add_argument("--head-path", default="")
     ap.add_argument("--no-trt", action="store_true")
     ap.add_argument("--family-filter", default="")
+    ap.add_argument("--key-filter-json", default="", help="Optional JSON file (snapshot bundle or key list) filtering keys while preserving exact split paired seeds")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--compare-json", default="")
     ap.add_argument("--out-json", default="")
