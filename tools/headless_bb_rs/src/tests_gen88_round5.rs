@@ -79,8 +79,8 @@ fn add_actor(b: &mut FlatBattleState, side: u8, x: i32, y: i32) -> usize {
 
 #[test]
 fn test_r5_00_invariants_f_ent_f_cand_skill_slot_size() {
-    assert_eq!(F_ENT, 54, "Gen 87 ONNX entity feature width must remain 54");
-    assert_eq!(F_CAND, 32, "Gen 87 ONNX candidate feature width must remain 32");
+    assert_eq!(F_ENT, 60, "Gen 88 ONNX entity feature width must be 60");
+    assert_eq!(F_CAND, 32, "Gen 88 ONNX candidate feature width must remain 32");
     assert_eq!(
         std::mem::size_of::<SkillSlot>(),
         12,
@@ -2042,8 +2042,8 @@ fn test_r5_28_aoe_swing_reap_thresh_arrow_rain_slot_separation() {
 
 #[test]
 fn test_r5_29_pale_soul_strike_and_aoe_nonzero_cand_feats() {
-    // Frozen Gen 87 structural invariants MUST stay locked!
-    assert_eq!(F_ENT, 54);
+    // Gen 88 structural invariants MUST stay locked!
+    assert_eq!(F_ENT, 60);
     assert_eq!(F_CAND, 32);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(MAX_SKILL_SLOTS, 24);

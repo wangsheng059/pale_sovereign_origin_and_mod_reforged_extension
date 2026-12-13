@@ -1,5 +1,39 @@
 //! Tactical policy API. Generation, execution and regime fallback share stable action identifiers.
 
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrd};
+
+/// Global toggle for Gen 87 empirical soft heuristics (ablatable in Stage 3.2; hard physics/geometry invariants always stay ON).
+static SOFT_GUARDRAILS_ENABLED: AtomicBool = AtomicBool::new(true);
+
+#[inline]
+pub fn soft_guardrails_enabled() -> bool {
+    SOFT_GUARDRAILS_ENABLED.load(AtomicOrd::Relaxed)
+}
+
+#[inline]
+pub fn set_soft_guardrails_enabled(enabled: bool) -> bool {
+    SOFT_GUARDRAILS_ENABLED.swap(enabled, AtomicOrd::SeqCst)
+}
+
+pub struct SoftGuardrailsGuard {
+    prev: bool,
+}
+
+impl SoftGuardrailsGuard {
+    #[inline]
+    pub fn set(enabled: bool) -> Self {
+        let prev = set_soft_guardrails_enabled(enabled);
+        Self { prev }
+    }
+}
+
+impl Drop for SoftGuardrailsGuard {
+    #[inline]
+    fn drop(&mut self) {
+        set_soft_guardrails_enabled(self.prev);
+    }
+}
+
 mod actions;
 mod candidates;
 mod control;

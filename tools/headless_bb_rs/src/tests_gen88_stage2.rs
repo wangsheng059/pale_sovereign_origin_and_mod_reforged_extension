@@ -656,3 +656,144 @@ fn test_g88_ebc_v4_11families_and_active_skills_cand_exec() {
         rep_str
     );
 }
+
+#[test]
+fn test_g88_f_ent_60_public_symmetric_and_zero_skew() {
+    use crate::search::{extract_compact_board, extract_public_graph, F_ENT};
+
+    assert_eq!(F_ENT, 60, "Gen 88 F_ENT must be 60");
+
+    let mut b = generate_procedural_battle(88301, 1, 0, 1);
+    b.round = 3;
+    b.is_mirror = true;
+    b.n_actors = 4;
+    b.occ_actor.fill(-1);
+    b.corpse_tile.fill(0);
+    b.fire_tile_turns.fill(0);
+
+    // Clear map & place 4 actors cleanly
+    let w = b.map.width;
+    let h = b.map.height;
+    let t0 = ((w / 2) * h + (h / 2)) as i16;
+    let t1 = b.map.neighbors[t0 as usize][0];
+    let t2 = b.map.neighbors[t0 as usize][1];
+    let t3 = (((w / 2) + 4).min(w - 2) * h + (h / 2)) as i16;
+    b.map = {
+        let mut m = (*b.map).clone();
+        m.static_blocked.fill(0);
+        m.blocks_los.fill(0);
+        m.levels.fill(0);
+        m.levels[t0 as usize] = 1;
+        m.levels[t1 as usize] = 1;
+        std::sync::Arc::new(m)
+    };
+    b.fire_tile_turns[t0 as usize] = 2;
+
+    let mut a0 = FlatActor::default();
+    a0.uid = 0; a0.side = 0; a0.orig_side = 0; a0.tile = t0;
+    a0.flags = FL_ALIVE | FL_HAS_SHIELD;
+    a0.hp = 90; a0.hp_max = 90; a0.ap = 9; a0.ap_max = 9; a0.fat_max = 110;
+    a0.effects = EFF_RIPOSTE | EFF_SHIELDWALL | EFF_DEEP_IMPACT | EFF_DENTED_ARMOR;
+    a0.deep_impact_pct = 70;
+    a0.effects2 = EFF2_BEARDED_BLADE | EFF2_GRAVE_CHILL | EFF2_WORN_DOWN;
+    a0.retribution_stacks = 2;
+    a0.cmd_link_count = 7;
+    a0.cmd_share_used = 0;
+    a0.bleed_stacks = 2;
+    a0.bleed_turns = 2;
+    a0.spider_poison_stacks = 1;
+    a0.from_all_sides_stacks = 1;
+    a0.dismantled_body = 1;
+    a0.morale = MORALE_STEADY;
+
+    // Actor 1 (Side 0): Adjacent Shieldwall + Loaded Crossbow with Take Aim & Steady Brace
+    let mut a1 = FlatActor::default();
+    a1.uid = 1; a1.side = 0; a1.orig_side = 0; a1.tile = t1;
+    a1.flags = FL_ALIVE | FL_IS_RANGED | FL_IS_XBOW | FL_IS_LOADED;
+    a1.hp = 70; a1.hp_max = 70; a1.ap = 9; a1.ap_max = 9; a1.fat_max = 100;
+    a1.ammo = 8; a1.ammo_max = 10; a1.pri_max_r = 6;
+    a1.effects = EFF_SHIELDWALL | EFF_TAKE_AIM;
+    a1.perks = PERK_STEADY_BRACE;
+    a1.morale = MORALE_STEADY;
+
+    // Actor 2 (Side 1): Unacted 2H Greatsword with Split/Swing adjacent to a0 and a1!
+    let mut a2 = FlatActor::default();
+    a2.uid = 2; a2.side = 1; a2.orig_side = 1; a2.tile = t2;
+    a2.flags = FL_ALIVE | FL_IS_2H | FL_HVT_ELITE;
+    a2.hp = 110; a2.hp_max = 110; a2.ap = 9; a2.ap_max = 9; a2.fat_max = 120;
+    a2.pri_ap = 6; a2.pri_max_r = 1;
+    a2.skills = SK_PRIMARY_MELEE | SK_AOE_SPLIT | SK_AOE_SWEEP;
+    a2.effects2 = EFF2_TAUNTED;
+    a2.morale = MORALE_STEADY;
+
+    // Actor 3 (Side 1): Fleeing faraway unit (low catchability!)
+    let mut a3 = FlatActor::default();
+    a3.uid = 3; a3.side = 1; a3.orig_side = 1; a3.tile = t3;
+    a3.flags = FL_ALIVE | FL_IS_RANGED | FL_IS_XBOW | FL_IS_LOADED;
+    a3.hp = 60; a3.hp_max = 60; a3.ap = 9; a3.ap_max = 9; a3.fat_max = 90;
+    a3.ammo = 5; a3.ammo_max = 10; a3.morale = MORALE_FLEEING;
+
+    b.actors[0] = a0; b.occ_actor[t0 as usize] = 0;
+    b.actors[1] = a1; b.occ_actor[t1 as usize] = 1;
+    b.actors[2] = a2; b.occ_actor[t2 as usize] = 2;
+    b.actors[3] = a3; b.occ_actor[t3 as usize] = 3;
+
+    // 1. Verify cols 54..59 fire accurately on extract_compact_board
+    let cb = extract_compact_board(&b);
+    let gs = extract_public_graph(&b, 0, false);
+    assert!(cb.n_ent >= 4);
+
+    // Find slot of each actor by tile coords in cb.geom
+    let find_cb_row = |st: &crate::search::CompactBoardState, tile: i16| -> Vec<f32> {
+        let tx = b.map.pos_x[tile as usize] as i8;
+        let ty = b.map.pos_y[tile as usize] as i8;
+        for s in 0..(st.n_ent as usize) {
+            if st.geom[s * 6] == tx && st.geom[s * 6 + 1] == ty && st.geom[s * 6 + 3] < 2 {
+                return st.ent[s * F_ENT..(s + 1) * F_ENT].to_vec();
+            }
+        }
+        panic!("actor at tile {tile} not found in compact board");
+    };
+
+    let r0 = find_cb_row(&cb, t0);
+    let r1 = find_cb_row(&cb, t1);
+    let r2 = find_cb_row(&cb, t2);
+    let r3 = find_cb_row(&cb, t3);
+
+    assert!(r0[54] > 2.0, "a0 stance/linked-SW/Bearded/Retrib/CmdLink col54={}", r0[54]);
+    assert_eq!(r0[55], 0.0, "melee unit col55 must be 0");
+    assert!(r1[55] > 1.2, "loaded xbow + TakeAim + SteadyBrace col55={}", r1[55]);
+    assert!(r0[56] > 1.0, "unacted 2H Split ray + fire tile col56={}", r0[56]);
+    assert!(r0[57] > 1.5, "bleed+DeepImpact+poison+GraveChill+Dismantle+WornDown col57={}", r0[57]);
+    assert!(r0[58] > 0.4, "cohesive hill anchor col58={}", r0[58]);
+    assert!(r2[54] < -0.4, "taunted col54={}", r2[54]);
+    assert!(r2[59] > r3[59], "adjacent 2H HVT must have higher catchable HVT score than fleeing far unit ({} vs {})", r2[59], r3[59]);
+
+    // 2. Verify zero train/serve skew: extract_board_features matches extract_compact_board_state on cols 54..59 for a0!
+    for c in 54..60 {
+        assert!(
+            (gs.ent_feats[c] - r0[c]).abs() < 1e-6,
+            "Train/serve skew at col {c}: gs={} vs cb={}",
+            gs.ent_feats[c],
+            r0[c]
+        );
+    }
+
+    // 3. Verify EXACT 0.00e+00 perspective symmetry under `b.flip_perspective()` across ALL 60 columns!
+    let mut b_flip = b.fast_clone(1);
+    b_flip.flip_perspective();
+    let cb_flip = extract_compact_board(&b_flip);
+    for &t in &[t0, t1, t2, t3] {
+        let ra = find_cb_row(&cb, t);
+        let rb = find_cb_row(&cb_flip, t);
+        assert_eq!(ra[1], rb[2], "ally/foe col1<->col2 must swap exactly");
+        assert_eq!(ra[2], rb[1], "foe/ally col2<->col1 must swap exactly");
+        for c in 3..60 {
+            assert_eq!(
+                ra[c], rb[c],
+                "Perspective asymmetry at tile={t} col={c}: orig={} vs flipped={}",
+                ra[c], rb[c]
+            );
+        }
+    }
+}

@@ -93,6 +93,9 @@ pub fn ranged_snipe_adjust(a: &FlatActor, e: &FlatActor, is_lethal: bool, any_un
     let is_unsh_2h = e.morale != MORALE_FLEEING
         && !e.has_shield()
         && (e.is_2h() || e.pri_max_r >= 2 || (e.flags2 & FL2_IS_ORC_BERSERKER) != 0);
+    if !super::soft_guardrails_enabled() {
+        return (is_rng_or_caster, is_unsh_2h, 0.0);
+    }
     let has_ta = (a.effects & EFF_TAKE_AIM) != 0;
     let bonus = if e.morale == MORALE_FLEEING && any_unsh_or_hvt {
         -40.0

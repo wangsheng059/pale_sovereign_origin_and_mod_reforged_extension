@@ -141,7 +141,7 @@ def split_battle_grouped_holdout(ds: dict[str, np.ndarray], holdout_frac: float 
     for fm, bids in sorted(fam_bids.items()):
         bids_arr = np.array(sorted(bids), dtype=np.uint32)
         rng.shuffle(bids_arr)
-        n_ho = max(1, int(round(len(bids_arr) * holdout_frac))) if len(bids_arr) >= 3 else 0
+        n_ho = max(1, int(round(len(bids_arr) * holdout_frac))) if len(bids_arr) >= 2 else 0
         for bh in bids_arr[:n_ho]:
             holdout_bids.add(int(bh))
 
@@ -181,6 +181,25 @@ class EnemyBcMLP(nn.Module):
         logits = logits + bias
         logits = logits.masked_fill(~mask, -1e9)
         return logits
+
+    def warm_start_from_v3(self, v3: "EnemyBcMLP") -> None:
+        """Exact zero-jump lossless warm-start from EBC2 (56->32->1, 7x16) into EBC3 (64->48->1, 11x16)."""
+        with torch.no_grad():
+            h_old = min(self.hidden_dim, v3.hidden_dim)
+            f_old = min(self.feat_dim, v3.feat_dim)
+            self.fc1.weight.zero_()
+            self.fc1.bias.zero_()
+            self.fc1.weight[:h_old, :f_old].copy_(v3.fc1.weight[:h_old, :f_old])
+            self.fc1.bias[:h_old].copy_(v3.fc1.bias[:h_old])
+            if self.hidden_dim > h_old:
+                nn.init.kaiming_uniform_(self.fc1.weight[h_old:, :], nonlinearity="relu")
+                self.fc1.weight[h_old:, :].mul_(0.25)
+            self.fc2.weight.zero_()
+            self.fc2.weight[:, :h_old].copy_(v3.fc2.weight[:, :h_old])
+            self.fc2.bias.copy_(v3.fc2.bias)
+            for fm in range(self.num_fam):
+                cf = coarse_fam_idx(fm) if v3.num_fam <= NUM_FAM_V12 else min(fm, v3.num_fam - 1)
+                self.fam_act_bias[fm].copy_(v3.fam_act_bias[cf])
 
     @classmethod
     def from_bin(cls, bin_path: pathlib.Path) -> "EnemyBcMLP":
@@ -355,6 +374,8 @@ def train_epochs(
     batch_size: int = 512,
     wd: float = 1e-4,
     val_batch: dict[str, torch.Tensor] | None = None,
+    anchor_state: dict[str, torch.Tensor] | None = None,
+    anchor_lambda: float = 0.0,
 ) -> dict[str, torch.Tensor]:
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
@@ -373,6 +394,16 @@ def train_epochs(
             loss_vec = F.cross_entropy(logits, label[idx], reduction="none")
             w = weights[idx]
             loss = (loss_vec * w).sum() / w.sum().clamp_min(1e-6)
+            if anchor_state is not None and anchor_lambda > 0.0:
+                reg = 0.0
+                h0 = min(model.hidden_dim, HIDDEN_DIM_V12)
+                f0 = min(model.feat_dim, FEAT_DIM_V2)
+                reg = reg + ((model.fc1.weight[:h0, :f0] - anchor_state["fc1.weight"][:h0, :f0]) ** 2).mean()
+                reg = reg + ((model.fc1.bias[:h0] - anchor_state["fc1.bias"][:h0]) ** 2).mean()
+                reg = reg + ((model.fc2.weight[:, :h0] - anchor_state["fc2.weight"][:, :h0]) ** 2).mean()
+                reg = reg + ((model.fc2.bias - anchor_state["fc2.bias"]) ** 2).mean()
+                reg = reg + 0.15 * ((model.fam_act_bias - anchor_state["fam_act_bias"]) ** 2).mean()
+                loss = loss + anchor_lambda * reg
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -412,6 +443,8 @@ def main() -> None:
     ap.add_argument("--ft-epochs", type=int, default=80)
     ap.add_argument("--lr", type=float, default=4e-3)
     ap.add_argument("--holdout-frac", type=float, default=0.15)
+    ap.add_argument("--init-v3-bin", default="", help="Optional frozen enemy_bc_v3.bin for exact lossless EBC2->EBC3 warm-start")
+    ap.add_argument("--v3-anchor", type=float, default=0.0, help="L2 anchor lambda toward warm-started v3 weights during fine-tuning")
     ap.add_argument("--compare-v3-bin", default="", help="Optional frozen enemy_bc_v3.bin to evaluate on the exact same holdout")
     args = ap.parse_args()
 
@@ -432,6 +465,13 @@ def main() -> None:
     fdim = int(live_ds["feat_dim"])
     assert int(pre_ds["feat_dim"]) == fdim, f"Feature dim mismatch: pre={pre_ds['feat_dim']} vs live={fdim}"
     model = EnemyBcMLP(feat_dim=fdim)
+    anchor_state = None
+    if args.init_v3_bin and pathlib.Path(args.init_v3_bin).exists():
+        v3_init = EnemyBcMLP.from_bin(pathlib.Path(args.init_v3_bin))
+        model.warm_start_from_v3(v3_init)
+        anchor_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+        ws_ev = evaluate_model(model, live_ho)
+        print(f"[WarmStart EBC2->EBC3] Exact zero-jump init from {args.init_v3_bin}: top1={ws_ev['bc_top1_pct']}% nll={ws_ev['bc_nll']}", flush=True)
 
     # Stage 1a: Optional soft warm-start on procedural VanillaReforged/Aggro samples (skipped when pre_epochs == 0)
     if args.pre_epochs > 0:
@@ -472,6 +512,7 @@ def main() -> None:
     train_epochs(
         model, ft_feats, ft_fam, ft_act, ft_mask, ft_label, ft_w,
         epochs=args.ft_epochs, lr=args.lr, batch_size=256, wd=5e-4, val_batch=live_ho,
+        anchor_state=anchor_state, anchor_lambda=args.v3_anchor,
     )
 
     final_ev = evaluate_model(model, live_ho)

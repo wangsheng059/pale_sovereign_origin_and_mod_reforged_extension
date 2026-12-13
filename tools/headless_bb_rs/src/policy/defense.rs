@@ -367,6 +367,9 @@ pub fn riposte_counter_risk_rs(
     atk_tile: i16,
     prof: &AttackProfile,
 ) -> (bool, f32) {
+    if !super::soft_guardrails_enabled() {
+        return (false, 0.0);
+    }
     if prof.is_ranged || (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 {
         return (false, 0.0);
     }

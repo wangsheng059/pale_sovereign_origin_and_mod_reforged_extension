@@ -40,6 +40,9 @@ SPLIT_FILES = {
     "dev96": "snapshots_dev_gen84.json",
     "dev96_g85": "snapshots_dev_gen85.json",
     "dev96_g86": "snapshots_dev_gen86.json",
+    "dev120_g88": "snapshots_dev_gen88.json",
+    "blind60_g88": "snapshots_blind_fast60_gen88.json",
+    "mirror12_g88": "snapshots_mirror12_gen88.json",
     "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
     "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
@@ -47,7 +50,20 @@ SPLIT_FILES = {
     "blind300_gen87": "snapshots_blind_cross_origin_gen87.json",
 }
 
-ENEMY_FAMILY_ORDER = ("Orcs", "Undead", "Nomads", "Nobles", "Southern", "Beasts", "Goblins")
+ENEMY_FAMILY_ORDER = (
+    "Nobles",
+    "Brigands",
+    "Goblins",
+    "Barbarians",
+    "Undead",
+    "DraugrCrusaders",
+    "Orcs",
+    "SouthernNomads",
+    "Southern",
+    "Nomads",
+    "Beasts",
+    "Mirror",
+)
 
 
 def wilson_ci_95(wins: int, n: int) -> Tuple[float, float]:
@@ -183,7 +199,9 @@ def run_eval_rs(args) -> dict:
         assert ok, f"Failed to load Enemy BC model: {ep}"
         ebc_tag = f"{ep.name} ({_sha256_file(ep)[:12]})"
     elif args.enemy_regime in ("ebc", "ebc_pure"):
-        if "g87" in args.split or "gen87" in args.split or args.arm == "planb_g87":
+        if "g88" in args.split or "gen88" in args.split or args.arm == "planb_g88":
+            def_name = "enemy_bc_v4.bin"
+        elif "g87" in args.split or "gen87" in args.split or args.arm == "planb_g87":
             def_name = "enemy_bc_v3.bin"
         elif "g86" in args.split or "gen86" in args.split:
             def_name = "enemy_bc_v2.bin"
@@ -213,6 +231,8 @@ def run_eval_rs(args) -> dict:
             ox_p, hd_p = DATA_DIR / "gen86_afterstate.onnx", DATA_DIR / "gen86_afterstate_head.bin"
         elif args.arm == "planb_g87":
             ox_p, hd_p = DATA_DIR / "gen87_afterstate.onnx", DATA_DIR / "gen87_afterstate_head.bin"
+        elif args.arm == "planb_g88":
+            ox_p, hd_p = DATA_DIR / "gen88_afterstate.onnx", DATA_DIR / "gen88_afterstate_head.bin"
         else:
             ox_p, hd_p = DATA_DIR / "gen85_afterstate.onnx", DATA_DIR / "gen85_afterstate_head.bin"
         assert ox_p.exists() and hd_p.exists(), f"Missing ONNX/head files: {ox_p} / {hd_p}"
@@ -229,8 +249,16 @@ def run_eval_rs(args) -> dict:
     eff_macro = "strict_lcb" if args.non_pale_macro == "auto" else args.non_pale_macro
     eff_depth = int(args.puct_max_depth) if args.puct_max_depth > 0 else (8 if args.rust_budget_ms >= 220 else 6)
 
+    if args.expected_afterstate == "1":
+        eff_exp_after = True
+    elif args.expected_afterstate == "0":
+        eff_exp_after = False
+    else:
+        eff_exp_after = (args.arm == "planb_g88")
+
     rs_cfg = {
         "arm": "planb" if is_planb else "plana",
+        "expected_afterstate": eff_exp_after,
         "rust_budget_ms": int(args.rust_budget_ms),
         "max_sims": int(args.max_sims),
         "n_beliefs": int(args.n_beliefs),
@@ -268,6 +296,8 @@ def run_eval_rs(args) -> dict:
         "s2_brake_slot": not bool(args.no_s2_brake_slot),
         "s2_halving": bool(args.s2_halving),
         "phase_eb": bool(args.phase_eb),
+        "expected_afterstate": eff_exp_after,
+        "soft_guardrails": not bool(args.no_soft_guardrails),
     }
     rs_cfg_json = json.dumps(rs_cfg, separators=(",", ":"))
     eff_workers = (
@@ -292,8 +322,8 @@ def run_eval_rs(args) -> dict:
     )
     fs_tag = f"FS(p0={args.fast_screen_p0})" if rs_cfg["enable_fast_screen"] else "FS=OFF"
     print(
-        f"=== [GEN86 PURE-RUST CROSS-ORIGIN EVAL] split={args.split} (n={len(jobs)}) | arm={args.arm} | "
-        f"{mode_tag} | enemy={args.enemy_regime} ({ebc_tag}) | K={eff_max_cands} | {gate_tag} | {fs_tag} | "
+        f"=== [GEN88 PURE-RUST CROSS-ORIGIN EVAL] split={args.split} (n={len(jobs)}) | arm={args.arm} | "
+        f"{mode_tag} | exp_after={int(eff_exp_after)} | enemy={args.enemy_regime} ({ebc_tag}) | K={eff_max_cands} | {gate_tag} | {fs_tag} | "
         f"leaf={args.leaf_mode}(w={args.leaf_blend_w},H={args.leaf_horizon}) | {model_str} ===",
         flush=True,
     )
@@ -305,6 +335,7 @@ def run_eval_rs(args) -> dict:
     tot_nodes = 0
     tot_fs_skips = 0
     tot_ov = 0
+    tot_cons = 0
     tot_crit_ext = 0
     tot_fallbacks = 0
     tot_macro_sw = 0
@@ -330,6 +361,7 @@ def run_eval_rs(args) -> dict:
             nodes = int(raw.pop("nodes", 0))
             fs_sk = int(raw.pop("fast_screen_skips", 0))
             ov = int(raw.pop("overrides", 0))
+            cons = int(raw.pop("consensus_top1_count", 0))
             cext = int(raw.pop("critical_ext", 0))
             afb = int(raw.pop("atomic_fallbacks", 0))
             msw = int(raw.pop("macro_switches", 0))
@@ -342,6 +374,7 @@ def run_eval_rs(args) -> dict:
             tot_nodes += nodes
             tot_fs_skips += fs_sk
             tot_ov += ov
+            tot_cons += cons
             tot_crit_ext += cext
             tot_fallbacks += afb
             tot_macro_sw += msw
@@ -414,6 +447,7 @@ def run_eval_rs(args) -> dict:
     weakest_orig = min(per_origin_summary.keys(), key=lambda o: per_origin_summary[o]["win_rate"])
     lat_st = summarize_latencies(all_lats, all_sims)
     ov_rate = tot_ov / max(1, tot_nodes)
+    cons_rate = tot_cons / max(1, tot_nodes)
     fs_rate = tot_fs_skips / max(1, tot_nodes)
     searched_nodes = max(1, tot_nodes - tot_fs_skips)
     eff_ov_rate = tot_ov / searched_nodes
@@ -450,7 +484,7 @@ def run_eval_rs(args) -> dict:
         f"  Telemetry: nodes={lat_st['nodes']} (FS_skip={tot_fs_skips} {fs_rate*100:.1f}%) "
         f"P50={lat_st['p50_ms']:.1f}ms P95={lat_st['p95_ms']:.1f}ms "
         f"P99={lat_st['p99_ms']:.1f}ms Max={lat_st['max_ms']:.1f}ms AvgSims={lat_st['avg_sims']:.1f} | "
-        f"EffOv={eff_ov_rate*100:.1f}% TotOv={ov_rate*100:.1f}% CritExt={crit_rate*100:.1f}% "
+        f"EffOv={eff_ov_rate*100:.1f}% TotOv={ov_rate*100:.1f}% ConsTop1={cons_rate*100:.1f}% CritExt={crit_rate*100:.1f}% "
         f"Fallback={tot_fallbacks} ({fb_rate*100:.2f}%) | Wall={time.perf_counter()-t_all:.1f}s"
     )
     if args.split.startswith("blind300"):
@@ -551,6 +585,7 @@ def run_eval_rs(args) -> dict:
         "macro_switches": tot_macro_sw,
         "second_action_searches": tot_2nd,
         "override_rate": round(ov_rate, 4),
+        "consensus_top1_rate": round(cons_rate, 4),
         "effective_override_rate": round(eff_ov_rate, 4),
         "fast_screen_skips": tot_fs_skips,
         "fast_screen_skip_rate": round(fs_rate, 4),
@@ -560,6 +595,7 @@ def run_eval_rs(args) -> dict:
         "s2_brake_slot": not bool(args.no_s2_brake_slot),
         "s2_halving": bool(args.s2_halving),
         "phase_eb": bool(args.phase_eb),
+        "expected_afterstate": eff_exp_after,
         "batch_workers": eff_workers,
         "critical_ext_rate": round(crit_rate, 4),
         "atomic_fallbacks": tot_fallbacks,
@@ -582,7 +618,8 @@ def run_eval_rs(args) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", choices=list(SPLIT_FILES.keys()), default="dev96_g85")
-    ap.add_argument("--arm", choices=["plana", "planb_g83", "planb_g84", "planb_g85", "planb_g86", "planb_g87"], required=True)
+    ap.add_argument("--arm", choices=["plana", "planb_g83", "planb_g84", "planb_g85", "planb_g86", "planb_g87", "planb_g88"], required=True)
+    ap.add_argument("--expected-afterstate", choices=["auto", "0", "1"], default="auto", help="Deterministic expected afterstate prior mode (auto: 1 for planb_g88, 0 for frozen g83..g87)")
     ap.add_argument("--label", default="")
     ap.add_argument("--rust-budget-ms", type=int, default=435)
     ap.add_argument("--max-sims", type=int, default=0, help="0 = wall-clock mode; >0 = fast fixed-sim diagnostic cap")
@@ -598,6 +635,7 @@ def main():
     ap.add_argument("--no-s2-brake-slot", action="store_true", help="Disable Gen 87 Stage-2 A-Class Brake Slot (default ON)")
     ap.add_argument("--s2-halving", action="store_true", help="Enable Gen 87 Stage-2 B-Class Sequential Halving (Top-8 -> Top-3)")
     ap.add_argument("--phase-eb", action="store_true", help="Enable Gen 87 Scheme 1 continuous g_open phase-adaptive EB modulation")
+    ap.add_argument("--no-soft-guardrails", action="store_true", help="Disable Gen 87 empirical soft heuristics for Stage 3.2 guardrail ablation")
     ap.add_argument("--dynamic-critical-budget", action="store_true")
     ap.add_argument("--critical-rust-budget-ms", type=int, default=720)
     ap.add_argument("--n-beliefs", type=int, default=16)

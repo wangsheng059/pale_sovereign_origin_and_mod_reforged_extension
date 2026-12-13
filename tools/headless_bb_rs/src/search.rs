@@ -223,7 +223,7 @@ pub const MAX_NN_CORPSES: usize = 8;
 pub const MAX_NN_TERRAIN: usize = 8;
 pub const MAX_NN_ENTITIES: usize = 64; // Gen 79: 48 balanced actors + 8 corpses + 8 terrain anchors
 pub const F_ENT_LEGACY: usize = 40;
-pub const F_ENT: usize = 54;          // Gen 84: 40 base + 6 turn-synergy + 8 public Orc/Undead/tactical cols
+pub const F_ENT: usize = 60;          // Gen 88: 40 base + 6 turn-synergy + 8 Gen 84 public + 6 Gen 88 public symmetric cols (54..59)
 pub const F_PAIR: usize = 8;
 pub const MAX_NN_CANDS: usize = 32;   // Gen 84 Pillar 1: K_root <= 32 (anti-charge / Spearwall / corpse denial / primary attacks)
 pub const INTERNAL_K_CHILD: usize = 6; // Gen 82: K_child = 6 offline (8 at >=250ms live budget)
@@ -565,6 +565,264 @@ fn fill_gen84_public_cols(pub_s: &FlatBattleState, uid: usize, dst8: &mut [f32])
     dst8[7] = (incoming_chargers as f32 / 3.0).clamp(0.0, 1.5);
 }
 
+/// Populate Gen 88 strictly public, 100% perspective-symmetric entity columns `54..60` from `pub_s` (Table 2.2):
+///   54: `stance_riposte_shieldwall_hook`
+///   55: `ranged_loaded_ammo_tempo`
+///   56: `unacted_threat_and_aoe_ray_exposure`
+///   57: `bleed_impact_shred_vuln`
+///   58: `formation_cohesion_and_hill_anchor`
+///   59: `hvt_threat_and_catchability`
+/// Every comparison strictly checks `o.side == a.side` or `o.side != a.side` (never hardcoded `side == 0`)
+/// so `|V(s) + V(swap(s))| == 0.00e+00` holds identically across all 60 columns.
+#[inline]
+fn fill_gen88_public_cols(pub_s: &FlatBattleState, uid: usize, dst6: &mut [f32]) {
+    let a = &pub_s.actors[uid];
+    let my_side = a.side;
+    let a_tile = a.tile;
+    let valid_tile = a_tile >= 0 && (a_tile as usize) < pub_s.map.n_tiles;
+
+    // col 54: stance_riposte_shieldwall_hook
+    let free_en_garde = (a.perks2 & PERK2_EN_GARDE) != 0
+        && a.is_2h()
+        && (a.flags2 & FL2_HAS_SWORD_WEP) != 0
+        && a.is_turn_done != 0;
+    let mut col54 = if (a.effects & EFF_RIPOSTE) != 0 || free_en_garde { 1.0f32 } else { 0.0f32 };
+    if (a.effects & EFF_SHIELDWALL) != 0 {
+        let mut linked_sw = false;
+        if valid_tile {
+            for dir in 0..6 {
+                let nb = pub_s.map.neighbors[a_tile as usize][dir];
+                if nb >= 0 {
+                    let ou = pub_s.occ_actor[nb as usize];
+                    if ou >= 0 && (ou as usize) < pub_s.n_actors {
+                        let oa = &pub_s.actors[ou as usize];
+                        if oa.alive() && !oa.non_combatant() && oa.side == my_side && (oa.effects & EFF_SHIELDWALL) != 0 {
+                            linked_sw = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        col54 += if linked_sw { 1.0 } else { 0.5 };
+    }
+    let duo_active = (a.perks2 & PERK2_DYNAMIC_DUO) != 0 && a.duo_partner_uid >= 0;
+    if (a.effects2 & (EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP)) != 0 || duo_active {
+        col54 += 0.35;
+    }
+    if a.retribution_stacks > 0 {
+        col54 += 0.25 * (a.retribution_stacks as f32).min(4.0);
+    }
+    if a.cmd_link_count >= 7 && a.cmd_share_used == 0 {
+        col54 += 0.40;
+    }
+    if (a.effects & EFF_HOOKED_SHIELD) != 0 || (a.effects2 & EFF2_TAUNTED) != 0 {
+        col54 -= 0.50;
+    }
+    col54 = col54.clamp(-1.5, 2.5);
+
+    // col 55: ranged_loaded_ammo_tempo
+    let col55 = if a.is_ranged() {
+        let ammo_frac = if a.ammo_max > 0 {
+            (a.ammo as f32 / a.ammo_max as f32).clamp(0.0, 1.0)
+        } else if a.ammo > 0 {
+            (a.ammo as f32 / 10.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let loaded_base = if (a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0 {
+            if (a.flags & FL_IS_LOADED) != 0 { 1.0 } else { 0.0 }
+        } else {
+            0.75
+        };
+        let ta_b = if (a.effects & EFF_TAKE_AIM) != 0 { 0.25 } else { 0.0 };
+        let sb_b = if (a.perks & PERK_STEADY_BRACE) != 0 && (a.effects2 & EFF2_STEADY_BRACE_BROKEN) == 0 {
+            0.25
+        } else {
+            0.0
+        };
+        (loaded_base * ammo_frac + ta_b + sb_b).clamp(0.0, 1.5)
+    } else {
+        0.0
+    };
+
+    // col 56: unacted_threat_and_aoe_ray_exposure
+    let mut unacted_cnt = 0.0f32;
+    let mut aoe_ray = 0.0f32;
+    let mut fire_pen = 0.0f32;
+    if valid_tile {
+        if (a.effects2 & EFF2_IMM_FIRE) == 0
+            && (a_tile as usize) < pub_s.fire_tile_turns.len()
+            && pub_s.fire_tile_turns[a_tile as usize] > 0
+        {
+            fire_pen = 0.60;
+        }
+        for oi in 0..pub_s.n_actors {
+            let o = &pub_s.actors[oi];
+            if !o.alive() || o.non_combatant() || o.tile < 0 || o.side == my_side {
+                continue;
+            }
+            if o.is_turn_done != 0 || o.is_stunned() || o.morale == MORALE_FLEEING || o.is_ranged() {
+                continue;
+            }
+            let d = pub_s.map.tile_dist(a_tile, o.tile);
+            let step_r = if o.is_rooted() {
+                0
+            } else {
+                ((o.ap - o.pri_ap as i16).max(0) / 2).clamp(0, 3) as i32
+            };
+            let threat_r = (o.pri_max_r as i32).max(1) + step_r;
+            if d <= threat_r {
+                unacted_cnt += 1.0;
+            }
+            if d <= 3 && o.is_2h() && (o.skills & (SK_AOE_SPLIT | SK_AOE_SWEEP | SK_AOE_THRESH_REAP)) != 0 {
+                // Check if another same-side ally adjacent to `a` is also within 2 hexes of this 2H AoE threat
+                for dir in 0..6 {
+                    let nb = pub_s.map.neighbors[a_tile as usize][dir];
+                    if nb < 0 { continue; }
+                    let ou = pub_s.occ_actor[nb as usize];
+                    if ou >= 0 && (ou as usize) < pub_s.n_actors && (ou as usize) != uid {
+                        let oa = &pub_s.actors[ou as usize];
+                        if oa.alive() && !oa.non_combatant() && oa.side == my_side && pub_s.map.tile_dist(nb, o.tile) <= 2 {
+                            aoe_ray += 0.35;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let col56 = ((unacted_cnt / 4.0) + aoe_ray.min(1.0) + fire_pen).clamp(0.0, 2.5);
+
+    // col 57: bleed_impact_shred_vuln
+    let bleed_v = if a.bleed_stacks > 0 || a.bleed_turns > 0 {
+        let per_st = if (a.perks2 & PERK2_BLEEDER) != 0 { 10.0f32 } else { 5.0f32 };
+        ((a.bleed_stacks.max(1) as f32) * per_st / 15.0).min(1.0)
+    } else {
+        0.0
+    };
+    let di_v = if (a.effects & EFF_DEEP_IMPACT) != 0 {
+        let di_mult = (a.deep_impact_pct.clamp(1, 100) as f32) * 0.01;
+        ((1.0 - di_mult) * 2.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let sp_v = ((a.spider_poison_stacks as f32) * 5.0 / 25.0).min(0.8);
+    let fas_v = ((a.from_all_sides_stacks as f32) * 5.0 / 25.0).min(0.8);
+    let mut deb_v = 0.0f32;
+    if (a.effects2 & EFF2_GRAVE_CHILL) != 0 || a.grave_chill_turns > 0 { deb_v += 0.35; }
+    if (a.effects2 & EFF2_SHELLSHOCKED) != 0 || a.shellshocked_turns > 0 { deb_v += 0.35; }
+    if (a.effects2 & EFF2_SANGUINE_CURSE) != 0 || a.sanguine_turns > 0 { deb_v += 0.35; }
+    if a.dismantled_head > 0 || a.dismantled_body > 0 { deb_v += 0.30; }
+    if (a.effects2 & EFF2_WORN_DOWN) != 0 { deb_v += 0.30; }
+    if (a.effects & EFF_DENTED_ARMOR) != 0 { deb_v += 0.25; }
+    if (a.effects & EFF_CURSED) != 0 || a.curse_turns > 0 { deb_v += 0.25; }
+    if a.exploit_mask != 0 || a.head_hunter_ready > 0 { deb_v += 0.25; }
+    let col57 = (bleed_v + di_v + sp_v + fas_v + deb_v).clamp(0.0, 2.5);
+
+    // col 58: formation_cohesion_and_hill_anchor (strictly own-side melee core centroid & connected high ground)
+    let mut col58 = 0.0f32;
+    if valid_tile {
+        let mut mx_s = 0.0f32;
+        let mut my_s = 0.0f32;
+        let mut m_cnt = 0.0f32;
+        let mut ax_s = 0.0f32;
+        let mut ay_s = 0.0f32;
+        let mut a_cnt = 0.0f32;
+        let mut hg_near = 0i32;
+        for oi in 0..pub_s.n_actors {
+            let o = &pub_s.actors[oi];
+            if !o.alive() || o.non_combatant() || o.tile < 0 || o.side != my_side {
+                continue;
+            }
+            let ox = pub_s.map.pos_x[o.tile as usize] as f32;
+            let oy = pub_s.map.pos_y[o.tile as usize] as f32;
+            ax_s += ox;
+            ay_s += oy;
+            a_cnt += 1.0;
+            if !o.is_ranged() && o.morale != MORALE_FLEEING {
+                mx_s += ox;
+                my_s += oy;
+                m_cnt += 1.0;
+            }
+            if oi != uid && pub_s.map.levels[o.tile as usize] >= 1 && pub_s.map.tile_dist(a_tile, o.tile) <= 2 {
+                hg_near += 1;
+            }
+        }
+        let (cx, cy) = if m_cnt > 0.0 {
+            (mx_s / m_cnt, my_s / m_cnt)
+        } else if a_cnt > 0.0 {
+            (ax_s / a_cnt, ay_s / a_cnt)
+        } else {
+            (pub_s.map.pos_x[a_tile as usize] as f32, pub_s.map.pos_y[a_tile as usize] as f32)
+        };
+        let dx = (pub_s.map.pos_x[a_tile as usize] as f32 - cx).abs();
+        let dy = (pub_s.map.pos_y[a_tile as usize] as f32 - cy).abs();
+        let d_cent = dx.max(dy) + 0.5 * dx.min(dy);
+        if d_cent <= 3.0 {
+            col58 += 0.50 * (1.0 - d_cent / 4.0);
+        } else if d_cent > 4.0 {
+            col58 -= 0.25 * (d_cent - 4.0).min(4.0);
+        }
+        if pub_s.map.levels[a_tile as usize] >= 1 {
+            if hg_near >= 1 {
+                col58 += 0.25 * (hg_near as f32).min(3.0);
+            } else if d_cent > 4.0 {
+                col58 -= 0.35;
+            }
+        }
+    }
+    col58 = col58.clamp(-1.5, 1.5);
+
+    // col 59: hvt_threat_and_catchability
+    let mut hvt_w = 0.0f32;
+    if a.is_2h() && !a.has_shield() && !a.is_ranged() {
+        hvt_w += 0.55;
+    }
+    if ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) && (a.flags & FL_IS_LOADED) != 0 {
+        hvt_w += 0.60;
+    } else if a.is_ranged() {
+        hvt_w += 0.35;
+    }
+    if (a.flags & FL_HVT_CASTER) != 0 || a.is_chief() {
+        hvt_w += 0.70;
+    }
+    if (a.flags & FL_HVT_ELITE) != 0 {
+        hvt_w += 0.40;
+    }
+    let mut catch_cnt = 0.0f32;
+    if valid_tile && hvt_w > 0.0 {
+        for oi in 0..pub_s.n_actors {
+            let o = &pub_s.actors[oi];
+            if !o.alive() || o.non_combatant() || o.tile < 0 || o.side == my_side || o.morale == MORALE_FLEEING || o.is_stunned() {
+                continue;
+            }
+            let d = pub_s.map.tile_dist(a_tile, o.tile);
+            if o.is_ranged() {
+                if d <= (o.pri_max_r as i32) + 1 && has_los(&pub_s.map, o.tile, a_tile) {
+                    catch_cnt += 0.65;
+                }
+            } else {
+                let max_step = if o.is_rooted() { 0 } else { 4 };
+                if d <= (o.pri_max_r as i32) + 2 {
+                    catch_cnt += 1.0;
+                } else if a.morale != MORALE_FLEEING && d <= (o.pri_max_r as i32) + max_step {
+                    catch_cnt += 0.45;
+                }
+            }
+        }
+    }
+    let catch_factor = (catch_cnt / 2.5).clamp(0.0, 1.0);
+    let col59 = (hvt_w * catch_factor).clamp(0.0, 2.0);
+
+    dst6[0] = col54;
+    dst6[1] = col55;
+    dst6[2] = col56;
+    dst6[3] = col57;
+    dst6[4] = col58;
+    dst6[5] = col59;
+}
+
 /// Strictly public, perspective-normalized Entity-Graph + Corpse/Terrain + Candidate feature bundle (Gen 78 v3).
 pub struct GraphSample {
     pub ent_feats: Vec<f32>,    // [MAX_NN_ENTITIES * F_ENT]
@@ -777,6 +1035,7 @@ pub fn extract_public_graph_with_cands(
         ent_feats[base + 39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || a.spider_poison_turns > 0 || a.corpse_poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
         fill_gen82_synergy_cols(&pub_s, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut ent_feats[base + 40..base + 46]);
         fill_gen84_public_cols(&pub_s, uid, &mut ent_feats[base + 46..base + 54]);
+        fill_gen88_public_cols(&pub_s, uid, &mut ent_feats[base + 54..base + 60]);
 
         tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
         cx_sum += pub_s.map.pos_x[a.tile as usize] as f32;
@@ -4264,6 +4523,7 @@ pub fn extract_compact_board_from_public(
         row[39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || a.spider_poison_turns > 0 || a.corpse_poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
         fill_gen82_synergy_cols(&pub_s, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut row[40..46]);
         fill_gen84_public_cols(&pub_s, uid, &mut row[46..54]);
+        fill_gen88_public_cols(&pub_s, uid, &mut row[54..60]);
         ent.extend_from_slice(&row);
         tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
 
@@ -5834,6 +6094,17 @@ pub fn generate_afterstate_records_fast_g85(
     let has_gpu = ort_eval::has_afterstate_model();
     let use_layer_b = accel_mode >= 2 && has_gpu;
     let use_ebc_traj = crate::enemy_bc::has_enemy_bc_model();
+    struct ConcurrentGpuGuard(bool);
+    impl Drop for ConcurrentGpuGuard {
+        fn drop(&mut self) {
+            ort_eval::set_concurrent_batch_eval_active(self.0);
+        }
+    }
+    let _gpu_conc_guard = if has_gpu {
+        Some(ConcurrentGpuGuard(ort_eval::set_concurrent_batch_eval_active(true)))
+    } else {
+        None
+    };
 
     let per_job: Vec<(Vec<AfterstateNodeRecord>, usize)> = (0..total_jobs)
         .into_par_iter()
@@ -6310,6 +6581,50 @@ pub fn generate_afterstate_records_fast_g85(
                                 }
                             }
                         }
+                    } else if b.is_mirror
+                        && b.actors[uid].side == 1
+                        && has_gpu
+                        && has_afterstate_scorer()
+                        && use_dagger_job
+                        && b.round <= 16
+                        && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait())
+                    {
+                        // Gen 88 Stage 3: Symmetric Plan-B self-play for mirror opponent (`128..=192 sims`)!
+                        let mirror_sims = 128u32 + ((jseed ^ (uid as u64).wrapping_mul(31) ^ (b.round as u64).wrapping_mul(17)) % 65) as u32;
+                        let sym_act: Option<u8> = {
+                            b.flip_perspective();
+                            let d_cfg = crate::plan_b_eval::PlanBDecisionConfig {
+                                budget_ms: 350,
+                                max_sims: mirror_sims,
+                                n_beliefs: 4,
+                                mode_macro: false,
+                                fallback_regime: 0,
+                                rng_seed: jseed ^ ((b.round as u64) << 16) ^ (uid as u64),
+                                pure_plan_b_mode: false,
+                                leaf_mode: 4,
+                                leaf_blend_w: 0.25,
+                                leaf_horizon: 5,
+                                puct_max_depth: 6,
+                                use_internal_nn_priors: true,
+                                enable_enemy_min_nodes: true,
+                                enemy_aggro_mode: 0,
+                                enable_fast_screen: true,
+                                expected_afterstate: Some(effective_expected_afterstate_prior()),
+                                ..crate::plan_b_eval::PlanBDecisionConfig::default()
+                            };
+                            let dec = crate::plan_b_eval::decide_plan_b_on_state(&b, uid, &d_cfg);
+                            let mut out_act = None;
+                            if dec.override_active && dec.best_cand.kind != 0 {
+                                let r_act = execute_candidate_rs(&mut b, uid, &dec.best_cand, REGIME_DEFAULT);
+                                out_act = Some(r_act);
+                            }
+                            b.flip_perspective();
+                            out_act
+                        };
+                        if let Some(r_act) = sym_act {
+                            if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
+                            if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
+                        }
                     }
 
                     let rg = if b.actors[uid].side == 0 { explore_reg } else { traj_enemy_reg };
@@ -6499,8 +6814,8 @@ fn parse_afterstate_head_file(path: &str) -> Result<(AfterstateHead, String), St
     let magic = u32_at(0);
     let is_dual = match magic {
         0x4737_3949 => false, // G79I single head
-        0x4738_3748 => true,  // G87H dual-expert head (combat + open readout)
-        _ => return Err(format!("bad afterstate head magic: 0x{magic:08x} (expected G79I or G87H)")),
+        0x4738_3748 | 0x4738_3848 => true, // G87H / G88H dual-expert head (combat + open readout)
+        _ => return Err(format!("bad afterstate head magic: 0x{magic:08x} (expected G79I, G87H, or G88H)")),
     };
     let d_model = u32_at(4) as usize;
     let dim_in = u32_at(8) as usize;

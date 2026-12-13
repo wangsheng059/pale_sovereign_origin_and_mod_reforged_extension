@@ -39,7 +39,7 @@ fn parse_scene(actors: Vec<serde_json::Value>, tiles: Vec<serde_json::Value>, se
 
 #[test]
 fn test_r4_01_abi_invariants_and_net_pull_feature_bucket() {
-    assert_eq!(F_ENT, 54);
+    assert_eq!(F_ENT, 60);
     assert_eq!(F_CAND, 32);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
@@ -1637,7 +1637,7 @@ fn test_r4_39_audit52_live_skslots_no_hitchance_bypasses_miss_and_man_of_steel()
 
 #[test]
 fn test_r4_40_hard_invariants_struct_sizes_and_protocol() {
-    assert_eq!(F_ENT, 54);
+    assert_eq!(F_ENT, 60);
     assert_eq!(F_CAND, 32);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);

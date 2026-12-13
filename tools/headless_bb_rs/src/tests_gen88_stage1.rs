@@ -38,8 +38,8 @@ fn parse_actors(actors: Vec<serde_json::Value>, seed: u64) -> FlatBattleState {
 
 #[test]
 fn test_g88_audit07_sling_alchemy_flask_ids_range_and_zoc_gate() {
-    assert_eq!(F_ENT, 54, "Stage 1 must keep F_ENT == 54 unchanged");
-    assert_eq!(F_CAND, 32, "Stage 1 must keep F_CAND == 32 unchanged");
+    assert_eq!(F_ENT, 60, "Gen 88 Stage 3 locks F_ENT == 60");
+    assert_eq!(F_CAND, 32, "Gen 88 locks F_CAND == 32");
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
     assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");

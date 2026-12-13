@@ -192,6 +192,8 @@ pub struct EnemyBcModel {
     pub hidden_dim: usize,
     pub num_families: usize,
     pub w1: [[f32; EBC_FEAT_DIM]; EBC_HIDDEN_DIM],
+    /// Contiguous cache-packed slice `w1[h][37..64]` (padded to 28 floats) for SIMD-friendly `score_cand_with_base`.
+    pub w1_tail: [[f32; 28]; EBC_HIDDEN_DIM],
     pub b1: [f32; EBC_HIDDEN_DIM],
     pub w2: [f32; EBC_HIDDEN_DIM],
     pub b2: f32,
@@ -205,6 +207,7 @@ impl Default for EnemyBcModel {
             hidden_dim: EBC_HIDDEN_DIM,
             num_families: EBC_NUM_FAMILIES,
             w1: [[0.0; EBC_FEAT_DIM]; EBC_HIDDEN_DIM],
+            w1_tail: [[0.0; 28]; EBC_HIDDEN_DIM],
             b1: [0.0; EBC_HIDDEN_DIM],
             w2: [0.0; EBC_HIDDEN_DIM],
             b2: 0.0,
@@ -264,7 +267,11 @@ impl EnemyBcModel {
         m.num_families = nfam;
         for h in 0..hdim {
             for j in 0..fdim {
-                m.w1[h][j] = next_f();
+                let v = next_f();
+                m.w1[h][j] = v;
+                if j >= 37 && j - 37 < 28 {
+                    m.w1_tail[h][j - 37] = v;
+                }
             }
         }
         for h in 0..hdim {
@@ -380,6 +387,34 @@ impl EnemyBcModel {
             acc += self.fam_act_bias[eff_fam][act_type];
         }
         let act_ok = act_type < EBC_NUM_ACT_TYPES;
+        if self.feat_dim == EBC_FEAT_DIM && self.hidden_dim == EBC_HIDDEN_DIM {
+            let mut ft = [0.0f32; 28];
+            ft[..27].copy_from_slice(&feat[37..64]);
+            for h in 0..EBC_HIDDEN_DIM {
+                let mut z = base_z[h];
+                if act_ok {
+                    z += self.w1[h][21 + act_type];
+                }
+                let wt = &self.w1_tail[h];
+                let mut s0 = 0.0f32;
+                let mut s1 = 0.0f32;
+                let mut s2 = 0.0f32;
+                let mut s3 = 0.0f32;
+                let mut k = 0usize;
+                while k < 28 {
+                    s0 += wt[k] * ft[k];
+                    s1 += wt[k + 1] * ft[k + 1];
+                    s2 += wt[k + 2] * ft[k + 2];
+                    s3 += wt[k + 3] * ft[k + 3];
+                    k += 4;
+                }
+                z += (s0 + s1) + (s2 + s3);
+                if z > 0.0 {
+                    acc += self.w2[h] * z;
+                }
+            }
+            return acc;
+        }
         let fdim = self.feat_dim.min(EBC_FEAT_DIM);
         let hdim = self.hidden_dim.min(EBC_HIDDEN_DIM);
         for h in 0..hdim {
@@ -1671,38 +1706,52 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
     }
 
     // Round 6 (#87 rf_zombie_orc_bite & #88 rf_heavy_cleave / rf_great_cleave) + Hook Shield / Split Shield / Riposte / Monster actives
-    if let Some(zidx) = a.find_skill_slot_idx(SSID_ZOMBIE_ORC_BITE) {
-        if !a.is_live_slot_root_unusable(SSID_ZOMBIE_ORC_BITE) {
-            let zp = AttackProfile::from_secondary_slot(a, a.skill_slots[zidx], a.slot_dmg_meta[zidx], Some(zidx));
-            if a.ap >= zp.ap_cost && (!a.uses_fatigue() || a.fat + zp.fat_cost <= a.fat_max) {
-                for &fi in &foes[..nf] {
-                    let e = &b.actors[fi];
-                    if b.map.tile_dist(a.tile, e.tile) == 1 && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
-                        push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                            act_type: EACT_ATTACK_MELEE, sub_op: ESUB_ZOMBIE_ORC_BITE, dest_tile: a.tile, target_uid: fi as i16,
-                            ap_cost: zp.ap_cost as i8, fat_cost: zp.fat_cost as i8, aux_tile: -1,
-                        });
-                        break;
+    if a.n_skill_slots > 0 && min_ed <= 2 {
+        let mut z_slot: Option<usize> = None;
+        let mut gc_slot: Option<usize> = None;
+        let mut hc_slot: Option<usize> = None;
+        let ns = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for si in 0..ns {
+            match a.skill_slots[si].ssid {
+                SSID_ZOMBIE_ORC_BITE => if z_slot.is_none() { z_slot = Some(si); },
+                SSID_RF_GREAT_CLEAVE => if gc_slot.is_none() { gc_slot = Some(si); },
+                SSID_RF_HEAVY_CLEAVE => if hc_slot.is_none() { hc_slot = Some(si); },
+                _ => {}
+            }
+        }
+        if let Some(zidx) = z_slot {
+            if !a.is_live_slot_root_unusable(SSID_ZOMBIE_ORC_BITE) {
+                let zp = AttackProfile::from_secondary_slot(a, a.skill_slots[zidx], a.slot_dmg_meta[zidx], Some(zidx));
+                if a.ap >= zp.ap_cost && (!a.uses_fatigue() || a.fat + zp.fat_cost <= a.fat_max) {
+                    for &fi in &foes[..nf] {
+                        let e = &b.actors[fi];
+                        if b.map.tile_dist(a.tile, e.tile) == 1 && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                                act_type: EACT_ATTACK_MELEE, sub_op: ESUB_ZOMBIE_ORC_BITE, dest_tile: a.tile, target_uid: fi as i16,
+                                ap_cost: zp.ap_cost as i8, fat_cost: zp.fat_cost as i8, aux_tile: -1,
+                            });
+                            break;
+                        }
                     }
                 }
             }
         }
-    }
-    if a.disarm_turns == 0 {
-        for &(clv_ssid, clv_sub) in &[(SSID_RF_GREAT_CLEAVE, ESUB_GREAT_CLEAVE), (SSID_RF_HEAVY_CLEAVE, ESUB_HEAVY_CLEAVE)] {
-            if let Some(cidx) = a.find_skill_slot_idx(clv_ssid) {
-                if !a.is_live_slot_root_unusable(clv_ssid) {
-                    let cp = AttackProfile::from_secondary_slot(a, a.skill_slots[cidx], a.slot_dmg_meta[cidx], Some(cidx));
-                    if a.ap >= cp.ap_cost && (!a.uses_fatigue() || a.fat + cp.fat_cost <= a.fat_max) {
-                        for &fi in &foes[..nf] {
-                            let e = &b.actors[fi];
-                            let d = b.map.tile_dist(a.tile, e.tile);
-                            if d >= cp.min_r && d <= cp.max_r && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
-                                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                                    act_type: EACT_ATTACK_MELEE, sub_op: clv_sub, dest_tile: a.tile, target_uid: fi as i16,
-                                    ap_cost: cp.ap_cost as i8, fat_cost: cp.fat_cost as i8, aux_tile: -1,
-                                });
-                                break;
+        if a.disarm_turns == 0 {
+            for &(opt_idx, clv_ssid, clv_sub) in &[(gc_slot, SSID_RF_GREAT_CLEAVE, ESUB_GREAT_CLEAVE), (hc_slot, SSID_RF_HEAVY_CLEAVE, ESUB_HEAVY_CLEAVE)] {
+                if let Some(cidx) = opt_idx {
+                    if !a.is_live_slot_root_unusable(clv_ssid) {
+                        let cp = AttackProfile::from_secondary_slot(a, a.skill_slots[cidx], a.slot_dmg_meta[cidx], Some(cidx));
+                        if a.ap >= cp.ap_cost && (!a.uses_fatigue() || a.fat + cp.fat_cost <= a.fat_max) {
+                            for &fi in &foes[..nf] {
+                                let e = &b.actors[fi];
+                                let d = b.map.tile_dist(a.tile, e.tile);
+                                if d >= cp.min_r && d <= cp.max_r && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                                    push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                                        act_type: EACT_ATTACK_MELEE, sub_op: clv_sub, dest_tile: a.tile, target_uid: fi as i16,
+                                        ap_cost: cp.ap_cost as i8, fat_cost: cp.fat_cost as i8, aux_tile: -1,
+                                    });
+                                    break;
+                                }
                             }
                         }
                     }

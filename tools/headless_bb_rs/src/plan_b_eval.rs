@@ -284,6 +284,7 @@ pub struct PlanBDecisionOutput {
     pub active_regime: &'static str,
     pub switched: bool,
     pub override_active: bool,
+    pub consensus_top1: bool,
     pub fast_screened: bool,
     pub best_idx: usize,
     pub best_cand: CandidateAction,
@@ -469,6 +470,7 @@ pub fn decide_plan_b_on_state(
             active_regime: ALL_REGIMES[fallback_regime],
             switched: false,
             override_active: false,
+            consensus_top1: false,
             fast_screened: false,
             best_idx: fallback_regime,
             best_cand: CandidateAction {
@@ -643,6 +645,7 @@ pub fn decide_plan_b_on_state(
                     active_regime: ALL_REGIMES[fallback_regime],
                     switched: false,
                     override_active: false,
+                    consensus_top1: true,
                     fast_screened: true,
                     best_idx: 0,
                     best_cand: CandidateAction {
@@ -846,10 +849,19 @@ pub fn decide_plan_b_on_state(
         && cfg.gate_mode.eq_ignore_ascii_case("eb")
         && res.total_sims >= 32
     {
-        // Gen 86 §2 Pure-Q_sym Empirical-Bayes Low-Threshold Gate + Gen 87 Scheme 1 Phase-Adaptive EB modulation
+        // Gen 86 §2 Pure-Q_sym Empirical-Bayes Low-Threshold Gate + Gen 87/88 Phase-Adaptive EB modulation
+        // Preserves opening protection (`eb_z >= 1.05, tie_eps >= 1.00, eb_min_adv >= 1.00` at `go == 1.0`)
+        // even when engaged thresholds (`go < 0.25`) are lowered in Stage 3.2 ablation!
         let (eff_eb_z, eff_tie_eps, eff_eb_min_adv) = if cfg.phase_eb {
             let go = effective_phase_eb_g_open(state, root_uid);
-            (cfg.eb_z + 0.30 * go, cfg.tie_eps + 0.50 * go, cfg.eb_min_adv + 0.50 * go)
+            let open_z = (cfg.eb_z + 0.30).max(1.05);
+            let open_tie = (cfg.tie_eps + 0.50).max(1.00);
+            let open_min = (cfg.eb_min_adv + 0.50).max(1.00);
+            (
+                cfg.eb_z + (open_z - cfg.eb_z) * go,
+                cfg.tie_eps + (open_tie - cfg.tie_eps) * go,
+                cfg.eb_min_adv + (open_min - cfg.eb_min_adv) * go,
+            )
         } else {
             (cfg.eb_z, cfg.tie_eps, cfg.eb_min_adv)
         };
@@ -1076,12 +1088,28 @@ pub fn decide_plan_b_on_state(
         }
     }
 
+    // Gen 88 §1.1 / §3.3 `consensus_top1`: Plan B & Plan A independently agree `cand 0 (base)` is optimal
+    // (never force a suboptimal override just to inflate override rate!).
+    let consensus_top1 = if !cfg.mode_macro && !override_active && best_idx == 0 && !cand_q.is_empty() {
+        let q0 = cand_q[0];
+        let mut best_alt_q = f64::NEG_INFINITY;
+        for i in 1..cand_q.len().min(cand_visits.len()) {
+            if cand_visits[i] >= 8 && cand_q[i] > best_alt_q {
+                best_alt_q = cand_q[i];
+            }
+        }
+        best_alt_q <= q0 + 0.15
+    } else {
+        false
+    };
+
     PlanBDecisionOutput {
         mode_macro: cfg.mode_macro,
         regime_idx,
         active_regime,
         switched,
         override_active,
+        consensus_top1,
         fast_screened: false,
         best_idx,
         best_cand,
@@ -1170,6 +1198,7 @@ pub struct BattleEvalConfig {
     pub s2_halving: bool,
     pub phase_eb: bool,
     pub expected_afterstate: Option<bool>,
+    pub soft_guardrails: Option<bool>,
 }
 
 impl Default for BattleEvalConfig {
@@ -1214,6 +1243,7 @@ impl Default for BattleEvalConfig {
             s2_halving: DEFAULT_S2_HALVING,
             phase_eb: DEFAULT_PHASE_EB,
             expected_afterstate: None,
+            soft_guardrails: None,
         }
     }
 }
@@ -1245,6 +1275,7 @@ pub struct BattleEvalResult {
     pub fast_screen_skips: usize,
     pub macro_switches: usize,
     pub overrides: usize,
+    pub consensus_top1_count: usize,
     pub critical_ext: usize,
     pub atomic_fallbacks: usize,
     pub second_action_searches: usize,
@@ -1784,11 +1815,13 @@ pub fn run_full_battle_rs(
     let mut r1_had_undisc = false;
     let mut squad_round: u16 = 0;
 
+    let _soft_guard = cfg.soft_guardrails.map(crate::policy::SoftGuardrailsGuard::set);
     let mut seg_state: HashMap<(u16, usize, u8, u8), (u8, i16, i16, u8, u64, u32)> = HashMap::new();
     let mut nodes: usize = 0;
     let mut fast_screen_skips: usize = 0;
     let mut macro_switches: usize = 0;
     let mut overrides: usize = 0;
+    let mut consensus_top1_count: usize = 0;
     let mut critical_ext: usize = 0;
     let mut atomic_fallbacks: usize = 0;
     let mut second_action_searches: usize = 0;
@@ -1989,6 +2022,9 @@ pub fn run_full_battle_rs(
                         if dec.fast_screened {
                             fast_screen_skips += 1;
                         }
+                        if dec.consensus_top1 {
+                            consensus_top1_count += 1;
+                        }
                         latencies_ms.push(dec.elapsed_ms);
                         sims_per_node.push(dec.total_sims);
                         max_depth = max_depth.max(dec.max_depth_reached);
@@ -2110,6 +2146,7 @@ pub fn run_full_battle_rs(
         fast_screen_skips,
         macro_switches,
         overrides,
+        consensus_top1_count,
         critical_ext,
         atomic_fallbacks,
         second_action_searches,
@@ -2522,6 +2559,7 @@ pub fn run_head_to_head_mirror_rs(
         fast_screen_skips,
         macro_switches: 0,
         overrides,
+        consensus_top1_count: 0,
         critical_ext: 0,
         atomic_fallbacks,
         second_action_searches,

@@ -1311,14 +1311,19 @@ class HexAfterstateNetGen79(nn.Module):
             return (1.0 - go) * logits_combat + go * logits_open
         return logits_combat
 
-    def export_head_binary(self, out_path: pathlib.Path) -> pathlib.Path:
-        """Export DeepSets Cross-Candidate Scorer Head (`G79I` or Gen 87 dual-head `G87H`) for Rust CPU (<0.15ms)."""
+    def export_head_binary(self, out_path: pathlib.Path, head_magic: str = "auto") -> pathlib.Path:
+        """Export DeepSets Cross-Candidate Scorer Head (`G79I`, `G87H`, or `G88H`) for Rust CPU (<0.15ms)."""
         import struct
 
         out_path = pathlib.Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         is_dual = bool(self.use_dual_policy_head and self.delta_fc2_open is not None)
-        magic = 0x47383748 if is_dual else 0x47373949
+        if is_dual and head_magic == "G88H":
+            magic = 0x47383848
+        elif is_dual:
+            magic = 0x47383748
+        else:
+            magic = 0x47373949
         header = struct.pack("<IIIII", magic, self.d_model, self.dim_in, self.u_dim, self.head_hidden)
         arrays = [
             self.delta_fc1.weight,
@@ -1365,6 +1370,7 @@ def export_afterstate_gen79_to_onnx(
     model: HexAfterstateNetGen79,
     onnx_path: pathlib.Path,
     head_path: pathlib.Path,
+    head_magic: str = "auto",
 ) -> Tuple[pathlib.Path, pathlib.Path]:
     """Export Gen 79 ~8.87M Single-Track 1B True Afterstate Backbone to dynamic-(B, N) ONNX + binary G79I Head."""
     model_cpu = model.eval().cpu()
@@ -1396,7 +1402,7 @@ def export_afterstate_gen79_to_onnx(
         do_constant_folding=True,
         dynamo=False,
     )
-    model_cpu.export_head_binary(head_path)
+    model_cpu.export_head_binary(head_path, head_magic=head_magic)
     return onnx_path, head_path
 
 
@@ -1411,6 +1417,43 @@ def compute_g_open_torch(ent_pre: torch.Tensor, glob_pre: torch.Tensor) -> torch
     d_min = glob_pre[..., 10].to(torch.float32) * 15.0
     z = 0.85 * (d_min - 2.2) - 5.0 * r_eng
     return torch.sigmoid(z)
+
+
+def build_gen88_afterstate(
+    dropout: float = 0.06,
+    n_layers: int = 6,
+    use_dual_policy_head: bool = True,
+    use_moe_val_head: bool = False,
+) -> HexAfterstateNetGen79:
+    """Build Gen 88 F_ENT=60 antisymmetric afterstate network (6L ~10.1M primary; optional 8L ~12.6M)."""
+    return HexAfterstateNetGen79(
+        d_model=320,
+        n_heads=8,
+        n_layers=int(n_layers),
+        d_ff=1280,
+        head_hidden=256,
+        dropout=dropout,
+        f_ent=60,
+        f_cand=F_CAND,
+        f_global=F_GLOBAL,
+        shared_pair_bias=True,
+        use_nat_win_aux=False,
+        nat_win_weight=0.0,
+        aux_dim=6,
+        use_dual_policy_head=use_dual_policy_head,
+        use_moe_val_head=use_moe_val_head,
+    )
+
+
+def zero_init_residual_extra_layers(model: HexAfterstateNetGen79, base_layers: int = 6) -> None:
+    """Zero-init output projections of extra residual Transformer layers (`blocks[base_layers:]`) for identity warm-start."""
+    with torch.no_grad():
+        for li in range(int(base_layers), len(model.blocks)):
+            blk = model.blocks[li]
+            nn.init.zeros_(blk.out_proj.weight)
+            nn.init.zeros_(blk.out_proj.bias)
+            nn.init.zeros_(blk.ffn[3].weight)
+            nn.init.zeros_(blk.ffn[3].bias)
 
 
 def build_gen87_afterstate_10m(
