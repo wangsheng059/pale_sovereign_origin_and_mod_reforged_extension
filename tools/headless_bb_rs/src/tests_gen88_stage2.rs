@@ -1188,3 +1188,39 @@ fn test_gen88_align5_hand_and_sling_same_subtype_bomb_coexistence() {
         assert!(st_ok_sling.fire_tile_turns[far_tile as usize] > 0);
     }
 }
+
+#[test]
+fn test_gen88_swallowed_target_never_panics_in_execute_candidate() {
+    // Regression test for Nachzehrer Tier-3 `swallow_whole` detaching an alive actor (`alive()==true, tile==-1`):
+    // stale cached candidates targeting that actor (or executed by a swallowed actor) must never index `levels[-1]`.
+    let a0 = align_live_actor(10, 0, 6, 6);
+    let e0 = align_live_actor(20, 1, 7, 6);
+    let e1 = align_live_actor(21, 1, 9, 6);
+    let (mut base, ruid, _) = align_parse_live(vec![a0, e0, e1], 88951);
+    base.actors[ruid].skills |= SK_PRIMARY_MELEE | SK_THROW_NET | SK_DISARM | SK_STUN | SK_KNOCK_BACK
+        | SK_DECAPITATE | SK_AIMED_SHOT | SK_ROTATION | SK_SHIELD_BASH | SK_SPLIT_SHIELD
+        | SK_THROW_DIRT | SK_HOOK | SK_PUNCTURE;
+    base.actors[ruid].flags |= FL_HAS_SHIELD;
+    base.actors[1].flags |= FL_HAS_SHIELD;
+    // Mark enemy #1 as swallowed whole (`alive() == true`, `tile == -1`, `EFF_SWALLOWED`)
+    let old_t = base.actors[1].tile;
+    base.occ_actor[old_t as usize] = -1;
+    base.actors[1].tile = -1;
+    base.actors[1].effects |= EFF_SWALLOWED;
+    assert!(base.actors[1].alive() && !base.actors[1].alive_on_map());
+
+    let kinds_with_target: &[u8] = &[
+        6, 7, 8, 9, 10, ATTACK_PRIMARY_KIND, 11, 13, 14, STEP_AND_ATTACK_KIND, 17, 32, 33, 34, 37,
+        PUNCTURE_KIND,
+    ];
+    for &k in kinds_with_target {
+        let mut st = base.fast_clone(88952 + k as u64);
+        let c = CandidateAction::new(k, st.actors[ruid].tile, 1, 100);
+        let _ = execute_candidate_rs(&mut st, ruid, &c, REGIME_ENEMY_AGGRO);
+    }
+
+    // Swallowed actor itself attempting to execute a candidate must return 0 cleanly.
+    let mut st_sw = base.fast_clone(88999);
+    let c_self = CandidateAction::new(ATTACK_PRIMARY_KIND, old_t, 0, 100);
+    assert_eq!(execute_candidate_rs(&mut st_sw, 1, &c_self, REGIME_ENEMY_AGGRO), 0);
+}

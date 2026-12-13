@@ -68,6 +68,9 @@ fn resolve_cand_slot_cost_range(
 
 /// Apply one atomic `CandidateAction` on `b` (`0=END`, `1=ACTED`, `2=WAIT`).
 pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &CandidateAction, fallback_regime: u8) -> u8 {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
+        return 0;
+    }
     let side = b.actors[uid].side;
     match cand.kind {
         0 => step_actor_regime(b, uid, fallback_regime),
@@ -132,7 +135,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             {
                 net_ap = 0;
             }
-            if ti < b.n_actors && b.actors[ti].alive() && !b.actors[ti].is_rooted() && b.actors[ti].base_reach < 9 && (b.actors[ti].flags & FL_IMM_ROOT) == 0
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && !b.actors[ti].is_rooted() && b.actors[ti].base_reach < 9 && (b.actors[ti].flags & FL_IMM_ROOT) == 0
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= net_rmin && d <= net_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= sw_ap + net_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
@@ -169,7 +172,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let sw_ap = if had_eq_dis { 0 } else { quick_hands_swap_ap(&b.actors[uid], false, false) };
             let (dis_ap, dis_fat, dis_rmin, dis_rmax) =
                 resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_DISARM, 5, 20, 1, 3);
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= dis_rmin && d <= dis_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
@@ -198,7 +201,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         8 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 let is_heavy_stomp = if cand.slot_idx >= 0 && (cand.slot_idx as usize) < n_sl {
                     b.actors[uid].skill_slots[cand.slot_idx as usize].ssid == SSID_PALE_HEAVY_STOMP
@@ -250,7 +253,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         9 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let mut p = AttackProfile::primary_of(&b.actors[uid]);
                 let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 let bound_sl = if cand.slot_idx >= 0 && (cand.slot_idx as usize) < n_sl {
@@ -326,7 +329,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         10 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let p = AttackProfile::secondary_slot_of(&b.actors[uid], cand.dest_tile)
                     .unwrap_or_else(|| AttackProfile::primary_of(&b.actors[uid]));
                 if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
@@ -349,7 +352,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         ATTACK_PRIMARY_KIND => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let p = AttackProfile::primary_slot_of(&b.actors[uid], cand.slot_idx);
                 if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
@@ -363,7 +366,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         11 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0 {
                 let (dec_ap, dec_fat, dec_rmin, dec_rmax) = resolve_cand_slot_cost_range(
                     &b.actors[uid],
                     cand.slot_idx,
@@ -403,7 +406,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         13 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let (as_ap, as_fat, as_rmin, as_rmax) =
                     resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_AIMED_SHOT, 7, 20, 2, 8);
                 let as_dmg = if cand.slot_idx >= 0 && (cand.slot_idx as usize) < (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
@@ -434,7 +437,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let (rot_ap, rot_fat, _, _) =
                 resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_ROTATION, 4, 25, 1, 1);
             if (b.actors[uid].skills & SK_ROTATION) != 0
-                && au < b.n_actors && b.actors[au].alive() && b.actors[au].side == side
+                && au < b.n_actors && b.actors[au].alive_on_map() && b.actors[au].side == side
                 && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted() && !b.actors[au].is_stunned()
                 && !b.actors[au].is_immobile_mortar() && (b.actors[au].effects & EFF_UNHOLD_RACIAL) == 0
                 && b.actors[uid].ap >= rot_ap
@@ -491,7 +494,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     }
                 }
             }
-            if moved && b.actors[uid].alive() && ti < b.n_actors && b.actors[ti].alive() {
+            if moved && b.actors[uid].alive_on_map() && ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let p = AttackProfile::primary_slot_of(&b.actors[uid], cand.slot_idx);
                 if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
@@ -511,7 +514,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         17 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && (b.actors[ti].perks2 & PERK2_IMM_LEG) == 0 {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && (b.actors[ti].perks2 & PERK2_IMM_LEG) == 0 {
                 let (ak_ap, ak_fat, ak_rmin, ak_rmax) =
                     resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_ARROW_KNEE, 4, 20, 2, 7);
                 let mut p = AttackProfile::primary_of(&b.actors[uid]);
@@ -687,7 +690,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         32 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].has_shield() && (b.actors[ti].flags2 & FL2_IMM_DAZE) == 0 {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].has_shield() && (b.actors[ti].flags2 & FL2_IMM_DAZE) == 0 {
                 let (sb_ap, sb_fat, sb_rmin, sb_rmax) = resolve_cand_slot_cost_range(
                     &b.actors[uid],
                     cand.slot_idx,
@@ -724,7 +727,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 1,
                 1,
             );
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 && b.actors[ti].has_shield()
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0 && b.actors[ti].has_shield()
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= ss_rmin && d <= ss_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= ss_ap
@@ -775,7 +778,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             };
             let (td_ap, fc, td_rmin, td_rmax) =
                 resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, sand_ssid, 3, 5, 1, 1);
-            if (use_ps || use_td) && ti < b.n_actors && b.actors[ti].alive()
+            if (use_ps || use_td) && ti < b.n_actors && b.actors[ti].alive_on_map()
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= td_rmin && d <= td_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= td_ap
@@ -825,7 +828,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         37 => {
             // Billhook / Polearm `actives.hook`: pulls target from dist 2 to adjacent tile & staggers (zero double-discount!)
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0 {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0 {
                 let (hk_ap, hk_fat, hk_rmin, hk_rmax) = resolve_cand_slot_cost_range(
                     &b.actors[uid],
                     cand.slot_idx,
@@ -1005,7 +1008,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         PUNCTURE_KIND => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].disarm_turns == 0
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0
                 && (b.actors[uid].skills & SK_PUNCTURE) != 0
                 && b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) == 1
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1

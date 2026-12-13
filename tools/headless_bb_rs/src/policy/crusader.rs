@@ -7,7 +7,7 @@ use crate::state::*;
 
 /// Pale Crusader 9 actives + `actives.rf_ancestral_summons` / `actives.sb_puri_skill` executor.
 pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid: i16, sub: i16) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive() {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -120,7 +120,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 b.push_tq(nu as u16);
             } else {
                 for i in 0..b.n_actors {
-                    if b.actors[i].alive() && b.actors[i].side == side && b.map.tile_dist(a.tile, b.actors[i].tile) <= 3 {
+                    if b.actors[i].alive_on_map() && b.actors[i].side == side && b.map.tile_dist(a.tile, b.actors[i].tile) <= 3 {
                         b.actors[i].effects |= EFF_CRUS_WARD;
                         b.actors[i].crus_turns = b.actors[i].crus_turns.max(2);
                     }
@@ -133,7 +133,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             let tu = target_uid as usize;
-            if !b.actors[tu].alive() || b.actors[tu].side == side {
+            if !b.actors[tu].alive_on_map() || b.actors[tu].side == side {
                 return false;
             }
             let ct = b.actors[tu].tile;
@@ -167,7 +167,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             let tu = target_uid as usize;
-            if !b.actors[tu].alive() || b.actors[tu].side == side {
+            if !b.actors[tu].alive_on_map() || b.actors[tu].side == side {
                 return false;
             }
             let d = b.map.tile_dist(a.tile, b.actors[tu].tile);
@@ -195,7 +195,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             let tu = target_uid as usize;
-            if !b.actors[tu].alive() || b.actors[tu].side == side || (b.actors[tu].effects & EFF_CRUS_INDICTED) != 0 {
+            if !b.actors[tu].alive_on_map() || b.actors[tu].side == side || (b.actors[tu].effects & EFF_CRUS_INDICTED) != 0 {
                 return false;
             }
             let d = b.map.tile_dist(a.tile, b.actors[tu].tile);
@@ -213,7 +213,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
         }
         CRUS_SUB_REDEMPTION | CRUS_SUB_BLESSING | CRUS_SUB_INSPIRATION | CRUS_SUB_CLEANSE => {
             let au = if target_uid >= 0 { target_uid as usize } else { uid };
-            if au >= b.n_actors || !b.actors[au].alive() || b.actors[au].side != side {
+            if au >= b.n_actors || !b.actors[au].alive_on_map() || b.actors[au].side != side {
                 return false;
             }
             let d = b.map.tile_dist(a.tile, b.actors[au].tile);

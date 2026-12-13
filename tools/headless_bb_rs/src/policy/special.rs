@@ -12,7 +12,7 @@ use crate::state::*;
 
 /// Gen 88 (#29): Pale Soul Strike (`actives.pale_soul_strike`, r=1..2, dynamic 6/5/4 AP & 16 Fat, unique global Prey).
 pub fn execute_pale_soul_strike_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -48,7 +48,7 @@ pub fn execute_pale_soul_strike_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
 
 /// Gen 88 (#30): Pale Soul Chain (`actives.pale_soul_chain`, dynamic `soul_chain_thr` & `soul_chain_avail` resource gate).
 pub fn execute_pale_soul_chain_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -270,7 +270,7 @@ pub fn execute_devastating_sweep_rs(b: &mut FlatBattleState, uid: usize, aim_til
 /// Gen 88 (#42): BGP Feint (`actives.bgp_feint`) — 3 AP / 15 Fat, r=1..2, strictly `PERK2_FRIENDLY_BEAST` (`PlayerAnimals`) at BOTH d=1 & d=2;
 /// beast gains `EFF2_FEINT_GUARD` (+15 MDef until beast turn end), caster gains `EFF2_FEINT_HASTE` (+30 Init cross-round).
 pub fn execute_bgp_feint_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> bool {
-    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive() || !b.actors[au].alive() {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive_on_map() || !b.actors[au].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -327,7 +327,7 @@ pub fn execute_bgp_feint_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> b
 /// strips Shieldwall/Spearwall/Riposte, applies falling damage (`max(0, |Δlvl|-1)*10` HP + 5 Fat), consumes net -> Double Grip,
 /// and if target survives applies Net (6 AP Angler break-free) + Staggered!
 pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -420,7 +420,7 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
 
 /// Gen 88 (#66): Reforged Sanguine Curse (`actives.rf_sanguine_curse`, 3 AP / 0 Fat, r=1..7, |dL|<=4, single-victim lock).
 pub fn execute_rf_sanguine_curse_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -483,7 +483,7 @@ pub fn execute_rf_sanguine_curse_rs(b: &mut FlatBattleState, uid: usize, ti: usi
 
 /// Gen 88 (#67): Reforged Wail (`actives.rf_wail`, 6 AP / 0 Fat, caster-centered 1..=6 morale checks with -5*(7-d) penalty -> Grieving Malaise).
 pub fn execute_rf_wail_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -518,7 +518,7 @@ pub fn execute_rf_wail_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
     let at = a.tile;
     let side = a.side;
     for j in 0..b.n_actors {
-        if !b.actors[j].alive() || b.actors[j].non_combatant() || b.actors[j].side == side {
+        if !b.actors[j].alive_on_map() || b.actors[j].non_combatant() || b.actors[j].side == side {
             continue;
         }
         let dj = b.map.tile_dist(at, b.actors[j].tile);
@@ -535,7 +535,7 @@ pub fn execute_rf_wail_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
 
 /// Gen 88 (#68): Reforged Schrat Sapling Root (`actives.rf_schrat_small_root`, 6 AP / 25 Fat, r=1, |dL|<=1, roots target & sacrifices caster).
 pub fn execute_schrat_small_root_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -576,7 +576,7 @@ pub fn execute_schrat_small_root_rs(b: &mut FlatBattleState, uid: usize, ti: usi
 
 /// Gen 88 (#70): Reforged Vampire Bite (`actives.rf_vampire_bite`, 4 AP / 10 Fat, unarmed or disarmed, 20-35 dmg, 0.5x arm, +35 head, +15 MSk).
 pub fn execute_vampire_bite_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -599,7 +599,7 @@ pub fn execute_vampire_bite_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
 
 /// Gen 88 (#72): Reforged Dynamic Duo Shuffle (`actives.rf_dynamic_duo_shuffle`, 1+step AP / 2+step Fat, 1/turn, partner only, moves partner to TQ front).
 pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> bool {
-    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive() || !b.actors[au].alive() {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive_on_map() || !b.actors[au].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -658,7 +658,7 @@ pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: u
 
 /// Gen 88 (#72): Reforged Dynamic Duo Select Partner (`actives.rf_dynamic_duo_select_partner`, 0 AP / 0 Fat, binds unbound same-side ally).
 pub fn execute_dynamic_duo_select_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> bool {
-    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive() || !b.actors[au].alive() {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive_on_map() || !b.actors[au].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];

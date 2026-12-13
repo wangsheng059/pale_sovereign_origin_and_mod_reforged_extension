@@ -13,7 +13,7 @@ use crate::state::*;
 
 /// Category 4 Monster: Hexe `actives.hex` (4 AP, r=1..8, links Hexe HP damage onto cursed target).
 pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -39,7 +39,7 @@ pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
 
 /// Category 4 Monster: Hexe `actives.charm` (5 AP, r=1..7, 2 morale checks vs Bravery -> temporary side flip!).
 pub fn execute_mon_charm_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -71,7 +71,7 @@ pub fn execute_mon_charm_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
 
 /// Category 4 Monster: Nachzehrer `actives.gruesome_feast` (consumes corpse -> full heal + tier 1->2->3 evolution).
 pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive() || corpse_t < 0 || (corpse_t as usize) >= b.map.n_tiles {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() || corpse_t < 0 || (corpse_t as usize) >= b.map.n_tiles {
         return false;
     }
     let a = b.actors[uid];
@@ -119,7 +119,7 @@ pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) 
 
 /// Category 4 Monster: Tier-3 Nachzehrer `actives.swallow_whole` (9 AP / 25 Fat, r=1; 10..=20 HP damage leaving min 5 HP, detaches target until Nachzehrer dies).
 pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -174,7 +174,7 @@ pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
 
 /// Category 4 Monster: Serpent `actives.serpent_hook` (6 AP / 20 Fat, r=1..3, unrooted caster, pull_lvl <= user_lvl & dist(nb, orig_tgt) <= 2, falling dmg + Stagger).
 pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -247,7 +247,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
 
 /// Category 4 Monster: Schrat `actives.grow_shield` (5 AP / 50 Fat; regrows 32-durability `schrat_shield`, mdef=20, rdef=20).
 pub fn execute_mon_grow_shield_rs(b: &mut FlatBattleState, uid: usize) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive() {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -274,7 +274,7 @@ pub fn execute_mon_grow_shield_rs(b: &mut FlatBattleState, uid: usize) -> bool {
 /// 60..120 dmg / 0.35 dir / 1.5 arm fallback; mutually-exclusive 1=Daze 2T, 2=Knockback [non-split], 3=Stun 1T).
 /// Supports coexisting variants via `sub` (`TAIL_SUB_AUTO = -1`, `TAIL_SUB_STD = 0`, `TAIL_SUB_BIG = 1`, `TAIL_SUB_SPLIT = 2`).
 pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: i16, sub: i16) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive() || aim_t < 0 {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() || aim_t < 0 {
         return false;
     }
     let a = b.actors[uid];

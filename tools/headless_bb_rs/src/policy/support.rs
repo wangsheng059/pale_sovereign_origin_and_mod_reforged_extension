@@ -14,7 +14,7 @@ use crate::state::*;
 
 /// Ally rescue / first-aid / heals (`1=break_ally_free`, `2=wake_ally`, `3=bandage_ally`, `4=rf_adjust_dented_armor_ally`, `5=sb_heal_skill`, `6=pale_marrow_paste`).
 pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, sub: i16) -> bool {
-    if uid >= b.n_actors || au >= b.n_actors || !b.actors[uid].alive() || !b.actors[au].alive() {
+    if uid >= b.n_actors || au >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[au].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -357,7 +357,7 @@ pub fn execute_throw_bomb_slot_rs(
     bomb_sub: i16,
     slot_opt: Option<usize>,
 ) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive() {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
         return false;
     }
     let action = if let Some(si) = slot_opt {
@@ -748,7 +748,7 @@ pub fn execute_unleash_pet_slot_rs(
     dest_tile: i16,
     slot_opt: Option<usize>,
 ) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive() || b.n_actors >= MAX_ACTORS {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() || b.n_actors >= MAX_ACTORS {
         return false;
     }
     let a = b.actors[uid];
@@ -797,7 +797,7 @@ pub fn execute_unleash_pet_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i1
 /// Gen 88 (#37): Reforged `actives.rf_cover_ally` — bidirectional binding, provider -15 four-stat penalty,
 /// ally +5000 initiative & immediate `move_under_cover_ready = 1`.
 pub fn execute_cover_ally_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> bool {
-    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive() || !b.actors[au].alive() {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au || !b.actors[uid].alive_on_map() || !b.actors[au].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];

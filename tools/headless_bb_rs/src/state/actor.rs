@@ -1361,6 +1361,11 @@ impl FlatActor {
         (self.flags & FL_ALIVE) != 0
     }
 
+    #[inline]
+    pub fn alive_on_map(&self) -> bool {
+        self.alive() && self.tile >= 0 && !self.is_swallowed()
+    }
+
     /// Initialize default Reforged per-body-part applicable Blunt injury pool:
     /// low nibble = `BluntBody`, high nibble = `BluntHead`.
     #[inline]
