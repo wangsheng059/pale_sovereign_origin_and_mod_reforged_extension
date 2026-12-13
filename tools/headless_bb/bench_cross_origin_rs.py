@@ -611,6 +611,10 @@ def run_eval_rs(args) -> dict:
         "wall_sec": round(time.perf_counter() - t_all, 2),
         "records": records,
     }
+    if os.environ.get("PLANB_PROFILE", "").strip() in ("1", "true", "TRUE", "yes") and hasattr(rs, "planb_profile_summary_rs"):
+        prof_j = json.loads(rs.planb_profile_summary_rs())
+        out_bundle["runtime_profile"] = prof_j
+        print(f"  [Release 500ms Profile] {prof_j}", flush=True)
     if args.out_json:
         out_p = pathlib.Path(args.out_json)
         out_p.parent.mkdir(parents=True, exist_ok=True)

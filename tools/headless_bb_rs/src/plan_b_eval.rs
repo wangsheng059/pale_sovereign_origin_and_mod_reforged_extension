@@ -14,8 +14,8 @@ use crate::ort_eval;
 use crate::policy::*;
 use crate::search::{
     compute_g_open_from_state, eval_afterstate_single_node, has_afterstate_scorer, ismcts_search,
-    set_thread_expected_afterstate_prior, set_thread_puct_sim_cap, set_thread_s2_brake_slot,
-    set_thread_s2_halving, ISMCTSResult,
+    planb_profile_record_decision, set_thread_expected_afterstate_prior, set_thread_puct_sim_cap,
+    set_thread_s2_brake_slot, set_thread_s2_halving, ISMCTSResult,
 };
 use crate::state::*;
 use serde::{Deserialize, Serialize};
@@ -1102,6 +1102,11 @@ pub fn decide_plan_b_on_state(
     } else {
         false
     };
+
+    planb_profile_record_decision(
+        t0.elapsed().as_nanos() as u64,
+        (nn_ms.max(0.0) * 1e6) as u64,
+    );
 
     PlanBDecisionOutput {
         mode_macro: cfg.mode_macro,

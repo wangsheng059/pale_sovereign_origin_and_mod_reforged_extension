@@ -3734,6 +3734,16 @@ fn get_expected_afterstate_prior_rs() -> bool {
     effective_expected_afterstate_prior()
 }
 
+#[pyfunction]
+fn planb_profile_reset_rs() {
+    crate::search::planb_profile_reset();
+}
+
+#[pyfunction]
+fn planb_profile_summary_rs() -> String {
+    crate::search::planb_profile_summary_json()
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Ensure Rayon global worker threads get 16 MiB stacks on Windows (default python.exe stack is 1-2 MiB).
@@ -3742,6 +3752,8 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
         .build_global();
     m.add_function(wrap_pyfunction!(set_expected_afterstate_prior_rs, m)?)?;
     m.add_function(wrap_pyfunction!(get_expected_afterstate_prior_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(planb_profile_reset_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(planb_profile_summary_rs, m)?)?;
     m.add_function(wrap_pyfunction!(g85_cache_train_snapshots, m)?)?;
     m.add_function(wrap_pyfunction!(g85_generate_afterstate_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_load_model, m)?)?;

@@ -2504,6 +2504,84 @@ fn batch_eval_leaf_values_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f3
     ort_eval::eval_value_batch(&ent_batch, &pair_batch, &glob_batch, bsz, n_max).ok()
 }
 
+static PLANB_PROFILE_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+static PROF_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_EFF_LEAF_MODE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_TOTAL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_ROOT_PRIOR_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_TREE_DESC_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_TREE_GPU_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_SHORT_ROLL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_LEAF_GPU_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_LONG_ROLL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_S1_TOTAL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROF_S2_TOTAL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[inline]
+pub fn planb_profile_enabled() -> bool {
+    *PLANB_PROFILE_ON.get_or_init(|| {
+        std::env::var("PLANB_PROFILE")
+            .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"))
+            .unwrap_or(false)
+    })
+}
+
+pub fn planb_profile_record_decision(total_ns: u64, root_prior_ns: u64) {
+    if planb_profile_enabled() {
+        PROF_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        PROF_TOTAL_NS.fetch_add(total_ns, std::sync::atomic::Ordering::Relaxed);
+        PROF_ROOT_PRIOR_NS.fetch_add(root_prior_ns, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+pub fn planb_profile_reset() {
+    use std::sync::atomic::Ordering::Relaxed;
+    PROF_CALLS.store(0, Relaxed);
+    PROF_EFF_LEAF_MODE.store(0, Relaxed);
+    PROF_TOTAL_NS.store(0, Relaxed);
+    PROF_ROOT_PRIOR_NS.store(0, Relaxed);
+    PROF_TREE_DESC_NS.store(0, Relaxed);
+    PROF_TREE_GPU_NS.store(0, Relaxed);
+    PROF_SHORT_ROLL_NS.store(0, Relaxed);
+    PROF_LEAF_GPU_NS.store(0, Relaxed);
+    PROF_LONG_ROLL_NS.store(0, Relaxed);
+    PROF_S1_TOTAL_NS.store(0, Relaxed);
+    PROF_S2_TOTAL_NS.store(0, Relaxed);
+}
+
+pub fn planb_profile_summary_json() -> String {
+    use std::sync::atomic::Ordering::Relaxed;
+    let calls = PROF_CALLS.load(Relaxed).max(1) as f64;
+    let tot = (PROF_TOTAL_NS.load(Relaxed) as f64 / 1e6).max(1e-6);
+    let root_p = PROF_ROOT_PRIOR_NS.load(Relaxed) as f64 / 1e6;
+    let tree_d = PROF_TREE_DESC_NS.load(Relaxed) as f64 / 1e6;
+    let tree_g = PROF_TREE_GPU_NS.load(Relaxed) as f64 / 1e6;
+    let short_r = PROF_SHORT_ROLL_NS.load(Relaxed) as f64 / 1e6;
+    let leaf_g = PROF_LEAF_GPU_NS.load(Relaxed) as f64 / 1e6;
+    let long_r = PROF_LONG_ROLL_NS.load(Relaxed) as f64 / 1e6;
+    let s1 = PROF_S1_TOTAL_NS.load(Relaxed) as f64 / 1e6;
+    let s2 = PROF_S2_TOTAL_NS.load(Relaxed) as f64 / 1e6;
+    let other = (tot - (root_p + tree_d + tree_g + short_r + leaf_g + long_r)).max(0.0);
+    let gpu_tot = root_p + tree_g + leaf_g;
+    let roll_tot = short_r + long_r;
+    serde_json::json!({
+        "calls": PROF_CALLS.load(Relaxed),
+        "eff_leaf_mode": PROF_EFF_LEAF_MODE.load(Relaxed),
+        "avg_total_ms": (tot / calls * 100.0).round() / 100.0,
+        "pct_root_prior_gpu": (root_p / tot * 1000.0).round() / 10.0,
+        "pct_tree_descend": (tree_d / tot * 1000.0).round() / 10.0,
+        "pct_tree_prior_gpu": (tree_g / tot * 1000.0).round() / 10.0,
+        "pct_short_rollout": (short_r / tot * 1000.0).round() / 10.0,
+        "pct_leaf_val_gpu": (leaf_g / tot * 1000.0).round() / 10.0,
+        "pct_long_rollout": (long_r / tot * 1000.0).round() / 10.0,
+        "pct_other_sync": (other / tot * 1000.0).round() / 10.0,
+        "pct_gpu_all": (gpu_tot / tot * 1000.0).round() / 10.0,
+        "pct_rollout_all": (roll_tot / tot * 1000.0).round() / 10.0,
+        "pct_stage1": (s1 / tot * 1000.0).round() / 10.0,
+        "pct_stage2": (s2 / tot * 1000.0).round() / 10.0,
+    }).to_string()
+}
+
 /// Evaluate a batch of non-terminal leaf states using Rust `ort` fast single-pass `1B` Value Head (`v_raw.tanh()`).
 /// Used by Gen 81 `leaf_mode = 3/4/5` (2x faster than `2B`, stays inside `B=16/64` TRT buckets; 100% Home+Away symmetric!).
 fn batch_eval_leaf_values_1b_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f32>> {
@@ -2775,6 +2853,10 @@ fn run_wave_batched_puct_gen79(
         6 if has_val => 6, // Gen 84 Deep Dual-Head: Stage 1 H_cut=4 Value-Leaf; Stage 2 H_cut=leaf_horizon(default 8) Value-Leaf
         _ => 0,
     };
+    let prof_on = planb_profile_enabled();
+    if prof_on {
+        PROF_EFF_LEAF_MODE.store(eff_leaf_mode as u64, std::sync::atomic::Ordering::Relaxed);
+    }
     let w_blend = if eff_leaf_mode == 4 {
         leaf_blend_w.clamp(0.0, 0.80)
     } else {
@@ -2865,6 +2947,7 @@ fn run_wave_batched_puct_gen79(
             || (eff_leaf_mode == 4 && (!is_stage2 || w_blend > 0.0));
         let target_r_cut = (root_round + if is_stage2 { h_cut_s2 } else { h_cut_s1 }).min(playout_max_rounds);
 
+        let t_sr = if prof_on { Some(Instant::now()) } else { None };
         jobs.par_iter_mut().for_each(|jb| {
             if jb.is_terminal {
                 return;
@@ -2924,10 +3007,14 @@ fn run_wave_batched_puct_gen79(
             }
         });
 
+        if let Some(ts) = t_sr {
+            PROF_SHORT_ROLL_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
         if (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
             return false;
         }
 
+        let t_lg = if prof_on { Some(Instant::now()) } else { None };
         if eff_leaf_mode == 1 || eff_leaf_mode == 2 || trunc_mode {
             let mut refs: Vec<&FlatBattleState> = Vec::with_capacity(jobs.len());
             let mut idxs: Vec<usize> = Vec::with_capacity(jobs.len());
@@ -2953,12 +3040,17 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
+        if let Some(ts) = t_lg {
+            PROF_LEAF_GPU_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
+
         let stop_at_value = eff_leaf_mode == 1
             || eff_leaf_mode == 3
             || eff_leaf_mode == 5
             || eff_leaf_mode == 6
             || (eff_leaf_mode == 4 && !is_stage2);
 
+        let t_lr = if prof_on { Some(Instant::now()) } else { None };
         jobs.par_iter_mut().for_each(|jb| {
             if jb.is_terminal {
                 jb.final_score = jb.term_score;
@@ -2992,6 +3084,9 @@ fn run_wave_batched_puct_gen79(
             jb.term_score = sc_full;
             jb.final_score = sc_full;
         });
+        if let Some(ts) = t_lr {
+            PROF_LONG_ROLL_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
 
         if (eff_leaf_mode == 2 || eff_leaf_mode == 4) && w_blend > 0.0 {
             let mut sum_shift = 0.0f64;
@@ -3112,6 +3207,7 @@ fn run_wave_batched_puct_gen79(
             chosen_arms.push(a);
         }
 
+        let t_td1 = if prof_on { Some(Instant::now()) } else { None };
         // Parallel Rayon descent through shared `&arena` with worker-diversified internal c_puct (`20 / 32 / 48`)!
         let mut descended: Vec<DescendResult> = (0..batch_w)
             .into_par_iter()
@@ -3129,6 +3225,9 @@ fn run_wave_batched_puct_gen79(
                 descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, e_rg, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, eff_wall_cap_ms)
             })
             .collect();
+        if let Some(ts) = t_td1 {
+            PROF_TREE_DESC_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
 
         if (t0.elapsed().as_millis() as u64) >= eff_wall_cap_ms {
             break;
@@ -3179,12 +3278,16 @@ fn run_wave_batched_puct_gen79(
                 prior_reqs.push((&descended[wi].state, nu, cc, is_min));
             }
             if !prior_reqs.is_empty() {
+                let t_tg = if prof_on { Some(Instant::now()) } else { None };
                 if let Some(mut gp) = batch_eval_policy_priors_ort(&prior_reqs) {
                     for (ri, p) in gp.drain(..).enumerate() {
                         if ri < nn_eidxs.len() {
                             edge_priors[nn_eidxs[ri]] = Some(p);
                         }
                     }
+                }
+                if let Some(ts) = t_tg {
+                    PROF_TREE_GPU_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
                 }
             }
         }
@@ -3555,6 +3658,7 @@ fn run_wave_batched_puct_gen79(
         // WITH Zero-Bias Symmetric Enemy HVT Min-Node Guard (arm 0 NEVER faces a stronger Min-node adversary on
         // the same HVT than alt does due to visit imbalance; alt's new Min nodes are probed & updated live!).
         let s2_allow_probe = enable_enemy_min_nodes && wave < s2_warm_waves;
+        let t_td2 = if prof_on { Some(Instant::now()) } else { None };
         let mut descended: Vec<(DescendResult, DescendResult)> = (0..n_pairs)
             .into_par_iter()
             .map(|pi| {
@@ -3588,6 +3692,9 @@ fn run_wave_batched_puct_gen79(
                 (d0, da)
             })
             .collect();
+        if let Some(ts) = t_td2 {
+            PROF_TREE_DESC_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
 
         if (t0.elapsed().as_millis() as u64) >= eff_wall_cap_ms {
             break;
