@@ -1,7 +1,10 @@
 local S = ::PaleSovereign;
 
-// 1.6.21 文字加长，整段 180–250 字。1.6.20 常驻亡灵的背景说明：生前身世（按种族各 15 段，抽一次后存进旗标，升阶也不变）
-// + 形态（每个背景各 5 段）+ 营中见闻（按种族各 10 段）。每个背景至少 15 种完全不同的身世，组合共 750 种。
+// Permanent undead biography generator:
+// - Tier-1 zombie / skeleton / skeleton_archer keep their classic Origin (15) + Form (5) + Camp (10).
+// - All 25 mid/high-tier skeleton, zombie, and permanent ghost units pair the brother's locked Tier-1 Origin
+//   (or FormerComrade origin for converted living veterans) + optional Tier-2 predecessor bridge (%prev% on Tier-3)
+//   with 10 unit-specific Forms and 10 unit-specific Camp vignettes (~190-260 chars across every combination).
 S.UndeadLore <- {
     Origins = {
         zombie = [
@@ -55,13 +58,12 @@ S.UndeadLore <- {
             "它在一伙拦路强盗里当射手，专射商队领头的那匹马，好让整支车队停下来。后来强盗团被领主的骑兵剿灭，它和同伙们一起被吊死在了大路边上，晾了整整一个秋天。",
             "它是一名受雇的弩手，死在一场早已无人记得起因的边境战争里，拿到手的军饷还不够买一口棺材。那场仗打了七年，到头来连两边的领主都忘了当初为什么要开战。"
         ],
-        ghost = [
-            "它生前曾是一座废堡里的守夜人，冻死在无人换岗的塔楼上。尸骨早已被乌鸦分食殆尽，只剩一缕不肯离去的冷魂在荒草间打转。",
-            "它死在一场突如其来的山洪里，连尸身都没能被人从河底打捞出来。执念将它的魂魄拽回岸边，却再也寻不见可供寄居的皮囊。",
-            "它曾是被误判为异端的游吟诗人，骨灰被撒进了无人问津的乱石坡。风过山谷时，总有人听见半句没唱完的哀歌。",
-            "它在一场夜袭中为了掩护商队而死，临终前手里仍死死攥着半截断剑。肉身早已化作焦土，那股握刃的劲头却留了下来。",
-            "它生前是替领主看守秘库的文书，在城破之夜被活活锁死在石室里。几十年后有人撬开库门，只放出一阵彻骨的阴风。",
-            "它曾是一名流亡的剑士，客死在荒野破庙的冷雨里。没有墓碑，也没有收尸人，唯有几缕不肯熄灭的寒意缠上了那只封魂匣。"
+        former_comrade = [
+            "它原本是这支战团里并肩浴血的活人老弟兄，咽下最后一口气后没有入土为安，而是带着生前的名姓、旧伤与杀意，在导师的黑雾里重新站回了熟悉的队列之中。",
+            "生前它曾在这面苍白战旗下吃过干粮、分过酒囊，也曾为身边的老伙计挡过冷箭。如今温热的血早已凉透，那副不会再喊疼的死躯却依旧牢牢记得该替谁守住侧翼。",
+            "它不是从路边乱葬岗里掘出来的无名尸骨，而是曾经和弟兄们同睡一张火堆旁的战团旧人。死亡没能把它的名字从花名册上划掉，只是替它换了一副不再畏惧伤痛的躯壳。",
+            "活人时代留下的陈年旧伤与疲惫，全都在那场冷酷的转化仪式里化作了灰。它记得自己替谁拼过命、又在谁身旁倒下，如今魂火点亮眼窝，第一件事仍是去摸自己用惯的兵器。",
+            "它曾亲口答应过哪怕死了也要跟着老弟兄们走完剩下的路。防腐黑盐与死灵咒文兑现了这份沉重契约，让这名战团老卒挣脱凡人血肉的极限，继续站在活人袍泽身侧迎敌。"
         ]
     },
     Forms = {
@@ -85,161 +87,6 @@ S.UndeadLore <- {
             "它习惯站在队伍的最后面，脑袋微微偏着，像是在侧耳倾听风向。等它终于松开弓弦，那支箭往往已经落在了敌人的喉咙上。",
             "箭囊被它用铜丝牢牢绑在了脊骨上，一伸手便能摸到。它射箭的节奏缓慢而均匀，像一台不知疲倦、永远不会停歇的老旧水车。",
             "缝尸人替它换过两根断掉的指骨，可它扣弦的手法一点也没走样。它在夜里看得比活人更清楚，只是射得没有白天那么准。"
-        ],
-        grave_guard = [
-            "它的鳞甲早已锈成了暗红色，却依然一片不落地挂在骨架上。它总是站在阵线的最前方，用盾牌替身后的同伴挡下每一记重击。",
-            "幽绿的魂火在它的护颈后跳动。它生前大概守过某位帝王的陵墓，如今照样寸步不让，剑刃划开的伤口久久不会愈合。",
-            "它的盾牌上刻着早已没人认得的军团徽记，被无数次劈砍磨得几乎平了。只要它还站着，就没有人能从它的身边绕过去。",
-            "它出剑的动作很短，从不浪费一分力气，每一剑都冲着盔甲的缝隙而去。挨过它一剑的人，伤口里总会渗出一股墓土的腥气。",
-            "它的骨头上叠满了新旧两种铜索，那是缝尸人一次次替它加固留下的结果。它站在原地的样子，就像一道会走路的墓门。"
-        ],
-        tomb_halberdier = [
-            "高冠之下，枯骨披着一件褪色的长袍。它习惯站在第二排，越过同伴的肩头递出长戟，一击便能砸散敌人好不容易摆好的架势。",
-            "它的长戟比它自己还高出一截，戟刃上缠着一圈发黑的布条。它挥动时的那股分量，能把盾牌后面那条手臂的骨头震得发麻。",
-            "它总是和前排保持着整整一臂的距离，从不贪功冒进。敌人刚刚举盾架住前面的骷髅，它的戟刃就已经从侧面重重落了下来。",
-            "它的高冠上还插着一根早已褪尽颜色的羽饰，在风里轻轻摇晃。它挥戟的节奏不紧不慢，像在操练场上一样，却从来不会砸偏。",
-            "被它的长戟砸中过的人，往往要好一阵子才能重新抬起盾牌。它似乎很清楚该往哪里砸，才能让对方的骨头出现一道裂缝。"
-        ],
-        bone_blade = [
-            "一条褪色的红布束在它的脊骨上，像是某场早已被人遗忘的角斗留下的彩头。它总抢在号角声落下之前出刀，敌人一倒，立刻扑向下一个。",
-            "它的身形比其他骷髅更加轻盈，两把短刃在手里转得飞快。它从不在一个敌人身上多停留片刻，砍倒一个就立刻去找下一个。",
-            "它的脚步轻得几乎听不见声响，总能在敌人回过神之前贴到身前。刀光一闪，它就已经从倒下的尸体旁边轻轻掠了过去。",
-            "它的肩胛骨上刻着一道道浅浅的划痕，据说都是它每次连斩之后自己刻上去的。缝尸人仔细数过，那块骨头已经快刻不下了。",
-            "它挥刀时手腕翻转的角度刁钻得出奇，像是在跳一支早已失传的古老剑舞。看台早就塌了，它依然在为看不见的观众表演。"
-        ],
-        skeleton_king = [
-            "王冠下的魂火已经变成了冷蓝色。它还记得自己统领过军团，号令一出，周围的枯骨与行尸便会一同举起武器，向它所指之处压去。",
-            "它的王冠早已锈迹斑斑，镶嵌的宝石也被撬走了大半，可它戴着这顶残冠的姿态依旧威严。亡灵站在它身边时，连队列都整齐了几分。",
-            "它很少亲自冲锋，总是站在阵中静静地注视着整个战场。只要它抬起枯瘦的手臂，身边的亡灵便会像潮水一样涌向它所指的方向。",
-            "它的长袍上用金线绣着一条早已褪色的家族谱系，一直追溯到帝国最古老的年代。它不会说话，但身边的亡灵似乎都听得懂它的沉默。",
-            "据说它生前统治过一座如今只剩下地名的城邦。死后数百年，它依然无法忍受任何一具亡灵在它面前站得歪歪斜斜、东倒西歪。"
-        ],
-        barrow_knight = [
-            "黑铁板甲落地时震开了肩上的墓土。它在冲锋中死去，也在冲锋中醒来，盔缝里的魂火一亮，第一个要撞倒的就是挡在最前面的人。",
-            "它的板甲上留着一道从左肩一直划到腰间的深痕，那多半就是当年要了它性命的一击。如今它冲锋时总是挺着那一侧，仿佛想再撞一次。",
-            "它的步子沉重而缓慢，可一旦开始冲刺，就没有什么能让它停下来。它挥出的第一击总是最重的，往往连盾带人一起砸翻在地。",
-            "它的头盔面罩被焊死了，没有人见过面罩后面究竟还剩下什么。只有每次冲锋之前，那道窄窄的缝隙里，魂火会骤然亮上一下。",
-            "它的骑枪早已断成了两截，现在它握的是一把同样沉重的长兵。它显然更怀念马背，可即使只剩下双腿，冲锋的气势也一点不减。"
-        ],
-        tomb_blademaster = [
-            "长刀出鞘时，暗红色的火沿着刃口掠过。它生前是一代剑术名家，如今从黑斗篷下踏出一步，敌人往往还来不及拔刀就已倒下。",
-            "它的黑斗篷下摆被荆棘撕成了一条一条，风一吹便像一群纠缠的影子。它总是在敌人还没站稳时出手，从不给对方第二次机会。",
-            "它握刀的手法和任何一本剑谱都对不上，那是它活着时自己琢磨出来的路数。被它盯上的人，通常连它从哪里出刀都没有看清。",
-            "它出刀前会微微低头，像是在向对手郑重致意。可那份礼节只持续一眨眼的工夫，下一刻，刀锋就已经落在了对方的颈侧。",
-            "它的刀鞘上挂着一串小小的骨片，据说每一片都来自一位败在它手下的剑客。缝尸人不太确定，这串骨片究竟还会不会继续变长。"
-        ],
-        bloated_corpse = [
-            "发青的腹部把缝线撑得紧绷，被砍开的腐肉还会蠕动着重新合拢。围住它的人要当心，它倒下的那一刻，满腹的腐毒会一齐炸开。",
-            "它的肚子胀得像一只灌满了水的皮囊，走起路来左摇右晃。可越是挨刀，它身上的腐肉就合拢得越快，仿佛那些伤口根本不存在。",
-            "它每走一步，身上的缝线都会发出一阵令人不安的绷紧声。活人兄弟们都很默契地离它远远的，谁也不想站在它倒下的地方。",
-            "它的皮肤薄得几乎透明，能隐约看见底下翻涌着的暗绿色腐液。缝尸人每次替它补线都戴着两层手套，补完还要洗上半天的手。",
-            "它身上的气味让苍蝇都不敢靠近。它从不躲闪，任由刀剑一下下落在身上，反正那些伤口用不了多久，就会自己重新长好。"
-        ],
-        fallen_hero = [
-            "一张半腐的脸藏在一顶凹陷的旧骑士盔下。支撑它作战的黑线随着伤口一道道绷紧，伤得越重，它反倒越难被彻底打倒在地。",
-            "它的胸甲上还能看出某个骑士家族的纹章，只是早已被锈迹和血污糊成了一团。它挥剑的动作里，仍残留着一丝生前的骄傲。",
-            "它的盔甲沉得连活人都穿不动，可它从来不喊累。每当残躯被砍得摇摇欲坠，那些缝线就会绷得更紧，把它重新拽回原位。",
-            "据说它生前是一位战死沙场的骑士，死后被葬进了家族的墓地。如今它站在活人兄弟身边作战，它的家族大概做梦也想不到。",
-            "它的一条胳膊几乎被砍断，只靠三道粗黑线挂着，可握剑的那只手依然稳如磐石。它不在乎伤口，只在乎面前还剩下几个敌人。"
-        ],
-        frenzied_corpse = [
-            "额前的缝线还在不停地渗血，根本来不及打结。它一闻到活人的气味就会扑上去，身上越是血肉模糊，挥砍起来就越是凶狠。",
-            "它的眼睛里总是布满血丝，即使身为死人也是如此。它从不排队，也从不等待号令，只要看见敌人，就会嘶吼着冲上去。",
-            "它的牙关咬得死紧，下颌上的缝线早已被它自己崩断了好几次。流出的血越多，它的动作反倒越快，像是被什么东西激怒了。",
-            "缝尸人在它身上用的线比别人多出一倍，因为它总是带着一身新伤回来。可没有人能劝得住它，它根本不知道什么叫作后退。",
-            "它在营地里安静得出奇，只有在闻到血腥味时才会突然站起来。活人兄弟们宰杀牲口的时候，总要先把它拴得牢牢实实的。"
-        ],
-        dread_corpse_lord = [
-            "它的身躯比任何活人都高出一头，腐肉下的骨骼被铁箍层层加固。它抬脚践踏时，脚下的盾牌和骨头会一起碎成一片。",
-            "它的每一步都会在泥地里留下一个深深的脚印，连战马见了都要惊得后退。它从不急于挥动兵器，而是先抬起那只沉重的脚。",
-            "它的双腿被缝尸人用铁条重新加固过，粗得像两根石柱。被它踩中的人，就算侥幸活了下来，也要躺上好几天才能起身。",
-            "它的胸口烙着一个早已辨认不出的徽记，或许它生前也曾是某一方称霸的豪强。如今，它把那份蛮横与暴躁全都用在了脚底下。",
-            "它站在阵中的时候，周围的敌人都会不由自主地往后缩上一缩。谁也不想成为下一个被它一脚踩进烂泥里、连骨头都捡不起来的倒霉鬼。"
-        ],
-        corpse_colossus = [
-            "它由好几具尸体缝合而成，背上的几只手仍在无意识地抓握。它散发的腐臭让贴近的敌人头晕目眩，先耗尽力气的总是活人。",
-            "它的身上能数出至少三种不同肤色的皮肉，被粗黑线拼成一座摇摇晃晃的肉山。它很少主动出击，只是站着，等敌人自己喘不过气。",
-            "缝尸人为了拼出这具躯壳，整整用掉了一车尸骸。它的个头大得连帐篷都塞不进去，只能常年站在营地外头，任凭风吹雨淋。",
-            "它的胸腹间嵌着好几张模糊的面孔，偶尔还会张开嘴无声地开合。贴着它作战的敌人，没过多久就会脸色发青、两腿发软。",
-            "它的身躯厚重得出奇，刀剑砍进去就像砍进一块湿透的泥地。等到对面的人砍得手臂发酸，它才慢慢抬起手里的兵器。"
-        ],
-        carnage_fiend = [
-            "它的指骨被拉长成了钩爪，瘦长的身躯总是伏在地上。它会突然越过挡路的人，扑到真正的猎物身旁，把对方撕得鲜血淋漓。",
-            "它弓着背行走，四肢着地时比两脚站立时快得多。它的目光从不停留在前排的盾牌上，总是越过人群，去找藏在后面的那一个。",
-            "它的指甲被缝尸人换成了磨尖的铁钩，每一次挥动都会带出一串血珠。它扑击的速度快得惊人，连弓手都来不及搭第二支箭。",
-            "它在营地里总是蜷缩在阴影里，一动不动，像一具被遗忘的尸体。可一旦战斗开始，它就会在眨眼之间出现在敌人的身后。",
-            "它的嘴角被缝线一直拉到了耳根，看上去永远在咧嘴狞笑。被它扑倒的人，往往还没来得及惨叫，就已经被撕开了喉咙。"
-        ],
-        crypt_longbow = [
-            "这具枯骨曾在空无一人的幽暗墓道里一遍遍练习开弓。如今它能把一支箭送过两座坟丘，再稳稳钉进一面挂在树上的旧盾。",
-            "它的长弓比它自己还高，弓身是用古墓里的紫杉木重新削成的。它开弓时整副骨架都会绷紧，箭矢离弦的声音像一声低沉的叹息。",
-            "它射出的箭能轻易穿透轻甲，箭头上还缠着一缕浸过盐水的黑布。被它盯上的人，就算躲在盾牌后面，也未必能保住性命。",
-            "它总是站在离战线最远的地方，静静地等待最好的时机。等它终于松开弓弦，那支箭往往已经越过了大半个战场的距离。",
-            "它的弓弦是导师用三股筋腱拧成的，只有它那副骨架才拉得满。活人弓手试过一次，第二天手臂就肿得抬不起来，再也不敢碰。"
-        ],
-        tomb_arbalest = [
-            "它把弩托抵进肩窝，颌骨在弩弦松开以前一动不动。它生前想必守过一段漫长的城墙，最懂得如何耐心地等待猎物走进射程。",
-            "它的重弩被铆钉和铜片层层加固，绞盘转动时发出沉重的咔嗒声。它从不轻易移动，一旦找好位置，就像在那里生了根一样。",
-            "它上弦的动作缓慢而精确，每一圈绞盘都转得分毫不差，从不慌乱。只要它站定不动，那一记沉重的弩矢就很少会落空。",
-            "它的肩骨上垫着一块磨得发亮的皮革，那是常年抵住弩托留下的痕迹。它射出的弩矢，能把一名重甲武士直接钉在地上。",
-            "它总是蹲在掩体后面，只露出半个头骨和一截乌黑的弩身。敌人往往直到被射中，才惊觉那里竟然藏着一架上好弦的重弩。"
-        ],
-        barrow_skirmisher = [
-            "一根根细骨被削成了锋利的矛尖，用麻绳捆成一束背在身后。每当第一支矛离手，下一支就已经稳稳落进了它的指骨之间。",
-            "它的背上捆着满满一束削尖的骨矛，走起路来哗啦作响。它投矛的动作又快又狠，像是生前在荒原上追猎过无数奔逃的野兽。",
-            "它习惯在战线的侧翼来回游走，寻找那些露出破绽的敌人。一支骨矛呼啸着飞过去，对方的盾牌上往往就会多出一个窟窿。",
-            "它的投掷手臂比另一只手臂粗壮得多，缝尸人特意多箍了两道铜索。它掷出的第一支矛从来不用心疼，因为第二支已经在手里了。",
-            "它削骨矛的手艺好得出奇，营地里的边角骨料到了它手里，转眼就成了一束锋利的投矛。活人兄弟们都很好奇它是跟谁学的。"
-        ],
-        death_omen = [
-            "夜色和距离都遮不住它眼窝里那点幽冷的火光。导师的诅咒一旦攀上某个敌人，那支早已搭在弦上的箭，便终于有了落点。",
-            "它的头骨上蒙着一块黑布，只露出一只燃着冷光的眼窝。它射出的箭总是落在最虚弱的人身上，像是早已嗅到了死亡的气味。",
-            "据说被它瞄准过的人，都会在前一夜梦见一只白骨乌鸦在窗外不停地啼叫。它很少空射，每一箭都冲着头颅而去，从不留情。",
-            "它站在远处，一动不动，像一块冰冷的墓碑。直到导师的诅咒落在敌人身上，它才缓缓举起弓，仿佛终于等到了一个确定的答案。",
-            "它的箭羽是用乌鸦的羽毛做的，飞过时几乎听不见声响。被它射中的人，往往直到倒下都没有看清箭究竟是从哪里来的。"
-        ],
-        nether_bombardier = [
-            "它熟悉重弩绞盘的每一个齿，也知道火炮后坐时该把肩膀抵在哪里。被它击中的人，总要多花上片刻才能重新站稳脚跟。",
-            "它的护颈是一整块冷铁锻成的，上面布满了铆钉。它射出的弩矢能把板甲砸得深深凹陷，连带着里面的人一起踉跄后退。",
-            "它身上总带着一股硝石和铁锈混合的呛人气味，隔着半个营地都闻得到。它不在乎射中了哪里，只要能把敌阵砸出缺口就行。",
-            "它的武器沉得需要两个活人才能抬动，它却独自扛着走了整整一路。每次击发之后，它都会默默地数着绞盘转过的圈数。",
-            "被它击中过的盔甲，营地里的铁匠都说没法再修了，只能回炉。它似乎专门挑那些穿着最厚护甲的敌人下手，从不手软。"
-        ],
-        arrow_rain_weaver = [
-            "它那空洞的眼窝顺着一条看不见的弧线缓缓抬起。箭矢和短矛随即从高处落下，把一小片阵地织得密不透风，无处可躲。",
-            "它的身上缠满了破碎的白布条，在风里飘动时像一群幽灵。它很少直射，总是把箭抛向高空，让它们像雨点一样落下来。",
-            "它射箭的节奏有一种奇怪的韵律，仿佛在一针一线地编织一张看不见的网。等到最后一支箭落地，那片阵地上已经没有人还站着。",
-            "它总是先抬头看一眼天空，再细细估算风向和距离。它的箭雨从不落在自己人头上，这让活人兄弟们既敬畏，又暗自庆幸。",
-            "它背着两个箭囊和一束短矛，每场仗都能把它们打得一干二净。缝尸人抱怨说，它大概是整个营地里最费箭的一个家伙。"
-        ],
-        ghost = [
-            "一缕稀薄而微凉的苍白灵雾裹着模糊的人形，穿甲戴盔对它而言毫无意义，唯有握住冰冷的兵刃时，它的轮廓才会短暂凝实。",
-            "它贴着地面半尺缓缓漂浮，既不留下脚印，也不受泥泞与坡地阻滞。寻常刀剑劈进它的雾躯，第一下往往只会切开一片虚无。",
-            "封魂匣的符纹替它锁住了即将散去的灵核。它没有血肉可以流血，也没有骨头可以折断，只在微冷的雾气里安静地等待挥刃的号令。"
-        ],
-        wailing_wraith = [
-            "浓稠的青白怨雾在它肩头翻涌。每当它张开空洞的口器，撕裂夜空的哀嚎便会震散敌阵的胆气，让畏惧本身成为致命的裂口。",
-            "它的轮廓在悲鸣中反复扭曲拉长，仿佛同时叠着十几个亡者的哀哭。离它越近的活人，越快连握剑的手都开始发抖。"
-        ],
-        soul_reaver = [
-            "幽紫与苍白交织的寒雾沿着兵刃缠绕而上。它专挑敌人露出破绽或心神动摇的瞬间出刃，连最厚的板甲也拦不住透骨的魂寒。",
-            "它的身形比普通游魂更窄、更快，像是从雾里凝出的一柄薄刃。刀锋落下的那一刻，敌人的护甲尚且完好，魂魄却已被割开一道深口。"
-        ],
-        frost_shade = [
-            "厚重的霜雾取代了原先稀薄的轮廓，令它在刀光剑影间忽隐忽现。每过片刻，散去的寒雾便会重新凝成护身的虚盾，而劈空的活人只会越打越乏。",
-            "寒霜在它掠过的草尖上结出细密的白粒。它不急于一刀毙命，只在密不透风的闪避与雾影中拖垮每一个试图贴身的强敌。"
-        ],
-        mourning_banshee = [
-            "长长的苍白雾纱拖在它身后，如同一位永无止境的送葬圣母。她的尖嚎能让整排战阵陷入悲痛萎靡，胆气已虚的近战者甚至挥不出手中兵刃。",
-            "她飘浮在战线边缘，低声呜咽时连风都为之停驻。每当有心神动摇的敌人举刀砍来，那声悲泣便会让对方的手臂在半空僵死。"
-        ],
-        nether_reaper = [
-            "暗紫幽影在它周身聚散不定，仿佛随时可以从战场的这一侧折进另一侧的死角。它无视阻拦直抵猎物身畔，一击破甲收割后，雾盾随即重聚。",
-            "它握紧兵刃时，周围的空气都冷得像深冬的地窖。前排盾墙在它眼里形同虚设，因为死神从不走大路。"
-        ],
-        void_walker = [
-            "它半身留在幽冥、半身踏入战阵，凝实得近乎拥有重量的双层雾盾替它化去一轮又一轮猛攻。凡向它出刃的活人，无论劈中还是落空，皆被墓寒冻僵筋骨。",
-            "幽绿与苍白的虚空微光在它胸口缓缓旋转。它独自挡在强敌身前，像一道永远斩不断的冷雾之墙。"
         ]
     },
     Camp = {
@@ -278,19 +125,59 @@ S.UndeadLore <- {
             "%name% 在营地里很少走动，总是独自坐在箭靶旁边，一遍又一遍地擦拭弓臂。活人兄弟们私下猜测，它大概是在怀念生前某片早已消失在荒草里的猎场。",
             "%name% 每次射空一箭，都会歪着头盯着那支箭看上好一会儿，像是不敢相信自己竟然会失手。所幸这样的场面并不多见，大家也就由它去了。",
             "行军途中，%name% 总会在路边捡些合用的木枝和鸟羽，塞进自己的箭囊里。营地里用的弓箭，差不多有一半都出自它那双灵巧的指骨，连伙夫的烧火棍都被它削过。"
-        ],
-        ghost = [
-            "夜里扎营时，%name% 从不靠近篝火，总喜欢飘在营地外缘的树梢下。哨兵起初总把它当成起雾，直到看见一柄长剑悬在半空轻轻晃动。",
-            "营地里的活人兄弟都说，只要 %name% 从身旁飘过，酒壶里的麦酒就会立刻凉透。大热天行军时，倒有不少人偷偷凑到它边上蹭一口阴凉。",
-            "%name% 穿不上任何甲胄，连一面最轻的木盾也会直接穿过它的手臂掉在地上。可只要把一柄趁手的武器递进那团苍白雾影里，它便能握得比谁都稳。",
-            "每逢起风的深夜，%name% 留在营地角落里的封魂匣便会轻轻作响。活人兄弟们听得脊背发凉，可一旦上了战场，所有人都庆幸这缕冷魂站在自己这一边。",
-            "下雪或起雾的清晨，几乎没人能第一时间在队列里找到 %name%。往往要等到导师抬起法杖点名，那柄悬空的兵刃才会从雾里微微一晃，算是应声。"
         ]
     }
 };
 
-// 文本版本：读档时说明版本低于这个值的常驻亡灵会按原来的下标重建一次说明
-S.UndeadLoreVersion <- 2;
+// Load unit-specific Forms & Camp pools for all 25 mid/high-tier skeleton, zombie, and permanent ghost units.
+::include("pale_sovereign/undead_lore_skeletons");
+::include("pale_sovereign/undead_lore_zombies");
+::include("pale_sovereign/undead_lore_ghosts");
+
+// Lore schema version: saves below this version (or with empty Description/RawDescription) are rebuilt on load.
+S.UndeadLoreVersion <- 3;
+
+S.Tier3PhysicalBridges <- [
+    "自%mid%再入三阶法阵重锻后，",
+    "由%mid%经三阶魂玉重铸后，",
+    "褪去%mid%旧躯步出三阶法阵后，",
+    "从%mid%再经三阶碧火淬炼后，",
+    "自%mid%踏入三阶法阵蜕变后，"
+];
+
+S.Tier3GhostBridges <- [
+    "自%mid%再入三阶灵阵凝形后，",
+    "由%mid%汲取三阶魂玉与幽寒后，",
+    "从%mid%再经三阶幽冥秘阵蜕变后，",
+    "褪去%mid%旧影步出三阶灵阵后，",
+    "自%mid%经三阶碧火重聚灵核后，"
+];
+
+S.Tier3FallbackBridges <- {
+    physical = ["踏出三阶魂玉法阵之后，", "经三阶碧火彻底重锻后，"],
+    ghost = ["踏出三阶灵阵重凝之后，", "经三阶魂玉重聚灵核后，"]
+};
+
+S.replaceLoreToken <- function( _text, _token, _value )
+{
+    if (_text == null || _token == null || _token == "")
+        return _text;
+    local out = "";
+    local pos = 0;
+    local tlen = _token.len();
+    while (true)
+    {
+        local idx = _text.find(_token, pos);
+        if (idx == null)
+        {
+            out += _text.slice(pos);
+            break;
+        }
+        out += _text.slice(pos, idx) + _value;
+        pos = idx + tlen;
+    }
+    return out;
+};
 
 S.undeadLoreFamily <- function( _bg )
 {
@@ -299,10 +186,10 @@ S.undeadLoreFamily <- function( _bg )
     return _bg.m.PaleRanged ? "archer" : _bg.m.PaleSkeleton ? "skeleton" : "zombie";
 };
 
-// 取一个存在旗标里的下标；没有时随机一个并存起来（没有角色时只随机，不存）
-S.getOrRollUndeadIndex <- function( _flags, _key, _len )
+// Retrieve an index stored in actor flags; roll and persist one if absent, out of range, or forced.
+S.getOrRollUndeadIndex <- function( _flags, _key, _len, _forceReroll = false )
 {
-    if (_flags != null && _flags.has(_key))
+    if (!_forceReroll && _flags != null && _flags.has(_key))
     {
         local i = _flags.getAsInt(_key);
         if (i >= 0 && i < _len)
@@ -314,12 +201,31 @@ S.getOrRollUndeadIndex <- function( _flags, _key, _len )
     return i;
 };
 
+S.tier3PrevBridge <- function( _bg, _flags, _formIndex )
+{
+    local midKey = "";
+    if (_flags != null && _flags.has("PaleMiddleBranch"))
+    {
+        local v = _flags.get("PaleMiddleBranch");
+        if (typeof v == "string" && "TierBranches" in this && v in this.TierBranches)
+            midKey = v;
+    }
+    if (midKey != "")
+    {
+        local midName = this.TierBranches[midKey].Name;
+        local pool = _bg.m.PaleGhost ? this.Tier3GhostBridges : this.Tier3PhysicalBridges;
+        return this.replaceLoreToken(pool[_formIndex % pool.len()], "%mid%", midName);
+    }
+    local fb = _bg.m.PaleGhost ? this.Tier3FallbackBridges.ghost : this.Tier3FallbackBridges.physical;
+    return fb[_formIndex % fb.len()];
+};
+
 S.undeadLore <- function( _bg )
 {
     local family = this.undeadLoreFamily(_bg);
     local formKey = _bg.getID().slice("background.pale_".len());
     local origins = this.UndeadLore.Origins[family];
-    local camps = this.UndeadLore.Camp[family];
+    local camps = formKey in this.UndeadLore.Camp ? this.UndeadLore.Camp[formKey] : this.UndeadLore.Camp[family];
     local forms = formKey in this.UndeadLore.Forms ? this.UndeadLore.Forms[formKey] : null;
     local flags = null;
     try
@@ -332,24 +238,89 @@ S.undeadLore <- function( _bg )
     {
         flags = null;
     }
-    local origin = origins[this.getOrRollUndeadIndex(flags, "PaleLoreOrigin", origins.len())];
-    local form = forms != null ? forms[this.getOrRollUndeadIndex(flags, "PaleLoreForm", forms.len())] : _bg.m.BackgroundDescription;
-    local camp = camps[this.getOrRollUndeadIndex(flags, "PaleLoreCamp", camps.len())];
+
+    // Lock Tier-1 Origin across promotions (or use FormerComrade origin for converted living brothers).
+    local origin = "";
+    if (flags != null && flags.has("PaleFormerLiving") && "former_comrade" in this.UndeadLore.Origins)
+    {
+        local fc = this.UndeadLore.Origins.former_comrade;
+        origin = fc[this.getOrRollUndeadIndex(flags, "PaleLoreLivingOrigin", fc.len())];
+    }
+    else
+    {
+        origin = origins[this.getOrRollUndeadIndex(flags, "PaleLoreOrigin", origins.len())];
+    }
+
+    // Roll fresh branch-specific Form & Camp whenever the unit enters a new promotion branch,
+    // while preserving existing Tier-1 zombie/skeleton/archer Form & Camp on pre-v3 saves.
+    local rerollBranch = false;
+    if (flags != null)
+    {
+        local savedBranch = flags.has("PaleLoreBranch") ? flags.get("PaleLoreBranch") : "";
+        if (typeof savedBranch != "string")
+            savedBranch = "";
+        if (savedBranch == "")
+        {
+            if (_bg.m.PaleTier >= 2 || _bg.m.PaleGhost)
+                rerollBranch = true;
+            flags.set("PaleLoreBranch", formKey);
+        }
+        else if (savedBranch != formKey)
+        {
+            rerollBranch = true;
+            flags.set("PaleLoreBranch", formKey);
+        }
+    }
+
+    local formIdx = forms != null ? this.getOrRollUndeadIndex(flags, "PaleLoreForm", forms.len(), rerollBranch) : 0;
+    local form = forms != null ? forms[formIdx] : _bg.m.BackgroundDescription;
+    if (form.find("%prev%") != null)
+        form = this.replaceLoreToken(form, "%prev%", this.tier3PrevBridge(_bg, flags, formIdx));
+    local camp = camps[this.getOrRollUndeadIndex(flags, "PaleLoreCamp", camps.len(), rerollBranch)];
+
     if (flags != null)
         flags.set("PaleLoreVer", this.UndeadLoreVersion);
     return origin + form + "\n\n" + camp;
 };
 
-// 旧存档：说明版本过旧（或没有身世旗标）的常驻亡灵，读档时重写一次说明；已有的身世下标保留
+// Vanilla character_background.buildDescription(_isFinal = true) skips onBuildDescription() and only expands
+// m.RawDescription, so rebuilding lore MUST run buildDescription(false) before buildDescription(true).
+S.rebuildUndeadDescription <- function( _bg )
+{
+    if (_bg == null)
+        return;
+    _bg.buildDescription(false);
+    _bg.buildDescription(true);
+};
+
+// Save-load repair: rebuild descriptions for permanent undead below UndeadLoreVersion or with empty biography text.
 S.refreshUndeadLore <- function()
 {
     foreach (bro in ::World.getPlayerRoster().getAll())
     {
-        if (!this.isUndead(bro) || bro.getFlags().getAsInt("PaleLoreVer") >= this.UndeadLoreVersion)
+        if (!this.isUndead(bro))
             continue;
         local bg = bro.getBackground();
         if (bg == null || bg.getID().find("background.pale_") != 0 || bg.getID().find("background.pale_sb_") == 0 || bg.getID() == this.Chief)
             continue;
-        try { bg.buildDescription(true); } catch (e) { ::logError("[PaleSovereign] 重写常驻亡灵说明: " + e); }
+        local empty = false;
+        try
+        {
+            empty = (bg.m.Description == null || bg.m.Description == "" || bg.m.RawDescription == null || bg.m.RawDescription == "");
+        }
+        catch (e)
+        {
+            empty = true;
+        }
+        if (!empty && bro.getFlags().getAsInt("PaleLoreVer") >= this.UndeadLoreVersion)
+            continue;
+        try
+        {
+            this.rebuildUndeadDescription(bg);
+        }
+        catch (e)
+        {
+            ::logError("[PaleSovereign] 重写常驻亡灵说明: " + e);
+        }
     }
 };

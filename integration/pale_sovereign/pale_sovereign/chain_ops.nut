@@ -244,7 +244,7 @@ local releaseItemChain = ::BGP.NecroPet.releaseItem;
 S.RecallCost <- { Chain = 1, Reserve = 4 };
 S.RecallFields <- ["Name", "Title", "Background", "Kind", "Level", "XP", "Stats", "Traits", "Talents", "Flags", "Kills", "Soulbound", "ExtraPerks", "ChampionRacial", "LegacyScript"];
 S.RecallStatKeys <- ["Hitpoints", "Stamina", "Bravery", "Initiative", "MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense", "ActionPoints"];
-S.RecallFlagKeys <- ["PaleUndeadKind", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3"];
+S.RecallFlagKeys <- ["PaleUndeadKind", "PaleGhost", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreLivingOrigin", "PaleLoreBranch", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3"];
 
 S.canRecall <- function( _bro )
 {
@@ -420,7 +420,6 @@ S.rebuildUndead <- function( _rec )
     bro.m.Attributes = [];
     bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
     local bg = bro.getBackground();
-    bg.buildDescription(true);
     local tree = bg.createPerkTreeBlueprint();
     tree.setActor(bro);
     bro.m.PerkTree = tree;
@@ -451,6 +450,7 @@ S.rebuildUndead <- function( _rec )
     bro.setName(_rec.Name);
     bro.setTitle(_rec.Title);
     bro.m.MoraleState = ::Const.MoraleState.Ignore;
+    this.rebuildUndeadDescription(bg);
     this.restoreTierSkills(bro);
     this.applyUndeadLook(bro);
     skills.update();

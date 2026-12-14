@@ -274,6 +274,7 @@ S.convertToUndead <- function( _rec, _tier2 )
     if (_rec.Background == "graverobber_background" || _rec.Background == "gravedigger_background")
         bro.getFlags().set("PaleFormerGraverobber", true);
     bro.getFlags().set("PaleFormerLiving", _rec.Background);
+    this.rebuildUndeadDescription(bro.getBackground());
     this.applyUndeadLook(bro);
     skills.update();
     bro.setHitpointsPct(1.0);

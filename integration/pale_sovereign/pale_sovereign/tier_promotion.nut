@@ -395,7 +395,7 @@ S.tierPromote <- function( _bro, _branch )
         _bro.m.LevelUps = level - 1;
         _bro.m.Attributes = [];
         _bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
-        background.buildDescription(true);
+        this.rebuildUndeadDescription(background);
         local tree = background.createPerkTreeBlueprint();
         tree.setActor(_bro);
         _bro.m.PerkTree = tree;

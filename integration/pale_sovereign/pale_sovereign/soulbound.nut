@@ -446,7 +446,7 @@ S.recruitSoulbound <- function( _index )
     }
 
     local background = bro.getBackground();
-    background.buildDescription(true);
+    this.rebuildUndeadDescription(background);
     bro.getSkills().update();
     local tree = background.createPerkTreeBlueprint();
     tree.setActor(bro);
