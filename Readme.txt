@@ -1,11 +1,21 @@
 亡灵主宰起源和重铸扩展（早期开发版本 V2.2 · 内置模块开关版）
-2026-12-12　｜　亡灵主宰 2.0.0，背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 87 正式版（含 Gen 88 Stage 1 协议与物理审计闭环），基于 Reforged（重铸）0.9.3
+2026-12-13　｜　亡灵主宰 2.0.0，背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 88 正式版（`9.13M` `Model Soup Blend` + `G88H` + `enemy_bc_v4` + 方案 A 实机协同），基于 Reforged（重铸）0.9.3
 
-这个包里有亡灵主宰起源、它依赖的全部模组、22 项内置模块 MSU 开关、中文汉化（zdata_cn.zip）、补丁启动器（bb-launcher-gog.exe）以及开箱即用的 Gen 87 类 AlphaZero 神经网络 + MCTS 自动战斗独立后端。
+这个包里有亡灵主宰起源、它依赖的全部模组、23 项内置模块 MSU 开关、中文汉化（zdata_cn.zip）、补丁启动器（bb-launcher-gog.exe）以及开箱即用的 Gen 88 类 AlphaZero 神经网络 + MCTS 自动战斗独立后端。
 
 开源仓库与更新发布地址：
 - GitHub 仓库：https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension 觉得有意思的话，希望大家能点一个 GitHub star
 - 该仓库会持续同步最近的源码与文档更新，并将完整分发包、自动战斗 AI 技术报告 PDF 与美术总档案 PDF 一并作为 GitHub Release 发布。
+
+
+更新日志（本地最新：Gen 88 正式封板 + 方案 A 实机协同 + 后期优化与尸妖王新美术）
+
+1. 自动战斗 AI 正式封板至 Gen 88（`9.13M` `Model Soup Blend` + `G88H` + `enemy_bc_v4`）
+- 模型与敌方模拟全面升级：冻结 `9.13M` `6L` 单价值头反对称真实后继网络 `Model Soup Blend`（`gen88_afterstate.onnx` + `gen88_afterstate_head.bin`，`F_ENT=60` 对称特征、`expected_afterstate=true` 期望后继先验）与 11 族全谱系纯 CPU 敌方行为克隆 `enemy_bc_v4.bin`（新增净世圣教军与古墓尸鬼）；离线 `dev120_g88` **`93.33%`（`CD=2.063`）**、一次性真甲盲测 `blind60` **`90.00%`**、`mirror12` **`12/12`**、高负载串行最大延迟 `957.0 ms`。
+- 方案 A 实机协同与战术精修：落地 `base (kind=0)` 具象化执行、PUCT 主变例同角色本回合连步 `follow_up`（跳过冗余 500 ms HTTP 请求，实机命中 85.4%）以及 `PlanBParked` + `turnPrevTiles` 双重防往返护栏；同步修复 R1 大剑开局协同、旗手居中与 Reforged `perk.inspiring_presence` `+3 AP`、大优残局追击合围、架矛/盾墙/反击激活态禁移动、敌方人形绕矛墙仿真对齐、基于敌方真实下一次可达贴脸半径的远程站位（`RangedPinThreatMap`）、残局与共享低防邻友时的无效举盾抑制及重弩射击自动连步装填；`259/259` Rust 单测全绿，Stage 5 实机平衡版 `14+1+1` 全完赛 `16/16`、`0` 报错、`0` 超时、同回合 `A->B->A` 往返清零（`0` 次）、`12v12` 贵族对称镜像 `10/12` 10 回合完胜。
+
+2. 100+ 天中后期卡顿优化与尸妖王专属新美术
+- 优化 `mod_legacy`、`crusader_world`、`hooks` 与 `davkul_pace` 后期高频遍历与序列化开销；实装尸妖王专属 9 枚分层古冢之王战场贴图及 5 张统一重绘事件横幅/载入图。
 
 
 更新日志（V2.1.0 → V2.2）
