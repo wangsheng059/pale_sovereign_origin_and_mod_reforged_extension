@@ -259,7 +259,16 @@ pub(super) fn add_mentor_actions(
     if a.can_second_wind_wait() {
         push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 94));
     }
-    if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * 0.50 {
+    let n_active_foes_m = foes.iter().filter(|&&fi| b.actors[fi].morale != MORALE_FLEEING).count();
+    let rec_min_m = if is_overwhelming_endgame_mopup(b, side, foes, n_active_foes_m)
+        && my_zoc == 0
+        && a.hp_pct() > 0.45
+    {
+        0.85f32
+    } else {
+        0.50f32
+    };
+    if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_min_m {
         let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
         push_cand_dedup(alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 88));
     }

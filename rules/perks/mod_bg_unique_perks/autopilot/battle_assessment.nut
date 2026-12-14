@@ -599,7 +599,7 @@ foreach (_k, _v in {
             || skills.hasSkill("actives.drums_of_war")
             || skills.hasSkill("actives.warcry") || skills.hasSkill("actives.rf_command")
             || skills.hasSkill("actives.rf_hold_steady") || skills.hasSkill("perk.captain")
-            || skills.hasSkill("perk.rf_inspiring_presence") || skills.hasSkill("effects.rf_faction_banner");
+            || skills.hasSkill("perk.inspiring_presence") || skills.hasSkill("effects.rf_faction_banner");
 
         local kitScore = 0.0;
         if (isCaster) kitScore += 46.0;
@@ -1397,10 +1397,31 @@ foreach (_k, _v in {
             || (knownActiveEnemies <= 5 && effAllies >= knownActiveEnemies + 2.2 && pressureIndex <= 0.96)
         );
         local regime = isPressure ? "PRESSURE" : (isCrushing ? "CRUSHING" : (isFavorable ? "FAVORABLE" : "EVEN"));
-        if (isCrushing)
+        local onlyRangedOrFleeing = (enemies.len() > 0 && activeEnemies > 0 && enemyStrongMelee == 0);
+        if (onlyRangedOrFleeing)
+        {
+            foreach (efM in enemies)
+            {
+                if (efM.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local pfM = this.getUnitDynamicProfile(efM);
+                if (!pfM.HasProjectileRanged)
+                {
+                    onlyRangedOrFleeing = false;
+                    break;
+                }
+            }
+        }
+        local strictEndgameMopUp = !fogConcealed && !pub.HasUndiscovered && !isPressure && (
+            isRetreating
+            || (activeEnemies == 0 && enemies.len() > 0)
+            || (round >= 4 && knownActiveEnemies <= 3 && effAllies >= knownActiveEnemies * 2.0 && brothers.len() >= 4)
+            || (round >= 4 && onlyRangedOrFleeing && knownActiveEnemies <= 4 && effAllies >= knownActiveEnemies + 2.0)
+        );
+        if (isCrushing || strictEndgameMopUp)
         {
             holdLine = false;
             noEnemyRanged = false;
+            holdingHighGroundDef = false;
         }
 
         // Gen 41: Compute and cache company-level Round-1 opening terrain plan (SEIZE_FORWARD / FALLBACK_REAR / NONE)
@@ -1446,6 +1467,7 @@ foreach (_k, _v in {
             IsPressure = isPressure,
             IsFavorable = (isFavorable || isCrushing),
             IsCrushing = isCrushing,
+            EndgameMopUp = strictEndgameMopUp,
             FrontlineMinDist = frontlineMinDist,
             EngagedBrothers = engagedBrothers,
             RangedAdvantage = rangedAdvantage,

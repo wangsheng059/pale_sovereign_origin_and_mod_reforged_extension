@@ -819,6 +819,14 @@ impl FlatActor {
         (v * self.pale.chill_mult() + 1e-6).floor() as i32
     }
 
+    /// True when Reforged `perk.inspiring_presence` is active on this actor
+    /// (`IsForceEnabled == true` or holding a banner weapon).
+    #[inline]
+    pub fn has_inspiring_presence_active(&self) -> bool {
+        self.inspiring_presence >= 2
+            || (self.inspiring_presence == 1 && (self.flags2 & FL2_HAS_BANNER) != 0)
+    }
+
     #[inline]
     pub fn dynamic_ap_max(&self) -> i16 {
         let tempo_ap = if self.is_tempo_enabled() { self.tempo_ap_bonus as i16 } else { 0 };
@@ -826,6 +834,7 @@ impl FlatActor {
         let mut m = self.ap_max
             + (self.vigilant_ap_bonus as i16)
             + (self.frenzy_ap_bonus as i16)
+            + (self.inspiring_ap_bonus as i16)
             + unst_ap
             + tempo_ap;
         if (self.effects & EFF_GRAFT_TENDON) != 0 {
@@ -892,6 +901,9 @@ impl FlatActor {
             }
             if self.frenzy_ap_bonus > 0 {
                 ap_u -= self.frenzy_ap_bonus as i16;
+            }
+            if self.inspiring_ap_bonus > 0 {
+                ap_u -= self.inspiring_ap_bonus as i16;
             }
             if (self.perks2 & PERK2_UNSTOPPABLE) != 0 && self.unstoppable_stacks > 0 {
                 ap_u -= self.unstoppable_stacks as i16;

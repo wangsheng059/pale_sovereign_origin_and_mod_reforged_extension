@@ -298,6 +298,9 @@ pub struct FlatActor {
     // Gen 88 Round 5.2: Turn-scoped AP/Init dynamic modifiers (`effects.bgp_frenzy`, `perk.rf_unstoppable`)
     pub frenzy_ap_bonus: i8,
     pub frenzy_pending_ap: u8,
+    // Reforged `perk.inspiring_presence` (`0`=none, `1`=banner-gated, `2`=force-enabled) and turn-scoped `+3 AP` buff
+    pub inspiring_presence: u8,
+    pub inspiring_ap_bonus: i8,
     pub unstoppable_stacks: u8,
     pub unstoppable_gaining: u8,
     // Gen 88 Round 5.3: Bag-bomb subtype mask, Command Link -> Frenzy rollout state, and #81 body-part blunt injury pool
@@ -643,6 +646,8 @@ impl Default for FlatActor {
             taunt_def_pen: 0,
             frenzy_ap_bonus: 0,
             frenzy_pending_ap: 0,
+            inspiring_presence: 0,
+            inspiring_ap_bonus: 0,
             unstoppable_stacks: 0,
             unstoppable_gaining: 0,
             bag_bomb_mask: 0,

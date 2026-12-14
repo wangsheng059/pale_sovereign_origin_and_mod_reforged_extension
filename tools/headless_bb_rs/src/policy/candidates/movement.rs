@@ -136,7 +136,10 @@ pub(super) fn add_movement_actions(
             }
             false
         };
-        let holding_hg_c = side == 0 && b.round <= 6
+        let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
+        let is_bannerman_c = (a.flags2 & FL2_HAS_BANNER) != 0 || (a.skills & SK_RALLY) != 0;
+        let holding_hg_c = !overwhelming_mopup
+            && side == 0 && b.round <= 6
             && engaged_allies_pre == 0
             && n_ranged_foes <= n_ranged_allies_c
             && n_priest_foes_c == 0
@@ -208,6 +211,65 @@ pub(super) fn add_movement_actions(
             }
         }
         let non_lw_melee_c = !a.is_ranged() && !a.is_chief() && (a.perks & PERK_LONE_WOLF) == 0;
+        // Proactive safe Bannerman Row-2 centering score: maximizes 4-hex Resolve aura coverage
+        // AND dist==1 adjacency to engaged/frontline allies (Reforged `perk.inspiring_presence` +3 AP),
+        // anchored near the living melee centroid so the Bannerman neither retreats to the rear nor drifts to a flank.
+        let banner_tile_score = |tile: i16| -> f32 {
+            let mut sc = 0.0f32;
+            let mut insp_adj_cnt = 0i32;
+            let insp_active = a.has_inspiring_presence_active();
+            for j in 0..b.n_actors {
+                if j == uid {
+                    continue;
+                }
+                let al = &b.actors[j];
+                if !al.alive() || al.non_combatant() || al.side != side || al.is_summon() || al.tile < 0 {
+                    continue;
+                }
+                let d_al = b.map.tile_dist(tile, al.tile);
+                if d_al <= 4 {
+                    sc += if !al.is_undead() { 2.2 } else { 0.4 };
+                    if !al.is_ranged() && !al.is_chief() {
+                        sc += 0.8;
+                    }
+                    if !al.is_undead() && al.morale <= MORALE_WAVERING {
+                        sc += 1.0;
+                    }
+                }
+                if d_al == 1
+                    && al.faction == a.faction
+                    && !al.is_ranged()
+                    && !al.is_chief()
+                    && al.morale != MORALE_FLEEING
+                    && insp_adj_cnt < 3
+                {
+                    let al_eng = zoc_count_at(b, al.tile, al.side) > 0;
+                    let mut al_foe_d = 99i32;
+                    for &fi in foes {
+                        if n_active_foes == 0 || b.actors[fi].morale != MORALE_FLEEING {
+                            al_foe_d = al_foe_d.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                        }
+                    }
+                    if al_eng {
+                        sc += if insp_active { 4.5 } else { 1.6 };
+                        insp_adj_cnt += 1;
+                    } else if al_foe_d <= 2 {
+                        sc += if insp_active { 2.2 } else { 0.8 };
+                        insp_adj_cnt += 1;
+                    }
+                }
+            }
+            if anc_cnt_c >= 2 && anc_tile_c >= 0 {
+                let d_anc = b.map.tile_dist(tile, anc_tile_c);
+                sc -= ((d_anc - 1).max(0) as f32) * 1.5;
+            }
+            sc
+        };
+        let cur_banner_sc = if is_bannerman_c && !a.is_chief() && !a.is_ranged() {
+            banner_tile_score(a.tile)
+        } else {
+            0.0
+        };
         let mut cov_items: Vec<(f32, i16)> = Vec::new();
         let mut flk_items: Vec<(f32, i16)> = Vec::new();
         for ri in 0..rg.n_reach {
@@ -216,6 +278,28 @@ pub(super) fn add_movement_actions(
             let ap_left = a.ap - rg.best_ap[tu];
             let dz = zoc_count_at(b, t, side);
             let lvl_gain = (b.map.levels[tu] - cur_lvl) as f32;
+            // Proactive safe (`dz == 0`) Bannerman aura & Inspiring Presence centering candidate (`move_cover`, kind=15)
+            if is_bannerman_c
+                && !a.is_chief()
+                && !a.is_ranged()
+                && dz == 0
+                && t != a.tile
+                && !(holding_hg_c && (b.map.levels[tu] as i32) <= min_ally_lvl_c)
+            {
+                let t_ban_sc = banner_tile_score(t);
+                let ban_gain = t_ban_sc - cur_banner_sc;
+                if ban_gain > 2.0 {
+                    let fire_pen_b = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                        18.0
+                    } else {
+                        0.0
+                    };
+                    let ban_cand_sc = 18.0 + ban_gain * 3.5 + lvl_gain * 3.0 - (rg.best_ap[tu] as f32) * 0.4 - fire_pen_b;
+                    if ban_cand_sc > 16.0 {
+                        cov_items.push((ban_cand_sc, t));
+                    }
+                }
+            }
             // Gen 86.3: Safe Mentor squad-cohesion follow candidate (`move_cover`, kind=15) when squad advances ahead of Mentor!
             if a.is_chief() && !holding_hg_c && dz == 0 && chief_pack_tile >= 0
                 && chief_cur_pack_d >= 3 && min_foe_d >= chief_front_melee_d + 2 && t != a.tile
@@ -757,7 +841,7 @@ pub(super) fn add_movement_actions(
                         continue;
                     }
                     let arm_brk_heavy = arm_breaker_c && !fe.is_ranged() && (fe.body_arm + fe.head_arm) >= 200;
-                    let is_foc = is_side_focus_target(b, side, fi) || fe.hp_pct() <= 0.60 || (fe.flags & FL_HVT_CASTER) != 0 || arm_brk_heavy;
+                    let is_foc = overwhelming_mopup || is_side_focus_target(b, side, fi) || fe.hp_pct() <= 0.60 || (fe.flags & FL_HVT_CASTER) != 0 || arm_brk_heavy;
                     if !is_foc {
                         continue;
                     }
@@ -783,6 +867,16 @@ pub(super) fn add_movement_actions(
                         // Gen 86.1 High-Ground Line Lock: forbid solo downhill/flat charges ahead of our defended ridge unless executing a same-turn lethal!
                         if holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c
                             && !(can_strike_now && (fe.hp <= 25 || fe.hp_pct() <= 0.40))
+                        {
+                            continue;
+                        }
+                        // Bannerman flank-drift guard: never chase a lone flank enemy >4 hexes from the melee anchor unless executing a same-turn lethal!
+                        if is_bannerman_c
+                            && anc_cnt_c >= 2
+                            && anc_tile_c >= 0
+                            && b.map.tile_dist(t, anc_tile_c) > 4
+                            && b.map.tile_dist(t, anc_tile_c) > cur_anc_d_c
+                            && !(can_strike_now && fe.hp <= 25)
                         {
                             continue;
                         }
@@ -908,10 +1002,15 @@ pub(super) fn add_movement_actions(
                         && ranged_keep_shot_ok
                         && nm > min_foe_d
                         && nm <= 8;
-                    let healthy_melee_kite = !a.is_ranged() && a.hp_pct() > 0.62
+                    let flat_retreat_breaks_line = !holding_hg_c
+                        && t_lvl <= cur_lvl
+                        && (front_ally_melee_d < min_foe_d
+                            || (anc_cnt_c >= 2 && anc_tile_c >= 0 && b.map.tile_dist(t, anc_tile_c) > cur_anc_d_c));
+                    let healthy_melee_kite = !a.is_ranged() && !is_bannerman_c && a.hp_pct() > 0.62
                         && b.round <= 2 && n_ranged_foes == 0 && engaged_allies_pre == 0
                         && (3..=6).contains(&min_foe_d) && nm > min_foe_d && nm <= min_foe_d + 2
-                        && (t_lvl > cur_lvl || has_ally_within_2);
+                        && (t_lvl > cur_lvl || has_ally_within_2)
+                        && !flat_retreat_breaks_line;
                     let hg_regroup = holding_hg_c && (cur_lvl as i32) <= min_ally_lvl_c
                         && nm > min_foe_d && (t_lvl > cur_lvl || has_elev_ally_within_2);
                     let choke_or_lure = exact_uphill_bait

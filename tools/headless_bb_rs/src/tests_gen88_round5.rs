@@ -2502,3 +2502,395 @@ fn test_r5_35_max_skill_slots_24_and_authentic_search_4table() {
     let c_pum = dec.pre_prune_cands.iter().find(|c| c.kind == 9).expect("rf_pummel from slot #21");
     assert_eq!(smaps[ruid].resolve_selected_skill_id(&st.actors[ruid], c_pum), "actives.rf_pummel");
 }
+
+#[test]
+fn test_stage5_fix1_r1_healthy_2h_no_flat_retreat_away_from_frontline() {
+    // Reproduces AncientMid R1: healthy 2H Greatsword at (13,15) beside frontline shieldbearers (13,16)-(13,18)
+    // with backline archers at (11,14)-(11,16) and melee Ancient Dead at x=17 (0 ranged foes, flat terrain).
+    // Flat `move_retreat` pulling the 2H away from the melee anchor must be blocked; genuine uphill climb remains allowed.
+    let payload = json!({
+        "w": 24, "h": 24, "round": 1, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 11, 12, 13, 20, 21], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 13, "y": 15, "hp": 90, "hpMax": 90,
+                "bArm": 210, "bArmMax": 210, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 82, "rsk": 35, "mdef": 20, "rdef": 8, "init": 105,
+                "dMin": 85, "dMax": 100, "mor": 3, "pAp": 6, "pMaxR": 1, "is2H": true, "turnDone": 0,
+                "skSlots": [["actives.overhead_strike", 6, 15, 1, 1, 5, 9, 100, 100, 30, 0]]
+            },
+            {
+                "id": 11, "side": 0, "x": 13, "y": 16, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 35, "rdef": 20, "init": 95,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 12, "side": 0, "x": 13, "y": 17, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 35, "rdef": 20, "init": 94,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 13, "side": 0, "x": 11, "y": 15, "hp": 70, "hpMax": 70,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 50, "rsk": 80, "mdef": 10, "rdef": 15, "init": 110,
+                "dMin": 45, "dMax": 65, "mor": 3, "pAp": 4, "pMaxR": 6, "isRng": true, "ammo": 10, "turnDone": 1
+            },
+            {
+                "id": 20, "side": 1, "x": 17, "y": 15, "hp": 70, "hpMax": 70,
+                "bArm": 130, "bArmMax": 130, "hArm": 130, "hArmMax": 130,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 20, "rdef": 15, "init": 80,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 21, "side": 1, "x": 17, "y": 16, "hp": 70, "hpMax": 70,
+                "bArm": 130, "bArmMax": 130, "hArm": 130, "hArmMax": 130,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 20, "rdef": 15, "init": 79,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 410).expect("parse flat R1");
+    let cands_flat = crate::policy::generate_candidates_rs(&st, ruid, 32);
+    assert!(
+        !cands_flat.iter().any(|c| c.kind == crate::policy::MOVE_RETREAT_KIND),
+        "Healthy R1 2H on flat ground must NOT emit move_retreat pulling away from melee anchor! cands={:?}",
+        cands_flat
+    );
+    // Elevate rear ridge tiles (11,14) and (11,15) to level 1 -> genuine uphill retreat must still be preserved!
+    let mut payload_hill: serde_json::Value = serde_json::from_str(&payload).unwrap();
+    payload_hill["tiles"] = json!([[11, 14, 1, 0, 0], [11, 15, 1, 0, 0], [12, 14, 1, 0, 0]]);
+    let (st_hill, ruid_hill, _) =
+        parse_live_public_json_with_skill_maps(&payload_hill.to_string(), 410).expect("parse hill R1");
+    let cands_hill = crate::policy::generate_candidates_rs(&st_hill, ruid_hill, 32);
+    assert!(
+        cands_hill
+            .iter()
+            .any(|c| c.kind == crate::policy::MOVE_RETREAT_KIND && st_hill.map.levels[c.dest_tile as usize] > 0),
+        "Genuine uphill retreat onto elevated ridge must remain allowed!"
+    );
+}
+
+#[test]
+fn test_stage5_fix2_bannerman_no_healthy_retreat_and_proactive_row2_centering() {
+    // Healthy Bannerman with `perk.inspiring_presence` starts 2 hexes behind 3 engaged frontline allies
+    // at (10,16), with enemies engaged at x=15 (and one distant flank enemy at (10,10)).
+    // Must NOT emit `move_retreat` (47), MUST emit safe (`dz == 0`) Row-2 centering `move_cover` (15)
+    // moving closer to engaged frontline allies (dist==1 pocket + 4-hex Resolve aura), and must NOT flank-drift >4 hexes.
+    let payload = json!({
+        "w": 24, "h": 24, "round": 2, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 11, 12, 13, 20, 21, 22], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "fac": 1, "x": 10, "y": 16, "hp": 84, "hpMax": 84,
+                "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140,
+                "fat": 0, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 72, "rsk": 35, "mdef": 14, "rdef": 10, "init": 104,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 5, "pMaxR": 2,
+                "hasBan": true, "inspPres": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.impale", 5, 15, 1, 2, 0, 9, 100, 100, 30, 0],
+                    ["actives.rally_the_troops", 5, 25, 0, 4, 0, 8, 100, 0, 0, 0]
+                ]
+            },
+            {
+                "id": 11, "side": 0, "fac": 1, "x": 14, "y": 15, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 30, "rdef": 15, "init": 95,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 12, "side": 0, "fac": 1, "x": 14, "y": 16, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 30, "rdef": 15, "init": 94,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 13, "side": 0, "fac": 1, "x": 14, "y": 17, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 30, "rdef": 15, "init": 93,
+                "dMin": 40, "dMax": 55, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 20, "side": 1, "fac": 2, "x": 15, "y": 15, "hp": 80, "hpMax": 80,
+                "bArm": 130, "bArmMax": 130, "hArm": 130, "hArmMax": 130,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 15, "rdef": 10, "init": 80,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 21, "side": 1, "fac": 2, "x": 15, "y": 17, "hp": 80, "hpMax": 80,
+                "bArm": 130, "bArmMax": 130, "hArm": 130, "hArmMax": 130,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 15, "rdef": 10, "init": 79,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 22, "side": 1, "fac": 2, "x": 8, "y": 11, "hp": 45, "hpMax": 80,
+                "bArm": 60, "bArmMax": 100, "hArm": 60, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 30, "mdef": 10, "rdef": 10, "init": 78,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 411).expect("parse bannerman");
+    let cands = crate::policy::generate_candidates_rs(&st, ruid, 32);
+    assert!(
+        !cands.iter().any(|c| c.kind == crate::policy::MOVE_RETREAT_KIND),
+        "Healthy Bannerman must NOT emit move_retreat! cands={:?}",
+        cands
+    );
+    let front_mid = st.actors[2].tile;
+    let start_d = st.map.tile_dist(st.actors[ruid].tile, front_mid);
+    let has_safe_center = cands.iter().any(|c| {
+        c.kind == 15
+            && crate::hex::zoc_count_at(&st, c.dest_tile, 0) == 0
+            && st.map.tile_dist(c.dest_tile, front_mid) < start_d
+    });
+    assert!(
+        has_safe_center,
+        "Bannerman must get a safe (dz==0) Row-2 move_cover candidate stepping closer to the engaged frontline! cands={:?}",
+        cands
+    );
+    // Ensure Bannerman does not emit non-lethal flank-drift `move_engage` (>4 hexes from frontline anchor) toward enemy 22
+    let bad_flank = cands.iter().any(|c| {
+        c.kind == crate::policy::MOVE_ENGAGE_KIND
+            && st.map.tile_dist(c.dest_tile, front_mid) > 4
+    });
+    assert!(!bad_flank, "Bannerman must NOT flank-drift >4 hexes from frontline anchor!");
+}
+
+#[test]
+fn test_stage5_fix3_inspiring_presence_turn_start_plus3_ap_and_live_unbake() {
+    // Verify Reforged `perk.inspiring_presence` turn-start +3 AP:
+    // - Direct engaged same-faction ally adjacent (`dist==1`) to active Bannerman -> +3 AP (9 -> 12), cleared on turn end;
+    // - Indirectly engaged same-faction ally adjacent to Bannerman AND adjacent to an engaged same-faction ally -> +3 AP;
+    // - Bannerman himself does NOT self-buff; distance-2 / stunned / fleeing / different-faction ally gets 0;
+    // - Live JSON with `inspPres: 1, inspAp: 3, apMax: 12` unbakes cleanly to `ap_max == 9, dynamic_ap_max() == 12`.
+    let payload = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 11, "tq": [10, 11, 12, 13, 14, 20], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "fac": 1, "x": 6, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140,
+                "fat": 0, "fatMax": 110, "ap": 9, "apMax": 9,
+                "msk": 70, "rsk": 30, "mdef": 15, "rdef": 10, "init": 100,
+                "dMin": 40, "dMax": 50, "mor": 3, "pAp": 5, "pMaxR": 2,
+                "hasBan": true, "inspPres": 1, "turnDone": 0
+            },
+            {
+                "id": 11, "side": 0, "fac": 1, "x": 7, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 12, "apMax": 12, "inspAp": 3,
+                "msk": 85, "rsk": 30, "mdef": 25, "rdef": 10, "init": 95,
+                "dMin": 60, "dMax": 80, "mor": 3, "pAp": 6, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 12, "side": 0, "fac": 1, "x": 6, "y": 7, "hp": 85, "hpMax": 85,
+                "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180,
+                "fat": 0, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 20, "rdef": 10, "init": 94,
+                "dMin": 50, "dMax": 65, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 13, "side": 0, "fac": 1, "x": 4, "y": 6, "hp": 85, "hpMax": 85,
+                "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180,
+                "fat": 0, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 20, "rdef": 10, "init": 93,
+                "dMin": 50, "dMax": 65, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 14, "side": 0, "fac": 3, "x": 7, "y": 5, "hp": 85, "hpMax": 85,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 115, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 15, "rdef": 10, "init": 92,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 20, "side": 1, "fac": 2, "x": 8, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 130, "bArmMax": 130, "hArm": 130, "hArmMax": 130,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 15, "rdef": 10, "init": 80,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 412).expect("parse inspiring presence");
+    assert_eq!(st.actors[0].inspiring_presence, 1);
+    assert!(st.actors[0].has_inspiring_presence_active());
+    // Live unbaking check on root actor 11 (apMax=12 with inspAp=3 -> unbaked base ap_max=9, dynamic=12)
+    assert_eq!(st.actors[ruid].ap_max, 9, "Live inspAp=3 must unbake cleanly from apMax=12 -> base ap_max=9");
+    assert_eq!(st.actors[ruid].inspiring_ap_bonus, 3);
+    assert_eq!(st.actors[ruid].dynamic_ap_max(), 12);
+
+    // End turn clears inspiring_ap_bonus -> next turn starts fresh
+    st.actors[ruid].is_turn_done = 1;
+    st.actors[ruid].turn_started = 1;
+    on_actor_turn_end(&mut st, ruid);
+    assert_eq!(st.actors[ruid].inspiring_ap_bonus, 0);
+    assert_eq!(st.actors[ruid].dynamic_ap_max(), 9);
+
+    let reset_for_start = |b: &mut FlatBattleState, u: usize| {
+        b.actors[u].turn_started = 0;
+        b.actors[u].is_turn_done = 0;
+        b.actors[u].inspiring_ap_bonus = 0;
+    };
+
+    // Direct engaged ally 11 (dist==1 to Bannerman 10 AND dist==1 to enemy 20) -> +3 AP
+    reset_for_start(&mut st, 1);
+    on_actor_turn_start(&mut st, 1);
+    assert_eq!(st.actors[1].inspiring_ap_bonus, 3);
+    assert_eq!(st.actors[1].ap, 12, "Direct engaged ally adjacent to Bannerman must gain +3 AP (12 AP)");
+
+    // Indirectly engaged ally 12 (dist==1 to Bannerman 10 AND dist==1 to engaged ally 11) -> +3 AP
+    assert_eq!(st.map.tile_dist(st.actors[2].tile, st.actors[0].tile), 1);
+    assert_eq!(st.map.tile_dist(st.actors[2].tile, st.actors[1].tile), 1);
+    reset_for_start(&mut st, 2);
+    on_actor_turn_start(&mut st, 2);
+    assert_eq!(st.actors[2].inspiring_ap_bonus, 3);
+    assert_eq!(st.actors[2].ap, 12, "Ally adjacent to Bannerman and to an engaged same-faction ally must gain +3 AP");
+
+    // Bannerman 10 does NOT self-buff
+    reset_for_start(&mut st, 0);
+    on_actor_turn_start(&mut st, 0);
+    assert_eq!(st.actors[0].inspiring_ap_bonus, 0);
+    assert_eq!(st.actors[0].ap, 9, "Bannerman must not self-buff with inspiring_presence");
+
+    // Distance-2 ally 13 gets 0 AP
+    reset_for_start(&mut st, 3);
+    on_actor_turn_start(&mut st, 3);
+    assert_eq!(st.actors[3].inspiring_ap_bonus, 0);
+    assert_eq!(st.actors[3].ap, 9);
+
+    // Different-faction ally 14 (fac=3 != 1) gets 0 AP
+    reset_for_start(&mut st, 4);
+    on_actor_turn_start(&mut st, 4);
+    assert_eq!(st.actors[4].inspiring_ap_bonus, 0);
+    assert_eq!(st.actors[4].ap, 9);
+
+    // Unequip banner on Bannerman -> banner-gated (1) deactivates, force-enabled (2) stays active
+    st.actors[0].flags2 &= !FL2_HAS_BANNER;
+    assert!(!st.actors[0].has_inspiring_presence_active());
+    reset_for_start(&mut st, 1);
+    on_actor_turn_start(&mut st, 1);
+    assert_eq!(st.actors[1].inspiring_ap_bonus, 0);
+    assert_eq!(st.actors[1].ap, 9);
+
+    st.actors[0].inspiring_presence = 2;
+    assert!(st.actors[0].has_inspiring_presence_active());
+    reset_for_start(&mut st, 1);
+    on_actor_turn_start(&mut st, 1);
+    assert_eq!(st.actors[1].inspiring_ap_bonus, 3);
+    assert_eq!(st.actors[1].ap, 12);
+}
+
+#[test]
+fn test_stage5_fix4_overwhelming_mopup_tightens_recover_and_unlocks_high_ground() {
+    // 6 living allies on high ground (lvl=1) vs 2 remaining active Goblin archers on flat ground (lvl=0),
+    // root actor healthy at 65% fatigue, my_zoc == 0.
+    // - At Round 5 (strict overwhelming mop-up): standard `recover` (kind=2) at 65% fat is suppressed
+    //   (still allowed at 90% fat!), and downhill `move_engage`/`step_and_attack` onto lvl=0 IS allowed!
+    // - At Round 2 with 6 active foes (normal early/mid high-ground defense): `recover` at 65% fat IS allowed
+    //   and downhill charges off high ground remain strictly locked!
+    let make_payload = |round: i32, fat: i32, extra_foes: bool| -> String {
+        let mut actors = vec![
+            json!({
+                "id": 10, "side": 0, "x": 10, "y": 10, "hp": 90, "hpMax": 90,
+                "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180,
+                "fat": fat, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 30, "mdef": 25, "rdef": 10, "init": 100,
+                "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 30, 0],
+                    ["actives.recover", 9, 0, 0, 0, 0, 8, 100, 0, 0, 0]
+                ]
+            }),
+            json!({"id": 11, "side": 0, "x": 10, "y": 11, "hp": 90, "hpMax": 90, "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180, "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 30, "mdef": 25, "rdef": 10, "init": 98, "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}),
+            json!({"id": 12, "side": 0, "x": 10, "y": 12, "hp": 90, "hpMax": 90, "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180, "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 30, "mdef": 25, "rdef": 10, "init": 97, "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}),
+            json!({"id": 13, "side": 0, "x": 9, "y": 10, "hp": 90, "hpMax": 90, "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180, "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 30, "mdef": 25, "rdef": 10, "init": 96, "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}),
+            json!({"id": 14, "side": 0, "x": 9, "y": 11, "hp": 90, "hpMax": 90, "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180, "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 30, "mdef": 25, "rdef": 10, "init": 95, "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}),
+            json!({"id": 15, "side": 0, "x": 9, "y": 12, "hp": 90, "hpMax": 90, "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180, "fat": 20, "fatMax": 100, "ap": 9, "apMax": 9, "msk": 80, "rsk": 30, "mdef": 25, "rdef": 10, "init": 94, "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0}),
+            json!({"id": 20, "side": 1, "x": 13, "y": 10, "hp": 50, "hpMax": 50, "bArm": 30, "bArmMax": 30, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 90, "ap": 9, "apMax": 9, "msk": 55, "rsk": 70, "mdef": 12, "rdef": 15, "init": 110, "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 6, "isRng": true, "ammo": 8, "turnDone": 0}),
+            json!({"id": 21, "side": 1, "x": 13, "y": 11, "hp": 50, "hpMax": 50, "bArm": 30, "bArmMax": 30, "hArm": 30, "hArmMax": 30, "fat": 0, "fatMax": 90, "ap": 9, "apMax": 9, "msk": 55, "rsk": 70, "mdef": 12, "rdef": 15, "init": 109, "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 6, "isRng": true, "ammo": 8, "turnDone": 0}),
+        ];
+        if extra_foes {
+            // Make foes melee so `holding_hg_c` is active on early-game Round 2 (n_ranged_foes == 0)
+            actors[6]["isRng"] = json!(false);
+            actors[6]["pMaxR"] = json!(1);
+            actors[7]["isRng"] = json!(false);
+            actors[7]["pMaxR"] = json!(1);
+            for k in 0..4 {
+                actors.push(json!({
+                    "id": 22 + k, "side": 1, "x": 13, "y": 9 + k, "hp": 80, "hpMax": 80,
+                    "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                    "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                    "msk": 65, "rsk": 30, "mdef": 15, "rdef": 10, "init": 85 - k,
+                    "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }));
+            }
+        }
+        let mut tiles = Vec::new();
+        for x in 9..=10 {
+            for y in 10..=12 {
+                tiles.push(json!([x, y, 1, 0, 0]));
+            }
+        }
+        json!({
+            "w": 20, "h": 20, "round": round, "night": false, "oath": 0,
+            "rootId": 10, "tq": [10, 11, 20], "tiles": tiles, "actors": actors
+        })
+        .to_string()
+    };
+
+    // Case A: Round 5 strict overwhelming mop-up at 65% fat -> NO priority recover (`prio >= 80`), YES downhill pursuit!
+    let (st_mop, ruid_mop, _) = parse_live_public_json_with_skill_maps(&make_payload(5, 65, false), 413).expect("parse mopup");
+    let cands_mop_6 = crate::policy::generate_candidates_rs(&st_mop, ruid_mop, 6);
+    assert!(
+        !cands_mop_6.iter().any(|c| c.kind == 2),
+        "Overwhelming mop-up at 65% fat must suppress non-emergency Recover! cands={:?}",
+        cands_mop_6
+    );
+    let cands_mop_32 = crate::policy::generate_candidates_rs(&st_mop, ruid_mop, 32);
+    assert!(
+        cands_mop_32.iter().any(|c| (c.kind == crate::policy::MOVE_ENGAGE_KIND || c.kind == crate::policy::STEP_AND_ATTACK_KIND) && st_mop.map.levels[c.dest_tile as usize] == 0),
+        "Overwhelming mop-up must unlock downhill pursuit off high ground! cands={:?}",
+        cands_mop_32
+    );
+
+    // Case B: Round 5 overwhelming mop-up at 90% fat -> exhausted actor STILL allowed to Recover!
+    let (st_exh, ruid_exh, _) = parse_live_public_json_with_skill_maps(&make_payload(5, 90, false), 414).expect("parse exhausted");
+    let cands_exh = crate::policy::generate_candidates_rs(&st_exh, ruid_exh, 6);
+    assert!(
+        cands_exh.iter().any(|c| c.kind == 2),
+        "Exhausted (>=85% fat) actor must still be allowed to Recover even during mop-up!"
+    );
+
+    // Case C: Round 2 normal high-ground defense (6 vs 6 active foes) -> Recover at 65% fat IS preserved AND downhill charge remains locked!
+    let (st_early, ruid_early, _) = parse_live_public_json_with_skill_maps(&make_payload(2, 65, true), 415).expect("parse early hg");
+    let cands_early = crate::policy::generate_candidates_rs(&st_early, ruid_early, 6);
+    assert!(
+        cands_early.iter().any(|c| c.kind == 2),
+        "Early-game non-mop-up Recover at 65% fat must remain untouched!"
+    );
+    let cands_early_32 = crate::policy::generate_candidates_rs(&st_early, ruid_early, 32);
+    assert!(
+        !cands_early_32.iter().any(|c| c.kind == crate::policy::MOVE_ENGAGE_KIND && st_early.map.levels[c.dest_tile as usize] == 0),
+        "Early-game high-ground defense must NOT be weakened — downhill move_engage must stay locked! cands={:?}",
+        cands_early_32
+    );
+}

@@ -325,6 +325,59 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     {
         b.actors[uid].unstoppable_stacks = 0;
     }
+    // Reforged `perk.inspiring_presence` (`rf_inspiring_presence_buff_effect.onTurnStart`):
+    // Non-fleeing, non-stunned actor starting turn adjacent (`dist == 1`) to an active same-faction inspirer
+    // while adjacent to a hostile (or having an adjacent same-faction ally adjacent to a hostile) gains +3 AP this turn.
+    b.actors[uid].inspiring_ap_bonus = 0;
+    if !b.actors[uid].is_stunned()
+        && b.actors[uid].morale != MORALE_FLEEING
+        && b.actors[uid].tile >= 0
+    {
+        let u_tile = b.actors[uid].tile;
+        let u_side = b.actors[uid].side;
+        let u_fac = b.actors[uid].faction;
+        let has_adj_hostile = |tile: i16| -> bool {
+            for d0 in 0..6 {
+                let nb = b.map.neighbors[tile as usize][d0];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                    let hu = b.occ_actor[nb as usize] as usize;
+                    let h = &b.actors[hu];
+                    if h.alive() && !h.non_combatant() && h.side != u_side {
+                        return true;
+                    }
+                }
+            }
+            false
+        };
+        let mut has_inspirer = false;
+        let mut has_adj_enemy = has_adj_hostile(u_tile);
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[u_tile as usize][d0];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let au = b.occ_actor[nb as usize] as usize;
+                if au == uid {
+                    continue;
+                }
+                let al = &b.actors[au];
+                if al.alive()
+                    && !al.non_combatant()
+                    && al.side == u_side
+                    && al.faction == u_fac
+                    && al.tile >= 0
+                {
+                    if !has_inspirer && al.has_inspiring_presence_active() {
+                        has_inspirer = true;
+                    }
+                    if !has_adj_enemy && has_adj_hostile(al.tile) {
+                        has_adj_enemy = true;
+                    }
+                }
+            }
+        }
+        if has_inspirer && has_adj_enemy {
+            b.actors[uid].inspiring_ap_bonus = 3;
+        }
+    }
     b.actors[uid].ap = b.actors[uid].dynamic_ap_max();
     if b.actors[uid].uses_fatigue() {
         let mut eff_rec = b.actors[uid].fat_rec as f32;
@@ -489,6 +542,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         a.unstoppable_gaining = 0;
     }
     a.frenzy_ap_bonus = 0;
+    a.inspiring_ap_bonus = 0;
     // Reforged `perk.rf_vigilant`: carry over half of unused AP to next turn (uncapped in live Reforged!)
     a.vigilant_ap_bonus = if (a.perks2 & PERK2_VIGILANT) != 0 {
         (a.ap / 2).clamp(0, 30) as i8

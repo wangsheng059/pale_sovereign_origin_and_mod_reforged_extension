@@ -765,6 +765,12 @@ fn parse_live_public_value_inner(
             if av.get("frzPendAp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n > 0))).unwrap_or(false) {
                 a.frenzy_pending_ap = 1;
             }
+            if let Some(ip) = av.get("inspPres").and_then(|x| x.as_u64().or_else(|| x.as_bool().map(|b| if b { 1 } else { 0 }))) {
+                a.inspiring_presence = ip.min(2) as u8;
+            }
+            if let Some(iap) = av.get("inspAp").and_then(|x| x.as_i64()) {
+                a.inspiring_ap_bonus = iap.clamp(0, 6) as i8;
+            }
             if let Some(lvl) = av.get("lvl").and_then(|x| x.as_u64()) {
                 a.actor_level = lvl.clamp(1, 255) as u8;
             }

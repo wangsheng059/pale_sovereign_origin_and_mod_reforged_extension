@@ -1181,6 +1181,27 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         s += ",\"hasBan\":true";
                 }
             } catch (eBn) {}
+            try {
+                local ipSk = uSk.getSkillByID("perk.inspiring_presence");
+                if (ipSk != null)
+                {
+                    local ipForce = false;
+                    try { if (ipSk.m.IsForceEnabled) ipForce = true; } catch (eIPF) {}
+                    s += ",\"inspPres\":" + (ipForce ? 2 : 1);
+                }
+                local ipBuf = uSk.getSkillByID("effects.rf_inspiring_presence_buff");
+                if (ipBuf != null)
+                {
+                    local ipAct = false;
+                    try { if (ipBuf.m.IsInEffect) ipAct = true; } catch (eIPA) {}
+                    if (ipAct)
+                    {
+                        local ipAp = 3;
+                        try { ipAp = ipBuf.m.BonusActionPoints.tointeger(); } catch (eIPB) {}
+                        if (ipAp > 0) s += ",\"inspAp\":" + ipAp;
+                    }
+                }
+            } catch (eIP) {}
             if (uSk.hasSkill("actives.horrific_scream")) s += ",\"canScream\":true";
             if (uSk.hasSkill("actives.horror")) s += ",\"canHorror\":true";
             if (uSk.hasSkill("actives.miasma")) s += ",\"canMiasma\":true";

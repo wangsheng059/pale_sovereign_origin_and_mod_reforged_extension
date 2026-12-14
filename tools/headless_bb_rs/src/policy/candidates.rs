@@ -166,6 +166,50 @@ fn finish_candidates(
     out
 }
 
+/// Strict overwhelming endgame mop-up detector:
+/// NEVER fires in Rounds 1-3 while active foes remain (protects all early/mid high-ground defense).
+/// Fires ONLY when:
+/// - zero non-fleeing foes remain (`n_active_foes == 0`), OR
+/// - `round >= 4`, `<= 3` non-fleeing foes remain, and `>= 2x` living non-fleeing non-summon allies (min 4), OR
+/// - `round >= 4`, only fleeing + pure-ranged kiting foes (`<= 4` active) remain, and `>= n_active_foes + 2` living allies.
+pub(super) fn is_overwhelming_endgame_mopup(
+    b: &FlatBattleState,
+    side: u8,
+    foes: &[usize],
+    n_active_foes: usize,
+) -> bool {
+    if foes.is_empty() {
+        return false;
+    }
+    if n_active_foes == 0 {
+        return true;
+    }
+    if b.round < 4 {
+        return false;
+    }
+    let mut n_living_allies = 0usize;
+    for j in 0..b.n_actors {
+        let al = &b.actors[j];
+        if al.alive()
+            && !al.non_combatant()
+            && al.side == side
+            && !al.is_summon()
+            && al.morale != MORALE_FLEEING
+            && al.tile >= 0
+        {
+            n_living_allies += 1;
+        }
+    }
+    if n_active_foes <= 3 && n_living_allies >= (n_active_foes * 2).max(4) {
+        return true;
+    }
+    let all_active_ranged = foes.iter().all(|&fi| {
+        let fe = &b.actors[fi];
+        fe.morale == MORALE_FLEEING || (fe.is_ranged() && (fe.flags & FL_HVT_CASTER) == 0)
+    });
+    all_active_ranged && n_active_foes <= 4 && n_living_allies >= n_active_foes + 2
+}
+
 /// Generate up to `max_k` strictly Reforged-0.9.3-legal atomic candidates at a decision node.
 /// Gen 79 Phase 1: supports `K <= 32` root multi-target / multi-tile competition AND `K = 6` diverse internal nodes.
 pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> Vec<CandidateAction> {
@@ -243,7 +287,14 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                 }
             }
             if can_use_recover(&a) && a.fat > 0 {
-                let rec_min_m = if my_zoc >= 1 { 0.65f32 } else { 0.45f32 };
+                let ov_m = is_overwhelming_endgame_mopup(b, side, &foes[..nf], n_active_foes);
+                let rec_min_m = if ov_m && my_zoc == 0 && a.hp_pct() > 0.45 {
+                    0.85f32
+                } else if my_zoc >= 1 {
+                    0.65f32
+                } else {
+                    0.45f32
+                };
                 let rec_p = if (a.fat as f32) >= (a.fat_max as f32) * rec_min_m {
                     80 + ((a.fat * 20) / a.fat_max.max(1))
                 } else {
@@ -354,8 +405,15 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     }
 
     // === B. Standard Frontline / Flanker / Ranged / Hybrid Atomic Forks (Kinds 1..19, 32..48, Multi-Target/Multi-Tile!) ===
-    // 1. Legal Reforged Recover (HARD CONSTRAINT: never after move/skill/Berserk; higher bar inside melee ZoC!)
-    let rec_min_frac = if my_zoc >= 1 { 0.65f32 } else { 0.45f32 };
+    // 1. Legal Reforged Recover (HARD CONSTRAINT: never after move/skill/Berserk; higher bar inside melee ZoC or strict overwhelming mop-up!)
+    let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, &foes[..nf], n_active_foes);
+    let rec_min_frac = if overwhelming_mopup && my_zoc == 0 && a.hp_pct() > 0.45 {
+        0.85f32
+    } else if my_zoc >= 1 {
+        0.65f32
+    } else {
+        0.45f32
+    };
     if can_use_recover(&a) {
         let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
         if (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {

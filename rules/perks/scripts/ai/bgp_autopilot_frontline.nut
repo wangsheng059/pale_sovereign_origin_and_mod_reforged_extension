@@ -2787,6 +2787,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         local allowTerrainAnchor = !inZoC && !_entity.getCurrentProperties().IsRooted
             && (info.EnemyMiasmaPriests == 0 || myTile.IsBadTerrain) && ::Time.getRound() < 10
             && (_entity.getActionPoints() >= _entity.getActionPointsMax() || myTile.IsBadTerrain)
+            && ((!info.IsCrushing && !(("EndgameMopUp" in info) && info.EndgameMopUp)) || myTile.IsBadTerrain)
             && !(::Time.getRound() <= 2 && info.OpeningPlan != null && info.OpeningPlan.Mode != "NONE" && !myTile.IsBadTerrain)
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")

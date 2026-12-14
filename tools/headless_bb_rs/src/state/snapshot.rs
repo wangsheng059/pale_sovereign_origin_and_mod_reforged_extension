@@ -301,6 +301,8 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         a.passing_step_cfg &= !PSCFG_REQ_CUTTING;
                     } else if ps == "perk.rf_swordmaster_blade_dancer" {
                         a.passing_step_cfg &= !PSCFG_REQ_OFFHAND_FREE;
+                    } else if ps == "perk.inspiring_presence" {
+                        a.inspiring_presence = a.inspiring_presence.max(1);
                     }
                 }
             }
