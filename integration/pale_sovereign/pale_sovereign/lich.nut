@@ -134,9 +134,12 @@ S.applyLichLook <- function( _entity )
             local app = items.getAppearance();
             if (app != null && ::doesBrushExist("pale_lich_body_dead"))
             {
-                app.Corpse = "pale_lich_body_dead";
-                app.CorpseArmor = "";
-                app.CorpseHelmet = "";
+                if ("Corpse" in app) app.Corpse = "pale_lich_body_dead";
+                if ("CorpseArmor" in app) app.CorpseArmor = "";
+                if ("CorpseArmorUpgrade" in app) app.CorpseArmorUpgrade = "";
+                if ("CorpseArmorUpgradeFront" in app) app.CorpseArmorUpgradeFront = "";
+                if ("CorpseArmorUpgradeBack" in app) app.CorpseArmorUpgradeBack = "";
+                if ("HelmetCorpse" in app) app.HelmetCorpse = "";
             }
         }
 
