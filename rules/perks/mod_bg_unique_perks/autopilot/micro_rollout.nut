@@ -5165,6 +5165,8 @@ if (::Hooks.hasMod("mod_reforged"))
             }
             F.PlanB.DoneKeys[deliveredKey] <- true;
             ++F.Perf.PlanBHits;
+            if (!isMac && ("consensus_top1" in _data) && _data.consensus_top1 == true)
+                ++F.Perf.PlanBConsensusTop1;
             if (isMac)
             {
                 if (("active_regime" in _data) && ("regime_idx" in _data))

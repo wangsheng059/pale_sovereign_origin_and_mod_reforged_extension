@@ -151,6 +151,7 @@
         engagedAny: false,
         pCalls: 0,
         pOverrides: 0,
+        pConsensus: 0,
         pFallbacks: 0,
         feed: [],
         battleEnded: null
@@ -247,6 +248,7 @@
         S.engagedAny = false;
         S.pCalls = 0;
         S.pOverrides = 0;
+        S.pConsensus = 0;
         S.pFallbacks = 0;
         S.feed = [];
         S.units = {};
@@ -414,6 +416,8 @@
             } else if (resp.override_active) {
                 var actShort = KIND_ZH[resp.action_kind] || resp.action_kind || "覆写";
                 verdictHtml = '<div class="bh-verdict bh-v-over">★ Plan B: ' + esc(actShort) + esc(tgtLbl) + '</div>';
+            } else if (resp.consensus_top1) {
+                verdictHtml = '<div class="bh-verdict bh-v-keep">● 共识 Top-1: Plan A = Plan B</div>';
             } else {
                 verdictHtml = '<div class="bh-verdict bh-v-keep">● Plan A: 保持阵线基线</div>';
             }
@@ -478,7 +482,7 @@
             feedHtml += '<div class="bh-feed-item">' + S.feed[fi].tag + ' ' + esc(S.feed[fi].text) + '</div>';
         }
         if (!feedHtml) {
-            feedHtml = '<div class="bh-sub">' + (isLive ? 'Gen 87 联机推演已连接，等待指令...' : '自动战斗已接管，实时记录战术行动...') + '</div>';
+            feedHtml = '<div class="bh-sub">' + (isLive ? 'Gen 88 联机推演已连接，等待指令...' : '自动战斗已接管，实时记录战术行动...') + '</div>';
         }
 
         var badgeHtml = isLive
@@ -491,14 +495,14 @@
         el.innerHTML = ''
             + '<div class="bh-hdr">'
             +   '<div class="bh-row">'
-            +     '<div class="bh-title">GEN 87 实时运算 · R' + S.round + '</div>'
+            +     '<div class="bh-title">GEN 88 实时运算 · R' + S.round + '</div>'
             +     badgeHtml
             +   '</div>'
             + '</div>'
             + '<div class="bh-sec">'
             +   '<div class="bh-score-grid">'
             +     '<div class="bh-army">'
-            +       '<div class="bh-row"><strong style="color:#60a5fa;">' + (isLive ? '我方 Gen87' : '我方 AI') + '</strong><span class="bh-mono">' + t.pAlive + '/' + pDen + '</span></div>'
+            +       '<div class="bh-row"><strong style="color:#60a5fa;">' + (isLive ? '我方 Gen88' : '我方 AI') + '</strong><span class="bh-mono">' + t.pAlive + '/' + pDen + '</span></div>'
             +       '<div class="bh-bar-bg"><div class="bh-bar-fill bh-p-hp" style="width:' + pTotPct + '%"></div></div>'
             +     '</div>'
             +     '<div class="bh-army">'
@@ -559,6 +563,7 @@
             if (resp.active_regime) S.macroRegime = String(resp.active_regime);
             if (!resp.mode_macro) {
                 if (resp.override_active) S.pOverrides += 1;
+                else if (resp.consensus_top1) S.pConsensus += 1;
                 else S.pFallbacks += 1;
             }
             var actLbl = unitLabel(S.activeId);
@@ -571,6 +576,9 @@
                 pushFeed('<span class="bh-tag-b">[R' + S.round + ' ★PlanB]</span>',
                     actLbl + ' ' + (KIND_ZH[resp.action_kind] || resp.action_kind) + tgt
                     + ' (Gap ' + fmtSign(resp.gap || 0, 2) + ')');
+            } else if (resp.consensus_top1) {
+                pushFeed('<span class="bh-tag-a">[R' + S.round + ' ●共识]</span>',
+                    actLbl + ' Plan A/B 一致 Top-1');
             } else {
                 pushFeed('<span class="bh-tag-a">[R' + S.round + ' ●PlanA]</span>',
                     actLbl + ' 门控保持基线 (Gap ' + fmtSign(resp.gap || 0, 2) + ' < ' + S.ebEff.toFixed(2) + ')');
@@ -696,7 +704,7 @@
                     S.visible = true;
                     if (S.feed.length === 0) {
                         pushFeed('<span class="bh-tag-b">[自动战斗]</span>',
-                            (sidecarOnline || S.online) ? 'Gen 87 联机推演已接管战场' : 'Plan A 自动战斗已接管战场');
+                            (sidecarOnline || S.online) ? 'Gen 88 联机推演已接管战场' : 'Plan A 自动战斗已接管战场');
                     }
                     computePhaseMetrics(null);
                 } else {
