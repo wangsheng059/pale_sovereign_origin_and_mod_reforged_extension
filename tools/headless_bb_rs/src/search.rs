@@ -32,6 +32,12 @@ thread_local! {
     static TL_S2_SYM_CRN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     /// Optional variance-aware Stage-2 UCB floor preventing premature `n=4..5` starvation on high-variance win/loss flips.
     static TL_S2_VAR_UCB: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// Track 2 tiered wide-budget mode (lifts internal 980/1050/110ms clamps up to 4000ms; default `false`).
+    static TL_WIDE_BUDGET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Optional thread-local override for `critical_budget_ms` (0 = use `beliefs[0].critical_budget_ms`).
+    static TL_CRIT_BUDGET_OVERRIDE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+    /// Thread-local public core-high-risk flag for wide-budget escalation (chief / low HP / ally danger / banner emergency).
+    static TL_WIDE_CORE_HIGH_RISK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Set global deterministic expected-afterstate prior flag and return previous value.
@@ -109,6 +115,81 @@ pub fn set_thread_s2_var_ucb(enabled: bool) -> bool {
 #[inline]
 pub fn effective_s2_var_ucb() -> bool {
     TL_S2_VAR_UCB.with(|c| c.get())
+}
+
+/// Set thread-local Track 2 tiered wide-budget controls and return previous `(wide, crit_override, core_high_risk)`.
+pub fn set_thread_wide_budget(enabled: bool, crit_override_ms: u16, core_high_risk: bool) -> (bool, u16, bool) {
+    let prev_w = TL_WIDE_BUDGET.with(|c| c.replace(enabled));
+    let prev_c = TL_CRIT_BUDGET_OVERRIDE.with(|c| c.replace(crit_override_ms));
+    let prev_r = TL_WIDE_CORE_HIGH_RISK.with(|c| c.replace(core_high_risk));
+    (prev_w, prev_c, prev_r)
+}
+
+#[inline]
+pub fn effective_wide_budget() -> bool {
+    TL_WIDE_BUDGET.with(|c| c.get())
+}
+
+#[inline]
+pub fn effective_crit_budget_override() -> u16 {
+    TL_CRIT_BUDGET_OVERRIDE.with(|c| c.get())
+}
+
+#[inline]
+pub fn effective_wide_core_high_risk() -> bool {
+    TL_WIDE_CORE_HIGH_RISK.with(|c| c.get())
+}
+
+/// Compute Stage-1 tree discovery budget (ms).
+/// Identical to sealed 500/1000ms (`110/115ms` cap) when `wide_budget == false`; scales cleanly up to `220/260ms` when `wide_budget == true`.
+#[inline]
+pub fn compute_stage1_budget_ms(hard_ms: u64, eff_leaf_mode: u8, max_depth: u8, sim_cap: u32, wide_budget: bool) -> u64 {
+    if max_depth <= 1 {
+        0u64
+    } else if sim_cap > 0 {
+        60_000u64
+    } else if eff_leaf_mode >= 3 {
+        let cap = if wide_budget { 220 } else { 110 };
+        (hard_ms * 24 / 100).clamp(18, cap)
+    } else {
+        let cap = if wide_budget { 260 } else { 115 };
+        (hard_ms * 34 / 100).clamp(20, cap)
+    }
+}
+
+/// Compute Stage-2 base wave cap (`s2_max_waves_base`).
+/// Identical to sealed 500/1000ms (`240/140/72/48`) when `wide_budget == false`; scales proportionally up to `1200` when `wide_budget == true`.
+#[inline]
+pub fn compute_s2_max_waves_base(hard_ms: u64, crit_budget_ms: u64, eff_leaf_mode: u8, wide_budget: bool) -> u32 {
+    if eff_leaf_mode >= 3 {
+        if crit_budget_ms > hard_ms {
+            if wide_budget {
+                ((crit_budget_ms / 3).max(240)).min(1200) as u32
+            } else {
+                240
+            }
+        } else if wide_budget && hard_ms >= 500 {
+            240
+        } else if hard_ms >= 250 {
+            140
+        } else if hard_ms >= 130 {
+            72
+        } else {
+            48
+        }
+    } else if crit_budget_ms > hard_ms {
+        if wide_budget {
+            ((crit_budget_ms / 8).max(72)).min(400) as u32
+        } else {
+            72
+        }
+    } else if hard_ms >= 250 {
+        36
+    } else if hard_ms >= 130 {
+        16
+    } else {
+        10
+    }
 }
 
 /// Gen 87 Pillar 3 #4: Brake / spacing category (`Wait`, `Hold-Pass`, `Move Cover`, `Move Retreat`).
@@ -2972,7 +3053,15 @@ fn run_wave_batched_puct_gen79(
         (root_round + 16).clamp(24, battle_max_r)
     };
     let sim_cap = effective_puct_sim_cap();
-    let crit_budget_ms = if sim_cap > 0 { 0 } else { beliefs[0].critical_budget_ms as u64 };
+    let wide_budget = effective_wide_budget();
+    let crit_ov = effective_crit_budget_override() as u64;
+    let crit_budget_ms = if sim_cap > 0 {
+        0
+    } else if crit_ov > 0 {
+        crit_ov
+    } else {
+        beliefs[0].critical_budget_ms as u64
+    };
     let mut eff_hard_ms = if sim_cap > 0 { 60_000 } else { hard_ms };
     let mut eff_wall_cap_ms = if sim_cap > 0 {
         60_000
@@ -2982,6 +3071,8 @@ fn run_wave_batched_puct_gen79(
         (hard_ms + 10).min(350)
     } else if hard_ms <= 470 {
         (hard_ms + 4).min(475)
+    } else if wide_budget {
+        (hard_ms + 15).min(3975)
     } else {
         (hard_ms + 10).min(985)
     };
@@ -3297,19 +3388,11 @@ fn run_wave_batched_puct_gen79(
 
     // Gen 86 §2 Stage-2 Budget Focus: Stage 1 scans full K <= 32 with ~20-24% budget,
     // leaving ~76-80% simulation budget for Stage 2 Paired-CRN Top-6 verification (halving SE!).
-    let stage1_budget_ms = if max_depth <= 1 {
-        0u64
-    } else if sim_cap > 0 {
-        60_000u64
-    } else if eff_leaf_mode >= 3 {
-        (hard_ms * 24 / 100).clamp(18, 110)
-    } else {
-        (hard_ms * 34 / 100).clamp(20, 115)
-    };
+    let stage1_budget_ms = compute_stage1_budget_ms(hard_ms, eff_leaf_mode, max_depth, sim_cap, wide_budget);
     let s1_max_waves: u32 = if max_depth <= 1 {
         0
     } else if eff_leaf_mode >= 3 {
-        if hard_ms >= 360 { 36 } else if hard_ms > 165 { 24 } else { 12 }
+        if wide_budget && hard_ms >= 600 { 48 } else if hard_ms >= 360 { 36 } else if hard_ms > 165 { 24 } else { 12 }
     } else if hard_ms >= 250 {
         20
     } else {
@@ -3667,17 +3750,7 @@ fn run_wave_batched_puct_gen79(
     let mut g_q0_sum = 0.0f64;
     let mut g_total_pairs = 0u32;
 
-    let s2_max_waves_base: u32 = if eff_leaf_mode >= 3 {
-        if crit_budget_ms > hard_ms { 240 } else if hard_ms >= 250 { 140 } else if hard_ms >= 130 { 72 } else { 48 }
-    } else if crit_budget_ms > hard_ms {
-        72
-    } else if hard_ms >= 250 {
-        36
-    } else if hard_ms >= 130 {
-        16
-    } else {
-        10
-    };
+    let s2_max_waves_base: u32 = compute_s2_max_waves_base(hard_ms, crit_budget_ms, eff_leaf_mode, wide_budget);
     let s2_max_waves: u32 = if sim_cap > 0 {
         s2_max_waves_base.max((sim_cap / (n_pairs.max(1) as u32)) + 16)
     } else {
@@ -3685,7 +3758,7 @@ fn run_wave_batched_puct_gen79(
     };
     let s2_warm_waves: u32 = (((3 * n_cont) + n_pairs - 1) / n_pairs).max(1) as u32;
     let t_s2 = Instant::now();
-    // Precompute engaged unit count for Gen 84 dynamic critical-turn budget extension (`500 -> 780 ms`)
+    // Precompute engaged unit count for dynamic critical-turn budget extension
     let mut n_engaged_root = 0usize;
     for i in 0..beliefs[0].n_actors {
         let a = &beliefs[0].actors[i];
@@ -3693,16 +3766,29 @@ fn run_wave_batched_puct_gen79(
             n_engaged_root += 1;
         }
     }
-    let crit_eligible_ctx = crit_budget_ms > hard_ms
-        && k >= 6
-        && ((root_round >= 2 && root_round <= 6) || n_engaged_root >= 10);
+    let wide_core_hi = wide_budget && effective_wide_core_high_risk();
+    let crit_eligible_ctx = if wide_budget {
+        crit_budget_ms > hard_ms
+            && k >= 4
+            && ((root_round >= 2 && root_round <= 12) || n_engaged_root >= 4 || wide_core_hi)
+    } else {
+        crit_budget_ms > hard_ms
+            && k >= 6
+            && ((root_round >= 2 && root_round <= 6) || n_engaged_root >= 10)
+    };
+    let crit_gap_thr = if wide_core_hi { 5.5 } else { 4.0 };
+    let crit_check_ms = if wide_budget {
+        (hard_ms * 75 / 100).max(320)
+    } else {
+        (hard_ms * 80 / 100).max(330)
+    };
 
     for wave in 0..s2_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
         let s2_elapsed = t_s2.elapsed().as_millis() as u64;
-        // Dynamic critical-turn budget extension: when top-2 utility gap < 4.0 near standard budget end
-        // on a contested contact turn (`R2..6` or `>=10` engaged units, `k >= 6`), extend up to `critical_budget_ms`!
-        if !critical_ext && crit_eligible_ctx && wave >= s2_warm_waves && elapsed_now >= (hard_ms * 80 / 100).max(330) {
+        // Dynamic critical-turn budget extension: when top-2 utility gap is narrow near base budget end
+        // on a contested turn, extend up to `critical_budget_ms` (945/975ms cap in standard mode, 3940/3975ms in wide mode).
+        if !critical_ext && crit_eligible_ctx && wave >= s2_warm_waves && elapsed_now >= crit_check_ms {
             let mut arm_means: Vec<f64> = Vec::with_capacity(n_cont + 1);
             if g_pair_n[0] >= 4 {
                 arm_means.push(0.0);
@@ -3714,10 +3800,15 @@ fn run_wave_batched_puct_gen79(
             }
             if arm_means.len() >= 2 {
                 arm_means.sort_by(|x, y| y.partial_cmp(x).unwrap_or(std::cmp::Ordering::Equal));
-                if (arm_means[0] - arm_means[1]).abs() < 4.0 {
+                if (arm_means[0] - arm_means[1]).abs() < crit_gap_thr {
                     critical_ext = true;
-                    eff_hard_ms = crit_budget_ms.saturating_sub(55).clamp(hard_ms, 945);
-                    eff_wall_cap_ms = crit_budget_ms.saturating_sub(25).clamp(eff_wall_cap_ms, 975);
+                    if wide_budget {
+                        eff_hard_ms = crit_budget_ms.saturating_sub(60).clamp(hard_ms, 3940);
+                        eff_wall_cap_ms = crit_budget_ms.saturating_sub(25).clamp(eff_wall_cap_ms, 3975);
+                    } else {
+                        eff_hard_ms = crit_budget_ms.saturating_sub(55).clamp(hard_ms, 945);
+                        eff_wall_cap_ms = crit_budget_ms.saturating_sub(25).clamp(eff_wall_cap_ms, 975);
+                    }
                 }
             }
         }
@@ -4193,7 +4284,11 @@ pub fn ismcts_search(
     enemy_aggro_mode: u8,
 ) -> ISMCTSResult {
     let t0 = Instant::now();
-    let hard_ms = budget_ms.clamp(5, 980); // Supports <=500ms routine & <=1000ms critical budgets
+    let hard_ms = if effective_wide_budget() {
+        budget_ms.clamp(5, 3950)
+    } else {
+        budget_ms.clamp(5, 980) // Supports <=500ms routine & <=1000ms critical budgets
+    };
 
     // Single public-observation root scrub shared across candidate generation, root NN prior scoring, and search!
     let pub_root = state.clone_public_belief(0, false);
@@ -8147,5 +8242,30 @@ mod contact_coverage_tests {
         assert!(res.cand_diff[1].abs() < 1e-5, "identical root actions must have zero paired diff, got {}", res.cand_diff[1]);
         assert!(res.cand_se[1].abs() < 1e-5, "identical root actions must have zero paired SE, got {}", res.cand_se[1]);
         assert!(res.cand_dcd[1].abs() < 1e-5, "identical root actions must have zero core-dead delta, got {}", res.cand_dcd[1]);
+    }
+
+    #[test]
+    fn wide_budget_clamps_lift_only_when_enabled() {
+        // Default (wide_budget = false): exact legacy 500/1000ms caps preserved
+        assert_eq!(compute_stage1_budget_ms(500, 4, 8, 0, false), 110);
+        assert_eq!(compute_stage1_budget_ms(1200, 4, 8, 0, false), 110);
+        assert_eq!(compute_s2_max_waves_base(500, 1000, 4, false), 240);
+        assert_eq!(compute_s2_max_waves_base(700, 3400, 4, false), 240);
+
+        // Wide budget enabled: Stage-1 budget scales cleanly to 220ms and Stage-2 wave cap scales up to 1200
+        assert_eq!(compute_stage1_budget_ms(700, 4, 8, 0, true), 168);
+        assert_eq!(compute_stage1_budget_ms(1200, 4, 8, 0, true), 220);
+        assert_eq!(compute_s2_max_waves_base(700, 1450, 4, true), 483);
+        assert_eq!(compute_s2_max_waves_base(700, 3400, 4, true), 1133);
+        assert_eq!(compute_s2_max_waves_base(700, 4000, 4, true), 1200);
+
+        let prev = set_thread_wide_budget(true, 3400, true);
+        assert!(effective_wide_budget());
+        assert_eq!(effective_crit_budget_override(), 3400);
+        assert!(effective_wide_core_high_risk());
+        set_thread_wide_budget(prev.0, prev.1, prev.2);
+        assert!(!effective_wide_budget());
+        assert_eq!(effective_crit_budget_override(), 0);
+        assert!(!effective_wide_core_high_risk());
     }
 }

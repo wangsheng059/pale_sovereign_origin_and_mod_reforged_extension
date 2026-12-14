@@ -140,7 +140,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         max_cands_override: v.get("maxCands").and_then(|x| x.as_u64()).unwrap_or(0).min(64) as u8,
         squad_focus_uid: -1,
         squad_line_anchor: 0,
-        critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(1050) as u16,
+        critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],

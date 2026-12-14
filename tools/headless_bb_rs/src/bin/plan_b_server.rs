@@ -22,6 +22,7 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
     DEFAULT_S2_CONTACT_COVERAGE, DEFAULT_S2_HALVING, DEFAULT_S2_SYM_CRN,
     DEFAULT_S2_VAR_UCB, DEFAULT_CORE_TIEBREAK, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
+    DEFAULT_WIDE_BUDGET, DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS, DEFAULT_WIDE_ROUTINE_BUDGET_MS,
 };
 use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND};
 use headless_bb_rs::search::{load_afterstate_head_file, set_expected_afterstate_prior};
@@ -80,6 +81,7 @@ struct ServerState {
     eb_min_adv: f64,
     default_tie_eps: f64,
     default_expected_afterstate: bool,
+    wide_budget: bool,
 }
 
 fn val_i64(v: &Value, key: &str, default: i64) -> i64 {
@@ -332,7 +334,21 @@ fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) 
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
 fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_ms: i64, st: &ServerState) -> Value {
     let t0 = Instant::now();
-    let budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 1050);
+    let wide_budget = val_bool(payload, "wide_budget", val_bool(payload, "wideBudget", st.wide_budget));
+    let max_budget_cap = if wide_budget { 4000 } else { 1050 };
+    let eff_default_budget = if wide_budget && default_budget_ms == 500 {
+        DEFAULT_WIDE_ROUTINE_BUDGET_MS
+    } else {
+        default_budget_ms
+    };
+    let raw_budget_ms = val_i64(payload, "budget_ms", eff_default_budget);
+    // When server runs with --wide-budget and an older client still sends default 500ms, upgrade to tiered routine default (700ms).
+    let budget_ms = if st.wide_budget && raw_budget_ms == 500 {
+        DEFAULT_WIDE_ROUTINE_BUDGET_MS
+    } else {
+        raw_budget_ms
+    }
+    .clamp(15, max_budget_cap);
     let n_beliefs = val_i64(payload, "n_beliefs", 16).clamp(2, 16) as usize;
     let mode_macro = val_bool(payload, "mode_macro", false);
     let fallback_regime = val_i64(payload, "fallback_regime", 0).clamp(0, 3) as usize;
@@ -439,10 +455,20 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         Ok(parsed) => parsed,
         Err(e) => return json!({"ok": false, "error": format!("parse_live_public_json: {e}")}),
     };
-    if !mode_macro && state.critical_budget_ms == 0 && budget_ms >= 480 {
-        let req_crit = val_i64(payload, "critical_budget_ms", val_i64(payload, "criticalBudgetMs", DEFAULT_CRITICAL_BUDGET_MS));
-        if req_crit > budget_ms {
-            state.critical_budget_ms = req_crit.clamp(0, 1050) as u16;
+    if !mode_macro && (state.critical_budget_ms == 0 || wide_budget) && budget_ms >= 480 {
+        let def_crit = if wide_budget {
+            DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS as i64
+        } else {
+            DEFAULT_CRITICAL_BUDGET_MS
+        };
+        let req_crit = val_i64(payload, "critical_budget_ms", val_i64(payload, "criticalBudgetMs", def_crit));
+        let eff_crit = if st.wide_budget && req_crit == DEFAULT_CRITICAL_BUDGET_MS {
+            DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS as i64
+        } else {
+            req_crit
+        };
+        if eff_crit > budget_ms {
+            state.critical_budget_ms = eff_crit.clamp(0, max_budget_cap) as u16;
         }
     }
     let has_full_map_tiles = live_val.get("map").is_some()
@@ -507,6 +533,7 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         s2_var_ucb: val_bool(payload, "s2_var_ucb", DEFAULT_S2_VAR_UCB),
         core_tiebreak: val_bool(payload, "core_tiebreak", DEFAULT_CORE_TIEBREAK),
         phase_eb: val_bool(payload, "phase_eb", DEFAULT_PHASE_EB),
+        wide_budget,
         capture_4table: want_4table,
         expected_afterstate: payload
             .get("expected_afterstate")
@@ -1060,7 +1087,9 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                     "telemetry_enabled": st.telemetry_tx.is_some(),
                     "audit_4table": st.audit_4table_tx.is_some(),
                     "pid": std::process::id(),
-                    "hard_cap_ms": 1000,
+                    "wide_budget": st.wide_budget,
+                    "hard_cap_ms": if st.wide_budget { 4000 } else { 1000 },
+                    "client_timeout_ms": if st.wide_budget { 5000 } else { 1500 },
                     "requests_served": st.req_count.load(Ordering::Relaxed),
                 });
                 send_http_json(&mut write_stream, 200, "OK", &health, keep_alive)
@@ -1292,6 +1321,7 @@ fn server_main() {
     let mut eb_z = DEFAULT_EB_Z;
     let mut eb_min_adv = DEFAULT_EB_MIN_ADV;
     let mut default_tie_eps = DEFAULT_PURE_PLAN_B_TIE_EPS;
+    let mut wide_budget = DEFAULT_WIDE_BUDGET;
 
     let args: Vec<String> = std::env::args().collect();
     let mut i = 1usize;
@@ -1380,6 +1410,10 @@ fn server_main() {
             "--tie-eps" if i + 1 < args.len() => {
                 default_tie_eps = args[i + 1].parse().unwrap_or(DEFAULT_PURE_PLAN_B_TIE_EPS);
                 i += 2;
+            }
+            "--wide-budget" => {
+                wide_budget = true;
+                i += 1;
             }
             _ => {
                 i += 1;
@@ -1711,6 +1745,7 @@ fn server_main() {
         eb_min_adv,
         default_tie_eps,
         default_expected_afterstate,
+        wide_budget,
     });
 
     if let Err(e) = run_self_test(&state) {

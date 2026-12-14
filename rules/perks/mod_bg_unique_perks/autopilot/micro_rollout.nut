@@ -29,6 +29,8 @@ F.PlanB <- {
     InFlightAP = -1,
     InFlightTileID = -1,
     Audit4Table = false,
+    WideBudget = false,
+    ClientTimeoutMs = 1500.0,
     DoneKeys = {},
     DoneRound = -1
 };
@@ -3292,13 +3294,16 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         }
     } catch (eTPT) {}
 
+    local reqBudgetMs = (("WideBudget" in this.PlanB) && this.PlanB.WideBudget) ? 700 : 500;
+    local reqCritMs = (("WideBudget" in this.PlanB) && this.PlanB.WideBudget) ? 3400 : 1000;
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
         + ",\"protocol_version\":\"gen88.round6.v1\""
         + ",\"mode_macro\":" + (_modeMacro ? "true" : "false")
         + ",\"fallback_regime\":" + st.PlanBRegimeIdx
-        + ",\"budget_ms\":500"
-        + ",\"criticalBudgetMs\":1000"
+        + ",\"budget_ms\":" + reqBudgetMs
+        + ",\"criticalBudgetMs\":" + reqCritMs
+        + ((("WideBudget" in this.PlanB) && this.PlanB.WideBudget) ? ",\"wideBudget\":true" : "")
         + ",\"puct_max_depth\":8"
         + ",\"n_beliefs\":16"
         + (_modeMacro ? ",\"accept_margin\":8.0" : "")
@@ -5186,12 +5191,13 @@ if (::Hooks.hasMod("mod_reforged"))
                             && F.PlanB.InFlightRound == ::Time.getRound()
                             && F.PlanB.InFlightAP == actor.getActionPoints()
                             && F.PlanB.InFlightTileID == myT.ID));
+                    local planBTimeoutMs = ("ClientTimeoutMs" in F.PlanB) ? F.PlanB.ClientTimeoutMs : 1500.0;
                     if (inFlightMatches)
                     {
                         local waitMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
-                        if (waitMs < 1500.0)
+                        if (waitMs < planBTimeoutMs)
                             return;
-                        // Safety timeout fallback to Plan A (guarantees <= 1500ms HTTP cap & zero deadlock)
+                        // Safety timeout fallback to Plan A (guarantees <= ClientTimeoutMs HTTP cap & zero deadlock)
                         F.PlanB.DoneKeys[F.PlanB.InFlightKey] <- true;
                         F.PlanB.InFlightKey = "";
                         ++F.Perf.PlanBTimeouts;
@@ -5202,7 +5208,7 @@ if (::Hooks.hasMod("mod_reforged"))
                     }
                     else
                     {
-                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= 1500.0 || F.PlanB.InFlightActorID != actor.getID()))
+                        if (F.PlanB.InFlightKey != "" && ((::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0 >= planBTimeoutMs || F.PlanB.InFlightActorID != actor.getID()))
                             F.PlanB.InFlightKey = "";
                         if (F.PlanB.InFlightKey == "")
                         {
@@ -5319,9 +5325,16 @@ if (::Hooks.hasMod("mod_reforged"))
         try {
             F.Rollout.ServerOnline = (_data != null && ("online" in _data) && _data.online == true);
             F.PlanB.Audit4Table = (_data != null && ("audit_4table" in _data) && _data.audit_4table == true);
+            F.PlanB.WideBudget = (_data != null && ("wide_budget" in _data) && _data.wide_budget == true);
+            if (_data != null && ("client_timeout_ms" in _data) && _data.client_timeout_ms != null && _data.client_timeout_ms.tofloat() >= 1500.0)
+                F.PlanB.ClientTimeoutMs = _data.client_timeout_ms.tofloat();
+            else
+                F.PlanB.ClientTimeoutMs = F.PlanB.WideBudget ? 5000.0 : 1500.0;
         } catch (e) {
             F.Rollout.ServerOnline = false;
             F.PlanB.Audit4Table = false;
+            F.PlanB.WideBudget = false;
+            F.PlanB.ClientTimeoutMs = 1500.0;
         }
     };
     q.bgpRolloutDeliver <- function( _data ) {

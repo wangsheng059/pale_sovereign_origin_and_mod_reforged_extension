@@ -16,7 +16,7 @@ use crate::search::{
     compute_g_open_from_state, eval_afterstate_single_node, has_afterstate_scorer, ismcts_search,
     planb_profile_record_decision, set_thread_expected_afterstate_prior, set_thread_puct_sim_cap,
     set_thread_s2_brake_slot, set_thread_s2_contact_coverage, set_thread_s2_halving,
-    set_thread_s2_sym_crn, set_thread_s2_var_ucb, ISMCTSResult,
+    set_thread_s2_sym_crn, set_thread_s2_var_ucb, set_thread_wide_budget, ISMCTSResult,
 };
 use crate::state::*;
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,12 @@ pub const DEFAULT_S2_SYM_CRN: bool = true;
 pub const DEFAULT_S2_VAR_UCB: bool = true;
 pub const DEFAULT_CORE_TIEBREAK: bool = false;
 pub const DEFAULT_PHASE_EB: bool = true;
+pub const DEFAULT_WIDE_BUDGET: bool = false;
+pub const DEFAULT_WIDE_ROUTINE_BUDGET_MS: i64 = 700;
+pub const DEFAULT_WIDE_MID_CRIT_BUDGET_MS: u16 = 1450;
+pub const DEFAULT_WIDE_HEAVY_CRIT_BUDGET_MS: u16 = 2800;
+pub const DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS: u16 = 3400;
+pub const DEFAULT_WIDE_HEAVY_ENT_THRESHOLD: usize = 28;
 
 /// Exact bitmask matching `plan_b_server.rs::PALE_JSON_KEYS` (14 Pale Sovereign active skills).
 pub const SK_PALE_ACTOR_MASK: u64 = SK_MENTOR_MASK | SK_PALE_CORPSE_SHOT | SK_PALE_SOUL_STRIKE;
@@ -115,6 +121,58 @@ impl Drop for S2AllocGuard {
         let _ = set_thread_s2_sym_crn(self.prev_sym_crn);
         let _ = set_thread_s2_var_ucb(self.prev_var_ucb);
     }
+}
+
+/// RAII guard restoring thread-local Track 2 tiered wide-budget overrides cleanly even on unwind.
+struct WideBudgetGuard {
+    prev: (bool, u16, bool),
+}
+
+impl WideBudgetGuard {
+    fn new(wide: bool, crit_override_ms: u16, core_high_risk: bool) -> Self {
+        Self {
+            prev: set_thread_wide_budget(wide, crit_override_ms, core_high_risk),
+        }
+    }
+}
+
+impl Drop for WideBudgetGuard {
+    fn drop(&mut self) {
+        let _ = set_thread_wide_budget(self.prev.0, self.prev.1, self.prev.2);
+    }
+}
+
+/// Resolve Track 2 tiered wide-budget `(routine_budget_ms, critical_budget_ms)` strictly from public board state:
+/// - Tier A (small / clear skirmish): `260-400 ms` (early stop still exits in `200-400 ms` on easy turns of any size)
+/// - Tier B (routine): `500-800 ms` (`700 ms` default)
+/// - Tier C (small/mid contested, `n_alive_public <= 28`): extends dynamically up to `1450 ms` (`1000-1500 ms` band)
+/// - Tier D (heavy board `n_alive_public > 28`): contested `2800 ms`, core-high-risk / crisis `3400 ms` (`2500-3500 ms` band)
+#[inline]
+pub fn resolve_tiered_wide_budget(
+    base_budget_ms: i64,
+    n_alive_public: usize,
+    n_vis_foes: usize,
+    is_core_high_risk: bool,
+) -> (i64, u16) {
+    if n_alive_public > DEFAULT_WIDE_HEAVY_ENT_THRESHOLD {
+        let routine = base_budget_ms.clamp(550, 800);
+        let crit = if is_core_high_risk {
+            DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS
+        } else {
+            DEFAULT_WIDE_HEAVY_CRIT_BUDGET_MS
+        };
+        return (routine, crit);
+    }
+    if !is_core_high_risk {
+        if n_vis_foes <= 4 {
+            return (base_budget_ms.min(260), 0);
+        }
+        if n_vis_foes <= 7 {
+            return (base_budget_ms.min(400), 1100);
+        }
+    }
+    let routine = base_budget_ms.clamp(500, 800);
+    (routine, DEFAULT_WIDE_MID_CRIT_BUDGET_MS)
 }
 
 /// RAII guard restoring thread-local `TL_EXPECTED_AFTERSTATE_PRIOR` override cleanly even on unwind.
@@ -250,6 +308,7 @@ pub struct PlanBDecisionConfig {
     pub s2_var_ucb: bool,
     pub core_tiebreak: bool,
     pub phase_eb: bool,
+    pub wide_budget: bool,
     pub capture_4table: bool,
     pub expected_afterstate: Option<bool>,
 }
@@ -292,6 +351,7 @@ impl Default for PlanBDecisionConfig {
             s2_var_ucb: DEFAULT_S2_VAR_UCB,
             core_tiebreak: DEFAULT_CORE_TIEBREAK,
             phase_eb: DEFAULT_PHASE_EB,
+            wide_budget: DEFAULT_WIDE_BUDGET,
             capture_4table: false,
             expected_afterstate: None,
         }
@@ -844,18 +904,34 @@ pub fn decide_plan_b_on_state(
             (false, false, false, 1.0, 0, false, 1.0)
         };
 
-    // Dynamic budget scaling (1:1 with `plan_b_server.rs` lines 487-504)
-    let mut budget_ms = cfg.budget_ms.clamp(15, 1050);
-    if cfg.scale_dynamic_budget && !cfg.mode_macro && budget_ms >= 220 {
-        let is_chief_or_crisis = is_root_chief || r_hp_pct <= 0.55 || cfg.is_crisis_override;
-        if !is_chief_or_crisis {
-            if n_vis_foes <= 4 {
-                budget_ms = budget_ms.min(180);
-            } else if n_vis_foes <= 7 {
-                budget_ms = budget_ms.min(280);
+    // Dynamic budget scaling (1:1 with `plan_b_server.rs`; Track 2 wide-budget lifts 1050ms cap to tiered 260..3400ms)
+    let is_core_high_risk = is_root_chief
+        || r_hp_pct <= 0.55
+        || min_ally_hp_pct <= 0.45
+        || banner_morale_emergency
+        || cfg.is_crisis_override
+        || (is_root_mentor && adj_foes >= 1);
+    let (budget_ms, wide_crit_ms) = if cfg.wide_budget {
+        let raw_b = cfg.budget_ms.clamp(15, 4000);
+        if cfg.scale_dynamic_budget && !cfg.mode_macro && raw_b >= 220 {
+            resolve_tiered_wide_budget(raw_b, n_alive_public, n_vis_foes, is_core_high_risk)
+        } else {
+            (raw_b, 0u16)
+        }
+    } else {
+        let mut b_ms = cfg.budget_ms.clamp(15, 1050);
+        if cfg.scale_dynamic_budget && !cfg.mode_macro && b_ms >= 220 {
+            let is_chief_or_crisis = is_root_chief || r_hp_pct <= 0.55 || cfg.is_crisis_override;
+            if !is_chief_or_crisis {
+                if n_vis_foes <= 4 {
+                    b_ms = b_ms.min(180);
+                } else if n_vis_foes <= 7 {
+                    b_ms = b_ms.min(280);
+                }
             }
         }
-    }
+        (b_ms, 0u16)
+    };
 
     // Gen 88 Stage 2: Ensure BOTH root prior fast-screen AND internal tree priors share the exact same expected-afterstate setting!
     let _exp_guard = ExpectedAfterstateGuard::new(cfg.expected_afterstate);
@@ -959,7 +1035,8 @@ pub fn decide_plan_b_on_state(
             nn_probs = Some(probs);
         }
     }
-    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, 960) as u64;
+    let rem_cap = if cfg.wide_budget { 3900 } else { 960 };
+    let rem_budget = ((budget_ms as f64 - nn_ms) as i64).clamp(15, rem_cap) as u64;
 
     let res: ISMCTSResult = {
         let _cap_guard = SimCapGuard::new(cfg.max_sims);
@@ -970,6 +1047,7 @@ pub fn decide_plan_b_on_state(
             cfg.s2_sym_crn,
             cfg.s2_var_ucb,
         );
+        let _wide_guard = WideBudgetGuard::new(cfg.wide_budget, wide_crit_ms, is_core_high_risk);
         ismcts_search(
             state,
             root_uid,
@@ -1535,6 +1613,7 @@ pub struct BattleEvalConfig {
     pub s2_var_ucb: bool,
     pub core_tiebreak: bool,
     pub phase_eb: bool,
+    pub wide_budget: bool,
     pub expected_afterstate: Option<bool>,
     pub soft_guardrails: Option<bool>,
 }
@@ -1584,6 +1663,7 @@ impl Default for BattleEvalConfig {
             s2_var_ucb: DEFAULT_S2_VAR_UCB,
             core_tiebreak: DEFAULT_CORE_TIEBREAK,
             phase_eb: DEFAULT_PHASE_EB,
+            wide_budget: DEFAULT_WIDE_BUDGET,
             expected_afterstate: None,
             soft_guardrails: None,
         }
@@ -2135,7 +2215,9 @@ pub fn run_full_battle_rs(
     b.g83_tac_mask = cfg.g83_tac_mask;
     b.use_u_pve = cfg.use_u_pve && !b.is_mirror;
     b.max_cands_override = cfg.max_cands;
-    b.critical_budget_ms = if cfg.dynamic_critical_budget && cfg.rust_budget_ms >= 380 {
+    b.critical_budget_ms = if cfg.wide_budget {
+        cfg.critical_rust_budget_ms.saturating_add(55).min(4000)
+    } else if cfg.dynamic_critical_budget && cfg.rust_budget_ms >= 380 {
         cfg.critical_rust_budget_ms.saturating_add(55).min(1000)
     } else {
         0
@@ -2283,6 +2365,7 @@ pub fn run_full_battle_rs(
                                 s2_var_ucb: cfg.s2_var_ucb,
                                 core_tiebreak: cfg.core_tiebreak,
                                 phase_eb: cfg.phase_eb,
+                                wide_budget: false,
                                 capture_4table: false,
                                 expected_afterstate: cfg.expected_afterstate,
                             };
@@ -2365,6 +2448,7 @@ pub fn run_full_battle_rs(
                             s2_var_ucb: cfg.s2_var_ucb,
                             core_tiebreak: cfg.core_tiebreak,
                             phase_eb: cfg.phase_eb,
+                            wide_budget: cfg.wide_budget,
                             capture_4table: false,
                             expected_afterstate: cfg.expected_afterstate,
                         };
@@ -2798,6 +2882,7 @@ pub fn run_head_to_head_mirror_rs(
                             s2_var_ucb: cfg.s2_var_ucb,
                             core_tiebreak: cfg.core_tiebreak,
                             phase_eb: cfg.phase_eb,
+                            wide_budget: cfg.wide_budget,
                             capture_4table: false,
                             expected_afterstate: cfg.expected_afterstate,
                         };
@@ -3157,5 +3242,26 @@ mod tests {
             &diffs2, &ses2, &visits2, &kinds2, &dwins3, &dcds2, &dcd_ses2, false, 0.75, 0.50, 0.50,
         );
         assert_eq!(idx3, 1, "Genuine win-rate gain must never be vetoed by near-tie core guard");
+    }
+
+    #[test]
+    fn test_tiered_wide_budget_resolution_and_legacy_invariance() {
+        // Default configs keep wide_budget strictly OFF (500/1000ms sealed behavior)
+        assert!(!PlanBDecisionConfig::default().wide_budget);
+        assert!(!BattleEvalConfig::default().wide_budget);
+
+        // Tier A: small skirmish without core risk -> fast 260/400ms
+        assert_eq!(resolve_tiered_wide_budget(700, 14, 3, false), (260, 0));
+        assert_eq!(resolve_tiered_wide_budget(700, 18, 6, false), (400, 1100));
+
+        // Tier B + C: standard or small/mid board contested / core risk -> 700ms base, 1450ms crit (1000-1500ms band)
+        assert_eq!(resolve_tiered_wide_budget(700, 24, 10, false), (700, 1450));
+        assert_eq!(resolve_tiered_wide_budget(700, 14, 3, true), (700, 1450));
+
+        // Tier D: heavy board (>28 entities) -> 700ms routine, 2800ms contested / 3400ms core-high-risk (2500-3500ms band)
+        assert_eq!(resolve_tiered_wide_budget(700, 29, 16, false), (700, 2800));
+        assert_eq!(resolve_tiered_wide_budget(700, 34, 18, true), (700, 3400));
+        // Even if caller passes legacy 500ms with wide_budget=true on heavy board, routine floor is 550ms
+        assert_eq!(resolve_tiered_wide_budget(500, 32, 16, true), (550, 3400));
     }
 }

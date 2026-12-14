@@ -1491,7 +1491,7 @@ fn test_g88_budget_500_crit_1000_no_780_clamp() {
     assert_eq!(bcfg.rust_budget_ms, 500);
     assert_eq!(bcfg.critical_rust_budget_ms, 1000);
 
-    // 2. state.rs parses criticalBudgetMs=1000 without 780 truncation
+    // 2. state.rs parses criticalBudgetMs=1000 (standard) and 3400 (Track 2 wide budget) without legacy 780/1050 truncation
     let payload = json!({
         "protocol_version": GEN88_PROTOCOL_VERSION,
         "w": 16, "h": 16, "round": 2, "oath": 0, "g82Living": true,
@@ -1502,30 +1502,45 @@ fn test_g88_budget_500_crit_1000_no_780_clamp() {
     .to_string();
     let (st, _) = parse_live_public_json(&payload, 8850).unwrap();
     assert_eq!(st.critical_budget_ms, 1000, "state.rs must preserve criticalBudgetMs=1000 without 780 clamp");
+    let payload_wide = json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 16, "h": 16, "round": 2, "oath": 0, "g82Living": true,
+        "budget_ms": 700, "criticalBudgetMs": 3400,
+        "rootId": 1, "tq": [1, 2], "tiles": [],
+        "actors": [make_base_actor(1, 0, 5, 6), make_base_actor(2, 1, 7, 6)]
+    })
+    .to_string();
+    let (st_w, _) = parse_live_public_json(&payload_wide, 8851).unwrap();
+    assert_eq!(st_w.critical_budget_ms, 3400, "state.rs must preserve wide criticalBudgetMs=3400 up to 4000ms cap");
 
-    // 3. Static source guard verifying no leftover 780/820/760/740/725 clamps in server/search/eval
-    //    and 1500ms client timeout in micro_rollout.nut & rollout_bridge.js
+    // 3. Static source guard verifying both standard 500/1000/1500ms defaults and Track 2 wide-budget 4000/5000ms ceilings
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let srv_src = std::fs::read_to_string(root.join("src/bin/plan_b_server.rs")).expect("plan_b_server.rs");
-    assert!(srv_src.contains(".clamp(15, 1050)"), "plan_b_server budget_ms clamp must be 1050");
-    assert!(srv_src.contains(".clamp(0, 1050)"), "plan_b_server req_crit clamp must be 1050");
-    assert!(srv_src.contains("\"hard_cap_ms\": 1000"), "/health hard_cap_ms must be 1000");
+    assert!(srv_src.contains("if wide_budget { 4000 } else { 1050 }"), "plan_b_server must preserve 1050ms default and lift to 4000ms in wide mode");
+    assert!(srv_src.contains(".clamp(15, max_budget_cap)"), "plan_b_server budget_ms must use max_budget_cap");
+    assert!(srv_src.contains(".clamp(0, max_budget_cap)"), "plan_b_server req_crit must use max_budget_cap");
+    assert!(srv_src.contains("\"hard_cap_ms\": if st.wide_budget { 4000 } else { 1000 }"), "/health hard_cap_ms must reflect wide_budget");
     assert!(srv_src.contains("GEN88_PROTOCOL_VERSION"), "/health must report GEN88_PROTOCOL_VERSION");
 
     let srch_src = std::fs::read_to_string(root.join("src/search.rs")).expect("search.rs");
-    assert!(srch_src.contains(".min(985)"), "search.rs eff_wall_cap_ms upper bound must be 985");
-    assert!(srch_src.contains(".clamp(hard_ms, 945)"), "search.rs critical eff_hard_ms cap must be 945");
-    assert!(srch_src.contains(".clamp(eff_wall_cap_ms, 975)"), "search.rs critical eff_wall_cap_ms cap must be 975");
-    assert!(srch_src.contains("budget_ms.clamp(5, 980)"), "search.rs hard_ms cap must be 980");
+    assert!(srch_src.contains(".min(985)"), "search.rs standard eff_wall_cap_ms upper bound must be 985");
+    assert!(srch_src.contains(".min(3975)"), "search.rs wide eff_wall_cap_ms upper bound must be 3975");
+    assert!(srch_src.contains(".clamp(hard_ms, 945)"), "search.rs standard critical eff_hard_ms cap must be 945");
+    assert!(srch_src.contains(".clamp(hard_ms, 3940)"), "search.rs wide critical eff_hard_ms cap must be 3940");
+    assert!(srch_src.contains(".clamp(eff_wall_cap_ms, 975)"), "search.rs standard critical eff_wall_cap_ms cap must be 975");
+    assert!(srch_src.contains(".clamp(eff_wall_cap_ms, 3975)"), "search.rs wide critical eff_wall_cap_ms cap must be 3975");
+    assert!(srch_src.contains("budget_ms.clamp(5, 980)"), "search.rs standard hard_ms cap must be 980");
+    assert!(srch_src.contains("budget_ms.clamp(5, 3950)"), "search.rs wide hard_ms cap must be 3950");
 
     let mod_src = root.parent().unwrap().parent().unwrap();
     let mr_src = std::fs::read_to_string(mod_src.join("rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")).expect("micro_rollout.nut");
     assert!(mr_src.contains(r#"\"protocol_version\":\"gen88.round6.v1\""#), "micro_rollout must emit gen88.round6.v1");
-    assert!(mr_src.contains(r#"\"criticalBudgetMs\":1000"#), "micro_rollout must send criticalBudgetMs=1000");
-    assert!(mr_src.contains("waitMs < 1500.0"), "micro_rollout waitMs safety cap must be 1500.0");
+    assert!(mr_src.contains("WideBudget) ? 3400 : 1000"), "micro_rollout must send 1000ms default and 3400ms wide criticalBudgetMs");
+    assert!(mr_src.contains("ClientTimeoutMs = 1500.0") && mr_src.contains("5000.0 : 1500.0"), "micro_rollout timeout must default 1500.0 and lift to 5000.0 in wide mode");
 
     let js_src = std::fs::read_to_string(mod_src.join("rules/perks/ui/mods/bgp_rollout/rollout_bridge.js")).expect("rollout_bridge.js");
-    assert!(js_src.contains("xhr.timeout = 1500;"), "rollout_bridge.js xhr.timeout must be 1500");
+    assert!(js_src.contains("var planBTimeoutMs = 1500;") && js_src.contains("xhr.timeout = planBTimeoutMs;"), "rollout_bridge.js must default 1500ms and scale via planBTimeoutMs");
+    assert!(js_src.contains("cTout = 5000;"), "rollout_bridge.js must lift timeout to 5000ms in wide mode");
     assert!(srv_src.contains("panic::catch_unwind"), "plan_b_server.rs must isolate request panics via catch_unwind");
     assert!(srv_src.contains("TryLockError::Poisoned"), "plan_b_server.rs must recover from poisoned plan_b_lock");
 }

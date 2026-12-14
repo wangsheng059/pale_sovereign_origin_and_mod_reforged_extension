@@ -176,7 +176,7 @@ fn parse_live_public_value_inner(
         },
         squad_focus_uid: -1,
         squad_line_anchor: v.get("squadLine").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-3, 3) as i8,
-        critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(1050) as u16,
+        critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],

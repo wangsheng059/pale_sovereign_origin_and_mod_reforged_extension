@@ -2,6 +2,8 @@
 (function () {
     var SIDECAR_URL = "http://127.0.0.1:18765";
     var sidecarOnline = false;
+    var planBWideBudget = false;
+    var planBTimeoutMs = 1500;
     var lastProbeMs = 0;
     var reconnectTimer = null;
 
@@ -624,20 +626,37 @@
             xhr.onload = function () {
                 if (xhr.status === 200) {
                     var audit4 = false;
+                    var wideB = false;
+                    var cTout = 1500;
                     try {
                         if (xhr.responseText) {
                             var hData = JSON.parse(xhr.responseText);
                             audit4 = !!(hData && hData.audit_4table);
+                            wideB = !!(hData && hData.wide_budget);
+                            if (hData && typeof hData.client_timeout_ms === "number" && hData.client_timeout_ms >= 1500) {
+                                cTout = Math.min(10000, Math.round(hData.client_timeout_ms));
+                            } else if (wideB) {
+                                cTout = 5000;
+                            }
                         }
                     } catch (eH) {}
                     sidecarOnline = true;
+                    planBWideBudget = wideB;
+                    planBTimeoutMs = cTout;
                     S.online = true;
                     clearReconnectProbe();
-                    notifyBackend("bgpRolloutSetStatus", { online: true, audit_4table: audit4 });
+                    notifyBackend("bgpRolloutSetStatus", {
+                        online: true,
+                        audit_4table: audit4,
+                        wide_budget: wideB,
+                        client_timeout_ms: cTout
+                    });
                 } else {
                     sidecarOnline = false;
+                    planBWideBudget = false;
+                    planBTimeoutMs = 1500;
                     S.online = false;
-                    notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false });
+                    notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false, wide_budget: false, client_timeout_ms: 1500 });
                     scheduleReconnectProbe();
                 }
                 if (S.visible) renderHud();
@@ -877,7 +896,7 @@
                     var xhr = new XMLHttpRequest();
                     xhr.open("POST", SIDECAR_URL + "/plan_b_decide", true);
                     xhr.setRequestHeader("Content-Type", "text/plain;charset=UTF-8");
-                    xhr.timeout = 1500;
+                    xhr.timeout = planBTimeoutMs;
                     xhr.onload = function () {
                         var rtt = Date.now() - t0;
                         if (xhr.status === 200 && xhr.responseText) {
