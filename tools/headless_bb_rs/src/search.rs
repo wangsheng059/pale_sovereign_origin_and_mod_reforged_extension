@@ -2928,12 +2928,14 @@ fn run_wave_batched_puct_gen79(
     let mut min_nodes_expanded = 0u32;
     let mut min_counter_activations = 0u32;
 
-    struct LeafJob {
+    // Each descent owns one independent belief clone. Borrow it for the rest of
+    // this wave instead of moving the full battle and its tile arrays again.
+    struct LeafJob<'a> {
         root_arm: usize,
         sync_seed: u64,
         enemy_regime: u8,
-        state: FlatBattleState,
-        path: Vec<(usize, usize)>,
+        state: &'a mut FlatBattleState,
+        path: &'a [(usize, usize)],
         depth: u8,
         is_terminal: bool,
         term_score: f32,
@@ -2957,15 +2959,15 @@ fn run_wave_batched_puct_gen79(
             }
             if let Some((nu, ref cand)) = jb.extra_step {
                 let extra_max_r = if jb.state.legacy_g82 { 24 } else { playout_max_rounds };
-                let next_d = step_and_advance_to_next_decision(&mut jb.state, nu, cand, fallback_regime, jb.enemy_regime, jb.sync_seed, false, extra_max_r, t0, cur_wall_cap);
+                let next_d = step_and_advance_to_next_decision(jb.state, nu, cand, fallback_regime, jb.enemy_regime, jb.sync_seed, false, extra_max_r, t0, cur_wall_cap);
                 if let Some((na, na_min)) = next_d {
                     let rg = if na_min { jb.enemy_regime } else { fallback_regime };
-                    finish_popped_actor_turn(&mut jb.state, na, rg, jb.sync_seed);
+                    finish_popped_actor_turn(jb.state, na, rg, jb.sync_seed);
                 }
-                let (e1, _) = is_battle_over(&jb.state);
+                let (e1, _) = is_battle_over(jb.state);
                 if e1 {
                     jb.is_terminal = true;
-                    jb.term_score = eval_battle_utility(&jb.state, false);
+                    jb.term_score = eval_battle_utility(jb.state, false);
                     jb.final_score = jb.term_score;
                     return;
                 }
@@ -2973,7 +2975,7 @@ fn run_wave_batched_puct_gen79(
             if eff_leaf_mode == 1 && leaf_horizon > 0 {
                 let target_r = (jb.state.round + leaf_horizon).min(playout_max_rounds);
                 let (_, sc_h, _) = playout_battle_with_deadline(
-                    &mut jb.state,
+                    jb.state,
                     fallback_regime,
                     jb.enemy_regime,
                     target_r,
@@ -2981,7 +2983,7 @@ fn run_wave_batched_puct_gen79(
                     Some(t0),
                     cur_wall_cap,
                 );
-                let (e2, _) = is_battle_over(&jb.state);
+                let (e2, _) = is_battle_over(jb.state);
                 if e2 {
                     jb.is_terminal = true;
                     jb.term_score = sc_h;
@@ -2991,7 +2993,7 @@ fn run_wave_batched_puct_gen79(
                 }
             } else if trunc_mode && target_r_cut > jb.state.round {
                 let (_, sc_h, _) = playout_battle_with_deadline(
-                    &mut jb.state,
+                    jb.state,
                     fallback_regime,
                     jb.enemy_regime,
                     target_r_cut,
@@ -2999,7 +3001,7 @@ fn run_wave_batched_puct_gen79(
                     Some(t0),
                     cur_wall_cap,
                 );
-                let (e2, _) = is_battle_over(&jb.state);
+                let (e2, _) = is_battle_over(jb.state);
                 if e2 || jb.state.round >= playout_max_rounds {
                     jb.is_terminal = true;
                     jb.term_score = sc_h;
@@ -3023,7 +3025,7 @@ fn run_wave_batched_puct_gen79(
             let mut idxs: Vec<usize> = Vec::with_capacity(jobs.len());
             for (ji, jb) in jobs.iter().enumerate() {
                 if !jb.is_terminal && !jb.truncated {
-                    refs.push(&jb.state);
+                    refs.push(jb.state);
                     idxs.push(ji);
                 }
             }
@@ -3071,7 +3073,7 @@ fn run_wave_batched_puct_gen79(
                 return;
             }
             let (_, sc_full, _) = playout_battle_with_deadline(
-                &mut jb.state,
+                jb.state,
                 fallback_regime,
                 jb.enemy_regime,
                 playout_max_rounds,
@@ -3079,7 +3081,7 @@ fn run_wave_batched_puct_gen79(
                 Some(t0),
                 cur_wall_cap,
             );
-            let (ended_f, _) = is_battle_over(&jb.state);
+            let (ended_f, _) = is_battle_over(jb.state);
             if !ended_f && jb.state.round < playout_max_rounds && (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
                 jb.truncated = true;
                 return;
@@ -3372,7 +3374,7 @@ fn run_wave_batched_puct_gen79(
         }
 
         let mut jobs: Vec<LeafJob> = Vec::with_capacity(batch_w);
-        for (wi, mut d) in descended.drain(..).enumerate() {
+        for (wi, d) in descended.iter_mut().enumerate() {
             let traj_idx = (wave as usize) * batch_w + wi;
             let sync_seed = rng_seed
                 ^ ((traj_idx as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
@@ -3404,8 +3406,8 @@ fn run_wave_batched_puct_gen79(
                 root_arm: chosen_arms[wi],
                 sync_seed,
                 enemy_regime: e_rg,
-                state: d.state,
-                path: d.path,
+                state: &mut d.state,
+                path: &d.path,
                 depth: d.depth,
                 is_terminal: d.is_terminal,
                 term_score: d.term_score,
@@ -3425,7 +3427,7 @@ fn run_wave_batched_puct_gen79(
                 continue;
             }
             let v = jb.final_score as f64;
-            for &(ni, ai) in &jb.path {
+            for &(ni, ai) in jb.path {
                 arena[ni].q_sum[ai] += v;
                 arena[ni].q_sq[ai] += v * v;
                 arena[ni].visits[ai] += 1;
@@ -3783,12 +3785,12 @@ fn run_wave_batched_puct_gen79(
         }
 
         let mut jobs: Vec<LeafJob> = Vec::with_capacity(n_pairs * 2);
-        for (pi, (d0, da)) in descended.drain(..).enumerate() {
+        for (pi, (d0, da)) in descended.iter_mut().enumerate() {
             let pair_idx = (wave as usize) * n_pairs + pi;
             let sync_seed = rng_seed
                 ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
             let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
-            for (ra, mut d) in [(0usize, d0), (chosen_alts[pi], da)] {
+            for (ra, d) in [(0usize, d0), (chosen_alts[pi], da)] {
                 let mut extra_step: Option<(usize, CandidateAction)> = None;
                 if !d.is_terminal {
                     if let Some((pn, pa, nu, true, _)) = d.pending_expand.take() {
@@ -3806,8 +3808,8 @@ fn run_wave_batched_puct_gen79(
                     root_arm: ra,
                     sync_seed,
                     enemy_regime: e_rg,
-                    state: d.state,
-                    path: d.path,
+                    state: &mut d.state,
+                    path: &d.path,
                     depth: d.depth,
                     is_terminal: d.is_terminal,
                     term_score: d.term_score,
@@ -3834,7 +3836,7 @@ fn run_wave_batched_puct_gen79(
             let va = ja.final_score as f64;
             // Live-update visited Enemy HVT Min nodes symmetrically so both arm 0 and alt reach mature counter-play!
             for (jb, val) in [(j0, v0), (ja, va)] {
-                for &(ni, ai) in &jb.path {
+                for &(ni, ai) in jb.path {
                     if ni > 0 && arena[ni].is_min_node {
                         arena[ni].q_sum[ai] += val;
                         arena[ni].q_sq[ai] += val * val;
