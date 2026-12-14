@@ -33,7 +33,8 @@ pub(super) fn add_movement_actions(
     //    (15) Defensive / High-Ground / Cramped-Dodge Escape Cover Tile (NEVER flat-plains drift!)
     //    (16) Offensive Flank-Archer / Safe 2-Tile Polearm Reach / Corpse-Camp Tile
     let standing_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && a.tile >= 0 && b.fire_tile_turns[a.tile as usize] > 0;
-    let active_stance_lock = (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) != 0 && !standing_in_fire;
+    let has_active_stance = (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) != 0;
+    let active_stance_lock = has_active_stance && !standing_in_fire;
     if my_zoc == 0 && !a.is_rooted() && !active_stance_lock && a.ap >= 4 {
         let rg = compute_reachable(b, uid, a.ap);
         let cur_lvl = b.map.levels[a.tile as usize];
@@ -614,7 +615,7 @@ pub(super) fn add_movement_actions(
             // (54) Gen 84 Pillar 2: Explicit `step_and_attack` (`dest_tile`, `target_uid`) when remaining AP/Fat supports primary strike!
             // Gen 86.2: Exclude Pale Mentor (`is_chief`) outside late endgame cleanup (`foes.len() <= 2 && round >= 6 && dz == 0`)
             // and enforce `holding_hg_c` High-Ground Line Lock so elevated brothers never step down to poke healthy enemies!
-            if can_pri_atk && ap_left >= pri.ap_cost
+            if !has_active_stance && can_pri_atk && ap_left >= pri.ap_cost
                 && (!a.is_chief() || (foes.len() <= 2 && b.round >= 6 && dz == 0))
                 && (!a.uses_fatigue() || a.fat + mv_fat + pri.fat_cost <= a.fat_max)
                 && (!pri.is_ranged || dz == 0)

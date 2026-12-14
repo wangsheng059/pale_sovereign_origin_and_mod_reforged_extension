@@ -233,3 +233,38 @@ fn step_attack_blocks_unpinned_melee_three_tiles_from_landing() {
         .any(|c| c.kind == STEP_AND_ATTACK_KIND
             && b.map.tile_dist(c.dest_tile, b.actors[1].tile) <= 3));
 }
+
+#[test]
+fn step_attack_denies_active_stances_on_fire_without_blocking_escape() {
+    let mut a = unit(1, 0, 4, 5);
+    a["ap"] = json!(7);
+    a["apMax"] = json!(11);
+    a["skSlots"] = json!([["actives.bash", 4, 12, 1, 1, 0, 9, 100, 0, 100, 133]]);
+    let (mut b, u) = parse_live_public_json(&live(vec![a, unit(2, 1, 6, 5)]), 808).unwrap();
+    let origin = b.actors[u].tile;
+    let has_step = |s: &FlatBattleState| {
+        generate_candidates_unpruned_rs(s, u).iter().any(|c| {
+            c.kind == STEP_AND_ATTACK_KIND
+                && c.target_uid == 1
+                && s.map.pos_x[c.dest_tile as usize] == 5
+                && s.map.pos_y[c.dest_tile as usize] == 5
+        })
+    };
+
+    b.fire_tile_turns[origin as usize] = 2;
+    assert!(has_step(&b), "fire alone must not block the atomic action");
+    for stance in [EFF_SHIELDWALL, EFF_SPEARWALL, EFF_RIPOSTE] {
+        b.actors[u].effects |= stance;
+        assert!(!has_step(&b), "stance {stance} blocks the atomic action");
+        assert!(
+            generate_candidates_unpruned_rs(&b, u).iter().any(|c| {
+                c.kind == MOVE_RETREAT_KIND
+                    && c.dest_tile >= 0
+                    && c.dest_tile != origin
+                    && b.fire_tile_turns[c.dest_tile as usize] == 0
+            }),
+            "stance {stance} must still allow moving out of fire"
+        );
+        b.actors[u].effects &= !stance;
+    }
+}
