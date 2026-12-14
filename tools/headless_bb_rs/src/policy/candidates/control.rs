@@ -137,7 +137,8 @@ pub(super) fn add_defensive_actions(
         let mc_slot = a.find_skill_slot_idx(SSID_MOVE_UNDER_COVER).map_or(-1, |i| i as i8);
         let cur_lvl_ps = b.map.levels[a.tile as usize];
         let pri_ap_ps = (a.pri_ap as i16).max(4);
-        let (base_mv_ap, base_mv_fat) = a.step_ap_fat(b.map.bad_terrain[a.tile as usize], 0);
+        let at_live_ps = (a.flags2 & FL2_LIVE_SKILLS) != 0 && a.tiles_moved == (a.live_tiles_moved_at_root as i8);
+        let cur_bad_ps = b.map.bad_terrain[a.tile as usize];
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb < 0
@@ -159,10 +160,11 @@ pub(super) fn add_defensive_actions(
             if mode == 0 {
                 continue;
             }
-            let (ps_ap, ps_fat, mode_slot) = match mode {
-                1 => ((base_mv_ap - 2).max(0), if a.uses_fatigue() { base_mv_fat } else { 0 }, gg_slot),
-                2 => ((base_mv_ap - 2).max(0), if a.uses_fatigue() { base_mv_fat + 2 } else { 0 }, ps_slot),
-                _ => (base_mv_ap, if a.uses_fatigue() { base_mv_fat } else { 0 }, mc_slot),
+            let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(cur_bad_ps, mode, at_live_ps);
+            let mode_slot = match mode {
+                1 => gg_slot,
+                2 => ps_slot,
+                _ => mc_slot,
             };
             if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
                 let nz = zoc_count_at(b, nb, side);

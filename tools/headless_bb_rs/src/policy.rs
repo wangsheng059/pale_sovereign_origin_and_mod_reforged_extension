@@ -85,7 +85,7 @@ pub use monsters::{
     execute_mon_tail_slam_sub_rs,
 };
 pub use necromancy::{
-    execute_corpse_explosion_skill, execute_curse_of_ages_rs, execute_flesh_reforge,
+    execute_corpse_explosion_skill, execute_curse_of_ages_rs, execute_curse_of_ages_tile_rs, execute_flesh_reforge,
     execute_necro_infusion_rs, execute_possess_skill, execute_raise_undead_skill, execute_weaken,
     find_adj_or_self_corpse,
 };

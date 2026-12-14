@@ -364,6 +364,8 @@ pub struct FlatActor {
     // Gen 88 Round 6.2: `perk.bgp_gods_gaze` rollout-gained move stacks & pending next-hit stun charges
     pub gods_gaze_new_move_stacks: u8,
     pub gods_gaze_stun_charges: u8,
+    /// Per-unit undead fatigue rule (`0` = default `!is_undead() || is_pale_ghost()`, `1` = uses fatigue, `2` = exempt).
+    pub undead_fatigue_rule: u8,
 }
 
 impl Default for FlatActor {
@@ -708,6 +710,7 @@ impl Default for FlatActor {
             pet_profile: PetSpawnProfile::default(),
             gods_gaze_new_move_stacks: 0,
             gods_gaze_stun_charges: 0,
+            undead_fatigue_rule: 0,
         }
     }
 }

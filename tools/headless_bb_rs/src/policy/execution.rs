@@ -3,7 +3,7 @@
 use super::actions::*;
 use super::defense::{shield_bash_fat, shieldwall_costs};
 use super::necromancy::{
-    execute_corpse_explosion_skill, execute_curse_of_ages_rs, execute_flesh_reforge,
+    execute_corpse_explosion_skill, execute_curse_of_ages_tile_rs, execute_flesh_reforge,
     execute_necro_infusion_rs, execute_possess_skill, execute_raise_undead_skill, execute_weaken,
 };
 use super::geometry::{
@@ -651,8 +651,17 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         27 => {
-            let ti = cand.target_uid as usize;
-            if execute_curse_of_ages_rs(b, uid, ti) {
+            let ct = if cand.dest_tile >= 0
+                && (cand.dest_tile as usize) < b.map.n_tiles
+                && cand.dest_tile != b.actors[uid].tile
+            {
+                cand.dest_tile
+            } else if cand.target_uid >= 0 && (cand.target_uid as usize) < b.n_actors {
+                b.actors[cand.target_uid as usize].tile
+            } else {
+                -1
+            };
+            if execute_curse_of_ages_tile_rs(b, uid, ct) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
@@ -1155,12 +1164,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && b.map.tile_dist(a.tile, dest) == 1
                 && (b.map.levels[dest as usize] - b.map.levels[a.tile as usize]).abs() <= 1
             {
-                let (base_ap, base_fat) = a.step_ap_fat(b.map.bad_terrain[a.tile as usize], 0);
-                let (ps_ap, ps_fat) = match mode {
-                    1 => ((base_ap - 2).max(0), if a.uses_fatigue() { base_fat } else { 0 }),
-                    2 => ((base_ap - 2).max(0), if a.uses_fatigue() { base_fat + 2 } else { 0 }),
-                    _ => (base_ap, if a.uses_fatigue() { base_fat } else { 0 }),
-                };
+                let at_live_ps = (a.flags2 & FL2_LIVE_SKILLS) != 0 && a.tiles_moved == (a.live_tiles_moved_at_root as i8);
+                let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], mode, at_live_ps);
                 if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
                     if mode == 2 {
                         b.actors[uid].passing_step_ready = 0;

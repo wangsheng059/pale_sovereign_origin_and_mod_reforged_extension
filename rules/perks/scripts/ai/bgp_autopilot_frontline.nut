@@ -937,7 +937,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse" || ck == "juggernaut_charge"
                     || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "aoe_thresh" || ck == "pale_arrow_rain" || ck == "fire_handgonne" || ck == "bgp_devastating_sweep"
                     || ck == "throw_bomb" || ck == "unleash_pet"
-                    || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce" || ck == "pale_soul_bind"))
+                    || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce" || ck == "mentor_curse" || ck == "pale_soul_bind"))
                 {
                     local destTile = null;
                     try {
@@ -1289,6 +1289,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             else if (ck == "juggernaut_charge") tileSk = sks.getSkillByID("actives.rf_swordmaster_charge");
                             else if (ck == "mentor_ce") tileSk = sks.getSkillByID("actives.bgp_corpse_explosion");
+                            else if (ck == "mentor_curse") tileSk = sks.getSkillByID("actives.bgp_necro_curse_of_ages");
                             else if (ck == "pale_soul_bind") tileSk = sks.getSkillByID("actives.pale_soul_bind");
                             else if (ck == "mentor_raise")
                             {

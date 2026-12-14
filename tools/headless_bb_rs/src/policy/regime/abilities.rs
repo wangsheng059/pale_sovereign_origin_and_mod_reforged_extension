@@ -223,32 +223,13 @@ pub(super) fn try_mentor_skills(
         }
     }
 
-    // 5g. Pale Mentor: Curse of Ages (Gen 88 #18: 6/24 [5/18], r=1..7 [8], 7-hex AoE, refreshable, 3/4 turns)
+    // 5g. Pale Mentor: Curse of Ages (Gen 88 #18: 6/24 [5/18], r=1..7 [8], 7-hex AoE over any legal center tile, refreshable)
     let (cu_ap_s, cu_fat_s) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin_s, cu_rmax_s) = a.slot_range(SSID_CURSE_AGES, 1, 7);
     if (a.skills & SK_CURSE_AGES) != 0 && a.ap >= cu_ap_s && (!a.uses_fatigue() || a.fat + cu_fat_s <= a.fat_max) {
-        let mut best_cu: Option<usize> = None;
-        let mut best_cs = 24.0f32;
-        for &fi in foes {
-            let e = &b.actors[fi];
-            let d = b.map.tile_dist(a.tile, e.tile);
-            if d >= cu_rmin_s && d <= cu_rmax_s {
-                let mut cl_sc = 0.0f32;
-                for &fj in foes {
-                    let ej = &b.actors[fj];
-                    if b.map.tile_dist(e.tile, ej.tile) <= 1 {
-                        let fresh_m = if ej.curse_turns == 0 { 1.0 } else if ej.curse_turns <= 1 { 0.45 } else { 0.10 };
-                        cl_sc += (enemy_threat_score(ej) + 12.0) * fresh_m;
-                    }
-                }
-                if cl_sc > best_cs {
-                    best_cs = cl_sc;
-                    best_cu = Some(fi);
-                }
-            }
-        }
-        if let Some(ti) = best_cu {
-            if execute_curse_of_ages_rs(b, uid, ti) {
+        let centers = score_curse_of_ages_centers(b, uid, foes, cu_rmin_s, cu_rmax_s, 0.45, 0.10);
+        if let Some(&(best_cs, best_ct, _)) = centers.first() {
+            if best_cs > 24.0 && execute_curse_of_ages_tile_rs(b, uid, best_ct) {
                 return Some(1);
             }
         }
@@ -552,9 +533,8 @@ pub(super) fn try_rescues_and_oath_skills(
     // 5l. Reforged `rf_passing_step` (Gen 88 #38: cost from standing tile `a.tile`, dl=0)
     //     & `rf_hold_steady` (1/battle company-wide 4-tile aura, exact 7 AP / 30 Fat)
     if (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.is_rooted() && !a.has_shield() && my_zoc >= 2 {
-        let (base_ap_ps, base_fat_ps) = a.step_ap_fat(b.map.bad_terrain[a.tile as usize], 0);
-        let ps_ap = (base_ap_ps - 2).max(0);
-        let ps_fat = if a.uses_fatigue() { base_fat_ps + 2 } else { 0 };
+        let at_live_ps = (a.flags2 & FL2_LIVE_SKILLS) != 0 && a.tiles_moved == (a.live_tiles_moved_at_root as i8);
+        let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], 2, at_live_ps);
         if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
             for d in 0..6 {
                 let nb = b.map.neighbors[a.tile as usize][d];

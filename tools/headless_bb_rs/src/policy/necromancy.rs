@@ -355,22 +355,102 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     true
 }
 
-/// Gen 88 (#18): Pale/BGP Curse of Ages — 6 AP / 24 Fat (5/18 mastered), r=1..7 (8 Scourge),
-/// 7-hex AoE (center + 6 neighbors), refreshable, 3/4 turns, armor decay `10 + W/4` per hit.
-pub fn execute_curse_of_ages_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+/// Score all legal Curse of Ages center tiles within `[rmin, rmax]` (including empty & ally-occupied tiles
+/// adjacent to at least 1 visible foe). Returns sorted `(score, center_tile, occ_enemy_uid_or_neg1)`.
+pub fn score_curse_of_ages_centers(
+    b: &FlatBattleState,
+    uid: usize,
+    foes: &[usize],
+    rmin: i32,
+    rmax: i32,
+    refresh_1_w: f32,
+    refresh_hi_w: f32,
+) -> Vec<(f32, i16, i16)> {
+    if uid >= b.n_actors || foes.is_empty() {
+        return Vec::new();
+    }
+    let a = b.actors[uid];
+    if a.tile < 0 {
+        return Vec::new();
+    }
+    let mut seen_tiles: Vec<i16> = Vec::with_capacity(foes.len() * 4);
+    for &fi in foes {
+        let et = b.actors[fi].tile;
+        if et < 0 || (et as usize) >= b.map.n_tiles {
+            continue;
+        }
+        let mut ring = [-1i16; 7];
+        ring[0] = et;
+        let mut nr = 1usize;
+        for dir in 0..6 {
+            let nb = b.map.neighbors[et as usize][dir];
+            if nb >= 0 && (nb as usize) < b.map.n_tiles {
+                ring[nr] = nb;
+                nr += 1;
+            }
+        }
+        for &ct in &ring[..nr] {
+            let d = b.map.tile_dist(a.tile, ct);
+            if d < rmin || d > rmax {
+                continue;
+            }
+            if !seen_tiles.contains(&ct) {
+                seen_tiles.push(ct);
+            }
+        }
+    }
+    let mut scored: Vec<(f32, i16, i16)> = Vec::with_capacity(seen_tiles.len());
+    for ct in seen_tiles {
+        let mut cl_sc = 0.0f32;
+        let mut n_hit = 0u32;
+        for &fj in foes {
+            let ej = &b.actors[fj];
+            if ej.tile >= 0 && b.map.tile_dist(ct, ej.tile) <= 1 {
+                let fm = if ej.curse_turns == 0 {
+                    1.0
+                } else if ej.curse_turns <= 1 {
+                    refresh_1_w
+                } else {
+                    refresh_hi_w
+                };
+                cl_sc += (super::threat::enemy_threat_score(ej) + 12.0) * fm;
+                n_hit += 1;
+            }
+        }
+        if cl_sc > 0.0 {
+            let occ = b.occ_actor[ct as usize];
+            let occ_enemy = if occ >= 0
+                && (occ as usize) < b.n_actors
+                && b.actors[occ as usize].alive()
+                && !b.actors[occ as usize].non_combatant()
+                && b.actors[occ as usize].side != a.side
+            {
+                occ as i16
+            } else {
+                -1
+            };
+            // Tiny deterministic tie-break favoring higher enemy hit count, then enemy-occupied center on exact tie
+            let tie_b = (n_hit as f32) * 0.01 + if occ_enemy >= 0 { 0.001 } else { 0.0 };
+            scored.push((cl_sc + tie_b, ct, occ_enemy));
+        }
+    }
+    scored.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
+    scored
+}
+
+/// Gen 88 (#18): Pale/BGP Curse of Ages centered on ANY legal tile `ct` (empty, ally-occupied, or enemy-occupied) —
+/// 6 AP / 24 Fat (5/18 mastered), r=1..7 (8 Scourge), 7-hex AoE (center + 6 neighbors, friendly-safe), 3/4 turns,
+/// armor decay `10 + W/4` per hit.
+pub fn execute_curse_of_ages_tile_rs(b: &mut FlatBattleState, uid: usize, ct: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || ct < 0 || (ct as usize) >= b.map.n_tiles {
         return false;
     }
     let a = b.actors[uid];
-    if (a.skills & SK_CURSE_AGES) == 0
-        || b.actors[ti].side == a.side
-        || a.is_live_slot_root_unusable(SSID_CURSE_AGES)
-    {
+    if (a.skills & SK_CURSE_AGES) == 0 || a.is_live_slot_root_unusable(SSID_CURSE_AGES) {
         return false;
     }
     let (cu_ap, cu_fat) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin, cu_rmax) = a.slot_range(SSID_CURSE_AGES, 1, 7);
-    let ct = b.actors[ti].tile;
     let d = b.map.tile_dist(a.tile, ct);
     if d < cu_rmin || d > cu_rmax || a.ap < cu_ap || (a.uses_fatigue() && a.fat + cu_fat > a.fat_max) {
         return false;
@@ -407,6 +487,17 @@ pub fn execute_curse_of_ages_rs(b: &mut FlatBattleState, uid: usize, ti: usize) 
         }
     }
     true
+}
+
+/// Backward-compatible wrapper centering Curse of Ages on hostile actor `ti`'s tile.
+pub fn execute_curse_of_ages_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+        return false;
+    }
+    if b.actors[ti].side == b.actors[uid].side {
+        return false;
+    }
+    execute_curse_of_ages_tile_rs(b, uid, b.actors[ti].tile)
 }
 
 /// Gen 88 (#19): Pale/BGP Necro Infusion — 4 AP / 12 Fat (3/9 mastered), r=1..8, 2/3 turns,

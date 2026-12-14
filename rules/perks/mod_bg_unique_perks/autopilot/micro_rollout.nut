@@ -1279,6 +1279,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 }
                 if (isLegImm) s += ",\"immLeg\":true";
             } catch (eILg) {}
+            try {
+                if (uFlags.has("undead") && cp.FatigueEffectMult > 0.0) s += ",\"usesFat\":true";
+                else if (!uFlags.has("undead") && cp.FatigueEffectMult <= 0.0) s += ",\"usesFat\":false";
+            } catch (eUF) {}
             if (this.isCasterRole(u)) s += ",\"isChief\":true";
             if (uSk.hasSkill("racial.ghost") || u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhost\":true";
             if (uSk.hasSkill("racial.champion")) s += ",\"isChamp\":true";

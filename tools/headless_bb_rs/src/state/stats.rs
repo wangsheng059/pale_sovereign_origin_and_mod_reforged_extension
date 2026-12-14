@@ -143,7 +143,52 @@ impl FlatActor {
     }
     #[inline]
     pub fn uses_fatigue(&self) -> bool {
-        !self.is_undead() || self.is_pale_ghost()
+        match self.undead_fatigue_rule {
+            1 => true,
+            2 => false,
+            _ => !self.is_undead() || self.is_pale_ghost(),
+        }
+    }
+
+    /// Unified `(ap, fat)` cost for `PASSING_STEP_KIND` modes (`1=Gain Ground, 2=Passing Step, 3=Move Under Cover`).
+    /// When standing on the snapshotted live tile, prefers the exact live `skSlots` entry (`getActionPointCost()` /
+    /// `getFatigueCost()`); otherwise computes Reforged `onAfterUpdate` (`standing_tile_cost + delta`) through
+    /// `active_skill_fat_cost` so per-skill fatigue multipliers (`Decisive`/`Tempo`/`Worn Down`) stay exact.
+    #[inline]
+    pub fn passing_step_mode_ap_fat(&self, terr_bad: u8, mode: u8, at_live_tile: bool) -> (i16, i16) {
+        let (ssid, ap_delta, fat_delta) = match mode {
+            1 => (super::skills::SSID_GAIN_GROUND, -2i16, 0i16),
+            2 => (super::skills::SSID_PASSING_STEP, -2i16, 2i16),
+            _ => (super::skills::SSID_MOVE_UNDER_COVER, 0i16, 0i16),
+        };
+        if at_live_tile {
+            if let Some(idx) = self.find_skill_slot_idx(ssid) {
+                let (ap_s, fat_s) = self.slot_ap_fat_by_idx(idx);
+                return (ap_s.max(0), if self.uses_fatigue() { fat_s.max(0) } else { 0 });
+            }
+        }
+        let (base_ap, _) = self.step_ap_fat(terr_bad, 0);
+        let eff_ap = (base_ap + ap_delta).max(0);
+        let eff_fat = if self.uses_fatigue() {
+            let cls = match terr_bad {
+                0 => 0usize,
+                2 => 2usize,
+                _ => 1usize,
+            };
+            let mut step_base = (self.mv_fat[cls] as i16).max(0);
+            if self.gods_gaze_new_move_stacks > 0 && step_base > 0 {
+                let min_mv_fat = self.mv_fat.iter().copied().min().unwrap_or(2).max(1) as i16;
+                let fat_red = (2 * i16::from(self.gods_gaze_new_move_stacks)).min((min_mv_fat - 1).max(0));
+                step_base = (step_base - fat_red).max(1);
+            }
+            if (self.effects & EFF_SPRINT) != 0 {
+                step_base = (step_base * 3 + 1) / 2;
+            }
+            self.active_skill_fat_cost((step_base + fat_delta).max(0))
+        } else {
+            0
+        };
+        (eff_ap, eff_fat)
     }
     #[inline]
     pub fn hp_pct(&self) -> f32 {

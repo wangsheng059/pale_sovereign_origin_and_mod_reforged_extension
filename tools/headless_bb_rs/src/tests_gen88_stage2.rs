@@ -1584,3 +1584,165 @@ fn test_gen88_pre_s5_8_coat_poison_and_spider_poison_e2e() {
     assert_ne!(st2.actors[1].effects2 & EFF2_SPIDER_POISON, 0, "spider coated attack must apply EFF2_SPIDER_POISON");
     assert_eq!(st2.actors[1].spider_poison_stacks, 1);
 }
+
+#[test]
+fn test_track3_1_undead_fatigue_per_unit_rule_shieldwall_141672() {
+    // 1. Live Pale Sovereign promoted undead brother (#299/#475, id=141672):
+    //    `isUd=true`, `fat=20/57`, `skSlots=[["actives.shieldwall", 4, 20, ...]]` WITHOUT explicit `usesFat` key.
+    //    Must infer `uses_fatigue() == true` and charge exact 4 AP, +20 Fat on Shieldwall!
+    let mut bro_ud = align_live_actor(141672, 0, 15, 17);
+    bro_ud["isUd"] = serde_json::json!(true);
+    bro_ud["hasSh"] = serde_json::json!(true);
+    bro_ud["fat"] = serde_json::json!(20);
+    bro_ud["fatMax"] = serde_json::json!(57);
+    bro_ud["fatRec"] = serde_json::json!(15);
+    bro_ud["ap"] = serde_json::json!(7);
+    bro_ud["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 25, 131],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    // 2. Vanilla enemy Ancient Dead skeleton (`isUd=true`, `isSkel=true`, `fat=0`, all skSlots fat=0, `mvC` fat=0):
+    //    Must remain `uses_fatigue() == false` and charge 4 AP, +0 Fat!
+    let mut skel_enemy = align_live_actor(200001, 1, 16, 17);
+    skel_enemy["isUd"] = serde_json::json!(true);
+    skel_enemy["isSkel"] = serde_json::json!(true);
+    skel_enemy["hasSh"] = serde_json::json!(true);
+    skel_enemy["fat"] = serde_json::json!(0);
+    skel_enemy["fatMax"] = serde_json::json!(100);
+    skel_enemy["ap"] = serde_json::json!(9);
+    skel_enemy["mvC"] = serde_json::json!([2, 0, 3, 0, 4, 0]);
+    skel_enemy["skSlots"] = serde_json::json!([
+        ["actives.thrust", 4, 0, 1, 1, 0, 9, 100, 100, 25, 131],
+        ["actives.shieldwall", 4, 0, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    // 3. Round-1 fatigue-using undead at `fat=0` with explicit `"usesFat": true` from updated `micro_rollout.nut`
+    let mut bro_ud_r1 = align_live_actor(141673, 0, 14, 17);
+    bro_ud_r1["isUd"] = serde_json::json!(true);
+    bro_ud_r1["usesFat"] = serde_json::json!(true);
+    bro_ud_r1["hasSh"] = serde_json::json!(true);
+    bro_ud_r1["fat"] = serde_json::json!(0);
+    bro_ud_r1["fatMax"] = serde_json::json!(60);
+    bro_ud_r1["ap"] = serde_json::json!(9);
+    bro_ud_r1["skSlots"] = serde_json::json!([
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let (mut st, ruid, _) = align_parse_live(vec![bro_ud, skel_enemy, bro_ud_r1], 89101);
+    assert!(st.actors[ruid].uses_fatigue(), "Promoted undead brother 141672 must use fatigue");
+    assert!(!st.actors[1].uses_fatigue(), "Vanilla Ancient Dead skeleton must remain fatigue-exempt");
+    assert!(st.actors[2].uses_fatigue(), "Explicit usesFat=true undead must use fatigue at R1 fat=0");
+
+    let c_sw = CandidateAction::new(5, st.actors[ruid].tile, -1, 90);
+    assert_eq!(execute_candidate_rs(&mut st, ruid, &c_sw, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st.actors[ruid].ap, 3, "Shieldwall must spend 4 AP (7 -> 3)");
+    assert_eq!(st.actors[ruid].fat, 40, "Promoted undead brother Shieldwall must add +20 Fat (20 -> 40)");
+
+    let c_sw_skel = CandidateAction::new(5, st.actors[1].tile, -1, 90);
+    assert_eq!(execute_candidate_rs(&mut st, 1, &c_sw_skel, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st.actors[1].ap, 5, "Skeleton Shieldwall must spend 4 AP (9 -> 5)");
+    assert_eq!(st.actors[1].fat, 0, "Vanilla skeleton Shieldwall must stay +0 Fat");
+}
+
+#[test]
+fn test_track3_2_passing_step_honors_live_slot_fatigue_5_not_6() {
+    // Reproduces #54: Passing Step live slot reports `0 AP, +5 Fat`, while flat `mvC=[2,4,...]` + hardcoded `+2`
+    // overcharged `+6 Fat`. Both candidate generation and execution must charge exact `+5 Fat` at live root tile!
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["ap"] = serde_json::json!(4);
+    a0["fat"] = serde_json::json!(10);
+    a0["fatMax"] = serde_json::json!(100);
+    a0["mvC"] = serde_json::json!([2, 4, 3, 6, 4, 14]);
+    a0["psReady"] = serde_json::json!(true);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 25, 131],
+        ["actives.rf_passing_step", 0, 5, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]);
+    let e0 = align_live_actor(20, 1, 7, 6);
+    let (mut st, ruid, _) = align_parse_live(vec![a0, e0], 89102);
+
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    let ps_cand = cands
+        .iter()
+        .find(|c| c.kind == PASSING_STEP_KIND)
+        .copied()
+        .expect("Passing Step candidate must be generated");
+    assert_eq!(execute_candidate_rs(&mut st, ruid, &ps_cand, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st.actors[ruid].ap, 4, "Passing Step must spend 0 AP (4 -> 4)");
+    assert_eq!(st.actors[ruid].fat, 15, "Passing Step must spend live slot +5 Fat (10 -> 15), NOT +6");
+    assert_eq!(st.actors[ruid].tile, ps_cand.dest_tile);
+
+    // Also verify rollout fallback (after moving away from live root tile) respects Athletic `mv_fat[0]=3` -> 3+2=5
+    st.actors[ruid].mv_fat = [3, 6, 12];
+    st.actors[ruid].tiles_moved += 1;
+    assert_eq!(st.actors[ruid].passing_step_mode_ap_fat(0, 2, false), (0, 5));
+}
+
+#[test]
+fn test_track3_3_curse_of_ages_empty_and_ally_centers_outcover_enemy_tiles() {
+    assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
+
+    // Place 5 enemies around empty center tile (10,10) so empty (10,10) covers ALL 5 foes,
+    // whereas every enemy tile covers at most 3 foes! (Matches live #371 `(17,16)` covering 5 vs max 4.)
+    let mut mentor = align_live_actor(10, 0, 6, 10);
+    mentor["isChief"] = serde_json::json!(true);
+    mentor["canCurse"] = serde_json::json!(true);
+    mentor["ap"] = serde_json::json!(9);
+    mentor["fat"] = serde_json::json!(0);
+    mentor["fatMax"] = serde_json::json!(120);
+    mentor["skSlots"] = serde_json::json!([
+        ["actives.bgp_necro_curse_of_ages", 6, 24, 1, 7, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    // Build a 16x16 map first to read exact 6 neighbors of (10,10) cleanly
+    let dummy_e = align_live_actor(20, 1, 10, 11);
+    let (probe, _, _) = align_parse_live(vec![mentor.clone(), dummy_e], 89103);
+    let center_t = (0..probe.map.n_tiles)
+        .find(|&t| probe.map.pos_x[t] == 10 && probe.map.pos_y[t] == 10)
+        .unwrap() as i16;
+    let nbs: Vec<(i16, i16)> = (0..5)
+        .map(|d| {
+            let nt = probe.map.neighbors[center_t as usize][d] as usize;
+            (probe.map.pos_x[nt], probe.map.pos_y[nt])
+        })
+        .collect();
+
+    let mut actors = vec![mentor.clone()];
+    for (idx, &(nx, ny)) in nbs.iter().enumerate() {
+        let mut e = align_live_actor(20 + idx as i64, 1, nx as i64, ny as i64);
+        e["hp"] = serde_json::json!(100);
+        e["hpMax"] = serde_json::json!(100);
+        actors.push(e);
+    }
+
+    // Case A: Empty tile (10,10) is optimal center (covers 5 foes, every enemy tile covers <= 3)
+    let (mut st, ruid, smap) = align_parse_live(actors.clone(), 89104);
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    let curse_cands: Vec<&CandidateAction> = cands.iter().filter(|c| c.kind == 27).collect();
+    assert!(!curse_cands.is_empty(), "Curse of Ages candidates must be generated");
+    let best_cu = curse_cands.iter().max_by_key(|c| c.prio_q).unwrap();
+    assert_eq!(best_cu.dest_tile, center_t, "Empty center tile covering 5 foes must rank #1 for Curse of Ages");
+    assert_eq!(best_cu.target_uid, -1, "Empty center tile must have target_uid == -1");
+    assert_eq!(smap[ruid].resolve_selected_skill_id(&st.actors[ruid], best_cu), "actives.bgp_necro_curse_of_ages");
+
+    // Execute candidate -> all 5 surrounding enemies receive EFF_CURSED!
+    assert_eq!(execute_candidate_rs(&mut st, ruid, best_cu, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st.actors[ruid].ap, 3, "Curse of Ages spends 6 AP");
+    assert_eq!(st.actors[ruid].fat, 24, "Curse of Ages spends 24 Fat");
+    let cursed_foes = (1..=5).filter(|&u| (st.actors[u].effects & EFF_CURSED) != 0 && st.actors[u].curse_turns >= 3).count();
+    assert_eq!(cursed_foes, 5, "Casting on empty center tile must curse ALL 5 surrounding enemies");
+
+    // Case B: Ally-occupied center tile (10,10) is ALSO legal, friendly-safe, and covers all 5 enemies!
+    let ally_center = align_live_actor(11, 0, 10, 10);
+    actors.push(ally_center);
+    let (mut st_ally, ruid_a, _) = align_parse_live(actors, 89105);
+    let ally_uid = 6usize;
+    assert_eq!(st_ally.actors[ally_uid].tile, center_t);
+    let cands_a = generate_candidates_rs(&st_ally, ruid_a, 32);
+    let best_cu_a = cands_a.iter().filter(|c| c.kind == 27).max_by_key(|c| c.prio_q).unwrap();
+    assert_eq!(best_cu_a.dest_tile, center_t, "Ally-occupied center tile covering 5 foes must rank #1");
+    assert_eq!(best_cu_a.target_uid, -1, "Ally-occupied center tile must set target_uid == -1");
+    assert_eq!(execute_candidate_rs(&mut st_ally, ruid_a, best_cu_a, REGIME_ENEMY_AGGRO), 1);
+    let cursed_foes_a = (1..=5).filter(|&u| (st_ally.actors[u].effects & EFF_CURSED) != 0).count();
+    assert_eq!(cursed_foes_a, 5, "Casting on ally-occupied center must curse all 5 surrounding foes");
+    assert_eq!(st_ally.actors[ally_uid].effects & EFF_CURSED, 0, "Curse of Ages must remain strictly friendly-safe");
+}

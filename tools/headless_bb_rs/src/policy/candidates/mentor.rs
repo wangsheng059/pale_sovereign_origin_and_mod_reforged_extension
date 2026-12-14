@@ -84,28 +84,16 @@ pub(super) fn add_mentor_actions(
         push_top_tiles(alts, &mut ce_items, 3, 26, 97, 7);
     }
     // 27. Curse of Ages (Gen 88 #18: 6/24 [5/18], r=1..7 [8], 7-hex AoE cluster value, refreshable)
+    // Evaluates ALL legal tiles within 1 hex of any visible foe (enemy, empty, and ally-occupied centers)
+    // and keeps the top 3 distinct centers under the same action kind (27).
     let (cu_ap_c, cu_fat_c) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin_c, cu_rmax_c) = a.slot_range(SSID_CURSE_AGES, 1, 7);
     if (a.skills & SK_CURSE_AGES) != 0 && !a.is_live_slot_root_unusable(SSID_CURSE_AGES) && a.ap >= cu_ap_c && (!a.uses_fatigue() || a.fat + cu_fat_c <= a.fat_max) {
-        let mut cu_items: Vec<(f32, i16)> = Vec::new();
-        for &fi in foes {
-            let e = &b.actors[fi];
-            let d = b.map.tile_dist(a.tile, e.tile);
-            if d >= cu_rmin_c && d <= cu_rmax_c {
-                let mut cl_sc = 0.0f32;
-                for &fj in foes {
-                    let ej = &b.actors[fj];
-                    if b.map.tile_dist(e.tile, ej.tile) <= 1 {
-                        let fm = if ej.curse_turns == 0 { 1.0 } else if ej.curse_turns <= 1 { 0.50 } else { 0.15 };
-                        cl_sc += (enemy_threat_score(ej) + 12.0) * fm;
-                    }
-                }
-                if cl_sc > 0.0 {
-                    cu_items.push((cl_sc, fi as i16));
-                }
-            }
+        let cu_slot = a.find_skill_slot_idx(SSID_CURSE_AGES).map_or(-1, |i| i as i8);
+        let centers = crate::policy::necromancy::score_curse_of_ages_centers(b, uid, foes, cu_rmin_c, cu_rmax_c, 0.50, 0.15);
+        for (idx, &(_, ct, occ_enemy)) in centers.iter().take(3).enumerate() {
+            push_cand_dedup(alts, CandidateAction::with_slot(27, cu_slot, ct, occ_enemy, 91 - (idx as i16) * 7));
         }
-        push_top_targets(alts, &mut cu_items, 2, 27, a.tile, 91, 9);
     }
     // 28. Pale Weaken: the same costs and range as the standard policy.
     if can_cast_weaken(&a, b.round) {

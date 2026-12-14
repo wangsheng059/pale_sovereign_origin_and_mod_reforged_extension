@@ -1566,6 +1566,19 @@ fn parse_live_public_value_inner(
             } else {
                 a.init_default_mv_costs();
             }
+            // Per-unit fatigue rule (Track 3): distinguish fatigue-using undead (e.g., Pale Sovereign promoted brothers
+            // with FatigueEffectMult > 0) from vanilla fatigue-exempt Ancient Dead / Lich summons without enabling
+            // fatigue across all undead globally. Backward-compatible with legacy live JSON omitting `usesFat`.
+            if let Some(uf) = av.get("usesFat").and_then(|x| x.as_bool()) {
+                a.undead_fatigue_rule = if uf { 1 } else { 2 };
+            } else if a.is_undead() && !a.is_pale_ghost() {
+                let has_live_slot_fat = (0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS))
+                    .any(|idx| a.skill_slots[idx].fat_cost > 0);
+                let has_live_mv_fat = has_live_mvc && a.mv_fat.iter().any(|&f| f > 0);
+                if a.fat > 0 || has_live_slot_fat || has_live_mv_fat {
+                    a.undead_fatigue_rule = 1;
+                }
+            }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
             a.hydrate_default_skill_slots();
