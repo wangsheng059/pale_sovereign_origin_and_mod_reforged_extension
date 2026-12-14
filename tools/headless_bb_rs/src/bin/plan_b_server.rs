@@ -24,7 +24,7 @@ use headless_bb_rs::plan_b_eval::{
 };
 use headless_bb_rs::policy::{atomic_kind_name, CandidateAction};
 use headless_bb_rs::search::load_afterstate_head_file;
-use headless_bb_rs::state::{parse_live_public_json_with_skill_maps, GEN88_PROTOCOL_VERSION};
+use headless_bb_rs::state::{parse_live_public_value_with_skill_maps, GEN88_PROTOCOL_VERSION};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -124,8 +124,9 @@ fn round_dec(v: f64, places: i32) -> f64 {
     (v * m).round() / m
 }
 
-/// Normalize live compact payload (`actors` or legacy `compact_state.units`) into Rust public JSON.
-fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64) {
+/// Normalize live compact payload (`actors` or legacy `compact_state.units`) into a `serde_json::Value` directly
+/// (zero `Value -> String -> Value` re-serialization roundtrip).
+fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) {
     if let Some(Value::Array(actors_arr)) = payload.get("actors") {
         let root_id = val_i64(payload, "rootId", val_i64(payload, "actor_id", -1));
         let raw_ruid = val_i64(payload, "rootUid", -1);
@@ -209,7 +210,7 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
                 live_obj[k] = val.clone();
             }
         }
-        return (live_obj.to_string(), root_uid, actors_arr.clone(), w, h);
+        return (live_obj, root_uid, actors_arr.clone(), w, h);
     }
 
     let cs = payload.get("compact_state").unwrap_or(payload);
@@ -315,11 +316,11 @@ fn normalize_live_json(payload: &Value) -> (String, usize, Vec<Value>, i64, i64)
     if let Some(im) = payload.get("is_mirror").or_else(|| cs.get("is_mirror")).and_then(|x| x.as_bool()) {
         live_obj["is_mirror"] = json!(im);
     }
-    (live_obj.to_string(), root_uid, actors, w, h)
+    (live_obj, root_uid, actors, w, h)
 }
 
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
-fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerState) -> Value {
+fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_ms: i64, st: &ServerState) -> Value {
     let t0 = Instant::now();
     let budget_ms = val_i64(payload, "budget_ms", default_budget_ms).clamp(15, 1050);
     let n_beliefs = val_i64(payload, "n_beliefs", 16).clamp(2, 16) as usize;
@@ -385,8 +386,8 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         });
     }
 
-    let (live_json, root_uid, actors_list, map_w, map_h) = normalize_live_json(payload);
-    let payload_bytes = live_json.len();
+    let (live_val, root_uid, actors_list, map_w, map_h) = normalize_live_json(payload);
+    let payload_bytes = req_body_bytes;
     let oath_v = val_i64(payload, "oath", val_i64(cs_ref, "oath", 0));
     let is_pale_co = is_pale_company_json(oath_v, &actors_list);
     let is_mir_req = val_bool(payload, "is_mirror", val_bool(cs_ref, "is_mirror", false));
@@ -424,7 +425,7 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
         });
     }
 
-    let (mut state, parsed_ruid, skill_maps) = match parse_live_public_json_with_skill_maps(&live_json, rng_seed) {
+    let (mut state, parsed_ruid, skill_maps) = match parse_live_public_value_with_skill_maps(&live_val, rng_seed) {
         Ok(parsed) => parsed,
         Err(e) => return json!({"ok": false, "error": format!("parse_live_public_json: {e}")}),
     };
@@ -434,7 +435,9 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
             state.critical_budget_ms = req_crit.clamp(0, 1050) as u16;
         }
     }
-    let use_ruid = if root_uid < state.n_actors && live_json.contains("\"tiles\":[") && live_json.contains("\"map\"") {
+    let has_full_map_tiles = live_val.get("map").is_some()
+        && live_val.get("tiles").and_then(|x| x.as_array()).is_some();
+    let use_ruid = if root_uid < state.n_actors && has_full_map_tiles {
         root_uid
     } else if root_uid > 0 && root_uid < state.n_actors {
         root_uid
@@ -559,58 +562,54 @@ fn evaluate_plan_b_gen81(payload: &Value, default_budget_ms: i64, st: &ServerSta
     }
 
     if let Some(ref tx) = st.telemetry_tx {
-        if let Ok(live_val) = serde_json::from_str::<Value>(&live_json) {
-            let root_ap = actors_list.get(root_uid).map(|ra| val_i64(ra, "ap", -1)).unwrap_or(-1);
-            let root_ext = actors_list.get(root_uid).map(|ra| val_i64(ra, "id", root_uid as i64)).unwrap_or(root_uid as i64);
-            let rec_line = json!({
-                "round": cur_round,
-                "rootId": root_ext,
-                "ap": root_ap,
-                "mode_macro": mode_macro,
-                "action_kind": atomic_kind_name(best_kind),
-                "override_active": override_active,
-                "live": live_val,
-            })
-            .to_string();
-            let _ = tx.try_send(rec_line);
-        }
+        let root_ap = actors_list.get(root_uid).map(|ra| val_i64(ra, "ap", -1)).unwrap_or(-1);
+        let root_ext = actors_list.get(root_uid).map(|ra| val_i64(ra, "id", root_uid as i64)).unwrap_or(root_uid as i64);
+        let rec_line = json!({
+            "round": cur_round,
+            "rootId": root_ext,
+            "ap": root_ap,
+            "mode_macro": mode_macro,
+            "action_kind": atomic_kind_name(best_kind),
+            "override_active": override_active,
+            "live": &live_val,
+        })
+        .to_string();
+        let _ = tx.try_send(rec_line);
     }
     if let Some(ref dtx) = st.live_diff_tx {
-        if let Ok(live_val) = serde_json::from_str::<Value>(&live_json) {
-            let ts_ms = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            let root_ap = actors_list.get(root_uid).map(|ra| val_i64(ra, "ap", -1)).unwrap_or(-1);
-            let root_ext = actors_list.get(root_uid).map(|ra| val_i64(ra, "id", root_uid as i64)).unwrap_or(root_uid as i64);
-            let req_seq = st.req_count.load(Ordering::Relaxed);
-            let diff_line = json!({
-                "ts_ms": ts_ms,
-                "req_seq": req_seq,
-                "round": cur_round,
-                "root_uid": use_ruid,
-                "root_id": root_ext,
-                "root_ap": root_ap,
-                "mode_macro": mode_macro,
-                "override_active": override_active,
-                "consensus_top1": dec.consensus_top1,
-                "action_kind_id": best_kind,
-                "action_kind": atomic_kind_name(best_kind),
-                "skill_id": selected_skill_id,
-                "best_idx": best_idx,
-                "target_uid": best_target_uid,
-                "target_id": target_ext_id,
-                "dest_tile": best_dest_tile,
-                "dest_x": dest_x,
-                "dest_y": dest_y,
-                "crn_seed": rng_seed,
-                "total_sims": dec.total_sims,
-                "elapsed_ms": round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2),
-                "live": live_val,
-            })
-            .to_string();
-            let _ = dtx.try_send(diff_line);
-        }
+        let ts_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let root_ap = actors_list.get(root_uid).map(|ra| val_i64(ra, "ap", -1)).unwrap_or(-1);
+        let root_ext = actors_list.get(root_uid).map(|ra| val_i64(ra, "id", root_uid as i64)).unwrap_or(root_uid as i64);
+        let req_seq = st.req_count.load(Ordering::Relaxed);
+        let diff_line = json!({
+            "ts_ms": ts_ms,
+            "req_seq": req_seq,
+            "round": cur_round,
+            "root_uid": use_ruid,
+            "root_id": root_ext,
+            "root_ap": root_ap,
+            "mode_macro": mode_macro,
+            "override_active": override_active,
+            "consensus_top1": dec.consensus_top1,
+            "action_kind_id": best_kind,
+            "action_kind": atomic_kind_name(best_kind),
+            "skill_id": selected_skill_id,
+            "best_idx": best_idx,
+            "target_uid": best_target_uid,
+            "target_id": target_ext_id,
+            "dest_tile": best_dest_tile,
+            "dest_x": dest_x,
+            "dest_y": dest_y,
+            "crn_seed": rng_seed,
+            "total_sims": dec.total_sims,
+            "elapsed_ms": round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2),
+            "live": &live_val,
+        })
+        .to_string();
+        let _ = dtx.try_send(diff_line);
     }
 
     let elapsed_ms = round_dec(t0.elapsed().as_secs_f64() * 1000.0, 2);
@@ -1049,7 +1048,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                         if let Some(_guard) = guard_opt {
                             let eval_t0 = Instant::now();
                             let out = match panic::catch_unwind(AssertUnwindSafe(|| {
-                                evaluate_plan_b_gen81(&payload, default_budget, &st)
+                                evaluate_plan_b_gen81(&payload, body_bytes.len(), default_budget, &st)
                             })) {
                                 Ok(val) => val,
                                 Err(panic_payload) => {
@@ -1139,8 +1138,8 @@ fn run_self_test(st: &ServerState) -> Result<(), String> {
         "mode_macro": false
     });
     // Warmup + verify
-    let _ = evaluate_plan_b_gen81(&sample, 120, st);
-    let r = evaluate_plan_b_gen81(&sample, 160, st);
+    let _ = evaluate_plan_b_gen81(&sample, 0, 120, st);
+    let r = evaluate_plan_b_gen81(&sample, 0, 160, st);
     if !val_bool(&r, "ok", false) {
         return Err(format!("self-test failed: {r}"));
     }

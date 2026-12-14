@@ -756,6 +756,7 @@ pub(super) fn add_control_actions(
             let (kb_rmin_c, kb_rmax_c) = a.slot_range_by_idx(si, def_r, def_r);
             if kb_weapon_ok && pummel_root_ok && sh_ok && a.ap >= kb_ap_c && (!a.uses_fatigue() || a.fat + kb_fat_c <= a.fat_max) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
+                let mut low_items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, Some(si), kb_ssid, fi) {
@@ -779,6 +780,32 @@ pub(super) fn add_control_actions(
                             + if has_stance { 30.0 } else { 0.0 }
                             + if e.stagger_turns == 0 { 16.0 } else { 0.0 };
                         items.push((s, fi as i16));
+                    } else if kb_ssid == SSID_REPEL {
+                        // Align with `SSID_PUMMEL`: Repel still applies `EFF_STAGGERED` on hit even when knockback is blocked,
+                        // so retain unknockbackable legal targets at lower priority while knockbackable targets score higher.
+                        let has_kb = (e.flags & FL_IMM_KB) == 0
+                            && !e.is_rooted()
+                            && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                            && has_valid_knockback_dest(b, a.tile, e.tile);
+                        let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
+                        let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
+                        if has_kb {
+                            let s = enemy_threat_score(e)
+                                + 25.0
+                                + if on_hg { 45.0 } else { 0.0 }
+                                + if has_stance { 35.0 } else { 0.0 }
+                                + if e.stagger_turns == 0 { 12.0 } else { 0.0 };
+                            if !e.is_ranged() && (on_hg || has_stance || (e.flags & FL_HVT_ELITE) != 0) {
+                                items.push((s, fi as i16));
+                            } else if is_wide_enum {
+                                wide_items.push((s, fi as i16));
+                            } else {
+                                low_items.push((s, fi as i16));
+                            }
+                        } else {
+                            let s = enemy_threat_score(e) + if e.stagger_turns == 0 { 12.0 } else { 0.0 };
+                            low_items.push((s, fi as i16));
+                        }
                     } else if (e.flags & FL_IMM_KB) == 0
                         && !e.is_rooted()
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -795,8 +822,20 @@ pub(super) fn add_control_actions(
                     }
                 }
                 push_top_targets_slot(alts, &mut items, tgt_cap, 9, si as i8, a.tile, 87, 10);
+                if !low_items.is_empty() {
+                    push_top_targets_slot(
+                        alts,
+                        &mut low_items,
+                        if is_wide_enum { usize::MAX } else { 1 },
+                        9,
+                        si as i8,
+                        a.tile,
+                        48,
+                        4,
+                    );
+                }
                 if is_wide_enum && !wide_items.is_empty() {
-                    push_top_targets_slot(alts, &mut wide_items, usize::MAX, 9, si as i8, a.tile, 36, 2);
+                    push_top_targets_slot(alts, &mut wide_items, usize::MAX, 9, si as i8, a.tile, 56, 2);
                 }
             }
         }
@@ -827,6 +866,7 @@ pub(super) fn add_control_actions(
             && a.ap >= kb_ap_c && (!a.uses_fatigue() || a.fat + kb_fat_c <= a.fat_max)
         {
             let mut items: Vec<(f32, i16)> = Vec::new();
+            let mut low_items: Vec<(f32, i16)> = Vec::new();
             let mut wide_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, None, kb_ssid, fi) {
@@ -850,6 +890,30 @@ pub(super) fn add_control_actions(
                         + if has_stance { 30.0 } else { 0.0 }
                         + if e.stagger_turns == 0 { 16.0 } else { 0.0 };
                     items.push((s, fi as i16));
+                } else if kb_ssid == SSID_REPEL {
+                    let has_kb = (e.flags & FL_IMM_KB) == 0
+                        && !e.is_rooted()
+                        && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                        && has_valid_knockback_dest(b, a.tile, e.tile);
+                    let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
+                    let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
+                    if has_kb {
+                        let s = enemy_threat_score(e)
+                            + 25.0
+                            + if on_hg { 45.0 } else { 0.0 }
+                            + if has_stance { 35.0 } else { 0.0 }
+                            + if e.stagger_turns == 0 { 12.0 } else { 0.0 };
+                        if !e.is_ranged() && (on_hg || has_stance || (e.flags & FL_HVT_ELITE) != 0) {
+                            items.push((s, fi as i16));
+                        } else if is_wide_enum {
+                            wide_items.push((s, fi as i16));
+                        } else {
+                            low_items.push((s, fi as i16));
+                        }
+                    } else {
+                        let s = enemy_threat_score(e) + if e.stagger_turns == 0 { 12.0 } else { 0.0 };
+                        low_items.push((s, fi as i16));
+                    }
                 } else if (e.flags & FL_IMM_KB) == 0
                     && !e.is_rooted()
                     && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -866,8 +930,19 @@ pub(super) fn add_control_actions(
                 }
             }
             push_top_targets(alts, &mut items, tgt_cap, 9, a.tile, 87, 10);
+            if !low_items.is_empty() {
+                push_top_targets(
+                    alts,
+                    &mut low_items,
+                    if is_wide_enum { usize::MAX } else { 1 },
+                    9,
+                    a.tile,
+                    48,
+                    4,
+                );
+            }
             if is_wide_enum && !wide_items.is_empty() {
-                push_top_targets(alts, &mut wide_items, usize::MAX, 9, a.tile, 36, 2);
+                push_top_targets(alts, &mut wide_items, usize::MAX, 9, a.tile, 56, 2);
             }
         }
     }

@@ -306,6 +306,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (cmd.DestX == 9) candsSelf = ["actives.rf_bearded_blade"];
                         else if (cmd.DestX == 10) candsSelf = ["actives.rf_follow_up"];
                         else if (cmd.DestX == 11) candsSelf = ["actives.rf_bestial_vigor"];
+                        else if (cmd.DestX == 12) candsSelf = ["actives.coat_poison"];
+                        else if (cmd.DestX == 13) candsSelf = ["actives.coat_spider_poison"];
                     }
                     // Gen 88 Round 5.2: Strict SkillID execution — never substitute another self skill when SkillID is specified!
                     if (hasExactSid)

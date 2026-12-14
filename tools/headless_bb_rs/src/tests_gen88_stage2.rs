@@ -1004,7 +1004,7 @@ fn test_gen88_align3_worn_down_fractional_fatigue_precision() {
     a0["skFatRaw"] = serde_json::json!([12.75]);
     let e0 = align_live_actor(20, 1, 7, 6);
     let (mut st, ruid, _) = align_parse_live(vec![a0, e0.clone()], 88921);
-    assert_eq!(st.actors[ruid].slot_fat_raw_x100[0], 1275);
+    assert!((st.actors[ruid].slot_fat_raw[0] - 12.75).abs() < 1e-4);
     assert_eq!(st.actors[ruid].slot_ap_fat_by_idx(0).1, 13);
     st.actors[ruid].effects2 |= EFF2_WORN_DOWN;
     assert_eq!(st.actors[ruid].slot_ap_fat_by_idx(0).1, 14, "12.75 * 1.1 must be 14, not 15");
@@ -1041,7 +1041,7 @@ fn test_gen88_align3_worn_down_fractional_fatigue_precision() {
     ]);
     a3["skFatAdd"] = serde_json::json!([5]);
     let (mut st3, r3, _) = align_parse_live(vec![a3, e0], 88924);
-    assert_eq!(st3.actors[r3].slot_fat_raw_x100[0], -1);
+    assert!(st3.actors[r3].slot_fat_raw[0] < 0.0);
     st3.actors[r3].effects2 |= EFF2_WORN_DOWN;
     assert_eq!(st3.actors[r3].slot_ap_fat_by_idx(0).1, 27);
 }
@@ -1223,4 +1223,364 @@ fn test_gen88_swallowed_target_never_panics_in_execute_candidate() {
     let mut st_sw = base.fast_clone(88999);
     let c_self = CandidateAction::new(ATTACK_PRIMARY_KIND, old_t, 0, 100);
     assert_eq!(execute_candidate_rs(&mut st_sw, 1, &c_self, REGIME_ENEMY_AGGRO), 0);
+}
+
+#[test]
+fn test_gen88_pre_s5_1_bomb_chaining_single_source_only() {
+    // Actor has Offhand Training (0 AP offhand fire bomb) + independent Sling Fire Bomb slot (5 AP, 2-6).
+    // Throwing the 0 AP offhand fire bomb must disable ONLY the hand slot, preserving sling slot + masks!
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["ap"] = serde_json::json!(9);
+    a0["fat"] = serde_json::json!(0);
+    a0["fatMax"] = serde_json::json!(120);
+    a0["perks"] = serde_json::json!(["perk.rf_offhand_training"]);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.throw_fire_bomb", 0, 20, 1, 3, 0, 9, 100, 0, 0, 0],
+        ["actives.sling_fire_bomb", 5, 25, 2, 6, 0, 13, 100, 0, 0, 0]
+    ]);
+    a0["skBaseAp"] = serde_json::json!([5, 5]);
+    a0["skWep"] = serde_json::json!([4, 0]);
+    a0["offTrMask"] = serde_json::json!(1);
+    let e_near = align_live_actor(20, 1, 8, 6); // dist 2
+    let e_far = align_live_actor(21, 1, 11, 6); // dist 5
+    let (mut st, ruid, _) = align_parse_live(vec![a0, e_near, e_far], 89001);
+    let near_tile = st.actors[1].tile;
+    let far_tile = st.actors[2].tile;
+
+    let (b_slots, n_bs) = st.actors[ruid].matching_skill_slot_indices(&[SSID_BOMB_FIRE]);
+    assert_eq!(n_bs, 2);
+    let hand_si = b_slots[..n_bs]
+        .iter()
+        .copied()
+        .find(|&si| (st.actors[ruid].skill_slots[si].sec_flags & BOMB_SLOT_FL_SLING) == 0)
+        .unwrap();
+    let sling_si = b_slots[..n_bs]
+        .iter()
+        .copied()
+        .find(|&si| (st.actors[ruid].skill_slots[si].sec_flags & BOMB_SLOT_FL_SLING) != 0)
+        .unwrap();
+
+    // 1. Throw 0 AP offhand fire bomb at near_tile
+    assert!(execute_throw_bomb_slot_rs(&mut st, ruid, near_tile, BOMB_SUB_FIRE, Some(hand_si)));
+    assert_eq!(st.actors[ruid].ap, 9, "0 AP offhand fire bomb must leave 9 AP");
+    assert_eq!(st.actors[ruid].skill_slots[hand_si].flags & SSLOT_FL_USABLE, 0, "hand slot must be spent");
+    assert_ne!(st.actors[ruid].skill_slots[sling_si].flags & SSLOT_FL_USABLE, 0, "sling slot must stay usable");
+    assert_ne!(st.actors[ruid].bomb_mask & BOMB_FIRE, 0, "bomb_mask must retain BOMB_FIRE for sling slot");
+    assert_ne!(st.actors[ruid].sling_bomb_mask & BOMB_FIRE, 0, "sling_bomb_mask must retain BOMB_FIRE");
+    // Re-throwing spent hand slot must fail
+    assert!(!execute_throw_bomb_slot_rs(&mut st, ruid, near_tile, BOMB_SUB_FIRE, Some(hand_si)));
+
+    // 2. Immediately chain sling fire bomb at far_tile (dist 5)
+    assert!(execute_throw_bomb_slot_rs(&mut st, ruid, far_tile, BOMB_SUB_FIRE, Some(sling_si)));
+    assert_eq!(st.actors[ruid].ap, 4, "sling fire bomb must spend 5 AP (9 -> 4)");
+    assert_eq!(st.actors[ruid].skill_slots[sling_si].flags & SSLOT_FL_USABLE, 0, "sling slot must now be spent");
+    assert_eq!(st.actors[ruid].bomb_mask & BOMB_FIRE, 0, "bomb_mask must clear after all sources spent");
+    assert_eq!(st.actors[ruid].sling_bomb_mask & BOMB_FIRE, 0, "sling_bomb_mask must clear");
+    assert!(st.fire_tile_turns[near_tile as usize] > 0 && st.fire_tile_turns[far_tile as usize] > 0);
+}
+
+#[test]
+fn test_gen88_pre_s5_2_pet_fat_rec_schrat_warwolf_and_zero_sentinel() {
+    assert_eq!(PetTemplateKind::LivingSchrat.default_fat_rec(), 25);
+    assert_eq!(PetTemplateKind::UndeadSchrat.default_fat_rec(), 25);
+    assert_eq!(PetTemplateKind::Warwolf.default_fat_rec(), 20);
+    assert_eq!(PetTemplateKind::LivingUnhold.default_fat_rec(), 30);
+    assert_eq!(PetTemplateKind::LivingFrostUnhold.default_fat_rec(), 30);
+    assert_eq!(PetTemplateKind::Wardog.default_fat_rec(), 15);
+
+    let run_pet = |pet_type: &str, pet_stats: serde_json::Value| -> i16 {
+        let mut a0 = align_live_actor(10, 0, 6, 6);
+        a0["skSlots"] = serde_json::json!([
+            ["actives.unleash_companion", 4, 15, 1, 1, 0, 8, 100, 0, 0, 0]
+        ]);
+        a0["petType"] = serde_json::json!(pet_type);
+        a0["petStats"] = pet_stats;
+        let e0 = align_live_actor(20, 1, 10, 6);
+        let (mut st, ruid, _) = align_parse_live(vec![a0, e0], 89002);
+        let spawn_tile = st.map.neighbors[st.actors[ruid].tile as usize][0];
+        assert!(spawn_pet_from_profile(&mut st, ruid, spawn_tile));
+        let pet_u = st.occ_actor[spawn_tile as usize] as usize;
+        st.actors[pet_u].fat_rec
+    };
+
+    // 20-element petStats with sentinel `0` must fall back to Rust species defaults (never overwrite with 15!).
+    let ps_sentinel_0 = serde_json::json!([100, 100, 0, 0, 9, 200, 65, 0, 10, 10, 100, 60, 30, 50, 4, 10, 1, 0, 16, 0]);
+    assert_eq!(run_pet("companions_schrat", ps_sentinel_0.clone()), 25, "Schrat sentinel 0 -> 25");
+    assert_eq!(run_pet("bgp_pet_schrat", ps_sentinel_0.clone()), 25, "Undead Schrat sentinel 0 -> 25");
+    assert_eq!(run_pet("warwolf", ps_sentinel_0.clone()), 20, "Warwolf sentinel 0 -> 20");
+    assert_eq!(run_pet("companions_unhold_frost", ps_sentinel_0.clone()), 30, "Frost Unhold sentinel 0 -> 30");
+    assert_eq!(run_pet("wardog", ps_sentinel_0), 15, "Wardog sentinel 0 -> 15");
+
+    // Explicit positive 20th element overrides species default.
+    let ps_override = serde_json::json!([100, 100, 0, 0, 9, 200, 65, 0, 10, 10, 100, 60, 30, 50, 4, 10, 1, 0, 16, 22]);
+    assert_eq!(run_pet("companions_schrat", ps_override), 22, "Explicit positive petStats[19]=22 must override");
+}
+
+#[test]
+fn test_gen88_pre_s5_3_frost_unhold_natural_head_armor_and_resolve() {
+    let base_u = PetSpawnProfile::from_kind(PetTemplateKind::LivingUnhold);
+    let frost_u = PetSpawnProfile::from_kind(PetTemplateKind::LivingFrostUnhold);
+    let armored_frost_u = PetSpawnProfile::from_kind(PetTemplateKind::LivingArmoredFrostUnhold);
+
+    assert_eq!(PetTemplateKind::from_tag_or_skill("companions_unhold_frost"), PetTemplateKind::LivingFrostUnhold);
+    assert_eq!(
+        PetTemplateKind::from_tag_or_skill("companions_unhold_frost_armored"),
+        PetTemplateKind::LivingArmoredFrostUnhold
+    );
+    assert_eq!(frost_u.head_arm, 90, "Ordinary Frost Unhold must have natural 90 head armor");
+    assert_eq!(frost_u.body_arm, 0, "Ordinary Frost Unhold must have 0 body armor");
+    assert_eq!(frost_u.brav, base_u.brav + 20, "Ordinary Frost Unhold must have +20 bravery over base Unhold");
+    assert_eq!(armored_frost_u.head_arm, 90);
+    assert_eq!(armored_frost_u.body_arm, 190, "Armored Frost Unhold must add 190 body armor");
+    assert_eq!(armored_frost_u.brav, base_u.brav + 20);
+}
+
+#[test]
+fn test_gen88_pre_s5_4_worn_down_4dec_f32_18_225_precision() {
+    // Boundary case: `18.225 * 1.1 = 20.0475 -> roundToDec(1) = 20.0 -> ceil = 20`.
+    // Old 2-decimal truncation rounded 18.225 -> 18.23 -> 18.23 * 1.1 = 20.053 -> 20.1 -> 21 (+1 error!).
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 19, 1, 1, 0, 9, 100, 0, 25, 131]
+    ]);
+    a0["skFatAdd"] = serde_json::json!([0]);
+    a0["skFatRaw"] = serde_json::json!([18.225]);
+    let e0 = align_live_actor(20, 1, 7, 6);
+    let (mut st, ruid, _) = align_parse_live(vec![a0, e0], 89004);
+    assert!((st.actors[ruid].slot_fat_raw[0] - 18.225).abs() < 1e-4);
+    assert_eq!(st.actors[ruid].slot_ap_fat_by_idx(0).1, 19);
+    st.actors[ruid].effects2 |= EFF2_WORN_DOWN;
+    assert_eq!(
+        st.actors[ruid].slot_ap_fat_by_idx(0).1,
+        20,
+        "18.225 * 1.1 = 20.0475 must round to 20, NOT 21"
+    );
+}
+
+#[test]
+fn test_gen88_pre_s5_5_repel_keeps_unknockbackable_targets_and_staggers() {
+    // Actor has `actives.repel` at (6,6); two enemies at distance 2:
+    // - e_kb (8,6): knockbackable elite
+    // - e_imm (4,6): FL_IMM_KB (cannot be knocked back, but still legally targeted & staggered!)
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["msk"] = serde_json::json!(150);
+    a0["ap"] = serde_json::json!(9);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.impale", 5, 12, 1, 2, 0, 9, 100, 0, 25, 137],
+        ["actives.repel", 5, 20, 2, 2, 0, 137, 100, 0, 25, 137]
+    ]);
+    let mut e_kb = align_live_actor(20, 1, 8, 6);
+    e_kb["isHvt"] = serde_json::json!(true);
+    let mut e_imm = align_live_actor(21, 1, 4, 6);
+    e_imm["immKB"] = serde_json::json!(true);
+
+    let (base_st, ruid, smap) = align_parse_live(vec![a0, e_kb, e_imm], 89005);
+    assert_ne!(base_st.actors[2].flags & FL_IMM_KB, 0);
+
+    let cands = generate_candidates_rs(&base_st, ruid, 32);
+    let rep_kb = cands
+        .iter()
+        .find(|c| c.kind == 9 && c.target_uid == 1)
+        .expect("knockbackable Repel target must enter candidates");
+    let rep_imm = cands
+        .iter()
+        .find(|c| c.kind == 9 && c.target_uid == 2)
+        .expect("unknockbackable FL_IMM_KB Repel target must still enter candidates");
+    assert!(
+        rep_kb.prio_q > rep_imm.prio_q,
+        "knockbackable Repel target ({}) must outrank unknockbackable target ({})",
+        rep_kb.prio_q,
+        rep_imm.prio_q
+    );
+    assert_eq!(smap[ruid].resolve_selected_skill_id(&base_st.actors[ruid], rep_imm), "actives.repel");
+
+    // Executing Repel on the unknockbackable target must succeed (no fallback) and apply EFF_STAGGERED!
+    let mut st = base_st.fast_clone(89006);
+    let old_tile = st.actors[2].tile;
+    assert_eq!(execute_candidate_rs(&mut st, ruid, rep_imm, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st.actors[2].tile, old_tile, "FL_IMM_KB target must stay on tile");
+    assert_ne!(st.actors[2].effects & EFF_STAGGERED, 0, "Repel hit on FL_IMM_KB target must still apply Staggered");
+}
+
+#[test]
+fn test_gen88_pre_s5_6_aoe_slot_hit_bonus_mults_and_round_swing_no_ff() {
+    // 1. Live `actives.split` with `hit_bonus = 0` and `dmg_mult_pct = 150` must honor slot hit_bonus (NOT -15!) and 1.5x dmg!
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["msk"] = serde_json::json!(95);
+    a0["dMin"] = serde_json::json!(40);
+    a0["dMax"] = serde_json::json!(40);
+    a0["dirM"] = serde_json::json!(1.0);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.overhead_strike", 6, 15, 1, 1, 0, 9, 100, 100, 100, 131],
+        ["actives.split", 6, 25, 1, 2, 0, 11, 150, 100, 100, 131]
+    ]);
+    let mut e1 = align_live_actor(20, 1, 6, 7);
+    e1["mdef"] = serde_json::json!(0);
+    e1["hp"] = serde_json::json!(100);
+    e1["hpMax"] = serde_json::json!(100);
+    e1["bArm"] = serde_json::json!(0);
+    e1["hArm"] = serde_json::json!(0);
+    let mut e2 = e1.clone();
+    e2["id"] = serde_json::json!(21);
+    e2["y"] = serde_json::json!(8);
+
+    let (mut st, ruid, _) = align_parse_live(vec![a0, e1, e2], 89007);
+    st.actors[ruid].head_chance = 0; // deterministic body hit
+    let split_si = st.actors[ruid].find_skill_slot_idx(SSID_AOE_SPLIT).unwrap();
+    let aim = st.actors[1].tile;
+    let c_split = CandidateAction::with_slot(AOE_SPLIT_KIND, split_si as i8, aim, 1, 93);
+    // Run in expected-value mode so exact hit chance (95% vs old 80%) and 1.5x dmg_mult (60 vs 40) are deterministic!
+    st.expected_afterstate_mode = true;
+    assert_eq!(execute_candidate_rs(&mut st, ruid, &c_split, REGIME_ENEMY_AGGRO), 1);
+    let dmg_dealt = 100 - st.actors[1].hp;
+    // Expected damage with hit_bonus=0 (95% hit) & dmg_mult=1.50: 40 * 1.50 * 0.95 = 57 (old -15 & 1.0x gave 40 * 0.80 = 32!)
+    assert!(
+        dmg_dealt >= 50,
+        "AOE_SPLIT must use slot hit_bonus=0 and dmg_mult=1.50 (dealt={dmg_dealt}, expected ~57)"
+    );
+
+    // 2. `actives.round_swing` (AOE_THRESH_KIND) MUST keep the `nal_hit == 0` no-friendly-fire hard guardrail!
+    let mut a_rs = align_live_actor(10, 0, 6, 6);
+    a_rs["skSlots"] = serde_json::json!([
+        ["actives.split_man", 6, 15, 1, 1, 0, 9, 100, 100, 40, 131],
+        ["actives.round_swing", 6, 30, 1, 1, -15, 11, 100, 100, 40, 131]
+    ]);
+    let ally_adj = align_live_actor(11, 0, 6, 7);
+    let foe_adj1 = align_live_actor(20, 1, 7, 6);
+    let foe_adj2 = align_live_actor(21, 1, 5, 6);
+    let (st_ff, r_ff, _) = align_parse_live(vec![a_rs, ally_adj, foe_adj1, foe_adj2], 89008);
+    let cands_ff = generate_candidates_rs(&st_ff, r_ff, 32);
+    assert!(
+        !cands_ff.iter().any(|c| c.kind == AOE_THRESH_KIND),
+        "round_swing MUST NOT enter candidates when an adjacent ally would be hit (nal_hit == 0 guardrail)"
+    );
+}
+
+#[test]
+fn test_gen88_pre_s5_7_aoe_aim_cliff_height_filter() {
+    // Actor at (6,6) level 0; neighbor d0=0 (6,7) is a cliff (level 2); enemies sit at d0+5 and d0+4 on level 0.
+    // `AOE_SWING_KIND` must NOT emit cliff `aim = (6,7)` because `|lvl(a) - lvl(aim)| == 2 > 1`!
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.overhead_strike", 6, 15, 1, 1, 0, 9, 100, 100, 25, 131],
+        ["actives.swing", 6, 25, 1, 1, -5, 11, 100, 100, 25, 131]
+    ]);
+    // For even x=6: d=0 -> (6,7), d=5 -> (5,6), d=4 -> (5,5)
+    let e1 = align_live_actor(20, 1, 5, 6);
+    let e2 = align_live_actor(21, 1, 5, 5);
+    let payload = serde_json::json!({
+        "w": 16,
+        "h": 16,
+        "round": 2,
+        "night": false,
+        "oath": 0,
+        "rootId": 10,
+        "tiles": [[6, 7, 2, 0, 0, 0, 0], [6, 8, 2, 0, 0, 0, 0]],
+        "actors": [a0, e1, e2],
+    });
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload.to_string(), 89009).unwrap();
+    let cliff_tile = st.map.neighbors[st.actors[ruid].tile as usize][0];
+    assert_eq!(st.map.levels[cliff_tile as usize], 2);
+
+    // Geometry helper itself must reject cliff aim
+    let (_, n_cliff) = aoe_swing_tiles(&st.map, st.actors[ruid].tile, cliff_tile);
+    assert_eq!(n_cliff, 0, "aoe_swing_tiles must return 0 for cliff aim (|dlvl| == 2)");
+
+    // Candidate enumeration must NOT emit cliff_tile as AOE_SWING aim, while valid level-0 aim (5,6) IS emitted!
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    assert!(
+        !cands.iter().any(|c| c.kind == AOE_SWING_KIND && c.dest_tile == cliff_tile),
+        "AOE_SWING must filter out cliff aim tile"
+    );
+    let valid_aim = st.actors[1].tile;
+    assert!(
+        cands.iter().any(|c| c.kind == AOE_SWING_KIND && c.dest_tile == valid_aim),
+        "AOE_SWING must still emit valid level-0 aim tile"
+    );
+
+    // Also verify `aoe_reap_or_thresh_tiles` rejects dist-2 cliff aim (`|dlvl| == 2`, tile (6,8)).
+    let dist2_cliff = st.map.neighbors[cliff_tile as usize][0];
+    assert_eq!(st.map.levels[dist2_cliff as usize], 2);
+    let (_, n_reap_cliff) = aoe_reap_or_thresh_tiles(&st.map, st.actors[ruid].tile, dist2_cliff, true);
+    assert_eq!(n_reap_cliff, 0, "reap must reject dist-2 cliff aim (|dlvl| == 2)");
+}
+
+#[test]
+fn test_gen88_pre_s5_8_coat_poison_and_spider_poison_e2e() {
+    // Verify ABI invariants remain untouched
+    assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
+    assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
+    assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
+
+    // 1. `actives.coat_poison`: live parse -> candidate -> exact skill ID -> execution -> attack poisons target!
+    let mut a0 = align_live_actor(10, 0, 6, 6);
+    a0["ap"] = serde_json::json!(9);
+    a0["fat"] = serde_json::json!(0);
+    a0["msk"] = serde_json::json!(150);
+    a0["dMin"] = serde_json::json!(30);
+    a0["dMax"] = serde_json::json!(30);
+    a0["dirM"] = serde_json::json!(1.0);
+    a0["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 100, 131],
+        ["actives.coat_poison", 3, 5, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut e0 = align_live_actor(20, 1, 7, 6);
+    e0["bArm"] = serde_json::json!(0);
+    e0["hArm"] = serde_json::json!(0);
+    e0["hp"] = serde_json::json!(100);
+    e0["hpMax"] = serde_json::json!(100);
+
+    let (mut st, ruid, smap) = align_parse_live(vec![a0, e0.clone()], 89011);
+    let cp_si = st.actors[ruid].find_skill_slot_idx(SSID_COAT_POISON).expect("coat_poison slot parsed");
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    let cp_cand = cands
+        .iter()
+        .find(|c| c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_COAT_POISON)
+        .expect("actives.coat_poison must enter candidates");
+    assert_eq!(cp_cand.slot_idx, cp_si as i8);
+    assert_eq!(smap[ruid].resolve_selected_skill_id(&st.actors[ruid], cp_cand), "actives.coat_poison");
+
+    assert_eq!(execute_candidate_rs(&mut st, ruid, cp_cand, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st.actors[ruid].ap, 6, "coat_poison spends 3 AP");
+    assert_eq!(st.actors[ruid].fat, 5, "coat_poison spends 5 Fat");
+    assert_eq!(st.actors[ruid].goblin_coat_attacks, 4);
+    assert_eq!(st.actors[ruid].skill_slots[cp_si].flags & SSLOT_FL_USABLE, 0, "consumable slot must clear USABLE");
+    // Cannot cast a second time
+    assert!(!execute_tactical_buff_targeted_rs(&mut st, ruid, BUFF_SUB_COAT_POISON, -1));
+
+    // Subsequent primary attack applies Goblin Poison and decrements goblin_coat_attacks 4 -> 3!
+    let p_atk = AttackProfile::primary_of(&st.actors[ruid]);
+    assert!(execute_attack(&mut st, ruid, 1, &p_atk));
+    assert_eq!(st.actors[ruid].goblin_coat_attacks, 3);
+    assert_ne!(st.actors[1].effects & EFF_POISONED, 0, "coated attack must apply EFF_POISONED");
+
+    // 2. `actives.coat_spider_poison`: live parse -> candidate -> exact skill ID -> execution -> attack spider-poisons target!
+    let mut a1 = align_live_actor(10, 0, 6, 6);
+    a1["ap"] = serde_json::json!(9);
+    a1["fat"] = serde_json::json!(0);
+    a1["msk"] = serde_json::json!(150);
+    a1["dMin"] = serde_json::json!(30);
+    a1["dMax"] = serde_json::json!(30);
+    a1["dirM"] = serde_json::json!(1.0);
+    a1["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 100, 131],
+        ["actives.coat_spider_poison", 3, 5, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let (mut st2, r2, smap2) = align_parse_live(vec![a1, e0], 89012);
+    let sp_si = st2.actors[r2].find_skill_slot_idx(SSID_COAT_SPIDER_POISON).expect("coat_spider_poison slot parsed");
+    let cands2 = generate_candidates_rs(&st2, r2, 32);
+    let sp_cand = cands2
+        .iter()
+        .find(|c| c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_COAT_SPIDER_POISON)
+        .expect("actives.coat_spider_poison must enter candidates");
+    assert_eq!(sp_cand.slot_idx, sp_si as i8);
+    assert_eq!(smap2[r2].resolve_selected_skill_id(&st2.actors[r2], sp_cand), "actives.coat_spider_poison");
+
+    assert_eq!(execute_candidate_rs(&mut st2, r2, sp_cand, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st2.actors[r2].spider_coat_attacks, 4);
+    let p_atk2 = AttackProfile::primary_of(&st2.actors[r2]);
+    assert!(execute_attack(&mut st2, r2, 1, &p_atk2));
+    assert_eq!(st2.actors[r2].spider_coat_attacks, 3);
+    assert_ne!(st2.actors[1].effects2 & EFF2_SPIDER_POISON, 0, "spider coated attack must apply EFF2_SPIDER_POISON");
+    assert_eq!(st2.actors[1].spider_poison_stacks, 1);
 }

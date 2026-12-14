@@ -28,8 +28,32 @@ pub fn parse_live_public_json_with_skill_maps(
     rng_seed: u64,
 ) -> Result<(FlatBattleState, usize, Vec<LiveActorSkillMap>), String> {
     let v: Value = serde_json::from_str(json_str).map_err(|e| format!("live JSON error: {e}"))?;
+    parse_live_public_value_inner(&v, Some(json_str), rng_seed)
+}
+
+/// Zero-re-serialization entry point for callers that already hold a parsed `serde_json::Value`.
+pub fn parse_live_public_value_with_skill_maps(
+    v: &Value,
+    rng_seed: u64,
+) -> Result<(FlatBattleState, usize, Vec<LiveActorSkillMap>), String> {
+    parse_live_public_value_inner(v, None, rng_seed)
+}
+
+fn parse_live_public_value_inner(
+    v: &Value,
+    raw_str_opt: Option<&str>,
+    rng_seed: u64,
+) -> Result<(FlatBattleState, usize, Vec<LiveActorSkillMap>), String> {
     // If full snapshot `map.tiles` exists, delegate directly!
     if v.get("map").and_then(|m| m.get("tiles")).is_some() {
+        let owned;
+        let json_str = match raw_str_opt {
+            Some(s) => s,
+            None => {
+                owned = v.to_string();
+                &owned
+            }
+        };
         let st = parse_snapshot_json(json_str, rng_seed)?;
         let ruid = v.get("rootUid").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
         let maps = vec![LiveActorSkillMap::default(); st.n_actors];
@@ -512,6 +536,9 @@ pub fn parse_live_public_json_with_skill_maps(
             if av.get("hasGPois").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_GOBLIN_POISONER; }
             if let Some(spc) = av.get("spCoat").and_then(|x| x.as_u64()) {
                 a.spider_coat_attacks = spc.min(10) as u8;
+            }
+            if let Some(gpc) = av.get("gpCoat").and_then(|x| x.as_u64()) {
+                a.goblin_coat_attacks = gpc.min(10) as u8;
             }
             if av.get("ratNoWep").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_RATTLE_ANY_WEP; }
             if let Some(bm) = av.get("bombs").and_then(|x| x.as_u64()) {
@@ -1271,8 +1298,8 @@ pub fn parse_live_public_json_with_skill_maps(
                     }
                     if let Some(arr) = sfr_arr {
                         if let Some(v_fr) = arr.get(ri).and_then(|x| x.as_f64()) {
-                            if v_fr >= 0.0 {
-                                a.slot_fat_raw_x100[idx] = (v_fr * 100.0).round().clamp(0.0, 30000.0) as i16;
+                            if v_fr >= 0.0 && v_fr.is_finite() {
+                                a.slot_fat_raw[idx] = v_fr.clamp(0.0, 300.0) as f32;
                             }
                         }
                     }
@@ -1394,7 +1421,12 @@ pub fn parse_live_public_json_with_skill_maps(
                             )
                         };
                     let fat_rec = if ps.len() >= 20 {
-                        g(19, i64::from(base_p.fat_rec.max(5))).clamp(5, 60) as i8
+                        let raw_fr = g(19, 0);
+                        if raw_fr > 0 {
+                            raw_fr.clamp(5, 60) as i8
+                        } else {
+                            base_p.fat_rec.max(5)
+                        }
                     } else {
                         base_p.fat_rec.max(5)
                     };

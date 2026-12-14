@@ -150,6 +150,9 @@ pub const SSID_RF_HEAVY_CLEAVE: u8 = 140;
 pub const SSID_RF_GREAT_CLEAVE: u8 = 141;
 // Gen 88 alignment: Independent Pale Heavy Stomp slot (hpMax/4 + armorWeight + 50% adjacent splash + stagger)
 pub const SSID_PALE_HEAVY_STOMP: u8 = 142;
+// Gen 88 alignment: Vanilla poison coatings (bound via concrete SkillSlot; no TAC_* bit needed)
+pub const SSID_COAT_POISON: u8 = 143;
+pub const SSID_COAT_SPIDER_POISON: u8 = 144;
 
 /// Delivery mode bit in `SkillSlot::sec_flags` for `SSID_BOMB_*` slots so hand-thrown (1-3)
 /// and sling-launched (2-6) bombs of the same subtype coexist cleanly without colliding.
@@ -506,6 +509,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.release_falcon" => SSID_FALCON,
         "actives.berserker_mushrooms" | "actives.eat_mushrooms" => SSID_MUSHROOMS,
         "actives.drink_antidote" => SSID_ANTIDOTE,
+        "actives.coat_poison" => SSID_COAT_POISON,
+        "actives.coat_spider_poison" => SSID_COAT_SPIDER_POISON,
         "actives.rf_adjust_dented_armor" => SSID_ADJUST_ARMOR,
         "actives.break_ally_free" => SSID_BREAK_ALLY_FREE,
         "actives.wake_ally" => SSID_WAKE_ALLY,

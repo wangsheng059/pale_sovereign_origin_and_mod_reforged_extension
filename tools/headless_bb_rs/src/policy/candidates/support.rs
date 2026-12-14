@@ -466,6 +466,39 @@ pub(super) fn add_support_and_items(
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_FOLLOW_UP, -1, 87));
         }
     }
+    // Vanilla poison coatings (`actives.coat_poison`, `actives.coat_spider_poison`, 3 AP / 5 Fat, 4 attacks; bound via SkillSlot)
+    for (coat_ssid, coat_sub) in [
+        (SSID_COAT_POISON, BUFF_SUB_COAT_POISON),
+        (SSID_COAT_SPIDER_POISON, BUFF_SUB_COAT_SPIDER_POISON),
+    ] {
+        if let Some(si) = a.find_skill_slot_idx(coat_ssid) {
+            let sl = a.skill_slots[si];
+            if (sl.flags & SSLOT_FL_USABLE) != 0
+                && !a.is_live_slot_idx_root_unusable(si)
+                && a.disarm_turns == 0
+                && a.pri_is_wep != 0
+                && a.goblin_coat_attacks == 0
+                && a.spider_coat_attacks == 0
+                && (a.perks2 & PERK2_GOBLIN_POISONER) == 0
+            {
+                let (b_ap, b_fat) = a.slot_ap_fat_by_idx(si);
+                let has_poisonable_foe = foes.iter().any(|&fi| {
+                    let e = &b.actors[fi];
+                    !e.is_undead() && (e.perks2 & PERK2_IMM_POISON) == 0
+                });
+                if a.ap >= b_ap
+                    && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max)
+                    && (has_poisonable_foe || is_wide_enum)
+                    && (min_foe_d_pre <= 6 || a.is_ranged() || is_wide_enum)
+                {
+                    push_cand_dedup(
+                        alts,
+                        CandidateAction::with_slot(TACTICAL_BUFF_KIND, si as i8, coat_sub, -1, 84),
+                    );
+                }
+            }
+        }
+    }
     // (69) Ally Rescue & Heals (`break_ally_free`, `wake_ally`, `bandage_ally`, `adjust_dented_armor_ally`, `sb_heal_skill`, `pale_marrow_paste`)
     {
         let wk_slot = a.find_skill_slot_idx(SSID_WAKE_ALLY).map_or(-1, |i| i as i8);

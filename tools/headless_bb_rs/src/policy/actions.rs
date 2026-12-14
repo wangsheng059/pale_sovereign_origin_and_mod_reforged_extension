@@ -104,6 +104,8 @@ pub const BUFF_SUB_ADJUST_ARMOR: i16 = 8;
 pub const BUFF_SUB_BEARDED_BLADE: i16 = 9;
 pub const BUFF_SUB_FOLLOW_UP: i16 = 10;
 pub const BUFF_SUB_BESTIAL_VIGOR: i16 = 11;
+pub const BUFF_SUB_COAT_POISON: i16 = 12;
+pub const BUFF_SUB_COAT_SPIDER_POISON: i16 = 13;
 
 pub const RESC_SUB_BREAK_FREE: i16 = 1;
 pub const RESC_SUB_WAKE_ALLY: i16 = 2;

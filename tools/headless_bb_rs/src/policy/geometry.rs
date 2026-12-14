@@ -13,6 +13,9 @@ pub fn aoe_swing_tiles(map: &FlatMap, origin: i16, aim_tile: i16) -> ([i16; 3], 
     }
     let ou = origin as usize;
     let orig_lvl = map.levels[ou];
+    if (map.levels[aim_tile as usize] - orig_lvl).abs() > 1 {
+        return (out, 0);
+    }
     let Some(d0) = (0..6).find(|&d| map.neighbors[ou][d] == aim_tile) else {
         return (out, 0);
     };
@@ -34,6 +37,9 @@ pub fn aoe_split_tiles(map: &FlatMap, origin: i16, aim_tile: i16) -> ([i16; 2], 
     }
     let ou = origin as usize;
     let orig_lvl = map.levels[ou];
+    if (map.levels[aim_tile as usize] - orig_lvl).abs() > 1 {
+        return (out, 0);
+    }
     let Some(d0) = (0..6).find(|&d| map.neighbors[ou][d] == aim_tile) else {
         return (out, 0);
     };
@@ -70,6 +76,9 @@ pub fn aoe_reap_or_thresh_tiles(map: &FlatMap, origin: i16, aim_tile: i16, is_re
         return (out, n);
     }
     if aim_tile < 0 || (aim_tile as usize) >= map.n_tiles {
+        return (out, 0);
+    }
+    if (map.levels[aim_tile as usize] - orig_lvl).abs() > 1 {
         return (out, 0);
     }
     let dist = map.tile_dist(origin, aim_tile);

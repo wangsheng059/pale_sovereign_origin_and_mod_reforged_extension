@@ -299,9 +299,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                 let kb_wep_ok = kb_ssid == SSID_KNOCK_BACK || b.actors[uid].disarm_turns == 0;
                 let has_sm_kick = is_kick_slot || (bound_sl.is_none() && (b.actors[uid].tac_abil_mask & TAC_SM_KICK) != 0);
-                // Gen 88 (#41): Pummel requires !is_rooted() and allows attacking & staggering even when knockback is blocked
+                // Gen 88 (#41 & align): Pummel requires !is_rooted(); both Pummel and Repel still apply Staggered even if knockback is blocked.
                 let kb_dest_ok = if kb_ssid == SSID_PUMMEL {
                     !b.actors[uid].is_rooted()
+                } else if kb_ssid == SSID_REPEL {
+                    true
                 } else {
                     has_valid_knockback_dest(b, b.actors[uid].tile, b.actors[ti].tile)
                 };
@@ -912,14 +914,47 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                         p.fat_is_final = true;
                         p.min_r = 1;
                         p.max_r = 2;
-                        p.hit_bonus -= 15;
-                        if cand.slot_idx >= 0 && (cand.slot_idx as usize) < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
-                            let dm = a.slot_dmg_meta[cand.slot_idx as usize];
+                        let fallback_aoe_hit_bonus = match cand.kind {
+                            AOE_SPLIT_KIND => 0,
+                            AOE_SWING_KIND | AOE_REAP_THRESH_KIND => -5,
+                            _ => -15,
+                        };
+                        let aoe_slot_idx_opt = if cand.slot_idx >= 0
+                            && (cand.slot_idx as usize) < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS)
+                            && a.skill_slots[cand.slot_idx as usize].ssid == aoe_ssid
+                        {
+                            Some(cand.slot_idx as usize)
+                        } else {
+                            a.find_skill_slot_idx(aoe_ssid)
+                        };
+                        if let Some(si) = aoe_slot_idx_opt {
+                            let sl = a.skill_slots[si];
+                            let dm = a.slot_dmg_meta[si];
                             p.dmg_meta = dm;
                             p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
-                        } else if let Some((_, dm)) = a.find_skill_slot_with_meta(aoe_ssid) {
-                            p.dmg_meta = dm;
-                            p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
+                            p.slot_wep_meta = a.slot_wep_meta[si];
+                            p.hit_bonus = if (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 || sl.hit_bonus != 0 {
+                                sl.hit_bonus as i32
+                            } else {
+                                fallback_aoe_hit_bonus
+                            };
+                            p.dmg_mult = if sl.dmg_mult_pct > 0 {
+                                (sl.dmg_mult_pct as f32) * 0.01
+                            } else {
+                                1.0
+                            };
+                            p.arm_mult = if sl.arm_mult_pct > 0 {
+                                a.arm_mult * (sl.arm_mult_pct as f32) * 0.01
+                            } else {
+                                a.arm_mult
+                            };
+                            p.dir_mult = if sl.dir_mult_pct > 0 {
+                                ((sl.dir_mult_pct as f32) * 0.01).clamp(0.0, 1.0)
+                            } else {
+                                a.dir_mult
+                            };
+                        } else {
+                            p.hit_bonus = fallback_aoe_hit_bonus;
                         }
                         p.defer_aoe_retrib_clear = true;
                         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);

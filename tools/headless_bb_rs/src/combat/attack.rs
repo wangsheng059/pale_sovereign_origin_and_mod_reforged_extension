@@ -1490,12 +1490,27 @@ fn execute_attack_hit_expected(
         }
         if hp_dmg >= 6 && b.actors[actual_tgt].alive() && !b.actors[actual_tgt].is_undead() && (b.actors[actual_tgt].perks2 & PERK2_IMM_POISON) == 0 {
             let p_dur = (3 + b.actors[actual_tgt].neg_status_dur + if (b.actors[actual_tgt].perks2 & PERK2_AILING) != 0 { 1 } else { 0 }).max(1);
+            let cur_r = b.round.max(1);
             if prof.is_spider_bite {
                 b.actors[actual_tgt].spider_poison_turns = p_dur;
                 b.actors[actual_tgt].spider_poison_stacks = b.actors[actual_tgt].spider_poison_stacks.max(1);
                 b.actors[actual_tgt].effects2 |= EFF2_SPIDER_POISON;
             }
-            if (b.actors[atk_uid].perks2 & PERK2_GOBLIN_POISONER) != 0 {
+            if b.actors[atk_uid].spider_coat_attacks > 0 {
+                b.actors[atk_uid].spider_coat_attacks -= 1;
+                b.actors[actual_tgt].spider_poison_turns = b.actors[actual_tgt].spider_poison_turns.max(p_dur);
+                b.actors[actual_tgt].spider_poison_stacks = b.actors[actual_tgt].spider_poison_stacks.saturating_add(1).min(8);
+                b.actors[actual_tgt].effects2 |= EFF2_SPIDER_POISON;
+                if b.actors[actual_tgt].spider_poison_ticked_round == cur_r {
+                    b.actors[actual_tgt].spider_poison_unticked = b.actors[actual_tgt].spider_poison_unticked.saturating_add(1).min(8);
+                }
+            }
+            let mut apply_g_pois = (b.actors[atk_uid].perks2 & PERK2_GOBLIN_POISONER) != 0;
+            if b.actors[atk_uid].goblin_coat_attacks > 0 {
+                b.actors[atk_uid].goblin_coat_attacks -= 1;
+                apply_g_pois = true;
+            }
+            if apply_g_pois {
                 b.actors[actual_tgt].poison_turns = b.actors[actual_tgt].poison_turns.max(p_dur);
                 b.actors[actual_tgt].effects |= EFF_POISONED;
             }
@@ -3000,7 +3015,12 @@ fn execute_attack_hit(
                     b.actors[actual_tgt].spider_poison_unticked.saturating_add(1).min(8);
             }
         }
-        if (b.actors[atk_uid].perks2 & PERK2_GOBLIN_POISONER) != 0 {
+        let mut apply_g_pois = (b.actors[atk_uid].perks2 & PERK2_GOBLIN_POISONER) != 0;
+        if b.actors[atk_uid].goblin_coat_attacks > 0 {
+            b.actors[atk_uid].goblin_coat_attacks -= 1;
+            apply_g_pois = true;
+        }
+        if apply_g_pois {
             b.actors[actual_tgt].poison_turns = b.actors[actual_tgt].poison_turns.max(p_dur);
             b.actors[actual_tgt].effects |= EFF_POISONED;
         }

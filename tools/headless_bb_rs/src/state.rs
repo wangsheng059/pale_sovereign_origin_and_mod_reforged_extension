@@ -24,7 +24,10 @@ pub use actor::{
 };
 pub use battle::FlatBattleState;
 pub use flags::*;
-pub use live::{parse_live_public_json, parse_live_public_json_with_skill_maps};
+pub use live::{
+    parse_live_public_json, parse_live_public_json_with_skill_maps,
+    parse_live_public_value_with_skill_maps,
+};
 pub use loadout::LiveActorSkillMap;
 pub use map::{FastRng, FlatMap};
 pub use names::{is_soul_species_cls, is_soulbound_cls};

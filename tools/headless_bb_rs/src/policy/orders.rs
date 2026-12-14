@@ -369,9 +369,16 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
         BUFF_SUB_BEARDED_BLADE => (TAC_RF_BEARDED_BLADE, SSID_RF_BEARDED_BLADE, 3, 15),
         BUFF_SUB_FOLLOW_UP => (TAC_RF_FOLLOW_UP, SSID_RF_FOLLOW_UP, 4, 30),
         BUFF_SUB_BESTIAL_VIGOR => (TAC_RF_BESTIAL_VIGOR, SSID_RF_BESTIAL_VIGOR, 0, 0),
+        BUFF_SUB_COAT_POISON => (0, SSID_COAT_POISON, 3, 5),
+        BUFF_SUB_COAT_SPIDER_POISON => (0, SSID_COAT_SPIDER_POISON, 3, 5),
         _ => return false,
     };
-    if (a.tac_abil_mask & req_bit) == 0 || a.is_live_slot_root_unusable(sub_ssid) {
+    let has_cap = if req_bit != 0 {
+        (a.tac_abil_mask & req_bit) != 0
+    } else {
+        a.find_skill_slot(sub_ssid).map_or(false, |sl| (sl.flags & SSLOT_FL_USABLE) != 0)
+    };
+    if !has_cap || a.is_live_slot_root_unusable(sub_ssid) {
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(sub_ssid, def_ap, def_fat);
@@ -433,6 +440,15 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
             return false;
         }
         BUFF_SUB_BESTIAL_VIGOR if a.bestial_vigor_spent != 0 => return false,
+        BUFF_SUB_COAT_POISON | BUFF_SUB_COAT_SPIDER_POISON
+            if a.disarm_turns > 0
+                || a.pri_is_wep == 0
+                || a.goblin_coat_attacks > 0
+                || a.spider_coat_attacks > 0
+                || (a.perks2 & PERK2_GOBLIN_POISONER) != 0 =>
+        {
+            return false;
+        }
         _ => {}
     }
     b.actors[uid].ap -= ap_c;
@@ -501,6 +517,18 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
                 b.actors[uid].fat = ((b.actors[uid].fat as f32) * 0.5).floor().max(0.0) as i16;
             }
             b.actors[uid].ap += 3;
+        }
+        BUFF_SUB_COAT_POISON => {
+            b.actors[uid].goblin_coat_attacks = 4;
+            if let Some(si) = b.actors[uid].find_skill_slot_idx(SSID_COAT_POISON) {
+                b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
+            }
+        }
+        BUFF_SUB_COAT_SPIDER_POISON => {
+            b.actors[uid].spider_coat_attacks = 4;
+            if let Some(si) = b.actors[uid].find_skill_slot_idx(SSID_COAT_SPIDER_POISON) {
+                b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
+            }
         }
         _ => {}
     }

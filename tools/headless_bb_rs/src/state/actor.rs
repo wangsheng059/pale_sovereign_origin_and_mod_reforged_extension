@@ -258,6 +258,7 @@ pub struct FlatActor {
     // Gen 88 Round 4 review-closure fields (#39, #48, #52, #60)
     pub slot_dmg_meta: [u8; MAX_SKILL_SLOTS],
     pub spider_coat_attacks: u8,
+    pub goblin_coat_attacks: u8,
     pub spider_poison_unticked: u8,
     pub passing_step_cfg: u8,
     // Gen 88 Round 5 (#65-#86, U1-U3, A1-A6) runtime state fields
@@ -329,8 +330,8 @@ pub struct FlatActor {
     pub slot_wep_meta: [u8; MAX_SKILL_SLOTS],
     pub skill_fat_add: i8,
     pub slot_fat_add: [i8; MAX_SKILL_SLOTS],
-    /// Unrounded pre-Worn-Down multiplicative fatigue cost * 100 per live skill slot (`-1` = absent -> legacy fallback).
-    pub slot_fat_raw_x100: [i16; MAX_SKILL_SLOTS],
+    /// Unrounded pre-Worn-Down multiplicative fatigue cost per live skill slot (`< 0.0` = absent -> legacy fallback).
+    pub slot_fat_raw: [f32; MAX_SKILL_SLOTS],
     /// Sum of abs(head + body armor StaminaModifier) for `pale_heavy_stomp` (`-1` = absent -> max-armor estimate).
     pub armor_weight: i16,
     pub deep_cuts_target_uid: i16,
@@ -604,6 +605,7 @@ impl Default for FlatActor {
             fas_hit_mask_seq: 0,
             slot_dmg_meta: [0; MAX_SKILL_SLOTS],
             spider_coat_attacks: 0,
+            goblin_coat_attacks: 0,
             spider_poison_unticked: 0,
             passing_step_cfg: PSCFG_DEFAULT,
             bestial_vigor_spent: 0,
@@ -671,7 +673,7 @@ impl Default for FlatActor {
             slot_wep_meta: [0; MAX_SKILL_SLOTS],
             skill_fat_add: 0,
             slot_fat_add: [0; MAX_SKILL_SLOTS],
-            slot_fat_raw_x100: [-1; MAX_SKILL_SLOTS],
+            slot_fat_raw: [-1.0; MAX_SKILL_SLOTS],
             armor_weight: -1,
             deep_cuts_target_uid: -1,
             deep_cuts_last_seq: 0,
@@ -773,6 +775,8 @@ pub enum PetTemplateKind {
     UndeadGoblinAmbusher = 32,
     UndeadOrc = 33,
     UndeadLichGuard = 34,
+    LivingArmoredFrostUnhold = 35,
+    UndeadSchrat = 36,
 }
 
 impl PetTemplateKind {
@@ -858,7 +862,10 @@ impl PetTemplateKind {
             return Self::LivingSchrat;
         }
         if base.contains("unhold") {
-            if base.contains("frost") || base.contains("armor") {
+            if base.contains("armor") {
+                return Self::LivingArmoredFrostUnhold;
+            }
+            if base.contains("frost") {
                 return Self::LivingFrostUnhold;
             }
             return Self::LivingUnhold;
@@ -921,7 +928,10 @@ impl PetTemplateKind {
         if short.contains("orc") {
             return Self::UndeadOrc;
         }
-        if short.contains("unhold") || short.contains("schrat") {
+        if short.contains("schrat") {
+            return Self::UndeadSchrat;
+        }
+        if short.contains("unhold") {
             return Self::UndeadUnhold;
         }
         if short.contains("ghoul") || short.contains("serpent") {
@@ -964,12 +974,13 @@ pub struct PetSpawnProfile {
 }
 
 impl PetTemplateKind {
-    /// Default live per-turn fatigue recovery rate by pet kind (Unholds 30, Spider/Hyena/Direwolf 20, Wardogs/others 15).
+    /// Default live per-turn fatigue recovery rate by pet kind (Unholds 30, Schrat 25, Warwolf/Spider/Hyena/Direwolf 20, Wardogs/others 15).
     #[inline]
     pub fn default_fat_rec(self) -> i8 {
         match self {
-            Self::LivingUnhold | Self::LivingFrostUnhold | Self::UndeadUnhold => 30,
-            Self::LivingSpider | Self::Hyena | Self::Direwolf | Self::UndeadBeastFast => 20,
+            Self::LivingUnhold | Self::LivingFrostUnhold | Self::LivingArmoredFrostUnhold | Self::UndeadUnhold => 30,
+            Self::LivingSchrat | Self::UndeadSchrat => 25,
+            Self::Warwolf | Self::LivingSpider | Self::Hyena | Self::Direwolf | Self::UndeadBeastFast => 20,
             _ => 15,
         }
     }
@@ -1062,8 +1073,14 @@ impl PetSpawnProfile {
                 p.pflags = PFLAG_BEAST | PFLAG_2H | PFLAG_UNHOLD_REGEN | PFLAG_IMM_STUN | PFLAG_IMM_KB;
             }
             PetTemplateKind::LivingFrostUnhold => {
+                p.hp = 600; p.hp_max = 600; p.body_arm = 0; p.head_arm = 90; p.ap_max = 9; p.fat_max = 400;
+                p.msk = 75; p.mdef = 10; p.rdef = 10; p.init = 90; p.brav = 100; p.dmg_min = 45; p.dmg_max = 90;
+                p.pri_ap = 4; p.pri_fat = 15;
+                p.pflags = PFLAG_BEAST | PFLAG_2H | PFLAG_UNHOLD_REGEN | PFLAG_IMM_STUN | PFLAG_IMM_KB;
+            }
+            PetTemplateKind::LivingArmoredFrostUnhold => {
                 p.hp = 600; p.hp_max = 600; p.body_arm = 190; p.head_arm = 90; p.ap_max = 9; p.fat_max = 400;
-                p.msk = 75; p.mdef = 10; p.rdef = 10; p.init = 90; p.brav = 90; p.dmg_min = 45; p.dmg_max = 90;
+                p.msk = 75; p.mdef = 10; p.rdef = 10; p.init = 90; p.brav = 100; p.dmg_min = 45; p.dmg_max = 90;
                 p.pri_ap = 4; p.pri_fat = 15;
                 p.pflags = PFLAG_BEAST | PFLAG_2H | PFLAG_UNHOLD_REGEN | PFLAG_IMM_STUN | PFLAG_IMM_KB;
             }
@@ -1162,6 +1179,12 @@ impl PetSpawnProfile {
                 p.hp = 330; p.hp_max = 330; p.body_arm = 150; p.head_arm = 80; p.ap_max = 9; p.fat_max = 300;
                 p.msk = 72; p.mdef = 10; p.rdef = 8; p.init = 85; p.brav = 99; p.dmg_min = 45; p.dmg_max = 85;
                 p.pri_ap = 4; p.pri_fat = 15;
+                p.pflags = PFLAG_UNDEAD | PFLAG_BEAST | PFLAG_2H | PFLAG_IMM_STUN | PFLAG_IMM_KB | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadSchrat => {
+                p.hp = 330; p.hp_max = 330; p.body_arm = 0; p.head_arm = 0; p.ap_max = 7; p.fat_max = 300;
+                p.msk = 70; p.mdef = 5; p.rdef = 5; p.init = 60; p.brav = 99; p.dmg_min = 45; p.dmg_max = 85;
+                p.pri_ap = 4; p.pri_fat = 15; p.pri_max_r = 2;
                 p.pflags = PFLAG_UNDEAD | PFLAG_BEAST | PFLAG_2H | PFLAG_IMM_STUN | PFLAG_IMM_KB | PFLAG_NECRO_MINION;
             }
             PetTemplateKind::UndeadGoblinMelee => {

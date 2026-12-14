@@ -388,7 +388,7 @@ pub(super) fn add_wait_and_stances(
                     let mut sw_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for d0 in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][d0];
-                        if aim < 0 { continue; }
+                        if aim < 0 || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1 { continue; }
                         let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
                         let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
                         if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
@@ -449,7 +449,7 @@ pub(super) fn add_wait_and_stances(
                     let mut sp_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for d0 in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][d0];
-                        if aim < 0 || b.occ_actor[aim as usize] < 0 { continue; }
+                        if aim < 0 || b.occ_actor[aim as usize] < 0 || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1 { continue; }
                         let (line, nl) = aoe_split_tiles(&b.map, a.tile, aim);
                         let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &line[..nl]);
                         if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &line[..nl], aoe_sp_ap, aoe_sp_fat) {
@@ -485,7 +485,7 @@ pub(super) fn add_wait_and_stances(
                     for &fi in foes {
                         let aim = b.actors[fi].tile;
                         let d = b.map.tile_dist(a.tile, aim);
-                        if (1..=2).contains(&d) {
+                        if (1..=2).contains(&d) && (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() <= 1 {
                             let (arc, na) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
                             let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
                             if nal_hit == 0 && nf_hit >= min_hits {

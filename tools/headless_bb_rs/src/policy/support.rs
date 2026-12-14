@@ -226,7 +226,7 @@ impl BombAction {
                 return None;
             }
             let sl = a.skill_slots[si];
-            if (a.flags2 & FL2_LIVE_SKILLS) != 0 && (sl.flags & SSLOT_FL_USABLE) == 0 {
+            if (sl.flags & SSLOT_FL_USABLE) == 0 {
                 return None;
             }
             let sling = sub != BOMB_SUB_GRAVE_CHILL
@@ -254,11 +254,16 @@ impl BombAction {
             });
         }
 
-        let slot = a.find_skill_slot_idx(ssid);
-        if let Some(si) = slot {
-            return Self::prepare_for_slot(b, uid, sub, Some(si));
+        let (slots, n_slots) = a.matching_skill_slot_indices(&[ssid]);
+        for &si in &slots[..n_slots] {
+            if let Some(act) = Self::prepare_for_slot(b, uid, sub, Some(si)) {
+                return Some(act);
+            }
         }
         let in_bag = a.bag_bomb_mask & bit != 0;
+        if n_slots > 0 && !in_bag {
+            return None;
+        }
         // Old payloads with no slot may identify a single equipped sling subtype.
         let equipped = a.bomb_mask & BOMB_ANY_MASK & !a.bag_bomb_mask & !BOMB_GRAVE_CHILL;
         let legacy_sling = a.sling_bomb_mask == 0
@@ -302,6 +307,7 @@ impl BombAction {
         let mut out: [Option<Self>; 3] = [None; 3];
         let mut cnt = 0usize;
         let a = &b.actors[uid];
+        let bit = Self::bit_from_sub(sub).unwrap_or(0);
         let ssid = bomb_ssid_from_sub(sub);
         let (slots, n_slots) = a.matching_skill_slot_indices(&[ssid]);
         if n_slots > 0 {
@@ -314,7 +320,9 @@ impl BombAction {
                     cnt += 1;
                 }
             }
-            return (out, cnt);
+            if cnt > 0 || (a.bag_bomb_mask & bit) == 0 {
+                return (out, cnt);
+            }
         }
         if let Some(act) = Self::prepare_for_slot(b, uid, sub, None) {
             out[0] = Some(act);
@@ -376,7 +384,7 @@ pub fn execute_throw_bomb_slot_rs(
         let Some(act) = chosen else { return false; };
         act
     };
-    let BombAction { bit, in_bag, sling, sw_ap, ap_c, fat_c, .. } = action;
+    let BombAction { bit, in_bag, sling, slot_idx, sw_ap, ap_c, fat_c, .. } = action;
     let a = b.actors[uid];
     if in_bag {
         if sw_ap == 0 {
@@ -396,25 +404,83 @@ pub fn execute_throw_bomb_slot_rs(
     on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     apply_fly_swarm_action_fatigue(b, uid);
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-    b.actors[uid].bomb_mask &= !bit;
-    b.actors[uid].sling_bomb_mask &= !bit;
-    if b.actors[uid].sling_bomb_mask == 0 {
+    // Deduct ONLY the chosen bomb source (hand slot / sling slot / bag), then recompute `bomb_mask`
+    // and `sling_bomb_mask` from remaining USABLE slots of this subtype + `bag_bomb_mask`.
+    let bomb_ssid = bomb_ssid_from_sub(bomb_sub);
+    let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+    let slot_is_sling = |sl: SkillSlot| -> bool {
+        bomb_sub != BOMB_SUB_GRAVE_CHILL
+            && ((sl.sec_flags & BOMB_SLOT_FL_SLING) != 0
+                || ((sl.flags & SSLOT_FL_LIVE_CHECKED) == 0 && (sl.min_r >= 2 || sl.max_r >= 5)))
+    };
+    if in_bag {
+        b.actors[uid].bag_bomb_mask &= !bit;
+    } else if let Some(si) = slot_idx {
+        if si < n_sl && b.actors[uid].skill_slots[si].ssid == bomb_ssid {
+            b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
+        }
+    } else {
+        let mut cleared_slot = false;
+        for i in 0..n_sl {
+            let sl = b.actors[uid].skill_slots[i];
+            if sl.ssid == bomb_ssid && (sl.flags & SSLOT_FL_USABLE) != 0 && slot_is_sling(sl) == sling {
+                b.actors[uid].skill_slots[i].flags &= !SSLOT_FL_USABLE;
+                cleared_slot = true;
+                break;
+            }
+        }
+        if !cleared_slot {
+            if sling {
+                b.actors[uid].sling_bomb_mask &= !bit;
+            } else {
+                b.actors[uid].bomb_mask &= !bit;
+            }
+        }
+    }
+    let mut has_any_slot_for_ssid = false;
+    let mut rem_usable_any = false;
+    let mut rem_usable_sling = false;
+    for i in 0..n_sl {
+        let sl = b.actors[uid].skill_slots[i];
+        if sl.ssid == bomb_ssid {
+            has_any_slot_for_ssid = true;
+            if (sl.flags & SSLOT_FL_USABLE) != 0 {
+                rem_usable_any = true;
+                if slot_is_sling(sl) {
+                    rem_usable_sling = true;
+                }
+            }
+        }
+    }
+    let rem_bag = (b.actors[uid].bag_bomb_mask & bit) != 0;
+    if has_any_slot_for_ssid || in_bag {
+        if rem_usable_any || rem_bag {
+            b.actors[uid].bomb_mask |= bit;
+        } else {
+            b.actors[uid].bomb_mask &= !bit;
+        }
+        if rem_usable_sling {
+            b.actors[uid].sling_bomb_mask |= bit;
+        } else if has_any_slot_for_ssid {
+            b.actors[uid].sling_bomb_mask &= !bit;
+        }
+    } else if rem_bag || (!sling && (b.actors[uid].sling_bomb_mask & bit) != 0) {
+        b.actors[uid].bomb_mask |= bit;
+    } else if sling {
+        // Legacy slotless sling-only bomb consumed.
+        b.actors[uid].bomb_mask &= !bit;
+    }
+    if b.actors[uid].sling_bomb_mask != 0 {
+        b.actors[uid].bomb_mask |= BOMB_SLING_RANGE;
+    } else {
         b.actors[uid].bomb_mask &= !BOMB_SLING_RANGE;
     }
-    b.actors[uid].bag_bomb_mask &= !bit;
     if b.actors[uid].bag_bomb_mask == 0 {
         b.actors[uid].bomb_mask &= !BOMB_IN_BAG;
     }
-    let bomb_ssid = bomb_ssid_from_sub(bomb_sub);
-    let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
-    for i in 0..n_sl {
-        if b.actors[uid].skill_slots[i].ssid == bomb_ssid {
-            b.actors[uid].skill_slots[i].flags &= !SSLOT_FL_USABLE;
-        }
-    }
     if bomb_sub == BOMB_SUB_GRAVE_CHILL {
         // Offhand consumption grants Double Grip (+25% melee) when holding 1H mainhand without shield
-        if !in_bag && !a.is_2h() && !a.has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
+        if !in_bag && !sling && !a.is_2h() && !a.has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
             b.actors[uid].melee_mult *= 1.25;
             b.actors[uid].flags2 |= FL2_GAINED_DOUBLE_GRIP;
         }

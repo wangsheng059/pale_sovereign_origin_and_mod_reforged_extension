@@ -7,7 +7,8 @@ use crate::policy::{
     CandidateAction, BOMB_SUB_ACID, BOMB_SUB_DAZE, BOMB_SUB_FIRE, BOMB_SUB_GRAVE_CHILL,
     BOMB_SUB_HOLY, BOMB_SUB_SMOKE, BUFF_SUB_ADJUST_ARMOR, BUFF_SUB_ANTIDOTE,
     BUFF_SUB_BEARDED_BLADE, BUFF_SUB_BESTIAL_VIGOR, BUFF_SUB_BETWEEN_EYES, BUFF_SUB_CHEAP_TRICK,
-    BUFF_SUB_FALCON, BUFF_SUB_FOLLOW_UP, BUFF_SUB_MUSHROOMS, BUFF_SUB_SPRINT, BUFF_SUB_TAUNT,
+    BUFF_SUB_COAT_POISON, BUFF_SUB_COAT_SPIDER_POISON, BUFF_SUB_FALCON, BUFF_SUB_FOLLOW_UP,
+    BUFF_SUB_MUSHROOMS, BUFF_SUB_SPRINT, BUFF_SUB_TAUNT,
     CRUS_SUB_ANCESTRAL_SUMMONS, CRUS_SUB_BLESSING, CRUS_SUB_CLEANSE, CRUS_SUB_FLAGELLATE,
     CRUS_SUB_HOLY_SMITE, CRUS_SUB_INDICTMENT, CRUS_SUB_INSPIRATION, CRUS_SUB_MERCY,
     CRUS_SUB_REDEMPTION, CRUS_SUB_SANCTIFY, OFF_SUB_BGP_DISCERNING, OFF_SUB_BGP_SEAL_CENTER,
@@ -414,6 +415,8 @@ impl LiveActorSkillMap {
                 BUFF_SUB_ADJUST_ARMOR => "actives.rf_adjust_dented_armor".to_string(),
                 BUFF_SUB_BEARDED_BLADE => "actives.rf_bearded_blade".to_string(),
                 BUFF_SUB_FOLLOW_UP => "actives.rf_follow_up".to_string(),
+                BUFF_SUB_COAT_POISON => "actives.coat_poison".to_string(),
+                BUFF_SUB_COAT_SPIDER_POISON => "actives.coat_spider_poison".to_string(),
                 _ => String::new(),
             },
             69 => match cand.dest_tile {
@@ -1009,15 +1012,16 @@ impl FlatActor {
         // Step 1: Unbake root dynamic perk/effect modifiers from live slots so mid-turn state flips stay exact.
         // Flat fatigue adjustments (`FatigueOnSkillUse + SkillCostAdjustments.FatigueAdjust`) sit OUTSIDE the
         // multiplicative `FatigueEffectMult` term (`base * 1.1 + flat_add`, never `(base + flat_add) * 1.1`).
-        // When `slot_fat_raw_x100[idx] >= 0` is provided (`skFatRaw`), compute from exact unrounded pre-Worn-Down base
-        // so fractional products match live `skill.getFatigueCost()` (`12.75 * 1.1 = 14.025 -> 14`, never `13 * 1.1 -> 15`).
+        // When `slot_fat_raw[idx] >= 0.0` is provided (`skFatRaw`, 4-decimal f32), compute from exact unrounded
+        // pre-Worn-Down base so fractional products match live `skill.getFatigueCost()`
+        // (`12.75 * 1.1 = 14.025 -> 14`, `18.225 * 1.1 = 20.0475 -> 20`).
         if is_live {
             let raw_mult_opt = slot_idx
-                .filter(|&idx| idx < MAX_SKILL_SLOTS && self.slot_fat_raw_x100[idx] >= 0)
-                .map(|idx| (self.slot_fat_raw_x100[idx] as f32) * 0.01);
+                .filter(|&idx| idx < MAX_SKILL_SLOTS && self.slot_fat_raw[idx] >= 0.0)
+                .map(|idx| self.slot_fat_raw[idx] as f64);
             if self.root_worn_down_baked != 0 && (self.effects2 & EFF2_WORN_DOWN) == 0 && (fat > 0 || raw_mult_opt.is_some()) {
                 if let Some(base_f) = raw_mult_opt {
-                    let raw = base_f + (fat_add as f32);
+                    let raw = base_f + (fat_add as f64);
                     fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
                 } else {
                     let mult_fat = (fat - fat_add).max(0);
@@ -1026,11 +1030,11 @@ impl FlatActor {
                 }
             } else if self.root_worn_down_baked == 0 && (self.effects2 & EFF2_WORN_DOWN) != 0 && (fat > 0 || raw_mult_opt.is_some()) {
                 if let Some(base_f) = raw_mult_opt {
-                    let raw = base_f * 1.1 + (fat_add as f32);
+                    let raw = base_f * 1.1 + (fat_add as f64);
                     fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
                 } else {
                     let mult_fat = (fat - fat_add).max(0);
-                    let raw = (mult_fat as f32) * 1.1 + (fat_add as f32);
+                    let raw = (mult_fat as f64) * 1.1 + (fat_add as f64);
                     fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
                 }
             }

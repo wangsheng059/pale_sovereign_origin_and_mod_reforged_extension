@@ -121,7 +121,7 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
         try { attrs = acc.m.Attributes; } catch (eA) { attrs = null; }
         if (accType != null && attrs != null && typeof attrs == "table") hasAC = true;
 
-        local hpMax = 50, hp = 50, bArm = 0, hArm = 0, apMax = 12, fatMax = 130, fatRec = 15;
+        local hpMax = 50, hp = 50, bArm = 0, hArm = 0, apMax = 12, fatMax = 130, fatRec = 0;
         local msk = 50, rsk = 0, mdef = 20, rdef = 25, init = 130, brav = 40;
         local dMin = 20, dMax = 35, priAp = 3, priFat = 6, maxR = 1, shMdef = 0;
         local pFlags = 0;
@@ -220,7 +220,7 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                 {
                     dMin = 45; dMax = 85; priFat = 15;
                     if (ptL.find("unhold") != null) fatRec = 30;
-                    if (ptL.find("schrat") != null) { apMax = 7; maxR = 2; }
+                    if (ptL.find("schrat") != null) { apMax = 7; maxR = 2; fatRec = 25; }
                     pFlags = pFlags | 16 | 128 | 262144 | 524288; // BEAST | 2H | IMM_STUN | IMM_KB
                 }
                 else
@@ -323,13 +323,13 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                     pFlags = pFlags | 16; // BEAST
                     if (ptL.find("hyena") != null) { apMax = 14; priAp = 4; priFat = 8; fatRec = 20; dMin = 25; dMax = 40; pFlags = pFlags | 512; }
                     else if (ptL.find("direwolf") != null || ptL.find("dreadwolf") != null || ptL.find("ne_ghost") != null) { apMax = 12; priAp = 4; priFat = 8; fatRec = 20; dMin = 30; dMax = 50; pFlags = pFlags | 512; }
-                    else if (ptL.find("warwolf") != null) { apMax = 12; priAp = 3; priFat = 6; dMin = 30; dMax = 50; }
+                    else if (ptL.find("warwolf") != null) { apMax = 12; priAp = 3; priFat = 6; fatRec = 20; dMin = 30; dMax = 50; }
                     else if (ptL.find("warhound") != null || ptL.find("hound") != null) { apMax = 11; priAp = 3; priFat = 6; dMin = 25; dMax = 40; }
                     else if (ptL.find("spider") != null) { apMax = 11; priAp = 4; priFat = 8; fatRec = 20; dMin = 20; dMax = 30; bArm = ::Math.max(bArm, 20); hArm = 20; pFlags = pFlags | 512; }
                     else if (ptL.find("serpent") != null) { apMax = 9; priAp = 4; priFat = 10; dMin = 40; dMax = 60; bArm = ::Math.max(bArm, 40); hArm = 40; pFlags = pFlags | 512; }
                     else if (ptL.find("ghoul") != null) { apMax = 9; priAp = 4; priFat = 8; dMin = 25; dMax = 40; }
                     else if (ptL.find("lindwurm") != null) { apMax = 7; priAp = 4; priFat = 15; maxR = 2; dMin = 80; dMax = 140; bArm = ::Math.max(bArm, 400); hArm = 200; pFlags = pFlags | 128 | 134217728 | 262144 | 524288; }
-                    else if (ptL.find("schrat") != null) { apMax = 7; priAp = 4; priFat = 15; maxR = 2; dMin = 60; dMax = 100; pFlags = pFlags | 128 | 262144 | 524288; }
+                    else if (ptL.find("schrat") != null) { apMax = 7; priAp = 4; priFat = 15; fatRec = 25; maxR = 2; dMin = 60; dMax = 100; pFlags = pFlags | 128 | 262144 | 524288; }
                     else if (ptL.find("unhold") != null)
                     {
                         apMax = 9; priAp = 4; priFat = 15; fatRec = 30; dMin = 40; dMax = 80;
@@ -338,8 +338,9 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                         try { uVar = acc.m.Variant.tointeger(); } catch (eUV) { uVar = 0; }
                         if (uVar == 1 || uVar == 5 || ptL.find("frost") != null)
                         {
-                            hpMax += 100; init += 10; msk += 5; dMin = 45; dMax = 90;
-                            if (ptL.find("armor") != null || uVar == 5) { bArm = ::Math.max(bArm, 190); hArm = ::Math.max(hArm, 90); }
+                            hpMax += 100; init += 10; msk += 5; brav += 20; dMin = 45; dMax = 90;
+                            hArm = ::Math.max(hArm, 90);
+                            if (ptL.find("armor") != null || uVar == 5) { bArm = ::Math.max(bArm, 190); }
                         }
                     }
                     else { apMax = 12; priAp = 3; priFat = 6; dMin = 20; dMax = 35; }
@@ -399,7 +400,7 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
             }
             else if (aL.find("warwolf") != null)
             {
-                hpMax = 90; hp = 90; fatMax = 150; msk = 65; mdef = 25; rdef = 25; init = 135; brav = 60; dMin = 30; dMax = 50;
+                hpMax = 90; hp = 90; fatMax = 150; fatRec = 20; msk = 65; mdef = 25; rdef = 25; init = 135; brav = 60; dMin = 30; dMax = 50;
             }
             else if (aL.find("direwolf") != null || aL.find("wolf") != null)
             {
@@ -3002,11 +3003,17 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         local rawF = ask.m.FatigueCost * ask.m.FatigueCostMult * cp.FatigueEffectMult * fatMultAdj;
                         if (hasWornDownAct && rawF > 0.0)
                             rawF = rawF / 1.1;
-                        local rawCents = ::Math.max(0, ::Math.round(rawF * 100.0).tointeger());
-                        local rawWhole = (rawCents / 100).tointeger();
-                        local rawFrac = rawCents - rawWhole * 100;
+                        local rawTenK = ::Math.max(0, ::Math.round(rawF * 10000.0).tointeger());
+                        local rawWhole = (rawTenK / 10000).tointeger();
+                        local rawFrac = rawTenK - rawWhole * 10000;
                         if (rawFrac == 0) rawFatStr = "" + rawWhole;
-                        else rawFatStr = rawWhole + "." + (rawFrac < 10 ? "0" : "") + rawFrac;
+                        else
+                        {
+                            local fStr = "" + rawFrac;
+                            while (fStr.len() < 4) fStr = "0" + fStr;
+                            while (fStr.len() > 1 && fStr.slice(fStr.len() - 1) == "0") fStr = fStr.slice(0, fStr.len() - 1);
+                            rawFatStr = rawWhole + "." + fStr;
+                        }
                     } catch (eFRaw) { rawFatStr = "-1"; }
                     skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
                     skBaseApBuf += (skCnt > 0 ? "," : "") + baseApVal;
@@ -3960,6 +3967,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         "actives.rf_hook_shield", "actives.rf_swordmaster_tackle", "actives.rf_line_breaker",
                         "actives.line_breaker", "actives.rf_line_breaker_onslaught", "actives.rf_swordmaster_push_through",
                         "actives.voice_of_davkul", "actives.berserker_mushrooms", "actives.eat_mushrooms",
+                        "actives.coat_poison", "actives.coat_spider_poison",
                         "actives.unleash_wardog", "actives.unleash_direwolf", "actives.unleash_wolf",
                         "actives.unleash_armored_wardog", "actives.unleash_hound",
                         "actives.sb_heal_skill", "actives.sb_miracle_skill", "actives.sb_puri_skill",

@@ -528,9 +528,10 @@
             + '</div>';
     }
 
-    function onPlanBRequestPayload(rawStr) {
+    function onPlanBRequestPayload(reqOrStr) {
         try {
-            var req = JSON.parse(rawStr);
+            var req = (typeof reqOrStr === "string") ? JSON.parse(reqOrStr) : reqOrStr;
+            if (!req) return;
             S.online = true;
             S.inFlight = true;
             S.inFlightStart = Date.now();
@@ -830,26 +831,28 @@
         TacticalScreen.prototype.bgpPlanBRequest = function (arg) {
             var meta = { req_id: 0, rootId: 0, round: 0 };
             var jsonStr = "";
+            var parsedReq = null;
             if (typeof arg === "string") {
                 jsonStr = arg;
             } else if (arg && typeof arg === "object" && typeof arg.raw === "string") {
                 meta.req_id = arg.reqId || 0;
                 jsonStr = arg.raw;
             } else if (arg && typeof arg === "object") {
+                parsedReq = arg;
                 meta.req_id = arg.req_id || 0;
                 meta.rootId = arg.rootId || 0;
                 meta.round = arg.round || 0;
                 jsonStr = JSON.stringify(arg);
             }
-            if (jsonStr && jsonStr.length >= 2) {
+            if (!parsedReq && jsonStr && jsonStr.length >= 2) {
                 try {
-                    var parsed = JSON.parse(jsonStr);
-                    if (parsed) {
-                        meta.req_id = parsed.req_id || meta.req_id || 0;
-                        meta.rootId = parsed.rootId || 0;
-                        meta.round = parsed.round || 0;
+                    parsedReq = JSON.parse(jsonStr);
+                    if (parsedReq) {
+                        meta.req_id = parsedReq.req_id || meta.req_id || 0;
+                        meta.rootId = parsedReq.rootId || 0;
+                        meta.round = parsedReq.round || 0;
                     }
-                } catch (eP) {}
+                } catch (eP) { parsedReq = null; }
             }
             if (!sidecarOnline) {
                 notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, offline: true, rtt_ms: 0 });
@@ -860,7 +863,6 @@
                 notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, rtt_ms: 0 });
                 return;
             }
-            onPlanBRequestPayload(jsonStr);
             var t0 = Date.now();
             function sendPlanBAttempt(attempt) {
                 try {
@@ -886,6 +888,7 @@
                                         regime_idx: Number(data.regime_idx || 0),
                                         switched: !!data.switched,
                                         override_active: !!data.override_active,
+                                        consensus_top1: !!data.consensus_top1,
                                         action_kind: String(data.action_kind || "base"),
                                         skill_id: String(data.skill_id || ""),
                                         best_kind: Number(data.best_kind !== undefined ? data.best_kind : 0),
@@ -925,6 +928,10 @@
                         notifyBackend("bgpPlanBDeliver", { ok: false, req_id: meta.req_id, timeout: true, rtt_ms: Date.now() - t0 });
                     };
                     xhr.send(jsonStr);
+                    // Defer HUD state update and DOM render until AFTER xhr.send so network dispatch has zero UI latency.
+                    if (attempt === 0 && parsedReq) {
+                        onPlanBRequestPayload(parsedReq);
+                    }
                 } catch (e) {
                     S.inFlight = false;
                     if (S.visible) renderHud();
