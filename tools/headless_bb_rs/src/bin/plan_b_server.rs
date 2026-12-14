@@ -20,7 +20,8 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_LEAF_HORIZON, DEFAULT_LEAF_MODE, DEFAULT_LIVE_PUCT_MAX_DEPTH, DEFAULT_MAX_CANDS,
     DEFAULT_MENTOR_K_MULT, DEFAULT_NON_PALE_MACRO_MODE, DEFAULT_PHASE_EB, DEFAULT_PUCT_MAX_DEPTH,
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
-    DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
+    DEFAULT_S2_CONTACT_COVERAGE, DEFAULT_S2_HALVING, DEFAULT_S2_SYM_CRN,
+    DEFAULT_S2_VAR_UCB, DEFAULT_CORE_TIEBREAK, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
 use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND};
 use headless_bb_rs::search::{load_afterstate_head_file, set_expected_afterstate_prior};
@@ -501,6 +502,10 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         eb_min_adv: val_f64(payload, "eb_min_adv", st.eb_min_adv),
         s2_brake_slot: val_bool(payload, "s2_brake_slot", DEFAULT_S2_BRAKE_SLOT),
         s2_halving: val_bool(payload, "s2_halving", DEFAULT_S2_HALVING),
+        s2_contact_coverage: val_bool(payload, "s2_contact_coverage", DEFAULT_S2_CONTACT_COVERAGE),
+        s2_sym_crn: val_bool(payload, "s2_sym_crn", DEFAULT_S2_SYM_CRN),
+        s2_var_ucb: val_bool(payload, "s2_var_ucb", DEFAULT_S2_VAR_UCB),
+        core_tiebreak: val_bool(payload, "core_tiebreak", DEFAULT_CORE_TIEBREAK),
         phase_eb: val_bool(payload, "phase_eb", DEFAULT_PHASE_EB),
         capture_4table: want_4table,
         expected_afterstate: payload

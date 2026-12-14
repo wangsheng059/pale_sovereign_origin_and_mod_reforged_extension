@@ -15,7 +15,8 @@ use crate::policy::*;
 use crate::search::{
     compute_g_open_from_state, eval_afterstate_single_node, has_afterstate_scorer, ismcts_search,
     planb_profile_record_decision, set_thread_expected_afterstate_prior, set_thread_puct_sim_cap,
-    set_thread_s2_brake_slot, set_thread_s2_halving, ISMCTSResult,
+    set_thread_s2_brake_slot, set_thread_s2_contact_coverage, set_thread_s2_halving,
+    set_thread_s2_sym_crn, set_thread_s2_var_ucb, ISMCTSResult,
 };
 use crate::state::*;
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,10 @@ pub const DEFAULT_EB_Z: f64 = 0.75;
 pub const DEFAULT_EB_MIN_ADV: f64 = 0.50;
 pub const DEFAULT_S2_BRAKE_SLOT: bool = true;
 pub const DEFAULT_S2_HALVING: bool = false;
+pub const DEFAULT_S2_CONTACT_COVERAGE: bool = false;
+pub const DEFAULT_S2_SYM_CRN: bool = true;
+pub const DEFAULT_S2_VAR_UCB: bool = true;
+pub const DEFAULT_CORE_TIEBREAK: bool = false;
 pub const DEFAULT_PHASE_EB: bool = true;
 
 /// Exact bitmask matching `plan_b_server.rs::PALE_JSON_KEYS` (14 Pale Sovereign active skills).
@@ -81,17 +86,23 @@ impl Drop for SimCapGuard {
     }
 }
 
-/// RAII guard restoring thread-local Stage-2 allocator flags (`TL_S2_BRAKE_SLOT`, `TL_S2_HALVING`).
+/// RAII guard restoring thread-local Stage-2 allocator flags cleanly even on unwind.
 struct S2AllocGuard {
     prev_brake: bool,
     prev_halving: bool,
+    prev_contact_coverage: bool,
+    prev_sym_crn: bool,
+    prev_var_ucb: bool,
 }
 
 impl S2AllocGuard {
-    fn new(brake: bool, halving: bool) -> Self {
+    fn new(brake: bool, halving: bool, contact_coverage: bool, sym_crn: bool, var_ucb: bool) -> Self {
         Self {
             prev_brake: set_thread_s2_brake_slot(brake),
             prev_halving: set_thread_s2_halving(halving),
+            prev_contact_coverage: set_thread_s2_contact_coverage(contact_coverage),
+            prev_sym_crn: set_thread_s2_sym_crn(sym_crn),
+            prev_var_ucb: set_thread_s2_var_ucb(var_ucb),
         }
     }
 }
@@ -100,6 +111,9 @@ impl Drop for S2AllocGuard {
     fn drop(&mut self) {
         let _ = set_thread_s2_brake_slot(self.prev_brake);
         let _ = set_thread_s2_halving(self.prev_halving);
+        let _ = set_thread_s2_contact_coverage(self.prev_contact_coverage);
+        let _ = set_thread_s2_sym_crn(self.prev_sym_crn);
+        let _ = set_thread_s2_var_ucb(self.prev_var_ucb);
     }
 }
 
@@ -231,6 +245,10 @@ pub struct PlanBDecisionConfig {
     pub eb_min_adv: f64,
     pub s2_brake_slot: bool,
     pub s2_halving: bool,
+    pub s2_contact_coverage: bool,
+    pub s2_sym_crn: bool,
+    pub s2_var_ucb: bool,
+    pub core_tiebreak: bool,
     pub phase_eb: bool,
     pub capture_4table: bool,
     pub expected_afterstate: Option<bool>,
@@ -269,6 +287,10 @@ impl Default for PlanBDecisionConfig {
             eb_min_adv: DEFAULT_EB_MIN_ADV,
             s2_brake_slot: DEFAULT_S2_BRAKE_SLOT,
             s2_halving: DEFAULT_S2_HALVING,
+            s2_contact_coverage: DEFAULT_S2_CONTACT_COVERAGE,
+            s2_sym_crn: DEFAULT_S2_SYM_CRN,
+            s2_var_ucb: DEFAULT_S2_VAR_UCB,
+            core_tiebreak: DEFAULT_CORE_TIEBREAK,
             phase_eb: DEFAULT_PHASE_EB,
             capture_4table: false,
             expected_afterstate: None,
@@ -543,6 +565,107 @@ pub fn select_eb_contender(
         }
     }
     (best_idx, best_eb)
+}
+
+/// Near-tie core-preservation tie-breaker layered on top of `select_eb_contender` (PvE only; never alters Fair Mirror).
+/// Does NOT globally inflate risk aversion:
+/// - Rule 1: Among EB-passing alternatives within `2.5` EB pts of the leader and non-worse win-rate (`dwin >= leader - 0.015`),
+///   prefer the contender with statistically lower paired-CRN core casualties (`dcd_gain >= 0.08` and `>= 1.0 * comb_se`).
+/// - Rule 2: If a marginally-passing override (`best_eb <= 3.0`) yields no win-rate gain (`dwin <= 0.015`) while
+///   significantly increasing core casualties vs `base (0)` (`dcd >= 0.08` and `dcd - 1.0 * se_dcd >= 0.04`), keep `base`.
+pub fn select_eb_contender_with_core_tiebreak(
+    cand_diff: &[f64],
+    cand_se: &[f64],
+    cand_visits: &[u32],
+    cand_kinds: &[u8],
+    cand_dwin: &[f64],
+    cand_dcd: &[f64],
+    cand_dcd_se: &[f64],
+    adj_unhold: bool,
+    eb_z: f64,
+    tie_eps: f64,
+    eb_min_adv: f64,
+) -> (usize, f64) {
+    let k = cand_diff.len();
+    if k < 2 {
+        return (0, 0.0);
+    }
+    let mut tau_sum = 0.0f64;
+    let mut tau_cnt = 0usize;
+    for i in 1..k {
+        if cand_visits.get(i).copied().unwrap_or(0) >= crate::search::MIN_EB_PAIRS {
+            let d = cand_diff[i];
+            let se = cand_se.get(i).copied().unwrap_or(0.0).max(0.35);
+            tau_sum += (d * d - se * se).max(0.0);
+            tau_cnt += 1;
+        }
+    }
+    let tau_sq = if tau_cnt > 0 {
+        (tau_sum / (tau_cnt as f64)).clamp(9.0, 400.0)
+    } else {
+        36.0
+    };
+    let mut passed: Vec<(usize, f64)> = Vec::new();
+    let mut best_idx = 0usize;
+    let mut best_eb = 0.0f64;
+    for i in 1..k {
+        let v_cnt = cand_visits.get(i).copied().unwrap_or(0);
+        if v_cnt < crate::search::MIN_EB_PAIRS {
+            continue;
+        }
+        let d_i = cand_diff[i];
+        let se_i = cand_se.get(i).copied().unwrap_or(99.0).max(0.35);
+        let ck = cand_kinds.get(i).copied().unwrap_or(0);
+        if ck == 5 && adj_unhold && (d_i - 1.5 * se_i) <= 6.0 {
+            continue;
+        }
+        if (d_i - eb_z * se_i) <= tie_eps {
+            continue;
+        }
+        let nf = v_cnt as f64;
+        let eb_i = d_i * (tau_sq / (tau_sq + se_i * se_i)) * (nf / (nf + 4.0));
+        if eb_i > eb_min_adv {
+            passed.push((i, eb_i));
+            if eb_i > best_eb + 1e-9 {
+                best_eb = eb_i;
+                best_idx = i;
+            }
+        }
+    }
+    if best_idx == 0 {
+        return (0, 0.0);
+    }
+    let lead_dw = cand_dwin.get(best_idx).copied().unwrap_or(0.0);
+    let lead_cd = cand_dcd.get(best_idx).copied().unwrap_or(0.0);
+    let lead_cd_se = cand_dcd_se.get(best_idx).copied().unwrap_or(0.0);
+    let mut chosen_idx = best_idx;
+    let mut chosen_eb = best_eb;
+    let mut chosen_cd = lead_cd;
+    for &(j, eb_j) in &passed {
+        if j == best_idx || (best_eb - eb_j) > 2.5 {
+            continue;
+        }
+        let dw_j = cand_dwin.get(j).copied().unwrap_or(0.0);
+        if dw_j < lead_dw - 0.015 {
+            continue;
+        }
+        let cd_j = cand_dcd.get(j).copied().unwrap_or(0.0);
+        let se_j = cand_dcd_se.get(j).copied().unwrap_or(0.0);
+        let cd_gain = lead_cd - cd_j;
+        let comb_se = lead_cd_se.hypot(se_j);
+        if cd_gain >= 0.08 && cd_gain >= comb_se && cd_j < chosen_cd - 1e-9 {
+            chosen_idx = j;
+            chosen_eb = eb_j;
+            chosen_cd = cd_j;
+        }
+    }
+    let final_dw = cand_dwin.get(chosen_idx).copied().unwrap_or(0.0);
+    let final_cd = cand_dcd.get(chosen_idx).copied().unwrap_or(0.0);
+    let final_cd_se = cand_dcd_se.get(chosen_idx).copied().unwrap_or(0.0);
+    if chosen_eb <= 3.0 && final_dw <= 0.015 && final_cd >= 0.08 && (final_cd - final_cd_se) >= 0.04 {
+        return (0, 0.0);
+    }
+    (chosen_idx, chosen_eb)
 }
 
 /// Pure gating helper separated out so unit tests can verify gating directly as well as end-to-end.
@@ -840,7 +963,13 @@ pub fn decide_plan_b_on_state(
 
     let res: ISMCTSResult = {
         let _cap_guard = SimCapGuard::new(cfg.max_sims);
-        let _s2_guard = S2AllocGuard::new(cfg.s2_brake_slot, cfg.s2_halving);
+        let _s2_guard = S2AllocGuard::new(
+            cfg.s2_brake_slot,
+            cfg.s2_halving,
+            cfg.s2_contact_coverage,
+            cfg.s2_sym_crn,
+            cfg.s2_var_ucb,
+        );
         ismcts_search(
             state,
             root_uid,
@@ -1030,16 +1159,35 @@ pub fn decide_plan_b_on_state(
         let cand_kinds: Vec<u8> = (0..cand_diff.len())
             .map(|i| res.cands.get(i).map(|c| c.kind).unwrap_or(0))
             .collect();
-        let (eb_idx, eb_score) = select_eb_contender(
-            &cand_diff,
-            &cand_se,
-            &cand_visits,
-            &cand_kinds,
-            adj_unhold,
-            eff_eb_z,
-            eff_tie_eps,
-            eff_eb_min_adv,
-        );
+        let (eb_idx, eb_score) = if cfg.core_tiebreak && !pub_state.is_mirror {
+            let cand_dwin: Vec<f64> = res.cand_dwin.iter().map(|&x| x as f64).collect();
+            let cand_dcd: Vec<f64> = res.cand_dcd.iter().map(|&x| x as f64).collect();
+            let cand_dcd_se: Vec<f64> = res.cand_dcd_se.iter().map(|&x| x as f64).collect();
+            select_eb_contender_with_core_tiebreak(
+                &cand_diff,
+                &cand_se,
+                &cand_visits,
+                &cand_kinds,
+                &cand_dwin,
+                &cand_dcd,
+                &cand_dcd_se,
+                adj_unhold,
+                eff_eb_z,
+                eff_tie_eps,
+                eff_eb_min_adv,
+            )
+        } else {
+            select_eb_contender(
+                &cand_diff,
+                &cand_se,
+                &cand_visits,
+                &cand_kinds,
+                adj_unhold,
+                eff_eb_z,
+                eff_tie_eps,
+                eff_eb_min_adv,
+            )
+        };
         best_idx = eb_idx;
         gap = eb_score;
         if eb_idx > 0 {
@@ -1382,6 +1530,10 @@ pub struct BattleEvalConfig {
     pub eb_min_adv: f64,
     pub s2_brake_slot: bool,
     pub s2_halving: bool,
+    pub s2_contact_coverage: bool,
+    pub s2_sym_crn: bool,
+    pub s2_var_ucb: bool,
+    pub core_tiebreak: bool,
     pub phase_eb: bool,
     pub expected_afterstate: Option<bool>,
     pub soft_guardrails: Option<bool>,
@@ -1427,6 +1579,10 @@ impl Default for BattleEvalConfig {
             eb_min_adv: DEFAULT_EB_MIN_ADV,
             s2_brake_slot: DEFAULT_S2_BRAKE_SLOT,
             s2_halving: DEFAULT_S2_HALVING,
+            s2_contact_coverage: DEFAULT_S2_CONTACT_COVERAGE,
+            s2_sym_crn: DEFAULT_S2_SYM_CRN,
+            s2_var_ucb: DEFAULT_S2_VAR_UCB,
+            core_tiebreak: DEFAULT_CORE_TIEBREAK,
             phase_eb: DEFAULT_PHASE_EB,
             expected_afterstate: None,
             soft_guardrails: None,
@@ -2122,6 +2278,10 @@ pub fn run_full_battle_rs(
                                 eb_min_adv: cfg.eb_min_adv,
                                 s2_brake_slot: cfg.s2_brake_slot,
                                 s2_halving: cfg.s2_halving,
+                                s2_contact_coverage: cfg.s2_contact_coverage,
+                                s2_sym_crn: cfg.s2_sym_crn,
+                                s2_var_ucb: cfg.s2_var_ucb,
+                                core_tiebreak: cfg.core_tiebreak,
                                 phase_eb: cfg.phase_eb,
                                 capture_4table: false,
                                 expected_afterstate: cfg.expected_afterstate,
@@ -2200,6 +2360,10 @@ pub fn run_full_battle_rs(
                             eb_min_adv: cfg.eb_min_adv,
                             s2_brake_slot: cfg.s2_brake_slot,
                             s2_halving: cfg.s2_halving,
+                            s2_contact_coverage: cfg.s2_contact_coverage,
+                            s2_sym_crn: cfg.s2_sym_crn,
+                            s2_var_ucb: cfg.s2_var_ucb,
+                            core_tiebreak: cfg.core_tiebreak,
                             phase_eb: cfg.phase_eb,
                             capture_4table: false,
                             expected_afterstate: cfg.expected_afterstate,
@@ -2629,6 +2793,10 @@ pub fn run_head_to_head_mirror_rs(
                             eb_min_adv: cfg.eb_min_adv,
                             s2_brake_slot: cfg.s2_brake_slot,
                             s2_halving: cfg.s2_halving,
+                            s2_contact_coverage: cfg.s2_contact_coverage,
+                            s2_sym_crn: cfg.s2_sym_crn,
+                            s2_var_ucb: cfg.s2_var_ucb,
+                            core_tiebreak: cfg.core_tiebreak,
                             phase_eb: cfg.phase_eb,
                             capture_4table: false,
                             expected_afterstate: cfg.expected_afterstate,
@@ -2951,5 +3119,43 @@ mod tests {
         assert_eq!(res_b.nat_win + res_b.nat_loss + res_b.draw + res_b.timed_out, 1);
         assert!(res_b.nodes > 0, "Plan B should trigger search nodes on real Dev-96 battle");
         assert_eq!(res_b.latencies_ms.len(), res_b.sims_per_node.len());
+    }
+
+    #[test]
+    fn test_core_tiebreak_near_tie_and_marginal_guard() {
+        // Case 1: Near-tied passing alternatives (#1 vs #2); #2 saves core casualties at equal win rate -> pick #2.
+        let diffs = [0.0, 5.2, 4.6];
+        let ses = [0.0, 1.0, 1.0];
+        let visits = [120, 60, 60];
+        let kinds = [0, 2, 5];
+        let dwins = [0.0, 0.02, 0.02];
+        let dcds = [0.0, 0.10, -0.25];
+        let dcd_ses = [0.0, 0.05, 0.05];
+        let (idx_raw, _) = select_eb_contender(&diffs, &ses, &visits, &kinds, false, 0.75, 0.50, 0.50);
+        assert_eq!(idx_raw, 1);
+        let (idx_tb, _) = select_eb_contender_with_core_tiebreak(
+            &diffs, &ses, &visits, &kinds, &dwins, &dcds, &dcd_ses, false, 0.75, 0.50, 0.50,
+        );
+        assert_eq!(idx_tb, 2, "Near-tie must break toward statistically lower core casualties");
+
+        // Case 2: Marginal override (#1: eb <= 3.0, no win gain) that increases core casualties -> keep base (0).
+        let diffs2 = [0.0, 2.2];
+        let ses2 = [0.0, 0.8];
+        let visits2 = [120, 40];
+        let kinds2 = [0, 2];
+        let dwins2 = [0.0, 0.00];
+        let dcds2 = [0.0, 0.22];
+        let dcd_ses2 = [0.0, 0.05];
+        let (idx2, _) = select_eb_contender_with_core_tiebreak(
+            &diffs2, &ses2, &visits2, &kinds2, &dwins2, &dcds2, &dcd_ses2, false, 0.75, 0.50, 0.50,
+        );
+        assert_eq!(idx2, 0, "Marginal risky override with no win gain must fall back to safer base");
+
+        // Case 3: Decisive win-rate gain (+8%) must NEVER be vetoed by core tie-breaker.
+        let dwins3 = [0.0, 0.08];
+        let (idx3, _) = select_eb_contender_with_core_tiebreak(
+            &diffs2, &ses2, &visits2, &kinds2, &dwins3, &dcds2, &dcd_ses2, false, 0.75, 0.50, 0.50,
+        );
+        assert_eq!(idx3, 1, "Genuine win-rate gain must never be vetoed by near-tie core guard");
     }
 }

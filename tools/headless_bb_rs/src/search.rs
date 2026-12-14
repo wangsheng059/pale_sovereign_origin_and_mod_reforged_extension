@@ -26,6 +26,12 @@ thread_local! {
     static TL_S2_BRAKE_SLOT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     /// Gen 87 Pillar 3 #4 (B-Class, optional ablation `--s2-halving`): Stage-2 Sequential Halving (`Top-8 -> Top-3` after 25% Stage-2 budget).
     static TL_S2_HALVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Independently toggleable `d417248` extra Stage-2 contact coverage allocation (default `false`).
+    static TL_S2_CONTACT_COVERAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Stage-2 strictly symmetric Paired-CRN continuation (eliminates frozen Stage-1 Max & unequal-visit Min bias).
+    static TL_S2_SYM_CRN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// Optional variance-aware Stage-2 UCB floor preventing premature `n=4..5` starvation on high-variance win/loss flips.
+    static TL_S2_VAR_UCB: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
 /// Set global deterministic expected-afterstate prior flag and return previous value.
@@ -73,6 +79,36 @@ pub fn set_thread_s2_halving(enabled: bool) -> bool {
 #[inline]
 pub fn effective_s2_halving() -> bool {
     TL_S2_HALVING.with(|c| c.get())
+}
+
+/// Toggle thread-local Stage-2 contact coverage allocation (`d417248`) and return previous value.
+pub fn set_thread_s2_contact_coverage(enabled: bool) -> bool {
+    TL_S2_CONTACT_COVERAGE.with(|c| c.replace(enabled))
+}
+
+#[inline]
+pub fn effective_s2_contact_coverage() -> bool {
+    TL_S2_CONTACT_COVERAGE.with(|c| c.get())
+}
+
+/// Toggle thread-local Stage-2 strictly symmetric Paired-CRN continuation and return previous value.
+pub fn set_thread_s2_sym_crn(enabled: bool) -> bool {
+    TL_S2_SYM_CRN.with(|c| c.replace(enabled))
+}
+
+#[inline]
+pub fn effective_s2_sym_crn() -> bool {
+    TL_S2_SYM_CRN.with(|c| c.get())
+}
+
+/// Toggle thread-local Stage-2 variance-aware UCB exploration bonus and return previous value.
+pub fn set_thread_s2_var_ucb(enabled: bool) -> bool {
+    TL_S2_VAR_UCB.with(|c| c.replace(enabled))
+}
+
+#[inline]
+pub fn effective_s2_var_ucb() -> bool {
+    TL_S2_VAR_UCB.with(|c| c.get())
 }
 
 /// Gen 87 Pillar 3 #4: Brake / spacing category (`Wait`, `Hold-Pass`, `Move Cover`, `Move Retreat`).
@@ -1942,6 +1978,12 @@ pub struct ISMCTSResult {
     pub cand_se: Vec<f32>,
     pub cand_lcb: Vec<f32>,
     pub cand_visits: Vec<u32>,
+    /// Stage-2 paired-CRN win-rate delta `mean(win_a - win_0)` per candidate arm.
+    pub cand_dwin: Vec<f32>,
+    /// Stage-2 paired-CRN weighted core-casualty delta `mean(core_dead_a - core_dead_0)` per candidate arm (`< 0` = fewer casualties than base).
+    pub cand_dcd: Vec<f32>,
+    /// Standard error of `cand_dcd` per candidate arm.
+    pub cand_dcd_se: Vec<f32>,
     pub total_sims: u32,
     pub max_depth_reached: u8,
     pub min_nodes_expanded: u32,
@@ -2797,6 +2839,71 @@ fn descend_puct_to_frontier(
     }
 }
 
+/// Strictly symmetric Stage-2 root rollout entry: executes `act_cand` on `root_uid` and finishes
+/// `root_uid`'s remaining AP under `fallback_regime` using identical RNG sync for both `arm 0` and `arm alt`.
+/// Eliminates asymmetric frozen Stage-1 Max overrides and unequal-visit Enemy HVT Min-node bias in Stage-2 CRN pairs.
+fn descend_stage2_symmetric(
+    belief_state: &FlatBattleState,
+    root_uid: usize,
+    forced_root_arm: usize,
+    act_cand: &CandidateAction,
+    fallback_regime: u8,
+    sync_seed: u64,
+) -> DescendResult {
+    let mut b = belief_state.fast_clone(sync_seed);
+    if b.tq_head < b.tq_tail && (b.turn_queue[b.tq_head] as usize) == root_uid {
+        b.tq_head += 1;
+    }
+    if root_uid < b.n_actors && b.actors[root_uid].alive() {
+        sync_actor_rng(&mut b, sync_seed, root_uid);
+        let res = execute_candidate_rs(&mut b, root_uid, act_cand, fallback_regime);
+        if res == 2 {
+            wait_actor_turn(&mut b, root_uid);
+        } else if res == 0 {
+            b.actors[root_uid].is_turn_done = 1;
+            on_actor_turn_end(&mut b, root_uid);
+        } else {
+            let mut sf = 0;
+            let mut did_wait = false;
+            while b.actors[root_uid].alive()
+                && b.actors[root_uid].is_turn_done == 0
+                && b.actors[root_uid].can_continue_turn()
+                && sf < 8
+            {
+                sf += 1;
+                match step_actor_regime(&mut b, root_uid, fallback_regime) {
+                    2 => {
+                        wait_actor_turn(&mut b, root_uid);
+                        did_wait = true;
+                        break;
+                    }
+                    0 => {
+                        b.actors[root_uid].is_turn_done = 1;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            if !did_wait && b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 {
+                b.actors[root_uid].is_turn_done = 1;
+            }
+            if b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done != 0 {
+                on_actor_turn_end(&mut b, root_uid);
+            }
+        }
+    }
+    let (ended, _) = is_battle_over(&b);
+    let term_score = if ended { eval_battle_utility(&b, false) } else { 0.0 };
+    DescendResult {
+        state: b,
+        path: vec![(0, forced_root_arm)],
+        depth: 1,
+        is_terminal: ended,
+        term_score,
+        pending_expand: None,
+    }
+}
+
 /// The paired decision gate cannot promote an alternative below this count.
 pub(crate) const MIN_EB_PAIRS: u32 = 8;
 
@@ -3545,12 +3652,17 @@ fn run_wave_batched_puct_gen79(
     let mut contenders: Vec<usize> = select_stage2_contenders(&cands, &scored_alts, max_contenders, s2_brake_slot);
     let mut n_cont = contenders.len().max(1);
     let mut s2_halved = false;
-    let cover = cover_contact && eff_leaf_mode == 4 && !s2_halving
+    let cover = effective_s2_contact_coverage() && cover_contact && eff_leaf_mode == 4 && !s2_halving
         && !ort_eval::is_rayon_sampling_active();
+    let s2_sym_crn = effective_s2_sym_crn();
+    let s2_var_ucb = effective_s2_var_ucb();
     let early_floor = if cover { MIN_EB_PAIRS } else { 4 };
 
     let mut g_diff_sum = vec![0.0f64; k];
     let mut g_diff_sq = vec![0.0f64; k];
+    let mut g_dwin_sum = vec![0.0f64; k];
+    let mut g_dcd_sum = vec![0.0f64; k];
+    let mut g_dcd_sq = vec![0.0f64; k];
     let mut g_pair_n = vec![0u32; k];
     let mut g_q0_sum = 0.0f64;
     let mut g_total_pairs = 0u32;
@@ -3721,7 +3833,13 @@ fn run_wave_batched_puct_gen79(
                     let gn = g_pair_n[a];
                     let eff_n = (gn + vloss[a]) as f64;
                     let qd = if gn > 0 { g_diff_sum[a] / (gn as f64) } else { 0.0 };
-                    let u = 45.0 * (priors[a] as f64) * tot_s / (1.0 + eff_n);
+                    let mut u = 45.0 * (priors[a] as f64) * tot_s / (1.0 + eff_n);
+                    if s2_var_ucb && gn >= 2 {
+                        let nf = gn as f64;
+                        let vd = ((g_diff_sq[a] - nf * qd * qd) / (nf - 1.0)).max(0.0);
+                        let se_eff = (vd / (eff_n.max(1.0))).sqrt();
+                        u += 0.75 * se_eff;
+                    }
                     if qd + u > best_u {
                         best_u = qd + u;
                         best_a = a;
@@ -3736,7 +3854,7 @@ fn run_wave_batched_puct_gen79(
         // Parallel Rayon paired `(arm 0 [EXPLOIT], alt [EXPLOIT])` descent on IDENTICAL `(belief, sync_seed)`
         // WITH Zero-Bias Symmetric Enemy HVT Min-Node Guard (arm 0 NEVER faces a stronger Min-node adversary on
         // the same HVT than alt does due to visit imbalance; alt's new Min nodes are probed & updated live!).
-        let s2_allow_probe = enable_enemy_min_nodes && wave < s2_warm_waves;
+        let s2_allow_probe = !s2_sym_crn && enable_enemy_min_nodes && wave < s2_warm_waves;
         let t_td2 = if prof_on { Some(Instant::now()) } else { None };
         let mut descended: Vec<(DescendResult, DescendResult)> = (0..n_pairs)
             .into_par_iter()
@@ -3747,6 +3865,11 @@ fn run_wave_batched_puct_gen79(
                 let bel = &beliefs[pair_idx % nb];
                 let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
                 let alt = chosen_alts[pi];
+                if s2_sym_crn {
+                    let d0 = descend_stage2_symmetric(bel, root_uid, 0, &cands[0], fallback_regime, sync_seed);
+                    let da = descend_stage2_symmetric(bel, root_uid, alt, &cands[alt], fallback_regime, sync_seed);
+                    return (d0, da);
+                }
                 // Symmetry Guard: if arm 0 and alt both lead to the SAME Enemy HVT Min node, hold arm 0's Min-node
                 // deviation until alt's matching Min node is also matured (`total_visits >= 6`).
                 let mut d0_allow_min = enable_enemy_min_nodes;
@@ -3923,9 +4046,18 @@ fn run_wave_batched_puct_gen79(
                 }
             }
             let diff = va - v0;
+            let (e0, w0) = is_battle_over(j0.state);
+            let (ea, wa) = is_battle_over(ja.state);
+            let win_d = (if ea && wa == 0 { 1.0 } else { 0.0 }) - (if e0 && w0 == 0 { 1.0 } else { 0.0 });
+            let (_, _, cd0, _, _, _, _, _) = crate::plan_b_eval::calc_core_dead_rs(j0.state, 0);
+            let (_, _, cda, _, _, _, _, _) = crate::plan_b_eval::calc_core_dead_rs(ja.state, 0);
+            let dcd = cda - cd0;
             g_q0_sum += v0;
             g_diff_sum[alt] += diff;
             g_diff_sq[alt] += diff * diff;
+            g_dwin_sum[alt] += win_d;
+            g_dcd_sum[alt] += dcd;
+            g_dcd_sq[alt] += dcd * dcd;
             g_pair_n[alt] += 1;
             g_pair_n[0] += 1;
             g_total_pairs += 1;
@@ -3938,6 +4070,9 @@ fn run_wave_batched_puct_gen79(
     let mut cand_diff = vec![0.0f32; k];
     let mut cand_se = vec![0.0f32; k];
     let mut cand_lcb = vec![0.0f32; k];
+    let mut cand_dwin = vec![0.0f32; k];
+    let mut cand_dcd = vec![0.0f32; k];
+    let mut cand_dcd_se = vec![0.0f32; k];
     let mut visits = vec![0u32; k];
     let mut best_idx = 0usize;
     let mut best_lcb = 0.0f32;
@@ -3962,6 +4097,12 @@ fn run_wave_batched_puct_gen79(
             cand_se[ci] = se_d as f32;
             cand_lcb[ci] = lcb;
             cand_q[ci] = q0 + (mean_d as f32);
+            let mean_dw = g_dwin_sum[ci] / n;
+            let mean_cd = g_dcd_sum[ci] / n;
+            let var_cd = ((g_dcd_sq[ci] - n * mean_cd * mean_cd) / (n - 1.0)).max(0.0);
+            cand_dwin[ci] = mean_dw as f32;
+            cand_dcd[ci] = mean_cd as f32;
+            cand_dcd_se[ci] = (var_cd / n).sqrt() as f32;
             visits[ci] = g_pair_n[ci];
             if lcb > best_lcb {
                 best_lcb = lcb;
@@ -4017,6 +4158,9 @@ fn run_wave_batched_puct_gen79(
         cand_se,
         cand_lcb,
         cand_visits: visits,
+        cand_dwin,
+        cand_dcd,
+        cand_dcd_se,
         total_sims,
         max_depth_reached: max_d,
         min_nodes_expanded,
@@ -4071,6 +4215,9 @@ pub fn ismcts_search(
             cand_se: vec![0.0],
             cand_lcb: vec![0.0],
             cand_visits: vec![1],
+            cand_dwin: vec![0.0],
+            cand_dcd: vec![0.0],
+            cand_dcd_se: vec![0.0],
             total_sims: 0,
             max_depth_reached: 0,
             min_nodes_expanded: 0,
@@ -4312,6 +4459,9 @@ pub fn ismcts_search(
         cand_se,
         cand_lcb,
         cand_visits: visits,
+        cand_dwin: vec![0.0; k],
+        cand_dcd: vec![0.0; k],
+        cand_dcd_se: vec![0.0; k],
         total_sims,
         max_depth_reached: 1,
         min_nodes_expanded: 0,
@@ -7926,5 +8076,76 @@ mod contact_coverage_tests {
         assert!(needs_contact_coverage(&revealed));
         revealed.legacy_g82 = true;
         assert!(!needs_contact_coverage(&revealed));
+    }
+
+    #[test]
+    fn s2_contact_coverage_and_sym_flags_toggle_cleanly() {
+        let prev_cov = set_thread_s2_contact_coverage(true);
+        assert!(effective_s2_contact_coverage());
+        assert!(set_thread_s2_contact_coverage(false));
+        assert!(!effective_s2_contact_coverage());
+        set_thread_s2_contact_coverage(prev_cov);
+
+        let prev_sym = set_thread_s2_sym_crn(false);
+        assert!(!effective_s2_sym_crn());
+        set_thread_s2_sym_crn(true);
+        assert!(effective_s2_sym_crn());
+        set_thread_s2_sym_crn(prev_sym);
+
+        let prev_ucb = set_thread_s2_var_ucb(false);
+        assert!(!effective_s2_var_ucb());
+        set_thread_s2_var_ucb(true);
+        assert!(effective_s2_var_ucb());
+        set_thread_s2_var_ucb(prev_ucb);
+    }
+
+    #[test]
+    fn s2_sym_crn_identical_root_action_has_zero_bias() {
+        let mut st = crate::procgen::generate_procedural_battle(77123, 1, 0, 1);
+        st.legacy_g82 = false;
+        let root_uid = st.actors[..st.n_actors]
+            .iter()
+            .position(|a| a.side == 0 && a.alive() && !a.non_combatant())
+            .unwrap();
+        let pub_root = st.clone_public_belief(0, false);
+        let base_c = CandidateAction { kind: 0, slot_idx: -1, dest_tile: -1, target_uid: -1, prio_q: 100 };
+        let dup_c = base_c;
+        let d0 = descend_stage2_symmetric(&pub_root, root_uid, 0, &base_c, 0, 1234567);
+        let da = descend_stage2_symmetric(&pub_root, root_uid, 1, &dup_c, 0, 1234567);
+        assert_eq!(d0.depth, 1);
+        assert_eq!(da.depth, 1);
+        assert_eq!(d0.is_terminal, da.is_terminal);
+        assert_eq!(d0.term_score, da.term_score);
+        assert_eq!(d0.state.actors[root_uid].tile, da.state.actors[root_uid].tile);
+        assert_eq!(d0.state.actors[root_uid].ap, da.state.actors[root_uid].ap);
+        assert_eq!(d0.state.actors[root_uid].hp, da.state.actors[root_uid].hp);
+        // Full search with identical arm 0 and arm 1 under s2_sym_crn must yield zero paired diff & zero SE.
+        let prev_sym = set_thread_s2_sym_crn(true);
+        let prev_cap = set_thread_puct_sim_cap(96);
+        let res = run_wave_batched_puct_gen79(
+            false,
+            &[pub_root.clone(), pub_root.clone()],
+            root_uid,
+            &[base_c, dup_c],
+            &[0.5, 0.5],
+            0,
+            77123,
+            Instant::now(),
+            200,
+            0,
+            0.0,
+            1,
+            4,
+            false,
+            true,
+            0,
+            0,
+        );
+        set_thread_puct_sim_cap(prev_cap);
+        set_thread_s2_sym_crn(prev_sym);
+        assert!(res.cand_visits[1] >= 8, "expected paired verification visits, got {}", res.cand_visits[1]);
+        assert!(res.cand_diff[1].abs() < 1e-5, "identical root actions must have zero paired diff, got {}", res.cand_diff[1]);
+        assert!(res.cand_se[1].abs() < 1e-5, "identical root actions must have zero paired SE, got {}", res.cand_se[1]);
+        assert!(res.cand_dcd[1].abs() < 1e-5, "identical root actions must have zero core-dead delta, got {}", res.cand_dcd[1]);
     }
 }
