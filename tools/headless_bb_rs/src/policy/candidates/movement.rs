@@ -107,9 +107,13 @@ pub(super) fn add_movement_actions(
                 }
             }
         }
+        let rng_threat_c = if a.is_ranged() && !is_ranged_ammo_depleted(&a) {
+            Some(crate::policy::RangedPinThreatMap::compute(b, uid, foes))
+        } else {
+            None
+        };
+        let cur_rng_threat_w = rng_threat_c.as_ref().map_or(0.0, |tm| tm.weighted_penalty(a.tile));
         let mut n_priest_foes_c = 0usize;
-        let mut min_any_melee_foe_d = 99i32;
-        let mut min_free_melee_foe_d = 99i32;
         for &fi in foes {
             let fe = &b.actors[fi];
             if fe.tile < 0 {
@@ -118,12 +122,6 @@ pub(super) fn add_movement_actions(
             let df_me = b.map.tile_dist(a.tile, fe.tile);
             if (fe.has_skill_slot(SSID_MIASMA) || fe.has_skill_slot(SSID_HORROR)) && df_me <= 7 {
                 n_priest_foes_c += 1;
-            }
-            if !fe.is_ranged() && fe.has_zoc() {
-                min_any_melee_foe_d = min_any_melee_foe_d.min(df_me);
-                if zoc_count_at(b, fe.tile, fe.side) == 0 {
-                    min_free_melee_foe_d = min_free_melee_foe_d.min(df_me);
-                }
             }
         }
         let has_ranged_target_from = |tile: i16| -> bool {
@@ -326,8 +324,7 @@ pub(super) fn add_movement_actions(
             // Also enforce High-Ground Line Lock (`holding_hg_c`), melee formation cohesion cap, and forbid armed ranged drift into dead zones!
             let armed_ranged_safe = a.is_ranged()
                 && !is_ranged_ammo_depleted(&a)
-                && min_any_melee_foe_d >= 3
-                && min_free_melee_foe_d > 3;
+                && cur_rng_threat_w <= 0.0;
             let xbow_cov_reload_ok = if armed_ranged_safe
                 && (a.flags & FL_IS_XBOW) != 0
                 && (a.skills & SK_RELOAD) != 0
@@ -626,19 +623,15 @@ pub(super) fn add_movement_actions(
                 let mut ranged_sa_safe = true;
                 if pri.is_ranged {
                     let mut t_min_any_m = 99i32;
-                    let mut t_min_free_m = 99i32;
                     for &fi in foes {
                         let fe = &b.actors[fi];
-                        if !fe.is_ranged() && fe.has_zoc() {
+                        if !fe.is_ranged() && fe.has_zoc() && fe.morale != MORALE_FLEEING {
                             let dm = b.map.tile_dist(t, fe.tile);
                             t_min_any_m = t_min_any_m.min(dm);
-                            if zoc_count_at(b, fe.tile, fe.side) == 0 {
-                                t_min_free_m = t_min_free_m.min(dm);
-                            }
                         }
                     }
-                    if t_min_any_m <= 2
-                        || t_min_free_m <= 3
+                    let dst_pinned_next = rng_threat_c.as_ref().map_or(false, |tm| tm.any_threat(t));
+                    if dst_pinned_next
                         || (front_ally_melee_d < 99 && t_min_any_m <= front_ally_melee_d)
                     {
                         ranged_sa_safe = false;
@@ -948,9 +941,9 @@ pub(super) fn add_movement_actions(
                         if is_fa_r { 6 } else { 4 },
                         15,
                     );
-                    min_foe_d <= 2 || ap_left >= rl_ap_r
+                    cur_rng_threat_w > 0.0 || ap_left >= rl_ap_r
                 } else if (a.flags & FL_IS_LOADED) != 0 {
-                    min_foe_d <= 3 || ap_left >= pri.ap_cost
+                    cur_rng_threat_w > 0.0 || ap_left >= pri.ap_cost
                 } else {
                     true
                 }
@@ -996,21 +989,19 @@ pub(super) fn add_movement_actions(
                             }
                         }
                     }
+                    let dst_rng_threat_w = rng_threat_c.as_ref().map_or(0.0, |tm| tm.weighted_penalty(t));
                     let ranged_threat_kite = a.is_ranged() && (
-                        min_any_melee_foe_d <= 2
-                        || min_free_melee_foe_d <= 3
-                        || (a.hp_pct() <= 0.50 && n_ranged_foes > 0)
+                        (cur_rng_threat_w > 0.0 && dst_rng_threat_w < cur_rng_threat_w)
+                        || (a.hp_pct() <= 0.50 && n_ranged_foes > 0 && nm > min_foe_d)
                     );
                     let ranged_keep_shot_ok = !(a.is_ranged()
                         && !is_ranged_ammo_depleted(&a)
                         && has_ranged_shot_now
-                        && min_any_melee_foe_d >= 3
-                        && min_free_melee_foe_d > 3)
+                        && cur_rng_threat_w <= 0.0)
                         || has_ranged_target_from(t);
-                    let low_hp_kite = ((!a.is_ranged() && a.hp_pct() <= 0.62) || ranged_threat_kite)
-                        && ranged_keep_shot_ok
-                        && nm > min_foe_d
-                        && nm <= 8;
+                    let low_hp_kite = ((!a.is_ranged() && a.hp_pct() <= 0.62 && nm > min_foe_d && nm <= 8)
+                        || (ranged_threat_kite && nm <= 9))
+                        && ranged_keep_shot_ok;
                     let flat_retreat_breaks_line = !holding_hg_c
                         && t_lvl <= cur_lvl
                         && (front_ally_melee_d < min_foe_d
@@ -1035,9 +1026,20 @@ pub(super) fn add_movement_actions(
                         && b.fire_tile_turns[t as usize] == 0;
                     if fire_escape_r || (!is_prev_turn_tile && ret_cohesion_ok && (low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure)) {
                         let fire_pen_r = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                        let ranged_ret_b = if a.is_ranged() && ranged_threat_kite {
+                            (cur_rng_threat_w - dst_rng_threat_w).max(0.0)
+                                + if has_ranged_target_from(t) { 18.0 } else { 0.0 }
+                                - ((nm - pri.max_r).max(0) as f32) * 5.0
+                        } else if low_hp_kite {
+                            ((nm - min_foe_d) as f32) * 16.0
+                        } else if healthy_melee_kite {
+                            ((nm - min_foe_d) as f32) * 14.0
+                        } else {
+                            0.0
+                        };
                         let sc = (if fire_escape_r { 26.0 } else { 0.0 })
                             + (if exact_uphill_bait { 28.0 } else { 0.0 })
-                            + (if low_hp_kite { ((nm - min_foe_d) as f32) * 16.0 } else if healthy_melee_kite { ((nm - min_foe_d) as f32) * 14.0 } else { 0.0 })
+                            + ranged_ret_b
                             + (if hg_regroup { 24.0 + ((nm - min_foe_d) as f32) * 6.0 } else { 0.0 })
                             + (if adj_blk >= 2 { 14.0 } else { 0.0 })
                             + ((t_lvl - cur_lvl) as f32) * 10.0

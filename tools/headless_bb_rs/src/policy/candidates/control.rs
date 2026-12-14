@@ -63,7 +63,8 @@ pub(super) fn add_defensive_actions(
         let sw_precontact_ok = sw_imm_m
             || sw_in_rng_s >= 3
             || (sw_in_rng_s >= 2 && (a.hp_pct() < 0.80 || a.sh_rdef < 15 || b.squad_line_anchor == 2));
-        if my_zoc >= 1 || sw_precontact_ok {
+        let low_val_sw_c = crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
+        if !low_val_sw_c && (my_zoc >= 1 || sw_precontact_ok) {
             let sw_prio = if my_zoc >= 1 { 88 } else if sw_imm_m { 85 } else { 73 };
             push_cand_dedup(alts, CandidateAction::with_slot(5, sw_slot, a.tile, -1, sw_prio));
         }

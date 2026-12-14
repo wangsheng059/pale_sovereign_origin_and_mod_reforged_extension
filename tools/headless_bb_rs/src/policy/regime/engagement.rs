@@ -368,7 +368,8 @@ pub(super) fn try_attacks_and_walls(
                 && (my_zoc >= 1 || min_ed == 3 || (min_ed == 2 && a.ap < 2 + pri.ap_cost))
                 && (!a.uses_fatigue() || a.fat + sw_fat_s + 12 <= a.fat_max))
         );
-        let player_live_sw = a.side == 0 && (
+        let low_val_sw = a.side == 0 && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
+        let player_live_sw = a.side == 0 && !low_val_sw && (
             my_zoc >= 2
             || (my_zoc == 1 && (a.hp_pct() < 0.72 || a.ap < pri.ap_cost))
             || (my_zoc == 0

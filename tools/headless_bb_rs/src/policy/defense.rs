@@ -255,6 +255,261 @@ pub fn shieldwall_precontact_threat(b: &FlatBattleState, uid: usize, foes: &[usi
     (imminent_melee, in_range_shooters)
 }
 
+/// Zero-allocation map of whether any active melee foe can actually walk adjacent to a given tile on its next move,
+/// using each enemy's real AP budget (`ap` if unacted, `ap_max` if acted), Pathfinder/terrain/elevation costs,
+/// Orc Charge leap bonus, and frontline ZoC blocking via `compute_reachable`.
+pub struct RangedPinThreatMap {
+    pub unacted_pin: [u8; MAX_TILES],
+    pub acted_pin: [u8; MAX_TILES],
+}
+
+impl RangedPinThreatMap {
+    pub fn compute(b: &FlatBattleState, uid: usize, foes: &[usize]) -> Self {
+        let mut out = Self {
+            unacted_pin: [0; MAX_TILES],
+            acted_pin: [0; MAX_TILES],
+        };
+        if uid >= b.n_actors {
+            return out;
+        }
+        let a = &b.actors[uid];
+        if a.tile < 0 {
+            return out;
+        }
+        let my_tile = a.tile;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            if !e.alive()
+                || e.tile < 0
+                || e.morale == MORALE_FLEEING
+                || e.is_stunned()
+                || e.is_rooted()
+                || e.is_ranged()
+                || !e.has_zoc()
+            {
+                continue;
+            }
+            let e_zoc = zoc_count_at(b, e.tile, e.side);
+            let has_fw = (e.skills & SK_FOOTWORK) != 0;
+            // ZoC-pinned enemies without Footwork cannot walk off our frontline to pin a backline ranged unit;
+            // only tiles directly adjacent to them remain ZoC-threatened.
+            if e_zoc > 0 && !has_fw {
+                let eu = e.tile as usize;
+                let e_lvl = b.map.levels[eu];
+                for d in 0..6 {
+                    let nb = b.map.neighbors[eu][d];
+                    if nb >= 0 && (nb as usize) < b.map.n_tiles && (b.map.levels[nb as usize] - e_lvl).abs() <= 1 {
+                        if e.is_turn_done == 0 {
+                            out.unacted_pin[nb as usize] = out.unacted_pin[nb as usize].saturating_add(1);
+                        } else {
+                            out.acted_pin[nb as usize] = out.acted_pin[nb as usize].saturating_add(1);
+                        }
+                    }
+                }
+                continue;
+            }
+            let raw_ap = if e.is_turn_done == 0 {
+                e.ap.max(if b.round == 1 { e.ap_max } else { e.ap })
+            } else {
+                e.ap_max.max(2)
+            };
+            let move_ap = if e_zoc > 0 && has_fw { (raw_ap - 3).max(0) } else { raw_ap };
+            if move_ap < 2 {
+                continue;
+            }
+            let max_steps = (move_ap / 2) as i32 + if (e.flags2 & FL2_HAS_CHARGE) != 0 { 1 } else { 0 };
+            if b.map.tile_dist(my_tile, e.tile) > max_steps + 6 {
+                continue;
+            }
+            let rg_e = compute_reachable(b, fi, move_ap);
+            let mut seen = [false; MAX_TILES];
+            let mark_adj = |src: i16, seen_arr: &mut [bool; MAX_TILES]| {
+                if src < 0 || (src as usize) >= b.map.n_tiles {
+                    return;
+                }
+                let su = src as usize;
+                let s_lvl = b.map.levels[su];
+                for d in 0..6 {
+                    let nb = b.map.neighbors[su][d];
+                    if nb >= 0 && (nb as usize) < b.map.n_tiles && (b.map.levels[nb as usize] - s_lvl).abs() <= 1 {
+                        seen_arr[nb as usize] = true;
+                    }
+                }
+            };
+            mark_adj(e.tile, &mut seen);
+            for ri in 0..rg_e.n_reach {
+                let rt = rg_e.reachable[ri];
+                if rt < 0 {
+                    continue;
+                }
+                mark_adj(rt, &mut seen);
+                // If `e` can step adjacent to `my_tile` with >=2 AP left, it can also step onto `my_tile` once `uid` vacates it.
+                if b.map.tile_dist(rt, my_tile) == 1
+                    && (b.map.levels[rt as usize] - b.map.levels[my_tile as usize]).abs() <= 1
+                    && move_ap - rg_e.best_ap[rt as usize] >= 2
+                {
+                    mark_adj(my_tile, &mut seen);
+                }
+            }
+            if (e.flags2 & FL2_HAS_CHARGE) != 0 && move_ap >= 4 {
+                for ri in 0..=rg_e.n_reach {
+                    let base_t = if ri == 0 { e.tile } else { rg_e.reachable[ri - 1] };
+                    if base_t < 0 {
+                        continue;
+                    }
+                    let used_ap = if ri == 0 { 0 } else { rg_e.best_ap[base_t as usize] };
+                    if move_ap - used_ap < 4 || (ri > 0 && zoc_count_at(b, base_t, e.side) > 0) {
+                        continue;
+                    }
+                    for dir in 0..6 {
+                        let m1 = b.map.neighbors[base_t as usize][dir];
+                        if m1 < 0 || b.map.static_blocked[m1 as usize] != 0 || b.occ_actor[m1 as usize] >= 0 {
+                            continue;
+                        }
+                        if (b.map.levels[m1 as usize] - b.map.levels[base_t as usize]).abs() > 1 {
+                            continue;
+                        }
+                        let m2 = b.map.neighbors[m1 as usize][dir];
+                        if m2 >= 0
+                            && b.map.static_blocked[m2 as usize] == 0
+                            && (b.occ_actor[m2 as usize] < 0 || m2 == my_tile)
+                            && (b.map.levels[m2 as usize] - b.map.levels[m1 as usize]).abs() <= 1
+                        {
+                            mark_adj(m2, &mut seen);
+                        }
+                    }
+                }
+            }
+            for t_idx in 0..b.map.n_tiles {
+                if seen[t_idx] {
+                    if e.is_turn_done == 0 {
+                        out.unacted_pin[t_idx] = out.unacted_pin[t_idx].saturating_add(1);
+                    } else {
+                        out.acted_pin[t_idx] = out.acted_pin[t_idx].saturating_add(1);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[inline]
+    pub fn unacted(&self, tile: i16) -> u8 {
+        if tile >= 0 && (tile as usize) < MAX_TILES { self.unacted_pin[tile as usize] } else { 0 }
+    }
+
+    #[inline]
+    pub fn acted(&self, tile: i16) -> u8 {
+        if tile >= 0 && (tile as usize) < MAX_TILES { self.acted_pin[tile as usize] } else { 0 }
+    }
+
+    #[inline]
+    pub fn any_threat(&self, tile: i16) -> bool {
+        self.unacted(tile) > 0 || self.acted(tile) > 0
+    }
+
+    #[inline]
+    pub fn weighted_penalty(&self, tile: i16) -> f32 {
+        (self.unacted(tile) as f32) * 48.0 + (self.acted(tile) as f32) * 26.0
+    }
+}
+
+/// Returns `true` when raising Shieldwall on player Shieldbearer `uid` has negligible tactical value:
+/// (1) Overwhelming endgame mop-up (`n_active_foes <= 2`, living allies >= 2x active foes, healthy >= 65% HP, `my_zoc <= 1`), OR
+/// (2) Even if wounded or moderate MDef (`my_zoc == 1`, or `<= 2` in late cleanup `n_active_foes <= 3`), every adjacent active
+///     enemy is ALSO engaged by a noticeably softer ally (`ally_mdef + 15 <= my_mdef`, not in Shieldwall/Indomitable) —
+///     enemies will strike the softer brother instead of the shieldbearer, so attacking/stunning/pushing dominates Shieldwall.
+pub fn is_low_value_shieldwall_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    foes: &[usize],
+    my_zoc: i32,
+) -> bool {
+    if uid >= b.n_actors {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if a.side != 0 || !a.alive() || a.tile < 0 || !a.has_shield() {
+        return false;
+    }
+    let mut n_active_foes = 0usize;
+    for &fi in foes {
+        if b.actors[fi].morale != MORALE_FLEEING {
+            n_active_foes += 1;
+        }
+    }
+    let mut n_living_allies = 0usize;
+    for j in 0..b.n_actors {
+        let al = &b.actors[j];
+        if al.alive() && !al.non_combatant() && al.side == a.side && !al.is_summon() {
+            n_living_allies += 1;
+        }
+    }
+    let overwhelming_mopup = n_active_foes == 0
+        || (n_active_foes <= 2 && n_living_allies >= n_active_foes * 2 && b.round >= 4);
+    if overwhelming_mopup && a.hp_pct() >= 0.65 && my_zoc <= 1 {
+        let (_, in_rng_s) = if my_zoc == 0 {
+            shieldwall_precontact_threat(b, uid, foes)
+        } else {
+            (false, 0)
+        };
+        if in_rng_s < 3 {
+            return true;
+        }
+    }
+    let my_mdef = a.effective_mdef(0);
+    let max_zoc_share = if n_active_foes <= 3 { 2 } else { 1 };
+    if my_zoc >= 1 && my_zoc <= max_zoc_share {
+        let au = a.tile as usize;
+        let a_lvl = b.map.levels[au];
+        let mut checked_foes = 0usize;
+        let mut all_shared_with_softer = true;
+        for d in 0..6 {
+            let nb = b.map.neighbors[au][d];
+            if nb < 0 || b.occ_actor[nb as usize] < 0 || (b.map.levels[nb as usize] - a_lvl).abs() > 1 {
+                continue;
+            }
+            let eu = b.occ_actor[nb as usize] as usize;
+            let fe = &b.actors[eu];
+            if !fe.alive() || fe.side == a.side || fe.morale == MORALE_FLEEING || fe.is_stunned() {
+                continue;
+            }
+            checked_foes += 1;
+            let feu = fe.tile as usize;
+            let fe_lvl = b.map.levels[feu];
+            let mut has_softer_ally = false;
+            for d2 in 0..6 {
+                let nb2 = b.map.neighbors[feu][d2];
+                if nb2 < 0 || b.occ_actor[nb2 as usize] < 0 || (b.map.levels[nb2 as usize] - fe_lvl).abs() > 1 {
+                    continue;
+                }
+                let alu = b.occ_actor[nb2 as usize] as usize;
+                if alu == uid {
+                    continue;
+                }
+                let al = &b.actors[alu];
+                if al.alive()
+                    && !al.non_combatant()
+                    && al.side == a.side
+                    && (al.effects & (EFF_SHIELDWALL | EFF_INDOMITABLE)) == 0
+                    && al.effective_mdef(0) + 15 <= my_mdef
+                {
+                    has_softer_ally = true;
+                    break;
+                }
+            }
+            if !has_softer_ally {
+                all_shared_with_softer = false;
+                break;
+            }
+        }
+        if checked_foes >= 1 && all_shared_with_softer {
+            return true;
+        }
+    }
+    false
+}
+
 /// Predict whether enemies will actually make 1-tile melee swings against `uid` before `uid`'s next turn,
 /// preventing Sword-and-Shield tanks from wasting 4 AP + 25 Fatigue on Riposte when:
 /// - `perk.rf_en_garde` already grants free Riposte on turn end (>= 15 Fatigue remaining or Meisterhau),

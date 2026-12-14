@@ -3323,3 +3323,159 @@ fn test_scheme_a_5_spearwall_smart_enemy_avoidance_and_humanoid_gate() {
         .expect("4-man squad vs Zombies at d=2 must still auto-cast base Spearwall");
     assert_eq!(mat_rush.kind, 35, "Expected base Spearwall (35) vs Zombies, got {:?}", mat_rush);
 }
+
+#[test]
+fn test_scheme_a_6_ranged_dynamic_enemy_reachability_positioning() {
+    // Case A: Crossbowman at (6,6) with 2 AP left after shoot+reload, facing a slow 7-AP Zombie at (11,6) (dist=5, max 3 steps -> cannot reach adjacent!).
+    // Must NOT retreat backward to dist=6 just to chase max range!
+    let mut b_slow = make_flat_state(520);
+    b_slow.round = 2;
+    let xb = add_actor(&mut b_slow, 0, 6, 6);
+    b_slow.actors[xb].flags |= FL_IS_RANGED | FL_IS_XBOW | FL_IS_LOADED;
+    b_slow.actors[xb].skills |= SK_PRIMARY_RANGED | SK_RELOAD;
+    b_slow.actors[xb].ap = 2;
+    b_slow.actors[xb].ap_max = 9;
+    b_slow.actors[xb].pri_ap = 3;
+    b_slow.actors[xb].pri_min_r = 1;
+    b_slow.actors[xb].pri_max_r = 6;
+    b_slow.actors[xb].ideal_range = 6;
+    b_slow.actors[xb].ammo = 10;
+    b_slow.actors[xb].ammo_max = 10;
+    let zom = add_actor(&mut b_slow, 1, 11, 6); // dist=5, 7-AP Zombie (max 3 steps -> stops at dist=2, cannot pin!)
+    b_slow.actors[zom].flags |= FL_UNDEAD;
+    b_slow.actors[zom].ap = 7;
+    b_slow.actors[zom].ap_max = 7;
+    let tm_slow = crate::policy::RangedPinThreatMap::compute(&b_slow, xb, &[zom]);
+    assert!(
+        !tm_slow.any_threat(b_slow.actors[xb].tile),
+        "7-AP Zombie at dist=5 cannot reach adjacent next move -> tile must be safe!"
+    );
+    let mat_slow = crate::policy::probe_regime_base_action(&b_slow, xb, 0);
+    assert!(
+        mat_slow.map_or(true, |c| !crate::plan_b_eval::is_pure_move_cand_kind(c.kind)),
+        "Safe Crossbowman with 2 AP in firing range must NOT drift backward to dist=6! got {:?}",
+        mat_slow
+    );
+
+    // Case B: Crossbowman at (6,6) facing a ZoC-pinned Noble Footman at (9,6) (dist=3, pinned by our Shieldbearer at (8,6)!)
+    // Because the Noble is locked in ZoC, `RangedPinThreatMap` sees zero pin threat at (6,6) -> NO unnecessary move_retreat!
+    let mut b_pin = b_slow.fast_clone(521);
+    b_pin.actors[xb].ap = 9;
+    b_pin.actors[zom].flags &= !FL_UNDEAD;
+    b_pin.actors[zom].ap = 9;
+    b_pin.actors[zom].ap_max = 9;
+    let old_zt = b_pin.actors[zom].tile;
+    let new_zt = (9usize * b_pin.map.height + 6) as i16;
+    b_pin.occ_actor[old_zt as usize] = -1;
+    b_pin.occ_actor[new_zt as usize] = zom as i16;
+    b_pin.actors[zom].tile = new_zt;
+    let sh = add_actor(&mut b_pin, 0, 8, 6); // Pins the Noble at (9,6)!
+    b_pin.actors[sh].flags |= FL_HAS_SHIELD;
+    let tm_pin = crate::policy::RangedPinThreatMap::compute(&b_pin, xb, &[zom]);
+    assert!(
+        !tm_pin.any_threat(b_pin.actors[xb].tile),
+        "ZoC-pinned Noble at dist=3 without Footwork cannot walk off frontline to pin Crossbowman at dist=3!"
+    );
+    let cands_pin = crate::policy::generate_candidates_rs(&b_pin, xb, 32);
+    assert!(
+        !cands_pin.iter().any(|c| c.kind == crate::policy::MOVE_RETREAT_KIND),
+        "Safe Crossbowman behind ZoC-pinned Noble must NOT generate useless move_retreat! cands={:?}",
+        cands_pin
+    );
+
+    // Case C: High-mobility 12-AP Direwolf at (11,6) (dist=5, unpinned!) CAN walk 5 hexes (10 AP) to pin (6,6)!
+    // Dynamic reachability MUST detect threat at (6,6) AND generate a protective move_retreat!
+    let mut b_wolf = b_slow.fast_clone(522);
+    b_wolf.actors[xb].ap = 9;
+    b_wolf.actors[zom].flags = (b_wolf.actors[zom].flags & !FL_UNDEAD) | FL_BEAST;
+    b_wolf.actors[zom].ap = 12;
+    b_wolf.actors[zom].ap_max = 12;
+    let tm_wolf = crate::policy::RangedPinThreatMap::compute(&b_wolf, xb, &[zom]);
+    assert!(
+        tm_wolf.unacted(b_wolf.actors[xb].tile) >= 1,
+        "Unpinned 12-AP Direwolf at dist=5 MUST register as next-move pin threat at (6,6)!"
+    );
+    let cands_wolf = crate::policy::generate_candidates_rs(&b_wolf, xb, 32);
+    assert!(
+        cands_wolf.iter().any(|c| c.kind == crate::policy::MOVE_RETREAT_KIND),
+        "Crossbowman threatened by 12-AP Direwolf at dist=5 MUST generate move_retreat! cands={:?}",
+        cands_wolf
+    );
+}
+
+#[test]
+fn test_scheme_a_7_shieldwall_suppressed_in_mopup_and_shared_softer_ally() {
+    // Case A: Overwhelming 8 vs 1 endgame mop-up (Round 6, healthy mdef=45 shieldbearer adjacent to last foe)
+    // -> `is_low_value_shieldwall_rs == true`, NO Shieldwall candidate (`kind=5`) and NO base Shieldwall!
+    let mut b_mop = make_flat_state(530);
+    b_mop.round = 6;
+    let sh = add_actor(&mut b_mop, 0, 6, 6);
+    b_mop.actors[sh].flags |= FL_HAS_SHIELD;
+    b_mop.actors[sh].sh_cond = 32;
+    b_mop.actors[sh].skills |= SK_PRIMARY_MELEE | SK_SHIELDWALL;
+    b_mop.actors[sh].mdef = 45;
+    b_mop.actors[sh].hp = 100;
+    b_mop.actors[sh].hp_max = 110;
+    for &(ax, ay) in &[(5, 6), (5, 7), (6, 7), (7, 7), (4, 6), (4, 7), (5, 5)] {
+        let au = add_actor(&mut b_mop, 0, ax, ay);
+        b_mop.actors[au].mdef = 20;
+    }
+    let foe = add_actor(&mut b_mop, 1, 7, 6);
+    assert!(crate::policy::is_low_value_shieldwall_rs(&b_mop, sh, &[foe], 1));
+    let cands_mop = crate::policy::generate_candidates_rs(&b_mop, sh, 32);
+    assert!(
+        !cands_mop.iter().any(|c| c.kind == 5),
+        "8v1 healthy endgame mop-up must NOT generate Shieldwall (kind=5)! cands={:?}",
+        cands_mop
+    );
+
+    // Case B: Mid-game (Round 2, 4 vs 4) shieldbearer — EVEN WHEN WOUNDED (35/100 HP) and moderate MDef (25 vs 5) —
+    // sharing its sole adjacent foe with a noticeably softer ally (ally_mdef + 15 <= my_mdef) -> prefers attack/CC over Shieldwall!
+    let mut b_sh = make_flat_state(531);
+    b_sh.round = 2;
+    let tank = add_actor(&mut b_sh, 0, 6, 6);
+    b_sh.actors[tank].flags |= FL_HAS_SHIELD;
+    b_sh.actors[tank].sh_cond = 32;
+    b_sh.actors[tank].skills |= SK_PRIMARY_MELEE | SK_SHIELDWALL;
+    b_sh.actors[tank].mdef = 25;
+    b_sh.actors[tank].r1_mdef_unbaked = 25.0;
+    b_sh.actors[tank].hp = 35;
+    b_sh.actors[tank].hp_max = 100;
+    let soft = add_actor(&mut b_sh, 0, 7, 7);
+    b_sh.actors[soft].mdef = 5;
+    b_sh.actors[soft].r1_mdef_unbaked = 5.0;
+    let _a3 = add_actor(&mut b_sh, 0, 5, 6);
+    let _a4 = add_actor(&mut b_sh, 0, 5, 7);
+    let e1 = add_actor(&mut b_sh, 1, 7, 6); // adjacent to BOTH tank (6,6) and soft (7,7)!
+    let e2 = add_actor(&mut b_sh, 1, 10, 6);
+    let e3 = add_actor(&mut b_sh, 1, 10, 7);
+    let e4 = add_actor(&mut b_sh, 1, 10, 8);
+    assert!(crate::policy::is_low_value_shieldwall_rs(&b_sh, tank, &[e1, e2, e3, e4], 1));
+    let cands_sh = crate::policy::generate_candidates_rs(&b_sh, tank, 32);
+    assert!(
+        !cands_sh.iter().any(|c| c.kind == 5),
+        "Even wounded shieldbearer sharing sole adjacent foe with much softer ally must prefer attack/CC over Shieldwall! cands={:?}",
+        cands_sh
+    );
+
+    // Case C: Same tank holding 2 enemies solo (NO softer ally adjacent to e_solo) -> Shieldwall MUST stay allowed!
+    let mut b_hold = make_flat_state(532);
+    b_hold.round = 2;
+    let t2 = add_actor(&mut b_hold, 0, 6, 6);
+    b_hold.actors[t2].flags |= FL_HAS_SHIELD;
+    b_hold.actors[t2].sh_cond = 32;
+    b_hold.actors[t2].skills |= SK_PRIMARY_MELEE | SK_SHIELDWALL;
+    b_hold.actors[t2].mdef = 45;
+    let _b3 = add_actor(&mut b_hold, 0, 4, 6);
+    let _b4 = add_actor(&mut b_hold, 0, 4, 7);
+    let h1 = add_actor(&mut b_hold, 1, 7, 6);
+    let h2 = add_actor(&mut b_hold, 1, 6, 7);
+    let h3 = add_actor(&mut b_hold, 1, 10, 6);
+    assert!(!crate::policy::is_low_value_shieldwall_rs(&b_hold, t2, &[h1, h2, h3], 2));
+    let cands_hold = crate::policy::generate_candidates_rs(&b_hold, t2, 32);
+    assert!(
+        cands_hold.iter().any(|c| c.kind == 5),
+        "Solo tank holding 2 enemies MUST still be offered Shieldwall (kind=5)! cands={:?}",
+        cands_hold
+    );
+}

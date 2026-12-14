@@ -176,8 +176,51 @@ pub(super) fn try_movement(
             } else {
                 0.0
             };
-            let cur_lvl_term = if rear_hill_out_of_reach { 0.0 } else { (cur_lvl as f32) * 8.0 };
-            let cur_score = -((min_ed - ideal).abs() as f32) * 10.0 + cur_lvl_term + cur_lw_b - cur_aoe_r;
+            let is_live_ranged_m = a.is_ranged() && !is_ranged_ammo_depleted(&a);
+            let rng_threat_m = if is_live_ranged_m {
+                Some(crate::policy::RangedPinThreatMap::compute(b, uid, foes))
+            } else {
+                None
+            };
+            let rng_comfort_m: i32 = if (a.flags & FL_IS_THROW) != 0 {
+                3.min(pri.max_r)
+            } else if (a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0 {
+                4.min(pri.max_r)
+            } else {
+                5.min(pri.max_r)
+            };
+            let tile_ranged_shot_d = |tile: i16| -> Option<i32> {
+                if !is_live_ranged_m {
+                    return None;
+                }
+                let tl = b.map.levels[tile as usize] as i32;
+                let mut best_d = 99i32;
+                for &fi in foes {
+                    let fe = &b.actors[fi];
+                    if n_active_foes > 0 && fe.morale == MORALE_FLEEING {
+                        continue;
+                    }
+                    let df = b.map.tile_dist(tile, fe.tile);
+                    let dl = tl - (b.map.levels[fe.tile as usize] as i32);
+                    if df >= pri.min_r && df <= pri.max_r + dl.max(0) && has_los(&b.map, tile, fe.tile) {
+                        best_d = best_d.min(df);
+                    }
+                }
+                if best_d < 99 { Some(best_d) } else { None }
+            };
+            let cur_rng_shot_d = tile_ranged_shot_d(a.tile);
+            let cur_rng_pin_pen = rng_threat_m.as_ref().map_or(0.0, |tm| tm.weighted_penalty(a.tile));
+            let cur_lvl_term = if rear_hill_out_of_reach { 0.0 } else { (cur_lvl as f32) * if is_live_ranged_m { 10.0 } else { 8.0 } };
+            let cur_score = if is_live_ranged_m {
+                let range_term = if let Some(ds) = cur_rng_shot_d {
+                    40.0 - ((ds - rng_comfort_m).max(0) as f32) * 5.0
+                } else {
+                    -((min_ed - pri.max_r).max(0) as f32) * 14.0
+                };
+                range_term + cur_lvl_term + cur_lw_b - cur_rng_pin_pen
+            } else {
+                -((min_ed - ideal).abs() as f32) * 10.0 + cur_lvl_term + cur_lw_b - cur_aoe_r
+            };
             let is_aggro = regime == REGIME_ENEMY_AGGRO;
             let (anc_tile_m, anc_cnt_m, _) = melee_formation_anchor_tile(b, uid, side);
             let cur_anc_d_m = if anc_tile_m >= 0 { b.map.tile_dist(a.tile, anc_tile_m) } else { 0 };
@@ -340,8 +383,29 @@ pub(super) fn try_movement(
                 } else {
                     0.0
                 };
-                let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + open_flank_b + hit_b + flank_b + arm_breaker_pos_b + aggro_pos_b + lw_tile_b
-                    - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - (rg.best_ap[tu] as f32) * 0.5;
+                let sc = if is_live_ranged_m {
+                    let dst_pin_pen = rng_threat_m.as_ref().map_or(0.0, |tm| tm.weighted_penalty(t));
+                    // When already safe from next-move melee pinning and in firing range with <=3 AP left (post-shot/reload),
+                    // never waste AP drifting backward unless climbing higher ground!
+                    if cur_rng_pin_pen <= 0.0
+                        && cur_rng_shot_d.is_some()
+                        && a.ap <= 3
+                        && (b.map.levels[tu] as i32) <= cur_lvl
+                    {
+                        continue;
+                    }
+                    let dst_shot_d = tile_ranged_shot_d(t);
+                    let range_term = if let Some(ds) = dst_shot_d {
+                        40.0 - ((ds - rng_comfort_m).max(0) as f32) * 5.0
+                    } else {
+                        -((nm - pri.max_r).max(0) as f32) * 14.0
+                    };
+                    let hit_rb = if can_hit_after && dst_shot_d.is_some() { 18.0 } else { 0.0 };
+                    range_term + (b.map.levels[tu] as f32) * 10.0 + hit_rb + lw_tile_b - dst_pin_pen - (rg.best_ap[tu] as f32) * 0.5
+                } else {
+                    -((nm - ideal).abs() as f32) * 10.0 + lvl_b + open_flank_b + hit_b + flank_b + arm_breaker_pos_b + aggro_pos_b + lw_tile_b
+                        - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - (rg.best_ap[tu] as f32) * 0.5
+                };
                 if sc > cur_score + 1.0 && sc > best_sc {
                     best_sc = sc;
                     best_t = t;
