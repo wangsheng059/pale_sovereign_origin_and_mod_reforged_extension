@@ -4,21 +4,21 @@
 
 围绕《战场兄弟》（Battle Brothers `1.5.2.3` GOG）**亡灵主宰起源**、**Reforged（重铸）0.9.3 扩展**、原创油画美术与**全起源通用类 AlphaZero 战术自动战斗 AI** 构建的模组合集。
 
-当前版本：**V2.2**（2026-12-12）｜基于 Reforged 0.9.3、MSU 与 Modern Hooks（现代钩子）0.7.0。详细版本更新记录与安装步骤请查阅 [Readme.txt](Readme.txt) 与 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)。
+当前版本：**V2.3**（2026-12-14）｜基于 Reforged 0.9.3、MSU 与 Modern Hooks（现代钩子）0.7.0。详细版本更新记录与安装步骤请查阅 [Readme.txt](Readme.txt) 与 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)。
 
 ## 核心内容
 
-- **亡灵主宰起源**：扮演死灵法师导师重建战团，在**勇士路线**（常驻行尸、骷髅、远程骷髅与无根幽魂多分支升阶，配可跳过蜕变演出动画）与**天灾路线**（锁魂者与尸骸战术）之间抉择；包含 5 名重做专属随从、亡灵古堡、32 项原创大地图事件与 9 项专属野心。
-- **宿敌阵营「净世圣教军」**：随战役推进派出多档圣教军讨伐巡逻队，包含 11 类专属敌军、圣火地形机制与高清技能粒子特效、可亵渎转化的传奇装备，以及终局唯一传奇总部**「净世圣廷」**。
-- **原创美术与跨模组扩展**：收录 81 张 2K（`2560×1440`）叙事油画载入图、原创常驻亡灵/纯灵体幽灵/冠军贴图图集、22 项 MSU 模块化开关，以及重铸、配件兄弟、黑色金字塔与暗黑融合的深度联动与修复。
-- **全起源通用自动战斗 AI**：不限于亡灵主宰，**原版起源、重铸起源与扩展起源均可直接使用**；提供左下角实时战术 HUD，支持零依赖内置 Plan A 与本地神经网络 + Rust IS-MCTS 独立后端 Plan B。
+- **亡灵主宰起源**：扮演死灵法师导师重建战团，在**勇士路线**（常驻行尸、骷髅、远程骷髅与无根幽魂多分支升阶，配可跳过蜕变演出动画与全部 28 种常驻亡灵 T1→T2→T3 血脉延续背景故事）与**天灾路线**（锁魂者与尸骸战术）之间抉择；包含 5 名重做专属随从、亡灵古堡、32 项原创大地图事件与 9 项专属野心。
+- **宿敌阵营「净世圣教军」**：随战役推进派出多档圣教军讨伐巡逻队，包含 12 类专属敌军与首领（V2.3 全属性 +5%、10 项主动技能效果约 +10%）、圣火地形机制与高清技能粒子特效、可亵渎转化的传奇装备，以及终局唯一传奇总部**「净世圣廷」**。
+- **原创美术、后期优化与跨模组扩展**：收录 81 张 2K（`2560×1440`）叙事油画载入图、尸妖王专属 9 枚古冢之王分层贴图与统一重绘事件插画、100+ 天中后期卡顿深度优化、全 62 种亡灵宠物 7 类解剖永久伤过滤、23 项 MSU 模块化开关，以及重铸、配件兄弟、黑色金字塔与暗黑融合的深度联动与修复。
+- **全起源通用自动战斗 AI（Gen 88）**：不限于亡灵主宰，**原版起源、重铸起源与扩展起源均可直接使用**；提供左下角实时战术 HUD，支持零依赖内置 Plan A 与本地 **Gen 88** 神经网络 + Rust 信念状态 IS-MCTS 独立后端 Plan B（方案 A 实机协同 + 默认分级宽预算）。
 
 ## 自动战斗 AI 快速上手（全起源通用）
 
 | 模式 | 依赖与文件 | 启动方式 | 特点 |
 | --- | --- | --- | --- |
 | **内置 Plan A** | 内置于 `data\zz_local_rules.zip`（纯 Squirrel，无外部进程） | 直接运行 `bb-launcher-gog.exe` | 严格公开观测阵线协同、高地/枪墙/远程与施法纪律，以及低开销离线微推演（单步峰值约 `1.8 ms`）。 |
-| **Plan B 独立后端（Gen 87 / Gen 88 协议）** | 独立 `plan_b_server.exe` + `onnxruntime.dll` + 冻结 Gen 87 权重 + 敌方行为克隆 v3（**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（退出游戏自动清理进程树与后端） | 24 核 Rust 信念状态 IS-MCTS + `10.0M` 反对称真实后继网络 + 实机 HUD；自动启用 **TensorRT FP16 / CUDA** 或回退 **CPU** 推理，并支持断线自动重连。 |
+| **Plan B 独立后端（Gen 88）** | 独立 `plan_b_server.exe` + `onnxruntime.dll` + 冻结 Gen 88 权重（`Model Soup Blend` + `G88H`）+ 敌方行为克隆 v4（**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（退出游戏自动清理进程树与后端） | 24 核 Rust 信念状态 IS-MCTS + `9.13M` 反对称真实后继网络 + 方案 A 实机协同 + 默认分级宽预算（`700/1450/2800–3400 ms`，`--standard-budget` 可切回标准预算）+ 实机 HUD；自动启用 **TensorRT FP16 / CUDA** 或回退 **CPU** 推理。 |
 
 - **验证 Plan B 在线**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true` 与 `"ranker_ready": true` 即表示后端已就绪。
 
@@ -26,9 +26,10 @@
 
 预构建完整整合包与配套技术/美术文档统一发布于 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，欢迎点一个 GitHub star）：
 
-- **V2.2 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 `plan_b_ai\` 独立后端。
-- **自动战斗 AI 技术报告（PDF）**：《战场兄弟自动战斗 AI 全景导览与架构技术报告（Gen 87）》。
-- **模组美术总档案（PDF）**：《亡灵主宰起源和重铸扩展美术总档案》。
+- **V2.3 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 Gen 88 `plan_b_ai\` 独立后端。
+- **自动战斗 AI 技术报告 · 中文版（PDF）**：《战场兄弟自动战斗 AI 全景导览与架构技术报告（Gen 88）》。
+- **自动战斗 AI 技术报告 · 英文版（PDF）**：*Battle Brothers Auto-Battle AI Panorama & Architecture Technical Report (Gen 88)*。
+- **模组美术总档案（PDF）**：《亡灵主宰起源和重铸扩展美术总档案》（80 页 / 796 项实装美术资产）。
 
 ## 仓库结构
 

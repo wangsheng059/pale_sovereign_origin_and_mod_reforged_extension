@@ -4,21 +4,21 @@
 
 A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sovereign** necromancer origin, **Reforged 0.9.3** extensions, custom artwork, and a universal AlphaZero-style tactical Autopilot AI.
 
-Current release: **V2.2** (2026-12-12) — requires **Reforged 0.9.3**, **MSU**, and **Modern Hooks 0.7.0**. For detailed version-by-version changelogs and full installation steps, see [Readme.txt](Readme.txt) and [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases).
+Current release: **V2.3** (2026-12-14) — requires **Reforged 0.9.3**, **MSU**, and **Modern Hooks 0.7.0**. For detailed version-by-version changelogs and full installation steps, see [Readme.txt](Readme.txt) and [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases).
 
 ## Highlights
 
-- **Pale Sovereign Origin**: Rebuild a company around a necromancer mentor and choose between the **Champion** path (permanent undead promotion across Zombies, Skeletons, Ranged Skeletons, and Unrooted Ghosts with skippable evolution animations) and the **Scourge** path (Soulbound champions & corpse warfare), complete with 5 reworked retinue followers, an undead stronghold, 32 original world events, and 9 ambitions.
-- **Pale Crusaders Rival Faction (`净世圣教军`)**: Escalating crusade patrols, 11 custom enemy types, custom holy-fire tile mechanics and HD skill VFX, desecratable legendary relics, and the unique endgame headquarters **`净世圣廷`** (*Pale Crusader Sanctum*).
-- **Artwork & Cross-Mod Extensions**: 81 2K (`2560×1440`) oil-painted loading screens, custom undead/ghost/champion sprite atlases, 22 MSU module toggles, and curated Reforged, Companions, Black Pyramid, and BBFusion integrations.
-- **Universal Tactical Autopilot AI**: Works on **every campaign origin** (vanilla, Reforged, and custom origins) with a live in-game bottom-left HUD, zero-dependency built-in tactics (Plan A), and an optional local neural + Rust IS-MCTS backend (Plan B).
+- **Pale Sovereign Origin**: Rebuild a company around a necromancer mentor and choose between the **Champion** path (permanent undead promotion across Zombies, Skeletons, Ranged Skeletons, and Unrooted Ghosts with skippable evolution animations and full T1→T2→T3 continuity biographies across all 28 undead backgrounds) and the **Scourge** path (Soulbound champions & corpse warfare), complete with 5 reworked retinue followers, an undead stronghold, 32 original world events, and 9 ambitions.
+- **Pale Crusaders Rival Faction (`净世圣教军`)**: Escalating crusade patrols, 12 custom enemy & boss types (+5% tuned stats & +10% active skill strength in V2.3), custom holy-fire tile mechanics and HD skill VFX, desecratable legendary relics, and the unique endgame headquarters **`净世圣廷`** (*Pale Crusader Sanctum*).
+- **Artwork, Late-Game Perf & Cross-Mod Extensions**: 81 2K (`2560×1440`) oil-painted loading screens, bespoke 9-sprite Wight King layered artwork + unified event illustrations, Day 100+ lag optimizations (`mod_legacy` & world-tick throttling), anatomical permanent injury filtering across all 62 undead pet species, 23 MSU module toggles, and curated Reforged, Companions, Black Pyramid, and BBFusion integrations.
+- **Universal Tactical Autopilot AI (Gen 88)**: Works on **every campaign origin** (vanilla, Reforged, and custom origins) with a live in-game bottom-left HUD, zero-dependency built-in tactics (Plan A), and a standalone **Gen 88** neural + Rust Belief-State IS-MCTS backend (Plan B) with Scheme A live coordination and tiered wide-budget search.
 
 ## Autopilot AI (All Origins)
 
 | Mode | Requirements | How to Launch | Overview |
 | --- | --- | --- | --- |
 | **Built-in Plan A** | Bundled in `data\zz_local_rules.zip` (pure Squirrel, zero external process) | Run `bb-launcher-gog.exe` | Public-observation squad tactics, high-ground/spearwall cohesion, ranged & caster discipline, and offline micro-rollout (`~1.8 ms` peak). |
-| **Plan B AI Backend (Gen 87 / Gen 88 Protocol)** | Standalone `plan_b_server.exe` + `onnxruntime.dll` + frozen Gen 87 ONNX weights + Enemy BC v3 (**no Python, Rust, or PyTorch needed**) | Run `启动战场兄弟_含AI后端.bat` (auto-starts backend and cleans up on exit) | 24-core Rust Belief-State IS-MCTS + `10.0M` antisymmetric True Afterstate neural net + live HUD + automatic GPU (**TensorRT FP16 / CUDA**) or **CPU** fallback + auto-reconnect on transient disconnects. |
+| **Plan B AI Backend (Gen 88)** | Standalone `plan_b_server.exe` + `onnxruntime.dll` + frozen Gen 88 ONNX weights (`Model Soup Blend` + `G88H`) + Enemy BC v4 (**no Python, Rust, or PyTorch needed**) | Run `启动战场兄弟_含AI后端.bat` (auto-starts backend and cleans up on exit) | 24-core Rust Belief-State IS-MCTS + `9.13M` antisymmetric True Afterstate neural net + Scheme A live coordination + default tiered wide budget (`700/1450/2800–3400 ms`, `--standard-budget` opt-out) + live HUD + automatic GPU (**TensorRT FP16 / CUDA**) or **CPU** fallback. |
 
 - **Health check**: Open `http://127.0.0.1:18765/health` after launching Plan B and verify `"ok": true` and `"ranker_ready": true`.
 
@@ -26,9 +26,10 @@ Current release: **V2.2** (2026-12-12) — requires **Reforged 0.9.3**, **MSU**,
 
 Prebuilt packages and companion PDFs are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project useful, a GitHub star is much appreciated):
 
-- **Playable Modpack (`V2.2`)**: Includes all bundled mods, dependencies, Chinese localization (`zdata_cn.zip`), `bb-launcher-gog.exe`, and the standalone `plan_b_ai\` backend.
-- **AI Technical Report (PDF)**: *Battle Brothers Autopilot AI Panoramic Guide & Architecture Report (Gen 87)* (`战场兄弟自动战斗 AI 全景导览与架构技术报告（Gen 87）.pdf`).
-- **Art Archive (PDF)**: *Pale Sovereign Origin & Reforged Extension Art Archive* (`亡灵主宰起源和重铸扩展美术总档案.pdf`).
+- **Playable Modpack (`V2.3`)**: Includes all bundled mods, dependencies, Chinese localization (`zdata_cn.zip`), `bb-launcher-gog.exe`, and the standalone Gen 88 `plan_b_ai\` backend.
+- **AI Technical Report — English (PDF)**: *Battle Brothers Auto-Battle AI Panorama & Architecture Technical Report (Gen 88)*.
+- **AI Technical Report — Chinese (PDF)**: *战场兄弟自动战斗 AI 全景导览与架构技术报告（Gen 88）*.
+- **Art Archive (PDF)**: *Pale Sovereign Origin & Reforged Extension Art Archive* (`亡灵主宰起源和重铸扩展美术总档案.pdf`, 80 pages / 796 in-game art assets).
 
 ## Repository Layout
 

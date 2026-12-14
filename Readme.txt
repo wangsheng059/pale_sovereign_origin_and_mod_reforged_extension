@@ -1,21 +1,33 @@
-亡灵主宰起源和重铸扩展（早期开发版本 V2.2 · 内置模块开关版）
-2026-12-13　｜　亡灵主宰 2.0.0，背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 88 正式版（`9.13M` `Model Soup Blend` + `G88H` + `enemy_bc_v4` + 方案 A 实机协同），基于 Reforged（重铸）0.9.3
+亡灵主宰起源和重铸扩展（早期开发版本 V2.3 · 内置模块开关版）
+2026-12-14　｜　亡灵主宰 2.0.0（含尸妖王古冢之王新美术与 25 单位血脉背景），背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 88 正式版（`9.13M` `Model Soup Blend` + `G88H` + `enemy_bc_v4` + 方案 A 实机协同 + 默认分级宽预算），基于 Reforged（重铸）0.9.3
 
 这个包里有亡灵主宰起源、它依赖的全部模组、23 项内置模块 MSU 开关、中文汉化（zdata_cn.zip）、补丁启动器（bb-launcher-gog.exe）以及开箱即用的 Gen 88 类 AlphaZero 神经网络 + MCTS 自动战斗独立后端。
 
 开源仓库与更新发布地址：
 - GitHub 仓库：https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension 觉得有意思的话，希望大家能点一个 GitHub star
-- 该仓库会持续同步最近的源码与文档更新，并将完整分发包、自动战斗 AI 技术报告 PDF 与美术总档案 PDF 一并作为 GitHub Release 发布。
+- 该仓库会持续同步最近的源码与文档更新，并将完整分发包、自动战斗 AI 中英文技术报告 PDF 与美术总档案 PDF 一并作为 GitHub Release 发布。
 
 
-更新日志（本地最新：Gen 88 正式封板 + 方案 A 实机协同 + 后期优化与尸妖王新美术）
+更新日志（V2.2 → V2.3）
 
-1. 自动战斗 AI 正式封板至 Gen 88（`9.13M` `Model Soup Blend` + `G88H` + `enemy_bc_v4`）
-- 模型与敌方模拟全面升级：冻结 `9.13M` `6L` 单价值头反对称真实后继网络 `Model Soup Blend`（`gen88_afterstate.onnx` + `gen88_afterstate_head.bin`，`F_ENT=60` 对称特征、`expected_afterstate=true` 期望后继先验）与 11 族全谱系纯 CPU 敌方行为克隆 `enemy_bc_v4.bin`（新增净世圣教军与古墓尸鬼）；离线 `dev120_g88` **`93.33%`（`CD=2.063`）**、一次性真甲盲测 `blind60` **`90.00%`**、`mirror12` **`12/12`**、高负载串行最大延迟 `957.0 ms`。
-- 方案 A 实机协同与战术精修：落地 `base (kind=0)` 具象化执行、PUCT 主变例同角色本回合连步 `follow_up`（跳过冗余 500 ms HTTP 请求，实机命中 85.4%）以及 `PlanBParked` + `turnPrevTiles` 双重防往返护栏；同步修复 R1 大剑开局协同、旗手居中与 Reforged `perk.inspiring_presence` `+3 AP`、大优残局追击合围、架矛/盾墙/反击激活态禁移动、敌方人形绕矛墙仿真对齐、基于敌方真实下一次可达贴脸半径的远程站位（`RangedPinThreatMap`）、残局与共享低防邻友时的无效举盾抑制及重弩射击自动连步装填；`259/259` Rust 单测全绿，Stage 5 实机平衡版 `14+1+1` 全完赛 `16/16`、`0` 报错、`0` 超时、同回合 `A->B->A` 往返清零（`0` 次）、`12v12` 贵族对称镜像 `10/12` 10 回合完胜。
+1. 自动战斗 AI 全面进化至 Gen 88 正式版（`9.13M` `Model Soup Blend` + `G88H` + `enemy_bc_v4` + 方案 A 实机协同 + 分级宽预算）
+- 冻结网络与敌方行为克隆升级：升级至 `9.13M` `6L` 单价值头反对称真实后继网络 **`Model Soup Blend`（`0.25×EI-2 + 0.25×EI-3 + 0.50×EI-4`）** + **`G88H` 纯 CPU 双专家先验头**（`gen88_afterstate.onnx` + `gen88_afterstate_head.bin`，`F_ENT=60` 对称公开特征、`expected_afterstate=true` 期望后继先验）与 11 族全谱系敌方行为克隆 **`enemy_bc_v4.bin`**（新增净世圣教军与古墓尸鬼）；离线 `dev120_g88` **`93.33%`（`CD=2.063`）**、严格一次性真甲盲测 `blind60` **`90.00%`**、`mirror12` **`12/12`**。
+- 方案 A 实机协同与战术闭环：落地 `base (kind=0)` 具象化执行、PUCT 主变例同角色本回合连步 `follow_up`（跳过冗余 HTTP 请求，实机命中 `85.4%`）与 `PlanBParked`/`turnPrevTiles` 双重防往返护栏；补齐 Stage 1–5 全部物理与战术对齐（`slot_idx` 精准槽绑定、16 活体 + 18 亡灵宠物模板、诸神注视/猩红诅咒精度、R1 大剑协同、旗手居中与 Reforged `perk.inspiring_presence` `+3 AP`、残局追击合围、架矛/盾墙/反击激活态禁移动、敌方绕矛墙仿真对齐、基于真实下一次可达贴脸威胁的 `RangedPinThreatMap` 远程站位、低价值举盾抑制、重弩/火枪自动连步装填、哥布林萨满夜视与尸弹搜索、同回合施法后高地防线保持、逐单位亡灵疲劳与 `Passing Step` 动态费用、`Curse of Ages` 地块中心、背包炼金瓶定价与禁用投石索槽位隔离）；Stage 5 实机平衡版 **`16/16` 全完赛、`0` 报错、`0` 超时**，同回合 `A->B->A` 往返 **`0`**，`12v12` 贵族对称镜像 **`10/12` 10 回合完胜**。
+- 搜索并发加速与默认分级宽预算：落地独立推演状态零拷贝借用、Stage 2 GPU 叶子评估与全推演并发重叠、晚期接战配对证据保底、Paired-CRN 对称恢复与方差感知 UCB；`plan_b_server.exe` 默认启用**分级宽预算模式**（常规 `700 ms` / 中度危急 `1450 ms` / 重度危急 `2800–3400 ms` / 上限 `4000 ms`，客户端超时 `5000 ms`，追求更低单步耗时可加 `--standard-budget` 切回旧版 `500/1000 ms` 模式）。
 
-2. 100+ 天中后期卡顿优化与尸妖王专属新美术
-- 优化 `mod_legacy`、`crusader_world`、`hooks` 与 `davkul_pace` 后期高频遍历与序列化开销；实装尸妖王专属 9 枚分层古冢之王战场贴图及 5 张统一重绘事件横幅/载入图。
+2. 100+ 天中后期卡顿深度优化
+- 深度优化 `mod_legacy`（消除 `World.getPlayerRoster()` 每调用闭包分配、战力/戒指/Top-3 扫描改按日节流、裁撤 9 路死排序、缓存不可变阵亡/离队 `~CSb~` 序列化段、加速战斗日志去标与零战绩装备序列化），并同步节流 `crusader_world.nut`（`CrusaderRuntimeReady` 门控）、`hooks.nut`（扎营战争艺术 1 秒 TTL 缓存）与 `mod_davkul_origin_pace.nut`（`LastAppliedOrigin` 缓存），显著改善 100 天后大地图卡顿与存读档耗时。
+
+3. 尸妖王专属古冢之王美术重制与 5 张插画统一重绘
+- 新增尸妖王专属 9 枚分层战场贴图（`brushes/pale_lich.brush`、`gfx/pale_lich_atlas.png`，覆盖锯齿暗铁战冠护颊、十字刀痕锈穿胸甲、斜缠锈断铁链、暗红残破王袍、碧绿魂火、破甲战损、裸骨受伤、倒地尸体与断头），经独立旗标 `PaleLichArt` 在 `lich.nut` 与 `conquest_governor.nut` 挂接并完成实机高度校准（下移 6 px 避开血条）与 `HelmetCorpse` 清理。
+- 按同一古冢之王形象统一重绘 `guard_lore` / `banner` / `crown` / `jade_inscriptions` 4 张事件横幅与亡灵勇士路线 2K 载入图；同步刷新《亡灵主宰起源和重铸扩展美术总档案.pdf》（80 页 / 796 项实装美术资产）。
+
+4. 平衡调整、亡灵宠物解剖永久伤过滤与全 25 单位血脉背景介绍
+- 净世圣教军全线增强：全部 12 兵种（9 常驻/精锐 + 3 传奇首领）8 维基础属性统一 **+5%**（保底 +1），全部 10 项圣教军主动技能及其配套状态/装备效果同步增强约 **+10%**。
+- 常驻骷髅与僵尸定位微调：常驻骷髅全系（T1/T2/T3 近远程）疲劳 **−10**（1 阶 `75–90`、2–3 阶 `90–115`），T1 骷髅弓手及 12 条 T2/T3 骷髅分支生命 **−5**（T1 近战骷髅维持 `38–52`）；常驻僵尸全系（T1/T2/T3）生命 **+5**（2–3 阶疲劳保持 `100–125`）。
+- 亡灵宠物按解剖结构过滤驯服永久伤：新增 7 类解剖伤池覆盖全部 62 种亡灵宠物（`skeleton` / `corpse` / `sentient` / `quadruped` / `spider` / `serpent` / `schrat`），彻底杜绝亡灵宠物摇出肺损伤、虚弱心脏、失鼻与创伤应激（骷髅/木乃伊 13 种仅限 4 项骨节伤；保留原 `SerializeQuirks` 槽位 `96–106`，旧档 100% 兼容）。
+- 常驻亡灵升阶空白背景修复与全 25 单位血脉背景扩写：修复 `tier_promotion.nut` / `undead_lore.nut` 仅调 `buildDescription(true)` 导致中/高阶常驻亡灵背景空白的底层缺陷（升级 `UndeadLoreVersion = 3`，读档自动修复旧档空白简介）；保留初阶僵尸/骷髅/骷髅弓手 `15 × 5 × 10 = 750` 种组合，扩充无根幽魂至 15 种生前身世（另增 5 种活人转化同袍身世），并为全部 25 个中/高阶骷髅、僵尸与常驻灵体单位配齐各 `10 形态 × 10 营中见闻 = 1,500` 种血脉延续组合（全程锁定初阶生前身世，三阶自动衔接真实二阶前身名，全组合 210–263 字）。
+- 其他修复：常驻亡灵每日防腐调整为每名受伤者消耗 1 点防腐尸骸（未立誓亦跨天触发），修复 BBFusion `StickyRolls` 进城粘滞泄漏。
 
 
 更新日志（V2.1.0 → V2.2）
@@ -244,8 +256,8 @@
   Readme.txt                                    本说明
   bb-launcher-gog.exe                           启动器，放到游戏根目录
   awesome-battle-brothers\bb-launcher-gog.exe   启动器实际运行的程序（内置 1.5.2.2 的游戏程序），整个文件夹放到游戏根目录
-  启动战场兄弟_含AI后端.bat                     【推荐一键联启】自动拉起 Gen 87 Plan B AI 后端 + 启动游戏，退出游戏后自动关闭后端；放到游戏根目录
-  plan_b_ai\                                    【随包 Gen 87 Plan B 独立后端】含原生 plan_b_server.exe、onnxruntime.dll 与 Gen 87 模型权重（gen87_afterstate.onnx / gen87_afterstate_head.bin / enemy_bc_v3.bin，零 Python/Rust 依赖），整个文件夹放到游戏根目录（不用 Plan B 可不复制）
+  启动战场兄弟_含AI后端.bat                     【推荐一键联启】自动拉起 Gen 88 Plan B AI 后端 + 启动游戏，退出游戏后自动关闭后端；放到游戏根目录
+  plan_b_ai\                                    【随包 Gen 88 Plan B 独立后端】含原生 plan_b_server.exe、onnxruntime.dll 与 Gen 88 模型权重（gen88_afterstate.onnx / gen88_afterstate_head.bin / enemy_bc_v4.bin，零 Python/Rust 依赖），整个文件夹放到游戏根目录（不用 Plan B 可不复制）
   data\                                         18 个模组 ZIP（含 zdata_cn.zip），原样放进游戏的 data 文件夹
 
   data 里的核心模组 ZIP：
@@ -265,8 +277,8 @@
   3) 把本包 data 文件夹里的 18 个 ZIP 复制到游戏目录的 data 文件夹。不要解压这些 ZIP，也不要改文件名。
   4) 把 bb-launcher-gog.exe 和 awesome-battle-brothers 文件夹复制到游戏根目录（与 win32 同层）：
      - 若只需常规自动战斗（内置 Plan A）：直接双击 bb-launcher-gog.exe 启动游戏即可；
-     - 若需启用 Gen 87 Plan B 神经网络 + MCTS 深度搜索 AI（推荐）：一并把本包根目录的「启动战场兄弟_含AI后端.bat」与整个「plan_b_ai」文件夹复制到游戏根目录，之后直接双击「启动战场兄弟_含AI后端.bat」启动游戏。
-  5) 主菜单选“新战役”，可选择“亡灵主宰”体验本包核心起源；也可选任意原版起源、重铸（Reforged）起源或其他扩展起源，整合包内置的自动战斗 AI（含 Plan A 与 Gen 87 Plan B）与通用玩法/界面增强对所有起源同样生效。
+     - 若需启用 Gen 88 Plan B 神经网络 + MCTS 深度搜索 AI（推荐）：一并把本包根目录的「启动战场兄弟_含AI后端.bat」与整个「plan_b_ai」文件夹复制到游戏根目录，之后直接双击「启动战场兄弟_含AI后端.bat」启动游戏。
+  5) 主菜单选“新战役”，可选择“亡灵主宰”体验本包核心起源；也可选任意原版起源、重铸（Reforged）起源或其他扩展起源，整合包内置的自动战斗 AI（含 Plan A 与 Gen 88 Plan B）与通用玩法/界面增强对所有起源同样生效。
 
 4. 注意事项
 
@@ -277,38 +289,39 @@
 - 用攻城功能攻下过城镇的存档，以后都要带着这套模组才能继续玩。
 - 这是早期开发版本，不同大版本间存档不一定完全兼容，建议重大更新开新档体验；遇到问题欢迎反馈。
 
-5. 自动战斗 AI 与 Gen 87 Plan B 本地后端使用说明
+5. 自动战斗 AI 与 Gen 88 Plan B 本地后端使用说明
 
-  **全起源通用**：本整合包的自动战斗 AI（Plan A 与 Gen 87 Plan B 均适用）**不仅限于「亡灵主宰」**——游玩**任意原版起源、重铸起源或其他扩展起源**（纯活人战团、农团、角斗士、孤狼、商队、达库尔、德鲁伊、剑宗等）均同样可以使用，AI 会根据队内实际兵种、武器、特技与敌阵自动进行走位、集火、举盾、投网、脱困与换位决策。
+  **全起源通用**：本整合包的自动战斗 AI（Plan A 与 Gen 88 Plan B 均适用）**不仅限于「亡灵主宰」**——游玩**任意原版起源、重铸起源或其他扩展起源**（纯活人战团、农团、角斗士、孤狼、商队、达库尔、德鲁伊、剑宗等）均同样可以使用，AI 会根据队内实际兵种、武器、特技与敌阵自动进行走位、集火、举盾、投网、脱困与换位决策。
 
-  本整合包的自动战斗 AI 采用双模式架构，绝大多数玩家无需任何额外配置即可直接游玩；若拥有独立显卡或希望体验神经网 + 蒙特卡洛树搜索（MCTS）深度规划，可按需直接使用随包自带的本地 Gen 87 Plan B 后端。
+  本整合包的自动战斗 AI 采用双模式架构，绝大多数玩家无需任何额外配置即可直接游玩；若拥有独立显卡或希望体验神经网 + 蒙特卡洛树搜索（MCTS）深度规划，可按需直接使用随包自带的本地 Gen 88 Plan B 后端。
 
   （1）默认开箱模式：内置 Plan A（已打入本分享包，零额外依赖）
-  - 安装完本分享包并启动游戏后，在战斗界面直接点击「自动战斗」即可自动运行内置 Plan A（纯 Squirrel 实现的 Gen 82–87 活人战术底座 `G82LivingTactics` + 五门稳健框架 + `G78ShieldBashUnban` + `rf_second_wind` 同步 + 跨回合衰减微推演）。
+  - 安装完本分享包并启动游戏后，在战斗界面直接点击「自动战斗」即可自动运行内置 Plan A（纯 Squirrel 实现的 Gen 82–88 活人战术底座 `G82LivingTactics` + 五门稳健框架 + `G78ShieldBashUnban` + `rf_second_wind` 同步 + 跨回合衰减微推演）。
   - 常用开关位于主菜单或局内「MSU 模组设置 → 自动化战斗（新）→ 背景与亡灵」：
     - 远程评估等待与盾卫前顶（`bgpSmartFrontline`，默认开）：智能评估双方远程与推进时机、盾卫前顶举盾/挡箭与平地风筝；**后端在线时同时作为联机 Plan B 的主开关**；
     - 自动投掷已手持投网（`bgpAutoEquippedNet`，默认开）：副手已拿投网时自动网住高威胁精英；
     - 启用多步跨回合战局推演（`bgpMicroRollout`，默认开）：**仅控制后端离线时的内置 Plan A 微推演**，与联机 Plan B 彻底解耦；
-    - 显示自动战斗实时运算面板（`bgpShowPlanBHud`，默认开）：开启自动战斗时在战场左下角实时展示兵力血甲、胜势评估、推演次数、Top-3 搜索候选与决策流（联机 Gen 87 与离线 Plan A 自适应），取消自动战斗或进入结算后自动隐藏；
+    - 显示自动战斗实时运算面板（`bgpShowPlanBHud`，默认开）：开启自动战斗时在战场左下角实时展示兵力血甲、胜势评估、推演次数、Top-3 搜索候选与决策流（联机 Gen 88 与离线 Plan A 自适应），取消自动战斗或进入结算后自动隐藏；
     - 自动收服敌方亡灵（`bgpAutoBind`，默认关）：有空位时自动用「驱役亡灵」收服合格濒死敌方亡灵；
     - 其余亡灵主宰专用项（自动放出勇士、导师自动耗骸续召、自动投掷尸弹及每场次数上限 `0–20` 默认 `3`、自动缚魂锁链）也在同一设置页可调。
 
-  （2）随包一键启用模式：Gen 87 Plan B 独立 AI 后端（已打包进本 V2.1.0.zip，零依赖开箱即用）
+  （2）随包一键启用模式：Gen 88 Plan B 独立 AI 后端（已打包进本 V2.3.zip，零依赖开箱即用）
   - **包内文件清单**（位于解压后的 `plan_b_ai\` 文件夹，全部免安装、无需 Python / Rust / PyTorch）：
-    - `plan_b_server.exe`（约 2.02 MiB，PE 与全线程池统一 `16 MiB` 栈容，原生 64 位 Windows Rust 服务端，内嵌 Gen 87 24 核 Belief-State IS-MCTS 搜索引擎、16 槽全技能与沼泽/围攻/重铸独狼/接战势反击动态物理、Stage 2 A 类刹车保底席位 + Top-6 Paired-CRN 阶段软解耦门控与 HTTP/1.1 网关）；
+    - `plan_b_server.exe`（约 2.73 MiB，PE 与全线程池统一 `16 MiB` 栈容，原生 64 位 Windows Rust 服务端，内嵌 Gen 88 24 核 Belief-State IS-MCTS 搜索引擎、24 槽全技能与活体/亡灵宠物/沼泽/围攻/重铸独狼/接战势反击动态物理、方案 A `base` 具象化 + 同回合 `follow_up` 连步、Stage 2 对称 Paired-CRN + 方差感知 UCB + 默认分级宽预算引擎与 HTTP/1.1 网关）；
     - `onnxruntime.dll` 与 `onnxruntime_providers_shared.dll`（ONNX Runtime 推理核心）；
-    - `gen87_afterstate.onnx`（31.72 MiB，Gen 87 `10.0M` 真甲双头反对称后继网络）、`gen87_afterstate_head.bin`（3.16 MiB，`G87H` 双专家跨候选评分头）与 `enemy_bc_v3.bin`（7.7 KiB，纯 CPU 56 维 `EBC2` 敌方行为克隆 v3）；
+    - `gen88_afterstate.onnx`（31.72 MiB，Gen 88 `9.13M` `Model Soup Blend` 反对称真实后继网络）、`gen88_afterstate_head.bin`（3.16 MiB，`G88H` 双专家期望后继先验头）与 `enemy_bc_v4.bin`（13.1 KiB，纯 CPU 64 维 11 族全谱系敌方行为克隆 v4）；
     - 根目录配套 `启动战场兄弟_含AI后端.bat`（采用相对路径 `%~dp0`，游戏装在任意盘符或中文路径下均可直接双击使用）。
   - **普通玩家两步开启方法**：
     1) 把压缩包里的 `启动战场兄弟_含AI后端.bat` 和整个 `plan_b_ai` 文件夹复制到游戏根目录（与 `bb-launcher-gog.exe`、`win32`、`data` 同层）。
-    2) 以后游玩时直接双击 `启动战场兄弟_含AI后端.bat`：脚本会自动在后台最小化拉起 `plan_b_ai\plan_b_server.exe`，等待模型预热（CPU 模式不到 1 秒，首次 TensorRT 缓存构建约 30–60 秒），随后自动启动 `bb-launcher-gog.exe`；游戏关闭后脚本会自动向后端发送优雅退出信号并释放全部内存/显存。
-    3) 进游戏后保持 MSU「自动化战斗（新）→ 背景与亡灵 → 远程评估等待与盾卫前顶」处于开启状态即可。战斗中点击自动战斗按钮，客户端会自动连接 `127.0.0.1:18765` 并由 Gen 87 Plan B 接管关键回合宏观策略与高杠杆战术决策。
-  - **硬件适配与自动加速分级**：
-    - **自动优先调用本机 GPU 加速**：若你的电脑已装有 NVIDIA 独立显卡与 CUDA 13 + TensorRT 10 / Python `onnxruntime-gpu` 运行库（或手动配置 `ORT_DYLIB_PATH` / `ORT_DLL_DIRS`），`plan_b_server.exe` 会自动优先启用 **TensorRT FP16**（RTX 4090 独立自检单步约 161.9 ms / `nn=4.27 ms` / 948 次模拟、435 ms 实战均值 1,325.5 次模拟）→ 回退 **CUDA EP**；
-    - **普通电脑零配置纯 CPU 无缝运行**：未装 CUDA/TensorRT 或使用 AMD/核显的电脑会自动回退至随包 `onnxruntime.dll` 的 **CPUExecutionProvider**，无需任何配置，独立自检单步仅约 `167 ms`（84 次模拟），远低于游戏超时阈值；即便老旧 CPU 偶发超时，游戏也会自动由内置 Plan A 接管本步，绝不卡死。
+    2) 以后游玩时直接双击 `启动战场兄弟_含AI后端.bat`：脚本会自动在后台最小化拉起 `plan_b_ai\plan_b_server.exe`，等待模型预热（CPU 模式不到 1 秒，首次 TensorRT 缓存构建约 30–60 秒），随后自动启动 `bb-launcher-gog.exe`；游戏关闭后脚本会自动清理整棵启动器进程树并优雅关闭后端释放全部内存/显存。
+    3) 进游戏后保持 MSU「自动化战斗（新）→ 背景与亡灵 → 远程评估等待与盾卫前顶」处于开启状态即可。战斗中点击自动战斗按钮，客户端会自动连接 `127.0.0.1:18765` 并由 Gen 88 Plan B 接管关键回合宏观策略与高杠杆战术决策。
+  - **硬件适配、自动加速分级与预算模式**：
+    - **自动优先调用本机 GPU 加速**：若你的电脑已装有 NVIDIA 独立显卡与 CUDA 13 + TensorRT 10 / Python `onnxruntime-gpu` 运行库（或手动配置 `ORT_DYLIB_PATH` / `ORT_DLL_DIRS`），`plan_b_server.exe` 会自动优先启用 **TensorRT FP16**（RTX 4090 独立自检单步约 78 ms / `nn=3.69 ms` / 576 次模拟）→ 回退 **CUDA EP**；
+    - **默认分级宽预算（可一键切回标准预算）**：V2.3 服务端默认启用分级宽预算模式（常规帧 `700 ms`、中度危急 `1450 ms`、重度危急 `2800–3400 ms`、上限 `4000 ms`，客户端超时 `5000 ms`），在复杂接敌回合给出更深推演；若希望更紧凑的出招速度，可手动传 `--standard-budget` 切回旧版 `500/1000 ms` 模式；
+    - **普通电脑零配置纯 CPU 无缝运行**：未装 CUDA/TensorRT 或使用 AMD/核显的电脑会自动回退至随包 `onnxruntime.dll` 的 **CPUExecutionProvider**，无需任何配置；即便老旧 CPU 偶发超时，游戏也会自动由内置 Plan A 接管本步，绝不卡死。
   - **验证生效与常用命令行参数**：
-    - 启动后用浏览器访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen87_rust_4090_afterstate_10m"`、`"enemy_bc_loaded": true`、`"protocol_version": "gen87.skillslot16_bag2_ebc3.v1"`、`"ranker_ready": true` 即确认 Gen 87 权重与搜索引擎已正常就绪，`"ep"` 字段会显示当前实际使用的执行后端（`TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
-    - 手动命令行支持：`plan_b_server.exe --cpu`（强制纯 CPU 模式）、`plan_b_server.exe --self-test`（独立自检并打印耗时与模拟量）、`plan_b_server.exe --port 18765`（自定义端口）。
+    - 启动后用浏览器访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"engine": "gen88_rust_4090_afterstate_9m"`、`"enemy_bc_loaded": true`、`"protocol_version": "gen88.round6.v1"`、`"ranker_ready": true`、`"wide_budget": true` 即确认 Gen 88 权重与搜索引擎已正常就绪，`"ep"` 字段会显示当前实际使用的执行后端（`TensorrtExecutionProvider(FP16)` / `CUDAExecutionProvider` / `CPUExecutionProvider`）。
+    - 手动命令行支持：`plan_b_server.exe --cpu`（强制纯 CPU 模式）、`plan_b_server.exe --standard-budget`（切回 500/1000 ms 紧凑预算）、`plan_b_server.exe --self-test`（独立自检并打印耗时与模拟量）、`plan_b_server.exe --port 18765`（自定义端口）。
   - **使用与排错提示**：
     - **随时启停零风险**：中途关掉后端黑框窗口，游戏下一回合自动无感切回 Plan A，不闪退、不坏档；反之先进游戏再开 `plan_b_server.exe`，客户端会自动重连并升级至 Plan B。
     - **严格单进程与零外网隐私安全**：后端仅绑定本机回环 `127.0.0.1:18765`，不联网不发外网数据；游戏仅向后端发送当前视野内严格公开信息（绝不窥探战争迷雾内隐藏敌人，FoW 扰动 4/4 PASS）；请勿同时开多个后端窗口争抢显存/端口。
