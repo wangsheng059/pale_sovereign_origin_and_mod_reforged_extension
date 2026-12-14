@@ -2157,3 +2157,310 @@ fn test_scheme_a_over_64_actors_and_missing_root_fail_closed() {
     assert!(srv_src.contains("root_actor_mismatch"));
     assert!(srv_src.contains("\"resolved_root_id\": resolved_root_id"));
 }
+
+#[test]
+fn test_mirror_fix1_2h_no_solo_dive_into_highground_before_shields() {
+    use serde_json::json;
+    assert_eq!(crate::search::F_ENT, 60);
+    assert_eq!(crate::search::F_CAND, 32);
+    assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
+
+    // Reproduce Noble Mirror R2: 12-AP 2H Greatsword (StandardBearer +3 AP) with two unengaged allied
+    // shieldbearers behind him, enemy ranged crossbowmen present (n_ranged_foes > 0), and an unacted
+    // enemy footman standing on elevated high ground (level=1) supported by an unacted enemy sergeant.
+    let mut gs = align_live_actor(100, 0, 5, 6);
+    gs["ap"] = json!(12);
+    gs["apMax"] = json!(9);
+    gs["pAp"] = json!(6);
+    gs["pMaxR"] = json!(1);
+    gs["is2H"] = json!(true);
+    gs["hasSh"] = json!(false);
+    gs["dMin"] = json!(85);
+    gs["dMax"] = json!(100);
+    gs["skSlots"] = json!([
+        ["actives.overhead_strike", 6, 15, 1, 1, 0, 9]
+    ]);
+
+    let mut sh1 = align_live_actor(101, 0, 4, 5);
+    sh1["hasSh"] = json!(true);
+    sh1["shMdef"] = json!(20);
+    let mut sh2 = align_live_actor(102, 0, 4, 7);
+    sh2["hasSh"] = json!(true);
+    sh2["shMdef"] = json!(20);
+
+    let mut foe_hg = align_live_actor(200, 1, 8, 6);
+    foe_hg["hp"] = json!(100);
+    foe_hg["hpMax"] = json!(100);
+    foe_hg["bArm"] = json!(150);
+    foe_hg["bArmMax"] = json!(150);
+    foe_hg["turnDone"] = json!(0);
+
+    let mut foe_sup = align_live_actor(201, 1, 8, 5);
+    foe_sup["turnDone"] = json!(0);
+
+    let mut foe_xbow = align_live_actor(202, 1, 11, 6);
+    foe_xbow["isRanged"] = json!(true);
+    foe_xbow["pMaxR"] = json!(6);
+    foe_xbow["turnDone"] = json!(0);
+
+    let (mut st, ruid, _) = align_parse_live(
+        vec![gs, sh1, sh2, foe_hg, foe_sup, foe_xbow],
+        89201,
+    );
+    let hg_tile = st.actors[3].tile as usize;
+    std::sync::Arc::make_mut(&mut st.map).levels[hg_tile] = 1;
+
+    // Case A: Unsupported low-ground foot tile adjacent to high-ground enemy must NOT be chosen for
+    // MOVE_ENGAGE_KIND (46) or STEP_AND_ATTACK_KIND (54) while shield line is unengaged.
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    let dives_into_hg_foot = cands.iter().any(|c| {
+        (c.kind == MOVE_ENGAGE_KIND || c.kind == STEP_AND_ATTACK_KIND)
+            && c.dest_tile >= 0
+            && st.map.tile_dist(c.dest_tile, hg_tile as i16) == 1
+            && st.map.levels[c.dest_tile as usize] < st.map.levels[hg_tile]
+    });
+    assert!(
+        !dives_into_hg_foot,
+        "2H Greatsword must not dive solo into enemy high-ground foot while shieldbearers are unengaged; cands={cands:?}"
+    );
+
+    // Case B: True same-turn 1-hit lethal (enemy hp=20, armor=0) MUST still be allowed.
+    let mut st_leth = st.clone();
+    st_leth.actors[3].hp = 20;
+    st_leth.actors[3].body_arm = 0;
+    st_leth.actors[3].head_arm = 0;
+    let cands_leth = generate_candidates_rs(&st_leth, ruid, 32);
+    let allows_lethal_dive = cands_leth.iter().any(|c| {
+        (c.kind == MOVE_ENGAGE_KIND || c.kind == STEP_AND_ATTACK_KIND)
+            && c.dest_tile >= 0
+            && st_leth.map.tile_dist(c.dest_tile, hg_tile as i16) == 1
+    });
+    assert!(
+        allows_lethal_dive,
+        "True same-turn 1-hit lethal should remain allowed for 2H Greatsword"
+    );
+
+    // Case C: Once a shieldbearer is already supporting adjacent to the target foot tile, 2H Greatsword
+    // may step in beside the shield line and attack.
+    let mut st_sup = st.clone();
+    let foot_t = st_sup.map.neighbors[hg_tile]
+        .iter()
+        .copied()
+        .find(|&nb| nb >= 0 && st_sup.occ_actor[nb as usize] < 0 && st_sup.map.tile_dist(st_sup.actors[ruid].tile, nb) <= 2)
+        .expect("foot tile near high-ground enemy");
+    let support_t = st_sup.map.neighbors[foot_t as usize]
+        .iter()
+        .copied()
+        .find(|&nb| {
+            nb >= 0
+                && st_sup.occ_actor[nb as usize] < 0
+                && nb != st_sup.actors[ruid].tile
+                && st_sup.map.tile_dist(nb, hg_tile as i16) == 1
+        })
+        .expect("adjacent shield support tile");
+    let old_sh1_t = st_sup.actors[1].tile as usize;
+    st_sup.occ_actor[old_sh1_t] = -1;
+    st_sup.actors[1].tile = support_t;
+    st_sup.occ_actor[support_t as usize] = 1;
+    let cands_sup = generate_candidates_rs(&st_sup, ruid, 32);
+    let advances_with_shield = cands_sup.iter().any(|c| {
+        (c.kind == MOVE_ENGAGE_KIND || c.kind == STEP_AND_ATTACK_KIND)
+            && c.dest_tile == foot_t
+    });
+    assert!(
+        advances_with_shield,
+        "2H Greatsword should advance onto supported foot tile {foot_t} once allied shieldbearer is adjacent"
+    );
+}
+
+#[test]
+fn test_mirror_fix2_shield_knock_back_no_surround_break_or_mopup_spam() {
+    use serde_json::json;
+
+    // Shieldman (6,6) + allied melee (7,5) surrounding an FL_HVT_ELITE enemy at (7,6) on flat ground,
+    // with open tile behind (7,6) and two other enemies further away so battle is mid-game.
+    let mut sh = align_live_actor(100, 0, 6, 6);
+    sh["hasSh"] = json!(true);
+    sh["shMdef"] = json!(20);
+    sh["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9],
+        ["actives.knock_back", 4, 15, 1, 1, 0, 8]
+    ]);
+
+    let ally = align_live_actor(101, 0, 7, 5);
+    let mut foe_sgt = align_live_actor(200, 1, 7, 6);
+    foe_sgt["hvtElite"] = json!(true);
+    foe_sgt["turnDone"] = json!(0);
+    let foe_far1 = align_live_actor(201, 1, 12, 6);
+    let foe_far2 = align_live_actor(202, 1, 12, 7);
+
+    let (st, ruid, _) = align_parse_live(
+        vec![sh, ally, foe_sgt, foe_far1, foe_far2],
+        89202,
+    );
+    let foe_uid = 2usize;
+    let push_dest = crate::find_knockback_dest(&st, st.actors[ruid].tile, st.actors[foe_uid].tile);
+    assert!(push_dest >= 0, "valid knockback destination behind enemy must exist");
+    // Ensure ally at uid=1 is adjacent to foe_uid (so adj_allies_on_foe == 2) and NOT adjacent to push_dest.
+    assert_eq!(st.map.tile_dist(st.actors[1].tile, st.actors[foe_uid].tile), 1);
+
+    // Case A: Mid-game surrounded FL_HVT_ELITE on flat ground with no stance -> normal search must NOT emit knock_back.
+    let cands_a = generate_candidates_rs(&st, ruid, 32);
+    assert!(
+        !cands_a.iter().any(|c| c.kind == 9 && c.target_uid == foe_uid as i16),
+        "Shieldman must not knock_back a surrounded FL_HVT_ELITE enemy out of allied surround"
+    );
+    // Table-2 wide audit still enumerates legal knock_back via wide_items.
+    let wide_a = generate_candidates_unpruned_rs(&st, ruid);
+    assert!(
+        wide_a.iter().any(|c| c.kind == 9 && c.target_uid == foe_uid as i16),
+        "Wide Table-2 audit must still retain legal knock_back"
+    );
+
+    // Case B: Surrounded enemy holding Shieldwall whose push_dest has 0 other allied ZoC -> still suppressed!
+    let mut st_sw = st.clone();
+    // Move ally (uid=1) to a neighbor of foe_uid that is NOT adjacent to push_dest, so push_dest is open space.
+    let open_ally_tile = st_sw.map.neighbors[st_sw.actors[foe_uid].tile as usize]
+        .iter()
+        .copied()
+        .find(|&nb| {
+            nb >= 0
+                && st_sw.occ_actor[nb as usize] < 0
+                && nb != push_dest
+                && st_sw.map.tile_dist(nb, push_dest) > 1
+        })
+        .expect("ally surround tile not adjacent to push_dest");
+    let old_a1 = st_sw.actors[1].tile as usize;
+    st_sw.occ_actor[old_a1] = -1;
+    st_sw.actors[1].tile = open_ally_tile;
+    st_sw.occ_actor[open_ally_tile as usize] = 1;
+    st_sw.actors[foe_uid].effects |= EFF_SHIELDWALL;
+    let cands_sw = generate_candidates_rs(&st_sw, ruid, 32);
+    assert!(
+        !cands_sw.iter().any(|c| c.kind == 9 && c.target_uid == foe_uid as i16),
+        "Must not push a surrounded Shieldwall enemy into open hexes with zero allied ZoC"
+    );
+
+    // Case C1: Enemy on high ground -> knock_back IS emitted!
+    let mut st_hg = st.clone();
+    let f_tile = st_hg.actors[foe_uid].tile as usize;
+    std::sync::Arc::make_mut(&mut st_hg.map).levels[f_tile] = 1;
+    let cands_hg = generate_candidates_rs(&st_hg, ruid, 32);
+    assert!(
+        cands_hg.iter().any(|c| c.kind == 9 && c.target_uid == foe_uid as i16),
+        "knock_back must still be emitted to push an enemy off high ground"
+    );
+
+    // Case C2: Enemy holding Spearwall -> knock_back IS emitted to break Spearwall!
+    let mut st_spw = st_sw.clone();
+    st_spw.actors[foe_uid].effects = EFF_SPEARWALL;
+    let cands_spw = generate_candidates_rs(&st_spw, ruid, 32);
+    assert!(
+        cands_spw.iter().any(|c| c.kind == 9 && c.target_uid == foe_uid as i16),
+        "knock_back must still be emitted to break active Spearwall"
+    );
+
+    // Case C3: Enemy threatening adjacent ranged ally -> knock_back IS emitted to peel fragile ally!
+    let mut st_peel = st.clone();
+    st_peel.actors[1].flags |= FL_IS_RANGED;
+    let cands_peel = generate_candidates_rs(&st_peel, ruid, 32);
+    assert!(
+        cands_peel.iter().any(|c| c.kind == 9 && c.target_uid == foe_uid as i16),
+        "knock_back must still be emitted to peel an enemy off an adjacent ranged ally"
+    );
+}
+
+#[test]
+fn test_mirror_fix3_shield_bash_unblocked_for_heavy_battle_forged_tank() {
+    use serde_json::json;
+
+    // Heavy Battle Forged shieldbearer with fat_max=55, fat=35 -> fat_rem=20 (< old 40 hard gate!).
+    let mut tank = align_live_actor(100, 0, 6, 6);
+    tank["hasSh"] = json!(true);
+    tank["shMdef"] = json!(20);
+    tank["fat"] = json!(35);
+    tank["fatMax"] = json!(55);
+    tank["msk"] = json!(95);
+    tank["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9],
+        ["actives.rf_shield_bash", 4, 11, 1, 1, 0, 8]
+    ]);
+
+    let mut foe_2h = align_live_actor(200, 1, 7, 6);
+    foe_2h["is2H"] = json!(true);
+    foe_2h["dMin"] = json!(85);
+    foe_2h["dMax"] = json!(100);
+    foe_2h["mdef"] = json!(0);
+    foe_2h["turnDone"] = json!(0);
+
+    let (mut st, ruid, smaps) = align_parse_live(vec![tank, foe_2h], 89203);
+
+    // Case A: Against high-output unacted 2H Greatsword, heavy BF tank with fat_rem=20 MUST generate
+    // SHIELD_BASH_KIND (32) at high priority (>= 92) and apply 2-turn EFF_DAZED on hit.
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    let sb = cands
+        .iter()
+        .copied()
+        .find(|c| c.kind == 32 && c.target_uid == 1)
+        .expect("Battle Forged tank with fat_rem=20 must generate SHIELD_BASH_KIND against 2H foe");
+    assert!(sb.prio_q >= 92, "expected high-output Shield Bash prio >= 92, got {}", sb.prio_q);
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(&st.actors[ruid], &sb),
+        "actives.rf_shield_bash"
+    );
+    let pre_ap = st.actors[ruid].ap;
+    let pre_fat = st.actors[ruid].fat;
+    assert_eq!(execute_candidate_rs(&mut st, ruid, &sb, REGIME_DEFAULT), 1);
+    assert_eq!(pre_ap - st.actors[ruid].ap, 4, "Shield Bash spends 4 AP");
+    assert_eq!(st.actors[ruid].fat - pre_fat, 11, "Shield Bash spends 11 Fatigue");
+    assert_ne!(
+        st.actors[1].effects & EFF_DAZED,
+        0,
+        "Shield Bash hit must apply EFF_DAZED to 2H target"
+    );
+    assert!(st.actors[1].daze_turns >= 2, "Shield Bash must apply 2-turn Daze");
+
+    // Case B: Against low-output 1H fodder (dMin=20, dMax=30, not 2H/elite/champion):
+    // - fat_rem=20 (< 11 + 12 = 23): skipped in normal search (conserving scarce BF stamina), kept in wide audit.
+    // - fat_rem=25 (>= 11 + 12 = 23): generated in normal search at prio=84!
+    let mut fodder = align_live_actor(201, 1, 7, 6);
+    fodder["is2H"] = json!(false);
+    fodder["dMin"] = json!(20);
+    fodder["dMax"] = json!(30);
+    fodder["mdef"] = json!(5);
+    let mut tank_low = align_live_actor(100, 0, 6, 6);
+    tank_low["hasSh"] = json!(true);
+    tank_low["shMdef"] = json!(20);
+    tank_low["fat"] = json!(35);
+    tank_low["fatMax"] = json!(55);
+    tank_low["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9],
+        ["actives.rf_shield_bash", 4, 11, 1, 1, 0, 8]
+    ]);
+    let (mut st_fod, r_fod, _) = align_parse_live(vec![tank_low, fodder], 89204);
+    let cands_low = generate_candidates_rs(&st_fod, r_fod, 32);
+    assert!(
+        !cands_low.iter().any(|c| c.kind == 32),
+        "Normal search should skip Shield Bash on low-output fodder when fat_rem < sb_fat + 12"
+    );
+    assert!(
+        generate_candidates_unpruned_rs(&st_fod, r_fod).iter().any(|c| c.kind == 32),
+        "Wide audit must still enumerate legal Shield Bash on fodder"
+    );
+    st_fod.actors[r_fod].fat = 30; // fat_rem = 25 >= 11 + 12
+    let cands_ok = generate_candidates_rs(&st_fod, r_fod, 32);
+    let sb_std = cands_ok
+        .iter()
+        .copied()
+        .find(|c| c.kind == 32 && c.target_uid == 1)
+        .expect("Normal search should allow Shield Bash on regular foe when fat_rem >= sb_fat + 12");
+    assert_eq!(sb_std.prio_q, 84);
+
+    // Case C: Plan A Squirrel hook parity check.
+    let hook_src = std::fs::read_to_string(
+        "../../rules/perks/mod_bg_unique_perks/autopilot/hooks_movement_and_stance.nut",
+    )
+    .expect("read hooks_movement_and_stance.nut");
+    assert!(!hook_src.contains("fatLeft >= 45"), "Old 45-fatigue Plan A lockout must be removed");
+    assert!(hook_src.contains("fatLeft >= (sbCost + 12)"));
+}

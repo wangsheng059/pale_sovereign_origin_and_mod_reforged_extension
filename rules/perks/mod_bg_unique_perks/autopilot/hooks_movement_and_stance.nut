@@ -94,12 +94,14 @@ local F = A.Frontline;
                     {
                         local isUndeadTank = _entity.getFlags().has("undead");
                         local fatLeft = _entity.getFatigueMax() - _entity.getFatigue();
+                        local sbCost = 15;
+                        try { sbCost = this.m.Skill.getFatigueCost().tointeger(); } catch (eSBC) {}
                         local tMh = tgt.getMainhandItem();
                         local isHeavy2H = (tMh != null && tMh.isItemType(::Const.Items.ItemType.TwoHanded));
                         local isHighThreat = F.isPlanBHighThreat(tgt) || isHeavy2H || tSk.hasSkill("racial.champion");
                         local weakAttack = false;
                         local myZocSB = _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
-                        if (F.FeatureSwitches.G82LivingTactics && isHighThreat && myZocSB == 1 && fatLeft >= 37 && !tgt.isTurnDone())
+                        if (F.FeatureSwitches.G82LivingTactics && isHighThreat && myZocSB == 1 && fatLeft >= sbCost && !tgt.isTurnDone())
                         {
                             local strike = F.cheapestMeleeSkill(_entity);
                             if (strike != null)
@@ -109,7 +111,10 @@ local F = A.Frontline;
                                     * strike.getHitchance(tgt) * 0.01 < 11;
                             }
                         }
-                        if (isUndeadTank || (fatLeft >= 45 && isHighThreat) || weakAttack)
+                        if (isUndeadTank
+                            || (isHighThreat && (fatLeft >= 20 || (!tgt.isTurnDone() && fatLeft >= sbCost)))
+                            || fatLeft >= (sbCost + 12)
+                            || weakAttack)
                         {
                             ++F.Perf.G78ShieldBash;
                             return score;

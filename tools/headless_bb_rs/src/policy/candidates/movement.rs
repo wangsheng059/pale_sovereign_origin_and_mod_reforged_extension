@@ -93,6 +93,7 @@ pub(super) fn add_movement_actions(
             }
         }
         let mut n_ranged_allies_c = 0i32;
+        let mut n_unengaged_shields_c = 0i32;
         let mut front_ally_melee_d = 99i32;
         for j in 0..b.n_actors {
             let al = &b.actors[j];
@@ -100,6 +101,9 @@ pub(super) fn add_movement_actions(
                 if al.is_ranged() {
                     n_ranged_allies_c += 1;
                 } else if !al.is_chief() {
+                    if al.has_shield() && zoc_count_at(b, al.tile, side) == 0 {
+                        n_unengaged_shields_c += 1;
+                    }
                     let mut ad = 99i32;
                     for &fi in foes {
                         ad = ad.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
@@ -139,6 +143,71 @@ pub(super) fn add_movement_actions(
         };
         let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
         let is_bannerman_c = (a.flags2 & FL2_HAS_BANNER) != 0 || (a.skills & SK_RALLY) != 0;
+        // Forbid unshielded 1-range melee DPS (e.g. 2H Greatsword) from diving solo into an enemy high-ground foot
+        // or multi-foe unacted pocket while our shield line is still unengaged behind them.
+        let is_unshielded_solo_dive = |t: i16, fe: &FlatActor, dz_t: i32, can_strike_now: bool| -> bool {
+            if overwhelming_mopup
+                || a.has_shield()
+                || a.is_ranged()
+                || a.is_chief()
+                || pri.max_r > 1
+                || my_zoc > 0
+                || n_unengaged_shields_c < 1
+            {
+                return false;
+            }
+            let is_true_lethal = can_strike_now && (fe.hp <= 25 || (fe.body_arm <= 30 && fe.hp_pct() <= 0.40));
+            if is_true_lethal {
+                return false;
+            }
+            let t_lvl = b.map.levels[t as usize];
+            let mut adj_allies_at_t = 0i32;
+            for d0 in 0..6 {
+                let nb = b.map.neighbors[t as usize][d0];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                    let ou = b.occ_actor[nb as usize] as usize;
+                    if ou != uid {
+                        let o = &b.actors[ou];
+                        if o.alive()
+                            && !o.non_combatant()
+                            && o.side == side
+                            && (b.map.levels[nb as usize] - t_lvl).abs() <= 1
+                        {
+                            adj_allies_at_t += 1;
+                        }
+                    }
+                }
+            }
+            if adj_allies_at_t > 0 {
+                return false;
+            }
+            let mut max_adj_foe_lvl = t_lvl;
+            let mut unacted_reach_at_t = 0i32;
+            for &fi2 in foes {
+                let e2 = &b.actors[fi2];
+                if !e2.alive() || e2.tile < 0 || e2.morale == MORALE_FLEEING {
+                    continue;
+                }
+                let d2 = b.map.tile_dist(t, e2.tile);
+                if d2 == 1 {
+                    max_adj_foe_lvl = max_adj_foe_lvl.max(b.map.levels[e2.tile as usize]);
+                }
+                if e2.is_turn_done == 0 && !e2.is_ranged() {
+                    let reach_lim = if e2.pri_max_r >= 2 { 3 } else { 2 };
+                    if d2 <= reach_lim {
+                        unacted_reach_at_t += 1;
+                    }
+                }
+            }
+            let is_low_ground_pocket = max_adj_foe_lvl > t_lvl;
+            if engaged_allies_pre == 0 {
+                is_low_ground_pocket || dz_t >= 2 || unacted_reach_at_t >= 2
+            } else if b.round <= 3 && n_unengaged_shields_c >= 2 {
+                is_low_ground_pocket && unacted_reach_at_t >= 2
+            } else {
+                false
+            }
+        };
         let holding_hg_c = !overwhelming_mopup
             && side == 0 && b.round <= 6
             && engaged_allies_pre == 0
@@ -711,6 +780,9 @@ pub(super) fn add_movement_actions(
                         if is_prev_turn_tile && !(is_leth && fe.hp <= 28) {
                             continue;
                         }
+                        if !pri.is_ranged && is_unshielded_solo_dive(t, fe, dz, true) {
+                            continue;
+                        }
                         let is_true_leth_r2 = is_leth && (fe.hp <= 28 || (fe.body_arm <= 40 && fe.hp_pct() <= 0.55));
                         let is_unsh_reach2_sa = !a.has_shield() && !pri.is_ranged && !a.is_chief() && pri.max_r >= 2;
                         let mut reach2_sa_pen = 0.0f32;
@@ -874,6 +946,9 @@ pub(super) fn add_movement_actions(
                         if my_zoc == 0 && engaged_allies_pre == 0 && n_ranged_foes == 0
                             && !can_strike_now && !(a.has_shield() && ap_left >= sw_ap_c)
                         {
+                            continue;
+                        }
+                        if is_unshielded_solo_dive(t, fe, dz, can_strike_now) {
                             continue;
                         }
                         // Gen 86.1 High-Ground Line Lock: forbid solo downhill/flat charges ahead of our defended ridge unless executing a same-turn lethal!

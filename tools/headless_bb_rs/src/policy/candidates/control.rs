@@ -250,8 +250,11 @@ pub(super) fn add_control_actions(
     ctx: &CandidateContext<'_>,
     alts: &mut Vec<CandidateAction>,
 ) {
-    let CandidateContext { b, uid, a, my_zoc, foes, is_wide_enum, .. } = *ctx;
+    let CandidateContext {
+        b, uid, a, side, my_zoc, foes, n_active_foes, is_wide_enum, is_unpruned_audit, ..
+    } = *ctx;
     let tgt_cap = if is_wide_enum { usize::MAX } else { 2 };
+    let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
 
     // 3. Throw Net (per-slot concrete binding when equipped; bag fallback keeps slot_idx = -1)
     let def_net_rmax = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
@@ -542,12 +545,15 @@ pub(super) fn add_control_actions(
             }
         }
     }
+    // Shield Bash (`actives.rf_shield_bash`, kind=32): +25% hitchance, 2-turn Daze (-25% dmg/init/fat_max).
+    // Never lock heavy Battle Forged shieldbearers out with a 40-fatigue threshold: allow any affordable bash
+    // against high-output/dangerous foes, and `fat_rem >= sb_fat_c + 12` against regular foes.
     let (sb_slots, n_sb_slots) = a.matching_skill_slot_indices(&[SSID_SHIELD_BASH]);
-    let sb_fat_pref_ok = a.is_undead() || (a.fat_max - a.fat) >= 40;
-    if a.has_shield() && (sb_fat_pref_ok || is_wide_enum)
+    if a.has_shield()
         && (n_sb_slots > 0 || ((a.skills & SK_SHIELD_BASH) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0))
     {
         let iter_n = if n_sb_slots > 0 { n_sb_slots } else { 1 };
+        let fat_rem = if a.uses_fatigue() { a.fat_max - a.fat } else { 999 };
         for k in 0..iter_n {
             let slot_opt = if n_sb_slots > 0 { Some(sb_slots[k]) } else { None };
             if let Some(si) = slot_opt {
@@ -562,7 +568,9 @@ pub(super) fn add_control_actions(
                 None => a.slot_range(SSID_SHIELD_BASH, 1, 1),
             };
             if a.ap >= sb_ap_c && (!a.uses_fatigue() || a.fat + sb_fat_c <= a.fat_max) {
-                let mut items: Vec<(f32, i16)> = Vec::new();
+                let mut hi_items: Vec<(f32, i16)> = Vec::new();
+                let mut std_items: Vec<(f32, i16)> = Vec::new();
+                let mut wide_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, slot_opt, SSID_SHIELD_BASH, fi) {
                         continue;
@@ -574,15 +582,34 @@ pub(super) fn add_control_actions(
                         && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
                         && !e.is_stunned() && (e.flags2 & FL2_IMM_DAZE) == 0 && e.daze_turns == 0 && (e.effects & EFF_DAZED) == 0
                     {
+                        let is_high_output = e.is_2h()
+                            || (e.flags & FL_HVT_ELITE) != 0
+                            || (e.effects & EFF_CHAMPION) != 0
+                            || (e.dmg_min + e.dmg_max) >= 90;
                         let s = ((e.dmg_min + e.dmg_max) as f32)
                             + if e.is_2h() { 45.0 } else { 0.0 }
-                            + if (e.flags & FL_HVT_ELITE) != 0 { 50.0 } else { 0.0 };
-                        items.push((s, fi as i16));
+                            + if (e.flags & FL_HVT_ELITE) != 0 { 50.0 } else { 0.0 }
+                            + if (e.effects & EFF_CHAMPION) != 0 { 40.0 } else { 0.0 }
+                            + if e.is_turn_done == 0 { 45.0 } else { 0.0 };
+                        if is_high_output {
+                            hi_items.push((s, fi as i16));
+                        } else if !a.uses_fatigue() || fat_rem >= sb_fat_c + 12 {
+                            std_items.push((s, fi as i16));
+                        } else if is_unpruned_audit {
+                            wide_items.push((s, fi as i16));
+                        }
                     }
                 }
-                let sb_bp = if sb_fat_pref_ok { 90 } else { 38 };
                 let s_idx = slot_opt.map_or(-1, |i| i as i8);
-                push_top_targets_slot(alts, &mut items, tgt_cap, 32, s_idx, a.tile, sb_bp, if sb_fat_pref_ok { 9 } else { 2 });
+                if !hi_items.is_empty() {
+                    push_top_targets_slot(alts, &mut hi_items, tgt_cap, 32, s_idx, a.tile, 92, 8);
+                }
+                if !std_items.is_empty() {
+                    push_top_targets_slot(alts, &mut std_items, tgt_cap, 32, s_idx, a.tile, 84, 8);
+                }
+                if is_unpruned_audit && !wide_items.is_empty() {
+                    push_top_targets_slot(alts, &mut wide_items, usize::MAX, 32, s_idx, a.tile, 40, 2);
+                }
             }
         }
     }
@@ -747,6 +774,83 @@ pub(super) fn add_control_actions(
     }
     // Push (`kind=9`): iterate EVERY concrete push slot (`pummel`, `repel`, `knock_back`, `rf_swordmaster_kick`)
     // independently so each slot uses its exact AP/Fat, range, target legality mask, and returned `skill_id`!
+    // For shield `knock_back`, prevent meaningless pushes that break allied surrounds or waste AP in endgame mop-up.
+    let eval_shield_knockback = |e: &FlatActor, is_kick: bool| -> (bool, f32) {
+        let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
+        let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
+        let has_spear_or_riposte = (e.effects & (EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
+        let push_t = crate::find_knockback_dest(b, a.tile, e.tile);
+        let cliff_drop = if push_t >= 0 {
+            (b.map.levels[e.tile as usize] - b.map.levels[push_t as usize]) as i32
+        } else {
+            0
+        };
+        let mut other_allies_at_push = 0i32;
+        if push_t >= 0 {
+            let pt_lvl = b.map.levels[push_t as usize];
+            for d0 in 0..6 {
+                let nb = b.map.neighbors[push_t as usize][d0];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - pt_lvl).abs() <= 1 {
+                    let ou = b.occ_actor[nb as usize] as usize;
+                    if ou != uid {
+                        let o = &b.actors[ou];
+                        if o.alive() && !o.non_combatant() && o.side == side && o.has_zoc() {
+                            other_allies_at_push += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let mut adj_allies_on_foe = 0i32;
+        let mut peels_fragile = false;
+        let e_lvl = b.map.levels[e.tile as usize];
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[e.tile as usize][d0];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - e_lvl).abs() <= 1 {
+                let ou = b.occ_actor[nb as usize] as usize;
+                let o = &b.actors[ou];
+                if o.alive() && !o.non_combatant() && o.side == side {
+                    adj_allies_on_foe += 1;
+                    if ou != uid
+                        && (o.is_ranged()
+                            || o.is_chief()
+                            || (o.flags2 & FL2_HAS_BANNER) != 0
+                            || o.hp_pct() <= 0.45)
+                    {
+                        peels_fragile = true;
+                    }
+                }
+            }
+        }
+        let emergency_self = a.hp_pct() <= 0.45 || (my_zoc >= 3 && a.hp_pct() <= 0.65);
+        let s = enemy_threat_score(e)
+            + if on_hg { 45.0 } else { 0.0 }
+            + if cliff_drop >= 2 { 55.0 } else { 0.0 }
+            + if peels_fragile { 40.0 } else { 0.0 }
+            + if has_stance { 35.0 } else { 0.0 };
+        if e.is_ranged() {
+            return (false, s);
+        }
+        let stance_val = has_spear_or_riposte
+            || ((e.effects & EFF_SHIELDWALL) != 0
+                && !overwhelming_mopup
+                && (adj_allies_on_foe <= 1 || other_allies_at_push >= 1));
+        let tempo_delay_1v1 = !overwhelming_mopup
+            && adj_allies_on_foe <= 1
+            && e.is_turn_done == 0
+            && (e.is_2h() || (e.flags & FL_HVT_ELITE) != 0)
+            && a.has_shield()
+            && push_t >= 0
+            && zoc_count_at(b, push_t, e.side) == 0;
+        let keep_normal = on_hg
+            || cliff_drop >= 2
+            || peels_fragile
+            || stance_val
+            || (emergency_self && adj_allies_on_foe <= 1)
+            || (is_kick && !overwhelming_mopup && adj_allies_on_foe <= 1)
+            || tempo_delay_1v1;
+        (keep_normal, s)
+    };
     let (kb_slots, n_kb_slots) = a.matching_skill_slot_indices(&[SSID_PUMMEL, SSID_REPEL, SSID_KNOCK_BACK]);
     if n_kb_slots > 0 {
         for &si in &kb_slots[..n_kb_slots] {
@@ -819,12 +923,10 @@ pub(super) fn add_control_actions(
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                         && has_valid_knockback_dest(b, a.tile, e.tile)
                     {
-                        let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
-                        let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
-                        let s = enemy_threat_score(e) + if on_hg { 45.0 } else { 0.0 } + if has_stance { 35.0 } else { 0.0 };
-                        if !e.is_ranged() && (on_hg || has_stance || (e.flags & FL_HVT_ELITE) != 0) {
+                        let (keep_kb, s) = eval_shield_knockback(e, is_kick);
+                        if keep_kb {
                             items.push((s, fi as i16));
-                        } else if is_wide_enum {
+                        } else if is_unpruned_audit {
                             wide_items.push((s, fi as i16));
                         }
                     }
@@ -842,7 +944,7 @@ pub(super) fn add_control_actions(
                         4,
                     );
                 }
-                if is_wide_enum && !wide_items.is_empty() {
+                if !wide_items.is_empty() {
                     push_top_targets_slot(alts, &mut wide_items, usize::MAX, 9, si as i8, a.tile, 56, 2);
                 }
             }
@@ -927,12 +1029,10 @@ pub(super) fn add_control_actions(
                     && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                     && has_valid_knockback_dest(b, a.tile, e.tile)
                 {
-                    let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
-                    let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
-                    let s = enemy_threat_score(e) + if on_hg { 45.0 } else { 0.0 } + if has_stance { 35.0 } else { 0.0 };
-                    if !e.is_ranged() && (on_hg || has_stance || (e.flags & FL_HVT_ELITE) != 0) {
+                    let (keep_kb, s) = eval_shield_knockback(e, has_sm_kick);
+                    if keep_kb {
                         items.push((s, fi as i16));
-                    } else if is_wide_enum {
+                    } else if is_unpruned_audit {
                         wide_items.push((s, fi as i16));
                     }
                 }
@@ -949,7 +1049,7 @@ pub(super) fn add_control_actions(
                     4,
                 );
             }
-            if is_wide_enum && !wide_items.is_empty() {
+            if !wide_items.is_empty() {
                 push_top_targets(alts, &mut wide_items, usize::MAX, 9, a.tile, 56, 2);
             }
         }

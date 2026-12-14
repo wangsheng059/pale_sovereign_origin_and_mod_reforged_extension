@@ -56,6 +56,7 @@ struct CandidateContext<'a> {
     has_unacted_melee_2_4: bool,
     engaged_allies_pre: i32,
     is_wide_enum: bool,
+    is_unpruned_audit: bool,
 }
 
 /// Insert candidate into `alts`, deduplicating by `(kind, slot_idx, dest_tile, target_uid)` and keeping highest `prio_q`.
@@ -341,6 +342,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                 has_unacted_melee_2_4: false,
                 engaged_allies_pre: 0,
                 is_wide_enum,
+                is_unpruned_audit: max_k == usize::MAX,
             };
             // Include Mentor's legal support items (`pale_marrow_paste`, bandages, etc.), Wait, and explicit weapon/attack slots (e.g. `pale_corpse_shot` or staff)
             support::add_support_and_items(&ctx_m, &mut alts);
@@ -497,6 +499,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         has_unacted_melee_2_4,
         engaged_allies_pre,
         is_wide_enum,
+        is_unpruned_audit: max_k == usize::MAX,
     };
     let sw_ap_c = control::add_defensive_actions(&ctx, &mut alts);
     control::add_control_actions(&ctx, &mut alts);
