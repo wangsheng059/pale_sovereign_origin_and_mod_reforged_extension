@@ -1946,7 +1946,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
     }
 
     // 6. Zero-Dijkstra Fast Movement & Composite `Step + Attack` / `Step + Shieldwall` + Gen 87 Ancient/Beast Prototypes!
-    if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
+    if my_zoc == 0 && !a.is_rooted() && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 && a.ap >= 2 {
         let step_ap_fat_of = |from_t: i16, to_t: i16| -> (i16, i16) {
             let dl = b.map.levels[to_t as usize] - b.map.levels[from_t as usize];
             a.step_ap_fat(b.map.bad_terrain[to_t as usize], dl)

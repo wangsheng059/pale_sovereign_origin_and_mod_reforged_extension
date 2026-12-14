@@ -101,9 +101,11 @@ pub(super) fn try_equipment_and_rally(
     let (ral_ap, ral_fat) = a.slot_ap_fat(SSID_RALLY, 5, 25);
     let (_, ral_rng) = a.slot_range(SSID_RALLY, 0, 4);
     if (a.skills & SK_RALLY) != 0 && a.ap >= ral_ap && (!a.uses_fatigue() || a.fat + ral_fat <= a.fat_max) {
-        if let Some((rt, mv_ap, mv_fat, mv_steps)) = best_pre_rally_step_tile(b, uid, ral_ap, ral_fat, ral_rng) {
-            if move_actor(b, uid, rt, mv_ap, mv_fat, mv_steps) {
-                return Some(1);
+        if (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 {
+            if let Some((rt, mv_ap, mv_fat, mv_steps)) = best_pre_rally_step_tile(b, uid, ral_ap, ral_fat, ral_rng) {
+                if move_actor(b, uid, rt, mv_ap, mv_fat, mv_steps) {
+                    return Some(1);
+                }
             }
         }
         let mut n_break = 0i32;

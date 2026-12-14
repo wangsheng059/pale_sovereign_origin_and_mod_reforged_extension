@@ -22,7 +22,7 @@ pub(super) fn try_coordination(
     // 6. Regime-specific high-leverage coordination (100% public, faction-agnostic, side-symmetric!)
     if regime == REGIME_COVER_SCREEN && b.round <= 2 && n_ranged_foes >= 2 {
         // Unshielded melee/backliners pull back out of R1 bow kill box; Shieldbearers Shieldwall!
-        if b.round == 1 && !a.has_shield() && !a.is_lich() && my_zoc == 0 && !a.is_rooted() && a.tiles_moved == 0 {
+        if b.round == 1 && !a.has_shield() && !a.is_lich() && my_zoc == 0 && !a.is_rooted() && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 && a.tiles_moved == 0 {
             let mut cur_min_r = 99;
             for &fi in foes {
                 if b.actors[fi].is_ranged() {
@@ -65,7 +65,7 @@ pub(super) fn try_coordination(
         if a.has_shield() && my_zoc == 0 && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
             && a.ap >= sw_ap_c && (!a.uses_fatigue() || a.fat + sw_fat_c <= a.fat_max)
         {
-            if b.round == 1 && a.tiles_moved == 0 && !a.is_rooted() && a.ap >= sw_ap_c + 2 {
+            if b.round == 1 && a.tiles_moved == 0 && !a.is_rooted() && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 && a.ap >= sw_ap_c + 2 {
                 let mut cur_min_r = 99;
                 for &fi in foes {
                     if b.actors[fi].is_ranged() { cur_min_r = cur_min_r.min(b.map.tile_dist(a.tile, b.actors[fi].tile)); }

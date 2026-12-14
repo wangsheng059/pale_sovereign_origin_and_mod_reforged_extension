@@ -169,6 +169,7 @@ pub fn probe_regime_base_action(
         && after.used_skill == before.used_skill
         && (after.flags & FL_IS_RANGED) == (before.flags & FL_IS_RANGED)
         && after.is_rooted() == before.is_rooted()
+        && (before.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0
         && !root.is_root_turn_prev_tile(uid, after.tile)
         && (zoc_count_at(root, before.tile, before.side) == 0 || (before.effects & EFF_COVERED_BY_ALLY) != 0)
     {
@@ -607,7 +608,11 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             for k in 0..n_elev_allies {
                 cur_dist_elev = cur_dist_elev.min(b.map.tile_dist(a.tile, elev_tiles[k]));
             }
-            if !a.is_rooted() && a.ap >= 3 && (min_ed + 1 <= elev_avg_d || cur_dist_elev >= 2) {
+            if !a.is_rooted()
+                && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0
+                && a.ap >= 3
+                && (min_ed + 1 <= elev_avg_d || cur_dist_elev >= 2)
+            {
                 let rg_h = compute_reachable(b, uid, a.ap.min(6));
                 let mut best_ht: i16 = -1;
                 let mut best_hsc = 0.0f32;

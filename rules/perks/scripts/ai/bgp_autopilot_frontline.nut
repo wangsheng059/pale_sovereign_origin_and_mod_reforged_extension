@@ -546,7 +546,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else
                         {
                             local freeMoveSA = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
-                            local allowSA = freeMoveSA && !_entity.getCurrentProperties().IsRooted && destTileSA.IsEmpty;
+                            local hasActiveStanceSA = sks.hasSkill("effects.spearwall") || sks.hasSkill("effects.shieldwall") || sks.hasSkill("effects.riposte");
+                            local allowSA = freeMoveSA && !hasActiveStanceSA && !_entity.getCurrentProperties().IsRooted && destTileSA.IsEmpty;
                             // High-ground descent guard: never let non-lethal Plan B step_and_attack pull melee downhill off defended high ground!
                             if (allowSA && !isRanged && !isCaster && !inZoC
                                 && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef
@@ -931,7 +932,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         if (ck == "move_cover" || ck == "move_flank" || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse")
                         {
                             local freeMove = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
-                            local allowMv = freeMove && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID;
+                            local hasActiveStanceMv = sks.hasSkill("effects.spearwall") || sks.hasSkill("effects.shieldwall") || sks.hasSkill("effects.riposte");
+                            local inFireMv = (myTile != null && myTile.Properties != null && myTile.Properties.Effect != null
+                                && (myTile.Properties.Effect.Type == "fire" || myTile.Properties.Effect.Type == "miasma"));
+                            local allowMv = freeMove && (!hasActiveStanceMv || inFireMv) && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID;
                             // High-ground descent guard: while HoldingHighGroundDef is active, refuse downhill Plan B move overrides!
                             if (allowMv && !inZoC && !isRanged && !isCaster
                                 && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef

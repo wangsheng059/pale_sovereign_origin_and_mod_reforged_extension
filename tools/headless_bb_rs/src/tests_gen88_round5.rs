@@ -3124,3 +3124,88 @@ fn test_scheme_a_3_turn_prev_tiles_forbids_aba_pure_move_bounce() {
         }
     }
 }
+
+#[test]
+fn test_scheme_a_4_active_stance_forbids_self_breaking_move() {
+    // Reproduces LIV_01 R1 Spear Shieldbearer: casts `actives.spearwall` at (13,17) (d=2, 9 AP -> 5 AP),
+    // then must NEVER walk into melee contact (which immediately cancels Spearwall/Shieldwall/Riposte)!
+    let make_spw_payload = |ap: i32, has_spw_eff: bool| {
+        json!({
+            "w": 24, "h": 24, "round": 1, "night": false, "oath": 0,
+            "rootId": 10, "tq": [10, 20, 21], "tiles": [],
+            "actors": [
+                {
+                    "id": 10, "side": 0, "x": 13, "y": 17, "hp": 90, "hpMax": 90,
+                    "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                    "fat": 0, "fatMax": 120, "ap": ap, "apMax": 9,
+                    "msk": 75, "rsk": 30, "mdef": 35, "rdef": 20, "init": 95,
+                    "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0,
+                    "isSpw": has_spw_eff,
+                    "skSlots": [
+                        ["actives.thrust", 4, 10, 1, 1, 0, 9, 100, 100, 30, 0],
+                        ["actives.spearwall", 4, 30, 0, 0, 0, 8, 100, 0, 0, 0]
+                    ]
+                },
+                {
+                    "id": 20, "side": 1, "x": 15, "y": 17, "hp": 80, "hpMax": 80,
+                    "bArm": 140, "bArmMax": 140, "hArm": 140, "hArmMax": 140,
+                    "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                    "msk": 65, "rsk": 30, "mdef": 15, "rdef": 10, "init": 80,
+                    "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+                },
+                {
+                    "id": 21, "side": 1, "x": 15, "y": 18, "hp": 80, "hpMax": 80,
+                    "bArm": 140, "bArmMax": 140, "hArm": 140, "hArmMax": 140,
+                    "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                    "msk": 65, "rsk": 30, "mdef": 15, "rdef": 10, "init": 79,
+                    "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+                }
+            ]
+        })
+        .to_string()
+    };
+
+    // Case A: Already in `EFF_SPEARWALL` with 5 AP left -> ZERO move / step_and_attack candidates AND `probe_regime_base_action` holds position!
+    let (st_active, ruid_active, _) = parse_live_public_json_with_skill_maps(&make_spw_payload(5, true), 505).expect("parse active spw");
+    assert_ne!(st_active.actors[ruid_active].effects & EFF_SPEARWALL, 0, "Live spearwall flag must set EFF_SPEARWALL");
+    let cands_active = crate::policy::generate_candidates_rs(&st_active, ruid_active, 32);
+    assert!(
+        !cands_active.iter().any(|c| crate::plan_b_eval::is_pure_move_cand_kind(c.kind) || c.kind == crate::policy::STEP_AND_ATTACK_KIND),
+        "Active Spearwall must NEVER generate walking or step_and_attack candidates! cands={:?}",
+        cands_active
+    );
+    let mat_active = crate::policy::probe_regime_base_action(&st_active, ruid_active, 0)
+        .expect("Active Spearwall with 5 AP and no melee threat must hold_pass cleanly");
+    assert_eq!(
+        mat_active.kind,
+        crate::policy::HOLD_PASS_KIND,
+        "Active Spearwall with 5 AP must hold_pass (57) instead of walking! got {:?}",
+        mat_active
+    );
+
+    // Case B: Same lock holds for active `EFF_SHIELDWALL` and `EFF_RIPOSTE`
+    for &(eff_bit, label) in &[(EFF_SHIELDWALL, "shieldwall"), (EFF_RIPOSTE, "riposte")] {
+        let mut st_eff = st_active.fast_clone(506);
+        st_eff.actors[ruid_active].effects = eff_bit;
+        let cands_e = crate::policy::generate_candidates_rs(&st_eff, ruid_active, 32);
+        assert!(
+            !cands_e.iter().any(|c| crate::plan_b_eval::is_pure_move_cand_kind(c.kind) || c.kind == crate::policy::STEP_AND_ATTACK_KIND),
+            "Active {} must NEVER generate walking or step_and_attack candidates!",
+            label
+        );
+        if let Some(mc_e) = crate::policy::probe_regime_base_action(&st_eff, ruid_active, 0) {
+            assert!(
+                !crate::plan_b_eval::is_pure_move_cand_kind(mc_e.kind),
+                "Active {} must NEVER materialize a walk! got {:?}",
+                label,
+                mc_e
+            );
+        }
+    }
+
+    // Case C: At 9 AP before casting Spearwall, `decide_plan_b_on_state` choosing Spearwall emits `hold_pass` follow-up (never a self-breaking walk!)
+    let (st_pre, ruid_pre, _) = parse_live_public_json_with_skill_maps(&make_spw_payload(9, false), 507).expect("parse pre spw");
+    let mat_pre = crate::policy::probe_regime_base_action(&st_pre, ruid_pre, 0)
+        .expect("9-AP Spear Shieldbearer at d=2 vs 2 foes must materialize Spearwall");
+    assert_eq!(mat_pre.kind, 35, "Expected spearwall (kind=35), got {:?}", mat_pre);
+}

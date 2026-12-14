@@ -78,6 +78,7 @@ pub(super) fn try_attacks_and_walls(
         && pri.max_r >= 2
         && my_zoc == 0
         && !a.is_rooted()
+        && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0
         && a.ap >= pri.ap_cost + 2
     {
         let cur_aoe_p = enemy_aoe_reach2_exposure_penalty(b, uid, a.tile, foes);

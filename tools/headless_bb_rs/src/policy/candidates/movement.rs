@@ -32,7 +32,9 @@ pub(super) fn add_movement_actions(
     // 9. Tactical Movement Forks (Top-2 distinct tiles each):
     //    (15) Defensive / High-Ground / Cramped-Dodge Escape Cover Tile (NEVER flat-plains drift!)
     //    (16) Offensive Flank-Archer / Safe 2-Tile Polearm Reach / Corpse-Camp Tile
-    if my_zoc == 0 && !a.is_rooted() && a.ap >= 4 {
+    let standing_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && a.tile >= 0 && b.fire_tile_turns[a.tile as usize] > 0;
+    let active_stance_lock = (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) != 0 && !standing_in_fire;
+    if my_zoc == 0 && !a.is_rooted() && !active_stance_lock && a.ap >= 4 {
         let rg = compute_reachable(b, uid, a.ap);
         let cur_lvl = b.map.levels[a.tile as usize];
         let is_dodge_nim = (a.perks & (PERK_DODGE | PERK_NIMBLE)) != 0 && !a.has_shield();

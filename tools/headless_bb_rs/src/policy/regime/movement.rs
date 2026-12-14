@@ -23,7 +23,12 @@ pub(super) fn try_movement(
     } = *ctx;
 
     // 11. Tactical Movement (Chief safe-kite + melee/ranged movement with Rule #14 dz_melee/dz_ranged split + REGIME_ENEMY_AGGRO flanking/polearm snipe)
-    if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
+    // Never walk while an active Spearwall/Shieldwall/Riposte stance is up (moving immediately cancels the stance!).
+    if my_zoc == 0
+        && !a.is_rooted()
+        && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0
+        && a.ap >= 2
+    {
         if a.is_chief() {
             // Keep Pale Mentor safely back at dist 5..7 behind front line, AND follow 2-3 hexes behind an advancing melee squad!
             if min_ed <= 4 {
