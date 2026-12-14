@@ -25,7 +25,7 @@ pub fn puncture_profile(a: &FlatActor) -> AttackProfile {
 
 pub(super) fn can_ally_escape_under_cover(b: &FlatBattleState, au: usize) -> bool {
     let al = &b.actors[au];
-    if !al.alive() || al.is_turn_done != 0 || al.is_stunned() || al.is_rooted() || al.morale == MORALE_FLEEING || al.ap < 2 {
+    if !al.alive_on_map() || al.is_turn_done != 0 || al.is_stunned() || al.is_rooted() || al.morale == MORALE_FLEEING || al.ap < 2 {
         return false;
     }
     let (fw_ap, fw_fat) = al.slot_ap_fat(SSID_FOOTWORK, 3, 20);
@@ -65,7 +65,7 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
                 } else if (fe.flags2 & FL2_IS_ORC_BERSERKER) != 0 && fe.is_turn_done == 0 && !fe.is_rooted() {
                     let threatens_frag = (0..b.n_actors).any(|ai| {
                         let al = &b.actors[ai];
-                        al.alive() && al.side == a.side && !al.has_shield() && (al.flags & FL_SUMMON) == 0
+                        al.alive_on_map() && al.side == a.side && !al.has_shield() && (al.flags & FL_SUMMON) == 0
                             && (al.is_ranged() || al.hp_pct() <= 0.55)
                             && b.map.tile_dist(a.tile, al.tile) <= 2 && b.map.tile_dist(al.tile, fe.tile) <= 2
                     });

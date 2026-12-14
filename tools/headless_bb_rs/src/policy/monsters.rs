@@ -155,6 +155,11 @@ pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     if tt >= 0 && (tt as usize) < b.map.n_tiles && b.occ_actor[tt as usize] == ti as i16 {
         b.occ_actor[tt as usize] = -1;
     }
+    for occ in &mut b.occ_actor[..b.map.n_tiles] {
+        if *occ == ti as i16 {
+            *occ = -1;
+        }
+    }
     b.actors[ti].tile = -1;
     b.actors[ti].effects |= EFF_SWALLOWED;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);

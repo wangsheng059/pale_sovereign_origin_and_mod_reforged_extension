@@ -220,7 +220,14 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
             }
         }
     }
-    if old_t >= 0 {
+    let cur_t = b.actors[uid].tile;
+    if !b.actors[uid].alive_on_map() || b.occ_actor[dest as usize] >= 0 || cur_t == dest {
+        return false;
+    }
+    if cur_t >= 0 && (cur_t as usize) < b.map.n_tiles && b.occ_actor[cur_t as usize] == uid as i16 {
+        b.occ_actor[cur_t as usize] = -1;
+    }
+    if old_t >= 0 && old_t != cur_t && (old_t as usize) < b.map.n_tiles && b.occ_actor[old_t as usize] == uid as i16 {
         b.occ_actor[old_t as usize] = -1;
     }
     b.occ_actor[dest as usize] = uid as i16;

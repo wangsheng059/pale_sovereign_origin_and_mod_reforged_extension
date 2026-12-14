@@ -372,7 +372,7 @@ pub fn find_knockback_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) ->
 /// - Solo Shieldwall strips Shieldwall only; otherwise applies `EFF_HOOKED_SHIELD` (-75% shield def, strips Riposte, suppresses Rebuke);
 /// - Consecutive 2nd hit on the same target in one turn refunds `ap_c` once (capped at `dynamic_ap_max`).
 pub fn execute_hook_shield_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
@@ -496,7 +496,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
 
 /// Reforged `actives.rf_swordmaster_tackle`: 6 AP / 15 Fat, r=1, swaps tiles with enemy + free AoO strike + Stun.
 pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
-    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
+    if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];

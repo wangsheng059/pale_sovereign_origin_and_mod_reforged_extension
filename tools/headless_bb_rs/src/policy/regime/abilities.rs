@@ -427,7 +427,7 @@ pub(super) fn try_rescues_and_oath_skills(
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 let al = &b.actors[au];
-                if al.alive() && al.side == side && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au) {
+                if al.alive_on_map() && al.side == side && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au) {
                     let az = zoc_count_at(b, al.tile, side);
                     let hp = al.hp_pct();
                     let torn_armor = f32::from(al.body_arm) < f32::from(al.body_arm_max.max(1)) * 0.35;

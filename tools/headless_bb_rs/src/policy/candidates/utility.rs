@@ -194,7 +194,7 @@ pub(super) fn add_rescues(
                 let au = b.occ_actor[nb as usize] as usize;
                 if !b.is_root_skill_target_ok(uid, cov_slot_opt, SSID_COVER_ALLY, au) { continue; }
                 let al = &b.actors[au];
-                if al.alive() && al.side == side && !al.is_rooted() && !al.is_stunned()
+                if al.alive_on_map() && al.side == side && !al.is_rooted() && !al.is_stunned()
                     && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
                     && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au)
                 {

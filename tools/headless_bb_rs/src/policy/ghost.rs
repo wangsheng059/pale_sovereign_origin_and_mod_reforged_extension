@@ -100,7 +100,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
         spread_ghost_grief(b, uid);
         return true;
     }
-    if target >= b.n_actors || !b.actors[target].alive() || b.actors[target].side == a.side {
+    if target >= b.n_actors || !b.actors[target].alive_on_map() || !a.alive_on_map() || b.actors[target].side == a.side {
         return false;
     }
     let t = b.actors[target];

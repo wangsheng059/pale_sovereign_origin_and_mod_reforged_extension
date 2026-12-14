@@ -259,7 +259,7 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     }
     let a = &b.actors[uid];
     let t = &b.actors[target];
-    if !a.alive() || !t.alive() || a.side == t.side || !can_cast_weaken(a, b.round)
+    if !a.alive_on_map() || !t.alive_on_map() || a.side == t.side || !can_cast_weaken(a, b.round)
         || !(2..=i32::from(a.weaken_range)).contains(&b.map.tile_dist(a.tile, t.tile)) {
         return false;
     }

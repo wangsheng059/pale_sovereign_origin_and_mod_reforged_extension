@@ -387,7 +387,7 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
             let (t_rmin, t_rmax) = a.slot_range(SSID_TAUNT, 1, 3);
             if target_uid >= 0 {
                 let ti = target_uid as usize;
-                if ti >= b.n_actors || !b.actors[ti].alive() || b.actors[ti].side == a.side || (b.actors[ti].effects2 & EFF2_TAUNTED) != 0 {
+                if ti >= b.n_actors || !b.actors[ti].alive_on_map() || b.actors[ti].side == a.side || (b.actors[ti].effects2 & EFF2_TAUNTED) != 0 {
                     return false;
                 }
                 let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
