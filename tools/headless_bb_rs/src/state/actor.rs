@@ -200,6 +200,8 @@ pub struct FlatActor {
     pub mv_ap: [u8; 3],
     pub mv_fat: [u8; 3],
     pub live_tiles_moved_at_root: u8,
+    /// Standing tile of the current activation's live movement-skill prices, or -1 after expiry.
+    pub live_step_tile: i16,
     pub live_spear_zero_baked: u8,
     pub pos_buff_state: u8,
     pub bomb_mask: u8,
@@ -558,6 +560,7 @@ impl Default for FlatActor {
             mv_ap: [2, 3, 4],
             mv_fat: [4, 6, 14],
             live_tiles_moved_at_root: 0,
+            live_step_tile: -1,
             live_spear_zero_baked: 0,
             pos_buff_state: 0,
             bomb_mask: 0,

@@ -532,9 +532,10 @@ pub(super) fn try_rescues_and_oath_skills(
 
     // 5l. Reforged `rf_passing_step` (Gen 88 #38: cost from standing tile `a.tile`, dl=0)
     //     & `rf_hold_steady` (1/battle company-wide 4-tile aura, exact 7 AP / 30 Fat)
-    if (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.is_rooted() && !a.has_shield() && my_zoc >= 2 {
-        let at_live_ps = (a.flags2 & FL2_LIVE_SKILLS) != 0 && a.tiles_moved == (a.live_tiles_moved_at_root as i8);
-        let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], 2, at_live_ps);
+    if (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.is_rooted() && !a.has_shield() && my_zoc >= 2
+        && !a.is_live_slot_root_unusable(SSID_PASSING_STEP)
+    {
+        let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], 2);
         if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
             for d in 0..6 {
                 let nb = b.map.neighbors[a.tile as usize][d];

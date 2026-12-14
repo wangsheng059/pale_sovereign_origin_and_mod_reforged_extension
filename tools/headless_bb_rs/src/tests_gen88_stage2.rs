@@ -1674,7 +1674,7 @@ fn test_track3_2_passing_step_honors_live_slot_fatigue_5_not_6() {
     // Also verify rollout fallback (after moving away from live root tile) respects Athletic `mv_fat[0]=3` -> 3+2=5
     st.actors[ruid].mv_fat = [3, 6, 12];
     st.actors[ruid].tiles_moved += 1;
-    assert_eq!(st.actors[ruid].passing_step_mode_ap_fat(0, 2, false), (0, 5));
+    assert_eq!(st.actors[ruid].passing_step_mode_ap_fat(0, 2), (0, 5));
 }
 
 #[test]
@@ -1745,4 +1745,128 @@ fn test_track3_3_curse_of_ages_empty_and_ally_centers_outcover_enemy_tiles() {
     let cursed_foes_a = (1..=5).filter(|&u| (st_ally.actors[u].effects & EFF_CURSED) != 0).count();
     assert_eq!(cursed_foes_a, 5, "Casting on ally-occupied center must curse all 5 surrounding foes");
     assert_eq!(st_ally.actors[ally_uid].effects & EFF_CURSED, 0, "Curse of Ages must remain strictly friendly-safe");
+}
+
+#[test]
+fn test_track3_fatigue_explicit_and_legacy_undead() {
+    use serde_json::json;
+    let mut skel = align_live_actor(24279, 1, 5, 5);
+    skel["isUd"] = json!(true);
+    skel["isSkel"] = json!(true);
+    skel["mvC"] = json!([2, 4, 3, 6, 4, 14]);
+    skel["skSlots"] = json!([
+        ["actives.slash", 4, 0, 1, 1, 0, 9],
+        ["actives.rotation", 3, 20, 1, 1, 0, 8]
+    ]);
+    let check = |unit, expected| {
+        let (b, u, _) = align_parse_live(vec![unit, align_live_actor(900, 0, 10, 5)], 89111);
+        assert_eq!(b.actors[u].uses_fatigue(), expected);
+        assert_eq!(b.actors[u].step_ap_fat(0, 0), (2, if expected { 4 } else { 0 }));
+    };
+    check(skel.clone(), false);
+    skel["skFatRaw"] = json!([0, 0]);
+    check(skel.clone(), false);
+    skel["fat"] = json!(20);
+    check(skel.clone(), false);
+    skel["usesFat"] = json!(true);
+    check(skel.clone(), true);
+    skel["skFatRaw"] = json!([10, 20]);
+    skel["usesFat"] = json!(false);
+    check(skel.clone(), false);
+    skel["isUd"] = json!(false);
+    skel["isSkel"] = json!(false);
+    check(skel, false);
+
+    let mut promoted = align_live_actor(141672, 0, 6, 5);
+    promoted["isUd"] = json!(true);
+    promoted["livBond"] = json!(true);
+    promoted["skSlots"] = json!([["actives.shieldwall", 4, 20, 0, 0, 0, 8]]);
+    promoted["skFatRaw"] = json!([20]);
+    check(promoted.clone(), true);
+    promoted["usesFat"] = json!(false);
+    check(promoted, false);
+}
+
+fn step_quote_scene() -> (FlatBattleState, usize, i16) {
+    use serde_json::json;
+    let mut a = align_live_actor(10, 0, 6, 6);
+    a["mvC"] = json!([2, 4, 3, 6, 4, 14]);
+    a["psRdy"] = json!(1);
+    a["skSlots"] = json!([["actives.rf_passing_step", 0, 5, 1, 1, 0, 8]]);
+    let (mut b, u, _) = align_parse_live(vec![a, align_live_actor(20, 1, 7, 6)], 89112);
+    let rough = b.map.neighbors[b.actors[u].tile as usize].iter().copied()
+        .find(|&t| t >= 0 && b.occ_actor[t as usize] < 0 && b.map.tile_dist(t, b.actors[1].tile) == 1)
+        .unwrap();
+    std::sync::Arc::make_mut(&mut b.map).bad_terrain[rough as usize] = 1;
+    (b, u, rough)
+}
+
+fn verify_step_price(b: &mut FlatBattleState, u: usize, cost: (i16, i16)) {
+    let candidate = |s: &FlatBattleState| generate_candidates_rs(s, u, 32)
+        .into_iter().find(|c| c.kind == PASSING_STEP_KIND);
+    b.actors[u].passing_step_ready = 1;
+    b.actors[u].ap = 4;
+    b.actors[u].fat = b.actors[u].fat_max - cost.1 + 1;
+    assert!(candidate(b).is_none(), "one fatigue short");
+    b.actors[u].fat -= 1;
+    let c = candidate(b).expect("exact fatigue budget");
+    let pre = b.actors[u];
+    assert_eq!(execute_candidate_rs(b, u, &c, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(b.actors[u].tile, c.dest_tile);
+    assert_eq!((pre.ap - b.actors[u].ap, b.actors[u].fat - pre.fat), cost);
+}
+
+#[test]
+fn test_track3_passing_step_after_move_and_new_turn() {
+    let (mut b, u, rough) = step_quote_scene();
+    verify_step_price(&mut b.clone(), u, (0, 5));
+    assert!(move_actor_opts(&mut b, u, rough, 3, 6, 1, true));
+    start_new_round(&mut b);
+    on_actor_turn_start(&mut b, u);
+    assert_eq!(b.actors[u].tiles_moved, 0);
+    verify_step_price(&mut b, u, (1, 8));
+}
+
+#[test]
+fn test_track3_passing_step_displaced_without_moving() {
+    let (mut b, u, rough) = step_quote_scene();
+    let old = b.actors[u].tile;
+    b.occ_actor.swap(old as usize, rough as usize);
+    b.actors[u].tile = rough;
+    assert_eq!(b.actors[u].tiles_moved, 0);
+    // A negative usability flag at the old tile must expire with its price.
+    let slot = b.actors[u].find_skill_slot_idx(SSID_PASSING_STEP).unwrap();
+    b.actors[u].skill_slots[slot].flags &= !SSLOT_FL_USABLE;
+    assert!(!b.actors[u].is_live_slot_idx_root_unusable(slot));
+    verify_step_price(&mut b, u, (1, 8));
+}
+
+#[test]
+fn test_track3_passing_step_stale_even_on_same_tile() {
+    let (mut b, u, _) = step_quote_scene();
+    let mut next_round = b.clone();
+    start_new_round(&mut next_round);
+    verify_step_price(&mut next_round, u, (0, 6));
+    on_actor_turn_start(&mut b, u);
+    verify_step_price(&mut b, u, (0, 6));
+}
+
+#[test]
+fn test_track3_passing_step_regime_reprices_after_turn() {
+    let (mut b, u, rough) = step_quote_scene();
+    let old = b.actors[u].tile;
+    assert!(move_actor_opts(&mut b, u, rough, 3, 6, 1, true));
+    on_actor_turn_start(&mut b, u);
+    // A second adjacent foe makes the regime use Passing Step to reduce engagement.
+    let extra = b.n_actors;
+    b.actors[extra] = b.actors[1];
+    b.actors[extra].tile = old;
+    b.occ_actor[old as usize] = extra as i16;
+    b.n_actors += 1;
+    b.actors[u].passing_step_ready = 1;
+    let pre = b.actors[u];
+    assert_eq!(step_actor_regime(&mut b, u, REGIME_ENEMY_AGGRO), 1);
+    assert_ne!(b.actors[u].tile, rough);
+    assert_eq!(b.actors[u].passing_step_ready, 0);
+    assert_eq!((pre.ap - b.actors[u].ap, b.actors[u].fat - pre.fat), (1, 8));
 }

@@ -1566,18 +1566,19 @@ fn parse_live_public_value_inner(
             } else {
                 a.init_default_mv_costs();
             }
-            // Per-unit fatigue rule (Track 3): distinguish fatigue-using undead (e.g., Pale Sovereign promoted brothers
-            // with FatigueEffectMult > 0) from vanilla fatigue-exempt Ancient Dead / Lich summons without enabling
-            // fatigue across all undead globally. Backward-compatible with legacy live JSON omitting `usesFat`.
-            if let Some(uf) = av.get("usesFat").and_then(|x| x.as_bool()) {
+            // mvC omits FatigueEffectMult. A fixed slot price (e.g. Rotation) and
+            // accumulated fatigue can both be positive on fatigue-immune actors.
+            if let Some(uf) = av.get("usesFat").and_then(Value::as_bool) {
                 a.undead_fatigue_rule = if uf { 1 } else { 2 };
             } else if a.is_undead() && !a.is_pale_ghost() {
-                let has_live_slot_fat = (0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS))
-                    .any(|idx| a.skill_slots[idx].fat_cost > 0);
-                let has_live_mv_fat = has_live_mvc && a.mv_fat.iter().any(|&f| f > 0);
-                if a.fat > 0 || has_live_slot_fat || has_live_mv_fat {
-                    a.undead_fatigue_rule = 1;
-                }
+                // skFatRaw includes FatigueEffectMult before rounding and flat adjustments.
+                // For older packets without that product, retain the legacy shieldwall case.
+                let raw = av.get("skFatRaw").and_then(Value::as_array);
+                let uses = match raw {
+                    Some(costs) => costs.iter().any(|v| v.as_f64().is_some_and(|cost| cost > 0.0)),
+                    None => a.fat > 0 && a.find_skill_slot(SSID_SHIELDWALL).is_some_and(|s| s.fat_cost > 0),
+                };
+                if uses { a.undead_fatigue_rule = 1; }
             }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);

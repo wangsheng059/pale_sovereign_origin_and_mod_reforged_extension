@@ -1164,8 +1164,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && b.map.tile_dist(a.tile, dest) == 1
                 && (b.map.levels[dest as usize] - b.map.levels[a.tile as usize]).abs() <= 1
             {
-                let at_live_ps = (a.flags2 & FL2_LIVE_SKILLS) != 0 && a.tiles_moved == (a.live_tiles_moved_at_root as i8);
-                let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], mode, at_live_ps);
+                let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], mode);
                 if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
                     if mode == 2 {
                         b.actors[uid].passing_step_ready = 0;

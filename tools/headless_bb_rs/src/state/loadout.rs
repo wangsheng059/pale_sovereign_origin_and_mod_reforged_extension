@@ -925,7 +925,7 @@ impl FlatActor {
             return false;
         }
         if let Some(sl) = self.find_skill_slot(ssid) {
-            (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 && (sl.flags & SSLOT_FL_USABLE) == 0
+            self.live_slot_blocked(sl)
         } else {
             false
         }
@@ -942,7 +942,16 @@ impl FlatActor {
         {
             return false;
         }
-        let sl = &self.skill_slots[idx];
+        self.live_slot_blocked(&self.skill_slots[idx])
+    }
+
+    #[inline]
+    fn live_slot_blocked(&self, sl: &SkillSlot) -> bool {
+        if matches!(sl.ssid, SSID_PASSING_STEP | SSID_GAIN_GROUND | SSID_MOVE_UNDER_COVER)
+            && !self.has_live_step_quote()
+        {
+            return false;
+        }
         (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 && (sl.flags & SSLOT_FL_USABLE) == 0
     }
 
@@ -1484,6 +1493,7 @@ impl FlatActor {
         if self.n_skill_slots > 0 {
             self.flags2 |= FL2_LIVE_SKILLS;
             self.live_tiles_moved_at_root = self.tiles_moved.max(0) as u8;
+            self.live_step_tile = self.tile;
             // Reconcile `sling_bomb_mask` strictly from retained live bomb slots when live bomb slots exist.
             let n_fin = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
             let mut seen_live_bomb_bits = 0u8;

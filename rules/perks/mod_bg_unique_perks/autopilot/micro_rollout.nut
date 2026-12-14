@@ -718,6 +718,12 @@ F.getSwordmasterStance <- function( _uSk )
     return 0;
 };
 
+// Terrain prices and fixed slot costs do not reveal the actor's fatigue multiplier.
+F.planBUsesFatigue <- function( _properties )
+{
+    return _properties.FatigueEffectMult > 0.0;
+};
+
 // Strictly-public live battle state serializer (1:1 schema with `serialize_public_live_json` & `state.rs::from_live_json`).
 // Emits a single flat JSON string to avoid CoherentUI C++ nested-table marshaling crashes!
 // ZERO Fog-of-War leakage: skips hidden enemies and undiscovered tiles; strictly public counts only.
@@ -1279,10 +1285,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 }
                 if (isLegImm) s += ",\"immLeg\":true";
             } catch (eILg) {}
-            try {
-                if (uFlags.has("undead") && cp.FatigueEffectMult > 0.0) s += ",\"usesFat\":true";
-                else if (!uFlags.has("undead") && cp.FatigueEffectMult <= 0.0) s += ",\"usesFat\":false";
-            } catch (eUF) {}
+            s += ",\"usesFat\":" + (F.planBUsesFatigue(cp) ? "true" : "false");
             if (this.isCasterRole(u)) s += ",\"isChief\":true";
             if (uSk.hasSkill("racial.ghost") || u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhost\":true";
             if (uSk.hasSkill("racial.champion")) s += ",\"isChamp\":true";
@@ -3540,7 +3543,7 @@ F.enumerateLiveLegalActions <- function( _entity )
         local curApB = _entity.getActionPoints();
         local curFatB = _entity.getFatigue();
         local fatMaxB = _entity.getFatigueMax();
-        local isUndB = _entity.getFlags().has("undead");
+        local usesFatB = F.planBUsesFatigue(cpBag);
         local estActApB = F.planBBagActionAP(sksBag);
         local hasFreeOffTrB = false;
         try {
@@ -3560,7 +3563,7 @@ F.enumerateLiveLegalActions <- function( _entity )
             {
                 seenBagKind["net"] <- true;
                 local swL = needDropMainB ? [curMainB, bi] : [bi];
-                if (itemsBag.isActionAffordable(swL) && curApB >= itemsBag.getActionCost(swL) + effOffApB && (isUndB || curFatB + 15 <= fatMaxB))
+                if (itemsBag.isActionAffordable(swL) && curApB >= itemsBag.getActionCost(swL) + effOffApB && (!usesFatB || curFatB + 15 <= fatMaxB))
                 {
                     local maxNetR = sksBag.hasSkill("perk.rf_angler") ? 3 : 2;
                     foreach (vu in visActors)
@@ -3584,7 +3587,7 @@ F.enumerateLiveLegalActions <- function( _entity )
                 if (needDropOffB) swW.push(curOffB);
                 swW.push(bi);
                 if (itemsBag.isActionAffordable(swW) && (curMainB == null || !needDropOffB || this.emptyBagSlots(itemsBag) > 0)
-                    && curApB >= itemsBag.getActionCost(swW) + estActApB && (isUndB || curFatB + 20 <= fatMaxB))
+                    && curApB >= itemsBag.getActionCost(swW) + estActApB && (!usesFatB || curFatB + 20 <= fatMaxB))
                 {
                     foreach (vu in visActors)
                     {
@@ -3616,7 +3619,7 @@ F.enumerateLiveLegalActions <- function( _entity )
                 seenBagKind[bk] <- true;
                 local swB = needDropMainB ? [curMainB, bi] : [bi];
                 local bFat = (bSpec[0] == 5 && sksBag.hasSkill("perk.mastery.throwing")) ? 15 : 20;
-                if (itemsBag.isActionAffordable(swB) && curApB >= itemsBag.getActionCost(swB) + effOffApB && (isUndB || curFatB + bFat <= fatMaxB))
+                if (itemsBag.isActionAffordable(swB) && curApB >= itemsBag.getActionCost(swB) + effOffApB && (!usesFatB || curFatB + bFat <= fatMaxB))
                 {
                     local bx0 = ::Math.max(0, myPos.X - 3);
                     local bx1 = ::Math.min(mapW - 1, myPos.X + 3);

@@ -150,18 +150,26 @@ impl FlatActor {
         }
     }
 
+    #[inline]
+    pub(crate) fn has_live_step_quote(&self) -> bool {
+        self.flags2 & FL2_LIVE_SKILLS != 0
+            && self.live_step_tile >= 0
+            && self.tile == self.live_step_tile
+            && self.tiles_moved == self.live_tiles_moved_at_root as i8
+    }
+
     /// Unified `(ap, fat)` cost for `PASSING_STEP_KIND` modes (`1=Gain Ground, 2=Passing Step, 3=Move Under Cover`).
     /// When standing on the snapshotted live tile, prefers the exact live `skSlots` entry (`getActionPointCost()` /
     /// `getFatigueCost()`); otherwise computes Reforged `onAfterUpdate` (`standing_tile_cost + delta`) through
     /// `active_skill_fat_cost` so per-skill fatigue multipliers (`Decisive`/`Tempo`/`Worn Down`) stay exact.
     #[inline]
-    pub fn passing_step_mode_ap_fat(&self, terr_bad: u8, mode: u8, at_live_tile: bool) -> (i16, i16) {
+    pub fn passing_step_mode_ap_fat(&self, terr_bad: u8, mode: u8) -> (i16, i16) {
         let (ssid, ap_delta, fat_delta) = match mode {
             1 => (super::skills::SSID_GAIN_GROUND, -2i16, 0i16),
             2 => (super::skills::SSID_PASSING_STEP, -2i16, 2i16),
             _ => (super::skills::SSID_MOVE_UNDER_COVER, 0i16, 0i16),
         };
-        if at_live_tile {
+        if self.has_live_step_quote() {
             if let Some(idx) = self.find_skill_slot_idx(ssid) {
                 let (ap_s, fat_s) = self.slot_ap_fat_by_idx(idx);
                 return (ap_s.max(0), if self.uses_fatigue() { fat_s.max(0) } else { 0 });

@@ -87,6 +87,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].follow_up_procs = 0;
     b.actors[uid].tiles_moved = 0;
     b.actors[uid].live_tiles_moved_at_root = 0;
+    b.actors[uid].live_step_tile = -1;
     b.actors[uid].live_spear_zero_baked = 0;
     b.actors[uid].used_skill = 0;
     b.actors[uid].berserk_spent = 0;
@@ -819,6 +820,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     b.active_uid = -1;
     for a in &mut b.actors[..b.n_actors] {
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
+        a.live_step_tile = -1;
         if b.round == 6 {
             a.wight_order = false;
         }
