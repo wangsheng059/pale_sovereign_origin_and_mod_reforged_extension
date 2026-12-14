@@ -242,7 +242,7 @@ pub fn probe_regime_base_action(
         }
         if (before.flags & FL_IS_LOADED) == 0
             && (after.flags & FL_IS_LOADED) != 0
-            && after.ammo == before.ammo
+            && after.ammo <= before.ammo
             && (before.skills & SK_RELOAD) != 0
         {
             let sl = before

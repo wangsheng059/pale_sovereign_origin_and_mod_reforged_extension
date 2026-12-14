@@ -206,6 +206,8 @@ fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) 
             "sbUsed",
             "soulMarkId",
             "fireTiles",
+            "turnPrevTiles",
+            "turnPrevTile",
         ] {
             if let Some(val) = payload.get(k) {
                 live_obj[k] = val.clone();
@@ -316,6 +318,12 @@ fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) 
     }
     if let Some(im) = payload.get("is_mirror").or_else(|| cs.get("is_mirror")).and_then(|x| x.as_bool()) {
         live_obj["is_mirror"] = json!(im);
+    }
+    if let Some(tpt) = payload.get("turnPrevTiles").or_else(|| cs.get("turnPrevTiles")).filter(|x| x.is_array()) {
+        live_obj["turnPrevTiles"] = tpt.clone();
+    }
+    if let Some(tpt1) = payload.get("turnPrevTile").or_else(|| cs.get("turnPrevTile")).filter(|x| x.is_array()) {
+        live_obj["turnPrevTile"] = tpt1.clone();
     }
     (live_obj, root_uid, actors, w, h)
 }

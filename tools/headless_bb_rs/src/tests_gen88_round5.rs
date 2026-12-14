@@ -3066,6 +3066,42 @@ fn test_scheme_a_2_same_turn_follow_up_and_park_after_move() {
         .expect("4-AP adjacent shieldbearer with only Shieldwall must materialize Shieldwall");
     assert_eq!(mat_sw.kind, 5, "Shieldwall must materialize to kind=5 (shieldwall), got {:?}", mat_sw);
     assert_eq!(crate::policy::atomic_kind_name(mat_sw.kind), "shieldwall");
+
+    // Verify unloaded Crossbowman materializes `actives.reload_bolt` (RELOAD_KIND=58) even when reload consumes 1 ammo!
+    let payload_rl = json!({
+        "w": 16, "h": 16, "round": 1, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 20], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 6, "y": 6, "hp": 70, "hpMax": 70,
+                "bArm": 115, "bArmMax": 115, "hArm": 115, "hArmMax": 115,
+                "fat": 4, "fatMax": 110, "ap": 6, "apMax": 9,
+                "msk": 55, "rsk": 82, "mdef": 10, "rdef": 15, "init": 95,
+                "dMin": 50, "dMax": 70, "mor": 3, "pAp": 3, "pMaxR": 6,
+                "isRng": true, "isXbow": true, "isLoad": false, "ammo": 10, "turnDone": 0,
+                "skSlots": [
+                    ["actives.reload_bolt", 4, 15, 0, 0, 0, 8, 100, 0, 0, 0],
+                    ["actives.shoot_bolt", 3, 4, 1, 6, 15, 5, 100, 0, 100, 137]
+                ]
+            },
+            {
+                "id": 20, "side": 1, "x": 10, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 140, "bArmMax": 140, "hArm": 140, "hArmMax": 140,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 15, "rdef": 10, "init": 80,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_rl, ruid_rl, smaps_rl) = parse_live_public_json_with_skill_maps(&payload_rl, 508).expect("parse reload");
+    let mat_rl = crate::policy::probe_regime_base_action(&st_rl, ruid_rl, 0)
+        .expect("Unloaded Crossbowman with 6 AP and ammo=10 must materialize reload_bolt");
+    assert_eq!(mat_rl.kind, crate::policy::RELOAD_KIND, "Expected RELOAD_KIND (58), got {:?}", mat_rl);
+    assert_eq!(
+        smaps_rl[ruid_rl].resolve_selected_skill_id(&st_rl.actors[ruid_rl], &mat_rl),
+        "actives.reload_bolt"
+    );
 }
 
 #[test]
