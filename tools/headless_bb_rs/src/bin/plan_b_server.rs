@@ -22,7 +22,7 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
     DEFAULT_S2_CONTACT_COVERAGE, DEFAULT_S2_HALVING, DEFAULT_S2_SYM_CRN,
     DEFAULT_S2_VAR_UCB, DEFAULT_CORE_TIEBREAK, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
-    DEFAULT_WIDE_BUDGET, DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS, DEFAULT_WIDE_ROUTINE_BUDGET_MS,
+    DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS, DEFAULT_WIDE_ROUTINE_BUDGET_MS,
 };
 use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND};
 use headless_bb_rs::search::{load_afterstate_head_file, set_expected_afterstate_prior};
@@ -1321,7 +1321,9 @@ fn server_main() {
     let mut eb_z = DEFAULT_EB_Z;
     let mut eb_min_adv = DEFAULT_EB_MIN_ADV;
     let mut default_tie_eps = DEFAULT_PURE_PLAN_B_TIE_EPS;
-    let mut wide_budget = DEFAULT_WIDE_BUDGET;
+    // Production deployment enables Track 2 tiered wide budget (2-4s, 5000ms dynamic /health handshake) by default;
+    // pass `--standard-budget` or `--no-wide-budget` to force legacy 500/1000/1500ms mode.
+    let mut wide_budget = true;
 
     let args: Vec<String> = std::env::args().collect();
     let mut i = 1usize;
@@ -1413,6 +1415,10 @@ fn server_main() {
             }
             "--wide-budget" => {
                 wide_budget = true;
+                i += 1;
+            }
+            "--standard-budget" | "--no-wide-budget" => {
+                wide_budget = false;
                 i += 1;
             }
             _ => {
@@ -1704,6 +1710,11 @@ fn server_main() {
     let default_expected_afterstate = gen_tag == "gen88";
     let _ = set_expected_afterstate_prior(default_expected_afterstate);
     println!("[AI] Expected afterstate prior: {}", default_expected_afterstate);
+    if wide_budget {
+        println!("[AI] Budget mode: tiered-wide (routine=700ms, mid-crit=1450ms, heavy-crit=2800/3400ms, cap=4000ms, client-timeout=5000ms)");
+    } else {
+        println!("[AI] Budget mode: standard (routine=500ms, crit=1000ms, cap=1000ms, client-timeout=1500ms)");
+    }
 
     let mut enemy_bc_loaded = false;
     if !disable_ebc {
