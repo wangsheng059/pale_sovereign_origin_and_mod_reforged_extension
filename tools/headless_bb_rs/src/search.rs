@@ -2797,8 +2797,41 @@ fn descend_puct_to_frontier(
     }
 }
 
+/// The paired decision gate cannot promote an alternative below this count.
+pub(crate) const MIN_EB_PAIRS: u32 = 8;
+
+/// Use the public board before any fog sampling. Match the existing small-contact
+/// budget tiers and also protect a depleted core when summons outnumber it.
+fn needs_contact_coverage(public: &FlatBattleState) -> bool {
+    if public.legacy_g82 || public.round <= 2 {
+        return false;
+    }
+    let mut allies = 0;
+    let mut foes = 0;
+    for (i, a) in public.actors[..public.n_actors].iter().enumerate() {
+        if !a.alive() || a.non_combatant() || a.is_immobile_mortar() {
+            continue;
+        }
+        if a.side != 0 {
+            foes += 1;
+        } else if i < public.init_actor_count && !a.is_summon() && !a.is_lich() {
+            allies += 1;
+        }
+    }
+    foes > 0 && (foes <= 7 || allies <= 4)
+}
+
+/// Allocate at most half a wave to under-sampled contenders, once per arm.
+/// Only completed pairs count. The rest of the wave keeps adaptive allocation.
+fn coverage_slot(contenders: &[usize], counts: &[u32], scheduled: &[u32]) -> Option<usize> {
+    contenders.iter().copied()
+        .filter(|&a| counts[a] < MIN_EB_PAIRS && scheduled[a] == 0)
+        .min_by_key(|&a| counts[a])
+}
+
 /// Gen 79/80 Shared-Arena Two-Phase Strictly-Symmetric Wave-Batched Multi-Unit 4090-Prior PUCT Engine!
 fn run_wave_batched_puct_gen79(
+    cover_contact: bool,
     beliefs: &[FlatBattleState],
     root_uid: usize,
     cands: &[CandidateAction],
@@ -3512,6 +3545,9 @@ fn run_wave_batched_puct_gen79(
     let mut contenders: Vec<usize> = select_stage2_contenders(&cands, &scored_alts, max_contenders, s2_brake_slot);
     let mut n_cont = contenders.len().max(1);
     let mut s2_halved = false;
+    let cover = cover_contact && eff_leaf_mode == 4 && !s2_halving
+        && !ort_eval::is_rayon_sampling_active();
+    let early_floor = if cover { MIN_EB_PAIRS } else { 4 };
 
     let mut g_diff_sum = vec![0.0f64; k];
     let mut g_diff_sq = vec![0.0f64; k];
@@ -3649,10 +3685,10 @@ fn run_wave_batched_puct_gen79(
                 }
             }
             // Zero-regret routine early stop: lowered UCB ceiling (`< 0.8`) for Gen 86 low-threshold EB gate!
-            if min_cn >= 4 && g_pair_n[max_ucb_a] >= 8 && max_ucb < 0.8 {
+            if min_cn >= early_floor && g_pair_n[max_ucb_a] >= MIN_EB_PAIRS && max_ucb < 0.8 {
                 break;
             }
-            if (sim_cap > 0 || s2_elapsed >= early_win_ms) && min_cn >= 4 && g_pair_n[best_a1] >= 18 && (best_m1 - 1.96 * best_se1) >= 16.0 {
+            if (sim_cap > 0 || s2_elapsed >= early_win_ms) && min_cn >= early_floor && g_pair_n[best_a1] >= 18 && (best_m1 - 1.96 * best_se1) >= 16.0 {
                 let beats_second = if n_cont <= 1 {
                     true
                 } else {
@@ -3668,6 +3704,13 @@ fn run_wave_batched_puct_gen79(
         let mut chosen_alts = Vec::with_capacity(n_pairs);
         let mut vloss = vec![0u32; k];
         for pi in 0..n_pairs {
+            if cover && wave >= s2_warm_waves && pi < n_pairs / 2 {
+                if let Some(a) = coverage_slot(&contenders, &g_pair_n, &vloss) {
+                    vloss[a] += 1;
+                    chosen_alts.push(a);
+                    continue;
+                }
+            }
             let alt = if wave < s2_warm_waves {
                 contenders[((wave as usize) * n_pairs + pi) % n_cont]
             } else {
@@ -4097,6 +4140,7 @@ pub fn ismcts_search(
     // === ATOMIC MODE: Gen 79/80 Wave-Batched Multi-Unit 4090-Prior Adversarial PUCT ===
     if !mode_macro {
         let mut out_res = run_wave_batched_puct_gen79(
+            needs_contact_coverage(&pub_root),
             &beliefs,
             root_uid,
             &cands,
@@ -7830,4 +7874,57 @@ fn batch_eval_afterstate_priors_ort(
         out.push(probs);
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod contact_coverage_tests {
+    use super::*;
+
+    #[test]
+    fn unfinished_pairs_get_one_slot_before_exploitation() {
+        let arms = [1, 2, 3, 4];
+        let counts = [95, 8, 7, 3, 77];
+        let mut scheduled = [0; 5];
+        assert_eq!(coverage_slot(&arms, &counts, &scheduled), Some(3));
+        scheduled[3] = 1;
+        assert_eq!(coverage_slot(&arms, &counts, &scheduled), Some(2));
+        scheduled[2] = 1;
+        assert_eq!(coverage_slot(&arms, &counts, &scheduled), None);
+        // Failed or truncated work is not counted at the next wave.
+        assert_eq!(coverage_slot(&arms, &counts, &[0; 5]), Some(3));
+        assert_eq!(coverage_slot(&[1, 4], &counts, &[0; 5]), None);
+    }
+
+    #[test]
+    fn contact_gate_ignores_hidden_enemy_roles_and_keeps_openings() {
+        let mut st = crate::procgen::generate_procedural_battle(67123, 1, 0, 1);
+        st.legacy_g82 = false;
+        st.is_mirror = false;
+        let friend = st.actors[..st.n_actors].iter().position(|a| a.side == 0 && a.alive()).unwrap();
+        let enemy = st.actors[..st.n_actors].iter().position(|a| a.side == 1 && a.alive()).unwrap();
+        let tile = st.actors[enemy].tile as usize;
+        for a in &mut st.actors[..st.n_actors] {
+            if a.side == 1 { a.flags2 &= !FL2_PUBLIC_VIS_ROUND; }
+        }
+        std::sync::Arc::make_mut(&mut st.map).hides_entity[tile] = 1;
+        st.round = 5;
+        let a = st.clone_public_belief(0, false);
+        assert!(!a.actors[enemy].alive());
+        st.actors[enemy].flags |= FL_IS_RANGED | FL_IS_BOW;
+        let b = st.clone_public_belief(0, false);
+        assert_eq!(needs_contact_coverage(&a), needs_contact_coverage(&b));
+        assert_eq!(crate::plan_b_eval::effective_phase_eb_g_open(&a, friend),
+                   crate::plan_b_eval::effective_phase_eb_g_open(&b, friend));
+        st.actors[enemy].flags2 |= FL2_PUBLIC_VIS_ROUND;
+        let mut revealed = st.clone_public_belief(0, false);
+        revealed.round = 1;
+        assert!(!needs_contact_coverage(&revealed));
+        revealed.round = 5;
+        for i in 0..revealed.n_actors {
+            if i != enemy && revealed.actors[i].side == 1 { revealed.actors[i].flags &= !FL_ALIVE; }
+        }
+        assert!(needs_contact_coverage(&revealed));
+        revealed.legacy_g82 = true;
+        assert!(!needs_contact_coverage(&revealed));
+    }
 }

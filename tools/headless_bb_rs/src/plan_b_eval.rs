@@ -506,7 +506,7 @@ pub fn select_eb_contender(
     let mut tau_sum = 0.0f64;
     let mut tau_cnt = 0usize;
     for i in 1..k {
-        if cand_visits.get(i).copied().unwrap_or(0) >= 8 {
+        if cand_visits.get(i).copied().unwrap_or(0) >= crate::search::MIN_EB_PAIRS {
             let d = cand_diff[i];
             let se = cand_se.get(i).copied().unwrap_or(0.0).max(0.35);
             tau_sum += (d * d - se * se).max(0.0);
@@ -522,7 +522,7 @@ pub fn select_eb_contender(
     let mut best_eb = 0.0f64;
     for i in 1..k {
         let v_cnt = cand_visits.get(i).copied().unwrap_or(0);
-        if v_cnt < 8 {
+        if v_cnt < crate::search::MIN_EB_PAIRS {
             continue;
         }
         let d_i = cand_diff[i];
@@ -1015,7 +1015,7 @@ pub fn decide_plan_b_on_state(
         // Preserves opening protection (`eb_z >= 1.05, tie_eps >= 1.00, eb_min_adv >= 1.00` at `go == 1.0`)
         // even when engaged thresholds (`go < 0.25`) are lowered in Stage 3.2 ablation!
         let (eff_eb_z, eff_tie_eps, eff_eb_min_adv) = if cfg.phase_eb {
-            let go = effective_phase_eb_g_open(state, root_uid);
+            let go = effective_phase_eb_g_open(&pub_state, root_uid);
             let open_z = (cfg.eb_z + 0.30).max(1.05);
             let open_tie = (cfg.tie_eps + 0.50).max(1.00);
             let open_min = (cfg.eb_min_adv + 0.50).max(1.00);
