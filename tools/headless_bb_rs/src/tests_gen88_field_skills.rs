@@ -194,6 +194,32 @@ fn step_attack_respects_executor_terrain_guard_and_keeps_lethal_exception() {
 }
 
 #[test]
+fn step_attack_keeps_live_high_ground_guard_after_using_a_skill() {
+    let mut a = unit(1, 0, 4, 5);
+    a["stepFloor"] = json!(0);
+    a["skSlots"] = json!([["actives.bash", 4, 12, 1, 1, 0, 9, 100, 0, 100, 133]]);
+    let (mut b, u) = parse_live_public_json(&live(vec![a, unit(2, 1, 6, 5)]), 807).unwrap();
+    let has_step = |s: &FlatBattleState| {
+        generate_candidates_unpruned_rs(s, u).iter().any(|c| {
+            c.kind == STEP_AND_ATTACK_KIND
+                && c.target_uid == 1
+                && s.map.pos_x[c.dest_tile as usize] == 5
+                && s.map.pos_y[c.dest_tile as usize] == 5
+        })
+    };
+    assert!(!has_step(&b));
+    b.actors[u].used_skill = 1;
+    assert!(
+        !has_step(&b),
+        "using a skill must not release the terrain guard"
+    );
+
+    // The same landing is reachable when the executor does not require a hold.
+    b.actors[u].live_step_floor = i8::MIN;
+    assert!(has_step(&b));
+}
+
+#[test]
 fn step_attack_blocks_unpinned_melee_three_tiles_from_landing() {
     let mut a = unit(1, 0, 4, 5);
     a["isRng"] = json!(true);

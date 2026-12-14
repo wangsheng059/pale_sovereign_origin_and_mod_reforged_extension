@@ -698,7 +698,7 @@ pub(super) fn add_movement_actions(
                     let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
                     if df >= pri.min_r && df <= max_r_eff && (pri.is_ranged || dl.abs() <= 1) && (!pri.is_ranged || has_los(&b.map, t, fe.tile)) {
                         if ((holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c)
-                            || (!pri.is_ranged && my_zoc == 0 && t_lvl <= a.live_step_floor && a.used_skill == 0))
+                            || (!pri.is_ranged && my_zoc == 0 && t_lvl <= a.live_step_floor))
                             && !(fe.hp <= 25 || fe.hp_pct() <= 0.40)
                         {
                             continue;
