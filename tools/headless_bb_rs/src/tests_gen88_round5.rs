@@ -3209,3 +3209,81 @@ fn test_scheme_a_4_active_stance_forbids_self_breaking_move() {
         .expect("9-AP Spear Shieldbearer at d=2 vs 2 foes must materialize Spearwall");
     assert_eq!(mat_pre.kind, 35, "Expected spearwall (kind=35), got {:?}", mat_pre);
 }
+
+#[test]
+fn test_scheme_a_5_spearwall_smart_enemy_avoidance_and_humanoid_gate() {
+    // Case A: Disciplined humanoid enemy (Noble Footman) with a Spearwall player directly ahead at (6,6)
+    // and an un-spearwalled ally at (6,8) must route AROUND the Spearwall (adj_hostile_spearwall_count == 0)
+    // in BOTH `step_actor_regime` and `generate_enemy_bc_cands`!
+    let mut b = make_flat_state(510);
+    let spw_u = add_actor(&mut b, 0, 6, 6);
+    b.actors[spw_u].effects |= EFF_SPEARWALL;
+    b.actors[spw_u].skills |= SK_PRIMARY_MELEE | SK_SPEARWALL;
+    let ally_u = add_actor(&mut b, 0, 6, 8);
+    b.actors[ally_u].skills |= SK_PRIMARY_MELEE;
+    let noble_u = add_actor(&mut b, 1, 8, 7);
+    b.actors[noble_u].skills |= SK_PRIMARY_MELEE;
+    b.actors[noble_u].ap = 9;
+    b.actors[noble_u].ap_max = 9;
+
+    let mut b_reg = b.fast_clone(511);
+    let r_reg = crate::policy::step_actor_regime(&mut b_reg, noble_u, crate::policy::REGIME_ENEMY_AGGRO);
+    assert_eq!(r_reg, 1, "Noble Footman must move rather than freeze");
+    assert_eq!(
+        crate::policy::adj_hostile_spearwall_count(&b_reg, b_reg.actors[noble_u].tile, 1),
+        0,
+        "Disciplined humanoid enemy must route AROUND active Spearwall in step_actor_regime! tile={}",
+        b_reg.actors[noble_u].tile
+    );
+
+    let (ebc_cands, n_ebc) = crate::enemy_bc::generate_enemy_bc_cands(&b, noble_u);
+    let adv_c = (0..n_ebc)
+        .map(|i| ebc_cands[i])
+        .find(|c| c.act_type == crate::enemy_bc::EACT_MOVE_ADVANCE)
+        .expect("Noble Footman must have EACT_MOVE_ADV candidate");
+    assert_eq!(
+        crate::policy::adj_hostile_spearwall_count(&b, adv_c.dest_tile, 1),
+        0,
+        "Disciplined humanoid enemy EBC advance must route AROUND active Spearwall! dest={}",
+        adv_c.dest_tile
+    );
+
+    // Case B: Mindless Zombie (FL_UNDEAD && !FL_SKELETON) STILL classifies as a rusher and walks straight toward Spearwall!
+    let mut b_zom = make_flat_state(512);
+    let z_spw = add_actor(&mut b_zom, 0, 6, 6);
+    b_zom.actors[z_spw].effects |= EFF_SPEARWALL;
+    b_zom.actors[z_spw].skills |= SK_PRIMARY_MELEE | SK_SPEARWALL;
+    let zom_u = add_actor(&mut b_zom, 1, 8, 6);
+    b_zom.actors[zom_u].flags |= FL_UNDEAD;
+    b_zom.actors[zom_u].skills |= SK_PRIMARY_MELEE;
+    assert!(crate::policy::is_spearwall_rusher_rs(&b_zom.actors[zom_u]));
+    assert!(!crate::policy::is_spearwall_rusher_rs(&b.actors[noble_u]));
+
+    // Case C: 4-man player company on open flat ground vs 3 Noble Footmen -> Spear Shieldbearer must NOT waste R1 `base` on Spearwall,
+    // whereas the SAME 4-man company facing Zombies DOES auto-cast `base` Spearwall!
+    let mut b_hum = make_flat_state(513);
+    b_hum.round = 1;
+    let sp = add_actor(&mut b_hum, 0, 6, 6);
+    b_hum.actors[sp].flags |= FL_HAS_SHIELD;
+    b_hum.actors[sp].skills |= SK_PRIMARY_MELEE | SK_SPEARWALL | SK_SHIELDWALL;
+    let _a1 = add_actor(&mut b_hum, 0, 6, 7);
+    let _a2 = add_actor(&mut b_hum, 0, 6, 8);
+    let _a3 = add_actor(&mut b_hum, 0, 5, 7);
+    let _e1 = add_actor(&mut b_hum, 1, 8, 6);
+    let _e2 = add_actor(&mut b_hum, 1, 8, 7);
+    let _e3 = add_actor(&mut b_hum, 1, 8, 8);
+    let mat_hum = crate::policy::probe_regime_base_action(&b_hum, sp, 0);
+    assert!(
+        mat_hum.map_or(true, |c| c.kind != 35),
+        "Open-field 4-man squad vs disciplined humanoids must NOT auto-cast base Spearwall! got {:?}",
+        mat_hum
+    );
+
+    let mut b_rush = b_hum.fast_clone(514);
+    b_rush.actors[_e1].flags |= FL_UNDEAD;
+    b_rush.actors[_e2].flags |= FL_UNDEAD;
+    b_rush.actors[_e3].flags |= FL_UNDEAD;
+    let mat_rush = crate::policy::probe_regime_base_action(&b_rush, sp, 0)
+        .expect("4-man squad vs Zombies at d=2 must still auto-cast base Spearwall");
+    assert_eq!(mat_rush.kind, 35, "Expected base Spearwall (35) vs Zombies, got {:?}", mat_rush);
+}

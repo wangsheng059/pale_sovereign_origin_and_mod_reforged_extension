@@ -1987,6 +1987,8 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
         let mut skel_form_fat = 0i16;
 
         let nearest_foe_tile = b.actors[nearest_foe].tile;
+        let has_hostile_spw = !crate::policy::is_spearwall_rusher_rs(&a)
+            && foes[..nf].iter().any(|&fi| (b.actors[fi].effects & EFF_SPEARWALL) != 0);
         let want_sa = a.ap >= pri.ap_cost + 2 && (!pri.is_ranged || has_usable_ammo(&a));
         let want_ssw = can_sw && a.ap >= sw_ap + 2 && min_ed <= 6;
 
@@ -2009,7 +2011,8 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
             cand_fats[n_ct] = m_fat;
             n_ct += 1;
             if a.ap - m_ap >= 2 && zoc_count_at(b, nb, side) == 0 {
-                let dn = b.map.tile_dist(nb, nearest_foe_tile);
+                let spw_d_pen = if has_hostile_spw && crate::policy::adj_hostile_spearwall_count(b, nb, side) > 0 { 6 } else { 0 };
+                let dn = b.map.tile_dist(nb, nearest_foe_tile) + spw_d_pen;
                 if dn < ring1_d {
                     ring1_d = dn;
                     ring1_best = nb;
@@ -2071,6 +2074,11 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
             }
             let elev = b.map.levels[t as usize] as f32;
             let dz = zoc_count_at(b, t, side) as f32;
+            let spw_pen = if has_hostile_spw {
+                (crate::policy::adj_hostile_spearwall_count(b, t, side) as f32) * 52.0
+            } else {
+                0.0
+            };
             let mut adj_al = 0i32;
             let mut adj_sh_al = 0i32;
             let mut sh_in_front = false;
@@ -2091,7 +2099,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
             }
             if best_local_foe >= 0 && (!pri.is_ranged || dz == 0.0) {
                 let pike_screen_b = if is_skel && !a.has_shield() && a.pri_max_r >= 2 && sh_in_front && dz == 0.0 { 28.0 } else { 0.0 };
-                let sc = best_local_sc + elev * 10.0 - dz * 8.0 + (adj_al as f32) * 3.0 + pike_screen_b;
+                let sc = best_local_sc + elev * 10.0 - dz * 8.0 - spw_pen + (adj_al as f32) * 3.0 + pike_screen_b;
                 if sc > best_sa_sc {
                     best_sa_sc = sc;
                     best_sa_t = t;
@@ -2104,7 +2112,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                 && (!a.uses_fatigue() || a.fat + m_fat + sw_fat <= a.fat_max)
             {
                 let phalanx_b = if is_skel { (adj_sh_al as f32) * 18.0 } else { (adj_sh_al as f32) * 6.0 };
-                let sc = (5 - d_near) as f32 * 12.0 + (adj_al as f32) * 8.0 + phalanx_b + elev * 8.0 - dz * 3.0;
+                let sc = (5 - d_near) as f32 * 12.0 + (adj_al as f32) * 8.0 + phalanx_b + elev * 8.0 - dz * 3.0 - spw_pen;
                 if sc > best_ssw_sc {
                     best_ssw_sc = sc;
                     best_ssw_t = t;
@@ -2115,10 +2123,10 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
             // Gen 87 Pillar 2: Ancient Skeleton phalanx shield-line & rear-pike 1-hex-behind-shield formation prototype
             if is_skel {
                 let sf_sc = if a.has_shield() && adj_sh_al >= 1 && d_near <= 4 {
-                    (adj_sh_al as f32) * 24.0 + (5 - d_near) as f32 * 8.0 + elev * 6.0
+                    (adj_sh_al as f32) * 24.0 + (5 - d_near) as f32 * 8.0 + elev * 6.0 - spw_pen
                         + if ap_rem >= sw_ap { 10.0 } else { 0.0 }
                 } else if !a.has_shield() && a.pri_max_r >= 2 && sh_in_front && dz == 0.0 && (2..=3).contains(&d_near) {
-                    55.0 + if d_near == 2 { 25.0 } else { 0.0 } + elev * 6.0
+                    55.0 + if d_near == 2 { 25.0 } else { 0.0 } + elev * 6.0 - spw_pen
                 } else {
                     -1e9
                 };
@@ -2130,6 +2138,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                 }
             }
             let flank_sc = elev * 14.0
+                - spw_pen
                 + if a.is_ranged() {
                     (6 - (d_near - 4).abs()) as f32 * 8.0 - dz * 25.0
                 } else {
@@ -2218,10 +2227,24 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
 
         // 6b. Fast greedy multi-step Advance walk toward nearest foe (up to 4 steps = <=24 neighbor checks!)
         {
+            let mut adv_tgt_tile = nearest_foe_tile;
+            if has_hostile_spw && (b.actors[nearest_foe].effects & EFF_SPEARWALL) != 0 {
+                let mut best_non_spw_d = min_ed + 4;
+                for &fi in &foes[..nf] {
+                    if (b.actors[fi].effects & EFF_SPEARWALL) == 0 {
+                        let d_ns = b.map.tile_dist(a.tile, b.actors[fi].tile);
+                        if d_ns < best_non_spw_d {
+                            best_non_spw_d = d_ns;
+                            adv_tgt_tile = b.actors[fi].tile;
+                        }
+                    }
+                }
+            }
             let mut cur = a.tile;
+            let mut prev_t = -1i16;
             let mut ap_used = 0i16;
             let mut fat_used = 0i16;
-            let mut cur_d = min_ed;
+            let mut cur_d = b.map.tile_dist(cur, adv_tgt_tile);
             for _step in 0..4 {
                 if zoc_count_at(b, cur, side) > 0 && cur != a.tile { break; }
                 let mut nxt = -1i16;
@@ -2231,12 +2254,19 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                 let mut nxt_d = cur_d;
                 for dir in 0..6 {
                     let nb = b.map.neighbors[cur as usize][dir];
-                    if !can_step(cur, nb) { continue; }
+                    if nb == a.tile || nb == prev_t || !can_step(cur, nb) { continue; }
                     let (sa, sf) = step_ap_fat_of(cur, nb);
                     if ap_used + sa > a.ap || (a.uses_fatigue() && a.fat + fat_used + sf > a.fat_max) { continue; }
-                    let d = b.map.tile_dist(nb, nearest_foe_tile);
-                    if d >= cur_d { continue; }
-                    let sc = (cur_d - d) as f32 * 14.0 + (b.map.levels[nb as usize] as f32) * 4.0 - (sa as f32) * 1.5;
+                    let d = b.map.tile_dist(nb, adv_tgt_tile);
+                    if d >= cur_d && !has_hostile_spw { continue; }
+                    if d > cur_d { continue; }
+                    let adv_spw_pen = if has_hostile_spw {
+                        (crate::policy::adj_hostile_spearwall_count(b, nb, side) as f32) * 52.0
+                    } else {
+                        0.0
+                    };
+                    if has_hostile_spw && d == cur_d && adv_spw_pen > 0.0 { continue; }
+                    let sc = (cur_d - d) as f32 * 14.0 + (b.map.levels[nb as usize] as f32) * 4.0 - adv_spw_pen - (sa as f32) * 1.5;
                     if sc > nxt_sc {
                         nxt_sc = sc;
                         nxt = nb;
@@ -2246,6 +2276,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
                     }
                 }
                 if nxt < 0 { break; }
+                prev_t = cur;
                 cur = nxt;
                 ap_used += nxt_ap;
                 fat_used += nxt_fat;

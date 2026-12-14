@@ -64,9 +64,10 @@ pub use control::{
 };
 pub use crusader::execute_crusader_skill_rs;
 pub use defense::{
-    SpearwallPotentialRs, can_walk_and_match_rotation_swings, evaluate_riposte_window_rs,
-    evaluate_spearwall_potential_rs, reach2_tile_turn_exposure, riposte_counter_risk_rs,
-    shield_bash_fat, shieldwall_costs, shieldwall_precontact_threat,
+    SpearwallPotentialRs, adj_hostile_spearwall_count, can_walk_and_match_rotation_swings,
+    evaluate_riposte_window_rs, evaluate_spearwall_potential_rs, is_spearwall_rusher_rs,
+    reach2_tile_turn_exposure, riposte_counter_risk_rs, shield_bash_fat, shieldwall_costs,
+    shieldwall_precontact_threat,
 };
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;

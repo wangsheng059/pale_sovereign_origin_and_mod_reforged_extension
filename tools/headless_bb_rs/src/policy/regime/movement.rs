@@ -182,6 +182,8 @@ pub(super) fn try_movement(
             let (anc_tile_m, anc_cnt_m, _) = melee_formation_anchor_tile(b, uid, side);
             let cur_anc_d_m = if anc_tile_m >= 0 { b.map.tile_dist(a.tile, anc_tile_m) } else { 0 };
             let arm_breaker_m = is_armor_breaker_melee(&a);
+            let has_hostile_spw_m = !crate::policy::is_spearwall_rusher_rs(&a)
+                && foes.iter().any(|&fi| (b.actors[fi].effects & EFF_SPEARWALL) != 0);
 
             for ri in 0..rg.n_reach {
                 let t = rg.reachable[ri];
@@ -333,8 +335,13 @@ pub(super) fn try_movement(
                 } else {
                     0.0
                 };
+                let spw_pen_m = if has_hostile_spw_m {
+                    (crate::policy::adj_hostile_spearwall_count(b, t, side) as f32) * 52.0
+                } else {
+                    0.0
+                };
                 let sc = -((nm - ideal).abs() as f32) * 10.0 + lvl_b + open_flank_b + hit_b + flank_b + arm_breaker_pos_b + aggro_pos_b + lw_tile_b
-                    - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - (rg.best_ap[tu] as f32) * 0.5;
+                    - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - (rg.best_ap[tu] as f32) * 0.5;
                 if sc > cur_score + 1.0 && sc > best_sc {
                     best_sc = sc;
                     best_t = t;

@@ -389,7 +389,13 @@ pub(super) fn try_attacks_and_walls(
     {
         let spw = evaluate_spearwall_potential_rs(b, uid);
         let spw_ok = if a.side == 0 {
+            // In open-field squad battles, intelligent humanoids/skeletons route around Spearwall rather than charging into it;
+            // only auto-cast default `base` Spearwall vs rushers (Zombies/Beasts/Chargers), on chokes/high ground, or in <=2-man stands.
+            let has_spw_val_ctx = spw.unscreened_rusher_total >= 1
+                || spw.on_choke_or_high_ground
+                || spw.n_living_allies <= 2;
             spw.valid_for_cand
+                && has_spw_val_ctx
                 && b.round <= 3
                 && min_ed >= 2
                 && min_ed <= 3

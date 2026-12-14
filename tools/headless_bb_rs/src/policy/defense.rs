@@ -24,6 +24,44 @@ pub fn shield_bash_fat(a: &FlatActor) -> i16 {
     if (a.perks & PERK_SHIELD_MASTERY) != 0 { 11 } else { 15 }
 }
 
+/// Returns `true` if `e` is a mindless rusher / beast / charger that walks into Spearwall in live Battle Brothers
+/// (Zombies, Beasts, Orc Young/Berserker chargers), as opposed to disciplined humanoids/skeletons that route around it.
+#[inline]
+pub fn is_spearwall_rusher_rs(e: &FlatActor) -> bool {
+    (e.flags & FL_BEAST) != 0
+        || (e.flags2 & FL2_HAS_CHARGE) != 0
+        || ((e.flags & FL_UNDEAD) != 0
+            && (e.flags & FL_SKELETON) == 0
+            && (e.flags & FL_HVT_CASTER) == 0
+            && (e.flags2 & FL2_IS_ENEMY_GHOST) == 0)
+}
+
+/// Count active hostile Spearwall actors adjacent (within level diff <= 1) to `tile`.
+#[inline]
+pub fn adj_hostile_spearwall_count(b: &FlatBattleState, tile: i16, my_side: u8) -> i32 {
+    if tile < 0 {
+        return 0;
+    }
+    let tu = tile as usize;
+    let t_lvl = b.map.levels[tu];
+    let mut cnt = 0i32;
+    for d in 0..6 {
+        let nb = b.map.neighbors[tu][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            let eu = b.occ_actor[nb as usize] as usize;
+            let ea = &b.actors[eu];
+            if ea.alive()
+                && ea.side != my_side
+                && (ea.effects & EFF_SPEARWALL) != 0
+                && (t_lvl - b.map.levels[nb as usize]).abs() <= 1
+            {
+                cnt += 1;
+            }
+        }
+    }
+    cnt
+}
+
 /// Gen 87 Pillar 0 #5: 1:1 Rust geometric mirror of Squirrel `evaluateSpearwallPotential`
 /// (`battle_assessment.nut:1670-1801`). Enforces ally screening exclusion, open facing neighbor,
 /// and post-contact tightening (`engaged_allies_pre > 0` requires `d == 2` or unscreened charger `d <= 3`).
@@ -33,10 +71,12 @@ pub struct SpearwallPotentialRs {
     pub unscreened_total: i32,
     pub unscreened_dist2: i32,
     pub unscreened_charger_dist3: i32,
+    pub unscreened_rusher_total: i32,
     pub engaged_allies_pre: i32,
     pub n_allies_within_2: i32,
     pub n_living_allies: i32,
     pub has_charger_or_beast_threat: bool,
+    pub on_choke_or_high_ground: bool,
     pub valid_for_cand: bool,
 }
 
@@ -66,6 +106,15 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
         }
     }
 
+    let mut adj_blk_self = 0i32;
+    for d in 0..6 {
+        let nb = b.map.neighbors[au][d];
+        if nb < 0 || b.map.static_blocked[nb as usize] != 0 {
+            adj_blk_self += 1;
+        }
+    }
+    let mut min_unscr_foe_lvl: i8 = 99;
+
     for i in 0..b.n_actors {
         let e = &b.actors[i];
         if !e.alive() || e.non_combatant() || e.is_immobile_mortar() || e.side == side || e.tile < 0 || e.morale == MORALE_FLEEING {
@@ -75,6 +124,7 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
             continue;
         }
         let df = b.map.tile_dist(a.tile, e.tile);
+        let is_rusher = is_spearwall_rusher_rs(e);
         let is_charger = (e.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0 || (e.flags & FL_BEAST) != 0;
         let max_df = if is_charger { 5 } else { 4 };
         if df < 2 || df > max_df {
@@ -127,8 +177,12 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
         }
         res.open_facing_hexes = res.open_facing_hexes.max(open_for_e);
         res.unscreened_total += 1;
+        min_unscr_foe_lvl = min_unscr_foe_lvl.min(b.map.levels[e.tile as usize]);
         if df == 2 {
             res.unscreened_dist2 += 1;
+        }
+        if is_rusher {
+            res.unscreened_rusher_total += 1;
         }
         if is_charger {
             res.has_charger_or_beast_threat = true;
@@ -137,6 +191,8 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
             }
         }
     }
+
+    res.on_choke_or_high_ground = adj_blk_self >= 2 || (min_unscr_foe_lvl < 99 && a_lvl > min_unscr_foe_lvl);
 
     // Rule 3: Line cohesion & post-contact tightening (`engaged_allies_pre > 0` forbids backrow d>=3 non-charger Spearwall).
     let line_ok = res.n_allies_within_2 >= 1 || res.n_living_allies <= 2;

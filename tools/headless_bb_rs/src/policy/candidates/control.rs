@@ -77,7 +77,13 @@ pub(super) fn add_defensive_actions(
     {
         let spw_pot = evaluate_spearwall_potential_rs(b, uid);
         if spw_pot.valid_for_cand {
-            let spw_prio = if has_orc_charger_threat || has_beast_rush_threat || spw_pot.has_charger_or_beast_threat || b.squad_line_anchor == 2 { 93 } else { 85 };
+            let spw_prio = if has_orc_charger_threat || has_beast_rush_threat || spw_pot.has_charger_or_beast_threat || spw_pot.unscreened_rusher_total >= 1 || b.squad_line_anchor == 2 {
+                93
+            } else if spw_pot.on_choke_or_high_ground {
+                82
+            } else {
+                64
+            };
             push_cand_dedup(alts, CandidateAction::with_slot(35, spw_slot, a.tile, -1, spw_prio));
         }
     }
