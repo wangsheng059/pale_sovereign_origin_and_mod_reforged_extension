@@ -752,7 +752,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local minY = mapH - 1;
     local maxY = 0;
     local rootID = _actor.getID();
-    local rootUid = 0;
+    local rootUid = -1;
     local freeSkel = 0;
     local freeZomb = 0;
     local lichDep = false;
@@ -809,6 +809,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         }
     }
 
+    // Scheme A (>64 fail-closed guard): never silently truncate a >64-unit battle or drop the active actor.
+    // Returning null hands control directly to full-board local Plan A at zero latency until <=64 visible units remain.
+    if (visActors.len() > 64 || !(rootID in visIds))
+        return null;
+
     foreach (fi, fList in ::Tactical.Entities.getAllInstances())
     {
         foreach (u in fList)
@@ -852,7 +857,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             }
 
             local idx = actorParts.len();
-            if (idx >= 64) break;
+            if (idx >= 64) return null;
             if (u.getID() == rootID) rootUid = idx;
 
             local tx = ut.SquareCoords.X;
@@ -3088,7 +3093,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         }
     }
 
-    if (actorParts.len() <= 1)
+    if (actorParts.len() <= 1 || rootUid < 0)
         return null;
 
     // Sparse non-flat / obstacle / bush tiles + strictly-visible corpses inside active combat bounding box
@@ -5399,6 +5404,12 @@ if (::Hooks.hasMod("mod_reforged"))
                     || actLive.getID() != F.PlanB.InFlightActorID)
                 {
                     staleReason = "actor_mismatch";
+                }
+                else if (("resolved_root_id" in _data) && _data.resolved_root_id != null && _data.resolved_root_id.tointeger() >= 0
+                    && _data.resolved_root_id.tointeger() != F.PlanB.InFlightActorID)
+                {
+                    staleReason = "resolved_root_mismatch";
+                    F.PlanB.DoneKeys[deliveredKey] <- true;
                 }
                 else if (actLive.getActionPoints() != F.PlanB.InFlightAP)
                 {

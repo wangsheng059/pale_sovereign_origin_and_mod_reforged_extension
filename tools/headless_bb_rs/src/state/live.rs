@@ -259,17 +259,26 @@ fn parse_live_public_value_inner(
 
     let root_id_match = v.get("rootId").and_then(|x| x.as_i64()).unwrap_or(-1);
     let mut root_uid = 0usize;
+    let mut root_found = false;
     let mut ext_ids: [i64; MAX_ACTORS] = [-1; MAX_ACTORS];
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
     let mut has_live_reach_arr: [bool; MAX_ACTORS] = [false; MAX_ACTORS];
     let mut skill_maps: Vec<LiveActorSkillMap> = Vec::new();
     if let Some(raw_a) = v.get("actors").and_then(|x| x.as_array()) {
-        for av in raw_a.iter().take(MAX_ACTORS) {
+        if raw_a.len() > MAX_ACTORS {
+            return Err(format!(
+                "actors_overflow: {} > MAX_ACTORS ({})",
+                raw_a.len(),
+                MAX_ACTORS
+            ));
+        }
+        for av in raw_a.iter() {
             let uid = state.n_actors;
             let ext_id = av.get("id").and_then(|x| x.as_i64()).unwrap_or(-2);
             ext_ids[uid] = ext_id;
             if root_id_match >= 0 && ext_id == root_id_match {
                 root_uid = uid;
+                root_found = true;
             }
             let mut a = FlatActor::default();
             a.uid = uid as u16;
@@ -1618,6 +1627,22 @@ fn parse_live_public_value_inner(
             state.n_actors += 1;
             skill_maps.push(actor_skill_map);
         }
+        if root_id_match >= 0 {
+            if !root_found {
+                return Err(format!(
+                    "root_actor_missing: rootId={} not found in {} actors",
+                    root_id_match, state.n_actors
+                ));
+            }
+        } else if let Some(raw_ruid) = v.get("rootUid").and_then(|x| x.as_i64()) {
+            if raw_ruid < 0 || (raw_ruid as usize) >= state.n_actors {
+                return Err(format!(
+                    "root_uid_out_of_range: rootUid={} n_actors={}",
+                    raw_ruid, state.n_actors
+                ));
+            }
+            root_uid = raw_ruid as usize;
+        }
         state.finalize_lone_wolf_root_states(&explicit_lw);
         if state.legacy_g82 {
             // Exact ac6a0fd Frozen Gen 82 turn-queue construction for head-to-head blind comparisons
@@ -1925,6 +1950,12 @@ fn parse_live_public_value_inner(
                 }
             }
         }
+    }
+    if root_id_match >= 0 && !root_found {
+        return Err(format!(
+            "root_actor_missing: rootId={} not found in {} actors",
+            root_id_match, state.n_actors
+        ));
     }
     state.init_actor_count = state.n_actors;
     // Gen 88 Scheme A: Always anchor root uid/orig_tile and parse optional same-turn vacated tiles (`turnPrevTiles` / `turnPrevTile`).

@@ -2039,3 +2039,121 @@ fn test_bag_fire_bomb_coexists_with_unusable_sling_fire_bomb() {
     assert_eq!(execute_candidate_rs(&mut st_fat, ruid, &fat_cand, REGIME_DEFAULT), 1);
     assert_eq!(st_fat.actors[ruid].fat, 118, "98 + 20 bag fire bomb fatigue = 118");
 }
+
+#[test]
+fn test_scheme_a_over_64_actors_and_missing_root_fail_closed() {
+    let make_actor = |id: i32, side: i32, x: i32, y: i32, hp: i32, ap: i32| {
+        serde_json::json!({
+            "id": id, "side": side, "fac": side + 1, "x": x, "y": y,
+            "hp": hp, "hpMax": hp.max(94),
+            "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+            "fat": 0, "fatMax": 110, "ap": ap, "apMax": 9,
+            "msk": 75, "rsk": 45, "mdef": 15, "rdef": 10, "init": 100, "brav": 60,
+            "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+        })
+    };
+
+    // Control 1 (>64 actors overflow, e.g. 65 units with an adjacent 9 HP foe at index 64):
+    // Parser MUST fail-closed with `actors_overflow` instead of silently truncating index 64!
+    let mut actors_65 = Vec::with_capacity(65);
+    actors_65.push(make_actor(100, 0, 5, 5, 94, 9));
+    for i in 1..64 {
+        let side = if i < 20 { 0 } else { 1 };
+        let x = 2 + (i % 12);
+        let y = 2 + (i / 12) + if x == 5 && (2 + i / 12) == 5 { 8 } else { 0 };
+        actors_65.push(make_actor(100 + i, side, x, y, 80, 9));
+    }
+    // 65th unit: adjacent 9 HP foe right next to root (5,5) at (6,5)
+    actors_65.push(make_actor(900, 1, 6, 5, 9, 9));
+    let payload_65 = serde_json::json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 24, "h": 24, "round": 3, "night": false, "oath": 0,
+        "rootId": 100, "rootUid": 0, "tq": [100, 900], "tiles": [],
+        "actors": actors_65
+    })
+    .to_string();
+    let err_65 = parse_live_public_json_with_skill_maps(&payload_65, 8851)
+        .err()
+        .expect("65-actor payload must fail-closed instead of silently dropping index 64");
+    assert!(
+        err_65.contains("actors_overflow"),
+        "expected actors_overflow error, got: {err_65}"
+    );
+
+    // Control 2 (Active actor missing from 64-actor payload while client sends bogus rootUid=0):
+    // Slot 0 is 94 HP / 9 AP actor id=100, while requested rootId=999 (the 27 HP / 3 AP actor) is absent.
+    // Parser MUST fail-closed with `root_actor_missing`, NEVER silently decide for slot 0!
+    let actors_64_missing_root: Vec<_> = actors_65[..64].to_vec();
+    let payload_missing = serde_json::json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 24, "h": 24, "round": 3, "night": false, "oath": 0,
+        "rootId": 999, "rootUid": 0, "tq": [999, 100], "tiles": [],
+        "actors": actors_64_missing_root
+    })
+    .to_string();
+    let err_missing = parse_live_public_json_with_skill_maps(&payload_missing, 8852)
+        .err()
+        .expect("missing rootId must fail-closed instead of defaulting to slot 0");
+    assert!(
+        err_missing.contains("root_actor_missing"),
+        "expected root_actor_missing error, got: {err_missing}"
+    );
+
+    // Control 3 (Exact 64-unit boundary with requested rootId=999 placed at slot 63):
+    // Even if bogus rootUid=0 is supplied, rootId=999 resolves strictly to slot 63 (27 HP / 3 AP).
+    let mut actors_64_ok = actors_65[..63].to_vec();
+    actors_64_ok.push(make_actor(999, 0, 15, 15, 27, 3));
+    let payload_64_ok = serde_json::json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 24, "h": 24, "round": 3, "night": false, "oath": 0,
+        "rootId": 999, "rootUid": 0, "tq": [999, 100], "tiles": [],
+        "actors": actors_64_ok
+    })
+    .to_string();
+    let (st_ok, ruid_ok, _) = parse_live_public_json_with_skill_maps(&payload_64_ok, 8853)
+        .expect("exact 64-actor payload containing rootId at slot 63 must succeed");
+    assert_eq!(st_ok.n_actors, MAX_ACTORS);
+    assert_eq!(ruid_ok, 63);
+    assert_eq!(st_ok.actors[ruid_ok].hp, 27);
+    assert_eq!(st_ok.actors[ruid_ok].ap, 3);
+
+    // Control 4 (Legacy payload omitting rootId with out-of-range rootUid=-1): must fail-closed.
+    let payload_bad_ruid = serde_json::json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootUid": -1, "tq": [], "tiles": [],
+        "actors": [make_actor(100, 0, 5, 5, 94, 9), make_actor(200, 1, 8, 5, 80, 9)]
+    })
+    .to_string();
+    let err_ruid = parse_live_public_json_with_skill_maps(&payload_bad_ruid, 8854)
+        .err()
+        .expect("rootUid=-1 without rootId must fail-closed");
+    assert!(
+        err_ruid.contains("root_uid_out_of_range"),
+        "expected root_uid_out_of_range error, got: {err_ruid}"
+    );
+
+    // Control 5 (Client & server Scheme A contract parity checks):
+    let nut_src = std::fs::read_to_string(
+        "../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut",
+    )
+    .expect("read micro_rollout.nut");
+    assert!(nut_src.contains("local rootUid = -1;"));
+    assert!(nut_src.contains("if (visActors.len() > 64 || !(rootID in visIds))"));
+    assert!(nut_src.contains("if (idx >= 64) return null;"));
+    assert!(nut_src.contains("if (actorParts.len() <= 1 || rootUid < 0)"));
+    assert!(nut_src.contains("resolved_root_mismatch"));
+
+    let js_src = std::fs::read_to_string(
+        "../../rules/perks/ui/mods/bgp_rollout/rollout_bridge.js",
+    )
+    .expect("read rollout_bridge.js");
+    assert!(js_src.contains("resolved_root_id:"));
+
+    let srv_src = std::fs::read_to_string("src/bin/plan_b_server.rs")
+        .expect("read plan_b_server.rs");
+    assert!(srv_src.contains("actors_overflow"));
+    assert!(srv_src.contains("root_actor_missing"));
+    assert!(srv_src.contains("root_actor_mismatch"));
+    assert!(srv_src.contains("\"resolved_root_id\": resolved_root_id"));
+}

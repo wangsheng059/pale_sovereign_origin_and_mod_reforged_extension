@@ -911,6 +911,7 @@
                                         ok: true,
                                         req_id: meta.req_id,
                                         actor_id: meta.rootId,
+                                        resolved_root_id: Number(data.resolved_root_id !== undefined ? data.resolved_root_id : -1),
                                         round: meta.round,
                                         mode_macro: !!data.mode_macro,
                                         active_regime: String(data.active_regime || "R0_gen75_default"),

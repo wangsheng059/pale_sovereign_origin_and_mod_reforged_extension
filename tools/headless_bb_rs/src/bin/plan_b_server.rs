@@ -26,7 +26,9 @@ use headless_bb_rs::plan_b_eval::{
 };
 use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND};
 use headless_bb_rs::search::{load_afterstate_head_file, set_expected_afterstate_prior};
-use headless_bb_rs::state::{parse_live_public_value_with_skill_maps, FL2_LIVE_SKILLS, GEN88_PROTOCOL_VERSION};
+use headless_bb_rs::state::{
+    parse_live_public_value_with_skill_maps, FL2_LIVE_SKILLS, GEN88_PROTOCOL_VERSION, MAX_ACTORS,
+};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -130,17 +132,39 @@ fn round_dec(v: f64, places: i32) -> f64 {
 
 /// Normalize live compact payload (`actors` or legacy `compact_state.units`) into a `serde_json::Value` directly
 /// (zero `Value -> String -> Value` re-serialization roundtrip).
-fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) {
+/// Fail-closed (>64 Scheme A): rejects `actors.len() > MAX_ACTORS` and missing `rootId` instead of truncating or defaulting to slot 0.
+fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64, i64), String> {
     if let Some(Value::Array(actors_arr)) = payload.get("actors") {
+        if actors_arr.len() > MAX_ACTORS {
+            return Err(format!(
+                "actors_overflow: {} > MAX_ACTORS ({})",
+                actors_arr.len(),
+                MAX_ACTORS
+            ));
+        }
         let root_id = val_i64(payload, "rootId", val_i64(payload, "actor_id", -1));
-        let raw_ruid = val_i64(payload, "rootUid", -1);
-        let root_uid = if raw_ruid >= 0 && (raw_ruid as usize) < actors_arr.len() {
-            raw_ruid as usize
-        } else {
+        let root_uid = if root_id >= 0 {
             actors_arr
                 .iter()
                 .position(|a| val_i64(a, "id", -2) == root_id)
-                .unwrap_or(0)
+                .ok_or_else(|| {
+                    format!(
+                        "root_actor_missing: rootId={} not found in {} actors",
+                        root_id,
+                        actors_arr.len()
+                    )
+                })?
+        } else if let Some(raw_ruid) = payload.get("rootUid").and_then(|x| x.as_i64()) {
+            if raw_ruid < 0 || (raw_ruid as usize) >= actors_arr.len() {
+                return Err(format!(
+                    "root_uid_out_of_range: rootUid={} n_actors={}",
+                    raw_ruid,
+                    actors_arr.len()
+                ));
+            }
+            raw_ruid as usize
+        } else {
+            0
         };
         let w = val_i64(payload, "w", 32);
         let h = val_i64(payload, "h", 32);
@@ -216,7 +240,7 @@ fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) 
                 live_obj[k] = val.clone();
             }
         }
-        return (live_obj, root_uid, actors_arr.clone(), w, h);
+        return Ok((live_obj, root_uid, actors_arr.clone(), w, h));
     }
 
     let cs = payload.get("compact_state").unwrap_or(payload);
@@ -226,13 +250,22 @@ fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) 
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
+    if units.len() > MAX_ACTORS {
+        return Err(format!(
+            "actors_overflow: {} > MAX_ACTORS ({})",
+            units.len(),
+            MAX_ACTORS
+        ));
+    }
     let actor_ext_id = val_i64(payload, "actor_id", val_i64(cs, "rootId", -1));
     let mut actors = Vec::with_capacity(units.len());
     let mut root_uid = 0usize;
+    let mut root_found = false;
     for (idx, u) in units.iter().enumerate() {
         let uid_val = val_i64(u, "id", val_i64(u, "uid", idx as i64));
-        if uid_val == actor_ext_id {
+        if actor_ext_id >= 0 && uid_val == actor_ext_id {
             root_uid = idx;
+            root_found = true;
         }
         let has_in_arr = |arr_key: &str, needle: &str| -> bool {
             u.get(arr_key)
@@ -295,6 +328,13 @@ fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) 
             "isSW": val_bool(u, "isSW", has_in_arr("effects", "effects.shieldwall")),
         }));
     }
+    if actor_ext_id >= 0 && !root_found {
+        return Err(format!(
+            "root_actor_missing: rootId={} not found in {} units",
+            actor_ext_id,
+            actors.len()
+        ));
+    }
     let w = val_i64(cs, "w", 28);
     let h = val_i64(cs, "h", 24);
     let mut live_obj = json!({
@@ -328,7 +368,7 @@ fn normalize_live_json(payload: &Value) -> (Value, usize, Vec<Value>, i64, i64) 
     if let Some(tpt1) = payload.get("turnPrevTile").or_else(|| cs.get("turnPrevTile")).filter(|x| x.is_array()) {
         live_obj["turnPrevTile"] = tpt1.clone();
     }
-    (live_obj, root_uid, actors, w, h)
+    Ok((live_obj, root_uid, actors, w, h))
 }
 
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
@@ -412,7 +452,16 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         });
     }
 
-    let (live_val, root_uid, actors_list, map_w, map_h) = normalize_live_json(payload);
+    let (live_val, root_uid, actors_list, map_w, map_h) = match normalize_live_json(payload) {
+        Ok(norm) => norm,
+        Err(e) => {
+            return json!({
+                "ok": false,
+                "error": e,
+                "fallback": "plan_a",
+            });
+        }
+    };
     let payload_bytes = req_body_bytes;
     let oath_v = val_i64(payload, "oath", val_i64(cs_ref, "oath", 0));
     let is_pale_co = is_pale_company_json(oath_v, &actors_list);
@@ -453,7 +502,13 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
 
     let (mut state, parsed_ruid, skill_maps) = match parse_live_public_value_with_skill_maps(&live_val, rng_seed) {
         Ok(parsed) => parsed,
-        Err(e) => return json!({"ok": false, "error": format!("parse_live_public_json: {e}")}),
+        Err(e) => {
+            return json!({
+                "ok": false,
+                "error": format!("parse_live_public_json: {e}"),
+                "fallback": "plan_a",
+            });
+        }
     };
     if !mode_macro && (state.critical_budget_ms == 0 || wide_budget) && budget_ms >= 480 {
         let def_crit = if wide_budget {
@@ -473,13 +528,26 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     }
     let has_full_map_tiles = live_val.get("map").is_some()
         && live_val.get("tiles").and_then(|x| x.as_array()).is_some();
-    let use_ruid = if root_uid < state.n_actors && has_full_map_tiles {
-        root_uid
-    } else if root_uid > 0 && root_uid < state.n_actors {
+    let use_ruid = if has_full_map_tiles && root_uid < state.n_actors {
         root_uid
     } else {
         parsed_ruid
     };
+    let req_root_id = val_i64(payload, "rootId", val_i64(payload, "actor_id", -1));
+    let resolved_root_id = actors_list
+        .get(use_ruid)
+        .map(|a| val_i64(a, "id", -1))
+        .unwrap_or(-1);
+    if req_root_id >= 0 && resolved_root_id != req_root_id {
+        return json!({
+            "ok": false,
+            "error": format!(
+                "root_actor_mismatch: requested rootId={} resolved_id={}",
+                req_root_id, resolved_root_id
+            ),
+            "fallback": "plan_a",
+        });
+    }
 
     let leaf_m = val_i64(payload, "leaf_mode", DEFAULT_LEAF_MODE as i64) as u8;
     let leaf_w = val_f64(payload, "leaf_blend_w", DEFAULT_LEAF_BLEND_W as f64) as f32;
@@ -749,6 +817,8 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         "ok": true,
         "engine": st.engine_tag,
         "ep": st.ep_name,
+        "resolved_root_id": resolved_root_id,
+        "root_uid": use_ruid,
         "mode_macro": mode_macro,
         "active_regime": active_regime,
         "regime_idx": regime_idx,
