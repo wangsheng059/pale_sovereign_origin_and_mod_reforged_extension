@@ -2894,3 +2894,233 @@ fn test_stage5_fix4_overwhelming_mopup_tightens_recover_and_unlocks_high_ground(
         cands_early_32
     );
 }
+
+#[test]
+fn test_scheme_a_1_base_materialization_attack_move_and_mentor_skip() {
+    // Case A: Melee fighter adjacent to enemy -> `probe_regime_base_action` materializes primary attack (kind=17) with exact slot & target.
+    let payload_atk = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 20], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 6, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 180, "bArmMax": 180, "hArm": 180, "hArmMax": 180,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 30, "mdef": 25, "rdef": 10, "init": 100,
+                "dMin": 50, "dMax": 65, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 30, 0]]
+            },
+            {
+                "id": 20, "side": 1, "x": 7, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 30, "mdef": 10, "rdef": 10, "init": 80,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_atk, ruid_atk, smaps_atk) = parse_live_public_json_with_skill_maps(&payload_atk, 501).expect("parse atk");
+    let mat_atk = crate::policy::probe_regime_base_action(&st_atk, ruid_atk, 0)
+        .expect("Adjacent melee regime step must materialize into concrete primary attack");
+    assert_eq!(mat_atk.kind, crate::policy::ATTACK_PRIMARY_KIND);
+    assert_eq!(mat_atk.target_uid, 1);
+    assert_eq!(
+        smaps_atk[ruid_atk].resolve_selected_skill_id(&st_atk.actors[ruid_atk], &mat_atk),
+        "actives.slash"
+    );
+
+    // Case B: Pale Mentor must NOT be materialized (always returns None -> stays on Mentor / Squirrel Plan A).
+    let mut b_m = make_flat_state(502);
+    let m_uid = add_actor(&mut b_m, 0, 5, 5);
+    b_m.actors[m_uid].flags |= FL_CHIEF;
+    b_m.actors[m_uid].skills |= SK_BGP_RAISE | SK_SUMMON_SKEL;
+    let _e_uid = add_actor(&mut b_m, 1, 9, 5);
+    assert!(
+        crate::policy::probe_regime_base_action(&b_m, m_uid, 0).is_none(),
+        "Pale Mentor must NOT be base-materialized"
+    );
+
+    // Case C: `decide_plan_b_on_state` preserves `override_active == false` when materializing `base (kind=0)`.
+    let cfg = crate::plan_b_eval::PlanBDecisionConfig {
+        budget_ms: 40,
+        max_sims: 24,
+        n_beliefs: 4,
+        mode_macro: false,
+        rng_seed: 50101,
+        ranker_ready: false,
+        use_internal_nn_priors: false,
+        scale_dynamic_budget: false,
+        ..Default::default()
+    };
+    let dec = crate::plan_b_eval::decide_plan_b_on_state(&st_atk, ruid_atk, &cfg);
+    if !dec.override_active && dec.best_cand.kind == 0 {
+        assert!(dec.base_materialized, "Non-override base fallback on standard attack must set base_materialized=true");
+        let mc = dec.materialized_cand.expect("materialized_cand must be Some");
+        assert_eq!(mc.kind, crate::policy::ATTACK_PRIMARY_KIND);
+    }
+}
+
+#[test]
+fn test_scheme_a_2_same_turn_follow_up_and_park_after_move() {
+    // Healthy 1H Shieldbearer at (6,6) facing an active enemy 2 hexes away at (8,6) (Round 3).
+    // Step 1 moves 1 hex to (7,6) (2 AP spent -> 7 AP remaining) -> same-turn follow_up must be extracted
+    // as a concrete non-move action (e.g. `attack_primary` or `shieldwall`) AND `park_after_move == true`!
+    let payload = json!({
+        "w": 16, "h": 16, "round": 3, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 20], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 6, "y": 6, "hp": 95, "hpMax": 95,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 85, "rsk": 30, "mdef": 35, "rdef": 20, "init": 100,
+                "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0,
+                "skSlots": [
+                    ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 30, 0],
+                    ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+                ]
+            },
+            {
+                "id": 20, "side": 1, "x": 8, "y": 6, "hp": 80, "hpMax": 80,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 30, "mdef": 10, "rdef": 10, "init": 80,
+                "dMin": 30, "dMax": 40, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 502).expect("parse follow_up");
+    let cfg = crate::plan_b_eval::PlanBDecisionConfig {
+        budget_ms: 60,
+        max_sims: 48,
+        n_beliefs: 4,
+        mode_macro: false,
+        rng_seed: 50201,
+        ranker_ready: false,
+        use_internal_nn_priors: false,
+        scale_dynamic_budget: false,
+        ..Default::default()
+    };
+    let dec = crate::plan_b_eval::decide_plan_b_on_state(&st, ruid, &cfg);
+    let eff = dec.materialized_cand.unwrap_or(dec.best_cand);
+    assert_ne!(eff.kind, 0, "Root decision must resolve to a concrete action (override or base_materialized)");
+    if crate::plan_b_eval::is_pure_move_cand_kind(eff.kind) {
+        assert!(
+            dec.follow_up.is_some(),
+            "Pure move with 7 AP left must produce a same-turn follow_up! eff={:?} ov={} mat={} park={}",
+            eff,
+            dec.override_active,
+            dec.base_materialized,
+            dec.park_after_move
+        );
+        let (fc, _, _) = dec.follow_up.unwrap();
+        assert!(
+            crate::plan_b_eval::is_safe_same_turn_followup_kind(fc.kind),
+            "Follow-up kind {} must be a safe non-move same-turn action",
+            fc.kind
+        );
+        assert!(dec.park_after_move, "Pure move followed by in-place action must set park_after_move=true");
+    } else if eff.kind == crate::policy::STEP_AND_ATTACK_KIND {
+        // Step-and-attack leaves 3 AP (9 - 2 - 4 = 3) -> if another non-move follow_up exists it must be safe!
+        if let Some((fc, _, _)) = dec.follow_up {
+            assert!(crate::plan_b_eval::is_safe_same_turn_followup_kind(fc.kind));
+        }
+    }
+
+    // Verify stance materialization kind IDs map to exact wire names (regression guard against swapped kind IDs).
+    let payload_sw = json!({
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 20, 21], "tiles": [],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 6, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 0, "fatMax": 120, "ap": 4, "apMax": 9,
+                "msk": 60, "rsk": 30, "mdef": 30, "rdef": 20, "init": 90,
+                "dMin": 20, "dMax": 25, "mor": 3, "pAp": 5, "pMaxR": 1, "hasSh": true, "turnDone": 0,
+                "skSlots": [
+                    ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+                ]
+            },
+            {
+                "id": 20, "side": 1, "x": 7, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 85,
+                "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 21, "side": 1, "x": 6, "y": 7, "hp": 100, "hpMax": 100,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "init": 84,
+                "dMin": 45, "dMax": 60, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st_sw, ruid_sw, _) = parse_live_public_json_with_skill_maps(&payload_sw, 504).expect("parse sw");
+    let mat_sw = crate::policy::probe_regime_base_action(&st_sw, ruid_sw, 0)
+        .expect("4-AP adjacent shieldbearer with only Shieldwall must materialize Shieldwall");
+    assert_eq!(mat_sw.kind, 5, "Shieldwall must materialize to kind=5 (shieldwall), got {:?}", mat_sw);
+    assert_eq!(crate::policy::atomic_kind_name(mat_sw.kind), "shieldwall");
+}
+
+#[test]
+fn test_scheme_a_3_turn_prev_tiles_forbids_aba_pure_move_bounce() {
+    // Reproduces AncientMid R3 1H Cleaver: moved from (13,17) -> (12,18) with 7 AP remaining (`turnPrevTiles: [[13,17]]`).
+    // Neither `generate_candidates_rs` nor `probe_regime_base_action` may bounce back onto (13,17) via pure move!
+    let payload = json!({
+        "w": 24, "h": 24, "round": 3, "night": false, "oath": 0,
+        "rootId": 10, "tq": [10, 11, 20, 21], "tiles": [],
+        "turnPrevTiles": [[13, 17]],
+        "actors": [
+            {
+                "id": 10, "side": 0, "x": 12, "y": 18, "hp": 85, "hpMax": 85,
+                "bArm": 150, "bArmMax": 150, "hArm": 150, "hArmMax": 150,
+                "fat": 10, "fatMax": 120, "ap": 7, "apMax": 9,
+                "msk": 84, "rsk": 35, "mdef": 22, "rdef": 10, "init": 110,
+                "dMin": 45, "dMax": 65, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "skSlots": [["actives.cleave", 4, 12, 1, 1, 0, 9, 100, 100, 30, 0]]
+            },
+            {
+                "id": 11, "side": 0, "x": 14, "y": 17, "hp": 90, "hpMax": 90,
+                "bArm": 200, "bArmMax": 200, "hArm": 200, "hArmMax": 200,
+                "fat": 10, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 75, "rsk": 30, "mdef": 35, "rdef": 20, "init": 95,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "hasSh": true, "turnDone": 0
+            },
+            {
+                "id": 20, "side": 1, "x": 14, "y": 16, "hp": 70, "hpMax": 70,
+                "bArm": 130, "bArmMax": 130, "hArm": 130, "hArmMax": 130,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 20, "rdef": 15, "init": 80,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 21, "side": 1, "x": 15, "y": 17, "hp": 70, "hpMax": 70,
+                "bArm": 130, "bArmMax": 130, "hArm": 130, "hArmMax": 130,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 65, "rsk": 30, "mdef": 20, "rdef": 15, "init": 79,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 503).expect("parse turnPrevTiles");
+    let prev_t = (13usize * 24 + 17) as i16;
+    assert!(st.is_root_turn_prev_tile(ruid, prev_t), "Root turnPrevTiles (13,17) must be parsed and active");
+    let cands = crate::policy::generate_candidates_rs(&st, ruid, 32);
+    assert!(
+        !cands.iter().any(|c| crate::plan_b_eval::is_pure_move_cand_kind(c.kind) && c.dest_tile == prev_t),
+        "Pure-move candidates must NEVER bounce back onto turnPrevTiles (13,17)! cands={:?}",
+        cands
+    );
+    if let Some(mc) = crate::policy::probe_regime_base_action(&st, ruid, 0) {
+        if crate::plan_b_eval::is_pure_move_cand_kind(mc.kind) {
+            assert_ne!(mc.dest_tile, prev_t, "Materialized base move must NEVER bounce back onto turnPrevTiles (13,17)!");
+        }
+    }
+}

@@ -199,6 +199,8 @@ fn parse_live_public_value_inner(
         n_live_root_ssid_tgt_masks: 0,
         live_root_ssid_ambig_mask: 0,
         expected_afterstate_mode: false,
+        turn_prev_tiles: [-1; 4],
+        n_turn_prev_tiles: 0,
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -1899,6 +1901,42 @@ fn parse_live_public_value_inner(
         }
     }
     state.init_actor_count = state.n_actors;
+    // Gen 88 Scheme A: Always anchor root uid/orig_tile and parse optional same-turn vacated tiles (`turnPrevTiles` / `turnPrevTile`).
+    if root_uid < state.n_actors {
+        state.live_root_uid = root_uid as u16;
+        state.live_root_orig_tile = state.actors[root_uid].tile;
+        let map_w_p = state.map.width as i64;
+        let map_h_p = state.map.height as i64;
+        let mut push_prev_xy = |px: i64, py: i64| {
+            if px >= 0 && px < map_w_p && py >= 0 && py < map_h_p {
+                let tidx = (px as usize * state.map.height + py as usize) as i16;
+                if tidx >= 0 && tidx != state.live_root_orig_tile {
+                    let n = (state.n_turn_prev_tiles as usize).min(4);
+                    if !state.turn_prev_tiles[..n].contains(&tidx) && n < 4 {
+                        state.turn_prev_tiles[n] = tidx;
+                        state.n_turn_prev_tiles = (n + 1) as u8;
+                    }
+                }
+            }
+        };
+        if let Some(arr) = v.get("turnPrevTiles").and_then(|x| x.as_array()) {
+            for item in arr {
+                if let Some(pair) = item.as_array() {
+                    if pair.len() >= 2 {
+                        if let (Some(px), Some(py)) = (pair[0].as_i64(), pair[1].as_i64()) {
+                            push_prev_xy(px, py);
+                        }
+                    }
+                }
+            }
+        } else if let Some(pair) = v.get("turnPrevTile").and_then(|x| x.as_array()) {
+            if pair.len() >= 2 {
+                if let (Some(px), Some(py)) = (pair[0].as_i64(), pair[1].as_i64()) {
+                    push_prev_xy(px, py);
+                }
+            }
+        }
+    }
     state.capture_wight_adjacency();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok((state, root_uid, skill_maps))

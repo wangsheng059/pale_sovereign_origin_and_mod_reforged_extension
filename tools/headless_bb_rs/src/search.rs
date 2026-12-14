@@ -1950,6 +1950,8 @@ pub struct ISMCTSResult {
     pub root_v_pre: f32,
     pub root_nn_ms: f64,
     pub critical_ext: bool,
+    /// Gen 88 Scheme A: Per-root-arm same-actor same-turn PV next action `(cand, arm_visits, child_total_visits)`.
+    pub root_follow_ups: Vec<Option<(CandidateAction, u32, u32)>>,
 }
 
 /// Strictly-public, faction-agnostic predicate identifying actively threatening Enemy High-Value Threat (HVT) units
@@ -3899,6 +3901,36 @@ fn run_wave_batched_puct_gen79(
         }
     }
 
+    // Gen 88 Scheme A: Extract same-actor, same-turn principal variation (PV) follow-up from each root child node.
+    let mut root_follow_ups: Vec<Option<(CandidateAction, u32, u32)>> = vec![None; k];
+    if !arena.is_empty() {
+        let root_uid_n = arena[0].actor_uid;
+        for ci in 0..k.min(arena[0].children.len()) {
+            if let Some(child_idx) = arena[0].children[ci] {
+                let ch = &arena[child_idx];
+                if ch.actor_uid == root_uid_n && !ch.is_min_node && ch.total_visits >= 4 && !ch.cands.is_empty() {
+                    let fi_exp = ch.select_exploit();
+                    let pick_i = if fi_exp > 0 && ch.visits[fi_exp] >= 4 {
+                        fi_exp
+                    } else {
+                        let mut best_vi = 0usize;
+                        let mut best_v = 0u32;
+                        for j in 0..ch.visits.len() {
+                            if ch.visits[j] > best_v {
+                                best_v = ch.visits[j];
+                                best_vi = j;
+                            }
+                        }
+                        best_vi
+                    };
+                    if pick_i < ch.cands.len() && ch.visits[pick_i] >= 3 {
+                        root_follow_ups[ci] = Some((ch.cands[pick_i], ch.visits[pick_i], ch.total_visits));
+                    }
+                }
+            }
+        }
+    }
+
     ISMCTSResult {
         best_idx,
         best_cand: cands[best_idx],
@@ -3917,6 +3949,7 @@ fn run_wave_batched_puct_gen79(
         root_v_pre: 0.0,
         root_nn_ms: 0.0,
         critical_ext,
+        root_follow_ups,
     }
 }
 
@@ -3970,6 +4003,7 @@ pub fn ismcts_search(
             root_v_pre: 0.0,
             root_nn_ms: 0.0,
             critical_ext: false,
+            root_follow_ups: Vec::new(),
         };
     }
 
@@ -4209,6 +4243,7 @@ pub fn ismcts_search(
         root_v_pre: computed_root_v,
         root_nn_ms: computed_nn_ms,
         critical_ext: false,
+        root_follow_ups: Vec::new(),
     }
 }
 

@@ -47,6 +47,216 @@ mod movement;
 mod opening;
 mod specialists;
 
+// Gen 88 Scheme A: Zero-overhead root-only probe hook (disabled in all rollout threads; single Cell<bool> check).
+thread_local! {
+    static PROBE_CAPTURE_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PROBE_CAPTURED: std::cell::Cell<Option<CandidateAction>> = const { std::cell::Cell::new(None) };
+}
+
+#[inline]
+pub(super) fn record_regime_probe(cand: CandidateAction) {
+    PROBE_CAPTURE_ON.with(|on| {
+        if on.get() {
+            PROBE_CAPTURED.with(|slot| {
+                if slot.get().is_none() {
+                    slot.set(Some(cand));
+                }
+            });
+        }
+    });
+}
+
+struct RegimeProbeGuard;
+impl Drop for RegimeProbeGuard {
+    fn drop(&mut self) {
+        PROBE_CAPTURE_ON.with(|on| on.set(false));
+        PROBE_CAPTURED.with(|slot| slot.set(None));
+    }
+}
+
+/// Root-only lightweight probe that materializes `kind = 0 (base)` (`step_actor_regime`) into a concrete
+/// atomic `CandidateAction` so live execution matches the Rust simulator's exact `base` move/attack/stance/wait
+/// instead of diverging into Squirrel Plan A. Returns `None` for Pale Mentor, Pale Ghost, or complex/unmapped
+/// behaviors so Squirrel Plan A safely handles them.
+pub fn probe_regime_base_action(
+    root: &FlatBattleState,
+    uid: usize,
+    regime: u8,
+) -> Option<CandidateAction> {
+    if uid >= root.n_actors {
+        return None;
+    }
+    let before = root.actors[uid];
+    if !before.alive()
+        || before.tile < 0
+        || before.is_swallowed()
+        || before.is_pale_mentor()
+        || (before.flags2 & FL2_PALE_GHOST) != 0
+    {
+        return None;
+    }
+    let mut probe = root.fast_clone(root.rng.state ^ 0xA5A5_1234_5678_9ABC);
+    let _guard = RegimeProbeGuard;
+    PROBE_CAPTURED.with(|slot| slot.set(None));
+    PROBE_CAPTURE_ON.with(|on| on.set(true));
+    let ret = step_actor_regime(&mut probe, uid, regime);
+    let captured = PROBE_CAPTURED.with(|slot| slot.take());
+    PROBE_CAPTURE_ON.with(|on| on.set(false));
+
+    let after = probe.actors[uid];
+    let live_skills = (before.flags2 & FL2_LIVE_SKILLS) != 0;
+    let has_live_usable = |ssid: u8| -> bool {
+        if before.is_live_slot_root_unusable(ssid) {
+            return false;
+        }
+        !live_skills || before.has_skill_slot(ssid)
+    };
+    if ret == 2 {
+        let other_in_tq = (root.tq_head..root.tq_tail).any(|i| {
+            let u = root.turn_queue[i] as usize;
+            u != uid && u < root.n_actors && root.actors[u].alive()
+        });
+        let can_wait_norm = before.wait_spent == 0 && (before.perks & PERK_DECISIVE) == 0 && other_in_tq;
+        if can_wait_norm || before.can_second_wind_wait() {
+            return Some(CandidateAction::new(1, before.tile, -1, 100));
+        }
+        return None;
+    }
+    if ret == 0 {
+        if after.tile == before.tile && zoc_count_at(root, before.tile, before.side) == 0 {
+            return Some(CandidateAction::new(57, before.tile, -1, 100));
+        }
+        return None;
+    }
+
+    // 1. Direct primary attack captured before `execute_attack` (exact even when simulated roll misses!)
+    if let Some(c) = captured {
+        if c.kind == ATTACK_PRIMARY_KIND && after.tile == before.tile {
+            let tu = c.target_uid as usize;
+            if c.target_uid >= 0 && tu < root.n_actors && root.actors[tu].alive() && root.actors[tu].side != before.side {
+                let slot_opt = if c.slot_idx >= 0 && (c.slot_idx as usize) < (before.n_skill_slots as usize) {
+                    Some(c.slot_idx as usize)
+                } else {
+                    before.primary_attack_slot_idx()
+                };
+                if live_skills && slot_opt.is_none() {
+                    return None;
+                }
+                let ssid = slot_opt
+                    .map(|si| before.skill_slots[si].ssid)
+                    .unwrap_or(if before.is_ranged() { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE });
+                if !before.is_live_slot_root_unusable(ssid) && root.is_root_skill_target_ok(uid, slot_opt, ssid, tu) {
+                    return Some(CandidateAction::with_slot(
+                        ATTACK_PRIMARY_KIND,
+                        slot_opt.map_or(-1, |i| i as i8),
+                        root.actors[tu].tile,
+                        c.target_uid,
+                        100,
+                    ));
+                }
+            }
+        }
+        return None;
+    }
+
+    // 2. Pure walk movement (`tiles_moved` incremented without using any skill/swap; tolerates passive positional effects like `EFF2_STEADY_BRACE_BROKEN`)
+    if after.tile != before.tile
+        && after.tile >= 0
+        && (after.tile as usize) < root.map.n_tiles
+        && after.tiles_moved > before.tiles_moved
+        && !before.is_rooted()
+        && root.occ_actor[after.tile as usize] < 0
+        && after.used_skill == before.used_skill
+        && (after.flags & FL_IS_RANGED) == (before.flags & FL_IS_RANGED)
+        && after.is_rooted() == before.is_rooted()
+        && !root.is_root_turn_prev_tile(uid, after.tile)
+        && (zoc_count_at(root, before.tile, before.side) == 0 || (before.effects & EFF_COVERED_BY_ALLY) != 0)
+    {
+        let mut d_before = 99i32;
+        let mut d_after = 99i32;
+        for j in 0..root.n_actors {
+            let e = &root.actors[j];
+            if e.alive() && !e.non_combatant() && e.side != before.side && e.tile >= 0 {
+                d_before = d_before.min(root.map.tile_dist(before.tile, e.tile));
+                d_after = d_after.min(root.map.tile_dist(after.tile, e.tile));
+            }
+        }
+        let mv_kind = if d_after < d_before { MOVE_ENGAGE_KIND } else { MOVE_SCREEN_KIND };
+        return Some(CandidateAction::new(mv_kind, after.tile, -1, 100));
+    }
+
+    // 3. Clean in-place stances, recover, take_aim, reload
+    if after.tile == before.tile {
+        if after.fat < before.fat
+            && before.fat > 0
+            && before.used_skill == 0
+            && before.ap >= before.dynamic_ap_max()
+            && (before.skills & SK_RECOVER) != 0
+            && has_live_usable(SSID_RECOVER)
+        {
+            let sl = before.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(2, sl, before.tile, -1, 100));
+        }
+        if (before.effects & EFF_SHIELDWALL) == 0
+            && (after.effects & EFF_SHIELDWALL) != 0
+            && has_live_usable(SSID_SHIELDWALL)
+        {
+            let sl = before.find_skill_slot_idx(SSID_SHIELDWALL).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(5, sl, before.tile, -1, 100));
+        }
+        if (before.effects & EFF_SPEARWALL) == 0
+            && (after.effects & EFF_SPEARWALL) != 0
+            && has_live_usable(SSID_SPEARWALL)
+        {
+            let sl = before.find_skill_slot_idx(SSID_SPEARWALL).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(35, sl, before.tile, -1, 100));
+        }
+        if (before.effects & EFF_RIPOSTE) == 0
+            && (after.effects & EFF_RIPOSTE) != 0
+            && has_live_usable(SSID_RIPOSTE)
+        {
+            let sl = before.find_skill_slot_idx(SSID_RIPOSTE).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(RIPOSTE_KIND, sl, before.tile, -1, 100));
+        }
+        if (before.effects & EFF_INDOMITABLE) == 0
+            && (after.effects & EFF_INDOMITABLE) != 0
+            && has_live_usable(SSID_INDOMITABLE)
+        {
+            let sl = before.find_skill_slot_idx(SSID_INDOMITABLE).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(3, sl, before.tile, -1, 100));
+        }
+        if (before.effects & EFF_ADRENALINE) == 0
+            && (after.effects & EFF_ADRENALINE) != 0
+            && has_live_usable(SSID_ADRENALINE)
+        {
+            let sl = before.find_skill_slot_idx(SSID_ADRENALINE).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(4, sl, before.tile, -1, 100));
+        }
+        if (before.effects & EFF_TAKE_AIM) == 0
+            && (after.effects & EFF_TAKE_AIM) != 0
+            && has_live_usable(SSID_TAKE_AIM)
+        {
+            let sl = before.find_skill_slot_idx(SSID_TAKE_AIM).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(12, sl, before.tile, -1, 100));
+        }
+        if (before.flags & FL_IS_LOADED) == 0
+            && (after.flags & FL_IS_LOADED) != 0
+            && after.ammo == before.ammo
+            && (before.skills & SK_RELOAD) != 0
+        {
+            let sl = before
+                .find_skill_slot_idx(SSID_RELOAD)
+                .or_else(|| before.find_skill_slot_idx(SSID_RELOAD_HANDGONNE))
+                .map_or(-1, |i| i as i8);
+            if (!live_skills || sl >= 0) && (sl < 0 || !before.is_live_slot_idx_root_unusable(sl as usize)) {
+                return Some(CandidateAction::with_slot(RELOAD_KIND, sl, before.tile, -1, 100));
+            }
+        }
+    }
+
+    None
+}
+
 /// Read-only actor and foe data captured once at the start of the decision.
 struct StepContext<'a> {
     uid: usize,

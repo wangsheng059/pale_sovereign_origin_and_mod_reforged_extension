@@ -92,7 +92,7 @@ pub use orders::{
     execute_tactical_buff_targeted_rs,
 };
 pub use playout::{playout_battle, playout_battle_with_deadline};
-pub use regime::step_actor_regime;
+pub use regime::{probe_regime_base_action, step_actor_regime};
 pub use special::{
     execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_dynamic_duo_select_rs,
     execute_dynamic_duo_shuffle_rs, execute_pale_soul_bind_rs, execute_pale_soul_chain_rs,

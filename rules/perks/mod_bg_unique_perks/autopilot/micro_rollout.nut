@@ -3249,6 +3249,18 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         } catch (eLLJ) {}
     }
 
+    local turnPrevJson = "";
+    try {
+        local tptArr = this.getPlanBTurnPrevTiles(_actor);
+        if (tptArr.len() > 0)
+        {
+            local tptBuf = "";
+            foreach (tiP, ptP in tptArr)
+                tptBuf += (tiP > 0 ? "," : "") + "[" + ptP[0] + "," + ptP[1] + "]";
+            turnPrevJson = ",\"turnPrevTiles\":[" + tptBuf + "]";
+        }
+    } catch (eTPT) {}
+
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
         + ",\"protocol_version\":\"gen88.round6.v1\""
@@ -3286,7 +3298,128 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"fireTiles\":[" + fireJson + "]"
         + ",\"corpses\":[" + corpsesJson + "]"
         + ",\"actors\":[" + actorsJson + "]"
+        + turnPrevJson
         + liveLegalJson + "}";
+};
+
+// Gen 88 Scheme A helpers: compact visible-enemy fog signature, same-turn Plan B park lock, and vacated-tile anti-bounce tracker.
+F.planBVisEnemySig <- function()
+{
+    local ids = [];
+    try {
+        foreach (fi, arr in ::Tactical.Entities.getAllInstances())
+        {
+            if (arr == null || fi == ::Const.Faction.Player || fi == ::Const.Faction.PlayerAnimals) continue;
+            foreach (u in arr)
+            {
+                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || u.isNonCombatant()) continue;
+                if (u.isAlliedWith(::Const.Faction.Player)) continue;
+                local ut = u.getTile();
+                if (ut != null && ut.IsVisibleForPlayer)
+                    ids.push(u.getID());
+            }
+        }
+    } catch (eVS) {}
+    if (ids.len() > 1) ids.sort();
+    local buf = "";
+    foreach (i, id in ids)
+        buf += (i > 0 ? "," : "") + id;
+    return buf;
+};
+
+F.markPlanBParkedTile <- function( _actor, _tileID )
+{
+    if (_actor == null || ::MSU.isNull(_actor) || _tileID < 0) return;
+    local st = this.battleState();
+    if (st == null) return;
+    if (!("PlanBParked" in st) || st.PlanBParked == null) st.PlanBParked <- {};
+    st.PlanBParked[_actor.getID()] <- {
+        Round = ::Time.getRound(),
+        Wait = _actor.isWaitActionSpent() ? 1 : 0,
+        TileID = _tileID,
+        VisSig = this.planBVisEnemySig()
+    };
+};
+
+F.isPlanBParkedThisTurn <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || !_actor.isPlacedOnMap()) return false;
+    local st = this.battleState();
+    if (st == null || !("PlanBParked" in st) || st.PlanBParked == null) return false;
+    local aid = _actor.getID();
+    if (!(aid in st.PlanBParked)) return false;
+    local pk = st.PlanBParked[aid];
+    if (pk == null || pk.Round != ::Time.getRound() || pk.Wait != (_actor.isWaitActionSpent() ? 1 : 0))
+        return false;
+    local mt = _actor.getTile();
+    if (mt == null || mt.ID != pk.TileID)
+        return false;
+    // Fog reveal guard: if any new enemy appeared in vision, release the park lock immediately!
+    if (pk.VisSig != this.planBVisEnemySig())
+    {
+        delete st.PlanBParked[aid];
+        return false;
+    }
+    return true;
+};
+
+F.recordPlanBTurnTile <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || !_actor.isPlacedOnMap()) return;
+    local mt = _actor.getTile();
+    if (mt == null) return;
+    local st = this.battleState();
+    if (st == null) return;
+    if (!("PlanBTurnTiles" in st) || st.PlanBTurnTiles == null) st.PlanBTurnTiles <- {};
+    local aid = _actor.getID();
+    local rnd = ::Time.getRound();
+    local wBit = _actor.isWaitActionSpent() ? 1 : 0;
+    local vSig = this.planBVisEnemySig();
+    local curX = mt.SquareCoords.X;
+    local curY = mt.SquareCoords.Y;
+    if (!(aid in st.PlanBTurnTiles) || st.PlanBTurnTiles[aid] == null
+        || st.PlanBTurnTiles[aid].Round != rnd
+        || st.PlanBTurnTiles[aid].Wait != wBit
+        || st.PlanBTurnTiles[aid].VisSig != vSig)
+    {
+        st.PlanBTurnTiles[aid] <- {
+            Round = rnd,
+            Wait = wBit,
+            VisSig = vSig,
+            CurTileID = mt.ID,
+            CurX = curX,
+            CurY = curY,
+            Prev = []
+        };
+        return;
+    }
+    local tr = st.PlanBTurnTiles[aid];
+    if (tr.CurTileID != mt.ID)
+    {
+        local already = false;
+        foreach (pt in tr.Prev)
+        {
+            if (pt[0] == tr.CurX && pt[1] == tr.CurY) { already = true; break; }
+        }
+        if (!already && tr.Prev.len() < 4)
+            tr.Prev.push([tr.CurX, tr.CurY]);
+        tr.CurTileID = mt.ID;
+        tr.CurX = curX;
+        tr.CurY = curY;
+    }
+};
+
+F.getPlanBTurnPrevTiles <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor) || !_actor.isPlacedOnMap()) return [];
+    local st = this.battleState();
+    if (st == null || !("PlanBTurnTiles" in st) || st.PlanBTurnTiles == null) return [];
+    local aid = _actor.getID();
+    if (!(aid in st.PlanBTurnTiles) || st.PlanBTurnTiles[aid] == null) return [];
+    local tr = st.PlanBTurnTiles[aid];
+    if (tr.Round != ::Time.getRound() || tr.Wait != (_actor.isWaitActionSpent() ? 1 : 0) || tr.VisSig != this.planBVisEnemySig())
+        return [];
+    return tr.Prev;
 };
 
 // Gen 88 Round 5.2 (Table 1): Enumerate all live legal active actions on the current tactical state
@@ -4182,9 +4315,31 @@ F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _ac
 // record structured audit, and trigger at most 1 loop-guarded re-search per (round, actor, AP, tile).
 F.handlePlanBCommandRejected <- function( _actor, _agent, _pbState, _cmd, _reason )
 {
-    this.recordPlanBExecAudit(_pbState, "rejected", _cmd, "", -1, -1, -1, _reason);
+    local isMat = (_cmd != null && ("BaseMaterialized" in _cmd) && _cmd.BaseMaterialized == true);
+    local isFu = (_cmd != null && ("FromFollowUp" in _cmd) && _cmd.FromFollowUp == true);
     if (_pbState != null)
+    {
         _pbState.PlanBAtomicCmd = null;
+        if (!isFu)
+            _pbState.PlanBFollowUp = null;
+    }
+    if (isFu)
+    {
+        if (this.Perf.PlanBFollowUpHits > 0)
+            --this.Perf.PlanBFollowUpHits;
+        ++this.Perf.PlanBFollowUpDrops;
+        this.recordPlanBExecAudit(_pbState, "followup_dropped", _cmd, "", -1, -1, -1, _reason);
+    }
+    else if (isMat)
+    {
+        // Materialized `base (kind=0)` fell back cleanly to Squirrel Plan A without wasting a retry HTTP roundtrip.
+        this.recordPlanBExecAudit(_pbState, "base_delegated", _cmd, "", -1, -1, -1, "mat_fallback:" + _reason);
+        return false;
+    }
+    else
+    {
+        this.recordPlanBExecAudit(_pbState, "rejected", _cmd, "", -1, -1, -1, _reason);
+    }
     if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || !_actor.isPlacedOnMap())
         return false;
     local myT = _actor.getTile();
@@ -4991,9 +5146,15 @@ if (::Hooks.hasMod("mod_reforged"))
                 local myT = actor.getTile();
                 if (myT != null)
                 {
+                    F.recordPlanBTurnTile(actor);
                     local stateSigS = F.planBStateSig(actor);
                     local stepKey = ::Time.getRound() + ":" + actor.getID() + ":" + actor.getActionPoints() + ":" + myT.ID + ":" + (actor.isWaitActionSpent() ? 1 : 0) + ":" + stateSigS;
-                    local inFlightMatches = (F.PlanB.InFlightKey == ("macro:" + stepKey) || F.PlanB.InFlightKey == ("atomic:" + stepKey));
+                    local inFlightMatches = (F.PlanB.InFlightKey == ("macro:" + stepKey)
+                        || F.PlanB.InFlightKey == ("atomic:" + stepKey)
+                        || (F.PlanB.InFlightKey != "" && F.PlanB.InFlightActorID == actor.getID()
+                            && F.PlanB.InFlightRound == ::Time.getRound()
+                            && F.PlanB.InFlightAP == actor.getActionPoints()
+                            && F.PlanB.InFlightTileID == myT.ID));
                     if (inFlightMatches)
                     {
                         local waitMs = (::Time.getExactTime() - F.PlanB.InFlightStart) * 1000.0;
@@ -5018,6 +5179,41 @@ if (::Hooks.hasMod("mod_reforged"))
                             local hasPendingCmd = (stPendPB != null && stPendPB.PlanBAtomicCmd != null
                                 && stPendPB.PlanBAtomicCmd.ActorID == actor.getID()
                                 && stPendPB.PlanBAtomicCmd.Round == ::Time.getRound());
+                            // Gen 88 Scheme A: Promote validated same-turn PV `follow_up` directly (skips redundant 500ms HTTP roundtrip!)
+                            if (!hasPendingCmd && stPendPB != null && ("PlanBFollowUp" in stPendPB) && stPendPB.PlanBFollowUp != null)
+                            {
+                                local fu = stPendPB.PlanBFollowUp;
+                                stPendPB.PlanBFollowUp = null;
+                                local fuOk = (fu.ActorID == actor.getID()
+                                    && fu.Round == ::Time.getRound()
+                                    && fu.WaitSpent == (actor.isWaitActionSpent() ? 1 : 0)
+                                    && fu.VisEnemySig == F.planBVisEnemySig()
+                                    && (fu.ExpectedX < 0 || (myT.SquareCoords.X == fu.ExpectedX && myT.SquareCoords.Y == fu.ExpectedY)));
+                                if (fuOk && fu.Cmd != null && ("TargetExtID" in fu.Cmd) && fu.Cmd.TargetExtID >= 0 && fu.Cmd.Kind != "throw_bomb")
+                                {
+                                    local fuTgt = ::Tactical.getEntityByID(fu.Cmd.TargetExtID);
+                                    if (fuTgt == null || ::MSU.isNull(fuTgt) || !fuTgt.isAlive() || fuTgt.isDying() || !fuTgt.isPlacedOnMap())
+                                        fuOk = false;
+                                }
+                                if (fuOk && fu.Cmd != null)
+                                {
+                                    local apF = actor.getActionPoints();
+                                    local canSWF = (!actor.isWaitActionSpent() && actor.getSkills().hasSkill("perk.rf_second_wind")
+                                        && apF < ::Math.min(4, actor.getActionPointsMax()));
+                                    if (apF < 2 && fu.Cmd.Kind != "hold_pass" && !(fu.Cmd.Kind == "wait" && canSWF))
+                                        fuOk = false;
+                                }
+                                if (fuOk && fu.Cmd != null)
+                                {
+                                    stPendPB.PlanBAtomicCmd = fu.Cmd;
+                                    hasPendingCmd = true;
+                                    ++F.Perf.PlanBFollowUpHits;
+                                }
+                                else if (fu.ActorID == actor.getID() && fu.Round == ::Time.getRound())
+                                {
+                                    ++F.Perf.PlanBFollowUpDrops;
+                                }
+                            }
                             if (!hasPendingCmd)
                             {
                                 local qKind = F.shouldQueryPlanB(actor, this);
@@ -5204,9 +5400,14 @@ if (::Hooks.hasMod("mod_reforged"))
                     st.PlanBRegimeIdx = newIdx;
                 }
             }
-            else if (("override_active" in _data) && _data.override_active == true && ("action_kind" in _data))
+            else if (((("override_active" in _data) && _data.override_active == true)
+                || (("base_materialized" in _data) && _data.base_materialized == true))
+                && ("action_kind" in _data))
             {
                 local actKind = _data.action_kind;
+                local isOvCmd = ("override_active" in _data) && _data.override_active == true;
+                local isMatCmd = !isOvCmd && ("base_materialized" in _data) && _data.base_materialized == true;
+                local parkAfter = ("park_after_move" in _data) && _data.park_after_move == true;
                 local dRound = ("round" in _data) ? _data.round.tointeger() : ::Time.getRound();
                 local dActorId = ("actor_id" in _data) ? _data.actor_id.tointeger() : F.PlanB.InFlightActorID;
                 if (st.PlanBSquadRound != dRound)
@@ -5221,6 +5422,26 @@ if (::Hooks.hasMod("mod_reforged"))
                     st.PlanBSquadLineAnchor = _data.line_anchor.tointeger();
                 if (actKind != "base")
                 {
+                    local fuTbl = null;
+                    if (("fu_has" in _data) && _data.fu_has == true && ("fu_kind" in _data) && _data.fu_kind != "" && _data.fu_kind != "base")
+                    {
+                        fuTbl = {
+                            ReqID = reqId,
+                            ActorID = dActorId,
+                            Round = dRound,
+                            Kind = _data.fu_kind,
+                            SkillID = ("fu_skill_id" in _data && _data.fu_skill_id != null) ? _data.fu_skill_id : "",
+                            TargetExtID = ("fu_target_ext_id" in _data) ? _data.fu_target_ext_id.tointeger() : -1,
+                            DestX = ("fu_dest_x" in _data) ? _data.fu_dest_x.tointeger() : -1,
+                            DestY = ("fu_dest_y" in _data) ? _data.fu_dest_y.tointeger() : -1,
+                            Gap = ("gap" in _data) ? _data.gap.tofloat() : 0.0,
+                            BaseMaterialized = isMatCmd,
+                            ParkAfterMove = ("fu_park" in _data) && _data.fu_park == true,
+                            FromFollowUp = true,
+                            StepKey = deliveredKey,
+                            PrevStepKey = deliveredPrevKey
+                        };
+                    }
                     st.PlanBAtomicCmd = {
                         ReqID = reqId,
                         ActorID = dActorId,
@@ -5231,6 +5452,10 @@ if (::Hooks.hasMod("mod_reforged"))
                         DestX = ("dest_x" in _data) ? _data.dest_x.tointeger() : -1,
                         DestY = ("dest_y" in _data) ? _data.dest_y.tointeger() : -1,
                         Gap = ("gap" in _data) ? _data.gap.tofloat() : 0.0,
+                        BaseMaterialized = isMatCmd,
+                        ParkAfterMove = parkAfter,
+                        VisEnemySig = F.planBVisEnemySig(),
+                        FollowUp = fuTbl,
                         StepKey = deliveredKey,
                         PrevStepKey = deliveredPrevKey
                     };

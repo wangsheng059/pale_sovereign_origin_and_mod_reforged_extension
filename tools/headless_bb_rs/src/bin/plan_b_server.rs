@@ -22,9 +22,9 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_PURE_PLAN_B_MODE, DEFAULT_PURE_PLAN_B_TIE_EPS, DEFAULT_S2_BRAKE_SLOT,
     DEFAULT_S2_HALVING, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
 };
-use headless_bb_rs::policy::{atomic_kind_name, CandidateAction};
+use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND};
 use headless_bb_rs::search::{load_afterstate_head_file, set_expected_afterstate_prior};
-use headless_bb_rs::state::{parse_live_public_value_with_skill_maps, GEN88_PROTOCOL_VERSION};
+use headless_bb_rs::state::{parse_live_public_value_with_skill_maps, FL2_LIVE_SKILLS, GEN88_PROTOCOL_VERSION};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -502,13 +502,16 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     };
     let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
     let mut best_idx = dec.best_idx;
-    let mut best_kind = dec.best_cand.kind;
-    let mut best_target_uid = dec.best_cand.target_uid as i64;
-    let mut best_dest_tile = dec.best_cand.dest_tile as i64;
+    let eff_cand = dec.materialized_cand.unwrap_or(dec.best_cand);
+    let mut base_materialized = dec.base_materialized;
+    let mut best_kind = eff_cand.kind;
+    let mut best_target_uid = eff_cand.target_uid as i64;
+    let mut best_dest_tile = eff_cand.dest_tile as i64;
     let regime_idx = dec.regime_idx;
     let active_regime = dec.active_regime;
     let switched = dec.switched;
     let mut override_active = dec.override_active;
+    let park_after_move = dec.park_after_move;
     let gap = dec.gap;
     let combined = dec.combined;
     let cand_q = dec.cand_q;
@@ -528,20 +531,87 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     let selected_skill_id = if use_ruid < state.n_actors {
         skill_maps
             .get(use_ruid)
-            .map(|m| m.resolve_selected_skill_id(&state.actors[use_ruid], &dec.best_cand))
+            .map(|m| m.resolve_selected_skill_id(&state.actors[use_ruid], &eff_cand))
             .unwrap_or_default()
     } else {
         String::new()
     };
-    // Gen 88 Round 6: Never emit an empty/phantom pet-unleash skill command when no legal pet skill exists.
-    if override_active && best_kind == 71 && selected_skill_id.is_empty() {
+    // Gen 88 Round 6 / Scheme A: Never emit an empty/phantom pet-unleash or empty materialized skill command.
+    if (override_active && best_kind == 71 && selected_skill_id.is_empty())
+        || (base_materialized && best_kind == ATTACK_PRIMARY_KIND && selected_skill_id.is_empty() && use_ruid < state.n_actors && (state.actors[use_ruid].flags2 & FL2_LIVE_SKILLS) != 0)
+    {
         override_active = false;
+        base_materialized = false;
         best_idx = 0;
         best_kind = 0;
         best_target_uid = -1;
         best_dest_tile = -1;
         target_ext_id = -1;
     }
+
+    // Resolve optional same-turn PV `follow_up` into JSON (zero impact when absent).
+    let follow_up_json: Value = if let Some((fc, fv, ftot)) = dec.follow_up {
+        let f_kind = fc.kind;
+        let f_tu = fc.target_uid as i64;
+        let f_dt = fc.dest_tile as i64;
+        let f_tid = if f_kind == 70 {
+            f_tu
+        } else if f_tu >= 0 && (f_tu as usize) < actors_list.len() {
+            val_i64(&actors_list[f_tu as usize], "id", -1)
+        } else {
+            -1
+        };
+        let f_sid = if use_ruid < state.n_actors {
+            skill_maps
+                .get(use_ruid)
+                .map(|m| m.resolve_selected_skill_id(&state.actors[use_ruid], &fc))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let f_is_sub = (f_kind == 10 && f_dt >= 0)
+            || (f_kind == 45 && f_dt < -1)
+            || matches!(f_kind, 65 | 66 | 67 | 68 | 69 | 79);
+        let (mut fx, mut fy) = if f_is_sub {
+            (f_dt, -1i64)
+        } else if f_dt >= 0 && (f_dt as usize) < state.map.n_tiles {
+            (
+                state.map.pos_x[f_dt as usize] as i64,
+                state.map.pos_y[f_dt as usize] as i64,
+            )
+        } else {
+            (-1i64, -1i64)
+        };
+        if !f_is_sub && fx < 0 && f_dt >= 0 && map_h > 0 {
+            let cx = f_dt / map_h;
+            let cy = f_dt % map_h;
+            if cx >= 0 && cx < map_w && cy >= 0 && cy < map_h {
+                fx = cx;
+                fy = cy;
+            }
+        }
+        if f_kind == ATTACK_PRIMARY_KIND && f_sid.is_empty() && use_ruid < state.n_actors && (state.actors[use_ruid].flags2 & FL2_LIVE_SKILLS) != 0 {
+            Value::Null
+        } else {
+            json!({
+                "action_kind": atomic_kind_name(f_kind),
+                "skill_id": f_sid,
+                "best_kind": f_kind,
+                "target_ext_id": f_tid,
+                "dest_x": fx,
+                "dest_y": fy,
+                "park_after_move": park_after_move,
+                "visits": fv,
+                "total_visits": ftot,
+            })
+        }
+    } else {
+        Value::Null
+    };
+    let follow_up_kind_str: &str = follow_up_json
+        .get("action_kind")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
 
     let is_subtype_dest = (best_kind == 10 && best_dest_tile >= 0)
         || (best_kind == 45 && best_dest_tile < -1)
@@ -597,6 +667,9 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
             "root_ap": root_ap,
             "mode_macro": mode_macro,
             "override_active": override_active,
+            "base_materialized": base_materialized,
+            "park_after_move": park_after_move,
+            "follow_up_kind": follow_up_kind_str,
             "consensus_top1": dec.consensus_top1,
             "action_kind_id": best_kind,
             "action_kind": atomic_kind_name(best_kind),
@@ -641,6 +714,9 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         "regime_idx": regime_idx,
         "switched": switched,
         "override_active": override_active,
+        "base_materialized": base_materialized,
+        "park_after_move": park_after_move,
+        "follow_up": follow_up_json,
         "consensus_top1": dec.consensus_top1,
         "action_kind": atomic_kind_name(best_kind),
         "skill_id": selected_skill_id,
@@ -741,6 +817,9 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
                 "root_ap": ra.ap,
                 "root_n_slots": ra.n_skill_slots,
                 "override_active": override_active,
+                "base_materialized": base_materialized,
+                "park_after_move": park_after_move,
+                "follow_up_kind": follow_up_kind_str,
                 "consensus_top1": dec.consensus_top1,
                 "fast_screened": dec.fast_screened,
                 "chosen": {

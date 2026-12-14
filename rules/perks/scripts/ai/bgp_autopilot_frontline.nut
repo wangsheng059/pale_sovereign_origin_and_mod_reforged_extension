@@ -30,6 +30,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         IsPlanBAtomic = false,
         LastPlanBCmd = null,
         PlanBBagStep2 = null,
+        PlanBQueuedFollowUp = null,
         PlanBExecTrack = null
     },
 
@@ -51,6 +52,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.MovedTileID = -1;
         this.m.IsPlanBAtomic = false;
         this.m.PlanBBagStep2 = null;
+        this.m.PlanBQueuedFollowUp = null;
         this.m.PlanBExecTrack = null;
     }
 
@@ -65,6 +67,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.MovedTileID = -1;
         this.m.IsPlanBAtomic = false;
         this.m.PlanBBagStep2 = null;
+        this.m.PlanBQueuedFollowUp = null;
         this.m.PlanBExecTrack = null;
     }
 
@@ -72,7 +75,29 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
     {
         if (!::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
             return ::Const.AI.Behavior.Score.Zero;
-        return this._onEvaluateInner(_entity);
+        local sc = this._onEvaluateInner(_entity);
+        // Gen 88 Scheme A: Same-turn Plan B parked-tile lock forbids Plan A autonomous repositioning off a Plan B parked tile
+        // (while still allowing all standing attacks, stances, nets/bombs, recover, rally, wait, rotation rescue, and Plan B atomic actions).
+        if (sc > 0 && !this.m.IsPlanBAtomic && this.m.Mode != null
+            && ::BGP.Autopilot.Frontline.isPlanBParkedThisTurn(_entity))
+        {
+            local m = this.m.Mode;
+            if (m == "vanguard_move" || m == "uphill_bait" || m == "cohesive_advance"
+                || m == "ranged_bait_step" || m == "flat_retreat_kite" || m == "ranged_pre_step"
+                || m == "rally_pre_step" || m == "reach2_pre_surround" || m == "dynamic_melee_move"
+                || m == "wounded_retreat" || m == "terrain_anchor" || m == "opening_terrain"
+                || m == "step_attack" || m == "backline_kite" || m == "hazard_step"
+                || m == "caster_reposition" || m == "polearm_row2" || m == "safe_approach"
+                || m == "planb_cover_pull" || m == "step_reap")
+            {
+                this.m.Mode = null;
+                this.m.TargetTile = null;
+                this.m.ReapAimTile = null;
+                this.m.Skill = null;
+                return ::Const.AI.Behavior.Score.Zero;
+            }
+        }
+        return sc;
     }
 
     function _onEvaluateInner( _entity )
@@ -1279,7 +1304,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 // skill/target substitution, record structured audit, and trigger at most 1 loop-guarded re-search!
                 if (!matched)
                 {
-                    ++F.Perf.PlanBAtomicFallbacks;
+                    if (!(("BaseMaterialized" in cmd) && cmd.BaseMaterialized == true))
+                        ++F.Perf.PlanBAtomicFallbacks;
                     F.handlePlanBCommandRejected(_entity, agent, pbState, cmd, rejectReason);
                 }
             }
@@ -3207,9 +3233,47 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     ActX = actX,
                     ActY = actY,
                     TgtEnt = tgtEnt,
+                    ModeUsed = this.m.Mode,
                     Pre = ::BGP.Autopilot.Frontline.capturePlanBExecSnap(_entity, tgtEnt)
                 };
-                ++::BGP.Autopilot.Frontline.Perf.PlanBAtomicOverrides;
+                if (execCmd != null && ("FromFollowUp" in execCmd) && execCmd.FromFollowUp == true)
+                {
+                    // Already counted cleanly in `PlanBFollowUpHits`; do not double-count in overrides/base_materialized.
+                }
+                else if (execCmd != null && ("BaseMaterialized" in execCmd) && execCmd.BaseMaterialized == true)
+                    ++::BGP.Autopilot.Frontline.Perf.PlanBBaseMaterialized;
+                else
+                    ++::BGP.Autopilot.Frontline.Perf.PlanBAtomicOverrides;
+                // Stage optional same-turn PV follow-up to be promoted right after step 1 finishes cleanly
+                this.m.PlanBQueuedFollowUp = null;
+                if (execCmd != null && ("FollowUp" in execCmd) && execCmd.FollowUp != null && this.m.PlanBBagStep2 == null)
+                {
+                    local expX = -1, expY = -1;
+                    if (this.m.Mode == "planb_cover_pull" && this.m.TargetTile != null)
+                    {
+                        expX = this.m.TargetTile.SquareCoords.X;
+                        expY = this.m.TargetTile.SquareCoords.Y;
+                    }
+                    else if (this.m.Mode == "planb_step_attack" && this.m.TargetTile != null)
+                    {
+                        expX = this.m.TargetTile.SquareCoords.X;
+                        expY = this.m.TargetTile.SquareCoords.Y;
+                    }
+                    else if (_entity.isPlacedOnMap() && _entity.getTile() != null)
+                    {
+                        expX = _entity.getTile().SquareCoords.X;
+                        expY = _entity.getTile().SquareCoords.Y;
+                    }
+                    this.m.PlanBQueuedFollowUp = {
+                        ActorID = _entity.getID(),
+                        Round = ::Time.getRound(),
+                        WaitSpent = _entity.isWaitActionSpent() ? 1 : 0,
+                        ExpectedX = expX,
+                        ExpectedY = expY,
+                        VisEnemySig = ("VisEnemySig" in execCmd && execCmd.VisEnemySig != null) ? execCmd.VisEnemySig : ::BGP.Autopilot.Frontline.planBVisEnemySig(),
+                        Cmd = execCmd.FollowUp
+                    };
+                }
             }
             this.m.LastPlanBCmd = null;
             if (pbSt.PlanBAtomicCmd != null && pbSt.PlanBAtomicCmd.ActorID == _entity.getID())
@@ -3220,7 +3284,27 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         {
             local trk = this.m.PlanBExecTrack;
             this.m.PlanBExecTrack = null;
+            local qFu = this.m.PlanBQueuedFollowUp;
+            this.m.PlanBQueuedFollowUp = null;
             local post = ::BGP.Autopilot.Frontline.capturePlanBExecSnap(_entity, trk.TgtEnt);
+            // Gen 88 Scheme A: Activate same-turn parked-tile lock after pure positioning moves (or park_after_move=true),
+            // and promote queued PV follow_up ONLY when step 1 progressed cleanly.
+            local pbStPost = ::BGP.Autopilot.Frontline.battleState();
+            local didMoveOk = (post.tile_id >= 0 && trk.Pre.tile_id >= 0 && post.tile_id != trk.Pre.tile_id);
+            local cmdCk = (trk.Cmd != null && ("Kind" in trk.Cmd)) ? trk.Cmd.Kind : "";
+            local cmdPark = (trk.Cmd != null && ("ParkAfterMove" in trk.Cmd) && trk.Cmd.ParkAfterMove == true);
+            local isPurePosMove = (cmdCk == "move_cover" || cmdCk == "move_screen" || cmdCk == "move_retreat"
+                || cmdCk == "move_anti_charge" || cmdCk == "move_occupy_corpse");
+            if (didMoveOk && (isPurePosMove || (cmdPark && trk.ModeUsed == "planb_cover_pull")))
+                ::BGP.Autopilot.Frontline.markPlanBParkedTile(_entity, post.tile_id);
+            if (qFu != null && pbStPost != null && _entity != null && !::MSU.isNull(_entity) && _entity.isAlive() && _entity.isPlacedOnMap())
+            {
+                local step1Ok = (trk.ModeUsed == "planb_cover_pull") ? didMoveOk : (post.ap != trk.Pre.ap || didMoveOk);
+                if (step1Ok)
+                    pbStPost.PlanBFollowUp = qFu;
+                else
+                    ++::BGP.Autopilot.Frontline.Perf.PlanBFollowUpDrops;
+            }
             local deltas = {
                 ap_before = trk.Pre.ap,
                 ap_after = post.ap,

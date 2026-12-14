@@ -84,6 +84,9 @@ pub struct FlatBattleState {
     pub live_root_ssid_ambig_mask: u32, // Bit k set when live_root_ssid_tgt_masks[k] was hit by >1 distinct skill IDs
     // Gen 88 Stage 2: Deterministic expected-damage prior afterstate flag (ONLY active inside `compute_afterstate_rs(..., true)`).
     pub expected_afterstate_mode: bool,
+    // Gen 88 Scheme A: Same-turn vacated tiles for root actor (`turnPrevTiles` -> forbids A->B->A pure-move bounce).
+    pub turn_prev_tiles: [i16; 4],
+    pub n_turn_prev_tiles: u8,
 }
 
 impl FlatBattleState {
@@ -108,6 +111,22 @@ impl FlatBattleState {
     #[inline]
     pub fn tile_is_swamp(&self, tile: i16) -> bool {
         tile >= 0 && (tile as usize) < self.map.n_tiles && self.map.bad_terrain[tile as usize] == 2
+    }
+
+    /// True iff `tile` is one of the tiles the live root actor already vacated earlier in the SAME turn segment
+    /// (zero fog change), preventing A -> B -> A oscillation without affecting deeper rollout turns.
+    #[inline]
+    pub fn is_root_turn_prev_tile(&self, uid: usize, tile: i16) -> bool {
+        if self.n_turn_prev_tiles == 0
+            || uid != self.live_root_uid as usize
+            || tile < 0
+            || uid >= self.n_actors
+            || self.actors[uid].tile != self.live_root_orig_tile
+        {
+            return false;
+        }
+        let n = (self.n_turn_prev_tiles as usize).min(4);
+        self.turn_prev_tiles[..n].contains(&tile)
     }
 
     #[inline]

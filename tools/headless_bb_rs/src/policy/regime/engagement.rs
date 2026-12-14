@@ -311,6 +311,16 @@ pub(super) fn try_attacks_and_walls(
                     }
                 }
             }
+            if !pri.is_zombie_orc_bite {
+                let atk_slot = a.primary_attack_slot_idx().map_or(-1, |i| i as i8);
+                super::record_regime_probe(CandidateAction::with_slot(
+                    ATTACK_PRIMARY_KIND,
+                    atk_slot,
+                    b.actors[ti].tile,
+                    ti as i16,
+                    100,
+                ));
+            }
             execute_attack(b, uid, ti, &pri);
             return Some(1);
         }

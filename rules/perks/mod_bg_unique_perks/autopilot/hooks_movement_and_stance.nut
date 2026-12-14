@@ -401,7 +401,7 @@ local F = A.Frontline;
 // Gate ai_engage_melee during hold-line, shieldbearer yield, or suicidal unshielded dives into 3+ enemy surrounds.
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q) {
     q.evaluate = @(__original) function( _entity ) {
-        if (F.shouldSuppressEngageMelee(_entity, this.getAgent()))
+        if (F.isPlanBParkedThisTurn(_entity) || F.shouldSuppressEngageMelee(_entity, this.getAgent()))
         {
             this.m.Thread = null;
             this.m.TargetTile = null;
@@ -1302,7 +1302,7 @@ local F = A.Frontline;
         }
         local erSk = null;
         try { erSk = this.m.Skill; } catch (eErSk) { erSk = null; }
-        if (done && this.m.Score > 0 && F.shouldSuppressEngageRanged(_entity, this.getAgent(), this.m.TargetTile, erSk))
+        if (done && this.m.Score > 0 && (F.isPlanBParkedThisTurn(_entity) || F.shouldSuppressEngageRanged(_entity, this.getAgent(), this.m.TargetTile, erSk)))
         {
             this.m.TargetTile = null;
             this.m.Score = 0;
@@ -1319,6 +1319,8 @@ local F = A.Frontline;
 ::BGP.HooksMod.hook("scripts/ai/autopilot_step_n_hit", function(q) {
     q.onEvaluate = @(__original) function( _entity ) {
         local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
+        if (smart && F.isPlanBParkedThisTurn(_entity))
+            return 0;
         local decision = null;
         if (smart && _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
         {

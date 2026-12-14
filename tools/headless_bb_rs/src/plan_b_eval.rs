@@ -303,6 +303,149 @@ pub struct PlanBDecisionOutput {
     pub eff_budget_ms: i64,
     pub pre_prune_cands: Vec<CandidateAction>,
     pub search_cands: Vec<CandidateAction>,
+    // Gen 88 Scheme A: Materialized `base (kind=0)` concrete action, same-turn PV follow-up, and post-move park lock.
+    pub base_materialized: bool,
+    pub materialized_cand: Option<CandidateAction>,
+    pub park_after_move: bool,
+    pub follow_up: Option<(CandidateAction, u32, u32)>,
+}
+
+#[inline]
+pub fn is_pure_move_cand_kind(kind: u8) -> bool {
+    matches!(kind, 15 | 16 | 46 | 47 | 48 | 55 | 56)
+}
+
+#[inline]
+pub fn is_pure_positioning_park_kind(kind: u8) -> bool {
+    matches!(kind, 15 | 47 | 48 | 55 | 56)
+}
+
+#[inline]
+pub fn is_safe_same_turn_followup_kind(kind: u8) -> bool {
+    // Only single-step non-move actions (never chains a 2nd pure walk or full-AP Recover after moving).
+    matches!(
+        kind,
+        1 | 3
+            | 4
+            | 5
+            | 6
+            | 7
+            | 8
+            | 9
+            | 10
+            | 11
+            | 12
+            | 13
+            | 17
+            | 18
+            | 32
+            | 33
+            | 34
+            | 35
+            | 37
+            | 38
+            | 39
+            | 40
+            | 41
+            | 42
+            | 43
+            | 53
+            | 57
+            | 58
+            | 60
+            | 61
+            | 62
+            | 65
+            | 66
+            | 67
+            | 68
+            | 69
+            | 83
+            | 84
+            | 85
+            | 86
+            | 87
+            | 89
+            | 93
+            | 94
+    )
+}
+
+/// Gen 88 Scheme A helper: materialize `kind=0 (base)` and extract a validated same-turn PV `follow_up` + `park_after_move`.
+fn resolve_scheme_a_plan(
+    pub_state: &FlatBattleState,
+    root_uid: usize,
+    regime_idx: usize,
+    override_active: bool,
+    best_cand: CandidateAction,
+    tree_follow_up: Option<(CandidateAction, u32, u32)>,
+    rng_seed: u64,
+) -> (bool, Option<CandidateAction>, bool, Option<(CandidateAction, u32, u32)>) {
+    if root_uid >= pub_state.n_actors || !pub_state.actors[root_uid].alive() {
+        return (false, None, false, None);
+    }
+    let mut base_materialized = false;
+    let mut materialized_cand: Option<CandidateAction> = None;
+    if !override_active && best_cand.kind == 0 {
+        if let Some(mc) = crate::policy::probe_regime_base_action(pub_state, root_uid, regime_idx as u8) {
+            base_materialized = true;
+            materialized_cand = Some(mc);
+        }
+    }
+    let eff_cand = materialized_cand.unwrap_or(best_cand);
+    let mut park_after_move = is_pure_positioning_park_kind(eff_cand.kind);
+    let mut follow_up: Option<(CandidateAction, u32, u32)> = None;
+
+    // Only extract a same-turn follow-up when step 1 is a concrete action that does NOT itself end/wait the turn
+    // and the root actor is not a Pale Mentor / Ghost (keep Mentor spells single-step for fresh corpse/summon state).
+    let ra = &pub_state.actors[root_uid];
+    if eff_cand.kind != 0
+        && !matches!(eff_cand.kind, 1 | 2 | 57 | 45 | 6 | 7 | 14 | 19 | 44 | 59 | 63 | 64 | 70 | 71)
+        && !ra.is_pale_mentor()
+        && (ra.flags2 & FL2_PALE_GHOST) == 0
+    {
+        let mut post1 = pub_state.fast_clone(rng_seed ^ 0x5A5A_1111_2222_3333);
+        let r1 = crate::policy::execute_candidate_rs(&mut post1, root_uid, &eff_cand, regime_idx as u8);
+        if r1 == 1 && post1.actors[root_uid].alive() && post1.actors[root_uid].tile >= 0 {
+            let post_ap = post1.actors[root_uid].ap;
+            let post_can_act = post_ap >= 2 || post1.actors[root_uid].can_second_wind_wait();
+            if post_can_act {
+                let mut picked: Option<(CandidateAction, u32, u32)> = None;
+                if let Some((fc, fv, ftot)) = tree_follow_up {
+                    if fc.kind != 0 && is_safe_same_turn_followup_kind(fc.kind) {
+                        let tgt_ok = fc.target_uid < 0
+                            || ((fc.target_uid as usize) < post1.n_actors
+                                && post1.actors[fc.target_uid as usize].alive()
+                                && post1.actors[fc.target_uid as usize].tile >= 0);
+                        // Never emit bag:* follow-ups (bag swaps need 2 steps on their own)
+                        let no_bag_disarm = !(fc.kind == 7 && (post1.actors[root_uid].skills & SK_DISARM) == 0);
+                        let no_bag_net = !(fc.kind == 6 && (post1.actors[root_uid].skills & SK_THROW_NET) == 0);
+                        if tgt_ok && no_bag_disarm && no_bag_net {
+                            picked = Some((fc, fv, ftot));
+                        }
+                    }
+                }
+                if picked.is_none() {
+                    // Fallback: probe what `step_actor_regime` would do on `post1` (matches tree `arm 0`!).
+                    if let Some(mc2) = crate::policy::probe_regime_base_action(&post1, root_uid, regime_idx as u8) {
+                        if is_safe_same_turn_followup_kind(mc2.kind) {
+                            let (fv, ftot) = tree_follow_up.map_or((0, 0), |(_, v, t)| (v, t));
+                            picked = Some((mc2, fv, ftot));
+                        }
+                    }
+                }
+                if let Some((fc, fv, ftot)) = picked {
+                    follow_up = Some((fc, fv, ftot));
+                    if is_pure_move_cand_kind(eff_cand.kind) {
+                        park_after_move = true;
+                    }
+                }
+            } else if is_pure_move_cand_kind(eff_cand.kind) {
+                park_after_move = true;
+            }
+        }
+    }
+    (base_materialized, materialized_cand, park_after_move, follow_up)
 }
 
 /// Pure fast-screen eligibility helper (enforces all Gen 86 §2 safety valves; directly unit-testable!).
@@ -494,6 +637,10 @@ pub fn decide_plan_b_on_state(
             eff_budget_ms: 0,
             pre_prune_cands: Vec::new(),
             search_cands: Vec::new(),
+            base_materialized: false,
+            materialized_cand: None,
+            park_after_move: false,
+            follow_up: None,
         };
     }
 
@@ -639,6 +786,21 @@ pub fn decide_plan_b_on_state(
                 )
             {
                 let k_fs = probs.len();
+                let fs_cand = CandidateAction {
+                    kind: 0, slot_idx: -1,
+                    dest_tile: -1,
+                    target_uid: -1,
+                    prio_q: 0,
+                };
+                let (fs_mat, fs_mat_c, fs_park, fs_fu) = resolve_scheme_a_plan(
+                    &pub_state,
+                    root_uid,
+                    fallback_regime,
+                    false,
+                    fs_cand,
+                    None,
+                    cfg.rng_seed,
+                );
                 return PlanBDecisionOutput {
                     mode_macro: false,
                     regime_idx: fallback_regime,
@@ -648,12 +810,7 @@ pub fn decide_plan_b_on_state(
                     consensus_top1: true,
                     fast_screened: true,
                     best_idx: 0,
-                    best_cand: CandidateAction {
-                        kind: 0, slot_idx: -1,
-                        dest_tile: -1,
-                        target_uid: -1,
-                        prio_q: 0,
-                    },
+                    best_cand: fs_cand,
                     gap: 0.0,
                     combined: vec![0.0; k_fs],
                     cand_q: vec![0.0; k_fs],
@@ -669,6 +826,10 @@ pub fn decide_plan_b_on_state(
                     eff_budget_ms: budget_ms,
                     pre_prune_cands,
                     search_cands: cands_fs,
+                    base_materialized: fs_mat,
+                    materialized_cand: fs_mat_c,
+                    park_after_move: fs_park,
+                    follow_up: fs_fu,
                 };
             }
             nn_probs = Some(probs);
@@ -1103,6 +1264,21 @@ pub fn decide_plan_b_on_state(
         false
     };
 
+    let (base_materialized, materialized_cand, park_after_move, follow_up) = if !cfg.mode_macro {
+        let tree_fu = res.root_follow_ups.get(best_idx).copied().flatten();
+        resolve_scheme_a_plan(
+            &pub_state,
+            root_uid,
+            regime_idx,
+            override_active,
+            best_cand,
+            tree_fu,
+            cfg.rng_seed,
+        )
+    } else {
+        (false, None, false, None)
+    };
+
     planb_profile_record_decision(
         t0.elapsed().as_nanos() as u64,
         (nn_ms.max(0.0) * 1e6) as u64,
@@ -1133,6 +1309,10 @@ pub fn decide_plan_b_on_state(
         eff_budget_ms: budget_ms,
         pre_prune_cands,
         search_cands: if cfg.capture_4table { res.cands } else { Vec::new() },
+        base_materialized,
+        materialized_cand,
+        park_after_move,
+        follow_up,
     }
 }
 

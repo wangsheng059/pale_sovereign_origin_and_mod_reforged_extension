@@ -886,6 +886,8 @@
                                 if (data && data.ok) {
                                     onPlanBResponseObj(data);
                                     // Send strictly flat primitive fields back to Squirrel (CoherentUI C++ safe!)
+                                    var fu = (data.follow_up && typeof data.follow_up === "object") ? data.follow_up : null;
+                                    var fuKind = (fu && fu.action_kind) ? String(fu.action_kind) : "";
                                     notifyBackend("bgpPlanBDeliver", {
                                         ok: true,
                                         req_id: meta.req_id,
@@ -896,6 +898,8 @@
                                         regime_idx: Number(data.regime_idx || 0),
                                         switched: !!data.switched,
                                         override_active: !!data.override_active,
+                                        base_materialized: !!data.base_materialized,
+                                        park_after_move: !!data.park_after_move,
                                         consensus_top1: !!data.consensus_top1,
                                         action_kind: String(data.action_kind || "base"),
                                         skill_id: String(data.skill_id || ""),
@@ -905,6 +909,13 @@
                                         dest_y: Number(data.dest_y !== undefined ? data.dest_y : -1),
                                         focus_target_id: Number(data.focus_target_id !== undefined ? data.focus_target_id : -1),
                                         line_anchor: Number(data.line_anchor !== undefined ? data.line_anchor : 0),
+                                        fu_has: !!(fuKind && fuKind !== "base"),
+                                        fu_kind: fuKind,
+                                        fu_skill_id: (fu && fu.skill_id) ? String(fu.skill_id) : "",
+                                        fu_target_ext_id: Number(fu && fu.target_ext_id !== undefined ? fu.target_ext_id : -1),
+                                        fu_dest_x: Number(fu && fu.dest_x !== undefined ? fu.dest_x : -1),
+                                        fu_dest_y: Number(fu && fu.dest_y !== undefined ? fu.dest_y : -1),
+                                        fu_park: !!(fu && fu.park_after_move),
                                         gap: Number(data.gap || 0.0),
                                         rtt_ms: rtt
                                     });

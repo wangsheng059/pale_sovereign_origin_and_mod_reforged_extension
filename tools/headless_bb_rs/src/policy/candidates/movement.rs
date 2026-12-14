@@ -274,6 +274,9 @@ pub(super) fn add_movement_actions(
         let mut flk_items: Vec<(f32, i16)> = Vec::new();
         for ri in 0..rg.n_reach {
             let t = rg.reachable[ri];
+            if b.is_root_turn_prev_tile(uid, t) {
+                continue;
+            }
             let tu = t as usize;
             let ap_left = a.ap - rg.best_ap[tu];
             let dz = zoc_count_at(b, t, side);
@@ -602,6 +605,7 @@ pub(super) fn add_movement_actions(
                 continue;
             }
             let tu = t as usize;
+            let is_prev_turn_tile = b.is_root_turn_prev_tile(uid, t);
             let mv_ap = rg.best_ap[tu];
             let mv_fat = rg.best_fat[tu];
             let ap_left = a.ap - mv_ap;
@@ -699,6 +703,9 @@ pub(super) fn add_movement_actions(
                         let is_mv = !fe.is_undead() && (fe.morale == MORALE_WAVERING || fe.morale == MORALE_BREAKING);
                         let is_foc = is_side_focus_target(b, side, fi);
                         let is_leth = (fe.hp as f32) <= 0.75 * ((a.dmg_min + a.dmg_max) as f32);
+                        if is_prev_turn_tile && !(is_leth && fe.hp <= 28) {
+                            continue;
+                        }
                         let is_true_leth_r2 = is_leth && (fe.hp <= 28 || (fe.body_arm <= 40 && fe.hp_pct() <= 0.55));
                         let is_unsh_reach2_sa = !a.has_shield() && !pri.is_ranged && !a.is_chief() && pri.max_r >= 2;
                         let mut reach2_sa_pen = 0.0f32;
@@ -832,7 +839,7 @@ pub(super) fn add_movement_actions(
             }
 
             // (46) Engage / Surround Focus Target or Wounded HVT (prefers <=4 AP step so 2nd-action re-search can strike!)
-            if !all_flee_unreach && !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
+            if !is_prev_turn_tile && !all_flee_unreach && !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
                 for &fi in foes {
                     let fe = &b.actors[fi];
                     if (n_active_foes > 0 && fe.morale == MORALE_FLEEING)
@@ -1024,7 +1031,7 @@ pub(super) fn add_movement_actions(
                         && a.tile >= 0
                         && b.fire_tile_turns[a.tile as usize] > 0
                         && b.fire_tile_turns[t as usize] == 0;
-                    if fire_escape_r || (ret_cohesion_ok && (low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure)) {
+                    if fire_escape_r || (!is_prev_turn_tile && ret_cohesion_ok && (low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure)) {
                         let fire_pen_r = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
                         let sc = (if fire_escape_r { 26.0 } else { 0.0 })
                             + (if exact_uphill_bait { 28.0 } else { 0.0 })
@@ -1042,7 +1049,7 @@ pub(super) fn add_movement_actions(
             }
 
             // (48) Shieldwall Line Adjacency / Fragile-Ally Screen (respects High-Ground Line Lock & anchors high-ground crest!)
-            if !a.is_ranged() && dz <= 1 && !(holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c) {
+            if !is_prev_turn_tile && !a.is_ranged() && dz <= 1 && !(holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c) {
                 let mut adj_sw_ally = 0i32;
                 let mut screens_fragile: i16 = -1;
                 for d0 in 0..6 {
