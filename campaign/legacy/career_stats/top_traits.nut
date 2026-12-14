@@ -6,6 +6,7 @@
 ::CareerStats.TOP_TRAIT_SCRIPT       <- "scripts/skills/traits/legacy_top_trait";
 ::CareerStats.TOP_TRAIT_RANK_FLAG    <- "LegacyTopRank";
 ::CareerStats.TOP_TRAIT_HELD_FLAG    <- "LegacyTopHeld";
+::CareerStats._TopTraitsInitialized  <- false;
 
 ::CareerStats.MH.hook("scripts/statistics/statistics_manager", function(q)
 {
@@ -79,7 +80,13 @@
 
 ::CareerStats.topTraitApply <- function( _bro, _rank )
 {
-	try { _bro.getFlags().set(::CareerStats.TOP_TRAIT_RANK_FLAG, _rank); } catch (e) {}
+	try
+	{
+		local flags = _bro.getFlags();
+		if (!flags.has(::CareerStats.TOP_TRAIT_RANK_FLAG) || flags.getAsInt(::CareerStats.TOP_TRAIT_RANK_FLAG) != _rank)
+			flags.set(::CareerStats.TOP_TRAIT_RANK_FLAG, _rank);
+	}
+	catch (e) {}
 	try
 	{
 		local sk = _bro.getSkills();
@@ -89,10 +96,7 @@
 			local curRank = -1;
 			try { curRank = cur._rank(); } catch (e) {}
 			if (curRank == _rank)
-			{
-				try { cur.setRank(_rank); } catch (e) {}
 				return;
-			}
 			sk.removeByID(::CareerStats.TOP_TRAIT_ID);
 		}
 		local t = ::new(::CareerStats.TOP_TRAIT_SCRIPT);
@@ -107,10 +111,12 @@
 	local stat = (::World != null) ? ::World.Statistics : null;
 	local entries = [];
 
+	local roster = [];
 	local livingNames = {};
 	try
 	{
-		foreach (bro in ::World.getPlayerRoster().getAll())
+		roster = ::World.getPlayerRoster().getAll();
+		foreach (bro in roster)
 		{
 			if (bro == null) continue;
 			try { if (bro.isNull()) continue; } catch (e) {}
@@ -179,7 +185,7 @@
 
 	try
 	{
-		foreach (bro in ::World.getPlayerRoster().getAll())
+		foreach (bro in roster)
 		{
 			if (bro == null) continue;
 			try { if (bro.isNull()) continue; } catch (e) {}
@@ -287,9 +293,15 @@
 		try { day = ::World.getTime().Days; } catch (e) {}
 		if (day < ::CareerStats.TOP_TRAIT_MIN_DAY) return;
 
+		::CareerStats._TopTraitsInitialized = true;
 		local top = ::CareerStats.computeTop3();
 		local hold = ::CareerStats.TOP_TRAIT_HOLD_BATTLES;
 		local badgeEnabled = !("Legacy" in ::getroottable()) || ::Legacy.getSetting("Legacy_TopRankBadge", true);
+
+		local stateArr = ::World.Statistics.m.CareerStats_TopTraitState;
+		local stateById = {};
+		foreach (s in stateArr)
+			stateById[s.id] <- s;
 
 		local livingById = {};
 		foreach (bro in ::World.getPlayerRoster().getAll())
@@ -302,11 +314,23 @@
 			livingById[id] <- true;
 
 			local topRank = (id in top) ? top[id] : 0;
-			local state = ::CareerStats.topTraitGetState(id);
+			local state;
+			if (id in stateById)
+			{
+				state = stateById[id];
+			}
+			else
+			{
+				state = { id = id, held = 0, rank = 0 };
+				stateArr.push(state);
+				stateById[id] <- state;
+			}
 			local flags = bro.getFlags();
+			local hasHeldFlag = flags.has(::CareerStats.TOP_TRAIT_HELD_FLAG);
+			local prevHeldFlag = hasHeldFlag ? flags.getAsInt(::CareerStats.TOP_TRAIT_HELD_FLAG) : -1;
 
-			if (flags.has(::CareerStats.TOP_TRAIT_HELD_FLAG))
-				state.held = flags.getAsInt(::CareerStats.TOP_TRAIT_HELD_FLAG);
+			if (hasHeldFlag)
+				state.held = prevHeldFlag;
 			else if (state.held == 0 && ::CareerStats.topTraitHas(bro))
 				state.held = hold;
 
@@ -315,12 +339,14 @@
 				if (topRank > 0) state.held += 1;
 				else state.held = 0;
 			}
-			flags.set(::CareerStats.TOP_TRAIT_HELD_FLAG, state.held);
+			if (!hasHeldFlag || prevHeldFlag != state.held)
+				flags.set(::CareerStats.TOP_TRAIT_HELD_FLAG, state.held);
 
 			local desired = (badgeEnabled && topRank > 0 && state.held >= hold) ? topRank : 0;
 			if (desired > 0)
 			{
-				::CareerStats.topTraitApply(bro, desired);
+				if (state.rank != desired || !::CareerStats.topTraitHas(bro))
+					::CareerStats.topTraitApply(bro, desired);
 				state.rank = desired;
 			}
 			else
@@ -331,9 +357,8 @@
 			}
 		}
 
-		local arr = ::World.Statistics.m.CareerStats_TopTraitState;
-		for (local i = arr.len() - 1; i >= 0; --i)
-			if (!(arr[i].id in livingById)) arr.remove(i);
+		for (local i = stateArr.len() - 1; i >= 0; --i)
+			if (!(stateArr[i].id in livingById)) stateArr.remove(i);
 	}
 	catch (e) {}
 };

@@ -143,6 +143,8 @@
 	{
 		local ret = __original(_in);
 		::CareerStats.IsLoading = false;
+		::CareerStats._LastSnapshotDay = -1;
+		::CareerStats._TopTraitsInitialized = false;
 		try
 		{
 			if ("_PendingFinanceHistory" in ::CareerStats
@@ -179,6 +181,8 @@
 		::CareerStats.IsLoading = true;
 		local ret = __original();
 		::CareerStats.IsLoading = false;
+		::CareerStats._LastSnapshotDay = -1;
+		::CareerStats._TopTraitsInitialized = false;
 		::CareerStats.evaluateRanks();
 		return ret;
 	};

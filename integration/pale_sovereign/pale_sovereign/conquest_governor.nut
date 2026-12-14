@@ -153,6 +153,8 @@ S.prepareGovernor <- function( _entity, _coffin )
     this.applyPetProgress(_coffin, _entity);
     if (this.petGet(_coffin, "Gilded") > 0 && "gildArmor" in this)
         this.gildArmor(_entity);
+    if (this.isLich(_coffin) && "applyLichLook" in this)
+        this.applyLichLook(_entity);
     this.addBattleBoons(_entity);
     _entity.setHitpointsPct(::Math.maxf(0.05, (100.0 - _coffin.m.Wounds) / 100.0));
 };

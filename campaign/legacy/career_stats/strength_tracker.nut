@@ -154,6 +154,9 @@
 	catch (e) { return null; }
 };
 
+::CareerStats._LastSnapshotDay <- -1;
+::CareerStats._HasJewelryMod   <- null;
+
 // Confirm or discard pending death markers (discard if Nine Lives saved the brother).
 ::CareerStats.validateDeathMarkers <- function()
 {
@@ -192,12 +195,18 @@
 	catch (e) {}
 };
 
-// Optional BP Jewelry legendary ring markers.
+// Optional BP Jewelry legendary ring markers (cached once mods are loaded).
 ::CareerStats.hasJewelryMod <- function()
 {
-	try { if (::Hooks.hasMod("BP_jewelry")) return true; } catch (e) {}
-	try { if ("bp_ring" in ::getroottable()) return true; } catch (e) {}
-	return false;
+	if (::CareerStats._HasJewelryMod != null) return ::CareerStats._HasJewelryMod;
+	local found = false;
+	try { if (::Hooks.hasMod("BP_jewelry")) found = true; } catch (e) {}
+	if (!found)
+	{
+		try { if ("bp_ring" in ::getroottable()) found = true; } catch (e) {}
+	}
+	::CareerStats._HasJewelryMod = found;
+	return found;
 };
 
 ::CareerStats.ringBlankIcon <- function( _it )
@@ -236,6 +245,8 @@
 	local scan = function( _it )
 	{
 		if (_it == null) return;
+		// Skip non-accessory items immediately before calling getID() on large late-game stashes.
+		try { if (_it.getSlotType() != ::Const.ItemSlot.Accessory) return; } catch (e) {}
 		try { if (_it.getID() != "accessory.bp_ring") return; } catch (e) { return; }
 		local rar = -1;
 		try { rar = _it.m.Rarity; } catch (e) {}
@@ -323,24 +334,47 @@
 	return iv;
 };
 
-::CareerStats.updateStrengthSnapshots <- function()
+::CareerStats.updateStrengthSnapshots <- function( _forceFull = false )
 {
 	try
 	{
 		if (::CareerStats.IsLoading) return;
 		if (::World == null || ::World.Statistics == null) return;
 
+		local curDay = ::World.getTime().Days;
+		local dayChanged = (curDay != ::CareerStats._LastSnapshotDay);
+		::CareerStats._LastSnapshotDay = curDay;
+
 		::CareerStats.validateDeathMarkers();
-		::CareerStats.syncRingMarkers();
-		try { if ("updateTopTraits" in ::CareerStats) ::CareerStats.updateTopTraits(false); } catch (e) {}
+		if (_forceFull || dayChanged)
+			::CareerStats.syncRingMarkers();
+
+		// Top-3 traits are already updated post-combat, on roster removal, on MSU toggle, and on Obituary open.
+		// Only run on daily tick once when crossing TOP_TRAIT_MIN_DAY (or on explicit full refresh).
+		if ("updateTopTraits" in ::CareerStats)
+		{
+			local needTopInit = !::CareerStats._TopTraitsInitialized && curDay >= ::CareerStats.TOP_TRAIT_MIN_DAY;
+			if (_forceFull || needTopInit)
+			{
+				try { ::CareerStats.updateTopTraits(false); } catch (e) {}
+			}
+		}
 
 		local stat = ::World.Statistics;
 		if (!("CareerStats_StrengthHistory_V2" in stat.m))
 			stat.m.CareerStats_StrengthHistory_V2 <- [];
 
-		local curDay = ::World.getTime().Days;
 		local iv = ::CareerStats.strengthIntervalForDay(curDay);
 		local hist = stat.m.CareerStats_StrengthHistory_V2;
+
+		// Fast path: already sampled with the current interval and next sample day not reached yet.
+		if (hist.len() > 0 && hist[0].day == 0
+			&& ("CareerStats_LastStrengthInterval" in stat.m)
+			&& stat.m.CareerStats_LastStrengthInterval == iv
+			&& curDay < hist[hist.len() - 1].day + iv)
+		{
+			return;
+		}
 
 		if (hist.len() > 0)
 		{
@@ -412,6 +446,7 @@
 			guard++;
 		}
 		stat.m.CareerStats_LastStrengthDayV2 = lastDay;
+		stat.m.CareerStats_LastStrengthInterval <- iv;
 	}
 	catch (e) {}
 };

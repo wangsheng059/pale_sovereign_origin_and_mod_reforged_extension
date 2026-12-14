@@ -3,24 +3,36 @@
 
 local function stripMarkup( _s )
 {
-	local out = "";
-	local i = 0;
+	local pos = _s.find("[");
+	if (pos == null) return _s;
+
+	local parts = [];
+	local start = 0;
 	local n = _s.len();
-	while (i < n)
+	while (pos != null)
 	{
-		if (_s[i] == '[')
+		if (pos > start) parts.push(_s.slice(start, pos));
+		local close = _s.find("]", pos + 1);
+		if (close == null)
 		{
-			local j = i + 1;
-			while (j < n && _s[j] != ']') j++;
-			i = (j < n) ? j + 1 : n;
+			start = n;
+			break;
 		}
-		else
-		{
-			out += _s.slice(i, i + 1);
-			i++;
-		}
+		start = close + 1;
+		pos = _s.find("[", start);
 	}
-	return out;
+	if (start < n) parts.push(_s.slice(start, n));
+	if (parts.len() == 0) return "";
+	if (parts.len() == 1) return parts[0];
+
+	while (parts.len() > 1)
+	{
+		local merged = [];
+		for (local i = 0; i < parts.len(); i += 2)
+			merged.push(i + 1 < parts.len() ? parts[i] + parts[i + 1] : parts[i]);
+		parts = merged;
+	}
+	return parts[0];
 }
 
 local function lastParenTwoInts( _s )
@@ -97,7 +109,8 @@ local function lastFullwidthParenTwoInts( _s )
 {
 	q.logEx = @(__original) function( _text )
 	{
-		if (typeof _text == "string")
+		// Fast path: skip non-roll combat log lines before stripping BBCode markup.
+		if (typeof _text == "string" && (_text.find("（") != null || _text.find("(") != null))
 		{
 			local text = stripMarkup(_text);
 			local roll = lastFullwidthParenTwoInts(text);

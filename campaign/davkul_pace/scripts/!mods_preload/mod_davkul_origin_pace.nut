@@ -14,7 +14,8 @@
 		"cultist_origin_flock_event"
 	],
 	BaseMinDelay = null,
-	BaseChancePerSecond = null
+	BaseChancePerSecond = null,
+	LastAppliedOrigin = null
 };
 
 ::DavkulPace.getValue <- function( _id, _default )
@@ -111,6 +112,7 @@
 	if (mult < 1) mult = 1;
 	::Const.Events.GlobalMinDelay = ::DavkulPace.BaseMinDelay / mult.tofloat();
 	::Const.Events.GlobalChancePerSecond = ::DavkulPace.BaseChancePerSecond * mult;
+	::DavkulPace.LastAppliedOrigin = ::DavkulPace.getOriginID();
 };
 
 ::DavkulPace.MH = ::Hooks.register(::DavkulPace.ID, ::DavkulPace.Version, ::DavkulPace.Name);
@@ -152,7 +154,10 @@
 	{
 		q.update = @(__original) function( ... )
 		{
-			::DavkulPace.applyGlobalFrequency();
+			// Only recompute when origin changes (e.g. load/new campaign); MSU callbacks handle live setting edits.
+			local curOrigin = ::DavkulPace.getOriginID();
+			if (curOrigin != ::DavkulPace.LastAppliedOrigin)
+				::DavkulPace.applyGlobalFrequency();
 			vargv.insert(0, this);
 			return __original.acall(vargv);
 		};

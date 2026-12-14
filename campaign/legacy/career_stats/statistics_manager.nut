@@ -408,6 +408,66 @@
 
 	q.onSerialize = @(__original) function( _out )
 	{
+		// Helper: encode a tag_collection's MSU.* entries into the exact ~CSb~ length-prefixed format.
+		local function encodeMsuFlags( _flagCol, _removeFromCol )
+		{
+			local toEncode = [];
+			foreach (k, _v in _flagCol.m)
+			{
+				if (typeof k == "string" && k.len() >= 4 && k.slice(0, 4) == "MSU.")
+					toEncode.push(k);
+			}
+			local segs = [];
+			foreach (k in toEncode)
+			{
+				local v = _flagCol.get(k);
+				local t = typeof v;
+				local tc, vs;
+				if (t == "integer") { tc = "i"; vs = v.tostring(); }
+				else if (t == "float") { tc = "f"; vs = v.tostring(); }
+				else if (t == "bool") { tc = "b"; vs = v ? "1" : "0"; }
+				else if (t == "string") { tc = "s"; vs = v; }
+				else continue;
+				segs.push("" + k.len() + ":" + k + tc + "" + vs.len() + ":" + vs);
+				if (_removeFromCol) _flagCol.remove(k);
+			}
+			while (segs.len() > 1)
+			{
+				local merged = [];
+				for (local m = 0; m < segs.len(); m += 2)
+					merged.push(m + 1 < segs.len() ? segs[m] + segs[m + 1] : segs[m]);
+				segs = merged;
+			}
+			return segs.len() > 0 ? segs[0] : "";
+		}
+
+		// Cache immutable Fallen / Legacy CareerStats_Stats blobs so late-game autosaves stay fast.
+		local cachedStatBlobs = [];
+		local function serializeImmutableStats( _entry, _key )
+		{
+			local statsObj = _entry.CareerStats_Stats;
+			if (("_csBlobKey" in _entry) && ("_csBlobRef" in _entry) && ("_csBlob" in _entry)
+				&& _entry._csBlobKey == _key && _entry._csBlobRef == statsObj && typeof _entry._csBlob == "string")
+			{
+				if (_entry._csBlob.len() > 0) cachedStatBlobs.push(_entry._csBlob);
+				return;
+			}
+			try
+			{
+				local scratch = ::new("scripts/tools/tag_collection");
+				statsObj.onSerialize(::CareerStats.Mod.Serialization.getSerializationEmulator(_key, scratch));
+				local blobStr = encodeMsuFlags(scratch, false);
+				_entry._csBlobKey <- _key;
+				_entry._csBlobRef <- statsObj;
+				_entry._csBlob    <- blobStr;
+				if (blobStr.len() > 0) cachedStatBlobs.push(blobStr);
+			}
+			catch (eCache)
+			{
+				statsObj.onSerialize(::CareerStats.Mod.Serialization.getSerializationEmulator(_key, this.m.Flags));
+			}
+		}
+
 		local fallenWithCareerStats = [];
 		local fallenLevels = [];
 		local fallenAppearances = [];
@@ -421,7 +481,7 @@
 			if ("CareerStats_Stats" in f && f.CareerStats_Stats != null)
 			{
 				fallenWithCareerStats.push(i);
-				f.CareerStats_Stats.onSerialize(::CareerStats.Mod.Serialization.getSerializationEmulator("StatsFor" + i, this.m.Flags));
+				serializeImmutableStats(f, "StatsFor" + i);
 			}
 			fallenLevels.push(("Level" in f) ? f.Level : 0);
 			if ("Appearance" in f && f.Appearance != null)
@@ -476,7 +536,7 @@
 			});
 
 			if (hasStats)
-				l.CareerStats_Stats.onSerialize(::CareerStats.Mod.Serialization.getSerializationEmulator("LegacyStats" + i, this.m.Flags));
+				serializeImmutableStats(l, "LegacyStats" + i);
 		}
 		::CareerStats.Mod.Serialization.flagSerialize("LegacyArray", legacyData, this.m.Flags);
 
@@ -527,30 +587,17 @@
 		{
 			local CHUNK = 60000;
 			local flags = this.m.Flags;
-			local toCollapse = [];
 			local stale = [];
 			foreach (k, _v in flags.m)
 			{
 				if (typeof k != "string") continue;
-				if (k == "~CSblobN~" || (k.len() >= 5 && k.slice(0, 5) == "~CSb~")) { stale.push(k); continue; }
-				if (k.len() >= 4 && k.slice(0, 4) == "MSU.") toCollapse.push(k);
+				if (k == "~CSblobN~" || (k.len() >= 5 && k.slice(0, 5) == "~CSb~")) stale.push(k);
 			}
 			foreach (k in stale) flags.remove(k);
 
-			local parts = [];
-			foreach (k in toCollapse)
-			{
-				local v = flags.get(k);
-				local t = typeof v;
-				local tc, vs;
-				if (t == "integer") { tc = "i"; vs = v.tostring(); }
-				else if (t == "float") { tc = "f"; vs = v.tostring(); }
-				else if (t == "bool") { tc = "b"; vs = v ? "1" : "0"; }
-				else if (t == "string") { tc = "s"; vs = v; }
-				else continue;
-				parts.push("" + k.len() + ":" + k + tc + "" + vs.len() + ":" + vs);
-				flags.remove(k);
-			}
+			local parts = cachedStatBlobs;
+			local liveBlob = encodeMsuFlags(flags, true);
+			if (liveBlob.len() > 0) parts.push(liveBlob);
 			while (parts.len() > 1)
 			{
 				local merged = [];

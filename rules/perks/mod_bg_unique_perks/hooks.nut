@@ -139,6 +139,9 @@
 	}
 });
 
+::BGP._ArtOfWarCache <- false;
+::BGP._ArtOfWarCheckTime <- -10.0;
+
 ::BGP.HooksMod.hook("scripts/states/world/asset_manager", function(q)
 {
 	q.update = @(__original) function( _worldState )
@@ -149,18 +152,27 @@
 
 		try
 		{
-			if (this.isCamping() && ::BGP.companyHasPerk("perk.bgp_art_of_war"))
+			if (this.isCamping())
 			{
-				boosted = true;
-				if ("RepairSpeedMult" in this.m)
+				local now = ::Time.getRealTimeF();
+				if (now - ::BGP._ArtOfWarCheckTime >= 1.0 || now < ::BGP._ArtOfWarCheckTime)
 				{
-					oldRepair = this.m.RepairSpeedMult;
-					this.m.RepairSpeedMult = oldRepair * 1.2;
+					::BGP._ArtOfWarCheckTime = now;
+					::BGP._ArtOfWarCache = ::BGP.companyHasPerk("perk.bgp_art_of_war");
 				}
-				if ("HitpointsPerHourMult" in this.m)
+				if (::BGP._ArtOfWarCache)
 				{
-					oldHeal = this.m.HitpointsPerHourMult;
-					this.m.HitpointsPerHourMult = oldHeal * 1.2;
+					boosted = true;
+					if ("RepairSpeedMult" in this.m)
+					{
+						oldRepair = this.m.RepairSpeedMult;
+						this.m.RepairSpeedMult = oldRepair * 1.2;
+					}
+					if ("HitpointsPerHourMult" in this.m)
+					{
+						oldHeal = this.m.HitpointsPerHourMult;
+						this.m.HitpointsPerHourMult = oldHeal * 1.2;
+					}
 				}
 			}
 		}

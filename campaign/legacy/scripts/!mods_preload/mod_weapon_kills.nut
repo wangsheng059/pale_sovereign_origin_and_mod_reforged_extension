@@ -544,6 +544,22 @@ mod.queue(">mod_legacy", function()
 			q.onSerialize = @(__original) function( _out )
 			{
 				__original(_out);
+
+				// Fast path for untouched zero-stat items (shops, loot, unequipped gear): bit-identical v6 output, zero allocations.
+				if (this.m.rawin("WK_TotalStat") && this.m.WK_TotalStat == 0
+					&& this.m.rawin("WK_IsNamedByPlayer") && !this.m.WK_IsNamedByPlayer
+					&& this.m.rawin("WK_Owners") && typeof this.m.WK_Owners == "table" && this.m.WK_Owners.len() == 0
+					&& this.m.rawin("WK_LegendaryHireTime") && (this.m.WK_LegendaryHireTime == null || this.m.WK_LegendaryHireTime < 0.0))
+				{
+					_out.writeU8(::WK_FORMAT_VERSION);
+					_out.writeU32(0);
+					_out.writeBool(false);
+					_out.writeU16(0);
+					_out.writeBool(false);
+					_out.writeU8(0);
+					return;
+				}
+
 				::WeaponKills._safeInit(this);
 
 				_out.writeU8(::WK_FORMAT_VERSION);
@@ -800,10 +816,11 @@ mod.queue(">mod_legacy", function()
 		{
 			__original(_properties);
 
-			if (!::Legacy.getSetting("Legacy_TrustedWeaponBonus", true)) return;
+			// Check cheap item field first so 99% of non-legendary weapons skip MSU setting lookup.
 			local legHire = -1.0;
 			try { legHire = this.m.WK_LegendaryHireTime; } catch (e) { return; }
 			if (legHire == null || legHire < 0.0) return;
+			if (!::Legacy.getSetting("Legacy_TrustedWeaponBonus", true)) return;
 
 			try
 			{

@@ -164,42 +164,40 @@
 {
 	::CareerStats.Mod = ::MSU.Class.Mod(::CareerStats.ID, ::CareerStats.Version, ::CareerStats.Name);
 
-	local currentStatGetter = null;
-	local function compareByStat( _a, _b )
+	local function compareRankedEntry( _a, _b )
 	{
-		return _b.m.CareerStats_Stats[currentStatGetter]() <=> _a.m.CareerStats_Stats[currentStatGetter]();
+		return _b.val <=> _a.val;
 	}
 
+	// Only DamageDealtAvg rank is displayed in tooltips; avoid 9 unused clones & sorts.
 	::CareerStats.evaluateRanks = function()
 	{
 		if (::CareerStats.IsLoading) return;
-		local bros = [];
+		local ranked = [];
 		try
 		{
 			foreach (b in ::World.getPlayerRoster().getAll())
 			{
 				if (b != null && !("isNull" in b && b.isNull())
 					&& ("CareerStats_Stats" in b.m) && b.m.CareerStats_Stats != null)
-					bros.push(b);
+				{
+					local cs = b.m.CareerStats_Stats;
+					ranked.push({ cs = cs, val = cs.getDamageDealtAvg() });
+				}
 			}
 		}
 		catch (e) { return; }
 
-		if (bros.len() == 0) return;
+		if (ranked.len() == 0) return;
 
-		foreach (statKey, _unused in ::CareerStats.DummyStats.m.Ranks)
+		ranked.sort(compareRankedEntry);
+
+		local lastChange = 0;
+		for (local i = 0; i < ranked.len(); ++i)
 		{
-			local clonedBros = clone bros;
-			currentStatGetter = "get" + statKey;
-			clonedBros.sort(compareByStat);
-
-			local lastChange = 0;
-			for (local i = 0; i < clonedBros.len(); ++i)
-			{
-				if (clonedBros[i].m.CareerStats_Stats[currentStatGetter]() != clonedBros[lastChange].m.CareerStats_Stats[currentStatGetter]())
-					lastChange = i;
-				clonedBros[i].m.CareerStats_Stats.m.Ranks[statKey] = lastChange + 1;
-			}
+			if (ranked[i].val != ranked[lastChange].val)
+				lastChange = i;
+			ranked[i].cs.m.Ranks.DamageDealtAvg = lastChange + 1;
 		}
 	};
 

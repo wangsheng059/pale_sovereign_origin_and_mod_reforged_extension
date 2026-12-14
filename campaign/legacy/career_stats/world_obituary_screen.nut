@@ -38,7 +38,7 @@
 		}
 		catch (e) {}
 
-		try { ::CareerStats.updateStrengthSnapshots(); } catch (e) {}
+		try { ::CareerStats.updateStrengthSnapshots(true); } catch (e) {}
 
 		local strengthHistory = [];
 		local deathMarkers = [];

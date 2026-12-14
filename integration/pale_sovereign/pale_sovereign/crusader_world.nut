@@ -866,10 +866,12 @@ S.ensureCrusadersInitialized <- function( _isNewCampaign = false )
     }
 
     fac.applyBannerAndSprites();
+    this.CrusaderRuntimeReady = true;
     return fac;
 };
 
 S.NextCrusaderCheck <- 0.0;
+S.CrusaderRuntimeReady <- false;
 
 S.crusaderWorldTick <- function()
 {
@@ -880,7 +882,12 @@ S.crusaderWorldTick <- function()
         return;
     this.NextCrusaderCheck = now + 1.0;
 
-    local fac = this.ensureCrusadersInitialized(false);
+    local fac = this.CrusaderRuntimeReady ? this.getCrusaderFaction() : this.ensureCrusadersInitialized(false);
+    if (fac == null)
+    {
+        this.CrusaderRuntimeReady = false;
+        fac = this.ensureCrusadersInitialized(false);
+    }
     if (fac == null)
         return;
 
@@ -951,7 +958,7 @@ mod.hook("scripts/states/world/asset_manager", function(q)
     q.update = @(__original) function( _worldState )
     {
         __original(_worldState);
-        if (S.isCrusadersEnabled() && S.getCrusaderFaction() == null)
+        if (!S.CrusaderRuntimeReady && S.isCrusadersEnabled() && S.getCrusaderFaction() == null)
             S.ensureCrusadersInitialized(false);
     };
 });
@@ -962,6 +969,7 @@ mod.hook("scripts/states/world_state", function(q)
     {
         __original();
         S.NextCrusaderCheck = 0.0;
+        S.CrusaderRuntimeReady = false;
         if (S.isCrusadersEnabled())
             S.ensureCrusadersInitialized(true);
     };
@@ -972,6 +980,7 @@ mod.hook("scripts/states/world_state", function(q)
         args.extend(vargv);
         local ret = __original.acall(args);
         S.NextCrusaderCheck = 0.0;
+        S.CrusaderRuntimeReady = false;
         if (S.isCrusadersEnabled())
             S.ensureCrusadersInitialized(false);
         if ("sanitizeConsecratedRosterOnLoad" in S)
