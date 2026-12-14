@@ -62,6 +62,14 @@
 	if (::AC_PH_Compat.isExcludedInjuryPetType(t) || ::AC_PH_Compat.hasPermanentInjury(_item))
 		return null;
 	local list = ::AC_PH_Compat.PermanentInjuries;
+	if (("BGP" in ::getroottable()) && ::BGP != null && ("NecroPet" in ::BGP) && ::BGP.NecroPet != null
+		&& ("isOwnType" in ::BGP.NecroPet) && ::BGP.NecroPet.isOwnType(t)
+		&& ("getValidPermanentInjuries" in ::BGP.NecroPet))
+	{
+		local filtered = ::BGP.NecroPet.getValidPermanentInjuries(_item);
+		if (filtered != null && filtered.len() > 0)
+			list = filtered;
+	}
 	if (list == null || list.len() == 0)
 		return null;
 	local pick = list[::Math.rand(0, list.len() - 1)];

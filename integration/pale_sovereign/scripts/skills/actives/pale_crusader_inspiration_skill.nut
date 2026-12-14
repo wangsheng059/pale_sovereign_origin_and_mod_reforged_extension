@@ -1,5 +1,5 @@
 // T4 Paladin Exemplar & Boss Grandmaster active: Holy Inspiration (圣佑激励).
-// 4 AP / 20 Fat / Range 1-2 / Max 2 uses per battle -> restores 20 Fatigue, boosts morale, grants 2-turn Holy Prayer (+14 MSkill, -15% dmg).
+// 4 AP / 20 Fat / Range 1-2 / Max 2 uses per battle -> restores 22 Fatigue, boosts morale, grants 2-turn Holy Prayer (+15 MSkill, -17% dmg).
 this.pale_crusader_inspiration_skill <- ::inherit("scripts/skills/skill", {
     m = {
         UsesLeft = 2,
@@ -9,7 +9,7 @@ this.pale_crusader_inspiration_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_inspiration";
         this.m.Name = "圣佑激励";
-        this.m.Description = "高举祝圣兵刃振奋同袍：为 1-2 格内一名友军恢复 20 点疲劳、提振士气并赋予 2 回合【圣祈】（每场限用 2 次）。";
+        this.m.Description = "高举祝圣兵刃振奋同袍：为 1-2 格内一名友军恢复 22 点疲劳、提振士气并赋予 2 回合【圣祈】（每场限用 2 次）。";
         this.m.Icon = "skills/pale_crusader_inspiration.png";
         this.m.IconDisabled = "skills/pale_crusader_inspiration_sw.png";
         this.m.Overlay = "pale_crusader_inspiration";
@@ -62,9 +62,9 @@ this.pale_crusader_inspiration_skill <- ::inherit("scripts/skills/skill", {
         if (target == null || ::MSU.isNull(target) || !target.isAlive())
             return false;
         this.m.UsesLeft = ::Math.max(0, this.m.UsesLeft - 1);
-        target.setFatigue(::Math.max(0, target.getFatigue() - 20));
+        target.setFatigue(::Math.max(0, target.getFatigue() - 22));
         if (target.getMoraleState() != ::Const.MoraleState.Ignore)
-            target.checkMorale(1, 15);
+            target.checkMorale(1, 17);
         local eff = target.getSkills().getSkillByID("effects.pale_crusader_holy_prayer");
         if (eff != null)
             eff.m.TurnsLeft = 2;

@@ -10,7 +10,7 @@ this.pale_crusader_redemption_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_redemption";
         this.m.Name = "救赎圣言";
-        this.m.Description = "以圣廷至高圣言抚平重创盟友的伤口：为生命低于 65% 的友军恢复 50-65 点生命值、18 点疲劳并清除流血与中毒（每场限用 3 次）。";
+        this.m.Description = "以圣廷至高圣言抚平重创盟友的伤口：为生命低于 65% 的友军恢复 55-72 点生命值、20 点疲劳并清除流血与中毒（每场限用 3 次）。";
         this.m.Icon = "skills/pale_crusader_redemption.png";
         this.m.IconDisabled = "skills/pale_crusader_redemption_sw.png";
         this.m.Overlay = "pale_crusader_redemption";
@@ -77,10 +77,10 @@ this.pale_crusader_redemption_skill <- ::inherit("scripts/skills/skill", {
         this.m.UsesLeft = ::Math.max(0, this.m.UsesLeft - 1);
         this.m.CooldownLeft = 3; // 2 rounds cooldown
 
-        local heal = ::Math.min(target.getHitpointsMax() - target.getHitpoints(), ::Math.rand(50, 65));
+        local heal = ::Math.min(target.getHitpointsMax() - target.getHitpoints(), ::Math.rand(55, 72));
         if (heal > 0)
             target.setHitpoints(target.getHitpoints() + heal);
-        target.setFatigue(::Math.max(0, target.getFatigue() - 18));
+        target.setFatigue(::Math.max(0, target.getFatigue() - 20));
 
         local sk = target.getSkills();
         foreach (id in ["effects.bleeding", "effects.spider_poison", "effects.goblin_poison", "effects.poison"])

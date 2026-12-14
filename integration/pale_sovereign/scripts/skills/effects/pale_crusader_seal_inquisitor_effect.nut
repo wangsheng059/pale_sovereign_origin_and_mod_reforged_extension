@@ -7,7 +7,7 @@ this.pale_crusader_seal_inquisitor_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_seal_inquisitor";
         this.m.Name = "审判圣印";
-        this.m.Description = "受大审判官亲授审判圣印：远程技能 +10、远程穿甲伤害比例 +10%（授印者阵亡后下回合消散）。";
+        this.m.Description = "受大审判官亲授审判圣印：远程技能 +11、远程穿甲伤害比例 +11%（授印者阵亡后下回合消散）。";
         this.m.Icon = "skills/pale_crusader_indictment.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;
@@ -23,13 +23,13 @@ this.pale_crusader_seal_inquisitor_effect <- ::inherit("scripts/skills/skill", {
 
     function onUpdate( _properties )
     {
-        _properties.RangedSkill += 10;
+        _properties.RangedSkill += 11;
     }
 
     function onAnySkillUsed( _skill, _targetEntity, _properties )
     {
         if (_skill != null && _skill.isRanged() && _skill.isAttack())
-            _properties.DamageDirectAdd += 0.10;
+            _properties.DamageDirectAdd += 0.11;
     }
 
     function onTurnStart()

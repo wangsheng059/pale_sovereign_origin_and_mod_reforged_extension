@@ -96,13 +96,13 @@ this.pale_crusader_blessing_skill <- ::inherit("scripts/skills/skill", {
         if (eff == null)
         {
             eff = ::new("scripts/skills/effects/pale_crusader_blessed_effect");
-            eff.m.MeleeBonus = this.m.IsHighPriest ? 18 : 14;
+            eff.m.MeleeBonus = this.m.IsHighPriest ? 20 : 15;
             target.getSkills().add(eff);
         }
         else
         {
             eff.m.TurnsLeft = 2;
-            eff.m.MeleeBonus = ::Math.max(eff.m.MeleeBonus, this.m.IsHighPriest ? 18 : 14);
+            eff.m.MeleeBonus = ::Math.max(eff.m.MeleeBonus, this.m.IsHighPriest ? 20 : 15);
         }
         target.setDirty(true);
         ::PaleSovereign.playCrusaderSkillFX("blessing", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);

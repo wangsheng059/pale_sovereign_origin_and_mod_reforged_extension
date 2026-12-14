@@ -1,5 +1,5 @@
 // T2 Penitent Monk active: Penitent Flagellation (苦行鞭挞).
-// 2 AP / 0 Fat / Cooldown 2 rounds / Self: -6 HP (requires HP > 15), restores 18 Fat, cleanses 1 bleed/poison, grants 2-turn Fervor.
+// 2 AP / 0 Fat / Cooldown 2 rounds / Self: -6 HP (requires HP > 15), restores 20 Fat, cleanses 1 bleed/poison, grants 2-turn Fervor.
 this.pale_crusader_flagellate_skill <- ::inherit("scripts/skills/skill", {
     m = {
         CooldownLeft = 0
@@ -8,7 +8,7 @@ this.pale_crusader_flagellate_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_flagellate";
         this.m.Name = "苦行鞭挞";
-        this.m.Description = "以苦修荆棘铁鞭抽打自身（损耗 6 点生命值），立即恢复 18 点疲劳、清除 1 层流血与中毒，并进入 2 回合【苦修狂热】。";
+        this.m.Description = "以苦修荆棘铁鞭抽打自身（损耗 6 点生命值），立即恢复 20 点疲劳、清除 1 层流血与中毒，并进入 2 回合【苦修狂热】。";
         this.m.Icon = "skills/pale_crusader_flagellate.png";
         this.m.IconDisabled = "skills/pale_crusader_flagellate_sw.png";
         this.m.Overlay = "pale_crusader_flagellate";
@@ -54,7 +54,7 @@ this.pale_crusader_flagellate_skill <- ::inherit("scripts/skills/skill", {
             return false;
         this.m.CooldownLeft = 3; // 2-round cooldown
         _user.setHitpoints(_user.getHitpoints() - 6);
-        _user.setFatigue(::Math.max(0, _user.getFatigue() - 18));
+        _user.setFatigue(::Math.max(0, _user.getFatigue() - 20));
 
         local sk = _user.getSkills();
         local bleed = sk.getSkillByID("effects.bleeding");

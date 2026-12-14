@@ -34,7 +34,55 @@
 		["injury.missing_finger",      "scripts/skills/injury_permanent/missing_finger_injury"],
 		["injury.maimed_foot",         "scripts/skills/injury_permanent/maimed_foot_injury"],
 		["injury.broken_elbow_joint",  "scripts/skills/injury_permanent/broken_elbow_joint_injury"]
-	]
+	],
+	// Anatomically sensible permanent injury allow-lists per undead archetype (never rolls lungs/heart/nose/trauma on undead).
+	InjuryPools = {
+		skeleton = [
+			"injury.broken_knee",
+			"injury.broken_elbow_joint",
+			"injury.maimed_foot",
+			"injury.missing_finger"
+		],
+		corpse = [
+			"injury.broken_knee",
+			"injury.broken_elbow_joint",
+			"injury.maimed_foot",
+			"injury.missing_finger",
+			"injury.missing_eye",
+			"injury.missing_ear"
+		],
+		sentient = [
+			"injury.broken_knee",
+			"injury.broken_elbow_joint",
+			"injury.maimed_foot",
+			"injury.missing_finger",
+			"injury.missing_eye",
+			"injury.missing_ear",
+			"injury.brain_damage"
+		],
+		quadruped = [
+			"injury.broken_knee",
+			"injury.broken_elbow_joint",
+			"injury.maimed_foot",
+			"injury.missing_eye",
+			"injury.missing_ear"
+		],
+		spider = [
+			"injury.broken_knee",
+			"injury.broken_elbow_joint",
+			"injury.maimed_foot",
+			"injury.missing_eye"
+		],
+		serpent = [
+			"injury.missing_eye",
+			"injury.brain_damage"
+		],
+		schrat = [
+			"injury.broken_knee",
+			"injury.broken_elbow_joint",
+			"injury.maimed_foot"
+		]
+	}
 };
 
 ::BGP.NecroPet.addDef <- function( _short, _display, _category, _preferred )
@@ -204,7 +252,53 @@
 	return true;
 }
 
-// Idempotently roll 1 random permanent injury onto newly tamed or necro-bound undead pets.
+::BGP.NecroPet.getAnatomyGroup <- function( _short )
+{
+	if (_short == null || typeof _short != "string")
+		return "corpse";
+	if (_short.find("skeleton") != null || _short.find("mummy") != null)
+		return "skeleton";
+	if (_short == "serpent")
+		return "serpent";
+	if (_short == "spider")
+		return "spider";
+	if (_short == "schrat")
+		return "schrat";
+	if (_short == "vampire" || _short == "rf_vampire_lord" || _short == "alp")
+		return "sentient";
+	if (_short.find("goblin") != null)
+		return "corpse";
+	if (_short.find("wolf") != null || _short.find("hyena") != null || _short == "rf_hollenhund")
+		return "quadruped";
+	return "corpse";
+}
+
+::BGP.NecroPet.getValidPermanentInjuries <- function( _item )
+{
+	local shortName = null;
+	try
+	{
+		if (_item != null && ("getType" in _item))
+		{
+			local t = _item.getType();
+			if (t != null && (t in ::BGP.NecroPet.TypeDefs))
+				shortName = ::BGP.NecroPet.TypeDefs[t].Short;
+		}
+	}
+	catch (e) {}
+
+	local group = ::BGP.NecroPet.getAnatomyGroup(shortName);
+	local allowed = (group in ::BGP.NecroPet.InjuryPools) ? ::BGP.NecroPet.InjuryPools[group] : ::BGP.NecroPet.InjuryPools.corpse;
+	local out = [];
+	foreach (pair in ::BGP.NecroPet.PermanentInjuries)
+	{
+		if (allowed.find(pair[0]) != null)
+			out.push(pair);
+	}
+	return out.len() > 0 ? out : ::BGP.NecroPet.PermanentInjuries;
+}
+
+// Idempotently roll 1 anatomically sensible random permanent injury onto newly tamed or necro-bound undead pets.
 ::BGP.NecroPet.grantRandomPermanentInjury <- function( _item )
 {
 	if (_item == null || !::BGP.NecroPet.isPermanentInjuryEnabled())
@@ -218,7 +312,7 @@
 			if (typeof q == "string" && q.find("scripts/skills/injury_permanent/") == 0)
 				return null;
 		}
-		local list = ::BGP.NecroPet.PermanentInjuries;
+		local list = ::BGP.NecroPet.getValidPermanentInjuries(_item);
 		local pick = list[::Math.rand(0, list.len() - 1)];
 		_item.m.Quirks.push(pick[1]);
 		local name = pick[0];

@@ -88,7 +88,7 @@ this.pale_crusader_mercy_skill <- ::inherit("scripts/skills/skill", {
         else
         {
             ::PaleSovereign.playCrusaderSkillFX("mercy_undead", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
-            ::PaleSovereign.directDamage(_user, this, target, 12);
+            ::PaleSovereign.directDamage(_user, this, target, 13);
             if (!::MSU.isNull(target) && target.isAlive() && !target.isDying())
             {
                 local b = target.getSkills().getSkillByID("effects.pale_crusader_baptism_burn");

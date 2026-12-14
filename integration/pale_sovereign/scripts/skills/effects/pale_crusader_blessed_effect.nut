@@ -1,8 +1,8 @@
-// 2-turn Blessing buff from Priest (+14 MSkill) / High Priest (+18 MSkill), +18 Bravery, -15% damage received.
+// 2-turn Blessing buff from Priest (+15 MSkill) / High Priest (+20 MSkill), +20 Bravery, -17% damage received.
 this.pale_crusader_blessed_effect <- ::inherit("scripts/skills/skill", {
     m = {
         TurnsLeft = 2,
-        MeleeBonus = 14
+        MeleeBonus = 15
     },
     function create()
     {
@@ -22,15 +22,15 @@ this.pale_crusader_blessed_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() + "（剩余 " + this.m.TurnsLeft + " 回合）" },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能 +" + this.m.MeleeBonus + "，决心 +18，受到的总伤害 -15%" }
+            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能 +" + this.m.MeleeBonus + "，决心 +20，受到的总伤害 -17%" }
         ];
     }
 
     function onUpdate( _properties )
     {
         _properties.MeleeSkill += this.m.MeleeBonus;
-        _properties.Bravery += 18;
-        _properties.DamageReceivedTotalMult *= 0.85;
+        _properties.Bravery += 20;
+        _properties.DamageReceivedTotalMult *= 0.83;
     }
 
     function onTurnEnd()

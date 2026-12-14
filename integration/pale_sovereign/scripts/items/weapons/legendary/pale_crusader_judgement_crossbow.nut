@@ -58,7 +58,7 @@ this.pale_crusader_judgement_crossbow <- ::inherit("scripts/items/weapons/heavy_
         local ret = this.heavy_crossbow.getTooltip();
         local extra = [
             { icon = "ui/icons/vision.png", text = "有效射程提升至 [color=" + ::Const.UI.Color.PositiveValue + "]7[/color] 格" },
-            { icon = "skills/pale_crusader_indictment.png", text = "解锁主动技能【诉罪】（0 行动点、8 疲劳、8 格，令目标近防 -20 / 远防 -20 持续 2 回合，每场限 2 次" + (this.m.IsPaleDesecrated ? "；堕圣反噬：额外 +12 疲劳并自损 4 点生命" : "") + "）" }
+            { icon = "skills/pale_crusader_indictment.png", text = "解锁主动技能【诉罪】（0 行动点、8 疲劳、8 格，令目标近防 -22 / 远防 -22 持续 2 回合，每场限 2 次" + (this.m.IsPaleDesecrated ? "；堕圣反噬：额外 +12 疲劳并自损 4 点生命" : "") + "）" }
         ];
         return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
     }

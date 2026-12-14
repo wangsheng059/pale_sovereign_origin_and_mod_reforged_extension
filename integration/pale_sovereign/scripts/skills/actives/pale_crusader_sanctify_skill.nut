@@ -4,8 +4,8 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
     m = {
         CooldownLeft = 0,
         IsHighPriest = false,
-        DamageMin = 26,
-        DamageMax = 38,
+        DamageMin = 29,
+        DamageMax = 42,
         ExtraDamageMult = 1.0
     },
     function create()
@@ -105,8 +105,8 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
     {
         if (_skill != this)
             return;
-        local lo = this.m.IsHighPriest ? 34 : this.m.DamageMin;
-        local hi = this.m.IsHighPriest ? 48 : this.m.DamageMax;
+        local lo = this.m.IsHighPriest ? 37 : this.m.DamageMin;
+        local hi = this.m.IsHighPriest ? 53 : this.m.DamageMax;
         _properties.DamageRegularMin = ::Math.round(lo * this.m.ExtraDamageMult);
         _properties.DamageRegularMax = ::Math.round(hi * this.m.ExtraDamageMult);
         _properties.DamageArmorMult = 1.0;

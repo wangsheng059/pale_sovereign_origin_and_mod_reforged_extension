@@ -8,7 +8,7 @@ this.pale_crusader_seal_vanguard_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_seal_vanguard";
         this.m.Name = "先锋圣印";
-        this.m.Description = "受大审判官亲授先锋圣印：近战防御 +8、免疫击退与抓取、抵消首次眩晕、造成总伤害 +10%（授印者阵亡后下回合消散）。";
+        this.m.Description = "受大审判官亲授先锋圣印：近战防御 +9、免疫击退与抓取、抵消首次眩晕、造成总伤害 +11%（授印者阵亡后下回合消散）。";
         this.m.Icon = "skills/pale_crusader_aura_t4.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;
@@ -24,9 +24,9 @@ this.pale_crusader_seal_vanguard_effect <- ::inherit("scripts/skills/skill", {
 
     function onUpdate( _properties )
     {
-        _properties.MeleeDefense += 8;
+        _properties.MeleeDefense += 9;
         _properties.IsImmuneToKnockBackAndGrab = true;
-        _properties.DamageTotalMult *= 1.10;
+        _properties.DamageTotalMult *= 1.11;
         if (!this.m.FirstStunBlocked)
             _properties.IsImmuneToStun = true;
     }

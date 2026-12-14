@@ -376,7 +376,7 @@ S.tierPromote <- function( _bro, _branch )
         _bro.m.ActionPoints = props.ActionPoints;
         _bro.getFlags().set("PaleAPv3", 1);
         props.Bravery = this.rollStat("Bravery" in next ? next.Bravery : (next.Tier == 2 ? 90 : 100), sp.Bravery, 1);
-        props.Stamina = this.rollTierStamina();
+        props.Stamina = this.rollTierStamina(next);
         if (isGhostBranch)
         {
             props.RangedSkill = 0;

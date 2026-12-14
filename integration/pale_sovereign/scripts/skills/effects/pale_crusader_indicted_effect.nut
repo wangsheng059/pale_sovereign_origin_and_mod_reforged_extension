@@ -1,4 +1,4 @@
-// "诉罪" debuff: -20 MeleeDefense, -20 RangedDefense for 2 turns (refreshes without stacking).
+// "诉罪" debuff: -22 MeleeDefense, -22 RangedDefense for 2 turns (refreshes without stacking).
 this.pale_crusader_indicted_effect <- ::inherit("scripts/skills/skill", {
     m = {
         TurnsLeft = 2
@@ -28,15 +28,15 @@ this.pale_crusader_indicted_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() + "（剩余 " + this.m.TurnsLeft + " 回合）" },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]-20[/color]" },
-            { id = 11, type = "text", icon = "ui/icons/ranged_defense.png", text = "远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]-20[/color]" }
+            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]" },
+            { id = 11, type = "text", icon = "ui/icons/ranged_defense.png", text = "远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]" }
         ];
     }
 
     function onUpdate( _properties )
     {
-        _properties.MeleeDefense -= 20;
-        _properties.RangedDefense -= 20;
+        _properties.MeleeDefense -= 22;
+        _properties.RangedDefense -= 22;
     }
 
     function onTurnEnd()

@@ -1,14 +1,14 @@
-// 2-turn Holy Baptism burn on undead from Paladin's Mercy / Holy Smite: 18 direct holy damage per turn end.
+// 2-turn Holy Baptism burn on undead from Paladin's Mercy / Holy Smite: 20 direct holy damage per turn end.
 this.pale_crusader_baptism_burn_effect <- ::inherit("scripts/skills/skill", {
     m = {
         TurnsLeft = 2,
-        BurnDamage = 18
+        BurnDamage = 20
     },
     function create()
     {
         this.m.ID = "effects.pale_crusader_baptism_burn";
         this.m.Name = "圣洗礼";
-        this.m.Description = "净世圣光渗入死灵骨髓与灵体，每回合结束造成 18 点无视护甲的圣灼伤害。";
+        this.m.Description = "净世圣光渗入死灵骨髓与灵体，每回合结束造成 20 点无视护甲的圣灼伤害。";
         this.m.Icon = "skills/pale_crusader_mercy.png";
         this.m.Type = ::Const.SkillType.StatusEffect | ::Const.SkillType.DamageOverTime;
         this.m.IsActive = false;

@@ -1,5 +1,5 @@
 // Signature skill of Witch Hunter Champion, Boss Malcolm, & Legendary Judgement Crossbow:
-// 0 AP / 8 Fatigue / Range 1-8 / -20 MDef & -20 RDef for 2 turns / Max 2 uses per battle / Max 1 use per round.
+// 0 AP / 8 Fatigue / Range 1-8 / -22 MDef & -22 RDef for 2 turns / Max 2 uses per battle / Max 1 use per round.
 this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
     m = {
         UsesLeft = 2,
@@ -69,7 +69,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/melee_defense.png",
-            text = "令目标陷入 2 回合【罪责缠身】：近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]-20[/color]、远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]-20[/color]"
+            text = "令目标陷入 2 回合【罪责缠身】：近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]、远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]"
         });
         ret.push({
             id = 11,

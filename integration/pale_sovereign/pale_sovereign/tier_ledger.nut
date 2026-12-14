@@ -95,7 +95,7 @@ S.tierBranchSummary <- function( _key )
     local sp = this.TierStatSpread;
     local fmt = @(r) r[0] + "–" + r[1];
     local hp = this.branchStatRange(branch, "Hitpoints", 0, sp.Hitpoints, 10);
-    local sta = this.TierStaminaRange;
+    local sta = this.tierStaminaRangeFor(branch);
     local ms = this.branchStatRange(branch, "MeleeSkill", 1, sp.MeleeSkill, 1);
     local md = this.branchStatRange(branch, "MeleeDefense", 2, sp.MeleeDefense, -10);
     local isGhost = ("Ghost" in branch) && branch.Ghost;
