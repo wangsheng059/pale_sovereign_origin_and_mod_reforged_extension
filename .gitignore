@@ -5,3 +5,4 @@ tools/headless_bb/data/candidate_crown_params.json
 tools/headless_bb/data/.trt_cache/
 tools/headless_bb/data/_tmp_*/
 tools/headless_bb_rs/target/
+tools/headless_bb/data/snapshots_train_gen88.json
