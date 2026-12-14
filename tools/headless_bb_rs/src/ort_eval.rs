@@ -820,6 +820,19 @@ pub fn load_afterstate_alt_onnx(
     Ok(format!("dll={} afterstate_alt_ep={}", st.dll_path, ep_name))
 }
 
+/// Keep auxiliary models, CPU-only execution and offline batching on their
+/// original paths. Only the primary Gen 88 GPU can overlap with CPU play.
+pub(crate) fn can_overlap_leaf_inference() -> bool {
+    active_afterstate_slot() == 0
+        && !is_concurrent_batch_eval_active()
+        && !is_rayon_sampling_active()
+        && ORT_STATE.get().is_some_and(|st| {
+            st.afterstate.lock().is_ok_and(|slot| {
+                slot.as_ref().is_some_and(|m| m.uses_cuda_pinned && m.model_fe == 60)
+            })
+        })
+}
+
 #[inline]
 pub fn has_afterstate_model() -> bool {
     let use_alt = active_afterstate_slot() == 1;
