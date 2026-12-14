@@ -625,9 +625,17 @@ pub(super) fn add_movement_actions(
                     let mut t_min_any_m = 99i32;
                     for &fi in foes {
                         let fe = &b.actors[fi];
-                        if !fe.is_ranged() && fe.has_zoc() && fe.morale != MORALE_FLEEING {
+                        if !fe.is_ranged() && fe.morale != MORALE_FLEEING {
                             let dm = b.map.tile_dist(t, fe.tile);
-                            t_min_any_m = t_min_any_m.min(dm);
+                            if side == 0 && !a.is_chief() && my_zoc == 0
+                                && (dm <= 2 || (dm == 3 && zoc_count_at(b, fe.tile, fe.side) == 0))
+                            {
+                                ranged_sa_safe = false;
+                                break;
+                            }
+                            if fe.has_zoc() {
+                                t_min_any_m = t_min_any_m.min(dm);
+                            }
                         }
                     }
                     let dst_pinned_next = rng_threat_c.as_ref().map_or(false, |tm| tm.any_threat(t));
@@ -689,7 +697,8 @@ pub(super) fn add_movement_actions(
                     let dl = (t_lvl - b.map.levels[fe.tile as usize]) as i32;
                     let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
                     if df >= pri.min_r && df <= max_r_eff && (pri.is_ranged || dl.abs() <= 1) && (!pri.is_ranged || has_los(&b.map, t, fe.tile)) {
-                        if holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c
+                        if ((holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c)
+                            || (!pri.is_ranged && my_zoc == 0 && t_lvl <= a.live_step_floor && a.used_skill == 0))
                             && !(fe.hp <= 25 || fe.hp_pct() <= 0.40)
                         {
                             continue;

@@ -130,6 +130,7 @@ fn parse_live_public_value_inner(
         corpse_tile: [0; MAX_TILES],
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
+        queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
         tq_head: 0,
@@ -240,7 +241,10 @@ fn parse_live_public_value_inner(
                             } else {
                                 CORPSE_SIDE1
                             };
-                            state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb | is_sr | is_2h | opp_used | is_side1;
+                            if let Some(count) = arr.get(15).and_then(Value::as_u64).filter(|&n| n > 0) {
+                        state.queued_shots.push((idx as i16, count.min(255) as u8));
+                    }
+                    state.corpse_tile[idx] = CORPSE_PRESENT | is_g | is_ps | is_sb | is_sr | is_2h | opp_used | is_side1;
                             state.corpse_max_hp[idx] = arr.get(2).and_then(|x| x.as_i64()).unwrap_or(95).clamp(1, i16::MAX.into()) as i16;
                             state.corpse_armor[idx] = arr.get(3).and_then(|x| x.as_i64()).unwrap_or(80).clamp(0, 800) as i16;
                             for (part, dst) in state.corpse_armor_parts[idx].iter_mut().enumerate() {
@@ -641,6 +645,14 @@ fn parse_live_public_value_inner(
                 a.weaken_penalty = av["wkPenalty"].as_i64().unwrap_or(2).clamp(0, 100) as i8;
             }
             a.wight_order = av["wightOrder"].as_bool().unwrap_or(false) && state.round <= 5;
+            if let Some(floor) = av.get("stepFloor").and_then(Value::as_i64) {
+                a.live_step_floor = floor.clamp(-127, 127) as i8;
+            }
+            if av.get("nightAffected").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects |= EFF_SPECIAL_NIGHT;
+                a.night_rdef_restore = av.get("nightDefDelta").and_then(Value::as_i64).unwrap_or(0).clamp(-255,255) as i16;
+            }
+            a.night_vision_spent = av.get("nvSpent").and_then(Value::as_bool).unwrap_or(false);
             if av.get("canCShot").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_PALE_CORPSE_SHOT;
                 a.cshot_fat = av.get("csFat").and_then(|x| x.as_i64()).unwrap_or(20).clamp(0, 40) as i8;

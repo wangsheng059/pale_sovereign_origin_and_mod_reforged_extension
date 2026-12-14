@@ -20,6 +20,8 @@ pub struct FlatBattleState {
     pub corpse_max_hp: [i16; MAX_TILES],
     pub corpse_armor: [i16; MAX_TILES],
     // Head remaining, body remaining, head max, body max. -1 indicates a legacy aggregate.
+    // Only occupied landing tiles need a queue. Most battles allocate nothing.
+    pub queued_shots: Vec<(i16, u8)>,
     pub corpse_armor_parts: [[i16; 4]; MAX_TILES],
     pub turn_queue: [u16; MAX_TQ],
     pub tq_head: usize,
@@ -90,6 +92,35 @@ pub struct FlatBattleState {
 }
 
 impl FlatBattleState {
+    pub fn place_shot(&mut self, tile: usize) {
+        if self.corpse_tile[tile] != 0 {
+            if let Some((_, n)) = self.queued_shots.iter_mut().find(|(t, _)| *t == tile as i16) {
+                *n = n.saturating_add(1);
+            } else {
+                self.queued_shots.push((tile as i16, 1));
+            }
+            return;
+        }
+        self.corpse_tile[tile] = CORPSE_PRESENT | CORPSE_PALE_SHOT;
+        self.corpse_max_hp[tile] = 100;
+        self.corpse_armor[tile] = 0;
+        self.corpse_armor_parts[tile] = [0; 4];
+    }
+
+    pub fn consume_corpse(&mut self, tile: usize) {
+        self.corpse_tile[tile] = 0;
+        self.corpse_max_hp[tile] = 0;
+        self.corpse_armor[tile] = 0;
+        self.corpse_armor_parts[tile] = [-1; 4];
+        if let Some(i) = self.queued_shots.iter().position(|(t, _)| *t == tile as i16) {
+            self.queued_shots[i].1 -= 1;
+            if self.queued_shots[i].1 == 0 {
+                self.queued_shots.swap_remove(i);
+            }
+            self.place_shot(tile);
+        }
+    }
+
     pub fn wight_adjacent_allies(&self, uid: usize) -> u8 {
         let actor = &self.actors[uid];
         if actor.pale.followers & FOLLOWER_WIGHT == 0 || actor.tile < 0 {
@@ -692,6 +723,7 @@ impl FlatBattleState {
                 c.corpse_armor_parts[t] = [-1; 4];
             }
         }
+        c.queued_shots.retain(|&(t, _)| c.corpse_tile[t as usize] != 0);
         // Compact turn queue to living visible actors only
         let mut ntq = [0u16; MAX_TQ];
         let mut nt = 0usize;

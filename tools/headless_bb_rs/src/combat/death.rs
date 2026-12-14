@@ -192,10 +192,7 @@ fn trigger_pale_death_burst(
         return;
     }
     // Consume the corpse
-    b.corpse_tile[ctu] = 0;
-    b.corpse_max_hp[ctu] = 0;
-    b.corpse_armor[ctu] = 0;
-    b.corpse_armor_parts[ctu] = [-1; 4];
+    b.consume_corpse(ctu);
 
     let blunt_raw = 2 * ((c_hp * (0.20 + (w as f32) / 400.0)).floor().max(1.0) as i32);
     let cut_raw = 2 * ((c_arm * 0.25).floor().max(0.0) as i32);

@@ -72,6 +72,8 @@ pub const DYNAMIC_DUO_SELECT_KIND: u8 = 91;
 // Gen 88 Round 5.2 dedicated atomic kinds (separated AoE shapes & standalone Rally)
 pub const PALE_ARROW_RAIN_KIND: u8 = 92;
 pub const RALLY_KIND: u8 = 93;
+pub const PALE_CORPSE_SHOT_KIND: u8 = 95;
+pub const GRANT_NIGHT_VISION_KIND: u8 = 96;
 pub const AOE_THRESH_KIND: u8 = 94;
 
 // Subtype constants for compact subtype-bearing kinds
@@ -290,6 +292,8 @@ pub fn atomic_kind_name(kind: u8) -> &'static str {
         91 => "dynamic_duo_select",
         92 => "pale_arrow_rain",
         93 => "rally",
+        95 => "pale_corpse_shot",
+        96 => "grant_night_vision",
         94 => "aoe_thresh",
         _ => "base",
     }

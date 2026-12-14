@@ -518,33 +518,17 @@ pub(super) fn try_rescues_and_oath_skills(
             }
         }
     }
-    let cs_fat = (a.cshot_fat as i16).max(0);
-    if (a.skills & SK_PALE_CORPSE_SHOT) != 0 && b.corpse_pool > 0 && b.cshot_rem > 0 && !a.is_chief() && !a.is_ranged() && my_zoc == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(cs_fat) <= a.fat_max) {
-        let mut best_cs: Option<usize> = None;
-        let mut best_cv = 0.0f32;
-        for &fi in foes {
-            let e = &b.actors[fi];
-            let d = b.map.tile_dist(a.tile, e.tile);
-            if d >= 1 && d <= 3 && has_los(&b.map, a.tile, e.tile) && b.corpse_tile[e.tile as usize] == 0 {
-                let s = enemy_threat_score(e);
-                if s > best_cv { best_cv = s; best_cs = Some(fi); }
-            }
-        }
-        if let Some(ti) = best_cs {
-            let mut p = AttackProfile::primary_of(&a);
-            p.is_ranged = true;
-            p.is_corpse_shot = true;
-            p.ap_cost = 4;
-            p.fat_cost = cs_fat;
-            p.min_r = 1;
-            p.max_r = 3;
-            p.arm_mult = 1.0;
-            p.dir_mult = 0.15;
-            p.dmg_mult = 1.0;
-            if execute_attack(b, uid, ti, &p) {
-                b.corpse_pool = b.corpse_pool.saturating_sub(1);
-                b.cshot_rem = b.cshot_rem.saturating_sub(1);
-                return Some(1);
+    if !a.is_chief() && !a.is_ranged() && my_zoc == 0 {
+        if let Some(p) = crate::policy::field_skills::shot_ready(b, uid) {
+            let best = foes.iter().copied().filter(|&fi| {
+                crate::policy::field_skills::shot_target(b, uid, fi, &p)
+                    && b.corpse_tile[b.actors[fi].tile as usize] == 0
+            }).max_by(|&i, &j| enemy_threat_score(&b.actors[i]).total_cmp(&enemy_threat_score(&b.actors[j])));
+            if let Some(ti) = best {
+                if crate::policy::field_skills::fire_shot(b, uid, ti) {
+                    record_regime_probe(CandidateAction::new(PALE_CORPSE_SHOT_KIND, a.tile, ti as i16, 92));
+                    return Some(1);
+                }
             }
         }
     }

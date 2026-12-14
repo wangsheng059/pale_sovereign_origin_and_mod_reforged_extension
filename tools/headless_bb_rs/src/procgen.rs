@@ -220,6 +220,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         corpse_tile: [0; MAX_TILES],
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
+        queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
         tq_head: 0,

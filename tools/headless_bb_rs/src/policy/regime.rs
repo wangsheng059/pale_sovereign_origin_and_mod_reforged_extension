@@ -131,6 +131,12 @@ pub fn probe_regime_base_action(
 
     // 1. Direct primary attack captured before `execute_attack` (exact even when simulated roll misses!)
     if let Some(c) = captured {
+        if c.kind == PALE_CORPSE_SHOT_KIND && after.tile == before.tile && has_live_usable(SSID_PALE_CORPSE_SHOT) {
+            let slot = before.find_skill_slot_idx(SSID_PALE_CORPSE_SHOT);
+            return Some(CandidateAction::with_slot(
+                PALE_CORPSE_SHOT_KIND, slot.map_or(-1, |i| i as i8), before.tile, c.target_uid, 100,
+            ));
+        }
         if c.kind == ATTACK_PRIMARY_KIND && after.tile == before.tile {
             let tu = c.target_uid as usize;
             if c.target_uid >= 0 && tu < root.n_actors && root.actors[tu].alive() && root.actors[tu].side != before.side {
@@ -384,6 +390,11 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         min_ed,
     };
 
+    if b.map.is_night && side != 0 && a.has_skill_slot(SSID_GRANT_NIGHT_VISION) {
+        if let Some(tile) = super::field_skills::best_night_tile(b, uid) {
+            if super::field_skills::grant_night(b, uid, tile) { return 1; }
+        }
+    }
     if let Some(result) = opening::try_equipment_and_rally(b, &ctx) {
         return result;
     }

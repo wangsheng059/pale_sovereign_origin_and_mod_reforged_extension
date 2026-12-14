@@ -128,10 +128,11 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     if !prof.later_hit && !prof.is_whirl_extra {
         b.skill_exec_seq = b.skill_exec_seq.wrapping_add(1).max(1);
     }
+    let mut landing = orig_tgt_tile;
     let mut last_bb_hit: Option<(usize, i32, bool, bool)> = None;
     let executed = if !prof.cascade || prof.nether_step || prof.ghost_touch || prof.is_aoe || prof.is_stun || prof.is_disarm
         || prof.is_decap || prof.is_knockback || prof.is_hook || prof.is_pummel || prof.is_repel || prof.is_puncture {
-        execute_attack_hit(b, atk_uid, tgt_uid, prof, &mut last_bb_hit)
+        execute_attack_hit(b, atk_uid, tgt_uid, prof, &mut last_bb_hit, &mut landing)
     } else {
         let a = &b.actors[atk_uid];
         let chk_fat = if prof.fat_is_final { prof.fat_cost } else { a.active_skill_fat_cost(prof.fat_cost) };
@@ -142,13 +143,13 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
         hit_profile.dmg_mult /= 3.0;
         hit_profile.use_shield = false;
         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
-        let mut hit = execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit);
+        let mut hit = execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit, &mut landing);
         hit_profile.ap_cost = 0;
         hit_profile.fat_cost = 0;
         hit_profile.later_hit = true;
         for _ in 1..3 {
             if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() { break; }
-            hit |= execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit);
+            hit |= execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit, &mut landing);
         }
         b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
         if b.death_burst_defer_depth == 0 {
@@ -159,6 +160,9 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     // Gen 88 (#81): `perk.rf_bone_breaker` executes once post-skill (`onAnySkillExecuted`) using the
     // last landed hit's info, checking Mace + Blunt + 5-status target and rolling 1H 50% BEFORE
     // registering `RF_isNewSkillUseOrEntity` (`bone_breaker_hit_mask`) and `__TargetsThisTurn`.
+    if executed && prof.is_corpse_shot && landing >= 0 {
+        b.place_shot(landing as usize);
+    }
     if executed {
         if let Some((actual_tgt, hp_dmg, is_blunt_atk, last_is_head)) = last_bb_hit {
             if !prof.is_crush_armor
@@ -563,7 +567,7 @@ fn execute_attack_hit_expected(
                 consume_offhand_training_if_active(b, atk_uid);
             }
         }
-        if prof.is_ranged {
+        if prof.is_ranged && !prof.is_corpse_shot {
             if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
                 b.actors[atk_uid].flags &= !FL_IS_LOADED;
             } else if b.actors[atk_uid].ammo > 0 {
@@ -791,15 +795,7 @@ fn execute_attack_hit_expected(
             b.actors[atk_uid].hit_enemies_mask |= 1u64 << (actual_tgt.min(63));
         }
     }
-    if prof.is_corpse_shot {
-        let tt = b.actors[actual_tgt].tile;
-        if tt >= 0 && (tt as usize) < b.map.n_tiles && b.corpse_tile[tt as usize] == 0 {
-            b.corpse_tile[tt as usize] = 1 | 4;
-            b.corpse_max_hp[tt as usize] = 90;
-            b.corpse_armor[tt as usize] = 0;
-            b.corpse_armor_parts[tt as usize] = [0; 4];
-        }
-    }
+
 
     // Helper closure to execute expected Riposte/Rebuke counterattack on the miss branch.
     let run_expected_counter = |b: &mut FlatBattleState| {
@@ -1613,6 +1609,7 @@ fn execute_attack_hit(
     tgt_uid: usize,
     prof: &AttackProfile,
     bb_last_hit: &mut Option<(usize, i32, bool, bool)>,
+    landing: &mut i16,
 ) -> bool {
     if b.expected_afterstate_mode {
         return execute_attack_hit_expected(b, atk_uid, tgt_uid, prof, 1.0, false, bb_last_hit);
@@ -1707,7 +1704,7 @@ fn execute_attack_hit(
     let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
 
     // Ammo / reload state
-    if prof.is_ranged {
+    if prof.is_ranged && !prof.is_corpse_shot {
         if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
             b.actors[atk_uid].flags &= !FL_IS_LOADED;
         } else if b.actors[atk_uid].ammo > 0 {
@@ -1727,6 +1724,7 @@ fn execute_attack_hit(
                 let div_pct = if (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 { 50 } else { 75 };
                 if b.rng.randint(1, 100) <= div_pct {
                     actual_tgt = bu;
+                    *landing = b.actors[bu].tile;
                 }
             }
         }
@@ -1930,16 +1928,7 @@ fn execute_attack_hit(
         if (b.actors[actual_tgt].perks & PERK_SURVIVAL_INSTINCT) != 0 {
             b.actors[actual_tgt].si_miss_stacks = (b.actors[actual_tgt].si_miss_stacks + 1).min(5);
         }
-        // Pale Corpse Shot leaves a usable 100% Pale Shot corpse even on miss!
-        if prof.is_corpse_shot {
-            let tt = b.actors[actual_tgt].tile;
-            if tt >= 0 && (tt as usize) < b.map.n_tiles && b.corpse_tile[tt as usize] == 0 {
-                b.corpse_tile[tt as usize] = 1 | 4;
-                b.corpse_max_hp[tt as usize] = 90;
-                b.corpse_armor[tt as usize] = 0;
-                b.corpse_armor_parts[tt as usize] = [0; 4];
-            }
-        }
+
         // Active `effects.riposte`: adjacent melee miss triggers 100% free sword counterattack (-10 hit unless Sword Mastery)
         let ignore_riposte = (prof.sec_flags & SEC_FL_IGNORE_RIPOSTE) != 0;
         if !prof.is_ranged
@@ -2197,16 +2186,7 @@ fn execute_attack_hit(
         return true;
     }
 
-    // Pale Corpse Shot leaves a usable 100% Pale Shot corpse at target tile!
-    if prof.is_corpse_shot {
-        let tt = b.actors[actual_tgt].tile;
-        if tt >= 0 && (tt as usize) < b.map.n_tiles && b.corpse_tile[tt as usize] == 0 {
-            b.corpse_tile[tt as usize] = 1 | 4;
-            b.corpse_max_hp[tt as usize] = 90;
-            b.corpse_armor[tt as usize] = 0;
-                b.corpse_armor_parts[tt as usize] = [0; 4];
-        }
-    }
+
 
     // Standard damage roll (1:1 synced with `expected_damage_against`; exact 20-30 for `pale_corpse_shot.nut`, 20-35 for `rf_vampire_bite`, 25-50 for `rf_zombie_orc_bite`)
     let mut base_roll = if prof.ghost_touch {
@@ -3288,7 +3268,7 @@ fn test_r54_last_blunt_hit_replaces_earlier_hp_damage() {
     p.no_hitchance = true;
     p.dmg_meta = SDMG_KNOWN | SDMG_BLUNT | SDMG_IS_WEAPON;
     let mut last = None;
-    assert!(execute_attack_hit(&mut b, 0, 1, &p, &mut last));
+    assert!(execute_attack_hit(&mut b, 0, 1, &p, &mut last, &mut -1));
     assert!(last.is_some_and(|(target, hp, blunt, _)| target == 1 && hp > 0 && blunt));
     let hp = b.actors[1].hp;
     b.actors[1].body_arm = 300;
@@ -3298,7 +3278,7 @@ fn test_r54_last_blunt_hit_replaces_earlier_hp_damage() {
     p.ap_cost = 0;
     p.fat_cost = 0;
     p.later_hit = true;
-    assert!(execute_attack_hit(&mut b, 0, 1, &p, &mut last));
+    assert!(execute_attack_hit(&mut b, 0, 1, &p, &mut last, &mut -1));
     assert_eq!(b.actors[1].hp, hp);
     assert!(b.actors[1].body_arm < 300 || b.actors[1].head_arm < 300);
     assert!(last.is_some_and(|(target, hp, blunt, _)| target == 1 && hp == 0 && blunt),

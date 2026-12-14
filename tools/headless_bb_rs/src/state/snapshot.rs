@@ -102,6 +102,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         corpse_tile: [0; MAX_TILES],
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
+        queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
         tq_head: 0,
@@ -758,7 +759,12 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.pale_banshee_wail" => a.skills |= SK_PALE_BANSHEE_WAIL,
                         "actives.pale_horrific_wail" => a.skills |= SK_PALE_HORRIFIC_WAIL,
                         "actives.pale_ghost_touch" => a.skills |= SK_PALE_GHOST_TOUCH,
-                        "actives.pale_corpse_shot" => {
+                        "actives.grant_night_vision" => {
+                        a.night_vision_spent = sk["used"].as_bool().unwrap_or(false);
+                        a.push_skill_slot(SkillSlot { ssid: SSID_GRANT_NIGHT_VISION, ap_cost: 3, fat_cost: 5,
+                            min_r: 1, max_r: 7, ..SkillSlot::default() });
+                    }
+                    "actives.pale_corpse_shot" => {
                             a.skills |= SK_PALE_CORPSE_SHOT;
                             a.cshot_fat = sk["fat"].as_i64().unwrap_or(20).clamp(0, 40) as i8;
                         }

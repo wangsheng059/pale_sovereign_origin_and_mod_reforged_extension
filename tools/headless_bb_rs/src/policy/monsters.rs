@@ -99,10 +99,7 @@ pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) 
         b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
     }
     b.actors[uid].used_skill = 1;
-    b.corpse_tile[corpse_t as usize] = 0;
-    b.corpse_max_hp[corpse_t as usize] = 0;
-    b.corpse_armor[corpse_t as usize] = 0;
-    b.corpse_armor_parts[corpse_t as usize] = [-1; 4];
+    b.consume_corpse(corpse_t as usize);
     if b.actors[uid].nach_tier < 3 {
         b.actors[uid].nach_tier = (b.actors[uid].nach_tier + 1).min(3);
         b.actors[uid].hp_max += 45;

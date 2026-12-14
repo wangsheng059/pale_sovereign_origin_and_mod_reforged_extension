@@ -1449,13 +1449,32 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             local prey = uSk.getSkillByID("effects.pale_prey");
             if (prey != null) s += ",\"preyT\":" + prey.m.Turns;
             if (::Time.getRound() <= 5 && uSk.hasSkill("effects.pale_wight_order")) s += ",\"wightOrder\":true";
-            if (uSk.hasSkill("actives.pale_corpse_shot"))
+            // Emit the actual per-actor status: immunity and previously granted vision matter.
+            if (uSk.hasSkill("special.night") && cp.IsAffectedByNight)
+            {
+                s += ",\"nightAffected\":true";
+                try {
+                    local dayProps = cp.getClone();
+                    dayProps.RangedDefense /= 0.7;
+                    s += ",\"nightDefDelta\":" + (dayProps.getRangedDefense().tointeger() - cp.getRangedDefense().tointeger());
+                } catch (eNightDef) {}
+            }
+            local nvSkill = uSk.getSkillByID("actives.grant_night_vision");
+            if (nvSkill != null && nvSkill.m.IsSpent) s += ",\"nvSpent\":true";
+            if (u.getID() == rootID && !this.isCasterRole(u))
+            {
+                // Pass the executor's public assessment, including terrain memory, to the root only.
+                try {
+                    local stepInfo = this.assessBattle(_actor, _agent);
+                    if (stepInfo != null && stepInfo.HoldingHighGroundDef && !this.isRangedRole(u))
+                        s += ",\"stepFloor\":" + stepInfo.SquadMinLvl.tointeger();
+                } catch (eStepInfo) {}
+            }
+            local csSk = uSk.getSkillByID("actives.pale_corpse_shot");
+            if (csSk != null && !csSk.isHidden())
             {
                 s += ",\"canCShot\":true";
-                try {
-                    local csSk = uSk.getSkillByID("actives.pale_corpse_shot");
-                    if (csSk != null) s += ",\"csFat\":" + csSk.getFatigueCost().tointeger();
-                } catch (eCS) {}
+                s += ",\"csFat\":" + csSk.getFatigueCost().tointeger();
             }
             if (uSk.hasSkill("actives.pale_soul_strike")) s += ",\"canSStrike\":true";
             if (uSk.hasSkill("actives.pale_soul_chain")) s += ",\"canSChain\":true";
@@ -3156,7 +3175,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             if (("Faction" in cpObj) && ::Tactical.Entities.isAlliedWith(::Const.Faction.Player, cpObj.Faction))
                                 cSide = 0;
                         } catch (eCSd) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "]");
+                        local queuedShots = 0;
+                        try {
+                            if (::PaleSovereign.Battle != null && tl.ID in ::PaleSovereign.Battle.QueuedShots)
+                                queuedShots = ::PaleSovereign.Battle.QueuedShots[tl.ID];
+                        } catch (eQueuedShots) {}
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "]");
                     }
                 }
             }

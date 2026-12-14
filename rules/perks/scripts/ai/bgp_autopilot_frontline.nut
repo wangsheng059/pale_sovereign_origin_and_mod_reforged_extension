@@ -180,7 +180,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local ck = cmd.Kind;
                 local sks = _entity.getSkills();
                 local matched = false;
-                local rejectReason = "cmd_unexecutable";
+                local rejectReason = ck == "step_and_attack" ? "step_invalid_command" : "cmd_unexecutable";
                 local hasExactSid = ("SkillID" in cmd) && cmd.SkillID != null && cmd.SkillID != "";
                 local isBagCmd = hasExactSid && cmd.SkillID.len() > 4 && cmd.SkillID.slice(0, 4) == "bag:";
                 this.m.LastPlanBCmd = cmd;
@@ -529,12 +529,19 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         priSA = F.primaryRolloutSkill(_entity);
                     }
-                    if (destTileSA != null && destTileSA.IsDiscovered && tgtActorSA != null && tgtActorSA.isPlacedOnMap() && priSA != null && !priSA.isHidden() && priSA.isUsable())
+                    if (destTileSA == null) rejectReason = "step_destination_invalid";
+                    else if (!destTileSA.IsDiscovered) rejectReason = "step_destination_undiscovered";
+                    else if (tgtActorSA == null || !tgtActorSA.isPlacedOnMap()) rejectReason = "step_target_missing";
+                    else if (priSA == null || priSA.isHidden() || !priSA.isUsable()) rejectReason = "step_attack_skill_unusable";
+                    else
                     {
                         local tTileSA = tgtActorSA.getTile();
                         if (destTileSA.ID == myTile.ID)
                         {
-                            if (priSA.isAffordable() && priSA.isUsableOn(tTileSA, myTile))
+                            if (_entity.getActionPoints() < priSA.getActionPointCost()) rejectReason = "step_attack_ap";
+                            else if (!priSA.isAffordable()) rejectReason = "step_attack_unaffordable";
+                            else if (!priSA.isUsableOn(tTileSA, myTile)) rejectReason = "step_attack_target_illegal";
+                            else
                             {
                                 this.m.IsPlanBAtomic = true;
                                 this.m.Mode = "planb_skill_target";
@@ -548,6 +555,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             local freeMoveSA = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
                             local hasActiveStanceSA = sks.hasSkill("effects.spearwall") || sks.hasSkill("effects.shieldwall") || sks.hasSkill("effects.riposte");
                             local allowSA = freeMoveSA && !hasActiveStanceSA && !_entity.getCurrentProperties().IsRooted && destTileSA.IsEmpty;
+                            if (!freeMoveSA) rejectReason = "step_origin_zoc";
+                            else if (hasActiveStanceSA) rejectReason = "step_active_stance";
+                            else if (_entity.getCurrentProperties().IsRooted) rejectReason = "step_rooted";
+                            else if (!destTileSA.IsEmpty) rejectReason = "step_destination_occupied";
                             // High-ground descent guard: never let non-lethal Plan B step_and_attack pull melee downhill off defended high ground!
                             if (allowSA && !isRanged && !isCaster && !inZoC
                                 && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef
@@ -555,6 +566,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 && tgtActorSA.getHitpoints() > 25 && tgtActorSA.getHitpointsPct() > 0.40)
                             {
                                 allowSA = false;
+                                rejectReason = "step_high_ground_guard";
                             }
                             // Ranged anti-overrun guard: never let ranged step_and_attack dive into <=2 melee or <=3 unpinned melee!
                             if (allowSA && isRanged && !isCaster && !inZoC)
@@ -569,7 +581,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     if (eftSA.getZoneOfControlCountOtherThan(efSA.getAlliedFactions()) == 0 && dmSA < dFreeM) dFreeM = dmSA;
                                 }
                                 if (dAnyM <= 2 || dFreeM <= 3)
+                                {
                                     allowSA = false;
+                                    rejectReason = dAnyM <= 2 ? "step_ranged_close_melee" : "step_ranged_free_melee";
+                                }
                             }
                             if (allowSA)
                             {
@@ -588,7 +603,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     || ck == "decapitate" || ck == "aimed_shot" || ck == "attack_alt" || ck == "attack_primary" || ck == "arrow_knee"
                     || ck == "hook_shield" || ck == "line_breaker" || ck == "sm_tackle"
                     || ck == "pale_nether_step" || ck == "pale_horrific_wail" || ck == "pale_ghost_touch"
-                    || ck == "pale_soul_strike" || ck == "pale_soul_chain"
+                    || ck == "pale_corpse_shot" || ck == "pale_soul_strike" || ck == "pale_soul_chain"
                     || ck == "rotation" || ck == "dynamic_duo_shuffle" || ck == "dynamic_duo_select"
                     || ck == "rf_sanguine_curse" || ck == "rf_wail" || ck == "schrat_small_root" || ck == "vampire_bite"
                     || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
@@ -757,7 +772,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (hasExactSid)
                         {
                             local exactSk = sks.getSkillByID(cmd.SkillID);
-                            if (exactSk != null && !exactSk.isHidden() && exactSk.isUsable() && exactSk.isAffordable() && exactSk.isUsableOn(tTile, myTile))
+                            if (ck == "pale_corpse_shot" && cmd.SkillID != "actives.pale_corpse_shot")
+                            rejectReason = "corpse_shot_skill_mismatch";
+                        else if (exactSk != null && !exactSk.isHidden() && exactSk.isUsable() && exactSk.isAffordable() && exactSk.isUsableOn(tTile, myTile))
                                 useSk = exactSk;
                             else
                                 rejectReason = "targeted_skill_unusable:" + cmd.SkillID;
@@ -829,6 +846,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (ck == "schrat_small_root") useSk = sks.getSkillByID("actives.rf_schrat_small_root");
                         else if (ck == "vampire_bite") useSk = sks.getSkillByID("actives.rf_vampire_bite");
                         else if (ck == "bgp_feint") useSk = sks.getSkillByID("actives.bgp_feint");
+                        else if (ck == "pale_corpse_shot") useSk = sks.getSkillByID("actives.pale_corpse_shot");
                         else if (ck == "pale_soul_strike") useSk = sks.getSkillByID("actives.pale_soul_strike");
                         else if (ck == "pale_soul_chain") useSk = sks.getSkillByID("actives.pale_soul_chain");
                         else if (ck == "cover_ally") useSk = sks.getSkillByID("actives.rf_cover_ally");
@@ -3237,6 +3255,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     ActX = actX,
                     ActY = actY,
                     TgtEnt = tgtEnt,
+                    Failure = "",
                     ModeUsed = this.m.Mode,
                     Pre = ::BGP.Autopilot.Frontline.capturePlanBExecSnap(_entity, tgtEnt)
                 };
@@ -3301,7 +3320,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 || cmdCk == "move_anti_charge" || cmdCk == "move_occupy_corpse");
             if (didMoveOk && (isPurePosMove || (cmdPark && trk.ModeUsed == "planb_cover_pull")))
                 ::BGP.Autopilot.Frontline.markPlanBParkedTile(_entity, post.tile_id);
-            if (qFu != null && pbStPost != null && _entity != null && !::MSU.isNull(_entity) && _entity.isAlive() && _entity.isPlacedOnMap())
+            if (trk.Failure == "" && qFu != null && pbStPost != null && _entity != null && !::MSU.isNull(_entity) && _entity.isAlive() && _entity.isPlacedOnMap())
             {
                 local step1Ok = (trk.ModeUsed == "planb_cover_pull") ? didMoveOk : (post.ap != trk.Pre.ap || didMoveOk);
                 if (step1Ok)
@@ -3327,9 +3346,39 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 tgt_inj_before = trk.Pre.tgt_inj,
                 tgt_inj_after = post.tgt_inj
             };
-            ::BGP.Autopilot.Frontline.recordPlanBExecAudit(::BGP.Autopilot.Frontline.battleState(), "executed", trk.Cmd, trk.ActSid, trk.ActTgtId, trk.ActX, trk.ActY, "", deltas);
+            if (trk.Failure != "")
+            {
+                ++::BGP.Autopilot.Frontline.Perf.PlanBAtomicFallbacks;
+                ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "rejected", trk.Cmd, "", -1, -1, -1, trk.Failure, deltas);
+            }
+            else
+            {
+                ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "executed", trk.Cmd, trk.ActSid, trk.ActTgtId, trk.ActX, trk.ActY, "", deltas);
+            }
         }
         return done;
+    }
+
+    // A completed movement is not proof that its requested attack landed or was attempted.
+    function stepAttackIssue( _entity, _skill, _aim )
+    {
+        if (_skill == null || _skill.isHidden()) return "step_post_skill_missing";
+        if (_aim == null || !_aim.IsOccupiedByActor) return "step_post_target_missing";
+        local target = _aim.getEntity();
+        local tr = this.m.PlanBExecTrack;
+        if (target == null || ::MSU.isNull(target) || !target.isAlive()) return "step_post_target_missing";
+        if (tr != null && tr.Cmd != null)
+        {
+            if (target.getID() != tr.Cmd.TargetExtID) return "step_post_target_changed";
+            if (("SkillID" in tr.Cmd) && tr.Cmd.SkillID != null && tr.Cmd.SkillID != "" && tr.Cmd.SkillID != _skill.getID())
+                return "step_post_skill_changed";
+        }
+        if (_entity.getActionPoints() < _skill.getActionPointCost()) return "step_post_ap";
+        if (!_skill.isAffordable())
+            return _entity.getFatigue() + _skill.getFatigueCost() > _entity.getFatigueMax() ? "step_post_fatigue" : "step_post_unaffordable";
+        if (!_skill.isUsable()) return "step_post_skill_unusable";
+        if (!_skill.isUsableOn(_aim, _entity.getTile())) return "step_post_target_illegal";
+        return "";
     }
 
     function _onExecuteInner( _entity )
@@ -3409,10 +3458,19 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.Mode = null;
             this.m.Skill = null;
             this.m.TargetTile = null;
-            if (net != null && dest != null && net.isUsable() && net.isAffordable() && net.isUsableOn(dest))
+            local isDirectStep = this.m.PlanBExecTrack != null && this.m.PlanBExecTrack.Cmd != null
+                && this.m.PlanBExecTrack.Cmd.Kind == "step_and_attack";
+            if (isDirectStep)
+            {
+                this.m.PlanBExecTrack.Failure = this.stepAttackIssue(_entity, net, dest);
+                if (this.m.PlanBExecTrack.Failure != "") return true;
+                this.m.PlanBExecTrack.Failure = "step_skill_use_failed";
+            }
+            if (isDirectStep || (net != null && dest != null && net.isUsable() && net.isAffordable() && net.isUsableOn(dest)))
             {
                 if (net.use(dest))
                 {
+                    if (isDirectStep) this.m.PlanBExecTrack.Failure = "";
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
                     {
@@ -3690,6 +3748,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 }
                 if (!dest.IsEmpty)
                 {
+                    if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "step_destination_occupied";
                     this.m.Mode = null;
                     this.m.TargetTile = null;
                     this.m.ReapAimTile = null;
@@ -3699,6 +3758,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local settings = ::BGP.Autopilot.Frontline.navSettings(_entity, navigator);
                 if (!navigator.findPath(_entity.getTile(), dest, settings, 0))
                 {
+                    if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "step_path_not_found";
                     this.m.BlockedRound = ::Time.getRound();
                     this.m.Mode = null;
                     this.m.TargetTile = null;
@@ -3709,6 +3769,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local cost = navigator.getCostForPath(_entity, settings, _entity.getActionPoints(), _entity.getFatigueMax() - _entity.getFatigue());
                 if (cost.Tiles < 1)
                 {
+                    if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "step_path_over_budget";
                     this.m.BlockedRound = ::Time.getRound();
                     this.m.Mode = null;
                     this.m.TargetTile = null;
@@ -3729,6 +3790,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.IsMoving = false;
                     if (_entity.getTile().ID == this.m.MovedTileID)
                     {
+                        if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "step_travel_no_progress";
                         this.m.BlockedRound = ::Time.getRound();
                         this.m.Mode = null;
                         this.m.TargetTile = null;
@@ -3748,7 +3810,16 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.TargetTile = null;
             this.m.ReapAimTile = null;
             this.m.Skill = null;
-            if (skill != null && aim != null && skill.isUsable() && skill.isAffordable() && skill.isUsableOn(aim, curTile))
+            if (isStepAtk)
+            {
+                local issue = this.stepAttackIssue(_entity, skill, aim);
+                if (issue != "")
+                {
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = issue;
+                    return true;
+                }
+            }
+            if (isStepAtk || (skill != null && aim != null && skill.isUsable() && skill.isAffordable() && skill.isUsableOn(aim, curTile)))
             {
                 local canFire = isStepAtk;
                 if (!isStepAtk)
@@ -3759,8 +3830,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 }
                 if (canFire)
                 {
+                    if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "step_skill_use_failed";
                     if (skill.use(aim))
                     {
+                        if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "";
                         local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                         if (agPost != null && !::MSU.isNull(agPost))
                         {

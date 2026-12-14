@@ -114,10 +114,7 @@ pub fn execute_pale_soul_bind_rs(b: &mut FlatBattleState, uid: usize, bt: i16) -
     }
     let r_hp = b.corpse_max_hp[btu].clamp(115, 280);
     let r_arm = b.corpse_armor[btu].clamp(90, 300);
-    b.corpse_tile[btu] = 0;
-    b.corpse_max_hp[btu] = 0;
-    b.corpse_armor[btu] = 0;
-    b.corpse_armor_parts[btu] = [-1; 4];
+    b.consume_corpse(btu);
     b.actors[uid].ap -= sb_ap;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + sb_fat).min(b.actors[uid].fat_max);

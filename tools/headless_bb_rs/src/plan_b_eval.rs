@@ -368,6 +368,7 @@ pub fn is_safe_same_turn_followup_kind(kind: u8) -> bool {
             | 89
             | 93
             | 94
+            | crate::policy::PALE_CORPSE_SHOT_KIND
     )
 }
 

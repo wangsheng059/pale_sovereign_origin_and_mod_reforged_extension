@@ -41,6 +41,7 @@ mod crusader;
 mod defense;
 mod equipment;
 mod execution;
+mod field_skills;
 mod focus;
 mod geometry;
 mod ghost;

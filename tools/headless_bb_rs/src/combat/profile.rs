@@ -2,7 +2,7 @@
 
 use crate::state::*;
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, Default)]
 pub struct AttackProfile {
     pub is_ranged: bool,
     pub is_aoe: bool,
@@ -78,6 +78,18 @@ fn unbake_great_cleave_dmg_mult(a: &FlatActor, dmg_mult_pct: u8) -> f32 {
 }
 
 impl AttackProfile {
+    /// A dedicated skill, independent of main-hand ammo, damage and on-hit flags.
+    pub fn corpse_shot(a: &FlatActor) -> Self {
+        let (ap_cost, fat_cost) = a.slot_ap_fat(SSID_PALE_CORPSE_SHOT, 4, a.cshot_fat as i16);
+        let (min_r, max_r) = a.slot_range(SSID_PALE_CORPSE_SHOT, 1, 3);
+        Self {
+            is_ranged: true, is_corpse_shot: true, ap_cost, fat_cost, fat_is_final: true,
+            min_r, max_r, use_shield: true, dmg_meta: SDMG_KNOWN | SDMG_BLUNT,
+            arm_mult: 1.0, dir_mult: 0.15, dmg_mult: 1.0,
+            ..Self::default()
+        }
+    }
+
     pub fn primary_of(a: &FlatActor) -> Self {
         Self::primary_slot_of(a, -1)
     }

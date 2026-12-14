@@ -1540,6 +1540,7 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             p.arm_mult = 0.0;
             Some(p)
         }
+        PALE_CORPSE_SHOT_KIND => Some(AttackProfile::corpse_shot(a)),
         PALE_SOUL_STRIKE_KIND => {
             let (ss_ap, ss_fat) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
             let (ss_rmin, ss_rmax) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
@@ -1642,9 +1643,9 @@ fn fill_cand_feats_rs(
             6 | 17 | 34 | 45 | BREAK_FREE_KIND | OFFICER_CMD_KIND | ALLY_RESCUE_KIND
             | THROW_BOMB_KIND | UNLEASH_PET_KIND | RF_NET_PULL_KIND | RALLY_KIND => 5,
             7 | 8 | 9 | 32 | 33 | HOOK_SHIELD_KIND | LINE_BREAKER_KIND | SM_TACKLE_KIND
-            | PALE_SOUL_CHAIN_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND => 6,
+            | GRANT_NIGHT_VISION_KIND | PALE_SOUL_CHAIN_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND => 6,
             10 | 11 | 12 | 13 | 24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | 53 | 54
-            | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND | VAMPIRE_BITE_KIND
+            | PALE_CORPSE_SHOT_KIND | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND | VAMPIRE_BITE_KIND
             | PALE_ARROW_RAIN_KIND | AOE_THRESH_KIND => 7,
             MON_CRUSADER_KIND => if c.dest_tile == CRUS_SUB_CLEANSE { 5 } else { 7 },
             20 => 8,

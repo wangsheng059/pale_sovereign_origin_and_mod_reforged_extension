@@ -276,6 +276,24 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         }
     }
 
+    if let Some(profile) = super::field_skills::shot_ready(b, uid) {
+        let mut shots = Vec::new();
+        for &ti in &foes[..nf] {
+            if super::field_skills::shot_target(b, uid, ti, &profile) {
+                let target = &b.actors[ti];
+                let fresh = b.corpse_tile[target.tile as usize] == 0;
+                shots.push((enemy_threat_score(target) + if fresh { 25.0 } else { 0.0 }, ti as i16));
+            }
+        }
+        let slot = a.find_skill_slot_idx(SSID_PALE_CORPSE_SHOT).map_or(-1, |i| i as i8);
+        push_top_targets_slot(&mut alts, &mut shots, if is_wide_enum {usize::MAX} else {2},
+            PALE_CORPSE_SHOT_KIND, slot, a.tile, 92, 2);
+    }
+    if b.map.is_night && side != 0 && a.has_skill_slot(SSID_GRANT_NIGHT_VISION) {
+        if let Some(tile) = super::field_skills::best_night_tile(b, uid) {
+            push_cand_dedup(&mut alts, CandidateAction::new(GRANT_NIGHT_VISION_KIND, tile, -1, 99));
+        }
+    }
     // === A. Pale Sovereign Mentor Atomic Spell Forks (Kinds 24..31, Multi-Target/Multi-Tile!) ===
     if a.is_pale_mentor() {
         mentor::add_mentor_actions(b, uid, &foes[..nf], my_zoc, &mut alts);
@@ -513,7 +531,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
             c.kind,
             0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
                 | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54 | 62 | 63 | 64 | 70
-                | PALE_SOUL_STRIKE_KIND | PALE_SOUL_CHAIN_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND
+                | GRANT_NIGHT_VISION_KIND | PALE_CORPSE_SHOT_KIND | PALE_SOUL_STRIKE_KIND | PALE_SOUL_CHAIN_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND
         );
         if keep {
             out.push(c);

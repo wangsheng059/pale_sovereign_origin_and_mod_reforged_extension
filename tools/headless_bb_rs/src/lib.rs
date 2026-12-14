@@ -33,3 +33,6 @@ mod tests_gen88_stage2;
 
 #[cfg(feature = "python")]
 include!("py_bindings.rs");
+
+#[cfg(test)]
+mod tests_gen88_field_skills;

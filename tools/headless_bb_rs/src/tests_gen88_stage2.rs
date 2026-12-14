@@ -855,8 +855,8 @@ fn align_parse_live(actors: Vec<serde_json::Value>, seed: u64) -> (FlatBattleSta
 #[test]
 fn test_gen88_align1_pale_heavy_stomp_damage_splash_and_shield_bypass() {
     // ABI invariants stay untouched across all 5 alignment fixes.
-    assert_eq!(crate::F_ENT, 60);
-    assert_eq!(crate::F_CAND, 32);
+    assert_eq!(crate::search::F_ENT, 60);
+    assert_eq!(crate::search::F_CAND, 32);
     assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);

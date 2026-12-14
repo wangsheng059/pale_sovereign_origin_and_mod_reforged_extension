@@ -339,6 +339,8 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     let tgt = &b.actors[tgt_uid];
     let mut avg_base = if prof.ghost_touch {
         20.0
+    } else if prof.is_corpse_shot {
+        25.0
     } else if prof.is_vampire_bite {
         27.5
     } else if prof.is_zombie_orc_bite {

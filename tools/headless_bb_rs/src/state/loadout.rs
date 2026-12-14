@@ -537,6 +537,8 @@ impl LiveActorSkillMap {
                 CRUS_SUB_ANCESTRAL_SUMMONS => "actives.rf_ancestral_summons".to_string(),
                 _ => String::new(),
             },
+            95 => "actives.pale_corpse_shot".to_string(),
+            96 => "actives.grant_night_vision".to_string(),
             80 => "actives.pale_soul_strike".to_string(),
             81 => "actives.pale_soul_chain".to_string(),
             82 => "actives.pale_soul_bind".to_string(),
@@ -1372,6 +1374,7 @@ impl FlatActor {
                 SSID_DEVASTATING_SWEEP => {
                     self.perks2 |= PERK2_BGP_DEVASTATING_BLOW;
                 }
+                SSID_PALE_CORPSE_SHOT => self.skills |= SK_PALE_CORPSE_SHOT,
                 SSID_PALE_SOUL_STRIKE => {
                     self.skills |= SK_PALE_SOUL_STRIKE;
                 }

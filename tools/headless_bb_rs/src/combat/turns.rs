@@ -91,6 +91,12 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].used_skill = 0;
     b.actors[uid].berserk_spent = 0;
     b.actors[uid].quick_hands_spent = 0;
+    b.actors[uid].live_step_floor = i8::MIN;
+    b.actors[uid].night_vision_spent = false;
+    // Live affordability describes the captured turn only.
+    if let Some(i) = b.actors[uid].find_skill_slot_idx(SSID_GRANT_NIGHT_VISION) {
+        b.actors[uid].skill_slots[i].flags &= !SSLOT_FL_LIVE_CHECKED;
+    }
     b.actors[uid].cmd_swap_spent = 0;
     b.actors[uid].spear_mastery_spent = 0;
     b.actors[uid].battle_flow_spent = 0;
@@ -836,10 +842,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
                 let is_hero = (b.actors[ou].flags2 & FL2_ZOMBIE_HERO) != 0;
                 let has_corpse_or_hero = b.corpse_tile[tu] != 0 || (is_hero && (sr_flags & 1) != 0);
                 if b.occ_actor[tu] < 0 && has_corpse_or_hero {
-                    b.corpse_tile[tu] = 0;
-                    b.corpse_max_hp[tu] = 0;
-                    b.corpse_armor[tu] = 0;
-                    b.corpse_armor_parts[tu] = [-1; 4];
+                    b.consume_corpse(tu);
                     b.occ_actor[tu] = orig_uid;
                     let a = &mut b.actors[ou];
                     a.flags |= FL_ALIVE;

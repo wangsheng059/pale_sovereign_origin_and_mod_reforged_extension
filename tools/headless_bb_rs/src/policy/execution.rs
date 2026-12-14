@@ -1300,6 +1300,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             }
             step_actor_regime(b, uid, fallback_regime)
         }
+        PALE_CORPSE_SHOT_KIND => u8::from(super::field_skills::fire_shot(b, uid, cand.target_uid as usize)),
+        GRANT_NIGHT_VISION_KIND => u8::from(super::field_skills::grant_night(b, uid, cand.dest_tile)),
         PALE_SOUL_STRIKE_KIND => {
             if execute_pale_soul_strike_rs(b, uid, cand.target_uid as usize) {
                 return 1;

@@ -43,10 +43,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
     let blunt_dmg = (c_hp * (0.20 + (w as f32) * 0.0025)).floor() as i32;
     let cutting_dmg = if c_arm > 0.0 { (c_arm * 0.25).floor() as i32 } else { 0 };
 
-    b.corpse_tile[ctu] = 0;
-    b.corpse_max_hp[ctu] = 0;
-    b.corpse_armor[ctu] = 0;
-    b.corpse_armor_parts[ctu] = [-1; 4];
+    b.consume_corpse(ctu);
     b.actors[uid].ap -= ce_ap;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + ce_fat).min(b.actors[uid].fat_max);
@@ -137,10 +134,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
         return false;
     }
     let cu = use_ct as usize;
-    b.corpse_tile[cu] = 0;
-    b.corpse_max_hp[cu] = 0;
-    b.corpse_armor[cu] = 0;
-    b.corpse_armor_parts[cu] = [-1; 4];
+    b.consume_corpse(cu);
     b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
@@ -204,10 +198,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         let body = legacy.min(260);
         (hp, hp, body, body, body * 3 / 4, body * 3 / 4)
     };
-    b.corpse_tile[rtu] = 0;
-    b.corpse_max_hp[rtu] = 0;
-    b.corpse_armor[rtu] = 0;
-    b.corpse_armor_parts[rtu] = [-1; 4];
+    b.consume_corpse(rtu);
     b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
