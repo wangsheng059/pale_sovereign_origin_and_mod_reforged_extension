@@ -671,7 +671,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 else
                                 {
                                     local dDis = myTile.getDistanceTo(tTile);
-                                    if (!_entity.getCurrentProperties().IsDisarmed && dDis >= 1 && dDis <= 3
+                                    local tPropsD = tgtActor.getCurrentProperties();
+                                    if (!_entity.isDisarmed() && !sks.hasSkill("effects.disarmed")
+                                        && !tgtActor.isDisarmed() && !tPropsD.IsImmuneToDisarm
+                                        && !tgtActor.getSkills().hasSkill("effects.disarmed")
+                                        && tgtActor.getMainhandItem() != null
+                                        && dDis >= 1 && dDis <= 3
                                         && ::Math.abs(myTile.Level - tTile.Level) <= 1
                                         && myTile.hasLineOfSightTo(tTile, _entity.getCurrentProperties().getVision()))
                                     {

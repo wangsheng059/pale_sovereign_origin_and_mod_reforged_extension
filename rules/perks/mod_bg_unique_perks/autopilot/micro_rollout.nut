@@ -3393,7 +3393,7 @@ F.enumerateLiveLegalActions <- function( _entity )
                     }
                 }
             }
-            if (!("whip" in seenBagKind) && bid.find("whip") != null && !cpBag.IsDisarmed && sksBag.getSkillByID("actives.disarm") == null)
+            if (!("whip" in seenBagKind) && bid.find("whip") != null && !_entity.isDisarmed() && !sksBag.hasSkill("effects.disarmed") && sksBag.getSkillByID("actives.disarm") == null)
             {
                 seenBagKind["whip"] <- true;
                 local needDropOffB = (curOffB != null && bi.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
@@ -3410,7 +3410,11 @@ F.enumerateLiveLegalActions <- function( _entity )
                         local vt = vu.getTile();
                         if (vt == null) continue;
                         local d = myTile.getDistanceTo(vt);
-                        if (d >= 1 && d <= 3 && ::Math.abs(myTile.Level - vt.Level) <= 1 && myTile.hasLineOfSightTo(vt, cpBag.getVision()))
+                        local vpD = vu.getCurrentProperties();
+                        if (d >= 1 && d <= 3 && ::Math.abs(myTile.Level - vt.Level) <= 1
+                            && !vu.isDisarmed() && !vpD.IsImmuneToDisarm && !vu.getSkills().hasSkill("effects.disarmed")
+                            && vu.getMainhandItem() != null
+                            && myTile.hasLineOfSightTo(vt, cpBag.getVision()))
                             out.push({ skill_id = "bag:disarm", target_id = vu.getID(), tile_x = vt.SquareCoords.X, tile_y = vt.SquareCoords.Y });
                     }
                 }
