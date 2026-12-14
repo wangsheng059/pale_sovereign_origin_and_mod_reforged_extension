@@ -15,8 +15,8 @@ use crate::policy::{
     OFF_SUB_BGP_SEAL_SHADOW, OFF_SUB_BGP_SEAL_VANGUARD, OFF_SUB_COMMAND, OFF_SUB_ENCOURAGE,
     ORD_SUB_BLITZKRIEG, ORD_SUB_HUNTING_HOUR, ORD_SUB_ONSLAUGHT, ORD_SUB_SB_MIRACLE,
     ORD_SUB_VOICE_DAVKUL, RESC_SUB_ADJUST_ARMOR_ALLY, RESC_SUB_BANDAGE, RESC_SUB_BREAK_FREE,
-    RESC_SUB_MARROW_PASTE, RESC_SUB_SB_HEAL, RESC_SUB_WAKE_ALLY, SM_STANCE_HALF_SWORD,
-    SM_STANCE_MEISTERHAU, SM_STANCE_REVERSE_GRIP,
+    RESC_SUB_MARROW_PASTE, RESC_SUB_SB_HEAL, RESC_SUB_WAKE_ALLY, SLOT_IDX_BAG,
+    SM_STANCE_HALF_SWORD, SM_STANCE_MEISTERHAU, SM_STANCE_REVERSE_GRIP,
 };
 use serde_json::Value;
 
@@ -78,6 +78,26 @@ impl LiveActorSkillMap {
                     && !self.slot_sids[i].is_empty()
                 {
                     return Some(self.slot_sids[i].clone());
+                }
+            }
+        }
+        None
+    }
+
+    #[inline]
+    fn usable_affordable_slot_sid_for_ssids(&self, a: &FlatActor, ssids: &[u8]) -> Option<String> {
+        let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        for &want in ssids {
+            for i in 0..n {
+                if a.skill_slots[i].ssid == want
+                    && (a.skill_slots[i].flags & SSLOT_FL_USABLE) != 0
+                    && !a.is_live_slot_idx_root_unusable(i)
+                    && !self.slot_sids[i].is_empty()
+                {
+                    let (ap_c, fat_c) = a.slot_ap_fat_by_idx(i);
+                    if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+                        return Some(self.slot_sids[i].clone());
+                    }
                 }
             }
         }
@@ -432,12 +452,20 @@ impl LiveActorSkillMap {
             },
             70 => {
                 let bomb_res = |ssid: u8, eq_cands: &[&str], bit: u8, bag_cmd: &str, def_sid: &str| -> String {
-                    if let Some(sid) = self.slot_sid_for_ssids(a, &[ssid]).or_else(|| self.equipped_raw(a, eq_cands)) {
+                    if cand.slot_idx == SLOT_IDX_BAG && (a.bag_bomb_mask & bit) != 0 {
+                        return bag_cmd.to_string();
+                    }
+                    if let Some(sid) = self
+                        .usable_affordable_slot_sid_for_ssids(a, &[ssid])
+                        .or_else(|| self.usable_equipped_raw(a, eq_cands))
+                    {
                         sid
                     } else if (a.bag_bomb_mask & bit) != 0 {
                         bag_cmd.to_string()
                     } else {
-                        def_sid.to_string()
+                        self.slot_sid_for_ssids(a, &[ssid])
+                            .or_else(|| self.equipped_raw(a, eq_cands))
+                            .unwrap_or_else(|| def_sid.to_string())
                     }
                 };
                 match cand.target_uid {

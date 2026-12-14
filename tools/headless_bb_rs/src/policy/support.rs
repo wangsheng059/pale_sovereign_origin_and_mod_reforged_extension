@@ -260,28 +260,51 @@ impl BombAction {
                 return Some(act);
             }
         }
-        let in_bag = a.bag_bomb_mask & bit != 0;
-        if n_slots > 0 && !in_bag {
+        if (a.bag_bomb_mask & bit) != 0 {
+            return Self::prepare_bag(b, uid, sub);
+        }
+        if n_slots > 0 {
             return None;
         }
         // Old payloads with no slot may identify a single equipped sling subtype.
         let equipped = a.bomb_mask & BOMB_ANY_MASK & !a.bag_bomb_mask & !BOMB_GRAVE_CHILL;
         let legacy_sling = a.sling_bomb_mask == 0
             && equipped == bit && a.bomb_mask & BOMB_SLING_RANGE != 0;
-        let sling = !in_bag && sub != BOMB_SUB_GRAVE_CHILL
+        let sling = sub != BOMB_SUB_GRAVE_CHILL
             && (a.sling_bomb_mask & bit != 0 || legacy_sling);
         if sling && zoc_count_at(b, a.tile, a.side) > 0 {
             return None;
         }
-        let sw_ap = if in_bag { quick_hands_swap_ap(a, false, false) } else { 0 };
         let def_fat = if sling { 25 } else if sub == BOMB_SUB_GRAVE_CHILL && a.perks & PERK_MAST_THROWING != 0 {
             15
         } else {
             20
         };
-        let (mut ap_c, fat_c) = a.slot_ap_fat(ssid, 5, def_fat);
-        if in_bag
-            && (a.perks2 & PERK2_OFFHAND_TRAINING) != 0
+        let (ap_c, fat_c) = a.slot_ap_fat(ssid, 5, def_fat);
+        if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            return None;
+        }
+        let (min_r, max_r) = a.slot_range(ssid, if sling { 2 } else { 1 }, if sling { 6 } else { 3 });
+        Some(Self { bit, sub, in_bag: false, sling, slot_idx: None, sw_ap: 0, ap_c, fat_c, min_r, max_r })
+    }
+
+    /// Prepare a hand-thrown bomb directly from the actor's bag (`in_bag = true`),
+    /// completely ignoring any coexisting equipped/sling `SkillSlot` fatigue cost or range.
+    pub(super) fn prepare_bag(b: &FlatBattleState, uid: usize, sub: i16) -> Option<Self> {
+        let a = &b.actors[uid];
+        let bit = Self::bit_from_sub(sub)?;
+        if a.tile < 0 || (a.bomb_mask & bit) == 0 || (a.bag_bomb_mask & bit) == 0 {
+            return None;
+        }
+        let ssid = bomb_ssid_from_sub(sub);
+        let sw_ap = quick_hands_swap_ap(a, false, false);
+        let def_fat = if sub == BOMB_SUB_GRAVE_CHILL && a.perks & PERK_MAST_THROWING != 0 {
+            15
+        } else {
+            20
+        };
+        let (mut ap_c, fat_c) = a.adjust_dynamic_skill_ap_fat(None, ssid, 5, def_fat);
+        if (a.perks2 & PERK2_OFFHAND_TRAINING) != 0
             && a.offhand_train_spent == 0
             && !a.is_2h()
             && !a.has_shield()
@@ -292,8 +315,18 @@ impl BombAction {
         if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
             return None;
         }
-        let (min_r, max_r) = a.slot_range(ssid, if sling { 2 } else { 1 }, if sling { 6 } else { 3 });
-        Some(Self { bit, sub, in_bag, sling, slot_idx: None, sw_ap, ap_c, fat_c, min_r, max_r })
+        Some(Self {
+            bit,
+            sub,
+            in_bag: true,
+            sling: false,
+            slot_idx: None,
+            sw_ap,
+            ap_c,
+            fat_c,
+            min_r: 1,
+            max_r: 3,
+        })
     }
 
     pub(super) fn prepare(b: &FlatBattleState, uid: usize, sub: i16) -> Option<Self> {
@@ -358,6 +391,17 @@ pub fn execute_throw_bomb_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16
     execute_throw_bomb_slot_rs(b, uid, dest_tile, bomb_sub, None)
 }
 
+pub fn execute_throw_bomb_bag_rs(b: &mut FlatBattleState, uid: usize, dest_tile: i16, bomb_sub: i16) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
+        return false;
+    }
+    let Some(action) = BombAction::prepare_bag(b, uid, bomb_sub) else { return false; };
+    if !action.can_target(b, uid, dest_tile) {
+        return false;
+    }
+    execute_throw_bomb_action_rs(b, uid, dest_tile, bomb_sub, action)
+}
+
 pub fn execute_throw_bomb_slot_rs(
     b: &mut FlatBattleState,
     uid: usize,
@@ -384,6 +428,16 @@ pub fn execute_throw_bomb_slot_rs(
         let Some(act) = chosen else { return false; };
         act
     };
+    execute_throw_bomb_action_rs(b, uid, dest_tile, bomb_sub, action)
+}
+
+fn execute_throw_bomb_action_rs(
+    b: &mut FlatBattleState,
+    uid: usize,
+    dest_tile: i16,
+    bomb_sub: i16,
+    action: BombAction,
+) -> bool {
     let BombAction { bit, in_bag, sling, slot_idx, sw_ap, ap_c, fat_c, .. } = action;
     let a = b.actors[uid];
     if in_bag {

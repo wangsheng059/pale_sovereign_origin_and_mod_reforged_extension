@@ -125,11 +125,11 @@ impl Drop for S2AllocGuard {
 
 /// RAII guard restoring thread-local Track 2 tiered wide-budget overrides cleanly even on unwind.
 struct WideBudgetGuard {
-    prev: (bool, u16, bool),
+    prev: (bool, Option<u16>, bool),
 }
 
 impl WideBudgetGuard {
-    fn new(wide: bool, crit_override_ms: u16, core_high_risk: bool) -> Self {
+    fn new(wide: bool, crit_override_ms: Option<u16>, core_high_risk: bool) -> Self {
         Self {
             prev: set_thread_wide_budget(wide, crit_override_ms, core_high_risk),
         }
@@ -911,12 +911,16 @@ pub fn decide_plan_b_on_state(
         || banner_morale_emergency
         || cfg.is_crisis_override
         || (is_root_mentor && adj_foes >= 1);
-    let (budget_ms, wide_crit_ms) = if cfg.wide_budget {
+    let (budget_ms, wide_crit_override): (i64, Option<u16>) = if cfg.wide_budget {
         let raw_b = cfg.budget_ms.clamp(15, 4000);
         if cfg.scale_dynamic_budget && !cfg.mode_macro && raw_b >= 220 {
-            resolve_tiered_wide_budget(raw_b, n_alive_public, n_vis_foes, is_core_high_risk)
+            let (b_tier, c_tier) =
+                resolve_tiered_wide_budget(raw_b, n_alive_public, n_vis_foes, is_core_high_risk);
+            (b_tier, Some(c_tier))
+        } else if cfg.mode_macro || (cfg.scale_dynamic_budget && raw_b < 220) {
+            (raw_b, Some(0))
         } else {
-            (raw_b, 0u16)
+            (raw_b, None)
         }
     } else {
         let mut b_ms = cfg.budget_ms.clamp(15, 1050);
@@ -930,7 +934,7 @@ pub fn decide_plan_b_on_state(
                 }
             }
         }
-        (b_ms, 0u16)
+        (b_ms, None)
     };
 
     // Gen 88 Stage 2: Ensure BOTH root prior fast-screen AND internal tree priors share the exact same expected-afterstate setting!
@@ -1047,7 +1051,7 @@ pub fn decide_plan_b_on_state(
             cfg.s2_sym_crn,
             cfg.s2_var_ucb,
         );
-        let _wide_guard = WideBudgetGuard::new(cfg.wide_budget, wide_crit_ms, is_core_high_risk);
+        let _wide_guard = WideBudgetGuard::new(cfg.wide_budget, wide_crit_override, is_core_high_risk);
         ismcts_search(
             state,
             root_uid,
@@ -3263,5 +3267,74 @@ mod tests {
         assert_eq!(resolve_tiered_wide_budget(700, 34, 18, true), (700, 3400));
         // Even if caller passes legacy 500ms with wide_budget=true on heavy board, routine floor is 550ms
         assert_eq!(resolve_tiered_wide_budget(500, 32, 16, true), (550, 3400));
+    }
+
+    #[test]
+    fn test_wide_budget_fast_tier_forbids_client_critical_extension() {
+        // Low-risk small skirmish (<=28 alive, <=4 visible foes, healthy non-chief root) with client criticalBudgetMs = 3400.
+        // Tier A resolves (260, 0) -> must pass Some(0) so search strictly disables extension instead of falling back to 3400ms!
+        let mut st = crate::procgen::generate_procedural_battle(20261214, 0, 1, 0);
+        st.round = 3;
+        st.critical_budget_ms = 3400;
+        let mut ruid = 0usize;
+        let mut foes_kept = 0usize;
+        for i in 0..st.n_actors {
+            let a = &mut st.actors[i];
+            if a.alive() {
+                a.hp = a.hp_max;
+                a.flags &= !FL_CHIEF;
+                a.morale = 3;
+                if a.side == 0 {
+                    ruid = i;
+                } else {
+                    foes_kept += 1;
+                    if foes_kept > 3 {
+                        a.flags &= !FL_ALIVE;
+                        a.hp = 0;
+                        if a.tile >= 0 {
+                            st.occ_actor[a.tile as usize] = -1;
+                        }
+                        a.tile = -1;
+                    }
+                }
+            }
+        }
+        st.actors[ruid].ap = st.actors[ruid].ap_max;
+        st.actors[ruid].is_turn_done = 0;
+
+        {
+            let _g = WideBudgetGuard::new(true, Some(0), false);
+            assert_eq!(
+                crate::search::resolve_effective_crit_budget_ms(
+                    0,
+                    crate::search::effective_crit_budget_override(),
+                    st.critical_budget_ms,
+                ),
+                0,
+                "WideBudgetGuard with Some(0) must override client critical_budget_ms=3400 to 0"
+            );
+        }
+        assert_eq!(
+            crate::search::effective_crit_budget_override(),
+            None,
+            "WideBudgetGuard drop must restore None"
+        );
+
+        let mut cfg = PlanBDecisionConfig::default();
+        cfg.wide_budget = true;
+        cfg.budget_ms = 700;
+        cfg.scale_dynamic_budget = true;
+        cfg.enable_fast_screen = false;
+        cfg.ranker_ready = false;
+        cfg.max_sims = 0;
+        cfg.n_beliefs = 4;
+        let dec = decide_plan_b_on_state(&st, ruid, &cfg);
+        assert_eq!(dec.eff_budget_ms, 260, "low-risk small skirmish must select Tier A 260ms fast budget");
+        assert!(!dec.critical_ext, "Tier A fast budget must never trigger critical extension from client 3400ms");
+        assert!(
+            dec.elapsed_ms < 800.0,
+            "Tier A fast budget must not extend toward 3400ms (elapsed={:.1}ms)",
+            dec.elapsed_ms
+        );
     }
 }

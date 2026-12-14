@@ -614,7 +614,7 @@ pub(super) fn add_support_and_items(
                     }
                 }
                 if let Some((_, bt)) = best_b {
-                    let b_slot = if action.in_bag { -1 } else { action.slot_idx.map_or(-1, |i| i as i8) };
+                    let b_slot = if action.in_bag { SLOT_IDX_BAG } else { action.slot_idx.map_or(-1, |i| i as i8) };
                     push_cand_dedup(alts, CandidateAction::with_slot(THROW_BOMB_KIND, b_slot, bt, bsub, 94));
                 }
             }
@@ -636,7 +636,7 @@ pub(super) fn add_support_and_items(
                     }
                 }
                 if let Some((_, st)) = best_sm {
-                    let b_slot = if action.in_bag { -1 } else { action.slot_idx.map_or(-1, |i| i as i8) };
+                    let b_slot = if action.in_bag { SLOT_IDX_BAG } else { action.slot_idx.map_or(-1, |i| i as i8) };
                     push_cand_dedup(alts, CandidateAction::with_slot(THROW_BOMB_KIND, b_slot, st, BOMB_SUB_SMOKE, 93));
                 }
             }
@@ -673,7 +673,7 @@ pub(super) fn add_support_and_items(
                     }
                 }
                 if let Some((_, bt)) = best_gc {
-                    let b_slot = if action.in_bag { -1 } else { action.slot_idx.map_or(-1, |i| i as i8) };
+                    let b_slot = if action.in_bag { SLOT_IDX_BAG } else { action.slot_idx.map_or(-1, |i| i as i8) };
                     push_cand_dedup(alts, CandidateAction::with_slot(THROW_BOMB_KIND, b_slot, bt, BOMB_SUB_GRAVE_CHILL, 93));
                 }
             }

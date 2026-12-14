@@ -1870,3 +1870,172 @@ fn test_track3_passing_step_regime_reprices_after_turn() {
     assert_eq!(b.actors[u].passing_step_ready, 0);
     assert_eq!((pre.ap - b.actors[u].ap, b.actors[u].fat - pre.fat), (1, 8));
 }
+
+#[test]
+fn test_bag_fire_bomb_coexists_with_unusable_sling_fire_bomb() {
+    // Sub-case 1: Coexisting equipped `actives.sling_fire_bomb` is flagged unusable (`SSLOT_FL_USABLE == 0`,
+    // fat=25, range=2..6) while actor also carries a bag fire bomb (`bagBombs: 1`).
+    // Bag candidate must resolve to `"bag:fire_bomb"` (NOT `"actives.sling_fire_bomb"`), enforce hand range 1..=3,
+    // and charge hand-throw fatigue 20 (NOT sling fatigue 25).
+    let payload_unusable = serde_json::json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 100, "tq": [100, 200, 201, 300, 301], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "fac": 1, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 60, "mdef": 15, "rdef": 10, "init": 100, "brav": 65,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "bombs": 1 | 32 | 64, "slingBombs": 1, "bagBombs": 1,
+                "skSlots": [
+                    ["actives.sling_fire_bomb", 5, 25, 2, 6, 0, 5, 100, 100, 0, 0]
+                ]
+            },
+            {
+                "id": 200, "side": 1, "fac": 2, "x": 8, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90, "brav": 50,
+                "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 201, "side": 1, "fac": 2, "x": 8, "y": 7, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 89, "brav": 50,
+                "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 300, "side": 1, "fac": 2, "x": 11, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 88, "brav": 50,
+                "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 301, "side": 1, "fac": 2, "x": 11, "y": 7, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 87, "brav": 50,
+                "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (st, ruid, smaps) = parse_live_public_json_with_skill_maps(&payload_unusable, 8810).expect("parse bag+unusable sling");
+    let cands = generate_candidates_unpruned_rs(&st, ruid);
+    let bag_cand = cands
+        .iter()
+        .copied()
+        .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE)
+        .expect("bag fire bomb candidate must be generated when sling slot is unusable");
+    assert_eq!(bag_cand.slot_idx, SLOT_IDX_BAG, "bag fire bomb candidate must carry SLOT_IDX_BAG");
+    let near_d = st.map.tile_dist(st.actors[ruid].tile, bag_cand.dest_tile);
+    assert!((1..=3).contains(&near_d), "bag fire bomb target must be within hand range 1..=3, got d={near_d}");
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(&st.actors[ruid], &bag_cand),
+        "bag:fire_bomb",
+        "bound bag candidate must resolve to bag:fire_bomb, never actives.sling_fire_bomb"
+    );
+    let unbound_cand = CandidateAction { slot_idx: -1, ..bag_cand };
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(&st.actors[ruid], &unbound_cand),
+        "bag:fire_bomb",
+        "unbound bag candidate must also resolve to bag:fire_bomb when sling slot is unusable"
+    );
+
+    // Execute generated bag candidate: 4 AP swap + 5 AP throw = 9 AP, 20 fatigue (NOT 25!).
+    let mut st_exec = st.clone();
+    assert_eq!(execute_candidate_rs(&mut st_exec, ruid, &bag_cand, REGIME_DEFAULT), 1);
+    assert_eq!(st_exec.actors[ruid].ap, 0, "bag fire bomb without QH must spend 4 + 5 = 9 AP");
+    assert_eq!(st_exec.actors[ruid].fat, 20, "bag fire bomb must spend 20 fatigue, not sling 25");
+    assert_eq!(st_exec.actors[ruid].bag_bomb_mask & BOMB_FIRE, 0, "bag fire bomb bit must be cleared");
+    assert_eq!(st_exec.actors[ruid].bomb_mask & BOMB_FIRE, 0, "no usable fire bomb source remains");
+
+    // Range checks via direct execution: d=5 (sling range) must be rejected; d=1 (hand min range) must succeed at 20 fat.
+    let far_tile = st.actors[3].tile;
+    assert_eq!(st.map.tile_dist(st.actors[ruid].tile, far_tile), 5);
+    let mut st_far = st.clone();
+    assert!(!execute_throw_bomb_rs(&mut st_far, ruid, far_tile, BOMB_SUB_FIRE));
+    let d1_tile = st.map.neighbors[st.actors[ruid].tile as usize][0];
+    let mut st_d1 = st.clone();
+    assert!(execute_throw_bomb_rs(&mut st_d1, ruid, d1_tile, BOMB_SUB_FIRE));
+    assert_eq!(st_d1.actors[ruid].fat, 20, "direct bag throw at d=1 must spend 20 fatigue");
+
+    // Sub-case 2: Coexisting `actives.sling_fire_bomb` is flagged usable in JSON (`flags=13`) but ZoC-blocked by adjacent foe!
+    let payload_zoc = serde_json::json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 16, "h": 16, "round": 2, "night": false, "oath": 0,
+        "rootId": 100, "tq": [100, 200, 201, 202], "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "fac": 1, "x": 6, "y": 6, "hp": 100, "hpMax": 100,
+                "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100,
+                "fat": 0, "fatMax": 120, "ap": 9, "apMax": 9,
+                "msk": 80, "rsk": 60, "mdef": 15, "rdef": 10, "init": 100, "brav": 65,
+                "dMin": 35, "dMax": 45, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0,
+                "bombs": 1 | 32 | 64, "slingBombs": 1, "bagBombs": 1,
+                "skSlots": [
+                    ["actives.sling_fire_bomb", 5, 25, 2, 6, 0, 13, 100, 100, 0, 0]
+                ]
+            },
+            {
+                "id": 200, "side": 1, "fac": 2, "x": 5, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 91, "brav": 50,
+                "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 201, "side": 1, "fac": 2, "x": 8, "y": 6, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 90, "brav": 50,
+                "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            },
+            {
+                "id": 202, "side": 1, "fac": 2, "x": 8, "y": 7, "hp": 90, "hpMax": 90,
+                "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "fat": 0, "fatMax": 100, "ap": 9, "apMax": 9,
+                "msk": 60, "rsk": 40, "mdef": 5, "rdef": 5, "init": 89, "brav": 50,
+                "dMin": 25, "dMax": 35, "mor": 3, "pAp": 4, "pMaxR": 1, "turnDone": 0
+            }
+        ]
+    })
+    .to_string();
+    let (mut st_zoc, r_zoc, sm_zoc) = parse_live_public_json_with_skill_maps(&payload_zoc, 8811).expect("parse zoc sling+bag");
+    let zoc_cand = generate_candidates_unpruned_rs(&st_zoc, r_zoc)
+        .into_iter()
+        .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE)
+        .expect("bag fire bomb must remain legal when sling is ZoC-blocked");
+    assert_eq!(zoc_cand.slot_idx, SLOT_IDX_BAG);
+    assert_eq!(
+        sm_zoc[r_zoc].resolve_selected_skill_id(&st_zoc.actors[r_zoc], &zoc_cand),
+        "bag:fire_bomb",
+        "ZoC-blocked sling must not hijack bag:fire_bomb skill ID"
+    );
+    assert_eq!(execute_candidate_rs(&mut st_zoc, r_zoc, &zoc_cand, REGIME_DEFAULT), 1);
+    assert_eq!(st_zoc.actors[r_zoc].fat, 20, "ZoC bag fire bomb must spend 20 fatigue, not 25");
+    assert_eq!(st_zoc.actors[r_zoc].bag_bomb_mask & BOMB_FIRE, 0);
+    assert_ne!(st_zoc.actors[r_zoc].sling_bomb_mask & BOMB_FIRE, 0, "unspent sling slot remains available after ZoC clears");
+
+    // Sub-case 3: Coexisting sling fire bomb has `flags=13` and no ZoC, but actor only has 22 fatigue headroom
+    // (25 fat sling unaffordable, 20 fat bag affordable): must still resolve to bag:fire_bomb and spend 20 fat.
+    let mut st_fat = st.clone();
+    st_fat.actors[ruid].skill_slots[0].flags |= SSLOT_FL_USABLE;
+    st_fat.actors[ruid].fat = 98; // fat_max=120 -> 22 remaining
+    let fat_cand = generate_candidates_unpruned_rs(&st_fat, ruid)
+        .into_iter()
+        .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE)
+        .expect("bag fire bomb must be generated when 25-fat sling is unaffordable");
+    assert_eq!(fat_cand.slot_idx, SLOT_IDX_BAG);
+    assert_eq!(smaps[ruid].resolve_selected_skill_id(&st_fat.actors[ruid], &fat_cand), "bag:fire_bomb");
+    assert_eq!(
+        smaps[ruid].resolve_selected_skill_id(&st_fat.actors[ruid], &CandidateAction { slot_idx: -1, ..fat_cand }),
+        "bag:fire_bomb"
+    );
+    assert_eq!(execute_candidate_rs(&mut st_fat, ruid, &fat_cand, REGIME_DEFAULT), 1);
+    assert_eq!(st_fat.actors[ruid].fat, 118, "98 + 20 bag fire bomb fatigue = 118");
+}

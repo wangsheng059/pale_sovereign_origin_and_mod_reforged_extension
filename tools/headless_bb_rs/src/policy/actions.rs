@@ -159,12 +159,16 @@ pub const QH_SUB_BAG_DAGGER: i16 = -4;
 pub const QH_SUB_BAG_THROW: i16 = -5;
 pub const QH_SUB_BAG_HANDGONNE: i16 = -6;
 
+/// Sentinel `CandidateAction::slot_idx` marking an explicit bag-item candidate (e.g. bag bomb),
+/// distinct from unbound `-1` and concrete equipped `SkillSlot` indices `0..MAX_SKILL_SLOTS`.
+pub const SLOT_IDX_BAG: i8 = -2;
+
 /// Atomic candidate action representation for Phase D Ranking Network & Plan B IS-MCTS.
 /// `slot_idx` occupies the 1-byte alignment pad after `kind`, preserving `size_of::<CandidateAction>() == 8`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CandidateAction {
     pub kind: u8, // 0=base, 1=wait, 2=recover, 3=indom, 4=adren, 5=shieldwall, 6=net, 7=disarm, 8=stun, 9=push, 10=attack_alt, 11=decap, 12=take_aim, 13=aimed_shot, 14=rotation, 15=move_cover, 16=move_adv
-    pub slot_idx: i8, // -1 when non-slot/bag/movement/template, 0..MAX_SKILL_SLOTS when bound to a concrete SkillSlot
+    pub slot_idx: i8, // -1 unbound/movement/template, -2 explicit bag item (`SLOT_IDX_BAG`), 0..MAX_SKILL_SLOTS concrete SkillSlot
     pub dest_tile: i16,
     pub target_uid: i16,
     pub prio_q: i16,

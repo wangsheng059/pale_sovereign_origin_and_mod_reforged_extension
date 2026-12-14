@@ -34,8 +34,8 @@ thread_local! {
     static TL_S2_VAR_UCB: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     /// Track 2 tiered wide-budget mode (lifts internal 980/1050/110ms clamps up to 4000ms; default `false`).
     static TL_WIDE_BUDGET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Optional thread-local override for `critical_budget_ms` (0 = use `beliefs[0].critical_budget_ms`).
-    static TL_CRIT_BUDGET_OVERRIDE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+    /// Optional thread-local override for `critical_budget_ms` (`None` = inherit `beliefs[0].critical_budget_ms`, `Some(0)` = disable extension).
+    static TL_CRIT_BUDGET_OVERRIDE: std::cell::Cell<Option<u16>> = const { std::cell::Cell::new(None) };
     /// Thread-local public core-high-risk flag for wide-budget escalation (chief / low HP / ally danger / banner emergency).
     static TL_WIDE_CORE_HIGH_RISK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -118,7 +118,12 @@ pub fn effective_s2_var_ucb() -> bool {
 }
 
 /// Set thread-local Track 2 tiered wide-budget controls and return previous `(wide, crit_override, core_high_risk)`.
-pub fn set_thread_wide_budget(enabled: bool, crit_override_ms: u16, core_high_risk: bool) -> (bool, u16, bool) {
+/// `crit_override_ms == None` inherits `state.critical_budget_ms`; `Some(0)` explicitly forbids critical extension.
+pub fn set_thread_wide_budget(
+    enabled: bool,
+    crit_override_ms: Option<u16>,
+    core_high_risk: bool,
+) -> (bool, Option<u16>, bool) {
     let prev_w = TL_WIDE_BUDGET.with(|c| c.replace(enabled));
     let prev_c = TL_CRIT_BUDGET_OVERRIDE.with(|c| c.replace(crit_override_ms));
     let prev_r = TL_WIDE_CORE_HIGH_RISK.with(|c| c.replace(core_high_risk));
@@ -131,8 +136,23 @@ pub fn effective_wide_budget() -> bool {
 }
 
 #[inline]
-pub fn effective_crit_budget_override() -> u16 {
+pub fn effective_crit_budget_override() -> Option<u16> {
     TL_CRIT_BUDGET_OVERRIDE.with(|c| c.get())
+}
+
+/// Resolve the effective `critical_budget_ms` for a search turn.
+/// `Some(0)` explicitly disables extension even when the client payload supplied a non-zero `state_crit_budget_ms`.
+#[inline]
+pub fn resolve_effective_crit_budget_ms(
+    sim_cap: u32,
+    crit_override: Option<u16>,
+    state_crit_budget_ms: u16,
+) -> u64 {
+    if sim_cap > 0 {
+        0
+    } else {
+        crit_override.unwrap_or(state_crit_budget_ms) as u64
+    }
 }
 
 #[inline]
@@ -3054,14 +3074,11 @@ fn run_wave_batched_puct_gen79(
     };
     let sim_cap = effective_puct_sim_cap();
     let wide_budget = effective_wide_budget();
-    let crit_ov = effective_crit_budget_override() as u64;
-    let crit_budget_ms = if sim_cap > 0 {
-        0
-    } else if crit_ov > 0 {
-        crit_ov
-    } else {
-        beliefs[0].critical_budget_ms as u64
-    };
+    let crit_budget_ms = resolve_effective_crit_budget_ms(
+        sim_cap,
+        effective_crit_budget_override(),
+        beliefs[0].critical_budget_ms,
+    );
     let mut eff_hard_ms = if sim_cap > 0 { 60_000 } else { hard_ms };
     let mut eff_wall_cap_ms = if sim_cap > 0 {
         60_000
@@ -8259,13 +8276,27 @@ mod contact_coverage_tests {
         assert_eq!(compute_s2_max_waves_base(700, 3400, 4, true), 1133);
         assert_eq!(compute_s2_max_waves_base(700, 4000, 4, true), 1200);
 
-        let prev = set_thread_wide_budget(true, 3400, true);
+        let prev = set_thread_wide_budget(true, Some(3400), true);
         assert!(effective_wide_budget());
-        assert_eq!(effective_crit_budget_override(), 3400);
+        assert_eq!(effective_crit_budget_override(), Some(3400));
         assert!(effective_wide_core_high_risk());
+        assert_eq!(resolve_effective_crit_budget_ms(0, effective_crit_budget_override(), 1000), 3400);
+
+        // Explicit Some(0) (Tier A fast small battle) must strictly disable extension instead of falling back to client 3400ms!
+        let _ = set_thread_wide_budget(true, Some(0), false);
+        assert_eq!(effective_crit_budget_override(), Some(0));
+        assert_eq!(resolve_effective_crit_budget_ms(0, effective_crit_budget_override(), 3400), 0);
+        assert_eq!(compute_s2_max_waves_base(260, resolve_effective_crit_budget_ms(0, Some(0), 3400), 4, true), 140);
+        assert_eq!(compute_s2_max_waves_base(260, resolve_effective_crit_budget_ms(0, None, 3400), 4, true), 1133);
+
+        // None inherits state.critical_budget_ms; sim_cap > 0 always forces 0.
+        assert_eq!(resolve_effective_crit_budget_ms(0, None, 1000), 1000);
+        assert_eq!(resolve_effective_crit_budget_ms(0, None, 3400), 3400);
+        assert_eq!(resolve_effective_crit_budget_ms(1000, Some(3400), 3400), 0);
+
         set_thread_wide_budget(prev.0, prev.1, prev.2);
         assert!(!effective_wide_budget());
-        assert_eq!(effective_crit_budget_override(), 0);
+        assert_eq!(effective_crit_budget_override(), None);
         assert!(!effective_wide_core_high_risk());
     }
 }

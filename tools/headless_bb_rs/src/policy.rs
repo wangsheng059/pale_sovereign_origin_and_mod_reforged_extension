@@ -102,9 +102,9 @@ pub use special::{
     execute_rf_wail_rs, execute_schrat_small_root_rs, execute_vampire_bite_rs,
 };
 pub use support::{
-    execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_rs,
-    execute_throw_bomb_slot_rs, execute_unleash_pet_rs, execute_unleash_pet_slot_rs,
-    spawn_pet_from_profile,
+    execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_bag_rs,
+    execute_throw_bomb_rs, execute_throw_bomb_slot_rs, execute_unleash_pet_rs,
+    execute_unleash_pet_slot_rs, spawn_pet_from_profile,
 };
 pub use tactics::puncture_profile;
 pub use threat::{

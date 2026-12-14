@@ -22,7 +22,8 @@ use super::orders::{
     execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_targeted_rs,
 };
 use super::support::{
-    execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_slot_rs,
+    execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_bag_rs,
+    execute_throw_bomb_slot_rs,
     execute_unleash_pet_slot_rs,
 };
 use super::special::{
@@ -1243,9 +1244,15 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         THROW_BOMB_KIND => {
-            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
-            if execute_throw_bomb_slot_rs(b, uid, cand.dest_tile, cand.target_uid, slot_opt) {
-                return 1;
+            if cand.slot_idx == SLOT_IDX_BAG {
+                if execute_throw_bomb_bag_rs(b, uid, cand.dest_tile, cand.target_uid) {
+                    return 1;
+                }
+            } else {
+                let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+                if execute_throw_bomb_slot_rs(b, uid, cand.dest_tile, cand.target_uid, slot_opt) {
+                    return 1;
+                }
             }
             step_actor_regime(b, uid, fallback_regime)
         }
