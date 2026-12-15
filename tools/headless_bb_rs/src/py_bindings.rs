@@ -3744,12 +3744,64 @@ fn planb_profile_summary_rs() -> String {
     crate::search::planb_profile_summary_json()
 }
 
+#[pyclass(name = "MirrorArenaSession")]
+struct PyMirrorArenaSession {
+    inner: crate::plan_b_eval::MirrorArenaSession,
+}
+
+#[pymethods]
+impl PyMirrorArenaSession {
+    #[new]
+    #[pyo3(signature = (snap_json, seed, max_rounds=32))]
+    fn new(snap_json: &str, seed: u64, max_rounds: u16) -> PyResult<Self> {
+        let inner = crate::plan_b_eval::MirrorArenaSession::new(snap_json, seed, max_rounds)
+            .map_err(pyo3::exceptions::PyRuntimeError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    fn status(&self) -> PyResult<String> {
+        serde_json::to_string(&self.inner.status())
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Serialize status error: {e}")))
+    }
+
+    fn decide_step(&mut self, py: Python<'_>, cfg_json: &str) -> PyResult<String> {
+        let cfg: crate::plan_b_eval::BattleEvalConfig = if cfg_json.trim().is_empty() {
+            crate::plan_b_eval::BattleEvalConfig::default()
+        } else {
+            serde_json::from_str(cfg_json)
+                .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("Invalid cfg JSON: {e}")))?
+        };
+        let dec = py
+            .allow_threads(|| self.inner.decide_current_step(&cfg))
+            .map_err(pyo3::exceptions::PyRuntimeError::new_err)?;
+        serde_json::to_string(&dec)
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Serialize decision error: {e}")))
+    }
+
+    fn apply_step(&mut self, dec_json: &str) -> PyResult<String> {
+        let dec: crate::plan_b_eval::MirrorStepDecision = serde_json::from_str(dec_json)
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("Invalid decision JSON: {e}")))?;
+        let st = self
+            .inner
+            .apply_current_step(&dec)
+            .map_err(pyo3::exceptions::PyRuntimeError::new_err)?;
+        serde_json::to_string(&st)
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Serialize status error: {e}")))
+    }
+
+    fn finish_result(&self) -> PyResult<String> {
+        serde_json::to_string(&self.inner.finish_result())
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("Serialize result error: {e}")))
+    }
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Ensure Rayon global worker threads get 16 MiB stacks on Windows (default python.exe stack is 1-2 MiB).
     let _ = rayon::ThreadPoolBuilder::new()
         .stack_size(16 * 1024 * 1024)
         .build_global();
+    m.add_class::<PyMirrorArenaSession>()?;
     m.add_function(wrap_pyfunction!(set_expected_afterstate_prior_rs, m)?)?;
     m.add_function(wrap_pyfunction!(get_expected_afterstate_prior_rs, m)?)?;
     m.add_function(wrap_pyfunction!(planb_profile_reset_rs, m)?)?;

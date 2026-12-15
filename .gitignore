@@ -6,3 +6,4 @@ tools/headless_bb/data/.trt_cache/
 tools/headless_bb/data/_tmp_*/
 tools/headless_bb_rs/target/
 tools/headless_bb/data/snapshots_train_gen88.json
+tools/headless_bb/data/snapshots_hard_train_gen885.json

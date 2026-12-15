@@ -43,6 +43,9 @@ SPLIT_FILES = {
     "dev120_g88": "snapshots_dev_gen88.json",
     "blind60_g88": "snapshots_blind_fast60_gen88.json",
     "mirror12_g88": "snapshots_mirror12_gen88.json",
+    "hard60_g885": "snapshots_hard60_gen885.json",
+    "hard_serial24_g885": "snapshots_hard_serial24_gen885.json",
+    "hard_blind36_g885": "snapshots_hard_blind36_gen885.json",
     "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
     "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
@@ -299,7 +302,9 @@ def run_eval_rs(args) -> dict:
         "eb_min_adv": float(args.eb_min_adv),
         "s2_brake_slot": not bool(args.no_s2_brake_slot),
         "s2_halving": bool(args.s2_halving),
+        "core_tiebreak": bool(args.core_tiebreak),
         "phase_eb": bool(args.phase_eb),
+        "wide_budget": bool(args.wide_budget),
         "expected_afterstate": eff_exp_after,
         "soft_guardrails": not bool(args.no_soft_guardrails),
     }
@@ -389,6 +394,7 @@ def run_eval_rs(args) -> dict:
                 {
                     "key": k,
                     "origin": origin,
+                    "hard_group": str(snap.get("hard_group", "")),
                     "difficulty": str(snap.get("difficulty", "")),
                     "formation": str(snap.get("formation", "")),
                     "cluster_id": str(snap.get("cluster_id") or f"{origin}:{snap.get('formation', '')}"),
@@ -598,7 +604,15 @@ def run_eval_rs(args) -> dict:
         "eb_min_adv": float(args.eb_min_adv),
         "s2_brake_slot": not bool(args.no_s2_brake_slot),
         "s2_halving": bool(args.s2_halving),
+        "core_tiebreak": bool(args.core_tiebreak),
+        "wide_budget": bool(args.wide_budget),
         "phase_eb": bool(args.phase_eb),
+        "zero_cd_wins": sum(1 for r in records if float(r["res"].get("won", 0.0)) > 0.5 and float(r["res"].get("core_dead", 0.0)) == 0.0),
+        "severe_losses": sum(1 for r in records if float(r["res"].get("won", 0.0)) <= 0.5 or int(r["res"].get("p_dead", 0)) * 2 >= max(1, int(r["res"].get("p_init_start", 1)))),
+        "per_hard_group": {
+            g: _summarize_group([r for r in records if r.get("hard_group") == g])
+            for g in sorted({r.get("hard_group", "") for r in records if r.get("hard_group")})
+        },
         "expected_afterstate": eff_exp_after,
         "batch_workers": eff_workers,
         "critical_ext_rate": round(crit_rate, 4),
@@ -642,6 +656,8 @@ def main():
     ap.add_argument("--eb-min-adv", type=float, default=0.50)
     ap.add_argument("--no-s2-brake-slot", action="store_true", help="Disable Gen 87 Stage-2 A-Class Brake Slot (default ON)")
     ap.add_argument("--s2-halving", action="store_true", help="Enable Gen 87 Stage-2 B-Class Sequential Halving (Top-8 -> Top-3)")
+    ap.add_argument("--core-tiebreak", action="store_true", help="Enable core-loss near-tie tiebreak")
+    ap.add_argument("--wide-budget", action="store_true", help="Enable tiered wide budget (260-3400 ms)")
     ap.add_argument("--phase-eb", action="store_true", help="Enable Gen 87 Scheme 1 continuous g_open phase-adaptive EB modulation")
     ap.add_argument("--no-soft-guardrails", action="store_true", help="Disable Gen 87 empirical soft heuristics for Stage 3.2 guardrail ablation")
     ap.add_argument("--dynamic-critical-budget", action="store_true")

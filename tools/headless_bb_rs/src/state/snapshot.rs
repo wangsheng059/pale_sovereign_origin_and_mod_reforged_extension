@@ -919,6 +919,21 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 state.skel_free = 2;
                 state.zombie_free = 2;
             }
+            // Gen 88.5 optional snapshot parity fields (no-op on legacy snapshots):
+            // explicit per-unit undead fatigue (`usesFat`), Crusader T4 anti-heal aura (`crusAuraR`),
+            // and Crusader consecrated corpse marker (`isCrus`).
+            if let Some(uf) = a_val.get("usesFat").and_then(|x| x.as_bool()) {
+                a.undead_fatigue_rule = if uf { 1 } else { 2 };
+            }
+            if let Some(cr) = a_val.get("crusAuraR").and_then(|x| x.as_u64()) {
+                a.crusader_t4_aura_radius = cr.min(99) as u8;
+                if a.crusader_t4_aura_radius > 0 {
+                    a.effects2 |= EFF2_CONSECRATED_CORPSE;
+                }
+            }
+            if a_val.get("isCrus").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_CONSECRATED_CORPSE;
+            }
 
             let ghost = a_val["effects"].as_array().is_some_and(|effects| effects.iter()
                 .any(|id| id.as_str() == Some("racial.pale_ghost")));
@@ -966,6 +981,12 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             state.n_actors += 1;
         }
         state.finalize_lone_wolf_root_states(&explicit_lw);
+        if let Some(fs) = v.get("freeSkel").and_then(|x| x.as_u64()) {
+            state.skel_free = fs.min(8) as u8;
+        }
+        if let Some(fz) = v.get("freeZomb").and_then(|x| x.as_u64()) {
+            state.zombie_free = fz.min(8) as u8;
+        }
         // Resolve same-round Squad Coherence blackboard focus external ID if visible
         if let Some(sf_id) = v.get("squadFocusId").and_then(|x| x.as_i64()) {
             if sf_id >= 0 && (sf_id as usize) < state.n_actors {

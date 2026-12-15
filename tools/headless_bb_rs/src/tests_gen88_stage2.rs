@@ -4091,3 +4091,144 @@ fn test_round9b_110_111_sort_behaviors_lock_and_consecrated_crusader_corpse() {
         "Corpse Explosion on consecrated corpse must deal blast damage to adjacent enemy"
     );
 }
+
+#[test]
+fn test_g885_snapshot_optional_drift_fields_and_legacy_invariance() {
+    let mut tiles = Vec::new();
+    for x in 0..8 {
+        for y in 0..8 {
+            let dirs: [(i32, i32); 6] = if x % 2 == 0 {
+                [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)]
+            } else {
+                [(0, 1), (1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1)]
+            };
+            let nbs: Vec<[i32; 2]> = dirs.iter().map(|(dx, dy)| [x + dx, y + dy]).collect();
+            tiles.push(serde_json::json!([x, y, 0, 0, 0, 0, 0, nbs, 0]));
+        }
+    }
+    let mk_snap = |with_new: bool| -> serde_json::Value {
+        let mut skel = serde_json::json!({
+            "id": 0, "side": "P", "cls": "skeleton_heavy", "x": 2, "y": 3,
+            "hp": 60, "hpMax": 60, "fat": 0, "fatMax": 95, "fatRec": 15, "ap": 9, "apMax": 9,
+            "morale": 3, "vision": 7, "flags": ["undead", "skeleton"], "perks": [], "effects": [],
+            "props": {"msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "brav": 90, "init": 95},
+            "baseProps": {"msk": 75, "rsk": 30, "mdef": 20, "rdef": 10, "brav": 90, "init": 95},
+            "items": {}, "skills": []
+        });
+        let mut hp_crus = serde_json::json!({
+            "id": 1, "side": "E", "cls": "pale_crusader_high_priest", "x": 4, "y": 3,
+            "hp": 142, "hpMax": 142, "fat": 0, "fatMax": 120, "fatRec": 15, "ap": 9, "apMax": 9,
+            "morale": 3, "vision": 7, "flags": ["human"], "perks": [], "effects": [],
+            "props": {"msk": 80, "rsk": 40, "mdef": 20, "rdef": 10, "brav": 100, "init": 100},
+            "baseProps": {"msk": 80, "rsk": 40, "mdef": 20, "rdef": 10, "brav": 100, "init": 100},
+            "items": {}, "skills": []
+        });
+        let mut oath = serde_json::json!({
+            "id": 2, "side": "E", "cls": "pale_crusader_oathbringer", "x": 4, "y": 4,
+            "hp": 147, "hpMax": 147, "fat": 0, "fatMax": 120, "fatRec": 15, "ap": 9, "apMax": 9,
+            "morale": 3, "vision": 7, "flags": ["human"], "perks": [], "effects": [],
+            "props": {"msk": 90, "rsk": 40, "mdef": 26, "rdef": 9, "brav": 140, "init": 110},
+            "baseProps": {"msk": 90, "rsk": 40, "mdef": 26, "rdef": 9, "brav": 140, "init": 110},
+            "items": {}, "skills": []
+        });
+        if with_new {
+            skel["usesFat"] = serde_json::json!(true);
+            hp_crus["crusAuraR"] = serde_json::json!(6);
+            oath["isCrus"] = serde_json::json!(true);
+        }
+        let mut root = serde_json::json!({
+            "map": {"width": 8, "height": 8, "isNight": false, "tiles": tiles},
+            "oath": 1,
+            "actors": [skel, hp_crus, oath]
+        });
+        if with_new {
+            root["freeSkel"] = serde_json::json!(1);
+            root["freeZomb"] = serde_json::json!(1);
+        }
+        root
+    };
+    let legacy = parse_snapshot_json(&mk_snap(false).to_string(), 8851).expect("legacy parse");
+    assert!(!legacy.actors[0].uses_fatigue(), "legacy undead snapshot without usesFat stays fatigue-exempt");
+    assert_eq!(legacy.actors[1].crusader_t4_aura_radius, 0);
+    assert_eq!(legacy.actors[2].effects2 & EFF2_CONSECRATED_CORPSE, 0);
+
+    let g885 = parse_snapshot_json(&mk_snap(true).to_string(), 8851).expect("g885 parse");
+    assert!(g885.actors[0].uses_fatigue(), "g885 undead snapshot with usesFat=true must consume fatigue");
+    assert_eq!(g885.actors[1].crusader_t4_aura_radius, 6);
+    assert_ne!(g885.actors[1].effects2 & EFF2_CONSECRATED_CORPSE, 0);
+    assert_ne!(g885.actors[2].effects2 & EFF2_CONSECRATED_CORPSE, 0);
+    assert!(g885.is_suppressed_by_crusader_t4_aura(0), "undead within 6 hexes of High Priest must be heal-suppressed");
+    assert_eq!(g885.skel_free, 1);
+    assert_eq!(g885.zombie_free, 1);
+}
+
+#[test]
+fn test_g885_mirror_arena_session_two_instance_lockstep() {
+    // Verify two independent MirrorArenaSession instances stay bit-for-bit synchronized across a full battle
+    // and match `run_head_to_head_mirror_rs` result.
+    let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
+    let mut tiles = Vec::new();
+    for x in 0..14 {
+        for y in 0..10 {
+            let dirs: [(i32, i32); 6] = if x % 2 == 0 {
+                [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)]
+            } else {
+                [(0, 1), (1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1)]
+            };
+            let nbs: Vec<[i32; 2]> = dirs.iter().map(|(dx, dy)| [x + dx, y + dy]).collect();
+            tiles.push(serde_json::json!([x, y, 0, 0, 0, 0, 0, nbs, 0]));
+        }
+    }
+    let mk_bro = |id: i32, side: &str, x: i32, y: i32| {
+        serde_json::json!({
+            "id": id, "side": side, "cls": "player", "x": x, "y": y,
+            "hp": 80, "hpMax": 80, "fat": 0, "fatMax": 110, "fatRec": 15, "ap": 9, "apMax": 9,
+            "morale": 3, "vision": 7, "flags": ["human"], "perks": ["perk.battle_forged"], "effects": [],
+            "props": {"msk": 78, "rsk": 35, "mdef": 18, "rdef": 8, "brav": 65, "init": 102, "dmgMin": 40, "dmgMax": 55},
+            "baseProps": {"msk": 78, "rsk": 35, "mdef": 18, "rdef": 8, "brav": 65, "init": 102},
+            "items": {
+                "body": {"cond": 160, "condMax": 160, "stamMod": -16},
+                "head": {"cond": 140, "condMax": 140, "stamMod": -8},
+                "main": {"id": "weapon.noble_sword", "dmgMin": 45, "dmgMax": 50, "armMult": 0.85, "dirMult": 0.20, "wepTypes": ["Sword"]}
+            },
+            "skills": [{"id": "actives.slash", "ap": 4, "fat": 10, "minR": 1, "maxR": 1, "isAtk": true, "isAoE": false, "isRanged": false}]
+        })
+    };
+    let snap = serde_json::json!({
+        "map": {"width": 14, "height": 10, "isNight": false, "tiles": tiles},
+        "is_mirror": true,
+        "actors": [
+            mk_bro(0, "P", 4, 4), mk_bro(1, "P", 4, 5),
+            mk_bro(2, "E", 9, 4), mk_bro(3, "E", 9, 5)
+        ]
+    }).to_string();
+
+    let mut cfg = crate::plan_b_eval::BattleEvalConfig::default();
+    cfg.arm = "plana".to_string();
+    cfg.max_rounds = 18;
+    let mut s_a = crate::plan_b_eval::MirrorArenaSession::new(&snap, 88502, 18).expect("sess A");
+    let mut s_b = crate::plan_b_eval::MirrorArenaSession::new(&snap, 88502, 18).expect("sess B");
+    assert_eq!(s_a.status().state_hash, s_b.status().state_hash);
+    let mut steps = 0usize;
+    while !s_a.status().done {
+        let st = s_a.status();
+        let dec = if st.acting_side == 0 {
+            s_a.decide_current_step(&cfg).expect("dec A")
+        } else {
+            s_b.decide_current_step(&cfg).expect("dec B")
+        };
+        let st_a = s_a.apply_current_step(&dec).expect("apply A");
+        let st_b = s_b.apply_current_step(&dec).expect("apply B");
+        assert_eq!(st_a.state_hash, st_b.state_hash, "Lockstep state hash diverged at step {}", steps);
+        assert_eq!(st_a.done, st_b.done);
+        steps += 1;
+        assert!(steps < 2000, "infinite loop guard");
+    }
+    assert!(steps > 4);
+    let res_sess = s_a.finish_result();
+    let res_h2h = crate::plan_b_eval::run_head_to_head_mirror_rs(&snap, 88502, &cfg, &cfg, true).expect("h2h");
+    assert_eq!(res_sess["won"].as_f64().unwrap(), res_h2h.won);
+    assert_eq!(res_sess["rounds"].as_u64().unwrap(), res_h2h.rounds as u64);
+    assert_eq!(res_sess["p_alive"].as_u64().unwrap(), res_h2h.p_alive as u64);
+    assert_eq!(res_sess["e_alive"].as_u64().unwrap(), res_h2h.e_alive as u64);
+}
