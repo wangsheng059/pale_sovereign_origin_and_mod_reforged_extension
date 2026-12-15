@@ -31,7 +31,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         LastPlanBCmd = null,
         PlanBBagStep2 = null,
         PlanBQueuedFollowUp = null,
-        PlanBExecTrack = null
+        PlanBExecTrack = null,
+        FailedSkillRound = -1,
+        FailedSkills = null
     },
 
     function create()
@@ -54,6 +56,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.PlanBBagStep2 = null;
         this.m.PlanBQueuedFollowUp = null;
         this.m.PlanBExecTrack = null;
+        this.m.FailedSkills = {};
+        this.m.FailedSkillRound = ::Time.getRound();
     }
 
     function onTurnResumed()
@@ -69,6 +73,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.PlanBBagStep2 = null;
         this.m.PlanBQueuedFollowUp = null;
         this.m.PlanBExecTrack = null;
+        this.m.FailedSkills = {};
+        this.m.FailedSkillRound = ::Time.getRound();
     }
 
     function onEvaluate( _entity )
@@ -1792,7 +1798,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         if (info.Enemies.len() > 0 && _entity.getSkills().hasSkill("racial.pale_ghost"))
         {
-            local ghostAction = F.pickPaleGhostAction(_entity, info);
+            local failedGhostSkills = (this.m.FailedSkillRound == ::Time.getRound()) ? this.m.FailedSkills : null;
+            local ghostAction = F.pickPaleGhostAction(_entity, info, failedGhostSkills);
             if (ghostAction != null)
             {
                 this.m.Mode = "planb_skill_target";
@@ -3619,7 +3626,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (this.m.PlanBExecTrack.Failure != "") return true;
                 this.m.PlanBExecTrack.Failure = "step_skill_use_failed";
             }
-            if (isDirectStep || (net != null && dest != null && net.isUsable() && net.isAffordable() && net.isUsableOn(dest)))
+            local executedD = false;
+            if (isDirectStep || (net != null && dest != null && net.isUsable() && net.isAffordable() && (!net.isTargeted() || net.isUsableOn(dest))))
             {
                 local preApD = _entity.getActionPoints();
                 local preFatD = _entity.getFatigue();
@@ -3629,6 +3637,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     && (_entity.getActionPoints() < preApD || _entity.getFatigue() > preFatD);
                 if (usedD || spentD)
                 {
+                    executedD = true;
                     if (isDirectStep) this.m.PlanBExecTrack.Failure = "";
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
@@ -3639,6 +3648,16 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             agPost.declareEvaluationDelay(net.getDelay());
                     }
                 }
+            }
+            if (!executedD && !isDirectStep && net != null)
+            {
+                // Guard against infinite evaluate->no-op loops if a skill unexpectedly fails legality/use at execution time.
+                if (this.m.FailedSkills == null || this.m.FailedSkillRound != ::Time.getRound())
+                {
+                    this.m.FailedSkills = {};
+                    this.m.FailedSkillRound = ::Time.getRound();
+                }
+                this.m.FailedSkills[net.getID()] <- true;
             }
             return true;
         }

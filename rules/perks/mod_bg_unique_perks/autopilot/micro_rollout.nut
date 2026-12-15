@@ -668,7 +668,7 @@ F.capturePaleCombatState <- function( _actor )
     return state;
 };
 
-F.pickPaleGhostAction <- function( _actor, _info )
+F.pickPaleGhostAction <- function( _actor, _info, _failedSkills = null )
 {
     local skills = _actor.getSkills();
     if (!skills.hasSkill("racial.pale_ghost") || skills.isBusy() || _actor.getActionPoints() < 4)
@@ -690,19 +690,23 @@ F.pickPaleGhostAction <- function( _actor, _info )
         targets.push({ Actor = foe, Tile = tile, Distance = distance, Fearable = fearable });
     }
     local banshee = skills.getSkillByID("actives.pale_banshee_wail");
-    if (livingInRange >= 3 && banshee != null && banshee.isUsable() && banshee.isAffordable())
+    if (livingInRange >= 3 && banshee != null && !banshee.isHidden() && banshee.isUsable() && banshee.isAffordable()
+        && (_failedSkills == null || !("actives.pale_banshee_wail" in _failedSkills)))
         return { Skill = banshee, Tile = origin };
 
     local ward = skills.getSkillByID("effects.pale_ghost_ward");
     local best = null, bestScore = 0, destination = null;
     foreach (skillID in ["actives.pale_nether_step", "actives.pale_horrific_wail", "actives.pale_ghost_touch"])
     {
+        if (_failedSkills != null && (skillID in _failedSkills))
+            continue;
         local skill = skills.getSkillByID(skillID);
         if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable())
             continue;
         foreach (target in targets)
         {
-            if (!skill.onVerifyTarget(origin, target.Tile))
+            // Use full isUsableOn() instead of bare onVerifyTarget() so range, elevation, and LOS match onExecute().
+            if (!skill.isUsableOn(target.Tile, origin))
                 continue;
             local foe = target.Actor;
             local score = 0;

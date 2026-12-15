@@ -1142,7 +1142,8 @@ foreach (_k, _v in {
         {
             if (!myTile.hasNextTile(d)) continue;
             local tile = myTile.getNextTile(d);
-            if (!tile.IsEmpty || !_skill.onVerifyTarget(myTile, tile)) continue;
+            // Use full isUsableOn() so elevation/range rules match skill execution on cliffs.
+            if (!tile.IsEmpty || !_skill.isUsableOn(tile, myTile)) continue;
             if (_behavior.hasNegativeTileEffect(tile, _entity)) continue;
 
             local adjDang = 0;
