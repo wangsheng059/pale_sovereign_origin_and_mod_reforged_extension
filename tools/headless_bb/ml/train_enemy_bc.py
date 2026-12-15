@@ -376,6 +376,8 @@ def train_epochs(
     val_batch: dict[str, torch.Tensor] | None = None,
     anchor_state: dict[str, torch.Tensor] | None = None,
     anchor_lambda: float = 0.0,
+    anchor_h: int = HIDDEN_DIM_V12,
+    anchor_f: int = FEAT_DIM_V2,
 ) -> dict[str, torch.Tensor]:
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
@@ -396,8 +398,8 @@ def train_epochs(
             loss = (loss_vec * w).sum() / w.sum().clamp_min(1e-6)
             if anchor_state is not None and anchor_lambda > 0.0:
                 reg = 0.0
-                h0 = min(model.hidden_dim, HIDDEN_DIM_V12)
-                f0 = min(model.feat_dim, FEAT_DIM_V2)
+                h0 = min(model.hidden_dim, anchor_h)
+                f0 = min(model.feat_dim, anchor_f)
                 reg = reg + ((model.fc1.weight[:h0, :f0] - anchor_state["fc1.weight"][:h0, :f0]) ** 2).mean()
                 reg = reg + ((model.fc1.bias[:h0] - anchor_state["fc1.bias"][:h0]) ** 2).mean()
                 reg = reg + ((model.fc2.weight[:, :h0] - anchor_state["fc2.weight"][:, :h0]) ** 2).mean()
@@ -466,12 +468,14 @@ def main() -> None:
     assert int(pre_ds["feat_dim"]) == fdim, f"Feature dim mismatch: pre={pre_ds['feat_dim']} vs live={fdim}"
     model = EnemyBcMLP(feat_dim=fdim)
     anchor_state = None
+    anchor_h, anchor_f = HIDDEN_DIM_V12, FEAT_DIM_V2
     if args.init_v3_bin and pathlib.Path(args.init_v3_bin).exists():
         v3_init = EnemyBcMLP.from_bin(pathlib.Path(args.init_v3_bin))
         model.warm_start_from_v3(v3_init)
         anchor_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+        anchor_h, anchor_f = v3_init.hidden_dim, v3_init.feat_dim
         ws_ev = evaluate_model(model, live_ho)
-        print(f"[WarmStart EBC2->EBC3] Exact zero-jump init from {args.init_v3_bin}: top1={ws_ev['bc_top1_pct']}% nll={ws_ev['bc_nll']}", flush=True)
+        print(f"[WarmStart EBC] Exact zero-jump init from {args.init_v3_bin} ({anchor_f}->{anchor_h}): top1={ws_ev['bc_top1_pct']}% nll={ws_ev['bc_nll']}", flush=True)
 
     # Stage 1a: Optional soft warm-start on procedural VanillaReforged/Aggro samples (skipped when pre_epochs == 0)
     if args.pre_epochs > 0:
@@ -512,7 +516,7 @@ def main() -> None:
     train_epochs(
         model, ft_feats, ft_fam, ft_act, ft_mask, ft_label, ft_w,
         epochs=args.ft_epochs, lr=args.lr, batch_size=256, wd=5e-4, val_batch=live_ho,
-        anchor_state=anchor_state, anchor_lambda=args.v3_anchor,
+        anchor_state=anchor_state, anchor_lambda=args.v3_anchor, anchor_h=anchor_h, anchor_f=anchor_f,
     )
 
     final_ev = evaluate_model(model, live_ho)
