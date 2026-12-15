@@ -487,7 +487,7 @@ fn resolve_scheme_a_plan(
         && !ra.is_pale_mentor()
         && (ra.flags2 & FL2_PALE_GHOST) == 0
     {
-        let mut post1 = pub_state.fast_clone(rng_seed ^ 0x5A5A_1111_2222_3333);
+        let mut post1 = Box::new(pub_state.fast_clone(rng_seed ^ 0x5A5A_1111_2222_3333));
         let r1 = crate::policy::execute_candidate_rs(&mut post1, root_uid, &eff_cand, regime_idx as u8);
         if r1 == 1 && post1.actors[root_uid].alive() && post1.actors[root_uid].tile >= 0 {
             let post_ap = post1.actors[root_uid].ap;
@@ -782,7 +782,7 @@ pub fn decide_plan_b_on_state(
     let cur_round = state.round as i64;
 
     // Strictly public observation view for ALL decision statistics (zero FoW leakage!)
-    let pub_state = state.clone_public_belief(0, false);
+    let pub_state = Box::new(state.clone_public_belief(0, false));
     let is_pale_co = is_pale_company_rs(&pub_state, 0);
 
     // Fast exits for macro mode (1:1 parity with `plan_b_server.rs`)

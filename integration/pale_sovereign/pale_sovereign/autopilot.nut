@@ -147,8 +147,9 @@ local function summon(c, s, t) {
             local rnd = ::Time.getRound();
             local skelSkill = c.Actor.getSkills().getSkillByID("actives.pale_summon_skeleton");
             local zombSkill = c.Actor.getSkills().getSkillByID("actives.pale_summon_zombie");
-            local skelFree = (skelSkill != null && "getFreeUses" in skelSkill) ? ::Math.max(0, skelSkill.getFreeUses() - skelSkill.m.FreeUsed) : 0;
-            local zombFree = (zombSkill != null && "getFreeUses" in zombSkill) ? ::Math.max(0, zombSkill.getFreeUses() - zombSkill.m.FreeUsed) : 0;
+            local skelFree = 0, zombFree = 0;
+            try { if (skelSkill != null) skelFree = ::Math.max(0, skelSkill.getFreeUses() - skelSkill.m.FreeUsed); } catch (eSF) {}
+            try { if (zombSkill != null) zombFree = ::Math.max(0, zombSkill.getFreeUses() - zombSkill.m.FreeUsed); } catch (eZF) {}
             // Always reserve the LAST free summon charge for a Mentor crisis (melee breach, ranged exposure, or line collapse).
             // Gen 46: Keep the reserved crisis/arrow-shield charge specifically on pale_summon_skeleton (racial.skeleton arrow resist + tower shield)!
             if (freeLeft && totalFree <= 1) {

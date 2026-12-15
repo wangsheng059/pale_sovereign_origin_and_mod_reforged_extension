@@ -518,12 +518,18 @@ pub fn find_lunge_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i16
     -1
 }
 
-/// Find an intervening actor adjacent to `tgt_uid` strictly closer to `atk_uid` (ranged cover blocker).
-/// Matches Reforged 0.9.3 `perk_rf_through_the_ranks.nut`: Through the Ranks does NOT exempt allied cover diversion,
-/// it halves `RangedSkillMult *= 0.50` when rolling to hit the diverted ally (`combat/accuracy.rs`).
+/// Find an intervening actor adjacent to `tgt_uid` strictly closer to `at` (ranged cover blocker).
+/// Exact Battle Brothers shooting-over-shoulder rule: friendly units directly adjacent to the shooter
+/// (`tile_dist(at, nb) <= 1 && bu.side == atk.side`) never provide cover or trigger stray-shot diversion.
+/// Matches Reforged 0.9.3 `perk_rf_through_the_ranks.nut`: Through the Ranks does NOT exempt non-adjacent
+/// allied cover diversion, it halves `RangedSkillMult *= 0.50` when rolling to hit the diverted ally.
 #[inline]
-pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize) -> Option<usize> {
-    let at = b.actors[atk_uid].tile;
+pub fn find_ranged_cover_blocker_from(
+    b: &FlatBattleState,
+    atk_uid: usize,
+    at: i16,
+    tgt_uid: usize,
+) -> Option<usize> {
     let tt = b.actors[tgt_uid].tile;
     if at < 0 || tt < 0 {
         return None;
@@ -532,16 +538,29 @@ pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: u
     if d < 2 {
         return None;
     }
+    let atk_side = b.actors[atk_uid].side;
     for dir in 0..6 {
         let nb = b.map.neighbors[tt as usize][dir];
-        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && b.map.tile_dist(at, nb) < d {
-            let bu = b.occ_actor[nb as usize] as usize;
-            if bu != atk_uid && b.actors[bu].alive() {
-                return Some(bu);
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            let d_nb = b.map.tile_dist(at, nb);
+            if d_nb < d {
+                let bu = b.occ_actor[nb as usize] as usize;
+                if bu != atk_uid && b.actors[bu].alive() {
+                    if d_nb <= 1 && b.actors[bu].side == atk_side {
+                        continue;
+                    }
+                    return Some(bu);
+                }
             }
         }
     }
     None
+}
+
+/// Find an intervening ranged cover blocker from `atk_uid`'s current tile toward `tgt_uid`.
+#[inline]
+pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize) -> Option<usize> {
+    find_ranged_cover_blocker_from(b, atk_uid, b.actors[atk_uid].tile, tgt_uid)
 }
 
 /// Exact Reforged 0.9.3 `actives.recover` Hard Constraint:

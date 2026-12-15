@@ -568,19 +568,46 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 allowSA = false;
                                 rejectReason = "step_high_ground_guard";
                             }
-                            // Ranged anti-overrun guard: never let ranged step_and_attack dive into <=2 melee or <=3 unpinned melee!
+                            // Ranged anti-overrun guard: allow stepping into safe Row 2 (dAnyM == 2) when EVERY <=2 melee foe
+                            // is ZoC-pinned (dFreeM > 3), lacks Footwork/Line Breaker, and destTileSA is directly behind an engaged ally!
                             if (allowSA && isRanged && !isCaster && !inZoC)
                             {
                                 local dAnyM = 99, dFreeM = 99;
+                                local dm2Unsafe = false;
                                 foreach (efSA in info.Enemies)
                                 {
                                     if (efSA.getMoraleState() == ::Const.MoraleState.Fleeing || efSA.isArmedWithRangedWeapon()) continue;
                                     local eftSA = efSA.getTile();
                                     local dmSA = destTileSA.getDistanceTo(eftSA);
                                     if (dmSA < dAnyM) dAnyM = dmSA;
-                                    if (eftSA.getZoneOfControlCountOtherThan(efSA.getAlliedFactions()) == 0 && dmSA < dFreeM) dFreeM = dmSA;
+                                    local ezSA = eftSA.getZoneOfControlCountOtherThan(efSA.getAlliedFactions());
+                                    if (ezSA == 0 && dmSA < dFreeM) dFreeM = dmSA;
+                                    if (dmSA == 2)
+                                    {
+                                        local efSkSA = efSA.getSkills();
+                                        if (ezSA == 0 || efSkSA.hasSkill("actives.footwork") || efSkSA.hasSkill("actives.line_breaker"))
+                                            dm2Unsafe = true;
+                                    }
                                 }
-                                if (dAnyM <= 2 || dFreeM <= 3)
+                                local destAdjEngAllySA = false;
+                                if (dAnyM == 2 && !dm2Unsafe && dFreeM > 3)
+                                {
+                                    for (local daSA = 0; daSA < 6; ++daSA)
+                                    {
+                                        if (!destTileSA.hasNextTile(daSA)) continue;
+                                        local ntSA = destTileSA.getNextTile(daSA);
+                                        if (!ntSA.IsOccupiedByActor) continue;
+                                        local alSA = ntSA.getEntity();
+                                        if (alSA != null && !::MSU.isNull(alSA) && alSA.isAlive() && alSA.getID() != _entity.getID()
+                                            && alSA.isAlliedWith(_entity) && !F.isRangedRole(alSA) && !F.isCasterRole(alSA)
+                                            && ntSA.getZoneOfControlCountOtherThan(alSA.getAlliedFactions()) > 0)
+                                        {
+                                            destAdjEngAllySA = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (dAnyM <= 1 || dFreeM <= 3 || (dAnyM == 2 && (dm2Unsafe || !destAdjEngAllySA)))
                                 {
                                     allowSA = false;
                                     rejectReason = dAnyM <= 2 ? "step_ranged_close_melee" : "step_ranged_free_melee";
@@ -595,7 +622,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     allowSA = false;
                                     rejectReason = "step_ranged_dest_zoc";
                                 }
-                                else if (!priSA.isUsableOn(tTileSA, destTileSA))
+                                else if (!priSA.isUsableOn(tTileSA, destTileSA)
+                                    || (priSA.isRanged() && !destTileSA.hasLineOfSightTo(tTileSA, _entity.getCurrentProperties().getVision() + ::Math.max(0, destTileSA.Level - tTileSA.Level))))
                                 {
                                     allowSA = false;
                                     rejectReason = "step_dest_target_illegal";
@@ -827,7 +855,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (exactSk != null && !exactSk.isHidden() && exactSk.isUsable() && exactSk.isAffordable() && exactSk.isUsableOn(tTile, myTile))
                                 useSk = exactSk;
                             else
-                                rejectReason = "targeted_skill_unusable:" + cmd.SkillID;
+                            {
+                                local dDbgT = exactSk == null ? "null"
+                                    : ("h=" + (exactSk.isHidden() ? 1 : 0) + ",u=" + (exactSk.isUsable() ? 1 : 0)
+                                        + ",a=" + (exactSk.isAffordable() ? 1 : 0) + ",on=" + (exactSk.isUsableOn(tTile, myTile) ? 1 : 0));
+                                rejectReason = "targeted_skill_unusable:" + cmd.SkillID + "[" + dDbgT + "]";
+                            }
                         }
                         if (hasExactSid) {}
                         else if (ck == "throw_net") useSk = sks.getSkillByID("actives.throw_net");
@@ -1031,7 +1064,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     local starvesRel = false;
                                     local rwMv = _entity.getMainhandItem();
                                     try {
-                                        if (rwMv != null && ("isLoaded" in rwMv) && !rwMv.isLoaded())
+                                        if (rwMv != null && !rwMv.isLoaded())
                                         {
                                             local rlMv = sks.getSkillByID("actives.reload_bolt");
                                             if (rlMv == null) rlMv = sks.getSkillByID("actives.reload_handgonne");
@@ -1042,7 +1075,43 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                             }
                                         }
                                     } catch (eRelMv) {}
-                                    if (hasShotCur || starvesRel)
+                                    // Permit proactive Row-2 advance (`move_cover` stepping directly behind an engaged friendly melee
+                                    // unit from a non-adjacent rear tile) so ranged units can shoot over allies' shoulders!
+                                    local isRow2Adv = false;
+                                    if (ck == "move_cover" && !starvesRel)
+                                    {
+                                        local curAdjEngMv = false, dstAdjEngMv = false;
+                                        for (local dR2 = 0; dR2 < 6; ++dR2)
+                                        {
+                                            if (myTile.hasNextTile(dR2))
+                                            {
+                                                local ntM = myTile.getNextTile(dR2);
+                                                if (ntM.IsOccupiedByActor)
+                                                {
+                                                    local alM = ntM.getEntity();
+                                                    if (alM != null && !::MSU.isNull(alM) && alM.isAlive() && alM.getID() != _entity.getID()
+                                                        && alM.isAlliedWith(_entity) && !F.isRangedRole(alM) && !F.isCasterRole(alM)
+                                                        && ntM.getZoneOfControlCountOtherThan(alM.getAlliedFactions()) > 0)
+                                                        curAdjEngMv = true;
+                                                }
+                                            }
+                                            if (destTile.hasNextTile(dR2))
+                                            {
+                                                local ntD = destTile.getNextTile(dR2);
+                                                if (ntD.IsOccupiedByActor)
+                                                {
+                                                    local alD = ntD.getEntity();
+                                                    if (alD != null && !::MSU.isNull(alD) && alD.isAlive() && alD.getID() != _entity.getID()
+                                                        && alD.isAlliedWith(_entity) && !F.isRangedRole(alD) && !F.isCasterRole(alD)
+                                                        && ntD.getZoneOfControlCountOtherThan(alD.getAlliedFactions()) > 0)
+                                                        dstAdjEngMv = true;
+                                                }
+                                            }
+                                        }
+                                        if (!curAdjEngMv && dstAdjEngMv)
+                                            isRow2Adv = true;
+                                    }
+                                    if ((hasShotCur && !isRow2Adv) || starvesRel)
                                         allowMv = false;
                                 }
                             }
@@ -1255,7 +1324,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 if (ck == "mentor_summon" && exactTileSk != null)
                                 {
                                     local remFreeEx = 0;
-                                    try { if ("getFreeUses" in exactTileSk) remFreeEx = ::Math.max(0, exactTileSk.getFreeUses() - exactTileSk.m.FreeUsed); } catch (eSEx) {}
+                                    try { remFreeEx = ::Math.max(0, exactTileSk.getFreeUses() - exactTileSk.m.FreeUsed); } catch (eSEx) {}
                                     if (remFreeEx <= 0)
                                     {
                                         sumFreeOk = false;
@@ -1267,7 +1336,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     if (exactTileSk != null && !exactTileSk.isHidden() && exactTileSk.isUsable() && exactTileSk.isAffordable() && exactTileSk.isUsableOn(destTile, myTile))
                                         tileSk = exactTileSk;
                                     else
-                                        rejectReason = "tile_skill_unusable:" + cmd.SkillID;
+                                    {
+                                        local dDbgTile = exactTileSk == null ? "null"
+                                            : ("h=" + (exactTileSk.isHidden() ? 1 : 0) + ",u=" + (exactTileSk.isUsable() ? 1 : 0)
+                                                + ",a=" + (exactTileSk.isAffordable() ? 1 : 0) + ",on=" + (exactTileSk.isUsableOn(destTile, myTile) ? 1 : 0));
+                                        rejectReason = "tile_skill_unusable:" + cmd.SkillID + "[" + dDbgTile + "]";
+                                    }
                                 }
                             }
                             if (ck != "footwork" && hasExactSid) {}
@@ -1365,8 +1439,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 local skelSk = sks.getSkillByID("actives.pale_summon_skeleton");
                                 local zombSk = sks.getSkillByID("actives.pale_summon_zombie");
                                 local skFree = 0, zbFree = 0;
-                                try { if (skelSk != null && ("getFreeUses" in skelSk)) skFree = ::Math.max(0, skelSk.getFreeUses() - skelSk.m.FreeUsed); } catch (eS1) {}
-                                try { if (zombSk != null && ("getFreeUses" in zombSk)) zbFree = ::Math.max(0, zombSk.getFreeUses() - zombSk.m.FreeUsed); } catch (eS2) {}
+                                try { if (skelSk != null) skFree = ::Math.max(0, skelSk.getFreeUses() - skelSk.m.FreeUsed); } catch (eS1) {}
+                                try { if (zombSk != null) zbFree = ::Math.max(0, zombSk.getFreeUses() - zombSk.m.FreeUsed); } catch (eS2) {}
                                 // Round 7 P0: NEVER fall back to a paid extra summon when free uses for that skill are exhausted!
                                 if (cmd.TargetExtID == 1)
                                 {

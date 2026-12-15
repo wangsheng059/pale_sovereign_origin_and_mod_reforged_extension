@@ -63,6 +63,7 @@ fn parse_live_public_value_inner(
     let height = v.get("h").or_else(|| v.get("height")).and_then(|x| x.as_u64()).unwrap_or(24).clamp(8, 32) as usize;
     let n_tiles = (width * height).min(MAX_TILES);
     let is_night = v.get("night").or_else(|| v.get("isNight")).and_then(|x| x.as_bool()).unwrap_or(false);
+    let def_bad = v.get("defBad").and_then(|x| x.as_u64()).unwrap_or(0).min(2) as u8;
 
     let mut fmap = FlatMap {
         width,
@@ -73,7 +74,7 @@ fn parse_live_public_value_inner(
         pos_y: [0; MAX_TILES],
         levels: [0; MAX_TILES],
         tile_types: [0; MAX_TILES],
-        bad_terrain: [0; MAX_TILES],
+        bad_terrain: [def_bad; MAX_TILES],
         static_blocked: [0; MAX_TILES],
         blocks_los: [0; MAX_TILES],
         hides_entity: [0; MAX_TILES],
@@ -1144,6 +1145,7 @@ fn parse_live_public_value_inner(
             if av.get("hasFly").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NECRO_FLY_SWARM; }
             if av.get("hasNGM").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NECRO_GRANDMASTER; }
             if av.get("ngmPulsed").and_then(|x| x.as_bool()).unwrap_or(false) { a.ngm_pulse_round = state.round.max(1); }
+            a.crusader_t4_aura_radius = av.get("crusAuraR").and_then(|x| x.as_u64()).unwrap_or(0).min(99) as u8;
             if av.get("hasNSurge").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_NECRO_SURGE; }
             if av.get("hasPath").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PATHFINDER; }
             if av.get("hasOvw").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_OVERWHELM; }

@@ -182,6 +182,40 @@ impl FlatBattleState {
         tile >= 0 && (tile as usize) < self.map.n_tiles && self.map.bad_terrain[tile as usize] == 2
     }
 
+    /// Exact `crusader_config.nut:625-671`: true iff an enemy carrying `effects.pale_crusader_aura_t4`
+    /// is alive on map within its effective aura radius of undead actor `uid`.
+    #[inline]
+    pub fn is_suppressed_by_crusader_t4_aura(&self, uid: usize) -> bool {
+        if uid >= self.n_actors {
+            return false;
+        }
+        let a = &self.actors[uid];
+        if !a.alive_on_map() || !a.is_undead() {
+            return false;
+        }
+        for j in 0..self.n_actors {
+            let src = &self.actors[j];
+            if src.crusader_t4_aura_radius > 0
+                && src.alive_on_map()
+                && src.side != a.side
+                && self.map.tile_dist(src.tile, a.tile) <= src.crusader_t4_aura_radius as i32
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Applies `crusader_config.nut:651,666` (`max(1, round(amount * 0.65))`) to undead HP/armor heals.
+    #[inline]
+    pub fn apply_crusader_t4_heal_suppression(&self, uid: usize, amount: i16) -> i16 {
+        if amount > 0 && self.is_suppressed_by_crusader_t4_aura(uid) {
+            ((amount as f32) * 0.65).round().max(1.0) as i16
+        } else {
+            amount
+        }
+    }
+
     /// True iff `tile` is one of the tiles the live root actor already vacated earlier in the SAME turn segment
     /// (zero fog change), preventing A -> B -> A oscillation without affecting deeper rollout turns.
     #[inline]

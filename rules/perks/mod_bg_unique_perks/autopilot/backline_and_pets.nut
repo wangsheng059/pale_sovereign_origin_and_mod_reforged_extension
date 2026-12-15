@@ -1356,7 +1356,16 @@ foreach (_k, _v in {
                 {
                     if (!ft.hasNextTile(bd)) continue;
                     local bt = ft.getNextTile(bd);
-                    if (bt.IsOccupiedByActor && bt.getDistanceTo(myTile) < d0) { blkFlag = 1; break; }
+                    local bDist = bt.getDistanceTo(myTile);
+                    if (bt.IsOccupiedByActor && bDist < d0)
+                    {
+                        // Exact BB shooting-over-shoulder rule: friendly units directly adjacent to shooter (`bDist <= 1`) never block.
+                        local bEnt = bt.getEntity();
+                        if (bDist <= 1 && bEnt != null && bEnt.isAlliedWith(_actor))
+                            continue;
+                        blkFlag = 1;
+                        break;
+                    }
                 }
             }
             hereShots.push({ Foe = foe, Tile = ft, Skill = matchedSk, Dist = d0, Blk = blkFlag });

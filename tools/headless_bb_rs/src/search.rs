@@ -2817,7 +2817,7 @@ fn batch_eval_leaf_scores_1b_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec
 
 /// Result of descending one trajectory through an existing adversarial PUCT arena until hitting a frontier/terminal/max-depth.
 struct DescendResult {
-    state: FlatBattleState,
+    state: Box<FlatBattleState>,
     path: Vec<(usize, usize)>,
     depth: u8,
     is_terminal: bool,
@@ -2844,7 +2844,7 @@ fn descend_puct_to_frontier(
     t0: Instant,
     wall_cap_ms: u64,
 ) -> DescendResult {
-    let mut b = belief_state.fast_clone(sync_seed);
+    let mut b = Box::new(belief_state.fast_clone(sync_seed));
     let root_uid = arena[0].actor_uid;
     if b.tq_head < b.tq_tail && (b.turn_queue[b.tq_head] as usize) == root_uid {
         b.tq_head += 1;
@@ -2951,7 +2951,7 @@ fn descend_stage2_symmetric(
     fallback_regime: u8,
     sync_seed: u64,
 ) -> DescendResult {
-    let mut b = belief_state.fast_clone(sync_seed);
+    let mut b = Box::new(belief_state.fast_clone(sync_seed));
     if b.tq_head < b.tq_tail && (b.turn_queue[b.tq_head] as usize) == root_uid {
         b.tq_head += 1;
     }

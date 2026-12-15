@@ -227,6 +227,7 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
         }
         for k in [
             "protocol_version",
+            "defBad",
             "canSChain",
             "sChainThr",
             "canSBind",
@@ -358,6 +359,9 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
     }
     if let Some(tp) = payload.get("tqPart").or_else(|| cs.get("tqPart")).and_then(|x| x.as_bool()) {
         live_obj["tqPart"] = json!(tp);
+    }
+    if let Some(db) = payload.get("defBad").or_else(|| cs.get("defBad")).and_then(|x| x.as_i64()) {
+        live_obj["defBad"] = json!(db);
     }
     if let Some(im) = payload.get("is_mirror").or_else(|| cs.get("is_mirror")).and_then(|x| x.as_bool()) {
         live_obj["is_mirror"] = json!(im);

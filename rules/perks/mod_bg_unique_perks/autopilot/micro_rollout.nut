@@ -904,7 +904,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     lichDep = true;
                 try {
                     local sSk = uSk.getSkillByID("actives.pale_summon_skeleton");
-                    if (sSk != null && ("getFreeUses" in sSk))
+                    if (sSk != null)
                     {
                         local remS = ::Math.max(0, sSk.getFreeUses() - sSk.m.FreeUsed);
                         if (remS > freeSkel) freeSkel = remS;
@@ -912,7 +912,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 } catch (eFS) {}
                 try {
                     local sZb = uSk.getSkillByID("actives.pale_summon_zombie");
-                    if (sZb != null && ("getFreeUses" in sZb))
+                    if (sZb != null)
                     {
                         local remZ = ::Math.max(0, sZb.getFreeUses() - sZb.m.FreeUsed);
                         if (remZ > freeZomb) freeZomb = remZ;
@@ -1503,7 +1503,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local remSkAct = 0;
                 try {
                     local sSkA = uSk.getSkillByID("actives.pale_summon_skeleton");
-                    if (sSkA != null && ("getFreeUses" in sSkA))
+                    if (sSkA != null)
                         remSkAct = ::Math.max(0, sSkA.getFreeUses() - sSkA.m.FreeUsed);
                 } catch (eFSA) {}
                 s += ",\"skFree\":" + remSkAct;
@@ -1514,7 +1514,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 local remZbAct = 0;
                 try {
                     local sZbA = uSk.getSkillByID("actives.pale_summon_zombie");
-                    if (sZbA != null && ("getFreeUses" in sZbA))
+                    if (sZbA != null)
                         remZbAct = ::Math.max(0, sZbA.getFreeUses() - sZbA.m.FreeUsed);
                 } catch (eFZA) {}
                 s += ",\"zbFree\":" + remZbAct;
@@ -1552,6 +1552,13 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             local prey = uSk.getSkillByID("effects.pale_prey");
             if (prey != null) s += ",\"preyT\":" + prey.m.Turns;
             if (::Time.getRound() <= 5 && uSk.hasSkill("effects.pale_wight_order")) s += ",\"wightOrder\":true";
+            local crusAuraSk = uSk.getSkillByID("effects.pale_crusader_aura_t4");
+            if (crusAuraSk != null)
+            {
+                local crusAuraR = 6;
+                try { crusAuraR = ::Math.max(1, ::Math.min(99, crusAuraSk.getEffectiveRadius().tointeger())); } catch (eCrA) {}
+                s += ",\"crusAuraR\":" + crusAuraR;
+            }
             // Emit the actual per-actor status: immunity and previously granted vision matter.
             if (uSk.hasSkill("special.night") && cp.IsAffectedByNight)
             {
@@ -3294,7 +3301,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     if (actorParts.len() <= 1 || rootUid < 0)
         return null;
 
-    // Sparse non-flat / obstacle / bush tiles + strictly-visible corpses inside active combat bounding box
+    // Sparse non-flat / obstacle / bush tiles + strictly-visible corpses inside active combat bounding box.
+    // Detect majority rough terrain (e.g. Snow/Sand/Forest where DefaultMovementAPCost[Type] >= 3) into `defBad`
+    // so full-map snow battles stay compact while preserving exact 3-AP movement costs for every non-Pathfinder tile.
     local tileParts = [];
     local corpseParts = [];
     local fireParts = [];
@@ -3302,6 +3311,27 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local x1 = ::Math.min(mapW - 1, maxX + 6);
     local y0 = ::Math.max(0, minY - 5);
     local y1 = ::Math.min(mapH - 1, maxY + 5);
+    local defApC = null;
+    try { defApC = ::Const.DefaultMovementAPCost; } catch (eDAC) {}
+    local nFlat0 = 0;
+    local nRough1 = 0;
+    for (local px0 = x0; px0 <= x1; ++px0)
+    {
+        for (local py0 = y0; py0 <= y1; ++py0)
+        {
+            local tl0 = ::Tactical.getTileSquare(px0, py0);
+            if (tl0 == null || !tl0.IsDiscovered) continue;
+            local tt0 = tl0.Type;
+            if (tt0 == ::Const.Tactical.TerrainType.Swamp
+                || tt0 == ::Const.Tactical.TerrainType.ShallowWater
+                || tt0 == ::Const.Tactical.TerrainType.DeepWater)
+                continue;
+            local isR0 = tl0.IsBadTerrain || (defApC != null && tt0 >= 0 && tt0 < defApC.len() && defApC[tt0] >= 3);
+            if (isR0) ++nRough1;
+            else ++nFlat0;
+        }
+    }
+    local defBad = (nRough1 > nFlat0) ? 1 : 0;
     for (local px = x0; px <= x1; ++px)
     {
         for (local py = y0; py <= y1; ++py)
@@ -3320,17 +3350,18 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     }
                 } catch (eFT) {}
             }
-            if (tileParts.len() < 480)
+            if (tileParts.len() < 900)
             {
                 local lvl = tl.Level;
                 local tType = tl.Type;
+                local isRoughT = tl.IsBadTerrain || (defApC != null && tType >= 0 && tType < defApC.len() && defApC[tType] >= 3);
                 local bad = (tType == ::Const.Tactical.TerrainType.Swamp
                     || tType == ::Const.Tactical.TerrainType.ShallowWater
-                    || tType == ::Const.Tactical.TerrainType.DeepWater) ? 2 : (tl.IsBadTerrain ? 1 : 0);
+                    || tType == ::Const.Tactical.TerrainType.DeepWater) ? 2 : (isRoughT ? 1 : 0);
                 local blk = (!tl.IsEmpty && !tl.IsOccupiedByActor) ? 1 : 0;
                 local blos = (blk == 1 && lvl >= 1) ? 1 : 0;
                 local hide = tl.IsHidingEntity ? 1 : 0;
-                if (lvl != 0 || bad != 0 || blk != 0 || blos != 0 || hide != 0)
+                if (lvl != 0 || bad != defBad || blk != 0 || blos != 0 || hide != 0)
                     tileParts.push("[" + px + "," + py + "," + lvl + "," + bad + "," + blk + "," + blos + "," + hide + "]");
             }
             // STRICT FoW GUARD: serialize corpses ONLY on tiles currently visible to player!
@@ -3582,6 +3613,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         + ",\"rootUid\":" + rootUid
         + ",\"tq\":[" + tqJson + "]"
         + ",\"tqPart\":" + (tqPart ? "true" : "false")
+        + (defBad != 0 ? (",\"defBad\":" + defBad) : "")
         + ",\"tiles\":[" + tilesJson + "]"
         + ",\"fireTiles\":[" + fireJson + "]"
         + ",\"corpses\":[" + corpsesJson + "]"
@@ -4199,32 +4231,9 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         local highLev = false;
         if (isMentor)
         {
-            // Preserve R1-R2 unengaged opening companion unleash & free undead summons ONLY while free charges remain
-            local hasOpenSum = false;
-            if (curRound <= 2 && myZoc == 0)
-            {
-                local unlSk = sks.getSkillByID("actives.unleash_companion");
-                if (this.hasValidUnleashTile(unlSk, myT) && unlSk.isAffordable())
-                    hasOpenSum = true;
-                if (!hasOpenSum)
-                {
-                    foreach (smId in ["actives.pale_summon_zombie", "actives.pale_summon_skeleton"])
-                    {
-                        local smSk = sks.getSkillByID(smId);
-                        if (smSk != null && !smSk.isHidden() && smSk.isUsable())
-                        {
-                            try {
-                                if (("getFreeUses" in smSk) && smSk.getFreeUses() > smSk.m.FreeUsed)
-                                {
-                                    hasOpenSum = true;
-                                    break;
-                                }
-                            } catch (eSmF) {}
-                        }
-                    }
-                }
-            }
-            if (!hasOpenSum && (_actor.getActionPoints() >= 3 || hasLowAPAct))
+            // Plan B now directly models both `unleash_companion` (kind=71) and free `mentor_summon` (kind=24)
+            // with live `skTileOk`; always evaluate Mentor atomic turns with >=3 AP or low-AP options.
+            if (_actor.getActionPoints() >= 3 || hasLowAPAct)
                 highLev = true;
         }
         else if (has0APPass || has0APSeal || hasLowAPAct) highLev = true;

@@ -372,6 +372,10 @@ pub struct FlatActor {
     pub skel_free: u8,
     pub zombie_free: u8,
     pub has_actor_summon_free: u8,
+    /// Effective radius of `effects.pale_crusader_aura_t4` (`0` = none, `6`/`7` High Priest, `99` Cardinal):
+    /// suppresses enemy undead healing / armor regen by -35% (`round(amount * 0.65).max(1)`).
+    /// Placed before `ngm_pulse_round: u16` so it occupies existing padding with 0-byte struct growth.
+    pub crusader_t4_aura_radius: u8,
     /// Round in which `perk.bgp_necro_grandmaster` last triggered its once-per-round 4-tile Necro Surge (`0` = never).
     pub ngm_pulse_round: u16,
 }
@@ -723,6 +727,7 @@ impl Default for FlatActor {
             skel_free: 0,
             zombie_free: 0,
             has_actor_summon_free: 0,
+            crusader_t4_aura_radius: 0,
             ngm_pulse_round: 0,
         }
     }

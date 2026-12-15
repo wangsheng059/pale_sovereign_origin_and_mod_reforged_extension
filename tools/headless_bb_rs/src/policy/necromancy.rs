@@ -8,11 +8,16 @@ use crate::combat::{
 };
 use crate::state::*;
 
-/// Canonical zombie `(hp_max, ap_max)` templates shared by BOTH `execute_pale_summon_rs`
-/// and `execute_raise_undead_skill` (`bgp_undead_zombie_yeoman` -> vanilla `ZombieYeoman` 130/6;
-/// `bgp_undead_zombie_knight` -> Reforged `ZombieKnight` 180/7) so summon and raise stay in lockstep.
+/// Canonical undead `(hp_max, ap_max)` templates shared across summon and raise paths
+/// (live-verified on `R8_PAL_T4` / `R8_PAL_NOB`):
+/// - Tier-4 Zombie (`bgp_undead_zombie_yeoman`): `130 HP / 6 AP`
+/// - Tier-7 Zombie (`bgp_undead_zombie_knight`): `180 HP / 7 AP`
+/// - Tier-4 Skeleton (`bgp_undead_skeleton_medium`): `55 HP / 9 AP`
+/// - Tier-7 Skeleton (`bgp_undead_rf_skeleton_medium_elite`): `70 HP / 9 AP`
 pub const ZOMBIE_YEOMAN_TEMPLATE: (i16, i16) = (130, 6);
 pub const ZOMBIE_KNIGHT_TEMPLATE: (i16, i16) = (180, 7);
+pub const SKELETON_MEDIUM_TEMPLATE: (i16, i16) = (55, 9);
+pub const SKELETON_ELITE_TEMPLATE: (i16, i16) = (70, 9);
 
 /// Exact `perk_bgp_necro_grandmaster.nut` + `necro.nut:1228-1258`:
 /// Once per caster per round (`ngm_pulse_round != b.round`), after any spell in `::BGP.Necro.SpellIDs`
@@ -42,7 +47,8 @@ pub fn trigger_grandmaster_pulse(b: &mut FlatBattleState, caster_uid: usize) {
             continue;
         }
         if b.map.tile_dist(ctile, a.tile) <= 4 {
-            let heal = (a.hp_max - a.hp).clamp(0, 8);
+            let cap_heal = b.apply_crusader_t4_heal_suppression(i, 8);
+            let heal = (a.hp_max - a.hp).clamp(0, cap_heal);
             if heal > 0 {
                 b.actors[i].hp += heal;
             }
@@ -297,28 +303,29 @@ pub fn execute_pale_summon_rs(
     m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
     m.effects2 |= EFF2_NECRO_MINION;
     m.morale = MORALE_IGNORE;
-    // Shared zombie templates: Tier-7 `bgp_undead_zombie_knight` (180 HP / 7 AP), Tier-4 `bgp_undead_zombie_yeoman` (130 HP / 6 AP).
+    // Shared undead templates (live-verified on R8_PAL_T4 & R8_PAL_NOB before Flesh of Iron temp armor):
+    // - Tier-4 Zombie Yeoman: 130 HP / 6 AP, ~60H/80B, msk 55, mdef -5, dmg 25-30
+    // - Tier-7 Zombie Knight: 180 HP / 7 AP, ~230H/240B, msk 62, mdef 5, dmg 50-80
+    // - Tier-4 Skeleton Medium: 55 HP / 9 AP, ~130H/100B, msk 70, mdef 18, rdef 25, dmg 25-35
+    // - Tier-7 Skeleton Elite: 70 HP / 9 AP, ~130H/155B, msk 80, mdef 35 (incl. tower shield), rdef 25, dmg 38-43
     let (z_hp_max, z_ap_max) = if tier7 { ZOMBIE_KNIGHT_TEMPLATE } else { ZOMBIE_YEOMAN_TEMPLATE };
-    m.ap_max = if is_skel { 9 } else { z_ap_max };
+    let (s_hp_max, s_ap_max) = if tier7 { SKELETON_ELITE_TEMPLATE } else { SKELETON_MEDIUM_TEMPLATE };
+    m.ap_max = if is_skel { s_ap_max } else { z_ap_max };
     m.ap = m.ap_max;
-    m.hp_max = if is_skel {
-        if tier7 { 110 } else { 75 }
-    } else {
-        z_hp_max
-    };
+    m.hp_max = if is_skel { s_hp_max } else { z_hp_max };
     m.hp = m.hp_max;
     m.body_arm_max = if is_skel {
-        if tier7 { 190 } else { 120 }
+        if tier7 { 155 } else { 100 }
     } else if tier7 {
-        145
+        240
     } else {
-        70
+        80
     };
     m.body_arm = m.body_arm_max;
     m.head_arm_max = if is_skel {
-        if tier7 { 170 } else { 105 }
-    } else if tier7 {
         130
+    } else if tier7 {
+        230
     } else {
         60
     };
@@ -330,18 +337,24 @@ pub fn execute_pale_summon_rs(
         m.body_arm = m.body_arm.saturating_add(foi_bonus);
         m.body_arm_max = m.body_arm_max.saturating_add(foi_bonus);
     }
-    m.msk = if tier7 { if is_skel { 72 } else { 68 } } else { 60 };
+    m.msk = if is_skel {
+        if tier7 { 80 } else { 70 }
+    } else if tier7 {
+        62
+    } else {
+        55
+    };
     m.r1_msk_unbaked = m.msk as f32;
     m.mdef = if is_skel {
-        if tier7 { 20 } else { 14 }
+        if tier7 { 20 } else { 18 }
     } else if tier7 {
-        12
+        5
     } else {
-        6
+        -5
     };
     m.r1_mdef_unbaked = m.mdef as f32;
-    m.rdef = 10;
-    m.r1_rdef_unbaked = 10.0;
+    m.rdef = if is_skel { 25 } else if tier7 { 0 } else { -5 };
+    m.r1_rdef_unbaked = m.rdef as f32;
     if is_skel {
         m.sh_cond = if tier7 { 48 } else { 32 };
         m.sh_mdef = 15;
@@ -350,8 +363,20 @@ pub fn execute_pale_summon_rs(
         m.r1_sh_rdef = 15;
         m.r1_mdef_unbaked += 15.0;
     }
-    m.dmg_min = if tier7 { if is_skel { 48 } else { 52 } } else { 34 };
-    m.dmg_max = if tier7 { if is_skel { 68 } else { 76 } } else { 50 };
+    m.dmg_min = if is_skel {
+        if tier7 { 38 } else { 25 }
+    } else if tier7 {
+        50
+    } else {
+        25
+    };
+    m.dmg_max = if is_skel {
+        if tier7 { 43 } else { 35 }
+    } else if tier7 {
+        80
+    } else {
+        30
+    };
     m.pri_ap = 4;
     m.pri_fat = 8;
     m.skills = SK_PRIMARY_MELEE | if is_skel { SK_SHIELDWALL } else { 0 };
@@ -810,7 +835,7 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     let had_infusion = b.actors[ti].infusion_turns > 0 || (b.actors[ti].effects & EFF_INFUSED) != 0;
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };
     let w = a.effective_necro_will() as i32;
-    let heal_hp = (10 + w / 4) as i16;
+    let heal_hp = b.apply_crusader_t4_heal_suppression(ti, (10 + w / 4) as i16);
     b.actors[ti].hp = (b.actors[ti].hp + heal_hp).min(b.actors[ti].hp_max);
     if b.actors[ti].fat > 0 {
         let rec_fat = (10 + w / 6) as i16;

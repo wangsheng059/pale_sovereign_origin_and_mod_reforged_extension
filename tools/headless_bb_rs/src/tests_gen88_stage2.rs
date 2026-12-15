@@ -2980,9 +2980,9 @@ fn test_mirror_b1_supertank_pin_and_low_enemy_hitchance_no_shieldwall() {
 fn test_mirror_b2_ranged_ttr_stray_physics_and_conditional_ff_penalty() {
     use serde_json::json;
 
-    // Arbalester with Through the Ranks at (4,6), fragile Nimble ally at (5,6), blocked enemy at (6,6),
-    // and clean-LOS identical enemy at (4,8).
-    let mut arb = align_live_actor(10, 0, 4, 6);
+    // Arbalester with Through the Ranks at (3,6), non-adjacent fragile Nimble ally at (5,6) (dist 2 -> real BB cover!),
+    // blocked enemy at (6,6) (dist 3), and clean-LOS identical enemy at (3,9) (dist 3).
+    let mut arb = align_live_actor(10, 0, 3, 6);
     arb["isRng"] = json!(true);
     arb["isXbow"] = json!(true);
     arb["isLoad"] = json!(true);
@@ -3001,7 +3001,7 @@ fn test_mirror_b2_ranged_ttr_stray_physics_and_conditional_ff_penalty() {
     ally["hArm"] = json!(80);
     ally["hArmMax"] = json!(80);
     let blocked_e = align_live_actor(20, 1, 6, 6);
-    let clean_e = align_live_actor(21, 1, 4, 8);
+    let clean_e = align_live_actor(21, 1, 3, 9);
 
     let (st_both, r_both, _) = align_parse_live(vec![arb.clone(), ally.clone(), blocked_e.clone(), clean_e], 89750);
     // 1. Exact Reforged physics: Through the Ranks retains cover blocker & halves stray RSk against ally!
@@ -3678,8 +3678,8 @@ fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
     let z = &st.actors[n0];
     assert_eq!(z.hp_max, 180, "Tier-7 zombie summon must be 180 HP (Reforged ZombieKnight)");
     assert_eq!(z.ap_max, 7, "Tier-7 zombie summon must be 7 AP (Reforged ZombieKnight)");
-    assert_eq!(z.body_arm_max, 145 + 20, "Flesh of Iron at Will=0 must add +20 (not +36) to body armor");
-    assert_eq!(z.head_arm_max, 130 + 20, "Flesh of Iron at Will=0 must add +20 (not +36) to head armor");
+    assert_eq!(z.body_arm_max, 240 + 20, "Flesh of Iron at Will=0 must add +20 (not +36) to body armor");
+    assert_eq!(z.head_arm_max, 230 + 20, "Flesh of Iron at Will=0 must add +20 (not +36) to head armor");
     assert_ne!(z.effects2 & EFF2_NECRO_MINION, 0);
 
     // 2b. Tier-4 (non-Summon-Mastery) Zombie summon MUST share the exact `ZOMBIE_YEOMAN_TEMPLATE` (130 HP / 6 AP)
@@ -3732,4 +3732,250 @@ fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
     assert!(micro_src.contains("\\\"ngmPulsed\\\":true"), "micro_rollout.nut must emit ngmPulsed");
     assert!(micro_src.contains("\\\"hasNSurge\\\":true"), "micro_rollout.nut must emit hasNSurge");
     assert!(micro_src.contains("\\\"skSlots\\\":[]"), "micro_rollout.nut must emit explicit empty skSlots:[] when collected with 0 skills");
+}
+
+#[test]
+fn test_round9_106_ranged_adjacent_ally_no_cover_and_row2_positioning() {
+    use serde_json::json;
+
+    // Crossbowman at (3,6), engaged frontliner at (5,6), pinned enemy at (6,6).
+    let mut xbow = align_live_actor(10, 0, 3, 6);
+    xbow["isRng"] = json!(true);
+    xbow["isXbow"] = json!(true);
+    xbow["isLoad"] = json!(true);
+    xbow["ammo"] = json!(10);
+    xbow["rsk"] = json!(75);
+    xbow["pMinR"] = json!(1);
+    xbow["pMaxR"] = json!(6);
+    xbow["skSlots"] = json!([
+        ["actives.shoot_bolt", 3, 5, 1, 6, 0, 13, 100, 100, 50, 204],
+        ["actives.reload_bolt", 4, 15, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut front = align_live_actor(11, 0, 5, 6);
+    front["hasSh"] = json!(true);
+    front["shMDef"] = json!(20);
+    let foe = align_live_actor(20, 1, 6, 6);
+    let t_row2 = (4 * 16 + 6) as i16;
+
+    {
+        let (st_v, ruid, _) = align_parse_live(vec![xbow.clone(), front.clone(), foe.clone()], 89901);
+        let mut st = Box::new(st_v);
+        // 1. Shooting from (3,6) past non-adjacent ally (5,6) is blocked; shooting from Row-2 (4,6) over adjacent ally's shoulder is CLEAR!
+        assert_eq!(find_ranged_cover_blocker(&st, ruid, 2), Some(1));
+        assert_eq!(find_ranged_cover_blocker_from(&st, ruid, t_row2, 2), None);
+
+        // 2. Row-2 safe advance (`move_cover` kind=15) and Row-2 `step_and_attack` (kind=54) onto (4,6) must both be legal when foe at dm==2 is ZoC-pinned!
+        let cands = generate_candidates_rs(&st, ruid, 32);
+        assert!(
+            cands.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == t_row2 && c.target_uid == 2),
+            "Crossbowman must be allowed to step_and_attack into safe Row-2 tile (4,6) behind engaged frontliner; cands={:?}",
+            cands
+        );
+        assert!(
+            cands.iter().any(|c| c.kind == 15 && c.dest_tile == t_row2),
+            "Crossbowman must get proactive Row-2 move_cover candidate onto (4,6); cands={:?}",
+            cands
+        );
+
+        // 3. Enemy blocker directly adjacent to shooter (e.g. stunned foe at (5,6)) STILL blocks shots at (6,6).
+        st.actors[1].side = 1;
+        assert_eq!(find_ranged_cover_blocker_from(&st, ruid, t_row2, 2), Some(1));
+    }
+
+    {
+        // 4. If an UNPINNED enemy stands at (5,8) (dist 2 from (4,6), dist 2 from front (5,6) -> zoc==0), Row-2 stepping onto (4,6) MUST be refused!
+        let free_foe = align_live_actor(21, 1, 5, 8);
+        let (st_v, r_unsafe, _) = align_parse_live(vec![xbow.clone(), front.clone(), foe.clone(), free_foe], 89902);
+        let st_unsafe = Box::new(st_v);
+        let cands_unsafe = generate_candidates_rs(&st_unsafe, r_unsafe, 32);
+        assert!(
+            !cands_unsafe.iter().any(|c| (c.kind == STEP_AND_ATTACK_KIND || c.kind == 15) && c.dest_tile == t_row2),
+            "Row-2 stepping onto (4,6) must be blocked when an unpinned foe is within 2-3 hexes"
+        );
+    }
+
+    {
+        // 5. Safe ranged unit (`cur_rng_threat_w == 0`) must NOT emit `move_anti_charge` (kind=55) even when a distant Orc charger exists.
+        let mut far_orc = align_live_actor(22, 1, 13, 6);
+        far_orc["hasChg"] = json!(true);
+        let (st_v, r_orc, _) = align_parse_live(vec![xbow, front, foe, far_orc], 89903);
+        let st_orc = Box::new(st_v);
+        let cands_orc = generate_candidates_rs(&st_orc, r_orc, 32);
+        assert!(
+            !cands_orc.iter().any(|c| c.kind == 55),
+            "Safe ranged unit with 0 reachable threat must not retreat via move_anti_charge"
+        );
+    }
+}
+
+#[test]
+fn test_round9_108_defbad_snow_terrain_movement_ap() {
+    use serde_json::json;
+
+    let mut bro_no_pf = align_live_actor(10, 0, 5, 6);
+    bro_no_pf["mvC"] = json!([2, 4, 3, 6, 4, 14]);
+    bro_no_pf["skSlots"] = json!([["actives.stab", 4, 7, 1, 1, 0, 9, 100, 0, 100, 137]]);
+    let foe = align_live_actor(20, 1, 8, 6); // 3 hexes away -> needs 2-hex walk (5,6)->(7,6) + 4-AP stab
+
+    let payload_snow = json!({
+        "v": 2,
+        "protocol": GEN88_PROTOCOL_VERSION,
+        "round": 1,
+        "w": 16,
+        "h": 16,
+        "night": false,
+        "oath": 0,
+        "defBad": 1,
+        "rootId": 10,
+        "tq": [10, 20],
+        "actors": [bro_no_pf.clone(), foe.clone()],
+        "tiles": [[6, 6, 0, 0, 0, 0, 0]],
+        "corpses": []
+    });
+    {
+        let (st_v, _r_snow, _) = parse_live_public_value_with_skill_maps(&payload_snow, 89910).expect("parse defBad=1");
+        let st_snow = Box::new(st_v);
+        assert_eq!(st_snow.map.bad_terrain[5 * 16 + 6], 1, "Omitted tile inherits defBad=1 (Snow)");
+        assert_eq!(st_snow.map.bad_terrain[7 * 16 + 6], 1, "Omitted dest tile inherits defBad=1 (Snow)");
+        assert_eq!(st_snow.map.bad_terrain[6 * 16 + 6], 0, "Explicit tile entry overrides defBad=1 back to 0");
+    }
+
+    // On pure snow (all bad_terrain=1), 2-hex walk costs 3+3=6 AP leaving 3 AP < 4 AP stab -> NO step_and_attack!
+    let mut payload_all_snow = payload_snow;
+    payload_all_snow["tiles"] = json!([]);
+    {
+        let (st_v, r_all_snow, _) = parse_live_public_value_with_skill_maps(&payload_all_snow, 89911).expect("parse all snow");
+        let st_all_snow = Box::new(st_v);
+        let c_no_pf = generate_candidates_rs(&st_all_snow, r_all_snow, 32);
+        assert!(
+            !c_no_pf.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == (7 * 16 + 6) as i16),
+            "Non-Pathfinder actor cannot 2-step + 4-AP stab on defBad=1 snow (6+4=10 > 9 AP)"
+        );
+    }
+
+    // With Pathfinder (`mvC=[2,2,2,3,3,7]`), 2-hex snow walk costs 2+2=4 AP leaving 5 AP >= 4 AP stab -> ALLOWED!
+    let mut bro_pf = bro_no_pf;
+    bro_pf["hasPath"] = json!(true);
+    bro_pf["mvC"] = json!([2, 2, 2, 3, 3, 7]);
+    payload_all_snow["actors"] = json!([bro_pf, foe]);
+    {
+        let (st_v, r_pf, _) = parse_live_public_value_with_skill_maps(&payload_all_snow, 89912).expect("parse pf snow");
+        let st_pf = Box::new(st_v);
+        let c_pf = generate_candidates_rs(&st_pf, r_pf, 32);
+        assert!(
+            c_pf.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == (7 * 16 + 6) as i16),
+            "Pathfinder actor must be allowed to 2-step + 4-AP stab on defBad=1 snow (4+4=8 <= 9 AP)"
+        );
+    }
+}
+
+#[test]
+fn test_round9_109_summon_templates_crusader_t4_aura_and_squirrel_getfreeuses() {
+    use serde_json::json;
+
+    // 1. Live-verified Tier-4 & Tier-7 Skeleton/Zombie summon templates (with Flesh of Iron W=86 -> +41 temp armor).
+    let make_caster = |tier7: bool| {
+        let mut c = align_live_actor(10, 0, 5, 6);
+        c["isChief"] = json!(true);
+        c["hasNGM"] = json!(true);
+        c["hasNReg"] = json!(true);
+        c["hasFoI"] = json!(true);
+        c["hasSumM"] = json!(tier7);
+        c["will"] = json!(86);
+        c["brav"] = json!(106);
+        c["canSumS"] = json!(true);
+        c["canSumZ"] = json!(true);
+        c["skFree"] = json!(2);
+        c["zbFree"] = json!(2);
+        c["skSlots"] = json!([
+            ["actives.pale_summon_skeleton", 4, 20, 1, 1, 0, 8, 100, 0, 0, 0],
+            ["actives.pale_summon_zombie", 4, 20, 1, 1, 0, 8, 100, 0, 0, 0]
+        ]);
+        c
+    };
+    let foe = align_live_actor(20, 1, 12, 6);
+
+    // Tier-4 (mastery only)
+    {
+        let (st_v, r_t4, _) = align_parse_live(vec![make_caster(false), foe.clone()], 89920);
+        let mut st_t4 = Box::new(st_v);
+        let nb0 = st_t4.map.neighbors[st_t4.actors[r_t4].tile as usize][0];
+        let nb1 = st_t4.map.neighbors[st_t4.actors[r_t4].tile as usize][1];
+        let u_sk4 = st_t4.n_actors;
+        assert!(execute_pale_summon_rs(&mut st_t4, r_t4, nb0, Some(false), Some(0)));
+        assert_eq!((st_t4.actors[u_sk4].hp_max, st_t4.actors[u_sk4].ap_max), (55, 9));
+        assert_eq!((st_t4.actors[u_sk4].head_arm_max, st_t4.actors[u_sk4].body_arm_max), (130 + 41, 100 + 41));
+        let u_zb4 = st_t4.n_actors;
+        assert!(execute_pale_summon_rs(&mut st_t4, r_t4, nb1, Some(true), Some(1)));
+        assert_eq!((st_t4.actors[u_zb4].hp_max, st_t4.actors[u_zb4].ap_max), (130, 6));
+        assert_eq!((st_t4.actors[u_zb4].head_arm_max, st_t4.actors[u_zb4].body_arm_max), (60 + 41, 80 + 41));
+    }
+
+    // Tier-7 (summon mastery)
+    {
+        let (st_v, r_t7, _) = align_parse_live(vec![make_caster(true), foe], 89921);
+        let mut st_t7 = Box::new(st_v);
+        let nb0_7 = st_t7.map.neighbors[st_t7.actors[r_t7].tile as usize][0];
+        let nb1_7 = st_t7.map.neighbors[st_t7.actors[r_t7].tile as usize][1];
+        let u_sk7 = st_t7.n_actors;
+        assert!(execute_pale_summon_rs(&mut st_t7, r_t7, nb0_7, Some(false), Some(0)));
+        assert_eq!((st_t7.actors[u_sk7].hp_max, st_t7.actors[u_sk7].ap_max), (70, 9));
+        assert_eq!((st_t7.actors[u_sk7].head_arm_max, st_t7.actors[u_sk7].body_arm_max), (130 + 41, 155 + 41));
+        let u_zb7 = st_t7.n_actors;
+        assert!(execute_pale_summon_rs(&mut st_t7, r_t7, nb1_7, Some(true), Some(1)));
+        assert_eq!((st_t7.actors[u_zb7].hp_max, st_t7.actors[u_zb7].ap_max), (180, 7));
+        assert_eq!((st_t7.actors[u_zb7].head_arm_max, st_t7.actors[u_zb7].body_arm_max), (230 + 41, 240 + 41));
+    }
+
+    // 2. Crusader T4 Sanctuary Aura (`crusAuraR: 6`) suppresses Necro Surge (+8 -> +5), Minion HP Regen (+22 -> +14),
+    //    and Minion Armor Regen (+14 -> +9), matching R8_PAL_CRUS live cross-frame logs!
+    {
+        let mut minion = align_live_actor(11, 0, 6, 6);
+        minion["isUd"] = json!(true);
+        minion["isNMin"] = json!(true);
+        minion["masterId"] = json!(10);
+        minion["minReg"] = json!(22);
+        minion["minAReg"] = json!(14);
+        minion["hp"] = json!(100);
+        minion["hpMax"] = json!(180);
+        minion["hArm"] = json!(100);
+        minion["hArmMax"] = json!(271);
+        minion["bArm"] = json!(100);
+        minion["bArmMax"] = json!(281);
+
+        let mut priest = align_live_actor(30, 1, 10, 6); // dist 4 <= 6 from minion (6,6)
+        priest["crusAuraR"] = json!(6);
+
+        let (st_v, r_crus, _) = align_parse_live(vec![make_caster(true), minion, priest], 89922);
+        let mut st_crus = Box::new(st_v);
+        assert!(st_crus.is_suppressed_by_crusader_t4_aura(1));
+        trigger_grandmaster_pulse(&mut st_crus, r_crus);
+        assert_eq!(st_crus.actors[1].hp, 105, "Crusader T4 aura must suppress Necro Surge +8 -> +5 (100 -> 105)");
+        on_actor_turn_start(&mut st_crus, 1);
+        assert_eq!(st_crus.actors[1].hp, 119, "Crusader T4 aura must suppress Minion HP regen +22 -> +14 (105 -> 119)");
+        assert_eq!(st_crus.actors[1].head_arm, 109, "Crusader T4 aura must suppress Minion Head Armor regen +14 -> +9");
+        assert_eq!(st_crus.actors[1].body_arm, 109, "Crusader T4 aura must suppress Minion Body Armor regen +14 -> +9");
+
+        // Killing the High Priest immediately restores full unsuppressed +22 HP / +14 Armor regen!
+        st_crus.actors[2].hp = 0;
+        st_crus.actors[2].flags &= !FL_ALIVE;
+        assert!(!st_crus.is_suppressed_by_crusader_t4_aura(1));
+        on_actor_turn_start(&mut st_crus, 1);
+        assert_eq!(st_crus.actors[1].hp, 141, "After High Priest dies, full +22 HP regen restores (119 -> 141)");
+        assert_eq!(st_crus.actors[1].head_arm, 123, "After High Priest dies, full +14 Head Armor regen restores");
+        assert_eq!(st_crus.actors[1].body_arm, 123, "After High Priest dies, full +14 Body Armor regen restores");
+    }
+
+    // 3. Static Squirrel anti-regression guards for Round 9 fixes (`getFreeUses` inheritance `in` trap, `defBad`, `crusAuraR`).
+    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
+        .expect("read micro_rollout.nut");
+    assert!(!micro_src.contains("\"getFreeUses\" in "), "micro_rollout.nut must NEVER use `\"getFreeUses\" in` (always false on inherited method!)");
+    assert!(micro_src.contains("\\\"defBad\\\":"), "micro_rollout.nut must emit defBad for majority rough/snow maps");
+    assert!(micro_src.contains("\\\"crusAuraR\\\":"), "micro_rollout.nut must emit crusAuraR for Crusader T4 aura");
+    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
+        .expect("read bgp_autopilot_frontline.nut");
+    assert!(!front_src.contains("\"getFreeUses\" in "), "bgp_autopilot_frontline.nut must NEVER use `\"getFreeUses\" in`");
+    let pale_ap_src = std::fs::read_to_string("../../integration/pale_sovereign/pale_sovereign/autopilot.nut")
+        .expect("read pale_sovereign/autopilot.nut");
+    assert!(!pale_ap_src.contains("\"getFreeUses\" in "), "pale_sovereign/autopilot.nut must NEVER use `\"getFreeUses\" in`");
 }

@@ -1350,22 +1350,36 @@ fn test_g87_crossbow_no_wander_when_foe_pinned_gt3_and_no_frontline_overrun() {
         !cands.iter().any(|c| c.kind == MOVE_RETREAT_KIND),
         "Healthy loaded crossbow with pinned dist-4 enemy must NOT emit MOVE_RETREAT_KIND"
     );
-    assert!(
-        !cands.iter().any(|c| c.kind == 15),
-        "Healthy loaded crossbow on flat ground with in-range target must NOT drift via move_cover"
-    );
-    // 2. STEP_AND_ATTACK_KIND (54) must NOT burn >2 AP starving reload or step into <=3 hexes of melee!
+    // Round 9 (#106): Healthy loaded crossbowman must NOT drift backward via move_cover (`nr >= 9`);
+    // any emitted `move_cover` on flat ground MUST be a safe Row-2 forward advance directly behind the engaged shieldman!
+    for c in &cands {
+        if c.kind == 15 {
+            assert_eq!(
+                st.map.tile_dist(c.dest_tile, st.actors[1].tile),
+                1,
+                "Flat-ground ranged move_cover must only target safe Row-2 behind engaged ally (dest={})",
+                c.dest_tile
+            );
+        }
+    }
+    // 2. STEP_AND_ATTACK_KIND (54) must NOT burn >2 AP starving reload or step into <=3 hexes of melee,
+    //    EXCEPT safe Row-2 shooting-over-shoulder advance directly behind the engaged shieldman (`d_shield == 1`, `d_pinned == 2`, `mv_ap <= 4`)!
     let rg = compute_reachable(&st, 0, st.actors[0].ap);
     for c in &cands {
         if c.kind == STEP_AND_ATTACK_KIND {
             let mv_ap = rg.best_ap[c.dest_tile as usize];
-            assert!(
-                mv_ap <= 2,
-                "Loaded crossbow with in-range shot must not spend >2 AP on step_and_attack (mv_ap={})",
-                mv_ap
-            );
             let d_melee = st.map.tile_dist(c.dest_tile, st.actors[2].tile);
-            assert!(d_melee >= 3, "Crossbow step_and_attack must stay >=3 hexes from melee (d={})", d_melee);
+            let is_safe_row2 = st.map.tile_dist(c.dest_tile, st.actors[1].tile) == 1 && d_melee == 2;
+            assert!(
+                mv_ap <= 2 || (is_safe_row2 && mv_ap <= 4),
+                "Loaded crossbow with in-range shot must not spend >2 AP except safe Row-2 cover-clearing advance (mv_ap={}, d_melee={})",
+                mv_ap, d_melee
+            );
+            assert!(
+                d_melee >= 3 || is_safe_row2,
+                "Crossbow step_and_attack must stay >=3 hexes from melee unless safe Row-2 behind pinning ally (d={})",
+                d_melee
+            );
         }
     }
 

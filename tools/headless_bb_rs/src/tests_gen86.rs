@@ -201,8 +201,8 @@ fn test_g86_tier7_summon_mastery_upgrade() {
     assert_eq!(b_t7.n_actors, n_before + 1);
     let s4 = &b_t4.actors[n_before];
     let s7 = &b_t7.actors[n_before];
-    assert_eq!((s4.hp_max, s4.body_arm_max), (75, 120));
-    assert_eq!((s7.hp_max, s7.body_arm_max), (110, 190));
+    assert_eq!((s4.hp_max, s4.body_arm_max), (55, 100));
+    assert_eq!((s7.hp_max, s7.body_arm_max), (70, 155));
     assert!(s7.msk > s4.msk && s7.dmg_max > s4.dmg_max);
 }
 

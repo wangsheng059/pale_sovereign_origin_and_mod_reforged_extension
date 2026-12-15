@@ -248,8 +248,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     // HP regen = `5 + floor(W/5)` when master has `perk.bgp_necro_regeneration`;
     // Armor regen = fixed `14` Head & Body ONLY when master has BOTH `perk.bgp_necro_regeneration` AND `perk.bgp_necro_flesh_of_iron`!
     if b.actors[uid].minion_hp_regen > 0 || b.actors[uid].minion_arm_regen > 0 {
-        let h = b.actors[uid].minion_hp_regen as i16;
-        let r = b.actors[uid].minion_arm_regen as i16;
+        let h = b.apply_crusader_t4_heal_suppression(uid, b.actors[uid].minion_hp_regen as i16);
+        let r = b.apply_crusader_t4_heal_suppression(uid, b.actors[uid].minion_arm_regen as i16);
         if h > 0 {
             b.actors[uid].hp = (b.actors[uid].hp + h).min(b.actors[uid].hp_max);
         }
@@ -263,11 +263,14 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             let has_reg = (b.actors[mu].perks2 & PERK2_NECRO_REGEN) != 0;
             let has_arm_reg = has_reg && (b.actors[mu].perks & PERK_FLESH_OF_IRON) != 0;
             if has_reg {
-                let h = 5 + (b.actors[mu].effective_necro_will() / 5).max(0);
+                let h = b.apply_crusader_t4_heal_suppression(
+                    uid,
+                    5 + (b.actors[mu].effective_necro_will() / 5).max(0),
+                );
                 b.actors[uid].hp = (b.actors[uid].hp + h).min(b.actors[uid].hp_max);
             }
             if has_arm_reg {
-                let r = 14i16;
+                let r = b.apply_crusader_t4_heal_suppression(uid, 14i16);
                 b.actors[uid].body_arm = (b.actors[uid].body_arm + r).min(b.actors[uid].body_arm_max);
                 b.actors[uid].head_arm = (b.actors[uid].head_arm + r).min(b.actors[uid].head_arm_max);
             }
