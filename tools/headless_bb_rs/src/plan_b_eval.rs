@@ -13,10 +13,11 @@ use crate::hex::zoc_count_at;
 use crate::ort_eval;
 use crate::policy::*;
 use crate::search::{
-    compute_g_open_from_state, eval_afterstate_single_node, has_afterstate_scorer, ismcts_search,
-    planb_profile_record_decision, set_thread_expected_afterstate_prior, set_thread_puct_sim_cap,
-    set_thread_s2_brake_slot, set_thread_s2_contact_coverage, set_thread_s2_halving,
-    set_thread_s2_sym_crn, set_thread_s2_var_ucb, set_thread_wide_budget, ISMCTSResult,
+    compute_g_open_from_state, compute_g_open_from_view, eval_afterstate_single_node_with_view,
+    has_afterstate_scorer, ismcts_search, planb_profile_record_decision,
+    set_thread_expected_afterstate_prior, set_thread_puct_sim_cap, set_thread_s2_brake_slot,
+    set_thread_s2_contact_coverage, set_thread_s2_halving, set_thread_s2_sym_crn,
+    set_thread_s2_var_ucb, set_thread_wide_budget, ISMCTSResult,
 };
 use crate::state::*;
 use serde::{Deserialize, Serialize};
@@ -232,6 +233,23 @@ pub fn is_pale_company_rs(state: &FlatBattleState, side: u8) -> bool {
         let a = &state.actors[i];
         if a.alive() && a.side == side && is_pale_actor_rs(a) {
             return true;
+        }
+    }
+    false
+}
+
+#[inline]
+pub fn is_pale_company_view(view: &PublicBoardView<'_>, side: u8) -> bool {
+    let raw = view.raw;
+    if side == 0 && raw.oath > 0 {
+        return true;
+    }
+    for i in 0..raw.n_actors {
+        if view.is_alive_public(i) {
+            let a = &raw.actors[i];
+            if a.side == side && is_pale_actor_rs(a) {
+                return true;
+            }
         }
     }
     false
@@ -772,6 +790,48 @@ pub fn effective_phase_eb_g_open(state: &FlatBattleState, root_uid: usize) -> f6
     }
 }
 
+/// Zero-copy `PublicBoardView` mirror of `effective_phase_eb_g_open` (bit-for-bit identical!).
+#[inline]
+pub fn effective_phase_eb_g_open_view(view: &PublicBoardView<'_>, root_uid: usize) -> f64 {
+    let raw = view.raw;
+    if raw.is_mirror || root_uid >= raw.n_actors || view.is_stripped_enemy(root_uid) {
+        return 0.0;
+    }
+    let actor = &raw.actors[root_uid];
+    if actor.is_ranged() {
+        return 0.0;
+    }
+    let my_side = actor.side;
+    let mut foe_ranged_or_caster = 0u32;
+    for j in 0..raw.n_actors {
+        if !view.is_actor_visible(j) {
+            continue;
+        }
+        let e = &raw.actors[j];
+        if e.side == my_side || e.morale == MORALE_FLEEING {
+            continue;
+        }
+        let is_proj_or_artillery = e.is_ranged()
+            || e.is_immobile_mortar()
+            || (e.flags2 & FL2_HAS_FIREARM) != 0
+            || (e.skills & (SK_FIRE_HANDGONNE | SK_FIRE_MORTAR | SK_SHAMAN_ROOT | SK_INSECTS | SK_RAISE_UNDEAD)) != 0
+            || e.has_skill_slot(SSID_MIASMA)
+            || e.has_skill_slot(SSID_HORROR);
+        if is_proj_or_artillery {
+            foe_ranged_or_caster += 1;
+            if foe_ranged_or_caster >= 2 {
+                return 0.0;
+            }
+        }
+    }
+    let go = compute_g_open_from_view(view, my_side) as f64;
+    if foe_ranged_or_caster == 1 {
+        0.35 * go
+    } else {
+        go
+    }
+}
+
 pub fn decide_plan_b_on_state(
     state: &FlatBattleState,
     root_uid: usize,
@@ -781,9 +841,9 @@ pub fn decide_plan_b_on_state(
     let fallback_regime = cfg.fallback_regime.min(3);
     let cur_round = state.round as i64;
 
-    // Strictly public observation view for ALL decision statistics (zero FoW leakage!)
-    let pub_state = Box::new(state.clone_public_belief(0, false));
-    let is_pale_co = is_pale_company_rs(&pub_state, 0);
+    // Zero-copy strictly public observation view for ALL decision statistics (zero FoW leakage!)
+    let pub_view = PublicBoardView::from_state(state);
+    let is_pale_co = is_pale_company_view(&pub_view, 0);
 
     // Fast exits for macro mode (1:1 parity with `plan_b_server.rs`)
     if cfg.mode_macro
@@ -828,16 +888,19 @@ pub fn decide_plan_b_on_state(
         };
     }
 
-    // Gather public actor statistics once from `pub_state` (1:1 with `plan_b_server.rs` lines 487-585)
+    // Gather public actor statistics once from `pub_view` (1:1 with `plan_b_server.rs` lines 487-585)
     let mut n_alive_public = 0usize;
     let mut n_vis_foes = 0usize;
     let mut n_vis_ranged = 0usize;
     let mut n_vis_beasts = 0usize;
     let mut n_my_shields = 0usize;
     let mut n_my_ranged = 0usize;
-    for i in 0..pub_state.n_actors {
-        let a = &pub_state.actors[i];
-        if !a.alive() || a.non_combatant() {
+    for i in 0..state.n_actors {
+        if !pub_view.is_alive_public(i) {
+            continue;
+        }
+        let a = &state.actors[i];
+        if a.non_combatant() {
             continue;
         }
         n_alive_public += 1;
@@ -863,19 +926,19 @@ pub fn decide_plan_b_on_state(
     let heavy_beast_rush = n_vis_beasts >= 4 && n_vis_ranged == 0 && n_my_shields >= 2;
 
     let (is_root_chief, is_root_mentor, banner_morale_emergency, r_hp_pct, adj_foes, adj_unhold, min_ally_hp_pct) =
-        if root_uid < pub_state.n_actors {
-            let ra = &pub_state.actors[root_uid];
+        if root_uid < state.n_actors && !pub_view.is_stripped_enemy(root_uid) {
+            let ra = &state.actors[root_uid];
             let hp_pct = (ra.hp as f64) / (ra.hp_max.max(1) as f64);
             let mut af = 0usize;
             let mut au = false;
             let mut min_ahp = 1.0f64;
             let mut ban_em = false;
             let is_ban = (ra.skills & SK_RALLY) != 0;
-            for ai in 0..pub_state.n_actors {
-                let al = &pub_state.actors[ai];
-                if !al.alive() || al.non_combatant() || al.tile < 0 {
+            for ai in 0..state.n_actors {
+                if !pub_view.is_actor_visible(ai) {
                     continue;
                 }
+                let al = &state.actors[ai];
                 if al.side == 0 && !al.is_summon() {
                     let ahp = (al.hp as f64) / (al.hp_max.max(1) as f64);
                     if ahp < min_ahp {
@@ -885,11 +948,11 @@ pub fn decide_plan_b_on_state(
                         && !al.is_undead()
                         && al.morale <= MORALE_WAVERING
                         && ra.tile >= 0
-                        && pub_state.map.tile_dist(ra.tile, al.tile) <= 4
+                        && state.map.tile_dist(ra.tile, al.tile) <= 4
                     {
                         ban_em = true;
                     }
-                } else if al.side == 1 && ra.tile >= 0 && pub_state.map.tile_dist(ra.tile, al.tile) == 1 {
+                } else if al.side == 1 && ra.tile >= 0 && state.map.tile_dist(ra.tile, al.tile) == 1 {
                     af += 1;
                     if (al.effects & EFF_UNHOLD_RACIAL) != 0
                         || (al.flags & FL_IS_ARMORED_UNHOLD) != 0
@@ -941,8 +1004,9 @@ pub fn decide_plan_b_on_state(
     let _exp_guard = ExpectedAfterstateGuard::new(cfg.expected_afterstate);
 
     let mut nn_probs: Option<Vec<f32>> = None;
-    let pre_prune_cands = if !cfg.mode_macro && cfg.capture_4table && root_uid < pub_state.n_actors {
-        generate_candidates_unpruned_rs(&pub_state, root_uid)
+    let pre_prune_cands = if !cfg.mode_macro && cfg.capture_4table && root_uid < state.n_actors {
+        let cs = pub_view.as_public_state_for_cands();
+        generate_candidates_unpruned_rs(cs.as_ref(), root_uid)
     } else {
         Vec::new()
     };
@@ -964,7 +1028,7 @@ pub fn decide_plan_b_on_state(
     if cfg.ranker_ready && (want_root_screen || want_wide_win_screen || !cfg.use_internal_nn_priors) {
         let t_nn = Instant::now();
         if let Ok((logits, probs, v_pre, _vp, _ap, cands_fs, _nent)) =
-            eval_afterstate_single_node(state, root_uid, fallback_regime as u8, cfg.mode_macro, 1.15)
+            eval_afterstate_single_node_with_view(&pub_view, root_uid, None, fallback_regime as u8, cfg.mode_macro, 1.15)
         {
             nn_val = v_pre as f64;
             nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
@@ -1007,8 +1071,9 @@ pub fn decide_plan_b_on_state(
                     target_uid: -1,
                     prio_q: 0,
                 };
+                let fs_pub = pub_view.as_public_state_for_cands();
                 let (fs_mat, fs_mat_c, fs_park, fs_fu) = resolve_scheme_a_plan(
-                    &pub_state,
+                    fs_pub.as_ref(),
                     root_uid,
                     fallback_regime,
                     false,
@@ -1241,7 +1306,7 @@ pub fn decide_plan_b_on_state(
         // Preserves opening protection (`eb_z >= 1.05, tie_eps >= 1.00, eb_min_adv >= 1.00` at `go == 1.0`)
         // even when engaged thresholds (`go < 0.25`) are lowered in Stage 3.2 ablation!
         let (eff_eb_z, eff_tie_eps, eff_eb_min_adv) = if cfg.phase_eb {
-            let go = effective_phase_eb_g_open(&pub_state, root_uid);
+            let go = effective_phase_eb_g_open_view(&pub_view, root_uid);
             let open_z = (cfg.eb_z + 0.30).max(1.05);
             let open_tie = (cfg.tie_eps + 0.50).max(1.00);
             let open_min = (cfg.eb_min_adv + 0.50).max(1.00);
@@ -1256,7 +1321,7 @@ pub fn decide_plan_b_on_state(
         let cand_kinds: Vec<u8> = (0..cand_diff.len())
             .map(|i| res.cands.get(i).map(|c| c.kind).unwrap_or(0))
             .collect();
-        let (eb_idx, eb_score) = if cfg.core_tiebreak && !pub_state.is_mirror {
+        let (eb_idx, eb_score) = if cfg.core_tiebreak && !state.is_mirror {
             let cand_dwin: Vec<f64> = res.cand_dwin.iter().map(|&x| x as f64).collect();
             let cand_dcd: Vec<f64> = res.cand_dcd.iter().map(|&x| x as f64).collect();
             let cand_dcd_se: Vec<f64> = res.cand_dcd_se.iter().map(|&x| x as f64).collect();
@@ -1436,24 +1501,25 @@ pub fn decide_plan_b_on_state(
     if !cfg.mode_macro
         && !override_active
         && best_idx == 0
-        && root_uid < pub_state.n_actors
+        && root_uid < state.n_actors
+        && !pub_view.is_stripped_enemy(root_uid)
         && res.cands.len() >= 2
     {
-        let ra = &pub_state.actors[root_uid];
+        let ra = &state.actors[root_uid];
         if ra.alive() && !ra.is_ranged() && !ra.is_chief() && ra.tile >= 0 {
             let pri_r = AttackProfile::primary_of(ra);
             let mut has_active_standing = false;
-            for j in 0..pub_state.n_actors {
-                let fe = &pub_state.actors[j];
-                if fe.alive()
-                    && !fe.non_combatant()
-                    && !fe.is_immobile_mortar()
+            for j in 0..state.n_actors {
+                if !pub_view.is_actor_visible(j) {
+                    continue;
+                }
+                let fe = &state.actors[j];
+                if !fe.is_immobile_mortar()
                     && fe.side != ra.side
-                    && fe.tile >= 0
                     && fe.morale != MORALE_FLEEING
                 {
-                    let d = pub_state.map.tile_dist(ra.tile, fe.tile);
-                    let dl = (pub_state.map.levels[ra.tile as usize] - pub_state.map.levels[fe.tile as usize]).abs();
+                    let d = state.map.tile_dist(ra.tile, fe.tile);
+                    let dl = (state.map.levels[ra.tile as usize] - state.map.levels[fe.tile as usize]).abs();
                     if d >= pri_r.min_r && d <= pri_r.max_r && dl <= 1 {
                         has_active_standing = true;
                         break;
@@ -1473,11 +1539,11 @@ pub fn decide_plan_b_on_state(
                         continue;
                     }
                     let tu = c.target_uid as usize;
-                    if tu >= pub_state.n_actors || !pub_state.actors[tu].alive() || pub_state.actors[tu].tile < 0 {
+                    if tu >= state.n_actors || !pub_view.is_alive_public(tu) || state.actors[tu].tile < 0 {
                         continue;
                     }
-                    let fe = &pub_state.actors[tu];
-                    if fe.morale != MORALE_FLEEING || zoc_count_at(&pub_state, fe.tile, fe.side) < 1 {
+                    let fe = &state.actors[tu];
+                    if fe.morale != MORALE_FLEEING || pub_view.zoc_count_at(fe.tile, fe.side) < 1 {
                         continue;
                     }
                     if cand_diff[i] >= -0.05 && cand_q[i] + 0.10 >= max_vis_q && cand_q[i] > pick_q {
@@ -1512,8 +1578,9 @@ pub fn decide_plan_b_on_state(
 
     let (base_materialized, materialized_cand, park_after_move, follow_up) = if !cfg.mode_macro {
         let tree_fu = res.root_follow_ups.get(best_idx).copied().flatten();
+        let sa_pub = pub_view.as_public_state_for_cands();
         resolve_scheme_a_plan(
-            &pub_state,
+            sa_pub.as_ref(),
             root_uid,
             regime_idx,
             override_active,
@@ -1791,26 +1858,32 @@ pub fn is_atomic_puct_trigger_rs(
         }
     }
 
-    // Strictly public visible non-fleeing enemies (matches `clone_public_belief`!)
-    let pub_b = b.clone_public_belief(0, false);
+    // Strictly public visible non-fleeing enemies via zero-copy `PublicBoardView` (zero `clone_public_belief`!)
+    let view = PublicBoardView::from_state_no_focus(b);
     let mut vis_enemies: Vec<usize> = Vec::with_capacity(24);
-    for ei in 0..pub_b.n_actors {
-        let e = &pub_b.actors[ei];
-        if e.alive() && !e.non_combatant() && e.side != a.side && e.morale != MORALE_FLEEING {
+    for ei in 0..b.n_actors {
+        if !view.is_alive_public(ei) {
+            continue;
+        }
+        let e = &b.actors[ei];
+        if !e.non_combatant() && e.side != a.side && e.morale != MORALE_FLEEING {
             vis_enemies.push(ei);
         }
     }
     if vis_enemies.is_empty() {
         return (false, false);
     }
-    let my_zoc = zoc_count_at(&pub_b, a.tile, a.side);
+    let my_zoc = view.zoc_count_at(a.tile, a.side);
     if vis_enemies.len() == 1 && b.round <= 4 {
-        let e0 = &pub_b.actors[vis_enemies[0]];
+        let e0 = &b.actors[vis_enemies[0]];
         let mut min_ally_d = 99i32;
-        for ai in 0..pub_b.n_actors {
-            let al = &pub_b.actors[ai];
-            if al.alive() && !al.non_combatant() && al.side == a.side && al.tile >= 0 {
-                min_ally_d = min_ally_d.min(pub_b.map.tile_dist(al.tile, e0.tile));
+        for ai in 0..b.n_actors {
+            if !view.is_actor_visible(ai) {
+                continue;
+            }
+            let al = &b.actors[ai];
+            if al.side == a.side {
+                min_ally_d = min_ally_d.min(b.map.tile_dist(al.tile, e0.tile));
             }
         }
         let sole_threat = e0.is_ranged()
@@ -1826,9 +1899,9 @@ pub fn is_atomic_puct_trigger_rs(
 
     // Pale Mentor spell forks (preserve R1-R2 unengaged free summon / unleash ONLY while charges remain)
     if is_pale_mentor_rs(a) {
-        let has_free_open_sum = ((a.skills & SK_UNLEASH_LICH) != 0 && pub_b.lich_deployed == 0)
-            || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && pub_b.actor_zombie_free(uid) > 0)
-            || ((a.skills & SK_SUMMON_SKEL) != 0 && pub_b.actor_skel_free(uid) > 0);
+        let has_free_open_sum = ((a.skills & SK_UNLEASH_LICH) != 0 && b.lich_deployed == 0)
+            || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && b.actor_zombie_free(uid) > 0)
+            || ((a.skills & SK_SUMMON_SKEL) != 0 && b.actor_skel_free(uid) > 0);
         if b.round <= 2 && my_zoc == 0 && has_free_open_sum {
             return (false, false);
         }
@@ -1875,15 +1948,17 @@ pub fn is_atomic_puct_trigger_rs(
     // Bannerman Rally Protection: NEVER let a non-Rally atomic override preempt a Bannerman
     // when any nearby (<= 4 hexes) living ally is Breaking or Fleeing!
     if (sk & SK_RALLY) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
-        for ai in 0..pub_b.n_actors {
-            let al = &pub_b.actors[ai];
-            if al.alive()
-                && al.side == a.side
+        for ai in 0..b.n_actors {
+            if !view.is_alive_public(ai) {
+                continue;
+            }
+            let al = &b.actors[ai];
+            if al.side == a.side
                 && !al.is_undead()
                 && al.morale <= MORALE_BREAKING
                 && al.tile >= 0
                 && a.tile >= 0
-                && pub_b.map.tile_dist(a.tile, al.tile) <= 4
+                && b.map.tile_dist(a.tile, al.tile) <= 4
             {
                 return (false, false);
             }
@@ -1895,15 +1970,16 @@ pub fn is_atomic_puct_trigger_rs(
             return (true, true);
         }
         if a.tile >= 0 {
-            for &nb in &pub_b.map.neighbors[a.tile as usize] {
+            for &nb in &b.map.neighbors[a.tile as usize] {
                 if nb >= 0 {
-                    let oid = pub_b.occ_actor[nb as usize];
+                    let oid = view.occ_actor_at(nb as usize);
                     if oid >= 0 {
-                        let al = &pub_b.actors[oid as usize];
+                        let oiu = oid as usize;
+                        let al = &b.actors[oiu];
                         let al_hp = (al.hp as f64) / (al.hp_max.max(1) as f64);
-                        if al.alive()
+                        if view.is_alive_public(oiu)
                             && al.side == a.side
-                            && zoc_count_at(&pub_b, al.tile, al.side) >= 1
+                            && view.zoc_count_at(al.tile, al.side) >= 1
                             && (al_hp < 0.58 || is_pale_mentor_rs(al) || al.is_ranged())
                         {
                             return (true, true);
@@ -1926,7 +2002,7 @@ pub fn is_atomic_puct_trigger_rs(
     if (has_net_cc || has_whip_cc) && (my_zoc >= 1 || b.round >= 2) {
         let max_cc_d = if has_whip_cc { 3 } else { 2 };
         for &ei in &vis_enemies {
-            if pub_b.map.tile_dist(a.tile, pub_b.actors[ei].tile) <= max_cc_d {
+            if b.map.tile_dist(a.tile, b.actors[ei].tile) <= max_cc_d {
                 return (true, false);
             }
         }
@@ -1940,8 +2016,8 @@ pub fn is_atomic_puct_trigger_rs(
         && (a.is_undead() || (a.fat_max - a.fat) >= 45)
     {
         for &ei in &vis_enemies {
-            let e = &pub_b.actors[ei];
-            if pub_b.map.tile_dist(a.tile, e.tile) == 1
+            let e = &b.actors[ei];
+            if b.map.tile_dist(a.tile, e.tile) == 1
                 && !e.is_stunned()
                 && !e.is_rooted()
                 && (e.is_2h() || (e.effects & EFF_CHAMPION) != 0)
@@ -1952,8 +2028,8 @@ pub fn is_atomic_puct_trigger_rs(
     }
     if (sk & SK_SPLIT_SHIELD) != 0 && my_zoc >= 1 && a.ap >= 4 {
         for &ei in &vis_enemies {
-            let e = &pub_b.actors[ei];
-            if pub_b.map.tile_dist(a.tile, e.tile) == 1
+            let e = &b.actors[ei];
+            if b.map.tile_dist(a.tile, e.tile) == 1
                 && e.has_shield()
                 && ((e.effects & (EFF_SHIELDWALL | EFF_CHAMPION)) != 0)
             {
@@ -1964,7 +2040,7 @@ pub fn is_atomic_puct_trigger_rs(
 
     let mut min_ed = 999i32;
     for &ei in &vis_enemies {
-        let d = pub_b.map.tile_dist(a.tile, pub_b.actors[ei].tile);
+        let d = b.map.tile_dist(a.tile, b.actors[ei].tile);
         if d < min_ed {
             min_ed = d;
         }
@@ -1974,8 +2050,8 @@ pub fn is_atomic_puct_trigger_rs(
         // 1. Stance vs Attack fork (including facing an adjacent active Riposte threat)
         if my_zoc >= 1 && a.ap >= 3 {
             for &ei in &vis_enemies {
-                let e = &pub_b.actors[ei];
-                if pub_b.map.tile_dist(a.tile, e.tile) == 1
+                let e = &b.actors[ei];
+                if b.map.tile_dist(a.tile, e.tile) == 1
                     && (e.effects & EFF_RIPOSTE) != 0
                     && e.has_zoc()
                 {
@@ -2011,9 +2087,9 @@ pub fn is_atomic_puct_trigger_rs(
         if a.ap >= pri_ap && (!is_rng || my_zoc == 0) {
             let mut n_in_range = 0;
             for &ei in &vis_enemies {
-                let e = &pub_b.actors[ei];
-                let d = pub_b.map.tile_dist(a.tile, e.tile);
-                let dl = (pub_b.map.levels[a.tile as usize] - pub_b.map.levels[e.tile as usize]) as i32;
+                let e = &b.actors[ei];
+                let d = b.map.tile_dist(a.tile, e.tile);
+                let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
                 let max_r_eff = pri_max_r + if is_rng { dl.max(0) } else { 0 };
                 if d >= pri_min_r && d <= max_r_eff && (is_rng || dl.abs() <= 1) {
                     n_in_range += 1;
@@ -2026,8 +2102,8 @@ pub fn is_atomic_puct_trigger_rs(
         // 3. Decapitate / Aimed Shot / Take Aim forks
         if (sk & SK_DECAPITATE) != 0 && my_zoc >= 1 && a.ap >= pri_ap {
             for &ei in &vis_enemies {
-                let e = &pub_b.actors[ei];
-                if pub_b.map.tile_dist(a.tile, e.tile) == 1
+                let e = &b.actors[ei];
+                if b.map.tile_dist(a.tile, e.tile) == 1
                     && (e.hp as f64) / (e.hp_max.max(1) as f64) <= 0.65
                 {
                     return (true, false);
@@ -2052,7 +2128,7 @@ pub fn is_atomic_puct_trigger_rs(
                 return (true, false);
             }
         }
-        if (sk & SK_HOLD_STEADY) != 0 && pub_b.hold_steady_used[(a.side as usize).min(1)] == 0 && a.ap >= 7 {
+        if (sk & SK_HOLD_STEADY) != 0 && b.hold_steady_used[(a.side as usize).min(1)] == 0 && a.ap >= 7 {
             return (true, false);
         }
         if a.disarm_turns == 0
@@ -2094,12 +2170,13 @@ pub fn is_atomic_puct_trigger_rs(
             && a.ap >= 4
             && a.tile >= 0
         {
-            for &nb in &pub_b.map.neighbors[a.tile as usize] {
+            for &nb in &b.map.neighbors[a.tile as usize] {
                 if nb >= 0 {
-                    let oid = pub_b.occ_actor[nb as usize];
+                    let oid = view.occ_actor_at(nb as usize);
                     if oid >= 0 {
-                        let al = &pub_b.actors[oid as usize];
-                        if al.alive()
+                        let oiu = oid as usize;
+                        let al = &b.actors[oiu];
+                        if view.is_alive_public(oiu)
                             && al.side == a.side
                             && (al.is_sleeping() || al.is_rooted() || al.bleed_stacks >= 2)
                         {
@@ -2139,9 +2216,9 @@ pub fn is_atomic_puct_trigger_rs(
             }
         }
         // 5. Opening / Clash-Zone & Endgame kite/cleanup (strictly Non-Pale)
-        if my_zoc == 0 && a.ap >= 4 && !is_pale_company_rs(&pub_b, a.side) {
+        if my_zoc == 0 && a.ap >= 4 && !is_pale_company_view(&view, a.side) {
             let any_wounded_e = vis_enemies.iter().any(|&ei| {
-                let e = &pub_b.actors[ei];
+                let e = &b.actors[ei];
                 (e.hp as f64) / (e.hp_max.max(1) as f64) <= 0.55
             });
             if (b.round <= 4 && a.ap >= 6 && (2..=6).contains(&min_ed))

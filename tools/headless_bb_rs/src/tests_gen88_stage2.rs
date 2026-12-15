@@ -5,7 +5,15 @@
 use crate::combat::*;
 use crate::policy::*;
 use crate::procgen::generate_procedural_battle;
-use crate::search::{compute_afterstate_rs, effective_expected_afterstate_prior, set_expected_afterstate_prior};
+use crate::search::{
+    compute_afterstate_rs, compute_g_open_from_state, compute_g_open_from_view,
+    compute_public_turn_order_rel, compute_public_turn_order_rel_view,
+    effective_expected_afterstate_prior, extract_compact_board_cached,
+    extract_compact_board_legacy_clone, extract_public_cands_meta_from_public,
+    extract_public_cands_meta_only, extract_public_cands_meta_view,
+    extract_public_graph_legacy_clone, extract_public_graph_with_cands,
+    set_expected_afterstate_prior, MAX_NN_CANDS,
+};
 use crate::state::*;
 
 #[test]
@@ -4231,4 +4239,375 @@ fn test_g885_mirror_arena_session_two_instance_lockstep() {
     assert_eq!(res_sess["rounds"].as_u64().unwrap(), res_h2h.rounds as u64);
     assert_eq!(res_sess["p_alive"].as_u64().unwrap(), res_h2h.p_alive as u64);
     assert_eq!(res_sess["e_alive"].as_u64().unwrap(), res_h2h.e_alive as u64);
+}
+
+fn assert_f32_slice_bit_exact(a: &[f32], b: &[f32], label: &str) {
+    assert_eq!(a.len(), b.len(), "{label}: length mismatch ({} vs {})", a.len(), b.len());
+    for (i, (&x, &y)) in a.iter().zip(b.iter()).enumerate() {
+        assert_eq!(
+            x.to_bits(),
+            y.to_bits(),
+            "{label}[{i}]: bit mismatch ({x} [0x{:08x}] vs {y} [0x{:08x}])",
+            x.to_bits(),
+            y.to_bits()
+        );
+    }
+}
+
+fn build_g885_item1_test_battle(seed: u64, with_fog_and_corpses: bool, is_night: bool) -> FlatBattleState {
+    let mut b = crate::procgen::generate_procedural_battle(seed, 2, 0, if with_fog_and_corpses { 2 } else { 0 });
+    std::sync::Arc::make_mut(&mut b.map).is_night = is_night;
+    // Start a round so turn_queue is populated
+    crate::combat::start_new_round(&mut b);
+    if with_fog_and_corpses {
+        // Place visible corpse near Side-0 actor 0 and hidden corpses far away (including tile index >= 512!)
+        let mut s0_tile = 0usize;
+        for i in 0..b.n_actors {
+            if b.actors[i].alive() && b.actors[i].side == 0 && b.actors[i].tile >= 0 {
+                s0_tile = b.actors[i].tile as usize;
+                break;
+            }
+        }
+        // Visible corpse adjacent to Side 0
+        for &nb in &b.map.neighbors[s0_tile] {
+            if nb >= 0 && b.map.static_blocked[nb as usize] == 0 {
+                let nu = nb as usize;
+                b.corpse_tile[nu] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_HIGH_WEP;
+                b.corpse_max_hp[nu] = 140;
+                b.corpse_armor[nu] = 210;
+                break;
+            }
+        }
+        // Hidden corpse at a far tile outside Side-0 vision
+        let n_tiles = b.map.n_tiles.min(MAX_TILES);
+        for t in (0..n_tiles).rev() {
+            if b.map.static_blocked[t] == 0 && b.occ_actor[t] < 0 {
+                let mut far_from_all = true;
+                for ai in 0..b.n_actors {
+                    if b.actors[ai].alive() && b.actors[ai].side == 0 && b.actors[ai].tile >= 0 {
+                        if b.map.tile_dist(b.actors[ai].tile, t as i16) <= b.actors[ai].effective_vision() + 4 {
+                            far_from_all = false;
+                            break;
+                        }
+                    }
+                }
+                if far_from_all {
+                    b.corpse_tile[t] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_GUARD;
+                    b.corpse_max_hp[t] = 185;
+                    b.corpse_armor[t] = 260;
+                    break;
+                }
+            }
+        }
+        // Force at least two Side-1 actors into Fog-of-War & give visible enemy PERK_LONE_WOLF
+        let mut far_tiles: Vec<usize> = Vec::new();
+        for t in (0..n_tiles).rev() {
+            if b.map.static_blocked[t] == 0 && b.occ_actor[t] < 0 {
+                let mut far_from_all = true;
+                for ai in 0..b.n_actors {
+                    if b.actors[ai].alive() && b.actors[ai].side == 0 && b.actors[ai].tile >= 0 {
+                        if b.map.tile_dist(b.actors[ai].tile, t as i16) <= b.actors[ai].effective_vision() + 5 {
+                            far_from_all = false;
+                            break;
+                        }
+                    }
+                }
+                if far_from_all {
+                    far_tiles.push(t);
+                    if far_tiles.len() >= 3 {
+                        break;
+                    }
+                }
+            }
+        }
+        let mut hidden_placed = 0usize;
+        for ei in 0..b.n_actors {
+            if b.actors[ei].alive() && b.actors[ei].side == 1 && !b.actors[ei].non_combatant() && b.actors[ei].tile >= 0 {
+                if hidden_placed < far_tiles.len().min(2) {
+                    let old_t = b.actors[ei].tile as usize;
+                    let new_t = far_tiles[hidden_placed];
+                    if b.occ_actor[old_t] == ei as i16 {
+                        b.occ_actor[old_t] = -1;
+                    }
+                    b.actors[ei].tile = new_t as i16;
+                    b.actors[ei].flags2 &= !FL2_PUBLIC_VIS_ROUND;
+                    b.occ_actor[new_t] = ei as i16;
+                    hidden_placed += 1;
+                } else {
+                    // Make visible enemies carry Lone Wolf + place one adjacent to verify LW parity
+                    b.actors[ei].perks |= PERK_LONE_WOLF;
+                }
+            }
+        }
+    }
+    b
+}
+
+#[test]
+fn test_g885_item1_public_view_features_bit_exact_vs_legacy_clone() {
+    let cases = [
+        (885101u64, true, false, false),
+        (885102u64, true, true, false),
+        (885103u64, false, false, false),
+        (885104u64, true, false, true), // empty turn queue fallback
+        (885105u64, false, true, true),
+    ];
+    for &(seed, with_fog, is_night, clear_tq) in &cases {
+        let mut st = build_g885_item1_test_battle(seed, with_fog, is_night);
+        if clear_tq {
+            st.tq_head = 0;
+            st.tq_tail = 0;
+            st.active_uid = -1;
+        }
+        // Pick a living Side-0 root actor
+        let root_uid = (0..st.n_actors)
+            .find(|&i| st.actors[i].alive() && !st.actors[i].non_combatant() && st.actors[i].side == 0 && st.actors[i].tile >= 0)
+            .expect("living Side-0 root");
+        // Also test squad_focus_uid pointing at a Side-1 actor (both visible and hidden across seeds)
+        if let Some(ei) = (0..st.n_actors).find(|&i| st.actors[i].alive() && st.actors[i].side == 1) {
+            st.squad_focus_uid = ei as i16;
+        }
+
+        let view = PublicBoardView::from_state(&st);
+        let pub_legacy = st.clone_public_belief(0, false);
+
+        // 1. Focus blackboard & turn order bit-exact
+        assert_eq!(view.focus_targets, pub_legacy.focus_targets, "seed={seed}: focus_targets mismatch");
+        let tr_view = compute_public_turn_order_rel_view(&view);
+        let tr_leg = compute_public_turn_order_rel(&pub_legacy);
+        assert_f32_slice_bit_exact(&tr_view, &tr_leg, &format!("seed={seed} turn_order_rel"));
+
+        // 2. g_open & phase_eb bit-exact
+        assert_eq!(
+            compute_g_open_from_view(&view, 0).to_bits(),
+            compute_g_open_from_state(&pub_legacy, 0).to_bits(),
+            "seed={seed}: g_open mismatch"
+        );
+        assert_eq!(
+            crate::plan_b_eval::effective_phase_eb_g_open_view(&view, root_uid).to_bits(),
+            crate::plan_b_eval::effective_phase_eb_g_open(&pub_legacy, root_uid).to_bits(),
+            "seed={seed}: phase_eb_g_open mismatch"
+        );
+
+        // 3. CompactBoardState bit-exact (`ent`, `geom`, `los_u64`, `glob`)
+        let (cb_view, _) = extract_compact_board_cached(&st, None);
+        let (cb_leg, _) = extract_compact_board_legacy_clone(&st, None);
+        assert_eq!(cb_view.n_ent, cb_leg.n_ent, "seed={seed}: compact n_ent");
+        assert_f32_slice_bit_exact(&cb_view.ent, &cb_leg.ent, &format!("seed={seed} compact.ent"));
+        assert_eq!(cb_view.geom, cb_leg.geom, "seed={seed}: compact.geom");
+        assert_eq!(cb_view.los_u64, cb_leg.los_u64, "seed={seed}: compact.los_u64");
+        assert_f32_slice_bit_exact(&cb_view.glob, &cb_leg.glob, &format!("seed={seed} compact.glob"));
+
+        // 4. Full GraphSample bit-exact (`ent_feats`, `pair_feats`, `cand_feats`, `global_feats`)
+        let g_view = extract_public_graph_with_cands(&st, root_uid, None, false);
+        let g_leg = extract_public_graph_legacy_clone(&st, root_uid, None, false);
+        assert_eq!(g_view.n_valid_ent, g_leg.n_valid_ent, "seed={seed}: graph n_valid_ent");
+        assert_eq!(g_view.n_valid_cands, g_leg.n_valid_cands, "seed={seed}: graph n_valid_cands");
+        assert_f32_slice_bit_exact(&g_view.ent_feats, &g_leg.ent_feats, &format!("seed={seed} graph.ent"));
+        assert_f32_slice_bit_exact(&g_view.pair_feats, &g_leg.pair_feats, &format!("seed={seed} graph.pair"));
+        assert_f32_slice_bit_exact(&g_view.cand_feats, &g_leg.cand_feats, &format!("seed={seed} graph.cand"));
+        assert_f32_slice_bit_exact(&g_view.global_feats, &g_leg.global_feats, &format!("seed={seed} graph.glob"));
+
+        // 5. Fast candidate metadata extraction bit-exact
+        let (mc_v, mf_v, mn_v) = extract_public_cands_meta_view(&view, root_uid, None, false);
+        let (mc_l, mf_l, mn_l, _) = extract_public_cands_meta_only(&st, root_uid, None, false);
+        assert_eq!(mn_v, mn_l, "seed={seed}: meta n_valid");
+        assert_eq!(mc_v.len(), mc_l.len(), "seed={seed}: meta cands len");
+        assert_f32_slice_bit_exact(&mf_v, &mf_l, &format!("seed={seed} meta.cand_feats"));
+    }
+}
+
+#[test]
+fn test_g885_item1_public_view_candidates_exact_vs_legacy_clone() {
+    for &seed in &[885201u64, 885202, 885203, 885204] {
+        let with_fog = (seed % 2) == 1;
+        let is_night = (seed % 3) == 0;
+        let st = build_g885_item1_test_battle(seed, with_fog, is_night);
+        let view = PublicBoardView::from_state(&st);
+        let pub_leg = st.clone_public_belief(0, false);
+
+        for uid in 0..st.n_actors {
+            let a = &st.actors[uid];
+            if !a.alive() || a.non_combatant() || a.side != 0 || a.tile < 0 {
+                continue;
+            }
+            let c_state = view.as_public_state_for_cands();
+            let cands_v = generate_candidates_rs(c_state.as_ref(), uid, MAX_NN_CANDS);
+            let cands_l = generate_candidates_rs(&pub_leg, uid, MAX_NN_CANDS);
+            assert_eq!(cands_v.len(), cands_l.len(), "seed={seed} uid={uid}: candidate count mismatch");
+            for (ci, (cv, cl)) in cands_v.iter().zip(cands_l.iter()).enumerate() {
+                assert_eq!(
+                    (cv.kind, cv.slot_idx, cv.dest_tile, cv.target_uid, cv.prio_q),
+                    (cl.kind, cl.slot_idx, cl.dest_tile, cl.target_uid, cl.prio_q),
+                    "seed={seed} uid={uid} cand[{ci}]: action mismatch"
+                );
+            }
+            let (_, cf_v, nv_v) = extract_public_cands_meta_view(&view, uid, Some(&cands_v), false);
+            let (_, cf_l, nv_l) = extract_public_cands_meta_from_public(&pub_leg, uid, Some(&cands_l), false);
+            assert_eq!(nv_v, nv_l);
+            assert_f32_slice_bit_exact(&cf_v, &cf_l, &format!("seed={seed} uid={uid} cands_meta"));
+        }
+    }
+}
+
+#[test]
+fn test_g885_item1_public_view_fow_perturbation_invariance() {
+    let base = build_g885_item1_test_battle(885301, true, true);
+    let view0 = PublicBoardView::from_state(&base);
+    assert!(
+        view0.stripped_enemy_mask != 0 && !view0.all_public,
+        "test setup must include fog-hidden enemies (stripped_enemy_mask={:#x})",
+        view0.stripped_enemy_mask
+    );
+    let hidden_enemies: Vec<usize> = (0..base.n_actors)
+        .filter(|&i| view0.is_stripped_enemy(i))
+        .collect();
+    assert!(!hidden_enemies.is_empty(), "need >=1 fog-hidden enemy");
+    // Verify hidden corpse exists outside Side-0 vision
+    let hidden_corpse_tile = (0..base.map.n_tiles.min(MAX_TILES))
+        .rev()
+        .find(|&t| base.corpse_tile[t] != 0 && view0.corpse_tile_at(t) == 0)
+        .expect("test setup must include a fog-hidden corpse");
+
+    let root_uid = (0..base.n_actors)
+        .find(|&i| base.actors[i].alive() && !base.actors[i].non_combatant() && base.actors[i].side == 0 && base.actors[i].tile >= 0)
+        .expect("living Side-0 root");
+
+    let (cb0, _) = extract_compact_board_cached(&base, None);
+    let g0 = extract_public_graph_with_cands(&base, root_uid, None, false);
+    let (mc0, mf0, mn0) = extract_public_cands_meta_view(&view0, root_uid, None, false);
+    let tr0 = compute_public_turn_order_rel_view(&view0);
+    let go0 = compute_g_open_from_view(&view0, 0);
+
+    // Aggressively perturb EVERY hidden enemy stat, perk, effect, flags, squad_focus_uid, and hidden corpse!
+    let mut pert = base.fast_clone(885302);
+    for &he in &hidden_enemies {
+        pert.actors[he].hp = 13;
+        pert.actors[he].hp_max = 999;
+        pert.actors[he].body_arm = 400;
+        pert.actors[he].head_arm = 350;
+        pert.actors[he].msk = 145;
+        pert.actors[he].rsk = 120;
+        pert.actors[he].mdef = 75;
+        pert.actors[he].rdef = 65;
+        pert.actors[he].init = 220;
+        pert.actors[he].dmg_min = 120;
+        pert.actors[he].dmg_max = 180;
+        pert.actors[he].perks |= PERK_LONE_WOLF | PERK_BATTLE_FORGED | PERK_BERSERK;
+        pert.actors[he].effects |= EFF_CHAMPION | EFF_SHIELDWALL | EFF_RIPOSTE;
+        pert.actors[he].flags |= FL_HVT_CASTER | FL_HVT_ELITE | FL_IS_2H;
+        pert.actors[he].flags2 |= FL2_HAS_CHARGE | FL2_IS_ORC_BERSERKER;
+        pert.actors[he].morale = MORALE_CONFIDENT;
+        pert.actors[he].ap = 9;
+    }
+    // Point squad_focus_uid at a hidden enemy — must NOT leak into focus_targets!
+    pert.squad_focus_uid = hidden_enemies[0] as i16;
+    // Mutate hidden corpse at tile >= 512 (flags, HP, armor) — must NOT leak!
+    pert.corpse_tile[hidden_corpse_tile] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_HIGH_WEP | CORPSE_PALE_SHOT;
+    pert.corpse_max_hp[hidden_corpse_tile] = 450;
+    pert.corpse_armor[hidden_corpse_tile] = 600;
+    // Also spawn a brand-new hidden corpse on another far tile if free
+    if let Some(extra_ct) = (0..pert.map.n_tiles.min(MAX_TILES)).rev().find(|&t| {
+        t != hidden_corpse_tile
+            && pert.corpse_tile[t] == 0
+            && pert.map.static_blocked[t] == 0
+            && (0..pert.n_actors).all(|ai| {
+                !(pert.actors[ai].alive() && pert.actors[ai].side == 0 && pert.actors[ai].tile >= 0)
+                    || pert.map.tile_dist(pert.actors[ai].tile, t as i16) > pert.actors[ai].effective_vision() + 4
+            })
+    }) {
+        pert.corpse_tile[extra_ct] = CORPSE_PRESENT | CORPSE_SOULBIND;
+        pert.corpse_max_hp[extra_ct] = 300;
+        pert.corpse_armor[extra_ct] = 400;
+    }
+
+    let view1 = PublicBoardView::from_state(&pert);
+    assert_eq!(view0.stripped_enemy_mask, view1.stripped_enemy_mask, "hidden enemy mask changed");
+    assert_eq!(view0.vis_corpse_bits, view1.vis_corpse_bits, "visible corpse bitmap leaked hidden corpse");
+    assert_eq!(view0.focus_targets, view1.focus_targets, "hidden squad_focus_uid leaked into focus_targets");
+
+    let (cb1, _) = extract_compact_board_cached(&pert, None);
+    let g1 = extract_public_graph_with_cands(&pert, root_uid, None, false);
+    let (mc1, mf1, mn1) = extract_public_cands_meta_view(&view1, root_uid, None, false);
+    let tr1 = compute_public_turn_order_rel_view(&view1);
+    let go1 = compute_g_open_from_view(&view1, 0);
+
+    assert_eq!(cb0.n_ent, cb1.n_ent);
+    assert_f32_slice_bit_exact(&cb0.ent, &cb1.ent, "fow_pert compact.ent");
+    assert_eq!(cb0.geom, cb1.geom, "fow_pert compact.geom");
+    assert_eq!(cb0.los_u64, cb1.los_u64, "fow_pert compact.los_u64");
+    assert_f32_slice_bit_exact(&cb0.glob, &cb1.glob, "fow_pert compact.glob");
+    assert_f32_slice_bit_exact(&g0.ent_feats, &g1.ent_feats, "fow_pert graph.ent");
+    assert_f32_slice_bit_exact(&g0.pair_feats, &g1.pair_feats, "fow_pert graph.pair");
+    assert_f32_slice_bit_exact(&g0.cand_feats, &g1.cand_feats, "fow_pert graph.cand");
+    assert_f32_slice_bit_exact(&g0.global_feats, &g1.global_feats, "fow_pert graph.glob");
+    assert_f32_slice_bit_exact(&tr0, &tr1, "fow_pert turn_order_rel");
+    assert_eq!(go0.to_bits(), go1.to_bits(), "fow_pert g_open");
+    assert_eq!(mn0, mn1, "fow_pert meta n_valid");
+    assert_eq!(mc0.len(), mc1.len(), "fow_pert meta cands len");
+    assert_f32_slice_bit_exact(&mf0, &mf1, "fow_pert meta cand_feats");
+    for (ci, (c0, c1)) in g0.cands.iter().zip(g1.cands.iter()).enumerate() {
+        assert_eq!(
+            (c0.kind, c0.slot_idx, c0.dest_tile, c0.target_uid, c0.prio_q),
+            (c1.kind, c1.slot_idx, c1.dest_tile, c1.target_uid, c1.prio_q),
+            "fow_pert cand[{ci}] leaked hidden state"
+        );
+    }
+
+    // Explicit 32x32 (1024-tile) map check: verify full 1024-bit `vis_corpse_bits` tracks visible corpses >= 512
+    // with zero truncation while hiding fog corpses >= 512 identically to `clone_public_belief(0, false)`!
+    let mut big_tiles = Vec::with_capacity(1024);
+    for x in 0..32i32 {
+        for y in 0..32i32 {
+            let dirs = if (x & 1) == 0 {
+                [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)]
+            } else {
+                [(0, 1), (1, 1), (1, 0), (0, -1), (-1, 0), (-1, 1)]
+            };
+            let nbs: Vec<[i32; 2]> = dirs.iter().map(|(dx, dy)| [x + dx, y + dy]).collect();
+            big_tiles.push(serde_json::json!([x, y, 0, 0, 0, 0, 0, nbs, 0]));
+        }
+    }
+    let big_snap = serde_json::json!({
+        "map": {"width": 32, "height": 32, "isNight": false, "tiles": big_tiles},
+        "actors": [
+            {
+                "id": 0, "side": "P", "cls": "player", "x": 22, "y": 16,
+                "hp": 80, "hpMax": 80, "fat": 0, "fatMax": 110, "fatRec": 15, "ap": 9, "apMax": 9,
+                "morale": 3, "vision": 6, "flags": ["human"], "perks": [], "effects": [],
+                "props": {"msk": 75, "rsk": 30, "mdef": 15, "rdef": 5, "brav": 60, "init": 100, "dmgMin": 40, "dmgMax": 50},
+                "baseProps": {"msk": 75, "rsk": 30, "mdef": 15, "rdef": 5, "brav": 60, "init": 100},
+                "items": {"body": {"cond": 150, "condMax": 150}, "head": {"cond": 120, "condMax": 120}, "main": {"id": "weapon.noble_sword", "dmgMin": 45, "dmgMax": 50}},
+                "skills": [{"id": "actives.slash", "ap": 4, "fat": 10, "minR": 1, "maxR": 1, "isAtk": true}]
+            },
+            {
+                "id": 1, "side": "E", "cls": "zombie", "x": 24, "y": 16,
+                "hp": 70, "hpMax": 70, "fat": 0, "fatMax": 100, "fatRec": 15, "ap": 9, "apMax": 9,
+                "morale": 3, "vision": 7, "flags": ["undead", "zombie"], "perks": [], "effects": [],
+                "props": {"msk": 55, "rsk": 0, "mdef": 0, "rdef": 0, "brav": 99, "init": 60, "dmgMin": 25, "dmgMax": 35},
+                "baseProps": {"msk": 55, "rsk": 0, "mdef": 0, "rdef": 0, "brav": 99, "init": 60},
+                "items": {"main": {"id": "weapon.hand_axe", "dmgMin": 25, "dmgMax": 35}},
+                "skills": [{"id": "actives.chop", "ap": 4, "fat": 10, "minR": 1, "maxR": 1, "isAtk": true}]
+            }
+        ]
+    }).to_string();
+    let mut big_st = parse_snapshot_json(&big_snap, 885309).expect("32x32 snap");
+    assert_eq!(big_st.map.n_tiles, 1024);
+    let t_vis_hi = (23 * 32 + 16) as usize; // tile 752 (>= 512, distance 1 from Side-0 actor -> visible!)
+    let t_hid_hi = (31 * 32 + 31) as usize; // tile 1023 (>= 512, far outside vision -> hidden!)
+    big_st.corpse_tile[t_vis_hi] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_HIGH_WEP;
+    big_st.corpse_max_hp[t_vis_hi] = 160;
+    big_st.corpse_armor[t_vis_hi] = 220;
+    big_st.corpse_tile[t_hid_hi] = CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_GUARD;
+    big_st.corpse_max_hp[t_hid_hi] = 190;
+    big_st.corpse_armor[t_hid_hi] = 240;
+
+    let big_view = PublicBoardView::from_state(&big_st);
+    assert_eq!(big_view.corpse_tile_at(t_vis_hi), big_st.corpse_tile[t_vis_hi], "visible corpse at tile 752 must NOT be truncated");
+    assert_eq!(big_view.corpse_tile_at(t_hid_hi), 0, "hidden corpse at tile 1023 must be masked");
+    assert_eq!(big_view.n_vis_corpses, 1);
+    let (big_cb_v, _) = extract_compact_board_cached(&big_st, None);
+    let (big_cb_l, _) = extract_compact_board_legacy_clone(&big_st, None);
+    assert_f32_slice_bit_exact(&big_cb_v.ent, &big_cb_l.ent, "32x32 hi-index corpse compact.ent");
+    assert_f32_slice_bit_exact(&big_cb_v.glob, &big_cb_l.glob, "32x32 hi-index corpse compact.glob");
 }

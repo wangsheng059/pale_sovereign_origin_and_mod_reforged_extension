@@ -9,6 +9,7 @@ mod live;
 mod loadout;
 mod map;
 mod names;
+mod public_view;
 mod skills;
 mod snapshot;
 mod stats;
@@ -31,6 +32,7 @@ pub use live::{
 pub use loadout::LiveActorSkillMap;
 pub use map::{FastRng, FlatMap};
 pub use names::{is_soul_species_cls, is_soulbound_cls};
+pub use public_view::PublicBoardView;
 pub use skills::*;
 pub use snapshot::parse_snapshot_json;
 pub use stats::apply_pos_mult_f32;

@@ -8,6 +8,7 @@ use crate::policy::*;
 use crate::procgen::{generate_procedural_battle, GEN80_ENEMY_SCHED, GEN81_ENEMY_SCHED, GEN84_ENEMY_SCHED};
 use crate::state::*;
 use rayon::prelude::*;
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
@@ -331,6 +332,44 @@ pub fn compute_g_open_from_state(b: &FlatBattleState, side: u8) -> f32 {
             for j in 0..b.n_actors {
                 let e = &b.actors[j];
                 if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 {
+                    let d = b.map.tile_dist(a.tile, e.tile) as f32;
+                    if d < min_d {
+                        min_d = d;
+                    }
+                }
+            }
+        }
+    }
+    let r_eng = n_eng / n_melee.max(1.0);
+    let d_min = min_d.min(22.5);
+    let z = 0.85 * (d_min - 2.2) - 5.0 * r_eng;
+    1.0 / (1.0 + (-z).exp())
+}
+
+/// Zero-copy `PublicBoardView` mirror of `compute_g_open_from_state` (100% bit-exact!).
+pub fn compute_g_open_from_view(view: &PublicBoardView<'_>, side: u8) -> f32 {
+    let b = view.raw;
+    let mut n_melee = 0.0f32;
+    let mut n_eng = 0.0f32;
+    let mut min_d = 20.0f32;
+    for i in 0..b.n_actors {
+        if !view.is_actor_visible(i) {
+            continue;
+        }
+        let a = &b.actors[i];
+        if a.side == side {
+            if !a.is_ranged() {
+                n_melee += 1.0;
+                if view.zoc_count_at(a.tile, side) > 0 {
+                    n_eng += 1.0;
+                }
+            }
+            for j in 0..b.n_actors {
+                if !view.is_actor_visible(j) {
+                    continue;
+                }
+                let e = &b.actors[j];
+                if !e.is_immobile_mortar() && e.side != side {
                     let d = b.map.tile_dist(a.tile, e.tile) as f32;
                     if d < min_d {
                         min_d = d;
@@ -960,6 +999,568 @@ fn fill_gen88_public_cols(pub_s: &FlatBattleState, uid: usize, dst6: &mut [f32])
     dst6[5] = col59;
 }
 
+/// Zero-copy `PublicBoardView` mirror of `compute_public_turn_order_rel` (bit-for-bit identical!).
+pub fn compute_public_turn_order_rel_view(view: &PublicBoardView<'_>) -> [f32; MAX_ACTORS] {
+    let raw = view.raw;
+    let mut out = [0.0f32; MAX_ACTORS];
+    let mut ordered: Vec<usize> = Vec::with_capacity(raw.n_actors);
+    let mut in_list = [false; MAX_ACTORS];
+
+    let tile_key = |u: usize| -> (i16, i16) {
+        if u < raw.n_actors && !view.is_stripped_enemy(u) {
+            let t = raw.actors[u].tile;
+            if t >= 0 && (t as usize) < raw.map.n_tiles {
+                return (raw.map.pos_x[t as usize], raw.map.pos_y[t as usize]);
+            }
+        }
+        (i16::MAX, i16::MAX)
+    };
+
+    if view.has_visible_tq || view.active_uid >= 0 {
+        for qi in raw.tq_head..raw.tq_tail {
+            let u = raw.turn_queue[qi] as usize;
+            if u < raw.n_actors && view.is_alive_public(u) {
+                in_list[u] = true;
+            }
+        }
+        if view.active_uid >= 0 {
+            let au = view.active_uid as usize;
+            if au < raw.n_actors && !in_list[au] && view.is_actor_visible(au) {
+                let a = &raw.actors[au];
+                if a.is_turn_done == 0 && !a.is_stunned() {
+                    ordered.push(au);
+                    in_list[au] = true;
+                }
+            }
+        }
+        let mut active_now: Vec<(f32, (i16, i16), usize)> = Vec::new();
+        for i in 0..raw.n_actors {
+            if !in_list[i] && view.is_actor_visible(i) {
+                let a = &raw.actors[i];
+                if a.is_turn_done == 0
+                    && !a.is_stunned()
+                    && a.morale != MORALE_FLEEING
+                    && (a.ap >= 4 || a.can_second_wind_wait())
+                {
+                    active_now.push((a.effective_initiative(), tile_key(i), i));
+                }
+            }
+        }
+        active_now.sort_by(|x, y| {
+            y.0.partial_cmp(&x.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(x.1.cmp(&y.1))
+                .then(x.2.cmp(&y.2))
+        });
+        for (_, _, u) in active_now {
+            ordered.push(u);
+        }
+        for qi in raw.tq_head..raw.tq_tail {
+            let u = raw.turn_queue[qi] as usize;
+            if u < raw.n_actors && view.is_actor_visible(u) {
+                let a = &raw.actors[u];
+                if a.is_turn_done == 0 && !a.is_stunned() && a.morale != MORALE_FLEEING {
+                    ordered.push(u);
+                }
+            }
+        }
+    } else {
+        let mut fallback: Vec<(u8, f32, (i16, i16), usize)> = Vec::with_capacity(raw.n_actors);
+        for i in 0..raw.n_actors {
+            if view.is_actor_visible(i) {
+                let a = &raw.actors[i];
+                if a.is_turn_done == 0 && !a.is_stunned() && a.morale != MORALE_FLEEING {
+                    fallback.push((a.wait_spent, a.effective_initiative(), tile_key(i), i));
+                }
+            }
+        }
+        fallback.sort_by(|x, y| {
+            x.0.cmp(&y.0)
+                .then_with(|| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal))
+                .then(x.2.cmp(&y.2))
+                .then(x.3.cmp(&y.3))
+        });
+        for (_, _, _, u) in fallback {
+            ordered.push(u);
+        }
+    }
+
+    let m = ordered.len().max(1) as f32;
+    for (rank, &u) in ordered.iter().enumerate() {
+        if u < MAX_ACTORS && out[u] == 0.0 {
+            out[u] = (1.0 - (rank as f32) / m).clamp(0.0, 1.0);
+        }
+    }
+    out
+}
+
+#[inline]
+fn fill_gen82_synergy_cols_view(view: &PublicBoardView<'_>, uid: usize, turn_rel: f32, dst6: &mut [f32]) {
+    let a = &view.raw.actors[uid];
+    let not_incap = a.is_turn_done == 0 && !a.is_stunned() && a.morale != MORALE_FLEEING;
+    let can_act = not_incap && (a.ap >= 4 || a.can_second_wind_wait());
+    let rem_ap = if not_incap {
+        (a.ap as f32 / (a.ap_max.max(9) as f32)).clamp(0.0, 1.5)
+    } else {
+        0.0
+    };
+    let has_shred_cc = a.arm_mult >= 1.25
+        || (a.flags2 & (FL2_HAS_HAMMER_WEP | FL2_HAS_MACE_WEP | FL2_HAS_FIREARM | FL2_BAG_THROW_AXE)) != 0
+        || (a.skills
+            & (SK_THROW_NET
+                | SK_STUN
+                | SK_DISARM
+                | SK_SPLIT_SHIELD
+                | SK_SHIELD_BASH
+                | SK_POCKET_SAND
+                | SK_THROW_DIRT
+                | SK_HOOK
+                | SK_PALE_BANSHEE_WAIL
+                | SK_PALE_HORRIFIC_WAIL))
+            != 0
+        || (a.flags & (FL_BAG_NET | FL_BAG_WHIP)) != 0;
+    let ghost_ward_n = (a.pale.ward as f32 / 3.0).clamp(0.0, 1.0);
+    let opp_side = 1 - a.side.min(1);
+    let is_focus = view.is_side_focus_target(opp_side, uid);
+    let is_shaken = !a.is_undead() && (a.morale == MORALE_WAVERING || a.morale == MORALE_BREAKING);
+
+    dst6[0] = turn_rel;
+    dst6[1] = if can_act { 1.0 } else { 0.0 };
+    dst6[2] = rem_ap;
+    dst6[3] = if has_shred_cc { 1.0 } else { 0.0 };
+    dst6[4] = ghost_ward_n;
+    dst6[5] = if is_shaken || is_focus { 1.0 } else { 0.0 };
+}
+
+#[inline]
+pub(crate) fn battle_has_corpse_mechanics_view(view: &PublicBoardView<'_>) -> bool {
+    let raw = view.raw;
+    for i in 0..raw.n_actors {
+        if !view.is_alive_public(i) {
+            continue;
+        }
+        let a = &raw.actors[i];
+        if a.non_combatant() {
+            continue;
+        }
+        if a.is_undead()
+            || a.is_chief()
+            || (a.skills
+                & (SK_RAISE_UNDEAD
+                    | SK_BGP_RAISE
+                    | SK_CORPSE_EXP
+                    | SK_PALE_SOUL_BIND
+                    | SK_PALE_CORPSE_SHOT
+                    | SK_SUMMON_ZOMBIE))
+                != 0
+            || (a.tac_abil_mask & TAC_MON_FEAST) != 0
+            || a.has_skill_slot(SSID_GRUESOME_FEAST)
+            || a.has_skill_slot(SSID_CRUS_SANCTIFY)
+            || a.has_skill_slot(SSID_PALE_SPECIAL)
+        {
+            return true;
+        }
+    }
+    let mut found_special = false;
+    view.for_each_visible_corpse(|t| {
+        if (raw.corpse_tile[t]
+            & (CORPSE_SELF_RES | CORPSE_GUARD | CORPSE_PALE_SHOT | CORPSE_SOULBIND))
+            != 0
+        {
+            found_special = true;
+        }
+    });
+    found_special
+}
+
+#[inline]
+fn corpse_denial_feat_view(view: &PublicBoardView<'_>, tile: usize, has_corpse_mech: bool) -> f32 {
+    if !has_corpse_mech || tile >= view.raw.map.n_tiles {
+        return 0.0;
+    }
+    let cf = view.corpse_tile_at(tile);
+    if cf == 0 {
+        return 0.0;
+    }
+    let mut v = if (cf & CORPSE_SELF_RES) != 0 { 0.55f32 } else { 0.20f32 };
+    if (cf & CORPSE_HIGH_WEP) != 0 {
+        v += 0.45f32;
+    }
+    if view.occ_actor_at(tile) >= 0 {
+        v *= 0.25f32;
+    }
+    v.clamp(0.0, 1.0)
+}
+
+#[inline]
+fn fill_gen84_public_cols_view(
+    view: &PublicBoardView<'_>,
+    uid: usize,
+    has_corpse_mech: bool,
+    dst8: &mut [f32],
+) {
+    let raw = view.raw;
+    let a = &raw.actors[uid];
+    let mobile = !a.is_rooted() && !a.is_stunned() && a.morale != MORALE_FLEEING;
+    let has_chg_lb = (a.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0
+        || (a.skills & SK_JUGGERNAUT_CHARGE) != 0;
+    let mut foe_in_chg_r = false;
+    let mut incoming_chargers = 0i32;
+    if a.tile >= 0 {
+        for oi in 0..raw.n_actors {
+            if !view.is_actor_visible(oi) {
+                continue;
+            }
+            let o = &raw.actors[oi];
+            if o.side == a.side {
+                continue;
+            }
+            let d = raw.map.tile_dist(a.tile, o.tile);
+            if has_chg_lb && d >= 1 && d <= 5 {
+                foe_in_chg_r = true;
+            }
+            if d >= 2
+                && d <= 4
+                && !o.is_rooted()
+                && !o.is_stunned()
+                && o.morale != MORALE_FLEEING
+                && ((o.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0
+                    || (o.skills & SK_JUGGERNAUT_CHARGE) != 0)
+            {
+                incoming_chargers += 1;
+            }
+        }
+    }
+
+    let col46 = if has_chg_lb && mobile && a.fat < a.fat_max.saturating_sub(12) {
+        if foe_in_chg_r { 1.0 } else { 0.5 }
+    } else {
+        0.0
+    };
+    let col47 = if (a.effects & EFF_SPEARWALL) != 0 {
+        1.0
+    } else if (a.effects & EFF_INDOMITABLE) != 0 {
+        0.75
+    } else if (a.skills & (SK_SPEARWALL | SK_INDOMITABLE)) != 0 && a.ap >= 4 {
+        0.35
+    } else {
+        0.0
+    };
+    let col48 = if a.berserk_rage_stacks > 0 {
+        ((a.berserk_rage_stacks as f32) / 5.0).clamp(0.25, 1.0)
+    } else if (a.flags2 & FL2_IS_ORC_BERSERKER) != 0 || (a.effects & EFF_BERSERKER_RAGE) != 0 {
+        0.25
+    } else if (a.perks & PERK_BERSERK) != 0 && a.is_2h() {
+        0.15
+    } else {
+        0.0
+    };
+    let col49 = if a.has_shield() {
+        (a.sh_cond as f32 / 64.0).clamp(0.05, 1.5)
+    } else {
+        0.0
+    };
+    let col50 = if (a.flags & FL_IS_ZOMBIE) != 0 && (a.flags2 & FL2_HAS_SELF_RES) == 0 {
+        1.0
+    } else if a.is_undead() && (a.flags & FL_HVT_CASTER) != 0 {
+        0.5
+    } else {
+        0.0
+    };
+    let mut col51 = 0.0f32;
+    let mut adj_allies = 0i32;
+    if a.tile >= 0 && (a.tile as usize) < raw.map.n_tiles {
+        let tu = a.tile as usize;
+        if has_corpse_mech && view.corpse_tile_at(tu) != 0 {
+            col51 = 1.0;
+        }
+        for dir in 0..6 {
+            let nb = raw.map.neighbors[tu][dir];
+            if nb < 0 {
+                continue;
+            }
+            let nbu = nb as usize;
+            if has_corpse_mech && col51 < 0.5 && view.corpse_tile_at(nbu) != 0 && view.occ_actor_at(nbu) < 0 {
+                let cf = view.corpse_tile_at(nbu);
+                if (cf & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) != 0 {
+                    col51 = 0.5;
+                }
+            }
+            let ou = view.occ_actor_at(nbu);
+            if ou >= 0 && (ou as usize) < raw.n_actors {
+                let oiu = ou as usize;
+                let oa = &raw.actors[oiu];
+                if view.is_alive_public(oiu) && !oa.non_combatant() && oa.side == a.side {
+                    adj_allies += 1;
+                }
+            }
+        }
+    }
+
+    dst8[0] = col46;
+    dst8[1] = col47;
+    dst8[2] = col48;
+    dst8[3] = col49;
+    dst8[4] = col50;
+    dst8[5] = col51;
+    dst8[6] = (adj_allies as f32 / 4.0).clamp(0.0, 1.5);
+    dst8[7] = (incoming_chargers as f32 / 3.0).clamp(0.0, 1.5);
+}
+
+#[inline]
+fn fill_gen88_public_cols_view(view: &PublicBoardView<'_>, uid: usize, dst6: &mut [f32]) {
+    let raw = view.raw;
+    let a = &raw.actors[uid];
+    let my_side = a.side;
+    let a_tile = a.tile;
+    let valid_tile = a_tile >= 0 && (a_tile as usize) < raw.map.n_tiles;
+
+    let free_en_garde = (a.perks2 & PERK2_EN_GARDE) != 0
+        && a.is_2h()
+        && (a.flags2 & FL2_HAS_SWORD_WEP) != 0
+        && a.is_turn_done != 0;
+    let mut col54 = if (a.effects & EFF_RIPOSTE) != 0 || free_en_garde { 1.0f32 } else { 0.0f32 };
+    if (a.effects & EFF_SHIELDWALL) != 0 {
+        let mut linked_sw = false;
+        if valid_tile {
+            for dir in 0..6 {
+                let nb = raw.map.neighbors[a_tile as usize][dir];
+                if nb >= 0 {
+                    let ou = view.occ_actor_at(nb as usize);
+                    if ou >= 0 && (ou as usize) < raw.n_actors {
+                        let oiu = ou as usize;
+                        let oa = &raw.actors[oiu];
+                        if view.is_alive_public(oiu) && !oa.non_combatant() && oa.side == my_side && (oa.effects & EFF_SHIELDWALL) != 0 {
+                            linked_sw = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        col54 += if linked_sw { 1.0 } else { 0.5 };
+    }
+    let duo_active = (a.perks2 & PERK2_DYNAMIC_DUO) != 0 && a.duo_partner_uid >= 0;
+    if (a.effects2 & (EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP)) != 0 || duo_active {
+        col54 += 0.35;
+    }
+    if a.retribution_stacks > 0 {
+        col54 += 0.25 * (a.retribution_stacks as f32).min(4.0);
+    }
+    if a.cmd_link_count >= 7 && a.cmd_share_used == 0 {
+        col54 += 0.40;
+    }
+    if (a.effects & EFF_HOOKED_SHIELD) != 0 || (a.effects2 & EFF2_TAUNTED) != 0 {
+        col54 -= 0.50;
+    }
+    col54 = col54.clamp(-1.5, 2.5);
+
+    let col55 = if a.is_ranged() {
+        let ammo_frac = if a.ammo_max > 0 {
+            (a.ammo as f32 / a.ammo_max as f32).clamp(0.0, 1.0)
+        } else if a.ammo > 0 {
+            (a.ammo as f32 / 10.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let loaded_base = if (a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0 {
+            if (a.flags & FL_IS_LOADED) != 0 { 1.0 } else { 0.0 }
+        } else {
+            0.75
+        };
+        let ta_b = if (a.effects & EFF_TAKE_AIM) != 0 { 0.25 } else { 0.0 };
+        let sb_b = if (a.perks & PERK_STEADY_BRACE) != 0 && (a.effects2 & EFF2_STEADY_BRACE_BROKEN) == 0 {
+            0.25
+        } else {
+            0.0
+        };
+        (loaded_base * ammo_frac + ta_b + sb_b).clamp(0.0, 1.5)
+    } else {
+        0.0
+    };
+
+    let mut unacted_cnt = 0.0f32;
+    let mut aoe_ray = 0.0f32;
+    let mut fire_pen = 0.0f32;
+    if valid_tile {
+        if (a.effects2 & EFF2_IMM_FIRE) == 0
+            && (a_tile as usize) < raw.fire_tile_turns.len()
+            && raw.fire_tile_turns[a_tile as usize] > 0
+        {
+            fire_pen = 0.60;
+        }
+        for oi in 0..raw.n_actors {
+            if !view.is_actor_visible(oi) {
+                continue;
+            }
+            let o = &raw.actors[oi];
+            if o.side == my_side {
+                continue;
+            }
+            if o.is_turn_done != 0 || o.is_stunned() || o.morale == MORALE_FLEEING || o.is_ranged() {
+                continue;
+            }
+            let d = raw.map.tile_dist(a_tile, o.tile);
+            let step_r = if o.is_rooted() {
+                0
+            } else {
+                ((o.ap - o.pri_ap as i16).max(0) / 2).clamp(0, 3) as i32
+            };
+            let threat_r = (o.pri_max_r as i32).max(1) + step_r;
+            if d <= threat_r {
+                unacted_cnt += 1.0;
+            }
+            if d <= 3 && o.is_2h() && (o.skills & (SK_AOE_SPLIT | SK_AOE_SWEEP | SK_AOE_THRESH_REAP)) != 0 {
+                for dir in 0..6 {
+                    let nb = raw.map.neighbors[a_tile as usize][dir];
+                    if nb < 0 { continue; }
+                    let ou = view.occ_actor_at(nb as usize);
+                    if ou >= 0 && (ou as usize) < raw.n_actors && (ou as usize) != uid {
+                        let oiu = ou as usize;
+                        let oa = &raw.actors[oiu];
+                        if view.is_alive_public(oiu) && !oa.non_combatant() && oa.side == my_side && raw.map.tile_dist(nb, o.tile) <= 2 {
+                            aoe_ray += 0.35;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let col56 = ((unacted_cnt / 4.0) + aoe_ray.min(1.0) + fire_pen).clamp(0.0, 2.5);
+
+    let bleed_v = if a.bleed_stacks > 0 || a.bleed_turns > 0 {
+        let per_st = if (a.perks2 & PERK2_BLEEDER) != 0 { 10.0f32 } else { 5.0f32 };
+        ((a.bleed_stacks.max(1) as f32) * per_st / 15.0).min(1.0)
+    } else {
+        0.0
+    };
+    let di_v = if (a.effects & EFF_DEEP_IMPACT) != 0 {
+        let di_mult = (a.deep_impact_pct.clamp(1, 100) as f32) * 0.01;
+        ((1.0 - di_mult) * 2.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let sp_v = ((a.spider_poison_stacks as f32) * 5.0 / 25.0).min(0.8);
+    let fas_v = ((a.from_all_sides_stacks as f32) * 5.0 / 25.0).min(0.8);
+    let mut deb_v = 0.0f32;
+    if (a.effects2 & EFF2_GRAVE_CHILL) != 0 || a.grave_chill_turns > 0 { deb_v += 0.35; }
+    if (a.effects2 & EFF2_SHELLSHOCKED) != 0 || a.shellshocked_turns > 0 { deb_v += 0.35; }
+    if (a.effects2 & EFF2_SANGUINE_CURSE) != 0 || a.sanguine_turns > 0 { deb_v += 0.35; }
+    if a.dismantled_head > 0 || a.dismantled_body > 0 { deb_v += 0.30; }
+    if (a.effects2 & EFF2_WORN_DOWN) != 0 { deb_v += 0.30; }
+    if (a.effects & EFF_DENTED_ARMOR) != 0 { deb_v += 0.25; }
+    if (a.effects & EFF_CURSED) != 0 || a.curse_turns > 0 { deb_v += 0.25; }
+    if a.exploit_mask != 0 || a.head_hunter_ready > 0 { deb_v += 0.25; }
+    let col57 = (bleed_v + di_v + sp_v + fas_v + deb_v).clamp(0.0, 2.5);
+
+    let mut col58 = 0.0f32;
+    if valid_tile {
+        let mut mx_s = 0.0f32;
+        let mut my_s = 0.0f32;
+        let mut m_cnt = 0.0f32;
+        let mut ax_s = 0.0f32;
+        let mut ay_s = 0.0f32;
+        let mut a_cnt = 0.0f32;
+        let mut hg_near = 0i32;
+        for oi in 0..raw.n_actors {
+            if !view.is_actor_visible(oi) {
+                continue;
+            }
+            let o = &raw.actors[oi];
+            if o.side != my_side {
+                continue;
+            }
+            let ox = raw.map.pos_x[o.tile as usize] as f32;
+            let oy = raw.map.pos_y[o.tile as usize] as f32;
+            ax_s += ox;
+            ay_s += oy;
+            a_cnt += 1.0;
+            if !o.is_ranged() && o.morale != MORALE_FLEEING {
+                mx_s += ox;
+                my_s += oy;
+                m_cnt += 1.0;
+            }
+            if oi != uid && raw.map.levels[o.tile as usize] >= 1 && raw.map.tile_dist(a_tile, o.tile) <= 2 {
+                hg_near += 1;
+            }
+        }
+        let (cx, cy) = if m_cnt > 0.0 {
+            (mx_s / m_cnt, my_s / m_cnt)
+        } else if a_cnt > 0.0 {
+            (ax_s / a_cnt, ay_s / a_cnt)
+        } else {
+            (raw.map.pos_x[a_tile as usize] as f32, raw.map.pos_y[a_tile as usize] as f32)
+        };
+        let dx = (raw.map.pos_x[a_tile as usize] as f32 - cx).abs();
+        let dy = (raw.map.pos_y[a_tile as usize] as f32 - cy).abs();
+        let d_cent = dx.max(dy) + 0.5 * dx.min(dy);
+        if d_cent <= 3.0 {
+            col58 += 0.50 * (1.0 - d_cent / 4.0);
+        } else if d_cent > 4.0 {
+            col58 -= 0.25 * (d_cent - 4.0).min(4.0);
+        }
+        if raw.map.levels[a_tile as usize] >= 1 {
+            if hg_near >= 1 {
+                col58 += 0.25 * (hg_near as f32).min(3.0);
+            } else if d_cent > 4.0 {
+                col58 -= 0.35;
+            }
+        }
+    }
+    col58 = col58.clamp(-1.5, 1.5);
+
+    let mut hvt_w = 0.0f32;
+    if a.is_2h() && !a.has_shield() && !a.is_ranged() {
+        hvt_w += 0.55;
+    }
+    if ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) && (a.flags & FL_IS_LOADED) != 0 {
+        hvt_w += 0.60;
+    } else if a.is_ranged() {
+        hvt_w += 0.35;
+    }
+    if (a.flags & FL_HVT_CASTER) != 0 || a.is_chief() {
+        hvt_w += 0.70;
+    }
+    if (a.flags & FL_HVT_ELITE) != 0 {
+        hvt_w += 0.40;
+    }
+    let mut catch_cnt = 0.0f32;
+    if valid_tile && hvt_w > 0.0 {
+        for oi in 0..raw.n_actors {
+            if !view.is_actor_visible(oi) {
+                continue;
+            }
+            let o = &raw.actors[oi];
+            if o.side == my_side || o.morale == MORALE_FLEEING || o.is_stunned() {
+                continue;
+            }
+            let d = raw.map.tile_dist(a_tile, o.tile);
+            if o.is_ranged() {
+                if d <= (o.pri_max_r as i32) + 1 && has_los(&raw.map, o.tile, a_tile) {
+                    catch_cnt += 0.65;
+                }
+            } else {
+                let max_step = if o.is_rooted() { 0 } else { 4 };
+                if d <= (o.pri_max_r as i32) + 2 {
+                    catch_cnt += 1.0;
+                } else if a.morale != MORALE_FLEEING && d <= (o.pri_max_r as i32) + max_step {
+                    catch_cnt += 0.45;
+                }
+            }
+        }
+    }
+    let catch_factor = (catch_cnt / 2.5).clamp(0.0, 1.0);
+    let col59 = (hvt_w * catch_factor).clamp(0.0, 2.0);
+
+    dst6[0] = col54;
+    dst6[1] = col55;
+    dst6[2] = col56;
+    dst6[3] = col57;
+    dst6[4] = col58;
+    dst6[5] = col59;
+}
+
 /// Strictly public, perspective-normalized Entity-Graph + Corpse/Terrain + Candidate feature bundle (Gen 78 v3).
 pub struct GraphSample {
     pub ent_feats: Vec<f32>,    // [MAX_NN_ENTITIES * F_ENT]
@@ -991,13 +1592,374 @@ impl GraphSample {
 }
 
 /// Extract strictly public, perspective-normalized Entity-Graph features from `state`.
-/// Always runs `clone_public_belief(0, false)` first so ZERO fog-hidden enemy OR corpse data can ever leak!
+/// Uses zero-copy `PublicBoardView` so ZERO fog-hidden enemy OR corpse data can ever leak!
 pub fn extract_public_graph(state: &FlatBattleState, root_uid: usize, mode_macro: bool) -> GraphSample {
     extract_public_graph_with_cands(state, root_uid, None, mode_macro)
 }
 
 /// Same as `extract_public_graph`, optionally reusing pre-generated `cands_override` (e.g., `K=5` internal PUCT nodes).
 pub fn extract_public_graph_with_cands(
+    state: &FlatBattleState,
+    root_uid: usize,
+    cands_override: Option<&[CandidateAction]>,
+    mode_macro: bool,
+) -> GraphSample {
+    let view = PublicBoardView::from_state(state);
+    extract_public_graph_with_view(&view, root_uid, cands_override, mode_macro)
+}
+
+/// Zero-copy `PublicBoardView` implementation of `extract_public_graph_with_cands` (bit-for-bit identical!).
+pub fn extract_public_graph_with_view(
+    view: &PublicBoardView<'_>,
+    root_uid: usize,
+    cands_override: Option<&[CandidateAction]>,
+    mode_macro: bool,
+) -> GraphSample {
+    let raw = view.raw;
+    let mut eff_root = root_uid;
+    if eff_root >= raw.n_actors || !view.is_alive_public(eff_root) || raw.actors[eff_root].tile < 0 {
+        eff_root = 0;
+        for i in 0..raw.n_actors {
+            if view.is_actor_visible(i) && raw.actors[i].side == 0 {
+                eff_root = i;
+                break;
+            }
+        }
+    }
+    let r_tile = if eff_root < raw.n_actors && !view.is_stripped_enemy(eff_root) && raw.actors[eff_root].tile >= 0 {
+        raw.actors[eff_root].tile
+    } else {
+        0
+    };
+    let rx = raw.map.pos_x[r_tile as usize] as f32;
+    let ry = raw.map.pos_y[r_tile as usize] as f32;
+    let rl = raw.map.levels[r_tile as usize] as f32;
+
+    let mut has_root = false;
+    let mut ally_pool: Vec<(usize, u8, i32)> = Vec::with_capacity(raw.n_actors);
+    let mut foe_pool: Vec<(usize, u8, i32)> = Vec::with_capacity(raw.n_actors);
+    for i in 0..raw.n_actors {
+        if !view.is_actor_visible(i) {
+            continue;
+        }
+        let a = &raw.actors[i];
+        let d = raw.map.tile_dist(r_tile, a.tile);
+        if i == eff_root {
+            has_root = true;
+        } else if a.side == 0 {
+            let prio = if a.is_chief() { 0u8 } else if (a.flags & FL_SUMMON) == 0 { 1u8 } else { 2u8 };
+            ally_pool.push((i, prio, d));
+        } else {
+            let prio = if (a.flags & FL_HVT_CASTER) != 0 || (a.effects & EFF_CHAMPION) != 0 {
+                0u8
+            } else if (a.flags & FL_HVT_ELITE) != 0 || a.is_ranged() {
+                1u8
+            } else {
+                2u8
+            };
+            foe_pool.push((i, prio, d));
+        }
+    }
+    let pos_key_g = |u: usize| -> (i16, i16) {
+        let t = raw.actors[u].tile as usize;
+        (raw.map.pos_x[t], raw.map.pos_y[t])
+    };
+    ally_pool.sort_by(|x, y| x.1.cmp(&y.1).then(x.2.cmp(&y.2)).then_with(|| pos_key_g(x.0).cmp(&pos_key_g(y.0))).then(x.0.cmp(&y.0)));
+    foe_pool.sort_by(|x, y| x.1.cmp(&y.1).then(x.2.cmp(&y.2)).then_with(|| pos_key_g(x.0).cmp(&pos_key_g(y.0))).then(x.0.cmp(&y.0)));
+
+    let rem_slots = MAX_NN_ACTORS.saturating_sub(if has_root { 1 } else { 0 });
+    let half_foe = 24usize;
+    let mut take_foe = foe_pool.len().min(half_foe);
+    let mut take_ally = ally_pool.len().min(rem_slots.saturating_sub(take_foe));
+    let leftover = rem_slots.saturating_sub(take_foe + take_ally);
+    if leftover > 0 {
+        if foe_pool.len() > take_foe {
+            let add_f = (foe_pool.len() - take_foe).min(leftover);
+            take_foe += add_f;
+        }
+        let leftover2 = rem_slots.saturating_sub(take_foe + take_ally);
+        if leftover2 > 0 && ally_pool.len() > take_ally {
+            take_ally += (ally_pool.len() - take_ally).min(leftover2);
+        }
+    }
+
+    let mut ents: Vec<(usize, i32)> = Vec::with_capacity(MAX_NN_ACTORS);
+    if has_root {
+        ents.push((eff_root, 0));
+    }
+    for &(uid, _, d) in ally_pool.iter().take(take_ally) {
+        ents.push((uid, d));
+    }
+    for &(uid, _, d) in foe_pool.iter().take(take_foe) {
+        ents.push((uid, d));
+    }
+    let n_actors_tok = ents.len();
+
+    let mut uid_to_slot = [-1i16; MAX_ACTORS];
+    let mut ent_feats = vec![0.0f32; MAX_NN_ENTITIES * F_ENT];
+    let mut pair_feats = vec![0.0f32; MAX_NN_ENTITIES * MAX_NN_ENTITIES * F_PAIR];
+    let mut global_feats = vec![0.0f32; F_GLOBAL];
+    let mut tok_meta: Vec<(i16, u8, i32, i32)> = Vec::with_capacity(MAX_NN_ENTITIES);
+
+    let mut my_alive = 0.0f32;
+    let mut foe_vis = 0.0f32;
+    let mut my_ranged = 0.0f32;
+    let mut foe_ranged = 0.0f32;
+    let mut my_hp_s = 0.0f32;
+    let mut foe_hp_s = 0.0f32;
+    let mut my_arm_s = 0.0f32;
+    let mut foe_arm_s = 0.0f32;
+    let mut my_hg_n = 0.0f32;
+    let mut foe_hg_n = 0.0f32;
+    let mut min_front_d = 20.0f32;
+    let mut cx_sum = 0.0f32;
+    let mut cy_sum = 0.0f32;
+
+    let turn_rel_map = compute_public_turn_order_rel_view(view);
+    let has_corpse_mech = battle_has_corpse_mechanics_view(view);
+    for (slot, &(uid, d_root)) in ents.iter().enumerate() {
+        if uid < MAX_ACTORS {
+            uid_to_slot[uid] = slot as i16;
+        }
+        let a = &raw.actors[uid];
+        let is_ally = a.side == 0;
+        let hp_p = a.hp_pct();
+        let ba_p = (a.body_arm as f32) / (a.body_arm_max.max(1) as f32);
+        let ha_p = (a.head_arm as f32) / (a.head_arm_max.max(1) as f32);
+        let fat_p = (a.fat as f32) / (a.fat_max.max(1) as f32);
+        let ap_p = (a.ap as f32) / 9.0;
+        let zoc_n = (view.zoc_count_at(a.tile, a.side) as f32) / 4.0;
+        let a_lvl = raw.map.levels[a.tile as usize] as f32;
+        let lvl_n = (a_lvl - rl) / 3.0;
+        let dmg_avg = 0.5 * ((a.dmg_min + a.dmg_max) as f32) / 100.0;
+
+        let base = slot * F_ENT;
+        ent_feats[base + 0] = if uid == eff_root { 1.0 } else { 0.0 };
+        ent_feats[base + 1] = if is_ally { 1.0 } else { 0.0 };
+        ent_feats[base + 2] = if !is_ally { 1.0 } else { 0.0 };
+        ent_feats[base + 3] = hp_p.clamp(0.0, 2.0);
+        ent_feats[base + 4] = ba_p.clamp(0.0, 1.0);
+        ent_feats[base + 5] = ha_p.clamp(0.0, 1.0);
+        ent_feats[base + 6] = fat_p.clamp(0.0, 1.0);
+        ent_feats[base + 7] = ap_p.clamp(0.0, 1.5);
+        let lw_m = view.actor_lone_wolf_stat_mult(uid);
+        ent_feats[base + 8] = (apply_pos_mult_f32(a.effective_msk() as f32, lw_m) / 100.0).clamp(-0.5, 2.5);
+        ent_feats[base + 9] = (apply_pos_mult_f32(a.effective_rsk() as f32, lw_m) / 100.0).clamp(-0.5, 2.5);
+        ent_feats[base + 10] = (apply_pos_mult_f32(a.effective_mdef(0) as f32, lw_m) / 60.0).clamp(-1.0, 2.5);
+        ent_feats[base + 11] = (apply_pos_mult_f32(a.effective_rdef(0) as f32, lw_m) / 60.0).clamp(-1.0, 2.5);
+        ent_feats[base + 12] = (a.effective_initiative() / 150.0).clamp(0.0, 2.0);
+        ent_feats[base + 13] = dmg_avg.clamp(0.0, 2.0);
+        ent_feats[base + 14] = if a.is_2h() { 1.0 } else { 0.0 };
+        ent_feats[base + 15] = if a.is_ranged() { 1.0 } else { 0.0 };
+        ent_feats[base + 16] = if a.has_shield() { 1.0 } else { 0.0 };
+        ent_feats[base + 17] = if a.is_undead() { 1.0 } else { 0.0 };
+        ent_feats[base + 18] = if a.is_chief() { 1.0 } else { 0.0 };
+        ent_feats[base + 19] = if (a.flags & FL_HVT_CASTER) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 20] = if (a.flags & FL_HVT_ELITE) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 21] = if (a.effects & EFF_CHAMPION) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 22] = if a.is_rooted() { 1.0 } else { 0.0 };
+        ent_feats[base + 23] = if a.is_stunned() { 1.0 } else { 0.0 };
+        ent_feats[base + 24] = if a.disarm_turns > 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 25] = if (a.effects & EFF_SHIELDWALL) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 26] = if (a.effects & EFF_INDOMITABLE) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 27] = if a.morale == MORALE_FLEEING { 1.0 } else { 0.0 };
+        ent_feats[base + 28] = (a.morale as f32) / 5.0;
+        ent_feats[base + 29] = zoc_n;
+        ent_feats[base + 30] = lvl_n;
+        ent_feats[base + 31] = (d_root as f32 / 15.0).min(1.5);
+        ent_feats[base + 32] = if (a.perks & PERK_BATTLE_FORGED) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 33] = if (a.perks & PERK_NIMBLE) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 34] = if (a.perks & PERK_BERSERK) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 35] = if can_use_recover(a) { 1.0 } else { 0.0 };
+        ent_feats[base + 36] = 0.0;
+        ent_feats[base + 37] = 0.0;
+        ent_feats[base + 38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || a.spider_poison_turns > 0 || a.corpse_poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
+        fill_gen82_synergy_cols_view(view, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut ent_feats[base + 40..base + 46]);
+        fill_gen84_public_cols_view(view, uid, has_corpse_mech, &mut ent_feats[base + 46..base + 54]);
+        fill_gen88_public_cols_view(view, uid, &mut ent_feats[base + 54..base + 60]);
+
+        tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
+        cx_sum += raw.map.pos_x[a.tile as usize] as f32;
+        cy_sum += raw.map.pos_y[a.tile as usize] as f32;
+
+        if is_ally {
+            my_alive += 1.0;
+            if a.is_ranged() { my_ranged += 1.0; }
+            if a_lvl >= 1.0 { my_hg_n += 1.0; }
+            my_hp_s += hp_p;
+            my_arm_s += 0.5 * (ba_p + ha_p);
+        } else {
+            foe_vis += 1.0;
+            if a.is_ranged() { foe_ranged += 1.0; }
+            if a_lvl >= 1.0 { foe_hg_n += 1.0; }
+            foe_hp_s += hp_p;
+            foe_arm_s += 0.5 * (ba_p + ha_p);
+            if (d_root as f32) < min_front_d {
+                min_front_d = d_root as f32;
+            }
+        }
+    }
+
+    let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
+    if has_corpse_mech {
+        view.for_each_visible_corpse(|t| {
+            let mut adj_any = if view.occ_actor_at(t) >= 0 { 1i32 } else { 0i32 };
+            for dir in 0..6 {
+                let nb = raw.map.neighbors[t][dir];
+                if nb >= 0 && view.occ_actor_at(nb as usize) >= 0 {
+                    adj_any += 1;
+                }
+            }
+            let val = adj_any * 120 + (raw.corpse_max_hp[t] as i32) + (raw.corpse_armor[t] as i32) / 2;
+            vis_corpses.push((t as i16, val));
+        });
+    }
+    let n_vis_corpses_total = vis_corpses.len() as f32;
+    vis_corpses.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+    let mut corpse_slots: Vec<(i16, i16)> = Vec::with_capacity(MAX_NN_CORPSES);
+    for &(ct, _) in vis_corpses.iter().take(MAX_NN_CORPSES) {
+        if tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        let slot = tok_meta.len();
+        corpse_slots.push((ct, slot as i16));
+        let base = slot * F_ENT;
+        let ctu = ct as usize;
+        let d_root = raw.map.tile_dist(r_tile, ct);
+        ent_feats[base + 3] = (raw.corpse_max_hp[ctu] as f32 / 200.0).clamp(0.0, 2.0);
+        ent_feats[base + 4] = (raw.corpse_armor[ctu] as f32 / 300.0).clamp(0.0, 2.0);
+        ent_feats[base + 29] = if view.occ_actor_at(ctu) >= 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 30] = (raw.map.levels[ctu] as f32 - rl) / 3.0;
+        ent_feats[base + 31] = (d_root as f32 / 15.0).min(1.5);
+        ent_feats[base + 36] = 1.0;
+        ent_feats[base + 51] = corpse_denial_feat_view(view, ctu, has_corpse_mech);
+        tok_meta.push((ct, 2, 0, 0));
+    }
+
+    let n_tot_act = (n_actors_tok.max(1)) as f32;
+    let cx = cx_sum / n_tot_act;
+    let cy = cy_sum / n_tot_act;
+    let mut key_tiles: Vec<(i16, f32, u8)> = Vec::new();
+    for t in 0..raw.map.n_tiles {
+        if raw.map.static_blocked[t] != 0 { continue; }
+        let tx = raw.map.pos_x[t] as f32;
+        let ty = raw.map.pos_y[t] as f32;
+        let d2 = (tx - cx) * (tx - cx) + (ty - cy) * (ty - cy);
+        if d2 > 81.0 { continue; }
+        let lvl = raw.map.levels[t];
+        let mut adj_blk = 0u8;
+        for dir in 0..6 {
+            let nb = raw.map.neighbors[t][dir];
+            if nb < 0 || raw.map.static_blocked[nb as usize] != 0 {
+                adj_blk += 1;
+            }
+        }
+        if lvl >= 1 || adj_blk >= 2 {
+            let score = (lvl as f32) * 10.0 + (adj_blk as f32) * 3.5 - d2 * 0.12;
+            key_tiles.push((t as i16, score, adj_blk));
+        }
+    }
+    key_tiles.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal).then(x.0.cmp(&y.0)));
+    let mut picked_terrain: Vec<i16> = Vec::with_capacity(MAX_NN_TERRAIN);
+    for &(tt, _, adj_blk) in &key_tiles {
+        if picked_terrain.len() >= MAX_NN_TERRAIN || tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        if picked_terrain.iter().any(|&pt| raw.map.tile_dist(pt, tt) <= 1) {
+            continue;
+        }
+        picked_terrain.push(tt);
+        let slot = tok_meta.len();
+        let base = slot * F_ENT;
+        let ttu = tt as usize;
+        let d_root = raw.map.tile_dist(r_tile, tt);
+        ent_feats[base + 29] = (adj_blk as f32) / 4.0;
+        ent_feats[base + 30] = (raw.map.levels[ttu] as f32 - rl) / 3.0;
+        ent_feats[base + 31] = (d_root as f32 / 15.0).min(1.5);
+        ent_feats[base + 32] = if raw.map.bad_terrain[ttu] != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 33] = if raw.map.hides_entity[ttu] != 0 { 1.0 } else { 0.0 };
+        ent_feats[base + 37] = 1.0;
+        tok_meta.push((tt, 2, 0, 0));
+    }
+    let n_ent = tok_meta.len().max(1);
+
+    for i in 0..tok_meta.len() {
+        let (ti, si, min_ri, max_ri) = tok_meta[i];
+        let xi = raw.map.pos_x[ti as usize] as f32 - rx;
+        let yi = raw.map.pos_y[ti as usize] as f32 - ry;
+        let li = raw.map.levels[ti as usize] as f32;
+        for j in 0..tok_meta.len() {
+            let (tj, sj, _, _) = tok_meta[j];
+            let d = raw.map.tile_dist(ti, tj);
+            let xj = raw.map.pos_x[tj as usize] as f32 - rx;
+            let yj = raw.map.pos_y[tj as usize] as f32 - ry;
+            let lj = raw.map.levels[tj as usize] as f32;
+            let off = (i * MAX_NN_ENTITIES + j) * F_PAIR;
+            pair_feats[off + 0] = (d as f32 / 15.0).min(1.5);
+            pair_feats[off + 1] = ((xj - xi) / 20.0).clamp(-1.0, 1.0);
+            pair_feats[off + 2] = ((yj - yi) / 20.0).clamp(-1.0, 1.0);
+            pair_feats[off + 3] = ((lj - li) / 3.0).clamp(-1.0, 1.0);
+            pair_feats[off + 4] = if d == 1 { 1.0 } else { 0.0 };
+            pair_feats[off + 5] = if d <= 9 && has_los(&raw.map, ti, tj) { 1.0 } else { 0.0 };
+            pair_feats[off + 6] = if si == 2 || sj == 2 { 0.0 } else if si == sj { 1.0 } else { -1.0 };
+            pair_feats[off + 7] = if si < 2 && sj < 2 && d >= min_ri && d <= max_ri { 1.0 } else { 0.0 };
+        }
+    }
+
+    global_feats[0] = (raw.round as f32 / 15.0).min(1.5);
+    global_feats[1] = if raw.map.is_night { 1.0 } else { 0.0 };
+    global_feats[2] = my_alive / 16.0;
+    global_feats[3] = foe_vis / 16.0;
+    global_feats[4] = my_ranged / 8.0;
+    global_feats[5] = foe_ranged / 8.0;
+    global_feats[6] = my_hp_s / my_alive.max(1.0);
+    global_feats[7] = foe_hp_s / foe_vis.max(1.0);
+    global_feats[8] = my_arm_s / my_alive.max(1.0);
+    global_feats[9] = foe_arm_s / foe_vis.max(1.0);
+    global_feats[10] = (min_front_d / 15.0).min(1.5);
+    global_feats[11] = ((my_alive - foe_vis) / 12.0).clamp(-1.0, 1.0);
+    global_feats[12] = (n_vis_corpses_total / 8.0).min(2.0);
+    global_feats[13] = (raw.oath as f32) / 2.0;
+    global_feats[14] = my_hg_n / my_alive.max(1.0);
+    global_feats[15] = foe_hg_n / foe_vis.max(1.0);
+
+    let eff_k = effective_max_cands(raw);
+    let cands: Vec<CandidateAction> = if let Some(co) = cands_override {
+        co.iter().copied().take(MAX_NN_CANDS).collect()
+    } else if mode_macro {
+        (0..4u8)
+            .map(|rg| CandidateAction { kind: 20 + rg, slot_idx: -1, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
+            .collect()
+    } else {
+        let c_state = view.as_public_state_for_cands();
+        generate_candidates_rs(c_state.as_ref(), eff_root, eff_k)
+    };
+
+    let mut cand_feats = vec![0.0f32; MAX_NN_CANDS * F_CAND];
+    let n_valid = cands.len().min(MAX_NN_CANDS);
+    fill_cand_feats_view(
+        view,
+        eff_root,
+        &cands[..n_valid],
+        &uid_to_slot,
+        &corpse_slots,
+        rx,
+        ry,
+        rl,
+        &mut cand_feats,
+    );
+
+    GraphSample {
+        ent_feats,
+        pair_feats,
+        cand_feats,
+        global_feats,
+        n_valid_ent: n_ent,
+        n_valid_cands: n_valid,
+        cands,
+    }
+}
+
+/// Legacy `clone_public_belief(0, false)` reference path kept for bit-exact unit-test regression verification.
+#[cfg(test)]
+pub fn extract_public_graph_legacy_clone(
     state: &FlatBattleState,
     root_uid: usize,
     cands_override: Option<&[CandidateAction]>,
@@ -1930,6 +2892,347 @@ fn fill_cand_feats_rs(
         }
         cand_feats[base + 31] = is_corpse_tgt;
     }
+}
+
+/// Zero-copy `PublicBoardView` mirror of `fill_cand_feats_rs` (bit-for-bit identical!).
+#[allow(clippy::too_many_arguments)]
+fn fill_cand_feats_view(
+    view: &PublicBoardView<'_>,
+    eff_root: usize,
+    cands: &[CandidateAction],
+    uid_to_slot: &[i16; MAX_ACTORS],
+    corpse_slots: &[(i16, i16)],
+    rx: f32,
+    ry: f32,
+    rl: f32,
+    cand_feats: &mut [f32],
+) {
+    let raw = view.raw;
+    let stripped_dummy = FlatActor {
+        uid: eff_root as u16,
+        side: 1,
+        flags: FL_NON_COMBATANT,
+        ..FlatActor::default()
+    };
+    let root_idx = eff_root.min(raw.n_actors.saturating_sub(1));
+    let root_a: &FlatActor = if view.is_stripped_enemy(root_idx) {
+        &stripped_dummy
+    } else {
+        &raw.actors[root_idx]
+    };
+    let mut combat_state: Option<Cow<'_, FlatBattleState>> = None;
+
+    for (ci, c) in cands.iter().enumerate() {
+        let base = ci * F_CAND;
+        let bucket = match c.kind {
+            0 => 0,
+            1 | HOLD_PASS_KIND => 1,
+            2 | RELOAD_KIND => 2,
+            3 | 4 | HOLD_STEADY_KIND | SM_STANCE_KIND | COMPANY_ORDER_KIND => 3,
+            TACTICAL_BUFF_KIND => if c.dest_tile == BUFF_SUB_TAUNT { 6 } else { 3 },
+            5 | 14 | 15 | 16 | 18 | 19 | 35 | 43 | 46 | 47 | 48 | 55 | 56
+            | PASSING_STEP_KIND | BGP_FEINT_KIND | DYNAMIC_DUO_SHUFFLE_KIND | DYNAMIC_DUO_SELECT_KIND => 4,
+            6 | 17 | 34 | 45 | BREAK_FREE_KIND | OFFICER_CMD_KIND | ALLY_RESCUE_KIND
+            | THROW_BOMB_KIND | UNLEASH_PET_KIND | RF_NET_PULL_KIND | RALLY_KIND => 5,
+            7 | 8 | 9 | 32 | 33 | HOOK_SHIELD_KIND | LINE_BREAKER_KIND | SM_TACKLE_KIND
+            | GRANT_NIGHT_VISION_KIND | PALE_SOUL_CHAIN_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND => 6,
+            10 | 11 | 12 | 13 | 24 | 25 | 26 | 38 | 39 | 40 | 41 | 42 | 44 | 53 | 54
+            | PALE_CORPSE_SHOT_KIND | PALE_SOUL_STRIKE_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND | VAMPIRE_BITE_KIND
+            | PALE_ARROW_RAIN_KIND | AOE_THRESH_KIND => 7,
+            MON_CRUSADER_KIND => if c.dest_tile == CRUS_SUB_CLEANSE { 5 } else { 7 },
+            20 => 8,
+            21 => 9,
+            22 => 10,
+            23 => 11,
+            _ => 6,
+        };
+        cand_feats[base + bucket] = 1.0;
+        cand_feats[base + 12] = 1.0;
+
+        let is_subtype_dest = (c.kind == 10 && c.dest_tile >= 0)
+            || (c.kind == 45 && c.dest_tile < 0)
+            || matches!(c.kind, 65 | 66 | 67 | 68 | 69 | 79);
+        let is_subtype_target = matches!(c.kind, 24 | 70 | 77);
+
+        let mut tgt_slot: i16 = -1;
+        let mut is_corpse_tgt: f32 = 0.0;
+        let mut geom_tile: i16 = if is_subtype_dest { -1 } else { c.dest_tile };
+
+        if !is_subtype_target && c.target_uid >= 0 && (c.target_uid as usize) < raw.n_actors && root_a.tile >= 0 {
+            let tu = c.target_uid as usize;
+            let ta = &raw.actors[tu];
+            if view.is_alive_public(tu) && ta.tile >= 0 {
+                let d = raw.map.tile_dist(root_a.tile, ta.tile);
+                cand_feats[base + 13] = 1.0;
+                cand_feats[base + 14] = ta.hp_pct().clamp(0.0, 2.0);
+                cand_feats[base + 15] = ((ta.body_arm + ta.head_arm) as f32 / 500.0).clamp(0.0, 1.5);
+                cand_feats[base + 16] = (enemy_threat_score(ta) / 100.0).clamp(0.0, 1.5);
+                cand_feats[base + 17] = (d as f32 / 10.0).clamp(0.0, 1.5);
+                if ta.side != root_a.side {
+                    if let Some(atk_p) = candidate_attack_profile_for_feats(root_a, c) {
+                        let cs = combat_state.get_or_insert_with(|| view.as_public_state_for_combat());
+                        let hc = calc_hitchance(cs.as_ref(), eff_root, tu, &atk_p) as f32 * 0.01;
+                        let (ehp, earm) = expected_damage_against(cs.as_ref(), eff_root, tu, &atk_p);
+                        cand_feats[base + 18] = hc.clamp(0.0, 1.0);
+                        cand_feats[base + 19] = ((ehp + earm * 0.3) / (ta.hp.max(1) as f32)).clamp(0.0, 2.0);
+                    } else if matches!(
+                        c.kind,
+                        6 | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
+                    ) || (c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_TAUNT)
+                    {
+                        cand_feats[base + 18] = 1.0;
+                        cand_feats[base + 19] = 0.0;
+                    }
+                }
+                if tu < MAX_ACTORS && uid_to_slot[tu] >= 0 {
+                    tgt_slot = uid_to_slot[tu];
+                }
+                if geom_tile < 0 || geom_tile == root_a.tile {
+                    geom_tile = ta.tile;
+                }
+            }
+        } else if is_subtype_target
+            && !is_subtype_dest
+            && c.dest_tile >= 0
+            && (c.dest_tile as usize) < raw.map.n_tiles
+            && root_a.tile >= 0
+        {
+            let occ = view.occ_actor_at(c.dest_tile as usize);
+            if occ >= 0 && (occ as usize) < raw.n_actors {
+                let ou = occ as usize;
+                let ta = &raw.actors[ou];
+                if view.is_alive_public(ou) && ta.side != root_a.side && ta.tile >= 0 {
+                    let d = raw.map.tile_dist(root_a.tile, ta.tile);
+                    cand_feats[base + 13] = 1.0;
+                    cand_feats[base + 14] = ta.hp_pct().clamp(0.0, 2.0);
+                    cand_feats[base + 15] = ((ta.body_arm + ta.head_arm) as f32 / 500.0).clamp(0.0, 1.5);
+                    cand_feats[base + 16] = (enemy_threat_score(ta) / 100.0).clamp(0.0, 1.5);
+                    cand_feats[base + 17] = (d as f32 / 10.0).clamp(0.0, 1.5);
+                    cand_feats[base + 18] = 1.0;
+                    if ou < MAX_ACTORS && uid_to_slot[ou] >= 0 {
+                        tgt_slot = uid_to_slot[ou];
+                    }
+                }
+            }
+        }
+        if !is_subtype_dest && c.dest_tile >= 0 && (c.dest_tile as usize) < raw.map.n_tiles {
+            let dtu = c.dest_tile as usize;
+            cand_feats[base + 20] = ((raw.map.levels[dtu] as f32 - rl) / 3.0).clamp(-1.5, 1.5);
+            cand_feats[base + 21] = ((view.zoc_count_at(c.dest_tile, root_a.side) as f32) / 4.0).clamp(0.0, 2.0);
+            cand_feats[base + 22] = if view.corpse_tile_at(dtu) != 0 {
+                ((raw.corpse_max_hp[dtu] as f32) / 200.0).clamp(0.2, 2.0)
+            } else {
+                0.0
+            };
+            if tgt_slot < 0 && (c.kind == 25 || c.kind == 26 || c.kind == MOVE_OCCUPY_CORPSE_KIND || c.kind == PALE_SOUL_BIND_KIND) {
+                for &(ct, sl) in corpse_slots {
+                    if ct == c.dest_tile {
+                        tgt_slot = sl;
+                        is_corpse_tgt = 1.0;
+                        break;
+                    }
+                }
+            }
+        }
+        if geom_tile < 0 && root_a.tile >= 0 {
+            geom_tile = root_a.tile;
+        }
+        cand_feats[base + 23] = if c.kind <= 56 {
+            (c.kind as f32) / 56.0
+        } else {
+            (1.0 + ((c.kind - 56) as f32) / 64.0).clamp(0.0, 2.0)
+        };
+        cand_feats[base + 24] = if tgt_slot >= 0 { (tgt_slot as f32) / 64.0 } else { 0.0 };
+        cand_feats[base + 25] = if tgt_slot >= 0 { 1.0 } else { 0.0 };
+        if geom_tile >= 0 && (geom_tile as usize) < raw.map.n_tiles {
+            let gtu = geom_tile as usize;
+            let gx = raw.map.pos_x[gtu] as f32;
+            let gy = raw.map.pos_y[gtu] as f32;
+            cand_feats[base + 26] = ((gx - rx) / 15.0).clamp(-1.5, 1.5);
+            cand_feats[base + 27] = ((gy - ry) / 15.0).clamp(-1.5, 1.5);
+            let mut adj_allies = 0i32;
+            let mut adj_foes = 0i32;
+            let mut free_nbs = 0i32;
+            let occ_g = view.occ_actor_at(gtu);
+            if occ_g >= 0 {
+                let ou = occ_g as usize;
+                if view.is_alive_public(ou) && raw.actors[ou].side != root_a.side {
+                    adj_foes += 1;
+                }
+            }
+            for dir in 0..6 {
+                let nb = raw.map.neighbors[gtu][dir];
+                if nb < 0 {
+                    continue;
+                }
+                let nbu = nb as usize;
+                let occ_n = view.occ_actor_at(nbu);
+                if occ_n >= 0 {
+                    let ou = occ_n as usize;
+                    if view.is_alive_public(ou) {
+                        if raw.actors[ou].side == root_a.side {
+                            if ou != eff_root {
+                                adj_allies += 1;
+                            }
+                        } else {
+                            adj_foes += 1;
+                        }
+                    }
+                } else if raw.map.static_blocked[nbu] == 0 {
+                    free_nbs += 1;
+                }
+            }
+            cand_feats[base + 28] = (adj_allies as f32 / 4.0).clamp(0.0, 1.5);
+            cand_feats[base + 29] = (adj_foes as f32 / 4.0).clamp(0.0, 2.0);
+            cand_feats[base + 30] = (free_nbs as f32 / 6.0).clamp(0.0, 1.0);
+        }
+        cand_feats[base + 31] = is_corpse_tgt;
+    }
+}
+
+/// Zero-copy `PublicBoardView` mirror of `extract_public_cands_meta_from_public` (bit-for-bit identical!).
+pub fn extract_public_cands_meta_view(
+    view: &PublicBoardView<'_>,
+    root_uid: usize,
+    cands_override: Option<&[CandidateAction]>,
+    mode_macro: bool,
+) -> (Vec<CandidateAction>, Vec<f32>, usize) {
+    let raw = view.raw;
+    let mut eff_root = root_uid;
+    if eff_root >= raw.n_actors || !view.is_alive_public(eff_root) || raw.actors[eff_root].tile < 0 {
+        eff_root = 0;
+        for i in 0..raw.n_actors {
+            if view.is_actor_visible(i) && raw.actors[i].side == 0 {
+                eff_root = i;
+                break;
+            }
+        }
+    }
+    let r_tile = if eff_root < raw.n_actors && !view.is_stripped_enemy(eff_root) && raw.actors[eff_root].tile >= 0 {
+        raw.actors[eff_root].tile
+    } else {
+        0
+    };
+    let rx = raw.map.pos_x[r_tile as usize] as f32;
+    let ry = raw.map.pos_y[r_tile as usize] as f32;
+    let rl = raw.map.levels[r_tile as usize] as f32;
+
+    let mut has_root = false;
+    let mut ally_pool: Vec<(usize, u8, i32)> = Vec::with_capacity(raw.n_actors);
+    let mut foe_pool: Vec<(usize, u8, i32)> = Vec::with_capacity(raw.n_actors);
+    for i in 0..raw.n_actors {
+        if !view.is_actor_visible(i) {
+            continue;
+        }
+        let a = &raw.actors[i];
+        let d = raw.map.tile_dist(r_tile, a.tile);
+        if i == eff_root {
+            has_root = true;
+        } else if a.side == 0 {
+            let prio = if a.is_chief() { 0u8 } else if (a.flags & FL_SUMMON) == 0 { 1u8 } else { 2u8 };
+            ally_pool.push((i, prio, d));
+        } else {
+            let prio = if (a.flags & FL_HVT_CASTER) != 0 || (a.effects & EFF_CHAMPION) != 0 {
+                0u8
+            } else if (a.flags & FL_HVT_ELITE) != 0 || a.is_ranged() {
+                1u8
+            } else {
+                2u8
+            };
+            foe_pool.push((i, prio, d));
+        }
+    }
+    let pos_key_g = |u: usize| -> (i16, i16) {
+        let t = raw.actors[u].tile as usize;
+        (raw.map.pos_x[t], raw.map.pos_y[t])
+    };
+    ally_pool.sort_by(|x, y| x.1.cmp(&y.1).then(x.2.cmp(&y.2)).then_with(|| pos_key_g(x.0).cmp(&pos_key_g(y.0))).then(x.0.cmp(&y.0)));
+    foe_pool.sort_by(|x, y| x.1.cmp(&y.1).then(x.2.cmp(&y.2)).then_with(|| pos_key_g(x.0).cmp(&pos_key_g(y.0))).then(x.0.cmp(&y.0)));
+
+    let rem_slots = MAX_NN_ACTORS.saturating_sub(if has_root { 1 } else { 0 });
+    let mut take_foe = foe_pool.len().min(24usize);
+    let mut take_ally = ally_pool.len().min(rem_slots.saturating_sub(take_foe));
+    let leftover = rem_slots.saturating_sub(take_foe + take_ally);
+    if leftover > 0 {
+        if foe_pool.len() > take_foe {
+            take_foe += (foe_pool.len() - take_foe).min(leftover);
+        }
+        let leftover2 = rem_slots.saturating_sub(take_foe + take_ally);
+        if leftover2 > 0 && ally_pool.len() > take_ally {
+            take_ally += (ally_pool.len() - take_ally).min(leftover2);
+        }
+    }
+
+    let mut uid_to_slot = [-1i16; MAX_ACTORS];
+    let mut slot_cnt = 0usize;
+    if has_root {
+        if eff_root < MAX_ACTORS {
+            uid_to_slot[eff_root] = 0;
+        }
+        slot_cnt = 1;
+    }
+    for &(uid, _, _) in ally_pool.iter().take(take_ally) {
+        if uid < MAX_ACTORS {
+            uid_to_slot[uid] = slot_cnt as i16;
+        }
+        slot_cnt += 1;
+    }
+    for &(uid, _, _) in foe_pool.iter().take(take_foe) {
+        if uid < MAX_ACTORS {
+            uid_to_slot[uid] = slot_cnt as i16;
+        }
+        slot_cnt += 1;
+    }
+
+    let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
+    view.for_each_visible_corpse(|t| {
+        let mut adj_any = if view.occ_actor_at(t) >= 0 { 1i32 } else { 0i32 };
+        for dir in 0..6 {
+            let nb = raw.map.neighbors[t][dir];
+            if nb >= 0 && view.occ_actor_at(nb as usize) >= 0 {
+                adj_any += 1;
+            }
+        }
+        let val = adj_any * 120 + (raw.corpse_max_hp[t] as i32) + (raw.corpse_armor[t] as i32) / 2;
+        vis_corpses.push((t as i16, val));
+    });
+    vis_corpses.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+    let mut corpse_slots: Vec<(i16, i16)> = Vec::with_capacity(MAX_NN_CORPSES);
+    let mut tok_len = slot_cnt;
+    for &(ct, _) in vis_corpses.iter().take(MAX_NN_CORPSES) {
+        if tok_len >= MAX_NN_ENTITIES {
+            break;
+        }
+        corpse_slots.push((ct, tok_len as i16));
+        tok_len += 1;
+    }
+
+    let eff_k = effective_max_cands(raw);
+    let cands: Vec<CandidateAction> = if let Some(co) = cands_override {
+        co.iter().copied().take(MAX_NN_CANDS).collect()
+    } else if mode_macro {
+        (0..4u8)
+            .map(|rg| CandidateAction { kind: 20 + rg, slot_idx: -1, dest_tile: r_tile, target_uid: -1, prio_q: 100 - rg as i16 })
+            .collect()
+    } else {
+        let c_state = view.as_public_state_for_cands();
+        generate_candidates_rs(c_state.as_ref(), eff_root, eff_k)
+    };
+
+    let n_valid = cands.len().min(MAX_NN_CANDS);
+    let mut cand_feats = vec![0.0f32; MAX_NN_CANDS * F_CAND];
+    fill_cand_feats_view(
+        view,
+        eff_root,
+        &cands[..n_valid],
+        &uid_to_slot,
+        &corpse_slots,
+        rx,
+        ry,
+        rl,
+        &mut cand_feats,
+    );
+    (cands, cand_feats, n_valid)
 }
 
 pub fn extract_public_cands_meta_only(
@@ -3010,6 +4313,30 @@ pub(crate) const MIN_EB_PAIRS: u32 = 8;
 
 /// Use the public board before any fog sampling. Match the existing small-contact
 /// budget tiers and also protect a depleted core when summons outnumber it.
+fn needs_contact_coverage_view(view: &PublicBoardView<'_>) -> bool {
+    let raw = view.raw;
+    if raw.legacy_g82 || raw.round <= 2 {
+        return false;
+    }
+    let mut allies = 0;
+    let mut foes = 0;
+    for i in 0..raw.n_actors {
+        if !view.is_alive_public(i) {
+            continue;
+        }
+        let a = &raw.actors[i];
+        if a.non_combatant() || a.is_immobile_mortar() {
+            continue;
+        }
+        if a.side != 0 {
+            foes += 1;
+        } else if i < raw.init_actor_count && !a.is_summon() && !a.is_lich() {
+            allies += 1;
+        }
+    }
+    foes > 0 && (foes <= 7 || allies <= 4)
+}
+
 fn needs_contact_coverage(public: &FlatBattleState) -> bool {
     if public.legacy_g82 || public.round <= 2 {
         return false;
@@ -3041,6 +4368,7 @@ fn coverage_slot(contenders: &[usize], counts: &[u32], scheduled: &[u32]) -> Opt
 fn run_wave_batched_puct_gen79(
     cover_contact: bool,
     beliefs: &[FlatBattleState],
+    n_beliefs_logical: usize,
     root_uid: usize,
     cands: &[CandidateAction],
     priors: &[f32],
@@ -3058,7 +4386,8 @@ fn run_wave_batched_puct_gen79(
     enemy_aggro_mode: u8,
 ) -> ISMCTSResult {
     let k = cands.len();
-    let nb = beliefs.len().max(1);
+    let bel_len = beliefs.len().max(1);
+    let nb = n_beliefs_logical.max(1);
     let max_depth = puct_max_depth.clamp(1, 8);
     let eff_int_nn_depth = if internal_nn_max_depth == 0 {
         max_depth
@@ -3491,7 +4820,7 @@ fn run_wave_batched_puct_gen79(
                 let traj_idx = (wave as usize) * batch_w + wi;
                 let sync_seed = rng_seed
                     ^ ((traj_idx as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
-                let bel = &beliefs[traj_idx % nb];
+                let bel = &beliefs[traj_idx % bel_len];
                 let e_rg = resolve_enemy_regime(enemy_aggro_mode, traj_idx % nb);
                 let c_int = match wi % 3 {
                     0 => 20.0f64,
@@ -4016,7 +5345,7 @@ fn run_wave_batched_puct_gen79(
                 let pair_idx = (wave as usize) * n_pairs + pi;
                 let sync_seed = rng_seed
                     ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
-                let bel = &beliefs[pair_idx % nb];
+                let bel = &beliefs[pair_idx % bel_len];
                 let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
                 let alt = chosen_alts[pi];
                 if s2_sym_crn {
@@ -4356,14 +5685,19 @@ pub fn ismcts_search(
         budget_ms.clamp(5, 980) // Supports <=500ms routine & <=1000ms critical budgets
     };
 
-    // Single public-observation root scrub shared across candidate generation, root NN prior scoring, and search!
-    let pub_root = state.clone_public_belief(0, false);
-    let eff_k = effective_max_cands(&pub_root);
+    // Zero-copy public-observation root view shared across candidate generation, root NN priors, and search!
+    let root_view = PublicBoardView::from_state(state);
+    let eff_k = effective_max_cands(state);
     let cands: Vec<CandidateAction> = if mode_macro {
-        let rt = if root_uid < pub_root.n_actors { pub_root.actors[root_uid].tile } else { 0 };
+        let rt = if root_uid < state.n_actors && !root_view.is_stripped_enemy(root_uid) {
+            state.actors[root_uid].tile
+        } else {
+            0
+        };
         (0..4u8).map(|rg| CandidateAction { kind: 20 + rg, slot_idx: -1, dest_tile: rt, target_uid: -1, prio_q: 100 }).collect()
     } else {
-        generate_candidates_rs(&pub_root, root_uid, eff_k)
+        let c_state = root_view.as_public_state_for_cands();
+        generate_candidates_rs(c_state.as_ref(), root_uid, eff_k)
     };
     let k = cands.len().max(1);
     if k <= 1 {
@@ -4393,22 +5727,28 @@ pub fn ismcts_search(
     }
 
     let nb = n_beliefs.clamp(2, 16);
-    let beliefs: Vec<FlatBattleState> = (0..nb)
-        .map(|bi| {
-            let bs = rng_seed ^ ((bi as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-            state.clone_public_belief(bs, true)
-        })
-        .collect();
+    let beliefs: Vec<FlatBattleState> = if root_view.needs_fog_belief_sampling() {
+        (0..nb)
+            .map(|bi| {
+                let bs = rng_seed ^ ((bi as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                state.clone_public_belief(bs, true)
+            })
+            .collect()
+    } else {
+        // When fog rear-guard sampling cannot trigger (`!had_hidden || round > 4 || n_vis_e == 0`),
+        // all `nb` beliefs are identical modulo `rng` (always overwritten by `fast_clone(sync_seed)`),
+        // so materialize ONE public root state instead of `nb` redundant 55 KiB clones!
+        vec![state.clone_public_belief(0, false)]
+    };
 
-    // Gen 83 Stage 2: When caller omits `cand_priors` and enables NN priors, evaluate root afterstate priors
-    // directly on the ALREADY-parsed `&pub_root` & `&cands` (zero duplicate JSON parse or Dijkstra!).
+    // Gen 83 Stage 2 / Gen 88.5 Item 1: Evaluate root afterstate priors directly on `&root_view` & `&cands`.
     let mut computed_root_priors: Option<Vec<f32>> = cand_priors.map(|p| p.to_vec());
     let mut computed_root_v: f32 = 0.0;
     let mut computed_nn_ms: f64 = 0.0;
     if cand_priors.is_none() && use_internal_nn_priors && has_afterstate_scorer() && ort_eval::has_afterstate_model() {
         let t_nn = Instant::now();
         if let Ok((_logits, probs, v_pre, _vp, _ap, _c, _nent)) =
-            eval_afterstate_single_node_with_public(&pub_root, root_uid, Some(&cands), fallback_regime, mode_macro, 1.15)
+            eval_afterstate_single_node_with_view(&root_view, root_uid, Some(&cands), fallback_regime, mode_macro, 1.15)
         {
             computed_nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
             computed_root_v = v_pre;
@@ -4448,8 +5788,9 @@ pub fn ismcts_search(
     // === ATOMIC MODE: Gen 79/80 Wave-Batched Multi-Unit 4090-Prior Adversarial PUCT ===
     if !mode_macro {
         let mut out_res = run_wave_batched_puct_gen79(
-            needs_contact_coverage(&pub_root),
+            needs_contact_coverage_view(&root_view),
             &beliefs,
+            nb,
             root_uid,
             &cands,
             &priors,
@@ -4490,6 +5831,7 @@ pub fn ismcts_search(
     } else {
         (hard_ms + 4).min(460)
     };
+    let bel_len = beliefs.len().max(1);
     let warmup_n = if state.n_actors >= 24 { nb.min(6) } else { nb.min(8) };
     let warm_scores: Vec<f32> = (0..(k * warmup_n))
         .into_par_iter()
@@ -4498,7 +5840,7 @@ pub fn ismcts_search(
             let ri = idx % warmup_n;
             let sync_seed = rng_seed ^ ((ri as u64 + 1).wrapping_mul(104_729));
             let e_rg = resolve_enemy_regime(enemy_aggro_mode, ri % nb);
-            let mut b = beliefs[ri % nb].fast_clone(sync_seed);
+            let mut b = beliefs[ri % bel_len].fast_clone(sync_seed);
             let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, e_rg, 25, sync_seed, Some(t0), wall_cap_ms);
             sc
         })
@@ -4558,7 +5900,7 @@ pub fn ismcts_search(
                 let bel_i = ((wave as usize) * 3 + ri) % nb;
                 let sync_seed = rng_seed ^ ((wave * 29 + ri as u64 + 1).wrapping_mul(104_729));
                 let e_rg = resolve_enemy_regime(enemy_aggro_mode, bel_i);
-                let mut b = beliefs[bel_i].fast_clone(sync_seed);
+                let mut b = beliefs[bel_i % bel_len].fast_clone(sync_seed);
                 let (_, sc, _) = playout_battle_with_deadline(&mut b, ci as u8, e_rg, 25, sync_seed, Some(t0), wall_cap_ms);
                 sc
             })
@@ -4930,12 +6272,327 @@ pub fn extract_compact_board(state: &FlatBattleState) -> CompactBoardState {
 }
 
 /// Extract compact board state while optionally reusing bit-exact static LoS results from the parent board!
+/// Uses zero-copy `PublicBoardView` (ZERO `clone_public_belief`!).
 pub fn extract_compact_board_cached(
+    state: &FlatBattleState,
+    parent_los: Option<&ParentLosCache>,
+) -> (CompactBoardState, ParentLosCache) {
+    let view = PublicBoardView::from_state(state);
+    extract_compact_board_view(&view, parent_los)
+}
+
+/// Legacy `clone_public_belief(0, false)` reference path kept for bit-exact unit-test verification.
+#[cfg(test)]
+pub fn extract_compact_board_legacy_clone(
     state: &FlatBattleState,
     parent_los: Option<&ParentLosCache>,
 ) -> (CompactBoardState, ParentLosCache) {
     let pub_s = state.clone_public_belief(0, false);
     extract_compact_board_from_public(&pub_s, parent_los)
+}
+
+/// Zero-copy `PublicBoardView` mirror of `extract_compact_board_from_public` (bit-for-bit identical!).
+pub fn extract_compact_board_view(
+    view: &PublicBoardView<'_>,
+    parent_los: Option<&ParentLosCache>,
+) -> (CompactBoardState, ParentLosCache) {
+    let raw = view.raw;
+    let mut sx = 0.0f32;
+    let mut sy = 0.0f32;
+    let mut sl = 0.0f32;
+    let mut cnt = 0.0f32;
+    for i in 0..raw.n_actors {
+        if view.is_actor_visible(i) {
+            let tu = raw.actors[i].tile as usize;
+            sx += raw.map.pos_x[tu] as f32;
+            sy += raw.map.pos_y[tu] as f32;
+            sl += raw.map.levels[tu] as f32;
+            cnt += 1.0;
+        }
+    }
+    let cx = if cnt > 0.0 { sx / cnt } else { 14.0 };
+    let cy = if cnt > 0.0 { sy / cnt } else { 12.0 };
+    let rl = if cnt > 0.0 { sl / cnt } else { 0.0 };
+
+    let mut ally_pool: Vec<(usize, i32, i32)> = Vec::with_capacity(raw.n_actors);
+    let mut foe_pool: Vec<(usize, i32, i32)> = Vec::with_capacity(raw.n_actors);
+    for i in 0..raw.n_actors {
+        if !view.is_actor_visible(i) {
+            continue;
+        }
+        let a = &raw.actors[i];
+        let tx = raw.map.pos_x[a.tile as usize] as f32;
+        let ty = raw.map.pos_y[a.tile as usize] as f32;
+        let d_c = ((tx - cx).abs() + (ty - cy).abs()).round() as i32;
+        let prio = if a.is_chief() { 0 } else if (a.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 { 1 } else if a.is_summon() { 3 } else { 2 };
+        if a.side == 0 {
+            ally_pool.push((i, prio, d_c));
+        } else {
+            foe_pool.push((i, prio, d_c));
+        }
+    }
+    let pos_key_c = |u: usize| -> (i16, i16) {
+        let t = raw.actors[u].tile as usize;
+        (raw.map.pos_x[t], raw.map.pos_y[t])
+    };
+    ally_pool.sort_by(|a, b| a.1.cmp(&b.1).then(a.2.cmp(&b.2)).then_with(|| pos_key_c(a.0).cmp(&pos_key_c(b.0))).then(a.0.cmp(&b.0)));
+    foe_pool.sort_by(|a, b| a.1.cmp(&b.1).then(a.2.cmp(&b.2)).then_with(|| pos_key_c(a.0).cmp(&pos_key_c(b.0))).then(a.0.cmp(&b.0)));
+
+    let half_cap = MAX_NN_ACTORS / 2;
+    let take_ally = ally_pool.len().min(half_cap + half_cap.saturating_sub(foe_pool.len()));
+    let take_foe = foe_pool.len().min(MAX_NN_ACTORS - take_ally);
+
+    let mut tok_meta: Vec<(i16, u8, i32, i32)> = Vec::with_capacity(MAX_NN_ENTITIES);
+    let mut ent = Vec::<f32>::with_capacity(MAX_NN_ENTITIES * F_ENT);
+    let mut my_alive = 0.0f32;
+    let mut foe_vis = 0.0f32;
+    let mut my_ranged = 0.0f32;
+    let mut foe_ranged = 0.0f32;
+    let mut my_hp_s = 0.0f32;
+    let mut foe_hp_s = 0.0f32;
+    let mut my_arm_s = 0.0f32;
+    let mut foe_arm_s = 0.0f32;
+    let mut my_hg_n = 0.0f32;
+    let mut foe_hg_n = 0.0f32;
+
+    let mut ally_tiles: Vec<i16> = Vec::with_capacity(take_ally);
+    let mut foe_tiles: Vec<i16> = Vec::with_capacity(take_foe);
+    let turn_rel_map = compute_public_turn_order_rel_view(view);
+    let has_corpse_mech = battle_has_corpse_mechanics_view(view);
+
+    for &(uid, _, d_c) in ally_pool.iter().take(take_ally).chain(foe_pool.iter().take(take_foe)) {
+        let a = &raw.actors[uid];
+        let is_ally = a.side == 0;
+        let hp_p = a.hp_pct();
+        let ba_p = (a.body_arm as f32) / (a.body_arm_max.max(1) as f32);
+        let ha_p = (a.head_arm as f32) / (a.head_arm_max.max(1) as f32);
+        let fat_p = (a.fat as f32) / (a.fat_max.max(1) as f32);
+        let ap_p = (a.ap as f32) / 9.0;
+        let zoc_n = (view.zoc_count_at(a.tile, a.side) as f32) / 4.0;
+        let a_lvl = raw.map.levels[a.tile as usize] as f32;
+        let lvl_n = (a_lvl - rl) / 3.0;
+        let dmg_avg = 0.5 * ((a.dmg_min + a.dmg_max) as f32) / 100.0;
+
+        let mut row = [0.0f32; F_ENT];
+        row[0] = 0.0;
+        row[1] = if is_ally { 1.0 } else { 0.0 };
+        row[2] = if !is_ally { 1.0 } else { 0.0 };
+        row[3] = hp_p.clamp(0.0, 2.0);
+        row[4] = ba_p.clamp(0.0, 1.0);
+        row[5] = ha_p.clamp(0.0, 1.0);
+        row[6] = fat_p.clamp(0.0, 1.0);
+        row[7] = ap_p.clamp(0.0, 1.5);
+        let lw_m = view.actor_lone_wolf_stat_mult(uid);
+        row[8] = (apply_pos_mult_f32(a.effective_msk() as f32, lw_m) / 100.0).clamp(-0.5, 2.5);
+        row[9] = (apply_pos_mult_f32(a.effective_rsk() as f32, lw_m) / 100.0).clamp(-0.5, 2.5);
+        row[10] = (apply_pos_mult_f32(a.effective_mdef(0) as f32, lw_m) / 60.0).clamp(-1.0, 2.5);
+        row[11] = (apply_pos_mult_f32(a.effective_rdef(0) as f32, lw_m) / 60.0).clamp(-1.0, 2.5);
+        row[12] = (a.effective_initiative() / 150.0).clamp(0.0, 2.0);
+        row[13] = dmg_avg.clamp(0.0, 2.0);
+        row[14] = if a.is_2h() { 1.0 } else { 0.0 };
+        row[15] = if a.is_ranged() { 1.0 } else { 0.0 };
+        row[16] = if a.has_shield() { 1.0 } else { 0.0 };
+        row[17] = if a.is_undead() { 1.0 } else { 0.0 };
+        row[18] = if a.is_chief() { 1.0 } else { 0.0 };
+        row[19] = if (a.flags & FL_HVT_CASTER) != 0 { 1.0 } else { 0.0 };
+        row[20] = if (a.flags & FL_HVT_ELITE) != 0 { 1.0 } else { 0.0 };
+        row[21] = if (a.effects & EFF_CHAMPION) != 0 { 1.0 } else { 0.0 };
+        row[22] = if a.is_rooted() { 1.0 } else { 0.0 };
+        row[23] = if a.is_stunned() { 1.0 } else { 0.0 };
+        row[24] = if a.disarm_turns > 0 { 1.0 } else { 0.0 };
+        row[25] = if (a.effects & EFF_SHIELDWALL) != 0 { 1.0 } else { 0.0 };
+        row[26] = if (a.effects & EFF_INDOMITABLE) != 0 { 1.0 } else { 0.0 };
+        row[27] = if a.morale == MORALE_FLEEING { 1.0 } else { 0.0 };
+        row[28] = (a.morale as f32) / 5.0;
+        row[29] = zoc_n;
+        row[30] = lvl_n;
+        row[31] = (d_c as f32 / 15.0).min(1.5);
+        row[32] = if (a.perks & PERK_BATTLE_FORGED) != 0 { 1.0 } else { 0.0 };
+        row[33] = if (a.perks & PERK_NIMBLE) != 0 { 1.0 } else { 0.0 };
+        row[34] = if (a.perks & PERK_BERSERK) != 0 { 1.0 } else { 0.0 };
+        row[35] = if can_use_recover(a) { 1.0 } else { 0.0 };
+        row[36] = 0.0;
+        row[37] = 0.0;
+        row[38] = if a.possessed_turns > 0 || a.infusion_turns > 0 || a.is_lich() || (a.effects & (EFF_POSSESSED | EFF_INFUSED | EFF_PALE_DEAD_CMD)) != 0 { 1.0 } else { 0.0 };
+        row[39] = if a.curse_turns > 0 || a.prey_turns > 0 || a.knee_arrow_turns > 0 || a.daze_turns > 0 || a.stagger_turns > 0 || a.poison_turns > 0 || a.spider_poison_turns > 0 || a.corpse_poison_turns > 0 || (a.effects & EFF_DISTRACTED) != 0 { 1.0 } else { 0.0 };
+        fill_gen82_synergy_cols_view(view, uid, turn_rel_map[uid.min(MAX_ACTORS - 1)], &mut row[40..46]);
+        fill_gen84_public_cols_view(view, uid, has_corpse_mech, &mut row[46..54]);
+        fill_gen88_public_cols_view(view, uid, &mut row[54..60]);
+        ent.extend_from_slice(&row);
+        tok_meta.push((a.tile, a.side, a.pri_min_r as i32, a.pri_max_r as i32));
+
+        if is_ally {
+            my_alive += 1.0;
+            if a.is_ranged() { my_ranged += 1.0; }
+            if a_lvl >= 1.0 { my_hg_n += 1.0; }
+            my_hp_s += hp_p;
+            my_arm_s += 0.5 * (ba_p + ha_p);
+            ally_tiles.push(a.tile);
+        } else {
+            foe_vis += 1.0;
+            if a.is_ranged() { foe_ranged += 1.0; }
+            if a_lvl >= 1.0 { foe_hg_n += 1.0; }
+            foe_hp_s += hp_p;
+            foe_arm_s += 0.5 * (ba_p + ha_p);
+            foe_tiles.push(a.tile);
+        }
+    }
+
+    let mut min_front_d = 20.0f32;
+    for &at in &ally_tiles {
+        for &ft in &foe_tiles {
+            let d = raw.map.tile_dist(at, ft) as f32;
+            if d < min_front_d { min_front_d = d; }
+        }
+    }
+
+    let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
+    if has_corpse_mech {
+        view.for_each_visible_corpse(|t| {
+            let mut adj_any = if view.occ_actor_at(t) >= 0 { 1i32 } else { 0i32 };
+            for dir in 0..6 {
+                let nb = raw.map.neighbors[t][dir];
+                if nb >= 0 && view.occ_actor_at(nb as usize) >= 0 { adj_any += 1; }
+            }
+            let val = adj_any * 120 + (raw.corpse_max_hp[t] as i32) + (raw.corpse_armor[t] as i32) / 2;
+            vis_corpses.push((t as i16, val));
+        });
+    }
+    let n_vis_corpses_total = vis_corpses.len() as f32;
+    vis_corpses.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+    for &(ct, _) in vis_corpses.iter().take(MAX_NN_CORPSES) {
+        if tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        let ctu = ct as usize;
+        let tx = raw.map.pos_x[ctu] as f32;
+        let ty = raw.map.pos_y[ctu] as f32;
+        let d_c = ((tx - cx).abs() + (ty - cy).abs()).round();
+        let mut row = [0.0f32; F_ENT];
+        row[3] = (raw.corpse_max_hp[ctu] as f32 / 200.0).clamp(0.0, 2.0);
+        row[4] = (raw.corpse_armor[ctu] as f32 / 300.0).clamp(0.0, 2.0);
+        row[29] = if view.occ_actor_at(ctu) >= 0 { 1.0 } else { 0.0 };
+        row[30] = (raw.map.levels[ctu] as f32 - rl) / 3.0;
+        row[31] = (d_c / 15.0).min(1.5);
+        row[36] = 1.0;
+        row[51] = corpse_denial_feat_view(view, ctu, has_corpse_mech);
+        ent.extend_from_slice(&row);
+        tok_meta.push((ct, 2, 0, 0));
+    }
+
+    let mut key_tiles: Vec<(i16, f32, u8)> = Vec::new();
+    for t in 0..raw.map.n_tiles {
+        if raw.map.static_blocked[t] != 0 { continue; }
+        let tx = raw.map.pos_x[t] as f32;
+        let ty = raw.map.pos_y[t] as f32;
+        let d2 = (tx - cx) * (tx - cx) + (ty - cy) * (ty - cy);
+        if d2 > 81.0 { continue; }
+        let lvl = raw.map.levels[t];
+        let mut adj_blk = 0u8;
+        for dir in 0..6 {
+            let nb = raw.map.neighbors[t][dir];
+            if nb < 0 || raw.map.static_blocked[nb as usize] != 0 { adj_blk += 1; }
+        }
+        if lvl >= 1 || adj_blk >= 2 {
+            key_tiles.push((t as i16, (lvl as f32) * 10.0 + (adj_blk as f32) * 3.5 - d2 * 0.12, adj_blk));
+        }
+    }
+    key_tiles.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal).then(x.0.cmp(&y.0)));
+    let mut picked_t: Vec<i16> = Vec::with_capacity(MAX_NN_TERRAIN);
+    for &(tt, _, adj_blk) in &key_tiles {
+        if picked_t.len() >= MAX_NN_TERRAIN || tok_meta.len() >= MAX_NN_ENTITIES { break; }
+        if picked_t.iter().any(|&pt| raw.map.tile_dist(pt, tt) <= 1) { continue; }
+        picked_t.push(tt);
+        let ttu = tt as usize;
+        let tx = raw.map.pos_x[ttu] as f32;
+        let ty = raw.map.pos_y[ttu] as f32;
+        let d_c = ((tx - cx).abs() + (ty - cy).abs()).round();
+        let mut row = [0.0f32; F_ENT];
+        row[29] = (adj_blk as f32) / 4.0;
+        row[30] = (raw.map.levels[ttu] as f32 - rl) / 3.0;
+        row[31] = (d_c / 15.0).min(1.5);
+        row[32] = if raw.map.bad_terrain[ttu] != 0 { 1.0 } else { 0.0 };
+        row[33] = if raw.map.hides_entity[ttu] != 0 { 1.0 } else { 0.0 };
+        row[37] = 1.0;
+        ent.extend_from_slice(&row);
+        tok_meta.push((tt, 2, 0, 0));
+    }
+
+    if tok_meta.is_empty() {
+        ent.extend_from_slice(&[0.0f32; F_ENT]);
+        tok_meta.push((0, 2, 0, 0));
+    }
+    let n_ent = tok_meta.len().min(MAX_NN_ENTITIES);
+    let mut geom = Vec::<i8>::with_capacity(n_ent * 6);
+    let mut los_u64 = vec![0u64; n_ent];
+    for i in 0..n_ent {
+        let (ti, si, min_ri, max_ri) = tok_meta[i];
+        let tu = (ti.max(0) as usize).min(raw.map.n_tiles.saturating_sub(1));
+        geom.push(raw.map.pos_x[tu].clamp(-127, 127) as i8);
+        geom.push(raw.map.pos_y[tu].clamp(-127, 127) as i8);
+        geom.push(raw.map.levels[tu].clamp(-127, 127));
+        geom.push(si as i8);
+        geom.push(min_ri.clamp(0, 15) as i8);
+        geom.push(max_ri.clamp(0, 15) as i8);
+        let mut mask = 0u64;
+        if let Some(cache) = parent_los {
+            let pi = if ti >= 0 && (ti as usize) < MAX_TILES { cache.tile_to_idx[ti as usize] } else { -1 };
+            if pi >= 0 {
+                let p_row = cache.los_u64[pi as usize];
+                for j in 0..n_ent {
+                    let tj = tok_meta[j].0;
+                    let pj = if tj >= 0 && (tj as usize) < MAX_TILES { cache.tile_to_idx[tj as usize] } else { -1 };
+                    if pj >= 0 {
+                        if ((p_row >> (pj as usize)) & 1) != 0 {
+                            mask |= 1u64 << j;
+                        }
+                    } else {
+                        let d = raw.map.tile_dist(ti, tj);
+                        if d <= 9 && has_los(&raw.map, ti, tj) {
+                            mask |= 1u64 << j;
+                        }
+                    }
+                }
+            } else {
+                for j in 0..n_ent {
+                    let tj = tok_meta[j].0;
+                    let d = raw.map.tile_dist(ti, tj);
+                    if d <= 9 && has_los(&raw.map, ti, tj) {
+                        mask |= 1u64 << j;
+                    }
+                }
+            }
+        } else {
+            for j in 0..n_ent {
+                let tj = tok_meta[j].0;
+                let d = raw.map.tile_dist(ti, tj);
+                if d <= 9 && has_los(&raw.map, ti, tj) {
+                    mask |= 1u64 << j;
+                }
+            }
+        }
+        los_u64[i] = mask;
+    }
+
+    let out_cache = ParentLosCache::from_tokens(&tok_meta[..n_ent], &los_u64);
+
+    let mut glob = [0.0f32; F_GLOBAL];
+    glob[0] = (raw.round as f32 / 15.0).min(1.5);
+    glob[1] = if raw.map.is_night { 1.0 } else { 0.0 };
+    glob[2] = my_alive / 16.0;
+    glob[3] = foe_vis / 16.0;
+    glob[4] = my_ranged / 8.0;
+    glob[5] = foe_ranged / 8.0;
+    glob[6] = my_hp_s / my_alive.max(1.0);
+    glob[7] = foe_hp_s / foe_vis.max(1.0);
+    glob[8] = my_arm_s / my_alive.max(1.0);
+    glob[9] = foe_arm_s / foe_vis.max(1.0);
+    glob[10] = (min_front_d / 15.0).min(1.5);
+    glob[11] = ((my_alive - foe_vis) / 12.0).clamp(-1.0, 1.0);
+    glob[12] = (n_vis_corpses_total / 8.0).min(2.0);
+    glob[13] = 0.0;
+    glob[14] = my_hg_n / my_alive.max(1.0);
+    glob[15] = foe_hg_n / foe_vis.max(1.0);
+
+    (CompactBoardState { n_ent: n_ent as u8, ent, geom, los_u64, glob }, out_cache)
 }
 
 /// Extract compact board directly from an ALREADY publicly-masked `pub_s` (avoids redundant `clone_public_belief`!).
@@ -6155,15 +7812,9 @@ pub fn generate_afterstate_records_ext(
 
                     let mut took_custom_action = false;
                     if b.actors[uid].side == 0 && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
-                        // Strictly public observation for candidate generation & NN inputs (ZERO fog leak!)
-                        let pub_b = b.clone_public_belief(0, false);
-                        let mut n_vis_e = 0usize;
-                        for ei in 0..pub_b.n_actors {
-                            let ea = &pub_b.actors[ei];
-                            if ea.alive() && ea.side == 1 && !ea.non_combatant() {
-                                n_vis_e += 1;
-                            }
-                        }
+                        // Zero-copy public view first so rejected/uncontacted turns NEVER clone `FlatBattleState`!
+                        let view_b = PublicBoardView::from_state(&b);
+                        let n_vis_e = view_b.n_vis_enemies as usize;
                         let mut n_tot_e = 0usize;
                         for ei in 0..b.n_actors {
                             let ea = &b.actors[ei];
@@ -6181,7 +7832,8 @@ pub fn generate_afterstate_records_ext(
                         };
 
                         if round_kept < max_per_round && active_contact && round_eligible {
-                            let cands = generate_candidates_rs(&pub_b, uid, MAX_NN_CANDS);
+                            let c_state = view_b.as_public_state_for_cands();
+                            let cands = generate_candidates_rs(c_state.as_ref(), uid, MAX_NN_CANDS);
                             let sample_p = if use_gen82_mcts {
                                 if n_screen == 0 {
                                     0.32f32
@@ -6196,6 +7848,7 @@ pub fn generate_afterstate_records_ext(
                                 0.28f32
                             };
                             if cands.len() >= 2 && rng.next_f32() < sample_p {
+                                let pub_b = c_state.as_ref();
                                 scanned += 1;
                                 let nseed = jseed ^ ((b.round as u64) * 1009 + (uid as u64) * 37 + (scanned as u64) * 13);
 
@@ -6314,16 +7967,16 @@ pub fn generate_afterstate_records_ext(
                                         v_root += pi_vals[ci] * q_sym_vals[ci];
                                     }
 
-                                    let g_meta = extract_public_graph_with_cands(&pub_b, uid, Some(&cands), false);
-                                    let (pre_state, pre_los_cache) = extract_compact_board_cached(&pub_b, None);
+                                    let (_, cand_feats_full, _) = extract_public_cands_meta_view(&view_b, uid, Some(&cands), false);
+                                    let (pre_state, pre_los_cache) = extract_compact_board_view(&view_b, None);
                                     let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
                                     let mut post_states = Vec::with_capacity(cands.len());
                                     let use_exp_afterstate = effective_expected_afterstate_prior();
                                     for c in &cands {
-                                        let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
+                                        let s_post = compute_afterstate_rs(pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
                                         post_states.push(extract_compact_board_cached(&s_post, Some(&pre_los_cache)).0);
                                     }
-                                    let cand_feats = g_meta.cand_feats[..cands.len() * F_CAND].to_vec();
+                                    let cand_feats = cand_feats_full[..cands.len() * F_CAND].to_vec();
 
                                     let best_ci = if use_gen82_mcts && n_screen > 0 && b.round <= 4 {
                                         let mut acc_w = 0.0f32;
@@ -6391,8 +8044,10 @@ pub fn generate_afterstate_records_ext(
                         let dagger_step_p = if use_gen84_ei { 0.55 } else { 0.35 };
                         let dagger_min_prob = if use_gen84_ei { 0.25 } else { 0.35 };
                         if !took_custom_action && use_dagger_job && active_contact && b.round <= dagger_max_r && rng.next_f32() < dagger_step_p {
-                            if let Ok((_, probs, _, _, _, nn_cands, _)) =
-                                eval_afterstate_single_node(&pub_b, uid, REGIME_DEFAULT, false, 1.15)
+                            let dg_view = PublicBoardView::from_state(&b);
+                            let dg_nn = eval_afterstate_single_node_with_view(&dg_view, uid, None, REGIME_DEFAULT, false, 1.15);
+                            drop(dg_view);
+                            if let Ok((_, probs, _, _, _, nn_cands, _)) = dg_nn
                             {
                                 if let Some((best_i, &best_p)) = probs.iter().enumerate().max_by(|a, b| {
                                     a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)
@@ -6774,14 +8429,8 @@ pub fn generate_afterstate_records_fast_g85(
                         if is_mirror_s1_sample {
                             b.flip_perspective();
                         }
-                        let pub_b = b.clone_public_belief(0, false);
-                        let mut n_vis_e = 0usize;
-                        for ei in 0..pub_b.n_actors {
-                            let ea = &pub_b.actors[ei];
-                            if ea.alive() && ea.side == 1 && !ea.non_combatant() {
-                                n_vis_e += 1;
-                            }
-                        }
+                        let view_b = PublicBoardView::from_state(&b);
+                        let n_vis_e = view_b.n_vis_enemies as usize;
                         let mut n_tot_e = 0usize;
                         let mut n_act_p = 0usize;
                         let mut n_act_e = 0usize;
@@ -6822,14 +8471,16 @@ pub fn generate_afterstate_records_fast_g85(
                             };
                             if pregate_ok && rng.next_f32() < sample_p {
                                 let cand_cap = if use_layer_b { 16usize } else { MAX_NN_CANDS };
-                                let cands = generate_candidates_rs(&pub_b, uid, cand_cap);
+                                let c_state = view_b.as_public_state_for_cands();
+                                let pub_b = c_state.as_ref();
+                                let cands = generate_candidates_rs(pub_b, uid, cand_cap);
                                 if cands.len() >= 2 {
                                 scanned += 1;
                                 let k = cands.len();
                                 let nseed = jseed ^ ((b.round as u64) * 1009 + (uid as u64) * 37 + (scanned as u64) * 13);
 
-                                // Layer A2: Extract directly from ALREADY-masked `pub_b` & `s_post` (zero redundant `clone_public_belief`!)
-                                let (pre_state, pre_los_cache) = extract_compact_board_from_public(&pub_b, None);
+                                // Layer A2 / Gen 88.5 Item 1: Zero-copy `PublicBoardView` extraction!
+                                let (pre_state, pre_los_cache) = extract_compact_board_view(&view_b, None);
                                 let det_seed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
                                 let mut post_states: Vec<CompactBoardState> = Vec::new();
                                 let mut post_nmax: usize = (pre_state.n_ent as usize).max(16);
@@ -6837,8 +8488,8 @@ pub fn generate_afterstate_records_fast_g85(
                                     post_states.reserve(k);
                                     let use_exp_afterstate = effective_expected_afterstate_prior();
                                     for c in &cands {
-                                        let s_post = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
-                                        let cb = extract_compact_board_from_public(&s_post, Some(&pre_los_cache)).0;
+                                        let s_post = compute_afterstate_rs(pub_b, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
+                                        let cb = extract_compact_board_cached(&s_post, Some(&pre_los_cache)).0;
                                         let ne = cb.n_ent as usize;
                                         if ne > post_nmax { post_nmax = ne; }
                                         post_states.push(cb);
@@ -7184,29 +8835,45 @@ pub fn generate_afterstate_records_fast_g85(
                                 (0.18f32, 6usize, 0.025f32)
                             };
                             if !took_custom_action && use_dagger_job && active_contact && b.round <= 16 && rng.next_f32() < dg_turn_p {
-                                let cands = generate_candidates_rs(&pub_b, uid, dg_k);
-                                if cands.len() >= 2 {
-                                    let (_, pre_los) = extract_compact_board_from_public(&pub_b, None);
-                                    let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
-                                    let mut pbs = Vec::with_capacity(cands.len());
-                                    let mut nm = 16usize;
-                                    let use_exp_afterstate = effective_expected_afterstate_prior();
-                                    for c in &cands {
-                                        let sp = compute_afterstate_rs(&pub_b, uid, c, REGIME_DEFAULT, dseed, false, use_exp_afterstate);
-                                        let cb = extract_compact_board_from_public(&sp, Some(&pre_los)).0;
-                                        let ne = cb.n_ent as usize;
-                                        if ne > nm { nm = ne; }
-                                        pbs.push(cb);
-                                    }
-                                    if let Ok((vr, _)) = ort_eval::eval_afterstate_batched_gpu(&pbs, nm, false) {
-                                        if let Some((bi, &bv)) = vr.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)) {
-                                            if bi > 0 && bv > vr[0] + dg_thr {
-                                                let r_act = execute_candidate_rs(&mut b, uid, &cands[bi], REGIME_DEFAULT);
-                                                if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
-                                                if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
-                                            }
+                                let dg_pick: Option<CandidateAction> = {
+                                    let dg_view = PublicBoardView::from_state(&b);
+                                    let dg_cs = dg_view.as_public_state_for_cands();
+                                    let dg_pub = dg_cs.as_ref();
+                                    let cands = generate_candidates_rs(dg_pub, uid, dg_k);
+                                    if cands.len() >= 2 {
+                                        let (_, pre_los) = extract_compact_board_view(&dg_view, None);
+                                        let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+                                        let mut pbs = Vec::with_capacity(cands.len());
+                                        let mut nm = 16usize;
+                                        let use_exp_afterstate = effective_expected_afterstate_prior();
+                                        for c in &cands {
+                                            let sp = compute_afterstate_rs(dg_pub, uid, c, REGIME_DEFAULT, dseed, false, use_exp_afterstate);
+                                            let cb = extract_compact_board_cached(&sp, Some(&pre_los)).0;
+                                            let ne = cb.n_ent as usize;
+                                            if ne > nm { nm = ne; }
+                                            pbs.push(cb);
                                         }
+                                        if let Ok((vr, _)) = ort_eval::eval_afterstate_batched_gpu(&pbs, nm, false) {
+                                            if let Some((bi, &bv)) = vr.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)) {
+                                                if bi > 0 && bv > vr[0] + dg_thr {
+                                                    Some(cands[bi])
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
                                     }
+                                };
+                                if let Some(pick_c) = dg_pick {
+                                    let r_act = execute_candidate_rs(&mut b, uid, &pick_c, REGIME_DEFAULT);
+                                    if r_act == 2 { wait_actor_turn(&mut b, uid); continue; }
+                                    if r_act == 0 { b.actors[uid].is_turn_done = 1; on_actor_turn_end(&mut b, uid); continue; }
                                 }
                             }
                         } else if !took_custom_action {
@@ -7244,18 +8911,20 @@ pub fn generate_afterstate_records_fast_g85(
                             let sym_act: Option<u8> = {
                                 b.flip_perspective();
                                 let mut out_act = None;
-                                let pub_m = b.clone_public_belief(jseed ^ (uid as u64), false);
-                                let cands = generate_candidates_rs(&pub_m, uid, 10);
+                                let view_m = PublicBoardView::from_state(&b);
+                                let c_state_m = view_m.as_public_state_for_cands();
+                                let pub_m = c_state_m.as_ref();
+                                let cands = generate_candidates_rs(pub_m, uid, 10);
                                 if cands.len() >= 2 {
-                                    let (pre_cb, pre_los) = extract_compact_board_from_public(&pub_m, None);
+                                    let (pre_cb, pre_los) = extract_compact_board_view(&view_m, None);
                                     let dseed = ((b.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_8888;
                                     let mut all_cbs = Vec::with_capacity(1 + cands.len());
                                     let mut nm = (pre_cb.n_ent as usize).max(16);
                                     let use_exp = effective_expected_afterstate_prior();
                                     all_cbs.push(pre_cb);
                                     for c in &cands {
-                                        let sp = compute_afterstate_rs(&pub_m, uid, c, REGIME_DEFAULT, dseed, false, use_exp);
-                                        let cb = extract_compact_board_from_public(&sp, Some(&pre_los)).0;
+                                        let sp = compute_afterstate_rs(pub_m, uid, c, REGIME_DEFAULT, dseed, false, use_exp);
+                                        let cb = extract_compact_board_cached(&sp, Some(&pre_los)).0;
                                         let ne = cb.n_ent as usize;
                                         if ne > nm { nm = ne; }
                                         all_cbs.push(cb);
@@ -7264,7 +8933,7 @@ pub fn generate_afterstate_records_fast_g85(
                                         let k = cands.len();
                                         let d_m = if emb.len() >= (1 + k) { emb.len() / (1 + k) } else { 0 };
                                         let a_s = if !aux.is_empty() { aux.len() / (1 + k) } else { 0 };
-                                        let (_, cand_feats_full, _) = extract_public_cands_meta_from_public(&pub_m, uid, Some(&cands), false);
+                                        let (_, cand_feats_full, _) = extract_public_cands_meta_view(&view_m, uid, Some(&cands), false);
                                         let g_open = compute_g_open_from_compact(&all_cbs[0].ent, all_cbs[0].n_ent as usize, &all_cbs[0].glob);
                                         let v_posts: Vec<f32> = vr[1..1 + k].iter().map(|&x| x.tanh()).collect();
                                         let aux_posts: &[f32] = if a_s > 0 && aux.len() >= (1 + k) * a_s {
@@ -7973,8 +9642,104 @@ pub fn eval_afterstate_single_node(
     mode_macro: bool,
     temperature: f32,
 ) -> Result<(Vec<f32>, Vec<f32>, f32, Vec<f32>, Vec<f32>, Vec<CandidateAction>, usize), String> {
-    let pub_s = state.clone_public_belief(0, false);
-    eval_afterstate_single_node_with_public(&pub_s, root_uid, None, fallback_regime, mode_macro, temperature)
+    let view = PublicBoardView::from_state(state);
+    eval_afterstate_single_node_with_view(&view, root_uid, None, fallback_regime, mode_macro, temperature)
+}
+
+/// Zero-copy `PublicBoardView` entry for single-node True Afterstate scoring (eliminates pre-state + all `K` post-state clones!).
+pub fn eval_afterstate_single_node_with_view(
+    view: &PublicBoardView<'_>,
+    root_uid: usize,
+    cands_override: Option<&[CandidateAction]>,
+    fallback_regime: u8,
+    mode_macro: bool,
+    temperature: f32,
+) -> Result<(Vec<f32>, Vec<f32>, f32, Vec<f32>, Vec<f32>, Vec<CandidateAction>, usize), String> {
+    let (raw_cands, cand_feats, n_valid) = extract_public_cands_meta_view(view, root_uid, cands_override, mode_macro);
+    let k = n_valid.min(MAX_NN_CANDS);
+    let cands = raw_cands[..k].to_vec();
+    if k == 0 {
+        return Ok((vec![0.0], vec![1.0], 0.0, vec![0.0], vec![0.0, 0.0], cands, 1));
+    }
+    let det_seed = ((view.raw.round as u64).wrapping_mul(1_000_003)) ^ ((root_uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+    let mut boards: Vec<CompactBoardState> = Vec::with_capacity(1 + k);
+    let (pre_board, pre_los_cache) = extract_compact_board_view(view, None);
+    boards.push(pre_board);
+    let base_pub = view.as_public_state_for_cands();
+    let base_ref = base_pub.as_ref();
+    let use_exp_afterstate = effective_expected_afterstate_prior();
+    let posts: Vec<CompactBoardState> = cands
+        .par_iter()
+        .map(|c| {
+            let sp = compute_afterstate_rs(base_ref, root_uid, c, fallback_regime, det_seed, mode_macro, use_exp_afterstate);
+            extract_compact_board_cached(&sp, Some(&pre_los_cache)).0
+        })
+        .collect();
+    boards.extend(posts);
+
+    let bsz = boards.len();
+    let n_max = boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+    let (emb_flat, v_raw, aux_flat, bsz_eval, has_pre_swap) = if ort_eval::is_concurrent_batch_eval_active()
+        && ort_eval::has_afterstate_model()
+    {
+        let (ef, vr, af) = ort_eval::eval_afterstate_compact_direct(&boards, n_max, false)?;
+        (ef, vr, af, bsz, false)
+    } else {
+        let (mut ent_b, mut pair_b, mut glob_b) = pack_compact_states_for_ort(&boards, n_max);
+        let hps = bsz < 64 && bsz != 16;
+        let be = if hps {
+            let ent_stride = n_max * F_ENT;
+            let pair_stride = n_max * n_max * F_PAIR;
+            let (e_sw, g_sw) = swap_packed_board_batch(&ent_b[..ent_stride], &glob_b[..F_GLOBAL], 1, n_max);
+            ent_b.extend_from_slice(&e_sw);
+            pair_b.extend_from_within(..pair_stride);
+            glob_b.extend_from_slice(&g_sw);
+            bsz + 1
+        } else {
+            bsz
+        };
+        let (ef, vr, af) = ort_eval::eval_afterstate_batch(&ent_b, &pair_b, &glob_b, be, n_max)?;
+        (ef, vr, af, be, hps)
+    };
+    let d_model = emb_flat.len() / bsz_eval.max(1);
+    let v_pre_1b = v_raw.first().copied().unwrap_or(0.0).tanh();
+    let v_pre_anti = if has_pre_swap && v_raw.len() > bsz {
+        (0.5f32 * (v_raw[0] - v_raw[bsz])).tanh()
+    } else {
+        v_pre_1b
+    };
+    let v_posts: Vec<f32> = v_raw[1..bsz].iter().map(|&v| v.tanh()).collect();
+    let aux_dim = if aux_flat.len() >= bsz_eval * 2 {
+        aux_flat.len() / bsz_eval.max(1)
+    } else {
+        2
+    };
+    let aux_posts: Vec<f32> = if aux_flat.len() >= bsz * aux_dim {
+        aux_flat[aux_dim..bsz * aux_dim].to_vec()
+    } else {
+        vec![0.0; k * aux_dim]
+    };
+
+    let cell = active_head_cell().get().ok_or_else(|| "afterstate head not loaded".to_string())?;
+    let guard = cell.lock().map_err(|_| "head lock poisoned")?;
+    let head = guard.as_ref().ok_or_else(|| "afterstate head is None".to_string())?;
+    let h_pre = &emb_flat[0..d_model];
+    let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb_flat[(1 + ci) * d_model..(2 + ci) * d_model]).collect();
+    let g_open = compute_g_open_from_compact(&boards[0].ent, boards[0].n_ent as usize, &boards[0].glob);
+    let logits = head.score_candidates_set_phase(h_pre, &h_post_slices, &cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts, g_open);
+
+    let temp = temperature.max(0.25);
+    let mut mx = f32::NEG_INFINITY;
+    for &l in &logits { if l / temp > mx { mx = l / temp; } }
+    let mut probs = Vec::with_capacity(k);
+    let mut s = 0.0f32;
+    for &l in &logits {
+        let e = ((l / temp) - mx).exp();
+        probs.push(e);
+        s += e;
+    }
+    for p in &mut probs { *p /= s.max(1e-9); }
+    Ok((logits, probs, v_pre_anti, v_posts, aux_posts, cands, n_max))
 }
 
 pub fn eval_afterstate_single_node_with_public(
@@ -8094,13 +9859,16 @@ fn batch_eval_afterstate_priors_ort(
                 None
             };
             let sref = st_use.as_ref().unwrap_or(st);
-            let (_, cand_feats, _, pub_s) = extract_public_cands_meta_only(sref, uid, Some(&cands[..k]), false);
-            let det_seed = ((pub_s.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
+            let view = PublicBoardView::from_state(sref);
+            let (_, cand_feats, _) = extract_public_cands_meta_view(&view, uid, Some(&cands[..k]), false);
+            let det_seed = ((sref.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
             let mut boards = Vec::with_capacity(1 + k);
-            let (pre_b, pre_los_cache) = extract_compact_board_from_public(&pub_s, None);
+            let (pre_b, pre_los_cache) = extract_compact_board_view(&view, None);
             boards.push(pre_b);
+            let base_pub = view.as_public_state_for_cands();
+            let base_ref = base_pub.as_ref();
             for c in &cands[..k] {
-                let sp = compute_afterstate_rs(&pub_s, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
+                let sp = compute_afterstate_rs(base_ref, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
                 boards.push(extract_compact_board_cached(&sp, Some(&pre_los_cache)).0);
             }
             (boards, cand_feats[..k * F_CAND].to_vec(), k)
@@ -8286,6 +10054,7 @@ mod contact_coverage_tests {
         let res = run_wave_batched_puct_gen79(
             false,
             &[pub_root.clone(), pub_root.clone()],
+            2,
             root_uid,
             &[base_c, dup_c],
             &[0.5, 0.5],
