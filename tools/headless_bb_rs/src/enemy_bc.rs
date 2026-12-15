@@ -863,6 +863,7 @@ pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand
             for t in 0..b.map.n_tiles {
                 if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
                     && (b.corpse_tile[t] & CORPSE_GUARD) == 0
+                    && (b.corpse_raise_info(t).0 & CORPSE_RFLAG_UNRAISABLE) == 0
                     && b.occ_actor[t] < 0
                     && b.map.tile_dist(a.tile, t as i16) <= ra_rng.max(9)
                 {

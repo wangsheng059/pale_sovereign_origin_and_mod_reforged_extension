@@ -3727,7 +3727,7 @@ fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
     let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
         .expect("read micro_rollout.nut");
     assert!(micro_src.contains("if (wVal >= 0) s += \",\\\"will\\\":\" + wVal"), "micro_rollout.nut must emit will:0");
-    assert!(micro_src.contains("if (isRaisable || isPendingSR || isGuardC || rPlan != null)"), "Corpse pre-filter must include rPlan != null");
+    assert!(micro_src.contains("if (isRaisable || isPendingSR || isGuardC || rPlan != null || isConsecratedC)"), "Corpse pre-filter must include rPlan != null and isConsecratedC");
     assert!(micro_src.contains("getRaiseTemplateStats"), "micro_rollout.nut must resolve spawn/vanilla raise template stats");
     assert!(micro_src.contains("\\\"ngmPulsed\\\":true"), "micro_rollout.nut must emit ngmPulsed");
     assert!(micro_src.contains("\\\"hasNSurge\\\":true"), "micro_rollout.nut must emit hasNSurge");
@@ -3978,4 +3978,116 @@ fn test_round9_109_summon_templates_crusader_t4_aura_and_squirrel_getfreeuses() 
     let pale_ap_src = std::fs::read_to_string("../../integration/pale_sovereign/pale_sovereign/autopilot.nut")
         .expect("read pale_sovereign/autopilot.nut");
     assert!(!pale_ap_src.contains("\"getFreeUses\" in "), "pale_sovereign/autopilot.nut must NEVER use `\"getFreeUses\" in`");
+}
+
+#[test]
+fn test_round9b_110_111_sort_behaviors_lock_and_consecrated_crusader_corpse() {
+    // 1. Static Squirrel contract (#110): `sortBehaviors` zeroes non-BGP_Frontline behaviors whenever
+    //    `fl.m.IsPlanBAtomic && fl.getScore() > 0` so BB's weighted-random `pickBehavior()` cannot pre-empt
+    //    validated Plan B atomic commands; and `hasFreeUseLeft` must not use inherited-method `in` check.
+    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
+        .expect("read micro_rollout.nut");
+    assert!(micro_src.contains("q.sortBehaviors = @(__original)"), "micro_rollout.nut must hook agent.sortBehaviors");
+    assert!(micro_src.contains("fl.m.IsPlanBAtomic && fl.getScore() > 0"), "sortBehaviors must lock validated Plan B atomic commands");
+    assert!(micro_src.contains("\\\"isCrus\\\":true"), "micro_rollout.nut must serialize isCrus for Crusader units");
+    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
+        .expect("read bgp_autopilot_frontline.nut");
+    assert!(
+        front_src.contains("function onEvaluate( _entity )\r\n    {\r\n        this.m.IsPlanBAtomic = false;")
+            || front_src.contains("function onEvaluate( _entity )\n    {\n        this.m.IsPlanBAtomic = false;"),
+        "bgp_autopilot_frontline.nut must reset IsPlanBAtomic at top of onEvaluate"
+    );
+    let pale_ap_src = std::fs::read_to_string("../../integration/pale_sovereign/pale_sovereign/autopilot.nut")
+        .expect("read pale_sovereign/autopilot.nut");
+    assert!(!pale_ap_src.contains("\"hasFreeUseLeft\" in "), "pale_sovereign/autopilot.nut must NEVER use `\"hasFreeUseLeft\" in`");
+
+    // 2. Live JSON + Rollout parity (#111): killing an `isCrus` actor drops a consecrated corpse that stays
+    //    CORPSE_PRESENT for Corpse Explosion, while carrying CORPSE_RFLAG_UNRAISABLE to block BOTH player
+    //    `bgp_necro_raise` AND enemy `ESUB_RAISE_UNDEAD`.
+    let raw = serde_json::json!({
+        "w": 16,
+        "h": 16,
+        "round": 2,
+        "rootId": 100,
+        "tiles": [],
+        "actors": [
+            {
+                "id": 100, "side": 0, "x": 5, "y": 5,
+                "hp": 85, "hpMax": 85, "ap": 9, "apMax": 9, "fat": 0, "fatMax": 100,
+                "msk": 60, "rsk": 40, "mdef": 15, "rdef": 15, "brav": 90,
+                "isChief": true, "canBgpRaise": true, "canCE": true,
+                "will": 80, "rAp": 2, "rFat": 11, "rRng": 99,
+                "skSlots": [
+                    ["actives.bgp_necro_raise", 2, 11, 1, 99, 0, 8, 100, 0, 0, 0],
+                    ["actives.bgp_corpse_explosion", 3, 9, 1, 99, 0, 8, 100, 0, 0, 0]
+                ]
+            },
+            {
+                "id": 200, "side": 1, "x": 6, "y": 5,
+                "hp": 10, "hpMax": 110, "bArm": 150, "bArmMax": 150, "hArm": 120, "hArmMax": 120,
+                "ap": 9, "apMax": 9, "fat": 0, "fatMax": 100,
+                "msk": 75, "rsk": 40, "mdef": 15, "rdef": 10, "brav": 80,
+                "isCrus": true
+            },
+            {
+                "id": 201, "side": 1, "x": 7, "y": 5,
+                "hp": 100, "hpMax": 100, "bArm": 80, "bArmMax": 80, "hArm": 80, "hArmMax": 80,
+                "ap": 9, "apMax": 9, "fat": 0, "fatMax": 100,
+                "msk": 65, "rsk": 40, "mdef": 10, "rdef": 10, "brav": 70,
+                "isCrus": true
+            },
+            {
+                "id": 202, "side": 1, "x": 8, "y": 5,
+                "hp": 60, "hpMax": 60, "ap": 9, "apMax": 9, "fat": 0, "fatMax": 100,
+                "msk": 40, "rsk": 40, "mdef": 5, "rdef": 5, "brav": 60,
+                "skSlots": [["actives.raise_undead", 3, 10, 1, 9, 0, 8, 100, 0, 0, 0]]
+            }
+        ]
+    });
+    let (b_raw, r_uid, _) = parse_live_public_value_with_skill_maps(&raw, 9110).expect("parse consecrated crusader state");
+    let mut b = Box::new(b_raw);
+    assert_eq!(r_uid, 0);
+    assert_ne!(b.actors[1].effects2 & EFF2_CONSECRATED_CORPSE, 0, "isCrus actor must carry EFF2_CONSECRATED_CORPSE");
+    let crus_tile = b.actors[1].tile as usize;
+    b.actors[1].hp = 0;
+    on_actor_killed(&mut b, Some(0), 1, false);
+    assert_ne!(b.corpse_tile[crus_tile] & CORPSE_PRESENT, 0, "Dead Crusader must leave a physical corpse");
+    assert_ne!(
+        b.corpse_raise_info(crus_tile).0 & CORPSE_RFLAG_UNRAISABLE,
+        0,
+        "Dead Crusader corpse in rollout must be marked CORPSE_RFLAG_UNRAISABLE"
+    );
+
+    // Player Mentor must NOT see mentor_raise (kind=25) on the consecrated corpse, and direct execution must fail,
+    // while mentor_ce (kind=26) MUST remain legal and detonate the corpse against adjacent Crusader 201!
+    let cands = generate_candidates_unpruned_rs(&b, 0);
+    assert!(
+        !cands.iter().any(|c| c.kind == 25 && c.dest_tile == crus_tile as i16),
+        "Player bgp_necro_raise must NOT target consecrated Crusader corpse"
+    );
+    assert!(
+        !execute_raise_undead_skill(&mut b, 0, crus_tile as i16, true),
+        "Direct execute_raise_undead_skill must reject consecrated Crusader corpse"
+    );
+    assert!(
+        cands.iter().any(|c| c.kind == 26 && c.dest_tile == crus_tile as i16),
+        "Player bgp_corpse_explosion MUST still be able to target consecrated Crusader corpse"
+    );
+
+    // Enemy Necromancer (actor 3) must NOT generate ESUB_RAISE_UNDEAD on the consecrated Crusader corpse!
+    let (ebc_cands, n_ebc) = crate::enemy_bc::generate_enemy_bc_cands(&b, 3);
+    assert!(
+        !ebc_cands[..n_ebc].iter().any(|c| c.sub_op == crate::enemy_bc::ESUB_RAISE_UNDEAD && c.aux_tile == crus_tile as i16),
+        "Enemy Necromancer ESUB_RAISE_UNDEAD must NOT target consecrated Crusader corpse"
+    );
+
+    // Executing Corpse Explosion on the consecrated Crusader corpse consumes it and damages adjacent Crusader 201.
+    let hp_201_before = b.actors[2].hp;
+    let arm_201_before = b.actors[2].body_arm;
+    assert!(execute_corpse_explosion_skill(&mut b, 0, crus_tile as i16), "Corpse Explosion must succeed on consecrated corpse");
+    assert_eq!(b.corpse_tile[crus_tile] & CORPSE_PRESENT, 0, "Corpse Explosion must consume consecrated corpse");
+    assert!(
+        b.actors[2].hp < hp_201_before || b.actors[2].body_arm < arm_201_before,
+        "Corpse Explosion on consecrated corpse must deal blast damage to adjacent enemy"
+    );
 }

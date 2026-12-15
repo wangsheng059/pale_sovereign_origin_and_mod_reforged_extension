@@ -243,6 +243,8 @@ pub const EFF2_GODS_GAZE: u64 = 1 << 26;
 // Gen 88 Round 8 (#99, #100): Necromancy Grandmaster Surge (`effects.bgp_necro_surge`) & Necro Minion binding (`effects.bgp_necro_minion`)
 pub const EFF2_NECRO_SURGE: u64 = 1 << 27;
 pub const EFF2_NECRO_MINION: u64 = 1 << 28;
+// Gen 88 Round 9b (#111): Consecrated Crusader actor whose corpse is unraisable (still usable for Corpse Explosion / Flesh Reforge)
+pub const EFF2_CONSECRATED_CORPSE: u64 = 1 << 29;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;

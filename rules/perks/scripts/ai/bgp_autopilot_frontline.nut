@@ -73,6 +73,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
     function onEvaluate( _entity )
     {
+        this.m.IsPlanBAtomic = false;
         if (!::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
             return ::Const.AI.Behavior.Score.Zero;
         local sc = this._onEvaluateInner(_entity);

@@ -1559,6 +1559,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 try { crusAuraR = ::Math.max(1, ::Math.min(99, crusAuraSk.getEffectiveRadius().tointeger())); } catch (eCrA) {}
                 s += ",\"crusAuraR\":" + crusAuraR;
             }
+            local isCrusUnit = uSk.hasSkill("racial.pale_crusader_bane_undead");
+            if (!isCrusUnit)
+            {
+                try { if ("PaleSovereign" in ::getroottable()) isCrusUnit = ::PaleSovereign.isCrusaderActor(u); } catch (eCrU) {}
+            }
+            if (isCrusUnit) s += ",\"isCrus\":true";
             // Emit the actual per-actor status: immunity and previously granted vision matter.
             if (uSk.hasSkill("special.night") && cp.IsAffectedByNight)
             {
@@ -5573,6 +5579,29 @@ if (::Hooks.hasMod("mod_reforged"))
             } catch (eBA) {}
         }
         return thinkRet;
+    };
+
+    // Round 9b (#110): Prevent BB's weighted-random `pickBehavior()` from rolling BGP_Tactics or any
+    // Plan A behavior ahead of an already-validated Plan B atomic command (`IsPlanBAtomic == true`).
+    // When Plan B is rejected (`IsPlanBAtomic == false`), other behaviors keep their full Plan A scores.
+    q.sortBehaviors = @(__original) function() {
+        if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline"))
+        {
+            local actorSB = this.getActor();
+            if (actorSB != null && !::MSU.isNull(actorSB) && ::Autopilot.isUnderAIControl(actorSB))
+            {
+                local fl = this.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline);
+                if (fl != null && ("IsPlanBAtomic" in fl.m) && fl.m.IsPlanBAtomic && fl.getScore() > 0)
+                {
+                    foreach (b in this.m.Behaviors)
+                    {
+                        if (b != fl && b.getScore() > 0)
+                            b.m.Score = 0;
+                    }
+                }
+            }
+        }
+        __original();
     };
 });
 

@@ -431,7 +431,16 @@ pub fn on_actor_killed_ext(
             b.corpse_armor_parts[v_tile as usize] = [
                 victim.head_arm.max(0), v_arm, victim.head_arm_max.max(0), victim.body_arm_max.max(0),
             ];
-            b.clear_corpse_raise_info(v_tile as usize);
+            let is_consecrated_corpse = (victim.effects2 & EFF2_CONSECRATED_CORPSE) != 0
+                || (victim.tac_abil_mask & TAC_CRUS_ANY) != 0
+                || victim.crusader_t4_aura_radius > 0;
+            if is_consecrated_corpse {
+                // Consecrated Crusader corpses stay present for Corpse Explosion / Flesh Reforge,
+                // but cannot be resurrected by player or enemy necromancers.
+                b.set_corpse_raise_info(v_tile as usize, CORPSE_RFLAG_KNOWN | CORPSE_RFLAG_UNRAISABLE, 0, 0);
+            } else {
+                b.clear_corpse_raise_info(v_tile as usize);
+            }
             dropped_corpse = true;
         }
     }

@@ -1146,6 +1146,9 @@ fn parse_live_public_value_inner(
             if av.get("hasNGM").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NECRO_GRANDMASTER; }
             if av.get("ngmPulsed").and_then(|x| x.as_bool()).unwrap_or(false) { a.ngm_pulse_round = state.round.max(1); }
             a.crusader_t4_aura_radius = av.get("crusAuraR").and_then(|x| x.as_u64()).unwrap_or(0).min(99) as u8;
+            if av.get("isCrus").and_then(|x| x.as_bool()).unwrap_or(false) || a.crusader_t4_aura_radius > 0 {
+                a.effects2 |= EFF2_CONSECRATED_CORPSE;
+            }
             if av.get("hasNSurge").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_NECRO_SURGE; }
             if av.get("hasPath").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PATHFINDER; }
             if av.get("hasOvw").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_OVERWHELM; }

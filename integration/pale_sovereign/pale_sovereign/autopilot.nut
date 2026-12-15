@@ -136,7 +136,8 @@ local function screen(c, s, t) {
         + 0.13 * (t.Level - c.Origin.Level) - (t.IsBadTerrain ? 0.32 : 0) - 0.45 * ::Math.max(0, zones - 1);
 }
 local function summon(c, s, t) {
-    local freeLeft = "hasFreeUseLeft" in s ? s.hasFreeUseLeft() : !s.m.Used;
+    local freeLeft = !s.m.Used;
+    try { freeLeft = s.hasFreeUseLeft(); } catch (eHFU) {}
     if (!freeLeft && !::Autopilot.conf("paleAutoExtraSummon")) return 0;
     local value = screen(c, s, t);
     if (value <= 0) return 0;
