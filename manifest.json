@@ -344,11 +344,12 @@
     },
     {
       "number": 27,
-      "name": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v8.9.zip",
-      "sha256": "69e35e0d556b2800281f6ea918b006856042801e900a39e6b4035e826140ee90",
+      "name": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.1.zip",
+      "sha256": "de2661325b5f53ee21e8848811142d7140edfa191999619c6eb0f675b948cfcb",
       "output": "zz_local_interface.zip",
       "preload": [
-        "scripts/!mods_preload/mod_bbforge.nut"
+        "scripts/!mods_preload/mod_bbforge.nut",
+        "scripts/!mods_preload/mod_bbforge_console.nut"
       ],
       "literal_registry_ids": [
         "mod_bbforge"
@@ -789,10 +790,10 @@
     "gfx/skills/active_227.png": {
       "providers": [
         "mod_reforged_assets-0.1.4.zip",
-        "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v8.9.zip"
+        "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.1.zip"
       ],
       "omit": [],
-      "winner": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v8.9.zip",
+      "winner": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.1.zip",
       "same_bytes": false,
       "note": "Retain the current UI replacer and its precedence."
     },
@@ -1615,6 +1616,8 @@
     "patches/north_expansion/chosen_background_cn_meta.json",
     "patches/north_expansion/chosen_background_cn_desc.json",
     "patches/bbforge/hotkey_toggle_gate.json",
+    "patches/bbforge/tactical_hotkey_toggle_gate.json",
+    "patches/bbforge/console_hotkey_toggle_gate.json",
     "patches/background_bonuses/remove_gambler_levelup_dice.json",
     "patches/bbfusion/fix_armor_condition_refill.json",
     "patches/bbfusion/halve_affix_chance.json",
