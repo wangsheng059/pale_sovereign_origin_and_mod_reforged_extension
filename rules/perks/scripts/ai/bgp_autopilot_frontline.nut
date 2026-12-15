@@ -33,7 +33,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         PlanBQueuedFollowUp = null,
         PlanBExecTrack = null,
         FailedSkillRound = -1,
-        FailedSkills = null
+        FailedSkills = null,
+        SwapFailedRound = -1
     },
 
     function create()
@@ -58,6 +59,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.PlanBExecTrack = null;
         this.m.FailedSkills = {};
         this.m.FailedSkillRound = ::Time.getRound();
+        this.m.SwapFailedRound = -1;
     }
 
     function onTurnResumed()
@@ -75,6 +77,31 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.PlanBExecTrack = null;
         this.m.FailedSkills = {};
         this.m.FailedSkillRound = ::Time.getRound();
+        this.m.SwapFailedRound = -1;
+    }
+
+    function isMechTargeted( _skill )
+    {
+        if (_skill == null) return false;
+        try { return _skill.m.IsTargeted; } catch (e) { return _skill.isTargeted(); }
+    }
+
+    function isSkillFailedThisRound( _skill )
+    {
+        return _skill != null && this.m.FailedSkills != null
+            && this.m.FailedSkillRound == ::Time.getRound()
+            && (_skill.getID() in this.m.FailedSkills);
+    }
+
+    function markSkillFailedThisRound( _skill )
+    {
+        if (_skill == null) return;
+        if (this.m.FailedSkills == null || this.m.FailedSkillRound != ::Time.getRound())
+        {
+            this.m.FailedSkills = {};
+            this.m.FailedSkillRound = ::Time.getRound();
+        }
+        this.m.FailedSkills[_skill.getID()] <- true;
     }
 
     function onEvaluate( _entity )
@@ -352,7 +379,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             rejectReason = "self_skill_unusable:" + csid;
                             continue;
                         }
-                        if (csid == "actives.rf_ancestral_summons" && cSk.isTargeted())
+                        if (csid == "actives.rf_ancestral_summons" && this.isMechTargeted(cSk))
                         {
                             local bestBarrowTile = null;
                             try {
@@ -382,7 +409,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             rejectReason = "ancestral_summons_no_barrow";
                             continue;
                         }
-                        if (csid == "actives.taunt" && cSk.isTargeted() && !cSk.isUsableOn(myTile, myTile))
+                        if (csid == "actives.taunt" && this.isMechTargeted(cSk) && !cSk.isUsableOn(myTile, myTile))
                         {
                             local bestTauntTile = null;
                             if (cmd.TargetExtID >= 0)
@@ -423,7 +450,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             continue;
                         }
-                        if (!cSk.isTargeted() || cSk.isUsableOn(myTile, myTile))
+                        if (!this.isMechTargeted(cSk) || cSk.isUsableOn(myTile, myTile))
                         {
                             this.m.IsPlanBAtomic = true;
                             this.m.Mode = "planb_recover";
@@ -753,13 +780,18 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                         try {
                                             local itemsBN = _entity.getItems();
                                             local curMainBN = itemsBN.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                                            local curOffBN = itemsBN.getItemAtSlot(::Const.ItemSlot.Offhand);
                                             local needDropMainBN = (curMainBN != null && curMainBN.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                                            local bagCapOkBN = (!needDropMainBN || curOffBN == null || F.emptyBagSlots(itemsBN) > 0);
                                             local estNetAp = F.planBBagActionAP(sks);
                                             foreach (bi in itemsBN.getAllItemsAtSlot(::Const.ItemSlot.Bag))
                                             {
-                                                if (bi != null && (bi.getID() == "tool.throwing_net" || bi.getID() == "tool.reinforced_throwing_net"))
+                                                if (bagCapOkBN && bi != null && (bi.getID() == "tool.throwing_net" || bi.getID() == "tool.reinforced_throwing_net"))
                                                 {
-                                                    local swapListBN = needDropMainBN ? [curMainBN, bi] : [bi];
+                                                    local swapListBN = [];
+                                                    if (needDropMainBN) swapListBN.push(curMainBN);
+                                                    if (curOffBN != null) swapListBN.push(curOffBN);
+                                                    swapListBN.push(bi);
                                                     if (itemsBN.isActionAffordable(swapListBN) && _entity.getActionPoints() >= itemsBN.getActionCost(swapListBN) + estNetAp)
                                                     {
                                                         this.m.IsPlanBAtomic = true;
@@ -1280,13 +1312,18 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                                 try {
                                                     local itemsBB = _entity.getItems();
                                                     local curMainBB = itemsBB.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                                                    local curOffBB = itemsBB.getItemAtSlot(::Const.ItemSlot.Offhand);
                                                     local needDropMainBB = (curMainBB != null && curMainBB.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                                                    local bagCapOkBB = (!needDropMainBB || curOffBB == null || F.emptyBagSlots(itemsBB) > 0);
                                                     local estBmAp = F.planBBagActionAP(sks);
                                                     foreach (biBm in itemsBB.getAllItemsAtSlot(::Const.ItemSlot.Bag))
                                                     {
-                                                        if (biBm != null && biBm.getID().find(bKeyB) != null)
+                                                        if (bagCapOkBB && biBm != null && biBm.getID().find(bKeyB) != null)
                                                         {
-                                                            local swapListBB = needDropMainBB ? [curMainBB, biBm] : [biBm];
+                                                            local swapListBB = [];
+                                                            if (needDropMainBB) swapListBB.push(curMainBB);
+                                                            if (curOffBB != null) swapListBB.push(curOffBB);
+                                                            swapListBB.push(biBm);
                                                             if (itemsBB.isActionAffordable(swapListBB) && _entity.getActionPoints() >= itemsBB.getActionCost(swapListBB) + estBmAp)
                                                             {
                                                                 this.m.IsPlanBAtomic = true;
@@ -1502,7 +1539,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     && _entity.getFatigue().tofloat() >= _entity.getFatigueMax().tofloat() * 0.62)
                 {
                     local recR = sksR.getSkillByID("actives.recover");
-                    if (recR != null && !recR.isHidden() && recR.isUsable() && recR.isAffordable())
+                    if (recR != null && !this.isSkillFailedThisRound(recR) && !recR.isHidden() && recR.isUsable() && recR.isAffordable())
                     {
                         this.m.Mode = "planb_recover";
                         this.m.Skill = recR;
@@ -1513,7 +1550,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (!inZoC && !isRanged && !isCaster && _entity.getHitpointsPct() >= 0.72 && !_entity.getCurrentProperties().IsRooted)
                 {
                     local rotR = sksR.getSkillByID("actives.rotation");
-                    if (rotR != null && !rotR.isHidden() && rotR.isUsable() && rotR.isAffordable())
+                    if (rotR != null && !this.isSkillFailedThisRound(rotR) && !rotR.isHidden() && rotR.isUsable() && rotR.isAffordable())
                     {
                         for (local dr = 0; dr < 6; ++dr)
                         {
@@ -1608,7 +1645,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         else if (isShield && !sksR.hasSkill("effects.shieldwall") && curMinR <= 8)
                         {
                             local swR1 = sksR.getSkillByID("actives.shieldwall");
-                            if (swR1 != null && !swR1.isHidden() && swR1.isUsable() && swR1.isAffordable())
+                            if (swR1 != null && !this.isSkillFailedThisRound(swR1) && !swR1.isHidden() && swR1.isUsable() && swR1.isAffordable())
                             {
                                 local swR1EV = F.evaluateShieldwallEV(_entity, swR1, info);
                                 if (F.countDangerousMeleeWithin(_entity, info.Enemies, 2) >= 1
@@ -1649,7 +1686,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 || availFatR2 < taR2.getFatigueCost() + sbR2.getFatigueCost() + 15)
                                 taR2Lossless = false;
                         }
-                        if (taR2 != null && sbR2 != null && taR2Lossless && !sksR.hasSkill("effects.rf_take_aim")
+                        if (taR2 != null && sbR2 != null && taR2Lossless && !this.isSkillFailedThisRound(taR2) && !sksR.hasSkill("effects.rf_take_aim")
                             && !taR2.isHidden() && taR2.isUsable() && taR2.isAffordable()
                             && !sbR2.isHidden() && sbR2.isUsable()
                             && _entity.getActionPoints() >= taR2.getActionPointCost() + sbR2.getActionPointCost()
@@ -1669,8 +1706,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         }
                         local aimR2 = sksR.getSkillByID("actives.aimed_shot");
                         local priR2 = F.primaryRolloutSkill(_entity);
-                        local useR2 = (aimR2 != null && !aimR2.isHidden() && aimR2.isUsable() && aimR2.isAffordable()) ? aimR2 : priR2;
-                        if (useR2 != null && useR2.isRanged() && !useR2.isHidden() && useR2.isUsable() && useR2.isAffordable())
+                        local useR2 = (aimR2 != null && !this.isSkillFailedThisRound(aimR2) && !aimR2.isHidden() && aimR2.isUsable() && aimR2.isAffordable()) ? aimR2 : priR2;
+                        if (useR2 != null && !this.isSkillFailedThisRound(useR2) && useR2.isRanged() && !useR2.isHidden() && useR2.isUsable() && useR2.isAffordable())
                         {
                             local bestHT = null;
                             local bestHSc = -1.0;
@@ -1695,7 +1732,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     if (hasNecroR2 && !isRanged && !isCaster)
                     {
                         local decR2 = sksR.getSkillByID("actives.decapitate");
-                        if (decR2 != null && !decR2.isHidden() && decR2.isUsable() && decR2.isAffordable())
+                        if (decR2 != null && !this.isSkillFailedThisRound(decR2) && !decR2.isHidden() && decR2.isUsable() && decR2.isAffordable())
                         {
                             local bestDecT = null;
                             local bestDecSc = -1.0;
@@ -1722,7 +1759,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 {
                     // (3a) Proactive Throw Net on unrooted high-threat non-ranged melee within dist 1..2
                     local netR3 = sksR.getSkillByID("actives.throw_net");
-                    if (netR3 != null && !netR3.isHidden() && netR3.isUsable() && netR3.isAffordable())
+                    if (netR3 != null && !this.isSkillFailedThisRound(netR3) && !netR3.isHidden() && netR3.isUsable() && netR3.isAffordable())
                     {
                         local bestNT = null;
                         foreach (ef in info.Enemies)
@@ -1749,7 +1786,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     foreach (ctrlSid in ["actives.strike_down", "actives.knock_out", "actives.disarm"])
                     {
                         local cSk = sksR.getSkillByID(ctrlSid);
-                        if (cSk == null || cSk.isHidden() || !cSk.isUsable() || !cSk.isAffordable()) continue;
+                        if (cSk == null || this.isSkillFailedThisRound(cSk) || cSk.isHidden() || !cSk.isUsable() || !cSk.isAffordable()) continue;
                         local isDis = (ctrlSid == "actives.disarm");
                         foreach (ef in info.Enemies)
                         {
@@ -2018,7 +2055,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     if (isSh0 && hasObsClose2 && this.m.MovedTileID != -1 && _entity.getActionPoints() <= 5)
                     {
                         local sw0 = _entity.getSkills().getSkillByID("actives.shieldwall");
-                        if (sw0 != null && !sw0.isHidden() && sw0.isUsable() && sw0.isAffordable() && !_entity.getSkills().hasSkill("effects.shieldwall"))
+                        if (sw0 != null && !this.isSkillFailedThisRound(sw0) && !sw0.isHidden() && sw0.isUsable() && sw0.isAffordable() && !_entity.getSkills().hasSkill("effects.shieldwall"))
                         {
                             this.m.Mode = "shieldwall";
                             this.m.Skill = sw0;
@@ -2094,7 +2131,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             && !_entity.getCurrentProperties().IsRooted && _entity.getHitpointsPct() >= 0.55)
         {
             local chgSk = _entity.getSkills().getSkillByID("actives.rf_swordmaster_charge");
-            if (chgSk != null && !chgSk.isHidden() && chgSk.isUsable() && chgSk.isAffordable()
+            if (chgSk != null && !this.isSkillFailedThisRound(chgSk) && !chgSk.isHidden() && chgSk.isUsable() && chgSk.isAffordable()
                 && (_entity.getFatigueMax() - _entity.getFatigue()) >= chgSk.getFatigueCost() + 18)
             {
                 local bestChgTile = null;
@@ -2138,7 +2175,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (F.FeatureSwitches.G76NecroDecapitate && !isRanged && !isCaster)
         {
             local decSk76 = _entity.getSkills().getSkillByID("actives.decapitate");
-            if (decSk76 != null && !decSk76.isHidden() && decSk76.isUsable() && decSk76.isAffordable())
+            if (decSk76 != null && !this.isSkillFailedThisRound(decSk76) && !decSk76.isHidden() && decSk76.isUsable() && decSk76.isAffordable())
             {
                 local hasNecro76 = false;
                 foreach (eN76 in info.Enemies)
@@ -2185,11 +2222,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         //     rotate itself into ZoC (except healthy Reach-2 emergency rescue of Mentor onto `myZone == 0`).
         //   - Proactively extracts a 2-tile Polearm or Ranged brother trapped in `allyZone >= 1` onto `myZone == 0` via an adjacent Shieldbearer!
         local rot = _entity.getSkills().getSkillByID("actives.rotation");
-        if (rot == null || rot.isHidden() || !rot.isUsable() || !rot.isAffordable())
+        if (rot == null || this.isSkillFailedThisRound(rot) || rot.isHidden() || !rot.isUsable() || !rot.isAffordable())
             rot = _entity.getSkills().getSkillByID("actives.rf_dynamic_duo_shuffle");
         local minRotHP = (isShield && info.IsPressure) ? 0.25 : 0.40;
         local canSelfEscRot = (isRanged || isCaster || (!isShield && _entity.getIdealRange() >= 2)) && inZoC;
-        if (rot != null && !rot.isHidden() && rot.isUsable() && rot.isAffordable()
+        if (rot != null && !this.isSkillFailedThisRound(rot) && !rot.isHidden() && rot.isUsable() && rot.isAffordable()
             && (_entity.getHitpointsPct() >= minRotHP || canSelfEscRot) && !_entity.getCurrentProperties().IsRooted)
         {
             local myZone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
@@ -2333,7 +2370,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         // 2b-1. Smart Throwing Net on high-threat elites, Mentor-breachers, or flanking melee threats.
         local netPlan = F.findBestNetTarget(_entity, info);
-        if (netPlan != null)
+        if (netPlan != null && !this.isSkillFailedThisRound(netPlan.Skill))
         {
             this.m.Mode = "throw_net";
             this.m.Skill = netPlan.Skill;
@@ -2343,7 +2380,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         // 2b-1b. Immediately re-equip primary weapon from bag if Mainhand is empty (e.g. right after a 2H backliner threw a backpack Net)
         // BEFORE considering unbagging a second net, so backliners never stay bare-handed or dump both nets without shooting!
-        if (_entity.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand) == null)
+        if (_entity.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand) == null && this.m.SwapFailedRound != ::Time.getRound())
         {
             local reequipWep = F.findReequipMainWeapon(_entity, info);
             if (reequipWep != null)
@@ -2355,7 +2392,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 2b-1c. Smart backpack Throwing Net unbagging (including 2H Crossbow/Bow/Polearm backliners) when a high-threat target is in same-turn range!
-        local bagNetPlan = F.findBagNetPlan(_entity, info);
+        local bagNetPlan = (this.m.SwapFailedRound != ::Time.getRound()) ? F.findBagNetPlan(_entity, info) : null;
         if (bagNetPlan != null)
         {
             this.m.Mode = "unbag_net";
@@ -2466,15 +2503,21 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 2d. Emergency Switch-to-Melee for ranged brothers caught in melee ZoC with a backup melee weapon in bag.
-        if (isRanged && inZoC && _entity.isArmedWithRangedWeapon()
+        if (isRanged && inZoC && _entity.isArmedWithRangedWeapon() && this.m.SwapFailedRound != ::Time.getRound()
             && !_entity.getSkills().hasSkill("actives.footwork") && !_entity.getSkills().hasSkill("actives.rf_move_under_cover"))
         {
             local backup = F.findBestBagMeleeWeapon(_entity);
             if (backup != null)
             {
-                local curMain = _entity.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
-                local swapList = curMain != null ? [curMain, backup] : [backup];
-                if (_entity.getItems().isActionAffordable(swapList))
+                local itemsSM = _entity.getItems();
+                local curMain = itemsSM.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                local curOff = itemsSM.getItemAtSlot(::Const.ItemSlot.Offhand);
+                local needDropOff = (curOff != null && backup.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                local swapList = [];
+                if (curMain != null) swapList.push(curMain);
+                if (needDropOff) swapList.push(curOff);
+                swapList.push(backup);
+                if (itemsSM.isActionAffordable(swapList) && (curMain == null || !needDropOff || F.emptyBagSlots(itemsSM) > 0))
                 {
                     this.m.Mode = "switch_melee";
                     this.m.WeaponToEquip = backup;
@@ -2485,7 +2528,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         // 2d-0. Restore primary ranged weapon from bag once out of ZoC and safe (after backline_kite already cleared dist <= 2 threats!),
         // preventing Vanilla SwitchToRanged (`isOpponentTooClose` + `EngageMelee=0`) from stranding archers with a 1H backup sword!
-        if (isRanged && !inZoC && !_entity.isArmedWithRangedWeapon() && !agent.getIntentions().IsChangingWeapons)
+        if (isRanged && !inZoC && !_entity.isArmedWithRangedWeapon() && !agent.getIntentions().IsChangingWeapons
+            && this.m.SwapFailedRound != ::Time.getRound())
         {
             local restoreRng = F.findReequipMainWeapon(_entity, info, true);
             if (restoreRng != null)
@@ -2507,7 +2551,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             {
                 local relOut = _entity.getSkills().getSkillByID("actives.reload_bolt");
                 if (relOut == null) relOut = _entity.getSkills().getSkillByID("actives.reload_handgonne");
-                if (relOut != null && !relOut.isHidden() && relOut.isUsable() && relOut.isAffordable())
+                if (relOut != null && !this.isSkillFailedThisRound(relOut) && !relOut.isHidden() && relOut.isUsable() && relOut.isAffordable())
                 {
                     this.m.Mode = "planb_recover";
                     this.m.Skill = relOut;
@@ -2518,7 +2562,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         // 2d-1b. Late-battle Out-of-Ammo Melee Join: when a ranged brother has 0 ranged ammo left anywhere
         // and enemies are wounded/routing/late-battle, swap to backup melee weapon and join the surround!
-        if (isRanged && !inZoC && _entity.isArmedWithRangedWeapon() && F.shouldOutOfAmmoJoinMelee(_entity, info))
+        if (isRanged && !inZoC && _entity.isArmedWithRangedWeapon() && this.m.SwapFailedRound != ::Time.getRound()
+            && F.shouldOutOfAmmoJoinMelee(_entity, info))
         {
             local backup = F.findBestBagMeleeWeapon(_entity);
             if (backup != null)
@@ -2541,7 +2586,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         // 2d-2. Smart Crossbow/Bow <-> Throwing weapon swap for hybrid ranged brothers (perk.rf_hybridization / Quick Hands).
-        if (isRanged && !inZoC)
+        if (isRanged && !inZoC && this.m.SwapFailedRound != ::Time.getRound())
         {
             if (this.m.HybridSwapRound != ::Time.getRound())
             {
@@ -2606,7 +2651,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             local shAP = shoot != null ? shoot.getActionPointCost() : 3;
             local taApLossless = (curAPTA >= taAP + shAP) && (curAPTA >= taAP + shAP + relAP || curAPTA < shAP + relAP);
             local availFat = _entity.getFatigueMax() - _entity.getFatigue();
-            if (taApLossless && takeAim != null && shoot != null && !takeAim.isHidden() && takeAim.isUsable() && takeAim.isAffordable()
+            if (taApLossless && takeAim != null && shoot != null && !this.isSkillFailedThisRound(takeAim) && !takeAim.isHidden() && takeAim.isUsable() && takeAim.isAffordable()
                 && !shoot.isHidden() && shoot.isUsable() && shoot.isAffordable()
                 && availFat >= takeAim.getFatigueCost() + shoot.getFatigueCost() + 24)
             {
@@ -2695,7 +2740,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             && info.EnemyProjectileRanged < 3.0 && ::Time.getRound() <= 3)
         {
             local spw = _entity.getSkills().getSkillByID("actives.spearwall");
-            if (spw != null && !spw.isHidden() && spw.isUsable() && spw.isAffordable())
+            if (spw != null && !this.isSkillFailedThisRound(spw) && !spw.isHidden() && spw.isUsable() && spw.isAffordable())
             {
                 local spwPot = F.evaluateSpearwallPotential(_entity, info);
                 local localChargers = F.countLocalUnengagedChargers(_entity, info.Enemies, 5);
@@ -2745,7 +2790,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (isShield && inZoC && _entity.getHitpointsPct() >= 0.45 && this.m.BashedRound != ::Time.getRound())
         {
             local bash = _entity.getSkills().getSkillByID("actives.rf_shield_bash");
-            if (bash != null && !bash.isHidden() && bash.isUsable() && bash.isAffordable())
+            if (bash != null && !this.isSkillFailedThisRound(bash) && !bash.isHidden() && bash.isUsable() && bash.isAffordable())
             {
                 local sw = _entity.getSkills().getSkillByID("actives.shieldwall");
                 local hasSW = _entity.getSkills().hasSkill("effects.shieldwall");
@@ -2796,7 +2841,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (isShield && !_entity.getSkills().hasSkill("effects.shieldwall") && !F.isPeelingMentorMelee(_entity, info))
         {
             local sw = _entity.getSkills().getSkillByID("actives.shieldwall");
-            if (sw != null && !sw.isHidden() && sw.isUsable() && sw.isAffordable())
+            if (sw != null && !this.isSkillFailedThisRound(sw) && !sw.isHidden() && sw.isUsable() && sw.isAffordable())
             {
                 local meleeAdj = F.countDangerousMeleeAdjacent(_entity, info.Enemies);
                 local meleeWithin2 = F.countDangerousMeleeWithin(_entity, info.Enemies, 2);
@@ -2912,7 +2957,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (!isRanged && !isCaster && !_entity.getSkills().hasSkill("effects.indomitable"))
         {
             local indom = _entity.getSkills().getSkillByID("actives.indomitable");
-            if (indom != null && !indom.isHidden() && indom.isUsable() && indom.isAffordable())
+            if (indom != null && !this.isSkillFailedThisRound(indom) && !indom.isHidden() && indom.isUsable() && indom.isAffordable())
             {
                 if (inZoC)
                 {
@@ -3560,10 +3605,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.Mode = null;
             this.m.Skill = null;
             this.m.TargetTile = null;
+            local executedRot = false;
             if (rot != null && dest != null && rot.isUsable() && rot.isAffordable() && rot.isUsableOn(dest))
             {
-                if (rot.use(dest))
+                local preApR = _entity.getActionPoints();
+                local preFatR = _entity.getFatigue();
+                local usedR = rot.use(dest);
+                local spentR = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
+                    && (_entity.getActionPoints() < preApR || _entity.getFatigue() > preFatR);
+                if (usedR || spentR)
                 {
+                    executedRot = true;
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
                     {
@@ -3574,6 +3626,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
             }
+            if (!executedRot)
+                this.markSkillFailedThisRound(rot);
             return true;
         }
 
@@ -3594,10 +3648,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             local sw = this.m.Skill;
             this.m.Mode = null;
             this.m.Skill = null;
+            local executedSw = false;
             if (sw != null && sw.isUsable() && sw.isAffordable())
             {
-                if (sw.use(_entity.getTile()))
+                local preApSw = _entity.getActionPoints();
+                local preFatSw = _entity.getFatigue();
+                local usedSw = sw.use(_entity.getTile());
+                local spentSw = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
+                    && (_entity.getActionPoints() < preApSw || _entity.getFatigue() > preFatSw);
+                if (usedSw || spentSw)
                 {
+                    executedSw = true;
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
                     {
@@ -3608,6 +3669,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
             }
+            if (!executedSw)
+                this.markSkillFailedThisRound(sw);
             return true;
         }
 
@@ -3627,7 +3690,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 this.m.PlanBExecTrack.Failure = "step_skill_use_failed";
             }
             local executedD = false;
-            if (isDirectStep || (net != null && dest != null && net.isUsable() && net.isAffordable() && (!net.isTargeted() || net.isUsableOn(dest))))
+            if (isDirectStep || (net != null && dest != null && net.isUsable() && net.isAffordable() && (!this.isMechTargeted(net) || net.isUsableOn(dest))))
             {
                 local preApD = _entity.getActionPoints();
                 local preFatD = _entity.getFatigue();
@@ -3652,12 +3715,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             if (!executedD && !isDirectStep && net != null)
             {
                 // Guard against infinite evaluate->no-op loops if a skill unexpectedly fails legality/use at execution time.
-                if (this.m.FailedSkills == null || this.m.FailedSkillRound != ::Time.getRound())
-                {
-                    this.m.FailedSkills = {};
-                    this.m.FailedSkillRound = ::Time.getRound();
-                }
-                this.m.FailedSkills[net.getID()] <- true;
+                this.markSkillFailedThisRound(net);
             }
             return true;
         }
@@ -3669,10 +3727,15 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             this.m.Mode = null;
             this.m.Skill = null;
             this.m.TargetTile = null;
+            this.m.BashedRound = ::Time.getRound();
             if (bash != null && dest != null && bash.isUsable() && bash.isAffordable() && bash.isUsableOn(dest))
             {
-                this.m.BashedRound = ::Time.getRound();
-                if (bash.use(dest))
+                local preApB = _entity.getActionPoints();
+                local preFatB = _entity.getFatigue();
+                local usedB = bash.use(dest);
+                local spentB = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
+                    && (_entity.getActionPoints() < preApB || _entity.getFatigue() > preFatB);
+                if (usedB || spentB)
                 {
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
@@ -3727,8 +3790,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local curMain = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
                 local curOff = items.getItemAtSlot(::Const.ItemSlot.Offhand);
                 local needDropMain = (curMain != null && curMain.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
-                local swapList = needDropMain ? [curMain, net] : [net];
-                if (items.isActionAffordable(swapList))
+                local swapList = [];
+                if (needDropMain) swapList.push(curMain);
+                if (curOff != null) swapList.push(curOff);
+                swapList.push(net);
+                if (items.isActionAffordable(swapList) && (!needDropMain || curOff == null || ::BGP.Autopilot.Frontline.emptyBagSlots(items) > 0))
                 {
                     items.removeFromBag(net);
                     if (needDropMain)
@@ -3747,6 +3813,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     equippedOk = true;
                 }
             }
+            if (!equippedOk && step2 == null)
+                this.m.SwapFailedRound = ::Time.getRound();
             if (step2 != null)
             {
                 local pbSt2 = ::BGP.Autopilot.Frontline.battleState();
@@ -3876,6 +3944,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
             }
+            if (!equippedOkM && step2M == null)
+                this.m.SwapFailedRound = ::Time.getRound();
             if (step2M != null)
             {
                 local pbSt2M = ::BGP.Autopilot.Frontline.battleState();

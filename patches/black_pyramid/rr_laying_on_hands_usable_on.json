@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/ai/tactical/behaviors/ai_rr_use_laying_on_hands.nut",
+  "before": "ff57e35a65610fa95e9b6cb10651f7b8ba580ad0dbeed4cb29b141833e464fd8",
+  "after": "a5407f8d2e5d01fb3b9c940bc3804c3a16f839a98f7df072c3d6dec685c61490",
+  "old": "\tfunction findBestAdjacentAlly( _entity )\n\t{\n\t\tlocal myTile = _entity.getTile();\n\t\tif (myTile == null) return null;\n\n\t\tlocal best       = null;\n\t\tlocal bestWeight = 0.0;   // weight 0 = no reason to heal this ally\n\n\t\t// Iterate over the 6 adjacent tiles\n\t\tfor (local i = 0; i < 6; i = i + 1)\n\t\t{\n\t\t\tif (!myTile.hasNextTile(i)) continue;\n\t\t\tlocal adj = myTile.getNextTile(i);\n\t\t\tif (!adj.IsOccupiedByActor) continue;",
+  "new": "\tfunction findBestAdjacentAlly( _entity, _skill = null )\n\t{\n\t\tlocal myTile = _entity.getTile();\n\t\tif (myTile == null) return null;\n\n\t\tlocal best       = null;\n\t\tlocal bestWeight = 0.0;   // weight 0 = no reason to heal this ally\n\n\t\t// Iterate over the 6 adjacent tiles\n\t\tfor (local i = 0; i < 6; i = i + 1)\n\t\t{\n\t\t\tif (!myTile.hasNextTile(i)) continue;\n\t\t\tlocal adj = myTile.getNextTile(i);\n\t\t\tif (!adj.IsOccupiedByActor) continue;\n\t\t\tif (_skill != null && !_skill.isUsableOn(adj, myTile)) continue;"
+}

@@ -1,0 +1,8 @@
+{
+  "source": "mod_autopilot_new_自动战斗+额外快捷键.zip",
+  "member": "autopilot/better_raise_undead.nut",
+  "before": "30b7f20775b9391bd52ed9d10bdbf497abbbf8e8becf50afad8033f98afe1bb7",
+  "after": "691a5e4aa0d8ab750ee0dc4128d6ecaf8a8025523dcef8d99e32b17de77cc812",
+  "old": "                if (!this.m.Skill.onVerifyTarget(myTile, t.Tile)) continue;",
+  "new": "                if (!this.m.Skill.isUsableOn(t.Tile, myTile)) continue;"
+}

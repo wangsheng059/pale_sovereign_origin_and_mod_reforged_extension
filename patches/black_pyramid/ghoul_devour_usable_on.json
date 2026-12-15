@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/ai/tactical/behaviors/ai_bp_ghoul_devour.nut",
+  "before": "fa1a63ed48541031de900b2bfaa419d349001386dd89848ecf3f25653f1c769e",
+  "after": "91739aa4edf512c03c7476b985decbccbed80d3027f2d56135a0f27e3d0fba48",
+  "old": "            else if (victimTile == null && e.getID() != _entity.getID()\n                     && e.getFlags().has(\"ghoul\"))",
+  "new": "            else if (victimTile == null && e.getID() != _entity.getID()\n                     && e.getFlags().has(\"ghoul\") && this.m.Skill.isUsableOn(nt, myTile))"
+}

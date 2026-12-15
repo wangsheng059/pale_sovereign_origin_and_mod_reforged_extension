@@ -193,7 +193,10 @@ foreach (_k, _v in {
         }
         if (needUnequipMain && curOff != null && this.emptyBagSlots(items) <= 0)
             return null;
-        local swapList = needUnequipMain ? [curMain, bestNet] : [bestNet];
+        local swapList = [];
+        if (needUnequipMain) swapList.push(curMain);
+        if (curOff != null) swapList.push(curOff);
+        swapList.push(bestNet);
         if (!items.isActionAffordable(swapList))
             return null;
 

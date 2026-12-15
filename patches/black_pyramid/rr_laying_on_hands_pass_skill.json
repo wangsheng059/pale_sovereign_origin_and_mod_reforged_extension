@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/ai/tactical/behaviors/ai_rr_use_laying_on_hands.nut",
+  "before": "a5407f8d2e5d01fb3b9c940bc3804c3a16f839a98f7df072c3d6dec685c61490",
+  "after": "02fae6d9589dd2a856972845931905f7d1602b5b010e56a69f9851b5d1b6c1e0",
+  "old": "\t\tlocal target = this.findBestAdjacentAlly(_entity);",
+  "new": "\t\tlocal target = this.findBestAdjacentAlly(_entity, skill);"
+}

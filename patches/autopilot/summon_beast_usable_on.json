@@ -1,0 +1,8 @@
+{
+  "source": "mod_autopilot_new_自动战斗+额外快捷键.zip",
+  "member": "scripts/ai/autopilot_summon_beast.nut",
+  "before": "70e006189a9bbd0677ec377b32eadc73770c26266b53f12c252a704557e93b1c",
+  "after": "9808abcb8759102034f51d4b002cc8c8015de43aba25203aa55c04138fe3c393",
+  "old": "if (!this.m.Skill.onVerifyTarget(myTile, tile)) continue;",
+  "new": "if (!this.m.Skill.isUsableOn(tile, myTile)) continue;"
+}

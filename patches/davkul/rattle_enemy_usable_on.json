@@ -1,0 +1,8 @@
+{
+  "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+  "member": "scripts/ai/tactical/behaviors/ai_rattle_enemy.nut",
+  "before": "792f87bc62815bf10580c7f640196557fe311fd9a5b723f973067c567ee11c09",
+  "after": "ecec0b1bd06e924abcd0ddac82c33bb492d71271ec73e9071233f08ac316be38",
+  "old": "\t\tlocal targetEntity = _entity.getSkills().getSkillByID(\"effects.catching_enemy\").m.TargetEntity\r\n\t\tif (targetEntity == null){\r\n\t\t\treturn this.Const.AI.Behavior.Score.Zero;\r\n\t\t}",
+  "new": "\t\tlocal targetEntity = _entity.getSkills().getSkillByID(\"effects.catching_enemy\").m.TargetEntity\r\n\t\tif (targetEntity == null || targetEntity.getTile() == null || !this.m.Skill.isUsableOn(targetEntity.getTile())){\r\n\t\t\treturn this.Const.AI.Behavior.Score.Zero;\r\n\t\t}"
+}

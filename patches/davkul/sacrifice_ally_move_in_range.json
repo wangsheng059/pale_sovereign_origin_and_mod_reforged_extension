@@ -1,0 +1,8 @@
+{
+  "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+  "member": "scripts/ai/tactical/behaviors/ai_sacrifice_ally.nut",
+  "before": "284be356d81dcc4e0ebe5b358ffd3e7065a7f0014aff00c2223008cb9b634f44",
+  "after": "4622a7adf15b2070c09da691f369a82ef6035829c62906ef34d442023b6d9201",
+  "old": "\t\t\t\t\tif (movementCosts.IsComplete && !this.m.Skill.onVerifyTarget(movementCosts.End, sac.Tile))",
+  "new": "\t\t\t\t\tif (movementCosts.IsComplete && (!this.m.Skill.isInRange(sac.Tile, movementCosts.End) || !this.m.Skill.onVerifyTarget(movementCosts.End, sac.Tile)))"
+}

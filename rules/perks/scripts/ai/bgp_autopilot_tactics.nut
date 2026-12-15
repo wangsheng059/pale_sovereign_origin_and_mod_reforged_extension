@@ -56,7 +56,9 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
 
     function validTarget( skill, tile )
     {
-        if (!skill.isTargeted()) return true;
+        local mechTargeted = true;
+        try { mechTargeted = skill.m.IsTargeted; } catch (e) { mechTargeted = skill.isTargeted(); }
+        if (!mechTargeted) return true;
         if (skill.ClassName == "bgp_necro_possess_skill" && (!tile.IsOccupiedByActor
             || tile.getEntity().getSkills().hasSkill("effects.possessed_undead")
             || (skill.m.BGPAutoPossessTargets != null && skill.m.BGPAutoPossessRound == ::Time.getRound()
@@ -176,9 +178,19 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.Skill = null;
         this.m.TargetTile = null;
         if (skill != null) {
-            if (tile == null || !this.canUse(skill, tile) || !skill.use(tile))
+            local executed = false;
+            if (tile != null && this.canUse(skill, tile)) {
+                local preAP = actor.getActionPoints();
+                local preFat = actor.getFatigue();
+                local used = skill.use(tile);
+                // Attack skills return false on a missed roll even after legitimately spending AP/Fatigue.
+                local spent = !::MSU.isNull(actor) && actor.isAlive()
+                    && (actor.getActionPoints() < preAP || actor.getFatigue() > preFat);
+                executed = used || spent;
+            }
+            if (!executed)
                 this.m.Failed[skill.getID()] <- true;
-            else {
+            else if (!::MSU.isNull(actor) && actor.isAlive()) {
                 if (!actor.isHiddenToPlayer()) this.getAgent().declareAction();
                 if (skill.getDelay() != 0) this.getAgent().declareEvaluationDelay(skill.getDelay());
             }

@@ -1,0 +1,8 @@
+{
+  "source": "mod_autopilot_new_自动战斗+额外快捷键.zip",
+  "member": "scripts/ai/autopilot_unleash_dog.nut",
+  "before": "2374136fc097d4f6ea8ba1d4842a7202fa464b0b8075f824af422c097bf1da1f",
+  "after": "ed241f481c9133de94c8358fa640613a7d53943fe3dd6494fc6f4f96aa5b505f",
+  "old": "} else if (this.m.Skill.onVerifyTarget(myTile, tile)) {",
+  "new": "} else if (this.m.Skill.isUsableOn(tile, myTile)) {"
+}

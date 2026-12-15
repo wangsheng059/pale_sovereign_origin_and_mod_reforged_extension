@@ -1,0 +1,8 @@
+{
+  "source": "mod_autopilot_new_自动战斗+额外快捷键.zip",
+  "member": "scripts/ai/autopilot_tame.nut",
+  "before": "2797ca027966ff469ddc3844988bd4e163866f8fb84aa480a98dc28b455d56fc",
+  "after": "c0f9aeb0e3f1fb4bb82d05e231c292b3b3f235e2cb3307283839214f096afeed",
+  "old": "if (this.m.Skill.onVerifyTarget(myTile, actor.getTile())) {",
+  "new": "if (this.m.Skill.isUsableOn(actor.getTile(), myTile)) {"
+}

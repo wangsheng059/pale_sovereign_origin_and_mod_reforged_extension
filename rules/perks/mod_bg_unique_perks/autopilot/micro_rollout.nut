@@ -3150,7 +3150,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     if (isRootAct && (afl & 8) != 0)
                     {
                         try {
-                            if (ask.isTargeted())
+                            if (ask.m.IsTargeted)
                             {
                                 local okIds = "";
                                 foreach (vu in visActors)
@@ -3801,7 +3801,9 @@ F.enumerateLiveLegalActions <- function( _entity )
         {
             if (ask == null || ask.isHidden() || !ask.isUsable() || !ask.isAffordable()) continue;
             local sid = ask.getID();
-            if (!ask.isTargeted())
+            local mechTarg = true;
+            try { mechTarg = ask.m.IsTargeted; } catch (eMT) { mechTarg = ask.isTargeted(); }
+            if (!mechTarg)
             {
                 out.push({ skill_id = sid, target_id = myID, tile_x = myPos.X, tile_y = myPos.Y });
                 continue;

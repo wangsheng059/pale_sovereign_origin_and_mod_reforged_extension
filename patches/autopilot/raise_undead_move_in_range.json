@@ -1,0 +1,8 @@
+{
+  "source": "mod_autopilot_new_自动战斗+额外快捷键.zip",
+  "member": "autopilot/better_raise_undead.nut",
+  "before": "74ed0894f2b7def74e4cd896c2ba99d380c407cf589c99ad8c442cc8923aac71",
+  "after": "30b7f20775b9391bd52ed9d10bdbf497abbbf8e8becf50afad8033f98afe1bb7",
+  "old": "                    if (movementCosts.IsComplete && !this.m.Skill.onVerifyTarget(movementCosts.End, t.Tile)) {",
+  "new": "                    if (movementCosts.IsComplete && (!this.m.Skill.isInRange(t.Tile, movementCosts.End) || !this.m.Skill.onVerifyTarget(movementCosts.End, t.Tile))) {"
+}

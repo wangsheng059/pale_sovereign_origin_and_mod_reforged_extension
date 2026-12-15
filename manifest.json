@@ -1652,7 +1652,19 @@
     "patches/bbfusion/sync_shop_ctx_depth.json",
     "patches/eimo/smart_loot_null_guard.json",
     "patches/eimo/smart_loot_button_null_guard.json",
-    "patches/hsc/recruit_force_formation.json"
+    "patches/hsc/recruit_force_formation.json",
+    "patches/autopilot/tame_usable_on.json",
+    "patches/autopilot/summon_beast_usable_on.json",
+    "patches/autopilot/unleash_dog_usable_on.json",
+    "patches/autopilot/raise_undead_prefilter_usable_on.json",
+    "patches/autopilot/raise_undead_move_in_range.json",
+    "patches/autopilot/raise_undead_cast_usable_on.json",
+    "patches/black_pyramid/rr_laying_on_hands_usable_on.json",
+    "patches/black_pyramid/rr_laying_on_hands_pass_skill.json",
+    "patches/black_pyramid/ghoul_devour_usable_on.json",
+    "patches/davkul/rattle_enemy_usable_on.json",
+    "patches/davkul/sacrifice_ally_move_in_range.json",
+    "patches/davkul/sacrifice_ally_cast_usable_on.json"
   ],
   "omissions": [
     {

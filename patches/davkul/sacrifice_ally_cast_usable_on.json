@@ -1,0 +1,8 @@
+{
+  "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+  "member": "scripts/ai/tactical/behaviors/ai_sacrifice_ally.nut",
+  "before": "4622a7adf15b2070c09da691f369a82ef6035829c62906ef34d442023b6d9201",
+  "after": "5ab1265774694f0aa90e8b0fe93481221b91476c40dbe13235e5cd9468ee01c2",
+  "old": "\t\t\t\tif (!this.m.Skill.onVerifyTarget(myTile, sac.Tile))\r\n\t\t\t\t{\r\n\t\t\t\t\tthis.printDebug(format(\"Sac: Couldn't verify target\"), \"mod_cultists\");",
+  "new": "\t\t\t\tif (!this.m.Skill.isUsableOn(sac.Tile, myTile))\r\n\t\t\t\t{\r\n\t\t\t\t\tthis.printDebug(format(\"Sac: Couldn't verify target\"), \"mod_cultists\");"
+}

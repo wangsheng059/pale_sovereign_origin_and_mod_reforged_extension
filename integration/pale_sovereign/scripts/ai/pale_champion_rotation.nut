@@ -180,11 +180,11 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
         local tile = this.m.TargetTile;
         this.m.Skill = null;
         this.m.TargetTile = null;
+        this.m.UsedRound = ::Time.getRound();
         if (skill != null && tile != null && skill.isUsable() && skill.isAffordable() && skill.isUsableOn(tile))
         {
             if (skill.use(tile))
             {
-                this.m.UsedRound = ::Time.getRound();
                 if (!_entity.isHiddenToPlayer())
                     this.getAgent().declareAction();
                 if (skill.getDelay() != 0)
