@@ -95,8 +95,10 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].live_step_floor = i8::MIN;
     b.actors[uid].night_vision_spent = false;
     // Live affordability describes the captured turn only.
-    if let Some(i) = b.actors[uid].find_skill_slot_idx(SSID_GRANT_NIGHT_VISION) {
-        b.actors[uid].skill_slots[i].flags &= !SSLOT_FL_LIVE_CHECKED;
+    for ssid_clr in [SSID_GRANT_NIGHT_VISION, SSID_RECOVER, SSID_CORPSE_EXPLOSION, SSID_RAISE_UNDEAD] {
+        if let Some(i) = b.actors[uid].find_skill_slot_idx(ssid_clr) {
+            b.actors[uid].skill_slots[i].flags &= !SSLOT_FL_LIVE_CHECKED;
+        }
     }
     b.actors[uid].cmd_swap_spent = 0;
     b.actors[uid].spear_mastery_spent = 0;
@@ -241,7 +243,10 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         let heal = ((b.actors[uid].hp_max as f32) * 0.10).floor().max(1.0) as i16;
         b.actors[uid].hp = (b.actors[uid].hp + heal).min(b.actors[uid].hp_max);
     }
-    // Local `perk.bgp_necro_regeneration` & `perk.bgp_necro_flesh_of_iron`: direct minion regen values or allied necromancer scan
+    // Exact `bgp_necro_minion_effect.nut:62-64, 178-189`:
+    // Minion regen applies ONLY to actual minions (`minReg`/`minAReg` or bound `master_uid`), NEVER unlinked same-side undead.
+    // HP regen = `5 + floor(W/5)` when master has `perk.bgp_necro_regeneration`;
+    // Armor regen = fixed `14` Head & Body ONLY when master has BOTH `perk.bgp_necro_regeneration` AND `perk.bgp_necro_flesh_of_iron`!
     if b.actors[uid].minion_hp_regen > 0 || b.actors[uid].minion_arm_regen > 0 {
         let h = b.actors[uid].minion_hp_regen as i16;
         let r = b.actors[uid].minion_arm_regen as i16;
@@ -252,27 +257,20 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             b.actors[uid].body_arm = (b.actors[uid].body_arm + r).min(b.actors[uid].body_arm_max);
             b.actors[uid].head_arm = (b.actors[uid].head_arm + r).min(b.actors[uid].head_arm_max);
         }
-    } else if b.actors[uid].is_undead() && !b.actors[uid].is_chief() {
-        let my_side = b.actors[uid].side;
-        let mut regen_w = -1i16;
-        let mut foi_w = -1i16;
-        for i in 0..b.n_actors {
-            if i == uid { continue; }
-            let c = &b.actors[i];
-            if c.alive() && c.side == my_side {
-                let w_eff = if c.will > 0 { c.will } else { 40 };
-                if (c.perks2 & PERK2_NECRO_REGEN) != 0 && w_eff > regen_w { regen_w = w_eff; }
-                if (c.perks & PERK_FLESH_OF_IRON) != 0 && w_eff > foi_w { foi_w = w_eff; }
+    } else if b.actors[uid].master_uid >= 0 {
+        let mu = b.actors[uid].master_uid as usize;
+        if mu < b.n_actors {
+            let has_reg = (b.actors[mu].perks2 & PERK2_NECRO_REGEN) != 0;
+            let has_arm_reg = has_reg && (b.actors[mu].perks & PERK_FLESH_OF_IRON) != 0;
+            if has_reg {
+                let h = 5 + (b.actors[mu].effective_necro_will() / 5).max(0);
+                b.actors[uid].hp = (b.actors[uid].hp + h).min(b.actors[uid].hp_max);
             }
-        }
-        if regen_w >= 0 {
-            let h = 5 + (regen_w / 5).max(0);
-            b.actors[uid].hp = (b.actors[uid].hp + h).min(b.actors[uid].hp_max);
-        }
-        if foi_w >= 0 {
-            let r = 5 + (foi_w / 5).max(0);
-            b.actors[uid].body_arm = (b.actors[uid].body_arm + r).min(b.actors[uid].body_arm_max);
-            b.actors[uid].head_arm = (b.actors[uid].head_arm + r).min(b.actors[uid].head_arm_max);
+            if has_arm_reg {
+                let r = 14i16;
+                b.actors[uid].body_arm = (b.actors[uid].body_arm + r).min(b.actors[uid].body_arm_max);
+                b.actors[uid].head_arm = (b.actors[uid].head_arm + r).min(b.actors[uid].head_arm_max);
+            }
         }
     }
 
@@ -824,6 +822,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     b.active_uid = -1;
     for a in &mut b.actors[..b.n_actors] {
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
+        a.effects2 &= !EFF2_NECRO_SURGE;
         a.live_step_tile = -1;
         if b.round == 6 {
             a.wight_order = false;

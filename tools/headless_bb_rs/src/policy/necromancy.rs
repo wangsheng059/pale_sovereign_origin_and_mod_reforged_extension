@@ -8,6 +8,43 @@ use crate::combat::{
 };
 use crate::state::*;
 
+/// Exact `perk_bgp_necro_grandmaster.nut` + `necro.nut:1228-1258`:
+/// Once per caster per round (`ngm_pulse_round != b.round`), after any spell in `::BGP.Necro.SpellIDs`
+/// executes, heals all OTHER friendly undead within 4 tiles by up to +8 HP and applies non-stacking
+/// `EFF2_NECRO_SURGE` (+5 MSk / +5 RSk until next round).
+pub fn trigger_grandmaster_pulse(b: &mut FlatBattleState, caster_uid: usize) {
+    if caster_uid >= b.n_actors {
+        return;
+    }
+    let caster = b.actors[caster_uid];
+    let cur_round = b.round.max(1);
+    if !caster.alive_on_map()
+        || (caster.perks & PERK_NECRO_GRANDMASTER) == 0
+        || caster.ngm_pulse_round == cur_round
+    {
+        return;
+    }
+    b.actors[caster_uid].ngm_pulse_round = cur_round;
+    let side = caster.side;
+    let ctile = caster.tile;
+    for i in 0..b.n_actors {
+        if i == caster_uid {
+            continue;
+        }
+        let a = b.actors[i];
+        if !a.alive_on_map() || a.non_combatant() || a.side != side || !a.is_undead() {
+            continue;
+        }
+        if b.map.tile_dist(ctile, a.tile) <= 4 {
+            let heal = (a.hp_max - a.hp).clamp(0, 8);
+            if heal > 0 {
+                b.actors[i].hp += heal;
+            }
+            b.actors[i].effects2 |= EFF2_NECRO_SURGE;
+        }
+    }
+}
+
 /// Apply one `::BGP.Necro.applyBlast` hit (`DamageDirect = 0.0`, `BodyDamageMult = 1.0`, 25% head / 75% body).
 /// Gen 87 Pillar 1 #4 + Gen 88 (#18/#43): Exact 1:1 `bgp_corpse_explosion_skill.nut` + `necro.nut::applyBlast` execution.
 /// Reads `slot_ap_fat(SSID_CORPSE_EXPLOSION, 4, 12)` & `slot_range(..., 1, 6)`, allows occupied corpses,
@@ -24,6 +61,11 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
     if (b.corpse_tile[ctu] & CORPSE_PRESENT) == 0 {
         return false;
     }
+    if b.actors[uid].is_live_slot_root_unusable(SSID_CORPSE_EXPLOSION)
+        || !b.is_root_skill_tile_ok(uid, SSID_CORPSE_EXPLOSION, ct)
+    {
+        return false;
+    }
     let (ce_ap, ce_fat) = b.actors[uid].slot_ap_fat(SSID_CORPSE_EXPLOSION, 4, 12);
     let (ce_rmin, ce_rmax) = b.actors[uid].slot_range(SSID_CORPSE_EXPLOSION, 1, 6);
     let d = b.map.tile_dist(b.actors[uid].tile, ct);
@@ -34,11 +76,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
         return false;
     }
     let side = b.actors[uid].side;
-    let w = if b.actors[uid].will > 0 {
-        b.actors[uid].will as i32
-    } else {
-        (b.actors[uid].brav as i32 - 20).max(0)
-    };
+    let w = b.actors[uid].effective_necro_will() as i32;
     let c_hp = b.corpse_max_hp[ctu].max(1) as f32;
     let c_arm = b.corpse_armor[ctu].max(0) as f32;
     let blunt_dmg = (c_hp * (0.20 + (w as f32) * 0.0025)).floor() as i32;
@@ -77,6 +115,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
     if b.death_burst_defer_depth == 0 {
         flush_pending_death_bursts(b);
     }
+    trigger_grandmaster_pulse(b, uid);
     true
 }
 
@@ -141,7 +180,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
         b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
     }
     b.actors[uid].used_skill = 1;
-    let w = if b.actors[uid].will > 0 { b.actors[uid].will } else { (b.actors[uid].brav - 20).max(0) };
+    let w = b.actors[uid].effective_necro_will();
     if !has_bone {
         b.actors[ti].effects |= EFF_GRAFT_BONE;
         b.actors[ti].bone_arm_pool = 40 + (w / 2);
@@ -153,6 +192,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
         }
         b.actors[ti].head_chance = (b.actors[ti].head_chance + 15).min(100);
     }
+    trigger_grandmaster_pulse(b, uid);
     true
 }
 
@@ -249,13 +289,15 @@ pub fn execute_pale_summon_rs(
     m.orig_side = side;
     m.tile = st;
     m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
+    m.effects2 |= EFF2_NECRO_MINION;
     m.morale = MORALE_IGNORE;
-    m.ap_max = if is_skel { 9 } else { 6 };
+    // Exact Reforged `ZombieKnight` (`bgp_undead_zombie_knight`): 180 HP / 7 AP; base `ZombieYeoman`: 130 HP / 6 AP.
+    m.ap_max = if is_skel { 9 } else if tier7 { 7 } else { 6 };
     m.ap = m.ap_max;
     m.hp_max = if is_skel {
         if tier7 { 110 } else { 75 }
     } else if tier7 {
-        165
+        180
     } else {
         115
     };
@@ -276,6 +318,13 @@ pub fn execute_pale_summon_rs(
         60
     };
     m.head_arm = m.head_arm_max;
+    if (b.actors[uid].perks & PERK_FLESH_OF_IRON) != 0 {
+        let foi_bonus = 20 + (b.actors[uid].effective_necro_will() / 4);
+        m.head_arm = m.head_arm.saturating_add(foi_bonus);
+        m.head_arm_max = m.head_arm_max.saturating_add(foi_bonus);
+        m.body_arm = m.body_arm.saturating_add(foi_bonus);
+        m.body_arm_max = m.body_arm_max.saturating_add(foi_bonus);
+    }
     m.msk = if tier7 { if is_skel { 72 } else { 68 } } else { 60 };
     m.r1_msk_unbaked = m.msk as f32;
     m.mdef = if is_skel {
@@ -309,6 +358,7 @@ pub fn execute_pale_summon_rs(
     b.occ_actor[stu] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    trigger_grandmaster_pulse(b, uid);
     true
 }
 
@@ -331,7 +381,9 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     {
         return false;
     }
-    if !b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, rt) {
+    if b.actors[uid].is_live_slot_root_unusable(SSID_RAISE_UNDEAD)
+        || !b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, rt)
+    {
         return false;
     }
     let (ap_c, fc, max_rng) = if is_bgp {
@@ -391,11 +443,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     // Exact `bgp_necro_minion_effect.nut:66-72`: Flesh of Iron adds flat temporary natural armor `20 + floor(W/4)`
     // to BOTH Head and Body on ALL raised units (including 0-armor Pale Corpse Shot zombies).
     if is_bgp && (b.actors[uid].perks & PERK_FLESH_OF_IRON) != 0 {
-        let w = if b.actors[uid].will > 0 {
-            b.actors[uid].will
-        } else {
-            (b.actors[uid].brav - 20).max(0)
-        };
+        let w = b.actors[uid].effective_necro_will();
         let foi_bonus = 20 + (w / 4);
         r_head = r_head.saturating_add(foi_bonus);
         r_head_max = r_head_max.saturating_add(foi_bonus);
@@ -435,6 +483,9 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     z.pri_ap = 4;
     z.pri_fat = 8;
     z.master_uid = uid as i16;
+    if is_bgp {
+        z.effects2 |= EFF2_NECRO_MINION;
+    }
     if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
         z.perks2 |= PERK2_FLY_SWARM_MINION;
     }
@@ -442,6 +493,9 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     b.occ_actor[rtu] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    if is_bgp {
+        trigger_grandmaster_pulse(b, uid);
+    }
     true
 }
 
@@ -464,7 +518,7 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     let side = a.side;
     let aoe = a.weaken_aoe;
     let duration = if a.perks & PERK_NECRO_GRANDMASTER != 0 { 3 } else { 2 };
-    let will = if a.will > 0 { a.will } else { (a.brav - 20).max(0) };
+    let will = a.effective_necro_will();
     let penalty = (2 + will / 20).min(100) as i8;
     let adjacent = b.map.neighbors[t.tile as usize];
     let caster = &mut b.actors[uid];
@@ -503,6 +557,7 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
             }
         }
     }
+    trigger_grandmaster_pulse(b, uid);
     true
 }
 
@@ -547,7 +602,7 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
         return false;
     }
     let dur = 2 + if (b.actors[uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 1 } else { 0 };
-    let caster_w = if b.actors[uid].will > 0 { b.actors[uid].will } else { (b.actors[uid].brav - 20).max(0) };
+    let caster_w = b.actors[uid].effective_necro_will();
     b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
@@ -559,6 +614,7 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if b.actors[ti].is_turn_done == 0 {
         b.actors[ti].ap += 3;
     }
+    trigger_grandmaster_pulse(b, uid);
     true
 }
 
@@ -679,7 +735,7 @@ pub fn execute_curse_of_ages_tile_rs(b: &mut FlatBattleState, uid: usize, ct: i1
     }
     on_actor_used_active_skill(b, uid, false);
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 4 } else { 3 };
-    let w = if a.will > 0 { a.will as i32 } else { (a.brav as i32 - 20).max(0) };
+    let w = a.effective_necro_will() as i32;
     let decay: i8 = (10 + w / 4).clamp(1, 120) as i8;
     let mut ring = [-1i16; 7];
     ring[0] = ct;
@@ -704,6 +760,7 @@ pub fn execute_curse_of_ages_tile_rs(b: &mut FlatBattleState, uid: usize, ct: i1
             b.actors[tu].effects |= EFF_CURSED;
         }
     }
+    trigger_grandmaster_pulse(b, uid);
     true
 }
 
@@ -747,7 +804,7 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     on_actor_used_active_skill(b, uid, false);
     let had_infusion = b.actors[ti].infusion_turns > 0 || (b.actors[ti].effects & EFF_INFUSED) != 0;
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };
-    let w = if a.will > 0 { a.will as i32 } else { (a.brav as i32 - 20).max(0) };
+    let w = a.effective_necro_will() as i32;
     let heal_hp = (10 + w / 4) as i16;
     b.actors[ti].hp = (b.actors[ti].hp + heal_hp).min(b.actors[ti].hp_max);
     if b.actors[ti].fat > 0 {
@@ -760,5 +817,6 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
         let ap_cap = b.actors[ti].dynamic_ap_max();
         b.actors[ti].ap = (b.actors[ti].ap + 4).min(ap_cap);
     }
+    trigger_grandmaster_pulse(b, uid);
     true
 }

@@ -24,7 +24,7 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_S2_VAR_UCB, DEFAULT_CORE_TIEBREAK, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
     DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS, DEFAULT_WIDE_ROUTINE_BUDGET_MS,
 };
-use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND};
+use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND, STEP_AND_ATTACK_KIND};
 use headless_bb_rs::search::{load_afterstate_head_file, set_expected_afterstate_prior};
 use headless_bb_rs::state::{
     parse_live_public_value_with_skill_maps, FL2_LIVE_SKILLS, GEN88_PROTOCOL_VERSION, MAX_ACTORS,
@@ -630,6 +630,9 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     let mut target_ext_id = if best_kind == 70 {
         // Bomb subtype (0=fire, 1=daze, 2=smoke, 3=acid, 4=holy, 5=grave_chill)
         best_target_uid
+    } else if best_kind == 24 {
+        // Summon targets an empty tile, never an actor index
+        -1
     } else if best_target_uid >= 0 && (best_target_uid as usize) < actors_list.len() {
         val_i64(&actors_list[best_target_uid as usize], "id", -1)
     } else {
@@ -644,9 +647,13 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     } else {
         String::new()
     };
-    // Gen 88 Round 6 / Scheme A: Never emit an empty/phantom pet-unleash or empty materialized skill command.
+    // Gen 88 Round 6 / Round 8 (#105): Never emit an empty/phantom pet-unleash or empty primary-attack skill command.
     if (override_active && best_kind == 71 && selected_skill_id.is_empty())
-        || (base_materialized && best_kind == ATTACK_PRIMARY_KIND && selected_skill_id.is_empty() && use_ruid < state.n_actors && (state.actors[use_ruid].flags2 & FL2_LIVE_SKILLS) != 0)
+        || ((override_active || base_materialized)
+            && matches!(best_kind, ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND)
+            && selected_skill_id.is_empty()
+            && use_ruid < state.n_actors
+            && (state.actors[use_ruid].flags2 & FL2_LIVE_SKILLS) != 0)
     {
         override_active = false;
         base_materialized = false;
@@ -664,6 +671,8 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         let f_dt = fc.dest_tile as i64;
         let f_tid = if f_kind == 70 {
             f_tu
+        } else if f_kind == 24 {
+            -1
         } else if f_tu >= 0 && (f_tu as usize) < actors_list.len() {
             val_i64(&actors_list[f_tu as usize], "id", -1)
         } else {
@@ -698,7 +707,11 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
                 fy = cy;
             }
         }
-        if f_kind == ATTACK_PRIMARY_KIND && f_sid.is_empty() && use_ruid < state.n_actors && (state.actors[use_ruid].flags2 & FL2_LIVE_SKILLS) != 0 {
+        if matches!(f_kind, ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND)
+            && f_sid.is_empty()
+            && use_ruid < state.n_actors
+            && (state.actors[use_ruid].flags2 & FL2_LIVE_SKILLS) != 0
+        {
             Value::Null
         } else {
             json!({
@@ -801,7 +814,7 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
     let cand_q_r: Vec<f64> = cand_q.iter().map(|&x| round_dec(x, 3)).collect();
     let focus_target_id = if target_ext_id >= 0
-        && !matches!(best_kind, 14 | 18 | 66 | 69 | 70 | 79 | 84 | 90 | 91)
+        && !matches!(best_kind, 14 | 18 | 24 | 66 | 69 | 70 | 79 | 84 | 90 | 91)
     {
         target_ext_id
     } else {
@@ -862,6 +875,8 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
             let cdt = c.dest_tile as i64;
             let tid_ext = if ck == 70 {
                 ctu
+            } else if ck == 24 {
+                -1
             } else if ctu >= 0 && (ctu as usize) < actors_list.len() {
                 val_i64(&actors_list[ctu as usize], "id", -1)
             } else {

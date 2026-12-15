@@ -372,6 +372,8 @@ pub struct FlatActor {
     pub skel_free: u8,
     pub zombie_free: u8,
     pub has_actor_summon_free: u8,
+    /// Round in which `perk.bgp_necro_grandmaster` last triggered its once-per-round 4-tile Necro Surge (`0` = never).
+    pub ngm_pulse_round: u16,
 }
 
 impl Default for FlatActor {
@@ -490,7 +492,7 @@ impl Default for FlatActor {
             kf_turns: 0,
             reach_adv_stacks: 0,
             nine_lives_used: 0,
-            will: 60,
+            will: -1,
             possessed_turns: 0,
             infusion_turns: 0,
             curse_turns: 0,
@@ -721,6 +723,21 @@ impl Default for FlatActor {
             skel_free: 0,
             zombie_free: 0,
             has_actor_summon_free: 0,
+            ngm_pulse_round: 0,
+        }
+    }
+}
+
+impl FlatActor {
+    /// Effective Necromancy Will (`W = max(0, Bravery - 20)`).
+    /// Explicit `will >= 0` (including true `0` when Bravery <= 20) is preserved verbatim;
+    /// only sentinel `< 0` (unset) falls back to `(brav - 20).max(0)`.
+    #[inline]
+    pub fn effective_necro_will(&self) -> i16 {
+        if self.will >= 0 {
+            self.will
+        } else {
+            (self.brav - 20).max(0)
         }
     }
 }
@@ -1248,7 +1265,7 @@ impl PetSpawnProfile {
         }
         if (p.pflags & PFLAG_UNDEAD) != 0 && (p.pflags & PFLAG_NECRO_MINION) != 0 {
             if (owner.perks & PERK_FLESH_OF_IRON) != 0 {
-                let w = if owner.will > 0 { owner.will } else { (owner.brav - 20).max(0) };
+                let w = owner.effective_necro_will();
                 let bonus = 20 + (w / 4);
                 p.head_arm = p.head_arm.saturating_add(bonus);
                 p.body_arm = p.body_arm.saturating_add(bonus);

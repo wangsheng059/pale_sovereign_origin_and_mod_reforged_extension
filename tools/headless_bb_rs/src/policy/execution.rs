@@ -564,12 +564,30 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         // Mentor atomic spells (24..31)
         24 => {
-            let want_zombie = match cand.target_uid {
-                0 => Some(false),
-                1 => Some(true),
-                _ => None,
-            };
             let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            let slot_want_zombie = slot_opt.and_then(|si| {
+                let a = &b.actors[uid];
+                if si < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                    match a.skill_slots[si].ssid {
+                        SSID_PALE_SUMMON_ZOMBIE => Some(true),
+                        SSID_PALE_SUMMON => Some(false),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            });
+            let want_zombie = slot_want_zombie.or(match cand.target_uid {
+                SUMMON_SUB_ZOMBIE => Some(true),
+                SUMMON_SUB_SKELETON => {
+                    if b.actor_skel_free(uid) > 0 && (b.actors[uid].skills & SK_SUMMON_SKEL) != 0 {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            });
             if execute_pale_summon_rs(b, uid, cand.dest_tile, want_zombie, slot_opt) {
                 return 1;
             }

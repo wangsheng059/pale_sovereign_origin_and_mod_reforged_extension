@@ -1077,11 +1077,18 @@ fn parse_live_public_value_inner(
             if av.get("hasPReg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_REGEN; }
             if av.get("hasNReg").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_NECRO_REGEN; }
             if av.get("hasFoI").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_FLESH_OF_IRON; }
+            if av.get("isNMin").and_then(|x| x.as_bool()).unwrap_or(false)
+                || av.get("masterId").is_some()
+            {
+                a.effects2 |= EFF2_NECRO_MINION;
+            }
             if let Some(mr) = av.get("minReg").and_then(|x| x.as_u64()) {
                 a.minion_hp_regen = mr.min(120) as u8;
+                if mr > 0 { a.effects2 |= EFF2_NECRO_MINION; }
             }
             if let Some(mar) = av.get("minAReg").and_then(|x| x.as_u64()) {
                 a.minion_arm_regen = mar.min(120) as u8;
+                if mar > 0 { a.effects2 |= EFF2_NECRO_MINION; }
             }
             if av.get("hasSoft").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_SOFTEN_BLOWS; }
             if av.get("softU").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
@@ -1136,6 +1143,8 @@ fn parse_live_public_value_inner(
             if av.get("hasSip").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PALE_SOUL_SIPHON; }
             if av.get("hasFly").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NECRO_FLY_SWARM; }
             if av.get("hasNGM").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NECRO_GRANDMASTER; }
+            if av.get("ngmPulsed").and_then(|x| x.as_bool()).unwrap_or(false) { a.ngm_pulse_round = state.round.max(1); }
+            if av.get("hasNSurge").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_NECRO_SURGE; }
             if av.get("hasPath").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PATHFINDER; }
             if av.get("hasOvw").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_OVERWHELM; }
             if av.get("has9L").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_NINE_LIVES; }
@@ -1263,7 +1272,10 @@ fn parse_live_public_value_inner(
             }
             if av.get("gTend").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_GRAFT_TENDON; }
             if av.get("livBond").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_PALE_LIVING_BOND; }
-            a.will = av.get("will").and_then(|x| x.as_i64()).unwrap_or(65) as i16;
+            a.will = match av.get("will").and_then(|x| x.as_i64()) {
+                Some(w) => w.clamp(0, 300) as i16,
+                None => (a.brav - 20).max(0),
+            };
             a.possessed_turns = av.get("posT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             if a.possessed_turns > 0 {
                 a.effects |= EFF_POSSESSED;
@@ -1802,6 +1814,9 @@ fn parse_live_public_value_inner(
             }
             if let Some(j) = av.get("masterId").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].master_uid = j as i16;
+                if state.actors[uid].is_undead() {
+                    state.actors[uid].effects2 |= EFF2_NECRO_MINION;
+                }
                 if state.actors[uid].is_undead()
                     && state.actors[j].alive()
                     && (state.actors[j].perks & PERK_NECRO_FLY_SWARM) != 0

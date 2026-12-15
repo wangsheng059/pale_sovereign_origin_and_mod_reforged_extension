@@ -2513,7 +2513,7 @@ fn test_round7_p0_free_summon_identity_per_actor_and_regime_parity() {
     let sum_cands: Vec<CandidateAction> = cands.iter().copied().filter(|c| c.kind == 24).collect();
     assert!(!sum_cands.is_empty(), "Free zombie summon candidate must be generated");
     for sc in &sum_cands {
-        assert_eq!(sc.target_uid, 1, "Must NEVER emit skeleton summon when skFree == 0");
+        assert_eq!(sc.target_uid, SUMMON_SUB_ZOMBIE, "Zombie summon must use negative sentinel (never an actor index)");
         assert_eq!(sc.slot_idx, 1, "Zombie summon must bind concrete slot 1");
         assert_eq!(
             smaps[ruid].resolve_selected_skill_id(&base_st.actors[ruid], sc),
@@ -2531,8 +2531,8 @@ fn test_round7_p0_free_summon_identity_per_actor_and_regime_parity() {
     assert_eq!(st_exp.actor_zombie_free(ruid), 0, "Caster 0 free zombie count decremented");
     assert_eq!(st_exp.actor_zombie_free(1), 1, "Caster 1 free zombie count must stay isolated");
     let z_exp = &st_exp.actors[n_before];
-    assert_eq!(z_exp.hp_max, 165, "Tier-7 zombie summon must spawn with 165 HP");
-    assert_eq!(z_exp.ap_max, 6, "Zombie summon must spawn with 6 AP");
+    assert_eq!(z_exp.hp_max, 180, "Tier-7 zombie summon (Reforged ZombieKnight) must spawn with 180 HP");
+    assert_eq!(z_exp.ap_max, 7, "Tier-7 zombie summon (Reforged ZombieKnight) must spawn with 7 AP");
     assert_eq!(z_exp.master_uid, ruid as i16);
     assert_ne!(z_exp.perks2 & PERK2_FLY_SWARM_MINION, 0);
 
@@ -3179,4 +3179,491 @@ fn test_mirror_b5_wide_budget_high_win_le5_early_stop_invariance() {
         );
         assert_eq!(out_fix_std.total_sims, out_fix_wide.total_sims);
     });
+}
+
+#[test]
+fn test_round8_102_summon_encoding_actor_order_invariance_and_no_focus_leak() {
+    use serde_json::json;
+
+    // Build two identical scenes where ONLY actors[0] and actors[1] HP/armor/order differ while caster is actors[2].
+    // Summon candidate NN features (F_CAND=32) MUST be bit-for-bit identical across both actor layouts!
+    let make_scene = |swap_order: bool| {
+        let mut a0 = align_live_actor(101, 0, 2, 2);
+        a0["hp"] = json!(if swap_order { 15 } else { 120 });
+        a0["hpMax"] = json!(120);
+        a0["bArm"] = json!(if swap_order { 0 } else { 250 });
+        a0["bArmMax"] = json!(250);
+
+        let mut a1 = align_live_actor(102, 0, 3, 2);
+        a1["hp"] = json!(if swap_order { 110 } else { 25 });
+        a1["hpMax"] = json!(110);
+        a1["bArm"] = json!(if swap_order { 200 } else { 10 });
+        a1["bArmMax"] = json!(200);
+
+        let mut caster = align_live_actor(200, 0, 6, 6);
+        caster["isChief"] = json!(true);
+        caster["canSumS"] = json!(true);
+        caster["canSumZ"] = json!(true);
+        caster["skFree"] = json!(1);
+        caster["zbFree"] = json!(1);
+        caster["ap"] = json!(9);
+        caster["fat"] = json!(0);
+        caster["fatMax"] = json!(120);
+        caster["skSlots"] = json!([
+            ["actives.pale_summon_skeleton", 4, 20, 1, 3, 0, 8, 100, 0, 0, 0],
+            ["actives.pale_summon_zombie", 4, 20, 1, 3, 0, 8, 100, 0, 0, 0]
+        ]);
+        let foe = align_live_actor(300, 1, 10, 6);
+        let actors = if swap_order {
+            vec![a1, a0, caster, foe]
+        } else {
+            vec![a0, a1, caster, foe]
+        };
+        let payload = json!({
+            "v": 2,
+            "protocol": GEN88_PROTOCOL_VERSION,
+            "round": 2,
+            "w": 16,
+            "h": 16,
+            "night": false,
+            "oath": 0,
+            "rootId": 200,
+            "tq": [200, 101, 102, 300],
+            "actors": actors,
+            "tiles": [],
+            "corpses": []
+        });
+        parse_live_public_value_with_skill_maps(&payload, 89801).expect("parse summon invariance scene")
+    };
+
+    let (st_a, ruid_a, smaps_a) = make_scene(false);
+    let (st_b, ruid_b, _smaps_b) = make_scene(true);
+    let cands_a = generate_candidates_rs(&st_a, ruid_a, 32);
+    let cands_b = generate_candidates_rs(&st_b, ruid_b, 32);
+    let (_, feats_a, _) = crate::search::extract_public_cands_meta_from_public(&st_a, ruid_a, Some(&cands_a), false);
+    let (_, feats_b, _) = crate::search::extract_public_cands_meta_from_public(&st_b, ruid_b, Some(&cands_b), false);
+
+    let mut saw_skel = false;
+    let mut saw_zomb = false;
+    for (idx_a, ca) in cands_a.iter().enumerate() {
+        if ca.kind != 24 {
+            continue;
+        }
+        assert!(
+            ca.target_uid == SUMMON_SUB_SKELETON || ca.target_uid == SUMMON_SUB_ZOMBIE,
+            "Summon target_uid must use negative sentinel, got {}",
+            ca.target_uid
+        );
+        let expect_sid = if ca.target_uid == SUMMON_SUB_ZOMBIE {
+            saw_zomb = true;
+            "actives.pale_summon_zombie"
+        } else {
+            saw_skel = true;
+            "actives.pale_summon_skeleton"
+        };
+        assert_eq!(smaps_a[ruid_a].resolve_selected_skill_id(&st_a.actors[ruid_a], ca), expect_sid);
+        // Legacy/slotless fallback must also preserve exact summon subtype.
+        let mut slotless = *ca;
+        slotless.slot_idx = -1;
+        assert_eq!(smaps_a[ruid_a].resolve_selected_skill_id(&st_a.actors[ruid_a], &slotless), expect_sid);
+
+        let idx_b = cands_b
+            .iter()
+            .position(|cb| cb.kind == 24 && cb.dest_tile == ca.dest_tile && cb.target_uid == ca.target_uid)
+            .expect("matching summon candidate in swapped actor order");
+        let fa = &feats_a[idx_a * crate::search::F_CAND..(idx_a + 1) * crate::search::F_CAND];
+        let fb = &feats_b[idx_b * crate::search::F_CAND..(idx_b + 1) * crate::search::F_CAND];
+        assert_eq!(fa, fb, "Summon candidate NN features must NOT depend on actors[0]/actors[1]!");
+    }
+    assert!(saw_skel && saw_zomb, "Both skeleton and zombie summon candidates must be emitted");
+
+    let srv_src = std::fs::read_to_string("src/bin/plan_b_server.rs").expect("read plan_b_server.rs");
+    assert!(srv_src.contains("else if best_kind == 24"), "plan_b_server must map summon target_ext_id to -1");
+    assert!(srv_src.contains("else if f_kind == 24"), "plan_b_server must map summon follow_up target_id to -1");
+    assert!(srv_src.contains("!matches!(best_kind, 14 | 18 | 24 |"), "plan_b_server must never overwrite focus_target_id on summon");
+}
+
+#[test]
+fn test_round8_99_grandmaster_necro_surge_pulse_dedup_unbake_and_new_round() {
+    use serde_json::json;
+
+    // 1. Reproduce Phase 2 #371 -> #372: Curse of Ages triggers Grandmaster Necro Surge once/round within 4 tiles:
+    //    - injured undead within 4 tiles (169/177, MSk 89, RSk 4): heals +8 -> 177/177, MSk 89 -> 94, RSk 4 -> 9
+    //    - full-HP undead within 4 tiles: still receives EFF2_NECRO_SURGE (+5/+5)
+    //    - undead at dist 5: NOT affected
+    //    - caster himself: NOT affected
+    //    - pale_soul_strike does NOT trigger pulse
+    let mut necro = align_live_actor(10, 0, 5, 5);
+    necro["isChief"] = json!(true);
+    necro["hasNGM"] = json!(true);
+    necro["canCurse"] = json!(true);
+    necro["canBgpRaise"] = json!(true);
+    necro["canSStrike"] = json!(true);
+    necro["rAp"] = json!(2);
+    necro["rFat"] = json!(10);
+    necro["rRng"] = json!(99);
+    necro["will"] = json!(80);
+    necro["ap"] = json!(9);
+    necro["fat"] = json!(0);
+    necro["fatMax"] = json!(140);
+    necro["skSlots"] = json!([
+        ["actives.bgp_necro_curse_of_ages", 5, 18, 1, 7, 0, 8, 100, 0, 0, 0],
+        ["actives.bgp_necro_raise", 2, 10, 1, 99, 0, 8, 100, 0, 0, 0],
+        ["actives.pale_soul_strike", 4, 16, 1, 2, 0, 9, 100, 0, 0, 0]
+    ]);
+
+    let mut ally_near = align_live_actor(11, 0, 7, 5); // dist 2
+    ally_near["isUd"] = json!(true);
+    ally_near["hp"] = json!(169);
+    ally_near["hpMax"] = json!(177);
+    ally_near["msk"] = json!(89);
+    ally_near["rsk"] = json!(4);
+
+    let mut ally_full = align_live_actor(12, 0, 5, 9); // dist 4
+    ally_full["isUd"] = json!(true);
+    ally_full["hp"] = json!(100);
+    ally_full["hpMax"] = json!(100);
+    ally_full["msk"] = json!(70);
+    ally_full["rsk"] = json!(10);
+
+    let mut ally_far = align_live_actor(13, 0, 10, 5); // dist 5
+    ally_far["isUd"] = json!(true);
+    ally_far["hp"] = json!(80);
+    ally_far["hpMax"] = json!(100);
+    ally_far["msk"] = json!(70);
+    ally_far["rsk"] = json!(10);
+
+    let mut foe_adj = align_live_actor(20, 1, 6, 5);
+    foe_adj["hp"] = json!(150);
+    foe_adj["hpMax"] = json!(150);
+
+    let payload = json!({
+        "v": 2,
+        "protocol": GEN88_PROTOCOL_VERSION,
+        "round": 3,
+        "w": 16,
+        "h": 16,
+        "night": false,
+        "oath": 0,
+        "rootId": 10,
+        "tq": [10, 11, 12, 13, 20],
+        "actors": [necro, ally_near, ally_full, ally_far, foe_adj],
+        "tiles": [],
+        "corpses": [
+            [4, 5, 130, 80, 0, 0, 0, 40, 50, 100, 120, 0, 0, 0, 1, 0, 1, 1, 130, 6],
+            [5, 4, 130, 80, 0, 0, 0, 40, 50, 100, 120, 0, 0, 0, 1, 0, 1, 1, 130, 6]
+        ]
+    });
+    let (base_st, ruid, _) = parse_live_public_value_with_skill_maps(&payload, 89810).expect("parse surge scene");
+
+    // A. Soul Strike must NOT trigger Grandmaster pulse!
+    let mut st_ss = base_st.fast_clone(89811);
+    assert!(execute_pale_soul_strike_rs(&mut st_ss, ruid, 4));
+    assert_eq!(st_ss.actors[ruid].ngm_pulse_round, 0, "pale_soul_strike is not in SpellIDs");
+    assert_eq!(st_ss.actors[1].hp, 169);
+    assert_eq!(st_ss.actors[1].effects2 & EFF2_NECRO_SURGE, 0);
+
+    // B. Curse of Ages triggers pulse (#371 -> #372 exact values), and 2nd spell in same round (Raise) does NOT re-trigger (PAL #42 -> #43)!
+    let mut st_cu = base_st.fast_clone(89812);
+    let msk_before = st_cu.actors[1].effective_msk();
+    assert_eq!(msk_before, 89);
+    let foe_tile = st_cu.actors[4].tile;
+    assert!(execute_curse_of_ages_tile_rs(&mut st_cu, ruid, foe_tile));
+    assert_eq!(st_cu.actors[ruid].ngm_pulse_round, 3);
+    assert_eq!(st_cu.actors[ruid].effects2 & EFF2_NECRO_SURGE, 0, "Caster must not receive own Necro Surge");
+    assert_eq!(st_cu.actors[1].hp, 177, "Near injured undead heals 169 -> 177");
+    assert_ne!(st_cu.actors[1].effects2 & EFF2_NECRO_SURGE, 0);
+    assert_eq!(st_cu.actors[1].effective_msk(), 94, "Necro Surge adds +5 MSk (89 -> 94)");
+    assert_eq!(st_cu.actors[1].effective_rsk(), 9, "Necro Surge adds +5 RSk (4 -> 9)");
+    assert_ne!(st_cu.actors[2].effects2 & EFF2_NECRO_SURGE, 0, "Full-HP undead within 4 tiles still gets Surge");
+    assert_eq!(st_cu.actors[2].effective_msk(), 75);
+    assert_eq!(st_cu.actors[3].hp, 80, "Undead at dist 5 must NOT be healed");
+    assert_eq!(st_cu.actors[3].effects2 & EFF2_NECRO_SURGE, 0, "Undead at dist 5 must NOT get Surge");
+    // 2nd spell in same round: Raise corpse at (4,5) -> spawns at 58/130 (NOT 66/130!)
+    let ct1 = (4 * 16 + 5) as i16;
+    let n_pre = st_cu.n_actors;
+    assert!(execute_raise_undead_skill(&mut st_cu, ruid, ct1, true));
+    assert_eq!(st_cu.actors[n_pre].hp, 58, "2nd spell in same round must NOT re-trigger Necro Surge (PAL #42->#43)");
+    assert_eq!(st_cu.actors[n_pre].effects2 & EFF2_NECRO_SURGE, 0);
+
+    // C. First spell of round is Raise within 4 tiles (#487 -> #488): newly raised minion gets 58 + 8 = 66/130 + Surge!
+    let mut st_r1 = base_st.fast_clone(89813);
+    let n_pre2 = st_r1.n_actors;
+    assert!(execute_raise_undead_skill(&mut st_r1, ruid, ct1, true));
+    assert_eq!(st_r1.actors[n_pre2].hp, 66, "First-spell Raise within 4 tiles must immediately get +8 HP (58 -> 66/130)");
+    assert_ne!(st_r1.actors[n_pre2].effects2 & EFF2_NECRO_SURGE, 0);
+
+    // D. Live snapshot already carrying `hasNSurge: true` + `ngmPulsed: true` unbakes cleanly (0 double-count) and clears on new round!
+    let mut necro2 = align_live_actor(10, 0, 5, 5);
+    necro2["isChief"] = json!(true);
+    necro2["hasNGM"] = json!(true);
+    necro2["ngmPulsed"] = json!(true);
+    necro2["canBgpRaise"] = json!(true);
+    necro2["rAp"] = json!(2);
+    necro2["rFat"] = json!(10);
+    necro2["rRng"] = json!(99);
+    necro2["skSlots"] = json!([["actives.bgp_necro_raise", 2, 10, 1, 99, 0, 8, 100, 0, 0, 0]]);
+    let mut surged_ally = align_live_actor(11, 0, 6, 5);
+    surged_ally["isUd"] = json!(true);
+    surged_ally["hasNSurge"] = json!(true);
+    surged_ally["msk"] = json!(94);
+    surged_ally["rsk"] = json!(9);
+    let foe2 = align_live_actor(20, 1, 10, 5);
+    let payload2 = json!({
+        "v": 2,
+        "protocol": GEN88_PROTOCOL_VERSION,
+        "round": 3,
+        "w": 16,
+        "h": 16,
+        "night": false,
+        "oath": 0,
+        "rootId": 10,
+        "tq": [10, 11, 20],
+        "actors": [necro2, surged_ally, foe2],
+        "tiles": [],
+        "corpses": [[4, 5, 130, 80, 0, 0, 0, 40, 50, 100, 120, 0, 0, 0, 1, 0, 1, 1, 130, 6]]
+    });
+    let (mut st_live, r2, _) = parse_live_public_value_with_skill_maps(&payload2, 89814).expect("parse surged snapshot");
+    assert_eq!(st_live.actors[1].effective_msk(), 94, "Already-surged snapshot must unbake cleanly with zero double-count");
+    assert_eq!(st_live.actors[1].effective_rsk(), 9, "Already-surged RSk must unbake cleanly");
+    assert_eq!(st_live.actors[r2].ngm_pulse_round, 3);
+    // Casting Raise in same round must NOT pulse because ngmPulsed=true!
+    let n_pre3 = st_live.n_actors;
+    assert!(execute_raise_undead_skill(&mut st_live, r2, ct1, true));
+    assert_eq!(st_live.actors[n_pre3].hp, 58, "ngmPulsed=true must block duplicate pulse in same round");
+    // New round clears EFF2_NECRO_SURGE (94 -> 89, 9 -> 4) and unlocks next round's pulse.
+    crate::combat::start_new_round(&mut st_live);
+    assert_eq!(st_live.actors[1].effects2 & EFF2_NECRO_SURGE, 0);
+    assert_eq!(st_live.actors[1].effective_msk(), 89, "start_new_round must remove +5 MSk Necro Surge");
+    assert_eq!(st_live.actors[1].effective_rsk(), 5, "start_new_round must remove +5 RSk Necro Surge (clamped min 5)");
+}
+
+#[test]
+fn test_round8_100_minion_regen_master_binding_and_fixed_14_armor() {
+    use serde_json::json;
+
+    // Test all 4 perk combinations on master (will = 85 -> Regen = 5 + 85/5 = 22 HP; IronRegen = fixed 14 armor ONLY with BOTH perks!)
+    // AND verify unlinked regular undead (master_uid = -1) gets 0 HP / 0 armor minion regen!
+    for &(has_reg, has_foi, exp_hp, exp_arm) in &[
+        (false, false, 100i16, 155i16),
+        (true,  false, 122i16, 155i16),
+        (false, true,  100i16, 155i16), // Flesh of Iron alone MUST NOT grant armor regen!
+        (true,  true,  122i16, 169i16), // Reproduces Phase 2 #144140: 155 -> 169 (+14 fixed, NOT +22 = 177!)
+    ] {
+        let mut master = align_live_actor(137483, 0, 4, 5);
+        master["isChief"] = json!(true);
+        master["will"] = json!(85);
+        master["hasNReg"] = json!(has_reg);
+        master["hasFoI"] = json!(has_foi);
+
+        // Linked minion WITHOUT minReg/minAReg (legacy fallback path via masterId!)
+        let mut minion = align_live_actor(144140, 0, 5, 5);
+        minion["isUd"] = json!(true);
+        minion["masterId"] = json!(137483);
+        minion["hp"] = json!(100);
+        minion["hpMax"] = json!(180);
+        minion["bArm"] = json!(155);
+        minion["bArmMax"] = json!(220);
+        minion["hArm"] = json!(155);
+        minion["hArmMax"] = json!(220);
+
+        // Unlinked regular friendly undead (NO masterId, NO minReg/minAReg): MUST NEVER steal master's minion regen!
+        let mut regular_ud = align_live_actor(144999, 0, 6, 5);
+        regular_ud["isUd"] = json!(true);
+        regular_ud["hp"] = json!(100);
+        regular_ud["hpMax"] = json!(180);
+        regular_ud["bArm"] = json!(155);
+        regular_ud["bArmMax"] = json!(220);
+        regular_ud["hArm"] = json!(155);
+        regular_ud["hArmMax"] = json!(220);
+
+        let foe = align_live_actor(200001, 1, 12, 5);
+        let (mut st, _, _) = align_parse_live(vec![master, minion, regular_ud, foe], 89820);
+        crate::combat::on_actor_turn_start(&mut st, 1);
+        assert_eq!(st.actors[1].hp, exp_hp, "Minion HP regen mismatch for (reg={has_reg}, foi={has_foi})");
+        assert_eq!(st.actors[1].body_arm, exp_arm, "Minion body armor regen mismatch for (reg={has_reg}, foi={has_foi})");
+        assert_eq!(st.actors[1].head_arm, exp_arm, "Minion head armor regen mismatch for (reg={has_reg}, foi={has_foi})");
+
+        crate::combat::on_actor_turn_start(&mut st, 2);
+        assert_eq!(st.actors[2].hp, 100, "Unlinked regular undead must NEVER gain minion HP regen");
+        assert_eq!(st.actors[2].body_arm, 155, "Unlinked regular undead must NEVER gain minion body armor regen");
+        assert_eq!(st.actors[2].head_arm, 155, "Unlinked regular undead must NEVER gain minion head armor regen");
+    }
+
+    // Static contract check on micro_rollout.nut: removed nonexistent getHPRegen/getArmorRegen methods.
+    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
+        .expect("read micro_rollout.nut");
+    assert!(!micro_src.contains("getHPRegen()"), "micro_rollout.nut must not call nonexistent getHPRegen()");
+    assert!(!micro_src.contains("getArmorRegen()"), "micro_rollout.nut must not call nonexistent getArmorRegen()");
+    assert!(micro_src.contains("minEff.m.HasRegen"), "micro_rollout.nut must read minEff.m.HasRegen");
+    assert!(micro_src.contains("minEff.m.HasArmorRegen"), "micro_rollout.nut must read minEff.m.HasArmorRegen");
+    assert!(micro_src.contains("WillScale.IronRegen"), "micro_rollout.nut must emit WillScale.IronRegen (14)");
+}
+
+#[test]
+fn test_round8_103_104_105_recover_ce_raise_and_no_phantom_live_slots() {
+    use serde_json::json;
+
+    // 1. #103 Recover: reproduce #464 (7/7 AP unit with 9-AP unusable live Recover slot)
+    //    AND 9/9 AP unit with root-unusable Recover slot (re-enables on next turn!).
+    let mut low_ap = align_live_actor(10, 0, 5, 5);
+    low_ap["ap"] = json!(7);
+    low_ap["apMax"] = json!(7);
+    low_ap["fat"] = json!(70);
+    low_ap["fatMax"] = json!(100);
+    low_ap["canRec"] = json!(true);
+    low_ap["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 0, 0],
+        ["actives.recover", 9, 0, 0, 0, 0, 0, 100, 0, 0, 0]
+    ]);
+    let mut full_ap_unusable = align_live_actor(11, 0, 6, 5);
+    full_ap_unusable["ap"] = json!(9);
+    full_ap_unusable["apMax"] = json!(9);
+    full_ap_unusable["fat"] = json!(65);
+    full_ap_unusable["fatMax"] = json!(100);
+    full_ap_unusable["canRec"] = json!(true);
+    full_ap_unusable["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 0, 0],
+        ["actives.recover", 9, 0, 0, 0, 0, 0, 100, 0, 0, 0]
+    ]);
+    let foe = align_live_actor(20, 1, 9, 5);
+    let (mut st_rec, _, _) = align_parse_live(vec![low_ap, full_ap_unusable, foe], 89830);
+    assert!(!crate::combat::can_use_recover(&st_rec.actors[0]), "7/7 AP with 9-AP Recover must be blocked");
+    assert!(!generate_candidates_unpruned_rs(&st_rec, 0).iter().any(|c| c.kind == 2));
+    assert!(!crate::combat::execute_recover(&mut st_rec.actors[0]));
+    assert!(!crate::combat::can_use_recover(&st_rec.actors[1]), "9/9 AP root-unusable Recover must be blocked at root");
+    assert!(!generate_candidates_unpruned_rs(&st_rec, 1).iter().any(|c| c.kind == 2));
+    // Next turn clears SSLOT_FL_LIVE_CHECKED -> 9/9 AP unit can Recover, while 7/7 AP unit STILL needs 9 AP!
+    crate::combat::on_actor_turn_start(&mut st_rec, 0);
+    assert!(!crate::combat::can_use_recover(&st_rec.actors[0]), "7/7 AP unit still cannot afford 9-AP Recover next turn");
+    crate::combat::on_actor_turn_start(&mut st_rec, 1);
+    assert!(crate::combat::can_use_recover(&st_rec.actors[1]), "9/9 AP unit regains Recover once new turn clears root flag");
+
+    // 2. #104 CE / Raise / Summon: empty skTileOk blocks candidates, base regime, AND direct execution!
+    let mut necro = align_live_actor(30, 0, 5, 5);
+    necro["isChief"] = json!(true);
+    necro["canCE"] = json!(true);
+    necro["canBgpRaise"] = json!(true);
+    necro["canSumZ"] = json!(true);
+    necro["zbFree"] = json!(1);
+    necro["rAp"] = json!(3);
+    necro["rFat"] = json!(12);
+    necro["rRng"] = json!(99);
+    necro["ap"] = json!(9);
+    necro["fat"] = json!(0);
+    necro["fatMax"] = json!(120);
+    necro["skSlots"] = json!([
+        ["actives.bgp_corpse_explosion", 4, 12, 1, 6, 0, 11, 100, 0, 0, 0],
+        ["actives.bgp_necro_raise", 3, 12, 1, 99, 0, 8, 100, 0, 0, 0],
+        ["actives.pale_summon_zombie", 4, 20, 1, 3, 0, 8, 100, 0, 0, 0]
+    ]);
+    necro["skTileOk"] = json!({
+        "actives.bgp_corpse_explosion": [],
+        "actives.bgp_necro_raise": [],
+        "actives.pale_summon_zombie": []
+    });
+    let foe_ce1 = align_live_actor(31, 1, 7, 5);
+    let foe_ce2 = align_live_actor(32, 1, 7, 6);
+    let payload_ce = json!({
+        "v": 2,
+        "protocol": GEN88_PROTOCOL_VERSION,
+        "round": 2,
+        "w": 16,
+        "h": 16,
+        "night": false,
+        "oath": 0,
+        "rootId": 30,
+        "tq": [30, 31, 32],
+        "actors": [necro, foe_ce1, foe_ce2],
+        "tiles": [],
+        "corpses": [[6, 5, 130, 100, 0, 0, 0, 40, 60, 100, 120, 0, 0, 0, 1, 0, 1, 1, 130, 6]]
+    });
+    let (mut st_ce, r_ce, _) = parse_live_public_value_with_skill_maps(&payload_ce, 89831).expect("parse empty skTileOk");
+    let cands_ce = generate_candidates_unpruned_rs(&st_ce, r_ce);
+    assert!(!cands_ce.iter().any(|c| matches!(c.kind, 24 | 25 | 26)), "Empty skTileOk must block Summon/Raise/CE candidates");
+    let ct_ce = (6 * 16 + 5) as i16;
+    assert!(!execute_corpse_explosion_skill(&mut st_ce, r_ce, ct_ce), "Direct CE execution must honor empty skTileOk");
+    assert!(!execute_raise_undead_skill(&mut st_ce, r_ce, ct_ce, true), "Direct Raise execution must honor empty skTileOk");
+    assert!(!execute_pale_summon_rs(&mut st_ce, r_ce, (5 * 16 + 6) as i16, Some(true), Some(2)), "Direct Summon must honor empty skTileOk");
+    let mut st_reg = st_ce.fast_clone(89832);
+    let _ = step_actor_regime(&mut st_reg, r_ce, REGIME_DEFAULT);
+    assert_ne!(st_reg.corpse_tile[ct_ce as usize] & CORPSE_PRESENT, 0, "Base regime must NOT detonate/raise a corpse blocked by empty skTileOk");
+    assert_eq!(st_reg.n_actors, st_ce.n_actors, "Base regime must NOT spawn when summon/raise skTileOk is empty");
+
+    // 3. #105 Pale Mentor 17610 with Thousand-Soul Staff (`actives.pale_soul_strike` ONLY, NO primary melee slot,
+    //    NO `actives.pale_soul_chain` in `skSlots`, even with legacy `"canSChain": true`):
+    //    MUST NOT synthesize phantom slot `SSID_PRIMARY_MELEE` or `SSID_PALE_SOUL_CHAIN`!
+    let mut mentor = align_live_actor(17610, 0, 5, 5);
+    mentor["isChief"] = json!(true);
+    mentor["canSStrike"] = json!(true);
+    mentor["canSChain"] = json!(true); // Legacy stale flag when skill is hidden/not in skSlots
+    mentor["ap"] = json!(9);
+    mentor["fat"] = json!(0);
+    mentor["fatMax"] = json!(120);
+    mentor["skSlots"] = json!([
+        ["actives.pale_soul_strike", 4, 16, 1, 2, 0, 9, 100, 0, 0, 0]
+    ]);
+    let mut low_foe = align_live_actor(17620, 1, 6, 5);
+    low_foe["hp"] = json!(20);
+    low_foe["hpMax"] = json!(100);
+    low_foe["soulCol"] = json!(true);
+    let (st_m, rm, smaps_m) = align_parse_live(vec![mentor, low_foe], 89833);
+    assert_eq!(st_m.actors[rm].n_skill_slots, 1, "FL2_LIVE_SKILLS actor must NOT gain hydrated phantom slots");
+    assert!(!st_m.actors[rm].has_skill_slot(SSID_PRIMARY_MELEE), "Must NOT backfill SSID_PRIMARY_MELEE");
+    assert!(!st_m.actors[rm].has_skill_slot(SSID_PALE_SOUL_CHAIN), "Must NOT backfill SSID_PALE_SOUL_CHAIN");
+    let cands_m = generate_candidates_unpruned_rs(&st_m, rm);
+    assert!(!cands_m.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND), "No empty-skill_id attack_primary candidate");
+    assert!(!cands_m.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND), "No empty-skill_id step_and_attack candidate");
+    assert!(!cands_m.iter().any(|c| c.kind == PALE_SOUL_CHAIN_KIND), "No phantom pale_soul_chain candidate");
+    let ss_c = cands_m.iter().find(|c| c.kind == PALE_SOUL_STRIKE_KIND).expect("Real pale_soul_strike must remain");
+    assert_eq!(smaps_m[rm].resolve_selected_skill_id(&st_m.actors[rm], ss_c), "actives.pale_soul_strike");
+}
+
+#[test]
+fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
+    use serde_json::json;
+
+    // 1. Explicit "will": 0 AND missing "will" with brav=20 MUST both yield effective_necro_will() == 0
+    //    (Flesh of Iron = +20 armor, NEVER +36 from legacy unwrap_or(65)!).
+    let mut c_explicit_zero = align_live_actor(10, 0, 5, 5);
+    c_explicit_zero["isChief"] = json!(true);
+    c_explicit_zero["brav"] = json!(20);
+    c_explicit_zero["will"] = json!(0);
+    c_explicit_zero["hasFoI"] = json!(true);
+    c_explicit_zero["hasSumM"] = json!(true);
+    c_explicit_zero["canSumZ"] = json!(true);
+    c_explicit_zero["zbFree"] = json!(1);
+    c_explicit_zero["skSlots"] = json!([["actives.pale_summon_zombie", 4, 20, 1, 3, 0, 8, 100, 0, 0, 0]]);
+
+    let mut c_omitted_low_brav = align_live_actor(11, 0, 4, 5);
+    c_omitted_low_brav["isChief"] = json!(true);
+    c_omitted_low_brav["brav"] = json!(20);
+    c_omitted_low_brav["hasFoI"] = json!(true);
+
+    let foe = align_live_actor(20, 1, 10, 5);
+    let (mut st, ruid, _) = align_parse_live(vec![c_explicit_zero, c_omitted_low_brav, foe], 89840);
+    assert_eq!(st.actors[ruid].will, 0);
+    assert_eq!(st.actors[ruid].effective_necro_will(), 0);
+    assert_eq!(st.actors[1].will, 0, "Missing will at brav=20 must derive 0, not 65");
+    assert_eq!(st.actors[1].effective_necro_will(), 0);
+
+    // 2. Tier-7 Zombie summon spawns at Reforged ZombieKnight 180 HP / 7 AP + Flesh of Iron (+20 at Will=0 -> 165/150 armor)!
+    let n0 = st.n_actors;
+    let st_tile = st.map.neighbors[st.actors[ruid].tile as usize][0];
+    assert!(execute_pale_summon_rs(&mut st, ruid, st_tile, Some(true), Some(0)));
+    let z = &st.actors[n0];
+    assert_eq!(z.hp_max, 180, "Tier-7 zombie summon must be 180 HP (Reforged ZombieKnight)");
+    assert_eq!(z.ap_max, 7, "Tier-7 zombie summon must be 7 AP (Reforged ZombieKnight)");
+    assert_eq!(z.body_arm_max, 145 + 20, "Flesh of Iron at Will=0 must add +20 (not +36) to body armor");
+    assert_eq!(z.head_arm_max, 130 + 20, "Flesh of Iron at Will=0 must add +20 (not +36) to head armor");
+    assert_ne!(z.effects2 & EFF2_NECRO_MINION, 0);
+
+    // 3. Static Squirrel checks for Round 8 micro_rollout.nut fixes.
+    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
+        .expect("read micro_rollout.nut");
+    assert!(micro_src.contains("if (wVal >= 0) s += \",\\\"will\\\":\" + wVal"), "micro_rollout.nut must emit will:0");
+    assert!(micro_src.contains("if (isRaisable || isPendingSR || isGuardC || rPlan != null)"), "Corpse pre-filter must include rPlan != null");
+    assert!(micro_src.contains("getRaiseTemplateStats"), "micro_rollout.nut must resolve spawn/vanilla raise template stats");
+    assert!(micro_src.contains("\\\"ngmPulsed\\\":true"), "micro_rollout.nut must emit ngmPulsed");
+    assert!(micro_src.contains("\\\"hasNSurge\\\":true"), "micro_rollout.nut must emit hasNSurge");
 }

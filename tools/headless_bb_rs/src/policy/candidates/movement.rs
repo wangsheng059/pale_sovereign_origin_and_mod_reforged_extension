@@ -746,7 +746,10 @@ pub(super) fn add_movement_actions(
         let mut step_atk_items: Vec<(f32, i16, i16)> = Vec::new();
         let mut anti_chg_items: Vec<(f32, i16)> = Vec::new();
         let mut occ_corpse_items: Vec<(f32, i16)> = Vec::new();
-        let can_pri_atk = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0 && a.disarm_turns == 0 && (!pri.is_ranged || has_usable_ammo(&a));
+        let can_pri_atk = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
+            && ((a.flags2 & FL2_LIVE_SKILLS) == 0 || a.primary_attack_slot_idx().is_some())
+            && a.disarm_turns == 0
+            && (!pri.is_ranged || has_usable_ammo(&a));
         let cur_reach2_aoe_pen = if !a.has_shield() && !pri.is_ranged && !a.is_chief() && pri.max_r >= 2 {
             enemy_aoe_reach2_exposure_penalty(b, uid, a.tile, foes)
         } else {

@@ -73,16 +73,25 @@ pub(super) fn try_mentor_skills(
         }
     }
 
-    // 5c. Pale Corpse Explosion (exact `bgp_corpse_explosion_skill.nut` via `slot_ap_fat` & `execute_corpse_explosion_skill`)
+    // 5c. Pale Corpse Explosion (exact `bgp_corpse_explosion_skill.nut` via `slot_ap_fat`, root `skTileOk`, & `execute_corpse_explosion_skill`)
     let (ce_ap_s, ce_fat_s) = a.slot_ap_fat(SSID_CORPSE_EXPLOSION, 4, 12);
     let (ce_rmin_s, ce_rmax_s) = a.slot_range(SSID_CORPSE_EXPLOSION, 1, 6);
-    if (a.skills & SK_CORPSE_EXP) != 0 && a.ap >= ce_ap_s && (!a.uses_fatigue() || a.fat + ce_fat_s <= a.fat_max) {
-        let w_s = if a.will > 0 { a.will as f32 } else { (a.brav as f32 - 20.0).max(0.0) };
+    if (a.skills & SK_CORPSE_EXP) != 0
+        && !a.is_live_slot_root_unusable(SSID_CORPSE_EXPLOSION)
+        && (a.has_skill_slot(SSID_CORPSE_EXPLOSION) || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+        && a.ap >= ce_ap_s
+        && (!a.uses_fatigue() || a.fat + ce_fat_s <= a.fat_max)
+    {
+        let w_s = a.effective_necro_will() as f32;
         let mut best_ct: i16 = -1;
         let mut best_val = 0.0f32;
         for t in 0..b.map.n_tiles {
             let td = b.map.tile_dist(a.tile, t as i16);
-            if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && td >= ce_rmin_s && td <= ce_rmax_s {
+            if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
+                && td >= ce_rmin_s
+                && td <= ce_rmax_s
+                && b.is_root_skill_tile_ok(uid, SSID_CORPSE_EXPLOSION, t as i16)
+            {
                 let c_hp = b.corpse_max_hp[t].max(1) as f32;
                 let c_arm = b.corpse_armor[t].max(0) as f32;
                 let est_blunt = c_hp * (0.20 + w_s * 0.0025);
@@ -110,7 +119,10 @@ pub(super) fn try_mentor_skills(
     }
 
     // 5d. Raise Undead: distinguish local `SK_BGP_RAISE` (2/11/99 or 3/14/99, 45% HP and remaining armor) vs vanilla `SK_RAISE_UNDEAD` (5/20/9)
-    if ((a.skills & SK_BGP_RAISE) != 0 || (a.skills & SK_RAISE_UNDEAD) != 0) && b.n_actors < MAX_ACTORS {
+    if ((a.skills & SK_BGP_RAISE) != 0 || (a.skills & SK_RAISE_UNDEAD) != 0)
+        && b.n_actors < MAX_ACTORS
+        && !a.is_live_slot_root_unusable(SSID_RAISE_UNDEAD)
+    {
         let is_bgp = (a.skills & SK_BGP_RAISE) != 0;
         let (r_ap, r_fat, r_rng) = if is_bgp {
             (a.raise_ap as i16, a.active_skill_fat_cost(a.raise_fat as i16), a.raise_range as i32)
@@ -121,7 +133,13 @@ pub(super) fn try_mentor_skills(
             let mut best_rt: i16 = -1;
             let mut best_rv = -1i32;
             for t in 0..b.map.n_tiles {
-                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && (b.corpse_tile[t] & CORPSE_GUARD) == 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= r_rng {
+                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
+                    && (b.corpse_tile[t] & CORPSE_GUARD) == 0
+                    && (b.corpse_raise_info(t).0 & CORPSE_RFLAG_UNRAISABLE) == 0
+                    && b.occ_actor[t] < 0
+                    && b.map.tile_dist(a.tile, t as i16) <= r_rng
+                    && b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, t as i16)
+                {
                     let shot_b = if (b.corpse_tile[t] & 4) != 0 { 120 } else { 0 };
                     let q = (b.corpse_max_hp[t] as i32) + (b.corpse_armor[t] as i32) / 2 + shot_b;
                     if q > best_rv {
@@ -136,29 +154,45 @@ pub(super) fn try_mentor_skills(
         }
     }
 
-    // 5e. Pale Chief adjacent summon (strictly MaxRange == 1; shares exact mastery/cost/free-pool helper with explicit search!)
-    if a.is_chief()
-        && b.n_actors < MAX_ACTORS
-        && (((a.skills & SK_SUMMON_SKEL) != 0 && b.actor_skel_free(uid) > 0)
-            || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && b.actor_zombie_free(uid) > 0))
-    {
-        let mut best_st: i16 = -1;
-        let mut best_ed = 99i32;
-        for d in 0..6 {
-            let nb = b.map.neighbors[a.tile as usize][d];
-            if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                let mut nd = 99;
-                for &fi in foes {
-                    nd = nd.min(b.map.tile_dist(nb, b.actors[fi].tile));
+    // 5e. Pale Chief adjacent summon (strictly MaxRange == 1; shares exact mastery/cost/free-pool/skTileOk helper with explicit search!)
+    if a.is_chief() && b.n_actors < MAX_ACTORS {
+        for &(want_zombie, sk_bit, ssid, free_cnt) in &[
+            (false, SK_SUMMON_SKEL, SSID_PALE_SUMMON, b.actor_skel_free(uid)),
+            (true, SK_SUMMON_ZOMBIE, SSID_PALE_SUMMON_ZOMBIE, b.actor_zombie_free(uid)),
+        ] {
+            if (a.skills & sk_bit) == 0 || free_cnt == 0 {
+                continue;
+            }
+            let slot_opt = a.find_skill_slot_idx(ssid);
+            if let Some(si) = slot_opt {
+                if a.is_live_slot_idx_root_unusable(si) {
+                    continue;
                 }
-                if nd < best_ed {
-                    best_ed = nd;
-                    best_st = nb;
+            } else if (a.flags2 & FL2_LIVE_SKILLS) != 0 {
+                continue;
+            }
+            let mut best_st: i16 = -1;
+            let mut best_ed = 99i32;
+            for d in 0..6 {
+                let nb = b.map.neighbors[a.tile as usize][d];
+                if nb >= 0
+                    && b.occ_actor[nb as usize] < 0
+                    && b.map.static_blocked[nb as usize] == 0
+                    && b.is_root_skill_tile_ok(uid, ssid, nb)
+                {
+                    let mut nd = 99;
+                    for &fi in foes {
+                        nd = nd.min(b.map.tile_dist(nb, b.actors[fi].tile));
+                    }
+                    if nd < best_ed {
+                        best_ed = nd;
+                        best_st = nb;
+                    }
                 }
             }
-        }
-        if best_st >= 0 && execute_pale_summon_rs(b, uid, best_st, None, None) {
-            return Some(1);
+            if best_st >= 0 && execute_pale_summon_rs(b, uid, best_st, Some(want_zombie), slot_opt) {
+                return Some(1);
+            }
         }
     }
 

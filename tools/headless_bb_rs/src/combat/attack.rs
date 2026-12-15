@@ -1211,7 +1211,7 @@ fn execute_attack_hit_expected(
 
     let mut exp_hp = p_eff * (p_body * (bh + sh_h) + p_head * (hh + sb_h));
     if prof.is_soul_strike {
-        exp_hp += p_eff * ((b.actors[atk_uid].will.max(0) as f32) * 0.20).floor();
+        exp_hp += p_eff * ((b.actors[atk_uid].effective_necro_will() as f32) * 0.20).floor();
     }
     if !prof.is_ranged && b.actors[atk_uid].side != b.actors[actual_tgt].side {
         let a = &b.actors[atk_uid];
@@ -2717,7 +2717,7 @@ fn execute_attack_hit(
         let prey_t = if (b.actors[atk_uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };
         b.actors[actual_tgt].prey_turns = prey_t;
         b.actors[actual_tgt].effects |= EFF_PALE_PREY;
-        let bonus_hp = ((b.actors[atk_uid].will.max(0) as f32) * 0.20).floor() as i16;
+        let bonus_hp = ((b.actors[atk_uid].effective_necro_will() as f32) * 0.20).floor() as i16;
         if bonus_hp > 0 {
             b.actors[actual_tgt].hp -= bonus_hp;
             if b.actors[atk_uid].side == 0 { b.p_dmg += bonus_hp as i32; } else { b.e_dmg += bonus_hp as i32; }

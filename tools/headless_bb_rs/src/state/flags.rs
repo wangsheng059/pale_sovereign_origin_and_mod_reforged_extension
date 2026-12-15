@@ -240,6 +240,9 @@ pub const EFF2_LEVERAGE_FORCED: u64 = 1 << 24;
 pub const EFF2_MAULER_ANY_WEP: u64 = 1 << 25;
 // Gen 88 Round 6.2: `perk.bgp_gods_gaze` (诸神注视)
 pub const EFF2_GODS_GAZE: u64 = 1 << 26;
+// Gen 88 Round 8 (#99, #100): Necromancy Grandmaster Surge (`effects.bgp_necro_surge`) & Necro Minion binding (`effects.bgp_necro_minion`)
+pub const EFF2_NECRO_SURGE: u64 = 1 << 27;
+pub const EFF2_NECRO_MINION: u64 = 1 << 28;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;
@@ -518,7 +521,11 @@ pub const CORPSE_HIGH_WEP: u8 = 1 << 5;
 pub const CORPSE_OPPORTUNIST_USED: u8 = 1 << 6;
 pub const CORPSE_SIDE1: u8 = 1 << 7;
 
-// ---- Per-corpse live raise-plan metadata bitflags (`FlatBattleState::corpse_raise_flags`) ----
+// ---- Per-corpse live raise-plan metadata bitflags (`FlatBattleState::corpse_raise_meta`) ----
 pub const CORPSE_RFLAG_UNRAISABLE: u8 = 1 << 0;
 pub const CORPSE_RFLAG_SPAWN: u8 = 1 << 1;
 pub const CORPSE_RFLAG_KNOWN: u8 = 1 << 2;
+
+// ---- Negative subtype sentinels for `kind == 24` (`mentor_summon`) so `target_uid` is NEVER a valid actor index ----
+pub const SUMMON_SUB_SKELETON: i16 = -1;
+pub const SUMMON_SUB_ZOMBIE: i16 = -2;

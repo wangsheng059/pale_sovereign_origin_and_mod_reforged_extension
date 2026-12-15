@@ -1797,7 +1797,7 @@ fn fill_cand_feats_rs(
         let is_subtype_dest = (c.kind == 10 && c.dest_tile >= 0)
             || (c.kind == 45 && c.dest_tile < 0)
             || matches!(c.kind, 65 | 66 | 67 | 68 | 69 | 79);
-        let is_subtype_target = matches!(c.kind, 70 | 77);
+        let is_subtype_target = matches!(c.kind, 24 | 70 | 77);
 
         let mut tgt_slot: i16 = -1;
         let mut is_corpse_tgt: f32 = 0.0;

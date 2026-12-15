@@ -741,6 +741,7 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
         }
         if (pf & PFLAG_NECRO_MINION) != 0 {
             pet.master_uid = uid as i16;
+            pet.effects2 |= EFF2_NECRO_MINION;
             if (owner.perks & PERK_NECRO_FLY_SWARM) != 0 {
                 pet.perks2 |= PERK2_FLY_SWARM_MINION;
             }

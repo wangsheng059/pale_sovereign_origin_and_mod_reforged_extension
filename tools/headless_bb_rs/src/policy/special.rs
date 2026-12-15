@@ -83,6 +83,7 @@ pub fn execute_pale_soul_chain_rs(b: &mut FlatBattleState, uid: usize, ti: usize
     if b.actors[ti].morale == MORALE_FLEEING {
         b.actors[ti].morale = MORALE_BREAKING;
     }
+    super::necromancy::trigger_grandmaster_pulse(b, uid);
     true
 }
 
@@ -140,6 +141,14 @@ pub fn execute_pale_soul_bind_rs(b: &mut FlatBattleState, uid: usize, bt: i16) -
     z.body_arm = r_arm;
     z.head_arm_max = ((r_arm as i32 * 4) / 5).max(80) as i16;
     z.head_arm = z.head_arm_max;
+    if (a.perks & PERK_FLESH_OF_IRON) != 0 {
+        let foi_bonus = 20 + (a.effective_necro_will() / 4);
+        z.head_arm = z.head_arm.saturating_add(foi_bonus);
+        z.head_arm_max = z.head_arm_max.saturating_add(foi_bonus);
+        z.body_arm = z.body_arm.saturating_add(foi_bonus);
+        z.body_arm_max = z.body_arm_max.saturating_add(foi_bonus);
+    }
+    z.effects2 |= EFF2_NECRO_MINION;
     z.fat_max = 120;
     z.init = 100;
     z.base_init = 100;
@@ -163,6 +172,7 @@ pub fn execute_pale_soul_bind_rs(b: &mut FlatBattleState, uid: usize, bt: i16) -
     b.occ_actor[btu] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    super::necromancy::trigger_grandmaster_pulse(b, uid);
     true
 }
 

@@ -465,11 +465,7 @@ pub fn on_actor_killed_ext(
         b.actors[victim_uid].death_burst_used = 1;
         let n_pb = b.n_pending_death_bursts as usize;
         if n_pb < b.pending_death_bursts.len() {
-            let w_snap = if b.actors[victim_uid].will > 0 {
-                b.actors[victim_uid].will
-            } else {
-                (b.actors[victim_uid].brav - 20).max(0)
-            };
+            let w_snap = b.actors[victim_uid].effective_necro_will();
             b.pending_death_bursts[n_pb] = (
                 victim_uid as u16,
                 v_tile,

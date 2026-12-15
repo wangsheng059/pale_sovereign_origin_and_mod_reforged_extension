@@ -694,6 +694,9 @@ impl FlatActor {
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
             v -= 15.0;
         }
+        if (self.effects2 & EFF2_NECRO_SURGE) != 0 {
+            v += 5.0;
+        }
         v *= self.skill_mult();
         v *= self.deep_impact_mult();
         v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
@@ -716,6 +719,9 @@ impl FlatActor {
         }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
             v -= 15.0;
+        }
+        if (self.effects2 & EFF2_NECRO_SURGE) != 0 {
+            v += 5.0;
         }
         v *= self.skill_mult();
         v *= self.deep_impact_mult();
@@ -1116,11 +1122,13 @@ impl FlatActor {
             - if (self.effects & EFF_ONSLAUGHT) != 0 { 10.0 } else { 0.0 }
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
             + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
+            - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
             - poss_msk;
         self.r1_rsk_unbaked = (self.rsk as f32) / sk_m
             + f32::from(self.weaken_penalty)
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
-            + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 };
+            + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
+            - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 };
 
         let mut md_u = (self.mdef as f32) / (self.pale.chill_mult() * di_m * r5_m).max(0.15);
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }

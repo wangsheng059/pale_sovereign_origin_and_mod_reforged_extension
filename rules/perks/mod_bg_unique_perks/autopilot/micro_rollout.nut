@@ -57,6 +57,69 @@ F.isUnleashPetSkillID <- function( _sid )
 
 F.PetGearCache <- {};
 
+F.RaiseTemplateCache <- null;
+
+F.getRaiseTemplateStats <- function( _script )
+{
+    if (_script == null || _script == "") return null;
+    if (this.RaiseTemplateCache == null)
+    {
+        local cache = {};
+        try {
+            if ("World" in ::Const && "Spawn" in ::Const.World && "Troops" in ::Const.World.Spawn && "Tactical" in ::Const && "Actor" in ::Const.Tactical)
+            {
+                foreach (tk, tv in ::Const.World.Spawn.Troops)
+                {
+                    try {
+                        if (tv == null || !("Script" in tv) || tv.Script == null) continue;
+                        if (!(tk in ::Const.Tactical.Actor)) continue;
+                        local actT = ::Const.Tactical.Actor[tk];
+                        if (actT == null) continue;
+                        local hpV = 0;
+                        local apV = 0;
+                        if ("Hitpoints" in actT)
+                        {
+                            local hRaw = actT.Hitpoints;
+                            hpV = (typeof hRaw == "array" && hRaw.len() >= 2) ? ((hRaw[0] + hRaw[1]) / 2).tointeger() : hRaw.tointeger();
+                        }
+                        if ("ActionPoints" in actT) apV = actT.ActionPoints.tointeger();
+                        if (hpV <= 0 && apV <= 0) continue;
+                        local sp = tv.Script;
+                        local slIdx = -1;
+                        for (local p = sp.len() - 1; p >= 0; --p) { if (sp.slice(p, p + 1) == "/") { slIdx = p; break; } }
+                        local baseName = (slIdx >= 0) ? sp.slice(slIdx + 1) : sp;
+                        if (!(baseName in cache)) cache[baseName] <- { hp = hpV, ap = apV };
+                    } catch (eRT0) {}
+                }
+            }
+        } catch (eRTInit) {}
+        this.RaiseTemplateCache = cache;
+    }
+    local slIdx2 = -1;
+    for (local p2 = _script.len() - 1; p2 >= 0; --p2) { if (_script.slice(p2, p2 + 1) == "/") { slIdx2 = p2; break; } }
+    local bn = (slIdx2 >= 0) ? _script.slice(slIdx2 + 1) : _script;
+    if (bn in this.RaiseTemplateCache) return this.RaiseTemplateCache[bn];
+    if (bn.len() > 11 && bn.slice(0, 11) == "bgp_undead_")
+    {
+        local stripped = bn.slice(11);
+        if (stripped == "orc_young" || stripped == "orc_warrior" || stripped == "orc_berserker" || stripped == "orc_warlord")
+        {
+            local rfOrc = "rf_zombie_" + stripped;
+            if (rfOrc in this.RaiseTemplateCache) return this.RaiseTemplateCache[rfOrc];
+        }
+        if (stripped in this.RaiseTemplateCache) return this.RaiseTemplateCache[stripped];
+        bn = stripped;
+    }
+    if (bn == "zombie_knight") return { hp = 180, ap = 7 };
+    if (bn == "rf_zombie_hero") return { hp = 230, ap = 7 };
+    if (bn == "zombie_betrayer") return { hp = 220, ap = 7 };
+    if (bn == "zombie_yeoman") return { hp = 130, ap = 6 };
+    if (bn == "zombie_treasure_hunter") return { hp = 125, ap = 6 };
+    if (bn == "zombie_nomad") return { hp = 110, ap = 6 };
+    if (bn == "zombie") return { hp = 60, ap = 6 };
+    return null;
+};
+
 F.getPetGearInfo <- function( _script )
 {
     if (_script == null || _script == "") return null;
@@ -1457,18 +1520,23 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 s += ",\"zbFree\":" + remZbAct;
             }
             if (uSk.hasSkill("perk.bgp_necro_summon_mastery")) s += ",\"hasSumM\":true";
-            if (uSk.hasSkill("actives.bgp_necro_raise"))
+            local rSk = uSk.getSkillByID("actives.bgp_necro_raise");
+            if (rSk != null && !rSk.isHidden())
             {
                 s += ",\"canBgpRaise\":true";
                 try {
-                    local rSk = uSk.getSkillByID("actives.bgp_necro_raise");
-                    if (rSk != null)
-                        s += ",\"rAp\":" + rSk.getActionPointCost().tointeger() + ",\"rFat\":" + rSk.getFatigueCost().tointeger() + ",\"rRng\":" + rSk.getMaxRange().tointeger();
+                    s += ",\"rAp\":" + rSk.getActionPointCost().tointeger() + ",\"rFat\":" + rSk.getFatigueCost().tointeger() + ",\"rRng\":" + rSk.getMaxRange().tointeger();
                 } catch (eRR) {}
             }
-            else if (uSk.hasSkill("actives.raise_undead")) s += ",\"canRaise\":true";
-            if (uSk.hasSkill("actives.bgp_corpse_explosion")) s += ",\"canCE\":true";
-            if (uSk.hasSkill("actives.bgp_necro_curse_of_ages")) s += ",\"canCurse\":true";
+            else
+            {
+                local rVanSk = uSk.getSkillByID("actives.raise_undead");
+                if (rVanSk != null && !rVanSk.isHidden()) s += ",\"canRaise\":true";
+            }
+            local ceSk0 = uSk.getSkillByID("actives.bgp_corpse_explosion");
+            if (ceSk0 != null && !ceSk0.isHidden()) s += ",\"canCE\":true";
+            local cuSk0 = uSk.getSkillByID("actives.bgp_necro_curse_of_ages");
+            if (cuSk0 != null && !cuSk0.isHidden()) s += ",\"canCurse\":true";
             local weaken = uSk.getSkillByID("actives.pale_weaken");
             if (weaken != null)
             {
@@ -1511,9 +1579,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 s += ",\"canCShot\":true";
                 s += ",\"csFat\":" + csSk.getFatigueCost().tointeger();
             }
-            if (uSk.hasSkill("actives.pale_soul_strike")) s += ",\"canSStrike\":true";
-            if (uSk.hasSkill("actives.pale_soul_chain")) s += ",\"canSChain\":true";
-            if (uSk.hasSkill("actives.pale_soul_bind")) s += ",\"canSBind\":true";
+            local ssSk = uSk.getSkillByID("actives.pale_soul_strike");
+            if (ssSk != null && !ssSk.isHidden()) s += ",\"canSStrike\":true";
+            local scSk = uSk.getSkillByID("actives.pale_soul_chain");
+            if (scSk != null && !scSk.isHidden()) s += ",\"canSChain\":true";
+            local sbSk = uSk.getSkillByID("actives.pale_soul_bind");
+            if (sbSk != null && !sbSk.isHidden()) s += ",\"canSBind\":true";
             if (uSk.hasSkill("actives.possess_undead"))
             {
                 s += ",\"canPoss\":true";
@@ -2390,18 +2461,29 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.bgp_necro_flesh_of_iron")) s += ",\"hasFoI\":true";
             if (uSk.hasSkill("effects.bgp_necro_minion"))
             {
+                s += ",\"isNMin\":true";
                 try {
                     local minEff = uSk.getSkillByID("effects.bgp_necro_minion");
                     if (minEff != null)
                     {
-                        try {
-                            local mr = minEff.getHPRegen().tointeger();
-                            if (mr > 0) s += ",\"minReg\":" + mr;
-                        } catch (eMR1) {}
-                        try {
-                            local mar = minEff.getArmorRegen().tointeger();
-                            if (mar > 0) s += ",\"minAReg\":" + mar;
-                        } catch (eMR2) {}
+                        local hasMinReg = false;
+                        local hasMinAReg = false;
+                        try { hasMinReg = minEff.m.HasRegen; } catch (eMR0a) {}
+                        try { hasMinAReg = minEff.m.HasArmorRegen; } catch (eMR0b) {}
+                        if (hasMinReg)
+                        {
+                            try {
+                                local mr = ::BGP.Necro.WillScale.Regen(minEff.getWill()).tointeger();
+                                if (mr > 0) s += ",\"minReg\":" + mr;
+                            } catch (eMR1) {}
+                        }
+                        if (hasMinAReg)
+                        {
+                            try {
+                                local mar = ::BGP.Necro.WillScale.IronRegen.tointeger();
+                                if (mar > 0) s += ",\"minAReg\":" + mar;
+                            } catch (eMR2) {}
+                        }
                         try {
                             local mast = null;
                             try { mast = minEff.getMaster(); } catch (eM1) { try { mast = minEff.m.Master; } catch (eM2) {} }
@@ -2440,7 +2522,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("perk.pale_ud_rot_stench")) s += ",\"hasRot\":true";
             if (uSk.hasSkill("perk.pale_ud_soul_siphon")) s += ",\"hasSip\":true";
             if (uSk.hasSkill("perk.bgp_necro_fly_swarm")) s += ",\"hasFly\":true";
-            if (uSk.hasSkill("perk.bgp_necro_grandmaster")) s += ",\"hasNGM\":true";
+            if (uSk.hasSkill("perk.bgp_necro_grandmaster"))
+            {
+                s += ",\"hasNGM\":true";
+                try {
+                    local ngmSk = uSk.getSkillByID("perk.bgp_necro_grandmaster");
+                    if (ngmSk != null && ngmSk.m.LastPulseRound == curRound) s += ",\"ngmPulsed\":true";
+                } catch (eNGM) {}
+            }
+            if (uSk.hasSkill("effects.bgp_necro_surge")) s += ",\"hasNSurge\":true";
             if (uSk.hasSkill("perk.pathfinder")) s += ",\"hasPath\":true";
             if (uSk.hasSkill("perk.overwhelm")) s += ",\"hasOvw\":true";
             if (uSk.hasSkill("perk.nine_lives"))
@@ -2617,7 +2707,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             {
                 try {
                     local wVal = ::BGP.Necro.getWill(u).tointeger();
-                    if (wVal > 0) s += ",\"will\":" + wVal;
+                    if (wVal >= 0) s += ",\"will\":" + wVal;
                 } catch (eW) {}
             }
             if (uSk.hasSkill("effects.dazed"))
@@ -3124,58 +3214,61 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         foreach (tsid in tileSids)
                         {
                             local tsk = uSk.getSkillByID(tsid);
-                            if (tsk == null || tsk.isHidden() || !tsk.isUsable() || !tsk.isAffordable()) continue;
+                            if (tsk == null) continue;
                             local ptsBuf = "";
                             local ptsCnt = 0;
-                            if (tsid == "actives.pale_summon_skeleton" || tsid == "actives.pale_summon_zombie")
+                            if (!tsk.isHidden() && tsk.isUsable() && tsk.isAffordable())
                             {
-                                for (local ds = 0; ds < 6; ++ds)
+                                if (tsid == "actives.pale_summon_skeleton" || tsid == "actives.pale_summon_zombie")
                                 {
-                                    if (!ut.hasNextTile(ds)) continue;
-                                    local nt = ut.getNextTile(ds);
-                                    if (nt != null && nt.IsVisibleForPlayer && tsk.isUsableOn(nt, ut))
+                                    for (local ds = 0; ds < 6; ++ds)
                                     {
-                                        ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + nt.SquareCoords.X + "," + nt.SquareCoords.Y + "]";
-                                        ++ptsCnt;
-                                    }
-                                }
-                            }
-                            else if (tsid == "actives.bgp_necro_curse_of_ages")
-                            {
-                                local seenCurse = {};
-                                foreach (vuC in visActors)
-                                {
-                                    if (vuC.isAlliedWith(_actor)) continue;
-                                    local vtC = vuC.getTile();
-                                    if (vtC == null) continue;
-                                    local ringC = [vtC];
-                                    for (local dc = 0; dc < 6; ++dc)
-                                        if (vtC.hasNextTile(dc)) ringC.push(vtC.getNextTile(dc));
-                                    foreach (ctC in ringC)
-                                    {
-                                        if (ctC == null || !ctC.IsVisibleForPlayer || (ctC.ID in seenCurse)) continue;
-                                        seenCurse[ctC.ID] <- true;
-                                        if (tsk.isUsableOn(ctC, ut))
+                                        if (!ut.hasNextTile(ds)) continue;
+                                        local nt = ut.getNextTile(ds);
+                                        if (nt != null && nt.IsVisibleForPlayer && tsk.isUsableOn(nt, ut))
                                         {
-                                            ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + ctC.SquareCoords.X + "," + ctC.SquareCoords.Y + "]";
+                                            ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + nt.SquareCoords.X + "," + nt.SquareCoords.Y + "]";
                                             ++ptsCnt;
                                         }
                                     }
                                 }
-                            }
-                            else
-                            {
-                                // Corpse-targeted skills (`bgp_necro_raise`, `raise_undead`, `bgp_corpse_explosion`, `pale_soul_bind`)
-                                for (local cpx = 0; cpx < mapW; ++cpx)
+                                else if (tsid == "actives.bgp_necro_curse_of_ages")
                                 {
-                                    for (local cpy = 0; cpy < mapH; ++cpy)
+                                    local seenCurse = {};
+                                    foreach (vuC in visActors)
                                     {
-                                        local ctl = ::Tactical.getTileSquare(cpx, cpy);
-                                        if (ctl == null || !ctl.IsVisibleForPlayer || !ctl.IsCorpseSpawned) continue;
-                                        if (tsk.isUsableOn(ctl, ut))
+                                        if (vuC.isAlliedWith(_actor)) continue;
+                                        local vtC = vuC.getTile();
+                                        if (vtC == null) continue;
+                                        local ringC = [vtC];
+                                        for (local dc = 0; dc < 6; ++dc)
+                                            if (vtC.hasNextTile(dc)) ringC.push(vtC.getNextTile(dc));
+                                        foreach (ctC in ringC)
                                         {
-                                            ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + cpx + "," + cpy + "]";
-                                            ++ptsCnt;
+                                            if (ctC == null || !ctC.IsVisibleForPlayer || (ctC.ID in seenCurse)) continue;
+                                            seenCurse[ctC.ID] <- true;
+                                            if (tsk.isUsableOn(ctC, ut))
+                                            {
+                                                ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + ctC.SquareCoords.X + "," + ctC.SquareCoords.Y + "]";
+                                                ++ptsCnt;
+                                            }
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    // Corpse-targeted skills (`bgp_necro_raise`, `raise_undead`, `bgp_corpse_explosion`, `pale_soul_bind`)
+                                    for (local cpx = 0; cpx < mapW; ++cpx)
+                                    {
+                                        for (local cpy = 0; cpy < mapH; ++cpy)
+                                        {
+                                            local ctl = ::Tactical.getTileSquare(cpx, cpy);
+                                            if (ctl == null || !ctl.IsVisibleForPlayer || !ctl.IsCorpseSpawned) continue;
+                                            if (tsk.isUsableOn(ctl, ut))
+                                            {
+                                                ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + cpx + "," + cpy + "]";
+                                                ++ptsCnt;
+                                            }
                                         }
                                     }
                                 }
@@ -3247,7 +3340,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
                     local isGuardC = ::BGP.Necro.isGuardCorpse(cpObj);
                     local isPendingSR = (!isGuardC && ::BGP.Necro.isPendingResurrection(cpObj));
-                    if (isRaisable || isPendingSR || isGuardC)
+                    local rPlan = null;
+                    try { rPlan = ::BGP.Necro.getRaisePlan(_actor, cpObj); } catch (eRPlan0) {}
+                    if (isRaisable || isPendingSR || isGuardC || rPlan != null)
                     {
                         local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, cHeadMax = -1, cBodyMax = -1, isG = 0, isPS = 0, isSB = 0, isSR = 0, has2H = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);
@@ -3264,7 +3359,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         try {
                             if ("PaleSovereign" in ::getroottable()
                                 && ::PaleSovereign.soulClassOfCorpse(cpObj) != null
-                                && ::BGP.Necro.getRaisePlan(_actor, cpObj) != null)
+                                && rPlan != null)
                                 isSB = 1;
                         } catch (eCSB) {}
                         try {
@@ -3296,7 +3391,6 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                         } catch (eQueuedShots) {}
                         local canRaiseC = 1, raiseModeC = 1, raiseHpMaxC = 0, raiseApMaxC = 0;
                         try {
-                            local rPlan = ::BGP.Necro.getRaisePlan(_actor, cpObj);
                             if (rPlan == null)
                             {
                                 canRaiseC = 0;
@@ -3317,10 +3411,12 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                                 raiseApMaxC = 6;
                                 try {
                                     local rSc = ("Script" in rPlan && rPlan.Script != null) ? rPlan.Script : "";
-                                    if (rSc.find("zombie_knight") != null)
-                                        raiseHpMaxC = 180;
-                                    else if (rSc.find("zombie_betrayer") != null)
-                                        raiseHpMaxC = 220;
+                                    local rTSt = this.getRaiseTemplateStats(rSc);
+                                    if (rTSt != null)
+                                    {
+                                        if (rTSt.hp > 0) raiseHpMaxC = rTSt.hp;
+                                        if (rTSt.ap > 0) raiseApMaxC = rTSt.ap;
+                                    }
                                 } catch (eRZ) {}
                             }
                             else
@@ -3329,6 +3425,15 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                                 raiseModeC = 2;
                                 raiseHpMaxC = cHp;
                                 raiseApMaxC = 0;
+                                try {
+                                    local rSc2 = ("Script" in rPlan && rPlan.Script != null) ? rPlan.Script : "";
+                                    local rTSt2 = this.getRaiseTemplateStats(rSc2);
+                                    if (rTSt2 != null)
+                                    {
+                                        if (rTSt2.hp > 0) raiseHpMaxC = rTSt2.hp;
+                                        if (rTSt2.ap > 0) raiseApMaxC = rTSt2.ap;
+                                    }
+                                } catch (eRZ2) {}
                             }
                         } catch (eRPlan) {}
                         corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "]");

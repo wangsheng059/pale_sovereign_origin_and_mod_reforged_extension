@@ -333,18 +333,42 @@ impl LiveActorSkillMap {
             18 => self.slot_sid_for_ssids(a, &[SSID_COVER_ALLY]).unwrap_or_else(|| "actives.rf_cover_ally".to_string()),
             19 => self.slot_sid_for_ssids(a, &[SSID_FOOTWORK]).unwrap_or_else(|| "actives.footwork".to_string()),
             24 => {
-                if cand.target_uid == 1 {
-                    self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON_ZOMBIE]).unwrap_or_else(|| {
-                        self.pick_raw(a, &["actives.pale_summon_zombie"])
-                    })
-                } else if cand.target_uid == 0 {
-                    self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON]).unwrap_or_else(|| {
-                        self.pick_raw(a, &["actives.pale_summon_skeleton"])
-                    })
+                let slot_want_zombie = if cand.slot_idx >= 0 {
+                    let si = cand.slot_idx as usize;
+                    if si < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+                        match a.skill_slots[si].ssid {
+                            SSID_PALE_SUMMON_ZOMBIE => Some(true),
+                            SSID_PALE_SUMMON => Some(false),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
                 } else {
-                    self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON, SSID_PALE_SUMMON_ZOMBIE]).unwrap_or_else(|| {
+                    None
+                };
+                let want_zombie = slot_want_zombie.or(match cand.target_uid {
+                    SUMMON_SUB_ZOMBIE => Some(true),
+                    SUMMON_SUB_SKELETON => {
+                        // Legacy/unslotted `target_uid = -1`: prefer skeleton if present, else fallback below.
+                        if (a.skills & SK_SUMMON_SKEL) != 0 && a.find_skill_slot(SSID_PALE_SUMMON).is_some() {
+                            Some(false)
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                });
+                match want_zombie {
+                    Some(true) => self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON_ZOMBIE]).unwrap_or_else(|| {
+                        self.pick_raw(a, &["actives.pale_summon_zombie"])
+                    }),
+                    Some(false) => self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON]).unwrap_or_else(|| {
+                        self.pick_raw(a, &["actives.pale_summon_skeleton"])
+                    }),
+                    None => self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON, SSID_PALE_SUMMON_ZOMBIE]).unwrap_or_else(|| {
                         self.pick_raw(a, &["actives.pale_summon_skeleton", "actives.pale_summon_zombie", "actives.unleash_companion", "actives.unleash_wardog"])
-                    })
+                    }),
                 }
             }
             25 => self.slot_sid_for_ssids(a, &[SSID_RAISE_UNDEAD]).unwrap_or_else(|| {
@@ -1567,7 +1591,11 @@ impl FlatActor {
 
     /// Single-source-of-truth filler used by `procgen.rs`, `parse_snapshot_json`, and legacy live payloads:
     /// populates missing `[SkillSlot; 16]` slots from bitmasks with authentic Reforged 0.9.3 AP/Fat defaults.
+    /// Round 8 (#105): Never synthesize phantom usable slots onto actors that already supplied live `skSlots`!
     pub fn hydrate_default_skill_slots(&mut self) {
+        if (self.flags2 & FL2_LIVE_SKILLS) != 0 {
+            return;
+        }
         let is_enemy = self.side == 1;
         let pri_ssid = if self.is_ranged() { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE };
         let has_split_man_pri = !self.is_ranged()

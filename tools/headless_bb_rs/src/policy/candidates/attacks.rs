@@ -234,6 +234,8 @@ pub(super) fn add_weapon_attacks(
             }
         });
     if (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
+        && (pri_slot_idx.is_some() || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+        && pri_slot_idx.map_or(true, |si| !a.is_live_slot_idx_root_unusable(si))
         && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost
         && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max)

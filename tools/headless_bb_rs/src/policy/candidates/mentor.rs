@@ -17,7 +17,7 @@ pub(super) fn add_mentor_actions(
         min_foe_d_un = min_foe_d_un.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
     }
     support::add_unleash_pet_candidates(b, uid, foes, my_zoc, min_foe_d_un, false, alts);
-    // 24. Summon Skeleton (`target_uid = 0`) / Summon Zombie (`target_uid = 1`) bound to exact skill slot & per-actor free charges!
+    // 24. Summon Skeleton (`SUMMON_SUB_SKELETON = -1`) / Summon Zombie (`SUMMON_SUB_ZOMBIE = -2`) bound to exact skill slot & per-actor free charges!
     if b.n_actors < MAX_ACTORS {
         for &(is_zombie, sk_bit, ssid, free_cnt) in &[
             (false, SK_SUMMON_SKEL, SSID_PALE_SUMMON, b.actor_skel_free(uid)),
@@ -57,7 +57,7 @@ pub(super) fn add_mentor_actions(
             }
             st_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
             let s_idx = slot_opt.map_or(-1, |i| i as i8);
-            let sub_uid: i16 = if is_zombie { 1 } else { 0 };
+            let sub_uid: i16 = if is_zombie { SUMMON_SUB_ZOMBIE } else { SUMMON_SUB_SKELETON };
             for (idx, &(_, tile)) in st_items.iter().take(2).enumerate() {
                 push_cand_dedup(
                     alts,
@@ -67,7 +67,10 @@ pub(super) fn add_mentor_actions(
         }
     }
     // 25. Raise Undead on Top-2 highest-value unoccupied raisable corpses (supports BOTH local `SK_BGP_RAISE` & vanilla `SK_RAISE_UNDEAD`)
-    if ((a.skills & SK_BGP_RAISE) != 0 || (a.skills & SK_RAISE_UNDEAD) != 0) && b.n_actors < MAX_ACTORS {
+    if ((a.skills & SK_BGP_RAISE) != 0 || (a.skills & SK_RAISE_UNDEAD) != 0)
+        && b.n_actors < MAX_ACTORS
+        && !a.is_live_slot_root_unusable(SSID_RAISE_UNDEAD)
+    {
         let is_bgp = (a.skills & SK_BGP_RAISE) != 0;
         let (r_ap, r_fat, r_rng) = if is_bgp {
             (a.raise_ap as i16, a.active_skill_fat_cost(a.raise_fat as i16), a.raise_range as i32)
@@ -96,8 +99,13 @@ pub(super) fn add_mentor_actions(
     // 26. Corpse Explosion on Top-3 enemy-adjacent corpses (exact `bgp_corpse_explosion_skill.nut`: occupied corpse allowed, zero friendly fire!)
     let (ce_ap_c, ce_fat_c) = a.slot_ap_fat(SSID_CORPSE_EXPLOSION, 4, 12);
     let (ce_rmin_c, ce_rmax_c) = a.slot_range(SSID_CORPSE_EXPLOSION, 1, 6);
-    if (a.skills & SK_CORPSE_EXP) != 0 && a.ap >= ce_ap_c && (!a.uses_fatigue() || a.fat + ce_fat_c <= a.fat_max) {
-        let w_c = if a.will > 0 { a.will as f32 } else { (a.brav as f32 - 20.0).max(0.0) };
+    if (a.skills & SK_CORPSE_EXP) != 0
+        && !a.is_live_slot_root_unusable(SSID_CORPSE_EXPLOSION)
+        && (a.has_skill_slot(SSID_CORPSE_EXPLOSION) || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+        && a.ap >= ce_ap_c
+        && (!a.uses_fatigue() || a.fat + ce_fat_c <= a.fat_max)
+    {
+        let w_c = a.effective_necro_will() as f32;
         let mut ce_items: Vec<(f32, i16)> = Vec::new();
         for t in 0..b.map.n_tiles {
             let td = b.map.tile_dist(a.tile, t as i16);
