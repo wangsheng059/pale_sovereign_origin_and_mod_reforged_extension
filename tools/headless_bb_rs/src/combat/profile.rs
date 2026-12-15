@@ -519,7 +519,8 @@ pub fn find_lunge_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i16
 }
 
 /// Find an intervening actor adjacent to `tgt_uid` strictly closer to `atk_uid` (ranged cover blocker).
-/// Exempts allied units when attacker has `perk.rf_through_the_ranks` (`PERK2_THROUGH_THE_RANKS`).
+/// Matches Reforged 0.9.3 `perk_rf_through_the_ranks.nut`: Through the Ranks does NOT exempt allied cover diversion,
+/// it halves `RangedSkillMult *= 0.50` when rolling to hit the diverted ally (`combat/accuracy.rs`).
 #[inline]
 pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize) -> Option<usize> {
     let at = b.actors[atk_uid].tile;
@@ -531,16 +532,11 @@ pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: u
     if d < 2 {
         return None;
     }
-    let has_ttr = (b.actors[atk_uid].perks2 & PERK2_THROUGH_THE_RANKS) != 0;
-    let atk_side = b.actors[atk_uid].side;
     for dir in 0..6 {
         let nb = b.map.neighbors[tt as usize][dir];
         if nb >= 0 && b.occ_actor[nb as usize] >= 0 && b.map.tile_dist(at, nb) < d {
             let bu = b.occ_actor[nb as usize] as usize;
             if bu != atk_uid && b.actors[bu].alive() {
-                if has_ttr && b.actors[bu].side == atk_side {
-                    continue;
-                }
                 return Some(bu);
             }
         }

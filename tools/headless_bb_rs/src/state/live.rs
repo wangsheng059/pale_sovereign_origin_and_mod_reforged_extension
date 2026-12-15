@@ -130,6 +130,7 @@ fn parse_live_public_value_inner(
         corpse_tile: [0; MAX_TILES],
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
+        corpse_raise_meta: Vec::new(),
         queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
@@ -202,6 +203,7 @@ fn parse_live_public_value_inner(
         expected_afterstate_mode: false,
         turn_prev_tiles: [-1; 4],
         n_turn_prev_tiles: 0,
+        live_root_tile_ok: None,
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -249,6 +251,28 @@ fn parse_live_public_value_inner(
                             state.corpse_armor[idx] = arr.get(3).and_then(|x| x.as_i64()).unwrap_or(80).clamp(0, 800) as i16;
                             for (part, dst) in state.corpse_armor_parts[idx].iter_mut().enumerate() {
                                 *dst = arr.get(7 + part).and_then(Value::as_i64).unwrap_or(-1).clamp(-1, i16::MAX.into()) as i16;
+                            }
+                            if arr.len() >= 17 {
+                                let can_raise = arr[16].as_i64().unwrap_or(1) != 0;
+                                let raise_mode = arr.get(17).and_then(|x| x.as_i64()).unwrap_or(1);
+                                let mut rf = CORPSE_RFLAG_KNOWN;
+                                if !can_raise {
+                                    rf |= CORPSE_RFLAG_UNRAISABLE;
+                                }
+                                if raise_mode == 2 {
+                                    rf |= CORPSE_RFLAG_SPAWN;
+                                }
+                                let rhp_val = arr
+                                    .get(18)
+                                    .and_then(|x| x.as_i64())
+                                    .filter(|&v| v > 0)
+                                    .map_or(0i16, |v| v.clamp(1, i16::MAX.into()) as i16);
+                                let rap_val = arr
+                                    .get(19)
+                                    .and_then(|x| x.as_i64())
+                                    .filter(|&v| v > 0)
+                                    .map_or(0u8, |v| v.clamp(1, 20) as u8);
+                                state.set_corpse_raise_info(idx, rf, rhp_val, rap_val);
                             }
                         }
                     }
@@ -630,6 +654,11 @@ fn parse_live_public_value_inner(
             if av.get("canPois").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SPIDER_BITE; }
             if av.get("canSumS").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_SKEL; }
             if av.get("canSumZ").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SUMMON_ZOMBIE; }
+            if av.get("skFree").is_some() || av.get("zbFree").is_some() {
+                a.has_actor_summon_free = 1;
+                a.skel_free = av.get("skFree").and_then(|x| x.as_u64()).unwrap_or(0).min(255) as u8;
+                a.zombie_free = av.get("zbFree").and_then(|x| x.as_u64()).unwrap_or(0).min(255) as u8;
+            }
             if av.get("canBgpRaise").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_BGP_RAISE;
                 a.raise_ap = av.get("rAp").and_then(|x| x.as_i64()).unwrap_or(3).clamp(1, 9) as i8;
@@ -1545,7 +1574,7 @@ fn parse_live_public_value_inner(
             };
             let has_live_vis = av.get("vis").is_some();
             let has_base_fat_rec = if let Some(bfr) = av.get("baseFatRec").and_then(|x| x.as_i64()) {
-                a.fat_rec = bfr.clamp(1, 80) as i16;
+                a.fat_rec = bfr.clamp(0, 80) as i16;
                 true
             } else {
                 false
@@ -1890,6 +1919,49 @@ fn parse_live_public_value_inner(
                                 state.n_live_root_ssid_tgt_masks += 1;
                             }
                         }
+                    }
+                }
+                if let Some(tile_obj) = av.get("skTileOk").or_else(|| v.get("skTileOk")).and_then(|x| x.as_object()) {
+                    state.live_root_uid = root_uid as u16;
+                    state.live_root_orig_tile = state.actors[uid].tile;
+                    state.live_root_orig_ap = state.actors[uid].ap;
+                    state.live_root_orig_fat = state.actors[uid].fat;
+                    state.live_root_orig_us = state.actors[uid].used_skill;
+                    let mut entries: Vec<(u8, Vec<i16>)> = Vec::new();
+                    for (sid, arr_v) in tile_obj {
+                        let ss = ssid_from_name(sid);
+                        if ss == SSID_NONE {
+                            continue;
+                        }
+                        let mut tiles: Vec<i16> = Vec::new();
+                        if let Some(arr) = arr_v.as_array() {
+                            for pt in arr {
+                                if let Some(pair) = pt.as_array() {
+                                    if pair.len() >= 2 {
+                                        let tx = pair[0].as_i64().unwrap_or(-1);
+                                        let ty = pair[1].as_i64().unwrap_or(-1);
+                                        if tx >= 0 && ty >= 0 && (tx as usize) < width && (ty as usize) < height {
+                                            let tidx = (tx as usize) * height + (ty as usize);
+                                            if tidx < n_tiles {
+                                                tiles.push(tidx as i16);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some((_, existing)) = entries.iter_mut().find(|(es, _)| *es == ss) {
+                            for tidx in tiles {
+                                if !existing.contains(&tidx) {
+                                    existing.push(tidx);
+                                }
+                            }
+                        } else {
+                            entries.push((ss, tiles));
+                        }
+                    }
+                    if !entries.is_empty() {
+                        state.live_root_tile_ok = Some(Arc::new(entries));
                     }
                 }
             }

@@ -63,11 +63,17 @@ struct CandidateContext<'a> {
 #[inline]
 fn push_cand_dedup(alts: &mut Vec<CandidateAction>, cand: CandidateAction) {
     for existing in alts.iter_mut() {
+        let slot_compatible = existing.slot_idx == cand.slot_idx
+            || (existing.slot_idx == -1 && cand.slot_idx >= 0)
+            || (existing.slot_idx >= 0 && cand.slot_idx == -1);
         if existing.kind == cand.kind
-            && existing.slot_idx == cand.slot_idx
+            && slot_compatible
             && existing.dest_tile == cand.dest_tile
             && existing.target_uid == cand.target_uid
         {
+            if existing.slot_idx == -1 && cand.slot_idx >= 0 {
+                existing.slot_idx = cand.slot_idx;
+            }
             if cand.prio_q > existing.prio_q {
                 existing.prio_q = cand.prio_q;
             }
@@ -425,24 +431,8 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     }
 
     // === B. Standard Frontline / Flanker / Ranged / Hybrid Atomic Forks (Kinds 1..19, 32..48, Multi-Target/Multi-Tile!) ===
-    // 1. Legal Reforged Recover (HARD CONSTRAINT: never after move/skill/Berserk; higher bar inside melee ZoC or strict overwhelming mop-up!)
+    // Scan incoming Orc charge / Line Breaker / Beast rush envelope & squad engagement state first so Recover knows `min_foe_d_pre`.
     let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, &foes[..nf], n_active_foes);
-    let rec_min_frac = if overwhelming_mopup && my_zoc == 0 && a.hp_pct() > 0.45 {
-        0.85f32
-    } else if my_zoc >= 1 {
-        0.65f32
-    } else {
-        0.45f32
-    };
-    if can_use_recover(&a) {
-        let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
-        if (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {
-            push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 80 + ((a.fat * 20) / a.fat_max.max(1))));
-        } else if is_wide_enum && a.fat > 0 {
-            push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 28));
-        }
-    }
-    // Scan incoming Orc charge / Line Breaker / Beast rush envelope & squad engagement state
     let mut min_foe_d_pre = 99i32;
     let mut has_orc_charger_threat = false;
     let mut has_beast_rush_threat = false;
@@ -468,6 +458,30 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         }
         if (e.flags & FL_BEAST) != 0 && df <= 6 {
             has_beast_rush_threat = true;
+        }
+    }
+    // 1. Legal Reforged Recover (HARD CONSTRAINT: never after move/skill/Berserk; higher bar inside melee ZoC or strict overwhelming mop-up!)
+    // Also suppress far-endgame Recover (`overwhelming_mopup && my_zoc == 0 && min_foe_d_pre >= 3 && fat_rem >= 18`)
+    // and gate low-fatigue wide Recover strictly behind `is_unpruned_audit` (never leak into live K=32 root search!).
+    let is_unpruned_audit = max_k == usize::MAX;
+    let rec_min_frac = if overwhelming_mopup && my_zoc == 0 && a.hp_pct() > 0.45 {
+        0.85f32
+    } else if my_zoc >= 1 {
+        0.65f32
+    } else {
+        0.45f32
+    };
+    let mopup_far_chase_no_rec = overwhelming_mopup
+        && !all_flee_unreach
+        && my_zoc == 0
+        && min_foe_d_pre >= 3
+        && (a.fat_max - a.fat) >= 18;
+    if can_use_recover(&a) {
+        let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
+        if !mopup_far_chase_no_rec && (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {
+            push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 80 + ((a.fat * 20) / a.fat_max.max(1))));
+        } else if is_unpruned_audit && a.fat > 0 {
+            push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 28));
         }
     }
     let mut engaged_allies_pre = 0i32;

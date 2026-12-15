@@ -316,7 +316,7 @@ pub(super) fn try_movement(
                 }
                 let lvl_b = (b.map.levels[tu] as f32) * if rear_hill_out_of_reach && !can_hit_after && nm > ideal { 2.0 } else { 8.0 };
                 let open_flank_b = if rear_hill_out_of_reach && cur_open_ed < 99 && dst_open_ed < 99 {
-                    ((cur_open_ed - dst_open_ed) as f32) * 7.0
+                    ((cur_open_ed - dst_open_ed) as f32) * 14.0
                 } else {
                     0.0
                 };

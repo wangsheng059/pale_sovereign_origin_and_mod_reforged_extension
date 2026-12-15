@@ -4,6 +4,7 @@ use super::threat::enemy_threat_score;
 use crate::combat::{
     apply_corpse_blast_stage, apply_direct_hp_damage, apply_fly_swarm_action_fatigue,
     check_morale_dir, flush_pending_death_bursts, on_actor_used_active_skill,
+    on_non_free_skill_executed,
 };
 use crate::state::*;
 
@@ -155,8 +156,165 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     true
 }
 
-/// Exact Raise Undead execution distinguishing local `bgp_necro_raise` (`raise_ap/fat/range`, 45% HP and remaining armor
-/// on ordinary corpses, full HP on Pale Corpse Shot) vs vanilla enemy `raise_undead` (5 AP / 20 Fat / 9R).
+/// Shared Pale Summon Skeleton / Summon Zombie execution for BOTH explicit search (`kind=24`)
+/// and base regime (`abilities.rs:5e`), using exact slot AP/Fatigue (`4 AP / 20 Fat` default per
+/// `pale_summon_undead.nut:27-28`), per-actor free charges, mastery tier (`PERK2_BGP_SUMMON_MASTERY`),
+/// and exact skill-to-kind binding (`want_zombie`: `Some(false)`=Skeleton, `Some(true)`=Zombie, `None`=legacy).
+pub fn execute_pale_summon_rs(
+    b: &mut FlatBattleState,
+    uid: usize,
+    st: i16,
+    want_zombie: Option<bool>,
+    slot_opt: Option<usize>,
+) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive() || b.n_actors >= MAX_ACTORS {
+        return false;
+    }
+    if st < 0 || (st as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let stu = st as usize;
+    if b.occ_actor[stu] >= 0 || b.map.static_blocked[stu] != 0 {
+        return false;
+    }
+    if b.actors[uid].tile < 0 || b.map.tile_dist(b.actors[uid].tile, st) != 1 {
+        return false;
+    }
+    let sk_ok = (b.actors[uid].skills & SK_SUMMON_SKEL) != 0 && b.actor_skel_free(uid) > 0;
+    let zb_ok = (b.actors[uid].skills & SK_SUMMON_ZOMBIE) != 0 && b.actor_zombie_free(uid) > 0;
+    let is_skel = match want_zombie {
+        Some(false) => {
+            if !sk_ok {
+                return false;
+            }
+            true
+        }
+        Some(true) => {
+            if !zb_ok {
+                return false;
+            }
+            false
+        }
+        None => {
+            if sk_ok {
+                true
+            } else if zb_ok {
+                false
+            } else {
+                return false;
+            }
+        }
+    };
+    let ssid = if is_skel { SSID_PALE_SUMMON } else { SSID_PALE_SUMMON_ZOMBIE };
+    if !b.is_root_skill_tile_ok(uid, ssid, st) {
+        return false;
+    }
+    let eff_slot = slot_opt
+        .filter(|&si| {
+            si < (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS)
+                && b.actors[uid].skill_slots[si].ssid == ssid
+        })
+        .or_else(|| b.actors[uid].find_skill_slot_idx(ssid));
+    if let Some(si) = eff_slot {
+        if b.actors[uid].is_live_slot_idx_root_unusable(si) {
+            return false;
+        }
+    }
+    let (ps_ap, ps_fat) = match eff_slot {
+        Some(si) => b.actors[uid].slot_ap_fat_by_idx(si),
+        None => b.actors[uid].slot_ap_fat(ssid, 4, 20),
+    };
+    if b.actors[uid].ap < ps_ap
+        || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + ps_fat > b.actors[uid].fat_max)
+    {
+        return false;
+    }
+    if is_skel {
+        b.consume_actor_skel_free(uid);
+    } else {
+        b.consume_actor_zombie_free(uid);
+    }
+    b.actors[uid].ap -= ps_ap;
+    if b.actors[uid].uses_fatigue() {
+        b.actors[uid].fat = (b.actors[uid].fat + ps_fat).min(b.actors[uid].fat_max);
+    }
+    b.actors[uid].used_skill = 1;
+    on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
+    let side = b.actors[uid].side;
+    let tier7 = (b.actors[uid].perks2 & PERK2_BGP_SUMMON_MASTERY) != 0;
+    let nu = b.n_actors;
+    let mut m = FlatActor::default();
+    m.uid = nu as u16;
+    m.side = side;
+    m.orig_side = side;
+    m.tile = st;
+    m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
+    m.morale = MORALE_IGNORE;
+    m.ap_max = if is_skel { 9 } else { 6 };
+    m.ap = m.ap_max;
+    m.hp_max = if is_skel {
+        if tier7 { 110 } else { 75 }
+    } else if tier7 {
+        165
+    } else {
+        115
+    };
+    m.hp = m.hp_max;
+    m.body_arm_max = if is_skel {
+        if tier7 { 190 } else { 120 }
+    } else if tier7 {
+        145
+    } else {
+        70
+    };
+    m.body_arm = m.body_arm_max;
+    m.head_arm_max = if is_skel {
+        if tier7 { 170 } else { 105 }
+    } else if tier7 {
+        130
+    } else {
+        60
+    };
+    m.head_arm = m.head_arm_max;
+    m.msk = if tier7 { if is_skel { 72 } else { 68 } } else { 60 };
+    m.r1_msk_unbaked = m.msk as f32;
+    m.mdef = if is_skel {
+        if tier7 { 20 } else { 14 }
+    } else if tier7 {
+        12
+    } else {
+        6
+    };
+    m.r1_mdef_unbaked = m.mdef as f32;
+    m.rdef = 10;
+    m.r1_rdef_unbaked = 10.0;
+    if is_skel {
+        m.sh_cond = if tier7 { 48 } else { 32 };
+        m.sh_mdef = 15;
+        m.sh_rdef = 15;
+        m.r1_sh_mdef = 15;
+        m.r1_sh_rdef = 15;
+        m.r1_mdef_unbaked += 15.0;
+    }
+    m.dmg_min = if tier7 { if is_skel { 48 } else { 52 } } else { 34 };
+    m.dmg_max = if tier7 { if is_skel { 68 } else { 76 } } else { 50 };
+    m.pri_ap = 4;
+    m.pri_fat = 8;
+    m.skills = SK_PRIMARY_MELEE | if is_skel { SK_SHIELDWALL } else { 0 };
+    m.master_uid = uid as i16;
+    if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
+        m.perks2 |= PERK2_FLY_SWARM_MINION;
+    }
+    b.actors[nu] = m;
+    b.occ_actor[stu] = nu as i16;
+    b.push_tq(nu as u16);
+    b.n_actors += 1;
+    true
+}
+
+/// Exact Raise Undead execution distinguishing local `bgp_necro_raise` (`raise_ap/fat/range`, template HP/AP + 45% HP
+/// on ordinary corpses, full 100 HP / 6 AP on Pale Corpse Shot, and `Flesh of Iron` flat temporary head/body armor)
+/// vs vanilla enemy `raise_undead` (5 AP / 20 Fat / 9R).
 pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, is_bgp: bool) -> bool {
     if uid >= b.n_actors || !b.actors[uid].alive() || b.n_actors >= MAX_ACTORS {
         return false;
@@ -165,7 +323,15 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         return false;
     }
     let rtu = rt as usize;
-    if (b.corpse_tile[rtu] & CORPSE_PRESENT) == 0 || (b.corpse_tile[rtu] & CORPSE_GUARD) != 0 || b.occ_actor[rtu] >= 0 {
+    let (r_flags, live_rhp, live_rap) = b.corpse_raise_info(rtu);
+    if (b.corpse_tile[rtu] & CORPSE_PRESENT) == 0
+        || (b.corpse_tile[rtu] & CORPSE_GUARD) != 0
+        || (r_flags & CORPSE_RFLAG_UNRAISABLE) != 0
+        || b.occ_actor[rtu] >= 0
+    {
+        return false;
+    }
+    if !b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, rt) {
         return false;
     }
     let (ap_c, fc, max_rng) = if is_bgp {
@@ -186,18 +352,56 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     let raw_hp = b.corpse_max_hp[rtu].max(1);
     let [head, body, head_max, body_max] = b.corpse_armor_parts[rtu];
     let legacy = b.corpse_armor[rtu].max(0);
-    let (r_hp, r_hp_max, r_arm, r_arm_max, r_head, r_head_max) = if is_bgp && is_pale_shot {
-        (100, 100, 0, 0, 0, 0)
+    let (r_hp, r_hp_max, mut r_arm, mut r_arm_max, mut r_head, mut r_head_max, r_ap_max) = if is_bgp && is_pale_shot {
+        let ap_m = if live_rap > 0 { live_rap as i16 } else { 6 };
+        (100, 100, 0, 0, 0, 0, ap_m)
     } else if is_bgp {
-        let r_head = if head >= 0 { head } else { legacy * 3 / 4 };
-        let r_body = if body >= 0 { body } else { legacy };
-        (((i32::from(raw_hp) * 45 / 100) as i16).max(1), raw_hp,
-         r_body, body_max.max(r_body), r_head, head_max.max(r_head))
+        let is_spawn_mode = (r_flags & CORPSE_RFLAG_SPAWN) != 0;
+        let hp_m = if live_rhp > 0 {
+            live_rhp
+        } else if !is_spawn_mode && raw_hp <= 125 {
+            // Vanilla human resurrection (`Tactical.Entities.onResurrect`) spawns a `zombie_yeoman` template (130 HP / 6 AP).
+            130
+        } else {
+            raw_hp
+        };
+        let ap_m = if live_rap > 0 {
+            live_rap as i16
+        } else if !is_spawn_mode && raw_hp <= 125 {
+            6
+        } else {
+            9
+        };
+        let rh = if head >= 0 { head } else { legacy * 3 / 4 };
+        let rb = if body >= 0 { body } else { legacy };
+        (
+            ((i32::from(hp_m) * 45 / 100) as i16).max(1),
+            hp_m,
+            rb,
+            body_max.max(rb),
+            rh,
+            head_max.max(rh),
+            ap_m,
+        )
     } else {
         let hp = raw_hp.clamp(85, 220);
-        let body = legacy.min(260);
-        (hp, hp, body, body, body * 3 / 4, body * 3 / 4)
+        let body_a = legacy.min(260);
+        (hp, hp, body_a, body_a, body_a * 3 / 4, body_a * 3 / 4, 6)
     };
+    // Exact `bgp_necro_minion_effect.nut:66-72`: Flesh of Iron adds flat temporary natural armor `20 + floor(W/4)`
+    // to BOTH Head and Body on ALL raised units (including 0-armor Pale Corpse Shot zombies).
+    if is_bgp && (b.actors[uid].perks & PERK_FLESH_OF_IRON) != 0 {
+        let w = if b.actors[uid].will > 0 {
+            b.actors[uid].will
+        } else {
+            (b.actors[uid].brav - 20).max(0)
+        };
+        let foi_bonus = 20 + (w / 4);
+        r_head = r_head.saturating_add(foi_bonus);
+        r_head_max = r_head_max.saturating_add(foi_bonus);
+        r_arm = r_arm.saturating_add(foi_bonus);
+        r_arm_max = r_arm_max.saturating_add(foi_bonus);
+    }
     b.consume_corpse(rtu);
     b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
@@ -213,6 +417,9 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     z.flags = FL_ALIVE | FL_UNDEAD | FL_IS_ZOMBIE | FL_SUMMON;
     z.skills = SK_PRIMARY_MELEE;
     z.morale = MORALE_IGNORE;
+    z.ap_max = r_ap_max;
+    z.ap = r_ap_max;
+    z.fat_rec = 15;
     z.hp_max = r_hp_max;
     z.hp = r_hp;
     z.body_arm_max = r_arm_max;
@@ -361,6 +568,7 @@ pub fn score_curse_of_ages_centers(
     b: &FlatBattleState,
     uid: usize,
     foes: &[usize],
+    slot_opt: Option<usize>,
     rmin: i32,
     rmax: i32,
     refresh_1_w: f32,
@@ -392,6 +600,16 @@ pub fn score_curse_of_ages_centers(
         for &ct in &ring[..nr] {
             let d = b.map.tile_dist(a.tile, ct);
             if d < rmin || d > rmax {
+                continue;
+            }
+            if !b.is_root_skill_tile_ok(uid, SSID_CURSE_AGES, ct) {
+                continue;
+            }
+            let occ_chk = b.occ_actor[ct as usize];
+            if occ_chk >= 0
+                && (occ_chk as usize) < b.n_actors
+                && !b.is_root_skill_target_ok(uid, slot_opt, SSID_CURSE_AGES, occ_chk as usize)
+            {
                 continue;
             }
             if !seen_tiles.contains(&ct) {

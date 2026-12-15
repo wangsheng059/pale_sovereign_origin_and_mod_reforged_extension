@@ -2299,7 +2299,7 @@ fn test_mirror_fix2_shield_knock_back_no_surround_break_or_mopup_spam() {
         89202,
     );
     let foe_uid = 2usize;
-    let push_dest = crate::find_knockback_dest(&st, st.actors[ruid].tile, st.actors[foe_uid].tile);
+    let push_dest = crate::policy::find_knockback_dest(&st, st.actors[ruid].tile, st.actors[foe_uid].tile);
     assert!(push_dest >= 0, "valid knockback destination behind enemy must exist");
     // Ensure ally at uid=1 is adjacent to foe_uid (so adj_allies_on_foe == 2) and NOT adjacent to push_dest.
     assert_eq!(st.map.tile_dist(st.actors[1].tile, st.actors[foe_uid].tile), 1);
@@ -2463,4 +2463,720 @@ fn test_mirror_fix3_shield_bash_unblocked_for_heavy_battle_forged_tank() {
     .expect("read hooks_movement_and_stance.nut");
     assert!(!hook_src.contains("fatLeft >= 45"), "Old 45-fatigue Plan A lockout must be removed");
     assert!(hook_src.contains("fatLeft >= (sbCost + 12)"));
+}
+
+#[test]
+fn test_round7_p0_free_summon_identity_per_actor_and_regime_parity() {
+    use serde_json::json;
+
+    // ABI invariants check across Round 7 + Workstream B edits.
+    assert_eq!(crate::search::F_ENT, 60);
+    assert_eq!(crate::search::F_CAND, 32);
+    assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
+    assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
+    assert_eq!(ssid_from_name("actives.pale_summon_skeleton"), SSID_PALE_SUMMON);
+    assert_eq!(ssid_from_name("actives.pale_summon_zombie"), SSID_PALE_SUMMON_ZOMBIE);
+
+    // Caster 0 has 0 free skeleton summons and 1 free zombie summon (plus both slots).
+    // Caster 1 also has 1 free zombie summon so we verify per-actor free pool isolation.
+    let mut c0 = align_live_actor(10, 0, 5, 6);
+    c0["isChief"] = json!(true);
+    c0["canSumS"] = json!(true);
+    c0["canSumZ"] = json!(true);
+    c0["skFree"] = json!(0);
+    c0["zbFree"] = json!(1);
+    c0["hasSumM"] = json!(true);
+    c0["hasFly"] = json!(true);
+    c0["ap"] = json!(9);
+    c0["fat"] = json!(10);
+    c0["fatMax"] = json!(120);
+    c0["skSlots"] = json!([
+        ["actives.pale_summon_skeleton", 4, 20, 1, 3, 0, 8, 100, 0, 0, 0],
+        ["actives.pale_summon_zombie", 4, 20, 1, 3, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut c1 = align_live_actor(11, 0, 4, 6);
+    c1["isChief"] = json!(true);
+    c1["canSumZ"] = json!(true);
+    c1["skFree"] = json!(0);
+    c1["zbFree"] = json!(1);
+
+    let e0 = align_live_actor(20, 1, 10, 6);
+    let (base_st, ruid, smaps) = align_parse_live(vec![c0, c1, e0], 89701);
+
+    assert_eq!(base_st.actor_skel_free(ruid), 0);
+    assert_eq!(base_st.actor_zombie_free(ruid), 1);
+    assert_eq!(base_st.actor_zombie_free(1), 1);
+
+    // 1. Candidate generation must ONLY emit zombie summon (target_uid=1 -> actives.pale_summon_zombie), NEVER skeleton!
+    let cands = generate_candidates_rs(&base_st, ruid, 32);
+    let sum_cands: Vec<CandidateAction> = cands.iter().copied().filter(|c| c.kind == 24).collect();
+    assert!(!sum_cands.is_empty(), "Free zombie summon candidate must be generated");
+    for sc in &sum_cands {
+        assert_eq!(sc.target_uid, 1, "Must NEVER emit skeleton summon when skFree == 0");
+        assert_eq!(sc.slot_idx, 1, "Zombie summon must bind concrete slot 1");
+        assert_eq!(
+            smaps[ruid].resolve_selected_skill_id(&base_st.actors[ruid], sc),
+            "actives.pale_summon_zombie"
+        );
+    }
+
+    // 2. Explicit execution vs base regime (`step_actor_regime`) parity!
+    let mut st_exp = base_st.fast_clone(89702);
+    let n_before = st_exp.n_actors;
+    assert_eq!(execute_candidate_rs(&mut st_exp, ruid, &sum_cands[0], REGIME_DEFAULT), 1);
+    assert_eq!(st_exp.n_actors, n_before + 1);
+    assert_eq!(st_exp.actors[ruid].ap, 5, "Explicit zombie summon must spend 4 AP (9 -> 5)");
+    assert_eq!(st_exp.actors[ruid].fat, 30, "Explicit zombie summon must spend 20 Fat (10 -> 30)");
+    assert_eq!(st_exp.actor_zombie_free(ruid), 0, "Caster 0 free zombie count decremented");
+    assert_eq!(st_exp.actor_zombie_free(1), 1, "Caster 1 free zombie count must stay isolated");
+    let z_exp = &st_exp.actors[n_before];
+    assert_eq!(z_exp.hp_max, 165, "Tier-7 zombie summon must spawn with 165 HP");
+    assert_eq!(z_exp.ap_max, 6, "Zombie summon must spawn with 6 AP");
+    assert_eq!(z_exp.master_uid, ruid as i16);
+    assert_ne!(z_exp.perks2 & PERK2_FLY_SWARM_MINION, 0);
+
+    let mut st_reg = base_st.fast_clone(89702);
+    let acted = step_actor_regime(&mut st_reg, ruid, REGIME_DEFAULT);
+    assert!(acted > 0, "Base regime must execute the free zombie summon");
+    assert_eq!(st_reg.n_actors, n_before + 1);
+    assert_eq!(st_reg.actors[ruid].ap, st_exp.actors[ruid].ap, "Regime vs explicit AP parity");
+    assert_eq!(st_reg.actors[ruid].fat, st_exp.actors[ruid].fat, "Regime vs explicit Fatigue parity");
+    assert_eq!(st_reg.actor_zombie_free(ruid), 0, "Regime must decrement per-actor free zombie count");
+    assert_eq!(st_reg.actor_zombie_free(1), 1, "Regime must not decrement other caster's free pool");
+    let z_reg = &st_reg.actors[n_before];
+    assert_eq!(z_reg.hp_max, z_exp.hp_max, "Regime vs explicit zombie HP parity");
+    assert_eq!(z_reg.ap_max, z_exp.ap_max, "Regime vs explicit zombie AP parity");
+    assert_eq!(z_reg.body_arm_max, z_exp.body_arm_max, "Regime vs explicit zombie body armor parity");
+    assert_eq!(z_reg.head_arm_max, z_exp.head_arm_max, "Regime vs explicit zombie head armor parity");
+
+    // 3. Static Squirrel contract check: no silent fallback to paid summon in frontline autopilot!
+    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
+        .expect("read bgp_autopilot_frontline.nut");
+    assert!(
+        front_src.contains("summon_no_free_uses"),
+        "Frontend mentor_summon must guard free uses and never fall back to paid summon"
+    );
+}
+
+#[test]
+fn test_round7_p1_raise_undead_hp_ap_flesh_of_iron_and_tile_legality() {
+    use serde_json::json;
+
+    // 1. Reproduces Phase 2 #487 / PAL #63 (human corpse -> 130 HPMax / 58 HP / 6 AP + Flesh of Iron +41/+41 at Will=84)
+    //    AND PAL #121 PaleShot (100/100 HP / 6 AP + Flesh of Iron +38/+38 at Will=72)
+    //    AND spawn-mode 180 HP / 7 AP wrapper (NOT clamped to 6 AP)
+    //    AND unraisable / skTileOk rejection (#97).
+    let mut necro = align_live_actor(10, 0, 6, 6);
+    necro["isChief"] = json!(true);
+    necro["canBgpRaise"] = json!(true);
+    necro["rAp"] = json!(3);
+    necro["rFat"] = json!(14);
+    necro["rRng"] = json!(99);
+    necro["will"] = json!(84);
+    necro["hasFoI"] = json!(true);
+    necro["ap"] = json!(9);
+    necro["fat"] = json!(0);
+    necro["fatMax"] = json!(120);
+    necro["skSlots"] = json!([
+        ["actives.bgp_necro_raise", 3, 14, 1, 99, 0, 8, 100, 0, 0, 0]
+    ]);
+    // Legal raise tiles: (7,6) human corpse, (8,6) PaleShot corpse, (9,6) spawn-180-7AP corpse;
+    // (6,8) is marked unraisable AND (6,9) is omitted from skTileOk!
+    necro["skTileOk"] = json!({
+        "actives.bgp_necro_raise": [[7, 6], [8, 6], [9, 6]]
+    });
+
+    let foe = align_live_actor(20, 1, 12, 6);
+    let payload = json!({
+        "v": 2,
+        "protocol": GEN88_PROTOCOL_VERSION,
+        "round": 3,
+        "w": 16,
+        "h": 16,
+        "night": false,
+        "oath": 0,
+        "rootId": 10,
+        "tq": [10, 20],
+        "actors": [necro, foe],
+        "tiles": [],
+        "corpses": [
+            // [x, y, maxHp, arm, isGuard, isPaleShot, isSoulbind, hCur, bCur, hMax, bMax, isSelfRes, is2H, oppUsed, isSide1, qShots, canRaise, raiseMode, raiseHpMax, raiseApMax]
+            [7, 6, 130, 80, 0, 0, 0, 40, 50, 100, 120, 0, 0, 0, 1, 0, 1, 1, 130, 6],
+            [8, 6, 100, 60, 0, 1, 0, 30, 80,  40, 90,  0, 0, 0, 1, 0, 1, 1, 100, 6],
+            [9, 6, 180, 100, 0, 0, 0, 20, 60, 30, 80,  0, 0, 0, 1, 0, 1, 2, 180, 7],
+            [6, 8, 120, 80, 0, 0, 0, 40, 100, 50, 120, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+            [6, 9, 120, 80, 0, 0, 0, 40, 100, 50, 120, 0, 0, 0, 1, 0, 1, 1, 130, 6]
+        ]
+    });
+    let (base_st, ruid, _) = parse_live_public_json_with_skill_maps(&payload.to_string(), 89710)
+        .expect("parse raise test state");
+
+    let t_human = (7 * 16 + 6) as i16;
+    let t_paleshot = (8 * 16 + 6) as i16;
+    let t_spawn7 = (9 * 16 + 6) as i16;
+    let t_unraisable = (6 * 16 + 8) as i16;
+    let t_not_in_tileok = (6 * 16 + 9) as i16;
+
+    // Candidate generation must reject both unraisable (6,8) and non-skTileOk (6,9)!
+    let cands = generate_candidates_unpruned_rs(&base_st, ruid);
+    let raise_tiles: Vec<i16> = cands.iter().filter(|c| c.kind == 25).map(|c| c.dest_tile).collect();
+    assert!(!raise_tiles.contains(&t_unraisable), "CORPSE_RFLAG_UNRAISABLE tile must never be emitted");
+    assert!(!raise_tiles.contains(&t_not_in_tileok), "Tile absent from skTileOk must be rejected at root");
+    assert!(raise_tiles.contains(&t_human) || raise_tiles.contains(&t_spawn7), "Legal corpses must enter candidates");
+
+    // Case A: Vanilla human corpse -> 130 HPMax, floor(130*0.45)=58 HP, 6 AP, Flesh of Iron +(20 + 84/4)=+41/+41 armor!
+    let mut st_a = base_st.fast_clone(89711);
+    let na = st_a.n_actors;
+    assert!(execute_raise_undead_skill(&mut st_a, ruid, t_human, true));
+    let m_a = &st_a.actors[na];
+    assert_eq!(m_a.hp_max, 130);
+    assert_eq!(m_a.hp, 58);
+    assert_eq!(m_a.ap_max, 6);
+    assert_eq!(m_a.head_arm, 40 + 41, "Flesh of Iron must add +41 flat head armor at Will 84");
+    assert_eq!(m_a.body_arm, 50 + 41, "Flesh of Iron must add +41 flat body armor at Will 84");
+
+    // Case B: PaleShot corpse at Will=72 -> 100/100 HP, 6 AP, Flesh of Iron +(20 + 72/4)=+38/+38 armor!
+    let mut st_b = base_st.fast_clone(89712);
+    st_b.actors[ruid].will = 72;
+    let nb = st_b.n_actors;
+    assert!(execute_raise_undead_skill(&mut st_b, ruid, t_paleshot, true));
+    let m_b = &st_b.actors[nb];
+    assert_eq!(m_b.hp_max, 100);
+    assert_eq!(m_b.hp, 100);
+    assert_eq!(m_b.ap_max, 6);
+    assert_eq!(m_b.head_arm, 38, "PaleShot starts unarmored and gets +38 Flesh of Iron head armor at Will 72");
+    assert_eq!(m_b.body_arm, 38, "PaleShot starts unarmored and gets +38 Flesh of Iron body armor at Will 72");
+
+    // Case C: Spawn-mode 180 HP / 7 AP wrapper keeps exact 7 AP (not hardcoded to 6)!
+    let mut st_c = base_st.fast_clone(89713);
+    let nc = st_c.n_actors;
+    assert!(execute_raise_undead_skill(&mut st_c, ruid, t_spawn7, true));
+    assert_eq!(st_c.actors[nc].hp_max, 180);
+    assert_eq!(st_c.actors[nc].ap_max, 7, "Spawn-mode 7-AP raised unit must keep 7 AP");
+
+    // Case D: Direct execution also blocks unraisable and root-disallowed tiles!
+    let mut st_d = base_st.fast_clone(89714);
+    assert!(!execute_raise_undead_skill(&mut st_d, ruid, t_unraisable, true));
+    assert!(!execute_raise_undead_skill(&mut st_d, ruid, t_not_in_tileok, true));
+}
+
+#[test]
+fn test_round7_p1_aoe_swing_no_empty_aim_and_curse_sktgtok_sktileok() {
+    use serde_json::json;
+
+    // 1. Reproduces #26: actives.swing / actives.shatter must NEVER emit an empty tile as aim!
+    let mut gs = align_live_actor(10, 0, 6, 6);
+    gs["is2H"] = json!(true);
+    gs["ap"] = json!(9);
+    gs["fat"] = json!(0);
+    gs["fatMax"] = json!(100);
+    gs["skSlots"] = json!([
+        ["actives.overhead_strike", 6, 15, 1, 1, 0, 9, 100, 100, 25, 131],
+        ["actives.swing", 6, 25, 1, 1, -5, 8, 100, 100, 25, 131]
+    ]);
+    // Place 2 enemies on consecutive neighbors of (6,6) so empty neighbor + 2 enemies would sweep 2 foes if empty aim were allowed.
+    let dummy = align_live_actor(20, 1, 7, 6);
+    let (probe, _, _) = align_parse_live(vec![gs.clone(), dummy], 89720);
+    let t_gs = (6 * 16 + 6) as usize;
+    let nb0 = probe.map.neighbors[t_gs][0] as usize;
+    let nb1 = probe.map.neighbors[t_gs][1] as usize;
+    let e1 = align_live_actor(20, 1, probe.map.pos_x[nb0] as i64, probe.map.pos_y[nb0] as i64);
+    let e2 = align_live_actor(21, 1, probe.map.pos_x[nb1] as i64, probe.map.pos_y[nb1] as i64);
+    let (st_sw, r_sw, _) = align_parse_live(vec![gs, e1, e2], 89721);
+
+    let cands_sw = generate_candidates_unpruned_rs(&st_sw, r_sw);
+    let aoe_sw: Vec<CandidateAction> = cands_sw.iter().copied().filter(|c| c.kind == AOE_SWING_KIND).collect();
+    assert!(!aoe_sw.is_empty(), "Legal occupied-tile actives.swing must still be emitted");
+    for c in &aoe_sw {
+        assert!(
+            st_sw.occ_actor[c.dest_tile as usize] >= 0,
+            "actives.swing aim tile {} must be occupied (no empty-tile aims like #26)",
+            c.dest_tile
+        );
+    }
+
+    // 2. Curse of Ages: enforce skTgtOk on occupied centers AND skTileOk on empty centers (root-only).
+    let mut mentor = align_live_actor(10, 0, 6, 10);
+    mentor["isChief"] = json!(true);
+    mentor["canCurse"] = json!(true);
+    mentor["ap"] = json!(9);
+    mentor["fat"] = json!(0);
+    mentor["fatMax"] = json!(120);
+    mentor["skSlots"] = json!([
+        ["actives.bgp_necro_curse_of_ages", 6, 24, 1, 7, 0, 8, 100, 0, 0, 0]
+    ]);
+    let center_t = (10 * 16 + 10) as usize;
+    let nbs: Vec<(i16, i16)> = (0..5)
+        .map(|d| {
+            let nt = probe.map.neighbors[center_t][d] as usize;
+            (probe.map.pos_x[nt], probe.map.pos_y[nt])
+        })
+        .collect();
+    // Allow ONLY enemy 20 (first neighbor) in skTgtOk, and disallow empty center (10,10) in skTileOk!
+    mentor["skTgtOk"] = json!({
+        "actives.bgp_necro_curse_of_ages": [20]
+    });
+    mentor["skTileOk"] = json!({
+        "actives.bgp_necro_curse_of_ages": [[nbs[0].0, nbs[0].1]]
+    });
+    let mut actors = vec![mentor];
+    for (idx, &(nx, ny)) in nbs.iter().enumerate() {
+        actors.push(align_live_actor(20 + idx as i64, 1, nx as i64, ny as i64));
+    }
+    let (mut st_cu, r_cu, _) = align_parse_live(actors, 89722);
+    let cands_cu = generate_candidates_unpruned_rs(&st_cu, r_cu);
+    let cu_tiles: Vec<i16> = cands_cu.iter().filter(|c| c.kind == 27).map(|c| c.dest_tile).collect();
+    let allowed_tile = (nbs[0].0 as usize * 16 + nbs[0].1 as usize) as i16;
+    assert_eq!(
+        cu_tiles,
+        vec![allowed_tile],
+        "Root Curse of Ages must strictly intersect skTgtOk and skTileOk"
+    );
+
+    // Once root state mutates (simulated after a step), root-only skTileOk filter relaxes cleanly for deep rollouts.
+    st_cu.actors[r_cu].ap -= 1;
+    assert!(
+        st_cu.is_root_skill_tile_ok(r_cu, SSID_CURSE_AGES, center_t as i16),
+        "skTileOk must only restrict the unmutated live root state"
+    );
+}
+
+#[test]
+fn test_round7_p2_p3_soul_dedup_flee_cost_zero_fatrec_and_contracts() {
+    use serde_json::json;
+
+    // 1. P2-2: Pale Mentor with live pale_soul_strike + pale_soul_bind (NO pale_soul_chain in skSlots):
+    //    must emit ZERO duplicate soul candidates per (kind, target_uid), bind concrete slot_idx >= 0,
+    //    and emit ZERO ghost pale_soul_chain candidates!
+    let mut pm = align_live_actor(10, 0, 6, 6);
+    pm["isChief"] = json!(true);
+    pm["isPale"] = json!(true);
+    pm["ap"] = json!(9);
+    pm["fat"] = json!(0);
+    pm["fatMax"] = json!(120);
+    pm["canSStrike"] = json!(true);
+    pm["canSBind"] = json!(true);
+    pm["canSChain"] = json!(true);
+    pm["skSlots"] = json!([
+        ["actives.pale_soul_strike", 4, 15, 1, 5, 0, 8, 100, 0, 0, 0],
+        ["actives.pale_soul_bind", 4, 18, 1, 5, 0, 8, 100, 0, 0, 0]
+    ]);
+    let e1 = align_live_actor(20, 1, 8, 6);
+    let e2 = align_live_actor(21, 1, 9, 6);
+    let (mut st_pm, r_pm, _) = align_parse_live(vec![pm, e1, e2], 89730);
+    // Add a soulbind-eligible corpse at (7, 7) so pale_soul_bind also has a legal tile target!
+    let c_tile = (7 * 16 + 7) as usize;
+    st_pm.corpse_tile[c_tile] = CORPSE_PRESENT | CORPSE_SIDE1 | CORPSE_SOULBIND;
+    st_pm.corpse_max_hp[c_tile] = 100;
+    let cands_pm = generate_candidates_unpruned_rs(&st_pm, r_pm);
+    let mut seen_soul: std::collections::HashSet<(u8, i16, i16)> = std::collections::HashSet::new();
+    for c in &cands_pm {
+        if c.kind == PALE_SOUL_STRIKE_KIND || c.kind == PALE_SOUL_CHAIN_KIND || c.kind == PALE_SOUL_BIND_KIND {
+            assert_ne!(
+                c.kind, PALE_SOUL_CHAIN_KIND,
+                "Missing live pale_soul_chain slot must not emit ghost candidate"
+            );
+            assert!(c.slot_idx >= 0, "Pale soul candidate kind={} must bind concrete slot_idx", c.kind);
+            assert!(
+                seen_soul.insert((c.kind, c.dest_tile, c.target_uid)),
+                "Duplicate pale soul candidate found for kind={} dest={} target={}",
+                c.kind,
+                c.dest_tile,
+                c.target_uid
+            );
+        }
+    }
+    assert!(
+        seen_soul.iter().any(|&(k, _, t)| k == PALE_SOUL_STRIKE_KIND && t == 1),
+        "pale_soul_strike must be present"
+    );
+    assert!(
+        seen_soul.iter().any(|&(k, d, _)| k == PALE_SOUL_BIND_KIND && d == c_tile as i16),
+        "pale_soul_bind must be present"
+    );
+
+    // 2. P3-1: Explicit fatRec=0 & baseFatRec=0 (e.g. Mortar 30041) must stay 0 (NOT clamped to 1).
+    let mut mortar = align_live_actor(30041, 1, 10, 6);
+    mortar["fat"] = json!(20);
+    mortar["fatMax"] = json!(100);
+    mortar["fatRec"] = json!(0);
+    mortar["baseFatRec"] = json!(0);
+    let hero = align_live_actor(10, 0, 6, 6);
+    let (mut st_m, _, _) = align_parse_live(vec![hero, mortar], 89731);
+    assert_eq!(st_m.actors[1].fat_rec, 0, "Explicit fatRec=0 / baseFatRec=0 must not be clamped to 1");
+    st_m.actors[1].turn_started = 0;
+    on_actor_turn_start(&mut st_m, 1);
+    assert_eq!(st_m.actors[1].fat, 20, "0 fatRec unit must recover 0 fatigue at turn start");
+
+    // 3. P2-4: Fleeing step in `on_actor_turn_start` uses real terrain `step_ap_fat` (2/4 flat, 3/6 rough, 4/14 swamp).
+    for (terr_bad, exp_ap, exp_fat) in [(0u8, 2i16, 4i16), (1u8, 3i16, 6i16), (2u8, 4i16, 14i16)] {
+        let mut runner = align_live_actor(10, 0, 7, 6);
+        runner["mor"] = json!(MORALE_FLEEING);
+        runner["ap"] = json!(9);
+        runner["fat"] = json!(0);
+        runner["fatRec"] = json!(0);
+        runner["baseFatRec"] = json!(0);
+        let chaser = align_live_actor(20, 1, 9, 6);
+        let (mut st_fl, r_fl, _) = align_parse_live(vec![runner, chaser], 89732);
+        std::sync::Arc::make_mut(&mut st_fl.map).bad_terrain.fill(terr_bad);
+        let start_t = st_fl.actors[r_fl].tile;
+        st_fl.actors[r_fl].turn_started = 0;
+        let cont = on_actor_turn_start(&mut st_fl, r_fl);
+        assert!(!cont, "Fleeing actor finishes turn in on_actor_turn_start");
+        assert_ne!(st_fl.actors[r_fl].tile, start_t, "Fleeing actor should step away on bad_terrain={terr_bad}");
+        assert_eq!(9 - st_fl.actors[r_fl].ap, exp_ap, "Flee AP on bad_terrain={terr_bad}");
+        assert_eq!(st_fl.actors[r_fl].fat, exp_fat, "Flee Fat on bad_terrain={terr_bad}");
+    }
+
+    // 4. P2-3: Quick-Hands 2H brother gets `bag:throw_net` (kind=6), while 1H `bag:disarm` (kind=7) filters unarmed targets.
+    let mut qh_bro = align_live_actor(10, 0, 6, 6);
+    qh_bro["is2H"] = json!(true);
+    qh_bro["hasQH"] = json!(true);
+    qh_bro["bagNet"] = json!(true);
+    qh_bro["ap"] = json!(9);
+    let mut unarmed_foe = align_live_actor(20, 1, 7, 6);
+    unarmed_foe["msk"] = json!(80);
+    unarmed_foe["dMin"] = json!(40);
+    unarmed_foe["dMax"] = json!(60);
+    let (st_qh, r_qh, _) = align_parse_live(vec![qh_bro, unarmed_foe.clone()], 89733);
+    let cands_qh = generate_candidates_rs(&st_qh, r_qh, 32);
+    assert!(
+        cands_qh.iter().any(|c| c.kind == 6 && c.target_uid == 1),
+        "Quick-Hands 2H brother must be allowed to generate bag:throw_net (kind=6)"
+    );
+    let mut whip_bro = align_live_actor(10, 0, 6, 6);
+    whip_bro["is2H"] = json!(false);
+    whip_bro["hasQH"] = json!(true);
+    whip_bro["bagWhip"] = json!(true);
+    whip_bro["ap"] = json!(9);
+    let (mut st_wh, r_wh, _) = align_parse_live(vec![whip_bro, unarmed_foe], 89734);
+    st_wh.actors[1].pri_is_wep = 0;
+    assert!(
+        !generate_candidates_rs(&st_wh, r_wh, 32).iter().any(|c| c.kind == 7 && c.target_uid == 1),
+        "bag:disarm (kind=7) must not target unarmed (pri_is_wep == 0) enemies"
+    );
+    st_wh.actors[1].pri_is_wep = 1;
+    assert!(
+        generate_candidates_rs(&st_wh, r_wh, 32).iter().any(|c| c.kind == 7 && c.target_uid == 1),
+        "bag:disarm (kind=7) must still target armed (pri_is_wep == 1) enemies"
+    );
+
+    // 5. P1-7 & P2-1 Squirrel contract verification.
+    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
+        .expect("read micro_rollout.nut");
+    assert!(micro_src.contains("InFlightStateSig"), "micro_rollout.nut must track InFlightStateSig");
+    assert!(micro_src.contains("state_sig_mismatch"), "bgpPlanBDeliver must verify full planBStateSig");
+    assert!(micro_src.contains("skTileOk"), "micro_rollout.nut must emit root skTileOk");
+
+    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
+        .expect("read bgp_autopilot_frontline.nut");
+    assert!(front_src.contains("previewSkillCostsAfterMove"), "step_and_attack must pre-validate path + skill costs");
+    assert!(
+        front_src.contains("_entity.getActionPoints() < preApS || _entity.getFatigue() > preFatS"),
+        "step_and_attack must not treat miss as failure"
+    );
+}
+
+#[test]
+fn test_mirror_b1_supertank_pin_and_low_enemy_hitchance_no_shieldwall() {
+    use serde_json::json;
+
+    // 1. High-MDef Royal Knight (mdef=50, shield, Underdog) adjacent to low-MSk footman (msk=55 -> hc=5% <= 12%)
+    //    must trigger `is_low_value_shieldwall_rs == true` (skip Shieldwall!).
+    //    Against high-MSk Champion (msk=95 -> hc=45% > 15%), Shieldwall stays valuable (`false`)!
+    let mut knight = align_live_actor(10, 0, 6, 6);
+    knight["hasSh"] = json!(true);
+    knight["shM"] = json!(20);
+    knight["mdef"] = json!(50);
+    knight["bArm"] = json!(320);
+    knight["bArmMax"] = json!(320);
+    knight["hArm"] = json!(300);
+    knight["hArmMax"] = json!(300);
+    knight["hasUnd"] = json!(true);
+    knight["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 25, 131],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut weak_foe = align_live_actor(20, 1, 7, 6);
+    weak_foe["msk"] = json!(55);
+    let (st_low, r_low, _) = align_parse_live(vec![knight.clone(), weak_foe], 89740);
+    assert!(
+        is_low_value_shieldwall_rs(&st_low, r_low, &[1], 1),
+        "Knight facing <=12% hit-chance foe must treat Shieldwall as low value"
+    );
+
+    let mut champ_foe = align_live_actor(21, 1, 7, 6);
+    champ_foe["msk"] = json!(95);
+    let (st_hi, r_hi, _) = align_parse_live(vec![knight.clone(), champ_foe], 89741);
+    assert!(
+        !is_low_value_shieldwall_rs(&st_hi, r_hi, &[1], 1),
+        "Knight facing 45% hit-chance Champion must still allow Shieldwall"
+    );
+
+    // 2. R1 pre-contact isolated 3-ZoC flank dive:
+    //    - Heavy high-MDef Super-Tank Knight IS allowed to pin the 3-foe flank (`MOVE_ENGAGE_KIND` present).
+    //    - Light/injured Footman (mdef=15, hp=55%, arm=200) is BLOCKED from the same isolated R1 3-ZoC dive!
+    let make_flank_test = |mut sh_bro: serde_json::Value, seed: u64| -> Vec<CandidateAction> {
+        sh_bro["x"] = json!(8);
+        sh_bro["y"] = json!(6);
+        let mut a1 = align_live_actor(11, 0, 2, 6);
+        a1["hasSh"] = json!(true);
+        let mut a2 = align_live_actor(12, 0, 2, 7);
+        a2["hasSh"] = json!(true);
+        let mut a3 = align_live_actor(13, 0, 2, 8);
+        a3["hasSh"] = json!(true);
+        let (probe, _, _) = align_parse_live(vec![sh_bro.clone(), a1.clone()], seed);
+        let pin_t = (10 * 16 + 6) as usize;
+        let f_coords: Vec<(i64, i64)> = [0usize, 1, 2]
+            .iter()
+            .map(|&d| {
+                let nb = probe.map.neighbors[pin_t][d] as usize;
+                (probe.map.pos_x[nb] as i64, probe.map.pos_y[nb] as i64)
+            })
+            .collect();
+        let mut e1 = align_live_actor(20, 1, f_coords[0].0, f_coords[0].1);
+        let mut e2 = align_live_actor(21, 1, f_coords[1].0, f_coords[1].1);
+        let mut e3 = align_live_actor(22, 1, f_coords[2].0, f_coords[2].1);
+        e1["hp"] = json!(50);
+        e1["hpMax"] = json!(100);
+        e2["hp"] = json!(100);
+        e3["hp"] = json!(100);
+        let (mut st, ruid, _) = align_parse_live(vec![sh_bro, a1, a2, a3, e1, e2, e3], seed + 1);
+        st.round = 1;
+        generate_candidates_rs(&st, ruid, 32)
+    };
+
+    let pin_tile = (10 * 16 + 6) as i16;
+    let c_knight = make_flank_test(knight, 89742);
+    assert!(
+        c_knight.iter().any(|c| (c.kind == MOVE_ENGAGE_KIND || c.kind == STEP_AND_ATTACK_KIND) && c.dest_tile == pin_tile),
+        "Heavy super-tank Knight must remain allowed to pin the 3-foe flank"
+    );
+
+    let mut soft_sh = align_live_actor(10, 0, 8, 6);
+    soft_sh["hasSh"] = json!(true);
+    soft_sh["shM"] = json!(15);
+    soft_sh["mdef"] = json!(15);
+    soft_sh["hp"] = json!(55);
+    soft_sh["hpMax"] = json!(100);
+    soft_sh["bArm"] = json!(110);
+    soft_sh["bArmMax"] = json!(150);
+    soft_sh["hArm"] = json!(90);
+    soft_sh["hArmMax"] = json!(140);
+    soft_sh["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 100, 25, 131],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let c_soft = make_flank_test(soft_sh, 89744);
+    assert!(
+        !c_soft.iter().any(|c| (c.kind == MOVE_ENGAGE_KIND || c.kind == STEP_AND_ATTACK_KIND) && c.dest_tile == pin_tile),
+        "Injured non-super-tank shieldbearer must be blocked from isolated R1 3-ZoC dive"
+    );
+}
+
+#[test]
+fn test_mirror_b2_ranged_ttr_stray_physics_and_conditional_ff_penalty() {
+    use serde_json::json;
+
+    // Arbalester with Through the Ranks at (4,6), fragile Nimble ally at (5,6), blocked enemy at (6,6),
+    // and clean-LOS identical enemy at (4,8).
+    let mut arb = align_live_actor(10, 0, 4, 6);
+    arb["isRng"] = json!(true);
+    arb["isXbow"] = json!(true);
+    arb["isLoad"] = json!(true);
+    arb["ammo"] = json!(10);
+    arb["rsk"] = json!(80);
+    arb["pMinR"] = json!(1);
+    arb["pMaxR"] = json!(6);
+    arb["hasTTR"] = json!(true);
+    arb["skSlots"] = json!([
+        ["actives.shoot_bolt", 3, 5, 1, 6, 0, 9, 100, 100, 50, 204]
+    ]);
+    let mut ally = align_live_actor(11, 0, 5, 6);
+    ally["hasNim"] = json!(true);
+    ally["bArm"] = json!(95);
+    ally["bArmMax"] = json!(95);
+    ally["hArm"] = json!(80);
+    ally["hArmMax"] = json!(80);
+    let blocked_e = align_live_actor(20, 1, 6, 6);
+    let clean_e = align_live_actor(21, 1, 4, 8);
+
+    let (st_both, r_both, _) = align_parse_live(vec![arb.clone(), ally.clone(), blocked_e.clone(), clean_e], 89750);
+    // 1. Exact Reforged physics: Through the Ranks retains cover blocker & halves stray RSk against ally!
+    assert_eq!(find_ranged_cover_blocker(&st_both, r_both, 2), Some(1));
+    let prof = AttackProfile::primary_of(&st_both.actors[r_both]);
+    let hc_ally_ttr = calc_hitchance(&st_both, r_both, 1, &prof);
+    let mut st_no_ttr = st_both.clone();
+    st_no_ttr.actors[r_both].perks2 &= !PERK2_THROUGH_THE_RANKS;
+    let hc_ally_plain = calc_hitchance(&st_no_ttr, r_both, 1, &prof);
+    assert!(
+        hc_ally_ttr + 25 <= hc_ally_plain,
+        "Through the Ranks must halve RSk on allied stray roll ({hc_ally_ttr} vs {hc_ally_plain})"
+    );
+
+    // 2. When a clean target exists, clean target outranks ally-blocked target.
+    let c_both = generate_candidates_rs(&st_both, r_both, 32);
+    let p_clean = c_both.iter().find(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 3).map(|c| c.prio_q).expect("clean shot");
+    let p_blk = c_both.iter().find(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 2).map(|c| c.prio_q).expect("blocked shot");
+    assert!(p_clean > p_blk, "Clean shot ({p_clean}) must outrank ally-blocked shot ({p_blk})");
+
+    // 3. When ONLY the ally-blocked target exists, the shot candidate is still preserved (zero output loss!).
+    let (st_only, r_only, _) = align_parse_live(vec![arb, ally, blocked_e], 89751);
+    let c_only = generate_candidates_rs(&st_only, r_only, 32);
+    assert!(
+        c_only.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 2),
+        "Blocked shot must never be deleted when no clean shot exists"
+    );
+}
+
+#[test]
+fn test_mirror_b3_b4_blocked_rear_wraparound_and_mopup_no_recover() {
+    use serde_json::json;
+
+    // 1. B3: Blocked rear shieldbearer at (3,6) behind two rows of engaged allies at x=4..5,
+    //    facing enemies at (6,6) and (6,5) that have open flank hexes; rear unit has 4 AP (distance 3 ->
+    //    cannot reach direct melee in 4 AP) and MUST get a wrap-around `MOVE_FLANK_KIND (16)` candidate!
+    let mut rear = align_live_actor(10, 0, 3, 6);
+    rear["hasSh"] = json!(true);
+    rear["ap"] = json!(6);
+    let mut fl1 = align_live_actor(11, 0, 4, 6);
+    fl1["hasSh"] = json!(true);
+    let mut fl2 = align_live_actor(12, 0, 4, 5);
+    fl2["hasSh"] = json!(true);
+    let mut fl3 = align_live_actor(13, 0, 4, 7);
+    fl3["hasSh"] = json!(true);
+    let mut fl4 = align_live_actor(14, 0, 5, 6);
+    fl4["hasSh"] = json!(true);
+    let mut fl5 = align_live_actor(15, 0, 5, 5);
+    fl5["hasSh"] = json!(true);
+    let mut fl6 = align_live_actor(16, 0, 5, 7);
+    fl6["hasSh"] = json!(true);
+    let e1 = align_live_actor(20, 1, 6, 6);
+    let e2 = align_live_actor(21, 1, 6, 5);
+    let (mut st_wrap, r_wrap, _) = align_parse_live(vec![rear, fl1, fl2, fl3, fl4, fl5, fl6, e1, e2], 89760);
+    st_wrap.round = 3;
+    let c_wrap = generate_candidates_rs(&st_wrap, r_wrap, 32);
+    let cur_d = st_wrap.map.tile_dist(st_wrap.actors[r_wrap].tile, st_wrap.actors[7].tile)
+        .min(st_wrap.map.tile_dist(st_wrap.actors[r_wrap].tile, st_wrap.actors[8].tile));
+    let has_wrap = c_wrap.iter().any(|c| {
+        c.kind == 16 && {
+            let nd = st_wrap.map.tile_dist(c.dest_tile, st_wrap.actors[7].tile)
+                .min(st_wrap.map.tile_dist(c.dest_tile, st_wrap.actors[8].tile));
+            nd < cur_d
+        }
+    });
+    assert!(has_wrap, "Blocked rear shieldbearer must receive wrap-around MOVE_FLANK_KIND (16) candidate (cur_d={cur_d})");
+
+    // 2. B4: Overwhelming endgame mop-up (Round 8, 6 allies vs 1 distant active enemy at d=6, fat=25/55 -> fat_rem=30):
+    //    - `generate_candidates_rs(..., 32)` suppresses `RECOVER (19)` and emits full-AP chase `MOVE_ENGAGE_KIND (46)`!
+    //    - `generate_candidates_unpruned_rs` still enumerates `RECOVER (19)` for 4-table audit!
+    //    - `step_actor_regime` also skips `RECOVER` and advances instead of standing still!
+    let mut sgt = align_live_actor(10, 0, 4, 6);
+    sgt["ap"] = json!(9);
+    sgt["fat"] = json!(36);
+    sgt["fatMax"] = json!(55);
+    sgt["canRec"] = json!(true);
+    sgt["skSlots"] = json!([
+        ["actives.hammer", 4, 13, 1, 1, 0, 9, 100, 100, 50, 131],
+        ["actives.recover", 9, 0, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut actors = vec![sgt];
+    for idx in 0..5 {
+        actors.push(align_live_actor(11 + idx, 0, 4, 7 + idx));
+    }
+    actors.push(align_live_actor(20, 1, 10, 6));
+    let (mut st_mop, r_mop, _) = align_parse_live(actors, 89761);
+    st_mop.round = 8;
+    let c_mop = generate_candidates_rs(&st_mop, r_mop, 32);
+    assert!(
+        !c_mop.iter().any(|c| c.kind == 2),
+        "Overwhelming mop-up far from enemy with fat_rem>=18 must suppress RECOVER (kind=2) in normal search"
+    );
+    assert!(
+        c_mop.iter().any(|c| c.kind == MOVE_ENGAGE_KIND),
+        "Overwhelming mop-up must emit full-AP MOVE_ENGAGE_KIND chase candidate"
+    );
+    assert!(
+        generate_candidates_unpruned_rs(&st_mop, r_mop).iter().any(|c| c.kind == 2),
+        "Unpruned audit must still retain legal RECOVER (kind=2)"
+    );
+    let start_tile = st_mop.actors[r_mop].tile;
+    assert!(step_actor_regime(&mut st_mop, r_mop, REGIME_DEFAULT) > 0);
+    assert_ne!(
+        st_mop.actors[r_mop].tile, start_tile,
+        "Base regime must chase instead of burning 9 AP on Recover in overwhelming endgame mop-up"
+    );
+}
+
+#[test]
+fn test_mirror_b5_wide_budget_high_win_le5_early_stop_invariance() {
+    use crate::plan_b_eval::{decide_plan_b_on_state, PlanBDecisionConfig};
+    use serde_json::json;
+
+    // 6 full-HP elites vs 1 dying 10-HP enemy -> ~100% win prob, <= 5 foes, negligible CoreDead risk.
+    let mut actors = Vec::new();
+    for i in 0..6 {
+        let mut a = align_live_actor(10 + i, 0, 5, 5 + i);
+        a["hp"] = json!(110);
+        a["hpMax"] = json!(110);
+        a["bArm"] = json!(250);
+        a["bArmMax"] = json!(250);
+        a["hArm"] = json!(250);
+        a["hArmMax"] = json!(250);
+        a["msk"] = json!(90);
+        a["dMin"] = json!(55);
+        a["dMax"] = json!(75);
+        actors.push(a);
+    }
+    let mut last_foe = align_live_actor(20, 1, 6, 5);
+    last_foe["hp"] = json!(10);
+    last_foe["hpMax"] = json!(60);
+    last_foe["bArm"] = json!(0);
+    last_foe["bArmMax"] = json!(0);
+    last_foe["hArm"] = json!(0);
+    last_foe["hArmMax"] = json!(0);
+    actors.push(last_foe);
+
+    let (mut st, ruid, _) = align_parse_live(actors, 89770);
+    st.round = 6;
+
+    // Use a 16 MiB Rayon pool matching `plan_b_server.rs` (`SERVER_THREAD_STACK_BYTES`) so Windows 1 MiB default
+    // test worker threads never stack-overflow when cloning `FlatBattleState` inside parallel PUCT rollouts.
+    let pool = rayon::ThreadPoolBuilder::new()
+        .stack_size(16 * 1024 * 1024)
+        .num_threads(2)
+        .build()
+        .expect("16 MiB rayon pool");
+    pool.install(|| {
+        // 1. Wide-budget mode must NOT trigger critical_ext and must finish rapidly on this decisive <=5-foe endgame.
+        let mut cfg_wide = PlanBDecisionConfig::default();
+        cfg_wide.wide_budget = true;
+        cfg_wide.budget_ms = 2400;
+        cfg_wide.max_sims = 0;
+        cfg_wide.n_beliefs = 4;
+        cfg_wide.rng_seed = 89771;
+        let out_wide = decide_plan_b_on_state(&st, ruid, &cfg_wide);
+        assert!(!out_wide.critical_ext, "Wide budget must not extend critically on 100%-won <=5-foe endgame");
+        assert!(out_wide.total_sims > 0);
+
+        // 2. Fixed-sim (`max_sims > 0`) determinism stays 100% identical across wide_budget=false vs true!
+        let mut cfg_fix_std = PlanBDecisionConfig::default();
+        cfg_fix_std.wide_budget = false;
+        cfg_fix_std.scale_dynamic_budget = false;
+        cfg_fix_std.budget_ms = 500;
+        cfg_fix_std.max_sims = 96;
+        cfg_fix_std.n_beliefs = 4;
+        cfg_fix_std.rng_seed = 89772;
+        let mut cfg_fix_wide = cfg_fix_std.clone();
+        cfg_fix_wide.wide_budget = true;
+        let out_fix_std = decide_plan_b_on_state(&st, ruid, &cfg_fix_std);
+        let out_fix_wide = decide_plan_b_on_state(&st, ruid, &cfg_fix_wide);
+        assert_eq!(
+            out_fix_std.best_cand, out_fix_wide.best_cand,
+            "Fixed-sim decision must stay invariant across standard vs wide budget"
+        );
+        assert_eq!(out_fix_std.total_sims, out_fix_wide.total_sims);
+    });
 }

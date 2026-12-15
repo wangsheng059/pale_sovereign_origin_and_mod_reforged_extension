@@ -517,3 +517,8 @@ pub const CORPSE_SELF_RES: u8 = 1 << 4;
 pub const CORPSE_HIGH_WEP: u8 = 1 << 5;
 pub const CORPSE_OPPORTUNIST_USED: u8 = 1 << 6;
 pub const CORPSE_SIDE1: u8 = 1 << 7;
+
+// ---- Per-corpse live raise-plan metadata bitflags (`FlatBattleState::corpse_raise_flags`) ----
+pub const CORPSE_RFLAG_UNRAISABLE: u8 = 1 << 0;
+pub const CORPSE_RFLAG_SPAWN: u8 = 1 << 1;
+pub const CORPSE_RFLAG_KNOWN: u8 = 1 << 2;

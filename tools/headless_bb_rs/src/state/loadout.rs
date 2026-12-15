@@ -332,9 +332,21 @@ impl LiveActorSkillMap {
             17 => self.slot_sid_for_ssids(a, &[SSID_ARROW_KNEE]).unwrap_or_else(|| "actives.rf_arrow_to_the_knee".to_string()),
             18 => self.slot_sid_for_ssids(a, &[SSID_COVER_ALLY]).unwrap_or_else(|| "actives.rf_cover_ally".to_string()),
             19 => self.slot_sid_for_ssids(a, &[SSID_FOOTWORK]).unwrap_or_else(|| "actives.footwork".to_string()),
-            24 => self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON]).unwrap_or_else(|| {
-                self.pick_raw(a, &["actives.pale_summon_skeleton", "actives.pale_summon_zombie", "actives.unleash_companion", "actives.unleash_wardog"])
-            }),
+            24 => {
+                if cand.target_uid == 1 {
+                    self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON_ZOMBIE]).unwrap_or_else(|| {
+                        self.pick_raw(a, &["actives.pale_summon_zombie"])
+                    })
+                } else if cand.target_uid == 0 {
+                    self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON]).unwrap_or_else(|| {
+                        self.pick_raw(a, &["actives.pale_summon_skeleton"])
+                    })
+                } else {
+                    self.slot_sid_for_ssids(a, &[SSID_PALE_SUMMON, SSID_PALE_SUMMON_ZOMBIE]).unwrap_or_else(|| {
+                        self.pick_raw(a, &["actives.pale_summon_skeleton", "actives.pale_summon_zombie", "actives.unleash_companion", "actives.unleash_wardog"])
+                    })
+                }
+            }
             25 => self.slot_sid_for_ssids(a, &[SSID_RAISE_UNDEAD]).unwrap_or_else(|| {
                 self.pick_raw(a, &["actives.bgp_necro_raise", "actives.raise_undead"])
             }),
@@ -1657,7 +1669,8 @@ impl FlatActor {
         add_if((sk & SK_CORPSE_EXP) != 0, SSID_CORPSE_EXPLOSION, 4, 12, 1, 6, SSLOT_FL_ATK | SSLOT_FL_AOE);
         add_if((sk & SK_CURSE_AGES) != 0, SSID_CURSE_AGES, 6, 24, 1, 7, 0);
         add_if((sk & SK_INFUSE) != 0, SSID_NECRO_INFUSION, 4, 12, 1, 8, 0);
-        add_if((sk & (SK_SUMMON_SKEL | SK_SUMMON_ZOMBIE)) != 0, SSID_PALE_SUMMON, 4, 0, 1, 1, 0);
+        add_if((sk & SK_SUMMON_SKEL) != 0, SSID_PALE_SUMMON, 4, 20, 1, 1, 0);
+        add_if((sk & SK_SUMMON_ZOMBIE) != 0, SSID_PALE_SUMMON_ZOMBIE, 4, 20, 1, 1, 0);
         add_if((sk & SK_PALE_SOUL_STRIKE) != 0, SSID_PALE_SOUL_STRIKE, 6, 16, 1, 2, SSLOT_FL_ATK);
         add_if((sk & SK_PALE_SOUL_CHAIN) != 0, SSID_PALE_SOUL_CHAIN, 4, 16, 1, 6, 0);
         add_if((sk & SK_PALE_SOUL_BIND) != 0, SSID_PALE_SOUL_BIND, 4, 20, 1, 99, 0);

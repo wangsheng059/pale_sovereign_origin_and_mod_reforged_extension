@@ -17,24 +17,56 @@ pub(super) fn add_mentor_actions(
         min_foe_d_un = min_foe_d_un.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
     }
     support::add_unleash_pet_candidates(b, uid, foes, my_zoc, min_foe_d_un, false, alts);
-    // 24. Summon Skeleton/Zombie on Top-2 distinct adjacent open tiles (frontline screen vs flank/cover)
-    let (ps_ap_c, ps_fat_c) = a.slot_ap_fat(SSID_PALE_SUMMON, 4, 0);
-    if b.n_actors < MAX_ACTORS && a.ap >= ps_ap_c && (!a.uses_fatigue() || a.fat + ps_fat_c <= a.fat_max)
-        && (((a.skills & SK_SUMMON_SKEL) != 0 && b.skel_free > 0) || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && b.zombie_free > 0))
-    {
-        let mut st_items: Vec<(f32, i16)> = Vec::with_capacity(6);
-        for d in 0..6 {
-            let nb = b.map.neighbors[a.tile as usize][d];
-            if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                let mut nd = 99i32;
-                for &fi in foes { nd = nd.min(b.map.tile_dist(nb, b.actors[fi].tile)); }
-                let sc = -(nd as f32) * 10.0 + (b.map.levels[nb as usize] as f32) * 3.0;
-                st_items.push((sc, nb));
+    // 24. Summon Skeleton (`target_uid = 0`) / Summon Zombie (`target_uid = 1`) bound to exact skill slot & per-actor free charges!
+    if b.n_actors < MAX_ACTORS {
+        for &(is_zombie, sk_bit, ssid, free_cnt) in &[
+            (false, SK_SUMMON_SKEL, SSID_PALE_SUMMON, b.actor_skel_free(uid)),
+            (true, SK_SUMMON_ZOMBIE, SSID_PALE_SUMMON_ZOMBIE, b.actor_zombie_free(uid)),
+        ] {
+            if (a.skills & sk_bit) == 0 || free_cnt == 0 {
+                continue;
+            }
+            let slot_opt = a.find_skill_slot_idx(ssid);
+            if let Some(si) = slot_opt {
+                if a.is_live_slot_idx_root_unusable(si) {
+                    continue;
+                }
+            } else if (a.flags2 & FL2_LIVE_SKILLS) != 0 {
+                continue;
+            }
+            let (ps_ap_c, ps_fat_c) = match slot_opt {
+                Some(si) => a.slot_ap_fat_by_idx(si),
+                None => a.slot_ap_fat(ssid, 4, 20),
+            };
+            if a.ap < ps_ap_c || (a.uses_fatigue() && a.fat + ps_fat_c > a.fat_max) {
+                continue;
+            }
+            let mut st_items: Vec<(f32, i16)> = Vec::with_capacity(6);
+            for d in 0..6 {
+                let nb = b.map.neighbors[a.tile as usize][d];
+                if nb >= 0
+                    && b.occ_actor[nb as usize] < 0
+                    && b.map.static_blocked[nb as usize] == 0
+                    && b.is_root_skill_tile_ok(uid, ssid, nb)
+                {
+                    let mut nd = 99i32;
+                    for &fi in foes { nd = nd.min(b.map.tile_dist(nb, b.actors[fi].tile)); }
+                    let sc = -(nd as f32) * 10.0 + (b.map.levels[nb as usize] as f32) * 3.0;
+                    st_items.push((sc, nb));
+                }
+            }
+            st_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
+            let s_idx = slot_opt.map_or(-1, |i| i as i8);
+            let sub_uid: i16 = if is_zombie { 1 } else { 0 };
+            for (idx, &(_, tile)) in st_items.iter().take(2).enumerate() {
+                push_cand_dedup(
+                    alts,
+                    CandidateAction::with_slot(24, s_idx, tile, sub_uid, 98 - (idx as i16) * 9),
+                );
             }
         }
-        push_top_tiles(alts, &mut st_items, 2, 24, 98, 9);
     }
-    // 25. Raise Undead on Top-2 highest-value unoccupied corpses (supports BOTH local `SK_BGP_RAISE` & vanilla `SK_RAISE_UNDEAD`)
+    // 25. Raise Undead on Top-2 highest-value unoccupied raisable corpses (supports BOTH local `SK_BGP_RAISE` & vanilla `SK_RAISE_UNDEAD`)
     if ((a.skills & SK_BGP_RAISE) != 0 || (a.skills & SK_RAISE_UNDEAD) != 0) && b.n_actors < MAX_ACTORS {
         let is_bgp = (a.skills & SK_BGP_RAISE) != 0;
         let (r_ap, r_fat, r_rng) = if is_bgp {
@@ -45,7 +77,13 @@ pub(super) fn add_mentor_actions(
         if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
             let mut rt_items: Vec<(f32, i16)> = Vec::new();
             for t in 0..b.map.n_tiles {
-                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && (b.corpse_tile[t] & CORPSE_GUARD) == 0 && b.occ_actor[t] < 0 && b.map.tile_dist(a.tile, t as i16) <= r_rng {
+                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
+                    && (b.corpse_tile[t] & CORPSE_GUARD) == 0
+                    && (b.corpse_raise_info(t).0 & CORPSE_RFLAG_UNRAISABLE) == 0
+                    && b.occ_actor[t] < 0
+                    && b.map.tile_dist(a.tile, t as i16) <= r_rng
+                    && b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, t as i16)
+                {
                     let shot_b = if (b.corpse_tile[t] & CORPSE_PALE_SHOT) != 0 { 120.0 } else { 0.0 };
                     let deny_b = if (b.corpse_tile[t] & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) != 0 { 90.0 } else { 0.0 };
                     let q = (b.corpse_max_hp[t] as f32) + (b.corpse_armor[t] as f32) * 0.5 + shot_b + deny_b;
@@ -63,7 +101,11 @@ pub(super) fn add_mentor_actions(
         let mut ce_items: Vec<(f32, i16)> = Vec::new();
         for t in 0..b.map.n_tiles {
             let td = b.map.tile_dist(a.tile, t as i16);
-            if (b.corpse_tile[t] & CORPSE_PRESENT) != 0 && td >= ce_rmin_c && td <= ce_rmax_c {
+            if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
+                && td >= ce_rmin_c
+                && td <= ce_rmax_c
+                && b.is_root_skill_tile_ok(uid, SSID_CORPSE_EXPLOSION, t as i16)
+            {
                 let mut eh = 0;
                 for i in 0..b.n_actors {
                     if b.actors[i].alive() && !b.actors[i].non_combatant() && b.actors[i].side != side
@@ -89,8 +131,9 @@ pub(super) fn add_mentor_actions(
     let (cu_ap_c, cu_fat_c) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin_c, cu_rmax_c) = a.slot_range(SSID_CURSE_AGES, 1, 7);
     if (a.skills & SK_CURSE_AGES) != 0 && !a.is_live_slot_root_unusable(SSID_CURSE_AGES) && a.ap >= cu_ap_c && (!a.uses_fatigue() || a.fat + cu_fat_c <= a.fat_max) {
-        let cu_slot = a.find_skill_slot_idx(SSID_CURSE_AGES).map_or(-1, |i| i as i8);
-        let centers = crate::policy::necromancy::score_curse_of_ages_centers(b, uid, foes, cu_rmin_c, cu_rmax_c, 0.50, 0.15);
+        let cu_slot_opt = a.find_skill_slot_idx(SSID_CURSE_AGES);
+        let cu_slot = cu_slot_opt.map_or(-1, |i| i as i8);
+        let centers = crate::policy::necromancy::score_curse_of_ages_centers(b, uid, foes, cu_slot_opt, cu_rmin_c, cu_rmax_c, 0.50, 0.15);
         for (idx, &(_, ct, occ_enemy)) in centers.iter().take(3).enumerate() {
             push_cand_dedup(alts, CandidateAction::with_slot(27, cu_slot, ct, occ_enemy, 91 - (idx as i16) * 7));
         }
@@ -133,39 +176,63 @@ pub(super) fn add_mentor_actions(
         }
         push_top_targets(alts, &mut iu_items, 2, 29, a.tile, 92, 9);
     }
-    // 80/81/82. Pale Soul Strike, Soul Chain, and Soul Bind in Mentor pool
-    if (a.skills & SK_PALE_SOUL_STRIKE) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_STRIKE) {
+    // 80/81/82. Pale Soul Strike, Soul Chain, and Soul Bind in Mentor pool (concrete slot binding + live slot presence guard!)
+    let ss_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_STRIKE);
+    if (a.skills & SK_PALE_SOUL_STRIKE) != 0
+        && a.disarm_turns == 0
+        && (ss_slot_opt.is_some() || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+        && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_STRIKE)
+    {
         let (ss_ap_c, ss_fat_c) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
         let (ss_rmin_c, ss_rmax_c) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
         if a.ap >= ss_ap_c && (!a.uses_fatigue() || a.fat + ss_fat_c <= a.fat_max) {
             let mut ss_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
+                if !b.is_root_skill_target_ok(uid, ss_slot_opt, SSID_PALE_SOUL_STRIKE, fi) {
+                    continue;
+                }
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
                 if d >= ss_rmin_c && d <= ss_rmax_c && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
                     ss_items.push((enemy_threat_score(e) + if e.prey_turns == 0 { 25.0 } else { 0.0 }, fi as i16));
                 }
             }
-            push_top_targets(alts, &mut ss_items, 2, PALE_SOUL_STRIKE_KIND, a.tile, 92, 8);
+            push_top_targets_slot(alts, &mut ss_items, 2, PALE_SOUL_STRIKE_KIND, ss_slot_opt.map_or(-1, |i| i as i8), a.tile, 92, 8);
         }
     }
-    if (a.skills & SK_PALE_SOUL_CHAIN) != 0 && b.soul_chain_avail != 0 && b.soul_chain_marked_uid < 0 && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_CHAIN) {
+    let sc_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_CHAIN);
+    if (a.skills & SK_PALE_SOUL_CHAIN) != 0
+        && b.soul_chain_avail != 0
+        && b.soul_chain_marked_uid < 0
+        && (sc_slot_opt.is_some() || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+        && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_CHAIN)
+    {
         let (sc_ap_c, sc_fat_c) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
         let (sc_rmin_c, sc_rmax_c) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
         let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
         if a.ap >= sc_ap_c && (!a.uses_fatigue() || a.fat + sc_fat_c <= a.fat_max) {
             let mut sc_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
+                if !b.is_root_skill_target_ok(uid, sc_slot_opt, SSID_PALE_SOUL_CHAIN, fi) {
+                    continue;
+                }
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
                 if (e.flags2 & FL2_SOUL_COLLECTIBLE) != 0 && d >= sc_rmin_c && d <= sc_rmax_c && (e.hp as i32) * 100 <= (e.hp_max.max(1) as i32) * thr {
                     sc_items.push((enemy_threat_score(e) + 40.0, fi as i16));
                 }
             }
-            push_top_targets(alts, &mut sc_items, 2, PALE_SOUL_CHAIN_KIND, a.tile, 95, 8);
+            push_top_targets_slot(alts, &mut sc_items, 2, PALE_SOUL_CHAIN_KIND, sc_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 8);
         }
     }
-    if (a.skills & SK_PALE_SOUL_BIND) != 0 && b.soul_bind_avail != 0 && b.soul_bind_used == 0 && b.n_actors < MAX_ACTORS && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_BIND) {
+    let sb_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_BIND);
+    if (a.skills & SK_PALE_SOUL_BIND) != 0
+        && b.soul_bind_avail != 0
+        && b.soul_bind_used == 0
+        && b.n_actors < MAX_ACTORS
+        && (sb_slot_opt.is_some() || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+        && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_BIND)
+    {
         let (sb_ap_c, sb_fat_c) = a.slot_ap_fat(SSID_PALE_SOUL_BIND, 4, 20);
         let (sb_rmin_c, sb_rmax_c) = a.slot_range(SSID_PALE_SOUL_BIND, 1, 99);
         if a.ap >= sb_ap_c && (!a.uses_fatigue() || a.fat + sb_fat_c <= a.fat_max) {
@@ -173,11 +240,18 @@ pub(super) fn add_mentor_actions(
             for t in 0..b.map.n_tiles {
                 let cf = b.corpse_tile[t];
                 let d = b.map.tile_dist(a.tile, t as i16);
-                if (cf & CORPSE_PRESENT) != 0 && (cf & CORPSE_GUARD) == 0 && (cf & CORPSE_SOULBIND) != 0 && b.occ_actor[t] < 0 && d >= sb_rmin_c && d <= sb_rmax_c {
+                if (cf & CORPSE_PRESENT) != 0
+                    && (cf & CORPSE_GUARD) == 0
+                    && (cf & CORPSE_SOULBIND) != 0
+                    && b.occ_actor[t] < 0
+                    && d >= sb_rmin_c
+                    && d <= sb_rmax_c
+                    && b.is_root_skill_tile_ok(uid, SSID_PALE_SOUL_BIND, t as i16)
+                {
                     sb_items.push(((b.corpse_max_hp[t] as f32) + (b.corpse_armor[t] as f32), t as i16));
                 }
             }
-            push_top_tiles(alts, &mut sb_items, 2, PALE_SOUL_BIND_KIND, 96, 8);
+            push_top_tiles_slot(alts, &mut sb_items, 2, PALE_SOUL_BIND_KIND, sb_slot_opt.map_or(-1, |i| i as i8), 96, 8);
         }
     }
     // 30. Possess Undead on Top-2 eligible undead allies (exact per-actor possess_ap/fat/range!)

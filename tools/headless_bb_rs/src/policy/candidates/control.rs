@@ -259,7 +259,9 @@ pub(super) fn add_control_actions(
     // 3. Throw Net (per-slot concrete binding when equipped; bag fallback keeps slot_idx = -1)
     let def_net_rmax = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
     let (net_slots, n_net_slots) = a.matching_skill_slot_indices(&[SSID_THROW_NET]);
-    let can_bag_net = (a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield();
+    let can_bag_net = (a.flags & FL_BAG_NET) != 0
+        && !a.has_shield()
+        && (!a.is_2h() || (a.perks & PERK_QUICK_HANDS) != 0);
     if n_net_slots > 0 {
         for &si in &net_slots[..n_net_slots] {
             if a.is_live_slot_idx_root_unusable(si) {
@@ -504,7 +506,7 @@ pub(super) fn add_control_actions(
                             continue;
                         }
                         let e = &b.actors[fi];
-                        if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() {
+                        if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() && e.pri_is_wep != 0 {
                             let d = b.map.tile_dist(a.tile, e.tile);
                             if d >= dis_rmin
                                 && d <= dis_rmax
@@ -530,7 +532,7 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
-                    if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() {
+                    if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() && e.pri_is_wep != 0 {
                         let d = b.map.tile_dist(a.tile, e.tile);
                         if d >= dis_rmin
                             && d <= dis_rmax
@@ -779,7 +781,7 @@ pub(super) fn add_control_actions(
         let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
         let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
         let has_spear_or_riposte = (e.effects & (EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
-        let push_t = crate::find_knockback_dest(b, a.tile, e.tile);
+        let push_t = crate::policy::find_knockback_dest(b, a.tile, e.tile);
         let cliff_drop = if push_t >= 0 {
             (b.map.levels[e.tile as usize] - b.map.levels[push_t as usize]) as i32
         } else {

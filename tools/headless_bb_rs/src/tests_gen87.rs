@@ -1598,9 +1598,10 @@ fn test_g87_through_the_ranks_allied_cover_and_scatter_halving() {
     assert_eq!(find_ranged_cover_blocker(&st, 0, 2), Some(1));
     let hc_ally_no_ttr = calc_hitchance(&st, 0, 1, &prof);
 
-    // With perk.rf_through_the_ranks: allied blocker is EXEMPT from cover, AND friendly scatter RSk is halved!
+    // With perk.rf_through_the_ranks (Reforged 0.9.3 `perk_rf_through_the_ranks.nut`): allied cover blocker
+    // still intercepts stray shots (`Some(1)`), while friendly scatter RSk is halved (`RangedSkillMult *= 0.50`)!
     st.actors[0].perks2 |= PERK2_THROUGH_THE_RANKS;
-    assert_eq!(find_ranged_cover_blocker(&st, 0, 2), None, "Through the Ranks must exempt allied cover blocker");
+    assert_eq!(find_ranged_cover_blocker(&st, 0, 2), Some(1), "Reforged Through the Ranks retains allied cover diversion");
     let hc_ally_ttr = calc_hitchance(&st, 0, 1, &prof);
     assert!(
         hc_ally_ttr < hc_ally_no_ttr - 25,

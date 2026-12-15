@@ -458,6 +458,64 @@ pub fn is_low_value_shieldwall_rs(
         }
     }
     let my_mdef = a.effective_mdef(0);
+    // Low enemy hitchance guard: if all adjacent active melee foes already hit at near-floor (`<= 12%`,
+    // or `<= 15%` when healthy >= 70% HP without heavy ranged pressure), spending 4 AP + 20 Fat on
+    // Shieldwall yields minimal damage reduction compared to attacking/controlling.
+    if my_zoc >= 1 {
+        let au = a.tile as usize;
+        let a_lvl = b.map.levels[au];
+        let mut checked_foes = 0usize;
+        let mut max_adj_hc = 0i32;
+        for d in 0..6 {
+            let nb = b.map.neighbors[au][d];
+            if nb < 0 || b.occ_actor[nb as usize] < 0 || (b.map.levels[nb as usize] - a_lvl).abs() > 1 {
+                continue;
+            }
+            let eu = b.occ_actor[nb as usize] as usize;
+            let fe = &b.actors[eu];
+            if !fe.alive() || fe.side == a.side || fe.morale == MORALE_FLEEING || fe.is_stunned() {
+                continue;
+            }
+            checked_foes += 1;
+            let fe_pri = AttackProfile::primary_of(fe);
+            let hc = calc_hitchance(b, eu, uid, &fe_pri);
+            if hc > max_adj_hc {
+                max_adj_hc = hc;
+            }
+        }
+        let low_hc_thr = if a.hp_pct() >= 0.70 { 15 } else { 12 };
+        if checked_foes >= 1 && max_adj_hc <= low_hc_thr {
+            let (_, in_rng_s) = shieldwall_precontact_threat(b, uid, foes);
+            if in_rng_s < 2 {
+                return true;
+            }
+        }
+    } else {
+        let (imm_m, in_rng_s) = shieldwall_precontact_threat(b, uid, foes);
+        if imm_m && in_rng_s < 2 {
+            let mut checked_app = 0usize;
+            let mut max_app_hc = 0i32;
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_stunned() || fe.is_ranged() {
+                    continue;
+                }
+                let df = b.map.tile_dist(a.tile, fe.tile);
+                if df <= 4 && zoc_count_at(b, fe.tile, fe.side) == 0 {
+                    checked_app += 1;
+                    let fe_pri = AttackProfile::primary_of(fe);
+                    let hc = calc_hitchance(b, fi, uid, &fe_pri);
+                    if hc > max_app_hc {
+                        max_app_hc = hc;
+                    }
+                }
+            }
+            let low_hc_thr = if a.hp_pct() >= 0.70 { 15 } else { 12 };
+            if checked_app >= 1 && max_app_hc <= low_hc_thr {
+                return true;
+            }
+        }
+    }
     let max_zoc_share = if n_active_foes <= 3 { 2 } else { 1 };
     if my_zoc >= 1 && my_zoc <= max_zoc_share {
         let au = a.tile as usize;

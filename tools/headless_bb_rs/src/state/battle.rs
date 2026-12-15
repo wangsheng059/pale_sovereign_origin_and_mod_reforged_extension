@@ -19,6 +19,9 @@ pub struct FlatBattleState {
     pub corpse_tile: [u8; MAX_TILES],      // bit0=usable, bit1=isGuard, bit2=isPaleShot, bit3=isSoulbound
     pub corpse_max_hp: [i16; MAX_TILES],
     pub corpse_armor: [i16; MAX_TILES],
+    // Per-corpse raise-plan metadata from live client: sparse `(tile, flags, hp_max, ap_max)`.
+    // Empty in non-Necro battles -> zero fast_clone copy cost & auto-growing without truncation.
+    pub corpse_raise_meta: Vec<(i16, u8, i16, u8)>,
     // Head remaining, body remaining, head max, body max. -1 indicates a legacy aggregate.
     // Only occupied landing tiles need a queue. Most battles allocate nothing.
     pub queued_shots: Vec<(i16, u8)>,
@@ -89,6 +92,8 @@ pub struct FlatBattleState {
     // Gen 88 Scheme A: Same-turn vacated tiles for root actor (`turnPrevTiles` -> forbids A->B->A pure-move bounce).
     pub turn_prev_tiles: [i16; 4],
     pub n_turn_prev_tiles: u8,
+    // Round 7: Optional root-only per-skill legal tile lists from client `"skTileOk"` (Arc-shared, zero clone alloc).
+    pub live_root_tile_ok: Option<Arc<Vec<(u8, Vec<i16>)>>>,
 }
 
 impl FlatBattleState {
@@ -104,13 +109,46 @@ impl FlatBattleState {
         self.corpse_tile[tile] = CORPSE_PRESENT | CORPSE_PALE_SHOT;
         self.corpse_max_hp[tile] = 100;
         self.corpse_armor[tile] = 0;
+        self.set_corpse_raise_info(tile, CORPSE_RFLAG_KNOWN, 100, 6);
         self.corpse_armor_parts[tile] = [0; 4];
+    }
+
+    #[inline]
+    pub fn corpse_raise_info(&self, tile: usize) -> (u8, i16, u8) {
+        let ti = tile as i16;
+        for &(t, fl, hp, ap) in &self.corpse_raise_meta {
+            if t == ti {
+                return (fl, hp, ap);
+            }
+        }
+        (0, 0, 0)
+    }
+
+    #[inline]
+    pub fn set_corpse_raise_info(&mut self, tile: usize, flags: u8, hp_max: i16, ap_max: u8) {
+        let ti = tile as i16;
+        if let Some(entry) = self.corpse_raise_meta.iter_mut().find(|e| e.0 == ti) {
+            entry.1 = flags;
+            entry.2 = hp_max;
+            entry.3 = ap_max;
+        } else {
+            self.corpse_raise_meta.push((ti, flags, hp_max, ap_max));
+        }
+    }
+
+    #[inline]
+    pub fn clear_corpse_raise_info(&mut self, tile: usize) {
+        let ti = tile as i16;
+        if let Some(i) = self.corpse_raise_meta.iter().position(|e| e.0 == ti) {
+            self.corpse_raise_meta.swap_remove(i);
+        }
     }
 
     pub fn consume_corpse(&mut self, tile: usize) {
         self.corpse_tile[tile] = 0;
         self.corpse_max_hp[tile] = 0;
         self.corpse_armor[tile] = 0;
+        self.clear_corpse_raise_info(tile);
         self.corpse_armor_parts[tile] = [-1; 4];
         if let Some(i) = self.queued_shots.iter().position(|(t, _)| *t == tile as i16) {
             self.queued_shots[i].1 -= 1;
@@ -412,6 +450,77 @@ impl FlatBattleState {
                     }
                     return (self.live_root_ssid_tgt_masks[k].1 & bit) != 0;
                 }
+            }
+        }
+        true
+    }
+
+    /// Per-actor remaining free Skeleton summon charges (falls back to battle-wide `self.skel_free` on legacy states).
+    #[inline]
+    pub fn actor_skel_free(&self, uid: usize) -> u8 {
+        if uid >= self.n_actors {
+            return 0;
+        }
+        let a = &self.actors[uid];
+        if a.has_actor_summon_free != 0 {
+            a.skel_free
+        } else {
+            self.skel_free
+        }
+    }
+
+    /// Per-actor remaining free Zombie summon charges (falls back to battle-wide `self.zombie_free` on legacy states).
+    #[inline]
+    pub fn actor_zombie_free(&self, uid: usize) -> u8 {
+        if uid >= self.n_actors {
+            return 0;
+        }
+        let a = &self.actors[uid];
+        if a.has_actor_summon_free != 0 {
+            a.zombie_free
+        } else {
+            self.zombie_free
+        }
+    }
+
+    #[inline]
+    pub fn consume_actor_skel_free(&mut self, uid: usize) {
+        if uid < self.n_actors && self.actors[uid].has_actor_summon_free != 0 {
+            self.actors[uid].skel_free = self.actors[uid].skel_free.saturating_sub(1);
+        } else {
+            self.skel_free = self.skel_free.saturating_sub(1);
+        }
+    }
+
+    #[inline]
+    pub fn consume_actor_zombie_free(&mut self, uid: usize) {
+        if uid < self.n_actors && self.actors[uid].has_actor_summon_free != 0 {
+            self.actors[uid].zombie_free = self.actors[uid].zombie_free.saturating_sub(1);
+        } else {
+            self.zombie_free = self.zombie_free.saturating_sub(1);
+        }
+    }
+
+    /// Round 7: Enforce live client `"skTileOk"` per-skill tile legality ONLY at the unmutated root state.
+    #[inline]
+    pub fn is_root_skill_tile_ok(&self, uid: usize, ssid: u8, tile: i16) -> bool {
+        let Some(ref map) = self.live_root_tile_ok else {
+            return true;
+        };
+        if uid != self.live_root_uid as usize || uid >= self.n_actors || tile < 0 {
+            return true;
+        }
+        let a = &self.actors[uid];
+        if a.tile != self.live_root_orig_tile
+            || a.ap != self.live_root_orig_ap
+            || a.fat != self.live_root_orig_fat
+            || a.used_skill != self.live_root_orig_us
+        {
+            return true;
+        }
+        for (entry_ssid, tiles) in map.iter() {
+            if *entry_ssid == ssid {
+                return tiles.contains(&tile);
             }
         }
         true

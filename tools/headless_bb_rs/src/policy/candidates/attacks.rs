@@ -253,6 +253,25 @@ pub(super) fn add_weapon_attacks(
                     && has_los(&b.map, a.tile, e.tile)
                     && (!e.has_shield() || e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0)
             });
+        let used_ta_rng = pri.is_ranged && (a.effects & EFF_TAKE_AIM) != 0 && (a.flags & FL_IS_XBOW) != 0;
+        let has_clean_ranged_shot = pri.is_ranged
+            && !used_ta_rng
+            && foes.iter().any(|&fi| {
+                if !b.is_root_skill_target_ok(uid, pri_slot_idx, pri_ssid, fi) {
+                    return false;
+                }
+                let e = &b.actors[fi];
+                let d = b.map.tile_dist(a.tile, e.tile);
+                let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
+                let max_r_eff = pri.max_r + dl.max(0);
+                if d < pri.min_r || d > max_r_eff || !has_los(&b.map, a.tile, e.tile) {
+                    return false;
+                }
+                match find_ranged_cover_blocker(b, uid, fi) {
+                    Some(bu) => b.actors[bu].side != side,
+                    None => true,
+                }
+            });
         let mut atk_items: Vec<(f32, i16)> = Vec::new();
         let mut best_rng_caster_hvt: Option<(f32, i16)> = None;
         let mut best_unsh_2h_hvt: Option<(f32, i16)> = None;
@@ -294,6 +313,35 @@ pub(super) fn add_weapon_attacks(
                 } else {
                     0.0
                 };
+                // Conditional stray-shot penalty when shooting past an allied unit AND a clean shot exists
+                // (never deletes candidates -> zero loss of total ranged output when all lines are obstructed).
+                let ff_ally_pen = if pri.is_ranged && !used_ta_rng && has_clean_ranged_shot {
+                    if let Some(bu) = find_ranged_cover_blocker(b, uid, fi) {
+                        let al = &b.actors[bu];
+                        if al.side == side {
+                            let al_tot_arm = (al.body_arm as i32) + (al.head_arm as i32);
+                            let is_fragile_hvt = (al.perks & PERK_NIMBLE) != 0
+                                || al_tot_arm < 220
+                                || al.is_chief()
+                                || (al.flags2 & FL2_HAS_BANNER) != 0
+                                || al.hp_pct() < 0.65;
+                            let mut pen = if is_fragile_hvt { 65.0f32 } else { 10.0f32 };
+                            if (a.perks2 & PERK2_THROUGH_THE_RANKS) != 0 {
+                                pen *= 0.50;
+                            }
+                            if (a.perks & PERK_BULLSEYE) != 0 {
+                                pen *= 0.70;
+                            }
+                            pen
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        0.0
+                    }
+                } else {
+                    0.0
+                };
                 let s = enemy_threat_score(e)
                     + if is_lethal { 70.0 } else { 0.0 }
                     + if is_hvt { 24.0 } else { 0.0 }
@@ -306,7 +354,8 @@ pub(super) fn add_weapon_attacks(
                     + rng_adj
                     + arm_brk_b
                     - flee_pen_c
-                    - rip_pen_p;
+                    - rip_pen_p
+                    - ff_ally_pen;
                 let fu = fi as i16;
                 atk_items.push((s, fu));
                 if pri.is_ranged {
@@ -525,60 +574,86 @@ pub(super) fn add_weapon_attacks(
         }
     }
 
-    // 8b2. Gen 88 (#29 & #30): Standalone Pale Soul Strike (80), Soul Chain (81), Soul Bind (82) for frontline/champion holders
-    if (a.skills & SK_PALE_SOUL_STRIKE) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_STRIKE) {
+    // 8b2. Gen 88 (#29 & #30): Standalone Pale Soul Strike (80), Soul Chain (81), Soul Bind (82) for non-mentor frontline holders
+    // (Pale Mentor already emits these with concrete slot binding in `mentor.rs`; avoid duplicate candidates!)
+    if !a.is_pale_mentor() {
         let ss_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_STRIKE);
-        let (ss_ap, ss_fat) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
-        let (ss_rmin, ss_rmax) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
-        if a.ap >= ss_ap && (!a.uses_fatigue() || a.fat + ss_fat <= a.fat_max) {
-            let mut ss_items: Vec<(f32, i16)> = Vec::new();
-            for &fi in foes {
-                if !b.is_root_skill_target_ok(uid, ss_slot_opt, SSID_PALE_SOUL_STRIKE, fi) {
-                    continue;
+        if (a.skills & SK_PALE_SOUL_STRIKE) != 0
+            && a.disarm_turns == 0
+            && (ss_slot_opt.is_some() || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+            && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_STRIKE)
+        {
+            let (ss_ap, ss_fat) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
+            let (ss_rmin, ss_rmax) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
+            if a.ap >= ss_ap && (!a.uses_fatigue() || a.fat + ss_fat <= a.fat_max) {
+                let mut ss_items: Vec<(f32, i16)> = Vec::new();
+                for &fi in foes {
+                    if !b.is_root_skill_target_ok(uid, ss_slot_opt, SSID_PALE_SOUL_STRIKE, fi) {
+                        continue;
+                    }
+                    let e = &b.actors[fi];
+                    let d = b.map.tile_dist(a.tile, e.tile);
+                    if d >= ss_rmin && d <= ss_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                        ss_items.push((enemy_threat_score(e) + if e.prey_turns == 0 { 28.0 } else { 0.0 }, fi as i16));
+                    }
                 }
-                let e = &b.actors[fi];
-                let d = b.map.tile_dist(a.tile, e.tile);
-                if d >= ss_rmin && d <= ss_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
-                    ss_items.push((enemy_threat_score(e) + if e.prey_turns == 0 { 28.0 } else { 0.0 }, fi as i16));
-                }
+                push_top_targets_slot(alts, &mut ss_items, if is_wide_enum { usize::MAX } else { 2 }, PALE_SOUL_STRIKE_KIND, ss_slot_opt.map_or(-1, |i| i as i8), a.tile, 92, 8);
             }
-            push_top_targets_slot(alts, &mut ss_items, if is_wide_enum { usize::MAX } else { 2 }, PALE_SOUL_STRIKE_KIND, ss_slot_opt.map_or(-1, |i| i as i8), a.tile, 92, 8);
         }
-    }
-    if (a.skills & SK_PALE_SOUL_CHAIN) != 0 && b.soul_chain_avail != 0 && b.soul_chain_marked_uid < 0 && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_CHAIN) {
         let sc_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_CHAIN);
-        let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
-        let (sc_rmin, sc_rmax) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
-        let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
-        if a.ap >= sc_ap && (!a.uses_fatigue() || a.fat + sc_fat <= a.fat_max) {
-            let mut sc_items: Vec<(f32, i16)> = Vec::new();
-            for &fi in foes {
-                if !b.is_root_skill_target_ok(uid, sc_slot_opt, SSID_PALE_SOUL_CHAIN, fi) {
-                    continue;
+        if (a.skills & SK_PALE_SOUL_CHAIN) != 0
+            && b.soul_chain_avail != 0
+            && b.soul_chain_marked_uid < 0
+            && (sc_slot_opt.is_some() || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+            && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_CHAIN)
+        {
+            let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
+            let (sc_rmin, sc_rmax) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
+            let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
+            if a.ap >= sc_ap && (!a.uses_fatigue() || a.fat + sc_fat <= a.fat_max) {
+                let mut sc_items: Vec<(f32, i16)> = Vec::new();
+                for &fi in foes {
+                    if !b.is_root_skill_target_ok(uid, sc_slot_opt, SSID_PALE_SOUL_CHAIN, fi) {
+                        continue;
+                    }
+                    let e = &b.actors[fi];
+                    let d = b.map.tile_dist(a.tile, e.tile);
+                    if (e.flags2 & FL2_SOUL_COLLECTIBLE) != 0 && d >= sc_rmin && d <= sc_rmax && (e.hp as i32) * 100 <= (e.hp_max.max(1) as i32) * thr {
+                        sc_items.push((enemy_threat_score(e) + 40.0, fi as i16));
+                    }
                 }
-                let e = &b.actors[fi];
-                let d = b.map.tile_dist(a.tile, e.tile);
-                if (e.flags2 & FL2_SOUL_COLLECTIBLE) != 0 && d >= sc_rmin && d <= sc_rmax && (e.hp as i32) * 100 <= (e.hp_max.max(1) as i32) * thr {
-                    sc_items.push((enemy_threat_score(e) + 40.0, fi as i16));
-                }
+                push_top_targets_slot(alts, &mut sc_items, if is_wide_enum { usize::MAX } else { 2 }, PALE_SOUL_CHAIN_KIND, sc_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 8);
             }
-            push_top_targets_slot(alts, &mut sc_items, if is_wide_enum { usize::MAX } else { 2 }, PALE_SOUL_CHAIN_KIND, sc_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 8);
         }
-    }
-    if (a.skills & SK_PALE_SOUL_BIND) != 0 && b.soul_bind_avail != 0 && b.soul_bind_used == 0 && b.n_actors < MAX_ACTORS && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_BIND) {
-        let sb_slot = a.find_skill_slot_idx(SSID_PALE_SOUL_BIND).map_or(-1, |i| i as i8);
-        let (sb_ap, sb_fat) = a.slot_ap_fat(SSID_PALE_SOUL_BIND, 4, 20);
-        let (sb_rmin, sb_rmax) = a.slot_range(SSID_PALE_SOUL_BIND, 1, 99);
-        if a.ap >= sb_ap && (!a.uses_fatigue() || a.fat + sb_fat <= a.fat_max) {
-            let mut sb_items: Vec<(f32, i16)> = Vec::new();
-            for t in 0..b.map.n_tiles {
-                let cf = b.corpse_tile[t];
-                let d = b.map.tile_dist(a.tile, t as i16);
-                if (cf & CORPSE_PRESENT) != 0 && (cf & CORPSE_GUARD) == 0 && (cf & CORPSE_SOULBIND) != 0 && b.occ_actor[t] < 0 && d >= sb_rmin && d <= sb_rmax {
-                    sb_items.push(((b.corpse_max_hp[t] as f32) + (b.corpse_armor[t] as f32), t as i16));
+        let sb_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_BIND);
+        if (a.skills & SK_PALE_SOUL_BIND) != 0
+            && b.soul_bind_avail != 0
+            && b.soul_bind_used == 0
+            && b.n_actors < MAX_ACTORS
+            && (sb_slot_opt.is_some() || (a.flags2 & FL2_LIVE_SKILLS) == 0)
+            && !a.is_live_slot_root_unusable(SSID_PALE_SOUL_BIND)
+        {
+            let sb_slot = sb_slot_opt.map_or(-1, |i| i as i8);
+            let (sb_ap, sb_fat) = a.slot_ap_fat(SSID_PALE_SOUL_BIND, 4, 20);
+            let (sb_rmin, sb_rmax) = a.slot_range(SSID_PALE_SOUL_BIND, 1, 99);
+            if a.ap >= sb_ap && (!a.uses_fatigue() || a.fat + sb_fat <= a.fat_max) {
+                let mut sb_items: Vec<(f32, i16)> = Vec::new();
+                for t in 0..b.map.n_tiles {
+                    let cf = b.corpse_tile[t];
+                    let d = b.map.tile_dist(a.tile, t as i16);
+                    if (cf & CORPSE_PRESENT) != 0
+                        && (cf & CORPSE_GUARD) == 0
+                        && (cf & CORPSE_SOULBIND) != 0
+                        && b.occ_actor[t] < 0
+                        && d >= sb_rmin
+                        && d <= sb_rmax
+                        && b.is_root_skill_tile_ok(uid, SSID_PALE_SOUL_BIND, t as i16)
+                    {
+                        sb_items.push(((b.corpse_max_hp[t] as f32) + (b.corpse_armor[t] as f32), t as i16));
+                    }
                 }
+                push_top_tiles_slot(alts, &mut sb_items, 2, PALE_SOUL_BIND_KIND, sb_slot, 96, 8);
             }
-            push_top_tiles_slot(alts, &mut sb_items, 2, PALE_SOUL_BIND_KIND, sb_slot, 96, 8);
         }
     }
     has_ranged_shot_now

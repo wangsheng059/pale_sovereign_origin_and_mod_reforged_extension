@@ -368,6 +368,10 @@ pub struct FlatActor {
     pub gods_gaze_stun_charges: u8,
     /// Per-unit undead fatigue rule (`0` = default `!is_undead() || is_pale_ghost()`, `1` = uses fatigue, `2` = exempt).
     pub undead_fatigue_rule: u8,
+    /// Per-actor remaining free summon charges (`has_actor_summon_free != 0` overrides legacy battle-wide pool).
+    pub skel_free: u8,
+    pub zombie_free: u8,
+    pub has_actor_summon_free: u8,
 }
 
 impl Default for FlatActor {
@@ -714,6 +718,9 @@ impl Default for FlatActor {
             gods_gaze_new_move_stacks: 0,
             gods_gaze_stun_charges: 0,
             undead_fatigue_rule: 0,
+            skel_free: 0,
+            zombie_free: 0,
+            has_actor_summon_free: 0,
         }
     }
 }

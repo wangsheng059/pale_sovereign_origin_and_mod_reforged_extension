@@ -431,6 +431,7 @@ pub fn on_actor_killed_ext(
             b.corpse_armor_parts[v_tile as usize] = [
                 victim.head_arm.max(0), v_arm, victim.head_arm_max.max(0), victim.body_arm_max.max(0),
             ];
+            b.clear_corpse_raise_info(v_tile as usize);
             dropped_corpse = true;
         }
     }

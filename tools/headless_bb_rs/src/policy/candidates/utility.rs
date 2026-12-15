@@ -388,7 +388,16 @@ pub(super) fn add_wait_and_stances(
                     let mut sw_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for d0 in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][d0];
-                        if aim < 0 || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1 { continue; }
+                        if aim < 0
+                            || b.occ_actor[aim as usize] < 0
+                            || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1
+                        {
+                            continue;
+                        }
+                        let aim_occ = b.occ_actor[aim as usize] as usize;
+                        if !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SWEEP, aim_occ) {
+                            continue;
+                        }
                         let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
                         let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
                         if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
@@ -410,13 +419,21 @@ pub(super) fn add_wait_and_stances(
             && !a.is_live_slot_root_unusable(SSID_DEVASTATING_SWEEP)
             && !a.is_ranged()
         {
-            let ds_slot = a.find_skill_slot_idx(SSID_DEVASTATING_SWEEP).map_or(-1, |i| i as i8);
+            let ds_slot_opt = a.find_skill_slot_idx(SSID_DEVASTATING_SWEEP);
+            let ds_slot = ds_slot_opt.map_or(-1, |i| i as i8);
             let (ds_ap, ds_fat) = a.slot_ap_fat(SSID_DEVASTATING_SWEEP, 6, 35);
             if a.ap >= ds_ap && (!a.uses_fatigue() || a.fat + ds_fat <= a.fat_max) {
                 let mut ds_items: Vec<(f32, i16, i16)> = Vec::new();
                 for d0 in 0..6 {
                     let aim = b.map.neighbors[a.tile as usize][d0];
-                    if aim < 0 || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1 {
+                    if aim < 0
+                        || b.occ_actor[aim as usize] < 0
+                        || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1
+                    {
+                        continue;
+                    }
+                    let aim_occ = b.occ_actor[aim as usize] as usize;
+                    if !b.is_root_skill_target_ok(uid, ds_slot_opt, SSID_DEVASTATING_SWEEP, aim_occ) {
                         continue;
                     }
                     let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
@@ -450,6 +467,8 @@ pub(super) fn add_wait_and_stances(
                     for d0 in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][d0];
                         if aim < 0 || b.occ_actor[aim as usize] < 0 || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1 { continue; }
+                        let aim_occ = b.occ_actor[aim as usize] as usize;
+                        if !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SPLIT, aim_occ) { continue; }
                         let (line, nl) = aoe_split_tiles(&b.map, a.tile, aim);
                         let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &line[..nl]);
                         if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &line[..nl], aoe_sp_ap, aoe_sp_fat) {

@@ -28,6 +28,7 @@ F.PlanB <- {
     InFlightRound = -1,
     InFlightAP = -1,
     InFlightTileID = -1,
+    InFlightStateSig = "",
     Audit4Table = false,
     WideBudget = false,
     ClientTimeoutMs = 1500.0,
@@ -1433,8 +1434,28 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
             if (uSk.hasSkill("actives.rf_take_aim")) s += ",\"canTA\":true";
             if (uSk.hasSkill("actives.aimed_shot")) s += ",\"canAim\":true";
-            if (uSk.hasSkill("actives.pale_summon_skeleton")) s += ",\"canSumS\":true";
-            if (uSk.hasSkill("actives.pale_summon_zombie")) s += ",\"canSumZ\":true";
+            if (uSk.hasSkill("actives.pale_summon_skeleton"))
+            {
+                s += ",\"canSumS\":true";
+                local remSkAct = 0;
+                try {
+                    local sSkA = uSk.getSkillByID("actives.pale_summon_skeleton");
+                    if (sSkA != null && ("getFreeUses" in sSkA))
+                        remSkAct = ::Math.max(0, sSkA.getFreeUses() - sSkA.m.FreeUsed);
+                } catch (eFSA) {}
+                s += ",\"skFree\":" + remSkAct;
+            }
+            if (uSk.hasSkill("actives.pale_summon_zombie"))
+            {
+                s += ",\"canSumZ\":true";
+                local remZbAct = 0;
+                try {
+                    local sZbA = uSk.getSkillByID("actives.pale_summon_zombie");
+                    if (sZbA != null && ("getFreeUses" in sZbA))
+                        remZbAct = ::Math.max(0, sZbA.getFreeUses() - sZbA.m.FreeUsed);
+                } catch (eFZA) {}
+                s += ",\"zbFree\":" + remZbAct;
+            }
             if (uSk.hasSkill("perk.bgp_necro_summon_mastery")) s += ",\"hasSumM\":true";
             if (uSk.hasSkill("actives.bgp_necro_raise"))
             {
@@ -3085,6 +3106,85 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     s += ",\"skFatRaw\":[" + skFatRawBuf + "]";
                 }
                 if (isRootAct && skTgtBuf.len() > 0) s += ",\"skTgtOk\":{" + skTgtBuf + "}";
+                // Round 7: Compact root-only legal tile lists (`skTileOk`) for tile-targeted Necro/Pale spells
+                // (enforced strictly at unmutated root state so empty/corpse aim tiles match `isUsableOn` 1:1).
+                if (isRootAct)
+                {
+                    local tileOkBuf = "";
+                    try {
+                        local tileSids = [
+                            "actives.bgp_necro_raise",
+                            "actives.raise_undead",
+                            "actives.bgp_corpse_explosion",
+                            "actives.bgp_necro_curse_of_ages",
+                            "actives.pale_soul_bind",
+                            "actives.pale_summon_skeleton",
+                            "actives.pale_summon_zombie"
+                        ];
+                        foreach (tsid in tileSids)
+                        {
+                            local tsk = uSk.getSkillByID(tsid);
+                            if (tsk == null || tsk.isHidden() || !tsk.isUsable() || !tsk.isAffordable()) continue;
+                            local ptsBuf = "";
+                            local ptsCnt = 0;
+                            if (tsid == "actives.pale_summon_skeleton" || tsid == "actives.pale_summon_zombie")
+                            {
+                                for (local ds = 0; ds < 6; ++ds)
+                                {
+                                    if (!ut.hasNextTile(ds)) continue;
+                                    local nt = ut.getNextTile(ds);
+                                    if (nt != null && nt.IsVisibleForPlayer && tsk.isUsableOn(nt, ut))
+                                    {
+                                        ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + nt.SquareCoords.X + "," + nt.SquareCoords.Y + "]";
+                                        ++ptsCnt;
+                                    }
+                                }
+                            }
+                            else if (tsid == "actives.bgp_necro_curse_of_ages")
+                            {
+                                local seenCurse = {};
+                                foreach (vuC in visActors)
+                                {
+                                    if (vuC.isAlliedWith(_actor)) continue;
+                                    local vtC = vuC.getTile();
+                                    if (vtC == null) continue;
+                                    local ringC = [vtC];
+                                    for (local dc = 0; dc < 6; ++dc)
+                                        if (vtC.hasNextTile(dc)) ringC.push(vtC.getNextTile(dc));
+                                    foreach (ctC in ringC)
+                                    {
+                                        if (ctC == null || !ctC.IsVisibleForPlayer || (ctC.ID in seenCurse)) continue;
+                                        seenCurse[ctC.ID] <- true;
+                                        if (tsk.isUsableOn(ctC, ut))
+                                        {
+                                            ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + ctC.SquareCoords.X + "," + ctC.SquareCoords.Y + "]";
+                                            ++ptsCnt;
+                                        }
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                // Corpse-targeted skills (`bgp_necro_raise`, `raise_undead`, `bgp_corpse_explosion`, `pale_soul_bind`)
+                                for (local cpx = 0; cpx < mapW; ++cpx)
+                                {
+                                    for (local cpy = 0; cpy < mapH; ++cpy)
+                                    {
+                                        local ctl = ::Tactical.getTileSquare(cpx, cpy);
+                                        if (ctl == null || !ctl.IsVisibleForPlayer || !ctl.IsCorpseSpawned) continue;
+                                        if (tsk.isUsableOn(ctl, ut))
+                                        {
+                                            ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + cpx + "," + cpy + "]";
+                                            ++ptsCnt;
+                                        }
+                                    }
+                                }
+                            }
+                            tileOkBuf += (tileOkBuf.len() > 0 ? "," : "") + "\"" + tsid + "\":[" + ptsBuf + "]";
+                        }
+                    } catch (eTileOk) {}
+                    if (tileOkBuf.len() > 0) s += ",\"skTileOk\":{" + tileOkBuf + "}";
+                }
                 if (cmbIsActive && cmbMask != 0) s += ",\"cmbMask\":" + cmbMask;
                 if (offTrUnspent && offTrMask != 0) s += ",\"offTrMask\":" + offTrMask;
             } catch (eSkS) {}
@@ -3194,7 +3294,44 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             if (::PaleSovereign.Battle != null && tl.ID in ::PaleSovereign.Battle.QueuedShots)
                                 queuedShots = ::PaleSovereign.Battle.QueuedShots[tl.ID];
                         } catch (eQueuedShots) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "]");
+                        local canRaiseC = 1, raiseModeC = 1, raiseHpMaxC = 0, raiseApMaxC = 0;
+                        try {
+                            local rPlan = ::BGP.Necro.getRaisePlan(_actor, cpObj);
+                            if (rPlan == null)
+                            {
+                                canRaiseC = 0;
+                                raiseModeC = 0;
+                            }
+                            else if (isPS != 0)
+                            {
+                                canRaiseC = 1;
+                                raiseModeC = 1;
+                                raiseHpMaxC = 100;
+                                raiseApMaxC = 6;
+                            }
+                            else if (("Mode" in rPlan) && rPlan.Mode == "vanilla")
+                            {
+                                canRaiseC = 1;
+                                raiseModeC = 1;
+                                raiseHpMaxC = 130;
+                                raiseApMaxC = 6;
+                                try {
+                                    local rSc = ("Script" in rPlan && rPlan.Script != null) ? rPlan.Script : "";
+                                    if (rSc.find("zombie_knight") != null)
+                                        raiseHpMaxC = 180;
+                                    else if (rSc.find("zombie_betrayer") != null)
+                                        raiseHpMaxC = 220;
+                                } catch (eRZ) {}
+                            }
+                            else
+                            {
+                                canRaiseC = 1;
+                                raiseModeC = 2;
+                                raiseHpMaxC = cHp;
+                                raiseApMaxC = 0;
+                            }
+                        } catch (eRPlan) {}
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "]");
                     }
                 }
             }
@@ -4466,6 +4603,7 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
         this.PlanB.InFlightRound = curRound;
         this.PlanB.InFlightAP = _actor.getActionPoints();
         this.PlanB.InFlightTileID = myTInf != null ? myTInf.ID : -1;
+        this.PlanB.InFlightStateSig = this.planBStateSig(_actor);
         ++this.Perf.PlanBCalls;
         // Dispatch via TimeUnit.Real (1 ms) outside onProcessAI/agent.think so CoherentUIGT never
         // re-enters JS synchronously on the AI evaluation stack (prevents native CoherentGT AV).
@@ -5195,7 +5333,8 @@ if (::Hooks.hasMod("mod_reforged"))
                         || (F.PlanB.InFlightKey != "" && F.PlanB.InFlightActorID == actor.getID()
                             && F.PlanB.InFlightRound == ::Time.getRound()
                             && F.PlanB.InFlightAP == actor.getActionPoints()
-                            && F.PlanB.InFlightTileID == myT.ID));
+                            && F.PlanB.InFlightTileID == myT.ID
+                            && (F.PlanB.InFlightStateSig == "" || F.PlanB.InFlightStateSig == stateSigS)));
                     local planBTimeoutMs = ("ClientTimeoutMs" in F.PlanB) ? F.PlanB.ClientTimeoutMs : 1500.0;
                     if (inFlightMatches)
                     {
@@ -5420,6 +5559,8 @@ if (::Hooks.hasMod("mod_reforged"))
                     local curTL = actLive.getTile();
                     if (curTL == null || curTL.ID != F.PlanB.InFlightTileID)
                         staleReason = "tile_mismatch";
+                    else if (F.PlanB.InFlightStateSig != "" && F.planBStateSig(actLive) != F.PlanB.InFlightStateSig)
+                        staleReason = "state_sig_mismatch";
                 }
             }
             if (staleReason != "")

@@ -7,7 +7,7 @@ use super::defense::{
 };
 use super::necromancy::{
     can_cast_weaken, execute_corpse_explosion_skill, execute_curse_of_ages_tile_rs, score_curse_of_ages_centers,
-    execute_flesh_reforge, execute_necro_infusion_rs, execute_possess_skill,
+    execute_flesh_reforge, execute_necro_infusion_rs, execute_pale_summon_rs, execute_possess_skill,
     execute_raise_undead_skill, execute_weaken, find_adj_or_self_corpse, weaken_target_score,
 };
 use super::focus::is_side_focus_target;

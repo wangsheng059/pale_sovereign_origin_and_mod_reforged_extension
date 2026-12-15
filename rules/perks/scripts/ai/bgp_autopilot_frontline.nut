@@ -586,6 +586,56 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     rejectReason = dAnyM <= 2 ? "step_ranged_close_melee" : "step_ranged_free_melee";
                                 }
                             }
+                            // Round 7: Pre-verify post-move legality and path AP/Fat affordability BEFORE walking so
+                            // `step_and_attack` never burns 5 AP moving onto a tile where the attack is illegal (e.g. ranged ZoC/LoS)!
+                            if (allowSA)
+                            {
+                                if (priSA.isRanged() && destTileSA.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0)
+                                {
+                                    allowSA = false;
+                                    rejectReason = "step_ranged_dest_zoc";
+                                }
+                                else if (!priSA.isUsableOn(tTileSA, destTileSA))
+                                {
+                                    allowSA = false;
+                                    rejectReason = "step_dest_target_illegal";
+                                }
+                                else
+                                {
+                                    try {
+                                        local navSA = ::Tactical.getNavigator();
+                                        local navStSA = F.navSettings(_entity, navSA);
+                                        if (!navSA.findPath(myTile, destTileSA, navStSA, 0))
+                                        {
+                                            allowSA = false;
+                                            rejectReason = "step_path_not_found";
+                                        }
+                                        else
+                                        {
+                                            local curApSA = _entity.getActionPoints();
+                                            local availFatSA = F.planBUsesFatigue(_entity.getCurrentProperties())
+                                                ? ::Math.max(0, _entity.getFatigueMax() - _entity.getFatigue())
+                                                : 9999;
+                                            local cSA = navSA.getCostForPath(_entity, navStSA, curApSA, availFatSA);
+                                            if (!cSA.IsComplete || cSA.End == null || cSA.End.ID != destTileSA.ID)
+                                            {
+                                                allowSA = false;
+                                                rejectReason = "step_path_unaffordable";
+                                            }
+                                            else
+                                            {
+                                                local effSA = F.previewSkillCostsAfterMove(_entity, priSA, cSA);
+                                                if (curApSA - cSA.ActionPointsRequired < effSA.AP
+                                                    || availFatSA - cSA.FatigueRequired < effSA.Fat)
+                                                {
+                                                    allowSA = false;
+                                                    rejectReason = "step_post_unaffordable";
+                                                }
+                                            }
+                                        }
+                                    } catch (eSAPre) {}
+                                }
+                            }
                             if (allowSA)
                             {
                                 this.m.IsPlanBAtomic = true;
@@ -1201,10 +1251,24 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             else if (ck != "footwork" && hasExactSid)
                             {
                                 local exactTileSk = sks.getSkillByID(cmd.SkillID);
-                                if (exactTileSk != null && !exactTileSk.isHidden() && exactTileSk.isUsable() && exactTileSk.isAffordable() && exactTileSk.isUsableOn(destTile, myTile))
-                                    tileSk = exactTileSk;
-                                else
-                                    rejectReason = "tile_skill_unusable:" + cmd.SkillID;
+                                local sumFreeOk = true;
+                                if (ck == "mentor_summon" && exactTileSk != null)
+                                {
+                                    local remFreeEx = 0;
+                                    try { if ("getFreeUses" in exactTileSk) remFreeEx = ::Math.max(0, exactTileSk.getFreeUses() - exactTileSk.m.FreeUsed); } catch (eSEx) {}
+                                    if (remFreeEx <= 0)
+                                    {
+                                        sumFreeOk = false;
+                                        rejectReason = "summon_no_free_uses:" + cmd.SkillID;
+                                    }
+                                }
+                                if (sumFreeOk)
+                                {
+                                    if (exactTileSk != null && !exactTileSk.isHidden() && exactTileSk.isUsable() && exactTileSk.isAffordable() && exactTileSk.isUsableOn(destTile, myTile))
+                                        tileSk = exactTileSk;
+                                    else
+                                        rejectReason = "tile_skill_unusable:" + cmd.SkillID;
+                                }
                             }
                             if (ck != "footwork" && hasExactSid) {}
                             else if (ck == "footwork")
@@ -1303,14 +1367,27 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 local skFree = 0, zbFree = 0;
                                 try { if (skelSk != null && ("getFreeUses" in skelSk)) skFree = ::Math.max(0, skelSk.getFreeUses() - skelSk.m.FreeUsed); } catch (eS1) {}
                                 try { if (zombSk != null && ("getFreeUses" in zombSk)) zbFree = ::Math.max(0, zombSk.getFreeUses() - zombSk.m.FreeUsed); } catch (eS2) {}
-                                if (skFree > 0 && skelSk != null && !skelSk.isHidden() && skelSk.isUsable() && skelSk.isAffordable())
+                                // Round 7 P0: NEVER fall back to a paid extra summon when free uses for that skill are exhausted!
+                                if (cmd.TargetExtID == 1)
+                                {
+                                    if (zbFree > 0 && zombSk != null && !zombSk.isHidden() && zombSk.isUsable() && zombSk.isAffordable())
+                                        tileSk = zombSk;
+                                    else
+                                        rejectReason = "summon_no_free_uses:actives.pale_summon_zombie";
+                                }
+                                else if (cmd.TargetExtID == 0)
+                                {
+                                    if (skFree > 0 && skelSk != null && !skelSk.isHidden() && skelSk.isUsable() && skelSk.isAffordable())
+                                        tileSk = skelSk;
+                                    else
+                                        rejectReason = "summon_no_free_uses:actives.pale_summon_skeleton";
+                                }
+                                else if (skFree > 0 && skelSk != null && !skelSk.isHidden() && skelSk.isUsable() && skelSk.isAffordable())
                                     tileSk = skelSk;
                                 else if (zbFree > 0 && zombSk != null && !zombSk.isHidden() && zombSk.isUsable() && zombSk.isAffordable())
                                     tileSk = zombSk;
-                                else if (skelSk != null && !skelSk.isHidden() && skelSk.isUsable() && skelSk.isAffordable())
-                                    tileSk = skelSk;
                                 else
-                                    tileSk = zombSk;
+                                    rejectReason = "summon_no_free_uses";
                             }
                             if (tileSk != null && !tileSk.isHidden() && tileSk.isUsable() && tileSk.isAffordable() && tileSk.isUsableOn(destTile, myTile))
                             {
@@ -3469,7 +3546,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
             if (isDirectStep || (net != null && dest != null && net.isUsable() && net.isAffordable() && net.isUsableOn(dest)))
             {
-                if (net.use(dest))
+                local preApD = _entity.getActionPoints();
+                local preFatD = _entity.getFatigue();
+                local usedD = net.use(dest);
+                // In Battle Brothers `skill.use()` returns `false` on a missed attack even though AP/Fatigue were spent and the attack executed.
+                local spentD = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
+                    && (_entity.getActionPoints() < preApD || _entity.getFatigue() > preFatD);
+                if (usedD || spentD)
                 {
                     if (isDirectStep) this.m.PlanBExecTrack.Failure = "";
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
@@ -3832,7 +3915,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (canFire)
                 {
                     if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "step_skill_use_failed";
-                    if (skill.use(aim))
+                    local preApS = _entity.getActionPoints();
+                    local preFatS = _entity.getFatigue();
+                    local usedS = skill.use(aim);
+                    // Battle Brothers `attackEntity` returns `false` on miss even when the attack executed and spent AP/Fatigue.
+                    local spentS = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
+                        && (_entity.getActionPoints() < preApS || _entity.getFatigue() > preFatS);
+                    if (usedS || spentS)
                     {
                         if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "";
                         local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;

@@ -508,7 +508,11 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                 }
             }
             if best_t >= 0 {
-                move_actor(b, uid, best_t, 2, 4, 1);
+                let dl = b.map.levels[best_t as usize] - b.map.levels[t as usize];
+                let (flee_ap, flee_fat) = b.actors[uid].step_ap_fat(b.map.bad_terrain[best_t as usize], dl);
+                if b.actors[uid].ap >= flee_ap {
+                    move_actor(b, uid, best_t, flee_ap, flee_fat, 1);
+                }
             }
         }
         b.actors[uid].is_turn_done = 1;

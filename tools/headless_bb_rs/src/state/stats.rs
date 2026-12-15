@@ -977,7 +977,7 @@ impl FlatActor {
             if self.sanguine_turns > 0 || (self.effects2 & EFF2_SANGUINE_CURSE) != 0 {
                 fr += 3;
             }
-            self.fat_rec = fr.clamp(1, 80);
+            self.fat_rec = fr.clamp(0, 80);
         } else if has_live_fat_rec {
             let mut fr = self.fat_rec;
             // U3: invert `floor(base * (1 + 0.15 * bloodlust_stacks))` before restoring flat debuffs
@@ -991,7 +991,7 @@ impl FlatActor {
             if self.sanguine_turns > 0 || (self.effects2 & EFF2_SANGUINE_CURSE) != 0 {
                 fr += 3;
             }
-            self.fat_rec = fr.clamp(1, 80);
+            self.fat_rec = fr.clamp(0, 80);
         }
         if has_live_reach && self.disarm_turns == 0 && !self.is_ranged() {
             let mut r_u = self.reach as i32;

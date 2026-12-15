@@ -154,6 +154,7 @@ pub const SSID_PALE_HEAVY_STOMP: u8 = 142;
 pub const SSID_COAT_POISON: u8 = 143;
 pub const SSID_PALE_CORPSE_SHOT: u8 = 145;
 pub const SSID_GRANT_NIGHT_VISION: u8 = 146;
+pub const SSID_PALE_SUMMON_ZOMBIE: u8 = 147;
 pub const SSID_COAT_SPIDER_POISON: u8 = 144;
 
 /// Delivery mode bit in `SkillSlot::sec_flags` for `SSID_BOMB_*` slots so hand-thrown (1-3)
@@ -463,7 +464,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.bgp_corpse_explosion" => SSID_CORPSE_EXPLOSION,
         "actives.bgp_necro_curse_of_ages" | "actives.bgp_curse_of_ages" => SSID_CURSE_AGES,
         "actives.bgp_necro_infusion" => SSID_NECRO_INFUSION,
-        "actives.pale_summon_skeleton" | "actives.pale_summon_zombie" => SSID_PALE_SUMMON,
+        "actives.pale_summon_skeleton" => SSID_PALE_SUMMON,
+        "actives.pale_summon_zombie" => SSID_PALE_SUMMON_ZOMBIE,
         "actives.pale_corpse_shot" => SSID_PALE_CORPSE_SHOT,
         "actives.grant_night_vision" => SSID_GRANT_NIGHT_VISION,
         "actives.pale_soul_strike" => SSID_PALE_SOUL_STRIKE,

@@ -3765,6 +3765,7 @@ fn run_wave_batched_puct_gen79(
     let mut g_dcd_sq = vec![0.0f64; k];
     let mut g_pair_n = vec![0u32; k];
     let mut g_q0_sum = 0.0f64;
+    let mut g_win0_sum = 0.0f64;
     let mut g_total_pairs = 0u32;
 
     let s2_max_waves_base: u32 = compute_s2_max_waves_base(hard_ms, crit_budget_ms, eff_leaf_mode, wide_budget);
@@ -3775,12 +3776,19 @@ fn run_wave_batched_puct_gen79(
     };
     let s2_warm_waves: u32 = (((3 * n_cont) + n_pairs - 1) / n_pairs).max(1) as u32;
     let t_s2 = Instant::now();
-    // Precompute engaged unit count for dynamic critical-turn budget extension
+    // Precompute engaged unit count & active foes for dynamic critical-turn budget extension / wide-budget endgame early-stop
+    let root_side_s2 = if root_uid < beliefs[0].n_actors { beliefs[0].actors[root_uid].side } else { 0 };
     let mut n_engaged_root = 0usize;
+    let mut n_active_foes_root = 0usize;
     for i in 0..beliefs[0].n_actors {
         let a = &beliefs[0].actors[i];
-        if a.alive() && !a.non_combatant() && a.tile >= 0 && zoc_count_at(&beliefs[0], a.tile, a.side) >= 1 {
-            n_engaged_root += 1;
+        if a.alive() && !a.non_combatant() && a.tile >= 0 {
+            if zoc_count_at(&beliefs[0], a.tile, a.side) >= 1 {
+                n_engaged_root += 1;
+            }
+            if a.side != root_side_s2 && a.morale != MORALE_FLEEING {
+                n_active_foes_root += 1;
+            }
         }
     }
     let wide_core_hi = wide_budget && effective_wide_core_high_risk();
@@ -3803,9 +3811,30 @@ fn run_wave_batched_puct_gen79(
     for wave in 0..s2_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
         let s2_elapsed = t_s2.elapsed().as_millis() as u64;
+        // B5: In live wide-budget mode (`sim_cap == 0`), detect decisive endgame (`<= 5` active foes,
+        // `base_win >= 90%`, negligible CoreDead delta `< 0.05`) so we don't trigger 3.4s critical extensions
+        // or spin 10k+ sims over indistinguishable mop-up moves. Standard 500/1000ms & `sim_cap > 0` stay invariant.
+        let wide_high_win_decided = if wide_budget
+            && sim_cap == 0
+            && n_active_foes_root <= 5
+            && wave >= s2_warm_waves
+            && g_total_pairs >= (n_cont as u32) * 8
+        {
+            let base_win_est = g_win0_sum / (g_total_pairs as f64);
+            let mut max_abs_dcd = 0.0f64;
+            for &a in &contenders {
+                let na = g_pair_n[a];
+                if na >= 4 {
+                    max_abs_dcd = max_abs_dcd.max((g_dcd_sum[a] / (na as f64)).abs());
+                }
+            }
+            base_win_est >= 0.90 && max_abs_dcd < 0.05
+        } else {
+            false
+        };
         // Dynamic critical-turn budget extension: when top-2 utility gap is narrow near base budget end
         // on a contested turn, extend up to `critical_budget_ms` (945/975ms cap in standard mode, 3940/3975ms in wide mode).
-        if !critical_ext && crit_eligible_ctx && wave >= s2_warm_waves && elapsed_now >= crit_check_ms {
+        if !critical_ext && !wide_high_win_decided && crit_eligible_ctx && wave >= s2_warm_waves && elapsed_now >= crit_check_ms {
             let mut arm_means: Vec<f64> = Vec::with_capacity(n_cont + 1);
             if g_pair_n[0] >= 4 {
                 arm_means.push(0.0);
@@ -3917,6 +3946,23 @@ fn run_wave_batched_puct_gen79(
                 };
                 if beats_second {
                     break;
+                }
+            }
+            // B5: Tightened wide-budget early-stop when win probability >= 90% and <= 5 active foes remain.
+            if wide_high_win_decided && s2_elapsed >= 120 && min_cn >= early_floor {
+                if max_ucb < 3.0 {
+                    break;
+                }
+                if g_pair_n[best_a1] >= 12 && (best_m1 - 1.28 * best_se1) >= 4.0 {
+                    let beats_second_hw = if n_cont <= 1 {
+                        true
+                    } else {
+                        let comb_se = (best_se1 * best_se1 + best_se2 * best_se2).sqrt();
+                        (best_m1 - best_m2) >= 1.25 * comb_se + 2.0
+                    };
+                    if beats_second_hw {
+                        break;
+                    }
                 }
             }
         }
@@ -4161,6 +4207,9 @@ fn run_wave_batched_puct_gen79(
             let (_, _, cda, _, _, _, _, _) = crate::plan_b_eval::calc_core_dead_rs(ja.state, 0);
             let dcd = cda - cd0;
             g_q0_sum += v0;
+            if e0 && w0 == 0 {
+                g_win0_sum += 1.0;
+            }
             g_diff_sum[alt] += diff;
             g_diff_sq[alt] += diff * diff;
             g_dwin_sum[alt] += win_d;

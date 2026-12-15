@@ -911,7 +911,7 @@ pub fn decide_plan_b_on_state(
         || banner_morale_emergency
         || cfg.is_crisis_override
         || (is_root_mentor && adj_foes >= 1);
-    let (budget_ms, wide_crit_override): (i64, Option<u16>) = if cfg.wide_budget {
+    let (mut budget_ms, mut wide_crit_override): (i64, Option<u16>) = if cfg.wide_budget {
         let raw_b = cfg.budget_ms.clamp(15, 4000);
         if cfg.scale_dynamic_budget && !cfg.mode_macro && raw_b >= 220 {
             let (b_tier, c_tier) =
@@ -950,7 +950,18 @@ pub fn decide_plan_b_on_state(
     let mut nn_ms: f64 = 0.0;
     // Gen 86 §2 Pre-Search ~1 ms Root Afterstate Fast-Screen (zero double-eval: `nn_probs` is reused by `ismcts_search` if search proceeds!)
     let want_root_screen = !cfg.mode_macro && cfg.enable_fast_screen && cfg.ranker_ready;
-    if cfg.ranker_ready && (want_root_screen || !cfg.use_internal_nn_priors) {
+    // B5: In wide-budget live mode (`max_sims == 0`), when `<= 5` visible enemies remain and root isn't in crisis/high-risk,
+    // reuse the ~1 ms root afterstate pass to check if win probability is already decisive (`>= 0.90`).
+    let want_wide_win_screen = cfg.wide_budget
+        && !cfg.mode_macro
+        && cfg.scale_dynamic_budget
+        && cfg.ranker_ready
+        && cfg.max_sims == 0
+        && n_vis_foes <= 5
+        && !cfg.is_crisis_override
+        && !is_root_chief
+        && r_hp_pct >= 0.55;
+    if cfg.ranker_ready && (want_root_screen || want_wide_win_screen || !cfg.use_internal_nn_priors) {
         let t_nn = Instant::now();
         if let Ok((logits, probs, v_pre, _vp, _ap, cands_fs, _nent)) =
             eval_afterstate_single_node(state, root_uid, fallback_regime as u8, cfg.mode_macro, 1.15)
@@ -1035,6 +1046,10 @@ pub fn decide_plan_b_on_state(
                     park_after_move: fs_park,
                     follow_up: fs_fu,
                 };
+            }
+            if want_wide_win_screen && nn_val >= 0.90 {
+                budget_ms = budget_ms.min(300);
+                wide_crit_override = Some(0);
             }
             nn_probs = Some(probs);
         }
@@ -1812,8 +1827,8 @@ pub fn is_atomic_puct_trigger_rs(
     // Pale Mentor spell forks (preserve R1-R2 unengaged free summon / unleash ONLY while charges remain)
     if is_pale_mentor_rs(a) {
         let has_free_open_sum = ((a.skills & SK_UNLEASH_LICH) != 0 && pub_b.lich_deployed == 0)
-            || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && pub_b.zombie_free > 0)
-            || ((a.skills & SK_SUMMON_SKEL) != 0 && pub_b.skel_free > 0);
+            || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && pub_b.actor_zombie_free(uid) > 0)
+            || ((a.skills & SK_SUMMON_SKEL) != 0 && pub_b.actor_skel_free(uid) > 0);
         if b.round <= 2 && my_zoc == 0 && has_free_open_sum {
             return (false, false);
         }

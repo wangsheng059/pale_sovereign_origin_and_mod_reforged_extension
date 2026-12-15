@@ -136,8 +136,12 @@ pub(super) fn try_mentor_skills(
         }
     }
 
-    // 5e. Pale Chief adjacent summon (strictly MaxRange == 1 per pale_summon_undead.nut!)
-    if a.is_chief() && b.n_actors < MAX_ACTORS && a.ap >= 4 && ((a.skills & SK_SUMMON_SKEL) != 0 && b.skel_free > 0 || (a.skills & SK_SUMMON_ZOMBIE) != 0 && b.zombie_free > 0) {
+    // 5e. Pale Chief adjacent summon (strictly MaxRange == 1; shares exact mastery/cost/free-pool helper with explicit search!)
+    if a.is_chief()
+        && b.n_actors < MAX_ACTORS
+        && (((a.skills & SK_SUMMON_SKEL) != 0 && b.actor_skel_free(uid) > 0)
+            || ((a.skills & SK_SUMMON_ZOMBIE) != 0 && b.actor_zombie_free(uid) > 0))
+    {
         let mut best_st: i16 = -1;
         let mut best_ed = 99i32;
         for d in 0..6 {
@@ -153,41 +157,7 @@ pub(super) fn try_mentor_skills(
                 }
             }
         }
-        if best_st >= 0 {
-            let is_skel = (a.skills & SK_SUMMON_SKEL) != 0 && b.skel_free > 0;
-            if is_skel { b.skel_free -= 1; } else { b.zombie_free -= 1; }
-            b.actors[uid].ap -= 4;
-            b.actors[uid].used_skill = 1;
-            let nu = b.n_actors;
-            let mut m = FlatActor::default();
-            m.uid = nu as u16;
-            m.side = side;
-            m.orig_side = side;
-            m.tile = best_st;
-            m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
-            m.morale = MORALE_IGNORE;
-            m.hp_max = if is_skel { 75 } else { 115 };
-            m.hp = m.hp_max;
-            m.body_arm_max = if is_skel { 120 } else { 70 };
-            m.body_arm = m.body_arm_max;
-            m.head_arm_max = if is_skel { 105 } else { 60 };
-            m.head_arm = m.head_arm_max;
-            m.msk = 60;
-            m.r1_msk_unbaked = 60.0;
-            m.mdef = if is_skel { 14 } else { 6 };
-            m.r1_mdef_unbaked = m.mdef as f32;
-            m.rdef = 10;
-            m.r1_rdef_unbaked = 10.0;
-            if is_skel { m.sh_cond = 32; m.sh_mdef = 15; m.sh_rdef = 15; m.r1_sh_mdef = 15; m.r1_sh_rdef = 15; m.r1_mdef_unbaked += 15.0; }
-            m.dmg_min = 34;
-            m.dmg_max = 50;
-            m.pri_ap = 4;
-            m.pri_fat = 8;
-            m.skills = SK_PRIMARY_MELEE | if is_skel { SK_SHIELDWALL } else { 0 };
-            b.actors[nu] = m;
-            b.occ_actor[best_st as usize] = nu as i16;
-            b.push_tq(nu as u16);
-            b.n_actors += 1;
+        if best_st >= 0 && execute_pale_summon_rs(b, uid, best_st, None, None) {
             return Some(1);
         }
     }
@@ -227,7 +197,8 @@ pub(super) fn try_mentor_skills(
     let (cu_ap_s, cu_fat_s) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin_s, cu_rmax_s) = a.slot_range(SSID_CURSE_AGES, 1, 7);
     if (a.skills & SK_CURSE_AGES) != 0 && a.ap >= cu_ap_s && (!a.uses_fatigue() || a.fat + cu_fat_s <= a.fat_max) {
-        let centers = score_curse_of_ages_centers(b, uid, foes, cu_rmin_s, cu_rmax_s, 0.45, 0.10);
+        let cu_slot_opt = a.find_skill_slot_idx(SSID_CURSE_AGES);
+        let centers = score_curse_of_ages_centers(b, uid, foes, cu_slot_opt, cu_rmin_s, cu_rmax_s, 0.45, 0.10);
         if let Some(&(best_cs, best_ct, _)) = centers.first() {
             if best_cs > 24.0 && execute_curse_of_ages_tile_rs(b, uid, best_ct) {
                 return Some(1);

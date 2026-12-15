@@ -4,7 +4,8 @@ use super::actions::*;
 use super::defense::{shield_bash_fat, shieldwall_costs};
 use super::necromancy::{
     execute_corpse_explosion_skill, execute_curse_of_ages_tile_rs, execute_flesh_reforge,
-    execute_necro_infusion_rs, execute_possess_skill, execute_raise_undead_skill, execute_weaken,
+    execute_necro_infusion_rs, execute_pale_summon_rs, execute_possess_skill,
+    execute_raise_undead_skill, execute_weaken,
 };
 use super::geometry::{
     aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles,
@@ -563,76 +564,13 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         // Mentor atomic spells (24..31)
         24 => {
-            let st = cand.dest_tile;
-            let (ps_ap, ps_fat) = b.actors[uid].slot_ap_fat(SSID_PALE_SUMMON, 4, 0);
-            let is_skel = (b.actors[uid].skills & SK_SUMMON_SKEL) != 0 && b.skel_free > 0;
-            let can_z = (b.actors[uid].skills & SK_SUMMON_ZOMBIE) != 0 && b.zombie_free > 0;
-            if st >= 0 && (st as usize) < b.map.n_tiles && b.occ_actor[st as usize] < 0 && b.n_actors < MAX_ACTORS
-                && b.actors[uid].ap >= ps_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + ps_fat <= b.actors[uid].fat_max)
-                && (is_skel || can_z)
-            {
-                if is_skel { b.skel_free -= 1; } else { b.zombie_free -= 1; }
-                b.actors[uid].ap -= ps_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + ps_fat).min(b.actors[uid].fat_max); }
-                b.actors[uid].used_skill = 1;
-                on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
-                let nu = b.n_actors;
-                let mut m = FlatActor::default();
-                m.uid = nu as u16;
-                m.side = side;
-                m.orig_side = side;
-                m.tile = st;
-                m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
-                m.morale = MORALE_IGNORE;
-                let tier7 = (b.actors[uid].perks2 & PERK2_BGP_SUMMON_MASTERY) != 0;
-                m.hp_max = if is_skel {
-                    if tier7 { 110 } else { 75 }
-                } else if tier7 {
-                    165
-                } else {
-                    115
-                };
-                m.hp = m.hp_max;
-                m.body_arm_max = if is_skel {
-                    if tier7 { 190 } else { 120 }
-                } else if tier7 {
-                    145
-                } else {
-                    70
-                };
-                m.body_arm = m.body_arm_max;
-                m.head_arm_max = if is_skel {
-                    if tier7 { 170 } else { 105 }
-                } else if tier7 {
-                    130
-                } else {
-                    60
-                };
-                m.head_arm = m.head_arm_max;
-                m.msk = if tier7 { if is_skel { 72 } else { 68 } } else { 60 };
-                m.r1_msk_unbaked = m.msk as f32;
-                m.mdef = if is_skel {
-                    if tier7 { 20 } else { 14 }
-                } else if tier7 {
-                    12
-                } else {
-                    6
-                };
-                m.r1_mdef_unbaked = m.mdef as f32;
-                m.rdef = 10; m.r1_rdef_unbaked = 10.0;
-                if is_skel { m.sh_cond = if tier7 { 48 } else { 32 }; m.sh_mdef = 15; m.sh_rdef = 15; m.r1_sh_mdef = 15; m.r1_sh_rdef = 15; m.r1_mdef_unbaked += 15.0; }
-                m.dmg_min = if tier7 { if is_skel { 48 } else { 52 } } else { 34 };
-                m.dmg_max = if tier7 { if is_skel { 68 } else { 76 } } else { 50 };
-                m.pri_ap = 4; m.pri_fat = 8;
-                m.skills = SK_PRIMARY_MELEE | if is_skel { SK_SHIELDWALL } else { 0 };
-                m.master_uid = uid as i16;
-                if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
-                    m.perks2 |= PERK2_FLY_SWARM_MINION;
-                }
-                b.actors[nu] = m;
-                b.occ_actor[st as usize] = nu as i16;
-                b.push_tq(nu as u16);
-                b.n_actors += 1;
+            let want_zombie = match cand.target_uid {
+                0 => Some(false),
+                1 => Some(true),
+                _ => None,
+            };
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_pale_summon_rs(b, uid, cand.dest_tile, want_zombie, slot_opt) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)

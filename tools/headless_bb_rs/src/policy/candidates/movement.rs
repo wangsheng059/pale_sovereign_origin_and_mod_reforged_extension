@@ -143,6 +143,11 @@ pub(super) fn add_movement_actions(
         };
         let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
         let is_bannerman_c = (a.flags2 & FL2_HAS_BANNER) != 0 || (a.skills & SK_RALLY) != 0;
+        let is_super_tank_c = a.has_shield()
+            && a.hp_pct() >= 0.70
+            && (a.body_arm + a.head_arm) >= 350
+            && (a.effective_mdef(0) >= 30
+                || (a.effective_mdef(0) >= 25 && (a.perks & PERK_UNDERDOG) != 0));
         // Forbid unshielded 1-range melee DPS (e.g. 2H Greatsword) from diving solo into an enemy high-ground foot
         // or multi-foe unacted pocket while our shield line is still unengaged behind them.
         let is_unshielded_solo_dive = |t: i16, fe: &FlatActor, dz_t: i32, can_strike_now: bool| -> bool {
@@ -273,6 +278,44 @@ pub(super) fn add_movement_actions(
         }
         let (anc_tile_c, anc_cnt_c, min_backline_foe_d_c) = melee_formation_anchor_tile(b, uid, side);
         let cur_anc_d_c = if anc_tile_c >= 0 { b.map.tile_dist(a.tile, anc_tile_c) } else { 0 };
+        // B1: Keep heavy high-MDef super-tanks free to pin flanks, while forbidding non-super-tank / injured
+        // shieldbearers from making isolated R1-R2 pre-contact dives into >= 3 enemy ZoC far from the squad anchor.
+        let is_reckless_shield_dive = |t: i16, fe: &FlatActor, dz_t: i32, can_strike_now: bool| -> bool {
+            if overwhelming_mopup
+                || !a.has_shield()
+                || is_super_tank_c
+                || a.is_ranged()
+                || a.is_chief()
+                || my_zoc > 0
+                || b.round > 2
+                || engaged_allies_pre > 0
+                || dz_t < 3
+            {
+                return false;
+            }
+            if can_strike_now && (fe.hp <= 25 || (fe.body_arm <= 30 && fe.hp_pct() <= 0.40)) {
+                return false;
+            }
+            if anc_cnt_c < 2 || anc_tile_c < 0 || b.map.tile_dist(t, anc_tile_c) <= 4 {
+                return false;
+            }
+            for j in 0..b.n_actors {
+                if j == uid {
+                    continue;
+                }
+                let al = &b.actors[j];
+                if al.alive()
+                    && !al.non_combatant()
+                    && al.side == side
+                    && !al.is_summon()
+                    && al.tile >= 0
+                    && b.map.tile_dist(t, al.tile) <= 2
+                {
+                    return false;
+                }
+            }
+            true
+        };
         let mut n_non_summon_allies_c = 0usize;
         for j in 0..b.n_actors {
             let al = &b.actors[j];
@@ -340,6 +383,65 @@ pub(super) fn add_movement_actions(
         } else {
             0.0
         };
+        // B3: Precompute open-flank active enemies & direct-melee reachability so blocked rear 1-range melee
+        // units (e.g. second-row shieldbearers stuck behind the frontline) get explicit wrap-around advance candidates.
+        let mut open_foe_tiles_c: Vec<i16> = Vec::new();
+        let mut cur_open_ed_c = 99i32;
+        let mut can_reach_direct_melee_c = false;
+        let check_wraparound_c = (engaged_allies_pre >= 1 || b.round >= 2)
+            && !all_flee_unreach
+            && !a.is_ranged()
+            && !a.is_chief()
+            && !is_bannerman_c
+            && pri.max_r <= 1
+            && my_zoc == 0
+            && !holding_hg_c;
+        if check_wraparound_c {
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if !fe.alive() || fe.tile < 0 || (n_active_foes > 0 && fe.morale == MORALE_FLEEING) {
+                    continue;
+                }
+                let feu = fe.tile as usize;
+                let fe_lvl = b.map.levels[feu];
+                let mut has_open_nb = false;
+                for d0 in 0..6 {
+                    let nb = b.map.neighbors[feu][d0];
+                    if nb >= 0
+                        && b.occ_actor[nb as usize] < 0
+                        && b.map.static_blocked[nb as usize] == 0
+                        && (b.map.levels[nb as usize] - fe_lvl).abs() <= 1
+                    {
+                        has_open_nb = true;
+                        break;
+                    }
+                }
+                if has_open_nb {
+                    open_foe_tiles_c.push(fe.tile);
+                    cur_open_ed_c = cur_open_ed_c.min(b.map.tile_dist(a.tile, fe.tile));
+                }
+            }
+            if !open_foe_tiles_c.is_empty() {
+                'chk_dir_m: for ri in 0..rg.n_reach {
+                    let t = rg.reachable[ri];
+                    if t == a.tile {
+                        continue;
+                    }
+                    let tl = b.map.levels[t as usize];
+                    for &fi in foes {
+                        let fe = &b.actors[fi];
+                        if !fe.alive() || fe.tile < 0 || (n_active_foes > 0 && fe.morale == MORALE_FLEEING) {
+                            continue;
+                        }
+                        if b.map.tile_dist(t, fe.tile) == 1 && (tl - b.map.levels[fe.tile as usize]).abs() <= 1 {
+                            can_reach_direct_melee_c = true;
+                            break 'chk_dir_m;
+                        }
+                    }
+                }
+            }
+        }
+        let need_wraparound_c = check_wraparound_c && !can_reach_direct_melee_c && cur_open_ed_c < 99;
         let mut cov_items: Vec<(f32, i16)> = Vec::new();
         let mut flk_items: Vec<(f32, i16)> = Vec::new();
         for ri in 0..rg.n_reach {
@@ -558,8 +660,59 @@ pub(super) fn add_movement_actions(
                     0.0
                 };
                 let flank_sc = if dz_r > 0 && dz_m <= 1 { (dz_r as f32) * 30.0 } else { 0.0 } + corpse_b + pole_reach_b + lw_flk_d - (rg.best_ap[tu] as f32) * 0.4;
-                if flank_sc > 12.0 {
+                let banner_flank_drift = is_bannerman_c
+                    && anc_cnt_c >= 2
+                    && anc_tile_c >= 0
+                    && b.map.tile_dist(t, anc_tile_c) > 4
+                    && b.map.tile_dist(t, anc_tile_c) > cur_anc_d_c;
+                if !banner_flank_drift && flank_sc > 12.0 {
                     flk_items.push((flank_sc, t));
+                }
+            }
+            // B3: Blocked rear 1-range melee wrap-around / flank advance into `MOVE_FLANK_KIND (16)` even when using >5 AP.
+            if need_wraparound_c && t != a.tile && dz <= 2 {
+                let mut dst_open_ed = 99i32;
+                for &ft in &open_foe_tiles_c {
+                    dst_open_ed = dst_open_ed.min(b.map.tile_dist(t, ft));
+                }
+                if dst_open_ed < cur_open_ed_c {
+                    let mut has_ally_near_wrap = false;
+                    for j in 0..b.n_actors {
+                        if j == uid {
+                            continue;
+                        }
+                        let al = &b.actors[j];
+                        if al.alive()
+                            && !al.non_combatant()
+                            && al.side == side
+                            && !al.is_summon()
+                            && al.tile >= 0
+                            && b.map.tile_dist(t, al.tile) <= 2
+                        {
+                            has_ally_near_wrap = true;
+                            break;
+                        }
+                    }
+                    if has_ally_near_wrap {
+                        let lw_wrap_d = if (a.perks & PERK_LONE_WOLF) != 0 {
+                            if b.tile_satisfies_own_lone_wolf(uid, t) { 16.0 } else { -16.0 }
+                        } else if b.tile_breaks_allied_lone_wolf(uid, t) {
+                            -22.0
+                        } else {
+                            0.0
+                        };
+                        let fire_pen_w = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 { 18.0 } else { 0.0 };
+                        let wrap_sc = 18.0
+                            + ((cur_open_ed_c - dst_open_ed) as f32) * 14.0
+                            + lvl_gain * 8.0
+                            + lw_wrap_d
+                            - fire_pen_w
+                            - (dz as f32) * if a.has_shield() { 3.0 } else { 8.0 }
+                            - (rg.best_ap[tu] as f32) * 0.6;
+                        if wrap_sc > 12.0 && !flk_items.iter().any(|&(_, ft)| ft == t) {
+                            flk_items.push((wrap_sc, t));
+                        }
+                    }
                 }
             }
         }
@@ -780,7 +933,7 @@ pub(super) fn add_movement_actions(
                         if is_prev_turn_tile && !(is_leth && fe.hp <= 28) {
                             continue;
                         }
-                        if !pri.is_ranged && is_unshielded_solo_dive(t, fe, dz, true) {
+                        if !pri.is_ranged && (is_unshielded_solo_dive(t, fe, dz, true) || is_reckless_shield_dive(t, fe, dz, true)) {
                             continue;
                         }
                         let is_true_leth_r2 = is_leth && (fe.hp <= 28 || (fe.body_arm <= 40 && fe.hp_pct() <= 0.55));
@@ -942,13 +1095,48 @@ pub(super) fn add_movement_actions(
                             }
                         }
                         let can_strike_now = ap_left >= pri.ap_cost;
+                        let mut supertank_max_hc = 0i32;
+                        let supertank_pin_b = if is_super_tank_c && dz >= 2 {
+                            let surr_b = if (a.perks & PERK_UNDERDOG) != 0 { 0 } else { (dz - 1).max(0) * 5 };
+                            let my_mdef_t = a.effective_mdef(0);
+                            for d0 in 0..6 {
+                                let nb = b.map.neighbors[tu][d0];
+                                if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - t_lvl).abs() <= 1 {
+                                    let eu = b.occ_actor[nb as usize] as usize;
+                                    let ea = &b.actors[eu];
+                                    if ea.alive()
+                                        && ea.side != side
+                                        && ea.morale != MORALE_FLEEING
+                                        && !ea.is_stunned()
+                                        && !ea.is_ranged()
+                                    {
+                                        let e_pri = AttackProfile::primary_of(ea);
+                                        let lvl_b = ((b.map.levels[nb as usize] - t_lvl) as i32) * 10;
+                                        let hc_est = (ea.effective_msk() + e_pri.hit_bonus + surr_b + lvl_b - my_mdef_t).clamp(5, 95);
+                                        supertank_max_hc = supertank_max_hc.max(hc_est);
+                                    }
+                                }
+                            }
+                            if ap_left >= sw_ap_c && supertank_max_hc >= 18 {
+                                14.0
+                            } else if supertank_max_hc < 18 {
+                                8.0
+                            } else {
+                                0.0
+                            }
+                        } else {
+                            0.0
+                        };
                         // Gen 86 P0 #3: Forbid unengaged pure-melee 0-AP solo suicide rushes when no allies are engaged!
                         if my_zoc == 0 && engaged_allies_pre == 0 && n_ranged_foes == 0
-                            && !can_strike_now && !(a.has_shield() && ap_left >= sw_ap_c)
+                            && !can_strike_now
+                            && !(a.has_shield() && (ap_left >= sw_ap_c || (is_super_tank_c && dz >= 2 && supertank_max_hc < 18)))
                         {
                             continue;
                         }
-                        if is_unshielded_solo_dive(t, fe, dz, can_strike_now) {
+                        if is_unshielded_solo_dive(t, fe, dz, can_strike_now)
+                            || is_reckless_shield_dive(t, fe, dz, can_strike_now)
+                        {
                             continue;
                         }
                         // Gen 86.1 High-Ground Line Lock: forbid solo downhill/flat charges ahead of our defended ridge unless executing a same-turn lethal!
@@ -1003,6 +1191,7 @@ pub(super) fn add_movement_actions(
                             + (if can_strike_now { 24.0 } else { 0.0 })
                             + step4_b
                             + arm_eng_b
+                            + supertank_pin_b
                             + lw_eng_d
                             - reach2_eng_pen
                             - fire_pen_e
@@ -1182,6 +1371,110 @@ pub(super) fn add_movement_actions(
                     if sc > 16.0 {
                         scr_items.push((sc, t, screens_fragile));
                     }
+                }
+            }
+        }
+        // B4: In overwhelming endgame mop-up, emit a full-AP distance-closing chase candidate into `eng_items`
+        // when no immediate engagement tile is in reach (and ranged units don't already have a shot).
+        // Preserve early/mid pre-contact high-ground ridge holds (`test_g86_hotfix_davkul_high_ground_line_lock`).
+        let pre_contact_ridge_hold_b4 = b.round <= 6
+            && engaged_allies_pre == 0
+            && n_elev_c >= 2
+            && n_active_foes >= 2
+            && n_ranged_foes <= n_ranged_allies_c
+            && n_priest_foes_c == 0
+            && !has_orc_charger_threat;
+        if overwhelming_mopup
+            && !pre_contact_ridge_hold_b4
+            && !all_flee_unreach
+            && my_zoc == 0
+            && !a.is_chief()
+            && eng_items.is_empty()
+            && !(a.is_ranged() && has_ranged_shot_now)
+        {
+            let mut cur_chase_d = 99i32;
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if !fe.alive()
+                    || fe.tile < 0
+                    || (n_active_foes > 0 && fe.morale == MORALE_FLEEING)
+                    || (n_active_foes == 0 && is_unreachable_fleeing_foe(b, uid, fi))
+                {
+                    continue;
+                }
+                cur_chase_d = cur_chase_d.min(b.map.tile_dist(a.tile, fe.tile));
+            }
+            if cur_chase_d < 99 {
+                let mut best_chase: Option<(f32, i16, i16)> = None;
+                for ri in 0..rg.n_reach {
+                    let t = rg.reachable[ri];
+                    if t == a.tile || b.is_root_turn_prev_tile(uid, t) || used_mv_tiles.contains(&t) {
+                        continue;
+                    }
+                    let tu = t as usize;
+                    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                        continue;
+                    }
+                    if is_bannerman_c
+                        && anc_cnt_c >= 2
+                        && anc_tile_c >= 0
+                        && b.map.tile_dist(t, anc_tile_c) > 4
+                        && b.map.tile_dist(t, anc_tile_c) > cur_anc_d_c
+                    {
+                        continue;
+                    }
+                    let dz = zoc_count_at(b, t, side);
+                    if a.is_ranged() || pri.max_r >= 2 {
+                        if dz > 0 {
+                            continue;
+                        }
+                    } else if !a.has_shield() && dz > 2 {
+                        continue;
+                    }
+                    let mut dst_chase_d = 99i32;
+                    let mut near_fi: i16 = -1;
+                    for &fi in foes {
+                        let fe = &b.actors[fi];
+                        if !fe.alive()
+                            || fe.tile < 0
+                            || (n_active_foes > 0 && fe.morale == MORALE_FLEEING)
+                            || (n_active_foes == 0 && is_unreachable_fleeing_foe(b, uid, fi))
+                        {
+                            continue;
+                        }
+                        let d_fe = b.map.tile_dist(t, fe.tile);
+                        if d_fe < dst_chase_d {
+                            dst_chase_d = d_fe;
+                            near_fi = fi as i16;
+                        }
+                    }
+                    let gain_d = cur_chase_d - dst_chase_d;
+                    let rng_gains_shot = a.is_ranged() && !is_ranged_ammo_depleted(&a) && has_ranged_target_from(t);
+                    if near_fi < 0 || (gain_d <= 0 && !rng_gains_shot) {
+                        continue;
+                    }
+                    let mv_ap = rg.best_ap[tu];
+                    let ap_left = a.ap - mv_ap;
+                    let sc_ch = if a.is_ranged() {
+                        (gain_d.max(0) as f32) * 14.0
+                            + if rng_gains_shot {
+                                30.0 + if ap_left >= pri.ap_cost { 20.0 } else { 0.0 }
+                            } else {
+                                0.0
+                            }
+                            - (mv_ap as f32) * 0.5
+                    } else {
+                        (gain_d as f32) * 16.0
+                            + if dst_chase_d <= pri.max_r { 18.0 } else { 0.0 }
+                            + if ap_left >= pri.ap_cost { 10.0 } else { 0.0 }
+                            - (mv_ap as f32) * 0.4
+                    };
+                    if best_chase.map_or(true, |bc| sc_ch > bc.0) {
+                        best_chase = Some((sc_ch, t, near_fi));
+                    }
+                }
+                if let Some(bc) = best_chase {
+                    eng_items.push(bc);
                 }
             }
         }

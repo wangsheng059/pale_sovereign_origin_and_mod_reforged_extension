@@ -6,7 +6,7 @@ pub(super) fn try_equipment_and_rally(
     b: &mut FlatBattleState,
     ctx: &StepContext<'_>,
 ) -> Option<u8> {
-    let StepContext { uid, regime, a, side, my_zoc, .. } = *ctx;
+    let StepContext { uid, regime, a, side, my_zoc, n_active_foes, min_ed, .. } = *ctx;
 
     // 2b. Out-of-ammo ranged units switch to 1H melee sidearm (never hijack unloaded reloadable crossbows/handgonnes!)
     if a.is_ranged() && is_ranged_ammo_depleted(&a) {
@@ -88,8 +88,19 @@ pub(super) fn try_equipment_and_rally(
     }
 
     // 4. Legal Reforged Recover at high fatigue (`>= 80%` default vs `>= 62%` non-default regimes, aligned with Python Gen75 vs R1/R3!)
+    // Suppress far-endgame Recover in strict overwhelming mop-up when the actor still has >=18 fatigue to chase.
+    let mut n_living_allies_rec = 0usize;
+    for j in 0..b.n_actors {
+        let al = &b.actors[j];
+        if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.morale != MORALE_FLEEING && al.tile >= 0 {
+            n_living_allies_rec += 1;
+        }
+    }
+    let mopup_rec = n_active_foes == 0
+        || (b.round >= 4 && n_active_foes <= 3 && n_living_allies_rec >= (n_active_foes * 2).max(4));
+    let skip_mopup_far_rec = mopup_rec && my_zoc == 0 && min_ed >= 3 && (a.fat_max - a.fat) >= 18;
     let rec_thr = if regime == REGIME_DEFAULT { 0.80 } else { 0.62 };
-    if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_thr && !a.is_chief() {
+    if !skip_mopup_far_rec && can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_thr && !a.is_chief() {
         if execute_recover(&mut b.actors[uid]) {
             return Some(0);
         }
