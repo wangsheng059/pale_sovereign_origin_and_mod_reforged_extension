@@ -33,8 +33,16 @@ this.pale_crusader_outpost_location <- ::inherit("scripts/entity/world/location"
     function onSpawned()
     {
         this.m.Name = ::World.EntityManager.getUniqueLocationName(::PaleSovereign.CrusaderNames.OutpostNames);
+        ::PaleSovereign.refreshCrusaderCampLateResources(this, false);
         this.location.onSpawned();
         ::PaleSovereign.promoteWitchHunterChampsInTroops(this);
+        this.getFlags().set("PaleRebuiltRes", this.m.Resources);
+    }
+
+    function onBeforeCombatStarted()
+    {
+        ::PaleSovereign.refreshCrusaderCampLateResources(this, true);
+        this.location.onBeforeCombatStarted();
     }
 
     function onDropLootForPlayer( _lootTable )

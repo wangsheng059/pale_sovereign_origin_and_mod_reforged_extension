@@ -42,35 +42,38 @@ this.pale_crusader_send_patrol_action <- ::inherit("scripts/factions/faction_act
         local origin = settlements[::Math.rand(0, settlements.len() - 1)];
         local stage = ::PaleSovereign.crusaderStage();
         local mult = this.getScaledDifficultyMult() * ::PaleSovereign.crusaderIntensityMult();
+        local lateMult = ::PaleSovereign.crusaderLateGameResourceMult();
         local res = 180.0;
         local tmpl = ::Const.World.Spawn.PaleCrusaderPatrol;
         local pName = "圣教军巡逻队";
 
         if (stage == 0)
         {
-            res = ::Math.minf(260.0, ::Math.maxf(150.0, 210.0 * 0.85 * mult));
+            res = ::Math.minf(260.0 * lateMult, ::Math.maxf(150.0 * lateMult, 210.0 * 0.85 * mult * lateMult));
             tmpl = ::Const.World.Spawn.PaleCrusaderPatrol;
             pName = "圣教军巡查队";
         }
         else if (stage == 1)
         {
-            res = ::Math.minf(550.0, ::Math.maxf(320.0, 340.0 * 1.30 * mult));
+            res = ::Math.minf(550.0 * lateMult, ::Math.maxf(320.0 * lateMult, 340.0 * 1.30 * mult * lateMult));
             tmpl = ::Math.rand(1, 100) <= 65 ? ::Const.World.Spawn.PaleCrusaderCrusade : ::Const.World.Spawn.PaleCrusaderPatrol;
             pName = tmpl == ::Const.World.Spawn.PaleCrusaderCrusade ? "圣教围剿大军" : "圣教精锐巡逻队";
         }
         else
         {
-            res = ::Math.minf(480.0, ::Math.maxf(300.0, 320.0 * 1.15 * mult));
+            res = ::Math.minf(480.0 * lateMult, ::Math.maxf(300.0 * lateMult, 320.0 * 1.15 * mult * lateMult));
             tmpl = ::Math.rand(1, 100) <= 55 ? ::Const.World.Spawn.PaleCrusaderCrusade : ::Const.World.Spawn.PaleCrusaderPatrol;
             pName = "圣廷复仇残部";
         }
 
         local bonusMiniboss = stage == 1 ? 15 : (stage == 2 ? 8 : 0);
-        local party = _faction.spawnEntity(origin.getTile(), pName, false, tmpl, ::Math.round(res), bonusMiniboss);
+        local roundedRes = ::Math.round(res);
+        local party = _faction.spawnEntity(origin.getTile(), pName, false, tmpl, roundedRes, bonusMiniboss);
         if (party == null)
             return;
 
-        ::PaleSovereign.promoteWitchHunterChampsInTroops(party);
+        ::PaleSovereign.enforceCrusaderPatrolAuxRatio(party, roundedRes);
+        party.setDescription("奉圣廷敕令巡弋荒野的净世圣教军联合讨伐队，随军编入北方贵族与南方城邦正规协军。");
         party.m.IsAttackableByAI = true;
         party.setMovementSpeed(96.0);
 

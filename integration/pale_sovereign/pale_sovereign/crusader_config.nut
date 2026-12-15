@@ -40,6 +40,142 @@ S.crusaderIntensityMult <- function()
     return ::Math.maxf(0.5, ::Math.minf(2.0, v));
 };
 
+// Late-game Crusader resource scaling: 1.0 before Day 120; steps to 1.20 (+20%) at Day 120 and scales linearly to 1.45 (+45%) at Day 240+.
+S.crusaderLateGameResourceMult <- function( _days = null )
+{
+    local d = 0;
+    try
+    {
+        if (_days != null)
+            d = _days;
+        else if (("World" in ::getroottable()) && ::World != null && ("getTime" in ::World) && ::World.getTime() != null)
+            d = ::World.getTime().Days;
+    }
+    catch (e) { d = 0; }
+    if (d < 120)
+        return 1.0;
+    local progress = ::Math.minf(1.0, ::Math.maxf(0.0, (d - 120.0) / 120.0));
+    return 1.20 + 0.25 * progress;
+};
+
+// Returns true strictly for dedicated PaleCrusader* entity types (excluding Northern Noble / Southern City-State coalition auxiliaries).
+S.isPureCrusaderEntityType <- function( _entityType )
+{
+    if (_entityType == null)
+        return false;
+    return ("PaleCrusaderMonk" in ::Const.EntityType) && _entityType >= ::Const.EntityType.PaleCrusaderMonk
+        && ("PaleCrusaderBossChiefWitchHunter" in ::Const.EntityType) && _entityType <= ::Const.EntityType.PaleCrusaderBossChiefWitchHunter;
+};
+
+S.isSouthernAuxEntityType <- function( _entityType )
+{
+    if (_entityType == null)
+        return false;
+    local E = ::Const.EntityType;
+    foreach (k in ["Conscript", "ConscriptPolearm", "Officer", "Gunner", "Assassin", "Engineer", "Mortar", "Slave"])
+    {
+        if ((k in E) && _entityType == E[k])
+            return true;
+    }
+    return false;
+};
+
+S.ActiveAuxBannerOverride <- null;
+S.AuxBattleNobleBanner <- null;
+S.AuxBattleSouthBanner <- null;
+
+S.resetCrusaderAuxBattleBanners <- function()
+{
+    this.ActiveAuxBannerOverride = null;
+    this.AuxBattleNobleBanner = null;
+    this.AuxBattleSouthBanner = null;
+};
+
+// Pick a valid NobleHouse banner (1..10) or OrientalCityState banner (12..14) so auxiliary human troops inside PaleCrusaders parties never request missing brush ID 91.
+S.resolveCrusaderAuxBanner <- function( _isSouthern )
+{
+    if (_isSouthern)
+    {
+        if (this.AuxBattleSouthBanner != null)
+            return this.AuxBattleSouthBanner;
+        local southBanners = [];
+        try
+        {
+            if (("World" in ::getroottable()) && ::World != null && ("FactionManager" in ::World) && ::World.FactionManager != null)
+            {
+                foreach (f in ::World.FactionManager.getFactionsOfType(::Const.FactionType.OrientalCityState))
+                {
+                    if (f != null)
+                    {
+                        local b = f.getBanner();
+                        if (b >= 12 && b <= 14 && southBanners.find(b) == null)
+                            southBanners.push(b);
+                    }
+                }
+            }
+        }
+        catch (e) {}
+        this.AuxBattleSouthBanner = southBanners.len() > 0
+            ? southBanners[::Math.rand(0, southBanners.len() - 1)]
+            : ::Math.rand(12, 14);
+        return this.AuxBattleSouthBanner;
+    }
+
+    if (this.AuxBattleNobleBanner != null)
+        return this.AuxBattleNobleBanner;
+    local nobleBanners = [];
+    try
+    {
+        if (("World" in ::getroottable()) && ::World != null && ("FactionManager" in ::World) && ::World.FactionManager != null)
+        {
+            foreach (f in ::World.FactionManager.getFactionsOfType(::Const.FactionType.NobleHouse))
+            {
+                if (f != null)
+                {
+                    local b = f.getBanner();
+                    if (b >= 1 && b <= 10 && nobleBanners.find(b) == null)
+                        nobleBanners.push(b);
+                }
+            }
+        }
+    }
+    catch (e2) {}
+    this.AuxBattleNobleBanner = nobleBanners.len() > 0
+        ? nobleBanners[::Math.rand(0, nobleBanners.len() - 1)]
+        : ::Math.rand(1, 10);
+    return this.AuxBattleNobleBanner;
+};
+
+S.getAuxBannerOverrideForActor <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return null;
+    local et = null;
+    try { et = _actor.getType(); } catch (e) { et = null; }
+    if (this.isPureCrusaderEntityType(et))
+        return null;
+    local inCrusaderFac = false;
+    try
+    {
+        if (("PaleCrusaders" in ::Const.Faction) && _actor.getFaction() == ::Const.Faction.PaleCrusaders)
+            inCrusaderFac = true;
+    }
+    catch (e2) {}
+    if (!inCrusaderFac)
+    {
+        try
+        {
+            local cfac = this.getCrusaderFaction();
+            if (cfac != null && _actor.getFaction() == cfac.getID())
+                inCrusaderFac = true;
+        }
+        catch (e3) {}
+    }
+    if (!inCrusaderFac)
+        return null;
+    return this.resolveCrusaderAuxBanner(this.isSouthernAuxEntityType(et));
+};
+
 // Helper identifying Sanctified Crusader faction actors (for "Avenge Sanctum" ambition damage bonus).
 S.isCrusaderActor <- function( _actor )
 {
@@ -602,16 +738,29 @@ foreach (partyID in ["PaleCrusaderPatrol", "PaleCrusaderOutpostSmall", "PaleCrus
 {
     if (!(partyID in ::Const.World.Spawn))
     {
+        local isMixedPatrol = (partyID == "PaleCrusaderPatrol" || partyID == "PaleCrusaderCrusade");
+        local fallbackTroops = isMixedPatrol
+            ? [
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderMonk, Num = 2 },
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderWitchHunter, Num = 1 },
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderPaladin, Num = 1 },
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderPriest, Num = 1 },
+                { Type = ::Const.World.Spawn.Troops.Footman, Num = 1 },
+                { Type = ::Const.World.Spawn.Troops.Arbalester, Num = 1 },
+                { Type = ::Const.World.Spawn.Troops.Conscript, Num = 1 },
+                { Type = ::Const.World.Spawn.Troops.Gunner, Num = 1 }
+            ]
+            : [
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderMonk, Num = 3 },
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderWitchHunter, Num = 2 },
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderPaladin, Num = 2 },
+                { Type = ::Const.World.Spawn.Troops.PaleCrusaderPriest, Num = 1 }
+            ];
         ::Const.World.Spawn[partyID] <- [
             {
                 Cost = 100,
                 Body = "figure_pale_crusader_01",
-                Troops = [
-                    { Type = ::Const.World.Spawn.Troops.PaleCrusaderMonk, Num = 3 },
-                    { Type = ::Const.World.Spawn.Troops.PaleCrusaderWitchHunter, Num = 2 },
-                    { Type = ::Const.World.Spawn.Troops.PaleCrusaderPaladin, Num = 2 },
-                    { Type = ::Const.World.Spawn.Troops.PaleCrusaderPriest, Num = 1 }
-                ]
+                Troops = fallbackTroops
             }
         ];
     }
@@ -723,6 +872,42 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
 // while remaining usable as physical remains for Corpse Explosion, Flesh Reforge, Sanctify, and post-battle harvest.
 S.Mod.hookTree("scripts/entity/tactical/human", function(q)
 {
+    q.assignRandomEquipment = @(__original) function()
+    {
+        local bannerOverride = S.getAuxBannerOverrideForActor(this);
+        if (bannerOverride == null)
+            return __original();
+        local prev = S.ActiveAuxBannerOverride;
+        S.ActiveAuxBannerOverride = bannerOverride;
+        local ret = null;
+        try { ret = __original(); }
+        catch (e)
+        {
+            S.ActiveAuxBannerOverride = prev;
+            throw e;
+        }
+        S.ActiveAuxBannerOverride = prev;
+        return ret;
+    };
+
+    q.makeMiniboss = @(__original) function()
+    {
+        local bannerOverride = S.getAuxBannerOverrideForActor(this);
+        if (bannerOverride == null)
+            return __original();
+        local prev = S.ActiveAuxBannerOverride;
+        S.ActiveAuxBannerOverride = bannerOverride;
+        local ret = false;
+        try { ret = __original(); }
+        catch (e)
+        {
+            S.ActiveAuxBannerOverride = prev;
+            throw e;
+        }
+        S.ActiveAuxBannerOverride = prev;
+        return ret;
+    };
+
     q.generateCorpse = @(__original) function( _tile, _fatalityType, _killer )
     {
         local corpse = __original(_tile, _fatalityType, _killer);

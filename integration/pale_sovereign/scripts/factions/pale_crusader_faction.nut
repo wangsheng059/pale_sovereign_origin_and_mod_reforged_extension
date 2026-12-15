@@ -26,6 +26,13 @@ this.pale_crusader_faction <- ::inherit("scripts/factions/faction", {
         return this.m.Type;
     }
 
+    function getBanner()
+    {
+        if (("ActiveAuxBannerOverride" in ::PaleSovereign) && ::PaleSovereign.ActiveAuxBannerOverride != null)
+            return ::PaleSovereign.ActiveAuxBannerOverride;
+        return this.m.Banner;
+    }
+
     function getBannerSmall()
     {
         return "banner_pale_crusader";

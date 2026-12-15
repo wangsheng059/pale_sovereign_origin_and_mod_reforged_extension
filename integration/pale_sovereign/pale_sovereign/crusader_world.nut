@@ -669,18 +669,235 @@ S.ensureInquisitionSquadElites <- function( _party )
     }
     if (!hasWHC)
     {
-        if (troops.len() >= 14)
+        if (troops.len() >= 23)
             troops.remove(0);
         ::Const.World.Common.addTroop(_party, { Type = T.PaleCrusaderWitchHunterChamp }, false, 100);
     }
     if (!hasHP)
     {
-        if (troops.len() >= 15)
+        if (troops.len() >= 24)
             troops.remove(0);
         ::Const.World.Common.addTroop(_party, { Type = T.PaleCrusaderHighPriest }, false, 20);
     }
     this.promoteWitchHunterChampsInTroops(_party);
     _party.updateStrength();
+};
+
+// Ensure roaming Crusader patrols & Crusade armies always contain 30%-60% Northern Noble + Southern City-State coalition units while preserving Crusader commanders.
+S.enforceCrusaderPatrolAuxRatio <- function( _party, _resources = 250 )
+{
+    if (_party == null)
+        return;
+    local troops = null;
+    try { troops = _party.getTroops(); } catch (e) { troops = null; }
+    if (troops == null || troops.len() < 4)
+        return;
+
+    local T = ::Const.World.Spawn.Troops;
+    local stage = this.crusaderStage();
+    local bonusChamp = stage == 1 ? 15 : (stage >= 2 ? 8 : 0);
+
+    local noblePool = [];
+    foreach (k in (_resources >= 340
+        ? ["RF_FootmanHeavy", "RF_BillmanHeavy", "RF_ArbalesterHeavy", "RF_ManAtArms", "Greatsword", "Sergeant", "Knight", "Footman", "Billman"]
+        : ["Footman", "Billman", "Arbalester", "Sergeant", "StandardBearer"]))
+    {
+        if (k in T)
+            noblePool.push(T[k]);
+    }
+    local southPool = [];
+    foreach (k in (_resources >= 280
+        ? ["Conscript", "ConscriptPolearm", "Gunner", "Officer", "Assassin"]
+        : ["Conscript", "ConscriptPolearm", "Gunner"]))
+    {
+        if (k in T)
+            southPool.push(T[k]);
+    }
+    local crusPool = [];
+    foreach (k in (_resources >= 320
+        ? ["PaleCrusaderBattleMonk", "PaleCrusaderPaladin", "PaleCrusaderOathbringer", "PaleCrusaderWitchHunter"]
+        : ["PaleCrusaderMonk", "PaleCrusaderBattleMonk", "PaleCrusaderPaladin", "PaleCrusaderWitchHunter"]))
+    {
+        if (k in T)
+            crusPool.push(T[k]);
+    }
+    if (noblePool.len() == 0 || southPool.len() == 0 || crusPool.len() == 0)
+        return;
+
+    local function classifyScript( _s )
+    {
+        if (_s == null)
+            return "noble";
+        if (_s.find("pale_crusader_") != null)
+            return "crusader";
+        if (_s.find("/conscript") != null || _s.find("/gunner") != null || _s.find("/officer") != null
+            || _s.find("/assassin") != null || _s.find("/engineer") != null || _s.find("mortar") != null || _s.find("/slave") != null)
+            return "south";
+        return "noble";
+    }
+
+    local n = troops.len();
+    local minAux = ::Math.max(1, ::Math.ceil(n * 0.30).tointeger());
+    local maxAux = ::Math.max(minAux, ::Math.floor(n * 0.60).tointeger());
+
+    for (local guard = 0; guard < 24; ++guard)
+    {
+        local crusSwapIdx = [];
+        local crusFallbackIdx = [];
+        local nobleSwapIdx = [];
+        local southSwapIdx = [];
+        local nobleCount = 0;
+        local southCount = 0;
+        local seenPriest = false;
+
+        for (local i = 0; i < troops.len(); ++i)
+        {
+            local s = ("Script" in troops[i]) ? troops[i].Script : "";
+            local kind = classifyScript(s);
+            if (kind == "crusader")
+            {
+                local isLeader = s.find("pale_crusader_high_priest") != null
+                    || s.find("pale_crusader_paladin_exemplar") != null
+                    || s.find("pale_crusader_witch_hunter_champion") != null;
+                if (!isLeader && s.find("pale_crusader_priest") != null && !seenPriest)
+                {
+                    seenPriest = true;
+                    isLeader = true;
+                }
+                if (isLeader)
+                    crusFallbackIdx.push(i);
+                else
+                    crusSwapIdx.push(i);
+            }
+            else if (kind == "south")
+            {
+                ++southCount;
+                if (s.find("mortar") == null && s.find("/engineer") == null)
+                    southSwapIdx.push(i);
+            }
+            else
+            {
+                ++nobleCount;
+                if (s.find("rf_squire") == null && s.find("rf_heralds_bodyguard") == null)
+                    nobleSwapIdx.push(i);
+            }
+        }
+
+        local auxCount = nobleCount + southCount;
+        if (auxCount < minAux)
+        {
+            local candidates = crusSwapIdx.len() > 0 ? crusSwapIdx : crusFallbackIdx;
+            if (candidates.len() == 0)
+                break;
+            local rmIdx = candidates[::Math.rand(0, candidates.len() - 1)];
+            troops.remove(rmIdx);
+            local pickSouth = (southCount < nobleCount) || (southCount == nobleCount && ::Math.rand(1, 100) <= 45);
+            local pool = pickSouth ? southPool : noblePool;
+            ::Const.World.Common.addTroop(_party, { Type = pool[::Math.rand(0, pool.len() - 1)] }, false, bonusChamp);
+            continue;
+        }
+        if (auxCount > maxAux)
+        {
+            local pickFromSouth = (southSwapIdx.len() > 0 && (southCount > nobleCount || nobleSwapIdx.len() == 0));
+            local candidates = pickFromSouth ? southSwapIdx : nobleSwapIdx;
+            if (candidates.len() == 0)
+                break;
+            local rmIdx = candidates[::Math.rand(0, candidates.len() - 1)];
+            troops.remove(rmIdx);
+            ::Const.World.Common.addTroop(_party, { Type = crusPool[::Math.rand(0, crusPool.len() - 1)] }, false, bonusChamp);
+            continue;
+        }
+        if (auxCount >= 2 && nobleCount == 0 && southSwapIdx.len() > 0)
+        {
+            local rmIdx = southSwapIdx[::Math.rand(0, southSwapIdx.len() - 1)];
+            troops.remove(rmIdx);
+            ::Const.World.Common.addTroop(_party, { Type = noblePool[::Math.rand(0, noblePool.len() - 1)] }, false, bonusChamp);
+            continue;
+        }
+        if (auxCount >= 2 && southCount == 0 && nobleSwapIdx.len() > 0)
+        {
+            local rmIdx = nobleSwapIdx[::Math.rand(0, nobleSwapIdx.len() - 1)];
+            troops.remove(rmIdx);
+            ::Const.World.Common.addTroop(_party, { Type = southPool[::Math.rand(0, southPool.len() - 1)] }, false, bonusChamp);
+            continue;
+        }
+        break;
+    }
+
+    this.promoteWitchHunterChampsInTroops(_party);
+    _party.updateStrength();
+};
+
+// Scale Crusader camp Resources after Day 120 using world_entity Flags (100% binary-save compatible, zero stream shift).
+S.refreshCrusaderCampLateResources <- function( _camp, _allowDefenderRefresh = true )
+{
+    if (_camp == null || ::MSU.isNull(_camp) || !_camp.isAlive())
+        return;
+    local tid = "";
+    try { tid = _camp.getTypeID(); } catch (e) { tid = ""; }
+    if (tid != "location.pale_crusader_outpost" && tid != "location.pale_crusader_bastion")
+        return;
+
+    local isBastion = (tid == "location.pale_crusader_bastion");
+    local flags = _camp.getFlags();
+    local baseRes = flags.getAsInt("PaleBaseRes");
+    if (baseRes <= 0)
+    {
+        baseRes = _camp.m.Resources;
+        if (isBastion)
+            baseRes = ::Math.max(360, ::Math.min(440, baseRes));
+        else
+            baseRes = ::Math.max(240, ::Math.min(280, baseRes));
+        flags.set("PaleBaseRes", baseRes);
+    }
+
+    local lateMult = this.crusaderLateGameResourceMult();
+    local targetRes = ::Math.round(baseRes * lateMult);
+    if (targetRes > _camp.m.Resources)
+        _camp.m.Resources = targetRes;
+
+    if (!_allowDefenderRefresh)
+        return;
+
+    local lastRebuilt = flags.getAsInt("PaleRebuiltRes");
+    if (lastRebuilt <= 0)
+    {
+        lastRebuilt = baseRes;
+        flags.set("PaleRebuiltRes", lastRebuilt);
+    }
+
+    if (targetRes - lastRebuilt >= 25)
+    {
+        try
+        {
+            _camp.createDefenders();
+            if (isBastion && this.crusaderStage() >= 1 && ::Math.rand(1, 100) <= 50)
+            {
+                local hasWHC = false;
+                foreach (tr in _camp.getTroops())
+                    if (("Script" in tr) && tr.Script.find("pale_crusader_witch_hunter_champion") != null)
+                        hasWHC = true;
+                if (!hasWHC && ("PaleCrusaderWitchHunterChamp" in ::Const.World.Spawn.Troops))
+                    ::Const.World.Common.addTroop(_camp, { Type = ::Const.World.Spawn.Troops.PaleCrusaderWitchHunterChamp }, false, 100);
+            }
+            this.promoteWitchHunterChampsInTroops(_camp);
+            _camp.updateStrength();
+            flags.set("PaleRebuiltRes", targetRes);
+        }
+        catch (e2) {}
+    }
+};
+
+S.refreshAllCrusaderCampsLateResources <- function( _faction = null )
+{
+    local fac = _faction != null ? _faction : this.getCrusaderFaction();
+    if (fac == null)
+        return;
+    foreach (loc in fac.getSettlements())
+    {
+        if (loc != null && !::MSU.isNull(loc) && loc.isAlive())
+            this.refreshCrusaderCampLateResources(loc, true);
+    }
 };
 
 S.spawnInquisitionHunterSquad <- function( _faction, _mult = 1.0, _nearPlayerRing = false )
@@ -713,9 +930,10 @@ S.spawnInquisitionHunterSquad <- function( _faction, _mult = 1.0, _nearPlayerRin
         return null;
 
     local stage = this.crusaderStage();
+    local lateMult = this.crusaderLateGameResourceMult();
     local res = stage == 1
-        ? ::Math.minf(680.0, ::Math.maxf(450.0, 490.0 * _mult))
-        : ::Math.minf(520.0, ::Math.maxf(340.0, 380.0 * _mult));
+        ? ::Math.minf(680.0 * lateMult, ::Math.maxf(450.0 * lateMult, 490.0 * _mult * lateMult))
+        : ::Math.minf(520.0 * lateMult, ::Math.maxf(340.0 * lateMult, 380.0 * _mult * lateMult));
 
     local pName = stage == 1 ? "审判猎杀团" : "圣廷复仇猎杀团";
     local party = _faction.spawnEntity(spawnTile, pName, false, ::Const.World.Spawn.PaleCrusaderInquisition, ::Math.round(res), 25);
@@ -763,6 +981,7 @@ S.spawnEdictCrusadeForces <- function()
     local playerTile = player != null && !::MSU.isNull(player) ? player.getTile() : null;
     local diffMult = 1.0 + ::Math.minf(0.6, ::World.getTime().Days / 180.0);
     local mult = diffMult * this.crusaderIntensityMult();
+    local lateMult = this.crusaderLateGameResourceMult();
     local spawned = 0;
 
     // 2 Crusade Armies from HQ / Bastion or 14-26 tiles away.
@@ -779,11 +998,12 @@ S.spawnEdictCrusadeForces <- function()
         if (st == null)
             continue;
 
-        local res = ::Math.round(::Math.minf(560.0, ::Math.maxf(360.0, 410.0 * mult)));
+        local res = ::Math.round(::Math.minf(560.0 * lateMult, ::Math.maxf(360.0 * lateMult, 410.0 * mult * lateMult)));
         local army = fac.spawnEntity(st, "圣教围剿大军", false, ::Const.World.Spawn.PaleCrusaderCrusade, res, 20);
         if (army != null)
         {
             ++spawned;
+            this.enforceCrusaderPatrolAuxRatio(army, res);
             army.getFlags().set("PaleInquisitionSquad", true);
             army.setMovementSpeed(98.0);
             local c = army.getController();
@@ -866,11 +1086,13 @@ S.ensureCrusadersInitialized <- function( _isNewCampaign = false )
     }
 
     fac.applyBannerAndSprites();
+    this.refreshAllCrusaderCampsLateResources(fac);
     this.CrusaderRuntimeReady = true;
     return fac;
 };
 
 S.NextCrusaderCheck <- 0.0;
+S.LastCrusaderLateScaleDay <- -1;
 S.CrusaderRuntimeReady <- false;
 
 S.crusaderWorldTick <- function()
@@ -890,6 +1112,13 @@ S.crusaderWorldTick <- function()
     }
     if (fac == null)
         return;
+
+    local curDay = ::World.getTime().Days;
+    if (curDay >= 120 && curDay != this.LastCrusaderLateScaleDay)
+    {
+        this.LastCrusaderLateScaleDay = curDay;
+        this.refreshAllCrusaderCampsLateResources(fac);
+    }
 
     // Check Stage 0 -> Stage 1 crisis completion or day fallback trigger.
     if (this.crusaderStage() == 0 && this.get("CrusaderEdictFired") == 0)
@@ -1032,6 +1261,8 @@ mod.hook("scripts/states/tactical_state", function(q)
 {
     q.initMap = @(__original) function()
     {
+        if ("resetCrusaderAuxBattleBanners" in S)
+            S.resetCrusaderAuxBattleBanners();
         __original();
         local isHQ = false;
         try
