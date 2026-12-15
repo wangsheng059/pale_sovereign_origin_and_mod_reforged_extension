@@ -3195,6 +3195,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     s += ",\"skFatAdd\":[" + skFatAddBuf + "]";
                     s += ",\"skFatRaw\":[" + skFatRawBuf + "]";
                 }
+                else
+                {
+                    // Emit explicit empty array so Rust distinguishes collected-empty from legacy omitted `skSlots`.
+                    s += ",\"skSlots\":[]";
+                }
                 if (isRootAct && skTgtBuf.len() > 0) s += ",\"skTgtOk\":{" + skTgtBuf + "}";
                 // Round 7: Compact root-only legal tile lists (`skTileOk`) for tile-targeted Necro/Pale spells
                 // (enforced strictly at unmutated root state so empty/corpse aim tiles match `isUsableOn` 1:1).

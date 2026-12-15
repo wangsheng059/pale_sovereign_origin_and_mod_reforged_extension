@@ -3617,6 +3617,30 @@ fn test_round8_103_104_105_recover_ce_raise_and_no_phantom_live_slots() {
     assert!(!cands_m.iter().any(|c| c.kind == PALE_SOUL_CHAIN_KIND), "No phantom pale_soul_chain candidate");
     let ss_c = cands_m.iter().find(|c| c.kind == PALE_SOUL_STRIKE_KIND).expect("Real pale_soul_strike must remain");
     assert_eq!(smaps_m[rm].resolve_selected_skill_id(&st_m.actors[rm], ss_c), "actives.pale_soul_strike");
+
+    // 4. #105 Empty live `skSlots: []` vs legacy omitted `skSlots`:
+    //    - Explicit `skSlots: []` MUST mark `FL2_LIVE_SKILLS`, keep `n_skill_slots == 0`, and emit ZERO
+    //      `ATTACK_PRIMARY_KIND` / `STEP_AND_ATTACK_KIND` both before and after pruning!
+    //    - Omitted `skSlots` (legacy payload) MUST keep `FL2_LIVE_SKILLS == 0`, hydrate defaults, and still emit `ATTACK_PRIMARY_KIND`.
+    let mut empty_live = align_live_actor(17630, 0, 5, 5);
+    empty_live["ap"] = json!(9);
+    empty_live["skSlots"] = json!([]);
+    let foe_adj = align_live_actor(17631, 1, 6, 5);
+    let (st_empty, r_empty, _) = align_parse_live(vec![empty_live, foe_adj.clone()], 89834);
+    assert_ne!(st_empty.actors[r_empty].flags2 & FL2_LIVE_SKILLS, 0, "Empty skSlots:[] must mark FL2_LIVE_SKILLS");
+    assert_eq!(st_empty.actors[r_empty].n_skill_slots, 0, "Empty skSlots:[] must not hydrate default slots");
+    let unpruned_e = generate_candidates_unpruned_rs(&st_empty, r_empty);
+    let pruned_e = generate_candidates_rs(&st_empty, r_empty, 32);
+    assert!(!unpruned_e.iter().any(|c| matches!(c.kind, ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND)), "Unpruned empty skSlots must not emit empty-skill_id attack");
+    assert!(!pruned_e.iter().any(|c| matches!(c.kind, ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND)), "Pruned empty skSlots must not emit empty-skill_id attack");
+
+    let mut legacy_no_slots = align_live_actor(17632, 0, 5, 5);
+    legacy_no_slots["ap"] = json!(9);
+    // Deliberately omit "skSlots" key (legacy payload)
+    let (st_leg, r_leg, _) = align_parse_live(vec![legacy_no_slots, foe_adj], 89835);
+    assert_eq!(st_leg.actors[r_leg].flags2 & FL2_LIVE_SKILLS, 0, "Legacy payload without skSlots keeps FL2_LIVE_SKILLS=0");
+    assert!(st_leg.actors[r_leg].n_skill_slots > 0, "Legacy payload without skSlots still hydrates default slots");
+    assert!(generate_candidates_rs(&st_leg, r_leg, 32).iter().any(|c| c.kind == ATTACK_PRIMARY_KIND), "Legacy payload still generates attack_primary");
 }
 
 #[test]
@@ -3658,6 +3682,47 @@ fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
     assert_eq!(z.head_arm_max, 130 + 20, "Flesh of Iron at Will=0 must add +20 (not +36) to head armor");
     assert_ne!(z.effects2 & EFF2_NECRO_MINION, 0);
 
+    // 2b. Tier-4 (non-Summon-Mastery) Zombie summon MUST share the exact `ZOMBIE_YEOMAN_TEMPLATE` (130 HP / 6 AP)
+    //     with vanilla human `execute_raise_undead_skill` (no 115 vs 130 drift)!
+    let mut c_tier4 = align_live_actor(12, 0, 5, 5);
+    c_tier4["isChief"] = json!(true);
+    c_tier4["hasSumM"] = json!(false);
+    c_tier4["canSumZ"] = json!(true);
+    c_tier4["canBgpRaise"] = json!(true);
+    c_tier4["rAp"] = json!(3);
+    c_tier4["rFat"] = json!(10);
+    c_tier4["rRng"] = json!(99);
+    c_tier4["zbFree"] = json!(1);
+    c_tier4["skSlots"] = json!([
+        ["actives.pale_summon_zombie", 4, 20, 1, 1, 0, 8, 100, 0, 0, 0],
+        ["actives.bgp_necro_raise", 3, 10, 1, 99, 0, 8, 100, 0, 0, 0]
+    ]);
+    let foe_t4 = align_live_actor(21, 1, 10, 5);
+    let payload_t4 = json!({
+        "v": 2,
+        "protocol": GEN88_PROTOCOL_VERSION,
+        "round": 2,
+        "w": 16,
+        "h": 16,
+        "night": false,
+        "oath": 0,
+        "rootId": 12,
+        "tq": [12, 21],
+        "actors": [c_tier4, foe_t4],
+        "tiles": [],
+        "corpses": [[7, 5, 90, 60, 0, 0, 0, 20, 30, 60, 80, 0, 0, 0, 1, 0, 1, 1, 0, 0]]
+    });
+    let (mut st_t4, r_t4, _) = parse_live_public_value_with_skill_maps(&payload_t4, 89841).expect("parse tier4 summon+raise");
+    let n_t4_0 = st_t4.n_actors;
+    let st_tile_t4 = st_t4.map.neighbors[st_t4.actors[r_t4].tile as usize][0];
+    assert!(execute_pale_summon_rs(&mut st_t4, r_t4, st_tile_t4, Some(true), Some(0)));
+    let z_t4 = st_t4.actors[n_t4_0];
+    assert_eq!((z_t4.hp_max, z_t4.ap_max), (130, 6), "Tier-4 zombie summon must match ZombieYeoman 130 HP / 6 AP");
+    let n_t4_1 = st_t4.n_actors;
+    assert!(execute_raise_undead_skill(&mut st_t4, r_t4, (7 * 16 + 5) as i16, true));
+    let z_raise = st_t4.actors[n_t4_1];
+    assert_eq!((z_raise.hp_max, z_raise.ap_max), (z_t4.hp_max, z_t4.ap_max), "Tier-4 zombie summon and vanilla human raise must share identical (130, 6) template");
+
     // 3. Static Squirrel checks for Round 8 micro_rollout.nut fixes.
     let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
         .expect("read micro_rollout.nut");
@@ -3666,4 +3731,5 @@ fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
     assert!(micro_src.contains("getRaiseTemplateStats"), "micro_rollout.nut must resolve spawn/vanilla raise template stats");
     assert!(micro_src.contains("\\\"ngmPulsed\\\":true"), "micro_rollout.nut must emit ngmPulsed");
     assert!(micro_src.contains("\\\"hasNSurge\\\":true"), "micro_rollout.nut must emit hasNSurge");
+    assert!(micro_src.contains("\\\"skSlots\\\":[]"), "micro_rollout.nut must emit explicit empty skSlots:[] when collected with 0 skills");
 }

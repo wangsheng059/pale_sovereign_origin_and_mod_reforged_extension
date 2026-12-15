@@ -8,6 +8,12 @@ use crate::combat::{
 };
 use crate::state::*;
 
+/// Canonical zombie `(hp_max, ap_max)` templates shared by BOTH `execute_pale_summon_rs`
+/// and `execute_raise_undead_skill` (`bgp_undead_zombie_yeoman` -> vanilla `ZombieYeoman` 130/6;
+/// `bgp_undead_zombie_knight` -> Reforged `ZombieKnight` 180/7) so summon and raise stay in lockstep.
+pub const ZOMBIE_YEOMAN_TEMPLATE: (i16, i16) = (130, 6);
+pub const ZOMBIE_KNIGHT_TEMPLATE: (i16, i16) = (180, 7);
+
 /// Exact `perk_bgp_necro_grandmaster.nut` + `necro.nut:1228-1258`:
 /// Once per caster per round (`ngm_pulse_round != b.round`), after any spell in `::BGP.Necro.SpellIDs`
 /// executes, heals all OTHER friendly undead within 4 tiles by up to +8 HP and applies non-stacking
@@ -291,15 +297,14 @@ pub fn execute_pale_summon_rs(
     m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
     m.effects2 |= EFF2_NECRO_MINION;
     m.morale = MORALE_IGNORE;
-    // Exact Reforged `ZombieKnight` (`bgp_undead_zombie_knight`): 180 HP / 7 AP; base `ZombieYeoman`: 130 HP / 6 AP.
-    m.ap_max = if is_skel { 9 } else if tier7 { 7 } else { 6 };
+    // Shared zombie templates: Tier-7 `bgp_undead_zombie_knight` (180 HP / 7 AP), Tier-4 `bgp_undead_zombie_yeoman` (130 HP / 6 AP).
+    let (z_hp_max, z_ap_max) = if tier7 { ZOMBIE_KNIGHT_TEMPLATE } else { ZOMBIE_YEOMAN_TEMPLATE };
+    m.ap_max = if is_skel { 9 } else { z_ap_max };
     m.ap = m.ap_max;
     m.hp_max = if is_skel {
         if tier7 { 110 } else { 75 }
-    } else if tier7 {
-        180
     } else {
-        115
+        z_hp_max
     };
     m.hp = m.hp_max;
     m.body_arm_max = if is_skel {
@@ -412,15 +417,15 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         let hp_m = if live_rhp > 0 {
             live_rhp
         } else if !is_spawn_mode && raw_hp <= 125 {
-            // Vanilla human resurrection (`Tactical.Entities.onResurrect`) spawns a `zombie_yeoman` template (130 HP / 6 AP).
-            130
+            // Vanilla human resurrection (`Tactical.Entities.onResurrect`) spawns a `zombie_yeoman` template.
+            ZOMBIE_YEOMAN_TEMPLATE.0
         } else {
             raw_hp
         };
         let ap_m = if live_rap > 0 {
             live_rap as i16
         } else if !is_spawn_mode && raw_hp <= 125 {
-            6
+            ZOMBIE_YEOMAN_TEMPLATE.1
         } else {
             9
         };

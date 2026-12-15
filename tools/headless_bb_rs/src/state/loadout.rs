@@ -1554,10 +1554,13 @@ impl FlatActor {
                 _ => {}
             }
         }
+        // Round 8 (#105): Explicit `"skSlots"` array presence (even when empty `[]` or all unmapped)
+        // marks this actor as live-collected (`FL2_LIVE_SKILLS`) so `hydrate_default_skill_slots`
+        // never fabricates phantom slots; legacy payloads omitting `"skSlots"` never enter here.
+        self.flags2 |= FL2_LIVE_SKILLS;
+        self.live_tiles_moved_at_root = self.tiles_moved.max(0) as u8;
+        self.live_step_tile = self.tile;
         if self.n_skill_slots > 0 {
-            self.flags2 |= FL2_LIVE_SKILLS;
-            self.live_tiles_moved_at_root = self.tiles_moved.max(0) as u8;
-            self.live_step_tile = self.tile;
             // Reconcile `sling_bomb_mask` strictly from retained live bomb slots when live bomb slots exist.
             let n_fin = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
             let mut seen_live_bomb_bits = 0u8;
