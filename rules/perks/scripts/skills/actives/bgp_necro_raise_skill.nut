@@ -42,7 +42,8 @@ this.bgp_necro_raise_skill <- ::inherit("scripts/skills/skill", {
 	{
 		local ret = this.skill.getDefaultUtilityTooltip();
 		ret.push({ id = 10, type = "text", icon = "ui/icons/vision.png", text = "技能范围为 " + ::MSU.Text.colorPositive(this.getMaxRange()) + " 格，不需要视野" });
-		ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "目标为空地上的一具尸体；人类尸体变成僵尸（包括阵亡的战团成员；斩首、砸碎头部的尸体不行）" });
+		local crusaderNote = ("PaleSovereign" in ::getroottable()) && ("isCrusadersEnabled" in ::PaleSovereign) && ::PaleSovereign.isCrusadersEnabled() ? "、圣教军祝圣尸体" : "";
+		ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "目标为空地上的一具尸体；人类尸体变成僵尸（包括阵亡的战团成员；斩首、砸碎头部" + crusaderNote + "的尸体不行）" });
 		if (::BGP.Necro.canRaiseAll(this.getContainer().getActor()))
 			ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "还能复活野兽、亡灵、兽人、地精的尸体" });
 		else

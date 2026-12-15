@@ -329,6 +329,12 @@
 	return false;
 }
 
+::BGP.Necro.isConsecratedCorpse <- function( _corpse )
+{
+	try { return _corpse != null && ("PaleConsecratedCorpse" in _corpse) && _corpse.PaleConsecratedCorpse; } catch (e) {}
+	return false;
+}
+
 ::BGP.Necro.hasBrokenPlayerCorpseItems <- function( _corpse )
 {
 	try
@@ -349,7 +355,7 @@
 {
 	try
 	{
-		if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse))
+		if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.isConsecratedCorpse(_corpse))
 			return false;
 		if (("IsHeadAttached" in _corpse) && !_corpse.IsHeadAttached)
 			return false;
@@ -367,7 +373,7 @@
 // 返回 null 表示不能复活；否则 { Mode = "vanilla" / "spawn", Script, Category }
 ::BGP.Necro.getRaisePlan <- function( _user, _corpse )
 {
-	if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse))
+	if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.isConsecratedCorpse(_corpse))
 		return null;
 	// 1.6.5 即将自行爬起的尸体（僵尸等）也能复活：复活时取消它原本排好的自行复活（见 raise 和 necro_hooks.nut）
 	// 1.6.0 永恒禁卫的残骸由“不灭勇士”在下一回合自动复活，不能被复活死者消耗
@@ -434,6 +440,8 @@
 ::BGP.Necro.isValidResurrectCorpse <- function( _info, _force = false )
 {
 	if (_info == null || typeof _info != "table")
+		return false;
+	if (::BGP.Necro.isConsecratedCorpse(_info))
 		return false;
 	if (("BGP_Consumed" in _info) && _info.BGP_Consumed)
 		return false;

@@ -759,7 +759,9 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
 
     q.onResurrect = @(__original) function( _corpse, _force = false )
     {
-        if (_corpse != null && typeof _corpse == "table" && ("PaleGhostDissipated" in _corpse) && _corpse.PaleGhostDissipated)
+        if (_corpse != null && typeof _corpse == "table"
+            && ((("PaleGhostDissipated" in _corpse) && _corpse.PaleGhostDissipated)
+                || (("PaleConsecratedCorpse" in _corpse) && _corpse.PaleConsecratedCorpse)))
             return null;
         local actor = __original(_corpse, _force);
         if (actor != null && S.Battle != null)

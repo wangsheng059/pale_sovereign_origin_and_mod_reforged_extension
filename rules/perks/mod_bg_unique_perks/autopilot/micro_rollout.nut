@@ -3376,9 +3376,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                     try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
                     local isGuardC = ::BGP.Necro.isGuardCorpse(cpObj);
                     local isPendingSR = (!isGuardC && ::BGP.Necro.isPendingResurrection(cpObj));
+                    local isConsecratedC = ::BGP.Necro.isConsecratedCorpse(cpObj);
                     local rPlan = null;
                     try { rPlan = ::BGP.Necro.getRaisePlan(_actor, cpObj); } catch (eRPlan0) {}
-                    if (isRaisable || isPendingSR || isGuardC || rPlan != null)
+                    if (isRaisable || isPendingSR || isGuardC || rPlan != null || isConsecratedC)
                     {
                         local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, cHeadMax = -1, cBodyMax = -1, isG = 0, isPS = 0, isSB = 0, isSR = 0, has2H = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);

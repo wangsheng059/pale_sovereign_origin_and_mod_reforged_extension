@@ -23,6 +23,12 @@ this.pale_crusader_bane_undead_racial <- ::inherit("scripts/skills/skill", {
             icon = "ui/icons/regular_damage.png",
             text = "攻击亡灵与死灵造物时造成的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+25%[/color]"
         });
+        ret.push({
+            id = 11,
+            type = "text",
+            icon = "ui/icons/special.png",
+            text = "阵亡后的祝圣遗骸无法被死灵法术复活或因僵尸感染爬起（仍可用于尸爆、血肉重铸与战后封存）"
+        });
         return ret;
     }
 

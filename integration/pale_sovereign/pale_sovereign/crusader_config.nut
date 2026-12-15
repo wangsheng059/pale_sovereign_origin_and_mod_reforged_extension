@@ -719,6 +719,23 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
     };
 });
 
+// Consecrated Crusader corpses cannot be resurrected (neither by player/enemy necromancers nor zombie infection),
+// while remaining usable as physical remains for Corpse Explosion, Flesh Reforge, Sanctify, and post-battle harvest.
+S.Mod.hookTree("scripts/entity/tactical/human", function(q)
+{
+    q.generateCorpse = @(__original) function( _tile, _fatalityType, _killer )
+    {
+        local corpse = __original(_tile, _fatalityType, _killer);
+        if (corpse != null && typeof corpse == "table" && S.isCrusaderActor(this))
+        {
+            corpse.IsResurrectable = false;
+            corpse.Type = "";
+            corpse.PaleConsecratedCorpse <- true;
+        }
+        return corpse;
+    };
+});
+
 // Witch Hunters & Witch Hunter Champions prioritize indicted targets by x1.6 (other Crusaders by x1.25).
 S.Mod.hook("scripts/ai/tactical/behavior", function(q)
 {
