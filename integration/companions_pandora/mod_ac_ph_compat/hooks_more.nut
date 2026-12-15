@@ -114,6 +114,51 @@
 	return added;
 }
 
+// Trim excess pre-update BasicQuirks on wild-tamed beasts loaded from existing saves
+// down to their true level-earned quirk budget `max(0, min(Level, 11) - 1)`.
+::AC_PH_Compat.trimLegacyBasicQuirks <- function( _item )
+{
+	try
+	{
+		if (_item == null || _item.m.Type == null || _item.m.Quirks == null)
+			return;
+		if (!("LegacyWildBasicQuirks" in ::AC_PH_Compat) || !(_item.m.Type in ::AC_PH_Compat.LegacyWildBasicQuirks))
+			return;
+		local legacy = ::AC_PH_Compat.LegacyWildBasicQuirks[_item.m.Type];
+		local mastery = _item.m.Level >= ::AC_PH_Compat.MasteryLevel ? ::AC_PH_Compat.getBeastQuirks(_item.m.Type) : [];
+		local normalCount = 0;
+		foreach (q in _item.m.Quirks)
+		{
+			if (::AC_PH_Compat.isPermanentInjuryScript(q))
+				continue;
+			if (typeof q == "string" && (q.find("scripts/companions/quirks/ac_ph_champion") == 0
+				|| q == "scripts/companions/quirks/companions_good_boy"
+				|| q == "scripts/skills/bgp_quirks/bgp_quirk_necro_pact"))
+				continue;
+			if (mastery.find(q) != null)
+				continue;
+			++normalCount;
+		}
+		local maxLearned = ::Math.max(0, ::Math.min(_item.m.Level, 11) - 1);
+		if (normalCount <= maxLearned)
+			return;
+		foreach (lq in legacy)
+		{
+			if (normalCount <= maxLearned)
+				break;
+			if (mastery.find(lq) != null)
+				continue;
+			local idx = _item.m.Quirks.find(lq);
+			if (idx != null)
+			{
+				_item.m.Quirks.remove(idx);
+				--normalCount;
+			}
+		}
+	}
+	catch (e) {}
+}
+
 ::AC_PH_Compat.HooksMod.rawHookTree("scripts/items/accessory/accessory", function(p)
 {
 	if (!("mod_AC_FoundationApplied" in p.m))
@@ -135,8 +180,28 @@
 		p.onDeserialize <- function( _in )
 		{
 			originalDeserialize.call(this, _in);
+			::AC_PH_Compat.trimLegacyBasicQuirks(this);
 			::AC_PH_Compat.grantBeastQuirks(this);
 		}
+	}
+});
+
+// Remove free Lv1 Killing Frenzy hardcoded onto Frost Unholds (Variants 1 & 5) unless learned via m.Item.m.Quirks.
+::AC_PH_Compat.HooksMod.hook("scripts/companions/types/companions_unhold", function(q)
+{
+	q.applyCompanionScaling = @(__original) function()
+	{
+		__original();
+		try
+		{
+			if (this.m.Item != null && (this.m.Item.m.Variant == 1 || this.m.Item.m.Variant == 5)
+				&& this.m.Item.m.Quirks.find("scripts/skills/perks/perk_killing_frenzy") == null)
+			{
+				this.getSkills().removeByID("perk.killing_frenzy");
+				this.getSkills().update();
+			}
+		}
+		catch (e) {}
 	}
 });
 

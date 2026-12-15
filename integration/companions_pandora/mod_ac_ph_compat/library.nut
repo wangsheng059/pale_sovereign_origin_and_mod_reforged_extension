@@ -84,8 +84,8 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 		PartyStrength = 25,
 		MaxPerCompany = 3,
 		Variant = function() { return ::Math.rand(1, 3); },
-		// 灵体啃咬、灵雾、幽灵/骷髅种族由地狱犬本体自带
-		BasicQuirks = ["scripts/skills/perks/perk_fearsome"],
+		// 灵体啃咬、灵雾、幽灵/骷髅种族由地狱犬本体自带；初始不带额外特技，由升级获取
+		BasicQuirks = [],
 		BasicAttributes = {
 			Hitpoints = ::Math.max(1, ::Math.floor(hh.Hitpoints * ::AC_PH_Compat.PetHpMult)),
 			Stamina = hh.Stamina,
@@ -234,10 +234,14 @@ foreach (pair in ::AC_PH_Compat.PermanentInjuries)
 	C.SerializeQuirksByID[pair[0]] <- C.SerializeQuirks.len() - 1;
 }
 
-// 1.2.6: Reduce default HP of wild beast pets by 40% vs template (store dogs, crafted Warwolf/Dreadwolf, and unique NE_Ghost stay unchanged).
+// 1.2.6+: Wild tamed beasts start with 0 extra BasicQuirks (only species racial/innate abilities) and -40% HP vs template;
+// store dogs, crafted Warwolf/Dreadwolf, and unique NE_Ghost stay unchanged.
 if (!("HpBalanceApplied" in ::AC_PH_Compat))
 {
 	::AC_PH_Compat.HpBalanceApplied <- true;
+	::AC_PH_Compat.LegacyWildBasicQuirks <- {};
+	if ("Hollenhund" in C.TypeList)
+		::AC_PH_Compat.LegacyWildBasicQuirks[C.TypeList.Hollenhund] <- ["scripts/skills/perks/perk_fearsome"];
 	local wildBeastKeys = [
 		"Direwolf",
 		"DirewolfFrenzied",
@@ -257,11 +261,19 @@ if (!("HpBalanceApplied" in ::AC_PH_Compat))
 		if (key in C.TypeList)
 		{
 			local t = C.TypeList[key];
-			if (t >= 0 && t < C.Library.len() && "BasicAttributes" in C.Library[t] && "Hitpoints" in C.Library[t].BasicAttributes)
+			if (t >= 0 && t < C.Library.len())
 			{
-				local origHp = C.Library[t].BasicAttributes.Hitpoints;
-				if (origHp > 0)
-					C.Library[t].BasicAttributes.Hitpoints = ::Math.max(1, ::Math.floor(origHp * ::AC_PH_Compat.PetHpMult));
+				if ("BasicAttributes" in C.Library[t] && "Hitpoints" in C.Library[t].BasicAttributes)
+				{
+					local origHp = C.Library[t].BasicAttributes.Hitpoints;
+					if (origHp > 0)
+						C.Library[t].BasicAttributes.Hitpoints = ::Math.max(1, ::Math.floor(origHp * ::AC_PH_Compat.PetHpMult));
+				}
+				if ("BasicQuirks" in C.Library[t] && C.Library[t].BasicQuirks != null && C.Library[t].BasicQuirks.len() > 0)
+				{
+					::AC_PH_Compat.LegacyWildBasicQuirks[t] <- clone C.Library[t].BasicQuirks;
+					C.Library[t].BasicQuirks = [];
+				}
 			}
 		}
 	}

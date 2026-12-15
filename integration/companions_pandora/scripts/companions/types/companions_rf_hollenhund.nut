@@ -133,6 +133,10 @@ this.companions_rf_hollenhund <- this.inherit("scripts/entity/tactical/enemies/r
 		this.m.CurrentProperties = clone b;
 		this.m.Hitpoints = b.Hitpoints;
 
+		// Strip inherited enemy Perks from rf_hollenhund.onInit(), keeping only innate ghost/skeleton racial & ethereal skills.
+		this.m.Skills.removeByType(::Const.SkillType.Perk);
+		this.m.Skills.update();
+
 		foreach (quirk in this.m.Item.m.Quirks)
 			this.m.Skills.add(this.new(quirk));
 

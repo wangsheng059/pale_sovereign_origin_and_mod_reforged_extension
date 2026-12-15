@@ -89,6 +89,24 @@
 	return { ID = pick[0], Script = script, Name = name };
 }
 
+// Strip pre-filled BasicQuirks perks from any newly tamed pet (including tamed dogs/wolves),
+// preserving only permanent injuries or champion markers; extra skills are learned later on level-up.
+::AC_PH_Compat.stripTamedStartingQuirks <- function( _item )
+{
+	if (_item == null || !("m" in _item) || !("Quirks" in _item.m) || _item.m.Quirks == null)
+		return;
+	local kept = [];
+	foreach (q in _item.m.Quirks)
+	{
+		if (::AC_PH_Compat.isPermanentInjuryScript(q)
+			|| (typeof q == "string" && q.find("scripts/companions/quirks/ac_ph_champion") == 0))
+		{
+			kept.push(q);
+		}
+	}
+	_item.m.Quirks = kept;
+}
+
 // ---------- 0.5 驯兽虚弱状态（与亡灵法师驯化亡灵一致：3 天全属性 -50%、行动点 -3，互不叠乘） ----------
 ::AC_PH_Compat.TamingBeastDays <- 3;
 
@@ -258,6 +276,7 @@
 
 		if (newPet != null)
 		{
+			::AC_PH_Compat.stripTamedStartingQuirks(newPet);
 			try
 			{
 				local inj = ::AC_PH_Compat.grantRandomPermanentInjury(newPet);

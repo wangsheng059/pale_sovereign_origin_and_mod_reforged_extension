@@ -11,7 +11,8 @@
 		UI_SettlementPrices = true,
 		UI_SituationDetails = true,
 		UI_NamedItemStats = true,
-		UI_BBForgeHotkey = true
+		UI_BBForgeHotkey = true,
+		UI_SeedTool = true
 	}
 };
 
@@ -67,6 +68,19 @@
 	page.addBooleanSetting("UI_BBForgeHotkey", true,
 		"启用汉化修改器快捷键 (Shift+E)",
 		"开启时，可在大地图按 Shift+E 呼出 BBForge 汉化修改器；关闭后屏蔽呼出快捷键，防止误触。");
+
+	local seedToolSetting = page.addBooleanSetting("UI_SeedTool", true,
+		"启用种子筛选工具",
+		"开启时，在主菜单左上角显示「种子工具」入口按钮；关闭后立即隐藏主菜单入口按钮与刷种面板（不影响已保存的种子库数据）。");
+	seedToolSetting.addAfterChangeCallback(function( _oldValue )
+	{
+		try
+		{
+			if ("BBSeedTool_Notify" in ::getroottable())
+				::BBSeedTool_Notify("bbseedSetEnabled", { enabled = this.getValue() == true });
+		}
+		catch (e) {}
+	});
 });
 
 // Gate mod_namedItemStats tooltip rows without duplicating its 15 item stat tables.

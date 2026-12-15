@@ -2516,11 +2516,23 @@
     return { rows = rows, matched = matched, total = ::BBSeedTool.TotalSeeds, latestBatch = ::BBSeedTool.NextBatchID - 1 };
 };
 
+::BBSeedTool_IsEnabled <- function()
+{
+    try
+    {
+        if ("LocalInterface" in ::getroottable() && ::LocalInterface != null && "get" in ::LocalInterface)
+            return ::LocalInterface.get("UI_SeedTool", true) == true;
+    }
+    catch (e) {}
+    return true;
+};
+
 ::BBSeedTool_Status <- function()
 {
     if (!::BBSeedTool.CatalogLoaded) ::BBSeedTool_LoadCatalog();
     if (::BBSeedTool.Marks == null) ::BBSeedTool_LoadMarks();
     return {
+        enabled = ::BBSeedTool_IsEnabled(),
         version = ::BBSeedTool.Version,
         marked = ::BBSeedTool.Marks.len(),
         total = ::BBSeedTool.TotalSeeds,
@@ -2927,6 +2939,7 @@
         };
 
         o.bbseedGetStatus <- function() { return ::BBSeedTool_Status(); };
+        o.bbseedGetEnabled <- function() { return { enabled = ::BBSeedTool_IsEnabled() }; };
         o.bbseedGetTraitOptions <- function() { return ::BBSeedTool_GetTraitOptions(); };
         o.bbseedQuery <- function(_filter) { return ::BBSeedTool_Query(_filter); };
         o.bbseedLegacySouth <- function() { return ::BBSeedTool_LegacySouthGroups(); };
@@ -2950,6 +2963,8 @@
         };
         o.bbseedArmCollection <- function(_data)
         {
+            if (!::BBSeedTool_IsEnabled())
+                return { ok = false, error = "Seed Tool is disabled in Mod Settings." };
             if (::BBSeedTool.Job != null)
             {
                 ::logWarning("[BBSEED] ARM|ok=0|error=busy");
@@ -2979,6 +2994,8 @@
         };
         o.bbseedArmBackfill <- function(_data)
         {
+            if (!::BBSeedTool_IsEnabled())
+                return { ok = false, error = "Seed Tool is disabled in Mod Settings." };
             if (::BBSeedTool.Job != null)
             {
                 ::logWarning("[BBSEED] ARM_BACKFILL|ok=0|error=busy");

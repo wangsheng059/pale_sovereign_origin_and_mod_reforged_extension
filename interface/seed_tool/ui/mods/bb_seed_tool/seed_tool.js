@@ -53,6 +53,9 @@
     var cleanupTimer = null;
     var wipeTimer = null;
     var lastWheel = {target:null, direction:0, time:0};
+    var toolEnabled = true;
+    var statusLoaded = false;
+    var wasInGame = false;
 
     var text = {
         zh: {
@@ -1220,24 +1223,49 @@
         }, 2000);
     }
 
+    function isInGameScreen() {
+        var inGame = false;
+        ["WorldScreen", "TacticalScreen"].forEach(function (name) {
+            try {
+                var screen = Screens[name];
+                if (screen && screen.mContainer && screen.mContainer.is(":visible")) inGame = true;
+            } catch (e) {}
+        });
+        return inGame;
+    }
+
+    function syncLauncherVisibility() {
+        var launcher = document.getElementById("bbseed-launcher");
+        if (!launcher) return;
+        var inGame = isInGameScreen();
+        if (wasInGame && !inGame) {
+            backend("bbseedGetEnabled", null, function (res) {
+                if (res && typeof res.enabled === "boolean" && res.enabled !== toolEnabled) {
+                    toolEnabled = res.enabled;
+                    syncLauncherVisibility();
+                }
+            });
+        }
+        wasInGame = inGame;
+        var panel = document.getElementById("bbseed-overlay");
+        var jobBusy = runTimer !== null || startInFlight;
+        if (!toolEnabled && !jobBusy && panel && !panel.classList.contains("bbseed-hidden")) {
+            panel.classList.add("bbseed-hidden");
+        }
+        var panelOpen = panel && !panel.classList.contains("bbseed-hidden");
+        var busy = jobBusy || panelOpen;
+        var show = statusLoaded && (toolEnabled || jobBusy) && !(inGame && !busy);
+        launcher.style.display = show ? "" : "none";
+    }
+
     function build() {
         if (document.getElementById("bbseed-launcher")) return;
         var launcher = document.createElement("button");
         launcher.id = "bbseed-launcher";
+        launcher.style.display = "none";
         document.body.appendChild(launcher);
-        // Hide the launcher on the world map and in battle; keep it while the panel is open or seeds are being collected.
-        setInterval(function () {
-            var inGame = false;
-            ["WorldScreen", "TacticalScreen"].forEach(function (name) {
-                try {
-                    var screen = Screens[name];
-                    if (screen && screen.mContainer && screen.mContainer.is(":visible")) inGame = true;
-                } catch (e) {}
-            });
-            var panel = document.getElementById("bbseed-overlay");
-            var busy = runTimer !== null || startInFlight || (panel && !panel.classList.contains("bbseed-hidden"));
-            launcher.style.display = inGame && !busy ? "none" : "";
-        }, 500);
+        // Hide the launcher when disabled in MSU settings or while on the world map / in battle.
+        setInterval(syncLauncherVisibility, 500);
 
         var overlay = document.createElement("div");
         overlay.id = "bbseed-overlay";
@@ -1277,7 +1305,7 @@
         slowHint.className = "bbseed-hidden";
         overlay.appendChild(slowHint);
 
-        launcher.onclick = function () { overlay.classList.remove("bbseed-hidden"); refreshStatus(); search(false); };
+        launcher.onclick = function () { if (!toolEnabled) return; overlay.classList.remove("bbseed-hidden"); refreshStatus(); search(false); };
         document.getElementById("bbseed-close").onclick = function () { overlay.classList.add("bbseed-hidden"); };
         document.getElementById("bbseed-lang").onclick = function () { currentLanguage = currentLanguage === "zh" ? "en" : "zh"; applyLanguage(); backend("bbseedSetLanguage", {language:currentLanguage}); };
         document.getElementById("bbseed-start-collection").onclick = showCollectionConfirmation;
@@ -1670,6 +1698,9 @@
     function refreshStatus() {
         backend("bbseedGetStatus", null, function (status) {
             lastStatus = status;
+            statusLoaded = true;
+            if (status && typeof status.enabled === "boolean") toolEnabled = status.enabled;
+            syncLauncherVisibility();
             if (status.language === "zh" || status.language === "en") currentLanguage = status.language;
             if (status.mode === "talent" || status.mode === "full") collectionMode = status.mode;
             if (status.version != null) setText("bbseed-version", "v" + Number(status.version).toFixed(2));
@@ -1874,6 +1905,11 @@
                 "<div class='dialog-actions'><button type='button' id='bbseed-backfill-ok' class='dialog-primary'>" + esc(tr("noticeOK")) + "</button></div>");
             document.getElementById("bbseed-backfill-ok").onclick = function () { hideDialog(); };
         }
+    };
+    MainMenuModule.prototype.bbseedSetEnabled = function (data) {
+        statusLoaded = true;
+        toolEnabled = !data || data.enabled !== false;
+        syncLauncherVisibility();
     };
     MainMenuModule.prototype.bbseedCollectionFailed = function (data) { if (autoActive) { autoLog("job failed: " + (data && data.error)); autoActive = false; } stopRunClock(); clearStartWatchdog(); backfillQueue = []; build(); showCollectionFailure(data.error); };
 

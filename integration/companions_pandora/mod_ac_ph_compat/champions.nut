@@ -258,34 +258,14 @@
 
 	local skills = _actor.getSkills();
 
+	// Keep only innate racial champion abilities (e.g. Venom Spider's ph_champ_venom);
+	// strip extra combat Perks / dodge_effect so tamed champions earn perks solely through leveling up.
 	foreach (perk in d.Perks)
 	{
+		if (typeof perk == "string" && (perk.find("scripts/skills/perks/") == 0 || perk == "scripts/skills/effects/dodge_effect"))
+			continue;
 		try { ::AC_PH_Compat.addSkillOnce(skills, perk); }
 		catch (e) { ::logWarning("mod_ac_ph_compat: 冠军技能 " + perk + " 添加失败: " + e); }
-	}
-
-	if ("OverwhelmOrFearsome" in d)
-	{
-		if (skills.hasSkill("perk.overwhelm"))
-			::AC_PH_Compat.addSkillOnce(skills, "scripts/skills/perks/perk_fearsome");
-		else
-			::AC_PH_Compat.addSkillOnce(skills, "scripts/skills/perks/perk_overwhelm");
-	}
-
-	if ("GhoulBySize" in d)
-	{
-		local size = 1;
-		try { size = _actor.getSize(); } catch (e) {}
-
-		if (size == 3)
-		{
-			::AC_PH_Compat.addSkillOnce(skills, "scripts/skills/perks/perk_fearsome");
-			::AC_PH_Compat.addSkillOnce(skills, "scripts/skills/perks/perk_rf_menacing");
-		}
-		else
-		{
-			::AC_PH_Compat.addSkillOnce(skills, "scripts/skills/perks/perk_rf_battle_fervor");
-		}
 	}
 
 	// 外观：冠军标记和潘多拉的冠军贴图。失败只影响外观。
