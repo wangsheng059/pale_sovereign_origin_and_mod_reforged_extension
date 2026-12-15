@@ -162,23 +162,118 @@ S.syncCrusaderAlliances <- function( _crusaders = null )
     }
 };
 
-// ---------------- Stage Caps & Cooldowns ----------------
+// ---------------- Stage Caps & Cooldowns (with Day 120+ scaling & post-HQ cap drop without deleting existing entities) ----------------
+S.crusaderWorldDays <- function()
+{
+    try
+    {
+        if (("World" in ::getroottable()) && ::World != null && ("getTime" in ::World) && ::World.getTime() != null)
+            return ::World.getTime().Days;
+    }
+    catch (e) {}
+    return 0;
+};
+
 S.crusaderCampCaps <- function()
 {
     local stage = this.crusaderStage();
+    local days = this.crusaderWorldDays();
+    if (stage == 0)
+    {
+        if (days >= 180)
+            return { MaxTotal = 9, MaxSmall = 5, MaxLarge = 4 };
+        if (days >= 120)
+            return { MaxTotal = 7, MaxSmall = 4, MaxLarge = 3 };
+        return { MaxTotal = 5, MaxSmall = 3, MaxLarge = 2 };
+    }
     if (stage == 1)
+    {
+        if (days >= 180)
+            return { MaxTotal = 18, MaxSmall = 11, MaxLarge = 9 };
+        if (days >= 120)
+            return { MaxTotal = 15, MaxSmall = 9, MaxLarge = 8 };
         return { MaxTotal = 12, MaxSmall = 8, MaxLarge = 6 };
+    }
+    // Stage 2 (after conquering 净世圣廷): cap drops sharply below Stage 1 (existing camps on map are preserved, never deleted).
+    if (days >= 180)
+        return { MaxTotal = 7, MaxSmall = 4, MaxLarge = 3 };
+    if (days >= 120)
+        return { MaxTotal = 6, MaxSmall = 4, MaxLarge = 3 };
     return { MaxTotal = 5, MaxSmall = 3, MaxLarge = 2 };
 };
 
 S.crusaderPartyCaps <- function()
 {
     local stage = this.crusaderStage();
+    local days = this.crusaderWorldDays();
     if (stage == 0)
+    {
+        if (days >= 180)
+            return { MaxUnits = 6, MaxHunters = 0 };
+        if (days >= 120)
+            return { MaxUnits = 5, MaxHunters = 0 };
         return { MaxUnits = 3, MaxHunters = 0 };
+    }
     if (stage == 1)
+    {
+        if (days >= 180)
+            return { MaxUnits = 12, MaxHunters = 3 };
+        if (days >= 120)
+            return { MaxUnits = 10, MaxHunters = 3 };
         return { MaxUnits = 7, MaxHunters = 2 };
+    }
+    // Stage 2 (after conquering 净世圣廷): patrol cap drops below Stage 1 (existing roaming patrols are preserved, never deleted).
+    if (days >= 180)
+        return { MaxUnits = 7, MaxHunters = 2 };
+    if (days >= 120)
+        return { MaxUnits = 6, MaxHunters = 1 };
     return { MaxUnits = 5, MaxHunters = 1 };
+};
+
+S.crusaderCampBuildCooldownDays <- function()
+{
+    local stage = this.crusaderStage();
+    local days = this.crusaderWorldDays();
+    if (stage == 1)
+    {
+        if (days >= 180)
+            return 5.0;
+        if (days >= 120)
+            return 6.0;
+        return 8.0;
+    }
+    if (stage == 0)
+    {
+        if (days >= 180)
+            return 8.0;
+        if (days >= 120)
+            return 9.0;
+        return 12.0;
+    }
+    return 12.0;
+};
+
+S.crusaderPatrolSpawnCooldownDays <- function()
+{
+    local stage = this.crusaderStage();
+    local days = this.crusaderWorldDays();
+    if (stage == 0)
+    {
+        if (days >= 180)
+            return 3.5;
+        if (days >= 120)
+            return 4.0;
+        return 5.5;
+    }
+    if (stage == 1)
+    {
+        if (days >= 180)
+            return 1.25;
+        if (days >= 120)
+            return 1.5;
+        return 2.0;
+    }
+    return 3.5;
 };
 
 S.countCrusaderCamps <- function( _faction = null )
@@ -340,13 +435,25 @@ S.findCrusaderCampTile <- function( _isBastion, _faction, _ignorePlayerDist = fa
     if (!_ignorePlayerDist && ("State" in ::World) && ::World.State != null && ::World.State.getPlayer() != null && !::MSU.isNull(::World.State.getPlayer()))
         playerTile = ::World.State.getPlayer().getTile();
 
-    local bands = _isBastion ? [[8, 12], [10, 18]] : [[6, 9]];
+    // Primary near-town bands first; fallback frontier band (inter-camp >= 7, town gate <= 7 uniqueness) supports 15-18 camps at Day 120+.
+    local bands = _isBastion
+        ? [
+            { Min = 8, Max = 12, TownUniqueR = 8, CampGap = 8 },
+            { Min = 10, Max = 18, TownUniqueR = 8, CampGap = 8 },
+            { Min = 11, Max = 22, TownUniqueR = 7, CampGap = 7 }
+        ]
+        : [
+            { Min = 6, Max = 9, TownUniqueR = 8, CampGap = 8 },
+            { Min = 8, Max = 15, TownUniqueR = 7, CampGap = 7 }
+        ];
     local mapSize = ::World.getMapSize();
 
     foreach (band in bands)
     {
-        local minTownD = band[0];
-        local maxTownD = band[1];
+        local minTownD = band.Min;
+        local maxTownD = band.Max;
+        local townUniqueR = band.TownUniqueR;
+        local campGap = band.CampGap;
         for (local attempt = 0; attempt < 450; ++attempt)
         {
             local anchorTown = northernTowns[::Math.rand(0, northernTowns.len() - 1)];
@@ -365,7 +472,7 @@ S.findCrusaderCampTile <- function( _isBastion, _faction, _ignorePlayerDist = fa
             if (dAnchor < minTownD || dAnchor > maxTownD)
                 continue;
 
-            // Enforce minimum distance to ALL settlements AND single-town 8-tile uniqueness.
+            // Enforce minimum distance to ALL settlements AND single-town gate uniqueness.
             local nearestNorthDist = 9999;
             local blocked = false;
             foreach (s in allSettlements)
@@ -382,11 +489,11 @@ S.findCrusaderCampTile <- function( _isBastion, _faction, _ignorePlayerDist = fa
                 {
                     if (ds < nearestNorthDist)
                         nearestNorthDist = ds;
-                    if (ds <= 8)
+                    if (ds <= townUniqueR)
                     {
                         foreach (cc in crusaderCamps)
                         {
-                            if (cc.getTile().getDistanceTo(s.getTile()) <= 8)
+                            if (cc.getTile().getDistanceTo(s.getTile()) <= townUniqueR)
                             {
                                 blocked = true;
                                 break;
@@ -400,10 +507,10 @@ S.findCrusaderCampTile <- function( _isBastion, _faction, _ignorePlayerDist = fa
             if (blocked || nearestNorthDist < minTownD || nearestNorthDist > maxTownD)
                 continue;
 
-            // Inter-camp spacing >= 8, Stronghold >= 10, Crusader HQ >= 10, other Legendaries >= 8, other Lairs >= 4.
+            // Inter-camp spacing >= campGap, Stronghold >= 10, Crusader HQ >= 10, other Legendaries >= 8, other Lairs >= 4.
             foreach (cc in crusaderCamps)
             {
-                if (cand.getDistanceTo(cc.getTile()) < 8) { blocked = true; break; }
+                if (cand.getDistanceTo(cc.getTile()) < campGap) { blocked = true; break; }
             }
             if (blocked) continue;
 
@@ -480,7 +587,37 @@ S.spawnNextCrusaderCamp <- function( _faction, _ignorePlayerDist = false )
     return camp;
 };
 
-// ---------------- Legendary HQ ("净世圣廷") Placement ----------------
+// ---------------- Legendary HQ ("净世圣廷") Placement & Legacy Save 30 -> 33 Champion Upgrade ----------------
+S.upgradeExistingCrusaderHQTo33 <- function( _hq )
+{
+    if (_hq == null || ::MSU.isNull(_hq) || !_hq.isAlive())
+        return;
+    local flags = _hq.getFlags();
+    if (flags.getAsInt("PaleHQ33Upgraded") != 0)
+        return;
+    local troops = null;
+    try { troops = _hq.getTroops(); } catch (e) { troops = null; }
+    if (troops == null)
+        return;
+    if (_hq.m.Resources < 750)
+        _hq.m.Resources = 750;
+    if (troops.len() == 30)
+    {
+        local T = ::Const.World.Spawn.Troops;
+        local C = ::Const.World.Common;
+        if ("PaleCrusaderPaladinExemplar" in T)
+            C.addTroop(_hq, { Type = T.PaleCrusaderPaladinExemplar }, false, 100);
+        if ("PaleCrusaderHighPriest" in T)
+            C.addTroop(_hq, { Type = T.PaleCrusaderHighPriest }, false, 100);
+        if ("PaleCrusaderOathbringer" in T)
+            C.addTroop(_hq, { Type = T.PaleCrusaderOathbringer }, false, 100);
+        this.promoteWitchHunterChampsInTroops(_hq);
+        _hq.updateStrength();
+    }
+    if (troops.len() >= 33)
+        flags.set("PaleHQ33Upgraded", 1);
+};
+
 S.findCrusaderHQ <- function()
 {
     foreach (loc in ::World.EntityManager.getLocations())
@@ -504,6 +641,7 @@ S.ensureCrusaderHQ <- function( _faction )
                 attached = true;
         if (!attached)
             _faction.addSettlement(existing, false);
+        this.upgradeExistingCrusaderHQTo33(existing);
         this.set("CrusaderHQSpawned", 1);
         return existing;
     }
@@ -1318,12 +1456,15 @@ mod.hook("scripts/states/tactical_state", function(q)
             }
             else if (et == ::Const.EntityType.PaleCrusaderOathbringer)
             {
-                // Ensure the 4 HQ Oathbringers carry the 4 distinct Crusader Oaths!
-                foreach (oid in ["trait.pale_co_righteousness", "trait.pale_co_fortification", "trait.pale_co_wrath", "trait.pale_co_honor", "trait.pale_co_valor", "trait.pale_co_endurance", "trait.pale_co_distinction"])
-                    a.getSkills().removeByID(oid);
-                local targetOath = oathScripts[oathIdx % oathScripts.len()];
-                ++oathIdx;
-                a.getSkills().add(::new(targetOath));
+                // Preserve Champion Oathbringer's miniboss oath, while ensuring the 4 regular HQ Oathbringers carry the 4 distinct Crusader Oaths!
+                if (!a.getSkills().hasSkill("racial.champion"))
+                {
+                    foreach (oid in ["trait.pale_co_righteousness", "trait.pale_co_fortification", "trait.pale_co_wrath", "trait.pale_co_honor", "trait.pale_co_valor", "trait.pale_co_endurance", "trait.pale_co_distinction"])
+                        a.getSkills().removeByID(oid);
+                    local targetOath = oathScripts[oathIdx % oathScripts.len()];
+                    ++oathIdx;
+                    a.getSkills().add(::new(targetOath));
+                }
             }
             else if (et == ::Const.EntityType.PaleCrusaderWitchHunter)
             {

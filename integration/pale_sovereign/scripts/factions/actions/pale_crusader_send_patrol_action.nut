@@ -97,7 +97,7 @@ this.pale_crusader_send_patrol_action <- ::inherit("scripts/factions/faction_act
         c.addOrder(retMove);
         c.addOrder(::new("scripts/ai/world/orders/despawn_order"));
 
-        local cdDays = stage == 0 ? 5.5 : (stage == 1 ? 2.0 : 3.5);
+        local cdDays = ::PaleSovereign.crusaderPatrolSpawnCooldownDays();
         ::PaleSovereign.setCrusaderPatrolCooldown(cdDays);
         this.m.Cooldown = cdDays * ::World.getTime().SecondsPerDay;
     }

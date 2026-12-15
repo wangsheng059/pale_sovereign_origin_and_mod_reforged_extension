@@ -32,7 +32,7 @@ this.pale_crusader_build_camp_action <- ::inherit("scripts/factions/faction_acti
         local camp = ::PaleSovereign.spawnNextCrusaderCamp(_faction, false);
         if (camp != null)
         {
-            local cdDays = ::PaleSovereign.crusaderStage() == 1 ? 8 : 12;
+            local cdDays = ::PaleSovereign.crusaderCampBuildCooldownDays();
             ::PaleSovereign.setCrusaderCampCooldown(cdDays);
             this.m.Cooldown = cdDays * ::World.getTime().SecondsPerDay;
         }

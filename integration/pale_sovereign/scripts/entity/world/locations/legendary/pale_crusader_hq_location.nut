@@ -1,5 +1,5 @@
 // Legendary Pale Crusader Headquarters: 净世圣廷 (location.pale_crusader_hq)
-// Exact 30-defender garrison (3 Unique Bosses + 27 elites with >=2 extra guaranteed Champions),
+// Exact 33-defender garrison (3 Unique Bosses + 30 elites including 6 guaranteed Champions),
 // Sanctuary barrier mechanic, 2 guaranteed Soul Jades, 3 guaranteed Legendary Consecrated Items, and Reliquary Chest loot.
 this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
     m = {},
@@ -23,7 +23,7 @@ this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
         this.m.IsShowingBanner = true;
         this.m.IsAttackable = true;
         this.m.VisibilityMult = 1.0;
-        this.m.Resources = 650;
+        this.m.Resources = 750;
         this.m.OnEnter = "event.location.pale_crusader_hq_enter";
         this.m.OnDestroyed = "event.location.pale_crusader_hq_destroyed";
     }
@@ -50,44 +50,52 @@ this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
         C.addTroop(this, { Type = T.PaleCrusaderBossCardinal }, false, 0);
         C.addTroop(this, { Type = T.PaleCrusaderBossChiefWitchHunter }, false, 0);
 
-        // 3 T4+ Paladin Exemplars (1 guaranteed Champion + 2 regular) -> running total 6
-        C.addTroop(this, { Type = T.PaleCrusaderPaladinExemplar }, false, 100);
+        // 4 T4+ Paladin Exemplars (2 guaranteed Champions + 2 regular) -> running total 7
+        for (local i = 0; i < 2; ++i)
+            C.addTroop(this, { Type = T.PaleCrusaderPaladinExemplar }, false, 100);
         for (local i = 0; i < 2; ++i)
             C.addTroop(this, { Type = T.PaleCrusaderPaladinExemplar }, false, 0);
 
-        // 4 T3+ Paladins (frontline shieldwall) -> running total 10
+        // 1 T4+ High Priest / Grand Inquisitor (1 guaranteed Champion) -> running total 8
+        C.addTroop(this, { Type = T.PaleCrusaderHighPriest }, false, 100);
+
+        // 4 T3+ Paladins (frontline shieldwall) -> running total 12
         for (local i = 0; i < 4; ++i)
             C.addTroop(this, { Type = T.PaleCrusaderPaladin }, false, 0);
 
-        // 4 T3+ Oathbringers (4 distinct Crusader Oaths) -> running total 14
+        // 5 T3+ Oathbringers (1 guaranteed Champion + 4 regular with 4 distinct Crusader Oaths) -> running total 17
+        C.addTroop(this, { Type = T.PaleCrusaderOathbringer }, false, 100);
         for (local i = 0; i < 4; ++i)
             C.addTroop(this, { Type = T.PaleCrusaderOathbringer }, false, 0);
 
-        // 2 T3+ Priests -> running total 16
+        // 2 T3+ Priests -> running total 19
         for (local i = 0; i < 2; ++i)
             C.addTroop(this, { Type = T.PaleCrusaderPriest }, false, 0);
 
-        // 1 T4+ Regular Witch Hunter Champion -> running total 17
+        // 1 T4+ Regular Witch Hunter Champion -> running total 20
         C.addTroop(this, { Type = T.PaleCrusaderWitchHunterChamp }, false, 100);
 
-        // 4 T3+ Witch Hunters (2 Crossbow + 2 Mercenary Melee) -> running total 21
+        // 4 T3+ Witch Hunters (2 Crossbow + 2 Mercenary Melee) -> running total 24
         for (local i = 0; i < 4; ++i)
             C.addTroop(this, { Type = T.PaleCrusaderWitchHunter }, false, 0);
 
-        // 5 T3+ Battle Monks (1 guaranteed Champion + 4 regular) -> running total 26
+        // 5 T3+ Battle Monks (1 guaranteed Champion + 4 regular) -> running total 29
         C.addTroop(this, { Type = T.PaleCrusaderBattleMonk }, false, 100);
         for (local i = 0; i < 4; ++i)
             C.addTroop(this, { Type = T.PaleCrusaderBattleMonk }, false, 0);
 
-        // 4 T2+ Penitent Monks -> exact total 30!
+        // 4 T2+ Penitent Monks -> exact total 33!
         for (local i = 0; i < 4; ++i)
             C.addTroop(this, { Type = T.PaleCrusaderMonk }, false, 0);
 
+        this.getFlags().set("PaleHQ33Upgraded", 1);
         ::PaleSovereign.promoteWitchHunterChampsInTroops(this);
     }
 
     function onBeforeCombatStarted()
     {
+        if ("upgradeExistingCrusaderHQTo33" in ::PaleSovereign)
+            ::PaleSovereign.upgradeExistingCrusaderHQTo33(this);
         this.location.onBeforeCombatStarted();
         ::PaleSovereign.ActiveHQBattle <- true;
     }
